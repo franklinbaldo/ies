@@ -67,20 +67,27 @@ fn relatorio(vazio: bool) -> String {
 }
 
 fn pagina(inicio: usize, fim: usize, nups: &[&str]) -> String {
-    let linhas: String = nups
-        .iter()
-        .map(|&nup| {
-            let (orgao, unidade, tipo, mes, ano) = match nup {
-                A => ("O1", "U1", "T1", "11", "2022"),
-                B => ("O2", "U2", "T2", "3", "2023"),
-                _ => panic!("NUP inesperado na fixture"),
-            };
-            format!(
-                "<tr><td>{orgao}</td><td>{unidade}</td><td>{nup}</td>\
-                 <td>{tipo}</td><td>{mes}</td><td>{ano}</td></tr>"
-            )
-        })
-        .collect();
+    let mut linhas = String::new();
+    for &nup in nups {
+        let (orgao, unidade, tipo, mes, ano) = match nup {
+            A => ("O1", "U1", "T1", "11", "2022"),
+            B => ("O2", "U2", "T2", "3", "2023"),
+            _ => panic!("NUP inesperado na fixture"),
+        };
+        linhas.push_str("<tr><td>");
+        linhas.push_str(orgao);
+        linhas.push_str("</td><td>");
+        linhas.push_str(unidade);
+        linhas.push_str("</td><td>");
+        linhas.push_str(nup);
+        linhas.push_str("</td><td>");
+        linhas.push_str(tipo);
+        linhas.push_str("</td><td>");
+        linhas.push_str(mes);
+        linhas.push_str("</td><td>");
+        linhas.push_str(ano);
+        linhas.push_str("</td></tr>");
+    }
     format!(
         "<form id='frmEstatisticasLista' method='post' action='{}'>\
          <input type='hidden' name='hdnInfraPaginaAtual' value='0'>\
