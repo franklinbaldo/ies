@@ -44,9 +44,20 @@ fn segmentos(html: &HtmlServido) -> Vec<String> {
                 if e.presente("hidden")
                     || matches!(
                         e.nome(),
-                        "a" | "script" | "style" | "head" | "title" | "template"
-                            | "textarea" | "select" | "option" | "optgroup" | "input"
-                            | "button" | "datalist" | "output" | "noscript"
+                        "a" | "script"
+                            | "style"
+                            | "head"
+                            | "title"
+                            | "template"
+                            | "textarea"
+                            | "select"
+                            | "option"
+                            | "optgroup"
+                            | "input"
+                            | "button"
+                            | "datalist"
+                            | "output"
+                            | "noscript"
                     )
                 {
                     separador(&mut segmentos);
@@ -54,9 +65,41 @@ fn segmentos(html: &HtmlServido) -> Vec<String> {
                 }
                 if matches!(
                     e.nome(),
-                    "p" | "div" | "li" | "td" | "th" | "tr" | "table"
-                        | "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
-                        | "blockquote" | "pre" | "br" | "hr" | "section" | "article"
+                    "p" | "div"
+                        | "li"
+                        | "td"
+                        | "th"
+                        | "tr"
+                        | "table"
+                        | "h1"
+                        | "h2"
+                        | "h3"
+                        | "h4"
+                        | "h5"
+                        | "h6"
+                        | "blockquote"
+                        | "pre"
+                        | "br"
+                        | "hr"
+                        | "section"
+                        | "article"
+                        | "dl"
+                        | "dt"
+                        | "dd"
+                        | "address"
+                        | "figure"
+                        | "figcaption"
+                        | "header"
+                        | "footer"
+                        | "main"
+                        | "nav"
+                        | "aside"
+                        | "hgroup"
+                        | "ul"
+                        | "ol"
+                        | "menu"
+                        | "details"
+                        | "summary"
                 ) {
                     separador(&mut segmentos);
                     pilha.push(Visita::Limite);
@@ -70,13 +113,10 @@ fn segmentos(html: &HtmlServido) -> Vec<String> {
 }
 
 fn inventariar(html: &HtmlServido, proprio: &str, processo: &str) -> Vec<Candidato> {
-    let numeros = Regex::new(
-        r"[0-9]{4,5}\.[0-9]{6}/[0-9]{4}-[0-9]{2}|00[0-9]{8}|[0-9]{8}",
-    )
-    .expect("expressão literal");
+    let numeros = Regex::new(r"[0-9]{4,5}\.[0-9]{6}/[0-9]{4}-[0-9]{2}|00[0-9]{8}|[0-9]{8}")
+        .expect("expressão literal");
     let anterior = Regex::new(r"^[\p{L}\p{N}\p{M}_./#&-]$").expect("expressão literal");
-    let posterior =
-        Regex::new(r"^(?:[\p{L}\p{N}\p{M}_/-]|\.\p{Nd})").expect("expressão literal");
+    let posterior = Regex::new(r"^(?:[\p{L}\p{N}\p{M}_/-]|\.\p{Nd})").expect("expressão literal");
     let contexto = Regex::new(
         r"(?i)\b(?:ids?|PJe|guias?|OB|CPF|RG|CEP|CNPJ|OAB|NIT|PIS|PASEP|matr[íi]cula|mat|conta|ag[êe]ncia|banco|empenho|NE)\s*[.:]?\s*(?:n(?:[º°o]|\.?º)?\.?\s*)?(?:[0-9][0-9.\-/]*\s*(?:,|;|/|\be\b|\ba\b)\s*)*[0-9][0-9.\-/]*",
     )
@@ -92,13 +132,14 @@ fn inventariar(html: &HtmlServido, proprio: &str, processo: &str) -> Vec<Candida
             }
             if texto == proprio
                 || texto == processo
-                || segmento[..numero.start()].chars().next_back().is_some_and(|c| {
-                    anterior.is_match(c.encode_utf8(&mut [0; 4]))
-                })
+                || segmento[..numero.start()]
+                    .chars()
+                    .next_back()
+                    .is_some_and(|c| anterior.is_match(c.encode_utf8(&mut [0; 4])))
                 || posterior.is_match(&segmento[numero.end()..])
-                || contextos.peek().is_some_and(|c| {
-                    c.start() <= numero.start() && numero.end() <= c.end()
-                })
+                || contextos
+                    .peek()
+                    .is_some_and(|c| c.start() <= numero.start() && numero.end() <= c.end())
             {
                 continue;
             }
@@ -129,7 +170,12 @@ pub(crate) fn tentar_inventariar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Documento(doc) = &cli.command else {
         return None;
     };
-    let Some(DocumentoAcao::Referencias { arquivo, proprio, nup }) = &doc.acao else {
+    let Some(DocumentoAcao::Referencias {
+        arquivo,
+        proprio,
+        nup,
+    }) = &doc.acao
+    else {
         return None;
     };
     if cli.unidade.is_some()
@@ -147,20 +193,20 @@ pub(crate) fn tentar_inventariar(cli: &Cli) -> Option<anyhow::Result<()>> {
         );
     }
     Some((|| {
-        let html = HtmlServido::novo(crate::arquivo_privado::ler(
-            arquivo,
-            crate::MAX_HTML_BYTES,
-        )?)?;
+        let html = HtmlServido::novo(crate::arquivo_privado::ler(arquivo, crate::MAX_HTML_BYTES)?)?;
         let candidatos = inventariar(
             &html,
             proprio.as_deref().unwrap_or(""),
             nup.as_deref().unwrap_or(""),
         );
         if cli.json {
-            println!("{}", serde_json::json!({
-                "escopo": "texto_extraido_offline",
-                "candidatos": candidatos
-            }));
+            println!(
+                "{}",
+                serde_json::json!({
+                    "escopo": "texto_extraido_offline",
+                    "candidatos": candidatos
+                })
+            );
         } else {
             println!("Candidatos no texto extraído (sem resolução SEI):");
             for c in candidatos {

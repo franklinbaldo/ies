@@ -2,8 +2,12 @@
 #[test]
 fn inventario_cli_nao_reescreve_html_nem_exige_sessao() {
     let pasta = std::env::temp_dir().join(format!(
-        "ies-referencias-{}-{}", std::process::id(),
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        "ies-referencias-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
     ));
     std::fs::create_dir(&pasta).unwrap();
     #[cfg(unix)]
@@ -27,10 +31,13 @@ fn inventario_cli_nao_reescreve_html_nem_exige_sessao() {
         .unwrap();
     assert!(saida.status.success(), "{:?}", saida.stderr);
     let resultado: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
-    assert_eq!(resultado, serde_json::json!({
-        "escopo": "texto_extraido_offline",
-        "candidatos": [{"tipo":"documento","texto":"0012345678","ocorrencias":2,"estado":"candidato"}]
-    }));
+    assert_eq!(
+        resultado,
+        serde_json::json!({
+            "escopo": "texto_extraido_offline",
+            "candidatos": [{"tipo":"documento","texto":"0012345678","ocorrencias":2,"estado":"candidato"}]
+        })
+    );
     assert_eq!(std::fs::read_to_string(&arquivo).unwrap(), html);
     std::fs::remove_dir_all(pasta).unwrap();
 }
