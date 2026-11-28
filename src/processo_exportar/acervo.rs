@@ -271,12 +271,12 @@ fn replay_extensoes_do_zip_original_unb() {
             let nome = nome.to_ascii_lowercase();
             if nome.ends_with('/') {
                 diretorios += 1;
-            } else if nome.ends_with(".pdf") {
-                pdf += 1;
-            } else if nome.ends_with(".html") || nome.ends_with(".htm") {
-                html += 1;
             } else {
-                outros += 1;
+                match nome.rsplit_once('.') {
+                    Some((_, "pdf")) => pdf += 1,
+                    Some((_, "html" | "htm")) => html += 1,
+                    _ => outros += 1,
+                }
             }
         }
     }
