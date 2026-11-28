@@ -112,7 +112,7 @@ fn matriz_r319_e_r320() {
     ];
     for (html, esperado) in casos {
         let fonte = HtmlServido::de_teste(html);
-        let candidatos = inventariar(&fonte, "", "");
+        let candidatos = inventariar(&fonte, "", "").unwrap();
         let textos: Vec<_> = candidatos
             .iter()
             .flat_map(|c| {
@@ -128,11 +128,11 @@ fn matriz_r319_e_r320() {
 #[test]
 fn exclui_autorreferencia_e_preserva_tipo_e_contagem() {
     let html = HtmlServido::de_teste("11111111 e 23106.001630/2026-66; 22222222");
-    let candidatos = inventariar(&html, "11111111", "23106.001630/2026-66");
+    let candidatos = inventariar(&html, "11111111", "23106.001630/2026-66").unwrap();
     assert_eq!(candidatos.len(), 1);
     assert_eq!(candidatos[0].texto, "22222222");
     let html = HtmlServido::de_teste("0012345678 e 23106.001630/2026-66 e 0012345678");
-    let candidatos = inventariar(&html, "", "");
+    let candidatos = inventariar(&html, "", "").unwrap();
     assert_eq!(candidatos.len(), 2);
     assert_eq!(candidatos[0].tipo, Tipo::Documento);
     assert_eq!(candidatos[0].texto, "0012345678");

@@ -20,9 +20,9 @@ struct Candidato {
     estado: &'static str,
 }
 
-fn separador(segmentos: &mut Vec<String>) {
-    if segmentos.last().is_some_and(|s| !s.is_empty()) {
-        segmentos.push(String::new());
+fn separador(segmentos: &mut Vec<String>, corrente: &mut String) {
+    if !corrente.is_empty() {
+        segmentos.push(std::mem::take(corrente));
     }
 }
 
@@ -32,13 +32,14 @@ fn segmentos(html: &HtmlServido) -> Vec<String> {
         Limite,
     }
     let documento = fragmento(html);
-    let mut segmentos = vec![String::new()];
+    let mut segmentos = Vec::new();
+    let mut corrente = String::new();
     let mut pilha: Vec<_> = documento.nos().map(Visita::No).collect();
     pilha.reverse();
     while let Some(visita) = pilha.pop() {
         match visita {
-            Visita::Limite => separador(&mut segmentos),
-            Visita::No(No::Texto(texto)) => segmentos.last_mut().unwrap().push_str(texto),
+            Visita::Limite => separador(&mut segmentos, &mut corrente),
+            Visita::No(No::Texto(texto)) => corrente.push_str(texto),
             Visita::No(No::Comentario) => {}
             Visita::No(No::Elemento(e)) => {
                 if e.presente("hidden")
@@ -60,7 +61,7 @@ fn segmentos(html: &HtmlServido) -> Vec<String> {
                             | "noscript"
                     )
                 {
-                    separador(&mut segmentos);
+                    separador(&mut segmentos, &mut corrente);
                     continue;
                 }
                 if matches!(
@@ -101,7 +102,7 @@ fn segmentos(html: &HtmlServido) -> Vec<String> {
                         | "details"
                         | "summary"
                 ) {
-                    separador(&mut segmentos);
+                    separador(&mut segmentos, &mut corrente);
                     pilha.push(Visita::Limite);
                 }
                 let filhos: Vec<_> = e.nos().map(Visita::No).collect();
@@ -109,18 +110,21 @@ fn segmentos(html: &HtmlServido) -> Vec<String> {
             }
         }
     }
+    separador(&mut segmentos, &mut corrente);
     segmentos
 }
 
-fn inventariar(html: &HtmlServido, proprio: &str, processo: &str) -> Vec<Candidato> {
-    let numeros = Regex::new(r"[0-9]{4,5}\.[0-9]{6}/[0-9]{4}-[0-9]{2}|00[0-9]{8}|[0-9]{8}")
-        .expect("expressão literal");
-    let anterior = Regex::new(r"^[\p{L}\p{N}\p{M}_./#&-]$").expect("expressão literal");
-    let posterior = Regex::new(r"^(?:[\p{L}\p{N}\p{M}_/-]|\.\p{Nd})").expect("expressão literal");
+fn inventariar(
+    html: &HtmlServido,
+    proprio: &str,
+    processo: &str,
+) -> Result<Vec<Candidato>, regex::Error> {
+    let numeros = Regex::new(r"[0-9]{4,5}\.[0-9]{6}/[0-9]{4}-[0-9]{2}|00[0-9]{8}|[0-9]{8}")?;
+    let anterior = Regex::new(r"^[\p{L}\p{N}\p{M}_./#&-]$")?;
+    let posterior = Regex::new(r"^(?:[\p{L}\p{N}\p{M}_/-]|\.\p{Nd})")?;
     let contexto = Regex::new(
         r"(?i)\b(?:ids?|PJe|guias?|OB|CPF|RG|CEP|CNPJ|OAB|NIT|PIS|PASEP|matr[íi]cula|mat|conta|ag[êe]ncia|banco|empenho|NE)\s*[.:]?\s*(?:n(?:[º°o]|\.?º)?\.?\s*)?(?:[0-9][0-9.\-/]*\s*(?:,|;|/|\be\b|\ba\b)\s*)*[0-9][0-9.\-/]*",
-    )
-    .expect("expressão literal");
+    )?;
     let mut indices = HashMap::new();
     let mut candidatos: Vec<Candidato> = Vec::new();
     for segmento in segmentos(html) {
@@ -130,13 +134,15 @@ fn inventariar(html: &HtmlServido, proprio: &str, processo: &str) -> Vec<Candida
             while contextos.peek().is_some_and(|c| c.end() <= numero.start()) {
                 contextos.next();
             }
+            let (antes, _) = segmento.split_at(numero.start());
+            let (_, depois) = segmento.split_at(numero.end());
             if texto == proprio
                 || texto == processo
-                || segmento[..numero.start()]
+                || antes
                     .chars()
                     .next_back()
                     .is_some_and(|c| anterior.is_match(c.encode_utf8(&mut [0; 4])))
-                || posterior.is_match(&segmento[numero.end()..])
+                || posterior.is_match(depois)
                 || contextos
                     .peek()
                     .is_some_and(|c| c.start() <= numero.start() && numero.end() <= c.end())
@@ -149,8 +155,7 @@ fn inventariar(html: &HtmlServido, proprio: &str, processo: &str) -> Vec<Candida
                 Tipo::Documento
             };
             let chave = (tipo, texto.to_owned());
-            if let Some(&i) = indices.get(&chave) {
-                let candidato: &mut Candidato = &mut candidatos[i];
+            if let Some(candidato) = indices.get(&chave).and_then(|&i| candidatos.get_mut(i)) {
                 candidato.ocorrencias += 1;
             } else {
                 indices.insert(chave, candidatos.len());
@@ -163,7 +168,7 @@ fn inventariar(html: &HtmlServido, proprio: &str, processo: &str) -> Vec<Candida
             }
         }
     }
-    candidatos
+    Ok(candidatos)
 }
 
 pub(crate) fn tentar_inventariar(cli: &Cli) -> Option<anyhow::Result<()>> {
@@ -193,12 +198,13 @@ pub(crate) fn tentar_inventariar(cli: &Cli) -> Option<anyhow::Result<()>> {
         );
     }
     Some((|| {
-        let html = HtmlServido::novo(crate::arquivo_privado::ler(arquivo, crate::MAX_HTML_BYTES)?)?;
+        let limite = u64::try_from(crate::MAX_HTML_BYTES)?;
+        let html = HtmlServido::novo(crate::arquivo_privado::ler(arquivo, limite)?)?;
         let candidatos = inventariar(
             &html,
             proprio.as_deref().unwrap_or(""),
             nup.as_deref().unwrap_or(""),
-        );
+        )?;
         if cli.json {
             println!(
                 "{}",
