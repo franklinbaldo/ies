@@ -9,6 +9,13 @@ pub(super) enum EnsaioRemocao {
     TelaSemCheckboxSemFormularioValido,
     TelaSemCheckboxEnvioRecusado,
     AutocompleteIdRepetido,
+    GrupoValido,
+    GrupoIdDivergente,
+    GrupoPlural,
+    GrupoSegundoIdDivergente,
+    GrupoVazio,
+    GrupoSemSigla,
+    GrupoOutraUnidade,
 }
 
 /// Projeta uma instalação sem checkbox na tela de envio, preservando

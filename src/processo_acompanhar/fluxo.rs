@@ -373,32 +373,24 @@ fn confirmar_inclusao<V: EnvioDoProcesso>(
                 .ok_or(ErroAcompanhar::TelaDeAcompanhamentoInesperada)?,
         ));
     }
-    // O 302 é dado, nunca seguido; só a lista relida pode provar efeito.
-    let _aceite_302 = matches!(resposta, Ok(RespostaDoEnvio::Redirecionamento(_)));
-    let depois = rede.get_sem_seguir(link, cookie);
-    let depois = match depois {
-        Ok(resposta) if resposta.resposta.status_code != 302 => {
-            decodificar_resposta(resposta.resposta)
-                .ok()
-                .and_then(|html| acompanhamentos_da_lista(&html).ok())
-        }
-        _ => None,
-    };
-    let verificado = depois.as_deref().is_some_and(|linhas| {
-        conferir_inclusao(antes, linhas, &plano.grupo, &plano.observacao).is_ok()
-    });
-    if !verificado {
-        return Err(ErroAcompanhar::AcompanhamentoNaoConfirmado);
+    // A resposta do POST não prova efeito; só a lista relida prova.
+    let resposta = rede
+        .get_sem_seguir(link, cookie)
+        .map_err(ErroAcompanhar::ReleituraFalhou)?;
+    if resposta.resposta.status_code == 302 {
+        // Depois de incluir, a lista não pode estar vazia; 302 não comprova a linha.
+        return Err(ErroAcompanhar::RedirecionamentoDeAcompanhamentoInesperado);
     }
+    let html = decodificar_resposta(resposta.resposta).map_err(ErroAcompanhar::ReleituraFalhou)?;
+    let depois = acompanhamentos_da_lista(&html)?;
+    conferir_inclusao(antes, &depois, &plano.grupo, &plano.observacao)?;
     // Somente depois da prova exata podemos publicar o ID observado.
     let novo = depois
-        .as_deref()
-        .and_then(|linhas| {
-            linhas.iter().find(|linha| {
-                !antes.iter().any(|anterior| anterior.id == linha.id)
-                    && linha.grupo == plano.grupo
-                    && linha.observacao == plano.observacao
-            })
+        .iter()
+        .find(|linha| {
+            !antes.iter().any(|anterior| anterior.id == linha.id)
+                && linha.grupo == plano.grupo
+                && linha.observacao == plano.observacao
         })
         .ok_or(ErroAcompanhar::AcompanhamentoNaoConfirmado)?;
     plano.id_de_remocao = Some(novo.id.clone());
