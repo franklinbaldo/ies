@@ -51,13 +51,13 @@ pub(super) fn confirmar_remocao<V: EnvioDoProcesso>(
     // A releitura é obrigatória mesmo que o POST tenha falhado; não repetir a escrita.
     let resposta = rede
         .get_sem_seguir(link, cookie)
-        .map_err(ErroAcompanhar::ReleituraDaRetiradaFalhou)?;
+        .map_err(ErroAcompanhar::ReleituraFalhou)?;
     if resposta.resposta.status_code == 302 {
         // 302 não comprova a ausência exata da linha removida.
         return Err(ErroAcompanhar::RedirecionamentoDeAcompanhamentoInesperado);
     }
     let html = decodificar_resposta(resposta.resposta)
-        .map_err(ErroAcompanhar::ReleituraDaRetiradaFalhou)?;
+        .map_err(ErroAcompanhar::ReleituraFalhou)?;
     let depois = acompanhamentos_da_lista(&html)?;
     let confirmado = aceite
         && super::super::conferir_remocao(
