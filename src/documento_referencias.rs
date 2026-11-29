@@ -125,7 +125,7 @@ fn inventariar(
     let contexto = Regex::new(
         r"(?i)\b(?:ids?|PJe|guias?|OB|CPF|RG|CEP|CNPJ|OAB|NIT|PIS|PASEP|matr[íi]cula|mat|conta|ag[êe]ncia|banco|empenho|NE)\s*[.:]?\s*(?:n(?:[º°o]|\.?º)?\.?\s*)?(?:[0-9][0-9.\-/]*\s*(?:,|;|/|\be\b|\ba\b)\s*)*[0-9][0-9.\-/]*",
     )?;
-    let mut indices = HashMap::new();
+    let mut indices: HashMap<(Tipo, String), usize> = HashMap::new();
     let mut candidatos: Vec<Candidato> = Vec::new();
     for segmento in segmentos(html) {
         let mut contextos = contexto.find_iter(&segmento).peekable();
