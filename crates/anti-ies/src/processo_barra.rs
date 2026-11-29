@@ -72,6 +72,14 @@ pub(crate) fn acoes_do_processo(
         )
         .expect("formatação de String");
     }
+    // Forma `tela` (SEI 4.1/5.0, card GO): link da tela "Conclusão de Processo".
+    if processo.aberto_em.iter().any(|u| u == unidade_atual) {
+        write!(
+            links,
+            r#"<a href="controlador.php?acao=procedimento_concluir&amp;acao_origem=arvore_visualizar&amp;acao_retorno=arvore_visualizar&amp;id_procedimento={id}&amp;arvore=1&amp;infra_hash={assinatura}">Concluir Processo</a>"#
+        )
+        .expect("formatação de String");
+    }
     // Anotação publicada só na unidade de origem aberta: ausência de
     // observação no SQLite não autoriza inventar o link.
     if processo.anotacao_origem.is_some()
