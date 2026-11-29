@@ -147,7 +147,8 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
         };
         // A resposta recusada não prova autoria, mesmo se um GET posterior
         // encontrar o texto desejado. Não repetir o POST em nenhum caso.
-        let (html, _) = obter_tela(&mut rede, &cookie, &url).map_err(ErroAnotar::ReleituraFalhou)?;
+        let (html, _) =
+            obter_tela(&mut rede, &cookie, &url).map_err(ErroAnotar::ReleituraFalhou)?;
         let relido = crate::processo_enviar::texto_anotacao(&html, &id)?;
         if !resposta_aceita || relido != (if remover { "" } else { texto }) {
             return Err(ErroAnotar::NaoConfirmado);
