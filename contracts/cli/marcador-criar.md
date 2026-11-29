@@ -35,7 +35,15 @@ com 31 códigos distintos (Cinza/Cinza Escuro = 2; Preto = 0).
 [Oráculo de comportamento](https://github.com/franklinbaldo/todos/blob/caabe699bcf13b61b12dc5863638c8d90c0155c1/src/todos/marcadores.py).
 Os cards [UnB](../../cassettes/unb/marcador-ciclo-completo-unb--b24fe5a425ac.md)
 e [GO](../../cassettes/go/marcador-ciclo-completo-go--ee16e8e455ef.md)
-indexam as ações, não provam seus corpos. ZIP original/replay desta fatia
-ainda não executados. Censo dos GETs originais escrito como teste ignorado
-`cassette_previa_criacao_marcador_unb_go`, abrangido pelo replay oficial
-`cassette_`. E2E loopback sintético escrito, pendente de CI.
+indexam as ações; os corpos originais foram conferidos no replay offline
+da [CI 46183644949](https://github.com/franklinbaldo/ies/actions/runs/46183644949),
+HEAD `4b5e9fab`, checkout de composição `dd1d55e6`. O [log nominal](https://github.com/franklinbaldo/ies/actions/runs/46183644949/job/141098585222)
+de `cassette_previa_criacao_marcador_unb_go` (filtro `cassette_`) registra
+UnB 4/4 e GO 3/3 GETs de cadastro com forma reconhecida e Preto=0;
+respectivamente 39/0 listas mistas reconhecidas e 4/0 links consecutivos
+lista→formulário. O teste exige GET de cadastro nas duas instalações e
+alguma forma reconhecida na UnB; os demais números são observações,
+não gates. Não demonstra cadeia original Controle→lista→Novo completa,
+identidade de unidade em cada captura nem compatibilidade de escrita.
+A suíte Rust oficial abrangeu os E2E loopback sintéticos em Ubuntu
+(evidência agregada, não resultado nominal individual). Sem POST real.

@@ -176,16 +176,10 @@ fn interessados(campos: &Campos<'_>) -> Result<Vec<Interessado>, ErroPropriedade
         .collect()
 }
 
-/// O texto do `textarea`, sem a quebra de linha que o HTML descarta logo
-/// depois da tag de abertura.
+/// O texto do `textarea` como o parser HTML o entrega: ele já descarta a
+/// quebra logo depois da tag de abertura; cortar outra perderia dado (#918).
 fn observacoes(campos: &Campos<'_>) -> Result<String, ErroPropriedades> {
-    let tag = campos.unico("txaObservacoes")?;
-    let texto = tag.texto();
-    let texto = texto
-        .strip_prefix("\r\n")
-        .or_else(|| texto.strip_prefix('\n'))
-        .unwrap_or(&texto);
-    Ok(texto.to_owned())
+    Ok(campos.unico("txaObservacoes")?.texto())
 }
 
 /// Os `rdoNivelAcesso` do formulário: um marcado, `value` e `id` observados.
