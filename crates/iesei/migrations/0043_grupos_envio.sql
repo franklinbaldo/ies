@@ -39,4 +39,4 @@ CREATE TABLE sim_grupo_envio_unidade (
     PRIMARY KEY (origem, cenario, unidade, id_unidade),
     FOREIGN KEY (origem, cenario, unidade) REFERENCES sim_grupo_envio_catalogo
 ) STRICT;
-PRAGMA user_version = 45;
+PRAGMA user_version = 43;

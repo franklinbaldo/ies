@@ -144,12 +144,6 @@ fn executar(confirmar: bool, falhar_releitura: Option<&str>) -> (Output, Vec<Str
     let parar_sim = Arc::clone(&parar);
     let simulador = thread::spawn(move || {
         let (banco, instalacao) = preparar_banco(None);
-        // Temporário até a composição ordenada de 0042–0045.
-        banco
-            .execute_batch(include_str!(
-                "../crates/iesei/migrations/0045_grupos_envio.sql"
-            ))
-            .unwrap();
         let escopo = Escopo {
             instalacao: &instalacao,
             cenario: CENARIO,
