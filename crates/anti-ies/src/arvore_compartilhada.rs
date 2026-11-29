@@ -55,7 +55,12 @@ Nos[{indice}].html = '';
 }
 
 // ZIP seletivo de PDFs externos; PDF somente para um anexo isolado.
-fn projetar_links_exportacao(pagina: &mut String, id_processo: &str, inicio: usize, externos: usize) {
+fn projetar_links_exportacao(
+    pagina: &mut String,
+    id_processo: &str,
+    inicio: usize,
+    externos: usize,
+) {
     if inicio == 1 || externos != 0 {
         let link =
             crate::processo_exportacao::links_da_barra(id_processo, inicio == 1 && externos == 1);
