@@ -168,7 +168,7 @@ fn ler_controles_da_tela(
     id_procedimento: &str,
 ) -> Result<TelaDoPrazo, ErroPrazo> {
     let mut opcoes_publicadas = false;
-    let mut marcada: Option<&str> = None;
+    let mut marcadas: Vec<Option<&str>> = Vec::new();
     let mut data = "";
     let mut dias = "";
     let mut valor_dos_uteis = "on".to_owned();
@@ -182,7 +182,7 @@ fn ler_controles_da_tela(
             "rdoPrazo" => {
                 opcoes_publicadas = true;
                 if tag.presente("checked") {
-                    marcada = valor;
+                    marcadas.push(valor);
                 }
             }
             "hdnIdProcedimentos" => {
@@ -204,6 +204,12 @@ fn ler_controles_da_tela(
     if !id_conferido {
         return Err(ErroPrazo::IdDoProcessoAusenteNoFormulario);
     }
+    // Marcado sem `value` ou mais de um marcado não dizem qual é o prazo atual.
+    let marcada = match marcadas.as_slice() {
+        [] => None,
+        [Some(valor)] => Some(*valor),
+        [None] | [_, _, ..] => return Err(ErroPrazo::PrazoAtualIlegivel),
+    };
     let estado = estado_dos_controles(opcoes_publicadas, marcada, data, dias)?;
     Ok(TelaDoPrazo {
         estado,
@@ -413,6 +419,30 @@ mod tests {
             .unwrap()
             .estado,
             EstadoDoPrazo::SemPrazo
+        );
+    }
+
+    #[test]
+    fn radio_de_prazo_marcado_sem_valor_nao_e_sem_prazo() {
+        let html = tela("1", "30/10/2026").replace(
+            "name='rdoPrazo' value='1' checked",
+            "name='rdoPrazo' checked",
+        );
+        assert_eq!(
+            ler_tela(&crate::tela_html::HtmlServido::de_teste(&html), "10"),
+            Err(ErroPrazo::PrazoAtualIlegivel)
+        );
+    }
+
+    #[test]
+    fn dois_radios_de_prazo_marcados_nao_escolhem_o_ultimo() {
+        let html = tela("1", "30/10/2026").replace(
+            "name='rdoPrazo' value='3'",
+            "name='rdoPrazo' value='3' checked",
+        );
+        assert_eq!(
+            ler_tela(&crate::tela_html::HtmlServido::de_teste(&html), "10"),
+            Err(ErroPrazo::PrazoAtualIlegivel)
         );
     }
 
