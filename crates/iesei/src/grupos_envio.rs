@@ -213,12 +213,8 @@ mod tests {
 
     #[test]
     fn oferta_independente_e_rollback_do_id() {
-        // DDL isolado enquanto 0042–0044 não forem integradas.
-        // Remover aplicação manual quando 0045 entrar no registrador.
         let banco = Connection::open_in_memory().unwrap();
-        banco
-            .execute_batch(include_str!("../migrations/0045_grupos_envio.sql"))
-            .unwrap();
+        crate::banco_cassettes::iniciar(&banco).unwrap();
         let instalacao = Instalacao::interpretar("https://sei.example.test").unwrap();
         let escopo = Escopo {
             instalacao: &instalacao,
