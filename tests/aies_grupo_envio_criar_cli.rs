@@ -119,6 +119,10 @@ fn estado_sql(banco: &Connection) -> EstadoSql {
     (grupos, membros, proximo)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "prova vertical única da CLI real, TLS, anti-IES e SQLite"
+)]
 fn executar(confirmar: bool, falhar_releitura: Option<&str>) -> (Output, Vec<String>, EstadoSql) {
     let falhar_releitura = falhar_releitura.map(str::to_owned);
     let pasta = Pasta::nova();
@@ -258,9 +262,9 @@ fn post_mutador(pedidos: &[String]) -> usize {
         .count()
 }
 
-fn conferir_persistencia(estado: EstadoSql) {
+fn conferir_persistencia(estado: &EstadoSql) {
     assert_eq!(
-        estado,
+        *estado,
         (
             vec![(
                 "1".to_owned(),
@@ -279,7 +283,7 @@ fn conferir_persistencia(estado: EstadoSql) {
 #[test]
 fn previa_resolve_membros_sem_gravar() {
     let (saida, pedidos, estado) = executar(false, None);
-    assert!(saida.status.success(), "{:?} {pedidos:?}", saida);
+    assert!(saida.status.success(), "{saida:?} {pedidos:?}");
     let p = json(&saida);
     assert_eq!(p["estado"], "previa");
     assert_eq!(p["membros"][0]["id"], "001");
@@ -291,7 +295,7 @@ fn previa_resolve_membros_sem_gravar() {
 #[test]
 fn confirmacao_unica_rele_identidade_e_membros() {
     let (saida, pedidos, estado) = executar(true, None);
-    assert!(saida.status.success(), "{:?} {pedidos:?}", saida);
+    assert!(saida.status.success(), "{saida:?} {pedidos:?}");
     let p = json(&saida);
     assert_eq!(p["estado"], "criado");
     assert_eq!(p["grupo"]["id"], "1");
@@ -310,7 +314,7 @@ fn confirmacao_unica_rele_identidade_e_membros() {
             "GET grupo_unidade_consultar",
         ]
     );
-    conferir_persistencia(estado);
+    conferir_persistencia(&estado);
 }
 
 #[test]
@@ -330,7 +334,7 @@ fn falha_de_releitura_nao_repete_post() {
     {
         let (saida, pedidos, estado) = executar(true, Some(alvo));
         assert_eq!(saida.status.code(), Some(1), "{alvo}: {pedidos:?}");
-        assert!(saida.stdout.is_empty());
+        assert_eq!(saida.stdout, [] as [u8; 0]);
         assert!(String::from_utf8_lossy(&saida.stderr).contains("releitura"));
         assert_eq!(post_mutador(&pedidos), 1);
         let post = pedidos
@@ -338,6 +342,6 @@ fn falha_de_releitura_nao_repete_post() {
             .position(|p| p == "POST grupo_unidade_cadastrar")
             .unwrap();
         assert_eq!(&pedidos[post + 1..], &releitura[..=i]);
-        conferir_persistencia(estado);
+        conferir_persistencia(&estado);
     }
 }

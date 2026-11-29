@@ -24,9 +24,9 @@ enum ErroMembro {
 }
 
 fn url_declarada(html: &crate::tela_html::HtmlServido) -> Result<String, ErroMembro> {
+    const PREFIXO: &str = "new infraAjaxAutoCompletar('hdnIdUnidade','txtUnidade','";
     let dom = crate::tela_html::arvore(html);
     let mut urls = Vec::new();
-    const PREFIXO: &str = "new infraAjaxAutoCompletar('hdnIdUnidade','txtUnidade','";
     for script in dom.elementos("script") {
         let texto = script.texto();
         for resto in texto.split(PREFIXO).skip(1) {
