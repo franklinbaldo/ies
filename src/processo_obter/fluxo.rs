@@ -51,13 +51,13 @@ pub(crate) fn abrir_para_escrever<V: EnvioDoProcesso>(
     let instalacao = Instalacao::interpretar(sessao.origem).ok_or(
         ErroProcessoObter::Transporte(FalhaTransporte::OrigemNaoAutorizada),
     )?;
-    let cookie = sessao.cookie.valor()?.to_owned();
+    let cookie = sessao.cookie.lido()?;
     let contexto = Contexto {
         instalacao,
         nup: pedido.nup.as_str(),
         unidade_pedida: pedido.unidade,
         geracao: crate::sessao_login::geracao_da_sessao(&cookie),
-        unidade_id: unidade_dos_links(sessao.url_do_controle),
+        unidade_id: unidade_dos_links(sessao.url_do_controle).ok(),
         indice,
         cookie: sessao.cookie,
         documento_procurado: None,
@@ -120,10 +120,13 @@ pub(crate) fn abrir_para_escrever<V: EnvioDoProcesso>(
         ciencia: arvore_lida.ciencia,
         lista_ciencias: arvore_lida.lista_ciencias,
         anexar: arvore_lida.anexar,
+        exportacao: arvore_lida.exportacao,
+        html_da_arvore: arvore_lida.html,
         atribuir: arvore_lida.atribuir,
         andamento: arvore_lida.andamento,
         relacionar: arvore_lida.relacionar,
         acompanhar: arvore_lida.acompanhar,
+        cookie: rede.cookie.clone(),
     };
     Ok((aberto, acoes))
 }
@@ -203,7 +206,8 @@ fn entrada_por_id<V: EnvioDoProcesso>(contexto: &Contexto<'_>, rede: &mut Rede<'
     if contexto.indice.entrada_por_id(instalacao) == Some(AceiteDaEntrada::Recusada) {
         return Ok(None);
     }
-    let Some(url) = url_da_entrada_por_id(instalacao, &id) else {
+    // Atalho por id é melhor esforço: id guardado fora da forma cai no caminho comum.
+    let Ok(url) = url_da_entrada_por_id(instalacao, &id) else {
         return Ok(None);
     };
     let localizacao = match rede.get(&url)? {

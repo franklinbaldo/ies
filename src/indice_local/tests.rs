@@ -1,5 +1,7 @@
 //! Abertura, permissões, falhas que desligam, concorrência, identidade e
 //! capacidade da instalação. Diretórios temporários, sem rede.
+mod contencao;
+
 use super::*;
 use crate::instalacao::Instalacao;
 use std::fs;
@@ -314,12 +316,18 @@ fn concorrencia_numa_pasta_nova(nome: &str) {
                     let id = (n * 1000 + i).to_string();
                     indice.registrar_processo(&instalacao(), &format!("{prefixo}{i}"), &id);
                 }
-                indice.ligado()
+                let ligado = indice.ligado();
+                (prefixo, ligado, indice.avisos())
             })
         })
         .collect();
     for tarefa in tarefas {
-        assert!(tarefa.join().unwrap());
+        let (prefixo, ligado, avisos) = tarefa.join().unwrap();
+        assert!(
+            ligado,
+            "índice desligado em {nome}/{prefixo}: {}",
+            serde_json::json!(avisos)
+        );
     }
     let leitor = IndiceLocal::em(caminho);
     for i in 0..40 {
@@ -402,7 +410,10 @@ fn identidade_contestada_pelo_servidor_deixa_de_ser_reutilizavel() {
 fn relogio() -> (Arc<AtomicU64>, impl Fn() -> f64 + Send + 'static) {
     let agora = Arc::new(AtomicU64::new(1_800_000_000));
     let leitura = Arc::clone(&agora);
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Relógio de teste em segundos, muito abaixo de 2^53: o f64 é exato"
+    )]
     let ler = move || leitura.load(Ordering::SeqCst) as f64;
     (agora, ler)
 }

@@ -3,7 +3,10 @@
 //! nó do processo, lido por [`crate::arvore_processo::ler_link_das_propriedades`],
 //! e o formulário `form#frmProcedimentoCadastro`, lido sem nunca ser
 //! enviado. Estrutura em docs/como-o-sei-funciona/propriedades-do-processo.md.
+mod alteracao;
 mod tela;
+
+pub(crate) use alteracao::tentar_alterar;
 
 use crate::acao_do_sei::AcaoDoSei;
 
@@ -55,41 +58,35 @@ impl std::fmt::Debug for EnderecoDasPropriedades {
     }
 }
 
-/// `rdoNivelAcesso` marcado.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum NivelDeAcesso {
-    Publico,
-    Restrito,
-    Sigiloso,
-}
-
-impl NivelDeAcesso {
-    pub(crate) fn como_texto(self) -> &'static str {
-        match self {
-            Self::Publico => "publico",
-            Self::Restrito => "restrito",
-            Self::Sigiloso => "sigiloso",
-        }
-    }
-}
+pub(crate) use crate::dominio::NivelDeAcesso;
 
 /// Uma `option` de `selAssuntos`: `<código> - <descrição>`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Assunto {
+    pub(crate) id: String,
     pub(crate) codigo: String,
     pub(crate) descricao: String,
+}
+
+/// Uma `option` de `selInteressadosProcedimento`; o valor é opaco.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Interessado {
+    pub(crate) id: String,
+    pub(crate) nome: String,
 }
 
 /// O que o formulário publicou. `hipotese_legal` é `None` quando nenhuma
 /// hipótese está marcada, o único campo cuja ausência é o domínio.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PropriedadesLidas {
+    pub(crate) id_tipo: String,
     pub(crate) tipo: String,
     pub(crate) especificacao: String,
-    pub(crate) interessados: Vec<String>,
+    pub(crate) interessados: Vec<Interessado>,
     pub(crate) assuntos: Vec<Assunto>,
     pub(crate) observacoes: String,
     pub(crate) nivel_de_acesso: NivelDeAcesso,
+    pub(crate) id_hipotese_legal: Option<String>,
     pub(crate) hipotese_legal: Option<String>,
     pub(crate) data_de_geracao: String,
     pub(crate) fonte: FonteDasPropriedades,
@@ -99,8 +96,6 @@ pub(crate) struct PropriedadesLidas {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]
 pub(crate) enum ErroPropriedades {
-    /// O tokenizador de atributos recusou a tag.
-    Atributo(#[source] crate::html_atributos::ErroAtributoHtml),
     Barra(#[from] crate::arvore_processo::ErroBarraDoProcesso),
     LinksDasPropriedadesRepetidosNaBarra,
     EnderecoDasPropriedadesNaoReconhecido,
@@ -116,18 +111,16 @@ pub(crate) enum ErroPropriedades {
     CodigoDoAssuntoNaoInterpretado,
     DataDeGeracaoAusente,
     NivelDeAcessoNaoMarcado,
-    TextoDasPropriedadesNaoDecodificado,
     AssuntoForaDaFormaObservada,
     CampoDasPropriedadesAusente,
     CampoDasPropriedadesRepetido,
     DataDeGeracaoForaDaFormaObservada,
     FormulariosDasPropriedadesRepetidos,
-    HtmlDasPropriedadesNaoInterpretado,
-    /// O parser HTML recusou a tela das propriedades.
-    HtmlDasPropriedadesRecusadoPeloParser(#[source] tl::ParseError),
     InteressadoForaDaFormaObservada,
     NivelDeAcessoForaDaFormaObservada,
     OpcoesMarcadasRepetidas,
+    CadastroIndividualNaoSuportado,
+    CadastroSigilosoNaoSuportado,
 }
 
 impl ErroPropriedades {

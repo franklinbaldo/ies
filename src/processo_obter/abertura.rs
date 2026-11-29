@@ -30,7 +30,7 @@ use crate::pesquisa_web::redirecionamento::{
 use crate::processo_comentarios::{EnderecoDosComentarios, ErroLinkDosComentarios};
 use crate::propriedades_processo::{EnderecoDasPropriedades, ErroPropriedades};
 use crate::transporte::contagem::ContagemDeRequisicoes;
-use crate::transporte::sessao::CookieDaSessao;
+use crate::transporte::sessao::{CookieDaSessao, CookieLido};
 use crate::transporte::{FalhaTransporte, decodificar_resposta};
 
 /// `form#frmProtocoloPesquisaRapida` (`UnB`, GO, PEN1): POST para o `action`
@@ -128,7 +128,7 @@ impl Contexto<'_> {
     pub(super) fn aprender_pesquisa_rapida(
         &self,
         url: &str,
-        html: &str,
+        html: &crate::tela_html::HtmlServido,
         mime: &str,
         unidade: &str,
     ) {
@@ -158,7 +158,7 @@ pub(super) struct ArvoreAberta {
     pub(super) arvore: ArvoreLida,
     /// A página lida (a de "Abrir todas as Pastas", se aberta): o `.src` de
     /// cada documento sai dela.
-    pub(super) html: String,
+    pub(super) html: crate::tela_html::HtmlServido,
     pub(super) historico: Result<EnderecoDoHistorico, ErroLinkDoHistorico>,
     /// Link de inclusão na barra, observado somente para documento criar.
     pub(super) incluir: Result<Option<EnderecoDoIncluirDocumento>, ErroLinkIncluirDocumento>,
@@ -185,6 +185,7 @@ pub(super) struct ArvoreAberta {
     pub(super) lista_ciencias:
         Result<Option<EnderecoDeEscrita>, crate::arvore_processo::ErroCienciaNaArvore>,
     pub(super) anexar: Result<Option<EnderecoDeEscrita>, ErroAnexarNaBarra>,
+    pub(super) exportacao: crate::arvore_processo::LinksExportacao,
     /// O link de atribuição, só examinado pelo comando atribuir.
     pub(super) atribuir: Result<Option<EnderecoDeEscrita>, ErroAtribuirNaBarra>,
     /// Link do formulário de Atualizar Andamento, quando publicado.
@@ -196,7 +197,7 @@ pub(super) struct ArvoreAberta {
 
 pub(super) fn ler_arvore_aberta(
     contexto: &Contexto<'_>,
-    html: &str,
+    html: &crate::tela_html::HtmlServido,
     id: &str,
 ) -> Result<ArvoreAberta, ErroArvore> {
     ler_arvore_da_pagina_com_modo(
@@ -213,7 +214,7 @@ pub(super) fn ler_arvore_aberta(
 pub(super) fn ler_arvore_da_pagina(
     instalacao: &Instalacao,
     nup: &str,
-    html: &str,
+    html: &crate::tela_html::HtmlServido,
     id: &str,
 ) -> Result<ArvoreAberta, ErroArvore> {
     ler_arvore_da_pagina_com_modo(instalacao, nup, html, id, false)
@@ -222,7 +223,7 @@ pub(super) fn ler_arvore_da_pagina(
 pub(super) fn ler_arvore_da_pagina_com_modo(
     instalacao: &Instalacao,
     nup: &str,
-    html: &str,
+    html: &crate::tela_html::HtmlServido,
     id: &str,
     permitir_parcial: bool,
 ) -> Result<ArvoreAberta, ErroArvore> {
@@ -274,19 +275,23 @@ pub(super) fn ler_arvore_da_pagina_com_modo(
         andamento,
         atribuir,
         anexar,
+        exportacao: crate::arvore_processo::ler_exportacao_da_barra(instalacao, html, id),
     })
 }
 
 /// Cookie lido uma vez e as requisições feitas (inclusive as que falharam).
 pub(super) struct Rede<'v, V> {
     pub(super) envio: &'v mut V,
-    pub(super) cookie: String,
+    pub(super) cookie: CookieLido,
     pub(super) requisicoes: ContagemDeRequisicoes,
 }
 
 /// Uma resposta lida sem seguir 302.
 pub(super) enum Lida {
-    Html { html: String, mime: String },
+    Html {
+        html: crate::tela_html::HtmlServido,
+        mime: String,
+    },
     Redirecionamento(Option<String>),
     Login,
     Falha(FalhaTransporte),
@@ -383,7 +388,7 @@ impl<V: EnvioDoProcesso> Rede<'_, V> {
         &mut self,
         contexto: &Contexto<'_>,
         trabalho: &str,
-        (html, mime): (&str, &str),
+        (html, mime): (&crate::tela_html::HtmlServido, &str),
         tela: TelaDoProcesso,
         id: &str,
     ) -> Result<(ArvoreAberta, String), ErroProcessoObter> {

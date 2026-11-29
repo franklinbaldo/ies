@@ -4,9 +4,12 @@ use super::{
     bloco_detalhe, controle_reconhecido, ler_tela_via, transporte,
 };
 use crate::acao_do_sei::AcaoDoSei;
+use crate::bloco_estado::EstadoDoBloco;
 
 /// Resolve um número pelas listas tipadas efetivamente publicadas, sem
-/// escolher assinatura por padrão. Uma página parcial não exclui colisões.
+/// escolher assinatura por padrão. O número do bloco é uma sequência única
+/// da instalação (`UnB`: 2503 assinatura, 2502 interno), então a página de
+/// outro tipo não lida não esconde colisão.
 pub(crate) fn ler_bloco_por_numero_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
@@ -27,8 +30,7 @@ pub(crate) fn ler_bloco_por_numero_via<V: EnvioDoControle>(
         return Err(FalhaLeitura::UnidadeInesperada);
     }
     let cookie = sessao.cookie().valor()?;
-    let mut identidade: Option<(TipoBloco, String, String)> = None;
-    let mut lista_parcial_sem_numero = false;
+    let mut identidade: Option<(TipoBloco, String, EstadoDoBloco)> = None;
     for tipo in [
         TipoBloco::Assinatura,
         TipoBloco::Interno,
@@ -56,27 +58,22 @@ pub(crate) fn ler_bloco_por_numero_via<V: EnvioDoControle>(
                 AcaoDoSei::RelBlocoProtocoloListar,
                 Some(numero),
             )?;
-            identidade = Some((tipo, url, item.estado.clone()));
-        } else if lista.lista.itens.len() != lista.lista.total_declarado {
-            lista_parcial_sem_numero = true;
+            identidade = Some((tipo, url, item.estado));
         }
     }
     let Some((tipo, url, estado)) = identidade else {
         // Respeita o contrato antigo: o número não foi observado na página.
         return Err(ErroBloco::BlocoNaoEncontradoNaPagina.into());
     };
-    if lista_parcial_sem_numero {
-        // Encontrar em A não exclui que a parte não lida de B também o tenha.
-        return Err(FalhaLeitura::ListaParcialNaoExcluiColisao);
-    }
     requisicoes += 1;
     let resposta = envio.get(&url, cookie)?;
     let html = transporte::decodificar_resposta(resposta)?;
     let detalhe =
-        bloco_detalhe::ler_detalhe(&html, numero, tipo, &estado).map_err(FalhaLeitura::Detalhe)?;
+        bloco_detalhe::ler_detalhe(&html, numero, tipo, estado).map_err(FalhaLeitura::Detalhe)?;
     Ok(Lido {
         unidade,
         requisicoes,
         leitura: Leitura::Detalhe(detalhe),
+        escopo_criacao: false,
     })
 }

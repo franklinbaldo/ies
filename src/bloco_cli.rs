@@ -14,6 +14,7 @@ use crate::transporte::{self, FalhaTransporte};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Bloco, BlocoAcao, Cli};
 use serde_json::{Value, json};
+pub(crate) mod criar;
 mod paginacao;
 mod resolucao;
 pub(crate) use resolucao::ler_bloco_por_numero_via;
@@ -21,8 +22,6 @@ pub(crate) use resolucao::ler_bloco_por_numero_via;
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
 pub(crate) enum FalhaLeitura {
-    /// O tokenizador de atributos recusou a tag.
-    Atributo(#[source] crate::html_atributos::ErroAtributoHtml),
     Transporte(#[from] FalhaTransporte),
     Controle(#[from] ErroCaixa),
     Bloco(#[from] ErroBloco),
@@ -31,9 +30,8 @@ pub(crate) enum FalhaLeitura {
     UnidadeInesperada,
     HtmlDeBlocosInvalido,
     IdentidadeDoBlocoAmbigua,
-    ListaParcialNaoExcluiColisao,
-    /// O parser HTML recusou a lista de blocos.
-    HtmlDeBlocosRecusadoPeloParser(#[source] tl::ParseError),
+    #[error("nao_confirmado")]
+    NaoConfirmado,
 }
 /// Lista ou detalhe de bloco, já tipados.
 pub(crate) enum Leitura {
@@ -46,6 +44,7 @@ pub(crate) struct Lido {
     pub(crate) unidade: String,
     pub(crate) requisicoes: usize,
     pub(crate) leitura: Leitura,
+    escopo_criacao: bool,
 }
 
 /// Transporte injetável, mesmo caminho da produção; cada chamada faz um GET.
@@ -61,6 +60,7 @@ fn ler_via<V: EnvioDoControle>(
         unidade,
         requisicoes,
         leitura,
+        ..
     } = ler_tipado_via(sessao, unidade_esperada, tipo, numero, pagina, envio)?;
     Ok(match leitura {
         Leitura::Detalhe(detalhe) => {
@@ -103,6 +103,7 @@ pub(crate) fn ler_tipado_via<V: EnvioDoControle>(
     let resposta = envio.get(&url_lista, cookie)?;
     let codificacao = codificacao_da_tela(&resposta.mime);
     let html = transporte::decodificar_resposta(resposta)?;
+    let escopo_criacao = tipo == TipoBloco::Assinatura && bloco::escopo_criacao(&html);
     let mut lista = bloco::ler_lista(&html, tipo)?;
     if pagina == Some(2) && tipo == TipoBloco::Interno {
         lista = paginacao::ler_pagina_dois(
@@ -145,20 +146,21 @@ pub(crate) fn ler_tipado_via<V: EnvioDoControle>(
             .iter()
             .find(|b| b.numero == numero)
             .ok_or(FalhaLeitura::Bloco(ErroBloco::BlocoNaoEncontradoNaPagina))?
-            .estado
-            .as_str();
+            .estado;
         let detalhe = bloco_detalhe::ler_detalhe(&html, numero, tipo, estado)
             .map_err(crate::bloco_cli::FalhaLeitura::Detalhe)?;
         return Ok(Lido {
             unidade,
             requisicoes,
             leitura: Leitura::Detalhe(detalhe),
+            escopo_criacao: false,
         });
     }
     Ok(Lido {
         unidade,
         requisicoes,
         leitura: Leitura::Lista(lista.lista),
+        escopo_criacao,
     })
 }
 #[expect(
@@ -225,6 +227,13 @@ fn executar_leitura(
 }
 pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
     match (&bloco.numero, &bloco.acao) {
+        (
+            None,
+            Some(BlocoAcao::Criar {
+                descricao,
+                confirmar,
+            }),
+        ) => criar::executar(cli, descricao, *confirmar),
         (None, Some(BlocoAcao::Listar { tipo, pagina })) => {
             executar_leitura(cli, *tipo, None, *pagina)
         }
@@ -279,189 +288,5 @@ mod tests {
 }
 
 #[cfg(test)]
-mod tests_fluxo {
-    use super::*;
-    use crate::formulario_web::{RespostaDoPost, SubmissaoDerivada};
-    use crate::transporte::RespostaWeb;
-    use std::collections::VecDeque;
-    use std::io::Cursor;
-    use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    const HASH: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    const ORIGEM: &str = "https://sei.exemplo.gov.br/sei";
-    struct Arquivos {
-        pasta: PathBuf,
-        sessao: ReferenciasDaSessao,
-    }
-    impl Arquivos {
-        fn criar() -> Self {
-            let pasta = std::env::temp_dir().join(format!(
-                "ies-bloco-teste-{}-{}",
-                std::process::id(),
-                SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap()
-                    .as_nanos()
-            ));
-            std::fs::create_dir(&pasta).unwrap();
-            let arquivos = [
-                (
-                    "controle",
-                    format!(
-                        "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_hash={HASH}"
-                    ),
-                ),
-                ("origem", ORIGEM.to_owned()),
-                ("cookie", "PHPSESSID=SINTETICO".to_owned()),
-            ];
-            for (nome, texto) in arquivos {
-                let caminho = pasta.join(nome);
-                std::fs::write(&caminho, texto).unwrap();
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    std::fs::set_permissions(&caminho, std::fs::Permissions::from_mode(0o600))
-                        .unwrap();
-                }
-            }
-            let sessao = ReferenciasDaSessao::ler(
-                &pasta.join("controle"),
-                &pasta.join("origem"),
-                &pasta.join("cookie"),
-            )
-            .unwrap();
-            Self { pasta, sessao }
-        }
-    }
-    impl Drop for Arquivos {
-        fn drop(&mut self) {
-            std::fs::remove_dir_all(&self.pasta).unwrap();
-        }
-    }
-    struct EnvioFalso {
-        telas: VecDeque<(String, String)>,
-        urls: Vec<String>,
-    }
-    impl EnvioDoControle for EnvioFalso {
-        type Corpo = Cursor<Vec<u8>>;
-        fn post(
-            &mut self,
-            _: SubmissaoDerivada,
-            _: &str,
-        ) -> Result<RespostaDoPost<Self::Corpo>, FalhaTransporte> {
-            panic!("leitura de blocos nunca pode fazer POST")
-        }
-        fn get(
-            &mut self,
-            url: &str,
-            cookie: &str,
-        ) -> Result<RespostaWeb<Self::Corpo>, FalhaTransporte> {
-            assert_eq!(cookie, "PHPSESSID=SINTETICO");
-            let (esperada, html) = self.telas.pop_front().expect("GET não previsto");
-            assert_eq!(url, esperada);
-            self.urls.push(url.to_owned());
-            Ok(RespostaWeb {
-                status_code: 200,
-                mime: "text/html; charset=utf-8".to_owned(),
-                content_length: None,
-                localizacao: None,
-                corpo: Cursor::new(html.into_bytes()),
-            })
-        }
-    }
-    fn envio(detalhe: bool) -> EnvioFalso {
-        let controle = format!(
-            "<html><a id='lnkInfraUnidade'>PPI</a><input id='hdnTipoVisualizacao' value='R'>\
-             <table id='tblProcessosRecebidos'><caption>0 registros:</caption></table>\
-             <table id='tblProcessosGerados'><caption>0 registros:</caption></table>\
-             <a href='controlador.php?acao=bloco_assinatura_listar&amp;infra_hash={HASH}'>Blocos</a></html>"
-        );
-        let lista = format!(
-            "<table id='tblBlocos'><caption>Lista (1 registros):</caption>\
-             <tr><th></th><th>Número</th><th>Estado</th><th>Descrição</th></tr>\
-             <tr><td><input type='checkbox'></td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco=2195&amp;infra_hash={HASH}'>2195</a></td>\
-             <td>Gerado</td><td>Treinamento</td></tr></table>"
-        );
-        let mut telas = VecDeque::from([
-            (
-                format!("{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_hash={HASH}"),
-                controle,
-            ),
-            (
-                format!("{ORIGEM}/controlador.php?acao=bloco_assinatura_listar&infra_hash={HASH}"),
-                lista,
-            ),
-        ]);
-        if detalhe {
-            let html = "<table id='tblProtocolosBlocos'><caption>Lista (1 registros):</caption>\
-                <tr><th></th><th>Processo</th><th>Documento</th><th>Anotações</th></tr>\
-                <tr><td><input type='checkbox'></td><td>NUP</td><td>001</td><td></td></tr></table>";
-            telas.push_back((
-                format!("{ORIGEM}/controlador.php?acao=rel_bloco_protocolo_listar&id_bloco=2195&infra_hash={HASH}"),
-                html.to_owned(),
-            ));
-        }
-        EnvioFalso {
-            telas,
-            urls: Vec::new(),
-        }
-    }
-    #[test]
-    fn lista_sao_exatamente_dois_get_sem_post() {
-        // Caso de Todos tests/paginas_reais/menu_blocos.html @323eb01.
-        let arquivos = Arquivos::criar();
-        let mut envio = envio(false);
-        let valor = ler_via(
-            &arquivos.sessao,
-            Some("PPI"),
-            TipoBloco::Assinatura,
-            None,
-            None,
-            &mut envio,
-        )
-        .unwrap();
-        assert_eq!(envio.urls.len(), 2);
-        assert!(envio.telas.is_empty());
-        assert_eq!(valor["requisicoes"], 2);
-        assert!(valor["lista"]["itens"][0].get("quantidade_itens").is_none());
-        assert!(!valor.to_string().contains(HASH));
-        assert!(!valor.to_string().contains("PHPSESSID"));
-    }
-    #[test]
-    fn detalhe_sao_tres_get_sem_post_e_so_numero_da_linha() {
-        // Caso de Todos tests/paginas_reais/bloco_com_documentos.html @323eb01.
-        let arquivos = Arquivos::criar();
-        let mut envio = envio(true);
-        let valor = ler_via(
-            &arquivos.sessao,
-            Some("PPI"),
-            TipoBloco::Assinatura,
-            Some("2195"),
-            None,
-            &mut envio,
-        )
-        .unwrap();
-        assert_eq!(envio.urls.len(), 3);
-        assert!(envio.telas.is_empty());
-        assert_eq!(valor["requisicoes"], 3);
-        assert_eq!(valor["bloco"]["itens"][0]["documento"], "001");
-    }
-    #[test]
-    fn unidade_diferente_interrompe_antes_do_link_de_bloco() {
-        let arquivos = Arquivos::criar();
-        let mut envio = envio(false);
-        let erro = ler_via(
-            &arquivos.sessao,
-            Some("ERRADA"),
-            TipoBloco::Assinatura,
-            None,
-            None,
-            &mut envio,
-        )
-        .err()
-        .unwrap();
-        assert!(matches!(erro, FalhaLeitura::UnidadeInesperada));
-        assert_eq!(envio.urls.len(), 1);
-    }
-}
+#[path = "bloco_cli/tests_fluxo.rs"]
+mod tests_fluxo;

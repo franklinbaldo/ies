@@ -16,10 +16,15 @@ use std::path::Path;
 mod cabecalhos;
 mod conteudo;
 mod fluxo;
+mod pdf;
 
+#[cfg(test)]
 pub(crate) use fluxo::ler_anexo;
+pub(crate) use fluxo::ler_anexo_com_teor;
 
 pub(crate) use conteudo::ConteudoDoAnexo;
+#[cfg(test)]
+pub(crate) use pdf::ExtracaoPdf;
 
 /// Limite padrão do PDF: 64 MiB.
 pub(crate) const LIMITE_PADRAO: u64 = 64 * 1024 * 1024;
@@ -182,6 +187,8 @@ pub(crate) enum ErroAnexo {
     PublicacaoDoCacheFalhou(#[source] crate::cache_documento::FalhaCache),
     /// O corpo de texto não decodifica como UTF-8 no charset declarado.
     CorpoNaoUtf8NoCharsetDeclarado(#[source] std::str::Utf8Error),
+    /// O HTML decodificado não cabe no limite do HTML interpretado.
+    HtmlAcimaDoLimite(#[from] crate::tela_html::HtmlAcimaDoLimite),
 }
 
 impl ErroAnexo {
@@ -206,7 +213,8 @@ impl ErroAnexo {
             | Self::EscritaFalhou
             | Self::GravacaoDoParcialFalhou(_)
             | Self::PublicacaoDoCacheFalhou(_)
-            | Self::CorpoNaoUtf8NoCharsetDeclarado(_) => false,
+            | Self::CorpoNaoUtf8NoCharsetDeclarado(_)
+            | Self::HtmlAcimaDoLimite(_) => false,
         }
     }
 }

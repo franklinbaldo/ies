@@ -9,8 +9,6 @@ use super::endereco::{EnderecoRecusado, conferir_endereco_relativo};
 use super::literais::{Literal, indice_da_barra, ler_barra, ler_declaracao};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::menciona_acao;
-use crate::formulario_web::decodificar_atributo;
-use crate::html_atributos::atributos;
 use crate::instalacao::Instalacao;
 use crate::marcadores_processo::{EnderecoDosMarcadores, ErroMarcadores};
 use crate::processo_comentarios::{EnderecoDosComentarios, ErroLinkDosComentarios};
@@ -179,13 +177,37 @@ pub(crate) fn ler_link_dos_comentarios(
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]
 pub(crate) enum ErroBarraDoProcesso {
-    ParseDaBarraDoProcessoFalhou(#[source] tl::ParseError),
     DeclaracaoDaBarraIlegivel(#[source] super::ErroArvore),
     LinhaDaBarraIlegivel(#[source] super::ErroArvore),
-    /// O tokenizador de atributos recusou a tag.
-    Atributo(#[source] crate::html_atributos::ErroAtributoHtml),
     BarraDoProcessoForaDaFormaObservada,
     BarrasDoProcessoRepetidasNaArvore,
+}
+
+/// A oferta de inclusão em bloco interno/reunião na barra do nó raiz.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{self:?}")]
+pub(crate) enum ErroOfertaDeBloco {
+    Barra(#[from] ErroBarraDoProcesso),
+    OfertasRepetidas,
+}
+
+/// Não confunde a função declarada na página do nó com uma ação oferecida.
+pub(crate) fn ler_oferta_de_bloco(html: &str) -> Result<bool, ErroOfertaDeBloco> {
+    let acoes = ancoras_da_barra(html)?;
+    let quantidade = acoes
+        .iter()
+        .filter(|a| {
+            matches!(
+                a.onclick.as_deref(),
+                Some("incluirEmBloco()" | "incluirEmBloco();")
+            )
+        })
+        .count();
+    match quantidade {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(ErroOfertaDeBloco::OfertasRepetidas),
+    }
 }
 
 /// Os `href` (entidades decodificadas) das tags `<a>` da barra do nó
@@ -209,33 +231,19 @@ pub(super) fn ancoras_da_barra(html: &str) -> Result<Vec<AncoraDaBarra>, ErroBar
     let Some(texto) = barra_da_raiz(html)? else {
         return Ok(Vec::new());
     };
-    let dom = tl::parse(&texto, tl::ParserOptions::default())
-        .map_err(ErroBarraDoProcesso::ParseDaBarraDoProcessoFalhou)?;
-    let parser = dom.parser();
+    let dom = crate::tela_html::arvore(&texto);
     let mut ancoras = Vec::new();
-    for no in dom.query_selector("a").into_iter().flatten() {
-        let Some(tag) = no.get(parser).and_then(tl::Node::as_tag) else {
-            continue;
-        };
-        let lidos = atributos(tag).map_err(ErroBarraDoProcesso::Atributo)?;
-        let decodificado = |nome: &'static str| -> Result<Option<String>, ErroBarraDoProcesso> {
-            match lidos.valor(nome).map_err(ErroBarraDoProcesso::Atributo)? {
-                None => Ok(None),
-                Some(bruto) => decodificar_atributo(bruto)
-                    .map(Some)
-                    .ok_or(ErroBarraDoProcesso::BarraDoProcessoForaDaFormaObservada),
-            }
-        };
+    for no in dom.elementos("a") {
         ancoras.push(AncoraDaBarra {
-            href: decodificado("href")?,
-            onclick: decodificado("onclick")?,
+            href: no.atributo("href").map(str::to_owned),
+            onclick: no.atributo("onclick").map(str::to_owned),
         });
     }
     Ok(ancoras)
 }
 
 /// O texto da barra do nó `PROCESSO`; duas barras para ele são recusa.
-fn barra_da_raiz(html: &str) -> Result<Option<String>, ErroBarraDoProcesso> {
+fn barra_da_raiz(html: &str) -> Result<Option<crate::tela_html::HtmlServido>, ErroBarraDoProcesso> {
     let mut raiz = None;
     for linha in html.split('\n') {
         if let Some((i, argumentos)) =

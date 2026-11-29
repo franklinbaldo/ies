@@ -23,6 +23,7 @@ use crate::formulario_web::{
     CodificacaoDaTela, RespostaDoPost, TelaServida, derivar_consulta_ajax, derivar_submissao,
 };
 use crate::instalacao::Instalacao;
+use crate::tela_html::HtmlServido;
 use crate::transporte::RespostaWeb;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -74,7 +75,7 @@ fn barra(
 struct Tela {
     id: String,
     url: String,
-    html: String,
+    html: HtmlServido,
     conferida: TelaDeEnvio,
 }
 
@@ -133,7 +134,7 @@ fn verificacao(
     };
     let derivado = tela.map_or("sem tela", |tela| {
         let manter = depois.contains(unidade);
-        let campos = campos_do_envio(&tela.conferida, &destino, manter, false);
+        let campos = campos_do_envio(&tela.conferida, &[destino], manter, false);
         let pares: Vec<(&str, &str)> = campos.iter().map(|(n, v)| (*n, v.as_str())).collect();
         match derivar_submissao(&ENVIAR_PROCESSO, inst, &tela_servida(tela), None, &pares) {
             Ok(_) => "POST derivado",
@@ -144,11 +145,15 @@ fn verificacao(
 }
 
 #[test]
-#[allow(clippy::too_many_lines)] // Um laço por gravação, como os replays de concluir e reabrir.
+#[expect(
+    clippy::too_many_lines,
+    reason = "Um laço por gravação, como os replays de concluir e reabrir"
+)]
 #[ignore = "lê os ZIPs do acervo em IES_ACERVO_CACHE (padrão ~/.cache/ies); sem rede"]
 fn replay_de_processo_enviar_no_acervo() {
     let mut contagem = Contagem::new();
-    let lidos = percorrer(&["procedimento_enviar"], |_, nome, json| {
+    let mut observacoes_grupo = Vec::new();
+    let lidos = percorrer(&["procedimento_enviar"], |card, nome, json| {
         let Some(inst) = gravacao::instalacao(json) else {
             return;
         };
@@ -165,9 +170,9 @@ fn replay_de_processo_enviar_no_acervo() {
             let html = || html_da_resposta(r.interacao).ok();
             match (r.operacao, r.metodo, r.status) {
                 ("procedimento_trabalhar", "GET", 200) => {
-                    if let Some(t) =
-                        html().and_then(|h| ler_tela_do_processo(&inst, &h, &id, None).ok())
-                    {
+                    if let Some(t) = html().and_then(|h| {
+                        ler_tela_do_processo(&inst, &HtmlServido::de_teste(&h), &id, None).ok()
+                    }) {
                         unidade = Some(t.unidade);
                     }
                 }
@@ -187,6 +192,9 @@ fn replay_de_processo_enviar_no_acervo() {
                             tela.as_ref().filter(|t| t.id == id),
                             lida.as_ref(),
                         );
+                        if card == "processo-enviar-grupo-pen1--aaa9bf747035" {
+                            observacoes_grupo.push(v.clone());
+                        }
                         somar(&mut contagem, "verificação", v, nome);
                     }
                     aberto_em.insert(id.clone(), lida);
@@ -197,7 +205,7 @@ fn replay_de_processo_enviar_no_acervo() {
                         .as_str()
                         .unwrap_or("")
                         .to_owned();
-                    let classe = match conferir_tela_de_envio(&h, &id) {
+                    let classe = match conferir_tela_de_envio(&HtmlServido::de_teste(&h), &id) {
                         Ok(conferida) => {
                             let forma = if conferida.unidade_atual {
                                 "4.1/5.0"
@@ -207,7 +215,7 @@ fn replay_de_processo_enviar_no_acervo() {
                             let nova = Tela {
                                 id: id.clone(),
                                 url,
-                                html: h,
+                                html: HtmlServido::de_teste(&h),
                                 conferida,
                             };
                             let campos = campos_da_consulta(&nova.conferida, "SIGLA");
@@ -285,6 +293,19 @@ fn replay_de_processo_enviar_no_acervo() {
             }
         }
     });
+    // O relatório histórico de 04/11 distingue os dois envios do PEN1.
+    // A ausência de unidade nova não confirma uma nova remessa.
+    assert_eq!(
+        observacoes_grupo
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        [
+            "2 unidades novas em `aberto_em`",
+            "0 unidades novas em `aberto_em`"
+        ],
+        "o envio múltiplo e o reenvio devem ser observados separadamente"
+    );
     let mut s = format!("{lidos} cassettes lidas.\n\n| Leitor | Classe |");
     for i in INSTALACOES {
         let _ = write!(s, " {i} |");

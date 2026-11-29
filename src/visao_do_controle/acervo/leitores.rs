@@ -8,6 +8,7 @@ use crate::cassette::acervo::gravacao::{self, Resposta};
 use crate::controle_contexto::ContextoPagina;
 use crate::dominio::Categoria;
 use crate::paginas::FaixaObservada;
+use crate::tela_html::HtmlServido;
 use crate::transporte::{FalhaTransporte, RespostaWeb, decodificar_resposta};
 use crate::unidade_categoria::{CategoriaLista, selecionar};
 use base64::Engine as _;
@@ -84,7 +85,7 @@ fn mime(interacao: &serde_json::Value) -> String {
 }
 
 /// A mesma decodificação do GET do Controle e do POST do formulário.
-pub(super) fn transporte(resp: &Resposta<'_>) -> Result<String, FalhaTransporte> {
+pub(super) fn transporte(resp: &Resposta<'_>) -> Result<HtmlServido, FalhaTransporte> {
     let corpo = bytes(resp.interacao);
     decodificar_resposta(RespostaWeb {
         status_code: i32::try_from(resp.status).unwrap_or(0),
@@ -135,7 +136,7 @@ fn ler(cas: &Cassette<'_>, resp: &Resposta<'_>, anterior: &mut Option<String>, s
     };
     saida.registros.push(t);
     let mut v = cas.registro(Leitor::Visao, resp.passo, Resultado::Lido);
-    let ctx = match contexto(&html) {
+    let ctx = match contexto(&HtmlServido::de_teste(&html)) {
         Ok(ctx) => ctx,
         Err(erro) => {
             v.resultado = Resultado::Recusado(format!("{erro:?}"));
@@ -170,18 +171,27 @@ fn ler(cas: &Cassette<'_>, resp: &Resposta<'_>, anterior: &mut Option<String>, s
         }
     };
     saida.registros.push(u);
+    let leitura = ctx
+        .eh_resumida()
+        .then(|| crate::paginas::juntar(std::slice::from_ref(&html), None));
     if let Some(prev) = anterior.replace(unidade.clone()) {
-        saida
-            .registros
-            .push(solicitada(cas, resp, &html, &ctx, &prev, &unidade));
+        saida.registros.push(solicitada(
+            cas,
+            resp,
+            &html,
+            &ctx,
+            &prev,
+            &unidade,
+            leitura.as_ref().is_some_and(Result::is_ok),
+        ));
     }
     if visao == "ausente" {
         return;
     }
     // Filtro na URL servida: o comando lê a URL do Controle guardada.
     let fora = (!filtro.is_empty()).then_some("filtro_na_url_servida");
-    if ctx.eh_resumida() {
-        resumida(cas, resp, &html, &unidade, fora, saida);
+    if let Some(leitura) = leitura {
+        resumida(cas, resp, &html, &unidade, fora, saida, leitura);
     } else {
         paginacao::detalhada(cas, resp, &html, &unidade, fora, saida);
     }
@@ -201,10 +211,11 @@ fn parametro_de<'a>(url: &'a str, nome: &str) -> Option<&'a str> {
 fn solicitada(
     cas: &Cassette<'_>,
     resp: &Resposta<'_>,
-    html: &str,
+    html: &HtmlServido,
     ctx: &ContextoPagina,
     prev: &str,
     unidade: &str,
+    leitura_ok: bool,
 ) -> Registro {
     let mut s = cas.registro(Leitor::UnidadeSolicitada, resp.passo, Resultado::Lido);
     s.formas.push(
@@ -219,9 +230,8 @@ fn solicitada(
         s.resultado = Resultado::Recusado(format!("{erro:?}"));
     }
     // A lista R aplica a mesma conferência (`unidade_inesperada`), quando lida.
-    let pagina = [html.to_owned()];
-    if ctx.eh_resumida() && crate::paginas::juntar(&pagina, None).is_ok() {
-        let juntar = crate::paginas::juntar(&pagina, Some(prev));
+    if leitura_ok {
+        let juntar = crate::paginas::juntar(std::slice::from_ref(html), Some(prev));
         if juntar.is_ok() != (s.resultado == Resultado::Lido) {
             s.formas.push("juntar_diverge_da_tela".into());
         }
@@ -236,6 +246,7 @@ fn resumida(
     unidade: &str,
     fora: Option<&'static str>,
     saida: &mut Replay,
+    leitura: Result<crate::paginas::Leitura, crate::erro_web::ErroCaixa>,
 ) {
     for leitor in [Leitor::Detalhada, Leitor::PaginaDetalhada] {
         let motivo = Resultado::NaoAplicavel("tela_na_visao_r_o_comando_troca_para_d".to_owned());
@@ -244,7 +255,7 @@ fn resumida(
             .push(cas.registro(leitor, resp.passo, motivo));
     }
     let mut j = cas.registro(Leitor::Resumida, resp.passo, Resultado::Lido);
-    let leitura = match crate::paginas::juntar(&[html.to_owned()], None) {
+    let leitura = match leitura {
         Ok(leitura) => leitura,
         Err(erro) => {
             j.resultado = fora.map_or(Resultado::Recusado(format!("{erro:?}")), |motivo| {
@@ -324,7 +335,7 @@ fn resumida(
             .push(paginacao::da_tabela(cas, resp, html, lista.categoria()));
     }
     let mut k = cas.registro(Leitor::LinhasComLink, resp.passo, Resultado::Lido);
-    match crate::caixa::linhas_com_link(html) {
+    match crate::caixa::linhas_com_link(&HtmlServido::de_teste(html)) {
         Ok(linhas) => {
             let com = linhas.iter().filter(|l| l.href.is_some()).count() as u64;
             k.contagens = vec![("linhas", linhas.len() as u64), ("com_href", com)];

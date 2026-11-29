@@ -33,8 +33,11 @@ pub(crate) enum CausaDaOrigem {
 /// As escritas da CLI, cada uma com o seu estado de aprovação.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Escrita {
+    BlocoCriar,
     BlocoIncluirDocumento,
     DocumentoIncluirExterno,
+    DocumentoIncluirExternoLote,
+    DocumentoSalvar,
     ProcessoPrazo,
     ProcessoRelacionar,
     ProcessoAndamento,
@@ -45,6 +48,7 @@ pub(crate) enum Escrita {
     ProcessoComentar,
     ProcessoAcompanharDeixar,
     ProcessoEnviarRemovendoAnotacoes,
+    ProcessoEnviarMultiplos,
 }
 
 impl Escrita {
@@ -52,7 +56,11 @@ impl Escrita {
     /// - prazo: `docs/validacao-live/2026-11-10-processo-prazo-7-instalacoes.md`;
     /// - incluir externo, relacionar, andamento e enviar removendo anotações:
     ///   `docs/validacao-live/2026-11-10-cobertura-7-instalacoes.md` (mais os
-    ///   relatórios da `UnB` lá citados).
+    ///   relatórios da `UnB` lá citados);
+    /// - anotar, marcar, atribuir, anexar, documento salvar e bloco incluir
+    ///   documento: `docs/validacao-live/2026-11-20-promocao-7-instalacoes.md`.
+    ///
+    /// Comentar e deixar de acompanhar falharam no ensaio e seguem restritas.
     fn aprovada_em_treinamento(self) -> bool {
         matches!(
             self,
@@ -61,17 +69,27 @@ impl Escrita {
                 | Self::ProcessoRelacionar
                 | Self::ProcessoAndamento
                 | Self::ProcessoEnviarRemovendoAnotacoes
+                | Self::ProcessoAnotar
+                | Self::ProcessoMarcar
+                | Self::ProcessoAtribuir
+                | Self::ProcessoAnexar
+                | Self::DocumentoSalvar
+                | Self::BlocoIncluirDocumento
         )
     }
 }
 
-/// Único ponto de construção de [`CausaDaOrigem::OrigemForaDoTreinamento`]. Escrita
-/// aprovada em treinamento grava em qualquer instalação; as demais, só nas
-/// instalações públicas de treinamento.
+/// Escrita aprovada em treinamento grava em qualquer instalação; as demais,
+/// só nas instalações públicas de treinamento.
 pub(crate) fn exigir(escrita: Escrita, origem: &str) -> Result<(), CausaDaOrigem> {
     if escrita.aprovada_em_treinamento() {
         return Ok(());
     }
+    exigir_origem(origem)
+}
+
+/// Origem da bancada ou instalação pública de treinamento, sem promoção.
+pub(crate) fn exigir_origem(origem: &str) -> Result<(), CausaDaOrigem> {
     let aceita = crate::instalacao::Instalacao::interpretar(origem)
         .is_some_and(|instalacao| ORIGENS.contains(&instalacao.url_base().as_str()));
     if aceita {
@@ -86,6 +104,55 @@ mod tests {
     use super::*;
 
     #[test]
+    fn criar_bloco_ainda_restrito_ao_treinamento() {
+        assert!(exigir(Escrita::BlocoCriar, "https://sei.test/sei").is_ok());
+        assert_eq!(
+            exigir(Escrita::BlocoCriar, "https://sei.exemplo.gov.br/sei"),
+            Err(CausaDaOrigem::OrigemForaDoTreinamento)
+        );
+    }
+
+    #[test]
+    fn escrita_restrita_recusa_producao_e_origens_imitadoras() {
+        // Comentar não foi promovido (ensaio de 20/11/2026).
+        assert!(!Escrita::ProcessoComentar.aprovada_em_treinamento());
+        for origem in ORIGENS {
+            assert!(
+                exigir(Escrita::ProcessoComentar, origem).is_ok(),
+                "{origem}"
+            );
+        }
+        for origem in [
+            "https://sei.unb.br/sei",
+            "https://sei.treinamento.unb.br:443/sei",
+            "https://sei.treinamento.unb.br.exemplo/sei",
+            "https://sei.treinamento.unb.br/outro",
+            "https://sei.treinamento.unb.br/sei/extra",
+            "http://sei.treinamento.unb.br/sei",
+            "https://sei.go.gov.br/sei",
+        ] {
+            assert_eq!(
+                exigir(Escrita::ProcessoComentar, origem),
+                Err(CausaDaOrigem::OrigemForaDoTreinamento),
+                "{origem}"
+            );
+        }
+    }
+
+    #[test]
+    fn lote_externo_nao_herda_promocao_singular() {
+        for origem in ORIGENS {
+            assert!(exigir(Escrita::DocumentoIncluirExternoLote, origem).is_ok());
+        }
+        let producao = "https://sei.exemplo.gov.br/sei";
+        assert!(exigir(Escrita::DocumentoIncluirExterno, producao).is_ok());
+        assert_eq!(
+            exigir(Escrita::DocumentoIncluirExternoLote, producao),
+            Err(CausaDaOrigem::OrigemForaDoTreinamento)
+        );
+    }
+
+    #[test]
     fn retirada_de_acompanhamento_somente_no_treinamento() {
         assert!(exigir(Escrita::ProcessoAcompanharDeixar, "https://sei.test/sei").is_ok());
         assert!(matches!(
@@ -95,6 +162,15 @@ mod tests {
             ),
             Err(CausaDaOrigem::OrigemForaDoTreinamento)
         ));
+    }
+
+    #[test]
+    fn envio_multiplo_ainda_restrito_ao_treinamento() {
+        assert!(exigir(Escrita::ProcessoEnviarMultiplos, "https://sei.test/sei").is_ok());
+        assert_eq!(
+            exigir(Escrita::ProcessoEnviarMultiplos, "https://sei.unb.br/sei"),
+            Err(CausaDaOrigem::OrigemForaDoTreinamento)
+        );
     }
 
     #[test]
@@ -110,7 +186,7 @@ mod tests {
     fn aceita_so_instalacoes_de_treinamento_e_a_bancada() {
         for origem in ORIGENS {
             assert!(
-                exigir(Escrita::ProcessoAtribuir, origem).is_ok(),
+                exigir(Escrita::ProcessoAcompanharDeixar, origem).is_ok(),
                 "{origem}"
             );
         }
@@ -124,7 +200,7 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    exigir(Escrita::ProcessoAtribuir, producao_ou_parecida),
+                    exigir(Escrita::ProcessoAcompanharDeixar, producao_ou_parecida),
                     Err(CausaDaOrigem::OrigemForaDoTreinamento)
                 ),
                 "{producao_ou_parecida}"
@@ -140,6 +216,17 @@ mod tests {
                 .is_ok()
             );
             assert!(exigir(Escrita::DocumentoIncluirExterno, producao_ou_parecida).is_ok());
+            for promovida in [
+                Escrita::ProcessoAnotar,
+                Escrita::ProcessoMarcar,
+                Escrita::ProcessoAtribuir,
+                Escrita::ProcessoAnexar,
+                Escrita::DocumentoSalvar,
+                Escrita::BlocoIncluirDocumento,
+            ] {
+                assert!(exigir(promovida, producao_ou_parecida).is_ok());
+            }
+            assert!(exigir(Escrita::ProcessoComentar, producao_ou_parecida).is_err());
         }
     }
 }

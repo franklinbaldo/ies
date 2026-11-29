@@ -2,7 +2,7 @@
 type: CommandContract
 title: Criar documento interno no processo pelo cadastro Web
 operation: documento.criar
-command: ies documento criar --processo NUP --tipo TIPO [--descricao TEXTO] [--nivel NIVEL] [--confirmar]
+command: ies documento criar --processo NUP --tipo TIPO [--descricao TEXTO] [--nivel NIVEL] [--texto-padrao NOME | --modelo NUMERO] [--confirmar]
 effect: write
 implementation: partial
 source_commit: 323eb01
@@ -12,13 +12,13 @@ source_commit: 323eb01
 
 ## Limite
 
-Operação planejada: `ies documento criar --processo NUP --tipo TIPO
+Sintaxe: `ies documento criar --processo NUP --tipo TIPO
 [--descricao TEXTO] [--nivel publico|restrito|sigiloso] [--confirmar]`.
 O valor `--nivel` e eventuais hipóteses legais devem ser conferidos
 contra o cadastro servido; não há autorização para supor uma seleção
-implícita. A operação **não** grava texto no editor e **não** assina.
+implícita. Não grava texto nem assina.
 
-Estado `partial`: a CLI oferece prévia nas telas com link direto e assinado para o cadastro (`documento_gerar`) **e** nas telas com `escolher(ID)` quando a função servida comprova duas instruções literais: atribuir `hdnIdSerie` e submeter `frmDocumentoEscolherTipo`. Nessa segunda forma, faz um POST **de navegação sem criação** para `documento_escolher_tipo`, valida a Location 302 assinada do mesmo processo e faz um GET do cadastro; não executa JS, não segue redirecionamentos automaticamente e não repete requisições. A confirmação tem um único POST **de escrita** e reconciliação por releitura, somente com `--nivel publico` explícito, controle Salvar e formulário observados. Até CI, replay e ensaio live, tudo permanece WIP, sem validação para uso real. Níveis restrito/sigiloso recusam antes de escrever, pois dependem de hipótese legal não resolvida.
+Estado `partial`: prévia nas telas com link direto e assinado para o cadastro (`documento_gerar`) **e** nas telas com `escolher(ID)` quando a função servida comprova duas instruções literais: atribuir `hdnIdSerie` e submeter `frmDocumentoEscolherTipo`. Nessa segunda forma, faz um POST **de navegação sem criação** para `documento_escolher_tipo`, valida a Location 302 assinada do mesmo processo e faz um GET do cadastro; não executa JS, não segue redirecionamentos automaticamente e não repete requisições. A confirmação tem um único POST **de escrita** e reconciliação por releitura, somente com `--nivel publico` explícito, controle Salvar e formulário observados. Até CI, replay e ensaio live, tudo permanece WIP, sem validação para uso real. Níveis restrito/sigiloso recusam antes de escrever, pois dependem de hipótese legal não resolvida.
 
 ## Prévia
 
@@ -30,6 +30,12 @@ abrir o cadastro do tipo exato (GET direto ou POST de navegação seguido de GET
 campos e nível solicitado. A prévia não envia POST de criação. Uma
 eventual leitura por POST (`hdnFiltroSerie=T`) exige declaração de
 efeito separada e contagem; `documento_gerar_multiplo` não é leitura.
+
+WIP #872: `--texto-padrao NOME` só na prévia; JSON `texto_padrao` com `id` e `nome` exatos e únicos. Confirmação T/D indisponível.
+
+`--modelo NUMERO` (WIP, só treinamento/bancada, incompatível com T e confirmação): confere controles/limite, não abre a fonte. JSON `modelo_solicitado` preserva zeros, sem atestar existência, identidade ou conteúdo. Anti-IES sintético; seleção D não capturada.
+
+Autocomplete lexical (inline/`inicializar`), não execução JS: retorno antecipado ou redefinição podem gerar falso reconhecimento. POST inferido; corpo, XML, charset e efeito externo não comprovados. Bancada CLI/anti-IES/SQLite sintética; replay GO prova controles e declarações, não a consulta efetiva. R270 autoriza a hipótese só em treinamento e sei.test; outras origens recusadas antes da sessão/rede. Não altera a regra de produção nem autoriza POST criador.
 
 ## Confirmação
 
@@ -54,11 +60,11 @@ com o contexto `TentativaDeCriacao { requisicoes }`).
 | Erro (stderr) | Critério |
 | --- | --- |
 | `ErroDocumentoCriar::ProcessoNaoAbertoNaUnidade` | A situação conferida não inclui a unidade ativa |
-| `ErroCriar::TipoAusente` | Não há opção exata na lista completa |
-| `ErroCriar::TipoAmbiguo` | Mais de uma opção com o mesmo nome |
-| `ErroCriar::ListaForaDaForma` | `tblSeries` ou links não interpretáveis |
-| `ErroCriar::CadastroForaDaForma` | Cadastro ou tipo aberto inconsistente |
-| `ErroCriar::NaoAplicado` | Verificação concluiu que não surgiu documento |
+| `ErroListaDeTiposDocumento::TipoAusente` | Não há opção exata na lista completa |
+| `ErroListaDeTiposDocumento::TipoAmbiguo` | Mais de uma opção com o mesmo nome |
+| `ErroListaDeTiposDocumento::ListaForaDaForma` | `tblSeries` ou links não interpretáveis |
+| `ErroCadastroDoDocumento::CadastroForaDaForma` | Cadastro ou tipo aberto inconsistente |
+| `ErroConferenciaDeCriacao::NaoAplicado` | Verificação concluiu que não surgiu documento |
 | `ErroDocumentoCriar::Confirmacao(ErroConfirmacaoDaCriacao::NaoConfirmadoNoEnvio)`, `ErroDocumentoCriar::Confirmacao(ErroConfirmacaoDaCriacao::NaoConfirmadoNaReleitura)` | Resposta ou árvore não permite conferir unicidade e identidade |
 | `ErroLinkIncluirDocumento::Barra(ErroBarraDoProcesso::BarraDoProcessoForaDaFormaObservada)` | A barra da raiz não tem estrutura interpretável |
 | `ErroLinkIncluirDocumento::Barra(ErroBarraDoProcesso::BarrasDoProcessoRepetidasNaArvore)` | A barra da raiz aparece duas vezes |
@@ -68,13 +74,13 @@ com o contexto `TentativaDeCriacao { requisicoes }`).
 | `ErroDocumentoCriar::LinkNaoPublicado` | A unidade não publicou a opção de incluir |
 | `ErroDocumentoCriar::UnidadeNaoPublicada` | A tela não identifica a unidade de trabalho |
 | `ErroDocumentoCriar::SituacaoNaoLida` | A árvore não publicou a situação segura para gravação |
-| `ErroCriar::LinkDoTipoNaoNavegavel` | O `href`/`onclick` do tipo não é a navegação literal observada |
-| `ErroCriar::NavegacaoNaoComprovadaPorScript(ErroGuardaDeNavegacao::…)` | O `onclick` é literal, mas a função que ele chama não foi comprovada em script ativo (ausente, repetida, fora do nível superior ou com corpo diferente) |
-| `ErroCriar::EnderecoDoTipoNaoReconhecido` | URL do tipo ausente, inválida ou vinculada a outro processo |
-| `ErroCriar::TipoDoCadastroDiferente` | A tela aberta não identifica o tipo pedido |
-| `ErroCriar::DescricaoNaoOferecida` | A descrição solicitada não tem controle utilizável |
-| `ErroCriar::NivelNaoOferecido` | O nível solicitado não aparece habilitado |
-| `ErroCriar::CampoObrigatorioNaoAtendido` | O cadastro publica controle HTML obrigatório que a CLI não consegue preencher com valor observado |
+| `ErroListaDeTiposDocumento::LinkDoTipoNaoNavegavel` | O `href`/`onclick` do tipo não é a navegação literal observada |
+| `ErroListaDeTiposDocumento::NavegacaoNaoComprovadaPorScript(ErroGuardaDeNavegacao::…)` | O `onclick` é literal, mas a função que ele chama não foi comprovada em script ativo (ausente, repetida, fora do nível superior ou com corpo diferente) |
+| `ErroListaDeTiposDocumento::EnderecoDoTipoNaoReconhecido` | URL do tipo ausente, inválida ou vinculada a outro processo |
+| `ErroCadastroDoDocumento::TipoDoCadastroDiferente` | A tela aberta não identifica o tipo pedido |
+| `ErroCadastroDoDocumento::DescricaoNaoOferecida` | A descrição solicitada não tem controle utilizável |
+| `ErroCadastroDoDocumento::NivelNaoOferecido` | O nível solicitado não aparece habilitado |
+| `ErroCadastroDoDocumento::CampoObrigatorioNaoAtendido` | O cadastro publica controle HTML obrigatório que a CLI não consegue preencher com valor observado |
 | `ErroDocumentoCriar::TelaRedirecionada` | A tela de leitura devolveu 302 não seguido |
 | `ErroNivelDeConfirmacao::NivelNaoInformado` | Confirmação exige --nivel publico explícito; não presumir nível |
 | `ErroNivelDeConfirmacao::NivelRestritoSemHipotese` | Nível não público exige resolver a hipótese legal antes da escrita |
@@ -109,6 +115,32 @@ em `causa_releitura` e publica `status_http` e
 `mensagem_do_servidor` quando observados. O POST não é repetido;
 `causa_envio` permanece reservado às falhas do próprio envio.
 Nenhum segredo ou URL assinada na saída.
+
+### Cópia editável após a criação
+
+Quando `ies documento criar --confirmar` preparar a cópia de
+trabalho, o próprio comando devolve o caminho do arquivo a editar.
+Se a cópia já trouxer o CSS ou os estilos do modelo, a saída humana
+inclui a orientação logo abaixo do caminho:
+
+> Edite o arquivo e, de preferência, siga os estilos que ele já contém.
+
+Com `--json`, o mesmo retorno traz o caminho e a orientação:
+
+```json
+{
+  "copia_editavel": {
+    "arquivo": "0012608.v2.html",
+    "orientacao": "Edite o arquivo e, de preferência, siga os estilos que ele já contém."
+  }
+}
+```
+
+O caminho só é publicado depois de a cópia estar pronta. A orientação
+sobre estilos só é publicada quando eles constarem do arquivo.
+
+Os estilos são uma orientação de edição. O agente pode usar CSS
+próprio, e o salvamento envia o HTML da seção como ficou no arquivo.
 
 ## Evidências e validação
 
@@ -232,7 +264,7 @@ A seleção do tipo por `escolher(id)` e a troca do filtro por
 um único `script` clássico inline ativo. Texto idêntico em
 `template`, comentário HTML ou `script type=application/json` não
 autoriza o POST de navegação; não se executa JavaScript nem se inventa
-endpoint. A recusa é `ErroCriar::NavegacaoNaoComprovadaPorScript`
+endpoint. A recusa é `ErroListaDeTiposDocumento::NavegacaoNaoComprovadaPorScript`
 e acontece antes do envio daquele formulário. Testes adversariais
 sintéticos cobrem os três conteúdos inertes em ambos os caminhos e
 controles positivos com código ativo. Não extrapolar para outras

@@ -22,6 +22,9 @@ use std::time::Duration;
 mod fixture_tls;
 use fixture_tls::{Pasta, identidade};
 
+#[path = "aies_marcadores_cli/posicao.rs"]
+mod posicao;
+
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-255-marcador-idempotente";
 const NUP: &str = "00001.000001/2026-01";
@@ -531,3 +534,6 @@ fn bdd_255_01_confirmar_atribuicao_exige_post_unico_e_releitura_do_texto() {
 fn bdd_255_01_403_apos_efeito_aplicado_nao_prova_autoria() {
     executar(Caso::AtribuirNaoConfirmado);
 }
+
+#[path = "aies_marcadores_cli/catalogo_unidade.rs"]
+mod catalogo_unidade;

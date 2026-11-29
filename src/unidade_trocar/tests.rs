@@ -8,6 +8,7 @@ use super::{
     trocar_unidade,
 };
 use crate::instalacao::Instalacao;
+use crate::tela_html::HtmlServido;
 use crate::transporte::FalhaTransporte;
 use crate::transporte::sessao::CookieDaSessao;
 
@@ -213,9 +214,13 @@ fn incerto(respostas_depois: Vec<Resposta>) -> (ErroTroca, usize) {
     (r.map(|_| ()).unwrap_err(), pedidos.len())
 }
 
-// As dez falhas de pós-envio são dados; a asserção continua única.
-fn casos_de_desvio_apos_post() -> Vec<(Vec<Resposta>, Etapa, FalhaDepoisDoEnvio, usize)> {
-    vec![
+#[expect(
+    clippy::too_many_lines,
+    reason = "Uma tabela de casos: dividir só repetiria o roteiro"
+)]
+#[test]
+fn desvios_depois_do_post_sao_nao_confirmado_sem_novo_pedido() {
+    let casos: Vec<(Vec<Resposta>, Etapa, FalhaDepoisDoEnvio, usize)> = vec![
         (
             vec![html(controle("PR-B", ID_B))],
             Etapa::Envio,
@@ -296,17 +301,15 @@ fn casos_de_desvio_apos_post() -> Vec<(Vec<Resposta>, Etapa, FalhaDepoisDoEnvio,
             ],
             Etapa::ControleDaUnidadeNova,
             FalhaDepoisDoEnvio::ControleNaoReconhecido(
-                crate::controle_reconhecido::unidade_do_controle("<html>outra tela</html>")
-                    .unwrap_err(),
+                crate::controle_reconhecido::unidade_do_controle(&HtmlServido::de_teste(
+                    "<html>outra tela</html>",
+                ))
+                .unwrap_err(),
             ),
             5,
         ),
-    ]
-}
-
-#[test]
-fn desvios_depois_do_post_sao_nao_confirmado_sem_novo_pedido() {
-    for (depois, etapa, falha, n) in casos_de_desvio_apos_post() {
+    ];
+    for (depois, etapa, falha, n) in casos {
         let (erro, pedidos) = incerto(depois);
         assert_eq!(
             erro,

@@ -33,19 +33,22 @@ pub(crate) fn aceite(localizacao: &str, url_post: &str, principal: &str) -> bool
         return false;
     };
     ConsultaDoControlador::ler(query).is_ok_and(|consulta| {
-        consulta.acao() == Ok(AcaoDoSei::ProcedimentoAnexar)
+        consulta.acao() == Ok(AcaoDoSei::ProcedimentoAnexar.como_na_url())
             && consulta.unico("resultado") == Ok("1")
             && consulta.unico("id_procedimento") == Ok(principal)
     })
 }
 
-#[allow(clippy::too_many_arguments)] // Dados da única tela, origem e transporte.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Dados da única tela, origem e transporte"
+)]
 pub(super) fn confirmar<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     instalacao: &Instalacao,
     cookie: &str,
     link: &str,
-    html: &str,
+    html: &crate::tela_html::HtmlServido,
     mime: &str,
     id_principal: &str,
     destino: &Destino,
@@ -73,6 +76,13 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
         ],
     )
     .map_err(FalhaAnexar::ConsultaDerivacao)?;
+    // A barra identifica o principal; a action do formulário deve conservar
+    // essa identidade antes do POST, não apenas no 302 posterior.
+    if crate::consulta_do_controlador::id_decimal(submissao.url(), "id_procedimento")
+        != Ok(id_principal)
+    {
+        return Err(FalhaAnexar::FormularioDeOutroProcesso);
+    }
     let mut enviou = false;
     let resposta = enviar_submissao_via(submissao, sessao.cookie, |post, c| {
         enviou = true;
@@ -80,7 +90,7 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
     })
     .map_err(|e| {
         if enviou {
-            FalhaAnexar::NaoConfirmado(EtapaNaoComprovada::RespostaDoPost)
+            FalhaAnexar::NaoConfirmadoNoPost(e)
         } else {
             FalhaAnexar::ConsultaDerivacao(e)
         }

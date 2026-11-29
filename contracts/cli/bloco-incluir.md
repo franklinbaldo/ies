@@ -14,7 +14,9 @@ implementation: stub
 [#381](https://github.com/franklinbaldo/ies/issues/381#issuecomment-6746036266),
 consolidando a inclusão de documento em bloco de assinatura (#381) e de
 processo em bloco interno/de reunião (#343). A confirmação documental já tem fatias executáveis;
-a família processual está na etapa de prévia, não de confirmação.
+a família processual oferece prévia e confirmação idempotente quando o
+NUP já consta do detalhe. A inclusão de um processo ausente ainda está
+indisponível.
 Conservar a CLI exclusivamente Web, sem REST/SOAP, nem URL/hashes adivinhados.
 
 ## Entrada e resolução de identidade
@@ -58,7 +60,10 @@ não é afirmada a partir de lista parcial.
 A leitura `ies bloco N` é ampliada na mesma fatia de prévia
 processual para resolver detalhes de **assinatura, interno e reunião**
 pelas listas tipadas publicadas ([contrato](bloco-obter.md)).
-Colisões e páginas parciais não podem virar identidade inequívoca.
+O número do bloco é sequência única da instalação (observado na UnB em
+20/11/2026: 2503 assinatura, 2502 interno); encontrado numa lista tipada,
+não se exige ler as páginas restantes das outras. Achado em duas listas
+continua sendo identidade ambígua.
 A ampliação tem comprovação sintética, não prova de paridade com
 instalação real. Não usar HTML inventado como evidência externa.
 
@@ -148,3 +153,17 @@ e [PEN1 interno](../../cassettes/pen1/bloco-interno-processos-pen1--69795bb274d6
 [guia cassette-first](../../docs/anti-ies/ciclo-cassettes.md).
 A existência dos cards não demonstra que as transições nem seus corpos
 tenham sido capturados.
+
+No PEN1, a captura de bloco interno registra a seleção oferecida pela
+árvore, o POST `rel_bloco_protocolo_cadastrar` e o 302 para a árvore.
+O detalhe do mesmo bloco passa de vazio a uma linha com o NUP.
+O replay do leitor verifica esses dois estados do detalhe. O corpo
+da requisição POST não faz parte da captura.
+
+## Produção (20/11/2026)
+
+Esta escrita foi aprovada no ensaio das sete instalações de treinamento
+([relatório](../../docs/validacao-live/2026-11-20-promocao-7-instalacoes.md))
+e `--confirmar` grava também em produção. Esta seção prevalece sobre as
+menções anteriores a "somente em treinamento". Prévia, POST único, releitura
+e ausência de retry continuam obrigatórios.
