@@ -63,19 +63,29 @@ fn exportacao_mista_nao_oferece_nem_entrega_integral_incompleto() {
 
     let (banco, origem) = super::super::preparar_banco();
     let pdf = b"%PDF-1.4\n1 0 obj\n%%EOF\n";
-    let upload =
-        receber_conteudo(&banco, &origem, super::super::CENARIO, "10", "anexo.pdf", pdf).unwrap();
-    let externo =
-        cadastrar(&banco, &origem, super::super::CENARIO, "10", "293", upload.id).unwrap();
-    let id = externo.id_publico();
-    semear_interno(&banco, &origem);
-    let internos = iesei::documentos_simulados::documentos(
+    let upload = receber_conteudo(
         &banco,
         &origem,
         super::super::CENARIO,
         "10",
+        "anexo.pdf",
+        pdf,
     )
     .unwrap();
+    let externo = cadastrar(
+        &banco,
+        &origem,
+        super::super::CENARIO,
+        "10",
+        "293",
+        upload.id,
+    )
+    .unwrap();
+    let id = externo.id_publico();
+    semear_interno(&banco, &origem);
+    let internos =
+        iesei::documentos_simulados::documentos(&banco, &origem, super::super::CENARIO, "10")
+            .unwrap();
     let [interno] = internos.as_slice() else {
         panic!("esperado exatamente um documento interno");
     };
@@ -98,7 +108,12 @@ fn exportacao_mista_nao_oferece_nem_entrega_integral_incompleto() {
     assert!(!html.contains(r#"name="rdoTipo" value="T""#));
 
     for (metodo, acao, sufixo, corpo) in [
-        ("POST", "procedimento_gerar_zip", "", "rdoTipo=T&hdnFlagGerar=1"),
+        (
+            "POST",
+            "procedimento_gerar_zip",
+            "",
+            "rdoTipo=T&hdnFlagGerar=1",
+        ),
         (
             "POST",
             "procedimento_gerar_zip",
@@ -107,7 +122,12 @@ fn exportacao_mista_nao_oferece_nem_entrega_integral_incompleto() {
         ),
         ("GET", "exibir_arquivo", "&formato=zip", ""),
         ("GET", "procedimento_gerar_pdf", "", ""),
-        ("POST", "procedimento_gerar_pdf", "", "rdoTipo=T&hdnFlagGerar=1"),
+        (
+            "POST",
+            "procedimento_gerar_pdf",
+            "",
+            "rdoTipo=T&hdnFlagGerar=1",
+        ),
         ("GET", "exibir_arquivo", "&formato=pdf", ""),
     ] {
         let (cabecalho, corpo) = pedir(metodo, acao, sufixo, corpo);
