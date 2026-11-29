@@ -168,7 +168,7 @@ fn ler_controles_da_tela(
     id_procedimento: &str,
 ) -> Result<TelaDoPrazo, ErroPrazo> {
     let mut opcoes_publicadas = false;
-    let mut marcada: Option<&str> = None;
+    let mut marcadas: Vec<Option<&str>> = Vec::new();
     let mut data = "";
     let mut dias = "";
     let mut valor_dos_uteis = "on".to_owned();
@@ -182,7 +182,7 @@ fn ler_controles_da_tela(
             "rdoPrazo" => {
                 opcoes_publicadas = true;
                 if tag.presente("checked") {
-                    marcada = valor;
+                    marcadas.push(valor);
                 }
             }
             "hdnIdProcedimentos" => {
@@ -204,6 +204,12 @@ fn ler_controles_da_tela(
     if !id_conferido {
         return Err(ErroPrazo::IdDoProcessoAusenteNoFormulario);
     }
+    // Marcado sem `value` ou mais de um marcado não dizem qual é o prazo atual.
+    let marcada = match marcadas.as_slice() {
+        [] => None,
+        [Some(valor)] => Some(*valor),
+        [None] | [_, _, ..] => return Err(ErroPrazo::PrazoAtualIlegivel),
+    };
     let estado = estado_dos_controles(opcoes_publicadas, marcada, data, dias)?;
     Ok(TelaDoPrazo {
         estado,
