@@ -124,8 +124,8 @@ da tela declara.
    `VariosDestinosComASigla` (`candidatos`). Sem `/` só há a consulta
    3, como antes. Destino já em `aberto_em`: 1,
    `ProcessoJaAbertoNoDestino` (a leitura não distinguiria o efeito).
-   Todos os destinos devem estar resolvidos e ser novos antes de qualquer
-   POST de escrita, inclusive eventual limpeza da anotação.
+   Todos os destinos devem estar resolvidos e ser novos antes do POST de
+   envio ou de eventual limpeza da anotação.
 7. **Sem `--confirmar`**: publica `destino` (singular) ou `destinos` (plural),
    `aberto_em`, `depois_esperado`
    e o plano. Com `--remover-anotacoes`, publica `remover_anotacoes: true`
