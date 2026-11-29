@@ -137,6 +137,8 @@ enum Resultado {
     Previa,
     Confirmado,
     Recusado,
+    /// O POST é aplicado e aceito, mas a releitura recebe 503.
+    ReleituraIndisponivel,
 }
 
 #[expect(
@@ -146,6 +148,7 @@ enum Resultado {
 fn executar_caso(caso: Caso<'_>, resultado: Resultado, modo_json: bool) {
     let confirmar = !matches!(resultado, Resultado::Previa);
     let resposta_recusada = matches!(resultado, Resultado::Recusado);
+    let releitura_falha = matches!(resultado, Resultado::ReleituraIndisponivel);
     let remover = matches!(caso, Caso::Retirada);
     let consulta = match caso {
         Caso::Consulta(texto) => Some(texto),
@@ -188,6 +191,7 @@ fn executar_caso(caso: Caso<'_>, resultado: Resultado, modo_json: bool) {
     let sinal = Arc::clone(&parar);
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade_tls).unwrap();
+        let mut post_visto = false;
         while let Some(mut tcp) = aceitar(&proxy, &sinal) {
             let (connect, _) = pedido_http(&mut tcp);
             assert!(connect.starts_with(b"CONNECT"));
@@ -201,11 +205,19 @@ fn executar_caso(caso: Caso<'_>, resultado: Resultado, modo_json: bool) {
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
             let recusado = resposta_recusada && evento == "POST anotacao_registrar";
+            let indisponivel = releitura_falha && post_visto && evento == "GET anotacao_registrar";
+            post_visto |= evento == "POST anotacao_registrar";
             pedidos.lock().unwrap().push(evento);
             if recusado {
                 canal
                     .write_all(
                         b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    )
+                    .unwrap();
+            } else if indisponivel {
+                canal
+                    .write_all(
+                        b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
                     )
                     .unwrap();
             } else {
@@ -251,7 +263,7 @@ fn executar_caso(caso: Caso<'_>, resultado: Resultado, modo_json: bool) {
     let pedidos = trilha.lock().unwrap().clone();
     assert_eq!(
         saida.status.code(),
-        Some(i32::from(resposta_recusada)),
+        Some(i32::from(resposta_recusada || releitura_falha)),
         "stdout={} stderr={} HTTP={pedidos:?}",
         String::from_utf8_lossy(&saida.stdout),
         String::from_utf8_lossy(&saida.stderr)
@@ -296,6 +308,9 @@ fn executar_caso(caso: Caso<'_>, resultado: Resultado, modo_json: bool) {
     if resposta_recusada {
         // O servidor aplicou, mas o túnel devolveu 403: estado final não prova autoria.
         falha(&saida, "NaoConfirmado");
+    } else if releitura_falha {
+        // #718: a releitura indisponível não se confunde com estado divergente.
+        falha(&saida, "ReleituraFalhou");
     } else {
         let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
         assert_eq!(json["nup"], NUP);
@@ -342,6 +357,16 @@ fn bdd_anot_02_confirma_uma_vez_e_rele_retorno_da_anotacao() {
 #[test]
 fn bdd_anot_02_403_apos_post_aplicado_exige_nao_confirmado() {
     executar_caso(Caso::Registro, Resultado::Recusado, true);
+}
+
+#[test]
+fn releitura_503_apos_registro_preserva_causa_sem_reenvio() {
+    executar_caso(Caso::Registro, Resultado::ReleituraIndisponivel, true);
+}
+
+#[test]
+fn releitura_503_apos_retirada_preserva_causa_sem_reenvio() {
+    executar_caso(Caso::Retirada, Resultado::ReleituraIndisponivel, true);
 }
 
 #[test]
