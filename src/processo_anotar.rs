@@ -72,6 +72,8 @@ pub(crate) enum ErroAnotar {
     CharsetNaoSuportado,
     Formulario(#[from] ErroSubmissaoFormulario),
     NaoConfirmado,
+    /// A tela não foi relida depois do POST único; o efeito fica incerto.
+    ReleituraFalhou(#[source] FalhaDaTela),
 }
 
 /// A prévia não altera a anotação; confirmação tenta exatamente um POST.
@@ -145,10 +147,10 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
         };
         // A resposta recusada não prova autoria, mesmo se um GET posterior
         // encontrar o texto desejado. Não repetir o POST em nenhum caso.
-        let relido = obter_tela(&mut rede, &cookie, &url)
-            .ok()
-            .and_then(|(html, _)| crate::processo_enviar::texto_anotacao(&html, &id).ok());
-        if !resposta_aceita || relido.as_deref() != Some(if remover { "" } else { texto }) {
+        let (html, _) =
+            obter_tela(&mut rede, &cookie, &url).map_err(ErroAnotar::ReleituraFalhou)?;
+        let relido = crate::processo_enviar::texto_anotacao(&html, &id)?;
+        if !resposta_aceita || relido != (if remover { "" } else { texto }) {
             return Err(ErroAnotar::NaoConfirmado);
         }
         true
