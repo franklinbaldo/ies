@@ -287,12 +287,8 @@ mod tests {
         let corpo = "hdnIdGrupoUnidade=&txtNome=Grupo&txaDescricao=&hdnUnidades=001%C2%B1X+-+Unidade&sbmCadastrarGrupoUnidade=Salvar";
         let recusa = confirmar(&banco, escopo, &corpo.replace("001", "1"));
         assert_eq!(recusa.estado, Estado::RequisicaoInvalida);
-        assert!(
-            grupos_envio::listar(&banco, escopo)
-                .unwrap()
-                .unwrap()
-                .is_empty()
-        );
+        let grupos = grupos_envio::listar(&banco, escopo).unwrap().unwrap();
+        assert_eq!(grupos.len(), 0);
         let criado = confirmar(&banco, escopo, corpo);
         assert_eq!(criado.estado, Estado::Redirecionamento);
         assert_eq!(
