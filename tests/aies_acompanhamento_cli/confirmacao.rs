@@ -46,7 +46,7 @@ fn confirmar_retira_so_g_com_um_post_e_segunda_cli() {
 fn releitura_503_apos_post_preserva_causa_sem_reenvio() {
     let (saida, eventos, depois, segunda_cli) =
         executar_com_falha(EstadoInicial::GrupoG, true, true);
-    falha(&saida, "ReleituraDaRetiradaFalhou");
+    falha(&saida, "ReleituraFalhou");
     assert_eq!(
         eventos
             .iter()
