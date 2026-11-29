@@ -1,5 +1,6 @@
 use super::{FalhaPrevia, Leitura, executar, executar_com_falha_previa, falha, json};
 
+#[path = "exportacao/mista.rs"]
 mod mista;
 
 #[test]

@@ -65,13 +65,17 @@ fn exportacao_mista_nao_oferece_nem_entrega_integral_incompleto() {
     let pdf = b"%PDF-1.4\n1 0 obj\n%%EOF\n";
     let upload =
         receber_conteudo(&banco, &origem, super::super::CENARIO, "10", "anexo.pdf", pdf).unwrap();
-    let externo = cadastrar(&banco, &origem, super::super::CENARIO, "10", "293", upload.id)
-        .unwrap();
+    let externo =
+        cadastrar(&banco, &origem, super::super::CENARIO, "10", "293", upload.id).unwrap();
     let id = externo.id_publico();
     semear_interno(&banco, &origem);
     let internos = iesei::documentos_simulados::documentos(
-        &banco, &origem, super::super::CENARIO, "10",
-    ).unwrap();
+        &banco,
+        &origem,
+        super::super::CENARIO,
+        "10",
+    )
+    .unwrap();
     let [interno] = internos.as_slice() else {
         panic!("esperado exatamente um documento interno");
     };
@@ -95,7 +99,12 @@ fn exportacao_mista_nao_oferece_nem_entrega_integral_incompleto() {
 
     for (metodo, acao, sufixo, corpo) in [
         ("POST", "procedimento_gerar_zip", "", "rdoTipo=T&hdnFlagGerar=1"),
-        ("POST", "procedimento_gerar_zip", "", "rdoTipo=T&hdnFlagGerar=1&hdnDocumentosApenas="),
+        (
+            "POST",
+            "procedimento_gerar_zip",
+            "",
+            "rdoTipo=T&hdnFlagGerar=1&hdnDocumentosApenas=",
+        ),
         ("GET", "exibir_arquivo", "&formato=zip", ""),
         ("GET", "procedimento_gerar_pdf", "", ""),
         ("POST", "procedimento_gerar_pdf", "", "rdoTipo=T&hdnFlagGerar=1"),
@@ -122,21 +131,33 @@ fn exportacao_mista_nao_oferece_nem_entrega_integral_incompleto() {
             .finish()
     };
     let (cabecalho, corpo) = pedir(
-        "POST", "procedimento_gerar_zip", "", &formulario(&externo_lupa),
+        "POST",
+        "procedimento_gerar_zip",
+        "",
+        &formulario(&externo_lupa),
     );
     assert!(cabecalho.starts_with("HTTP/1.1 200 OK\r\n"));
     assert!(String::from_utf8(corpo).unwrap().contains("ifrDownload"));
 
     for (selecao, ids) in [
         (interno_lupa.clone(), id_interno.clone()),
-        (format!("{externo_lupa}¥{interno_lupa}"), format!("{id},{id_interno}")),
-        (format!("{interno_lupa}¥{externo_lupa}"), format!("{id_interno},{id}")),
+        (
+            format!("{externo_lupa}¥{interno_lupa}"),
+            format!("{id},{id_interno}"),
+        ),
+        (
+            format!("{interno_lupa}¥{externo_lupa}"),
+            format!("{id_interno},{id}"),
+        ),
     ] {
         for (cabecalho, corpo) in [
             pedir("POST", "procedimento_gerar_zip", "", &formulario(&selecao)),
             baixar_zip_http(&banco, &origem, &format!("&documentos={ids}")),
         ] {
-            assert!(cabecalho.starts_with("HTTP/1.1 400 Bad Request\r\n"), "{cabecalho}");
+            assert!(
+                cabecalho.starts_with("HTTP/1.1 400 Bad Request\r\n"),
+                "{cabecalho}"
+            );
             assert!(!cabecalho.contains("Content-Disposition:"));
             assert_eq!(corpo, br#"{"erro":"requisicao_invalida"}"#);
         }
