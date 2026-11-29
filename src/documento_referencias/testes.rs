@@ -1,8 +1,8 @@
 use super::*;
 
 #[test]
-fn matriz_r319_e_r320() {
-    let casos: &[(&str, &[&str])] = &[
+fn matriz_r319_e_r320_primeira_parte() {
+    conferir_casos(&[
         ("0012345678", &["0012345678"]),
         ("23106.001630/2026-66", &["23106.001630/2026-66"]),
         ("<a>12345678</a>", &[]),
@@ -52,6 +52,12 @@ fn matriz_r319_e_r320() {
             "22222222 e 11111111 e 22222222",
             &["22222222", "22222222", "11111111"],
         ),
+    ]);
+}
+
+#[test]
+fn matriz_r319_e_r320_segunda_parte() {
+    conferir_casos(&[
         ("12345.123456/2026-123", &[]),
         ("<p>12345678 <a href=\"#\">23456789", &["12345678"]),
         (
@@ -80,8 +86,8 @@ fn matriz_r319_e_r320() {
             "<table><tr><td hidden>12345678</td><td>23456789</td></tr></table>",
             &["23456789"],
         ),
-        ("á12345678", &[]),
-        ("12345678́a", &[]),
+        ("a\u{0301}12345678", &[]),
+        ("12345678\u{0301}a", &[]),
         ("<dl><dt>1234</dt><dd>5678</dd></dl>", &[]),
         (
             "<dl><dt>12345678</dt><dd>23456789</dd></dl>",
@@ -109,7 +115,10 @@ fn matriz_r319_e_r320() {
         ("1234<ul>5678</ul>", &[]),
         ("1234<ol>5678</ol>", &[]),
         ("1234<menu>5678</menu>", &[]),
-    ];
+    ]);
+}
+
+fn conferir_casos(casos: &[(&str, &[&str])]) {
     for (html, esperado) in casos {
         let fonte = HtmlServido::de_teste(html);
         let candidatos = inventariar(&fonte, "", "").unwrap();
