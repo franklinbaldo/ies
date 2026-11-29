@@ -48,8 +48,8 @@ fn cassette_pen1_bloco_interno_distingue_ausencia_de_inclusao_ja_confirmada() {
         .and_then(|loc| crate::formulario_web::consulta_do_controlador(loc, &url))
         .and_then(|q| crate::consulta_do_controlador::ConsultaDoControlador::ler(q).ok())
         .expect("302 para o mesmo controlador");
-    assert!(consulta.acao() == Ok("arvore_visualizar"));
-    assert!(consulta.unico("id_bloco") == Ok("68"));
+    assert_eq!(consulta.acao(), Ok("arvore_visualizar"));
+    assert_eq!(consulta.unico("id_bloco"), Ok("68"));
     // A última árvore anterior ao cadastro deve ser a do NUP observado.
     let arvore = respostas
         .iter()
