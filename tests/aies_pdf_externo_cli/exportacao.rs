@@ -1,5 +1,7 @@
 use super::{FalhaPrevia, Leitura, executar, executar_com_falha_previa, falha, json};
 
+mod mista;
+
 #[test]
 fn exportacao_zip_preserva_documento_cadastrado_e_nao_repete_geracao() {
     use sha2::Digest as _;
@@ -193,10 +195,12 @@ fn exportacao_zip_seletiva_valido_seguido_de_inexistente_nao_gera_arquivo() {
     ));
 }
 
-fn baixar_zip_http(
+fn pedir_exportacao_http(
     banco: &rusqlite::Connection,
     origem: &iesei::instalacao::Instalacao,
-    sufixo: &str,
+    metodo: &str,
+    consulta: &str,
+    formulario: &str,
 ) -> (String, Vec<u8>) {
     use std::io::{Read, Write};
     use std::net::{Shutdown, TcpListener, TcpStream};
@@ -207,8 +211,9 @@ fn baixar_zip_http(
     let chave = ["infra", "hash"].join("_");
     write!(
         cliente,
-        "GET /sei/controlador.php?acao=exibir_arquivo&id_procedimento=10&formato=zip&{chave}={}{sufixo} HTTP/1.1\r\nHost: sei.test\r\nConnection: close\r\n\r\n",
-        "a".repeat(64)
+        "{metodo} /sei/controlador.php?{consulta}&{chave}={} HTTP/1.1\r\nHost: sei.test\r\nConnection: close\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{formulario}",
+        "a".repeat(64),
+        formulario.len()
     )
     .unwrap();
     cliente.shutdown(Shutdown::Write).unwrap();
@@ -221,6 +226,20 @@ fn baixar_zip_http(
     (String::from_utf8(resposta).unwrap(), corpo)
 }
 
+fn baixar_zip_http(
+    banco: &rusqlite::Connection,
+    origem: &iesei::instalacao::Instalacao,
+    sufixo: &str,
+) -> (String, Vec<u8>) {
+    pedir_exportacao_http(
+        banco,
+        origem,
+        "GET",
+        &format!("acao=exibir_arquivo&id_procedimento=10&formato=zip{sufixo}"),
+        "",
+    )
+}
+
 fn conferir_zip_http(resposta: (String, Vec<u8>), esperados: &[(&str, &[u8])]) {
     use std::io::{Cursor, Read};
 
@@ -229,6 +248,7 @@ fn conferir_zip_http(resposta: (String, Vec<u8>), esperados: &[(&str, &[u8])]) {
     assert!(cabecalho.contains("Content-Type: application/zip\r\n"));
     assert!(cabecalho.contains("Content-Disposition: attachment;"));
     let mut zip = zip::ZipArchive::new(Cursor::new(corpo)).unwrap();
+    assert!(!zip.has_duplicate_names());
     assert_eq!(zip.len(), esperados.len());
     for &(nome, esperado) in esperados {
         let mut membro = zip.by_name(nome).unwrap();
@@ -388,57 +408,4 @@ pub(super) fn semear_interno(banco: &rusqlite::Connection, origem: &iesei::insta
     )
     .unwrap();
     criar(banco, origem, super::CENARIO, "10", "291", "").unwrap();
-}
-
-// RED da cobertura anti-IES: estado SQLite real da bancada, sem modificar
-// a resposta HTTP. O documento interno existe, mas não foi selecionado.
-#[test]
-fn exportacao_seletiva_do_externo_em_arvore_mista() {
-    use std::io::{Cursor, Read};
-
-    for mista in [false, true] {
-        let (saidas, eventos, externos, arquivos) = executar_com_falha_previa(
-            None,
-            mista.then_some(FalhaPrevia::ArvoreComInterno),
-            false,
-            Leitura::ZipSelecao(&["050000001"]),
-            &[],
-        );
-        assert_eq!(externos, 1);
-        assert_eq!(saidas.len(), 3);
-        for saida in &saidas[..2] {
-            assert!(saida.status.success(), "HTTP={eventos:?}");
-        }
-        let arvore = json(&saidas[1]);
-        let docs = arvore["documentos"].as_array().unwrap();
-        assert_eq!(docs.len(), 1 + usize::from(mista));
-        assert!(docs.iter().any(|doc| doc["numero_sei"] == "050000001"));
-        assert!(
-            saidas[2].status.success(),
-            "mista={mista} stderr={} HTTP={eventos:?}",
-            String::from_utf8_lossy(&saidas[2].stderr)
-        );
-        for prefixo in [
-            "GET procedimento_gerar_zip ",
-            "POST procedimento_gerar_zip ",
-            "GET exibir_arquivo ",
-        ] {
-            let chamadas: Vec<_> = eventos
-                .iter()
-                .filter(|e| e.starts_with(prefixo))
-                .map(String::as_str)
-                .collect();
-            let esperado = format!("{prefixo}200");
-            assert_eq!(chamadas, [esperado.as_str()]);
-        }
-        let bytes = arquivos.into_iter().next().flatten().unwrap();
-        let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
-        assert_eq!(zip.len(), 1);
-        let mut conteudo = Vec::new();
-        zip.by_name("050000001.pdf")
-            .unwrap()
-            .read_to_end(&mut conteudo)
-            .unwrap();
-        assert_eq!(conteudo, b"%PDF-1.4\n1 0 obj\n%%EOF\n");
-    }
 }

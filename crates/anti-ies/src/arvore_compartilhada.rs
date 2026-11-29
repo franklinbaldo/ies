@@ -159,9 +159,12 @@ pub(crate) fn responder(
             Err(estado) => return Resposta::nova(estado),
         }
     };
-    // ZIP de PDFs externos; PDF somente para um anexo, sem composição.
-    if tem_nos && inicio == 1 {
-        let link = crate::processo_exportacao::links_da_barra(id_processo, externos.len() == 1);
+    // ZIP seletivo de PDFs externos; PDF somente para um anexo isolado.
+    if tem_nos && (inicio == 1 || !externos.is_empty()) {
+        let link = crate::processo_exportacao::links_da_barra(
+            id_processo,
+            inicio == 1 && externos.len() == 1,
+        );
         pagina = pagina.replacen("Nos[0].acoes = '", &format!("Nos[0].acoes = '{link}"), 1);
     }
     for (deslocamento, documento) in externos.into_iter().enumerate() {
