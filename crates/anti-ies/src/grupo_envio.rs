@@ -270,9 +270,7 @@ mod tests {
     #[test]
     fn cadastro_persiste_uma_identidade_e_recusa_membro_invalido() {
         let banco = Connection::open_in_memory().unwrap();
-        banco
-            .execute_batch(include_str!("../../iesei/migrations/0045_grupos_envio.sql"))
-            .unwrap();
+        iesei::banco_cassettes::iniciar(&banco).unwrap();
         let instalacao = Instalacao::interpretar("https://sei.example.test").unwrap();
         let escopo = Escopo {
             instalacao: &instalacao,
