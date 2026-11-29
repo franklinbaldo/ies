@@ -121,7 +121,7 @@ fn grupo_e_previa_apenas_e_id_e_lexical() {
         args.push("--confirmar");
         let recusado = sem_sessao(&args);
         assert_eq!(recusado.status.code(), Some(2));
-        assert!(recusado.stdout.is_empty());
+        assert_eq!(recusado.stdout, [] as [u8; 0]);
     }
     let invalido = sem_sessao(&["processo", "enviar", NUP, "--grupo", " "]);
     assert_eq!(invalido.status.code(), Some(2));

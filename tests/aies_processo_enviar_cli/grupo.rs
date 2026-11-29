@@ -5,7 +5,13 @@ use super::*;
 fn grupo(ensaio: EnsaioRemocao) -> bool {
     matches!(
         ensaio,
-        EnsaioRemocao::GrupoValido | EnsaioRemocao::GrupoIdDivergente
+        EnsaioRemocao::GrupoValido
+            | EnsaioRemocao::GrupoIdDivergente
+            | EnsaioRemocao::GrupoPlural
+            | EnsaioRemocao::GrupoSegundoIdDivergente
+            | EnsaioRemocao::GrupoVazio
+            | EnsaioRemocao::GrupoSemSigla
+            | EnsaioRemocao::GrupoOutraUnidade
     )
 }
 
@@ -19,6 +25,24 @@ pub(super) fn resposta(ensaio: EnsaioRemocao, metodo: &str, acao: &str) -> Optio
     } else {
         "2"
     };
+    let segundo_id = match ensaio {
+        EnsaioRemocao::GrupoPlural => Some("3"),
+        EnsaioRemocao::GrupoSegundoIdDivergente => Some("003"),
+        _ => None,
+    };
+    let segundo = segundo_id.map_or_else(String::new, |id| {
+        format!("<option value='{id}'>ARQUIVO - Unidade de teste</option>")
+    });
+    let primeiro = match ensaio {
+        EnsaioRemocao::GrupoVazio => String::new(),
+        EnsaioRemocao::GrupoSemSigla => format!("<option value='{id}'>Sem sigla</option>"),
+        _ => format!("<option value='{id}'>DESTINO - Unidade de teste</option>"),
+    };
+    let barra = if ensaio == EnsaioRemocao::GrupoOutraUnidade {
+        "<a id='lnkInfraUnidade' href='#'>OUTRA</a>"
+    } else {
+        ""
+    };
     let html = match acao {
         "grupo_unidade_listar" => format!(
             "<form id='frmGrupoUnidadeLista'><table><caption>Grupos de Envio (1 registro):</caption>\
@@ -28,10 +52,10 @@ pub(super) fn resposta(ensaio: EnsaioRemocao, metodo: &str, acao: &str) -> Optio
              </table></form>"
         ),
         "grupo_unidade_consultar" => format!(
-            "<form id='frmGrupoCadastro'><input name='hdnIdGrupoUnidade' value='004'>\
+            "{barra}<form id='frmGrupoCadastro'><input name='hdnIdGrupoUnidade' value='004'>\
              <input name='txtNome' value='Grupo'><textarea name='txaDescricao'>Teste</textarea>\
              <input name='hdnUnidades' value=''><select name='selUnidades'>\
-             <option value='{id}'>DESTINO - Unidade de teste</option></select></form>"
+             {primeiro}{segundo}</select></form>"
         ),
         _ => return None,
     };
@@ -78,17 +102,32 @@ pub(super) fn ajustar_controle(
     format!("{cabecalho}\r\n\r\n{corpo}").into_bytes()
 }
 
+fn leitura_da_previa(pedido: &str) -> bool {
+    matches!(
+        pedido,
+        "GET procedimento_controlar"
+            | "GET grupo_unidade_listar"
+            | "GET grupo_unidade_consultar"
+            | "GET procedimento_visualizar"
+            | "GET arvore_visualizar"
+            | "GET procedimento_enviar"
+            | "GET anotacao_registrar"
+            | "POST protocolo_pesquisa_rapida"
+            | "POST unidade_auto_completar_envio_processo"
+    )
+}
+
 fn sem_mutacao(pedidos: &[String], depois: &ProcessoSimulado) {
-    assert!(
-        pedidos.iter().all(|p| {
-            !p.starts_with("POST ")
-                || matches!(
-                    p.as_str(),
-                    "POST protocolo_pesquisa_rapida" | "POST unidade_auto_completar_envio_processo"
-                )
-        }),
-        "{pedidos:?}"
+    let inesperados = pedidos
+        .iter()
+        .filter(|p| !leitura_da_previa(p))
+        .count();
+    eprintln!(
+        "CASTOR_EFEITOS inesperados={inesperados} aberto_em={:?} anotacao_preservada={} trilha={pedidos:?}",
+        depois.aberto_em,
+        depois.anotacao_origem.as_deref() == Some("Nota da origem")
     );
+    assert_eq!(inesperados, 0, "{pedidos:?}");
     assert_eq!(depois.aberto_em, ["ORIGEM"]);
     assert_eq!(depois.anotacao_origem.as_deref(), Some("Nota da origem"));
 }
@@ -105,6 +144,7 @@ fn grupo_preserva_saida_unitaria_e_uniao_deduplicada_sem_escrever() {
         false,
         EnsaioRemocao::GrupoValido,
     );
+    sem_mutacao(&pedidos, &depois);
     for saida in &saidas {
         assert_eq!(saida.status.code(), Some(0), "{saida:?}; {pedidos:?}");
         let valor = json(saida);
@@ -134,7 +174,6 @@ fn grupo_preserva_saida_unitaria_e_uniao_deduplicada_sem_escrever() {
             .iter()
             .any(|p| p == "POST unidade_auto_completar_envio_processo")
     );
-    sem_mutacao(&pedidos, &depois);
 }
 
 #[test]
@@ -148,6 +187,7 @@ fn grupo_recusa_id_lexical_divergente_e_grupo_ausente_sem_escrever() {
         false,
         EnsaioRemocao::GrupoIdDivergente,
     );
+    sem_mutacao(&pedidos, &depois);
     falha(&saidas[0], "IdentidadeDoMembroDivergente");
     falha(&saidas[1], "GrupoNaoEncontradoNaPagina");
     assert!(
@@ -155,5 +195,138 @@ fn grupo_recusa_id_lexical_divergente_e_grupo_ausente_sem_escrever() {
             .iter()
             .any(|p| p == "POST unidade_auto_completar_envio_processo")
     );
+}
+
+#[test]
+fn grupo_plural_resolve_todos_os_membros_e_deduplica_explicitos() {
+    let grupo = ["--json", "processo", "enviar", NUP, "--grupo", "004"];
+    let mut uniao = grupo.to_vec();
+    uniao.extend(["--para", "ARQUIVO", "--para", "DESTINO"]);
+    let (saidas, pedidos, depois) = executar_com_ensaio_local(
+        &[&grupo, &uniao],
+        false,
+        Some("Nota da origem"),
+        false,
+        EnsaioRemocao::GrupoPlural,
+    );
     sem_mutacao(&pedidos, &depois);
+    for saida in &saidas {
+        assert_eq!(saida.status.code(), Some(0), "{saida:?}; {pedidos:?}");
+        let valor = json(saida);
+        assert_eq!(valor["grupo_id"], "004");
+        assert_eq!(valor["confirmado"], false);
+        assert_eq!(valor["alterado"], false);
+        assert_eq!(valor["aberto_em"], serde_json::json!(["ORIGEM"]));
+        assert!(valor.get("destino").is_none());
+        let pares: Vec<_> = valor["destinos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| {
+                (
+                    d["id_unidade"].as_str().unwrap(),
+                    d["sigla"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(pares, [("2", "DESTINO"), ("3", "ARQUIVO")]);
+        assert_eq!(
+            valor["depois_esperado"],
+            serde_json::json!(["DESTINO", "ARQUIVO"])
+        );
+    }
+}
+
+#[test]
+fn grupo_plural_recusa_divergencia_apenas_do_segundo_mesmo_com_explicito() {
+    let grupo = ["--json", "processo", "enviar", NUP, "--grupo", "004"];
+    let mut uniao = grupo.to_vec();
+    uniao.extend(["--para", "ARQUIVO"]);
+    let (saidas, pedidos, depois) = executar_com_ensaio_local(
+        &[&grupo, &uniao],
+        false,
+        Some("Nota da origem"),
+        false,
+        EnsaioRemocao::GrupoSegundoIdDivergente,
+    );
+    sem_mutacao(&pedidos, &depois);
+    for saida in &saidas {
+        falha(saida, "IdentidadeDoMembroDivergente");
+        assert!(String::from_utf8_lossy(&saida.stderr).contains("003"));
+    }
+}
+
+// A recusa do grupo antecede a abertura do processo, mesmo com --para.
+#[test]
+fn grupo_invalido_interrompe_antes_de_consultar_processo() {
+    let comando = [
+        "--json", "processo", "enviar", NUP, "--grupo", "004", "--para", "DESTINO",
+    ];
+    for (ensaio, erro) in [
+        (EnsaioRemocao::GrupoVazio, "GrupoSemMembros"),
+        (EnsaioRemocao::GrupoSemSigla, "MembroSemSigla"),
+        (EnsaioRemocao::GrupoOutraUnidade, "UnidadeInesperada"),
+    ] {
+        let (saidas, pedidos, depois) = executar_com_ensaio_local(
+            &[&comando],
+            false,
+            Some("Nota da origem"),
+            false,
+            ensaio,
+        );
+        sem_mutacao(&pedidos, &depois);
+        falha(&saidas[0], erro);
+        let permitidos = [
+            "GET procedimento_controlar",
+            "GET grupo_unidade_listar",
+            "GET grupo_unidade_consultar",
+        ];
+        assert!(permitidos.iter().all(|a| pedidos.iter().any(|p| p.as_str() == *a)));
+        assert!(pedidos.iter().all(|p| permitidos.contains(&p.as_str())));
+    }
+}
+
+#[test]
+fn grupo_plural_contabiliza_leituras_e_planeja_remocao_sem_escrever() {
+    let comando = [
+        "--json",
+        "processo",
+        "enviar",
+        NUP,
+        "--grupo",
+        "004",
+        "--remover-anotacoes",
+    ];
+    let (saidas, pedidos, depois) = executar_com_ensaio_local(
+        &[&comando],
+        false,
+        Some("Nota da origem"),
+        false,
+        EnsaioRemocao::GrupoPlural,
+    );
+    sem_mutacao(&pedidos, &depois);
+    assert_eq!(saidas[0].status.code(), Some(0), "{saidas:?}; {pedidos:?}");
+    let valor = json(&saidas[0]);
+    assert_eq!(valor["grupo_id"], "004");
+    assert_eq!(valor["confirmado"], false);
+    assert_eq!(valor["alterado"], false);
+    assert_eq!(valor["remover_anotacoes"], true);
+    assert_eq!(valor["anotacao_antes"], true);
+    assert_eq!(valor["metodo_remocao"], "checkbox_no_envio");
+    assert!(valor.get("anotacao_depois").is_none());
+    assert!(valor.get("depois").is_none());
+    assert_eq!(
+        valor["depois_esperado"],
+        serde_json::json!(["DESTINO", "ARQUIVO"])
+    );
+    // A trilha da única CLI é um oráculo independente do contador aninhado.
+    assert_eq!(valor["requisicoes"].as_u64(), Some(pedidos.len() as u64));
+    for acao in [
+        "GET grupo_unidade_listar",
+        "GET grupo_unidade_consultar",
+        "GET anotacao_registrar",
+        "POST unidade_auto_completar_envio_processo",
+    ] {
+        assert!(pedidos.iter().any(|p| p == acao), "{pedidos:?}");
+    }
 }

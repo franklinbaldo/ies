@@ -212,3 +212,17 @@ fn previa_plural_publica_lista_sem_destino_singular() {
     assert_eq!(valor["destinos"][1]["id_unidade"], "900");
     assert_eq!(valor["depois_esperado"], json!(["TESTE_1_1", "OUTRA"]));
 }
+
+#[test]
+fn previa_humana_distingue_grupo_de_envio_direto() {
+    let feito = previa();
+    let grupo = super::humano::humano_com_grupo(&feito, Some("004"));
+    assert!(grupo.lines().any(|linha| linha == "Grupo de envio: 004"));
+    assert!(grupo.contains("Confirmação por grupo ainda indisponível"));
+    assert!(!grupo.contains("--confirmar"));
+
+    let direto = humano(&feito);
+    assert!(direto.contains("Para enviar, repita com --confirmar"));
+    assert!(!direto.contains("Grupo de envio:"));
+    assert!(!direto.contains("Confirmação por grupo"));
+}

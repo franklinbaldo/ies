@@ -11,6 +11,11 @@ pub(super) enum EnsaioRemocao {
     AutocompleteIdRepetido,
     GrupoValido,
     GrupoIdDivergente,
+    GrupoPlural,
+    GrupoSegundoIdDivergente,
+    GrupoVazio,
+    GrupoSemSigla,
+    GrupoOutraUnidade,
 }
 
 /// Projeta uma instalação sem checkbox na tela de envio, preservando

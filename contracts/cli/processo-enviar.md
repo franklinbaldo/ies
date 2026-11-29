@@ -43,7 +43,8 @@ da tela declara.
   publica resultado se cada par ID/sigla do grupo estiver presente no
   resultado do autocomplete, preservando zeros e deduplicação por ID.
   A unidade do grupo deve ser a do processo. JSON acrescenta `grupo_id`;
-  texto não sugere confirmação. Sem POST mutador. A composição de leituras
+  texto não sugere confirmação. Sem POST de tramitação ou limpeza de anotação;
+  a abertura herdada pode revalidar o acesso (POST de sessão). A composição de leituras
   ainda precisa de E2E próprio; o replay separado não atesta a composição.
 - `--manter-aberto`: marca "Manter processo aberto na unidade atual"
   (`chkSinManterAberto=on`). Sem ele, a caixa vai como servida (desmarcada).
@@ -267,8 +268,9 @@ Nunca URL, `infra_hash` ou cookie. Falhas: saída 1, stdout vazio e
 `Error: <ErroEnviar::…>` em stderr; `aberto_em`, `oferecidos`,
 `candidatos`, `depois`, `falha_do_envio` e `verificacao` são campos dos
 erros que os observaram. Somente para pedido singular, destino recusado pelo SEI sobe com o contexto
-`SugestoesGuardadas` quando o índice local tem siglas parecidas. A saída humana da prévia termina com "Para
-enviar, repita com --confirmar".
+`SugestoesGuardadas` quando o índice local tem siglas parecidas. A saída humana da prévia sem grupo termina com "Para
+enviar, repita com --confirmar"; com grupo, informa "Confirmação por grupo
+ainda indisponível".
 
 ## Sequência e orçamento
 
@@ -293,12 +295,16 @@ na primeira recusa. Por sigla:
 | com `/`, sem órgão do prefixo | 1 (a consulta 3 decide) ou 2 (mais a 4) |
 | com `/` e órgão do prefixo | 1 a 4, a primeira com a sigla exata (ou vários) encerra |
 
+Para prévia por grupo bem-sucedida, acrescentam-se três GETs de leitura
+(Controle, lista e consulta do grupo) ao caminho de prévia plural, sem POST
+de paginação. `requisicoes` inclui essas leituras e satura em 255.
+
 Para um destino, a frio e sem `/`, sem leitura extra: prévia 4 GET + 1 POST; `--confirmar` 5 GET + 2 POST. Os
 testes conferem a sequência exata de cada caminho.
 
 ## Fora do escopo
 
-Grupos de envio (múltiplos destinos explícitos não são grupos),
+Confirmação por grupo de envio (a prévia é experimental),
 "Enviar e-mail
 de notificação", retorno e reabertura
 programados, a lupa de unidades, enviar vários processos.
