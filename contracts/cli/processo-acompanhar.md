@@ -43,7 +43,10 @@ ser enviado, independentemente da observação.
   explícita do gerenciador prova uma única linha nova com grupo e
   observação pedidos, preservadas as linhas anteriores. Falha no POST
   também exige releitura: se a alteração não puder ser comprovada,
-  saída **1** (`AcompanhamentoNaoConfirmado`, sem retry).
+  saída **1**, sem retry. A causa segue a mesma regra da retirada:
+  `ReleituraFalhou` para transporte/decodificação, 302 como
+  `RedirecionamentoDeAcompanhamentoInesperado`, lista ilegível com o
+  erro do leitor e divergência de estado como `AcompanhamentoNaoConfirmado`.
   A inclusão já existente resulta em sucesso sem POST.
 - **Retirada `--deixar --confirmar`:** restrita a instalações públicas
   de treinamento e ao anti-IES (`sei.test`). A oferta da linha e a action
