@@ -43,9 +43,8 @@ da tela declara.
   publica resultado se cada par ID/sigla do grupo estiver presente no
   resultado do autocomplete, preservando zeros e deduplicação por ID.
   A unidade do grupo deve ser a do processo. JSON acrescenta `grupo_id`;
-  texto não sugere confirmação. Sem POST de tramitação ou limpeza de anotação;
-  a abertura herdada pode revalidar o acesso (POST de sessão). A composição de leituras
-  ainda precisa de E2E próprio; o replay separado não atesta a composição.
+  texto não sugere confirmação. A abertura tem os efeitos do passo 1.
+  A composição exige E2E próprio; replay separado não a atesta.
 - `--manter-aberto`: marca "Manter processo aberto na unidade atual"
   (`chkSinManterAberto=on`). Sem ele, a caixa vai como servida (desmarcada).
 - `--remover-anotacoes`: na **prévia**, escolhe o checkbox real
@@ -74,6 +73,7 @@ da tela declara.
 
 1. **Abre o processo** como [`processo concluir`](processo-concluir.md)
    (sem o link guardado da árvore, que não publica a unidade).
+   Mesmo na prévia, pode revalidar a sessão (POST) ou registrar recebimento no SEI.
 2. **Lê a situação** (`aberto_em`) e o **link da barra**
    (`<a href="controlador.php?acao=procedimento_enviar&…">`, conferido
    como endereço assinado do mesmo processo).
@@ -133,7 +133,7 @@ da tela declara.
    os controles observados. Sem a flag, não altera a saída legada.
    Quando a anotação foi lida, `anotacao_antes: true/false` aparece na
    prévia; se o link não foi oferecido, o campo é omitido.
-   Nenhum POST de escrita.
+   Sem POST de envio ou limpeza.
 8. **Com `--confirmar`**, o método `CheckboxNoEnvio` só prossegue
    quando a origem oferece a tela `anotacao_registrar`, previamente lida.
    Um único POST de envio com `chkSinRemoverAnotacoes=on`, sem retry,
@@ -237,8 +237,8 @@ continua sendo saída 1, mas a saída humana e o JSON preservam o fato
 `anotacao_depois: false` (ausência relida antes de tentar enviar). Isso
 **não** significa que a tramitação tenha sido comprovada.
 
-Falha antes do POST (abertura, barra, tela, consulta, destino, cookie,
-derivação) não é escrita: saída 1. Antes de repetir à mão, conferir com
+Falha antes do POST de envio: saída 1; não desfaz abertura ou limpeza anterior.
+Antes de repetir à mão, conferir com
 `ies processo NUP`.
 
 ## Efeito
@@ -261,8 +261,8 @@ processo sai da unidade; voltar exige uma sessão na unidade de destino
 ```
 
 Na prévia não existe "depois": as chaves `depois` e `anotacao_depois` são
-omitidas. Após escrita confirmada (ou reconciliada por leitura) saem com
-valor.
+omitidas. `alterado: false` refere-se ao envio. Após escrita confirmada
+(ou reconciliada por leitura) saem com valor.
 
 Nunca URL, `infra_hash` ou cookie. Falhas: saída 1, stdout vazio e
 `Error: <ErroEnviar::…>` em stderr; `aberto_em`, `oferecidos`,

@@ -95,7 +95,10 @@ pub(super) fn prever(
         feito.requisicoes = rede.feitas();
         if cli.json {
             let mut valor = serde_json::to_value(resultado_envio(&feito))?;
-            valor["grupo_id"] = serde_json::Value::String(grupo.id);
+            valor
+                .as_object_mut()
+                .ok_or_else(|| anyhow::anyhow!("Resultado do envio não é um objeto JSON"))?
+                .insert("grupo_id".into(), serde_json::Value::String(grupo.id));
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{}", serde_json::to_string_pretty(&valor)?);
         } else {

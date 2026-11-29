@@ -108,6 +108,7 @@ fn leitura_da_previa(pedido: &str) -> bool {
         "GET procedimento_controlar"
             | "GET grupo_unidade_listar"
             | "GET grupo_unidade_consultar"
+            | "GET procedimento_trabalhar"
             | "GET procedimento_visualizar"
             | "GET arvore_visualizar"
             | "GET procedimento_enviar"
@@ -117,7 +118,8 @@ fn leitura_da_previa(pedido: &str) -> bool {
     )
 }
 
-fn sem_mutacao(pedidos: &[String], depois: &ProcessoSimulado) {
+// Oráculo do simulador: abertura no SEI real pode registrar recebimento.
+fn sem_envio_ou_limpeza(pedidos: &[String], depois: &ProcessoSimulado) {
     let inesperados = pedidos.iter().filter(|p| !leitura_da_previa(p)).count();
     eprintln!(
         "CASTOR_EFEITOS inesperados={inesperados} aberto_em={:?} anotacao_preservada={} trilha={pedidos:?}",
@@ -127,6 +129,20 @@ fn sem_mutacao(pedidos: &[String], depois: &ProcessoSimulado) {
     assert_eq!(inesperados, 0, "{pedidos:?}");
     assert_eq!(depois.aberto_em, ["ORIGEM"]);
     assert_eq!(depois.anotacao_origem.as_deref(), Some("Nota da origem"));
+}
+
+#[test]
+fn oraculo_sintetico_recusa_mutacoes_e_rotas_inesperadas() {
+    assert!(leitura_da_previa("GET procedimento_trabalhar"));
+    for pedido in [
+        "POST procedimento_enviar",
+        "POST anotacao_registrar",
+        "POST procedimento_trabalhar",
+        "GET procedimento_ciencia",
+        "GET procedimento_trabalhar_extra",
+    ] {
+        assert!(!leitura_da_previa(pedido), "{pedido}");
+    }
 }
 
 #[test]
@@ -141,7 +157,7 @@ fn grupo_preserva_saida_unitaria_e_uniao_deduplicada_sem_escrever() {
         false,
         EnsaioRemocao::GrupoValido,
     );
-    sem_mutacao(&pedidos, &depois);
+    sem_envio_ou_limpeza(&pedidos, &depois);
     for saida in &saidas {
         assert_eq!(saida.status.code(), Some(0), "{saida:?}; {pedidos:?}");
         let valor = json(saida);
@@ -150,9 +166,9 @@ fn grupo_preserva_saida_unitaria_e_uniao_deduplicada_sem_escrever() {
         assert_eq!(valor["alterado"], false);
         assert_eq!(valor["aberto_em"], serde_json::json!(["ORIGEM"]));
     }
-    let unico = json(&saidas[0]);
-    assert_eq!(unico["destino"]["id_unidade"], "2");
-    assert!(unico.get("destinos").is_none());
+    let singular = json(&saidas[0]);
+    assert_eq!(singular["destino"]["id_unidade"], "2");
+    assert!(singular.get("destinos").is_none());
     let plural = json(&saidas[1]);
     let ids: Vec<_> = plural["destinos"]
         .as_array()
@@ -184,7 +200,7 @@ fn grupo_recusa_id_lexical_divergente_e_grupo_ausente_sem_escrever() {
         false,
         EnsaioRemocao::GrupoIdDivergente,
     );
-    sem_mutacao(&pedidos, &depois);
+    sem_envio_ou_limpeza(&pedidos, &depois);
     falha(&saidas[0], "IdentidadeDoMembroDivergente");
     falha(&saidas[1], "GrupoNaoEncontradoNaPagina");
     assert!(
@@ -206,7 +222,7 @@ fn grupo_plural_resolve_todos_os_membros_e_deduplica_explicitos() {
         false,
         EnsaioRemocao::GrupoPlural,
     );
-    sem_mutacao(&pedidos, &depois);
+    sem_envio_ou_limpeza(&pedidos, &depois);
     for saida in &saidas {
         assert_eq!(saida.status.code(), Some(0), "{saida:?}; {pedidos:?}");
         let valor = json(saida);
@@ -246,7 +262,7 @@ fn grupo_plural_recusa_divergencia_apenas_do_segundo_mesmo_com_explicito() {
         false,
         EnsaioRemocao::GrupoSegundoIdDivergente,
     );
-    sem_mutacao(&pedidos, &depois);
+    sem_envio_ou_limpeza(&pedidos, &depois);
     for saida in &saidas {
         falha(saida, "IdentidadeDoMembroDivergente");
         assert!(String::from_utf8_lossy(&saida.stderr).contains("003"));
@@ -266,7 +282,7 @@ fn grupo_invalido_interrompe_antes_de_consultar_processo() {
     ] {
         let (saidas, pedidos, depois) =
             executar_com_ensaio_local(&[&comando], false, Some("Nota da origem"), false, ensaio);
-        sem_mutacao(&pedidos, &depois);
+        sem_envio_ou_limpeza(&pedidos, &depois);
         falha(&saidas[0], erro);
         let permitidos = [
             "GET procedimento_controlar",
@@ -300,7 +316,7 @@ fn grupo_plural_contabiliza_leituras_e_planeja_remocao_sem_escrever() {
         false,
         EnsaioRemocao::GrupoPlural,
     );
-    sem_mutacao(&pedidos, &depois);
+    sem_envio_ou_limpeza(&pedidos, &depois);
     assert_eq!(saidas[0].status.code(), Some(0), "{saidas:?}; {pedidos:?}");
     let valor = json(&saidas[0]);
     assert_eq!(valor["grupo_id"], "004");

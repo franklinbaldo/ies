@@ -226,6 +226,17 @@ fn executar_com_ensaio_local(
     )
 }
 
+fn url_controle(pasta: &Pasta) -> PathBuf {
+    let nome_hash = ["infra", "hash"].join("_");
+    pasta.privado(
+        "url",
+        &format!(
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
+            "a".repeat(64)
+        ),
+    )
+}
+
 /// No ensaio de duas CLI, troca a unidade ativa entre os subprocessos,
 /// preservando o mesmo banco SQLite e sem alterar o fluxo de cada comando.
 fn executar_com_troca_de_unidade(
@@ -239,14 +250,7 @@ fn executar_com_troca_de_unidade(
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
-    let nome_hash = ["infra", "hash"].join("_");
-    let controle = pasta.privado(
-        "url",
-        &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
-            "a".repeat(64)
-        ),
-    );
+    let controle = url_controle(&pasta);
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
     let escuta = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     escuta.set_nonblocking(true).unwrap();
