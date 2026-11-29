@@ -118,10 +118,7 @@ fn leitura_da_previa(pedido: &str) -> bool {
 }
 
 fn sem_mutacao(pedidos: &[String], depois: &ProcessoSimulado) {
-    let inesperados = pedidos
-        .iter()
-        .filter(|p| !leitura_da_previa(p))
-        .count();
+    let inesperados = pedidos.iter().filter(|p| !leitura_da_previa(p)).count();
     eprintln!(
         "CASTOR_EFEITOS inesperados={inesperados} aberto_em={:?} anotacao_preservada={} trilha={pedidos:?}",
         depois.aberto_em,
@@ -267,13 +264,8 @@ fn grupo_invalido_interrompe_antes_de_consultar_processo() {
         (EnsaioRemocao::GrupoSemSigla, "MembroSemSigla"),
         (EnsaioRemocao::GrupoOutraUnidade, "UnidadeInesperada"),
     ] {
-        let (saidas, pedidos, depois) = executar_com_ensaio_local(
-            &[&comando],
-            false,
-            Some("Nota da origem"),
-            false,
-            ensaio,
-        );
+        let (saidas, pedidos, depois) =
+            executar_com_ensaio_local(&[&comando], false, Some("Nota da origem"), false, ensaio);
         sem_mutacao(&pedidos, &depois);
         falha(&saidas[0], erro);
         let permitidos = [
@@ -281,7 +273,11 @@ fn grupo_invalido_interrompe_antes_de_consultar_processo() {
             "GET grupo_unidade_listar",
             "GET grupo_unidade_consultar",
         ];
-        assert!(permitidos.iter().all(|a| pedidos.iter().any(|p| p.as_str() == *a)));
+        assert!(
+            permitidos
+                .iter()
+                .all(|a| pedidos.iter().any(|p| p.as_str() == *a))
+        );
         assert!(pedidos.iter().all(|p| permitidos.contains(&p.as_str())));
     }
 }
