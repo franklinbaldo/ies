@@ -424,7 +424,7 @@ fn verificacao_indisponivel_recusa_sucesso_sem_repetir_post() {
         "{}",
         String::from_utf8_lossy(&confirmacao.stderr)
     );
-    assert!(confirmacao.stdout.is_empty());
+    assert_eq!(confirmacao.stdout, [] as [u8; 0]);
     let erro = String::from_utf8_lossy(&confirmacao.stderr);
     assert!(
         erro.contains("NaoConfirmadoNaConfiguracaoDeColunas"),
