@@ -54,6 +54,15 @@ Nos[{indice}].html = '';
     )
 }
 
+// ZIP seletivo de PDFs externos; PDF somente para um anexo isolado.
+fn projetar_links_exportacao(pagina: &mut String, id_processo: &str, inicio: usize, externos: usize) {
+    if inicio == 1 || externos != 0 {
+        let link =
+            crate::processo_exportacao::links_da_barra(id_processo, inicio == 1 && externos == 1);
+        *pagina = pagina.replacen("Nos[0].acoes = '", &format!("Nos[0].acoes = '{link}"), 1);
+    }
+}
+
 /// Projeta o que foi efetivamente cadastrado, não o upload temporário.
 /// Quando há snapshot de versões, mantém intactos os nós e seus links.
 pub(crate) fn responder(
@@ -159,13 +168,8 @@ pub(crate) fn responder(
             Err(estado) => return Resposta::nova(estado),
         }
     };
-    // ZIP seletivo de PDFs externos; PDF somente para um anexo isolado.
-    if tem_nos && (inicio == 1 || !externos.is_empty()) {
-        let link = crate::processo_exportacao::links_da_barra(
-            id_processo,
-            inicio == 1 && externos.len() == 1,
-        );
-        pagina = pagina.replacen("Nos[0].acoes = '", &format!("Nos[0].acoes = '{link}"), 1);
+    if tem_nos {
+        projetar_links_exportacao(&mut pagina, id_processo, inicio, externos.len());
     }
     for (deslocamento, documento) in externos.into_iter().enumerate() {
         // Espaço numérico separado: rowids internos e externos são independentes.
