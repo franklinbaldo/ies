@@ -21,6 +21,7 @@ mod ciencia_cli;
 mod ciencia_documento_cli;
 mod classe_link_processo;
 mod cli_documento;
+mod cli_marcador;
 mod cli_processo;
 mod cli_unidade_aux;
 mod cofre;
@@ -44,6 +45,7 @@ mod documento_externo_incluir;
 mod documento_externo_incluir_cli;
 mod documento_html_privado_cli;
 mod documento_obter_cli;
+mod documento_referencias;
 mod documento_salvar_cli;
 mod documento_versao_cli;
 mod documento_versoes;
@@ -156,6 +158,7 @@ use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
 
 pub(crate) use cli_documento::DocumentoAcao;
+use cli_marcador::{MarcadorAcao, MarcadorArgs};
 pub(crate) use cli_processo::{Processo, ProcessoAcao};
 
 pub(crate) const MAX_HTML_BYTES: usize = 8_000_000;
@@ -282,22 +285,6 @@ enum BlocoAcao {
         /// Executa a inclusão (sem isso, só prévia)
         #[arg(long)]
         confirmar: bool,
-    },
-}
-
-#[derive(Debug, Args)]
-struct MarcadorArgs {
-    #[command(subcommand)]
-    acao: Option<MarcadorAcao>,
-}
-
-#[derive(Debug, Subcommand)]
-enum MarcadorAcao {
-    /// Lista marcadores da página de catálogo observada
-    Listar {
-        /// Seleciona inativos, sem alternar o filtro persistente do SEI
-        #[arg(long)]
-        inativos: bool,
     },
 }
 
@@ -471,6 +458,9 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
 
 /// `ies unidade colunas`: leitura; com `--definir`, prévia ou escrita.
 fn run(cli: &Cli) -> anyhow::Result<()> {
+    if let Some(saida) = documento_referencias::tentar_inventariar(cli) {
+        return saida;
+    }
     if let Some(saida) = unidade_indice_cli::tentar_consulta_local(cli) {
         return saida;
     }
@@ -482,6 +472,19 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         Domain::GrupoEnvio(grupo) => return grupo_envio_cli::executar(cli, grupo),
         Domain::Marcador(args) => {
             return match &args.acao {
+                Some(MarcadorAcao::Criar {
+                    nome,
+                    cor,
+                    descricao,
+                    confirmar,
+                }) => marcadores_unidade_cli::criar(
+                    cli.unidade.as_deref(),
+                    cli.json,
+                    nome,
+                    cor,
+                    descricao,
+                    *confirmar,
+                ),
                 Some(MarcadorAcao::Listar { inativos }) => {
                     marcadores_unidade_cli::listar(cli.unidade.as_deref(), cli.json, *inativos)
                 }
