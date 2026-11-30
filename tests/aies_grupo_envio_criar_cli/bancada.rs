@@ -162,7 +162,7 @@ fn conferir_corpo_envio(bytes: &[u8]) {
     );
     assert_eq!(valores("hdnIdProtocolos"), ["10"]);
     assert_eq!(valores("chkSinRemoverAnotacoes"), ["on"]);
-    assert!(valores("chkSinManterAberto").is_empty());
+    assert_eq!(valores("chkSinManterAberto"), [] as [&str; 0]);
 }
 
 pub(super) fn executar_com<T>(

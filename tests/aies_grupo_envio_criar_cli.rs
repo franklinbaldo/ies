@@ -250,7 +250,7 @@ fn grupo_criado_alimenta_previa_com_ofertas_independentes() {
 
 #[test]
 fn grupo_criado_confirma_envio_plural_sem_repetir_escrita() {
-    for falhar in [None, Some("arvore_visualizar")] {
+    for falhar in [None, Some("procedimento_visualizar")] {
         let (resultado, pedidos, estado) =
             executar_com_fase(falhar, Some(false), true, |cli, trilha| {
                 criar_e_enviar(cli, trilha, true)
@@ -268,10 +268,18 @@ fn grupo_criado_confirma_envio_plural_sem_repetir_escrita() {
             .unwrap();
         conferir_leituras_previa(&envio[..post]);
         let depois = &envio[post + 1..];
-        assert!(depois.iter().all(|p| p.starts_with("GET ")), "{depois:?}");
-        for acao in ["GET arvore_visualizar", "GET anotacao_registrar"] {
-            assert_eq!(depois.iter().filter(|p| p.as_str() == acao).count(), 1);
-        }
+        // A pesquisa rápida é um POST de consulta, não de tramitação.
+        // Nesta bancada a árvore chega por procedimento_visualizar.
+        assert_eq!(
+            depois,
+            [
+                "GET procedimento_controlar",
+                "POST protocolo_pesquisa_rapida",
+                "GET procedimento_trabalhar",
+                "GET procedimento_visualizar",
+                "GET anotacao_registrar",
+            ]
+        );
 
         if falhar.is_some() {
             assert_eq!(saida.status.code(), Some(1), "{saida:?} {envio:?}");
