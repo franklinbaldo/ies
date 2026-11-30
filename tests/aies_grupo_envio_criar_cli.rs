@@ -497,7 +497,10 @@ fn grupo_criado_alimenta_previa_com_ofertas_independentes() {
             assert_eq!(p["destinos"][0]["id_unidade"], "001");
             assert_eq!(p["destinos"][1]["id_unidade"], "1");
             assert_eq!(p["destinos"][2]["id_unidade"], "003");
-            assert_eq!(p["depois_esperado"], serde_json::json!(["A", "X", "Y", "Z"]));
+            assert_eq!(
+                p["depois_esperado"],
+                serde_json::json!(["A", "X", "Y", "Z"])
+            );
             assert_eq!(p["aberto_em"], serde_json::json!(["ORIGEM", "A"]));
             assert_eq!(p["remover_anotacoes"], true);
             assert_eq!(p["anotacao_antes"], true);
