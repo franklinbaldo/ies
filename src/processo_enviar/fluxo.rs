@@ -5,6 +5,7 @@
 //! repetida.
 use super::destino::{ler_resposta_da_consulta, resolver_destino};
 use super::erro::{ErroEnviar, FalhaDaConsulta};
+use super::reconciliacao::conciliar;
 use super::releitura_anotacao::{
     conferir_anotacao_depois, observar_anotacao_depois, obter_tela_das_anotacoes,
 };
@@ -149,6 +150,7 @@ pub(crate) fn enviar_processo_com_membros<V: EnvioDoProcesso>(
         feito,
         falha,
         verificacao,
+        !membros.is_empty(),
     )?;
     Ok(ProcessoEnviado {
         requisicoes: rede.feitas(),
@@ -240,6 +242,7 @@ fn submeter_envio<V: EnvioDoProcesso>(
         | ErroEnviar::FormularioAposLimpezaComprovada { .. }
         | ErroEnviar::EnvioNaoAplicado { .. }
         | ErroEnviar::SituacaoDaOrigemDiferenteDaPedidaAposEnvio { .. }
+        | ErroEnviar::UnidadesPreexistentesAusentesAposEnvio { .. }
         | ErroEnviar::NaoConfirmadoNoEnvio { .. }) => outro,
     })
 }
@@ -276,6 +279,7 @@ fn conciliar_efeitos<V: EnvioDoProcesso>(
     feito: ProcessoEnviado,
     falha: Option<FalhaDoEnvio>,
     verificacao: VerificacaoPorLeitura,
+    preservar_preexistentes: bool,
 ) -> Result<ProcessoEnviado, ErroEnviar> {
     let observacao = if feito.metodo_remocao() == Some(MetodoRemocao::CheckboxNoEnvio) {
         let link = link_anotacao.ok_or(ErroEnviar::RemocaoDeAnotacoesSemVerificacao)?;
@@ -294,7 +298,7 @@ fn conciliar_efeitos<V: EnvioDoProcesso>(
     } else {
         feito
     };
-    let feito = conciliar(feito, falha, verificacao)?;
+    let feito = conciliar(feito, falha, verificacao, preservar_preexistentes)?;
     match observacao {
         None | Some(Ok(false)) => Ok(feito),
         Some(Ok(true)) => Err(ErroEnviar::AnotacoesNaoRemovidasAposEnvio {
@@ -496,42 +500,4 @@ fn enviar<V: EnvioDoProcesso>(
         Err(erro) if enviado => Ok(Some(FalhaDoEnvio::Envio(erro))),
         Err(erro) => Err(ErroEnviar::Formulario(erro)),
     }
-}
-
-/// Tabela de reconciliação do contrato.
-fn conciliar(
-    feito: ProcessoEnviado,
-    falha: Option<FalhaDoEnvio>,
-    verificacao: VerificacaoPorLeitura,
-) -> Result<ProcessoEnviado, ErroEnviar> {
-    let anotacao_depois = feito.anotacao_depois();
-    let VerificacaoPorLeitura::Lida(depois) = verificacao else {
-        return Err(ErroEnviar::NaoConfirmadoNoEnvio {
-            aberto_em: feito.aberto_em,
-            anotacao_depois,
-            falha_do_envio: falha,
-            verificacao: Box::new(verificacao),
-        });
-    };
-    if !feito
-        .destinos
-        .iter()
-        .all(|destino| depois.contains(&destino.sigla))
-    {
-        return Err(ErroEnviar::EnvioNaoAplicado {
-            aberto_em: feito.aberto_em,
-            depois,
-            anotacao_depois,
-            falha_do_envio: falha,
-        });
-    }
-    if depois.contains(&feito.unidade) != feito.manter_aberto {
-        return Err(ErroEnviar::SituacaoDaOrigemDiferenteDaPedidaAposEnvio {
-            aberto_em: feito.aberto_em,
-            depois,
-            anotacao_depois,
-            falha_do_envio: falha,
-        });
-    }
-    Ok(feito.enviado(depois, falha))
 }
