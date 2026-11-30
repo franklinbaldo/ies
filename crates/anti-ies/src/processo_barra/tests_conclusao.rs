@@ -101,7 +101,9 @@ fn arvore_relida_mostra_sem_andamentos_e_sem_concluir_na_barra() {
     );
     assert_eq!(arvore.estado, Estado::Ok);
     assert!(
-        arvore.corpo.contains("Processo não possui andamentos abertos."),
+        arvore
+            .corpo
+            .contains("Processo não possui andamentos abertos."),
         "{}",
         arvore.corpo
     );
