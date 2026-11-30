@@ -1,6 +1,6 @@
 //! Envio por grupo (#875): reutiliza a consulta de grupo e o envio plural.
-//! A CLI ainda impede confirmação; o fluxo exige treinamento antes da
-//! primeira consulta se confirmar, mesmo para grupo de um único membro.
+//! A confirmação exige treinamento antes da primeira consulta,
+//! mesmo para grupo de um único membro.
 use super::{resultado_envio, sigla_de_destino};
 use crate::Cli;
 use crate::grupo_envio_cli::{Grupo, Membro, obter_via};

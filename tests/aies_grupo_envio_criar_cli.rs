@@ -4,10 +4,11 @@
 
 use serde_json::Value;
 use std::process::Output;
+use std::sync::Mutex;
 
 #[path = "aies_grupo_envio_criar_cli/bancada.rs"]
 mod bancada;
-use bancada::{EstadoSql, NUP, conferir_persistencia, executar_com};
+use bancada::{BancadaCli, EstadoSql, NUP, conferir_persistencia, executar_com, executar_com_fase};
 
 fn args_criar(confirmar: bool) -> Vec<&'static str> {
     let mut args = vec![
@@ -152,42 +153,53 @@ fn conferir_leituras_previa(leituras: &[String]) {
     );
 }
 
+fn criar_e_enviar(
+    cli: &BancadaCli<'_>,
+    trilha: &Mutex<Vec<String>>,
+    confirmar: bool,
+) -> Result<(Output, usize, String), String> {
+    // Não fazer panic antes de desligar e juntar os threads da bancada.
+    let criacao = cli.executar(&args_criar(true));
+    if !criacao.status.success() {
+        return Err(format!("criação: {criacao:?}"));
+    }
+    let criado: Value = serde_json::from_slice(&criacao.stdout)
+        .map_err(|e| format!("JSON da criação: {e}; {criacao:?}"))?;
+    if criado["estado"] != "criado"
+        || criado["grupo"]["unidades"][0]["id"] != "001"
+        || criado["grupo"]["unidades"][1]["id"] != "1"
+    {
+        return Err(format!("identidade da criação: {criado}"));
+    }
+    let id = criado["grupo"]["id"]
+        .as_str()
+        .ok_or_else(|| format!("ID ausente: {criado}"))?
+        .to_owned();
+    let corte = trilha.lock().unwrap().len();
+    let mut args = vec![
+        "--json",
+        "processo",
+        "enviar",
+        NUP,
+        "--grupo",
+        &id,
+        "--para",
+        "Z",
+        "--para",
+        "X",
+        "--remover-anotacoes",
+    ];
+    if confirmar {
+        args.push("--confirmar");
+    }
+    Ok((cli.executar(&args), corte, id))
+}
+
 #[test]
 fn grupo_criado_alimenta_previa_com_ofertas_independentes() {
     for divergente in [false, true] {
         let (resultado, pedidos, estado) = executar_com(None, Some(divergente), |cli, trilha| {
-            // Não fazer panic antes de desligar e juntar os threads da bancada.
-            let criacao = cli.executar(&args_criar(true));
-            if !criacao.status.success() {
-                return Err(format!("criação: {criacao:?}"));
-            }
-            let criado: Value = serde_json::from_slice(&criacao.stdout)
-                .map_err(|e| format!("JSON da criação: {e}; {criacao:?}"))?;
-            if criado["estado"] != "criado"
-                || criado["grupo"]["unidades"][0]["id"] != "001"
-                || criado["grupo"]["unidades"][1]["id"] != "1"
-            {
-                return Err(format!("identidade da criação: {criado}"));
-            }
-            let id = criado["grupo"]["id"]
-                .as_str()
-                .ok_or_else(|| format!("ID ausente: {criado}"))?
-                .to_owned();
-            let corte = trilha.lock().unwrap().len();
-            let previa = cli.executar(&[
-                "--json",
-                "processo",
-                "enviar",
-                NUP,
-                "--grupo",
-                &id,
-                "--para",
-                "Z",
-                "--para",
-                "X",
-                "--remover-anotacoes",
-            ]);
-            Ok((previa, corte, id))
+            criar_e_enviar(cli, trilha, false)
         });
         let (previa, corte, id) = resultado.unwrap_or_else(|e| panic!("{e}; {pedidos:?}"));
         conferir_persistencia(&estado.catalogo);
@@ -232,6 +244,57 @@ fn grupo_criado_alimenta_previa_com_ofertas_independentes() {
             assert!(p.get("destino").is_none());
             assert!(p.get("depois").is_none());
             assert_eq!(p["requisicoes"].as_u64(), Some(leituras.len() as u64));
+        }
+    }
+}
+
+#[test]
+fn grupo_criado_confirma_envio_plural_sem_repetir_escrita() {
+    for falhar in [None, Some("arvore_visualizar")] {
+        let (resultado, pedidos, estado) =
+            executar_com_fase(falhar, Some(false), true, |cli, trilha| {
+                criar_e_enviar(cli, trilha, true)
+            });
+        let (saida, corte, id) = resultado.unwrap_or_else(|e| panic!("{e}; {pedidos:?}"));
+        conferir_persistencia(&estado.catalogo);
+        assert_eq!(estado.processo.0, ["A", "X", "Y", "Z"]);
+        assert_eq!(estado.processo.1.as_deref(), Some(""));
+        assert_eq!(post_mutador(&pedidos), 1);
+
+        let envio = &pedidos[corte..];
+        let post = envio
+            .iter()
+            .position(|p| p == "POST procedimento_enviar")
+            .unwrap();
+        conferir_leituras_previa(&envio[..post]);
+        let depois = &envio[post + 1..];
+        assert!(depois.iter().all(|p| p.starts_with("GET ")), "{depois:?}");
+        for acao in ["GET arvore_visualizar", "GET anotacao_registrar"] {
+            assert_eq!(depois.iter().filter(|p| p.as_str() == acao).count(), 1);
+        }
+
+        if falhar.is_some() {
+            assert_eq!(saida.status.code(), Some(1), "{saida:?} {envio:?}");
+            assert_eq!(saida.stdout, [] as [u8; 0]);
+            let erro = String::from_utf8_lossy(&saida.stderr);
+            assert!(erro.contains("NaoConfirmadoNoEnvio"), "{erro}");
+            assert!(erro.contains("anotacao_depois: Some(false)"), "{erro}");
+        } else {
+            assert!(saida.status.success(), "{saida:?} {envio:?}");
+            let p = json(&saida);
+            assert_eq!(p["grupo_id"], id);
+            assert_eq!(p["confirmado"], true);
+            assert_eq!(p["alterado"], true);
+            assert_eq!(p["destinos"].as_array().unwrap().len(), 3);
+            assert_eq!(p["destinos"][0]["id_unidade"], "001");
+            assert_eq!(p["destinos"][1]["id_unidade"], "1");
+            assert_eq!(p["destinos"][2]["id_unidade"], "003");
+            assert_eq!(p["depois"], serde_json::json!(["A", "X", "Y", "Z"]));
+            assert_eq!(p["depois_esperado"], p["depois"]);
+            assert_eq!(p["anotacao_antes"], true);
+            assert_eq!(p["anotacao_depois"], false);
+            assert_eq!(p["metodo_remocao"], "checkbox_no_envio");
+            assert_eq!(p["requisicoes"].as_u64(), Some(envio.len() as u64));
         }
     }
 }
