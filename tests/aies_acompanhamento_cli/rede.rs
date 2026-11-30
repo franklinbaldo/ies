@@ -60,4 +60,3 @@ pub(super) fn ler_pedido(canal: &mut impl Read) -> (Vec<u8>, String) {
     cabecalho.extend(corpo);
     (cabecalho, evento)
 }
-

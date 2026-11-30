@@ -48,6 +48,11 @@ ser enviado, independentemente da observação.
   `RedirecionamentoDeAcompanhamentoInesperado`, lista ilegível com o
   erro do leitor e divergência de estado como `AcompanhamentoNaoConfirmado`.
   A inclusão já existente resulta em sucesso sem POST.
+  O anti-IES serve o cadastro (GET e POST `acompanhamento_cadastrar`, com
+  grupos semeados por unidade no SQLite) e `btnAdicionar` na lista; o E2E
+  CLI ↔ anti-IES ↔ SQLite cobre a inclusão confirmada com um POST e a
+  releitura 503 com `ReleituraFalhou`, sem reenvio. A forma da tela e o
+  302 após o POST são hipótese sintética, sem confronto com cassette.
 - **Retirada `--deixar --confirmar`:** restrita a instalações públicas
   de treinamento e ao anti-IES (`sei.test`). A oferta da linha e a action
   assinada `acompanhamento_excluir` são reconhecidas na própria tela
