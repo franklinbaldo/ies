@@ -43,6 +43,7 @@ da tela declara.
   no autocomplete antes de limpeza/envio, preservando zeros e deduplicação por ID.
   A unidade do grupo deve ser a do processo. JSON acrescenta `grupo_id`;
   prévia sugere confirmação só em treinamento. A abertura segue o passo 1.
+  A prévia não congela a composição; a confirmação consulta o grupo novamente.
   A releitura preserva unidades preexistentes (exceto a origem se fechada);
   perda implica `UnidadesPreexistentesAusentesAposEnvio`. E2E sintético não atesta produção.
 - `--manter-aberto`: marca "Manter processo aberto na unidade atual"
