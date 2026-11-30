@@ -1,8 +1,8 @@
-//! BDD-348-01/03: CLI real de acompanhamento, HTTPS loopback, anti-IES e SQLite.
+//! BDD-348-01/03 e inclusão #254: CLI real de acompanhamento, HTTPS loopback, anti-IES e SQLite.
 //! O estado é hipótese sintética; não comprova paridade com a cassette `UnB`.
 #![cfg(unix)]
 use anti_ies::atender_http;
-use iesei::acompanhamentos::{self, Acompanhamento, Observacao};
+use iesei::acompanhamentos::{self, Acompanhamento, GrupoDeAcompanhamento, Observacao};
 use iesei::banco_cassettes::{self, ControleResumido, Linha};
 use iesei::instalacao::Instalacao;
 use iesei::observacao::{TabelaObservada, UnidadeExibida};
@@ -15,7 +15,6 @@ use std::process::{Command, Output};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
 
 #[path = "support/falha.rs"]
 mod falha_cli;
@@ -24,6 +23,10 @@ use falha_cli::falha;
 #[path = "aies_documento_criar_cli/fixture_tls.rs"]
 mod fixture_tls;
 use fixture_tls::{Pasta, identidade};
+
+#[path = "aies_acompanhamento_cli/rede.rs"]
+mod rede;
+use rede::{aceitar, ler_pedido};
 
 const ORIGEM: &str = "https://sei.treinamento.unb.br/sei";
 const CENARIO: &str = "bdd-348-acompanhar";
@@ -35,62 +38,6 @@ enum EstadoInicial {
     SomenteH,
     VazioObservado,
     NaoObservado,
-}
-
-fn aceitar(escuta: &TcpListener, parar: &AtomicBool) -> Option<TcpStream> {
-    loop {
-        match escuta.accept() {
-            Ok((conexao, endereco)) => {
-                assert!(endereco.ip().is_loopback());
-                conexao
-                    .set_read_timeout(Some(Duration::from_secs(5)))
-                    .unwrap();
-                conexao
-                    .set_write_timeout(Some(Duration::from_secs(5)))
-                    .unwrap();
-                return Some(conexao);
-            }
-            Err(erro) if erro.kind() == std::io::ErrorKind::WouldBlock => {
-                if parar.load(Ordering::SeqCst) {
-                    return None;
-                }
-                thread::sleep(Duration::from_millis(10));
-            }
-            Err(erro) => panic!("aceitar: {erro}"),
-        }
-    }
-}
-
-fn ler_pedido(canal: &mut impl Read) -> (Vec<u8>, String) {
-    let mut cabecalho = Vec::new();
-    let mut byte = [0];
-    while !cabecalho.ends_with(b"\r\n\r\n") {
-        assert!(cabecalho.len() < 16_384);
-        canal.read_exact(&mut byte).unwrap();
-        cabecalho.push(byte[0]);
-    }
-    let texto = std::str::from_utf8(&cabecalho).unwrap();
-    let primeira = texto.lines().next().unwrap();
-    let metodo = primeira.split_whitespace().next().unwrap();
-    let acao = primeira
-        .split_once('?')
-        .and_then(|(_, q)| q.split('&').find_map(|p| p.strip_prefix("acao=")))
-        .unwrap_or("sem_acao");
-    let tamanho = texto
-        .lines()
-        .find_map(|linha| {
-            let (chave, valor) = linha.split_once(':')?;
-            chave
-                .eq_ignore_ascii_case("Content-Length")
-                .then(|| valor.trim().parse::<usize>().unwrap())
-        })
-        .unwrap_or(0);
-    assert!(tamanho < 65_536);
-    let mut corpo = vec![0; tamanho];
-    canal.read_exact(&mut corpo).unwrap();
-    let evento = format!("{metodo} {acao}");
-    cabecalho.extend(corpo);
-    (cabecalho, evento)
 }
 
 fn banco(estado: EstadoInicial) -> (Connection, Instalacao) {
@@ -154,8 +101,25 @@ fn banco(estado: EstadoInicial) -> (Connection, Instalacao) {
         )
         .unwrap();
     }
+    let grupos = [("19", "G"), ("20", "H")].map(|(id, nome)| GrupoDeAcompanhamento {
+        id: id.into(),
+        nome: nome.into(),
+    });
+    acompanhamentos::oferecer_grupos(&db, &origem, CENARIO, "TESTE", &grupos).unwrap();
     (db, origem)
 }
+
+/// Argumentos após o NUP e o POST mutador que a confirmação pode enviar.
+#[derive(Clone, Copy)]
+struct Comando {
+    args: &'static [&'static str],
+    post: &'static str,
+}
+
+const DEIXAR_G: Comando = Comando {
+    args: &["--deixar", "--grupo", "G"],
+    post: "POST acompanhamento_excluir",
+};
 
 fn executar_cli(pasta: &Pasta, porta: u16, cert: &std::path::Path, args: &[&str]) -> Output {
     let origem = pasta.0.join("origem");
@@ -240,6 +204,22 @@ fn executar_com_resposta_modo(
     resposta_na_releitura: RespostaDeReleitura,
     modo_humano: bool,
 ) -> (Output, Vec<String>, Option<Observacao>, Option<Output>) {
+    executar_comando(
+        DEIXAR_G,
+        estado,
+        confirmar,
+        resposta_na_releitura,
+        modo_humano,
+    )
+}
+
+fn executar_comando(
+    comando: Comando,
+    estado: EstadoInicial,
+    confirmar: bool,
+    resposta_na_releitura: RespostaDeReleitura,
+    modo_humano: bool,
+) -> (Output, Vec<String>, Option<Observacao>, Option<Output>) {
     let pasta = Pasta::nova();
     let (certificado, identidade_tls) = identidade(&pasta.0, "sei.treinamento.unb.br");
     let _origem = pasta.privado("origem", ORIGEM);
@@ -294,7 +274,7 @@ fn executar_com_resposta_modo(
                 canal.flush().unwrap();
                 continue;
             }
-            if evento == "POST acompanhamento_excluir" {
+            if evento == comando.post {
                 post_recebido = true;
             }
             let mut backend = TcpStream::connect(endereco).unwrap();
@@ -307,15 +287,8 @@ fn executar_com_resposta_modo(
             canal.flush().unwrap();
         }
     });
-    let mut args = vec![
-        "--json",
-        "processo",
-        "acompanhar",
-        NUP,
-        "--deixar",
-        "--grupo",
-        "G",
-    ];
+    let mut args = vec!["--json", "processo", "acompanhar", NUP];
+    args.extend(comando.args);
     if confirmar {
         args.push("--confirmar");
     }
@@ -436,3 +409,6 @@ fn observacao_explicitamente_vazia_permite_no_op_sem_escrita() {
 
 #[path = "aies_acompanhamento_cli/confirmacao.rs"]
 mod confirmacao;
+
+#[path = "aies_acompanhamento_cli/inclusao.rs"]
+mod inclusao;
