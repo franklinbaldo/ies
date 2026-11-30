@@ -86,9 +86,14 @@ fn concluir_confirmado_remove_a_unidade_com_um_post_e_consulta_confirma() {
     assert_eq!(c["reconciliado_por_leitura"], false);
     assert_eq!(contar(&pedidos, "GET procedimento_concluir"), 1);
     assert_eq!(contar(&pedidos, "POST procedimento_concluir"), 1);
-    let post = pedidos.iter().position(|p| p == "POST procedimento_concluir");
+    let post = pedidos
+        .iter()
+        .position(|p| p == "POST procedimento_concluir");
     assert!(
-        pedidos.iter().rposition(|p| p == "GET procedimento_visualizar") > post,
+        pedidos
+            .iter()
+            .rposition(|p| p == "GET procedimento_visualizar")
+            > post,
         "a confirmação depende de uma leitura posterior ao POST: {pedidos:?}"
     );
     assert_eq!(estado.aberto_em, Vec::<String>::new());
@@ -110,6 +115,10 @@ fn concluir_sem_releitura_nao_confirma_e_nao_repete_o_post() {
     let confirmacao = ["--json", "processo", "concluir", NUP, "--confirmar"];
     let (saidas, pedidos, estado) = executar(&[&confirmacao], true, None);
     falha(&saidas[0], "NaoConfirmadoNaConclusao");
-    assert_eq!(contar(&pedidos, "POST procedimento_concluir"), 1, "{pedidos:?}");
+    assert_eq!(
+        contar(&pedidos, "POST procedimento_concluir"),
+        1,
+        "{pedidos:?}"
+    );
     assert_eq!(estado.aberto_em, Vec::<String>::new());
 }

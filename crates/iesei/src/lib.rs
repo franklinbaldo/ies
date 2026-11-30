@@ -14,6 +14,7 @@ pub mod ciencia_documental;
 pub mod ciencia_processo;
 pub mod colunas_detalhe;
 pub mod comentarios;
+pub mod conclusoes;
 pub mod criacao_processo;
 pub mod detalhada_cassettes;
 pub mod documento_versoes;
