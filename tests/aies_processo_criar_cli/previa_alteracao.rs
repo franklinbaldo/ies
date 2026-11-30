@@ -113,7 +113,8 @@ fn banco_com_catalogo_modificado() -> (Connection, Instalacao) {
 struct EstadoDoCadastro {
     sugestao: (String, String),
     processos: Vec<(String, String, String)>,
-    contagens_globais: [i64; 3],
+    associacoes: Vec<(String, i64, String, String)>,
+    contagens_globais: [i64; 4],
 }
 
 fn observar_catalogo_e_processos(banco: &Connection, instalacao: &Instalacao) -> EstadoDoCadastro {
@@ -141,15 +142,31 @@ fn observar_catalogo_e_processos(banco: &Connection, instalacao: &Instalacao) ->
         .unwrap()
         .collect::<rusqlite::Result<_>>()
         .unwrap();
+    let mut consulta_associacoes = banco
+        .prepare(
+            "SELECT c.id_procedimento, a.posicao, a.id_assunto, a.assunto
+             FROM processo_criado c JOIN processo_criado_assunto a ON a.id_processo=c.id
+             WHERE c.origem=?1 AND c.cenario=?2 ORDER BY c.id, a.posicao",
+        )
+        .unwrap();
+    let associacoes = consulta_associacoes
+        .query_map(rusqlite::params![instalacao.url_base(), CENARIO], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
     let contagens_globais = [
         "SELECT COUNT(*) FROM processo_criado",
         "SELECT COUNT(*) FROM sim_processo",
         "SELECT COUNT(*) FROM tipo_processo_simulado",
+        "SELECT COUNT(*) FROM processo_criado_assunto",
     ]
     .map(|sql| banco.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap());
     EstadoDoCadastro {
         sugestao,
         processos,
+        associacoes,
         contagens_globais,
     }
 }
@@ -190,6 +207,24 @@ fn ler_assunto_apos_mudanca_do_catalogo(nup: &str, codigo: &str, descricao: &str
             ),
         ]
     );
+    assert_eq!(
+        antes.associacoes,
+        [
+            (
+                "91".to_owned(),
+                0,
+                "21".to_owned(),
+                "000.01 - Assunto de Ensaio".to_owned(),
+            ),
+            (
+                "92".to_owned(),
+                0,
+                "022".to_owned(),
+                "000.02 - Sugestão posterior".to_owned(),
+            ),
+        ]
+    );
+    assert_eq!(antes.contagens_globais, [2, 2, 1, 2]);
     assert_eq!(antes, depois);
     assert_eq!(
         saida.status.code(),
