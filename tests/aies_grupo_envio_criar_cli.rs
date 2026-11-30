@@ -96,6 +96,30 @@ type MembroPersistido = (String, String, String);
 
 type EstadoSql = (Vec<Registro>, Vec<MembroPersistido>, i64);
 
+// Oráculo SQL separado do leitor de domínio e da resposta HTTP.
+fn estado_processo_sql(banco: &Connection) -> (Vec<String>, Option<String>) {
+    let unidades = banco
+        .prepare(
+            "SELECT unidade FROM processo_abertura
+             WHERE origem=?1 AND cenario=?2 AND id_procedimento='10'
+             ORDER BY posicao",
+        )
+        .unwrap()
+        .query_map([ORIGEM, CENARIO], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<String>>>()
+        .unwrap();
+    let anotacao = banco
+        .query_row(
+            "SELECT anotacao_origem FROM processo_simulado
+             WHERE origem=?1 AND cenario=?2 AND id_procedimento='10'",
+            [ORIGEM, CENARIO],
+            |r| r.get(0),
+        )
+        .unwrap();
+    (unidades, anotacao)
+}
+
 fn estado_sql(banco: &Connection) -> EstadoSql {
     let grupos = banco
         .prepare("SELECT id_grupo,nome,descricao FROM sim_grupo_envio ORDER BY id_grupo")
@@ -195,11 +219,17 @@ fn executar_com<T>(
         .unwrap();
         assert_eq!(estado_sql(&banco), (vec![], vec![], 1));
         let processo_inicial = processos::ler(&banco, &instalacao, CENARIO, "10").unwrap();
+        let sql_inicial = estado_processo_sql(&banco);
+        if divergencia.is_some() {
+            assert_eq!(sql_inicial.0, ["ORIGEM", "A"]);
+            assert_eq!(sql_inicial.1.as_deref(), Some("Nota da origem"));
+        }
         let oferta_inicial = grupos_envio::unidades(&banco, escopo).unwrap();
         let mut catalogo_criado = None;
         while let Some(mut tcp) = aceitar(&escuta, &parar_sim) {
             atender_http(&mut tcp, Some((&banco, &instalacao, CENARIO))).unwrap();
             if divergencia.is_some() {
+                assert_eq!(estado_processo_sql(&banco), sql_inicial);
                 assert_eq!(
                     processos::ler(&banco, &instalacao, CENARIO, "10").unwrap(),
                     processo_inicial
@@ -247,7 +277,14 @@ fn executar_com<T>(
                 backend.read_to_end(&mut resposta).unwrap();
                 resposta
             };
-            if metodo == "POST" && acao == "grupo_unidade_cadastrar" {
+            // A falha pertence à escrita sob ensaio: cadastro nos testes
+            // isolados; tramitação na composição vertical.
+            let escrita = if divergencia.is_some() {
+                "procedimento_enviar"
+            } else {
+                "grupo_unidade_cadastrar"
+            };
+            if metodo == "POST" && acao == escrita {
                 enviado = true;
             }
             capturada.lock().unwrap().push(format!("{metodo} {acao}"));
