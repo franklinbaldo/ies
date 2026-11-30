@@ -467,7 +467,7 @@ fn grupo_criado_alimenta_previa_com_ofertas_independentes() {
         conferir_leituras_previa(leituras);
         if divergente {
             assert_eq!(previa.status.code(), Some(1), "{previa:?} {leituras:?}");
-            assert!(previa.stdout.is_empty());
+            assert_eq!(previa.stdout, [] as [u8; 0]);
             assert!(
                 String::from_utf8_lossy(&previa.stderr)
                     .contains("IdentidadeDoMembroDivergente { id: \"1\" }")
