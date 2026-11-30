@@ -1,6 +1,6 @@
-//! Prévia de grupo (#875): reutiliza a consulta de grupo e o envio plural.
-//! A confirmação continua indisponível; a união só é publicada após conferir
-//! cada identidade lexical do grupo contra os destinos resolvidos.
+//! Envio por grupo (#875): reutiliza a consulta de grupo e o envio plural.
+//! A CLI ainda impede confirmação; o fluxo exige treinamento antes da
+//! primeira consulta se confirmar, mesmo para grupo de um único membro.
 use super::{resultado_envio, sigla_de_destino};
 use crate::Cli;
 use crate::grupo_envio_cli::{Grupo, Membro, obter_via};
@@ -45,15 +45,19 @@ fn siglas_do_grupo(grupo: &Grupo) -> Result<Vec<String>, ErroGrupoDaPrevia> {
     grupo.unidades.iter().map(sigla).collect()
 }
 
-pub(super) fn prever(
+pub(super) fn executar(
     cli: &Cli,
     nup: &NumeroProcesso,
     id: &str,
     para: &[String],
     manter_aberto: bool,
     remover_anotacoes: bool,
+    confirmar: bool,
 ) -> anyhow::Result<()> {
     com_sessao_referencias(cli, |sessao, indice, referencias| {
+        if confirmar {
+            crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+        }
         let mut https = EnvioHttps;
         let mut rede = Contador::novo(&mut https);
         let (unidade, grupo) = obter_via(referencias, cli.unidade.as_deref(), id, &mut rede)?;
@@ -78,7 +82,7 @@ pub(super) fn prever(
             outros: &outros,
             manter_aberto,
             remover_anotacoes,
-            confirmar: false,
+            confirmar,
         };
         let mut feito = enviar_processo_com_membros(sessao, &pedido, indice, &mut rede, &membros)?;
         feito.requisicoes = rede.feitas();
