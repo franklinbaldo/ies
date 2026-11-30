@@ -296,7 +296,10 @@ fn releitura_503_apos_publicacao_preserva_a_causa_sem_reenvio() {
     );
     assert_eq!(leitura.status.code(), Some(0), "{:?}", json(&leitura));
     let base = fs::read_to_string(pasta.0.join("0011519.v3.html")).unwrap();
-    pasta.privado("0011519.v4.html", &base.replace("Terceira redação", "Gravado antes do 503"));
+    pasta.privado(
+        "0011519.v4.html",
+        &base.replace("Terceira redação", "Gravado antes do 503"),
+    );
     let resposta = executar_com_indisponivel(
         &pasta,
         &[

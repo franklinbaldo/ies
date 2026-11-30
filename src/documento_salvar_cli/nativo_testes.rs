@@ -328,7 +328,9 @@ fn exigir_causa(
     let Err(erro) = resultado else {
         panic!("a falha da releitura virou incerteza sem causa");
     };
-    let causa = erro.source().and_then(|causa| causa.downcast_ref::<ErroEditorNativo>());
+    let causa = erro
+        .source()
+        .and_then(|causa| causa.downcast_ref::<ErroEditorNativo>());
     assert!(causa.is_some_and(esperada), "{erro:?}");
 }
 
@@ -342,10 +344,15 @@ fn releitura_apos_aceite_preserva_a_causa_da_falha() {
     let editado = "<p>Depois</p>";
 
     let transporte = comprovar(&anterior, aceite, 2, editado, || {
-        Err(ErroEditorNativo::Tela(FalhaTransporte::TipoDeConteudoNaoHtml))
+        Err(ErroEditorNativo::Tela(
+            FalhaTransporte::TipoDeConteudoNaoHtml,
+        ))
     });
     exigir_causa(transporte, |causa| {
-        matches!(causa, ErroEditorNativo::Tela(FalhaTransporte::TipoDeConteudoNaoHtml))
+        matches!(
+            causa,
+            ErroEditorNativo::Tela(FalhaTransporte::TipoDeConteudoNaoHtml)
+        )
     });
 
     let ilegivel = comprovar(&anterior, aceite, 2, editado, || {
@@ -353,7 +360,9 @@ fn releitura_apos_aceite_preserva_a_causa_da_falha() {
         editor.html = HtmlServido::de_teste("<html></html>");
         Ok(editor)
     });
-    exigir_causa(ilegivel, |causa| matches!(causa, ErroEditorNativo::EditorForaDaForma));
+    exigir_causa(ilegivel, |causa| {
+        matches!(causa, ErroEditorNativo::EditorForaDaForma)
+    });
 
     let divergente = comprovar(&anterior, aceite, 2, editado, || {
         Ok(editor_classico(2, "&lt;p&gt;Outro&lt;/p&gt;"))

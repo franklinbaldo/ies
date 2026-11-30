@@ -439,7 +439,9 @@ pub(super) fn executar(
         RespostaDoPost::Incerta => return Ok(Resultado::Incerto),
     };
     // GET de assinatura/editor só após resposta com a versão esperada.
-    comprovar(&protocolo, aceite, nova, &editado, || abrir_editor(&mut envio, instalacao, &alvo))
+    comprovar(&protocolo, aceite, nova, &editado, || {
+        abrir_editor(&mut envio, instalacao, &alvo)
+    })
 }
 
 /// Depois do aceite da versão esperada, a releitura do editor decide.
