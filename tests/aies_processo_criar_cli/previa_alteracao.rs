@@ -96,9 +96,15 @@ fn banco_com_catalogo_modificado() -> (Connection, Instalacao) {
         },
     )
     .unwrap();
-    let novo =
-        criacao_processo::criar(&banco, &instalacao, CENARIO, "12", "Cadastro posterior", "TESTE")
-            .unwrap();
+    let novo = criacao_processo::criar(
+        &banco,
+        &instalacao,
+        CENARIO,
+        "12",
+        "Cadastro posterior",
+        "TESTE",
+    )
+    .unwrap();
     assert_eq!(novo.nup, "00000.000002/2026-01");
     (banco, instalacao)
 }
