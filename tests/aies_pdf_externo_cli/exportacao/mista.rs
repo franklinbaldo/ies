@@ -57,6 +57,40 @@ fn exportacao_seletiva_do_externo_em_arvore_mista() {
     }
 }
 
+fn conferir_recusas_integral_mista(pedir: &impl Fn(&str, &str, &str, &str) -> (String, Vec<u8>)) {
+    for (metodo, acao, sufixo, corpo) in [
+        (
+            "POST",
+            "procedimento_gerar_zip",
+            "",
+            "rdoTipo=T&hdnFlagGerar=1",
+        ),
+        (
+            "POST",
+            "procedimento_gerar_zip",
+            "",
+            "rdoTipo=T&hdnFlagGerar=1&hdnDocumentosApenas=",
+        ),
+        ("GET", "exibir_arquivo", "&formato=zip", ""),
+        ("GET", "procedimento_gerar_pdf", "", ""),
+        (
+            "POST",
+            "procedimento_gerar_pdf",
+            "",
+            "rdoTipo=T&hdnFlagGerar=1",
+        ),
+        ("GET", "exibir_arquivo", "&formato=pdf", ""),
+    ] {
+        let (cabecalho, corpo) = pedir(metodo, acao, sufixo, corpo);
+        assert!(
+            cabecalho.starts_with("HTTP/1.1 501 Not Implemented\r\n"),
+            "{metodo} {acao}{sufixo}: {cabecalho}"
+        );
+        assert!(!cabecalho.contains("Content-Disposition:"));
+        assert!(!corpo.starts_with(b"PK") && !corpo.starts_with(b"%PDF-"));
+    }
+}
+
 #[test]
 fn exportacao_mista_nao_oferece_nem_entrega_integral_incompleto() {
     use iesei::pdf_externo::{cadastrar, receber_conteudo};
@@ -107,37 +141,7 @@ fn exportacao_mista_nao_oferece_nem_entrega_integral_incompleto() {
     assert_eq!(html.matches(r#"name="rdoTipo" value="A""#).count(), 1);
     assert!(!html.contains(r#"name="rdoTipo" value="T""#));
 
-    for (metodo, acao, sufixo, corpo) in [
-        (
-            "POST",
-            "procedimento_gerar_zip",
-            "",
-            "rdoTipo=T&hdnFlagGerar=1",
-        ),
-        (
-            "POST",
-            "procedimento_gerar_zip",
-            "",
-            "rdoTipo=T&hdnFlagGerar=1&hdnDocumentosApenas=",
-        ),
-        ("GET", "exibir_arquivo", "&formato=zip", ""),
-        ("GET", "procedimento_gerar_pdf", "", ""),
-        (
-            "POST",
-            "procedimento_gerar_pdf",
-            "",
-            "rdoTipo=T&hdnFlagGerar=1",
-        ),
-        ("GET", "exibir_arquivo", "&formato=pdf", ""),
-    ] {
-        let (cabecalho, corpo) = pedir(metodo, acao, sufixo, corpo);
-        assert!(
-            cabecalho.starts_with("HTTP/1.1 501 Not Implemented\r\n"),
-            "{metodo} {acao}{sufixo}: {cabecalho}"
-        );
-        assert!(!cabecalho.contains("Content-Disposition:"));
-        assert!(!corpo.starts_with(b"PK") && !corpo.starts_with(b"%PDF-"));
-    }
+    conferir_recusas_integral_mista(&pedir);
 
     // Um membro suportado não autoriza descartar um membro interno.
     // O controle POST usa a identidade e o título do próprio cadastro.
