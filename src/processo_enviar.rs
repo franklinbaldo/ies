@@ -43,7 +43,7 @@ pub(crate) use anotacoes::{
 };
 pub(crate) use destino::{ler_resposta_da_consulta, termo_alargado};
 pub(crate) use erro::ErroEnviar;
-pub(crate) use fluxo::enviar_processo;
+pub(crate) use fluxo::{conferir_membros, enviar_processo, enviar_processo_com_membros};
 
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::FalhaDoEnvio;
