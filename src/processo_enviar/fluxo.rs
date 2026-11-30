@@ -54,6 +54,33 @@ pub(crate) fn enviar_processo<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<ProcessoEnviado, ErroEnviar> {
+    enviar_processo_com_membros(sessao, pedido, indice, envio, &[])
+}
+
+/// Confere a identidade de todos os membros antes da primeira escrita de envio.
+pub(crate) fn conferir_membros(
+    membros: &[(&str, &str)],
+    destinos: &[Destino],
+) -> Result<(), ErroEnviar> {
+    for &(id, sigla) in membros {
+        if !destinos
+            .iter()
+            .any(|d| d.id_unidade == id && d.sigla.eq_ignore_ascii_case(sigla))
+        {
+            return Err(ErroEnviar::IdentidadeDoMembroDivergente { id: id.to_owned() });
+        }
+    }
+    Ok(())
+}
+
+/// O grupo fornece identidades resolvidas por leitura independente.
+pub(crate) fn enviar_processo_com_membros<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoEnvio<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    membros: &[(&str, &str)],
+) -> Result<ProcessoEnviado, ErroEnviar> {
     let instalacao = Instalacao::interpretar(sessao.origem).ok_or(ErroEnviar::Abertura(
         ErroProcessoObter::Transporte(FalhaTransporte::OrigemNaoAutorizada),
     ))?;
@@ -108,6 +135,7 @@ pub(crate) fn enviar_processo<V: EnvioDoProcesso>(
         }
         destinos.push(destino);
     }
+    conferir_membros(membros, &destinos)?;
     let feito = ProcessoEnviado {
         nup: pedido.nup.as_str().to_owned(),
         id_procedimento: id,
@@ -232,6 +260,7 @@ fn submeter_envio<V: EnvioDoProcesso>(
         | ErroEnviar::Anotacoes(_)
         | ErroEnviar::DestinoNaoOferecidoPeloSei { .. }
         | ErroEnviar::VariosDestinosComASigla { .. }
+        | ErroEnviar::IdentidadeDoMembroDivergente { .. }
         | ErroEnviar::ProcessoJaAbertoNoDestino { .. }
         | ErroEnviar::FormularioAposLimpezaComprovada { .. }
         | ErroEnviar::EnvioNaoAplicado { .. }
