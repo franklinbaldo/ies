@@ -72,6 +72,26 @@ pass_filenames = false
 always_run = true
 stages = ["pre-push"]
 
+# Diagnostico TEMPORARIO #936 RED; retirar antes de GREEN/merge.
+# Dois alvos focais independentes, sem alterar o gate canonico abaixo.
+[[repos.hooks]]
+id = "diagnostico-red-877-unitario"
+name = "RED #877 unitario (recibo focal)"
+entry = "cargo test --locked -p iesei --lib mudar_sugestao_do_tipo_nao_reescreve_assuntos_dos_processos_criados -- --nocapture"
+language = "system"
+pass_filenames = false
+always_run = true
+stages = ["pre-push"]
+
+[[repos.hooks]]
+id = "diagnostico-red-877-vertical"
+name = "RED #877 vertical e controle (recibos focais)"
+entry = "cargo test --locked -p ies --test aies_processo_criar_cli previa_alteracao:: -- --nocapture"
+language = "system"
+pass_filenames = false
+always_run = true
+stages = ["pre-push"]
+
 [[repos.hooks]]
 id = "testes"
 name = "Suite Rust"
