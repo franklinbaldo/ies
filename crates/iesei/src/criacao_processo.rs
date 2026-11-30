@@ -233,6 +233,63 @@ mod tests {
     use crate::banco_cassettes::iniciar;
 
     #[test]
+    fn mudar_sugestao_do_tipo_nao_reescreve_assuntos_dos_processos_criados() {
+        let banco = Connection::open_in_memory().unwrap();
+        iniciar(&banco).unwrap();
+        let origem = Instalacao::interpretar("https://simulado.invalid/sei").unwrap();
+        let mut tipo = TipoDeProcesso {
+            id: "12".to_owned(),
+            nome: "Ensaio".to_owned(),
+            id_assunto: "021".to_owned(),
+            assunto: "Assunto anterior".to_owned(),
+        };
+        registrar(&banco, &origem, "cenario", &tipo).unwrap();
+        let a = criar(&banco, &origem, "cenario", "12", "Processo A", "U1").unwrap();
+        let b = criar(&banco, &origem, "cenario", "12", "Processo B", "U1").unwrap();
+
+        tipo.id_assunto = "022".to_owned();
+        tipo.assunto = "Assunto novo".to_owned();
+        registrar(&banco, &origem, "cenario", &tipo).unwrap();
+        let sugestao: (String, String) = banco
+            .query_row(
+                "SELECT id_assunto, assunto FROM tipo_processo_simulado
+                 WHERE origem=?1 AND cenario=?2 AND id_tipo=?3",
+                params![origem.url_base(), "cenario", "12"],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(sugestao, ("022".to_owned(), "Assunto novo".to_owned()));
+
+        let c = criar(&banco, &origem, "cenario", "12", "Processo C", "U1").unwrap();
+        assert_eq!(c.tipo, tipo);
+        let reler = |p: &Criado| {
+            ler_criado(&banco, &origem, "cenario", &p.id_procedimento)
+                .unwrap()
+                .unwrap()
+        };
+        assert_eq!(reler(&c), c);
+        let mut consulta = banco
+            .prepare(
+                "SELECT id_procedimento, especificacao FROM processo_criado
+                 WHERE origem=?1 AND cenario=?2 ORDER BY id",
+            )
+            .unwrap();
+        let linhas: Vec<(String, String)> = consulta
+            .query_map(params![origem.url_base(), "cenario"], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            linhas,
+            [&a, &b, &c].map(|p| (p.id_procedimento.clone(), p.especificacao.clone()))
+        );
+
+        assert_eq!([reler(&a), reler(&b)], [a, b]);
+    }
+
+    #[test]
     fn registrar_processo_e_propriedades_num_unico_sqlite() {
         let banco = Connection::open_in_memory().unwrap();
         iniciar(&banco).unwrap();
