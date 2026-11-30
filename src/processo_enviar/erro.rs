@@ -91,6 +91,10 @@ pub(crate) enum ErroEnviar {
     VariosDestinosComASigla {
         candidatos: Vec<String>,
     },
+    /// Identidade lexical do membro não coincide com a oferta independente.
+    IdentidadeDoMembroDivergente {
+        id: String,
+    },
     ProcessoJaAbertoNoDestino {
         aberto_em: Vec<String>,
     },
