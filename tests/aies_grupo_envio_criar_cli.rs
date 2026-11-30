@@ -164,7 +164,13 @@ fn executar_com<T>(
                     sigla: "Y".into(),
                     descricao: "Y - Outra".into(),
                 },
+                Destino {
+                    id: "003".into(),
+                    sigla: "Z".into(),
+                    descricao: "Z - Terceira".into(),
+                },
             ];
+            processo.aberto_em.push("A".into());
             processos::guardar(&mut banco, &instalacao, CENARIO, &processo).unwrap();
         }
         let escopo = Escopo {
@@ -413,14 +419,14 @@ fn conferir_leituras_previa(leituras: &[String]) {
     for acao in ["GET grupo_unidade_listar", "GET grupo_unidade_consultar"] {
         assert_eq!(leituras.iter().filter(|p| p.as_str() == acao).count(), 1);
     }
-    // X, Y, X: o fluxo consulta cada sigla, antes de deduplicar por ID.
+    // X, Y, Z, X: o fluxo consulta cada sigla, antes de deduplicar por ID.
     // Siglas sem "/" não têm fallback alargado nem órgão alternativo.
     assert_eq!(
         leituras
             .iter()
             .filter(|p| p.as_str() == "POST unidade_auto_completar_envio_processo")
             .count(),
-        3,
+        4,
         "{leituras:?}"
     );
 }
@@ -455,6 +461,8 @@ fn grupo_criado_alimenta_previa_com_ofertas_independentes() {
                 "--grupo",
                 &id,
                 "--para",
+                "Z",
+                "--para",
                 "X",
                 "--remover-anotacoes",
             ]);
@@ -472,7 +480,7 @@ fn grupo_criado_alimenta_previa_com_ofertas_independentes() {
                 String::from_utf8_lossy(&previa.stderr)
                     .contains("IdentidadeDoMembroDivergente { id: \"1\" }")
             );
-            // A identidade é comparada após enviar_processo em modo prévia.
+            // A identidade é comparada antes de qualquer escrita.
             // A abertura/leitura do processo pode ocorrer antes da recusa.
             assert!(
                 leituras
@@ -485,11 +493,12 @@ fn grupo_criado_alimenta_previa_com_ofertas_independentes() {
             assert_eq!(p["grupo_id"], id);
             assert_eq!(p["confirmado"], false);
             assert_eq!(p["alterado"], false);
-            assert_eq!(p["destinos"].as_array().unwrap().len(), 2);
+            assert_eq!(p["destinos"].as_array().unwrap().len(), 3);
             assert_eq!(p["destinos"][0]["id_unidade"], "001");
             assert_eq!(p["destinos"][1]["id_unidade"], "1");
-            assert_eq!(p["depois_esperado"], serde_json::json!(["X", "Y"]));
-            assert_eq!(p["aberto_em"], serde_json::json!(["ORIGEM"]));
+            assert_eq!(p["destinos"][2]["id_unidade"], "003");
+            assert_eq!(p["depois_esperado"], serde_json::json!(["A", "X", "Y", "Z"]));
+            assert_eq!(p["aberto_em"], serde_json::json!(["ORIGEM", "A"]));
             assert_eq!(p["remover_anotacoes"], true);
             assert_eq!(p["anotacao_antes"], true);
             assert_eq!(p["metodo_remocao"], "checkbox_no_envio");
