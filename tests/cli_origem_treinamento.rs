@@ -100,3 +100,20 @@ fn bdd_620_02_comentario_json_recusa_antes_de_qualquer_requisicao() {
     let erro = String::from_utf8_lossy(&saida.stderr);
     assert!(erro.starts_with("Error: OrigemForaDoTreinamento"), "{erro}");
 }
+
+#[test]
+fn confirmacao_por_grupo_sem_para_recusa_antes_de_qualquer_conexao() {
+    let saida = executar(&[
+        "--json",
+        "processo",
+        "enviar",
+        NUP,
+        "--grupo",
+        "004",
+        "--confirmar",
+    ]);
+    assert_eq!(saida.status.code(), Some(1));
+    assert_eq!(saida.stdout, b"");
+    let erro = String::from_utf8_lossy(&saida.stderr);
+    assert!(erro.starts_with("Error: OrigemForaDoTreinamento"), "{erro}");
+}

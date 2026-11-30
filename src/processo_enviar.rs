@@ -8,6 +8,7 @@ mod anotacoes;
 mod destino;
 mod erro;
 mod fluxo;
+mod reconciliacao;
 mod releitura_anotacao;
 mod tela;
 #[cfg(test)]
@@ -43,7 +44,33 @@ pub(crate) use anotacoes::{
 };
 pub(crate) use destino::{ler_resposta_da_consulta, termo_alargado};
 pub(crate) use erro::ErroEnviar;
-pub(crate) use fluxo::enviar_processo;
+pub(crate) use fluxo::enviar_processo_com_membros;
+
+/// Sem POST de escrita na prévia; um POST, nunca repetido.
+pub(crate) fn enviar_processo<V: crate::processo_obter::EnvioDoProcesso>(
+    sessao: &crate::processo_obter::SessaoDoProcesso<'_>,
+    pedido: &PedidoDoEnvio<'_>,
+    indice: &crate::indice_local::IndiceLocal,
+    envio: &mut V,
+) -> Result<ProcessoEnviado, ErroEnviar> {
+    enviar_processo_com_membros(sessao, pedido, indice, envio, &[])
+}
+
+/// Confere a identidade de todos os membros antes da primeira escrita de envio.
+pub(crate) fn conferir_membros(
+    membros: &[(&str, &str)],
+    destinos: &[Destino],
+) -> Result<(), ErroEnviar> {
+    for &(id, sigla) in membros {
+        if !destinos
+            .iter()
+            .any(|d| d.id_unidade == id && d.sigla.eq_ignore_ascii_case(sigla))
+        {
+            return Err(ErroEnviar::IdentidadeDoMembroDivergente { id: id.to_owned() });
+        }
+    }
+    Ok(())
+}
 
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::FalhaDoEnvio;
