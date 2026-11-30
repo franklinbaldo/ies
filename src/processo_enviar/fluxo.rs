@@ -14,6 +14,7 @@ use super::tela::{
 };
 use super::{
     DesfechoDoEnvio, Destino, MetodoRemocao, PedidoDoEnvio, ProcessoEnviado, RemocaoDaAnotacao,
+    conferir_membros,
 };
 use crate::formulario_web::{
     CodificacaoDaTela, ErroSubmissaoFormulario, RespostaDoEnvio, SubmissaoDerivada, TelaServida,
@@ -45,32 +46,6 @@ struct AnotacaoLida {
     presente: bool,
     html: crate::tela_html::HtmlServido,
     codificacao: CodificacaoDaTela,
-}
-
-/// Sem POST de escrita na prévia; um POST, nunca repetido.
-pub(crate) fn enviar_processo<V: EnvioDoProcesso>(
-    sessao: &SessaoDoProcesso<'_>,
-    pedido: &PedidoDoEnvio<'_>,
-    indice: &IndiceLocal,
-    envio: &mut V,
-) -> Result<ProcessoEnviado, ErroEnviar> {
-    enviar_processo_com_membros(sessao, pedido, indice, envio, &[])
-}
-
-/// Confere a identidade de todos os membros antes da primeira escrita de envio.
-pub(crate) fn conferir_membros(
-    membros: &[(&str, &str)],
-    destinos: &[Destino],
-) -> Result<(), ErroEnviar> {
-    for &(id, sigla) in membros {
-        if !destinos
-            .iter()
-            .any(|d| d.id_unidade == id && d.sigla.eq_ignore_ascii_case(sigla))
-        {
-            return Err(ErroEnviar::IdentidadeDoMembroDivergente { id: id.to_owned() });
-        }
-    }
-    Ok(())
 }
 
 /// O grupo fornece identidades resolvidas por leitura independente.
