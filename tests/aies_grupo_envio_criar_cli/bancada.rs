@@ -144,15 +144,46 @@ fn estado_sql(banco: &Connection) -> EstadoSql {
     (grupos, membros, proximo)
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "prova vertical única da CLI real, TLS, anti-IES e SQLite"
-)]
+// O proxy confere o formulário recebido, sem reaproveitar o serializador
+// do cliente nem a interpretação do anti-IES. Não persiste o corpo.
+fn conferir_corpo_envio(bytes: &[u8]) {
+    let inicio = bytes.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+    let campos: Vec<_> = form_urlencoded::parse(&bytes[inicio..]).collect();
+    let valores = |chave: &str| {
+        campos
+            .iter()
+            .filter(|(nome, _)| nome.as_ref() == chave)
+            .map(|(_, valor)| valor.as_ref())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        valores("hdnUnidades"),
+        ["001±X - Unidade¥1±Y - Outra¥003±Z - Terceira"]
+    );
+    assert_eq!(valores("hdnIdProtocolos"), ["10"]);
+    assert_eq!(valores("chkSinRemoverAnotacoes"), ["on"]);
+    assert!(valores("chkSinManterAberto").is_empty());
+}
+
 pub(super) fn executar_com<T>(
     falhar_releitura: Option<&str>,
     divergencia: Option<bool>,
     rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
 ) -> (T, Vec<String>, EstadoFinal) {
+    executar_com_fase(falhar_releitura, divergencia, false, rodar)
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "prova vertical única da CLI real, TLS, anti-IES e SQLite"
+)]
+pub(super) fn executar_com_fase<T>(
+    falhar_releitura: Option<&str>,
+    divergencia: Option<bool>,
+    confirmar_envio: bool,
+    rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
+) -> (T, Vec<String>, EstadoFinal) {
+    assert!(!confirmar_envio || divergencia == Some(false));
     let falhar_releitura = falhar_releitura.map(str::to_owned);
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0);
@@ -171,6 +202,8 @@ pub(super) fn executar_com<T>(
     let destino = escuta.local_addr().unwrap();
     let parar = Arc::new(AtomicBool::new(false));
     let parar_sim = Arc::clone(&parar);
+    let fase_envio = Arc::new(AtomicBool::new(false));
+    let fase_sim = Arc::clone(&fase_envio);
     let simulador = thread::spawn(move || {
         let (mut banco, instalacao) = preparar_banco(divergencia.map(|_| "Nota da origem"));
         // A composição depende do registro canônico da migração de grupos (#930).
@@ -230,11 +263,17 @@ pub(super) fn executar_com<T>(
         while let Some(mut tcp) = aceitar(&escuta, &parar_sim) {
             atender_http(&mut tcp, Some((&banco, &instalacao, CENARIO))).unwrap();
             if divergencia.is_some() {
-                assert_eq!(estado_processo_sql(&banco), sql_inicial);
-                assert_eq!(
-                    processos::ler(&banco, &instalacao, CENARIO, "10").unwrap(),
-                    processo_inicial
-                );
+                if fase_sim.load(Ordering::SeqCst) {
+                    let estado = estado_processo_sql(&banco);
+                    assert_eq!(estado.0, ["A", "X", "Y", "Z"]);
+                    assert_eq!(estado.1.as_deref(), Some(""));
+                } else {
+                    assert_eq!(estado_processo_sql(&banco), sql_inicial);
+                    assert_eq!(
+                        processos::ler(&banco, &instalacao, CENARIO, "10").unwrap(),
+                        processo_inicial
+                    );
+                }
                 assert_eq!(
                     grupos_envio::unidades(&banco, escopo).unwrap(),
                     oferta_inicial
@@ -268,6 +307,11 @@ pub(super) fn executar_com<T>(
                 .unwrap();
             let mut canal = tls.accept(tcp).unwrap();
             let (bytes, metodo, acao) = pedido(&mut canal);
+            if metodo == "POST" && acao == "procedimento_enviar" {
+                assert!(confirmar_envio, "POST de envio não esperado");
+                conferir_corpo_envio(&bytes);
+                assert!(!fase_envio.swap(true, Ordering::SeqCst), "POST repetido");
+            }
             let resposta = if enviado
                 && metodo == "GET"
                 && falhar_releitura.as_deref() == Some(acao.as_str())
@@ -309,6 +353,16 @@ pub(super) fn executar_com<T>(
     tunel.join().unwrap();
     let finalizado = simulador.join().unwrap();
     let pedidos = trilha.lock().unwrap().clone();
+    if divergencia.is_some() {
+        assert_eq!(
+            pedidos
+                .iter()
+                .filter(|p| p.as_str() == "POST procedimento_enviar")
+                .count(),
+            usize::from(confirmar_envio)
+        );
+        assert!(!pedidos.iter().any(|p| p == "POST anotacao_registrar"));
+    }
     (resultado, pedidos, finalizado)
 }
 
