@@ -198,7 +198,10 @@ fn executar_com<T>(
                     processos::ler(&banco, &instalacao, CENARIO, "10").unwrap(),
                     processo_inicial
                 );
-                assert_eq!(grupos_envio::unidades(&banco, escopo).unwrap(), oferta_inicial);
+                assert_eq!(
+                    grupos_envio::unidades(&banco, escopo).unwrap(),
+                    oferta_inicial
+                );
                 let estado = estado_sql(&banco);
                 if let Some(criado) = &catalogo_criado {
                     assert_eq!(&estado, criado);
@@ -283,7 +286,9 @@ fn args_criar(confirmar: bool) -> Vec<&'static str> {
 }
 
 fn executar(confirmar: bool, falhar_releitura: Option<&str>) -> (Output, Vec<String>, EstadoSql) {
-    executar_com(falhar_releitura, None, |cli, _| cli.executar(&args_criar(confirmar)))
+    executar_com(falhar_releitura, None, |cli, _| {
+        cli.executar(&args_criar(confirmar))
+    })
 }
 
 fn json(saida: &Output) -> Value {
@@ -388,80 +393,92 @@ fn falha_de_releitura_nao_repete_post() {
     }
 }
 
+fn conferir_leituras_previa(leituras: &[String]) {
+    let permitidos = [
+        "GET procedimento_controlar",
+        "GET grupo_unidade_listar",
+        "GET grupo_unidade_consultar",
+        "GET procedimento_trabalhar",
+        "GET procedimento_visualizar",
+        "GET arvore_visualizar",
+        "GET procedimento_enviar",
+        "GET anotacao_registrar",
+        "POST protocolo_pesquisa_rapida",
+        "POST unidade_auto_completar_envio_processo",
+    ];
+    assert!(
+        leituras.iter().all(|p| permitidos.contains(&p.as_str())),
+        "{leituras:?}"
+    );
+    for acao in ["GET grupo_unidade_listar", "GET grupo_unidade_consultar"] {
+        assert_eq!(leituras.iter().filter(|p| p.as_str() == acao).count(), 1);
+    }
+    // X, Y, X: o fluxo consulta cada sigla, antes de deduplicar por ID.
+    // Siglas sem "/" não têm fallback alargado nem órgão alternativo.
+    assert_eq!(
+        leituras
+            .iter()
+            .filter(|p| p.as_str() == "POST unidade_auto_completar_envio_processo")
+            .count(),
+        3,
+        "{leituras:?}"
+    );
+}
+
 #[test]
 fn grupo_criado_alimenta_previa_com_ofertas_independentes() {
     for divergente in [false, true] {
-        let (resultado, pedidos, estado) =
-            executar_com(None, Some(divergente), |cli, trilha| {
-                // Não fazer panic antes de desligar e juntar os threads da bancada.
-                let criacao = cli.executar(&args_criar(true));
-                if !criacao.status.success() {
-                    return Err(format!("criação: {criacao:?}"));
-                }
-                let criado: Value = serde_json::from_slice(&criacao.stdout)
-                    .map_err(|e| format!("JSON da criação: {e}; {criacao:?}"))?;
-                if criado["estado"] != "criado"
-                    || criado["grupo"]["unidades"][0]["id"] != "001"
-                    || criado["grupo"]["unidades"][1]["id"] != "1"
-                {
-                    return Err(format!("identidade da criação: {criado}"));
-                }
-                let id = criado["grupo"]["id"]
-                    .as_str()
-                    .ok_or_else(|| format!("ID ausente: {criado}"))?
-                    .to_owned();
-                let corte = trilha.lock().unwrap().len();
-                let previa = cli.executar(&[
-                    "--json",
-                    "processo",
-                    "enviar",
-                    NUP,
-                    "--grupo",
-                    &id,
-                    "--para",
-                    "X",
-                    "--remover-anotacoes",
-                ]);
-                Ok((previa, corte, id))
-            });
+        let (resultado, pedidos, estado) = executar_com(None, Some(divergente), |cli, trilha| {
+            // Não fazer panic antes de desligar e juntar os threads da bancada.
+            let criacao = cli.executar(&args_criar(true));
+            if !criacao.status.success() {
+                return Err(format!("criação: {criacao:?}"));
+            }
+            let criado: Value = serde_json::from_slice(&criacao.stdout)
+                .map_err(|e| format!("JSON da criação: {e}; {criacao:?}"))?;
+            if criado["estado"] != "criado"
+                || criado["grupo"]["unidades"][0]["id"] != "001"
+                || criado["grupo"]["unidades"][1]["id"] != "1"
+            {
+                return Err(format!("identidade da criação: {criado}"));
+            }
+            let id = criado["grupo"]["id"]
+                .as_str()
+                .ok_or_else(|| format!("ID ausente: {criado}"))?
+                .to_owned();
+            let corte = trilha.lock().unwrap().len();
+            let previa = cli.executar(&[
+                "--json",
+                "processo",
+                "enviar",
+                NUP,
+                "--grupo",
+                &id,
+                "--para",
+                "X",
+                "--remover-anotacoes",
+            ]);
+            Ok((previa, corte, id))
+        });
         let (previa, corte, id) = resultado.unwrap_or_else(|e| panic!("{e}; {pedidos:?}"));
         conferir_persistencia(&estado);
         assert_eq!(post_mutador(&pedidos), 1);
         let leituras = &pedidos[corte..];
-        let permitidos = [
-            "GET procedimento_controlar",
-            "GET grupo_unidade_listar",
-            "GET grupo_unidade_consultar",
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
-            "GET arvore_visualizar",
-            "GET procedimento_enviar",
-            "GET anotacao_registrar",
-            "POST protocolo_pesquisa_rapida",
-            "POST unidade_auto_completar_envio_processo",
-        ];
-        assert!(leituras.iter().all(|p| permitidos.contains(&p.as_str())), "{leituras:?}");
-        for acao in ["GET grupo_unidade_listar", "GET grupo_unidade_consultar"] {
-            assert_eq!(leituras.iter().filter(|p| p.as_str() == acao).count(), 1);
-        }
-        // X, Y, X: o fluxo consulta cada sigla, antes de deduplicar por ID.
-        // Siglas sem "/" não têm fallback alargado nem órgão alternativo.
-        assert_eq!(
-            leituras
-                .iter()
-                .filter(|p| p.as_str() == "POST unidade_auto_completar_envio_processo")
-                .count(),
-            3,
-            "{leituras:?}"
-        );
+        conferir_leituras_previa(leituras);
         if divergente {
             assert_eq!(previa.status.code(), Some(1), "{previa:?} {leituras:?}");
             assert!(previa.stdout.is_empty());
-            assert!(String::from_utf8_lossy(&previa.stderr)
-                .contains("IdentidadeDoMembroDivergente { id: \"1\" }"));
+            assert!(
+                String::from_utf8_lossy(&previa.stderr)
+                    .contains("IdentidadeDoMembroDivergente { id: \"1\" }")
+            );
             // A identidade é comparada após enviar_processo em modo prévia.
             // A abertura/leitura do processo pode ocorrer antes da recusa.
-            assert!(leituras.iter().any(|p| p == "POST unidade_auto_completar_envio_processo"));
+            assert!(
+                leituras
+                    .iter()
+                    .any(|p| p == "POST unidade_auto_completar_envio_processo")
+            );
         } else {
             assert!(previa.status.success(), "{previa:?} {leituras:?}");
             let p = json(&previa);
