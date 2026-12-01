@@ -159,6 +159,8 @@ const FORA_DAS_ESCRITAS: &[&str] = &[
     "grupo_unidade_cadastrar",
     // Prévia de marcador: só lê o formulário por GET, sem escrita própria.
     "marcador_cadastrar",
+    // Prévia de destino de bloco: só lê o cadastro, sem POST de alteração.
+    "bloco_assinatura_alterar",
 ];
 
 fn classe_da_operacao(op: &str) -> Option<&'static str> {

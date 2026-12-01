@@ -1,0 +1,94 @@
+//! Argumentos de `ies unidade`, separados de `main.rs`.
+use crate::{cli_unidade_aux, nivel_de_detalhe, unidade_retornos, unidade_retornos_web, unidade_trocar_cli};
+use clap::{Args, Subcommand};
+use std::path::PathBuf;
+
+#[derive(Debug, Args)]
+pub(crate) struct Unidade {
+    #[command(subcommand)]
+    pub(crate) acao: Option<UnidadeAcao>,
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum UnidadeAcao {
+    /// Lista as unidades já guardadas no índice local, sem rede
+    Listar {
+        /// Recolhe uma lista nova pela lupa (ainda não disponível nesta fatia)
+        #[arg(long)]
+        atualizar: bool,
+    },
+    /// Pesquisa no índice local por sigla ou descrição, sem rede
+    Pesquisar {
+        #[arg(value_parser = clap::builder::NonEmptyStringValueParser::new())]
+        termo: String,
+    },
+    /// Mostra a unidade ativa pelo rótulo publicado na página do Controle
+    Atual,
+    /// Lista os processos da unidade na visão detalhada, com colunas; a sessão fica na D
+    ListarProcessos {
+        /// Exporta a lista verificada para novo arquivo privado
+        #[arg(long)]
+        saida: Option<PathBuf>,
+        /// Pede a página N da visão detalhada (um POST que altera a página lembrada)
+        #[arg(
+            long,
+            value_name = "N",
+            value_parser = clap::value_parser!(u32).range(1..)
+        )]
+        pagina: Option<u32>,
+    },
+    /// Mostra as 12 opções do Nível de detalhe; com --definir, prévia da escrita
+    Colunas {
+        /// Colunas a deixar marcadas: `todas` (as publicadas) ou chaves separadas por vírgula; sem --confirmar, só prévia
+        #[arg(
+            long,
+            value_name = "todas|LISTA",
+            value_parser = nivel_de_detalhe::AlvoDasColunas::interpretar
+        )]
+        definir: Option<nivel_de_detalhe::AlvoDasColunas>,
+        /// Salva a configuração pedida (um POST) e confere por leitura
+        #[arg(long, requires = "definir")]
+        confirmar: bool,
+    },
+    /// Troca a unidade ativa da sessão; vale para toda a sessão da conta (todos os agentes que a usam). Sem --confirmar, só prévia
+    Trocar {
+        /// Sigla como a tela Trocar Unidade a mostra (byte a byte)
+        #[arg(value_parser = unidade_trocar_cli::sigla_da_troca)]
+        sigla: String,
+        /// Envia a troca (um POST) e confere pelo Controle da unidade nova
+        #[arg(long)]
+        confirmar: bool,
+    },
+    /// Lista Recebidos da unidade: a página observada, com total e faixa
+    Recebidos(ListaDaUnidade),
+    /// Lista Gerados da unidade: a página observada, com total e faixa
+    Gerados(ListaDaUnidade),
+    /// Consulta o acervo histórico da unidade ao final da data informada
+    Acervo {
+        /// Data civil AAAA-MM-DD
+        #[arg(long, value_name = "AAAA-MM-DD", value_parser = cli_unidade_aux::data_do_acervo)]
+        em: unidade_retornos::DataCivil,
+    },
+    /// Lista os retornos programados da unidade na tela Web do SEI
+    Retornos {
+        /// Mes AAAA-MM (ausente: mes marcado como hoje pelo SEI)
+        #[arg(long, value_name = "AAAA-MM", value_parser = unidade_retornos_web::mes_da_cli)]
+        mes: Option<unidade_retornos::MesAno>,
+    },
+}
+
+/// Opções de uma lista independente da caixa (Recebidos ou Gerados).
+#[derive(Debug, Args)]
+pub(crate) struct ListaDaUnidade {
+    /// Exporta a lista verificada para novo arquivo privado
+    #[arg(long)]
+    pub(crate) saida: Option<PathBuf>,
+    /// Pede a página N da lista: um POST que altera a página lembrada (na visão detalhada, troca para a resumida)
+    #[arg(
+        long,
+        value_name = "N",
+        value_parser = clap::value_parser!(u32).range(1..)
+    )]
+    pub(crate) pagina: Option<u32>,
+}
+

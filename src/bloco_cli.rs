@@ -15,6 +15,7 @@ use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Bloco, BlocoAcao, Cli};
 use serde_json::{Value, json};
 pub(crate) mod criar;
+mod destinos;
 mod paginacao;
 mod resolucao;
 pub(crate) use resolucao::ler_bloco_por_numero_via;
@@ -234,6 +235,9 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 confirmar,
             }),
         ) => criar::executar(cli, descricao, *confirmar),
+        (None, Some(BlocoAcao::Alterar { bloco, para })) => {
+            destinos::executar(cli, &bloco.to_string(), para)
+        }
         (None, Some(BlocoAcao::Listar { tipo, pagina })) => {
             executar_leitura(cli, *tipo, None, *pagina)
         }
@@ -284,6 +288,45 @@ mod tests {
         assert!(Cli::try_parse_from(["ies", "bloco", "2195"]).is_ok());
         assert!(Cli::try_parse_from(["ies", "bloco", "listar", "--tipo", "desconhecido"]).is_err());
         assert!(Cli::try_parse_from(["ies", "bloco", "listar", "--pagina", "0"]).is_err());
+    }
+
+    #[test]
+    fn cli_alterar_distingue_origem_e_destino() {
+        let cli = Cli::try_parse_from([
+            "ies", "--unidade", "ORIGEM", "bloco", "alterar", "2195", "--para", "DESTINO",
+        ])
+        .expect("parsing da prévia");
+        assert_eq!(cli.unidade.as_deref(), Some("ORIGEM"));
+        let crate::Domain::Bloco(Bloco {
+            numero: None,
+            acao: Some(BlocoAcao::Alterar { bloco, para }),
+        }) = cli.command
+        else {
+            panic!("subcomando alterar esperado");
+        };
+        assert_eq!(bloco, 2195);
+        assert_eq!(para, "DESTINO");
+    }
+
+    #[test]
+    fn cli_alterar_exige_destino_mesmo_com_origem() {
+        let erro = Cli::try_parse_from([
+            "ies", "--unidade", "ORIGEM", "bloco", "alterar", "2195",
+        ])
+        .unwrap_err();
+        assert_eq!(erro.kind(), clap::error::ErrorKind::MissingRequiredArgument);
+        assert!(erro.to_string().contains("--para"));
+    }
+
+    #[test]
+    fn cli_alterar_nao_aceita_confirmar() {
+        let erro = Cli::try_parse_from([
+            "ies", "--unidade", "ORIGEM", "bloco", "alterar", "2195", "--para", "DESTINO",
+            "--confirmar",
+        ])
+        .unwrap_err();
+        assert_eq!(erro.kind(), clap::error::ErrorKind::UnknownArgument);
+        assert!(erro.to_string().contains("--confirmar"));
     }
 }
 

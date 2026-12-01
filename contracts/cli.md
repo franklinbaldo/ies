@@ -58,6 +58,9 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies bloco listar [--tipo assinatura|interno|reuniao]` e `ies bloco N`
   (leitura Web por menu observado; contratos
   [listar](cli/bloco-listar.md) e [obter](cli/bloco-obter.md); #256).
+- `ies [--unidade ORIGEM] bloco alterar BLOCO --para DESTINO`
+  (prévia experimental de acréscimo de destino de bloco de assinatura, sem confirmação
+  nem alteração cadastral; [proposta e limites](../docs/proposta-bloco-destino-876.md), #876).
 - `ies bloco incluir BLOCO --processo NUP | --documento DOC [--confirmar]`
   (contrato unificado de inclusão em bloco interno/reunião ou assinatura,
   [bloco.incluir](cli/bloco-incluir.md), #381 e #343; ainda não implementado).

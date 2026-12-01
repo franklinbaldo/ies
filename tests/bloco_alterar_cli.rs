@@ -13,6 +13,8 @@ fn alterar_bloco_expoe_para_na_ajuda_sem_confirmacao() {
     );
     let ajuda = String::from_utf8(saida.stdout).expect("ajuda UTF-8");
     assert!(ajuda.contains("--para"));
+    assert!(ajuda.contains("unidade de trabalho"));
+    assert!(ajuda.contains("unidade a acrescentar"));
     assert!(!ajuda.contains("--confirmar"));
 }
 
@@ -33,5 +35,8 @@ fn alterar_bloco_recusa_confirmar_na_analise_dos_argumentos() {
         .expect("CLI real");
     assert_eq!(saida.status.code(), Some(2));
     let erro = String::from_utf8_lossy(&saida.stderr);
-    assert!(erro.contains("--confirmar"), "recusa deve ser do argumento");
+    assert!(
+        erro.contains("unexpected argument '--confirmar' found"),
+        "recusa específica da flag desconhecida: {erro}"
+    );
 }

@@ -10,7 +10,7 @@ description: "Recorte consultivo de #876 para deliberação, sem alteração do 
 
 ## Interface proposta
 
-`ies bloco alterar BLOCO --unidade UNIDADE`, alinhada à sintaxe do Todos, inicialmente apenas prévia. Não oferecer confirmação nesta fatia. `--unidade` deve acrescentar a unidade resolvida, nunca substituir as existentes. Se já associada pelo mesmo ID, mostrar no-op. Não acoplar disponibilizar, devolver, concluir, alteração de descrição/grupo ou remoção.
+`ies --unidade ORIGEM bloco alterar BLOCO --para DESTINO`, conforme [R332](https://github.com/franklinbaldo/ies/pull/911#issuecomment-7252262803), inicialmente apenas prévia. `--unidade` é a unidade de trabalho global; `--para` identifica a unidade a acrescentar, nunca substitui as existentes. Não oferecer confirmação nesta fatia. Se já associada pelo mesmo ID, mostrar no-op. Não acoplar disponibilizar, devolver, concluir, alteração de descrição/grupo ou remoção.
 
 Saída deve identificar o número do bloco, unidade resolvida (ID e nome), se já pertence ao cadastro e se haveria mudança; JSON e saída humana não afirmam escrita. Sem expor URLs assinadas ou tokens.
 
@@ -41,7 +41,7 @@ A ação de autocomplete é um POST nas duas instalações. O teste Todos `test_
 - `src/formulario_web/ajax.rs`: derivação de consulta já confere instalação, ação e hash; reutilizar sem aceitar URLs inventadas. Os campos exatos e a representação da resposta da nova ação ainda precisam ser confrontados com os originais, não copiados do fluxo de envio de processo.
 - `selUnidades` ausente não equivale a lista vazia. A fixture do Todos distingue select vazio, ausente e duplicado. O no-op usa identidade da unidade, não igualdade de rótulo. Prévia não deve serializar `hdnUnidades` nem enviar formulário de cadastro.
 
-Próximo replay: parear cada GET alterar com o número publicado e a identidade oculta do formulário; conferir os dois POSTs de autocomplete por instalação (método, campos e formato do retorno), comparar a seleção por ID com as opções existentes e incluir uma negativa sem POST mutador. Não imprimir URLs assinadas, corpos privados ou tokens. A execução Rust/E2E e o replay original seguem NOT_RUN. A sintaxe e o recorte foram aprovados na [R301](https://github.com/franklinbaldo/cafezinho/issues/21#issuecomment-7231450578).
+Próximo replay: parear cada GET alterar com o número publicado e a identidade oculta do formulário; conferir os dois POSTs de autocomplete por instalação (método, campos e formato do retorno), comparar a seleção por ID com as opções existentes e incluir uma negativa sem POST mutador. Não imprimir URLs assinadas, corpos privados ou tokens. O RED CLI e a sonda original foram executados no oficial 46586626392 (6/7 jobs SUCCESS; falha causal esperada). A execução GREEN, o replay do leitor produtivo e o E2E independente de não-mutação seguem NOT_RUN. O recorte foi aprovado na [R301](https://github.com/franklinbaldo/cafezinho/issues/21#issuecomment-7231450578); a sintaxe foi corrigida na [R332](https://github.com/franklinbaldo/ies/pull/911#issuecomment-7252262803).
 
 ## Aceite da implementação futura
 
@@ -55,4 +55,4 @@ Nesta proposta não há código produtivo nem execução do binário. O pedido t
 
 ## Primeira fatia R301
 
-Testes de contrato da ajuda/recusa da CLI e sonda dos corpos originais foram escritos antes da implementação. A sonda não imprime IDs, valores de campos ou URLs; verifica identidade oculta, select e corpo/MIME dos POSTs consultivos. É diagnóstico de fonte, não replay de leitor produtivo nem E2E. RED esperado na ajuda; nenhum resultado de execução ainda.
+Testes de contrato da ajuda/recusa da CLI e sonda dos corpos originais foram escritos antes da implementação. Exigir também parsing da CLI real com origem e destino distintos, falta de `--para` recusada mesmo com `--unidade` presente e rejeição de `--confirmar` antes de qualquer I/O. A sonda não imprime IDs, valores de campos ou URLs; verifica identidade oculta, select e corpo/MIME dos POSTs consultivos. É diagnóstico de fonte, não replay de leitor produtivo nem E2E. RED nominal: 0/2 testes CLI no job oficial 142433997579, no HEAD d4d1a6df sobre d6c7e0be. A recusa específica ainda não estava demonstrada. GREEN e E2E de não-mutação permanecem pendentes de seus próprios recibos.

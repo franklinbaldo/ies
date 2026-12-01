@@ -87,6 +87,14 @@ fn tela_servida(tela: &Tela) -> TelaServida<'_> {
     }
 }
 
+/// Reutiliza o leitor produtivo e a resposta original em sondas consultivas.
+pub(crate) fn itens_do_autocomplete_gravado(
+    interacao: &serde_json::Value,
+    status: u64,
+) -> Option<Vec<(String, String)>> {
+    ler_resposta_da_consulta(resposta_gravada(interacao, status)).ok()
+}
+
 fn resposta_gravada(interacao: &serde_json::Value, status: u64) -> RespostaDoPost<Cursor<Vec<u8>>> {
     let corpo = gravacao::corpo(interacao);
     RespostaDoPost {

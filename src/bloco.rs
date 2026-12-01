@@ -82,10 +82,15 @@ pub(crate) struct ListaDeBlocos {
 /// serializados, impressos, incluídos em Debug ou fixtures).
 pub(crate) struct ListaComLinks {
     pub(crate) lista: ListaDeBlocos,
-    links: Vec<String>,
+    links: Vec<LinksDaLinha>,
+}
+
+struct LinksDaLinha {
+    detalhe: String,
+    alteracao: Vec<String>,
 }
 impl ListaComLinks {
-    pub(crate) fn href_do_bloco(&self, numero: &str) -> Result<&str, ErroBloco> {
+    fn links_do_bloco(&self, numero: &str) -> Result<&LinksDaLinha, ErroBloco> {
         let mut encontrados = self
             .lista
             .itens
@@ -93,8 +98,32 @@ impl ListaComLinks {
             .zip(&self.links)
             .filter(|(b, _)| b.numero == numero);
         match (encontrados.next(), encontrados.next()) {
-            (Some((_, href)), None) => Ok(href),
+            (Some((_, links)), None) => Ok(links),
             _ => Err(ErroBloco::BlocoNaoEncontradoNaPagina),
+        }
+    }
+
+    pub(crate) fn href_do_bloco(&self, numero: &str) -> Result<&str, ErroBloco> {
+        Ok(&self.links_do_bloco(numero)?.detalhe)
+    }
+
+    /// Link publicado na própria linha; usa o resolvedor existente.
+    pub(crate) fn url_de_alteracao(
+        &self,
+        instalacao: &Instalacao,
+        url_da_tela: &str,
+        numero: &str,
+    ) -> Result<String, ErroBloco> {
+        match self.links_do_bloco(numero)?.alteracao.as_slice() {
+            [] => Err(ErroBloco::LinkDeBlocosAusente),
+            [href] => resolver_link(
+                instalacao,
+                url_da_tela,
+                href,
+                AcaoDoSei::BlocoAssinaturaAlterar,
+                Some(numero),
+            ),
+            _ => Err(ErroBloco::LinksDeBlocosRepetidos),
         }
     }
 }
@@ -167,7 +196,7 @@ fn ler_linhas(
     tabela: crate::tela_html::Elemento<'_>,
     nomes: &[String],
     tipo: TipoBloco,
-) -> Result<(Vec<BlocoLido>, Vec<String>), ErroBloco> {
+) -> Result<(Vec<BlocoLido>, Vec<LinksDaLinha>), ErroBloco> {
     let posicao = |s: &str| {
         nomes
             .iter()
@@ -213,7 +242,13 @@ fn ler_linhas(
         if !href.contains("acao=rel_bloco_protocolo_listar") {
             return Err(ErroBloco::LinkDeBlocosNaoReconhecido);
         }
-        links.push(href);
+        let alteracao = no
+            .elementos("a")
+            .filter_map(|a| a.atributo("href"))
+            .filter(|href| menciona_acao(href, AcaoDoSei::BlocoAssinaturaAlterar))
+            .map(str::to_owned)
+            .collect();
+        links.push(LinksDaLinha { detalhe: href, alteracao });
         itens.push(BlocoLido {
             numero,
             tipo,
