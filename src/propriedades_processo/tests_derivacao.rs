@@ -89,7 +89,7 @@ fn publica_e_restrita_preservam_controles() {
     );
 }
 
-const CASOS_OBSERVACAO: [(&str, &str, &str); 7] = [
+const CASOS_OBSERVACAO: [(&str, &str, &str); 9] = [
     ("", "", ""),
     (
         "\nObservação sintética",
@@ -101,6 +101,8 @@ const CASOS_OBSERVACAO: [(&str, &str, &str); 7] = [
     ("\nA\n", "A\n", "A%0D%0A"),
     ("\nA\n\nB", "A\n\nB", "A%0D%0A%0D%0AB"),
     ("\nA%0A&amp;+\né", "A%0A&+\né", "A%250A%26%2B%0D%0A%E9"),
+    ("\nA&#13;B", "A\rB", "A%0D%0AB"),
+    ("\nA&#13;&#10;B", "A\r\nB", "A%0D%0AB"),
 ];
 
 fn html_com_observacao(servido: &str) -> String {

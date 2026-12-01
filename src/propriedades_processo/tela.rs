@@ -304,7 +304,13 @@ pub(super) fn pares_de_especificacao(
     }
     let mut pares = vec![
         ("txtDescricao", pedida.to_owned()),
-        ("txaObservacoes", observacoes(campos)?),
+        (
+            "txaObservacoes",
+            observacoes(campos)?
+                .replace("\r\n", "\n")
+                .replace('\r', "\n")
+                .replace('\n', "\r\n"),
+        ),
         ("hdnFlagProcedimentoCadastro", "2".to_owned()),
     ];
     for nome in [
