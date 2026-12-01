@@ -164,10 +164,7 @@ fn testemunha_xml_preserva_pares_ordenados_e_charset() {
         ]
     );
     assert!(pares_xml_latin1(corpo, "text/xml; charset=utf-8").is_none());
-    assert_eq!(
-        pares_xml_latin1(b"<itens/>", mime),
-        Some(Vec::new())
-    );
+    assert_eq!(pares_xml_latin1(b"<itens/>", mime), Some(Vec::new()));
 }
 
 #[test]
