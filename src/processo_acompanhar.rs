@@ -46,7 +46,7 @@ pub(crate) enum ErroAcompanhar {
     EscolhaDeAcompanhamentoAmbigua,
     AcompanhamentoNaoConfirmado,
     /// GET/decodificação falhou após POST único; efeito permanece incerto.
-    ReleituraDaRetiradaFalhou(#[source] crate::transporte::FalhaTransporte),
+    ReleituraFalhou(#[source] crate::transporte::FalhaTransporte),
     ExclusaoNaoOferecida,
     ColunasDeAcompanhamentosInvalidas,
     FormulariosDeAcompanhamentoRepetidos,

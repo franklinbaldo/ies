@@ -148,15 +148,38 @@ fn falha_de_rede_no_post_nao_repete_e_reconcilia_pela_leitura() {
     assert_eq!(pedidos, requests_post());
 }
 
+// #718: falha de rede, 302 e lista ilegível na releitura não se confundem
+// com a lista lida que não mostra a linha nova; todas seguem sem retry.
 #[test]
-fn falha_na_releitura_depois_do_post_e_nao_confirmado_sem_retry() {
+fn falha_na_releitura_depois_do_post_preserva_causa_sem_retry() {
     let mut respostas = preparar();
     respostas.extend([r302(&gerenciar()), Err(FalhaTransporte::Rede)]);
     let (resultado, pedidos) = executar(respostas, true);
     assert!(matches!(
         resultado,
-        Err(ErroAcompanhar::AcompanhamentoNaoConfirmado)
+        Err(ErroAcompanhar::ReleituraFalhou(FalhaTransporte::Rede))
     ));
+    assert_eq!(pedidos, requests_post());
+}
+
+#[test]
+fn redirecionamento_na_releitura_depois_do_post_nao_confirma_inclusao() {
+    let mut respostas = preparar();
+    respostas.extend([r302(&gerenciar()), r302(&cadastrar())]);
+    let (resultado, pedidos) = executar(respostas, true);
+    assert!(matches!(
+        resultado,
+        Err(ErroAcompanhar::RedirecionamentoDeAcompanhamentoInesperado)
+    ));
+    assert_eq!(pedidos, requests_post());
+}
+
+#[test]
+fn lista_ilegivel_na_releitura_depois_do_post_propaga_leitura() {
+    let mut respostas = preparar();
+    respostas.extend([r302(&gerenciar()), ok("<html>cortada</html>".to_owned())]);
+    let (resultado, pedidos) = executar(respostas, true);
+    assert!(matches!(resultado, Err(ErroAcompanhar::ListaNaoPublicada)));
     assert_eq!(pedidos, requests_post());
 }
 

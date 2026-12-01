@@ -81,11 +81,13 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies unidade trocar SIGLA [--confirmar]` (troca a unidade da sessão para
   toda a conta, com prévia e verificação pelo Controle novo;
   [contrato](cli/unidade-trocar.md))
+- `ies marcador criar --nome N --cor C [--descricao D] [--confirmar]` (prévia experimental, sem escrita; [contrato](cli/marcador-criar.md))
 - `ies processo marcar NUP --marcador ID#NOME|--retirar ID#NOME [--texto T] [--confirmar]` (prévia e idempotência pela leitura Web; escrita ainda fechada, [contrato](cli/processo-marcar.md))
 - `ies processo sobrestar NUP --motivo TEXTO [--confirmar]` e
   `ies processo retomar NUP [--confirmar]` ([contrato parcial](cli/processo-sobrestar.md):
   prévia Web; `--confirmar` com uma escrita e verificação por releitura, saída 1 se não confirmada)
 - `ies processo enviar NUP --para SIGLA [--manter-aberto] [--confirmar]`
+- `ies processo enviar NUP --grupo ID [--para SIGLA ...] [--manter-aberto] [--confirmar]` (confirmação só em treinamento)
   ([contrato](cli/processo-enviar.md))
 - `ies processo ciente NUP [--confirmar]` (ciência Web: um GET mutador,
   releitura da árvore e da lista; [contrato](cli/processo-ciente.md); #271)
@@ -95,6 +97,8 @@ legado do Todos faz parte do contrato público por pressuposição.
   com a senha do login, prévia e verificação pela caneta da árvore;
   [contrato](cli/documento-assinar.md))
 - `ies documento salvar NUMERO [--versao N]` (prévia local, sem escrita remota)
+- `ies documento referencias --arquivo HTML [--proprio DOC] [--nup NUP]`
+  (inventário local de candidatos, [contrato experimental](cli/documento-referencias.md); #856)
 - `ies indice caminho` (caminho do SQLite local, sem abrir banco ou consultar SEI)
 - `ies unidade listar`/`pesquisar` (lista da lupa/SQLite; [contratos](cli/unidade-listar.md))
 - `ies status` (opção `--verificar-arquivos` confere metadados locais sem rede)
@@ -139,6 +143,7 @@ em stderr; opção obrigatória ausente é erro do clap (2).
 ## Contratos iniciais de leitura
 
 - [processo.obter](cli/processo-obter.md): leitura do processo e projeções.
+- [processo.alterar](cli/processo-alterar.md): prévia experimental da especificação; confirmação indisponível.
 - [processo.buscar](cli/processo-buscar.md): pesquisa Web por protocolo com a
   sessão de `ies login` (processo único, lista com total e faixa ou "sem
   resultado").

@@ -153,27 +153,38 @@ fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: 
 fn propriedades_html(criado: &Criado) -> Resposta {
     let p = escapar(&criado.id_procedimento);
     let nup = escapar(&criado.nup);
-    let tipo_id = escapar(&criado.tipo.id);
-    let tipo = escapar(&criado.tipo.nome);
-    let assunto_id = escapar(&criado.tipo.id_assunto);
-    let assunto = escapar(&criado.tipo.assunto);
+    let tipo_id = escapar(&criado.id_tipo);
+    let tipo = escapar(&criado.tipo);
+    let mut assuntos = String::new();
+    for assunto in &criado.assuntos {
+        write!(
+            assuntos,
+            "<option value='{}'>{}</option>",
+            escapar(&assunto.id),
+            escapar(&assunto.rotulo)
+        )
+        .expect("formatação String");
+    }
     let descricao = escapar(&criado.especificacao);
     // Data fixa do relógio sintético (mesmo ano do NUP simulado).
     Resposta::html(format!(
-        "<html><body><form id='frmProcedimentoCadastro'>\
-         <input id='hdnProtocoloFormatado' value='{nup}'>\
-         <input id='hdnIdProcedimento' value='{p}'>\
-         <input id='hdnIdTipoProcedimento' value='{tipo_id}'>\
-         <input id='hdnDtaGeracao' value='01/01/2026'>\
-         <select id='selTipoProcedimento'><option value='{tipo_id}' selected>{tipo}</option></select>\
-         <input id='txtDescricao' value='{descricao}'>\
-         <input id='hdnAssuntos' value=''>\
-         <input id='hdnInteressadosProcedimento' value=''>\
-         <select id='selAssuntos' multiple><option value='{assunto_id}'>{assunto}</option></select>\
-         <select id='selInteressadosProcedimento'></select>\
-         <textarea id='txaObservacoes'></textarea>\
+        "<html><body><form id='frmProcedimentoCadastro' method='post' \
+         action='controlador.php?acao=procedimento_alterar&amp;id_procedimento={p}&amp;infra_hash={HASH}'>\
+         <input type='hidden' id='hdnProtocoloFormatado' name='hdnProtocoloFormatado' value='{nup}'>\
+         <input type='hidden' id='hdnIdProcedimento' name='hdnIdProcedimento' value='{p}'>\
+         <input type='hidden' id='hdnIdTipoProcedimento' name='hdnIdTipoProcedimento' value='{tipo_id}'>\
+         <input type='hidden' id='hdnDtaGeracao' name='hdnDtaGeracao' value='01/01/2026'>\
+         <input type='hidden' id='hdnFlagProcedimentoCadastro' name='hdnFlagProcedimentoCadastro' value='1'>\
+         <input type='hidden' id='hdnSinIndividual' name='hdnSinIndividual' value='N'>\
+         <select id='selTipoProcedimento' name='selTipoProcedimento'><option value='{tipo_id}' selected>{tipo}</option></select>\
+         <input type='text' id='txtDescricao' name='txtDescricao' value='{descricao}'>\
+         <input type='hidden' id='hdnAssuntos' name='hdnAssuntos' value=''>\
+         <input type='hidden' id='hdnInteressadosProcedimento' name='hdnInteressadosProcedimento' value=''>\
+         <select id='selAssuntos' name='selAssuntos' multiple>{assuntos}</select>\
+         <select id='selInteressadosProcedimento' name='selInteressadosProcedimento' multiple></select>\
+         <textarea id='txaObservacoes' name='txaObservacoes'></textarea>\
          <input type='radio' name='rdoNivelAcesso' id='optPublico' value='0' checked>\
-         <select id='selHipoteseLegal'><option value='null' selected>Selecione</option></select>\
+         <select id='selHipoteseLegal' name='selHipoteseLegal'><option value='null' selected>Selecione</option></select>\
          </form></body></html>"
     ))
 }
@@ -254,4 +265,53 @@ pub(crate) fn controle_com_menu(
         instalacao,
         cenario,
     )
+}
+
+#[cfg(test)]
+mod tests_assuntos {
+    use super::*;
+    use iesei::criacao_processo::AssuntoDoProcesso;
+
+    #[test]
+    fn propriedades_projetam_lista_vazia_e_identidades_lexicais_em_ordem() {
+        let mut criado = Criado {
+            id_procedimento: "91".to_owned(),
+            nup: "00000.000001/2026-01".to_owned(),
+            id_tipo: "12".to_owned(),
+            tipo: "Ensaio".to_owned(),
+            especificacao: "Cadastro".to_owned(),
+            assuntos: Vec::new(),
+        };
+        let vazio = propriedades_html(&criado);
+        assert!(
+            vazio
+                .corpo
+                .contains("<select id='selAssuntos' name='selAssuntos' multiple></select>")
+        );
+
+        criado.assuntos = [
+            ("022", "000.02 - A & B <C>"),
+            ("0022", "000.02 - A & B <C>"),
+            ("022", "000.02 - A & B <C>"),
+        ]
+        .map(|(id, rotulo)| AssuntoDoProcesso {
+            id: id.to_owned(),
+            rotulo: rotulo.to_owned(),
+        })
+        .to_vec();
+        let resposta = propriedades_html(&criado);
+        let esperado = concat!(
+            "<select id='selAssuntos' name='selAssuntos' multiple>",
+            "<option value='022'>000.02 - A &amp; B &lt;C&gt;</option>",
+            "<option value='0022'>000.02 - A &amp; B &lt;C&gt;</option>",
+            "<option value='022'>000.02 - A &amp; B &lt;C&gt;</option>",
+            "</select>"
+        );
+        assert!(resposta.corpo.contains(esperado));
+        assert!(
+            resposta
+                .corpo
+                .contains("<input type='hidden' id='hdnAssuntos' name='hdnAssuntos' value=''>")
+        );
+    }
 }
