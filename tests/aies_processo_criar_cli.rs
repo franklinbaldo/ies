@@ -251,7 +251,11 @@ fn executar_em_bancada_com_interferencia<T: Send + 'static>(
     let saida = executar_cli(args);
     let leitura = if reler && saida.status.success() {
         let resultado: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
-        let nup = resultado["nup"].as_str().unwrap();
+        // A alteração relê o NUP pedido, não um identificador devolvido pelo POST.
+        let nup = match args {
+            ["--json", "processo", "alterar", nup, ..] => *nup,
+            _ => resultado["nup"].as_str().unwrap(),
+        };
         Some(executar_cli(&[
             "--json",
             "processo",
