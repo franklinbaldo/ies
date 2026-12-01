@@ -4,6 +4,7 @@
 use native_tls::TlsAcceptor;
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use std::fmt::Write as _;
 use std::io::Write;
 use std::net::TcpListener;
 use std::process::Command;
@@ -83,7 +84,7 @@ fn cadastro(db: &Connection, caso: Caso) -> String {
     let mut opcoes = String::new();
     for (_, bloco, id, nome) in snapshot(db) {
         if bloco == "2195" {
-            opcoes.push_str(&format!("<option value='{id}'>{nome}</option>"));
+            write!(opcoes, "<option value='{id}'>{nome}</option>").unwrap();
         }
     }
     let id = if matches!(caso, Caso::OutroBloco) {
@@ -116,6 +117,57 @@ fn xml(caso: Caso) -> String {
         _ => r#"<item id="7" descricao="DESTINO - Área &amp; B"/>"#,
     };
     format!("<itens>{itens}</itens>")
+}
+
+fn despachar(
+    db: &Connection,
+    caso: Caso,
+    metodo: &str,
+    path: &str,
+    acoes: &[(&str, &str)],
+    query: &str,
+    corpo: &str,
+) -> (&'static str, &'static str, String) {
+    match (metodo, path, acoes) {
+        ("GET", "/sei/controlador.php", [("acao", "procedimento_controlar")])
+            if corpo.is_empty() =>
+        {
+            ("200 OK", "text/html", controle())
+        }
+        ("GET", "/sei/controlador.php", [("acao", "bloco_assinatura_listar")])
+            if corpo.is_empty() =>
+        {
+            ("200 OK", "text/html", lista(caso))
+        }
+        ("GET", "/sei/controlador.php", [("acao", "bloco_assinatura_alterar")])
+            if corpo.is_empty()
+                && query
+                    .split('&')
+                    .filter(|p| p.starts_with("id_bloco="))
+                    .eq(["id_bloco=2195"]) =>
+        {
+            ("200 OK", "text/html", cadastro(db, caso))
+        }
+        (
+            "POST",
+            "/sei/controlador_ajax.php",
+            [("acao_ajax", "unidade_auto_completar_outras")],
+        ) if corpo == "palavras_pesquisa=DESTINO" => ("200 OK", "text/xml", xml(caso)),
+        _ => {
+            // Sentinela do simulador, não semântica SEI: qualquer requisição
+            // inesperada altera estado independente e fica também na trilha.
+            db.execute(
+                "INSERT INTO destinos VALUES(99,'2195','MUTACAO','Inesperada')",
+                [],
+            )
+            .unwrap();
+            (
+                "400 Bad Request",
+                "text/html",
+                "Unexpected request".to_owned(),
+            )
+        }
+    }
 }
 
 fn servir(
@@ -175,46 +227,8 @@ fn servir(
             _ => format!("{metodo} acao_invalida"),
         };
         eventos.push(evento.clone());
-        let (status, mime, resposta) = match (metodo.as_str(), path, acoes.as_slice()) {
-            ("GET", "/sei/controlador.php", [("acao", "procedimento_controlar")])
-                if corpo.is_empty() =>
-            {
-                ("200 OK", "text/html", controle())
-            }
-            ("GET", "/sei/controlador.php", [("acao", "bloco_assinatura_listar")])
-                if corpo.is_empty() =>
-            {
-                ("200 OK", "text/html", lista(caso))
-            }
-            ("GET", "/sei/controlador.php", [("acao", "bloco_assinatura_alterar")])
-                if corpo.is_empty()
-                    && query
-                        .split('&')
-                        .filter(|p| p.starts_with("id_bloco="))
-                        .eq(["id_bloco=2195"]) =>
-            {
-                ("200 OK", "text/html", cadastro(&db, caso))
-            }
-            (
-                "POST",
-                "/sei/controlador_ajax.php",
-                [("acao_ajax", "unidade_auto_completar_outras")],
-            ) if corpo == "palavras_pesquisa=DESTINO" => ("200 OK", "text/xml", xml(caso)),
-            _ => {
-                // Sentinela do simulador, não semântica SEI: qualquer requisição
-                // inesperada altera estado independente e fica também na trilha.
-                db.execute(
-                    "INSERT INTO destinos VALUES(99,'2195','MUTACAO','Inesperada')",
-                    [],
-                )
-                .unwrap();
-                (
-                    "400 Bad Request",
-                    "text/html",
-                    "Unexpected request".to_owned(),
-                )
-            }
-        };
+        let (status, mime, resposta) =
+            despachar(&db, caso, &metodo, path, &acoes, query, corpo);
         let (charset, corpo_resposta) = if matches!(caso, Caso::Novo) && mime == "text/xml" {
             (
                 "iso-8859-1",
@@ -236,6 +250,84 @@ fn servir(
         canal.flush().unwrap();
     }
     (eventos, antes, snapshot(&db))
+}
+
+fn conferir_trilha_e_estado(caso: Caso, eventos: &[String], antes: &[Linha], depois: &[Linha]) {
+    assert_eq!(antes.len(), 3);
+    assert_eq!(antes, depois, "{caso:?}: estado SQLite independente");
+    let permitido = [
+        "GET /sei/controlador.php acao=procedimento_controlar",
+        "GET /sei/controlador.php acao=bloco_assinatura_listar",
+        "GET /sei/controlador.php acao=bloco_assinatura_alterar",
+        "POST /sei/controlador_ajax.php acao_ajax=unidade_auto_completar_outras",
+    ];
+    assert!(
+        eventos.iter().all(|e| permitido.contains(&e.as_str())),
+        "{caso:?}: {eventos:?}"
+    );
+    let consulta = eventos.iter().filter(|e| e.starts_with("POST ")).count();
+    let esperada = matches!(
+        caso,
+        Caso::Novo | Caso::Noop | Caso::Ausente | Caso::Ambiguo
+    );
+    assert_eq!(consulta, usize::from(esperada), "{caso:?}");
+    // Cada cenário distingue as etapas alcançadas, sem fixar ordem ou
+    // multiplicidade dos GETs. A allowlist e o POST único seguem separados.
+    let etapas_esperadas = match caso {
+        Caso::SemPara | Caso::Confirmar => [false, false, false],
+        Caso::OrigemErrada => [true, false, false],
+        Caso::SemLink => [true, true, false],
+        _ => [true, true, true],
+    };
+    for (etapa, esperada) in permitido[..3].iter().zip(etapas_esperadas) {
+        assert_eq!(
+            eventos.iter().any(|e| e.as_str() == *etapa),
+            esperada,
+            "{caso:?}: etapa {etapa}"
+        );
+    }
+    if matches!(caso, Caso::SemPara | Caso::Confirmar) {
+        assert_eq!(eventos, &[] as &[String]);
+    }
+}
+
+fn conferir_saida(caso: Caso, saida: &std::process::Output) {
+    if matches!(caso, Caso::SemPara | Caso::Confirmar) {
+        assert_eq!(saida.status.code(), Some(2));
+    } else if matches!(caso, Caso::Novo | Caso::Noop) {
+        assert!(
+            saida.status.success(),
+            "{caso:?}: {}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
+        let noop = matches!(caso, Caso::Noop);
+        assert_eq!(
+            valor,
+            json!({
+                "bloco":"2195", "unidade":"ORIGEM",
+                "destino": if noop { json!({"id":"007","nome":"Anterior"}) } else { json!({"id":"7","nome":"DESTINO - Área & B"}) },
+                "atuais":[{"id":"007","nome":"Anterior"},{"id":"9","nome":"Outra"}],
+                "ja_associada":noop,"mudaria":!noop,"alterado":false
+            })
+        );
+    } else {
+        assert_eq!(saida.status.code(), Some(1), "{caso:?}");
+        assert_eq!(saida.stdout, Vec::<u8>::new());
+        let erro = match caso {
+            Caso::SemLink => "LinkDeBlocosAusente",
+            Caso::OutroBloco => "Identidade",
+            Caso::SemDeclaracao => "AutocompleteNaoDeclarado",
+            Caso::Ausente => "DestinoNaoOferecido",
+            Caso::Ambiguo => "DestinoAmbiguo",
+            Caso::OrigemErrada => "UnidadeInesperada",
+            _ => unreachable!(),
+        };
+        assert!(
+            String::from_utf8_lossy(&saida.stderr).contains(erro),
+            "{caso:?}"
+        );
+    }
 }
 
 #[test]
@@ -304,75 +396,7 @@ fn previa_destino_binario_trilha_e_estado_independentes() {
         parar.store(true, Ordering::SeqCst);
         let (eventos, antes, depois) = servidor.join().unwrap();
         let saida = saida.unwrap();
-        assert_eq!(antes.len(), 3);
-        assert_eq!(antes, depois, "{caso:?}: estado SQLite independente");
-        let permitido = [
-            "GET /sei/controlador.php acao=procedimento_controlar",
-            "GET /sei/controlador.php acao=bloco_assinatura_listar",
-            "GET /sei/controlador.php acao=bloco_assinatura_alterar",
-            "POST /sei/controlador_ajax.php acao_ajax=unidade_auto_completar_outras",
-        ];
-        assert!(
-            eventos.iter().all(|e| permitido.contains(&e.as_str())),
-            "{caso:?}: {eventos:?}"
-        );
-        let consulta = eventos.iter().filter(|e| e.starts_with("POST ")).count();
-        let esperada = matches!(
-            caso,
-            Caso::Novo | Caso::Noop | Caso::Ausente | Caso::Ambiguo
-        );
-        assert_eq!(consulta, usize::from(esperada), "{caso:?}");
-        // Cada cenário distingue as etapas alcançadas, sem fixar ordem ou
-        // multiplicidade dos GETs. A allowlist e o POST único seguem separados.
-        let etapas_esperadas = match caso {
-            Caso::SemPara | Caso::Confirmar => [false, false, false],
-            Caso::OrigemErrada => [true, false, false],
-            Caso::SemLink => [true, true, false],
-            _ => [true, true, true],
-        };
-        for (etapa, esperada) in permitido[..3].iter().zip(etapas_esperadas) {
-            assert_eq!(
-                eventos.iter().any(|e| e.as_str() == *etapa),
-                esperada,
-                "{caso:?}: etapa {etapa}"
-            );
-        }
-        if matches!(caso, Caso::SemPara | Caso::Confirmar) {
-            assert!(eventos.is_empty());
-            assert_eq!(saida.status.code(), Some(2));
-        } else if matches!(caso, Caso::Novo | Caso::Noop) {
-            assert!(
-                saida.status.success(),
-                "{caso:?}: {}",
-                String::from_utf8_lossy(&saida.stderr)
-            );
-            let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
-            let noop = matches!(caso, Caso::Noop);
-            assert_eq!(
-                valor,
-                json!({
-                    "bloco":"2195", "unidade":"ORIGEM",
-                    "destino": if noop { json!({"id":"007","nome":"Anterior"}) } else { json!({"id":"7","nome":"DESTINO - Área & B"}) },
-                    "atuais":[{"id":"007","nome":"Anterior"},{"id":"9","nome":"Outra"}],
-                    "ja_associada":noop,"mudaria":!noop,"alterado":false
-                })
-            );
-        } else {
-            assert_eq!(saida.status.code(), Some(1), "{caso:?}");
-            assert!(saida.stdout.is_empty());
-            let erro = match caso {
-                Caso::SemLink => "LinkDeBlocosAusente",
-                Caso::OutroBloco => "Identidade",
-                Caso::SemDeclaracao => "AutocompleteNaoDeclarado",
-                Caso::Ausente => "DestinoNaoOferecido",
-                Caso::Ambiguo => "DestinoAmbiguo",
-                Caso::OrigemErrada => "UnidadeInesperada",
-                _ => unreachable!(),
-            };
-            assert!(
-                String::from_utf8_lossy(&saida.stderr).contains(erro),
-                "{caso:?}"
-            );
-        }
+        conferir_trilha_e_estado(caso, &eventos, &antes, &depois);
+        conferir_saida(caso, &saida);
     }
 }

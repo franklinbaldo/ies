@@ -1,4 +1,4 @@
-//! Candidato R332 para src/bloco_cli/destinos/cadastro.rs; não ligado à CLI.
+//! Leitura consultiva do cadastro de destinos do bloco pela CLI.
 //! Apenas leitura de controles. A URL AJAX e seu efeito são conferidos à parte.
 use crate::formulario_web::localizar_formulario;
 use crate::tela_html::{Elemento, HtmlServido, arvore};
@@ -108,10 +108,9 @@ mod tests {
             r#"<option value="007">A &amp; B</option><option value="7">Outro</option>"#,
             "",
         );
-        assert!(
-            ler(&HtmlServido::de_teste(&vazio), "0479")
-                .unwrap()
-                .is_empty()
+        assert_eq!(
+            ler(&HtmlServido::de_teste(&vazio), "0479").unwrap(),
+            Vec::<UnidadeAtual>::new()
         );
     }
 
