@@ -17,6 +17,8 @@ pub(crate) use tela::redirecionamento_esperado as aceite_302;
 #[cfg(test)]
 mod acervo;
 #[cfg(test)]
+pub(crate) use acervo::itens_do_autocomplete_gravado;
+#[cfg(test)]
 mod acervo_busca;
 #[cfg(test)]
 mod tests_anotacoes;
@@ -43,7 +45,7 @@ pub(crate) use anotacoes::{
     ErroLeituraDaAnotacao, REGISTRAR_ANOTACAO, salvar_oferecido, texto_anotacao,
 };
 pub(crate) use destino::{ler_resposta_da_consulta, termo_alargado};
-pub(crate) use erro::ErroEnviar;
+pub(crate) use erro::{ErroEnviar, FalhaDaConsulta};
 pub(crate) use fluxo::enviar_processo_com_membros;
 
 /// Sem POST de escrita na prévia; um POST, nunca repetido.

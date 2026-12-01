@@ -76,6 +76,7 @@ stages = ["pre-push"]
 id = "testes"
 name = "Suite Rust"
 entry = "cargo test --locked --workspace --all-targets"
+verbose = true
 language = "system"
 pass_filenames = false
 always_run = true

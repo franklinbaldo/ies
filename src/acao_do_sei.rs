@@ -50,6 +50,7 @@ acoes_do_sei! {
         AndamentoMarcadorRemover => "andamento_marcador_remover",
         AnotacaoRegistrar => "anotacao_registrar",
         ArvoreVisualizar => "arvore_visualizar",
+        BlocoAssinaturaAlterar => "bloco_assinatura_alterar",
         BlocoAssinaturaCadastrar => "bloco_assinatura_cadastrar",
         BlocoAssinaturaListar => "bloco_assinatura_listar",
         BlocoEscolher => "bloco_escolher",
@@ -128,6 +129,7 @@ acoes_do_sei! {
         ProtocoloRi1023 => "protocolo_RI1023",
         TextoPadraoAutoCompletar => "texto_padrao_auto_completar",
         UnidadeAutoCompletarEnvioProcesso => "unidade_auto_completar_envio_processo",
+        UnidadeAutoCompletarOutras => "unidade_auto_completar_outras",
     }
 }
 
