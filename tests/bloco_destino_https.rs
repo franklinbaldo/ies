@@ -148,11 +148,11 @@ fn despachar(
         {
             ("200 OK", "text/html", cadastro(db, caso))
         }
-        (
-            "POST",
-            "/sei/controlador_ajax.php",
-            [("acao_ajax", "unidade_auto_completar_outras")],
-        ) if corpo == "palavras_pesquisa=DESTINO" => ("200 OK", "text/xml", xml(caso)),
+        ("POST", "/sei/controlador_ajax.php", [("acao_ajax", "unidade_auto_completar_outras")])
+            if corpo == "palavras_pesquisa=DESTINO" =>
+        {
+            ("200 OK", "text/xml", xml(caso))
+        }
         _ => {
             // Sentinela do simulador, não semântica SEI: qualquer requisição
             // inesperada altera estado independente e fica também na trilha.
@@ -227,8 +227,7 @@ fn servir(
             _ => format!("{metodo} acao_invalida"),
         };
         eventos.push(evento.clone());
-        let (status, mime, resposta) =
-            despachar(&db, caso, &metodo, path, &acoes, query, corpo);
+        let (status, mime, resposta) = despachar(&db, caso, &metodo, path, &acoes, query, corpo);
         let (charset, corpo_resposta) = if matches!(caso, Caso::Novo) && mime == "text/xml" {
             (
                 "iso-8859-1",
