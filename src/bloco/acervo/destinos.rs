@@ -74,12 +74,19 @@ fn replay_diagnostico_dos_destinos_de_bloco() {
                 let mime = gravacao::mime(r.interacao);
                 let itens = itens_do_autocomplete_gravado(r.interacao, r.status)
                     .expect("resposta consultiva original recusada pelo leitor");
+                let testemunha = pares_xml_latin1(&corpo, &mime)
+                    .expect("projeção independente do XML original indisponível");
+                assert!(
+                    itens == testemunha,
+                    "pares ordenados divergentes: {instalacao}, passo {}",
+                    r.passo
+                );
                 let ids: BTreeSet<_> = itens.iter().map(|(id, _)| id.as_str()).collect();
                 let repetidos = itens.len() - ids.len();
                 consultas += 1;
                 let _ = writeln!(
                     relatorio,
-                    "POST consultivo passo {}: MIME {mime}, bytes {}, itens {}, IDs repetidos {repetidos}",
+                    "POST consultivo passo {}: MIME {mime}, bytes {}, itens {}, IDs repetidos {repetidos}; pares ordenados iguais",
                     r.passo,
                     corpo.len(),
                     itens.len()
@@ -93,6 +100,74 @@ fn replay_diagnostico_dos_destinos_de_bloco() {
     assert_eq!(contagens.get("pen3"), Some(&2));
     assert_eq!(contagens.get("unb"), Some(&2));
     publicar(&relatorio);
+}
+
+// Projeção testemunha: não usa HtmlServido, RespostaAjax nem o leitor produtivo.
+// Compartilha a tokenização quick-xml, mas decodifica os bytes Latin-1 e os
+// atributos por caminhos distintos. Não é um segundo validador XML geral.
+fn pares_xml_latin1(corpo: &[u8], mime: &str) -> Option<Vec<(String, String)>> {
+    use quick_xml::events::Event;
+    let charset = mime.split(';').skip(1).any(|p| {
+        p.split_once('=').is_some_and(|(k, v)| {
+            k.trim().eq_ignore_ascii_case("charset")
+                && v.trim().trim_matches('"').eq_ignore_ascii_case("iso-8859-1")
+        })
+    });
+    if !charset {
+        return None;
+    }
+    let texto: String = corpo.iter().copied().map(char::from).collect();
+    let mut leitor = quick_xml::Reader::from_str(&texto);
+    let mut pares = Vec::new();
+    loop {
+        match leitor.read_event().ok()? {
+            Event::Start(item) | Event::Empty(item) if item.name().as_ref() == "item" => {
+                let mut id = None;
+                let mut descricao = None;
+                for atributo in item.attributes() {
+                    let atributo = atributo.ok()?;
+                    match atributo.key.as_ref() {
+                        "id" => id = Some(atributo_testemunha(atributo.value.as_ref())?),
+                        "descricao" => {
+                            descricao = Some(atributo_testemunha(atributo.value.as_ref())?);
+                        }
+                        _ => {}
+                    }
+                }
+                pares.push((id?, descricao?));
+            }
+            Event::Eof => return Some(pares),
+            _ => {}
+        }
+    }
+}
+
+fn atributo_testemunha(bruto: impl AsRef<[u8]>) -> Option<String> {
+    let texto = std::str::from_utf8(bruto.as_ref()).ok()?;
+    // XML normaliza espaços literais antes de resolver referências.
+    let normalizado = texto.replace("\r\n", "\n").replace(['\r', '\n', '\t'], " ");
+    Some(html_escape::decode_html_entities(&normalizado).into_owned())
+}
+
+#[test]
+fn testemunha_xml_preserva_pares_ordenados_e_charset() {
+    let corpo = b"<?xml version='1.0' encoding='iso-8859-1'?>\
+        <itens><item descricao='A - \xc1rea &amp; B' id='007'/>\
+        <item id='7' descricao='C - Caf&#233;'></item></itens>";
+    let mime = "text/xml; charset=iso-8859-1";
+    let pares = pares_xml_latin1(corpo, mime).expect("testemunha sintética");
+    assert_eq!(
+        pares,
+        [
+            ("007".to_owned(), "A - Área & B".to_owned()),
+            ("7".to_owned(), "C - Café".to_owned()),
+        ]
+    );
+    assert!(pares_xml_latin1(corpo, "text/xml; charset=utf-8").is_none());
+    assert_eq!(
+        pares_xml_latin1(b"<itens/>", mime),
+        Some(Vec::new())
+    );
 }
 
 #[test]
