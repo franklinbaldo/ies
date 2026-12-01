@@ -34,6 +34,7 @@ fn derivacao_nao_usa_projecao_normalizada_da_lupa() {
         ("Pessoa Sintetica A", "Pessoa+Sintetica+A"),
         ("Pessoa&nbsp;Sintetica A", "Pessoa%A0Sintetica+A"),
         ("Pessoa  Sintetica A", "Pessoa++Sintetica+A"),
+        ("Pessoa\nSintetica A", "Pessoa%0ASintetica+A"),
     ] {
         let variante = html.replace("Pessoa Sintetica A", rotulo);
         let corpo = corpo(&variante);
@@ -86,4 +87,88 @@ fn publica_e_restrita_preservam_controles() {
             .split('&')
             .any(|p| p == "selHipoteseLegal=null")
     );
+}
+
+const CASOS_OBSERVACAO: [(&str, &str, &str); 9] = [
+    ("", "", ""),
+    (
+        "\nObservação sintética",
+        "Observação sintética",
+        "Observa%E7%E3o+sint%E9tica",
+    ),
+    ("\n\nA", "\nA", "%0D%0AA"),
+    ("\nA\nB", "A\nB", "A%0D%0AB"),
+    ("\nA\n", "A\n", "A%0D%0A"),
+    ("\nA\n\nB", "A\n\nB", "A%0D%0A%0D%0AB"),
+    ("\nA%0A&amp;+\né", "A%0A&+\né", "A%250A%26%2B%0D%0A%E9"),
+    ("\nA&#13;B", "A\rB", "A%0D%0AB"),
+    ("\nA&#13;&#10;B", "A\r\nB", "A%0D%0AB"),
+];
+
+fn html_com_observacao(servido: &str) -> String {
+    let html = tela_das_propriedades("00001.000001/2026-01", "10");
+    let ancora = "\nObservação sintética</textarea>";
+    assert_eq!(html.matches(ancora).count(), 1);
+    html.replacen(ancora, &format!("{servido}</textarea>"), 1)
+}
+
+fn observacao_codificada(html: &str) -> String {
+    let derivado = corpo(html);
+    let mut valores = derivado
+        .split('&')
+        .filter_map(|par| par.strip_prefix("txaObservacoes="));
+    let valor = valores.next().expect("txaObservacoes ausente");
+    assert!(valores.next().is_none(), "txaObservacoes repetido");
+    valor.to_owned()
+}
+
+#[test]
+fn observacoes_dom_independentes_do_wire() {
+    for (servido, dominio, _) in CASOS_OBSERVACAO {
+        let html = html_com_observacao(servido);
+        let lidas = ler_propriedades(
+            &HtmlServido::de_teste(&html),
+            "00001.000001/2026-01",
+            "10",
+            FonteDasPropriedades::Alterar,
+        )
+        .unwrap();
+        assert_eq!(lidas.observacoes, dominio, "{servido:?}");
+    }
+}
+
+#[test]
+fn observacoes_wire_controles_sem_lf() {
+    for &(servido, _, wire) in &CASOS_OBSERVACAO[..2] {
+        assert_eq!(
+            observacao_codificada(&html_com_observacao(servido)),
+            wire,
+            "{servido:?}"
+        );
+    }
+}
+
+#[test]
+fn observacoes_wire_preserva_quebras_e_percentual_literal() {
+    let casos = &CASOS_OBSERVACAO[2..];
+    let obtidos: Vec<_> = casos
+        .iter()
+        .map(|(servido, _, _)| observacao_codificada(&html_com_observacao(servido)))
+        .collect();
+    let esperados: Vec<_> = casos.iter().map(|(_, _, wire)| wire.to_string()).collect();
+    assert_eq!(obtidos, esperados);
+}
+
+#[test]
+fn derivacao_preserva_hidden_nao_reescrito() {
+    let html = tela_das_propriedades("00001.000001/2026-01", "10");
+    let ancora = "name=\"hdnContatoObject\" value=\"\"";
+    assert_eq!(html.matches(ancora).count(), 1);
+    let variante = html.replacen(ancora, "name=\"hdnContatoObject\" value=\"A&#10;B\"", 1);
+    let derivado = corpo(&variante);
+    let pares: Vec<_> = derivado
+        .split('&')
+        .filter(|par| par.starts_with("hdnContatoObject="))
+        .collect();
+    assert_eq!(pares, ["hdnContatoObject=A%0AB"]);
 }
