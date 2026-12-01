@@ -299,7 +299,14 @@ fn contar_posts_de_alteracao(pedidos: &[String]) -> usize {
 fn previa_com_assuntos_lexicais_e_noop_nao_gravam() {
     for pedida in [NOVA, ANTERIOR] {
         let (saida, _, pedidos, antes, depois) = executar_em_bancada(
-            &["--json", "processo", "alterar", NUP, "--especificacao", pedida],
+            &[
+                "--json",
+                "processo",
+                "alterar",
+                NUP,
+                "--especificacao",
+                pedida,
+            ],
             false,
             false,
             banco_com_assuntos_lexicais,
@@ -311,30 +318,37 @@ fn previa_com_assuntos_lexicais_e_noop_nao_gravam() {
         assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
         let valor: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
         assert_eq!(valor["numero"], NUP);
+        assert_eq!(valor["id_procedimento"], "91");
+        assert_eq!(valor["especificacao_anterior"], ANTERIOR);
+        assert_eq!(valor["especificacao_pedida"], pedida);
         assert_eq!(valor["alteracao_necessaria"], pedida != ANTERIOR);
+        assert_eq!(valor["alterado"], false);
         assert_eq!(valor["confirmado"], false);
+        assert!(pedidos.iter().any(|p| p == "GET procedimento_alterar 200"));
     }
 }
 
 #[test]
 fn confirmacao_altera_apenas_especificacao_e_rele_nup_pedido() {
-    let (saida, leitura, pedidos, (mut antes, campos), depois) = executar_em_bancada(
-        &[
-            "--json",
-            "processo",
-            "alterar",
-            NUP,
-            "--especificacao",
-            NOVA,
-            "--confirmar",
-        ],
-        true,
-        false,
-        banco_com_assuntos_lexicais,
-        observar_confirmacao,
-    );
+    let (saida, leitura, (pedidos, pedidos_releitura), (mut antes, campos), depois) =
+        executar_em_bancada_com_fases(
+            &[
+                "--json",
+                "processo",
+                "alterar",
+                NUP,
+                "--especificacao",
+                NOVA,
+                "--confirmar",
+            ],
+            true,
+            false,
+            banco_com_assuntos_lexicais,
+            observar_confirmacao,
+            |_, _| {},
+        );
     eprintln!(
-        "exit={:?} antes={antes:?} depois={depois:?} pedidos={pedidos:?} stderr={}",
+        "exit={:?} antes={antes:?} depois={depois:?} pedidos={pedidos:?} releitura={pedidos_releitura:?} stderr={}",
         saida.status.code(),
         String::from_utf8_lossy(&saida.stderr)
     );
@@ -342,8 +356,25 @@ fn confirmacao_altera_apenas_especificacao_e_rele_nup_pedido() {
     assert_eq!(antes.associacoes[0].2, "021");
     assert_eq!(antes.associacoes[1].2, "21");
     assert_eq!(antes.associacoes[2].2, "021");
-    assert_eq!(saida.status.code(), Some(0), "confirmação ainda não habilitada?");
+    assert_eq!(
+        saida.status.code(),
+        Some(0),
+        "confirmação ainda não habilitada?"
+    );
     assert_eq!(contar_posts_de_alteracao(&pedidos), 1);
+    assert_eq!(
+        pedidos
+            .iter()
+            .chain(&pedidos_releitura)
+            .filter(|p| p.starts_with("POST "))
+            .count(),
+        1
+    );
+    assert!(
+        pedidos_releitura
+            .iter()
+            .any(|p| p == "GET procedimento_alterar 200")
+    );
     let post = pedidos
         .iter()
         .position(|p| p.starts_with("POST procedimento_alterar "))
@@ -378,7 +409,11 @@ fn confirmacao_altera_apenas_especificacao_e_rele_nup_pedido() {
     );
     assert_eq!(antes.processos[0].2, ANTERIOR);
     antes.processos[0].2 = NOVA.to_owned();
-    assert_eq!((antes, campos), depois, "somente a especificação pode mudar");
+    assert_eq!(
+        (antes, campos),
+        depois,
+        "somente a especificação pode mudar"
+    );
 }
 
 fn banco_com_divergencia_pos_escrita() -> (Connection, Instalacao) {
@@ -398,7 +433,7 @@ fn banco_com_divergencia_pos_escrita() -> (Connection, Instalacao) {
 
 #[test]
 fn releitura_divergente_nao_confirma_nem_repete_post_de_alteracao() {
-    let (saida, _, pedidos, (antes, campos), (depois, campos_depois)) = executar_em_bancada(
+    let (saida, _, pedidos, (mut antes, campos), depois) = executar_em_bancada(
         &[
             "--json",
             "processo",
@@ -424,9 +459,21 @@ fn releitura_divergente_nao_confirma_nem_repete_post_de_alteracao() {
         1,
         "não basta recusar antes do POST"
     );
-    assert_eq!(depois.processos[0].2, NOVA);
-    assert_eq!(depois.contagens_globais, [2, 2, 1, 3]);
-    assert_eq!(campos, campos_depois);
+    assert_eq!(pedidos.iter().filter(|p| p.starts_with("POST ")).count(), 1);
+    assert_eq!(antes.processos[0].2, ANTERIOR);
+    antes.processos[0].2 = NOVA.to_owned();
+    let removida = antes.associacoes.remove(2);
+    assert_eq!(
+        removida,
+        (
+            "91".to_owned(),
+            2,
+            "021".to_owned(),
+            "000.01 - Assunto de Ensaio".to_owned()
+        )
+    );
+    antes.contagens_globais[3] -= 1;
+    assert_eq!((antes, campos), depois);
     let post = pedidos
         .iter()
         .position(|p| p.starts_with("POST procedimento_alterar "))
