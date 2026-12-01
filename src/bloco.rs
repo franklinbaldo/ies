@@ -248,7 +248,10 @@ fn ler_linhas(
             .filter(|href| menciona_acao(href, AcaoDoSei::BlocoAssinaturaAlterar))
             .map(str::to_owned)
             .collect();
-        links.push(LinksDaLinha { detalhe: href, alteracao });
+        links.push(LinksDaLinha {
+            detalhe: href,
+            alteracao,
+        });
         itens.push(BlocoLido {
             numero,
             tipo,

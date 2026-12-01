@@ -103,9 +103,7 @@ pub(crate) fn url_de_autocomplete(dom: &Documento, prefixo: &str) -> Option<Stri
         }
         let texto = script.texto();
         if texto.contains(prefixo) {
-            urls.extend(
-                urls_declaradas(&texto, inicializar_no_onload, prefixo)?,
-            );
+            urls.extend(urls_declaradas(&texto, inicializar_no_onload, prefixo)?);
         }
     }
     match urls.as_slice() {

@@ -293,7 +293,14 @@ mod tests {
     #[test]
     fn cli_alterar_distingue_origem_e_destino() {
         let cli = Cli::try_parse_from([
-            "ies", "--unidade", "ORIGEM", "bloco", "alterar", "2195", "--para", "DESTINO",
+            "ies",
+            "--unidade",
+            "ORIGEM",
+            "bloco",
+            "alterar",
+            "2195",
+            "--para",
+            "DESTINO",
         ])
         .expect("parsing da prévia");
         assert_eq!(cli.unidade.as_deref(), Some("ORIGEM"));
@@ -310,10 +317,8 @@ mod tests {
 
     #[test]
     fn cli_alterar_exige_destino_mesmo_com_origem() {
-        let erro = Cli::try_parse_from([
-            "ies", "--unidade", "ORIGEM", "bloco", "alterar", "2195",
-        ])
-        .unwrap_err();
+        let erro = Cli::try_parse_from(["ies", "--unidade", "ORIGEM", "bloco", "alterar", "2195"])
+            .unwrap_err();
         assert_eq!(erro.kind(), clap::error::ErrorKind::MissingRequiredArgument);
         assert!(erro.to_string().contains("--para"));
     }
@@ -321,7 +326,14 @@ mod tests {
     #[test]
     fn cli_alterar_nao_aceita_confirmar() {
         let erro = Cli::try_parse_from([
-            "ies", "--unidade", "ORIGEM", "bloco", "alterar", "2195", "--para", "DESTINO",
+            "ies",
+            "--unidade",
+            "ORIGEM",
+            "bloco",
+            "alterar",
+            "2195",
+            "--para",
+            "DESTINO",
             "--confirmar",
         ])
         .unwrap_err();

@@ -46,22 +46,28 @@ struct Previa {
 }
 
 fn chave(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+    s.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
 }
 
 fn escolher(para: &str, itens: &[(String, String)]) -> Result<UnidadeAtual, ErroDestino> {
     let termo = chave(para);
     let mut exatos = itens.iter().filter(|(_, descricao)| {
         chave(descricao) == termo
-            || descricao.split_once(" - ").is_some_and(|(sigla, nome)| {
-                chave(sigla) == termo || chave(nome) == termo
-            })
+            || descricao
+                .split_once(" - ")
+                .is_some_and(|(sigla, nome)| chave(sigla) == termo || chave(nome) == termo)
     });
     let (id, nome) = exatos.next().ok_or(ErroDestino::DestinoNaoOferecido)?;
     if exatos.next().is_some() {
         return Err(ErroDestino::DestinoAmbiguo);
     }
-    Ok(UnidadeAtual { id: id.clone(), nome: nome.clone() })
+    Ok(UnidadeAtual {
+        id: id.clone(),
+        nome: nome.clone(),
+    })
 }
 
 fn projetar(
@@ -97,20 +103,25 @@ fn prever_via<V: EnvioDoControle>(
         sessao.origem(),
         |url, cookie| envio.get(url, cookie),
     )?;
-    let unidade = controle_reconhecido::unidade_do_controle(&controle.html)
-        .map_err(FalhaLeitura::from)?;
+    let unidade =
+        controle_reconhecido::unidade_do_controle(&controle.html).map_err(FalhaLeitura::from)?;
     if unidade_esperada
         .is_some_and(|v| v.split_whitespace().collect::<Vec<_>>().join(" ") != unidade)
     {
         return Err(FalhaLeitura::UnidadeInesperada.into());
     }
     let url_lista = bloco::link_do_menu(
-        &controle.instalacao, &controle.url, &controle.html, TipoBloco::Assinatura,
-    ).map_err(FalhaLeitura::from)?;
+        &controle.instalacao,
+        &controle.url,
+        &controle.html,
+        TipoBloco::Assinatura,
+    )
+    .map_err(FalhaLeitura::from)?;
     let cookie = sessao.cookie().valor()?;
     let html = transporte::decodificar_resposta(envio.get(&url_lista, cookie)?)?;
     let lista = bloco::ler_lista(&html, TipoBloco::Assinatura).map_err(FalhaLeitura::from)?;
-    let url = lista.url_de_alteracao(&controle.instalacao, &url_lista, numero)
+    let url = lista
+        .url_de_alteracao(&controle.instalacao, &url_lista, numero)
         .map_err(FalhaLeitura::from)?;
     let resposta = envio.get(&url, cookie)?;
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
@@ -118,9 +129,17 @@ fn prever_via<V: EnvioDoControle>(
     let html = transporte::decodificar_resposta(resposta)?;
     let atuais = cadastro::ler(&html, numero)?;
     let declarada = ajax::url_publicada(&html).ok_or(ErroDestino::AutocompleteNaoDeclarado)?;
-    let tela = TelaServida { url: &url, html: &html, codificacao };
+    let tela = TelaServida {
+        url: &url,
+        html: &html,
+        codificacao,
+    };
     let consulta = derivar_consulta_ajax(
-        &CONSULTA, &controle.instalacao, &tela, &declarada, &[("palavras_pesquisa", para)],
+        &CONSULTA,
+        &controle.instalacao,
+        &tela,
+        &declarada,
+        &[("palavras_pesquisa", para)],
     )?;
     let itens = ler_resposta_da_consulta(envio.post(consulta, cookie)?)?;
     Ok(projetar(numero, unidade, atuais, escolher(para, &itens)?))
@@ -128,15 +147,29 @@ fn prever_via<V: EnvioDoControle>(
 
 pub(super) fn executar(cli: &Cli, numero: &str, para: &str) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
-    let sessao = ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let previa = prever_via(&sessao, cli.unidade.as_deref(), numero, para, &mut EnvioHttps)?;
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let previa = prever_via(
+        &sessao,
+        cli.unidade.as_deref(),
+        numero,
+        para,
+        &mut EnvioHttps,
+    )?;
     if cli.json {
         println!("{}", serde_json::to_string_pretty(&previa)?);
     } else {
         println!(
             "IES: prévia bloco {} na unidade de origem {:?}: {} (ID {}); {}; nenhuma alteração enviada.",
-            previa.bloco, previa.unidade, previa.destino.nome, previa.destino.id,
-            if previa.ja_associada { "já associada" } else { "acrescentaria" },
+            previa.bloco,
+            previa.unidade,
+            previa.destino.nome,
+            previa.destino.id,
+            if previa.ja_associada {
+                "já associada"
+            } else {
+                "acrescentaria"
+            },
         );
     }
     Ok(())
@@ -152,19 +185,33 @@ mod tests {
         for termo in ["ABC", "área", "ABC - Área"] {
             assert_eq!(escolher(termo, &itens).unwrap().id, "007");
         }
-        assert!(matches!(escolher("AB", &itens), Err(ErroDestino::DestinoNaoOferecido)));
+        assert!(matches!(
+            escolher("AB", &itens),
+            Err(ErroDestino::DestinoNaoOferecido)
+        ));
         let mut dois = itens;
         dois.push(("7".into(), "ABC - Outra".into()));
-        assert!(matches!(escolher("ABC", &dois), Err(ErroDestino::DestinoAmbiguo)));
+        assert!(matches!(
+            escolher("ABC", &dois),
+            Err(ErroDestino::DestinoAmbiguo)
+        ));
     }
 
     #[test]
     fn previa_preserva_rotulo_e_id_lexical() {
-        let atuais = vec![UnidadeAtual { id: "007".into(), nome: "Anterior".into() }];
+        let atuais = vec![UnidadeAtual {
+            id: "007".into(),
+            nome: "Anterior".into(),
+        }];
         for (id, ja, nome) in [("007", true, "Anterior"), ("7", false, "Novo")] {
             let previa = projetar(
-                "10", "ORIGEM".into(), atuais.clone(),
-                UnidadeAtual { id: id.into(), nome: "Novo".into() },
+                "10",
+                "ORIGEM".into(),
+                atuais.clone(),
+                UnidadeAtual {
+                    id: id.into(),
+                    nome: "Novo".into(),
+                },
             );
             assert_eq!(previa.destino.id, id);
             assert_eq!(previa.destino.nome, nome);

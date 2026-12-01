@@ -172,8 +172,7 @@ fn destino_de_bloco_nao_reutiliza_acao_nem_campos_do_envio() {
     assert_eq!(s.corpo(), b"palavras_pesquisa=%C1REA%2FGR");
     assert_eq!(s.referer(), url);
     assert_eq!(
-        derivar_consulta_ajax(&AUTOCOMPLETAR, &instalacao, &tela, &declarada, &campos)
-            .map(|_| ()),
+        derivar_consulta_ajax(&AUTOCOMPLETAR, &instalacao, &tela, &declarada, &campos).map(|_| ()),
         Err(ErroSubmissaoFormulario::AcaoDoFormularioDiferenteDaOperacao)
     );
     for campo in ["id_orgao", "unidade_atual"] {

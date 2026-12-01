@@ -1,7 +1,7 @@
 //! Candidato R332 para src/bloco_cli/destinos/cadastro.rs; não ligado à CLI.
 //! Apenas leitura de controles. A URL AJAX e seu efeito são conferidos à parte.
-use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::formulario_web::localizar_formulario;
+use crate::tela_html::{Elemento, HtmlServido, arvore};
 use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -24,9 +24,9 @@ fn controle<'d>(
     tag: &str,
     tipo: Option<&str>,
 ) -> Result<Elemento<'d>, ErroCadastro> {
-    let mut candidatos = form.descendentes().filter(|no| {
-        no.atributo("name") == Some(nome) || no.atributo("id") == Some(nome)
-    });
+    let mut candidatos = form
+        .descendentes()
+        .filter(|no| no.atributo("name") == Some(nome) || no.atributo("id") == Some(nome));
     let no = candidatos.next().ok_or(ErroCadastro::Forma)?;
     if candidatos.next().is_some()
         || no.nome() != tag
@@ -41,13 +41,9 @@ fn controle<'d>(
 
 /// O select representa a lista inteira, não só as opções selecionadas.
 /// IDs são strings opacas; não converter para número nem usar rótulo como chave.
-pub(super) fn ler(
-    html: &HtmlServido,
-    numero: &str,
-) -> Result<Vec<UnidadeAtual>, ErroCadastro> {
+pub(super) fn ler(html: &HtmlServido, numero: &str) -> Result<Vec<UnidadeAtual>, ErroCadastro> {
     let dom = arvore(html);
-    let form = localizar_formulario(&dom, "frmBlocoCadastro")
-        .map_err(|_| ErroCadastro::Forma)?;
+    let form = localizar_formulario(&dom, "frmBlocoCadastro").map_err(|_| ErroCadastro::Forma)?;
     let id = controle(form, "hdnIdBloco", "input", Some("hidden"))?
         .atributo("value")
         .ok_or(ErroCadastro::Identidade)?;
@@ -95,15 +91,28 @@ mod tests {
     #[test]
     fn destinos_preservam_id_lexical_entidades_e_ordem() {
         let atuais = ler(&HtmlServido::de_teste(BASE), "0479").unwrap();
-        assert_eq!(atuais, vec![
-            UnidadeAtual { id: "007".into(), nome: "A & B".into() },
-            UnidadeAtual { id: "7".into(), nome: "Outro".into() },
-        ]);
+        assert_eq!(
+            atuais,
+            vec![
+                UnidadeAtual {
+                    id: "007".into(),
+                    nome: "A & B".into()
+                },
+                UnidadeAtual {
+                    id: "7".into(),
+                    nome: "Outro".into()
+                },
+            ]
+        );
         let vazio = BASE.replace(
             r#"<option value="007">A &amp; B</option><option value="7">Outro</option>"#,
             "",
         );
-        assert!(ler(&HtmlServido::de_teste(&vazio), "0479").unwrap().is_empty());
+        assert!(
+            ler(&HtmlServido::de_teste(&vazio), "0479")
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -138,15 +147,27 @@ mod tests {
         let casos = [
             BASE.replace("0479", "479"),
             BASE.replace(r#"name="selUnidades""#, r#"name="outro""#),
-            BASE.replace("</select>", r#"</select><select name="selUnidades"></select>"#),
+            BASE.replace(
+                "</select>",
+                r#"</select><select name="selUnidades"></select>"#,
+            ),
             BASE.replace(r#"value="7""#, r#"value="007""#),
             BASE.replace(r#"value="007""#, ""),
             BASE.replace("A &amp; B", " "),
             BASE.replace(r#"name="hdnIdBloco""#, r#"name="hdnIdBloco" disabled"#),
-            BASE.replace(r#"<input type="hidden" name="hdnIdBloco" value="0479">"#, "")
-                .replace("</form>", r#"</form><input type="hidden" name="hdnIdBloco" value="0479">"#),
+            BASE.replace(
+                r#"<input type="hidden" name="hdnIdBloco" value="0479">"#,
+                "",
+            )
+            .replace(
+                "</form>",
+                r#"</form><input type="hidden" name="hdnIdBloco" value="0479">"#,
+            ),
             BASE.replace("</form>", r#"<input id="hdnIdUnidade"></form>"#),
-            BASE.replace(r#"type="text" name="txtUnidade""#, r#"type="hidden" name="txtUnidade""#),
+            BASE.replace(
+                r#"type="text" name="txtUnidade""#,
+                r#"type="hidden" name="txtUnidade""#,
+            ),
         ];
         for caso in casos {
             assert!(ler(&HtmlServido::de_teste(&caso), "0479").is_err());

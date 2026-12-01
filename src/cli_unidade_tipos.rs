@@ -1,5 +1,7 @@
 //! Argumentos de `ies unidade`, separados de `main.rs`.
-use crate::{cli_unidade_aux, nivel_de_detalhe, unidade_retornos, unidade_retornos_web, unidade_trocar_cli};
+use crate::{
+    cli_unidade_aux, nivel_de_detalhe, unidade_retornos, unidade_retornos_web, unidade_trocar_cli,
+};
 use clap::{Args, Subcommand};
 use std::path::PathBuf;
 
@@ -91,4 +93,3 @@ pub(crate) struct ListaDaUnidade {
     )]
     pub(crate) pagina: Option<u32>,
 }
-

@@ -51,4 +51,3 @@ pub(crate) enum BlocoAcao {
         confirmar: bool,
     },
 }
-

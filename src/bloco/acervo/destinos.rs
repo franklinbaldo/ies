@@ -149,8 +149,14 @@ fn relatar_charset_original(instalacao: &str, json: &serde_json::Value) {
     println!(
         "{instalacao} charset GET 200: total {}; nenhum {}; só produção {}; só replay {}; ambos {};          projeção entre ambos: nenhuma {}; só produção {}; só replay {}; ambas {};          IDs iguais {ids_iguais}; pares iguais {pares_iguais}",
         aceitacao.iter().sum::<usize>(),
-        aceitacao[0], aceitacao[1], aceitacao[2], aceitacao[3],
-        projecao[0], projecao[1], projecao[2], projecao[3],
+        aceitacao[0],
+        aceitacao[1],
+        aceitacao[2],
+        aceitacao[3],
+        projecao[0],
+        projecao[1],
+        projecao[2],
+        projecao[3],
     );
 }
 
