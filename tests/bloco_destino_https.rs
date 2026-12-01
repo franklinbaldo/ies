@@ -57,21 +57,27 @@ enum Caso {
 }
 
 fn controle() -> String {
-    format!("<html><a id='lnkInfraUnidade'>ORIGEM</a><input id='hdnTipoVisualizacao' value='R'>\
+    format!(
+        "<html><a id='lnkInfraUnidade'>ORIGEM</a><input id='hdnTipoVisualizacao' value='R'>\
         <table id='tblProcessosRecebidos'><caption>0 registros:</caption></table>\
         <table id='tblProcessosGerados'><caption>0 registros:</caption></table>\
-        <a href='controlador.php?acao=bloco_assinatura_listar&amp;infra_hash={HASH}'>Blocos</a></html>")
+        <a href='controlador.php?acao=bloco_assinatura_listar&amp;infra_hash={HASH}'>Blocos</a></html>"
+    )
 }
 fn lista(caso: Caso) -> String {
     let alterar = if matches!(caso, Caso::SemLink) {
         String::new()
     } else {
-        format!("<a href='controlador.php?acao=bloco_assinatura_alterar&amp;id_bloco=2195&amp;infra_hash={HASH}'>Alterar</a>")
+        format!(
+            "<a href='controlador.php?acao=bloco_assinatura_alterar&amp;id_bloco=2195&amp;infra_hash={HASH}'>Alterar</a>"
+        )
     };
-    format!("<form id='frmBlocoLista'><table id='tblBlocos'><caption>Lista (1 registros):</caption>\
+    format!(
+        "<form id='frmBlocoLista'><table id='tblBlocos'><caption>Lista (1 registros):</caption>\
         <tr><th></th><th>Número</th><th>Estado</th><th>Descrição</th></tr>\
         <tr><td>{alterar}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco=2195&amp;infra_hash={HASH}'>2195</a></td>\
-        <td>Gerado</td><td>Treinamento</td></tr></table></form>")
+        <td>Gerado</td><td>Treinamento</td></tr></table></form>"
+    )
 }
 fn cadastro(db: &Connection, caso: Caso) -> String {
     let mut opcoes = String::new();
@@ -88,19 +94,25 @@ fn cadastro(db: &Connection, caso: Caso) -> String {
     let script = if matches!(caso, Caso::SemDeclaracao) {
         String::new()
     } else {
-        format!("<script>objAutoCompletarUnidade = new infraAjaxAutoCompletar('hdnIdUnidade','txtUnidade','controlador_ajax.php?acao_ajax=unidade_auto_completar_outras&infra_hash={HASH}');</script>")
+        format!(
+            "<script>objAutoCompletarUnidade = new infraAjaxAutoCompletar('hdnIdUnidade','txtUnidade','controlador_ajax.php?acao_ajax=unidade_auto_completar_outras&infra_hash={HASH}');</script>"
+        )
     };
-    format!("<html><body><form id='frmBlocoCadastro' method='post'>\
+    format!(
+        "<html><body><form id='frmBlocoCadastro' method='post'>\
         <input type='hidden' name='hdnIdBloco' value='{id}'>\
         <input type='text' name='txtUnidade' id='txtUnidade'>\
         <input type='hidden' name='hdnIdUnidade' id='hdnIdUnidade'>\
-        <select name='selUnidades'>{opcoes}</select></form>{script}</body></html>")
+        <select name='selUnidades'>{opcoes}</select></form>{script}</body></html>"
+    )
 }
 fn xml(caso: Caso) -> String {
     let itens = match caso {
         Caso::Noop => r#"<item id="007" descricao="DESTINO - Nome novo"/>"#,
         Caso::Ausente => r#"<item id="7" descricao="DESTINOS - Outro"/>"#,
-        Caso::Ambiguo => r#"<item id="7" descricao="DESTINO - Um"/><item id="8" descricao="DESTINO - Dois"/>"#,
+        Caso::Ambiguo => {
+            r#"<item id="7" descricao="DESTINO - Um"/><item id="8" descricao="DESTINO - Dois"/>"#
+        }
         _ => r#"<item id="7" descricao="DESTINO - Área &amp; B"/>"#,
     };
     format!("<itens>{itens}</itens>")
@@ -196,7 +208,11 @@ fn servir(
                     [],
                 )
                 .unwrap();
-                ("400 Bad Request", "text/html", "Unexpected request".to_owned())
+                (
+                    "400 Bad Request",
+                    "text/html",
+                    "Unexpected request".to_owned(),
+                )
             }
         };
         let (charset, corpo_resposta) = if matches!(caso, Caso::Novo) && mime == "text/xml" {

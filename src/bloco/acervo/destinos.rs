@@ -110,7 +110,9 @@ fn pares_xml_latin1(corpo: &[u8], mime: &str) -> Option<Vec<(String, String)>> {
     let charset = mime.split(';').skip(1).any(|p| {
         p.split_once('=').is_some_and(|(k, v)| {
             k.trim().eq_ignore_ascii_case("charset")
-                && v.trim().trim_matches('"').eq_ignore_ascii_case("iso-8859-1")
+                && v.trim()
+                    .trim_matches('"')
+                    .eq_ignore_ascii_case("iso-8859-1")
         })
     });
     if !charset {
