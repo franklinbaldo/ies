@@ -38,7 +38,11 @@ Conservar a CLI exclusivamente Web, sem REST/SOAP, nem URL/hashes adivinhados.
   apropriado entre **interno** e **reunião**, consultando as listas tipadas
   publicadas pela unidade ([`ies bloco listar --tipo`](bloco-listar.md)).
   Se ambos os tipos oferecerem o mesmo número sem desambiguação observável,
-  recusar sem escrita. `NUP` é identificado por abertura independente.
+  recusar sem escrita. O NUP textual exato no detalhe tipado do bloco
+  comprova o pertencimento; nesse caso não abrir a árvore nem consultar a
+  oferta ou a lupa, e não inferir acessibilidade fora do bloco. Se o alvo
+  estiver comprovadamente ausente, a prévia exige abertura independente e
+  confronto do NUP.
   Bloco de assinatura não aceita `--processo`; interno/reunião não
   aceita `--documento`. Não inventar a categoria do bloco pelo número.
 - O número de bloco não encontrado na **página observada** é
@@ -47,14 +51,18 @@ Conservar a CLI exclusivamente Web, sem REST/SOAP, nem URL/hashes adivinhados.
 
 ## Prévia e idempotência
 
-Sem `--confirmar`, a CLI lê bloco, identidade do alvo, pertencimento
-antes da operação e ação oferecida. Informa `tipo_bloco`,
+Sem `--confirmar`, a CLI lê bloco, identidade do alvo e pertencimento
+antes da operação; quando há inclusão a prever, confere a ação oferecida.
+Informa `tipo_bloco`,
 `alvo`, `presente_antes` e a necessidade de inclusão, sem gravar.
 O item já comprovadamente presente tem resultado idempotente
-`alterado:false`, mesmo com `--confirmar`, sem POST/GET mutador.
+`alterado:false`, mesmo com `--confirmar`, sem POST/GET mutador de
+negócio. Para processo já presente, a leitura do detalhe basta; a
+revalidação de sessão não equivale a escrita processual.
 Quando o detalhe do bloco não é completo e não contém o alvo, o pertencimento
 não é verificável: a prévia e a confirmação falham com
-`DetalheIncompletoSemDocumento` (saída 1), sem escrita. Ausência
+`DetalheIncompletoSemDocumento` (documento) ou
+`PertencimentoNaoComprovado` (processo), saída 1, sem escrita. Ausência
 não é afirmada a partir de lista parcial.
 
 A leitura `ies bloco N` é ampliada na mesma fatia de prévia
@@ -69,9 +77,9 @@ instalação real. Não usar HTML inventado como evidência externa.
 
 ## Confirmação e prova causal
 
-Com `--confirmar`, conferir novamente o alvo, o tipo, a oferta da ação
-e os controles da tela fresca; derivar a submissão estritamente do
-formulário servido, preservando ocultos recebidos e recusando campos
+Com `--confirmar`, quando houver inclusão a realizar, conferir novamente
+o alvo, o tipo, a oferta da ação e os controles da tela fresca; derivar a
+submissão estritamente do formulário servido, preservando ocultos recebidos e recusando campos
 editáveis não observados. Efetuar **uma** escrita oferecida e **nenhum
 retry**. Não seguir redirecionamentos automaticamente. A aceitação HTTP
 sem releitura não certifica a inclusão.
@@ -113,7 +121,9 @@ repete o pertencimento lido antes. Com inclusão comprovada, `confirmado:true`,
 `alterado:true`, `presente_depois:true` (releitura independente).
 Se já presente, `alterado:false` e nenhuma nova escrita. `confirmado`
 representa a solicitação do usuário; não é prova autônoma de efeito.
-Na prévia, apresentar que a confirmação é necessária.
+Na prévia documental de alvo ausente, apresentar que a confirmação é
+necessária. Para processo ausente, a confirmação nova continua indisponível;
+para alvo já presente, não há inclusão a confirmar.
 
 Causas observáveis são erros tipados preservados até a
 fronteira (ADR 0005), sem catálogo/subcódigo novo: alvo ambiguamente
@@ -162,8 +172,10 @@ da requisição POST não faz parte da captura.
 
 ## Produção (20/11/2026)
 
-Esta escrita foi aprovada no ensaio das sete instalações de treinamento
-([relatório](../../docs/validacao-live/2026-11-20-promocao-7-instalacoes.md))
-e `--confirmar` grava também em produção. Esta seção prevalece sobre as
-menções anteriores a "somente em treinamento". Prévia, POST único, releitura
-e ausência de retry continuam obrigatórios.
+A escrita `bloco incluir --documento` foi promovida no ensaio de treinamento
+([relatório](../../docs/validacao-live/2026-11-20-promocao-7-instalacoes.md)):
+seis PASS e um NOT_RUN (PEN4 sem bloco de assinatura). A confirmação
+documental grava também em produção; esta promoção não se estende a
+`--processo`. A confirmação processual de alvo presente é somente um
+no-op; a inclusão de alvo ausente permanece indisponível. Prévia, POST
+único, releitura e ausência de retry continuam obrigatórios para a escrita.

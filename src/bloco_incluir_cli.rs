@@ -143,19 +143,19 @@ fn incluir_processo(
     }
     let desfecho = desfecho_sem_escrita(&detalhe, &nup, confirmar)?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
-    let (aberto, acoes) = abrir_para_escrever(
-        &sessao,
-        &leitura(&nup, cli.unidade.as_deref(), false),
-        &indice,
-        &mut rede,
-    )?;
-    if aberto.arvore.processo.nup != nup.as_str() {
-        return Err(ErroInclusaoProcessual::IdentidadeDoProcessoDivergente.into());
-    }
-    if !desfecho.presente_antes()
-        && !crate::arvore_processo::ler_oferta_de_bloco(&acoes.html_da_arvore)?
-    {
-        return Err(ErroInclusaoProcessual::AcaoNaoOferecidaNaBarra.into());
+    if !desfecho.presente_antes() {
+        let (aberto, acoes) = abrir_para_escrever(
+            &sessao,
+            &leitura(&nup, cli.unidade.as_deref(), false),
+            &indice,
+            &mut rede,
+        )?;
+        if aberto.arvore.processo.nup != nup.as_str() {
+            return Err(ErroInclusaoProcessual::IdentidadeDoProcessoDivergente.into());
+        }
+        if !crate::arvore_processo::ler_oferta_de_bloco(&acoes.html_da_arvore)? {
+            return Err(ErroInclusaoProcessual::AcaoNaoOferecidaNaBarra.into());
+        }
     }
     if cli.json {
         let mut valor = json!({
