@@ -1,0 +1,258 @@
+//! Derivação exclusivamente sintética da inclusão de processo ausente.
+//! A forma do formulário é hipótese do Todos, não corpo POST capturado no PEN1.
+use crate::acao_do_sei::AcaoDoSei;
+use crate::arvore_processo::{conferir_endereco_relativo, tela_do_no_da_raiz};
+use crate::bloco::TipoBloco;
+use crate::bloco_cli::{Leitura, ler_tipado_via};
+use crate::bloco_detalhe::BlocoDetalhado;
+use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::formulario_web::{
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
+    consulta_do_controlador, derivar_submissao_com_action, enviar_submissao_via,
+};
+use crate::instalacao::Instalacao;
+use crate::pagina_do_controle::codificacao_da_tela;
+use crate::processo::NumeroProcesso;
+use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
+use crate::processo_obter::EnvioDoProcesso;
+use crate::tela_html::HtmlServido;
+use crate::transporte::sessao::ReferenciasDaSessao;
+use crate::visao_do_controle::EnvioDoControle as _;
+
+pub(super) fn origem_sintetica(origem: &str) -> bool {
+    Instalacao::interpretar(origem)
+        .is_some_and(|i| i.url_base() == "https://sei.test/sei")
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("{self:?}")]
+pub(super) enum Erro {
+    OrigemNaoSintetica,
+    TelaDoNoNaoOferecida,
+    Tela(#[from] FalhaDaTela),
+    FormularioForaDaFormaSintetica,
+    DestinoNaoOferecido,
+    CharsetNaoSuportado,
+    Formulario(#[from] crate::formulario_web::ErroSubmissaoFormulario),
+    #[error("NaoConfirmado: a inclusão processual não foi comprovada; consulte o bloco antes de decidir nova operação")]
+    NaoConfirmado,
+}
+
+const LUPA: &str = "objLupaBloco = new infraLupaText('txtBloco','hdnIdBloco','";
+const ACTION: &str = "document.getElementById('frmVisualizar').action = '";
+
+/// Extrai as duas declarações inline da hipótese sintética, sem executar JS.
+/// Comentários, strings, declarações repetidas e scripts externos não autorizam.
+fn enderecos(html: &HtmlServido) -> Result<(String, String), Erro> {
+    let dom = crate::tela_html::arvore(html);
+    let mut lupas = Vec::new();
+    let mut actions = Vec::new();
+    for script in dom.elementos("script") {
+        if script.presente("src")
+            || script.atributo("type").is_some_and(|t| t != "text/javascript")
+        {
+            continue;
+        }
+        let texto = script.texto();
+        if !texto.contains(LUPA) && !texto.contains(ACTION) {
+            continue;
+        }
+        crate::tela_html::javascript::visitar_codigo(&texto, |i, c, profundidade, _| {
+            if !matches!(c, 'o' | 'd') || !texto.get(..i)?.rsplit('\n').next()?.trim().is_empty() {
+                return Some(());
+            }
+            let linha = texto.get(i..)?.lines().next()?.trim_end();
+            if profundidade == 0 {
+                if let Some(url) = linha.strip_prefix(LUPA).and_then(|v| v.strip_suffix("');")) {
+                    lupas.push(url.to_owned());
+                }
+            } else if profundidade == 1 {
+                if let Some(url) = linha.strip_prefix(ACTION).and_then(|v| v.strip_suffix("';")) {
+                    actions.push(url.to_owned());
+                }
+            }
+            Some(())
+        })
+        .ok_or(Erro::FormularioForaDaFormaSintetica)?;
+    }
+    match (lupas.as_slice(), actions.as_slice()) {
+        ([lupa], [action]) => Ok((lupa.clone(), action.clone())),
+        _ => Err(Erro::FormularioForaDaFormaSintetica),
+    }
+}
+
+/// A mesma linha deve publicar número, tipo e controle de seleção.
+fn conferir_lupa(html: &HtmlServido, bloco: &BlocoDetalhado) -> Result<(), Erro> {
+    let dom = crate::tela_html::arvore(html);
+    let tabelas: Vec<_> = dom.com_id("tblBlocos").collect();
+    let [tabela] = tabelas.as_slice() else {
+        return Err(Erro::DestinoNaoOferecido);
+    };
+    if tabela.nome() != "table" {
+        return Err(Erro::DestinoNaoOferecido);
+    }
+    let tipo = match bloco.tipo {
+        TipoBloco::Interno => "Interno",
+        TipoBloco::Reuniao => "Reunião",
+        TipoBloco::Assinatura => return Err(Erro::DestinoNaoOferecido),
+    };
+    let mut achados = 0;
+    for linha in tabela.elementos("tr") {
+        let celulas: Vec<_> = linha.filhos().filter(|c| c.nome() == "td").collect();
+        let controles: Vec<_> = linha
+            .elementos("input")
+            .filter(|c| c.atributo("name") == Some("rdoBloco"))
+            .collect();
+        let numero_lido = celulas.get(1).map(|c| c.texto().trim().to_owned());
+        if numero_lido.as_deref() != Some(bloco.numero.as_str())
+            && !controles.iter().any(|c| c.atributo("value") == Some(bloco.numero.as_str()))
+        {
+            continue;
+        }
+        let [controle] = controles.as_slice() else {
+            return Err(Erro::DestinoNaoOferecido);
+        };
+        if numero_lido.as_deref() != Some(bloco.numero.as_str())
+            || celulas.get(2).is_none_or(|c| c.texto().trim() != tipo)
+            || controle.atributo("type") != Some("radio")
+            || controle.atributo("value") != Some(bloco.numero.as_str())
+        {
+            return Err(Erro::DestinoNaoOferecido);
+        }
+        achados += 1;
+    }
+    if achados == 1 {
+        Ok(())
+    } else {
+        Err(Erro::DestinoNaoOferecido)
+    }
+}
+
+const INCLUIR_PROCESSO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: AcaoDoSei::RelBlocoProtocoloCadastrar,
+    formulario: "frmVisualizar",
+    envio: EnvioDoFormulario::SubmitPorScript,
+    campos_ocultos_exigidos: &["hdnIdBloco"],
+    campos_ocultos_reescritos: &["hdnIdBloco"],
+    campos_usuario: &["txtBloco"],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::ProcessoIncluidoNoBloco,
+    },
+};
+
+pub(super) struct Destino<'a> {
+    pub(super) bloco: &'a BlocoDetalhado,
+    pub(super) unidade: &'a str,
+    pub(super) nup: &'a NumeroProcesso,
+}
+
+/// Confirma apenas na bancada. O POST é consumido uma vez; mesmo se o
+/// transporte falhar, a releitura não transforma uma aceitação ausente em sucesso.
+pub(super) fn confirmar<V: EnvioDoProcesso>(
+    referencias: &ReferenciasDaSessao,
+    destino: &Destino<'_>,
+    id: &str,
+    arvore: &HtmlServido,
+    cookie: &str,
+    rede: &mut Contador<'_, V>,
+) -> Result<(), Erro> {
+    let instalacao = Instalacao::interpretar(referencias.origem())
+        .filter(|i| i.url_base() == "https://sei.test/sei")
+        .ok_or(Erro::OrigemNaoSintetica)?;
+    let no = tela_do_no_da_raiz(&instalacao, arvore, id).ok_or(Erro::TelaDoNoNaoOferecida)?;
+    let (html, mime) = obter_tela(rede, cookie, no.as_str())?;
+    let (lupa, action) = enderecos(&html)?;
+    let url_lupa = conferir_endereco_relativo(
+        &instalacao, &lupa, AcaoDoSei::BlocoSelecionarProcesso, id,
+    )
+    .map_err(|_| Erro::FormularioForaDaFormaSintetica)?;
+    conferir_endereco_relativo(
+        &instalacao, &action, AcaoDoSei::RelBlocoProtocoloCadastrar, id,
+    )
+    .map_err(|_| Erro::FormularioForaDaFormaSintetica)?;
+    let (ofertas, _) = obter_tela(rede, cookie, &url_lupa)?;
+    conferir_lupa(&ofertas, destino.bloco)?;
+    let tela = TelaServida {
+        url: no.as_str(),
+        html: &html,
+        codificacao: codificacao_da_tela(&mime).ok_or(Erro::CharsetNaoSuportado)?,
+    };
+    let numero = destino.bloco.numero.as_str();
+    let submissao = derivar_submissao_com_action(
+        &INCLUIR_PROCESSO,
+        &instalacao,
+        &tela,
+        Some(destino.unidade),
+        &[("txtBloco", numero), ("hdnIdBloco", numero)],
+        Some(&action),
+    )?;
+    let resposta = enviar_submissao_via(submissao, referencias.cookie(), |s, c| rede.post(s, c));
+    let aceita = matches!(
+        resposta,
+        Ok(RespostaDoEnvio::Redirecionamento(r))
+            if aceite_302(r.localizacao(), r.url_do_envio(), id, numero)
+    );
+    let relido = ler_tipado_via(
+        referencias, Some(destino.unidade), destino.bloco.tipo, Some(numero), None, rede,
+    );
+    let conferido = matches!(
+        relido,
+        Ok(crate::bloco_cli::Lido { unidade, leitura: Leitura::Detalhe(depois), .. })
+            if unidade == destino.unidade && depois.numero == numero
+                && depois.tipo == destino.bloco.tipo
+                && depois.itens.iter().any(|i| i.processo == destino.nup.as_str())
+    );
+    if aceita && conferido {
+        Ok(())
+    } else {
+        Err(Erro::NaoConfirmado)
+    }
+}
+
+fn aceite_302(location: Option<&str>, envio: &str, id: &str, bloco: &str) -> bool {
+    let Some(q) = location.and_then(|l| consulta_do_controlador(l, envio)) else {
+        return false;
+    };
+    ConsultaDoControlador::ler(q).is_ok_and(|q| {
+        q.acao() == Ok("arvore_visualizar")
+            && q.unico("id_procedimento") == Ok(id)
+            && q.unico("id_bloco") == Ok(bloco)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn origem_exclusiva_nao_herda_treinamento() {
+        assert!(origem_sintetica("https://sei.test/sei"));
+        for origem in [
+            "https://sei.treinamento.unb.br/sei",
+            "https://sei.test.exemplo/sei",
+            "https://sei.test/outro",
+            "https://sei.test:443/sei",
+            "http://sei.test/sei",
+        ] {
+            assert!(!origem_sintetica(origem));
+        }
+    }
+
+    #[test]
+    fn aceite_exige_as_duas_identidades() {
+        let envio = "https://sei.test/sei/controlador.php?acao=rel_bloco_protocolo_cadastrar";
+        for (loc, esperado) in [
+            ("controlador.php?acao=arvore_visualizar&id_procedimento=7&id_bloco=31", true),
+            ("controlador.php?acao=arvore_visualizar&id_procedimento=8&id_bloco=31", false),
+            ("controlador.php?acao=arvore_visualizar&id_procedimento=7&id_bloco=32", false),
+            ("controlador.php?acao=arvore_visualizar&id_procedimento=7&id_bloco=31&id_bloco=32", false),
+            ("https://outro.test/sei/controlador.php?acao=arvore_visualizar&id_procedimento=7&id_bloco=31", false),
+        ] {
+            assert_eq!(aceite_302(Some(loc), envio, "7", "31"), esperado);
+        }
+        assert!(!aceite_302(None, envio, "7", "31"));
+    }
+}
