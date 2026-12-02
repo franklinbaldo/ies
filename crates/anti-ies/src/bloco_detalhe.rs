@@ -94,3 +94,124 @@ pub(crate) fn responder(
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
+
+
+// Hipótese sintética do Todos e dos cards PEN1: o corpo POST não foi capturado.
+fn processo_aberto(
+    alvo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+) -> Result<iesei::processos::ProcessoSimulado, Estado> {
+    if instalacao.url_base() != "https://sei.test/sei" {
+        return Err(Estado::AcessoNegado);
+    }
+    let id = parametro_unico(alvo, "id_procedimento")
+        .filter(|id| id.bytes().all(|b| b.is_ascii_digit()))
+        .ok_or(Estado::RequisicaoInvalida)?;
+    let processo = iesei::processos::ler(banco, instalacao, cenario, id)
+        .map_err(|_| Estado::DadosInsuficientes)?
+        .ok_or(Estado::DadosInsuficientes)?;
+    let unidade = crate::processo_envio::unidade_da_sessao(banco, instalacao, cenario, &processo)?;
+    if !processo.aberto_em.contains(&unidade) {
+        return Err(Estado::AcessoNegado);
+    }
+    Ok(processo)
+}
+
+fn ofertas_processuais(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+) -> Result<Vec<(Tipo, blocos::Linha)>, Estado> {
+    let mut ofertas = Vec::new();
+    for tipo in [Tipo::Interno, Tipo::Reuniao] {
+        let pagina = blocos::ler(banco, instalacao, cenario, tipo)
+            .map_err(|_| Estado::DadosInsuficientes)?
+            .ok_or(Estado::DadosInsuficientes)?;
+        ofertas.extend(
+            pagina
+                .linhas
+                .into_iter()
+                .filter(|linha| linha.estado == "Gerado")
+                .map(|linha| (tipo, linha)),
+        );
+    }
+    Ok(ofertas)
+}
+
+fn lupa_processual(ofertas: &[(Tipo, blocos::Linha)]) -> Resposta {
+    let mut html = String::from(
+        "<html><body><table id='tblBlocos'><tr><th></th><th>Número</th><th>Tipo</th><th>Grupo</th><th>Descrição</th></tr>",
+    );
+    for (tipo, linha) in ofertas {
+        let rotulo = if *tipo == Tipo::Interno { "Interno" } else { "Reunião" };
+        write!(
+            html,
+            "<tr><td><input type='radio' name='rdoBloco' value='{}'></td><td>{}</td><td>{rotulo}</td><td></td><td>{}</td></tr>",
+            escapar(&linha.numero),
+            escapar(&linha.numero),
+            escapar(&linha.descricao)
+        )
+        .expect("escrever em String");
+    }
+    html.push_str("</table></body></html>");
+    Resposta::html(html)
+}
+
+/// Lupa e cadastro processuais, apenas na bancada reservada.
+/// O cadastro deriva a identidade e o tipo do estado, não de um tipo enviado.
+pub(crate) fn responder_inclusao_processual(
+    metodo: &str,
+    alvo: &str,
+    corpo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+) -> Resposta {
+    let acao = parametro_unico(alvo, "acao");
+    match (acao, metodo) {
+        (Some("bloco_selecionar_processo"), "GET")
+        | (Some("rel_bloco_protocolo_cadastrar"), "POST") => {}
+        _ => return Resposta::nova(Estado::MetodoNaoPermitido),
+    }
+    let processo = match processo_aberto(alvo, banco, instalacao, cenario) {
+        Ok(processo) => processo,
+        Err(estado) => return Resposta::nova(estado),
+    };
+    let ofertas = match ofertas_processuais(banco, instalacao, cenario) {
+        Ok(ofertas) => ofertas,
+        Err(estado) => return Resposta::nova(estado),
+    };
+    if metodo == "GET" {
+        return lupa_processual(&ofertas);
+    }
+    let campo = |nome| crate::documentos::campo_formulario_unico(corpo, nome);
+    let (Some(numero), Some(texto)) = (campo("hdnIdBloco"), campo("txtBloco")) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    if numero.is_empty()
+        || !numero.bytes().all(|b| b.is_ascii_digit())
+        || texto != numero
+    {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    let encontrados: Vec<_> = ofertas
+        .iter()
+        .filter(|(_, linha)| linha.numero == numero)
+        .collect();
+    let [(tipo, _)] = encontrados.as_slice() else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    match bloco_detalhe::incluir_processo(
+        banco, instalacao, cenario, *tipo, &numero, &processo.numero,
+    ) {
+        Ok(true) => Resposta::redirecionar(format!(
+            "controlador.php?acao=arvore_visualizar&id_procedimento={}&id_bloco={numero}&infra_hash={}",
+            processo.id,
+            crate::protocolo_sintetico::INFRA_HASH
+        )),
+        Ok(false) => Resposta::nova(Estado::RequisicaoInvalida),
+        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
