@@ -338,9 +338,26 @@ fn detalhe_parcial_so_comprova_pertencimento_quando_contem_nup_exato() {
 }
 
 #[test]
-fn confirmar_processo_ausente_recusa_antes_de_abrir_o_processo() {
+fn confirmar_processo_ausente_em_bloco_nao_gerado_recusa_antes_de_abrir() {
     let pasta = Pasta::nova();
     preparar(&pasta);
+    let (mut banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
+    blocos::guardar(
+        &mut banco,
+        &instalacao,
+        CENARIO,
+        &Pagina {
+            tipo: Tipo::Interno,
+            total: 1,
+            faixa: Some((1, 1)),
+            linhas: vec![LinhaBloco {
+                numero: BLOCO_INTERNO.into(),
+                estado: "Concluído".into(),
+                descricao: "Bloco não gerado".into(),
+            }],
+        },
+    )
+    .unwrap();
     let (saida, pedidos) = executar_sem_mutacao(
         &pasta,
         &[
@@ -356,7 +373,7 @@ fn confirmar_processo_ausente_recusa_antes_de_abrir_o_processo() {
     );
     assert_eq!(saida.status.code(), Some(1));
     assert!(
-        String::from_utf8_lossy(&saida.stderr).contains("inclusão de um processo ausente"),
+        String::from_utf8_lossy(&saida.stderr).contains("BlocoNaoGerado"),
         "{saida:?}",
     );
     assert!(
