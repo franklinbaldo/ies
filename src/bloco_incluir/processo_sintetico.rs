@@ -283,13 +283,13 @@ mod tests {
 
     #[test]
     fn action_precisa_pertencer_ao_callback_da_lupa() {
-        let script = r#"<script>
+        let script = r"<script>
 objLupaBloco = new infraLupaText('txtBloco','hdnIdBloco','lupa');
 objLupaBloco.finalizarSelecao = function(){
     document.getElementById('frmVisualizar').action = 'cadastro';
     document.getElementById('frmVisualizar').submit();
 }
-</script>"#;
+</script>";
         assert_eq!(
             enderecos(&HtmlServido::de_teste(script)).unwrap(),
             ("lupa".into(), "cadastro".into())

@@ -168,7 +168,10 @@ No PEN1, a captura de bloco interno registra a seleção oferecida pela
 árvore, o POST `rel_bloco_protocolo_cadastrar` e o 302 para a árvore.
 O detalhe do mesmo bloco passa de vazio a uma linha com o NUP.
 O replay do leitor verifica esses dois estados do detalhe. O corpo
-da requisição POST não faz parte da captura.
+da requisição POST não faz parte da captura. Os 302 históricos de inclusão
+processual são observações contabilizadas separadamente no gate do acervo,
+não aceites certificados pelo predicado sintético. O contrato permanece
+`stub` no agregado; a escrita processual não tem paridade externa comprovada.
 
 ## Produção (20/11/2026)
 

@@ -214,14 +214,35 @@ fn incluir_processo(
         println!("{valor}");
         return Ok(());
     }
-    indice_local::avisar_no_texto(&indice);
+    publicar_processo_texto(
+        bloco,
+        &detalhe,
+        &nup,
+        &desfecho,
+        &indice,
+        processo_sintetico::origem_sintetica(referencias.origem()),
+        rede.feitas(),
+    );
+    Ok(())
+}
+
+fn publicar_processo_texto(
+    bloco: &str,
+    detalhe: &crate::bloco_detalhe::BlocoDetalhado,
+    nup: &NumeroProcesso,
+    desfecho: &DesfechoDaInclusao,
+    indice: &IndiceLocal,
+    origem_sintetica: bool,
+    requisicoes: u8,
+) {
+    indice_local::avisar_no_texto(indice);
     if desfecho.alterado() {
         println!(
             "Processo {} incluído e conferido no bloco {} ({}). Requisições: {}",
             nup.as_str(),
             bloco,
             detalhe.tipo.rotulo(),
-            rede.feitas()
+            requisicoes
         );
     } else if desfecho.presente_antes() {
         println!(
@@ -229,10 +250,10 @@ fn incluir_processo(
             nup.as_str(),
             bloco,
             detalhe.tipo.rotulo(),
-            rede.feitas()
+            requisicoes
         );
     } else {
-        let instrucao = if processo_sintetico::origem_sintetica(referencias.origem())
+        let instrucao = if origem_sintetica
             && detalhe.estado == crate::bloco_estado::EstadoDoBloco::Gerado
         {
             "Na bancada sintética, repita com --confirmar para incluir."
@@ -244,10 +265,9 @@ fn incluir_processo(
             nup.as_str(),
             bloco,
             detalhe.tipo.rotulo(),
-            rede.feitas()
+            requisicoes
         );
     }
-    Ok(())
 }
 
 fn desfecho_sem_escrita(

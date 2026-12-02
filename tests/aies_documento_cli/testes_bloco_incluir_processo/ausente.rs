@@ -130,14 +130,14 @@ fn confirmar_ausente_persiste(tipo: Tipo) {
     antigos.retain(|item| item.processo != NUP_INTERNO);
     assert_eq!(antigos, antes.itens);
 
-    conferir_releitura_e_repeticao(&pasta, tipo, &confirmar, [depois, outro]);
+    conferir_releitura_e_repeticao(&pasta, tipo, &confirmar, &[depois, outro]);
 }
 
 fn conferir_releitura_e_repeticao(
     pasta: &Pasta,
     tipo: Tipo,
     confirmar: &[&str],
-    esperado: [Detalhe; 2],
+    esperado: &[Detalhe; 2],
 ) {
     let (leitura, _) = executar_sem_mutacao(pasta, &["--json", "bloco", BLOCO_INTERNO], false);
     assert_eq!(leitura.status.code(), Some(0), "{leitura:?}");
@@ -159,7 +159,7 @@ fn conferir_releitura_e_repeticao(
     assert_eq!(repetido["alterado"], false);
     assert_eq!(repetido["presente_antes"], true);
     assert_eq!(repetido["presente_depois"], true);
-    assert_eq!(observar_blocos(pasta, tipo), esperado);
+    assert_eq!(&observar_blocos(pasta, tipo), esperado);
 }
 
 #[test]
