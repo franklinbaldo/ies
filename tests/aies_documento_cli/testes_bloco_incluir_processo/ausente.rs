@@ -1,8 +1,9 @@
 //! Hipótese sintética: PEN1 registra seleção/cadastro e releitura, não o
 //! corpo POST. O RED passa pela CLI real, não por escrita direta em SQL.
 use super::super::testes_ciencia_processo::{
-    FalhaDeInclusao, executar_ciencia_processo, executar_com_falha_de_inclusao,
+    FalhaDeInclusao, executar_com_falha_de_inclusao,
 };
+use super::oraculo::{confirmacao_causal, observar_ciencias};
 use super::*;
 
 const BLOCO_VIZINHO: &str = "3103";
@@ -85,7 +86,9 @@ fn confirmar_ausente_persiste(tipo: Tipo) {
 
     let mut confirmar = args.to_vec();
     confirmar.push("--confirmar");
-    let (saida, pedidos) = executar_ciencia_processo(&pasta, &confirmar);
+    let ciencias = observar_ciencias(&pasta);
+    let (saida, pedidos) = executar_com_falha_de_inclusao(&pasta, &confirmar, None);
+    assert_eq!(observar_ciencias(&pasta), ciencias);
     eprintln!(
         "tipo={} status={:?} stderr={} trilha={pedidos:?}",
         tipo.nome(),
@@ -103,18 +106,7 @@ fn confirmar_ausente_persiste(tipo: Tipo) {
     assert_eq!(valor["presente_depois"], true);
     assert_eq!(valor["confirmado"], true);
     assert_eq!(valor["alterado"], true);
-    let mutacoes: Vec<_> = pedidos
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| p.as_str() == "POST rel_bloco_protocolo_cadastrar")
-        .collect();
-    assert_eq!(mutacoes.len(), 1, "{pedidos:?}");
-    assert!(
-        pedidos[mutacoes[0].0 + 1..]
-            .iter()
-            .any(|p| p == "GET rel_bloco_protocolo_listar"),
-        "{pedidos:?}",
-    );
+    assert!(confirmacao_causal(&pedidos), "{pedidos:?}");
 
     let [depois, outro] = estado_pos;
     assert_eq!(outro, vizinho);
@@ -173,6 +165,7 @@ fn inclusao_503_antes_e_depois_da_persistencia_nao_confirma_nem_repete() {
             } else {
                 FalhaDeInclusao::AntesDePersistir
             };
+            let ciencias = observar_ciencias(&pasta);
             let (saida, pedidos) = executar_com_falha_de_inclusao(
                 &pasta,
                 &[
@@ -191,18 +184,8 @@ fn inclusao_503_antes_e_depois_da_persistencia_nao_confirma_nem_repete() {
                 String::from_utf8_lossy(&saida.stderr).contains("NaoConfirmado"),
                 "{saida:?}",
             );
-            let mutacoes: Vec<_> = pedidos
-                .iter()
-                .enumerate()
-                .filter(|(_, p)| p.as_str() == "POST rel_bloco_protocolo_cadastrar")
-                .collect();
-            assert_eq!(mutacoes.len(), 1, "{pedidos:?}");
-            assert!(
-                pedidos[mutacoes[0].0 + 1..]
-                    .iter()
-                    .any(|p| p == "GET rel_bloco_protocolo_listar"),
-                "{pedidos:?}",
-            );
+            assert!(confirmacao_causal(&pedidos), "{pedidos:?}");
+            assert_eq!(observar_ciencias(&pasta), ciencias);
             let [depois, outro] = observar_blocos(&pasta, tipo);
             assert_eq!(outro, vizinho);
             if persistiu {
@@ -231,19 +214,15 @@ fn inclusao_efetiva_tem_testemunho_textual_distinto_do_noop() {
             NUP_INTERNO,
             "--confirmar",
         ];
-        let (saida, pedidos) = executar_ciencia_processo(&pasta, &args);
+        let ciencias = observar_ciencias(&pasta);
+        let (saida, pedidos) = executar_com_falha_de_inclusao(&pasta, &args, None);
+        assert_eq!(observar_ciencias(&pasta), ciencias);
         assert_eq!(saida.status.code(), Some(0), "{saida:?}");
         let texto = String::from_utf8_lossy(&saida.stdout);
         assert!(texto.contains("incluído e conferido"), "{texto}");
         assert!(texto.contains(NUP_INTERNO), "{texto}");
         assert!(texto.contains(BLOCO_INTERNO), "{texto}");
-        assert_eq!(
-            pedidos
-                .iter()
-                .filter(|p| p.as_str() == "POST rel_bloco_protocolo_cadastrar")
-                .count(),
-            1,
-        );
+        assert!(confirmacao_causal(&pedidos), "{pedidos:?}");
         let (repeticao, _) = executar_sem_mutacao(&pasta, &args, false);
         assert_eq!(repeticao.status.code(), Some(0), "{repeticao:?}");
         let texto = String::from_utf8_lossy(&repeticao.stdout);
