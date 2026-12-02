@@ -165,9 +165,8 @@ const FORA_DAS_ESCRITAS: &[&str] = &[
 
 /// Escrita disponível apenas na bancada; o corpo POST histórico não foi
 /// autenticado. O 302 observado não é aceite validado pelo IES.
-const SO_SINTETICA: &[(&str, &str)] = &[
-    ("rel_bloco_protocolo_cadastrar", "bloco incluir --processo"),
-];
+const SO_SINTETICA: &[(&str, &str)] =
+    &[("rel_bloco_protocolo_cadastrar", "bloco incluir --processo")];
 
 fn classe_da_operacao(op: &str) -> Option<&'static str> {
     if let Some((_, comando, _)) = COM_PREDICADO.iter().find(|(o, ..)| *o == op) {
@@ -351,8 +350,5 @@ fn observacao_sintetica_nao_certifica_aceite_e_filtra_post_302() {
     assert!(aceites.is_empty());
     assert!(sem_classe.is_empty());
     assert_eq!(observacoes.len(), 1);
-    assert_eq!(
-        observacoes.values().next().unwrap().get("pen1"),
-        Some(&2),
-    );
+    assert_eq!(observacoes.values().next().unwrap().get("pen1"), Some(&2),);
 }

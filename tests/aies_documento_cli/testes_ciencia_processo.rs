@@ -92,7 +92,10 @@ fn trilha_de_bloco_retem_apenas_id_decimal_unico() {
     for (consulta, id) in [
         ("acao=rel_bloco_protocolo_listar&id_bloco=3102", "3102"),
         ("acao=rel_bloco_protocolo_listar", "invalido"),
-        ("acao=rel_bloco_protocolo_listar&id_bloco=3102&id_bloco=3102", "invalido"),
+        (
+            "acao=rel_bloco_protocolo_listar&id_bloco=3102&id_bloco=3102",
+            "invalido",
+        ),
         ("acao=rel_bloco_protocolo_listar&id_bloco=abc", "invalido"),
     ] {
         assert_eq!(

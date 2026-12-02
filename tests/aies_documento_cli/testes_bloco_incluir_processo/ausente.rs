@@ -1,8 +1,6 @@
 //! Hipótese sintética: PEN1 registra seleção/cadastro e releitura, não o
 //! corpo POST. O RED passa pela CLI real, não por escrita direta em SQL.
-use super::super::testes_ciencia_processo::{
-    FalhaDeInclusao, executar_com_falha_de_inclusao,
-};
+use super::super::testes_ciencia_processo::{FalhaDeInclusao, executar_com_falha_de_inclusao};
 use super::oraculo::{confirmacao_causal, observar_ciencias};
 use super::*;
 

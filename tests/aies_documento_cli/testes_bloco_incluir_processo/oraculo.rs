@@ -41,10 +41,7 @@ pub(super) fn confirmacao_causal(pedidos: &[String]) -> bool {
                 p == &detalhe
             } else {
                 pedido_sem_mutacao(p, true)
-                    || matches!(
-                        p.as_str(),
-                        MUTACAO | "GET bloco_selecionar_processo"
-                    )
+                    || matches!(p.as_str(), MUTACAO | "GET bloco_selecionar_processo")
             }
         })
 }
@@ -143,11 +140,20 @@ fn oraculo_causal_recusa_identidade_e_mutacoes_colaterais() {
         (vec![outro, post, antes], false),
         (vec![antes, post, outro], false),
         (vec![antes, post, antes, outro], false),
-        (vec!["GET rel_bloco_protocolo_listar invalido", post, antes], false),
+        (
+            vec!["GET rel_bloco_protocolo_listar invalido", post, antes],
+            false,
+        ),
         (vec![antes, post, post, antes], false),
         (vec![antes, post, "GET procedimento_ciencia", antes], false),
-        (vec![antes, post, "POST procedimento_concluir", antes], false),
-        (vec![antes, "GET rel_bloco_protocolo_cadastrar", antes], false),
+        (
+            vec![antes, post, "POST procedimento_concluir", antes],
+            false,
+        ),
+        (
+            vec![antes, "GET rel_bloco_protocolo_cadastrar", antes],
+            false,
+        ),
     ] {
         let pedidos: Vec<_> = trilha.into_iter().map(str::to_owned).collect();
         assert_eq!(confirmacao_causal(&pedidos), esperado, "{pedidos:?}");

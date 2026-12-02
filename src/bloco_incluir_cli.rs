@@ -253,13 +253,12 @@ fn publicar_processo_texto(
             requisicoes
         );
     } else {
-        let instrucao = if origem_sintetica
-            && detalhe.estado == crate::bloco_estado::EstadoDoBloco::Gerado
-        {
-            "Na bancada sintética, repita com --confirmar para incluir."
-        } else {
-            "Inclusão efetiva indisponível nesta origem ou estado do bloco."
-        };
+        let instrucao =
+            if origem_sintetica && detalhe.estado == crate::bloco_estado::EstadoDoBloco::Gerado {
+                "Na bancada sintética, repita com --confirmar para incluir."
+            } else {
+                "Inclusão efetiva indisponível nesta origem ou estado do bloco."
+            };
         println!(
             "Prévia: processo {} ausente do bloco {} ({}). {instrucao} Requisições: {}",
             nup.as_str(),
