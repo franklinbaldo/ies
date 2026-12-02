@@ -302,9 +302,8 @@ mod tests {
                 "",
             )
         };
-        let sem_observacao = |tela: &str| {
-            tela.replace("Observação sintética</textarea>", "</textarea>")
-        };
+        let sem_observacao =
+            |tela: &str| tela.replace("Observação sintética</textarea>", "</textarea>");
         let restrita = sem_interessados(&sem_observacao(&tela_restrita(NUP, "10")));
         let so_nivel = restrita.replace(
             "<option value=\"7\" selected=\"selected\">Hipotese Sintetica (Art. 1)</option>",

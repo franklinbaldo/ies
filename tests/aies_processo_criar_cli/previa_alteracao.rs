@@ -1,6 +1,7 @@
 //! #877: prévia CLI real, anti-IES e SQLite; nenhuma transição externa.
 use super::*;
 
+#[path = "previa_alteracao/confirmacao.rs"]
 mod confirmacao;
 
 const NUP: &str = "00000.000001/2026-01";
