@@ -13,6 +13,9 @@ const NUP_INTERNO: &str = "00001.000001/2026-01";
 mod oraculo;
 use oraculo::executar_sem_mutacao;
 
+#[path = "testes_bloco_incluir_processo/ausente.rs"]
+mod ausente;
+
 fn preparar(pasta: &Pasta) {
     preparar_tipo(pasta, Tipo::Interno);
 }
