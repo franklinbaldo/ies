@@ -128,7 +128,7 @@ fn prever<V: EnvioDoProcesso>(
     }
     if confirmar && necessaria {
         let mut esperado = antes.clone();
-        esperado.especificacao = pedida.to_owned();
+        pedida.clone_into(&mut esperado.especificacao);
         // O retorno do POST é intermediário; não seguir Location nem repetir.
         let mut tentou = false;
         let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
@@ -140,9 +140,9 @@ fn prever<V: EnvioDoProcesso>(
             Err(erro) => Some(erro),
             Ok(_) => None,
         };
-        let mut pedido = leitura(numero, unidade, true);
-        pedido.propriedades = true;
-        let relido = match obter_processo(sessao, &pedido, indice, &mut rede) {
+        let mut requisicao = leitura(numero, unidade, true);
+        requisicao.propriedades = true;
+        let relido = match obter_processo(sessao, &requisicao, indice, &mut rede) {
             Ok(relido) => relido,
             Err(leitura) => {
                 return Err(ErroAlterar::NaoConfirmadoPorFalhaDeLeitura {
@@ -288,7 +288,7 @@ mod tests {
                         prever(&sessao, nup, pedida, true, None, indice, roteiro)
                     });
                 assert!(matches!(r, Err(ErroAlterar::EscritaAindaNaoValidada)));
-                assert!(pedidos.is_empty());
+                assert_eq!(pedidos.len(), 0);
             }
         }
     }

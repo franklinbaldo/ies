@@ -213,7 +213,7 @@ fn conferir_releitura_divergente(preparar: fn() -> (Connection, Instalacao), mud
     );
     assert_eq!(pedidos.iter().filter(|p| p.starts_with("POST ")).count(), 1);
     assert_eq!(antes.processos[0].2, ANTERIOR);
-    antes.processos[0].2 = NOVA.to_owned();
+    NOVA.clone_into(&mut antes.processos[0].2);
     assert_eq!(
         antes.associacoes[2],
         (
@@ -224,7 +224,7 @@ fn conferir_releitura_divergente(preparar: fn() -> (Connection, Instalacao), mud
         )
     );
     if mudar_id {
-        antes.associacoes[2].2 = "21".to_owned();
+        "21".clone_into(&mut antes.associacoes[2].2);
     } else {
         antes.associacoes.remove(2);
         antes.contagens_globais[3] -= 1;
