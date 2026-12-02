@@ -58,16 +58,25 @@ fn enderecos(html: &HtmlServido) -> Result<(String, String), Erro> {
         if !texto.contains(LUPA) && !texto.contains(ACTION) {
             continue;
         }
-        crate::tela_html::javascript::visitar_codigo(&texto, |i, c, profundidade, _| {
-            if !matches!(c, 'o' | 'd') || !texto.get(..i)?.rsplit('\n').next()?.trim().is_empty() {
+        let mut no_callback = false;
+        crate::tela_html::javascript::visitar_codigo(&texto, |i, c, profundidade, ultimo| {
+            if c == '}' && profundidade == 1 {
+                no_callback = false;
+            }
+            if !matches!(c, 'o' | 'd')
+                || !texto.get(..i)?.rsplit('\n').next()?.trim().is_empty()
+                || !matches!(ultimo, ' ' | ';' | '}' | '{')
+            {
                 return Some(());
             }
             let linha = texto.get(i..)?.lines().next()?.trim_end();
             if profundidade == 0 {
                 if let Some(url) = linha.strip_prefix(LUPA).and_then(|v| v.strip_suffix("');")) {
                     lupas.push(url.to_owned());
+                } else if linha == "objLupaBloco.finalizarSelecao = function(){" {
+                    no_callback = true;
                 }
-            } else if profundidade == 1 {
+            } else if profundidade == 1 && no_callback {
                 if let Some(url) = linha.strip_prefix(ACTION).and_then(|v| v.strip_suffix("';")) {
                     actions.push(url.to_owned());
                 }
@@ -239,6 +248,23 @@ mod tests {
         ] {
             assert!(!origem_sintetica(origem));
         }
+    }
+
+    #[test]
+    fn action_precisa_pertencer_ao_callback_da_lupa() {
+        let script = r#"<script>
+objLupaBloco = new infraLupaText('txtBloco','hdnIdBloco','lupa');
+objLupaBloco.finalizarSelecao = function(){
+    document.getElementById('frmVisualizar').action = 'cadastro';
+    document.getElementById('frmVisualizar').submit();
+}
+</script>"#;
+        assert_eq!(
+            enderecos(&HtmlServido::de_teste(script)).unwrap(),
+            ("lupa".into(), "cadastro".into())
+        );
+        let estranho = script.replace("objLupaBloco.finalizarSelecao", "outro.finalizarSelecao");
+        assert!(enderecos(&HtmlServido::de_teste(&estranho)).is_err());
     }
 
     #[test]
