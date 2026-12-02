@@ -60,7 +60,13 @@ fn previa_e_noop_preservam_cadastro_e_identidade() {
 fn confirmar_noop_na_bancada_nao_grava() {
     let (saida, _, pedidos, antes, depois) = executar_em_bancada(
         &[
-            "--json", "processo", "alterar", NUP, "--especificacao", ANTERIOR, "--confirmar",
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--especificacao",
+            ANTERIOR,
+            "--confirmar",
         ],
         false,
         false,
@@ -485,7 +491,15 @@ fn releitura_divergente_nao_confirma_nem_repete_post_de_alteracao() {
 #[test]
 fn resposta_perdida_da_alteracao_reconcilia_sem_repetir() {
     let (saida, _, pedidos, (mut antes, campos), depois) = executar_em_bancada(
-        &["--json", "processo", "alterar", NUP, "--especificacao", NOVA, "--confirmar"],
+        &[
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--especificacao",
+            NOVA,
+            "--confirmar",
+        ],
         false,
         true,
         banco_com_assuntos_lexicais,

@@ -38,7 +38,7 @@ enum ErroAlterar {
     NaoConfirmadoPorDivergencia(Option<ErroSubmissaoFormulario>),
     NaoConfirmadoPorFalhaDeLeitura {
         envio: Option<ErroSubmissaoFormulario>,
-        leitura: ErroProcessoObter,
+        leitura: Box<ErroProcessoObter>,
     },
 }
 
@@ -118,10 +118,11 @@ fn prever<V: EnvioDoProcesso>(
     )?;
     let necessaria = antes.especificacao != pedida;
     let mut reconciliado_por_leitura = false;
-    if confirmar && (antes.nivel_de_acesso != super::NivelDeAcesso::Publico
-        || !antes.interessados.is_empty()
-        || !antes.observacoes.is_empty()
-        || antes.id_hipotese_legal.is_some())
+    if confirmar
+        && (antes.nivel_de_acesso != super::NivelDeAcesso::Publico
+            || !antes.interessados.is_empty()
+            || !antes.observacoes.is_empty()
+            || antes.id_hipotese_legal.is_some())
     {
         return Err(ErroAlterar::CadastroForaDoPerfilSintetico);
     }
@@ -134,10 +135,11 @@ fn prever<V: EnvioDoProcesso>(
             tentou = true;
             rede.post(submissao, cookie)
         });
-        let falha = resposta.err();
-        if !tentou {
-            return Err(ErroAlterar::Formulario(falha.expect("sem envio, falha do cookie")));
-        }
+        let falha = match resposta {
+            Err(erro) if !tentou => return Err(ErroAlterar::Formulario(erro)),
+            Err(erro) => Some(erro),
+            Ok(_) => None,
+        };
         let mut pedido = leitura(numero, unidade, true);
         pedido.propriedades = true;
         let relido = match obter_processo(sessao, &pedido, indice, &mut rede) {
@@ -145,7 +147,7 @@ fn prever<V: EnvioDoProcesso>(
             Err(leitura) => {
                 return Err(ErroAlterar::NaoConfirmadoPorFalhaDeLeitura {
                     envio: falha,
-                    leitura,
+                    leitura: Box::new(leitura),
                 });
             }
         };
@@ -208,9 +210,15 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
             } else if previa.alterado {
-                println!("Processo {}: especificação alterada e relida.", numero.as_str());
+                println!(
+                    "Processo {}: especificação alterada e relida.",
+                    numero.as_str()
+                );
             } else if previa.confirmado {
-                println!("Processo {}: especificação já igual, confirmada sem escrita.", numero.as_str());
+                println!(
+                    "Processo {}: especificação já igual, confirmada sem escrita.",
+                    numero.as_str()
+                );
             } else if necessaria {
                 println!(
                     "Prévia de alteração no processo {}: {:?} → {:?}. Nenhuma escrita.",
@@ -252,14 +260,22 @@ mod tests {
             "10",
             "Nova",
             None,
-        ).map(|(lidas, _)| lidas)
+        )
+        .map(|(lidas, _)| lidas)
     }
 
     #[test]
     fn confirmacao_so_na_bancada() {
         assert!(exigir_origem_sintetica("https://sei.test/sei").is_ok());
-        for origem in ["https://sei.exemplo.gov.br/sei", "https://sei.treinamento.unb.br/sei", "https://sei.test/sei/extra"] {
-            assert!(matches!(exigir_origem_sintetica(origem), Err(ErroAlterar::EscritaAindaNaoValidada)));
+        for origem in [
+            "https://sei.exemplo.gov.br/sei",
+            "https://sei.treinamento.unb.br/sei",
+            "https://sei.test/sei/extra",
+        ] {
+            assert!(matches!(
+                exigir_origem_sintetica(origem),
+                Err(ErroAlterar::EscritaAindaNaoValidada)
+            ));
         }
     }
 

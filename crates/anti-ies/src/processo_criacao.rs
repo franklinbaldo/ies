@@ -197,7 +197,8 @@ pub(crate) fn propriedades(
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
-    let alteracao = metodo == "POST" && parametro_unico(alvo, "acao") == Some("procedimento_alterar");
+    let alteracao =
+        metodo == "POST" && parametro_unico(alvo, "acao") == Some("procedimento_alterar");
     if metodo != "GET" && !alteracao {
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
@@ -205,7 +206,9 @@ pub(crate) fn propriedades(
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     match criacao_processo::ler_criado(banco, instalacao, cenario, id) {
-        Ok(Some(criado)) if alteracao => alterar_especificacao(corpo, banco, instalacao, cenario, &criado),
+        Ok(Some(criado)) if alteracao => {
+            alterar_especificacao(corpo, banco, instalacao, cenario, &criado)
+        }
         Ok(Some(criado)) => propriedades_html(&criado),
         Ok(None) => Resposta::nova(Estado::NaoEncontrado),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
@@ -227,7 +230,9 @@ fn alterar_especificacao(
     let Some(especificacao) = campo_unico(&campos, "txtDescricao") else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    let assuntos = criado.assuntos.iter()
+    let assuntos = criado
+        .assuntos
+        .iter()
         .map(|a| format!("{}±{}", a.id, a.rotulo))
         .collect::<Vec<_>>()
         .join("¥");
@@ -256,7 +261,13 @@ fn alterar_especificacao(
         "UPDATE processo_criado SET especificacao=?1
          WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4
            AND nivel=0 AND especificacao=?5",
-        rusqlite::params![especificacao, instalacao.url_base(), cenario, criado.id_procedimento, criado.especificacao],
+        rusqlite::params![
+            especificacao,
+            instalacao.url_base(),
+            cenario,
+            criado.id_procedimento,
+            criado.especificacao
+        ],
     ) {
         Ok(1) => Resposta::redirecionar(format!(
             "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
