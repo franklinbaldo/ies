@@ -199,10 +199,55 @@ pub fn incluir_documento(
     if item.processo.is_empty() || item.documento.as_deref().is_none_or(str::is_empty) {
         return Err(rusqlite::Error::InvalidQuery);
     }
+    incluir_item(banco, instalacao, cenario, Tipo::Assinatura, numero, item)
+}
+
+/// Persiste uma inclusão processual no estado sintético, sem alterar
+/// outros blocos. O tipo e o número vêm da seleção validada pelo anti-IES.
+///
+/// # Errors
+/// Recusa tipo inadequado, processo vazio ou detalhe ausente/incompleto.
+pub fn incluir_processo(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    tipo: Tipo,
+    numero: &str,
+    processo: &str,
+) -> rusqlite::Result<bool> {
+    if !matches!(tipo, Tipo::Interno | Tipo::Reuniao) || processo.is_empty() {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    incluir_item(
+        banco,
+        instalacao,
+        cenario,
+        tipo,
+        numero,
+        &Item {
+            processo: processo.to_owned(),
+            documento: None,
+            tipo: None,
+            anotacoes: String::new(),
+        },
+    )
+}
+
+fn incluir_item(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    tipo: Tipo,
+    numero: &str,
+    item: &Item,
+) -> rusqlite::Result<bool> {
     let tx = banco.unchecked_transaction()?;
-    let detalhe = ler(&tx, instalacao, cenario, Tipo::Assinatura, numero)?
+    let detalhe = ler(&tx, instalacao, cenario, tipo, numero)?
         .ok_or(rusqlite::Error::InvalidQuery)?;
-    if detalhe.itens.iter().any(|i| i.documento == item.documento) {
+    if detalhe.itens.iter().any(|i| match tipo {
+        Tipo::Assinatura => i.documento == item.documento,
+        Tipo::Interno | Tipo::Reuniao => i.processo == item.processo,
+    }) {
         return Ok(false);
     }
     if detalhe.total != detalhe.itens.len() {
@@ -221,7 +266,7 @@ pub fn incluir_documento(
         params![
             instalacao.url_base(),
             cenario,
-            Tipo::Assinatura.nome(),
+            tipo.nome(),
             numero,
             posicao,
             item.processo,
@@ -236,7 +281,7 @@ pub fn incluir_documento(
         params![
             instalacao.url_base(),
             cenario,
-            Tipo::Assinatura.nome(),
+            tipo.nome(),
             numero,
             total
         ],
@@ -249,6 +294,68 @@ pub fn incluir_documento(
 mod tests {
     use super::*;
     use crate::blocos::{self, Linha, Pagina};
+
+    #[test]
+    fn inclusao_processual_preserva_vizinho_e_nao_duplica() {
+        let mut db = Connection::open_in_memory().unwrap();
+        crate::banco_cassettes::iniciar(&db).unwrap();
+        let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        for tipo in [Tipo::Interno, Tipo::Reuniao] {
+            blocos::guardar(
+                &mut db,
+                &origem,
+                "a",
+                &Pagina {
+                    tipo,
+                    total: 2,
+                    faixa: Some((1, 2)),
+                    linhas: ["1", "2"]
+                        .map(|numero| Linha {
+                            numero: numero.into(),
+                            estado: "Gerado".into(),
+                            descricao: String::new(),
+                        })
+                        .to_vec(),
+                },
+            )
+            .unwrap();
+            for (numero, processo) in [("1", "antigo"), ("2", "novo")] {
+                guardar(
+                    &mut db,
+                    &origem,
+                    "a",
+                    &Detalhe {
+                        numero: numero.into(),
+                        tipo,
+                        total: 1,
+                        faixa: Some((1, 1)),
+                        itens: vec![Item {
+                            processo: processo.into(),
+                            documento: None,
+                            tipo: None,
+                            anotacoes: "preservar".into(),
+                        }],
+                    },
+                )
+                .unwrap();
+            }
+            let antes = ler(&db, &origem, "a", tipo, "1").unwrap().unwrap();
+            let vizinho = ler(&db, &origem, "a", tipo, "2").unwrap();
+            assert!(incluir_processo(&db, &origem, "a", tipo, "1", "novo").unwrap());
+            assert!(!incluir_processo(&db, &origem, "a", tipo, "1", "novo").unwrap());
+            let depois = ler(&db, &origem, "a", tipo, "1").unwrap().unwrap();
+            assert_eq!(depois.total, 2);
+            assert_eq!(depois.faixa, Some((1, 2)));
+            assert_eq!(depois.itens[0], antes.itens[0]);
+            assert_eq!(depois.itens[1].processo, "novo");
+            assert_eq!(depois.itens[1].documento, None);
+            assert_eq!(ler(&db, &origem, "a", tipo, "2").unwrap(), vizinho);
+            assert!(incluir_processo(&db, &origem, "a", tipo, "3", "novo").is_err());
+        }
+        assert!(
+            incluir_processo(&db, &origem, "a", Tipo::Assinatura, "1", "novo").is_err()
+        );
+    }
 
     #[test]
     fn detalhe_nao_observado_nao_e_vazio_e_gravacao_idempotente() {

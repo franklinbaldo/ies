@@ -174,7 +174,15 @@ fn incluir_processo(
         return Ok(());
     }
     indice_local::avisar_no_texto(&indice);
-    if desfecho.presente_antes() {
+    if desfecho.alterado() {
+        println!(
+            "Processo {} incluído e conferido no bloco {} ({}). Requisições: {}",
+            nup.as_str(),
+            bloco,
+            detalhe.tipo.rotulo(),
+            rede.feitas()
+        );
+    } else if desfecho.presente_antes() {
         println!(
             "Processo {} já está no bloco {} ({}); nenhuma inclusão necessária. Requisições: {}",
             nup.as_str(),

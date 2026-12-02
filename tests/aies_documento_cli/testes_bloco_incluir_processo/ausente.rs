@@ -15,9 +15,8 @@ fn confirmar_processo_ausente_em_reuniao_persiste_e_nao_repete() {
     confirmar_ausente_persiste(Tipo::Reuniao);
 }
 
-fn confirmar_ausente_persiste(tipo: Tipo) {
-    let pasta = Pasta::nova();
-    preparar_tipo(&pasta, tipo);
+fn preparar_vizinho(pasta: &Pasta, tipo: Tipo) -> (Detalhe, Detalhe) {
+    preparar_tipo(pasta, tipo);
     let (mut banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
     blocos::guardar(
         &mut banco,
@@ -50,8 +49,22 @@ fn confirmar_ausente_persiste(tipo: Tipo) {
     // Pertencimento em outro bloco não certifica a associação pedida.
     vizinho.itens[0].processo = NUP_INTERNO.into();
     bloco_detalhe::guardar(&mut banco, &instalacao, CENARIO, &vizinho).unwrap();
-    drop(banco);
+    (antes, vizinho)
+}
 
+fn observar_blocos(pasta: &Pasta, tipo: Tipo) -> [Detalhe; 2] {
+    let banco = Connection::open(pasta.0.join("anti-ies.sqlite3")).unwrap();
+    let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
+    [BLOCO_INTERNO, BLOCO_VIZINHO].map(|numero| {
+        bloco_detalhe::ler(&banco, &instalacao, CENARIO, tipo, numero)
+            .unwrap()
+            .unwrap()
+    })
+}
+
+fn confirmar_ausente_persiste(tipo: Tipo) {
+    let pasta = Pasta::nova();
+    let (antes, vizinho) = preparar_vizinho(&pasta, tipo);
     let args = [
         "--json",
         "bloco",
@@ -63,6 +76,10 @@ fn confirmar_ausente_persiste(tipo: Tipo) {
     let (previa, _) = executar_sem_mutacao(&pasta, &args, true);
     assert_eq!(previa.status.code(), Some(0), "{previa:?}");
     assert_eq!(json(&previa)["presente_antes"], false);
+    assert_eq!(
+        observar_blocos(&pasta, tipo),
+        [antes.clone(), vizinho.clone()]
+    );
 
     let mut confirmar = args.to_vec();
     confirmar.push("--confirmar");
@@ -73,6 +90,8 @@ fn confirmar_ausente_persiste(tipo: Tipo) {
         saida.status.code(),
         String::from_utf8_lossy(&saida.stderr),
     );
+    let estado_pos = observar_blocos(&pasta, tipo);
+    eprintln!("A/B após confirmação: {estado_pos:?}");
     assert_eq!(saida.status.code(), Some(0), "{saida:?}");
     let valor = json(&saida);
     assert_eq!(valor["bloco"], BLOCO_INTERNO);
@@ -95,15 +114,7 @@ fn confirmar_ausente_persiste(tipo: Tipo) {
         "{pedidos:?}",
     );
 
-    let observar = || {
-        let banco = Connection::open(pasta.0.join("anti-ies.sqlite3")).unwrap();
-        [BLOCO_INTERNO, BLOCO_VIZINHO].map(|numero| {
-            bloco_detalhe::ler(&banco, &instalacao, CENARIO, tipo, numero)
-                .unwrap()
-                .unwrap()
-        })
-    };
-    let [depois, outro] = observar();
+    let [depois, outro] = estado_pos;
     assert_eq!(outro, vizinho);
     assert_eq!(depois.total, antes.total + 1);
     assert_eq!(depois.itens.len(), antes.itens.len() + 1);
@@ -117,7 +128,16 @@ fn confirmar_ausente_persiste(tipo: Tipo) {
     antigos.retain(|item| item.processo != NUP_INTERNO);
     assert_eq!(antigos, antes.itens);
 
-    let (leitura, _) = executar_sem_mutacao(&pasta, &["--json", "bloco", BLOCO_INTERNO], false);
+    conferir_releitura_e_repeticao(&pasta, tipo, &confirmar, [depois, outro]);
+}
+
+fn conferir_releitura_e_repeticao(
+    pasta: &Pasta,
+    tipo: Tipo,
+    confirmar: &[&str],
+    esperado: [Detalhe; 2],
+) {
+    let (leitura, _) = executar_sem_mutacao(pasta, &["--json", "bloco", BLOCO_INTERNO], false);
     assert_eq!(leitura.status.code(), Some(0), "{leitura:?}");
     let detalhe = json(&leitura);
     assert_eq!(detalhe["bloco"]["tipo"], tipo.nome());
@@ -130,12 +150,12 @@ fn confirmar_ausente_persiste(tipo: Tipo) {
             .count(),
         1,
     );
-    let (repeticao, _) = executar_sem_mutacao(&pasta, &confirmar, false);
+    let (repeticao, _) = executar_sem_mutacao(pasta, confirmar, false);
     assert_eq!(repeticao.status.code(), Some(0), "{repeticao:?}");
     let repetido = json(&repeticao);
     assert_eq!(repetido["confirmado"], true);
     assert_eq!(repetido["alterado"], false);
     assert_eq!(repetido["presente_antes"], true);
     assert_eq!(repetido["presente_depois"], true);
-    assert_eq!(observar(), [depois, outro]);
+    assert_eq!(observar_blocos(pasta, tipo), esperado);
 }
