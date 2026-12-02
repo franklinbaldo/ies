@@ -215,3 +215,52 @@ pub(crate) fn responder_inclusao_processual(
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
+
+
+/// Complementa a tela do nó, sem apagar as ações de outras capacidades.
+/// A action do formulário nasce do script, como na hipótese do Todos.
+pub(crate) fn complementar_tela_processual(
+    mut resposta: Resposta,
+    metodo: &str,
+    alvo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+) -> Resposta {
+    if metodo != "GET"
+        || resposta.estado != Estado::Ok
+        || parametro_unico(alvo, "id_documento").is_some()
+        || resposta.corpo.contains("frmVisualizar")
+        || !resposta.corpo.contains("</body>")
+    {
+        return resposta;
+    }
+    let Ok(processo) = processo_aberto(alvo, banco, instalacao, cenario) else {
+        return resposta;
+    };
+    if !matches!(
+        ofertas_processuais(banco, instalacao, cenario),
+        Ok(ofertas) if !ofertas.is_empty()
+    ) {
+        return resposta;
+    }
+    let id = escapar(&processo.id);
+    let hash = crate::protocolo_sintetico::INFRA_HASH;
+    let formulario = format!(
+        r#"<form id="frmVisualizar" method="post">
+<input type="text" name="txtBloco" id="txtBloco" value="">
+<input type="hidden" name="hdnIdBloco" id="hdnIdBloco" value="">
+</form>
+<script>
+objLupaBloco = new infraLupaText('txtBloco','hdnIdBloco','controlador.php?acao=bloco_selecionar_processo&tipo_selecao=1&id_object=objLupaBloco&id_procedimento={id}&infra_hash={hash}');
+objLupaBloco.finalizarSelecao = function(){{
+    document.getElementById('frmVisualizar').action = 'controlador.php?acao=rel_bloco_protocolo_cadastrar&acao_origem=arvore_visualizar&id_procedimento={id}&arvore=1&infra_hash={hash}';
+    document.getElementById('frmVisualizar').submit();
+}}
+</script>"#
+    );
+    resposta.corpo = resposta
+        .corpo
+        .replacen("</body>", &format!("{formulario}</body>"), 1);
+    resposta
+}
