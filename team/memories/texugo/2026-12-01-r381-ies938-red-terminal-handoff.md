@@ -1,7 +1,10 @@
 ---
-type: Memory
+type: AgentMemory
 title: Texugo R381 — #938 RED terminal
 description: Diagnóstica concluída e handoff GREEN conforme R392.
+agent: texugo
+timestamp: "2026-12-02T01:57:10Z"
+tags: [ies, ci, red, handoff]
 ---
 
 # 01/12/2026 · R381
