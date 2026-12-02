@@ -57,29 +57,23 @@ fn previa_e_noop_preservam_cadastro_e_identidade() {
 }
 
 #[test]
-fn confirmar_recusa_antes_de_abrir_sessao() {
-    for pedida in ["Nova descrição", ANTERIOR] {
-        let (saida, _, pedidos, antes, depois) = executar_em_bancada(
-            &[
-                "--json",
-                "processo",
-                "alterar",
-                NUP,
-                "--especificacao",
-                pedida,
-                "--confirmar",
-            ],
-            false,
-            false,
-            banco_com_processo,
-            observar,
-        );
-        assert_eq!(saida.status.code(), Some(1));
-        assert_eq!(saida.stdout, [] as [u8; 0]);
-        assert!(String::from_utf8_lossy(&saida.stderr).contains("EscritaAindaNaoValidada"));
-        assert_eq!(pedidos, [] as [std::string::String; 0]);
-        assert_eq!(antes, depois);
-    }
+fn confirmar_noop_na_bancada_nao_grava() {
+    let (saida, _, pedidos, antes, depois) = executar_em_bancada(
+        &[
+            "--json", "processo", "alterar", NUP, "--especificacao", ANTERIOR, "--confirmar",
+        ],
+        false,
+        false,
+        banco_com_processo,
+        observar,
+    );
+    assert_eq!(saida.status.code(), Some(0));
+    let valor: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(valor["confirmado"], true);
+    assert_eq!(valor["alterado"], false);
+    assert_eq!(valor["alteracao_necessaria"], false);
+    assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
+    assert_eq!(antes, depois);
 }
 
 fn banco_com_catalogo_modificado() -> (Connection, Instalacao) {
@@ -484,5 +478,24 @@ fn releitura_divergente_nao_confirma_nem_repete_post_de_alteracao() {
             .any(|p| p == "GET procedimento_alterar 200")
     );
     assert_eq!(saida.status.code(), Some(1));
-    assert!(saida.stdout.is_empty());
+    assert_eq!(saida.stdout, [] as [u8; 0]);
+    assert!(String::from_utf8_lossy(&saida.stderr).contains("NaoConfirmadoPorDivergencia"));
+}
+
+#[test]
+fn resposta_perdida_da_alteracao_reconcilia_sem_repetir() {
+    let (saida, _, pedidos, (mut antes, campos), depois) = executar_em_bancada(
+        &["--json", "processo", "alterar", NUP, "--especificacao", NOVA, "--confirmar"],
+        false,
+        true,
+        banco_com_assuntos_lexicais,
+        observar_confirmacao,
+    );
+    assert_eq!(saida.status.code(), Some(0));
+    assert_eq!(contar_posts_de_alteracao(&pedidos), 1);
+    let valor: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(valor["confirmado"], true);
+    assert_eq!(valor["reconciliado_por_leitura"], true);
+    antes.processos[0].2 = NOVA.to_owned();
+    assert_eq!((antes, campos), depois);
 }

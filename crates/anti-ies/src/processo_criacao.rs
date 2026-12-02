@@ -192,19 +192,77 @@ fn propriedades_html(criado: &Criado) -> Resposta {
 pub(crate) fn propriedades(
     metodo: &str,
     alvo: &str,
+    corpo: &str,
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
-    if metodo != "GET" {
+    let alteracao = metodo == "POST" && parametro_unico(alvo, "acao") == Some("procedimento_alterar");
+    if metodo != "GET" && !alteracao {
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
     let Some(id) = parametro_unico(alvo, "id_procedimento") else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     match criacao_processo::ler_criado(banco, instalacao, cenario, id) {
+        Ok(Some(criado)) if alteracao => alterar_especificacao(corpo, banco, instalacao, cenario, &criado),
         Ok(Some(criado)) => propriedades_html(&criado),
         Ok(None) => Resposta::nova(Estado::NaoEncontrado),
+        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
+
+/// Hipótese sintética: valida o corpo contra o cadastro persistido e só
+/// altera a especificação. Não interpreta nem substitui outras associações.
+fn alterar_especificacao(
+    corpo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    criado: &Criado,
+) -> Resposta {
+    let Some(campos) = campos_do_formulario(corpo) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    let Some(especificacao) = campo_unico(&campos, "txtDescricao") else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    let assuntos = criado.assuntos.iter()
+        .map(|a| format!("{}±{}", a.id, a.rotulo))
+        .collect::<Vec<_>>()
+        .join("¥");
+    for (nome, esperado) in [
+        ("hdnIdProcedimento", criado.id_procedimento.as_str()),
+        ("hdnProtocoloFormatado", criado.nup.as_str()),
+        ("hdnIdTipoProcedimento", criado.id_tipo.as_str()),
+        ("selTipoProcedimento", criado.id_tipo.as_str()),
+        ("hdnFlagProcedimentoCadastro", "2"),
+        ("hdnAssuntos", assuntos.as_str()),
+        ("hdnInteressadosProcedimento", ""),
+        ("txaObservacoes", ""),
+        ("rdoNivelAcesso", "0"),
+        ("selHipoteseLegal", "null"),
+        ("hdnSinIndividual", "N"),
+        ("hdnDtaGeracao", "01/01/2026"),
+    ] {
+        if campo_unico(&campos, nome) != Some(esperado) {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        }
+    }
+    if especificacao.chars().any(char::is_control) || especificacao.encode_utf16().count() > 250 {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    match banco.execute(
+        "UPDATE processo_criado SET especificacao=?1
+         WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4
+           AND nivel=0 AND especificacao=?5",
+        rusqlite::params![especificacao, instalacao.url_base(), cenario, criado.id_procedimento, criado.especificacao],
+    ) {
+        Ok(1) => Resposta::redirecionar(format!(
+            "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
+            criado.id_procedimento
+        )),
+        Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
 }

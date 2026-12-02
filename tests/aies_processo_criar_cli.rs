@@ -155,7 +155,7 @@ fn processar_tunel(
         .unwrap()
         .push(format!("{metodo} {acao} {status}"));
     // Hipótese sintética: o banco aplica o POST, mas a CLI perde a resposta.
-    if perder_resposta && metodo == "POST" && acao == "procedimento_gerar" {
+    if perder_resposta && metodo == "POST" && matches!(acao, "procedimento_gerar" | "procedimento_alterar") {
         assert_eq!(status, "302");
         return;
     }

@@ -1,19 +1,23 @@
-//! Prévia da alteração exclusiva de especificação (#877).
-//! Capacidade experimental: nenhuma submissão cadastral é enviada.
+//! Alteração exclusiva de especificação (#877).
+//! Confirmação experimental restrita à bancada sintética.
 use super::tela::{ALTERAR_ESPECIFICACAO, pares_de_especificacao};
 use super::{ErroPropriedades, FonteDasPropriedades, PropriedadesLidas, ler_propriedades};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::EnderecoRecusado;
 use crate::arvore_processo::{conferir_endereco_relativo, ler_link_das_propriedades};
-use crate::formulario_web::{ErroSubmissaoFormulario, TelaServida, derivar_submissao};
+use crate::formulario_web::{
+    ErroSubmissaoFormulario, SubmissaoDerivada, TelaServida, derivar_submissao,
+    enviar_submissao_via,
+};
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{
-    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever,
+    EnvioDoProcesso, ErroProcessoObter, Propriedades, SessaoDoProcesso, abrir_para_escrever,
+    obter_processo,
 };
-use crate::visao_do_controle::EnvioHttps;
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Domain, Processo, ProcessoAcao};
 use serde_json::json;
 
@@ -30,6 +34,20 @@ enum ErroAlterar {
     ActionForaDaInstalacao,
     ActionRecusada(#[from] EnderecoRecusado),
     EscritaAindaNaoValidada,
+    CadastroForaDoPerfilSintetico,
+    NaoConfirmadoPorDivergencia(Option<ErroSubmissaoFormulario>),
+    NaoConfirmadoPorFalhaDeLeitura {
+        envio: Option<ErroSubmissaoFormulario>,
+        leitura: ErroProcessoObter,
+    },
+}
+
+fn exigir_origem_sintetica(origem: &str) -> Result<(), ErroAlterar> {
+    if origem == "https://sei.test/sei" {
+        Ok(())
+    } else {
+        Err(ErroAlterar::EscritaAindaNaoValidada)
+    }
 }
 
 fn preparar(
@@ -39,7 +57,7 @@ fn preparar(
     id: &str,
     pedida: &str,
     unidade: Option<&str>,
-) -> Result<PropriedadesLidas, ErroAlterar> {
+) -> Result<(PropriedadesLidas, SubmissaoDerivada), ErroAlterar> {
     let antes = ler_propriedades(tela.html, nup, id, FonteDasPropriedades::Alterar)?;
     let pares = pares_de_especificacao(tela.html, pedida)?;
     let refs: Vec<_> = pares.iter().map(|(n, v)| (*n, v.as_str())).collect();
@@ -49,12 +67,15 @@ fn preparar(
         .strip_prefix(&format!("{}/", instalacao.url_base()))
         .ok_or(ErroAlterar::ActionForaDaInstalacao)?;
     conferir_endereco_relativo(instalacao, action, AcaoDoSei::ProcedimentoAlterar, id)?;
-    Ok(antes)
+    Ok((antes, submissao))
 }
 
 struct Previa {
     id: String,
     anterior: String,
+    confirmado: bool,
+    alterado: bool,
+    reconciliado_por_leitura: bool,
     requisicoes: u8,
 }
 
@@ -62,10 +83,14 @@ fn prever<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     numero: &NumeroProcesso,
     pedida: &str,
+    confirmar: bool,
     unidade: Option<&str>,
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<Previa, ErroAlterar> {
+    if confirmar {
+        exigir_origem_sintetica(sessao.origem)?;
+    }
     let instalacao =
         Instalacao::interpretar(sessao.origem).ok_or(ErroAlterar::OrigemNaoAutorizada)?;
     let mut rede = Contador::novo(envio);
@@ -83,7 +108,7 @@ fn prever<V: EnvioDoProcesso>(
         html: &html,
         codificacao,
     };
-    let antes = preparar(
+    let (antes, submissao) = preparar(
         &instalacao,
         &tela,
         numero.as_str(),
@@ -91,9 +116,52 @@ fn prever<V: EnvioDoProcesso>(
         pedida,
         aberto.unidade.as_deref(),
     )?;
+    let necessaria = antes.especificacao != pedida;
+    let mut reconciliado_por_leitura = false;
+    if confirmar && (antes.nivel_de_acesso != super::NivelDeAcesso::Publico
+        || !antes.interessados.is_empty()
+        || !antes.observacoes.is_empty()
+        || antes.id_hipotese_legal.is_some())
+    {
+        return Err(ErroAlterar::CadastroForaDoPerfilSintetico);
+    }
+    if confirmar && necessaria {
+        let mut esperado = antes.clone();
+        esperado.especificacao = pedida.to_owned();
+        // O retorno do POST é intermediário; não seguir Location nem repetir.
+        let mut tentou = false;
+        let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
+            tentou = true;
+            rede.post(submissao, cookie)
+        });
+        let falha = resposta.err();
+        if !tentou {
+            return Err(ErroAlterar::Formulario(falha.expect("sem envio, falha do cookie")));
+        }
+        let mut pedido = leitura(numero, unidade, true);
+        pedido.propriedades = true;
+        let relido = match obter_processo(sessao, &pedido, indice, &mut rede) {
+            Ok(relido) => relido,
+            Err(leitura) => {
+                return Err(ErroAlterar::NaoConfirmadoPorFalhaDeLeitura {
+                    envio: falha,
+                    leitura,
+                });
+            }
+        };
+        if relido.arvore.processo.id != id
+            || !matches!(relido.propriedades, Propriedades::Lidas(lidas) if *lidas == esperado)
+        {
+            return Err(ErroAlterar::NaoConfirmadoPorDivergencia(falha));
+        }
+        reconciliado_por_leitura = falha.is_some();
+    }
     Ok(Previa {
         id,
         anterior: antes.especificacao,
+        confirmado: confirmar,
+        alterado: confirmar && necessaria,
+        reconciliado_por_leitura,
         requisicoes: rede.feitas(),
     })
 }
@@ -111,9 +179,6 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
-    if *confirmar {
-        return Some(Err(ErroAlterar::EscritaAindaNaoValidada.into()));
-    }
     Some(crate::processo_concluir_cli::com_sessao(
         cli,
         |sessao, indice| {
@@ -121,6 +186,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 sessao,
                 numero,
                 especificacao,
+                *confirmar,
                 cli.unidade.as_deref(),
                 indice,
                 &mut EnvioHttps,
@@ -133,13 +199,18 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     "especificacao_anterior": previa.anterior,
                     "especificacao_pedida": especificacao,
                     "alteracao_necessaria": necessaria,
-                    "alterado": false,
-                    "confirmado": false,
+                    "alterado": previa.alterado,
+                    "confirmado": previa.confirmado,
+                    "reconciliado_por_leitura": previa.reconciliado_por_leitura,
                     "origem": "web",
                     "requisicoes": previa.requisicoes,
                 });
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
+            } else if previa.alterado {
+                println!("Processo {}: especificação alterada e relida.", numero.as_str());
+            } else if previa.confirmado {
+                println!("Processo {}: especificação já igual, confirmada sem escrita.", numero.as_str());
             } else if necessaria {
                 println!(
                     "Prévia de alteração no processo {}: {:?} → {:?}. Nenhuma escrita.",
@@ -181,7 +252,15 @@ mod tests {
             "10",
             "Nova",
             None,
-        )
+        ).map(|(lidas, _)| lidas)
+    }
+
+    #[test]
+    fn confirmacao_so_na_bancada() {
+        assert!(exigir_origem_sintetica("https://sei.test/sei").is_ok());
+        for origem in ["https://sei.exemplo.gov.br/sei", "https://sei.treinamento.unb.br/sei", "https://sei.test/sei/extra"] {
+            assert!(matches!(exigir_origem_sintetica(origem), Err(ErroAlterar::EscritaAindaNaoValidada)));
+        }
     }
 
     #[test]
