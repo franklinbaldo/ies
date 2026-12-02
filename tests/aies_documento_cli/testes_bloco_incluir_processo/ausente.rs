@@ -1,6 +1,8 @@
 //! Hipótese sintética: PEN1 registra seleção/cadastro e releitura, não o
 //! corpo POST. O RED passa pela CLI real, não por escrita direta em SQL.
-use super::super::testes_ciencia_processo::executar_ciencia_processo;
+use super::super::testes_ciencia_processo::{
+    FalhaDeInclusao, executar_ciencia_processo, executar_com_falha_de_inclusao,
+};
 use super::*;
 
 const BLOCO_VIZINHO: &str = "3103";
@@ -158,4 +160,94 @@ fn conferir_releitura_e_repeticao(
     assert_eq!(repetido["presente_antes"], true);
     assert_eq!(repetido["presente_depois"], true);
     assert_eq!(observar_blocos(pasta, tipo), esperado);
+}
+
+#[test]
+fn inclusao_503_antes_e_depois_da_persistencia_nao_confirma_nem_repete() {
+    for tipo in [Tipo::Interno, Tipo::Reuniao] {
+        for persistiu in [false, true] {
+            let pasta = Pasta::nova();
+            let (antes, vizinho) = preparar_vizinho(&pasta, tipo);
+            let falha = if persistiu {
+                FalhaDeInclusao::DepoisDePersistir
+            } else {
+                FalhaDeInclusao::AntesDePersistir
+            };
+            let (saida, pedidos) = executar_com_falha_de_inclusao(
+                &pasta,
+                &[
+                    "--json",
+                    "bloco",
+                    "incluir",
+                    BLOCO_INTERNO,
+                    "--processo",
+                    NUP_INTERNO,
+                    "--confirmar",
+                ],
+                Some(falha),
+            );
+            assert_eq!(saida.status.code(), Some(1), "{saida:?}");
+            assert!(
+                String::from_utf8_lossy(&saida.stderr).contains("NaoConfirmado"),
+                "{saida:?}",
+            );
+            let mutacoes: Vec<_> = pedidos
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.as_str() == "POST rel_bloco_protocolo_cadastrar")
+                .collect();
+            assert_eq!(mutacoes.len(), 1, "{pedidos:?}");
+            assert!(
+                pedidos[mutacoes[0].0 + 1..]
+                    .iter()
+                    .any(|p| p == "GET rel_bloco_protocolo_listar"),
+                "{pedidos:?}",
+            );
+            let [depois, outro] = observar_blocos(&pasta, tipo);
+            assert_eq!(outro, vizinho);
+            if persistiu {
+                assert_eq!(depois.total, antes.total + 1);
+                let mut antigos = depois.itens.clone();
+                antigos.retain(|item| item.processo != NUP_INTERNO);
+                assert_eq!(antigos, antes.itens);
+                assert_eq!(depois.itens.len(), antes.itens.len() + 1);
+            } else {
+                assert_eq!(depois, antes);
+            }
+        }
+    }
+}
+
+#[test]
+fn inclusao_efetiva_tem_testemunho_textual_distinto_do_noop() {
+    for tipo in [Tipo::Interno, Tipo::Reuniao] {
+        let pasta = Pasta::nova();
+        preparar_vizinho(&pasta, tipo);
+        let args = [
+            "bloco",
+            "incluir",
+            BLOCO_INTERNO,
+            "--processo",
+            NUP_INTERNO,
+            "--confirmar",
+        ];
+        let (saida, pedidos) = executar_ciencia_processo(&pasta, &args);
+        assert_eq!(saida.status.code(), Some(0), "{saida:?}");
+        let texto = String::from_utf8_lossy(&saida.stdout);
+        assert!(texto.contains("incluído e conferido"), "{texto}");
+        assert!(texto.contains(NUP_INTERNO), "{texto}");
+        assert!(texto.contains(BLOCO_INTERNO), "{texto}");
+        assert_eq!(
+            pedidos
+                .iter()
+                .filter(|p| p.as_str() == "POST rel_bloco_protocolo_cadastrar")
+                .count(),
+            1,
+        );
+        let (repeticao, _) = executar_sem_mutacao(&pasta, &args, false);
+        assert_eq!(repeticao.status.code(), Some(0), "{repeticao:?}");
+        let texto = String::from_utf8_lossy(&repeticao.stdout);
+        assert!(texto.contains("nenhuma inclusão necessária"), "{texto}");
+        assert!(!texto.contains("incluído e conferido"), "{texto}");
+    }
 }

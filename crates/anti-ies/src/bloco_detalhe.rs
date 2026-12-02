@@ -95,7 +95,6 @@ pub(crate) fn responder(
     }
 }
 
-
 // Hipótese sintética do Todos e dos cards PEN1: o corpo POST não foi capturado.
 fn processo_aberto(
     alvo: &str,
@@ -145,7 +144,11 @@ fn lupa_processual(ofertas: &[(Tipo, blocos::Linha)]) -> Resposta {
         "<html><body><table id='tblBlocos'><tr><th></th><th>Número</th><th>Tipo</th><th>Grupo</th><th>Descrição</th></tr>",
     );
     for (tipo, linha) in ofertas {
-        let rotulo = if *tipo == Tipo::Interno { "Interno" } else { "Reunião" };
+        let rotulo = if *tipo == Tipo::Interno {
+            "Interno"
+        } else {
+            "Reunião"
+        };
         write!(
             html,
             "<tr><td><input type='radio' name='rdoBloco' value='{}'></td><td>{}</td><td>{rotulo}</td><td></td><td>{}</td></tr>",
@@ -190,10 +193,7 @@ pub(crate) fn responder_inclusao_processual(
     let (Some(numero), Some(texto)) = (campo("hdnIdBloco"), campo("txtBloco")) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    if numero.is_empty()
-        || !numero.bytes().all(|b| b.is_ascii_digit())
-        || texto != numero
-    {
+    if numero.is_empty() || !numero.bytes().all(|b| b.is_ascii_digit()) || texto != numero {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
     let encontrados: Vec<_> = ofertas
@@ -204,7 +204,12 @@ pub(crate) fn responder_inclusao_processual(
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     match bloco_detalhe::incluir_processo(
-        banco, instalacao, cenario, *tipo, &numero, &processo.numero,
+        banco,
+        instalacao,
+        cenario,
+        *tipo,
+        &numero,
+        &processo.numero,
     ) {
         Ok(true) => Resposta::redirecionar(format!(
             "controlador.php?acao=arvore_visualizar&id_procedimento={}&id_bloco={numero}&infra_hash={}",
@@ -215,7 +220,6 @@ pub(crate) fn responder_inclusao_processual(
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
-
 
 /// Complementa a tela do nó, sem apagar as ações de outras capacidades.
 /// A action do formulário nasce do script, como na hipótese do Todos.

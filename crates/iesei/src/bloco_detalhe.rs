@@ -244,8 +244,8 @@ fn incluir_item(
     item: &Item,
 ) -> rusqlite::Result<bool> {
     let tx = banco.unchecked_transaction()?;
-    let detalhe = ler(&tx, instalacao, cenario, tipo, numero)?
-        .ok_or(rusqlite::Error::InvalidQuery)?;
+    let detalhe =
+        ler(&tx, instalacao, cenario, tipo, numero)?.ok_or(rusqlite::Error::InvalidQuery)?;
     if detalhe.itens.iter().any(|i| match tipo {
         Tipo::Assinatura => i.documento == item.documento,
         Tipo::Interno | Tipo::Reuniao => i.processo == item.processo,
@@ -280,13 +280,7 @@ fn incluir_item(
     tx.execute(
         "UPDATE sim_bloco_detalhe SET total=?5,inicio=1,fim=?5
          WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4",
-        params![
-            instalacao.url_base(),
-            cenario,
-            tipo.nome(),
-            numero,
-            total
-        ],
+        params![instalacao.url_base(), cenario, tipo.nome(), numero, total],
     )?;
     tx.commit()?;
     Ok(true)
@@ -350,7 +344,10 @@ mod tests {
             let outro_antes = ler(&db, &origem, "a", outro_tipo, "1").unwrap();
             let vizinho = ler(&db, &origem, "a", tipo, "2").unwrap();
             assert!(incluir_processo(&db, &origem, "a", tipo, "1", "novo").unwrap());
-            assert_eq!(ler(&db, &origem, "a", outro_tipo, "1").unwrap(), outro_antes);
+            assert_eq!(
+                ler(&db, &origem, "a", outro_tipo, "1").unwrap(),
+                outro_antes
+            );
             assert!(!incluir_processo(&db, &origem, "a", tipo, "1", "novo").unwrap());
             let depois = ler(&db, &origem, "a", tipo, "1").unwrap().unwrap();
             assert_eq!(depois.total, 2);
@@ -361,9 +358,7 @@ mod tests {
             assert_eq!(ler(&db, &origem, "a", tipo, "2").unwrap(), vizinho);
             assert!(incluir_processo(&db, &origem, "a", tipo, "3", "novo").is_err());
         }
-        assert!(
-            incluir_processo(&db, &origem, "a", Tipo::Assinatura, "1", "novo").is_err()
-        );
+        assert!(incluir_processo(&db, &origem, "a", Tipo::Assinatura, "1", "novo").is_err());
     }
 
     #[test]

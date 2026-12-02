@@ -161,7 +161,15 @@ fn incluir_processo(
     if !desfecho.presente_antes() {
         let (aberto, acoes) = abrir_para_escrever(
             &sessao,
-            &leitura(&nup, if confirmar { Some(&lido.unidade) } else { cli.unidade.as_deref() }, confirmar),
+            &leitura(
+                &nup,
+                if confirmar {
+                    Some(&lido.unidade)
+                } else {
+                    cli.unidade.as_deref()
+                },
+                confirmar,
+            ),
             &indice,
             &mut rede,
         )?;

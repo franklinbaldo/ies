@@ -69,6 +69,20 @@ fn encaminhar_com_trilha(
 }
 
 pub(super) fn executar_ciencia_processo(pasta: &Pasta, args: &[&str]) -> (Output, Vec<String>) {
+    executar_com_falha_de_inclusao(pasta, args, None)
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum FalhaDeInclusao {
+    AntesDePersistir,
+    DepoisDePersistir,
+}
+
+pub(super) fn executar_com_falha_de_inclusao(
+    pasta: &Pasta,
+    args: &[&str],
+    falha: Option<FalhaDeInclusao>,
+) -> (Output, Vec<String>) {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
     let (cert, identidade) = certificado(&pasta.0);
@@ -106,11 +120,23 @@ pub(super) fn executar_ciencia_processo(pasta: &Pasta, args: &[&str]) -> (Output
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 .unwrap();
             let mut canal = tls.accept(tcp).expect("TLS efemero");
-            let mut destino = TcpStream::connect(endereco).unwrap();
-            encaminhar_com_trilha(&mut canal, &mut destino, &capturada);
-            destino.shutdown(Shutdown::Write).unwrap();
+            let mut pedido = Vec::new();
+            encaminhar_com_trilha(&mut canal, &mut pedido, &capturada);
+            let inclusao = capturada
+                .lock()
+                .unwrap()
+                .last()
+                .is_some_and(|p| p == "POST rel_bloco_protocolo_cadastrar");
             let mut resposta = Vec::new();
-            destino.read_to_end(&mut resposta).unwrap();
+            if !(inclusao && matches!(falha, Some(FalhaDeInclusao::AntesDePersistir))) {
+                let mut destino = TcpStream::connect(endereco).unwrap();
+                destino.write_all(&pedido).unwrap();
+                destino.shutdown(Shutdown::Write).unwrap();
+                destino.read_to_end(&mut resposta).unwrap();
+            }
+            if inclusao && falha.is_some() {
+                resposta = b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
+            }
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
         }
