@@ -206,7 +206,9 @@ pub fn incluir_documento(
 /// outros blocos. O tipo e o número vêm da seleção validada pelo anti-IES.
 ///
 /// # Errors
-/// Recusa tipo inadequado, processo vazio ou detalhe ausente/incompleto.
+/// Recusa tipo inadequado, processo vazio ou detalhe ausente. Se o processo
+/// já estiver observado, não altera o estado, mesmo em detalhe incompleto;
+/// ausência em detalhe incompleto não autoriza inclusão.
 pub fn incluir_processo(
     banco: &Connection,
     instalacao: &Instalacao,
@@ -339,9 +341,16 @@ mod tests {
                 )
                 .unwrap();
             }
+        }
+        for (tipo, outro_tipo) in [
+            (Tipo::Interno, Tipo::Reuniao),
+            (Tipo::Reuniao, Tipo::Interno),
+        ] {
             let antes = ler(&db, &origem, "a", tipo, "1").unwrap().unwrap();
+            let outro_antes = ler(&db, &origem, "a", outro_tipo, "1").unwrap();
             let vizinho = ler(&db, &origem, "a", tipo, "2").unwrap();
             assert!(incluir_processo(&db, &origem, "a", tipo, "1", "novo").unwrap());
+            assert_eq!(ler(&db, &origem, "a", outro_tipo, "1").unwrap(), outro_antes);
             assert!(!incluir_processo(&db, &origem, "a", tipo, "1", "novo").unwrap());
             let depois = ler(&db, &origem, "a", tipo, "1").unwrap().unwrap();
             assert_eq!(depois.total, 2);
