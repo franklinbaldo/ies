@@ -99,7 +99,7 @@ pub(crate) fn ler_concluir_da_barra(
 
 /// O `href` (a3) da declaração do nó `PROCESSO` do id, conferido como
 /// `arvore_visualizar` assinado do mesmo processo (também a de reabrir).
-pub(super) fn tela_do_no_da_raiz(
+pub(crate) fn tela_do_no_da_raiz(
     instalacao: &Instalacao,
     html: &str,
     id: &str,
