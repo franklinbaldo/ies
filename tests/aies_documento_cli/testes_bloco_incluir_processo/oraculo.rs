@@ -60,7 +60,7 @@ pub(super) fn executar_sem_mutacao(
     let (saida, pedidos) = executar_ciencia_processo(pasta, args);
     let depois = observar_estado(pasta);
     eprintln!(
-        "status={:?} stderr={} trilha={pedidos:?} antes={antes:?} depois={depois:?}",
+        "args={args:?} status={:?} stderr={} trilha={pedidos:?} antes={antes:?} depois={depois:?}",
         saida.status.code(),
         String::from_utf8_lossy(&saida.stderr),
     );

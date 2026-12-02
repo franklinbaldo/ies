@@ -178,10 +178,9 @@ fn processo_ja_no_bloco(tipo: Tipo, com_oferta: bool) {
     let pasta = Pasta::nova();
     preparar_tipo(&pasta, tipo);
     let (mut banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
-    let mut detalhe =
-        bloco_detalhe::ler(&banco, &instalacao, CENARIO, tipo, BLOCO_INTERNO)
-            .unwrap()
-            .unwrap();
+    let mut detalhe = bloco_detalhe::ler(&banco, &instalacao, CENARIO, tipo, BLOCO_INTERNO)
+        .unwrap()
+        .unwrap();
     detalhe.itens[0].processo = NUP_INTERNO.into();
     bloco_detalhe::guardar(&mut banco, &instalacao, CENARIO, &detalhe).unwrap();
     if !com_oferta {
@@ -206,7 +205,9 @@ fn processo_ja_no_bloco(tipo: Tipo, com_oferta: bool) {
         }
         let (saida, pedidos) = executar_sem_mutacao(&pasta, &args, false);
         assert!(
-            pedidos.iter().any(|p| p == "GET rel_bloco_protocolo_listar"),
+            pedidos
+                .iter()
+                .any(|p| p == "GET rel_bloco_protocolo_listar"),
             "{pedidos:?}",
         );
         assert_eq!(
@@ -310,7 +311,9 @@ fn detalhe_parcial_so_comprova_pertencimento_quando_contem_nup_exato() {
             }
             let (saida, pedidos) = executar_sem_mutacao(&pasta, &args, false);
             assert!(
-                pedidos.iter().any(|p| p == "GET rel_bloco_protocolo_listar"),
+                pedidos
+                    .iter()
+                    .any(|p| p == "GET rel_bloco_protocolo_listar"),
                 "{pedidos:?}",
             );
             if presente {
@@ -382,8 +385,7 @@ fn bdd_381_04_colisao_entre_tipos_nao_escolhe_o_primeiro() {
         },
     )
     .unwrap();
-    let (resultado, _) =
-        executar_sem_mutacao(&pasta, &["--json", "bloco", BLOCO_INTERNO], false);
+    let (resultado, _) = executar_sem_mutacao(&pasta, &["--json", "bloco", BLOCO_INTERNO], false);
     assert_eq!(resultado.status.code(), Some(1), "colisão precisa recusar");
     let (db, origem) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
     let detalhe = bloco_detalhe::ler(&db, &origem, CENARIO, Tipo::Interno, BLOCO_INTERNO)
