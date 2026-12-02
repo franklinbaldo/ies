@@ -147,7 +147,7 @@ pub(crate) fn responder(
             processo_criacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_alterar" | "procedimento_consultar") if eh_controlador_sei(alvo) => {
-            processo_criacao::propriedades(metodo, alvo, banco, instalacao, cenario)
+            processo_criacao::propriedades(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_consultar_historico" | "procedimento_atualizar_andamento")
             if eh_controlador_sei(alvo) =>

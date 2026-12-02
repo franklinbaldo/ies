@@ -1,6 +1,9 @@
 //! #877: prévia CLI real, anti-IES e SQLite; nenhuma transição externa.
 use super::*;
 
+#[path = "previa_alteracao/confirmacao.rs"]
+mod confirmacao;
+
 const NUP: &str = "00000.000001/2026-01";
 const ANTERIOR: &str = "Cadastro anterior";
 
@@ -57,29 +60,35 @@ fn previa_e_noop_preservam_cadastro_e_identidade() {
 }
 
 #[test]
-fn confirmar_recusa_antes_de_abrir_sessao() {
-    for pedida in ["Nova descrição", ANTERIOR] {
-        let (saida, _, pedidos, antes, depois) = executar_em_bancada(
-            &[
-                "--json",
-                "processo",
-                "alterar",
-                NUP,
-                "--especificacao",
-                pedida,
-                "--confirmar",
-            ],
-            false,
-            false,
-            banco_com_processo,
-            observar,
-        );
-        assert_eq!(saida.status.code(), Some(1));
-        assert_eq!(saida.stdout, [] as [u8; 0]);
-        assert!(String::from_utf8_lossy(&saida.stderr).contains("EscritaAindaNaoValidada"));
-        assert_eq!(pedidos, [] as [std::string::String; 0]);
-        assert_eq!(antes, depois);
-    }
+fn confirmar_noop_na_bancada_nao_grava() {
+    let (saida, _, pedidos, antes, depois) = executar_em_bancada(
+        &[
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--especificacao",
+            ANTERIOR,
+            "--confirmar",
+        ],
+        false,
+        false,
+        banco_com_processo,
+        observar,
+    );
+    assert_eq!(saida.status.code(), Some(0));
+    let valor: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(valor["confirmado"], true);
+    assert_eq!(valor["alterado"], false);
+    assert_eq!(valor["alteracao_necessaria"], false);
+    assert_eq!(valor["numero"], NUP);
+    assert_eq!(valor["id_procedimento"], "91");
+    assert_eq!(valor["especificacao_anterior"], ANTERIOR);
+    assert_eq!(valor["especificacao_pedida"], ANTERIOR);
+    assert_eq!(valor["reconciliado_por_leitura"], false);
+    assert!(pedidos.iter().any(|p| p == "GET procedimento_alterar 200"));
+    assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
+    assert_eq!(antes, depois);
 }
 
 fn banco_com_catalogo_modificado() -> (Connection, Instalacao) {

@@ -30,12 +30,13 @@ pub(crate) struct Processo {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
-    /// Prévia de alteração exclusiva da especificação; escrita em validação.
+    /// Prévia de alteração exclusiva da especificação; confirmação só na bancada sintética.
     Alterar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
         #[arg(long)]
         especificacao: String,
+        /// Confirma apenas no perfil sintético autorizado, com releitura.
         #[arg(long)]
         confirmar: bool,
     },
