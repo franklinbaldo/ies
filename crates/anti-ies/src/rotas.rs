@@ -215,6 +215,13 @@ pub(crate) fn responder(
         Some("bloco_escolher") if eh_controlador_sei(alvo) => {
             crate::bloco_escolher::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some("bloco_selecionar_processo" | "rel_bloco_protocolo_cadastrar")
+            if eh_controlador_sei(alvo) =>
+        {
+            crate::bloco_detalhe::responder_inclusao_processual(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
+        }
         Some("rel_bloco_protocolo_listar") if eh_controlador_sei(alvo) => {
             crate::bloco_detalhe::responder(metodo, alvo, banco, instalacao, cenario)
         }
