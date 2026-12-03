@@ -5,14 +5,19 @@ operation: unidade.acervo
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # unidade.acervo
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+Origem: matriz de demonstrações do Todos. IES Rust: PARCIAL WEB.
+Implementação e replay offline integrados em [#895](https://github.com/franklinbaldo/ies/pull/895)
+e [#906](https://github.com/franklinbaldo/ies/pull/906).
+[CI da #906](https://github.com/franklinbaldo/ies/actions/runs/46066690319):
+7 instalações, 209 páginas, 10.265 linhas e 230 requisições simuladas.
+Não é execução ao vivo nem certificação de igualdade de revisão do Todos.
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com

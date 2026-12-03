@@ -56,7 +56,7 @@ fn relatorio(vazio: bool) -> String {
         "0".to_owned()
     } else {
         format!(
-            "<a onclick=\"abrirDetalhe('{}&amp;tabela_estatisticas=4');\">3</a>",
+            "<a onclick=\"abrirDetalhe('{}&amp;tabela_estatisticas=4');\">4</a>",
             link("estatisticas_detalhar_unidade")
         )
     };
@@ -68,10 +68,11 @@ fn relatorio(vazio: bool) -> String {
 
 fn pagina(inicio: usize, fim: usize, nups: &[&str]) -> String {
     let mut linhas = String::new();
-    for &nup in nups {
-        let (orgao, unidade, tipo, mes, ano) = match nup {
-            A => ("O1", "U1", "T1", "11", "2022"),
-            B => ("O2", "U2", "T2", "3", "2023"),
+    for (i, &nup) in nups.iter().enumerate() {
+        let (orgao, unidade, tipo, mes, ano) = match (nup, inicio + i) {
+            (A, 4) => ("O3", "U3", "T3", "7", "2021"),
+            (A, _) => ("O1", "U1", "T1", "11", "2022"),
+            (B, _) => ("Órgão B", "Se&ccedil;&atilde;o B", "T&eacute;cnico", "3", "2023"),
             _ => panic!("NUP inesperado na fixture"),
         };
         linhas.push_str("<tr><td>");
@@ -91,7 +92,7 @@ fn pagina(inicio: usize, fim: usize, nups: &[&str]) -> String {
     format!(
         "<form id='frmEstatisticasLista' method='post' action='{}'>\
          <input type='hidden' name='hdnInfraPaginaAtual' value='0'>\
-         <table><caption>Lista de Registros de Detalhamento (3 registros - {inicio} a {fim}):</caption>\
+         <table><caption>Lista de Registros de Detalhamento (4 registros - {inicio} a {fim}):</caption>\
          <tr><th>Órgão</th><th>Unidade</th><th>Processo</th><th>Tipo</th><th>Mês</th><th>Ano</th></tr>\
          {linhas}</table></form>",
         link("estatisticas_detalhar_unidade")
@@ -126,7 +127,7 @@ fn roteiro(caso: Caso) -> Vec<Passo> {
             pagina(1, 2, &[A, A]),
         ));
         let ultima = match caso {
-            Caso::Completo => pagina(3, 3, &[B]),
+            Caso::Completo => pagina(3, 4, &[B, A]),
             Caso::Repetido => pagina(1, 2, &[A, A]),
             Caso::Vazio => unreachable!(),
         };
@@ -198,6 +199,14 @@ fn servir(
 }
 
 fn executar(caso: Caso, json: bool) -> (Output, usize) {
+    executar_com_destino(caso, json, None)
+}
+
+fn executar_com_destino(
+    caso: Caso,
+    json: bool,
+    destino: Option<&std::path::Path>,
+) -> (Output, usize) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -226,8 +235,11 @@ fn executar(caso: Caso, json: bool) -> (Output, usize) {
     if json {
         comando.arg("--json");
     }
+    comando.args(["unidade", "acervo", "--em", "2024-02-29"]);
+    if let Some(caminho) = destino {
+        comando.arg("--saida").arg(caminho);
+    }
     let saida = comando
-        .args(["unidade", "acervo", "--em", "2024-02-29"])
         .env("IES_URL_CONTROLE_FILE", controle)
         .env("IES_COOKIE_FILE", cookie)
         .env("IES_ORIGEM_FILE", origem)
@@ -247,6 +259,26 @@ fn executar(caso: Caso, json: bool) -> (Output, usize) {
     (saida.unwrap(), total)
 }
 
+fn esperado_completo() -> Value {
+    let a = serde_json::json!({
+        "processo": A, "tipo": "T1", "orgao": "O1", "unidade": "U1",
+        "mes": "11", "ano": "2022"
+    });
+    let b = serde_json::json!({
+        "processo": B, "tipo": "Técnico", "orgao": "Órgão B", "unidade": "Seção B",
+        "mes": "3", "ano": "2023"
+    });
+    let a_outra_linha = serde_json::json!({
+        "processo": A, "tipo": "T3", "orgao": "O3", "unidade": "U3",
+        "mes": "7", "ano": "2021"
+    });
+    serde_json::json!({
+        "unidade": "PPI", "data": "29/02/2024", "origem": "web",
+        "total_declarado": 4, "linhas_observadas": 4, "nups_distintos": 2,
+        "processos": [a.clone(), a, b, a_outra_linha], "requisicoes": 5,
+    })
+}
+
 #[test]
 fn acervo_historico_binario_preserva_linhas_e_conta_nups() {
     let (saida, total) = executar(Caso::Completo, true);
@@ -257,22 +289,7 @@ fn acervo_historico_binario_preserva_linhas_e_conta_nups() {
     );
     let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
     assert_eq!(total, 5);
-    assert_eq!(json["unidade"], "PPI");
-    assert_eq!(json["data"], "29/02/2024");
-    assert_eq!(json["total_declarado"], 3);
-    assert_eq!(json["linhas_observadas"], 3);
-    assert_eq!(json["nups_distintos"], 2);
-    assert_eq!(json["origem"], "web");
-    assert_eq!(json["requisicoes"], 5);
-    let a = serde_json::json!({
-        "processo": A, "tipo": "T1", "orgao": "O1", "unidade": "U1",
-        "mes": "11", "ano": "2022"
-    });
-    let b = serde_json::json!({
-        "processo": B, "tipo": "T2", "orgao": "O2", "unidade": "U2",
-        "mes": "3", "ano": "2023"
-    });
-    assert_eq!(json["processos"], serde_json::json!([a.clone(), a, b]));
+    assert_eq!(json, esperado_completo());
 }
 
 #[test]
@@ -282,6 +299,14 @@ fn acervo_historico_binario_recusa_pagina_repetida_sem_parcial() {
     assert_eq!(saida.status.code(), Some(1));
     assert_eq!(saida.stdout, [] as [u8; 0]);
     assert!(String::from_utf8_lossy(&saida.stderr).contains("FaixaIncompleta"));
+}
+
+fn esperado_vazio() -> Value {
+    serde_json::json!({
+        "unidade": "PPI", "data": "29/02/2024", "origem": "web",
+        "total_declarado": 0, "linhas_observadas": 0, "nups_distintos": 0,
+        "processos": [], "requisicoes": 3,
+    })
 }
 
 #[test]
@@ -294,11 +319,7 @@ fn acervo_historico_binario_zero_explicito_sem_detalhe() {
     );
     let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
     assert_eq!(total, 3);
-    assert_eq!(json["total_declarado"], 0);
-    assert_eq!(json["linhas_observadas"], 0);
-    assert_eq!(json["nups_distintos"], 0);
-    let vazio: &[Value] = &[];
-    assert_eq!(json["processos"].as_array().unwrap().as_slice(), vazio);
+    assert_eq!(json, esperado_vazio());
 }
 
 #[test]
@@ -312,11 +333,12 @@ fn acervo_historico_binario_rotula_mes_e_ano_do_processo() {
     assert_eq!(total, 5);
     let texto = String::from_utf8(saida.stdout).unwrap();
     let esperado = format!(
-        "Acervo da unidade PPI em 29/02/2024: 3 linhas, 2 NUPs distintos.\n\
+        "Acervo da unidade PPI em 29/02/2024: 4 linhas, 2 NUPs distintos.\n\
          Processo | Tipo | Órgão | Unidade | Mês do processo | Ano do processo\n\
          {A} | T1 | O1 | U1 | 11 | 2022\n\
          {A} | T1 | O1 | U1 | 11 | 2022\n\
-         {B} | T2 | O2 | U2 | 3 | 2023\n"
+         {B} | Técnico | Órgão B | Seção B | 3 | 2023\n\
+         {A} | T3 | O3 | U3 | 7 | 2021\n"
     );
     assert_eq!(texto, esperado);
 }
@@ -330,4 +352,114 @@ fn acervo_historico_binario_zero_humano_so_resumo() {
         String::from_utf8(saida.stdout).unwrap(),
         "Acervo da unidade PPI em 29/02/2024: 0 linhas, 0 NUPs distintos.\n"
     );
+}
+
+#[test]
+fn acervo_exporta_json_integral_inclusive_vazio() {
+    use std::os::unix::fs::PermissionsExt;
+    let pasta = Pasta::nova();
+    for (caso, json_mode, esperado_total, nome) in [
+        (Caso::Completo, true, 5, "completo-json.json"),
+        (Caso::Completo, false, 5, "completo-humano.json"),
+        (Caso::Vazio, true, 3, "vazio-json.json"),
+        (Caso::Vazio, false, 3, "vazio-humano.json"),
+    ] {
+        let esperado = match caso {
+            Caso::Completo => esperado_completo(),
+            Caso::Vazio => esperado_vazio(),
+            Caso::Repetido => unreachable!(),
+        };
+        let caminho = pasta.0.join(nome);
+        let (saida, total) = executar_com_destino(caso, json_mode, Some(&caminho));
+        assert!(saida.status.success(), "{:?}", saida.stderr);
+        assert_eq!(total, esperado_total);
+        let bytes = std::fs::read(&caminho).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap(), esperado);
+        assert_eq!(
+            std::fs::metadata(&caminho).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        if json_mode {
+            assert_eq!(
+                serde_json::from_slice::<Value>(&saida.stdout).unwrap(),
+                serde_json::json!({
+                    "arquivo": "gravado", "bytes": bytes.len(),
+                    "escopo": "acervo_historico_verificado"
+                })
+            );
+        } else {
+            assert_eq!(
+                String::from_utf8(saida.stdout).unwrap(),
+                format!("IES: acervo histórico verificado gravado em arquivo privado ({} bytes).\n", bytes.len())
+            );
+        }
+    }
+    assert_eq!(std::fs::read_dir(&pasta.0).unwrap().count(), 4);
+}
+
+#[test]
+fn acervo_exportacao_recusa_parcial_sem_arquivo() {
+    let pasta = Pasta::nova();
+    let parcial = pasta.0.join("parcial.json");
+    let (saida, total) = executar_com_destino(Caso::Repetido, true, Some(&parcial));
+    eprintln!(
+        "parcial: total={total}, status={:?}, stdout_bytes={}, existe={}, entradas={:?}",
+        saida.status.code(),
+        saida.stdout.len(),
+        parcial.exists(),
+        std::fs::read_dir(&pasta.0).map(|it| it.count())
+    );
+    assert_eq!(total, 5);
+    assert_eq!(saida.status.code(), Some(1));
+    assert_eq!(saida.stdout, [] as [u8; 0]);
+    assert!(String::from_utf8_lossy(&saida.stderr).contains("FaixaIncompleta"));
+    assert!(!parcial.exists());
+    assert_eq!(std::fs::read_dir(&pasta.0).unwrap().count(), 0);
+}
+
+#[test]
+fn acervo_exportacao_nao_sobrescreve() {
+    let pasta = Pasta::nova();
+    let existente = pasta.0.join("existente.json");
+    std::fs::write(&existente, b"SENTINELA").unwrap();
+    let (saida, total) = executar_com_destino(Caso::Completo, true, Some(&existente));
+    eprintln!(
+        "existente: total={total}, status={:?}, stdout_bytes={}, sentinela={}, entradas={:?}",
+        saida.status.code(),
+        saida.stdout.len(),
+        std::fs::read(&existente).is_ok_and(|bytes| bytes.as_slice() == b"SENTINELA"),
+        std::fs::read_dir(&pasta.0).map(|it| it.count())
+    );
+    assert_eq!(total, 5);
+    assert_eq!(saida.status.code(), Some(1));
+    assert_eq!(saida.stdout, [] as [u8; 0]);
+    assert!(String::from_utf8_lossy(&saida.stderr).contains("DestinoJaExiste"));
+    assert_eq!(std::fs::read(&existente).unwrap(), b"SENTINELA");
+    assert_eq!(std::fs::read_dir(&pasta.0).unwrap().count(), 1);
+}
+
+#[test]
+fn acervo_exportacao_nao_cria_diretorio() {
+    let pasta = Pasta::nova();
+    let existente = pasta.0.join("existente.json");
+    std::fs::write(&existente, b"SENTINELA").unwrap();
+    let ausente = pasta.0.join("ausente/acervo.json");
+    let (saida, total) = executar_com_destino(Caso::Vazio, true, Some(&ausente));
+    eprintln!(
+        "ausente: total={total}, status={:?}, stdout_bytes={}, existe={}, pai={}, sentinela={}, entradas={:?}",
+        saida.status.code(),
+        saida.stdout.len(),
+        ausente.exists(),
+        ausente.parent().unwrap().exists(),
+        std::fs::read(&existente).is_ok_and(|bytes| bytes.as_slice() == b"SENTINELA"),
+        std::fs::read_dir(&pasta.0).map(|it| it.count())
+    );
+    assert_eq!(total, 3);
+    assert_eq!(saida.status.code(), Some(1));
+    assert_eq!(saida.stdout, [] as [u8; 0]);
+    assert!(String::from_utf8_lossy(&saida.stderr).contains("DiretorioDeDestinoAusente"));
+    assert!(!ausente.exists());
+    assert!(!ausente.parent().unwrap().exists());
+    assert_eq!(std::fs::read(&existente).unwrap(), b"SENTINELA");
+    assert_eq!(std::fs::read_dir(&pasta.0).unwrap().count(), 1);
 }

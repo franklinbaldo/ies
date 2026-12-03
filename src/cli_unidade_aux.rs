@@ -75,7 +75,9 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
             lista,
             crate::unidade_categoria::CategoriaLista::Gerados,
         ),
-        UnidadeAcao::Acervo { em } => crate::unidade_acervo::listar(unidade, cli.json, *em),
+        UnidadeAcao::Acervo { em, saida } => {
+            crate::unidade_acervo::listar(unidade, cli.json, *em, saida.as_deref())
+        }
         UnidadeAcao::Retornos { mes } => {
             crate::unidade_retornos_cli::listar(unidade, cli.json, *mes)
         }
