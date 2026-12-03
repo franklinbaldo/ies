@@ -4,6 +4,9 @@ use super::*;
 #[path = "previa_alteracao/confirmacao.rs"]
 mod confirmacao;
 
+#[path = "previa_alteracao/cadastro.rs"]
+mod cadastro;
+
 const NUP: &str = "00000.000001/2026-01";
 const ANTERIOR: &str = "Cadastro anterior";
 

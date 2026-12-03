@@ -165,6 +165,22 @@ fn propriedades_html(criado: &Criado) -> Resposta {
         )
         .expect("formatação String");
     }
+    let mut interessados = String::new();
+    for interessado in &criado.interessados {
+        write!(
+            interessados,
+            "<option value='{}'>{}</option>",
+            escapar(&interessado.id),
+            escapar(&interessado.nome)
+        )
+        .expect("formatação String");
+    }
+    // HTML descarta a primeira quebra após <textarea>; preservar a quebra
+    // inicial do dado, se houver, e deixar o parser normalizar CRLF/CR.
+    let mut observacoes = escapar(&criado.observacoes);
+    if criado.observacoes.starts_with(['\r', '\n']) {
+        observacoes.insert(0, '\n');
+    }
     let descricao = escapar(&criado.especificacao);
     // Data fixa do relógio sintético (mesmo ano do NUP simulado).
     Resposta::html(format!(
@@ -181,8 +197,8 @@ fn propriedades_html(criado: &Criado) -> Resposta {
          <input type='hidden' id='hdnAssuntos' name='hdnAssuntos' value=''>\
          <input type='hidden' id='hdnInteressadosProcedimento' name='hdnInteressadosProcedimento' value=''>\
          <select id='selAssuntos' name='selAssuntos' multiple>{assuntos}</select>\
-         <select id='selInteressadosProcedimento' name='selInteressadosProcedimento' multiple></select>\
-         <textarea id='txaObservacoes' name='txaObservacoes'></textarea>\
+         <select id='selInteressadosProcedimento' name='selInteressadosProcedimento' multiple>{interessados}</select>\
+         <textarea id='txaObservacoes' name='txaObservacoes'>{observacoes}</textarea>\
          <input type='radio' name='rdoNivelAcesso' id='optPublico' value='0' checked>\
          <select id='selHipoteseLegal' name='selHipoteseLegal'><option value='null' selected>Selecione</option></select>\
          </form></body></html>"
@@ -260,7 +276,11 @@ fn alterar_especificacao(
     match banco.execute(
         "UPDATE processo_criado SET especificacao=?1
          WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4
-           AND nivel=0 AND especificacao=?5",
+           AND nivel=0 AND especificacao=?5 AND observacoes=''
+           AND NOT EXISTS (
+             SELECT 1 FROM processo_criado_interessado i
+             WHERE i.id_processo=processo_criado.id
+           )",
         rusqlite::params![
             especificacao,
             instalacao.url_base(),
@@ -337,50 +357,5 @@ pub(crate) fn controle_com_menu(
 }
 
 #[cfg(test)]
-mod tests_assuntos {
-    use super::*;
-    use iesei::criacao_processo::AssuntoDoProcesso;
-
-    #[test]
-    fn propriedades_projetam_lista_vazia_e_identidades_lexicais_em_ordem() {
-        let mut criado = Criado {
-            id_procedimento: "91".to_owned(),
-            nup: "00000.000001/2026-01".to_owned(),
-            id_tipo: "12".to_owned(),
-            tipo: "Ensaio".to_owned(),
-            especificacao: "Cadastro".to_owned(),
-            assuntos: Vec::new(),
-        };
-        let vazio = propriedades_html(&criado);
-        assert!(
-            vazio
-                .corpo
-                .contains("<select id='selAssuntos' name='selAssuntos' multiple></select>")
-        );
-
-        criado.assuntos = [
-            ("022", "000.02 - A & B <C>"),
-            ("0022", "000.02 - A & B <C>"),
-            ("022", "000.02 - A & B <C>"),
-        ]
-        .map(|(id, rotulo)| AssuntoDoProcesso {
-            id: id.to_owned(),
-            rotulo: rotulo.to_owned(),
-        })
-        .to_vec();
-        let resposta = propriedades_html(&criado);
-        let esperado = concat!(
-            "<select id='selAssuntos' name='selAssuntos' multiple>",
-            "<option value='022'>000.02 - A &amp; B &lt;C&gt;</option>",
-            "<option value='0022'>000.02 - A &amp; B &lt;C&gt;</option>",
-            "<option value='022'>000.02 - A &amp; B &lt;C&gt;</option>",
-            "</select>"
-        );
-        assert!(resposta.corpo.contains(esperado));
-        assert!(
-            resposta
-                .corpo
-                .contains("<input type='hidden' id='hdnAssuntos' name='hdnAssuntos' value=''>")
-        );
-    }
-}
+#[path = "processo_criacao/tests_assuntos.rs"]
+mod tests_assuntos;
