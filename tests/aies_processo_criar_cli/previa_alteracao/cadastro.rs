@@ -33,6 +33,7 @@ fn banco_com_cadastro() -> (Connection, Instalacao) {
 #[derive(Debug, PartialEq, Eq)]
 struct Cadastro {
     anterior: EstadoDoCadastro,
+    total_changes: i64,
     observacoes: Vec<(String, String)>,
     interessados: Vec<(String, i64, String, String)>,
 }
@@ -60,9 +61,38 @@ fn fotografar(banco: &Connection, instalacao: &Instalacao) -> Cadastro {
         .unwrap();
     Cadastro {
         anterior: observar_catalogo_e_processos(banco, instalacao),
+        total_changes: banco
+            .query_row("SELECT total_changes()", [], |r| r.get(0))
+            .unwrap(),
         observacoes,
         interessados,
     }
+}
+
+// Recibo causal antes das assertivas, sem conteúdo cadastral ou credenciais.
+fn recibo(
+    saida: &Output,
+    pedidos: &[String],
+    antes: &Cadastro,
+    depois: &Cadastro,
+    esperado: (&str, &str, &[&str]),
+) {
+    let (nup, observacao, nomes) = esperado;
+    let json = serde_json::from_slice::<serde_json::Value>(&saida.stdout).ok();
+    eprintln!(
+        "cadastro exit={:?} foto_igual={} delta_linhas={} get_alterar={} posts={} json={} identidade={} observacao={} interessados={}",
+        saida.status.code(),
+        antes == depois,
+        depois.total_changes - antes.total_changes,
+        pedidos.iter().any(|p| p == "GET procedimento_alterar 200"),
+        pedidos.iter().filter(|p| p.starts_with("POST ")).count(),
+        json.is_some(),
+        json.as_ref().is_some_and(|v| v["numero"] == nup),
+        json.as_ref()
+            .is_some_and(|v| v["propriedades"]["observacoes"] == observacao),
+        json.as_ref()
+            .is_some_and(|v| v["propriedades"]["interessados"] == serde_json::json!(nomes)),
+    );
 }
 
 fn conferir_leitura(nup: &str, observacao: &str, nomes: &[&str]) {
@@ -80,6 +110,7 @@ fn conferir_leitura(nup: &str, observacao: &str, nomes: &[&str]) {
         banco_com_cadastro,
         fotografar,
     );
+    recibo(&saida, &pedidos, &antes, &depois, (nup, observacao, nomes));
     assert_eq!(
         antes.observacoes,
         [
@@ -91,9 +122,19 @@ fn conferir_leitura(nup: &str, observacao: &str, nomes: &[&str]) {
         antes.interessados,
         [
             ("91".to_owned(), 0, "021".to_owned(), NOME.to_owned()),
-            ("91".to_owned(), 1, "21".to_owned(), "Outra entidade".to_owned()),
+            (
+                "91".to_owned(),
+                1,
+                "21".to_owned(),
+                "Outra entidade".to_owned()
+            ),
             ("91".to_owned(), 2, "021".to_owned(), NOME.to_owned()),
-            ("92".to_owned(), 0, "022".to_owned(), "Entidade sentinela".to_owned()),
+            (
+                "92".to_owned(),
+                0,
+                "022".to_owned(),
+                "Entidade sentinela".to_owned()
+            ),
         ]
     );
     assert_eq!(antes, depois);
@@ -142,6 +183,7 @@ fn cadastro_criado_vazio_continua_legivel() {
         banco_com_processo,
         fotografar,
     );
+    recibo(&saida, &pedidos, &antes, &depois, (NUP, "", &[]));
     assert_eq!(antes.observacoes, [("91".to_owned(), String::new())]);
     assert!(antes.interessados.is_empty());
     assert_eq!(antes, depois);
