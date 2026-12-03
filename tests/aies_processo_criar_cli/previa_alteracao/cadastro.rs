@@ -2,8 +2,8 @@
 use super::*;
 
 const SENTINELA: &str = "00000.000002/2026-01";
-const OBS_BRUTA: &str = "Linha A\r\nLinha B & <C> + %";
-const OBS_LIDA: &str = "Linha A\nLinha B & <C> + %";
+const OBS_BRUTA: &str = "\r\nLinha A\r\nLinha B &amp; <C> + %";
+const OBS_LIDA: &str = "\nLinha A\nLinha B &amp; <C> + %";
 const NOME: &str = "Entidade & <A> + %";
 
 fn banco_com_cadastro() -> (Connection, Instalacao) {
@@ -20,7 +20,7 @@ fn banco_com_cadastro() -> (Connection, Instalacao) {
              INSERT INTO processo_criado_interessado (id_processo, posicao, id_interessado, nome)
              SELECT id, 0, '021', 'Entidade & <A> + %' FROM processo_criado WHERE id_procedimento='91';
              INSERT INTO processo_criado_interessado (id_processo, posicao, id_interessado, nome)
-             SELECT id, 1, '21', 'Outra entidade' FROM processo_criado WHERE id_procedimento='91';
+             SELECT id, 1, '21', 'Entidade & <A> + %' FROM processo_criado WHERE id_procedimento='91';
              INSERT INTO processo_criado_interessado (id_processo, posicao, id_interessado, nome)
              SELECT id, 2, '021', 'Entidade & <A> + %' FROM processo_criado WHERE id_procedimento='91';
              INSERT INTO processo_criado_interessado (id_processo, posicao, id_interessado, nome)
@@ -126,7 +126,7 @@ fn conferir_leitura(nup: &str, observacao: &str, nomes: &[&str]) {
                 "91".to_owned(),
                 1,
                 "21".to_owned(),
-                "Outra entidade".to_owned()
+                NOME.to_owned()
             ),
             ("91".to_owned(), 2, "021".to_owned(), NOME.to_owned()),
             (
@@ -148,6 +148,15 @@ fn conferir_leitura(nup: &str, observacao: &str, nomes: &[&str]) {
     assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
     let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
     assert_eq!(json["numero"], nup);
+    let (codigo, descricao) = if nup == NUP {
+        ("000.01", "Assunto de Ensaio")
+    } else {
+        ("000.02", "Sugestão posterior")
+    };
+    assert_eq!(
+        json["propriedades"]["assuntos"],
+        serde_json::json!([{"codigo": codigo, "descricao": descricao}])
+    );
     assert_eq!(
         (
             &json["propriedades"]["observacoes"],
@@ -159,7 +168,7 @@ fn conferir_leitura(nup: &str, observacao: &str, nomes: &[&str]) {
 
 #[test]
 fn cadastro_persistido_e_lido_sem_escrita() {
-    conferir_leitura(NUP, OBS_LIDA, &[NOME, "Outra entidade", NOME]);
+    conferir_leitura(NUP, OBS_LIDA, &[NOME, NOME, NOME]);
 }
 
 #[test]
@@ -185,7 +194,7 @@ fn cadastro_criado_vazio_continua_legivel() {
     );
     recibo(&saida, &pedidos, &antes, &depois, (NUP, "", &[]));
     assert_eq!(antes.observacoes, [("91".to_owned(), String::new())]);
-    assert!(antes.interessados.is_empty());
+    assert_eq!(antes.interessados, [] as [(String, i64, String, String); 0]);
     assert_eq!(antes, depois);
     assert_eq!(saida.status.code(), Some(0));
     assert!(pedidos.iter().any(|p| p == "GET procedimento_alterar 200"));
