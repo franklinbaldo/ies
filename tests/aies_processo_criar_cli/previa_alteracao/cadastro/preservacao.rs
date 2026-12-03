@@ -105,7 +105,7 @@ fn conferir_preservacao(
     let semeadura_observacoes = antes.observacoes
         == [
             ("91".to_owned(), bruto.to_owned()),
-            ("92".to_owned(), "Sentinela".to_owned())
+            ("92".to_owned(), "Sentinela".to_owned()),
         ];
     assert!(semeadura_observacoes);
     let mut interessados = Vec::new();
@@ -128,7 +128,7 @@ fn conferir_preservacao(
     let semeadura_tipos = tipos
         == [
             ("91".to_owned(), "12".to_owned(), 0),
-            ("92".to_owned(), "12".to_owned(), 0)
+            ("92".to_owned(), "12".to_owned(), 0),
         ];
     assert!(semeadura_tipos);
     let semeadura_especificacao = antes.anterior.processos[0].2 == ANTERIOR;
