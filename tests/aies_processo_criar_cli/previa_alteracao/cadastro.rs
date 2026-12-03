@@ -204,3 +204,125 @@ fn cadastro_criado_vazio_continua_legivel() {
     assert_eq!(json["propriedades"]["observacoes"], "");
     assert_eq!(json["propriedades"]["interessados"], serde_json::json!([]));
 }
+
+// HTTP do anti-IES real, sem CLI, para contraprovar a fronteira de escrita.
+fn pedido_direto(banco: &Connection, instalacao: &Instalacao, metodo: &str, corpo: &str) -> String {
+    let escuta = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let destino = escuta.local_addr().unwrap();
+    let pedido = format!(
+        "{metodo} /sei/controlador.php?acao=procedimento_alterar&id_procedimento=91&infra_hash={} HTTP/1.1\r\nHost: sei.test\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
+        "a".repeat(64),
+        corpo.len()
+    );
+    let cliente = thread::spawn(move || {
+        let mut fluxo = TcpStream::connect(destino).unwrap();
+        fluxo.write_all(pedido.as_bytes()).unwrap();
+        fluxo.shutdown(Shutdown::Write).unwrap();
+        let mut resposta = String::new();
+        fluxo.read_to_string(&mut resposta).unwrap();
+        resposta
+    });
+    {
+        let (mut fluxo, _) = escuta.accept().unwrap();
+        atender_http(&mut fluxo, Some((banco, instalacao, CENARIO))).unwrap();
+    }
+    cliente.join().unwrap()
+}
+
+#[test]
+fn html_direto_preserva_ids_lexicais_homonimos_e_textarea() {
+    let (banco, instalacao) = banco_com_cadastro();
+    let antes = fotografar(&banco, &instalacao);
+    let resposta = pedido_direto(&banco, &instalacao, "GET", "");
+    assert!(resposta.starts_with("HTTP/1.1 200 "));
+    assert!(resposta.contains(concat!(
+        "<select id='selInteressadosProcedimento' name='selInteressadosProcedimento' multiple>",
+        "<option value='021'>Entidade &amp; &lt;A&gt; + %</option>",
+        "<option value='21'>Entidade &amp; &lt;A&gt; + %</option>",
+        "<option value='021'>Entidade &amp; &lt;A&gt; + %</option>",
+        "</select>"
+    )));
+    assert!(resposta.contains(concat!(
+        "<textarea id='txaObservacoes' name='txaObservacoes'>",
+        "\n\r\nLinha A\r\nLinha B &amp;amp; &lt;C&gt; + %</textarea>"
+    )));
+    assert!(resposta.contains(
+        "<input type='hidden' id='hdnInteressadosProcedimento' name='hdnInteressadosProcedimento' value=''>"
+    ));
+    assert_eq!(antes, fotografar(&banco, &instalacao));
+}
+
+#[test]
+fn post_direto_recusa_cadastro_preenchido_e_aceita_vazio_pareado() {
+    const CORPO: &str = concat!(
+        "hdnIdProcedimento=91&hdnProtocoloFormatado=00000.000001%2F2026-01",
+        "&hdnIdTipoProcedimento=12&selTipoProcedimento=12&hdnFlagProcedimentoCadastro=2",
+        "&hdnAssuntos=21%C2%B1000.01+-+Assunto+de+Ensaio",
+        "&hdnInteressadosProcedimento=&txaObservacoes=&rdoNivelAcesso=0",
+        "&selHipoteseLegal=null&hdnSinIndividual=N&hdnDtaGeracao=01%2F01%2F2026",
+        "&txtDescricao=Nova+descricao"
+    );
+    for (observacao, interessado) in [(true, false), (false, true), (true, true), (false, false)] {
+        let (banco, instalacao) = banco_com_cadastro();
+        if !observacao {
+            banco
+                .execute(
+                    "UPDATE processo_criado SET observacoes='' WHERE id_procedimento='91'",
+                    [],
+                )
+                .unwrap();
+        }
+        if !interessado {
+            banco
+                .execute(
+                    "DELETE FROM processo_criado_interessado WHERE id_processo=(
+                         SELECT id FROM processo_criado WHERE id_procedimento='91'
+                     )",
+                    [],
+                )
+                .unwrap();
+        }
+        let mut antes = fotografar(&banco, &instalacao);
+        let resposta = pedido_direto(&banco, &instalacao, "POST", CORPO);
+        let esperado = if observacao || interessado {
+            "HTTP/1.1 400 "
+        } else {
+            assert_eq!(antes.anterior.processos[0].2, ANTERIOR);
+            "Nova descricao".clone_into(&mut antes.anterior.processos[0].2);
+            antes.total_changes += 1;
+            "HTTP/1.1 302 "
+        };
+        assert!(
+            resposta.starts_with(esperado),
+            "perfil {observacao}/{interessado}"
+        );
+        assert_eq!(antes, fotografar(&banco, &instalacao));
+    }
+}
+
+#[test]
+fn confirmar_cadastro_preenchido_recusa_igual_e_diferente_sem_post() {
+    for pedida in [ANTERIOR, "Nova descricao"] {
+        let (saida, _, pedidos, antes, depois) = executar_em_bancada(
+            &[
+                "--json",
+                "processo",
+                "alterar",
+                NUP,
+                "--especificacao",
+                pedida,
+                "--confirmar",
+            ],
+            false,
+            false,
+            banco_com_cadastro,
+            fotografar,
+        );
+        assert_eq!(saida.status.code(), Some(1));
+        assert_eq!(saida.stdout, [] as [u8; 0]);
+        assert!(String::from_utf8_lossy(&saida.stderr).contains("CadastroForaDoPerfilSintetico"));
+        assert!(pedidos.iter().any(|p| p == "GET procedimento_alterar 200"));
+        assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
+        assert_eq!(antes, depois);
+    }
+}
