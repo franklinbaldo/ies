@@ -122,12 +122,7 @@ fn conferir_leitura(nup: &str, observacao: &str, nomes: &[&str]) {
         antes.interessados,
         [
             ("91".to_owned(), 0, "021".to_owned(), NOME.to_owned()),
-            (
-                "91".to_owned(),
-                1,
-                "21".to_owned(),
-                NOME.to_owned()
-            ),
+            ("91".to_owned(), 1, "21".to_owned(), NOME.to_owned()),
             ("91".to_owned(), 2, "021".to_owned(), NOME.to_owned()),
             (
                 "92".to_owned(),
