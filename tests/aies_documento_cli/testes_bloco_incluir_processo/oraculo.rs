@@ -25,6 +25,39 @@ fn pedido_sem_mutacao(pedido: &str, abrir_processo: bool) -> bool {
         ))
 }
 
+/// Um único POST, com leitura do bloco exato em ambos os lados da escrita.
+pub(super) fn confirmacao_causal(pedidos: &[String]) -> bool {
+    const MUTACAO: &str = "POST rel_bloco_protocolo_cadastrar";
+    let detalhe = format!("GET rel_bloco_protocolo_listar {BLOCO_INTERNO}");
+    let mut mutacoes = pedidos.iter().enumerate().filter(|(_, p)| *p == MUTACAO);
+    let Some((pos, _)) = mutacoes.next() else {
+        return false;
+    };
+    mutacoes.next().is_none()
+        && pedidos[..pos].contains(&detalhe)
+        && pedidos[pos + 1..].contains(&detalhe)
+        && pedidos.iter().all(|p| {
+            if p.starts_with("GET rel_bloco_protocolo_listar") {
+                p == &detalhe
+            } else {
+                pedido_sem_mutacao(p, true)
+                    || matches!(p.as_str(), MUTACAO | "GET bloco_selecionar_processo")
+            }
+        })
+}
+
+pub(super) fn observar_ciencias(pasta: &Pasta) -> (i64, i64) {
+    let banco = Connection::open(pasta.0.join("anti-ies.sqlite3")).unwrap();
+    banco
+        .query_row(
+            "SELECT (SELECT COUNT(*) FROM ciencia_processo),
+                    (SELECT COUNT(*) FROM ciencia_documental)",
+            [],
+            |linha| Ok((linha.get(0)?, linha.get(1)?)),
+        )
+        .unwrap()
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct EstadoObservado {
     blocos: [Option<Detalhe>; 2],
@@ -40,14 +73,7 @@ fn observar_estado(pasta: &Pasta) -> EstadoObservado {
             bloco_detalhe::ler(&banco, &instalacao, CENARIO, tipo, BLOCO_INTERNO).unwrap()
         }),
         processo: processos::ler(&banco, &instalacao, CENARIO, "7").unwrap(),
-        ciencias: banco
-            .query_row(
-                "SELECT (SELECT COUNT(*) FROM ciencia_processo),
-                        (SELECT COUNT(*) FROM ciencia_documental)",
-                [],
-                |linha| Ok((linha.get(0)?, linha.get(1)?)),
-            )
-            .unwrap(),
+        ciencias: observar_ciencias(pasta),
     }
 }
 
@@ -99,5 +125,37 @@ fn oraculo_de_nao_mutacao_distingue_fases_e_metodos() {
         ("GET protocolo_pesquisa_rapida", true, false),
     ] {
         assert_eq!(pedido_sem_mutacao(pedido, abrir), esperado, "{pedido}");
+    }
+}
+
+#[test]
+fn oraculo_causal_recusa_identidade_e_mutacoes_colaterais() {
+    let antes = "GET rel_bloco_protocolo_listar 3102";
+    let outro = "GET rel_bloco_protocolo_listar 3103";
+    let post = "POST rel_bloco_protocolo_cadastrar";
+    for (trilha, esperado) in [
+        (vec![antes, post, antes], true),
+        (vec![post, antes], false),
+        (vec![antes, post], false),
+        (vec![outro, post, antes], false),
+        (vec![antes, post, outro], false),
+        (vec![antes, post, antes, outro], false),
+        (
+            vec!["GET rel_bloco_protocolo_listar invalido", post, antes],
+            false,
+        ),
+        (vec![antes, post, post, antes], false),
+        (vec![antes, post, "GET procedimento_ciencia", antes], false),
+        (
+            vec![antes, post, "POST procedimento_concluir", antes],
+            false,
+        ),
+        (
+            vec![antes, "GET rel_bloco_protocolo_cadastrar", antes],
+            false,
+        ),
+    ] {
+        let pedidos: Vec<_> = trilha.into_iter().map(str::to_owned).collect();
+        assert_eq!(confirmacao_causal(&pedidos), esperado, "{pedidos:?}");
     }
 }

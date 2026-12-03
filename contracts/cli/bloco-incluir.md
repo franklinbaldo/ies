@@ -15,8 +15,8 @@ implementation: stub
 consolidando a inclusão de documento em bloco de assinatura (#381) e de
 processo em bloco interno/de reunião (#343). A confirmação documental já tem fatias executáveis;
 a família processual oferece prévia e confirmação idempotente quando o
-NUP já consta do detalhe. A inclusão de um processo ausente ainda está
-indisponível.
+NUP já consta do detalhe. A inclusão de processo ausente em bloco gerado
+é limitada à bancada sintética reservada; não está disponível em instalações reais.
 Conservar a CLI exclusivamente Web, sem REST/SOAP, nem URL/hashes adivinhados.
 
 ## Entrada e resolução de identidade
@@ -122,7 +122,7 @@ repete o pertencimento lido antes. Com inclusão comprovada, `confirmado:true`,
 Se já presente, `alterado:false` e nenhuma nova escrita. `confirmado`
 representa a solicitação do usuário; não é prova autônoma de efeito.
 Na prévia documental de alvo ausente, apresentar que a confirmação é
-necessária. Para processo ausente, a confirmação nova continua indisponível;
+necessária. Para processo ausente, a confirmação nova é exclusivamente sintética;
 para alvo já presente, não há inclusão a confirmar.
 
 Causas observáveis são erros tipados preservados até a
@@ -168,7 +168,10 @@ No PEN1, a captura de bloco interno registra a seleção oferecida pela
 árvore, o POST `rel_bloco_protocolo_cadastrar` e o 302 para a árvore.
 O detalhe do mesmo bloco passa de vazio a uma linha com o NUP.
 O replay do leitor verifica esses dois estados do detalhe. O corpo
-da requisição POST não faz parte da captura.
+da requisição POST não faz parte da captura. Os 302 históricos de inclusão
+processual são observações contabilizadas separadamente no gate do acervo,
+não aceites certificados pelo predicado sintético. O contrato permanece
+`stub` no agregado; a escrita processual não tem paridade externa comprovada.
 
 ## Produção (20/11/2026)
 
@@ -177,5 +180,6 @@ A escrita `bloco incluir --documento` foi promovida no ensaio de treinamento
 seis PASS e um NOT_RUN (PEN4 sem bloco de assinatura). A confirmação
 documental grava também em produção; esta promoção não se estende a
 `--processo`. A confirmação processual de alvo presente é somente um
-no-op; a inclusão de alvo ausente permanece indisponível. Prévia, POST
+no-op; a inclusão de alvo ausente permanece indisponível em produção e
+nas instalações públicas de treinamento. Prévia, POST
 único, releitura e ausência de retry continuam obrigatórios para a escrita.

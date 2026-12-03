@@ -215,6 +215,13 @@ pub(crate) fn responder(
         Some("bloco_escolher") if eh_controlador_sei(alvo) => {
             crate::bloco_escolher::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some("bloco_selecionar_processo" | "rel_bloco_protocolo_cadastrar")
+            if eh_controlador_sei(alvo) =>
+        {
+            crate::bloco_detalhe::responder_inclusao_processual(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
+        }
         Some("rel_bloco_protocolo_listar") if eh_controlador_sei(alvo) => {
             crate::bloco_detalhe::responder(metodo, alvo, banco, instalacao, cenario)
         }
@@ -234,7 +241,7 @@ pub(crate) fn responder(
             documentos::atender(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("arvore_visualizar") if eh_controlador_sei(alvo) => {
-            processo_sobrestamento::tela(metodo, alvo, banco, instalacao, cenario)
+            let resposta = processo_sobrestamento::tela(metodo, alvo, banco, instalacao, cenario)
                 .or_else(|| processo_ciencia::tela(metodo, alvo, banco, instalacao, cenario))
                 .or_else(|| documento_ciencia::tela(metodo, alvo, banco, instalacao, cenario))
                 .unwrap_or_else(|| {
@@ -245,7 +252,10 @@ pub(crate) fn responder(
                         instalacao,
                         cenario,
                     )
-                })
+                });
+            crate::bloco_detalhe::complementar_tela_processual(
+                resposta, metodo, alvo, banco, instalacao, cenario,
+            )
         }
         Some("procedimento_trabalhar")
             if eh_controlador_sei(alvo)
