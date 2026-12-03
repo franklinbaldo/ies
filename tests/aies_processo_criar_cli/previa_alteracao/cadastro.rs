@@ -107,8 +107,13 @@ fn conferir_leitura(nup: &str, observacao: &str, nomes: &[&str]) {
     assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
     let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
     assert_eq!(json["numero"], nup);
-    assert_eq!(json["propriedades"]["observacoes"], observacao);
-    assert_eq!(json["propriedades"]["interessados"], serde_json::json!(nomes));
+    assert_eq!(
+        (
+            &json["propriedades"]["observacoes"],
+            &json["propriedades"]["interessados"],
+        ),
+        (&serde_json::json!(observacao), &serde_json::json!(nomes))
+    );
 }
 
 #[test]
