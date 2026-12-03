@@ -5,6 +5,7 @@ const SENTINELA: &str = "00000.000002/2026-01";
 const OBS_BRUTA: &str = "\r\nLinha A\r\nLinha B &amp; <C> + %";
 const OBS_LIDA: &str = "\nLinha A\nLinha B &amp; <C> + %";
 const NOME: &str = "Entidade & <A> + %";
+const DISTINTA: &str = "Entidade distinta";
 
 fn banco_com_cadastro() -> (Connection, Instalacao) {
     let (banco, instalacao) = banco_com_catalogo_modificado();
@@ -23,6 +24,8 @@ fn banco_com_cadastro() -> (Connection, Instalacao) {
              SELECT id, 1, '21', 'Entidade & <A> + %' FROM processo_criado WHERE id_procedimento='91';
              INSERT INTO processo_criado_interessado (id_processo, posicao, id_interessado, nome)
              SELECT id, 2, '021', 'Entidade & <A> + %' FROM processo_criado WHERE id_procedimento='91';
+             INSERT INTO processo_criado_interessado (id_processo, posicao, id_interessado, nome)
+             SELECT id, 3, '020', 'Entidade distinta' FROM processo_criado WHERE id_procedimento='91';
              INSERT INTO processo_criado_interessado (id_processo, posicao, id_interessado, nome)
              SELECT id, 0, '022', 'Entidade sentinela' FROM processo_criado WHERE id_procedimento='92';",
         )
@@ -124,6 +127,7 @@ fn conferir_leitura(nup: &str, observacao: &str, nomes: &[&str]) {
             ("91".to_owned(), 0, "021".to_owned(), NOME.to_owned()),
             ("91".to_owned(), 1, "21".to_owned(), NOME.to_owned()),
             ("91".to_owned(), 2, "021".to_owned(), NOME.to_owned()),
+            ("91".to_owned(), 3, "020".to_owned(), DISTINTA.to_owned()),
             (
                 "92".to_owned(),
                 0,
@@ -163,7 +167,37 @@ fn conferir_leitura(nup: &str, observacao: &str, nomes: &[&str]) {
 
 #[test]
 fn cadastro_persistido_e_lido_sem_escrita() {
-    conferir_leitura(NUP, OBS_LIDA, &[NOME, NOME, NOME]);
+    conferir_leitura(NUP, OBS_LIDA, &[NOME, NOME, NOME, DISTINTA]);
+}
+
+#[test]
+fn cadastro_persistido_em_texto_preserva_ordem_duplicata_e_observacao() {
+    let (saida, _, pedidos, antes, depois) = executar_em_bancada(
+        &[
+            "processo",
+            NUP,
+            "--sem-documentos",
+            "--sem-andamentos",
+            "--sem-marcadores",
+        ],
+        false,
+        false,
+        banco_com_cadastro,
+        fotografar,
+    );
+    assert_eq!(saida.status.code(), Some(0));
+    let texto = String::from_utf8(saida.stdout).unwrap();
+    assert!(texto.contains(NUP));
+    assert!(!texto.contains(SENTINELA));
+    let nomes: Vec<_> = texto
+        .lines()
+        .filter_map(|linha| linha.strip_prefix("- interessado "))
+        .collect();
+    assert_eq!(nomes, [NOME, NOME, NOME, DISTINTA]);
+    assert!(texto.contains(&format!("Observações: {OBS_LIDA}")));
+    assert!(pedidos.iter().any(|p| p == "GET procedimento_alterar 200"));
+    assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
+    assert_eq!(antes, depois);
 }
 
 #[test]
@@ -235,6 +269,7 @@ fn html_direto_preserva_ids_lexicais_homonimos_e_textarea() {
         "<option value='021'>Entidade &amp; &lt;A&gt; + %</option>",
         "<option value='21'>Entidade &amp; &lt;A&gt; + %</option>",
         "<option value='021'>Entidade &amp; &lt;A&gt; + %</option>",
+        "<option value='020'>Entidade distinta</option>",
         "</select>"
     )));
     assert!(resposta.contains(concat!(
@@ -315,7 +350,18 @@ fn confirmar_cadastro_preenchido_recusa_igual_e_diferente_sem_post() {
         );
         assert_eq!(saida.status.code(), Some(1));
         assert_eq!(saida.stdout, [] as [u8; 0]);
-        assert!(String::from_utf8_lossy(&saida.stderr).contains("CadastroForaDoPerfilSintetico"));
+        let erro = String::from_utf8_lossy(&saida.stderr);
+        assert!(erro.contains("CadastroForaDoPerfilSintetico"));
+        for fragmento in [
+            NOME,
+            DISTINTA,
+            "Linha A",
+            "Linha B",
+            "Entidade sentinela",
+            "Sentinela",
+        ] {
+            assert!(!erro.contains(fragmento));
+        }
         assert!(pedidos.iter().any(|p| p == "GET procedimento_alterar 200"));
         assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
         assert_eq!(antes, depois);
