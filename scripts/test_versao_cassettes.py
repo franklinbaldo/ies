@@ -121,5 +121,47 @@ class VersaoCassettes(unittest.TestCase):
         self.assertEqual(verifica(self.raiz), 3)
 
 
+    def test_concat_recusa_comentario_de_bloco_entre_arquivos(self):
+        a, b, c = self.nomes
+        aberto = "PRAGMA user_version=1; /* aberto"
+        for primeiro, segundo, terceiro in (
+            (
+                aberto,
+                "CREATE TABLE testemunha(x); PRAGMA user_version=2;",
+                "/* legítimo */ PRAGMA user_version=3;",
+            ),
+            (
+                aberto,
+                "CREATE TABLE testemunha(x); /* legítimo */ PRAGMA user_version=2;",
+                "PRAGMA user_version=3;",
+            ),
+            (
+                "CREATE TABLE testemunha(x); " + aberto,
+                "INSERT INTO testemunha VALUES (42); /* legítimo */ PRAGMA user_version=2;",
+                "PRAGMA user_version=3;",
+            ),
+        ):
+            with self.subTest(segundo=segundo):
+                self.grava(MIGRATIONS / a, primeiro)
+                self.grava(MIGRATIONS / b, segundo)
+                self.grava(MIGRATIONS / c, terceiro)
+                with self.assertRaisesRegex(ValueError, "0001_teste.sql: fronteira SQL incompleta"):
+                    verifica(self.raiz)
+
+    def test_concat_aceita_fronteiras_completas(self):
+        a, b, c = self.nomes
+        self.grava(
+            MIGRATIONS / b,
+            "CREATE TABLE testemunha(x); "
+            "CREATE TRIGGER tr AFTER INSERT ON testemunha BEGIN "
+            "UPDATE testemunha SET x=42; END; PRAGMA user_version=2;",
+        )
+        for sufixo in ("", " -- comentário terminal", " /* fechado */", "\n"):
+            with self.subTest(sufixo=sufixo):
+                self.grava(MIGRATIONS / a, "PRAGMA user_version=1;" + sufixo)
+                self.grava(MIGRATIONS / c, "INSERT INTO testemunha VALUES (1); PRAGMA user_version=3;")
+                self.assertEqual(verifica(self.raiz), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

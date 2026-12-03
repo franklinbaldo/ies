@@ -91,6 +91,12 @@ def verifica(raiz: Path) -> int:
             raise ValueError("concatenação: transação aberta")
     finally:
         banco.close()
+    # Um comentário de bloco aberto pode engolir a próxima migração sem
+    # mudar a versão final nem o autocommit. Exija fronteiras lexicais
+    # completas com o próprio SQLite, inclusive para CREATE TRIGGER.
+    for arquivo, sql in zip(arquivos, sqls):
+        if not sqlite3.complete_statement(sql):
+            raise ValueError(f"{arquivo.name}: fronteira SQL incompleta")
     return len(nomes)
 
 
