@@ -3,6 +3,8 @@ use iesei::instalacao::Instalacao;
 use iesei::observacao::{FaixaObservada, TabelaObservada, UnidadeExibida};
 use rusqlite::Connection;
 
+include!("support/versao_banco_cassettes.rs");
+
 fn origem() -> Instalacao {
     Instalacao::interpretar("https://sei.exemplo/sei").unwrap()
 }
@@ -34,7 +36,7 @@ fn banco_efemero_guarda_observado_sem_inventar_ausentes() {
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
     // A migração 0038 adiciona as colunas do detalhe sem alterar o controle.
-    assert_eq!(version, 45);
+    assert_eq!(version, EXPECTED_USER_VERSION);
     assert!(ler(&banco, &origem(), "cartao").unwrap().is_none());
 
     let observado = controle();
