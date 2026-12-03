@@ -102,13 +102,12 @@ fn conferir_preservacao(
 
     // Contraprova da semeadura: não aceitar sucesso com fixture vazia.
     let bruto = if tem_observacao { OBS_MISTA_BRUTA } else { "" };
-    assert!(
-        antes.observacoes
-            == [
-                ("91".to_owned(), bruto.to_owned()),
-                ("92".to_owned(), "Sentinela".to_owned())
-            ]
-    );
+    let semeadura_observacoes = antes.observacoes
+        == [
+            ("91".to_owned(), bruto.to_owned()),
+            ("92".to_owned(), "Sentinela".to_owned())
+        ];
+    assert!(semeadura_observacoes);
     let mut interessados = Vec::new();
     if tem_interessado {
         interessados.extend([
@@ -124,15 +123,16 @@ fn conferir_preservacao(
         "022".to_owned(),
         "Entidade sentinela".to_owned(),
     ));
-    assert!(antes.interessados == interessados);
-    assert!(
-        tipos
-            == [
-                ("91".to_owned(), "12".to_owned(), 0),
-                ("92".to_owned(), "12".to_owned(), 0)
-            ]
-    );
-    assert!(antes.anterior.processos[0].2 == ANTERIOR);
+    let semeadura_interessados = antes.interessados == interessados;
+    assert!(semeadura_interessados);
+    let semeadura_tipos = tipos
+        == [
+            ("91".to_owned(), "12".to_owned(), 0),
+            ("92".to_owned(), "12".to_owned(), 0)
+        ];
+    assert!(semeadura_tipos);
+    let semeadura_especificacao = antes.anterior.processos[0].2 == ANTERIOR;
+    assert!(semeadura_especificacao);
     assert_eq!(
         saida.status.code(),
         Some(0),
@@ -143,42 +143,51 @@ fn conferir_preservacao(
     assert!(get_pre && get_posterior && get_releitura);
 
     let resultado: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
-    assert!(resultado["numero"] == NUP && resultado["id_procedimento"] == "91");
-    assert!(resultado["confirmado"] == true && resultado["alterado"] == true);
-    assert!(resultado["alteracao_necessaria"] == true);
-    assert!(resultado["reconciliado_por_leitura"] == false);
-    assert!(resultado["especificacao_anterior"] == ANTERIOR);
-    assert!(resultado["especificacao_pedida"] == NOVA_PRESERVACAO);
+    let identidade_resultado = resultado["numero"] == NUP && resultado["id_procedimento"] == "91";
+    assert!(identidade_resultado);
+    let confirmacao_alterada = resultado["confirmado"] == true && resultado["alterado"] == true;
+    assert!(confirmacao_alterada);
+    let alteracao_necessaria = resultado["alteracao_necessaria"] == true;
+    assert!(alteracao_necessaria);
+    let sem_reconciliacao = resultado["reconciliado_por_leitura"] == false;
+    assert!(sem_reconciliacao);
+    let especificacao_anterior_correta = resultado["especificacao_anterior"] == ANTERIOR;
+    assert!(especificacao_anterior_correta);
+    let especificacao_pedida_correta = resultado["especificacao_pedida"] == NOVA_PRESERVACAO;
+    assert!(especificacao_pedida_correta);
 
     let leitura = leitura.expect("releitura independente");
     assert_eq!(leitura.status.code(), Some(0));
     let valor: serde_json::Value = serde_json::from_slice(&leitura.stdout).unwrap();
     let props = &valor["propriedades"];
-    assert!(valor["numero"] == NUP);
-    assert!(props["especificacao"] == NOVA_PRESERVACAO);
-    assert!(props["tipo"] == TIPO && props["nivel_de_acesso"] == "publico");
-    assert!(props["data_de_geracao"] == "01/01/2026");
-    assert!(
-        props["assuntos"]
-            == serde_json::json!([
-                {"codigo": "000.01", "descricao": "Assunto de Ensaio"}
-            ])
-    );
+    let identidade_relida = valor["numero"] == NUP;
+    assert!(identidade_relida);
+    let especificacao_relida = props["especificacao"] == NOVA_PRESERVACAO;
+    assert!(especificacao_relida);
+    let tipo_e_nivel_preservados = props["tipo"] == TIPO && props["nivel_de_acesso"] == "publico";
+    assert!(tipo_e_nivel_preservados);
+    let data_preservada = props["data_de_geracao"] == "01/01/2026";
+    assert!(data_preservada);
+    let assuntos_preservados = props["assuntos"]
+        == serde_json::json!([
+            {"codigo": "000.01", "descricao": "Assunto de Ensaio"}
+        ]);
+    assert!(assuntos_preservados);
     let observacao = if tem_observacao { OBS_MISTA_LIDA } else { "" };
-    assert!(props["observacoes"] == observacao);
+    let observacoes_relidas = props["observacoes"] == observacao;
+    assert!(observacoes_relidas);
     let nomes: &[&str] = if tem_interessado {
         &[NOME, NOME, NOME, DISTINTA]
     } else {
         &[]
     };
-    assert!(props["interessados"] == serde_json::json!(nomes));
+    let interessados_relidos = props["interessados"] == serde_json::json!(nomes);
+    assert!(interessados_relidos);
 
     NOVA_PRESERVACAO.clone_into(&mut antes.anterior.processos[0].2);
     antes.total_changes += 1;
-    assert!(
-        (antes, tipos) == depois,
-        "somente a especificação pode mudar"
-    );
+    let cadastro_preservado = (antes, tipos) == depois;
+    assert!(cadastro_preservado, "somente a especificação pode mudar");
 }
 
 #[test]

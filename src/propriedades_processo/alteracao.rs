@@ -120,8 +120,6 @@ fn prever<V: EnvioDoProcesso>(
     let mut reconciliado_por_leitura = false;
     if confirmar
         && (antes.nivel_de_acesso != super::NivelDeAcesso::Publico
-            || !antes.interessados.is_empty()
-            || !antes.observacoes.is_empty()
             || antes.id_hipotese_legal.is_some())
     {
         return Err(ErroAlterar::CadastroForaDoPerfilSintetico);
@@ -331,7 +329,13 @@ mod tests {
                 ),
                 perfil
             );
-            for pedida in ["Nova", lidas.especificacao.as_str()] {
+            let fora_do_perfil = perfil.2 || perfil.3;
+            let pedidas = if fora_do_perfil {
+                vec!["Nova", lidas.especificacao.as_str()]
+            } else {
+                vec![lidas.especificacao.as_str()]
+            };
+            for pedida in pedidas {
                 let amb = bancada::ambiente();
                 let arvore = bancada::arvore(
                     &[bancada::UNIDADE],
@@ -353,7 +357,13 @@ mod tests {
                         };
                         prever(&sessao, nup, pedida, true, None, indice, roteiro)
                     });
-                assert!(matches!(r, Err(ErroAlterar::CadastroForaDoPerfilSintetico)));
+                if fora_do_perfil {
+                    assert!(matches!(r, Err(ErroAlterar::CadastroForaDoPerfilSintetico)));
+                } else {
+                    let previa = r.unwrap();
+                    assert!(previa.confirmado);
+                    assert!(!previa.alterado);
+                }
                 assert!(pedidos.iter().all(|p| p.metodo == "GET"));
                 assert!(
                     pedidos

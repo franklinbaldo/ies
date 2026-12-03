@@ -334,39 +334,43 @@ fn post_direto_recusa_cadastro_preenchido_e_aceita_vazio_pareado() {
 }
 
 #[test]
-fn confirmar_cadastro_preenchido_recusa_igual_e_diferente_sem_post() {
-    for pedida in [ANTERIOR, "Nova descricao"] {
-        let (saida, _, pedidos, antes, depois) = executar_em_bancada(
-            &[
-                "--json",
-                "processo",
-                "alterar",
-                NUP,
-                "--especificacao",
-                pedida,
-                "--confirmar",
-            ],
-            false,
-            false,
-            banco_com_cadastro,
-            fotografar,
-        );
-        assert_eq!(saida.status.code(), Some(1));
-        assert_eq!(saida.stdout, [] as [u8; 0]);
-        let erro = String::from_utf8_lossy(&saida.stderr);
-        assert!(erro.contains("CadastroForaDoPerfilSintetico"));
-        for fragmento in [
-            NOME,
-            DISTINTA,
-            "Linha A",
-            "Linha B",
-            "Entidade sentinela",
-            "Sentinela",
-        ] {
-            assert!(!erro.contains(fragmento));
-        }
-        assert!(pedidos.iter().any(|p| p == "GET procedimento_alterar 200"));
-        assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
-        assert_eq!(antes, depois);
+fn confirmar_cadastro_preenchido_igual_sem_post() {
+    let (saida, _, pedidos, antes, depois) = executar_em_bancada(
+        &[
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--especificacao",
+            ANTERIOR,
+            "--confirmar",
+        ],
+        false,
+        false,
+        banco_com_cadastro,
+        fotografar,
+    );
+    assert_eq!(saida.status.code(), Some(0));
+    let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(json["numero"], NUP);
+    assert_eq!(json["confirmado"], true);
+    assert_eq!(json["alterado"], false);
+    assert_eq!(json["alteracao_necessaria"], false);
+    let saida_publica = String::from_utf8_lossy(&saida.stdout);
+    let erro = String::from_utf8_lossy(&saida.stderr);
+    for fragmento in [
+        NOME,
+        DISTINTA,
+        "Linha A",
+        "Linha B",
+        "Entidade sentinela",
+        "Sentinela",
+    ] {
+        assert!(!saida_publica.contains(fragmento));
+        assert!(!erro.contains(fragmento));
     }
+    assert!(pedidos.iter().any(|p| p == "GET procedimento_alterar 200"));
+    assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
+    let preservado = antes == depois;
+    assert!(preservado);
 }

@@ -252,6 +252,18 @@ fn alterar_especificacao(
         .map(|a| format!("{}±{}", a.id, a.rotulo))
         .collect::<Vec<_>>()
         .join("¥");
+    let interessados = criado
+        .interessados
+        .iter()
+        .map(|i| format!("{}±{}", i.id, i.nome))
+        .collect::<Vec<_>>()
+        .join("¥");
+    // O wire do formulário normaliza quebras, mas o SQLite conserva o bruto.
+    let observacoes = criado
+        .observacoes
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .replace('\n', "\r\n");
     for (nome, esperado) in [
         ("hdnIdProcedimento", criado.id_procedimento.as_str()),
         ("hdnProtocoloFormatado", criado.nup.as_str()),
@@ -259,8 +271,8 @@ fn alterar_especificacao(
         ("selTipoProcedimento", criado.id_tipo.as_str()),
         ("hdnFlagProcedimentoCadastro", "2"),
         ("hdnAssuntos", assuntos.as_str()),
-        ("hdnInteressadosProcedimento", ""),
-        ("txaObservacoes", ""),
+        ("hdnInteressadosProcedimento", interessados.as_str()),
+        ("txaObservacoes", observacoes.as_str()),
         ("rdoNivelAcesso", "0"),
         ("selHipoteseLegal", "null"),
         ("hdnSinIndividual", "N"),
@@ -276,17 +288,14 @@ fn alterar_especificacao(
     match banco.execute(
         "UPDATE processo_criado SET especificacao=?1
          WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4
-           AND nivel=0 AND especificacao=?5 AND observacoes=''
-           AND NOT EXISTS (
-             SELECT 1 FROM processo_criado_interessado i
-             WHERE i.id_processo=processo_criado.id
-           )",
+           AND nivel=0 AND especificacao=?5 AND observacoes=?6",
         rusqlite::params![
             especificacao,
             instalacao.url_base(),
             cenario,
             criado.id_procedimento,
-            criado.especificacao
+            criado.especificacao,
+            criado.observacoes
         ],
     ) {
         Ok(1) => Resposta::redirecionar(format!(
