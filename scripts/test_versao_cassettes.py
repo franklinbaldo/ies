@@ -90,6 +90,36 @@ class VersaoCassettes(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "0003_teste.sql"):
             verifica(self.raiz)
 
+    def test_concat_recusa_fronteira_invalida(self):
+        a, b, _ = self.nomes
+        for primeiro, segundo in (
+            ("PRAGMA user_version=1", "PRAGMA user_version=2;"),
+            ("BEGIN; PRAGMA user_version=1;", "BEGIN; PRAGMA user_version=2; COMMIT;"),
+        ):
+            with self.subTest(primeiro=primeiro, segundo=segundo):
+                self.grava(MIGRATIONS / a, primeiro)
+                self.grava(MIGRATIONS / b, segundo)
+                with self.assertRaisesRegex(ValueError, "concatenação"):
+                    verifica(self.raiz)
+
+    def test_concat_recusa_transacao_aberta(self):
+        a, _, c = self.nomes
+        for primeiro, ultimo in (
+            ("PRAGMA user_version=1;", "BEGIN; PRAGMA user_version=3;"),
+            ("SAVEPOINT mig; PRAGMA user_version=1;", "PRAGMA user_version=3;"),
+        ):
+            with self.subTest(primeiro=primeiro, ultimo=ultimo):
+                self.grava(MIGRATIONS / a, primeiro)
+                self.grava(MIGRATIONS / c, ultimo)
+                with self.assertRaisesRegex(ValueError, "concatenação: transação aberta"):
+                    verifica(self.raiz)
+
+    def test_concat_aceita_transacoes_fechadas(self):
+        a, b, _ = self.nomes
+        self.grava(MIGRATIONS / a, "BEGIN; PRAGMA user_version=1; COMMIT;")
+        self.grava(MIGRATIONS / b, "SAVEPOINT mig; PRAGMA user_version=2; RELEASE mig;")
+        self.assertEqual(verifica(self.raiz), 3)
+
 
 if __name__ == "__main__":
     unittest.main()

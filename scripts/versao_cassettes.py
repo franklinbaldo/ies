@@ -54,6 +54,7 @@ def verifica(raiz: Path) -> int:
         raise ValueError(f"sentinela {esperado[1]} != {len(nomes)} migrações")
     if inclui((raiz / SCHEMA).read_text(encoding="utf-8")) != nomes:
         raise ValueError("ESQUEMA: sequência de includes difere dos arquivos em disco")
+    sqls = [arquivo.read_bytes().decode("utf-8") for arquivo in arquivos]
     banco = sqlite3.connect(":memory:")
     escritas = []
 
@@ -64,15 +65,30 @@ def verifica(raiz: Path) -> int:
 
     try:
         banco.set_authorizer(autoriza)
-        for i, arquivo in enumerate(arquivos, 1):
+        for i, (arquivo, sql) in enumerate(zip(arquivos, sqls), 1):
             escritas.clear()
-            banco.executescript(arquivo.read_text(encoding="utf-8"))
+            banco.executescript(sql)
             versao = banco.execute("PRAGMA user_version").fetchone()[0]
             if len(escritas) != 1 or versao != i:
                 raise ValueError(
                     f"{arquivo.name}: versão {versao} (esperada {i}), "
                     f"{len(escritas)} atribuições PRAGMA (esperada 1)"
                 )
+    finally:
+        banco.close()
+    # Cada executescript acima pode terminar uma instrução ou fazer commit
+    # implícito entre arquivos. Reproduza também o concat! real, em banco novo.
+    banco = sqlite3.connect(":memory:")
+    try:
+        try:
+            banco.executescript("\n".join(sqls))
+        except sqlite3.Error as erro:
+            raise ValueError(f"concatenação: {erro}") from erro
+        versao = banco.execute("PRAGMA user_version").fetchone()[0]
+        if versao != int(esperado[1]):
+            raise ValueError(f"concatenação: versão {versao} (esperada {esperado[1]})")
+        if banco.in_transaction:
+            raise ValueError("concatenação: transação aberta")
     finally:
         banco.close()
     return len(nomes)
