@@ -112,7 +112,7 @@ pub(super) fn executar_ciencia_processo(pasta: &Pasta, args: &[&str]) -> (Output
             .strip_prefix("GET rel_bloco_protocolo_listar ")
             .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
         {
-            *pedido = "GET rel_bloco_protocolo_listar".to_owned();
+            "GET rel_bloco_protocolo_listar".clone_into(pedido);
         }
     }
     (saida, pedidos)
