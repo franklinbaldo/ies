@@ -65,17 +65,30 @@ fn conferir_preservacao(
             |_, _| {},
         );
 
-    let posts = pedidos.iter().chain(&pedidos_releitura)
-        .filter(|p| p.starts_with("POST ")).count();
-    let post = pedidos.iter().position(|p| p == "POST procedimento_alterar 302");
+    let posts = pedidos
+        .iter()
+        .chain(&pedidos_releitura)
+        .filter(|p| p.starts_with("POST "))
+        .count();
+    let post = pedidos
+        .iter()
+        .position(|p| p == "POST procedimento_alterar 302");
     let get_pre = post.map_or_else(
         || pedidos.iter().any(|p| p == "GET procedimento_alterar 200"),
-        |i| pedidos[..i].iter().any(|p| p == "GET procedimento_alterar 200"),
+        |i| {
+            pedidos[..i]
+                .iter()
+                .any(|p| p == "GET procedimento_alterar 200")
+        },
     );
     let get_posterior = post.is_some_and(|i| {
-        pedidos[i + 1..].iter().any(|p| p == "GET procedimento_alterar 200")
+        pedidos[i + 1..]
+            .iter()
+            .any(|p| p == "GET procedimento_alterar 200")
     });
-    let get_releitura = pedidos_releitura.iter().any(|p| p == "GET procedimento_alterar 200");
+    let get_releitura = pedidos_releitura
+        .iter()
+        .any(|p| p == "GET procedimento_alterar 200");
     let guarda = String::from_utf8_lossy(&saida.stderr).contains("CadastroForaDoPerfilSintetico");
     let foto_igual = antes == depois.0 && tipos == depois.1;
     let delta = depois.0.total_changes - antes.total_changes;
@@ -89,8 +102,13 @@ fn conferir_preservacao(
 
     // Contraprova da semeadura: não aceitar sucesso com fixture vazia.
     let bruto = if tem_observacao { OBS_MISTA_BRUTA } else { "" };
-    assert!(antes.observacoes == [("91".to_owned(), bruto.to_owned()),
-        ("92".to_owned(), "Sentinela".to_owned())]);
+    assert!(
+        antes.observacoes
+            == [
+                ("91".to_owned(), bruto.to_owned()),
+                ("92".to_owned(), "Sentinela".to_owned())
+            ]
+    );
     let mut interessados = Vec::new();
     if tem_interessado {
         interessados.extend([
@@ -100,12 +118,26 @@ fn conferir_preservacao(
             ("91".to_owned(), 3, "020".to_owned(), DISTINTA.to_owned()),
         ]);
     }
-    interessados.push(("92".to_owned(), 0, "022".to_owned(), "Entidade sentinela".to_owned()));
+    interessados.push((
+        "92".to_owned(),
+        0,
+        "022".to_owned(),
+        "Entidade sentinela".to_owned(),
+    ));
     assert!(antes.interessados == interessados);
-    assert!(tipos == [("91".to_owned(), "12".to_owned(), 0),
-        ("92".to_owned(), "12".to_owned(), 0)]);
+    assert!(
+        tipos
+            == [
+                ("91".to_owned(), "12".to_owned(), 0),
+                ("92".to_owned(), "12".to_owned(), 0)
+            ]
+    );
     assert!(antes.anterior.processos[0].2 == ANTERIOR);
-    assert_eq!(saida.status.code(), Some(0), "confirmação do perfil sintético");
+    assert_eq!(
+        saida.status.code(),
+        Some(0),
+        "confirmação do perfil sintético"
+    );
     assert_eq!(posts, 1);
     assert!(post.is_some());
     assert!(get_pre && get_posterior && get_releitura);
@@ -126,17 +158,27 @@ fn conferir_preservacao(
     assert!(props["especificacao"] == NOVA_PRESERVACAO);
     assert!(props["tipo"] == TIPO && props["nivel_de_acesso"] == "publico");
     assert!(props["data_de_geracao"] == "01/01/2026");
-    assert!(props["assuntos"] == serde_json::json!([
-        {"codigo": "000.01", "descricao": "Assunto de Ensaio"}
-    ]));
+    assert!(
+        props["assuntos"]
+            == serde_json::json!([
+                {"codigo": "000.01", "descricao": "Assunto de Ensaio"}
+            ])
+    );
     let observacao = if tem_observacao { OBS_MISTA_LIDA } else { "" };
     assert!(props["observacoes"] == observacao);
-    let nomes: &[&str] = if tem_interessado { &[NOME, NOME, NOME, DISTINTA] } else { &[] };
+    let nomes: &[&str] = if tem_interessado {
+        &[NOME, NOME, NOME, DISTINTA]
+    } else {
+        &[]
+    };
     assert!(props["interessados"] == serde_json::json!(nomes));
 
     NOVA_PRESERVACAO.clone_into(&mut antes.anterior.processos[0].2);
     antes.total_changes += 1;
-    assert!((antes, tipos) == depois, "somente a especificação pode mudar");
+    assert!(
+        (antes, tipos) == depois,
+        "somente a especificação pode mudar"
+    );
 }
 
 #[test]
