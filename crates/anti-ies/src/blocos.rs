@@ -54,7 +54,12 @@ fn paginador(saida: &mut String, nome: &str, pagina: usize, observadas: &[usize]
     saida.push_str("</select>");
 }
 
-fn html(pagina: &Pagina, numero_pagina: usize, observadas: &[usize], alteraveis: &[String]) -> String {
+fn html(
+    pagina: &Pagina,
+    numero_pagina: usize,
+    observadas: &[usize],
+    alteraveis: &[String],
+) -> String {
     let mut saida = format!(
         "<html><body><form id='frmBlocoLista' method='post' action='controlador.php?acao={}&amp;infra_hash={HASH}'>",
         pagina.tipo.acao()
@@ -118,8 +123,12 @@ fn html(pagina: &Pagina, numero_pagina: usize, observadas: &[usize], alteraveis:
     for linha in &pagina.linhas {
         let numero = escapar(&linha.numero);
         let alterar = if alteraveis.contains(&linha.numero) {
-            format!("<a href='controlador.php?acao=bloco_assinatura_alterar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Alterar</a>")
-        } else { String::new() };
+            format!(
+                "<a href='controlador.php?acao=bloco_assinatura_alterar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Alterar</a>"
+            )
+        } else {
+            String::new()
+        };
         write!(saida, "<tr><td><input type='checkbox'>{alterar}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td><td>{}</td><td>{}</td></tr>",
             escapar(&linha.estado), escapar(&linha.descricao)).expect("String");
     }
@@ -170,7 +179,10 @@ pub(crate) fn responder(
             if tipo == Tipo::Assinatura && instalacao.url_base() == "https://sei.test/sei" {
                 for linha in &pagina.linhas {
                     match crate::bloco_destino_sintetico::cadastro_observado(
-                        banco, instalacao, cenario, &linha.numero,
+                        banco,
+                        instalacao,
+                        cenario,
+                        &linha.numero,
                     ) {
                         Ok(Some(_)) => alteraveis.push(linha.numero.clone()),
                         Ok(None) => {}

@@ -235,9 +235,14 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 confirmar,
             }),
         ) => criar::executar(cli, descricao, *confirmar),
-        (None, Some(BlocoAcao::Alterar { bloco, para, confirmar })) => {
-            destinos::executar(cli, &bloco.to_string(), para, *confirmar)
-        }
+        (
+            None,
+            Some(BlocoAcao::Alterar {
+                bloco,
+                para,
+                confirmar,
+            }),
+        ) => destinos::executar(cli, &bloco.to_string(), para, *confirmar),
         (None, Some(BlocoAcao::Listar { tipo, pagina })) => {
             executar_leitura(cli, *tipo, None, *pagina)
         }
@@ -306,7 +311,12 @@ mod tests {
         assert_eq!(cli.unidade.as_deref(), Some("ORIGEM"));
         let crate::Domain::Bloco(Bloco {
             numero: None,
-            acao: Some(BlocoAcao::Alterar { bloco, para, confirmar }),
+            acao:
+                Some(BlocoAcao::Alterar {
+                    bloco,
+                    para,
+                    confirmar,
+                }),
         }) = cli.command
         else {
             panic!("subcomando alterar esperado");
@@ -342,7 +352,10 @@ mod tests {
             cli.command,
             crate::Domain::Bloco(Bloco {
                 numero: None,
-                acao: Some(BlocoAcao::Alterar { confirmar: true, .. }),
+                acao: Some(BlocoAcao::Alterar {
+                    confirmar: true,
+                    ..
+                }),
             })
         ));
     }

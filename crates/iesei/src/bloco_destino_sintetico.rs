@@ -66,11 +66,21 @@ pub fn ler(
          WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4 ORDER BY posicao",
     )?;
     let destinos = stmt
-        .query_map(params![instalacao.url_base(), cenario, tipo.nome(), numero], |r| {
-            Ok(Destino { id: r.get(0)?, nome: r.get(1)? })
-        })?
+        .query_map(
+            params![instalacao.url_base(), cenario, tipo.nome(), numero],
+            |r| {
+                Ok(Destino {
+                    id: r.get(0)?,
+                    nome: r.get(1)?,
+                })
+            },
+        )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(Some(Cadastro { descricao, grupo, destinos }))
+    Ok(Some(Cadastro {
+        descricao,
+        grupo,
+        destinos,
+    }))
 }
 
 fn normalizar_textarea(texto: &str) -> String {
@@ -78,9 +88,9 @@ fn normalizar_textarea(texto: &str) -> String {
 }
 
 fn par_valido(d: &Destino) -> bool {
-    [&d.id, &d.nome].into_iter().all(|s| {
-        !s.is_empty() && !s.contains(['¥', '±'])
-    })
+    [&d.id, &d.nome]
+        .into_iter()
+        .all(|s| !s.is_empty() && !s.contains(['¥', '±']))
 }
 
 /// O corpo já foi decodificado pela rota, com campos únicos, identidade
@@ -142,7 +152,15 @@ fn inserir(
     tx.execute(
         "INSERT INTO sim_bloco_destino_sintetico(origem,cenario,tipo,numero,posicao,id,nome)
          VALUES(?1,?2,?3,?4,?5,?6,?7)",
-        params![instalacao.url_base(), cenario, tipo, numero, posicao, novo.id, novo.nome],
+        params![
+            instalacao.url_base(),
+            cenario,
+            tipo,
+            numero,
+            posicao,
+            novo.id,
+            novo.nome
+        ],
     )?;
     Ok(())
 }

@@ -1,7 +1,10 @@
 //! WIP privado #876: GET, autocomplete e POST do cadastro sintético no anti-IES.
 //! Não é implementação do cliente, não é replay SEI.
 use crate::{Estado, Resposta, escapar, parametro_unico, protocolo_sintetico::INFRA_HASH};
-use iesei::{bloco_destino_sintetico::{self, Cadastro}, instalacao::Instalacao};
+use iesei::{
+    bloco_destino_sintetico::{self, Cadastro},
+    instalacao::Instalacao,
+};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::fmt::Write as _;
 
@@ -41,9 +44,12 @@ fn pagina(numero: &str, cadastro: &Cadastro) -> String {
     );
     for destino in &cadastro.destinos {
         write!(
-            html, "<option value='{}'>{}</option>",
-            escapar(&destino.id), escapar(&destino.nome)
-        ).expect("String");
+            html,
+            "<option value='{}'>{}</option>",
+            escapar(&destino.id),
+            escapar(&destino.nome)
+        )
+        .expect("String");
     }
     write!(
         html,
@@ -74,8 +80,8 @@ pub(crate) fn responder(
     {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
-    let Some(numero) = parametro_unico(alvo, "id_bloco")
-        .filter(|n| n.bytes().all(|b| b.is_ascii_digit()))
+    let Some(numero) =
+        parametro_unico(alvo, "id_bloco").filter(|n| n.bytes().all(|b| b.is_ascii_digit()))
     else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
@@ -91,16 +97,20 @@ pub(crate) fn responder(
     }
 }
 
-
 // Fronteira POST sintética R447. A ordem do cliente é verificada no E2E;
 // o servidor admite permutação dos sete nomes literais, não aliases.
 const CAMPOS: [&str; 7] = [
-    "hdnIdBloco", "txtUnidade", "hdnIdUnidade", "txtDescricao",
-    "selGrupoBloco", "hdnUnidades", "sbmAlterarBloco",
+    "hdnIdBloco",
+    "txtUnidade",
+    "hdnIdUnidade",
+    "txtDescricao",
+    "selGrupoBloco",
+    "hdnUnidades",
+    "sbmAlterarBloco",
 ];
 
 fn campos_post(corpo: &str) -> Option<[String; 7]> {
-    use crate::processo_envio::{pares, decodificar_formulario};
+    use crate::processo_envio::{decodificar_formulario, pares};
     let pares = pares(corpo)?;
     if pares.len() != CAMPOS.len() {
         return None;
@@ -113,7 +123,16 @@ fn campos_post(corpo: &str) -> Option<[String; 7]> {
         }
         valores[indice] = Some(decodificar_formulario(valor)?);
     }
-    let [Some(id), Some(txt), Some(hdn), Some(descricao), Some(grupo), Some(unidades), Some(botao)] = valores else {
+    let [
+        Some(id),
+        Some(txt),
+        Some(hdn),
+        Some(descricao),
+        Some(grupo),
+        Some(unidades),
+        Some(botao),
+    ] = valores
+    else {
         return None;
     };
     Some([id, txt, hdn, descricao, grupo, unidades, botao])
@@ -122,23 +141,36 @@ fn campos_post(corpo: &str) -> Option<[String; 7]> {
 fn pedido_post(corpo: &str, numero: &str) -> Option<Cadastro> {
     use iesei::bloco_destino_sintetico::Destino;
     let [id, txt, hdn, descricao, grupo, unidades, botao] = campos_post(corpo)?;
-    if id != numero || !txt.is_empty() || !hdn.is_empty()
-        || botao != "Salvar" || grupo.is_empty() || unidades.is_empty()
+    if id != numero
+        || !txt.is_empty()
+        || !hdn.is_empty()
+        || botao != "Salvar"
+        || grupo.is_empty()
+        || unidades.is_empty()
     {
         return None;
     }
     let mut destinos = Vec::new();
     for item in unidades.split('¥') {
         let (id, nome) = item.split_once('±')?;
-        if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit())
-            || nome.is_empty() || nome.contains('±')
+        if id.is_empty()
+            || !id.bytes().all(|b| b.is_ascii_digit())
+            || nome.is_empty()
+            || nome.contains('±')
             || destinos.iter().any(|d: &Destino| d.id == id)
         {
             return None;
         }
-        destinos.push(Destino { id: id.to_owned(), nome: nome.to_owned() });
+        destinos.push(Destino {
+            id: id.to_owned(),
+            nome: nome.to_owned(),
+        });
     }
-    Some(Cadastro { descricao, grupo, destinos })
+    Some(Cadastro {
+        descricao,
+        grupo,
+        destinos,
+    })
 }
 
 // Reutiliza o catálogo sintético de unidades já persistido, sem criar outra
@@ -156,9 +188,14 @@ fn catalogo(
     else {
         return Ok(None);
     };
-    iesei::grupos_envio::unidades(banco, iesei::grupos_envio::Escopo {
-        instalacao, cenario, unidade: controle.unidade.as_str(),
-    })
+    iesei::grupos_envio::unidades(
+        banco,
+        iesei::grupos_envio::Escopo {
+            instalacao,
+            cenario,
+            unidade: controle.unidade.as_str(),
+        },
+    )
 }
 
 pub(crate) fn autocompletar(
@@ -169,7 +206,7 @@ pub(crate) fn autocompletar(
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
-    use crate::processo_envio::{pares, decodificar_formulario};
+    use crate::processo_envio::{decodificar_formulario, pares};
     if instalacao.url_base() != ORIGEM {
         return Resposta::nova(Estado::AcessoNegado);
     }
@@ -198,8 +235,13 @@ pub(crate) fn autocompletar(
     let mut xml = String::from("<itens>");
     for membro in oferecidos {
         if membro.nome.to_lowercase().contains(&termo) {
-            write!(xml, "<item id='{}' descricao='{}'/>",
-                escapar(&membro.id), escapar(&membro.nome)).expect("String");
+            write!(
+                xml,
+                "<item id='{}' descricao='{}'/>",
+                escapar(&membro.id),
+                escapar(&membro.nome)
+            )
+            .expect("String");
         }
     }
     xml.push_str("</itens>");
@@ -241,14 +283,21 @@ fn confirmar_post(
     if correspondentes.next().is_some() {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
-    let candidato = bloco_destino_sintetico::Destino { id: membro.id, nome: membro.nome };
-    match bloco_destino_sintetico::confirmar(banco, instalacao, cenario, numero, &pedido, &candidato) {
+    let candidato = bloco_destino_sintetico::Destino {
+        id: membro.id,
+        nome: membro.nome,
+    };
+    match bloco_destino_sintetico::confirmar(
+        banco, instalacao, cenario, numero, &pedido, &candidato,
+    ) {
         Ok(Confirmacao::Acrescentado) => Resposta::redirecionar(format!(
             "controlador.php?acao=bloco_assinatura_listar&acao_origem={ACAO}&infra_hash={INFRA_HASH}"
         )),
-        Ok(Confirmacao::FormularioObsoleto | Confirmacao::DestinoInvalido) =>
-            Resposta::nova(Estado::RequisicaoInvalida),
-        Ok(Confirmacao::CadastroIndisponivel) | Err(_) =>
-            Resposta::nova(Estado::DadosInsuficientes),
+        Ok(Confirmacao::FormularioObsoleto | Confirmacao::DestinoInvalido) => {
+            Resposta::nova(Estado::RequisicaoInvalida)
+        }
+        Ok(Confirmacao::CadastroIndisponivel) | Err(_) => {
+            Resposta::nova(Estado::DadosInsuficientes)
+        }
     }
 }

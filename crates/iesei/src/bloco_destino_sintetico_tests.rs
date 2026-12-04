@@ -1,47 +1,67 @@
 //! WIP: testes focais do mutador de fixture, ainda não compilados.
 //! Módulo filho: o DDL já integra ESQUEMA, inicializado uma única vez.
 use super::*;
-use crate::{bloco_detalhe::{Detalhe, Item}, blocos::{Linha, Pagina, Tipo}};
+use crate::{
+    bloco_detalhe::{Detalhe, Item},
+    blocos::{Linha, Pagina, Tipo},
+};
 use rusqlite::types::Value;
 
 const NUMERO: &str = "2195";
 
 fn destino(id: &str, nome: &str) -> Destino {
-    Destino { id: id.into(), nome: nome.into() }
+    Destino {
+        id: id.into(),
+        nome: nome.into(),
+    }
 }
 
 fn semear(db: &mut Connection, origem: &Instalacao, cenario: &str) {
-    blocos::guardar(db, origem, cenario, &Pagina {
-        tipo: Tipo::Assinatura,
-        total: 1,
-        faixa: Some((1, 1)),
-        linhas: vec![Linha {
+    blocos::guardar(
+        db,
+        origem,
+        cenario,
+        &Pagina {
+            tipo: Tipo::Assinatura,
+            total: 1,
+            faixa: Some((1, 1)),
+            linhas: vec![Linha {
+                numero: NUMERO.into(),
+                estado: "Gerado".into(),
+                descricao: "\n  Descrição  \n".into(),
+            }],
+        },
+    )
+    .unwrap();
+    bloco_detalhe::guardar(
+        db,
+        origem,
+        cenario,
+        &Detalhe {
             numero: NUMERO.into(),
-            estado: "Gerado".into(),
-            descricao: "\n  Descrição  \n".into(),
-        }],
-    }).unwrap();
-    bloco_detalhe::guardar(db, origem, cenario, &Detalhe {
-        numero: NUMERO.into(),
-        tipo: Tipo::Assinatura,
-        total: 1,
-        faixa: Some((1, 1)),
-        itens: vec![Item {
-            processo: "0000.01/2026-01".into(),
-            documento: Some("100001".into()),
-            tipo: Some("Despacho".into()),
-            anotacoes: "Revisão  inicial".into(),
-        }],
-    }).unwrap();
+            tipo: Tipo::Assinatura,
+            total: 1,
+            faixa: Some((1, 1)),
+            itens: vec![Item {
+                processo: "0000.01/2026-01".into(),
+                documento: Some("100001".into()),
+                tipo: Some("Despacho".into()),
+                anotacoes: "Revisão  inicial".into(),
+            }],
+        },
+    )
+    .unwrap();
     db.execute(
         "INSERT INTO sim_bloco_cadastro_sintetico VALUES(?1,?2,'assinatura',?3,'42')",
         params![origem.url_base(), cenario, NUMERO],
-    ).unwrap();
+    )
+    .unwrap();
     for (pos, id, nome) in [(0, "007", "  Anterior &\u{a0}B  "), (2, "9", "Outra")] {
         db.execute(
             "INSERT INTO sim_bloco_destino_sintetico VALUES(?1,?2,'assinatura',?3,?4,?5,?6)",
             params![origem.url_base(), cenario, NUMERO, pos, id, nome],
-        ).unwrap();
+        )
+        .unwrap();
     }
 }
 
@@ -58,19 +78,29 @@ fn banco() -> (Connection, Instalacao) {
 // Oráculo independente: todas as colunas, inclusive posição e metadados.
 // Não reutilizar leitor/validador da mutação.
 fn foto(db: &Connection, tabelas: &[&str]) -> Vec<Vec<Vec<Value>>> {
-    tabelas.iter().map(|tabela| {
-        let mut stmt = db.prepare(&format!(
-            "SELECT * FROM {tabela} ORDER BY origem,cenario,tipo,4,5"
-        )).unwrap();
-        let n = stmt.column_count();
-        stmt.query_map([], |row| (0..n).map(|i| row.get::<_, Value>(i)).collect())
-            .unwrap().collect::<rusqlite::Result<Vec<_>>>().unwrap()
-    }).collect()
+    tabelas
+        .iter()
+        .map(|tabela| {
+            let mut stmt = db
+                .prepare(&format!(
+                    "SELECT * FROM {tabela} ORDER BY origem,cenario,tipo,4,5"
+                ))
+                .unwrap();
+            let n = stmt.column_count();
+            stmt.query_map([], |row| (0..n).map(|i| row.get::<_, Value>(i)).collect())
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+        })
+        .collect()
 }
 
 const AUX: &[&str] = &[
-    "sim_bloco_pagina", "sim_bloco_linha", "sim_bloco_detalhe",
-    "sim_bloco_item", "sim_bloco_cadastro_sintetico",
+    "sim_bloco_pagina",
+    "sim_bloco_linha",
+    "sim_bloco_detalhe",
+    "sim_bloco_item",
+    "sim_bloco_cadastro_sintetico",
 ];
 const DESTINOS: &[&str] = &["sim_bloco_destino_sintetico"];
 
@@ -88,20 +118,39 @@ fn formulario_obsoleto_preserva_a_e_lacuna_de_posicao() {
     let destinos_antes = foto(&db, DESTINOS);
     let a = destino("7", "Destino A");
     let b = destino("8", "Destino B");
-    assert_eq!(confirmar(&db, &origem, "teste", NUMERO, &enviado(anterior.clone(), &a), &a).unwrap(),
-        Confirmacao::Acrescentado);
+    assert_eq!(
+        confirmar(
+            &db,
+            &origem,
+            "teste",
+            NUMERO,
+            &enviado(anterior.clone(), &a),
+            &a
+        )
+        .unwrap(),
+        Confirmacao::Acrescentado
+    );
     let mut esperado = destinos_antes;
     // A ordenação SQL tem cenario 'teste' antes de 'vizinho'.
-    esperado[0].insert(2, vec![
-        Value::Text(ORIGEM.into()), Value::Text("teste".into()),
-        Value::Text("assinatura".into()), Value::Text(NUMERO.into()),
-        Value::Integer(3), Value::Text("7".into()), Value::Text("Destino A".into())
-    ]);
+    esperado[0].insert(
+        2,
+        vec![
+            Value::Text(ORIGEM.into()),
+            Value::Text("teste".into()),
+            Value::Text("assinatura".into()),
+            Value::Text(NUMERO.into()),
+            Value::Integer(3),
+            Value::Text("7".into()),
+            Value::Text("Destino A".into()),
+        ],
+    );
     assert_eq!(foto(&db, DESTINOS), esperado);
     assert_eq!(foto(&db, AUX), aux_antes);
     let delta = db.total_changes();
-    assert_eq!(confirmar(&db, &origem, "teste", NUMERO, &enviado(anterior, &b), &b).unwrap(),
-        Confirmacao::FormularioObsoleto);
+    assert_eq!(
+        confirmar(&db, &origem, "teste", NUMERO, &enviado(anterior, &b), &b).unwrap(),
+        Confirmacao::FormularioObsoleto
+    );
     assert_eq!(db.total_changes(), delta);
     assert_eq!(foto(&db, DESTINOS), esperado);
     assert_eq!(foto(&db, AUX), aux_antes);
@@ -119,16 +168,40 @@ fn prefixo_alterado_duplicata_candidato_divergente_e_fk_off_nao_gravam() {
     // Mutante: a projeção pública aparada não é um snapshot de escrita.
     assert_eq!(anterior.destinos[0].nome, "  Anterior &\u{a0}B  ");
     renomeado.destinos[0].nome = anterior.destinos[0].nome.trim().to_owned();
-    assert_eq!(confirmar(&db, &origem, "teste", NUMERO, &renomeado, &a).unwrap(),
-        Confirmacao::FormularioObsoleto);
+    assert_eq!(
+        confirmar(&db, &origem, "teste", NUMERO, &renomeado, &a).unwrap(),
+        Confirmacao::FormularioObsoleto
+    );
     let duplicado = destino("007", "Outro rótulo");
-    assert_eq!(confirmar(&db, &origem, "teste", NUMERO, &enviado(anterior.clone(), &duplicado), &duplicado).unwrap(),
-        Confirmacao::DestinoInvalido);
-    assert_eq!(confirmar(&db, &origem, "teste", NUMERO, &enviado(anterior.clone(), &a), &destino("8", "Destino B")).unwrap(),
-        Confirmacao::DestinoInvalido);
+    assert_eq!(
+        confirmar(
+            &db,
+            &origem,
+            "teste",
+            NUMERO,
+            &enviado(anterior.clone(), &duplicado),
+            &duplicado
+        )
+        .unwrap(),
+        Confirmacao::DestinoInvalido
+    );
+    assert_eq!(
+        confirmar(
+            &db,
+            &origem,
+            "teste",
+            NUMERO,
+            &enviado(anterior.clone(), &a),
+            &destino("8", "Destino B")
+        )
+        .unwrap(),
+        Confirmacao::DestinoInvalido
+    );
     db.execute_batch("PRAGMA foreign_keys=OFF;").unwrap();
-    assert_eq!(confirmar(&db, &origem, "teste", NUMERO, &enviado(anterior, &a), &a).unwrap(),
-        Confirmacao::CadastroIndisponivel);
+    assert_eq!(
+        confirmar(&db, &origem, "teste", NUMERO, &enviado(anterior, &a), &a).unwrap(),
+        Confirmacao::CadastroIndisponivel
+    );
     assert_eq!(db.total_changes(), delta);
     assert_eq!(foto(&db, DESTINOS), antes);
     assert_eq!(foto(&db, AUX), aux_antes);
