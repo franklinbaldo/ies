@@ -18,13 +18,16 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Prévia de acréscimo de destino; não grava
+    /// Acréscimo de destino; sem --confirmar, só prévia
     Alterar {
         /// Número do bloco de assinatura publicado na unidade de trabalho
         bloco: u64,
         /// Sigla, nome ou rótulo completo exato da unidade a acrescentar; exige correspondência única
         #[arg(long, value_parser = crate::processo_enviar_cli::sigla_de_destino)]
         para: String,
+        /// Solicita confirmação (ainda recusada no RED)
+        #[arg(long)]
+        confirmar: bool,
     },
     /// Lista blocos da unidade na página atualmente observada
     Listar {

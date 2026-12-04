@@ -54,7 +54,7 @@ fn paginador(saida: &mut String, nome: &str, pagina: usize, observadas: &[usize]
     saida.push_str("</select>");
 }
 
-fn html(pagina: &Pagina, numero_pagina: usize, observadas: &[usize]) -> String {
+fn html(pagina: &Pagina, numero_pagina: usize, observadas: &[usize], alteraveis: &[String]) -> String {
     let mut saida = format!(
         "<html><body><form id='frmBlocoLista' method='post' action='controlador.php?acao={}&amp;infra_hash={HASH}'>",
         pagina.tipo.acao()
@@ -117,7 +117,10 @@ fn html(pagina: &Pagina, numero_pagina: usize, observadas: &[usize]) -> String {
     saida.push_str("<tr><th></th><th>Número</th><th>Estado</th><th>Descrição</th></tr>");
     for linha in &pagina.linhas {
         let numero = escapar(&linha.numero);
-        write!(saida, "<tr><td><input type='checkbox'></td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td><td>{}</td><td>{}</td></tr>",
+        let alterar = if alteraveis.contains(&linha.numero) {
+            format!("<a href='controlador.php?acao=bloco_assinatura_alterar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Alterar</a>")
+        } else { String::new() };
+        write!(saida, "<tr><td><input type='checkbox'>{alterar}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td><td>{}</td><td>{}</td></tr>",
             escapar(&linha.estado), escapar(&linha.descricao)).expect("String");
     }
     saida.push_str("</table></form></body></html>");
@@ -163,7 +166,19 @@ pub(crate) fn responder(
     let pagina = blocos::ler_pagina(banco, instalacao, cenario, tipo, numero_pagina);
     match (observadas, pagina) {
         (Ok(observadas), Ok(Some(pagina))) if observadas.contains(&numero_pagina) => {
-            Resposta::html(html(&pagina, numero_pagina, &observadas))
+            let mut alteraveis = Vec::new();
+            if tipo == Tipo::Assinatura && instalacao.url_base() == "https://sei.test/sei" {
+                for linha in &pagina.linhas {
+                    match crate::bloco_destino_sintetico::cadastro_observado(
+                        banco, instalacao, cenario, &linha.numero,
+                    ) {
+                        Ok(Some(_)) => alteraveis.push(linha.numero.clone()),
+                        Ok(None) => {}
+                        Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
+                    }
+                }
+            }
+            Resposta::html(html(&pagina, numero_pagina, &observadas, &alteraveis))
         }
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }

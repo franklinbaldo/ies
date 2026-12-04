@@ -32,6 +32,8 @@ enum ErroDestino {
     AutocompleteNaoDeclarado,
     DestinoNaoOferecido,
     DestinoAmbiguo,
+    OrigemNaoSintetica,
+    ConfirmacaoDestinoNaoImplementada,
 }
 
 #[derive(serde::Serialize)]
@@ -145,10 +147,13 @@ fn prever_via<V: EnvioDoControle>(
     Ok(projetar(numero, unidade, atuais, escolher(para, &itens)?))
 }
 
-pub(super) fn executar(cli: &Cli, numero: &str, para: &str) -> anyhow::Result<()> {
+pub(super) fn executar(cli: &Cli, numero: &str, para: &str, confirmar: bool) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    if confirmar && sessao.origem() != "https://sei.test/sei" {
+        return Err(ErroDestino::OrigemNaoSintetica.into());
+    }
     let previa = prever_via(
         &sessao,
         cli.unidade.as_deref(),
@@ -156,6 +161,10 @@ pub(super) fn executar(cli: &Cli, numero: &str, para: &str) -> anyhow::Result<()
         para,
         &mut EnvioHttps,
     )?;
+    // RED: o comando real chegou à prévia; a mutação ainda não existe.
+    if confirmar {
+        return Err(ErroDestino::ConfirmacaoDestinoNaoImplementada.into());
+    }
     if cli.json {
         println!("{}", serde_json::to_string_pretty(&previa)?);
     } else {

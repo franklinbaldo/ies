@@ -7,6 +7,7 @@ pub mod anexacoes;
 pub mod atribuicoes;
 pub mod banco_cassettes;
 pub mod bloco_detalhe;
+pub mod bloco_destino_sintetico;
 pub mod blocos;
 pub mod cancelamento_documento;
 pub mod catalogo_marcadores;
