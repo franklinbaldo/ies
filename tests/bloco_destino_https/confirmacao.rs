@@ -114,6 +114,10 @@ pub(super) fn conferir_trilha_e_estado(
         assert!(posts.next().is_none(), "sem retry ou POST indevido");
         return;
     }
+    conferir_previa(caso, eventos, antes, depois);
+}
+
+fn conferir_previa(caso: Caso, eventos: &[String], antes: &[Linha], depois: &[Linha]) {
     assert_eq!(antes, depois, "{caso:?}: estado SQLite independente");
     let permitido = [
         "GET /sei/controlador.php acao=procedimento_controlar",

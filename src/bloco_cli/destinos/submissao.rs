@@ -1,6 +1,6 @@
 //! Candidato privado GREEN #876: derivação pura do POST sintético.
 //! Aplicar SOMENTE após RED causal e autorização, não compila isoladamente.
-//! Requer cadastro-confirmacao.rs R446 e EstadoDoProcesso::DestinoAcrescentadoAoBloco.
+//! Requer cadastro-confirmacao.rs R446 e `EstadoDoProcesso::DestinoAcrescentadoAoBloco`.
 use super::{
     ErroDestino,
     cadastro::{CadastroConfirmacao, ErroCadastro, UnidadeAtual},

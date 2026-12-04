@@ -33,10 +33,49 @@ fn snapshot(db: &Connection) -> Vec<Linha> {
     .unwrap()
 }
 
+fn semear_detalhes(db: &mut Connection, instalacao: &iesei::instalacao::Instalacao) {
+    use iesei::{bloco_detalhe, blocos};
+    for (numero, itens) in [
+        (
+            "2195",
+            vec![
+                ("100001", "0000.01/2026-01", "Revisão  inicial", "Despacho"),
+                ("100002", "0000.02/2026-02", "", "Ofício"),
+            ],
+        ),
+        (
+            "9999",
+            vec![("100003", "0000.03/2026-03", "Isolado", "Ofício")],
+        ),
+    ] {
+        bloco_detalhe::guardar(
+            db,
+            instalacao,
+            "destino",
+            &bloco_detalhe::Detalhe {
+                numero: numero.into(),
+                tipo: blocos::Tipo::Assinatura,
+                total: itens.len(),
+                faixa: Some((1, itens.len())),
+                itens: itens
+                    .into_iter()
+                    .map(|(doc, proc, anot, tipo)| bloco_detalhe::Item {
+                        documento: Some(doc.into()),
+                        processo: proc.into(),
+                        anotacoes: anot.into(),
+                        tipo: Some(tipo.into()),
+                    })
+                    .collect(),
+            },
+        )
+        .unwrap();
+    }
+}
+
 // A migração deve entrar em banco_cassettes::ESQUEMA no ordinal coordenado.
 fn banco(caso: Caso) -> (Connection, iesei::instalacao::Instalacao) {
     use iesei::observacao::{TabelaObservada, UnidadeExibida};
-    use iesei::{banco_cassettes, bloco_detalhe, blocos, grupos_envio};
+    use iesei::{banco_cassettes, blocos, grupos_envio};
     let mut db = Connection::open_in_memory().unwrap();
     db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
     banco_cassettes::iniciar(&db).unwrap();
@@ -76,41 +115,7 @@ fn banco(caso: Caso) -> (Connection, iesei::instalacao::Instalacao) {
         },
     )
     .unwrap();
-    for (numero, itens) in [
-        (
-            "2195",
-            vec![
-                ("100001", "0000.01/2026-01", "Revisão  inicial", "Despacho"),
-                ("100002", "0000.02/2026-02", "", "Ofício"),
-            ],
-        ),
-        (
-            "9999",
-            vec![("100003", "0000.03/2026-03", "Isolado", "Ofício")],
-        ),
-    ] {
-        bloco_detalhe::guardar(
-            &mut db,
-            &instalacao,
-            "destino",
-            &bloco_detalhe::Detalhe {
-                numero: numero.into(),
-                tipo: blocos::Tipo::Assinatura,
-                total: itens.len(),
-                faixa: Some((1, itens.len())),
-                itens: itens
-                    .into_iter()
-                    .map(|(doc, proc, anot, tipo)| bloco_detalhe::Item {
-                        documento: Some(doc.into()),
-                        processo: proc.into(),
-                        anotacoes: anot.into(),
-                        tipo: Some(tipo.into()),
-                    })
-                    .collect(),
-            },
-        )
-        .unwrap();
-    }
+    semear_detalhes(&mut db, &instalacao);
     for (numero, grupo) in [("2195", "42"), ("9999", "99")] {
         db.execute(
             "INSERT INTO sim_bloco_cadastro_sintetico VALUES(?1,'destino','assinatura',?2,?3)",
@@ -304,14 +309,14 @@ fn resposta_observada(
                 &mut html,
                 "name='hdnIdBloco' value='2195'",
                 "name='hdnIdBloco' value='9999'",
-            )
+            );
         }
         (Caso::ActionOutroBloco, "GET /sei/controlador.php acao=bloco_assinatura_alterar") => {
             trocar_uma_vez(
                 &mut html,
                 "id_bloco=2195&amp;infra_hash=",
                 "id_bloco=9999&amp;infra_hash=",
-            )
+            );
         }
         (Caso::SemDeclaracao, "GET /sei/controlador.php acao=bloco_assinatura_alterar") => {
             let inicio = html.find("<script>").unwrap();
@@ -319,7 +324,7 @@ fn resposta_observada(
             html.replace_range(inicio..fim, "");
         }
         (Caso::DetalheParcial, "GET /sei/controlador.php acao=rel_bloco_protocolo_listar") => {
-            trocar_uma_vez(&mut html, "2 registros - 1 a 2", "3 registros - 1 a 2")
+            trocar_uma_vez(&mut html, "2 registros - 1 a 2", "3 registros - 1 a 2");
         }
         _ => {}
     }

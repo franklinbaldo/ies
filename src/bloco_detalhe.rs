@@ -311,12 +311,12 @@ mod tests {
         let d = ler_detalhe(&html, "91", TipoBloco::Assinatura, EstadoDoBloco::Gerado).unwrap();
         assert_eq!(d.total_declarado, 0);
         assert_eq!(d.faixa_observada, None);
-        assert!(d.itens.is_empty());
+        assert_eq!(d.itens, [] as [ItemDoBloco; 0]);
         let sem_classe = crate::tela_html::HtmlServido::de_teste(
             "<div id='divInfraAreaTabela' class='infraAreaTabela'><label>Nenhum registro encontrado.</label></div>",
         );
         let d = ler_detalhe(&sem_classe, "91", TipoBloco::Interno, EstadoDoBloco::Gerado).unwrap();
-        assert!(d.itens.is_empty());
+        assert_eq!(d.itens, [] as [ItemDoBloco; 0]);
     }
     #[test]
     fn ausencia_de_tabela_sem_a_marca_de_vazio_continua_recusada() {
