@@ -416,7 +416,7 @@ fn acervo_exportacao_recusa_parcial_sem_arquivo() {
         saida.status.code(),
         saida.stdout.len(),
         parcial.exists(),
-        std::fs::read_dir(&pasta.0).map(|it| it.count())
+        std::fs::read_dir(&pasta.0).map(std::iter::Iterator::count)
     );
     assert_eq!(total, 5);
     assert_eq!(saida.status.code(), Some(1));
@@ -437,7 +437,7 @@ fn acervo_exportacao_nao_sobrescreve() {
         saida.status.code(),
         saida.stdout.len(),
         std::fs::read(&existente).is_ok_and(|bytes| bytes.as_slice() == b"SENTINELA"),
-        std::fs::read_dir(&pasta.0).map(|it| it.count())
+        std::fs::read_dir(&pasta.0).map(std::iter::Iterator::count)
     );
     assert_eq!(total, 5);
     assert_eq!(saida.status.code(), Some(1));
@@ -461,7 +461,7 @@ fn acervo_exportacao_nao_cria_diretorio() {
         ausente.exists(),
         ausente.parent().unwrap().exists(),
         std::fs::read(&existente).is_ok_and(|bytes| bytes.as_slice() == b"SENTINELA"),
-        std::fs::read_dir(&pasta.0).map(|it| it.count())
+        std::fs::read_dir(&pasta.0).map(std::iter::Iterator::count)
     );
     assert_eq!(total, 3);
     assert_eq!(saida.status.code(), Some(1));
