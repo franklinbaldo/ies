@@ -330,12 +330,12 @@ mod tests {
                 perfil
             );
             let fora_do_perfil = perfil.2 || perfil.3;
-            let pedidas = if fora_do_perfil {
+            let especificacoes = if fora_do_perfil {
                 vec!["Nova", lidas.especificacao.as_str()]
             } else {
                 vec![lidas.especificacao.as_str()]
             };
-            for pedida in pedidas {
+            for pedida in especificacoes {
                 let amb = bancada::ambiente();
                 let arvore = bancada::arvore(
                     &[bancada::UNIDADE],
