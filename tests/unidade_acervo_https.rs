@@ -72,7 +72,13 @@ fn pagina(inicio: usize, fim: usize, nups: &[&str]) -> String {
         let (orgao, unidade, tipo, mes, ano) = match (nup, inicio + i) {
             (A, 4) => ("O3", "U3", "T3", "7", "2021"),
             (A, _) => ("O1", "U1", "T1", "11", "2022"),
-            (B, _) => ("Órgão B", "Se&ccedil;&atilde;o B", "T&eacute;cnico", "3", "2023"),
+            (B, _) => (
+                "Órgão B",
+                "Se&ccedil;&atilde;o B",
+                "T&eacute;cnico",
+                "3",
+                "2023",
+            ),
             _ => panic!("NUP inesperado na fixture"),
         };
         linhas.push_str("<tr><td>");
@@ -390,7 +396,10 @@ fn acervo_exporta_json_integral_inclusive_vazio() {
         } else {
             assert_eq!(
                 String::from_utf8(saida.stdout).unwrap(),
-                format!("IES: acervo histórico verificado gravado em arquivo privado ({} bytes).\n", bytes.len())
+                format!(
+                    "IES: acervo histórico verificado gravado em arquivo privado ({} bytes).\n",
+                    bytes.len()
+                )
             );
         }
     }

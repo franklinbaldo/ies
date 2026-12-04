@@ -166,7 +166,9 @@ fn publicar(
                     })
                 );
             } else {
-                println!("IES: acervo histórico verificado gravado em arquivo privado ({bytes} bytes).");
+                println!(
+                    "IES: acervo histórico verificado gravado em arquivo privado ({bytes} bytes)."
+                );
             }
         } else {
             println!("{modelo}");
