@@ -1,4 +1,4 @@
-//! WIP privado para crates/iesei/src/bloco_destino_sintetico.rs.
+//! WIP privado para `crates/iesei/src/bloco_destino_sintetico.rs`.
 //! #876: mutador da bancada (não é GREEN do cliente IES).
 //! Depende do DDL fixture-cadastro-sintetico.sql; não instalado em produto.
 use crate::{bloco_detalhe, blocos, instalacao::Instalacao};
@@ -35,6 +35,9 @@ fn origem_sintetica(banco: &Connection, instalacao: &Instalacao) -> rusqlite::Re
 /// Leitura compartilhada por GET e POST. A view é só estrutural; os
 /// leitores de produto existentes recusam a forma semântica inválida.
 /// Chamar em uma transação para obter uma fotografia consistente.
+///
+/// # Errors
+/// Propaga erros do SQLite na leitura, nas consultas e na conversão dos campos.
 pub fn ler(
     banco: &Connection,
     instalacao: &Instalacao,
@@ -97,6 +100,10 @@ fn par_valido(d: &Destino) -> bool {
 /// da action validada e candidato vindo do autocomplete sintético.
 /// Não substituir lista inteira, nem alterar descrição/grupo/membros.
 /// A recusa de prefixo obsoleto é distinta de erro SQLite.
+///
+/// # Errors
+/// Propaga erros do SQLite ao iniciar a transação, ler, inserir ou confirmar
+/// a alteração, inclusive se a próxima posição não puder ser representada.
 pub fn confirmar(
     banco: &Connection,
     instalacao: &Instalacao,

@@ -25,7 +25,7 @@ pub(crate) enum BlocoAcao {
         /// Sigla, nome ou rótulo completo exato da unidade a acrescentar; exige correspondência única
         #[arg(long, value_parser = crate::processo_enviar_cli::sigla_de_destino)]
         para: String,
-        /// Solicita confirmação (ainda recusada no RED)
+        /// Solicita confirmação na bancada sintética
         #[arg(long)]
         confirmar: bool,
     },
