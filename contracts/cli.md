@@ -78,6 +78,21 @@ legado do Todos faz parte do contrato público por pressuposição.
   a sessão fica na D, sem restaurar; decisões do proprietário, 02/11/2026)
 - `ies unidade recebidos [--pagina N]` e `ies unidade gerados [--pagina N]`
   (uma lista; decisão do proprietário, 02/11/2026)
+- `ies unidade acervo --em AAAA-MM-DD [--saida ARQUIVO]` (acervo histórico
+  da unidade ativa; `--unidade` confere a identidade). Sem `--saida`, o JSON
+  contém unidade, data civil `DD/MM/AAAA`, origem, total_declarado,
+  linhas_observadas, nups_distintos, processos e requisicoes. Preserva
+  linhas repetidas; mês e ano da linha não são a data da fotografia.
+  A consulta e paginação podem alterar filtro/página da sessão; sem retry
+  de POST e sem promessa de snapshot transacional. A exportação só ocorre
+  após cobertura verificada, sem pedidos adicionais. Use `./acervo.json`
+  ou caminho com diretório existente; nome sem pai é recusado. Não cria
+  diretórios nem sobrescreve destino (inclusive link simbólico final);
+  modo 0600 no Unix, diretório escolhido sob responsabilidade da pessoa.
+  Com `--saida`, o arquivo recebe o objeto JSON integral mesmo sem `--json`;
+  o stdout JSON é apenas o recibo com `arquivo: gravado`, `bytes` e
+  `escopo: acervo_historico_verificado`. Erro de gravação ocorre após a leitura;
+  não implica ausência de requisições. Sem atestado de execução ao vivo.
 - `ies unidade colunas` (Nível de detalhe, só leitura) e
   `ies unidade colunas --definir todas|LISTA [--confirmar]` (escrita da
   preferência de colunas, com prévia, confirmação e verificação)

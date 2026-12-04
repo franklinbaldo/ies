@@ -70,6 +70,9 @@ pub(crate) enum UnidadeAcao {
         /// Data civil AAAA-MM-DD
         #[arg(long, value_name = "AAAA-MM-DD", value_parser = cli_unidade_aux::data_do_acervo)]
         em: unidade_retornos::DataCivil,
+        /// Exporta a fotografia verificada para novo arquivo privado
+        #[arg(long)]
+        saida: Option<PathBuf>,
     },
     /// Lista os retornos programados da unidade na tela Web do SEI
     Retornos {
