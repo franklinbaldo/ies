@@ -42,6 +42,81 @@ fn foto_preservacao(
     (fotografar(banco, instalacao), tipos)
 }
 
+fn conferir_semeadura(
+    antes: &Cadastro,
+    tipos: &[(String, String, i64)],
+    tem_observacao: bool,
+    tem_interessado: bool,
+) {
+    // Contraprova da semeadura: não aceitar sucesso com fixture vazia.
+    let bruto = if tem_observacao { OBS_MISTA_BRUTA } else { "" };
+    let semeadura_observacoes = antes.observacoes
+        == [
+            ("91".to_owned(), bruto.to_owned()),
+            ("92".to_owned(), "Sentinela".to_owned()),
+        ];
+    assert!(semeadura_observacoes);
+    let mut interessados = Vec::new();
+    if tem_interessado {
+        interessados.extend([
+            ("91".to_owned(), 0, "021".to_owned(), NOME.to_owned()),
+            ("91".to_owned(), 1, "21".to_owned(), NOME.to_owned()),
+            ("91".to_owned(), 2, "021".to_owned(), NOME.to_owned()),
+            ("91".to_owned(), 3, "020".to_owned(), DISTINTA.to_owned()),
+        ]);
+    }
+    interessados.push((
+        "92".to_owned(),
+        0,
+        "022".to_owned(),
+        "Entidade sentinela".to_owned(),
+    ));
+    let semeadura_interessados = antes.interessados == interessados;
+    assert!(semeadura_interessados);
+    let semeadura_tipos = tipos
+        == [
+            ("91".to_owned(), "12".to_owned(), 0),
+            ("92".to_owned(), "12".to_owned(), 0),
+        ];
+    assert!(semeadura_tipos);
+    let semeadura_especificacao = antes.anterior.processos[0].2 == ANTERIOR;
+    assert!(semeadura_especificacao);
+}
+
+fn conferir_releitura(
+    leitura: Option<std::process::Output>,
+    tem_observacao: bool,
+    tem_interessado: bool,
+) {
+    let leitura = leitura.expect("releitura independente");
+    assert_eq!(leitura.status.code(), Some(0));
+    let valor: serde_json::Value = serde_json::from_slice(&leitura.stdout).unwrap();
+    let props = &valor["propriedades"];
+    let identidade_relida = valor["numero"] == NUP;
+    assert!(identidade_relida);
+    let especificacao_relida = props["especificacao"] == NOVA_PRESERVACAO;
+    assert!(especificacao_relida);
+    let tipo_e_nivel_preservados = props["tipo"] == TIPO && props["nivel_de_acesso"] == "publico";
+    assert!(tipo_e_nivel_preservados);
+    let data_preservada = props["data_de_geracao"] == "01/01/2026";
+    assert!(data_preservada);
+    let assuntos_preservados = props["assuntos"]
+        == serde_json::json!([
+            {"codigo": "000.01", "descricao": "Assunto de Ensaio"}
+        ]);
+    assert!(assuntos_preservados);
+    let observacao = if tem_observacao { OBS_MISTA_LIDA } else { "" };
+    let observacoes_relidas = props["observacoes"] == observacao;
+    assert!(observacoes_relidas);
+    let nomes: &[&str] = if tem_interessado {
+        &[NOME, NOME, NOME, DISTINTA]
+    } else {
+        &[]
+    };
+    let interessados_relidos = props["interessados"] == serde_json::json!(nomes);
+    assert!(interessados_relidos);
+}
+
 fn conferir_preservacao(
     preparar: fn() -> (Connection, Instalacao),
     tem_observacao: bool,
@@ -100,39 +175,7 @@ fn conferir_preservacao(
         leitura.is_some(),
     );
 
-    // Contraprova da semeadura: não aceitar sucesso com fixture vazia.
-    let bruto = if tem_observacao { OBS_MISTA_BRUTA } else { "" };
-    let semeadura_observacoes = antes.observacoes
-        == [
-            ("91".to_owned(), bruto.to_owned()),
-            ("92".to_owned(), "Sentinela".to_owned()),
-        ];
-    assert!(semeadura_observacoes);
-    let mut interessados = Vec::new();
-    if tem_interessado {
-        interessados.extend([
-            ("91".to_owned(), 0, "021".to_owned(), NOME.to_owned()),
-            ("91".to_owned(), 1, "21".to_owned(), NOME.to_owned()),
-            ("91".to_owned(), 2, "021".to_owned(), NOME.to_owned()),
-            ("91".to_owned(), 3, "020".to_owned(), DISTINTA.to_owned()),
-        ]);
-    }
-    interessados.push((
-        "92".to_owned(),
-        0,
-        "022".to_owned(),
-        "Entidade sentinela".to_owned(),
-    ));
-    let semeadura_interessados = antes.interessados == interessados;
-    assert!(semeadura_interessados);
-    let semeadura_tipos = tipos
-        == [
-            ("91".to_owned(), "12".to_owned(), 0),
-            ("92".to_owned(), "12".to_owned(), 0),
-        ];
-    assert!(semeadura_tipos);
-    let semeadura_especificacao = antes.anterior.processos[0].2 == ANTERIOR;
-    assert!(semeadura_especificacao);
+    conferir_semeadura(&antes, &tipos, tem_observacao, tem_interessado);
     assert_eq!(
         saida.status.code(),
         Some(0),
@@ -156,33 +199,7 @@ fn conferir_preservacao(
     let especificacao_pedida_correta = resultado["especificacao_pedida"] == NOVA_PRESERVACAO;
     assert!(especificacao_pedida_correta);
 
-    let leitura = leitura.expect("releitura independente");
-    assert_eq!(leitura.status.code(), Some(0));
-    let valor: serde_json::Value = serde_json::from_slice(&leitura.stdout).unwrap();
-    let props = &valor["propriedades"];
-    let identidade_relida = valor["numero"] == NUP;
-    assert!(identidade_relida);
-    let especificacao_relida = props["especificacao"] == NOVA_PRESERVACAO;
-    assert!(especificacao_relida);
-    let tipo_e_nivel_preservados = props["tipo"] == TIPO && props["nivel_de_acesso"] == "publico";
-    assert!(tipo_e_nivel_preservados);
-    let data_preservada = props["data_de_geracao"] == "01/01/2026";
-    assert!(data_preservada);
-    let assuntos_preservados = props["assuntos"]
-        == serde_json::json!([
-            {"codigo": "000.01", "descricao": "Assunto de Ensaio"}
-        ]);
-    assert!(assuntos_preservados);
-    let observacao = if tem_observacao { OBS_MISTA_LIDA } else { "" };
-    let observacoes_relidas = props["observacoes"] == observacao;
-    assert!(observacoes_relidas);
-    let nomes: &[&str] = if tem_interessado {
-        &[NOME, NOME, NOME, DISTINTA]
-    } else {
-        &[]
-    };
-    let interessados_relidos = props["interessados"] == serde_json::json!(nomes);
-    assert!(interessados_relidos);
+    conferir_releitura(leitura, tem_observacao, tem_interessado);
 
     NOVA_PRESERVACAO.clone_into(&mut antes.anterior.processos[0].2);
     antes.total_changes += 1;
