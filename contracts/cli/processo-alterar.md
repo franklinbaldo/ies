@@ -25,9 +25,11 @@ A abertura de processo segue os efeitos já documentados da leitura Web.
 A flag `--confirmar` recusa qualquer origem diferente da bancada
 `https://sei.test/sei` antes da rede, com saída 1 e
 `EscritaAindaNaoValidada`. Não há promoção a treinamento ou produção.
-A confirmação exige cadastro público, sem hipótese legal, interessados
-ou observações não vazios (limites do simulador). Texto igual confirma
-sem POST. Texto diferente usa a submissão derivada uma vez e exige
+A confirmação exige cadastro público, sem hipótese legal. Na bancada,
+interessados (IDs lexicais, ordem e duplicatas) e observações preenchidas
+devem ser preservados. O corpo derivado usa CRLF no textarea; a transição
+SQLite altera somente a especificação, não o texto bruto armazenado.
+Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez e exige
 releitura do NUP, ID e igualdade do cadastro lido, exceto especificação.
 Resposta 302/200 ou perdida não prova efeito nem rollback; sem retry.
 Divergência ou falha de releitura sai 1 sem JSON de sucesso.
