@@ -105,9 +105,11 @@ pub(super) fn conferir_trilha_e_estado(
                     .iter()
                     .any(|e| e.starts_with("GET ") && e.ends_with("acao=bloco_assinatura_alterar"))
             );
-            assert!(eventos[i + 1..].iter().any(
-                |e| e.starts_with("GET ") && e.ends_with("acao=rel_bloco_protocolo_listar")
-            ));
+            assert!(
+                eventos[i + 1..].iter().any(
+                    |e| e.starts_with("GET ") && e.ends_with("acao=rel_bloco_protocolo_listar")
+                )
+            );
         }
         assert!(posts.next().is_none(), "sem retry ou POST indevido");
         return;

@@ -150,14 +150,30 @@ fn executar_via<V: EnvioDoControle>(
     if confirmar && previa.mudaria {
         let mut esperado = cadastro::ler_confirmacao(&html, numero)?;
         let submissao = submissao::derivar(
-            &controle.instalacao, &tela, &previa.unidade, numero, &esperado, &previa.destino,
+            &controle.instalacao,
+            &tela,
+            &previa.unidade,
+            numero,
+            &esperado,
+            &previa.destino,
         )?;
         let antes = confirmacao::ler_detalhe(
-            &controle.instalacao, &url_lista, &lista, numero, cookie, envio,
+            &controle.instalacao,
+            &url_lista,
+            &lista,
+            numero,
+            cookie,
+            envio,
         )?;
         esperado.destinos.push(previa.destino.clone());
         confirmacao::enviar_e_conferir(
-            sessao, &previa.unidade, numero, submissao, &esperado, &antes, envio,
+            sessao,
+            &previa.unidade,
+            numero,
+            submissao,
+            &esperado,
+            &antes,
+            envio,
         )?;
         previa.alterado = true;
     }
@@ -184,8 +200,15 @@ pub(super) fn executar(cli: &Cli, numero: &str, para: &str, confirmar: bool) -> 
     } else if confirmar {
         println!(
             "IES: bloco {} na unidade de origem {:?}: {} (ID {}); {}.",
-            previa.bloco, previa.unidade, previa.destino.nome, previa.destino.id,
-            if previa.alterado { "destino acrescentado e conferido" } else { "já associada; nada gravado" },
+            previa.bloco,
+            previa.unidade,
+            previa.destino.nome,
+            previa.destino.id,
+            if previa.alterado {
+                "destino acrescentado e conferido"
+            } else {
+                "já associada; nada gravado"
+            },
         );
     } else {
         println!(

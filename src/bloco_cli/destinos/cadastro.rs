@@ -108,8 +108,15 @@ pub(super) fn ler_confirmacao(
     if selecionadas.next().is_some() || opcao.presente("disabled") {
         return Err(ErroCadastro::Forma);
     }
-    let grupo = opcao.atributo("value").filter(|g| !g.is_empty()).ok_or(ErroCadastro::Forma)?;
-    Ok(CadastroConfirmacao { descricao, grupo: grupo.to_owned(), destinos })
+    let grupo = opcao
+        .atributo("value")
+        .filter(|g| !g.is_empty())
+        .ok_or(ErroCadastro::Forma)?;
+    Ok(CadastroConfirmacao {
+        descricao,
+        grupo: grupo.to_owned(),
+        destinos,
+    })
 }
 
 #[cfg(test)]
