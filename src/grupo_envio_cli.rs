@@ -434,12 +434,32 @@ fn ler_via<V: EnvioDoControle>(
             let (unidade, grupo) = obter_via(sessao, unidade_esperada, id, envio)?;
             Ok(serde_json::json!({"unidade": unidade, "origem": "web", "grupo": grupo}))
         }
-        Acao::Alterar { id, nome, descricao, remover, adicionar, confirmar_previa } => {
-            let aprovado = confirmar_previa.as_deref().map(alterar::ler_previa).transpose()?;
-            Ok(serde_json::to_value(alterar::alterar_via(sessao, unidade_esperada, id, &alterar::Pedido {
-                nome: nome.as_deref(), descricao: descricao.as_deref(), remover, adicionar,
-            }, aprovado.as_ref(), envio)?)?)
-        },
+        Acao::Alterar {
+            id,
+            nome,
+            descricao,
+            remover,
+            adicionar,
+            confirmar_previa,
+        } => {
+            let aprovado = confirmar_previa
+                .as_deref()
+                .map(alterar::ler_previa)
+                .transpose()?;
+            Ok(serde_json::to_value(alterar::alterar_via(
+                sessao,
+                unidade_esperada,
+                id,
+                &alterar::Pedido {
+                    nome: nome.as_deref(),
+                    descricao: descricao.as_deref(),
+                    remover,
+                    adicionar,
+                },
+                aprovado.as_ref(),
+                envio,
+            )?)?)
+        }
         Acao::Criar {
             nome,
             descricao,

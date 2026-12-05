@@ -75,7 +75,11 @@ fn cadastro(grupo: Option<(&Grupo, &[Membro])>, alteracao: bool) -> Resposta {
     let (id, nome, descricao, membros) = grupo.map_or(("", "", "", &[][..]), |(g, m)| {
         (g.id.as_str(), g.nome.as_str(), g.descricao.as_str(), m)
     });
-    let acao = if alteracao { "grupo_unidade_alterar" } else { "grupo_unidade_cadastrar" };
+    let acao = if alteracao {
+        "grupo_unidade_alterar"
+    } else {
+        "grupo_unidade_cadastrar"
+    };
     let prefixo = if alteracao { "\n" } else { "" };
     let mut html = format!(
         "<html><body><form id='frmGrupoCadastro' method='post' action='controlador.php?acao={acao}&amp;infra_hash={HASH}'>\
@@ -157,12 +161,16 @@ fn confirmar_alteracao(banco: &Connection, escopo: Escopo<'_>, corpo: &str) -> R
     };
     let ler = |chave| campo_unico(&campos, chave).and_then(decodificar_formulario);
     let (Some(id), Some(foto), Some(nome), Some(descricao), Some(unidades)) = (
-        ler("hdnIdGrupoUnidade"), ler("aiesFotoGrupoAnterior"), ler("txtNome"),
-        ler("txaDescricao"), ler("hdnUnidades"),
+        ler("hdnIdGrupoUnidade"),
+        ler("aiesFotoGrupoAnterior"),
+        ler("txtNome"),
+        ler("txaDescricao"),
+        ler("hdnUnidades"),
     ) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    if id.is_empty() || foto.is_empty()
+    if id.is_empty()
+        || foto.is_empty()
         || campo_unico(&campos, "sbmAlterarGrupoUnidade") != Some("Salvar")
         || !grupos_envio::texto_representavel(&nome, &descricao)
     {
@@ -175,12 +183,18 @@ fn confirmar_alteracao(banco: &Connection, escopo: Escopo<'_>, corpo: &str) -> R
             let Some((id, nome)) = item.split_once('±') else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
-            if id.is_empty() || nome.trim().is_empty() || !ids.insert(id)
-                || id.contains(['\0', '\r', '\n']) || nome.contains(['\0', '\r', '\n'])
+            if id.is_empty()
+                || nome.trim().is_empty()
+                || !ids.insert(id)
+                || id.contains(['\0', '\r', '\n'])
+                || nome.contains(['\0', '\r', '\n'])
             {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             }
-            membros.push(Membro { id: id.to_owned(), nome: nome.to_owned() });
+            membros.push(Membro {
+                id: id.to_owned(),
+                nome: nome.to_owned(),
+            });
         }
     }
     match grupos_envio::alterar_com_foto(banco, escopo, &id, &foto, &nome, &descricao, &membros) {
@@ -248,9 +262,14 @@ pub(crate) fn responder(
                     if !grupos_envio::texto_representavel(&grupo.nome, &grupo.descricao) {
                         return Resposta::nova(Estado::DadosInsuficientes);
                     }
-                    let foto = grupos_envio::foto(&instalacao.url_base(), escopo.unidade,
-                        &grupo.id, &grupo.nome, &grupo.descricao,
-                        membros.iter().map(|m| (m.id.as_str(), m.nome.as_str())));
+                    let foto = grupos_envio::foto(
+                        &instalacao.url_base(),
+                        escopo.unidade,
+                        &grupo.id,
+                        &grupo.nome,
+                        &grupo.descricao,
+                        membros.iter().map(|m| (m.id.as_str(), m.nome.as_str())),
+                    );
                     let mut resposta = cadastro(Some((&grupo, &membros)), true);
                     resposta.corpo = resposta.corpo.replacen("</form>",
                         &format!("<input type='hidden' name='aiesFotoGrupoAnterior' value='{foto}'></form>"), 1);
@@ -344,27 +363,60 @@ mod tests {
         let banco = Connection::open_in_memory().unwrap();
         iesei::banco_cassettes::iniciar(&banco).unwrap();
         let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
-        let escopo = Escopo { instalacao: &instalacao, cenario: "grupo", unidade: "A" };
+        let escopo = Escopo {
+            instalacao: &instalacao,
+            cenario: "grupo",
+            unidade: "A",
+        };
         grupos_envio::semear(&banco, escopo, &[]).unwrap();
         let id = grupos_envio::criar(&banco, escopo, "Velho", "Desc", &[]).unwrap();
-        let foto = |nome| grupos_envio::foto(&instalacao.url_base(), "A", &id, nome,
-            "Desc", std::iter::empty::<(&str, &str)>());
+        let foto = |nome| {
+            grupos_envio::foto(
+                &instalacao.url_base(),
+                "A",
+                &id,
+                nome,
+                "Desc",
+                std::iter::empty::<(&str, &str)>(),
+            )
+        };
         let antiga = foto("Velho");
-        assert_eq!(banco.execute(
-            "UPDATE sim_grupo_envio SET nome='Concorrente' WHERE id_grupo=?1",
-            [&id],
-        ).unwrap(), 1);
-        let corpo = |comparador: &str| format!(
-            "hdnIdGrupoUnidade={id}&aiesFotoGrupoAnterior={comparador}&txtNome=Novo&txaDescricao=Desc&hdnUnidades=&sbmAlterarGrupoUnidade=Salvar");
+        assert_eq!(
+            banco
+                .execute(
+                    "UPDATE sim_grupo_envio SET nome='Concorrente' WHERE id_grupo=?1",
+                    [&id],
+                )
+                .unwrap(),
+            1
+        );
+        let corpo = |comparador: &str| {
+            format!(
+                "hdnIdGrupoUnidade={id}&aiesFotoGrupoAnterior={comparador}&txtNome=Novo&txaDescricao=Desc&hdnUnidades=&sbmAlterarGrupoUnidade=Salvar"
+            )
+        };
         let antes = banco.total_changes();
         let recusado = confirmar_alteracao(&banco, escopo, &corpo(&antiga));
         assert_eq!(recusado.estado, Estado::DadosInsuficientes);
         assert_eq!(banco.total_changes(), antes);
-        assert_eq!(grupos_envio::obter(&banco, escopo, &id).unwrap().unwrap().0.nome,
-            "Concorrente");
+        assert_eq!(
+            grupos_envio::obter(&banco, escopo, &id)
+                .unwrap()
+                .unwrap()
+                .0
+                .nome,
+            "Concorrente"
+        );
         let aceito = confirmar_alteracao(&banco, escopo, &corpo(&foto("Concorrente")));
         assert_eq!(aceito.estado, Estado::Redirecionamento);
-        assert_eq!(grupos_envio::obter(&banco, escopo, &id).unwrap().unwrap().0.nome, "Novo");
+        assert_eq!(
+            grupos_envio::obter(&banco, escopo, &id)
+                .unwrap()
+                .unwrap()
+                .0
+                .nome,
+            "Novo"
+        );
     }
 
     #[test]

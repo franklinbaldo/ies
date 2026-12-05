@@ -15,8 +15,7 @@ fn campo<'d>(
         .filter(|n| n.atributo("name") == Some(nome))
         .collect();
     match achados.as_slice() {
-        [n] if n.nome() == tag
-            && tipo.is_none_or(|t| n.atributo("type") == Some(t)) => Ok(*n),
+        [n] if n.nome() == tag && tipo.is_none_or(|t| n.atributo("type") == Some(t)) => Ok(*n),
         _ => Err(ErroGrupo::ConsultaInesperada),
     }
 }
@@ -30,14 +29,18 @@ fn membros(form: Elemento<'_>) -> Result<Vec<Membro>, ErroGrupo> {
     let mut ids = HashSet::new();
     let mut lista = Vec::new();
     for opcao in select.elementos("option") {
-        let id = opcao.atributo("value")
+        let id = opcao
+            .atributo("value")
             .filter(|id| !id.is_empty())
             .ok_or(ErroGrupo::ConsultaInesperada)?;
         let nome = opcao.texto();
         if nome.trim().is_empty() || !ids.insert(id) {
             return Err(ErroGrupo::IdentidadeAmbigua);
         }
-        lista.push(Membro { id: id.to_owned(), nome });
+        lista.push(Membro {
+            id: id.to_owned(),
+            nome,
+        });
     }
     Ok(lista)
 }
@@ -50,7 +53,8 @@ pub(super) fn ler_literal(html: &HtmlServido, id: &str) -> Result<Grupo, ErroGru
     let [form] = forms.as_slice() else {
         return Err(ErroGrupo::ConsultaInesperada);
     };
-    if form.nome() != "form" || id.is_empty()
+    if form.nome() != "form"
+        || id.is_empty()
         || campo(*form, "hdnIdGrupoUnidade", "input", Some("hidden"))?.atributo("value") != Some(id)
     {
         return Err(ErroGrupo::ConsultaInesperada);
@@ -61,7 +65,12 @@ pub(super) fn ler_literal(html: &HtmlServido, id: &str) -> Result<Grupo, ErroGru
         .ok_or(ErroGrupo::ConsultaInesperada)?
         .to_owned();
     let descricao = campo(*form, "txaDescricao", "textarea", None)?.texto();
-    Ok(Grupo { id: id.to_owned(), nome, descricao, unidades: membros(*form)? })
+    Ok(Grupo {
+        id: id.to_owned(),
+        nome,
+        descricao,
+        unidades: membros(*form)?,
+    })
 }
 
 /// Valor literal publicado somente pelo simulador, nunca sintetizado pelo cliente.
@@ -75,7 +84,9 @@ pub(super) fn foto_servida(html: &HtmlServido) -> Result<String, ErroGrupo> {
     if n.presente("disabled") {
         return Err(ErroGrupo::ConsultaInesperada);
     }
-    Ok(n.atributo("value").ok_or(ErroGrupo::ConsultaInesperada)?.to_owned())
+    Ok(n.atributo("value")
+        .ok_or(ErroGrupo::ConsultaInesperada)?
+        .to_owned())
 }
 
 /// Guarda conservadora exclusiva da alteração sintética, anterior à derivação.
@@ -90,16 +101,24 @@ pub(super) fn validar_submissao(html: &HtmlServido, nome_novo: &str) -> Result<(
     if form.nome() != "form" {
         return Err(ErroGrupo::ConsultaInesperada);
     }
-    let controles: Vec<_> = form.descendentes()
+    let controles: Vec<_> = form
+        .descendentes()
         .filter(|n| matches!(n.nome(), "input" | "button" | "select" | "textarea"))
         .collect();
     // Recusa inclusive associação explícita ao próprio form. Externo não
     // associado ou associado a outro id não altera este perfil.
     if form.descendentes().any(|n| n.presente("form"))
-        || ["input", "button", "select", "textarea", "fieldset", "object", "output"]
-            .iter().any(|tag| dom.elementos(tag)
-                .any(|n| n.atributo("form") == Some("frmGrupoCadastro")))
-        || dom.elementos("fieldset").filter(|n| n.presente("disabled"))
+        || [
+            "input", "button", "select", "textarea", "fieldset", "object", "output",
+        ]
+        .iter()
+        .any(|tag| {
+            dom.elementos(tag)
+                .any(|n| n.atributo("form") == Some("frmGrupoCadastro"))
+        })
+        || dom
+            .elementos("fieldset")
+            .filter(|n| n.presente("disabled"))
             .any(|fs| fs.descendentes().any(|n| controles.contains(&n)))
     {
         return Err(ErroGrupo::ConsultaInesperada);
@@ -116,8 +135,12 @@ pub(super) fn validar_submissao(html: &HtmlServido, nome_novo: &str) -> Result<(
         }
     }
     let nome_atual = campo(*form, "txtNome", "input", Some("text"))?
-        .atributo("value").ok_or(ErroGrupo::ConsultaInesperada)?;
-    if [nome_atual, nome_novo].iter().any(|n| n.trim().is_empty() || n.contains(['\r', '\n'])) {
+        .atributo("value")
+        .ok_or(ErroGrupo::ConsultaInesperada)?;
+    if [nome_atual, nome_novo]
+        .iter()
+        .any(|n| n.trim().is_empty() || n.contains(['\r', '\n']))
+    {
         return Err(ErroGrupo::ConsultaInesperada);
     }
     Ok(())
@@ -134,20 +157,43 @@ mod tests {
         assert_eq!(g.id, "001");
         assert_eq!(g.nome, "A  B");
         assert_eq!(g.descricao, "x  y & z");
-        assert_eq!(g.unidades.iter().map(|m| (m.id.as_str(), m.nome.as_str())).collect::<Vec<_>>(),
-            [("021", "X  Y"), ("21", "Z±W")]);
-        let vazio = BASE.replace("<option value='021'>X  Y</option><option value='21'>Z±W</option>", "");
-        assert_eq!(ler_literal(&HtmlServido::de_teste(&vazio), "001").unwrap().unidades.len(), 0);
+        assert_eq!(
+            g.unidades
+                .iter()
+                .map(|m| (m.id.as_str(), m.nome.as_str()))
+                .collect::<Vec<_>>(),
+            [("021", "X  Y"), ("21", "Z±W")]
+        );
+        let vazio = BASE.replace(
+            "<option value='021'>X  Y</option><option value='21'>Z±W</option>",
+            "",
+        );
+        assert_eq!(
+            ler_literal(&HtmlServido::de_teste(&vazio), "001")
+                .unwrap()
+                .unidades
+                .len(),
+            0
+        );
         let externo = BASE.replace("</form>", "</form><input name='txtNome' value='outside'>");
-        assert_eq!(ler_literal(&HtmlServido::de_teste(&externo), "001").unwrap(), g);
+        assert_eq!(
+            ler_literal(&HtmlServido::de_teste(&externo), "001").unwrap(),
+            g
+        );
     }
 
     #[test]
     fn recusa_forma_ambigua_ou_identidade_invalida() {
         for html in [
             BASE.replace("value='001'", "value='1'"),
-            BASE.replace("type='hidden' name='hdnIdGrupoUnidade'", "type='text' name='hdnIdGrupoUnidade'"),
-            BASE.replace("</form>", "<textarea name='txtNome'>shadow</textarea></form>"),
+            BASE.replace(
+                "type='hidden' name='hdnIdGrupoUnidade'",
+                "type='text' name='hdnIdGrupoUnidade'",
+            ),
+            BASE.replace(
+                "</form>",
+                "<textarea name='txtNome'>shadow</textarea></form>",
+            ),
             BASE.replace("name='hdnUnidades'", "name='outro'"),
             BASE.replace(" multiple", ""),
             BASE.replace("value='021'", "value=''"),
@@ -165,11 +211,18 @@ mod tests {
         for html in [
             format!("{BASE}<input form='frmGrupoCadastro' name='txtNome'>"),
             BASE.replace(nome, &nome.replace("type=", "form='other' type=")),
-            BASE.replace(nome, &nome.replace("type=", "form='frmGrupoCadastro' type=")),
+            BASE.replace(
+                nome,
+                &nome.replace("type=", "form='frmGrupoCadastro' type="),
+            ),
             BASE.replace(nome, &nome.replace("type=", "disabled type=")),
             BASE.replace(nome, &format!("<fieldset disabled>{nome}</fieldset>")),
-            BASE.replace(nome, &format!("<fieldset disabled><legend>{nome}</legend></fieldset>")),
-            BASE.replace("<form", "<fieldset disabled><form").replace("</form>", "</form></fieldset>"),
+            BASE.replace(
+                nome,
+                &format!("<fieldset disabled><legend>{nome}</legend></fieldset>"),
+            ),
+            BASE.replace("<form", "<fieldset disabled><form")
+                .replace("</form>", "</form></fieldset>"),
         ] {
             assert!(validar_submissao(&HtmlServido::de_teste(&html), "Novo").is_err());
         }

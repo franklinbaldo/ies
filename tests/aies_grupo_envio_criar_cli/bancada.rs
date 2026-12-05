@@ -156,12 +156,21 @@ fn foto_grupos_sql(banco: &Connection) -> Vec<Vec<Vec<rusqlite::types::Value>>> 
         "SELECT * FROM sim_grupo_envio ORDER BY origem,cenario,unidade,id_grupo",
         "SELECT * FROM sim_grupo_envio_membro ORDER BY origem,cenario,unidade,id_grupo,posicao",
         "SELECT * FROM sim_grupo_envio_unidade ORDER BY origem,cenario,unidade,id_unidade",
-    ].iter().map(|sql| {
+    ]
+    .iter()
+    .map(|sql| {
         let mut stmt = banco.prepare(sql).unwrap();
         let colunas = stmt.column_count();
-        stmt.query_map([], |r| (0..colunas).map(|i| r.get(i)).collect::<rusqlite::Result<Vec<_>>>())
-            .unwrap().collect::<rusqlite::Result<Vec<_>>>().unwrap()
-    }).collect()
+        stmt.query_map([], |r| {
+            (0..colunas)
+                .map(|i| r.get(i))
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .unwrap()
+    })
+    .collect()
 }
 
 // O proxy confere o formulário recebido, sem reaproveitar o serializador
@@ -199,7 +208,14 @@ pub(super) fn executar_com_fase<T>(
     confirmar_envio: bool,
     rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
 ) -> (T, Vec<String>, EstadoFinal) {
-    executar_com_semente(falhar_releitura, divergencia, confirmar_envio, None, false, rodar)
+    executar_com_semente(
+        falhar_releitura,
+        divergencia,
+        confirmar_envio,
+        None,
+        false,
+        rodar,
+    )
 }
 
 pub(super) fn executar_noop<T>(
@@ -329,7 +345,10 @@ fn executar_com_semente<T>(
                 assert_eq!(foto_grupos_sql(banco), esperada);
                 assert_eq!(banco.total_changes(), *mudancas + u64::from(alterou));
                 assert_eq!(estado_processo_sql(banco), sql_inicial);
-                assert_eq!(processos::ler(banco, &instalacao, CENARIO, "10").unwrap(), processo_inicial);
+                assert_eq!(
+                    processos::ler(banco, &instalacao, CENARIO, "10").unwrap(),
+                    processo_inicial
+                );
             }
         };
         let oferta_inicial = grupos_envio::unidades(&banco, escopo).unwrap();
@@ -421,12 +440,24 @@ fn executar_com_semente<T>(
                 trilha.push(format!("{metodo} {acao}"));
                 if descricao_bruta.is_some() && metodo == "GET" && acao == "grupo_unidade_alterar" {
                     // Testemunha HTTP antes de entregar a resposta ao CLI.
-                    let limite = resposta.windows(4).position(|w| w == b"\r\n\r\n").expect("HTTP headers");
+                    let limite = resposta
+                        .windows(4)
+                        .position(|w| w == b"\r\n\r\n")
+                        .expect("HTTP headers");
                     let cab = std::str::from_utf8(&resposta[..limite]).unwrap();
-                    let status = cab.lines().next().unwrap().split_whitespace().nth(1).unwrap();
+                    let status = cab
+                        .lines()
+                        .next()
+                        .unwrap()
+                        .split_whitespace()
+                        .nth(1)
+                        .unwrap();
                     let corpo = &resposta[limite + 4..];
                     if status == "503" {
-                        assert_eq!(serde_json::from_slice::<serde_json::Value>(corpo).unwrap()["erro"], "observacao_insuficiente");
+                        assert_eq!(
+                            serde_json::from_slice::<serde_json::Value>(corpo).unwrap()["erro"],
+                            "observacao_insuficiente"
+                        );
                         trilha.push("RESPOSTA alterar 503 observacao_insuficiente".to_owned());
                     } else {
                         trilha.push(format!("RESPOSTA alterar {status}"));

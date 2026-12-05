@@ -315,27 +315,66 @@ fn alterar_noop_explicito_recusa_legado_antes_da_projecao() {
     // O controle usa exatamente o mesmo pedido do negativo; muda só o SQL bruto.
     for (bruta, aceita) in [("a\nb", true), ("a\r\nb", false)] {
         let (saida, pedidos, estado) = bancada::executar_noop(bruta, |cli, _| {
-            cli.executar(&["--json", "grupo-envio", "alterar", "1", "--descricao", "a\nb"])
+            cli.executar(&[
+                "--json",
+                "grupo-envio",
+                "alterar",
+                "1",
+                "--descricao",
+                "a\nb",
+            ])
         });
         // Não aceitar falha de argumento/rota ausente como RED causal.
-        assert!(pedidos.iter().any(|p| p == "GET grupo_unidade_alterar"), "{saida:?} {pedidos:?}");
-        assert_eq!(pedidos.iter().filter(|p| p.as_str() == "GET grupo_unidade_alterar").count(), 1, "{pedidos:?}");
-        assert!(!pedidos.iter().any(|p| p.starts_with("POST ")), "{pedidos:?}");
-        assert_eq!(estado.catalogo.0[0], ("1".into(), "Legado".into(), bruta.into()));
-        assert_eq!(estado.catalogo.0[1], ("2".into(), "Sentinela".into(), "Intacto".into()));
+        assert!(
+            pedidos.iter().any(|p| p == "GET grupo_unidade_alterar"),
+            "{saida:?} {pedidos:?}"
+        );
+        assert_eq!(
+            pedidos
+                .iter()
+                .filter(|p| p.as_str() == "GET grupo_unidade_alterar")
+                .count(),
+            1,
+            "{pedidos:?}"
+        );
+        assert!(
+            !pedidos.iter().any(|p| p.starts_with("POST ")),
+            "{pedidos:?}"
+        );
+        assert_eq!(
+            estado.catalogo.0[0],
+            ("1".into(), "Legado".into(), bruta.into())
+        );
+        assert_eq!(
+            estado.catalogo.0[1],
+            ("2".into(), "Sentinela".into(), "Intacto".into())
+        );
         assert_eq!(estado.catalogo.2, 3);
         if aceita {
-            assert_eq!(pedidos.iter().filter(|p| p.as_str() == "RESPOSTA alterar 200").count(), 1, "{pedidos:?}");
+            assert_eq!(
+                pedidos
+                    .iter()
+                    .filter(|p| p.as_str() == "RESPOSTA alterar 200")
+                    .count(),
+                1,
+                "{pedidos:?}"
+            );
             assert!(saida.status.success(), "{saida:?} {pedidos:?}");
             assert_eq!(json(&saida)["estado"], "nada_a_fazer");
         } else {
-            assert_eq!(pedidos.iter().filter(|p| p.as_str() == "RESPOSTA alterar 503 observacao_insuficiente").count(), 1, "CRLF bruto chegou ao GET, resposta esperada 503; saída={saida:?}; trilha={pedidos:?}");
+            assert_eq!(
+                pedidos
+                    .iter()
+                    .filter(|p| p.as_str() == "RESPOSTA alterar 503 observacao_insuficiente")
+                    .count(),
+                1,
+                "CRLF bruto chegou ao GET, resposta esperada 503; saída={saida:?}; trilha={pedidos:?}"
+            );
             assert_eq!(saida.status.code(), Some(1), "{saida:?} {pedidos:?}");
             assert_eq!(saida.stdout, [] as [u8; 0], "{saida:?}");
         }
     }
 }
-
 
 // Um único percurso nominal de confirmação, na bancada já existente.
 // Reusar a prévia após sucesso deve recusar antes do segundo POST.
@@ -363,15 +402,38 @@ fn alterar_confirma_previa_literal_uma_vez() {
     assert_eq!(depois["grupo"], json(&previa)["plano"]["depois"]);
     assert_eq!(repetido.status.code(), Some(1));
     assert_eq!(repetido.stdout, [] as [u8; 0]);
-    assert_eq!(pedidos.iter().filter(|p| p.as_str() == "POST grupo_unidade_alterar").count(), 1);
-    let post = pedidos.iter().position(|p| p == "POST grupo_unidade_alterar").unwrap();
-    assert_eq!(&pedidos[post+1..post+4],
-        ["GET procedimento_controlar", "GET grupo_unidade_listar", "GET grupo_unidade_alterar"]);
-    assert_eq!(estado.catalogo.0, [
-        ("1".to_owned(), "Novo".to_owned(), "\nA  B\n".to_owned()),
-        ("2".to_owned(), "Sentinela".to_owned(), "Intacto".to_owned()),
-    ]);
-    assert_eq!(estado.catalogo.1, [("1".to_owned(), "001".to_owned(), "X - Unidade".to_owned()),
-        ("1".to_owned(), "1".to_owned(), "Y - Outra".to_owned())]);
+    assert_eq!(
+        pedidos
+            .iter()
+            .filter(|p| p.as_str() == "POST grupo_unidade_alterar")
+            .count(),
+        1
+    );
+    let post = pedidos
+        .iter()
+        .position(|p| p == "POST grupo_unidade_alterar")
+        .unwrap();
+    assert_eq!(
+        &pedidos[post + 1..post + 4],
+        [
+            "GET procedimento_controlar",
+            "GET grupo_unidade_listar",
+            "GET grupo_unidade_alterar"
+        ]
+    );
+    assert_eq!(
+        estado.catalogo.0,
+        [
+            ("1".to_owned(), "Novo".to_owned(), "\nA  B\n".to_owned()),
+            ("2".to_owned(), "Sentinela".to_owned(), "Intacto".to_owned()),
+        ]
+    );
+    assert_eq!(
+        estado.catalogo.1,
+        [
+            ("1".to_owned(), "001".to_owned(), "X - Unidade".to_owned()),
+            ("1".to_owned(), "1".to_owned(), "Y - Outra".to_owned())
+        ]
+    );
     assert_eq!(estado.catalogo.2, 3);
 }
