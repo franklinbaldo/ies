@@ -329,7 +329,6 @@ fn executar_com_troca_de_unidade(
             capturada.lock().unwrap().push(format!("{metodo} {acao}"));
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
-            resposta.clear();
         }
     });
     let cli = BancadaCli {
