@@ -1,9 +1,6 @@
-//! R439: candidato de composição CLI #882 (não compilado).
-//! Transplantar para grupo_envio_cli/alterar.rs após adicionar as variantes
-//! GrupoUnidadeAlterar e GrupoEnvioAlteradoNaUnidade e Linha.alteracao.
-//! Expor criar::membros::resolver ao módulo irmão via pub(in crate::grupo_envio_cli).
+//! Alteração da composição de grupos de envio na bancada sintética.
 //! A confirmação recebe a prévia realmente aprovada, não uma prévia refeita.
-//! O CAS do servidor sintético está ligado neste candidato; não é garantia do SEI.
+//! O controle de concorrência do servidor sintético não é garantia do SEI.
 use super::{
     ErroGrupo, Grupo, Membro, abrir_lista_via, alterar_leitura, conferir_unidade_publicada,
     ler_pagina,
@@ -290,7 +287,7 @@ pub(super) fn alterar_via<V: EnvioDoControle>(
         &novos,
     )?;
     let plano = Plano {
-        origem: instalacao.url_base().to_owned(),
+        origem: instalacao.url_base().clone(),
         unidade,
         antes,
         depois,

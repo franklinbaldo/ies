@@ -1,4 +1,4 @@
-//! R433: candidato para src/grupo_envio_cli/alterar_leitura.rs.
+//! Leitura do formulário de alteração de grupos de envio.
 //! Perfil sintético estrito; não substitui a consulta pública.
 use super::{ErroGrupo, Grupo, Membro};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
