@@ -478,6 +478,6 @@ fn ids_do_cadastro_em_texto_e_conflito_sem_propriedades() {
         fotografar,
     );
     assert_eq!(saida.status.code(), Some(2));
-    assert!(pedidos.is_empty());
+    assert_eq!(pedidos.len(), 0);
     assert_eq!(antes, depois);
 }
