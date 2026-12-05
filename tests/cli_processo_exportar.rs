@@ -60,7 +60,7 @@ fn formato_invalido_e_erro_de_uso() {
 }
 
 #[test]
-fn selecao_pdf_recusada_antes_da_sessao() {
+fn selecao_pdf_sem_sessao_falha_antes_de_rede() {
     let resultado = sem_sessao(&[
         "processo",
         "exportar",
@@ -75,5 +75,5 @@ fn selecao_pdf_recusada_antes_da_sessao() {
     assert_eq!(resultado.status.code(), Some(1));
     assert_eq!(resultado.stdout, Vec::<u8>::new());
     let erro = String::from_utf8_lossy(&resultado.stderr);
-    assert!(erro.contains("SelecaoSomenteZip"), "{erro}");
+    assert!(!erro.contains("SelecaoSomenteZip"), "{erro}");
 }

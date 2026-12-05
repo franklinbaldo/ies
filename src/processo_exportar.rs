@@ -205,7 +205,7 @@ fn gravar<R: Read>(
             || matches!(comprimentos.as_slice(), [c] if c.parse::<u64>().ok() == Some(tamanho)),
         "ComprimentoDoDownloadDivergente"
     );
-    if !documentos.is_empty() {
+    if matches!(formato, Formato::Zip) && !documentos.is_empty() {
         selecao_zip::conferir(parcial.leitor()?, documentos, limite.bytes())?;
     }
     parcial.confirmar()?;
@@ -218,7 +218,6 @@ fn gravar<R: Read>(
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
 enum ErroSelecao {
-    SelecaoSomenteZip,
     DocumentoSelecionadoForaDaArvore,
     IdentidadeDocumentalAmbigua,
     DocumentoSelecionadoRepetido,
@@ -353,9 +352,6 @@ pub(crate) fn tentar_exportar(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
-    if !documentos.is_empty() && !matches!(formato, Formato::Zip) {
-        return Some(Err(ErroSelecao::SelecaoSomenteZip.into()));
-    }
     Some(crate::processo_concluir_cli::com_sessao(
         cli,
         |sessao, indice| {
