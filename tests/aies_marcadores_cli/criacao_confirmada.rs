@@ -51,7 +51,7 @@ fn semear(b: &Connection) {
         )
         .unwrap();
     }
-    b.execute_batch("INSERT INTO marcador_cadastro_cor VALUES ('0','Preto');")
+    b.execute_batch("INSERT INTO marcador_cadastro_cor VALUES ('0','Preto'), ('1','Branco');")
         .unwrap();
     for (id, unidade, nome, ativo) in [
         (501, "TESTE", "Anterior", true),
@@ -143,10 +143,19 @@ fn proxy_cadastro(
                 );
             }
         }
-        let mut resposta = if caso == CasoCadastro::SemEfeito && evento == "POST marcador_cadastrar"
-        {
-            // Resposta sintética 302 plausível, sem chamar backend nem executar INSERT.
-            format!("HTTP/1.1 302 Found\r\nLocation: controlador.php?acao=marcador_alterar&id_marcador=503&infra_hash={}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n","a".repeat(64)).into_bytes()
+        let sem_efeito = caso == CasoCadastro::SemEfeito
+            && matches!(
+                evento.as_str(),
+                "POST marcador_cadastrar" | "POST marcador_alterar"
+            );
+        let mut resposta = if sem_efeito {
+            // 302 plausível, sem encaminhar o POST ao backend.
+            let id = if evento == "POST marcador_cadastrar" {
+                503
+            } else {
+                501
+            };
+            format!("HTTP/1.1 302 Found\r\nLocation: controlador.php?acao=marcador_alterar&id_marcador={id}&infra_hash={}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n","a".repeat(64)).into_bytes()
         } else {
             let mut destino = TcpStream::connect(endereco).unwrap();
             destino.write_all(&req).unwrap();
@@ -157,21 +166,39 @@ fn proxy_cadastro(
         };
         if caso == CasoCadastro::DetalheDivergente && evento == "GET marcador_alterar" {
             assert!(resposta.starts_with(b"HTTP/1.1 200 "));
-            // Altera só a releitura, com o mesmo comprimento do corpo HTTP.
-            let original = b"x+y</textarea>";
-            let mut posicoes = resposta
-                .windows(original.len())
-                .enumerate()
-                .filter_map(|(i, janela)| (janela == original).then_some(i));
-            let i = posicoes.next().expect("descricao persistida no detalhe");
-            assert_eq!(posicoes.next(), None);
-            resposta[i..i + 3].copy_from_slice(b"x-y");
+            // Somente releitura após o POST; preserva Content-Length.
+            if trilha.iter().any(|e| e == "POST marcador_cadastrar") {
+                trocar_unico(&mut resposta, b"x+y</textarea>", b"x-y</textarea>");
+            } else if trilha.iter().any(|e| e == "POST marcador_alterar") {
+                // Detalhe internamente coerente, mas diferente do valor solicitado.
+                trocar_unico(
+                    &mut resposta,
+                    b"Alterada</textarea>",
+                    b"Original</textarea>",
+                );
+                trocar_unico(
+                    &mut resposta,
+                    b"hdnDescricaoAnterior' value='Alterada'",
+                    b"hdnDescricaoAnterior' value='Original'",
+                );
+            }
         }
         trilha.push(evento);
         canal.write_all(&resposta).unwrap();
         canal.flush().unwrap();
     }
     trilha
+}
+
+fn trocar_unico(resposta: &mut [u8], antes: &[u8], depois: &[u8]) {
+    assert_eq!(antes.len(), depois.len());
+    let mut posicoes = resposta
+        .windows(antes.len())
+        .enumerate()
+        .filter_map(|(i, janela)| (janela == antes).then_some(i));
+    let i = posicoes.next().expect("valor persistido no detalhe");
+    assert_eq!(posicoes.next(), None);
+    resposta[i..i + antes.len()].copy_from_slice(depois);
 }
 
 fn executar_cadastro(caso: CasoCadastro) {
@@ -307,4 +334,164 @@ fn cadastro_duplicado_nao_emite_post() {
 #[test]
 fn cadastro_troca_de_unidade_entre_formulario_e_post() {
     executar_cadastro(CasoCadastro::TrocaUnidade);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CasoAlteracao {
+    Previa,
+    Nominal,
+    LimparDescricao,
+    SemMudanca,
+    TrocaUnidade,
+    SemEfeito,
+    DetalheDivergente,
+}
+
+fn executar_alteracao(caso: CasoAlteracao) {
+    let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
+    let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    backend.set_nonblocking(true).unwrap();
+    let endereco = backend.local_addr().unwrap();
+    let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    proxy.set_nonblocking(true).unwrap();
+    let porta = proxy.local_addr().unwrap().port();
+    let parar = Arc::new(AtomicBool::new(false));
+    let sinal = Arc::clone(&parar);
+    let c = match caso {
+        CasoAlteracao::TrocaUnidade => CasoCadastro::TrocaUnidade,
+        CasoAlteracao::SemEfeito => CasoCadastro::SemEfeito,
+        CasoAlteracao::DetalheDivergente => CasoCadastro::DetalheDivergente,
+        _ => CasoCadastro::Nominal,
+    };
+    let servidor = thread::spawn(move || servidor_cadastro(&backend, &sinal, c));
+    let sinal = Arc::clone(&parar);
+    let tunel = thread::spawn(move || proxy_cadastro(&proxy, &sinal, tls_id, endereco, c));
+    let mut args = vec!["--json", "marcador", "alterar", "--id", "501"];
+    match caso {
+        CasoAlteracao::Previa | CasoAlteracao::Nominal | CasoAlteracao::TrocaUnidade => {
+            args.extend(["--nome", "Editado", "--cor", "Branco"]);
+        }
+        CasoAlteracao::LimparDescricao => args.extend(["--descricao", ""]),
+        CasoAlteracao::SemMudanca => {}
+        CasoAlteracao::SemEfeito | CasoAlteracao::DetalheDivergente => {
+            args.extend(["--nome", "Editado", "--descricao", "Alterada"]);
+        }
+    }
+    if caso != CasoAlteracao::Previa {
+        args.push("--confirmar");
+    }
+    let saida = executar_cli(&pasta, [&controle, &cookie, &origem, &cert], porta, &args);
+    parar.store(true, Ordering::SeqCst);
+    let pedidos = tunel.join().unwrap();
+    let (linhas, seq) = servidor.join().unwrap();
+    let nominal = [
+        "GET procedimento_controlar",
+        "GET marcador_listar",
+        "GET marcador_alterar",
+        "POST marcador_alterar",
+        "GET marcador_listar",
+        "GET marcador_alterar",
+    ];
+    let alterado = matches!(
+        caso,
+        CasoAlteracao::Nominal | CasoAlteracao::LimparDescricao
+    );
+    if matches!(
+        caso,
+        CasoAlteracao::TrocaUnidade | CasoAlteracao::SemEfeito | CasoAlteracao::DetalheDivergente
+    ) {
+        assert_eq!(saida.status.code(), Some(1), "{saida:?} {pedidos:?}");
+        assert_eq!(saida.stdout, b"");
+        assert!(String::from_utf8_lossy(&saida.stderr).contains("confira antes de repetir"));
+        let limite = match caso {
+            CasoAlteracao::TrocaUnidade => 4,
+            CasoAlteracao::SemEfeito => 5,
+            CasoAlteracao::DetalheDivergente => 6,
+            _ => unreachable!(),
+        };
+        assert_eq!(pedidos, nominal[..limite]);
+    } else {
+        assert!(saida.status.success(), "{saida:?} {pedidos:?}");
+        let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(json["id"], "501");
+        assert_eq!(json["alterado"], alterado);
+        assert_eq!(json["previa"], caso == CasoAlteracao::Previa);
+        assert_eq!(pedidos, nominal[..if alterado { 6 } else { 3 }]);
+        assert_eq!(json["requisicoes"], if alterado { 6 } else { 3 });
+        assert_eq!(
+            json["descricao"],
+            if caso == CasoAlteracao::LimparDescricao {
+                ""
+            } else {
+                "Original"
+            }
+        );
+    }
+    conferir_foto_alteracao(caso, linhas, seq);
+}
+
+fn conferir_foto_alteracao(caso: CasoAlteracao, linhas: Vec<LinhaCadastro>, seq: i64) {
+    let (nome, codigo, descricao) = match caso {
+        CasoAlteracao::Nominal => ("Editado", "1", "Original"),
+        CasoAlteracao::LimparDescricao => ("Anterior", "0", ""),
+        CasoAlteracao::DetalheDivergente => ("Editado", "0", "Alterada"),
+        _ => ("Anterior", "0", "Original"),
+    };
+    assert_eq!(
+        linhas,
+        vec![
+            (
+                501,
+                "TESTE".into(),
+                nome.into(),
+                codigo.into(),
+                descricao.into(),
+                true
+            ),
+            (
+                502,
+                "OUTRA".into(),
+                "Sentinela".into(),
+                "0".into(),
+                "Original".into(),
+                false
+            ),
+        ]
+    );
+    assert_eq!(seq, 502);
+}
+
+#[test]
+fn alteracao_previa_nao_escreve() {
+    executar_alteracao(CasoAlteracao::Previa);
+}
+
+#[test]
+fn alteracao_preserva_id_e_descricao_omitida() {
+    executar_alteracao(CasoAlteracao::Nominal);
+}
+
+#[test]
+fn alteracao_descricao_vazia_limpa_explicitamente() {
+    executar_alteracao(CasoAlteracao::LimparDescricao);
+}
+
+#[test]
+fn alteracao_sem_mudanca_nao_emite_post() {
+    executar_alteracao(CasoAlteracao::SemMudanca);
+}
+
+#[test]
+fn alteracao_troca_unidade_nao_escreve() {
+    executar_alteracao(CasoAlteracao::TrocaUnidade);
+}
+
+#[test]
+fn alteracao_302_sem_efeito_nao_emite_recibo() {
+    executar_alteracao(CasoAlteracao::SemEfeito);
+}
+
+#[test]
+fn alteracao_detalhe_divergente_preserva_efeito_sem_recibo() {
+    executar_alteracao(CasoAlteracao::DetalheDivergente);
 }
