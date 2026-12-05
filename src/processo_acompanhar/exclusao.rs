@@ -51,30 +51,16 @@ pub(super) fn destino_oferecido(
         return Err(recusada());
     }
 
-    let prefixo = "document.getElementById('frmGerenciarAcompanhamento').action='";
-    let gravar = "document.getElementById('hdnInfraItemId').value=id;";
-    let enviar = "document.getElementById('frmGerenciarAcompanhamento').submit();";
     let mut destinos = Vec::new();
     for no in dom.elementos("script") {
         let codigo = no.texto();
         if !codigo.contains("function acaoExcluir(") {
             continue;
         }
-        if codigo.matches("function acaoExcluir(").count() != 1 {
-            return Err(recusada());
-        }
-        let (_, apos_decl) = codigo
-            .split_once("function acaoExcluir(")
-            .ok_or_else(recusada)?;
-        let corpo_excluir = apos_decl.split("function ").next().unwrap_or(apos_decl);
-        let (antes, resto) = corpo_excluir.split_once(prefixo).ok_or_else(recusada)?;
-        let (destino, depois) = resto.split_once('\'').ok_or_else(recusada)?;
-        if !antes.contains(gravar)
-            || !depois.contains(enviar)
-            || corpo_excluir.matches(prefixo).count() != 1
-        {
-            return Err(recusada());
-        }
+        let Some(funcao) = funcao_acao_excluir(&codigo)? else {
+            continue;
+        };
+        let destino = destino_na_funcao(funcao).ok_or_else(recusada)?;
         let destino = decodificar_atributo(destino);
         crate::arvore_processo::conferir_endereco_relativo(
             instalacao,
@@ -89,6 +75,74 @@ pub(super) fn destino_oferecido(
         [destino] => Ok(destino.clone()),
         _ => Err(recusada()),
     }
+}
+
+// Delimita a declaração ativa; ocorrências em comentários ou cadeias não
+// representam uma segunda oferta. Não interpreta o fluxo de controle do JS.
+fn funcao_acao_excluir(codigo: &str) -> Result<Option<&str>, ErroAcompanhar> {
+    let mut inicio = None;
+    let mut fim = None;
+    crate::tela_html::javascript::visitar_codigo(codigo, |indice, atual, profundidade, ultimo| {
+        if atual == 'f'
+            && profundidade == 0
+            && codigo.get(indice..)?.starts_with("function acaoExcluir(")
+        {
+            if inicio.is_some() || matches!(ultimo, '=' | '(' | ',' | '[' | ':') {
+                return None;
+            }
+            inicio = Some(indice);
+        }
+        if inicio.is_some() && fim.is_none() && atual == '}' && profundidade == 1 {
+            fim = Some(indice);
+        }
+        Some(())
+    })
+    .ok_or(ErroAcompanhar::ExclusaoNaoOferecida)?;
+    match (inicio, fim) {
+        (None, None) => Ok(None),
+        (Some(inicio), Some(fim)) => codigo
+            .get(inicio..=fim)
+            .map(Some)
+            .ok_or(ErroAcompanhar::ExclusaoNaoOferecida),
+        _ => Err(ErroAcompanhar::ExclusaoNaoOferecida),
+    }
+}
+
+fn destino_na_funcao(funcao: &str) -> Option<&str> {
+    let prefixo = "document.getElementById('frmGerenciarAcompanhamento').action='";
+    let gravar = "document.getElementById('hdnInfraItemId').value=id;";
+    let enviar = "document.getElementById('frmGerenciarAcompanhamento').submit();";
+    let mut gravado = false;
+    let mut destino = None;
+    let mut enviado = false;
+    crate::tela_html::javascript::visitar_codigo(funcao, |indice, atual, profundidade, ultimo| {
+        if atual != 'd' || profundidade == 0 || !matches!(ultimo, '{' | ';' | '}') {
+            return Some(());
+        }
+        let resto = funcao.get(indice..)?;
+        if resto.starts_with(gravar) {
+            if gravado {
+                return None;
+            }
+            gravado = true;
+        } else if let Some(resto) = resto.strip_prefix(prefixo) {
+            if !gravado || destino.is_some() {
+                return None;
+            }
+            let (url, depois) = resto.split_once('\'')?;
+            if !depois.starts_with(';') {
+                return None;
+            }
+            destino = Some(url);
+        } else if resto.starts_with(enviar) {
+            if destino.is_none() || enviado {
+                return None;
+            }
+            enviado = true;
+        }
+        Some(())
+    })?;
+    if enviado { destino } else { None }
 }
 
 #[cfg(test)]
@@ -129,5 +183,60 @@ function acaoExclusaoMultipla(){{
         ));
         let destino = destino_oferecido(&instalacao, &html, "10", "40").unwrap();
         assert_eq!(destino, acao_excluir);
+    }
+
+    #[test]
+    fn ignora_ofertas_inertes_e_reconhece_declaracao_ativa() {
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let hash = "a".repeat(64);
+        let destino = format!(
+            "controlador.php?acao=acompanhamento_excluir&acao_origem=acompanhamento_gerenciar&id_procedimento=10&infra_hash={hash}"
+        );
+        let corpo = format!(
+            "document.getElementById('hdnInfraItemId').value=id;\n\
+             document.getElementById('frmGerenciarAcompanhamento').action='{destino}';\n\
+             document.getElementById('frmGerenciarAcompanhamento').submit();"
+        );
+        let ativa = format!("function acaoExcluir(id,desc){{{corpo}}}");
+        let verificar = |codigo: &str| {
+            let html = HtmlServido::de_teste(&format!(
+                r#"<script>{codigo}</script>
+<form id="frmGerenciarAcompanhamento" method="post" action="controlador.php?acao=acompanhamento_gerenciar&id_procedimento=10&infra_hash={hash}">
+<input type="hidden" id="hdnInfraItemId" name="hdnInfraItemId" value="">
+<a onclick="acaoExcluir('40','');">Excluir</a>
+</form>"#
+            ));
+            destino_oferecido(&instalacao, &html, "10", "40")
+        };
+        for inerte in [
+            format!("/* {ativa} */"),
+            format!("const texto = {0}{ativa}{0};", '\u{60}'),
+            format!("function acaoExcluir(id,desc){{/* {corpo} */}}"),
+            format!(
+                "function acaoExcluir(id,desc){{const t={0}{corpo}{0};}}",
+                '\u{60}'
+            ),
+            format!("function acaoExcluir(id,desc){{}} /* {corpo} */"),
+        ] {
+            assert!(matches!(
+                verificar(&inerte),
+                Err(ErroAcompanhar::ExclusaoNaoOferecida)
+            ));
+        }
+        assert_eq!(
+            verificar(&format!("/* {ativa} */\n{ativa}")).unwrap(),
+            destino
+        );
+        assert_eq!(
+            verificar(&format!(
+                "function acaoExcluir(id,desc){{const texto='function auxiliar';{corpo}}}"
+            ))
+            .unwrap(),
+            destino
+        );
+        assert!(matches!(
+            verificar(&format!("{ativa}\n{ativa}")),
+            Err(ErroAcompanhar::ExclusaoNaoOferecida)
+        ));
     }
 }
