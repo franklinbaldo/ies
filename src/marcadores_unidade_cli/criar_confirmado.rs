@@ -1,7 +1,7 @@
 //! Candidato privado #880/R443, base 55b0d8f4; não compilado.
-//! Destino: src/marcadores_unidade_cli/criar_confirmado.rs.
-//! Requer mod confirmacao (R442), AcaoDoSei::MarcadorAlterar e
-//! EfeitoAvaliado::AlteraCadastroDeMarcadoresDaUnidade (sem campo).
+//! Destino: `src/marcadores_unidade_cli/criar_confirmado.rs`.
+//! Requer mod confirmacao (R442), `AcaoDoSei::MarcadorAlterar` e
+//! `EfeitoAvaliado::AlteraCadastroDeMarcadoresDaUnidade` (sem campo).
 //! Somente bancada; não é reprodução do wire original.
 use super::{confirmacao, cor_do_formulario, link_do_menu, link_novo, url_publicada};
 use crate::acao_do_sei::AcaoDoSei;
@@ -129,19 +129,34 @@ pub(super) fn confirmar(
     );
     let instalacao = &controle.instalacao;
     let url_lista = link_do_menu(&controle.html, &controle.url, instalacao)?;
-    let ler = |url: &str| envio_post::ler_tela_via(url, sessao.cookie(), ORIGEM, get_https);
-    let anterior = ler(&url_lista)?;
-    unidade_exata(&anterior.html, &unidade)?;
-    let antes = marcadores_unidade::ler(&anterior.html)?;
+    // A validação de ler_tela_via é exclusiva de procedimento_controlar.
+    // As outras ações exigem o link publicado, a ação esperada e a mesma instalação.
+    let ler = |url: &str, acao| -> anyhow::Result<_> {
+        let href = url
+            .strip_prefix(ORIGEM)
+            .and_then(|resto| resto.strip_prefix('/'))
+            .context("OrigemNaoSintetica")?;
+        ensure!(
+            url_publicada(href, &controle.url, instalacao, acao)? == url,
+            "LinkInvalido"
+        );
+        let resposta = get_https(url, sessao.cookie().valor()?)?;
+        let mime = resposta.mime.clone();
+        let html = crate::transporte::decodificar_resposta(resposta)?;
+        Ok((html, mime))
+    };
+    let (anterior, _) = ler(&url_lista, AcaoDoSei::MarcadorListar)?;
+    unidade_exata(&anterior, &unidade)?;
+    let antes = marcadores_unidade::ler(&anterior)?;
     confirmacao::exigir_anterior(&antes, pedido.nome)?;
-    let url_novo = link_novo(&anterior.html, &url_lista, instalacao)?;
-    let formulario = ler(&url_novo)?;
-    unidade_exata(&formulario.html, &unidade)?;
-    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&formulario.mime)
-        .context("CharsetNaoSuportado")?;
+    let url_novo = link_novo(&anterior, &url_lista, instalacao)?;
+    let (formulario, mime) = ler(&url_novo, AcaoDoSei::MarcadorCadastrar)?;
+    unidade_exata(&formulario, &unidade)?;
+    let codificacao =
+        crate::pagina_do_controle::codificacao_da_tela(&mime).context("CharsetNaoSuportado")?;
     let tela = TelaServida {
-        url: &formulario.url,
-        html: &formulario.html,
+        url: &url_novo,
+        html: &formulario,
         codificacao,
     };
     let (codigo, submissao) = preparar(instalacao, &tela, &unidade, pedido)?;
@@ -157,15 +172,15 @@ pub(super) fn confirmar(
             .localizacao()
             .context("RetornoSinteticoSemIdentidade")?;
         let id = id_do_retorno(local, retorno.url_do_envio(), instalacao)?;
-        let posterior = ler(&url_lista)?;
-        unidade_exata(&posterior.html, &unidade)?;
-        let depois = marcadores_unidade::ler(&posterior.html)?;
+        let (posterior, _) = ler(&url_lista, AcaoDoSei::MarcadorListar)?;
+        unidade_exata(&posterior, &unidade)?;
+        let depois = marcadores_unidade::ler(&posterior)?;
         let novo = confirmacao::candidato(&antes, &depois, pedido.nome)?;
         ensure!(novo.id == id, "IdentidadeDoRetornoDivergente");
-        let url_detalhe = confirmacao::link_edicao(&posterior.html, &url_lista, instalacao, &id)?;
-        let detalhe = ler(&url_detalhe)?;
+        let url_detalhe = confirmacao::link_edicao(&posterior, &url_lista, instalacao, &id)?;
+        let (detalhe, _) = ler(&url_detalhe, AcaoDoSei::MarcadorAlterar)?;
         confirmacao::conferir_detalhe(
-            &detalhe.html,
+            &detalhe,
             &unidade,
             pedido.nome,
             &codigo,

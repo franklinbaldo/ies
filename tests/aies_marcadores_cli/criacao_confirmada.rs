@@ -1,4 +1,4 @@
-//! #880 R445, CLI real + TLS local + anti-IES + SQL; escrito, NOT_RUN.
+//! #880 R445, CLI real + TLS local + anti-IES + SQL; escrito, `NOT_RUN`.
 use super::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -76,8 +76,8 @@ fn semear(b: &Connection) {
 }
 
 fn servidor_cadastro(
-    backend: TcpListener,
-    sinal: Arc<AtomicBool>,
+    backend: &TcpListener,
+    sinal: &AtomicBool,
     caso: CasoCadastro,
 ) -> (Vec<LinhaCadastro>, i64) {
     let (b, instalacao) = estado(false, true);
@@ -86,7 +86,7 @@ fn servidor_cadastro(
         .unwrap()
         .unwrap();
     let mut n = 0;
-    while let Some(mut tcp) = aceitar(&backend, &sinal) {
+    while let Some(mut tcp) = aceitar(backend, sinal) {
         atender_http(&mut tcp, Some((&b, &instalacao, CENARIO))).unwrap();
         n += 1;
         // Terceira requisição é GET do formulário. Só depois mudar a unidade.
@@ -108,15 +108,15 @@ fn servidor_cadastro(
 }
 
 fn proxy_cadastro(
-    proxy: TcpListener,
-    sinal: Arc<AtomicBool>,
+    proxy: &TcpListener,
+    sinal: &AtomicBool,
     tls_id: native_tls::Identity,
     endereco: std::net::SocketAddr,
     caso: CasoCadastro,
 ) -> Vec<String> {
     let tls = TlsAcceptor::new(tls_id).unwrap();
     let mut trilha = Vec::new();
-    while let Some(mut tcp) = aceitar(&proxy, &sinal) {
+    while let Some(mut tcp) = aceitar(proxy, sinal) {
         let (connect, _) = pedido_http(&mut tcp);
         assert!(connect.starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
         tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
@@ -184,9 +184,9 @@ fn executar_cadastro(caso: CasoCadastro) {
     let porta = proxy.local_addr().unwrap().port();
     let parar = Arc::new(AtomicBool::new(false));
     let sinal = Arc::clone(&parar);
-    let servidor = thread::spawn(move || servidor_cadastro(backend, sinal, caso));
+    let servidor = thread::spawn(move || servidor_cadastro(&backend, &sinal, caso));
     let sinal = Arc::clone(&parar);
-    let tunel = thread::spawn(move || proxy_cadastro(proxy, sinal, tls_id, endereco, caso));
+    let tunel = thread::spawn(move || proxy_cadastro(&proxy, &sinal, tls_id, endereco, caso));
     let nome = if caso == CasoCadastro::Duplicidade {
         "anterior"
     } else {

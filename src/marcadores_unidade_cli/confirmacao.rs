@@ -1,6 +1,6 @@
 //! Candidato parcial privado #880, base 55b0d8f4. Não compilado.
-//! Destino: src/marcadores_unidade_cli/confirmacao.rs.
-//! Requer AcaoDoSei::MarcadorAlterar e inclusão do submódulo no pai.
+//! Destino: `src/marcadores_unidade_cli/confirmacao.rs`.
+//! Requer `AcaoDoSei::MarcadorAlterar` e inclusão do submódulo no pai.
 //! Nenhuma rede nesta peça; a CLI deve chamar o guard antes de enviar.
 use super::{FalhaLeitura, url_publicada};
 use crate::acao_do_sei::AcaoDoSei;
@@ -145,9 +145,9 @@ pub(super) fn link_edicao(
     url_publicada(href, servida, instalacao, AcaoDoSei::MarcadorAlterar)
 }
 
-/// Chamador deve fornecer somente a resposta 200 do GET exato link_edicao,
+/// Chamador deve fornecer somente a resposta 200 do GET exato `link_edicao`,
 /// sem redirect, em nova leitura depois do POST. A action do formulário
-/// observado não contém id_marcador; não serve de identidade independente.
+/// observado não contém `id_marcador`; não serve de identidade independente.
 pub(super) fn conferir_detalhe(
     html: &HtmlServido,
     unidade: &str,
