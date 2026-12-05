@@ -47,7 +47,6 @@ pub(super) fn alterar_cadastro(
         ("selTipoProcedimento", criado.id_tipo.as_str()),
         ("hdnFlagProcedimentoCadastro", "2"),
         ("hdnAssuntos", assuntos.as_str()),
-        ("hdnInteressadosProcedimento", interessados.as_str()),
         ("rdoNivelAcesso", "0"),
         ("selHipoteseLegal", "null"),
         ("hdnSinIndividual", "N"),
@@ -62,6 +61,15 @@ pub(super) fn alterar_cadastro(
     }
     let mudou_especificacao = especificacao != criado.especificacao;
     let mudou_observacao = observacao != observacoes;
+    let Some(interessados_pedidos) = campo_unico(&campos, "hdnInteressadosProcedimento") else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    if interessados_pedidos != interessados {
+        if mudou_especificacao || mudou_observacao {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        }
+        return retirar_interessado(banco, instalacao, cenario, criado, interessados_pedidos);
+    }
     let (sql, valor) = match (mudou_especificacao, mudou_observacao) {
         (true, false) => (
             "UPDATE processo_criado SET especificacao=?1
@@ -98,6 +106,46 @@ pub(super) fn alterar_cadastro(
         ],
     ) {
         Ok(1) => Resposta::redirecionar(format!(
+            "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
+            criado.id_procedimento
+        )),
+        Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
+        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
+
+/// Hipótese: o novo wire é a lista anterior sem todas as ocorrências de um ID.
+/// Não aceita inclusão, reordenação, alteração de rótulo ou dois IDs distintos.
+fn retirar_interessado(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    criado: &Criado,
+    pedido: &str,
+) -> Resposta {
+    let mut candidatos = criado.interessados.iter().filter(|alvo| {
+        criado.interessados.iter().filter(|i| i.id != alvo.id)
+            .map(|i| format!("{}±{}", i.id, i.nome))
+            .collect::<Vec<_>>().join("¥") == pedido
+    });
+    let Some(alvo) = candidatos.next() else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    if candidatos.any(|outro| outro.id != alvo.id) {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    let quantidade = criado.interessados.iter().filter(|i| i.id == alvo.id).count();
+    match banco.execute(
+        "DELETE FROM processo_criado_interessado WHERE id_interessado=?1
+         AND id_processo IN (SELECT id FROM processo_criado
+             WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4 AND nivel=0
+               AND especificacao=?5 AND observacoes=?6)",
+        rusqlite::params![
+            alvo.id, instalacao.url_base(), cenario, criado.id_procedimento,
+            criado.especificacao, criado.observacoes
+        ],
+    ) {
+        Ok(n) if n == quantidade => Resposta::redirecionar(format!(
             "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
             criado.id_procedimento
         )),
