@@ -22,6 +22,8 @@ use std::time::Duration;
 mod fixture_tls;
 use fixture_tls::{Pasta, identidade};
 
+#[path = "aies_marcadores_cli/criacao_confirmada.rs"]
+mod criacao_confirmada;
 #[path = "aies_marcadores_cli/posicao.rs"]
 mod posicao;
 
