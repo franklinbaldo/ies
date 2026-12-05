@@ -206,7 +206,7 @@ filtro lembrados ([contrato](cli/processo-buscar.md)).
 ## Replay de cassettes: fora da CLI pública
 
 Não há `ies replay`: o subcomando é erro de uso (saída 2). O binário de
-produção não lê cassettes nem liga `zip` e `sha1`. O replay do acervo
+produção não lê cassettes nem liga `sha1`; `zip` serve exclusivamente à validação de domínio da exportação seletiva. O replay do acervo
 público são os testes `#[ignore]` `*::acervo*` do crate, que passam as
 respostas gravadas pelos **mesmos leitores** dos comandos, offline; o
 [script `scripts/replay`](../scripts/replay) os lista (sem argumentos) e os
