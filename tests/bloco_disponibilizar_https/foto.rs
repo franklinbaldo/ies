@@ -73,7 +73,13 @@ fn mudar(
 }
 fn retirar_membro(foto_esperada: &mut Foto) {
     let tabela = foto_esperada.get_mut("sim_bloco_item").unwrap();
-    let indice = |k: &str| tabela.colunas.iter().position(|cenario| cenario == k).unwrap();
+    let indice = |k: &str| {
+        tabela
+            .colunas
+            .iter()
+            .position(|cenario| cenario == k)
+            .unwrap()
+    };
     let (origem, cenario, tipo, numero, documento) = (
         indice("origem"),
         indice("cenario"),

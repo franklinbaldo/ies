@@ -8,7 +8,7 @@ pub(super) struct MarcadorArgs {
 
 #[derive(Debug, Subcommand)]
 pub(super) enum MarcadorAcao {
-    /// Prévia de criação do marcador da unidade, sem escrita
+    /// Prévia sem escrita; confirmação apenas na bancada sintética sei.test
     Criar {
         #[arg(long)]
         nome: String,
@@ -16,6 +16,7 @@ pub(super) enum MarcadorAcao {
         cor: String,
         #[arg(long, default_value = "")]
         descricao: String,
+        /// Confirma na bancada sei.test por POST único e releitura; em falha após POST, confira antes de repetir
         #[arg(long)]
         confirmar: bool,
     },

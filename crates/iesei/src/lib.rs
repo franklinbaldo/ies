@@ -10,6 +10,7 @@ pub mod bloco_destino_sintetico;
 pub mod bloco_detalhe;
 pub mod bloco_disponibilizar_sintetico;
 pub mod blocos;
+pub mod cadastro_marcadores_sintetico;
 pub mod cancelamento_documento;
 pub mod catalogo_marcadores;
 pub mod ciencia_documental;
