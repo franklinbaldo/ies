@@ -3,7 +3,7 @@ type: CommandContract
 title: Alteração experimental de campo cadastral do processo
 description: Prévia sem escrita e confirmação restrita à bancada sintética
 operation: processo.alterar
-command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO) [--confirmar]"
+command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO | --retirar-interessado ID) [--confirmar]"
 effect: write-process-state
 implementation: partial
 ---
@@ -16,8 +16,8 @@ de propriedades, e confere a action do formulário na mesma instalação e
 processo. Tela apenas de consulta, cadastro individual ou sigiloso são
 recusados nesta fatia.
 
-Exige exatamente uma das flags `--especificacao` e `--observacao`; ambas
-ou nenhuma são erro de uso antes da rede. `--observacao ""` limpa o campo.
+Exige exatamente uma das flags `--especificacao`, `--observacao` e
+`--retirar-interessado`; combinação ou nenhuma são erro de uso antes da rede. `--observacao ""` limpa o campo.
 A comparação usa o campo lido e o texto solicitado; na observação, CRLF e
 CR são normalizados para LF, sem trim. A prévia
 não envia o formulário cadastral e não atesta que o SEI aceitaria o
@@ -35,6 +35,16 @@ CRLF no textarea; a transição SQLite altera somente a coluna alvo e
 conserva o texto bruto da observação nas alterações de especificação. Na
 alteração de observação, grava CRLF e relê LF; a bancada recusa alterações
 simultâneas dos dois campos.
+A retirada experimental de interessado usa `--retirar-interessado ID`.
+Compara o ID lexical exato da opção, sem converter para número ou comparar
+nomes. Retira todas as ocorrências desse ID, preserva a ordem, os homônimos
+de IDs distintos, os assuntos e os demais campos. ID ausente confirma sem
+POST. A bancada aceita apenas a lista anterior menos esse ID; não há
+inclusão, resolução de catálogo ou alteração de assuntos nesta fatia.
+A saída JSON usa `interessado_id` (alvo) e `interessado_anterior`
+(ID encontrado ou string vazia), sem nomes. Esta transição é hipótese
+sintética, sem replay do POST original.
+
 Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez e exige
 releitura do NUP, ID e igualdade do cadastro lido, exceto o campo solicitado.
 Resposta 302/200 ou perdida não prova efeito nem rollback; sem retry.

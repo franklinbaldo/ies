@@ -54,13 +54,26 @@ fn exigir_origem_sintetica(origem: &str) -> Result<(), ErroAlterar> {
 enum Campo {
     Especificacao,
     Observacao,
+    RetirarInteressado,
 }
 
 impl Campo {
-    fn anterior(self, cadastro: &PropriedadesLidas) -> String {
+    fn anterior(self, cadastro: &PropriedadesLidas, pedida: &str) -> String {
         match self {
             Self::Especificacao => cadastro.especificacao.clone(),
             Self::Observacao => normalizar_quebras(&cadastro.observacoes),
+            Self::RetirarInteressado => cadastro
+                .interessados
+                .iter()
+                .find(|i| i.id == pedida)
+                .map_or_else(String::new, |i| i.id.clone()),
+        }
+    }
+
+    fn necessaria(self, anterior: &str, pedida: &str) -> bool {
+        match self {
+            Self::RetirarInteressado => !anterior.is_empty(),
+            Self::Especificacao | Self::Observacao => anterior != pedida,
         }
     }
 
@@ -68,6 +81,7 @@ impl Campo {
         match self {
             Self::Especificacao => pedida.clone_into(&mut cadastro.especificacao),
             Self::Observacao => pedida.clone_into(&mut cadastro.observacoes),
+            Self::RetirarInteressado => cadastro.interessados.retain(|i| i.id != pedida),
         }
     }
 }
@@ -83,8 +97,13 @@ fn preparar(
 ) -> Result<(PropriedadesLidas, SubmissaoDerivada), ErroAlterar> {
     let antes = ler_propriedades(tela.html, nup, id, FonteDasPropriedades::Alterar)?;
     let pares = match campo {
-        Campo::Especificacao => pares_de_alteracao(tela.html, pedida, None)?,
-        Campo::Observacao => pares_de_alteracao(tela.html, &antes.especificacao, Some(pedida))?,
+        Campo::Especificacao => pares_de_alteracao(tela.html, pedida, None, None)?,
+        Campo::Observacao => {
+            pares_de_alteracao(tela.html, &antes.especificacao, Some(pedida), None)?
+        }
+        Campo::RetirarInteressado => {
+            pares_de_alteracao(tela.html, &antes.especificacao, None, Some(pedida))?
+        }
     };
     let refs: Vec<_> = pares.iter().map(|(n, v)| (*n, v.as_str())).collect();
     let submissao = derivar_submissao(&ALTERAR_CADASTRO, instalacao, tela, unidade, &refs)?;
@@ -144,8 +163,8 @@ fn prever<V: EnvioDoProcesso>(
         pedida,
         aberto.unidade.as_deref(),
     )?;
-    let anterior = campo.anterior(&antes);
-    let necessaria = anterior != pedida;
+    let anterior = campo.anterior(&antes, pedida);
+    let necessaria = campo.necessaria(&anterior, pedida);
     let mut reconciliado_por_leitura = false;
     if confirmar
         && (antes.nivel_de_acesso != super::NivelDeAcesso::Publico
@@ -202,6 +221,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 numero,
                 especificacao,
                 observacao,
+                retirar_interessado,
                 confirmar,
             }),
         ..
@@ -209,23 +229,32 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
-    let (campo, pedida, chave_anterior, chave_pedida, rotulo) = match (especificacao, observacao) {
-        (Some(texto), None) => (
-            Campo::Especificacao,
-            texto.clone(),
-            "especificacao_anterior",
-            "especificacao_pedida",
-            "especificação",
-        ),
-        (None, Some(texto)) => (
-            Campo::Observacao,
-            normalizar_quebras(texto),
-            "observacao_anterior",
-            "observacao_pedida",
-            "observação",
-        ),
-        _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
-    };
+    let (campo, pedida, chave_anterior, chave_pedida, rotulo) =
+        match (especificacao, observacao, retirar_interessado) {
+            (Some(texto), None, None) => (
+                Campo::Especificacao,
+                texto.clone(),
+                "especificacao_anterior",
+                "especificacao_pedida",
+                "especificação",
+            ),
+            (None, Some(texto), None) => (
+                Campo::Observacao,
+                normalizar_quebras(texto),
+                "observacao_anterior",
+                "observacao_pedida",
+                "observação",
+            ),
+            (None, None, Some(id)) => (
+                Campo::RetirarInteressado,
+                id.clone(),
+                "interessado_anterior",
+                "interessado_id",
+                "retirada de interessado",
+            ),
+            _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
+        };
+    let nup = numero.as_str();
     Some(crate::processo_concluir_cli::com_sessao(
         cli,
         |sessao, indice| {
@@ -238,7 +267,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 indice,
                 &mut EnvioHttps,
             )?;
-            let necessaria = previa.anterior != pedida;
+            let necessaria = campo.necessaria(&previa.anterior, &pedida);
             if cli.json {
                 let mut valor = json!({
                     "numero": numero.as_str(),
@@ -254,13 +283,18 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 });
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
+            } else if matches!(campo, Campo::RetirarInteressado) {
+                if previa.alterado {
+                    println!("Processo {nup}: interessado retirado e relido.");
+                } else if necessaria {
+                    println!("Prévia: retirar interessado {pedida:?}. Nenhuma escrita.");
+                } else {
+                    println!("Interessado {pedida:?} ausente. Nenhuma escrita.");
+                }
             } else if previa.alterado {
-                println!("Processo {}: {rotulo} alterada e relida.", numero.as_str());
+                println!("Processo {nup}: {rotulo} alterada e relida.");
             } else if previa.confirmado {
-                println!(
-                    "Processo {}: {rotulo} já igual, confirmada sem escrita.",
-                    numero.as_str()
-                );
+                println!("Processo {nup}: {rotulo} já igual, confirmada sem escrita.");
             } else if necessaria {
                 println!(
                     "Prévia de alteração no processo {}: {:?} → {:?}. Nenhuma escrita.",
