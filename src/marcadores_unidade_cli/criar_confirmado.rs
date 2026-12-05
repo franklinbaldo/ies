@@ -179,13 +179,7 @@ pub(super) fn confirmar(
         ensure!(novo.id == id, "IdentidadeDoRetornoDivergente");
         let url_detalhe = confirmacao::link_edicao(&posterior, &url_lista, instalacao, &id)?;
         let (detalhe, _) = ler(&url_detalhe, AcaoDoSei::MarcadorAlterar)?;
-        confirmacao::conferir_detalhe(
-            &detalhe,
-            &unidade,
-            pedido.nome,
-            &codigo,
-            pedido.descricao,
-        )?;
+        confirmacao::conferir_detalhe(&detalhe, &unidade, pedido.nome, &codigo, pedido.descricao)?;
         Ok(Recibo {
             unidade,
             rotulo: format!("{id}#{}", pedido.nome),
