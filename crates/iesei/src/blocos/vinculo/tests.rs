@@ -1,5 +1,5 @@
 use super::*;
-use crate::{banco_cassettes, bloco_disponibilizar_sintetico, blocos};
+
 use crate::observacao::{TabelaObservada, UnidadeExibida};
 
 fn banco() -> (Connection, Instalacao) {
@@ -103,28 +103,47 @@ fn distribui_e_devolve_individualmente_ate_ultimo_destino() {
     assert!(bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
     for cenario in ["a", "b"] {
         assert_eq!(estado(&db, &origem, cenario).as_deref(), Some("Recebido"));
-        assert_eq!(bloco_detalhe::ler(&db, &origem, cenario, TIPO, "007").unwrap(), detalhe);
+        assert_eq!(
+            bloco_detalhe::ler(&db, &origem, cenario, TIPO, "007").unwrap(),
+            detalhe
+        );
     }
     assert!(!devolver_vinculado(&db, &origem, "vizinho", "007").unwrap());
     assert!(!devolver_vinculado(&db, &origem, "a", "7").unwrap());
     assert!(devolver_vinculado(&db, &origem, "a", "007").unwrap());
     assert_eq!(estado(&db, &origem, "a"), None);
-    assert_eq!(bloco_detalhe::ler(&db, &origem, "a", TIPO, "007").unwrap(), None);
+    assert_eq!(
+        bloco_detalhe::ler(&db, &origem, "a", TIPO, "007").unwrap(),
+        None
+    );
     assert_eq!(estado(&db, &origem, "b").as_deref(), Some("Recebido"));
-    assert_eq!(estado(&db, &origem, "g").as_deref(), Some("Disponibilizado"));
+    assert_eq!(
+        estado(&db, &origem, "g").as_deref(),
+        Some("Disponibilizado")
+    );
     assert!(!devolver_vinculado(&db, &origem, "a", "007").unwrap());
     assert!(devolver_vinculado(&db, &origem, "b", "007").unwrap());
     assert_eq!(estado(&db, &origem, "b"), None);
     assert_eq!(estado(&db, &origem, "g").as_deref(), Some("Retornado"));
     assert_eq!(estado(&db, &origem, "vizinho").as_deref(), Some("Gerado"));
-    assert_eq!(bloco_detalhe::ler(&db, &origem, "g", TIPO, "007").unwrap(), detalhe);
-    assert_eq!(blocos::acrescentar_assinatura(&db, &origem, "a", "Novo").unwrap(), "8");
+    assert_eq!(
+        bloco_detalhe::ler(&db, &origem, "g", TIPO, "007").unwrap(),
+        detalhe
+    );
+    assert_eq!(
+        blocos::acrescentar_assinatura(&db, &origem, "a", "Novo").unwrap(),
+        "8"
+    );
 }
 
 #[test]
 fn cobertura_parcial_nao_disponibiliza() {
     let (db, origem) = banco();
-    db.execute("DELETE FROM sim_bloco_vinculo_sintetico WHERE receptor='b'", []).unwrap();
+    db.execute(
+        "DELETE FROM sim_bloco_vinculo_sintetico WHERE receptor='b'",
+        [],
+    )
+    .unwrap();
     assert!(!bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
     assert_eq!(estado(&db, &origem, "g").as_deref(), Some("Gerado"));
     assert_eq!(estado(&db, &origem, "a"), None);
@@ -141,7 +160,10 @@ fn falha_no_segundo_receptor_reverte_primeiro_e_geradora() {
     assert!(bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").is_err());
     assert_eq!(estado(&db, &origem, "g").as_deref(), Some("Gerado"));
     assert_eq!(estado(&db, &origem, "a"), None);
-    assert_eq!(bloco_detalhe::ler(&db, &origem, "a", TIPO, "007").unwrap(), None);
+    assert_eq!(
+        bloco_detalhe::ler(&db, &origem, "a", TIPO, "007").unwrap(),
+        None
+    );
 }
 
 #[test]
@@ -155,7 +177,15 @@ fn falha_de_retorno_reverte_lista_detalhe_e_reserva() {
     .unwrap();
     assert!(devolver_vinculado(&db, &origem, "a", "007").is_err());
     assert_eq!(estado(&db, &origem, "a").as_deref(), Some("Recebido"));
-    assert!(bloco_detalhe::ler(&db, &origem, "a", TIPO, "007").unwrap().is_some());
-    let reservas: i64 = db.query_row("SELECT count(*) FROM sim_bloco_numero_retirado", [], |r| r.get(0)).unwrap();
+    assert!(
+        bloco_detalhe::ler(&db, &origem, "a", TIPO, "007")
+            .unwrap()
+            .is_some()
+    );
+    let reservas: i64 = db
+        .query_row("SELECT count(*) FROM sim_bloco_numero_retirado", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
     assert_eq!(reservas, 0);
 }

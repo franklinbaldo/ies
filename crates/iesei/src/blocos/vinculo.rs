@@ -158,8 +158,7 @@ pub fn devolver_vinculado(
     let Some(detalhe) = bloco_detalhe::ler(&tx, instalacao, receptor, TIPO, numero)? else {
         return Ok(false);
     };
-    if detalhe.total != detalhe.itens.len()
-        || !retirar_recebido(&tx, instalacao, receptor, numero)?
+    if detalhe.total != detalhe.itens.len() || !retirar_recebido(&tx, instalacao, receptor, numero)?
     {
         return Ok(false);
     }
@@ -181,7 +180,10 @@ pub fn devolver_vinculado(
     if retirados != 1 || marcados != 1 {
         return Ok(false);
     }
-    if alvos.iter().all(|(r, retornado)| *retornado || r == receptor) {
+    if alvos
+        .iter()
+        .all(|(r, retornado)| *retornado || r == receptor)
+    {
         let afetados = tx.execute(
             "UPDATE sim_bloco_linha SET estado='Retornado'
              WHERE (origem,cenario,tipo,pagina,numero,estado)=(?1,?2,'assinatura',1,?3,'Disponibilizado')",
