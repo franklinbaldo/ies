@@ -143,7 +143,8 @@ fn proxy_cadastro(
                 );
             }
         }
-        let mut resposta = if caso == CasoCadastro::SemEfeito && evento == "POST marcador_cadastrar" {
+        let mut resposta = if caso == CasoCadastro::SemEfeito && evento == "POST marcador_cadastrar"
+        {
             // Resposta sintética 302 plausível, sem chamar backend nem executar INSERT.
             format!("HTTP/1.1 302 Found\r\nLocation: controlador.php?acao=marcador_alterar&id_marcador=503&infra_hash={}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n","a".repeat(64)).into_bytes()
         } else {
