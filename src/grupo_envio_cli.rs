@@ -22,7 +22,7 @@ pub(crate) enum Acao {
     },
     /// Consulta o grupo pelo ID publicado na página observada.
     Obter { id: String },
-    /// Prepara a criação de um grupo; --confirmar grava apenas em treinamento.
+    /// Prepara a criação de um grupo; --confirmar grava e valida por releitura.
     Criar {
         #[arg(long)]
         nome: String,

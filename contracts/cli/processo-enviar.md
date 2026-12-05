@@ -30,22 +30,20 @@ da tela declara.
 - `--para SIGLA`: uma ou mais ocorrências, como o autocomplete da tela a
   publica (`SIGLA - Nome`). Cada sigla vazia, com caractere de controle ou com mais
   de 100 caracteres: 2, antes de qualquer arquivo. A confirmação com múltiplas
-  ocorrências permanece restrita ao treinamento até validação própria.
+  ocorrências foi validada em treinamento (05/12/2026) e vale em produção.
   Resolver todos os destinos antes de qualquer escrita; deduplicar por ID.
   Para dois ou mais destinos distintos, a saída usa `destinos` (lista);
   para um único destino, mantém `destino` (objeto) e o formato legado.
-- `--grupo ID` (confirmação em treinamento, #875): ID lexical publicado na página
+- `--grupo ID` (#875): ID lexical publicado na página
   observada de grupos da unidade atual. Aceita grupo sem `--para` ou união
-  com destinos explícitos; `--confirmar` exige treinamento antes da rede
-  (saída 1 fora dele, mesmo sem `--para`). Usa o leitor de `grupo-envio obter`, sem paginação automática;
+  com destinos explícitos. Usa o leitor de `grupo-envio obter`, sem paginação automática;
   exige membros não vazios com sigla reconhecível em `SIGLA - Nome`.
   Resolve membros antes dos destinos explícitos e exige cada par ID/sigla
   no autocomplete antes de limpeza/envio, preservando zeros e deduplicação por ID.
-  A unidade do grupo deve ser a do processo. JSON acrescenta `grupo_id`;
-  prévia sugere confirmação só em treinamento. A abertura segue o passo 1.
-  A prévia não congela a composição; a confirmação consulta o grupo novamente.
+  A unidade do grupo deve ser a do processo. JSON acrescenta `grupo_id`.
+  A abertura segue o passo 1. A prévia não congela a composição; a confirmação consulta o grupo novamente.
   A releitura preserva unidades preexistentes (exceto a origem se fechada);
-  perda implica `UnidadesPreexistentesAusentesAposEnvio`. E2E sintético não atesta produção.
+  perda implica `UnidadesPreexistentesAusentesAposEnvio`. Validado ao vivo em 05/12/2026.
 - `--manter-aberto`: marca "Manter processo aberto na unidade atual"
   (`chkSinManterAberto=on`). Sem ele, a caixa vai como servida (desmarcada).
 - `--remover-anotacoes`: na **prévia**, escolhe o checkbox real
@@ -269,9 +267,8 @@ Nunca URL, `infra_hash` ou cookie. Falhas: saída 1, stdout vazio e
 `Error: <ErroEnviar::…>` em stderr; `aberto_em`, `oferecidos`,
 `candidatos`, `depois`, `falha_do_envio` e `verificacao` são campos dos
 erros que os observaram. Somente para pedido singular, destino recusado pelo SEI sobe com o contexto
-`SugestoesGuardadas` quando o índice local tem siglas parecidas. A saída humana da prévia sem grupo termina com "Para
-enviar, repita com --confirmar"; com grupo, informa "Para enviar em treinamento,
-repita com --confirmar".
+`SugestoesGuardadas` quando o índice local tem siglas parecidas. A saída humana da prévia, com ou sem grupo, termina com "Para
+enviar, repita com --confirmar".
 
 ## Sequência e orçamento
 
@@ -305,17 +302,16 @@ testes conferem a sequência exata de cada caminho.
 
 ## Fora do escopo
 
-Confirmação por grupo fora do treinamento,
 "Enviar e-mail
 de notificação", retorno e reabertura
 programados, a lupa de unidades, enviar vários processos.
 
 ## Evidência
 
-Plural: replay PEN1 observa duas novas unidades no primeiro envio e nenhuma
-no reenvio; não registra o corpo POST plural. A CLI com múltiplos destinos
-é exercitada por E2E sintético CLI/HTTPS/anti-IES/SQLite, sem prova de
-compatibilidade ou atomicidade no SEI real; confirmação plural restrita a treinamento.
+Plural e `--grupo`: replay PEN1 observa duas novas unidades no primeiro envio;
+validado ao vivo em 05/12/2026 nas seis instalações alcançáveis
+([relatório](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md))
+e liberado em produção.
 
 [Evidência da operação](../evidencias/processo-enviar.md) (Todos, sete
 instalações), [observação](../../docs/como-o-sei-funciona/envio-do-processo.md)

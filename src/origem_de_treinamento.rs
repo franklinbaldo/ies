@@ -49,32 +49,43 @@ pub(crate) enum Escrita {
     ProcessoAcompanharDeixar,
     ProcessoEnviarRemovendoAnotacoes,
     ProcessoEnviarMultiplos,
+    GrupoEnvioCriar,
+    ProcessoEnviarGrupo,
 }
 
 impl Escrita {
-    /// Ensaio ao vivo aprovado nas sete instalações de treinamento:
+    /// Ensaio ao vivo aprovado nas instalações de treinamento:
     /// - prazo: `docs/validacao-live/2026-11-10-processo-prazo-7-instalacoes.md`;
     /// - incluir externo, relacionar, andamento e enviar removendo anotações:
     ///   `docs/validacao-live/2026-11-10-cobertura-7-instalacoes.md` (mais os
     ///   relatórios da `UnB` lá citados);
     /// - anotar, marcar, atribuir, anexar, documento salvar e bloco incluir
-    ///   documento: `docs/validacao-live/2026-11-20-promocao-7-instalacoes.md`.
-    ///
-    /// Comentar e deixar de acompanhar falharam no ensaio e seguem restritas.
+    ///   documento: `docs/validacao-live/2026-11-20-promocao-7-instalacoes.md`;
+    /// - bloco criar, incluir externo em lote, enviar múltiplos, grupo-envio
+    ///   criar, enviar `--grupo`, comentar e acompanhar `--deixar`:
+    ///   `docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md`
+    ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES).
     fn aprovada_em_treinamento(self) -> bool {
         matches!(
             self,
-            Self::DocumentoIncluirExterno
+            Self::BlocoCriar
+                | Self::BlocoIncluirDocumento
+                | Self::DocumentoIncluirExterno
+                | Self::DocumentoIncluirExternoLote
+                | Self::DocumentoSalvar
                 | Self::ProcessoPrazo
                 | Self::ProcessoRelacionar
                 | Self::ProcessoAndamento
-                | Self::ProcessoEnviarRemovendoAnotacoes
-                | Self::ProcessoAnotar
-                | Self::ProcessoMarcar
                 | Self::ProcessoAtribuir
+                | Self::ProcessoMarcar
                 | Self::ProcessoAnexar
-                | Self::DocumentoSalvar
-                | Self::BlocoIncluirDocumento
+                | Self::ProcessoAnotar
+                | Self::ProcessoComentar
+                | Self::ProcessoAcompanharDeixar
+                | Self::ProcessoEnviarRemovendoAnotacoes
+                | Self::ProcessoEnviarMultiplos
+                | Self::GrupoEnvioCriar
+                | Self::ProcessoEnviarGrupo
         )
     }
 }
@@ -104,23 +115,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn criar_bloco_ainda_restrito_ao_treinamento() {
-        assert!(exigir(Escrita::BlocoCriar, "https://sei.test/sei").is_ok());
-        assert_eq!(
-            exigir(Escrita::BlocoCriar, "https://sei.exemplo.gov.br/sei"),
-            Err(CausaDaOrigem::OrigemForaDoTreinamento)
-        );
-    }
-
-    #[test]
-    fn escrita_restrita_recusa_producao_e_origens_imitadoras() {
-        // Comentar não foi promovido (ensaio de 20/11/2026).
-        assert!(!Escrita::ProcessoComentar.aprovada_em_treinamento());
+    fn origem_restrita_recusa_producao_e_origens_imitadoras() {
+        assert!(exigir_origem("https://sei.test/sei").is_ok());
         for origem in ORIGENS {
-            assert!(
-                exigir(Escrita::ProcessoComentar, origem).is_ok(),
-                "{origem}"
-            );
+            assert!(exigir_origem(origem).is_ok(), "{origem}");
         }
         for origem in [
             "https://sei.unb.br/sei",
@@ -130,9 +128,10 @@ mod tests {
             "https://sei.treinamento.unb.br/sei/extra",
             "http://sei.treinamento.unb.br/sei",
             "https://sei.go.gov.br/sei",
+            "https://sei.exemplo.gov.br/sei",
         ] {
             assert_eq!(
-                exigir(Escrita::ProcessoComentar, origem),
+                exigir_origem(origem),
                 Err(CausaDaOrigem::OrigemForaDoTreinamento),
                 "{origem}"
             );
@@ -140,93 +139,38 @@ mod tests {
     }
 
     #[test]
-    fn lote_externo_nao_herda_promocao_singular() {
-        for origem in ORIGENS {
-            assert!(exigir(Escrita::DocumentoIncluirExternoLote, origem).is_ok());
-        }
-        let producao = "https://sei.exemplo.gov.br/sei";
-        assert!(exigir(Escrita::DocumentoIncluirExterno, producao).is_ok());
-        assert_eq!(
-            exigir(Escrita::DocumentoIncluirExternoLote, producao),
-            Err(CausaDaOrigem::OrigemForaDoTreinamento)
-        );
-    }
-
-    #[test]
-    fn retirada_de_acompanhamento_somente_no_treinamento() {
-        assert!(exigir(Escrita::ProcessoAcompanharDeixar, "https://sei.test/sei").is_ok());
-        assert!(matches!(
-            exigir(
-                Escrita::ProcessoAcompanharDeixar,
-                "https://sei.exemplo.gov.br/sei"
-            ),
-            Err(CausaDaOrigem::OrigemForaDoTreinamento)
-        ));
-    }
-
-    #[test]
-    fn envio_multiplo_ainda_restrito_ao_treinamento() {
-        assert!(exigir(Escrita::ProcessoEnviarMultiplos, "https://sei.test/sei").is_ok());
-        assert_eq!(
-            exigir(Escrita::ProcessoEnviarMultiplos, "https://sei.unb.br/sei"),
-            Err(CausaDaOrigem::OrigemForaDoTreinamento)
-        );
-    }
-
-    #[test]
-    fn comentarios_sao_restritos_a_treinamento() {
-        assert!(exigir(Escrita::ProcessoComentar, "https://sei.test/sei").is_ok());
-        assert!(matches!(
-            exigir(Escrita::ProcessoComentar, "https://sei.exemplo.gov.br/sei"),
-            Err(CausaDaOrigem::OrigemForaDoTreinamento)
-        ));
-    }
-
-    #[test]
-    fn aceita_so_instalacoes_de_treinamento_e_a_bancada() {
-        for origem in ORIGENS {
-            assert!(
-                exigir(Escrita::ProcessoAcompanharDeixar, origem).is_ok(),
-                "{origem}"
-            );
-        }
-        for producao_ou_parecida in [
+    fn escritas_promovidas_permitem_producao_apos_validacao_em_treinamento() {
+        for producao in [
             "https://sei.unb.br/sei",
-            "https://sei.treinamento.unb.br.exemplo/sei",
-            "https://sei.treinamento.unb.br/outro",
-            "http://sei.treinamento.unb.br/sei",
             "https://sei.go.gov.br/sei",
             "https://sei.exemplo.gov.br/sei",
         ] {
-            assert!(
-                matches!(
-                    exigir(Escrita::ProcessoAcompanharDeixar, producao_ou_parecida),
-                    Err(CausaDaOrigem::OrigemForaDoTreinamento)
-                ),
-                "{producao_ou_parecida}"
-            );
-            assert!(exigir(Escrita::ProcessoPrazo, producao_ou_parecida).is_ok());
-            assert!(exigir(Escrita::ProcessoRelacionar, producao_ou_parecida).is_ok());
-            assert!(exigir(Escrita::ProcessoAndamento, producao_ou_parecida).is_ok());
-            assert!(
-                exigir(
-                    Escrita::ProcessoEnviarRemovendoAnotacoes,
-                    producao_ou_parecida
-                )
-                .is_ok()
-            );
-            assert!(exigir(Escrita::DocumentoIncluirExterno, producao_ou_parecida).is_ok());
             for promovida in [
-                Escrita::ProcessoAnotar,
-                Escrita::ProcessoMarcar,
-                Escrita::ProcessoAtribuir,
-                Escrita::ProcessoAnexar,
-                Escrita::DocumentoSalvar,
+                Escrita::BlocoCriar,
                 Escrita::BlocoIncluirDocumento,
+                Escrita::DocumentoIncluirExterno,
+                Escrita::DocumentoIncluirExternoLote,
+                Escrita::DocumentoSalvar,
+                Escrita::ProcessoPrazo,
+                Escrita::ProcessoRelacionar,
+                Escrita::ProcessoAndamento,
+                Escrita::ProcessoAtribuir,
+                Escrita::ProcessoMarcar,
+                Escrita::ProcessoAnexar,
+                Escrita::ProcessoAnotar,
+                Escrita::ProcessoComentar,
+                Escrita::ProcessoAcompanharDeixar,
+                Escrita::ProcessoEnviarRemovendoAnotacoes,
+                Escrita::ProcessoEnviarMultiplos,
+                Escrita::GrupoEnvioCriar,
+                Escrita::ProcessoEnviarGrupo,
             ] {
-                assert!(exigir(promovida, producao_ou_parecida).is_ok());
+                assert!(promovida.aprovada_em_treinamento(), "{promovida:?}");
+                assert!(
+                    exigir(promovida, producao).is_ok(),
+                    "{promovida:?} em {producao}"
+                );
             }
-            assert!(exigir(Escrita::ProcessoComentar, producao_ou_parecida).is_err());
         }
     }
 }

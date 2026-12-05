@@ -218,7 +218,7 @@ fn previa_humana_distingue_grupo_de_envio_direto() {
     let feito = previa();
     let grupo = super::humano::humano_com_grupo(&feito, Some("004"));
     assert!(grupo.lines().any(|linha| linha == "Grupo de envio: 004"));
-    assert!(grupo.contains("Para enviar em treinamento, repita com --confirmar"));
+    assert!(grupo.contains("Para enviar, repita com --confirmar"));
 
     let direto = humano(&feito);
     assert!(direto.contains("Para enviar, repita com --confirmar"));

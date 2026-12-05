@@ -60,7 +60,10 @@ pub(super) fn criar_via<V: EnvioDoControle>(
     envio: &mut V,
 ) -> anyhow::Result<Criacao> {
     if pedido.confirmar {
-        crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::GrupoEnvioCriar,
+            sessao.origem(),
+        )?;
     }
     let nome = limpo(pedido.nome);
     anyhow::ensure!(!nome.is_empty(), "Nome de grupo vazio");

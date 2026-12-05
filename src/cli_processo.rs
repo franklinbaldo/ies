@@ -158,7 +158,7 @@ pub(crate) enum ProcessoAcao {
         /// Sigla de destino, como o SEI a oferece (repetível)
         #[arg(long, required_unless_present = "grupo", value_parser = crate::processo_enviar_cli::sigla_de_destino)]
         para: Vec<String>,
-        /// ID publicado do grupo de envio; confirmação somente em treinamento.
+        /// ID publicado do grupo de envio
         #[arg(long, value_name = "ID", value_parser = crate::processo_enviar_cli::id_de_grupo)]
         grupo: Option<String>,
         /// Marca "Manter processo aberto na unidade atual"
@@ -183,7 +183,7 @@ pub(crate) enum ProcessoAcao {
         /// Retira acompanhamento (sem grupo, exige um único acompanhamento)
         #[arg(long)]
         deixar: bool,
-        /// Confirma a escrita; retirada somente em treinamento, com POST único e releitura
+        /// Confirma a escrita, inclusive retirada, com POST único e releitura
         #[arg(long)]
         confirmar: bool,
     },

@@ -82,6 +82,10 @@ enum ErroSalvarNoSei {
     /// O POST saiu e a releitura não comprovou a edição: não repita
     /// `--confirmar` sem releitura independente.
     EdicaoNaoComprovada,
+    /// Falha de transporte ou decodificação na releitura pós-POST; efeito incerto.
+    ReleituraFalhou(#[source] crate::transporte::FalhaTransporte),
+    /// Falha na releitura do editor nativo após aceite do POST; efeito incerto.
+    ReleituraDoEditorFalhou(#[source] nativo::ErroEditorNativo),
 }
 
 fn ler_par(
@@ -161,8 +165,9 @@ fn verificar_publicacao(envio: &mut EnvioHttps, dados: &ConferenciaPublicacao<'_
         respondeu,
     } = dados;
     let url = url_da_releitura(origem, id_documento, versao_nova);
-    let Ok(html) = envio.get(&url, cookie).and_then(decodificar_resposta) else {
-        return Resultado::Incerto;
+    let html = match envio.get(&url, cookie).and_then(decodificar_resposta) {
+        Ok(html) => html,
+        Err(falha) => return Resultado::Recusado(ErroSalvarNoSei::ReleituraFalhou(falha)),
     };
     // Um segundo GET do editor confirma o estado das assinaturas após o POST.
     let assinaturas_conferidas = envio
