@@ -56,7 +56,10 @@ pub(super) fn executar(
 ) -> anyhow::Result<()> {
     com_sessao_referencias(cli, |sessao, indice, referencias| {
         if confirmar {
-            crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+            crate::origem_de_treinamento::exigir(
+                crate::origem_de_treinamento::Escrita::ProcessoEnviarGrupo,
+                sessao.origem,
+            )?;
         }
         let mut https = EnvioHttps;
         let mut rede = Contador::novo(&mut https);

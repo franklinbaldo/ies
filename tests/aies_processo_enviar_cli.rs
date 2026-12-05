@@ -309,7 +309,12 @@ fn executar_com_troca_de_unidade(
             };
             resposta = grupo::ajustar_controle(resposta, ensaio, &metodo, &acao);
             resposta = ensaio::ajustar_resposta(resposta, ensaio, &metodo, &acao);
-            if metodo == "POST" && acao == "procedimento_enviar" {
+            if metodo == "POST"
+                && matches!(
+                    acao.as_str(),
+                    "procedimento_enviar" | "procedimento_concluir"
+                )
+            {
                 enviado = true;
             }
             capturada.lock().unwrap().push(format!("{metodo} {acao}"));

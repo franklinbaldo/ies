@@ -44,14 +44,27 @@ vazio ou com controles também é recusado na borda. JSON conserva `termo`
 A derivação reutiliza o mesmo formulário e os filtros na paginação.
 O replay do formulário e da resposta original GO (dois resultados) passou
 na CI diagnóstica do SHA `42c84338`. O corpo original do POST não foi
-preservado: o termo pesquisado não é conhecido. Os testes com `q` e
-paginação usam critérios sintéticos; não demonstram paridade do POST real.
+preservado. O [manifesto histórico Todos](https://github.com/franklinbaldo/todos/blob/caabe699bcf13b61b12dc5863638c8d90c0155c1/tests/cassettes/sei/manifest.json)
+registra o argumento da API histórica, com identidade do membro vinculada
+por hash LF e commit de captura ao card GO; não registra os bytes de `q`
+no POST. Os testes com `q` e paginação usam critérios sintéticos; não
+demonstram paridade do POST real.
 
-No anti-IES, enquanto o estado SQLite só identifica protocolo, uma busca
-com `q` não vazio é desconhecida (503), inclusive quando o mesmo protocolo
-já tem zero observado, redirecionamento ou página de resultados. Não se
-infere resultado textual nem ausência a partir de observação de protocolo.
-A persistência de critérios textuais e o E2E positivo ainda estão pendentes.
+No anti-IES, a migração 0047 distingue as coortes por protocolo e `q`,
+conservando os registros legados com `q` vazio. O perfil textual sintético
+representado é `q` não vazio, protocolo vazio, documentos gerados e
+recebidos e sem filtros adicionais. Uma página registrada nessa coorte
+pode retornar suas identidades e faixa; zero explicitamente registrado
+retorna `sem_resultado`. Coorte ou página desconhecida retorna 503, sem
+inferir ausência nem reutilizar observações de protocolo ou de outro texto.
+A combinação de texto com protocolo ou filtros adicionais não está
+representada por esse perfil.
+
+O candidato inclui E2E sintético da CLI real com HTTPS, anti-IES e SQLite,
+com oráculo independente dos campos enviados e do deslocamento de página,
+textos distintos de mesmo total, zero explícito e observações ausentes.
+A execução oficial desses testes no candidato ainda não foi comprovada;
+replay dos bytes do POST original e validação live textual: NOT_RUN.
 
 ## Fluxo e orçamento
 
