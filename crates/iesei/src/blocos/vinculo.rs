@@ -50,6 +50,41 @@ fn integral(
     .then_some(pagina))
 }
 
+// IDs persistidos continuam lexicais. A seleção CLI, porém, é numérica.
+// Não usar CAST SQLite: INTEGER é i64 e satura acima de seu máximo.
+fn numero_cli(s: &str) -> Option<u64> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    s.parse().ok()
+}
+
+fn colisao_receptora(
+    tx: &Transaction<'_>,
+    receptor: &str,
+    numero: &str,
+    pagina: &super::Pagina,
+) -> rusqlite::Result<bool> {
+    let Some(alvo) = numero_cli(numero) else {
+        return Ok(true);
+    };
+    let invalido_ou_colide = |n: &str| numero_cli(n).is_none_or(|v| v == alvo);
+    if pagina.linhas.iter().any(|l| invalido_ou_colide(&l.numero)) {
+        return Ok(true);
+    }
+    let mut stmt = tx.prepare(
+        "SELECT numero FROM sim_bloco_detalhe
+         WHERE (origem,cenario,tipo)=(?1,?2,'assinatura')",
+    )?;
+    let numeros = stmt.query_map(params![ORIGEM, receptor], |r| r.get::<_, String>(0))?;
+    for n in numeros {
+        if invalido_ou_colide(&n?) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 // Sem vínculo configurado, mantém a antiga bancada de uma unidade.
 // Com qualquer vínculo, exige cobertura de todos os destinos e uma
 // lista integral de cada receptor. O chamador reverte false/erro.
@@ -86,10 +121,7 @@ pub(crate) fn projetar_destinos(
         let Some(mut pagina) = integral(tx, instalacao, &receptor)? else {
             return Ok(false);
         };
-        if retornado
-            || pagina.linhas.iter().any(|l| l.numero == numero)
-            || bloco_detalhe::ler(tx, instalacao, &receptor, TIPO, numero)?.is_some()
-        {
+        if retornado || colisao_receptora(tx, &receptor, numero, &pagina)? {
             return Ok(false);
         }
         let mut recebida = linha.clone();

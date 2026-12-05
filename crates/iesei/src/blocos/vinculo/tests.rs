@@ -1,6 +1,8 @@
 use super::*;
-
-use crate::observacao::{TabelaObservada, UnidadeExibida};
+use crate::{
+    banco_cassettes, bloco_disponibilizar_sintetico, blocos,
+    observacao::{TabelaObservada, UnidadeExibida},
+};
 
 fn banco() -> (Connection, Instalacao) {
     let mut db = Connection::open_in_memory().unwrap();
@@ -188,4 +190,60 @@ fn falha_de_retorno_reverte_lista_detalhe_e_reserva() {
         })
         .unwrap();
     assert_eq!(reservas, 0);
+}
+
+#[test]
+fn alias_na_segunda_receptora_reverte_projecao() {
+    for orfao in [false, true] {
+        let (mut db, origem) = banco();
+        if !orfao {
+            blocos::guardar(
+                &mut db,
+                &origem,
+                "b",
+                &blocos::Pagina {
+                    tipo: TIPO,
+                    total: 1,
+                    faixa: Some((1, 1)),
+                    linhas: vec![blocos::Linha {
+                        numero: "7".into(),
+                        estado: "Gerado".into(),
+                        descricao: "Local".into(),
+                    }],
+                },
+            )
+            .unwrap();
+        }
+        db.execute(
+            "INSERT INTO sim_bloco_detalhe(origem,cenario,tipo,numero,total)
+             VALUES(?1,'b','assinatura','7',0)",
+            [ORIGEM],
+        )
+        .unwrap();
+        let lista_b = ler(&db, &origem, "b", TIPO).unwrap();
+        let detalhe_b = bloco_detalhe::ler(&db, &origem, "b", TIPO, "7").unwrap();
+        assert!(!bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
+        assert_eq!(estado(&db, &origem, "g").as_deref(), Some("Gerado"));
+        assert_eq!(estado(&db, &origem, "a"), None);
+        assert_eq!(
+            bloco_detalhe::ler(&db, &origem, "a", TIPO, "007").unwrap(),
+            None
+        );
+        assert_eq!(ler(&db, &origem, "b", TIPO).unwrap(), lista_b);
+        assert_eq!(
+            bloco_detalhe::ler(&db, &origem, "b", TIPO, "7").unwrap(),
+            detalhe_b
+        );
+    }
+}
+
+#[test]
+fn numeracao_cli_nao_satura_em_i64() {
+    assert_ne!(
+        numero_cli("18446744073709551614"),
+        numero_cli("18446744073709551615")
+    );
+    assert_eq!(numero_cli("018446744073709551615"), Some(u64::MAX));
+    assert_eq!(numero_cli("18446744073709551616"), None);
+    assert_eq!(numero_cli("+7"), None);
 }
