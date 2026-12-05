@@ -427,6 +427,10 @@ fn executar_alteracao(caso: CasoAlteracao) {
             }
         );
     }
+    conferir_foto_alteracao(caso, linhas, seq);
+}
+
+fn conferir_foto_alteracao(caso: CasoAlteracao, linhas: Vec<LinhaCadastro>, seq: i64) {
     let (nome, codigo, descricao) = match caso {
         CasoAlteracao::Nominal => ("Editado", "1", "Original"),
         CasoAlteracao::LimparDescricao => ("Anterior", "0", ""),
