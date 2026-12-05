@@ -207,7 +207,7 @@ fn texto_e_protocolo_isolam_coorte_pagina_zero_e_desconhecido() {
     assert_eq!(json["termo"], TERMO_PAGINADO);
     assert_eq!(json["texto"], B);
     assert_eq!(json["total_declarado"], 0);
-    assert_eq!(json["documentos"].as_array().unwrap().as_slice(), []);
+    assert_eq!(json["documentos"].as_array().unwrap().as_slice(), &[] as &[Value]);
 
     // Um número exato conhecido, ou um texto conhecido isoladamente,
     // não autoriza inferir o resultado da combinação não observada.
