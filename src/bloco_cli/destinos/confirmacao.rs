@@ -12,7 +12,7 @@ use crate::formulario_web::{
 use crate::instalacao::Instalacao;
 use crate::{controle_reconhecido, transporte};
 
-pub(super) fn ler_detalhe<V: EnvioDoControle>(
+pub(in crate::bloco_cli) fn ler_detalhe<V: EnvioDoControle>(
     instalacao: &Instalacao,
     url_lista: &str,
     lista: &ListaComLinks,
