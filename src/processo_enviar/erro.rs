@@ -91,6 +91,10 @@ pub(crate) enum ErroEnviar {
     VariosDestinosComASigla {
         candidatos: Vec<String>,
     },
+    /// Identidade lexical do membro não coincide com a oferta independente.
+    IdentidadeDoMembroDivergente {
+        id: String,
+    },
     ProcessoJaAbertoNoDestino {
         aberto_em: Vec<String>,
     },
@@ -117,7 +121,15 @@ pub(crate) enum ErroEnviar {
         anotacao_depois: Option<bool>,
         falha_do_envio: Option<FalhaDoEnvio>,
     },
-    /// Saída 3: o POST saiu e a leitura não decide o efeito.
+    /// O grupo chegou aos destinos e à situação da origem pedida, mas
+    /// a releitura não contém todas as demais unidades antes abertas.
+    UnidadesPreexistentesAusentesAposEnvio {
+        aberto_em: Vec<String>,
+        depois: Vec<String>,
+        anotacao_depois: Option<bool>,
+        falha_do_envio: Option<FalhaDoEnvio>,
+    },
+    /// O POST saiu e a leitura não decide o efeito (saída 1 na CLI).
     NaoConfirmadoNoEnvio {
         aberto_em: Vec<String>,
         anotacao_depois: Option<bool>,

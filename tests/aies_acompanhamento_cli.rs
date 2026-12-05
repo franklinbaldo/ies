@@ -32,6 +32,7 @@ const NUP: &str = "00001.000001/2026-01";
 #[derive(Clone, Copy)]
 enum EstadoInicial {
     GrupoG,
+    SomenteG,
     SomenteH,
     VazioObservado,
     NaoObservado,
@@ -135,6 +136,11 @@ fn banco(estado: EstadoInicial) -> (Connection, Instalacao) {
                 observacao: "Preservar".into(),
             },
         ]),
+        EstadoInicial::SomenteG => Some(vec![Acompanhamento {
+            id: "831".into(),
+            grupo: "G".into(),
+            observacao: "Alvo único".into(),
+        }]),
         EstadoInicial::SomenteH => Some(vec![Acompanhamento {
             id: "832".into(),
             grupo: "H".into(),

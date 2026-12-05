@@ -88,7 +88,9 @@ pub(crate) fn responder(
     let ajax_grupo = parametro_unico(alvo, "acao_ajax")
         == Some("unidade_auto_completar_envio_processo")
         && parametro_unico(alvo, "acao_origem") == Some("grupo_unidade_cadastrar");
+    let ajax_bloco = parametro_unico(alvo, "acao_ajax") == Some("unidade_auto_completar_outras");
     if eh_controlador_sei(alvo)
+        || ajax_bloco
         || ajax_grupo
         || parametro_unico(alvo, "acao_ajax") == Some("texto_padrao_auto_completar")
     {
@@ -116,6 +118,9 @@ pub(crate) fn responder(
         Some("procedimento_enviar" | "anotacao_registrar") if eh_controlador_sei(alvo) => {
             processo_envio::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        None if ajax_bloco => crate::bloco_destino_sintetico::autocompletar(
+            metodo, alvo, corpo, banco, instalacao, cenario,
+        ),
         None if ajax_grupo => {
             crate::grupo_envio::autocompletar(metodo, alvo, corpo, banco, instalacao, cenario)
         }
@@ -147,14 +152,16 @@ pub(crate) fn responder(
             processo_criacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_alterar" | "procedimento_consultar") if eh_controlador_sei(alvo) => {
-            processo_criacao::propriedades(metodo, alvo, banco, instalacao, cenario)
+            processo_criacao::propriedades(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_consultar_historico" | "procedimento_atualizar_andamento")
             if eh_controlador_sei(alvo) =>
         {
             processo_andamento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        Some("acompanhamento_gerenciar" | "acompanhamento_excluir") if eh_controlador_sei(alvo) => {
+        Some(
+            "acompanhamento_gerenciar" | "acompanhamento_cadastrar" | "acompanhamento_excluir",
+        ) if eh_controlador_sei(alvo) => {
             crate::processo_acompanhar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("comentario_listar" | "comentario_cadastrar") if eh_controlador_sei(alvo) => {
@@ -212,11 +219,23 @@ pub(crate) fn responder(
         {
             crate::blocos::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some("bloco_assinatura_alterar") if eh_controlador_sei(alvo) => {
+            crate::bloco_destino_sintetico::responder(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
+        }
         Some("bloco_assinatura_cadastrar") if eh_controlador_sei(alvo) => {
             crate::blocos::cadastro(metodo, corpo, banco, instalacao, cenario)
         }
         Some("bloco_escolher") if eh_controlador_sei(alvo) => {
             crate::bloco_escolher::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some("bloco_selecionar_processo" | "rel_bloco_protocolo_cadastrar")
+            if eh_controlador_sei(alvo) =>
+        {
+            crate::bloco_detalhe::responder_inclusao_processual(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
         }
         Some("rel_bloco_protocolo_listar") if eh_controlador_sei(alvo) => {
             crate::bloco_detalhe::responder(metodo, alvo, banco, instalacao, cenario)
@@ -237,7 +256,7 @@ pub(crate) fn responder(
             documentos::atender(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("arvore_visualizar") if eh_controlador_sei(alvo) => {
-            processo_sobrestamento::tela(metodo, alvo, banco, instalacao, cenario)
+            let resposta = processo_sobrestamento::tela(metodo, alvo, banco, instalacao, cenario)
                 .or_else(|| processo_ciencia::tela(metodo, alvo, banco, instalacao, cenario))
                 .or_else(|| documento_ciencia::tela(metodo, alvo, banco, instalacao, cenario))
                 .unwrap_or_else(|| {
@@ -248,7 +267,10 @@ pub(crate) fn responder(
                         instalacao,
                         cenario,
                     )
-                })
+                });
+            crate::bloco_detalhe::complementar_tela_processual(
+                resposta, metodo, alvo, banco, instalacao, cenario,
+            )
         }
         Some("procedimento_trabalhar")
             if eh_controlador_sei(alvo)

@@ -35,13 +35,14 @@ pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
     };
     let nup = numero.clone();
     if let Some(id) = grupo {
-        return Some(grupo::prever(
+        return Some(grupo::executar(
             cli,
             &nup,
             id,
             para,
             *manter_aberto,
             *remover_anotacoes,
+            *confirmar,
         ));
     }
     Some(enviar(

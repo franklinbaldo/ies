@@ -16,7 +16,10 @@ pub(crate) fn responder(
     let acao = parametro_unico(alvo, "acao");
     let permitido = matches!(
         (metodo, acao),
-        ("GET", Some("acompanhamento_gerenciar")) | ("POST", Some("acompanhamento_excluir"))
+        (
+            "GET",
+            Some("acompanhamento_gerenciar" | "acompanhamento_cadastrar")
+        ) | ("POST", Some("acompanhamento_excluir"))
     );
     if !permitido {
         return Resposta::nova(Estado::MetodoNaoPermitido);
@@ -42,6 +45,9 @@ pub(crate) fn responder(
         return Resposta::nova(Estado::DadosInsuficientes);
     };
     let hash = crate::protocolo_sintetico::INFRA_HASH;
+    if metodo == "GET" && acao == Some("acompanhamento_cadastrar") {
+        return tela_cadastro(id, hash);
+    }
     let gerenciar = format!(
         "controlador.php?acao=acompanhamento_gerenciar&id_procedimento={id}&infra_hash={hash}"
     );
@@ -73,13 +79,31 @@ pub(crate) fn responder(
         "controlador.php?acao=acompanhamento_excluir&acao_origem=acompanhamento_gerenciar&id_procedimento={id}&infra_hash={hash}"
     );
     let mut html = format!(
-        "<!doctype html><html><head><script>         function acaoExcluir(id,desc){{if(confirm('Excluir?')){{         document.getElementById('hdnInfraItemId').value=id;         document.getElementById('frmGerenciarAcompanhamento').action='{destino}';         document.getElementById('frmGerenciarAcompanhamento').submit();         }}}}</script></head><body>         <form id='frmGerenciarAcompanhamento' method='post' action='{}'>         <input type='hidden' name='hdnInfraItemId' id='hdnInfraItemId' value=''>         <table summary='Tabela de Acompanhamentos.'>         <tr><th></th><th>Grupo</th><th>Observação</th>         <th>Usuário</th><th>Data</th><th>Ações</th></tr>",
+        "<!doctype html><html><head><script>\n\
+         function acaoExcluir(id,desc){{if(confirm('Excluir?')){{\n\
+         document.getElementById('hdnInfraItemId').value=id;\n\
+         document.getElementById('frmGerenciarAcompanhamento').action='{destino}';\n\
+         document.getElementById('frmGerenciarAcompanhamento').submit();\n\
+         }}}}\n\
+         function acaoExclusaoMultipla(){{if(confirm('Excluir?')){{\n\
+         document.getElementById('hdnInfraItemId').value='';\n\
+         document.getElementById('frmGerenciarAcompanhamento').action='{destino}';\n\
+         document.getElementById('frmGerenciarAcompanhamento').submit();\n\
+         }}}}\n\
+         </script></head><body>\
+         <form id='frmGerenciarAcompanhamento' method='post' action='{}'>\
+         <input type='hidden' name='hdnInfraItemId' id='hdnInfraItemId' value=''>\
+         <table summary='Tabela de Acompanhamentos.'>\
+         <tr><th></th><th>Grupo</th><th>Observação</th>\
+         <th>Usuário</th><th>Data</th><th>Ações</th></tr>",
         escapar(&gerenciar)
     );
     for item in observacao.itens {
         write!(
             html,
-            "<tr><td><input type='checkbox' value='{}'></td>             <td>{}</td><td>{}</td><td></td><td></td>             <td><a onclick=\"acaoExcluir('{}','');\">Excluir</a></td></tr>",
+            "<tr><td><input type='checkbox' value='{}'></td>\
+             <td>{}</td><td>{}</td><td></td><td></td>\
+             <td><a onclick=\"acaoExcluir('{}','');\">Excluir</a></td></tr>",
             escapar(&item.id),
             escapar(&item.grupo),
             escapar(&item.observacao),
@@ -89,4 +113,19 @@ pub(crate) fn responder(
     }
     html.push_str("</table></form></body></html>");
     Resposta::html(html)
+}
+
+fn tela_cadastro(id: &str, hash: &str) -> Resposta {
+    let action = format!(
+        "controlador.php?acao=acompanhamento_cadastrar&id_procedimento={id}&infra_hash={hash}"
+    );
+    Resposta::html(format!(
+        "<!doctype html><html><body><form id='frmAcompanhamentoCadastro' method='post' action='{}'>\
+         <input type='hidden' name='hdnIdProtocolo' value='{id}'>\
+         <select name='selGrupoAcompanhamento'><option value='null'>&nbsp;</option></select>\
+         <textarea name='txaObservacao'></textarea>\
+         <button type='submit' name='sbmCadastrarAcompanhamento' value='Salvar'>Salvar</button>\
+         </form></body></html>",
+        escapar(&action),
+    ))
 }

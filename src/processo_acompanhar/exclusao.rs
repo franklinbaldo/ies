@@ -60,11 +60,18 @@ pub(super) fn destino_oferecido(
         if !codigo.contains("function acaoExcluir(") {
             continue;
         }
-        let (antes, resto) = codigo.split_once(prefixo).ok_or_else(recusada)?;
+        if codigo.matches("function acaoExcluir(").count() != 1 {
+            return Err(recusada());
+        }
+        let (_, apos_decl) = codigo
+            .split_once("function acaoExcluir(")
+            .ok_or_else(recusada)?;
+        let corpo_excluir = apos_decl.split("function ").next().unwrap_or(apos_decl);
+        let (antes, resto) = corpo_excluir.split_once(prefixo).ok_or_else(recusada)?;
         let (destino, depois) = resto.split_once('\'').ok_or_else(recusada)?;
         if !antes.contains(gravar)
             || !depois.contains(enviar)
-            || codigo.matches(prefixo).count() != 1
+            || corpo_excluir.matches(prefixo).count() != 1
         {
             return Err(recusada());
         }
@@ -81,5 +88,46 @@ pub(super) fn destino_oferecido(
     match destinos.as_slice() {
         [destino] => Ok(destino.clone()),
         _ => Err(recusada()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tela_html::HtmlServido;
+
+    #[test]
+    fn reconhece_acao_excluir_com_exclusao_multipla_no_mesmo_script() {
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let hash = "a".repeat(64);
+        let acao_excluir = format!(
+            "controlador.php?acao=acompanhamento_excluir&acao_origem=acompanhamento_gerenciar&id_procedimento=10&infra_hash={hash}"
+        );
+        let html = HtmlServido::de_teste(&format!(
+            r##"<html><head><script type="text/javascript" charset="iso-8859-1">
+<!--//--><![CDATA[//><!--
+function acaoExcluir(id,desc){{
+  if (confirm("Confirma exclusão do Acompanhamento Especial do processo?")){{
+    document.getElementById('hdnInfraItemId').value=id;
+    document.getElementById('frmGerenciarAcompanhamento').action='{acao_excluir}';
+    document.getElementById('frmGerenciarAcompanhamento').submit();
+  }}
+}}
+function acaoExclusaoMultipla(){{
+  if (confirm("Confirma remoção?")){{
+    document.getElementById('hdnInfraItemId').value='';
+    document.getElementById('frmGerenciarAcompanhamento').action='{acao_excluir}';
+    document.getElementById('frmGerenciarAcompanhamento').submit();
+  }}
+}}
+//--><!]]>
+</script></head><body>
+<form id="frmGerenciarAcompanhamento" method="post" action="controlador.php?acao=acompanhamento_gerenciar&id_procedimento=10&infra_hash={hash}">
+<input type="hidden" id="hdnInfraItemId" name="hdnInfraItemId" value="" />
+<a href="#ID-40" onclick="acaoExcluir('40','Acompanhamento fictício');" >Excluir</a>
+</form></body></html>"##
+        ));
+        let destino = destino_oferecido(&instalacao, &html, "10", "40").unwrap();
+        assert_eq!(destino, acao_excluir);
     }
 }

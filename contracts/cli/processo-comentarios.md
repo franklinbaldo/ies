@@ -15,7 +15,9 @@ tabela e o total foram integralmente conferidos. A ausência de link não vira
 lista vazia. `ies processo comentar NUP --texto T` tem **prévia de leitura**
 para lista já publicada com comentários: abre o link `Novo` servido pela lista,
 confere o formulário `frmComentarioCadastro` e os controles de descrição e
-cadastro sem realizar POST. `--confirmar` envia um único POST em instalações públicas de treinamento,
+cadastro sem realizar POST. `--confirmar` envia um único POST (aprovado nas
+instalações alcançáveis de treinamento em 05/12/2026 e liberado também em
+produção; [relatório](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md))
 e exige uma releitura completa com o id aceito e o texto exato.
 
 ## Observação
@@ -48,24 +50,22 @@ e tipo apenas quando publicados. O leitor estrutural:
 Orçamento de leitura: abertura do processo pelo fluxo comum (a depender
 do índice) e **um GET** `comentario_listar` quando a barra publica o link.
 Lista truncada, ausência de ação, resposta 302 para cadastro e telas não
-reconhecidas são recusadas com erro tipado, **sem afirmar lista vazia**.
-A interpretação positiva do redirecionamento ao cadastro continua pendente.
+reconhecidas são recusadas com erro tipado no comando `processo comentarios`,
+**sem afirmar lista vazia**.
 
 ## Escrita
 
-A prévia implementada exige lista reconhecida, link único assinado de
-`comentario_cadastrar` com a mesma identidade do processo e formulário de
-cadastro publicado. O redirecionamento 302 para o cadastro quando a lista
-está vazia ainda não é aceito pela prévia e não é interpretado como ausência
-comprovada de comentários. O fluxo de confirmação é habilitado somente em treinamento, após a conferência da tela.
-O modo `--confirmar` faz no máximo um POST observado, sem retry. A resposta aceita é 302 para `comentario_listar` com
-`id_comentario`; isso sozinho **não comprova efeito**.
+A prévia de `processo comentar` exige lista reconhecida ou 302 verificado de
+`comentario_listar` para `comentario_cadastrar` com a mesma identidade do
+processo (processo ainda sem comentários), link único assinado de
+`comentario_cadastrar` e formulário de cadastro publicado. O modo
+`--confirmar` é habilitado após validação em treinamento (05/12/2026) e faz
+no máximo um POST observado, sem retry. A resposta aceita é 302 para
+`comentario_listar` com `id_comentario`; isso sozinho **não comprova efeito**.
 A reconciliação exige nova leitura completa com uma única ocorrência
 do id aceito **e texto igual byte a byte ao pedido**.
 Resposta 5xx, falha de transporte após POST, ausência de id ou impossibilidade
 de releitura resultam em **escrita não confirmada (saída 1)**, sem repetir escrita.
-**O POST está disponível exclusivamente em treinamento**; o CI exercita a
-hipótese sintética em HTTPS local, mas não a validação live.
 
 ## Subcódigos desta fatia
 

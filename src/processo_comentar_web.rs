@@ -252,14 +252,40 @@ pub(crate) fn prever<V: EnvioDoProcesso>(
     let link = acoes
         .comentarios?
         .ok_or(ErroComentar::LinkDaListaNaoPublicado)?;
-    let cookie = acoes.cookie.clone();
-    let (html, _) =
-        obter_tela(&mut rede, &cookie, link.as_str()).map_err(ErroComentar::TelaDaLista)?;
-    let TelaDosComentarios::Lista(_) = ler_tela(&html).map_err(ErroComentar::ListaIlegivel)? else {
-        return Err(ErroComentar::ListaForaDaForma);
-    };
     let id = &aberto.arvore.processo.id;
-    let url = link_do_cadastro(&instalacao, &html, id)?;
+    let cookie = acoes.cookie.clone();
+    let resposta_lista = rede
+        .get_sem_seguir(link.as_str(), &cookie)
+        .map_err(|t| ErroComentar::TelaDaLista(FalhaDaTela::Transporte(t)))?;
+    let url = if resposta_lista.resposta.status_code == 302 {
+        let consulta = resposta_lista
+            .localizacao
+            .as_deref()
+            .and_then(|loc| consulta_do_controlador(loc, link.as_str()))
+            .ok_or(ErroComentar::TelaDaLista(FalhaDaTela::Redirecionada))?;
+        conferir_endereco_relativo(
+            &instalacao,
+            &format!("controlador.php?{consulta}"),
+            AcaoDoSei::ComentarioCadastrar,
+            id,
+        )
+        .map_err(ErroComentar::LinkDoCadastroRecusado)?
+    } else {
+        let html = match crate::transporte::decodificar_resposta(resposta_lista.resposta) {
+            Ok(html) => html,
+            Err(crate::transporte::FalhaTransporte::PaginaDeLoginRecebidaNoControle) => {
+                return Err(ErroComentar::TelaDaLista(FalhaDaTela::SessaoEncerrada(
+                    crate::erro_publico::SessaoEncerrada,
+                )));
+            }
+            Err(falha) => return Err(ErroComentar::TelaDaLista(FalhaDaTela::Transporte(falha))),
+        };
+        let TelaDosComentarios::Lista(_) = ler_tela(&html).map_err(ErroComentar::ListaIlegivel)?
+        else {
+            return Err(ErroComentar::ListaForaDaForma);
+        };
+        link_do_cadastro(&instalacao, &html, id)?
+    };
     let (cadastro, mime) =
         obter_tela(&mut rede, &cookie, &url).map_err(ErroComentar::TelaDoCadastro)?;
     let TelaDosComentarios::CadastroSemComentarios =

@@ -50,11 +50,13 @@ acoes_do_sei! {
         AndamentoMarcadorRemover => "andamento_marcador_remover",
         AnotacaoRegistrar => "anotacao_registrar",
         ArvoreVisualizar => "arvore_visualizar",
+        BlocoAssinaturaAlterar => "bloco_assinatura_alterar",
         BlocoAssinaturaCadastrar => "bloco_assinatura_cadastrar",
         BlocoAssinaturaListar => "bloco_assinatura_listar",
         BlocoEscolher => "bloco_escolher",
         BlocoInternoListar => "bloco_interno_listar",
         BlocoReuniaoListar => "bloco_reuniao_listar",
+        BlocoSelecionarProcesso => "bloco_selecionar_processo",
         ComentarioCadastrar => "comentario_cadastrar",
         ComentarioListar => "comentario_listar",
         ControlePrazoDefinir => "controle_prazo_definir",
@@ -112,6 +114,7 @@ acoes_do_sei! {
         ProtocoloCienciaListar => "protocolo_ciencia_listar",
         ProtocoloPesquisaRapida => "protocolo_pesquisa_rapida",
         ProtocoloPesquisar => "protocolo_pesquisar",
+        RelBlocoProtocoloCadastrar => "rel_bloco_protocolo_cadastrar",
         RelBlocoProtocoloListar => "rel_bloco_protocolo_listar",
         RetornoProgramadoListar => "retorno_programado_listar",
         UnidadeSelecionarEnvioProcesso => "unidade_selecionar_envio_processo",
@@ -128,6 +131,7 @@ acoes_do_sei! {
         ProtocoloRi1023 => "protocolo_RI1023",
         TextoPadraoAutoCompletar => "texto_padrao_auto_completar",
         UnidadeAutoCompletarEnvioProcesso => "unidade_auto_completar_envio_processo",
+        UnidadeAutoCompletarOutras => "unidade_auto_completar_outras",
     }
 }
 

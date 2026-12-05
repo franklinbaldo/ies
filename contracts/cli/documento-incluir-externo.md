@@ -16,18 +16,19 @@ A capacidade está **PARCIAL**. Por padrão, `ies documento incluir-externo --pr
 A opção `--arquivo` pode ser repetida. Um único arquivo conserva a saída
 anterior. Para mais de um, a inspeção é integral antes da sessão e a
 prévia Web percorre todos os arquivos antes de apresentar o resultado.
-A prévia não envia upload nem cadastro. A confirmação de lote tem
-autorização própria, restrita ao treinamento; confere todos os cadastros
-antes do primeiro upload e reaproveita a confirmação individual com foto
-fresca. Para na primeira falha, sem retry ou rollback. Os itens confirmados
-conservam seus números SEI; o item interrompido indica se houve tentativa
-de upload, e os restantes são explicitamente não tentados. A falha sai 1,
-com stdout vazio (#695), resultado parcial JSON na primeira linha
-`Error: LoteInterrompido: ...` do stderr e a causa original encadeada.
-Saída JSON de lote: `escopo` é `inspecao_local_lote`, `previa_web_lote` ou
-`confirmacao_web_lote`, com `itens` na ordem de entrada.
-A confirmação em lote ainda depende de CI, replay aplicável e validação
-de treinamento; não herda promoção da operação singular.
+A confirmação de lote tem autorização própria em `Escrita::DocumentoIncluirExternoLote`;
+confere todos os cadastros antes do primeiro upload e reaproveita a
+confirmação individual com foto fresca. Para na primeira falha, sem retry ou
+rollback. Os itens confirmados conservam seus números SEI; o item interrompido
+indica se houve tentativa de upload, e os restantes são explicitamente não
+tentados. A falha sai 1, com stdout vazio (#695), resultado parcial JSON na
+primeira linha `Error: LoteInterrompido: ...` do stderr e a causa original
+encadeada. Saída JSON de lote: `escopo` é `inspecao_local_lote`,
+`previa_web_lote` ou `confirmacao_web_lote`, com `itens` na ordem de entrada.
+**Validado ao vivo em 05/12/2026** nas seis instalações alcançáveis de
+treinamento (`pen1`, `pen2`, `pen3`, `pen4`, `ufrj`, `go`, com `unb` em
+`NOT_RUN` por timeout externo; [relatório](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md))
+e habilitado também em produção.
 
 ## Contrato atual do núcleo local
 

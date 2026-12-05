@@ -9,10 +9,9 @@
 //! Links em ancestrais são aceitos. Política, ameaça e limites:
 //! docs/decisoes/arquivos-privados/gravacao-privada.md.
 use std::ffi::OsStr;
-use std::fmt;
 use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{ErrorKind, Write};
-use std::path::{Component, Path, PathBuf};
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
@@ -250,130 +249,8 @@ pub(crate) fn gravar(
 /// de um processo interrompido: um parcial vivo publica em segundos.
 const IDADE_DO_ORFAO: Duration = Duration::from_secs(3_600);
 
-/// Temporário `0600` no diretório do destino, ainda não publicado.
-/// Removido no `Drop` se não for confirmado.
-pub(crate) struct Parcial {
-    temporario: PathBuf,
-    destino: PathBuf,
-    arquivo: Option<File>,
-    politica: Politica,
-    escritos: u64,
-    confirmado: bool,
-}
-
-impl Parcial {
-    /// Confere nome, diretório real e destino; varre órfãos antigos do
-    /// mesmo nome e cria o temporário no diretório real.
-    pub(crate) fn abrir(destino: &Path, politica: Politica) -> Result<Self, FalhaDaGravacao> {
-        let nome = destino
-            .file_name()
-            .filter(|_| {
-                !matches!(
-                    destino.components().next_back(),
-                    Some(Component::ParentDir | Component::CurDir | Component::RootDir)
-                )
-            })
-            .ok_or(FalhaDaGravacao::SemNomeDeArquivo)?
-            .to_owned();
-        let pasta = diretorio_real(destino, politica)?;
-        let destino = pasta.join(&nome);
-        conferir_destino(&destino, politica.modo)?;
-        let prefixo = prefixo_do_parcial(&nome);
-        varrer_orfaos(&pasta, &prefixo);
-        let (temporario, arquivo) = criar_temporario(&pasta, &prefixo)?;
-        Ok(Self {
-            temporario,
-            destino,
-            arquivo: Some(arquivo),
-            politica,
-            escritos: 0,
-            confirmado: false,
-        })
-    }
-
-    pub(crate) fn escrever(&mut self, bytes: &[u8]) -> Result<(), FalhaDaGravacao> {
-        let total = u64::try_from(bytes.len())
-            .map_or(u64::MAX, |novos| self.escritos.saturating_add(novos));
-        if self.politica.limite.is_some_and(|limite| total > limite) {
-            return Err(FalhaDaGravacao::AcimaDoLimite);
-        }
-        let arquivo = self
-            .arquivo
-            .as_mut()
-            .ok_or(FalhaDaGravacao::EscritaFalhou)?;
-        arquivo
-            .write_all(bytes)
-            .map_err(|erro| FalhaDaGravacao::ErroDeIoNaEscrita(erro.kind()))?;
-        self.escritos = total;
-        Ok(())
-    }
-
-    /// `sync_all` e fecha o temporário; depois disso não há escrita.
-    pub(crate) fn sincronizar(&mut self) -> Result<(), FalhaDaGravacao> {
-        if let Some(arquivo) = self.arquivo.take() {
-            arquivo
-                .sync_all()
-                .map_err(|erro| FalhaDaGravacao::ErroDeIoNaEscrita(erro.kind()))?;
-        }
-        Ok(())
-    }
-
-    pub(crate) fn temporario(&self) -> &Path {
-        &self.temporario
-    }
-
-    /// Publica no nome final: `hard_link` (exclusivo, nunca sobrescreve)
-    /// ou `rename` (substituição). O temporário some em qualquer caso.
-    pub(crate) fn confirmar(mut self) -> Result<(), FalhaDaGravacao> {
-        self.sincronizar()?;
-        match self.politica.modo {
-            Modo::Exclusivo => {
-                fs::hard_link(&self.temporario, &self.destino).map_err(|erro| {
-                    if erro.kind() == ErrorKind::AlreadyExists {
-                        FalhaDaGravacao::DestinoJaExiste
-                    } else {
-                        FalhaDaGravacao::ConfirmacaoFalhou(erro.kind())
-                    }
-                })?;
-            }
-            Modo::Substituir => {
-                conferir_destino(&self.destino, Modo::Substituir)?;
-                fs::rename(&self.temporario, &self.destino)
-                    .map_err(|erro| FalhaDaGravacao::ConfirmacaoFalhou(erro.kind()))?;
-                self.confirmado = true;
-            }
-        }
-        sincronizar_pasta(&self.destino);
-        Ok(())
-    }
-}
-
-impl Drop for Parcial {
-    fn drop(&mut self) {
-        drop(self.arquivo.take());
-        if !self.confirmado {
-            let _ = fs::remove_file(&self.temporario);
-        }
-    }
-}
-
-impl fmt::Debug for Parcial {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Parcial")
-            .field("temporario", &self.temporario)
-            .field("destino", &self.destino)
-            .finish_non_exhaustive()
-    }
-}
-
-/// Dois parciais são o mesmo pelo caminho (o conteúdo não é comparado).
-impl PartialEq for Parcial {
-    fn eq(&self, outro: &Self) -> bool {
-        self.temporario == outro.temporario && self.destino == outro.destino
-    }
-}
-
-impl Eq for Parcial {}
+mod parcial;
+pub(crate) use parcial::Parcial;
 
 /// Exclusivo: nada com o nome. Substituição: ausente ou arquivo regular.
 fn conferir_destino(destino: &Path, modo: Modo) -> Result<(), FalhaDaGravacao> {
@@ -397,7 +274,7 @@ fn criar_temporario(pasta: &Path, prefixo: &str) -> Result<(PathBuf, File), Falh
         let n = SEQUENCIA.fetch_add(1, Ordering::Relaxed);
         let temporario = pasta.join(format!("{prefixo}{}-{n}", std::process::id()));
         let mut opcoes = OpenOptions::new();
-        opcoes.write(true).create_new(true);
+        opcoes.read(true).write(true).create_new(true);
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;

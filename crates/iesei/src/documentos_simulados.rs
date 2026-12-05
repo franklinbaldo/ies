@@ -339,6 +339,8 @@ mod tests {
     use super::*;
     use crate::banco_cassettes::iniciar;
 
+    include!("../tests/support/versao_banco_cassettes.rs");
+
     #[test]
     fn escrita_de_documento_altera_uma_fotografia_sem_tocar_outros_cenarios() {
         let banco = Connection::open_in_memory().unwrap();
@@ -397,7 +399,7 @@ mod tests {
             banco
                 .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
                 .unwrap(),
-            43
+            EXPECTED_USER_VERSION
         );
         let origem = Instalacao::interpretar("https://simulado.invalid/sei").unwrap();
         let tipo = Tipo {

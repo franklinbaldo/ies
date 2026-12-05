@@ -1,30 +1,47 @@
 ---
 type: CommandContract
-title: Prévia experimental de alteração da especificação de processo
-description: Consulta a especificação existente e prepara a comparação sem enviar a alteração cadastral
+title: Alteração experimental de campo cadastral do processo
+description: Prévia sem escrita e confirmação restrita à bancada sintética
 operation: processo.alterar
-command: ies processo alterar NUP --especificacao TEXTO [--confirmar]
+command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO) [--confirmar]"
 effect: write-process-state
 implementation: partial
 ---
 
 # Processo alterar (#877)
 
-A primeira fatia é exclusivamente a prévia experimental. A CLI exige o
+A prévia é o padrão; a confirmação é experimental e restrita à bancada. A CLI exige o
 link de alteração publicado na árvore, identifica o NUP e o ID na tela
 de propriedades, e confere a action do formulário na mesma instalação e
 processo. Tela apenas de consulta, cadastro individual ou sigiloso são
 recusados nesta fatia.
 
-A comparação usa a especificação lida e o texto solicitado. A prévia
+Exige exatamente uma das flags `--especificacao` e `--observacao`; ambas
+ou nenhuma são erro de uso antes da rede. `--observacao ""` limpa o campo.
+A comparação usa o campo lido e o texto solicitado; na observação, CRLF e
+CR são normalizados para LF, sem trim. A prévia
 não envia o formulário cadastral e não atesta que o SEI aceitaria o
 texto, nem que os demais campos seriam preservados por uma futura escrita.
 Se os textos forem iguais, informa que nenhuma alteração é necessária.
 A abertura de processo segue os efeitos já documentados da leitura Web.
 
-A flag `--confirmar` sempre recusa com saída 1 e
-`EscritaAindaNaoValidada`, inclusive no caso de texto igual, antes de
-abrir a sessão. Não há POST de alteração, retry ou promessa de escrita.
+A flag `--confirmar` recusa qualquer origem diferente da bancada
+`https://sei.test/sei` antes da rede, com saída 1 e
+`EscritaAindaNaoValidada`. Não há promoção a treinamento ou produção.
+A confirmação exige cadastro público, sem hipótese legal. Na bancada,
+interessados (IDs lexicais, ordem e duplicatas) e observações preenchidas
+devem ser preservados quando não são o campo alvo. O corpo derivado usa
+CRLF no textarea; a transição SQLite altera somente a coluna alvo e
+conserva o texto bruto da observação nas alterações de especificação. Na
+alteração de observação, grava CRLF e relê LF; a bancada recusa alterações
+simultâneas dos dois campos.
+Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez e exige
+releitura do NUP, ID e igualdade do cadastro lido, exceto o campo solicitado.
+Resposta 302/200 ou perdida não prova efeito nem rollback; sem retry.
+Divergência ou falha de releitura sai 1 sem JSON de sucesso.
+Quando uma falha de resposta é reconciliada pela releitura,
+`reconciliado_por_leitura` é true. A prévia conserva false em
+`alterado` e `confirmado`.
 
 ## Saída JSON da prévia
 
@@ -35,6 +52,8 @@ abrir a sessão. Não há POST de alteração, retry ou promessa de escrita.
  "origem":"web","requisicoes":4}
 ```
 
+Para `--observacao`, as duas chaves específicas passam a ser `observacao_anterior` e `observacao_pedida`, ambas com LF. As demais chaves têm o mesmo significado.
+
 `requisicoes` é a contagem observada, não um número fixo. A saída
 textual distingue alteração necessária e no-op. Nenhuma URL assinada
 ou credencial é publicada.
@@ -44,6 +63,7 @@ ou credencial é publicada.
 Os [cards da operação](../evidencias/processo-alterar.md) são evidência
 de demonstração do Todos, não de escrita do IES. A preparação do corpo
 é hipótese; não foi comprovada a semântica dos rótulos do JavaScript
-original (NBSP e espaços). A confirmação fica para outra fatia, com
-replay original aplicável, confronto independente de IDs e multiplicidade,
-POST único e releitura do cadastro. Live NOT_RUN.
+original (NBSP e espaços). A confirmação sintética não equivale a replay do POST original.
+A: tela/rota catalogadas; B: corpo inferido; C: transição hipotética
+SQLite. Replay do POST original e live NOT_RUN. Replays de outras
+operações não comprovam esta transição.

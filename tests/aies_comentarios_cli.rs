@@ -33,7 +33,9 @@ enum Modo {
     Parcial,
     Desconhecida,
     Previa,
+    PreviaVazia,
     Confirmar,
+    ConfirmarVazia,
     NaoConfirmado,
 }
 
@@ -139,6 +141,7 @@ fn estado(modo: Modo) -> (Connection, Instalacao) {
     )
     .unwrap();
     if !matches!(modo, Modo::Desconhecida) {
+        let vazia = matches!(modo, Modo::PreviaVazia | Modo::ConfirmarVazia);
         comentarios::guardar(
             &mut banco,
             &origem,
@@ -146,16 +149,26 @@ fn estado(modo: Modo) -> (Connection, Instalacao) {
             "10",
             &Observacao {
                 visao: Visao::Processo,
-                total_declarado: if matches!(modo, Modo::Parcial) { 2 } else { 1 },
-                itens: vec![Comentario {
-                    id: "42".into(),
-                    data_hora: "10/11/2026 08:00".into(),
-                    unidade: "TESTE".into(),
-                    usuario: "operador".into(),
-                    texto: "Comentário sintético & conferido".into(),
-                    protocolo: None,
-                    tipo: None,
-                }],
+                total_declarado: if vazia {
+                    0
+                } else if matches!(modo, Modo::Parcial) {
+                    2
+                } else {
+                    1
+                },
+                itens: if vazia {
+                    vec![]
+                } else {
+                    vec![Comentario {
+                        id: "42".into(),
+                        data_hora: "10/11/2026 08:00".into(),
+                        unidade: "TESTE".into(),
+                        usuario: "operador".into(),
+                        texto: "Comentário sintético & conferido".into(),
+                        protocolo: None,
+                        tipo: None,
+                    }]
+                },
             },
         )
         .unwrap();
@@ -264,7 +277,14 @@ fn executar(modo: Modo) {
             .output()
             .unwrap()
     };
-    let comando: &[&str] = if matches!(modo, Modo::Previa | Modo::Confirmar | Modo::NaoConfirmado) {
+    let comando: &[&str] = if matches!(
+        modo,
+        Modo::Previa
+            | Modo::PreviaVazia
+            | Modo::Confirmar
+            | Modo::ConfirmarVazia
+            | Modo::NaoConfirmado
+    ) {
         &[
             "--json",
             "processo",
@@ -285,15 +305,21 @@ fn executar(modo: Modo) {
         " Comentário novo ",
         "--confirmar",
     ];
-    let saida: Output = if matches!(modo, Modo::Confirmar | Modo::NaoConfirmado) {
+    let saida: Output = if matches!(
+        modo,
+        Modo::Confirmar | Modo::ConfirmarVazia | Modo::NaoConfirmado
+    ) {
         chamar(&comando_confirmado)
     } else {
         chamar(comando)
     };
     // A segunda invocação confere o estado SQLite após a operação,
     // sem confiar apenas no resultado declarado pela primeira CLI.
-    let posterior = matches!(modo, Modo::Previa | Modo::Confirmar | Modo::NaoConfirmado)
-        .then(|| chamar(&["--json", "processo", "comentarios", NUP]));
+    let posterior = matches!(
+        modo,
+        Modo::Previa | Modo::Confirmar | Modo::ConfirmarVazia | Modo::NaoConfirmado
+    )
+    .then(|| chamar(&["--json", "processo", "comentarios", NUP]));
     stop.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     servidor.join().unwrap();
@@ -309,6 +335,12 @@ fn verificar_posterior(modo: Modo, posterior: Option<Output>) {
     assert_eq!(posterior.status.code(), Some(0));
     let foto: serde_json::Value = serde_json::from_slice(&posterior.stdout).unwrap();
     assert_eq!(foto["lista_completa"], true);
+    if matches!(modo, Modo::ConfirmarVazia) {
+        assert_eq!(foto["total"], 1);
+        assert_eq!(foto["comentarios"].as_array().unwrap().len(), 1);
+        assert_eq!(foto["comentarios"][0]["texto"], " Comentário novo ");
+        return;
+    }
     let total = if matches!(modo, Modo::Confirmar | Modo::NaoConfirmado) {
         2
     } else {
@@ -332,7 +364,11 @@ fn verificar(modo: Modo, saida: &Output, eventos: &[String]) {
         Modo::Parcial => Some("Leitura"),
         Modo::Desconhecida => Some("ComentariosNaoOferecidos"),
         Modo::NaoConfirmado => Some("NaoConfirmado"),
-        Modo::Completa | Modo::Previa | Modo::Confirmar => None,
+        Modo::Completa
+        | Modo::Previa
+        | Modo::PreviaVazia
+        | Modo::Confirmar
+        | Modo::ConfirmarVazia => None,
     };
     if let Some(erro) = erro_esperado {
         // Lista incompleta ou desconhecida não vira vazia nem completa:
@@ -347,11 +383,15 @@ fn verificar(modo: Modo, saida: &Output, eventos: &[String]) {
             String::from_utf8_lossy(&saida.stderr)
         );
         let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
-        if matches!(modo, Modo::Previa | Modo::Confirmar) {
+        if matches!(
+            modo,
+            Modo::Previa | Modo::PreviaVazia | Modo::Confirmar | Modo::ConfirmarVazia
+        ) {
+            let confirmado = matches!(modo, Modo::Confirmar | Modo::ConfirmarVazia);
             assert_eq!(json["nup"], NUP);
             assert_eq!(json["texto"], " Comentário novo ");
-            assert_eq!(json["confirmado"], matches!(modo, Modo::Confirmar));
-            assert_eq!(json["alterado"], matches!(modo, Modo::Confirmar));
+            assert_eq!(json["confirmado"], confirmado);
+            assert_eq!(json["alterado"], confirmado);
         } else {
             assert_eq!(json["nup"], NUP);
             assert_eq!(json["total"], 1);
@@ -372,7 +412,10 @@ fn verificar(modo: Modo, saida: &Output, eventos: &[String]) {
         .count();
     assert_eq!(
         posts,
-        usize::from(matches!(modo, Modo::Confirmar | Modo::NaoConfirmado)),
+        usize::from(matches!(
+            modo,
+            Modo::Confirmar | Modo::ConfirmarVazia | Modo::NaoConfirmado
+        )),
         "um único POST somente na confirmação: {eventos:?}"
     );
     assert!(
@@ -381,7 +424,14 @@ fn verificar(modo: Modo, saida: &Output, eventos: &[String]) {
             .all(|e| e.starts_with("GET ") || e == "POST comentario_cadastrar"),
         "transição inesperada: {eventos:?}"
     );
-    if matches!(modo, Modo::Previa | Modo::Confirmar | Modo::NaoConfirmado) {
+    if matches!(
+        modo,
+        Modo::Previa
+            | Modo::PreviaVazia
+            | Modo::Confirmar
+            | Modo::ConfirmarVazia
+            | Modo::NaoConfirmado
+    ) {
         assert!(eventos.iter().any(|e| e == "GET comentario_cadastrar"));
     }
     let listagens = eventos
@@ -392,9 +442,9 @@ fn verificar(modo: Modo, saida: &Output, eventos: &[String]) {
         listagens,
         match modo {
             Modo::Desconhecida => 0,
+            Modo::PreviaVazia | Modo::Completa | Modo::Parcial => 1,
             Modo::Previa => 2,
-            Modo::Confirmar | Modo::NaoConfirmado => 3,
-            Modo::Completa | Modo::Parcial => 1,
+            Modo::Confirmar | Modo::ConfirmarVazia | Modo::NaoConfirmado => 3,
         },
         "a segunda CLI relê os comentários após a prévia"
     );
@@ -419,8 +469,18 @@ fn bdd_257_02_previa_observa_formulario_sem_post() {
 }
 
 #[test]
+fn bdd_257_02_previa_em_processo_sem_comentarios_segue_302_para_cadastro() {
+    executar(Modo::PreviaVazia);
+}
+
+#[test]
 fn bdd_257_02_confirmacao_post_unico_e_releitura_independente() {
     executar(Modo::Confirmar);
+}
+
+#[test]
+fn bdd_257_02_confirmacao_do_primeiro_comentario_em_lista_vazia() {
+    executar(Modo::ConfirmarVazia);
 }
 
 #[test]
