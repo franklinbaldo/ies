@@ -104,6 +104,7 @@ fn download_sintetico_publica_bytes_e_recusa_respostas_divergentes() {
             formato,
             &destino,
             limite,
+            &[],
         )
         .unwrap();
         assert_eq!(fs::read(&destino).unwrap(), bytes);
@@ -114,7 +115,8 @@ fn download_sintetico_publica_bytes_e_recusa_respostas_divergentes() {
                 resposta(200, mime, bytes.len(), bytes),
                 formato,
                 &destino,
-                limite
+                limite,
+                &[],
             )
             .is_err()
         );
@@ -133,7 +135,8 @@ fn download_sintetico_publica_bytes_e_recusa_respostas_divergentes() {
                 resposta(status, mime, tamanho, bytes),
                 Formato::Pdf,
                 &destino,
-                LimiteDoAnexo::novo(maximo).unwrap()
+                LimiteDoAnexo::novo(maximo).unwrap(),
+                &[],
             )
             .is_err()
         );
