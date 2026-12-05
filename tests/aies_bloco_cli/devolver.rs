@@ -70,19 +70,18 @@ const GERADORA: &str = "geradora";
 const OUTRA: &str = "outra";
 const NUMERO: &str = "2195";
 
-pub(super) fn preparar_multiunidade(
-    banco: &mut Connection,
-    instalacao: &Instalacao,
-    ultimo: bool,
-) {
+pub(super) fn preparar_multiunidade(banco: &mut Connection, instalacao: &Instalacao, ultimo: bool) {
     banco.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-    banco.execute(
-        "UPDATE sim_bloco_linha SET estado='Recebido'
+    banco
+        .execute(
+            "UPDATE sim_bloco_linha SET estado='Recebido'
          WHERE (origem,cenario,tipo,numero)=(?1,?2,'assinatura',?3)",
-        rusqlite::params![ORIGEM, CENARIO, NUMERO],
-    ).unwrap();
+            rusqlite::params![ORIGEM, CENARIO, NUMERO],
+        )
+        .unwrap();
     let detalhe = bloco_detalhe::ler(banco, instalacao, CENARIO, Tipo::Assinatura, NUMERO)
-        .unwrap().unwrap();
+        .unwrap()
+        .unwrap();
     for (cenario, unidade, estado) in [
         (GERADORA, "GERADORA", "Disponibilizado"),
         (OUTRA, "OUTRA", "Recebido"),
@@ -96,7 +95,8 @@ pub(super) fn preparar_multiunidade(
                 recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
                 gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
             },
-        ).unwrap();
+        )
+        .unwrap();
         blocos::guardar(
             banco,
             instalacao,
@@ -111,22 +111,29 @@ pub(super) fn preparar_multiunidade(
                     descricao: "Despachos de teste".into(),
                 }],
             },
-        ).unwrap();
+        )
+        .unwrap();
         bloco_detalhe::guardar(banco, instalacao, cenario, &detalhe).unwrap();
     }
-    banco.execute(
-        "INSERT INTO sim_bloco_cadastro_sintetico VALUES(?1,?2,'assinatura',?3,'1')",
-        rusqlite::params![ORIGEM, GERADORA, NUMERO],
-    ).unwrap();
-    banco.execute(
-        "INSERT INTO sim_bloco_geradora_sintetica VALUES(?1,?2,'assinatura',?3,'GERADORA')",
-        rusqlite::params![ORIGEM, GERADORA, NUMERO],
-    ).unwrap();
+    banco
+        .execute(
+            "INSERT INTO sim_bloco_cadastro_sintetico VALUES(?1,?2,'assinatura',?3,'1')",
+            rusqlite::params![ORIGEM, GERADORA, NUMERO],
+        )
+        .unwrap();
+    banco
+        .execute(
+            "INSERT INTO sim_bloco_geradora_sintetica VALUES(?1,?2,'assinatura',?3,'GERADORA')",
+            rusqlite::params![ORIGEM, GERADORA, NUMERO],
+        )
+        .unwrap();
     for (pos, id, receptor, unidade) in [(0, "10", CENARIO, "TESTE"), (1, "20", OUTRA, "OUTRA")] {
-        banco.execute(
-            "INSERT INTO sim_bloco_destino_sintetico VALUES(?1,?2,'assinatura',?3,?4,?5,?6)",
-            rusqlite::params![ORIGEM, GERADORA, NUMERO, pos, id, unidade],
-        ).unwrap();
+        banco
+            .execute(
+                "INSERT INTO sim_bloco_destino_sintetico VALUES(?1,?2,'assinatura',?3,?4,?5,?6)",
+                rusqlite::params![ORIGEM, GERADORA, NUMERO, pos, id, unidade],
+            )
+            .unwrap();
         banco.execute(
             "INSERT INTO sim_bloco_vinculo_sintetico(origem,gerador,receptor,tipo,numero,destino)
              VALUES(?1,?2,?3,'assinatura',?4,?5)",
@@ -138,28 +145,37 @@ pub(super) fn preparar_multiunidade(
     }
 }
 
-pub(super) fn conferir_multiunidade(
-    banco: &Connection,
-    instalacao: &Instalacao,
-    ultimo: bool,
-) {
-    let lista = |cenario| blocos::ler(banco, instalacao, cenario, Tipo::Assinatura)
-        .unwrap().unwrap();
-    let detalhe = |cenario| bloco_detalhe::ler(banco, instalacao, cenario, Tipo::Assinatura, NUMERO)
-        .unwrap();
+pub(super) fn conferir_multiunidade(banco: &Connection, instalacao: &Instalacao, ultimo: bool) {
+    let lista = |cenario| {
+        blocos::ler(banco, instalacao, cenario, Tipo::Assinatura)
+            .unwrap()
+            .unwrap()
+    };
+    let detalhe =
+        |cenario| bloco_detalhe::ler(banco, instalacao, cenario, Tipo::Assinatura, NUMERO).unwrap();
     let receptora = lista(CENARIO);
     assert_eq!(receptora.total, 1);
     assert_eq!(receptora.faixa, Some((1, 1)));
-    assert_eq!(receptora.linhas, vec![LinhaBloco {
-        numero: "2196".into(),
-        estado: "Disponibilizado".into(),
-        descricao: "Assinaturas pendentes".into(),
-    }]);
+    assert_eq!(
+        receptora.linhas,
+        vec![LinhaBloco {
+            numero: "2196".into(),
+            estado: "Disponibilizado".into(),
+            descricao: "Assinaturas pendentes".into(),
+        }]
+    );
     assert_eq!(detalhe(CENARIO), None);
     let geradora = lista(GERADORA);
     assert_eq!(geradora.total, 1);
     assert_eq!(geradora.linhas[0].numero, NUMERO);
-    assert_eq!(geradora.linhas[0].estado, if ultimo { "Retornado" } else { "Disponibilizado" });
+    assert_eq!(
+        geradora.linhas[0].estado,
+        if ultimo {
+            "Retornado"
+        } else {
+            "Disponibilizado"
+        }
+    );
     let membros = detalhe(GERADORA).unwrap();
     assert_eq!(membros.total, 2);
     assert_eq!(membros.itens[0].documento.as_deref(), Some("100001"));
@@ -172,15 +188,21 @@ pub(super) fn conferir_multiunidade(
         assert_eq!(lista(OUTRA).linhas[0].estado, "Recebido");
         assert_eq!(detalhe(OUTRA), Some(membros));
     }
-    let retornados: i64 = banco.query_row(
-        "SELECT count(*) FROM sim_bloco_vinculo_sintetico WHERE retornado=1",
-        [], |r| r.get(0),
-    ).unwrap();
+    let retornados: i64 = banco
+        .query_row(
+            "SELECT count(*) FROM sim_bloco_vinculo_sintetico WHERE retornado=1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
     assert_eq!(retornados, if ultimo { 2 } else { 1 });
-    let reserva: i64 = banco.query_row(
-        "SELECT count(*) FROM sim_bloco_numero_retirado
+    let reserva: i64 = banco
+        .query_row(
+            "SELECT count(*) FROM sim_bloco_numero_retirado
          WHERE (origem,cenario,tipo,numero)=(?1,?2,'assinatura',?3)",
-        rusqlite::params![ORIGEM, CENARIO, NUMERO], |r| r.get(0),
-    ).unwrap();
+            rusqlite::params![ORIGEM, CENARIO, NUMERO],
+            |r| r.get(0),
+        )
+        .unwrap();
     assert_eq!(reserva, 1);
 }

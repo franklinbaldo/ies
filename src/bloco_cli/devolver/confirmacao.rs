@@ -65,7 +65,8 @@ pub(super) fn derivar(
     Ok(s)
 }
 
-const AVISO: &str = "Devolução não confirmada; a escrita pode ter ocorrido. Consulte o bloco antes de repetir";
+const AVISO: &str =
+    "Devolução não confirmada; a escrita pode ter ocorrido. Consulte o bloco antes de repetir";
 
 fn efeito_incerto() -> anyhow::Error {
     anyhow::Error::new(FalhaLeitura::NaoConfirmado).context(AVISO)

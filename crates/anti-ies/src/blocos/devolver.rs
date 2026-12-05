@@ -79,8 +79,10 @@ pub(crate) fn responder(
     let Ok(tx) = Transaction::new_unchecked(banco, TransactionBehavior::Deferred) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
-    if !matches!(blocos::devolucao_oferecida(&tx, instalacao, cenario, numero), Ok(true))
-        || tx.commit().is_err()
+    if !matches!(
+        blocos::devolucao_oferecida(&tx, instalacao, cenario, numero),
+        Ok(true)
+    ) || tx.commit().is_err()
     {
         return Resposta::nova(Estado::DadosInsuficientes);
     }
@@ -101,6 +103,9 @@ mod tests {
         assert_eq!(numero_da_consulta(&(alvo + "&id_bloco=7"), true), None);
         assert!(pedido("hdnIdBloco=007&sbmDevolverBloco=Devolver", "007"));
         assert!(!pedido("hdnIdBloco=7&sbmDevolverBloco=Devolver", "007"));
-        assert!(!pedido("hdnIdBloco=007&sbmDevolverBloco=Devolver&x=1", "007"));
+        assert!(!pedido(
+            "hdnIdBloco=007&sbmDevolverBloco=Devolver&x=1",
+            "007"
+        ));
     }
 }

@@ -73,9 +73,10 @@ fn projetar(
         return Err(ErroDevolucao::OfertaDeDevolucaoAusenteOuAmbigua);
     }
     let esperado = format!("acaoRetornarBloco('{numero}');");
-    let mut ofertas = linha
-        .elementos("a")
-        .filter(|a| a.atributo("onclick").is_some_and(|v| v.contains("acaoRetornarBloco")));
+    let mut ofertas = linha.elementos("a").filter(|a| {
+        a.atributo("onclick")
+            .is_some_and(|v| v.contains("acaoRetornarBloco"))
+    });
     let oferta = ofertas
         .next()
         .ok_or(ErroDevolucao::OfertaDeDevolucaoAusenteOuAmbigua)?;

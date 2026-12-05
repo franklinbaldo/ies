@@ -60,8 +60,8 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
     let detalhe = matches!(cenario, Cenario::Detalhe);
     let previa = cenario.previa();
     let devolver_gravar = cenario.devolver_gravar();
-    let completa = matches!(cenario, Cenario::ListaCompleta | Cenario::Confirmar)
-        || devolver_gravar;
+    let completa =
+        matches!(cenario, Cenario::ListaCompleta | Cenario::Confirmar) || devolver_gravar;
     let confirmar = matches!(
         cenario,
         Cenario::Confirmar | Cenario::RecusarParcial | Cenario::DevolverSemVinculo
@@ -106,14 +106,23 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
             },
         )
         .unwrap();
-        registrar_blocos(&mut banco, &instalacao, interno, detalhe || devolver_gravar, completa);
+        registrar_blocos(
+            &mut banco,
+            &instalacao,
+            interno,
+            detalhe || devolver_gravar,
+            completa,
+        );
         if devolver_gravar {
             super::devolver::preparar_multiunidade(
                 &mut banco,
                 &instalacao,
                 matches!(cenario, Cenario::DevolverUltimo),
             );
-        } else if matches!(cenario, Cenario::DevolverPrevia | Cenario::DevolverSemVinculo) {
+        } else if matches!(
+            cenario,
+            Cenario::DevolverPrevia | Cenario::DevolverSemVinculo
+        ) {
             assert_eq!(
                 banco.execute(
                     "UPDATE sim_bloco_linha SET estado='Recebido' WHERE origem=?1 AND cenario=?2 AND tipo='assinatura' AND numero='2195'",

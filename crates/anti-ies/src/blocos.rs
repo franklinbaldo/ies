@@ -227,7 +227,10 @@ pub(crate) fn responder(
                     if numero_pagina == 1 {
                         if linha.estado == "Recebido" {
                             match blocos::devolucao_oferecida(
-                                &tx, instalacao, cenario, &linha.numero,
+                                &tx,
+                                instalacao,
+                                cenario,
+                                &linha.numero,
                             ) {
                                 Ok(true) => devolviveis.push(linha.numero.clone()),
                                 Ok(false) => {}
