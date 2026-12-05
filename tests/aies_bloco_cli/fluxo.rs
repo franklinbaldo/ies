@@ -131,6 +131,11 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
                 1
             );
         }
+        let membros_antes = devolver_gravar.then(|| {
+            super::bloco_detalhe::ler(&banco, &instalacao, CENARIO, super::Tipo::Assinatura, "2195")
+                .unwrap()
+                .unwrap()
+        });
         let antes = banco.total_changes();
         for _ in 0..esperados {
             let mut fluxo = aceitar(&servidor);
@@ -141,6 +146,7 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
                 &banco,
                 &instalacao,
                 matches!(cenario, Cenario::DevolverUltimo),
+                membros_antes.as_ref().unwrap(),
             );
         } else if gravar {
             criar::conferir_sqlite(&banco);

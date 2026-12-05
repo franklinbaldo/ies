@@ -145,7 +145,12 @@ pub(super) fn preparar_multiunidade(banco: &mut Connection, instalacao: &Instala
     }
 }
 
-pub(super) fn conferir_multiunidade(banco: &Connection, instalacao: &Instalacao, ultimo: bool) {
+pub(super) fn conferir_multiunidade(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    ultimo: bool,
+    membros_antes: &super::Detalhe,
+) {
     let lista = |cenario| {
         blocos::ler(banco, instalacao, cenario, Tipo::Assinatura)
             .unwrap()
@@ -176,17 +181,13 @@ pub(super) fn conferir_multiunidade(banco: &Connection, instalacao: &Instalacao,
             "Disponibilizado"
         }
     );
-    let membros = detalhe(GERADORA).unwrap();
-    assert_eq!(membros.total, 2);
-    assert_eq!(membros.itens[0].documento.as_deref(), Some("100001"));
-    assert_eq!(membros.itens[0].anotacoes, "Revisão inicial");
-    assert_eq!(membros.itens[1].documento.as_deref(), Some("100002"));
+    assert_eq!(detalhe(GERADORA).as_ref(), Some(membros_antes));
     if ultimo {
         assert_eq!(lista(OUTRA).total, 0);
         assert_eq!(detalhe(OUTRA), None);
     } else {
         assert_eq!(lista(OUTRA).linhas[0].estado, "Recebido");
-        assert_eq!(detalhe(OUTRA), Some(membros));
+        assert_eq!(detalhe(OUTRA).as_ref(), Some(membros_antes));
     }
     let retornados: i64 = banco
         .query_row(
