@@ -54,11 +54,7 @@ pub(super) fn humano_com_grupo(feito: &ProcessoEnviado, grupo: Option<&str>) -> 
                 "Depois de enviar: {}",
                 refs(&feito.depois_esperado())
             ));
-            linhas.push(if grupo.is_some() {
-                "Para enviar em treinamento, repita com --confirmar".to_owned()
-            } else {
-                "Para enviar, repita com --confirmar".to_owned()
-            });
+            linhas.push("Para enviar, repita com --confirmar".to_owned());
         }
         DesfechoDoEnvio::Enviado {
             depois,

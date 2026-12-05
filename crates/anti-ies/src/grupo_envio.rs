@@ -158,7 +158,7 @@ fn confirmar(banco: &Connection, escopo: Escopo<'_>, corpo: &str) -> Resposta {
         &pedido.membros,
     ) {
         Ok(id) => Resposta::redirecionar(format!(
-            "controlador.php?acao=grupo_unidade_listar&id_grupo={id}"
+            "controlador.php?acao=grupo_unidade_listar&id_grupo={id}#ID-{id}"
         )),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
@@ -291,7 +291,7 @@ mod tests {
         assert_eq!(criado.estado, Estado::Redirecionamento);
         assert_eq!(
             criado.localizacao.as_deref(),
-            Some("controlador.php?acao=grupo_unidade_listar&id_grupo=1")
+            Some("controlador.php?acao=grupo_unidade_listar&id_grupo=1#ID-1")
         );
         let (grupo, membros) = grupos_envio::obter(&banco, escopo, "1").unwrap().unwrap();
         assert_eq!(grupo.nome, "Grupo");
