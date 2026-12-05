@@ -126,7 +126,7 @@ pub fn confirmar(
     if linha.estado != "Gerado" {
         return Ok(false);
     }
-    linha.estado = "Disponibilizado".to_owned();
+    "Disponibilizado".clone_into(&mut linha.estado);
     let antes = total(&tx)?;
     let afetadas = tx.execute(
         "UPDATE sim_bloco_linha AS l SET estado='Disponibilizado'
