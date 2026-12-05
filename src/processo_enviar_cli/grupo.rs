@@ -1,13 +1,13 @@
-//! Prévia de grupo (#875): reutiliza a consulta de grupo e o envio plural.
-//! A confirmação continua indisponível; a união só é publicada após conferir
-//! cada identidade lexical do grupo contra os destinos resolvidos.
+//! Envio por grupo (#875): reutiliza a consulta de grupo e o envio plural.
+//! A confirmação exige treinamento antes da primeira consulta,
+//! mesmo para grupo de um único membro.
 use super::{resultado_envio, sigla_de_destino};
 use crate::Cli;
 use crate::grupo_envio_cli::{Grupo, Membro, obter_via};
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::Contador;
 use crate::processo_concluir_cli::com_sessao_referencias;
-use crate::processo_enviar::{Destino, PedidoDoEnvio, enviar_processo};
+use crate::processo_enviar::{PedidoDoEnvio, enviar_processo_com_membros};
 use crate::visao_do_controle::EnvioHttps;
 
 #[derive(Debug, thiserror::Error)]
@@ -16,7 +16,6 @@ pub(crate) enum ErroGrupoDaPrevia {
     IdDeGrupoInvalido,
     GrupoSemMembros,
     MembroSemSigla { id: String },
-    IdentidadeDoMembroDivergente { id: String },
 }
 
 pub(crate) fn id_de_grupo(id: &str) -> Result<String, ErroGrupoDaPrevia> {
@@ -46,30 +45,22 @@ fn siglas_do_grupo(grupo: &Grupo) -> Result<Vec<String>, ErroGrupoDaPrevia> {
     grupo.unidades.iter().map(sigla).collect()
 }
 
-fn conferir_membros(grupo: &Grupo, destinos: &[Destino]) -> Result<(), ErroGrupoDaPrevia> {
-    for membro in &grupo.unidades {
-        let sigla = sigla(membro)?;
-        if !destinos
-            .iter()
-            .any(|d| d.id_unidade == membro.id && d.sigla.eq_ignore_ascii_case(&sigla))
-        {
-            return Err(ErroGrupoDaPrevia::IdentidadeDoMembroDivergente {
-                id: membro.id.clone(),
-            });
-        }
-    }
-    Ok(())
-}
-
-pub(super) fn prever(
+pub(super) fn executar(
     cli: &Cli,
     nup: &NumeroProcesso,
     id: &str,
     para: &[String],
     manter_aberto: bool,
     remover_anotacoes: bool,
+    confirmar: bool,
 ) -> anyhow::Result<()> {
     com_sessao_referencias(cli, |sessao, indice, referencias| {
+        if confirmar {
+            crate::origem_de_treinamento::exigir(
+                crate::origem_de_treinamento::Escrita::ProcessoEnviarGrupo,
+                sessao.origem,
+            )?;
+        }
         let mut https = EnvioHttps;
         let mut rede = Contador::novo(&mut https);
         let (unidade, grupo) = obter_via(referencias, cli.unidade.as_deref(), id, &mut rede)?;
@@ -81,6 +72,12 @@ pub(super) fn prever(
             .split_first()
             .ok_or(ErroGrupoDaPrevia::GrupoSemMembros)?;
         let outros: Vec<_> = outros.iter().map(String::as_str).collect();
+        let membros: Vec<_> = grupo
+            .unidades
+            .iter()
+            .zip(&siglas)
+            .map(|(membro, sigla)| (membro.id.as_str(), sigla.as_str()))
+            .collect();
         let pedido = PedidoDoEnvio {
             nup,
             unidade: Some(&unidade),
@@ -88,10 +85,9 @@ pub(super) fn prever(
             outros: &outros,
             manter_aberto,
             remover_anotacoes,
-            confirmar: false,
+            confirmar,
         };
-        let mut feito = enviar_processo(sessao, &pedido, indice, &mut rede)?;
-        conferir_membros(&grupo, &feito.destinos)?;
+        let mut feito = enviar_processo_com_membros(sessao, &pedido, indice, &mut rede, &membros)?;
         feito.requisicoes = rede.feitas();
         if cli.json {
             let mut valor = serde_json::to_value(resultado_envio(&feito))?;
@@ -114,6 +110,7 @@ pub(super) fn prever(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::processo_enviar::{Destino, conferir_membros};
 
     fn grupo(membros: &[(&str, &str)]) -> Grupo {
         Grupo {
@@ -143,13 +140,14 @@ mod tests {
         let g = grupo(&[("001", "X - Unidade"), ("002", "Y - Unidade")]);
         assert_eq!(id_de_grupo("004").unwrap(), "004");
         assert_eq!(siglas_do_grupo(&g).unwrap(), ["X", "Y"]);
-        assert!(conferir_membros(&g, &[destino("001", "x"), destino("002", "Y")]).is_ok());
+        let membros = [("001", "X"), ("002", "Y")];
+        assert!(conferir_membros(&membros, &[destino("001", "x"), destino("002", "Y")]).is_ok());
         for destinos in [
             vec![destino("1", "X"), destino("002", "Y")],
             vec![destino("002", "X"), destino("001", "Y")],
             vec![destino("001", "X")],
         ] {
-            assert!(conferir_membros(&g, &destinos).is_err());
+            assert!(conferir_membros(&membros, &destinos).is_err());
         }
     }
 

@@ -20,10 +20,12 @@ mod ciencia;
 mod ciencia_cli;
 mod ciencia_documento_cli;
 mod classe_link_processo;
+mod cli_bloco;
 mod cli_documento;
 mod cli_marcador;
 mod cli_processo;
 mod cli_unidade_aux;
+mod cli_unidade_tipos;
 mod cofre;
 mod colheita_do_controle;
 mod configuracao;
@@ -157,9 +159,11 @@ mod wizard_cli;
 use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
 
+pub(crate) use cli_bloco::{Bloco, BlocoAcao};
 pub(crate) use cli_documento::DocumentoAcao;
 use cli_marcador::{MarcadorAcao, MarcadorArgs};
 pub(crate) use cli_processo::{Processo, ProcessoAcao};
+pub(crate) use cli_unidade_tipos::{ListaDaUnidade, Unidade, UnidadeAcao};
 
 pub(crate) const MAX_HTML_BYTES: usize = 8_000_000;
 
@@ -247,48 +251,6 @@ struct Documento {
 }
 
 #[derive(Debug, Args)]
-struct Bloco {
-    /// Número de bloco de assinatura a detalhar; sem número, usar listar
-    numero: Option<u64>,
-    #[command(subcommand)]
-    acao: Option<BlocoAcao>,
-}
-#[derive(Debug, Subcommand)]
-enum BlocoAcao {
-    /// Cria bloco de assinatura; sem --confirmar, só prévia
-    Criar {
-        #[arg(long, value_parser = clap::builder::NonEmptyStringValueParser::new())]
-        descricao: String,
-        #[arg(long)]
-        confirmar: bool,
-    },
-    /// Lista blocos da unidade na página atualmente observada
-    Listar {
-        /// Tipo de bloco oferecido pelo menu Web
-        #[arg(long, value_enum, default_value = "assinatura")]
-        tipo: bloco::TipoBloco,
-        /// Página 1: validação da página atual; páginas adicionais em desenvolvimento
-        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
-        pagina: Option<u32>,
-    },
-    /// Inclui documento (bloco de assinatura) ou processo (interno/reunião) em bloco; sem --confirmar, só prévia
-    #[command(group(clap::ArgGroup::new("alvo").required(true).args(["documento", "processo"])))]
-    Incluir {
-        /// Número do bloco publicado pela lista da unidade
-        bloco: u64,
-        /// Número SEI do documento (bloco de assinatura)
-        #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
-        documento: Option<crate::documento::NumeroDocumento>,
-        /// NUP do processo (bloco interno ou de reunião)
-        #[arg(long)]
-        processo: Option<String>,
-        /// Executa a inclusão (sem isso, só prévia)
-        #[arg(long)]
-        confirmar: bool,
-    },
-}
-
-#[derive(Debug, Args)]
 struct Indice {
     #[command(subcommand)]
     acao: Option<IndiceAcao>,
@@ -298,95 +260,6 @@ struct Indice {
 enum IndiceAcao {
     /// Mostra o caminho configurado do SQLite; não abre o banco
     Caminho,
-}
-
-#[derive(Debug, Args)]
-struct Unidade {
-    #[command(subcommand)]
-    acao: Option<UnidadeAcao>,
-}
-
-#[derive(Debug, Subcommand)]
-enum UnidadeAcao {
-    /// Lista as unidades já guardadas no índice local, sem rede
-    Listar {
-        /// Recolhe uma lista nova pela lupa (ainda não disponível nesta fatia)
-        #[arg(long)]
-        atualizar: bool,
-    },
-    /// Pesquisa no índice local por sigla ou descrição, sem rede
-    Pesquisar {
-        #[arg(value_parser = clap::builder::NonEmptyStringValueParser::new())]
-        termo: String,
-    },
-    /// Mostra a unidade ativa pelo rótulo publicado na página do Controle
-    Atual,
-    /// Lista os processos da unidade na visão detalhada, com colunas; a sessão fica na D
-    ListarProcessos {
-        /// Exporta a lista verificada para novo arquivo privado
-        #[arg(long)]
-        saida: Option<PathBuf>,
-        /// Pede a página N da visão detalhada (um POST que altera a página lembrada)
-        #[arg(
-            long,
-            value_name = "N",
-            value_parser = clap::value_parser!(u32).range(1..)
-        )]
-        pagina: Option<u32>,
-    },
-    /// Mostra as 12 opções do Nível de detalhe; com --definir, prévia da escrita
-    Colunas {
-        /// Colunas a deixar marcadas: `todas` (as publicadas) ou chaves separadas por vírgula; sem --confirmar, só prévia
-        #[arg(
-            long,
-            value_name = "todas|LISTA",
-            value_parser = nivel_de_detalhe::AlvoDasColunas::interpretar
-        )]
-        definir: Option<nivel_de_detalhe::AlvoDasColunas>,
-        /// Salva a configuração pedida (um POST) e confere por leitura
-        #[arg(long, requires = "definir")]
-        confirmar: bool,
-    },
-    /// Troca a unidade ativa da sessão; vale para toda a sessão da conta (todos os agentes que a usam). Sem --confirmar, só prévia
-    Trocar {
-        /// Sigla como a tela Trocar Unidade a mostra (byte a byte)
-        #[arg(value_parser = unidade_trocar_cli::sigla_da_troca)]
-        sigla: String,
-        /// Envia a troca (um POST) e confere pelo Controle da unidade nova
-        #[arg(long)]
-        confirmar: bool,
-    },
-    /// Lista Recebidos da unidade: a página observada, com total e faixa
-    Recebidos(ListaDaUnidade),
-    /// Lista Gerados da unidade: a página observada, com total e faixa
-    Gerados(ListaDaUnidade),
-    /// Consulta o acervo histórico da unidade ao final da data informada
-    Acervo {
-        /// Data civil AAAA-MM-DD
-        #[arg(long, value_name = "AAAA-MM-DD", value_parser = cli_unidade_aux::data_do_acervo)]
-        em: unidade_retornos::DataCivil,
-    },
-    /// Lista os retornos programados da unidade na tela Web do SEI
-    Retornos {
-        /// Mes AAAA-MM (ausente: mes marcado como hoje pelo SEI)
-        #[arg(long, value_name = "AAAA-MM", value_parser = unidade_retornos_web::mes_da_cli)]
-        mes: Option<unidade_retornos::MesAno>,
-    },
-}
-
-/// Opções de uma lista independente da caixa (Recebidos ou Gerados).
-#[derive(Debug, Args)]
-struct ListaDaUnidade {
-    /// Exporta a lista verificada para novo arquivo privado
-    #[arg(long)]
-    saida: Option<PathBuf>,
-    /// Pede a página N da lista: um POST que altera a página lembrada (na visão detalhada, troca para a resumida)
-    #[arg(
-        long,
-        value_name = "N",
-        value_parser = clap::value_parser!(u32).range(1..)
-    )]
-    pagina: Option<u32>,
 }
 
 #[derive(Debug, Args)]

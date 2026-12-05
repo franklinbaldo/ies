@@ -141,3 +141,39 @@ fn lista_ausente_apos_post_preserva_causa_sem_reenvio() {
     assert_eq!(restantes[0].id, "832");
     assert_eq!(segunda_cli.unwrap().status.code(), Some(0));
 }
+
+#[test]
+fn confirmar_retira_ultimo_acompanhamento_com_302_para_cadastro() {
+    let (saida, eventos, depois, segunda_cli) = executar_com(EstadoInicial::SomenteG, true);
+    assert_eq!(
+        saida.status.code(),
+        Some(0),
+        "stderr={} eventos={eventos:?}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let valor: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(valor["operacao"], "deixar");
+    assert_eq!(valor["grupo"], "G");
+    assert_eq!(valor["id_acompanhamento"], "831");
+    assert_eq!(valor["confirmado"], true);
+    assert_eq!(valor["alterado"], true);
+    assert_eq!(
+        eventos
+            .iter()
+            .filter(|evento| evento.as_str() == "POST acompanhamento_excluir")
+            .count(),
+        1
+    );
+    assert!(
+        eventos
+            .iter()
+            .any(|evento| evento.as_str() == "GET acompanhamento_cadastrar"),
+        "releitura do último item deve conferir o formulário de cadastro após 302: {eventos:?}"
+    );
+    assert_eq!(depois.unwrap().itens, Vec::new());
+    let segunda = segunda_cli.unwrap();
+    assert_eq!(segunda.status.code(), Some(0));
+    let relida: serde_json::Value = serde_json::from_slice(&segunda.stdout).unwrap();
+    assert_eq!(relida["ja_estava"], true);
+    assert_eq!(relida["alterado"], false);
+}

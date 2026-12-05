@@ -4,6 +4,15 @@ default_install_hook_types = ["pre-commit", "pre-push"]
 repo = "local"
 
 [[repos.hooks]]
+id = "versao-cassettes"
+name = "Versão nominal e cadeia SQL do banco descartável"
+entry = "python3 -I scripts/versao_cassettes.py"
+language = "system"
+pass_filenames = false
+always_run = true
+stages = ["pre-commit", "pre-push"]
+
+[[repos.hooks]]
 id = "tamanho"
 name = "Arquivos texto <= 20.000 bytes"
 entry = "cargo run --quiet --locked -p xtask --bin check_size"
@@ -76,6 +85,7 @@ stages = ["pre-push"]
 id = "testes"
 name = "Suite Rust"
 entry = "cargo test --locked --workspace --all-targets"
+verbose = true
 language = "system"
 pass_filenames = false
 always_run = true

@@ -58,6 +58,9 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies bloco listar [--tipo assinatura|interno|reuniao]` e `ies bloco N`
   (leitura Web por menu observado; contratos
   [listar](cli/bloco-listar.md) e [obter](cli/bloco-obter.md); #256).
+- `ies [--unidade ORIGEM] bloco alterar BLOCO --para DESTINO`
+  (prévia experimental de acréscimo de destino de bloco de assinatura, sem confirmação
+  nem alteração cadastral; [proposta e limites](../docs/proposta-bloco-destino-876.md), #876).
 - `ies bloco incluir BLOCO --processo NUP | --documento DOC [--confirmar]`
   (contrato unificado de inclusão em bloco interno/reunião ou assinatura,
   [bloco.incluir](cli/bloco-incluir.md), #381 e #343; ainda não implementado).
@@ -75,6 +78,21 @@ legado do Todos faz parte do contrato público por pressuposição.
   a sessão fica na D, sem restaurar; decisões do proprietário, 02/11/2026)
 - `ies unidade recebidos [--pagina N]` e `ies unidade gerados [--pagina N]`
   (uma lista; decisão do proprietário, 02/11/2026)
+- `ies unidade acervo --em AAAA-MM-DD [--saida ARQUIVO]` (acervo histórico
+  da unidade ativa; `--unidade` confere a identidade). Sem `--saida`, o JSON
+  contém unidade, data civil `DD/MM/AAAA`, origem, total_declarado,
+  linhas_observadas, nups_distintos, processos e requisicoes. Preserva
+  linhas repetidas; mês e ano da linha não são a data da fotografia.
+  A consulta e paginação podem alterar filtro/página da sessão; sem retry
+  de POST e sem promessa de snapshot transacional. A exportação só ocorre
+  após cobertura verificada, sem pedidos adicionais. Use `./acervo.json`
+  ou caminho com diretório existente; nome sem pai é recusado. Não cria
+  diretórios nem sobrescreve destino (inclusive link simbólico final);
+  modo 0600 no Unix, diretório escolhido sob responsabilidade da pessoa.
+  Com `--saida`, o arquivo recebe o objeto JSON integral mesmo sem `--json`;
+  o stdout JSON é apenas o recibo com `arquivo: gravado`, `bytes` e
+  `escopo: acervo_historico_verificado`. Erro de gravação ocorre após a leitura;
+  não implica ausência de requisições. Sem atestado de execução ao vivo.
 - `ies unidade colunas` (Nível de detalhe, só leitura) e
   `ies unidade colunas --definir todas|LISTA [--confirmar]` (escrita da
   preferência de colunas, com prévia, confirmação e verificação)
@@ -87,7 +105,7 @@ legado do Todos faz parte do contrato público por pressuposição.
   `ies processo retomar NUP [--confirmar]` ([contrato parcial](cli/processo-sobrestar.md):
   prévia Web; `--confirmar` com uma escrita e verificação por releitura, saída 1 se não confirmada)
 - `ies processo enviar NUP --para SIGLA [--manter-aberto] [--confirmar]`
-- `ies processo enviar NUP --grupo ID [--para SIGLA ...] [--manter-aberto]` (prévia; sem confirmação)
+- `ies processo enviar NUP --grupo ID [--para SIGLA ...] [--manter-aberto] [--confirmar]`
   ([contrato](cli/processo-enviar.md))
 - `ies processo ciente NUP [--confirmar]` (ciência Web: um GET mutador,
   releitura da árvore e da lista; [contrato](cli/processo-ciente.md); #271)
@@ -188,7 +206,7 @@ filtro lembrados ([contrato](cli/processo-buscar.md)).
 ## Replay de cassettes: fora da CLI pública
 
 Não há `ies replay`: o subcomando é erro de uso (saída 2). O binário de
-produção não lê cassettes nem liga `zip` e `sha1`. O replay do acervo
+produção não lê cassettes nem liga `sha1`; `zip` serve exclusivamente à validação de domínio da exportação seletiva. O replay do acervo
 público são os testes `#[ignore]` `*::acervo*` do crate, que passam as
 respostas gravadas pelos **mesmos leitores** dos comandos, offline; o
 [script `scripts/replay`](../scripts/replay) os lista (sem argumentos) e os

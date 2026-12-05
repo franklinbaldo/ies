@@ -1,4 +1,4 @@
--- 0044: hipótese sintética mínima dos grupos oferecidos no cadastro de
+-- 0048: hipótese sintética mínima dos grupos oferecidos no cadastro de
 -- Acompanhamento Especial, por unidade. A opção em branco ("null") do
 -- select não é linha desta tabela: o anti-IES sempre a publica.
 CREATE TABLE processo_acompanhamento_grupo (
@@ -10,4 +10,4 @@ CREATE TABLE processo_acompanhamento_grupo (
     PRIMARY KEY (origem, cenario, unidade, id_grupo),
     UNIQUE (origem, cenario, unidade, nome)
 ) STRICT;
-PRAGMA user_version = 44;
+PRAGMA user_version = 48;

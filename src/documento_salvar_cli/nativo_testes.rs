@@ -305,5 +305,75 @@ fn abrir_editor_exige_barra_e_consulta_sem_assinatura() {
     }
 }
 
+fn editor_classico(versao: u32, corpo: &str) -> Editor {
+    let html = format!(
+        "<form id='frmEditor' method='post'><input type='hidden' name='hdnVersao' value='{versao}'>\
+         <input type='hidden' name='hdnIgnorarNovaVersao' value='N'>\
+         <textarea name='txaEditor_12'>{corpo}</textarea></form>\
+         <script>CKEDITOR.replace('txaEditor_12', {{\"readOnly\":false}});</script>"
+    );
+    Editor {
+        url: "https://sei.exemplo.gov.br/sei/controlador.php?acao=editor_montar".into(),
+        html: HtmlServido::de_teste(&html),
+        codificacao: crate::formulario_web::CodificacaoDaTela::Utf8,
+    }
+}
+
+#[track_caller]
+fn exigir_causa(
+    resultado: Result<Resultado, ErroSalvarNoSei>,
+    esperada: impl Fn(&ErroEditorNativo) -> bool,
+) {
+    use std::error::Error as _;
+    let Err(erro) = resultado else {
+        panic!("a falha da releitura virou incerteza sem causa");
+    };
+    let causa = erro
+        .source()
+        .and_then(|causa| causa.downcast_ref::<ErroEditorNativo>());
+    assert!(causa.is_some_and(esperada), "{erro:?}");
+}
+
+// Hipótese sintética (#718): depois do aceite da versão 2, a releitura do
+// editor falha por transporte ou volta ilegível. A causa não pode virar a
+// mesma incerteza da divergência de conteúdo.
+#[test]
+fn releitura_apos_aceite_preserva_a_causa_da_falha() {
+    let anterior = Protocolo::ler(&editor_classico(1, "&lt;p&gt;Antes&lt;/p&gt;").html).unwrap();
+    let aceite = Some(VersaoDocumento::nova(2).unwrap());
+    let editado = "<p>Depois</p>";
+
+    let transporte = comprovar(&anterior, aceite, 2, editado, || {
+        Err(ErroEditorNativo::Tela(
+            FalhaTransporte::TipoDeConteudoNaoHtml,
+        ))
+    });
+    exigir_causa(transporte, |causa| {
+        matches!(
+            causa,
+            ErroEditorNativo::Tela(FalhaTransporte::TipoDeConteudoNaoHtml)
+        )
+    });
+
+    let ilegivel = comprovar(&anterior, aceite, 2, editado, || {
+        let mut editor = editor_classico(2, "");
+        editor.html = HtmlServido::de_teste("<html></html>");
+        Ok(editor)
+    });
+    exigir_causa(ilegivel, |causa| {
+        matches!(causa, ErroEditorNativo::EditorForaDaForma)
+    });
+
+    let divergente = comprovar(&anterior, aceite, 2, editado, || {
+        Ok(editor_classico(2, "&lt;p&gt;Outro&lt;/p&gt;"))
+    });
+    assert!(matches!(divergente, Ok(Resultado::Incerto)));
+
+    let confirmado = comprovar(&anterior, aceite, 2, editado, || {
+        Ok(editor_classico(2, "&lt;p&gt;Depois&lt;/p&gt;"))
+    });
+    assert!(matches!(confirmado, Ok(Resultado::Confirmado(2))));
+}
+
 #[path = "nativo_post_testes.rs"]
 mod post;

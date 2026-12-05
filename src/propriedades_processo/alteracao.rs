@@ -1,19 +1,23 @@
-//! Prévia da alteração exclusiva de especificação (#877).
-//! Capacidade experimental: nenhuma submissão cadastral é enviada.
-use super::tela::{ALTERAR_ESPECIFICACAO, pares_de_especificacao};
+//! Alteração de um campo cadastral (#877).
+//! Confirmação experimental restrita à bancada sintética.
+use super::tela::{ALTERAR_CADASTRO, normalizar_quebras, pares_de_alteracao};
 use super::{ErroPropriedades, FonteDasPropriedades, PropriedadesLidas, ler_propriedades};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::EnderecoRecusado;
 use crate::arvore_processo::{conferir_endereco_relativo, ler_link_das_propriedades};
-use crate::formulario_web::{ErroSubmissaoFormulario, TelaServida, derivar_submissao};
+use crate::formulario_web::{
+    ErroSubmissaoFormulario, SubmissaoDerivada, TelaServida, derivar_submissao,
+    enviar_submissao_via,
+};
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{
-    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever,
+    EnvioDoProcesso, ErroProcessoObter, Propriedades, SessaoDoProcesso, abrir_para_escrever,
+    obter_processo,
 };
-use crate::visao_do_controle::EnvioHttps;
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Domain, Processo, ProcessoAcao};
 use serde_json::json;
 
@@ -30,6 +34,42 @@ enum ErroAlterar {
     ActionForaDaInstalacao,
     ActionRecusada(#[from] EnderecoRecusado),
     EscritaAindaNaoValidada,
+    CadastroForaDoPerfilSintetico,
+    NaoConfirmadoPorDivergencia(Option<ErroSubmissaoFormulario>),
+    NaoConfirmadoPorFalhaDeLeitura {
+        envio: Option<ErroSubmissaoFormulario>,
+        leitura: Box<ErroProcessoObter>,
+    },
+}
+
+fn exigir_origem_sintetica(origem: &str) -> Result<(), ErroAlterar> {
+    if origem == "https://sei.test/sei" {
+        Ok(())
+    } else {
+        Err(ErroAlterar::EscritaAindaNaoValidada)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Campo {
+    Especificacao,
+    Observacao,
+}
+
+impl Campo {
+    fn anterior(self, cadastro: &PropriedadesLidas) -> String {
+        match self {
+            Self::Especificacao => cadastro.especificacao.clone(),
+            Self::Observacao => normalizar_quebras(&cadastro.observacoes),
+        }
+    }
+
+    fn atualizar(self, cadastro: &mut PropriedadesLidas, pedida: &str) {
+        match self {
+            Self::Especificacao => pedida.clone_into(&mut cadastro.especificacao),
+            Self::Observacao => pedida.clone_into(&mut cadastro.observacoes),
+        }
+    }
 }
 
 fn preparar(
@@ -37,35 +77,47 @@ fn preparar(
     tela: &TelaServida<'_>,
     nup: &str,
     id: &str,
+    campo: Campo,
     pedida: &str,
     unidade: Option<&str>,
-) -> Result<PropriedadesLidas, ErroAlterar> {
+) -> Result<(PropriedadesLidas, SubmissaoDerivada), ErroAlterar> {
     let antes = ler_propriedades(tela.html, nup, id, FonteDasPropriedades::Alterar)?;
-    let pares = pares_de_especificacao(tela.html, pedida)?;
+    let pares = match campo {
+        Campo::Especificacao => pares_de_alteracao(tela.html, pedida, None)?,
+        Campo::Observacao => pares_de_alteracao(tela.html, &antes.especificacao, Some(pedida))?,
+    };
     let refs: Vec<_> = pares.iter().map(|(n, v)| (*n, v.as_str())).collect();
-    let submissao = derivar_submissao(&ALTERAR_ESPECIFICACAO, instalacao, tela, unidade, &refs)?;
+    let submissao = derivar_submissao(&ALTERAR_CADASTRO, instalacao, tela, unidade, &refs)?;
     let action = submissao
         .url()
         .strip_prefix(&format!("{}/", instalacao.url_base()))
         .ok_or(ErroAlterar::ActionForaDaInstalacao)?;
     conferir_endereco_relativo(instalacao, action, AcaoDoSei::ProcedimentoAlterar, id)?;
-    Ok(antes)
+    Ok((antes, submissao))
 }
 
 struct Previa {
     id: String,
     anterior: String,
+    confirmado: bool,
+    alterado: bool,
+    reconciliado_por_leitura: bool,
     requisicoes: u8,
 }
 
 fn prever<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     numero: &NumeroProcesso,
-    pedida: &str,
+    alteracao: (Campo, &str),
+    confirmar: bool,
     unidade: Option<&str>,
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<Previa, ErroAlterar> {
+    let (campo, pedida) = alteracao;
+    if confirmar {
+        exigir_origem_sintetica(sessao.origem)?;
+    }
     let instalacao =
         Instalacao::interpretar(sessao.origem).ok_or(ErroAlterar::OrigemNaoAutorizada)?;
     let mut rede = Contador::novo(envio);
@@ -83,17 +135,62 @@ fn prever<V: EnvioDoProcesso>(
         html: &html,
         codificacao,
     };
-    let antes = preparar(
+    let (antes, submissao) = preparar(
         &instalacao,
         &tela,
         numero.as_str(),
         &id,
+        campo,
         pedida,
         aberto.unidade.as_deref(),
     )?;
+    let anterior = campo.anterior(&antes);
+    let necessaria = anterior != pedida;
+    let mut reconciliado_por_leitura = false;
+    if confirmar
+        && (antes.nivel_de_acesso != super::NivelDeAcesso::Publico
+            || antes.id_hipotese_legal.is_some())
+    {
+        return Err(ErroAlterar::CadastroForaDoPerfilSintetico);
+    }
+    if confirmar && necessaria {
+        let mut esperado = antes.clone();
+        campo.atualizar(&mut esperado, pedida);
+        // O retorno do POST é intermediário; não seguir Location nem repetir.
+        let mut tentou = false;
+        let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
+            tentou = true;
+            rede.post(submissao, cookie)
+        });
+        let falha = match resposta {
+            Err(erro) if !tentou => return Err(ErroAlterar::Formulario(erro)),
+            Err(erro) => Some(erro),
+            Ok(_) => None,
+        };
+        let mut requisicao = leitura(numero, unidade, true);
+        requisicao.propriedades = true;
+        let relido = match obter_processo(sessao, &requisicao, indice, &mut rede) {
+            Ok(relido) => relido,
+            Err(leitura) => {
+                return Err(ErroAlterar::NaoConfirmadoPorFalhaDeLeitura {
+                    envio: falha,
+                    leitura: Box::new(leitura),
+                });
+            }
+        };
+        if relido.arvore.processo.id != id
+            || !matches!(relido.propriedades, Propriedades::Lidas(lidas) if *lidas == esperado)
+        {
+            return Err(ErroAlterar::NaoConfirmadoPorDivergencia(falha));
+        }
+        reconciliado_por_leitura = falha.is_some();
+    }
     Ok(Previa {
         id,
-        anterior: antes.especificacao,
+        anterior,
+        confirmado: confirmar,
+        alterado: confirmar && necessaria,
+        reconciliado_por_leitura,
         requisicoes: rede.feitas(),
     })
 }
@@ -104,6 +201,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
             Some(ProcessoAcao::Alterar {
                 numero,
                 especificacao,
+                observacao,
                 confirmar,
             }),
         ..
@@ -111,45 +209,68 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
-    if *confirmar {
-        return Some(Err(ErroAlterar::EscritaAindaNaoValidada.into()));
-    }
+    let (campo, pedida, chave_anterior, chave_pedida, rotulo) = match (especificacao, observacao) {
+        (Some(texto), None) => (
+            Campo::Especificacao,
+            texto.clone(),
+            "especificacao_anterior",
+            "especificacao_pedida",
+            "especificação",
+        ),
+        (None, Some(texto)) => (
+            Campo::Observacao,
+            normalizar_quebras(texto),
+            "observacao_anterior",
+            "observacao_pedida",
+            "observação",
+        ),
+        _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
+    };
     Some(crate::processo_concluir_cli::com_sessao(
         cli,
         |sessao, indice| {
             let previa = prever(
                 sessao,
                 numero,
-                especificacao,
+                (campo, &pedida),
+                *confirmar,
                 cli.unidade.as_deref(),
                 indice,
                 &mut EnvioHttps,
             )?;
-            let necessaria = previa.anterior != *especificacao;
+            let necessaria = previa.anterior != pedida;
             if cli.json {
                 let mut valor = json!({
                     "numero": numero.as_str(),
                     "id_procedimento": previa.id,
-                    "especificacao_anterior": previa.anterior,
-                    "especificacao_pedida": especificacao,
+                    (chave_anterior): previa.anterior,
+                    (chave_pedida): pedida,
                     "alteracao_necessaria": necessaria,
-                    "alterado": false,
-                    "confirmado": false,
+                    "alterado": previa.alterado,
+                    "confirmado": previa.confirmado,
+                    "reconciliado_por_leitura": previa.reconciliado_por_leitura,
                     "origem": "web",
                     "requisicoes": previa.requisicoes,
                 });
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
+            } else if previa.alterado {
+                println!("Processo {}: {rotulo} alterada e relida.", numero.as_str());
+            } else if previa.confirmado {
+                println!(
+                    "Processo {}: {rotulo} já igual, confirmada sem escrita.",
+                    numero.as_str()
+                );
             } else if necessaria {
                 println!(
                     "Prévia de alteração no processo {}: {:?} → {:?}. Nenhuma escrita.",
                     numero.as_str(),
                     previa.anterior,
-                    especificacao
+                    pedida
                 );
             } else {
                 println!(
-                    "Processo {}: especificação já igual. Nenhuma escrita.",
+                    "Processo {}: {rotulo} já igual. Nenhuma escrita.",
                     numero.as_str()
                 );
             }
@@ -160,61 +281,4 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
 
 // A confirmação do alvo usa identidade do formulário e da action, não o texto.
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::formulario_web::tests::{instalacao, tela_iso};
-    use crate::propriedades_processo::tests_apoio::{link_das_propriedades, tela_das_propriedades};
-    use crate::tela_html::HtmlServido;
-
-    const NUP: &str = "00001.000001/2026-01";
-
-    fn preparar_html(html: &str) -> Result<PropriedadesLidas, ErroAlterar> {
-        let html = HtmlServido::de_teste(html);
-        let url = format!(
-            "https://sei.exemplo.gov.br/sei/{}",
-            link_das_propriedades(AcaoDoSei::ProcedimentoAlterar, "10")
-        );
-        preparar(
-            &instalacao(),
-            &tela_iso(&url, &html),
-            NUP,
-            "10",
-            "Nova",
-            None,
-        )
-    }
-
-    #[test]
-    fn previa_confere_identidade_e_action() {
-        let html = tela_das_propriedades(NUP, "10");
-        assert!(preparar_html(&html).is_ok());
-        let outra_action = html.replacen("id_procedimento=10&", "id_procedimento=11&", 1);
-        assert!(matches!(
-            preparar_html(&outra_action),
-            Err(ErroAlterar::ActionRecusada(
-                EnderecoRecusado::DeOutroProcesso
-            ))
-        ));
-        let outro = tela_das_propriedades(NUP, "11");
-        assert!(matches!(
-            preparar_html(&outro),
-            Err(ErroAlterar::Propriedades(
-                ErroPropriedades::IdDasPropriedadesDiferenteDoAberto
-            ))
-        ));
-    }
-
-    #[test]
-    fn previa_recusa_individual() {
-        let html = tela_das_propriedades(NUP, "10").replace(
-            "name=\"hdnSinIndividual\" value=\"N\"",
-            "name=\"hdnSinIndividual\" value=\"S\"",
-        );
-        assert!(matches!(
-            preparar_html(&html),
-            Err(ErroAlterar::Propriedades(
-                ErroPropriedades::CadastroIndividualNaoSuportado
-            ))
-        ));
-    }
-}
+mod tests;

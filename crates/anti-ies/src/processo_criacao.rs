@@ -7,6 +7,8 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+mod alteracao;
+
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
 
 /// Um cenario sem tipos observados nao anuncia criacao no menu.
@@ -153,10 +155,34 @@ fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: 
 fn propriedades_html(criado: &Criado) -> Resposta {
     let p = escapar(&criado.id_procedimento);
     let nup = escapar(&criado.nup);
-    let tipo_id = escapar(&criado.tipo.id);
-    let tipo = escapar(&criado.tipo.nome);
-    let assunto_id = escapar(&criado.tipo.id_assunto);
-    let assunto = escapar(&criado.tipo.assunto);
+    let tipo_id = escapar(&criado.id_tipo);
+    let tipo = escapar(&criado.tipo);
+    let mut assuntos = String::new();
+    for assunto in &criado.assuntos {
+        write!(
+            assuntos,
+            "<option value='{}'>{}</option>",
+            escapar(&assunto.id),
+            escapar(&assunto.rotulo)
+        )
+        .expect("formatação String");
+    }
+    let mut interessados = String::new();
+    for interessado in &criado.interessados {
+        write!(
+            interessados,
+            "<option value='{}'>{}</option>",
+            escapar(&interessado.id),
+            escapar(&interessado.nome)
+        )
+        .expect("formatação String");
+    }
+    // HTML descarta a primeira quebra após <textarea>; preservar a quebra
+    // inicial do dado, se houver, e deixar o parser normalizar CRLF/CR.
+    let mut observacoes = escapar(&criado.observacoes);
+    if criado.observacoes.starts_with(['\r', '\n']) {
+        observacoes.insert(0, '\n');
+    }
     let descricao = escapar(&criado.especificacao);
     // Data fixa do relógio sintético (mesmo ano do NUP simulado).
     Resposta::html(format!(
@@ -172,9 +198,9 @@ fn propriedades_html(criado: &Criado) -> Resposta {
          <input type='text' id='txtDescricao' name='txtDescricao' value='{descricao}'>\
          <input type='hidden' id='hdnAssuntos' name='hdnAssuntos' value=''>\
          <input type='hidden' id='hdnInteressadosProcedimento' name='hdnInteressadosProcedimento' value=''>\
-         <select id='selAssuntos' name='selAssuntos' multiple><option value='{assunto_id}'>{assunto}</option></select>\
-         <select id='selInteressadosProcedimento' name='selInteressadosProcedimento' multiple></select>\
-         <textarea id='txaObservacoes' name='txaObservacoes'></textarea>\
+         <select id='selAssuntos' name='selAssuntos' multiple>{assuntos}</select>\
+         <select id='selInteressadosProcedimento' name='selInteressadosProcedimento' multiple>{interessados}</select>\
+         <textarea id='txaObservacoes' name='txaObservacoes'>{observacoes}</textarea>\
          <input type='radio' name='rdoNivelAcesso' id='optPublico' value='0' checked>\
          <select id='selHipoteseLegal' name='selHipoteseLegal'><option value='null' selected>Selecione</option></select>\
          </form></body></html>"
@@ -184,17 +210,23 @@ fn propriedades_html(criado: &Criado) -> Resposta {
 pub(crate) fn propriedades(
     metodo: &str,
     alvo: &str,
+    corpo: &str,
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
-    if metodo != "GET" {
+    let alteracao =
+        metodo == "POST" && parametro_unico(alvo, "acao") == Some("procedimento_alterar");
+    if metodo != "GET" && !alteracao {
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
     let Some(id) = parametro_unico(alvo, "id_procedimento") else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     match criacao_processo::ler_criado(banco, instalacao, cenario, id) {
+        Ok(Some(criado)) if alteracao => {
+            alteracao::alterar_cadastro(corpo, banco, instalacao, cenario, &criado)
+        }
         Ok(Some(criado)) => propriedades_html(&criado),
         Ok(None) => Resposta::nova(Estado::NaoEncontrado),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
@@ -258,3 +290,7 @@ pub(crate) fn controle_com_menu(
         cenario,
     )
 }
+
+#[cfg(test)]
+#[path = "processo_criacao/tests_assuntos.rs"]
+mod tests_assuntos;

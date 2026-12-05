@@ -439,16 +439,26 @@ pub(super) fn executar(
         RespostaDoPost::Incerta => return Ok(Resultado::Incerto),
     };
     // GET de assinatura/editor só após resposta com a versão esperada.
-    let persistido = reabrir_apos_aceite(Ok(aceite), nova, || {
+    comprovar(&protocolo, aceite, nova, &editado, || {
         abrir_editor(&mut envio, instalacao, &alvo)
-    })?;
-    let Some(Ok(persistido)) = persistido else {
+    })
+}
+
+/// Depois do aceite da versão esperada, a releitura do editor decide.
+fn comprovar(
+    protocolo: &Protocolo,
+    aceite: Option<VersaoDocumento>,
+    nova: u32,
+    editado: &str,
+    reler: impl FnOnce() -> Result<Editor, ErroEditorNativo>,
+) -> Result<Resultado, ErroSalvarNoSei> {
+    let Some(persistido) = reabrir_apos_aceite(Ok(aceite), nova, reler)? else {
         return Ok(Resultado::Incerto);
     };
-    let Ok(persistido) = Protocolo::ler(&persistido.html) else {
-        return Ok(Resultado::Incerto);
-    };
-    if !releitura::confere(&protocolo, &persistido, nova, &editado) {
+    let persistido = persistido.map_err(ErroSalvarNoSei::ReleituraDoEditorFalhou)?;
+    let persistido =
+        Protocolo::ler(&persistido.html).map_err(ErroSalvarNoSei::ReleituraDoEditorFalhou)?;
+    if !releitura::confere(protocolo, &persistido, nova, editado) {
         // O POST pode ter gravado outra versão/conteúdo; não sugerir retry.
         return Ok(Resultado::Incerto);
     }

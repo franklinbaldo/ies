@@ -1,0 +1,1 @@
+const EXPECTED_USER_VERSION: i64 = 48;

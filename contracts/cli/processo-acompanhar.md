@@ -1,7 +1,7 @@
 ---
 type: CommandContract
 title: Acompanhamento Especial por prévia e confirmação observada
-description: Prévia de inclusão e retirada; confirmação causal com POST único, restrita ao treinamento para retirada
+description: Prévia de inclusão e retirada; confirmação causal com POST único e releitura verificada
 operation: processo.acompanhar
 command: ies processo acompanhar NUP [--grupo G] [--observacao T] [--deixar] [--confirmar]
 effect: write-process-state
@@ -53,21 +53,21 @@ ser enviado, independentemente da observação.
   CLI ↔ anti-IES ↔ SQLite cobre a inclusão confirmada com um POST e a
   releitura 503 com `ReleituraFalhou`, sem reenvio. A forma da tela e o
   302 após o POST são hipótese sintética, sem confronto com cassette.
-- **Retirada `--deixar --confirmar`:** restrita a instalações públicas
-  de treinamento e ao anti-IES (`sei.test`). A oferta da linha e a action
-  assinada `acompanhamento_excluir` são reconhecidas na própria tela
-  servida. O envio reescreve somente `hdnInfraItemId`, executa **um POST**
-  e faz GET novo do gerenciador: só há confirmação quando exatamente a
-  identidade solicitada desapareceu e todas as outras foram preservadas.
-  Grupo solicitado já ausente é no-op sem POST. Resposta/estado incerto
-  produz saída **1**, sem retry. Falha de transporte/decodificação na
+- **Retirada `--deixar --confirmar`:** aprovada nas instalações alcançáveis
+  de treinamento em 05/12/2026 ([relatório](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md))
+  e liberada também em produção. A oferta da linha (`acaoExcluir` isolada no
+  `<script>`) e a action assinada `acompanhamento_excluir` são reconhecidas
+  na própria tela servida. O envio reescreve somente `hdnInfraItemId`,
+  executa **um POST** e faz GET novo do gerenciador: quando restam itens,
+  confirma quando exatamente a identidade solicitada desapareceu e todas as
+  outras foram preservadas; quando havia um único item (`antes.len() == 1`),
+  aceita o 302 verificado de `acompanhamento_gerenciar` para
+  `acompanhamento_cadastrar` com GET explícito e confirmação do formulário sem
+  o grupo retirado. Grupo solicitado já ausente é no-op sem POST. Resposta/estado
+  incerto produz saída **1**, sem retry. Falha de transporte/decodificação na
   releitura posterior ao POST mantém o efeito incerto e a causa tipada
-  `ReleituraFalhou`. Uma lista ilegível propaga seu erro de
-  leitura; divergência de estado permanece `AcompanhamentoNaoConfirmado`.
-  Redirecionamento 302 após excluir a última linha não comprova lista
-  vazia sozinho e permanece incerto.
-  A comprovação aqui é sintética (CLI ↔ anti-IES ↔ SQLite); confrontos
-  semânticos independentes com cassettes e treinamento/live são pendentes.
+  `ReleituraFalhou`. Uma lista ilegível propaga seu erro de leitura; divergência
+  de estado permanece `AcompanhamentoNaoConfirmado`.
 - **Orçamento:** na bancada sintética sem índice quente, a inclusão
   confirmada usa 3 requisições de abertura + GET gerenciar + GET cadastro
   + POST + GET de verificação = **7 requisições**. Retirada de uma linha

@@ -58,76 +58,8 @@ pub(super) fn url_publicada(html: &HtmlServido) -> Result<String, ErroTextoPadra
             return Err(ErroTextoPadrao::ControlesNaoOferecidos);
         }
     }
-    let inicializar_no_onload = dom
-        .elementos("body")
-        .any(|body| body.atributo("onload").map(str::trim) == Some("inicializar();"));
-    let mut urls = Vec::new();
-    for script in dom.elementos("script") {
-        if script.presente("src")
-            || script
-                .atributo("type")
-                .is_some_and(|tipo| !tipo.trim().eq_ignore_ascii_case("text/javascript"))
-        {
-            continue;
-        }
-        let texto = script.texto();
-        if texto.contains(PREFIXO) {
-            urls.extend(
-                urls_declaradas(&texto, inicializar_no_onload)
-                    .ok_or(ErroTextoPadrao::AutocompletarNaoDeclarado)?,
-            );
-        }
-    }
-    match urls.as_slice() {
-        [url] if url.starts_with("controlador_ajax.php?") => Ok(url.clone()),
-        _ => Err(ErroTextoPadrao::AutocompletarNaoDeclarado),
-    }
-}
-
-/// Reconhece a forma inline sintética e a função inicializar publicada
-/// pelo cadastro observado. Não interpreta o fluxo de controle do JS.
-fn urls_declaradas(texto: &str, chamado_no_onload: bool) -> Option<Vec<String>> {
-    let mut urls = Vec::new();
-    let mut urls_inicializar = Vec::new();
-    let mut em_inicializar = false;
-    let mut chamado = chamado_no_onload;
-    super::guarda_navegacao::visitar_codigo(texto, |indice, atual, profundidade, ultimo| {
-        if atual == '}' && profundidade == 1 {
-            em_inicializar = false;
-        }
-        if !matches!(atual, 'f' | 'i' | 'o')
-            || !texto.get(..indice)?.rsplit('\n').next()?.trim().is_empty()
-            || !matches!(ultimo, ' ' | ';' | '}' | '{')
-        {
-            return Some(());
-        }
-        let linha = texto.get(indice..)?.lines().next()?.trim_end();
-        if profundidade == 0 {
-            if matches!(
-                linha,
-                "function inicializar(){" | "function inicializar() {"
-            ) {
-                em_inicializar = true;
-            } else if linha == "inicializar();" {
-                chamado = true;
-            }
-        }
-        if let Some(url) = linha
-            .strip_prefix(PREFIXO)
-            .and_then(|resto| resto.strip_suffix("');"))
-        {
-            if profundidade == 0 {
-                urls.push(url.to_owned());
-            } else if profundidade == 1 && em_inicializar {
-                urls_inicializar.push(url.to_owned());
-            }
-        }
-        Some(())
-    })?;
-    if chamado {
-        urls.extend(urls_inicializar);
-    }
-    Some(urls)
+    crate::tela_html::javascript::url_de_autocomplete(&dom, PREFIXO)
+        .ok_or(ErroTextoPadrao::AutocompletarNaoDeclarado)
 }
 
 /// Nome exato, não busca parcial; mantém o ID e a descrição da mesma opção.

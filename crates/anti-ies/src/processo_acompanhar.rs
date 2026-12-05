@@ -191,14 +191,33 @@ fn gerenciar(id: &str, observacao: Observacao) -> Resposta {
     );
     // `btnAdicionar` fica fora do formulário de exclusão, que só envia o oculto.
     let mut html = format!(
-        "<!doctype html><html><head><script>         function acaoExcluir(id,desc){{if(confirm('Excluir?')){{         document.getElementById('hdnInfraItemId').value=id;         document.getElementById('frmGerenciarAcompanhamento').action='{destino}';         document.getElementById('frmGerenciarAcompanhamento').submit();         }}}}</script></head><body>         <button type='button' id='btnAdicionar' onclick=\"location.href='{}'\">Adicionar</button>         <form id='frmGerenciarAcompanhamento' method='post' action='{}'>         <input type='hidden' name='hdnInfraItemId' id='hdnInfraItemId' value=''>         <table summary='Tabela de Acompanhamentos.'>         <tr><th></th><th>Grupo</th><th>Observação</th>         <th>Usuário</th><th>Data</th><th>Ações</th></tr>",
+        "<!doctype html><html><head><script>\n\
+         function acaoExcluir(id,desc){{if(confirm('Excluir?')){{\n\
+         document.getElementById('hdnInfraItemId').value=id;\n\
+         document.getElementById('frmGerenciarAcompanhamento').action='{destino}';\n\
+         document.getElementById('frmGerenciarAcompanhamento').submit();\n\
+         }}}}\n\
+         function acaoExclusaoMultipla(){{if(confirm('Excluir?')){{\n\
+         document.getElementById('hdnInfraItemId').value='';\n\
+         document.getElementById('frmGerenciarAcompanhamento').action='{destino}';\n\
+         document.getElementById('frmGerenciarAcompanhamento').submit();\n\
+         }}}}\n\
+         </script></head><body>\
+         <button type='button' id='btnAdicionar' onclick=\"location.href='{}'\">Adicionar</button>\
+         <form id='frmGerenciarAcompanhamento' method='post' action='{}'>\
+         <input type='hidden' name='hdnInfraItemId' id='hdnInfraItemId' value=''>\
+         <table summary='Tabela de Acompanhamentos.'>\
+         <tr><th></th><th>Grupo</th><th>Observação</th>\
+         <th>Usuário</th><th>Data</th><th>Ações</th></tr>",
         escapar(&url_cadastrar(id)),
         escapar(&url_gerenciar(id))
     );
     for item in observacao.itens {
         write!(
             html,
-            "<tr><td><input type='checkbox' value='{}'></td>             <td>{}</td><td>{}</td><td></td><td></td>             <td><a onclick=\"acaoExcluir('{}','');\">Excluir</a></td></tr>",
+            "<tr><td><input type='checkbox' value='{}'></td>\
+             <td>{}</td><td>{}</td><td></td><td></td>\
+             <td><a onclick=\"acaoExcluir('{}','');\">Excluir</a></td></tr>",
             escapar(&item.id),
             escapar(&item.grupo),
             escapar(&item.observacao),

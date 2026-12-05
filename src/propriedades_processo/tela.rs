@@ -223,8 +223,8 @@ fn data_de_geracao(campos: &Campos<'_>) -> Result<String, ErroPropriedades> {
     Ok(data)
 }
 
-// Derivação da alteração de especificação: hipótese ainda sem replay original.
-pub(super) const ALTERAR_ESPECIFICACAO: OperacaoDeFormulario = OperacaoDeFormulario {
+// Derivação da alteração cadastral: hipótese ainda sem replay original.
+pub(super) const ALTERAR_CADASTRO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: crate::acao_do_sei::AcaoDoSei::ProcedimentoAlterar,
     formulario: FORMULARIO,
     envio: EnvioDoFormulario::SubmitPorScript,
@@ -283,11 +283,16 @@ fn pares_select(
     Ok(())
 }
 
-/// Reusar o leitor local de Campos, opcoes e observacoes, e o serializer
+pub(super) fn normalizar_quebras(texto: &str) -> String {
+    texto.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Reusar o leitor local de campos, opções e observações, e o serializador
 /// `valor_da_lupa` existente. A ordem final cabe a `derivar_submissao`.
-pub(super) fn pares_de_especificacao(
+pub(super) fn pares_de_alteracao(
     html: &crate::tela_html::HtmlServido,
-    pedida: &str,
+    especificacao: &str,
+    observacao: Option<&str>,
 ) -> Result<Vec<(&'static str, String)>, ErroPropriedades> {
     let dom = crate::tela_html::arvore(html);
     let formulario = match dom.com_id(FORMULARIO).collect::<Vec<_>>().as_slice() {
@@ -302,9 +307,13 @@ pub(super) fn pares_de_especificacao(
     if nivel_de_acesso(campos)? == NivelDeAcesso::Sigiloso {
         return Err(ErroPropriedades::CadastroSigilosoNaoSuportado);
     }
+    let observacao_anterior = observacoes(campos)?;
     let mut pares = vec![
-        ("txtDescricao", pedida.to_owned()),
-        ("txaObservacoes", observacoes(campos)?),
+        ("txtDescricao", especificacao.to_owned()),
+        (
+            "txaObservacoes",
+            normalizar_quebras(observacao.unwrap_or(&observacao_anterior)).replace('\n', "\r\n"),
+        ),
         ("hdnFlagProcedimentoCadastro", "2".to_owned()),
     ];
     for nome in [

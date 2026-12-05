@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn pagina_documental_exige_ancora_na_primeira_posicao() {
-    use iesei::pesquisa_documento::{PaginaObservada, registrar_pagina};
+    use iesei::pesquisa_documento::{Criterios, PaginaObservada, registrar_pagina};
 
     let mut banco = Connection::open_in_memory().unwrap();
     banco_cassettes::iniciar(&banco).unwrap();
@@ -47,7 +47,15 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
                 linhas: vec![],
             },
         ] {
-            registrar_pagina(&mut banco, &instalacao, "cenario", &unidade, termo, &pagina).unwrap();
+            registrar_pagina(
+                &mut banco,
+                &instalacao,
+                "cenario",
+                &unidade,
+                Criterios { termo, q: "" },
+                &pagina,
+            )
+            .unwrap();
         }
         for (offset, esperado) in [(0, esperado_zero), (10, esperado_dez)] {
             let resposta = responder_pesquisa(
@@ -74,7 +82,10 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
         &instalacao,
         "cenario",
         &unidade,
-        "vazia",
+        iesei::pesquisa_documento::Criterios {
+            termo: "vazia",
+            q: "",
+        },
     )
     .unwrap();
     verificar_filtros_processuais(&banco, &instalacao, "vazia", 0, true);
