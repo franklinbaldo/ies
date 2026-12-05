@@ -242,12 +242,16 @@ fn baixar_zip_http(
 }
 
 fn conferir_zip_http(resposta: (String, Vec<u8>), esperados: &[(&str, &[u8])]) {
-    use std::io::{Cursor, Read};
-
     let (cabecalho, corpo) = resposta;
     assert!(cabecalho.starts_with("HTTP/1.1 200 OK\r\n"), "{cabecalho}");
     assert!(cabecalho.contains("Content-Type: application/zip\r\n"));
     assert!(cabecalho.contains("Content-Disposition: attachment;"));
+    conferir_membros_zip(corpo, esperados);
+}
+
+fn conferir_membros_zip(corpo: Vec<u8>, esperados: &[(&str, &[u8])]) {
+    use std::io::{Cursor, Read};
+
     let mut zip = zip::ZipArchive::new(Cursor::new(corpo)).unwrap();
     assert!(!zip.has_duplicate_names());
     assert_eq!(zip.len(), esperados.len());
@@ -410,3 +414,6 @@ pub(super) fn semear_interno(banco: &rusqlite::Connection, origem: &iesei::insta
     .unwrap();
     criar(banco, origem, super::CENARIO, "10", "291", "").unwrap();
 }
+
+#[path = "exportacao/completude.rs"]
+mod completude;

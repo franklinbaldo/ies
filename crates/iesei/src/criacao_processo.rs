@@ -113,12 +113,30 @@ pub fn consultar(
         .optional()
 }
 
+/// Associação cadastral, independente da sugestão do tipo.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AssuntoDoProcesso {
+    pub id: String,
+    pub rotulo: String,
+}
+
+/// Interessado cadastral com identificador lexical e nome publicado.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InteressadoDoProcesso {
+    pub id: String,
+    pub nome: String,
+}
+
 /// Registro causal de uma criacao sintética. O ID/NUP nascem de UMA transacao.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Criado {
     pub id_procedimento: String,
     pub nup: String,
-    pub tipo: TipoDeProcesso,
+    pub id_tipo: String,
+    pub tipo: String,
+    pub assuntos: Vec<AssuntoDoProcesso>,
+    pub interessados: Vec<InteressadoDoProcesso>,
+    pub observacoes: String,
     pub especificacao: String,
 }
 
@@ -155,6 +173,16 @@ pub fn criar(
         params![origem, cenario, id_tipo, especificacao],
     )?;
     let sequencia = tx.last_insert_rowid();
+    let assunto = AssuntoDoProcesso {
+        id: tipo.id_assunto,
+        rotulo: tipo.assunto,
+    };
+    tx.execute(
+        "INSERT INTO processo_criado_assunto
+         (id_processo, posicao, id_assunto, assunto)
+         VALUES (?1, 0, ?2, ?3)",
+        params![sequencia, assunto.id, assunto.rotulo],
+    )?;
     let id_procedimento = format!("9{sequencia}");
     let nup = format!("00000.{sequencia:06}/2026-01");
     tx.execute(
@@ -183,7 +211,11 @@ pub fn criar(
     Ok(Criado {
         id_procedimento,
         nup,
-        tipo,
+        id_tipo: tipo.id,
+        tipo: tipo.nome,
+        assuntos: vec![assunto],
+        interessados: Vec::new(),
+        observacoes: String::new(),
         especificacao: especificacao.to_owned(),
     })
 }
@@ -199,10 +231,10 @@ pub fn ler_criado(
     cenario: &str,
     id: &str,
 ) -> rusqlite::Result<Option<Criado>> {
-    banco
+    let cadastro = banco
         .query_row(
-            "SELECT c.id_procedimento, p.nup, t.id_tipo, t.nome,
-                    t.id_assunto, t.assunto, c.especificacao
+            "SELECT c.id, c.id_procedimento, p.nup, t.id_tipo, t.nome,
+                    c.especificacao, c.observacoes
              FROM processo_criado c
              JOIN sim_processo p ON p.origem=c.origem AND p.cenario=c.cenario
                AND p.id_procedimento=c.id_procedimento
@@ -210,66 +242,53 @@ pub fn ler_criado(
                AND t.id_tipo=c.id_tipo
              WHERE c.origem=?1 AND c.cenario=?2 AND c.id_procedimento=?3",
             params![instalacao.url_base(), cenario, id],
-            |linha| {
-                Ok(Criado {
-                    id_procedimento: linha.get(0)?,
-                    nup: linha.get(1)?,
-                    tipo: TipoDeProcesso {
-                        id: linha.get(2)?,
-                        nome: linha.get(3)?,
-                        id_assunto: linha.get(4)?,
-                        assunto: linha.get(5)?,
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    Criado {
+                        id_procedimento: r.get(1)?,
+                        nup: r.get(2)?,
+                        id_tipo: r.get(3)?,
+                        tipo: r.get(4)?,
+                        especificacao: r.get(5)?,
+                        observacoes: r.get(6)?,
+                        assuntos: Vec::new(),
+                        interessados: Vec::new(),
                     },
-                    especificacao: linha.get(6)?,
-                })
+                ))
             },
         )
-        .optional()
+        .optional()?;
+    let Some((id_cadastro, mut criado)) = cadastro else {
+        return Ok(None);
+    };
+    let mut assuntos = banco.prepare(
+        "SELECT id_assunto, assunto FROM processo_criado_assunto
+         WHERE id_processo=?1 ORDER BY posicao",
+    )?;
+    criado.assuntos = assuntos
+        .query_map([id_cadastro], |r| {
+            Ok(AssuntoDoProcesso {
+                id: r.get(0)?,
+                rotulo: r.get(1)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut interessados = banco.prepare(
+        "SELECT id_interessado, nome FROM processo_criado_interessado
+         WHERE id_processo=?1 ORDER BY posicao",
+    )?;
+    criado.interessados = interessados
+        .query_map([id_cadastro], |r| {
+            Ok(InteressadoDoProcesso {
+                id: r.get(0)?,
+                nome: r.get(1)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(Some(criado))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::banco_cassettes::iniciar;
-
-    #[test]
-    fn registrar_processo_e_propriedades_num_unico_sqlite() {
-        let banco = Connection::open_in_memory().unwrap();
-        iniciar(&banco).unwrap();
-        let origem = Instalacao::interpretar("https://simulado.invalid/sei").unwrap();
-        let tipo = TipoDeProcesso {
-            id: "12".to_owned(),
-            nome: "Ensaio".to_owned(),
-            id_assunto: "21".to_owned(),
-            assunto: "Assunto de Ensaio".to_owned(),
-        };
-        registrar(&banco, &origem, "cenario", &tipo).unwrap();
-        assert!(
-            ler_criado(&banco, &origem, "cenario", "91")
-                .unwrap()
-                .is_none()
-        );
-        let novo = criar(&banco, &origem, "cenario", "12", "Nova origem", "U1").unwrap();
-        assert_eq!(novo.tipo, tipo);
-        assert_eq!(
-            ler_criado(&banco, &origem, "cenario", &novo.id_procedimento).unwrap(),
-            Some(novo.clone())
-        );
-        let processo = crate::processos::ler(&banco, &origem, "cenario", &novo.id_procedimento)
-            .unwrap()
-            .unwrap();
-        assert_eq!(processo.numero, novo.nup);
-        assert_eq!(processo.aberto_em, ["U1"]);
-        assert!(matches!(
-            criar(&banco, &origem, "cenario", "999", "Invalido", "U1"),
-            Err(ErroCriacaoProcesso::DadoInvalido)
-        ));
-        assert_eq!(
-            banco
-                .query_row("SELECT COUNT(*) FROM sim_processo", [], |r| r
-                    .get::<_, i64>(0))
-                .unwrap(),
-            1
-        );
-    }
-}
+#[path = "criacao_processo/tests.rs"]
+mod tests;

@@ -52,12 +52,29 @@ pub(super) fn confirmar_remocao<V: EnvioDoProcesso>(
     let resposta = rede
         .get_sem_seguir(link, cookie)
         .map_err(ErroAcompanhar::ReleituraFalhou)?;
-    if resposta.resposta.status_code == 302 {
-        // 302 não comprova a ausência exata da linha removida.
-        return Err(ErroAcompanhar::RedirecionamentoDeAcompanhamentoInesperado);
-    }
-    let html = decodificar_resposta(resposta.resposta).map_err(ErroAcompanhar::ReleituraFalhou)?;
-    let depois = acompanhamentos_da_lista(&html)?;
+    let depois = if resposta.resposta.status_code == 302 {
+        // Quando havia apenas uma linha, o SEI redireciona acompanhamento_gerenciar
+        // ao cadastro vazio; seguimos somente quando antes.len() == 1 e conferimos
+        // o destino assinado e o formulário vazio do mesmo processo.
+        if antes.len() != 1 {
+            return Err(ErroAcompanhar::RedirecionamentoDeAcompanhamentoInesperado);
+        }
+        let url_cadastro =
+            redirecionamento_do_gerenciar(instalacao, resposta.localizacao.as_deref(), link, id)?;
+        let (html_cadastro, _) = html_da_tela(rede, cookie, &url_cadastro).map_err(|erro| {
+            if let ErroAcompanhar::Transporte(t) = erro {
+                ErroAcompanhar::ReleituraFalhou(t)
+            } else {
+                erro
+            }
+        })?;
+        grupos_do_cadastro(&html_cadastro, id)?;
+        Vec::new()
+    } else {
+        let html =
+            decodificar_resposta(resposta.resposta).map_err(ErroAcompanhar::ReleituraFalhou)?;
+        acompanhamentos_da_lista(&html)?
+    };
     let confirmado = aceite
         && super::super::conferir_remocao(
             antes,

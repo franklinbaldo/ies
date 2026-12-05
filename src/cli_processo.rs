@@ -30,12 +30,17 @@ pub(crate) struct Processo {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
-    /// Prévia de alteração exclusiva da especificação; escrita em validação.
+    /// Prévia de alteração de um campo cadastral; confirmação só na bancada sintética.
+    #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).args(["especificacao", "observacao"])))]
     Alterar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
         #[arg(long)]
-        especificacao: String,
+        especificacao: Option<String>,
+        /// Observação do cadastro; texto vazio limpa o campo.
+        #[arg(long)]
+        observacao: Option<String>,
+        /// Confirma apenas no perfil sintético autorizado, com releitura.
         #[arg(long)]
         confirmar: bool,
     },
@@ -153,8 +158,8 @@ pub(crate) enum ProcessoAcao {
         /// Sigla de destino, como o SEI a oferece (repetível)
         #[arg(long, required_unless_present = "grupo", value_parser = crate::processo_enviar_cli::sigla_de_destino)]
         para: Vec<String>,
-        /// ID publicado do grupo de envio; somente prévia nesta fatia.
-        #[arg(long, value_name = "ID", conflicts_with = "confirmar", value_parser = crate::processo_enviar_cli::id_de_grupo)]
+        /// ID publicado do grupo de envio
+        #[arg(long, value_name = "ID", value_parser = crate::processo_enviar_cli::id_de_grupo)]
         grupo: Option<String>,
         /// Marca "Manter processo aberto na unidade atual"
         #[arg(long)]
@@ -178,7 +183,7 @@ pub(crate) enum ProcessoAcao {
         /// Retira acompanhamento (sem grupo, exige um único acompanhamento)
         #[arg(long)]
         deixar: bool,
-        /// Confirma a escrita; retirada somente em treinamento, com POST único e releitura
+        /// Confirma a escrita, inclusive retirada, com POST único e releitura
         #[arg(long)]
         confirmar: bool,
     },

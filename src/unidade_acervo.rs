@@ -134,6 +134,67 @@ fn data_iso_reusa_calendario_civil() {
 mod web;
 pub(crate) use web::listar;
 
+fn publicar(
+    unidade: &str,
+    data: crate::unidade_retornos::DataCivil,
+    processos: &[ProcessoDoAcervo],
+    requisicoes: usize,
+    json_mode: bool,
+    destino: Option<&std::path::Path>,
+) -> anyhow::Result<()> {
+    let total = processos.len();
+    let distintos = processos
+        .iter()
+        .map(|p| p.processo.as_str())
+        .collect::<std::collections::HashSet<_>>()
+        .len();
+    if json_mode || destino.is_some() {
+        let modelo = serde_json::json!({
+            "unidade": unidade, "data": data.to_string(), "origem": "web",
+            "total_declarado": total, "linhas_observadas": total,
+            "nups_distintos": distintos, "processos": processos,
+            "requisicoes": requisicoes,
+        });
+        if let Some(caminho) = destino {
+            let bytes = crate::arquivo_caixa::gravar(caminho, &modelo)?;
+            if json_mode {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "arquivo": "gravado", "bytes": bytes,
+                        "escopo": "acervo_historico_verificado"
+                    })
+                );
+            } else {
+                println!(
+                    "IES: acervo histórico verificado gravado em arquivo privado ({bytes} bytes)."
+                );
+            }
+        } else {
+            println!("{modelo}");
+        }
+    } else {
+        println!(
+            "Acervo da unidade {unidade} em {data}: {total} linhas, {distintos} NUPs distintos."
+        );
+        if !processos.is_empty() {
+            println!("Processo | Tipo | Órgão | Unidade | Mês do processo | Ano do processo");
+        }
+        for processo in processos {
+            println!(
+                "{} | {} | {} | {} | {} | {}",
+                processo.processo,
+                processo.tipo,
+                processo.orgao,
+                processo.unidade,
+                processo.mes,
+                processo.ano
+            );
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 #[path = "unidade_acervo/paginacao_tests.rs"]
 mod paginacao_tests;

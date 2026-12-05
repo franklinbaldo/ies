@@ -4,6 +4,9 @@ use iesei::ciencia_processo::Estado as Ciencia;
 use iesei::processos::ProcessoSimulado;
 use std::fmt::Write as _;
 
+mod conclusao;
+pub(crate) use conclusao::concluir;
+
 /// Renderiza apenas ações oferecidas pelo estado conhecido da origem.
 pub(crate) fn acoes_do_processo(
     processo: &ProcessoSimulado,

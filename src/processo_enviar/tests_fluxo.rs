@@ -310,3 +310,56 @@ fn bdd_sem_checkbox_recusa_antes_da_consulta_autocomplete() {
     esperado.push(get(&url_da_tela()));
     assert_eq!(feitos, esperado);
 }
+
+#[test]
+fn grupo_divergente_recusa_confirmacao_antes_da_limpeza_ou_envio() {
+    let amb = ambiente();
+    let versao = Versao::V41;
+    let acoes = vec![
+        pelo_envio(ID),
+        acao_da_barra(&super::tests_anotacoes::link_anotacao()),
+    ];
+    // Mesmo formulário gravável do BDD-333-03, sem checkbox de remoção.
+    let tela = tela_de_envio(versao, ID).replace(r#"name="chkSinRemoverAnotacoes""#, r#"name="""#);
+    let texto = "Nota";
+    let anotacao = format!(
+        r#"<html><form id="frmAnotacaoCadastro" method="post" action="controlador.php?acao=anotacao_registrar&acao_origem=anotacao_registrar&id_procedimento={ID}&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={HASH_ACTION_ENVIO}">
+        <input type="hidden" name="hdnInfraTipoPagina" value="2">
+        <button type="submit" name="sbmRegistrarAnotacao" value="Salvar">Salvar</button>
+        <input type="hidden" name="hdnIdProtocolo" value="{ID}">
+        <textarea name="txaDescricao">{texto}</textarea>
+        </form></html>"#
+    );
+    let respostas = com(
+        abertura(arvore(&[UNIDADE], &acoes)),
+        vec![
+            ok(tela),
+            ok(anotacao),
+            ok(resposta_xml(&[("1", "TESTE_1_1 - Unidade")])),
+        ],
+    );
+    let (resultado, pedidos) = rodar_com(&amb, respostas, |sessao, nup, indice, rede| {
+        let pedido = super::PedidoDoEnvio {
+            nup,
+            unidade: None,
+            para: DESTINO,
+            outros: &[],
+            manter_aberto: false,
+            remover_anotacoes: true,
+            confirmar: true,
+        };
+        super::enviar_processo_com_membros(sessao, &pedido, indice, rede, &[("001", DESTINO)])
+    });
+    assert!(matches!(
+        resultado,
+        Err(ErroEnviar::IdentidadeDoMembroDivergente { id }) if id == "001"
+    ));
+    let mut esperado = pedidos_da_abertura();
+    esperado.push(get(&url_da_tela()));
+    esperado.push(get(&absoluta(&super::tests_anotacoes::link_anotacao())));
+    esperado.push(post(
+        &absoluta(&autocompletar()),
+        &corpo_da_consulta(versao),
+    ));
+    assert_eq!(pedidos, esperado);
+}

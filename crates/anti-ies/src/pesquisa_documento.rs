@@ -7,6 +7,8 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+mod coorte_documental;
+use coorte_documental::pesquisa_documental;
 mod paginas;
 mod processos;
 
@@ -64,6 +66,7 @@ pub fn responder(
 fn formulario_de_pesquisa(
     unidade: &str,
     termo: &str,
+    q: &str,
     conteudo: &str,
     periodo: Option<iesei::pesquisa_processo::Criterios<'_>>,
     tipos: &[(String, String)],
@@ -118,7 +121,7 @@ fn formulario_de_pesquisa(
         <input type="hidden" id="hdnIdUsuarioGerador1" name="hdnIdUsuarioGerador1" value=""/>
         <input type="hidden" id="hdnIdUsuarioGerador2" name="hdnIdUsuarioGerador2" value=""/>
         <input type="hidden" id="hdnIdUsuarioGerador3" name="hdnIdUsuarioGerador3" value=""/>
-        <input type="text" id="q" name="q" value=""/>
+        <input type="text" id="q" name="q" value="{}"/>
         <input type="text" name="txtDescricaoPesquisa" id="txtDescricaoPesquisa" maxlength="250" value=""/>
         <input type="text" name="txtObservacaoPesquisa" id="txtObservacaoPesquisa" maxlength="250" value=""/>
         <select id="selTipoProcedimentoPesquisa" name="selTipoProcedimentoPesquisa">{opcoes}</select>
@@ -128,7 +131,8 @@ fn formulario_de_pesquisa(
         <input type="hidden" id="hdnInicio" name="hdnInicio" value="0"/>
         </form></body></html>"#,
         crate::escapar(unidade),
-        crate::escapar(termo)
+        crate::escapar(termo),
+        crate::escapar(q)
     )
 }
 
@@ -239,6 +243,7 @@ fn periodo_processual(
                 Ok(Some(html)) => Resposta::html(formulario_de_pesquisa(
                     unidade.as_str(),
                     "",
+                    "",
                     &html,
                     Some(periodo),
                     &tipos,
@@ -249,117 +254,12 @@ fn periodo_processual(
         Ok(Coorte::Vazia) if deslocamento == 0 => Resposta::html(formulario_de_pesquisa(
             unidade.as_str(),
             "",
+            "",
             "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
             Some(periodo),
             &tipos,
         )),
         _ => Resposta::nova(Estado::DadosInsuficientes),
-    }
-}
-
-fn pesquisa_documental(
-    corpo: &str,
-    banco: &Connection,
-    instalacao: &Instalacao,
-    cenario: &str,
-    unidade: &iesei::observacao::UnidadeExibida,
-    radio: Option<&str>,
-) -> Resposta {
-    // A chave legada não contém q: nunca responder uma consulta textual
-    // com a observação de um protocolo. Só q ausente/vazio é equivalente.
-    let mut textos = corpo
-        .split('&')
-        .filter(|par| par.split('=').next() == Some("q"));
-    let texto = textos.next();
-    if textos.next().is_some() {
-        return Resposta::nova(Estado::RequisicaoInvalida);
-    }
-    if texto.is_some_and(|par| par != "q=") {
-        return Resposta::nova(Estado::DadosInsuficientes);
-    }
-    let termo = super::documentos::campo_formulario_unico(corpo, "txtProtocoloPesquisa");
-    let gerados = super::documentos::campo_formulario_unico(corpo, "chkSinDocumentosGerados");
-    let recebidos = super::documentos::campo_formulario_unico(corpo, "chkSinDocumentosRecebidos");
-    let Some(termo) = termo.filter(|t| !t.trim().is_empty()) else {
-        return Resposta::nova(Estado::RequisicaoInvalida);
-    };
-    if radio != Some("D") || (gerados.as_deref() != Some("S") && recebidos.as_deref() != Some("S"))
-    {
-        return Resposta::nova(Estado::RequisicaoInvalida);
-    }
-    // A chave documental não distingue data, série, descrição ou observação.
-    if [
-        "txtDataInicio",
-        "txtDataFim",
-        "selSeriePesquisa",
-        "txtDescricaoPesquisa",
-        "txtObservacaoPesquisa",
-    ]
-    .iter()
-    .any(|nome| campo_opcional(corpo, nome, "").as_deref() != Some(""))
-    {
-        return Resposta::nova(Estado::DadosInsuficientes);
-    }
-    // O POST de navegar() repete o formulário, mudando só hdnInicio.
-    // Sem a página observada, não inferimos uma faixa pelo total.
-    let Some(deslocamento) =
-        campo_opcional(corpo, "hdnInicio", "0").and_then(|s| s.parse::<u64>().ok())
-    else {
-        return Resposta::nova(Estado::RequisicaoInvalida);
-    };
-    let Ok(negativo) =
-        iesei::pesquisa_documento::consultar(banco, instalacao, cenario, unidade, &termo)
-    else {
-        return Resposta::nova(Estado::DadosInsuficientes);
-    };
-    let pagina = iesei::pesquisa_documento::consultar_por_inicio(
-        banco,
-        instalacao,
-        cenario,
-        unidade,
-        &termo,
-        deslocamento,
-    );
-    match pagina {
-        Ok(Some(pagina)) => {
-            let tamanho = if pagina.pagina == 1 {
-                pagina.fim
-            } else {
-                let Ok(Some(primeira)) = iesei::pesquisa_documento::consultar_pagina(
-                    banco, instalacao, cenario, unidade, &termo, 1,
-                ) else {
-                    return Resposta::nova(Estado::DadosInsuficientes);
-                };
-                if primeira.inicio != 1 || primeira.total_declarado != pagina.total_declarado {
-                    return Resposta::nova(Estado::DadosInsuficientes);
-                }
-                primeira.fim
-            };
-            match paginas::renderizar(banco, instalacao, cenario, &pagina, tamanho) {
-                Ok(html) => Resposta::html(formulario_de_pesquisa(
-                    unidade.as_str(),
-                    &termo,
-                    &html,
-                    None,
-                    &[],
-                )),
-                Err(estado) => Resposta::nova(estado),
-            }
-        }
-        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
-        Ok(None) if deslocamento != 0 => Resposta::nova(Estado::DadosInsuficientes),
-        Ok(None) => match negativo {
-            Some(iesei::pesquisa_documento::Resultado::SemResultado) => {
-                Resposta::html(formulario_de_pesquisa(
-                    unidade.as_str(),
-                    &termo,
-                    "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
-                    None,
-                    &[],
-                ))
-            }
-            None => documento_exato(banco, instalacao, cenario, &termo),
-        },
     }
 }
 
@@ -389,6 +289,7 @@ pub fn responder_pesquisa(
             };
             Resposta::html(formulario_de_pesquisa(
                 controle.unidade.as_str(),
+                "",
                 "",
                 "",
                 None,

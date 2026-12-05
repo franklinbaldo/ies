@@ -1,0 +1,107 @@
+use super::{HASH, campo_unico, campos_do_formulario};
+use crate::{Estado, Resposta};
+use iesei::criacao_processo::Criado;
+use iesei::instalacao::Instalacao;
+use rusqlite::Connection;
+
+/// Hipótese sintética: valida o corpo contra o cadastro persistido e altera
+/// apenas um campo. Não interpreta nem substitui outras associações.
+pub(super) fn alterar_cadastro(
+    corpo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    criado: &Criado,
+) -> Resposta {
+    let Some(campos) = campos_do_formulario(corpo) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    let Some(especificacao) = campo_unico(&campos, "txtDescricao") else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    let Some(observacao) = campo_unico(&campos, "txaObservacoes") else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    let assuntos = criado
+        .assuntos
+        .iter()
+        .map(|a| format!("{}±{}", a.id, a.rotulo))
+        .collect::<Vec<_>>()
+        .join("¥");
+    let interessados = criado
+        .interessados
+        .iter()
+        .map(|i| format!("{}±{}", i.id, i.nome))
+        .collect::<Vec<_>>()
+        .join("¥");
+    // Comparação pelo wire; a especificação não regrava a observação bruta.
+    let observacoes = criado
+        .observacoes
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .replace('\n', "\r\n");
+    for (nome, esperado) in [
+        ("hdnIdProcedimento", criado.id_procedimento.as_str()),
+        ("hdnProtocoloFormatado", criado.nup.as_str()),
+        ("hdnIdTipoProcedimento", criado.id_tipo.as_str()),
+        ("selTipoProcedimento", criado.id_tipo.as_str()),
+        ("hdnFlagProcedimentoCadastro", "2"),
+        ("hdnAssuntos", assuntos.as_str()),
+        ("hdnInteressadosProcedimento", interessados.as_str()),
+        ("rdoNivelAcesso", "0"),
+        ("selHipoteseLegal", "null"),
+        ("hdnSinIndividual", "N"),
+        ("hdnDtaGeracao", "01/01/2026"),
+    ] {
+        if campo_unico(&campos, nome) != Some(esperado) {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        }
+    }
+    if especificacao.chars().any(char::is_control) || especificacao.encode_utf16().count() > 250 {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    let mudou_especificacao = especificacao != criado.especificacao;
+    let mudou_observacao = observacao != observacoes;
+    let (sql, valor) = match (mudou_especificacao, mudou_observacao) {
+        (true, false) => (
+            "UPDATE processo_criado SET especificacao=?1
+             WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4
+               AND nivel=0 AND especificacao=?5 AND observacoes=?6",
+            especificacao,
+        ),
+        (false, true) => (
+            "UPDATE processo_criado SET observacoes=?1
+             WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4
+               AND nivel=0 AND especificacao=?5 AND observacoes=?6",
+            observacao,
+        ),
+        _ => return Resposta::nova(Estado::RequisicaoInvalida),
+    };
+    if mudou_observacao
+        && observacao
+            != observacao
+                .replace("\r\n", "\n")
+                .replace('\r', "\n")
+                .replace('\n', "\r\n")
+    {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    match banco.execute(
+        sql,
+        rusqlite::params![
+            valor,
+            instalacao.url_base(),
+            cenario,
+            criado.id_procedimento,
+            criado.especificacao,
+            criado.observacoes
+        ],
+    ) {
+        Ok(1) => Resposta::redirecionar(format!(
+            "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
+            criado.id_procedimento
+        )),
+        Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
+        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
