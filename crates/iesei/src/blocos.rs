@@ -303,7 +303,6 @@ pub fn acrescentar_assinatura(
     Ok(id)
 }
 
-
 mod devolucao;
 pub use devolucao::retirar_recebido;
 
