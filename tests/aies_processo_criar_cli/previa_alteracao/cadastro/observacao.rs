@@ -172,13 +172,8 @@ fn exige_exatamente_um_campo_cadastral() {
     ];
     let nenhum = ["--json", "processo", "alterar", NUP, "--confirmar"];
     for args in [ambos.as_slice(), nenhum.as_slice()] {
-        let (saida, _, pedidos, antes, depois) = executar_em_bancada(
-            args,
-            false,
-            false,
-            banco_com_cadastro,
-            foto_observacao,
-        );
+        let (saida, _, pedidos, antes, depois) =
+            executar_em_bancada(args, false, false, banco_com_cadastro, foto_observacao);
         assert_eq!(saida.status.code(), Some(2));
         assert!(pedidos.is_empty());
         assert_eq!(antes, depois);

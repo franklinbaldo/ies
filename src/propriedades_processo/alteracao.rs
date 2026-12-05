@@ -209,24 +209,23 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
-    let (campo, pedida, chave_anterior, chave_pedida, rotulo) =
-        match (especificacao, observacao) {
-            (Some(texto), None) => (
-                Campo::Especificacao,
-                texto.clone(),
-                "especificacao_anterior",
-                "especificacao_pedida",
-                "especificação",
-            ),
-            (None, Some(texto)) => (
-                Campo::Observacao,
-                normalizar_quebras(texto),
-                "observacao_anterior",
-                "observacao_pedida",
-                "observação",
-            ),
-            _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
-        };
+    let (campo, pedida, chave_anterior, chave_pedida, rotulo) = match (especificacao, observacao) {
+        (Some(texto), None) => (
+            Campo::Especificacao,
+            texto.clone(),
+            "especificacao_anterior",
+            "especificacao_pedida",
+            "especificação",
+        ),
+        (None, Some(texto)) => (
+            Campo::Observacao,
+            normalizar_quebras(texto),
+            "observacao_anterior",
+            "observacao_pedida",
+            "observação",
+        ),
+        _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
+    };
     Some(crate::processo_concluir_cli::com_sessao(
         cli,
         |sessao, indice| {
@@ -256,10 +255,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
             } else if previa.alterado {
-                println!(
-                    "Processo {}: {rotulo} alterada e relida.",
-                    numero.as_str()
-                );
+                println!("Processo {}: {rotulo} alterada e relida.", numero.as_str());
             } else if previa.confirmado {
                 println!(
                     "Processo {}: {rotulo} já igual, confirmada sem escrita.",

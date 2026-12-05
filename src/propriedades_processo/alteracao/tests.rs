@@ -41,16 +41,15 @@ fn confirmacao_so_na_bancada() {
             (Campo::Observacao, ""),
         ] {
             let amb = bancada::ambiente();
-            let (r, pedidos) =
-                bancada::rodar_com(&amb, vec![], |sessao, nup, indice, roteiro| {
-                    let url = sessao.url_do_controle.replace(bancada::ORIGEM, origem);
-                    let sessao = SessaoDoProcesso {
-                        url_do_controle: &url,
-                        origem,
-                        cookie: sessao.cookie,
-                    };
-                    prever(&sessao, nup, (campo, pedida), true, None, indice, roteiro)
-                });
+            let (r, pedidos) = bancada::rodar_com(&amb, vec![], |sessao, nup, indice, roteiro| {
+                let url = sessao.url_do_controle.replace(bancada::ORIGEM, origem);
+                let sessao = SessaoDoProcesso {
+                    url_do_controle: &url,
+                    origem,
+                    cookie: sessao.cookie,
+                };
+                prever(&sessao, nup, (campo, pedida), true, None, indice, roteiro)
+            });
             assert!(matches!(r, Err(ErroAlterar::EscritaAindaNaoValidada)));
             assert_eq!(pedidos.len(), 0);
         }
