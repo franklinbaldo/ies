@@ -36,7 +36,7 @@ enum EstadoDeBusca {
     PaginasProcessuais,
     CoorteProcessualContraditoria(bool),
     TextoProcessual(&'static str, &'static str, &'static str),
-    TextoDocumental(&'static str),
+    TextoDocumental(&'static str, &'static str),
     ContatoProcessual(u32),
 }
 
@@ -148,7 +148,7 @@ fn cabecalho(canal: &mut impl Read) -> Vec<u8> {
 fn encaminhar(
     canal: &mut impl Read,
     destino: &mut impl Write,
-    texto_documental: Option<(&str, u64)>,
+    texto_documental: Option<(&str, &str, u64)>,
 ) {
     let cab = cabecalho(canal);
     let texto = std::str::from_utf8(&cab).unwrap();
@@ -163,9 +163,9 @@ fn encaminhar(
     assert!(tamanho < 64_000);
     let mut corpo = vec![0; tamanho];
     canal.read_exact(&mut corpo).unwrap();
-    if let Some((q, deslocamento)) = texto_documental {
+    if let Some((termo, q, deslocamento)) = texto_documental {
         assert!(texto.starts_with("POST "));
-        texto_documental::verificar_wire(&corpo, q, deslocamento);
+        texto_documental::verificar_wire(&corpo, termo, q, deslocamento);
     }
     destino.write_all(&cab).unwrap();
     destino.write_all(&corpo).unwrap();
@@ -187,7 +187,7 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
         estado,
         EstadoDeBusca::Paginas
             | EstadoDeBusca::PaginasProcessuais
-            | EstadoDeBusca::TextoDocumental(_)
+            | EstadoDeBusca::TextoDocumental(..)
     ) && args.contains(&"--pagina")
     {
         4
@@ -234,8 +234,8 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
             let mut canal = tls.accept(tcp).unwrap();
             let mut destino = TcpStream::connect(endereco).unwrap();
             let texto = match estado {
-                EstadoDeBusca::TextoDocumental(q) if indice >= 2 => {
-                    Some((q, if indice == 2 { 0 } else { 2 }))
+                EstadoDeBusca::TextoDocumental(termo, q) if indice >= 2 => {
+                    Some((termo, q, if indice == 2 { 0 } else { 2 }))
                 }
                 _ => None,
             };
