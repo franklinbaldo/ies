@@ -54,7 +54,7 @@ Nos[{indice}].html = '';
     )
 }
 
-// ZIP seletivo de PDFs externos; PDF somente para um anexo isolado.
+// ZIP seletivo de PDFs externos; PDF seletivo em árvore apenas de externos.
 fn projetar_links_exportacao(
     pagina: &mut String,
     id_processo: &str,
@@ -63,7 +63,7 @@ fn projetar_links_exportacao(
 ) {
     if inicio == 1 || externos != 0 {
         let link =
-            crate::processo_exportacao::links_da_barra(id_processo, inicio == 1 && externos == 1);
+            crate::processo_exportacao::links_da_barra(id_processo, inicio == 1 && externos != 0);
         *pagina = pagina.replacen("Nos[0].acoes = '", &format!("Nos[0].acoes = '{link}"), 1);
     }
 }
