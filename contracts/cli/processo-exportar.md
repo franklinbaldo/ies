@@ -25,5 +25,14 @@ description: Geração nativa integral em PDF ou ZIP
   Seleção desconhecida falha antes do POST gerador. A modalidade A e o
   oculto hdnDocumentosApenas estão presentes no HTML original. A composição
   id±título com ¥ usa o primitivo de lupa e é hipótese baseada no Todos.
-- Prova de completude da saída real permanece pendente. O E2E anti-IES
-  testa identidade/bytes sintéticos, não o POST original nem paridade live.
+- Antes de publicar ZIP seletivo, verifica o contêiner pelo descritor
+  original, sem extrair arquivos: um membro regular por Nº SEI solicitado,
+  sem duplicatas, faltantes ou alheios, com leitura até EOF (CRC) e limite
+  agregado de bytes expandidos igual ao limite de download.
+- Perfil nominal **hipotético**: `NUMERO.ext` (anti-IES) ou
+  `[ordem]-NUMERO_Tipo.ext` (exemplo do Todos), sem perder zeros. Nomes
+  fora desse perfil são recusados; não é convenção universal demonstrada.
+  Identidade nominal não autentica o conteúdo documental.
+- A exportação integral permanece com as verificações anteriores. O E2E
+  anti-IES testa identidade/bytes sintéticos, não o POST original nem
+  paridade live. Completude da saída real permanece pendente.

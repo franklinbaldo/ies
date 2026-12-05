@@ -23,6 +23,8 @@ use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::path::Path;
 
+mod selecao_zip;
+
 #[derive(Clone, Copy, Debug, clap::ValueEnum, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Formato {
@@ -159,6 +161,7 @@ fn gravar<R: Read>(
     formato: Formato,
     saida: &Path,
     limite: LimiteDoAnexo,
+    documentos: &[String],
 ) -> anyhow::Result<Arquivo> {
     ensure!(resposta.status == 200, "DownloadNaoRetornou200");
     let tipos = resposta.valores("content-type");
@@ -202,6 +205,9 @@ fn gravar<R: Read>(
             || matches!(comprimentos.as_slice(), [c] if c.parse::<u64>().ok() == Some(tamanho)),
         "ComprimentoDoDownloadDivergente"
     );
+    if !documentos.is_empty() {
+        selecao_zip::conferir(parcial.leitor()?, documentos, limite.bytes())?;
+    }
     parcial.confirmar()?;
     Ok(Arquivo {
         tamanho_bytes: tamanho,
@@ -323,7 +329,13 @@ fn exportar<V: EnvioDoProcesso>(
     };
     let url = endereco_download(&instalacao, &resposta, &id)?;
     let binario = rede.get_binario(&url, &cookie, pedido.limite.para_o_transporte())?;
-    let arquivo = gravar(binario, pedido.formato, pedido.saida, pedido.limite)?;
+    let arquivo = gravar(
+        binario,
+        pedido.formato,
+        pedido.saida,
+        pedido.limite,
+        pedido.documentos,
+    )?;
     Ok((arquivo, rede.feitas()))
 }
 
