@@ -9,7 +9,13 @@ const DESCONHECIDO: &str = "sem observação";
 pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
     let unidade = UnidadeExibida::nova("TESTE").unwrap();
     // As identidades 3001..3011 já foram gravadas por preparar_paginas.
-    for (q, numero, posicoes) in [(A, 1u32, [1, 2]), (A, 2, [3, 4]), (B, 1, [5, 6])] {
+    for (termo, q, numero, posicoes) in [
+        ("", A, 1u32, [1, 2]),
+        ("", A, 2, [3, 4]),
+        ("", B, 1, [5, 6]),
+        (TERMO_PAGINADO, A, 1, [7, 8]),
+        (TERMO_PAGINADO, A, 2, [9, 10]),
+    ] {
         let inicio = u64::from(numero - 1) * 2 + 1;
         let pagina = PaginaObservada {
             pagina: numero,
@@ -32,22 +38,24 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
             instalacao,
             CENARIO,
             &unidade,
-            Criterios { termo: "", q },
+            Criterios { termo, q },
             &pagina,
         )
         .unwrap();
     }
-    pesquisa_documento::registrar_sem_resultado(
-        banco,
-        instalacao,
-        CENARIO,
-        &unidade,
-        Criterios { termo: "", q: ZERO },
-    )
-    .unwrap();
+    for (termo, q) in [("", ZERO), (TERMO_PAGINADO, B)] {
+        pesquisa_documento::registrar_sem_resultado(
+            banco,
+            instalacao,
+            CENARIO,
+            &unidade,
+            Criterios { termo, q },
+        )
+        .unwrap();
+    }
 }
 
-pub(super) fn verificar_wire(corpo: &[u8], q: &str, deslocamento: u64) {
+pub(super) fn verificar_wire(corpo: &[u8], termo: &str, q: &str, deslocamento: u64) {
     // Oráculo independente do parser anti-IES; não substitui a resposta.
     let campos: Vec<_> = form_urlencoded::parse(corpo).collect();
     let unico = |nome: &str, valor: &str| {
@@ -59,7 +67,7 @@ pub(super) fn verificar_wire(corpo: &[u8], q: &str, deslocamento: u64) {
         assert_eq!(encontrados, vec![valor], "campo {nome}");
     };
     unico("rdoPesquisarEm", "D");
-    unico("txtProtocoloPesquisa", "");
+    unico("txtProtocoloPesquisa", termo);
     unico("q", q);
     unico("chkSinDocumentosGerados", "S");
     unico("chkSinDocumentosRecebidos", "S");
@@ -68,12 +76,19 @@ pub(super) fn verificar_wire(corpo: &[u8], q: &str, deslocamento: u64) {
 }
 
 fn busca(q: &'static str, pagina: Option<&str>) -> Output {
+    busca_com("", q, pagina)
+}
+
+fn busca_com(termo: &'static str, q: &'static str, pagina: Option<&str>) -> Output {
     let pasta = Pasta::nova();
     let mut args = vec!["--json", "documento", "buscar", "--texto", q];
+    if !termo.is_empty() {
+        args.push(termo);
+    }
     if let Some(pagina) = pagina {
         args.extend(["--pagina", pagina]);
     }
-    executar_com_estado(&pasta, &args, EstadoDeBusca::TextoDocumental(q))
+    executar_com_estado(&pasta, &args, EstadoDeBusca::TextoDocumental(termo, q))
 }
 
 #[test]
@@ -142,7 +157,7 @@ fn texto_zero_explicito_nao_e_desconhecido_nem_pagina_ausente() {
     let humana = executar_com_estado(
         &pasta,
         &["documento", "buscar", "--texto", ZERO],
-        EstadoDeBusca::TextoDocumental(ZERO),
+        EstadoDeBusca::TextoDocumental("", ZERO),
     );
     assert_eq!(humana.status.code(), Some(0));
     let exibido = String::from_utf8(humana.stdout).unwrap();
@@ -155,4 +170,51 @@ fn texto_zero_explicito_nao_e_desconhecido_nem_pagina_ausente() {
         assert_eq!(saida.status.code(), Some(1));
         assert_eq!(saida.stdout, b"");
     }
+}
+
+#[test]
+fn texto_e_protocolo_isolam_coorte_pagina_zero_e_desconhecido() {
+    for (pagina, inicio, numeros) in [
+        (None, 1, ["0005007", "0005008"]),
+        (Some("2"), 3, ["0005009", "0005010"]),
+    ] {
+        let saida = busca_com(TERMO_PAGINADO, A, pagina);
+        assert_eq!(
+            saida.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(json["resultado"], "lista");
+        assert_eq!(json["termo"], TERMO_PAGINADO);
+        assert_eq!(json["texto"], A);
+        assert_eq!(json["total_declarado"], 4);
+        assert_eq!(
+            json["faixa_observada"],
+            serde_json::json!({"inicio": inicio, "fim": inicio + 1})
+        );
+        let documentos = json["documentos"].as_array().unwrap();
+        assert_eq!(documentos.len(), 2);
+        for (documento, numero) in documentos.iter().zip(numeros) {
+            assert_eq!(documento["numero_sei"], numero);
+        }
+    }
+    let zero = busca_com(TERMO_PAGINADO, B, None);
+    assert_eq!(zero.status.code(), Some(0));
+    let json: Value = serde_json::from_slice(&zero.stdout).unwrap();
+    assert_eq!(json["resultado"], "sem_resultado");
+    assert_eq!(json["termo"], TERMO_PAGINADO);
+    assert_eq!(json["texto"], B);
+    assert_eq!(json["total_declarado"], 0);
+    assert_eq!(
+        json["documentos"].as_array().unwrap().as_slice(),
+        &[] as &[Value]
+    );
+
+    // Um número exato conhecido, ou um texto conhecido isoladamente,
+    // não autoriza inferir o resultado da combinação não observada.
+    let desconhecido = busca_com("0005001", A, None);
+    assert_eq!(desconhecido.status.code(), Some(1));
+    assert_eq!(desconhecido.stdout, [] as [u8; 0]);
 }
