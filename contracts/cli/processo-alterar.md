@@ -1,9 +1,9 @@
 ---
 type: CommandContract
-title: Alteração experimental da especificação de processo
+title: Alteração experimental de campo cadastral do processo
 description: Prévia sem escrita e confirmação restrita à bancada sintética
 operation: processo.alterar
-command: ies processo alterar NUP --especificacao TEXTO [--confirmar]
+command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO) [--confirmar]"
 effect: write-process-state
 implementation: partial
 ---
@@ -16,7 +16,10 @@ de propriedades, e confere a action do formulário na mesma instalação e
 processo. Tela apenas de consulta, cadastro individual ou sigiloso são
 recusados nesta fatia.
 
-A comparação usa a especificação lida e o texto solicitado. A prévia
+Exige exatamente uma das flags `--especificacao` e `--observacao`; ambas
+ou nenhuma são erro de uso antes da rede. `--observacao ""` limpa o campo.
+A comparação usa o campo lido e o texto solicitado; na observação, CRLF e
+CR são normalizados para LF, sem trim. A prévia
 não envia o formulário cadastral e não atesta que o SEI aceitaria o
 texto, nem que os demais campos seriam preservados por uma futura escrita.
 Se os textos forem iguais, informa que nenhuma alteração é necessária.
@@ -27,10 +30,13 @@ A flag `--confirmar` recusa qualquer origem diferente da bancada
 `EscritaAindaNaoValidada`. Não há promoção a treinamento ou produção.
 A confirmação exige cadastro público, sem hipótese legal. Na bancada,
 interessados (IDs lexicais, ordem e duplicatas) e observações preenchidas
-devem ser preservados. O corpo derivado usa CRLF no textarea; a transição
-SQLite altera somente a especificação, não o texto bruto armazenado.
+devem ser preservados quando não são o campo alvo. O corpo derivado usa
+CRLF no textarea; a transição SQLite altera somente a coluna alvo e
+conserva o texto bruto da observação nas alterações de especificação. Na
+alteração de observação, grava CRLF e relê LF; a bancada recusa alterações
+simultâneas dos dois campos.
 Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez e exige
-releitura do NUP, ID e igualdade do cadastro lido, exceto especificação.
+releitura do NUP, ID e igualdade do cadastro lido, exceto o campo solicitado.
 Resposta 302/200 ou perdida não prova efeito nem rollback; sem retry.
 Divergência ou falha de releitura sai 1 sem JSON de sucesso.
 Quando uma falha de resposta é reconciliada pela releitura,
@@ -45,6 +51,8 @@ Quando uma falha de resposta é reconciliada pela releitura,
  "alteracao_necessaria":true,"alterado":false,"confirmado":false,
  "origem":"web","requisicoes":4}
 ```
+
+Para `--observacao`, as duas chaves específicas passam a ser `observacao_anterior` e `observacao_pedida`, ambas com LF. As demais chaves têm o mesmo significado.
 
 `requisicoes` é a contagem observada, não um número fixo. A saída
 textual distingue alteração necessária e no-op. Nenhuma URL assinada

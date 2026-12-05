@@ -30,12 +30,16 @@ pub(crate) struct Processo {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
-    /// Prévia de alteração exclusiva da especificação; confirmação só na bancada sintética.
+    /// Prévia de alteração de um campo cadastral; confirmação só na bancada sintética.
+    #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).args(["especificacao", "observacao"])))]
     Alterar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
         #[arg(long)]
-        especificacao: String,
+        especificacao: Option<String>,
+        /// Observação do cadastro; texto vazio limpa o campo.
+        #[arg(long)]
+        observacao: Option<String>,
         /// Confirma apenas no perfil sintético autorizado, com releitura.
         #[arg(long)]
         confirmar: bool,
