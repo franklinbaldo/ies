@@ -13,6 +13,7 @@ pub mod documento_versoes;
 mod documentos;
 pub mod editor_documento;
 mod grupo_envio;
+mod marcador_cadastro;
 mod nivel_de_detalhe;
 pub mod pdf_externo;
 pub mod pesquisa_documento;

@@ -24,6 +24,8 @@ use fixture_tls::{Pasta, identidade};
 
 #[path = "aies_marcadores_cli/posicao.rs"]
 mod posicao;
+#[path = "aies_marcadores_cli/criacao_confirmada.rs"]
+mod criacao_confirmada;
 
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-255-marcador-idempotente";

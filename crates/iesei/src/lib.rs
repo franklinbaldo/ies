@@ -6,6 +6,7 @@ pub mod andamentos;
 pub mod anexacoes;
 pub mod atribuicoes;
 pub mod banco_cassettes;
+pub mod cadastro_marcadores_sintetico;
 pub mod bloco_destino_sintetico;
 pub mod bloco_detalhe;
 pub mod blocos;
