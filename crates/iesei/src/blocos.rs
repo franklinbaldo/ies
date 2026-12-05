@@ -305,6 +305,9 @@ pub fn acrescentar_assinatura(
 
 mod devolucao;
 pub use devolucao::retirar_recebido;
+mod vinculo;
+pub use vinculo::devolver_vinculado;
+pub(crate) use vinculo::projetar_destinos;
 
 #[cfg(test)]
 mod tests;
