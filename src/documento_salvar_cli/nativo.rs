@@ -452,13 +452,12 @@ fn comprovar(
     editado: &str,
     reler: impl FnOnce() -> Result<Editor, ErroEditorNativo>,
 ) -> Result<Resultado, ErroSalvarNoSei> {
-    let persistido = reabrir_apos_aceite(Ok(aceite), nova, reler)?;
-    let Some(Ok(persistido)) = persistido else {
+    let Some(persistido) = reabrir_apos_aceite(Ok(aceite), nova, reler)? else {
         return Ok(Resultado::Incerto);
     };
-    let Ok(persistido) = Protocolo::ler(&persistido.html) else {
-        return Ok(Resultado::Incerto);
-    };
+    let persistido = persistido.map_err(ErroSalvarNoSei::ReleituraDoEditorFalhou)?;
+    let persistido =
+        Protocolo::ler(&persistido.html).map_err(ErroSalvarNoSei::ReleituraDoEditorFalhou)?;
     if !releitura::confere(protocolo, &persistido, nova, editado) {
         // O POST pode ter gravado outra versão/conteúdo; não sugerir retry.
         return Ok(Resultado::Incerto);
