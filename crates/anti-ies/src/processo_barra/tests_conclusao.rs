@@ -142,6 +142,22 @@ fn reabertura_publicada_reabre_e_atribui_uma_vez() {
             rusqlite::params![origem.url_base(), CENARIO],
         )
         .unwrap();
+    banco
+        .execute(
+            "INSERT INTO processo_atribuicao_observada
+             (origem, cenario, id_procedimento, unidade, login_atual)
+             VALUES (?1, ?2, '10', 'TESTE', '')",
+            rusqlite::params![origem.url_base(), CENARIO],
+        )
+        .unwrap();
+    banco
+        .execute(
+            "INSERT INTO processo_atribuicao_opcao
+             (origem, cenario, id_procedimento, unidade, id_usuario, login, nome)
+             VALUES (?1, ?2, '10', 'TESTE', '1', 'operador', 'Operador')",
+            rusqlite::params![origem.url_base(), CENARIO],
+        )
+        .unwrap();
     let hash = crate::protocolo_sintetico::INFRA_HASH;
     let arvore = "/sei/controlador.php?acao=procedimento_visualizar&id_procedimento=10";
     let no = format!(

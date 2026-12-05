@@ -36,7 +36,7 @@ pub fn concluir(
     Ok(())
 }
 
-/// Hipótese sintética restrita à unidade de origem, com autor observado.
+/// Hipótese sintética restrita à unidade de origem, com autor e menu observados.
 /// Não oferece reabertura de unidade desconhecida, processo sobrestado,
 /// anexado ou com validação de acesso pendente.
 ///
@@ -56,6 +56,13 @@ pub fn pode_reabrir(
             JOIN sessao_usuario u USING(origem, cenario)
             WHERE p.origem=?1 AND p.cenario=?2 AND p.id_procedimento=?3
               AND p.unidade=?4
+              AND EXISTS(SELECT 1 FROM processo_atribuicao_observada o
+                WHERE o.origem=p.origem AND o.cenario=p.cenario
+                  AND o.id_procedimento=p.id_procedimento AND o.unidade=?4)
+              AND (SELECT COUNT(*) FROM processo_atribuicao_opcao op
+                WHERE op.origem=p.origem AND op.cenario=p.cenario
+                  AND op.id_procedimento=p.id_procedimento AND op.unidade=?4
+                  AND op.login=u.usuario)=1
               AND NOT EXISTS(SELECT 1 FROM processo_abertura a
                 WHERE a.origem=p.origem AND a.cenario=p.cenario
                   AND a.id_procedimento=p.id_procedimento AND a.unidade=?4)
@@ -96,12 +103,9 @@ pub fn reabrir(
         params![origem, cenario, id, unidade],
     )?;
     tx.execute(
-        "INSERT INTO processo_atribuicao_observada
-          (origem, cenario, id_procedimento, unidade, login_atual)
-         VALUES (?1, ?2, ?3, ?4, (SELECT usuario FROM sessao_usuario
-          WHERE origem=?1 AND cenario=?2))
-         ON CONFLICT(origem, cenario, id_procedimento, unidade)
-         DO UPDATE SET login_atual=excluded.login_atual",
+        "UPDATE processo_atribuicao_observada
+         SET login_atual=(SELECT usuario FROM sessao_usuario WHERE origem=?1 AND cenario=?2)
+         WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND unidade=?4",
         params![origem, cenario, id, unidade],
     )?;
     tx.commit()?;
