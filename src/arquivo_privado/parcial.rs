@@ -68,9 +68,7 @@ impl Parcial {
 
     /// Releitura pelo descritor original, sem reabrir o caminho.
     pub(crate) fn leitor(&mut self) -> Result<&mut File, FalhaDaGravacao> {
-        self.arquivo
-            .as_mut()
-            .ok_or(FalhaDaGravacao::EscritaFalhou)
+        self.arquivo.as_mut().ok_or(FalhaDaGravacao::EscritaFalhou)
     }
 
     /// `sync_all` e fecha o temporário; depois disso não há escrita.

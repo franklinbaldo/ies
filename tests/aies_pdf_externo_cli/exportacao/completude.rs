@@ -11,10 +11,7 @@ fn exportacao_seletiva_recusa_membro_alheio_sem_publicar() {
             mutante.then_some(FalhaPrevia::ZipMembroAlheio),
             false,
             Leitura::ZipSelecao(&["050000001", "050000002"]),
-            &[
-                b"%PDF-1.4\n2 0 obj\n%%EOF\n",
-                b"%PDF-1.4\n3 0 obj\n%%EOF\n",
-            ],
+            &[b"%PDF-1.4\n2 0 obj\n%%EOF\n", b"%PDF-1.4\n3 0 obj\n%%EOF\n"],
         );
         assert_eq!(documentos, 3);
         assert_eq!(saidas.len(), 5);
@@ -26,7 +23,9 @@ fn exportacao_seletiva_recusa_membro_alheio_sem_publicar() {
         assert_eq!(docs.len(), 3);
         for numero in ["050000001", "050000002", "050000003"] {
             assert_eq!(
-                docs.iter().filter(|doc| doc["numero_sei"] == numero).count(),
+                docs.iter()
+                    .filter(|doc| doc["numero_sei"] == numero)
+                    .count(),
                 1
             );
         }

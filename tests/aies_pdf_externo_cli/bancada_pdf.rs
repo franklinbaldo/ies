@@ -112,10 +112,7 @@ pub(super) fn trocar_membro_zip(resposta: &mut [u8]) {
         ("999999999.pdf", b"%PDF-1.4\n2 0 obj\n%%EOF\n"),
     ] {
         let mut bytes = Vec::new();
-        zip.by_name(nome)
-            .unwrap()
-            .read_to_end(&mut bytes)
-            .unwrap();
+        zip.by_name(nome).unwrap().read_to_end(&mut bytes).unwrap();
         assert_eq!(bytes, esperado);
     }
 }
