@@ -32,7 +32,7 @@ use falha_cli::falha;
 
 #[path = "aies_processo_enviar_cli/infra.rs"]
 mod infra;
-use infra::{aceitar, cabecalho, identidade, pedido, preparar_banco, selecionar_unidade_destino};
+use infra::{aceitar, cabecalho, identidade, pedido, preparar_banco};
 
 struct Pasta(PathBuf);
 impl Pasta {
@@ -135,6 +135,25 @@ impl BancadaCli<'_> {
             .output()
             .expect("binário da CLI")
     }
+}
+
+/// A troca é disparada antes da segunda CLI, mantendo o mesmo SQLite.
+fn selecionar_unidade_destino(banco: &mut Connection, instalacao: &Instalacao, unidade: &str) {
+    let intermediario = processos::ler(banco, instalacao, CENARIO, "10")
+        .unwrap()
+        .unwrap();
+    assert_eq!(intermediario.aberto_em, ["DESTINO"]);
+    banco_cassettes::guardar(
+        banco,
+        CENARIO,
+        &ControleResumido {
+            instalacao: instalacao.clone(),
+            unidade: UnidadeExibida::nova(unidade).unwrap(),
+            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+            gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+        },
+    )
+    .unwrap();
 }
 
 /// O anti-IES recebe todos os pedidos e mantém o mesmo SQLite entre CLIs.

@@ -55,6 +55,8 @@ pub(crate) enum EfeitoAvaliado {
     AlteraEstadoDoProcesso {
         o_que: EstadoDoProcesso,
     },
+    /// Escrita cadastral de unidade, distinta da atribuição a processo.
+    AlteraCadastroDeMarcadoresDaUnidade,
     Desconhecido,
 }
 

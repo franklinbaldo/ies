@@ -167,22 +167,3 @@ pub(super) fn preparar_banco(anotacao: Option<&str>) -> (Connection, Instalacao)
     .unwrap();
     (banco, origem)
 }
-
-/// A troca é disparada antes da segunda CLI, mantendo o mesmo SQLite.
-pub(super) fn selecionar_unidade_destino(banco: &mut Connection, instalacao: &Instalacao, unidade: &str) {
-    let intermediario = processos::ler(banco, instalacao, CENARIO, "10")
-        .unwrap()
-        .unwrap();
-    assert_eq!(intermediario.aberto_em, ["DESTINO"]);
-    banco_cassettes::guardar(
-        banco,
-        CENARIO,
-        &ControleResumido {
-            instalacao: instalacao.clone(),
-            unidade: UnidadeExibida::nova(unidade).unwrap(),
-            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
-            gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
-        },
-    )
-    .unwrap();
-}
