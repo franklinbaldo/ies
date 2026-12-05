@@ -136,12 +136,18 @@ pub(crate) fn responder(
             nivel_de_detalhe::responder(metodo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_controlar") if eh_controlador_sei(alvo) => {
-            crate::grupo_envio::acrescentar_menu(
+            let resposta = crate::grupo_envio::acrescentar_menu(
                 processo_criacao::controle_com_menu(metodo, alvo, banco, instalacao, cenario),
                 banco,
                 instalacao,
                 cenario,
-            )
+            );
+            crate::marcador_cadastro::acrescentar_menu(resposta, banco, instalacao, cenario)
+        }
+        Some("marcador_listar" | "marcador_cadastrar" | "marcador_alterar")
+            if eh_controlador_sei(alvo) =>
+        {
+            crate::marcador_cadastro::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("grupo_unidade_listar" | "grupo_unidade_cadastrar" | "grupo_unidade_consultar")
             if eh_controlador_sei(alvo) =>
