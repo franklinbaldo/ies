@@ -73,7 +73,7 @@ impl Campo {
     fn necessaria(self, anterior: &str, pedida: &str) -> bool {
         match self {
             Self::RetirarInteressado => !anterior.is_empty(),
-            _ => anterior != pedida,
+            Self::Especificacao | Self::Observacao => anterior != pedida,
         }
     }
 
@@ -254,6 +254,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
             ),
             _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
         };
+    let nup = numero.as_str();
     Some(crate::processo_concluir_cli::com_sessao(
         cli,
         |sessao, indice| {
@@ -284,22 +285,16 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 println!("{valor}");
             } else if matches!(campo, Campo::RetirarInteressado) {
                 if previa.alterado {
-                    println!(
-                        "Processo {}: interessado retirado e relido.",
-                        numero.as_str()
-                    );
+                    println!("Processo {nup}: interessado retirado e relido.");
                 } else if necessaria {
                     println!("Prévia: retirar interessado {pedida:?}. Nenhuma escrita.");
                 } else {
                     println!("Interessado {pedida:?} ausente. Nenhuma escrita.");
                 }
             } else if previa.alterado {
-                println!("Processo {}: {rotulo} alterada e relida.", numero.as_str());
+                println!("Processo {nup}: {rotulo} alterada e relida.");
             } else if previa.confirmado {
-                println!(
-                    "Processo {}: {rotulo} já igual, confirmada sem escrita.",
-                    numero.as_str()
-                );
+                println!("Processo {nup}: {rotulo} já igual, confirmada sem escrita.");
             } else if necessaria {
                 println!(
                     "Prévia de alteração no processo {}: {:?} → {:?}. Nenhuma escrita.",
