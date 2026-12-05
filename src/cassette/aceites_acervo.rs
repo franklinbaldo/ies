@@ -167,7 +167,7 @@ const FORA_DAS_ESCRITAS: &[&str] = &[
 /// autenticado. O 302 observado não é aceite validado pelo IES.
 const SO_SINTETICA: &[(&str, &str)] = &[
     ("rel_bloco_protocolo_cadastrar", "bloco incluir --processo"),
-    ("grupo_unidade_alterar", "grupo alterar"),
+    ("grupo_unidade_alterar", "grupo-envio alterar"),
 ];
 
 fn classe_da_operacao(op: &str) -> Option<&'static str> {
