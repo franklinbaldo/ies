@@ -102,15 +102,18 @@ pub(super) fn banco(caso: Caso) -> (Connection, iesei::instalacao::Instalacao) {
         .unwrap();
     }
 
-    for (numero,unidade) in [("2195","ORIGEM"),("9999","OUTRA")] {
-        db.execute("INSERT INTO sim_bloco_geradora_sintetica VALUES(?1,'destino','assinatura',?2,?3)",
-            rusqlite::params![ORIGEM,numero,unidade]).unwrap();
+    for (numero, unidade) in [("2195", "ORIGEM"), ("9999", "OUTRA")] {
+        db.execute(
+            "INSERT INTO sim_bloco_geradora_sintetica VALUES(?1,'destino','assinatura',?2,?3)",
+            rusqlite::params![ORIGEM, numero, unidade],
+        )
+        .unwrap();
     }
-    if caso==Caso::AmbiguidadeLexical {
-        for (pos,id) in [(2,"007"),(3,"7")] {
+    if caso == Caso::AmbiguidadeLexical {
+        for (pos, id) in [(2, "007"), (3, "7")] {
             assert_eq!(db.execute("INSERT INTO sim_bloco_linha (origem,cenario,tipo,pagina,posicao,numero,estado,descricao) VALUES(?1,'destino','assinatura',1,?2,?3,'Gerado','Ambíguo')",rusqlite::params![ORIGEM,pos,id]).unwrap(),1);
         }
         assert_eq!(db.execute("UPDATE sim_bloco_pagina SET total=4,fim=4 WHERE origem=?1 AND cenario='destino' AND tipo='assinatura' AND pagina=1",[ORIGEM]).unwrap(),1);
     }
-    (db,instalacao)
+    (db, instalacao)
 }

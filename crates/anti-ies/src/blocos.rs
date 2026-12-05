@@ -132,8 +132,13 @@ fn html(
             String::new()
         };
         let disponibilizar = if disponiveis.contains(&linha.numero) {
-            format!("<a href='controlador.php?acao={}&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Disponibilizar</a>", crate::bloco_disponibilizar_sintetico::ACAO)
-        } else { String::new() };
+            format!(
+                "<a href='controlador.php?acao={}&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Disponibilizar</a>",
+                crate::bloco_disponibilizar_sintetico::ACAO
+            )
+        } else {
+            String::new()
+        };
         let devolver = if sintetico
             && pagina.tipo == Tipo::Assinatura
             && linha.estado == "Recebido"
@@ -208,9 +213,14 @@ pub(crate) fn responder(
                         Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
                     }
                     if numero_pagina == 1 {
-                        match iesei::bloco_disponibilizar_sintetico::geradora_disponivel(&tx, instalacao, cenario, &linha.numero) {
+                        match iesei::bloco_disponibilizar_sintetico::geradora_disponivel(
+                            &tx,
+                            instalacao,
+                            cenario,
+                            &linha.numero,
+                        ) {
                             Ok(Some(_)) => disponiveis.push(linha.numero.clone()),
-                            Ok(None) => {},
+                            Ok(None) => {}
                             Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
                         }
                     }
@@ -224,7 +234,9 @@ pub(crate) fn responder(
                 &disponiveis,
                 instalacao.url_base() == "https://sei.test/sei",
             );
-            if tx.commit().is_err() { return Resposta::nova(Estado::DadosInsuficientes); }
+            if tx.commit().is_err() {
+                return Resposta::nova(Estado::DadosInsuficientes);
+            }
             Resposta::html(corpo)
         }
         _ => Resposta::nova(Estado::DadosInsuficientes),

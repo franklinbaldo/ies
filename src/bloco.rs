@@ -112,10 +112,21 @@ impl ListaComLinks {
         Ok(self.links_do_bloco(numero)?.disponibilizacao.is_empty())
     }
 
-    pub(crate) fn url_de_disponibilizacao(&self, instalacao: &Instalacao, url_da_tela: &str, numero: &str) -> Result<String, ErroBloco> {
+    pub(crate) fn url_de_disponibilizacao(
+        &self,
+        instalacao: &Instalacao,
+        url_da_tela: &str,
+        numero: &str,
+    ) -> Result<String, ErroBloco> {
         match self.links_do_bloco(numero)?.disponibilizacao.as_slice() {
             [] => Err(ErroBloco::LinkDeBlocosAusente),
-            [href] => resolver_link(instalacao,url_da_tela,href,AcaoDoSei::BlocoAssinaturaDisponibilizarSintetico,Some(numero)),
+            [href] => resolver_link(
+                instalacao,
+                url_da_tela,
+                href,
+                AcaoDoSei::BlocoAssinaturaDisponibilizarSintetico,
+                Some(numero),
+            ),
             _ => Err(ErroBloco::LinksDeBlocosRepetidos),
         }
     }
@@ -261,9 +272,12 @@ fn ler_linhas(
             .filter(|href| menciona_acao(href, AcaoDoSei::BlocoAssinaturaAlterar))
             .map(str::to_owned)
             .collect();
-        let disponibilizacao = no.elementos("a").filter_map(|a| a.atributo("href"))
+        let disponibilizacao = no
+            .elementos("a")
+            .filter_map(|a| a.atributo("href"))
             .filter(|href| menciona_acao(href, AcaoDoSei::BlocoAssinaturaDisponibilizarSintetico))
-            .map(str::to_owned).collect();
+            .map(str::to_owned)
+            .collect();
         links.push(LinksDaLinha {
             detalhe: href,
             alteracao,

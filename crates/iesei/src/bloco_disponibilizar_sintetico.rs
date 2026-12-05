@@ -1,5 +1,6 @@
-use crate::{banco_cassettes, bloco_destino_sintetico, bloco_detalhe, blocos,
-    instalacao::Instalacao};
+use crate::{
+    banco_cassettes, bloco_destino_sintetico, bloco_detalhe, blocos, instalacao::Instalacao,
+};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 const ORIGEM: &str = "https://sei.test/sei";
@@ -21,8 +22,12 @@ struct Foto {
     detalhe: bloco_detalhe::Detalhe,
 }
 
-fn foto(banco: &Connection, instalacao: &Instalacao, cenario: &str, numero: &str)
-    -> Result<Option<Foto>, ErroDisponibilizar> {
+fn foto(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    numero: &str,
+) -> Result<Option<Foto>, ErroDisponibilizar> {
     let fk: i64 = banco.query_row("PRAGMA foreign_keys", [], |r| r.get(0))?;
     if fk != 1 || instalacao.url_base() != ORIGEM || cenario.is_empty() {
         return Ok(None);
@@ -30,42 +35,59 @@ fn foto(banco: &Connection, instalacao: &Instalacao, cenario: &str, numero: &str
     let Some(controle) = banco_cassettes::ler(banco, instalacao, cenario)? else {
         return Ok(None);
     };
-    let geradora: Option<String> = banco.query_row(
-        "SELECT unidade FROM sim_bloco_geradora_sintetica
+    let geradora: Option<String> = banco
+        .query_row(
+            "SELECT unidade FROM sim_bloco_geradora_sintetica
          WHERE (origem,cenario,tipo,numero)=(?1,?2,'assinatura',?3)",
-        params![ORIGEM, cenario, numero], |r| r.get(0),
-    ).optional()?;
-    let Some(geradora) = geradora else { return Ok(None); };
+            params![ORIGEM, cenario, numero],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(geradora) = geradora else {
+        return Ok(None);
+    };
     if geradora != controle.unidade.as_str() || geradora.contains('\0') {
         return Ok(None);
     }
     let Some(lista) = blocos::ler(banco, instalacao, cenario, TIPO)? else {
         return Ok(None);
     };
-    let Some(cadastro) = bloco_destino_sintetico::ler(banco, instalacao, cenario, numero)?
-    else { return Ok(None); };
-    let Some(detalhe) = bloco_detalhe::ler(banco, instalacao, cenario, TIPO, numero)?
-    else { return Ok(None); };
-    if cadastro.destinos.is_empty() || detalhe.total == 0
-        || detalhe.itens.len() != detalhe.total {
+    let Some(cadastro) = bloco_destino_sintetico::ler(banco, instalacao, cenario, numero)? else {
+        return Ok(None);
+    };
+    let Some(detalhe) = bloco_detalhe::ler(banco, instalacao, cenario, TIPO, numero)? else {
+        return Ok(None);
+    };
+    if cadastro.destinos.is_empty() || detalhe.total == 0 || detalhe.itens.len() != detalhe.total {
         return Ok(None);
     }
-    Ok(Some(Foto { controle, geradora, lista, cadastro, detalhe }))
+    Ok(Some(Foto {
+        controle,
+        geradora,
+        lista,
+        cadastro,
+        detalhe,
+    }))
 }
 
 fn elegivel(banco: &Connection, cenario: &str, numero: &str) -> rusqlite::Result<bool> {
     banco.query_row(
         "SELECT EXISTS(SELECT 1 FROM sim_bloco_disponivel_sintetico
           WHERE (origem,cenario,tipo,numero)=(?1,?2,'assinatura',?3))",
-        params![ORIGEM, cenario, numero], |r| r.get(0),
+        params![ORIGEM, cenario, numero],
+        |r| r.get(0),
     )
 }
 
 /// Projeção compartilhada de autoridade, na transação de leitura do GET.
 /// # Errors
 /// Propaga falha SQL ou de leitura semântica do Controle.
-pub fn geradora_disponivel(banco: &Connection, instalacao: &Instalacao,
-    cenario: &str, numero: &str) -> Result<Option<String>, ErroDisponibilizar> {
+pub fn geradora_disponivel(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    numero: &str,
+) -> Result<Option<String>, ErroDisponibilizar> {
     let Some(foto) = foto(banco, instalacao, cenario, numero)? else {
         return Ok(None);
     };
@@ -80,8 +102,12 @@ fn total(banco: &Connection) -> rusqlite::Result<i64> {
 /// false significa recusa; sem commit há rollback por RAII.
 /// # Errors
 /// Propaga erros SQL, leitura do Controle e falhas de commit.
-pub fn confirmar(banco: &Connection, instalacao: &Instalacao,
-    cenario: &str, numero: &str) -> Result<bool, ErroDisponibilizar> {
+pub fn confirmar(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    numero: &str,
+) -> Result<bool, ErroDisponibilizar> {
     let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
     let Some(mut esperada) = foto(&tx, instalacao, cenario, numero)? else {
         return Ok(false);
@@ -89,9 +115,17 @@ pub fn confirmar(banco: &Connection, instalacao: &Instalacao,
     if !elegivel(&tx, cenario, numero)? {
         return Ok(false);
     }
-    let Some(linha) = esperada.lista.linhas.iter_mut().find(|l| l.numero == numero)
-    else { return Ok(false); };
-    if linha.estado != "Gerado" { return Ok(false); }
+    let Some(linha) = esperada
+        .lista
+        .linhas
+        .iter_mut()
+        .find(|l| l.numero == numero)
+    else {
+        return Ok(false);
+    };
+    if linha.estado != "Gerado" {
+        return Ok(false);
+    }
     linha.estado = "Disponibilizado".to_owned();
     let antes = total(&tx)?;
     let afetadas = tx.execute(

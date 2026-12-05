@@ -26,8 +26,10 @@ fn pedido(corpo: &str, numero: &str) -> bool {
     let Some(pares) = crate::processo_envio::pares(corpo) else {
         return false;
     };
-    let campo = |nome| crate::processo_envio::campo_unico(&pares, nome)
-        .and_then(crate::processo_envio::decodificar_formulario);
+    let campo = |nome| {
+        crate::processo_envio::campo_unico(&pares, nome)
+            .and_then(crate::processo_envio::decodificar_formulario)
+    };
     pares.len() == 2
         && campo("hdnIdBloco").as_deref() == Some(numero)
         && campo("sbmDisponibilizarBloco").as_deref() == Some("Disponibilizar")
@@ -43,8 +45,12 @@ fn pagina(numero: &str) -> String {
 }
 
 pub(crate) fn responder(
-    metodo: &str, alvo: &str, corpo: &str, banco: &Connection,
-    instalacao: &Instalacao, cenario: &str,
+    metodo: &str,
+    alvo: &str,
+    corpo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
 ) -> Resposta {
     if instalacao.url_base() != ORIGEM {
         return Resposta::nova(Estado::AcessoNegado);
