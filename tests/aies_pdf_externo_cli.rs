@@ -180,16 +180,21 @@ fn executar_bancada(
                 if let [(_, modo)] = modos.as_slice()
                     && modo == "A"
                 {
-                        let selecoes: Vec<_> = pares.iter()
-                            .filter(|(k, _)| k == "hdnDocumentosApenas")
-                            .collect();
-                        let [(_, valor)] = selecoes.as_slice() else {
-                            panic!("seleção PDF deve ser única");
-                        };
-                        let ids: Vec<_> = valor.split('¥')
-                            .map(|item| item.split_once('±').unwrap().0)
-                            .collect();
-                        registro.lock().unwrap().push(format!("pdf modo A ids {}", ids.join(",")));
+                    let selecoes: Vec<_> = pares
+                        .iter()
+                        .filter(|(k, _)| k == "hdnDocumentosApenas")
+                        .collect();
+                    let [(_, valor)] = selecoes.as_slice() else {
+                        panic!("seleção PDF deve ser única");
+                    };
+                    let ids: Vec<_> = valor
+                        .split('¥')
+                        .map(|item| item.split_once('±').unwrap().0)
+                        .collect();
+                    registro
+                        .lock()
+                        .unwrap()
+                        .push(format!("pdf modo A ids {}", ids.join(",")));
                 }
             }
             let mut backend = TcpStream::connect(destino).unwrap();
@@ -232,8 +237,13 @@ fn executar_bancada(
                 let texto = String::from_utf8(resposta).unwrap();
                 let original = r#"name="rdoTipo" value="A""#;
                 assert_eq!(texto.matches(original).count(), 1);
-                resposta = texto.replace(original, r#"name="rdoTipo" value="X""#).into_bytes();
-                registro.lock().unwrap().push("pdf opção A ausente projetada".into());
+                resposta = texto
+                    .replace(original, r#"name="rdoTipo" value="X""#)
+                    .into_bytes();
+                registro
+                    .lock()
+                    .unwrap()
+                    .push("pdf opção A ausente projetada".into());
             }
             if matches!(falha_previa, Some(FalhaPrevia::DocumentoFechado))
                 && cadastros == 2
@@ -356,20 +366,21 @@ fn executar_bancada(
     ];
     let mut exportar_selecao = exportar.to_vec();
     let mut comandos = vec![&incluir[..]];
-    let incluir_outros: Vec<_> = if matches!(leitura, Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_)) {
-        outros
-            .iter()
-            .map(|caminho| {
-                [
-                    base.as_slice(),
-                    &[caminho.to_str().unwrap(), "--tipo", "Anexo", modo],
-                ]
-                .concat()
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let incluir_outros: Vec<_> =
+        if matches!(leitura, Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_)) {
+            outros
+                .iter()
+                .map(|caminho| {
+                    [
+                        base.as_slice(),
+                        &[caminho.to_str().unwrap(), "--tipo", "Anexo", modo],
+                    ]
+                    .concat()
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
     comandos.extend(incluir_outros.iter().map(Vec::as_slice));
     if let Leitura::ZipSelecao(documentos) | Leitura::PdfSelecao(documentos) = leitura {
         for &documento in documentos {
