@@ -23,6 +23,11 @@ pub(crate) fn visitar_codigo(
     while let Some((indice, atual)) = caracteres.next() {
         match contexto {
             Contexto::Codigo => {
+                // Em scripts clássicos, <!-- inicia comentário de linha.
+                if atual == '<' && texto.get(indice..)?.starts_with("<!--") {
+                    contexto = Contexto::ComentarioDeLinha;
+                    continue;
+                }
                 visitar(indice, atual, profundidade, ultimo)?;
                 match atual {
                     '/' if caracteres.peek().is_some_and(|&(_, c)| c == '/') => {
@@ -53,7 +58,7 @@ pub(crate) fn visitar_codigo(
                 }
             }
             Contexto::ComentarioDeLinha => {
-                if atual == '\n' {
+                if matches!(atual, '\n' | '\r' | '\u{2028}' | '\u{2029}') {
                     contexto = Contexto::Codigo;
                 }
             }
