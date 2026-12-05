@@ -37,10 +37,13 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Prepara devolução de bloco recebido; somente prévia na bancada sintética
+    /// Devolve bloco recebido na bancada sintética; sem --confirmar, só prévia
     Devolver {
         /// Identidade lexical do bloco recebido
         bloco: String,
+        /// Confirma exclusivamente na bancada sintética
+        #[arg(long)]
+        confirmar: bool,
     },
     /// Lista blocos da unidade na página atualmente observada
     Listar {

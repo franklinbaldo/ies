@@ -1,7 +1,7 @@
 //! Prévia de devolução de bloco recebido (#876).
 //! Forma da oferta: Todos tests/paginas_reais/menu_blocos.html,
 //! blob 8c1195a4b974f14f73cce13fbcbeb8fd464e546d (UnB).
-//! A confirmação não faz parte desta fatia: sem POST nem execução de JS.
+//! A confirmação usa exclusivamente formulário sintético, nunca executa JS.
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, BlocoLido, TipoBloco};
@@ -9,6 +9,8 @@ use crate::bloco_estado::EstadoDoBloco;
 use crate::instalacao::Instalacao;
 use crate::tela_html::{HtmlServido, arvore};
 use crate::{Cli, configuracao, controle_reconhecido, transporte};
+
+mod confirmacao;
 
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
@@ -32,7 +34,7 @@ fn projetar(
     instalacao: &Instalacao,
     url: &str,
     numero: &str,
-) -> Result<BlocoLido, ErroDevolucao> {
+) -> Result<(BlocoLido, Option<String>), ErroDevolucao> {
     let lido = bloco::ler_lista(html, TipoBloco::Assinatura).map_err(FalhaLeitura::from)?;
     let item = lido
         .lista
@@ -73,22 +75,38 @@ fn projetar(
     let esperado = format!("acaoRetornarBloco('{numero}');");
     let mut ofertas = linha
         .elementos("a")
-        .filter_map(|a| a.atributo("onclick"))
-        .filter(|onclick| onclick.contains("acaoRetornarBloco"));
-    if ofertas.next() != Some(esperado.as_str()) || ofertas.next().is_some() {
+        .filter(|a| a.atributo("onclick").is_some_and(|v| v.contains("acaoRetornarBloco")));
+    let oferta = ofertas
+        .next()
+        .ok_or(ErroDevolucao::OfertaDeDevolucaoAusenteOuAmbigua)?;
+    if oferta.atributo("onclick") != Some(esperado.as_str()) || ofertas.next().is_some() {
         return Err(ErroDevolucao::OfertaDeDevolucaoAusenteOuAmbigua);
     }
-    Ok(item.clone())
+    let confirmacao = oferta
+        .atributo("href")
+        .map(|href| {
+            bloco::resolver_link(
+                instalacao,
+                url,
+                href,
+                AcaoDoSei::BlocoAssinaturaDevolverSintetico,
+                Some(numero),
+            )
+            .map_err(FalhaLeitura::from)
+        })
+        .transpose()?;
+    Ok((item.clone(), confirmacao))
 }
 
 fn executar_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
     numero: &str,
+    confirmar: bool,
     envio: &mut V,
-) -> Result<Previa, ErroDevolucao> {
+) -> anyhow::Result<Previa> {
     if sessao.origem() != "https://sei.test/sei" {
-        return Err(ErroDevolucao::OrigemNaoSintetica);
+        return Err(ErroDevolucao::OrigemNaoSintetica.into());
     }
     let controle = super::ler_tela_via(
         sessao.url_do_controle(),
@@ -113,20 +131,63 @@ fn executar_via<V: EnvioDoControle>(
     .map_err(FalhaLeitura::from)?;
     let cookie = sessao.cookie().valor()?;
     let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
+    let (bloco, destino) = projetar(&html, &controle.instalacao, &url, numero)?;
+    if confirmar {
+        let destino = destino.ok_or(ErroDevolucao::OfertaDeDevolucaoAusenteOuAmbigua)?;
+        let lista = bloco::ler_lista(&html, TipoBloco::Assinatura)?;
+        anyhow::ensure!(
+            lista.lista.itens.len() == lista.lista.total_declarado,
+            FalhaLeitura::NaoConfirmado
+        );
+        super::destinos::confirmacao::ler_detalhe(
+            &controle.instalacao,
+            &url,
+            &lista,
+            numero,
+            cookie,
+            envio,
+        )?;
+        let resposta = envio.get(&destino, cookie)?;
+        let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+            .ok_or(FalhaLeitura::NaoConfirmado)?;
+        let html = transporte::decodificar_resposta(resposta)?;
+        let submissao = confirmacao::derivar(
+            &controle.instalacao,
+            &crate::formulario_web::TelaServida {
+                url: &destino,
+                html: &html,
+                codificacao,
+            },
+            &unidade,
+            numero,
+        )?;
+        confirmacao::executar(sessao, &unidade, lista.lista, numero, submissao, envio)?;
+    }
     Ok(Previa {
         unidade,
-        bloco: projetar(&html, &controle.instalacao, &url, numero)?,
-        alterado: false,
+        bloco,
+        alterado: confirmar,
     })
 }
 
-pub(super) fn executar(cli: &Cli, numero: &str) -> anyhow::Result<()> {
+pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let previa = executar_via(&sessao, cli.unidade.as_deref(), numero, &mut EnvioHttps)?;
+    let previa = executar_via(
+        &sessao,
+        cli.unidade.as_deref(),
+        numero,
+        confirmar,
+        &mut EnvioHttps,
+    )?;
     if cli.json {
         println!("{}", serde_json::to_string_pretty(&previa)?);
+    } else if previa.alterado {
+        println!(
+            "IES: bloco {} devolvido e ausência conferida na unidade {} (bancada sintética).",
+            previa.bloco.numero, previa.unidade
+        );
     } else {
         println!(
             "IES: prévia de devolução do bloco {} recebido na unidade {}. Nada alterado.",
@@ -147,6 +208,7 @@ mod testes {
             "https://sei.test/sei/controlador.php?acao=bloco_assinatura_listar",
             numero,
         )
+        .map(|(bloco, _)| bloco)
     }
     fn linha(numero: &str, estado: &str, oferta: &str) -> String {
         format!(
