@@ -51,6 +51,7 @@ acoes_do_sei! {
         AnotacaoRegistrar => "anotacao_registrar",
         ArvoreVisualizar => "arvore_visualizar",
         BlocoAssinaturaAlterar => "bloco_assinatura_alterar",
+        BlocoAssinaturaDisponibilizarSintetico => "bloco_assinatura_disponibilizar_sintetico",
         BlocoAssinaturaCadastrar => "bloco_assinatura_cadastrar",
         BlocoAssinaturaListar => "bloco_assinatura_listar",
         BlocoEscolher => "bloco_escolher",
