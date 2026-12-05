@@ -228,6 +228,11 @@ pub(crate) fn responder(
         {
             crate::blocos::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some(crate::bloco_disponibilizar_sintetico::ACAO) if eh_controlador_sei(alvo) => {
+            crate::bloco_disponibilizar_sintetico::responder(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
+        }
         Some("bloco_assinatura_alterar") if eh_controlador_sei(alvo) => {
             crate::bloco_destino_sintetico::responder(
                 metodo, alvo, corpo, banco, instalacao, cenario,

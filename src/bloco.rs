@@ -88,6 +88,7 @@ pub(crate) struct ListaComLinks {
 struct LinksDaLinha {
     detalhe: String,
     alteracao: Vec<String>,
+    disponibilizacao: Vec<String>,
 }
 impl ListaComLinks {
     fn links_do_bloco(&self, numero: &str) -> Result<&LinksDaLinha, ErroBloco> {
@@ -105,6 +106,29 @@ impl ListaComLinks {
 
     pub(crate) fn href_do_bloco(&self, numero: &str) -> Result<&str, ErroBloco> {
         Ok(&self.links_do_bloco(numero)?.detalhe)
+    }
+
+    pub(crate) fn sem_acao_disponibilizar(&self, numero: &str) -> Result<bool, ErroBloco> {
+        Ok(self.links_do_bloco(numero)?.disponibilizacao.is_empty())
+    }
+
+    pub(crate) fn url_de_disponibilizacao(
+        &self,
+        instalacao: &Instalacao,
+        url_da_tela: &str,
+        numero: &str,
+    ) -> Result<String, ErroBloco> {
+        match self.links_do_bloco(numero)?.disponibilizacao.as_slice() {
+            [] => Err(ErroBloco::LinkDeBlocosAusente),
+            [href] => resolver_link(
+                instalacao,
+                url_da_tela,
+                href,
+                AcaoDoSei::BlocoAssinaturaDisponibilizarSintetico,
+                Some(numero),
+            ),
+            _ => Err(ErroBloco::LinksDeBlocosRepetidos),
+        }
     }
 
     /// Link publicado na própria linha; usa o resolvedor existente.
@@ -248,9 +272,16 @@ fn ler_linhas(
             .filter(|href| menciona_acao(href, AcaoDoSei::BlocoAssinaturaAlterar))
             .map(str::to_owned)
             .collect();
+        let disponibilizacao = no
+            .elementos("a")
+            .filter_map(|a| a.atributo("href"))
+            .filter(|href| menciona_acao(href, AcaoDoSei::BlocoAssinaturaDisponibilizarSintetico))
+            .map(str::to_owned)
+            .collect();
         links.push(LinksDaLinha {
             detalhe: href,
             alteracao,
+            disponibilizacao,
         });
         itens.push(BlocoLido {
             numero,
