@@ -266,7 +266,7 @@ pub fn acrescentar_assinatura(
     {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    let mut maior = 0_u64;
+    let mut maior = devolucao::maior_reservado(&tx, instalacao, cenario)?;
     for linha in &foto.linhas {
         let numero = linha
             .numero
