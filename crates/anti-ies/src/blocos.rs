@@ -131,8 +131,13 @@ fn html(
             String::new()
         };
         let disponibilizar = if disponiveis.contains(&linha.numero) {
-            format!("<a href='controlador.php?acao={}&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Disponibilizar</a>", crate::bloco_disponibilizar_sintetico::ACAO)
-        } else { String::new() };
+            format!(
+                "<a href='controlador.php?acao={}&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Disponibilizar</a>",
+                crate::bloco_disponibilizar_sintetico::ACAO
+            )
+        } else {
+            String::new()
+        };
         write!(saida, "<tr><td><input type='checkbox'>{alterar}{disponibilizar}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td><td>{}</td><td>{}</td></tr>",
             escapar(&linha.estado), escapar(&linha.descricao)).expect("String");
     }
@@ -197,16 +202,29 @@ pub(crate) fn responder(
                         Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
                     }
                     if numero_pagina == 1 {
-                        match iesei::bloco_disponibilizar_sintetico::geradora_disponivel(&tx, instalacao, cenario, &linha.numero) {
+                        match iesei::bloco_disponibilizar_sintetico::geradora_disponivel(
+                            &tx,
+                            instalacao,
+                            cenario,
+                            &linha.numero,
+                        ) {
                             Ok(Some(_)) => disponiveis.push(linha.numero.clone()),
-                            Ok(None) => {},
+                            Ok(None) => {}
                             Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
                         }
                     }
                 }
             }
-            let corpo = html(&pagina, numero_pagina, &observadas, &alteraveis, &disponiveis);
-            if tx.commit().is_err() { return Resposta::nova(Estado::DadosInsuficientes); }
+            let corpo = html(
+                &pagina,
+                numero_pagina,
+                &observadas,
+                &alteraveis,
+                &disponiveis,
+            );
+            if tx.commit().is_err() {
+                return Resposta::nova(Estado::DadosInsuficientes);
+            }
             Resposta::html(corpo)
         }
         _ => Resposta::nova(Estado::DadosInsuficientes),
