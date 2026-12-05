@@ -1,9 +1,7 @@
-//! Candidato privado R428; transplantar como grupos_envio/alterar.rs após revisão.
-//! Não conectado ao dispatcher nem compilado. "antes" exige fonte confiável.
+//! Alteração de grupos na bancada sintética, com fotografia anterior.
 use super::{Escopo, Grupo, Membro, obter};
 use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use std::collections::HashSet;
-use std::fmt::Write as _;
 
 /// Comparador sintético reversível, não assinatura nem campo SEI.
 /// Campos UTF-8 em hex, delimitados por ponto; a sequência conserva ordem.
@@ -19,7 +17,10 @@ pub fn foto<'a>(
     fn campo(saida: &mut String, valor: &str) {
         saida.push('.');
         for b in valor.bytes() {
-            write!(saida, "{b:02x}").expect("String");
+            for n in [b >> 4, b & 0x0f] {
+                let ascii = if n < 10 { b'0' + n } else { b'a' + (n - 10) };
+                saida.push(char::from(ascii));
+            }
         }
     }
     let mut saida = String::from("v1");
@@ -34,6 +35,7 @@ pub fn foto<'a>(
 }
 
 // Compartilhar com o GET de alteração, não com criação/consulta geral.
+#[must_use]
 pub fn texto_representavel(nome: &str, descricao: &str) -> bool {
     !nome.trim().is_empty()
         && !nome.contains(['\r', '\n', '\0'])
