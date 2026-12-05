@@ -26,12 +26,12 @@ pub struct Criterios<'a> {
 
 fn valido(cenario: &str, criterios: Criterios<'_>) -> bool {
     let Criterios { termo, q } = criterios;
-    !cenario.is_empty()
-        && !(termo.is_empty() && q.is_empty())
-        && (termo.is_empty() || !termo.trim().is_empty())
-        && (q.is_empty() || !q.trim().is_empty())
-        && !termo.chars().any(char::is_control)
-        && !q.chars().any(char::is_control)
+    if cenario.is_empty() || (termo.is_empty() && q.is_empty()) {
+        return false;
+    }
+    [termo, q].into_iter().all(|filtro| {
+        (filtro.is_empty() || !filtro.trim().is_empty()) && !filtro.chars().any(char::is_control)
+    })
 }
 
 /// Registra somente uma busca cuja resposta negativa foi observada no cenário.
