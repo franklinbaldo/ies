@@ -132,8 +132,13 @@ fn humano(termo: &str, busca: &BuscaRealizada<RespostaDeDocumentos>) -> String {
             "nenhum resultado para esta conta e unidade (não prova inexistência)".to_owned()
         }
     };
+    let criterio = if termo.is_empty() {
+        "por filtros".to_owned()
+    } else {
+        format!("de {termo:?}")
+    };
     format!(
-        "IES: pesquisa em documentos de {termo:?} na unidade {}: {detalhe} ({} requisições).",
+        "IES: pesquisa em documentos {criterio} na unidade {}: {detalhe} ({} requisições).",
         busca.unidade, busca.requisicoes
     )
 }
