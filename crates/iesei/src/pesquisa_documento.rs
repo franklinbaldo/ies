@@ -27,8 +27,9 @@ pub struct Criterios<'a> {
 fn valido(cenario: &str, criterios: Criterios<'_>) -> bool {
     let Criterios { termo, q } = criterios;
     !cenario.is_empty()
-        && ((q.is_empty() && !termo.trim().is_empty())
-            || (termo.is_empty() && !q.trim().is_empty()))
+        && !(termo.is_empty() && q.is_empty())
+        && (termo.is_empty() || !termo.trim().is_empty())
+        && (q.is_empty() || !q.trim().is_empty())
         && !termo.chars().any(char::is_control)
         && !q.chars().any(char::is_control)
 }

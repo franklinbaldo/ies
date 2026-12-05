@@ -75,7 +75,7 @@ pub(super) fn preparar_estado(
         if !negativo_primeiro {
             negativo(banco);
         }
-    } else if matches!(estado, EstadoDeBusca::TextoDocumental(_)) {
+    } else if matches!(estado, EstadoDeBusca::TextoDocumental(..)) {
         preparar_paginas(banco, instalacao);
         texto_documental::preparar(banco, instalacao);
     } else if matches!(estado, EstadoDeBusca::PeriodoProcessual) {
