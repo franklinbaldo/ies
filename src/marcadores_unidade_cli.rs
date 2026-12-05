@@ -1,4 +1,6 @@
 //! Leitura GET do catálogo de marcadores publicado pelo Controle (#880).
+mod confirmacao;
+mod criar_confirmado;
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
@@ -170,7 +172,6 @@ pub(super) fn listar(unidade: Option<&str>, json_mode: bool, inativos: bool) -> 
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
 enum FalhaPrevia {
-    ConfirmacaoIndisponivel,
     NomeInvalido,
     DescricaoInvalida,
     NomeJaObservado,
@@ -287,7 +288,7 @@ pub(super) fn criar(
     confirmar: bool,
 ) -> anyhow::Result<()> {
     if confirmar {
-        return Err(FalhaPrevia::ConfirmacaoIndisponivel.into());
+        return criar_confirmado::executar(unidade, json_mode, nome, cor, descricao);
     }
     let nome = nome.trim();
     if nome.is_empty() || nome.encode_utf16().count() > 50 {
@@ -342,7 +343,7 @@ pub(super) fn criar(
     } else {
         println!("Prévia: criar marcador {nome} na unidade {atual}, cor {cor} (código {codigo}).");
         println!("Descrição: {descricao}");
-        println!("Nenhum marcador criado; confirmação indisponível.");
+        println!("Nenhum marcador criado; confirmação restrita à bancada sintética.");
     }
     Ok(())
 }
