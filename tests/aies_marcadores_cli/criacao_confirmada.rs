@@ -51,7 +51,7 @@ fn semear(b: &Connection) {
         )
         .unwrap();
     }
-    b.execute_batch("INSERT INTO marcador_cadastro_cor VALUES ('0','Preto');")
+    b.execute_batch("INSERT INTO marcador_cadastro_cor VALUES ('0','Preto'), ('1','Branco');")
         .unwrap();
     for (id, unidade, nome, ativo) in [
         (501, "TESTE", "Anterior", true),
@@ -307,4 +307,106 @@ fn cadastro_duplicado_nao_emite_post() {
 #[test]
 fn cadastro_troca_de_unidade_entre_formulario_e_post() {
     executar_cadastro(CasoCadastro::TrocaUnidade);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CasoAlteracao {
+    Previa,
+    Nominal,
+    LimparDescricao,
+    SemMudanca,
+    TrocaUnidade,
+}
+
+fn executar_alteracao(caso: CasoAlteracao) {
+    let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
+    let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    backend.set_nonblocking(true).unwrap();
+    let endereco = backend.local_addr().unwrap();
+    let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    proxy.set_nonblocking(true).unwrap();
+    let porta = proxy.local_addr().unwrap().port();
+    let parar = Arc::new(AtomicBool::new(false));
+    let sinal = Arc::clone(&parar);
+    let c = if caso == CasoAlteracao::TrocaUnidade {
+        CasoCadastro::TrocaUnidade
+    } else {
+        CasoCadastro::Nominal
+    };
+    let servidor = thread::spawn(move || servidor_cadastro(&backend, &sinal, c));
+    let sinal = Arc::clone(&parar);
+    let tunel = thread::spawn(move || proxy_cadastro(&proxy, &sinal, tls_id, endereco, c));
+    let mut args = vec!["--json", "marcador", "alterar", "--id", "501"];
+    match caso {
+        CasoAlteracao::Previa | CasoAlteracao::Nominal | CasoAlteracao::TrocaUnidade => {
+            args.extend(["--nome", "Editado", "--cor", "Branco"]);
+        }
+        CasoAlteracao::LimparDescricao => args.extend(["--descricao", ""]),
+        CasoAlteracao::SemMudanca => {}
+    }
+    if caso != CasoAlteracao::Previa {
+        args.push("--confirmar");
+    }
+    let saida = executar_cli(&pasta, [&controle, &cookie, &origem, &cert], porta, &args);
+    parar.store(true, Ordering::SeqCst);
+    let pedidos = tunel.join().unwrap();
+    let (linhas, seq) = servidor.join().unwrap();
+    let nominal = [
+        "GET procedimento_controlar",
+        "GET marcador_listar",
+        "GET marcador_alterar",
+        "POST marcador_alterar",
+        "GET marcador_listar",
+        "GET marcador_alterar",
+    ];
+    let alterado = matches!(caso, CasoAlteracao::Nominal | CasoAlteracao::LimparDescricao);
+    if caso == CasoAlteracao::TrocaUnidade {
+        assert_eq!(saida.status.code(), Some(1), "{saida:?} {pedidos:?}");
+        assert_eq!(saida.stdout, b"");
+        assert_eq!(pedidos, nominal[..4]);
+    } else {
+        assert!(saida.status.success(), "{saida:?} {pedidos:?}");
+        let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(json["id"], "501");
+        assert_eq!(json["alterado"], alterado);
+        assert_eq!(json["previa"], caso == CasoAlteracao::Previa);
+        assert_eq!(pedidos, nominal[..if alterado { 6 } else { 3 }]);
+        assert_eq!(json["requisicoes"], if alterado { 6 } else { 3 });
+        assert_eq!(json["descricao"], if caso == CasoAlteracao::LimparDescricao { "" } else { "Original" });
+    }
+    let (nome, codigo, descricao) = match caso {
+        CasoAlteracao::Nominal => ("Editado", "1", "Original"),
+        CasoAlteracao::LimparDescricao => ("Anterior", "0", ""),
+        _ => ("Anterior", "0", "Original"),
+    };
+    assert_eq!(linhas, vec![
+        (501, "TESTE".into(), nome.into(), codigo.into(), descricao.into(), true),
+        (502, "OUTRA".into(), "Sentinela".into(), "0".into(), "Original".into(), false),
+    ]);
+    assert_eq!(seq, 502);
+}
+
+#[test]
+fn alteracao_previa_nao_escreve() {
+    executar_alteracao(CasoAlteracao::Previa);
+}
+
+#[test]
+fn alteracao_preserva_id_e_descricao_omitida() {
+    executar_alteracao(CasoAlteracao::Nominal);
+}
+
+#[test]
+fn alteracao_descricao_vazia_limpa_explicitamente() {
+    executar_alteracao(CasoAlteracao::LimparDescricao);
+}
+
+#[test]
+fn alteracao_sem_mudanca_nao_emite_post() {
+    executar_alteracao(CasoAlteracao::SemMudanca);
+}
+
+#[test]
+fn alteracao_troca_unidade_nao_escreve() {
+    executar_alteracao(CasoAlteracao::TrocaUnidade);
 }

@@ -358,6 +358,19 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
                     descricao,
                     *confirmar,
                 ),
+                Some(MarcadorAcao::Alterar { id, nome, cor, descricao, confirmar }) => {
+                    marcadores_unidade_cli::alterar_confirmado::executar(
+                        &marcadores_unidade_cli::alterar_confirmado::Pedido {
+                            unidade: cli.unidade.as_deref(),
+                            id,
+                            nome: nome.as_deref(),
+                            cor: cor.as_deref(),
+                            descricao: descricao.as_deref(),
+                            confirmar: *confirmar,
+                        },
+                        cli.json,
+                    )
+                }
                 Some(MarcadorAcao::Listar { inativos }) => {
                     marcadores_unidade_cli::listar(cli.unidade.as_deref(), cli.json, *inativos)
                 }
