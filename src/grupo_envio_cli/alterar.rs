@@ -1,0 +1,263 @@
+//! R439: candidato de composição CLI #882 (não compilado).
+//! Transplantar para grupo_envio_cli/alterar.rs após adicionar as variantes
+//! GrupoUnidadeAlterar e GrupoEnvioAlteradoNaUnidade e Linha.alteracao.
+//! Expor criar::membros::resolver ao módulo irmão via pub(in crate::grupo_envio_cli).
+//! A confirmação recebe a prévia realmente aprovada, não uma prévia refeita.
+//! O CAS do servidor sintético está ligado neste candidato; não é garantia do SEI.
+use super::{Grupo, Membro, ErroGrupo, abrir_lista_via, conferir_unidade_publicada,
+    ler_pagina, alterar_leitura};
+use crate::acao_do_sei::AcaoDoSei;
+use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::formulario_web::{ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario,
+    EstadoDoProcesso, OperacaoDeFormulario, ResultadoDoEnvio, RespostaDoEnvio,
+    SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
+    consulta_do_controlador, valor_da_lupa};
+use crate::transporte::{decodificar_resposta, sessao::ReferenciasDaSessao};
+use crate::visao_do_controle::EnvioDoControle;
+use anyhow::Context;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+const ALTERAR: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: AcaoDoSei::GrupoUnidadeAlterar,
+    formulario: "frmGrupoCadastro",
+    envio: EnvioDoFormulario::BotaoDeEnvio("sbmAlterarGrupoUnidade"),
+    campos_ocultos_exigidos: &["hdnIdGrupoUnidade", "hdnUnidades", "aiesFotoGrupoAnterior"],
+    campos_ocultos_reescritos: &["hdnUnidades"],
+    campos_usuario: &["txtNome", "txaDescricao"],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::GrupoEnvioAlteradoNaUnidade,
+    },
+};
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Plano {
+    origem: String,
+    unidade: String,
+    antes: Grupo,
+    depois: Grupo,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PreviaAprovada {
+    estado: String,
+    plano: Plano,
+}
+
+/// A aprovação é um arquivo JSON explícito, não um booleano nem prova criptográfica.
+pub(super) fn ler_previa(caminho: &std::path::Path) -> anyhow::Result<Plano> {
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    std::fs::File::open(caminho)?.take(20_001).read_to_end(&mut bytes)?;
+    anyhow::ensure!(bytes.len() <= 20_000, "Prévia excede limite");
+    let previa: PreviaAprovada = serde_json::from_slice(&bytes)?;
+    anyhow::ensure!(previa.estado == "previa", "Arquivo não contém prévia");
+    Ok(previa.plano)
+}
+
+fn foto(plano: &Plano) -> String {
+    let g = &plano.antes;
+    iesei::grupos_envio::foto(&plano.origem, &plano.unidade, &g.id, &g.nome,
+        &g.descricao, g.unidades.iter().map(|m| (m.id.as_str(), m.nome.as_str())))
+}
+
+/// Adições já resolvidas pela oferta da tela; remoções por ID lexical.
+/// Não substitui silenciosamente rótulo retido ou remove identidade ausente.
+fn projetar(
+    antes: &Grupo, nome: Option<&str>, descricao: Option<&str>,
+    remover: &[String], adicionar: &[Membro],
+) -> anyhow::Result<Grupo> {
+    let mut tiradas = HashSet::new();
+    for id in remover {
+        anyhow::ensure!(tiradas.insert(id.as_str()) &&
+            antes.unidades.iter().any(|m| &m.id == id), "Remoção inválida");
+    }
+    let mut unidades: Vec<_> = antes.unidades.iter()
+        .filter(|m| !tiradas.contains(m.id.as_str()))
+        .map(|m| Membro { id: m.id.clone(), nome: m.nome.clone() })
+        .collect();
+    let mut adicionados = HashSet::new();
+    for m in adicionar {
+        anyhow::ensure!(adicionados.insert(m.id.as_str()) &&
+            !tiradas.contains(m.id.as_str()), "Adição ambígua");
+        if let Some(retido) = unidades.iter().find(|a| a.id == m.id) {
+            anyhow::ensure!(retido == m, "Rótulo retido divergente");
+        } else {
+            unidades.push(Membro { id: m.id.clone(), nome: m.nome.clone() });
+        }
+    }
+    Ok(Grupo { id: antes.id.clone(), nome: nome.unwrap_or(&antes.nome).into(),
+        descricao: descricao.unwrap_or(&antes.descricao).into(), unidades })
+}
+
+fn validar_pares(membros: &[Membro]) -> anyhow::Result<()> {
+    let mut ids = HashSet::new();
+    for m in membros {
+        anyhow::ensure!(!m.id.is_empty() && !m.nome.trim().is_empty() &&
+            !m.id.contains(['±', '¥', '\0', '\r', '\n']) &&
+            !m.nome.contains(['¥', '\0', '\r', '\n']) &&
+            ids.insert(m.id.as_str()), "Lista não representável");
+    }
+    Ok(())
+}
+
+/// Perfil estrito sintético: recusa NUL/CR na descrição, não reescreve LF.
+/// Teto pertence ao leitor HTTP ordinário, nunca ao protocolo real SEI.
+fn preparar(
+    instalacao: &crate::instalacao::Instalacao, tela: &TelaServida<'_>,
+    plano: &Plano,
+) -> anyhow::Result<SubmissaoDerivada> {
+    anyhow::ensure!(alterar_leitura::ler_literal(tela.html, &plano.antes.id)? ==
+        plano.antes, "Fotografia da tela divergente");
+    alterar_leitura::validar_submissao(tela.html, &plano.depois.nome)?;
+    anyhow::ensure!(alterar_leitura::foto_servida(tela.html)? == foto(plano),
+        "Comparador sintético diverge da fotografia literal");
+    anyhow::ensure!(!plano.depois.nome.contains('\0') &&
+        !plano.depois.descricao.contains(['\0', '\r']), "Texto não representável");
+    validar_pares(&plano.depois.unidades)?;
+    let unidades = valor_da_lupa(plano.depois.unidades.iter()
+        .map(|m| (m.id.as_str(), m.nome.as_str())));
+    let post = derivar_submissao(&ALTERAR, instalacao, tela, Some(&plano.unidade),
+        &[("txtNome", &plano.depois.nome), ("txaDescricao", &plano.depois.descricao),
+          ("hdnUnidades", &unidades)])?;
+    let (_, query) = post.url().split_once('?').ok_or(ErroGrupo::ConsultaInesperada)?;
+    let consulta = ConsultaDoControlador::ler(query)?;
+    let ids: Vec<_> = consulta.valores("id_grupo_unidade").collect();
+    anyhow::ensure!(ids.is_empty() || ids == [plano.antes.id.as_str()],
+        "Identidade divergente na action");
+    anyhow::ensure!(post.corpo().len() <= 8192, "Corpo excede transporte sintético");
+    Ok(post)
+}
+
+fn destino_alteracao(linha: &super::Linha, url: &str, origem: &str) -> anyhow::Result<String> {
+    let [href] = linha.alteracao.as_slice() else {
+        return Err(ErroGrupo::ConsultaNaoOferecida.into());
+    };
+    let (_, query) = href.split_once('?').ok_or(ErroGrupo::ConsultaInesperada)?;
+    anyhow::ensure!(ConsultaDoControlador::ler(query)?.unico("id_grupo_unidade")? ==
+        linha.item.id, "Link de alteração aponta outro grupo");
+    Ok(crate::unidade_lupa::destino_de_candidatos(
+        vec![href.clone()], url, origem, AcaoDoSei::GrupoUnidadeAlterar)?)
+}
+
+fn reler<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao, plano: &Plano, envio: &mut V,
+) -> anyhow::Result<Grupo> {
+    let (unidade, _, lista) = abrir_lista_via(sessao, Some(&plano.unidade), envio)?;
+    conferir_unidade_publicada(&lista.html, &unidade)?;
+    let (_, linhas) = ler_pagina(&lista.html)?;
+    let linha = linhas.iter().find(|l| l.item.id == plano.antes.id)
+        .ok_or(ErroGrupo::GrupoNaoEncontradoNaPagina)?;
+    // Novo GET pelo link publicado: a consulta geral não promete preservar LF.
+    let consulta = destino_alteracao(linha, &lista.url, sessao.origem())?;
+    let html = decodificar_resposta(envio.get(&consulta, sessao.cookie().valor()?)?)?;
+    conferir_unidade_publicada(&html, &unidade)?;
+    Ok(alterar_leitura::ler_literal(&html, &plano.antes.id)?)
+}
+
+#[derive(Serialize)]
+#[serde(tag = "estado", rename_all = "snake_case")]
+pub(super) enum Resultado {
+    NadaAFazer { plano: Plano },
+    Previa { plano: Plano },
+    Alterado { plano: Plano, grupo: Grupo },
+}
+
+/// Resolução de adições é leitura AJAX separada na mesma tela observada.
+/// Confirmar deve receber o Plano aprovado
+/// (origem/unidade/antes/depois), não simplesmente um booleano de autorização.
+/// CLI e anti-IES ligados pelo comparador sintético; execução ainda pendente.
+pub(super) fn alterar_via<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao, unidade_esperada: Option<&str>, id: &str,
+    pedido: &Pedido<'_>, aprovado: Option<&Plano>, envio: &mut V,
+) -> anyhow::Result<Resultado> {
+    // Esta fatia inteira é sintética; nenhum campo CAS é atribuído ao SEI.
+    anyhow::ensure!(sessao.origem() == "https://sei.test/sei", "Alteração restrita à bancada sintética");
+    let (unidade, instalacao, lista) = abrir_lista_via(sessao, unidade_esperada, envio)?;
+    conferir_unidade_publicada(&lista.html, &unidade)?;
+    let (_, linhas) = ler_pagina(&lista.html)?;
+    let linha = linhas.iter().find(|l| l.item.id == id)
+        .ok_or(ErroGrupo::GrupoNaoEncontradoNaPagina)?;
+    let url = destino_alteracao(linha, &lista.url, sessao.origem())?;
+    let resposta = envio.get(&url, sessao.cookie().valor()?)?;
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+        .context("Charset não suportado")?;
+    let html = decodificar_resposta(resposta)?;
+    conferir_unidade_publicada(&html, &unidade)?;
+    let tela = TelaServida { url: &url, html: &html, codificacao };
+    let antes = alterar_leitura::ler_literal(&html, id)?;
+    let novos = super::criar::membros::resolver(&instalacao, &tela,
+        sessao.cookie().valor()?, pedido.adicionar, envio)?;
+    let depois = projetar(&antes, pedido.nome, pedido.descricao, pedido.remover, &novos)?;
+    let plano = Plano { origem: instalacao.url_base().to_owned(), unidade, antes, depois };
+    if let Some(esperado) = aprovado {
+        anyhow::ensure!(esperado == &plano, "Prévia obsoleta; nenhuma alteração enviada");
+    }
+    if plano.antes == plano.depois {
+        return Ok(Resultado::NadaAFazer { plano });
+    }
+    let post = preparar(&instalacao, &tela, &plano)?;
+    if aprovado.is_none() {
+        return Ok(Resultado::Previa { plano });
+    }
+    // Consumir uma única vez; o Location nunca é navegado.
+    let incerto = "Alteração não confirmada; confira antes de repetir";
+    let resposta = enviar_submissao_via(post, sessao.cookie(), |p, c| envio.post(p, c))
+        .context(incerto)?;
+    let RespostaDoEnvio::Redirecionamento(redir) = resposta else {
+        anyhow::bail!(incerto);
+    };
+    let local = redir.localizacao().context(incerto)?;
+    anyhow::ensure!(!local.contains(['#', '\\']) &&
+        local.bytes().all(|b| (33..=126).contains(&b)), "{incerto}");
+    let query = consulta_do_controlador(local, redir.url_do_envio()).context(incerto)?;
+    let consulta = ConsultaDoControlador::ler(query).context(incerto)?;
+    anyhow::ensure!(consulta.acao().ok() == Some("grupo_unidade_listar"), "{incerto}");
+    let grupo = reler(sessao, &plano, envio).context(incerto)?;
+    anyhow::ensure!(grupo == plano.depois, "{incerto}");
+    Ok(Resultado::Alterado { plano, grupo })
+}
+
+pub(super) struct Pedido<'a> {
+    pub(super) nome: Option<&'a str>,
+    pub(super) descricao: Option<&'a str>,
+    pub(super) remover: &'a [String],
+    pub(super) adicionar: &'a [String],
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn membro(id: &str, nome: &str) -> Membro {
+        Membro { id: id.into(), nome: nome.into() }
+    }
+    fn grupo() -> Grupo {
+        Grupo { id: "007".into(), nome: "A  B".into(), descricao: "  x\n y  ".into(),
+            unidades: vec![membro("021", "X  Y"), membro("21", "Z±W")] }
+    }
+    #[test]
+    fn plano_nome_so_preserva_e_limpeza_explicita() {
+        let g = grupo();
+        let novo = projetar(&g, Some("Novo"), None, &[], &[]).unwrap();
+        assert_eq!(novo.descricao, g.descricao);
+        assert_eq!(novo.unidades, g.unidades);
+        assert_eq!(novo.id, g.id);
+        assert_eq!(projetar(&g, None, None, &[], &[]).unwrap(), g);
+        assert_eq!(projetar(&g, None, Some(""), &[], &[]).unwrap().descricao, "");
+    }
+    #[test]
+    fn membros_lexicais_sem_adulteracao() {
+        let g = grupo();
+        let novo = projetar(&g, None, None, &["21".into()], &[membro("003", "V")]).unwrap();
+        assert_eq!(novo.unidades, [membro("021", "X  Y"), membro("003", "V")]);
+        assert!(projetar(&g, None, None, &["0021".into()], &[]).is_err());
+        assert!(projetar(&g, None, None, &[], &[membro("021", "X Y")]).is_err());
+        assert!(projetar(&g, None, None, &["21".into()], &[membro("21", "Z±W")]).is_err());
+        assert!(validar_pares(&g.unidades).is_ok());
+        assert!(validar_pares(&[membro("021", "X¥Y")]).is_err());
+    }
+}

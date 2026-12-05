@@ -1,4 +1,4 @@
-//! Hipótese sintética da criação de grupos, com estado SQLite por unidade.
+//! R437: delta GET de alteração; POST/CAS deve ser conectado na mesma fatia.
 use crate::processo_envio::{campo_unico, decodificar_formulario, pares};
 use crate::{Estado, Resposta, escapar, parametro_unico, protocolo_sintetico};
 use iesei::grupos_envio::{self, Escopo, Grupo, Membro};
@@ -59,7 +59,7 @@ fn lista(grupos: &[Grupo]) -> Resposta {
             let id = escapar(&grupo.id);
             write!(
                 html,
-                "<tr><td><input type='checkbox' value='{id}'></td><td>{}</td><td>{}</td><td><a href='controlador.php?acao=grupo_unidade_consultar&amp;id_grupo_unidade={id}&amp;infra_hash={HASH}'>Consultar</a></td></tr>",
+                "<tr><td><input type='checkbox' value='{id}'></td><td>{}</td><td>{}</td><td><a href='controlador.php?acao=grupo_unidade_consultar&amp;id_grupo_unidade={id}&amp;infra_hash={HASH}'>Consultar</a> <a href='controlador.php?acao=grupo_unidade_alterar&amp;id_grupo_unidade={id}&amp;infra_hash={HASH}'>Alterar</a></td></tr>",
                 escapar(&grupo.nome),
                 escapar(&grupo.descricao)
             )
@@ -71,14 +71,16 @@ fn lista(grupos: &[Grupo]) -> Resposta {
     Resposta::html(html)
 }
 
-fn cadastro(grupo: Option<(&Grupo, &[Membro])>) -> Resposta {
+fn cadastro(grupo: Option<(&Grupo, &[Membro])>, alteracao: bool) -> Resposta {
     let (id, nome, descricao, membros) = grupo.map_or(("", "", "", &[][..]), |(g, m)| {
         (g.id.as_str(), g.nome.as_str(), g.descricao.as_str(), m)
     });
+    let acao = if alteracao { "grupo_unidade_alterar" } else { "grupo_unidade_cadastrar" };
+    let prefixo = if alteracao { "\n" } else { "" };
     let mut html = format!(
-        "<html><body><form id='frmGrupoCadastro' method='post' action='controlador.php?acao=grupo_unidade_cadastrar&amp;infra_hash={HASH}'>\
+        "<html><body><form id='frmGrupoCadastro' method='post' action='controlador.php?acao={acao}&amp;infra_hash={HASH}'>\
          <input type='hidden' name='hdnIdGrupoUnidade' value='{}'>\
-         <input type='text' name='txtNome' value='{}'><textarea name='txaDescricao'>{}</textarea>\
+         <input type='text' name='txtNome' value='{}'><textarea name='txaDescricao'>{prefixo}{}</textarea>\
          <select name='selUnidades' multiple>",
         escapar(id),
         escapar(nome),
@@ -94,7 +96,12 @@ fn cadastro(grupo: Option<(&Grupo, &[Membro])>) -> Resposta {
         .expect("String");
     }
     html.push_str("</select><input type='hidden' name='hdnUnidades' value=''>");
-    if grupo.is_none() {
+    if alteracao {
+        write!(
+            html,
+            "<input type='submit' name='sbmAlterarGrupoUnidade' value='Salvar'><script>new infraAjaxAutoCompletar('hdnIdUnidade','txtUnidade','controlador_ajax.php?acao_ajax=unidade_auto_completar_envio_processo&acao_origem=grupo_unidade_alterar&infra_hash={HASH}');</script>"
+        ).expect("String");
+    } else if grupo.is_none() {
         write!(
             html,
             "<input type='submit' name='sbmCadastrarGrupoUnidade' value='Salvar'><script>new infraAjaxAutoCompletar('hdnIdUnidade','txtUnidade','controlador_ajax.php?acao_ajax=unidade_auto_completar_envio_processo&acao_origem=grupo_unidade_cadastrar&infra_hash={HASH}');</script>"
@@ -143,6 +150,46 @@ fn ler_cadastro(corpo: &str, oferecidos: &[Membro]) -> Option<Cadastro> {
     })
 }
 
+// POST exclusivo do simulador: a foto vem do GET, nunca é refeita aqui.
+fn confirmar_alteracao(banco: &Connection, escopo: Escopo<'_>, corpo: &str) -> Resposta {
+    let Some(campos) = pares(corpo).filter(|c| c.len() == 6) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    let ler = |chave| campo_unico(&campos, chave).and_then(decodificar_formulario);
+    let (Some(id), Some(foto), Some(nome), Some(descricao), Some(unidades)) = (
+        ler("hdnIdGrupoUnidade"), ler("aiesFotoGrupoAnterior"), ler("txtNome"),
+        ler("txaDescricao"), ler("hdnUnidades"),
+    ) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    if id.is_empty() || foto.is_empty()
+        || campo_unico(&campos, "sbmAlterarGrupoUnidade") != Some("Salvar")
+        || !grupos_envio::texto_representavel(&nome, &descricao)
+    {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    let mut membros = Vec::new();
+    let mut ids = HashSet::new();
+    if !unidades.is_empty() {
+        for item in unidades.split('¥') {
+            let Some((id, nome)) = item.split_once('±') else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            if id.is_empty() || nome.trim().is_empty() || !ids.insert(id)
+                || id.contains(['\0', '\r', '\n']) || nome.contains(['\0', '\r', '\n'])
+            {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            }
+            membros.push(Membro { id: id.to_owned(), nome: nome.to_owned() });
+        }
+    }
+    match grupos_envio::alterar_com_foto(banco, escopo, &id, &foto, &nome, &descricao, &membros) {
+        Ok(true) => Resposta::redirecionar("controlador.php?acao=grupo_unidade_listar".into()),
+        // No-op não deveria ser enviado; nenhum falso sucesso ou retry.
+        Ok(false) | Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
+
 fn confirmar(banco: &Connection, escopo: Escopo<'_>, corpo: &str) -> Resposta {
     let Ok(Some(oferecidos)) = grupos_envio::unidades(banco, escopo) else {
         return Resposta::nova(Estado::DadosInsuficientes);
@@ -186,16 +233,39 @@ pub(crate) fn responder(
             _ => Resposta::nova(Estado::DadosInsuficientes),
         },
         ("GET", Some("grupo_unidade_cadastrar")) => match grupos_envio::unidades(banco, escopo) {
-            Ok(Some(_)) => cadastro(None),
+            Ok(Some(_)) => cadastro(None, false),
             _ => Resposta::nova(Estado::DadosInsuficientes),
         },
         ("POST", Some("grupo_unidade_cadastrar")) => confirmar(banco, escopo, corpo),
+        ("POST", Some("grupo_unidade_alterar")) => confirmar_alteracao(banco, escopo, corpo),
+        ("GET", Some("grupo_unidade_alterar")) => {
+            let Some(id) = parametro_unico(alvo, "id_grupo_unidade") else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            match grupos_envio::obter(banco, escopo, id) {
+                Ok(Some((grupo, membros))) => {
+                    // Antes de qualquer projeção HTML; nunca normalizar legado.
+                    if !grupos_envio::texto_representavel(&grupo.nome, &grupo.descricao) {
+                        return Resposta::nova(Estado::DadosInsuficientes);
+                    }
+                    let foto = grupos_envio::foto(&instalacao.url_base(), escopo.unidade,
+                        &grupo.id, &grupo.nome, &grupo.descricao,
+                        membros.iter().map(|m| (m.id.as_str(), m.nome.as_str())));
+                    let mut resposta = cadastro(Some((&grupo, &membros)), true);
+                    resposta.corpo = resposta.corpo.replacen("</form>",
+                        &format!("<input type='hidden' name='aiesFotoGrupoAnterior' value='{foto}'></form>"), 1);
+                    resposta
+                }
+                Ok(None) => Resposta::nova(Estado::NaoEncontrado),
+                Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+            }
+        }
         ("GET", Some("grupo_unidade_consultar")) => {
             let Some(id) = parametro_unico(alvo, "id_grupo_unidade") else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
             match grupos_envio::obter(banco, escopo, id) {
-                Ok(Some((grupo, membros))) => cadastro(Some((&grupo, &membros))),
+                Ok(Some((grupo, membros))) => cadastro(Some((&grupo, &membros)), false),
                 Ok(None) => Resposta::nova(Estado::NaoEncontrado),
                 Err(_) => Resposta::nova(Estado::DadosInsuficientes),
             }
@@ -266,6 +336,36 @@ pub(crate) fn autocompletar(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Teste focal handler/CAS: comparador construído, edição SQL e POST obsoleto.
+    // Não executa GET, transporte HTTP nem mutação do SEI.
+    #[test]
+    fn post_alteracao_recusa_foto_anterior_ao_concorrente() {
+        let banco = Connection::open_in_memory().unwrap();
+        iesei::banco_cassettes::iniciar(&banco).unwrap();
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let escopo = Escopo { instalacao: &instalacao, cenario: "grupo", unidade: "A" };
+        grupos_envio::semear(&banco, escopo, &[]).unwrap();
+        let id = grupos_envio::criar(&banco, escopo, "Velho", "Desc", &[]).unwrap();
+        let foto = |nome| grupos_envio::foto(&instalacao.url_base(), "A", &id, nome,
+            "Desc", std::iter::empty::<(&str, &str)>());
+        let antiga = foto("Velho");
+        assert_eq!(banco.execute(
+            "UPDATE sim_grupo_envio SET nome='Concorrente' WHERE id_grupo=?1",
+            [&id],
+        ).unwrap(), 1);
+        let corpo = |comparador: &str| format!(
+            "hdnIdGrupoUnidade={id}&aiesFotoGrupoAnterior={comparador}&txtNome=Novo&txaDescricao=Desc&hdnUnidades=&sbmAlterarGrupoUnidade=Salvar");
+        let antes = banco.total_changes();
+        let recusado = confirmar_alteracao(&banco, escopo, &corpo(&antiga));
+        assert_eq!(recusado.estado, Estado::DadosInsuficientes);
+        assert_eq!(banco.total_changes(), antes);
+        assert_eq!(grupos_envio::obter(&banco, escopo, &id).unwrap().unwrap().0.nome,
+            "Concorrente");
+        let aceito = confirmar_alteracao(&banco, escopo, &corpo(&foto("Concorrente")));
+        assert_eq!(aceito.estado, Estado::Redirecionamento);
+        assert_eq!(grupos_envio::obter(&banco, escopo, &id).unwrap().unwrap().0.nome, "Novo");
+    }
 
     #[test]
     fn cadastro_persiste_uma_identidade_e_recusa_membro_invalido() {
