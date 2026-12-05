@@ -17,6 +17,9 @@ pub(super) enum Cenario {
     RecusarParcial,
     DevolverPrevia,
     DevolverGerado,
+    DevolverConfirmar,
+    DevolverUltimo,
+    DevolverSemVinculo,
 }
 
 impl Cenario {
@@ -31,6 +34,21 @@ impl Cenario {
     fn previa(self) -> bool {
         matches!(self, Self::Previa | Self::Confirmar | Self::RecusarParcial)
     }
+
+    fn devolucao(self) -> bool {
+        matches!(
+            self,
+            Self::DevolverPrevia
+                | Self::DevolverGerado
+                | Self::DevolverConfirmar
+                | Self::DevolverUltimo
+                | Self::DevolverSemVinculo
+        )
+    }
+
+    fn devolver_gravar(self) -> bool {
+        matches!(self, Self::DevolverConfirmar | Self::DevolverUltimo)
+    }
 }
 
 pub(super) fn executar_fluxo(cenario: Cenario) -> (Output, Vec<String>) {
@@ -41,10 +59,17 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
     let interno = matches!(cenario, Cenario::Interno);
     let detalhe = matches!(cenario, Cenario::Detalhe);
     let previa = cenario.previa();
-    let completa = matches!(cenario, Cenario::ListaCompleta | Cenario::Confirmar);
-    let confirmar = matches!(cenario, Cenario::Confirmar | Cenario::RecusarParcial);
+    let devolver_gravar = cenario.devolver_gravar();
+    let completa = matches!(cenario, Cenario::ListaCompleta | Cenario::Confirmar)
+        || devolver_gravar;
+    let confirmar = matches!(
+        cenario,
+        Cenario::Confirmar | Cenario::RecusarParcial | Cenario::DevolverSemVinculo
+    ) || devolver_gravar;
     let gravar = matches!(cenario, Cenario::Confirmar);
-    let esperados = if gravar {
+    let esperados = if devolver_gravar {
+        7
+    } else if gravar {
         6
     } else if interno || detalhe || previa {
         3
@@ -81,8 +106,14 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
             },
         )
         .unwrap();
-        registrar_blocos(&mut banco, &instalacao, interno, detalhe, completa);
-        if matches!(cenario, Cenario::DevolverPrevia) {
+        registrar_blocos(&mut banco, &instalacao, interno, detalhe || devolver_gravar, completa);
+        if devolver_gravar {
+            super::devolver::preparar_multiunidade(
+                &mut banco,
+                &instalacao,
+                matches!(cenario, Cenario::DevolverUltimo),
+            );
+        } else if matches!(cenario, Cenario::DevolverPrevia | Cenario::DevolverSemVinculo) {
             assert_eq!(
                 banco.execute(
                     "UPDATE sim_bloco_linha SET estado='Recebido' WHERE origem=?1 AND cenario=?2 AND tipo='assinatura' AND numero='2195'",
@@ -96,9 +127,15 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
             let mut fluxo = aceitar(&servidor);
             atender_http(&mut fluxo, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
-        if gravar {
+        if devolver_gravar {
+            super::devolver::conferir_multiunidade(
+                &banco,
+                &instalacao,
+                matches!(cenario, Cenario::DevolverUltimo),
+            );
+        } else if gravar {
             criar::conferir_sqlite(&banco);
-        } else if previa || matches!(cenario, Cenario::DevolverPrevia | Cenario::DevolverGerado) {
+        } else if previa || cenario.devolucao() {
             assert_eq!(banco.total_changes(), antes);
         }
     });
@@ -107,7 +144,7 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
     let porta = proxy.local_addr().unwrap().port();
     let tunel = iniciar_tunel(proxy, identidade, endereco, esperados);
 
-    let mut argumentos = if matches!(cenario, Cenario::DevolverPrevia | Cenario::DevolverGerado) {
+    let mut argumentos = if cenario.devolucao() {
         vec!["--json", "--unidade", "TESTE", "bloco", "devolver", "2195"]
     } else {
         argumentos(interno, cenario.numero(), previa)
@@ -153,10 +190,13 @@ fn conferir_pedidos(pedidos: &[String], cenario: Cenario, esperados: usize) {
     let detalhe = matches!(cenario, Cenario::Detalhe);
     let previa = cenario.previa();
     let gravar = matches!(cenario, Cenario::Confirmar);
+    let devolver_gravar = cenario.devolver_gravar();
     assert_eq!(pedidos.len(), esperados);
     assert_eq!(
         pedidos.iter().filter(|p| p.starts_with("GET ")).count(),
-        if gravar {
+        if devolver_gravar {
+            6
+        } else if gravar {
             5
         } else if detalhe || previa {
             3
@@ -166,7 +206,7 @@ fn conferir_pedidos(pedidos: &[String], cenario: Cenario, esperados: usize) {
     );
     assert_eq!(
         pedidos.iter().filter(|p| p.starts_with("POST ")).count(),
-        usize::from(interno || gravar)
+        usize::from(interno || gravar || devolver_gravar)
     );
     assert!(pedidos[0].contains("acao=procedimento_controlar"));
     assert!(pedidos[1].contains(if interno {
