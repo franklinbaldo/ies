@@ -49,7 +49,8 @@ pub(super) fn conferir<R: Read + Seek>(
     let mut restante = limite;
     for i in 0..zip.len() {
         let mut membro = zip.by_index(i).map_err(|_| ErroZip::ZipInvalido)?;
-        if !membro.is_file() || !numero_nominal(membro.name()).is_some_and(|n| pendentes.remove(n))
+        let nome = membro.name().map_err(|_| ErroZip::ZipInvalido)?;
+        if !membro.is_file() || !numero_nominal(nome.as_ref()).is_some_and(|n| pendentes.remove(n))
         {
             return Err(ErroZip::SelecaoZipDivergente);
         }
