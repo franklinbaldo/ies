@@ -35,3 +35,75 @@ pub fn concluir(
     }
     Ok(())
 }
+
+/// Hipótese sintética restrita à unidade de origem, com autor observado.
+/// Não oferece reabertura de unidade desconhecida, processo sobrestado,
+/// anexado ou com validação de acesso pendente.
+///
+/// # Errors
+/// Propaga falha SQLite.
+pub fn pode_reabrir(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id: &str,
+    unidade: &str,
+) -> rusqlite::Result<bool> {
+    banco.query_row(
+        "SELECT EXISTS(
+            SELECT 1 FROM sim_processo p
+            JOIN processo_simulado s USING(origem, cenario, id_procedimento)
+            JOIN sessao_usuario u USING(origem, cenario)
+            WHERE p.origem=?1 AND p.cenario=?2 AND p.id_procedimento=?3
+              AND p.unidade=?4
+              AND NOT EXISTS(SELECT 1 FROM processo_abertura a
+                WHERE a.origem=p.origem AND a.cenario=p.cenario
+                  AND a.id_procedimento=p.id_procedimento AND a.unidade=?4)
+              AND NOT EXISTS(SELECT 1 FROM sim_sobrestamento t
+                WHERE t.origem=p.origem AND t.cenario=p.cenario
+                  AND t.id_procedimento=p.id_procedimento)
+              AND NOT EXISTS(SELECT 1 FROM sim_anexacao n
+                WHERE n.origem=p.origem AND n.cenario=p.cenario AND n.id_anexado=p.id_procedimento)
+              AND NOT EXISTS(SELECT 1 FROM processo_validacao_acesso v
+                WHERE v.origem=p.origem AND v.cenario=p.cenario
+                  AND v.id_procedimento=p.id_procedimento AND v.situacao!='realizada')
+        )",
+        params![instalacao.url_base(), cenario, id, unidade],
+        |linha| linha.get(0),
+    )
+}
+
+/// Reabre uma vez, atribuindo ao usuário observado da sessão na mesma transação.
+///
+/// # Errors
+/// Preserva o erro SQLite ou retorna false, sem escrita, se a oferta não existe.
+pub fn reabrir(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id: &str,
+    unidade: &str,
+) -> rusqlite::Result<bool> {
+    let tx = banco.unchecked_transaction()?;
+    if !pode_reabrir(&tx, instalacao, cenario, id, unidade)? {
+        return Ok(false);
+    }
+    let origem = instalacao.url_base();
+    tx.execute(
+        "INSERT INTO processo_abertura (origem, cenario, id_procedimento, posicao, unidade)
+         VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(posicao), -1)+1 FROM processo_abertura
+           WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3), ?4)",
+        params![origem, cenario, id, unidade],
+    )?;
+    tx.execute(
+        "INSERT INTO processo_atribuicao_observada
+          (origem, cenario, id_procedimento, unidade, login_atual)
+         VALUES (?1, ?2, ?3, ?4, (SELECT usuario FROM sessao_usuario
+          WHERE origem=?1 AND cenario=?2))
+         ON CONFLICT(origem, cenario, id_procedimento, unidade)
+         DO UPDATE SET login_atual=excluded.login_atual",
+        params![origem, cenario, id, unidade],
+    )?;
+    tx.commit()?;
+    Ok(true)
+}
