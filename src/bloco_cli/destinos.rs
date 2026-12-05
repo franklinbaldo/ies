@@ -1,6 +1,8 @@
-//! Prévia consultiva do destino de bloco (#876); sem POST de cadastro.
+//! Destino de bloco (#876): prévia e confirmação exclusiva da bancada sintética.
 mod ajax;
 mod cadastro;
+mod confirmacao;
+mod submissao;
 
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao};
 use crate::bloco::{self, TipoBloco};
@@ -32,6 +34,7 @@ enum ErroDestino {
     AutocompleteNaoDeclarado,
     DestinoNaoOferecido,
     DestinoAmbiguo,
+    OrigemNaoSintetica,
 }
 
 #[derive(serde::Serialize)]
@@ -90,11 +93,12 @@ fn projetar(
     }
 }
 
-fn prever_via<V: EnvioDoControle>(
+fn executar_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
     numero: &str,
     para: &str,
+    confirmar: bool,
     envio: &mut V,
 ) -> Result<Previa, ErroDestino> {
     let controle = super::ler_tela_via(
@@ -142,22 +146,70 @@ fn prever_via<V: EnvioDoControle>(
         &[("palavras_pesquisa", para)],
     )?;
     let itens = ler_resposta_da_consulta(envio.post(consulta, cookie)?)?;
-    Ok(projetar(numero, unidade, atuais, escolher(para, &itens)?))
+    let mut previa = projetar(numero, unidade, atuais, escolher(para, &itens)?);
+    if confirmar && previa.mudaria {
+        let mut esperado = cadastro::ler_confirmacao(&html, numero)?;
+        let submissao = submissao::derivar(
+            &controle.instalacao,
+            &tela,
+            &previa.unidade,
+            numero,
+            &esperado,
+            &previa.destino,
+        )?;
+        let antes = confirmacao::ler_detalhe(
+            &controle.instalacao,
+            &url_lista,
+            &lista,
+            numero,
+            cookie,
+            envio,
+        )?;
+        esperado.destinos.push(previa.destino.clone());
+        confirmacao::enviar_e_conferir(
+            sessao,
+            &previa.unidade,
+            numero,
+            submissao,
+            &esperado,
+            &antes,
+            envio,
+        )?;
+        previa.alterado = true;
+    }
+    Ok(previa)
 }
 
-pub(super) fn executar(cli: &Cli, numero: &str, para: &str) -> anyhow::Result<()> {
+pub(super) fn executar(cli: &Cli, numero: &str, para: &str, confirmar: bool) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let previa = prever_via(
+    if confirmar && sessao.origem() != "https://sei.test/sei" {
+        return Err(ErroDestino::OrigemNaoSintetica.into());
+    }
+    let previa = executar_via(
         &sessao,
         cli.unidade.as_deref(),
         numero,
         para,
+        confirmar,
         &mut EnvioHttps,
     )?;
     if cli.json {
         println!("{}", serde_json::to_string_pretty(&previa)?);
+    } else if confirmar {
+        println!(
+            "IES: bloco {} na unidade de origem {:?}: {} (ID {}); {}.",
+            previa.bloco,
+            previa.unidade,
+            previa.destino.nome,
+            previa.destino.id,
+            if previa.alterado {
+                "destino acrescentado e conferido"
+            } else {
+                "já associada; nada gravado"
+            },
+        );
     } else {
         println!(
             "IES: prévia bloco {} na unidade de origem {:?}: {} (ID {}); {}; nenhuma alteração enviada.",

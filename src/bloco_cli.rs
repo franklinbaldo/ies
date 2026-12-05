@@ -235,9 +235,14 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 confirmar,
             }),
         ) => criar::executar(cli, descricao, *confirmar),
-        (None, Some(BlocoAcao::Alterar { bloco, para })) => {
-            destinos::executar(cli, &bloco.to_string(), para)
-        }
+        (
+            None,
+            Some(BlocoAcao::Alterar {
+                bloco,
+                para,
+                confirmar,
+            }),
+        ) => destinos::executar(cli, &bloco.to_string(), para, *confirmar),
         (None, Some(BlocoAcao::Listar { tipo, pagina })) => {
             executar_leitura(cli, *tipo, None, *pagina)
         }
@@ -306,13 +311,19 @@ mod tests {
         assert_eq!(cli.unidade.as_deref(), Some("ORIGEM"));
         let crate::Domain::Bloco(Bloco {
             numero: None,
-            acao: Some(BlocoAcao::Alterar { bloco, para }),
+            acao:
+                Some(BlocoAcao::Alterar {
+                    bloco,
+                    para,
+                    confirmar,
+                }),
         }) = cli.command
         else {
             panic!("subcomando alterar esperado");
         };
         assert_eq!(bloco, 2195);
         assert_eq!(para, "DESTINO");
+        assert!(!confirmar);
     }
 
     #[test]
@@ -324,8 +335,8 @@ mod tests {
     }
 
     #[test]
-    fn cli_alterar_nao_aceita_confirmar() {
-        let erro = Cli::try_parse_from([
+    fn cli_alterar_aceita_confirmar() {
+        let cli = Cli::try_parse_from([
             "ies",
             "--unidade",
             "ORIGEM",
@@ -336,9 +347,17 @@ mod tests {
             "DESTINO",
             "--confirmar",
         ])
-        .unwrap_err();
-        assert_eq!(erro.kind(), clap::error::ErrorKind::UnknownArgument);
-        assert!(erro.to_string().contains("--confirmar"));
+        .expect("parsing da confirmação");
+        assert!(matches!(
+            cli.command,
+            crate::Domain::Bloco(Bloco {
+                numero: None,
+                acao: Some(BlocoAcao::Alterar {
+                    confirmar: true,
+                    ..
+                }),
+            })
+        ));
     }
 }
 

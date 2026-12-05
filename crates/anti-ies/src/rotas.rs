@@ -88,7 +88,9 @@ pub(crate) fn responder(
     let ajax_grupo = parametro_unico(alvo, "acao_ajax")
         == Some("unidade_auto_completar_envio_processo")
         && parametro_unico(alvo, "acao_origem") == Some("grupo_unidade_cadastrar");
+    let ajax_bloco = parametro_unico(alvo, "acao_ajax") == Some("unidade_auto_completar_outras");
     if eh_controlador_sei(alvo)
+        || ajax_bloco
         || ajax_grupo
         || parametro_unico(alvo, "acao_ajax") == Some("texto_padrao_auto_completar")
     {
@@ -116,6 +118,9 @@ pub(crate) fn responder(
         Some("procedimento_enviar" | "anotacao_registrar") if eh_controlador_sei(alvo) => {
             processo_envio::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        None if ajax_bloco => crate::bloco_destino_sintetico::autocompletar(
+            metodo, alvo, corpo, banco, instalacao, cenario,
+        ),
         None if ajax_grupo => {
             crate::grupo_envio::autocompletar(metodo, alvo, corpo, banco, instalacao, cenario)
         }
@@ -208,6 +213,11 @@ pub(crate) fn responder(
             if eh_controlador_sei(alvo) =>
         {
             crate::blocos::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some("bloco_assinatura_alterar") if eh_controlador_sei(alvo) => {
+            crate::bloco_destino_sintetico::responder(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
         }
         Some("bloco_assinatura_cadastrar") if eh_controlador_sei(alvo) => {
             crate::blocos::cadastro(metodo, corpo, banco, instalacao, cenario)

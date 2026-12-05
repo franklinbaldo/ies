@@ -5,7 +5,7 @@ use crate::bloco_estado::EstadoDoBloco;
 use crate::legenda::{ErroLegenda, Faixa, Legenda, ler_legenda};
 use serde::Serialize;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct ItemDoBloco {
     pub(crate) processo: String,
     /// Para blocos internos/de reunião, o item é um processo, não documento.
@@ -15,7 +15,7 @@ pub(crate) struct ItemDoBloco {
     pub(crate) tipo: Option<String>,
     pub(crate) anotacoes: String,
 }
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct BlocoDetalhado {
     pub(crate) numero: String,
     pub(crate) tipo: TipoBloco,
@@ -100,6 +100,7 @@ fn ler_itens(
     tabela: crate::tela_html::Elemento<'_>,
     headers: &[String],
     tipo: TipoBloco,
+    anotacoes_literais: bool,
 ) -> Result<Vec<ItemDoBloco>, ErroBlocoDetalhe> {
     let index = |nome: &str| headers.iter().position(|c| c == nome);
     let processo = index("Processo").ok_or(ErroBlocoDetalhe::CabecalhoDoBlocoInvalido)?;
@@ -138,7 +139,11 @@ fn ler_itens(
                 .map(|i| celula(i).map(texto))
                 .transpose()?
                 .filter(|s| !s.is_empty()),
-            anotacoes: texto(celula(anotacoes)?),
+            anotacoes: if anotacoes_literais {
+                celula(anotacoes)?.texto()
+            } else {
+                texto(celula(anotacoes)?)
+            },
         });
     }
     Ok(itens)
@@ -149,6 +154,27 @@ pub(crate) fn ler_detalhe(
     numero: &str,
     tipo: TipoBloco,
     estado: EstadoDoBloco,
+) -> Result<BlocoDetalhado, ErroBlocoDetalhe> {
+    ler_detalhe_via(html, numero, tipo, estado, false)
+}
+
+/// A confirmação sintética compara anotações por textContent literal;
+/// a leitura pública continua com a projeção histórica normalizada.
+pub(crate) fn ler_detalhe_anotacoes_literais(
+    html: &crate::tela_html::HtmlServido,
+    numero: &str,
+    tipo: TipoBloco,
+    estado: EstadoDoBloco,
+) -> Result<BlocoDetalhado, ErroBlocoDetalhe> {
+    ler_detalhe_via(html, numero, tipo, estado, true)
+}
+
+fn ler_detalhe_via(
+    html: &crate::tela_html::HtmlServido,
+    numero: &str,
+    tipo: TipoBloco,
+    estado: EstadoDoBloco,
+    anotacoes_literais: bool,
 ) -> Result<BlocoDetalhado, ErroBlocoDetalhe> {
     let dom = crate::tela_html::arvore(html);
     let tabelas = dom.com_id("tblProtocolosBlocos").collect::<Vec<_>>();
@@ -198,7 +224,7 @@ pub(crate) fn ler_detalhe(
     {
         return Err(ErroBlocoDetalhe::CabecalhoDoBlocoInvalido);
     }
-    let itens = ler_itens(tabela, &headers, tipo)?;
+    let itens = ler_itens(tabela, &headers, tipo, anotacoes_literais)?;
     let (total_declarado, faixa_observada) = faixa(&texto(caption), itens.len())?;
     Ok(BlocoDetalhado {
         numero: numero.to_owned(),
@@ -285,12 +311,12 @@ mod tests {
         let d = ler_detalhe(&html, "91", TipoBloco::Assinatura, EstadoDoBloco::Gerado).unwrap();
         assert_eq!(d.total_declarado, 0);
         assert_eq!(d.faixa_observada, None);
-        assert!(d.itens.is_empty());
+        assert_eq!(d.itens, [] as [ItemDoBloco; 0]);
         let sem_classe = crate::tela_html::HtmlServido::de_teste(
             "<div id='divInfraAreaTabela' class='infraAreaTabela'><label>Nenhum registro encontrado.</label></div>",
         );
         let d = ler_detalhe(&sem_classe, "91", TipoBloco::Interno, EstadoDoBloco::Gerado).unwrap();
-        assert!(d.itens.is_empty());
+        assert_eq!(d.itens, [] as [ItemDoBloco; 0]);
     }
     #[test]
     fn ausencia_de_tabela_sem_a_marca_de_vazio_continua_recusada() {

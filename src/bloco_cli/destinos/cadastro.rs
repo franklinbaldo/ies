@@ -42,6 +42,16 @@ fn controle<'d>(
 /// O select representa a lista inteira, não só as opções selecionadas.
 /// IDs são strings opacas; não converter para número nem usar rótulo como chave.
 pub(super) fn ler(html: &HtmlServido, numero: &str) -> Result<Vec<UnidadeAtual>, ErroCadastro> {
+    let mut atuais = ler_literal(html, numero)?;
+    for atual in &mut atuais {
+        atual.nome = atual.nome.trim().to_owned();
+    }
+    Ok(atuais)
+}
+
+/// Fonte comum da prévia e da confirmação; o wire precisa dos rótulos
+/// literais, enquanto o recibo preserva a projeção pública aparada.
+fn ler_literal(html: &HtmlServido, numero: &str) -> Result<Vec<UnidadeAtual>, ErroCadastro> {
     let dom = arvore(html);
     let form = localizar_formulario(&dom, "frmBlocoCadastro").map_err(|_| ErroCadastro::Forma)?;
     let id = controle(form, "hdnIdBloco", "input", Some("hidden"))?
@@ -64,17 +74,49 @@ pub(super) fn ler(html: &HtmlServido, numero: &str) -> Result<Vec<UnidadeAtual>,
     let mut atuais = Vec::new();
     for opcao in select.elementos("option") {
         let id = opcao.atributo("value").ok_or(ErroCadastro::Opcao)?;
-        let texto = opcao.texto();
-        let nome = texto.trim();
-        if id.is_empty() || nome.is_empty() || !ids.insert(id) {
+        let nome = opcao.texto();
+        if id.is_empty() || nome.trim().is_empty() || !ids.insert(id) {
             return Err(ErroCadastro::Opcao);
         }
         atuais.push(UnidadeAtual {
             id: id.to_owned(),
-            nome: nome.to_owned(),
+            nome,
         });
     }
     Ok(atuais)
+}
+
+/// Estado cadastral literal do contrato sintético R447.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct CadastroConfirmacao {
+    pub(super) descricao: String,
+    pub(super) grupo: String,
+    pub(super) destinos: Vec<UnidadeAtual>,
+}
+
+pub(super) fn ler_confirmacao(
+    html: &HtmlServido,
+    numero: &str,
+) -> Result<CadastroConfirmacao, ErroCadastro> {
+    let destinos = ler_literal(html, numero)?;
+    let dom = arvore(html);
+    let form = localizar_formulario(&dom, "frmBlocoCadastro").map_err(|_| ErroCadastro::Forma)?;
+    let descricao = controle(form, "txtDescricao", "textarea", None)?.texto();
+    let grupo = controle(form, "selGrupoBloco", "select", None)?;
+    let mut selecionadas = grupo.elementos("option").filter(|o| o.presente("selected"));
+    let opcao = selecionadas.next().ok_or(ErroCadastro::Forma)?;
+    if selecionadas.next().is_some() || opcao.presente("disabled") {
+        return Err(ErroCadastro::Forma);
+    }
+    let grupo = opcao
+        .atributo("value")
+        .filter(|g| !g.is_empty())
+        .ok_or(ErroCadastro::Forma)?;
+    Ok(CadastroConfirmacao {
+        descricao,
+        grupo: grupo.to_owned(),
+        destinos,
+    })
 }
 
 #[cfg(test)]
@@ -87,6 +129,22 @@ mod tests {
 <input type="hidden" name="hdnIdUnidade" id="hdnIdUnidade">
 <select name="selUnidades"><option value="007">A &amp; B</option><option value="7">Outro</option></select>
 </form></body></html>"#;
+
+    #[test]
+    fn confirmacao_le_literal_sem_mudar_previa() {
+        let html = BASE
+            .replace("A &amp; B", "  A &amp;\u{a0}B  ")
+            .replace("</form>", "<textarea name='txtDescricao'>\n\n  texto\n</textarea><select name='selGrupoBloco'><option value='007' selected>Grupo</option></select></form>");
+        let html = HtmlServido::de_teste(&html);
+        let cadastro = ler_confirmacao(&html, "0479").unwrap();
+        assert_eq!(cadastro.descricao, "\n  texto\n");
+        assert_eq!(cadastro.grupo, "007");
+        assert_eq!(cadastro.destinos[0].nome, "  A &\u{a0}B  ");
+        let previa = ler(&html, "0479").unwrap();
+        assert_eq!(previa[0].nome, "A &\u{a0}B");
+        assert_eq!(previa[0].id, cadastro.destinos[0].id);
+        assert_eq!(previa[1], cadastro.destinos[1]);
+    }
 
     #[test]
     fn destinos_preservam_id_lexical_entidades_e_ordem() {

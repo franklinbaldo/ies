@@ -1,8 +1,8 @@
-//! Contrato experimental de #876: somente prévia, sem sessão ou rede neste teste.
+//! Contrato experimental de #876: parsing, sem sessão ou rede neste teste.
 use std::process::Command;
 
 #[test]
-fn alterar_bloco_expoe_para_na_ajuda_sem_confirmacao() {
+fn alterar_bloco_expoe_para_e_confirmar_na_ajuda() {
     let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
         .args(["bloco", "alterar", "--help"])
         .output()
@@ -15,11 +15,11 @@ fn alterar_bloco_expoe_para_na_ajuda_sem_confirmacao() {
     assert!(ajuda.contains("--para"));
     assert!(ajuda.contains("unidade de trabalho"));
     assert!(ajuda.contains("unidade a acrescentar"));
-    assert!(!ajuda.contains("--confirmar"));
+    assert!(ajuda.contains("--confirmar"));
 }
 
 #[test]
-fn alterar_bloco_recusa_confirmar_na_analise_dos_argumentos() {
+fn alterar_bloco_confirmar_ainda_exige_para() {
     let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
         .args([
             "--unidade",
@@ -27,8 +27,6 @@ fn alterar_bloco_recusa_confirmar_na_analise_dos_argumentos() {
             "bloco",
             "alterar",
             "2195",
-            "--para",
-            "DESTINO",
             "--confirmar",
         ])
         .output()
@@ -36,7 +34,7 @@ fn alterar_bloco_recusa_confirmar_na_analise_dos_argumentos() {
     assert_eq!(saida.status.code(), Some(2));
     let erro = String::from_utf8_lossy(&saida.stderr);
     assert!(
-        erro.contains("unexpected argument '--confirmar' found"),
-        "recusa específica da flag desconhecida: {erro}"
+        erro.contains("--para") && !erro.contains("unexpected argument"),
+        "recusa por destino ausente, não flag desconhecida: {erro}"
     );
 }

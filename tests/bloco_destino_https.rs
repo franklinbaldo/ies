@@ -1,12 +1,11 @@
 //! #876: candidato E2E sintético, CLI real e HTTPS loopback.
-//! Não é replay PEN3/UnB nem implementação anti-IES.
+//! Não é replay PEN3/UnB. Candidato usa o anti-IES real via HTTP loopback.
 #![cfg(unix)]
 use native_tls::TlsAcceptor;
 use rusqlite::Connection;
 use serde_json::{Value, json};
-use std::fmt::Write as _;
-use std::io::Write;
-use std::net::TcpListener;
+use std::io::{Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,27 +19,147 @@ mod fixture_tls;
 use fixture_tls::{Pasta, identidade};
 
 const ORIGEM: &str = "https://sei.test/sei";
-const HASH: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const HASH: &str = "4444444444444444444444444444444444444444444444444444444444444444";
 type Linha = (i64, String, String, String);
 
 fn snapshot(db: &Connection) -> Vec<Linha> {
-    db.prepare("SELECT pos,bloco,id,nome FROM destinos ORDER BY bloco,pos")
-        .unwrap()
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
-        .unwrap()
-        .collect::<Result<Vec<_>, _>>()
-        .unwrap()
+    db.prepare(
+        "SELECT posicao,numero,id,nome FROM sim_bloco_destino_sintetico ORDER BY numero,posicao",
+    )
+    .unwrap()
+    .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+    .unwrap()
+    .collect::<Result<Vec<_>, _>>()
+    .unwrap()
 }
 
-fn banco() -> Connection {
-    let db = Connection::open_in_memory().unwrap();
-    db.execute_batch(
-        "CREATE TABLE destinos(pos INTEGER, bloco TEXT, id TEXT, nome TEXT);
-        INSERT INTO destinos VALUES(1,'2195','007','Anterior'),(2,'2195','9','Outra'),
-        (1,'9999','7','Isolada');",
+fn semear_detalhes(db: &mut Connection, instalacao: &iesei::instalacao::Instalacao) {
+    use iesei::{bloco_detalhe, blocos};
+    for (numero, itens) in [
+        (
+            "2195",
+            vec![
+                ("100001", "0000.01/2026-01", "Revisão  inicial", "Despacho"),
+                ("100002", "0000.02/2026-02", "", "Ofício"),
+            ],
+        ),
+        (
+            "9999",
+            vec![("100003", "0000.03/2026-03", "Isolado", "Ofício")],
+        ),
+    ] {
+        bloco_detalhe::guardar(
+            db,
+            instalacao,
+            "destino",
+            &bloco_detalhe::Detalhe {
+                numero: numero.into(),
+                tipo: blocos::Tipo::Assinatura,
+                total: itens.len(),
+                faixa: Some((1, itens.len())),
+                itens: itens
+                    .into_iter()
+                    .map(|(doc, proc, anot, tipo)| bloco_detalhe::Item {
+                        documento: Some(doc.into()),
+                        processo: proc.into(),
+                        anotacoes: anot.into(),
+                        tipo: Some(tipo.into()),
+                    })
+                    .collect(),
+            },
+        )
+        .unwrap();
+    }
+}
+
+// A migração deve entrar em banco_cassettes::ESQUEMA no ordinal coordenado.
+fn banco(caso: Caso) -> (Connection, iesei::instalacao::Instalacao) {
+    use iesei::observacao::{TabelaObservada, UnidadeExibida};
+    use iesei::{banco_cassettes, blocos, grupos_envio};
+    let mut db = Connection::open_in_memory().unwrap();
+    db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+    banco_cassettes::iniciar(&db).unwrap();
+    let instalacao = iesei::instalacao::Instalacao::interpretar(ORIGEM).unwrap();
+    let vazia = TabelaObservada::nova(Some(0), None, vec![]).unwrap();
+    banco_cassettes::guardar(
+        &mut db,
+        "destino",
+        &banco_cassettes::ControleResumido {
+            instalacao: instalacao.clone(),
+            unidade: UnidadeExibida::nova("ORIGEM").unwrap(),
+            recebidos: vazia.clone(),
+            gerados: vazia,
+        },
     )
     .unwrap();
-    db
+    blocos::guardar(
+        &mut db,
+        &instalacao,
+        "destino",
+        &blocos::Pagina {
+            tipo: blocos::Tipo::Assinatura,
+            total: 2,
+            faixa: Some((1, 2)),
+            linhas: vec![
+                blocos::Linha {
+                    numero: "2195".into(),
+                    estado: "Gerado".into(),
+                    descricao: "\n  Descrição  com\nespaços  ".into(),
+                },
+                blocos::Linha {
+                    numero: "9999".into(),
+                    estado: "Gerado".into(),
+                    descricao: "Isolado".into(),
+                },
+            ],
+        },
+    )
+    .unwrap();
+    semear_detalhes(&mut db, &instalacao);
+    for (numero, grupo) in [("2195", "42"), ("9999", "99")] {
+        db.execute(
+            "INSERT INTO sim_bloco_cadastro_sintetico VALUES(?1,'destino','assinatura',?2,?3)",
+            rusqlite::params![ORIGEM, numero, grupo],
+        )
+        .unwrap();
+    }
+    for (numero, pos, id, nome) in [
+        ("2195", 1, "007", "  Anterior &\u{a0}B  "),
+        ("2195", 2, "9", "Outra"),
+        ("9999", 1, "7", "Isolada"),
+    ] {
+        db.execute(
+            "INSERT INTO sim_bloco_destino_sintetico VALUES(?1,'destino','assinatura',?2,?3,?4,?5)",
+            rusqlite::params![ORIGEM, numero, pos, id, nome],
+        )
+        .unwrap();
+    }
+    let candidatos = match caso {
+        Caso::Noop | Caso::ConfirmarNoop => vec![("007", "DESTINO - Nome novo")],
+        Caso::DelimitadorDestino => vec![("7", "DESTINO - Área ¥ B")],
+        Caso::DelimitadorPar => vec![("7", "DESTINO - Área ± B")],
+        Caso::Ausente => vec![("7", "DESTINOS - Outro")],
+        Caso::Ambiguo => vec![("7", "DESTINO - Um"), ("8", "DESTINO - Dois")],
+        _ => vec![("7", "DESTINO - Área & B")],
+    };
+    let membros: Vec<_> = candidatos
+        .into_iter()
+        .map(|(id, nome)| grupos_envio::Membro {
+            id: id.into(),
+            nome: nome.into(),
+        })
+        .collect();
+    grupos_envio::semear(
+        &db,
+        grupos_envio::Escopo {
+            instalacao: &instalacao,
+            cenario: "destino",
+            unidade: "ORIGEM",
+        },
+        &membros,
+    )
+    .unwrap();
+    (db, instalacao)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -55,119 +174,183 @@ enum Caso {
     OrigemErrada,
     SemPara,
     Confirmar,
+    ConfirmarNoop,
+    ActionOutroBloco,
+    SemEfeito,
+    PerdeMembro,
+    DetalheParcial,
+    PerdeWhitespace,
+    DelimitadorDestino,
+    DelimitadorPar,
+    OrigemNaoSintetica,
 }
 
-fn controle() -> String {
-    format!(
-        "<html><a id='lnkInfraUnidade'>ORIGEM</a><input id='hdnTipoVisualizacao' value='R'>\
-        <table id='tblProcessosRecebidos'><caption>0 registros:</caption></table>\
-        <table id='tblProcessosGerados'><caption>0 registros:</caption></table>\
-        <a href='controlador.php?acao=bloco_assinatura_listar&amp;infra_hash={HASH}'>Blocos</a></html>"
-    )
-}
-fn lista(caso: Caso) -> String {
-    let alterar = if matches!(caso, Caso::SemLink) {
-        String::new()
-    } else {
-        format!(
-            "<a href='controlador.php?acao=bloco_assinatura_alterar&amp;id_bloco=2195&amp;infra_hash={HASH}'>Alterar</a>"
-        )
-    };
-    format!(
-        "<form id='frmBlocoLista'><table id='tblBlocos'><caption>Lista (1 registros):</caption>\
-        <tr><th></th><th>Número</th><th>Estado</th><th>Descrição</th></tr>\
-        <tr><td>{alterar}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco=2195&amp;infra_hash={HASH}'>2195</a></td>\
-        <td>Gerado</td><td>Treinamento</td></tr></table></form>"
-    )
-}
-fn cadastro(db: &Connection, caso: Caso) -> String {
-    let mut opcoes = String::new();
-    for (_, bloco, id, nome) in snapshot(db) {
-        if bloco == "2195" {
-            write!(opcoes, "<option value='{id}'>{nome}</option>").unwrap();
-        }
-    }
-    let id = if matches!(caso, Caso::OutroBloco) {
-        "9999"
-    } else {
-        "2195"
-    };
-    let script = if matches!(caso, Caso::SemDeclaracao) {
-        String::new()
-    } else {
-        format!(
-            "<script>objAutoCompletarUnidade = new infraAjaxAutoCompletar('hdnIdUnidade','txtUnidade','controlador_ajax.php?acao_ajax=unidade_auto_completar_outras&infra_hash={HASH}');</script>"
-        )
-    };
-    format!(
-        "<html><body><form id='frmBlocoCadastro' method='post'>\
-        <input type='hidden' name='hdnIdBloco' value='{id}'>\
-        <input type='text' name='txtUnidade' id='txtUnidade'>\
-        <input type='hidden' name='hdnIdUnidade' id='hdnIdUnidade'>\
-        <select name='selUnidades'>{opcoes}</select></form>{script}</body></html>"
-    )
-}
-fn xml(caso: Caso) -> String {
-    let itens = match caso {
-        Caso::Noop => r#"<item id="007" descricao="DESTINO - Nome novo"/>"#,
-        Caso::Ausente => r#"<item id="7" descricao="DESTINOS - Outro"/>"#,
-        Caso::Ambiguo => {
-            r#"<item id="7" descricao="DESTINO - Um"/><item id="8" descricao="DESTINO - Dois"/>"#
-        }
-        _ => r#"<item id="7" descricao="DESTINO - Área &amp; B"/>"#,
-    };
-    format!("<itens>{itens}</itens>")
-}
+#[path = "bloco_destino_https/confirmacao.rs"]
+mod confirmacao;
+use confirmacao::{conferir_saida, conferir_trilha_e_estado, confirmar, foto_auxiliar};
 
-fn despachar(
+// SQLite permanece na thread do servidor; só os bytes locais cruzam o socket.
+fn encaminhar(
     db: &Connection,
+    instalacao: &iesei::instalacao::Instalacao,
+    pedido: Vec<u8>,
+) -> Vec<u8> {
+    let escuta = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let mut cliente = TcpStream::connect(escuta.local_addr().unwrap()).unwrap();
+    let (mut servidor, _) = escuta.accept().unwrap();
+    cliente
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    servidor
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    thread::scope(|escopo| {
+        let coleta = escopo.spawn(move || {
+            cliente.write_all(&pedido).unwrap();
+            cliente.shutdown(Shutdown::Write).unwrap();
+            let mut resposta = Vec::new();
+            cliente.read_to_end(&mut resposta).unwrap();
+            resposta
+        });
+        anti_ies::atender_http(&mut servidor, Some((db, instalacao, "destino"))).unwrap();
+        drop(servidor);
+        coleta.join().unwrap()
+    })
+}
+fn trocar_uma_vez(texto: &mut String, anterior: &str, novo: &str) {
+    assert_eq!(texto.matches(anterior).count(), 1, "âncora de transporte");
+    *texto = texto.replacen(anterior, novo, 1);
+}
+fn corpo_post_nominal(corpo: &str) {
+    let esperados = [
+        ("hdnIdBloco", "2195"),
+        ("txtUnidade", ""),
+        ("hdnIdUnidade", ""),
+        ("txtDescricao", "\r\n  Descrição  com\r\nespaços  "),
+        ("selGrupoBloco", "42"),
+        (
+            "hdnUnidades",
+            "007±  Anterior &\u{a0}B  ¥9±Outra¥7±DESTINO - Área & B",
+        ),
+        ("sbmAlterarBloco", "Salvar"),
+    ];
+    let nomes = corpo
+        .split('&')
+        .map(|campo| campo.split_once('=').map(|(k, _)| k));
+    assert!(nomes.eq(esperados.iter().map(|(k, _)| Some(*k))));
+    assert!(
+        form_urlencoded::parse(corpo.as_bytes())
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .eq(esperados
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned())))
+    );
+}
+fn resposta_observada(
+    db: &Connection,
+    instalacao: &iesei::instalacao::Instalacao,
     caso: Caso,
-    metodo: &str,
-    path: &str,
-    acoes: &[(&str, &str)],
-    query: &str,
+    evento: &str,
     corpo: &str,
-) -> (&'static str, &'static str, String) {
-    match (metodo, path, acoes) {
-        ("GET", "/sei/controlador.php", [("acao", "procedimento_controlar")])
-            if corpo.is_empty() =>
-        {
-            ("200 OK", "text/html", controle())
-        }
-        ("GET", "/sei/controlador.php", [("acao", "bloco_assinatura_listar")])
-            if corpo.is_empty() =>
-        {
-            ("200 OK", "text/html", lista(caso))
-        }
-        ("GET", "/sei/controlador.php", [("acao", "bloco_assinatura_alterar")])
-            if corpo.is_empty()
-                && query
-                    .split('&')
-                    .filter(|p| p.starts_with("id_bloco="))
-                    .eq(["id_bloco=2195"]) =>
-        {
-            ("200 OK", "text/html", cadastro(db, caso))
-        }
-        ("POST", "/sei/controlador_ajax.php", [("acao_ajax", "unidade_auto_completar_outras")])
-            if corpo == "palavras_pesquisa=DESTINO" =>
-        {
-            ("200 OK", "text/xml", xml(caso))
-        }
-        _ => {
-            // Sentinela do simulador, não semântica SEI: qualquer requisição
-            // inesperada altera estado independente e fica também na trilha.
-            db.execute(
-                "INSERT INTO destinos VALUES(99,'2195','MUTACAO','Inesperada')",
-                [],
-            )
-            .unwrap();
-            (
-                "400 Bad Request",
-                "text/html",
-                "Unexpected request".to_owned(),
-            )
+    pedido: Vec<u8>,
+) -> Vec<u8> {
+    const ALTERAR: &str = "POST /sei/controlador.php acao=bloco_assinatura_alterar";
+    if evento == ALTERAR {
+        corpo_post_nominal(corpo);
+        if matches!(caso, Caso::SemEfeito) {
+            return format!("HTTP/1.1 302 Found\r\nLocation: controlador.php?acao=bloco_assinatura_listar&acao_origem=bloco_assinatura_alterar&infra_hash={HASH}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").into_bytes();
         }
     }
+    let resposta = encaminhar(db, instalacao, pedido);
+    if evento == ALTERAR && resposta.starts_with(b"HTTP/1.1 302 ") {
+        if matches!(caso, Caso::PerdeMembro) {
+            // A contagem também muda, para que a releitura compare membros reais.
+            let tx =
+                rusqlite::Transaction::new_unchecked(db, rusqlite::TransactionBehavior::Immediate)
+                    .unwrap();
+            assert_eq!(
+                tx.execute(
+                    "DELETE FROM sim_bloco_item WHERE numero='2195' AND documento='100002'",
+                    []
+                )
+                .unwrap(),
+                1
+            );
+            assert_eq!(
+                tx.execute(
+                    "UPDATE sim_bloco_detalhe SET total=1,fim=1 WHERE numero='2195'",
+                    []
+                )
+                .unwrap(),
+                1
+            );
+            tx.commit().unwrap();
+        } else if matches!(caso, Caso::PerdeWhitespace) {
+            assert_eq!(db.execute("UPDATE sim_bloco_item SET anotacoes='Revisão inicial' WHERE numero='2195' AND documento='100001'", []).unwrap(), 1);
+        }
+    }
+    let texto = std::str::from_utf8(&resposta).unwrap();
+    let (cab, html) = texto.split_once("\r\n\r\n").unwrap();
+    let mut html = html.to_owned();
+    let mut cab = cab.to_owned();
+    if !cab.starts_with("HTTP/1.1 200 ") {
+        return resposta;
+    }
+    match (caso, evento) {
+        (Caso::SemLink, "GET /sei/controlador.php acao=bloco_assinatura_listar") => trocar_uma_vez(
+            &mut html,
+            &format!(
+                "<a href='controlador.php?acao=bloco_assinatura_alterar&amp;id_bloco=2195&amp;infra_hash={HASH}'>Alterar</a>"
+            ),
+            "",
+        ),
+        (Caso::OutroBloco, "GET /sei/controlador.php acao=bloco_assinatura_alterar") => {
+            trocar_uma_vez(
+                &mut html,
+                "name='hdnIdBloco' value='2195'",
+                "name='hdnIdBloco' value='9999'",
+            );
+        }
+        (Caso::ActionOutroBloco, "GET /sei/controlador.php acao=bloco_assinatura_alterar") => {
+            trocar_uma_vez(
+                &mut html,
+                "id_bloco=2195&amp;infra_hash=",
+                "id_bloco=9999&amp;infra_hash=",
+            );
+        }
+        (Caso::SemDeclaracao, "GET /sei/controlador.php acao=bloco_assinatura_alterar") => {
+            let inicio = html.find("<script>").unwrap();
+            let fim = html.find("</script>").unwrap() + "</script>".len();
+            html.replace_range(inicio..fim, "");
+        }
+        (Caso::DetalheParcial, "GET /sei/controlador.php acao=rel_bloco_protocolo_listar") => {
+            trocar_uma_vez(&mut html, "2 registros - 1 a 2", "3 registros - 1 a 2");
+        }
+        _ => {}
+    }
+    let dados = if matches!(caso, Caso::Novo)
+        && evento == "POST /sei/controlador_ajax.php acao_ajax=unidade_auto_completar_outras"
+    {
+        trocar_uma_vez(&mut cab, "charset=utf-8", "charset=iso-8859-1");
+        html.chars()
+            .map(|c| u8::try_from(u32::from(c)).unwrap())
+            .collect::<Vec<_>>()
+    } else {
+        html.into_bytes()
+    };
+    let comprimento = cab
+        .lines()
+        .find(|l| l.starts_with("Content-Length: "))
+        .unwrap()
+        .to_owned();
+    trocar_uma_vez(
+        &mut cab,
+        &comprimento,
+        &format!("Content-Length: {}", dados.len()),
+    );
+    let mut resultado = format!("{cab}\r\n\r\n").into_bytes();
+    resultado.extend(dados);
+    resultado
 }
 
 fn servir(
@@ -175,9 +358,13 @@ fn servir(
     parar: &AtomicBool,
     tls: &TlsAcceptor,
     caso: Caso,
-) -> (Vec<String>, Vec<Linha>, Vec<Linha>) {
-    let db = banco();
+) -> (Vec<String>, Vec<Linha>, Vec<Linha>, bool) {
+    let (db, instalacao) = banco(caso);
     let antes = snapshot(&db);
+    let aux_antes = foto_auxiliar(&db);
+    let mudancas_antes: i64 = db
+        .query_row("SELECT total_changes()", [], |r| r.get(0))
+        .unwrap();
     let mut eventos = Vec::new();
     loop {
         let mut tcp = match escuta.accept() {
@@ -226,107 +413,47 @@ fn servir(
             [(k, v)] => format!("{metodo} {path} {k}={v}"),
             _ => format!("{metodo} acao_invalida"),
         };
+        if evento == "POST /sei/controlador.php acao=bloco_assinatura_alterar" {
+            // Inclusive quando a resposta é injetada antes do anti-IES:
+            // a action deve conter exatamente um id_bloco, lexicalmente igual.
+            let ids: Vec<_> = query
+                .split('&')
+                .filter_map(|p| p.split_once('='))
+                .filter(|(k, _)| *k == "id_bloco")
+                .map(|(_, v)| v)
+                .collect();
+            assert_eq!(ids, vec!["2195"], "action do POST");
+        }
         eventos.push(evento.clone());
-        let (status, mime, resposta) = despachar(&db, caso, &metodo, path, &acoes, query, corpo);
-        let (charset, corpo_resposta) = if matches!(caso, Caso::Novo) && mime == "text/xml" {
-            (
-                "iso-8859-1",
-                resposta
-                    .chars()
-                    .map(|c| u8::try_from(u32::from(c)).unwrap())
-                    .collect::<Vec<_>>(),
-            )
-        } else {
-            ("utf-8", resposta.into_bytes())
-        };
-        write!(
-            canal,
-            "HTTP/1.1 {status}\r\nContent-Type: {mime}; charset={charset}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            corpo_resposta.len()
-        )
-        .unwrap();
-        canal.write_all(&corpo_resposta).unwrap();
+        let resposta = resposta_observada(&db, &instalacao, caso, &evento, corpo, bytes.clone());
+        canal.write_all(&resposta).unwrap();
         canal.flush().unwrap();
     }
-    (eventos, antes, snapshot(&db))
-}
-
-fn conferir_trilha_e_estado(caso: Caso, eventos: &[String], antes: &[Linha], depois: &[Linha]) {
-    assert_eq!(antes.len(), 3);
-    assert_eq!(antes, depois, "{caso:?}: estado SQLite independente");
-    let permitido = [
-        "GET /sei/controlador.php acao=procedimento_controlar",
-        "GET /sei/controlador.php acao=bloco_assinatura_listar",
-        "GET /sei/controlador.php acao=bloco_assinatura_alterar",
-        "POST /sei/controlador_ajax.php acao_ajax=unidade_auto_completar_outras",
-    ];
-    assert!(
-        eventos.iter().all(|e| permitido.contains(&e.as_str())),
-        "{caso:?}: {eventos:?}"
-    );
-    let consulta = eventos.iter().filter(|e| e.starts_with("POST ")).count();
-    let esperada = matches!(
-        caso,
-        Caso::Novo | Caso::Noop | Caso::Ausente | Caso::Ambiguo
-    );
-    assert_eq!(consulta, usize::from(esperada), "{caso:?}");
-    // Cada cenário distingue as etapas alcançadas, sem fixar ordem ou
-    // multiplicidade dos GETs. A allowlist e o POST único seguem separados.
-    let etapas_esperadas = match caso {
-        Caso::SemPara | Caso::Confirmar => [false, false, false],
-        Caso::OrigemErrada => [true, false, false],
-        Caso::SemLink => [true, true, false],
-        _ => [true, true, true],
-    };
-    for (etapa, esperada) in permitido[..3].iter().zip(etapas_esperadas) {
-        assert_eq!(
-            eventos.iter().any(|e| e.as_str() == *etapa),
-            esperada,
-            "{caso:?}: etapa {etapa}"
-        );
-    }
-    if matches!(caso, Caso::SemPara | Caso::Confirmar) {
-        assert_eq!(eventos, &[] as &[String]);
-    }
-}
-
-fn conferir_saida(caso: Caso, saida: &std::process::Output) {
-    if matches!(caso, Caso::SemPara | Caso::Confirmar) {
-        assert_eq!(saida.status.code(), Some(2));
-    } else if matches!(caso, Caso::Novo | Caso::Noop) {
-        assert!(
-            saida.status.success(),
-            "{caso:?}: {}",
-            String::from_utf8_lossy(&saida.stderr)
-        );
-        let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
-        let noop = matches!(caso, Caso::Noop);
-        assert_eq!(
-            valor,
-            json!({
-                "bloco":"2195", "unidade":"ORIGEM",
-                "destino": if noop { json!({"id":"007","nome":"Anterior"}) } else { json!({"id":"7","nome":"DESTINO - Área & B"}) },
-                "atuais":[{"id":"007","nome":"Anterior"},{"id":"9","nome":"Outra"}],
-                "ja_associada":noop,"mudaria":!noop,"alterado":false
-            })
-        );
+    if matches!(caso, Caso::PerdeMembro) {
+        let mut esperada = aux_antes;
+        esperada.retain(|r| !(r.0 == "2195" && r.1 == "100002"));
+        assert_eq!(esperada, foto_auxiliar(&db));
+    } else if matches!(caso, Caso::PerdeWhitespace) {
+        let mut esperada = aux_antes;
+        let membro = esperada
+            .iter_mut()
+            .find(|r| r.0 == "2195" && r.1 == "100001")
+            .unwrap();
+        assert_eq!(membro.3, "Revisão  inicial");
+        membro.3 = "Revisão inicial".into();
+        assert_eq!(esperada, foto_auxiliar(&db));
     } else {
-        assert_eq!(saida.status.code(), Some(1), "{caso:?}");
-        assert_eq!(saida.stdout, Vec::<u8>::new());
-        let erro = match caso {
-            Caso::SemLink => "LinkDeBlocosAusente",
-            Caso::OutroBloco => "Identidade",
-            Caso::SemDeclaracao => "AutocompleteNaoDeclarado",
-            Caso::Ausente => "DestinoNaoOferecido",
-            Caso::Ambiguo => "DestinoAmbiguo",
-            Caso::OrigemErrada => "UnidadeInesperada",
-            _ => unreachable!(),
-        };
-        assert!(
-            String::from_utf8_lossy(&saida.stderr).contains(erro),
-            "{caso:?}"
-        );
+        assert_eq!(aux_antes, foto_auxiliar(&db));
     }
+    let mudancas_depois: i64 = db
+        .query_row("SELECT total_changes()", [], |r| r.get(0))
+        .unwrap();
+    (
+        eventos,
+        antes,
+        snapshot(&db),
+        mudancas_antes == mudancas_depois,
+    )
 }
 
 #[test]
@@ -341,61 +468,51 @@ fn previa_destino_binario_trilha_e_estado_independentes() {
         Caso::Ambiguo,
         Caso::OrigemErrada,
         Caso::SemPara,
-        Caso::Confirmar,
     ] {
-        let pasta = Pasta::nova();
-        let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
-        let origem = pasta.privado("origem", ORIGEM);
-        let controle = pasta.privado(
-            "url",
-            &format!("{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_hash={HASH}"),
-        );
-        let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
-        let escuta = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        escuta.set_nonblocking(true).unwrap();
-        let porta = escuta.local_addr().unwrap().port();
-        let parar = Arc::new(AtomicBool::new(false));
-        let sinal = Arc::clone(&parar);
-        let servidor = thread::spawn(move || {
-            servir(
-                &escuta,
-                &sinal,
-                &TlsAcceptor::new(identidade_tls).unwrap(),
-                caso,
-            )
-        });
-        let unidade = if matches!(caso, Caso::OrigemErrada) {
-            "ERRADA"
-        } else {
-            "ORIGEM"
-        };
-        let mut args = vec!["--json", "--unidade", unidade, "bloco", "alterar", "2195"];
-        if !matches!(caso, Caso::SemPara) {
-            args.extend(["--para", "DESTINO"]);
-        }
-        if matches!(caso, Caso::Confirmar) {
-            args.push("--confirmar");
-        }
-        let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
-            .args(args)
-            .env("IES_URL_CONTROLE_FILE", controle)
-            .env("IES_COOKIE_FILE", cookie)
-            .env("IES_ORIGEM_FILE", origem)
-            .env("SSL_CERT_FILE", cert)
-            .env("https_proxy", format!("http://127.0.0.1:{porta}"))
-            .env("HOME", &pasta.0)
-            .env_remove("HTTPS_PROXY")
-            .env_remove("ALL_PROXY")
-            .env_remove("all_proxy")
-            .env_remove("NO_PROXY")
-            .env_remove("no_proxy")
-            .env_remove("IES_CONFIG_FILE")
-            .env_remove("IES_CREDENCIAIS_FILE")
-            .output();
-        parar.store(true, Ordering::SeqCst);
-        let (eventos, antes, depois) = servidor.join().unwrap();
-        let saida = saida.unwrap();
-        conferir_trilha_e_estado(caso, &eventos, &antes, &depois);
-        conferir_saida(caso, &saida);
+        executar_caso(caso);
     }
 }
+
+#[test]
+fn confirmar_destino_acrescenta_um_id_e_preserva_cadastro() {
+    executar_caso(Caso::Confirmar);
+}
+#[test]
+fn confirmar_destino_ja_associado_nao_muta() {
+    executar_caso(Caso::ConfirmarNoop);
+}
+#[test]
+fn confirmar_destino_action_de_outro_bloco_nao_muta() {
+    executar_caso(Caso::ActionOutroBloco);
+}
+#[test]
+fn confirmar_destino_302_sem_efeito_falha_sem_retry() {
+    executar_caso(Caso::SemEfeito);
+}
+#[test]
+fn confirmar_destino_perda_de_membro_falha_sem_retry() {
+    executar_caso(Caso::PerdeMembro);
+}
+#[test]
+fn confirmar_destino_detalhe_parcial_nao_muta() {
+    executar_caso(Caso::DetalheParcial);
+}
+
+#[test]
+fn confirmar_destino_whitespace_de_membro_falha_sem_retry() {
+    executar_caso(Caso::PerdeWhitespace);
+}
+#[test]
+fn confirmar_destino_delimitador_ambiguo_nao_muta() {
+    executar_caso(Caso::DelimitadorDestino);
+}
+#[test]
+fn confirmar_destino_delimitador_de_par_nao_muta() {
+    executar_caso(Caso::DelimitadorPar);
+}
+#[test]
+fn confirmar_destino_origem_nao_sintetica_nao_consulta() {
+    executar_caso(Caso::OrigemNaoSintetica);
+}
+
+include!("bloco_destino_https/executar_caso.rs");

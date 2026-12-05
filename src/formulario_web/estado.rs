@@ -52,6 +52,8 @@ pub(crate) enum EstadoDoProcesso {
     CadastroAlterado,
     /// Cadastro de bloco de assinatura na unidade, confirmado na lista.
     BlocoCriadoNaUnidade,
+    /// Destino acrescentado a bloco, com cadastro e membros conferidos.
+    DestinoAcrescentadoAoBloco,
     /// Cadastro de grupo de envio na unidade, conferido pela releitura.
     GrupoEnvioCriadoNaUnidade,
     /// Sobrestar ou remover o sobrestamento de um processo.
