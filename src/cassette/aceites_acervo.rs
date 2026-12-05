@@ -157,8 +157,8 @@ const FORA_DAS_ESCRITAS: &[&str] = &[
     "documento_alterar",
     // Lupa de unidades: só um passo de navegação até a lista.
     "grupo_unidade_cadastrar",
-    // Prévia de marcador: só lê o formulário por GET, sem escrita própria.
-    "marcador_cadastrar",
+    // Detalhe de marcador: só GET para confirmar a criação, sem editar.
+    "marcador_alterar",
     // Prévia de destino de bloco: só lê o cadastro, sem POST de alteração.
     "bloco_assinatura_alterar",
 ];
@@ -167,6 +167,7 @@ const FORA_DAS_ESCRITAS: &[&str] = &[
 /// autenticado. O 302 observado não é aceite validado pelo IES.
 const SO_SINTETICA: &[(&str, &str)] = &[
     ("rel_bloco_protocolo_cadastrar", "bloco incluir --processo"),
+    ("marcador_cadastrar", "marcador criar --confirmar"),
     ("grupo_unidade_alterar", "grupo-envio alterar"),
 ];
 
@@ -322,6 +323,40 @@ fn classes_de_escrita_sao_exclusivas() {
     {
         assert!(vistas.insert(op), "classe repetida: {op}");
     }
+}
+
+#[test]
+fn cadastro_de_marcador_sintetico_nao_certifica_edicao_historica() {
+    use serde_json::json;
+    let dados = json!({"interactions": [
+        {"request": {"operation": "marcador_cadastrar", "method": "POST"},
+         "response": {"status_code": 302}},
+        {"request": {"operation": "marcador_alterar", "method": "POST"},
+         "response": {"status_code": 302}},
+        {"request": {"operation": "marcador_alterar", "method": "GET"},
+         "response": {"status_code": 302}}
+    ]});
+    let mut aceites = Contagem::new();
+    let mut observacoes = Contagem::new();
+    let mut sem_classe = Contagem::new();
+    replay(
+        &dados,
+        "pen1",
+        &mut aceites,
+        &mut observacoes,
+        &mut sem_classe,
+    );
+    assert!(aceites.is_empty());
+    assert!(sem_classe.is_empty());
+    assert_eq!(observacoes.len(), 1);
+    assert_eq!(
+        observacoes.get(&(
+            "marcador_cadastrar".to_owned(),
+            "marcador criar --confirmar",
+            "302 observado, não certificado".to_owned(),
+        )),
+        Some(&BTreeMap::from([("pen1".to_owned(), 1)])),
+    );
 }
 
 #[test]

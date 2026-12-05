@@ -86,6 +86,7 @@ acoes_do_sei! {
         GrupoUnidadeListar => "grupo_unidade_listar",
         InfraTrocarUnidade => "infra_trocar_unidade",
         Login => "login",
+        MarcadorAlterar => "marcador_alterar",
         MarcadorCadastrar => "marcador_cadastrar",
         MarcadorListar => "marcador_listar",
         Principal => "principal",
