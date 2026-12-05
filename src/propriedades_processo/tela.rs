@@ -293,6 +293,7 @@ pub(super) fn pares_de_alteracao(
     html: &crate::tela_html::HtmlServido,
     especificacao: &str,
     observacao: Option<&str>,
+    retirar_interessado: Option<&str>,
 ) -> Result<Vec<(&'static str, String)>, ErroPropriedades> {
     let dom = crate::tela_html::arvore(html);
     let formulario = match dom.com_id(FORMULARIO).collect::<Vec<_>>().as_slice() {
@@ -336,6 +337,9 @@ pub(super) fn pares_de_alteracao(
     ] {
         pares_select(campos, nome, &mut pares)?;
     }
+    if let Some(id) = retirar_interessado {
+        pares.retain(|(nome, valor)| *nome != "selInteressadosProcedimento" || valor != id);
+    }
     let nivel = match nivel_de_acesso(campos)? {
         NivelDeAcesso::Publico => "0",
         NivelDeAcesso::Restrito => "1",
@@ -353,6 +357,9 @@ pub(super) fn pares_de_alteracao(
             .unico(select)?
             .elementos("option")
             .map(|no| (no.atributo("value").unwrap_or_default(), no.texto()))
+            .filter(|(id, _)| {
+                select != "selInteressadosProcedimento" || Some(*id) != retirar_interessado
+            })
             .collect();
         pares.push((
             oculto,

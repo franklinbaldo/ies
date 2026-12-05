@@ -53,6 +53,13 @@ pub(super) fn destino_oferecido(
 
     let mut destinos = Vec::new();
     for no in dom.elementos("script") {
+        if no.presente("src")
+            || no
+                .atributo("type")
+                .is_some_and(|tipo| !tipo.trim().eq_ignore_ascii_case("text/javascript"))
+        {
+            continue;
+        }
         let codigo = no.texto();
         if !codigo.contains("function acaoExcluir(") {
             continue;
@@ -198,9 +205,9 @@ function acaoExclusaoMultipla(){{
              document.getElementById('frmGerenciarAcompanhamento').submit();"
         );
         let ativa = format!("function acaoExcluir(id,desc){{{corpo}}}");
-        let verificar = |codigo: &str| {
+        let verificar_script = |atributos: &str, codigo: &str| {
             let html = HtmlServido::de_teste(&format!(
-                r#"<script>{codigo}</script>
+                r#"<script{atributos}>{codigo}</script>
 <form id="frmGerenciarAcompanhamento" method="post" action="controlador.php?acao=acompanhamento_gerenciar&id_procedimento=10&infra_hash={hash}">
 <input type="hidden" id="hdnInfraItemId" name="hdnInfraItemId" value="">
 <a onclick="acaoExcluir('40','');">Excluir</a>
@@ -208,6 +215,13 @@ function acaoExclusaoMultipla(){{
             ));
             destino_oferecido(&instalacao, &html, "10", "40")
         };
+        let verificar = |codigo: &str| verificar_script("", codigo);
+        for atributos in [r#" type="application/json""#, r#" src="externo.js""#] {
+            assert!(matches!(
+                verificar_script(atributos, &ativa),
+                Err(ErroAcompanhar::ExclusaoNaoOferecida)
+            ));
+        }
         for inerte in [
             format!("/* {ativa} */"),
             format!("const texto = {0}{ativa}{0};", '\u{60}'),
