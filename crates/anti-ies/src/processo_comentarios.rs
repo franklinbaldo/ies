@@ -145,9 +145,8 @@ pub(crate) fn responder(
     }
     match iesei::comentarios::ler(banco, origem, cenario, id) {
         Ok(Some(_)) if cadastro => pagina_cadastro(id),
-        Ok(Some(foto)) if foto.itens.is_empty() => {
-            // Sem comentários o SEI pode redirecionar ao cadastro; a CLI
-            // não interpreta esse 302 como uma lista vazia comprovada.
+        Ok(Some(foto)) if foto.total_declarado == 0 && foto.itens.is_empty() => {
+            // Só uma fotografia explicitamente vazia oferece o cadastro.
             Resposta::redirecionar(format!(
                 "controlador.php?acao=comentario_cadastrar&id_procedimento={id}&infra_hash={}",
                 crate::protocolo_sintetico::INFRA_HASH,

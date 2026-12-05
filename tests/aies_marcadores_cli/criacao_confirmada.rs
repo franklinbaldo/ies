@@ -1,0 +1,310 @@
+//! #880 R445, CLI real + TLS local + anti-IES + SQL; escrito, `NOT_RUN`.
+use super::*;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CasoCadastro {
+    Nominal,
+    SemEfeito,
+    DetalheDivergente,
+    Duplicidade,
+    TrocaUnidade,
+}
+
+type LinhaCadastro = (i64, String, String, String, String, bool);
+
+fn foto(b: &Connection) -> (Vec<LinhaCadastro>, i64) {
+    let itens = b
+        .prepare(
+            "SELECT id,unidade,nome,codigo,descricao,ativo FROM marcador_cadastro_item ORDER BY id",
+        )
+        .unwrap()
+        .query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+            ))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .unwrap();
+    let seq = b
+        .query_row(
+            "SELECT seq FROM sqlite_sequence WHERE name='marcador_cadastro_item'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    (itens, seq)
+}
+
+fn semear(b: &Connection) {
+    b.execute_batch(iesei::cadastro_marcadores_sintetico::ESQUEMA)
+        .unwrap();
+    for unidade in ["TESTE", "OUTRA"] {
+        b.execute(
+            "INSERT INTO marcador_cadastro_escopo VALUES (?1,?2,?3)",
+            [ORIGEM, CENARIO, unidade],
+        )
+        .unwrap();
+    }
+    b.execute_batch("INSERT INTO marcador_cadastro_cor VALUES ('0','Preto');")
+        .unwrap();
+    for (id, unidade, nome, ativo) in [
+        (501, "TESTE", "Anterior", true),
+        (502, "OUTRA", "Sentinela", false),
+    ] {
+        b.execute(
+            "INSERT INTO marcador_cadastro_item
+            (id,origem,cenario,unidade,nome,chave_nome,codigo,descricao,ativo)
+            VALUES (?1,?2,?3,?4,?5,?6,'0','Original',?7)",
+            rusqlite::params![
+                id,
+                ORIGEM,
+                CENARIO,
+                unidade,
+                nome,
+                nome.to_lowercase(),
+                ativo
+            ],
+        )
+        .unwrap();
+    }
+}
+
+fn servidor_cadastro(
+    backend: &TcpListener,
+    sinal: &AtomicBool,
+    caso: CasoCadastro,
+) -> (Vec<LinhaCadastro>, i64) {
+    let (b, instalacao) = estado(false, true);
+    semear(&b);
+    let processo = marcadores::ler(&b, &instalacao, CENARIO, "10", "TESTE")
+        .unwrap()
+        .unwrap();
+    let mut n = 0;
+    while let Some(mut tcp) = aceitar(backend, sinal) {
+        atender_http(&mut tcp, Some((&b, &instalacao, CENARIO))).unwrap();
+        n += 1;
+        // Terceira requisição é GET do formulário. Só depois mudar a unidade.
+        if n == 3 && caso == CasoCadastro::TrocaUnidade {
+            b.execute(
+                "UPDATE controle_resumido SET unidade='OUTRA' WHERE origem=?1 AND cenario=?2",
+                [ORIGEM, CENARIO],
+            )
+            .unwrap();
+        }
+    }
+    assert_eq!(
+        marcadores::ler(&b, &instalacao, CENARIO, "10", "TESTE")
+            .unwrap()
+            .unwrap(),
+        processo
+    );
+    foto(&b)
+}
+
+fn proxy_cadastro(
+    proxy: &TcpListener,
+    sinal: &AtomicBool,
+    tls_id: native_tls::Identity,
+    endereco: std::net::SocketAddr,
+    caso: CasoCadastro,
+) -> Vec<String> {
+    let tls = TlsAcceptor::new(tls_id).unwrap();
+    let mut trilha = Vec::new();
+    while let Some(mut tcp) = aceitar(proxy, sinal) {
+        let (connect, _) = pedido_http(&mut tcp);
+        assert!(connect.starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
+        tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            .unwrap();
+        let mut canal = tls.accept(tcp).unwrap();
+        let (req, evento) = pedido_http(&mut canal);
+        if evento == "POST marcador_cadastrar" {
+            let inicio = req.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+            let campos: Vec<_> = form_urlencoded::parse(&req[inicio..]).collect();
+            let esperado = [
+                ("sbmCadastrarMarcador", "Salvar"),
+                ("hdnStaIcone", "0"),
+                ("txtNome", "Á&B"),
+                ("txaDescricao", "\nx+y"),
+            ];
+            assert_eq!(campos.len(), esperado.len());
+            for (nome, valor) in esperado {
+                assert_eq!(
+                    campos
+                        .iter()
+                        .filter(|(n, v)| n.as_ref() == nome && v.as_ref() == valor)
+                        .count(),
+                    1
+                );
+            }
+        }
+        let mut resposta = if caso == CasoCadastro::SemEfeito && evento == "POST marcador_cadastrar"
+        {
+            // Resposta sintética 302 plausível, sem chamar backend nem executar INSERT.
+            format!("HTTP/1.1 302 Found\r\nLocation: controlador.php?acao=marcador_alterar&id_marcador=503&infra_hash={}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n","a".repeat(64)).into_bytes()
+        } else {
+            let mut destino = TcpStream::connect(endereco).unwrap();
+            destino.write_all(&req).unwrap();
+            destino.shutdown(Shutdown::Write).unwrap();
+            let mut resposta = Vec::new();
+            destino.read_to_end(&mut resposta).unwrap();
+            resposta
+        };
+        if caso == CasoCadastro::DetalheDivergente && evento == "GET marcador_alterar" {
+            assert!(resposta.starts_with(b"HTTP/1.1 200 "));
+            // Altera só a releitura, com o mesmo comprimento do corpo HTTP.
+            let original = b"x+y</textarea>";
+            let mut posicoes = resposta
+                .windows(original.len())
+                .enumerate()
+                .filter_map(|(i, janela)| (janela == original).then_some(i));
+            let i = posicoes.next().expect("descricao persistida no detalhe");
+            assert_eq!(posicoes.next(), None);
+            resposta[i..i + 3].copy_from_slice(b"x-y");
+        }
+        trilha.push(evento);
+        canal.write_all(&resposta).unwrap();
+        canal.flush().unwrap();
+    }
+    trilha
+}
+
+fn executar_cadastro(caso: CasoCadastro) {
+    let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
+    let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    backend.set_nonblocking(true).unwrap();
+    let endereco = backend.local_addr().unwrap();
+    let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    proxy.set_nonblocking(true).unwrap();
+    let porta = proxy.local_addr().unwrap().port();
+    let parar = Arc::new(AtomicBool::new(false));
+    let sinal = Arc::clone(&parar);
+    let servidor = thread::spawn(move || servidor_cadastro(&backend, &sinal, caso));
+    let sinal = Arc::clone(&parar);
+    let tunel = thread::spawn(move || proxy_cadastro(&proxy, &sinal, tls_id, endereco, caso));
+    let nome = if caso == CasoCadastro::Duplicidade {
+        "anterior"
+    } else {
+        "Á&B"
+    };
+    let saida = executar_cli(
+        &pasta,
+        [&controle, &cookie, &origem, &cert],
+        porta,
+        &[
+            "--json",
+            "marcador",
+            "criar",
+            "--nome",
+            nome,
+            "--cor",
+            "Preto",
+            "--descricao",
+            "\nx+y",
+            "--confirmar",
+        ],
+    );
+    parar.store(true, Ordering::SeqCst);
+    let pedidos = tunel.join().unwrap();
+    let (linhas, seq) = servidor.join().unwrap();
+    let nominal = [
+        "GET procedimento_controlar",
+        "GET marcador_listar",
+        "GET marcador_cadastrar",
+        "POST marcador_cadastrar",
+        "GET marcador_listar",
+        "GET marcador_alterar",
+    ];
+    let mut esperado = vec![
+        (
+            501,
+            "TESTE".into(),
+            "Anterior".into(),
+            "0".into(),
+            "Original".into(),
+            true,
+        ),
+        (
+            502,
+            "OUTRA".into(),
+            "Sentinela".into(),
+            "0".into(),
+            "Original".into(),
+            false,
+        ),
+    ];
+    match caso {
+        CasoCadastro::Nominal | CasoCadastro::DetalheDivergente => {
+            if caso == CasoCadastro::DetalheDivergente {
+                assert_eq!(saida.status.code(), Some(1), "{saida:?} {pedidos:?}");
+                assert_eq!(saida.stdout, b"");
+                assert!(
+                    String::from_utf8_lossy(&saida.stderr).contains("confira antes de repetir")
+                );
+            } else {
+                conferir_recibo(&saida, &pedidos);
+            }
+            assert_eq!(pedidos, nominal);
+            esperado.push((
+                503,
+                "TESTE".into(),
+                "Á&B".into(),
+                "0".into(),
+                "\nx+y".into(),
+                true,
+            ));
+            assert_eq!(seq, 503);
+        }
+        _ => {
+            assert_eq!(saida.status.code(), Some(1), "{saida:?} {pedidos:?}");
+            assert_eq!(saida.stdout, b"");
+            let limite = match caso {
+                CasoCadastro::Duplicidade => 2,
+                CasoCadastro::TrocaUnidade => 4,
+                CasoCadastro::SemEfeito => 5,
+                CasoCadastro::Nominal | CasoCadastro::DetalheDivergente => unreachable!(),
+            };
+            assert_eq!(pedidos, nominal[..limite]);
+            assert_eq!(seq, 502);
+        }
+    }
+    assert_eq!(linhas, esperado);
+}
+
+fn conferir_recibo(saida: &Output, pedidos: &[String]) {
+    assert!(saida.status.success(), "{saida:?} {pedidos:?}");
+    let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(json["criado"], true);
+    assert_eq!(json["id"], "503");
+    assert_eq!(json["unidade"], "TESTE");
+    assert_eq!(json["codigo_cor"], "0");
+    assert_eq!(json["descricao"], "\nx+y");
+    assert_eq!(json["requisicoes"], 6);
+}
+
+#[test]
+fn cadastro_detalhe_divergente_preserva_efeito_sem_recibo() {
+    executar_cadastro(CasoCadastro::DetalheDivergente);
+}
+
+#[test]
+fn cadastro_confirmado_uma_escrita_e_releitura() {
+    executar_cadastro(CasoCadastro::Nominal);
+}
+#[test]
+fn cadastro_302_sem_efeito_nao_emite_recibo() {
+    executar_cadastro(CasoCadastro::SemEfeito);
+}
+#[test]
+fn cadastro_duplicado_nao_emite_post() {
+    executar_cadastro(CasoCadastro::Duplicidade);
+}
+#[test]
+fn cadastro_troca_de_unidade_entre_formulario_e_post() {
+    executar_cadastro(CasoCadastro::TrocaUnidade);
+}
