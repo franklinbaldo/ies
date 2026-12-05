@@ -12,10 +12,11 @@ description: Contrato da operação processo comentarios e processo comentar com
 abre a árvore pela identidade do processo, exige o link `comentario_listar`
 publicado na barra, faz um GET e só declara `lista_completa=true` quando a
 tabela e o total foram integralmente conferidos. A ausência de link não vira
-lista vazia. `ies processo comentar NUP --texto T` tem **prévia de leitura**
-para lista já publicada com comentários: abre o link `Novo` servido pela lista,
-confere o formulário `frmComentarioCadastro` e os controles de descrição e
-cadastro sem realizar POST. `--confirmar` envia um único POST em instalações públicas de treinamento,
+lista vazia. `ies processo comentar NUP --texto T` tem **prévia de leitura**:
+abre o link `Novo` servido pela lista (ou segue o 302 validado de lista vazia para
+`comentario_cadastrar`), confere o formulário `frmComentarioCadastro` e os controles de descrição e
+cadastro sem realizar POST. `--confirmar` envia um único POST (aprovado para uso em produção após o
+[ensaio de 05/12/2026](../../docs/validacao-live/2026-12-05-promocao-escritas-treinamento.md)),
 e exige uma releitura completa com o id aceito e o texto exato.
 
 ## Observação
@@ -42,30 +43,27 @@ e tipo apenas quando publicados. O leitor estrutural:
 - recusa lista sem tabela, cabeçalho, legenda ou visão identificável;
 - recusa ids duplicados, texto sem linha correspondente, divergências
   entre total da legenda e número de linhas (inclusive paginação);
-- distingue formulário de cadastro vazio de lista;
+- distingue formulário de cadastro vazio (via 302 validado para `comentario_cadastrar`) de lista truncada;
 - não transforma `null` ou tabela ausente em lista vazia.
 
 Orçamento de leitura: abertura do processo pelo fluxo comum (a depender
-do índice) e **um GET** `comentario_listar` quando a barra publica o link.
-Lista truncada, ausência de ação, resposta 302 para cadastro e telas não
+do índice) e **um GET** `comentario_listar` quando a barra publica o link
+(mais um GET validado ao cadastro quando responde `302` por lista vazia).
+Lista truncada, ausência de ação, `302` fora de `comentario_cadastrar` e telas não
 reconhecidas são recusadas com erro tipado, **sem afirmar lista vazia**.
-A interpretação positiva do redirecionamento ao cadastro continua pendente.
 
 ## Escrita
 
-A prévia implementada exige lista reconhecida, link único assinado de
-`comentario_cadastrar` com a mesma identidade do processo e formulário de
-cadastro publicado. O redirecionamento 302 para o cadastro quando a lista
-está vazia ainda não é aceito pela prévia e não é interpretado como ausência
-comprovada de comentários. O fluxo de confirmação é habilitado somente em treinamento, após a conferência da tela.
+A prévia implementada exige lista reconhecida com link único assinado de
+`comentario_cadastrar` (ou `302` validado para `comentario_cadastrar` no mesmo processo) e formulário de
+cadastro publicado. O fluxo de confirmação está liberado também em produção após o
+[ensaio ao vivo de 05/12/2026](../../docs/validacao-live/2026-12-05-promocao-escritas-treinamento.md).
 O modo `--confirmar` faz no máximo um POST observado, sem retry. A resposta aceita é 302 para `comentario_listar` com
 `id_comentario`; isso sozinho **não comprova efeito**.
 A reconciliação exige nova leitura completa com uma única ocorrência
 do id aceito **e texto igual byte a byte ao pedido**.
 Resposta 5xx, falha de transporte após POST, ausência de id ou impossibilidade
 de releitura resultam em **escrita não confirmada (saída 1)**, sem repetir escrita.
-**O POST está disponível exclusivamente em treinamento**; o CI exercita a
-hipótese sintética em HTTPS local, mas não a validação live.
 
 ## Subcódigos desta fatia
 

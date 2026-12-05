@@ -53,8 +53,26 @@ pub(super) fn confirmar_remocao<V: EnvioDoProcesso>(
         .get_sem_seguir(link, cookie)
         .map_err(ErroAcompanhar::ReleituraFalhou)?;
     if resposta.resposta.status_code == 302 {
-        // 302 não comprova a ausência exata da linha removida.
-        return Err(ErroAcompanhar::RedirecionamentoDeAcompanhamentoInesperado);
+        if antes.len() != 1 {
+            return Err(ErroAcompanhar::RedirecionamentoDeAcompanhamentoInesperado);
+        }
+        let cadastro_url =
+            redirecionamento_do_gerenciar(instalacao, resposta.localizacao.as_deref(), link, id)?;
+        let tela_cadastro = rede
+            .get_sem_seguir(&cadastro_url, cookie)
+            .map_err(ErroAcompanhar::ReleituraFalhou)?;
+        if tela_cadastro.resposta.status_code == 302 {
+            return Err(ErroAcompanhar::RedirecionamentoDeAcompanhamentoInesperado);
+        }
+        let html = decodificar_resposta(tela_cadastro.resposta)
+            .map_err(ErroAcompanhar::ReleituraFalhou)?;
+        let _ = grupos_do_cadastro(&html, id)?;
+        if !aceite {
+            return Err(ErroAcompanhar::AcompanhamentoNaoConfirmado);
+        }
+        plano.estado = EstadoDoAcompanhamento::Removido;
+        plano.requisicoes = rede.feitas();
+        return Ok(plano);
     }
     let html = decodificar_resposta(resposta.resposta).map_err(ErroAcompanhar::ReleituraFalhou)?;
     let depois = acompanhamentos_da_lista(&html)?;

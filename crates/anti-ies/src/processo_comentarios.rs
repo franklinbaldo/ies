@@ -81,14 +81,19 @@ fn gravar(
     let Ok(Some(foto)) = iesei::comentarios::ler(banco, origem, cenario, id) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
-    let Some(anterior) = foto.itens.first() else {
-        return Resposta::nova(Estado::DadosInsuficientes);
+    let (unidade, usuario) = if let Some(anterior) = foto.itens.first() {
+        (anterior.unidade.clone(), anterior.usuario.clone())
+    } else {
+        let Ok(Some(processo)) = iesei::processos::ler(banco, origem, cenario, id) else {
+            return Resposta::nova(Estado::DadosInsuficientes);
+        };
+        (processo.unidade_origem, "operador".to_owned())
     };
     let novo = Comentario {
         id: String::new(),
         data_hora: "10/11/2026 09:00".to_owned(),
-        unidade: anterior.unidade.clone(),
-        usuario: anterior.usuario.clone(),
+        unidade,
+        usuario,
         texto,
         protocolo: None,
         tipo: None,

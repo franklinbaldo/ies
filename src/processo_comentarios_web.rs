@@ -44,6 +44,9 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<Resultado, ErroProcessoComentarios> {
+    let instalacao = crate::instalacao::Instalacao::interpretar(sessao.origem).ok_or(
+        ErroProcessoComentarios::Transporte(FalhaTransporte::OrigemNaoAutorizada),
+    )?;
     let mut rede = Contador::novo(envio);
     let (aberto, acoes) =
         abrir_para_escrever(sessao, &leitura(nup, unidade, false), indice, &mut rede)?;
@@ -51,22 +54,58 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
         .comentarios?
         .ok_or(ErroProcessoComentarios::ComentariosNaoOferecidos)?;
     let cookie = acoes.cookie.clone();
-    let (html, _) =
-        obter_tela(&mut rede, &cookie, endereco.as_str()).map_err(|falha| match falha {
-            FalhaDaTela::Transporte(erro) => ErroProcessoComentarios::Transporte(erro),
-            FalhaDaTela::Redirecionada => ErroProcessoComentarios::RedirecionamentoNaoComprovado,
-            FalhaDaTela::SessaoEncerrada(crate::erro_publico::SessaoEncerrada) => {
-                ErroProcessoComentarios::SessaoEncerrada(crate::erro_publico::SessaoEncerrada)
-            }
-        })?;
-    // O cadastro vazio não pode ser confundido com uma lista completa:
-    // a transição 302/lista vazia receberá tratamento próprio em outra fatia.
+    let id = aberto.arvore.processo.id;
+    let resposta = rede.get_sem_seguir(endereco.as_str(), &cookie)?;
+    if resposta.resposta.status_code == 302 {
+        let consulta = resposta
+            .localizacao
+            .as_deref()
+            .and_then(|loc| crate::formulario_web::consulta_do_controlador(loc, endereco.as_str()))
+            .ok_or(ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
+        let cadastro_url = crate::arvore_processo::conferir_endereco_relativo(
+            &instalacao,
+            &format!("controlador.php?{consulta}"),
+            crate::acao_do_sei::AcaoDoSei::ComentarioCadastrar,
+            &id,
+        )
+        .map_err(|_| ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
+        let (cadastro, _) =
+            obter_tela(&mut rede, &cookie, &cadastro_url).map_err(|falha| match falha {
+                FalhaDaTela::Transporte(erro) => ErroProcessoComentarios::Transporte(erro),
+                FalhaDaTela::Redirecionada => {
+                    ErroProcessoComentarios::RedirecionamentoNaoComprovado
+                }
+                FalhaDaTela::SessaoEncerrada(crate::erro_publico::SessaoEncerrada) => {
+                    ErroProcessoComentarios::SessaoEncerrada(crate::erro_publico::SessaoEncerrada)
+                }
+            })?;
+        let TelaDosComentarios::CadastroSemComentarios =
+            crate::processo_comentarios::ler_tela(&cadastro)?
+        else {
+            return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
+        };
+        return Ok(Resultado {
+            numero: nup.as_str().to_owned(),
+            id_procedimento: id,
+            visao: VisaoDosComentarios::Processo,
+            itens: Vec::new(),
+            total_declarado: 0,
+            requisicoes: rede.feitas(),
+        });
+    }
+    let html = crate::transporte::decodificar_resposta(resposta.resposta).map_err(|falha| {
+        if matches!(falha, FalhaTransporte::PaginaDeLoginRecebidaNoControle) {
+            ErroProcessoComentarios::SessaoEncerrada(crate::erro_publico::SessaoEncerrada)
+        } else {
+            ErroProcessoComentarios::Transporte(falha)
+        }
+    })?;
     let TelaDosComentarios::Lista(lista) = crate::processo_comentarios::ler_tela(&html)? else {
         return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
     };
     Ok(Resultado {
         numero: nup.as_str().to_owned(),
-        id_procedimento: aberto.arvore.processo.id,
+        id_procedimento: id,
         visao: lista.visao,
         itens: lista.itens,
         total_declarado: lista.total_declarado,

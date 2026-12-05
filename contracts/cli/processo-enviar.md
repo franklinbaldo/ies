@@ -29,8 +29,8 @@ da tela declara.
   antes de qualquer arquivo ou requisição.
 - `--para SIGLA`: uma ou mais ocorrências, como o autocomplete da tela a
   publica (`SIGLA - Nome`). Cada sigla vazia, com caractere de controle ou com mais
-  de 100 caracteres: 2, antes de qualquer arquivo. A confirmação com múltiplas
-  ocorrências permanece restrita ao treinamento até validação própria.
+  de 100 caracteres: 2, antes de qualquer arquivo. Confirmação plural liberada
+  em produção ([05/12/2026](../../docs/validacao-live/2026-12-05-promocao-escritas-treinamento.md)).
   Resolver todos os destinos antes de qualquer escrita; deduplicar por ID.
   Para dois ou mais destinos distintos, a saída usa `destinos` (lista);
   para um único destino, mantém `destino` (objeto) e o formato legado.
@@ -312,10 +312,8 @@ programados, a lupa de unidades, enviar vários processos.
 
 ## Evidência
 
-Plural: replay PEN1 observa duas novas unidades no primeiro envio e nenhuma
-no reenvio; não registra o corpo POST plural. A CLI com múltiplos destinos
-é exercitada por E2E sintético CLI/HTTPS/anti-IES/SQLite, sem prova de
-compatibilidade ou atomicidade no SEI real; confirmação plural restrita a treinamento.
+Plural: replay PEN1 e E2E anti-IES; live **PASS** em 05/12/2026 (PEN1-4, UFRJ, GO;
+[relatório](../../docs/validacao-live/2026-12-05-promocao-escritas-treinamento.md)).
 
 [Evidência da operação](../evidencias/processo-enviar.md) (Todos, sete
 instalações), [observação](../../docs/como-o-sei-funciona/envio-do-processo.md)

@@ -427,3 +427,6 @@ fn bdd_257_02_confirmacao_post_unico_e_releitura_independente() {
 fn bdd_257_03_releitura_503_apos_post_nao_repete_escrita() {
     executar(Modo::NaoConfirmado);
 }
+
+#[path = "aies_comentarios_cli/vazio.rs"]
+mod vazio;

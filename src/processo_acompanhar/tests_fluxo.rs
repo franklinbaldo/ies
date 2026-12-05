@@ -194,3 +194,60 @@ fn lista_apos_post_sem_linha_nova_e_nao_confirmado() {
     ));
     assert_eq!(pedidos, requests_post());
 }
+
+fn lista_para_excluir(id_linha: &str, grupo: &str) -> String {
+    let hash = "a".repeat(64);
+    let destino = format!(
+        "controlador.php?acao=acompanhamento_excluir&acao_origem=acompanhamento_gerenciar&id_procedimento={ID}&infra_hash={hash}"
+    );
+    format!(
+        r#"<html><head><script type="javascript">
+function acaoExcluir(id,desc){{
+  document.getElementById('hdnInfraItemId').value=id;
+  document.getElementById('frmGerenciarAcompanhamento').action='{destino}';
+  document.getElementById('frmGerenciarAcompanhamento').submit();
+}}
+function acaoExclusaoMultipla(){{
+  document.getElementById('frmGerenciarAcompanhamento').action='{destino}';
+  document.getElementById('frmGerenciarAcompanhamento').submit();
+}}
+</script></head><body>
+<form id="frmGerenciarAcompanhamento" method="post" action="controlador.php?acao=acompanhamento_gerenciar&amp;id_procedimento={ID}&amp;infra_hash={hash}">
+<input type="hidden" id="hdnInfraItemId" name="hdnInfraItemId" value=""/>
+<table summary="Tabela de Acompanhamentos.">
+<tr><th></th><th>Grupo</th><th>Observação</th><th>Usuário</th><th>Data</th><th>Ações</th></tr>
+<tr><td><input type="checkbox" value="{id_linha}"></td><td>{grupo}</td><td>Obs</td><td>aluno</td><td>05/12/2026</td><td><a onclick="acaoExcluir('{id_linha}','Obs');">Excluir</a></td></tr>
+</table></form></body></html>"#
+    )
+}
+
+#[test]
+fn retirada_da_ultima_linha_comprova_vazio_pelo_redirecionamento_ao_cadastro() {
+    let amb = ambiente();
+    let mut respostas = abertura(arvore(&[UNIDADE], &[acao_da_barra(&gerenciar())]));
+    respostas.extend([
+        ok(lista_para_excluir("831", "G")),
+        r302(&gerenciar()),
+        r302(&cadastrar()),
+        ok(formulario()),
+    ]);
+    let (resultado, pedidos) = rodar_com(&amb, respostas, |sessao, nup, indice, roteiro| {
+        let pedido = Pedido {
+            nup,
+            unidade: None,
+            grupo: Some("G"),
+            observacao: None,
+            deixar: true,
+            confirmar: true,
+        };
+        previa(sessao, &pedido, indice, roteiro)
+    });
+    let feito = resultado.expect("última linha removida deve confirmar via cadastro");
+    assert_eq!(feito.estado, EstadoDoAcompanhamento::Removido);
+    assert_eq!(feito.requisicoes, 7);
+    assert_eq!(pedidos.iter().filter(|p| p.metodo == "POST").count(), 1);
+    assert_eq!(
+        pedidos.last().map(|p| p.url.as_str()),
+        Some(absoluta(&cadastrar()).as_str())
+    );
+}

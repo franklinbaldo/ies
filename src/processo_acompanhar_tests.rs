@@ -360,3 +360,54 @@ fn submissao_inclusao_recusa_hash_duplicado_e_processo_divergente() {
         "name=\"hdnIdProtocolo\" value=\"99999\""
     )));
 }
+
+#[test]
+fn exclusao_aceita_acao_excluir_ao_lado_de_exclusao_multipla() {
+    use crate::instalacao::Instalacao;
+    let hash = "a".repeat(64);
+    let destino = format!(
+        "controlador.php?acao=acompanhamento_excluir&acao_origem=acompanhamento_gerenciar&id_procedimento={ID}&infra_hash={hash}"
+    );
+    let html = format!(
+        r##"<html><head><script type="javascript">
+function OnSubmitForm() {{ return true; }}
+function acaoExcluir(id,desc){{
+  if (confirm("Confirma exclusão do Acompanhamento Especial do processo?")){{
+    document.getElementById('hdnInfraItemId').value=id;
+    document.getElementById('frmGerenciarAcompanhamento').action='{destino}';
+    document.getElementById('frmGerenciarAcompanhamento').submit();
+  }}
+}}
+function acaoExclusaoMultipla(){{
+  if (confirm("Confirma remoção?")){{
+    document.getElementById('hdnInfraItemId').value='';
+    document.getElementById('frmGerenciarAcompanhamento').action='{destino}';
+    document.getElementById('frmGerenciarAcompanhamento').submit();
+  }}
+}}
+</script></head><body>
+<form id="frmGerenciarAcompanhamento" method="post" action="controlador.php?acao=acompanhamento_gerenciar&amp;id_procedimento={ID}&amp;infra_hash={hash}">
+<a href="#ID-39" onclick="acaoExcluir('39','Ensaio');" >Excluir</a>
+<input type="hidden" id="hdnInfraItemId" name="hdnInfraItemId" value=""/>
+</form></body></html>"##
+    );
+    let instalacao = Instalacao::interpretar("https://sei.exemplo.gov.br/sei").unwrap();
+    let url =
+        super::exclusao::destino_oferecido(&instalacao, &HtmlServido::de_teste(&html), ID, "39")
+            .expect("acaoExcluir deve ser isolada de acaoExclusaoMultipla");
+    assert_eq!(url, destino);
+
+    let duplicado = html.replace(
+        "function acaoExclusaoMultipla",
+        "function acaoExcluir(x,y){} function acaoExclusaoMultipla",
+    );
+    assert_eq!(
+        super::exclusao::destino_oferecido(
+            &instalacao,
+            &HtmlServido::de_teste(&duplicado),
+            ID,
+            "39"
+        ),
+        Err(ErroAcompanhar::ExclusaoNaoOferecida)
+    );
+}

@@ -1,7 +1,7 @@
 ---
 type: CommandContract
 title: Acompanhamento Especial por prévia e confirmação observada
-description: Prévia de inclusão e retirada; confirmação causal com POST único, restrita ao treinamento para retirada
+description: Prévia e confirmação causal com POST único de inclusão e retirada em acompanhamento especial
 operation: processo.acompanhar
 command: ies processo acompanhar NUP [--grupo G] [--observacao T] [--deixar] [--confirmar]
 effect: write-process-state
@@ -48,21 +48,18 @@ ser enviado, independentemente da observação.
   `RedirecionamentoDeAcompanhamentoInesperado`, lista ilegível com o
   erro do leitor e divergência de estado como `AcompanhamentoNaoConfirmado`.
   A inclusão já existente resulta em sucesso sem POST.
-- **Retirada `--deixar --confirmar`:** restrita a instalações públicas
-  de treinamento e ao anti-IES (`sei.test`). A oferta da linha e a action
-  assinada `acompanhamento_excluir` são reconhecidas na própria tela
-  servida. O envio reescreve somente `hdnInfraItemId`, executa **um POST**
-  e faz GET novo do gerenciador: só há confirmação quando exatamente a
-  identidade solicitada desapareceu e todas as outras foram preservadas.
-  Grupo solicitado já ausente é no-op sem POST. Resposta/estado incerto
-  produz saída **1**, sem retry. Falha de transporte/decodificação na
-  releitura posterior ao POST mantém o efeito incerto e a causa tipada
-  `ReleituraFalhou`. Uma lista ilegível propaga seu erro de
-  leitura; divergência de estado permanece `AcompanhamentoNaoConfirmado`.
-  Redirecionamento 302 após excluir a última linha não comprova lista
-  vazia sozinho e permanece incerto.
-  A comprovação aqui é sintética (CLI ↔ anti-IES ↔ SQLite); confrontos
-  semânticos independentes com cassettes e treinamento/live são pendentes.
+- **Retirada `--deixar --confirmar`:** aprovada no
+  [ensaio ao vivo de 05/12/2026](../../docs/validacao-live/2026-12-05-promocao-escritas-treinamento.md)
+  e liberada também em produção. A oferta da linha e a `function acaoExcluir`
+  assinada `acompanhamento_excluir` são isoladas na tela servida. O envio
+  reescreve somente `hdnInfraItemId`, executa **um POST** e faz GET novo
+  do gerenciador: só há confirmação quando exatamente a identidade solicitada
+  desapareceu e todas as outras foram preservadas (ao remover a última linha
+  remanescente, segue `302` validado para `acompanhamento_cadastrar` e
+  confere ausência no cadastro). Grupo solicitado já ausente é no-op sem POST.
+  Resposta/estado incerto produz saída **1**, sem retry; falha de transporte
+  na releitura gera `ReleituraFalhou`, lista ilegível propaga seu erro e
+  divergência de estado gera `AcompanhamentoNaoConfirmado`.
 - **Orçamento:** na bancada sintética sem índice quente, a inclusão
   confirmada usa 3 requisições de abertura + GET gerenciar + GET cadastro
   + POST + GET de verificação = **7 requisições**. Retirada de uma linha

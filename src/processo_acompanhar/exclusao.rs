@@ -60,11 +60,12 @@ pub(super) fn destino_oferecido(
         if !codigo.contains("function acaoExcluir(") {
             continue;
         }
-        let (antes, resto) = codigo.split_once(prefixo).ok_or_else(recusada)?;
+        let funcao = funcao_acao_excluir(&codigo).ok_or_else(recusada)?;
+        let (antes, resto) = funcao.split_once(prefixo).ok_or_else(recusada)?;
         let (destino, depois) = resto.split_once('\'').ok_or_else(recusada)?;
         if !antes.contains(gravar)
             || !depois.contains(enviar)
-            || codigo.matches(prefixo).count() != 1
+            || funcao.matches(prefixo).count() != 1
         {
             return Err(recusada());
         }
@@ -82,4 +83,42 @@ pub(super) fn destino_oferecido(
         [destino] => Ok(destino.clone()),
         _ => Err(recusada()),
     }
+}
+
+fn funcao_acao_excluir(codigo: &str) -> Option<&str> {
+    let mut inicio = None;
+    let mut aberta = false;
+    let mut fim = None;
+    crate::tela_html::javascript::visitar_codigo(codigo, |indice, atual, profundidade, ultimo| {
+        let resto = codigo.get(indice..)?;
+        if inicio.is_none() && atual == 'f' && resto.starts_with("function acaoExcluir(") {
+            if profundidade != 0 || matches!(ultimo, '=' | '(' | ',' | '[' | ':') {
+                return None;
+            }
+            inicio = Some(indice);
+            return Some(());
+        }
+        if inicio.is_some() && fim.is_none() {
+            if atual == '{' && profundidade == 0 {
+                aberta = true;
+            } else if atual == '}' && aberta && profundidade == 1 {
+                fim = Some(indice);
+            } else if atual == 'f'
+                && profundidade == 0
+                && resto.starts_with("function acaoExcluir(")
+            {
+                return None;
+            }
+        } else if fim.is_some()
+            && atual == 'f'
+            && profundidade == 0
+            && resto.starts_with("function acaoExcluir(")
+        {
+            return None;
+        }
+        Some(())
+    })?;
+    let inicio = inicio?;
+    let fim = fim?;
+    codigo.get(inicio..=fim)
 }
