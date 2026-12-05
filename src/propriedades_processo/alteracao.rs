@@ -70,6 +70,13 @@ impl Campo {
         }
     }
 
+    fn necessaria(self, anterior: &str, pedida: &str) -> bool {
+        match self {
+            Self::RetirarInteressado => !anterior.is_empty(),
+            _ => anterior != pedida,
+        }
+    }
+
     fn atualizar(self, cadastro: &mut PropriedadesLidas, pedida: &str) {
         match self {
             Self::Especificacao => pedida.clone_into(&mut cadastro.especificacao),
@@ -111,7 +118,6 @@ fn preparar(
 struct Previa {
     id: String,
     anterior: String,
-    necessaria: bool,
     confirmado: bool,
     alterado: bool,
     reconciliado_por_leitura: bool,
@@ -158,10 +164,7 @@ fn prever<V: EnvioDoProcesso>(
         aberto.unidade.as_deref(),
     )?;
     let anterior = campo.anterior(&antes, pedida);
-    let necessaria = match campo {
-        Campo::RetirarInteressado => !anterior.is_empty(),
-        _ => anterior != pedida,
-    };
+    let necessaria = campo.necessaria(&anterior, pedida);
     let mut reconciliado_por_leitura = false;
     if confirmar
         && (antes.nivel_de_acesso != super::NivelDeAcesso::Publico
@@ -204,7 +207,6 @@ fn prever<V: EnvioDoProcesso>(
     Ok(Previa {
         id,
         anterior,
-        necessaria,
         confirmado: confirmar,
         alterado: confirmar && necessaria,
         reconciliado_por_leitura,
@@ -263,7 +265,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 indice,
                 &mut EnvioHttps,
             )?;
-            let necessaria = previa.necessaria;
+            let necessaria = campo.necessaria(&previa.anterior, &pedida);
             if cli.json {
                 let mut valor = json!({
                     "numero": numero.as_str(),
