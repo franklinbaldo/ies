@@ -44,8 +44,11 @@ vazio ou com controles também é recusado na borda. JSON conserva `termo`
 A derivação reutiliza o mesmo formulário e os filtros na paginação.
 O replay do formulário e da resposta original GO (dois resultados) passou
 na CI diagnóstica do SHA `42c84338`. O corpo original do POST não foi
-preservado: o termo pesquisado não é conhecido. Os testes com `q` e
-paginação usam critérios sintéticos; não demonstram paridade do POST real.
+preservado. O [manifesto histórico Todos](https://github.com/franklinbaldo/todos/blob/caabe699bcf13b61b12dc5863638c8d90c0155c1/tests/cassettes/sei/manifest.json)
+registra o argumento da API histórica, com identidade do membro vinculada
+por hash LF e commit de captura ao card GO; não registra os bytes de `q`
+no POST. Os testes com `q` e paginação usam critérios sintéticos; não
+demonstram paridade do POST real.
 
 No anti-IES, enquanto o estado SQLite só identifica protocolo, uma busca
 com `q` não vazio é desconhecida (503), inclusive quando o mesmo protocolo

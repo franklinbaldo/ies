@@ -82,7 +82,7 @@ fn registro_negativo_na_unidade_nao_inventa_resultado_de_outro_termo() {
         &instalacao,
         "cenario",
         &unidade,
-        "DOC-NAO-ACHADO",
+        iesei::pesquisa_documento::Criterios { termo: "DOC-NAO-ACHADO", q: "" },
     )
     .unwrap();
     let url = "/sei/controlador.php?acao=protocolo_pesquisar";
@@ -203,7 +203,7 @@ fn verificar_coorte_contraditoria(
         instalacao,
         "cenario",
         unidade,
-        "DOC-NAO-ACHADO",
+        iesei::pesquisa_documento::Criterios { termo: "DOC-NAO-ACHADO", q: "" },
         &iesei::pesquisa_documento::PaginaObservada {
             pagina: 2,
             inicio: 11,
