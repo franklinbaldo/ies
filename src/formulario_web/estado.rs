@@ -54,6 +54,8 @@ pub(crate) enum EstadoDoProcesso {
     BlocoCriadoNaUnidade,
     /// Destino acrescentado a bloco, com cadastro e membros conferidos.
     DestinoAcrescentadoAoBloco,
+    /// Transição sintética de Gerado para Disponibilizado.
+    BlocoDisponibilizado,
     /// Cadastro de grupo de envio na unidade, conferido pela releitura.
     GrupoEnvioCriadoNaUnidade,
     /// Alteração de grupo de envio, ainda sem confirmação nesta fatia WIP.
