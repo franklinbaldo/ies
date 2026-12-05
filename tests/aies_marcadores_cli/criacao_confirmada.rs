@@ -5,6 +5,7 @@ use super::*;
 enum CasoCadastro {
     Nominal,
     SemEfeito,
+    DetalheDivergente,
     Duplicidade,
     TrocaUnidade,
 }
@@ -142,7 +143,7 @@ fn proxy_cadastro(
                 );
             }
         }
-        let resposta = if caso == CasoCadastro::SemEfeito && evento == "POST marcador_cadastrar" {
+        let mut resposta = if caso == CasoCadastro::SemEfeito && evento == "POST marcador_cadastrar" {
             // Resposta sintética 302 plausível, sem chamar backend nem executar INSERT.
             format!("HTTP/1.1 302 Found\r\nLocation: controlador.php?acao=marcador_alterar&id_marcador=503&infra_hash={}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n","a".repeat(64)).into_bytes()
         } else {
@@ -153,6 +154,18 @@ fn proxy_cadastro(
             destino.read_to_end(&mut resposta).unwrap();
             resposta
         };
+        if caso == CasoCadastro::DetalheDivergente && evento == "GET marcador_alterar" {
+            assert!(resposta.starts_with(b"HTTP/1.1 200 "));
+            // Altera só a releitura, com o mesmo comprimento do corpo HTTP.
+            let original = b"x+y</textarea>";
+            let mut posicoes = resposta
+                .windows(original.len())
+                .enumerate()
+                .filter_map(|(i, janela)| (janela == original).then_some(i));
+            let i = posicoes.next().expect("descricao persistida no detalhe");
+            assert_eq!(posicoes.next(), None);
+            resposta[i..i + 3].copy_from_slice(b"x-y");
+        }
         trilha.push(evento);
         canal.write_all(&resposta).unwrap();
         canal.flush().unwrap();
@@ -225,16 +238,17 @@ fn executar_cadastro(caso: CasoCadastro) {
         ),
     ];
     match caso {
-        CasoCadastro::Nominal => {
-            assert!(saida.status.success(), "{saida:?} {pedidos:?}");
+        CasoCadastro::Nominal | CasoCadastro::DetalheDivergente => {
+            if caso == CasoCadastro::DetalheDivergente {
+                assert_eq!(saida.status.code(), Some(1), "{saida:?} {pedidos:?}");
+                assert_eq!(saida.stdout, b"");
+                assert!(
+                    String::from_utf8_lossy(&saida.stderr).contains("confira antes de repetir")
+                );
+            } else {
+                conferir_recibo(&saida, &pedidos);
+            }
             assert_eq!(pedidos, nominal);
-            let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
-            assert_eq!(json["criado"], true);
-            assert_eq!(json["id"], "503");
-            assert_eq!(json["unidade"], "TESTE");
-            assert_eq!(json["codigo_cor"], "0");
-            assert_eq!(json["descricao"], "\nx+y");
-            assert_eq!(json["requisicoes"], 6);
             esperado.push((
                 503,
                 "TESTE".into(),
@@ -252,13 +266,29 @@ fn executar_cadastro(caso: CasoCadastro) {
                 CasoCadastro::Duplicidade => 2,
                 CasoCadastro::TrocaUnidade => 4,
                 CasoCadastro::SemEfeito => 5,
-                CasoCadastro::Nominal => unreachable!(),
+                CasoCadastro::Nominal | CasoCadastro::DetalheDivergente => unreachable!(),
             };
             assert_eq!(pedidos, nominal[..limite]);
             assert_eq!(seq, 502);
         }
     }
     assert_eq!(linhas, esperado);
+}
+
+fn conferir_recibo(saida: &Output, pedidos: &[String]) {
+    assert!(saida.status.success(), "{saida:?} {pedidos:?}");
+    let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(json["criado"], true);
+    assert_eq!(json["id"], "503");
+    assert_eq!(json["unidade"], "TESTE");
+    assert_eq!(json["codigo_cor"], "0");
+    assert_eq!(json["descricao"], "\nx+y");
+    assert_eq!(json["requisicoes"], 6);
+}
+
+#[test]
+fn cadastro_detalhe_divergente_preserva_efeito_sem_recibo() {
+    executar_cadastro(CasoCadastro::DetalheDivergente);
 }
 
 #[test]
