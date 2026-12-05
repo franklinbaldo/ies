@@ -28,7 +28,7 @@ pub(super) fn pesquisa_documental(
     let gerados = documentos::campo_formulario_unico(corpo, "chkSinDocumentosGerados");
     let recebidos = documentos::campo_formulario_unico(corpo, "chkSinDocumentosRecebidos");
     if !q.is_empty()
-        && (termo.as_deref() != Some("")
+        && (termo.is_none()
             || q.trim().is_empty()
             || q.chars().any(char::is_control)
             || gerados.as_deref() != Some("S")
