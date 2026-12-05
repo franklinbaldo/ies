@@ -88,11 +88,11 @@ pub(crate) use barra_do_documento::barra_do_no;
 pub(crate) use barra_do_documento::{
     BarraDoDocumento, EdicaoNaBarra, ErroBarraDoDocumento, ler_barra_do_documento,
 };
-pub(crate) use barra_do_processo::ErroBarraDoProcesso;
 pub(crate) use barra_do_processo::ler_link_dos_comentarios;
 pub(crate) use barra_do_processo::{
     EnderecoDoIncluirDocumento, ErroLinkIncluirDocumento, ler_link_de_incluir_documento,
 };
+pub(crate) use barra_do_processo::{ErroBarraDoProcesso, ler_oferta_de_bloco};
 pub(crate) use barra_do_processo::{ErroLinkDasAnotacoes, ler_link_das_anotacoes};
 pub(crate) use barra_do_processo::{
     ErroLinkPrazo, ler_link_das_propriedades, ler_link_do_prazo, ler_link_dos_marcadores,
@@ -103,6 +103,7 @@ pub(crate) use ciencia::{
     ErroCienciaNaArvore, ciencia_da_barra, ciencia_do_documento_na_barra, lista_do_documento,
     lista_do_processo, url_da_ciencia, url_da_ciencia_do_documento,
 };
+pub(crate) use concluir::tela_do_no_da_raiz;
 pub(crate) use concluir::{
     ConcluirNaBarra, EnderecoDeEscrita, ErroConcluirNaBarra, ErroFuncaoDeConcluir,
     ler_concluir_da_barra, ler_funcao_de_concluir,

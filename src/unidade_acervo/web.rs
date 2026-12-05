@@ -177,6 +177,7 @@ pub(crate) fn listar(
     unidade: Option<&str>,
     json_mode: bool,
     data: DataCivil,
+    destino: Option<&std::path::Path>,
 ) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
@@ -184,39 +185,14 @@ pub(crate) fn listar(
     let mut envio = EnvioContado::novo(EnvioHttps);
     // Não envolver em relogin que recomeçaria os POSTs de paginação.
     let (unidade, processos) = ler_via(&sessao, unidade, data, &mut envio)?;
-    let total = processos.len();
-    let distintos = processos
-        .iter()
-        .map(|p| p.processo.as_str())
-        .collect::<std::collections::HashSet<_>>()
-        .len();
-    if json_mode {
-        println!(
-            "{}",
-            serde_json::json!({
-                "unidade": unidade, "data": data.to_string(), "origem": "web",
-                "total_declarado": total, "linhas_observadas": total,
-                "nups_distintos": distintos, "processos": processos,
-                "requisicoes": envio.pedidos.total(),
-            })
-        );
-    } else {
-        println!(
-            "Acervo da unidade {unidade} em {data}: {total} linhas, {distintos} NUPs distintos."
-        );
-        for processo in processos {
-            println!(
-                "{} | {} | {} | {} | {} | {}",
-                processo.processo,
-                processo.tipo,
-                processo.orgao,
-                processo.unidade,
-                processo.mes,
-                processo.ano
-            );
-        }
-    }
-    Ok(())
+    super::publicar(
+        &unidade,
+        data,
+        &processos,
+        envio.pedidos.total(),
+        json_mode,
+        destino,
+    )
 }
 
 #[test]

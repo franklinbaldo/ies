@@ -4,6 +4,7 @@
 use crate::transporte::corpo::{ErroCorpoHttp, legivel};
 
 mod documento;
+pub(crate) mod javascript;
 #[cfg(test)]
 pub(crate) mod teste;
 pub(crate) use documento::{Documento, Elemento, No, arvore, fragmento};

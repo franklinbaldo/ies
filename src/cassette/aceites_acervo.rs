@@ -1,14 +1,14 @@
-//! Gate único dos aceites de escrita: cada 302 que o SEI gravou nas
-//! cassettes das sete instalações passa pelo **mesmo predicado** que o
-//! comando usa para declarar a escrita aceita. Fixture sintético não entra
-//! aqui. O teste falha se:
+//! Gate único dos aceites de escrita: para operações com predicado, cada
+//! 302 gravado passa pelo mesmo predicado do comando. Escritas restritas à
+//! bancada sintética têm observações históricas contabilizadas à parte,
+//! sem certificar o aceite nem aplicar o predicado sintético. O teste falha se:
 //!
 //! - o IES recusa um 302 de aceite que o SEI deu de fato (o caso do
 //!   `atribuir` até a #867: a `UnB` repete `id_procedimento`, e o fixture
 //!   inventado tinha um id só);
 //! - um POST com 302 de uma ação que o IES conhece (`AcaoDoSei::ler`) não
 //!   está classificado: com predicado, confirmado só por releitura ou fora
-//!   das escritas do IES. Assim um predicado novo não nasce sem confronto.
+//!   das escritas do IES, ou exclusivamente sintética sem aceite certificado.
 //!
 //! `#[ignore]`: lê os ZIPs do cache local (`IES_ACERVO_CACHE`), sem rede.
 //! Roda no CI pelo `scripts/replay acervo`.
@@ -157,10 +157,22 @@ const FORA_DAS_ESCRITAS: &[&str] = &[
     "documento_alterar",
     // Lupa de unidades: só um passo de navegação até a lista.
     "grupo_unidade_cadastrar",
+    // Prévia de marcador: só lê o formulário por GET, sem escrita própria.
+    "marcador_cadastrar",
+    // Prévia de destino de bloco: só lê o cadastro, sem POST de alteração.
+    "bloco_assinatura_alterar",
 ];
+
+/// Escrita disponível apenas na bancada; o corpo POST histórico não foi
+/// autenticado. O 302 observado não é aceite validado pelo IES.
+const SO_SINTETICA: &[(&str, &str)] =
+    &[("rel_bloco_protocolo_cadastrar", "bloco incluir --processo")];
 
 fn classe_da_operacao(op: &str) -> Option<&'static str> {
     if let Some((_, comando, _)) = COM_PREDICADO.iter().find(|(o, ..)| *o == op) {
+        return Some(comando);
+    }
+    if let Some((_, comando)) = SO_SINTETICA.iter().find(|(o, _)| *o == op) {
         return Some(comando);
     }
     if SO_RELEITURA.iter().any(|(o, _)| *o == op) || FORA_DAS_ESCRITAS.contains(&op) {
@@ -185,7 +197,13 @@ fn decimal_unico(valores: &[&str]) -> String {
 /// (operação, comando, classe) → instalação → contagem.
 type Contagem = BTreeMap<(String, &'static str, String), BTreeMap<String, u64>>;
 
-fn replay(json: &Value, instalacao: &str, contagem: &mut Contagem, sem_classe: &mut Contagem) {
+fn replay(
+    json: &Value,
+    instalacao: &str,
+    contagem: &mut Contagem,
+    observacoes: &mut Contagem,
+    sem_classe: &mut Contagem,
+) {
     for r in gravacao::respostas(json) {
         if r.metodo != "POST" || r.status != 302 {
             continue;
@@ -196,6 +214,10 @@ fn replay(json: &Value, instalacao: &str, contagem: &mut Contagem, sem_classe: &
                 .entry(instalacao.to_owned())
                 .or_default() += 1;
         };
+        if let Some((_, comando)) = SO_SINTETICA.iter().find(|(o, _)| *o == r.operacao) {
+            conta(observacoes, comando, "302 observado, não certificado");
+            continue;
+        }
         let Some((_, comando, predicado)) = COM_PREDICADO.iter().find(|(o, ..)| *o == r.operacao)
         else {
             if AcaoDoSei::ler(r.operacao).is_some() && classe_da_operacao(r.operacao).is_none() {
@@ -241,12 +263,23 @@ fn relatorio(titulo: &str, contagem: &Contagem) -> String {
 #[ignore = "lê os ZIPs do acervo em IES_ACERVO_CACHE (padrão ~/.cache/ies); sem rede"]
 fn aceites_de_escrita_no_acervo() {
     let mut contagem = Contagem::new();
+    let mut observacoes = Contagem::new();
     let mut sem_classe = Contagem::new();
     let lidos = percorrer(&[], |_, instalacao, json| {
-        replay(json, instalacao, &mut contagem, &mut sem_classe);
+        replay(
+            json,
+            instalacao,
+            &mut contagem,
+            &mut observacoes,
+            &mut sem_classe,
+        );
     });
     let mut s = format!("{lidos} cassettes lidas.\n");
     s.push_str(&relatorio("Aceites com predicado", &contagem));
+    s.push_str(&relatorio(
+        "Observações históricas de escritas exclusivamente sintéticas",
+        &observacoes,
+    ));
     if !sem_classe.is_empty() {
         s.push_str(&relatorio("Ações do IES sem classificação", &sem_classe));
     }
@@ -273,4 +306,49 @@ fn aceites_de_escrita_no_acervo() {
         soltas.is_empty(),
         "ações do IES sem classificação: {soltas:?}"
     );
+}
+
+#[test]
+fn classes_de_escrita_sao_exclusivas() {
+    let mut vistas = std::collections::BTreeSet::new();
+    for op in COM_PREDICADO
+        .iter()
+        .map(|(op, ..)| *op)
+        .chain(SO_RELEITURA.iter().map(|(op, _)| *op))
+        .chain(FORA_DAS_ESCRITAS.iter().copied())
+        .chain(SO_SINTETICA.iter().map(|(op, _)| *op))
+    {
+        assert!(vistas.insert(op), "classe repetida: {op}");
+    }
+}
+
+#[test]
+fn observacao_sintetica_nao_certifica_aceite_e_filtra_post_302() {
+    use serde_json::json;
+    let interacao = |metodo, status| {
+        json!({
+            "request": {"operation": "rel_bloco_protocolo_cadastrar", "method": metodo},
+            "response": {"status_code": status}
+        })
+    };
+    let dados = json!({"interactions": [
+        interacao("POST", 302),
+        interacao("POST", 302),
+        interacao("GET", 302),
+        interacao("POST", 200)
+    ]});
+    let mut aceites = Contagem::new();
+    let mut observacoes = Contagem::new();
+    let mut sem_classe = Contagem::new();
+    replay(
+        &dados,
+        "pen1",
+        &mut aceites,
+        &mut observacoes,
+        &mut sem_classe,
+    );
+    assert!(aceites.is_empty());
+    assert!(sem_classe.is_empty());
+    assert_eq!(observacoes.len(), 1);
+    assert_eq!(observacoes.values().next().unwrap().get("pen1"), Some(&2),);
 }

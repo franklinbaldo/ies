@@ -153,27 +153,54 @@ fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: 
 fn propriedades_html(criado: &Criado) -> Resposta {
     let p = escapar(&criado.id_procedimento);
     let nup = escapar(&criado.nup);
-    let tipo_id = escapar(&criado.tipo.id);
-    let tipo = escapar(&criado.tipo.nome);
-    let assunto_id = escapar(&criado.tipo.id_assunto);
-    let assunto = escapar(&criado.tipo.assunto);
+    let tipo_id = escapar(&criado.id_tipo);
+    let tipo = escapar(&criado.tipo);
+    let mut assuntos = String::new();
+    for assunto in &criado.assuntos {
+        write!(
+            assuntos,
+            "<option value='{}'>{}</option>",
+            escapar(&assunto.id),
+            escapar(&assunto.rotulo)
+        )
+        .expect("formatação String");
+    }
+    let mut interessados = String::new();
+    for interessado in &criado.interessados {
+        write!(
+            interessados,
+            "<option value='{}'>{}</option>",
+            escapar(&interessado.id),
+            escapar(&interessado.nome)
+        )
+        .expect("formatação String");
+    }
+    // HTML descarta a primeira quebra após <textarea>; preservar a quebra
+    // inicial do dado, se houver, e deixar o parser normalizar CRLF/CR.
+    let mut observacoes = escapar(&criado.observacoes);
+    if criado.observacoes.starts_with(['\r', '\n']) {
+        observacoes.insert(0, '\n');
+    }
     let descricao = escapar(&criado.especificacao);
     // Data fixa do relógio sintético (mesmo ano do NUP simulado).
     Resposta::html(format!(
-        "<html><body><form id='frmProcedimentoCadastro'>\
-         <input id='hdnProtocoloFormatado' value='{nup}'>\
-         <input id='hdnIdProcedimento' value='{p}'>\
-         <input id='hdnIdTipoProcedimento' value='{tipo_id}'>\
-         <input id='hdnDtaGeracao' value='01/01/2026'>\
-         <select id='selTipoProcedimento'><option value='{tipo_id}' selected>{tipo}</option></select>\
-         <input id='txtDescricao' value='{descricao}'>\
-         <input id='hdnAssuntos' value=''>\
-         <input id='hdnInteressadosProcedimento' value=''>\
-         <select id='selAssuntos' multiple><option value='{assunto_id}'>{assunto}</option></select>\
-         <select id='selInteressadosProcedimento'></select>\
-         <textarea id='txaObservacoes'></textarea>\
+        "<html><body><form id='frmProcedimentoCadastro' method='post' \
+         action='controlador.php?acao=procedimento_alterar&amp;id_procedimento={p}&amp;infra_hash={HASH}'>\
+         <input type='hidden' id='hdnProtocoloFormatado' name='hdnProtocoloFormatado' value='{nup}'>\
+         <input type='hidden' id='hdnIdProcedimento' name='hdnIdProcedimento' value='{p}'>\
+         <input type='hidden' id='hdnIdTipoProcedimento' name='hdnIdTipoProcedimento' value='{tipo_id}'>\
+         <input type='hidden' id='hdnDtaGeracao' name='hdnDtaGeracao' value='01/01/2026'>\
+         <input type='hidden' id='hdnFlagProcedimentoCadastro' name='hdnFlagProcedimentoCadastro' value='1'>\
+         <input type='hidden' id='hdnSinIndividual' name='hdnSinIndividual' value='N'>\
+         <select id='selTipoProcedimento' name='selTipoProcedimento'><option value='{tipo_id}' selected>{tipo}</option></select>\
+         <input type='text' id='txtDescricao' name='txtDescricao' value='{descricao}'>\
+         <input type='hidden' id='hdnAssuntos' name='hdnAssuntos' value=''>\
+         <input type='hidden' id='hdnInteressadosProcedimento' name='hdnInteressadosProcedimento' value=''>\
+         <select id='selAssuntos' name='selAssuntos' multiple>{assuntos}</select>\
+         <select id='selInteressadosProcedimento' name='selInteressadosProcedimento' multiple>{interessados}</select>\
+         <textarea id='txaObservacoes' name='txaObservacoes'>{observacoes}</textarea>\
          <input type='radio' name='rdoNivelAcesso' id='optPublico' value='0' checked>\
-         <select id='selHipoteseLegal'><option value='null' selected>Selecione</option></select>\
+         <select id='selHipoteseLegal' name='selHipoteseLegal'><option value='null' selected>Selecione</option></select>\
          </form></body></html>"
     ))
 }
@@ -181,19 +208,101 @@ fn propriedades_html(criado: &Criado) -> Resposta {
 pub(crate) fn propriedades(
     metodo: &str,
     alvo: &str,
+    corpo: &str,
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
-    if metodo != "GET" {
+    let alteracao =
+        metodo == "POST" && parametro_unico(alvo, "acao") == Some("procedimento_alterar");
+    if metodo != "GET" && !alteracao {
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
     let Some(id) = parametro_unico(alvo, "id_procedimento") else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     match criacao_processo::ler_criado(banco, instalacao, cenario, id) {
+        Ok(Some(criado)) if alteracao => {
+            alterar_especificacao(corpo, banco, instalacao, cenario, &criado)
+        }
         Ok(Some(criado)) => propriedades_html(&criado),
         Ok(None) => Resposta::nova(Estado::NaoEncontrado),
+        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
+
+/// Hipótese sintética: valida o corpo contra o cadastro persistido e só
+/// altera a especificação. Não interpreta nem substitui outras associações.
+fn alterar_especificacao(
+    corpo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    criado: &Criado,
+) -> Resposta {
+    let Some(campos) = campos_do_formulario(corpo) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    let Some(especificacao) = campo_unico(&campos, "txtDescricao") else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    let assuntos = criado
+        .assuntos
+        .iter()
+        .map(|a| format!("{}±{}", a.id, a.rotulo))
+        .collect::<Vec<_>>()
+        .join("¥");
+    let interessados = criado
+        .interessados
+        .iter()
+        .map(|i| format!("{}±{}", i.id, i.nome))
+        .collect::<Vec<_>>()
+        .join("¥");
+    // O wire do formulário normaliza quebras, mas o SQLite conserva o bruto.
+    let observacoes = criado
+        .observacoes
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .replace('\n', "\r\n");
+    for (nome, esperado) in [
+        ("hdnIdProcedimento", criado.id_procedimento.as_str()),
+        ("hdnProtocoloFormatado", criado.nup.as_str()),
+        ("hdnIdTipoProcedimento", criado.id_tipo.as_str()),
+        ("selTipoProcedimento", criado.id_tipo.as_str()),
+        ("hdnFlagProcedimentoCadastro", "2"),
+        ("hdnAssuntos", assuntos.as_str()),
+        ("hdnInteressadosProcedimento", interessados.as_str()),
+        ("txaObservacoes", observacoes.as_str()),
+        ("rdoNivelAcesso", "0"),
+        ("selHipoteseLegal", "null"),
+        ("hdnSinIndividual", "N"),
+        ("hdnDtaGeracao", "01/01/2026"),
+    ] {
+        if campo_unico(&campos, nome) != Some(esperado) {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        }
+    }
+    if especificacao.chars().any(char::is_control) || especificacao.encode_utf16().count() > 250 {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    match banco.execute(
+        "UPDATE processo_criado SET especificacao=?1
+         WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4
+           AND nivel=0 AND especificacao=?5 AND observacoes=?6",
+        rusqlite::params![
+            especificacao,
+            instalacao.url_base(),
+            cenario,
+            criado.id_procedimento,
+            criado.especificacao,
+            criado.observacoes
+        ],
+    ) {
+        Ok(1) => Resposta::redirecionar(format!(
+            "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
+            criado.id_procedimento
+        )),
+        Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
@@ -255,3 +364,7 @@ pub(crate) fn controle_com_menu(
         cenario,
     )
 }
+
+#[cfg(test)]
+#[path = "processo_criacao/tests_assuntos.rs"]
+mod tests_assuntos;

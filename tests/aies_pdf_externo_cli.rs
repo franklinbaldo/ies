@@ -30,6 +30,7 @@ use fixture_tls::{Pasta, identidade};
 #[path = "aies_pdf_externo_cli/bancada.rs"]
 mod bancada;
 use bancada::pedido;
+
 #[path = "aies_pdf_externo_cli/bancada_pdf.rs"]
 mod bancada_pdf;
 use bancada_pdf::{aceitar, preparar_banco};
@@ -46,6 +47,7 @@ enum FalhaPrevia {
     LimiteMenor(usize),
     SemAnexos(usize),
     DocumentoFechado,
+    ArvoreComInterno,
     ZipMembroAlheio,
 }
 
@@ -138,8 +140,12 @@ fn executar_bancada(
     let destino = escuta.local_addr().unwrap();
     let parar = Arc::new(AtomicBool::new(false));
     let sinal = Arc::clone(&parar);
+    let arvore_mista = matches!(falha_previa, Some(FalhaPrevia::ArvoreComInterno));
     let servidor = thread::spawn(move || {
         let (banco, instalacao) = preparar_banco();
+        if arvore_mista {
+            exportacao::semear_interno(&banco, &instalacao);
+        }
         while let Some(mut cliente) = aceitar(&escuta, &sinal) {
             atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
         }

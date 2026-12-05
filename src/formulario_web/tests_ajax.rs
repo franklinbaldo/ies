@@ -143,6 +143,55 @@ fn consulta_ajax_ilegivel_preserva_causa() {
     }
 }
 
+#[test]
+fn destino_de_bloco_nao_reutiliza_acao_nem_campos_do_envio() {
+    // Hipótese derivada do Todos, não corpo de requisição original.
+    let consulta = ConsultaAjax {
+        acao_ajax: crate::acao_do_sei::AcaoAjaxDoSei::UnidadeAutoCompletarOutras,
+        campos: &["palavras_pesquisa"],
+        efeito: EfeitoAvaliado::ConsultaSemEfeitoObservado {
+            evidencia: "teste sintético de destino de bloco",
+        },
+    };
+    let url = format!(
+        "https://sei.exemplo.gov.br/sei/controlador.php?acao=bloco_assinatura_alterar&id_bloco=10&infra_hash={HASH}"
+    );
+    let html = HtmlServido::de_teste("");
+    let tela = TelaServida {
+        url: &url,
+        html: &html,
+        codificacao: CodificacaoDaTela::Iso88591,
+    };
+    let declarada = declarada().replace(
+        "unidade_auto_completar_envio_processo",
+        "unidade_auto_completar_outras",
+    );
+    let instalacao = instalacao();
+    let campos = [("palavras_pesquisa", "ÁREA/GR")];
+    let s = derivar_consulta_ajax(&consulta, &instalacao, &tela, &declarada, &campos).unwrap();
+    assert_eq!(s.corpo(), b"palavras_pesquisa=%C1REA%2FGR");
+    assert_eq!(s.referer(), url);
+    assert_eq!(
+        derivar_consulta_ajax(&AUTOCOMPLETAR, &instalacao, &tela, &declarada, &campos).map(|_| ()),
+        Err(ErroSubmissaoFormulario::AcaoDoFormularioDiferenteDaOperacao)
+    );
+    for campo in ["id_orgao", "unidade_atual"] {
+        assert_eq!(
+            derivar_consulta_ajax(
+                &consulta,
+                &instalacao,
+                &tela,
+                &declarada,
+                &[campos[0], (campo, "")],
+            )
+            .map(|_| ()),
+            Err(ErroSubmissaoFormulario::CampoForaDaListaDaOperacao {
+                campo: campo.into(),
+            })
+        );
+    }
+}
+
 const TEXTO_PADRAO: ConsultaAjax = ConsultaAjax {
     acao_ajax: crate::acao_do_sei::AcaoAjaxDoSei::TextoPadraoAutoCompletar,
     campos: &["palavras_pesquisa"],

@@ -1,5 +1,6 @@
 //! Servidor experimental. Leitura de cassettes e hipótese de documento simulado.
 mod arvore_compartilhada;
+mod bloco_destino_sintetico;
 mod bloco_detalhe;
 mod bloco_escolher;
 mod blocos;
@@ -11,6 +12,7 @@ mod documento_ciencia;
 pub mod documento_versoes;
 mod documentos;
 pub mod editor_documento;
+mod grupo_envio;
 mod nivel_de_detalhe;
 pub mod pdf_externo;
 pub mod pesquisa_documento;

@@ -106,10 +106,16 @@ pub(super) fn trocar_membro_zip(resposta: &mut [u8]) {
     let mut zip = zip::ZipArchive::new(Cursor::new(corpo)).unwrap();
     assert_eq!(zip.len(), 2);
     assert!(zip.by_name("050000002.pdf").is_err());
-    let mut bytes = Vec::new();
-    zip.by_name("999999999.pdf")
-        .unwrap()
-        .read_to_end(&mut bytes)
-        .unwrap();
-    assert_eq!(bytes, b"%PDF-1.4\n2 0 obj\n%%EOF\n");
+    assert!(!zip.has_duplicate_names());
+    for (nome, esperado) in [
+        ("050000001.pdf", b"%PDF-1.4\n1 0 obj\n%%EOF\n"),
+        ("999999999.pdf", b"%PDF-1.4\n2 0 obj\n%%EOF\n"),
+    ] {
+        let mut bytes = Vec::new();
+        zip.by_name(nome)
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
+        assert_eq!(bytes, esperado);
+    }
 }

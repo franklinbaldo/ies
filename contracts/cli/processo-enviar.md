@@ -34,6 +34,18 @@ da tela declara.
   Resolver todos os destinos antes de qualquer escrita; deduplicar por ID.
   Para dois ou mais destinos distintos, a saída usa `destinos` (lista);
   para um único destino, mantém `destino` (objeto) e o formato legado.
+- `--grupo ID` (confirmação em treinamento, #875): ID lexical publicado na página
+  observada de grupos da unidade atual. Aceita grupo sem `--para` ou união
+  com destinos explícitos; `--confirmar` exige treinamento antes da rede
+  (saída 1 fora dele, mesmo sem `--para`). Usa o leitor de `grupo-envio obter`, sem paginação automática;
+  exige membros não vazios com sigla reconhecível em `SIGLA - Nome`.
+  Resolve membros antes dos destinos explícitos e exige cada par ID/sigla
+  no autocomplete antes de limpeza/envio, preservando zeros e deduplicação por ID.
+  A unidade do grupo deve ser a do processo. JSON acrescenta `grupo_id`;
+  prévia sugere confirmação só em treinamento. A abertura segue o passo 1.
+  A prévia não congela a composição; a confirmação consulta o grupo novamente.
+  A releitura preserva unidades preexistentes (exceto a origem se fechada);
+  perda implica `UnidadesPreexistentesAusentesAposEnvio`. E2E sintético não atesta produção.
 - `--manter-aberto`: marca "Manter processo aberto na unidade atual"
   (`chkSinManterAberto=on`). Sem ele, a caixa vai como servida (desmarcada).
 - `--remover-anotacoes`: na **prévia**, escolhe o checkbox real
@@ -62,6 +74,7 @@ da tela declara.
 
 1. **Abre o processo** como [`processo concluir`](processo-concluir.md)
    (sem o link guardado da árvore, que não publica a unidade).
+   Mesmo na prévia, pode revalidar a sessão (POST) ou registrar recebimento no SEI.
 2. **Lê a situação** (`aberto_em`) e o **link da barra**
    (`<a href="controlador.php?acao=procedimento_enviar&…">`, conferido
    como endereço assinado do mesmo processo).
@@ -112,8 +125,8 @@ da tela declara.
    `VariosDestinosComASigla` (`candidatos`). Sem `/` só há a consulta
    3, como antes. Destino já em `aberto_em`: 1,
    `ProcessoJaAbertoNoDestino` (a leitura não distinguiria o efeito).
-   Todos os destinos devem estar resolvidos e ser novos antes de qualquer
-   POST de escrita, inclusive eventual limpeza da anotação.
+   Todos os destinos devem estar resolvidos e ser novos antes do POST de
+   envio ou de eventual limpeza da anotação.
 7. **Sem `--confirmar`**: publica `destino` (singular) ou `destinos` (plural),
    `aberto_em`, `depois_esperado`
    e o plano. Com `--remover-anotacoes`, publica `remover_anotacoes: true`
@@ -121,7 +134,7 @@ da tela declara.
    os controles observados. Sem a flag, não altera a saída legada.
    Quando a anotação foi lida, `anotacao_antes: true/false` aparece na
    prévia; se o link não foi oferecido, o campo é omitido.
-   Nenhum POST de escrita.
+   Sem POST de envio ou limpeza.
 8. **Com `--confirmar`**, o método `CheckboxNoEnvio` só prossegue
    quando a origem oferece a tela `anotacao_registrar`, previamente lida.
    Um único POST de envio com `chkSinRemoverAnotacoes=on`, sem retry,
@@ -225,8 +238,8 @@ continua sendo saída 1, mas a saída humana e o JSON preservam o fato
 `anotacao_depois: false` (ausência relida antes de tentar enviar). Isso
 **não** significa que a tramitação tenha sido comprovada.
 
-Falha antes do POST (abertura, barra, tela, consulta, destino, cookie,
-derivação) não é escrita: saída 1. Antes de repetir à mão, conferir com
+Falha antes do POST de envio: saída 1; não desfaz abertura ou limpeza anterior.
+Antes de repetir à mão, conferir com
 `ies processo NUP`.
 
 ## Efeito
@@ -249,15 +262,16 @@ processo sai da unidade; voltar exige uma sessão na unidade de destino
 ```
 
 Na prévia não existe "depois": as chaves `depois` e `anotacao_depois` são
-omitidas. Após escrita confirmada (ou reconciliada por leitura) saem com
-valor.
+omitidas. `alterado: false` refere-se ao envio. Após escrita confirmada
+(ou reconciliada por leitura) saem com valor.
 
 Nunca URL, `infra_hash` ou cookie. Falhas: saída 1, stdout vazio e
 `Error: <ErroEnviar::…>` em stderr; `aberto_em`, `oferecidos`,
 `candidatos`, `depois`, `falha_do_envio` e `verificacao` são campos dos
 erros que os observaram. Somente para pedido singular, destino recusado pelo SEI sobe com o contexto
-`SugestoesGuardadas` quando o índice local tem siglas parecidas. A saída humana da prévia termina com "Para
-enviar, repita com --confirmar".
+`SugestoesGuardadas` quando o índice local tem siglas parecidas. A saída humana da prévia sem grupo termina com "Para
+enviar, repita com --confirmar"; com grupo, informa "Para enviar em treinamento,
+repita com --confirmar".
 
 ## Sequência e orçamento
 
@@ -282,12 +296,16 @@ na primeira recusa. Por sigla:
 | com `/`, sem órgão do prefixo | 1 (a consulta 3 decide) ou 2 (mais a 4) |
 | com `/` e órgão do prefixo | 1 a 4, a primeira com a sigla exata (ou vários) encerra |
 
+Para envio por grupo, acrescentam-se três GETs de leitura
+(Controle, lista e consulta do grupo) ao caminho de envio plural, sem POST
+de paginação. `requisicoes` inclui essas leituras e satura em 255.
+
 Para um destino, a frio e sem `/`, sem leitura extra: prévia 4 GET + 1 POST; `--confirmar` 5 GET + 2 POST. Os
 testes conferem a sequência exata de cada caminho.
 
 ## Fora do escopo
 
-Grupos de envio (múltiplos destinos explícitos não são grupos),
+Confirmação por grupo fora do treinamento,
 "Enviar e-mail
 de notificação", retorno e reabertura
 programados, a lupa de unidades, enviar vários processos.

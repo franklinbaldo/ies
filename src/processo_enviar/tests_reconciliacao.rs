@@ -298,3 +298,62 @@ fn segundo_destino_invalido_interrompe_sem_escrita() {
             .is_some_and(|c| c.contains("hdnUnidades="))
     }));
 }
+
+#[test]
+fn grupo_exige_preservacao_das_unidades_antes_abertas() {
+    for (grupo, depois, sucesso) in [
+        (true, &[DESTINO][..], false),
+        (true, &[DESTINO, "A"][..], true),
+        (true, &[DESTINO, "A", "CONCORRENTE"][..], true),
+        (false, &[DESTINO][..], true),
+    ] {
+        let amb = ambiente();
+        let roteiro = com(
+            abertura(arvore(&[UNIDADE, "A"], &enviar())),
+            vec![
+                ok(tela_de_envio(Versao::V41, ID)),
+                ok(um_destino()),
+                r302("controlador.php?acao=principal"),
+                ok(arvore(depois, &[])),
+            ],
+        );
+        let (resultado, pedidos) = rodar_com(&amb, roteiro, |sessao, nup, indice, rede| {
+            let pedido = super::PedidoDoEnvio {
+                nup,
+                unidade: None,
+                para: DESTINO,
+                outros: &[],
+                manter_aberto: false,
+                remover_anotacoes: false,
+                confirmar: true,
+            };
+            if grupo {
+                super::enviar_processo_com_membros(
+                    sessao,
+                    &pedido,
+                    indice,
+                    rede,
+                    &[(ID_DESTINO, DESTINO)],
+                )
+            } else {
+                super::enviar_processo(sessao, &pedido, indice, rede)
+            }
+        });
+        if sucesso {
+            let feito = resultado.unwrap();
+            assert_eq!(feito.depois(), Some(siglas(depois).as_slice()));
+            assert!(feito.reconciliado_por().is_some());
+        } else {
+            assert!(matches!(
+                resultado,
+                Err(super::ErroEnviar::UnidadesPreexistentesAusentesAposEnvio {
+                    aberto_em,
+                    depois: observado,
+                    anotacao_depois: None,
+                    falha_do_envio: Some(FalhaDoEnvio::RedirecionamentoNaoReconhecidoAposEnviar),
+                }) if aberto_em == siglas(&[UNIDADE, "A"]) && observado == siglas(depois)
+            ));
+        }
+        assert_eq!(pedidos, pedidos_da_escrita(Versao::V41, false));
+    }
+}

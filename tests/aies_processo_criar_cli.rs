@@ -155,7 +155,10 @@ fn processar_tunel(
         .unwrap()
         .push(format!("{metodo} {acao} {status}"));
     // Hipótese sintética: o banco aplica o POST, mas a CLI perde a resposta.
-    if perder_resposta && metodo == "POST" && acao == "procedimento_gerar" {
+    if perder_resposta
+        && metodo == "POST"
+        && matches!(acao, "procedimento_gerar" | "procedimento_alterar")
+    {
         assert_eq!(status, "302");
         return;
     }
@@ -188,6 +191,22 @@ fn executar_em_bancada_com_interferencia<T: Send + 'static>(
     observar: fn(&Connection, &Instalacao) -> T,
     interferir: impl Fn(&Connection, &Instalacao) + Send + 'static,
 ) -> (Output, Option<Output>, Vec<String>, T, T) {
+    let (saida, leitura, (mut pedidos, pedidos_releitura), antes, depois) =
+        executar_em_bancada_com_fases(args, reler, perder_resposta, preparar, observar, interferir);
+    pedidos.extend(pedidos_releitura);
+    (saida, leitura, pedidos, antes, depois)
+}
+
+type Trilhas = (Vec<String>, Vec<String>);
+
+fn executar_em_bancada_com_fases<T: Send + 'static>(
+    args: &[&str],
+    reler: bool,
+    perder_resposta: bool,
+    preparar: fn() -> (Connection, Instalacao),
+    observar: fn(&Connection, &Instalacao) -> T,
+    interferir: impl Fn(&Connection, &Instalacao) + Send + 'static,
+) -> (Output, Option<Output>, Trilhas, T, T) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -249,9 +268,15 @@ fn executar_em_bancada_com_interferencia<T: Send + 'static>(
             .unwrap()
     };
     let saida = executar_cli(args);
+    // O proxy registra cada pedido antes de devolver a resposta à CLI.
+    let fim_primeira_cli = trilha.lock().unwrap().len();
     let leitura = if reler && saida.status.success() {
         let resultado: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
-        let nup = resultado["nup"].as_str().unwrap();
+        // A alteração relê o NUP pedido, não um identificador devolvido pelo POST.
+        let nup = match args {
+            ["--json", "processo", "alterar", nup, ..] => *nup,
+            _ => resultado["nup"].as_str().unwrap(),
+        };
         Some(executar_cli(&[
             "--json",
             "processo",
@@ -266,8 +291,9 @@ fn executar_em_bancada_com_interferencia<T: Send + 'static>(
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     let (antes, depois) = simulador.join().unwrap();
-    let pedidos = trilha.lock().unwrap().clone();
-    (saida, leitura, pedidos, antes, depois)
+    let mut pedidos = trilha.lock().unwrap().clone();
+    let pedidos_releitura = pedidos.split_off(fim_primeira_cli);
+    (saida, leitura, (pedidos, pedidos_releitura), antes, depois)
 }
 
 fn observar_criacao(banco: &Connection, instalacao: &Instalacao) -> (i64, usize) {
@@ -483,3 +509,6 @@ fn confirmacao_recusa_especificacao_acima_do_limite_servido() {
 
 #[path = "aies_processo_criar_cli/concorrencia.rs"]
 mod concorrencia;
+
+#[path = "aies_processo_criar_cli/previa_alteracao.rs"]
+mod previa_alteracao;

@@ -41,6 +41,10 @@ pub(crate) fn acoes_do_processo(
         write!(links, r#"<a href="controlador.php?acao=procedimento_anexar&amp;id_procedimento={id}&amp;infra_hash={assinatura}">Anexar Processo</a>"#)
             .expect("formatação String");
     }
+    // Hipótese sintética: a ação de bloco é oferecida na unidade aberta.
+    if processo.aberto_em.iter().any(|u| u == unidade_atual) {
+        links.push_str(r##"<a href="#" onclick="incluirEmBloco();">Incluir em Bloco</a>"##);
+    }
     if processo.pode_incluir_documento(unidade_atual) {
         write!(
             links,
@@ -69,6 +73,14 @@ pub(crate) fn acoes_do_processo(
         write!(
             links,
             r#"<a href="controlador.php?acao=controle_prazo_definir&amp;id_procedimento={id}&amp;infra_hash={assinatura}">Controle de Prazo</a>"#
+        )
+        .expect("formatação de String");
+    }
+    // Forma `tela` (SEI 4.1/5.0, card GO): link da tela "Conclusão de Processo".
+    if processo.aberto_em.iter().any(|u| u == unidade_atual) {
+        write!(
+            links,
+            r#"<a href="controlador.php?acao=procedimento_concluir&amp;acao_origem=arvore_visualizar&amp;acao_retorno=arvore_visualizar&amp;id_procedimento={id}&amp;arvore=1&amp;infra_hash={assinatura}">Concluir Processo</a>"#
         )
         .expect("formatação de String");
     }

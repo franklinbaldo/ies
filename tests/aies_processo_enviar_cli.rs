@@ -226,6 +226,17 @@ fn executar_com_ensaio_local(
     )
 }
 
+fn url_controle(pasta: &Pasta) -> PathBuf {
+    let nome_hash = ["infra", "hash"].join("_");
+    pasta.privado(
+        "url",
+        &format!(
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
+            "a".repeat(64)
+        ),
+    )
+}
+
 /// No ensaio de duas CLI, troca a unidade ativa entre os subprocessos,
 /// preservando o mesmo banco SQLite e sem alterar o fluxo de cada comando.
 fn executar_com_troca_de_unidade(
@@ -239,14 +250,7 @@ fn executar_com_troca_de_unidade(
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
-    let nome_hash = ["infra", "hash"].join("_");
-    let controle = pasta.privado(
-        "url",
-        &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
-            "a".repeat(64)
-        ),
-    );
+    let controle = url_controle(&pasta);
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
     let escuta = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     escuta.set_nonblocking(true).unwrap();
@@ -293,6 +297,8 @@ fn executar_com_troca_de_unidade(
             }
             let mut resposta = if bloquear {
                 b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nContent-Length: 7\r\nConnection: close\r\n\r\nIndispo".to_vec()
+            } else if let Some(resposta) = grupo::resposta(ensaio, &metodo, &acao) {
+                resposta
             } else {
                 let mut backend = TcpStream::connect(destino).unwrap();
                 backend.write_all(&bytes).unwrap();
@@ -301,6 +307,7 @@ fn executar_com_troca_de_unidade(
                 backend.read_to_end(&mut resposta).unwrap();
                 resposta
             };
+            resposta = grupo::ajustar_controle(resposta, ensaio, &metodo, &acao);
             resposta = ensaio::ajustar_resposta(resposta, ensaio, &metodo, &acao);
             if metodo == "POST" && acao == "procedimento_enviar" {
                 enviado = true;
@@ -445,3 +452,9 @@ mod anotacao_preexistente;
 
 #[path = "aies_processo_enviar_cli/limpeza_parcial.rs"]
 mod limpeza_parcial;
+
+#[path = "aies_processo_enviar_cli/grupo.rs"]
+mod grupo;
+
+#[path = "aies_processo_enviar_cli/concluir.rs"]
+mod concluir;

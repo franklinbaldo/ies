@@ -41,17 +41,17 @@ fn encaminhar_com_trilha(
     let texto = std::str::from_utf8(&cab).unwrap();
     let linha = texto.lines().next().unwrap();
     let metodo = linha.split_whitespace().next().unwrap();
-    let acao = linha
+    let consulta = linha
         .split_whitespace()
         .nth(1)
         .unwrap()
         .split_once('?')
         .map(|(_, consulta)| consulta)
-        .unwrap_or_default()
-        .split('&')
-        .find_map(|parte| parte.strip_prefix("acao="))
-        .unwrap_or("sem_acao");
-    trilha.lock().unwrap().push(format!("{metodo} {acao}"));
+        .unwrap_or_default();
+    trilha
+        .lock()
+        .unwrap()
+        .push(pedido_da_trilha(metodo, consulta));
     let tamanho = texto
         .lines()
         .find_map(|linha| {
@@ -68,7 +68,67 @@ fn encaminhar_com_trilha(
     destino.flush().unwrap();
 }
 
+// Somente o identificador decimal do bloco sintético é retido; nunca a URL.
+fn pedido_da_trilha(metodo: &str, consulta: &str) -> String {
+    let acao = consulta
+        .split('&')
+        .find_map(|parte| parte.strip_prefix("acao="))
+        .unwrap_or("sem_acao");
+    if metodo == "GET" && acao == "rel_bloco_protocolo_listar" {
+        let mut ids = consulta
+            .split('&')
+            .filter_map(|parte| parte.strip_prefix("id_bloco="));
+        let id = match (ids.next(), ids.next()) {
+            (Some(id), None) if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) => id,
+            _ => "invalido",
+        };
+        return format!("{metodo} {acao} {id}");
+    }
+    format!("{metodo} {acao}")
+}
+
+#[test]
+fn trilha_de_bloco_retem_apenas_id_decimal_unico() {
+    for (consulta, id) in [
+        ("acao=rel_bloco_protocolo_listar&id_bloco=3102", "3102"),
+        ("acao=rel_bloco_protocolo_listar", "invalido"),
+        (
+            "acao=rel_bloco_protocolo_listar&id_bloco=3102&id_bloco=3102",
+            "invalido",
+        ),
+        ("acao=rel_bloco_protocolo_listar&id_bloco=abc", "invalido"),
+    ] {
+        assert_eq!(
+            pedido_da_trilha("GET", consulta),
+            format!("GET rel_bloco_protocolo_listar {id}"),
+        );
+    }
+}
+
 pub(super) fn executar_ciencia_processo(pasta: &Pasta, args: &[&str]) -> (Output, Vec<String>) {
+    let (saida, mut pedidos) = executar_com_falha_de_inclusao(pasta, args, None);
+    for pedido in &mut pedidos {
+        if pedido
+            .strip_prefix("GET rel_bloco_protocolo_listar ")
+            .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+        {
+            "GET rel_bloco_protocolo_listar".clone_into(pedido);
+        }
+    }
+    (saida, pedidos)
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum FalhaDeInclusao {
+    AntesDePersistir,
+    DepoisDePersistir,
+}
+
+pub(super) fn executar_com_falha_de_inclusao(
+    pasta: &Pasta,
+    args: &[&str],
+    falha: Option<FalhaDeInclusao>,
+) -> (Output, Vec<String>) {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
     let (cert, identidade) = certificado(&pasta.0);
@@ -106,11 +166,23 @@ pub(super) fn executar_ciencia_processo(pasta: &Pasta, args: &[&str]) -> (Output
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 .unwrap();
             let mut canal = tls.accept(tcp).expect("TLS efemero");
-            let mut destino = TcpStream::connect(endereco).unwrap();
-            encaminhar_com_trilha(&mut canal, &mut destino, &capturada);
-            destino.shutdown(Shutdown::Write).unwrap();
+            let mut pedido = Vec::new();
+            encaminhar_com_trilha(&mut canal, &mut pedido, &capturada);
+            let inclusao = capturada
+                .lock()
+                .unwrap()
+                .last()
+                .is_some_and(|p| p == "POST rel_bloco_protocolo_cadastrar");
             let mut resposta = Vec::new();
-            destino.read_to_end(&mut resposta).unwrap();
+            if !(inclusao && matches!(falha, Some(FalhaDeInclusao::AntesDePersistir))) {
+                let mut destino = TcpStream::connect(endereco).unwrap();
+                destino.write_all(&pedido).unwrap();
+                destino.shutdown(Shutdown::Write).unwrap();
+                destino.read_to_end(&mut resposta).unwrap();
+            }
+            if inclusao && falha.is_some() {
+                resposta = b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
+            }
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
         }

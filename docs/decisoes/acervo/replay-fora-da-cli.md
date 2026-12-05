@@ -10,6 +10,15 @@ decision: testes-do-acervo-mais-script
 
 Decisão do proprietário de 05/11/2026: alternativa (c).
 
+## Emenda de 04/12/2026
+
+A [decisão R468](https://github.com/franklinbaldo/ies/pull/904#issuecomment-7430213907)
+autoriza `zip` como dependência normal exclusivamente para validar ZIP
+seletivo antes da publicação. Não reintroduz replay na CLI, nem promove
+`sha1` ou `base64`. Mantém a versão já adotada nos testes e a feature
+deflate-flate2-zlib-rs, sem defaults. O custo histórico abaixo não mede
+esse delta isolado; medir release antes/depois e cargo-deny nos gates.
+
 ## Problema
 
 `ies replay CENARIO` lia cassettes do acervo público e mostrava a caixa,

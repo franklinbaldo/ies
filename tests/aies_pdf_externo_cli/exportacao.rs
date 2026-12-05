@@ -1,5 +1,8 @@
 use super::{FalhaPrevia, Leitura, executar, executar_com_falha_previa, falha, json};
 
+#[path = "exportacao/mista.rs"]
+mod mista;
+
 #[test]
 fn exportacao_zip_preserva_documento_cadastrado_e_nao_repete_geracao() {
     use sha2::Digest as _;
@@ -193,10 +196,12 @@ fn exportacao_zip_seletiva_valido_seguido_de_inexistente_nao_gera_arquivo() {
     ));
 }
 
-fn baixar_zip_http(
+fn pedir_exportacao_http(
     banco: &rusqlite::Connection,
     origem: &iesei::instalacao::Instalacao,
-    sufixo: &str,
+    metodo: &str,
+    consulta: &str,
+    formulario: &str,
 ) -> (String, Vec<u8>) {
     use std::io::{Read, Write};
     use std::net::{Shutdown, TcpListener, TcpStream};
@@ -207,8 +212,9 @@ fn baixar_zip_http(
     let chave = ["infra", "hash"].join("_");
     write!(
         cliente,
-        "GET /sei/controlador.php?acao=exibir_arquivo&id_procedimento=10&formato=zip&{chave}={}{sufixo} HTTP/1.1\r\nHost: sei.test\r\nConnection: close\r\n\r\n",
-        "a".repeat(64)
+        "{metodo} /sei/controlador.php?{consulta}&{chave}={} HTTP/1.1\r\nHost: sei.test\r\nConnection: close\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{formulario}",
+        "a".repeat(64),
+        formulario.len()
     )
     .unwrap();
     cliente.shutdown(Shutdown::Write).unwrap();
@@ -219,6 +225,20 @@ fn baixar_zip_http(
     let fim = resposta.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
     let corpo = resposta.split_off(fim + 4);
     (String::from_utf8(resposta).unwrap(), corpo)
+}
+
+fn baixar_zip_http(
+    banco: &rusqlite::Connection,
+    origem: &iesei::instalacao::Instalacao,
+    sufixo: &str,
+) -> (String, Vec<u8>) {
+    pedir_exportacao_http(
+        banco,
+        origem,
+        "GET",
+        &format!("acao=exibir_arquivo&id_procedimento=10&formato=zip{sufixo}"),
+        "",
+    )
 }
 
 fn conferir_zip_http(resposta: (String, Vec<u8>), esperados: &[(&str, &[u8])]) {
@@ -233,6 +253,7 @@ fn conferir_membros_zip(corpo: Vec<u8>, esperados: &[(&str, &[u8])]) {
     use std::io::{Cursor, Read};
 
     let mut zip = zip::ZipArchive::new(Cursor::new(corpo)).unwrap();
+    assert!(!zip.has_duplicate_names());
     assert_eq!(zip.len(), esperados.len());
     for &(nome, esperado) in esperados {
         let mut membro = zip.by_name(nome).unwrap();
@@ -375,6 +396,23 @@ fn exportacao_seletiva_recusa_no_fechado_antes_do_gerador() {
             );
         }
     }
+}
+
+pub(super) fn semear_interno(banco: &rusqlite::Connection, origem: &iesei::instalacao::Instalacao) {
+    use iesei::documentos_simulados::{Tipo, criar, registrar_tipo};
+
+    registrar_tipo(
+        banco,
+        origem,
+        super::CENARIO,
+        "10",
+        &Tipo {
+            id: "291".into(),
+            nome: "Despacho".into(),
+        },
+    )
+    .unwrap();
+    criar(banco, origem, super::CENARIO, "10", "291", "").unwrap();
 }
 
 #[path = "exportacao/completude.rs"]
