@@ -49,6 +49,7 @@ enum FalhaPrevia {
     DocumentoFechado,
     ArvoreComInterno,
     ZipMembroAlheio,
+    PdfSemOpcaoA,
 }
 
 #[derive(Clone, Copy)]
@@ -58,6 +59,7 @@ enum Leitura {
     Zip,
     PdfProcesso,
     ZipSelecao(&'static [&'static str]),
+    PdfSelecao(&'static [&'static str]),
 }
 
 fn executar(
@@ -123,7 +125,7 @@ fn executar_bancada(
         .enumerate()
         .map(|(i, bytes)| {
             let nome = ["segundo.pdf", "terceiro.pdf"][i];
-            let caminho = if matches!(leitura, Leitura::ZipSelecao(_)) {
+            let caminho = if matches!(leitura, Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_)) {
                 let pasta_anexo = pasta.0.join(nome);
                 fs::create_dir(&pasta_anexo).unwrap();
                 pasta_anexo.join("peticao.pdf")
@@ -171,6 +173,25 @@ fn executar_bancada(
                 .unwrap();
             let mut canal = tls.accept(tcp).unwrap();
             let (bytes, metodo, acao) = pedido(&mut canal);
+            if metodo == "POST" && acao == "procedimento_gerar_pdf" {
+                let fim = bytes.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+                let pares: Vec<_> = form_urlencoded::parse(&bytes[fim + 4..]).collect();
+                let modos: Vec<_> = pares.iter().filter(|(k, _)| k == "rdoTipo").collect();
+                if let [(_, modo)] = modos.as_slice()
+                    && modo == "A"
+                {
+                        let selecoes: Vec<_> = pares.iter()
+                            .filter(|(k, _)| k == "hdnDocumentosApenas")
+                            .collect();
+                        let [(_, valor)] = selecoes.as_slice() else {
+                            panic!("seleção PDF deve ser única");
+                        };
+                        let ids: Vec<_> = valor.split('¥')
+                            .map(|item| item.split_once('±').unwrap().0)
+                            .collect();
+                        registro.lock().unwrap().push(format!("pdf modo A ids {}", ids.join(",")));
+                }
+            }
             let mut backend = TcpStream::connect(destino).unwrap();
             backend.write_all(&bytes).unwrap();
             backend.shutdown(Shutdown::Write).unwrap();
@@ -202,6 +223,17 @@ fn executar_bancada(
                     assert_eq!(texto.matches(original).count(), 1);
                     resposta = texto.replace(original, alterado).into_bytes();
                 }
+            }
+            if matches!(falha_previa, Some(FalhaPrevia::PdfSemOpcaoA))
+                && metodo == "GET"
+                && acao == "procedimento_gerar_pdf"
+                && status == "200"
+            {
+                let texto = String::from_utf8(resposta).unwrap();
+                let original = r#"name="rdoTipo" value="A""#;
+                assert_eq!(texto.matches(original).count(), 1);
+                resposta = texto.replace(original, r#"name="rdoTipo" value="X""#).into_bytes();
+                registro.lock().unwrap().push("pdf opção A ausente projetada".into());
             }
             if matches!(falha_previa, Some(FalhaPrevia::DocumentoFechado))
                 && cadastros == 2
@@ -260,7 +292,7 @@ fn executar_bancada(
         "--confirmar"
     };
     let mut incluir = [base.as_slice(), &[pdf_str, "--tipo", "Anexo", modo]].concat();
-    if !matches!(leitura, Leitura::ZipSelecao(_)) {
+    if !matches!(leitura, Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_)) {
         for caminho in &outros {
             incluir.extend(["--arquivo", caminho.to_str().unwrap()]);
         }
@@ -308,7 +340,7 @@ fn executar_bancada(
         "--sem-cache",
     ];
     let (formato, nome) = match leitura {
-        Leitura::PdfProcesso => ("pdf", "processo.pdf"),
+        Leitura::PdfProcesso | Leitura::PdfSelecao(_) => ("pdf", "processo.pdf"),
         _ => ("zip", "processo.zip"),
     };
     let exportado = destino_arquivo.join(nome);
@@ -324,7 +356,7 @@ fn executar_bancada(
     ];
     let mut exportar_selecao = exportar.to_vec();
     let mut comandos = vec![&incluir[..]];
-    let incluir_outros: Vec<_> = if matches!(leitura, Leitura::ZipSelecao(_)) {
+    let incluir_outros: Vec<_> = if matches!(leitura, Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_)) {
         outros
             .iter()
             .map(|caminho| {
@@ -339,7 +371,7 @@ fn executar_bancada(
         Vec::new()
     };
     comandos.extend(incluir_outros.iter().map(Vec::as_slice));
-    if let Leitura::ZipSelecao(documentos) = leitura {
+    if let Leitura::ZipSelecao(documentos) | Leitura::PdfSelecao(documentos) = leitura {
         for &documento in documentos {
             exportar_selecao.extend(["--documentos", documento]);
         }
@@ -348,7 +380,7 @@ fn executar_bancada(
     comandos.extend(leituras.iter().map(<[&str; 8]>::as_slice));
     match leitura {
         Leitura::Zip | Leitura::PdfProcesso => comandos.push(&exportar),
-        Leitura::ZipSelecao(_) => comandos.push(&exportar_selecao),
+        Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_) => comandos.push(&exportar_selecao),
         _ => {}
     }
     if pdf_de_teor.is_some() {
@@ -427,13 +459,13 @@ fn executar_bancada(
         );
     }
     let eventos = trilha.lock().unwrap().clone();
-    if matches!(leitura, Leitura::ZipSelecao(_))
+    if matches!(leitura, Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_))
         && saidas.last().is_some_and(|saida| !saida.status.success())
     {
         assert_eq!(fs::read_dir(&destino_arquivo).unwrap().count(), 0);
     }
     let arquivos = match leitura {
-        Leitura::Zip | Leitura::PdfProcesso | Leitura::ZipSelecao(_) => {
+        Leitura::Zip | Leitura::PdfProcesso | Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_) => {
             vec![fs::read(exportado).ok()]
         }
         _ => numeros
