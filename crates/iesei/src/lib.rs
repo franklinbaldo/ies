@@ -8,6 +8,7 @@ pub mod atribuicoes;
 pub mod banco_cassettes;
 pub mod bloco_destino_sintetico;
 pub mod bloco_detalhe;
+pub mod bloco_disponibilizar_sintetico;
 pub mod blocos;
 pub mod cadastro_marcadores_sintetico;
 pub mod cancelamento_documento;
