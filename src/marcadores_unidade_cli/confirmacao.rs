@@ -25,13 +25,18 @@ pub(super) enum ErroConfirmacao {
     DetalheNaoConfirmado,
 }
 
-pub(super) fn exigir_bancada(origem: &str, nome: &str, descricao: &str) -> Result<(), ErroConfirmacao> {
+pub(super) fn exigir_bancada(
+    origem: &str,
+    nome: &str,
+    descricao: &str,
+) -> Result<(), ErroConfirmacao> {
     if origem != "https://sei.test/sei" {
         return Err(ErroConfirmacao::OrigemNaoSintetica);
     }
     // CR/CRLF não são testemunhados literalmente pelo DOM da textarea.
     // Não mudar a prévia nem normalizar silenciosamente o pedido.
-    if nome.is_empty() || nome.encode_utf16().count() > 50
+    if nome.is_empty()
+        || nome.encode_utf16().count() > 50
         || nome.chars().any(char::is_control)
         || descricao.encode_utf16().count() > 250
         || descricao.contains(['\r', '\0'])
@@ -45,7 +50,11 @@ pub(super) fn exigir_anterior(antes: &Lista, nome: &str) -> Result<(), ErroConfi
     if antes.itens.len() != antes.total_declarado {
         return Err(ErroConfirmacao::CatalogoAnteriorIncompleto);
     }
-    if antes.itens.iter().any(|m| m.estado == Estado::Ativo && m.nome.to_lowercase() == nome.to_lowercase()) {
+    if antes
+        .itens
+        .iter()
+        .any(|m| m.estado == Estado::Ativo && m.nome.to_lowercase() == nome.to_lowercase())
+    {
         return Err(ErroConfirmacao::NomeAtivoJaObservado);
     }
     Ok(())
@@ -53,7 +62,11 @@ pub(super) fn exigir_anterior(antes: &Lista, nome: &str) -> Result<(), ErroConfi
 
 /// Exige adição singular e nenhuma perda/alteração das linhas já observadas.
 /// Conservador: concorrência ou segunda criação tornam a confirmação incerta.
-pub(super) fn candidato<'a>(antes: &Lista, depois: &'a Lista, nome: &str) -> Result<&'a Marcador, ErroConfirmacao> {
+pub(super) fn candidato<'a>(
+    antes: &Lista,
+    depois: &'a Lista,
+    nome: &str,
+) -> Result<&'a Marcador, ErroConfirmacao> {
     let erro = || ErroConfirmacao::IdentidadeNaoConfirmada;
     if antes.itens.len() != antes.total_declarado
         || depois.itens.len() != depois.total_declarado
@@ -62,10 +75,17 @@ pub(super) fn candidato<'a>(antes: &Lista, depois: &'a Lista, nome: &str) -> Res
     {
         return Err(erro());
     }
-    let mut novos = depois.itens.iter().filter(|m| !antes.itens.iter().any(|a| a.id == m.id));
+    let mut novos = depois
+        .itens
+        .iter()
+        .filter(|m| !antes.itens.iter().any(|a| a.id == m.id));
     let novo = novos.next().ok_or_else(erro)?;
-    if novos.next().is_some() || novo.nome != nome || novo.estado != Estado::Ativo
-        || novo.id.is_empty() || novo.id.len() > 20 || !novo.id.bytes().all(|b| b.is_ascii_digit())
+    if novos.next().is_some()
+        || novo.nome != nome
+        || novo.estado != Estado::Ativo
+        || novo.id.is_empty()
+        || novo.id.len() > 20
+        || !novo.id.bytes().all(|b| b.is_ascii_digit())
     {
         return Err(erro());
     }
@@ -76,26 +96,44 @@ pub(super) fn candidato<'a>(antes: &Lista, depois: &'a Lista, nome: &str) -> Res
 
 /// Extrai somente href de edição contido na própria linha do ID novo.
 /// Exige tabela/cabeçalho/linha não ambíguos; não inventa href nem usa Location.
-pub(super) fn link_edicao(html: &HtmlServido, servida: &str, instalacao: &Instalacao, id: &str) -> Result<String, FalhaLeitura> {
+pub(super) fn link_edicao(
+    html: &HtmlServido,
+    servida: &str,
+    instalacao: &Instalacao,
+    id: &str,
+) -> Result<String, FalhaLeitura> {
     let dom = arvore(html);
-    let mut tabelas = dom.elementos("table").filter(|t| t.atributo("summary") == Some("Tabela de Marcadores."));
+    let mut tabelas = dom
+        .elementos("table")
+        .filter(|t| t.atributo("summary") == Some("Tabela de Marcadores."));
     let tabela = tabelas.next().ok_or(FalhaLeitura::LinkAusente)?;
     if tabelas.next().is_some() {
         return Err(FalhaLeitura::LinkAmbiguo);
     }
     let mut linhas = tabela.elementos("tr");
     let cabecalho = linhas.next().ok_or(FalhaLeitura::LinkAusente)?;
-    let mut ids = cabecalho.filhos().filter(|e| e.nome() == "th").enumerate().filter(|(_, e)| e.texto().trim() == "ID");
+    let mut ids = cabecalho
+        .filhos()
+        .filter(|e| e.nome() == "th")
+        .enumerate()
+        .filter(|(_, e)| e.texto().trim() == "ID");
     let (coluna, _) = ids.next().ok_or(FalhaLeitura::LinkAusente)?;
     if ids.next().is_some() {
         return Err(FalhaLeitura::LinkAmbiguo);
     }
-    let mut alvos = linhas.filter(|r| r.filhos().filter(|e| e.nome() == "td").nth(coluna).is_some_and(|e| e.texto().trim() == id));
+    let mut alvos = linhas.filter(|r| {
+        r.filhos()
+            .filter(|e| e.nome() == "td")
+            .nth(coluna)
+            .is_some_and(|e| e.texto().trim() == id)
+    });
     let linha = alvos.next().ok_or(FalhaLeitura::LinkAusente)?;
     if alvos.next().is_some() {
         return Err(FalhaLeitura::LinkAmbiguo);
     }
-    let mut links = linha.elementos("a").filter_map(|e| e.atributo("href"))
+    let mut links = linha
+        .elementos("a")
+        .filter_map(|e| e.atributo("href"))
         .filter(|href| menciona_acao(href, AcaoDoSei::MarcadorAlterar));
     let href = links.next().ok_or(FalhaLeitura::LinkAusente)?;
     if links.next().is_some() {
@@ -110,10 +148,21 @@ pub(super) fn link_edicao(html: &HtmlServido, servida: &str, instalacao: &Instal
 /// Chamador deve fornecer somente a resposta 200 do GET exato link_edicao,
 /// sem redirect, em nova leitura depois do POST. A action do formulário
 /// observado não contém id_marcador; não serve de identidade independente.
-pub(super) fn conferir_detalhe(html: &HtmlServido, unidade: &str, nome: &str, codigo: &str, descricao: &str) -> Result<(), ErroConfirmacao> {
+pub(super) fn conferir_detalhe(
+    html: &HtmlServido,
+    unidade: &str,
+    nome: &str,
+    codigo: &str,
+    descricao: &str,
+) -> Result<(), ErroConfirmacao> {
     let erro = || ErroConfirmacao::DetalheNaoConfirmado;
     let dom = arvore(html);
-    if crate::controle_contexto::unidade_html(&dom).ok().flatten().as_deref() != Some(unidade) {
+    if crate::controle_contexto::unidade_html(&dom)
+        .ok()
+        .flatten()
+        .as_deref()
+        != Some(unidade)
+    {
         return Err(erro());
     }
     let mut forms = dom.com_id("frmMarcadorCadastro");
@@ -126,15 +175,20 @@ pub(super) fn conferir_detalhe(html: &HtmlServido, unidade: &str, nome: &str, co
         return Err(erro());
     }
     for (campo, esperado, oculto) in [("txtNome", nome, false), ("hdnStaIcone", codigo, true)] {
-        let mut entradas = form.elementos("input").filter(|e| e.atributo("name") == Some(campo));
+        let mut entradas = form
+            .elementos("input")
+            .filter(|e| e.atributo("name") == Some(campo));
         let e = entradas.next().ok_or_else(erro)?;
-        if entradas.next().is_some() || e.atributo("value") != Some(esperado)
+        if entradas.next().is_some()
+            || e.atributo("value") != Some(esperado)
             || (oculto && e.atributo("type") != Some("hidden"))
         {
             return Err(erro());
         }
     }
-    let mut textos = form.elementos("textarea").filter(|e| e.atributo("name") == Some("txaDescricao"));
+    let mut textos = form
+        .elementos("textarea")
+        .filter(|e| e.atributo("name") == Some("txaDescricao"));
     let texto = textos.next().ok_or_else(erro)?;
     if textos.next().is_some() || texto.texto() != descricao {
         return Err(erro());
@@ -165,7 +219,10 @@ mod tests {
         let depois = lista(&format!("{ANTES}{NOVO}"), "2 registros");
         assert_eq!(candidato(&antes, &depois, "Novo").unwrap().id, "502");
         assert!(candidato(&antes, &antes, "Novo").is_err());
-        let alterado = lista(&format!("{}{NOVO}", ANTES.replace("Branco", "Amarelo")), "2 registros");
+        let alterado = lista(
+            &format!("{}{NOVO}", ANTES.replace("Branco", "Amarelo")),
+            "2 registros",
+        );
         assert!(candidato(&antes, &alterado, "Novo").is_err());
         let extra = NOVO.replace("502", "503");
         let duplo = lista(&format!("{ANTES}{NOVO}{extra}"), "3 registros");
@@ -175,7 +232,8 @@ mod tests {
     #[test]
     fn detalhe_literal_inclusive_lf_e_codigo_zero() {
         let html = "<a id='lnkInfraUnidade'>TESTE</a><form id='frmMarcadorCadastro' method='post' action='controlador.php?acao=marcador_alterar'><input name='txtNome' value='Novo'><input type='hidden' name='hdnStaIcone' value='0'><textarea name='txaDescricao'>\n\nx</textarea></form>";
-        let conferir = |h: &str, d: &str| conferir_detalhe(&HtmlServido::de_teste(h), "TESTE", "Novo", "0", d);
+        let conferir =
+            |h: &str, d: &str| conferir_detalhe(&HtmlServido::de_teste(h), "TESTE", "Novo", "0", d);
         assert!(conferir(html, "\nx").is_ok());
         assert!(conferir(html, "x").is_err());
         assert!(conferir(&html.replace("value='0'", "value='2'"), "\nx").is_err());
@@ -188,9 +246,30 @@ mod tests {
         let origem = "https://sei.test/sei";
         let instalacao = Instalacao::interpretar(origem).unwrap();
         let servida = format!("{origem}/controlador.php?acao=marcador_listar");
-        let montar = |id: &str| format!("<table summary='Tabela de Marcadores.'><tr><th>ID</th><th>Ações</th></tr><tr><td>502</td><td><a href='controlador.php?acao=marcador_alterar&amp;id_marcador={id}&amp;infra_hash={}'>Editar</a></td></tr></table>", "a".repeat(64));
-        assert!(link_edicao(&HtmlServido::de_teste(&montar("502")), &servida, &instalacao, "502").is_ok());
-        assert!(link_edicao(&HtmlServido::de_teste(&montar("501")), &servida, &instalacao, "502").is_err());
+        let montar = |id: &str| {
+            format!(
+                "<table summary='Tabela de Marcadores.'><tr><th>ID</th><th>Ações</th></tr><tr><td>502</td><td><a href='controlador.php?acao=marcador_alterar&amp;id_marcador={id}&amp;infra_hash={}'>Editar</a></td></tr></table>",
+                "a".repeat(64)
+            )
+        };
+        assert!(
+            link_edicao(
+                &HtmlServido::de_teste(&montar("502")),
+                &servida,
+                &instalacao,
+                "502"
+            )
+            .is_ok()
+        );
+        assert!(
+            link_edicao(
+                &HtmlServido::de_teste(&montar("501")),
+                &servida,
+                &instalacao,
+                "502"
+            )
+            .is_err()
+        );
     }
 
     #[test]

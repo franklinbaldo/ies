@@ -7,14 +7,13 @@ use super::{confirmacao, cor_do_formulario, link_do_menu, link_novo, url_publica
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::id_decimal_do_controlador;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario,
-    RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
-    derivar_submissao, enviar_submissao_via,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
+    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
 };
 use crate::instalacao::Instalacao;
 use crate::marcadores_unidade;
 use crate::tela_html::{HtmlServido, arvore};
-use crate::transporte::{get_https, envio_post, sessao::ReferenciasDaSessao};
+use crate::transporte::{envio_post, get_https, sessao::ReferenciasDaSessao};
 use anyhow::{Context, ensure};
 
 const ORIGEM: &str = "https://sei.test/sei";
@@ -66,18 +65,31 @@ fn preparar(
     confirmacao::exigir_bancada(&instalacao.url_base(), pedido.nome, pedido.descricao)?;
     let codigo = cor_do_formulario(tela.html, tela.url, instalacao, pedido.cor)?;
     let submissao = derivar_submissao(
-        &CRIAR, instalacao, tela, Some(unidade),
-        &[("txtNome", pedido.nome), ("txaDescricao", pedido.descricao),
-          ("hdnStaIcone", &codigo)],
+        &CRIAR,
+        instalacao,
+        tela,
+        Some(unidade),
+        &[
+            ("txtNome", pedido.nome),
+            ("txaDescricao", pedido.descricao),
+            ("hdnStaIcone", &codigo),
+        ],
     )?;
     // O derivador omite controles de usuário sem par fornecido.
     // Não enviar selStaIcone (transformado pelo ddslick no Todos).
     // Também recusar qualquer oculto extra; este é o perfil sintético fechado.
     let campos = submissao.nomes_dos_campos();
-    let esperados = ["txtNome", "txaDescricao", "hdnStaIcone", "sbmCadastrarMarcador"];
+    let esperados = [
+        "txtNome",
+        "txaDescricao",
+        "hdnStaIcone",
+        "sbmCadastrarMarcador",
+    ];
     ensure!(
         campos.len() == esperados.len()
-            && esperados.iter().all(|n| campos.iter().any(|c| c.as_str() == *n)),
+            && esperados
+                .iter()
+                .all(|n| campos.iter().any(|c| c.as_str() == *n)),
         "PerfilSinteticoDoFormularioDivergente"
     );
     Ok((codigo, submissao))
@@ -85,11 +97,7 @@ fn preparar(
 
 // Location hipotético da bancada, vinculado ao INSERT confirmado.
 // Lido como dado, nunca utilizado como alvo de uma nova requisição.
-fn id_do_retorno(
-    local: &str,
-    url_post: &str,
-    instalacao: &Instalacao,
-) -> anyhow::Result<String> {
+fn id_do_retorno(local: &str, url_post: &str, instalacao: &Instalacao) -> anyhow::Result<String> {
     ensure!(instalacao.url_base() == ORIGEM, "OrigemNaoSintetica");
     let _ = url_publicada(local, url_post, instalacao, AcaoDoSei::MarcadorAlterar)?;
     let id = id_decimal_do_controlador(local, "id_marcador")
@@ -115,7 +123,10 @@ pub(super) fn confirmar(
     ensure!(pedido.nome.trim() == pedido.nome, "NomeNaoRepresentavel");
     let controle = envio_post::ler_tela_do_controle(sessao)?;
     let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
-    ensure!(pedido.unidade.is_none_or(|u| u == unidade.as_str()), "UnidadeInesperada");
+    ensure!(
+        pedido.unidade.is_none_or(|u| u == unidade.as_str()),
+        "UnidadeInesperada"
+    );
     let instalacao = &controle.instalacao;
     let url_lista = link_do_menu(&controle.html, &controle.url, instalacao)?;
     let ler = |url: &str| envio_post::ler_tela_via(url, sessao.cookie(), ORIGEM, get_https);
@@ -129,7 +140,9 @@ pub(super) fn confirmar(
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&formulario.mime)
         .context("CharsetNaoSuportado")?;
     let tela = TelaServida {
-        url: &formulario.url, html: &formulario.html, codificacao,
+        url: &formulario.url,
+        html: &formulario.html,
+        codificacao,
     };
     let (codigo, submissao) = preparar(instalacao, &tela, &unidade, pedido)?;
     let resposta = enviar_submissao_via(submissao, sessao.cookie(), envio_post::enviar_post)
@@ -140,7 +153,9 @@ pub(super) fn confirmar(
         let RespostaDoEnvio::Redirecionamento(retorno) = resposta else {
             anyhow::bail!("RetornoSinteticoSemIdentidade");
         };
-        let local = retorno.localizacao().context("RetornoSinteticoSemIdentidade")?;
+        let local = retorno
+            .localizacao()
+            .context("RetornoSinteticoSemIdentidade")?;
         let id = id_do_retorno(local, retorno.url_do_envio(), instalacao)?;
         let posterior = ler(&url_lista)?;
         unidade_exata(&posterior.html, &unidade)?;
@@ -150,23 +165,47 @@ pub(super) fn confirmar(
         let url_detalhe = confirmacao::link_edicao(&posterior.html, &url_lista, instalacao, &id)?;
         let detalhe = ler(&url_detalhe)?;
         confirmacao::conferir_detalhe(
-            &detalhe.html, &unidade, pedido.nome, &codigo, pedido.descricao,
+            &detalhe.html,
+            &unidade,
+            pedido.nome,
+            &codigo,
+            pedido.descricao,
         )?;
         Ok(Recibo {
-            unidade, rotulo: format!("{id}#{}", pedido.nome), id,
-            nome: pedido.nome.to_owned(), codigo_cor: codigo,
-            descricao: pedido.descricao.to_owned(), criado: true, requisicoes: 6,
+            unidade,
+            rotulo: format!("{id}#{}", pedido.nome),
+            id,
+            nome: pedido.nome.to_owned(),
+            codigo_cor: codigo,
+            descricao: pedido.descricao.to_owned(),
+            criado: true,
+            requisicoes: 6,
         })
     };
     verificar().context("CriacaoNaoConfirmada: confira antes de repetir")
 }
 
-pub(super) fn executar(unidade: Option<&str>, json_mode: bool, nome: &str, cor: &str, descricao: &str) -> anyhow::Result<()> {
+pub(super) fn executar(
+    unidade: Option<&str>,
+    json_mode: bool,
+    nome: &str,
+    cor: &str,
+    descricao: &str,
+) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()
         .context("ConfirmacaoIndisponivel: referências ausentes ou inválidas")?;
-    let sessao = ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)
-        .context("ConfirmacaoIndisponivel: referências inválidas")?;
-    let recibo = confirmar(&sessao, &Pedido { unidade, nome, cor, descricao })?;
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)
+            .context("ConfirmacaoIndisponivel: referências inválidas")?;
+    let recibo = confirmar(
+        &sessao,
+        &Pedido {
+            unidade,
+            nome,
+            cor,
+            descricao,
+        },
+    )?;
     if json_mode {
         println!("{}", serde_json::to_string(&recibo)?);
     } else {
@@ -183,23 +222,41 @@ mod tests {
     #[test]
     fn corpo_hipotetico_omite_select_e_preserva_codigo_zero() {
         let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
-        let url = format!("{ORIGEM}/controlador.php?acao=marcador_cadastrar&infra_hash={}", "a".repeat(64));
+        let url = format!(
+            "{ORIGEM}/controlador.php?acao=marcador_cadastrar&infra_hash={}",
+            "a".repeat(64)
+        );
         let html = HtmlServido::de_teste(&format!(
             "<a id='lnkInfraUnidade'>TESTE</a><form id='frmMarcadorCadastro' method='post' action='controlador.php?acao=marcador_cadastrar&amp;infra_hash={}'><button type='submit' name='sbmCadastrarMarcador' value='Salvar'>Salvar</button><select name='selStaIcone'><option value='0'>Cinza</option></select><input type='hidden' name='hdnStaIcone' value='1'><input name='txtNome'><textarea name='txaDescricao'></textarea></form>",
             "a".repeat(64)
         ));
-        let tela = TelaServida { url: &url, html: &html, codificacao: CodificacaoDaTela::Utf8 };
-        let pedido = Pedido { unidade: Some("TESTE"), nome: "A&B", cor: "Cinza", descricao: "x+y" };
+        let tela = TelaServida {
+            url: &url,
+            html: &html,
+            codificacao: CodificacaoDaTela::Utf8,
+        };
+        let pedido = Pedido {
+            unidade: Some("TESTE"),
+            nome: "A&B",
+            cor: "Cinza",
+            descricao: "x+y",
+        };
         let (codigo, envio) = preparar(&instalacao, &tela, "TESTE", &pedido).unwrap();
         assert_eq!(codigo, "0");
-        assert_eq!(envio.corpo(), b"sbmCadastrarMarcador=Salvar&hdnStaIcone=0&txtNome=A%26B&txaDescricao=x%2By");
+        assert_eq!(
+            envio.corpo(),
+            b"sbmCadastrarMarcador=Salvar&hdnStaIcone=0&txtNome=A%26B&txaDescricao=x%2By"
+        );
     }
 
     #[test]
     fn retorno_exige_acao_id_hash_e_origem_sinteticos() {
         let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
         let post = format!("{ORIGEM}/controlador.php?acao=marcador_cadastrar");
-        let local = format!("controlador.php?acao=marcador_alterar&id_marcador=502&infra_hash={}", "a".repeat(64));
+        let local = format!(
+            "controlador.php?acao=marcador_alterar&id_marcador=502&infra_hash={}",
+            "a".repeat(64)
+        );
         assert_eq!(id_do_retorno(&local, &post, &instalacao).unwrap(), "502");
         for invalido in [
             local.replace("502", "x"),
