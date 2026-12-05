@@ -29,6 +29,14 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Disponibiliza bloco de assinatura na bancada sintética; sem --confirmar, só prévia
+    Disponibilizar {
+        /// Número do bloco de assinatura publicado pela lista da unidade
+        bloco: u64,
+        /// Confirma exclusivamente na bancada sintética
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista blocos da unidade na página atualmente observada
     Listar {
         /// Tipo de bloco oferecido pelo menu Web

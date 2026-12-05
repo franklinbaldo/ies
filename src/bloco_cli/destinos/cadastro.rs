@@ -5,14 +5,14 @@ use crate::tela_html::{Elemento, HtmlServido, arvore};
 use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub(super) struct UnidadeAtual {
+pub(in crate::bloco_cli) struct UnidadeAtual {
     pub(super) id: String,
     pub(super) nome: String,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]
-pub(super) enum ErroCadastro {
+pub(in crate::bloco_cli) enum ErroCadastro {
     Forma,
     Identidade,
     Opcao,
@@ -88,13 +88,13 @@ fn ler_literal(html: &HtmlServido, numero: &str) -> Result<Vec<UnidadeAtual>, Er
 
 /// Estado cadastral literal do contrato sintético R447.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct CadastroConfirmacao {
+pub(in crate::bloco_cli) struct CadastroConfirmacao {
     pub(super) descricao: String,
     pub(super) grupo: String,
-    pub(super) destinos: Vec<UnidadeAtual>,
+    pub(in crate::bloco_cli) destinos: Vec<UnidadeAtual>,
 }
 
-pub(super) fn ler_confirmacao(
+pub(in crate::bloco_cli) fn ler_confirmacao(
     html: &HtmlServido,
     numero: &str,
 ) -> Result<CadastroConfirmacao, ErroCadastro> {

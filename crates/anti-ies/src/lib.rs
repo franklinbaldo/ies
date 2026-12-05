@@ -2,6 +2,7 @@
 mod arvore_compartilhada;
 mod bloco_destino_sintetico;
 mod bloco_detalhe;
+mod bloco_disponibilizar_sintetico;
 mod bloco_escolher;
 mod blocos;
 mod controle_detalhado;
