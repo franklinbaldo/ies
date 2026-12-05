@@ -216,6 +216,25 @@ function acaoExclusaoMultipla(){{
             destino_oferecido(&instalacao, &html, "10", "40")
         };
         let verificar = |codigo: &str| verificar_script("", codigo);
+        let ativa_em_uma_linha = ativa.replace('\n', " ");
+        assert!(matches!(
+            verificar(&format!("<!-- {ativa_em_uma_linha}")),
+            Err(ErroAcompanhar::ExclusaoNaoOferecida)
+        ));
+        assert_eq!(
+            verificar(&format!("<!--\n{ativa}\n//-->")).unwrap(),
+            destino
+        );
+        for separador in ["\n", "\r", "\r\n", "\u{2028}", "\u{2029}"] {
+            assert_eq!(
+                verificar(&format!("<!-- {ativa_em_uma_linha}{separador}{ativa}")).unwrap(),
+                destino
+            );
+        }
+        assert_eq!(
+            verificar(&format!("const texto='<!--';\n{ativa}")).unwrap(),
+            destino
+        );
         for atributos in [r#" type="application/json""#, r#" src="externo.js""#] {
             assert!(matches!(
                 verificar_script(atributos, &ativa),
