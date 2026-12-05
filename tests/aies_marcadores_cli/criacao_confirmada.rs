@@ -144,10 +144,17 @@ fn proxy_cadastro(
             }
         }
         let sem_efeito = caso == CasoCadastro::SemEfeito
-            && matches!(evento.as_str(), "POST marcador_cadastrar" | "POST marcador_alterar");
+            && matches!(
+                evento.as_str(),
+                "POST marcador_cadastrar" | "POST marcador_alterar"
+            );
         let mut resposta = if sem_efeito {
             // 302 plausível, sem encaminhar o POST ao backend.
-            let id = if evento == "POST marcador_cadastrar" { 503 } else { 501 };
+            let id = if evento == "POST marcador_cadastrar" {
+                503
+            } else {
+                501
+            };
             format!("HTTP/1.1 302 Found\r\nLocation: controlador.php?acao=marcador_alterar&id_marcador={id}&infra_hash={}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n","a".repeat(64)).into_bytes()
         } else {
             let mut destino = TcpStream::connect(endereco).unwrap();
@@ -164,7 +171,11 @@ fn proxy_cadastro(
                 trocar_unico(&mut resposta, b"x+y</textarea>", b"x-y</textarea>");
             } else if trilha.iter().any(|e| e == "POST marcador_alterar") {
                 // Detalhe internamente coerente, mas diferente do valor solicitado.
-                trocar_unico(&mut resposta, b"Alterada</textarea>", b"Original</textarea>");
+                trocar_unico(
+                    &mut resposta,
+                    b"Alterada</textarea>",
+                    b"Original</textarea>",
+                );
                 trocar_unico(
                     &mut resposta,
                     b"hdnDescricaoAnterior' value='Alterada'",
