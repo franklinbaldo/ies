@@ -149,6 +149,36 @@ pub(crate) fn projetar_destinos(
     Ok(true)
 }
 
+/// Oferta de confirmação na bancada; não modifica a lista nem o vínculo.
+/// # Errors
+/// Propaga falhas de leitura SQLite.
+pub fn devolucao_oferecida(
+    tx: &Transaction<'_>,
+    instalacao: &Instalacao,
+    receptor: &str,
+    numero: &str,
+) -> rusqlite::Result<bool> {
+    if instalacao.url_base() != ORIGEM {
+        return Ok(false);
+    }
+    let Some(pagina) = integral(tx, instalacao, receptor)? else {
+        return Ok(false);
+    };
+    if !pagina
+        .linhas
+        .iter()
+        .any(|l| l.numero == numero && l.estado == "Recebido")
+    {
+        return Ok(false);
+    }
+    tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sim_bloco_vinculo_sintetico
+         WHERE (origem,receptor,tipo,numero,retornado)=(?1,?2,'assinatura',?3,0))",
+        params![ORIGEM, receptor, numero],
+        |r| r.get(0),
+    )
+}
+
 /// Devolve exatamente o vínculo receptor; o último retorno altera a geradora.
 /// Os destinos cadastrados e os detalhes da geradora permanecem intactos.
 /// # Errors

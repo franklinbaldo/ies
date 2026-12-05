@@ -139,6 +139,25 @@ fn distribui_e_devolve_individualmente_ate_ultimo_destino() {
 }
 
 #[test]
+fn oferta_de_confirmacao_aparece_e_some_com_vinculo_ativo() {
+    let (db, origem) = banco();
+    let oferta = |cenario| {
+        let tx = db.unchecked_transaction().unwrap();
+        let resultado = devolucao_oferecida(&tx, &origem, cenario, "007").unwrap();
+        tx.commit().unwrap();
+        resultado
+    };
+    assert!(!oferta("a"));
+    assert!(bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
+    assert!(oferta("a"));
+    assert!(oferta("b"));
+    assert!(!oferta("vizinho"));
+    assert!(devolver_vinculado(&db, &origem, "a", "007").unwrap());
+    assert!(!oferta("a"));
+    assert!(oferta("b"));
+}
+
+#[test]
 fn cobertura_parcial_nao_disponibiliza() {
     let (db, origem) = banco();
     db.execute(
