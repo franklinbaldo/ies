@@ -175,7 +175,7 @@ fn exige_exatamente_um_campo_cadastral() {
         let (saida, _, pedidos, antes, depois) =
             executar_em_bancada(args, false, false, banco_com_cadastro, foto_observacao);
         assert_eq!(saida.status.code(), Some(2));
-        assert!(pedidos.is_empty());
+        assert_eq!(pedidos, [] as [String; 0]);
         assert_eq!(antes, depois);
     }
 }
@@ -209,7 +209,7 @@ fn observacao_com_releitura_divergente_nao_confirma_nem_repete() {
         foto_observacao,
     );
     assert_eq!(saida.status.code(), Some(1));
-    assert!(saida.stdout.is_empty());
+    assert_eq!(saida.stdout, [] as [u8; 0]);
     assert!(String::from_utf8_lossy(&saida.stderr).contains("NaoConfirmadoPorDivergencia"));
     let post = pedidos
         .iter()
