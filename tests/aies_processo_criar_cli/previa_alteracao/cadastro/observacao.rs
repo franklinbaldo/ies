@@ -1,5 +1,5 @@
 //! #877 R437: candidato RED privado, não compilado; revisa R436.
-//! Instalar em previa_alteracao/cadastro/observacao.rs e declarar mod no pai.
+//! Instalar em `previa_alteracao/cadastro/observacao.rs` e declarar mod no pai.
 //! Hipótese sintética: somente unidade da bancada; wire CRLF, armazenamento
 //! novo CRLF, leitura LF. Não é evidência do POST original.
 //! Whitespace de borda deliberado no valor novo: rejeita trim indevido.
@@ -59,7 +59,7 @@ fn observacao_previa_e_noop_sem_post() {
         conferir_saida(&saida, lida, confirmar, !confirmar);
         assert!(pedidos.iter().any(|p| p == "GET procedimento_alterar 200"));
         assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
-        assert!(antes == depois);
+        assert_eq!(antes, depois);
     }
 }
 
@@ -155,4 +155,79 @@ fn observacao_confirma_e_limpa_sem_mudar_outro_campo() {
         let somente_observacao = (antes, tipos) == depois;
         assert!(somente_observacao);
     }
+}
+
+#[test]
+fn exige_exatamente_um_campo_cadastral() {
+    let ambos = [
+        "--json",
+        "processo",
+        "alterar",
+        NUP,
+        "--especificacao",
+        "Nova descrição",
+        "--observacao",
+        "Nova observação",
+        "--confirmar",
+    ];
+    let nenhum = ["--json", "processo", "alterar", NUP, "--confirmar"];
+    for args in [ambos.as_slice(), nenhum.as_slice()] {
+        let (saida, _, pedidos, antes, depois) = executar_em_bancada(
+            args,
+            false,
+            false,
+            banco_com_cadastro,
+            foto_observacao,
+        );
+        assert_eq!(saida.status.code(), Some(2));
+        assert!(pedidos.is_empty());
+        assert_eq!(antes, depois);
+    }
+}
+
+#[test]
+fn observacao_com_releitura_divergente_nao_confirma_nem_repete() {
+    fn banco_divergente() -> (Connection, Instalacao) {
+        let (banco, instalacao) = banco_com_cadastro();
+        banco
+            .execute_batch(
+                "CREATE TEMP TRIGGER divergir_especificacao AFTER UPDATE OF observacoes
+                 ON processo_criado WHEN NEW.id_procedimento='91'
+                 BEGIN UPDATE processo_criado SET especificacao='Divergente' WHERE id=NEW.id; END;",
+            )
+            .unwrap();
+        (banco, instalacao)
+    }
+    let (saida, _, pedidos, (mut antes, tipos), depois) = executar_em_bancada(
+        &[
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--observacao",
+            NOVA_ENTRADA,
+            "--confirmar",
+        ],
+        false,
+        false,
+        banco_divergente,
+        foto_observacao,
+    );
+    assert_eq!(saida.status.code(), Some(1));
+    assert!(saida.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&saida.stderr).contains("NaoConfirmadoPorDivergencia"));
+    let post = pedidos
+        .iter()
+        .position(|p| p == "POST procedimento_alterar 302")
+        .expect("POST único antes da divergência");
+    assert_eq!(pedidos.iter().filter(|p| p.starts_with("POST ")).count(), 1);
+    assert!(
+        pedidos[post + 1..]
+            .iter()
+            .any(|p| p == "GET procedimento_alterar 200")
+    );
+    NOVA_WIRE.clone_into(&mut antes.observacoes[0].1);
+    "Divergente".clone_into(&mut antes.anterior.processos[0].2);
+    antes.total_changes += 2;
+    assert_eq!((antes, tipos), depois);
 }

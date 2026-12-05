@@ -10,14 +10,14 @@ use crate::tela_html::HtmlServido;
 
 fn corpo(html: &str) -> String {
     let html = HtmlServido::de_teste(html);
-    let pares = pares_de_especificacao(&html, "Nova descrição & café").unwrap();
+    let pares = pares_de_alteracao(&html, "Nova descrição & café", None).unwrap();
     let refs: Vec<_> = pares.iter().map(|(n, v)| (*n, v.as_str())).collect();
     let url = format!(
         "https://sei.exemplo.gov.br/sei/{}",
         link_das_propriedades(crate::acao_do_sei::AcaoDoSei::ProcedimentoAlterar, "10")
     );
     let sub = derivar_submissao(
-        &ALTERAR_ESPECIFICACAO,
+        &ALTERAR_CADASTRO,
         &instalacao(),
         &tela_iso(&url, &html),
         None,

@@ -7,6 +7,8 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+mod alteracao;
+
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
 
 /// Um cenario sem tipos observados nao anuncia criacao no menu.
@@ -223,86 +225,10 @@ pub(crate) fn propriedades(
     };
     match criacao_processo::ler_criado(banco, instalacao, cenario, id) {
         Ok(Some(criado)) if alteracao => {
-            alterar_especificacao(corpo, banco, instalacao, cenario, &criado)
+            alteracao::alterar_cadastro(corpo, banco, instalacao, cenario, &criado)
         }
         Ok(Some(criado)) => propriedades_html(&criado),
         Ok(None) => Resposta::nova(Estado::NaoEncontrado),
-        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
-    }
-}
-
-/// Hipótese sintética: valida o corpo contra o cadastro persistido e só
-/// altera a especificação. Não interpreta nem substitui outras associações.
-fn alterar_especificacao(
-    corpo: &str,
-    banco: &Connection,
-    instalacao: &Instalacao,
-    cenario: &str,
-    criado: &Criado,
-) -> Resposta {
-    let Some(campos) = campos_do_formulario(corpo) else {
-        return Resposta::nova(Estado::RequisicaoInvalida);
-    };
-    let Some(especificacao) = campo_unico(&campos, "txtDescricao") else {
-        return Resposta::nova(Estado::RequisicaoInvalida);
-    };
-    let assuntos = criado
-        .assuntos
-        .iter()
-        .map(|a| format!("{}±{}", a.id, a.rotulo))
-        .collect::<Vec<_>>()
-        .join("¥");
-    let interessados = criado
-        .interessados
-        .iter()
-        .map(|i| format!("{}±{}", i.id, i.nome))
-        .collect::<Vec<_>>()
-        .join("¥");
-    // O wire do formulário normaliza quebras, mas o SQLite conserva o bruto.
-    let observacoes = criado
-        .observacoes
-        .replace("\r\n", "\n")
-        .replace('\r', "\n")
-        .replace('\n', "\r\n");
-    for (nome, esperado) in [
-        ("hdnIdProcedimento", criado.id_procedimento.as_str()),
-        ("hdnProtocoloFormatado", criado.nup.as_str()),
-        ("hdnIdTipoProcedimento", criado.id_tipo.as_str()),
-        ("selTipoProcedimento", criado.id_tipo.as_str()),
-        ("hdnFlagProcedimentoCadastro", "2"),
-        ("hdnAssuntos", assuntos.as_str()),
-        ("hdnInteressadosProcedimento", interessados.as_str()),
-        ("txaObservacoes", observacoes.as_str()),
-        ("rdoNivelAcesso", "0"),
-        ("selHipoteseLegal", "null"),
-        ("hdnSinIndividual", "N"),
-        ("hdnDtaGeracao", "01/01/2026"),
-    ] {
-        if campo_unico(&campos, nome) != Some(esperado) {
-            return Resposta::nova(Estado::RequisicaoInvalida);
-        }
-    }
-    if especificacao.chars().any(char::is_control) || especificacao.encode_utf16().count() > 250 {
-        return Resposta::nova(Estado::RequisicaoInvalida);
-    }
-    match banco.execute(
-        "UPDATE processo_criado SET especificacao=?1
-         WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4
-           AND nivel=0 AND especificacao=?5 AND observacoes=?6",
-        rusqlite::params![
-            especificacao,
-            instalacao.url_base(),
-            cenario,
-            criado.id_procedimento,
-            criado.especificacao,
-            criado.observacoes
-        ],
-    ) {
-        Ok(1) => Resposta::redirecionar(format!(
-            "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
-            criado.id_procedimento
-        )),
-        Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
