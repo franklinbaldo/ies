@@ -153,6 +153,6 @@ fn texto_zero_explicito_nao_e_desconhecido_nem_pagina_ausente() {
     for (q, pagina) in [(DESCONHECIDO, None), (B, Some("2"))] {
         let saida = busca(q, pagina);
         assert_eq!(saida.status.code(), Some(1));
-        assert!(saida.stdout.is_empty());
+        assert_eq!(saida.stdout, b"");
     }
 }
