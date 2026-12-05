@@ -9,9 +9,9 @@ use std::fmt::Write as _;
 
 mod coorte_documental;
 use coorte_documental::pesquisa_documental;
+pub(crate) mod contato;
 mod paginas;
 mod processos;
-pub(crate) mod contato;
 
 /// Consulta o numero solicitado pela CLI. Nao cria documento nem
 /// escolhe um ID arbitrario se a pesquisa encontra mais de um.
@@ -75,7 +75,11 @@ fn formulario_de_pesquisa(
 ) -> String {
     let hash = "c".repeat(64);
     let (id_contato, rotulo) = (crate::escapar(contato.0), crate::escapar(contato.1));
-    let interessado = if id_contato.is_empty() { "" } else { " checked" };
+    let interessado = if id_contato.is_empty() {
+        ""
+    } else {
+        " checked"
+    };
     let (p, d, de, ate) = match periodo {
         Some(periodo) => (
             " checked",

@@ -450,25 +450,62 @@ fn interessado_resolvido_emite_identidade_e_papel_exclusivo() {
         ..Default::default()
     };
     let envio = derivar_pesquisa_em_filtrada(
-        PesquisarEm::Processos, &instalacao(),
+        PesquisarEm::Processos,
+        &instalacao(),
         &tela_iso(&url, &HtmlServido::de_teste(&html)),
-        ("UNIDADE TESTE", ""), filtros,
-    ).unwrap();
+        ("UNIDADE TESTE", ""),
+        filtros,
+    )
+    .unwrap();
     let corpo = std::str::from_utf8(envio.corpo()).unwrap();
-    let contato: Vec<_> = corpo.split('&').filter(|p| {
-        p.starts_with("txtContato=") || p.starts_with("hdnIdContato=")
-            || p.starts_with("chkSin")
-    }).collect();
-    assert_eq!(contato, ["txtContato=Pessoa+Teste", "chkSinInteressado=S", "hdnIdContato=007"]);
-    let eco = html.replace("name='txtContato' value=''", "name='txtContato' value='Pessoa Teste'")
-        .replace("name='hdnIdContato' value=''", "name='hdnIdContato' value='007'")
-        .replace("name='chkSinRemetente' value='S' checked", "name='chkSinRemetente' value='S'")
-        .replace("name='chkSinDestinatario' value='S' checked", "name='chkSinDestinatario' value='S'");
-    for alterado in [eco.replace("value='007'", "value='7'"), eco.replace("value='Pessoa Teste'", "value='Outra'")] {
-        assert_eq!(derivar_pagina_em_filtrada(
-            PesquisarEm::Processos, &instalacao(),
-            &tela_iso(&url, &HtmlServido::de_teste(&alterado)),
-            ("UNIDADE TESTE", ""), 10, filtros,
-        ).unwrap_err(), ErroPesquisaProtocolo::Filtro(ErroFiltro::IdentidadeDoContatoDiferenteNaPaginacao));
+    let contato: Vec<_> = corpo
+        .split('&')
+        .filter(|p| {
+            p.starts_with("txtContato=")
+                || p.starts_with("hdnIdContato=")
+                || p.starts_with("chkSin")
+        })
+        .collect();
+    assert_eq!(
+        contato,
+        [
+            "txtContato=Pessoa+Teste",
+            "chkSinInteressado=S",
+            "hdnIdContato=007"
+        ]
+    );
+    let eco = html
+        .replace(
+            "name='txtContato' value=''",
+            "name='txtContato' value='Pessoa Teste'",
+        )
+        .replace(
+            "name='hdnIdContato' value=''",
+            "name='hdnIdContato' value='007'",
+        )
+        .replace(
+            "name='chkSinRemetente' value='S' checked",
+            "name='chkSinRemetente' value='S'",
+        )
+        .replace(
+            "name='chkSinDestinatario' value='S' checked",
+            "name='chkSinDestinatario' value='S'",
+        );
+    for alterado in [
+        eco.replace("value='007'", "value='7'"),
+        eco.replace("value='Pessoa Teste'", "value='Outra'"),
+    ] {
+        assert_eq!(
+            derivar_pagina_em_filtrada(
+                PesquisarEm::Processos,
+                &instalacao(),
+                &tela_iso(&url, &HtmlServido::de_teste(&alterado)),
+                ("UNIDADE TESTE", ""),
+                10,
+                filtros,
+            )
+            .unwrap_err(),
+            ErroPesquisaProtocolo::Filtro(ErroFiltro::IdentidadeDoContatoDiferenteNaPaginacao)
+        );
     }
 }

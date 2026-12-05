@@ -30,7 +30,9 @@ impl FiltrosDaPesquisa<'_> {
             || self.descricao.is_some()
             || self.observacao.is_some()
             || self.contato.is_some()
-            || self.contato_pedido.is_some_and(|texto| !texto.trim().is_empty())
+            || self
+                .contato_pedido
+                .is_some_and(|texto| !texto.trim().is_empty())
             || self.de.is_some()
             || self.ate.is_some()
     }

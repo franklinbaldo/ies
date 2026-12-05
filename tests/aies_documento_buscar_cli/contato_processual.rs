@@ -7,43 +7,83 @@ use rusqlite::params;
 pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
     let unidade = UnidadeExibida::nova("TESTE").unwrap();
     for termo in ["Ana", "Bia", "Caio", "Duda", "Ambiguo", "SemSugestoes"] {
-        banco.execute(
-            "INSERT INTO pesquisa_contato_consulta VALUES (?1,?2,'TESTE',?3)",
-            params![instalacao.url_base(), CENARIO, termo],
-        ).unwrap();
+        banco
+            .execute(
+                "INSERT INTO pesquisa_contato_consulta VALUES (?1,?2,'TESTE',?3)",
+                params![instalacao.url_base(), CENARIO, termo],
+            )
+            .unwrap();
     }
     for (termo, pos, id, rotulo) in [
-        ("Ana", 0, "007", "Ana"), ("Bia", 0, "7", "Bia"),
-        ("Caio", 0, "8", "Caio"), ("Duda", 0, "9", "Duda"),
-        ("Ambiguo", 0, "007", "Ana"), ("Ambiguo", 1, "7", "Bia"),
+        ("Ana", 0, "007", "Ana"),
+        ("Bia", 0, "7", "Bia"),
+        ("Caio", 0, "8", "Caio"),
+        ("Duda", 0, "9", "Duda"),
+        ("Ambiguo", 0, "007", "Ana"),
+        ("Ambiguo", 1, "7", "Bia"),
     ] {
-        banco.execute(
-            "INSERT INTO pesquisa_contato_item VALUES (?1,?2,'TESTE',?3,?4,?5,?6)",
-            params![instalacao.url_base(), CENARIO, termo, pos, id, rotulo],
-        ).unwrap();
+        banco
+            .execute(
+                "INSERT INTO pesquisa_contato_item VALUES (?1,?2,'TESTE',?3,?4,?5,?6)",
+                params![instalacao.url_base(), CENARIO, termo, pos, id, rotulo],
+            )
+            .unwrap();
     }
     // As duas coortes têm total e faixa iguais, mas NUPs completamente distintos.
     for (id, base) in [("007", 100), ("7", 200)] {
         let criterios = Criterios {
-            tipo_id: "", de: "", ate: "", id_contato: id, papel: "interessado",
+            tipo_id: "",
+            de: "",
+            ate: "",
+            id_contato: id,
+            papel: "interessado",
         };
-        for n in base+1..=base+4 {
-            registrar_processo(banco, instalacao, CENARIO, &Processo {
-                id: n.to_string(), nup: format!("00002.{n:06}/2026-00"),
-                unidade: "TESTE".into(),
-            }).unwrap();
+        for n in base + 1..=base + 4 {
+            registrar_processo(
+                banco,
+                instalacao,
+                CENARIO,
+                &Processo {
+                    id: n.to_string(),
+                    nup: format!("00002.{n:06}/2026-00"),
+                    unidade: "TESTE".into(),
+                },
+            )
+            .unwrap();
         }
         for numero in 1..=2 {
             let inicio = (numero - 1) * 2 + 1;
-            registrar_pagina(banco, instalacao, CENARIO, &unidade, criterios, &Pagina {
-                numero: u32::try_from(numero).unwrap(), inicio, fim: inicio+1, total: 4,
-                ids: vec![(base+inicio).to_string(), (base+inicio+1).to_string()],
-            }).unwrap();
+            registrar_pagina(
+                banco,
+                instalacao,
+                CENARIO,
+                &unidade,
+                criterios,
+                &Pagina {
+                    numero: u32::try_from(numero).unwrap(),
+                    inicio,
+                    fim: inicio + 1,
+                    total: 4,
+                    ids: vec![(base + inicio).to_string(), (base + inicio + 1).to_string()],
+                },
+            )
+            .unwrap();
         }
     }
-    registrar_sem_resultado(banco, instalacao, CENARIO, &unidade, Criterios {
-        tipo_id: "", de: "", ate: "", id_contato: "8", papel: "interessado",
-    }).unwrap();
+    registrar_sem_resultado(
+        banco,
+        instalacao,
+        CENARIO,
+        &unidade,
+        Criterios {
+            tipo_id: "",
+            de: "",
+            ate: "",
+            id_contato: "8",
+            papel: "interessado",
+        },
+    )
+    .unwrap();
 }
 
 #[test]
@@ -53,23 +93,45 @@ fn cli_interessado_isola_identidade_nas_duas_paginas() {
             let pasta = Pasta::nova();
             let saida = executar_com_estado(
                 &pasta,
-                &["--json", "processo", "buscar", "--interessado", nome, "--pagina", pagina],
+                &[
+                    "--json",
+                    "processo",
+                    "buscar",
+                    "--interessado",
+                    nome,
+                    "--pagina",
+                    pagina,
+                ],
                 EstadoDeBusca::ContatoProcessual(requisicoes),
             );
-            assert_eq!(saida.status.code(), Some(0), "{}", String::from_utf8_lossy(&saida.stderr));
+            assert_eq!(
+                saida.status.code(),
+                Some(0),
+                "{}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
             let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
-            assert_eq!(json["interessado"], serde_json::json!({"id":id,"rotulo":nome,"papel":"interessado"}));
+            assert_eq!(
+                json["interessado"],
+                serde_json::json!({"id":id,"rotulo":nome,"papel":"interessado"})
+            );
             assert_eq!(json["resultado"], "lista");
             assert_eq!(json["termo"], "");
             assert_eq!(json["unidade"], "TESTE");
             assert_eq!(json["requisicoes"], requisicoes);
             assert_eq!(json["total_declarado"], 4);
-            assert_eq!(json["faixa_observada"], serde_json::json!({"inicio":inicio,"fim":inicio+1}));
+            assert_eq!(
+                json["faixa_observada"],
+                serde_json::json!({"inicio":inicio,"fim":inicio+1})
+            );
             assert_eq!(json["linhas_ausentes_da_faixa"], 0);
-            assert_eq!(json["processos"], serde_json::json!([
-                {"numero":format!("00002.{:06}/2026-00",base+inicio)},
-                {"numero":format!("00002.{:06}/2026-00",base+inicio+1)}
-            ]));
+            assert_eq!(
+                json["processos"],
+                serde_json::json!([
+                    {"numero":format!("00002.{:06}/2026-00",base+inicio)},
+                    {"numero":format!("00002.{:06}/2026-00",base+inicio+1)}
+                ])
+            );
         }
     }
 }
@@ -77,14 +139,24 @@ fn cli_interessado_isola_identidade_nas_duas_paginas() {
 #[test]
 fn cli_interessado_zero_observado_nao_e_coorte_ausente_ou_autocomplete_vazio() {
     for (nome, pedidos, codigo) in [
-        ("Caio",4,0), ("Duda",4,1), ("Ambiguo",3,1), ("SemSugestoes",3,1),
-        ("ConsultaDesconhecida",3,1),
+        ("Caio", 4, 0),
+        ("Duda", 4, 1),
+        ("Ambiguo", 3, 1),
+        ("SemSugestoes", 3, 1),
+        ("ConsultaDesconhecida", 3, 1),
     ] {
         let pasta = Pasta::nova();
-        let saida = executar_com_estado(&pasta,
-            &["--json","processo","buscar","--interessado",nome],
-            EstadoDeBusca::ContatoProcessual(pedidos));
-        assert_eq!(saida.status.code(), Some(codigo), "{nome}: {}", String::from_utf8_lossy(&saida.stderr));
+        let saida = executar_com_estado(
+            &pasta,
+            &["--json", "processo", "buscar", "--interessado", nome],
+            EstadoDeBusca::ContatoProcessual(pedidos),
+        );
+        assert_eq!(
+            saida.status.code(),
+            Some(codigo),
+            "{nome}: {}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
         if codigo == 0 {
             let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
             assert_eq!(json["resultado"], "sem_resultado");

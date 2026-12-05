@@ -5,21 +5,29 @@ use rusqlite::{Connection, params};
 use std::fmt::Write as _;
 
 pub(crate) fn autocompletar(
-    metodo: &str, alvo: &str, corpo: &str, banco: &Connection,
-    instalacao: &Instalacao, cenario: &str,
+    metodo: &str,
+    alvo: &str,
+    corpo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
 ) -> Resposta {
     let (caminho, query) = alvo.split_once('?').unwrap_or((alvo, ""));
     if !caminho.ends_with("/controlador_ajax.php") {
         return Resposta::nova(Estado::NaoEncontrado);
     }
-    if query.split('&').any(|p| p.split('=').next() == Some("acao")) {
+    if query
+        .split('&')
+        .any(|p| p.split('=').next() == Some("acao"))
+    {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
     if metodo != "POST" {
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
     let Some(termo) = super::campo_opcional(corpo, "palavras_pesquisa", "")
-        .filter(|s| !s.trim().is_empty() && !s.chars().any(char::is_control)) else {
+        .filter(|s| !s.trim().is_empty() && !s.chars().any(char::is_control))
+    else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     let Ok(Some(controle)) = iesei::banco_cassettes::ler(banco, instalacao, cenario) else {
@@ -33,23 +41,45 @@ pub(crate) fn autocompletar(
     let Ok(mut stmt) = banco.prepare(
         "SELECT id_contato, rotulo FROM pesquisa_contato_item WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 ORDER BY posicao",
     ) else { return Resposta::nova(Estado::DadosInsuficientes); };
-    let Ok(itens) = stmt.query_map(params![instalacao.url_base(), cenario, controle.unidade.as_str(), termo],
-        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-        .and_then(|rows| rows.collect::<rusqlite::Result<Vec<_>>>()) else {
+    let Ok(itens) = stmt
+        .query_map(
+            params![
+                instalacao.url_base(),
+                cenario,
+                controle.unidade.as_str(),
+                termo
+            ],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+        )
+        .and_then(|rows| rows.collect::<rusqlite::Result<Vec<_>>>())
+    else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
     let mut xml = String::from("<itens>");
     for (id, rotulo) in itens {
-        let _ = write!(xml, "<item id='{}' descricao='{}'/>", escapar(&id), escapar(&rotulo));
+        let _ = write!(
+            xml,
+            "<item id='{}' descricao='{}'/>",
+            escapar(&id),
+            escapar(&rotulo)
+        );
     }
     xml.push_str("</itens>");
-    Resposta { estado: Estado::Ok, tipo_conteudo: "text/xml; charset=utf-8",
-        corpo: xml, localizacao: None, corpo_binario: None }
+    Resposta {
+        estado: Estado::Ok,
+        tipo_conteudo: "text/xml; charset=utf-8",
+        corpo: xml,
+        localizacao: None,
+        corpo_binario: None,
+    }
 }
 
 pub(super) fn criterio(
-    corpo: &str, banco: &Connection, instalacao: &Instalacao,
-    cenario: &str, unidade: &UnidadeExibida,
+    corpo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    unidade: &UnidadeExibida,
 ) -> Result<(String, String), Estado> {
     let campo = |nome| super::campo_opcional(corpo, nome, "").ok_or(Estado::RequisicaoInvalida);
     let id = campo("hdnIdContato")?;
@@ -60,9 +90,13 @@ pub(super) fn criterio(
     if id.is_empty() && rotulo.is_empty() {
         return Ok((id, rotulo));
     }
-    if id.trim().is_empty() || rotulo.trim().is_empty()
-        || id.chars().any(char::is_control) || rotulo.chars().any(char::is_control)
-        || interessado != "S" || !remetente.is_empty() || !destinatario.is_empty()
+    if id.trim().is_empty()
+        || rotulo.trim().is_empty()
+        || id.chars().any(char::is_control)
+        || rotulo.chars().any(char::is_control)
+        || interessado != "S"
+        || !remetente.is_empty()
+        || !destinatario.is_empty()
     {
         return Err(Estado::RequisicaoInvalida);
     }
@@ -72,6 +106,8 @@ pub(super) fn criterio(
         params![instalacao.url_base(), cenario, unidade.as_str(), id, rotulo],
         |r| Ok((r.get(0)?, r.get(1)?)),
     ).map_err(|_| Estado::DadosInsuficientes)?;
-    if total != 1 || coincide != 1 { return Err(Estado::DadosInsuficientes); }
+    if total != 1 || coincide != 1 {
+        return Err(Estado::DadosInsuficientes);
+    }
     Ok((id, rotulo))
 }

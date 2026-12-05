@@ -88,7 +88,8 @@ pub(crate) fn responder(
     let ajax_grupo = parametro_unico(alvo, "acao_ajax")
         == Some("unidade_auto_completar_envio_processo")
         && parametro_unico(alvo, "acao_origem") == Some("grupo_unidade_cadastrar");
-    let ajax_contato = parametro_unico(alvo, "acao_ajax") == Some("contato_auto_completar_pesquisa");
+    let ajax_contato =
+        parametro_unico(alvo, "acao_ajax") == Some("contato_auto_completar_pesquisa");
     let ajax_bloco = parametro_unico(alvo, "acao_ajax") == Some("unidade_auto_completar_outras");
     if eh_controlador_sei(alvo)
         || ajax_bloco
@@ -114,7 +115,9 @@ pub(crate) fn responder(
         return Resposta::nova(crate::Estado::RequisicaoInvalida);
     };
     if ajax_contato {
-        return pesquisa_documento::contato::autocompletar(metodo, alvo, corpo, banco, instalacao, cenario);
+        return pesquisa_documento::contato::autocompletar(
+            metodo, alvo, corpo, banco, instalacao, cenario,
+        );
     }
     match parametro_unico(alvo, "acao") {
         Some("usuario_validar_acesso") if eh_controlador_sei(alvo) => {

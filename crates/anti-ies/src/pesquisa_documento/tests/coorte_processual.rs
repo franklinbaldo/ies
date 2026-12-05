@@ -147,28 +147,75 @@ fn contato_distingue_coortes_e_papel() {
     let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
     let unidade = UnidadeExibida::nova("TESTE").unwrap();
     for id in ["007", "7"] {
-        banco.execute("INSERT OR IGNORE INTO pesquisa_contato_consulta VALUES (?1,'c','TESTE','Pessoa')",
-            [instalacao.url_base()]).unwrap();
-        banco.execute("INSERT INTO pesquisa_contato_item VALUES (?1,'c','TESTE','Pessoa',?2,?3,'Pessoa')",
-            rusqlite::params![instalacao.url_base(), if id == "007" { 0 } else { 1 }, id]).unwrap();
+        banco
+            .execute(
+                "INSERT OR IGNORE INTO pesquisa_contato_consulta VALUES (?1,'c','TESTE','Pessoa')",
+                [instalacao.url_base()],
+            )
+            .unwrap();
+        banco
+            .execute(
+                "INSERT INTO pesquisa_contato_item VALUES (?1,'c','TESTE','Pessoa',?2,?3,'Pessoa')",
+                rusqlite::params![instalacao.url_base(), if id == "007" { 0 } else { 1 }, id],
+            )
+            .unwrap();
     }
-    registrar_sem_resultado(&banco, &instalacao, "c", &unidade, Criterios {
-        tipo_id: "", de: "", ate: "", id_contato: "007", papel: "interessado",
-    }).unwrap();
+    registrar_sem_resultado(
+        &banco,
+        &instalacao,
+        "c",
+        &unidade,
+        Criterios {
+            tipo_id: "",
+            de: "",
+            ate: "",
+            id_contato: "007",
+            papel: "interessado",
+        },
+    )
+    .unwrap();
     let base = "hdnInicio=0&selOrgaoPesquisa%5B%5D=0&txtContato=Pessoa";
     for (extra, estado) in [
         ("&hdnIdContato=007&chkSinInteressado=S", Estado::Ok),
-        ("&hdnIdContato=7&chkSinInteressado=S", Estado::DadosInsuficientes),
-        ("&hdnIdContato=007&chkSinRemetente=S", Estado::RequisicaoInvalida),
-        ("&hdnIdContato=007&chkSinInteressado=S&chkSinDestinatario=S", Estado::RequisicaoInvalida),
-        ("&hdnIdContato=007&hdnIdContato=7&chkSinInteressado=S", Estado::RequisicaoInvalida),
+        (
+            "&hdnIdContato=7&chkSinInteressado=S",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&hdnIdContato=007&chkSinRemetente=S",
+            Estado::RequisicaoInvalida,
+        ),
+        (
+            "&hdnIdContato=007&chkSinInteressado=S&chkSinDestinatario=S",
+            Estado::RequisicaoInvalida,
+        ),
+        (
+            "&hdnIdContato=007&hdnIdContato=7&chkSinInteressado=S",
+            Estado::RequisicaoInvalida,
+        ),
     ] {
-        let resposta = periodo_processual(&format!("{base}{extra}"), &banco, &instalacao, "c", &unidade);
+        let resposta = periodo_processual(
+            &format!("{base}{extra}"),
+            &banco,
+            &instalacao,
+            "c",
+            &unidade,
+        );
         assert_eq!(resposta.estado, estado, "{extra}");
         if estado == Estado::Ok {
-            assert!(resposta.corpo.contains("name=\"hdnIdContato\" value=\"007\""));
-            assert!(resposta.corpo.contains("name=\"txtContato\" value=\"Pessoa\""));
+            assert!(
+                resposta
+                    .corpo
+                    .contains("name=\"hdnIdContato\" value=\"007\"")
+            );
+            assert!(
+                resposta
+                    .corpo
+                    .contains("name=\"txtContato\" value=\"Pessoa\"")
+            );
             assert!(resposta.corpo.contains("pesquisaSemResultado"));
-        } else { assert!(!resposta.corpo.contains("pesquisaSemResultado")); }
+        } else {
+            assert!(!resposta.corpo.contains("pesquisaSemResultado"));
+        }
     }
 }
