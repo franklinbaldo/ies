@@ -9,6 +9,8 @@ pub struct Criterios<'a> {
     pub tipo_id: &'a str,
     pub de: &'a str,
     pub ate: &'a str,
+    pub id_contato: &'a str,
+    pub papel: &'a str,
 }
 
 /// Registra uma opção do seletor de pesquisa, independente do resultado.
@@ -67,9 +69,9 @@ pub fn registrar_sem_resultado(
 ) -> rusqlite::Result<()> {
     banco.execute(
         "INSERT INTO pesquisa_processo_pagina
-         (origem, cenario, unidade, id_tipo, data_inicio, data_fim, pagina, inicio, fim, total)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, 1, 0, 0)
-         ON CONFLICT(origem, cenario, unidade, id_tipo, data_inicio, data_fim, pagina)
+         (origem, cenario, unidade, id_tipo, data_inicio, data_fim, id_contato, papel, pagina, inicio, fim, total)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, 1, 0, 0)
+         ON CONFLICT(origem, cenario, unidade, id_tipo, data_inicio, data_fim, id_contato, papel, pagina)
          DO UPDATE SET total=excluded.total",
         params![
             instalacao.url_base(),
@@ -77,7 +79,9 @@ pub fn registrar_sem_resultado(
             unidade.as_str(),
             criterios.tipo_id,
             criterios.de,
-            criterios.ate
+            criterios.ate,
+            criterios.id_contato,
+            criterios.papel
         ],
     )?;
     Ok(())
@@ -105,17 +109,19 @@ pub fn coorte(
     let (zero, positiva): (bool, bool) = banco.query_row(
         "SELECT EXISTS(SELECT 1 FROM pesquisa_processo_pagina
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_tipo=?4
-         AND data_inicio=?5 AND data_fim=?6 AND pagina=1 AND total=0),
+         AND data_inicio=?5 AND data_fim=?6 AND id_contato=?7 AND papel=?8 AND pagina=1 AND total=0),
          EXISTS(SELECT 1 FROM pesquisa_processo_pagina
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_tipo=?4
-         AND data_inicio=?5 AND data_fim=?6 AND total>0)",
+         AND data_inicio=?5 AND data_fim=?6 AND id_contato=?7 AND papel=?8 AND total>0)",
         params![
             instalacao.url_base(),
             cenario,
             unidade.as_str(),
             criterios.tipo_id,
             criterios.de,
-            criterios.ate
+            criterios.ate,
+            criterios.id_contato,
+            criterios.papel
         ],
         |linha| Ok((linha.get(0)?, linha.get(1)?)),
     )?;
@@ -163,8 +169,8 @@ pub fn registrar_pagina(
     let tx = banco.transaction()?;
     tx.execute(
         "INSERT INTO pesquisa_processo_pagina
-         (origem, cenario, unidade, id_tipo, data_inicio, data_fim, pagina, inicio, fim, total)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+         (origem, cenario, unidade, id_tipo, data_inicio, data_fim, id_contato, papel, pagina, inicio, fim, total)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             instalacao.url_base(),
             cenario,
@@ -172,6 +178,8 @@ pub fn registrar_pagina(
             criterios.tipo_id,
             criterios.de,
             criterios.ate,
+            criterios.id_contato,
+            criterios.papel,
             pagina.numero,
             inicio,
             fim,
@@ -184,8 +192,8 @@ pub fn registrar_pagina(
         }
         tx.execute(
             "INSERT INTO pesquisa_processo_pagina_linha
-             (origem, cenario, unidade, id_tipo, data_inicio, data_fim, pagina, posicao, id_procedimento)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+             (origem, cenario, unidade, id_tipo, data_inicio, data_fim, id_contato, papel, pagina, posicao, id_procedimento)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 instalacao.url_base(),
                 cenario,
@@ -193,6 +201,8 @@ pub fn registrar_pagina(
                 criterios.tipo_id,
                 criterios.de,
                 criterios.ate,
+                criterios.id_contato,
+                criterios.papel,
                 pagina.numero,
                 i64::try_from(posicao).map_err(|_| rusqlite::Error::InvalidQuery)?,
                 id
@@ -222,7 +232,7 @@ pub fn consultar_pagina(
         .query_row(
             "SELECT pagina, fim, total FROM pesquisa_processo_pagina
              WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_tipo=?4
-             AND data_inicio=?5 AND data_fim=?6 AND inicio=?7 AND total>0",
+             AND data_inicio=?5 AND data_fim=?6 AND id_contato=?7 AND papel=?8 AND inicio=?9 AND total>0",
             params![
                 instalacao.url_base(),
                 cenario,
@@ -230,6 +240,8 @@ pub fn consultar_pagina(
                 criterios.tipo_id,
                 criterios.de,
                 criterios.ate,
+                criterios.id_contato,
+                criterios.papel,
                 inicio_sql
             ],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
@@ -241,7 +253,7 @@ pub fn consultar_pagina(
     let mut consulta = banco.prepare(
         "SELECT id_procedimento FROM pesquisa_processo_pagina_linha
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_tipo=?4
-         AND data_inicio=?5 AND data_fim=?6 AND pagina=?7 ORDER BY posicao",
+         AND data_inicio=?5 AND data_fim=?6 AND id_contato=?7 AND papel=?8 AND pagina=?9 ORDER BY posicao",
     )?;
     let ids = consulta
         .query_map(
@@ -252,6 +264,8 @@ pub fn consultar_pagina(
                 criterios.tipo_id,
                 criterios.de,
                 criterios.ate,
+                criterios.id_contato,
+                criterios.papel,
                 numero
             ],
             |r| r.get(0),
@@ -280,6 +294,8 @@ mod tests {
             tipo_id: "",
             de: "01/01/2026",
             ate: "31/01/2026",
+            id_contato: "",
+            papel: "",
         };
         assert_eq!(
             coorte(&banco, &origem, "c", &unidade, periodo).unwrap(),
@@ -329,6 +345,8 @@ mod tests {
             tipo_id: "73",
             de: "01/01/2026",
             ate: "31/01/2026",
+            id_contato: "",
+            papel: "",
         };
         let fora_sqlite = Pagina {
             numero: 1,
@@ -404,6 +422,8 @@ mod tests {
                 tipo_id: "73",
                 de: "01/01/2026",
                 ate: "31/01/2026",
+                id_contato: "",
+                papel: "",
             };
             let pagina = Pagina {
                 numero: 2,

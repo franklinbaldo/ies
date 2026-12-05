@@ -16,6 +16,10 @@ pub(super) fn preparar_estado(
         },
     )
     .unwrap();
+    if matches!(estado, EstadoDeBusca::ContatoProcessual(_)) {
+        contato_processual::preparar(banco, instalacao);
+        return;
+    }
     if matches!(estado, EstadoDeBusca::TextoProcessual(..)) {
         return;
     }
@@ -105,6 +109,8 @@ fn preparar_periodo_processual(banco: &mut Connection, instalacao: &Instalacao) 
             tipo_id: "",
             de: "01/01/2026",
             ate: "31/01/2026",
+            id_contato: "",
+            papel: "",
         },
     )
     .unwrap();
@@ -113,11 +119,15 @@ fn preparar_periodo_processual(banco: &mut Connection, instalacao: &Instalacao) 
             tipo_id: "73",
             de: "",
             ate: "",
+            id_contato: "",
+            papel: "",
         },
         iesei::pesquisa_processo::Criterios {
             tipo_id: "73",
             de: "01/01/2026",
             ate: "31/01/2026",
+            id_contato: "",
+            papel: "",
         },
     ] {
         iesei::pesquisa_processo::registrar_sem_resultado(

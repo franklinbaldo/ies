@@ -15,6 +15,14 @@ pub(crate) enum ErroBuscaDeProcesso {
     Controle(#[from] ErroCaixa),
     UnidadeDoControleDiferenteDaSolicitada,
     CharsetDaTelaNaoSuportado,
+    ContatoNaoDeclarado,
+    ContatoConsultaRecusada,
+    ContatoRespostaNaoReconhecida,
+    #[error("ContatoNaoOferecido: nenhum contato foi sugerido para o termo informado")]
+    ContatoNaoOferecido,
+    #[error("ContatoAmbiguo: informe o código, a sigla ou o nome exato do interessado")]
+    ContatoAmbiguo,
+    ContatoEcoDivergente,
     Link(#[from] ErroLinkDaPesquisa),
     Pesquisa(#[from] ErroPesquisaProtocolo),
     Paginacao(#[from] ErroPaginacaoDaPesquisa),
@@ -30,6 +38,12 @@ impl ErroBuscaDeProcesso {
             Self::Controle(_)
             | Self::UnidadeDoControleDiferenteDaSolicitada
             | Self::CharsetDaTelaNaoSuportado
+            | Self::ContatoNaoDeclarado
+            | Self::ContatoConsultaRecusada
+            | Self::ContatoRespostaNaoReconhecida
+            | Self::ContatoNaoOferecido
+            | Self::ContatoAmbiguo
+            | Self::ContatoEcoDivergente
             | Self::Link(_)
             | Self::Paginacao(_) => false,
         }

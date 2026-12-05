@@ -12,6 +12,8 @@ pub(super) fn preparar_paginas(banco: &mut Connection, instalacao: &Instalacao) 
         tipo_id: "73",
         de: "01/01/2026",
         ate: "31/01/2026",
+        id_contato: "",
+        papel: "",
     };
     for n in 1..=3 {
         registrar_processo(
@@ -100,6 +102,8 @@ pub(super) fn preparar_coorte_contraditoria(
         tipo_id: "73",
         de: "01/01/2026",
         ate: "31/01/2026",
+        id_contato: "",
+        papel: "",
     };
     if zero_primeiro {
         registrar_sem_resultado(banco, instalacao, CENARIO, &unidade, criterios).unwrap();

@@ -37,6 +37,7 @@ enum EstadoDeBusca {
     CoorteProcessualContraditoria(bool),
     TextoProcessual(&'static str, &'static str, &'static str),
     TextoDocumental(&'static str),
+    ContatoProcessual(u32),
 }
 
 struct Pasta(PathBuf);
@@ -180,7 +181,9 @@ fn executar(pasta: &Pasta, args: &[&str]) -> Output {
 }
 
 fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> Output {
-    let requisicoes = if matches!(
+    let requisicoes = if let EstadoDeBusca::ContatoProcessual(n) = estado {
+        n
+    } else if matches!(
         estado,
         EstadoDeBusca::Paginas
             | EstadoDeBusca::PaginasProcessuais
@@ -372,3 +375,6 @@ mod texto_processual;
 
 #[path = "aies_documento_buscar_cli/texto_documental.rs"]
 mod texto_documental;
+
+#[path = "aies_documento_buscar_cli/contato_processual.rs"]
+mod contato_processual;

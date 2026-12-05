@@ -259,3 +259,73 @@ fn texto_padrao_nao_aceita_acao_de_contato_nem_campo_de_cadastro() {
         })
     );
 }
+
+const CONTATO_PESQUISA: ConsultaAjax = ConsultaAjax {
+    acao_ajax: crate::acao_do_sei::AcaoAjaxDoSei::ContatoAutoCompletarPesquisa,
+    campos: &["palavras_pesquisa"],
+    efeito: EfeitoAvaliado::ConsultaSemEfeitoObservado {
+        evidencia: "fixture sintética; ação descrita nos cards cadastro-busca",
+    },
+};
+
+#[test]
+fn contato_pesquisa_deriva_acao_e_charset_sem_ri1225() {
+    let url = format!(
+        "https://sei.exemplo.gov.br/sei/controlador.php?acao=protocolo_pesquisar&infra_hash={HASH}"
+    );
+    let alvo = format!(
+        "controlador_ajax.php?acao_ajax=contato_auto_completar_pesquisa&infra_hash={HASH}"
+    );
+    let html = HtmlServido::de_teste("");
+    for (codificacao, esperado) in [
+        (CodificacaoDaTela::Iso88591, "palavras_pesquisa=Jos%E9"),
+        (CodificacaoDaTela::Utf8, "palavras_pesquisa=Jos%C3%A9"),
+    ] {
+        let tela = TelaServida {
+            url: &url,
+            html: &html,
+            codificacao,
+        };
+        let envio = derivar_consulta_ajax(
+            &CONTATO_PESQUISA,
+            &instalacao(),
+            &tela,
+            &alvo,
+            &[("palavras_pesquisa", "José")],
+        )
+        .unwrap();
+        assert_eq!(envio.corpo(), esperado.as_bytes());
+        assert_eq!(envio.referer(), url);
+        assert_eq!(envio.url(), format!("https://sei.exemplo.gov.br/sei/{alvo}"));
+    }
+}
+
+#[test]
+fn contato_pesquisa_recusa_acao_alheia_ou_duplicada() {
+    let alvo = format!(
+        "controlador_ajax.php?acao_ajax=contato_auto_completar_pesquisa&infra_hash={HASH}"
+    );
+    let campos = [("palavras_pesquisa", "X")];
+    for modificado in [
+        alvo.replace("contato_auto_completar_pesquisa", "contato_auto_completar_contexto_RI1225"),
+        format!("{alvo}&acao_ajax=contato_auto_completar_pesquisa"),
+        format!("{alvo}&acao=protocolo_pesquisar"),
+    ] {
+        assert_eq!(
+            derivar(&CONTATO_PESQUISA, &modificado, &campos).map(|_| ()),
+            Err(ErroSubmissaoFormulario::AcaoDoFormularioDiferenteDaOperacao)
+        );
+    }
+    assert_eq!(
+        derivar(&CONTATO_PESQUISA, &alvo, &[("hdnIdContato", "7")]).map(|_| ()),
+        Err(ErroSubmissaoFormulario::CampoForaDaListaDaOperacao {
+            campo: "hdnIdContato".into(),
+        })
+    );
+    assert_eq!(
+        derivar(&CONTATO_PESQUISA, &alvo, &[campos[0], campos[0]]).map(|_| ()),
+        Err(ErroSubmissaoFormulario::CampoInformadoMaisDeUmaVez {
+            campo: "palavras_pesquisa".into(),
+        })
+    );
+}

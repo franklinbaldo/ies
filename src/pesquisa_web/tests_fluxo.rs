@@ -27,6 +27,7 @@ pub(crate) struct Roteiro {
     respostas: VecDeque<(i32, String, Option<String>)>,
     pub(crate) pedidos: Vec<Pedido>,
     falhar_na: Option<usize>,
+    mime_ajax: Option<&'static str>,
 }
 
 impl Roteiro {
@@ -35,7 +36,13 @@ impl Roteiro {
             respostas: respostas.into(),
             pedidos: Vec::new(),
             falhar_na: None,
+            mime_ajax: None,
         }
+    }
+
+    pub(crate) fn com_mime_ajax(mut self, mime: &'static str) -> Self {
+        self.mime_ajax = Some(mime);
+        self
     }
 
     fn falhar_na(mut self, chamada: usize) -> Self {
@@ -60,7 +67,11 @@ impl Roteiro {
         (
             crate::transporte::testes_http::resposta(
                 status_code,
-                "text/html; charset=iso-8859-1",
+                if self.pedidos.len() == 3 {
+                    self.mime_ajax.unwrap_or("text/html; charset=iso-8859-1")
+                } else {
+                    "text/html; charset=iso-8859-1"
+                },
                 html.into_bytes(),
                 Some(tamanho),
             ),
