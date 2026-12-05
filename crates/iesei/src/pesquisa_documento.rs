@@ -101,7 +101,17 @@ mod tests {
                 let mut banco = Connection::open_in_memory().unwrap();
                 crate::banco_cassettes::iniciar(&banco).unwrap();
                 let negativo = |banco: &Connection| {
-                    registrar_sem_resultado(banco, &origem, "cenario", &unidade, Criterios { termo: "termo", q: "" }).unwrap();
+                    registrar_sem_resultado(
+                        banco,
+                        &origem,
+                        "cenario",
+                        &unidade,
+                        Criterios {
+                            termo: "termo",
+                            q: "",
+                        },
+                    )
+                    .unwrap();
                 };
                 if negativo_primeiro {
                     negativo(&banco);
@@ -112,7 +122,10 @@ mod tests {
                     &origem,
                     "cenario",
                     &unidade,
-                    Criterios { termo: "termo", q: "" },
+                    Criterios {
+                        termo: "termo",
+                        q: "",
+                    },
                     &PaginaObservada {
                         pagina: numero,
                         inicio,
@@ -126,7 +139,16 @@ mod tests {
                     negativo(&banco);
                 }
                 assert!(matches!(
-                    consultar(&banco, &origem, "cenario", &unidade, Criterios { termo: "termo", q: "" }),
+                    consultar(
+                        &banco,
+                        &origem,
+                        "cenario",
+                        &unidade,
+                        Criterios {
+                            termo: "termo",
+                            q: ""
+                        }
+                    ),
                     Err(ErroPesquisaDocumento::CoorteContraditoria)
                 ));
                 for (o, c, u, t) in [
@@ -135,7 +157,8 @@ mod tests {
                     (&origem, "cenario", &outra_unidade, "termo"),
                     (&origem, "cenario", &unidade, "outro"),
                 ] {
-                    registrar_sem_resultado(&banco, o, c, u, Criterios { termo: t, q: "" }).unwrap();
+                    registrar_sem_resultado(&banco, o, c, u, Criterios { termo: t, q: "" })
+                        .unwrap();
                     assert_eq!(
                         consultar(&banco, o, c, u, Criterios { termo: t, q: "" }).unwrap(),
                         Some(Resultado::SemResultado)
@@ -152,20 +175,68 @@ mod tests {
         let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
         let unidade = UnidadeExibida::nova("TESTE").unwrap();
         assert!(
-            consultar(&banco, &origem, "cenario", &unidade, Criterios { termo: "sem", q: "" })
-                .unwrap()
-                .is_none()
+            consultar(
+                &banco,
+                &origem,
+                "cenario",
+                &unidade,
+                Criterios {
+                    termo: "sem",
+                    q: ""
+                }
+            )
+            .unwrap()
+            .is_none()
         );
-        registrar_sem_resultado(&banco, &origem, "cenario", &unidade, Criterios { termo: "sem", q: "" }).unwrap();
-        registrar_sem_resultado(&banco, &origem, "cenario", &unidade, Criterios { termo: "sem", q: "" }).unwrap();
+        registrar_sem_resultado(
+            &banco,
+            &origem,
+            "cenario",
+            &unidade,
+            Criterios {
+                termo: "sem",
+                q: "",
+            },
+        )
+        .unwrap();
+        registrar_sem_resultado(
+            &banco,
+            &origem,
+            "cenario",
+            &unidade,
+            Criterios {
+                termo: "sem",
+                q: "",
+            },
+        )
+        .unwrap();
         assert_eq!(
-            consultar(&banco, &origem, "cenario", &unidade, Criterios { termo: "sem", q: "" }).unwrap(),
+            consultar(
+                &banco,
+                &origem,
+                "cenario",
+                &unidade,
+                Criterios {
+                    termo: "sem",
+                    q: ""
+                }
+            )
+            .unwrap(),
             Some(Resultado::SemResultado)
         );
         assert!(
-            consultar(&banco, &origem, "cenario", &unidade, Criterios { termo: "outro", q: "" })
-                .unwrap()
-                .is_none()
+            consultar(
+                &banco,
+                &origem,
+                "cenario",
+                &unidade,
+                Criterios {
+                    termo: "outro",
+                    q: ""
+                }
+            )
+            .unwrap()
+            .is_none()
         );
         assert!(
             consultar(
@@ -173,7 +244,10 @@ mod tests {
                 &origem,
                 "cenario",
                 &UnidadeExibida::nova("OUTRA").unwrap(),
-                Criterios { termo: "sem", q: "" }
+                Criterios {
+                    termo: "sem",
+                    q: ""
+                }
             )
             .unwrap()
             .is_none()
@@ -320,7 +394,14 @@ pub fn consultar_pagina(
         .query_row(
             "SELECT inicio, fim, total FROM pesquisa_documento_pagina
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6",
-            params![origem, cenario, unidade.as_str(), termo, i64::from(numero), q],
+            params![
+                origem,
+                cenario,
+                unidade.as_str(),
+                termo,
+                i64::from(numero),
+                q
+            ],
             |linha| Ok((linha.get(0)?, linha.get(1)?, linha.get(2)?)),
         )
         .optional()?;
@@ -334,7 +415,14 @@ pub fn consultar_pagina(
          ORDER BY posicao",
     )?;
     let registros = consulta.query_map(
-        params![origem, cenario, unidade.as_str(), termo, i64::from(numero), q],
+        params![
+            origem,
+            cenario,
+            unidade.as_str(),
+            termo,
+            i64::from(numero),
+            q
+        ],
         |r| {
             Ok(LinhaPaginada {
                 id_documento: r.get(0)?,

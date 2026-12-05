@@ -16,30 +16,46 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
             inicio,
             fim: inicio + 1,
             total_declarado: 4,
-            linhas: posicoes.into_iter().map(|posicao| LinhaPaginada {
-                id_documento: (3000 + posicao).to_string(),
-                rotulo: format!("Despacho {posicao}"),
-                unidade: Some("TESTE".into()),
-                inclusao: Some("12/10/2026".into()),
-                id_anexo: None,
-            }).collect(),
+            linhas: posicoes
+                .into_iter()
+                .map(|posicao| LinhaPaginada {
+                    id_documento: (3000 + posicao).to_string(),
+                    rotulo: format!("Despacho {posicao}"),
+                    unidade: Some("TESTE".into()),
+                    inclusao: Some("12/10/2026".into()),
+                    id_anexo: None,
+                })
+                .collect(),
         };
         pesquisa_documento::registrar_pagina(
-            banco, instalacao, CENARIO, &unidade, Criterios { termo: "", q }, &pagina,
-        ).unwrap();
+            banco,
+            instalacao,
+            CENARIO,
+            &unidade,
+            Criterios { termo: "", q },
+            &pagina,
+        )
+        .unwrap();
     }
     pesquisa_documento::registrar_sem_resultado(
-        banco, instalacao, CENARIO, &unidade, Criterios { termo: "", q: ZERO },
-    ).unwrap();
+        banco,
+        instalacao,
+        CENARIO,
+        &unidade,
+        Criterios { termo: "", q: ZERO },
+    )
+    .unwrap();
 }
 
 pub(super) fn verificar_wire(corpo: &[u8], q: &str, deslocamento: u64) {
     // Oráculo independente do parser anti-IES; não substitui a resposta.
     let campos: Vec<_> = form_urlencoded::parse(corpo).collect();
     let unico = |nome: &str, valor: &str| {
-        let encontrados: Vec<_> = campos.iter()
+        let encontrados: Vec<_> = campos
+            .iter()
             .filter(|(chave, _)| chave.as_ref() == nome)
-            .map(|(_, v)| v.as_ref()).collect();
+            .map(|(_, v)| v.as_ref())
+            .collect();
         assert_eq!(encontrados, vec![valor], "campo {nome}");
     };
     unico("rdoPesquisarEm", "D");
@@ -63,12 +79,35 @@ fn busca(q: &'static str, pagina: Option<&str>) -> Output {
 #[test]
 fn coortes_textuais_com_mesmo_total_preservam_identidades_e_pagina() {
     for (q, pagina, inicio, numeros, nups) in [
-        (A, None, 1, ["0005001", "0005002"], ["00002.000001/2026-00", "00002.000002/2026-00"]),
-        (A, Some("2"), 3, ["0005003", "0005004"], ["00002.000003/2026-00", "00002.000004/2026-00"]),
-        (B, None, 1, ["0005005", "0005006"], ["00002.000005/2026-00", "00002.000006/2026-00"]),
+        (
+            A,
+            None,
+            1,
+            ["0005001", "0005002"],
+            ["00002.000001/2026-00", "00002.000002/2026-00"],
+        ),
+        (
+            A,
+            Some("2"),
+            3,
+            ["0005003", "0005004"],
+            ["00002.000003/2026-00", "00002.000004/2026-00"],
+        ),
+        (
+            B,
+            None,
+            1,
+            ["0005005", "0005006"],
+            ["00002.000005/2026-00", "00002.000006/2026-00"],
+        ),
     ] {
         let saida = busca(q, pagina);
-        assert_eq!(saida.status.code(), Some(0), "{}", String::from_utf8_lossy(&saida.stderr));
+        assert_eq!(
+            saida.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
         let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
         assert_eq!(json["resultado"], "lista");
         assert_eq!(json["termo"], "");
@@ -76,7 +115,10 @@ fn coortes_textuais_com_mesmo_total_preservam_identidades_e_pagina() {
         assert_eq!(json["unidade"], "TESTE");
         assert_eq!(json["origem"], "web");
         assert_eq!(json["total_declarado"], 4);
-        assert_eq!(json["faixa_observada"], serde_json::json!({"inicio": inicio, "fim": inicio + 1}));
+        assert_eq!(
+            json["faixa_observada"],
+            serde_json::json!({"inicio": inicio, "fim": inicio + 1})
+        );
         assert_eq!(json["linhas_ausentes_da_faixa"], 0);
         let documentos = json["documentos"].as_array().unwrap();
         assert_eq!(documentos.len(), 2);

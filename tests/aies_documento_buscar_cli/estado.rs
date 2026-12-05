@@ -1,6 +1,10 @@
 use super::*;
 
-pub(super) fn preparar_estado(banco: &mut Connection, instalacao: &Instalacao, estado: EstadoDeBusca) {
+pub(super) fn preparar_estado(
+    banco: &mut Connection,
+    instalacao: &Instalacao,
+    estado: EstadoDeBusca,
+) {
     banco_cassettes::guardar(
         banco,
         CENARIO,
@@ -44,7 +48,10 @@ pub(super) fn preparar_estado(banco: &mut Connection, instalacao: &Instalacao, e
             instalacao,
             CENARIO,
             &UnidadeExibida::nova("TESTE").unwrap(),
-            Criterios { termo: TERMO, q: "" },
+            Criterios {
+                termo: TERMO,
+                q: "",
+            },
         )
         .unwrap();
     } else if let EstadoDeBusca::CoorteContraditoria { negativo_primeiro } = estado {
@@ -54,7 +61,10 @@ pub(super) fn preparar_estado(banco: &mut Connection, instalacao: &Instalacao, e
                 instalacao,
                 CENARIO,
                 &UnidadeExibida::nova("TESTE").unwrap(),
-                Criterios { termo: TERMO_PAGINADO, q: "" },
+                Criterios {
+                    termo: TERMO_PAGINADO,
+                    q: "",
+                },
             )
             .unwrap();
         };
@@ -175,7 +185,10 @@ fn preparar_paginas(banco: &mut Connection, instalacao: &Instalacao) {
             instalacao,
             CENARIO,
             &unidade,
-            Criterios { termo: TERMO_PAGINADO, q: "" },
+            Criterios {
+                termo: TERMO_PAGINADO,
+                q: "",
+            },
             &pagina,
         )
         .unwrap();

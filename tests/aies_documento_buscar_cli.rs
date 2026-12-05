@@ -182,7 +182,9 @@ fn executar(pasta: &Pasta, args: &[&str]) -> Output {
 fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> Output {
     let requisicoes = if matches!(
         estado,
-        EstadoDeBusca::Paginas | EstadoDeBusca::PaginasProcessuais | EstadoDeBusca::TextoDocumental(_)
+        EstadoDeBusca::Paginas
+            | EstadoDeBusca::PaginasProcessuais
+            | EstadoDeBusca::TextoDocumental(_)
     ) && args.contains(&"--pagina")
     {
         4

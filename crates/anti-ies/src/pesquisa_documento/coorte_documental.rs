@@ -1,6 +1,6 @@
 //! Critérios e resposta da coorte documental, sem inferir observações ausentes.
-use super::{campo_opcional, documento_exato, formulario_de_pesquisa, paginas};
 use super::super::documentos;
+use super::{campo_opcional, documento_exato, formulario_de_pesquisa, paginas};
 use crate::{Estado, Resposta};
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
@@ -35,10 +35,19 @@ pub(super) fn pesquisa_documental(
             || recebidos.as_deref() != Some("S")
             || campo_opcional(corpo, "selOrgaoPesquisa%5B%5D", "").as_deref() != Some("0")
             || [
-                "hdnIdUnidade", "hdnIdAssunto", "hdnIdAssinante", "hdnIdContato",
-                "hdnIdUsuarioGerador1", "hdnIdUsuarioGerador2", "hdnIdUsuarioGerador3",
-                "txtContato", "selTipoProcedimentoPesquisa", "chkSinConsiderarDocumentos",
-            ].iter().any(|nome| campo_opcional(corpo, nome, "").as_deref() != Some("")))
+                "hdnIdUnidade",
+                "hdnIdAssunto",
+                "hdnIdAssinante",
+                "hdnIdContato",
+                "hdnIdUsuarioGerador1",
+                "hdnIdUsuarioGerador2",
+                "hdnIdUsuarioGerador3",
+                "txtContato",
+                "selTipoProcedimentoPesquisa",
+                "chkSinConsiderarDocumentos",
+            ]
+            .iter()
+            .any(|nome| campo_opcional(corpo, nome, "").as_deref() != Some("")))
     {
         return Resposta::nova(Estado::DadosInsuficientes);
     }
@@ -49,7 +58,10 @@ pub(super) fn pesquisa_documental(
     {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
-    let criterios = iesei::pesquisa_documento::Criterios { termo: &termo, q: &q };
+    let criterios = iesei::pesquisa_documento::Criterios {
+        termo: &termo,
+        q: &q,
+    };
     // A chave documental não distingue data, série, descrição ou observação.
     if [
         "txtDataInicio",

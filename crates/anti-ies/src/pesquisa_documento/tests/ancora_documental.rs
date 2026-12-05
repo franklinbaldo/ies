@@ -48,9 +48,14 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
             },
         ] {
             registrar_pagina(
-                &mut banco, &instalacao, "cenario", &unidade,
-                Criterios { termo, q: "" }, &pagina,
-            ).unwrap();
+                &mut banco,
+                &instalacao,
+                "cenario",
+                &unidade,
+                Criterios { termo, q: "" },
+                &pagina,
+            )
+            .unwrap();
         }
         for (offset, esperado) in [(0, esperado_zero), (10, esperado_dez)] {
             let resposta = responder_pesquisa(
@@ -77,7 +82,10 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
         &instalacao,
         "cenario",
         &unidade,
-        iesei::pesquisa_documento::Criterios { termo: "vazia", q: "" },
+        iesei::pesquisa_documento::Criterios {
+            termo: "vazia",
+            q: "",
+        },
     )
     .unwrap();
     verificar_filtros_processuais(&banco, &instalacao, "vazia", 0, true);
