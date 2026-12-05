@@ -160,17 +160,19 @@ fn reabertura_publicada_reabre_e_atribui_uma_vez() {
         .unwrap();
     let hash = crate::protocolo_sintetico::INFRA_HASH;
     let arvore = "/sei/controlador.php?acao=procedimento_visualizar&id_procedimento=10";
-    let no = format!(
-        "/sei/controlador.php?acao=arvore_visualizar&id_procedimento=10&infra_hash={hash}"
-    );
+    let no =
+        format!("/sei/controlador.php?acao=arvore_visualizar&id_procedimento=10&infra_hash={hash}");
     let escrita = format!(
         "/sei/controlador.php?acao=procedimento_reabrir&id_procedimento=10&infra_hash={hash}"
     );
-    let pedir = |metodo: &str, alvo: &str| {
-        rotas::responder(metodo, alvo, b"", &banco, &origem, CENARIO)
-    };
+    let pedir =
+        |metodo: &str, alvo: &str| rotas::responder(metodo, alvo, b"", &banco, &origem, CENARIO);
     assert!(pedir("GET", arvore).corpo.contains("reabrirProcesso();"));
-    assert!(pedir("GET", &no).corpo.contains("var linkReabrirProcesso = '"));
+    assert!(
+        pedir("GET", &no)
+            .corpo
+            .contains("var linkReabrirProcesso = '")
+    );
     assert_eq!(aberto_em(&banco, &origem), ["OUTRA"]);
     assert_eq!(pedir("POST", &escrita).estado, Estado::MetodoNaoPermitido);
     assert_eq!(pedir("GET", &escrita).estado, Estado::Ok);
