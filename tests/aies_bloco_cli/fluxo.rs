@@ -132,9 +132,15 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
             );
         }
         let membros_antes = devolver_gravar.then(|| {
-            super::bloco_detalhe::ler(&banco, &instalacao, CENARIO, super::Tipo::Assinatura, "2195")
-                .unwrap()
-                .unwrap()
+            super::bloco_detalhe::ler(
+                &banco,
+                &instalacao,
+                CENARIO,
+                super::Tipo::Assinatura,
+                "2195",
+            )
+            .unwrap()
+            .unwrap()
         });
         let antes = banco.total_changes();
         for _ in 0..esperados {

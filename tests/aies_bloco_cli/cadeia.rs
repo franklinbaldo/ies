@@ -99,11 +99,7 @@ fn executar(
     let instalacao = i.clone();
     let simulador = thread::spawn(move || {
         for _ in 0..esperados {
-            atender_http(
-                &mut aceitar(&servidor),
-                Some((&db, &instalacao, cenario)),
-            )
-            .unwrap();
+            atender_http(&mut aceitar(&servidor), Some((&db, &instalacao, cenario))).unwrap();
         }
         db
     });
@@ -111,7 +107,15 @@ fn executar(
     let porta = proxy.local_addr().unwrap().port();
     let tunel = iniciar_tunel(proxy, identidade, endereco, esperados);
     let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
-        .args(["--json", "--unidade", unidade, "bloco", operacao, ALVO, "--confirmar"])
+        .args([
+            "--json",
+            "--unidade",
+            unidade,
+            "bloco",
+            operacao,
+            ALVO,
+            "--confirmar",
+        ])
         .env("IES_URL_CONTROLE_FILE", controle)
         .env("IES_COOKIE_FILE", cookie)
         .env("IES_ORIGEM_FILE", origem)
