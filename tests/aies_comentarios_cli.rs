@@ -30,6 +30,8 @@ const NUP: &str = "00001.000001/2026-01";
 #[derive(Clone, Copy, Debug)]
 enum Modo {
     Completa,
+    LeituraVazia,
+    ParcialSemItens,
     Parcial,
     Desconhecida,
     Previa,
@@ -141,7 +143,10 @@ fn estado(modo: Modo) -> (Connection, Instalacao) {
     )
     .unwrap();
     if !matches!(modo, Modo::Desconhecida) {
-        let vazia = matches!(modo, Modo::PreviaVazia | Modo::ConfirmarVazia);
+        let vazia = matches!(
+            modo,
+            Modo::LeituraVazia | Modo::PreviaVazia | Modo::ConfirmarVazia
+        );
         comentarios::guardar(
             &mut banco,
             &origem,
@@ -151,12 +156,12 @@ fn estado(modo: Modo) -> (Connection, Instalacao) {
                 visao: Visao::Processo,
                 total_declarado: if vazia {
                     0
-                } else if matches!(modo, Modo::Parcial) {
+                } else if matches!(modo, Modo::Parcial | Modo::ParcialSemItens) {
                     2
                 } else {
                     1
                 },
-                itens: if vazia {
+                itens: if vazia || matches!(modo, Modo::ParcialSemItens) {
                     vec![]
                 } else {
                     vec![Comentario {
@@ -361,10 +366,11 @@ fn verificar_posterior(modo: Modo, posterior: Option<Output>) {
 
 fn verificar(modo: Modo, saida: &Output, eventos: &[String]) {
     let erro_esperado = match modo {
-        Modo::Parcial => Some("Leitura"),
+        Modo::Parcial | Modo::ParcialSemItens => Some("Leitura"),
         Modo::Desconhecida => Some("ComentariosNaoOferecidos"),
         Modo::NaoConfirmado => Some("NaoConfirmado"),
         Modo::Completa
+        | Modo::LeituraVazia
         | Modo::Previa
         | Modo::PreviaVazia
         | Modo::Confirmar
@@ -392,6 +398,11 @@ fn verificar(modo: Modo, saida: &Output, eventos: &[String]) {
             assert_eq!(json["texto"], " Comentário novo ");
             assert_eq!(json["confirmado"], confirmado);
             assert_eq!(json["alterado"], confirmado);
+        } else if matches!(modo, Modo::LeituraVazia) {
+            assert_eq!(json["nup"], NUP);
+            assert_eq!(json["total"], 0);
+            assert_eq!(json["lista_completa"], true);
+            assert_eq!(json["comentarios"], serde_json::json!([]));
         } else {
             assert_eq!(json["nup"], NUP);
             assert_eq!(json["total"], 1);
@@ -442,7 +453,11 @@ fn verificar(modo: Modo, saida: &Output, eventos: &[String]) {
         listagens,
         match modo {
             Modo::Desconhecida => 0,
-            Modo::PreviaVazia | Modo::Completa | Modo::Parcial => 1,
+            Modo::PreviaVazia
+            | Modo::LeituraVazia
+            | Modo::Completa
+            | Modo::Parcial
+            | Modo::ParcialSemItens => 1,
             Modo::Previa => 2,
             Modo::Confirmar | Modo::ConfirmarVazia | Modo::NaoConfirmado => 3,
         },
@@ -486,4 +501,14 @@ fn bdd_257_02_confirmacao_do_primeiro_comentario_em_lista_vazia() {
 #[test]
 fn bdd_257_03_releitura_503_apos_post_nao_repete_escrita() {
     executar(Modo::NaoConfirmado);
+}
+
+#[test]
+fn leitura_de_comentarios_vazios_segue_cadastro_sem_post() {
+    executar(Modo::LeituraVazia);
+}
+
+#[test]
+fn foto_sem_itens_com_total_positivo_nao_e_lista_vazia() {
+    executar(Modo::ParcialSemItens);
 }

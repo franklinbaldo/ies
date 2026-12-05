@@ -1,7 +1,7 @@
 ---
 type: Contract
-title: Prévia experimental de criação de marcador
-description: Observação GET do formulário de criação e da cor publicada, sem submissão
+title: Prévia e confirmação sintética de criação de marcador
+description: Prévia GET sem escrita e confirmação restrita à bancada sei.test
 ---
 
 # `ies marcador criar --nome N --cor C [--descricao D] [--confirmar]` (#880)
@@ -9,7 +9,8 @@ description: Observação GET do formulário de criação e da cor publicada, se
 Fatia experimental da gestão de marcadores da unidade, não de sua aplicação
 ao processo. Usa a sessão já existente sem relogin ou troca de unidade.
 
-- `--confirmar` é recusado antes de abrir arquivos de acesso ou rede.
+## Prévia (sem `--confirmar`)
+
 - Sem confirmação: nome não vazio (limite 50 unidades UTF-16), descrição
   opcional (limite 250, hipótese de comprimento conforme JS publicado),
   rótulo de cor literal oferecido pelo formulário.
@@ -26,6 +27,29 @@ ao processo. Usa a sessão já existente sem relogin ou troca de unidade.
 - JSON: unidade, nome, cor, codigo_cor, descricao, previa=true, criado=false,
   requisicoes=3. Texto humano indica que nada foi criado.
 - Sem POST, payload, escrita, migration ou promessa de aceitação pelo SEI.
+
+## Confirmação exclusivamente sintética (`--confirmar`)
+
+- Lê as referências de sessão e recusa origem diferente de
+  `https://sei.test/sei` antes de qualquer requisição. Referências ausentes
+  ou inválidas são recusadas com contexto `ConfirmacaoIndisponivel`.
+- Exige catálogo anterior integral e unidade coerente. Além dos limites da
+  prévia, recusa nome com controles ou espaços periféricos e descrição com
+  CR ou NUL: não normaliza silenciosamente valores sem releitura literal.
+- Nominal: GET Controle, GET catálogo anterior, GET formulário, um único
+  POST derivado do formulário, GET independente do catálogo posterior e
+  GET do detalhe publicado. Não segue o Location nem repete o POST.
+- O retorno sintético fornece o ID candidato vinculado à inserção. Exige
+  exatamente um ID novo, igual ao retorno, preservação das linhas anteriores
+  na projeção do catálogo e releitura do detalhe vinculado ao ID, com
+  unidade, nome, código literal de cor e descrição conferidos.
+- JSON de sucesso: unidade, id, nome, codigo_cor, descricao, rotulo,
+  criado=true, requisicoes=6. Texto humano confirma o ID e nome somente
+  após as verificações. Falha durante ou após tentativa de POST implica
+  resultado incerto: conferir antes de repetir; não emitir recibo de sucesso
+  nem inferir ausência de escrita. Sem retry automático.
+- A confirmação é contrato da bancada sintética, não demonstra compatibilidade
+  de escrita, wire original, treinamento ou disponibilidade em produção.
 
 ## Evidência
 

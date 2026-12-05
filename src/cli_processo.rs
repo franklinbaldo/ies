@@ -52,7 +52,7 @@ pub(crate) enum ProcessoAcao {
         formato: crate::processo_exportar::Formato,
         #[arg(long)]
         saida: std::path::PathBuf,
-        /// Nº SEI exato, repetível; seleção explícita apenas em ZIP.
+        /// Nº SEI exato, repetível; seleção explícita em PDF ou ZIP.
         #[arg(long, value_name = "DOCUMENTO")]
         documentos: Vec<String>,
     },

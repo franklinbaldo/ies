@@ -216,7 +216,7 @@ fn previa_criar_marcador_le_formulario_sem_post() {
 
 #[test]
 fn previa_criar_marcador_recusa_confirmacao_e_cor_ausente() {
-    // A recusa deve anteceder até a leitura das referências inexistentes.
+    // Referências inexistentes: recusa antes de qualquer requisição.
     let (saida, pedidos) = executar_com_formulario(
         Some("TESTE"),
         "1 registro",
@@ -339,5 +339,5 @@ fn previa_criar_marcador_texto_nao_promete_escrita() {
     assert!(texto.contains("Prévia: criar marcador Novo na unidade TESTE"));
     assert!(texto.contains("cor Preto (código 0)"));
     assert!(texto.contains("Descrição: Conferência"));
-    assert!(texto.contains("Nenhum marcador criado; confirmação indisponível."));
+    assert!(texto.contains("Nenhum marcador criado; confirmação restrita à bancada sintética."));
 }
