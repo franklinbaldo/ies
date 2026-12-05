@@ -21,11 +21,7 @@ pub(super) fn foto(db: &Connection) -> Foto {
             let tabela = format!("\"{}\"", nome.replace('"', "\"\""));
             let consulta = format!("SELECT * FROM {tabela}");
             let stmt = db.prepare(&consulta).unwrap();
-            let colunas = stmt
-                .column_names()
-                .into_iter()
-                .map(str::to_owned)
-                .collect::<Vec<_>>();
+            let colunas = stmt.column_names().map(str::to_owned).collect::<Vec<_>>();
             let ordem = (1..=colunas.len())
                 .map(|i| i.to_string())
                 .collect::<Vec<_>>()
@@ -56,7 +52,7 @@ fn mudar(
     tabela: &str,
     filtros: &[(&str, Sql)],
     campo: &str,
-    anterior: Sql,
+    anterior: &Sql,
     novo: Sql,
 ) {
     let t = f.get_mut(tabela).unwrap();
@@ -71,11 +67,53 @@ fn mudar(
         .iter_mut()
         .filter(|r| pred.iter().all(|(i, v)| &r[*i] == *v));
     let r = alvos.next().expect("alvo semeado");
-    assert_eq!(r[c], anterior);
+    assert_eq!(&r[c], anterior);
     r[c] = novo;
     assert!(alvos.next().is_none());
 }
-pub(super) fn conferir_foto(mut antes: Foto, depois: Foto, delta: i64, caso: Caso) {
+fn retirar_membro(foto_esperada: &mut Foto) {
+    let tabela = foto_esperada.get_mut("sim_bloco_item").unwrap();
+    let indice = |k: &str| tabela.colunas.iter().position(|cenario| cenario == k).unwrap();
+    let (origem, cenario, tipo, numero, documento) = (
+        indice("origem"),
+        indice("cenario"),
+        indice("tipo"),
+        indice("numero"),
+        indice("documento"),
+    );
+    let antes_len = tabela.linhas.len();
+    tabela.linhas.retain(|r| {
+        !(r[origem] == s(ORIGEM)
+            && r[cenario] == s("destino")
+            && r[tipo] == s("assinatura")
+            && r[numero] == s("2195")
+            && r[documento] == s("100002"))
+    });
+    assert_eq!(antes_len - tabela.linhas.len(), 1);
+    let filtros = [
+        ("origem", s(ORIGEM)),
+        ("cenario", s("destino")),
+        ("tipo", s("assinatura")),
+        ("numero", s("2195")),
+    ];
+    mudar(
+        foto_esperada,
+        "sim_bloco_detalhe",
+        &filtros,
+        "total",
+        &Sql::Integer(2),
+        Sql::Integer(1),
+    );
+    mudar(
+        foto_esperada,
+        "sim_bloco_detalhe",
+        &filtros,
+        "fim",
+        &Sql::Integer(2),
+        Sql::Integer(1),
+    );
+}
+pub(super) fn conferir_foto(mut antes: Foto, depois: &Foto, delta: i64, caso: Caso) {
     let mut d = i64::from(caso.efetiva());
     if caso.efetiva() {
         mudar(
@@ -89,7 +127,7 @@ pub(super) fn conferir_foto(mut antes: Foto, depois: Foto, delta: i64, caso: Cas
                 ("numero", s("2195")),
             ],
             "estado",
-            s("Gerado"),
+            &s("Gerado"),
             s("Disponibilizado"),
         );
     }
@@ -99,7 +137,7 @@ pub(super) fn conferir_foto(mut antes: Foto, depois: Foto, delta: i64, caso: Cas
             "controle_resumido",
             &[("origem", s(ORIGEM)), ("cenario", s("destino"))],
             "unidade",
-            s("ORIGEM"),
+            &s("ORIGEM"),
             s("OUTRA"),
         );
         d += 1;
@@ -116,7 +154,7 @@ pub(super) fn conferir_foto(mut antes: Foto, depois: Foto, delta: i64, caso: Cas
                 ("posicao", Sql::Integer(1)),
             ],
             "id",
-            s("007"),
+            &s("007"),
             s("7"),
         );
         d += 1;
@@ -133,54 +171,15 @@ pub(super) fn conferir_foto(mut antes: Foto, depois: Foto, delta: i64, caso: Cas
                 ("documento", s("100001")),
             ],
             "anotacoes",
-            s("Revisão  inicial"),
+            &s("Revisão  inicial"),
             s("Revisão inicial"),
         );
         d += 1;
     }
     if caso == Caso::PerdeMembro {
-        let t = antes.get_mut("sim_bloco_item").unwrap();
-        let i = |k: &str| t.colunas.iter().position(|c| c == k).unwrap();
-        let (o, c, ty, n, doc) = (
-            i("origem"),
-            i("cenario"),
-            i("tipo"),
-            i("numero"),
-            i("documento"),
-        );
-        let antes_len = t.linhas.len();
-        t.linhas.retain(|r| {
-            !(r[o] == s(ORIGEM)
-                && r[c] == s("destino")
-                && r[ty] == s("assinatura")
-                && r[n] == s("2195")
-                && r[doc] == s("100002"))
-        });
-        assert_eq!(antes_len - t.linhas.len(), 1);
-        let filtros = [
-            ("origem", s(ORIGEM)),
-            ("cenario", s("destino")),
-            ("tipo", s("assinatura")),
-            ("numero", s("2195")),
-        ];
-        mudar(
-            &mut antes,
-            "sim_bloco_detalhe",
-            &filtros,
-            "total",
-            Sql::Integer(2),
-            Sql::Integer(1),
-        );
-        mudar(
-            &mut antes,
-            "sim_bloco_detalhe",
-            &filtros,
-            "fim",
-            Sql::Integer(2),
-            Sql::Integer(1),
-        );
+        retirar_membro(&mut antes);
         d += 2;
     }
     assert_eq!(delta, d, "{caso:?}: total_changes");
-    assert_eq!(antes, depois, "{caso:?}: foto SQL integral independente");
+    assert_eq!(&antes, depois, "{caso:?}: foto SQL integral independente");
 }

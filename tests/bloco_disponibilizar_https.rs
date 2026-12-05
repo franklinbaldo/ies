@@ -1,6 +1,4 @@
-//! R456 / #876: candidato privado, depende da fatia R452-R455.
-//! Copiar para tests/bloco_disponibilizar_https.rs após reancoragem.
-//! Não compilado, não replay PEN3. Reancorado em d0a3a0ed2894e8abe682c632eb1f89abd13a4030.
+//! Testes HTTPS sintéticos de disponibilização de bloco de assinatura (#876).
 #![cfg(unix)]
 use native_tls::TlsAcceptor;
 use rusqlite::Connection;
@@ -295,7 +293,7 @@ fn servir(escuta: &TcpListener, parar: &AtomicBool, tls: &TlsAcceptor, caso: Cas
             canal.flush().unwrap();
         }
     }
-    conferir_foto(antes, foto(&db), total(&db) - inicio, caso);
+    conferir_foto(antes, &foto(&db), total(&db) - inicio, caso);
     eventos
 }
 fn conferir(caso: Caso, eventos: &[String], saida: &std::process::Output) {
@@ -312,7 +310,7 @@ fn conferir(caso: Caso, eventos: &[String], saida: &std::process::Output) {
         | Caso::OrigemTreinamentoPrevia
         | Caso::OrigemTreinamentoConfirmar => esperado.clear(),
         Caso::ListaAdulteradaPrevia | Caso::ListaAdulteradaConfirmar | Caso::AmbiguidadeLexical => {
-            esperado.truncate(2)
+            esperado.truncate(2);
         }
         Caso::Previa => {}
         Caso::PerdeResposta | Caso::TrocaUnidade => esperado.push(POST),
@@ -339,7 +337,7 @@ fn conferir(caso: Caso, eventos: &[String], saida: &std::process::Output) {
     } else {
         assert_eq!(saida.status.code(), Some(1), "{caso:?}");
         assert_eq!(saida.stdout, b"");
-        assert!(!saida.stderr.is_empty());
+        assert_ne!(saida.stderr, [] as [u8; 0]);
         let stderr = String::from_utf8_lossy(&saida.stderr);
         let houve_post = eventos.iter().any(|evento| evento == POST);
         assert_eq!(
