@@ -33,6 +33,9 @@ pub(crate) fn json_da_busca(termo: &str, busca: &BuscaRealizada) -> Value {
         "origem": "web",
         "requisicoes": busca.requisicoes,
     });
+    if let Some((id, rotulo)) = &busca.contato_resolvido {
+        valor["interessado"] = json!({"id": id, "rotulo": rotulo, "papel": "interessado"});
+    }
     let extra = match &busca.resposta {
         // O 302 só traz o identificador interno: nenhum número é inventado.
         RespostaDaPesquisa::ProcessoUnico { id } => json!({
@@ -87,7 +90,13 @@ fn humano(termo: &str, busca: &BuscaRealizada) -> String {
             "nenhum resultado para esta conta e unidade (não prova inexistência)".to_owned()
         }
     };
-    let consulta = if termo.is_empty() {
+    let consulta = if let Some((_, rotulo)) = &busca.contato_resolvido {
+        if termo.is_empty() {
+            format!("por interessado {rotulo:?}")
+        } else {
+            format!("de {termo:?} por interessado {rotulo:?}")
+        }
+    } else if termo.is_empty() {
         "por filtros".to_owned()
     } else {
         format!("de {termo:?}")
@@ -179,6 +188,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
         tipo,
         descricao,
         observacao,
+        interessado,
         assunto,
         de,
         ate,
@@ -195,6 +205,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
             tipo: tipo.as_deref(),
             descricao: descricao.as_deref(),
             observacao: observacao.as_deref(),
+            contato_pedido: interessado.as_deref(),
             assunto: assunto.as_deref(),
             de: *de,
             ate: *ate,

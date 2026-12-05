@@ -130,6 +130,7 @@ fn responder_coorte_documental(
                     &html,
                     None,
                     &[],
+                    ("", ""),
                 )),
                 Err(estado) => Resposta::nova(estado),
             }
@@ -145,6 +146,7 @@ fn responder_coorte_documental(
                     "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
                     None,
                     &[],
+                    ("", ""),
                 ))
             }
             None if q.is_empty() => documento_exato(banco, instalacao, cenario, termo),
