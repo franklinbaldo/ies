@@ -32,7 +32,7 @@ use falha_cli::falha;
 
 #[path = "aies_processo_enviar_cli/infra.rs"]
 mod infra;
-use infra::{aceitar, cabecalho, identidade, pedido, preparar_banco};
+use infra::{aceitar, cabecalho, identidade, pedido, preparar_banco, selecionar_unidade_destino};
 
 struct Pasta(PathBuf);
 impl Pasta {
@@ -137,25 +137,6 @@ impl BancadaCli<'_> {
     }
 }
 
-/// A troca é disparada antes da segunda CLI, mantendo o mesmo SQLite.
-fn selecionar_unidade_destino(banco: &mut Connection, instalacao: &Instalacao, unidade: &str) {
-    let intermediario = processos::ler(banco, instalacao, CENARIO, "10")
-        .unwrap()
-        .unwrap();
-    assert_eq!(intermediario.aberto_em, ["DESTINO"]);
-    banco_cassettes::guardar(
-        banco,
-        CENARIO,
-        &ControleResumido {
-            instalacao: instalacao.clone(),
-            unidade: UnidadeExibida::nova(unidade).unwrap(),
-            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
-            gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
-        },
-    )
-    .unwrap();
-}
-
 /// O anti-IES recebe todos os pedidos e mantém o mesmo SQLite entre CLIs.
 fn atender_simulador(
     escuta: &TcpListener,
@@ -164,8 +145,12 @@ fn atender_simulador(
     recusar_destino: &AtomicBool,
     anotacao: Option<&'static str>,
     trocar_apos_primeiro: Option<&'static str>,
+    ensaiar_reabertura: bool,
 ) -> ProcessoSimulado {
     let (mut banco, instalacao) = preparar_banco(anotacao);
+    if ensaiar_reabertura {
+        reabrir::preparar(&mut banco, &instalacao);
+    }
     let antes = processos::ler(&banco, &instalacao, CENARIO, "10")
         .unwrap()
         .unwrap();
@@ -188,6 +173,9 @@ fn atender_simulador(
             processos::guardar(&mut banco, &instalacao, CENARIO, &processo).unwrap();
         }
         atender_http(&mut tcp, Some((&banco, &instalacao, CENARIO))).unwrap();
+    }
+    if ensaiar_reabertura {
+        reabrir::conferir_atribuicao(&banco, &instalacao);
     }
     processos::ler(&banco, &instalacao, CENARIO, "10")
         .unwrap()
@@ -261,6 +249,7 @@ fn executar_com_troca_de_unidade(
     let trocar_sim = Arc::clone(&trocar);
     let recusar_destino = Arc::new(AtomicBool::new(false));
     let recusar_no_simulador = Arc::clone(&recusar_destino);
+    let ensaiar_reabertura = comandos.iter().any(|args| args.contains(&"reabrir"));
     let simulador = thread::spawn(move || {
         atender_simulador(
             &escuta,
@@ -269,6 +258,7 @@ fn executar_com_troca_de_unidade(
             &recusar_no_simulador,
             anotacao,
             trocar_apos_primeiro,
+            ensaiar_reabertura,
         )
     });
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -463,3 +453,6 @@ mod grupo;
 
 #[path = "aies_processo_enviar_cli/concluir.rs"]
 mod concluir;
+
+#[path = "aies_processo_enviar_cli/reabrir.rs"]
+mod reabrir;
