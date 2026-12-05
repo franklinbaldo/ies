@@ -359,7 +359,10 @@ fn executar_alteracao(caso: CasoAlteracao) {
         "GET marcador_listar",
         "GET marcador_alterar",
     ];
-    let alterado = matches!(caso, CasoAlteracao::Nominal | CasoAlteracao::LimparDescricao);
+    let alterado = matches!(
+        caso,
+        CasoAlteracao::Nominal | CasoAlteracao::LimparDescricao
+    );
     if caso == CasoAlteracao::TrocaUnidade {
         assert_eq!(saida.status.code(), Some(1), "{saida:?} {pedidos:?}");
         assert_eq!(saida.stdout, b"");
@@ -372,17 +375,41 @@ fn executar_alteracao(caso: CasoAlteracao) {
         assert_eq!(json["previa"], caso == CasoAlteracao::Previa);
         assert_eq!(pedidos, nominal[..if alterado { 6 } else { 3 }]);
         assert_eq!(json["requisicoes"], if alterado { 6 } else { 3 });
-        assert_eq!(json["descricao"], if caso == CasoAlteracao::LimparDescricao { "" } else { "Original" });
+        assert_eq!(
+            json["descricao"],
+            if caso == CasoAlteracao::LimparDescricao {
+                ""
+            } else {
+                "Original"
+            }
+        );
     }
     let (nome, codigo, descricao) = match caso {
         CasoAlteracao::Nominal => ("Editado", "1", "Original"),
         CasoAlteracao::LimparDescricao => ("Anterior", "0", ""),
         _ => ("Anterior", "0", "Original"),
     };
-    assert_eq!(linhas, vec![
-        (501, "TESTE".into(), nome.into(), codigo.into(), descricao.into(), true),
-        (502, "OUTRA".into(), "Sentinela".into(), "0".into(), "Original".into(), false),
-    ]);
+    assert_eq!(
+        linhas,
+        vec![
+            (
+                501,
+                "TESTE".into(),
+                nome.into(),
+                codigo.into(),
+                descricao.into(),
+                true
+            ),
+            (
+                502,
+                "OUTRA".into(),
+                "Sentinela".into(),
+                "0".into(),
+                "Original".into(),
+                false
+            ),
+        ]
+    );
     assert_eq!(seq, 502);
 }
 

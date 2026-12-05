@@ -95,7 +95,13 @@ pub fn criar(
     codigo: &str,
     descricao: &str,
 ) -> Result<i64, Erro> {
-    if !escopo_valido(e) || !campos_validos(Campos { nome, codigo, descricao }) {
+    if !escopo_valido(e)
+        || !campos_validos(Campos {
+            nome,
+            codigo,
+            descricao,
+        })
+    {
         return Err(Erro::Invalido);
     }
     let tx = Transaction::new_unchecked(b, TransactionBehavior::Immediate)?;
@@ -220,8 +226,16 @@ mod tests {
                 ativo: true
             }]
         );
-        let anterior = Campos { nome: "Á&B", codigo: "0", descricao: "\nx+y" };
-        let novo = Campos { nome: "Editado", codigo: "0", descricao: "" };
+        let anterior = Campos {
+            nome: "Á&B",
+            codigo: "0",
+            descricao: "\nx+y",
+        };
+        let novo = Campos {
+            nome: "Editado",
+            codigo: "0",
+            descricao: "",
+        };
         assert_eq!(alterar(&b, e, id, anterior, novo).unwrap(), id);
         assert!(alterar(&b, e, id, anterior, novo).is_err());
         assert!(alterar(&b, e, id, novo, novo).is_err());

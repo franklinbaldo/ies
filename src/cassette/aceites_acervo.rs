@@ -157,7 +157,7 @@ const FORA_DAS_ESCRITAS: &[&str] = &[
     "documento_alterar",
     // Lupa de unidades: só um passo de navegação até a lista.
     "grupo_unidade_cadastrar",
-     // Prévia de destino de bloco: só lê o cadastro, sem POST de alteração.
+    // Prévia de destino de bloco: só lê o cadastro, sem POST de alteração.
     "bloco_assinatura_alterar",
 ];
 

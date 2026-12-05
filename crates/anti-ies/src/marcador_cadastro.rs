@@ -103,8 +103,12 @@ fn formulario(unidade: &str, cores: &[(String, String)], item: Option<&Item>) ->
             ("hdnIconeAnterior", codigo),
             ("hdnDescricaoAnterior", descricao),
         ] {
-            write!(html, "<input type='hidden' name='{campo}' value='{}'>", escapar(valor))
-                .expect("String");
+            write!(
+                html,
+                "<input type='hidden' name='{campo}' value='{}'>",
+                escapar(valor)
+            )
+            .expect("String");
         }
     }
     html.push_str("</form></body></html>");
@@ -162,19 +166,39 @@ fn alterar(b: &Connection, e: Escopo<'_>, alvo: &str, corpo: &str) -> Resposta {
         return invalida();
     };
     let ler = |n| campo_unico(&p, n).and_then(decodificar_formulario);
-    let (Some(nome), Some(cor), Some(desc), Some(botao), Some(ant_nome),
-        Some(ant_cor), Some(ant_desc)) = (
-        ler("txtNome"), ler("hdnStaIcone"), ler("txaDescricao"),
-        ler("sbmAlterarMarcador"), ler("hdnNomeAnterior"),
-        ler("hdnIconeAnterior"), ler("hdnDescricaoAnterior"),
-    ) else {
+    let (
+        Some(nome),
+        Some(cor),
+        Some(desc),
+        Some(botao),
+        Some(ant_nome),
+        Some(ant_cor),
+        Some(ant_desc),
+    ) = (
+        ler("txtNome"),
+        ler("hdnStaIcone"),
+        ler("txaDescricao"),
+        ler("sbmAlterarMarcador"),
+        ler("hdnNomeAnterior"),
+        ler("hdnIconeAnterior"),
+        ler("hdnDescricaoAnterior"),
+    )
+    else {
         return invalida();
     };
     if botao != "Salvar" {
         return invalida();
     }
-    let antes = cadastro::Campos { nome: &ant_nome, codigo: &ant_cor, descricao: &ant_desc };
-    let depois = cadastro::Campos { nome: &nome, codigo: &cor, descricao: &desc };
+    let antes = cadastro::Campos {
+        nome: &ant_nome,
+        codigo: &ant_cor,
+        descricao: &ant_desc,
+    };
+    let depois = cadastro::Campos {
+        nome: &nome,
+        codigo: &cor,
+        descricao: &desc,
+    };
     match cadastro::alterar(b, e, id, antes, depois) {
         Ok(id) => Resposta::redirecionar(format!(
             "controlador.php?acao=marcador_alterar&id_marcador={id}&infra_hash={INFRA_HASH}"
