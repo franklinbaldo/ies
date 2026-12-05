@@ -52,19 +52,28 @@ demonstram paridade do POST real.
 
 No anti-IES, a migração 0047 distingue as coortes por protocolo e `q`,
 conservando os registros legados com `q` vazio. O perfil textual sintético
-representado é `q` não vazio, protocolo vazio, documentos gerados e
+representado é `q` não vazio, com ou sem protocolo, documentos gerados e
 recebidos e sem filtros adicionais. Uma página registrada nessa coorte
 pode retornar suas identidades e faixa; zero explicitamente registrado
 retorna `sem_resultado`. Coorte ou página desconhecida retorna 503, sem
 inferir ausência nem reutilizar observações de protocolo ou de outro texto.
-A combinação de texto com protocolo ou filtros adicionais não está
-representada por esse perfil.
+A combinação de texto com protocolo usa a mesma chave literal
+`(termo, q)` da migração 0047: só observações dessa combinação
+são usadas, sem fallback para número exato. Texto com série, período
+ou outros filtros adicionais continua sem representação nesse perfil.
+A extensão combinada tem E2E sintético próprio; não é replay do POST
+original nem validação live.
 
 O candidato inclui E2E sintético da CLI real com HTTPS, anti-IES e SQLite,
 com oráculo independente dos campos enviados e do deslocamento de página,
 textos distintos de mesmo total, zero explícito e observações ausentes.
-A execução oficial desses testes no candidato ainda não foi comprovada;
-replay dos bytes do POST original e validação live textual: NOT_RUN.
+A [CI oficial 47511331919](https://github.com/franklinbaldo/ies/actions/runs/47511331919)
+no HEAD `f3d0fd60e8fec6eaece9c8cea05975739a50b77c` passou (7/7 jobs,
+três testes nominais documentais); a [PR #949](https://github.com/franklinbaldo/ies/pull/949)
+foi integrada em `687e146446896a8df71eefe41dc8828f0d1bfcf1` e a CI rápida
+pós-merge passou. A base avançou materialmente antes da integração; a
+validação oficial combinada da nova main é separada. Replay dos bytes do
+POST original e validação live textual: NOT_RUN.
 
 ## Fluxo e orçamento
 
