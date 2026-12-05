@@ -357,7 +357,9 @@ pub(super) fn pares_de_alteracao(
             .unico(select)?
             .elementos("option")
             .map(|no| (no.atributo("value").unwrap_or_default(), no.texto()))
-            .filter(|(id, _)| select != "selInteressadosProcedimento" || Some(*id) != retirar_interessado)
+            .filter(|(id, _)| {
+                select != "selInteressadosProcedimento" || Some(*id) != retirar_interessado
+            })
             .collect();
         pares.push((
             oculto,

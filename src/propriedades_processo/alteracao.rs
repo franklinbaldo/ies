@@ -229,30 +229,31 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
-    let (campo, pedida, chave_anterior, chave_pedida, rotulo) = match (especificacao, observacao, retirar_interessado) {
-        (Some(texto), None, None) => (
-            Campo::Especificacao,
-            texto.clone(),
-            "especificacao_anterior",
-            "especificacao_pedida",
-            "especificação",
-        ),
-        (None, Some(texto), None) => (
-            Campo::Observacao,
-            normalizar_quebras(texto),
-            "observacao_anterior",
-            "observacao_pedida",
-            "observação",
-        ),
-        (None, None, Some(id)) => (
-            Campo::RetirarInteressado,
-            id.clone(),
-            "interessado_anterior",
-            "interessado_id",
-            "retirada de interessado",
-        ),
-        _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
-    };
+    let (campo, pedida, chave_anterior, chave_pedida, rotulo) =
+        match (especificacao, observacao, retirar_interessado) {
+            (Some(texto), None, None) => (
+                Campo::Especificacao,
+                texto.clone(),
+                "especificacao_anterior",
+                "especificacao_pedida",
+                "especificação",
+            ),
+            (None, Some(texto), None) => (
+                Campo::Observacao,
+                normalizar_quebras(texto),
+                "observacao_anterior",
+                "observacao_pedida",
+                "observação",
+            ),
+            (None, None, Some(id)) => (
+                Campo::RetirarInteressado,
+                id.clone(),
+                "interessado_anterior",
+                "interessado_id",
+                "retirada de interessado",
+            ),
+            _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
+        };
     Some(crate::processo_concluir_cli::com_sessao(
         cli,
         |sessao, indice| {
@@ -283,7 +284,10 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 println!("{valor}");
             } else if matches!(campo, Campo::RetirarInteressado) {
                 if previa.alterado {
-                    println!("Processo {}: interessado retirado e relido.", numero.as_str());
+                    println!(
+                        "Processo {}: interessado retirado e relido.",
+                        numero.as_str()
+                    );
                 } else if necessaria {
                     println!("Prévia: retirar interessado {pedida:?}. Nenhuma escrita.");
                 } else {

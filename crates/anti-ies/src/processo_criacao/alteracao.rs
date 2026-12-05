@@ -124,9 +124,14 @@ fn retirar_interessado(
     pedido: &str,
 ) -> Resposta {
     let mut candidatos = criado.interessados.iter().filter(|alvo| {
-        criado.interessados.iter().filter(|i| i.id != alvo.id)
+        criado
+            .interessados
+            .iter()
+            .filter(|i| i.id != alvo.id)
             .map(|i| format!("{}±{}", i.id, i.nome))
-            .collect::<Vec<_>>().join("¥") == pedido
+            .collect::<Vec<_>>()
+            .join("¥")
+            == pedido
     });
     let Some(alvo) = candidatos.next() else {
         return Resposta::nova(Estado::RequisicaoInvalida);
@@ -134,15 +139,23 @@ fn retirar_interessado(
     if candidatos.any(|outro| outro.id != alvo.id) {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
-    let quantidade = criado.interessados.iter().filter(|i| i.id == alvo.id).count();
+    let quantidade = criado
+        .interessados
+        .iter()
+        .filter(|i| i.id == alvo.id)
+        .count();
     match banco.execute(
         "DELETE FROM processo_criado_interessado WHERE id_interessado=?1
          AND id_processo IN (SELECT id FROM processo_criado
              WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4 AND nivel=0
                AND especificacao=?5 AND observacoes=?6)",
         rusqlite::params![
-            alvo.id, instalacao.url_base(), cenario, criado.id_procedimento,
-            criado.especificacao, criado.observacoes
+            alvo.id,
+            instalacao.url_base(),
+            cenario,
+            criado.id_procedimento,
+            criado.especificacao,
+            criado.observacoes
         ],
     ) {
         Ok(n) if n == quantidade => Resposta::redirecionar(format!(
