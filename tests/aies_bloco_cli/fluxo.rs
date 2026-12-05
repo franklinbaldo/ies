@@ -15,6 +15,8 @@ pub(super) enum Cenario {
     Previa,
     Confirmar,
     RecusarParcial,
+    DevolverPrevia,
+    DevolverGerado,
 }
 
 impl Cenario {
@@ -80,6 +82,15 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
         )
         .unwrap();
         registrar_blocos(&mut banco, &instalacao, interno, detalhe, completa);
+        if matches!(cenario, Cenario::DevolverPrevia) {
+            assert_eq!(
+                banco.execute(
+                    "UPDATE sim_bloco_linha SET estado='Recebido' WHERE origem=?1 AND cenario=?2 AND tipo='assinatura' AND numero='2195'",
+                    rusqlite::params![ORIGEM, CENARIO],
+                ).unwrap(),
+                1
+            );
+        }
         let antes = banco.total_changes();
         for _ in 0..esperados {
             let mut fluxo = aceitar(&servidor);
@@ -87,7 +98,7 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
         }
         if gravar {
             criar::conferir_sqlite(&banco);
-        } else if previa {
+        } else if previa || matches!(cenario, Cenario::DevolverPrevia | Cenario::DevolverGerado) {
             assert_eq!(banco.total_changes(), antes);
         }
     });
@@ -96,7 +107,11 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
     let porta = proxy.local_addr().unwrap().port();
     let tunel = iniciar_tunel(proxy, identidade, endereco, esperados);
 
-    let mut argumentos = argumentos(interno, cenario.numero(), previa);
+    let mut argumentos = if matches!(cenario, Cenario::DevolverPrevia | Cenario::DevolverGerado) {
+        vec!["--json", "--unidade", "TESTE", "bloco", "devolver", "2195"]
+    } else {
+        argumentos(interno, cenario.numero(), previa)
+    };
     if !json {
         argumentos.retain(|arg| *arg != "--json");
     }

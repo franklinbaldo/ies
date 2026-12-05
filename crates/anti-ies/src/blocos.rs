@@ -60,6 +60,7 @@ fn html(
     observadas: &[usize],
     alteraveis: &[String],
     disponiveis: &[String],
+    sintetico: bool,
 ) -> String {
     let mut saida = format!(
         "<html><body><form id='frmBlocoLista' method='post' action='controlador.php?acao={}&amp;infra_hash={HASH}'>",
@@ -133,7 +134,17 @@ fn html(
         let disponibilizar = if disponiveis.contains(&linha.numero) {
             format!("<a href='controlador.php?acao={}&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Disponibilizar</a>", crate::bloco_disponibilizar_sintetico::ACAO)
         } else { String::new() };
-        write!(saida, "<tr><td><input type='checkbox'>{alterar}{disponibilizar}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td><td>{}</td><td>{}</td></tr>",
+        let devolver = if sintetico
+            && pagina.tipo == Tipo::Assinatura
+            && linha.estado == "Recebido"
+            && !linha.numero.is_empty()
+            && linha.numero.bytes().all(|b| b.is_ascii_digit())
+        {
+            format!("<a onclick=\"acaoRetornarBloco('{numero}');\">Devolver</a>")
+        } else {
+            String::new()
+        };
+        write!(saida, "<tr><td><input type='checkbox'>{alterar}{disponibilizar}{devolver}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td><td>{}</td><td>{}</td></tr>",
             escapar(&linha.estado), escapar(&linha.descricao)).expect("String");
     }
     saida.push_str("</table></form></body></html>");
@@ -205,7 +216,14 @@ pub(crate) fn responder(
                     }
                 }
             }
-            let corpo = html(&pagina, numero_pagina, &observadas, &alteraveis, &disponiveis);
+            let corpo = html(
+                &pagina,
+                numero_pagina,
+                &observadas,
+                &alteraveis,
+                &disponiveis,
+                instalacao.url_base() == "https://sei.test/sei",
+            );
             if tx.commit().is_err() { return Resposta::nova(Estado::DadosInsuficientes); }
             Resposta::html(corpo)
         }

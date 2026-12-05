@@ -63,6 +63,8 @@ legado do Todos faz parte do contrato público por pressuposição.
   [proposta e limites](../docs/proposta-bloco-destino-876.md), #876).
 - `ies [--unidade ORIGEM] bloco disponibilizar BLOCO [--confirmar]`
   (prévia e confirmação exclusivamente sintéticas; [contrato](cli/bloco-disponibilizar.md), #876).
+- `ies [--unidade RECEPTORA] bloco devolver BLOCO`
+  (prévia exclusivamente sintética; [contrato](cli/bloco-devolver.md), #876).
 - `ies bloco incluir BLOCO --processo NUP | --documento DOC [--confirmar]`
   (contrato unificado de inclusão em bloco interno/reunião ou assinatura,
   [bloco.incluir](cli/bloco-incluir.md), #381 e #343; ainda não implementado).
