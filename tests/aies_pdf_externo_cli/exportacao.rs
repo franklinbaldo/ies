@@ -417,3 +417,6 @@ pub(super) fn semear_interno(banco: &rusqlite::Connection, origem: &iesei::insta
 
 #[path = "exportacao/completude.rs"]
 mod completude;
+
+#[path = "exportacao/pdf_seletivo.rs"]
+mod pdf_seletivo;

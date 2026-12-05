@@ -1,5 +1,5 @@
 //! Hipótese de exportação sobre PDFs externos cadastrados no SQLite (#889).
-//! PDF de anexo único preserva bytes; ZIP admite seleção de anexos,
+//! PDF de um anexo selecionado preserva bytes; ZIP admite seleção de anexos,
 //! inclusive em árvore mista, sem oferecer exportação integral incompleta.
 //! Não simula composição PDF, documentos internos nem geração assíncrona.
 use crate::{Estado, Resposta, parametro_unico};
@@ -16,10 +16,10 @@ fn url(acao: &str, id: &str) -> String {
     )
 }
 
-pub(crate) fn links_da_barra(id: &str, anexo_unico: bool) -> String {
+pub(crate) fn links_da_barra(id: &str, pdf_oferecido: bool) -> String {
     let zip = crate::escapar(&url("procedimento_gerar_zip", id));
     let mut links = format!(r#"<a href="{zip}">Gerar ZIP do processo</a>"#);
-    if anexo_unico {
+    if pdf_oferecido {
         let pdf = crate::escapar(&url("procedimento_gerar_pdf", id));
         let _ = write!(links, r#"<a href="{pdf}">Gerar PDF do processo</a>"#);
     }
@@ -101,7 +101,7 @@ fn gerar(
                 return Resposta::nova(Estado::NaoImplementado);
             }
         }
-        Some("A") if formato == "zip" && pares.len() == 3 => {
+        Some("A") if pares.len() == 3 => {
             let Some(valor) = campo("hdnDocumentosApenas")
                 .and_then(crate::processo_envio::decodificar_formulario)
             else {
@@ -121,6 +121,9 @@ fn gerar(
                     return Resposta::nova(Estado::RequisicaoInvalida);
                 }
                 ids.push(id);
+            }
+            if formato == "pdf" && ids.len() != 1 {
+                return Resposta::nova(Estado::NaoImplementado);
             }
             let _ = write!(download, "&documentos={}", ids.join(","));
         }
@@ -198,9 +201,10 @@ pub(crate) fn responder(
         },
         _ => return Resposta::nova(Estado::MetodoNaoPermitido),
     };
-    if formato == "pdf" && (!integral || docs.len() != 1) {
+    if formato == "pdf" && !integral {
         return Resposta::nova(Estado::NaoImplementado);
     }
+    let integral = integral && (formato != "pdf" || docs.len() == 1);
     match (acao, metodo) {
         (Some(gerar @ ("procedimento_gerar_zip" | "procedimento_gerar_pdf")), "GET") => {
             let action = crate::escapar(&url(gerar, id));
@@ -214,13 +218,9 @@ pub(crate) fn responder(
             } else {
                 ""
             };
-            let selecao = if formato == "zip" {
-                r#"<input type="radio" name="rdoTipo" value="A">
+            let selecao = r#"<input type="radio" name="rdoTipo" value="A">
 <input type="hidden" name="hdnDocumentosApenas" value="">
-<select name="selDocumentosApenas" multiple></select>"#
-            } else {
-                ""
-            };
+<select name="selDocumentosApenas" multiple></select>"#;
             Resposta::html(format!(
                 r#"<html><body><form id="{form}" method="post" action="{action}">
 {total}
@@ -233,6 +233,10 @@ pub(crate) fn responder(
             gerar(corpo, formato, id, &docs, integral)
         }
         (Some("exibir_arquivo"), "GET") if formato == "pdf" => {
+            let docs = match selecionar_documentos(alvo, docs, integral) {
+                Ok(docs) => docs,
+                Err(estado) => return Resposta::nova(estado),
+            };
             let [doc] = docs.as_slice() else {
                 return Resposta::nova(Estado::NaoImplementado);
             };
