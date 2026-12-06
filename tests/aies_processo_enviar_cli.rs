@@ -164,8 +164,12 @@ fn atender_simulador(
     recusar_destino: &AtomicBool,
     anotacao: Option<&'static str>,
     trocar_apos_primeiro: Option<&'static str>,
+    ensaiar_reabertura: bool,
 ) -> ProcessoSimulado {
     let (mut banco, instalacao) = preparar_banco(anotacao);
+    if ensaiar_reabertura {
+        reabrir::preparar(&mut banco, &instalacao);
+    }
     let antes = processos::ler(&banco, &instalacao, CENARIO, "10")
         .unwrap()
         .unwrap();
@@ -188,6 +192,9 @@ fn atender_simulador(
             processos::guardar(&mut banco, &instalacao, CENARIO, &processo).unwrap();
         }
         atender_http(&mut tcp, Some((&banco, &instalacao, CENARIO))).unwrap();
+    }
+    if ensaiar_reabertura {
+        reabrir::conferir_atribuicao(&banco, &instalacao);
     }
     processos::ler(&banco, &instalacao, CENARIO, "10")
         .unwrap()
@@ -261,6 +268,7 @@ fn executar_com_troca_de_unidade(
     let trocar_sim = Arc::clone(&trocar);
     let recusar_destino = Arc::new(AtomicBool::new(false));
     let recusar_no_simulador = Arc::clone(&recusar_destino);
+    let ensaiar_reabertura = comandos.iter().any(|args| args.contains(&"reabrir"));
     let simulador = thread::spawn(move || {
         atender_simulador(
             &escuta,
@@ -269,6 +277,7 @@ fn executar_com_troca_de_unidade(
             &recusar_no_simulador,
             anotacao,
             trocar_apos_primeiro,
+            ensaiar_reabertura,
         )
     });
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -320,7 +329,6 @@ fn executar_com_troca_de_unidade(
             capturada.lock().unwrap().push(format!("{metodo} {acao}"));
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
-            resposta.clear();
         }
     });
     let cli = BancadaCli {
@@ -463,3 +471,6 @@ mod grupo;
 
 #[path = "aies_processo_enviar_cli/concluir.rs"]
 mod concluir;
+
+#[path = "aies_processo_enviar_cli/reabrir.rs"]
+mod reabrir;

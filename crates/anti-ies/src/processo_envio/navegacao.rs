@@ -297,6 +297,11 @@ fn arvore_do_processo(
         )
         .expect("formatação String");
     }
+    if iesei::conclusoes::pode_reabrir(banco, instalacao, cenario, id, unidade_atual)
+        .map_err(|_| Estado::DadosInsuficientes)?
+    {
+        acoes.push_str(r##"<a href="#" onclick="reabrirProcesso();">Reabrir Processo</a>"##);
+    }
     let barra = literal_js(&acoes);
     let link_historico = link_consulta_historico(id, historico_observado);
     Ok(format!(
