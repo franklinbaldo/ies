@@ -89,6 +89,7 @@ struct LinksDaLinha {
     detalhe: String,
     alteracao: Vec<String>,
     disponibilizacao: Vec<String>,
+    cancelamento_disponibilizacao: Vec<String>,
 }
 impl ListaComLinks {
     fn links_do_bloco(&self, numero: &str) -> Result<&LinksDaLinha, ErroBloco> {
@@ -125,6 +126,39 @@ impl ListaComLinks {
                 url_da_tela,
                 href,
                 AcaoDoSei::BlocoAssinaturaDisponibilizarSintetico,
+                Some(numero),
+            ),
+            _ => Err(ErroBloco::LinksDeBlocosRepetidos),
+        }
+    }
+
+    pub(crate) fn sem_acao_cancelar_disponibilizacao(
+        &self,
+        numero: &str,
+    ) -> Result<bool, ErroBloco> {
+        Ok(self
+            .links_do_bloco(numero)?
+            .cancelamento_disponibilizacao
+            .is_empty())
+    }
+
+    pub(crate) fn url_de_cancelamento_disponibilizacao(
+        &self,
+        instalacao: &Instalacao,
+        url_da_tela: &str,
+        numero: &str,
+    ) -> Result<String, ErroBloco> {
+        match self
+            .links_do_bloco(numero)?
+            .cancelamento_disponibilizacao
+            .as_slice()
+        {
+            [] => Err(ErroBloco::LinkDeBlocosAusente),
+            [href] => resolver_link(
+                instalacao,
+                url_da_tela,
+                href,
+                AcaoDoSei::BlocoAssinaturaCancelarDisponibilizacaoSintetico,
                 Some(numero),
             ),
             _ => Err(ErroBloco::LinksDeBlocosRepetidos),
@@ -278,10 +312,22 @@ fn ler_linhas(
             .filter(|href| menciona_acao(href, AcaoDoSei::BlocoAssinaturaDisponibilizarSintetico))
             .map(str::to_owned)
             .collect();
+        let cancelamento_disponibilizacao = no
+            .elementos("a")
+            .filter_map(|a| a.atributo("href"))
+            .filter(|href| {
+                menciona_acao(
+                    href,
+                    AcaoDoSei::BlocoAssinaturaCancelarDisponibilizacaoSintetico,
+                )
+            })
+            .map(str::to_owned)
+            .collect();
         links.push(LinksDaLinha {
             detalhe: href,
             alteracao,
             disponibilizacao,
+            cancelamento_disponibilizacao,
         });
         itens.push(BlocoLido {
             numero,

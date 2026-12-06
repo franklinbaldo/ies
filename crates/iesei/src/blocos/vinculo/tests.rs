@@ -139,6 +139,122 @@ fn distribui_e_devolve_individualmente_ate_ultimo_destino() {
 }
 
 #[test]
+fn cancelar_recolhe_receptores_e_permite_redistribuir() {
+    let (db, origem) = banco();
+    let original = ler(&db, &origem, "g", TIPO).unwrap();
+    let detalhe = bloco_detalhe::ler(&db, &origem, "g", TIPO, "007").unwrap();
+    let vizinho = ler(&db, &origem, "vizinho", TIPO).unwrap();
+    assert!(!bloco_disponibilizar_sintetico::cancelar(&db, &origem, "g", "007").unwrap());
+    assert!(bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
+    assert!(!bloco_disponibilizar_sintetico::cancelar(&db, &origem, "a", "007").unwrap());
+    assert!(!bloco_disponibilizar_sintetico::cancelar(&db, &origem, "g", "7").unwrap());
+    assert!(bloco_disponibilizar_sintetico::cancelar(&db, &origem, "g", "007").unwrap());
+    assert_eq!(ler(&db, &origem, "g", TIPO).unwrap(), original);
+    assert_eq!(ler(&db, &origem, "vizinho", TIPO).unwrap(), vizinho);
+    assert_eq!(
+        bloco_detalhe::ler(&db, &origem, "g", TIPO, "007").unwrap(),
+        detalhe
+    );
+    for receptor in ["a", "b"] {
+        assert_eq!(estado(&db, &origem, receptor), None);
+        assert_eq!(
+            bloco_detalhe::ler(&db, &origem, receptor, TIPO, "007").unwrap(),
+            None
+        );
+    }
+    assert!(!bloco_disponibilizar_sintetico::cancelar(&db, &origem, "g", "007").unwrap());
+    assert!(bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
+    for receptor in ["a", "b"] {
+        assert_eq!(estado(&db, &origem, receptor).as_deref(), Some("Recebido"));
+        assert_eq!(
+            bloco_detalhe::ler(&db, &origem, receptor, TIPO, "007").unwrap(),
+            detalhe
+        );
+    }
+}
+
+#[test]
+fn cancelar_recusa_descricao_receptora_divergente_sem_alterar_estado() {
+    for receptor in ["a", "b"] {
+        let (db, origem) = banco();
+        assert!(bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
+        let oferta = || {
+            let tx = db.unchecked_transaction().unwrap();
+            let resultado =
+                bloco_disponibilizar_sintetico::geradora_cancelavel(&tx, &origem, "g", "007")
+                    .unwrap();
+            tx.commit().unwrap();
+            resultado
+        };
+        assert!(oferta());
+        assert_eq!(
+            db.execute(
+                "UPDATE sim_bloco_linha SET descricao='Alterada'
+                 WHERE (origem,cenario,tipo,pagina,numero,estado)=(?1,?2,'assinatura',1,'007','Recebido')",
+                params![ORIGEM, receptor],
+            )
+            .unwrap(),
+            1
+        );
+        let foto = || {
+            let listas = ["g", "a", "b", "vizinho"].map(|cenario| {
+                (
+                    ler(&db, &origem, cenario, TIPO).unwrap(),
+                    bloco_detalhe::ler(&db, &origem, cenario, TIPO, "007").unwrap(),
+                )
+            });
+            let tx = db.unchecked_transaction().unwrap();
+            let vinculos = receptores(&tx, "g", "007").unwrap();
+            tx.commit().unwrap();
+            let cadastro = crate::bloco_destino_sintetico::ler(&db, &origem, "g", "007").unwrap();
+            (listas, vinculos, cadastro)
+        };
+        let antes = foto();
+        assert!(!oferta());
+        assert!(!bloco_disponibilizar_sintetico::cancelar(&db, &origem, "g", "007").unwrap());
+        assert_eq!(foto(), antes);
+    }
+}
+
+#[test]
+fn cancelar_reverte_primeiro_receptor_se_segundo_falhar() {
+    let (db, origem) = banco();
+    assert!(bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
+    db.execute_batch(
+        "CREATE TRIGGER recusar_b_cancelar BEFORE DELETE ON sim_bloco_item
+         WHEN old.cenario='b' BEGIN SELECT RAISE(ABORT,'teste'); END;",
+    )
+    .unwrap();
+    assert!(bloco_disponibilizar_sintetico::cancelar(&db, &origem, "g", "007").is_err());
+    assert_eq!(
+        estado(&db, &origem, "g").as_deref(),
+        Some("Disponibilizado")
+    );
+    for receptor in ["a", "b"] {
+        assert_eq!(estado(&db, &origem, receptor).as_deref(), Some("Recebido"));
+        assert!(
+            bloco_detalhe::ler(&db, &origem, receptor, TIPO, "007")
+                .unwrap()
+                .is_some()
+        );
+    }
+}
+
+#[test]
+fn cancelar_apos_devolucao_parcial_permanece_fora_do_recorte() {
+    let (db, origem) = banco();
+    assert!(bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
+    assert!(devolver_vinculado(&db, &origem, "a", "007").unwrap());
+    assert!(!bloco_disponibilizar_sintetico::cancelar(&db, &origem, "g", "007").unwrap());
+    assert_eq!(estado(&db, &origem, "a"), None);
+    assert_eq!(estado(&db, &origem, "b").as_deref(), Some("Recebido"));
+    assert_eq!(
+        estado(&db, &origem, "g").as_deref(),
+        Some("Disponibilizado")
+    );
+}
+
+#[test]
 fn oferta_de_confirmacao_aparece_e_some_com_vinculo_ativo() {
     let (db, origem) = banco();
     let oferta = |cenario| {

@@ -94,6 +94,88 @@ pub fn geradora_disponivel(
     Ok(elegivel(banco, cenario, numero)?.then_some(foto.geradora))
 }
 
+/// Oferta sintética de cancelamento; não altera o banco.
+/// # Errors
+/// Propaga falhas SQLite e de leitura do controle.
+pub fn geradora_cancelavel(
+    tx: &Transaction<'_>,
+    instalacao: &Instalacao,
+    cenario: &str,
+    numero: &str,
+) -> Result<bool, ErroDisponibilizar> {
+    let Some(foto) = foto(tx, instalacao, cenario, numero)? else {
+        return Ok(false);
+    };
+    if blocos::paginas_observadas(tx, instalacao, cenario, TIPO)? != [1]
+        || foto.lista.total != foto.lista.linhas.len()
+        || foto.lista.faixa != Some((1, foto.lista.total))
+        || foto
+            .lista
+            .linhas
+            .iter()
+            .filter(|l| l.numero == numero && l.estado == "Disponibilizado")
+            .count()
+            != 1
+    {
+        return Ok(false);
+    }
+    Ok(blocos::cancelamento_oferecido(
+        tx, instalacao, cenario, numero,
+    )?)
+}
+
+/// Cancelamento sintético na geradora, sem nova escrita em caso de recusa.
+/// Na bancada multiunidade, recolhe somente as projeções ainda intactas.
+/// # Errors
+/// Propaga erros SQLite, controle e falhas de commit.
+pub fn cancelar(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    numero: &str,
+) -> Result<bool, ErroDisponibilizar> {
+    let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
+    let Some(mut esperada) = foto(&tx, instalacao, cenario, numero)? else {
+        return Ok(false);
+    };
+    if blocos::paginas_observadas(&tx, instalacao, cenario, TIPO)? != [1]
+        || esperada.lista.total != esperada.lista.linhas.len()
+        || esperada.lista.faixa != Some((1, esperada.lista.total))
+    {
+        return Ok(false);
+    }
+    let Some(linha) = esperada
+        .lista
+        .linhas
+        .iter_mut()
+        .find(|l| l.numero == numero)
+    else {
+        return Ok(false);
+    };
+    if linha.estado != "Disponibilizado" {
+        return Ok(false);
+    }
+    "Gerado".clone_into(&mut linha.estado);
+    if !blocos::cancelamento_oferecido(&tx, instalacao, cenario, numero)?
+        || !blocos::recolher_destinos(&tx, instalacao, cenario, numero)?
+    {
+        return Ok(false);
+    }
+    let afetadas = tx.execute(
+        "UPDATE sim_bloco_linha SET estado='Gerado'
+         WHERE (origem,cenario,tipo,pagina,numero,estado)=(?1,?2,'assinatura',1,?3,'Disponibilizado')",
+        params![ORIGEM, cenario, numero],
+    )?;
+    if afetadas != 1
+        || foto(&tx, instalacao, cenario, numero)?.as_ref() != Some(&esperada)
+        || !elegivel(&tx, cenario, numero)?
+    {
+        return Ok(false);
+    }
+    tx.commit()?;
+    Ok(true)
+}
+
 fn total(banco: &Connection) -> rusqlite::Result<i64> {
     banco.query_row("SELECT total_changes()", [], |r| r.get(0))
 }

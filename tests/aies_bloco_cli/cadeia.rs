@@ -452,5 +452,7 @@ fn concluir_unico_bloco_visivel_rele_lista_vazia_e_confirma_por_filtro() {
     assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));
 }
 
+#[path = "cancelar_disponibilizacao_cadeia.rs"]
+mod cancelar_disponibilizacao_cadeia;
 #[path = "reabrir_cadeia.rs"]
 mod reabrir_cadeia;

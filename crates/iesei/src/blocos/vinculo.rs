@@ -149,6 +149,103 @@ pub(crate) fn projetar_destinos(
     Ok(true)
 }
 
+// A consulta de oferta não escreve. Confere também todas as receptoras.
+pub(crate) fn cancelamento_oferecido(
+    tx: &Transaction<'_>,
+    instalacao: &Instalacao,
+    gerador: &str,
+    numero: &str,
+) -> rusqlite::Result<bool> {
+    let alvos = receptores(tx, gerador, numero)?;
+    if alvos.is_empty() {
+        return Ok(true);
+    }
+    if !cobertura(tx, gerador, numero, alvos.len())?
+        || alvos.iter().any(|(_, retornado)| *retornado)
+    {
+        return Ok(false);
+    }
+    let Some(origem) = integral(tx, instalacao, gerador)? else {
+        return Ok(false);
+    };
+    let Some(mut recebida) = origem
+        .linhas
+        .into_iter()
+        .find(|l| l.numero == numero && l.estado == "Disponibilizado")
+    else {
+        return Ok(false);
+    };
+    "Recebido".clone_into(&mut recebida.estado);
+    let Some(detalhe) = bloco_detalhe::ler(tx, instalacao, gerador, TIPO, numero)? else {
+        return Ok(false);
+    };
+    if detalhe.total != detalhe.itens.len() {
+        return Ok(false);
+    }
+    for (receptor, _) in alvos {
+        let Some(pagina) = integral(tx, instalacao, &receptor)? else {
+            return Ok(false);
+        };
+        if !pagina
+            .linhas
+            .iter()
+            .filter(|l| l.numero == numero)
+            .eq(std::iter::once(&recebida))
+            || bloco_detalhe::ler(tx, instalacao, &receptor, TIPO, numero)?.as_ref()
+                != Some(&detalhe)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+// Cancelamento sintético anterior a qualquer devolução individual.
+// Conserva os vínculos configurados para permitir nova disponibilização.
+pub(crate) fn recolher_destinos(
+    tx: &Transaction<'_>,
+    instalacao: &Instalacao,
+    gerador: &str,
+    numero: &str,
+) -> rusqlite::Result<bool> {
+    let alvos = receptores(tx, gerador, numero)?;
+    if alvos.is_empty() {
+        return Ok(true);
+    }
+    if !cobertura(tx, gerador, numero, alvos.len())?
+        || alvos.iter().any(|(_, retornado)| *retornado)
+    {
+        return Ok(false);
+    }
+    let Some(detalhe) = bloco_detalhe::ler(tx, instalacao, gerador, TIPO, numero)? else {
+        return Ok(false);
+    };
+    if detalhe.total != detalhe.itens.len() {
+        return Ok(false);
+    }
+    for (receptor, _) in alvos {
+        if bloco_detalhe::ler(tx, instalacao, &receptor, TIPO, numero)?.as_ref() != Some(&detalhe)
+            || !retirar_recebido(tx, instalacao, &receptor, numero)?
+        {
+            return Ok(false);
+        }
+        tx.execute(
+            "DELETE FROM sim_bloco_item
+             WHERE (origem,cenario,tipo,numero)=(?1,?2,'assinatura',?3)",
+            params![ORIGEM, receptor, numero],
+        )?;
+        let removidos = tx.execute(
+            "DELETE FROM sim_bloco_detalhe
+             WHERE (origem,cenario,tipo,numero)=(?1,?2,'assinatura',?3)",
+            params![ORIGEM, receptor, numero],
+        )?;
+        if removidos != 1 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Oferta de confirmação na bancada; não modifica a lista nem o vínculo.
 /// # Errors
 /// Propaga falhas de leitura SQLite.
