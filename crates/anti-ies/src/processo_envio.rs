@@ -320,6 +320,19 @@ pub fn autocompletar(
 
 /// Decodifica o corpo de consulta form-urlencoded, inclusive escape percentual.
 pub(crate) fn decodificar_formulario(texto: &str) -> Option<String> {
+    String::from_utf8(bytes_do_formulario(texto)?).ok()
+}
+
+pub(crate) fn decodificar_formulario_latin1(texto: &str) -> Option<String> {
+    Some(
+        bytes_do_formulario(texto)?
+            .into_iter()
+            .map(char::from)
+            .collect(),
+    )
+}
+
+fn bytes_do_formulario(texto: &str) -> Option<Vec<u8>> {
     let bytes = texto.as_bytes();
     let mut saida = Vec::with_capacity(bytes.len());
     let mut posicao = 0;
@@ -336,5 +349,5 @@ pub(crate) fn decodificar_formulario(texto: &str) -> Option<String> {
         }
         posicao += 1;
     }
-    String::from_utf8(saida).ok()
+    Some(saida)
 }
