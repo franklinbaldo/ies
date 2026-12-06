@@ -3,6 +3,8 @@ use crate::instalacao::Instalacao;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 mod alterar;
+mod excluir;
+pub use excluir::{excluir_com_foto, foto_exclusao};
 pub use alterar::{alterar, alterar_com_foto, foto, texto_representavel};
 
 #[derive(Clone, Copy)]

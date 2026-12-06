@@ -437,3 +437,55 @@ fn alterar_confirma_previa_literal_uma_vez() {
     );
     assert_eq!(estado.catalogo.2, 3);
 }
+
+
+// A prévia não exclui; a aprovação é vinculada ao catálogo observado.
+// Oráculo: SQL independente, inclusive o grupo sobrevivente e o contador.
+#[test]
+fn excluir_grupo_previa_confirmacao_e_repeticao() {
+    let (resultado, pedidos, estado) = executar_com(None, None, |cli, trilha| {
+        for _ in 0..2 {
+            let criado = cli.executar(&args_criar(true));
+            if !criado.status.success() {
+                return Err(format!("criação: {criado:?}"));
+            }
+        }
+        let mut args = vec!["--json", "grupo-envio", "excluir", "1"];
+        let previa = cli.executar(&args);
+        if !previa.status.success() {
+            return Err(format!("prévia: {previa:?}"));
+        }
+        let corte = trilha.lock().unwrap().len();
+        let caminho = cli.guardar_previa(&String::from_utf8_lossy(&previa.stdout));
+        let caminho = caminho.to_str().ok_or("caminho inválido")?;
+        args.extend(["--confirmar-previa", caminho]);
+        let confirmado = cli.executar(&args);
+        let repetido = cli.executar(&args);
+        Ok((previa, confirmado, repetido, corte))
+    });
+    let (previa, confirmado, repetido, corte) =
+        resultado.unwrap_or_else(|e| panic!("{e}; {pedidos:?}"));
+    assert_eq!(json(&previa)["estado"], "previa");
+    assert_eq!(json(&previa)["plano"]["antes"]["id"], "1");
+    assert_eq!(json(&previa)["plano"]["ids"], serde_json::json!(["1", "2"]));
+    assert!(!pedidos[..corte].iter().any(|p| p == "POST grupo_unidade_excluir"));
+    assert!(confirmado.status.success(), "{confirmado:?}; {pedidos:?}");
+    assert_eq!(json(&confirmado)["estado"], "excluido");
+    assert_eq!(repetido.status.code(), Some(1));
+    assert!(repetido.stdout.is_empty());
+    assert_eq!(
+        pedidos.iter().filter(|p| p.as_str() == "POST grupo_unidade_excluir").count(),
+        1
+    );
+    assert_eq!(
+        estado.catalogo,
+        (
+            vec![("2".into(), "Grupo teste".into(), "Descrição".into())],
+            vec![
+                ("2".into(), "001".into(), "X - Unidade".into()),
+                ("2".into(), "1".into(), "Y - Outra".into()),
+            ],
+            3,
+        )
+    );
+}

@@ -7,6 +7,8 @@ use rusqlite::Connection;
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
+mod excluir;
+
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
 
 pub(crate) fn acrescentar_menu(
@@ -59,7 +61,7 @@ fn lista(grupos: &[Grupo]) -> Resposta {
             let id = escapar(&grupo.id);
             write!(
                 html,
-                "<tr><td><input type='checkbox' value='{id}'></td><td>{}</td><td>{}</td><td><a href='controlador.php?acao=grupo_unidade_consultar&amp;id_grupo_unidade={id}&amp;infra_hash={HASH}'>Consultar</a> <a href='controlador.php?acao=grupo_unidade_alterar&amp;id_grupo_unidade={id}&amp;infra_hash={HASH}'>Alterar</a></td></tr>",
+                "<tr><td><input type='checkbox' value='{id}'></td><td>{}</td><td>{}</td><td><a href='controlador.php?acao=grupo_unidade_consultar&amp;id_grupo_unidade={id}&amp;infra_hash={HASH}'>Consultar</a> <a href='controlador.php?acao=grupo_unidade_alterar&amp;id_grupo_unidade={id}&amp;infra_hash={HASH}'>Alterar</a> <a href='controlador.php?acao=grupo_unidade_excluir&amp;id_grupo_unidade={id}&amp;infra_hash={HASH}'>Excluir</a></td></tr>",
                 escapar(&grupo.nome),
                 escapar(&grupo.descricao)
             )
@@ -252,6 +254,13 @@ pub(crate) fn responder(
         },
         ("POST", Some("grupo_unidade_cadastrar")) => confirmar(banco, escopo, corpo),
         ("POST", Some("grupo_unidade_alterar")) => confirmar_alteracao(banco, escopo, corpo),
+        ("POST", Some("grupo_unidade_excluir")) => excluir::confirmar_exclusao(banco, escopo, corpo),
+        ("GET", Some("grupo_unidade_excluir")) => {
+            let Some(id) = parametro_unico(alvo, "id_grupo_unidade") else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            excluir::tela_exclusao(banco, escopo, id)
+        }
         ("GET", Some("grupo_unidade_alterar")) => {
             let Some(id) = parametro_unico(alvo, "id_grupo_unidade") else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
