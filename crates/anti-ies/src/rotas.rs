@@ -236,6 +236,9 @@ pub(crate) fn responder(
                 metodo, alvo, corpo, banco, instalacao, cenario,
             )
         }
+        Some(crate::blocos::devolver::ACAO) if eh_controlador_sei(alvo) => {
+            crate::blocos::devolver::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some("bloco_assinatura_alterar") if eh_controlador_sei(alvo) => {
             crate::bloco_destino_sintetico::responder(
                 metodo, alvo, corpo, banco, instalacao, cenario,

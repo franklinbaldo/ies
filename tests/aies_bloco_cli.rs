@@ -455,3 +455,9 @@ mod criar;
 
 #[path = "aies_bloco_cli/fluxo.rs"]
 mod fluxo;
+
+#[path = "aies_bloco_cli/devolver.rs"]
+mod devolver;
+
+#[path = "aies_bloco_cli/cadeia.rs"]
+mod cadeia;
