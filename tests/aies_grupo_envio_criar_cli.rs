@@ -470,3 +470,6 @@ fn lupa_unb_atualiza_indice_e_pesquisa_sem_http() {
         ]
     );
 }
+
+#[path = "aies_grupo_envio_criar_cli/lupa_go.rs"]
+mod lupa_go;

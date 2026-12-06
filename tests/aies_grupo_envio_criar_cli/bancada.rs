@@ -4,6 +4,7 @@ use iesei::banco_cassettes::{self, ControleResumido, Linha};
 use iesei::documentos_simulados::{self, Processo};
 use iesei::grupos_envio::{self, Escopo, Membro};
 use iesei::instalacao::Instalacao;
+use iesei::lupa_unidades::Forma;
 use iesei::observacao::{TabelaObservada, UnidadeExibida};
 use iesei::processos::{self, Destino, ProcessoSimulado};
 use native_tls::{Identity, TlsAcceptor};
@@ -191,42 +192,11 @@ fn conferir_corpo_envio(bytes: &[u8]) {
     assert_eq!(valores("chkSinManterAberto"), [] as [&str; 0]);
 }
 
-pub(super) fn executar_com<T>(
-    falhar_releitura: Option<&str>,
-    divergencia: Option<bool>,
-    rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
-) -> (T, Vec<String>, EstadoFinal) {
-    executar_com_fase(falhar_releitura, divergencia, false, rodar)
-}
-
-pub(super) fn executar_com_fase<T>(
-    falhar_releitura: Option<&str>,
-    divergencia: Option<bool>,
-    confirmar_envio: bool,
-    rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
-) -> (T, Vec<String>, EstadoFinal) {
-    executar_com_semente(
-        falhar_releitura,
-        divergencia,
-        confirmar_envio,
-        None,
-        false,
-        rodar,
-    )
-}
-
-pub(super) fn executar_noop<T>(
-    descricao_bruta: &'static str,
-    rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
-) -> (T, Vec<String>, EstadoFinal) {
-    executar_com_semente(None, None, false, Some(descricao_bruta), false, rodar)
-}
-
-pub(super) fn executar_alteracao<T>(
-    rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
-) -> (T, Vec<String>, EstadoFinal) {
-    executar_com_semente(None, None, false, Some("\nA  B\n"), true, rodar)
-}
+#[path = "cenarios.rs"]
+mod cenarios;
+pub(super) use cenarios::{
+    executar_alteracao, executar_com, executar_com_fase, executar_lupa_go, executar_noop,
+};
 
 #[expect(clippy::too_many_lines, reason = "bancada vertical compartilhada")]
 fn executar_com_semente<T>(
@@ -235,6 +205,7 @@ fn executar_com_semente<T>(
     confirmar_envio: bool,
     descricao_bruta: Option<&'static str>,
     autorizar_alteracao: bool,
+    forma_lupa: Forma,
     rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
 ) -> (T, Vec<String>, EstadoFinal) {
     assert!(!confirmar_envio || divergencia == Some(false));
@@ -307,7 +278,7 @@ fn executar_com_semente<T>(
             ],
         )
         .unwrap();
-        semear_lupa(&banco, escopo);
+        semear_lupa(&banco, escopo, forma_lupa);
         assert_eq!(estado_sql(&banco), (vec![], vec![], 1));
         let foto_noop = descricao_bruta.map(|bruta| {
             let membros = grupos_envio::unidades(&banco, escopo).unwrap().unwrap();
