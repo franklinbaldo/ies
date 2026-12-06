@@ -225,8 +225,8 @@ Em processos, `--considerar-documentos` habilita `--texto`,
 
 Cada autocomplete solicitado faz um POST de consulta. A primeira
 página e a paginação reutilizam as mesmas identidades selecionadas.
-Os formulários de Goiás, PEN4, UFRJ e UnB publicam os controles de
-autocomplete. O formulário gravado da UnB omite a faixa de valor.
+Os formulários das sete instalações do acervo publicam os controles
+de autocomplete. PEN1 e UnB omitem a faixa de valor nas gravações.
 [Cassette de Goiás](../../cassettes/go/pesquisa-paginas-go--c4018448aa04.md) ·
 [Cassette da UnB com autocomplete](../../cassettes/unb/documento-busca-autocompletar-unb--3dfc2c884999.md)
 

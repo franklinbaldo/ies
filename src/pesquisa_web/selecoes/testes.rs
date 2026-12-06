@@ -46,6 +46,14 @@ fn replay_go_formulario_avancado_publica_orgaos_datas_valor_tramitacoes_e_docume
         ("GET", "protocolo_pesquisar")
     );
     let formulario = html(pagina);
+    assert!(super::super::contato::publica_retorno_multiplo(
+        &formulario,
+        "txtContato"
+    ));
+    assert!(super::super::contato::publica_retorno_multiplo(
+        &formulario,
+        "txtAssinante"
+    ));
     let url = gravacao::url_sem_consulta(&dados, pagina.interacao);
     let tela = TelaServida {
         url: &url,
@@ -112,6 +120,14 @@ fn replay_unb_resolve_opcoes_originais_e_confere_as_identidades_relidas() {
     let passos = gravacao::respostas(&dados);
     let unidade = unidade_do_controle(&html(&passos[0])).unwrap();
     let instalacao = gravacao::instalacao(&dados).unwrap();
+    assert!(!super::super::contato::publica_retorno_multiplo(
+        &html(&passos[1]),
+        "txtContato"
+    ));
+    assert!(!super::super::contato::publica_retorno_multiplo(
+        &html(&passos[1]),
+        "txtAssinante"
+    ));
     for (indice, campo) in [(2, UNIDADE), (5, GERADOR), (8, ASSINANTE)] {
         let anterior = &passos[indice - 1];
         let pagina = html(anterior);

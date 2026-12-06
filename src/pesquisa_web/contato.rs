@@ -50,10 +50,26 @@ fn url_publicada(html: &HtmlServido) -> Result<(String, bool), ErroBuscaDeProces
         url_de_autocomplete(&dom, PREFIXO_REAL),
         url_de_autocomplete(&dom, PREFIXO),
     ) {
-        (Some(url), None) => Ok((url, true)),
+        (Some(url), None) => Ok((url, publica_retorno_multiplo(html, "txtContato"))),
         (None, Some(url)) => Ok((url, false)),
         _ => Err(ErroBuscaDeProcesso::ContatoNaoDeclarado),
     }
+}
+
+/// A UnB 4.0.9 omite esse parâmetro, presente nas outras telas gravadas.
+pub(super) fn publica_retorno_multiplo(html: &HtmlServido, campo: &str) -> bool {
+    let dom = arvore(html);
+    let referencia = format!("document.getElementById('{campo}').value");
+    dom.elementos("script")
+        .filter(|script| !script.presente("src"))
+        .any(|script| {
+            script.texto().lines().any(|linha| {
+                let linha = linha.trim();
+                linha.starts_with("return 'palavras_pesquisa='+")
+                    && linha.contains(&referencia)
+                    && linha.ends_with("retorno_multiplo=1';")
+            })
+        })
 }
 
 /// O eco sintético de uma resposta HTML deve confirmar a seleção antes de publicar resultados.

@@ -156,7 +156,9 @@ pub(super) fn resolver<V: EnvioDoControle>(
             } else {
                 String::new()
             };
-            let (nomes, parametros) = parametros(campo, &orgaos);
+            let multiplos = matches!(campo, ASSINANTE | CONTATO)
+                && super::contato::publica_retorno_multiplo(tela.html, campo.visivel);
+            let (nomes, parametros) = parametros(campo, &orgaos, multiplos);
             let consulta = ConsultaAjax {
                 acao_ajax: campo.acao,
                 campos: nomes,
@@ -217,18 +219,19 @@ fn orgaos_da_consulta(
 
 type ParametrosAjax<'a> = (&'static [&'static str], Vec<(&'static str, &'a str)>);
 
-fn parametros(campo: Campo, orgaos: &str) -> ParametrosAjax<'_> {
+fn parametros(campo: Campo, orgaos: &str, multiplos: bool) -> ParametrosAjax<'_> {
     match campo.acao {
         AcaoAjaxDoSei::AssuntoAutoCompletarRi1223 => (&["palavras_pesquisa"], Vec::new()),
         AcaoAjaxDoSei::UnidadeAutoCompletarTodas => (
             &["palavras_pesquisa", "id_orgao"],
             vec![("id_orgao", orgaos)],
         ),
-        AcaoAjaxDoSei::ContatoAutoCompletarPesquisa => (
+        AcaoAjaxDoSei::ContatoAutoCompletarPesquisa if multiplos => (
             &["palavras_pesquisa", "retorno_multiplo"],
             vec![("retorno_multiplo", "1")],
         ),
-        AcaoAjaxDoSei::ContatoAutoCompletarUsuarioPesquisa => (
+        AcaoAjaxDoSei::ContatoAutoCompletarPesquisa => (&["palavras_pesquisa"], Vec::new()),
+        AcaoAjaxDoSei::ContatoAutoCompletarUsuarioPesquisa if multiplos => (
             &[
                 "palavras_pesquisa",
                 "sin_usuario_interno",
@@ -240,6 +243,14 @@ fn parametros(campo: Campo, orgaos: &str) -> ParametrosAjax<'_> {
                 ("sin_usuario_externo", "S"),
                 ("retorno_multiplo", "1"),
             ],
+        ),
+        AcaoAjaxDoSei::ContatoAutoCompletarUsuarioPesquisa => (
+            &[
+                "palavras_pesquisa",
+                "sin_usuario_interno",
+                "sin_usuario_externo",
+            ],
+            vec![("sin_usuario_interno", "S"), ("sin_usuario_externo", "S")],
         ),
         AcaoAjaxDoSei::UsuarioAutoCompletarSigla => {
             (&["palavras_pesquisa", "inativos"], vec![("inativos", "1")])
