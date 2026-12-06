@@ -17,8 +17,10 @@ description: Geração nativa integral ou seletiva em PDF ou ZIP
   registra tamanho e SHA-256. Isso não equivale a validar estruturalmente
   todo PDF/ZIP nem a demonstrar completude documental.
 - Ausência de oferta, sessão, formato, resposta ou arquivo válido é falha.
-- Limite de bytes reutiliza IES_LIMITE_ANEXO_BYTES; espera do transporte atual
-  permanece inalterada (Todos usa 300 s para geração).
+- Limite de bytes reutiliza IES_LIMITE_ANEXO_BYTES. Somente o POST gerador
+  e o GET do arquivo gerado usam espera de 300 s por leitura de transporte,
+  conforme o oráculo Todos; não é prazo total. Conexão, escrita e demais
+  pedidos (inclusive GET do formulário) mantêm a política padrão de 30 s.
 - PDF ou ZIP seletivo: `--documentos DOCUMENTO` repetível, Nº SEI
   exato (zeros preservados); o ID interno é resolvido univocamente na árvore
   e não pode repetir.

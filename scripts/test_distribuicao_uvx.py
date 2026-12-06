@@ -8,14 +8,18 @@ RAIZ = Path(__file__).resolve().parents[1]
 
 
 class DistribuicaoUvxTest(unittest.TestCase):
-    def test_pacote_expoe_binario_rust_pelo_maturin(self):
+    def test_pacote_expoe_binarios_rust_pelo_maturin(self) -> None:
         with (RAIZ / "pyproject.toml").open("rb") as arquivo:
             projeto = tomllib.load(arquivo)
         self.assertEqual(projeto["build-system"]["build-backend"], "maturin")
         self.assertEqual(projeto["tool"]["maturin"]["bindings"], "bin")
-        self.assertEqual(
+        self.assertCountEqual(
             projeto["tool"]["maturin"]["targets"],
-            [{"name": "ies", "kind": "bin"}],
+            [
+                {"name": "ies", "kind": "bin"},
+                {"name": "sei", "kind": "bin"},
+                {"name": "ies-sei", "kind": "bin"},
+            ],
         )
         self.assertNotIn("scripts", projeto["project"])
 

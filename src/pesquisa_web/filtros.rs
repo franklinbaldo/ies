@@ -14,6 +14,7 @@ pub(crate) struct ContatoResolvido<'a> {
 pub(crate) struct FiltrosDaPesquisa<'a> {
     pub(crate) texto: Option<&'a str>,
     pub(crate) numero_documento: Option<&'a str>,
+    pub(crate) nome_na_arvore: Option<&'a str>,
     pub(crate) tipo: Option<&'a str>,
     pub(crate) descricao: Option<&'a str>,
     pub(crate) observacao: Option<&'a str>,
@@ -216,6 +217,13 @@ pub(crate) fn derivar_campos(
         }
         let nome = "txtNumeroDocumentoPesquisa";
         campos.push((nome, texto_do_controle(&tags, nome, numero)?));
+    }
+    if let Some(nome_arvore) = filtros.nome_na_arvore {
+        if !em_documentos {
+            return Err(ErroFiltro::CriterioNaoOferecidoPelaTela);
+        }
+        let nome = "txtNomeArvoreDocumentoPesquisa";
+        campos.push((nome, texto_do_controle(&tags, nome, nome_arvore)?));
     }
     if let Some(tipo) = filtros.tipo {
         let nome = if em_documentos {

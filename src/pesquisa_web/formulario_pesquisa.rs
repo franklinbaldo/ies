@@ -41,6 +41,7 @@ pub(crate) const CAMPOS_USUARIO_DA_PESQUISA: &[&str] = &[
     "selOrgaoPesquisa[]",
     "txtProtocoloPesquisa",
     "txtNumeroDocumentoPesquisa",
+    "txtNomeArvoreDocumentoPesquisa",
     "txtDescricaoPesquisa",
     "txtObservacaoPesquisa",
     "txtContato",

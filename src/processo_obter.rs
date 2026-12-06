@@ -73,7 +73,7 @@ mod tests_propriedades;
 mod tests_sessao;
 
 use crate::arvore_processo::ArvoreLida;
-use crate::formulario_web::RespostaDoPost;
+use crate::formulario_web::{RespostaDoPost, SubmissaoDerivada};
 use crate::historico_processo::AndamentosLidos;
 use crate::marcadores_processo::MarcadoresLidos;
 use crate::processo::NumeroProcesso;
@@ -111,6 +111,24 @@ pub(crate) trait EnvioDoProcesso: EnvioDoControle {
         cookie: &str,
         limite: usize,
     ) -> Result<RespostaBinaria<Self::Corpo>, FalhaTransporte>;
+
+    /// O transporte sintético conserva o mesmo roteiro de pedidos.
+    fn post_exportacao(
+        &mut self,
+        submissao: SubmissaoDerivada,
+        cookie: &str,
+    ) -> Result<RespostaDoPost<Self::Corpo>, FalhaTransporte> {
+        self.post(submissao, cookie)
+    }
+
+    fn get_binario_exportacao(
+        &mut self,
+        url: &str,
+        cookie: &str,
+        limite: usize,
+    ) -> Result<RespostaBinaria<Self::Corpo>, FalhaTransporte> {
+        self.get_binario(url, cookie, limite)
+    }
 }
 
 impl EnvioDoProcesso for EnvioHttps {
@@ -129,6 +147,23 @@ impl EnvioDoProcesso for EnvioHttps {
         limite: usize,
     ) -> Result<RespostaBinaria<Self::Corpo>, FalhaTransporte> {
         crate::transporte::resposta_binaria::get_binario(url, cookie, limite)
+    }
+
+    fn post_exportacao(
+        &mut self,
+        submissao: SubmissaoDerivada,
+        cookie: &str,
+    ) -> Result<RespostaDoPost<Self::Corpo>, FalhaTransporte> {
+        crate::transporte::envio_post::enviar_post_exportacao(&submissao, cookie)
+    }
+
+    fn get_binario_exportacao(
+        &mut self,
+        url: &str,
+        cookie: &str,
+        limite: usize,
+    ) -> Result<RespostaBinaria<Self::Corpo>, FalhaTransporte> {
+        crate::transporte::resposta_binaria::get_binario_exportacao(url, cookie, limite)
     }
 }
 

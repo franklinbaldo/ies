@@ -67,13 +67,13 @@ pub fn responder(
 fn formulario_de_pesquisa(
     unidade: &str,
     termo: &str,
-    texto_numero: (&str, &str),
+    texto_numero_nome: (&str, &str, &str),
     conteudo: &str,
     periodo: Option<iesei::pesquisa_processo::Criterios<'_>>,
     tipos: &[(String, String)],
     contato: (&str, &str),
 ) -> String {
-    let (q, numero_proprio) = texto_numero;
+    let (q, numero_proprio, nome_na_arvore) = texto_numero_nome;
     let hash = "c".repeat(64);
     let (id_contato, rotulo) = (crate::escapar(contato.0), crate::escapar(contato.1));
     let interessado = if id_contato.is_empty() {
@@ -139,6 +139,7 @@ fn formulario_de_pesquisa(
         <input type="hidden" id="hdnIdUsuarioGerador3" name="hdnIdUsuarioGerador3" value=""/>
         <input type="text" id="q" name="q" value="{}"/>
         <input type="text" id="txtNumeroDocumentoPesquisa" name="txtNumeroDocumentoPesquisa" maxlength="50" value="{}"/>
+        <input type="text" id="txtNomeArvoreDocumentoPesquisa" name="txtNomeArvoreDocumentoPesquisa" maxlength="50" value="{}"/>
         <input type="text" name="txtDescricaoPesquisa" id="txtDescricaoPesquisa" maxlength="250" value="{descricao}"/>
         <input type="text" name="txtObservacaoPesquisa" id="txtObservacaoPesquisa" maxlength="250" value="{observacao}"/>
         <select id="selTipoProcedimentoPesquisa" name="selTipoProcedimentoPesquisa">{opcoes}</select>
@@ -150,7 +151,8 @@ fn formulario_de_pesquisa(
         crate::escapar(unidade),
         crate::escapar(termo),
         crate::escapar(q),
-        crate::escapar(numero_proprio)
+        crate::escapar(numero_proprio),
+        crate::escapar(nome_na_arvore)
     )
 }
 
@@ -278,7 +280,7 @@ fn periodo_processual(
                 Ok(Some(html)) => Resposta::html(formulario_de_pesquisa(
                     unidade.as_str(),
                     "",
-                    ("", ""),
+                    ("", "", ""),
                     &html,
                     Some(periodo),
                     &tipos,
@@ -290,7 +292,7 @@ fn periodo_processual(
         Ok(Coorte::Vazia) if deslocamento == 0 => Resposta::html(formulario_de_pesquisa(
             unidade.as_str(),
             "",
-            ("", ""),
+            ("", "", ""),
             "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
             Some(periodo),
             &tipos,
@@ -327,7 +329,7 @@ pub fn responder_pesquisa(
             Resposta::html(formulario_de_pesquisa(
                 controle.unidade.as_str(),
                 "",
-                ("", ""),
+                ("", "", ""),
                 "",
                 None,
                 &tipos,

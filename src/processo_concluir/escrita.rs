@@ -184,4 +184,24 @@ impl<V: EnvioDoProcesso> EnvioDoProcesso for Contador<'_, V> {
         self.feitas.registrar();
         self.envio.get_binario(url, cookie, limite)
     }
+
+    fn post_exportacao(
+        &mut self,
+        submissao: SubmissaoDerivada,
+        cookie: &str,
+    ) -> Result<RespostaDoPost<Self::Corpo>, FalhaTransporte> {
+        self.feitas.registrar();
+        self.envio.post_exportacao(submissao, cookie)
+    }
+
+    fn get_binario_exportacao(
+        &mut self,
+        url: &str,
+        cookie: &str,
+        limite: usize,
+    ) -> Result<crate::transporte::resposta_binaria::RespostaBinaria<Self::Corpo>, FalhaTransporte>
+    {
+        self.feitas.registrar();
+        self.envio.get_binario_exportacao(url, cookie, limite)
+    }
 }

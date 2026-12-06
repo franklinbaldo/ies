@@ -97,6 +97,17 @@ pub(crate) fn enviar_post(
     Ok(resposta_do_post(resposta))
 }
 
+/// POST consultivo gerador, com espera de leitura focal.
+pub(crate) fn enviar_post_exportacao(
+    submissao: &SubmissaoDerivada,
+    cookie: &str,
+) -> Result<RespostaDoPost<CorpoHttps>, FalhaTransporte> {
+    let envio = envio_de(submissao);
+    let resposta =
+        cliente_https::requisitar_exportacao("POST", submissao.url(), cookie, Some(&envio))?;
+    Ok(resposta_do_post(resposta))
+}
+
 /// GET HTTPS único que devolve também o `Location`: o 302 volta como dado,
 /// nunca seguido (`ies processo NUP` precisa dele na entrada por id).
 pub(crate) fn get_com_localizacao(
