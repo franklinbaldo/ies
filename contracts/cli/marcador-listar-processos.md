@@ -12,6 +12,14 @@ com as associações de processo. Consulta a primeira página R e expõe os tota
 faixas e itens de recebidos e gerados; cobertura parcial não é lista completa.
 Zero exige prova estrutural ou tabela com total zero.
 
+Na bancada, a visão M tem catálogo e coorte próprios por origem, cenário e
+unidade. A identidade decimal é lexical (501 e 0501 são distintos); cada
+membro referencia a categoria e o ID opaco do processo na visão R.
+Nome igual, ID de gestão igual ou associação processual igual não implicam
+pertencimento à coorte. Escopo ausente não equivale a catálogo observado
+vazio; a coorte não implica sincronização automática com a gestão.
+A contagem sintética exige fonte R completa; não extrapola páginas ausentes.
+
 O filtro é estado de sessão, portanto a consulta pode enviar POST. Captura
 valor anterior, usa as ações publicadas para aplicar e restaurar, verifica
 unidade, ID e nome filtrado e tenta restaurar mesmo após erro na leitura.
