@@ -34,7 +34,10 @@ fn valido(cenario: &str, criterios: Criterios<'_>) -> bool {
         nome_na_arvore,
     } = criterios;
     if cenario.is_empty()
-        || (termo.is_empty() && q.is_empty() && numero_proprio.is_empty() && nome_na_arvore.is_empty())
+        || (termo.is_empty()
+            && q.is_empty()
+            && numero_proprio.is_empty()
+            && nome_na_arvore.is_empty())
         || nome_na_arvore.encode_utf16().count() > 50
     {
         return false;
@@ -42,7 +45,8 @@ fn valido(cenario: &str, criterios: Criterios<'_>) -> bool {
     [termo, q, numero_proprio, nome_na_arvore]
         .into_iter()
         .all(|filtro| {
-            (filtro.is_empty() || !filtro.trim().is_empty()) && !filtro.chars().any(char::is_control)
+            (filtro.is_empty() || !filtro.trim().is_empty())
+                && !filtro.chars().any(char::is_control)
         })
 }
 

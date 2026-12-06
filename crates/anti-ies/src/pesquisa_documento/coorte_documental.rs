@@ -61,7 +61,10 @@ pub(super) fn pesquisa_documental(
         return Resposta::nova(Estado::DadosInsuficientes);
     }
     let Some(termo) = termo.filter(|t| {
-        !t.trim().is_empty() || !q.is_empty() || !numero_proprio.is_empty() || !nome_na_arvore.is_empty()
+        !t.trim().is_empty()
+            || !q.is_empty()
+            || !numero_proprio.is_empty()
+            || !nome_na_arvore.is_empty()
     }) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };

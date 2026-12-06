@@ -235,13 +235,34 @@ fn nome_na_arvore_e_numero_proprio_nao_compartilham_coorte_negativa() {
 
     let base = "rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa=&selOrgaoPesquisa%5B%5D=0&hdnInicio=0";
     for (extra, esperado) in [
-        ("&txtNumeroDocumentoPesquisa=007&txtNomeArvoreDocumentoPesquisa=Parecer", Estado::Ok),
-        ("&txtNumeroDocumentoPesquisa=007", Estado::DadosInsuficientes),
-        ("&txtNomeArvoreDocumentoPesquisa=Parecer", Estado::DadosInsuficientes),
-        ("&txtNumeroDocumentoPesquisa=7&txtNomeArvoreDocumentoPesquisa=Parecer", Estado::DadosInsuficientes),
-        ("&txtNumeroDocumentoPesquisa=007&txtNomeArvoreDocumentoPesquisa=Parecer&txtNomeArvoreDocumentoPesquisa=", Estado::DadosInsuficientes),
-        ("&txtNumeroDocumentoPesquisa=007&txtNomeArvoreDocumentoPesquisa=%00", Estado::DadosInsuficientes),
-        ("&txtNumeroDocumentoPesquisa=007&txtNomeArvoreDocumentoPesquisa=%ZZ", Estado::DadosInsuficientes),
+        (
+            "&txtNumeroDocumentoPesquisa=007&txtNomeArvoreDocumentoPesquisa=Parecer",
+            Estado::Ok,
+        ),
+        (
+            "&txtNumeroDocumentoPesquisa=007",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtNomeArvoreDocumentoPesquisa=Parecer",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtNumeroDocumentoPesquisa=7&txtNomeArvoreDocumentoPesquisa=Parecer",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtNumeroDocumentoPesquisa=007&txtNomeArvoreDocumentoPesquisa=Parecer&txtNomeArvoreDocumentoPesquisa=",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtNumeroDocumentoPesquisa=007&txtNomeArvoreDocumentoPesquisa=%00",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtNumeroDocumentoPesquisa=007&txtNomeArvoreDocumentoPesquisa=%ZZ",
+            Estado::DadosInsuficientes,
+        ),
     ] {
         let resposta = responder_pesquisa(
             "POST",
