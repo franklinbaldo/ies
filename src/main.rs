@@ -361,6 +361,16 @@ fn executar_marcador(cli: &Cli, args: &MarcadorArgs) -> anyhow::Result<()> {
             },
             cli.json,
         ),
+        Some(MarcadorAcao::Desativar { id, confirmar }) => {
+            marcadores_unidade_cli::estado_confirmado::executar(
+                cli.unidade.as_deref(), cli.json, id, false, *confirmar,
+            )
+        }
+        Some(MarcadorAcao::Reativar { id, confirmar }) => {
+            marcadores_unidade_cli::estado_confirmado::executar(
+                cli.unidade.as_deref(), cli.json, id, true, *confirmar,
+            )
+        }
         Some(MarcadorAcao::Listar { inativos }) => {
             marcadores_unidade_cli::listar(cli.unidade.as_deref(), cli.json, *inativos)
         }

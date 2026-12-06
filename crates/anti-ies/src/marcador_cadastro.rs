@@ -111,7 +111,12 @@ fn formulario(unidade: &str, cores: &[(String, String)], item: Option<&Item>) ->
             .expect("String");
         }
     }
-    html.push_str("</form></body></html>");
+    html.push_str("</form>");
+    if let Some(m) = item {
+        let acao = if m.ativo { "marcador_desativar" } else { "marcador_reativar" };
+        write!(html, "<form id='frmMarcadorEstado' method='post' action='controlador.php?acao={acao}&amp;id_marcador={}&amp;escopo_marcador={escopo}&amp;infra_hash={INFRA_HASH}'><input type='hidden' name='hdnInfraItemId' value='{}'><button type='submit' name='sbmEstado' value='Confirmar'>Confirmar</button></form>", m.id, m.id).expect("String");
+    }
+    html.push_str("</body></html>");
     Resposta::html(html)
 }
 
@@ -208,6 +213,39 @@ fn alterar(b: &Connection, e: Escopo<'_>, alvo: &str, corpo: &str) -> Resposta {
     }
 }
 
+fn mudar_estado(b: &Connection, e: Escopo<'_>, alvo: &str, corpo: &str, ativo: bool) -> Resposta {
+    use crate::processo_envio::{campo_unico, decodificar_formulario, pares};
+    let invalida = || Resposta::nova(Estado::RequisicaoInvalida);
+    let escopo = chave(e.unidade);
+    if parametro_unico(alvo, "escopo_marcador") != Some(escopo.as_str())
+        || parametro_unico(alvo, "infra_hash") != Some(INFRA_HASH)
+    {
+        return invalida();
+    }
+    let Some(id) = parametro_unico(alvo, "id_marcador").and_then(|s| {
+        let id = s.parse::<i64>().ok()?;
+        (id > 0 && id.to_string() == s).then_some(id)
+    }) else {
+        return invalida();
+    };
+    let Some(p) = pares(corpo).filter(|p| p.len() == 2) else {
+        return invalida();
+    };
+    let ler = |n| campo_unico(&p, n).and_then(decodificar_formulario);
+    if ler("hdnInfraItemId").as_deref() != Some(id.to_string().as_str())
+        || ler("sbmEstado").as_deref() != Some("Confirmar")
+    {
+        return invalida();
+    }
+    match cadastro::mudar_estado(b, e, id, ativo) {
+        Ok(_) => Resposta::redirecionar(format!(
+            "controlador.php?acao=marcador_listar&infra_hash={INFRA_HASH}"
+        )),
+        Err(cadastro::Erro::Invalido) => invalida(),
+        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
+
 pub(crate) fn responder(
     metodo: &str,
     alvo: &str,
@@ -234,6 +272,8 @@ pub(crate) fn responder(
         ("GET", Some("marcador_listar")) => lista(e.unidade, &itens),
         ("POST", Some("marcador_cadastrar")) => criar(b, e, alvo, corpo),
         ("POST", Some("marcador_alterar")) => alterar(b, e, alvo, corpo),
+        ("POST", Some("marcador_desativar")) => mudar_estado(b, e, alvo, corpo, false),
+        ("POST", Some("marcador_reativar")) => mudar_estado(b, e, alvo, corpo, true),
         ("GET", Some("marcador_cadastrar" | "marcador_alterar")) => {
             let Ok(cores) = cadastro::cores(b) else {
                 return Resposta::nova(Estado::DadosInsuficientes);

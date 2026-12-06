@@ -493,3 +493,42 @@ fn alteracao_302_sem_efeito_nao_emite_recibo() {
 fn alteracao_detalhe_divergente_preserva_efeito_sem_recibo() {
     executar_alteracao(CasoAlteracao::DetalheDivergente);
 }
+
+#[test]
+fn estado_marcador_ciclo_sem_exclusao() {
+    let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
+    let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    backend.set_nonblocking(true).unwrap();
+    let endereco = backend.local_addr().unwrap();
+    let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    proxy.set_nonblocking(true).unwrap();
+    let porta = proxy.local_addr().unwrap().port();
+    let parar = Arc::new(AtomicBool::new(false));
+    let sinal = Arc::clone(&parar);
+    let servidor = thread::spawn(move || servidor_cadastro(&backend, &sinal, CasoCadastro::Nominal));
+    let sinal = Arc::clone(&parar);
+    let tunel = thread::spawn(move || proxy_cadastro(&proxy, &sinal, tls_id, endereco, CasoCadastro::Nominal));
+    for (verbo, confirmar, alterado) in [
+        ("desativar", false, false),
+        ("desativar", true, true),
+        ("desativar", true, false),
+        ("reativar", true, true),
+    ] {
+        let mut args = vec!["--json", "marcador", verbo, "--id", "501"];
+        if confirmar { args.push("--confirmar"); }
+        let saida = executar_cli(&pasta, [&controle, &cookie, &origem, &cert], porta, &args);
+        assert!(saida.status.success(), "{saida:?}");
+        let r: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(r["id"], "501");
+        assert_eq!(r["alterado"], alterado);
+    }
+    parar.store(true, Ordering::SeqCst);
+    let trilha = tunel.join().unwrap();
+    let (linhas, seq) = servidor.join().unwrap();
+    assert_eq!(trilha.iter().filter(|e| e.starts_with("POST ")).map(String::as_str).collect::<Vec<_>>(), ["POST marcador_desativar", "POST marcador_reativar"]);
+    assert_eq!(seq, 502);
+    assert_eq!(linhas, vec![
+        (501, "TESTE".into(), "Anterior".into(), "0".into(), "Original".into(), true),
+        (502, "OUTRA".into(), "Sentinela".into(), "0".into(), "Original".into(), false),
+    ]);
+}
