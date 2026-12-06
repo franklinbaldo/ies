@@ -33,6 +33,12 @@ necessárias à correlação, sem valores de sessão.
 - SHA-256 do corpo: `f96fa43c0631195b9a287041460a29af4e4d4197d8c2a1a4cd138df653c3c250`
 - SHA-256 do registro: `aec4121b32e82670ebf6dc3d29d8106ac48d53fa2e3b196a6a09cb3b1ac3ef44`
 
+O ZIP público preserva o corpo do POST e contém os resultados da
+releitura com identificadores anonimizados. O download do Internet
+Archive tem o SHA-256
+`0032196bc67a6599950b439b688a9bc600b57c2bcf8b8dea46111ce59eb512e9`.
+[Cassette de Goiás (ZIP)](https://archive.org/download/todos-sei-cassettes-2026/lotes/ies-go-criacao-publica-20261206.zip)
+
 A primeira tentativa criou outro processo sintético e a releitura
 confirmou o efeito. O buffer de rede descartou o evento inicial.
 A coleta completa usou outra especificação e um único POST, com o
