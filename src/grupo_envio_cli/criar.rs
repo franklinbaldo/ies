@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 mod formulario;
 mod identidade;
-mod membros;
+pub(super) mod membros;
 
 #[derive(Debug, thiserror::Error)]
 enum ErroCriar {

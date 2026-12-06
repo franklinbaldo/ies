@@ -82,6 +82,7 @@ acoes_do_sei! {
         EditorSalvar => "editor_salvar",
         EstatisticasDetalharUnidade => "estatisticas_detalhar_unidade",
         GerarEstatisticasUnidade => "gerar_estatisticas_unidade",
+        GrupoUnidadeAlterar => "grupo_unidade_alterar",
         GrupoUnidadeCadastrar => "grupo_unidade_cadastrar",
         GrupoUnidadeConsultar => "grupo_unidade_consultar",
         GrupoUnidadeListar => "grupo_unidade_listar",
