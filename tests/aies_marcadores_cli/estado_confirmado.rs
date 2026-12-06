@@ -1,13 +1,7 @@
 //! #880: ciclo de estado e contraprovas pós-POST na bancada sintética.
 use super::*;
 
-fn conferir_recibo(
-    saida: &Output,
-    verbo: &str,
-    confirmar: bool,
-    alterado: bool,
-    anterior: &str,
-) {
+fn conferir_recibo(saida: &Output, verbo: &str, confirmar: bool, alterado: bool, anterior: &str) {
     assert!(saida.status.success(), "{saida:?}");
     let r: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
     assert_eq!(r["id"], "501");
@@ -17,7 +11,11 @@ fn conferir_recibo(
     assert_eq!(r["estado_anterior"], anterior);
     assert_eq!(
         r["estado_pedido"],
-        if verbo == "desativar" { "inativo" } else { "ativo" }
+        if verbo == "desativar" {
+            "inativo"
+        } else {
+            "ativo"
+        }
     );
     assert_eq!(r["requisicoes"], if alterado { 5 } else { 2 });
 }
@@ -42,11 +40,7 @@ fn executar_estado(caso: CasoCadastro, ciclo: bool) {
         ("reativar", true, true, "inativo"),
     ];
     let falha = caso != CasoCadastro::Nominal;
-    let passos = if ciclo {
-        &passos[..]
-    } else {
-        &passos[1..2]
-    };
+    let passos = if ciclo { &passos[..] } else { &passos[1..2] };
     for &(verbo, confirmar, alterado, anterior) in passos {
         let mut args = vec!["--json", "marcador", verbo, "--id", "501"];
         if confirmar {

@@ -152,7 +152,11 @@ fn proxy_cadastro(
                     | "POST marcador_desativar"
                     | "POST marcador_reativar"
             );
-        let mut resposta = if sem_efeito && matches!(evento.as_str(), "POST marcador_desativar" | "POST marcador_reativar") {
+        let mut resposta = if sem_efeito
+            && matches!(
+                evento.as_str(),
+                "POST marcador_desativar" | "POST marcador_reativar"
+            ) {
             format!("HTTP/1.1 302 Found\r\nLocation: controlador.php?acao=marcador_listar&infra_hash={}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n","a".repeat(64)).into_bytes()
         } else if sem_efeito {
             // 302 plausível, sem encaminhar o POST ao backend.
