@@ -118,7 +118,8 @@ a página seguinte precisa repetir a seleção observada. JSON registra
 `tipo_documental` quando solicitado. Derivação sintética, não replay
 do POST original. A coorte SQLite inclui o escopo: registros legados
 ficam em `ambos` por compatibilidade; nenhum subconjunto herda a coorte
-ampla, zero ou fallback por protocolo. E2E de subconjuntos ainda pendente.
+ampla, zero ou fallback por protocolo. E2E sintético escrito para escopos
+com o mesmo termo e total, página 2, zero e desconhecido; não é replay.
 
 ## Fluxo e orçamento
 
