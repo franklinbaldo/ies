@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[path = "support/falha.rs"]
@@ -8,12 +9,17 @@ mod falha_cli;
 use falha_cli::falha;
 
 fn pasta_teste() -> PathBuf {
+    static PASTAS_CRIADAS: AtomicUsize = AtomicUsize::new(0);
+    let ordinal = PASTAS_CRIADAS.fetch_add(1, Ordering::Relaxed);
     let agora = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("ies-status-{}-{agora}", std::process::id()));
-    fs::create_dir_all(&dir).unwrap();
+    let dir = std::env::temp_dir().join(format!(
+        "ies-status-{}-{agora}-{ordinal}",
+        std::process::id()
+    ));
+    fs::create_dir(&dir).unwrap();
     dir
 }
 fn arquivo(dir: &Path, nome: &str) -> PathBuf {
