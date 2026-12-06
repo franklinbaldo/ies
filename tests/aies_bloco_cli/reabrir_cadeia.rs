@@ -47,11 +47,31 @@ fn concluir_reabrir_mesmo_sqlite_preserva_alias_e_documentos() {
         .unwrap()
     };
     assert!(elegivel(&db));
-    let concluir = ["--json", "--unidade", "GERADORA", "bloco", "concluir", ALVO, "--confirmar"];
+    let concluir = [
+        "--json",
+        "--unidade",
+        "GERADORA",
+        "bloco",
+        "concluir",
+        ALVO,
+        "--confirmar",
+    ];
     let previa = ["--json", "--unidade", "GERADORA", "bloco", "reabrir", ALVO];
-    let reabrir = ["--json", "--unidade", "GERADORA", "bloco", "reabrir", ALVO, "--confirmar"];
+    let reabrir = [
+        "--json",
+        "--unidade",
+        "GERADORA",
+        "bloco",
+        "reabrir",
+        ALVO,
+        "--confirmar",
+    ];
     let (db, saida, _) = executar_cli(db, &i, CENARIO, &concluir, 6);
-    assert!(saida.status.success(), "{}", String::from_utf8_lossy(&saida.stderr));
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
     let mut concluida = inicial.clone();
     "Concluído".clone_into(&mut concluida.linhas[0].estado);
     assert_eq!(lista(&db, &i, CENARIO), concluida);
@@ -64,14 +84,22 @@ fn concluir_reabrir_mesmo_sqlite_preserva_alias_e_documentos() {
     );
 
     let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &previa, 3);
-    assert!(saida.status.success(), "{}", String::from_utf8_lossy(&saida.stderr));
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
     let valor = json(&saida);
     assert_eq!(valor["bloco"]["numero"], ALVO);
     assert_eq!(valor["bloco"]["estado"], "Concluído");
     assert_eq!(valor["alterado"], false);
     assert_eq!(valor["filtro_consultado"], true);
     assert_eq!(pedidos.iter().filter(|p| p.starts_with("POST ")).count(), 1);
-    assert!(!pedidos.iter().any(|p| p.contains("acao=bloco_assinatura_reabrir_sintetico")));
+    assert!(
+        !pedidos
+            .iter()
+            .any(|p| p.contains("acao=bloco_assinatura_reabrir_sintetico"))
+    );
     assert_eq!(lista(&db, &i, CENARIO), concluida);
     assert!(!elegivel(&db));
     assert_eq!(
@@ -83,13 +111,19 @@ fn concluir_reabrir_mesmo_sqlite_preserva_alias_e_documentos() {
     assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));
 
     let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &reabrir, 6);
-    assert!(saida.status.success(), "{}", String::from_utf8_lossy(&saida.stderr));
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
     let valor = json(&saida);
     assert_eq!(valor["bloco"]["numero"], ALVO);
     assert_eq!(valor["bloco"]["estado"], "Gerado");
     assert_eq!(valor["alterado"], true);
     assert_eq!(valor["filtro_consultado"], true);
-    let mut mutacoes = pedidos.iter().filter(|p| p.contains("acao=bloco_assinatura_reabrir_sintetico"));
+    let mut mutacoes = pedidos
+        .iter()
+        .filter(|p| p.contains("acao=bloco_assinatura_reabrir_sintetico"));
     let mutacao = mutacoes.next().unwrap();
     assert!(mutacao.starts_with("GET "));
     assert!(mutacao.contains("id_bloco=2195"));
@@ -108,7 +142,11 @@ fn concluir_reabrir_mesmo_sqlite_preserva_alias_e_documentos() {
     let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &reabrir, 2);
     assert_eq!(saida.status.code(), Some(1));
     assert!(saida.stdout.is_empty());
-    assert!(pedidos.iter().all(|p| p.starts_with("GET ") && !p.contains("acao=bloco_assinatura_reabrir_sintetico")));
+    assert!(
+        pedidos.iter().all(
+            |p| p.starts_with("GET ") && !p.contains("acao=bloco_assinatura_reabrir_sintetico")
+        )
+    );
     assert_eq!(lista(&db, &i, CENARIO), inicial);
     assert!(elegivel(&db));
     assert_eq!(

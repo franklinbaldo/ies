@@ -84,7 +84,10 @@ mod testes {
         let chamar = |metodo: &str, url: &str, dados: &[u8]| {
             crate::rotas::responder(metodo, url, dados, &banco, &origem, "u")
         };
-        assert_eq!(chamar("POST", &pedido, b"").estado, Estado::MetodoNaoPermitido);
+        assert_eq!(
+            chamar("POST", &pedido, b"").estado,
+            Estado::MetodoNaoPermitido
+        );
         assert_eq!(
             chamar("GET", &(pedido.clone() + "&id_bloco=7"), b"").estado,
             Estado::RequisicaoInvalida
@@ -93,18 +96,38 @@ mod testes {
             chamar("GET", &pedido, b"id_bloco=7").estado,
             Estado::RequisicaoInvalida
         );
-        assert_eq!(chamar("GET", &alvo("8"), b"").estado, Estado::DadosInsuficientes);
-        assert_eq!(ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(), Some(original.clone()));
+        assert_eq!(
+            chamar("GET", &alvo("8"), b"").estado,
+            Estado::DadosInsuficientes
+        );
+        assert_eq!(
+            ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(),
+            Some(original.clone())
+        );
         let resposta = chamar("GET", &pedido, b"");
         assert_eq!(
             resposta.localizacao.as_deref(),
-            Some("controlador.php?acao=bloco_assinatura_listar&acao_origem=bloco_assinatura_reabrir_sintetico")
+            Some(
+                "controlador.php?acao=bloco_assinatura_listar&acao_origem=bloco_assinatura_reabrir_sintetico"
+            )
         );
         let mut esperado = original.clone();
         "Gerado".clone_into(&mut esperado.linhas[0].estado);
-        assert_eq!(ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(), Some(esperado.clone()));
-        assert_eq!(ler(&banco, &origem, "v", Tipo::Assinatura).unwrap(), Some(original));
-        assert_eq!(chamar("GET", &pedido, b"").estado, Estado::DadosInsuficientes);
-        assert_eq!(ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(), Some(esperado));
+        assert_eq!(
+            ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(),
+            Some(esperado.clone())
+        );
+        assert_eq!(
+            ler(&banco, &origem, "v", Tipo::Assinatura).unwrap(),
+            Some(original)
+        );
+        assert_eq!(
+            chamar("GET", &pedido, b"").estado,
+            Estado::DadosInsuficientes
+        );
+        assert_eq!(
+            ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(),
+            Some(esperado)
+        );
     }
 }
