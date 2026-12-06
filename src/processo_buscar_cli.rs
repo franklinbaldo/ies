@@ -120,6 +120,7 @@ fn buscar(
     pagina: Option<u32>,
     filtros: FiltrosDaPesquisa<'_>,
 ) -> anyhow::Result<()> {
+    filtros.conferir_avancados(false);
     if let (Some(de), Some(ate)) = (filtros.de, filtros.ate)
         && de > ate
     {
@@ -194,6 +195,12 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
         observacao,
         interessado,
         assunto,
+        considerar_documentos,
+        texto,
+        serie_documento,
+        numero_documento,
+        nome_na_arvore,
+        avancados,
         de,
         ate,
     }) = &comando.acao
@@ -211,6 +218,12 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
             observacao: observacao.as_deref(),
             contato_pedido: interessado.as_deref(),
             assunto: assunto.as_deref(),
+            considerar_documentos: *considerar_documentos,
+            texto: texto.as_deref(),
+            serie_documental: serie_documento.as_deref(),
+            numero_documento: numero_documento.as_deref(),
+            nome_na_arvore: nome_na_arvore.as_deref(),
+            avancados: Some(avancados),
             de: *de,
             ate: *ate,
             ..Default::default()

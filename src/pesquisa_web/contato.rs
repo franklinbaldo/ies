@@ -13,6 +13,8 @@ use crate::visao_do_controle::EnvioDoControle;
 
 const PREFIXO: &str =
     "objAutoCompletarContato = new infraAjaxAutoCompletar('hdnIdContato','txtContato','";
+const PREFIXO_REAL: &str =
+    "objAutoCompletarInteressadoRI1225 = new infraAjaxAutoCompletar('hdnIdContato','txtContato','";
 const CONSULTA: ConsultaAjax = ConsultaAjax {
     acao_ajax: crate::acao_do_sei::AcaoAjaxDoSei::ContatoAutoCompletarPesquisa,
     campos: &["palavras_pesquisa"],
@@ -40,7 +42,13 @@ fn url_publicada(html: &HtmlServido) -> Result<String, ErroBuscaDeProcesso> {
             return Err(ErroBuscaDeProcesso::ContatoNaoDeclarado);
         }
     }
-    url_de_autocomplete(&dom, PREFIXO).ok_or(ErroBuscaDeProcesso::ContatoNaoDeclarado)
+    match (
+        url_de_autocomplete(&dom, PREFIXO_REAL),
+        url_de_autocomplete(&dom, PREFIXO),
+    ) {
+        (Some(url), None) | (None, Some(url)) => Ok(url),
+        _ => Err(ErroBuscaDeProcesso::ContatoNaoDeclarado),
+    }
 }
 
 /// O eco sintético de uma resposta HTML deve confirmar a seleção antes de publicar resultados.
@@ -56,7 +64,7 @@ pub(super) fn conferir_eco(
     Ok(())
 }
 
-fn itens(xml: &str) -> Result<Vec<(String, String)>, ErroBuscaDeProcesso> {
+pub(super) fn itens(xml: &str) -> Result<Vec<(String, String)>, ErroBuscaDeProcesso> {
     let erro = ErroBuscaDeProcesso::ContatoRespostaNaoReconhecida;
     let resposta = RespostaAjax::ler(xml).map_err(|_| erro.clone())?;
     if !resposta.raiz_tem_nome("itens") {
@@ -134,11 +142,29 @@ pub(super) fn resolver<V: EnvioDoControle>(
     requisicoes: &mut ContagemDeRequisicoes,
 ) -> Result<(String, String), ErroBuscaDeProcesso> {
     let url = url_publicada(tela.html)?;
-    let consulta = derivar_consulta_ajax(
-        &CONSULTA,
+    consultar(
+        envio,
         instalacao,
         tela,
-        &url,
+        cookie,
+        (CONSULTA, &url, pedido),
+        requisicoes,
+    )
+}
+
+pub(super) fn consultar<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    cookie: &CookieDaSessao,
+    (operacao, url, pedido): (ConsultaAjax, &str, &str),
+    requisicoes: &mut ContagemDeRequisicoes,
+) -> Result<(String, String), ErroBuscaDeProcesso> {
+    let consulta = derivar_consulta_ajax(
+        &operacao,
+        instalacao,
+        tela,
+        url,
         &[("palavras_pesquisa", pedido)],
     )
     .map_err(|_| ErroBuscaDeProcesso::ContatoConsultaRecusada)?;

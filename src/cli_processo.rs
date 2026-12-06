@@ -126,10 +126,7 @@ pub(crate) enum ProcessoAcao {
     /// Pesquisa processo na Web (GET, GET e POST); com --pagina N, mais um POST
     Buscar {
         /// NUP inteiro ou parte do número; opcional com outro critério
-        #[arg(
-            value_parser = crate::processo::NumeroProcesso::novo,
-            required_unless_present_any = ["tipo", "de", "ate", "descricao", "observacao", "interessado"]
-        )]
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         termo: Option<crate::processo::NumeroProcesso>,
         /// Pede a página N do resultado (um POST que altera a página lembrada)
         #[arg(
@@ -148,11 +145,28 @@ pub(crate) enum ProcessoAcao {
         #[arg(long, value_name = "TEXTO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
         observacao: Option<String>,
         /// Interessado explícito, resolvido pelo autocomplete da tela
-        #[arg(long, value_name = "TEXTO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
+        #[arg(long, value_name = "TEXTO", conflicts_with = "contato", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
         interessado: Option<String>,
-        /// Assunto publicado pela tela (autocompletar exige ID observado)
-        #[arg(long, value_name = "TEXTO")]
+        /// Assunto oferecido pelo autocomplete da pesquisa.
+        #[arg(long, value_name = "TEXTO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
         assunto: Option<String>,
+        /// Inclui os documentos dos processos na pesquisa.
+        #[arg(long)]
+        considerar_documentos: bool,
+        /// Texto livre nos documentos do processo.
+        #[arg(long, requires = "considerar_documentos", value_name = "TEXTO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
+        texto: Option<String>,
+        /// Série documental exatamente como publicada.
+        #[arg(long, requires = "considerar_documentos", value_name = "SERIE", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
+        serie_documento: Option<String>,
+        /// Número próprio do documento, distinto do número SEI.
+        #[arg(long, requires = "considerar_documentos", value_name = "NUMERO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
+        numero_documento: Option<String>,
+        /// Nome do documento na árvore.
+        #[arg(long, requires = "considerar_documentos", value_name = "TEXTO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
+        nome_na_arvore: Option<String>,
+        #[command(flatten)]
+        avancados: crate::pesquisa_web::avancados::OpcoesAvancadas,
         /// Data inicial no formato DD/MM/AAAA
         #[arg(
             long,

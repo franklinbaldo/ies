@@ -347,9 +347,53 @@ pub fn responder_pesquisa(
             ))
         }
         "POST" => {
+            // As coortes históricas não incluem esses critérios. A consulta
+            // precisa de outra observação em vez de devolver uma coorte ampla.
+            if corpo.split('&').any(|par| {
+                let Some((nome, valor)) = par.split_once('=') else {
+                    return false;
+                };
+                (matches!(nome, "selOrgaoPesquisa%5B%5D" | "selOrgaoPesquisa[]") && valor != "0")
+                    || matches!(
+                        nome,
+                        "chkSinTramitacao"
+                            | "chkSinRestringirOrgao"
+                            | "chkSinConsiderarDocumentos"
+                            | "chkSinRemetente"
+                            | "chkSinDestinatario"
+                            | "hdnIdUnidade"
+                            | "hdnIdAssunto"
+                            | "hdnIdAssinante"
+                            | "hdnIdUsuarioGerador1"
+                            | "hdnIdUsuarioGerador2"
+                            | "hdnIdUsuarioGerador3"
+                            | "txtDinValorInicio"
+                            | "txtDinValorFim"
+                            | "selData"
+                    ) && !valor.is_empty()
+            }) {
+                return Resposta::nova(Estado::DadosInsuficientes);
+            }
             let radio = super::documentos::campo_formulario_unico(corpo, "rdoPesquisarEm");
             if radio.as_deref() == Some("P") {
+                if [
+                    "q",
+                    "selSeriePesquisa",
+                    "txtNumeroDocumentoPesquisa",
+                    "txtNomeArvoreDocumentoPesquisa",
+                ]
+                .iter()
+                .any(|nome| campo_opcional(corpo, nome, "").is_none_or(|valor| !valor.is_empty()))
+                {
+                    return Resposta::nova(Estado::DadosInsuficientes);
+                }
                 return periodo_processual(corpo, banco, instalacao, cenario, &controle.unidade);
+            }
+            if ["txtDescricaoPesquisa", "txtObservacaoPesquisa"]
+                .iter()
+                .any(|nome| campo_opcional(corpo, nome, "").is_none_or(|valor| !valor.is_empty()))
+            {
+                return Resposta::nova(Estado::DadosInsuficientes);
             }
             pesquisa_documental(
                 corpo,
