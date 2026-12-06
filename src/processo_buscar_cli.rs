@@ -34,9 +34,6 @@ pub(crate) fn json_da_busca(termo: &str, busca: &BuscaRealizada) -> Value {
         "origem": "web",
         "requisicoes": busca.requisicoes,
     });
-    if let Some((id, rotulo)) = &busca.contato_resolvido {
-        valor["interessado"] = json!({"id": id, "rotulo": rotulo, "papel": "interessado"});
-    }
     let extra = match &busca.resposta {
         // O 302 só traz o identificador interno: nenhum número é inventado.
         RespostaDaPesquisa::ProcessoUnico { id } => json!({
@@ -62,6 +59,12 @@ pub(crate) fn json_da_busca(termo: &str, busca: &BuscaRealizada) -> Value {
         }),
     };
     if let (Some(objeto), Value::Object(campos)) = (valor.as_object_mut(), extra) {
+        if let Some((id, rotulo)) = &busca.contato_resolvido {
+            objeto.insert(
+                "interessado".to_owned(),
+                json!({"id": id, "rotulo": rotulo, "papel": "interessado"}),
+            );
+        }
         objeto.extend(campos);
     }
     valor
