@@ -9,6 +9,14 @@ pub enum Resultado {
     SemResultado,
 }
 
+/// Estado da observação da coorte completa, independente da página pedida.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Coorte {
+    Positiva,
+    Vazia,
+    Desconhecida,
+}
+
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
 pub enum ErroPesquisaDocumento {
@@ -92,7 +100,8 @@ pub fn registrar_sem_resultado(
     Ok(())
 }
 
-/// `None` significa desconhecido, não uma pesquisa que encontrou zero itens.
+/// Consulta legada de resultado negativo. `None` não distingue coorte positiva
+/// de desconhecida; para essa distinção, use [`coorte`].
 ///
 /// # Errors
 /// Propaga erro SQL e recusa contexto inválido ou observações contraditórias.
@@ -103,6 +112,21 @@ pub fn consultar(
     unidade: &UnidadeExibida,
     criterios: Criterios<'_>,
 ) -> Result<Option<Resultado>, ErroPesquisaDocumento> {
+    Ok((coorte(banco, instalacao, cenario, unidade, criterios)? == Coorte::Vazia)
+        .then_some(Resultado::SemResultado))
+}
+
+/// Distingue zero observado, alguma página positiva e ausência de observação.
+///
+/// # Errors
+/// Propaga erro SQL e recusa contexto inválido ou observações contraditórias.
+pub fn coorte(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    unidade: &UnidadeExibida,
+    criterios: Criterios<'_>,
+) -> Result<Coorte, ErroPesquisaDocumento> {
     let Criterios {
         termo,
         q,
@@ -124,7 +148,11 @@ pub fn consultar(
     if negativo && positivo {
         return Err(ErroPesquisaDocumento::CoorteContraditoria);
     }
-    Ok(negativo.then_some(Resultado::SemResultado))
+    Ok(match (negativo, positivo) {
+        (true, _) => Coorte::Vazia,
+        (false, true) => Coorte::Positiva,
+        (false, false) => Coorte::Desconhecida,
+    })
 }
 
 #[cfg(test)]
