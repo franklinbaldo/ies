@@ -437,3 +437,100 @@ fn alterar_confirma_previa_literal_uma_vez() {
     );
     assert_eq!(estado.catalogo.2, 3);
 }
+
+#[test]
+fn lupa_unb_atualiza_indice_e_pesquisa_sem_http() {
+    let ((refresh, pesquisa), pedidos, estado) = executar_com(None, None, |cli, _| {
+        let refresh = cli.executar_lupa(&["--json", "unidade", "listar", "--atualizar"]);
+        let pesquisa = cli.executar_lupa(&["--json", "unidade", "pesquisar", "sao/cde"]);
+        (refresh, pesquisa)
+    });
+    let refresh = json(&refresh);
+    let pesquisa = json(&pesquisa);
+    assert_eq!(refresh["origem"], "sei");
+    assert_eq!(refresh["persistida_no_indice"], true, "{refresh}");
+    assert_eq!(refresh["total"], 2);
+    assert_eq!(refresh["unidades"][0]["id"], "007");
+    assert_eq!(refresh["unidades"][1]["id"], "7");
+    assert_eq!(pesquisa["origem"], "indice");
+    assert_eq!(pesquisa["requisicoes"], 0);
+    assert_eq!(pesquisa["unidades"].as_array().unwrap().len(), 1);
+    assert_eq!(pesquisa["unidades"][0], refresh["unidades"][0]);
+    assert_eq!(pesquisa["unidades"][0]["descricao"], "Coordenação & Ensino");
+    assert_eq!(pesquisa["unidades"][0]["orgao"], "Órgão teste");
+    assert_eq!(estado.catalogo, (vec![], vec![], 1));
+    assert_eq!(
+        pedidos,
+        [
+            "GET procedimento_controlar",
+            "GET grupo_unidade_listar",
+            "GET grupo_unidade_cadastrar",
+            "GET unidade_selecionar_envio_processo",
+            "POST unidade_selecionar_envio_processo",
+        ]
+    );
+}
+
+#[path = "aies_grupo_envio_criar_cli/lupa_go.rs"]
+mod lupa_go;
+
+// A prévia não exclui; a aprovação é vinculada ao catálogo observado.
+// Oráculo: SQL independente, inclusive o grupo sobrevivente e o contador.
+#[test]
+fn excluir_grupo_previa_confirmacao_e_repeticao() {
+    let (resultado, pedidos, estado) = executar_com(None, None, |cli, trilha| {
+        for _ in 0..2 {
+            let criado = cli.executar(&args_criar(true));
+            if !criado.status.success() {
+                return Err(format!("criação: {criado:?}"));
+            }
+        }
+        let mut args = vec!["--json", "grupo-envio", "excluir", "1"];
+        let previa = cli.executar(&args);
+        if !previa.status.success() {
+            return Err(format!("prévia: {previa:?}"));
+        }
+        let corte = trilha.lock().unwrap().len();
+        let caminho = cli.guardar_previa(&String::from_utf8_lossy(&previa.stdout));
+        let caminho = caminho.to_str().ok_or("caminho inválido")?;
+        args.extend(["--confirmar-previa", caminho]);
+        let confirmado = cli.executar(&args);
+        let repetido = cli.executar(&args);
+        Ok((previa, confirmado, repetido, corte))
+    });
+    let (previa, confirmado, repetido, corte) =
+        resultado.unwrap_or_else(|e| panic!("{e}; {pedidos:?}"));
+    assert_eq!(json(&previa)["estado"], "previa");
+    assert_eq!(json(&previa)["plano"]["antes"]["id"], "1");
+    assert_eq!(json(&previa)["plano"]["ids"], serde_json::json!(["1", "2"]));
+    assert!(
+        !pedidos[..corte]
+            .iter()
+            .any(|p| p == "POST grupo_unidade_excluir")
+    );
+    assert!(confirmado.status.success(), "{confirmado:?}; {pedidos:?}");
+    assert_eq!(json(&confirmado)["estado"], "excluido");
+    assert_eq!(repetido.status.code(), Some(1));
+    assert!(repetido.stdout.is_empty());
+    assert_eq!(
+        pedidos
+            .iter()
+            .filter(|p| p.as_str() == "POST grupo_unidade_excluir")
+            .count(),
+        1
+    );
+    assert_eq!(
+        estado.catalogo,
+        (
+            vec![("2".into(), "Grupo teste".into(), "Descrição".into())],
+            vec![
+                ("2".into(), "001".into(), "X - Unidade".into()),
+                ("2".into(), "1".into(), "Y - Outra".into()),
+            ],
+            3,
+        )
+    );
+}
+
+#[path = "aies_grupo_envio_criar_cli/exclusao.rs"]
+mod exclusao;

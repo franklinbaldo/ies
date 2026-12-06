@@ -189,6 +189,52 @@ pub fn alterar(
     Ok(atualizado)
 }
 
+/// Troca somente o estado do ID no catálogo sintético.
+/// # Errors
+/// ID/escopo inválido, estado já atingido, nome ativo duplicado ou erro SQL.
+pub fn mudar_estado(b: &Connection, e: Escopo<'_>, id: i64, ativo: bool) -> Result<i64, Erro> {
+    if !escopo_valido(e) || id <= 0 {
+        return Err(Erro::Invalido);
+    }
+    let tx = Transaction::new_unchecked(b, TransactionBehavior::Immediate)?;
+    let atualizado: Option<i64> = tx
+        .query_row(
+            include_str!("ies880-r483-estado.sql"),
+            params![e.origem, e.cenario, e.unidade, id, ativo],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let atualizado = atualizado.ok_or(Erro::Invalido)?;
+    tx.commit()?;
+    Ok(atualizado)
+}
+
+/// Exclui a identidade sintética se nome, estado e unidade ainda coincidirem.
+/// # Errors
+/// Identidade ausente, snapshot divergente, escopo inválido ou erro SQL.
+pub fn excluir(
+    b: &Connection,
+    e: Escopo<'_>,
+    id: i64,
+    nome: &str,
+    ativo: bool,
+) -> Result<i64, Erro> {
+    if !escopo_valido(e) || id <= 0 {
+        return Err(Erro::Invalido);
+    }
+    let tx = Transaction::new_unchecked(b, TransactionBehavior::Immediate)?;
+    let atualizado: Option<i64> = tx
+        .query_row(
+            include_str!("ies880-r488-excluir.sql"),
+            params![e.origem, e.cenario, e.unidade, id, ativo, nome],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let atualizado = atualizado.ok_or(Erro::Invalido)?;
+    tx.commit()?;
+    Ok(atualizado)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,5 +291,17 @@ mod tests {
         assert_eq!(itens[0].nome, "Editado");
         assert_eq!(itens[0].descricao, "");
         assert!(itens[0].ativo);
+        assert_eq!(mudar_estado(&b, e, id, false).unwrap(), id);
+        assert!(mudar_estado(&b, e, id, false).is_err());
+        let inativos = listar(&b, e).unwrap().unwrap();
+        assert_eq!(inativos[0].id, id);
+        assert!(!inativos[0].ativo);
+        let outro = criar(&b, e, "Editado", "0", "Outro").unwrap();
+        assert!(mudar_estado(&b, e, id, true).is_err());
+        assert_eq!(mudar_estado(&b, e, outro, false).unwrap(), outro);
+        assert_eq!(mudar_estado(&b, e, id, true).unwrap(), id);
+        let finais = listar(&b, e).unwrap().unwrap();
+        assert_eq!(finais[0], itens[0]);
+        assert!(!finais[1].ativo);
     }
 }

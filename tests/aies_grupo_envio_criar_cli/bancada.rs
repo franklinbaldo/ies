@@ -4,6 +4,7 @@ use iesei::banco_cassettes::{self, ControleResumido, Linha};
 use iesei::documentos_simulados::{self, Processo};
 use iesei::grupos_envio::{self, Escopo, Membro};
 use iesei::instalacao::Instalacao;
+use iesei::lupa_unidades::Forma;
 use iesei::observacao::{TabelaObservada, UnidadeExibida};
 use iesei::processos::{self, Destino, ProcessoSimulado};
 use native_tls::{Identity, TlsAcceptor};
@@ -11,13 +12,12 @@ use rusqlite::Connection;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "grupo-criar-cli";
@@ -26,32 +26,13 @@ pub(super) const NUP: &str = "00001.000001/2026-01";
 #[path = "../aies_processo_enviar_cli/infra.rs"]
 mod infra;
 use infra::{aceitar, cabecalho, identidade, pedido, preparar_banco};
+#[path = "falha_http.rs"]
+mod falha_http;
+use falha_http::{apos_exclusao, indisponivel};
 
-struct Pasta(PathBuf);
-impl Pasta {
-    fn nova() -> Self {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let pasta =
-            std::env::temp_dir().join(format!("aies-grupo-criar-{}-{nanos}", std::process::id()));
-        fs::create_dir(&pasta).unwrap();
-        Self(pasta)
-    }
-
-    fn privado(&self, nome: &str, conteudo: &str) -> PathBuf {
-        let caminho = self.0.join(nome);
-        fs::write(&caminho, conteudo).unwrap();
-        fs::set_permissions(&caminho, fs::Permissions::from_mode(0o600)).unwrap();
-        caminho
-    }
-}
-impl Drop for Pasta {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).unwrap();
-    }
-}
+#[path = "pasta.rs"]
+mod pasta;
+use pasta::Pasta;
 
 /// Arquivos efêmeros e proxy da bancada CLI, sem produção.
 pub(super) struct BancadaCli<'a> {
@@ -69,6 +50,23 @@ impl BancadaCli<'_> {
     }
 
     pub(super) fn executar(&self, args: &[&str]) -> Output {
+        self.comando(args).output().expect("binário da CLI")
+    }
+
+    pub(super) fn executar_lupa(&self, args: &[&str]) -> Output {
+        let controle = fs::read_to_string(self.controle).unwrap();
+        let url = self
+            .pasta
+            .privado("url-lupa", &format!("{controle}&infra_unidade_atual=7"));
+        self.comando(args)
+            .env("IES_URL_CONTROLE_FILE", url)
+            .env("IES_INDICE_FILE", self.pasta.indice_da_lupa())
+            .env_remove("IES_SEM_INDICE")
+            .output()
+            .expect("binário da CLI")
+    }
+
+    fn comando(&self, args: &[&str]) -> Command {
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
         comando.env_remove("IES_ANTI_IES_TESTE");
         comando
@@ -85,11 +83,14 @@ impl BancadaCli<'_> {
             .env_remove("NO_PROXY")
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
-            .env_remove("IES_CREDENCIAIS_FILE")
-            .output()
-            .expect("binário da CLI")
+            .env_remove("IES_CREDENCIAIS_FILE");
+        comando
     }
 }
+
+#[path = "semente_lupa.rs"]
+mod semente_lupa;
+use semente_lupa::semear_lupa;
 
 type Registro = (String, String, String);
 type MembroPersistido = (String, String, String);
@@ -194,42 +195,11 @@ fn conferir_corpo_envio(bytes: &[u8]) {
     assert_eq!(valores("chkSinManterAberto"), [] as [&str; 0]);
 }
 
-pub(super) fn executar_com<T>(
-    falhar_releitura: Option<&str>,
-    divergencia: Option<bool>,
-    rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
-) -> (T, Vec<String>, EstadoFinal) {
-    executar_com_fase(falhar_releitura, divergencia, false, rodar)
-}
-
-pub(super) fn executar_com_fase<T>(
-    falhar_releitura: Option<&str>,
-    divergencia: Option<bool>,
-    confirmar_envio: bool,
-    rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
-) -> (T, Vec<String>, EstadoFinal) {
-    executar_com_semente(
-        falhar_releitura,
-        divergencia,
-        confirmar_envio,
-        None,
-        false,
-        rodar,
-    )
-}
-
-pub(super) fn executar_noop<T>(
-    descricao_bruta: &'static str,
-    rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
-) -> (T, Vec<String>, EstadoFinal) {
-    executar_com_semente(None, None, false, Some(descricao_bruta), false, rodar)
-}
-
-pub(super) fn executar_alteracao<T>(
-    rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
-) -> (T, Vec<String>, EstadoFinal) {
-    executar_com_semente(None, None, false, Some("\nA  B\n"), true, rodar)
-}
+#[path = "cenarios.rs"]
+mod cenarios;
+pub(super) use cenarios::{
+    executar_alteracao, executar_com, executar_com_fase, executar_lupa_go, executar_noop,
+};
 
 #[expect(clippy::too_many_lines, reason = "bancada vertical compartilhada")]
 fn executar_com_semente<T>(
@@ -238,6 +208,7 @@ fn executar_com_semente<T>(
     confirmar_envio: bool,
     descricao_bruta: Option<&'static str>,
     autorizar_alteracao: bool,
+    forma_lupa: Forma,
     rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
 ) -> (T, Vec<String>, EstadoFinal) {
     assert!(!confirmar_envio || divergencia == Some(false));
@@ -310,6 +281,7 @@ fn executar_com_semente<T>(
             ],
         )
         .unwrap();
+        semear_lupa(&banco, escopo, forma_lupa);
         assert_eq!(estado_sql(&banco), (vec![], vec![], 1));
         let foto_noop = descricao_bruta.map(|bruta| {
             let membros = grupos_envio::unidades(&banco, escopo).unwrap().unwrap();
@@ -412,21 +384,19 @@ fn executar_com_semente<T>(
                 assert!(autorizar_alteracao);
                 assert!(!alteracao_iniciada.swap(true, Ordering::SeqCst));
             }
-            let resposta = if enviado
-                && metodo == "GET"
-                && falhar_releitura.as_deref() == Some(acao.as_str())
-            {
-                b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nContent-Length: 7\r\nConnection: close\r\n\r\nIndispo".to_vec()
-            } else {
-                let mut backend = TcpStream::connect(destino).unwrap();
-                backend.write_all(&bytes).unwrap();
-                backend.shutdown(Shutdown::Write).unwrap();
-                let mut resposta = Vec::new();
-                backend.read_to_end(&mut resposta).unwrap();
-                resposta
-            };
-            // A falha pertence à escrita sob ensaio: cadastro nos testes
-            // isolados; tramitação na composição vertical.
+            let resposta =
+                if enviado && metodo == "GET" && falhar_releitura.as_deref() == Some(acao.as_str())
+                {
+                    indisponivel()
+                } else {
+                    let mut backend = TcpStream::connect(destino).unwrap();
+                    backend.write_all(&bytes).unwrap();
+                    backend.shutdown(Shutdown::Write).unwrap();
+                    let mut resposta = Vec::new();
+                    backend.read_to_end(&mut resposta).unwrap();
+                    resposta
+                };
+            // Fase da releitura: cadastro ou tramitação.
             let escrita = if divergencia.is_some() {
                 "procedimento_enviar"
             } else {
@@ -464,6 +434,7 @@ fn executar_com_semente<T>(
                     }
                 }
             }
+            let resposta = apos_exclusao(&metodo, &acao, falhar_releitura.as_deref(), resposta);
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
         }

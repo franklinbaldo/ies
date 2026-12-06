@@ -6,11 +6,15 @@ description: Cruzamento dos comandos declarados, código executável, evidência
 
 # Matriz de derivação da CLI — implementar antes de ampliar
 
-**Base de derivação:** `main@52be0e1`, auditada em 04/11/2026 após as PRs #193 e #206; revalidar o SHA, o despacho e os checks a cada rodada. Propostas fora da `main`
-não são capacidades aprovadas. Fontes: [superfície Clap e despacho](../src/main.rs),
-[contrato público](../contracts/cli.md), [matriz de evidências](../contracts/evidencias/README.md),
-[política de acesso](interfaces/acesso-por-instalacao.md) e
-[roadmap #56](https://github.com/franklinbaldo/ies/issues/56).
+Esta matriz parte do inventário de 2026-11-04 (`52be0e1`). A revisão
+de 2026-12-06 cobre a lupa, a exportação integral de PDF, a criação de
+processos, o editor e o estado de marcadores. As outras linhas registram
+o escopo e os resultados das auditorias anteriores.
+
+[Despacho da CLI](../src/main.rs) · [Contrato público](../contracts/cli.md) ·
+[Matriz de evidências](../contracts/evidencias/README.md) ·
+[Política de acesso](interfaces/acesso-por-instalacao.md) ·
+[Roadmap #56](https://github.com/franklinbaldo/ies/issues/56)
 
 ## Regra de priorização
 
@@ -22,45 +26,62 @@ atual, a lacuna eliminada e o ensaio que a demonstra. Mudanças fundamentais
 de sintaxe exigem proposta antes/depois e decisão do proprietário; esta matriz
 não altera o contrato público nem impede correções de segurança necessárias.
 
-**Estados distintos:**
-- **STUB**: caminho reconhecido, mas cai em `nao_implementado` ou recusa
-  expressamente a operação remota pedida.
-- **PARCIAL LOCAL**: opera arquivos/capturas privadas ou prévias, sem
-  execução remota da capacidade de domínio.
-- **PARCIAL WEB**: há transporte Web limitado no código, mas sem atender
-  todo o contrato. Não é sinônimo de validação live.
-- **LOCAL**: operação local de infraestrutura realmente implementada;
-  não é uma capacidade SEI Web autenticada.
-- **PENDENTE PR**: proposta fora da `main`; **não** computar como entregue.
+### Estado do código
 
-## Fatias WIP de escrita do processo
+- **INTEGRADO** indica que a `main` executa o fluxo descrito na linha.
+- **PARCIAL WEB** indica que o código executa parte do contrato Web.
+- **LOCAL** indica uma operação de infraestrutura local.
+- **PARCIAL LOCAL** indica que o código atende apenas à parte local do contrato.
+- **STUB** indica que o despacho reconhece o comando e recusa a operação.
+- **PENDENTE PR** indica que a mudança aguarda integração.
 
-As notas de handoff das fatias em andamento (#247, #257, #258, #259, #269)
-estão na [matriz das fatias WIP](matriz-derivacao-cli-handoffs.md).
+### Evidência de comportamento
 
-## Matriz: 20 caminhos principais já expostos
+Registre o resultado por cenário e instalação. Um teste de ponta a ponta no
+anti-IES verifica o comportamento da CLI na bancada. O replay verifica o
+código contra respostas gravadas. Uma sessão manual de treinamento registra
+o comportamento do SEI. Um ensaio da CLI em treinamento verifica o caminho
+completo contra aquela instalação. Cada resultado cobre apenas o cenário
+executado. Use `NOT_RUN` para ensaios pendentes.
 
-| Comando existente | Estado na main | Já demonstra | Falta implementar, sem novo comando/flag | Referência |
+## Histórico das fatias de escrita do processo
+
+As [notas de handoff](matriz-derivacao-cli-handoffs.md) registram o estado
+das fatias na época de cada entrega.
+
+## Capacidades por comando
+
+| Comando existente | Estado na main | Comportamento | Evidência e pendências | Referência |
 | --- | --- | --- | --- | --- |
-| `ies processo NUP` | **PARCIAL WEB** (#59 cumprida) pela árvore; `--resumo` e as opções de captura privada aposentados em 04/11/2026 (decisão do proprietário) | Abre pelo caminho mais barato do índice (link da árvore 1, link colhido do Controle 2, entrada por id 3) ou pela pesquisa rápida/linha do Controle (3–4); documentos com pastas, movidos (também de volta), ícone e cancelamento, anexados, pai do anexado, onde está aberto ou sobrestado (0 req.), andamentos, propriedades e marcadores em lista (custos nos contratos); o Controle lido é colhido no índice | Live PASS UnB, GO, PEN1, UFRJ 4.1.5, PEN3 e PEN4 5.0.4 (frio 5 req., quente 4; [varredura](validacao-live/2026-11-04-varredura-ufrj-pen3-pen4.md)); propriedades e movidos: UnB/PEN1; marcadores: UnB, UFRJ, PEN3, PEN4; [replay do acervo](validacao-replay/2026-11-04-processo-obter-acervo.md) | [contrato](../contracts/cli/processo-obter-arvore.md), [andamentos](../contracts/cli/processo-obter-andamentos.md), [pastas](../contracts/cli/processo-obter-pastas.md), [movidos](../contracts/cli/processo-obter-movidos.md), [propriedades](../contracts/cli/processo-obter-propriedades.md), [marcadores](../contracts/cli/processo-obter-marcadores.md), [situação](../contracts/cli/processo-obter-situacao.md), [#59](https://github.com/franklinbaldo/ies/issues/59) |
-| `ies processo buscar TERMO [--pagina N]` | **PARCIAL WEB** (#58, núcleo em main) | Pesquisa por protocolo pela sessão de `ies login`: link `protocolo_pesquisar` do Controle, GET da tela, POST derivado; 302 → `processo_unico` (só o id), lista com `total_declarado` e `faixa_observada` (separador de milhar), `sem_resultado` (saída 0); `--pagina N` por `navegar()`; linha com acerto em documento (GO) publica só o processo; 403 da borda é `bloqueio_de_seguranca_da_instalacao`. Página 1: GET + GET + POST; página N: + 1 POST. Replay do acervo: 52 cassettes nas 7 instalações | Live: PASS UnB, GO, PEN3 (NUP fora da caixa localizado), UFRJ 4.1.5 (dentro e fora da caixa, lista, `--pagina 2`) e PEN4 (dentro e fora da caixa, `sem_resultado`; [varredura](validacao-live/2026-11-04-varredura-ufrj-pen3-pen4.md)); lista da PEN4 FAIL → corrigida offline (processo visitado com `class` repetido diferente), ao vivo NOT_RUN; NUP gerado no dia sai `sem_resultado` na UFRJ; PEN1 sem índice, PEN2 NOT_RUN; linhas a menos que a faixa escrita na barra (GO 5.0.3, 9 de 10) saem com `linhas_ausentes_da_faixa`, sem afirmar completude; termo só de dígitos ao vivo PASS na PEN3 (o 403 do Cloudflare veio no GET do Controle, não pelo termo); filtros além do protocolo | [contrato](../contracts/cli/processo-buscar.md), [replay](validacao-replay/2026-11-04-processo-buscar-acervo.md), [live PEN3](validacao-live/2026-11-04-processo-buscar.md), [#58](https://github.com/franklinbaldo/ies/issues/58) |
-| `ies processo enviar NUP --para SIGLA [--manter-aberto] [--confirmar]` | **PARCIAL WEB** (#173); `--confirmar`: escrita remota | Prévia: abertura + GET da tela "Enviar Processo" + POST da consulta do autocomplete declarada nela (leitura; destino pela sigla exata, ausente/repetido/já aberto recusados; sigla com `/`: até 4 consultas na ordem do Todos, sigla e termo alargado no órgão do prefixo e no da tela); `--confirmar`: um POST (`hdnUnidades` = item escolhido; `--manter-aberto` marca a caixa) e verificação pelo destino e pela origem em `aberto_em`; escrita não confirmada sai com 1, sem retry; a frio 4 GET + 1 POST / 5 GET + 2 POST | Prévia live PASS UFRJ 4.1.5 (4 req.); GO 5.0.3 PASS (`CBM/GECONT-18149`, `DETRAN/GECONT-18166` na 1ª consulta, 4 req.; inexistente recusado) ([live](validacao-live/2026-11-04-processo-enviar-go.md)); [replay](validacao-replay/2026-11-04-processo-enviar-acervo.md) 25 envios verificados; escrita live PASS UFRJ 4.1.5 (PR-P → PR-A, 6 req. quente cada; com `--manter-aberto` `depois` [PR-A, PR-P]; sem ele a origem sai, `depois` [PR-A]; leituras independentes conferem) ([escrita](validacao-live/2026-11-04-processo-enviar-escrita.md)); escrita live PASS UnB 4.0.9 (Unidade1 → Unidade2) e PEN1 5.0.4 (TESTE → TESTE_1_1), mesmo padrão, prévia a frio 5 e `--confirmar` 6 req., leituras independentes conferem ([UnB e PEN1](validacao-live/2026-11-05-processo-enviar-escrita-unb-pen1.md)); vários destinos/grupos, retorno programado não cobertos | [contrato](../contracts/cli/processo-enviar.md), [decisão](decisoes/processo-enviar.md), [live](validacao-live/2026-11-04-processo-enviar.md) |
-| `ies processo anexar NUP --a NUP_PRINCIPAL [--confirmar]` | **PARCIAL WEB** (#270; PR #278) | Prévia: abre principal, lê tela `procedimento_anexar`, identifica anexado por consulta `protocolo_RI1023`, confere assinaturas por `procedimento_anexacao_verificar`; recusas por NUP exato e identidade duplicada; confirmação bloqueada antes de rede | RED 8 testes no CI #42084762362; live/replay NOT_RUN (0 requisições); falta POST único + verificação por leitura e escrita não confirmada 3 | [contrato](../contracts/cli/processo-anexar.md), [decisão](decisoes/processo-anexar.md), [live](validacao-live/2026-11-05-processo-anexar-handoff.md) |
-| `ies processo concluir NUP [--confirmar]` | **PARCIAL WEB** (#172) | Prévia só com a abertura (2–3 req.); uma escrita pela forma da barra: tela "Conclusão de Processo" + POST (4.1/5.0) ou GET de `concluirProcesso()` (4.0); verificação por `aberto_em` numa leitura nova; escrita não confirmada sai com 1, sem retry; a frio 5 GET + 1 POST / 6 GET | Live PASS UFRJ 4.1.5 (`tela`) e UnB 4.0.9 (`funcao`), requisições iguais ao orçamento; [replay](validacao-replay/2026-11-04-processo-concluir-acervo.md) 219 escritas verificadas; PEN1 5.0.4 não observada; concluir com reabertura programada, vários processos | [contrato](../contracts/cli/processo-concluir.md), [decisão](decisoes/processo-concluir.md), [live](validacao-live/2026-11-04-processo-concluir.md) |
-| `ies processo atribuir NUP --usuario LOGIN` / `--remover` | **PARCIAL WEB** (#264) | Prévia (4 GET): árvore, formulário, login exato e recusa de ambiguidade; fluxo injetável: POST único + releitura (6 req. no cenário a frio), 503 na prova preservado e saída 1 sem retry; `--confirmar` CLI ainda bloqueado antes da sessão | Replay obrigatório das 7 instalações PASS (42 respostas); prévia UnB atribuir PASS (4 GET), prévia GO remover PASS (5 req. + 6 no login); atribuição/remoção efetivas e releituras live NOT_RUN; RED HTTP503 2 FAIL / 1.718 PASS [run](https://github.com/franklinbaldo/ies/actions/runs/42222330393) | [contrato](../contracts/cli/processo-atribuir.md), [decisão](decisoes/processo-atribuir.md), [live](validacao-live/2026-11-06-processo-atribuir.md) |
-| `ies processo reabrir NUP [--confirmar]` | **PARCIAL WEB** (#172) | Prévia só com a abertura; `reabrirProcesso()` da barra → GET da tela do nó → URL `procedimento_reabrir` (corpo da função no 4.0, `var linkReabrirProcesso` no 4.1/5.0) → um GET (a escrita); verificação pela unidade da sessão em `aberto_em`; escrita não confirmada 3, sem retry; a frio 6 GET | Live PASS UFRJ 4.1.5 (`variavel`) e UnB 4.0.9 (`funcao`), 5 req. cada; [replay](validacao-replay/2026-11-04-processo-reabrir-acervo.md) 11 reaberturas verificadas; reabrir com o processo aberto noutra unidade não observado | [contrato](../contracts/cli/processo-reabrir.md), [decisão](decisoes/processo-reabrir.md), [evidência](../contracts/evidencias/processo-reabrir.md) |
-| `ies processo marcar NUP --marcador ID#NOME\|--retirar ID#NOME [--confirmar]` | **PARCIAL WEB** (#255), sem escrita | Leitura dos marcadores com unidade conferida; idempotência para atribuir já presente e retirar ausente; prévia para retirada presente. Lista parcial e identidade divergente recusadas. `--confirmar` de retirada falha fechado, sem POST; atribuir ausente exige catálogo da unidade ainda não observado. Requisições contadas pelo leitor de processo | Live NOT_RUN (0 req., nenhum resíduo); RED local NOT_RUN (Rust indisponível); replay pendente | [contrato](../contracts/cli/processo-marcar.md), [decisão](decisoes/processo-marcar.md), [live](validacao-live/2026-11-05-processo-marcar.md), [#255](https://github.com/franklinbaldo/ies/issues/255) |
-| `ies processo criar --tipo TIPO --especificacao TEXTO [--interessado ...] [--nivel publico\|restrito] [--hipotese-legal ID#NOME] [--confirmar]` | **PENDENTE PR** (#245, PR #283) | Seleção de tipo Web 4.0/4.1, cadastro conferido, AJAX de interessado e hipótese legal com ID#NOME exatos para múltiplas opções; prévia, um POST criador e 3 GET de verificação (tela, árvore e propriedades: tipo/especificação/nível), sem retry | CI sintético e replay original: 15 cassettes/83 respostas (59 lidas, 3 recusadas, 21 não aplicáveis); **live NOT_RUN**, 0 pedidos, nenhum resíduo; ensaio autorizado só em treinamento | [contrato](../contracts/cli/processo-criar.md), [decisão](decisoes/processo-criar.md), [#245](https://github.com/franklinbaldo/ies/issues/245) |
-| `ies documento DOC`, `salvar`, `buscar`, `assinar` | ver a [matriz de documento](matriz-derivacao-cli-documento.md) (4 caminhos) | Idem | Idem | Idem |
-| `ies unidade listar-processos`, `colunas`, `recebidos`, `gerados`, `atual` | ver a [matriz da unidade](matriz-derivacao-cli-unidade.md) (6 caminhos) | Idem | Idem | Idem |
-| `ies unidade listar [--atualizar]` | **DRAFT #244** | Leitura completa da lupa (4 GET + 1 POST/página), snapshot transacional SQLite, consulta guardada sem rede | Replay GO parcial; live UnB/GO NOT_RUN | [contrato](../contracts/cli/unidade-listar.md), [decisão](decisoes/unidade-listar.md) |
-| `ies unidade pesquisar TERMO` | **DRAFT #244** | Pesquisa offline sem acento, sigla exata primeiro; coleta inicial pela lupa quando falta snapshot | Live NOT_RUN | [contrato](../contracts/cli/unidade-pesquisar.md), [decisão](decisoes/unidade-pesquisar.md) |
-| `ies indice caminho` | **DRAFT #244** | Descobre o arquivo SQLite sem abrir banco ou enviar pedidos Web | Testes sintéticos no CI | [contrato](../contracts/cli/indice-caminho.md), [decisão](decisoes/indice-caminho.md) |
+| Processos | Veja a [matriz de processo](matriz-derivacao-cli-processo.md) | | | |
+| `ies documento DOC`, `salvar`, `buscar`, `assinar` | ver a [matriz de documento](matriz-derivacao-cli-documento.md) | | | |
+| Caixa, sessão e retornos da unidade | Veja a [matriz da unidade](matriz-derivacao-cli-unidade.md) | | | |
+| Blocos internos, de assinatura e de reunião | Veja a [matriz de blocos](matriz-derivacao-cli-bloco.md) | | | |
+| `ies unidade listar [--atualizar]` | **INTEGRADO** (#244, #974, #981) | A CLI lê a lupa (4 GET + 1 POST por página) e grava um snapshot transacional por instalação e unidade ativa no SQLite. | Contra o anti-IES, a CLI gravou o snapshot de uma página da UnB e o de duas páginas no cenário de GO (51 unidades sintéticas). O replay leu as 274 páginas de GO e conferiu a primeira e a última páginas projetadas. Em treinamento, a CLI listou 14 unidades na UnB e 13.671 em GO. | [contrato](../contracts/cli/unidade-listar.md) · [E2E UnB](https://github.com/franklinbaldo/ies/pull/974) · [E2E GO](https://github.com/franklinbaldo/ies/pull/981) · [replay](https://github.com/franklinbaldo/ies/actions/runs/47675554681) · [treinamento](validacao-live/2026-11-05-unidades-falhas-contadas.md) |
+| `ies unidade pesquisar TERMO` | **INTEGRADO** (#244, #974, #981) | A CLI pesquisa sem acento e prioriza a sigla exata. Se falta snapshot, consulta a lupa. Use o resultado para localizar siglas. O envio consulta os destinos publicados no próprio formulário de tramitação. | Pesquisa após atualização com zero HTTP no anti-IES (UnB e GO) e em treinamento (UnB e GO). O teste de GO encontrou a unidade da segunda página. | [contrato](../contracts/cli/unidade-pesquisar.md) · [E2E UnB](https://github.com/franklinbaldo/ies/pull/974) · [E2E GO](https://github.com/franklinbaldo/ies/pull/981) · [treinamento](validacao-live/2026-11-05-unidades-falhas-contadas.md) |
+| `ies marcador desativar\|reativar --id ID [--confirmar]` | **INTEGRADO**, bancada sintética (#969) | Prévia, um POST de transição e releitura independente da lista na bancada. | A PR passou no CI Rust com o teste da bancada. Equivalência com a ação do SEI e ensaio em treinamento: `NOT_RUN`. | [contrato](../contracts/cli/marcador-estado.md) · [PR #969](https://github.com/franklinbaldo/ies/pull/969) |
+| `ies grupo-envio excluir ID [--confirmar-previa ARQUIVO]` | **INTEGRADO**, bancada sintética (#966) | A CLI confere a prévia contra o estado do grupo, envia um único POST de exclusão e relê a lista da unidade para verificar o resultado. | O CI Rust passou com os testes de exclusão, prévia obsoleta e retorno incerto sem repetição. Equivalência com o POST do SEI e ensaio em treinamento: `NOT_RUN`. | [PR #966](https://github.com/franklinbaldo/ies/pull/966) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47674733708) |
+| `ies indice caminho` | **LOCAL** | Descobre o arquivo SQLite sem abrir banco ou enviar pedidos Web | Testes sintéticos no CI | [contrato](../contracts/cli/indice-caminho.md), [decisão](decisoes/indice-caminho.md) |
 | `ies status` | **LOCAL**, diagnóstico Web limitado | Metadados/validação local de arquivos; GET opt-in do Controle | Não é login, certificação da sessão remota ou teste de permissões; evitar expandir flags antes das capacidades | [código](../src/status_cli.rs) |
 | `ies setup` | **LOCAL** | Registra caminhos privados sem copiar credenciais | Não automatiza login, renovação ou troca de unidade; ampliar apenas se indispensável às operações já declaradas | [código](../src/configuracao.rs) |
 | `ies login [--forcar]` | **PARCIAL WEB** (decisão do proprietário, 02/11/2026) | Login pela tela servida da raiz (SIP e módulo de Goiás), credenciais em arquivo `0600`, órgão exato, `hdnAcao` e botão observados, Painel pelo link do menu, gravação atômica por geração sob lock; sessão válida: 1 GET | Live PASS UnB, PEN1, PEN3, PEN4, UFRJ e GO; PEN2 bloqueada pelo ambiente (503, 403 do Cloudflare); mensagem real de credencial recusada. **Relogin único nas 9 leituras** (#200): só depois de `pagina_de_login_recebida_no_controle` ou `sessao_encerrada_rode_ies_login`, credenciais do mesmo arquivo, geração conferida sob o lock (outro processo já relogou: sem login), uma releitura do início, `relogin: true` e o login somado em `requisicoes`; escrita e prévia nunca relogam. Live PEN4 PASS com sessão desconhecida pelo servidor (9 pedidos) e geração trocada (2 pedidos); vencimento natural NOT_RUN; 302 do Controle para o login da instalação é sessão encerrada (live PEN4 PASS, 8 pedidos) ([live](validacao-live/2026-11-05-relogin.md)) | [contrato](../contracts/cli/sessao-login.md), [relogin](decisoes/sessao-login/relogin-de-leitura.md) |
 | `ies esquema` | **PARCIAL LOCAL** | Lista nomes de comandos e versão | Entregar contrato/esquema útil se necessário, usando o comando existente; não criar outro inventário de comandos | [código](../src/esquema_cli.rs) |
 | ~~`ies replay CENARIO`~~ | **RETIRADO** da CLI (05/11/2026) | O replay das cassettes são os testes `#[ignore]` do acervo, pelos leitores dos comandos acima; `scripts/replay` os lista e executa | Não volta à CLI; o binário de produção não liga `zip` nem `sha1` | [decisão](decisoes/acervo/replay-fora-da-cli.md) · [cassettes](cassettes.md#replay-do-acervo) |
+
+## Próximas provas
+
+- **Criação de processo.** Em treinamento, grave um POST de criação, a
+  identidade retornada e a releitura do mesmo processo.
+- **Editor.** Em Goiás, capture o HTML das seções antes da edição e
+  confronte os valores com o POST e a releitura. Depois execute a CLI
+  contra o SEI de treinamento. Cubra a edição de documento assinado em
+  um cenário próprio.
+- **PDF integral.** Execute a CLI no SEI de Goiás e confira os
+  documentos no PDF baixado. Em outro cenário, grave um ZIP seletivo
+  e confira seu inventário.
+
+O [ciclo de cassettes](anti-ies/ciclo-cassettes.md) orienta a validação
+do IES e do anti-IES a partir da mesma observação.
 
 ## Histórico e transição para a base #206
 
@@ -90,7 +111,7 @@ históricas do Todos não correspondem a 129 comandos IES.
 sessão Web autenticada -> Controle/índice -> árvore, listas e pesquisa
           |                      |                 |
           |                      |                 +-> documento atual/versões (#60/#88)
-          |                      |                         +-> salvar editor (#89, observar)
+          |                      |                         +-> salvar editor (#862)
           |                      +-> processo enviar/concluir/reabrir (escritas existentes)
           +-> relogin nas leituras (#200) / unidade trocar (#205)
 documento assinar (#174) -> árvore + assinatura + verificação posterior
@@ -103,7 +124,7 @@ tipadas de sessão; prévia e escrita não relogam. Trocar unidade é
 invalida os links assinados da unidade anterior. GET e POST
 são classificados pelo efeito observado, não pelo verbo HTTP.
 
-## Fila viva de implementação (referência: #56)
+## Fila histórica após #193 e #206
 
 1. **#207** — concluir o desenho já aprovado de cópia HTML
    versionada/idempotente; `DOC.vN.txt` da #204 **será
@@ -124,24 +145,6 @@ são classificados pelo efeito observado, não pelo verbo HTTP.
 6. **#183–#188/#201** — auditoria de infraestrutura e limites
    HTTP como trilha transversal, sem introduzir novos verbos.
 
-A fila é prioridade por dependência, não prova de que uma issue
-esteja concluída. Só evidência de critérios e relatório
-`PASS/FAIL/NOT_RUN` permitem propor fechamento ao proprietário.
-O CI valida os gates e testes offline, não substitui live.
-
-## Gate manual para PRs de capacidade
-
-Antes de abrir uma PR, preencher na descrição:
-`comando existente` → `resultado atual` → `lacuna removida` →
-`evidência de efeito` → `teste comportamental` →
-`requests anteriores/posteriores` → `validação por instalação`.
-Se só houver nova flag, parser ou contrato sem redução demonstrável
-do caminho incompleto, redirecionar o esforço para as lacunas acima.
-A nova capacidade **não** fecha issue ampla enquanto os critérios
-de aceitação não forem integralmente comprovados.
-
-## Handoff #253 — retornos programados (PR Draft)
-
-| Comando | Estado deste branch | Evidência | Lacuna |
-| --- | --- | --- | --- |
-| `ies unidade retornos [--mes AAAA-MM] [--json]` | **PARCIAL WEB (PR DRAFT)**: GET do Controle, link publicado de `retorno_programado_listar`, calendário por mês e tabelas com legenda conferida; recusa paginação não observada | [Contrato](../contracts/cli/unidade-listar-retornos.md), [decisão](decisoes/unidade-listar-retornos.md), [observação](como-o-sei-funciona/retorno-programado.md), testes sintéticos Rust derivados de Todos @323eb01 | Replay original PASS 14/14; live em GO e PEN3 com `--mes 2026-11` PASS (18 requisições, 0 escrita). Navegação live sem `--mes` com calendário deslocado NOT_RUN; paginação independente ainda não observada. [Relatório](validacao-replay/2026-11-05-unidade-retornos.md). Não contar como capacidade em `main` antes da integração. |
+Acompanhe a fila de integração no [roadmap #56](https://github.com/franklinbaldo/ies/issues/56)
+e valide mudanças seguindo as [instruções do repositório](../AGENTS.md)
+e a [política de CI](ci.md).

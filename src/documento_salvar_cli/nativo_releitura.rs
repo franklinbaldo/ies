@@ -37,31 +37,52 @@ pub(super) fn reabrir_apos_aceite<T>(
     Ok(Some(reler()))
 }
 
-pub(super) fn confere(
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Conferencia {
+    Inconclusiva,
+    PrincipalComprovada,
+    Integral,
+}
+
+pub(super) fn conferir(
     anterior: &Protocolo,
     persistido: &Protocolo,
     nova: u32,
     editado: &str,
-) -> bool {
+) -> Conferencia {
     let Some(principal) = anterior.principal() else {
-        return false;
+        return Conferencia::Inconclusiva;
     };
-    persistido.versao().map(VersaoDocumento::numero) == Some(nova)
-        && persistido.principal() == Some(principal)
-        && anterior
+    let confere_secao = |nome: &str, html: &str| {
+        persistido
             .secoes()
             .iter()
-            .zip(super::htmls_para_post(
-                anterior.secoes(),
-                principal,
-                editado,
-            ))
-            .all(|(secao, html)| {
-                persistido
-                    .secoes()
-                    .iter()
-                    .any(|s| s.nome == secao.nome && s.html == html)
-            })
+            .any(|secao| secao.nome == nome && secao.html == html)
+    };
+    if persistido.versao().map(VersaoDocumento::numero) != Some(nova)
+        || persistido.principal() != Some(principal)
+        || !confere_secao(
+            principal,
+            &crate::documento_salvar_cli::html_para_envio(editado),
+        )
+    {
+        return Conferencia::Inconclusiva;
+    }
+    let vizinhas_conferem = anterior
+        .secoes()
+        .iter()
+        .filter(|secao| secao.nome != principal)
+        .all(|secao| {
+            confere_secao(
+                &secao.nome,
+                &crate::documento_salvar_cli::html_para_envio(&secao.html),
+            )
+        });
+    if vizinhas_conferem {
+        Conferencia::Integral
+    } else {
+        Conferencia::PrincipalComprovada
+    }
 }
 
 #[cfg(test)]
@@ -105,11 +126,20 @@ mod testes {
     #[test]
     fn confirma_versao_e_todas_as_secoes_transportadas() {
         let anterior = protocolo(1, &ANTERIOR);
-        assert!(confere(&anterior, &protocolo(2, &NOVA), 2, EDITADO));
+        assert_eq!(
+            conferir(&anterior, &protocolo(2, &NOVA), 2, EDITADO),
+            Conferencia::Integral
+        );
         let mut reordenada = NOVA;
         reordenada.reverse();
-        assert!(confere(&anterior, &protocolo(2, &reordenada), 2, EDITADO));
-        assert!(!confere(&anterior, &protocolo(3, &NOVA), 2, EDITADO));
+        assert_eq!(
+            conferir(&anterior, &protocolo(2, &reordenada), 2, EDITADO),
+            Conferencia::Integral
+        );
+        assert_eq!(
+            conferir(&anterior, &protocolo(3, &NOVA), 2, EDITADO),
+            Conferencia::Inconclusiva
+        );
     }
 
     #[test]
@@ -117,17 +147,23 @@ mod testes {
         let anterior = protocolo(1, &ANTERIOR);
         let mut divergente = NOVA;
         divergente[0].1 = "&lt;h1&gt;Outro&lt;/h1&gt;";
-        assert!(!confere(&anterior, &protocolo(2, &divergente), 2, EDITADO));
+        assert_eq!(
+            conferir(&anterior, &protocolo(2, &divergente), 2, EDITADO),
+            Conferencia::PrincipalComprovada
+        );
     }
 
     #[test]
     fn nao_confirma_se_vizinha_vazia_sumiu() {
         let anterior = protocolo(1, &ANTERIOR);
         let sem_vazia = [NOVA[0], NOVA[2], NOVA[3], NOVA[4]];
-        assert!(!confere(&anterior, &protocolo(2, &sem_vazia), 2, EDITADO));
+        assert_eq!(
+            conferir(&anterior, &protocolo(2, &sem_vazia), 2, EDITADO),
+            Conferencia::PrincipalComprovada
+        );
     }
 
-    fn protocolo_json(versao: u32, campos: &[(&str, &str)]) -> Protocolo {
+    fn editor_json(versao: u32, campos: &[(&str, &str)]) -> super::super::Editor {
         let mut dados = serde_json::Map::new();
         for (id, corpo) in campos {
             dados.insert(
@@ -141,28 +177,68 @@ mod testes {
             "rootsAttributes": {"txaEditor_12": {"principal": true, "somenteLeitura": false}}
         });
         let html = format!("<script>window.INFRA_EDITOR_CONFIG = {config};</script>");
-        Protocolo::ler(&HtmlServido::de_teste(&html)).unwrap()
+        super::super::Editor {
+            url: String::new(),
+            html: HtmlServido::de_teste(&html),
+            codificacao: crate::formulario_web::CodificacaoDaTela::Utf8,
+        }
+    }
+
+    fn protocolo_json(versao: u32, campos: &[(&str, &str)]) -> Protocolo {
+        Protocolo::ler(&editor_json(versao, campos).html).unwrap()
+    }
+
+    // Projeção sintética do caso GO v4→v5: o texto principal persiste,
+    // e uma vizinha editável reaparece com entidade HTML nomeada.
+    #[test]
+    fn relato_tipa_principal_comprovada_e_vizinhas_incertas_no_ckeditor() {
+        use super::super::{ErroSalvarNoSei, Resultado, comprovar};
+
+        let anterior = protocolo_json(4, &[("12", "<p>Antes</p>"), ("40", "<p>Mês</p>")]);
+        let relido = [("12", EDITADO), ("40", "<p>M&amp;ecirc;s</p>")];
+        let aceite = Some(VersaoDocumento::nova(5).unwrap());
+        let resultado = comprovar(&anterior, aceite, 5, EDITADO, || {
+            Ok(editor_json(5, &relido))
+        });
+        assert!(matches!(
+            resultado,
+            Err(ErroSalvarNoSei::SecoesVizinhasNaoComprovadas {
+                versao_principal: 5
+            })
+        ));
+
+        let principal_divergente = [("12", "<p>Ainda antes</p>"), relido[1]];
+        let resultado = comprovar(&anterior, aceite, 5, EDITADO, || {
+            Ok(editor_json(5, &principal_divergente))
+        });
+        assert!(matches!(resultado, Ok(Resultado::Incerto)));
     }
 
     #[test]
     fn confere_todas_as_secoes_tambem_no_ckeditor() {
         let anterior = protocolo_json(1, &ANTERIOR);
-        assert!(confere(&anterior, &protocolo_json(2, &NOVA), 2, EDITADO));
+        assert_eq!(
+            conferir(&anterior, &protocolo_json(2, &NOVA), 2, EDITADO),
+            Conferencia::Integral
+        );
         let mut divergente = NOVA;
         divergente[0].1 = "&lt;h1&gt;Outro&lt;/h1&gt;";
-        assert!(!confere(
-            &anterior,
-            &protocolo_json(2, &divergente),
-            2,
-            EDITADO
-        ));
+        assert_eq!(
+            conferir(&anterior, &protocolo_json(2, &divergente), 2, EDITADO),
+            Conferencia::PrincipalComprovada
+        );
         let sem_vazia = [NOVA[0], NOVA[2], NOVA[3], NOVA[4]];
-        assert!(!confere(
-            &anterior,
-            &protocolo_json(2, &sem_vazia),
-            2,
-            EDITADO
-        ));
-        assert!(!confere(&anterior, &protocolo_json(3, &NOVA), 2, EDITADO));
+        assert_eq!(
+            conferir(&anterior, &protocolo_json(2, &sem_vazia), 2, EDITADO),
+            Conferencia::PrincipalComprovada
+        );
+        assert_eq!(
+            conferir(&anterior, &protocolo_json(3, &NOVA), 2, EDITADO),
+            Conferencia::Inconclusiva
+        );
     }
 }
+
+#[cfg(test)]
+#[path = "nativo_releitura_go_testes.rs"]
+mod replay_go;

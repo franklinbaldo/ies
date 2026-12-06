@@ -3,7 +3,9 @@ use crate::instalacao::Instalacao;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 mod alterar;
+mod excluir;
 pub use alterar::{alterar, alterar_com_foto, foto, texto_representavel};
+pub use excluir::{excluir_com_foto, foto_exclusao};
 
 #[derive(Clone, Copy)]
 pub struct Escopo<'a> {

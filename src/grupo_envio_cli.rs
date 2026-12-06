@@ -13,6 +13,7 @@ use std::collections::HashSet;
 mod alterar;
 mod alterar_leitura;
 mod criar;
+mod excluir;
 mod paginacao;
 
 #[derive(Debug, clap::Subcommand)]
@@ -36,6 +37,12 @@ pub(crate) enum Acao {
         #[arg(long = "adicionar")]
         adicionar: Vec<String>,
         /// JSON da prévia efetivamente aprovada (somente treinamento).
+        #[arg(long)]
+        confirmar_previa: Option<std::path::PathBuf>,
+    },
+    /// Exclui grupo apenas na bancada sintética, após aprovação da prévia.
+    Excluir {
+        id: String,
         #[arg(long)]
         confirmar_previa: Option<std::path::PathBuf>,
     },
@@ -84,6 +91,7 @@ struct Linha {
     item: Item,
     consulta: Vec<String>,
     alteracao: Vec<String>,
+    exclusao: Vec<String>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
@@ -256,6 +264,12 @@ fn ler_linhas(tabela: Elemento<'_>) -> Result<Vec<Linha>, ErroGrupo> {
             .filter(|href| menciona_acao(href, AcaoDoSei::GrupoUnidadeAlterar))
             .map(str::to_owned)
             .collect();
+        let exclusao = tr
+            .elementos("a")
+            .filter_map(|a| a.atributo("href"))
+            .filter(|href| menciona_acao(href, AcaoDoSei::GrupoUnidadeExcluir))
+            .map(str::to_owned)
+            .collect();
         linhas.push(Linha {
             item: Item {
                 id,
@@ -264,6 +278,7 @@ fn ler_linhas(tabela: Elemento<'_>) -> Result<Vec<Linha>, ErroGrupo> {
             },
             consulta,
             alteracao,
+            exclusao,
         });
     }
     if colunas.is_none() {
@@ -456,6 +471,22 @@ fn ler_via<V: EnvioDoControle>(
                     remover,
                     adicionar,
                 },
+                aprovado.as_ref(),
+                envio,
+            )?)?)
+        }
+        Acao::Excluir {
+            id,
+            confirmar_previa,
+        } => {
+            let aprovado = confirmar_previa
+                .as_deref()
+                .map(excluir::ler_previa)
+                .transpose()?;
+            Ok(serde_json::to_value(excluir::excluir_via(
+                sessao,
+                unidade_esperada,
+                id,
                 aprovado.as_ref(),
                 envio,
             )?)?)

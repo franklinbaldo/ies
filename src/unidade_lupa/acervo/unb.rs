@@ -250,6 +250,13 @@ fn replay_do_fluxo_completo_unb() {
         })
         .collect();
     assert_eq!(passos.len(), 5);
+    let (_, resposta_ao_post) = passos.last().unwrap();
+    let original = ler_pagina(&HtmlServido::de_teste(resposta_ao_post)).unwrap();
+    assert_eq!(original.unidades.len(), 14);
+    super::anti_ies::conferir_projecao(
+        iesei::lupa_unidades::Forma::UnB,
+        std::slice::from_ref(&original),
+    );
     let mut transporte = TransporteGravado {
         passos,
         proximo: 0,

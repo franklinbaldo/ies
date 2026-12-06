@@ -102,7 +102,19 @@ pub const ESQUEMA: &str = concat!(
     "\n",
     include_str!("../migrations/0049_bloco_disponibilizar_sintetico.sql"),
     "\n",
-    include_str!("../migrations/0050_bloco_numero_retirado.sql")
+    include_str!("../migrations/0050_bloco_numero_retirado.sql"),
+    "\n",
+    include_str!("../migrations/0051_lupa_unidades.sql"),
+    "\n",
+    include_str!("../migrations/0052_pdf_integral_observado.sql"),
+    "\n",
+    include_str!("../migrations/0053_pesquisa_processo_contato.sql"),
+    "\n",
+    include_str!("../migrations/0054_pesquisa_documento_numero_proprio.sql"),
+    "\n",
+    include_str!("../migrations/0055_lupa_paginada.sql"),
+    "\n",
+    include_str!("../migrations/0056_pesquisa_processo_texto.sql")
 );
 
 #[derive(Clone, Debug, PartialEq, Eq)]

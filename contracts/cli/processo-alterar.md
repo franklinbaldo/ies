@@ -3,7 +3,7 @@ type: CommandContract
 title: Alteração experimental de campo cadastral do processo
 description: Prévia sem escrita e confirmação restrita à bancada sintética
 operation: processo.alterar
-command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO | --retirar-interessado ID) [--confirmar]"
+command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME) [--confirmar]"
 effect: write-process-state
 implementation: partial
 ---
@@ -16,8 +16,9 @@ de propriedades, e confere a action do formulário na mesma instalação e
 processo. Tela apenas de consulta, cadastro individual ou sigiloso são
 recusados nesta fatia.
 
-Exige exatamente uma das flags `--especificacao`, `--observacao` e
-`--retirar-interessado`; combinação ou nenhuma são erro de uso antes da rede. `--observacao ""` limpa o campo.
+Exige exatamente uma das flags `--especificacao`, `--observacao`,
+`--retirar-interessado` e `--incluir-interessado`; combinação ou nenhuma
+são erro de uso antes da rede. `--observacao ""` limpa o campo.
 A comparação usa o campo lido e o texto solicitado; na observação, CRLF e
 CR são normalizados para LF, sem trim. A prévia
 não envia o formulário cadastral e não atesta que o SEI aceitaria o
@@ -39,11 +40,21 @@ A retirada experimental de interessado usa `--retirar-interessado ID`.
 Compara o ID lexical exato da opção, sem converter para número ou comparar
 nomes. Retira todas as ocorrências desse ID, preserva a ordem, os homônimos
 de IDs distintos, os assuntos e os demais campos. ID ausente confirma sem
-POST. A bancada aceita apenas a lista anterior menos esse ID; não há
-inclusão, resolução de catálogo ou alteração de assuntos nesta fatia.
-A saída JSON usa `interessado_id` (alvo) e `interessado_anterior`
-(ID encontrado ou string vazia), sem nomes. Esta transição é hipótese
-sintética, sem replay do POST original.
+POST. A retirada aceita apenas a lista anterior menos esse ID.
+
+A inclusão experimental `--incluir-interessado NOME` consulta o autocomplete
+publicado pela tela de alteração, sem enviar o formulário de cadastro.
+Exige uma correspondência exata e unívoca (normalização de espaços e caixa)
+e usa o ID lexical e o nome oferecidos, não um ID inferido. Ausência ou
+ambiguidade recusa antes da escrita cadastral. Se o ID já está presente,
+confirma sem POST cadastral. Caso contrário, a confirmação acrescenta um
+interessado ao fim da lista, preserva os anteriores, os assuntos e os demais
+campos e exige releitura integral independente. A consulta AJAX por POST não
+é escrita de cadastro. O catálogo fixo do anti-IES e a transição de inclusão
+são hipóteses sintéticas; não há alteração de assuntos nesta fatia.
+Ambas as flags de interessados usam `interessado_id` (ID alvo lexical)
+e `interessado_anterior` (ID encontrado ou string vazia), sem nomes.
+Estas transições são hipóteses sintéticas, sem replay do POST original.
 
 Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez e exige
 releitura do NUP, ID e igualdade do cadastro lido, exceto o campo solicitado.

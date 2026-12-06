@@ -168,6 +168,9 @@ const SO_SINTETICA: &[(&str, &str)] = &[
     ("marcador_cadastrar", "marcador criar --confirmar"),
     ("grupo_unidade_alterar", "grupo-envio alterar"),
     ("marcador_alterar", "marcador alterar --confirmar"),
+    ("marcador_desativar", "marcador desativar --confirmar"),
+    ("marcador_excluir", "marcador excluir --confirmar"),
+    ("marcador_reativar", "marcador reativar --confirmar"),
 ];
 
 fn classe_da_operacao(op: &str) -> Option<&'static str> {
