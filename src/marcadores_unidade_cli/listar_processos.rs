@@ -373,8 +373,9 @@ pub(crate) fn executar(pedida: Option<&str>, json: bool, id: &str) -> anyhow::Re
         confirmar_visao_por_marcadores(&releitura)?;
         conferir_valor_restaurado(&releitura, &atual, &f)
     })();
-    restaurada
-        .context("Filtro nao restaurado: a caixa pode continuar filtrada; confira na interface")?;
+    restaurada.context(
+        "Restauracao do filtro nao confirmada; confira na interface antes de repetir",
+    )?;
     let leitura = leitura?;
     if json {
         println!(
