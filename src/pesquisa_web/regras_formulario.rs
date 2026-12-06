@@ -3,6 +3,8 @@
 //! `protocolo_pesquisar` das cassettes `processo-busca-*`). Nada de JS é
 //! executado ou interpretado aqui. Evidência: docs/decisoes/processo-buscar.md.
 
+use super::filtros::TipoDocumental;
+
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]
 pub(crate) enum ErroRegraDoFormularioDePesquisa {
@@ -114,6 +116,7 @@ const CAIXAS_DE_DOCUMENTO: [&str; 2] = ["chkSinDocumentosGerados", "chkSinDocume
 
 fn caixas_de_documento(
     tags: &[crate::tela_html::Elemento<'_>],
+    tipo: Option<TipoDocumental>,
 ) -> Result<Vec<(&'static str, String)>, ErroRegraDoFormularioDePesquisa> {
     let mut marcadas = Vec::new();
     for caixa in CAIXAS_DE_DOCUMENTO {
@@ -139,7 +142,18 @@ fn caixas_de_documento(
         if id.as_deref() != Some(caixa) || nome.as_deref() != Some(caixa) {
             return Err(ErroRegraDoFormularioDePesquisa::CaixaDeTipoDeDocumentoAusenteNaTela);
         }
-        if tag.presente("checked") {
+        if tipo.is_some()
+            && (tag.atributo("type") != Some("checkbox")
+                || tag.presente("disabled")
+                || tag.atributo("value") != Some("S"))
+        {
+            return Err(ErroRegraDoFormularioDePesquisa::CaixaDeTipoDeDocumentoSemValorNaTela);
+        }
+        let selecionada = tipo.map_or_else(
+            || tag.presente("checked"),
+            |tipo| tipo.seleciona(caixa == CAIXAS_DE_DOCUMENTO[0]),
+        );
+        if selecionada {
             let valor = tag
                 .atributo("value")
                 .map(str::to_owned)
@@ -265,12 +279,13 @@ fn maxlength_do_termo(
 pub(crate) fn ler_regras_da_tela(
     form: crate::tela_html::Elemento<'_>,
     em: PesquisarEm,
+    tipo: Option<TipoDocumental>,
 ) -> Result<RegrasDaTela, ErroRegraDoFormularioDePesquisa> {
     let tags: Vec<_> = form.descendentes().collect();
     let opcao = opcao(&tags, em)?;
     let caixas_de_documento = match em {
         PesquisarEm::Processos => Vec::new(),
-        PesquisarEm::Documentos => caixas_de_documento(&tags)?,
+        PesquisarEm::Documentos => caixas_de_documento(&tags, tipo)?,
     };
     conferir_ocultos(&tags, em)?;
     let orgaos_selecionados = orgaos_selecionados(&tags)?;
