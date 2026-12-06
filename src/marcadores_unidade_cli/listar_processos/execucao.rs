@@ -100,7 +100,13 @@ pub(crate) fn executar(
             sessao.cookie(),
             envio_post::enviar_post,
         )?)?;
-        let primeira = ler_filtrada(&html, &atual, &f.campo, &m)?;
+        let primeira = match ler_filtrada(&html, &atual, &f.campo, &m) {
+            Ok(lida) => lida,
+            Err(erro) => {
+                retorno = Some(html);
+                return Err(erro);
+            }
+        };
         let mut url_paginada = None;
         let seguinte = match pagina {
             Some((categoria, numero)) => obter_pagina_via(
