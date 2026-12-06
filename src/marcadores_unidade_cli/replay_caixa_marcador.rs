@@ -89,19 +89,8 @@ fn conferir_cassette(origem: &str, revisao: &str, totais: (usize, usize)) {
         html: por_marcadores,
         codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime).unwrap(),
     };
-    for (acao, valor, tipo_esperado) in [
-        (&menu.filtrar, id.as_str(), false),
-        (&menu.limpar, "", true),
-    ] {
-        let envio = derivar_submissao_com_action(
-            &OPERACAO,
-            &instalacao,
-            &tela,
-            Some(&atual),
-            &[(&menu.campo, valor)],
-            Some(acao),
-        )
-        .unwrap();
+    for (valor, tipo_esperado) in [(id.as_str(), false), ("", true)] {
+        let envio = execucao::derivar_filtro(&instalacao, &tela, &atual, &menu, valor).unwrap();
         assert!(envio.nomes_dos_campos().contains(&menu.campo));
         assert_eq!(envio.url().contains("tipo_filtro=M"), tipo_esperado);
         let corpo = std::str::from_utf8(envio.corpo()).expect("formulário codificado em ASCII");

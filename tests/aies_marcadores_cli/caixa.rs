@@ -236,7 +236,14 @@ fn caixa_por_marcador_filtra_e_restaura_ou_recusa_sem_publicar_resultados() {
                 assert!(erro.contains("Marcador ausente"));
             }
             if matches!(falha, Falha::RestauracaoSemEfeito | Falha::Releitura) {
-                assert!(erro.contains("Filtro nao restaurado"), "{erro}");
+                assert!(
+                    erro.contains("Restauracao do filtro nao confirmada"),
+                    "{erro}"
+                );
+                assert!(
+                    erro.contains("confira na interface antes de repetir"),
+                    "{erro}"
+                );
             }
             continue;
         }

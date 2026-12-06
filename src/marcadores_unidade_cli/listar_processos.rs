@@ -1,4 +1,4 @@
-//! Primeira fatia da caixa por marcador (#880): visão R sintética.
+//! Identidade do marcador e leitura da caixa filtrada na visão R.
 use super::url_publicada;
 use crate::acao_do_sei::AcaoDoSei;
 use crate::dominio::{Categoria, Processo, Tabela};
@@ -19,7 +19,7 @@ const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     envio: EnvioDoFormulario::SubmitPorScript,
     campos_ocultos_exigidos: &[],
     campos_ocultos_reescritos: &["hdnIdMarcador*"],
-    campos_usuario: &[],
+    campos_usuario: crate::pagina_do_controle::OBTER_PAGINA_DO_CONTROLE.campos_usuario,
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDoFormulario,
     efeito: EfeitoAvaliado::AlteraEstadoDaSessao {
@@ -284,136 +284,8 @@ fn html_da_resposta(resposta: RespostaDoEnvio) -> anyhow::Result<HtmlServido> {
     }
 }
 
-pub(crate) fn executar(pedida: Option<&str>, json: bool, id: &str) -> anyhow::Result<()> {
-    ensure!(decimal(id), "ID de marcador invalido");
-    let arquivos = crate::configuracao::arquivos_de_acesso()?;
-    let sessao =
-        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    ensure!(
-        sessao.origem() == "https://sei.test/sei",
-        "Consulta por marcador ainda restrita a bancada sintetica"
-    );
-    let controle = envio_post::ler_tela_do_controle(&sessao)?;
-    let atual = unidade(&controle.html, pedida)?;
-    let f = filtro(&controle.html)?;
-    let dom = arvore(&controle.html);
-    let mut links = dom
-        .elementos("a")
-        .filter_map(|a| a.atributo("href"))
-        .filter(|href| {
-            href.strip_prefix("controlador.php?").is_some_and(|q| {
-                crate::consulta_do_controlador::ConsultaDoControlador::ler(q).is_ok_and(|c| {
-                    c.acao() == Ok("procedimento_controlar") && c.unico("tipo_filtro") == Ok("M")
-                })
-            })
-        });
-    let href = links.next().context("Link por marcadores ausente")?;
-    ensure!(links.next().is_none(), "Link por marcadores ambiguo");
-    let url = url_publicada(
-        href,
-        &controle.url,
-        &controle.instalacao,
-        AcaoDoSei::ProcedimentoControlar,
-    )?;
-    let cookie = sessao.cookie().valor()?;
-    let resposta = transporte::get_https(&url, cookie)?;
-    let mime = resposta.mime.clone();
-    let visao = transporte::decodificar_resposta(resposta)?;
-    unidade(&visao, Some(&atual))?;
-    ensure!(
-        valor(&visao, &f.campo)? == f.anterior,
-        "Visao por marcadores alterou o filtro inicial; confira o filtro na interface"
-    );
-    let m = marcador(&visao, id)?;
-    let tela = TelaServida {
-        url: &url,
-        html: &visao,
-        codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
-            .context("Charset nao comprovado")?,
-    };
-    let aplicar = derivar_submissao_com_action(
-        &OPERACAO,
-        &controle.instalacao,
-        &tela,
-        Some(&atual),
-        &[(&f.campo, id)],
-        Some(&f.filtrar),
-    )?;
-    let voltar = derivar_submissao_com_action(
-        &OPERACAO,
-        &controle.instalacao,
-        &tela,
-        Some(&atual),
-        &[(&f.campo, &f.anterior)],
-        Some(if f.anterior.is_empty() {
-            &f.limpar
-        } else {
-            &f.filtrar
-        }),
-    )?;
-    let leitura = (|| -> anyhow::Result<Leitura> {
-        let html = html_da_resposta(enviar_submissao_via(
-            aplicar,
-            sessao.cookie(),
-            envio_post::enviar_post,
-        )?)?;
-        ler_filtrada(&html, &atual, &f.campo, &m)
-    })();
-    let restaurada = (|| -> anyhow::Result<()> {
-        let html = html_da_resposta(enviar_submissao_via(
-            voltar,
-            sessao.cookie(),
-            envio_post::enviar_post,
-        )?)?;
-        conferir_valor_restaurado(&html, &atual, &f)?;
-        if f.anterior.is_empty() {
-            confirmar_visao_por_marcadores(&html)?;
-        }
-        let releitura = transporte::decodificar_resposta(transporte::get_https(&url, cookie)?)?;
-        confirmar_visao_por_marcadores(&releitura)?;
-        conferir_valor_restaurado(&releitura, &atual, &f)
-    })();
-    restaurada
-        .context("Filtro nao restaurado: a caixa pode continuar filtrada; confira na interface")?;
-    let leitura = leitura?;
-    if json {
-        println!(
-            "{}",
-            serde_json::json!({
-                "unidade": atual, "marcador": m, "filtro_restaurado": true,
-                "recebidos": leitura.recebidos, "gerados": leitura.gerados, "completa": leitura.completa,
-            })
-        );
-    } else {
-        println!(
-            "Marcador {}#{} na unidade {atual}; filtro anterior restaurado.",
-            m.id, m.nome
-        );
-        println!(
-            "Cobertura: {}",
-            if leitura.completa {
-                "completa"
-            } else {
-                "parcial"
-            }
-        );
-        for (rotulo, g) in [
-            ("Recebidos", leitura.recebidos),
-            ("Gerados", leitura.gerados),
-        ] {
-            println!(
-                "{rotulo}: {} de {} | faixa {:?}",
-                g.processos.len(),
-                g.total_declarado,
-                g.faixa
-            );
-            for p in g.processos {
-                println!("{}", p.numero);
-            }
-        }
-    }
-    Ok(())
-}
+mod execucao;
+pub(crate) use execucao::executar;
 
 #[cfg(test)]
 mod tests {
