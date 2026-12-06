@@ -7,6 +7,7 @@ use iesei::instalacao::Instalacao;
 use iesei::lupa_unidades::{self, Forma, Unidade};
 use iesei::observacao::{TabelaObservada, UnidadeExibida};
 use rusqlite::Connection;
+use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 
