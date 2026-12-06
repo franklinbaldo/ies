@@ -107,6 +107,7 @@ legado do Todos faz parte do contrato público por pressuposição.
   [contrato](cli/unidade-trocar.md))
 - `ies marcador criar --nome N --cor C [--descricao D] [--confirmar]` (prévia experimental, confirmação sintética; [contrato](cli/marcador-criar.md))
 - `ies marcador alterar --id ID [--nome N] [--cor C] [--descricao D] [--confirmar]` (bancada sintética; [contrato](cli/marcador-alterar.md))
+- `ies marcador desativar|reativar --id ID [--confirmar]` (bancada sintética; [contrato](cli/marcador-estado.md))
 - `ies processo marcar NUP --marcador ID#NOME|--retirar ID#NOME [--texto T] [--confirmar]` (prévia e idempotência pela leitura Web; escrita ainda fechada, [contrato](cli/processo-marcar.md))
 - `ies processo sobrestar NUP --motivo TEXTO [--confirmar]` e
   `ies processo retomar NUP [--confirmar]` ([contrato parcial](cli/processo-sobrestar.md):

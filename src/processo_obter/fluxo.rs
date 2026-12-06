@@ -364,6 +364,12 @@ pub(super) fn ler_controle_colhido<V: EnvioDoProcesso>(
             | ErroBuscaDeProcesso::Controle(_)
             | ErroBuscaDeProcesso::UnidadeDoControleDiferenteDaSolicitada
             | ErroBuscaDeProcesso::CharsetDaTelaNaoSuportado
+            | ErroBuscaDeProcesso::ContatoNaoDeclarado
+            | ErroBuscaDeProcesso::ContatoConsultaRecusada
+            | ErroBuscaDeProcesso::ContatoRespostaNaoReconhecida
+            | ErroBuscaDeProcesso::ContatoNaoOferecido
+            | ErroBuscaDeProcesso::ContatoAmbiguo
+            | ErroBuscaDeProcesso::ContatoEcoDivergente
             | ErroBuscaDeProcesso::Link(_)
             | ErroBuscaDeProcesso::Pesquisa(_)
             | ErroBuscaDeProcesso::Paginacao(_)) => ErroProcessoObter::Controle(outro),

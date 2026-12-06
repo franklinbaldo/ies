@@ -96,9 +96,12 @@ pub(crate) fn responder(
             parametro_unico(alvo, "acao_origem"),
             Some("grupo_unidade_cadastrar" | "grupo_unidade_alterar")
         );
+    let ajax_contato =
+        parametro_unico(alvo, "acao_ajax") == Some("contato_auto_completar_pesquisa");
     let ajax_bloco = parametro_unico(alvo, "acao_ajax") == Some("unidade_auto_completar_outras");
     if eh_controlador_sei(alvo)
         || ajax_bloco
+        || ajax_contato
         || ajax_grupo
         || parametro_unico(alvo, "acao_ajax") == Some("texto_padrao_auto_completar")
     {
@@ -119,6 +122,11 @@ pub(crate) fn responder(
     let Ok(corpo) = std::str::from_utf8(corpo) else {
         return Resposta::nova(crate::Estado::RequisicaoInvalida);
     };
+    if ajax_contato {
+        return pesquisa_documento::contato::autocompletar(
+            metodo, alvo, corpo, banco, instalacao, cenario,
+        );
+    }
     match parametro_unico(alvo, "acao") {
         Some("usuario_validar_acesso") if eh_controlador_sei(alvo) => {
             validacao_acesso::responder(metodo, alvo, corpo, banco, instalacao, cenario)
@@ -152,9 +160,10 @@ pub(crate) fn responder(
             );
             crate::marcador_cadastro::acrescentar_menu(resposta, banco, instalacao, cenario)
         }
-        Some("marcador_listar" | "marcador_cadastrar" | "marcador_alterar")
-            if eh_controlador_sei(alvo) =>
-        {
+        Some(
+            "marcador_listar" | "marcador_cadastrar" | "marcador_alterar" | "marcador_desativar"
+            | "marcador_reativar",
+        ) if eh_controlador_sei(alvo) => {
             crate::marcador_cadastro::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some(
