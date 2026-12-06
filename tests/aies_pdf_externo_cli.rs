@@ -33,7 +33,7 @@ use bancada::pedido;
 
 #[path = "aies_pdf_externo_cli/bancada_pdf.rs"]
 mod bancada_pdf;
-use bancada_pdf::{aceitar, preparar_banco};
+use bancada_pdf::{aceitar, preparar_banco, preparar_banco_com_numero};
 
 type ResultadoBancada = (Vec<Output>, Vec<String>, usize, Vec<Option<Vec<u8>>>);
 
@@ -53,11 +53,12 @@ enum FalhaPrevia {
 }
 
 #[derive(Clone, Copy)]
-enum Leitura {
+enum Leitura<'a> {
     Nenhuma,
     Pdf,
     Zip,
     PdfProcesso,
+    PdfIntegralObservado(&'a [u8]),
     ZipSelecao(&'static [&'static str]),
     PdfSelecao(&'static [&'static str]),
 }
@@ -65,7 +66,7 @@ enum Leitura {
 fn executar(
     cadastro_incerto: Option<usize>,
     somente_previa: bool,
-    leitura: Leitura,
+    leitura: Leitura<'_>,
     adicionais: &[&[u8]],
 ) -> ResultadoBancada {
     executar_com_falha_previa(cadastro_incerto, None, somente_previa, leitura, adicionais)
@@ -75,7 +76,7 @@ fn executar_com_falha_previa(
     cadastro_incerto: Option<usize>,
     falha_previa: Option<FalhaPrevia>,
     somente_previa: bool,
-    leitura: Leitura,
+    leitura: Leitura<'_>,
     adicionais: &[&[u8]],
 ) -> ResultadoBancada {
     executar_bancada(
@@ -97,7 +98,7 @@ fn executar_bancada(
     cadastro_incerto: Option<usize>,
     falha_previa: Option<FalhaPrevia>,
     somente_previa: bool,
-    leitura: Leitura,
+    leitura: Leitura<'_>,
     adicionais: &[&[u8]],
     pdf_de_teor: Option<(&[u8], ScratchPdf)>,
     caminho_motor: Option<&Path>,
@@ -143,10 +144,23 @@ fn executar_bancada(
     let parar = Arc::new(AtomicBool::new(false));
     let sinal = Arc::clone(&parar);
     let arvore_mista = matches!(falha_previa, Some(FalhaPrevia::ArvoreComInterno));
+    let observado = match leitura {
+        Leitura::PdfIntegralObservado(pdf) => Some(pdf.to_vec()),
+        _ => None,
+    };
+    let conferir_go = observado.is_some();
+    let nup = if conferir_go {
+        exportacao::go::NUMERO_GO
+    } else {
+        NUP
+    };
     let servidor = thread::spawn(move || {
-        let (banco, instalacao) = preparar_banco();
+        let (mut banco, instalacao) = preparar_banco_com_numero(nup);
         if arvore_mista {
             exportacao::semear_interno(&banco, &instalacao);
+        }
+        if let Some(pdf) = observado {
+            exportacao::go::semear(&mut banco, &instalacao, &pdf);
         }
         while let Some(mut cliente) = aceitar(&escuta, &sinal) {
             atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
@@ -173,6 +187,9 @@ fn executar_bancada(
                 .unwrap();
             let mut canal = tls.accept(tcp).unwrap();
             let (bytes, metodo, acao) = pedido(&mut canal);
+            if conferir_go {
+                exportacao::go::conferir_pedido(&bytes, &metodo, &acao);
+            }
             if metodo == "POST" && acao == "procedimento_gerar_pdf" {
                 let fim = bytes.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
                 let pares: Vec<_> = form_urlencoded::parse(&bytes[fim + 4..]).collect();
@@ -310,7 +327,7 @@ fn executar_bancada(
     let consultar = [
         "--json",
         "processo",
-        NUP,
+        nup,
         "--sem-andamentos",
         "--sem-propriedades",
         "--sem-marcadores",
@@ -350,7 +367,9 @@ fn executar_bancada(
         "--sem-cache",
     ];
     let (formato, nome) = match leitura {
-        Leitura::PdfProcesso | Leitura::PdfSelecao(_) => ("pdf", "processo.pdf"),
+        Leitura::PdfProcesso | Leitura::PdfIntegralObservado(_) | Leitura::PdfSelecao(_) => {
+            ("pdf", "processo.pdf")
+        }
         _ => ("zip", "processo.zip"),
     };
     let exportado = destino_arquivo.join(nome);
@@ -358,14 +377,18 @@ fn executar_bancada(
         "--json",
         "processo",
         "exportar",
-        NUP,
+        nup,
         "--formato",
         formato,
         "--saida",
         exportado.to_str().unwrap(),
     ];
     let mut exportar_selecao = exportar.to_vec();
-    let mut comandos = vec![&incluir[..]];
+    let mut comandos = if conferir_go {
+        vec![]
+    } else {
+        vec![&incluir[..]]
+    };
     let incluir_outros: Vec<_> =
         if matches!(leitura, Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_)) {
             outros
@@ -390,7 +413,9 @@ fn executar_bancada(
     comandos.push(&consultar);
     comandos.extend(leituras.iter().map(<[&str; 8]>::as_slice));
     match leitura {
-        Leitura::Zip | Leitura::PdfProcesso => comandos.push(&exportar),
+        Leitura::Zip | Leitura::PdfProcesso | Leitura::PdfIntegralObservado(_) => {
+            comandos.push(&exportar)
+        }
         Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_) => comandos.push(&exportar_selecao),
         _ => {}
     }
@@ -476,7 +501,11 @@ fn executar_bancada(
         assert_eq!(fs::read_dir(&destino_arquivo).unwrap().count(), 0);
     }
     let arquivos = match leitura {
-        Leitura::Zip | Leitura::PdfProcesso | Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_) => {
+        Leitura::Zip
+        | Leitura::PdfProcesso
+        | Leitura::PdfIntegralObservado(_)
+        | Leitura::ZipSelecao(_)
+        | Leitura::PdfSelecao(_) => {
             vec![fs::read(exportado).ok()]
         }
         _ => numeros

@@ -9,6 +9,10 @@ use rusqlite::Connection;
 use std::fmt::Write as _;
 use std::io::{Cursor, Write as _};
 
+mod integral_observado;
+pub(crate) use integral_observado::pdf_integral_oferecido;
+pub use integral_observado::registrar_pdf_integral_observado;
+
 fn url(acao: &str, id: &str) -> String {
     format!(
         "controlador.php?acao={acao}&id_procedimento={id}&infra_hash={}",
@@ -129,6 +133,10 @@ fn gerar(
         }
         _ => return Resposta::nova(Estado::RequisicaoInvalida),
     }
+    iframe(&download)
+}
+
+fn iframe(download: &str) -> Resposta {
     Resposta::html(format!(
         r#"<html><body><iframe id="ifrDownload"></iframe><script>
 document.getElementById('ifrDownload').src = '{download}';
@@ -186,6 +194,11 @@ pub(crate) fn responder(
     else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
+    if let Some(resposta) =
+        integral_observado::responder(metodo, alvo, corpo, banco, origem, cenario, id)
+    {
+        return resposta;
+    }
     let (docs, integral) = match documentos(banco, origem, cenario, id) {
         Ok(docs) => docs,
         Err(estado) => return Resposta::nova(estado),
