@@ -72,8 +72,6 @@ das fatias na época de cada entrega.
 
 ## Próximas provas
 
-- **Criação de processo.** Compare a submissão do IES e a reprodução
-  do anti-IES com o [corpo do POST gravado em Goiás](validacao-live/2026-12-06-go-criacao-post.md).
 - **Editor.** Em Goiás, capture o HTML das seções antes da edição e
   confronte os valores com o POST e a releitura. Depois execute a CLI
   contra o SEI de treinamento. Cubra a edição de documento assinado em
