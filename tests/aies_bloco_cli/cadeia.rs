@@ -167,7 +167,7 @@ fn disponibilizar_e_devolver_a_b_cli_mesmo_sqlite() {
         linhas: vec![recebida],
     };
     let vazia = lista(&db, &i, "a");
-    assert!(vazia.linhas.is_empty());
+    assert_eq!(vazia.linhas, [] as [iesei::blocos::Linha; 0]);
     assert_eq!(lista(&db, &i, "b"), vazia);
     assert_eq!(detalhe(&db, &i, "a"), None);
     assert_eq!(detalhe(&db, &i, "b"), None);

@@ -1,6 +1,6 @@
 //! Prévia de devolução de bloco recebido (#876).
-//! Forma da oferta: Todos tests/paginas_reais/menu_blocos.html,
-//! blob 8c1195a4b974f14f73cce13fbcbeb8fd464e546d (UnB).
+//! Forma da oferta: Todos `tests/paginas_reais/menu_blocos.html`,
+//! blob 8c1195a4b974f14f73cce13fbcbeb8fd464e546d (`UnB`).
 //! A confirmação usa exclusivamente formulário sintético, nunca executa JS.
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao};
 use crate::acao_do_sei::AcaoDoSei;

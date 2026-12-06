@@ -20,7 +20,7 @@ fn devolver_previa_recebido_na_unidade_sem_escrita() {
 fn devolver_previa_recusa_bloco_gerado() {
     let (saida, pedidos) = executar_fluxo(Cenario::DevolverGerado);
     assert_eq!(saida.status.code(), Some(1));
-    assert!(saida.stdout.is_empty());
+    assert_eq!(saida.stdout, [] as [u8; 0]);
     assert!(String::from_utf8_lossy(&saida.stderr).contains("EstadoNaoRecebido"));
     assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
 }
@@ -57,7 +57,7 @@ fn conferir_cli(cenario: Cenario) {
 fn devolver_confirmacao_sem_vinculo_recusa_sem_post() {
     let (saida, pedidos) = executar_fluxo(Cenario::DevolverSemVinculo);
     assert_eq!(saida.status.code(), Some(1));
-    assert!(saida.stdout.is_empty());
+    assert_eq!(saida.stdout, [] as [u8; 0]);
     assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
 }
 
