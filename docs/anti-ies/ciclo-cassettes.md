@@ -6,36 +6,32 @@ description: "Contrato de trabalho vertical, banco derivado efêmero e compatibi
 
 # Ciclo fechado IES ↔ anti-IES
 
-**Cassette-first no desenvolvimento, replay obrigatório no aceite da PR.** Comece pela operação contratada da CLI e procure as
-cassettes já registradas; observações verificadas são a entrada preferida
-para modelar o estado inicial do anti-IES. **Não exija** captura inexistente
-nem live para começar: quando houver lacunas, use hipótese mínima.
-Para integrar uma PR, execute os replays originais disponíveis no GitHub
-Actions sobre o head final, independentemente do ensaio sintético. Testes sintéticos auxiliam a modelar transições não capturadas, mas não substituem E2E alimentado por cassettes disponíveis. Não criar novos BDDs, steps ou arquivos Gherkin.
-O anti-IES não deve simplesmente devolver HTML gravado.
-O objetivo é um **sistema funcional, com estado coerente entre operações**.
-A reconstrução do comportamento Web e das transições segue o
-[guia de engenharia reversa com REA](rea-engenharia-reversa.md):
-captura comprovada ≠ hipótese; reproduzir estados e efeitos, não páginas isoladas.
+Uma capacidade Web nova começa por um caso que funciona no SEI de
+treinamento. A primeira fatia cobre a instalação e a versão observadas.
 
-1. **Operação CLI → busca de observações:** procure o comando em
-   [docs/cassettes.md](../cassettes.md), `cassettes/` e
-   `contracts/evidencias/`; leia os cards pertinentes ANTES da fixture.
-2. **Obter/validar:** confira ZIP e membro JSON por hash. Se o sandbox
-   estiver sem rede, execute o
-   [workflow de inspeção](../../.github/workflows/inspecionar-cassettes.yml)
-   no GitHub Actions (despacho ou arquivo temporário na PR); **não**
-   trate restrição do sandbox como ausência de cassette.
-3. **Estado inicial:** derive os dados do SQLite efêmero das observações
-   disponíveis. Preencha somente campos/efeitos não registrados com
-   hipóteses e fixture sintética mínima. Sem cassette aplicável, prossiga
-   com hipótese testável e RED; não pare esperando observação externa.
-4. **Vertical:** implemente leitores IES, tipos Rust, SQLite e rotas
-   anti-IES; execute a CLI real contra o simulador e confira efeitos.
-5. **Confronto independente:** rode o leitor IES sobre respostas originais
-   e compare separadamente o anti-IES com a mesma observação. Não
-   equipare concordância IES↔anti-IES à fidelidade aos cassettes.
-   Corrija divergências e preserve invariantes/negativos úteis.
+1. **Localize ou grave a cassette.** Procure uma captura que já demonstre
+   o fluxo. Se faltar, escolha uma instalação autorizada onde a capacidade
+   exista e execute a operação pela interface Web, manualmente se necessário.
+   Registre a versão quando conhecida, a unidade, o estado inicial, a
+   sequência de ações e respostas e o resultado observado. Para escritas,
+   inclua uma releitura independente que mostre o efeito persistido.
+2. **Saneie e confira a captura.** Use o [roteiro de coleta privada](../coleta-privada.md)
+   e confira o manifesto e os hashes. Preserve URLs assinadas, cookies,
+   credenciais e dados privados fora dos artefatos compartilhados. Registre
+   o card no [acervo](../cassettes.md).
+3. **Implemente a partir da mesma evidência.** No IES, use a cassette para
+   derivar a sequência Web e verificar o leitor real. No anti-IES, derive
+   as respostas e, quando houver transição, o estado inicial e os efeitos
+   no SQLite. Exercite o comando real do IES contra o anti-IES.
+4. **Compare os dois com a captura.** Confira o IES e o anti-IES
+   separadamente contra o caso observado. Rode os replays pertinentes
+   conforme a [política de CI](../ci.md). Amplie a cobertura com outras
+   versões e instalações conforme surgirem novos casos.
+
+Se nenhuma instalação acessível oferecer o fluxo, a primeira tarefa
+continua sendo obter a gravação. Use fixtures sintéticas para casos
+secundários, negativas e regressões já delimitadas. Registre a origem
+da hipótese e a cobertura externa pendente.
 
 O teste de parser isolado não comprova o passo 4: documentar `PARCIAL`,
 não `E2E PASS`. Um caso completo por operação vale mais do que
@@ -89,12 +85,10 @@ Também não basta IES ler uma cassette: a simulação deve ser confrontada
 nova sem cobrir seu comportamento e SHA/versão correspondentes.
 
 **Cadência:** procurar primeiro os cards disponíveis. No GitHub Actions,
-executar em cada PR os replays do acervo original e as comparações
+executar para a mudança Web os replays pertinentes do acervo e as comparações
 independentes aplicáveis no head que será integrado, não só inspecionar
 hashes. O workflow de inspeção é auxiliar, não prova semântica.
-Se a transição não estiver capturada, avance com fixture mínima e
-registre essa comparação `NOT_RUN`, mas exija PASS dos replays existentes
-antes do merge. Não exigir CI em cada commit WIP, somente no head final.
+Para variantes ainda sem captura, registre a comparação como `NOT_RUN`.
 O nível 3 acontece quando houver ambiente autorizado e acessível;
 `NOT_RUN` não é fracasso sintético, nem PASS real. O objetivo é
 compatibilidade observável, sem igualdade fixa de GETs/POSTs como
@@ -108,8 +102,7 @@ critério de paridade; orçamento de ensaio e POST mutador único permanecem.
 contraexemplo verificável; `NOT_RUN` diz por quê. **Integrar fatia
 sintética verde** respeitando os gates oficiais; não declarar
 compatibilidade externa concluída antes dos níveis 2 e 3.
-A próxima rodada corrige o primeiro contraexemplo, não reinicia a
-capacidade nem aguarda uma prova inexistente.
+Use o primeiro contraexemplo para orientar a próxima correção.
 
 ## Esquema (shape) declarado e versionado
 
@@ -171,8 +164,7 @@ remove duplicações **após** equivalência e desbloqueia integrações;
 seguem suas áreas — UX, processos, Web e documentos — e não disputam um
 mesmo arquivo ativo.
 
-Sem cassette, implementar e testar a melhor versão funcional com fixture
-sintética revisável. **Não entregar apenas parecer de falta de evidência.**
+Para uma capacidade nova, obtenha a cassette de referência primeiro.
 Gerar HTML pelo estado do servidor, não copiar um mock estático.
 Declarar PASS sintético na prova executada e NOT_RUN apenas na
 comparação externa ainda não realizada. Não criar novo gate ou pipeline.

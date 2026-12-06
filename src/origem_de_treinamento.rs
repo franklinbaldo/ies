@@ -3,10 +3,8 @@
 //! produção, para uso dos usuários; as demais gravam só nas instalações
 //! públicas de treinamento. Conferido antes da primeira requisição.
 //!
-//! **Aprovação exige ensaio em todas as instalações de treinamento**
-//! ([`ORIGENS`]); uma instalação que bloqueie por motivo alheio ao IES
-//! (WAF, Cloudflare, conta recusada) fica `NOT_RUN` no relatório e não
-//! impede a aprovação.
+//! Registre o resultado do ensaio por operação e instalação. Uma origem
+//! indisponível fica como `NOT_RUN`.
 
 /// Instalações de `docs/interfaces/credenciais-de-treinamento.md` e a
 /// bancada reservada `sei.test` do anti-IES. Comparação exata da URL base:
