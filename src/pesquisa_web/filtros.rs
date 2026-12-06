@@ -13,6 +13,7 @@ pub(crate) struct ContatoResolvido<'a> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct FiltrosDaPesquisa<'a> {
     pub(crate) texto: Option<&'a str>,
+    pub(crate) numero_documento: Option<&'a str>,
     pub(crate) tipo: Option<&'a str>,
     pub(crate) descricao: Option<&'a str>,
     pub(crate) observacao: Option<&'a str>,
@@ -208,6 +209,13 @@ pub(crate) fn derivar_campos(
     let mut campos = Vec::new();
     if let Some(texto) = filtros.texto {
         campos.push(("q", texto.to_owned()));
+    }
+    if let Some(numero) = filtros.numero_documento {
+        if !em_documentos {
+            return Err(ErroFiltro::CriterioNaoOferecidoPelaTela);
+        }
+        let nome = "txtNumeroDocumentoPesquisa";
+        campos.push((nome, texto_do_controle(&tags, nome, numero)?));
     }
     if let Some(tipo) = filtros.tipo {
         let nome = if em_documentos {

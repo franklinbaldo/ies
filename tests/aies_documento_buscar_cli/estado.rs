@@ -55,6 +55,7 @@ pub(super) fn preparar_estado(
             Criterios {
                 termo: TERMO,
                 q: "",
+                numero_proprio: "",
             },
         )
         .unwrap();
@@ -68,6 +69,7 @@ pub(super) fn preparar_estado(
                 Criterios {
                     termo: TERMO_PAGINADO,
                     q: "",
+                    numero_proprio: "",
                 },
             )
             .unwrap();
@@ -82,6 +84,10 @@ pub(super) fn preparar_estado(
     } else if matches!(estado, EstadoDeBusca::TextoDocumental(..)) {
         preparar_paginas(banco, instalacao);
         texto_documental::preparar(banco, instalacao);
+    } else if matches!(estado, EstadoDeBusca::NumeroDocumental(..)) {
+        preparar_paginas(banco, instalacao);
+        texto_documental::preparar(banco, instalacao);
+        numero_documental::preparar(banco, instalacao);
     } else if matches!(estado, EstadoDeBusca::PeriodoProcessual) {
         preparar_periodo_processual(banco, instalacao);
     } else if matches!(estado, EstadoDeBusca::PaginasProcessuais) {
@@ -198,6 +204,7 @@ fn preparar_paginas(banco: &mut Connection, instalacao: &Instalacao) {
             Criterios {
                 termo: TERMO_PAGINADO,
                 q: "",
+                numero_proprio: "",
             },
             &pagina,
         )
