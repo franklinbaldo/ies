@@ -21,6 +21,9 @@ pub(crate) struct Processo {
     /// Omite propriedades adicionais da leitura
     #[arg(long)]
     pub(crate) sem_propriedades: bool,
+    /// Inclui IDs lexicais de interessados e assuntos nas propriedades lidas.
+    #[arg(long, conflicts_with = "sem_propriedades")]
+    pub(crate) ids_propriedades: bool,
     /// Solicita histórico completo do processo
     #[arg(long)]
     pub(crate) andamentos_completos: bool,
