@@ -249,9 +249,12 @@ pub(crate) fn responder(
             _ => Resposta::nova(Estado::DadosInsuficientes),
         },
         ("GET", Some("grupo_unidade_cadastrar")) => match grupos_envio::unidades(banco, escopo) {
-            Ok(Some(_)) => cadastro(None, false),
+            Ok(Some(_)) => crate::lupa_unidades::oferecer(cadastro(None, false), banco, escopo),
             _ => Resposta::nova(Estado::DadosInsuficientes),
         },
+        (_, Some(crate::lupa_unidades::ACAO)) => {
+            crate::lupa_unidades::responder(metodo, corpo, banco, escopo)
+        }
         ("POST", Some("grupo_unidade_cadastrar")) => confirmar(banco, escopo, corpo),
         ("POST", Some("grupo_unidade_alterar")) => confirmar_alteracao(banco, escopo, corpo),
         ("POST", Some("grupo_unidade_excluir")) => {
