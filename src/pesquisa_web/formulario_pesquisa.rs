@@ -254,7 +254,12 @@ fn derivar_com(
         if em != PesquisarEm::Processos {
             return Err(ErroFiltro::CriterioNaoOferecidoPelaTela.into());
         }
-        extras.extend(campos_do_contato(form, contato, inicio.is_some())?);
+        let mut campos_contato = campos_do_contato(form, contato, inicio.is_some())?;
+        if inicio.is_some() {
+            // O ID já foi conferido no eco; navegar só reescreve hdnInicio.
+            campos_contato.retain(|(nome, _)| *nome != "hdnIdContato");
+        }
+        extras.extend(campos_contato);
     }
     campos.extend(extras.iter().map(|(nome, valor)| (*nome, valor.as_str())));
     campos.extend(

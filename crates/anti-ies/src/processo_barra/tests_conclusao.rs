@@ -132,3 +132,72 @@ fn corpo_fora_do_observado_nao_escreve() {
         assert_eq!(aberto_em(&banco, &origem), ["TESTE"]);
     }
 }
+
+#[test]
+fn reabertura_publicada_reabre_e_atribui_uma_vez() {
+    let (banco, origem) = fixture(&["OUTRA"]);
+    banco
+        .execute(
+            "INSERT INTO sessao_usuario (origem, cenario, usuario) VALUES (?1, ?2, 'operador')",
+            rusqlite::params![origem.url_base(), CENARIO],
+        )
+        .unwrap();
+    banco
+        .execute(
+            "INSERT INTO processo_atribuicao_observada
+             (origem, cenario, id_procedimento, unidade, login_atual)
+             VALUES (?1, ?2, '10', 'TESTE', '')",
+            rusqlite::params![origem.url_base(), CENARIO],
+        )
+        .unwrap();
+    banco
+        .execute(
+            "INSERT INTO processo_atribuicao_opcao
+             (origem, cenario, id_procedimento, unidade, id_usuario, login, nome)
+             VALUES (?1, ?2, '10', 'TESTE', '1', 'operador', 'Operador')",
+            rusqlite::params![origem.url_base(), CENARIO],
+        )
+        .unwrap();
+    let hash = crate::protocolo_sintetico::INFRA_HASH;
+    let arvore = "/sei/controlador.php?acao=procedimento_visualizar&id_procedimento=10";
+    let no =
+        format!("/sei/controlador.php?acao=arvore_visualizar&id_procedimento=10&infra_hash={hash}");
+    let escrita = format!(
+        "/sei/controlador.php?acao=procedimento_reabrir&id_procedimento=10&infra_hash={hash}"
+    );
+    let pedir =
+        |metodo: &str, alvo: &str| rotas::responder(metodo, alvo, b"", &banco, &origem, CENARIO);
+    assert!(pedir("GET", arvore).corpo.contains("reabrirProcesso();"));
+    assert!(
+        pedir("GET", &no)
+            .corpo
+            .contains("var linkReabrirProcesso = '")
+    );
+    assert_eq!(aberto_em(&banco, &origem), ["OUTRA"]);
+    assert_eq!(pedir("POST", &escrita).estado, Estado::MetodoNaoPermitido);
+    assert_eq!(pedir("GET", &escrita).estado, Estado::Ok);
+    assert_eq!(aberto_em(&banco, &origem), ["OUTRA", "TESTE"]);
+    let atribuicao = iesei::atribuicoes::ler(&banco, &origem, CENARIO, "10", "TESTE")
+        .unwrap()
+        .unwrap();
+    assert_eq!(atribuicao.login_atual, "operador");
+    let relida = pedir("GET", arvore);
+    assert!(!relida.corpo.contains("reabrirProcesso();"));
+    assert!(relida.corpo.contains("operador"));
+    assert_eq!(pedir("GET", &escrita).estado, Estado::RequisicaoInvalida);
+    assert_eq!(aberto_em(&banco, &origem), ["OUTRA", "TESTE"]);
+}
+
+#[test]
+fn reabertura_sem_usuario_observado_nao_e_oferecida() {
+    let (banco, origem) = fixture(&["OUTRA"]);
+    let hash = crate::protocolo_sintetico::INFRA_HASH;
+    let arvore = "/sei/controlador.php?acao=procedimento_visualizar&id_procedimento=10";
+    let escrita = format!(
+        "/sei/controlador.php?acao=procedimento_reabrir&id_procedimento=10&infra_hash={hash}"
+    );
+    let pedir = |alvo: &str| rotas::responder("GET", alvo, b"", &banco, &origem, CENARIO);
+    assert!(!pedir(arvore).corpo.contains("reabrirProcesso();"));
+    assert_eq!(pedir(&escrita).estado, Estado::RequisicaoInvalida);
+    assert_eq!(aberto_em(&banco, &origem), ["OUTRA"]);
+}

@@ -6,6 +6,7 @@ enum CasoCadastro {
     Nominal,
     SemEfeito,
     DetalheDivergente,
+    EstadoReleituraIndisponivel,
     Duplicidade,
     TrocaUnidade,
 }
@@ -146,9 +147,18 @@ fn proxy_cadastro(
         let sem_efeito = caso == CasoCadastro::SemEfeito
             && matches!(
                 evento.as_str(),
-                "POST marcador_cadastrar" | "POST marcador_alterar"
+                "POST marcador_cadastrar"
+                    | "POST marcador_alterar"
+                    | "POST marcador_desativar"
+                    | "POST marcador_reativar"
             );
-        let mut resposta = if sem_efeito {
+        let mut resposta = if sem_efeito
+            && matches!(
+                evento.as_str(),
+                "POST marcador_desativar" | "POST marcador_reativar"
+            ) {
+            format!("HTTP/1.1 302 Found\r\nLocation: controlador.php?acao=marcador_listar&infra_hash={}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n","a".repeat(64)).into_bytes()
+        } else if sem_efeito {
             // 302 plausível, sem encaminhar o POST ao backend.
             let id = if evento == "POST marcador_cadastrar" {
                 503
@@ -182,6 +192,12 @@ fn proxy_cadastro(
                     b"hdnDescricaoAnterior' value='Original'",
                 );
             }
+        }
+        if caso == CasoCadastro::EstadoReleituraIndisponivel
+            && evento == "GET marcador_listar"
+            && trilha.iter().any(|e| e == "POST marcador_desativar")
+        {
+            resposta = b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
         }
         trilha.push(evento);
         canal.write_all(&resposta).unwrap();
@@ -294,7 +310,9 @@ fn executar_cadastro(caso: CasoCadastro) {
                 CasoCadastro::Duplicidade => 2,
                 CasoCadastro::TrocaUnidade => 4,
                 CasoCadastro::SemEfeito => 5,
-                CasoCadastro::Nominal | CasoCadastro::DetalheDivergente => unreachable!(),
+                CasoCadastro::Nominal
+                | CasoCadastro::DetalheDivergente
+                | CasoCadastro::EstadoReleituraIndisponivel => unreachable!(),
             };
             assert_eq!(pedidos, nominal[..limite]);
             assert_eq!(seq, 502);
@@ -493,3 +511,6 @@ fn alteracao_302_sem_efeito_nao_emite_recibo() {
 fn alteracao_detalhe_divergente_preserva_efeito_sem_recibo() {
     executar_alteracao(CasoAlteracao::DetalheDivergente);
 }
+
+#[path = "estado_confirmado.rs"]
+mod estado_confirmado;

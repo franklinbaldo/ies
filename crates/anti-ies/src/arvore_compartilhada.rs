@@ -60,12 +60,16 @@ fn projetar_links_exportacao(
     id_processo: &str,
     inicio: usize,
     externos: usize,
+    pdf_observado: bool,
 ) {
-    if inicio == 1 || externos != 0 {
-        let link =
-            crate::processo_exportacao::links_da_barra(id_processo, inicio == 1 && externos != 0);
-        *pagina = pagina.replacen("Nos[0].acoes = '", &format!("Nos[0].acoes = '{link}"), 1);
-    }
+    let link = if pdf_observado {
+        crate::processo_exportacao::link_pdf(id_processo)
+    } else if inicio == 1 || externos != 0 {
+        crate::processo_exportacao::links_da_barra(id_processo, inicio == 1 && externos != 0)
+    } else {
+        return;
+    };
+    *pagina = pagina.replacen("Nos[0].acoes = '", &format!("Nos[0].acoes = '{link}"), 1);
 }
 
 /// Projeta o que foi efetivamente cadastrado, não o upload temporário.
@@ -174,7 +178,15 @@ pub(crate) fn responder(
         }
     };
     if tem_nos {
-        projetar_links_exportacao(&mut pagina, id_processo, inicio, externos.len());
+        let pdf_observado =
+            crate::processo_exportacao::pdf_integral_oferecido(banco, origem, cenario, id_processo);
+        projetar_links_exportacao(
+            &mut pagina,
+            id_processo,
+            inicio,
+            externos.len(),
+            pdf_observado,
+        );
     }
     for (deslocamento, documento) in externos.into_iter().enumerate() {
         // Espaço numérico separado: rowids internos e externos são independentes.

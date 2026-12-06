@@ -5,7 +5,9 @@ use iesei::processos::ProcessoSimulado;
 use std::fmt::Write as _;
 
 mod conclusao;
+mod reabertura;
 pub(crate) use conclusao::concluir;
+pub(crate) use reabertura::{complementar_tela, reabrir};
 
 /// Renderiza apenas ações oferecidas pelo estado conhecido da origem.
 pub(crate) fn acoes_do_processo(
