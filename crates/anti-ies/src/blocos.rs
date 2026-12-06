@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
 
+pub(crate) mod concluir;
 pub(crate) mod devolver;
 
 pub(crate) fn acrescentar_menu(
