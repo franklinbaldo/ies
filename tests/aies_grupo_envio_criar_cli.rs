@@ -495,3 +495,6 @@ fn excluir_grupo_previa_confirmacao_e_repeticao() {
         )
     );
 }
+
+#[path = "aies_grupo_envio_criar_cli/exclusao.rs"]
+mod exclusao;
