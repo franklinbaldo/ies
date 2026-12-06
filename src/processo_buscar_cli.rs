@@ -223,7 +223,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
             serie_documental: serie_documento.as_deref(),
             numero_documento: numero_documento.as_deref(),
             nome_na_arvore: nome_na_arvore.as_deref(),
-            avancados: Some(avancados),
+            avancados: Some(avancados.as_ref()),
             de: *de,
             ate: *ate,
             ..Default::default()

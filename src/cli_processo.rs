@@ -166,7 +166,7 @@ pub(crate) enum ProcessoAcao {
         #[arg(long, requires = "considerar_documentos", value_name = "TEXTO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
         nome_na_arvore: Option<String>,
         #[command(flatten)]
-        avancados: crate::pesquisa_web::avancados::OpcoesAvancadas,
+        avancados: Box<crate::pesquisa_web::avancados::OpcoesAvancadas>,
         /// Data inicial no formato DD/MM/AAAA
         #[arg(
             long,

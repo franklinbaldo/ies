@@ -273,7 +273,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
             assunto: assunto.as_deref(),
             descricao: descricao.as_deref(),
             observacao: observacao.as_deref(),
-            avancados: Some(avancados),
+            avancados: Some(avancados.as_ref()),
             de: *de,
             ate: *ate,
             ..Default::default()

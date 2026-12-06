@@ -110,7 +110,7 @@ pub(crate) enum DocumentoAcao {
         #[arg(long, value_name = "TEXTO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
         observacao: Option<String>,
         #[command(flatten)]
-        avancados: crate::pesquisa_web::avancados::OpcoesAvancadas,
+        avancados: Box<crate::pesquisa_web::avancados::OpcoesAvancadas>,
         /// Data inicial no formato DD/MM/AAAA
         #[arg(long, value_name = "DD/MM/AAAA", value_parser = crate::pesquisa_web::filtros::data_da_cli)]
         de: Option<crate::unidade_retornos::DataCivil>,
