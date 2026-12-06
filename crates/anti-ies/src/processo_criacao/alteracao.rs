@@ -70,7 +70,7 @@ pub(super) fn alterar_cadastro(
         if mudou_especificacao || mudou_observacao || interessados_pedidos != interessados {
             return Resposta::nova(Estado::RequisicaoInvalida);
         }
-        return super::assuntos::incluir(
+        return super::assuntos::alterar(
             banco,
             instalacao,
             cenario,
