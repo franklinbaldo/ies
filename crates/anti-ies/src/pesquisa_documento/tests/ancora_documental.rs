@@ -57,6 +57,7 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
                     q: "",
                     numero_proprio: "",
                     nome_na_arvore: "",
+                    tipo_documental: "ambos",
                 },
                 &pagina,
             )
@@ -67,7 +68,7 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
                 "POST",
                 "/sei/controlador.php?acao=protocolo_pesquisar",
                 &format!(
-                    "rdoPesquisarEm=D&chkSinDocumentosGerados=S&txtProtocoloPesquisa={termo}&hdnInicio={offset}"
+                    "rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa={termo}&hdnInicio={offset}"
                 ),
                 &banco,
                 &instalacao,
@@ -92,6 +93,7 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
             q: "",
             numero_proprio: "",
             nome_na_arvore: "",
+            tipo_documental: "ambos",
         },
     )
     .unwrap();
@@ -106,7 +108,7 @@ fn verificar_filtros_processuais(
     vazio: bool,
 ) {
     let base = format!(
-        "rdoPesquisarEm=D&chkSinDocumentosGerados=S&txtProtocoloPesquisa={termo}&hdnInicio={deslocamento}"
+        "rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa={termo}&hdnInicio={deslocamento}"
     );
     for (extra, esperado) in [
         ("", Estado::Ok),
@@ -229,6 +231,7 @@ fn nome_na_arvore_e_numero_proprio_nao_compartilham_coorte_negativa() {
             q: "",
             numero_proprio: "007",
             nome_na_arvore: "Parecer",
+            tipo_documental: "ambos",
         },
     )
     .unwrap();
