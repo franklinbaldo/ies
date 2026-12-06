@@ -448,7 +448,7 @@ fn lupa_unb_atualiza_indice_e_pesquisa_sem_http() {
     let refresh = json(&refresh);
     let pesquisa = json(&pesquisa);
     assert_eq!(refresh["origem"], "sei");
-    assert_eq!(refresh["persistida_no_indice"], true);
+    assert_eq!(refresh["persistida_no_indice"], true, "{refresh}");
     assert_eq!(refresh["total"], 2);
     assert_eq!(refresh["unidades"][0]["id"], "007");
     assert_eq!(refresh["unidades"][1]["id"], "7");

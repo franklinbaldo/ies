@@ -1,5 +1,5 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -12,7 +12,7 @@ impl Pasta {
             .as_nanos();
         let pasta =
             std::env::temp_dir().join(format!("aies-grupo-criar-{}-{nanos}", std::process::id()));
-        fs::create_dir(&pasta).unwrap();
+        fs::DirBuilder::new().mode(0o700).create(&pasta).unwrap();
         Self(pasta)
     }
 
