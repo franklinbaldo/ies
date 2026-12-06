@@ -10,8 +10,8 @@ description: "Contrato de trabalho vertical, banco derivado efêmero e compatibi
 cassettes já registradas; observações verificadas são a entrada preferida
 para modelar o estado inicial do anti-IES. **Não exija** captura inexistente
 nem live para começar: quando houver lacunas, use hipótese mínima.
-Para integrar uma PR, execute os replays originais disponíveis no GitHub
-Actions sobre o head final, independentemente do ensaio sintético. Testes sintéticos auxiliam a modelar transições não capturadas, mas não substituem E2E alimentado por cassettes disponíveis. Não criar novos BDDs, steps ou arquivos Gherkin.
+Para integrar uma mudança de comportamento Web, execute os replays originais
+pertinentes no commit proposto conforme a [política de CI](../ci.md). Testes sintéticos auxiliam a modelar transições não capturadas, mas não substituem E2E alimentado por cassettes disponíveis. Não criar novos BDDs, steps ou arquivos Gherkin.
 O anti-IES não deve simplesmente devolver HTML gravado.
 O objetivo é um **sistema funcional, com estado coerente entre operações**.
 A reconstrução do comportamento Web e das transições segue o
@@ -89,7 +89,7 @@ Também não basta IES ler uma cassette: a simulação deve ser confrontada
 nova sem cobrir seu comportamento e SHA/versão correspondentes.
 
 **Cadência:** procurar primeiro os cards disponíveis. No GitHub Actions,
-executar em cada PR os replays do acervo original e as comparações
+executar para a mudança Web os replays pertinentes do acervo e as comparações
 independentes aplicáveis no head que será integrado, não só inspecionar
 hashes. O workflow de inspeção é auxiliar, não prova semântica.
 Se a transição não estiver capturada, avance com fixture mínima e
