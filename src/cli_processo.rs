@@ -33,7 +33,7 @@ pub(crate) struct Processo {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
-    /// Prévia de alteração de um campo cadastral; confirmação só na bancada sintética.
+    /// Exibe a prévia da alteração de um campo cadastral.
     #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto"])))]
     Alterar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
@@ -55,7 +55,7 @@ pub(crate) enum ProcessoAcao {
         /// Retira o ID lexical exato do assunto, preservando ao menos um.
         #[arg(long, value_name = "ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
         retirar_assunto: Option<String>,
-        /// Confirma apenas no perfil sintético autorizado, com releitura.
+        /// Confirma na bancada e, para assuntos, no cadastro público compatível do PEN3 de treinamento.
         #[arg(long)]
         confirmar: bool,
     },
