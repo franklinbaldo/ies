@@ -59,24 +59,39 @@ fn valor(html: &HtmlServido, campo: &str) -> anyhow::Result<String> {
 
 fn filtro(html: &HtmlServido) -> anyhow::Result<Filtro> {
     let dom = arvore(html);
-    let re = Regex::new(concat!(
-        r"function\s+filtrarMarcador\(idMarcador\)\s*\{\s*",
-        r"document\.getElementById\('(hdnIdMarcador[0-9]+)'\)\.value\s*=\s*idMarcador;\s*",
-        r"if\s*\(\s*idMarcador\s*==\s*null\s*\)\s*\{\s*",
-        r"document\.getElementById\('frmProcedimentoControlar'\)\.action\s*=\s*'([^']+)';\s*",
-        r"\}\s*else\s*\{\s*",
-        r"document\.getElementById\('frmProcedimentoControlar'\)\.action\s*=\s*'([^']+)';\s*",
-        r"\}\s*document\.getElementById\('frmProcedimentoControlar'\)\.submit\(\);\s*\}",
-    ))?;
+    let formulario = r"document\.getElementById\('frmProcedimentoControlar'\)";
     let mut achados = Vec::new();
-    for script in dom.elementos("script") {
-        let texto = script.texto();
-        for c in re.captures_iter(&texto) {
-            achados.push((
-                c[1].to_owned(),
-                c[2].replace("&amp;", "&"),
-                c[3].replace("&amp;", "&"),
-            ));
+    // A UnB chama o formulário diretamente; Goiás o associa à variável frm.
+    for (declaracao, alvo) in [
+        ("", formulario),
+        (
+            r"var\s+frm\s*=\s*document\.getElementById\('frmProcedimentoControlar'\);\s*",
+            "frm",
+        ),
+    ] {
+        let re = Regex::new(
+            &[
+                r"function\s+filtrarMarcador\(idMarcador\)\s*\{\s*",
+                declaracao,
+                r"document\.getElementById\('(hdnIdMarcador[0-9]+)'\)\.value\s*=\s*idMarcador;\s*",
+                r"if\s*\(\s*idMarcador\s*==\s*null\s*\)\s*\{\s*",
+                alvo,
+                r"\.action\s*=\s*'([^']+)';\s*\}\s*else\s*\{\s*",
+                alvo,
+                r"\.action\s*=\s*'([^']+)';\s*\}\s*",
+                alvo,
+                r"\.submit\(\);\s*\}",
+            ]
+            .concat(),
+        )?;
+        for script in dom.elementos("script") {
+            for c in re.captures_iter(&script.texto()) {
+                achados.push((
+                    c[1].to_owned(),
+                    c[2].replace("&amp;", "&"),
+                    c[3].replace("&amp;", "&"),
+                ));
+            }
         }
     }
     let [(campo, limpar, filtrar)] = achados.as_slice() else {
