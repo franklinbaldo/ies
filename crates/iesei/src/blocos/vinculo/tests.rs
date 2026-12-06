@@ -206,8 +206,7 @@ fn cancelar_recusa_descricao_receptora_divergente_sem_alterar_estado() {
             let tx = db.unchecked_transaction().unwrap();
             let vinculos = receptores(&tx, "g", "007").unwrap();
             tx.commit().unwrap();
-            let cadastro =
-                crate::bloco_destino_sintetico::ler(&db, &origem, "g", "007").unwrap();
+            let cadastro = crate::bloco_destino_sintetico::ler(&db, &origem, "g", "007").unwrap();
             (listas, vinculos, cadastro)
         };
         let antes = foto();
