@@ -7,11 +7,9 @@ description: Linhas da matriz de derivação para listar-processos, colunas, rec
 # Matriz de derivação — `ies unidade *`
 
 Parte da [matriz de derivação da CLI](matriz-derivacao-cli.md), com os
-mesmos estados, a mesma regra de priorização e o mesmo critério de
-contagem: **6 caminhos de unidade entre os 20 da main** (recorte histórico), incluindo
-`trocar` (#205), integrado em #206. Separada por tamanho: a caixa
-(#57, feita) concentra as decisões de 02/11/2026. Base verificada:
-`main@52be0e1`, depois de #193 e #206.
+resultados históricos da caixa e da troca de unidade. As linhas de
+[listagem e pesquisa pela lupa](matriz-derivacao-cli.md#capacidades-por-comando)
+foram revistas em `9fa47f01`.
 
 | Comando existente | Estado na main | Já demonstra | Falta implementar, sem novo comando/flag | Referência |
 | --- | --- | --- | --- | --- |
