@@ -45,3 +45,15 @@ e o ensaio em treinamento seguem `NOT_RUN`.
 [Contrato](../contracts/cli/bloco-concluir.md) ·
 [PR #967](https://github.com/franklinbaldo/ies/pull/967) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47675321239)
+
+## Reabrir bloco de assinatura
+
+`ies bloco reabrir BLOCO [--confirmar]` está integrado para a bancada
+sintética. A CLI encontra o bloco concluído, envia uma única solicitação de
+reabertura e verifica o estado Gerado por releitura. O teste de ponta a
+ponta concluiu e reabriu o mesmo bloco, preservando o identificador e os
+documentos. Replay da reabertura original e ensaio em treinamento
+seguem `NOT_RUN`.
+[Contrato](../contracts/cli/bloco-reabrir.md) ·
+[PR #989](https://github.com/franklinbaldo/ies/pull/989) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47685540684)
