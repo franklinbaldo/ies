@@ -102,7 +102,18 @@ pedido; a chave `propriedades` some, `"propriedades"` fica em
 `nao_lidos` e o motivo é `"omitidas_por_sem_propriedades"`. Sem a flag,
 o objeto é sempre o lido, ou o comando falha. Interessados
 são nomes de pessoas e entidades: conteúdo pedido pelo usuário, publicado
-na saída e nunca em log. Ids de assunto e de contato não são publicados.
+na saída e nunca em log. IDs de assunto e de contato são omitidos por padrão.
+
+Com `--ids-propriedades`, a leitura publica também `interessados_identificados`
+(uma lista de objetos `{"id", "nome"}`) e `assuntos_identificados`
+(uma lista de objetos `{"id", "codigo", "descricao"}`) dentro de
+`propriedades` no JSON. Os IDs são strings lexicais exatas das opções já
+lidas, incluindo zeros à esquerda; ordem e duplicatas são preservadas.
+As listas vazias são `[]`. No texto, são acrescentadas linhas com ID e
+nome ou código e descrição. As listas e linhas legadas permanecem iguais.
+A opção não acrescenta requisições, não envia o formulário e é incompatível
+com `--sem-propriedades` (erro de uso). IDs são dados da saída solicitada,
+não de logs; não constituem autorização de escrita.
 
 ## Efeitos
 

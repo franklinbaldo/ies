@@ -380,3 +380,107 @@ fn confirmar_cadastro_preenchido_igual_sem_post() {
     let preservado = antes == depois;
     assert!(preservado);
 }
+
+#[test]
+fn ids_do_cadastro_sao_opcionais_e_preservam_homonimos() {
+    for (nup, identificados, id_assunto) in [
+        (
+            NUP,
+            serde_json::json!([
+                {"id": "021", "nome": NOME},
+                {"id": "21", "nome": NOME},
+                {"id": "021", "nome": NOME},
+                {"id": "020", "nome": DISTINTA}
+            ]),
+            "21",
+        ),
+        (
+            SENTINELA,
+            serde_json::json!([{"id": "022", "nome": "Entidade sentinela"}]),
+            "022",
+        ),
+    ] {
+        for pedir_ids in [false, true] {
+            let mut args = vec![
+                "--json",
+                "processo",
+                nup,
+                "--sem-documentos",
+                "--sem-andamentos",
+                "--sem-marcadores",
+            ];
+            if pedir_ids {
+                args.push("--ids-propriedades");
+            }
+            let (saida, _, pedidos, antes, depois) =
+                executar_em_bancada(&args, false, false, banco_com_cadastro, fotografar);
+            assert_eq!(saida.status.code(), Some(0));
+            assert_eq!(antes, depois);
+            assert!(pedidos.iter().any(|p| p == "GET procedimento_alterar 200"));
+            assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
+            let valor: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(valor["numero"], nup);
+            let props = &valor["propriedades"];
+            if pedir_ids {
+                assert_eq!(props["interessados_identificados"], identificados);
+                let (codigo, descricao) = if nup == NUP {
+                    ("000.01", "Assunto de Ensaio")
+                } else {
+                    ("000.02", "Sugestão posterior")
+                };
+                assert_eq!(
+                    props["assuntos_identificados"],
+                    serde_json::json!([{
+                        "id": id_assunto, "codigo": codigo, "descricao": descricao
+                    }])
+                );
+            } else {
+                assert!(props.get("interessados_identificados").is_none());
+                assert!(props.get("assuntos_identificados").is_none());
+            }
+            let nomes: Vec<_> = identificados
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|i| &i["nome"])
+                .collect();
+            assert_eq!(props["interessados"], serde_json::json!(nomes));
+        }
+    }
+}
+
+#[test]
+fn ids_do_cadastro_em_texto_e_conflito_sem_propriedades() {
+    let (saida, _, pedidos, antes, depois) = executar_em_bancada(
+        &[
+            "processo",
+            NUP,
+            "--ids-propriedades",
+            "--sem-documentos",
+            "--sem-andamentos",
+            "--sem-marcadores",
+        ],
+        false,
+        false,
+        banco_com_cadastro,
+        fotografar,
+    );
+    assert_eq!(saida.status.code(), Some(0));
+    let texto = String::from_utf8(saida.stdout).unwrap();
+    assert!(texto.contains(&format!("interessado ID 021: {NOME}")));
+    assert!(texto.contains(&format!("interessado ID 21: {NOME}")));
+    assert!(texto.contains("assunto ID 21: 000.01 - Assunto de Ensaio"));
+    assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
+    assert_eq!(antes, depois);
+
+    let (saida, _, pedidos, antes, depois) = executar_em_bancada(
+        &["processo", NUP, "--ids-propriedades", "--sem-propriedades"],
+        false,
+        false,
+        banco_com_cadastro,
+        fotografar,
+    );
+    assert_eq!(saida.status.code(), Some(2));
+    assert_eq!(pedidos.len(), 0);
+    assert_eq!(antes, depois);
+}
