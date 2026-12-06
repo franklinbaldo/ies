@@ -235,10 +235,32 @@ fn texto_processual_distingue_chave_exata_e_campos() {
     registrar_sem_resultado(&banco, &origem, "c", &unidade, criterio).unwrap();
     for (chave, esperado) in [
         (criterio, Coorte::Vazia),
-        (Criterios { descricao: "Contrato & revisão", ..criterio }, Coorte::Desconhecida),
-        (Criterios { descricao: "", observacao: criterio.descricao, ..criterio }, Coorte::Desconhecida),
-        (Criterios { observacao: "Nota", ..criterio }, Coorte::Desconhecida),
+        (
+            Criterios {
+                descricao: "Contrato & revisão",
+                ..criterio
+            },
+            Coorte::Desconhecida,
+        ),
+        (
+            Criterios {
+                descricao: "",
+                observacao: criterio.descricao,
+                ..criterio
+            },
+            Coorte::Desconhecida,
+        ),
+        (
+            Criterios {
+                observacao: "Nota",
+                ..criterio
+            },
+            Coorte::Desconhecida,
+        ),
     ] {
-        assert_eq!(coorte(&banco, &origem, "c", &unidade, chave).unwrap(), esperado);
+        assert_eq!(
+            coorte(&banco, &origem, "c", &unidade, chave).unwrap(),
+            esperado
+        );
     }
 }

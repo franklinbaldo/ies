@@ -180,26 +180,67 @@ fn processo_recusa_coorte_contraditoria_antes_de_paginar() {
 
 #[test]
 fn processo_textual_persistido_preserva_chave_na_paginacao() {
-    for (observacao, codigo) in [("Nota", 0), ("Outra", 1)] {
-        let pasta = Pasta::nova();
-        let saida = executar_com_estado(
-            &pasta,
-            &[
-                "--json", "processo", "buscar", "--tipo", "Administrativo",
-                "--de", "01/01/2026", "--ate", "31/01/2026",
-                "--descricao", "  Contrato & revisão  ", "--observacao", observacao,
-                "--pagina", "2",
-            ],
-            EstadoDeBusca::PaginasProcessuais,
-        );
-        assert_eq!(saida.status.code(), Some(codigo), "{}", String::from_utf8_lossy(&saida.stderr));
-        if codigo == 0 {
-            let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
-            assert_eq!(json["resultado"], "lista");
-            assert_eq!(json["faixa_observada"]["inicio"], 3);
-            assert_eq!(json["processos"][0]["numero"], "00002.000003/2026-00");
-        } else {
-            assert!(saida.stdout.is_empty());
-        }
-    }
+    let pasta = Pasta::nova();
+    let saida = executar_com_estado(
+        &pasta,
+        &[
+            "--json",
+            "processo",
+            "buscar",
+            "--tipo",
+            "Administrativo",
+            "--de",
+            "01/01/2026",
+            "--ate",
+            "31/01/2026",
+            "--descricao",
+            "  Contrato & revisão  ",
+            "--observacao",
+            "Nota",
+            "--pagina",
+            "2",
+        ],
+        EstadoDeBusca::PaginasProcessuais,
+    );
+    assert_eq!(
+        saida.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(json["resultado"], "lista");
+    assert_eq!(json["faixa_observada"]["inicio"], 3);
+    assert_eq!(json["processos"][0]["numero"], "00002.000003/2026-00");
+}
+
+#[test]
+fn processo_textual_persistido_nao_herda_coorte_vizinha() {
+    let pasta = Pasta::nova();
+    let saida = executar_com_estado(
+        &pasta,
+        &[
+            "--json",
+            "processo",
+            "buscar",
+            "--tipo",
+            "Administrativo",
+            "--de",
+            "01/01/2026",
+            "--ate",
+            "31/01/2026",
+            "--descricao",
+            "  Contrato & revisão  ",
+            "--observacao",
+            "Outra",
+        ],
+        EstadoDeBusca::PaginasProcessuais,
+    );
+    assert_eq!(
+        saida.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    assert!(saida.stdout.is_empty());
 }
