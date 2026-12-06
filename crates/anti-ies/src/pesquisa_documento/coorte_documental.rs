@@ -38,11 +38,9 @@ pub(super) fn pesquisa_documental(
                 "hdnIdUnidade",
                 "hdnIdAssunto",
                 "hdnIdAssinante",
-                "hdnIdContato",
                 "hdnIdUsuarioGerador1",
                 "hdnIdUsuarioGerador2",
                 "hdnIdUsuarioGerador3",
-                "txtContato",
                 "selTipoProcedimentoPesquisa",
                 "chkSinConsiderarDocumentos",
             ]
@@ -62,8 +60,10 @@ pub(super) fn pesquisa_documental(
         termo: &termo,
         q: &q,
     };
-    // A chave documental não distingue data, série, descrição ou observação.
+    // A chave documental não distingue contato, data, série, descrição ou observação.
     if [
+        "hdnIdContato",
+        "txtContato",
         "txtDataInicio",
         "txtDataFim",
         "selSeriePesquisa",

@@ -164,7 +164,8 @@ pub(crate) fn responder(
             "grupo_unidade_listar"
             | "grupo_unidade_cadastrar"
             | "grupo_unidade_consultar"
-            | "grupo_unidade_alterar",
+            | "grupo_unidade_alterar"
+            | crate::lupa_unidades::ACAO,
         ) if eh_controlador_sei(alvo) => {
             crate::grupo_envio::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
