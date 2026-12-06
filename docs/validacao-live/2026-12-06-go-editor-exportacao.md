@@ -24,6 +24,9 @@ original:** NOT_RUN. O Chrome abriu o editor em uma janela separada, cuja
 trilha de rede coletada não registrou o envio. A releitura não prova
 paridade do payload, nem preservação remota de todas as seções.
 
+O [ensaio seguinte do editor](2026-12-06-go-cassette-editor.md) capturou
+o POST da versão 4 e confirmou a versão 5.
+
 ## Gerar PDF integral
 
 | Etapa | Evidência |
