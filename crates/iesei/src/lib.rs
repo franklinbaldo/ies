@@ -25,6 +25,7 @@ pub mod documentos_simulados;
 pub mod editor_documento;
 pub mod grupos_envio;
 pub mod instalacao;
+pub mod lupa_unidades;
 pub mod marcadores;
 pub mod observacao;
 pub mod pastas_incompletas;
