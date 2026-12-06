@@ -10,7 +10,7 @@ use crate::{Cli, configuracao, controle_reconhecido, transporte};
 
 mod confirmacao;
 mod derivacao;
-mod filtro;
+pub(super) mod filtro;
 mod recibo;
 
 #[derive(Debug, thiserror::Error)]

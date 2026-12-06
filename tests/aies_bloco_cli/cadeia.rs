@@ -451,3 +451,6 @@ fn concluir_unico_bloco_visivel_rele_lista_vazia_e_confirma_por_filtro() {
     assert_eq!(lista(&db, &i, CENARIO), concluida);
     assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));
 }
+
+#[path = "reabrir_cadeia.rs"]
+mod reabrir_cadeia;

@@ -53,6 +53,14 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Reabre bloco concluído na bancada sintética; sem --confirmar, só prévia
+    Reabrir {
+        /// Identidade lexical do bloco concluído
+        bloco: String,
+        /// Confirma exclusivamente na bancada sintética
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista blocos da unidade na página atualmente observada
     Listar {
         /// Tipo de bloco oferecido pelo menu Web

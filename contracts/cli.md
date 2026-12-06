@@ -67,6 +67,8 @@ legado do Todos faz parte do contrato público por pressuposição.
   (prévia e confirmação exclusivamente sintéticas; [contrato](cli/bloco-devolver.md), #876).
 - `ies [--unidade GERADORA] bloco concluir BLOCO [--confirmar]`
   (prévia e confirmação exclusivamente sintéticas; [contrato](cli/bloco-concluir.md), #876).
+- `ies [--unidade GERADORA] bloco reabrir BLOCO [--confirmar]`
+  (prévia pode consultar filtro da sessão; confirmação exclusivamente sintética; [contrato](cli/bloco-reabrir.md), #876).
 - `ies bloco incluir BLOCO --processo NUP | --documento DOC [--confirmar]`
   (contrato unificado de inclusão em bloco interno/reunião ou assinatura,
   [bloco.incluir](cli/bloco-incluir.md), #381 e #343; ainda não implementado).
