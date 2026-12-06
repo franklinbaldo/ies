@@ -33,3 +33,15 @@ em `tests/aies_bloco_cli.rs` e são executados no CI oficial, mas
 **não foram reexecutados nesta revisão documental**. Confronto semântico
 bilateral com corpos originais das cassettes: **NOT_RUN**. Treinamento
 UnB/GO: **NOT_RUN**, sem novas requisições ao SEI.
+
+## Concluir bloco de assinatura
+
+`ies bloco concluir BLOCO [--confirmar]` está integrado para a bancada
+sintética. A CLI confirma o estado Gerado na prévia, envia um único POST
+mutador e verifica o estado Concluído por releitura. Se o alvo ficar oculto
+no filtro inicial, a CLI consulta o filtro Concluído e verifica o mesmo
+bloco. O CI Rust passou com ambos os cenários. O replay do POST original
+e o ensaio em treinamento seguem `NOT_RUN`.
+[Contrato](../contracts/cli/bloco-concluir.md) ·
+[PR #967](https://github.com/franklinbaldo/ies/pull/967) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47675321239)

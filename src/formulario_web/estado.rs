@@ -58,6 +58,8 @@ pub(crate) enum EstadoDoProcesso {
     BlocoDisponibilizado,
     /// Retirada de bloco recebido no cenário sintético.
     BlocoDevolvido,
+    /// Transição de Gerado para Concluído na bancada sintética.
+    BlocoConcluido,
     /// Cadastro de grupo de envio na unidade, conferido pela releitura.
     GrupoEnvioCriadoNaUnidade,
     /// Alteração de grupo de envio, ainda sem confirmação nesta fatia WIP.

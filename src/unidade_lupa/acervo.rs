@@ -159,11 +159,15 @@ fn replay_274_paginas_go_no_acervo() {
         }
     }
     assert_eq!((get, post), (1, 274));
+    anti_ies::conferir_projecao(iesei::lupa_unidades::Forma::Go, &paginas);
     let reunidas = super::reunir_paginas(paginas)
         .expect("274 paginas reais devem formar snapshot sem identidades duplicadas");
     assert_eq!(reunidas.len(), 13_671);
     println!("replay integral GO: 274 paginas e 13.671 ids, 0 HTTP real");
 }
+
+#[path = "acervo/anti_ies.rs"]
+mod anti_ies;
 
 #[path = "acervo/unb.rs"]
 mod unb;

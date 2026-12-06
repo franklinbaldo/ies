@@ -24,9 +24,8 @@ A seção principal e a seção de endereçamento/assunto voltaram idênticas ao
 HTML enviado. Seis seções divergiram mesmo após normalizar as quebras de
 linha: quatro marcadas como somente leitura, a data e o rodapé. A data e
 o rodapé ficaram iguais ao decodificar as entidades HTML. O ensaio
-confirma o salvamento no navegador. A igualdade estrita usada pelo
-[IES](../../src/documento_salvar_cli/nativo_releitura.rs) ainda precisa ser
-confrontada com essa resposta num teste da CLI.
+confirma o salvamento no navegador. O replay privado testa a comparação
+estrita do [IES](../../src/documento_salvar_cli/nativo_releitura.rs).
 
 A cassette privada `editor-v4-v5.json` contém o corpo original do POST, a
 resposta JSON, o `initialData` relido e a comparação de cada seção. As
@@ -48,3 +47,9 @@ relida para projetar a resposta. O teste espera que o leitor real do IES
 classifique o resultado como prova parcial. A cassette não contém o HTML bruto anterior à edição.
 O teste verifica a comparação pós-POST, sem reexecutar o salvamento nem
 reconstruir o estado anterior do documento.
+
+O replay privado passou no Windows com a cassette original e retornou
+`PrincipalComprovada` para a versão 5. A regressão sintética também passou.
+O [build Windows](https://github.com/franklinbaldo/ies/actions/runs/47674633224)
+compilou os testes da [PR #980](https://github.com/franklinbaldo/ies/pull/980).
+A execução com a cassette ocorreu localmente, com o JSON fora do CI.

@@ -303,6 +303,8 @@ pub fn acrescentar_assinatura(
     Ok(id)
 }
 
+mod concluir;
+pub use concluir::concluir_gerado;
 mod devolucao;
 pub use devolucao::retirar_recebido;
 mod vinculo;

@@ -255,6 +255,9 @@ pub(crate) fn responder(
                 metodo, alvo, corpo, banco, instalacao, cenario,
             )
         }
+        Some(crate::blocos::concluir::ACAO) if eh_controlador_sei(alvo) => {
+            crate::blocos::concluir::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some(crate::blocos::devolver::ACAO) if eh_controlador_sei(alvo) => {
             crate::blocos::devolver::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
