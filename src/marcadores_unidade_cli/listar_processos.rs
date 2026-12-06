@@ -268,6 +268,15 @@ fn confirmar_visao_por_marcadores(html: &HtmlServido) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn conferir_valor_restaurado(html: &HtmlServido, atual: &str, f: &Filtro) -> anyhow::Result<()> {
+    unidade(html, Some(atual))?;
+    ensure!(
+        valor(html, &f.campo)? == f.anterior,
+        "Valor anterior nao confirmado"
+    );
+    Ok(())
+}
+
 fn html_da_resposta(resposta: RespostaDoEnvio) -> anyhow::Result<HtmlServido> {
     match resposta {
         RespostaDoEnvio::Html(html) => Ok(html),
@@ -306,7 +315,8 @@ pub(crate) fn executar(pedida: Option<&str>, json: bool, id: &str) -> anyhow::Re
         &controle.instalacao,
         AcaoDoSei::ProcedimentoControlar,
     )?;
-    let resposta = transporte::get_https(&url, sessao.cookie().valor()?)?;
+    let cookie = sessao.cookie().valor()?;
+    let resposta = transporte::get_https(&url, cookie)?;
     let mime = resposta.mime.clone();
     let visao = transporte::decodificar_resposta(resposta)?;
     unidade(&visao, Some(&atual))?;
@@ -355,15 +365,13 @@ pub(crate) fn executar(pedida: Option<&str>, json: bool, id: &str) -> anyhow::Re
             sessao.cookie(),
             envio_post::enviar_post,
         )?)?;
-        unidade(&html, Some(&atual))?;
-        ensure!(
-            valor(&html, &f.campo)? == f.anterior,
-            "Valor anterior nao confirmado"
-        );
+        conferir_valor_restaurado(&html, &atual, &f)?;
         if f.anterior.is_empty() {
             confirmar_visao_por_marcadores(&html)?;
         }
-        Ok(())
+        let releitura = transporte::decodificar_resposta(transporte::get_https(&url, cookie)?)?;
+        confirmar_visao_por_marcadores(&releitura)?;
+        conferir_valor_restaurado(&releitura, &atual, &f)
     })();
     restaurada
         .context("Filtro nao restaurado: a caixa pode continuar filtrada; confira na interface")?;
