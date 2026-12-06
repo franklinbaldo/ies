@@ -28,7 +28,11 @@ fn conferir(antes: &Lista, depois: &Lista, id: &str) -> anyhow::Result<()> {
         depois.itens.len() == depois.total_declarado
             && antes.itens.len() == depois.itens.len() + 1
             && depois.itens.iter().all(|m| m.id != id)
-            && antes.itens.iter().filter(|m| m.id != id).all(|m| depois.itens.contains(m)),
+            && antes
+                .itens
+                .iter()
+                .filter(|m| m.id != id)
+                .all(|m| depois.itens.contains(m)),
         "CatalogoPosteriorDivergente"
     );
     Ok(())
@@ -84,50 +88,63 @@ fn operar(
     let antes = marcadores_unidade::ler(&html)?;
     let anterior = alvo(&antes, id)?;
     let acao = AcaoDoSei::MarcadorExcluir;
-        let url = confirmacao::link_edicao(&html, &url_lista, instalacao, id)?;
-        let (html, mime) = ler(&url)?;
-        let dom = arvore(&html);
-        let mut forms = dom.com_id("frmMarcadorExcluir");
-        let form = forms.next().context("FormularioExcluirAusente")?;
-        ensure!(forms.next().is_none(), "FormularioExcluirAmbiguo");
-        let action = form.atributo("action").context("ActionAusente")?;
-        url_publicada(action, &url, instalacao, acao)?;
-        ensure!(
-            id_decimal_do_controlador(action, "id_marcador").ok() == Some(id),
-            "IdentidadeDivergente"
-        );
+    let url = confirmacao::link_edicao(&html, &url_lista, instalacao, id)?;
+    let (html, mime) = ler(&url)?;
+    let dom = arvore(&html);
+    let mut forms = dom.com_id("frmMarcadorExcluir");
+    let form = forms.next().context("FormularioExcluirAusente")?;
+    ensure!(forms.next().is_none(), "FormularioExcluirAmbiguo");
+    let action = form.atributo("action").context("ActionAusente")?;
+    url_publicada(action, &url, instalacao, acao)?;
+    ensure!(
+        id_decimal_do_controlador(action, "id_marcador").ok() == Some(id),
+        "IdentidadeDivergente"
+    );
+    let mut campos = form
+        .elementos("input")
+        .filter(|e| e.atributo("name") == Some("hdnInfraItemId"));
+    ensure!(
+        campos.next().and_then(|e| e.atributo("value")) == Some(id) && campos.next().is_none(),
+        "IdentidadeDivergente"
+    );
+    for (nome, valor) in [
+        ("hdnNomeAnterior", anterior.nome.as_str()),
+        (
+            "hdnEstadoAnterior",
+            if anterior.estado == Estado::Ativo {
+                "1"
+            } else {
+                "0"
+            },
+        ),
+    ] {
         let mut campos = form
             .elementos("input")
-            .filter(|e| e.atributo("name") == Some("hdnInfraItemId"));
+            .filter(|e| e.atributo("name") == Some(nome));
         ensure!(
-            campos.next().and_then(|e| e.atributo("value")) == Some(id) && campos.next().is_none(),
+            campos.next().and_then(|e| e.atributo("value")) == Some(valor)
+                && campos.next().is_none(),
             "IdentidadeDivergente"
         );
-        for (nome, valor) in [
-            ("hdnNomeAnterior", anterior.nome.as_str()),
-            ("hdnEstadoAnterior", if anterior.estado == Estado::Ativo { "1" } else { "0" }),
-        ] {
-            let mut campos = form.elementos("input").filter(|e| e.atributo("name") == Some(nome));
-            ensure!(campos.next().and_then(|e| e.atributo("value")) == Some(valor) && campos.next().is_none(), "IdentidadeDivergente");
-        }
-        let operacao = OperacaoDeFormulario {
-            acao,
-            formulario: "frmMarcadorExcluir",
-            envio: EnvioDoFormulario::BotaoDeEnvio("sbmExcluir"),
-            campos_ocultos_exigidos: &["hdnInfraItemId", "hdnNomeAnterior", "hdnEstadoAnterior"],
-            campos_ocultos_reescritos: &[],
-            campos_usuario: &[],
-            resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
-            unidade: ConferenciaDaUnidade::NaTelaDoFormulario,
-            efeito: EfeitoAvaliado::AlteraCadastroDeMarcadoresDaUnidade,
-        };
-        let tela = TelaServida {
-            url: &url,
-            html: &html,
-            codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
-                .context("CharsetNaoSuportado")?,
-        };
-        let submissao = derivar_submissao(&operacao, instalacao, &tela, Some(&atual), &[])?;
+    }
+    let operacao = OperacaoDeFormulario {
+        acao,
+        formulario: "frmMarcadorExcluir",
+        envio: EnvioDoFormulario::BotaoDeEnvio("sbmExcluir"),
+        campos_ocultos_exigidos: &["hdnInfraItemId", "hdnNomeAnterior", "hdnEstadoAnterior"],
+        campos_ocultos_reescritos: &[],
+        campos_usuario: &[],
+        resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+        unidade: ConferenciaDaUnidade::NaTelaDoFormulario,
+        efeito: EfeitoAvaliado::AlteraCadastroDeMarcadoresDaUnidade,
+    };
+    let tela = TelaServida {
+        url: &url,
+        html: &html,
+        codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
+            .context("CharsetNaoSuportado")?,
+    };
+    let submissao = derivar_submissao(&operacao, instalacao, &tela, Some(&atual), &[])?;
     if confirmar {
         let verificar = || -> anyhow::Result<()> {
             let r = enviar_submissao_via(submissao, sessao.cookie(), envio_post::enviar_post)?;
@@ -169,9 +186,15 @@ pub(crate) fn executar(
     if json {
         println!("{}", serde_json::to_string(&r)?);
     } else if r.excluido {
-        println!("Exclusão definitiva confirmada: {}#{} na unidade {}.", r.id, r.nome, r.unidade);
+        println!(
+            "Exclusão definitiva confirmada: {}#{} na unidade {}.",
+            r.id, r.nome, r.unidade
+        );
     } else {
-        println!("Prévia: excluir definitivamente {}#{} ({:?}) na unidade {}; nenhuma escrita realizada.", r.id, r.nome, r.estado_anterior, r.unidade);
+        println!(
+            "Prévia: excluir definitivamente {}#{} ({:?}) na unidade {}; nenhuma escrita realizada.",
+            r.id, r.nome, r.estado_anterior, r.unidade
+        );
     }
     Ok(())
 }

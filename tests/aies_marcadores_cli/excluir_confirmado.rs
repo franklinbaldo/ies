@@ -28,15 +28,30 @@ fn executar_exclusao(caso: CasoCadastro) {
     parar.store(true, Ordering::SeqCst);
     let trilha = tunel.join().unwrap();
     let (linhas, seq) = servidor.join().unwrap();
-    assert_eq!(trilha, [
-        "GET procedimento_controlar", "GET marcador_listar", "GET marcador_alterar",
-        "GET procedimento_controlar", "GET marcador_listar", "GET marcador_alterar",
-        "POST marcador_excluir", "GET marcador_listar",
-    ]);
+    assert_eq!(
+        trilha,
+        [
+            "GET procedimento_controlar",
+            "GET marcador_listar",
+            "GET marcador_alterar",
+            "GET procedimento_controlar",
+            "GET marcador_listar",
+            "GET marcador_alterar",
+            "POST marcador_excluir",
+            "GET marcador_listar",
+        ]
+    );
     assert_eq!(seq, 502);
     assert_eq!(linhas.last().unwrap().0, 502);
     assert_eq!(linhas.last().unwrap().2, "Sentinela");
-    assert_eq!(linhas.len(), if caso == CasoCadastro::SemEfeito { 2 } else { 1 });
+    assert_eq!(
+        linhas.len(),
+        if caso == CasoCadastro::SemEfeito {
+            2
+        } else {
+            1
+        }
+    );
     if caso == CasoCadastro::Nominal {
         assert!(saida.status.success(), "{saida:?}");
         let r: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();

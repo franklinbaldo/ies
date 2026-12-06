@@ -196,7 +196,9 @@ fn proxy_cadastro(
         }
         if caso == CasoCadastro::EstadoReleituraIndisponivel
             && evento == "GET marcador_listar"
-            && trilha.iter().any(|e| e == "POST marcador_desativar" || e == "POST marcador_excluir")
+            && trilha
+                .iter()
+                .any(|e| e == "POST marcador_desativar" || e == "POST marcador_excluir")
         {
             resposta = b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
         }

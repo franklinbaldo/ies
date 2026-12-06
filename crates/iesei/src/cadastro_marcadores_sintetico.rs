@@ -212,7 +212,13 @@ pub fn mudar_estado(b: &Connection, e: Escopo<'_>, id: i64, ativo: bool) -> Resu
 /// Exclui a identidade sintética se nome, estado e unidade ainda coincidirem.
 /// # Errors
 /// Identidade ausente, snapshot divergente, escopo inválido ou erro SQL.
-pub fn excluir(b: &Connection, e: Escopo<'_>, id: i64, nome: &str, ativo: bool) -> Result<i64, Erro> {
+pub fn excluir(
+    b: &Connection,
+    e: Escopo<'_>,
+    id: i64,
+    nome: &str,
+    ativo: bool,
+) -> Result<i64, Erro> {
     if !escopo_valido(e) || id <= 0 {
         return Err(Erro::Invalido);
     }
