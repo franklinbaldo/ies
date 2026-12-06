@@ -44,10 +44,10 @@ o comportamento do SEI. Um ensaio da CLI em treinamento verifica o caminho
 completo contra aquela instalação. Cada resultado cobre apenas o cenário
 executado. Use `NOT_RUN` para ensaios pendentes.
 
-## Fatias WIP de escrita do processo
+## Histórico das fatias de escrita do processo
 
-As notas de handoff das fatias em andamento (#247, #257, #258, #259, #269)
-estão na [matriz das fatias WIP](matriz-derivacao-cli-handoffs.md).
+As [notas de handoff](matriz-derivacao-cli-handoffs.md) registram o estado
+das fatias na época de cada entrega.
 
 ## Capacidades por comando
 
@@ -56,9 +56,11 @@ estão na [matriz das fatias WIP](matriz-derivacao-cli-handoffs.md).
 | Processos | Veja a [matriz de processo](matriz-derivacao-cli-processo.md) | | | |
 | `ies documento DOC`, `salvar`, `buscar`, `assinar` | ver a [matriz de documento](matriz-derivacao-cli-documento.md) | | | |
 | Caixa, sessão e retornos da unidade | Veja a [matriz da unidade](matriz-derivacao-cli-unidade.md) | | | |
+| Blocos internos, de assinatura e de reunião | Veja a [matriz de blocos](matriz-derivacao-cli-bloco.md) | | | |
 | `ies unidade listar [--atualizar]` | **INTEGRADO** (#244, #974) | A CLI lê a lupa (4 GET + 1 POST por página) e grava um snapshot transacional por instalação e unidade ativa no SQLite. | A CLI gravou o snapshot de uma página da UnB contra o anti-IES. O replay original passou para UnB e GO. Em treinamento, a CLI listou 14 unidades na UnB e 13.671 em GO. Paginação GO no anti-IES: `NOT_RUN`. | [contrato](../contracts/cli/unidade-listar.md) · [E2E UnB](https://github.com/franklinbaldo/ies/pull/974) · [replay UnB e GO](https://github.com/franklinbaldo/ies/actions/runs/47661450145) · [treinamento](validacao-live/2026-11-05-unidades-falhas-contadas.md) |
 | `ies unidade pesquisar TERMO` | **INTEGRADO** (#244, #974) | A CLI pesquisa sem acento e prioriza a sigla exata. Se falta snapshot, consulta a lupa. Use o resultado para localizar siglas. O envio consulta os destinos publicados no próprio formulário de tramitação. | Pesquisa após atualização com zero HTTP no anti-IES (UnB) e em treinamento (UnB e GO). | [contrato](../contracts/cli/unidade-pesquisar.md) · [E2E UnB](https://github.com/franklinbaldo/ies/pull/974) · [treinamento](validacao-live/2026-11-05-unidades-falhas-contadas.md) |
 | `ies marcador desativar\|reativar --id ID [--confirmar]` | **INTEGRADO**, bancada sintética (#969) | Prévia, um POST de transição e releitura independente da lista na bancada. | A PR passou no CI Rust com o teste da bancada. Equivalência com a ação do SEI e ensaio em treinamento: `NOT_RUN`. | [contrato](../contracts/cli/marcador-estado.md) · [PR #969](https://github.com/franklinbaldo/ies/pull/969) |
+| `ies grupo-envio excluir ID [--confirmar-previa ARQUIVO]` | **INTEGRADO**, bancada sintética (#966) | A CLI confere a prévia contra o estado do grupo, envia um único POST de exclusão e relê a lista da unidade para verificar o resultado. | O CI Rust passou com os testes de exclusão, prévia obsoleta e retorno incerto sem repetição. Equivalência com o POST do SEI e ensaio em treinamento: `NOT_RUN`. | [PR #966](https://github.com/franklinbaldo/ies/pull/966) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47674733708) |
 | `ies indice caminho` | **LOCAL** | Descobre o arquivo SQLite sem abrir banco ou enviar pedidos Web | Testes sintéticos no CI | [contrato](../contracts/cli/indice-caminho.md), [decisão](decisoes/indice-caminho.md) |
 | `ies status` | **LOCAL**, diagnóstico Web limitado | Metadados/validação local de arquivos; GET opt-in do Controle | Não é login, certificação da sessão remota ou teste de permissões; evitar expandir flags antes das capacidades | [código](../src/status_cli.rs) |
 | `ies setup` | **LOCAL** | Registra caminhos privados sem copiar credenciais | Não automatiza login, renovação ou troca de unidade; ampliar apenas se indispensável às operações já declaradas | [código](../src/configuracao.rs) |
