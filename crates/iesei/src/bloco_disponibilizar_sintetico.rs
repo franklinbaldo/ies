@@ -142,6 +142,9 @@ pub fn confirmar(
     if foto(&tx, instalacao, cenario, numero)?.as_ref() != Some(&esperada) {
         return Ok(false);
     }
+    if !blocos::projetar_destinos(&tx, instalacao, cenario, numero)? {
+        return Ok(false);
+    }
     tx.commit()?;
     Ok(true)
 }
