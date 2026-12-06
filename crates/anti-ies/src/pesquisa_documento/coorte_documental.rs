@@ -13,7 +13,6 @@ pub(super) fn pesquisa_documental(
     unidade: &iesei::observacao::UnidadeExibida,
     radio: Option<&str>,
 ) -> Resposta {
-    // O perfil textual sintético só representa documentos gerados E recebidos.
     let mut textos = corpo
         .split('&')
         .filter(|par| par.split('=').next() == Some("q"));
@@ -31,9 +30,28 @@ pub(super) fn pesquisa_documental(
         return Resposta::nova(Estado::DadosInsuficientes);
     };
     let termo = documentos::campo_formulario_unico(corpo, "txtProtocoloPesquisa");
-    let gerados = documentos::campo_formulario_unico(corpo, "chkSinDocumentosGerados");
-    let recebidos = documentos::campo_formulario_unico(corpo, "chkSinDocumentosRecebidos");
-    if (!q.is_empty() || !numero_proprio.is_empty() || !nome_na_arvore.is_empty())
+    let caixa = |nome: &str| {
+        if corpo.split('&').any(|par| par.split('=').next() == Some(nome)) {
+            documentos::campo_formulario_unico(corpo, nome)
+                .filter(|valor| valor == "S")
+                .map(|_| true)
+        } else {
+            Some(false)
+        }
+    };
+    let tipo_documental = match (
+        caixa("chkSinDocumentosGerados"),
+        caixa("chkSinDocumentosRecebidos"),
+    ) {
+        (Some(true), Some(true)) => "ambos",
+        (Some(true), Some(false)) => "gerados",
+        (Some(false), Some(true)) => "externos",
+        _ => return Resposta::nova(Estado::RequisicaoInvalida),
+    };
+    if (!q.is_empty()
+        || !numero_proprio.is_empty()
+        || !nome_na_arvore.is_empty()
+        || tipo_documental != "ambos")
         && (termo.is_none()
             || (!q.is_empty() && q.trim().is_empty())
             || (!numero_proprio.is_empty() && numero_proprio.trim().is_empty())
@@ -42,8 +60,6 @@ pub(super) fn pesquisa_documental(
             || nome_na_arvore.chars().any(char::is_control)
             || numero_proprio.chars().any(char::is_control)
             || q.chars().any(char::is_control)
-            || gerados.as_deref() != Some("S")
-            || recebidos.as_deref() != Some("S")
             || campo_opcional(corpo, "selOrgaoPesquisa%5B%5D", "").as_deref() != Some("0")
             || [
                 "hdnIdUnidade",
@@ -68,8 +84,7 @@ pub(super) fn pesquisa_documental(
     }) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    if radio != Some("D") || (gerados.as_deref() != Some("S") && recebidos.as_deref() != Some("S"))
-    {
+    if radio != Some("D") {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
     let criterios = iesei::pesquisa_documento::Criterios {
@@ -77,6 +92,7 @@ pub(super) fn pesquisa_documental(
         q: &q,
         numero_proprio: &numero_proprio,
         nome_na_arvore: &nome_na_arvore,
+        tipo_documental,
     };
     // A chave documental não distingue contato, data, série, descrição ou observação.
     if [
@@ -116,6 +132,7 @@ fn responder_coorte_documental(
         q,
         numero_proprio,
         nome_na_arvore,
+        tipo_documental,
     } = criterios;
     let Ok(negativo) =
         iesei::pesquisa_documento::consultar(banco, instalacao, cenario, unidade, criterios)
@@ -149,7 +166,7 @@ fn responder_coorte_documental(
                 Ok(html) => Resposta::html(formulario_de_pesquisa(
                     unidade.as_str(),
                     termo,
-                    (q, numero_proprio, nome_na_arvore),
+                    (q, numero_proprio, nome_na_arvore, tipo_documental),
                     &html,
                     None,
                     &[],
@@ -165,14 +182,17 @@ fn responder_coorte_documental(
                 Resposta::html(formulario_de_pesquisa(
                     unidade.as_str(),
                     termo,
-                    (q, numero_proprio, nome_na_arvore),
+                    (q, numero_proprio, nome_na_arvore, tipo_documental),
                     "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
                     None,
                     &[],
                     ("", ""),
                 ))
             }
-            None if q.is_empty() && numero_proprio.is_empty() && nome_na_arvore.is_empty() => {
+            None if q.is_empty()
+                && numero_proprio.is_empty()
+                && nome_na_arvore.is_empty()
+                && tipo_documental == "ambos" => {
                 documento_exato(banco, instalacao, cenario, termo)
             }
             None => Resposta::nova(Estado::DadosInsuficientes),
