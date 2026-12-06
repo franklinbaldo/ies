@@ -87,7 +87,10 @@ pub(crate) fn responder(
     // A recusa de sessão sintética vale inclusive antes de um upload.
     let ajax_grupo = parametro_unico(alvo, "acao_ajax")
         == Some("unidade_auto_completar_envio_processo")
-        && parametro_unico(alvo, "acao_origem") == Some("grupo_unidade_cadastrar");
+        && matches!(
+            parametro_unico(alvo, "acao_origem"),
+            Some("grupo_unidade_cadastrar" | "grupo_unidade_alterar")
+        );
     let ajax_contato =
         parametro_unico(alvo, "acao_ajax") == Some("contato_auto_completar_pesquisa");
     let ajax_bloco = parametro_unico(alvo, "acao_ajax") == Some("unidade_auto_completar_outras");
@@ -157,9 +160,12 @@ pub(crate) fn responder(
         {
             crate::marcador_cadastro::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        Some("grupo_unidade_listar" | "grupo_unidade_cadastrar" | "grupo_unidade_consultar")
-            if eh_controlador_sei(alvo) =>
-        {
+        Some(
+            "grupo_unidade_listar"
+            | "grupo_unidade_cadastrar"
+            | "grupo_unidade_consultar"
+            | "grupo_unidade_alterar",
+        ) if eh_controlador_sei(alvo) => {
             crate::grupo_envio::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_escolher_tipo" | "procedimento_gerar") if eh_controlador_sei(alvo) => {
@@ -232,6 +238,14 @@ pub(crate) fn responder(
             if eh_controlador_sei(alvo) =>
         {
             crate::blocos::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some(crate::bloco_disponibilizar_sintetico::ACAO) if eh_controlador_sei(alvo) => {
+            crate::bloco_disponibilizar_sintetico::responder(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
+        }
+        Some(crate::blocos::devolver::ACAO) if eh_controlador_sei(alvo) => {
+            crate::blocos::devolver::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("bloco_assinatura_alterar") if eh_controlador_sei(alvo) => {
             crate::bloco_destino_sintetico::responder(

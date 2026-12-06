@@ -1,0 +1,45 @@
+---
+type: CommandContract
+title: Disponibilizar bloco de assinatura
+description: Prévia e confirmação sintéticas da disponibilização de bloco de assinatura com releitura semântica
+operation: bloco.disponibilizar
+command: ies bloco disponibilizar BLOCO [--confirmar]
+effect: write
+implementation: partial
+---
+
+# ies bloco disponibilizar
+
+Somente bancada sintética reservada, inclusive a prévia. Recusar
+outras origens antes de rede. Não há homologação PEN3 nem autorização
+para o SEI real. A ação e o formulário sintéticos não são wire capturado.
+
+A lista completa de assinatura permite selecionar exatamente uma
+identidade numérica, conservando a grafia lexical do identificador
+publicado. A linha deve estar Gerado. O cadastro contém destinos
+e o detalhe completo contém documentos; exigir ação única oferecida.
+O estado do detalhe deriva da lista e não é segunda testemunha.
+
+Sem --confirmar, apenas ler e derivar a submissão. Com confirmação,
+enviar uma única submissão, exigir o aceite 302 sintético e reler
+Controle, lista, cadastro e detalhe. Não navegar pelo Location,
+não repetir POST. Só publicar sucesso quando a foto semântica muda
+apenas o estado Gerado para Disponibilizado, preservando cadastro,
+membros e anotações literais, e a ação disponibilizar desaparece.
+O link Alterar remanescente permite leitura na bancada, não prova
+de autorização de escrita real.
+
+JSON candidato: bloco (identidade lexical), unidade, antes ("Gerado"),
+pretendido ("Disponibilizado"), disponibilizado (booleano).
+Prévia: false; confirmação comprovada: true. A saída humana conserva
+a identidade lexical e a unidade, inclusive na prévia sem POST.
+Erro: saída 1 e sem recibo de sucesso, inclusive aceite inválido após
+POST com efeito. Após tentativa de envio, preservar a causa original
+(inclusive status HTTP saneado quando disponível), acrescentar aviso
+de efeito incerto e orientar consulta antes de repetir. Falha de
+confirmação não implica rollback.
+
+E2E sintético: registrar resultado do binário Rust e foto SQLite
+independente. Cassettes originais aplicáveis: registrar resultado do
+replay separadamente. Transição PEN3 e live: NOT_RUN enquanto não
+houver evidência/ensaio autorizado.

@@ -59,6 +59,9 @@ pub(super) fn conferir_eco(
 fn itens(xml: &str) -> Result<Vec<(String, String)>, ErroBuscaDeProcesso> {
     let erro = ErroBuscaDeProcesso::ContatoRespostaNaoReconhecida;
     let resposta = RespostaAjax::ler(xml).map_err(|_| erro.clone())?;
+    if !resposta.raiz_tem_nome("itens") {
+        return Err(erro);
+    }
     let raizes = resposta.elementos("itens");
     let [raiz] = raizes.as_slice() else {
         return Err(erro);

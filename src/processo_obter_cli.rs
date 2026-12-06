@@ -302,13 +302,20 @@ fn obter(cli: &Cli, comando: &Processo, nup: &NumeroProcesso) -> anyhow::Result<
     saida_da_arvore::exigir_aberto_em_lido(&aberto.arvore.aberto_em)?;
     if cli.json {
         let mut valor = json_do_processo(nup, &aberto, comando.sem_documentos);
+        if comando.ids_propriedades {
+            saida_das_leituras::inserir_ids_das_propriedades(&mut valor, &aberto.propriedades);
+        }
         relogin_cli::anotar(&mut valor, nota.as_ref());
         indice_local::anexar_avisos(&mut valor, &indice);
         println!("{}", serde_json::to_string_pretty(&valor)?);
     } else {
         relogin_cli::avisar(cli.json, nota.as_ref());
         indice_local::avisar_no_texto(&indice);
-        println!("{}", humano(nup, &aberto, comando.sem_documentos));
+        let mut texto = humano(nup, &aberto, comando.sem_documentos);
+        if comando.ids_propriedades {
+            saida_das_leituras::humano_dos_ids(&aberto.propriedades, &mut texto);
+        }
+        println!("{texto}");
     }
     Ok(())
 }

@@ -54,8 +54,14 @@ pub(crate) enum EstadoDoProcesso {
     BlocoCriadoNaUnidade,
     /// Destino acrescentado a bloco, com cadastro e membros conferidos.
     DestinoAcrescentadoAoBloco,
+    /// Transição sintética de Gerado para Disponibilizado.
+    BlocoDisponibilizado,
+    /// Retirada de bloco recebido no cenário sintético.
+    BlocoDevolvido,
     /// Cadastro de grupo de envio na unidade, conferido pela releitura.
     GrupoEnvioCriadoNaUnidade,
+    /// Alteração de grupo de envio, ainda sem confirmação nesta fatia WIP.
+    GrupoEnvioAlteradoNaUnidade,
     /// Sobrestar ou remover o sobrestamento de um processo.
     Sobrestamento,
     /// Atribuição de um processo a usuário da unidade, ou sua remoção.

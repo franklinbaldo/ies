@@ -151,6 +151,16 @@ fn zero_sugestoes_ambiguidade_e_resposta_invalida_param_antes_da_pesquisa() {
             "text/html",
             ErroBuscaDeProcesso::ContatoRespostaNaoReconhecida,
         ),
+        (
+            "<erro><itens><item id='007' descricao='Pessoa A'/></itens></erro>",
+            MIME,
+            ErroBuscaDeProcesso::ContatoRespostaNaoReconhecida,
+        ),
+        (
+            "<erro><itens/></erro>",
+            MIME,
+            ErroBuscaDeProcesso::ContatoRespostaNaoReconhecida,
+        ),
     ] {
         let (busca, pedidos) = executar(xml, mime, vec![], None);
         assert_eq!(busca.unwrap_err(), erro);

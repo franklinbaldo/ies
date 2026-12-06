@@ -84,6 +84,11 @@ impl RespostaAjax {
         Ok(Self { raiz })
     }
 
+    /// Confere o nome do elemento raiz, sem aceitar um descendente como raiz.
+    pub(crate) fn raiz_tem_nome(&self, nome: &str) -> bool {
+        self.raiz.nome == nome
+    }
+
     /// Todos os elementos com `nome`, a raiz inclusive, em ordem de documento.
     pub(crate) fn elementos(&self, nome: &str) -> Vec<&Elemento> {
         let mut achados = Vec::new();

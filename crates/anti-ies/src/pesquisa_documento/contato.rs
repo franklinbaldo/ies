@@ -55,6 +55,14 @@ pub(crate) fn autocompletar(
     else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
+    if itens.iter().any(|(id, rotulo)| {
+        id.trim().is_empty()
+            || rotulo.trim().is_empty()
+            || id.chars().any(char::is_control)
+            || rotulo.chars().any(char::is_control)
+    }) {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    }
     let mut xml = String::from("<itens>");
     for (id, rotulo) in itens {
         let _ = write!(

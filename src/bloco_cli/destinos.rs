@@ -1,7 +1,7 @@
 //! Destino de bloco (#876): prévia e confirmação exclusiva da bancada sintética.
 mod ajax;
-mod cadastro;
-mod confirmacao;
+pub(in crate::bloco_cli) mod cadastro;
+pub(in crate::bloco_cli) mod confirmacao;
 mod submissao;
 
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao};

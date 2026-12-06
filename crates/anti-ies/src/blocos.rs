@@ -3,10 +3,12 @@
 use crate::{Estado, Resposta, escapar, parametro_unico, protocolo_sintetico};
 use iesei::blocos::{self, Pagina, Tipo};
 use iesei::instalacao::Instalacao;
-use rusqlite::Connection;
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::fmt::Write as _;
 
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
+
+pub(crate) mod devolver;
 
 pub(crate) fn acrescentar_menu(
     mut resposta: Resposta,
@@ -59,6 +61,9 @@ fn html(
     numero_pagina: usize,
     observadas: &[usize],
     alteraveis: &[String],
+    disponiveis: &[String],
+    devolviveis: &[String],
+    sintetico: bool,
 ) -> String {
     let mut saida = format!(
         "<html><body><form id='frmBlocoLista' method='post' action='controlador.php?acao={}&amp;infra_hash={HASH}'>",
@@ -129,7 +134,33 @@ fn html(
         } else {
             String::new()
         };
-        write!(saida, "<tr><td><input type='checkbox'>{alterar}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td><td>{}</td><td>{}</td></tr>",
+        let disponibilizar = if disponiveis.contains(&linha.numero) {
+            format!(
+                "<a href='controlador.php?acao={}&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Disponibilizar</a>",
+                crate::bloco_disponibilizar_sintetico::ACAO
+            )
+        } else {
+            String::new()
+        };
+        let devolver = if sintetico
+            && pagina.tipo == Tipo::Assinatura
+            && linha.estado == "Recebido"
+            && !linha.numero.is_empty()
+            && linha.numero.bytes().all(|b| b.is_ascii_digit())
+        {
+            let href = if devolviveis.contains(&linha.numero) {
+                format!(
+                    " href='controlador.php?acao={}&amp;id_bloco={numero}&amp;infra_hash={HASH}'",
+                    devolver::ACAO
+                )
+            } else {
+                String::new()
+            };
+            format!("<a{href} onclick=\"acaoRetornarBloco('{numero}');\">Devolver</a>")
+        } else {
+            String::new()
+        };
+        write!(saida, "<tr><td><input type='checkbox'>{alterar}{disponibilizar}{devolver}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td><td>{}</td><td>{}</td></tr>",
             escapar(&linha.estado), escapar(&linha.descricao)).expect("String");
     }
     saida.push_str("</table></form></body></html>");
@@ -171,15 +202,20 @@ pub(crate) fn responder(
         }
         numero_pagina
     };
-    let observadas = blocos::paginas_observadas(banco, instalacao, cenario, tipo);
-    let pagina = blocos::ler_pagina(banco, instalacao, cenario, tipo, numero_pagina);
+    let Ok(tx) = Transaction::new_unchecked(banco, TransactionBehavior::Deferred) else {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    };
+    let observadas = blocos::paginas_observadas(&tx, instalacao, cenario, tipo);
+    let pagina = blocos::ler_pagina(&tx, instalacao, cenario, tipo, numero_pagina);
     match (observadas, pagina) {
         (Ok(observadas), Ok(Some(pagina))) if observadas.contains(&numero_pagina) => {
             let mut alteraveis = Vec::new();
+            let mut disponiveis = Vec::new();
+            let mut devolviveis = Vec::new();
             if tipo == Tipo::Assinatura && instalacao.url_base() == "https://sei.test/sei" {
                 for linha in &pagina.linhas {
-                    match crate::bloco_destino_sintetico::cadastro_observado(
-                        banco,
+                    match iesei::bloco_destino_sintetico::ler(
+                        &tx,
                         instalacao,
                         cenario,
                         &linha.numero,
@@ -188,9 +224,45 @@ pub(crate) fn responder(
                         Ok(None) => {}
                         Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
                     }
+                    if numero_pagina == 1 {
+                        if linha.estado == "Recebido" {
+                            match blocos::devolucao_oferecida(
+                                &tx,
+                                instalacao,
+                                cenario,
+                                &linha.numero,
+                            ) {
+                                Ok(true) => devolviveis.push(linha.numero.clone()),
+                                Ok(false) => {}
+                                Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
+                            }
+                        }
+                        match iesei::bloco_disponibilizar_sintetico::geradora_disponivel(
+                            &tx,
+                            instalacao,
+                            cenario,
+                            &linha.numero,
+                        ) {
+                            Ok(Some(_)) => disponiveis.push(linha.numero.clone()),
+                            Ok(None) => {}
+                            Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
+                        }
+                    }
                 }
             }
-            Resposta::html(html(&pagina, numero_pagina, &observadas, &alteraveis))
+            let corpo = html(
+                &pagina,
+                numero_pagina,
+                &observadas,
+                &alteraveis,
+                &disponiveis,
+                &devolviveis,
+                instalacao.url_base() == "https://sei.test/sei",
+            );
+            if tx.commit().is_err() {
+                return Resposta::nova(Estado::DadosInsuficientes);
+            }
+            Resposta::html(corpo)
         }
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }

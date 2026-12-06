@@ -15,6 +15,11 @@ pub(super) enum Cenario {
     Previa,
     Confirmar,
     RecusarParcial,
+    DevolverPrevia,
+    DevolverGerado,
+    DevolverConfirmar,
+    DevolverUltimo,
+    DevolverSemVinculo,
 }
 
 impl Cenario {
@@ -29,6 +34,21 @@ impl Cenario {
     fn previa(self) -> bool {
         matches!(self, Self::Previa | Self::Confirmar | Self::RecusarParcial)
     }
+
+    fn devolucao(self) -> bool {
+        matches!(
+            self,
+            Self::DevolverPrevia
+                | Self::DevolverGerado
+                | Self::DevolverConfirmar
+                | Self::DevolverUltimo
+                | Self::DevolverSemVinculo
+        )
+    }
+
+    fn devolver_gravar(self) -> bool {
+        matches!(self, Self::DevolverConfirmar | Self::DevolverUltimo)
+    }
 }
 
 pub(super) fn executar_fluxo(cenario: Cenario) -> (Output, Vec<String>) {
@@ -39,10 +59,17 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
     let interno = matches!(cenario, Cenario::Interno);
     let detalhe = matches!(cenario, Cenario::Detalhe);
     let previa = cenario.previa();
-    let completa = matches!(cenario, Cenario::ListaCompleta | Cenario::Confirmar);
-    let confirmar = matches!(cenario, Cenario::Confirmar | Cenario::RecusarParcial);
+    let devolver_gravar = cenario.devolver_gravar();
+    let completa =
+        matches!(cenario, Cenario::ListaCompleta | Cenario::Confirmar) || devolver_gravar;
+    let confirmar = matches!(
+        cenario,
+        Cenario::Confirmar | Cenario::RecusarParcial | Cenario::DevolverSemVinculo
+    ) || devolver_gravar;
     let gravar = matches!(cenario, Cenario::Confirmar);
-    let esperados = if gravar {
+    let esperados = if devolver_gravar {
+        7
+    } else if gravar {
         6
     } else if interno || detalhe || previa {
         3
@@ -64,39 +91,17 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
 
     let servidor = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let endereco = servidor.local_addr().unwrap();
-    let simulador = thread::spawn(move || {
-        let mut banco = Connection::open_in_memory().unwrap();
-        banco_cassettes::iniciar(&banco).unwrap();
-        let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
-        banco_cassettes::guardar(
-            &mut banco,
-            CENARIO,
-            &ControleResumido {
-                instalacao: instalacao.clone(),
-                unidade: UnidadeExibida::nova("TESTE").unwrap(),
-                recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
-                gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
-            },
-        )
-        .unwrap();
-        registrar_blocos(&mut banco, &instalacao, interno, detalhe, completa);
-        let antes = banco.total_changes();
-        for _ in 0..esperados {
-            let mut fluxo = aceitar(&servidor);
-            atender_http(&mut fluxo, Some((&banco, &instalacao, CENARIO))).unwrap();
-        }
-        if gravar {
-            criar::conferir_sqlite(&banco);
-        } else if previa {
-            assert_eq!(banco.total_changes(), antes);
-        }
-    });
+    let simulador = thread::spawn(move || atender_simulador(&servidor, cenario, esperados));
 
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let porta = proxy.local_addr().unwrap().port();
     let tunel = iniciar_tunel(proxy, identidade, endereco, esperados);
 
-    let mut argumentos = argumentos(interno, cenario.numero(), previa);
+    let mut argumentos = if cenario.devolucao() {
+        vec!["--json", "--unidade", "TESTE", "bloco", "devolver", "2195"]
+    } else {
+        argumentos(interno, cenario.numero(), previa)
+    };
     if !json {
         argumentos.retain(|arg| *arg != "--json");
     }
@@ -133,15 +138,95 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
     (saida, pedidos)
 }
 
+fn atender_simulador(servidor: &TcpListener, cenario: Cenario, esperados: usize) {
+    let interno = matches!(cenario, Cenario::Interno);
+    let detalhe = matches!(cenario, Cenario::Detalhe);
+    let previa = cenario.previa();
+    let devolver_gravar = cenario.devolver_gravar();
+    let completa =
+        matches!(cenario, Cenario::ListaCompleta | Cenario::Confirmar) || devolver_gravar;
+    let gravar = matches!(cenario, Cenario::Confirmar);
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
+    banco_cassettes::guardar(
+        &mut banco,
+        CENARIO,
+        &ControleResumido {
+            instalacao: instalacao.clone(),
+            unidade: UnidadeExibida::nova("TESTE").unwrap(),
+            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+            gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+        },
+    )
+    .unwrap();
+    registrar_blocos(
+        &mut banco,
+        &instalacao,
+        interno,
+        detalhe || devolver_gravar,
+        completa,
+    );
+    if devolver_gravar {
+        super::devolver::preparar_multiunidade(
+            &mut banco,
+            &instalacao,
+            matches!(cenario, Cenario::DevolverUltimo),
+        );
+    } else if matches!(
+        cenario,
+        Cenario::DevolverPrevia | Cenario::DevolverSemVinculo
+    ) {
+        assert_eq!(
+            banco.execute(
+                "UPDATE sim_bloco_linha SET estado='Recebido' WHERE origem=?1 AND cenario=?2 AND tipo='assinatura' AND numero='2195'",
+                rusqlite::params![ORIGEM, CENARIO],
+            ).unwrap(),
+            1
+        );
+    }
+    let membros_antes = devolver_gravar.then(|| {
+        super::bloco_detalhe::ler(
+            &banco,
+            &instalacao,
+            CENARIO,
+            super::Tipo::Assinatura,
+            "2195",
+        )
+        .unwrap()
+        .unwrap()
+    });
+    let antes = banco.total_changes();
+    for _ in 0..esperados {
+        let mut fluxo = aceitar(servidor);
+        atender_http(&mut fluxo, Some((&banco, &instalacao, CENARIO))).unwrap();
+    }
+    if devolver_gravar {
+        super::devolver::conferir_multiunidade(
+            &banco,
+            &instalacao,
+            matches!(cenario, Cenario::DevolverUltimo),
+            membros_antes.as_ref().unwrap(),
+        );
+    } else if gravar {
+        criar::conferir_sqlite(&banco);
+    } else if previa || cenario.devolucao() {
+        assert_eq!(banco.total_changes(), antes);
+    }
+}
+
 fn conferir_pedidos(pedidos: &[String], cenario: Cenario, esperados: usize) {
     let interno = matches!(cenario, Cenario::Interno);
     let detalhe = matches!(cenario, Cenario::Detalhe);
     let previa = cenario.previa();
     let gravar = matches!(cenario, Cenario::Confirmar);
+    let devolver_gravar = cenario.devolver_gravar();
     assert_eq!(pedidos.len(), esperados);
     assert_eq!(
         pedidos.iter().filter(|p| p.starts_with("GET ")).count(),
-        if gravar {
+        if devolver_gravar {
+            6
+        } else if gravar {
             5
         } else if detalhe || previa {
             3
@@ -151,7 +236,7 @@ fn conferir_pedidos(pedidos: &[String], cenario: Cenario, esperados: usize) {
     );
     assert_eq!(
         pedidos.iter().filter(|p| p.starts_with("POST ")).count(),
-        usize::from(interno || gravar)
+        usize::from(interno || gravar || devolver_gravar)
     );
     assert!(pedidos[0].contains("acao=procedimento_controlar"));
     assert!(pedidos[1].contains(if interno {

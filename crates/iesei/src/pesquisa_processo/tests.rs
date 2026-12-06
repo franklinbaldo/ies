@@ -71,9 +71,7 @@ fn pagina_parcial_preserva_faixa_e_identidade() {
         total: u64::MAX,
         ids: vec![],
     };
-    assert!(
-        registrar_pagina(&mut banco, &origem, "c", &unidade, criterios, &fora_sqlite).is_err()
-    );
+    assert!(registrar_pagina(&mut banco, &origem, "c", &unidade, criterios, &fora_sqlite).is_err());
     assert!(consultar_pagina(&banco, &origem, "c", &unidade, criterios, u64::MAX).is_err());
     assert!(
         consultar_pagina(

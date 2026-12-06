@@ -6,7 +6,9 @@ use rusqlite::params;
 
 pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
     let unidade = UnidadeExibida::nova("TESTE").unwrap();
-    for termo in ["Ana", "Bia", "Caio", "Duda", "Ambiguo", "SemSugestoes"] {
+    for termo in [
+        "Ana", "Bia", "Caio", "Duda", "Ambiguo", "SemSugestoes", "Alias", "Tab", "Lf", "Cr", "Crlf",
+    ] {
         banco
             .execute(
                 "INSERT INTO pesquisa_contato_consulta VALUES (?1,?2,'TESTE',?3)",
@@ -21,6 +23,11 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
         ("Duda", 0, "9", "Duda"),
         ("Ambiguo", 0, "007", "Ana"),
         ("Ambiguo", 1, "7", "Bia"),
+        ("Alias", 0, "00 7", "Pessoa"),
+        ("Tab", 0, "00\t7", "Pessoa"),
+        ("Lf", 0, "00\n7", "Pessoa"),
+        ("Cr", 0, "00\r7", "Pessoa"),
+        ("Crlf", 0, "00\r\n7", "Pessoa"),
     ] {
         banco
             .execute(
@@ -84,6 +91,47 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
         },
     )
     .unwrap();
+    registrar_sem_resultado(
+        banco,
+        instalacao,
+        CENARIO,
+        &unidade,
+        Criterios {
+            tipo_id: "",
+            de: "",
+            ate: "",
+            id_contato: "00 7",
+            papel: "interessado",
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn cli_interessado_nao_converte_controles_em_outra_identidade() {
+    for (termo, pedidos, codigo) in [
+        ("Alias", 4, 0),
+        ("Tab", 3, 1),
+        ("Lf", 3, 1),
+        ("Cr", 3, 1),
+        ("Crlf", 3, 1),
+    ] {
+        let pasta = Pasta::nova();
+        let saida = executar_com_estado(
+            &pasta,
+            &["--json", "processo", "buscar", "--interessado", termo],
+            EstadoDeBusca::ContatoProcessual(pedidos),
+        );
+        assert_eq!(saida.status.code(), Some(codigo), "{termo}");
+        if codigo == 0 {
+            let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(json["interessado"]["id"], "00 7");
+            assert_eq!(json["interessado"]["rotulo"], "Pessoa");
+            assert_eq!(json["resultado"], "sem_resultado");
+        } else {
+            assert_eq!(saida.stdout, b"", "{termo}");
+        }
+    }
 }
 
 #[test]

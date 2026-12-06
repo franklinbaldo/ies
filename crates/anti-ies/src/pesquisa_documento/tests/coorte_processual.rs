@@ -1,6 +1,72 @@
 use super::*;
 
 #[test]
+fn autocomplete_recusa_coorte_inteira_com_identidade_ou_rotulo_invalido() {
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    banco_cassettes::guardar(
+        &mut banco,
+        "c",
+        &ControleResumido {
+            instalacao: instalacao.clone(),
+            unidade: UnidadeExibida::nova("TESTE").unwrap(),
+            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+            gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+        },
+    )
+    .unwrap();
+    for termo in ["Valido", "Misto", "Vazio", "Tab", "Lf", "Cr", "Crlf"] {
+        banco
+            .execute(
+                "INSERT INTO pesquisa_contato_consulta VALUES (?1,'c','TESTE',?2)",
+                rusqlite::params![instalacao.url_base(), termo],
+            )
+            .unwrap();
+    }
+    for (termo, posicao, id, rotulo) in [
+        ("Valido", 0, "00 7", "Pessoa & João"),
+        ("Misto", 0, "007", "Pessoa"),
+        ("Misto", 1, "7", "Pessoa\tA"),
+        ("Tab", 0, "00\t7", "Pessoa"),
+        ("Lf", 0, "00\n7", "Pessoa"),
+        ("Cr", 0, "00\r7", "Pessoa"),
+        ("Crlf", 0, "00\r\n7", "Pessoa"),
+    ] {
+        banco
+            .execute(
+                "INSERT INTO pesquisa_contato_item VALUES (?1,'c','TESTE',?2,?3,?4,?5)",
+                rusqlite::params![instalacao.url_base(), termo, posicao, id, rotulo],
+            )
+            .unwrap();
+    }
+    let consultar = |termo: &str| {
+        super::super::contato::autocompletar(
+            "POST",
+            "/sei/controlador_ajax.php?acao_ajax=contato_auto_completar_pesquisa",
+            &format!("palavras_pesquisa={termo}"),
+            &banco,
+            &instalacao,
+            "c",
+        )
+    };
+    let valido = consultar("Valido");
+    assert_eq!(valido.estado, Estado::Ok);
+    assert_eq!(
+        valido.corpo,
+        "<itens><item id='00 7' descricao='Pessoa &amp; João'/></itens>"
+    );
+    let vazio = consultar("Vazio");
+    assert_eq!(vazio.estado, Estado::Ok);
+    assert_eq!(vazio.corpo, "<itens></itens>");
+    for termo in ["Misto", "Tab", "Lf", "Cr", "Crlf"] {
+        let resposta = consultar(termo);
+        assert_eq!(resposta.estado, Estado::DadosInsuficientes, "{termo}");
+        assert!(!resposta.corpo.contains("<item"), "{termo}");
+    }
+}
+
+#[test]
 fn coorte_processual_contraditoria_recusa_ambas_as_paginas() {
     use iesei::pesquisa_processo::{Criterios, Pagina, registrar_pagina, registrar_sem_resultado};
 

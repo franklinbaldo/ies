@@ -22,6 +22,7 @@ fn opcoes_de_leitura_presentes(comando: &Processo) -> bool {
         || comando.sem_marcadores
         || comando.sem_andamentos
         || comando.sem_propriedades
+        || comando.ids_propriedades
         || comando.andamentos_completos
 }
 
