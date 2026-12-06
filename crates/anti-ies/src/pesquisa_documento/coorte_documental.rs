@@ -182,21 +182,20 @@ fn responder_coorte_documental(
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
         Ok(None) if deslocamento != 0 => Resposta::nova(Estado::DadosInsuficientes),
         Ok(None) => match coorte {
-            Coorte::Vazia => {
-                Resposta::html(formulario_de_pesquisa(
-                    unidade.as_str(),
-                    termo,
-                    (q, numero_proprio, nome_na_arvore, tipo_documental),
-                    "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
-                    None,
-                    &[],
-                    ("", ""),
-                ))
-            }
-            Coorte::Desconhecida if q.is_empty()
-                && numero_proprio.is_empty()
-                && nome_na_arvore.is_empty()
-                && tipo_documental == "ambos" =>
+            Coorte::Vazia => Resposta::html(formulario_de_pesquisa(
+                unidade.as_str(),
+                termo,
+                (q, numero_proprio, nome_na_arvore, tipo_documental),
+                "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
+                None,
+                &[],
+                ("", ""),
+            )),
+            Coorte::Desconhecida
+                if q.is_empty()
+                    && numero_proprio.is_empty()
+                    && nome_na_arvore.is_empty()
+                    && tipo_documental == "ambos" =>
             {
                 documento_exato(banco, instalacao, cenario, termo)
             }

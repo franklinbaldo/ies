@@ -112,8 +112,10 @@ pub fn consultar(
     unidade: &UnidadeExibida,
     criterios: Criterios<'_>,
 ) -> Result<Option<Resultado>, ErroPesquisaDocumento> {
-    Ok((coorte(banco, instalacao, cenario, unidade, criterios)? == Coorte::Vazia)
-        .then_some(Resultado::SemResultado))
+    Ok(
+        (coorte(banco, instalacao, cenario, unidade, criterios)? == Coorte::Vazia)
+            .then_some(Resultado::SemResultado),
+    )
 }
 
 /// Distingue zero observado, alguma página positiva e ausência de observação.
