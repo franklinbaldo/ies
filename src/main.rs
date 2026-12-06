@@ -329,6 +329,48 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| processo_relacionar_cli::tentar_relacionar(cli))
 }
 
+fn executar_marcador(cli: &Cli, args: &MarcadorArgs) -> anyhow::Result<()> {
+    match &args.acao {
+        Some(MarcadorAcao::Criar {
+            nome,
+            cor,
+            descricao,
+            confirmar,
+        }) => marcadores_unidade_cli::criar(
+            cli.unidade.as_deref(),
+            cli.json,
+            nome,
+            cor,
+            descricao,
+            *confirmar,
+        ),
+        Some(MarcadorAcao::Alterar {
+            id,
+            nome,
+            cor,
+            descricao,
+            confirmar,
+        }) => marcadores_unidade_cli::alterar_confirmado::executar(
+            &marcadores_unidade_cli::alterar_confirmado::Pedido {
+                unidade: cli.unidade.as_deref(),
+                id,
+                nome: nome.as_deref(),
+                cor: cor.as_deref(),
+                descricao: descricao.as_deref(),
+                confirmar: *confirmar,
+            },
+            cli.json,
+        ),
+        Some(MarcadorAcao::Listar { inativos }) => {
+            marcadores_unidade_cli::listar(cli.unidade.as_deref(), cli.json, *inativos)
+        }
+        None => {
+            esquema_cli::show_noun_help("marcador");
+            Ok(())
+        }
+    }
+}
+
 /// `ies unidade colunas`: leitura; com `--definir`, prévia ou escrita.
 fn run(cli: &Cli) -> anyhow::Result<()> {
     if let Some(saida) = documento_referencias::tentar_inventariar(cli) {
@@ -343,47 +385,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
     match &cli.command {
         Domain::Bloco(bloco) => return bloco_cli::executar(cli, bloco),
         Domain::GrupoEnvio(grupo) => return grupo_envio_cli::executar(cli, grupo),
-        Domain::Marcador(args) => {
-            return match &args.acao {
-                Some(MarcadorAcao::Criar {
-                    nome,
-                    cor,
-                    descricao,
-                    confirmar,
-                }) => marcadores_unidade_cli::criar(
-                    cli.unidade.as_deref(),
-                    cli.json,
-                    nome,
-                    cor,
-                    descricao,
-                    *confirmar,
-                ),
-                Some(MarcadorAcao::Alterar {
-                    id,
-                    nome,
-                    cor,
-                    descricao,
-                    confirmar,
-                }) => marcadores_unidade_cli::alterar_confirmado::executar(
-                    &marcadores_unidade_cli::alterar_confirmado::Pedido {
-                        unidade: cli.unidade.as_deref(),
-                        id,
-                        nome: nome.as_deref(),
-                        cor: cor.as_deref(),
-                        descricao: descricao.as_deref(),
-                        confirmar: *confirmar,
-                    },
-                    cli.json,
-                ),
-                Some(MarcadorAcao::Listar { inativos }) => {
-                    marcadores_unidade_cli::listar(cli.unidade.as_deref(), cli.json, *inativos)
-                }
-                None => {
-                    esquema_cli::show_noun_help("marcador");
-                    Ok(())
-                }
-            };
-        }
+        Domain::Marcador(args) => return executar_marcador(cli, args),
         Domain::Credenciais(args) => return credenciais_cli::executar(args, cli.json),
         Domain::Wizard(args) => return wizard_cli::executar(args, cli.json),
         Domain::Esquema => {

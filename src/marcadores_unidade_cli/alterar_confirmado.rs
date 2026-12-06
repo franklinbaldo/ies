@@ -1,4 +1,4 @@
-//! #880: hipótese sintética de alteração de marcador. Rust/HTTP NOT_RUN.
+//! #880: hipótese sintética de alteração de marcador.
 use super::{confirmacao, link_do_menu, url_publicada};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::id_decimal_do_controlador;

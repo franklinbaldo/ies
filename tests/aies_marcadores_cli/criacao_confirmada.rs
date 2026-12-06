@@ -427,37 +427,35 @@ fn executar_alteracao(caso: CasoAlteracao) {
             }
         );
     }
-    conferir_foto_alteracao(caso, linhas, seq);
+    conferir_foto_alteracao(caso, &linhas, seq);
 }
 
-fn conferir_foto_alteracao(caso: CasoAlteracao, linhas: Vec<LinhaCadastro>, seq: i64) {
+fn conferir_foto_alteracao(caso: CasoAlteracao, linhas: &[LinhaCadastro], seq: i64) {
     let (nome, codigo, descricao) = match caso {
         CasoAlteracao::Nominal => ("Editado", "1", "Original"),
         CasoAlteracao::LimparDescricao => ("Anterior", "0", ""),
         CasoAlteracao::DetalheDivergente => ("Editado", "0", "Alterada"),
         _ => ("Anterior", "0", "Original"),
     };
-    assert_eq!(
-        linhas,
-        vec![
-            (
-                501,
-                "TESTE".into(),
-                nome.into(),
-                codigo.into(),
-                descricao.into(),
-                true
-            ),
-            (
-                502,
-                "OUTRA".into(),
-                "Sentinela".into(),
-                "0".into(),
-                "Original".into(),
-                false
-            ),
-        ]
-    );
+    let esperadas: [LinhaCadastro; 2] = [
+        (
+            501,
+            "TESTE".into(),
+            nome.into(),
+            codigo.into(),
+            descricao.into(),
+            true,
+        ),
+        (
+            502,
+            "OUTRA".into(),
+            "Sentinela".into(),
+            "0".into(),
+            "Original".into(),
+            false,
+        ),
+    ];
+    assert_eq!(linhas, esperadas.as_slice());
     assert_eq!(seq, 502);
 }
 
