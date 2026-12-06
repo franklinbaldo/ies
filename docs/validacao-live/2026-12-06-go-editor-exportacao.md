@@ -41,6 +41,19 @@ SHA-256 do PDF original:
 `e7ffd56370cb4eecb06e7941925553c17423fcf6e28e8d95e8a274bf5dd9480c`.
 O binário ficou fora do Git. O teste de formulário usa valores observados
 e uma URL sintética. Essa observação comprova a exportação integral do
-processo de teste em Goiás. Replay do fluxo inteiro e ensaio com a CLI
-contra Goiás permanecem pendentes. O SEI de treinamento da UnB não respondeu
+processo de teste em Goiás. O SEI de treinamento da UnB não respondeu
 às tentativas de conexão nesta rodada.
+
+## Prova offline com o PDF original
+
+No commit `bcf4096a`, o [teste com bytes originais](../../tests/aies_pdf_externo_cli/exportacao/go.rs)
+passou no Jatobá (1 teste, 0 falhas). A CLI real leu a árvore reconstruída,
+enviou os cinco campos observados, seguiu o iframe e comparou o arquivo
+baixado byte a byte com o PDF de Goiás, incluindo tamanho e SHA-256.
+O anti-IES serviu o binário original a partir de SQLite na bancada local.
+
+A [compilação Linux](https://github.com/franklinbaldo/ies/actions/runs/47669253022)
+empacotou apenas os executáveis. O PDF foi transferido pelo túnel privado
+para o teste e a remoção do diretório temporário no Jatobá foi verificada.
+O HTML do circuito é uma projeção do fluxo observado. Um ensaio da CLI
+conectada ao SEI de treinamento ainda está pendente.
