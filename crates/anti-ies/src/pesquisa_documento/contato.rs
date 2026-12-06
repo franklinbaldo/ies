@@ -108,7 +108,7 @@ pub(super) fn criterio(
     {
         return Err(Estado::RequisicaoInvalida);
     }
-    let (total, coincide): (u64, u64) = banco.query_row(
+    let (total, coincide): (i64, i64) = banco.query_row(
         "SELECT COUNT(DISTINCT rotulo), COUNT(DISTINCT CASE WHEN rotulo=?5 THEN rotulo END)
          FROM pesquisa_contato_item WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_contato=?4",
         params![instalacao.url_base(), cenario, unidade.as_str(), id, rotulo],
