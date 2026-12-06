@@ -3,7 +3,7 @@ type: CommandContract
 title: Alteração experimental de campo cadastral do processo
 description: Prévia sem escrita e confirmação restrita à bancada sintética
 operation: processo.alterar
-command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME) [--confirmar]"
+command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO) [--confirmar]"
 effect: write-process-state
 implementation: partial
 ---
@@ -17,7 +17,7 @@ processo. Tela apenas de consulta, cadastro individual ou sigiloso são
 recusados nesta fatia.
 
 Exige exatamente uma das flags `--especificacao`, `--observacao`,
-`--retirar-interessado` e `--incluir-interessado`; combinação ou nenhuma
+`--retirar-interessado` `--incluir-interessado` e `--incluir-assunto`. Combinação ou nenhuma
 são erro de uso antes da rede. `--observacao ""` limpa o campo.
 A comparação usa o campo lido e o texto solicitado; na observação, CRLF e
 CR são normalizados para LF, sem trim. A prévia
@@ -51,10 +51,20 @@ confirma sem POST cadastral. Caso contrário, a confirmação acrescenta um
 interessado ao fim da lista, preserva os anteriores, os assuntos e os demais
 campos e exige releitura integral independente. A consulta AJAX por POST não
 é escrita de cadastro. O catálogo fixo do anti-IES e a transição de inclusão
-são hipóteses sintéticas; não há alteração de assuntos nesta fatia.
+são hipóteses sintéticas.
 Ambas as flags de interessados usam `interessado_id` (ID alvo lexical)
 e `interessado_anterior` (ID encontrado ou string vazia), sem nomes.
 Estas transições são hipóteses sintéticas, sem replay do POST original.
+
+`--incluir-assunto CODIGO` consulta o autocomplete de assuntos publicado
+no cadastro. Exige um código idêntico e unívoco na resposta e preserva
+o ID lexical, incluindo zeros iniciais. Se o ID já existe, a confirmação
+termina sem POST cadastral. Na bancada, a confirmação acrescenta somente
+a nova associação no fim de `hdnAssuntos` e relê o cadastro. O resultado
+informa `assunto_id` e `assunto_anterior` (ID existente ou vazio).
+Os passos 31 e 34 da [cassette UnB](../../cassettes/unb/processo-alterar-unb--01a51d712e73.md)
+registram respostas de consulta XML. O corpo do POST e a transição da
+escrita ainda precisam de prova original. A escrita permanece na bancada.
 
 Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez e exige
 releitura do NUP, ID e igualdade do cadastro lido, exceto o campo solicitado.

@@ -140,26 +140,29 @@ fn tipo(campos: &Campos<'_>) -> Result<(String, String), ErroPropriedades> {
 
 fn assuntos(campos: &Campos<'_>) -> Result<Vec<Assunto>, ErroPropriedades> {
     let select = campos.unico("selAssuntos")?;
-    let mut lidos = Vec::new();
-    for (valor, _, texto) in opcoes(select) {
-        if valor.is_empty() || !valor.bytes().all(|b| b.is_ascii_digit()) || texto.is_empty() {
-            return Err(ErroPropriedades::AssuntoForaDaFormaObservada);
-        }
-        let codigo = texto.split_once(" - ").filter(|(codigo, descricao)| {
+    opcoes(select)
+        .into_iter()
+        .map(|(id, _, texto)| assunto_de_opcao(&id, &texto))
+        .collect()
+}
+
+pub(super) fn assunto_de_opcao(id: &str, texto: &str) -> Result<Assunto, ErroPropriedades> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) || texto.is_empty() {
+        return Err(ErroPropriedades::AssuntoForaDaFormaObservada);
+    }
+    let (codigo, descricao) = texto
+        .split_once(" - ")
+        .filter(|(codigo, descricao)| {
             !descricao.is_empty()
                 && codigo.bytes().any(|b| b.is_ascii_digit())
                 && codigo.bytes().all(|b| b.is_ascii_digit() || b == b'.')
-        });
-        let Some((codigo, descricao)) = codigo else {
-            return Err(ErroPropriedades::CodigoDoAssuntoNaoInterpretado);
-        };
-        lidos.push(Assunto {
-            id: valor,
-            codigo: codigo.to_owned(),
-            descricao: descricao.to_owned(),
-        });
-    }
-    Ok(lidos)
+        })
+        .ok_or(ErroPropriedades::CodigoDoAssuntoNaoInterpretado)?;
+    Ok(Assunto {
+        id: id.to_owned(),
+        codigo: codigo.to_owned(),
+        descricao: descricao.to_owned(),
+    })
 }
 
 fn interessados(campos: &Campos<'_>) -> Result<Vec<Interessado>, ErroPropriedades> {
@@ -295,6 +298,7 @@ pub(super) fn pares_de_alteracao(
     observacao: Option<&str>,
     retirar_interessado: Option<&str>,
     incluir_interessado: Option<(&str, &str)>,
+    incluir_assunto: Option<(&str, &str)>,
 ) -> Result<Vec<(&'static str, String)>, ErroPropriedades> {
     let dom = crate::tela_html::arvore(html);
     let formulario = match dom.com_id(FORMULARIO).collect::<Vec<_>>().as_slice() {
@@ -362,8 +366,12 @@ pub(super) fn pares_de_alteracao(
                 select != "selInteressadosProcedimento" || Some(*id) != retirar_interessado
             })
             .collect();
-        if select == "selInteressadosProcedimento"
-            && let Some((id, nome)) = incluir_interessado
+        let inclusao = if select == "selAssuntos" {
+            incluir_assunto
+        } else {
+            incluir_interessado
+        };
+        if let Some((id, nome)) = inclusao
             && !itens.iter().any(|(existente, _)| *existente == id)
         {
             itens.push((id, nome.to_owned()));
