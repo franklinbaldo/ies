@@ -1,0 +1,42 @@
+name: Replay focal
+
+on:
+  workflow_dispatch:
+    inputs:
+      filtro:
+        description: Trecho do nome dos testes ignorados de replay
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      IES_ACERVO_CACHE: .cache/ies-retornos
+      FILTRO: ${{ inputs.filtro }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.99.1 --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          cache-workspace-crates: true
+      - name: Confirmar que o filtro seleciona testes
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$FILTRO" =~ ^[a-zA-Z0-9_:]+$ ]]
+          cargo test --locked --bin ies -- --ignored --list "$FILTRO" > testes.txt
+          grep -E '^[^ ]+: test$' testes.txt
+      - name: Restaurar cache do acervo
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ env.IES_ACERVO_CACHE }}
+          key: ies-acervo-focal-v1-${{ hashFiles('cassettes/**/*.md') }}
+      - run: python3 scripts/baixar_acervo_todos.py
+      - run: cargo test --locked --bin ies -- --ignored --nocapture --test-threads=1 "$FILTRO"
