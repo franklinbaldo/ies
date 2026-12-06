@@ -14,7 +14,7 @@ use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::{
     ErroSubmissaoFormulario, TelaServida, derivar_submissao, derivar_submissao_guardada,
 };
-use crate::indice_local::{IndiceLocal, unidade_dos_links, url_da_entrada_por_id};
+use crate::indice_local::{AceiteDaEntrada, IndiceLocal, unidade_dos_links, url_da_entrada_por_id};
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso;
@@ -51,13 +51,13 @@ pub(crate) fn abrir_para_escrever<V: EnvioDoProcesso>(
     let instalacao = Instalacao::interpretar(sessao.origem).ok_or(
         ErroProcessoObter::Transporte(FalhaTransporte::OrigemNaoAutorizada),
     )?;
-    let cookie = sessao.cookie.valor()?.to_owned();
+    let cookie = sessao.cookie.lido()?;
     let contexto = Contexto {
         instalacao,
         nup: pedido.nup.as_str(),
         unidade_pedida: pedido.unidade,
         geracao: crate::sessao_login::geracao_da_sessao(&cookie),
-        unidade_id: unidade_dos_links(sessao.url_do_controle),
+        unidade_id: unidade_dos_links(sessao.url_do_controle).ok(),
         indice,
         cookie: sessao.cookie,
         documento_procurado: None,
@@ -120,10 +120,13 @@ pub(crate) fn abrir_para_escrever<V: EnvioDoProcesso>(
         ciencia: arvore_lida.ciencia,
         lista_ciencias: arvore_lida.lista_ciencias,
         anexar: arvore_lida.anexar,
+        exportacao: arvore_lida.exportacao,
+        html_da_arvore: arvore_lida.html,
         atribuir: arvore_lida.atribuir,
         andamento: arvore_lida.andamento,
         relacionar: arvore_lida.relacionar,
         acompanhar: arvore_lida.acompanhar,
+        cookie: rede.cookie.clone(),
     };
     Ok((aberto, acoes))
 }
@@ -160,17 +163,15 @@ pub(super) fn abrir_processo<V: EnvioDoProcesso>(
     let (arvore_lida, unidade, resolvido_por) = aberto;
     // Cada anexado da árvore conferida: par NUP ↔ id aprendido sem requisição.
     for anexado in &arvore_lida.arvore.anexados {
-        let _ = contexto
+        contexto
             .indice
             .registrar_processo(&contexto.instalacao, &anexado.nup, &anexado.id);
     }
     // Aberto um anexado: o pai e o link dele, para o passo 1b.
     if let Some(pai) = &arvore_lida.arvore.anexado_a {
-        let _ = contexto.indice.registrar_processo(
-            &contexto.instalacao,
-            &pai.numero,
-            &pai.id_procedimento,
-        );
+        contexto
+            .indice
+            .registrar_processo(&contexto.instalacao, &pai.numero, &pai.id_procedimento);
         contexto.aprender_link(
             AcaoDoSei::ProcedimentoTrabalhar,
             &pai.id_procedimento,
@@ -180,7 +181,7 @@ pub(super) fn abrir_processo<V: EnvioDoProcesso>(
     // Cada movido com destino conferido: o par e o link assinado do destino.
     let destinos = arvore_lida.arvore.documentos_movidos.iter();
     for destino in destinos.filter_map(|m| m.destino.as_ref()) {
-        let _ = contexto.indice.registrar_processo(
+        contexto.indice.registrar_processo(
             &contexto.instalacao,
             &destino.numero,
             &destino.id_procedimento,
@@ -202,10 +203,11 @@ fn entrada_por_id<V: EnvioDoProcesso>(contexto: &Contexto<'_>, rede: &mut Rede<'
     let Some(id) = contexto.indice.id_por_nup(instalacao, contexto.nup) else {
         return Ok(None);
     };
-    if contexto.indice.entrada_por_id(instalacao) == Some(false) {
+    if contexto.indice.entrada_por_id(instalacao) == Some(AceiteDaEntrada::Recusada) {
         return Ok(None);
     }
-    let Some(url) = url_da_entrada_por_id(instalacao, &id) else {
+    // Atalho por id é melhor esforço: id guardado fora da forma cai no caminho comum.
+    let Ok(url) = url_da_entrada_por_id(instalacao, &id) else {
         return Ok(None);
     };
     let localizacao = match rede.get(&url)? {
@@ -362,6 +364,12 @@ pub(super) fn ler_controle_colhido<V: EnvioDoProcesso>(
             | ErroBuscaDeProcesso::Controle(_)
             | ErroBuscaDeProcesso::UnidadeDoControleDiferenteDaSolicitada
             | ErroBuscaDeProcesso::CharsetDaTelaNaoSuportado
+            | ErroBuscaDeProcesso::ContatoNaoDeclarado
+            | ErroBuscaDeProcesso::ContatoConsultaRecusada
+            | ErroBuscaDeProcesso::ContatoRespostaNaoReconhecida
+            | ErroBuscaDeProcesso::ContatoNaoOferecido
+            | ErroBuscaDeProcesso::ContatoAmbiguo
+            | ErroBuscaDeProcesso::ContatoEcoDivergente
             | ErroBuscaDeProcesso::Link(_)
             | ErroBuscaDeProcesso::Pesquisa(_)
             | ErroBuscaDeProcesso::Paginacao(_)) => ErroProcessoObter::Controle(outro),
@@ -396,7 +404,7 @@ pub(super) fn pesquisar_no_controle<V: EnvioDoProcesso>(
         &PESQUISA_RAPIDA,
         &contexto.instalacao,
         &servida,
-        &controle.unidade,
+        Some(controle.unidade.as_str()),
         &[(CAMPO, valor)],
     )?;
     rede.pesquisar(contexto, submissao, valor)?

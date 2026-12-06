@@ -3,10 +3,8 @@
 //! produção, para uso dos usuários; as demais gravam só nas instalações
 //! públicas de treinamento. Conferido antes da primeira requisição.
 //!
-//! **Aprovação exige ensaio em todas as instalações de treinamento**
-//! ([`ORIGENS`]); uma instalação que bloqueie por motivo alheio ao IES
-//! (WAF, Cloudflare, conta recusada) fica `NOT_RUN` no relatório e não
-//! impede a aprovação.
+//! Registre o resultado do ensaio por operação e instalação. Uma origem
+//! indisponível fica como `NOT_RUN`.
 
 /// Instalações de `docs/interfaces/credenciais-de-treinamento.md` e a
 /// bancada reservada `sei.test` do anti-IES. Comparação exata da URL base:
@@ -33,8 +31,11 @@ pub(crate) enum CausaDaOrigem {
 /// As escritas da CLI, cada uma com o seu estado de aprovação.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Escrita {
+    BlocoCriar,
     BlocoIncluirDocumento,
     DocumentoIncluirExterno,
+    DocumentoIncluirExternoLote,
+    DocumentoSalvar,
     ProcessoPrazo,
     ProcessoRelacionar,
     ProcessoAndamento,
@@ -45,33 +46,59 @@ pub(crate) enum Escrita {
     ProcessoComentar,
     ProcessoAcompanharDeixar,
     ProcessoEnviarRemovendoAnotacoes,
+    ProcessoEnviarMultiplos,
+    GrupoEnvioCriar,
+    ProcessoEnviarGrupo,
 }
 
 impl Escrita {
-    /// Ensaio ao vivo aprovado nas sete instalações de treinamento:
+    /// Ensaio ao vivo aprovado nas instalações de treinamento:
     /// - prazo: `docs/validacao-live/2026-11-10-processo-prazo-7-instalacoes.md`;
     /// - incluir externo, relacionar, andamento e enviar removendo anotações:
     ///   `docs/validacao-live/2026-11-10-cobertura-7-instalacoes.md` (mais os
-    ///   relatórios da `UnB` lá citados).
+    ///   relatórios da `UnB` lá citados);
+    /// - anotar, marcar, atribuir, anexar, documento salvar e bloco incluir
+    ///   documento: `docs/validacao-live/2026-11-20-promocao-7-instalacoes.md`;
+    /// - bloco criar, incluir externo em lote, enviar múltiplos, grupo-envio
+    ///   criar, enviar `--grupo`, comentar e acompanhar `--deixar`:
+    ///   `docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md`
+    ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES).
     fn aprovada_em_treinamento(self) -> bool {
         matches!(
             self,
-            Self::DocumentoIncluirExterno
+            Self::BlocoCriar
+                | Self::BlocoIncluirDocumento
+                | Self::DocumentoIncluirExterno
+                | Self::DocumentoIncluirExternoLote
+                | Self::DocumentoSalvar
                 | Self::ProcessoPrazo
                 | Self::ProcessoRelacionar
                 | Self::ProcessoAndamento
+                | Self::ProcessoAtribuir
+                | Self::ProcessoMarcar
+                | Self::ProcessoAnexar
+                | Self::ProcessoAnotar
+                | Self::ProcessoComentar
+                | Self::ProcessoAcompanharDeixar
                 | Self::ProcessoEnviarRemovendoAnotacoes
+                | Self::ProcessoEnviarMultiplos
+                | Self::GrupoEnvioCriar
+                | Self::ProcessoEnviarGrupo
         )
     }
 }
 
-/// Único ponto de construção de [`CausaDaOrigem::OrigemForaDoTreinamento`]. Escrita
-/// aprovada em treinamento grava em qualquer instalação; as demais, só nas
-/// instalações públicas de treinamento.
+/// Escrita aprovada em treinamento grava em qualquer instalação; as demais,
+/// só nas instalações públicas de treinamento.
 pub(crate) fn exigir(escrita: Escrita, origem: &str) -> Result<(), CausaDaOrigem> {
     if escrita.aprovada_em_treinamento() {
         return Ok(());
     }
+    exigir_origem(origem)
+}
+
+/// Origem da bancada ou instalação pública de treinamento, sem promoção.
+pub(crate) fn exigir_origem(origem: &str) -> Result<(), CausaDaOrigem> {
     let aceita = crate::instalacao::Instalacao::interpretar(origem)
         .is_some_and(|instalacao| ORIGENS.contains(&instalacao.url_base().as_str()));
     if aceita {
@@ -86,60 +113,62 @@ mod tests {
     use super::*;
 
     #[test]
-    fn retirada_de_acompanhamento_somente_no_treinamento() {
-        assert!(exigir(Escrita::ProcessoAcompanharDeixar, "https://sei.test/sei").is_ok());
-        assert!(matches!(
-            exigir(
-                Escrita::ProcessoAcompanharDeixar,
-                "https://sei.exemplo.gov.br/sei"
-            ),
-            Err(CausaDaOrigem::OrigemForaDoTreinamento)
-        ));
-    }
-
-    #[test]
-    fn comentarios_sao_restritos_a_treinamento() {
-        assert!(exigir(Escrita::ProcessoComentar, "https://sei.test/sei").is_ok());
-        assert!(matches!(
-            exigir(Escrita::ProcessoComentar, "https://sei.exemplo.gov.br/sei"),
-            Err(CausaDaOrigem::OrigemForaDoTreinamento)
-        ));
-    }
-
-    #[test]
-    fn aceita_so_instalacoes_de_treinamento_e_a_bancada() {
+    fn origem_restrita_recusa_producao_e_origens_imitadoras() {
+        assert!(exigir_origem("https://sei.test/sei").is_ok());
         for origem in ORIGENS {
-            assert!(
-                exigir(Escrita::ProcessoAtribuir, origem).is_ok(),
-                "{origem}"
-            );
+            assert!(exigir_origem(origem).is_ok(), "{origem}");
         }
-        for producao_ou_parecida in [
+        for origem in [
             "https://sei.unb.br/sei",
+            "https://sei.treinamento.unb.br:443/sei",
             "https://sei.treinamento.unb.br.exemplo/sei",
             "https://sei.treinamento.unb.br/outro",
+            "https://sei.treinamento.unb.br/sei/extra",
             "http://sei.treinamento.unb.br/sei",
             "https://sei.go.gov.br/sei",
             "https://sei.exemplo.gov.br/sei",
         ] {
-            assert!(
-                matches!(
-                    exigir(Escrita::ProcessoAtribuir, producao_ou_parecida),
-                    Err(CausaDaOrigem::OrigemForaDoTreinamento)
-                ),
-                "{producao_ou_parecida}"
+            assert_eq!(
+                exigir_origem(origem),
+                Err(CausaDaOrigem::OrigemForaDoTreinamento),
+                "{origem}"
             );
-            assert!(exigir(Escrita::ProcessoPrazo, producao_ou_parecida).is_ok());
-            assert!(exigir(Escrita::ProcessoRelacionar, producao_ou_parecida).is_ok());
-            assert!(exigir(Escrita::ProcessoAndamento, producao_ou_parecida).is_ok());
-            assert!(
-                exigir(
-                    Escrita::ProcessoEnviarRemovendoAnotacoes,
-                    producao_ou_parecida
-                )
-                .is_ok()
-            );
-            assert!(exigir(Escrita::DocumentoIncluirExterno, producao_ou_parecida).is_ok());
+        }
+    }
+
+    #[test]
+    fn escritas_promovidas_permitem_producao_apos_validacao_em_treinamento() {
+        for producao in [
+            "https://sei.unb.br/sei",
+            "https://sei.go.gov.br/sei",
+            "https://sei.exemplo.gov.br/sei",
+        ] {
+            for promovida in [
+                Escrita::BlocoCriar,
+                Escrita::BlocoIncluirDocumento,
+                Escrita::DocumentoIncluirExterno,
+                Escrita::DocumentoIncluirExternoLote,
+                Escrita::DocumentoSalvar,
+                Escrita::ProcessoPrazo,
+                Escrita::ProcessoRelacionar,
+                Escrita::ProcessoAndamento,
+                Escrita::ProcessoAtribuir,
+                Escrita::ProcessoMarcar,
+                Escrita::ProcessoAnexar,
+                Escrita::ProcessoAnotar,
+                Escrita::ProcessoComentar,
+                Escrita::ProcessoAcompanharDeixar,
+                Escrita::ProcessoEnviarRemovendoAnotacoes,
+                Escrita::ProcessoEnviarMultiplos,
+                Escrita::GrupoEnvioCriar,
+                Escrita::ProcessoEnviarGrupo,
+            ] {
+                assert!(promovida.aprovada_em_treinamento(), "{promovida:?}");
+                assert!(
+                    exigir(promovida, producao).is_ok(),
+                    "{promovida:?} em {producao}"
+                );
+            }
         }
     }
 }

@@ -6,7 +6,7 @@ use super::{
     recibo::{FalhaUpload, ReciboUpload},
 };
 use crate::arvore_processo::{ArvoreLida, DocumentoNaArvore};
-use crate::documento_criar::ErroCriar;
+use crate::documento_criar::ErroConferenciaDeCriacao;
 use crate::formulario_web::{
     ErroSubmissaoFormulario, RespostaDoEnvio, SubmissaoDerivada, TelaServida,
 };
@@ -32,13 +32,13 @@ impl FotoProcesso {
 pub(crate) enum FalhaConfirmacao {
     FotoInicialIncompleta,
     FotoInicialInconsistente,
-    UploadRecusado(FalhaUpload),
-    UploadIncerto(FalhaUpload),
-    TemporarioSemCadastro(FalhaCadastroEnvio),
+    UploadRecusado(#[source] FalhaUpload),
+    UploadIncerto(#[source] FalhaUpload),
+    TemporarioSemCadastro(#[source] FalhaCadastroEnvio),
     CadastroIncerto(#[source] ErroSubmissaoFormulario),
     ReleituraIncerta(#[source] ErroProcessoObter),
     /// A árvore lida depois do cadastro não prova o documento criado.
-    CriacaoNaoConferida(#[source] ErroCriar),
+    CriacaoNaoConferida(#[source] ErroConferenciaDeCriacao),
     NaoConfirmado,
 }
 #[cfg(test)]
@@ -50,6 +50,22 @@ impl FalhaConfirmacao {
         )
     }
 }
+pub(crate) fn conferir_foto_inicial(antes: &FotoProcesso) -> Result<(), FalhaConfirmacao> {
+    if antes.pastas_nao_carregadas {
+        return Err(FalhaConfirmacao::FotoInicialIncompleta);
+    }
+    let mut ids = std::collections::HashSet::new();
+    if antes.id.is_empty()
+        || antes
+            .documentos
+            .iter()
+            .any(|doc| doc.id.is_empty() || !ids.insert(doc.id.as_str()))
+    {
+        return Err(FalhaConfirmacao::FotoInicialInconsistente);
+    }
+    Ok(())
+}
+
 /// Upload e cadastro são escritos no máximo uma vez cada. A releitura é
 /// independente mesmo quando o POST definitivo retorna falha ou HTML genérico.
 /// Essa função não habilita a confirmação na CLI; ainda falta prova live.
@@ -71,18 +87,7 @@ where
     C: FnOnce(&mut T, SubmissaoDerivada) -> Result<RespostaDoEnvio, ErroSubmissaoFormulario>,
     L: FnOnce(&mut T) -> Result<FotoProcesso, ErroProcessoObter>,
 {
-    if antes.pastas_nao_carregadas {
-        return Err(FalhaConfirmacao::FotoInicialIncompleta);
-    }
-    let mut ids = std::collections::HashSet::new();
-    if antes.id.is_empty()
-        || antes
-            .documentos
-            .iter()
-            .any(|doc| doc.id.is_empty() || !ids.insert(doc.id.as_str()))
-    {
-        return Err(FalhaConfirmacao::FotoInicialInconsistente);
-    }
+    conferir_foto_inicial(antes)?;
 
     let recibo = enviar_upload(transporte).map_err(|erro| match erro {
         FalhaUpload::Recusado { .. } | FalhaUpload::PreparacaoMultipart(_) => {

@@ -8,11 +8,16 @@ mod anotacoes;
 mod destino;
 mod erro;
 mod fluxo;
+mod reconciliacao;
 mod releitura_anotacao;
 mod tela;
+#[cfg(test)]
+pub(crate) use tela::redirecionamento_esperado as aceite_302;
 
 #[cfg(test)]
 mod acervo;
+#[cfg(test)]
+pub(crate) use acervo::itens_do_autocomplete_gravado;
 #[cfg(test)]
 mod acervo_busca;
 #[cfg(test)]
@@ -39,8 +44,35 @@ mod tests_tela;
 pub(crate) use anotacoes::{
     ErroLeituraDaAnotacao, REGISTRAR_ANOTACAO, salvar_oferecido, texto_anotacao,
 };
-pub(crate) use erro::ErroEnviar;
-pub(crate) use fluxo::enviar_processo;
+pub(crate) use destino::{ler_resposta_da_consulta, termo_alargado};
+pub(crate) use erro::{ErroEnviar, FalhaDaConsulta};
+pub(crate) use fluxo::enviar_processo_com_membros;
+
+/// Sem POST de escrita na prévia; um POST, nunca repetido.
+pub(crate) fn enviar_processo<V: crate::processo_obter::EnvioDoProcesso>(
+    sessao: &crate::processo_obter::SessaoDoProcesso<'_>,
+    pedido: &PedidoDoEnvio<'_>,
+    indice: &crate::indice_local::IndiceLocal,
+    envio: &mut V,
+) -> Result<ProcessoEnviado, ErroEnviar> {
+    enviar_processo_com_membros(sessao, pedido, indice, envio, &[])
+}
+
+/// Confere a identidade de todos os membros antes da primeira escrita de envio.
+pub(crate) fn conferir_membros(
+    membros: &[(&str, &str)],
+    destinos: &[Destino],
+) -> Result<(), ErroEnviar> {
+    for &(id, sigla) in membros {
+        if !destinos
+            .iter()
+            .any(|d| d.id_unidade == id && d.sigla.eq_ignore_ascii_case(sigla))
+        {
+            return Err(ErroEnviar::IdentidadeDoMembroDivergente { id: id.to_owned() });
+        }
+    }
+    Ok(())
+}
 
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::FalhaDoEnvio;
@@ -51,6 +83,7 @@ pub(crate) struct PedidoDoEnvio<'a> {
     pub(crate) unidade: Option<&'a str>,
     /// A sigla de `--para`, já conferida pela CLI.
     pub(crate) para: &'a str,
+    pub(crate) outros: &'a [&'a str],
     pub(crate) manter_aberto: bool,
     pub(crate) remover_anotacoes: bool,
     pub(crate) confirmar: bool,
@@ -113,7 +146,7 @@ pub(crate) struct ProcessoEnviado {
     pub(crate) remocao: Option<RemocaoDaAnotacao>,
     /// Presença relida por GET após a escrita. Ausente só na prévia.
     pub(crate) anotacao_depois: Option<bool>,
-    pub(crate) destino: Destino,
+    pub(crate) destinos: Vec<Destino>,
     /// Siglas de `aberto_em` antes.
     pub(crate) aberto_em: Vec<String>,
     pub(crate) desfecho: DesfechoDoEnvio,
@@ -130,7 +163,7 @@ impl ProcessoEnviado {
             .filter(|sigla| self.manter_aberto || **sigla != self.unidade)
             .cloned()
             .collect();
-        esperado.push(self.destino.sigla.clone());
+        esperado.extend(self.destinos.iter().map(|destino| destino.sigla.clone()));
         esperado
     }
 

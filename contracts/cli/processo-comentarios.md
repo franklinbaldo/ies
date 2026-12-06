@@ -11,11 +11,15 @@ description: Contrato da operação processo comentarios e processo comentar com
 `ies processo comentarios NUP --json` está conectado à leitura Web:
 abre a árvore pela identidade do processo, exige o link `comentario_listar`
 publicado na barra, faz um GET e só declara `lista_completa=true` quando a
-tabela e o total foram integralmente conferidos. A ausência de link não vira
-lista vazia. `ies processo comentar NUP --texto T` tem **prévia de leitura**
-para lista já publicada com comentários: abre o link `Novo` servido pela lista,
+tabela e o total foram integralmente conferidos ou quando um 302 validado
+para o cadastro do mesmo processo publica o formulário vazio. A ausência de
+link não vira lista vazia. `ies processo comentar NUP --texto T` tem **prévia de leitura**
+para lista já publicada com comentários ou cadastro vazio: abre o link
+`Novo` servido pela lista ou segue o 302 validado,
 confere o formulário `frmComentarioCadastro` e os controles de descrição e
-cadastro sem realizar POST. `--confirmar` envia um único POST em instalações públicas de treinamento,
+cadastro sem realizar POST. `--confirmar` envia um único POST (aprovado nas
+instalações alcançáveis de treinamento em 05/12/2026 e liberado também em
+produção; [relatório](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md))
 e exige uma releitura completa com o id aceito e o texto exato.
 
 ## Observação
@@ -42,30 +46,29 @@ e tipo apenas quando publicados. O leitor estrutural:
 - recusa lista sem tabela, cabeçalho, legenda ou visão identificável;
 - recusa ids duplicados, texto sem linha correspondente, divergências
   entre total da legenda e número de linhas (inclusive paginação);
-- distingue formulário de cadastro vazio de lista;
+- reconhece cadastro vazio somente após 302 validado (mesma origem, ação,
+  identidade e link assinado), sem confundi-lo com lista truncada;
 - não transforma `null` ou tabela ausente em lista vazia.
 
 Orçamento de leitura: abertura do processo pelo fluxo comum (a depender
-do índice) e **um GET** `comentario_listar` quando a barra publica o link.
-Lista truncada, ausência de ação, resposta 302 para cadastro e telas não
-reconhecidas são recusadas com erro tipado, **sem afirmar lista vazia**.
-A interpretação positiva do redirecionamento ao cadastro continua pendente.
+do índice) e **um GET** `comentario_listar` quando a barra publica o link;
+se houver 302 válido, mais um GET ao cadastro. Lista truncada, ausência de
+ação, outros redirecionamentos e telas não reconhecidas são recusados com
+erro tipado, **sem afirmar lista vazia**.
 
 ## Escrita
 
-A prévia implementada exige lista reconhecida, link único assinado de
-`comentario_cadastrar` com a mesma identidade do processo e formulário de
-cadastro publicado. O redirecionamento 302 para o cadastro quando a lista
-está vazia ainda não é aceito pela prévia e não é interpretado como ausência
-comprovada de comentários. O fluxo de confirmação é habilitado somente em treinamento, após a conferência da tela.
-O modo `--confirmar` faz no máximo um POST observado, sem retry. A resposta aceita é 302 para `comentario_listar` com
-`id_comentario`; isso sozinho **não comprova efeito**.
+A prévia de `processo comentar` exige lista reconhecida ou 302 verificado de
+`comentario_listar` para `comentario_cadastrar` com a mesma identidade do
+processo (processo ainda sem comentários), link único assinado de
+`comentario_cadastrar` e formulário de cadastro publicado. O modo
+`--confirmar` é habilitado após validação em treinamento (05/12/2026) e faz
+no máximo um POST observado, sem retry. A resposta aceita é 302 para
+`comentario_listar` com `id_comentario`; isso sozinho **não comprova efeito**.
 A reconciliação exige nova leitura completa com uma única ocorrência
 do id aceito **e texto igual byte a byte ao pedido**.
 Resposta 5xx, falha de transporte após POST, ausência de id ou impossibilidade
 de releitura resultam em **escrita não confirmada (saída 1)**, sem repetir escrita.
-**O POST está disponível exclusivamente em treinamento**; o CI exercita a
-hipótese sintética em HTTPS local, mas não a validação live.
 
 ## Subcódigos desta fatia
 
@@ -104,7 +107,8 @@ anti-IES ↔ SQLite, incluindo recusa de foto desconhecida e página parcial.
 São hipóteses **sintéticas** e não demonstram paridade independente com
 respostas de cassette. A inspeção estrutural das cassettes UnB/GO soma 76
 interações, SHA-1/SHA-256 conferidos; confronto semântico independente e
-SEI live: **NOT_RUN**. O caso de lista vazia/redirecionamento permanece pendente. O BDD-257-03
+SEI live deste incremento: **NOT_RUN**. A leitura vazia tem regressão
+sintética e não converte fotografia parcial em zero. O BDD-257-03
 possui regressão sintética de 503 durante a releitura após o POST,
 com saída 1 e nenhuma repetição, e depende de gate verde no head final.
 Não foi realizado teste live.

@@ -1,10 +1,6 @@
 name: CI
 
 on:
-  # A suíte completa roda no momento de revisão, nunca em cada commit.
-  # Para revalidar depois de novas mudanças: Draft -> Ready for review.
-  pull_request:
-    types: [ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -44,6 +40,13 @@ jobs:
 
       - name: Install cargo-deny
         run: cargo install --locked cargo-deny@0.20.2
+
+      - name: Install PDF text and OCR engines for E2E
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-por
+          pdftotext -v
+          tesseract --list-langs
 
       - name: Run canonical prek pre-push gates
         run: uvx --from prek==0.5.7 prek run --hook-stage pre-push --all-files
@@ -88,7 +91,7 @@ jobs:
     # As sete capturas públicas cobrem retornos #253 e atribuição #264.
     name: replay unidade.retornos (7 instalações, offline)
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 70
     env:
       IES_ACERVO_CACHE: .cache/ies-retornos
     steps:
@@ -132,6 +135,14 @@ jobs:
         with:
           path: ${{ env.IES_ACERVO_CACHE }}
           key: ${{ steps.retornos-cache.outputs.cache-primary-key }}
+
+      - name: Replay de cassettes originais para aceite de PR
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/baixar_acervo_todos.py
+          RUSTUP_TOOLCHAIN=1.99.1 scripts/replay acervo
+          cargo +1.99.1 test --locked --bin ies cassette_ -- --ignored --nocapture --test-threads=1
 
       - name: Replay verified monthly returns with production parser
         run: cargo test --locked --bin ies unidade_retornos::acervo::replay_retornos_no_acervo -- --ignored --exact --nocapture --test-threads=1

@@ -98,7 +98,7 @@ pub(super) fn completar<V: EnvioDoProcesso>(
 /// A árvore servida por "Abrir todas as Pastas": conferida e sem `AGUARDE`.
 pub(super) fn aberta_inteira(
     contexto: &Contexto<'_>,
-    html: &str,
+    html: &crate::tela_html::HtmlServido,
     id: &str,
 ) -> Result<ArvoreAberta, ErroArvore> {
     aberta_inteira_da_pagina(&contexto.instalacao, contexto.nup, html, id)
@@ -108,7 +108,7 @@ pub(super) fn aberta_inteira(
 pub(super) fn aberta_inteira_da_pagina(
     instalacao: &Instalacao,
     nup: &str,
-    html: &str,
+    html: &crate::tela_html::HtmlServido,
     id: &str,
 ) -> Result<ArvoreAberta, ErroArvore> {
     let completa = ler_arvore_da_pagina(instalacao, nup, html, id)?;
@@ -143,7 +143,7 @@ pub(super) fn pelo_link_guardado<V: EnvioDoProcesso>(
     if let Lida::Html { html, .. } = rede.get(link.url())? {
         match aberta_inteira(contexto, &html, id) {
             Ok(aberta) => {
-                let _ = contexto
+                contexto
                     .indice
                     .registrar_processo(instalacao, contexto.nup, id);
                 contexto.aprender_link(AcaoDoSei::ProcedimentoVisualizar, &objeto, link.url());

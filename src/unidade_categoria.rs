@@ -3,6 +3,7 @@
 //! no máximo um POST (`pagina_web`). Na visão D, troca para R e fica nela.
 mod pagina_web;
 
+use crate::indice_local::{self, IndiceLocal};
 use crate::paginas::Leitura;
 use crate::relogin_cli::{self, NotaDoRelogin};
 use crate::{arquivo_caixa, configuracao, paginas};
@@ -64,14 +65,14 @@ pub(crate) fn selecionar(
     reason = "serde_json::Value: leitura ausente dá Null e a escrita é em objeto json! local; projeção de saída a substituir em #733"
 )]
 pub(crate) fn publicar_lista(
-    html: &str,
+    html: &crate::tela_html::HtmlServido,
     unidade: Option<&str>,
     categoria: CategoriaLista,
     json_mode: bool,
     destino: Option<&Path>,
-    nota: Option<&NotaDoRelogin>,
+    (nota, indice): (Option<&NotaDoRelogin>, &IndiceLocal),
 ) -> anyhow::Result<()> {
-    let leitura = paginas::juntar(&[html.to_owned()], unidade)?;
+    let leitura = paginas::juntar(std::slice::from_ref(html), unidade)?;
     let mut modelo = selecionar(&leitura, categoria, "web")?;
     if let Some(caminho) = destino {
         let bytes = arquivo_caixa::gravar(caminho, &modelo)?;
@@ -84,18 +85,22 @@ pub(crate) fn publicar_lista(
                 "categoria":categoria.rotulo()
             });
             relogin_cli::anotar_com_total(&mut valor, nota);
+            indice_local::anexar_avisos(&mut valor, indice);
             println!("{valor}");
         } else {
             relogin_cli::avisar(json_mode, nota);
+            indice_local::avisar_no_texto(indice);
             println!("IES: categoria verificada gravada em arquivo privado ({bytes} bytes).");
         }
         return Ok(());
     }
     if json_mode {
         relogin_cli::anotar_com_total(&mut modelo, nota);
+        indice_local::anexar_avisos(&mut modelo, indice);
         println!("{}", serde_json::to_string_pretty(&modelo)?);
     } else {
         relogin_cli::avisar(json_mode, nota);
+        indice_local::avisar_no_texto(indice);
         let quantidade = modelo["processos"].as_array().map_or(0, Vec::len);
         println!(
             "IES: {}: {quantidade} processo(s) observado(s); total declarado: {}; faixa observada: {}.",
@@ -120,15 +125,18 @@ pub(crate) fn listar_categoria(
     pagina: Option<usize>,
 ) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
     // Cada tentativa relê a sessão e colhe na geração gravada agora.
     let (html, nota) = relogin_cli::ler(
         &arquivos,
+        &indice,
         unidade,
         pagina_web::ErroPaginaWeb::sessao_encerrada,
-        || pagina_web::obter(&arquivos, unidade, categoria.categoria(), pagina),
+        || pagina_web::obter(&arquivos, &indice, unidade, categoria.categoria(), pagina),
     )
     .map_err(relogin_cli::subir)?;
-    publicar_lista(&html, unidade, categoria, json_mode, destino, nota.as_ref())
+    let rodape = (nota.as_ref(), &indice);
+    publicar_lista(&html, unidade, categoria, json_mode, destino, rodape)
 }
 
 #[cfg(test)]
@@ -137,22 +145,24 @@ mod tests {
     use crate::paginas;
 
     fn leitura(recebidos_total: usize) -> Leitura {
-        let html = format!(
+        let html = crate::tela_html::HtmlServido::de_teste(&format!(
             "<a id='lnkInfraUnidade'>PPI</a>\
              <table id='tblProcessosRecebidos'>\
-             <caption>{recebidos_total} registros - 1 a 1):</caption>\
+             <caption>Processos ({recebidos_total} registros - 1 a 1):</caption>\
              <tr id='P1'><td><a class='processoVisualizado'>R-0001</a></td></tr></table>\
-             <table id='tblProcessosGerados'><caption>1 registros - 1 a 1):</caption>\
+             <table id='tblProcessosGerados'><caption>Processos (1 registros - 1 a 1):</caption>\
              <tr id='P2'><td><a class='processoVisualizado'>G-0002</a></td></tr></table>"
-        );
+        ));
         paginas::juntar(&[html], None).unwrap()
     }
 
     #[test]
     fn categoria_nao_publica_processos_sem_unidade_exibida() {
-        let html = "<table id='tblProcessosRecebidos'><caption>0 registros:</caption></table>\
-                    <table id='tblProcessosGerados'><caption>0 registros:</caption></table>";
-        let leitura = paginas::juntar(&[html.to_owned()], None).unwrap();
+        let html = crate::tela_html::HtmlServido::de_teste(
+            "<table id='tblProcessosRecebidos'><caption>0 registros:</caption></table>\
+                    <table id='tblProcessosGerados'><caption>0 registros:</caption></table>",
+        );
+        let leitura = paginas::juntar(&[html], None).unwrap();
         assert_eq!(leitura.unidade, None);
         assert_eq!(
             selecionar(&leitura, CategoriaLista::Gerados, "web"),
@@ -208,11 +218,13 @@ mod tests {
 
     #[test]
     fn categoria_com_legenda_sem_faixa_e_total_maior_e_recusada() {
-        let html = "<a id='lnkInfraUnidade'>PPI</a>\
+        let html = crate::tela_html::HtmlServido::de_teste(
+            "<a id='lnkInfraUnidade'>PPI</a>\
              <table id='tblProcessosRecebidos'><caption>5 registros:</caption>\
              <tr id='P1'><td><a class='processoVisualizado'>R-0001</a></td></tr></table>\
-             <table id='tblProcessosGerados'><caption>0 registros:</caption></table>";
-        let leitura = paginas::juntar(&[html.to_owned()], None).unwrap();
+             <table id='tblProcessosGerados'><caption>0 registros:</caption></table>",
+        );
+        let leitura = paginas::juntar(&[html], None).unwrap();
         let _erro = selecionar(&leitura, CategoriaLista::Recebidos, "web").unwrap_err();
         assert!(selecionar(&leitura, CategoriaLista::Gerados, "web").is_ok());
     }
@@ -262,10 +274,12 @@ mod tests {
         unidade: Option<&str>,
         categoria: CategoriaLista,
     ) -> (anyhow::Result<()>, Option<Value>) {
-        let html = "<a id='lnkInfraUnidade'>PPI</a>\
-             <table id='tblProcessosRecebidos'><caption>(3 registros - 1 a 1):</caption>\
+        let html = crate::tela_html::HtmlServido::de_teste(
+            "<a id='lnkInfraUnidade'>PPI</a>\
+             <table id='tblProcessosRecebidos'><caption>Processos (3 registros - 1 a 1):</caption>\
              <tr id='P1'><td><a class='processoVisualizado'>R-0001</a></td></tr></table>\
-             <table id='tblProcessosGerados'><caption>0 registros:</caption></table>";
+             <table id='tblProcessosGerados'><caption>0 registros:</caption></table>",
+        );
         let caminho = std::env::temp_dir().join(format!(
             "ies-lista-{}-{}.json",
             std::process::id(),
@@ -274,7 +288,9 @@ mod tests {
                 .unwrap()
                 .as_nanos()
         ));
-        let codigo = publicar_lista(html, unidade, categoria, true, Some(&caminho), None);
+        let indice = IndiceLocal::desligado();
+        let rodape = (None, &indice);
+        let codigo = publicar_lista(&html, unidade, categoria, true, Some(&caminho), rodape);
         let valor = std::fs::read(&caminho)
             .ok()
             .map(|bytes| serde_json::from_slice(&bytes).unwrap());

@@ -10,10 +10,11 @@
 //!   linhas: a da função, a do `confirm` comentado e a do `location.href`.
 //!
 //! Sem regex e sem JavaScript executado: só essas formas exatas.
-use super::barra_do_processo::{acao_do_href, ancoras_da_barra};
+use super::barra_do_processo::ancoras_da_barra;
 use super::endereco::{EnderecoRecusado, conferir_endereco_relativo};
 use super::literais::{Literal, ler_declaracao};
 use crate::acao_do_sei::AcaoDoSei;
+use crate::consulta_do_controlador::menciona_acao;
 use crate::instalacao::Instalacao;
 
 const ONCLICK: &str = "concluirProcesso();";
@@ -69,7 +70,7 @@ pub(crate) fn ler_concluir_da_barra(
     let links: Vec<&str> = ancoras
         .iter()
         .filter_map(|a| a.href.as_deref())
-        .filter(|href| acao_do_href(href) == Some(AcaoDoSei::ProcedimentoConcluir))
+        .filter(|href| menciona_acao(href, AcaoDoSei::ProcedimentoConcluir))
         .collect();
     let funcoes = ancoras
         .iter()
@@ -98,7 +99,7 @@ pub(crate) fn ler_concluir_da_barra(
 
 /// O `href` (a3) da declaração do nó `PROCESSO` do id, conferido como
 /// `arvore_visualizar` assinado do mesmo processo (também a de reabrir).
-pub(super) fn tela_do_no_da_raiz(
+pub(crate) fn tela_do_no_da_raiz(
     instalacao: &Instalacao,
     html: &str,
     id: &str,
@@ -136,7 +137,7 @@ pub(crate) enum ErroFuncaoDeConcluir {
     EnderecoDaConclusaoDeOutroProcesso,
     EnderecoDaConclusaoNaoReconhecido,
     FuncaoDeConcluirAusenteNaTelaDoNo,
-    FuncaoDeConcluirForaDaFormaObservada,
+    FuncaoDeConcluirForaDaFormaObservada(#[source] FuncaoForaDaForma),
     FuncoesDeConcluirRepetidasNaTelaDoNo,
 }
 
@@ -210,7 +211,7 @@ pub(crate) fn ler_funcao_de_concluir(
     id: &str,
 ) -> Result<EnderecoDeEscrita, ErroFuncaoDeConcluir> {
     let achados = urls_das_funcoes(html, "concluirProcesso")
-        .map_err(|FuncaoForaDaForma| ErroFuncaoDeConcluir::FuncaoDeConcluirForaDaFormaObservada)?;
+        .map_err(ErroFuncaoDeConcluir::FuncaoDeConcluirForaDaFormaObservada)?;
     let url = match achados.as_slice() {
         [] => return Err(ErroFuncaoDeConcluir::FuncaoDeConcluirAusenteNaTelaDoNo),
         [url] => *url,

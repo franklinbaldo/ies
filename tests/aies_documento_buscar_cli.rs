@@ -6,7 +6,7 @@ use iesei::banco_cassettes::{self, ControleResumido, Linha};
 use iesei::documento_versoes::{self, DocumentoSimulado, Revisao};
 use iesei::instalacao::Instalacao;
 use iesei::observacao::{TabelaObservada, UnidadeExibida};
-use iesei::pesquisa_documento::{self, LinhaPaginada, PaginaObservada};
+use iesei::pesquisa_documento::{self, Criterios, LinhaPaginada, PaginaObservada};
 use native_tls::{Identity, TlsAcceptor};
 use rusqlite::Connection;
 use serde_json::Value;
@@ -31,6 +31,14 @@ enum EstadoDeBusca {
     SemResultado,
     DocumentoExato,
     Paginas,
+    CoorteContraditoria { negativo_primeiro: bool },
+    PeriodoProcessual,
+    PaginasProcessuais,
+    CoorteProcessualContraditoria(bool),
+    TextoProcessual(&'static str, &'static str, &'static str),
+    TextoDocumental(&'static str, &'static str),
+    NumeroDocumental(&'static str, &'static str, &'static str),
+    ContatoProcessual(u32),
 }
 
 struct Pasta(PathBuf);
@@ -138,7 +146,11 @@ fn cabecalho(canal: &mut impl Read) -> Vec<u8> {
     bytes
 }
 
-fn encaminhar(canal: &mut impl Read, destino: &mut impl Write) {
+fn encaminhar(
+    canal: &mut impl Read,
+    destino: &mut impl Write,
+    texto_documental: Option<(&str, &str, &str, u64)>,
+) {
     let cab = cabecalho(canal);
     let texto = std::str::from_utf8(&cab).unwrap();
     let tamanho = texto
@@ -150,133 +162,37 @@ fn encaminhar(canal: &mut impl Read, destino: &mut impl Write) {
         })
         .unwrap_or(0);
     assert!(tamanho < 64_000);
-    destino.write_all(&cab).unwrap();
     let mut corpo = vec![0; tamanho];
     canal.read_exact(&mut corpo).unwrap();
+    if let Some((termo, q, numero, deslocamento)) = texto_documental {
+        assert!(texto.starts_with("POST "));
+        texto_documental::verificar_wire(&corpo, termo, q, deslocamento);
+        numero_documental::verificar_numero(&corpo, numero);
+    }
+    destino.write_all(&cab).unwrap();
     destino.write_all(&corpo).unwrap();
     destino.flush().unwrap();
 }
 
-fn preparar_estado(banco: &mut Connection, instalacao: &Instalacao, estado: EstadoDeBusca) {
-    banco_cassettes::guardar(
-        banco,
-        CENARIO,
-        &ControleResumido {
-            instalacao: instalacao.clone(),
-            unidade: UnidadeExibida::nova("TESTE").unwrap(),
-            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
-            gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
-        },
-    )
-    .unwrap();
-    if matches!(estado, EstadoDeBusca::DocumentoExato) {
-        // A identidade e as revisões já pertencem ao mesmo SQLite do anti-IES.
-        documento_versoes::guardar(
-            banco,
-            CENARIO,
-            &DocumentoSimulado {
-                instalacao: instalacao.clone(),
-                id_documento: "42".into(),
-                id_procedimento: "7".into(),
-                numero_processo: "00001.000001/2026-01".into(),
-                numero: TERMO_EXATO.into(),
-                tipo: "Ofício".into(),
-                revisoes: vec![Revisao {
-                    versao: NonZeroU32::new(1).unwrap(),
-                    usuario: "Usuário sintético".into(),
-                    unidade: "TESTE".into(),
-                    modificacao: "01/11/2026".into(),
-                    html_corpo: "<p>Conteúdo de teste</p>".into(),
-                }],
-            },
-        )
-        .unwrap();
-    } else if matches!(estado, EstadoDeBusca::SemResultado) {
-        // Zero explicitamente observado; ausência de registro seria desconhecido.
-        iesei::pesquisa_documento::registrar_sem_resultado(
-            banco,
-            instalacao,
-            CENARIO,
-            &UnidadeExibida::nova("TESTE").unwrap(),
-            TERMO,
-        )
-        .unwrap();
-    } else {
-        preparar_paginas(banco, instalacao);
-    }
-}
-
-fn preparar_paginas(banco: &mut Connection, instalacao: &Instalacao) {
-    let unidade = UnidadeExibida::nova("TESTE").unwrap();
-    let mut linhas = Vec::new();
-    for posicao in 1..=11 {
-        let id_documento = (3000 + posicao).to_string();
-        documento_versoes::guardar(
-            banco,
-            CENARIO,
-            &DocumentoSimulado {
-                instalacao: instalacao.clone(),
-                id_documento: id_documento.clone(),
-                id_procedimento: (2000 + posicao).to_string(),
-                numero_processo: format!("00002.{posicao:06}/2026-00"),
-                numero: format!("{:07}", 5000 + posicao),
-                tipo: "Despacho".into(),
-                revisoes: vec![Revisao {
-                    versao: NonZeroU32::new(1).unwrap(),
-                    usuario: "Pessoa de teste".into(),
-                    unidade: "TESTE".into(),
-                    modificacao: "12/10/2026".into(),
-                    html_corpo: "<p>Registro sintético</p>".into(),
-                }],
-            },
-        )
-        .unwrap();
-        linhas.push(LinhaPaginada {
-            id_documento,
-            rotulo: format!("Despacho {posicao}"),
-            unidade: Some("TESTE".into()),
-            inclusao: Some("12/10/2026".into()),
-            id_anexo: None,
-        });
-    }
-    // Goiás, pesquisa-paginas-go#3/#4: total 27.338 e faixa 11–20,
-    // com uma linha na segunda página (replay do acervo em 04/11).
-    // Números de documentos e conteúdo são sintéticos: isto não é
-    // confronto independente dos corpos originais da cassette.
-    for pagina in [
-        PaginaObservada {
-            pagina: 1,
-            inicio: 1,
-            fim: 10,
-            total_declarado: 27_338,
-            linhas: linhas[..10].to_vec(),
-        },
-        PaginaObservada {
-            pagina: 2,
-            inicio: 11,
-            fim: 20,
-            total_declarado: 27_338,
-            linhas: linhas[10..].to_vec(),
-        },
-    ] {
-        pesquisa_documento::registrar_pagina(
-            banco,
-            instalacao,
-            CENARIO,
-            &unidade,
-            TERMO_PAGINADO,
-            &pagina,
-        )
-        .unwrap();
-    }
-}
+#[path = "aies_documento_buscar_cli/estado.rs"]
+mod estado;
+use estado::preparar_estado;
 
 fn executar(pasta: &Pasta, args: &[&str]) -> Output {
     executar_com_estado(pasta, args, EstadoDeBusca::SemResultado)
 }
 
 fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> Output {
-    let requisicoes = if matches!(estado, EstadoDeBusca::Paginas) && args.contains(&"--pagina") {
+    let requisicoes = if let EstadoDeBusca::ContatoProcessual(n) = estado {
+        n
+    } else if matches!(
+        estado,
+        EstadoDeBusca::Paginas
+            | EstadoDeBusca::PaginasProcessuais
+            | EstadoDeBusca::TextoDocumental(..)
+            | EstadoDeBusca::NumeroDocumental(..)
+    ) && args.contains(&"--pagina")
+    {
         4
     } else {
         3
@@ -298,23 +214,38 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
         banco_cassettes::iniciar(&banco).unwrap();
         let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
         preparar_estado(&mut banco, &instalacao, estado);
-        for _ in 0..requisicoes {
+        for indice in 0..requisicoes {
             let mut tcp = aceitar(&servidor);
-            atender_http(&mut tcp, Some((&banco, &instalacao, CENARIO))).unwrap();
+            if let EstadoDeBusca::TextoProcessual(descricao, observacao, id) = estado
+                && indice == 2
+            {
+                texto_processual::responder(&mut tcp, descricao, observacao, id);
+            } else {
+                atender_http(&mut tcp, Some((&banco, &instalacao, CENARIO))).unwrap();
+            }
         }
     });
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let porta = proxy.local_addr().unwrap().port();
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(identity).unwrap();
-        for _ in 0..requisicoes {
+        for indice in 0..requisicoes {
             let mut tcp = aceitar(&proxy);
             assert!(cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 .unwrap();
             let mut canal = tls.accept(tcp).unwrap();
             let mut destino = TcpStream::connect(endereco).unwrap();
-            encaminhar(&mut canal, &mut destino);
+            let texto = match estado {
+                EstadoDeBusca::TextoDocumental(termo, q) if indice >= 2 => {
+                    Some((termo, q, "", if indice == 2 { 0 } else { 2 }))
+                }
+                EstadoDeBusca::NumeroDocumental(termo, q, numero) if indice >= 2 => {
+                    Some((termo, q, numero, if indice == 2 { 0 } else { 2 }))
+                }
+                _ => None,
+            };
+            encaminhar(&mut canal, &mut destino, texto);
             destino.shutdown(Shutdown::Write).unwrap();
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
@@ -438,3 +369,21 @@ fn bdd_61_01_cli_documento_unico_por_numero_exato_sem_seguir_302() {
 
 #[path = "aies_documento_buscar_cli/paginacao.rs"]
 mod paginacao;
+
+#[path = "aies_documento_buscar_cli/processos.rs"]
+mod processos;
+
+#[path = "aies_documento_buscar_cli/criterios.rs"]
+mod criterios;
+
+#[path = "aies_documento_buscar_cli/texto_processual.rs"]
+mod texto_processual;
+
+#[path = "aies_documento_buscar_cli/texto_documental.rs"]
+mod texto_documental;
+
+#[path = "aies_documento_buscar_cli/numero_documental.rs"]
+mod numero_documental;
+
+#[path = "aies_documento_buscar_cli/contato_processual.rs"]
+mod contato_processual;

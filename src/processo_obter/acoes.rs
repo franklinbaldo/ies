@@ -36,10 +36,15 @@ pub(crate) struct AcoesDeEstado {
     pub(crate) lista_ciencias:
         Result<Option<EnderecoDeEscrita>, crate::arvore_processo::ErroCienciaNaArvore>,
     pub(crate) anexar: Result<Option<EnderecoDeEscrita>, ErroAnexarNaBarra>,
+    pub(crate) exportacao: crate::arvore_processo::LinksExportacao,
+    /// A última árvore conferida, para a elegibilidade da seleção ZIP.
+    pub(crate) html_da_arvore: crate::tela_html::HtmlServido,
     /// Atribuição do processo na unidade atual.
     pub(crate) atribuir: Result<Option<EnderecoDeEscrita>, ErroAtribuirNaBarra>,
     /// Ação de registrar andamento, lida da barra do processo.
     pub(crate) andamento: Result<Option<EnderecoDeEscrita>, ErroAndamentoNaBarra>,
     pub(crate) relacionar: Result<Option<EnderecoDeEscrita>, ErroRelacionarNaBarra>,
     pub(crate) acompanhar: Result<Option<EnderecoDeEscrita>, ErroAcompanharNaBarra>,
+    /// O cookie que a abertura leu e conferiu: a escrita não o relê.
+    pub(crate) cookie: crate::transporte::sessao::CookieLido,
 }

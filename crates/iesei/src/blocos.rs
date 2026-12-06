@@ -88,6 +88,18 @@ pub fn guardar_na_pagina(
     numero_pagina: usize,
     pagina: &Pagina,
 ) -> rusqlite::Result<()> {
+    let transacao = banco.transaction()?;
+    substituir_pagina(&transacao, instalacao, cenario, numero_pagina, pagina)?;
+    transacao.commit()
+}
+
+fn substituir_pagina(
+    transacao: &rusqlite::Transaction<'_>,
+    instalacao: &Instalacao,
+    cenario: &str,
+    numero_pagina: usize,
+    pagina: &Pagina,
+) -> rusqlite::Result<()> {
     if cenario.is_empty() || numero_pagina == 0 || !valido(pagina) {
         return Err(rusqlite::Error::InvalidQuery);
     }
@@ -99,7 +111,6 @@ pub fn guardar_na_pagina(
     if pagina.faixa.is_some() && (inicio.is_none() || fim.is_none()) {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    let transacao = banco.transaction()?;
     transacao.execute(
         "DELETE FROM sim_bloco_linha WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND pagina=?4",
         params![
@@ -140,7 +151,7 @@ pub fn guardar_na_pagina(
             ],
         )?;
     }
-    transacao.commit()
+    Ok(())
 }
 /// Le uma pagina existente sem inferir paginas ou blocos ausentes.
 /// # Errors
@@ -236,118 +247,69 @@ pub fn paginas_observadas(
     registros.collect()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pagina_persiste_sem_inferir_totalidade_e_sem_contaminar_cenarios() {
-        let mut banco = Connection::open_in_memory().unwrap();
-        crate::banco_cassettes::iniciar(&banco).unwrap();
-        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
-        let pagina = Pagina {
-            tipo: Tipo::Assinatura,
-            total: 11,
-            faixa: Some((5, 6)),
-            linhas: vec![
-                Linha {
-                    numero: "2195".into(),
-                    estado: "Gerado".into(),
-                    descricao: "Teste A".into(),
-                },
-                Linha {
-                    numero: "2196".into(),
-                    estado: "Disponibilizado".into(),
-                    descricao: "Teste B".into(),
-                },
-            ],
-        };
-        guardar(&mut banco, &instalacao, "um", &pagina).unwrap();
-        guardar(&mut banco, &instalacao, "um", &pagina).unwrap();
-        assert_eq!(
-            ler(&banco, &instalacao, "um", Tipo::Assinatura).unwrap(),
-            Some(pagina)
-        );
-        assert_eq!(
-            ler(&banco, &instalacao, "outro", Tipo::Assinatura).unwrap(),
-            None
-        );
-        assert_eq!(ler(&banco, &instalacao, "um", Tipo::Interno).unwrap(), None);
+/// Cria identidade sintética somente no cadastro de assinatura de página única.
+/// # Errors
+/// Recusa cadastro ausente/parcial e propaga falha SQLite sem gravar parcialmente.
+pub fn acrescentar_assinatura(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    descricao: &str,
+) -> rusqlite::Result<String> {
+    if descricao.trim().is_empty() {
+        return Err(rusqlite::Error::InvalidQuery);
     }
-
-    #[test]
-    fn duas_paginas_distintas_e_pagina_ausente_nao_e_vazia() {
-        let mut banco = Connection::open_in_memory().unwrap();
-        crate::banco_cassettes::iniciar(&banco).unwrap();
-        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
-        let pagina = |inicio: usize, numero: usize| Pagina {
-            tipo: Tipo::Interno,
-            total: 4,
-            faixa: Some((inicio, inicio + 1)),
-            linhas: [numero, numero + 1]
-                .into_iter()
-                .map(|n| Linha {
-                    numero: n.to_string(),
-                    estado: "Gerado".into(),
-                    descricao: "Teste".into(),
-                })
-                .collect(),
-        };
-        let primeira = pagina(1, 1001);
-        let segunda = pagina(3, 1003);
-        guardar_na_pagina(&mut banco, &instalacao, "um", 1, &primeira).unwrap();
-        guardar_na_pagina(&mut banco, &instalacao, "um", 2, &segunda).unwrap();
-        guardar_na_pagina(&mut banco, &instalacao, "um", 2, &segunda).unwrap();
-        assert_eq!(
-            paginas_observadas(&banco, &instalacao, "um", Tipo::Interno).unwrap(),
-            vec![1, 2]
-        );
-        assert_eq!(
-            ler(&banco, &instalacao, "um", Tipo::Interno).unwrap(),
-            Some(primeira)
-        );
-        assert_eq!(
-            ler_pagina(&banco, &instalacao, "um", Tipo::Interno, 2).unwrap(),
-            Some(segunda)
-        );
-        assert_eq!(
-            ler_pagina(&banco, &instalacao, "um", Tipo::Interno, 3).unwrap(),
-            None
-        );
-        assert!(ler_pagina(&banco, &instalacao, "um", Tipo::Interno, 0).is_err());
-        assert!(guardar_na_pagina(&mut banco, &instalacao, "um", 0, &pagina(1, 1001)).is_err());
-        assert_eq!(
-            paginas_observadas(&banco, &instalacao, "outro", Tipo::Interno).unwrap(),
-            Vec::<usize>::new()
-        );
+    let tx = rusqlite::Transaction::new_unchecked(banco, rusqlite::TransactionBehavior::Immediate)?;
+    let tipo = Tipo::Assinatura;
+    let foto = ler(&tx, instalacao, cenario, tipo)?.ok_or(rusqlite::Error::InvalidQuery)?;
+    if paginas_observadas(&tx, instalacao, cenario, tipo)? != [1] || foto.total != foto.linhas.len()
+    {
+        return Err(rusqlite::Error::InvalidQuery);
     }
-
-    #[test]
-    fn vazio_observado_e_ausencia_de_observacao_sao_estados_distintos() {
-        let mut banco = Connection::open_in_memory().unwrap();
-        crate::banco_cassettes::iniciar(&banco).unwrap();
-        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
-        let vazio = Pagina {
-            tipo: Tipo::Assinatura,
-            total: 0,
-            faixa: None,
-            linhas: vec![],
-        };
-        assert_eq!(
-            ler(&banco, &instalacao, "um", Tipo::Assinatura).unwrap(),
-            None
-        );
-        guardar(&mut banco, &instalacao, "um", &vazio).unwrap();
-        assert_eq!(
-            ler(&banco, &instalacao, "um", Tipo::Assinatura).unwrap(),
-            Some(vazio)
-        );
-        let nao_conferido = Pagina {
-            tipo: Tipo::Assinatura,
-            total: 10,
-            faixa: Some((2, 4)),
-            linhas: vec![],
-        };
-        assert!(guardar(&mut banco, &instalacao, "um", &nao_conferido).is_err());
+    let mut maior = devolucao::maior_reservado(&tx, instalacao, cenario)?;
+    for linha in &foto.linhas {
+        let numero = linha
+            .numero
+            .parse::<u64>()
+            .map_err(|_| rusqlite::Error::InvalidQuery)?;
+        maior = maior.max(numero);
     }
+    let id = maior
+        .checked_add(1)
+        .ok_or(rusqlite::Error::InvalidQuery)?
+        .to_string();
+    let posicao = i64::try_from(foto.total).map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let total = posicao
+        .checked_add(1)
+        .ok_or(rusqlite::Error::InvalidQuery)?;
+    tx.execute(
+        "UPDATE sim_bloco_pagina SET total=?4,inicio=1,fim=?4
+         WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND pagina=1",
+        params![instalacao.url_base(), cenario, tipo.nome(), total],
+    )?;
+    tx.execute(
+        "INSERT INTO sim_bloco_linha(origem,cenario,tipo,pagina,posicao,numero,estado,descricao)
+         VALUES(?1,?2,?3,1,?4,?5,'Gerado',?6)",
+        params![
+            instalacao.url_base(),
+            cenario,
+            tipo.nome(),
+            posicao,
+            id,
+            descricao
+        ],
+    )?;
+    tx.commit()?;
+    Ok(id)
 }
+
+mod concluir;
+pub use concluir::concluir_gerado;
+mod devolucao;
+pub use devolucao::retirar_recebido;
+mod vinculo;
+pub(crate) use vinculo::projetar_destinos;
+pub use vinculo::{devolucao_oferecida, devolver_vinculado};
+
+#[cfg(test)]
+mod tests;

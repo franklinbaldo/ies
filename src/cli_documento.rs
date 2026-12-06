@@ -3,12 +3,23 @@ use clap::Subcommand;
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum DocumentoAcao {
+    /// Inventaria candidatos no HTML editorial local, sem sessão, vínculos ou escrita.
+    Referencias {
+        #[arg(long, value_name = "HTML")]
+        arquivo: std::path::PathBuf,
+        /// Exclui a grafia literal do próprio documento.
+        #[arg(long)]
+        proprio: Option<String>,
+        /// Exclui a grafia literal do processo corrente.
+        #[arg(long)]
+        nup: Option<String>,
+    },
     /// Inclui PDF externo: inspeção local, prévia Web (--consultar-sei) ou gravação (--confirmar).
     IncluirExterno {
         #[arg(long, required = true, value_name = "NUP", value_parser = crate::processo::NumeroProcesso::novo)]
         processo: crate::processo::NumeroProcesso,
         #[arg(long, required = true, value_name = "ARQUIVO.pdf")]
-        arquivo: std::path::PathBuf,
+        arquivo: Vec<std::path::PathBuf>,
         #[arg(long, required = true, value_name = "TIPO", value_parser = crate::documento_externo_incluir_cli::tipo_externo)]
         tipo: String,
         /// Consulta a lista e o cadastro externo no SEI (sem upload nem escrita).
@@ -25,7 +36,7 @@ pub(crate) enum DocumentoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Inclui documento interno: prévia Web; confirmar faz escrita única com releitura.
+    /// Inclui documento interno: confirma por releitura e prepara a cópia editável.
     Criar {
         #[arg(long, required = true, value_parser = crate::processo::NumeroProcesso::novo)]
         processo: crate::processo::NumeroProcesso,
@@ -33,12 +44,24 @@ pub(crate) enum DocumentoAcao {
         tipo: String,
         #[arg(long)]
         descricao: Option<String>,
-        #[arg(long, value_parser = ["publico", "restrito", "sigiloso"])]
-        nivel: Option<String>,
+        #[arg(long, value_enum)]
+        nivel: Option<crate::dominio::NivelDeAcesso>,
+        /// Resolve o nome exato de um texto padrão; por enquanto, apenas prévia.
+        #[arg(long, conflicts_with = "confirmar", value_name = "NOME")]
+        texto_padrao: Option<String>,
+        /// Confere a oferta de modelo manual; não resolve o documento-base.
+        #[arg(
+            long,
+            conflicts_with_all = ["confirmar", "texto_padrao"],
+            value_name = "NUMERO",
+            value_parser = crate::documento::NumeroDocumento::novo
+        )]
+        modelo: Option<crate::documento::NumeroDocumento>,
+        /// Cria uma vez no SEI e prepara os arquivos HTML no diretório atual.
         #[arg(long)]
         confirmar: bool,
     },
-    /// Prévia de cópia local; confirmação somente no anti-IES de ensaio
+    /// Prévia de cópia local; confirma pelo editor publicado no SEI de treinamento.
     Salvar {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
         numero: crate::documento::NumeroDocumento,
@@ -54,7 +77,13 @@ pub(crate) enum DocumentoAcao {
     Buscar {
         /// Número SEI exato ou parcial, como digitado no campo Protocolo
         #[arg(value_parser = crate::documento_buscar_cli::termo_de_documento)]
-        termo: String,
+        termo: Option<String>,
+        /// Texto livre no conteúdo, distinto do campo Protocolo
+        #[arg(long, value_name = "TEXTO", value_parser = crate::documento_buscar_cli::termo_de_documento)]
+        texto: Option<String>,
+        /// Número próprio do documento, distinto do número SEI
+        #[arg(long, value_name = "NUMERO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
+        numero_documento: Option<String>,
         /// Pede a página N do resultado (um POST que altera a página lembrada)
         #[arg(
             long,
@@ -69,11 +98,11 @@ pub(crate) enum DocumentoAcao {
         #[arg(long, value_name = "TEXTO")]
         assunto: Option<String>,
         /// Data inicial no formato DD/MM/AAAA
-        #[arg(long, value_name = "DD/MM/AAAA", value_parser = crate::documento_buscar_cli::data_do_calendario)]
-        de: Option<String>,
+        #[arg(long, value_name = "DD/MM/AAAA", value_parser = crate::pesquisa_web::filtros::data_da_cli)]
+        de: Option<crate::unidade_retornos::DataCivil>,
         /// Data final no formato DD/MM/AAAA
-        #[arg(long, value_name = "DD/MM/AAAA", value_parser = crate::documento_buscar_cli::data_do_calendario)]
-        ate: Option<String>,
+        #[arg(long, value_name = "DD/MM/AAAA", value_parser = crate::pesquisa_web::filtros::data_da_cli)]
+        ate: Option<crate::unidade_retornos::DataCivil>,
     },
     /// Cancela um documento com motivo, prévia e confirmação irreversível
     Cancelar {

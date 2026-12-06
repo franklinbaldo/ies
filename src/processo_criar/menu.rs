@@ -1,10 +1,10 @@
 //! Link de "Iniciar Processo" publicado pelo Controle da sessão.
 //! Não inferir URL, não executar JS e não seguir redirecionamento.
 use crate::acao_do_sei::AcaoDoSei;
-use crate::formulario_web::decodificar_atributo;
-use crate::html_atributos::valor_do_atributo;
+use crate::consulta_do_controlador::{
+    ConsultaDoControlador, ErroConsultaDoControlador, ErroParametroDaUrl, menciona_acao,
+};
 use crate::instalacao::Instalacao;
-use crate::transporte::{conferir_chave_de_consulta, conferir_valor_de_consulta};
 
 /// O menu do Controle fora da forma observada.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -12,10 +12,12 @@ use crate::transporte::{conferir_chave_de_consulta, conferir_valor_de_consulta};
 pub(crate) enum ErroMenu {
     LinkDeIniciarProcessoAusente,
     LinkDeIniciarProcessoNaoReconhecido,
-    AtributoDoLinkDeIniciarIlegivel(#[source] crate::html_atributos::ErroAtributoHtml),
     LinkDeIniciarProcessoRepetido,
-    HtmlDoMenuNaoAnalisavel(#[source] tl::ParseError),
-    ConsultaDoLinkRecusada(#[source] crate::transporte::FalhaTransporte),
+    /// A consulta do link não se lê em pares `chave=valor`.
+    ConsultaDoLinkIlegivel(#[source] ErroConsultaDoControlador),
+    /// `acao` ou `infra_hash` do link não tem exatamente um valor aceito.
+    ChaveDoLinkIlegivel(#[source] ErroParametroDaUrl),
+    AcaoDoLinkIlegivel(#[source] crate::consulta_do_controlador::ErroAcaoDaUrl),
 }
 
 /// O href literal do menu; apenas o padrão relativo demonstrado pelo SEI.
@@ -23,37 +25,16 @@ pub(crate) enum ErroMenu {
 pub(crate) fn link_de_iniciar(
     instalacao: &Instalacao,
     url_controle: &str,
-    html: &str,
+    html: &crate::tela_html::HtmlServido,
 ) -> Result<String, ErroMenu> {
-    let dom =
-        tl::parse(html, tl::ParserOptions::default()).map_err(ErroMenu::HtmlDoMenuNaoAnalisavel)?;
-    let parser = dom.parser();
+    let dom = crate::tela_html::arvore(html);
     let mut candidatos = Vec::new();
-    for no in dom.query_selector("a").into_iter().flatten() {
-        let tag = no
-            .get(parser)
-            .and_then(tl::Node::as_tag)
-            .ok_or(ErroMenu::LinkDeIniciarProcessoNaoReconhecido)?;
-        let Some(bruto) =
-            valor_do_atributo(tag, "href").map_err(ErroMenu::AtributoDoLinkDeIniciarIlegivel)?
-        else {
+    for no in dom.elementos("a") {
+        let Some(href) = no.atributo("href") else {
             continue;
         };
-        let href = match decodificar_atributo(&bruto) {
-            Some(href) => href,
-            None if bruto.contains(AcaoDoSei::ProcedimentoEscolherTipo.como_na_url()) => {
-                return Err(ErroMenu::LinkDeIniciarProcessoNaoReconhecido);
-            }
-            None => continue,
-        };
-        let aponta = href.split_once('?').is_some_and(|(_, consulta)| {
-            consulta.split('&').any(|par| {
-                par.strip_prefix("acao=").and_then(AcaoDoSei::ler)
-                    == Some(AcaoDoSei::ProcedimentoEscolherTipo)
-            })
-        });
-        if aponta {
-            candidatos.push(href);
+        if menciona_acao(href, AcaoDoSei::ProcedimentoEscolherTipo) {
+            candidatos.push(href.to_owned());
         }
     }
     let [href] = candidatos.as_slice() else {
@@ -71,27 +52,17 @@ pub(crate) fn link_de_iniciar(
     if href.contains(['#', '\\', '\'']) || !href.bytes().all(|b| (33..=126).contains(&b)) {
         return Err(ErroMenu::LinkDeIniciarProcessoNaoReconhecido);
     }
-    let (mut acoes, mut hashes) = (0, 0);
-    for par in consulta.split('&') {
-        let (chave, valor) = par
-            .split_once('=')
-            .ok_or(ErroMenu::LinkDeIniciarProcessoNaoReconhecido)?;
-        conferir_chave_de_consulta(chave).map_err(ErroMenu::ConsultaDoLinkRecusada)?;
-        conferir_valor_de_consulta(valor).map_err(ErroMenu::ConsultaDoLinkRecusada)?;
-        match chave {
-            "acao" if AcaoDoSei::ler(valor) == Some(AcaoDoSei::ProcedimentoEscolherTipo) => {
-                acoes += 1;
-            }
-            "infra_hash" if valor.len() == 64 && valor.bytes().all(|b| b.is_ascii_hexdigit()) => {
-                hashes += 1;
-            }
-            "acao" | "infra_hash" | "acao_ajax" => {
-                return Err(ErroMenu::LinkDeIniciarProcessoNaoReconhecido);
-            }
-            _ => {}
-        }
-    }
-    if acoes != 1 || hashes != 1 {
+    let consulta =
+        ConsultaDoControlador::ler(consulta).map_err(ErroMenu::ConsultaDoLinkIlegivel)?;
+    let acao = consulta.acao().map_err(ErroMenu::AcaoDoLinkIlegivel)?;
+    let hash = consulta
+        .unico("infra_hash")
+        .map_err(ErroMenu::ChaveDoLinkIlegivel)?;
+    if acao != AcaoDoSei::ProcedimentoEscolherTipo.como_na_url()
+        || consulta.valores("acao_ajax").next().is_some()
+        || hash.len() != 64
+        || !hash.bytes().all(|b| b.is_ascii_hexdigit())
+    {
         return Err(ErroMenu::LinkDeIniciarProcessoNaoReconhecido);
     }
     let base = url_controle
@@ -121,10 +92,11 @@ mod tests {
         )
     }
 
-    fn ancora(acao: &str) -> String {
+    fn ancora(acao: AcaoDoSei) -> String {
         format!(
             "<a href='controlador.php?acao={acao}&amp;infra_hash={}'>Iniciar</a>",
-            "a".repeat(64)
+            "a".repeat(64),
+            acao = acao.como_na_url()
         )
     }
 
@@ -134,7 +106,7 @@ mod tests {
         let link = link_de_iniciar(
             &instalacao,
             url,
-            &ancora(AcaoDoSei::ProcedimentoEscolherTipo.como_na_url()),
+            &crate::tela_html::HtmlServido::de_teste(&ancora(AcaoDoSei::ProcedimentoEscolherTipo)),
         )
         .unwrap();
         assert!(link.contains("acao=procedimento_escolher_tipo&infra_hash="));
@@ -145,43 +117,78 @@ mod tests {
     fn recusa_ausencia_repeticao_e_acao_errada() {
         let (url, instalacao) = base();
         assert_eq!(
-            link_de_iniciar(&instalacao, url, "<div/>"),
+            link_de_iniciar(
+                &instalacao,
+                url,
+                &crate::tela_html::HtmlServido::de_teste("<div/>")
+            ),
             Err(ErroMenu::LinkDeIniciarProcessoAusente)
         );
-        let repetido = format!(
+        let repetido = crate::tela_html::HtmlServido::de_teste(&format!(
             "{}{}",
-            ancora(AcaoDoSei::ProcedimentoEscolherTipo.como_na_url()),
-            ancora(AcaoDoSei::ProcedimentoEscolherTipo.como_na_url())
-        );
+            ancora(AcaoDoSei::ProcedimentoEscolherTipo),
+            ancora(AcaoDoSei::ProcedimentoEscolherTipo)
+        ));
         assert_eq!(
             link_de_iniciar(&instalacao, url, &repetido),
             Err(ErroMenu::LinkDeIniciarProcessoRepetido)
         );
         assert_eq!(
-            link_de_iniciar(&instalacao, url, &ancora("procedimento_gerar")),
+            link_de_iniciar(
+                &instalacao,
+                url,
+                &crate::tela_html::HtmlServido::de_teste(&ancora(AcaoDoSei::ProcedimentoGerar))
+            ),
             Err(ErroMenu::LinkDeIniciarProcessoAusente)
+        );
+    }
+
+    #[test]
+    fn recusa_com_a_causa_da_consulta() {
+        let (url, instalacao) = base();
+        let escolher = AcaoDoSei::ProcedimentoEscolherTipo.como_na_url();
+        let hash = "a".repeat(64);
+        let duas_acoes = crate::tela_html::HtmlServido::de_teste(&format!(
+            "<a href='controlador.php?acao={escolher}&amp;acao=procedimento_gerar&amp;infra_hash={hash}'>Iniciar</a>"
+        ));
+        assert_eq!(
+            link_de_iniciar(&instalacao, url, &duas_acoes),
+            Err(ErroMenu::AcaoDoLinkIlegivel(
+                crate::consulta_do_controlador::ErroAcaoDaUrl::AcaoRepetida
+            ))
+        );
+        let par_sem_igual = crate::tela_html::HtmlServido::de_teste(&format!(
+            "<a href='controlador.php?acao={escolher}&amp;lixo&amp;infra_hash={hash}'>Iniciar</a>"
+        ));
+        assert_eq!(
+            link_de_iniciar(&instalacao, url, &par_sem_igual),
+            Err(ErroMenu::ConsultaDoLinkIlegivel(
+                ErroConsultaDoControlador::ParSemIgual
+            ))
         );
     }
 
     #[test]
     fn recusa_link_externo_ou_sem_assinatura() {
         let (url, instalacao) = base();
-        let externo = format!(
+        let externo = crate::tela_html::HtmlServido::de_teste(&format!(
             "<a href='https://outro.test/controlador.php?acao={}&amp;infra_hash={}'>Iniciar</a>",
             AcaoDoSei::ProcedimentoEscolherTipo.como_na_url(),
             "a".repeat(64)
-        );
+        ));
         assert_eq!(
             link_de_iniciar(&instalacao, url, &externo),
             Err(ErroMenu::LinkDeIniciarProcessoNaoReconhecido)
         );
-        let sem_assinatura = format!(
+        let sem_assinatura = crate::tela_html::HtmlServido::de_teste(&format!(
             "<a href='controlador.php?acao={}'>Iniciar</a>",
             AcaoDoSei::ProcedimentoEscolherTipo.como_na_url()
-        );
+        ));
         assert_eq!(
             link_de_iniciar(&instalacao, url, &sem_assinatura),
-            Err(ErroMenu::LinkDeIniciarProcessoNaoReconhecido)
+            Err(ErroMenu::ChaveDoLinkIlegivel(
+                ErroParametroDaUrl::ParametroAusente("infra_hash")
+            ))
         );
     }
 }

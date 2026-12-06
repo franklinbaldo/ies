@@ -2,7 +2,7 @@
 type: CommandContract
 title: Buscar documento pela pesquisa Web do SEI
 operation: documento.buscar
-command: ies documento buscar TERMO [--pagina N] [--tipo TIPO] [--assunto TEXTO] [--de DD/MM/AAAA] [--ate DD/MM/AAAA] [--json]
+command: ies documento buscar [TERMO] [--texto TEXTO] [--numero-documento NUMERO] [--pagina N] [--tipo TIPO] [--assunto TEXTO] [--de DD/MM/AAAA] [--ate DD/MM/AAAA] [--json]
 effect: read
 implementation: partial
 source_commit: db34008
@@ -10,7 +10,7 @@ source_commit: db34008
 
 # Busca de documento pela pesquisa Web (Refs #61, #56)
 
-`ies documento buscar TERMO [--pagina N] [--json]` executa a mesma
+`ies documento buscar [TERMO] [--texto TEXTO] [--numero-documento NUMERO] [--pagina N] [--json]` executa a mesma
 pesquisa Web de [`ies processo buscar`](processo-buscar.md) (tela
 `frmPesquisaProtocolo`, sessão de [`ies login`](sessao-login.md), sem
 relogin, sem REST/SOAP), com a pesquisa **em documentos**. Sintaxe
@@ -30,6 +30,67 @@ Os argumentos de leitura de `ies documento DOC` (`--processo`,
 `--versao`, `--saida`…) junto com `buscar` são
 `opcoes_incompativeis_com_busca` (saída 2). `--unidade` é pré-condição
 conferida no Controle.
+
+## Extensão em desenvolvimento (#879)
+
+O argumento posicional permanece protocolo. `--texto TEXTO` usa o
+controle independente `q`, sem converter texto em número SEI. Sem
+protocolo, envia-se o protocolo vazio, desde que exista texto, tipo ou
+período efetivo. Paginação isolada e assunto sem ID não constituem critério
+efetivo; a ausência de critério é saída 2 antes de configuração. Texto
+vazio ou com controles também é recusado na borda. JSON conserva `termo`
+(vazio se omitido) e acrescenta `texto` quando solicitado.
+
+A derivação reutiliza o mesmo formulário e os filtros na paginação.
+O replay do formulário e da resposta original GO (dois resultados) passou
+na CI diagnóstica do SHA `42c84338`. O corpo original do POST não foi
+preservado. O [manifesto histórico Todos](https://github.com/franklinbaldo/todos/blob/caabe699bcf13b61b12dc5863638c8d90c0155c1/tests/cassettes/sei/manifest.json)
+registra o argumento da API histórica, com identidade do membro vinculada
+por hash LF e commit de captura ao card GO; não registra os bytes de `q`
+no POST. Os testes com `q` e paginação usam critérios sintéticos; não
+demonstram paridade do POST real.
+
+No anti-IES, a migração 0047 distingue as coortes por protocolo e `q`,
+conservando os registros legados com `q` vazio. O perfil textual sintético
+representado é `q` não vazio, com ou sem protocolo, documentos gerados e
+recebidos e sem filtros adicionais. Uma página registrada nessa coorte
+pode retornar suas identidades e faixa; zero explicitamente registrado
+retorna `sem_resultado`. Coorte ou página desconhecida retorna 503, sem
+inferir ausência nem reutilizar observações de protocolo ou de outro texto.
+A combinação de texto com protocolo usa a mesma chave literal
+`(termo, q)` da migração 0047: só observações dessa combinação
+são usadas, sem fallback para número exato. Texto com série, período
+ou outros filtros adicionais continua sem representação nesse perfil.
+A extensão combinada tem E2E sintético próprio; não é replay do POST
+original nem validação live.
+
+O candidato inclui E2E sintético da CLI real com HTTPS, anti-IES e SQLite,
+com oráculo independente dos campos enviados e do deslocamento de página,
+textos distintos de mesmo total, zero explícito e observações ausentes.
+A [CI oficial 47511331919](https://github.com/franklinbaldo/ies/actions/runs/47511331919)
+no HEAD `f3d0fd60e8fec6eaece9c8cea05975739a50b77c` passou (7/7 jobs,
+três testes nominais documentais); a [PR #949](https://github.com/franklinbaldo/ies/pull/949)
+foi integrada em `687e146446896a8df71eefe41dc8828f0d1bfcf1` e a CI rápida
+pós-merge passou. A base avançou materialmente antes da integração; a
+validação oficial combinada da nova main é separada. Replay dos bytes do
+POST original e validação live textual: NOT_RUN.
+
+### Número próprio do documento (#879)
+
+`--numero-documento NUMERO` preenche exclusivamente `txtNumeroDocumentoPesquisa`
+quando o controle único editável de texto estiver publicado. É critério independente
+do `TERMO` (protocolo SEI) e de `--texto` (`q`), inclusive sozinho. Preserva zeros,
+pontuação e espaços significativos, recusa vazio e controles na CLI e respeita o
+`maxlength` da tela em unidades UTF-16. O valor vai também no POST da página
+seguinte. JSON acrescenta `numero_documento` somente quando solicitado; não
+interpreta número próprio como identidade SEI.
+
+No perfil sintético anti-IES, coortes positivas e negativas são identificadas
+por `(termo, q, numero_proprio)` na mesma origem/cenário/unidade. Legados mantêm
+número próprio vazio. Somente observação dessa chave exata, com os demais
+critérios representados, pode sustentar resultado ou zero; coorte/página
+não observada retorna 503, sem fallback por protocolo exato se houver número
+próprio. Não há inferência sobre correspondência parcial ou exata no SEI real.
 
 ## Fluxo e orçamento
 

@@ -28,6 +28,13 @@ testes e pelas instalações reais.
   `"Envio(Transporte(Status(StatusHttpRecusado { status: 500, … })))"` ou
   `"RedirecionamentoNaoReconhecido"`. Respostas 200 (validação da Infra,
   página de exceção) carregam só a mensagem do SEI, nunca um status.
+- Avisos do índice local (#786): a falha que o índice detecta (banco que
+  não abre, entrada recusada antes da gravação, estado ilegível) não muda o
+  resultado nem o código de saída. No sucesso, `--json` traz `avisos`, um
+  array tipado (`{"falha": "banco", "causa": {"erro": "diretorio_nao_privado"}}`,
+  `{"falha": "registro_recusado", "causa": "nup_invalido"}`), omitido quando
+  vazio; sem `--json`, uma linha `Aviso do índice: …` por falha em stderr.
+  Nunca caminho, URL, cookie ou `infra_hash`. `IES_SEM_INDICE` não é falha.
 - Códigos de saída: 0 sucesso (escrita confirmada por releitura), 1 falha (inclusive escrita não confirmada), 2 uso inválido.
 - Escritas exigem prévia, confirmação e verificação; escrita não confirmada nunca se repete automaticamente.
 - Comportamentos são mapeados empiricamente em instalações reais do SEI.
@@ -51,6 +58,15 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies bloco listar [--tipo assinatura|interno|reuniao]` e `ies bloco N`
   (leitura Web por menu observado; contratos
   [listar](cli/bloco-listar.md) e [obter](cli/bloco-obter.md); #256).
+- `ies [--unidade ORIGEM] bloco alterar BLOCO --para DESTINO [--confirmar]`
+  (prévia de acréscimo de destino; confirmação restrita à bancada sintética,
+  [proposta e limites](../docs/proposta-bloco-destino-876.md), #876).
+- `ies [--unidade ORIGEM] bloco disponibilizar BLOCO [--confirmar]`
+  (prévia e confirmação exclusivamente sintéticas; [contrato](cli/bloco-disponibilizar.md), #876).
+- `ies [--unidade RECEPTORA] bloco devolver BLOCO [--confirmar]`
+  (prévia e confirmação exclusivamente sintéticas; [contrato](cli/bloco-devolver.md), #876).
+- `ies [--unidade GERADORA] bloco concluir BLOCO [--confirmar]`
+  (prévia e confirmação exclusivamente sintéticas; [contrato](cli/bloco-concluir.md), #876).
 - `ies bloco incluir BLOCO --processo NUP | --documento DOC [--confirmar]`
   (contrato unificado de inclusão em bloco interno/reunião ou assinatura,
   [bloco.incluir](cli/bloco-incluir.md), #381 e #343; ainda não implementado).
@@ -68,17 +84,37 @@ legado do Todos faz parte do contrato público por pressuposição.
   a sessão fica na D, sem restaurar; decisões do proprietário, 02/11/2026)
 - `ies unidade recebidos [--pagina N]` e `ies unidade gerados [--pagina N]`
   (uma lista; decisão do proprietário, 02/11/2026)
+- `ies unidade acervo --em AAAA-MM-DD [--saida ARQUIVO]` (acervo histórico
+  da unidade ativa; `--unidade` confere a identidade). Sem `--saida`, o JSON
+  contém unidade, data civil `DD/MM/AAAA`, origem, total_declarado,
+  linhas_observadas, nups_distintos, processos e requisicoes. Preserva
+  linhas repetidas; mês e ano da linha não são a data da fotografia.
+  A consulta e paginação podem alterar filtro/página da sessão; sem retry
+  de POST e sem promessa de snapshot transacional. A exportação só ocorre
+  após cobertura verificada, sem pedidos adicionais. Use `./acervo.json`
+  ou caminho com diretório existente; nome sem pai é recusado. Não cria
+  diretórios nem sobrescreve destino (inclusive link simbólico final);
+  modo 0600 no Unix, diretório escolhido sob responsabilidade da pessoa.
+  Com `--saida`, o arquivo recebe o objeto JSON integral mesmo sem `--json`;
+  o stdout JSON é apenas o recibo com `arquivo: gravado`, `bytes` e
+  `escopo: acervo_historico_verificado`. Erro de gravação ocorre após a leitura;
+  não implica ausência de requisições. Sem atestado de execução ao vivo.
 - `ies unidade colunas` (Nível de detalhe, só leitura) e
   `ies unidade colunas --definir todas|LISTA [--confirmar]` (escrita da
   preferência de colunas, com prévia, confirmação e verificação)
 - `ies unidade trocar SIGLA [--confirmar]` (troca a unidade da sessão para
   toda a conta, com prévia e verificação pelo Controle novo;
   [contrato](cli/unidade-trocar.md))
+- `ies marcador criar --nome N --cor C [--descricao D] [--confirmar]` (prévia experimental, confirmação sintética; [contrato](cli/marcador-criar.md))
+- `ies marcador alterar --id ID [--nome N] [--cor C] [--descricao D] [--confirmar]` (bancada sintética; [contrato](cli/marcador-alterar.md))
+- `ies marcador desativar|reativar --id ID [--confirmar]` (bancada sintética; [contrato](cli/marcador-estado.md))
+- `ies marcador excluir --id ID [--confirmar]` (bancada sintética; [contrato](cli/marcador-excluir.md))
 - `ies processo marcar NUP --marcador ID#NOME|--retirar ID#NOME [--texto T] [--confirmar]` (prévia e idempotência pela leitura Web; escrita ainda fechada, [contrato](cli/processo-marcar.md))
 - `ies processo sobrestar NUP --motivo TEXTO [--confirmar]` e
   `ies processo retomar NUP [--confirmar]` ([contrato parcial](cli/processo-sobrestar.md):
   prévia Web; `--confirmar` com uma escrita e verificação por releitura, saída 1 se não confirmada)
 - `ies processo enviar NUP --para SIGLA [--manter-aberto] [--confirmar]`
+- `ies processo enviar NUP --grupo ID [--para SIGLA ...] [--manter-aberto] [--confirmar]`
   ([contrato](cli/processo-enviar.md))
 - `ies processo ciente NUP [--confirmar]` (ciência Web: um GET mutador,
   releitura da árvore e da lista; [contrato](cli/processo-ciente.md); #271)
@@ -88,6 +124,8 @@ legado do Todos faz parte do contrato público por pressuposição.
   com a senha do login, prévia e verificação pela caneta da árvore;
   [contrato](cli/documento-assinar.md))
 - `ies documento salvar NUMERO [--versao N]` (prévia local, sem escrita remota)
+- `ies documento referencias --arquivo HTML [--proprio DOC] [--nup NUP]`
+  (inventário local de candidatos, [contrato experimental](cli/documento-referencias.md); #856)
 - `ies indice caminho` (caminho do SQLite local, sem abrir banco ou consultar SEI)
 - `ies unidade listar`/`pesquisar` (lista da lupa/SQLite; [contratos](cli/unidade-listar.md))
 - `ies status` (opção `--verificar-arquivos` confere metadados locais sem rede)
@@ -106,6 +144,12 @@ exposição do caminho recusado. Ver [erros tipados](../docs/erros-tipados.md).
 
 - `ies login [--forcar]` (login Web na instalação configurada; grava a sessão
   nos arquivos privados)
+- `ies credenciais salvar|status|excluir --origem URL --usuario LOGIN`
+  (senha do login no cofre do sistema operacional, sem rede;
+  [contrato](cli/credenciais.md))
+- `ies wizard [--perfil NOME]` (assistente que cria um perfil local em
+  `~/.ies/<perfil>`, sem rede, com a senha no cofre;
+  [contrato](cli/wizard.md))
 - `ies esquema`
 
 ## Configurar caminhos locais
@@ -126,6 +170,7 @@ em stderr; opção obrigatória ausente é erro do clap (2).
 ## Contratos iniciais de leitura
 
 - [processo.obter](cli/processo-obter.md): leitura do processo e projeções.
+- [processo.alterar](cli/processo-alterar.md): prévia experimental da especificação; confirmação indisponível.
 - [processo.buscar](cli/processo-buscar.md): pesquisa Web por protocolo com a
   sessão de `ies login` (processo único, lista com total e faixa ou "sem
   resultado").
@@ -146,7 +191,7 @@ em stderr; opção obrigatória ausente é erro do clap (2).
   sem POST, escrita não confirmada sai com 1; vale para todos os agentes da sessão.
 - [indice.caminho](cli/indice-caminho.md): descoberta local do SQLite, sem rede.
 - [sessao.login](cli/sessao-login.md): `ies login`, credenciais em arquivo
-  `0600`, um GET de conferência da sessão gravada, redirecionamentos só no
+  `0600` (sem `senha=`, a senha vem do [cofre](cli/credenciais.md)), um GET de conferência da sessão gravada, redirecionamentos só no
   host da instalação e gravação atômica por geração, sob lock.
 
 Os comandos `ies unidade listar-processos`, `recebidos`, `gerados` e
@@ -160,7 +205,7 @@ nunca reloga. Os POSTs previstos são os de `--pagina N` (abaixo)
 e os da **troca de visão** R↔D, sem volta: a sessão fica na visão que o
 comando precisou ([visão detalhada](cli/unidade-listar-processos-visao-detalhada.md)).
 Sem esses insumos, a falha é o erro tipado da configuração ou da sessão
-(por exemplo `ArquivoPrivadoAusenteOuInacessivel`), saída 1, sem rede.
+(por exemplo `UrlDoControleIlegivel(Ausente)`), saída 1, sem rede.
 
 `ies processo buscar TERMO` usa a mesma sessão e as mesmas travas: segue só o
 link `protocolo_pesquisar` publicado pelo Controle; seus POSTs são o da
@@ -170,7 +215,7 @@ filtro lembrados ([contrato](cli/processo-buscar.md)).
 ## Replay de cassettes: fora da CLI pública
 
 Não há `ies replay`: o subcomando é erro de uso (saída 2). O binário de
-produção não lê cassettes nem liga `zip` e `sha1`. O replay do acervo
+produção não lê cassettes nem liga `sha1`; `zip` serve exclusivamente à validação de domínio da exportação seletiva. O replay do acervo
 público são os testes `#[ignore]` `*::acervo*` do crate, que passam as
 respostas gravadas pelos **mesmos leitores** dos comandos, offline; o
 [script `scripts/replay`](../scripts/replay) os lista (sem argumentos) e os

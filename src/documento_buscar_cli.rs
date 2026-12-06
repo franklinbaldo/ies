@@ -4,10 +4,10 @@
 //! documentos, pelas mesmas peças de `ies processo buscar`.
 use crate::colheita_do_controle::Colheita;
 use crate::documento_obter_cli::falha_da_leitura;
-use crate::indice_local::IndiceLocal;
+use crate::indice_local::{self, IndiceLocal};
 use crate::pesquisa_web::documentos::{EmDocumentos, RespostaDeDocumentos};
 use crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso;
-use crate::pesquisa_web::filtros::{FiltrosDaPesquisa, data_valida};
+use crate::pesquisa_web::filtros::FiltrosDaPesquisa;
 use crate::pesquisa_web::fluxo::{
     BuscaRealizada, PedidoDeBusca, SessaoDaBusca, buscar_colhendo_filtrado,
 };
@@ -39,19 +39,6 @@ pub(crate) fn validar_termo(termo: &str) -> Result<&str, TermoDeDocumentoInvalid
 pub(crate) fn termo_de_documento(termo: &str) -> Result<String, TermoDeDocumentoInvalido> {
     validar_termo(termo).map(str::to_owned)
 }
-
-/// `DD/MM/AAAA` existente no calendário (saída 2 pelo clap).
-pub(crate) fn data_do_calendario(data: &str) -> Result<String, DataForaDoCalendario> {
-    if data_valida(data) {
-        Ok(data.to_owned())
-    } else {
-        Err(DataForaDoCalendario)
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{self:?}")]
-pub(crate) struct DataForaDoCalendario;
 
 /// Argumentos de leitura de `ies documento DOC` que não combinam com `buscar`.
 fn opcoes_de_leitura_presentes(comando: &Documento) -> bool {
@@ -145,8 +132,13 @@ fn humano(termo: &str, busca: &BuscaRealizada<RespostaDeDocumentos>) -> String {
             "nenhum resultado para esta conta e unidade (não prova inexistência)".to_owned()
         }
     };
+    let criterio = if termo.is_empty() {
+        "por filtros".to_owned()
+    } else {
+        format!("de {termo:?}")
+    };
     format!(
-        "IES: pesquisa em documentos de {termo:?} na unidade {}: {detalhe} ({} requisições).",
+        "IES: pesquisa em documentos {criterio} na unidade {}: {detalhe} ({} requisições).",
         busca.unidade, busca.requisicoes
     )
 }
@@ -158,12 +150,20 @@ fn buscar(
     pagina: Option<u32>,
     filtros: FiltrosDaPesquisa<'_>,
 ) -> anyhow::Result<()> {
-    // O formato das datas e o termo já foram conferidos pelo clap.
-    if let (Some(de), Some(ate)) = (filtros.de, filtros.ate) {
-        let ano_mes_dia = crate::pesquisa_web::filtros::ano_mes_dia;
-        if ano_mes_dia(de) > ano_mes_dia(ate) {
-            crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::PeriodoInvertido);
-        }
+    // O formato das datas e os textos já foram conferidos pelo clap.
+    if termo.is_empty()
+        && filtros.texto.is_none()
+        && filtros.numero_documento.is_none()
+        && filtros.tipo.is_none_or(|tipo| tipo.trim().is_empty())
+        && filtros.de.is_none()
+        && filtros.ate.is_none()
+    {
+        crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::BuscaDeDocumentoSemCriterio);
+    }
+    if let (Some(de), Some(ate)) = (filtros.de, filtros.ate)
+        && de > ate
+    {
+        crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::PeriodoInvertido);
     }
     if opcoes_de_leitura_presentes(comando) {
         crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::OpcoesDeLeituraComBuscar);
@@ -174,9 +174,11 @@ fn buscar(
         pagina,
         unidade: cli.unidade.as_deref(),
     };
-    // Cada tentativa relê a sessão e o índice: depois do relogin, a nova.
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    // Cada tentativa relê a sessão: depois do relogin, a nova.
     let lido = relogin_cli::ler(
         &arquivos,
+        &indice,
         cli.unidade.as_deref(),
         ErroBuscaDeProcesso::sessao_encerrada,
         || {
@@ -191,7 +193,6 @@ fn buscar(
                 origem: referencias.origem(),
                 cookie: referencias.cookie(),
             };
-            let indice = IndiceLocal::da_configuracao(&arquivos);
             let colheita = Colheita::das_referencias(&indice, &referencias);
             buscar_colhendo_filtrado::<EmDocumentos, _>(
                 &sessao,
@@ -206,10 +207,24 @@ fn buscar(
     busca.requisicoes = relogin_cli::somar(busca.requisicoes, nota.as_ref());
     if cli.json {
         let mut valor = json_da_busca(termo, &busca);
+        if let (Some(objeto), Some(texto)) = (valor.as_object_mut(), filtros.texto) {
+            objeto.insert("texto".to_owned(), json!(texto));
+        }
+        if let (Some(objeto), Some(numero)) = (valor.as_object_mut(), filtros.numero_documento) {
+            objeto.insert("numero_documento".to_owned(), json!(numero));
+        }
         relogin_cli::anotar(&mut valor, nota.as_ref());
+        indice_local::anexar_avisos(&mut valor, &indice);
         println!("{}", serde_json::to_string_pretty(&valor)?);
     } else {
         relogin_cli::avisar(cli.json, nota.as_ref());
+        indice_local::avisar_no_texto(&indice);
+        if let Some(texto) = filtros.texto {
+            println!("Texto livre: {texto:?}");
+        }
+        if let Some(numero) = filtros.numero_documento {
+            println!("Número próprio do documento: {numero:?}");
+        }
         println!("{}", humano(termo, &busca));
     }
     Ok(())
@@ -222,6 +237,8 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
     };
     let Some(DocumentoAcao::Buscar {
         termo,
+        texto,
+        numero_documento,
         pagina,
         tipo,
         assunto,
@@ -234,13 +251,16 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
     Some(buscar(
         cli,
         comando,
-        termo,
+        termo.as_deref().unwrap_or_default(),
         *pagina,
         FiltrosDaPesquisa {
+            texto: texto.as_deref(),
+            numero_documento: numero_documento.as_deref(),
             tipo: tipo.as_deref(),
             assunto: assunto.as_deref(),
-            de: de.as_deref(),
-            ate: ate.as_deref(),
+            de: *de,
+            ate: *ate,
+            ..Default::default()
         },
     ))
 }

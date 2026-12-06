@@ -3,8 +3,8 @@
 use super::confirmacao::{ErroConfirmacaoDaCriacao, FotoDaCriacao, postar_e_verificar};
 use super::guarda_script::cadastro_oferece_salvar;
 use super::{
-    ErroCriar, EscolhaDoDocumento, cadastro_redirecionado, conferir_cadastro, conferir_tipo,
-    escolha_do_tipo, filtro_de_todos, tipos_oferecidos,
+    EscolhaDoDocumento, cadastro_redirecionado, conferir_cadastro, conferir_tipo, escolha_do_tipo,
+    filtro_de_todos, tipos_oferecidos,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{ErroLinkIncluirDocumento, MotivoAbertoEm};
@@ -17,9 +17,8 @@ use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
-use crate::processo_concluir::escrita::CookieIlegivel;
 use crate::processo_concluir::escrita::{
-    Contador, FalhaDaTela, leitura, ler_cookie, obter_tela, siglas_abertas,
+    Contador, FalhaDaTela, leitura, obter_tela, siglas_abertas,
 };
 use crate::processo_obter::{
     EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever, obter_processo,
@@ -81,7 +80,9 @@ pub(crate) struct PedidoCriacao<'a> {
     pub(crate) unidade: Option<&'a str>,
     pub(crate) tipo: &'a str,
     pub(crate) descricao: Option<&'a str>,
-    pub(crate) nivel: Option<&'a str>,
+    pub(crate) nivel: Option<crate::dominio::NivelDeAcesso>,
+    pub(crate) texto_padrao: Option<&'a str>,
+    pub(crate) modelo: Option<&'a crate::documento::NumeroDocumento>,
 }
 
 /// O resultado não permite representar uma confirmação sem número SEI.
@@ -96,16 +97,16 @@ pub(crate) struct ResultadoCriacao {
     pub(crate) tipo: String,
     pub(crate) unidade: String,
     pub(crate) descricao: Option<String>,
-    pub(crate) nivel: Option<String>,
+    pub(crate) nivel: Option<crate::dominio::NivelDeAcesso>,
     pub(crate) requisicoes: u8,
+    pub(crate) texto_padrao: Option<super::texto_padrao::TextoPadrao>,
+    pub(crate) modelo: Option<String>,
     pub(crate) estado: EstadoCriacao,
 }
 
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
 pub(crate) enum ErroDocumentoCriar {
-    /// O cookie privado da sessão não pôde ser lido.
-    Cookie(#[from] CookieIlegivel),
     Abertura(#[from] ErroProcessoObter),
     OrigemNaoAutorizada,
     UnidadeNaoPublicada,
@@ -116,12 +117,18 @@ pub(crate) enum ErroDocumentoCriar {
     TelaTransporte(#[from] FalhaTransporte),
     TelaRedirecionada,
     SessaoEncerrada(#[source] crate::erro_publico::SessaoEncerrada),
-    Tipo(#[from] ErroCriar),
+    ListaDeTipos(#[from] super::ErroListaDeTiposDocumento),
+    Cadastro(#[from] super::cadastro::ErroCadastroDoDocumento),
     Formulario(#[from] ErroSubmissaoFormulario),
     Nivel(#[from] ErroNivelDeConfirmacao),
     SubmissaoNaoComprovada,
     ArvoreIncompleta,
     Confirmacao(#[from] ErroConfirmacaoDaCriacao),
+    TextoPadrao(#[from] super::texto_padrao::ErroTextoPadrao),
+    ConfirmacaoDeTextoPadraoAindaNaoDisponivel,
+    ConfirmacaoDeModeloAindaNaoDisponivel,
+    TextosIniciaisIncompativeis,
+    Modelo(#[from] super::modelo::ErroModelo),
 }
 
 /// A falha da tela é traduzida para uma causa específica desta operação.
@@ -139,12 +146,14 @@ fn erro_da_tela(falha: FalhaDaTela) -> ErroDocumentoCriar {
 /// Pre-condicao independente da sessao: a operacao ainda so resolve nivel publico.
 /// Uma unica regra atende tanto a fronteira CLI quanto o nucleo de escrita.
 pub(crate) fn validar_nivel_de_confirmacao(
-    nivel: Option<&str>,
+    nivel: Option<crate::dominio::NivelDeAcesso>,
 ) -> Result<(), ErroNivelDeConfirmacao> {
     match nivel {
-        Some("publico") => Ok(()),
+        Some(crate::dominio::NivelDeAcesso::Publico) => Ok(()),
         None => Err(ErroNivelDeConfirmacao::NivelNaoInformado),
-        _ => Err(ErroNivelDeConfirmacao::NivelRestritoSemHipotese),
+        Some(crate::dominio::NivelDeAcesso::Restrito | crate::dominio::NivelDeAcesso::Sigiloso) => {
+            Err(ErroNivelDeConfirmacao::NivelRestritoSemHipotese)
+        }
     }
 }
 
@@ -171,8 +180,21 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
     // A operação já sabe que não pode criar sem nível explícito ou sem
     // hipótese legal resolvida. Não abrir sequer o processo: GET pode ter
     // efeito de recebimento e não serve a uma escrita que será recusada.
+    if pedido.modelo.is_some() && pedido.texto_padrao.is_some() {
+        return Err(ErroDocumentoCriar::TextosIniciaisIncompativeis);
+    }
     if confirmar {
+        if pedido.modelo.is_some() {
+            return Err(ErroDocumentoCriar::ConfirmacaoDeModeloAindaNaoDisponivel);
+        }
+        if pedido.texto_padrao.is_some() {
+            return Err(ErroDocumentoCriar::ConfirmacaoDeTextoPadraoAindaNaoDisponivel);
+        }
         validar_nivel_de_confirmacao(pedido.nivel)?;
+    }
+    if pedido.texto_padrao.is_some() || pedido.modelo.is_some() {
+        crate::origem_de_treinamento::exigir_origem(sessao.origem)
+            .map_err(|_| ErroDocumentoCriar::OrigemNaoAutorizada)?;
     }
     let instalacao =
         Instalacao::interpretar(sessao.origem).ok_or(ErroDocumentoCriar::OrigemNaoAutorizada)?;
@@ -192,7 +214,7 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
         return Err(ErroDocumentoCriar::ProcessoNaoAbertoNaUnidade);
     }
     let link = acoes.incluir?.ok_or(ErroDocumentoCriar::LinkNaoPublicado)?;
-    let cookie = ler_cookie(sessao)?;
+    let cookie = acoes.cookie.clone();
     let (mut html_lista, mime_lista) =
         obter_tela(&mut rede, &cookie, link.as_str()).map_err(erro_da_tela)?;
     let mut tipos = tipos_oferecidos(&html_lista)?;
@@ -211,7 +233,7 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
             &FILTRAR_TIPOS,
             &instalacao,
             &servida,
-            &unidade,
+            Some(unidade.as_str()),
             &[("hdnFiltroSerie", "T")],
         )?;
         let resposta = enviar_submissao_via(submissao, sessao.cookie, |post, cookie| {
@@ -246,7 +268,7 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
                 &ESCOLHER_TIPO,
                 &instalacao,
                 &servida,
-                &unidade,
+                Some(unidade.as_str()),
                 &[("hdnIdSerie", id_serie.as_str())],
             )?;
             // Escolher o tipo só navega ao cadastro. 302 não é seguido
@@ -269,26 +291,42 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
     let (html_cadastro, mime_cadastro) =
         obter_tela(&mut rede, &cookie, &url_do_cadastro).map_err(erro_da_tela)?;
     conferir_cadastro(&html_cadastro, pedido.tipo, pedido.descricao, pedido.nivel)?;
+    let texto_padrao = if let Some(nome) = pedido.texto_padrao {
+        let codificacao = codificacao_da_tela(&mime_cadastro)
+            .ok_or(ErroDocumentoCriar::SubmissaoNaoComprovada)?;
+        let tela = TelaServida {
+            url: &url_do_cadastro,
+            html: &html_cadastro,
+            codificacao,
+        };
+        Some(super::texto_padrao::resolver(
+            &mut rede,
+            &instalacao,
+            &tela,
+            &cookie,
+            nome,
+        )?)
+    } else {
+        None
+    };
+    let modelo = pedido
+        .modelo
+        .map(|numero| super::modelo::conferir(&html_cadastro, numero))
+        .transpose()?;
     let previa = ResultadoCriacao {
         nup: pedido.nup.as_str().to_owned(),
         tipo: pedido.tipo.to_owned(),
         unidade,
         descricao: pedido.descricao.map(str::to_owned),
-        nivel: pedido.nivel.map(str::to_owned),
+        nivel: pedido.nivel,
         requisicoes: rede.feitas(),
+        texto_padrao,
+        modelo,
         estado: EstadoCriacao::Previa,
     };
     if !confirmar {
         return Ok(previa);
     }
-    // O cadastro restrito exige escolha de hipótese legal. Enquanto a
-    // operação não resolver esse controle, apenas o nível público é seguro.
-    conferir_cadastro(
-        &html_cadastro,
-        pedido.tipo,
-        pedido.descricao,
-        Some("publico"),
-    )?;
     if !cadastro_oferece_salvar(&html_cadastro) {
         return Err(ErroDocumentoCriar::SubmissaoNaoComprovada);
     }
@@ -307,7 +345,13 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
     if let Some(descricao) = pedido.descricao {
         campos.push(("txtDescricao", descricao));
     }
-    let submissao = derivar_submissao(&CADASTRAR, &instalacao, &servida, &previa.unidade, &campos)?;
+    let submissao = derivar_submissao(
+        &CADASTRAR,
+        &instalacao,
+        &servida,
+        Some(previa.unidade.as_str()),
+        &campos,
+    )?;
     // O POST é consumido exatamente uma vez. Independentemente da resposta,
     // a conferência seguinte é uma nova leitura do processo, jamais retry.
     let foto_antes = FotoDaCriacao::da_arvore(&aberto.arvore);
@@ -342,6 +386,10 @@ mod tests;
 #[cfg(test)]
 #[path = "tests_confirmacao.rs"]
 mod tests_confirmacao;
+
+#[cfg(test)]
+#[path = "tests_confirmacao_recusas.rs"]
+mod tests_confirmacao_recusas;
 
 #[cfg(test)]
 #[path = "tests_integracao.rs"]

@@ -23,14 +23,11 @@ pub(crate) struct ChaveDoLink<'a> {
 
 /// Unidade da chave dos links: o `infra_unidade_atual` único e decimal da
 /// URL privada do Controle. `None` se ausente, repetido ou não decimal.
-pub(crate) fn unidade_dos_links(url_do_controle: &str) -> Option<String> {
-    let consulta = url_do_controle.split_once('?')?.1;
-    let mut valores = consulta
-        .split('&')
-        .filter_map(|par| par.strip_prefix("infra_unidade_atual="));
-    let unidade = valores.next()?;
-    let decimal = !unidade.is_empty() && unidade.bytes().all(|b| b.is_ascii_digit());
-    (decimal && valores.next().is_none()).then(|| unidade.to_owned())
+pub(crate) fn unidade_dos_links(
+    url_do_controle: &str,
+) -> Result<String, crate::consulta_do_controlador::ErroIdDaUrl> {
+    crate::consulta_do_controlador::id_decimal(url_do_controle, "infra_unidade_atual")
+        .map(str::to_owned)
 }
 
 impl IndiceLocal {
@@ -41,6 +38,7 @@ impl IndiceLocal {
         instalacao: &Instalacao,
         chave: ChaveDoLink<'_>,
     ) -> Option<UrlAssinada> {
+        // Cache local é melhor esforço: registro fora da forma é ignorado.
         conferir_chave(chave).ok()?;
         let origem = instalacao.url_base();
         let url: Option<String> = self.executar(None, |banco, _| {
@@ -60,6 +58,7 @@ impl IndiceLocal {
                 .optional()
         });
         let url = url?;
+        // Cache local é melhor esforço: registro fora da forma é ignorado.
         conferir_url(instalacao, chave, &url).ok()?;
         Some(UrlAssinada::guardada(url))
     }
@@ -95,6 +94,17 @@ impl IndiceLocal {
             Ok(())
         });
         Ok(())
+    }
+
+    /// [`Self::registrar_link`] para quem não decide pela recusa: ela fica nos
+    /// avisos. `true` se a entrada passou na conferência.
+    pub(crate) fn guardar_link(
+        &self,
+        instalacao: &Instalacao,
+        chave: ChaveDoLink<'_>,
+        url: &str,
+    ) -> bool {
+        self.anotar_recusa(self.registrar_link(instalacao, chave, url))
     }
 
     /// O link guardado não abriu a tela esperada: esquece-o.

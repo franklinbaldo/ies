@@ -1,0 +1,171 @@
+//! Critérios e resposta da coorte documental, sem inferir observações ausentes.
+use super::super::documentos;
+use super::{campo_opcional, documento_exato, formulario_de_pesquisa, paginas};
+use crate::{Estado, Resposta};
+use iesei::instalacao::Instalacao;
+use rusqlite::Connection;
+
+pub(super) fn pesquisa_documental(
+    corpo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    unidade: &iesei::observacao::UnidadeExibida,
+    radio: Option<&str>,
+) -> Resposta {
+    // O perfil textual sintético só representa documentos gerados E recebidos.
+    let mut textos = corpo
+        .split('&')
+        .filter(|par| par.split('=').next() == Some("q"));
+    let _ = textos.next();
+    if textos.next().is_some() {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    let Some(q) = campo_opcional(corpo, "q", "") else {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    };
+    let Some(numero_proprio) = campo_opcional(corpo, "txtNumeroDocumentoPesquisa", "") else {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    };
+    let termo = documentos::campo_formulario_unico(corpo, "txtProtocoloPesquisa");
+    let gerados = documentos::campo_formulario_unico(corpo, "chkSinDocumentosGerados");
+    let recebidos = documentos::campo_formulario_unico(corpo, "chkSinDocumentosRecebidos");
+    if (!q.is_empty() || !numero_proprio.is_empty())
+        && (termo.is_none()
+            || (!q.is_empty() && q.trim().is_empty())
+            || (!numero_proprio.is_empty() && numero_proprio.trim().is_empty())
+            || numero_proprio.chars().any(char::is_control)
+            || q.chars().any(char::is_control)
+            || gerados.as_deref() != Some("S")
+            || recebidos.as_deref() != Some("S")
+            || campo_opcional(corpo, "selOrgaoPesquisa%5B%5D", "").as_deref() != Some("0")
+            || [
+                "hdnIdUnidade",
+                "hdnIdAssunto",
+                "hdnIdAssinante",
+                "hdnIdUsuarioGerador1",
+                "hdnIdUsuarioGerador2",
+                "hdnIdUsuarioGerador3",
+                "selTipoProcedimentoPesquisa",
+                "chkSinConsiderarDocumentos",
+            ]
+            .iter()
+            .any(|nome| campo_opcional(corpo, nome, "").as_deref() != Some("")))
+    {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    }
+    let Some(termo) =
+        termo.filter(|t| !t.trim().is_empty() || !q.is_empty() || !numero_proprio.is_empty())
+    else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    if radio != Some("D") || (gerados.as_deref() != Some("S") && recebidos.as_deref() != Some("S"))
+    {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    let criterios = iesei::pesquisa_documento::Criterios {
+        termo: &termo,
+        q: &q,
+        numero_proprio: &numero_proprio,
+    };
+    // A chave documental não distingue contato, data, série, descrição ou observação.
+    if [
+        "hdnIdContato",
+        "txtContato",
+        "txtDataInicio",
+        "txtDataFim",
+        "selSeriePesquisa",
+        "txtDescricaoPesquisa",
+        "txtObservacaoPesquisa",
+        "txtNomeArvoreDocumentoPesquisa",
+    ]
+    .iter()
+    .any(|nome| campo_opcional(corpo, nome, "").as_deref() != Some(""))
+    {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    }
+    // O POST de navegar() repete o formulário, mudando só hdnInicio.
+    // Sem a página observada, não inferimos uma faixa pelo total.
+    let Some(deslocamento) =
+        campo_opcional(corpo, "hdnInicio", "0").and_then(|s| s.parse::<u64>().ok())
+    else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    responder_coorte_documental(banco, instalacao, cenario, unidade, criterios, deslocamento)
+}
+
+fn responder_coorte_documental(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    unidade: &iesei::observacao::UnidadeExibida,
+    criterios: iesei::pesquisa_documento::Criterios<'_>,
+    deslocamento: u64,
+) -> Resposta {
+    let iesei::pesquisa_documento::Criterios {
+        termo,
+        q,
+        numero_proprio,
+    } = criterios;
+    let Ok(negativo) =
+        iesei::pesquisa_documento::consultar(banco, instalacao, cenario, unidade, criterios)
+    else {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    };
+    let pagina = iesei::pesquisa_documento::consultar_por_inicio(
+        banco,
+        instalacao,
+        cenario,
+        unidade,
+        criterios,
+        deslocamento,
+    );
+    match pagina {
+        Ok(Some(pagina)) => {
+            let tamanho = if pagina.pagina == 1 {
+                pagina.fim
+            } else {
+                let Ok(Some(primeira)) = iesei::pesquisa_documento::consultar_pagina(
+                    banco, instalacao, cenario, unidade, criterios, 1,
+                ) else {
+                    return Resposta::nova(Estado::DadosInsuficientes);
+                };
+                if primeira.inicio != 1 || primeira.total_declarado != pagina.total_declarado {
+                    return Resposta::nova(Estado::DadosInsuficientes);
+                }
+                primeira.fim
+            };
+            match paginas::renderizar(banco, instalacao, cenario, &pagina, tamanho) {
+                Ok(html) => Resposta::html(formulario_de_pesquisa(
+                    unidade.as_str(),
+                    termo,
+                    (q, numero_proprio),
+                    &html,
+                    None,
+                    &[],
+                    ("", ""),
+                )),
+                Err(estado) => Resposta::nova(estado),
+            }
+        }
+        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+        Ok(None) if deslocamento != 0 => Resposta::nova(Estado::DadosInsuficientes),
+        Ok(None) => match negativo {
+            Some(iesei::pesquisa_documento::Resultado::SemResultado) => {
+                Resposta::html(formulario_de_pesquisa(
+                    unidade.as_str(),
+                    termo,
+                    (q, numero_proprio),
+                    "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
+                    None,
+                    &[],
+                    ("", ""),
+                ))
+            }
+            None if q.is_empty() && numero_proprio.is_empty() => {
+                documento_exato(banco, instalacao, cenario, termo)
+            }
+            None => Resposta::nova(Estado::DadosInsuficientes),
+        },
+    }
+}

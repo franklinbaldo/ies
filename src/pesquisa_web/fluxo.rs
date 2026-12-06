@@ -8,7 +8,7 @@ use super::alvo::AlvoDaPesquisa;
 #[cfg(test)]
 use super::alvo::EmProcessos;
 use super::erro_busca::ErroBuscaDeProcesso;
-use super::filtros::FiltrosDaPesquisa;
+use super::filtros::{ContatoResolvido, FiltrosDaPesquisa};
 use super::formulario_pesquisa::{
     ErroPesquisaProtocolo, derivar_pagina_em_filtrada, derivar_pesquisa_em_filtrada, falha_do_envio,
 };
@@ -51,6 +51,8 @@ pub(crate) struct PedidoDeBusca<'a> {
 pub(crate) struct BuscaRealizada<R = RespostaDaPesquisa> {
     pub(crate) unidade: String,
     pub(crate) resposta: R,
+    /// Identidade resolvida pelo AJAX da tela; ausente no fluxo legado.
+    pub(crate) contato_resolvido: Option<(String, String)>,
     pub(crate) requisicoes: u8,
     /// URL de `procedimento_trabalhar` do 302, conferida e nunca seguida
     /// aqui; `processo buscar` a descarta, `processo NUP` a abre.
@@ -209,7 +211,30 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
     let url_da_tela = link_da_pesquisa(instalacao, &controle.url, &controle.html)?;
     // 2. GET da tela de pesquisa pelo link publicado.
     let tela = obter_tela(cookie, &url_da_tela, requisicoes, envio)?;
-    // 3. POST da pesquisa.
+    // Uma consulta adicional, somente para o filtro explícito de interessado.
+    let contato_resolvido = if let Some(pedido_contato) = filtros.contato_pedido {
+        if !matches!(A::EM, super::regras_formulario::PesquisarEm::Processos) {
+            return Err(ErroBuscaDeProcesso::ContatoNaoDeclarado);
+        }
+        Some(super::contato::resolver(
+            envio,
+            instalacao,
+            &servida(&tela)?,
+            cookie,
+            pedido_contato,
+            requisicoes,
+        )?)
+    } else {
+        None
+    };
+    let filtros = FiltrosDaPesquisa {
+        contato: contato_resolvido
+            .as_ref()
+            .map(|(id, rotulo)| ContatoResolvido { id, rotulo })
+            .or(filtros.contato),
+        ..filtros
+    };
+    // POST da pesquisa (a resolução nunca é repetida na paginação).
     let termo = pedido.termo;
     let submissao = derivar_pesquisa_em_filtrada(
         A::EM,
@@ -221,19 +246,27 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
     let (enviada, resultado) = enviar(cookie, envio, requisicoes, submissao)?;
     let interpretado = A::interpretar(enviada, instalacao)?;
     let (resposta, html) = (interpretado.resposta, interpretado.html);
+    if let Some(contato) = filtros.contato {
+        let html = html
+            .as_ref()
+            .ok_or(ErroBuscaDeProcesso::ContatoEcoDivergente)?;
+        super::contato::conferir_eco(html, contato)?;
+    }
     let Some(solicitada) = pedido.pagina else {
         return Ok(BuscaRealizada {
             unidade: unidade.clone(),
             resposta,
+            contato_resolvido,
             requisicoes: requisicoes.total_u8(),
             trabalho: interpretado.trabalho,
         });
     };
     let contagem = A::contagem(&resposta);
-    let Some(pagina) = planejar_pagina_por(contagem, html.as_deref(), solicitada)? else {
+    let Some(pagina) = planejar_pagina_por(contagem, html.as_ref(), solicitada)? else {
         return Ok(BuscaRealizada {
             unidade: unidade.clone(),
             resposta,
+            contato_resolvido,
             requisicoes: requisicoes.total_u8(),
             trabalho: interpretado.trabalho,
         });
@@ -262,13 +295,20 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
                 ErroPaginacaoDaPesquisa::RedirecionamentoAoPaginarAPesquisa,
             ));
         }
-        RespostaDoEnvio::Html(html) => A::ler_pagina(&html, (pagina.esperada, pagina.numero))
-            .map_err(|erro| ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Resposta(erro)))?,
+        RespostaDoEnvio::Html(html) => {
+            if let Some(contato) = filtros.contato {
+                super::contato::conferir_eco(&html, contato)?;
+            }
+            A::ler_pagina(&html, (pagina.esperada, pagina.numero)).map_err(|erro| {
+                ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Resposta(erro))
+            })?
+        }
     };
     conferir_contagem(&pagina, A::contagem(&resposta))?;
     Ok(BuscaRealizada {
         unidade: unidade.clone(),
         resposta,
+        contato_resolvido,
         requisicoes: requisicoes.total_u8(),
         trabalho: None,
     })
@@ -337,3 +377,7 @@ fn enviar<V: EnvioDoControle>(
 #[cfg(test)]
 #[path = "tests_fluxo.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "tests_fluxo_contato.rs"]
+mod tests_contato;

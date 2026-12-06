@@ -54,6 +54,24 @@ Nos[{indice}].html = '';
     )
 }
 
+// ZIP seletivo de PDFs externos; PDF seletivo em árvore apenas de externos.
+fn projetar_links_exportacao(
+    pagina: &mut String,
+    id_processo: &str,
+    inicio: usize,
+    externos: usize,
+    pdf_observado: bool,
+) {
+    let link = if pdf_observado {
+        crate::processo_exportacao::link_pdf(id_processo)
+    } else if inicio == 1 || externos != 0 {
+        crate::processo_exportacao::links_da_barra(id_processo, inicio == 1 && externos != 0)
+    } else {
+        return;
+    };
+    *pagina = pagina.replacen("Nos[0].acoes = '", &format!("Nos[0].acoes = '{link}"), 1);
+}
+
 /// Projeta o que foi efetivamente cadastrado, não o upload temporário.
 /// Quando há snapshot de versões, mantém intactos os nós e seus links.
 pub(crate) fn responder(
@@ -159,6 +177,17 @@ pub(crate) fn responder(
             Err(estado) => return Resposta::nova(estado),
         }
     };
+    if tem_nos {
+        let pdf_observado =
+            crate::processo_exportacao::pdf_integral_oferecido(banco, origem, cenario, id_processo);
+        projetar_links_exportacao(
+            &mut pagina,
+            id_processo,
+            inicio,
+            externos.len(),
+            pdf_observado,
+        );
+    }
     for (deslocamento, documento) in externos.into_iter().enumerate() {
         // Espaço numérico separado: rowids internos e externos são independentes.
         let id = documento.id_publico();

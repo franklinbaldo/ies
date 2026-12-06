@@ -1,27 +1,29 @@
 //! CLI de `ies bloco incluir BLOCO --documento DOC | --processo NUP [--confirmar]`
-//! (#381; contracts/cli/bloco-incluir.md). BDD-381-01/02: prévia e confirmação
-//! causal documental e BDD-381-04: prévia processual sem escrita.
+//! (#381; contracts/cli/bloco-incluir.md). Prévia e confirmação documental,
+//! prévia processual, confirmação idempotente e inclusão exclusivamente sintética.
 //! Erros sobem até o `main` (#695).
 use crate::bloco::TipoBloco;
 use crate::bloco_cli::{Leitura, ler_bloco_por_numero_via};
-use crate::bloco_incluir::{PedidoDaInclusao, PreviaDocumental, prever_documento};
+use crate::bloco_incluir::{
+    DesfechoDaInclusao, PedidoDaInclusao, PreviaDocumental, prever_documento,
+};
 use crate::documento::NumeroDocumento;
-use crate::indice_local::IndiceLocal;
+use crate::indice_local::{self, IndiceLocal};
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, leitura};
 use crate::processo_obter::SessaoDoProcesso;
-use crate::processo_obter::obter_processo;
+use crate::processo_obter::abrir_para_escrever;
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, configuracao};
 use serde_json::json;
 
-/// O que esta fatia ainda não faz: recusado antes de qualquer requisição.
+#[path = "bloco_incluir/processo_sintetico.rs"]
+mod processo_sintetico;
+
 #[derive(Debug, thiserror::Error)]
-#[error("{self:?}")]
-enum AindaNaoImplementado {
-    InclusaoDeProcesso,
-}
+#[error("Informe um documento ou um processo para incluir no bloco")]
+struct AlvoDaInclusaoAusente;
 
 pub(crate) fn executar(
     cli: &Cli,
@@ -31,12 +33,9 @@ pub(crate) fn executar(
     confirmar: bool,
 ) -> anyhow::Result<()> {
     if let Some(nup) = processo {
-        if confirmar {
-            return Err(AindaNaoImplementado::InclusaoDeProcesso.into());
-        }
-        return prever_processo(cli, bloco, nup);
+        return incluir_processo(cli, bloco, nup, confirmar);
     }
-    let documento = documento.ok_or(AindaNaoImplementado::InclusaoDeProcesso)?;
+    let documento = documento.ok_or(AlvoDaInclusaoAusente)?;
     let arquivos = configuracao::arquivos_de_acesso()?;
     let referencias =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
@@ -51,6 +50,7 @@ pub(crate) fn executar(
         origem: referencias.origem(),
         cookie: referencias.cookie(),
     };
+    let indice = IndiceLocal::da_configuracao(&arquivos);
     let previa = prever_documento(
         &sessao,
         &referencias,
@@ -60,18 +60,16 @@ pub(crate) fn executar(
             documento,
             confirmar,
         },
-        &IndiceLocal::da_configuracao(&arquivos),
+        &indice,
         &mut EnvioHttps,
     )?;
-    publicar(cli.json, &previa);
+    publicar(cli.json, &previa, &indice);
     Ok(())
 }
 
-fn publicar(json_mode: bool, previa: &PreviaDocumental) {
+fn publicar(json_mode: bool, previa: &PreviaDocumental, indice: &IndiceLocal) {
     if json_mode {
-        println!(
-            "{}",
-            json!({
+        let mut valor = json!({
                 "bloco": previa.bloco,
                 "tipo_bloco": "assinatura",
                 "alvo": {"documento": previa.documento},
@@ -81,9 +79,13 @@ fn publicar(json_mode: bool, previa: &PreviaDocumental) {
                 "presente_depois": previa.desfecho.presente_depois(),
                 "origem": "web",
                 "requisicoes": previa.requisicoes,
-            })
-        );
-    } else if previa.desfecho.alterado() {
+        });
+        indice_local::anexar_avisos(&mut valor, indice);
+        println!("{valor}");
+        return;
+    }
+    indice_local::avisar_no_texto(indice);
+    if previa.desfecho.alterado() {
         println!(
             "Documento {} incluído e conferido no bloco de assinatura {}. Requisições: {}",
             previa.documento, previa.bloco, previa.requisicoes
@@ -106,18 +108,26 @@ fn publicar(json_mode: bool, previa: &PreviaDocumental) {
     }
 }
 
-/// Causas tipadas de prévia processual, sem novo catálogo de subcódigos.
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
-enum ErroPreviaProcessual {
+enum ErroInclusaoProcessual {
     TipoInadequado,
     PertencimentoNaoComprovado,
     IdentidadeDoProcessoDivergente,
+    UnidadeDaAberturaDivergente,
+    BlocoNaoGerado,
+    #[error("A barra do processo não oferece inclusão em bloco")]
+    AcaoNaoOferecidaNaBarra,
+    #[error("A inclusão de um processo ausente está disponível apenas na bancada sintética")]
+    InclusaoDeProcessoIndisponivel,
 }
 
-/// Primeira fatia do processo: apenas leitura do bloco e abertura do NUP.
-/// A confirmação permanece bloqueada até BDD-381-05.
-fn prever_processo(cli: &Cli, bloco: &str, nup_bruto: &str) -> anyhow::Result<()> {
+fn incluir_processo(
+    cli: &Cli,
+    bloco: &str,
+    nup_bruto: &str,
+    confirmar: bool,
+) -> anyhow::Result<()> {
     let nup = NumeroProcesso::novo(nup_bruto)?;
     let arquivos = configuracao::arquivos_de_acesso()?;
     let referencias =
@@ -134,55 +144,154 @@ fn prever_processo(cli: &Cli, bloco: &str, nup_bruto: &str) -> anyhow::Result<()
         return Err(crate::bloco_cli::FalhaLeitura::HtmlDeBlocosInvalido.into());
     };
     if !matches!(detalhe.tipo, TipoBloco::Interno | TipoBloco::Reuniao) {
-        return Err(ErroPreviaProcessual::TipoInadequado.into());
+        return Err(ErroInclusaoProcessual::TipoInadequado.into());
     }
-    let aberto = obter_processo(
-        &sessao,
-        &leitura(&nup, cli.unidade.as_deref(), false),
-        &IndiceLocal::da_configuracao(&arquivos),
-        &mut rede,
-    )?;
-    if aberto.arvore.processo.nup != nup.as_str() {
-        return Err(ErroPreviaProcessual::IdentidadeDoProcessoDivergente.into());
+    let mut desfecho = desfecho_sem_escrita(&detalhe, &nup, false)?;
+    if desfecho.presente_antes() {
+        desfecho = desfecho_sem_escrita(&detalhe, &nup, confirmar)?;
+    } else if confirmar {
+        if !processo_sintetico::origem_sintetica(referencias.origem()) {
+            return Err(ErroInclusaoProcessual::InclusaoDeProcessoIndisponivel.into());
+        }
+        if detalhe.estado != crate::bloco_estado::EstadoDoBloco::Gerado {
+            return Err(ErroInclusaoProcessual::BlocoNaoGerado.into());
+        }
     }
-    let presente = detalhe
-        .itens
-        .iter()
-        .any(|item| item.processo == nup.as_str());
-    if !presente && detalhe.itens.len() != detalhe.total_declarado {
-        return Err(ErroPreviaProcessual::PertencimentoNaoComprovado.into());
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    if !desfecho.presente_antes() {
+        let (aberto, acoes) = abrir_para_escrever(
+            &sessao,
+            &leitura(
+                &nup,
+                if confirmar {
+                    Some(&lido.unidade)
+                } else {
+                    cli.unidade.as_deref()
+                },
+                confirmar,
+            ),
+            &indice,
+            &mut rede,
+        )?;
+        if aberto.arvore.processo.nup != nup.as_str() {
+            return Err(ErroInclusaoProcessual::IdentidadeDoProcessoDivergente.into());
+        }
+        if !crate::arvore_processo::ler_oferta_de_bloco(&acoes.html_da_arvore)? {
+            return Err(ErroInclusaoProcessual::AcaoNaoOferecidaNaBarra.into());
+        }
+        if confirmar {
+            if aberto.unidade.as_deref() != Some(lido.unidade.as_str()) {
+                return Err(ErroInclusaoProcessual::UnidadeDaAberturaDivergente.into());
+            }
+            processo_sintetico::confirmar(
+                &referencias,
+                &processo_sintetico::Destino {
+                    bloco: &detalhe,
+                    unidade: &lido.unidade,
+                    nup: &nup,
+                },
+                &aberto.arvore.processo.id,
+                &acoes.html_da_arvore,
+                &acoes.cookie,
+                &mut rede,
+            )?;
+            desfecho = DesfechoDaInclusao::Incluido;
+        }
     }
     if cli.json {
+        let mut valor = json!({
+            "bloco": bloco,
+            "tipo_bloco": detalhe.tipo.rotulo(),
+            "alvo": {"processo": nup.as_str()},
+            "confirmado": desfecho.confirmado(),
+            "alterado": desfecho.alterado(),
+            "presente_antes": desfecho.presente_antes(),
+            "presente_depois": desfecho.presente_depois(),
+            "origem": "web",
+            "requisicoes": rede.feitas(),
+        });
+        indice_local::anexar_avisos(&mut valor, &indice);
+        println!("{valor}");
+        return Ok(());
+    }
+    publicar_processo_texto(
+        bloco,
+        &detalhe,
+        &nup,
+        &desfecho,
+        &indice,
+        processo_sintetico::origem_sintetica(referencias.origem()),
+        rede.feitas(),
+    );
+    Ok(())
+}
+
+fn publicar_processo_texto(
+    bloco: &str,
+    detalhe: &crate::bloco_detalhe::BlocoDetalhado,
+    nup: &NumeroProcesso,
+    desfecho: &DesfechoDaInclusao,
+    indice: &IndiceLocal,
+    origem_sintetica: bool,
+    requisicoes: u8,
+) {
+    indice_local::avisar_no_texto(indice);
+    if desfecho.alterado() {
         println!(
-            "{}",
-            json!({
-                "bloco": bloco,
-                "tipo_bloco": detalhe.tipo.rotulo(),
-                "alvo": {"processo": nup.as_str()},
-                "confirmado": false,
-                "alterado": false,
-                "presente_antes": presente,
-                "presente_depois": presente,
-                "origem": "web",
-                "requisicoes": rede.feitas(),
-            })
+            "Processo {} incluído e conferido no bloco {} ({}). Requisições: {}",
+            nup.as_str(),
+            bloco,
+            detalhe.tipo.rotulo(),
+            requisicoes
         );
-    } else if presente {
+    } else if desfecho.presente_antes() {
         println!(
             "Processo {} já está no bloco {} ({}); nenhuma inclusão necessária. Requisições: {}",
             nup.as_str(),
             bloco,
             detalhe.tipo.rotulo(),
-            rede.feitas()
+            requisicoes
         );
     } else {
+        let instrucao =
+            if origem_sintetica && detalhe.estado == crate::bloco_estado::EstadoDoBloco::Gerado {
+                "Na bancada sintética, repita com --confirmar para incluir."
+            } else {
+                "Inclusão efetiva indisponível nesta origem ou estado do bloco."
+            };
         println!(
-            "Prévia: processo {} ausente do bloco {} ({}). Para incluir, repita com --confirmar quando a confirmação estiver disponível. Requisições: {}",
+            "Prévia: processo {} ausente do bloco {} ({}). {instrucao} Requisições: {}",
             nup.as_str(),
             bloco,
             detalhe.tipo.rotulo(),
-            rede.feitas()
+            requisicoes
         );
     }
-    Ok(())
 }
+
+fn desfecho_sem_escrita(
+    detalhe: &crate::bloco_detalhe::BlocoDetalhado,
+    nup: &NumeroProcesso,
+    confirmar: bool,
+) -> Result<DesfechoDaInclusao, ErroInclusaoProcessual> {
+    if detalhe
+        .itens
+        .iter()
+        .any(|item| item.processo == nup.as_str())
+    {
+        return Ok(DesfechoDaInclusao::JaEstava {
+            confirmacao_pedida: confirmar,
+        });
+    }
+    if detalhe.itens.len() != detalhe.total_declarado {
+        return Err(ErroInclusaoProcessual::PertencimentoNaoComprovado);
+    }
+    if confirmar {
+        return Err(ErroInclusaoProcessual::InclusaoDeProcessoIndisponivel);
+    }
+    Ok(DesfechoDaInclusao::Previa)
+}
+
+#[cfg(test)]
+#[path = "bloco_incluir/acervo_processo.rs"]
+mod acervo_processo;

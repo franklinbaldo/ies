@@ -6,8 +6,7 @@ use crate::processo_comentarios::{
     ComentarioLido, ErroComentarios, ErroLinkDosComentarios, TelaDosComentarios,
     VisaoDosComentarios,
 };
-use crate::processo_concluir::escrita::CookieIlegivel;
-use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, ler_cookie, obter_tela};
+use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever,
 };
@@ -27,12 +26,29 @@ pub(crate) struct Resultado {
 pub(crate) enum ErroProcessoComentarios {
     Abertura(#[from] ErroProcessoObter),
     Barra(#[from] ErroLinkDosComentarios),
-    Cookie(#[from] CookieIlegivel),
     Transporte(#[from] FalhaTransporte),
     Leitura(#[from] ErroComentarios),
     ComentariosNaoOferecidos,
     RedirecionamentoNaoComprovado,
     SessaoEncerrada(#[source] crate::erro_publico::SessaoEncerrada),
+}
+
+fn endereco_do_cadastro_vazio(
+    instalacao: &crate::instalacao::Instalacao,
+    localizacao: Option<&str>,
+    lista: &str,
+    id: &str,
+) -> Result<String, ErroProcessoComentarios> {
+    let consulta = localizacao
+        .and_then(|loc| crate::formulario_web::consulta_do_controlador(loc, lista))
+        .ok_or(ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
+    crate::arvore_processo::conferir_endereco_relativo(
+        instalacao,
+        &format!("controlador.php?{consulta}"),
+        crate::acao_do_sei::AcaoDoSei::ComentarioCadastrar,
+        id,
+    )
+    .map_err(|_| ErroProcessoComentarios::RedirecionamentoNaoComprovado)
 }
 
 /// Exige uma lista completa, sem supor lista vazia quando a URL está ausente.
@@ -46,32 +62,96 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<Resultado, ErroProcessoComentarios> {
+    let instalacao = crate::instalacao::Instalacao::interpretar(sessao.origem).ok_or(
+        ErroProcessoComentarios::Transporte(FalhaTransporte::OrigemNaoAutorizada),
+    )?;
     let mut rede = Contador::novo(envio);
     let (aberto, acoes) =
         abrir_para_escrever(sessao, &leitura(nup, unidade, false), indice, &mut rede)?;
     let endereco = acoes
         .comentarios?
         .ok_or(ErroProcessoComentarios::ComentariosNaoOferecidos)?;
-    let cookie = ler_cookie(sessao)?;
-    let (html, _) =
-        obter_tela(&mut rede, &cookie, endereco.as_str()).map_err(|falha| match falha {
-            FalhaDaTela::Transporte(erro) => ErroProcessoComentarios::Transporte(erro),
-            FalhaDaTela::Redirecionada => ErroProcessoComentarios::RedirecionamentoNaoComprovado,
-            FalhaDaTela::SessaoEncerrada(crate::erro_publico::SessaoEncerrada) => {
-                ErroProcessoComentarios::SessaoEncerrada(crate::erro_publico::SessaoEncerrada)
-            }
-        })?;
-    // O cadastro vazio não pode ser confundido com uma lista completa:
-    // a transição 302/lista vazia receberá tratamento próprio em outra fatia.
+    let cookie = acoes.cookie.clone();
+    let id = aberto.arvore.processo.id;
+    let resposta = rede.get_sem_seguir(endereco.as_str(), &cookie)?;
+    if resposta.resposta.status_code == 302 {
+        let cadastro_url = endereco_do_cadastro_vazio(
+            &instalacao,
+            resposta.localizacao.as_deref(),
+            endereco.as_str(),
+            &id,
+        )?;
+        let (cadastro, _) =
+            obter_tela(&mut rede, &cookie, &cadastro_url).map_err(|falha| match falha {
+                FalhaDaTela::Transporte(erro) => ErroProcessoComentarios::Transporte(erro),
+                FalhaDaTela::Redirecionada => {
+                    ErroProcessoComentarios::RedirecionamentoNaoComprovado
+                }
+                FalhaDaTela::SessaoEncerrada(crate::erro_publico::SessaoEncerrada) => {
+                    ErroProcessoComentarios::SessaoEncerrada(crate::erro_publico::SessaoEncerrada)
+                }
+            })?;
+        let TelaDosComentarios::CadastroSemComentarios =
+            crate::processo_comentarios::ler_tela(&cadastro)?
+        else {
+            return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
+        };
+        return Ok(Resultado {
+            numero: nup.as_str().to_owned(),
+            id_procedimento: id,
+            visao: VisaoDosComentarios::Processo,
+            itens: Vec::new(),
+            total_declarado: 0,
+            requisicoes: rede.feitas(),
+        });
+    }
+    let html = crate::transporte::decodificar_resposta(resposta.resposta).map_err(|falha| {
+        if matches!(falha, FalhaTransporte::PaginaDeLoginRecebidaNoControle) {
+            ErroProcessoComentarios::SessaoEncerrada(crate::erro_publico::SessaoEncerrada)
+        } else {
+            ErroProcessoComentarios::Transporte(falha)
+        }
+    })?;
     let TelaDosComentarios::Lista(lista) = crate::processo_comentarios::ler_tela(&html)? else {
         return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
     };
     Ok(Resultado {
         numero: nup.as_str().to_owned(),
-        id_procedimento: aberto.arvore.processo.id,
+        id_procedimento: id,
         visao: lista.visao,
         itens: lista.itens,
         total_declarado: lista.total_declarado,
         requisicoes: rede.feitas(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::endereco_do_cadastro_vazio;
+    use crate::instalacao::Instalacao;
+
+    #[test]
+    fn cadastro_vazio_exige_mesma_origem_acao_e_identidade() {
+        let origem = "https://sei.test/sei";
+        let instalacao = Instalacao::interpretar(origem).unwrap();
+        let lista = format!("{origem}/controlador.php?acao=comentario_listar&id_procedimento=10");
+        let hash = "a".repeat(64);
+        let valido = format!(
+            "controlador.php?acao=comentario_cadastrar&id_procedimento=10&infra_hash={hash}"
+        );
+        assert_eq!(
+            endereco_do_cadastro_vazio(&instalacao, Some(&valido), &lista, "10").unwrap(),
+            format!("{origem}/{valido}")
+        );
+        for invalido in [
+            format!("https://outro.test/sei/{valido}"),
+            valido.replace("comentario_cadastrar", "comentario_listar"),
+            valido.replace("id_procedimento=10", "id_procedimento=11"),
+        ] {
+            assert!(
+                endereco_do_cadastro_vazio(&instalacao, Some(&invalido), &lista, "10").is_err()
+            );
+        }
+        assert!(endereco_do_cadastro_vazio(&instalacao, None, &lista, "10").is_err());
+    }
 }

@@ -3,12 +3,13 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::conferir_endereco_relativo;
 use crate::arvore_processo::endereco::EnderecoRecusado;
+use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::consulta_do_controlador::menciona_acao;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, ErroSubmissaoFormulario,
     EstadoDoProcesso, OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
-    consulta_do_controlador, decodificar_atributo, derivar_submissao, enviar_submissao_via,
+    consulta_do_controlador, derivar_submissao, enviar_submissao_via,
 };
-use crate::html_atributos::atributos;
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::processo::NumeroProcesso;
@@ -16,9 +17,7 @@ use crate::processo_comentar::{FalhaDaConferencia, conferir_efeito};
 use crate::processo_comentarios::{
     ErroComentarios, ErroLinkDosComentarios, TelaDosComentarios, ler_tela,
 };
-use crate::processo_concluir::escrita::{
-    Contador, CookieIlegivel, FalhaDaTela, leitura, ler_cookie, obter_tela,
-};
+use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever,
 };
@@ -60,14 +59,9 @@ pub(crate) enum ErroComentar {
     Abertura(#[from] ErroProcessoObter),
     Barra(#[from] ErroLinkDosComentarios),
     LinkDaListaNaoPublicado,
-    Cookie(#[from] CookieIlegivel),
     TelaDaLista(#[source] FalhaDaTela),
     ListaIlegivel(#[source] ErroComentarios),
     ListaForaDaForma,
-    /// O tokenizador HTML recusou a lista de comentários.
-    ListaHtmlNaoInterpretada(#[source] tl::ParseError),
-    /// O tokenizador de atributos recusou o `href` de um link da lista.
-    AtributoDaLinkIlegivel(#[source] crate::html_atributos::ErroAtributoHtml),
     /// Zero ou mais de um link `comentario_cadastrar` na lista.
     LinkDoCadastroNaoUnico,
     LinkDoCadastroRecusado(EnderecoRecusado),
@@ -108,28 +102,44 @@ pub(crate) struct Previa {
     pub(crate) confirmado: bool,
 }
 
-/// Encontra exatamente um link de Novo Comentário publicado no HTML da lista.
+/// Verdadeiro se a URL é a ação `comentario_cadastrar` (campo exato da consulta).
+fn e_link_do_cadastro(url: &str) -> bool {
+    menciona_acao(url, AcaoDoSei::ComentarioCadastrar)
+}
+
+/// O `onclick` que o SEI publica no botão Novo: exatamente `location.href='<url>'`.
+fn url_do_botao_de_cadastro(onclick: &str) -> Option<&str> {
+    let url = onclick
+        .strip_prefix("location.href='")?
+        .strip_suffix('\'')?;
+    e_link_do_cadastro(url).then_some(url)
+}
+
+/// Encontra exatamente um link de Novo Comentário publicado no HTML da lista,
+/// seja `<a href>` seja `<button onclick="location.href='…'">`.
 /// A URL é conferida pela política canônica do controlador e pela identidade.
-fn link_do_cadastro(instalacao: &Instalacao, html: &str, id: &str) -> Result<String, ErroComentar> {
-    let fora = || ErroComentar::ListaForaDaForma;
-    let dom = tl::parse(html, tl::ParserOptions::default())
-        .map_err(ErroComentar::ListaHtmlNaoInterpretada)?;
+fn link_do_cadastro(
+    instalacao: &Instalacao,
+    html: &crate::tela_html::HtmlServido,
+    id: &str,
+) -> Result<String, ErroComentar> {
+    let dom = crate::tela_html::arvore(html);
     let mut links = Vec::new();
-    for no in dom.query_selector("a").into_iter().flatten() {
-        let tag = no
-            .get(dom.parser())
-            .and_then(tl::Node::as_tag)
-            .ok_or_else(fora)?;
-        let href = atributos(tag)
-            .and_then(|a| a.valor("href"))
-            .map_err(ErroComentar::AtributoDaLinkIlegivel)?;
+    for no in dom.elementos("a") {
+        let href = no.atributo("href");
         if let Some(href) = href {
-            let href = decodificar_atributo(href).ok_or_else(fora)?;
-            if href
-                .split(['?', '&'])
-                .any(|campo| campo == "acao=comentario_cadastrar")
-            {
+            let href = href.to_owned();
+            if e_link_do_cadastro(&href) {
                 links.push(href);
+            }
+        }
+    }
+    for no in dom.elementos("button") {
+        let onclick = no.atributo("onclick");
+        if let Some(onclick) = onclick {
+            let onclick = onclick.to_owned();
+            if let Some(url) = url_do_botao_de_cadastro(&onclick) {
+                links.push(url.to_owned());
             }
         }
     }
@@ -141,24 +151,30 @@ fn link_do_cadastro(instalacao: &Instalacao, html: &str, id: &str) -> Result<Str
 }
 
 /// Confere a identidade do aceite sem seguir o redirecionamento.
-fn id_do_aceite<'a>(local: &'a str, url_post: &str, id_processo: &str) -> Option<&'a str> {
-    let consulta = consulta_do_controlador(local, url_post)?;
-    let mut acao = None;
-    let mut id = None;
-    let mut processo = None;
-    for campo in consulta.split('&') {
-        let (nome, valor) = campo.split_once('=')?;
-        match nome {
-            "acao" if acao.replace(valor).is_some() => return None,
-            "id_comentario" if id.replace(valor).is_some() => return None,
-            "id_procedimento" if processo.replace(valor).is_some() => return None,
-            _ => {}
-        }
-    }
-    (acao.and_then(AcaoDoSei::ler) == Some(AcaoDoSei::ComentarioListar)
-        && processo.is_none_or(|processo| processo == id_processo))
-    .then_some(id?)
-    .filter(|valor| !valor.is_empty() && valor.bytes().all(|b| b.is_ascii_digit()))
+pub(crate) fn id_do_aceite<'a>(
+    local: &'a str,
+    url_post: &str,
+    id_processo: &str,
+) -> Option<&'a str> {
+    let Ok(consulta) = ConsultaDoControlador::ler(consulta_do_controlador(local, url_post)?) else {
+        return None;
+    };
+    // `id_procedimento` é opcional, mas repetido nunca casa.
+    let processo_confere = match consulta
+        .valores("id_procedimento")
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [] => true,
+        [processo] => *processo == id_processo,
+        _ => false,
+    };
+    let Ok(id) = consulta.unico("id_comentario") else {
+        return None;
+    };
+    (consulta.acao() == Ok(AcaoDoSei::ComentarioListar.como_na_url()) && processo_confere)
+        .then_some(id)
+        .filter(|valor| !valor.is_empty() && valor.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// Uma tentativa de POST e uma releitura da lista; jamais reenvia a escrita.
@@ -236,14 +252,40 @@ pub(crate) fn prever<V: EnvioDoProcesso>(
     let link = acoes
         .comentarios?
         .ok_or(ErroComentar::LinkDaListaNaoPublicado)?;
-    let cookie = ler_cookie(sessao)?;
-    let (html, _) =
-        obter_tela(&mut rede, &cookie, link.as_str()).map_err(ErroComentar::TelaDaLista)?;
-    let TelaDosComentarios::Lista(_) = ler_tela(&html).map_err(ErroComentar::ListaIlegivel)? else {
-        return Err(ErroComentar::ListaForaDaForma);
-    };
     let id = &aberto.arvore.processo.id;
-    let url = link_do_cadastro(&instalacao, &html, id)?;
+    let cookie = acoes.cookie.clone();
+    let resposta_lista = rede
+        .get_sem_seguir(link.as_str(), &cookie)
+        .map_err(|t| ErroComentar::TelaDaLista(FalhaDaTela::Transporte(t)))?;
+    let url = if resposta_lista.resposta.status_code == 302 {
+        let consulta = resposta_lista
+            .localizacao
+            .as_deref()
+            .and_then(|loc| consulta_do_controlador(loc, link.as_str()))
+            .ok_or(ErroComentar::TelaDaLista(FalhaDaTela::Redirecionada))?;
+        conferir_endereco_relativo(
+            &instalacao,
+            &format!("controlador.php?{consulta}"),
+            AcaoDoSei::ComentarioCadastrar,
+            id,
+        )
+        .map_err(ErroComentar::LinkDoCadastroRecusado)?
+    } else {
+        let html = match crate::transporte::decodificar_resposta(resposta_lista.resposta) {
+            Ok(html) => html,
+            Err(crate::transporte::FalhaTransporte::PaginaDeLoginRecebidaNoControle) => {
+                return Err(ErroComentar::TelaDaLista(FalhaDaTela::SessaoEncerrada(
+                    crate::erro_publico::SessaoEncerrada,
+                )));
+            }
+            Err(falha) => return Err(ErroComentar::TelaDaLista(FalhaDaTela::Transporte(falha))),
+        };
+        let TelaDosComentarios::Lista(_) = ler_tela(&html).map_err(ErroComentar::ListaIlegivel)?
+        else {
+            return Err(ErroComentar::ListaForaDaForma);
+        };
+        link_do_cadastro(&instalacao, &html, id)?
+    };
     let (cadastro, mime) =
         obter_tela(&mut rede, &cookie, &url).map_err(ErroComentar::TelaDoCadastro)?;
     let TelaDosComentarios::CadastroSemComentarios =
@@ -264,7 +306,7 @@ pub(crate) fn prever<V: EnvioDoProcesso>(
         &COMENTAR,
         &instalacao,
         &tela,
-        aberto.unidade.as_deref().unwrap_or(""),
+        aberto.unidade.as_deref(),
         &[("txaDescricao", texto)],
     )
     .map_err(ErroComentar::Formulario)?;
@@ -293,3 +335,8 @@ pub(crate) fn prever<V: EnvioDoProcesso>(
         confirmado: confirmar_escrita,
     })
 }
+
+#[cfg(test)]
+mod acervo;
+#[cfg(test)]
+mod tests;

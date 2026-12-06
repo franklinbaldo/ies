@@ -44,14 +44,14 @@ impl ErroPaginaWeb {
 /// do Controle lida é colhida no índice local, sem requisição a mais.
 pub(super) fn obter(
     arquivos: &ArquivosDeAcesso,
+    indice: &IndiceLocal,
     unidade: Option<&str>,
     categoria: Categoria,
     pagina: Option<usize>,
-) -> Result<String, ErroPaginaWeb> {
-    let indice = IndiceLocal::da_configuracao(arquivos);
+) -> Result<crate::tela_html::HtmlServido, ErroPaginaWeb> {
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let colheita = Colheita::das_referencias(&indice, &sessao);
+    let colheita = Colheita::das_referencias(indice, &sessao);
     let tela = ler_tela_do_controle(&sessao)?;
     colheita.colher(&tela.html, Some(&tela.mime));
     let detalhada = crate::controle_contexto::contexto_da_pagina(&tela.html)
@@ -89,7 +89,7 @@ fn obter_da_tela(
     categoria: Categoria,
     numero: usize,
     colheita: &Colheita<'_>,
-) -> Result<String, ErroPaginaWeb> {
+) -> Result<crate::tela_html::HtmlServido, ErroPaginaWeb> {
     // A tela de origem passa pelas mesmas recusas da leitura sem opção.
     let leitura = paginas::juntar(std::slice::from_ref(&tela.html), unidade)?;
     let unidade_da_tela = leitura.unidade.ok_or(ErroPaginaWeb::Caixa(

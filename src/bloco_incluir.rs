@@ -8,19 +8,17 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{ErroBlocoNaBarra, ler_bloco_escolher_da_barra};
 use crate::bloco::TipoBloco;
 use crate::bloco_cli::{FalhaLeitura, Leitura, ler_tipado_via};
+use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::documento::NumeroDocumento;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
     OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida, consulta_do_controlador,
-    decodificar_atributo, derivar_submissao, enviar_submissao_via,
+    derivar_submissao, enviar_submissao_via,
 };
-use crate::html_atributos::atributos;
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
-use crate::processo_concluir::escrita::{
-    Contador, CookieIlegivel, FalhaDaTela, ler_cookie, obter_tela,
-};
+use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
     DocumentoNaArvoreAberto, EnvioDoProcesso, ErroDocumentoObter, PedidoDoAnexo, PedidoDoDocumento,
     SessaoDoProcesso, abrir_documento_na_arvore,
@@ -98,13 +96,10 @@ impl DesfechoDaInclusao {
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
 pub(crate) enum ErroIncluir {
-    /// O tokenizador de atributos recusou a tag.
-    Atributo(#[source] crate::html_atributos::ErroAtributoHtml),
     Abertura(#[from] ErroDocumentoObter),
     Barra(#[from] ErroBlocoNaBarra),
     /// A barra do documento não oferece "Incluir em Bloco de Assinatura".
     AcaoNaoOferecidaNaBarra,
-    Cookie(#[from] CookieIlegivel),
     Tela(#[from] FalhaDaTela),
     /// `selBloco` não oferece o bloco pedido.
     BlocoNaoOferecido,
@@ -128,33 +123,18 @@ pub(crate) enum ErroIncluir {
     SelecaoDeBlocoAusente,
     SelecoesDeBlocoRepetidas,
     TelaDeEscolherBlocoForaDaFormaObservada,
-    /// O parser de HTML recusou a tela de escolha do bloco.
-    HtmlDaEscolhaRecusadoPeloParser(#[source] tl::ParseError),
-}
-
-fn atributo(tag: &tl::HTMLTag<'_>, nome: &'static str) -> Result<Option<String>, ErroIncluir> {
-    let fora = || ErroIncluir::TelaDeEscolherBlocoForaDaFormaObservada;
-    let lidos = atributos(tag).map_err(ErroIncluir::Atributo)?;
-    match lidos.valor(nome).map_err(ErroIncluir::Atributo)? {
-        Some(bruto) => decodificar_atributo(bruto).map(Some).ok_or_else(fora),
-        None => Ok(None),
-    }
 }
 
 /// Lê o `frmBlocoEscolher`: um formulário, um `selBloco`.
-pub(crate) fn ler_tela_de_escolha(html: &str) -> Result<TelaDeEscolha, ErroIncluir> {
+pub(crate) fn ler_tela_de_escolha(
+    html: &crate::tela_html::HtmlServido,
+) -> Result<TelaDeEscolha, ErroIncluir> {
     let fora = || ErroIncluir::TelaDeEscolherBlocoForaDaFormaObservada;
-    let dom = tl::parse(html, tl::ParserOptions::default())
-        .map_err(ErroIncluir::HtmlDaEscolhaRecusadoPeloParser)?;
-    let parser = dom.parser();
-    let tags = |seletor: &str| -> Vec<&tl::HTMLTag<'_>> {
-        dom.query_selector(seletor)
-            .into_iter()
-            .flatten()
-            .filter_map(|n| n.get(parser).and_then(tl::Node::as_tag))
-            .collect()
+    let dom = crate::tela_html::arvore(html);
+    let com_id = |nome: &str, id: &'static str| -> Vec<crate::tela_html::Elemento<'_>> {
+        dom.com_id(id).filter(|e| e.nome() == nome).collect()
     };
-    let formularios = tags("form#frmBlocoEscolher");
+    let formularios = com_id("form", "frmBlocoEscolher");
     match formularios.len() {
         0 => return Err(ErroIncluir::FormularioDeEscolherBlocoAusente),
         1 => {}
@@ -162,18 +142,18 @@ pub(crate) fn ler_tela_de_escolha(html: &str) -> Result<TelaDeEscolha, ErroInclu
             return Err(ErroIncluir::FormulariosDeEscolherBlocoRepetidos);
         }
     }
-    let selecoes = tags("select#selBloco");
+    let selecoes = com_id("select", "selBloco");
     let selecao = match selecoes.as_slice() {
         [] => return Err(ErroIncluir::SelecaoDeBlocoAusente),
         [selecao] => *selecao,
         _ => return Err(ErroIncluir::SelecoesDeBlocoRepetidas),
     };
     let mut blocos = Vec::new();
-    for filho in selecao.children().all(parser) {
-        let Some(opcao) = filho.as_tag().filter(|t| t.name() == "option") else {
-            continue;
-        };
-        let valor = atributo(opcao, "value")?.ok_or_else(fora)?;
+    for opcao in selecao.elementos("option") {
+        let valor = opcao
+            .atributo("value")
+            .map(str::to_owned)
+            .ok_or_else(fora)?;
         if valor == "null" {
             continue;
         }
@@ -183,8 +163,8 @@ pub(crate) fn ler_tela_de_escolha(html: &str) -> Result<TelaDeEscolha, ErroInclu
         blocos.push(valor);
     }
     let mut documentos: Vec<DocumentoOferecido> = Vec::new();
-    for caixa in tags("input") {
-        let Some(nome) = atributo(caixa, "name")? else {
+    for caixa in dom.elementos("input") {
+        let Some(nome) = caixa.atributo("name") else {
             continue;
         };
         let Some(indice) = nome.strip_prefix("chkDocumentosItem") else {
@@ -192,13 +172,19 @@ pub(crate) fn ler_tela_de_escolha(html: &str) -> Result<TelaDeEscolha, ErroInclu
         };
         if indice.is_empty()
             || !indice.bytes().all(|b| b.is_ascii_digit())
-            || atributo(caixa, "id")?.as_deref() != Some(nome.as_str())
-            || atributo(caixa, "type")?.as_deref() != Some("checkbox")
+            || caixa.atributo("id") != Some(nome)
+            || caixa.atributo("type") != Some("checkbox")
         {
             return Err(fora());
         }
-        let id = atributo(caixa, "value")?.ok_or_else(fora)?;
-        let numero = atributo(caixa, "title")?.ok_or_else(fora)?;
+        let id = caixa
+            .atributo("value")
+            .map(str::to_owned)
+            .ok_or_else(fora)?;
+        let numero = caixa
+            .atributo("title")
+            .map(str::to_owned)
+            .ok_or_else(fora)?;
         if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) || numero.is_empty() {
             return Err(fora());
         }
@@ -208,7 +194,11 @@ pub(crate) fn ler_tela_de_escolha(html: &str) -> Result<TelaDeEscolha, ErroInclu
         {
             return Err(ErroIncluir::CaixasDeDocumentosAmbiguas);
         }
-        documentos.push(DocumentoOferecido { nome, id, numero });
+        documentos.push(DocumentoOferecido {
+            nome: nome.to_owned(),
+            id,
+            numero,
+        });
     }
     Ok(TelaDeEscolha { blocos, documentos })
 }
@@ -285,7 +275,7 @@ pub(crate) fn prever_documento<V: EnvioDoProcesso>(
         &aberto.processo.id,
     )?
     .ok_or(ErroIncluir::AcaoNaoOferecidaNaBarra)?;
-    let cookie = ler_cookie(sessao)?;
+    let cookie = aberto.cookie.clone();
     let (html, mime) = obter_tela(&mut rede, &cookie, link.as_str())?;
     let tela = ler_tela_de_escolha(&html)?;
     let caixa = caixa_do_documento(&tela, bloco, &aberto)?;
@@ -339,7 +329,7 @@ fn caixa_do_documento<'t>(
 /// A tela fresca da oferta de inclusão, sem persistir HTML assinado.
 struct TelaDaInclusao<'a> {
     url: &'a str,
-    html: &'a str,
+    html: &'a crate::tela_html::HtmlServido,
     mime: &'a str,
     nome_da_caixa: &'a str,
 }
@@ -367,7 +357,7 @@ fn confirmar_documento<V: EnvioDoProcesso>(
         &INCLUIR_DOCUMENTO,
         &instalacao,
         &servida,
-        "",
+        None,
         &[
             ("selBloco", bloco),
             (tela.nome_da_caixa, &aberto.id_documento),
@@ -424,7 +414,7 @@ const INCLUIR_DOCUMENTO: OperacaoDeFormulario = OperacaoDeFormulario {
 
 /// O 302 é apenas aceitação causal da inclusão quando vinculado à mesma
 /// identidade e à ação publicada, sem seguir redirecionamento.
-fn redirecionamento_da_inclusao(
+pub(crate) fn redirecionamento_da_inclusao(
     location: Option<&str>,
     url_do_envio: &str,
     id_procedimento: &str,
@@ -433,19 +423,16 @@ fn redirecionamento_da_inclusao(
     let Some(consulta) = location.and_then(|loc| consulta_do_controlador(loc, url_do_envio)) else {
         return false;
     };
-    let valores = |campo: &str| -> Vec<&str> {
-        consulta
-            .split('&')
-            .filter_map(|item| item.split_once('='))
-            .filter(|(nome, _)| *nome == campo)
-            .map(|(_, valor)| valor)
-            .collect()
-    };
-    valores("acao") == [AcaoDoSei::BlocoEscolher.como_na_url()]
-        && valores("id_procedimento") == [id_procedimento]
-        && valores("id_documento") == [id_documento]
+    ConsultaDoControlador::ler(consulta).is_ok_and(|consulta| {
+        consulta.acao() == Ok(AcaoDoSei::BlocoEscolher.como_na_url())
+            && consulta.unico("id_procedimento") == Ok(id_procedimento)
+            && consulta.unico("id_documento") == Ok(id_documento)
+    })
 }
 
 #[cfg(test)]
 #[path = "bloco_incluir/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod acervo;

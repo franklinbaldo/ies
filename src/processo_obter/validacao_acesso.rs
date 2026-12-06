@@ -90,8 +90,8 @@ pub(super) fn validar<V: EnvioDoProcesso>(
         ));
     };
     let url = link_oferecido(contexto, id, tela_do_trabalho)?;
-    let credenciais =
-        Credenciais::ler(&PathBuf::from(caminho)).map_err(ErroValidacaoAcesso::from)?;
+    let credenciais = Credenciais::ler(&PathBuf::from(caminho), &contexto.instalacao)
+        .map_err(ErroValidacaoAcesso::from)?;
     let (html, codificacao) = match rede.get(&url)? {
         Lida::Html { html, mime } => {
             let codificacao = crate::pagina_do_controle::codificacao_da_tela(&mime)
@@ -112,7 +112,7 @@ pub(super) fn validar<V: EnvioDoProcesso>(
         &OPERACAO,
         &contexto.instalacao,
         &tela,
-        contexto.unidade_pedida.unwrap_or(""),
+        contexto.unidade_pedida,
         &[("txtSenha", credenciais.senha())],
     )
     .map_err(ErroValidacaoAcesso::from)?;
@@ -134,7 +134,7 @@ pub(super) fn abrir_trabalho<V: EnvioDoProcesso>(
     contexto: &Contexto<'_>,
     trabalho: &str,
     id: &str,
-    (html, mime): (&str, &str),
+    (html, mime): (&crate::tela_html::HtmlServido, &str),
 ) -> Result<(ArvoreAberta, String), ErroProcessoObter> {
     let tela = match ler_tela_do_processo(&contexto.instalacao, html, id, contexto.unidade_pedida) {
         Ok(tela) => tela,

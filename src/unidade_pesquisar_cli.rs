@@ -17,7 +17,7 @@ pub(crate) enum ErroDasUnidades {
     /// A origem da sessão não identifica uma instalação HTTPS válida.
     OrigemNaoAutorizada,
     /// A URL local do Controle não identifica uma única unidade ativa.
-    UnidadeDaSessaoNaoIdentificada,
+    UnidadeDaSessaoNaoIdentificada(#[source] crate::consulta_do_controlador::ErroIdDaUrl),
     /// `--unidade` não se confere sem consultar a tela do SEI.
     UnidadePedidaNaoVerificavelOffline,
     IndiceLocalDesligado,
@@ -41,8 +41,8 @@ fn escopo_da_sessao(arquivos: &ArquivosDeAcesso) -> Result<(String, String), Err
     let instalacao = Instalacao::interpretar(referencias.origem())
         .ok_or(ErroDasUnidades::OrigemNaoAutorizada)?;
     let unidade = indice_local::unidade_dos_links(referencias.url_do_controle())
-        .ok_or(ErroDasUnidades::UnidadeDaSessaoNaoIdentificada)?;
-    Ok((instalacao.url_base().clone(), unidade))
+        .map_err(ErroDasUnidades::UnidadeDaSessaoNaoIdentificada)?;
+    Ok((instalacao.url_base(), unidade))
 }
 
 /// Falha fechada: em uma consulta offline não se confere o rótulo da
@@ -174,8 +174,10 @@ fn executar(
         valor["origem"] = json!(origem);
         valor["requisicoes"] = json!(requisicoes);
         valor["persistida_no_indice"] = json!(persistida);
+        crate::indice_local::anexar_avisos(&mut valor, &indice);
         println!("{valor}");
     } else {
+        crate::indice_local::avisar_no_texto(&indice);
         println!(
             "Unidades: {} (origem: {}, leitura: {}, requisições: {})",
             lista.total, origem, lista.lida_em, requisicoes

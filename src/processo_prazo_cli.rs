@@ -1,6 +1,7 @@
 //! CLI Web de controle de prazo: leitura, prévia e confirmação local testável.
 //! O binário de distribuição continua recusando escrita antes da rede.
 use crate::acao_do_sei::AcaoDoSei;
+use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, ErroSubmissaoFormulario,
     EstadoDoProcesso, OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
@@ -10,7 +11,7 @@ use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
-use crate::processo_concluir::escrita::{Contador, leitura, ler_cookie, obter_tela};
+use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
 use crate::processo_obter::EnvioDoProcesso;
 use crate::processo_obter::{ProcessoAberto, SessaoDoProcesso, abrir_para_escrever};
 use crate::processo_prazo::{
@@ -20,6 +21,8 @@ use crate::visao_do_controle::{EnvioDoControle as _, EnvioHttps};
 use crate::{Cli, Domain, Processo, ProcessoAcao, processo_concluir_cli};
 use serde_json::json;
 
+#[cfg(test)]
+mod acervo;
 mod exclusao;
 
 /// Recusas e efeito incerto do controle de prazo; nenhuma mensagem paralela.
@@ -77,7 +80,7 @@ pub(crate) fn tentar_prazo(cli: &Cli) -> Option<anyhow::Result<()>> {
     };
     let nup = numero.clone();
     // O clap já conferiu formatos, exclusividade e que --confirmar tem o que gravar.
-    let pedido = match interpretar_pedido(ate.as_deref(), *dias, *excluir) {
+    let pedido = match interpretar_pedido(*ate, *dias, *excluir) {
         Ok(pedido) => pedido,
         Err(erro) => return Some(Err(FalhaDoPrazo::from(erro).into())),
     };
@@ -114,7 +117,7 @@ fn previsualizar(
     let link = acoes
         .prazo?
         .ok_or(FalhaDoPrazo::ControleNaoOferecidoNaBarra)?;
-    let cookie = ler_cookie(sessao)?;
+    let cookie = acoes.cookie.clone();
     let (html, mime) = obter_tela(&mut rede, &cookie, &link)?;
     let tela = ler_tela(&html, &aberto.arvore.processo.id).map_err(FalhaDoPrazo::from)?;
     let tela = if confirmar {
@@ -136,7 +139,15 @@ fn previsualizar(
     } else {
         tela
     };
-    publicar_previa(cli, nup, pedido, &aberto, &tela, rede.feitas(), confirmar);
+    publicar_previa(
+        cli,
+        nup,
+        pedido,
+        (&aberto, indice),
+        &tela,
+        rede.feitas(),
+        confirmar,
+    );
     Ok(())
 }
 
@@ -145,20 +156,20 @@ fn publicar_previa(
     cli: &Cli,
     nup: &NumeroProcesso,
     pedido: &PedidoDePrazo,
-    aberto: &ProcessoAberto,
+    (aberto, indice): (&ProcessoAberto, &IndiceLocal),
     tela: &TelaDoPrazo,
     requisicoes: u8,
     confirmado: bool,
 ) {
     let atual = match &tela.estado {
         EstadoDoPrazo::SemPrazo => json!({"tipo": "sem_prazo"}),
-        EstadoDoPrazo::Data(data) => json!({"tipo": "data", "data": data}),
+        EstadoDoPrazo::Data(data) => json!({"tipo": "data", "data": data.to_string()}),
         EstadoDoPrazo::Dias(dias) => json!({"tipo": "dias", "dias": dias}),
         EstadoDoPrazo::Concluido => json!({"tipo": "concluido"}),
     };
     // `solicitado` só existe para `--ate` e `--dias`; sem valor, a chave sai.
     let solicitado = match pedido {
-        PedidoDePrazo::Ate(data) => Some(json!({"ate": data})),
+        PedidoDePrazo::Ate(data) => Some(json!({"ate": data.to_string()})),
         PedidoDePrazo::Dias(dias) => Some(json!({"dias": dias})),
         PedidoDePrazo::Ler | PedidoDePrazo::Excluir => None,
     };
@@ -185,6 +196,7 @@ fn publicar_previa(
         }
     }
     if cli.json {
+        crate::indice_local::anexar_avisos(&mut resultado, indice);
         println!("{resultado}");
     } else {
         println!("Processo {} — prazo atual: {}", nup.as_str(), atual);
@@ -226,22 +238,12 @@ fn aceite_confirmacao(local: &str, url_post: &str, id: &str) -> bool {
     let Some(consulta) = consulta_do_controlador(local, url_post) else {
         return false;
     };
-    let mut acoes = Vec::new();
-    let mut resultados = Vec::new();
-    let mut processos = Vec::new();
-    for parte in consulta.split('&') {
-        let Some((chave, valor)) = parte.split_once('=') else {
-            return false;
-        };
-        match chave {
-            "acao" => acoes.push(valor),
-            "resultado" => resultados.push(valor),
-            "id_procedimento" => processos.push(valor),
-            _ => {}
-        }
-    }
-    acoes == ["controle_prazo_definir"]
-        && resultados == ["1"]
+    let Ok(consulta) = ConsultaDoControlador::ler(consulta) else {
+        return false;
+    };
+    let processos: Vec<_> = consulta.valores("id_procedimento").collect();
+    consulta.acao() == Ok(AcaoDoSei::ControlePrazoDefinir.como_na_url())
+        && consulta.unico("resultado") == Ok("1")
         && (processos.is_empty() || processos == [id])
 }
 
@@ -264,7 +266,7 @@ fn confirmar_prazo<V: EnvioDoProcesso>(
         .iter()
         .map(|(nome, valor)| (*nome, valor.as_str()))
         .collect();
-    let submissao = derivar_submissao(&DEFINIR_PRAZO, &instalacao, servida, "", &valores)
+    let submissao = derivar_submissao(&DEFINIR_PRAZO, &instalacao, servida, None, &valores)
         .map_err(FalhaDoPrazo::SubmissaoRecusada)?;
     let mut enviou = false;
     let resultado = enviar_submissao_via(submissao, sessao.cookie, |post, c| {
@@ -316,7 +318,7 @@ mod tests {
             Ok(PedidoDePrazo::Excluir)
         );
         assert_eq!(
-            interpretar_pedido(Some("31/02/2027"), None, false),
+            crate::processo_prazo::data_do_prazo("31/02/2027"),
             Err(ErroPrazo::DataInvalida)
         );
     }

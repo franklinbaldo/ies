@@ -1,78 +1,24 @@
 //! Rotas HTTP da simulação; um estado SQLite compartilhado entre capacidades.
 use crate::{
-    Resposta, arvore_compartilhada, controlar, documento_arvore, documento_cancelar,
-    documento_ciencia, documento_versoes, documentos, editor_documento, eh_controlador_sei,
-    nivel_de_detalhe, parametro_unico, pdf_externo, pesquisa_documento, prazo_processo,
-    processo_andamento, processo_anexacao, processo_atribuicao, processo_ciencia, processo_criacao,
-    processo_envio, processo_marcadores, processo_relacionar, processo_sobrestamento,
-    retorno_programado, validacao_acesso,
+    Resposta, controlar, documento_arvore, documento_cancelar, documento_ciencia,
+    documento_versoes, documentos, editor_documento, eh_controlador_sei, nivel_de_detalhe,
+    parametro_unico, pdf_externo, pesquisa_documento, prazo_processo, processo_andamento,
+    processo_anexacao, processo_atribuicao, processo_ciencia, processo_criacao, processo_envio,
+    processo_marcadores, processo_relacionar, processo_sobrestamento, retorno_programado,
+    validacao_acesso,
 };
 use iesei::acesso_sessao::{self, AcessoSessao};
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 
-// Responde a visualização de documentos a partir de um único estado SQLite.
-fn visualizar(
-    metodo: &str,
-    alvo: &str,
-    corpo: &str,
-    banco: &Connection,
-    instalacao: &Instalacao,
-    cenario: &str,
-) -> Resposta {
-    let pdfs = parametro_unico(alvo, "id_procedimento")
-        .map(|id| iesei::pdf_externo::documentos(banco, instalacao, cenario, id))
-        .transpose();
-    match pdfs {
-        Err(_) => Resposta::nova(crate::Estado::DadosInsuficientes),
-        Ok(Some(documentos)) if !documentos.is_empty() => {
-            arvore_compartilhada::responder(metodo, alvo, banco, instalacao, cenario)
-        }
-        Ok(_) => processo_envio::navegacao(metodo, alvo, banco, instalacao, cenario)
-            .unwrap_or_else(|| {
-                if documentos::eh_rota_documentos(alvo)
-                    && let Some(id) = parametro_unico(alvo, "id_procedimento")
-                {
-                    match iesei::documentos_simulados::ler_processo(banco, instalacao, cenario, id)
-                    {
-                        Ok(Some(_)) => {
-                            return documentos::atender(
-                                metodo, alvo, corpo, banco, instalacao, cenario,
-                            );
-                        }
-                        Ok(None) => {}
-                        Err(_) => {
-                            return Resposta::nova(crate::Estado::DadosInsuficientes);
-                        }
-                    }
-                }
-                documento_arvore::responder(metodo, alvo, banco, instalacao, cenario)
-            }),
-    }
-}
-
-/// Resolve o destino obtido por pesquisa sem confundir identidade documental
-/// com a unidade ativa de um processo em tramitação.
-fn trabalhar_protocolo(
-    metodo: &str,
-    alvo: &str,
-    corpo: &str,
-    banco: &Connection,
-    instalacao: &Instalacao,
-    cenario: &str,
-) -> Resposta {
-    processo_envio::navegacao(metodo, alvo, banco, instalacao, cenario).unwrap_or_else(|| {
-        let id = parametro_unico(alvo, "id_protocolo").expect("guard verificou id");
-        match iesei::documentos_simulados::ler_processo(banco, instalacao, cenario, id) {
-            Ok(Some(_)) => documentos::atender(metodo, alvo, corpo, banco, instalacao, cenario),
-            Ok(None) => documento_arvore::responder(metodo, alvo, banco, instalacao, cenario),
-            Err(_) => Resposta::nova(crate::Estado::DadosInsuficientes),
-        }
-    })
-}
+mod navegacao;
+use navegacao::{trabalhar_protocolo, visualizar};
 
 /// Resolve uma única operação a partir do estado da instalação e do cenário.
-#[allow(clippy::too_many_lines)] // Despachante de ações HTTP: cada capacidade permanece em módulo próprio.
+#[expect(
+    clippy::too_many_lines,
+    reason = "Despachante de ações HTTP: cada capacidade permanece em módulo próprio"
+)]
 pub(crate) fn responder(
     metodo: &str,
     alvo: &str,
@@ -82,7 +28,24 @@ pub(crate) fn responder(
     cenario: &str,
 ) -> Resposta {
     // A recusa de sessão sintética vale inclusive antes de um upload.
-    if eh_controlador_sei(alvo) {
+    let ajax_grupo = parametro_unico(alvo, "acao_ajax")
+        == Some("unidade_auto_completar_envio_processo")
+        && matches!(
+            parametro_unico(alvo, "acao_origem"),
+            Some("grupo_unidade_cadastrar" | "grupo_unidade_alterar")
+        );
+    let ajax_contato =
+        parametro_unico(alvo, "acao_ajax") == Some("contato_auto_completar_pesquisa");
+    let ajax_bloco = parametro_unico(alvo, "acao_ajax") == Some("unidade_auto_completar_outras");
+    let ajax_interessado =
+        parametro_unico(alvo, "acao_ajax") == Some("contato_auto_completar_contexto_RI1225");
+    if eh_controlador_sei(alvo)
+        || ajax_bloco
+        || ajax_contato
+        || ajax_grupo
+        || ajax_interessado
+        || parametro_unico(alvo, "acao_ajax") == Some("texto_padrao_auto_completar")
+    {
         match acesso_sessao::consultar(banco, instalacao, cenario) {
             Ok(AcessoSessao::Recusado) => return Resposta::nova(crate::Estado::AcessoNegado),
             Ok(AcessoSessao::Permitido) => {}
@@ -100,6 +63,11 @@ pub(crate) fn responder(
     let Ok(corpo) = std::str::from_utf8(corpo) else {
         return Resposta::nova(crate::Estado::RequisicaoInvalida);
     };
+    if ajax_contato {
+        return pesquisa_documento::contato::autocompletar(
+            metodo, alvo, corpo, banco, instalacao, cenario,
+        );
+    }
     match parametro_unico(alvo, "acao") {
         Some("usuario_validar_acesso") if eh_controlador_sei(alvo) => {
             validacao_acesso::responder(metodo, alvo, corpo, banco, instalacao, cenario)
@@ -107,30 +75,75 @@ pub(crate) fn responder(
         Some("procedimento_enviar" | "anotacao_registrar") if eh_controlador_sei(alvo) => {
             processo_envio::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        None if ajax_interessado => {
+            processo_criacao::autocompletar_interessado(metodo, alvo, corpo, instalacao)
+        }
+        None if ajax_bloco => crate::bloco_destino_sintetico::autocompletar(
+            metodo, alvo, corpo, banco, instalacao, cenario,
+        ),
+        None if ajax_grupo => {
+            crate::grupo_envio::autocompletar(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         None if parametro_unico(alvo, "acao_ajax")
             == Some("unidade_auto_completar_envio_processo") =>
         {
             processo_envio::autocompletar(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        None if parametro_unico(alvo, "acao_ajax") == Some("texto_padrao_auto_completar") => {
+            documentos::autocompletar(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some("procedimento_configurar_detalhe") if eh_controlador_sei(alvo) => {
             nivel_de_detalhe::responder(metodo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_controlar") if eh_controlador_sei(alvo) => {
-            processo_criacao::controle_com_menu(metodo, alvo, banco, instalacao, cenario)
+            let resposta = crate::grupo_envio::acrescentar_menu(
+                processo_criacao::controle_com_menu(metodo, alvo, banco, instalacao, cenario),
+                banco,
+                instalacao,
+                cenario,
+            );
+            crate::marcador_cadastro::acrescentar_menu(resposta, banco, instalacao, cenario)
+        }
+        Some(
+            "marcador_listar" | "marcador_cadastrar" | "marcador_alterar" | "marcador_desativar"
+            | "marcador_reativar" | "marcador_excluir",
+        ) if eh_controlador_sei(alvo) => {
+            crate::marcador_cadastro::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some(
+            "grupo_unidade_listar"
+            | "grupo_unidade_cadastrar"
+            | "grupo_unidade_consultar"
+            | "grupo_unidade_alterar"
+            | "grupo_unidade_excluir"
+            | crate::lupa_unidades::ACAO,
+        ) if eh_controlador_sei(alvo) => {
+            crate::grupo_envio::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_escolher_tipo" | "procedimento_gerar") if eh_controlador_sei(alvo) => {
-            processo_criacao::responder(metodo, alvo, banco, instalacao, cenario)
+            processo_criacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some("procedimento_alterar" | "procedimento_consultar") if eh_controlador_sei(alvo) => {
+            processo_criacao::propriedades(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_consultar_historico" | "procedimento_atualizar_andamento")
             if eh_controlador_sei(alvo) =>
         {
             processo_andamento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        Some("acompanhamento_gerenciar" | "acompanhamento_excluir") if eh_controlador_sei(alvo) => {
+        Some(
+            "acompanhamento_gerenciar" | "acompanhamento_cadastrar" | "acompanhamento_excluir",
+        ) if eh_controlador_sei(alvo) => {
             crate::processo_acompanhar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("comentario_listar" | "comentario_cadastrar") if eh_controlador_sei(alvo) => {
             crate::processo_comentarios::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some("procedimento_concluir") if eh_controlador_sei(alvo) => {
+            crate::processo_barra::concluir(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some("procedimento_reabrir") if eh_controlador_sei(alvo) => {
+            crate::processo_barra::reabrir(metodo, alvo, banco, instalacao, cenario)
         }
         Some("procedimento_anexar") if eh_controlador_sei(alvo) => {
             processo_anexacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
@@ -181,8 +194,34 @@ pub(crate) fn responder(
         {
             crate::blocos::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some(crate::bloco_disponibilizar_sintetico::ACAO) if eh_controlador_sei(alvo) => {
+            crate::bloco_disponibilizar_sintetico::responder(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
+        }
+        Some(crate::blocos::concluir::ACAO) if eh_controlador_sei(alvo) => {
+            crate::blocos::concluir::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some(crate::blocos::devolver::ACAO) if eh_controlador_sei(alvo) => {
+            crate::blocos::devolver::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some("bloco_assinatura_alterar") if eh_controlador_sei(alvo) => {
+            crate::bloco_destino_sintetico::responder(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
+        }
+        Some("bloco_assinatura_cadastrar") if eh_controlador_sei(alvo) => {
+            crate::blocos::cadastro(metodo, corpo, banco, instalacao, cenario)
+        }
         Some("bloco_escolher") if eh_controlador_sei(alvo) => {
             crate::bloco_escolher::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some("bloco_selecionar_processo" | "rel_bloco_protocolo_cadastrar")
+            if eh_controlador_sei(alvo) =>
+        {
+            crate::bloco_detalhe::responder_inclusao_processual(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
         }
         Some("rel_bloco_protocolo_listar") if eh_controlador_sei(alvo) => {
             crate::bloco_detalhe::responder(metodo, alvo, banco, instalacao, cenario)
@@ -203,7 +242,7 @@ pub(crate) fn responder(
             documentos::atender(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("arvore_visualizar") if eh_controlador_sei(alvo) => {
-            processo_sobrestamento::tela(metodo, alvo, banco, instalacao, cenario)
+            let resposta = processo_sobrestamento::tela(metodo, alvo, banco, instalacao, cenario)
                 .or_else(|| processo_ciencia::tela(metodo, alvo, banco, instalacao, cenario))
                 .or_else(|| documento_ciencia::tela(metodo, alvo, banco, instalacao, cenario))
                 .unwrap_or_else(|| {
@@ -214,7 +253,13 @@ pub(crate) fn responder(
                         instalacao,
                         cenario,
                     )
-                })
+                });
+            let resposta = crate::bloco_detalhe::complementar_tela_processual(
+                resposta, metodo, alvo, banco, instalacao, cenario,
+            );
+            crate::processo_barra::complementar_tela(
+                resposta, metodo, alvo, banco, instalacao, cenario,
+            )
         }
         Some("procedimento_trabalhar")
             if eh_controlador_sei(alvo)
@@ -266,8 +311,16 @@ pub(crate) fn responder(
         Some("documento_cancelar") if eh_controlador_sei(alvo) => {
             documento_cancelar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some("procedimento_gerar_zip" | "procedimento_gerar_pdf" | "exibir_arquivo")
+            if eh_controlador_sei(alvo) =>
+        {
+            crate::processo_exportacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some("documento_download_anexo") if eh_controlador_sei(alvo) => {
             pdf_externo::baixar(metodo, alvo, banco, instalacao, cenario)
+        }
+        None if parametro_unico(alvo, "acao_ajax") == Some("documento_verificar_assinatura") => {
+            editor_documento::consulta_assinatura(metodo, alvo, banco, instalacao, cenario)
         }
         Some("documento_editar" | "editor_montar") if eh_controlador_sei(alvo) => {
             editor_documento::responder(metodo, alvo, corpo, banco, instalacao, cenario)

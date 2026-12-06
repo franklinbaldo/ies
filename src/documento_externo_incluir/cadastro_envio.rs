@@ -61,20 +61,39 @@ pub(crate) fn preparar_cadastro_definitivo(
         .plano
         .linha_do_anexo(recibo)
         .map_err(FalhaCadastroEnvio::Anexo)?;
+    derivar_cadastro(instalacao, tela, unidade, &linha, dia).map_err(FalhaCadastroEnvio::Formulario)
+}
+
+/// Confere a tela sem inventar um recibo; valores dependentes do upload
+/// serão derivados novamente do recibo real. Nada é transmitido.
+pub(crate) fn prevalidar_cadastro(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: &str,
+) -> Result<(), ErroSubmissaoFormulario> {
+    derivar_cadastro(instalacao, tela, unidade, "", "").map(|_| ())
+}
+
+fn derivar_cadastro(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: &str,
+    linha: &str,
+    dia: &str,
+) -> Result<SubmissaoDerivada, ErroSubmissaoFormulario> {
     derivar_submissao(
         &CADASTRAR_EXTERNO,
         instalacao,
         tela,
-        unidade,
+        Some(unidade),
         &[
             ("hdnFlagDocumentoCadastro", "2"),
-            ("hdnAnexos", &linha),
+            ("hdnAnexos", linha),
             ("txtDataElaboracao", dia),
             ("rdoFormato", "N"),
             ("rdoNivelAcesso", "0"),
         ],
     )
-    .map_err(FalhaCadastroEnvio::Formulario)
 }
 
 #[cfg(test)]
@@ -121,15 +140,17 @@ mod tests {
         recibo: &ReciboUpload,
     ) -> Result<SubmissaoDerivada, FalhaCadastroEnvio> {
         let instalacao = Instalacao::interpretar(a::ORIGEM).unwrap();
-        let cadastro = observar_cadastro(html, "Anexo", 68).unwrap();
+        let cadastro =
+            observar_cadastro(&crate::tela_html::HtmlServido::de_teste(html), "Anexo", 68).unwrap();
         let url = format!(
             "{}/controlador.php?acao=documento_receber&id_procedimento=10&infra_hash={}",
             a::ORIGEM,
             "a".repeat(64)
         );
+        let html = crate::tela_html::HtmlServido::de_teste(html);
         let tela = TelaServida {
             url: &url,
-            html,
+            html: &html,
             codificacao: CodificacaoDaTela::Iso88591,
         };
         preparar_cadastro_definitivo(&instalacao, &tela, a::UNIDADE, &cadastro, recibo)

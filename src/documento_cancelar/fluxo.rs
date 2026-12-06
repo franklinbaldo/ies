@@ -4,19 +4,18 @@ use super::erro::{ErroCancelar, FalhaDoCancelamento, VerificacaoDoCancelamento a
 use super::ler_link_cancelar;
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{Cancelamento, ProcessoNaArvore};
+use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::documento::NumeroDocumento;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, ErroSubmissaoFormulario,
-    EstadoDoProcesso, OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada,
-    TelaServida, consulta_do_controlador, derivar_submissao, enviar_submissao_via,
-    localizar_formulario,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
+    consulta_do_controlador, derivar_submissao, enviar_submissao_via, localizar_formulario,
 };
-use crate::html_atributos::valor_do_atributo;
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
-use crate::processo_concluir::escrita::{Contador, FalhaDaTela, ler_cookie, obter_tela};
+use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, ErroDocumentoObter, ErroProcessoObter, PedidoDoAnexo, PedidoDoDocumento,
     SessaoDoProcesso, abrir_documento_na_arvore,
@@ -111,7 +110,7 @@ pub(crate) fn cancelar_documento<V: EnvioDoProcesso>(
     )
     .map_err(ErroCancelar::Link)?
     .ok_or(ErroCancelar::CancelamentoNaoOferecido)?;
-    let cookie = ler_cookie(sessao)?;
+    let cookie = aberto.cookie.clone();
     let (html, mime) = obter_tela(&mut rede, &cookie, link.as_str()).map_err(|f| match f {
         FalhaDaTela::Transporte(falha) => ErroCancelar::Tela(falha),
         FalhaDaTela::Redirecionada => ErroCancelar::TelaRedirecionada,
@@ -137,7 +136,7 @@ pub(crate) fn cancelar_documento<V: EnvioDoProcesso>(
         &CANCELAR,
         &instalacao,
         &tela,
-        &unidade,
+        Some(unidade.as_str()),
         &[("txaMotivo", motivo)],
     )
     .map_err(ErroCancelar::Formulario)?;
@@ -213,13 +212,11 @@ pub(super) fn conferir_formulario(
     documento: &str,
 ) -> Result<(), ErroCancelar> {
     use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
-    let dom = tl::parse(tela.html, tl::ParserOptions::default())
-        .map_err(ErroCancelar::HtmlDoFormularioNaoInterpretado)?;
+    let dom = crate::tela_html::arvore(tela.html);
     let form = localizar_formulario(&dom, CANCELAR.formulario).map_err(ErroCancelar::Formulario)?;
-    let action = valor_do_atributo(form, "action")
-        .map_err(|f| ErroCancelar::Formulario(ErroSubmissaoFormulario::AtributoHtml(f)))?
-        .ok_or(ErroCancelar::FormularioDeOutroDocumento)?;
-    let action = crate::formulario_web::decodificar_atributo(&action)
+    let action = form
+        .atributo("action")
+        .map(str::to_owned)
         .ok_or(ErroCancelar::FormularioDeOutroDocumento)?;
     conferir_endereco_relativo_por(
         instalacao,
@@ -238,20 +235,10 @@ pub(super) fn conferir_formulario(
     )
     .map_err(ErroCancelar::EnderecoDoDocumentoRecusado)?;
     let mut motivos = 0;
-    for tag in form
-        .children()
-        .all(dom.parser())
-        .iter()
-        .filter_map(tl::Node::as_tag)
-    {
-        let nome = valor_do_atributo(tag, "name")
-            .map_err(|f| ErroCancelar::Formulario(ErroSubmissaoFormulario::AtributoHtml(f)))?;
-        if nome.as_deref() == Some("txaMotivo") {
-            if tag.name().as_utf8_str() != "textarea"
-                || crate::html_atributos::atributo_presente(tag, "disabled").map_err(|f| {
-                    ErroCancelar::Formulario(ErroSubmissaoFormulario::AtributoHtml(f))
-                })?
-            {
+    for tag in form.descendentes() {
+        let nome = tag.atributo("name");
+        if nome == Some("txaMotivo") {
+            if tag.nome() != "textarea" || tag.presente("disabled") {
                 return Err(ErroCancelar::MotivoNaoPublicadoNaTela);
             }
             motivos += 1;
@@ -265,7 +252,7 @@ pub(super) fn conferir_formulario(
 
 /// O 302 aceito tem a ação, a identidade do processo/documento e o marcador
 /// `atualizar_arvore=1` exatamente uma vez; Location nunca é seguido.
-pub(super) fn localizacao_aceita(
+pub(crate) fn localizacao_aceita(
     localizacao: &str,
     enviado: &str,
     id_proc: &str,
@@ -274,29 +261,13 @@ pub(super) fn localizacao_aceita(
     let Some(consulta) = consulta_do_controlador(localizacao, enviado) else {
         return false;
     };
-    let mut acao = 0;
-    let mut proc = 0;
-    let mut doc = 0;
-    let mut atualizar = 0;
-    for par in consulta.split('&') {
-        let Some((nome, valor)) = par.split_once('=') else {
-            return false;
-        };
-        if crate::transporte::conferir_chave_de_consulta(nome).is_err()
-            || crate::transporte::conferir_valor_de_consulta(valor).is_err()
-        {
-            return false;
-        }
-        match nome {
-            "acao" if AcaoDoSei::ler(valor) == Some(AcaoDoSei::ArvoreVisualizar) => acao += 1,
-            "id_procedimento" if valor == id_proc => proc += 1,
-            "id_documento" if valor == id_doc => doc += 1,
-            "atualizar_arvore" if valor == "1" => atualizar += 1,
-            "acao" | "id_procedimento" | "id_documento" | "atualizar_arvore" => return false,
-            _ => {}
-        }
-    }
-    acao == 1 && proc == 1 && doc == 1 && atualizar == 1
+    let Ok(consulta) = ConsultaDoControlador::ler(consulta) else {
+        return false;
+    };
+    consulta.acao() == Ok(AcaoDoSei::ArvoreVisualizar.como_na_url())
+        && consulta.unico("id_procedimento") == Ok(id_proc)
+        && consulta.unico("id_documento") == Ok(id_doc)
+        && consulta.unico("atualizar_arvore") == Ok("1")
 }
 
 fn enviar<V: EnvioDoProcesso>(

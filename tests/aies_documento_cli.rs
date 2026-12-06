@@ -30,6 +30,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-88-cli";
 const DOC: &str = "0011519";
+const INDISPONIVEL: &[u8] =
+    b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 
 struct Pasta(PathBuf);
 impl Pasta {
@@ -263,6 +265,7 @@ fn executar_com_assinaturas(
         false,
         false,
         assinaturas,
+        None,
     )
 }
 
@@ -281,6 +284,7 @@ fn executar_com_restricao(
         versao_restrita,
         false,
         0,
+        None,
     )
 }
 
@@ -300,9 +304,32 @@ fn executar_com_sessao(
         versao_restrita,
         sessao_bloqueada,
         0,
+        None,
     )
 }
 
+/// O anti-IES atende o pedido `indisponivel` (base zero), mas o proxy
+/// entrega 503 no lugar da resposta: hipótese sintética, não observada.
+fn executar_com_indisponivel(
+    pasta: &Pasta,
+    args: &[&str],
+    requisicoes: usize,
+    indisponivel: usize,
+) -> Output {
+    executar_com_sessao_e_assinaturas(
+        pasta,
+        args,
+        requisicoes,
+        true,
+        false,
+        false,
+        0,
+        Some(indisponivel),
+    )
+}
+
+/// `indisponivel_em`: o pedido (base zero) cuja resposta o proxy troca por 503.
+#[allow(clippy::too_many_arguments)]
 fn executar_com_sessao_e_assinaturas(
     pasta: &Pasta,
     args: &[&str],
@@ -311,6 +338,7 @@ fn executar_com_sessao_e_assinaturas(
     versao_restrita: bool,
     sessao_bloqueada: bool,
     assinaturas: u32,
+    indisponivel_em: Option<usize>,
 ) -> Output {
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -340,7 +368,7 @@ fn executar_com_sessao_e_assinaturas(
     let porta = proxy.local_addr().unwrap().port();
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
-        for _ in 0..requisicoes {
+        for pedido in 0..requisicoes {
             let mut tcp = aceitar(&proxy);
             assert!(cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
@@ -351,6 +379,9 @@ fn executar_com_sessao_e_assinaturas(
             destino.shutdown(Shutdown::Write).unwrap();
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
+            if indisponivel_em == Some(pedido) {
+                resposta = INDISPONIVEL.to_vec();
+            }
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
         }

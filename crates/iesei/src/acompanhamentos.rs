@@ -1,5 +1,5 @@
 //! Acompanhamentos especiais observados por processo e unidade no SQLite de testes.
-//! Hipótese estrutural para BDD-348-01/03; não representa leitura de SEI ao vivo.
+//! Hipótese estrutural (BDD-348-01/03 e inclusão #254); não é leitura de SEI ao vivo.
 use crate::instalacao::Instalacao;
 use rusqlite::{Connection, params};
 
@@ -166,4 +166,109 @@ pub fn retirar(
         params![origem.url_base(), cenario, id, unidade, id_alvo],
     )?;
     Ok(removidos == 1)
+}
+
+/// Grupo publicado no `selGrupoAcompanhamento` do cadastro (hipótese sintética).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GrupoDeAcompanhamento {
+    pub id: String,
+    pub nome: String,
+}
+
+/// Semeia os grupos que o cadastro da unidade oferece.
+///
+/// # Errors
+/// Propaga a falha SQLite, inclusive identidade ou nome repetidos.
+pub fn oferecer_grupos(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+    grupos: &[GrupoDeAcompanhamento],
+) -> Result<(), ErroAcompanhamentos> {
+    for grupo in grupos {
+        banco.execute(
+            "INSERT INTO processo_acompanhamento_grupo
+             (origem, cenario, unidade, id_grupo, nome) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![origem.url_base(), cenario, unidade, grupo.id, grupo.nome],
+        )?;
+    }
+    Ok(())
+}
+
+/// Grupos oferecidos à unidade, na ordem numérica da identidade.
+///
+/// # Errors
+/// Propaga a falha SQLite.
+pub fn grupos(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+) -> Result<Vec<GrupoDeAcompanhamento>, ErroAcompanhamentos> {
+    let mut consulta = banco.prepare(
+        "SELECT id_grupo, nome FROM processo_acompanhamento_grupo
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3
+         ORDER BY CAST(id_grupo AS INTEGER)",
+    )?;
+    let grupos = consulta
+        .query_map(params![origem.url_base(), cenario, unidade], |linha| {
+            Ok(GrupoDeAcompanhamento {
+                id: linha.get(0)?,
+                nome: linha.get(1)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(grupos)
+}
+
+/// Acrescenta uma linha ao fim da fotografia já observada e devolve a
+/// identidade nova, única no cenário.
+///
+/// # Errors
+/// Recusa fotografia ausente e propaga a falha SQLite.
+pub fn incluir(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    id: &str,
+    unidade: &str,
+    grupo: &str,
+    observacao: &str,
+) -> Result<String, ErroAcompanhamentos> {
+    if cenario.is_empty() || unidade.is_empty() || !id_valido(id) {
+        return Err(ErroAcompanhamentos::DadoInvalido);
+    }
+    if ler(banco, origem, cenario, id, unidade)?.is_none() {
+        return Err(ErroAcompanhamentos::ProcessoNaoObservado);
+    }
+    let tx = banco.unchecked_transaction()?;
+    let (posicao, novo): (i64, i64) = tx.query_row(
+        "SELECT
+           COALESCE((SELECT MAX(posicao) + 1 FROM processo_acompanhamento_linha
+                     WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND unidade=?4), 0),
+           COALESCE((SELECT MAX(CAST(id_acompanhamento AS INTEGER))
+                     FROM processo_acompanhamento_linha WHERE origem=?1 AND cenario=?2), 0) + 1",
+        params![origem.url_base(), cenario, id, unidade],
+        |linha| Ok((linha.get(0)?, linha.get(1)?)),
+    )?;
+    let novo = novo.to_string();
+    tx.execute(
+        "INSERT INTO processo_acompanhamento_linha
+         (origem, cenario, id_procedimento, unidade, posicao,
+          id_acompanhamento, grupo, observacao)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            origem.url_base(),
+            cenario,
+            id,
+            unidade,
+            posicao,
+            novo,
+            grupo,
+            observacao
+        ],
+    )?;
+    tx.commit()?;
+    Ok(novo)
 }

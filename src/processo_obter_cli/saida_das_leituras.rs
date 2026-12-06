@@ -7,7 +7,7 @@ use crate::propriedades_processo::PropriedadesLidas;
 use serde_json::{Value, json};
 use std::fmt::Write as _;
 
-/// As propriedades lidas; ids de assunto e de contato não são publicados.
+/// As propriedades lidas; IDs de assunto e de contato omitidos por padrão.
 pub(super) fn json_das_propriedades(lidas: &PropriedadesLidas) -> Value {
     let assuntos: Vec<Value> = lidas
         .assuntos
@@ -17,7 +17,16 @@ pub(super) fn json_das_propriedades(lidas: &PropriedadesLidas) -> Value {
     let mut objeto = serde_json::Map::new();
     objeto.insert("tipo".to_owned(), json!(lidas.tipo));
     objeto.insert("especificacao".to_owned(), json!(lidas.especificacao));
-    objeto.insert("interessados".to_owned(), json!(lidas.interessados));
+    objeto.insert(
+        "interessados".to_owned(),
+        json!(
+            lidas
+                .interessados
+                .iter()
+                .map(|i| &i.nome)
+                .collect::<Vec<_>>()
+        ),
+    );
     objeto.insert("assuntos".to_owned(), Value::Array(assuntos));
     objeto.insert("observacoes".to_owned(), json!(lidas.observacoes));
     objeto.insert(
@@ -31,6 +40,47 @@ pub(super) fn json_das_propriedades(lidas: &PropriedadesLidas) -> Value {
     objeto.insert("data_de_geracao".to_owned(), json!(lidas.data_de_geracao));
     objeto.insert("fonte".to_owned(), json!(lidas.fonte.acao().como_na_url()));
     Value::Object(objeto)
+}
+
+/// Projeção adicional solicitada explicitamente; mantém as listas legadas.
+pub(super) fn inserir_ids_das_propriedades(valor: &mut Value, propriedades: &Propriedades) {
+    let Propriedades::Lidas(lidas) = propriedades else {
+        return;
+    };
+    let Some(objeto) = valor.get_mut("propriedades").and_then(Value::as_object_mut) else {
+        return;
+    };
+    let interessados: Vec<Value> = lidas
+        .interessados
+        .iter()
+        .map(|i| json!({"id": i.id, "nome": i.nome}))
+        .collect();
+    let assuntos: Vec<Value> = lidas
+        .assuntos
+        .iter()
+        .map(|a| json!({"id": a.id, "codigo": a.codigo, "descricao": a.descricao}))
+        .collect();
+    objeto.insert(
+        "interessados_identificados".to_owned(),
+        Value::Array(interessados),
+    );
+    objeto.insert("assuntos_identificados".to_owned(), Value::Array(assuntos));
+}
+
+pub(super) fn humano_dos_ids(propriedades: &Propriedades, texto: &mut String) {
+    let Propriedades::Lidas(lidas) = propriedades else {
+        return;
+    };
+    for i in &lidas.interessados {
+        let _ = write!(texto, "\n- interessado ID {}: {}", i.id, i.nome);
+    }
+    for a in &lidas.assuntos {
+        let _ = write!(
+            texto,
+            "\n- assunto ID {}: {} - {}",
+            a.id, a.codigo, a.descricao
+        );
+    }
 }
 
 /// Os marcadores lidos (sempre lista), o total da legenda e a faixa lida.
@@ -124,7 +174,7 @@ pub(super) fn humano_das_propriedades(propriedades: &Propriedades, texto: &mut S
         let _ = write!(texto, "\n- assunto {} - {}", a.codigo, a.descricao);
     }
     for interessado in &lidas.interessados {
-        let _ = write!(texto, "\n- interessado {interessado}");
+        let _ = write!(texto, "\n- interessado {}", interessado.nome);
     }
     if !lidas.observacoes.is_empty() {
         let _ = write!(texto, "\nObservações: {}", lidas.observacoes);

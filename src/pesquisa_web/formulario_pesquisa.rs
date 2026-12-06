@@ -1,6 +1,6 @@
 //! Formulário `frmPesquisaProtocolo` observado offline nas instalações `unb` e `pen1`
 //! (cassettes `processo-busca-*`, interação GET 1), apenas nomes e estrutura.
-use super::filtros::{ErroFiltro, FiltrosDaPesquisa, derivar_campos};
+use super::filtros::{ErroFiltro, FiltrosDaPesquisa, campos_do_contato, derivar_campos};
 use super::redirecionamento::{
     ErroRedirecionamentoDaPesquisa, UrlDeTrabalho, interpretar_redirecionamento,
 };
@@ -40,6 +40,12 @@ pub(crate) const CAMPOS_USUARIO_DA_PESQUISA: &[&str] = &[
     "chkSinDocumentosRecebidos",
     "selOrgaoPesquisa[]",
     "txtProtocoloPesquisa",
+    "txtNumeroDocumentoPesquisa",
+    "txtDescricaoPesquisa",
+    "txtObservacaoPesquisa",
+    "txtContato",
+    "chkSinInteressado",
+    "q",
     "selTipoProcedimentoPesquisa",
     "selSeriePesquisa",
     "txtDataInicio",
@@ -66,7 +72,7 @@ pub(crate) const PESQUISAR_PROTOCOLO: OperacaoDeFormulario = OperacaoDeFormulari
     formulario: "frmPesquisaProtocolo",
     envio: EnvioDoFormulario::BotaoDeEnvio("sbmPesquisar"),
     campos_ocultos_exigidos: CAMPOS_OCULTOS_DA_PESQUISA,
-    campos_ocultos_reescritos: &[],
+    campos_ocultos_reescritos: &["hdnIdContato"],
     campos_usuario: CAMPOS_USUARIO_DA_PESQUISA,
     resultado: MARCADORES_DA_RESPOSTA,
     unidade: ConferenciaDaUnidade::NaTelaDoFormulario,
@@ -83,8 +89,6 @@ pub(crate) enum ErroPesquisaProtocolo {
     Submissao(#[from] ErroSubmissaoFormulario),
     Redirecionamento(#[from] ErroRedirecionamentoDaPesquisa),
     Resposta(#[from] ErroRespostaDaPesquisa),
-    /// O parser HTML recusou a tela do formulário de pesquisa.
-    HtmlDaTelaDoFormularioNaoInterpretado(#[source] tl::ParseError),
 }
 
 impl ErroPesquisaProtocolo {
@@ -96,8 +100,7 @@ impl ErroPesquisaProtocolo {
             Self::Filtro(_)
             | Self::RegraDoFormulario(_)
             | Self::Redirecionamento(_)
-            | Self::Resposta(_)
-            | Self::HtmlDaTelaDoFormularioNaoInterpretado(_) => false,
+            | Self::Resposta(_) => false,
         }
     }
 }
@@ -227,10 +230,9 @@ fn derivar_com(
     }
     // As recusas de instalação e unidade vêm de `derivar_submissao`, depois
     // destas regras; ler a tela em memória não tem efeito.
-    let dom = tl::parse(tela.html, tl::ParserOptions::default())
-        .map_err(ErroPesquisaProtocolo::HtmlDaTelaDoFormularioNaoInterpretado)?;
+    let dom = crate::tela_html::arvore(tela.html);
     let form = localizar_formulario(&dom, operacao.formulario)?;
-    let regras = ler_regras_da_tela(form, dom.parser(), em)?;
+    let regras = ler_regras_da_tela(form, em)?;
     // O navegador conta `maxlength` em unidades UTF-16; termo maior não
     // seria digitável na tela servida e não sai em POST.
     let maxlength = regras.maxlength_do_termo;
@@ -247,7 +249,18 @@ fn derivar_com(
             .map(|(nome, valor)| (*nome, valor.as_str())),
     );
     campos.push(("txtProtocoloPesquisa", protocolo));
-    let extras = derivar_campos(form, dom.parser(), em == PesquisarEm::Documentos, filtros)?;
+    let mut extras = derivar_campos(form, em == PesquisarEm::Documentos, filtros)?;
+    if let Some(contato) = filtros.contato {
+        if em != PesquisarEm::Processos {
+            return Err(ErroFiltro::CriterioNaoOferecidoPelaTela.into());
+        }
+        let mut campos_contato = campos_do_contato(form, contato, inicio.is_some())?;
+        if inicio.is_some() {
+            // O ID já foi conferido no eco; navegar só reescreve hdnInicio.
+            campos_contato.retain(|(nome, _)| *nome != "hdnIdContato");
+        }
+        extras.extend(campos_contato);
+    }
     campos.extend(extras.iter().map(|(nome, valor)| (*nome, valor.as_str())));
     campos.extend(
         regras
@@ -258,15 +271,21 @@ fn derivar_com(
     if let Some(inicio) = inicio {
         campos.push(("hdnInicio", inicio));
     }
-    derivar_submissao(operacao, instalacao, tela, unidade_solicitada, &campos)
-        .map_err(ErroPesquisaProtocolo::Submissao)
+    derivar_submissao(
+        operacao,
+        instalacao,
+        tela,
+        Some(unidade_solicitada),
+        &campos,
+    )
+    .map_err(ErroPesquisaProtocolo::Submissao)
 }
 
 /// Resposta classificada, o HTML 200 (para a paginação) e, no 302, a URL
 /// de trabalho conferida (só `ies processo NUP` a abre).
 pub(crate) struct EnvioInterpretado<R = RespostaDaPesquisa> {
     pub(crate) resposta: R,
-    pub(crate) html: Option<String>,
+    pub(crate) html: Option<crate::tela_html::HtmlServido>,
     pub(crate) trabalho: Option<UrlDeTrabalho>,
 }
 
@@ -307,6 +326,7 @@ pub(crate) fn falha_do_envio(erro: ErroSubmissaoFormulario) -> ErroPesquisaProto
         }
         outro @ (ErroSubmissaoFormulario::EfeitoDaOperacaoNaoAvaliado
         | ErroSubmissaoFormulario::UnidadeDaTelaDiferenteDaSolicitada
+        | ErroSubmissaoFormulario::UnidadeNaoInformada
         | ErroSubmissaoFormulario::FormulariosComMesmoIdentificadorNaTela
         | ErroSubmissaoFormulario::MetodoDoFormularioDiferenteDePost
         | ErroSubmissaoFormulario::EnctypeDoFormularioNaoUrlencoded
@@ -315,7 +335,7 @@ pub(crate) fn falha_do_envio(erro: ErroSubmissaoFormulario) -> ErroPesquisaProto
         | ErroSubmissaoFormulario::AcaoDoFormularioForaDaInstalacao
         | ErroSubmissaoFormulario::AcaoDoFormularioDiferenteDaOperacao
         | ErroSubmissaoFormulario::AcaoDoFormularioSemInfraHashUnico
-        | ErroSubmissaoFormulario::EntidadeHtmlDesconhecidaNoAtributo { .. }
+        | ErroSubmissaoFormulario::ConsultaDaAcaoIlegivel(_)
         | ErroSubmissaoFormulario::CampoOcultoAusenteNoFormulario { .. }
         | ErroSubmissaoFormulario::CampoOcultoRepetidoNoFormulario { .. }
         | ErroSubmissaoFormulario::HdnAcaoPublicadoSemRegraDaOperacao
@@ -326,15 +346,13 @@ pub(crate) fn falha_do_envio(erro: ErroSubmissaoFormulario) -> ErroPesquisaProto
         | ErroSubmissaoFormulario::ValorNaoRepresentavelNaCodificacao { .. }
         | ErroSubmissaoFormulario::TelaDeLoginRecebidaAposEnvio
         | ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_)
-        | ErroSubmissaoFormulario::AtributoHtml(_)
         | ErroSubmissaoFormulario::Transporte(_)
         | ErroSubmissaoFormulario::AcaoDoFormularioAusente
         | ErroSubmissaoFormulario::BotaoDeEnvioAusenteNoFormulario
         | ErroSubmissaoFormulario::BotoesDeEnvioRepetidosNoFormulario
         | ErroSubmissaoFormulario::FormularioAusenteNaTela
         | ErroSubmissaoFormulario::IdentificacaoDaUnidadeAusenteNaTela
-        | ErroSubmissaoFormulario::IdentificacoesDaUnidadeRepetidasNaTela(_)
-        | ErroSubmissaoFormulario::HtmlDaTelaNaoInterpretado(_)) => {
+        | ErroSubmissaoFormulario::IdentificacoesDaUnidadeRepetidasNaTela(_)) => {
             ErroPesquisaProtocolo::Submissao(outro)
         }
     }

@@ -22,7 +22,7 @@ mod documento_indice;
 pub(crate) mod erro;
 mod fluxo;
 pub(crate) mod login;
-mod marcadores;
+pub(crate) mod marcadores;
 mod pastas;
 mod propriedades;
 mod validacao_acesso;
@@ -88,6 +88,7 @@ pub(crate) use documento::obter_documento_com_versoes;
 pub(crate) use documento::{
     DocumentoNaArvoreAberto, DocumentoObtido, ErroDocumentoObter, PedidoDeVersoes, PedidoDoAnexo,
     PedidoDoDocumento, abrir_documento_na_arvore, obter_documento_com_propriedades,
+    obter_foto_atual,
 };
 #[cfg(test)]
 pub(crate) use documento::{FotoDaVersao, SemVersaoAtual, VersoesDoDocumento, obter_documento};
@@ -243,7 +244,7 @@ impl Andamentos {
 /// por `--sem-propriedades`. Barra sem a tela é erro tipado.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Propriedades {
-    Lidas(PropriedadesLidas),
+    Lidas(Box<PropriedadesLidas>),
     /// `--sem-propriedades`: nenhum pedido à tela.
     Omitidas,
 }

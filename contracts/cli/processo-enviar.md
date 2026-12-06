@@ -1,15 +1,15 @@
 ---
 type: CommandContract
-title: Enviar o processo a uma unidade de destino
+title: Enviar o processo a uma ou mais unidades de destino
 operation: processo.enviar
-command: ies processo enviar NUP --para SIGLA [--manter-aberto] [--remover-anotacoes] [--confirmar]
+command: ies processo enviar NUP --para SIGLA [--para SIGLA ...] [--manter-aberto] [--remover-anotacoes] [--confirmar]
 effect: write-process-state
 implementation: partial
 ---
 
-# `ies processo enviar NUP --para SIGLA [--manter-aberto] [--remover-anotacoes] [--confirmar]` (Refs #173, #333)
+# `ies processo enviar NUP --para SIGLA [--para SIGLA ...] [--manter-aberto] [--remover-anotacoes] [--confirmar]` (Refs #173, #333)
 
-Envia (tramita) o processo da **unidade da sessão** a **uma** unidade de
+Envia (tramita) o processo da **unidade da sessão** a **uma ou mais** unidades de
 destino, uma vez e por pedido explícito, pelo link "Enviar Processo" que a
 barra do nó `PROCESSO` da árvore publica. Estrutura observada em
 [envio do processo](../../docs/como-o-sei-funciona/envio-do-processo.md);
@@ -27,10 +27,23 @@ da tela declara.
 
 - `NUP`: o de `ies processo NUP`; inválido sai com 2 (erro do clap)
   antes de qualquer arquivo ou requisição.
-- `--para SIGLA`: **uma** sigla de unidade, como o autocomplete da tela a
-  publica (`SIGLA - Nome`). Vazia, com caractere de controle ou com mais
-  de 100 caracteres: 2 (`sigla_de_destino_invalida`); `--para` repetido:
-  2 (`mais_de_um_destino_nao_suportado`). Antes de qualquer arquivo.
+- `--para SIGLA`: uma ou mais ocorrências, como o autocomplete da tela a
+  publica (`SIGLA - Nome`). Cada sigla vazia, com caractere de controle ou com mais
+  de 100 caracteres: 2, antes de qualquer arquivo. A confirmação com múltiplas
+  ocorrências foi validada em treinamento (05/12/2026) e vale em produção.
+  Resolver todos os destinos antes de qualquer escrita; deduplicar por ID.
+  Para dois ou mais destinos distintos, a saída usa `destinos` (lista);
+  para um único destino, mantém `destino` (objeto) e o formato legado.
+- `--grupo ID` (#875): ID lexical publicado na página
+  observada de grupos da unidade atual. Aceita grupo sem `--para` ou união
+  com destinos explícitos. Usa o leitor de `grupo-envio obter`, sem paginação automática;
+  exige membros não vazios com sigla reconhecível em `SIGLA - Nome`.
+  Resolve membros antes dos destinos explícitos e exige cada par ID/sigla
+  no autocomplete antes de limpeza/envio, preservando zeros e deduplicação por ID.
+  A unidade do grupo deve ser a do processo. JSON acrescenta `grupo_id`.
+  A abertura segue o passo 1. A prévia não congela a composição; a confirmação consulta o grupo novamente.
+  A releitura preserva unidades preexistentes (exceto a origem se fechada);
+  perda implica `UnidadesPreexistentesAusentesAposEnvio`. Validado ao vivo em 05/12/2026.
 - `--manter-aberto`: marca "Manter processo aberto na unidade atual"
   (`chkSinManterAberto=on`). Sem ele, a caixa vai como servida (desmarcada).
 - `--remover-anotacoes`: na **prévia**, escolhe o checkbox real
@@ -59,6 +72,7 @@ da tela declara.
 
 1. **Abre o processo** como [`processo concluir`](processo-concluir.md)
    (sem o link guardado da árvore, que não publica a unidade).
+   Mesmo na prévia, pode revalidar a sessão (POST) ou registrar recebimento no SEI.
 2. **Lê a situação** (`aberto_em`) e o **link da barra**
    (`<a href="controlador.php?acao=procedimento_enviar&…">`, conferido
    como endereço assinado do mesmo processo).
@@ -90,7 +104,7 @@ da tela declara.
    leitura (`ConsultaSemEfeitoObservado`). Cada resposta precisa ser XML
    200 `<itens><item id descricao/>…</itens>`, senão 1 e a busca para (sem
    repetir nem seguir para a próxima consulta).
-6. **Busca e escolha do destino**: em cada resposta valem só os itens
+6. **Busca e escolha de cada destino**: para cada sigla pedida, em cada resposta valem só os itens
    cuja sigla (o texto de `descricao` antes de ` - `) é igual a `SIGLA`,
    sem distinguir maiúsculas ASCII; vale também para o termo alargado, que
    só amplia a busca. A ordem é a do Todos, no máximo quatro consultas,
@@ -109,13 +123,16 @@ da tela declara.
    `VariosDestinosComASigla` (`candidatos`). Sem `/` só há a consulta
    3, como antes. Destino já em `aberto_em`: 1,
    `ProcessoJaAbertoNoDestino` (a leitura não distinguiria o efeito).
-7. **Sem `--confirmar`**: publica `destino`, `aberto_em`, `depois_esperado`
+   Todos os destinos devem estar resolvidos e ser novos antes do POST de
+   envio ou de eventual limpeza da anotação.
+7. **Sem `--confirmar`**: publica `destino` (singular) ou `destinos` (plural),
+   `aberto_em`, `depois_esperado`
    e o plano. Com `--remover-anotacoes`, publica `remover_anotacoes: true`
    e `metodo_remocao: "checkbox_no_envio" | "limpar_anotacao"`, conforme
    os controles observados. Sem a flag, não altera a saída legada.
    Quando a anotação foi lida, `anotacao_antes: true/false` aparece na
    prévia; se o link não foi oferecido, o campo é omitido.
-   Nenhum POST de escrita.
+   Sem POST de envio ou limpeza.
 8. **Com `--confirmar`**, o método `CheckboxNoEnvio` só prossegue
    quando a origem oferece a tela `anotacao_registrar`, previamente lida.
    Um único POST de envio com `chkSinRemoverAnotacoes=on`, sem retry,
@@ -127,7 +144,7 @@ da tela declara.
    repetição da limpeza. Se o campo já estava vazio, não há POST de
    salvamento. Após comprovar ausência, há **um único POST de envio**.
 9. **Verifica** por uma leitura nova (a de `ies processo NUP`, em geral
-   1 GET pelo link da árvore guardado na abertura): o destino tem de estar
+   1 GET pelo link da árvore guardado na abertura): todos os destinos têm de estar
    em `aberto_em`; a unidade da sessão, só com `--manter-aberto`.
    Com checkbox, outro GET de `anotacao_registrar` exige `txaDescricao`
    vazio e a mesma identidade de processo. Presença de texto após o
@@ -136,7 +153,7 @@ da tela declara.
    a limpeza e a releitura acontecem antes do envio: anotação ainda
    preenchida recusa o envio (1); leitura inconclusiva da limpeza recusa
    o envio com saída 1. O envio posterior continua sujeito à
-   reconciliação do destino já existente.
+   reconciliação de todos os destinos pedidos.
 
 ## Conferência da tela "Enviar Processo"
 
@@ -165,7 +182,9 @@ programados).
 
 O POST **sem `--remover-anotacoes`** leva, na ordem do documento: os ocultos como servidos, salvo
 `hdnUnidades` = `ID±DESCRIÇÃO` do item escolhido (a forma do
-`infraLupaSelect`); `sbmEnviar`; `selOrgao` = o órgão efetivo;
+`infraLupaSelect`); para múltiplos destinos, `ID±DESCRIÇÃO¥ID±DESCRIÇÃO`
+  é a hipótese de serialização exercitada no simulador e apoiada pelo Todos,
+  não um corpo POST plural original capturado; `sbmEnviar`; `selOrgao` = o órgão efetivo;
 `txtUnidade=`; `chkSinManterAberto=on` só com `--manter-aberto`; cada texto
 servido, vazio. Nenhuma opção de `selProcedimentos`/`selUnidades`, nenhuma
 outra caixa nem rádio. O `action` é o servido (conferido pelo primitivo);
@@ -206,10 +225,10 @@ não é o esperado. Qualquer outra
 
 | Resposta | Leitura depois | Saída | Resultado |
 | --- | --- | --- | --- |
-| Esperada | destino em `aberto_em` e unidade da sessão como pedido | 0 | `alterado: true` |
+| Esperada | todos os destinos em `aberto_em` e unidade da sessão como pedido | 0 | `alterado: true` |
 | Não esperada | idem | 0 | `alterado: true`, `reconciliado_por_leitura: true`, `falha_do_envio` |
-| Qualquer | sem o destino | 1 | `EnvioNaoAplicado` |
-| Qualquer | destino, mas a unidade da sessão diferente do pedido | 1 | `SituacaoDaOrigemDiferenteDaPedidaAposEnvio` |
+| Qualquer | falta qualquer destino (inclusive efeito parcial) | 1 | `EnvioNaoAplicado` |
+| Qualquer | todos os destinos, mas a unidade da sessão diferente do pedido | 1 | `SituacaoDaOrigemDiferenteDaPedidaAposEnvio` |
 | Qualquer | leitura falhou ou situação não lida | 1 | `NaoConfirmadoNoEnvio` |
 
 Quando o fallback já comprovou a limpeza e a releitura da tramitação falha,
@@ -217,14 +236,14 @@ continua sendo saída 1, mas a saída humana e o JSON preservam o fato
 `anotacao_depois: false` (ausência relida antes de tentar enviar). Isso
 **não** significa que a tramitação tenha sido comprovada.
 
-Falha antes do POST (abertura, barra, tela, consulta, destino, cookie,
-derivação) não é escrita: saída 1. Antes de repetir à mão, conferir com
+Falha antes do POST de envio: saída 1; não desfaz abertura ou limpeza anterior.
+Antes de repetir à mão, conferir com
 `ies processo NUP`.
 
 ## Efeito
 
 `EfeitoAvaliado::AlteraEstadoDoProcesso { UnidadesComOProcessoAberto }`:
-abre o processo na unidade de destino; sem `--manter-aberto`, o fecha na
+abre o processo em cada unidade de destino; sem `--manter-aberto`, o fecha na
 da sessão. **Não se desfaz da sessão de origem**: sem manter aberto, o
 processo sai da unidade; voltar exige uma sessão na unidade de destino
 (enviar de volta ou concluir lá).
@@ -241,14 +260,14 @@ processo sai da unidade; voltar exige uma sessão na unidade de destino
 ```
 
 Na prévia não existe "depois": as chaves `depois` e `anotacao_depois` são
-omitidas. Após escrita confirmada (ou reconciliada por leitura) saem com
-valor.
+omitidas. `alterado: false` refere-se ao envio. Após escrita confirmada
+(ou reconciliada por leitura) saem com valor.
 
 Nunca URL, `infra_hash` ou cookie. Falhas: saída 1, stdout vazio e
 `Error: <ErroEnviar::…>` em stderr; `aberto_em`, `oferecidos`,
 `candidatos`, `depois`, `falha_do_envio` e `verificacao` são campos dos
-erros que os observaram. Destino recusado pelo SEI sobe com o contexto
-`SugestoesGuardadas` quando o índice local tem siglas parecidas. A saída humana da prévia termina com "Para
+erros que os observaram. Somente para pedido singular, destino recusado pelo SEI sobe com o contexto
+`SugestoesGuardadas` quando o índice local tem siglas parecidas. A saída humana da prévia, com ou sem grupo, termina com "Para
 enviar, repita com --confirmar".
 
 ## Sequência e orçamento
@@ -265,7 +284,8 @@ Abertura = a de `processo concluir` (3 GET a frio pela linha do Controle,
 | `--confirmar` (qualquer resultado da verificação) | abertura + 1 GET + C POST + 1 POST + verificação; com remoção via checkbox, +2 GET da anotação (antes/depois) |
 | `--confirmar --remover-anotacoes` com fallback | mesma base, +1 GET da anotação antes; se há texto, +1 POST de limpeza e +1 GET de conferência **antes** do envio. Sem texto, nenhum POST de limpeza |
 
-C, as consultas da busca (passo 6):
+C é a soma das consultas da busca (passo 6) por sigla pedida, interrompida
+na primeira recusa. Por sigla:
 
 | `SIGLA` | C |
 | --- | --- |
@@ -273,17 +293,25 @@ C, as consultas da busca (passo 6):
 | com `/`, sem órgão do prefixo | 1 (a consulta 3 decide) ou 2 (mais a 4) |
 | com `/` e órgão do prefixo | 1 a 4, a primeira com a sigla exata (ou vários) encerra |
 
-A frio e sem `/`, sem leitura extra: prévia 4 GET + 1 POST; `--confirmar` 5 GET + 2 POST. Os
+Para envio por grupo, acrescentam-se três GETs de leitura
+(Controle, lista e consulta do grupo) ao caminho de envio plural, sem POST
+de paginação. `requisicoes` inclui essas leituras e satura em 255.
+
+Para um destino, a frio e sem `/`, sem leitura extra: prévia 4 GET + 1 POST; `--confirmar` 5 GET + 2 POST. Os
 testes conferem a sequência exata de cada caminho.
 
 ## Fora do escopo
 
-Vários destinos e grupos de envio (`hdnUnidades` com `¥`),
 "Enviar e-mail
 de notificação", retorno e reabertura
 programados, a lupa de unidades, enviar vários processos.
 
 ## Evidência
+
+Plural e `--grupo`: replay PEN1 observa duas novas unidades no primeiro envio;
+validado ao vivo em 05/12/2026 nas seis instalações alcançáveis
+([relatório](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md))
+e liberado em produção.
 
 [Evidência da operação](../evidencias/processo-enviar.md) (Todos, sete
 instalações), [observação](../../docs/como-o-sei-funciona/envio-do-processo.md)

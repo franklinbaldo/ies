@@ -2,6 +2,7 @@
 //! nomes e a estrutura observados (rádio `D` marcado, órgão `multiple`).
 use super::*;
 use crate::formulario_web::tests::{instalacao, tela_iso, url_servida};
+use crate::tela_html::HtmlServido;
 
 const OPCOES_DE_ORGAO: &str = "<option value='1' selected>A</option>\
     <option value='2'>B</option><option value='3' selected='selected'>C</option>";
@@ -61,7 +62,7 @@ fn derivar(html: &str) -> Result<SubmissaoDerivada, ErroPesquisaProtocolo> {
     let url = url_servida();
     derivar_pesquisa_de_protocolo(
         &instalacao(),
-        &tela_iso(&url, html),
+        &tela_iso(&url, &HtmlServido::de_teste(html)),
         "UNIDADE TESTE",
         "0001",
     )
@@ -175,16 +176,30 @@ fn orgao_sem_selecao_servida_ou_opcao_sem_valor_e_recusado_sem_inventar_orgao() 
         regra(&pagina(&interior(&sem_valor))),
         ErroRegraDoFormularioDePesquisa::OpcaoDeOrgaoSelecionadaSemValorNaTela
     );
+}
+
+#[test]
+fn entidade_desconhecida_no_orgao_fica_literal_como_no_navegador() {
     let entidade = select_de_orgao("<option value='1&desconhecida;' selected>A</option>");
+    let escapada = select_de_orgao("<option value='1&amp;desconhecida;' selected>A</option>");
+    let submissao = derivar(&pagina(&interior(&entidade))).unwrap();
     assert_eq!(
-        regra(&pagina(&interior(&entidade))),
-        ErroRegraDoFormularioDePesquisa::EntidadeHtmlDesconhecidaNaRegra
+        String::from_utf8(submissao.corpo().to_vec()).unwrap(),
+        "hdnInfraTipoPagina=1&sbmPesquisar=Pesquisar&rdoPesquisarEm=P\
+         &selOrgaoPesquisa%5B%5D=1%26desconhecida%3B\
+         &hdnIdUnidade=&hdnIdAssunto=&hdnIdAssinante=&hdnIdContato=\
+         &txtProtocoloPesquisa=0001\
+         &hdnIdUsuarioGerador1=&hdnIdUsuarioGerador2=&hdnIdUsuarioGerador3=&hdnInicio=0"
+    );
+    assert_eq!(
+        derivar(&pagina(&interior(&escapada))).unwrap().corpo(),
+        submissao.corpo()
     );
 }
 
 /// Forma bruta servida nas quatro instalações: `multiple` sem valor antes
-/// de `id`. O defeito do tl 0.7.8 (`id` lido como `d`) foi corrigido pelo
-/// tokenizador `html_atributos`; o `select` continua localizado pelo
+/// de `id`. Regressão do `tl` 0.7.8 (`id` lido como `d`), removido na #676; o
+/// `select` continua localizado pelo
 /// `name`, que é o nome efetivamente serializado no POST.
 #[test]
 fn forma_bruta_observada_do_select_com_multiple_sem_valor_e_lida() {
@@ -200,7 +215,7 @@ fn forma_bruta_observada_do_select_com_multiple_sem_valor_e_lida() {
 #[test]
 fn booleano_antes_de_cada_atributo_preserva_regras_e_corpo() {
     let esperado = derivar(&observado()).unwrap();
-    let html = crate::html_atributos::com_booleano_antes_dos_atributos(&observado());
+    let html = crate::tela_html::teste::com_booleano_antes_dos_atributos(&observado());
     let obtido = derivar(&html).unwrap();
     assert_eq!(obtido.corpo(), esperado.corpo());
     assert_eq!(obtido.url(), esperado.url());
@@ -264,7 +279,7 @@ fn recusas_do_primitivo_continuam_tipadas_na_operacao() {
     assert_eq!(
         derivar_pesquisa_de_protocolo(
             &instalacao(),
-            &tela_iso(&url, &html),
+            &tela_iso(&url, &HtmlServido::de_teste(&html)),
             "OUTRA UNIDADE",
             "0001",
         )
@@ -325,7 +340,12 @@ fn com_campo_do_termo(campo: &str) -> String {
 
 fn derivar_termo(html: &str, termo: &str) -> Result<SubmissaoDerivada, ErroPesquisaProtocolo> {
     let url = url_servida();
-    derivar_pesquisa_de_protocolo(&instalacao(), &tela_iso(&url, html), "UNIDADE TESTE", termo)
+    derivar_pesquisa_de_protocolo(
+        &instalacao(),
+        &tela_iso(&url, &HtmlServido::de_teste(html)),
+        "UNIDADE TESTE",
+        termo,
+    )
 }
 
 fn regra_do_termo(html: &str, termo: &str) -> ErroRegraDoFormularioDePesquisa {
@@ -344,63 +364,14 @@ fn termo_no_limite_do_maxlength_servido_e_enviado() {
     assert!(derivar_termo(&html, &"1".repeat(50)).is_ok());
 }
 
-#[test]
-fn filtro_de_tipo_exato_e_periodo_usam_mesmo_post() {
-    let html = observado()
-        .replace("<option value='null'>-</option></select>",
-                 "<option value='null'>-</option><option value='73'>Administrativo</option></select>")
-        .replace("<input type='hidden' id='hdnInicio'",
-                 "<input type='text' id='txtDataInicio' name='txtDataInicio' value=''><input type='text' id='txtDataFim' name='txtDataFim' value=''><input type='hidden' id='hdnInicio'");
-    let url = url_servida();
-    let filtros = FiltrosDaPesquisa {
-        tipo: Some("Administrativo"),
-        de: Some("01/01/2026"),
-        ate: Some("31/12/2026"),
-        ..Default::default()
-    };
-    let envio = derivar_pesquisa_em_filtrada(
-        PesquisarEm::Processos,
-        &instalacao(),
-        &tela_iso(&url, &html),
-        ("UNIDADE TESTE", "0001"),
-        filtros,
-    )
-    .unwrap();
-    let corpo = String::from_utf8(envio.corpo().to_vec()).unwrap();
-    assert!(corpo.contains("selTipoProcedimentoPesquisa=73"), "{corpo}");
-    assert!(corpo.contains("txtDataInicio=01%2F01%2F2026"), "{corpo}");
-    assert!(corpo.contains("txtDataFim=31%2F12%2F2026"), "{corpo}");
-}
-#[test]
-fn filtro_ausente_na_tela_falha_antes_do_post() {
-    let url = url_servida();
-    let _erro = derivar_pesquisa_em_filtrada(
-        PesquisarEm::Processos,
-        &instalacao(),
-        &tela_iso(&url, &observado()),
-        ("UNIDADE TESTE", "0001"),
-        FiltrosDaPesquisa {
-            de: Some("01/01/2026"),
-            ..Default::default()
-        },
-    )
-    .unwrap_err();
-}
-#[test]
-fn assunto_nao_vira_texto_sem_id_de_autocompletar() {
-    let url = url_servida();
-    let _erro = derivar_pesquisa_em_filtrada(
-        PesquisarEm::Processos,
-        &instalacao(),
-        &tela_iso(&url, &observado()),
-        ("UNIDADE TESTE", "0001"),
-        FiltrosDaPesquisa {
-            assunto: Some("023.1"),
-            ..Default::default()
-        },
-    )
-    .unwrap_err();
-}
-
 #[path = "tests_formulario_pesquisa_maxlength.rs"]
 mod maxlength;
+
+#[path = "tests_formulario_texto.rs"]
+mod texto;
+
+#[path = "tests_formulario_descricao.rs"]
+mod descricao;
+
+#[path = "tests_formulario_filtros.rs"]
+mod filtros;

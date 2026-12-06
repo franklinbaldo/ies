@@ -6,6 +6,7 @@ use super::{
 };
 use crate::Cli;
 use crate::acao_do_sei::AcaoDoSei;
+use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
     OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
@@ -15,7 +16,7 @@ use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
-use crate::processo_concluir::escrita::{Contador, FalhaDaTela, ler_cookie, obter_tela};
+use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, Marcadores, PedidoDeAndamentos, PedidoDoProcesso, SessaoDoProcesso,
     abrir_para_escrever,
@@ -43,15 +44,29 @@ const REMOVER: OperacaoDeFormulario = OperacaoDeFormulario {
     },
 };
 
-/// Extrai SOMENTE a URL literal assinada atribuída pelo handler da mesma tela.
-/// Não executa JS, não troca host, não cria destino a partir de padrões.
-fn action_de_remocao(html: &str, id: &str) -> Result<String, ErroMarcar> {
-    let script = html
+/// Corpo servido de `function acaoRemover(id,desc)`: do fim da assinatura até a
+/// próxima palavra `function` do script (ou o fim do script). Delimitado por
+/// `function` e não por chaves, porque o SEI põe `{`/`}` dentro de strings do
+/// corpo; a função seguinte, `acaoRemocaoMultipla`, atribui a mesma ação e
+/// não pertence a este corpo. Se o corpo cortar errado, a recusa é fechada:
+/// some a atribuição (Ausente) ou sobra outra (Ambigua).
+fn corpo_de_acao_remover(html: &str) -> Result<&str, ErroMarcar> {
+    let apos_assinatura = html
         .split_once("function acaoRemover(id,desc)")
         .ok_or(ErroMarcar::AcaoDeRemocaoAusente)?
         .1;
+    Ok(apos_assinatura
+        .split_once("function")
+        .map_or(apos_assinatura, |(corpo, _)| corpo))
+}
+
+/// Extrai SOMENTE a URL literal assinada atribuída pelo handler da mesma tela.
+/// Não executa JS, não troca host, não cria destino a partir de padrões.
+/// Exige exatamente uma atribuição de `action` dentro do corpo de `acaoRemover`.
+pub(super) fn action_de_remocao(html: &str, id: &str) -> Result<String, ErroMarcar> {
+    let corpo = corpo_de_acao_remover(html)?;
     let inicio = "document.getElementById('frmGerenciarMarcador').action='";
-    let url = script
+    let url = corpo
         .split_once(inicio)
         .ok_or(ErroMarcar::AcaoDeRemocaoAusente)?
         .1
@@ -61,37 +76,25 @@ fn action_de_remocao(html: &str, id: &str) -> Result<String, ErroMarcar> {
     if !html.contains(&format!("acaoRemover('{id}',")) || url.is_empty() {
         return Err(ErroMarcar::AcaoDeRemocaoAusente);
     }
-    if script.matches(inicio).count() != 1 {
+    if corpo.matches(inicio).count() != 1 {
         return Err(ErroMarcar::AcaoDeRemocaoAmbigua);
     }
     Ok(url.to_owned())
 }
 
-fn aceite_da_remocao(redir: &Redirecionamento302, id: &str) -> bool {
+pub(crate) fn aceite_da_remocao(redir: &Redirecionamento302, id: &str) -> bool {
     let Some(consulta) = redir
         .localizacao()
         .and_then(|url| consulta_do_controlador(url, redir.url_do_envio()))
     else {
         return false;
     };
-    let (mut acao, mut procedimento, mut origem) = (None, None, None);
-    for item in consulta.split('&') {
-        let Some((nome, valor)) = item.split_once('=') else {
-            return false;
-        };
-        let destino = match nome {
-            "acao" => &mut acao,
-            "id_procedimento" => &mut procedimento,
-            "acao_origem" => &mut origem,
-            _ => continue,
-        };
-        if destino.replace(valor).is_some() {
-            return false;
-        }
-    }
-    acao.and_then(AcaoDoSei::ler) == Some(AcaoDoSei::AndamentoMarcadorGerenciar)
-        && origem.and_then(AcaoDoSei::ler) == Some(AcaoDoSei::AndamentoMarcadorRemover)
-        && procedimento == Some(id)
+    let Ok(consulta) = ConsultaDoControlador::ler(consulta) else {
+        return false;
+    };
+    consulta.acao() == Ok(AcaoDoSei::AndamentoMarcadorGerenciar.como_na_url())
+        && consulta.acao_de_origem() == Ok(AcaoDoSei::AndamentoMarcadorRemover.como_na_url())
+        && consulta.unico("id_procedimento") == Ok(id)
 }
 
 fn saida_sem_alteracao(
@@ -173,9 +176,9 @@ fn preparar_submissao<V: EnvioDoProcesso>(
     link: &str,
     unidade: &str,
     rotulo: &Rotulo,
+    cookie: &str,
 ) -> anyhow::Result<crate::formulario_web::SubmissaoDerivada> {
-    let cookie = ler_cookie(sessao)?;
-    let (html, mime) = match obter_tela(rede, &cookie, link) {
+    let (html, mime) = match obter_tela(rede, cookie, link) {
         Ok(tela) => tela,
         Err(FalhaDaTela::Transporte(erro)) => return Err(erro.into()),
         Err(FalhaDaTela::Redirecionada | FalhaDaTela::SessaoEncerrada(_)) => {
@@ -197,7 +200,7 @@ fn preparar_submissao<V: EnvioDoProcesso>(
         &REMOVER,
         &instalacao,
         &tela,
-        unidade,
+        Some(unidade),
         &[("hdnInfraItemId", rotulo.id.as_str())],
         Some(&acao),
     )
@@ -250,7 +253,14 @@ pub(crate) fn confirmar_retirada<V: EnvioDoProcesso>(
     let link = acoes
         .marcadores?
         .ok_or_else(|| recusa(ErroMarcar::LinkDeMarcadoresNaoPublicado, rede.feitas()))?;
-    let submissao = preparar_submissao(sessao, &mut rede, link.as_str(), unidade, rotulo)?;
+    let submissao = preparar_submissao(
+        sessao,
+        &mut rede,
+        link.as_str(),
+        unidade,
+        rotulo,
+        &acoes.cookie,
+    )?;
     let mut tentativa = false;
     let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
         tentativa = true;

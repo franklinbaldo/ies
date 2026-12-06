@@ -47,6 +47,7 @@ fn bdd_89_02_cli_publica_uma_versao_e_confere_por_releitura() {
     assert_eq!(salvo["confirmado"], true);
     assert_eq!(salvo["versao_criada"], 4);
     assert_eq!(salvo["releitura_confirmada"], true);
+    assert_eq!(salvo["quebras_lf_canonicas_no_envio"], true);
     assert_eq!(
         fs::read_to_string(pasta.0.join("0011519.v3.html")).unwrap(),
         base
@@ -271,4 +272,67 @@ fn bdd_89_02_cli_consulta_posterior_observa_versao_publicada() {
     let publicada = fs::read_to_string(destino.join("0011519.v4.html")).unwrap();
     assert!(publicada.contains("Texto publicado na quarta versão"));
     assert!(!publicada.contains("Terceira redação"));
+}
+
+/// #718: o POST único é aplicado, mas a releitura da versão nova recebe 503.
+/// A CLI sai 1 com a causa da releitura, sem repetir o POST; uma segunda
+/// CLI observa no mesmo SQLite a versão gravada.
+#[test]
+fn releitura_503_apos_publicacao_preserva_a_causa_sem_reenvio() {
+    let pasta = Pasta::nova();
+    let leitura = executar(
+        &pasta,
+        &[
+            "--json",
+            "documento",
+            DOC,
+            "--versao",
+            "3",
+            "--saida",
+            pasta.0.to_str().unwrap(),
+            "--sem-cache",
+        ],
+        6,
+    );
+    assert_eq!(leitura.status.code(), Some(0), "{:?}", json(&leitura));
+    let base = fs::read_to_string(pasta.0.join("0011519.v3.html")).unwrap();
+    pasta.privado(
+        "0011519.v4.html",
+        &base.replace("Terceira redação", "Gravado antes do 503"),
+    );
+    let resposta = executar_com_indisponivel(
+        &pasta,
+        &[
+            "--json",
+            "documento",
+            "salvar",
+            DOC,
+            "--versao",
+            "3",
+            "--confirmar",
+        ],
+        9, // seis leituras + editor + POST + releitura da versão (503).
+        8,
+    );
+    falha_cli::falha(&resposta, "ReleituraFalhou");
+
+    let destino = pasta.0.join("depois");
+    fs::create_dir(&destino).unwrap();
+    let releitura = executar(
+        &pasta,
+        &[
+            "--json",
+            "documento",
+            DOC,
+            "--versao",
+            "4",
+            "--saida",
+            destino.to_str().unwrap(),
+            "--sem-cache",
+        ],
+        6,
+    );
+    assert_eq!(releitura.status.code(), Some(0), "{:?}", json(&releitura));
+    let publicada = fs::read_to_string(destino.join("0011519.v4.html")).unwrap();
+    assert!(publicada.contains("Gravado antes do 503"));
 }

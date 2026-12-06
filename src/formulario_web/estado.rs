@@ -29,6 +29,8 @@ pub(crate) enum EstadoDoProcesso {
     AssinaturaDoDocumento,
     /// Inclusão de documento em bloco de assinatura, provada por releitura do detalhe.
     DocumentoIncluidoNoBloco,
+    /// Associação processual ao bloco interno ou de reunião.
+    ProcessoIncluidoNoBloco,
     /// Inclusão de documento interno, provada por releitura da árvore.
     DocumentoCriadoNoProcesso,
     /// O conteúdo de um documento foi editado e publicado em nova versão.
@@ -46,6 +48,24 @@ pub(crate) enum EstadoDoProcesso {
     AcompanhamentoEspecial,
     /// Cadastro de novo processo na unidade ativa, com identidade conferida.
     ProcessoCriadoNaUnidade,
+    /// Especificação cadastral do processo, confirmada por releitura.
+    CadastroAlterado,
+    /// Cadastro de bloco de assinatura na unidade, confirmado na lista.
+    BlocoCriadoNaUnidade,
+    /// Destino acrescentado a bloco, com cadastro e membros conferidos.
+    DestinoAcrescentadoAoBloco,
+    /// Transição sintética de Gerado para Disponibilizado.
+    BlocoDisponibilizado,
+    /// Retirada de bloco recebido no cenário sintético.
+    BlocoDevolvido,
+    /// Transição de Gerado para Concluído na bancada sintética.
+    BlocoConcluido,
+    /// Cadastro de grupo de envio na unidade, conferido pela releitura.
+    GrupoEnvioCriadoNaUnidade,
+    /// Alteração de grupo de envio, ainda sem confirmação nesta fatia WIP.
+    GrupoEnvioAlteradoNaUnidade,
+    /// Exclusão sintética confirmada por ausência em catálogo integral.
+    GrupoEnvioExcluidoNaUnidade,
     /// Sobrestar ou remover o sobrestamento de um processo.
     Sobrestamento,
     /// Atribuição de um processo a usuário da unidade, ou sua remoção.

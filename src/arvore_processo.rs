@@ -22,6 +22,7 @@ mod conteudo;
 pub(crate) mod endereco;
 mod enviar;
 mod erro;
+mod exportar;
 mod literais;
 mod movidos;
 mod natureza;
@@ -87,11 +88,11 @@ pub(crate) use barra_do_documento::barra_do_no;
 pub(crate) use barra_do_documento::{
     BarraDoDocumento, EdicaoNaBarra, ErroBarraDoDocumento, ler_barra_do_documento,
 };
-pub(crate) use barra_do_processo::ErroBarraDoProcesso;
 pub(crate) use barra_do_processo::ler_link_dos_comentarios;
 pub(crate) use barra_do_processo::{
     EnderecoDoIncluirDocumento, ErroLinkIncluirDocumento, ler_link_de_incluir_documento,
 };
+pub(crate) use barra_do_processo::{ErroBarraDoProcesso, ler_oferta_de_bloco};
 pub(crate) use barra_do_processo::{ErroLinkDasAnotacoes, ler_link_das_anotacoes};
 pub(crate) use barra_do_processo::{
     ErroLinkPrazo, ler_link_das_propriedades, ler_link_do_prazo, ler_link_dos_marcadores,
@@ -102,16 +103,19 @@ pub(crate) use ciencia::{
     ErroCienciaNaArvore, ciencia_da_barra, ciencia_do_documento_na_barra, lista_do_documento,
     lista_do_processo, url_da_ciencia, url_da_ciencia_do_documento,
 };
+pub(crate) use concluir::tela_do_no_da_raiz;
 pub(crate) use concluir::{
     ConcluirNaBarra, EnderecoDeEscrita, ErroConcluirNaBarra, ErroFuncaoDeConcluir,
     ler_concluir_da_barra, ler_funcao_de_concluir,
 };
 pub(crate) use conteudo::{
-    ConteudoNaArvore, EnderecoDoConteudo, ErroConteudoNaArvore, ler_conteudo_na_arvore,
+    ConteudoNaArvore, EnderecoDoConteudo, ErroConteudoNaArvore, documento_inacessivel,
+    ler_conteudo_na_arvore,
 };
 pub(crate) use endereco::conferir_endereco_relativo;
 pub(crate) use enviar::{ErroEnviarNaBarra, ler_enviar_da_barra};
 pub(crate) use erro::ErroArvore;
+pub(crate) use exportar::{LinksExportacao, ler_exportacao_da_barra};
 use literais::{Literal, ler_barra, ler_declaracao, ler_protocolos};
 pub(crate) use movidos::ler_destinos_dos_movidos;
 use movidos::{MovidoLido, conferir_movidos, ler_movido};
@@ -360,9 +364,7 @@ pub(crate) fn ler_arvore_com_modo(
             return Err(ErroArvore::IndiceDeNoForaDaSequencia);
         }
         proximo += 1;
-        let tipo = argumentos
-            .first()
-            .ok_or(ErroArvore::QuantidadeDeArgumentosDoNoDiferenteDaObservada)?;
+        let tipo = argumentos.first().ok_or(ErroArvore::NoSemArgumentos)?;
         match texto(tipo)? {
             "PROCESSO" => {
                 if processo.is_some() {
@@ -386,9 +388,7 @@ pub(crate) fn ler_arvore_com_modo(
                 documentos.push(lido);
             }
             "PASTA" | "AGUARDE" => {
-                let argumentos: [Literal; ARGUMENTOS_DA_PASTA] = argumentos
-                    .try_into()
-                    .map_err(|_| ErroArvore::QuantidadeDeArgumentosDoNoDiferenteDaObservada)?;
+                let argumentos: [Literal; ARGUMENTOS_DA_PASTA] = com_aridade(argumentos)?;
                 nos_de_pasta.push(pastas::ler_no_de_pasta(&argumentos)?);
             }
             _ => return Err(ErroArvore::TipoDeNoDaArvoreNaoSuportado),
@@ -424,10 +424,15 @@ pub(crate) fn ler_arvore_com_modo(
     })
 }
 
-fn com_aridade(argumentos: Vec<Literal>) -> Result<[Literal; ARGUMENTOS], ErroArvore> {
-    argumentos
-        .try_into()
-        .map_err(|_| ErroArvore::QuantidadeDeArgumentosDoNoDiferenteDaObservada)
+/// Os `N` argumentos do nó; a recusa guarda só as contagens, nunca os
+/// valores servidos.
+fn com_aridade<const N: usize>(argumentos: Vec<Literal>) -> Result<[Literal; N], ErroArvore> {
+    argumentos.try_into().map_err(|recusados: Vec<Literal>| {
+        ErroArvore::QuantidadeDeArgumentosDoNoDiferenteDaObservada {
+            esperada: N,
+            observada: recusados.len(),
+        }
+    })
 }
 
 fn texto(literal: &Literal) -> Result<&str, ErroArvore> {

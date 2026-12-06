@@ -13,9 +13,8 @@ use super::erro::ErroTelaDeAssinatura;
 use crate::acao_do_sei::AcaoDoSei;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    OperacaoDeFormulario, ResultadoDoEnvio, decodificar_atributo, localizar_formulario,
+    OperacaoDeFormulario, ResultadoDoEnvio, localizar_formulario,
 };
-use crate::html_atributos::{atributo_presente, valor_do_atributo};
 
 pub(crate) const FORMULARIO_DE_ASSINATURA: &str = "frmAssinaturas";
 pub(crate) const FORMA_DE_AUTENTICACAO: &str = "hdnFormaAutenticacao";
@@ -77,31 +76,28 @@ pub(crate) struct TelaDeAssinatura {
 /// Confere a tela servida antes de qualquer POST: lista fechada de
 /// controles enviáveis, o documento, o assinante, o órgão e a senha.
 pub(crate) fn conferir_tela_de_assinatura(
-    html: &str,
+    html: &crate::tela_html::HtmlServido,
     id_documento: &str,
 ) -> Result<TelaDeAssinatura, ErroTelaDeAssinatura> {
-    let dom = tl::parse(html, tl::ParserOptions::default())
-        .map_err(ErroTelaDeAssinatura::HtmlDaTelaDeAssinaturaRecusadoPeloParser)?;
-    let parser = dom.parser();
+    let dom = crate::tela_html::arvore(html);
     let form = localizar_formulario(&dom, FORMULARIO_DE_ASSINATURA)
         .map_err(ErroTelaDeAssinatura::FormularioDeAssinaturaAusente)?;
     let (mut documentos, mut id_usuario, mut assinante) = (None, None, None);
     let (mut orgao, mut cargos, mut senha) = (None, None, false);
-    for tag in form
-        .children()
-        .all(parser)
-        .iter()
-        .filter_map(tl::Node::as_tag)
-    {
-        let elemento = tag.name().as_utf8_str().to_ascii_lowercase();
+    for tag in form.descendentes() {
+        let elemento = tag.nome().to_ascii_lowercase();
         if !matches!(
             elemento.as_str(),
             "input" | "button" | "select" | "textarea"
-        ) || presente(tag, "disabled")?
+        ) || tag.presente("disabled")
         {
             continue;
         }
-        let Some(nome) = valor(tag, "name")?.filter(|n| !n.is_empty()) else {
+        let Some(nome) = tag
+            .atributo("name")
+            .map(str::to_owned)
+            .filter(|n| !n.is_empty())
+        else {
             continue;
         };
         let padrao = if elemento == "button" {
@@ -109,19 +105,22 @@ pub(crate) fn conferir_tela_de_assinatura(
         } else {
             "text"
         };
-        let tipo =
-            valor(tag, "type")?.map_or_else(|| padrao.to_owned(), |t| t.to_ascii_lowercase());
-        let servido = valor(tag, "value")?.unwrap_or_default();
+        let tipo = tag
+            .atributo("type")
+            .map_or_else(|| padrao.to_owned(), str::to_ascii_lowercase);
+        let servido = tag.atributo("value").unwrap_or_default();
         match (elemento.as_str(), tipo.as_str(), nome.as_str()) {
-            ("input", "hidden", DOCUMENTOS) => documentos = Some(servido),
-            ("input", "hidden", ID_USUARIO) => id_usuario = Some(servido),
+            ("input", "hidden", DOCUMENTOS) => documentos = Some(servido.to_owned()),
+            ("input", "hidden", ID_USUARIO) => id_usuario = Some(servido.to_owned()),
             ("input", "hidden", n) if OCULTOS.contains(&n) => {}
             // `button`/`reset` não participam do envio (`submit()` por script).
             ("input" | "button", "button" | "reset", _) => {}
-            ("input", "text", USUARIO) if assinante.is_none() => assinante = Some(servido),
+            ("input", "text", USUARIO) if assinante.is_none() => {
+                assinante = Some(servido.to_owned());
+            }
             ("input", "password", SENHA) if !senha => senha = true,
-            ("select", _, ORGAO) if orgao.is_none() => orgao = Some(opcoes(tag, parser)?),
-            ("select", _, CARGO) if cargos.is_none() => cargos = Some(opcoes(tag, parser)?),
+            ("select", _, ORGAO) if orgao.is_none() => orgao = Some(opcoes(tag)?),
+            ("select", _, CARGO) if cargos.is_none() => cargos = Some(opcoes(tag)?),
             _ => return Err(ErroTelaDeAssinatura::CampoNaoPrevistoNaTelaDeAssinatura),
         }
     }
@@ -167,41 +166,20 @@ pub(crate) fn conferir_tela_de_assinatura(
 
 /// As opções do `select`: `value` (decodificado) e `selected`.
 fn opcoes(
-    select: &tl::HTMLTag<'_>,
-    parser: &tl::Parser<'_>,
+    select: crate::tela_html::Elemento<'_>,
 ) -> Result<Vec<(String, bool)>, ErroTelaDeAssinatura> {
     let mut lidas = Vec::new();
     for tag in select
-        .children()
-        .all(parser)
-        .iter()
-        .filter_map(tl::Node::as_tag)
-        .filter(|t| t.name().as_utf8_str().eq_ignore_ascii_case("option"))
+        .descendentes()
+        .filter(|t| t.nome().eq_ignore_ascii_case("option"))
     {
-        let valor =
-            valor(tag, "value")?.ok_or(ErroTelaDeAssinatura::TelaDeAssinaturaNaoInterpretada)?;
-        lidas.push((valor, presente(tag, "selected")?));
+        let valor = tag
+            .atributo("value")
+            .map(str::to_owned)
+            .ok_or(ErroTelaDeAssinatura::TelaDeAssinaturaNaoInterpretada)?;
+        lidas.push((valor, tag.presente("selected")));
     }
     Ok(lidas)
-}
-
-fn presente(tag: &tl::HTMLTag<'_>, nome: &str) -> Result<bool, ErroTelaDeAssinatura> {
-    atributo_presente(tag, nome).map_err(ErroTelaDeAssinatura::TelaDeAssinaturaComAtributoIlegivel)
-}
-
-/// Valor do atributo com as entidades decodificadas.
-fn valor(
-    tag: &tl::HTMLTag<'_>,
-    nome: &'static str,
-) -> Result<Option<String>, ErroTelaDeAssinatura> {
-    match valor_do_atributo(tag, nome)
-        .map_err(ErroTelaDeAssinatura::TelaDeAssinaturaComAtributoIlegivel)?
-    {
-        Some(bruto) => decodificar_atributo(&bruto)
-            .map(Some)
-            .ok_or(ErroTelaDeAssinatura::TelaDeAssinaturaNaoInterpretada),
-        None => Ok(None),
-    }
 }
 
 /// A resposta aceita: `inicializar()` começa com `//se realizou

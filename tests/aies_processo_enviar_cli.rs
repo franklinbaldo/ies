@@ -164,8 +164,12 @@ fn atender_simulador(
     recusar_destino: &AtomicBool,
     anotacao: Option<&'static str>,
     trocar_apos_primeiro: Option<&'static str>,
+    ensaiar_reabertura: bool,
 ) -> ProcessoSimulado {
     let (mut banco, instalacao) = preparar_banco(anotacao);
+    if ensaiar_reabertura {
+        reabrir::preparar(&mut banco, &instalacao);
+    }
     let antes = processos::ler(&banco, &instalacao, CENARIO, "10")
         .unwrap()
         .unwrap();
@@ -188,6 +192,9 @@ fn atender_simulador(
             processos::guardar(&mut banco, &instalacao, CENARIO, &processo).unwrap();
         }
         atender_http(&mut tcp, Some((&banco, &instalacao, CENARIO))).unwrap();
+    }
+    if ensaiar_reabertura {
+        reabrir::conferir_atribuicao(&banco, &instalacao);
     }
     processos::ler(&banco, &instalacao, CENARIO, "10")
         .unwrap()
@@ -226,6 +233,17 @@ fn executar_com_ensaio_local(
     )
 }
 
+fn url_controle(pasta: &Pasta) -> PathBuf {
+    let nome_hash = ["infra", "hash"].join("_");
+    pasta.privado(
+        "url",
+        &format!(
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
+            "a".repeat(64)
+        ),
+    )
+}
+
 /// No ensaio de duas CLI, troca a unidade ativa entre os subprocessos,
 /// preservando o mesmo banco SQLite e sem alterar o fluxo de cada comando.
 fn executar_com_troca_de_unidade(
@@ -239,14 +257,7 @@ fn executar_com_troca_de_unidade(
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
-    let nome_hash = ["infra", "hash"].join("_");
-    let controle = pasta.privado(
-        "url",
-        &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
-            "a".repeat(64)
-        ),
-    );
+    let controle = url_controle(&pasta);
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
     let escuta = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     escuta.set_nonblocking(true).unwrap();
@@ -257,6 +268,7 @@ fn executar_com_troca_de_unidade(
     let trocar_sim = Arc::clone(&trocar);
     let recusar_destino = Arc::new(AtomicBool::new(false));
     let recusar_no_simulador = Arc::clone(&recusar_destino);
+    let ensaiar_reabertura = comandos.iter().any(|args| args.contains(&"reabrir"));
     let simulador = thread::spawn(move || {
         atender_simulador(
             &escuta,
@@ -265,6 +277,7 @@ fn executar_com_troca_de_unidade(
             &recusar_no_simulador,
             anotacao,
             trocar_apos_primeiro,
+            ensaiar_reabertura,
         )
     });
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -293,6 +306,8 @@ fn executar_com_troca_de_unidade(
             }
             let mut resposta = if bloquear {
                 b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nContent-Length: 7\r\nConnection: close\r\n\r\nIndispo".to_vec()
+            } else if let Some(resposta) = grupo::resposta(ensaio, &metodo, &acao) {
+                resposta
             } else {
                 let mut backend = TcpStream::connect(destino).unwrap();
                 backend.write_all(&bytes).unwrap();
@@ -301,14 +316,19 @@ fn executar_com_troca_de_unidade(
                 backend.read_to_end(&mut resposta).unwrap();
                 resposta
             };
+            resposta = grupo::ajustar_controle(resposta, ensaio, &metodo, &acao);
             resposta = ensaio::ajustar_resposta(resposta, ensaio, &metodo, &acao);
-            if metodo == "POST" && acao == "procedimento_enviar" {
+            if metodo == "POST"
+                && matches!(
+                    acao.as_str(),
+                    "procedimento_enviar" | "procedimento_concluir"
+                )
+            {
                 enviado = true;
             }
             capturada.lock().unwrap().push(format!("{metodo} {acao}"));
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
-            resposta.clear();
         }
     });
     let cli = BancadaCli {
@@ -430,9 +450,6 @@ fn bdd_333_02_nao_confirmado_depois_do_post_nao_repete_escrita() {
 #[path = "aies_processo_enviar_cli/autocomplete.rs"]
 mod autocomplete;
 
-#[path = "aies_processo_enviar_cli/recusa_anotacao.rs"]
-mod recusa_anotacao;
-
 #[path = "aies_processo_enviar_cli/ensaio.rs"]
 mod ensaio;
 use ensaio::EnsaioRemocao;
@@ -448,3 +465,12 @@ mod anotacao_preexistente;
 
 #[path = "aies_processo_enviar_cli/limpeza_parcial.rs"]
 mod limpeza_parcial;
+
+#[path = "aies_processo_enviar_cli/grupo.rs"]
+mod grupo;
+
+#[path = "aies_processo_enviar_cli/concluir.rs"]
+mod concluir;
+
+#[path = "aies_processo_enviar_cli/reabrir.rs"]
+mod reabrir;

@@ -8,6 +8,7 @@ mod arvore_processo;
 mod bloco;
 mod bloco_cli;
 mod bloco_detalhe;
+mod bloco_estado;
 mod bloco_incluir;
 mod bloco_incluir_cli;
 mod cache_documento;
@@ -19,15 +20,21 @@ mod ciencia;
 mod ciencia_cli;
 mod ciencia_documento_cli;
 mod classe_link_processo;
+mod cli_bloco;
 mod cli_documento;
+mod cli_marcador;
 mod cli_processo;
 mod cli_unidade_aux;
+mod cli_unidade_tipos;
+mod cofre;
 mod colheita_do_controle;
 mod configuracao;
+mod consulta_do_controlador;
 mod controle_contexto;
 mod controle_reconhecido;
 mod copia_documento;
 mod copia_listagem;
+mod credenciais_cli;
 mod documento;
 mod documento_assinar;
 mod documento_assinar_cli;
@@ -40,6 +47,7 @@ mod documento_externo_incluir;
 mod documento_externo_incluir_cli;
 mod documento_html_privado_cli;
 mod documento_obter_cli;
+mod documento_referencias;
 mod documento_salvar_cli;
 mod documento_versao_cli;
 mod documento_versoes;
@@ -50,13 +58,16 @@ mod erro_web;
 mod esquema_cli;
 mod formulario_web;
 mod foto_documento;
+mod grupo_envio_cli;
 mod historico;
 mod historico_processo;
-mod html_atributos;
 mod indice_caminho_cli;
 mod indice_local;
 mod instalacao;
+mod legenda;
 mod marcadores_processo;
+mod marcadores_unidade;
+mod marcadores_unidade_cli;
 mod mime_web;
 mod nivel_de_detalhe;
 mod origem_de_treinamento;
@@ -99,6 +110,7 @@ mod processo_criar_lista;
 mod processo_criar_menu;
 mod processo_enviar;
 mod processo_enviar_cli;
+mod processo_exportar;
 mod processo_marcar;
 mod processo_marcar_cli;
 mod processo_obter;
@@ -114,6 +126,7 @@ mod processo_sobrestar_cli;
 mod propriedades_documento;
 mod propriedades_processo;
 mod relogin_cli;
+mod resposta_ajax;
 mod rodape_do_documento;
 mod saida;
 mod sessao_login;
@@ -121,8 +134,10 @@ mod sessao_login_cli;
 mod setup_cli;
 mod status_cli;
 mod status_web;
+mod tela_html;
 mod tela_login;
 mod transporte;
+mod unidade_acervo;
 mod unidade_atual_cli;
 mod unidade_categoria;
 mod unidade_colunas_cli;
@@ -139,12 +154,16 @@ mod unidade_trocar_cli;
 mod url_observada;
 mod uso_invalido;
 mod visao_do_controle;
+mod wizard_cli;
 
 use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
 
+pub(crate) use cli_bloco::{Bloco, BlocoAcao};
 pub(crate) use cli_documento::DocumentoAcao;
+use cli_marcador::{MarcadorAcao, MarcadorArgs};
 pub(crate) use cli_processo::{Processo, ProcessoAcao};
+pub(crate) use cli_unidade_tipos::{ListaDaUnidade, Unidade, UnidadeAcao};
 
 pub(crate) const MAX_HTML_BYTES: usize = 8_000_000;
 
@@ -171,6 +190,10 @@ enum Domain {
     Indice(Indice),
     /// Leitura de blocos de assinatura, internos e de reunião
     Bloco(Bloco),
+    /// Consulta grupos de envio da unidade ativa
+    GrupoEnvio(grupo_envio_cli::GrupoEnvio),
+    /// Consulta o catálogo de marcadores da unidade
+    Marcador(MarcadorArgs),
     /// Diagnóstico da conexão (ainda não implementado)
     Status(StatusArgs),
     /// Configura a conexão (ainda não implementado)
@@ -178,10 +201,21 @@ enum Domain {
     /// Autentica na instalação configurada e grava a sessão nos arquivos privados
     ///
     /// Credenciais só no arquivo privado 0600 de `IES_CREDENCIAIS_FILE`, com as
-    /// linhas usuario=, senha= e orgao= (a sigla mostrada no selOrgao). Sem
+    /// linhas usuario=, senha= e orgao= (a sigla mostrada no selOrgao); sem a
+    /// linha senha=, a senha vem do cofre do sistema (`ies credenciais`). Sem
     /// --forcar, confere antes a sessão gravada com um GET e não loga se ela
     /// valer.
     Login(LoginArgs),
+    /// Guarda, confere ou apaga a senha do login no cofre do sistema operacional
+    ///
+    /// Uma entrada por instalação e usuário (serviço `ies:<host>`). A senha é
+    /// digitada sem eco, nunca por argumento.
+    Credenciais(credenciais_cli::CredenciaisArgs),
+    /// Assistente interativo que cria um perfil local em ~/.ies/<perfil>, sem rede
+    ///
+    /// Grava origem, sessão vazia, credenciais sem senha e a configuração do
+    /// `ies setup`; a senha vai para o cofre do sistema operacional.
+    Wizard(wizard_cli::WizardArgs),
     /// Mostra o contrato de saída (ainda não implementado)
     Esquema,
 }
@@ -217,41 +251,6 @@ struct Documento {
 }
 
 #[derive(Debug, Args)]
-struct Bloco {
-    /// Número de bloco de assinatura a detalhar; sem número, usar listar
-    numero: Option<u64>,
-    #[command(subcommand)]
-    acao: Option<BlocoAcao>,
-}
-#[derive(Debug, Subcommand)]
-enum BlocoAcao {
-    /// Lista blocos da unidade na página atualmente observada
-    Listar {
-        /// Tipo de bloco oferecido pelo menu Web
-        #[arg(long, value_enum, default_value = "assinatura")]
-        tipo: bloco::TipoBloco,
-        /// Página 1: validação da página atual; páginas adicionais em desenvolvimento
-        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
-        pagina: Option<u32>,
-    },
-    /// Inclui documento (bloco de assinatura) ou processo (interno/reunião) em bloco; sem --confirmar, só prévia
-    #[command(group(clap::ArgGroup::new("alvo").required(true).args(["documento", "processo"])))]
-    Incluir {
-        /// Número do bloco publicado pela lista da unidade
-        bloco: u64,
-        /// Número SEI do documento (bloco de assinatura)
-        #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
-        documento: Option<crate::documento::NumeroDocumento>,
-        /// NUP do processo (bloco interno ou de reunião)
-        #[arg(long)]
-        processo: Option<String>,
-        /// Executa a inclusão (sem isso, só prévia)
-        #[arg(long)]
-        confirmar: bool,
-    },
-}
-
-#[derive(Debug, Args)]
 struct Indice {
     #[command(subcommand)]
     acao: Option<IndiceAcao>,
@@ -261,89 +260,6 @@ struct Indice {
 enum IndiceAcao {
     /// Mostra o caminho configurado do SQLite; não abre o banco
     Caminho,
-}
-
-#[derive(Debug, Args)]
-struct Unidade {
-    #[command(subcommand)]
-    acao: Option<UnidadeAcao>,
-}
-
-#[derive(Debug, Subcommand)]
-enum UnidadeAcao {
-    /// Lista as unidades já guardadas no índice local, sem rede
-    Listar {
-        /// Recolhe uma lista nova pela lupa (ainda não disponível nesta fatia)
-        #[arg(long)]
-        atualizar: bool,
-    },
-    /// Pesquisa no índice local por sigla ou descrição, sem rede
-    Pesquisar {
-        #[arg(value_parser = clap::builder::NonEmptyStringValueParser::new())]
-        termo: String,
-    },
-    /// Mostra a unidade ativa pelo rótulo publicado na página do Controle
-    Atual,
-    /// Lista os processos da unidade na visão detalhada, com colunas; a sessão fica na D
-    ListarProcessos {
-        /// Exporta a lista verificada para novo arquivo privado
-        #[arg(long)]
-        saida: Option<PathBuf>,
-        /// Pede a página N da visão detalhada (um POST que altera a página lembrada)
-        #[arg(
-            long,
-            value_name = "N",
-            value_parser = clap::value_parser!(u32).range(1..)
-        )]
-        pagina: Option<u32>,
-    },
-    /// Mostra as 12 opções do Nível de detalhe; com --definir, prévia da escrita
-    Colunas {
-        /// Colunas a deixar marcadas: `todas` (as publicadas) ou chaves separadas por vírgula; sem --confirmar, só prévia
-        #[arg(
-            long,
-            value_name = "todas|LISTA",
-            value_parser = nivel_de_detalhe::AlvoDasColunas::interpretar
-        )]
-        definir: Option<nivel_de_detalhe::AlvoDasColunas>,
-        /// Salva a configuração pedida (um POST) e confere por leitura
-        #[arg(long, requires = "definir")]
-        confirmar: bool,
-    },
-    /// Troca a unidade ativa da sessão; vale para toda a sessão da conta (todos os agentes que a usam). Sem --confirmar, só prévia
-    Trocar {
-        /// Sigla como a tela Trocar Unidade a mostra (byte a byte)
-        #[arg(value_parser = unidade_trocar_cli::sigla_da_troca)]
-        sigla: String,
-        /// Envia a troca (um POST) e confere pelo Controle da unidade nova
-        #[arg(long)]
-        confirmar: bool,
-    },
-    /// Lista Recebidos da unidade: a página observada, com total e faixa
-    Recebidos(ListaDaUnidade),
-    /// Lista Gerados da unidade: a página observada, com total e faixa
-    Gerados(ListaDaUnidade),
-    /// Lista os retornos programados da unidade na tela Web do SEI
-    Retornos {
-        /// Mes AAAA-MM (ausente: mes marcado como hoje pelo SEI)
-        #[arg(long, value_name = "AAAA-MM", value_parser = unidade_retornos_web::mes_da_cli)]
-        mes: Option<(u16, u8)>,
-    },
-}
-
-/// Opções de uma lista independente da caixa (Recebidos ou Gerados).
-#[derive(Debug, Args)]
-struct ListaDaUnidade {
-    /// Exporta a lista verificada para novo arquivo privado
-    #[arg(long)]
-    saida: Option<PathBuf>,
-    /// Pede a página N da lista: um POST que altera a página lembrada (na visão detalhada, troca para a resumida)
-    #[arg(
-        long,
-        value_name = "N",
-        value_parser = clap::value_parser!(u32).range(1..)
-    )]
-    pagina: Option<u32>,
 }
 
 #[derive(Debug, Args)]
@@ -383,6 +299,7 @@ struct SetupArgs {
 /// verificações nem acessar serviços fora do comando explicitamente solicitado.
 fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>> {
     processo_criar_cli::tentar_criar(cli)
+        .or_else(|| propriedades_processo::tentar_alterar(cli))
         .or_else(|| processo_comentarios_cli::tentar_ler(cli))
         .or_else(|| processo_comentar_cli::tentar_comentar(cli))
         .or_else(|| processo_anotar_cli::tentar_anotar(cli))
@@ -402,6 +319,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| ciencia_cli::tentar_ciente(cli))
         .or_else(|| ciencia_documento_cli::tentar_ciente_documento(cli))
         .or_else(|| processo_anexar_cli::tentar_anexar(cli))
+        .or_else(|| processo_exportar::tentar_exportar(cli))
         .or_else(|| processo_sobrestar_cli::tentar_operar(cli))
         .or_else(|| documento_assinar_cli::tentar_assinar(cli))
         .or_else(|| documento_cancelar_cli::tentar_cancelar(cli))
@@ -411,8 +329,79 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| processo_relacionar_cli::tentar_relacionar(cli))
 }
 
+fn executar_marcador(cli: &Cli, args: &MarcadorArgs) -> anyhow::Result<()> {
+    match &args.acao {
+        Some(MarcadorAcao::Criar {
+            nome,
+            cor,
+            descricao,
+            confirmar,
+        }) => marcadores_unidade_cli::criar(
+            cli.unidade.as_deref(),
+            cli.json,
+            nome,
+            cor,
+            descricao,
+            *confirmar,
+        ),
+        Some(MarcadorAcao::Alterar {
+            id,
+            nome,
+            cor,
+            descricao,
+            confirmar,
+        }) => marcadores_unidade_cli::alterar_confirmado::executar(
+            &marcadores_unidade_cli::alterar_confirmado::Pedido {
+                unidade: cli.unidade.as_deref(),
+                id,
+                nome: nome.as_deref(),
+                cor: cor.as_deref(),
+                descricao: descricao.as_deref(),
+                confirmar: *confirmar,
+            },
+            cli.json,
+        ),
+        Some(MarcadorAcao::Desativar { id, confirmar }) => {
+            marcadores_unidade_cli::estado_confirmado::executar(
+                cli.unidade.as_deref(),
+                cli.json,
+                id,
+                false,
+                *confirmar,
+            )
+        }
+        Some(MarcadorAcao::Reativar { id, confirmar }) => {
+            marcadores_unidade_cli::estado_confirmado::executar(
+                cli.unidade.as_deref(),
+                cli.json,
+                id,
+                true,
+                *confirmar,
+            )
+        }
+        Some(MarcadorAcao::Excluir { id, confirmar }) => {
+            marcadores_unidade_cli::excluir_confirmado::executar(
+                cli.unidade.as_deref(),
+                cli.json,
+                id,
+                *confirmar,
+            )
+        }
+        Some(MarcadorAcao::Listar { inativos }) => {
+            marcadores_unidade_cli::listar(cli.unidade.as_deref(), cli.json, *inativos)
+        }
+        None => {
+            esquema_cli::show_noun_help("marcador");
+            Ok(())
+        }
+    }
+}
+
 /// `ies unidade colunas`: leitura; com `--definir`, prévia ou escrita.
 fn run(cli: &Cli) -> anyhow::Result<()> {
+    if let Some(saida) = documento_referencias::tentar_inventariar(cli) {
+        return saida;
+    }
     if let Some(saida) = unidade_indice_cli::tentar_consulta_local(cli) {
         return saida;
     }
@@ -421,6 +410,10 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
     }
     match &cli.command {
         Domain::Bloco(bloco) => return bloco_cli::executar(cli, bloco),
+        Domain::GrupoEnvio(grupo) => return grupo_envio_cli::executar(cli, grupo),
+        Domain::Marcador(args) => return executar_marcador(cli, args),
+        Domain::Credenciais(args) => return credenciais_cli::executar(args, cli.json),
+        Domain::Wizard(args) => return wizard_cli::executar(args, cli.json),
         Domain::Esquema => {
             esquema_cli::mostrar_esquema(cli.json);
             return Ok(());
@@ -467,9 +460,13 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         | Domain::Unidade(_)
         | Domain::Indice(_)
         | Domain::Bloco(_)
+        | Domain::GrupoEnvio(_)
+        | Domain::Marcador(_)
         | Domain::Status(_)
         | Domain::Setup(_)
         | Domain::Login(_)
+        | Domain::Credenciais(_)
+        | Domain::Wizard(_)
         | Domain::Esquema => {}
     }
     Err(ComandoSemImplementacaoNoSei(format!("{:?}", cli.command)).into())

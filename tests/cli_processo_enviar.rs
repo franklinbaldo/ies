@@ -22,7 +22,7 @@ fn sem_arquivos_de_sessao(saida: &Output) {
     assert!(saida.stdout.is_empty(), "falha não publica stdout");
     let erro = String::from_utf8_lossy(&saida.stderr);
     assert!(
-        erro.starts_with("Error: ArquivoPrivadoAusenteOuInacessivel"),
+        erro.starts_with("Error: UrlDoControleIlegivel(Ausente)"),
         "{erro}"
     );
 }
@@ -36,7 +36,7 @@ fn uso_invalido_sai_com_2_antes_da_configuracao() {
         vec!["processo", "enviar", NUP, "--para", " ", "--json"],
         vec!["processo", "enviar", NUP, "--para", "A\tB", "--json"],
         vec![
-            "processo", "enviar", NUP, "--para", "A", "--para", "B", "--json",
+            "processo", "enviar", NUP, "--para", "A", "--para", " ", "--json",
         ],
     ] {
         for confirmar in [false, true] {
@@ -102,4 +102,25 @@ fn bdd_remover_anotacoes_e_opcao_da_cli_sem_confirmacao_cega() {
     assert_eq!(saida.status.code(), Some(1));
     sem_arquivos_de_sessao(&saida);
     // Sem trava de ensaio: a confirmação segue para a sessão, que falta.
+}
+
+#[test]
+fn para_repetido_e_aceito_antes_da_sessao() {
+    let saida = sem_sessao(&[
+        "processo", "enviar", NUP, "--para", "A", "--para", "B", "--json",
+    ]);
+    sem_arquivos_de_sessao(&saida);
+}
+
+#[test]
+fn grupo_aceita_confirmacao_e_id_e_lexical() {
+    for extra in [&[][..], &["--para", "X"][..]] {
+        let mut args = vec!["processo", "enviar", NUP, "--grupo", "004", "--json"];
+        args.extend_from_slice(extra);
+        sem_arquivos_de_sessao(&sem_sessao(&args));
+        args.push("--confirmar");
+        sem_arquivos_de_sessao(&sem_sessao(&args));
+    }
+    let invalido = sem_sessao(&["processo", "enviar", NUP, "--grupo", " "]);
+    assert_eq!(invalido.status.code(), Some(2));
 }

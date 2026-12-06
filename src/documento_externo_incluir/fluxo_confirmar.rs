@@ -3,17 +3,19 @@
 //! até a validação em treinamento e a confirmação segura do fluxo completo.
 use super::{
     PdfLocal,
-    confirmacao::{FotoProcesso, confirmar_sequencia},
-    fluxo::{ErroIncluirExterno, preparar_previa},
+    cadastro_envio::prevalidar_cadastro,
+    confirmacao::{FalhaConfirmacao, FotoProcesso, conferir_foto_inicial, confirmar_sequencia},
+    fluxo::{CadastroPreparado, ErroIncluirExterno, preparar_previa},
     recibo::{FalhaUpload, ReciboUpload},
 };
+use crate::acao_do_sei::AcaoDoSei;
+use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{CodificacaoDaTela, TelaServida, enviar_submissao_via};
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::leitura;
 use crate::processo_obter::{EnvioDoProcesso, SessaoDoProcesso, obter_processo};
-use crate::transporte::{conferir_chave_de_consulta, conferir_valor_de_consulta};
 
 pub(crate) struct InclusaoComprovada {
     pub(crate) numero_sei: String,
@@ -44,7 +46,7 @@ impl CampoExigidoDoCadastro {
 
 /// A URL provém exclusivamente do script servido e fica privada.
 /// Aceita a ausência observada de `id_procedimento` no endpoint de upload.
-fn conferir_upload(
+pub(crate) fn conferir_upload(
     instalacao: &Instalacao,
     relativo: &str,
     processo: &str,
@@ -55,35 +57,23 @@ fn conferir_upload(
     if relativo.len() > 8_192 || !relativo.bytes().all(|b| (33..=126).contains(&b)) {
         return Err(ErroIncluirExterno::EnderecoDeUploadRecusado);
     }
-    let mut acao = 0;
-    let mut hash = 0;
-    let mut processo_informado = false;
-    for par in consulta.split('&') {
-        let (chave, valor) = par
-            .split_once('=')
-            .ok_or(ErroIncluirExterno::EnderecoDeUploadRecusado)?;
-        conferir_chave_de_consulta(chave)
-            .map_err(ErroIncluirExterno::ConsultaDoUploadForaDaForma)?;
-        conferir_valor_de_consulta(valor)
-            .map_err(ErroIncluirExterno::ConsultaDoUploadForaDaForma)?;
-        match chave {
-            "acao" if valor == "documento_upload_anexo" => acao += 1,
-            "infra_hash" if valor.len() == 64 && valor.bytes().all(|b| b.is_ascii_hexdigit()) => {
-                hash += 1;
-            }
-            "id_procedimento" if valor == processo && !processo_informado => {
-                processo_informado = true;
-            }
-            "id_procedimento" => {
-                return Err(ErroIncluirExterno::UploadParaOutroProcesso);
-            }
-            "acao" | "infra_hash" | "acao_ajax" => {
-                return Err(ErroIncluirExterno::EnderecoDeUploadRecusado);
-            }
-            _ => {}
-        }
+    let consulta = ConsultaDoControlador::ler(consulta)
+        .map_err(ErroIncluirExterno::ConsultaDoUploadForaDaForma)?;
+    match consulta
+        .valores("id_procedimento")
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [] => {}
+        [informado] if *informado == processo => {}
+        _ => return Err(ErroIncluirExterno::UploadParaOutroProcesso),
     }
-    if acao != 1 || hash != 1 {
+    if consulta.acao() != Ok(AcaoDoSei::DocumentoUploadAnexo.como_na_url())
+        || consulta.valores("acao_ajax").next().is_some()
+        || !consulta
+            .unico("infra_hash")
+            .is_ok_and(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
         return Err(ErroIncluirExterno::EnderecoDeUploadRecusado);
     }
     Ok(format!("{}/{relativo}", instalacao.url_base()))
@@ -184,27 +174,9 @@ where
     ) -> Result<ReciboUpload, FalhaUpload>,
 {
     let preparado = preparar_previa(sessao, nup, unidade_pedida, tipo, pdf, indice, envio)?;
-    // O recibo do upload nao deve ser criado se o cadastro ja mostrou
-    // faltar um dos campos que a submissao definitiva exigira.
-    if prevalidar {
-        for campo in CampoExigidoDoCadastro::TODOS {
-            if !preparado
-                .previa
-                .campos_oferecidos
-                .iter()
-                .any(|nome| nome == campo.nome_do_controle())
-            {
-                return Err(ErroIncluirExterno::CampoDoCadastroNaoOferecido(campo));
-            }
-        }
-    }
     let instalacao = Instalacao::interpretar(sessao.origem)
         .ok_or(ErroIncluirExterno::OrigemDaSessaoNaoInterpretada)?;
-    let destino = conferir_upload(
-        &instalacao,
-        preparado.cadastro.plano.url_upload(),
-        &preparado.foto_antes.id,
-    )?;
+    let destino = conferir_preparo(&instalacao, &preparado, prevalidar)?;
     let tela = TelaServida {
         url: &preparado.url_cadastro,
         html: &preparado.html_cadastro,
@@ -238,6 +210,66 @@ where
         numero_sei,
         unidade,
     })
+}
+
+fn conferir_preparo(
+    instalacao: &Instalacao,
+    preparado: &CadastroPreparado,
+    prevalidar: bool,
+) -> Result<String, ErroIncluirExterno> {
+    if prevalidar {
+        for campo in CampoExigidoDoCadastro::TODOS {
+            if !preparado
+                .previa
+                .campos_oferecidos
+                .iter()
+                .any(|nome| nome == campo.nome_do_controle())
+            {
+                return Err(ErroIncluirExterno::CampoDoCadastroNaoOferecido(campo));
+            }
+        }
+        prevalidar_cadastro(
+            instalacao,
+            &TelaServida {
+                url: &preparado.url_cadastro,
+                html: &preparado.html_cadastro,
+                codificacao: preparado.codificacao,
+            },
+            &preparado.previa.unidade,
+        )?;
+    }
+    conferir_upload(
+        instalacao,
+        preparado.cadastro.plano.url_upload(),
+        &preparado.foto_antes.id,
+    )
+}
+
+/// Prévia de confirmação: aplica os mesmos requisitos do fluxo individual,
+/// sem criar recibo nem transmitir o PDF.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn prevalidar_confirmacao<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    nup: &NumeroProcesso,
+    unidade_pedida: Option<&str>,
+    tipo: &str,
+    pdf: &PdfLocal,
+    indice: &IndiceLocal,
+    envio: &mut V,
+) -> Result<(), ErroIncluirExterno> {
+    let preparado = preparar_previa(sessao, nup, unidade_pedida, tipo, pdf, indice, envio)?;
+    let instalacao = Instalacao::interpretar(sessao.origem)
+        .ok_or(ErroIncluirExterno::OrigemDaSessaoNaoInterpretada)?;
+    conferir_preparo(&instalacao, &preparado, true)?;
+    conferir_foto_inicial(&preparado.foto_antes)?;
+    super::multipart::preparar_pdf(
+        &pdf.nome,
+        pdf.tamanho_bytes,
+        "----ies-prevalidacao",
+        preparado.codificacao,
+    )
+    .map_err(|erro| FalhaConfirmacao::UploadRecusado(FalhaUpload::PreparacaoMultipart(erro)))?;
+    Ok(())
 }
 
 /// Ponte real da sequência #332: o mesmo POST multipart único do transporte,

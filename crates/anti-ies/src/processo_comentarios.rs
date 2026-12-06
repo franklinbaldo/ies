@@ -81,14 +81,24 @@ fn gravar(
     let Ok(Some(foto)) = iesei::comentarios::ler(banco, origem, cenario, id) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
-    let Some(anterior) = foto.itens.first() else {
-        return Resposta::nova(Estado::DadosInsuficientes);
+    let (unidade, usuario) = if let Some(anterior) = foto.itens.first() {
+        (anterior.unidade.clone(), anterior.usuario.clone())
+    } else {
+        let Ok(Some(processo)) = iesei::processos::ler(banco, origem, cenario, id) else {
+            return Resposta::nova(Estado::DadosInsuficientes);
+        };
+        let unidade =
+            match crate::processo_envio::unidade_da_sessao(banco, origem, cenario, &processo) {
+                Ok(unidade) => unidade,
+                Err(estado) => return Resposta::nova(estado),
+            };
+        (unidade, "operador".to_owned())
     };
     let novo = Comentario {
         id: String::new(),
         data_hora: "10/11/2026 09:00".to_owned(),
-        unidade: anterior.unidade.clone(),
-        usuario: anterior.usuario.clone(),
+        unidade,
+        usuario,
         texto,
         protocolo: None,
         tipo: None,
@@ -135,9 +145,8 @@ pub(crate) fn responder(
     }
     match iesei::comentarios::ler(banco, origem, cenario, id) {
         Ok(Some(_)) if cadastro => pagina_cadastro(id),
-        Ok(Some(foto)) if foto.itens.is_empty() => {
-            // Sem comentários o SEI pode redirecionar ao cadastro; a CLI
-            // não interpreta esse 302 como uma lista vazia comprovada.
+        Ok(Some(foto)) if foto.total_declarado == 0 && foto.itens.is_empty() => {
+            // Só uma fotografia explicitamente vazia oferece o cadastro.
             Resposta::redirecionar(format!(
                 "controlador.php?acao=comentario_cadastrar&id_procedimento={id}&infra_hash={}",
                 crate::protocolo_sintetico::INFRA_HASH,

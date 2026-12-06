@@ -2,7 +2,7 @@
 //! valida o termo (saída 2 antes de ler a configuração), lê os arquivos
 //! privados da sessão e publica a resposta observada da pesquisa Web.
 use crate::colheita_do_controle::Colheita;
-use crate::indice_local::IndiceLocal;
+use crate::indice_local::{self, IndiceLocal};
 use crate::pesquisa_web::alvo::EmProcessos;
 use crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso;
 use crate::pesquisa_web::filtros::FiltrosDaPesquisa;
@@ -22,13 +22,14 @@ fn opcoes_de_leitura_presentes(comando: &Processo) -> bool {
         || comando.sem_marcadores
         || comando.sem_andamentos
         || comando.sem_propriedades
+        || comando.ids_propriedades
         || comando.andamentos_completos
 }
 
 /// O JSON da resposta observada; nunca HTML, links, cookies ou `infra_hash`.
-pub(crate) fn json_da_busca(termo: &NumeroProcesso, busca: &BuscaRealizada) -> Value {
+pub(crate) fn json_da_busca(termo: &str, busca: &BuscaRealizada) -> Value {
     let mut valor = json!({
-        "termo": termo.as_str(),
+        "termo": termo,
         "unidade": busca.unidade,
         "origem": "web",
         "requisicoes": busca.requisicoes,
@@ -58,12 +59,18 @@ pub(crate) fn json_da_busca(termo: &NumeroProcesso, busca: &BuscaRealizada) -> V
         }),
     };
     if let (Some(objeto), Value::Object(campos)) = (valor.as_object_mut(), extra) {
+        if let Some((id, rotulo)) = &busca.contato_resolvido {
+            objeto.insert(
+                "interessado".to_owned(),
+                json!({"id": id, "rotulo": rotulo, "papel": "interessado"}),
+            );
+        }
         objeto.extend(campos);
     }
     valor
 }
 
-fn humano(termo: &NumeroProcesso, busca: &BuscaRealizada) -> String {
+fn humano(termo: &str, busca: &BuscaRealizada) -> String {
     let detalhe = match &busca.resposta {
         RespostaDaPesquisa::ProcessoUnico { id } => {
             format!("um processo (id interno {})", id.as_str())
@@ -87,11 +94,20 @@ fn humano(termo: &NumeroProcesso, busca: &BuscaRealizada) -> String {
             "nenhum resultado para esta conta e unidade (não prova inexistência)".to_owned()
         }
     };
+    let consulta = if let Some((_, rotulo)) = &busca.contato_resolvido {
+        if termo.is_empty() {
+            format!("por interessado {rotulo:?}")
+        } else {
+            format!("de {termo:?} por interessado {rotulo:?}")
+        }
+    } else if termo.is_empty() {
+        "por filtros".to_owned()
+    } else {
+        format!("de {termo:?}")
+    };
     format!(
-        "IES: pesquisa de {:?} na unidade {}: {detalhe} ({} requisições).",
-        termo.as_str(),
-        busca.unidade,
-        busca.requisicoes
+        "IES: pesquisa {consulta} na unidade {}: {detalhe} ({} requisições).",
+        busca.unidade, busca.requisicoes
     )
 }
 
@@ -100,28 +116,32 @@ fn humano(termo: &NumeroProcesso, busca: &BuscaRealizada) -> String {
 fn buscar(
     cli: &Cli,
     comando: &Processo,
-    termo: &NumeroProcesso,
+    termo: &str,
     pagina: Option<u32>,
     filtros: FiltrosDaPesquisa<'_>,
 ) -> anyhow::Result<()> {
-    if let (Some(de), Some(ate)) = (filtros.de, filtros.ate) {
-        let ano_mes_dia = crate::pesquisa_web::filtros::ano_mes_dia;
-        if ano_mes_dia(de) > ano_mes_dia(ate) {
-            crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::PeriodoInvertido);
-        }
+    if let (Some(de), Some(ate)) = (filtros.de, filtros.ate)
+        && de > ate
+    {
+        crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::PeriodoInvertido);
     }
     if opcoes_de_leitura_presentes(comando) {
         crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::OpcoesDeLeituraComBuscar);
     }
+    if termo.is_empty() && !filtros.tem_criterio_efetivo() {
+        crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::PesquisaSemCriterio);
+    }
     let arquivos = configuracao::arquivos_de_acesso()?;
     let pedido = PedidoDeBusca {
-        termo: termo.as_str(),
+        termo,
         pagina,
         unidade: cli.unidade.as_deref(),
     };
-    // Cada tentativa relê a sessão e o índice: depois do relogin, a nova.
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    // Cada tentativa relê a sessão: depois do relogin, a nova.
     let (mut busca, nota) = relogin_cli::ler(
         &arquivos,
+        &indice,
         cli.unidade.as_deref(),
         ErroBuscaDeProcesso::sessao_encerrada,
         || {
@@ -136,7 +156,6 @@ fn buscar(
                 origem: referencias.origem(),
                 cookie: referencias.cookie(),
             };
-            let indice = IndiceLocal::da_configuracao(&arquivos);
             let colheita = Colheita::das_referencias(&indice, &referencias);
             buscar_colhendo_filtrado::<EmProcessos, _>(
                 &sessao,
@@ -152,9 +171,11 @@ fn buscar(
     if cli.json {
         let mut valor = json_da_busca(termo, &busca);
         relogin_cli::anotar(&mut valor, nota.as_ref());
+        indice_local::anexar_avisos(&mut valor, &indice);
         println!("{}", serde_json::to_string_pretty(&valor)?);
     } else {
         relogin_cli::avisar(cli.json, nota.as_ref());
+        indice_local::avisar_no_texto(&indice);
         println!("{}", humano(termo, &busca));
     }
     Ok(())
@@ -169,6 +190,9 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
         termo,
         pagina,
         tipo,
+        descricao,
+        observacao,
+        interessado,
         assunto,
         de,
         ate,
@@ -179,13 +203,17 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
     Some(buscar(
         cli,
         comando,
-        termo,
+        termo.as_ref().map_or("", NumeroProcesso::as_str),
         *pagina,
         FiltrosDaPesquisa {
             tipo: tipo.as_deref(),
+            descricao: descricao.as_deref(),
+            observacao: observacao.as_deref(),
+            contato_pedido: interessado.as_deref(),
             assunto: assunto.as_deref(),
-            de: de.as_deref(),
-            ate: ate.as_deref(),
+            de: *de,
+            ate: *ate,
+            ..Default::default()
         },
     ))
 }
