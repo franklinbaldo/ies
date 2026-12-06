@@ -23,3 +23,16 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md), com evidências por c
 | `ies processo criar --tipo TIPO --especificacao TEXTO [--interessado ...] [--nivel publico\|restrito] [--hipotese-legal ID#NOME] [--confirmar]` | **INTEGRADO** (#245, PR #283) | A CLI confere tipo e cadastro, verifica interessado e hipótese legal, oferece prévia e envia um único POST. Confere o processo em três GETs (tela, árvore e propriedades). | O replay cobre leitores em 15 cassettes (83 respostas). Uma criação em treinamento exigiu reconciliação posterior. Falta uma gravação que ligue o POST, o NUP retornado e a releitura do processo criado. | [contrato](../contracts/cli/processo-criar.md) · [replay](validacao-replay/2026-11-05-processo-criar-acervo.md) · [reconciliação](validacao-live/2026-11-05-processo-criar-reconciliacao.md) |
 | `ies processo exportar` | **INTEGRADO** (#896, #898, #951, #976) | A CLI exporta PDF e ZIP nativos, integrais e seletivos. O anti-IES serve o PDF integral observado enquanto a árvore e as revisões dos documentos versionados correspondem ao estado da gravação. | Em GO, a sessão manual de treinamento conferiu os dois documentos no PDF integral. Contra o anti-IES, a CLI baixou o PDF idêntico, byte por byte. O CI da #985 também verificou que uma edição ou reimportação divergente impede o reuso dos bytes anteriores. Ensaio da CLI conectada ao SEI de GO: `NOT_RUN`. | [contrato](../contracts/cli/processo-exportar.md) · [treinamento e teste com o PDF original](validacao-live/2026-12-06-go-editor-exportacao.md) · [PR #985](https://github.com/franklinbaldo/ies/pull/985) · [replay de formulários e seletores](https://github.com/franklinbaldo/ies/actions/runs/47526995212/job/145695643827) |
 | `ies processo alterar NUP --incluir-interessado NOME [--confirmar]` | **INTEGRADO**, confirmação na bancada sintética (#964) | A CLI consulta o autocomplete publicado, exige uma correspondência unívoca e usa o ID oferecido. A confirmação inclui o interessado ao fim da lista e relê o cadastro. | Os testes da CLI contra o anti-IES verificaram inclusão e preservação do cadastro. Captura do POST original de inclusão e ensaio em treinamento: `NOT_RUN`. | [contrato](../contracts/cli/processo-alterar.md) · [PR #964](https://github.com/franklinbaldo/ies/pull/964) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47678938071) |
+
+## Espera de leitura na exportação
+
+O POST que gera o arquivo e o GET que o baixa aguardam até 300 segundos
+por leitura. O formulário e as demais requisições mantêm o prazo padrão
+de 30 segundos. Os testes locais do CI verificaram a espera pelo início
+da resposta, a leitura do corpo e a expiração. O replay da exportação
+passou. Ensaio com resposta acima de 30 segundos no SEI de treinamento
+segue `NOT_RUN`.
+[Contrato](../contracts/cli/processo-exportar.md) ·
+[PR #993](https://github.com/franklinbaldo/ies/pull/993) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47689158713) ·
+[Replay](https://github.com/franklinbaldo/ies/actions/runs/47689152126)
