@@ -88,7 +88,13 @@ mod testes {
     use super::*;
     use crate::cassette::acervo::gravacao;
     use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate, html_da_resposta};
-    use crate::tela_html::HtmlServido;
+    use crate::consulta_do_controlador::ConsultaDoControlador;
+    use crate::formulario_web::localizar_formulario;
+    use crate::propriedades_processo::{
+        Assunto, FonteDasPropriedades, PropriedadesLidas, ler_propriedades,
+        tela::{assunto_de_opcao, espacos},
+    };
+    use crate::tela_html::{HtmlServido, arvore};
     use std::path::{Path, PathBuf};
 
     #[test]
@@ -115,8 +121,9 @@ mod testes {
             PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("diretório de cassettes"));
         let zip = ZipDoAcervo::ler(&cache.join(archive_filename(&card).unwrap())).unwrap();
         let captura = conferir_cassette_ate(&card, &zip, 120_000_000).unwrap();
+        let respostas = gravacao::respostas(&captura.json);
         let mut passos = Vec::new();
-        for resposta in gravacao::respostas(&captura.json) {
+        for resposta in &respostas {
             match (
                 resposta.passo,
                 resposta.operacao,
@@ -130,26 +137,96 @@ mod testes {
                     passos.push(resposta.passo);
                 }
                 (30 | 33, "assunto_auto_completar_RI1223", "POST", 200) => {
-                    let xml = HtmlServido::do_corpo(
-                        &gravacao::corpo(resposta.interacao),
-                        &gravacao::mime(resposta.interacao),
-                    )
-                    .unwrap();
-                    let dados = RespostaAjax::ler(&xml).unwrap();
-                    let itens = dados.elementos("item");
-                    let [item] = itens.as_slice() else {
-                        panic!("esperado exatamente um assunto publicado");
-                    };
-                    let rotulo = item.atributo("descricao").unwrap();
-                    let (codigo, _) = rotulo.split_once(" - ").unwrap();
-                    assert!(
-                        matches!(escolher(codigo, &xml), Ok((id, _)) if Some(id.as_str()) == item.atributo("id"))
-                    );
+                    let _ = ler_oferecido(resposta);
                     passos.push(resposta.passo);
                 }
                 _ => {}
             }
         }
         assert_eq!(passos, [29, 30, 32, 33]);
+        conferir_alteracao_observada(&respostas);
+    }
+
+    fn ler_oferecido(resposta: &gravacao::Resposta<'_>) -> Assunto {
+        let xml = HtmlServido::do_corpo(
+            &gravacao::corpo(resposta.interacao),
+            &gravacao::mime(resposta.interacao),
+        )
+        .unwrap();
+        let dados = RespostaAjax::ler(&xml).unwrap();
+        let itens = dados.elementos("item");
+        let [item] = itens.as_slice() else {
+            panic!("esperado exatamente um assunto publicado");
+        };
+        let rotulo = item.atributo("descricao").unwrap();
+        let (codigo, _) = rotulo.split_once(" - ").unwrap();
+        let (id, rotulo) = escolher(codigo, &xml).unwrap();
+        assert!(Some(id.as_str()) == item.atributo("id"));
+        assunto_de_opcao(&id, &espacos(&rotulo)).unwrap()
+    }
+
+    fn cadastro(resposta: &gravacao::Resposta<'_>, (nup, id): (&str, &str)) -> PropriedadesLidas {
+        assert_eq!(
+            (resposta.operacao, resposta.metodo, resposta.status),
+            ("procedimento_alterar", "GET", 200)
+        );
+        assert!(gravacao::id_procedimento(resposta.interacao).as_deref() == Some(id));
+        let html = HtmlServido::de_teste(&html_da_resposta(resposta.interacao).unwrap());
+        ler_propriedades(&html, nup, id, FonteDasPropriedades::Alterar).unwrap()
+    }
+
+    fn post_redireciona(resposta: &gravacao::Resposta<'_>, id: &str) {
+        assert_eq!(
+            (resposta.operacao, resposta.metodo, resposta.status),
+            ("procedimento_alterar", "POST", 302)
+        );
+        assert!(gravacao::id_procedimento(resposta.interacao).as_deref() == Some(id));
+        let location = gravacao::localizacao(resposta.interacao).expect("Location publicado");
+        let (_, consulta) = location.split_once('?').expect("consulta publicada");
+        let alvo = ConsultaDoControlador::ler(consulta).expect("consulta válida");
+        assert!(alvo.unico("acao") == Ok("arvore_visualizar"));
+        assert!(alvo.unico("id_procedimento") == Ok(id));
+        assert!(resposta.interacao["request"].get("body_base64").is_none());
+    }
+
+    fn conferir_alteracao_observada(respostas: &[gravacao::Resposta<'_>]) {
+        let antes = &respostas[32];
+        let id = gravacao::id_procedimento(antes.interacao).unwrap();
+        let html = HtmlServido::de_teste(&html_da_resposta(antes.interacao).unwrap());
+        let dom = arvore(&html);
+        let form = localizar_formulario(&dom, "frmProcedimentoCadastro").unwrap();
+        let nup = form
+            .com_id("hdnProtocoloFormatado")
+            .next()
+            .unwrap()
+            .atributo("value")
+            .unwrap();
+        let identidade = (nup, id.as_str());
+        let antes = cadastro(antes, identidade);
+        assert_eq!(antes.assuntos.len(), 1);
+
+        let consulta = &respostas[33];
+        assert_eq!(
+            (consulta.operacao, consulta.metodo, consulta.status),
+            ("assunto_auto_completar_RI1223", "POST", 200)
+        );
+        let oferecido = ler_oferecido(consulta);
+        assert!(
+            antes
+                .assuntos
+                .iter()
+                .all(|assunto| assunto.id != oferecido.id)
+        );
+
+        post_redireciona(&respostas[34], &id);
+        let mut esperado = antes.clone();
+        esperado.assuntos.push(oferecido);
+        for passo in [35, 37, 39] {
+            assert!(cadastro(&respostas[passo], identidade) == esperado);
+        }
+
+        // A operação inversa no mesmo cenário restabelece o cadastro anterior.
+        post_redireciona(&respostas[40], &id);
+        assert!(cadastro(&respostas[41], identidade) == antes);
     }
 }
