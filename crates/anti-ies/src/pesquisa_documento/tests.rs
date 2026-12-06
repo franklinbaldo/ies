@@ -87,6 +87,7 @@ fn registro_negativo_na_unidade_nao_inventa_resultado_de_outro_termo() {
             q: "",
             numero_proprio: "",
             nome_na_arvore: "",
+            tipo_documental: "ambos",
         },
     )
     .unwrap();
@@ -120,7 +121,7 @@ fn registro_negativo_na_unidade_nao_inventa_resultado_de_outro_termo() {
         responder_pesquisa(
             "POST",
             url,
-            &format!("rdoPesquisarEm=D&chkSinDocumentosGerados=S&txtProtocoloPesquisa={termo}"),
+            &format!("rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa={termo}"),
             &banco,
             &instalacao,
             "cenario",
@@ -140,7 +141,7 @@ fn registro_negativo_na_unidade_nao_inventa_resultado_de_outro_termo() {
             "POST",
             url,
             &format!(
-                "rdoPesquisarEm=D&chkSinDocumentosGerados=S&txtProtocoloPesquisa=DOC-NAO-ACHADO{extra}"
+                "rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa=DOC-NAO-ACHADO{extra}"
             ),
             &banco,
             &instalacao,
@@ -153,7 +154,7 @@ fn registro_negativo_na_unidade_nao_inventa_resultado_de_outro_termo() {
         responder_pesquisa(
             "POST",
             url,
-            "rdoPesquisarEm=D&chkSinDocumentosGerados=S&txtProtocoloPesquisa=DOC-NAO-ACHADO&txtDataInicio=01%2F01%2F2026",
+            "rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa=DOC-NAO-ACHADO&txtDataInicio=01%2F01%2F2026",
             &banco,
             &instalacao,
             "cenario",
@@ -205,7 +206,7 @@ fn verificar_criterios_documentais(banco: &Connection, instalacao: &Instalacao, 
         let resposta = responder_pesquisa(
             "POST",
             url,
-            &format!("rdoPesquisarEm=D&chkSinDocumentosGerados=S&{criterios}"),
+            &format!("rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&{criterios}"),
             banco,
             instalacao,
             "cenario",
@@ -232,6 +233,7 @@ fn verificar_coorte_contraditoria(
             q: "",
             numero_proprio: "",
             nome_na_arvore: "",
+            tipo_documental: "ambos",
         },
         &iesei::pesquisa_documento::PaginaObservada {
             pagina: 2,
@@ -247,7 +249,7 @@ fn verificar_coorte_contraditoria(
             "POST",
             url,
             &format!(
-                "rdoPesquisarEm=D&chkSinDocumentosGerados=S&txtProtocoloPesquisa=DOC-NAO-ACHADO&hdnInicio={deslocamento}"
+                "rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa=DOC-NAO-ACHADO&hdnInicio={deslocamento}"
             ),
             banco,
             instalacao,
