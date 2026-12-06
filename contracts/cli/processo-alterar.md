@@ -62,9 +62,13 @@ o ID lexical, incluindo zeros iniciais. Se o ID já existe, a confirmação
 termina sem POST cadastral. Na bancada, a confirmação acrescenta somente
 a nova associação no fim de `hdnAssuntos` e relê o cadastro. O resultado
 informa `assunto_id` e `assunto_anterior` (ID existente ou vazio).
-Os índices 30 e 33 da [cassette UnB](../../cassettes/unb/processo-alterar-unb--01a51d712e73.md)
-registram respostas de consulta XML. O corpo do POST e a transição da
-escrita ainda precisam de prova original. A escrita permanece na bancada.
+Na [cassette UnB](../../cassettes/unb/processo-alterar-unb--01a51d712e73.md),
+os índices 32 a 37 registram cadastro anterior, autocomplete, POST cadastral
+com HTTP 302 e duas releituras do mesmo processo com o assunto oferecido
+acrescentado ao fim. Os índices 39 a 41 registram a retirada e a volta ao
+cadastro anterior. O replay confronta o estado lido antes e depois. A
+gravação omite o corpo das requisições. A confirmação da CLI continua
+restrita à bancada, que testa o formulário derivado.
 
 Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez e exige
 releitura do NUP, ID e igualdade do cadastro lido, exceto o campo solicitado.
