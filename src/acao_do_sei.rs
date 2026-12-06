@@ -52,6 +52,7 @@ acoes_do_sei! {
         ArvoreVisualizar => "arvore_visualizar",
         BlocoAssinaturaAlterar => "bloco_assinatura_alterar",
         BlocoAssinaturaDisponibilizarSintetico => "bloco_assinatura_disponibilizar_sintetico",
+        BlocoAssinaturaCancelarDisponibilizacaoSintetico => "bloco_assinatura_cancelar_disponibilizacao_sintetico",
         BlocoAssinaturaDevolverSintetico => "bloco_assinatura_devolver_sintetico",
         BlocoAssinaturaConcluirSintetico => "bloco_assinatura_concluir_sintetico",
         BlocoAssinaturaReabrirSintetico => "bloco_assinatura_reabrir_sintetico",

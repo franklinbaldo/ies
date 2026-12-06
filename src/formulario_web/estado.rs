@@ -56,6 +56,8 @@ pub(crate) enum EstadoDoProcesso {
     DestinoAcrescentadoAoBloco,
     /// Transição sintética de Gerado para Disponibilizado.
     BlocoDisponibilizado,
+    /// Transição sintética de Disponibilizado para Gerado.
+    DisponibilizacaoDoBlocoCancelada,
     /// Retirada de bloco recebido no cenário sintético.
     BlocoDevolvido,
     /// Transição de Gerado para Concluído na bancada sintética.
