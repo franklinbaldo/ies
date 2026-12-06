@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 
 mod alteracao;
 mod assuntos;
+mod cadastro_goias;
 pub(crate) use assuntos::autocompletar as autocompletar_assunto;
 mod interessados;
 pub(crate) use interessados::autocompletar as autocompletar_interessado;
@@ -93,23 +94,30 @@ fn campo_unico<'a>(campos: &'a [(String, String)], nome: &str) -> Option<&'a str
 /// Inspeciona exclusivamente o corpo form-urlencoded; rejeita duplicidade,
 /// codificacao malformada e campos faltantes antes de tocar no banco.
 fn campos_do_formulario(corpo: &str) -> Option<Vec<(String, String)>> {
+    campos_do_formulario_com_codificacao(corpo, false)
+}
+
+fn campos_do_formulario_com_codificacao(corpo: &str, goias: bool) -> Option<Vec<(String, String)>> {
     if corpo.len() > 16_384 {
         return None;
     }
+    let decodificar = if goias {
+        crate::processo_envio::decodificar_formulario_latin1
+    } else {
+        crate::processo_envio::decodificar_formulario
+    };
     corpo
         .split('&')
         .map(|parte| {
             let (nome, valor) = parte.split_once('=')?;
-            Some((
-                crate::processo_envio::decodificar_formulario(nome)?,
-                crate::processo_envio::decodificar_formulario(valor)?,
-            ))
+            Some((decodificar(nome)?, decodificar(valor)?))
         })
         .collect()
 }
 
 fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: &str) -> Resposta {
-    let Some(campos) = campos_do_formulario(corpo) else {
+    let goias = cadastro_goias::da_instalacao(instalacao);
+    let Some(campos) = campos_do_formulario_com_codificacao(corpo, goias) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     let (Some(id_tipo), Some(especificacao), Some("2"), Some("0"), Some(assunto)) = (
@@ -121,6 +129,9 @@ fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: 
     ) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
+    if goias && !cadastro_goias::confere_envio(&campos, id_tipo) {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
     if campos
         .iter()
         .any(|(nome, valor)| nome == "hdnInteressadosProcedimento" && !valor.is_empty())
@@ -260,6 +271,9 @@ pub(crate) fn responder(
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
             match criacao_processo::consultar(banco, instalacao, cenario, id) {
+                Ok(Some(tipo)) if cadastro_goias::da_instalacao(instalacao) => {
+                    cadastro_goias::formulario(&tipo)
+                }
                 Ok(Some(tipo)) => cadastro(&tipo),
                 Ok(None) => Resposta::nova(Estado::NaoEncontrado),
                 Err(_) => Resposta::nova(Estado::DadosInsuficientes),

@@ -172,7 +172,14 @@ fn banco_com_assuntos_para_retirada() -> (Connection, Instalacao) {
 #[test]
 fn retirar_assunto_previa_nao_grava() {
     let (saida, _, pedidos, antes, depois) = executar_em_bancada(
-        &["--json", "processo", "alterar", NUP, "--retirar-assunto", "021"],
+        &[
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--retirar-assunto",
+            "021",
+        ],
         false,
         false,
         banco_com_assuntos_para_retirada,

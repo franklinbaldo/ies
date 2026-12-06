@@ -60,7 +60,6 @@ pub(crate) fn autocompletar(
     }
 }
 
-
 /// Aceita apenas a exclusão integral de um ID, sem reordenar os remanescentes.
 pub(super) fn alterar(
     banco: &Connection,

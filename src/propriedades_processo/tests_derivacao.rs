@@ -10,8 +10,8 @@ use crate::tela_html::HtmlServido;
 
 fn corpo(html: &str) -> String {
     let html = HtmlServido::de_teste(html);
-    let pares = pares_de_alteracao(&html, "Nova descrição & café", None, None, None, None, None)
-        .unwrap();
+    let pares =
+        pares_de_alteracao(&html, "Nova descrição & café", None, None, None, None, None).unwrap();
     let refs: Vec<_> = pares.iter().map(|(n, v)| (*n, v.as_str())).collect();
     let url = format!(
         "https://sei.exemplo.gov.br/sei/{}",

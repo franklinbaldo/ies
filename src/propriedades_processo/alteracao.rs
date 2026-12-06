@@ -139,7 +139,9 @@ fn preparar(
         }
     }
     let pares = match campo {
-        Campo::Especificacao => pares_de_alteracao(tela.html, pedida, None, None, None, None, None)?,
+        Campo::Especificacao => {
+            pares_de_alteracao(tela.html, pedida, None, None, None, None, None)?
+        }
         Campo::Observacao => pares_de_alteracao(
             tela.html,
             &antes.especificacao,
