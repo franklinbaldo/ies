@@ -24,12 +24,17 @@ pub(super) fn pesquisa_documental(
     let Some(q) = campo_opcional(corpo, "q", "") else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
+    let Some(numero_proprio) = campo_opcional(corpo, "txtNumeroDocumentoPesquisa", "") else {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    };
     let termo = documentos::campo_formulario_unico(corpo, "txtProtocoloPesquisa");
     let gerados = documentos::campo_formulario_unico(corpo, "chkSinDocumentosGerados");
     let recebidos = documentos::campo_formulario_unico(corpo, "chkSinDocumentosRecebidos");
-    if !q.is_empty()
+    if (!q.is_empty() || !numero_proprio.is_empty())
         && (termo.is_none()
-            || q.trim().is_empty()
+            || (!q.is_empty() && q.trim().is_empty())
+            || (!numero_proprio.is_empty() && numero_proprio.trim().is_empty())
+            || numero_proprio.chars().any(char::is_control)
             || q.chars().any(char::is_control)
             || gerados.as_deref() != Some("S")
             || recebidos.as_deref() != Some("S")
@@ -51,7 +56,7 @@ pub(super) fn pesquisa_documental(
     {
         return Resposta::nova(Estado::DadosInsuficientes);
     }
-    let Some(termo) = termo.filter(|t| !t.trim().is_empty() || !q.is_empty()) else {
+    let Some(termo) = termo.filter(|t| !t.trim().is_empty() || !q.is_empty() || !numero_proprio.is_empty()) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     if radio != Some("D") || (gerados.as_deref() != Some("S") && recebidos.as_deref() != Some("S"))
@@ -61,6 +66,7 @@ pub(super) fn pesquisa_documental(
     let criterios = iesei::pesquisa_documento::Criterios {
         termo: &termo,
         q: &q,
+        numero_proprio: &numero_proprio,
     };
     // A chave documental não distingue data, série, descrição ou observação.
     if [
@@ -69,6 +75,7 @@ pub(super) fn pesquisa_documental(
         "selSeriePesquisa",
         "txtDescricaoPesquisa",
         "txtObservacaoPesquisa",
+        "txtNomeArvoreDocumentoPesquisa",
     ]
     .iter()
     .any(|nome| campo_opcional(corpo, nome, "").as_deref() != Some(""))
@@ -93,7 +100,7 @@ fn responder_coorte_documental(
     criterios: iesei::pesquisa_documento::Criterios<'_>,
     deslocamento: u64,
 ) -> Resposta {
-    let iesei::pesquisa_documento::Criterios { termo, q } = criterios;
+    let iesei::pesquisa_documento::Criterios { termo, q, numero_proprio } = criterios;
     let Ok(negativo) =
         iesei::pesquisa_documento::consultar(banco, instalacao, cenario, unidade, criterios)
     else {
@@ -126,7 +133,7 @@ fn responder_coorte_documental(
                 Ok(html) => Resposta::html(formulario_de_pesquisa(
                     unidade.as_str(),
                     termo,
-                    q,
+                    (q, numero_proprio),
                     &html,
                     None,
                     &[],
@@ -142,14 +149,14 @@ fn responder_coorte_documental(
                 Resposta::html(formulario_de_pesquisa(
                     unidade.as_str(),
                     termo,
-                    q,
+                    (q, numero_proprio),
                     "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
                     None,
                     &[],
                     ("", ""),
                 ))
             }
-            None if q.is_empty() => documento_exato(banco, instalacao, cenario, termo),
+            None if q.is_empty() && numero_proprio.is_empty() => documento_exato(banco, instalacao, cenario, termo),
             None => Resposta::nova(Estado::DadosInsuficientes),
         },
     }

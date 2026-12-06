@@ -2,7 +2,7 @@
 type: CommandContract
 title: Buscar documento pela pesquisa Web do SEI
 operation: documento.buscar
-command: ies documento buscar [TERMO] [--texto TEXTO] [--pagina N] [--tipo TIPO] [--assunto TEXTO] [--de DD/MM/AAAA] [--ate DD/MM/AAAA] [--json]
+command: ies documento buscar [TERMO] [--texto TEXTO] [--numero-documento NUMERO] [--pagina N] [--tipo TIPO] [--assunto TEXTO] [--de DD/MM/AAAA] [--ate DD/MM/AAAA] [--json]
 effect: read
 implementation: partial
 source_commit: db34008
@@ -10,7 +10,7 @@ source_commit: db34008
 
 # Busca de documento pela pesquisa Web (Refs #61, #56)
 
-`ies documento buscar [TERMO] [--texto TEXTO] [--pagina N] [--json]` executa a mesma
+`ies documento buscar [TERMO] [--texto TEXTO] [--numero-documento NUMERO] [--pagina N] [--json]` executa a mesma
 pesquisa Web de [`ies processo buscar`](processo-buscar.md) (tela
 `frmPesquisaProtocolo`, sessão de [`ies login`](sessao-login.md), sem
 relogin, sem REST/SOAP), com a pesquisa **em documentos**. Sintaxe
@@ -74,6 +74,23 @@ foi integrada em `687e146446896a8df71eefe41dc8828f0d1bfcf1` e a CI rápida
 pós-merge passou. A base avançou materialmente antes da integração; a
 validação oficial combinada da nova main é separada. Replay dos bytes do
 POST original e validação live textual: NOT_RUN.
+
+### Número próprio do documento (#879)
+
+`--numero-documento NUMERO` preenche exclusivamente `txtNumeroDocumentoPesquisa`
+quando o controle único editável de texto estiver publicado. É critério independente
+do `TERMO` (protocolo SEI) e de `--texto` (`q`), inclusive sozinho. Preserva zeros,
+pontuação e espaços significativos, recusa vazio e controles na CLI e respeita o
+`maxlength` da tela em unidades UTF-16. O valor vai também no POST da página
+seguinte. JSON acrescenta `numero_documento` somente quando solicitado; não
+interpreta número próprio como identidade SEI.
+
+No perfil sintético anti-IES, coortes positivas e negativas são identificadas
+por `(termo, q, numero_proprio)` na mesma origem/cenário/unidade. Legados mantêm
+número próprio vazio. Somente observação dessa chave exata, com os demais
+critérios representados, pode sustentar resultado ou zero; coorte/página
+não observada retorna 503, sem fallback por protocolo exato se houver número
+próprio. Não há inferência sobre correspondência parcial ou exata no SEI real.
 
 ## Fluxo e orçamento
 

@@ -29,6 +29,7 @@ fn ajuda_mostra_termo_e_pagina_sem_assunto() {
     assert!(texto.contains("[TERMO]"), "{texto}");
     assert!(texto.contains("--pagina <N>"), "{texto}");
     assert!(texto.contains("--texto <TEXTO>"), "{texto}");
+    assert!(texto.contains("--numero-documento <NUMERO>"), "{texto}");
     assert!(texto.contains("--assunto <TEXTO>"), "{texto}");
     assert!(texto.contains("--tipo <TIPO>"), "{texto}");
     assert!(texto.contains("--de <DD/MM/AAAA>"), "{texto}");
@@ -119,6 +120,19 @@ fn pesquisa_sem_criterio_e_recusada_antes_da_configuracao() {
         let saida = ies(&args, false);
         assert_eq!(saida.status.code(), Some(2));
         assert!(String::from_utf8_lossy(&saida.stderr).contains("BuscaDeDocumentoSemCriterio"));
+    }
+}
+
+#[test]
+fn numero_proprio_valido_chega_a_configuracao_sem_protocolo() {
+    for numero in ["007", "12/2026"] {
+        let saida = ies(&["--json", "documento", "buscar", "--numero-documento", numero], true);
+        assert_eq!(saida.status.code(), Some(1));
+    }
+    for numero in ["  ", "7\n", "7\t"] {
+        let saida = ies(&["--json", "documento", "buscar", "--numero-documento", numero], false);
+        assert_eq!(saida.status.code(), Some(2));
+        assert_eq!(saida.stdout, b"");
     }
 }
 

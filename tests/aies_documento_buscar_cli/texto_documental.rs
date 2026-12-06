@@ -38,7 +38,7 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
             instalacao,
             CENARIO,
             &unidade,
-            Criterios { termo, q },
+            Criterios { termo, q, numero_proprio: "" },
             &pagina,
         )
         .unwrap();
@@ -49,7 +49,7 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
             instalacao,
             CENARIO,
             &unidade,
-            Criterios { termo, q },
+            Criterios { termo, q, numero_proprio: "" },
         )
         .unwrap();
     }
@@ -68,7 +68,16 @@ pub(super) fn verificar_wire(corpo: &[u8], termo: &str, q: &str, deslocamento: u
     };
     unico("rdoPesquisarEm", "D");
     unico("txtProtocoloPesquisa", termo);
-    unico("q", q);
+    if q.is_empty() {
+        let textos: Vec<_> = campos
+            .iter()
+            .filter(|(chave, _)| chave.as_ref() == "q")
+            .map(|(_, v)| v.as_ref())
+            .collect();
+        assert!(textos.is_empty() || textos == [""], "q: {textos:?}");
+    } else {
+        unico("q", q);
+    }
     unico("chkSinDocumentosGerados", "S");
     unico("chkSinDocumentosRecebidos", "S");
     unico("selOrgaoPesquisa[]", "0");
