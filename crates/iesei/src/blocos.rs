@@ -304,7 +304,7 @@ pub fn acrescentar_assinatura(
 }
 
 mod concluir;
-pub use concluir::concluir_gerado;
+pub use concluir::{concluir_gerado, reabrir_concluido};
 mod devolucao;
 pub use devolucao::retirar_recebido;
 mod vinculo;

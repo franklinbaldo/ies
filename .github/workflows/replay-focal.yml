@@ -33,10 +33,6 @@ jobs:
           [[ "$FILTRO" =~ ^[a-zA-Z0-9_:]+$ ]]
           cargo test --locked --bin ies -- --ignored --list "$FILTRO" > testes.txt
           grep -E '^[^ ]+: test$' testes.txt
-      - name: Restaurar cache do acervo
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
-        with:
-          path: ${{ env.IES_ACERVO_CACHE }}
-          key: ies-acervo-focal-v1-${{ hashFiles('cassettes/**/*.md') }}
-      - run: python3 scripts/baixar_acervo_todos.py
+      - name: Preparar acervo verificado
+        uses: ./.github/actions/preparar-acervo-retornos
       - run: cargo test --locked --bin ies -- --ignored --nocapture --test-threads=1 "$FILTRO"
