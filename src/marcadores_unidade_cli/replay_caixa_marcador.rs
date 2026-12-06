@@ -43,7 +43,9 @@ fn replay_original_caixa_marcador_unb() {
     let item = marcador(por_marcadores, &id).unwrap();
     let leitura = ler_filtrada(filtrada, &atual, &menu.campo, &item).unwrap();
     assert!(leitura.completa);
-    assert_eq!(item.processos_declarados, 1);
+    assert_eq!(item.processos_declarados, 2);
+    assert_eq!(leitura.recebidos.total_declarado, 1);
+    assert_eq!(leitura.gerados.total_declarado, 1);
     for tela in [retorno, releitura] {
         confirmar_visao_por_marcadores(tela).unwrap();
         assert_eq!(valor(tela, &menu.campo).unwrap(), inicial.anterior);
