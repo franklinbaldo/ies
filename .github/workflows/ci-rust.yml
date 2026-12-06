@@ -2,12 +2,16 @@ name: Rust
 
 on:
   pull_request:
-    paths-ignore:
-      - '**/*.md'
+    paths:
+      - '**'
+      - '!**/*.md'
+      - 'cassettes/**'
   push:
     branches: [main]
-    paths-ignore:
-      - '**/*.md'
+    paths:
+      - '**'
+      - '!**/*.md'
+      - 'cassettes/**'
 
 permissions:
   contents: read
