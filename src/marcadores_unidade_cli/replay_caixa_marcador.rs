@@ -78,8 +78,8 @@ fn conferir_cassette(origem: &str, revisao: &str, totais: (usize, usize)) {
     assert!(crate::controle_contexto::filtro_de_marcador_ativo(filtrada));
     for tela in [retorno, releitura] {
         confirmar_visao_por_marcadores(tela).unwrap();
+        conferir_valor_restaurado(tela, &atual, &inicial).unwrap();
         assert!(!crate::controle_contexto::filtro_de_marcador_ativo(tela));
-        assert_eq!(valor(tela, &menu.campo).unwrap(), inicial.anterior);
     }
     let resposta_menu = respostas[1].interacao;
     let url = gravacao::url_sem_consulta(&conferida.json, resposta_menu);

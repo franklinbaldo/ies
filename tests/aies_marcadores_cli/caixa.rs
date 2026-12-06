@@ -105,9 +105,17 @@ fn preparar_coorte(banco: &Connection) {
         .unwrap();
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Falha {
+    Nenhuma,
+    Leitura,
+    RestauracaoSemEfeito,
+    Releitura,
+}
+
 fn realizar(
     id: &str,
-    falhar_leitura: bool,
+    falha: Falha,
     anterior: &'static str,
 ) -> (Output, Vec<(String, bool)>, String) {
     let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
@@ -134,6 +142,7 @@ fn realizar(
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(tls_id).unwrap();
         let mut pedidos = Vec::new();
+        let mut resposta_menu = Vec::new();
         while let Some(mut tcp) = aceitar(&proxy, &sinal) {
             let (connect, _) = pedido_http(&mut tcp);
             assert!(connect.starts_with(b"CONNECT"));
@@ -146,12 +155,23 @@ fn realizar(
                 .next()
                 .unwrap()
                 .contains("tipo_filtro=M");
-            let mut destino = TcpStream::connect(endereco).unwrap();
-            destino.write_all(&req).unwrap();
-            destino.shutdown(Shutdown::Write).unwrap();
-            let mut resposta = Vec::new();
-            destino.read_to_end(&mut resposta).unwrap();
-            if falhar_leitura && pedidos.len() == 2 && evento.starts_with("POST") {
+            let passo = pedidos.len();
+            let mut resposta = if passo == 3 && falha == Falha::RestauracaoSemEfeito {
+                assert!(evento.starts_with("POST"));
+                assert!(resposta_menu.starts_with(b"HTTP/1.1 200 "));
+                resposta_menu.clone()
+            } else {
+                let mut destino = TcpStream::connect(endereco).unwrap();
+                destino.write_all(&req).unwrap();
+                destino.shutdown(Shutdown::Write).unwrap();
+                let mut resposta = Vec::new();
+                destino.read_to_end(&mut resposta).unwrap();
+                resposta
+            };
+            if passo == 1 {
+                resposta_menu.clone_from(&resposta);
+            }
+            if matches!((passo, falha), (2, Falha::Leitura) | (4, Falha::Releitura)) {
                 assert!(resposta.starts_with(b"HTTP/1.1 200 "));
                 resposta = b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
             }
@@ -178,16 +198,18 @@ fn realizar(
 
 #[test]
 fn caixa_por_marcador_filtra_e_restaura_ou_recusa_sem_publicar_resultados() {
-    for (id, falhar_leitura, esperados, anterior) in [
-        ("501", false, 4, ""),
-        ("501", true, 4, ""),
-        ("999", false, 2, ""),
-        ("501", false, 4, "0501"),
-        ("501", true, 4, "0501"),
-        ("0501", false, 4, ""),
-        ("502", false, 4, ""),
+    for (id, falha, esperados, anterior) in [
+        ("501", Falha::Nenhuma, 5, ""),
+        ("501", Falha::Leitura, 5, ""),
+        ("999", Falha::Nenhuma, 2, ""),
+        ("501", Falha::Nenhuma, 5, "0501"),
+        ("501", Falha::Leitura, 5, "0501"),
+        ("0501", Falha::Nenhuma, 5, ""),
+        ("502", Falha::Nenhuma, 5, ""),
+        ("501", Falha::RestauracaoSemEfeito, 5, ""),
+        ("501", Falha::Releitura, 5, "0501"),
     ] {
-        let (saida, pedidos, filtro) = realizar(id, falhar_leitura, anterior);
+        let (saida, pedidos, filtro) = realizar(id, falha, anterior);
         let trilha: Vec<_> = pedidos
             .iter()
             .map(|(evento, modo_m)| (evento.as_str(), *modo_m))
@@ -197,14 +219,24 @@ fn caixa_por_marcador_filtra_e_restaura_ou_recusa_sem_publicar_resultados() {
             ("GET procedimento_controlar", true),
             ("POST procedimento_controlar", false),
             ("POST procedimento_controlar", anterior.is_empty()),
+            ("GET procedimento_controlar", true),
         ];
         assert_eq!(trilha, roteiro[..esperados]);
-        assert_eq!(filtro, anterior, "filtro deve retornar ao estado inicial");
-        if falhar_leitura || id == "999" {
+        let filtro_esperado = if falha == Falha::RestauracaoSemEfeito {
+            id
+        } else {
+            anterior
+        };
+        assert_eq!(filtro, filtro_esperado);
+        if falha != Falha::Nenhuma || id == "999" {
             assert!(!saida.status.success());
             assert!(saida.stdout.is_empty());
+            let erro = String::from_utf8_lossy(&saida.stderr);
             if id == "999" {
-                assert!(String::from_utf8_lossy(&saida.stderr).contains("Marcador ausente"));
+                assert!(erro.contains("Marcador ausente"));
+            }
+            if matches!(falha, Falha::RestauracaoSemEfeito | Falha::Releitura) {
+                assert!(erro.contains("Filtro nao restaurado"), "{erro}");
             }
             continue;
         }
