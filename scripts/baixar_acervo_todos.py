@@ -5,6 +5,7 @@ Cada ZIP e cada membro usado por um card tem o hash conferido antes dos
 testes Rust. A saida nao mostra corpos, URLs assinadas nem cookies.
 """
 
+import argparse
 import hashlib
 import json
 import os
@@ -51,6 +52,7 @@ def obter_zip(url, sha_esperado):
     if destino.exists() and sha1_do_arquivo(destino) == sha_esperado:
         return destino
 
+    print(f"Downloading {destino.name}", flush=True)
     temporario = None
     try:
         with tempfile.NamedTemporaryFile(dir=CACHE, suffix=".zip", delete=False) as saida:
@@ -83,9 +85,7 @@ def conferir_membro(arquivo, caminho_card, card):
         raise ValueError(f"Schema ou completude invalida: {caminho_card}")
 
 
-def main():
-    CACHE.mkdir(parents=True, exist_ok=True)
-    cards = cards_do_acervo()
+def origens_do_acervo(cards):
     origens = {}
     for caminho_card, card in cards:
         url = card["source_zip"]
@@ -93,7 +93,20 @@ def main():
         if url in origens and origens[url] != sha:
             raise ValueError(f"SHA-1 conflitante entre cards: {caminho_card}")
         origens[url] = sha
+    return origens
 
+
+def chave_cache(cards, manifesto):
+    identidade = [sorted(origens_do_acervo(cards).items()),
+                  hashlib.sha256(manifesto.read_bytes()).hexdigest()]
+    canonico = json.dumps(identidade, separators=(",", ":")).encode("utf-8")
+    return "ies-retornos-v2-" + hashlib.sha256(canonico).hexdigest()
+
+
+def main():
+    CACHE.mkdir(parents=True, exist_ok=True)
+    cards = cards_do_acervo()
+    origens = origens_do_acervo(cards)
     arquivos = {url: obter_zip(url, sha) for url, sha in sorted(origens.items())}
     for caminho_card, card in cards:
         conferir_membro(arquivos[card["source_zip"]], caminho_card, card)
@@ -102,4 +115,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cache-key", action="store_true")
+    if parser.parse_args().cache_key:
+        print("key=" + chave_cache(cards_do_acervo(), Path("cassettes/retornos-zips.txt")))
+    else:
+        main()
