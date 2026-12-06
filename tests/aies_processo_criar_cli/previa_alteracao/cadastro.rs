@@ -13,6 +13,9 @@ mod interessado;
 #[path = "cadastro/inclusao.rs"]
 mod inclusao;
 
+#[path = "cadastro/assuntos.rs"]
+mod assuntos;
+
 const SENTINELA: &str = "00000.000002/2026-01";
 const OBS_BRUTA: &str = "\r\nLinha A\r\nLinha B &amp; <C> + %";
 const OBS_LIDA: &str = "\nLinha A\nLinha B &amp; <C> + %";
