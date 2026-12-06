@@ -26,6 +26,9 @@ pub(super) const NUP: &str = "00001.000001/2026-01";
 #[path = "../aies_processo_enviar_cli/infra.rs"]
 mod infra;
 use infra::{aceitar, cabecalho, identidade, pedido, preparar_banco};
+#[path = "falha_http.rs"]
+mod falha_http;
+use falha_http::{apos_exclusao, indisponivel};
 
 #[path = "pasta.rs"]
 mod pasta;
@@ -381,21 +384,19 @@ fn executar_com_semente<T>(
                 assert!(autorizar_alteracao);
                 assert!(!alteracao_iniciada.swap(true, Ordering::SeqCst));
             }
-            let resposta = if enviado
-                && metodo == "GET"
-                && falhar_releitura.as_deref() == Some(acao.as_str())
-            {
-                b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nContent-Length: 7\r\nConnection: close\r\n\r\nIndispo".to_vec()
-            } else {
-                let mut backend = TcpStream::connect(destino).unwrap();
-                backend.write_all(&bytes).unwrap();
-                backend.shutdown(Shutdown::Write).unwrap();
-                let mut resposta = Vec::new();
-                backend.read_to_end(&mut resposta).unwrap();
-                resposta
-            };
-            // A falha pertence à escrita sob ensaio: cadastro nos testes
-            // isolados; tramitação na composição vertical.
+            let resposta =
+                if enviado && metodo == "GET" && falhar_releitura.as_deref() == Some(acao.as_str())
+                {
+                    indisponivel()
+                } else {
+                    let mut backend = TcpStream::connect(destino).unwrap();
+                    backend.write_all(&bytes).unwrap();
+                    backend.shutdown(Shutdown::Write).unwrap();
+                    let mut resposta = Vec::new();
+                    backend.read_to_end(&mut resposta).unwrap();
+                    resposta
+                };
+            // Fase da releitura: cadastro ou tramitação.
             let escrita = if divergencia.is_some() {
                 "procedimento_enviar"
             } else {
@@ -433,6 +434,7 @@ fn executar_com_semente<T>(
                     }
                 }
             }
+            let resposta = apos_exclusao(&metodo, &acao, falhar_releitura.as_deref(), resposta);
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
         }

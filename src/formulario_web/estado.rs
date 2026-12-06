@@ -62,6 +62,8 @@ pub(crate) enum EstadoDoProcesso {
     GrupoEnvioCriadoNaUnidade,
     /// Alteração de grupo de envio, ainda sem confirmação nesta fatia WIP.
     GrupoEnvioAlteradoNaUnidade,
+    /// Exclusão sintética confirmada por ausência em catálogo integral.
+    GrupoEnvioExcluidoNaUnidade,
     /// Sobrestar ou remover o sobrestamento de um processo.
     Sobrestamento,
     /// Atribuição de um processo a usuário da unidade, ou sua remoção.
