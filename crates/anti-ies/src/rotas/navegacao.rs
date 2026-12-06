@@ -1,0 +1,70 @@
+use crate::{
+    Resposta, arvore_compartilhada, documento_arvore, documentos, parametro_unico, processo_envio,
+};
+use iesei::instalacao::Instalacao;
+use rusqlite::Connection;
+
+// Responde a visualização de documentos a partir de um único estado SQLite.
+pub(super) fn visualizar(
+    metodo: &str,
+    alvo: &str,
+    corpo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+) -> Resposta {
+    let pdfs = parametro_unico(alvo, "id_procedimento")
+        .map(|id| {
+            let observado =
+                crate::processo_exportacao::pdf_integral_oferecido(banco, instalacao, cenario, id);
+            iesei::pdf_externo::documentos(banco, instalacao, cenario, id)
+                .map(|documentos| (documentos, observado))
+        })
+        .transpose();
+    match pdfs {
+        Err(_) => Resposta::nova(crate::Estado::DadosInsuficientes),
+        Ok(Some((documentos, observado))) if observado || !documentos.is_empty() => {
+            arvore_compartilhada::responder(metodo, alvo, banco, instalacao, cenario)
+        }
+        Ok(_) => processo_envio::navegacao(metodo, alvo, banco, instalacao, cenario)
+            .unwrap_or_else(|| {
+                if documentos::eh_rota_documentos(alvo)
+                    && let Some(id) = parametro_unico(alvo, "id_procedimento")
+                {
+                    match iesei::documentos_simulados::ler_processo(banco, instalacao, cenario, id)
+                    {
+                        Ok(Some(_)) => {
+                            return documentos::atender(
+                                metodo, alvo, corpo, banco, instalacao, cenario,
+                            );
+                        }
+                        Ok(None) => {}
+                        Err(_) => {
+                            return Resposta::nova(crate::Estado::DadosInsuficientes);
+                        }
+                    }
+                }
+                documento_arvore::responder(metodo, alvo, banco, instalacao, cenario)
+            }),
+    }
+}
+
+/// Resolve o destino obtido por pesquisa sem confundir identidade documental
+/// com a unidade ativa de um processo em tramitação.
+pub(super) fn trabalhar_protocolo(
+    metodo: &str,
+    alvo: &str,
+    corpo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+) -> Resposta {
+    processo_envio::navegacao(metodo, alvo, banco, instalacao, cenario).unwrap_or_else(|| {
+        let id = parametro_unico(alvo, "id_protocolo").expect("guard verificou id");
+        match iesei::documentos_simulados::ler_processo(banco, instalacao, cenario, id) {
+            Ok(Some(_)) => documentos::atender(metodo, alvo, corpo, banco, instalacao, cenario),
+            Ok(None) => documento_arvore::responder(metodo, alvo, banco, instalacao, cenario),
+            Err(_) => Resposta::nova(crate::Estado::DadosInsuficientes),
+        }
+    })
+}

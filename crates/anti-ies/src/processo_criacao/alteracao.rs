@@ -68,6 +68,11 @@ pub(super) fn alterar_cadastro(
         if mudou_especificacao || mudou_observacao {
             return Resposta::nova(Estado::RequisicaoInvalida);
         }
+        if let Some((id, nome)) =
+            super::interessados::acrescimo(&interessados, interessados_pedidos)
+        {
+            return super::interessados::incluir(banco, instalacao, cenario, criado, id, nome);
+        }
         return retirar_interessado(banco, instalacao, cenario, criado, interessados_pedidos);
     }
     let (sql, valor) = match (mudou_especificacao, mudou_observacao) {

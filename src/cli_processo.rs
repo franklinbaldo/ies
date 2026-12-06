@@ -34,7 +34,7 @@ pub(crate) struct Processo {
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
     /// Prévia de alteração de um campo cadastral; confirmação só na bancada sintética.
-    #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).args(["especificacao", "observacao", "retirar_interessado"])))]
+    #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado"])))]
     Alterar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
@@ -46,6 +46,9 @@ pub(crate) enum ProcessoAcao {
         /// Retira todas as ocorrências do ID exato servido no cadastro.
         #[arg(long, value_name = "ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
         retirar_interessado: Option<String>,
+        /// Inclui um interessado oferecido pelo autocomplete por nome exato.
+        #[arg(long, value_name = "NOME", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+        incluir_interessado: Option<String>,
         /// Confirma apenas no perfil sintético autorizado, com releitura.
         #[arg(long)]
         confirmar: bool,

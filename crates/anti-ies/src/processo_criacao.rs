@@ -8,6 +8,8 @@ use rusqlite::Connection;
 use std::fmt::Write as _;
 
 mod alteracao;
+mod interessados;
+pub(crate) use interessados::autocompletar as autocompletar_interessado;
 
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
 
@@ -199,11 +201,12 @@ fn propriedades_html(criado: &Criado) -> Resposta {
          <input type='hidden' id='hdnAssuntos' name='hdnAssuntos' value=''>\
          <input type='hidden' id='hdnInteressadosProcedimento' name='hdnInteressadosProcedimento' value=''>\
          <select id='selAssuntos' name='selAssuntos' multiple>{assuntos}</select>\
+         <input type='text' id='txtInteressadoProcedimento' name='txtInteressadoProcedimento' value=''>\
          <select id='selInteressadosProcedimento' name='selInteressadosProcedimento' multiple>{interessados}</select>\
          <textarea id='txaObservacoes' name='txaObservacoes'>{observacoes}</textarea>\
          <input type='radio' name='rdoNivelAcesso' id='optPublico' value='0' checked>\
          <select id='selHipoteseLegal' name='selHipoteseLegal'><option value='null' selected>Selecione</option></select>\
-         </form></body></html>"
+         </form><script>\nobjAutoCompletarInteressadoRI1225 = new infraAjaxAutoCompletar('hdnIdInteressadoProcedimento','txtInteressadoProcedimento','controlador_ajax.php?acao_ajax=contato_auto_completar_contexto_RI1225&infra_hash={HASH}');\n</script></body></html>"
     ))
 }
 
