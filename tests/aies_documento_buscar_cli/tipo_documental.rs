@@ -95,7 +95,10 @@ fn escopos_documentais_isolam_paginas_e_identidades() {
         assert_eq!(json["resultado"], "lista");
         assert_eq!(json["total_declarado"], 4);
         assert_eq!(json["requisicoes"], if pagina.is_some() { 4 } else { 3 });
-        assert_eq!(json["faixa_observada"], serde_json::json!({"inicio": inicio, "fim": inicio + 1}));
+        assert_eq!(
+            json["faixa_observada"],
+            serde_json::json!({"inicio": inicio, "fim": inicio + 1})
+        );
         let documentos = json["documentos"].as_array().unwrap();
         assert_eq!(documentos.len(), 2);
         for (documento, esperado) in documentos.iter().zip(esperados) {
