@@ -46,6 +46,23 @@ impl BancadaCli<'_> {
     }
 
     pub(super) fn executar(&self, args: &[&str]) -> Output {
+        self.comando(args).output().expect("binário da CLI")
+    }
+
+    pub(super) fn executar_lupa(&self, args: &[&str]) -> Output {
+        let controle = fs::read_to_string(self.controle).unwrap();
+        let url = self
+            .pasta
+            .privado("url-lupa", &format!("{controle}&infra_unidade_atual=7"));
+        self.comando(args)
+            .env("IES_URL_CONTROLE_FILE", url)
+            .env("IES_INDICE_FILE", self.pasta.0.join("indice.sqlite3"))
+            .env_remove("IES_SEM_INDICE")
+            .output()
+            .expect("binário da CLI")
+    }
+
+    fn comando(&self, args: &[&str]) -> Command {
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
         comando.env_remove("IES_ANTI_IES_TESTE");
         comando
@@ -56,17 +73,14 @@ impl BancadaCli<'_> {
             .env("SSL_CERT_FILE", self.cert)
             .env("https_proxy", format!("http://127.0.0.1:{}", self.porta))
             .env("HOME", &self.pasta.0)
-            .env("IES_INDICE_FILE", self.pasta.0.join("indice.sqlite3"))
-            .env_remove("IES_SEM_INDICE")
             .env_remove("HTTPS_PROXY")
             .env_remove("all_proxy")
             .env_remove("ALL_PROXY")
             .env_remove("NO_PROXY")
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
-            .env_remove("IES_CREDENCIAIS_FILE")
-            .output()
-            .expect("binário da CLI")
+            .env_remove("IES_CREDENCIAIS_FILE");
+        comando
     }
 }
 
@@ -232,7 +246,7 @@ fn executar_com_semente<T>(
     let controle = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_unidade_atual=7&{nome_hash}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
             "a".repeat(64)
         ),
     );

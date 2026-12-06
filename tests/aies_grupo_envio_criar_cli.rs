@@ -441,8 +441,8 @@ fn alterar_confirma_previa_literal_uma_vez() {
 #[test]
 fn lupa_unb_atualiza_indice_e_pesquisa_sem_http() {
     let ((refresh, pesquisa), pedidos, estado) = executar_com(None, None, |cli, _| {
-        let refresh = cli.executar(&["--json", "unidade", "listar", "--atualizar"]);
-        let pesquisa = cli.executar(&["--json", "unidade", "pesquisar", "sao/cde"]);
+        let refresh = cli.executar_lupa(&["--json", "unidade", "listar", "--atualizar"]);
+        let pesquisa = cli.executar_lupa(&["--json", "unidade", "pesquisar", "sao/cde"]);
         (refresh, pesquisa)
     });
     let refresh = json(&refresh);
