@@ -16,6 +16,7 @@ runs:
         key: ${{ steps.acervo-key.outputs.key }}
         restore-keys: |
           ies-retornos-v2-
+          ies-acervo-focal-v1-
           ies-retornos-v1-
 
     - name: Download missing cassettes and verify every ZIP
