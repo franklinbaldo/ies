@@ -145,10 +145,9 @@ fn responder(
         "GET" => anterior,
         "POST" => {
             let campos = crate::processo_envio::pares(corpo).ok_or(Estado::RequisicaoInvalida)?;
-            let id = crate::processo_envio::campo_unico(&campos, CAMPO)
+            crate::processo_envio::campo_unico(&campos, CAMPO)
                 .filter(|id| id.is_empty() == modo_marcadores)
-                .ok_or(Estado::RequisicaoInvalida)?;
-            id
+                .ok_or(Estado::RequisicaoInvalida)?
         }
         _ => return Err(Estado::MetodoNaoPermitido),
     };
