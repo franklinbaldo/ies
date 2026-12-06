@@ -7,7 +7,17 @@ use rusqlite::params;
 pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
     let unidade = UnidadeExibida::nova("TESTE").unwrap();
     for termo in [
-        "Ana", "Bia", "Caio", "Duda", "Ambiguo", "SemSugestoes", "Alias", "Tab", "Lf", "Cr", "Crlf",
+        "Ana",
+        "Bia",
+        "Caio",
+        "Duda",
+        "Ambiguo",
+        "SemSugestoes",
+        "Alias",
+        "Tab",
+        "Lf",
+        "Cr",
+        "Crlf",
     ] {
         banco
             .execute(
