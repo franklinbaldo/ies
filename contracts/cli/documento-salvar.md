@@ -105,8 +105,12 @@ a identidade da seção principal e, pelo nome de cada seção enviada,
 o **conteúdo efetivamente enviado** (HTML opaco com LF canônico).
 Uma seção vazia deve estar presente; ausência não equivale a vazio.
 A ordem das seções na releitura não altera essa comparação.
-Aceite inconclusivo, falha pós-POST ou conteúdo divergente
-resultam em `EdicaoNaoComprovada`, sem alegar qual versão foi persistida.
+A edição permanece sem comprovação se o aceite for inconclusivo, se a
+releitura falhar ou se a versão ou a seção principal divergirem. Se a
+releitura confirmar a versão e a seção principal, mas faltar uma seção
+vizinha ou seu conteúdo divergir, a CLI informa
+`SecoesVizinhasNaoComprovadas { versao_principal }` (saída 1). A prova
+parcial indica que houve persistência no SEI e requer revisão das vizinhas.
 Não repetir a operação antes de conferência independente. Nenhuma tentativa
 é repetida automaticamente.
 
