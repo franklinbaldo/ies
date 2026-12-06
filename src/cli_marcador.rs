@@ -55,6 +55,11 @@ pub(super) enum MarcadorAcao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Consulta a caixa R por marcador e restaura o filtro (bancada sintética)
+    ListarProcessos {
+        #[arg(long)]
+        id: String,
+    },
     /// Lista marcadores da página de catálogo observada
     Listar {
         /// Seleciona inativos, sem alternar o filtro persistente do SEI

@@ -203,6 +203,17 @@ impl fmt::Debug for SubmissaoDerivada {
     }
 }
 
+// O campo da caixa por marcador é publicado com o ID decimal da unidade.
+fn oculto_reescrito(operacao: &OperacaoDeFormulario, nome: &str) -> bool {
+    operacao.campos_ocultos_reescritos.contains(&nome)
+        || (operacao
+            .campos_ocultos_reescritos
+            .contains(&"hdnIdMarcador*")
+            && nome
+                .strip_prefix("hdnIdMarcador")
+                .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())))
+}
+
 fn ordenar_campos<'c>(
     controles: &'c [Controle],
     operacao: &OperacaoDeFormulario,
@@ -225,7 +236,7 @@ fn ordenar_campos<'c>(
             }
             continue;
         }
-        let oculto = operacao.campos_ocultos_reescritos.contains(nome);
+        let oculto = oculto_reescrito(operacao, nome);
         let usuario = operacao.campos_usuario.iter().any(|permitido| {
             *permitido == *nome
                 || permitido
@@ -263,9 +274,7 @@ fn ordenar_campos<'c>(
         match controle {
             Controle::Oculto { nome, valor } => {
                 // O valor reescrito pela regra da operação ocupa a posição servida.
-                let reescrito = operacao
-                    .campos_ocultos_reescritos
-                    .contains(&nome.as_str())
+                let reescrito = oculto_reescrito(operacao, nome)
                     .then(|| campos.iter().find(|(n, _)| n == nome))
                     .flatten();
                 ordenados.push(
