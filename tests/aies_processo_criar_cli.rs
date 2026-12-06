@@ -25,6 +25,15 @@ const CENARIO: &str = "bdd-245-cli";
 const TIPO: &str = "Administração Geral: Ensaio";
 const ESPECIFICACAO_PERDIDA: &str = "Cadastro com resposta perdida";
 
+#[path = "aies_processo_criar_cli/corpo_goias.rs"]
+mod corpo_goias;
+
+#[derive(Clone, Copy)]
+struct OrigemNaBancada {
+    url: &'static str,
+    corpo_criacao: Option<&'static str>,
+}
+
 fn aceitar(escuta: &TcpListener, parar: &AtomicBool) -> Option<TcpStream> {
     loop {
         match escuta.accept() {
@@ -80,9 +89,21 @@ fn pedido(canal: &mut impl Read) -> (Vec<u8>, String) {
 }
 
 fn banco() -> (Connection, Instalacao) {
+    banco_com_tipo(
+        ORIGEM,
+        &TipoDeProcesso {
+            id: "12".into(),
+            nome: TIPO.into(),
+            id_assunto: "21".into(),
+            assunto: "000.01 - Assunto de Ensaio".into(),
+        },
+    )
+}
+
+fn banco_com_tipo(origem: &str, tipo: &TipoDeProcesso) -> (Connection, Instalacao) {
     let mut banco = Connection::open_in_memory().unwrap();
     banco_cassettes::iniciar(&banco).unwrap();
-    let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
+    let instalacao = Instalacao::interpretar(origem).unwrap();
     banco_cassettes::guardar(
         &mut banco,
         CENARIO,
@@ -94,18 +115,7 @@ fn banco() -> (Connection, Instalacao) {
         },
     )
     .unwrap();
-    criacao_processo::registrar(
-        &banco,
-        &instalacao,
-        CENARIO,
-        &TipoDeProcesso {
-            id: "12".into(),
-            nome: TIPO.into(),
-            id_assunto: "21".into(),
-            assunto: "000.01 - Assunto de Ensaio".into(),
-        },
-    )
-    .unwrap();
+    criacao_processo::registrar(&banco, &instalacao, CENARIO, tipo).unwrap();
     (banco, instalacao)
 }
 
@@ -123,8 +133,11 @@ fn processar_tunel(
     destino: std::net::SocketAddr,
     registro: &Mutex<Vec<String>>,
     perder_resposta: bool,
+    origem: OrigemNaBancada,
 ) {
-    assert!(cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
+    let host = Instalacao::interpretar(origem.url).unwrap();
+    let conexao = format!("CONNECT {}:443 HTTP/1.1\r\n", host.host());
+    assert!(cabecalho(&mut tcp).starts_with(conexao.as_bytes()));
     tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
         .unwrap();
     let mut canal = tls.accept(tcp).unwrap();
@@ -142,6 +155,16 @@ fn processar_tunel(
             })
         })
         .unwrap_or("desconhecida");
+    if metodo == "POST"
+        && acao == "procedimento_gerar"
+        && let Some(esperado) = origem.corpo_criacao
+    {
+        let fim = bytes
+            .windows(4)
+            .position(|janela| janela == b"\r\n\r\n")
+            .unwrap();
+        assert_eq!(&bytes[fim + 4..], esperado.as_bytes());
+    }
     let mut backend = TcpStream::connect(destino).unwrap();
     backend.write_all(&bytes).unwrap();
     backend.shutdown(Shutdown::Write).unwrap();
@@ -209,14 +232,39 @@ fn executar_em_bancada_com_fases<T: Send + 'static>(
     observar: fn(&Connection, &Instalacao) -> T,
     interferir: impl Fn(&Connection, &Instalacao) + Send + 'static,
 ) -> (Output, Option<Output>, Trilhas, T, T) {
+    executar_em_bancada_na_origem(
+        args,
+        reler,
+        perder_resposta,
+        preparar,
+        observar,
+        interferir,
+        OrigemNaBancada {
+            url: ORIGEM,
+            corpo_criacao: None,
+        },
+    )
+}
+
+fn executar_em_bancada_na_origem<T: Send + 'static>(
+    args: &[&str],
+    reler: bool,
+    perder_resposta: bool,
+    preparar: fn() -> (Connection, Instalacao),
+    observar: fn(&Connection, &Instalacao) -> T,
+    interferir: impl Fn(&Connection, &Instalacao) + Send + 'static,
+    origem_bancada: OrigemNaBancada,
+) -> (Output, Option<Output>, Trilhas, T, T) {
     let pasta = Pasta::nova();
-    let (cert, identidade) = identidade(&pasta.0, "sei.test");
-    let origem = pasta.privado("origem", ORIGEM);
+    let instalacao = Instalacao::interpretar(origem_bancada.url).unwrap();
+    let (cert, identidade) = identidade(&pasta.0, instalacao.host());
+    let origem = pasta.privado("origem", origem_bancada.url);
     let chave = ["infra", "hash"].join("_");
     let controle = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&{chave}={}",
+            "{}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&{chave}={}",
+            origem_bancada.url,
             "a".repeat(64)
         ),
     );
@@ -246,7 +294,14 @@ fn executar_em_bancada_com_fases<T: Send + 'static>(
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
         while let Some(tcp) = aceitar(&proxy, &parar_proxy) {
-            processar_tunel(tcp, &tls, destino, &registro, perder_resposta);
+            processar_tunel(
+                tcp,
+                &tls,
+                destino,
+                &registro,
+                perder_resposta,
+                origem_bancada,
+            );
         }
     });
 

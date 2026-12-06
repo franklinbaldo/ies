@@ -4,6 +4,7 @@
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]
 pub(crate) enum ErroCadastro {
+    CampoDoCadastroGoiasDivergente(&'static str),
     TipoDeCadastroDivergente,
     NivelNaoOferecido,
     NivelDesabilitado,

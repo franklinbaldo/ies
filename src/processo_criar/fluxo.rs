@@ -23,6 +23,8 @@ use crate::visao_do_controle::EnvioDoControle;
 mod operacoes;
 use operacoes::{CADASTRAR, ESCOLHER_TIPO, FILTRO_TIPOS};
 
+#[path = "cadastro_goias.rs"]
+mod cadastro_goias;
 #[path = "erro_fluxo.rs"]
 mod erro_fluxo;
 #[path = "links.rs"]
@@ -308,6 +310,17 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
     if !interessados.is_empty() {
         campos.push(("hdnInteressadosProcedimento", codificados.as_str()));
     }
+    let complementares = if pedido.nivel == crate::dominio::NivelDeCriacao::Publico {
+        cadastro_goias::campos_publicos(servida.html, &feito.id_tipo)
+            .map_err(ErroCriar::Cadastro)?
+    } else {
+        Vec::new()
+    };
+    campos.extend(
+        complementares
+            .iter()
+            .map(|(nome, valor)| (*nome, valor.as_str())),
+    );
     // Derive o POST inclusive na prévia, sem executar JS e sem escrita.
     let submissao = derivar_submissao(
         &CADASTRAR,
