@@ -232,6 +232,7 @@ pub(crate) mod resposta;
 
 // Link do menu da pesquisa no Controle e o fluxo do comando.
 pub(crate) mod alvo;
+mod contato;
 pub(crate) mod erro_busca;
 pub(crate) mod fluxo;
 pub(crate) mod link_da_pesquisa;

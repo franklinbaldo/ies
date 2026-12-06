@@ -238,3 +238,7 @@ mod testes {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "nativo_releitura_go_testes.rs"]
+mod replay_go;

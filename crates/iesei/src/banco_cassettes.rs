@@ -108,7 +108,11 @@ pub const ESQUEMA: &str = concat!(
     "\n",
     include_str!("../migrations/0052_pdf_integral_observado.sql"),
     "\n",
-    include_str!("../migrations/0053_lupa_paginada.sql")
+    include_str!("../migrations/0053_pesquisa_processo_contato.sql"),
+    "\n",
+    include_str!("../migrations/0054_pesquisa_documento_numero_proprio.sql"),
+    "\n",
+    include_str!("../migrations/0055_lupa_paginada.sql")
 );
 
 #[derive(Clone, Debug, PartialEq, Eq)]

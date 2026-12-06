@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 
 mod coorte_documental;
 use coorte_documental::pesquisa_documental;
+pub(crate) mod contato;
 mod paginas;
 mod processos;
 
@@ -66,12 +67,20 @@ pub fn responder(
 fn formulario_de_pesquisa(
     unidade: &str,
     termo: &str,
-    q: &str,
+    texto_numero: (&str, &str),
     conteudo: &str,
     periodo: Option<iesei::pesquisa_processo::Criterios<'_>>,
     tipos: &[(String, String)],
+    contato: (&str, &str),
 ) -> String {
+    let (q, numero_proprio) = texto_numero;
     let hash = "c".repeat(64);
+    let (id_contato, rotulo) = (crate::escapar(contato.0), crate::escapar(contato.1));
+    let interessado = if id_contato.is_empty() {
+        ""
+    } else {
+        " checked"
+    };
     let (p, d, de, ate) = match periodo {
         Some(periodo) => (
             " checked",
@@ -97,6 +106,7 @@ fn formulario_de_pesquisa(
     }
     format!(
         r#"<html><head><script>
+        objAutoCompletarContato = new infraAjaxAutoCompletar('hdnIdContato','txtContato','controlador_ajax.php?acao_ajax=contato_auto_completar_pesquisa&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={hash}');
         function navegar(inicio) {{
           document.getElementById('hdnInicio').value = inicio;
           document.getElementById('frmPesquisaProtocolo').submit();
@@ -116,12 +126,17 @@ fn formulario_de_pesquisa(
         <input type="hidden" id="hdnIdUnidade" name="hdnIdUnidade" value=""/>
         <input type="hidden" id="hdnIdAssunto" name="hdnIdAssunto" value=""/>
         <input type="hidden" id="hdnIdAssinante" name="hdnIdAssinante" value=""/>
-        <input type="hidden" id="hdnIdContato" name="hdnIdContato" value=""/>
+        <input type="hidden" id="hdnIdContato" name="hdnIdContato" value="{id_contato}"/>
+        <input type="text" id="txtContato" name="txtContato" value="{rotulo}"/>
+        <input type="checkbox" name="chkSinInteressado" id="chkSinInteressado" value="S"{interessado}/>
+        <input type="checkbox" name="chkSinRemetente" id="chkSinRemetente" value="S"/>
+        <input type="checkbox" name="chkSinDestinatario" id="chkSinDestinatario" value="S"/>
         <input type="text" id="txtProtocoloPesquisa" name="txtProtocoloPesquisa" maxlength="50" value="{}"/>
         <input type="hidden" id="hdnIdUsuarioGerador1" name="hdnIdUsuarioGerador1" value=""/>
         <input type="hidden" id="hdnIdUsuarioGerador2" name="hdnIdUsuarioGerador2" value=""/>
         <input type="hidden" id="hdnIdUsuarioGerador3" name="hdnIdUsuarioGerador3" value=""/>
         <input type="text" id="q" name="q" value="{}"/>
+        <input type="text" id="txtNumeroDocumentoPesquisa" name="txtNumeroDocumentoPesquisa" maxlength="50" value="{}"/>
         <input type="text" name="txtDescricaoPesquisa" id="txtDescricaoPesquisa" maxlength="250" value=""/>
         <input type="text" name="txtObservacaoPesquisa" id="txtObservacaoPesquisa" maxlength="250" value=""/>
         <select id="selTipoProcedimentoPesquisa" name="selTipoProcedimentoPesquisa">{opcoes}</select>
@@ -132,7 +147,8 @@ fn formulario_de_pesquisa(
         </form></body></html>"#,
         crate::escapar(unidade),
         crate::escapar(termo),
-        crate::escapar(q)
+        crate::escapar(q),
+        crate::escapar(numero_proprio)
     )
 }
 
@@ -206,16 +222,20 @@ fn periodo_processual(
     let Some(deslocamento) = campo("hdnInicio").and_then(|s| s.parse::<u64>().ok()) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    if (tipo.is_empty() && de.is_empty() && ate.is_empty())
+    let (id, rotulo) = match contato::criterio(corpo, banco, instalacao, cenario, unidade) {
+        Ok(contato) => contato,
+        Err(estado) => return Resposta::nova(estado),
+    };
+    if (tipo.is_empty() && de.is_empty() && ate.is_empty() && id.is_empty())
         || campo("txtProtocoloPesquisa").as_deref() != Some("")
         || campo("q").as_deref() != Some("")
-        || campo("txtContato").as_deref() != Some("")
+        || campo("txtNumeroDocumentoPesquisa").as_deref() != Some("")
+        || campo("txtNomeArvoreDocumentoPesquisa").as_deref() != Some("")
         || campo("chkSinConsiderarDocumentos").as_deref() != Some("")
         || campo("selOrgaoPesquisa%5B%5D").as_deref() != Some("0")
         || [
             "hdnIdAssunto",
             "hdnIdUnidade",
-            "hdnIdContato",
             "hdnIdAssinante",
             "hdnIdUsuarioGerador1",
             "hdnIdUsuarioGerador2",
@@ -236,6 +256,8 @@ fn periodo_processual(
         tipo_id: &tipo,
         de: &de,
         ate: &ate,
+        id_contato: &id,
+        papel: if id.is_empty() { "" } else { "interessado" },
     };
     match coorte(banco, instalacao, cenario, unidade, periodo) {
         Ok(Coorte::Positiva) => {
@@ -243,10 +265,11 @@ fn periodo_processual(
                 Ok(Some(html)) => Resposta::html(formulario_de_pesquisa(
                     unidade.as_str(),
                     "",
-                    "",
+                    ("", ""),
                     &html,
                     Some(periodo),
                     &tipos,
+                    (&id, &rotulo),
                 )),
                 _ => Resposta::nova(Estado::DadosInsuficientes),
             }
@@ -254,10 +277,11 @@ fn periodo_processual(
         Ok(Coorte::Vazia) if deslocamento == 0 => Resposta::html(formulario_de_pesquisa(
             unidade.as_str(),
             "",
-            "",
+            ("", ""),
             "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
             Some(periodo),
             &tipos,
+            (&id, &rotulo),
         )),
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }
@@ -290,10 +314,11 @@ pub fn responder_pesquisa(
             Resposta::html(formulario_de_pesquisa(
                 controle.unidade.as_str(),
                 "",
-                "",
+                ("", ""),
                 "",
                 None,
                 &tipos,
+                ("", ""),
             ))
         }
         "POST" => {

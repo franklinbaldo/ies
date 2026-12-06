@@ -59,6 +59,12 @@ pub(crate) fn json_da_busca(termo: &str, busca: &BuscaRealizada) -> Value {
         }),
     };
     if let (Some(objeto), Value::Object(campos)) = (valor.as_object_mut(), extra) {
+        if let Some((id, rotulo)) = &busca.contato_resolvido {
+            objeto.insert(
+                "interessado".to_owned(),
+                json!({"id": id, "rotulo": rotulo, "papel": "interessado"}),
+            );
+        }
         objeto.extend(campos);
     }
     valor
@@ -88,7 +94,13 @@ fn humano(termo: &str, busca: &BuscaRealizada) -> String {
             "nenhum resultado para esta conta e unidade (não prova inexistência)".to_owned()
         }
     };
-    let consulta = if termo.is_empty() {
+    let consulta = if let Some((_, rotulo)) = &busca.contato_resolvido {
+        if termo.is_empty() {
+            format!("por interessado {rotulo:?}")
+        } else {
+            format!("de {termo:?} por interessado {rotulo:?}")
+        }
+    } else if termo.is_empty() {
         "por filtros".to_owned()
     } else {
         format!("de {termo:?}")
@@ -180,6 +192,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
         tipo,
         descricao,
         observacao,
+        interessado,
         assunto,
         de,
         ate,
@@ -196,6 +209,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
             tipo: tipo.as_deref(),
             descricao: descricao.as_deref(),
             observacao: observacao.as_deref(),
+            contato_pedido: interessado.as_deref(),
             assunto: assunto.as_deref(),
             de: *de,
             ate: *ate,

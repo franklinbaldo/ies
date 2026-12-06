@@ -153,6 +153,7 @@ fn buscar(
     // O formato das datas e os textos já foram conferidos pelo clap.
     if termo.is_empty()
         && filtros.texto.is_none()
+        && filtros.numero_documento.is_none()
         && filtros.tipo.is_none_or(|tipo| tipo.trim().is_empty())
         && filtros.de.is_none()
         && filtros.ate.is_none()
@@ -209,6 +210,9 @@ fn buscar(
         if let (Some(objeto), Some(texto)) = (valor.as_object_mut(), filtros.texto) {
             objeto.insert("texto".to_owned(), json!(texto));
         }
+        if let (Some(objeto), Some(numero)) = (valor.as_object_mut(), filtros.numero_documento) {
+            objeto.insert("numero_documento".to_owned(), json!(numero));
+        }
         relogin_cli::anotar(&mut valor, nota.as_ref());
         indice_local::anexar_avisos(&mut valor, &indice);
         println!("{}", serde_json::to_string_pretty(&valor)?);
@@ -217,6 +221,9 @@ fn buscar(
         indice_local::avisar_no_texto(&indice);
         if let Some(texto) = filtros.texto {
             println!("Texto livre: {texto:?}");
+        }
+        if let Some(numero) = filtros.numero_documento {
+            println!("Número próprio do documento: {numero:?}");
         }
         println!("{}", humano(termo, &busca));
     }
@@ -231,6 +238,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Some(DocumentoAcao::Buscar {
         termo,
         texto,
+        numero_documento,
         pagina,
         tipo,
         assunto,
@@ -247,6 +255,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
         *pagina,
         FiltrosDaPesquisa {
             texto: texto.as_deref(),
+            numero_documento: numero_documento.as_deref(),
             tipo: tipo.as_deref(),
             assunto: assunto.as_deref(),
             de: *de,

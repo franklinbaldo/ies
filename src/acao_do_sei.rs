@@ -132,6 +132,7 @@ acoes_do_sei! {
     /// Uma ação do `controlador_ajax.php`, com o valor exato de `acao_ajax=`.
     AcaoAjaxDoSei {
         ContatoAutoCompletarContextoRi1225 => "contato_auto_completar_contexto_RI1225",
+        ContatoAutoCompletarPesquisa => "contato_auto_completar_pesquisa",
         HipoteseLegalSelectNomeBaseLegal => "hipotese_legal_select_nome_base_legal",
         ProcedimentoAnexacaoVerificar => "procedimento_anexacao_verificar",
         ProtocoloRi1023 => "protocolo_RI1023",
