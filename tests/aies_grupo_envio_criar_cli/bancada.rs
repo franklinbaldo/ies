@@ -8,6 +8,7 @@ use iesei::observacao::{TabelaObservada, UnidadeExibida};
 use iesei::processos::{self, Destino, ProcessoSimulado};
 use native_tls::{Identity, TlsAcceptor};
 use rusqlite::Connection;
+use std::fs;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
