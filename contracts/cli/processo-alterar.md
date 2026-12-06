@@ -3,7 +3,7 @@ type: CommandContract
 title: Alteração experimental de campo cadastral do processo
 description: Prévia sem escrita e confirmação restrita à bancada sintética
 operation: processo.alterar
-command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO) [--confirmar]"
+command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO | --retirar-assunto ID) [--confirmar]"
 effect: write-process-state
 implementation: partial
 ---
@@ -17,7 +17,8 @@ processo. Tela apenas de consulta, cadastro individual ou sigiloso são
 recusados nesta fatia.
 
 Exige exatamente uma das flags `--especificacao`, `--observacao`,
-`--retirar-interessado` `--incluir-interessado` e `--incluir-assunto`. Combinação ou nenhuma
+`--retirar-interessado`, `--incluir-interessado`, `--incluir-assunto` e
+`--retirar-assunto`. Combinação ou nenhuma
 são erro de uso antes da rede. `--observacao ""` limpa o campo.
 A comparação usa o campo lido e o texto solicitado; na observação, CRLF e
 CR são normalizados para LF, sem trim. A prévia
@@ -69,6 +70,14 @@ acrescentado ao fim. Os índices 39 a 41 registram a retirada e a volta ao
 cadastro anterior. O replay confronta o estado lido antes e depois. A
 gravação omite o corpo das requisições. A confirmação da CLI continua
 restrita à bancada, que testa o formulário derivado.
+
+`--retirar-assunto ID` usa o ID lexical exato já exibido por `--ids-propriedades`,
+sem autocomplete. Retira todas as ocorrências do ID, preserva os outros
+assuntos e não permite esvaziar a lista. ID ausente é erro sem POST; a
+presença de declaração de bloqueio de assunto também é recusada até
+interpretar as proteções publicadas individualmente. A saída usa
+`assunto_id` e `assunto_anterior`. O replay UnB acima demonstra a transição
+lida, não o corpo da escrita. A confirmação continua restrita à bancada.
 
 Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez e exige
 releitura do NUP, ID e igualdade do cadastro lido, exceto o campo solicitado.
