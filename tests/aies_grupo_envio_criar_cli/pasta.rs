@@ -12,8 +12,18 @@ impl Pasta {
             .as_nanos();
         let pasta =
             std::env::temp_dir().join(format!("aies-grupo-criar-{}-{nanos}", std::process::id()));
-        fs::DirBuilder::new().mode(0o700).create(&pasta).unwrap();
+        fs::create_dir(&pasta).unwrap();
         Self(pasta)
+    }
+
+    pub(super) fn indice_da_lupa(&self) -> PathBuf {
+        let diretorio = self.0.join("lupa");
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&diretorio)
+            .unwrap();
+        diretorio.join("indice.sqlite3")
     }
 
     pub(super) fn privado(&self, nome: &str, conteudo: &str) -> PathBuf {

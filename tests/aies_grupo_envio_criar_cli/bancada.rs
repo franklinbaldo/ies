@@ -56,7 +56,7 @@ impl BancadaCli<'_> {
             .privado("url-lupa", &format!("{controle}&infra_unidade_atual=7"));
         self.comando(args)
             .env("IES_URL_CONTROLE_FILE", url)
-            .env("IES_INDICE_FILE", self.pasta.0.join("indice.sqlite3"))
+            .env("IES_INDICE_FILE", self.pasta.indice_da_lupa())
             .env_remove("IES_SEM_INDICE")
             .output()
             .expect("binário da CLI")
