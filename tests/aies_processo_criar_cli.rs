@@ -135,13 +135,11 @@ fn processar_tunel(
     let acao = alvo
         .split_once('?')
         .and_then(|(_, query)| {
-            query
-                .split('&')
-                .find_map(|parte| {
-                    parte
-                        .strip_prefix("acao=")
-                        .or_else(|| parte.strip_prefix("acao_ajax="))
-                })
+            query.split('&').find_map(|parte| {
+                parte
+                    .strip_prefix("acao=")
+                    .or_else(|| parte.strip_prefix("acao_ajax="))
+            })
         })
         .unwrap_or("desconhecida");
     let mut backend = TcpStream::connect(destino).unwrap();

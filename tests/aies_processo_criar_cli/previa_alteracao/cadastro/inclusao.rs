@@ -23,7 +23,14 @@ fn incluir_interessado_previa_e_id_presente_nao_gravam() {
         ("Entidade sentinela", "022", false),
         (DISTINTA, "020", true),
     ] {
-        let mut args = vec!["--json", "processo", "alterar", NUP, "--incluir-interessado", nome];
+        let mut args = vec![
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--incluir-interessado",
+            nome,
+        ];
         if confirmar {
             args.push("--confirmar");
         }
@@ -37,7 +44,11 @@ fn incluir_interessado_previa_e_id_presente_nao_gravam() {
             String::from_utf8_lossy(&saida.stderr)
         );
         assert!(pedidos.iter().any(|p| p == AJAX));
-        assert!(pedidos.iter().all(|p| !p.starts_with("POST procedimento_alterar ")));
+        assert!(
+            pedidos
+                .iter()
+                .all(|p| !p.starts_with("POST procedimento_alterar "))
+        );
         let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
         assert_eq!(json["interessado_id"], id);
         assert_eq!(json["alteracao_necessaria"], !confirmar);
@@ -133,6 +144,10 @@ fn incluir_interessado_nao_oferecido_ou_ambiguo_recusa_antes_da_escrita() {
         assert_eq!(antes, depois);
         assert_eq!(saida.status.code(), Some(1));
         assert!(pedidos.iter().any(|p| p == AJAX));
-        assert!(pedidos.iter().all(|p| !p.starts_with("POST procedimento_alterar ")));
+        assert!(
+            pedidos
+                .iter()
+                .all(|p| !p.starts_with("POST procedimento_alterar "))
+        );
     }
 }
