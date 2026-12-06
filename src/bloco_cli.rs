@@ -16,6 +16,7 @@ use crate::{Bloco, BlocoAcao, Cli};
 use serde_json::{Value, json};
 pub(crate) mod criar;
 mod destinos;
+mod devolver;
 mod disponibilizar;
 mod paginacao;
 mod resolucao;
@@ -246,6 +247,9 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
         ) => destinos::executar(cli, &bloco.to_string(), para, *confirmar),
         (None, Some(BlocoAcao::Disponibilizar { bloco, confirmar })) => {
             disponibilizar::executar(cli, *bloco, *confirmar)
+        }
+        (None, Some(BlocoAcao::Devolver { bloco, confirmar })) => {
+            devolver::executar(cli, bloco, *confirmar)
         }
         (None, Some(BlocoAcao::Listar { tipo, pagina })) => {
             executar_leitura(cli, *tipo, None, *pagina)
