@@ -87,7 +87,8 @@ fn conferir_exportacao(pdf: &[u8]) {
     );
     assert!(
         resultado.status.success(),
-        "a exportação falhou: {eventos:?}"
+        "a exportação falhou: {} {eventos:?}",
+        String::from_utf8_lossy(&resultado.stderr)
     );
     let arvore = json(arvore);
     let documentos = arvore["documentos"].as_array().unwrap();

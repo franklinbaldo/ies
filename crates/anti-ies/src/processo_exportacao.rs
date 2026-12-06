@@ -24,10 +24,14 @@ pub(crate) fn links_da_barra(id: &str, pdf_oferecido: bool) -> String {
     let zip = crate::escapar(&url("procedimento_gerar_zip", id));
     let mut links = format!(r#"<a href="{zip}">Gerar ZIP do processo</a>"#);
     if pdf_oferecido {
-        let pdf = crate::escapar(&url("procedimento_gerar_pdf", id));
-        let _ = write!(links, r#"<a href="{pdf}">Gerar PDF do processo</a>"#);
+        links.push_str(&link_pdf(id));
     }
     links
+}
+
+pub(crate) fn link_pdf(id: &str) -> String {
+    let pdf = crate::escapar(&url("procedimento_gerar_pdf", id));
+    format!(r#"<a href="{pdf}">Gerar PDF do processo</a>"#)
 }
 
 fn documentos(

@@ -62,13 +62,14 @@ fn projetar_links_exportacao(
     externos: usize,
     pdf_observado: bool,
 ) {
-    if inicio == 1 || externos != 0 || pdf_observado {
-        let link = crate::processo_exportacao::links_da_barra(
-            id_processo,
-            pdf_observado || (inicio == 1 && externos != 0),
-        );
-        *pagina = pagina.replacen("Nos[0].acoes = '", &format!("Nos[0].acoes = '{link}"), 1);
-    }
+    let link = if pdf_observado {
+        crate::processo_exportacao::link_pdf(id_processo)
+    } else if inicio == 1 || externos != 0 {
+        crate::processo_exportacao::links_da_barra(id_processo, inicio == 1 && externos != 0)
+    } else {
+        return;
+    };
+    *pagina = pagina.replacen("Nos[0].acoes = '", &format!("Nos[0].acoes = '{link}"), 1);
 }
 
 /// Projeta o que foi efetivamente cadastrado, não o upload temporário.
