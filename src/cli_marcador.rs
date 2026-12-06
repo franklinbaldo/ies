@@ -48,6 +48,13 @@ pub(super) enum MarcadorAcao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Exclui definitivamente um marcador na bancada sei.test
+    Excluir {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista marcadores da página de catálogo observada
     Listar {
         /// Seleciona inativos, sem alternar o filtro persistente do SEI

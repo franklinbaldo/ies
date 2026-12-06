@@ -209,6 +209,26 @@ pub fn mudar_estado(b: &Connection, e: Escopo<'_>, id: i64, ativo: bool) -> Resu
     Ok(atualizado)
 }
 
+/// Exclui a identidade sintética se nome, estado e unidade ainda coincidirem.
+/// # Errors
+/// Identidade ausente, snapshot divergente, escopo inválido ou erro SQL.
+pub fn excluir(b: &Connection, e: Escopo<'_>, id: i64, nome: &str, ativo: bool) -> Result<i64, Erro> {
+    if !escopo_valido(e) || id <= 0 {
+        return Err(Erro::Invalido);
+    }
+    let tx = Transaction::new_unchecked(b, TransactionBehavior::Immediate)?;
+    let atualizado: Option<i64> = tx
+        .query_row(
+            include_str!("ies880-r488-excluir.sql"),
+            params![e.origem, e.cenario, e.unidade, id, ativo, nome],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let atualizado = atualizado.ok_or(Erro::Invalido)?;
+    tx.commit()?;
+    Ok(atualizado)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
