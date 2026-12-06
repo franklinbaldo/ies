@@ -36,6 +36,10 @@ pub(super) fn aceitar(escuta: &TcpListener, parar: &AtomicBool) -> Option<TcpStr
 }
 
 pub(super) fn preparar_banco() -> (Connection, Instalacao) {
+    preparar_banco_com_numero(NUP)
+}
+
+pub(super) fn preparar_banco_com_numero(nup: &str) -> (Connection, Instalacao) {
     let mut banco = Connection::open_in_memory().unwrap();
     banco_cassettes::iniciar(&banco).unwrap();
     let origem = Instalacao::interpretar(ORIGEM).unwrap();
@@ -56,7 +60,7 @@ pub(super) fn preparar_banco() -> (Connection, Instalacao) {
         CENARIO,
         &ProcessoSimulado {
             id: "10".into(),
-            numero: NUP.into(),
+            numero: nup.into(),
             unidade_origem: "TESTE".into(),
             aberto_em: vec!["TESTE".into()],
             anotacao_origem: None,
@@ -70,7 +74,7 @@ pub(super) fn preparar_banco() -> (Connection, Instalacao) {
         CENARIO,
         &Processo {
             id: "10".into(),
-            nup: NUP.into(),
+            nup: nup.into(),
             unidade: "TESTE".into(),
         },
         &TipoExterno {

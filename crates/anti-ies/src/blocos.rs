@@ -294,6 +294,7 @@ pub(crate) fn responder(
             let inclui_concluidos = conclusao
                 && metodo == "POST"
                 && crate::documentos::campo_formulario_unico(corpo, "chkSinEstadoConcluido")
+                    .as_deref()
                     == Some("on");
             if conclusao && !inclui_concluidos {
                 pagina.linhas.retain(|linha| linha.estado != "Concluído");

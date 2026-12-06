@@ -21,11 +21,16 @@ fn visualizar(
     cenario: &str,
 ) -> Resposta {
     let pdfs = parametro_unico(alvo, "id_procedimento")
-        .map(|id| iesei::pdf_externo::documentos(banco, instalacao, cenario, id))
+        .map(|id| {
+            let observado =
+                crate::processo_exportacao::pdf_integral_oferecido(banco, instalacao, cenario, id);
+            iesei::pdf_externo::documentos(banco, instalacao, cenario, id)
+                .map(|documentos| (documentos, observado))
+        })
         .transpose();
     match pdfs {
         Err(_) => Resposta::nova(crate::Estado::DadosInsuficientes),
-        Ok(Some(documentos)) if !documentos.is_empty() => {
+        Ok(Some((documentos, observado))) if observado || !documentos.is_empty() => {
             arvore_compartilhada::responder(metodo, alvo, banco, instalacao, cenario)
         }
         Ok(_) => processo_envio::navegacao(metodo, alvo, banco, instalacao, cenario)
@@ -156,7 +161,8 @@ pub(crate) fn responder(
             "grupo_unidade_listar"
             | "grupo_unidade_cadastrar"
             | "grupo_unidade_consultar"
-            | "grupo_unidade_alterar",
+            | "grupo_unidade_alterar"
+            | crate::lupa_unidades::ACAO,
         ) if eh_controlador_sei(alvo) => {
             crate::grupo_envio::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
