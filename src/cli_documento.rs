@@ -84,6 +84,9 @@ pub(crate) enum DocumentoAcao {
         /// Número próprio do documento, distinto do número SEI
         #[arg(long, value_name = "NUMERO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
         numero_documento: Option<String>,
+        /// Nome do documento na árvore, distinto do conteúdo e do número próprio
+        #[arg(long, value_name = "TEXTO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
+        nome_na_arvore: Option<String>,
         /// Pede a página N do resultado (um POST que altera a página lembrada)
         #[arg(
             long,

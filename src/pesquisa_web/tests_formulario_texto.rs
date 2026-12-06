@@ -223,3 +223,104 @@ fn texto_livre_utf8_preserva_identidade_nas_duas_paginas() {
         }
     }
 }
+
+// Hipótese sintética: nome na árvore independente em ambos os POSTs.
+#[test]
+fn nome_na_arvore_preserva_identidade_nas_duas_paginas() {
+    let url = url_servida();
+    let campo =
+        "<input type='text' name='txtNomeArvoreDocumentoPesquisa' maxlength='50' value='antigo'>";
+    let html = HtmlServido::de_teste(&observado().replace("</form>", &format!("{campo}</form>")));
+    let mut tela = tela_iso(&url, &html);
+    tela.codificacao = crate::formulario_web::CodificacaoDaTela::Utf8;
+    for (numero, esperado) in [
+        ("007", "txtNomeArvoreDocumentoPesquisa=007"),
+        ("7", "txtNomeArvoreDocumentoPesquisa=7"),
+        ("12/2026", "txtNomeArvoreDocumentoPesquisa=12%2F2026"),
+        ("é +&", "txtNomeArvoreDocumentoPesquisa=%C3%A9+%2B%26"),
+    ] {
+        let filtros = FiltrosDaPesquisa {
+            texto: Some("contrato"),
+            nome_na_arvore: Some(numero),
+            ..Default::default()
+        };
+        let inicial = derivar_pesquisa_em_filtrada(
+            PesquisarEm::Documentos,
+            &instalacao(),
+            &tela,
+            ("UNIDADE TESTE", "001"),
+            filtros,
+        )
+        .unwrap();
+        let seguinte = derivar_pagina_em_filtrada(
+            PesquisarEm::Documentos,
+            &instalacao(),
+            &tela,
+            ("UNIDADE TESTE", "001"),
+            10,
+            filtros,
+        )
+        .unwrap();
+        for (envio, inicio) in [(inicial, "hdnInicio=0"), (seguinte, "hdnInicio=10")] {
+            let corpo = String::from_utf8(envio.corpo().to_vec()).unwrap();
+            let pares: Vec<_> = corpo.split('&').collect();
+            let numeros: Vec<_> = pares
+                .iter()
+                .copied()
+                .filter(|par| par.starts_with("txtNomeArvoreDocumentoPesquisa="))
+                .collect();
+            assert_eq!(numeros, [esperado]);
+            assert!(pares.contains(&"txtProtocoloPesquisa=001"));
+            assert!(pares.contains(&"q=contrato"));
+            assert!(pares.contains(&inicio));
+        }
+    }
+}
+
+// Hipótese sintética: controle do nome na árvore validado antes de enviar.
+#[test]
+fn nome_na_arvore_recusa_controles_ausentes_ambiguos_ou_invalidos() {
+    let url = url_servida();
+    let campo = "<input type='text' name='txtNomeArvoreDocumentoPesquisa' maxlength='50'>";
+    for controles in [
+        String::new(),
+        format!("{campo}{campo}"),
+        campo.replace("type='text'", "type='hidden'"),
+        campo.replace("maxlength='50'", "maxlength='50' disabled"),
+        campo.replace("maxlength='50'", "maxlength='50' readonly"),
+        campo.replace("maxlength='50'", "maxlength='x'"),
+        campo.replace("maxlength='50'", "maxlength='1'"),
+    ] {
+        let html =
+            HtmlServido::de_teste(&observado().replace("</form>", &format!("{controles}</form>")));
+        let filtros = FiltrosDaPesquisa {
+            nome_na_arvore: Some("007"),
+            ..Default::default()
+        };
+        assert!(
+            derivar_pesquisa_em_filtrada(
+                PesquisarEm::Documentos,
+                &instalacao(),
+                &tela_iso(&url, &html),
+                ("UNIDADE TESTE", "001"),
+                filtros,
+            )
+            .is_err(),
+            "controle aceito: {controles}"
+        );
+    }
+    let html = HtmlServido::de_teste(&observado().replace("</form>", &format!("{campo}</form>")));
+    assert!(
+        derivar_pesquisa_em_filtrada(
+            PesquisarEm::Processos,
+            &instalacao(),
+            &tela_iso(&url, &html),
+            ("UNIDADE TESTE", "001"),
+            FiltrosDaPesquisa {
+                nome_na_arvore: Some("007"),
+                ..Default::default()
+            },
+        )
+        .is_err()
+    );
+}

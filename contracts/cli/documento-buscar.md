@@ -2,7 +2,7 @@
 type: CommandContract
 title: Buscar documento pela pesquisa Web do SEI
 operation: documento.buscar
-command: ies documento buscar [TERMO] [--texto TEXTO] [--numero-documento NUMERO] [--pagina N] [--tipo TIPO] [--assunto TEXTO] [--de DD/MM/AAAA] [--ate DD/MM/AAAA] [--json]
+command: ies documento buscar [TERMO] [--texto TEXTO] [--numero-documento NUMERO] [--nome-na-arvore TEXTO] [--pagina N] [--tipo TIPO] [--assunto TEXTO] [--de DD/MM/AAAA] [--ate DD/MM/AAAA] [--json]
 effect: read
 implementation: partial
 source_commit: db34008
@@ -10,7 +10,7 @@ source_commit: db34008
 
 # Busca de documento pela pesquisa Web (Refs #61, #56)
 
-`ies documento buscar [TERMO] [--texto TEXTO] [--numero-documento NUMERO] [--pagina N] [--json]` executa a mesma
+`ies documento buscar [TERMO] [--texto TEXTO] [--numero-documento NUMERO] [--nome-na-arvore TEXTO] [--pagina N] [--json]` executa a mesma
 pesquisa Web de [`ies processo buscar`](processo-buscar.md) (tela
 `frmPesquisaProtocolo`, sessão de [`ies login`](sessao-login.md), sem
 relogin, sem REST/SOAP), com a pesquisa **em documentos**. Sintaxe
@@ -91,6 +91,21 @@ número próprio vazio. Somente observação dessa chave exata, com os demais
 critérios representados, pode sustentar resultado ou zero; coorte/página
 não observada retorna 503, sem fallback por protocolo exato se houver número
 próprio. Não há inferência sobre correspondência parcial ou exata no SEI real.
+
+### Nome na árvore (#879)
+
+`--nome-na-arvore TEXTO` é um critério documental independente que usa
+`txtNomeArvoreDocumentoPesquisa`, inclusive sem protocolo, quando a tela
+publica o controle editável. Preserva o texto, valida `maxlength` UTF-16 e
+repete o critério no POST de paginação. JSON acrescenta `nome_na_arvore`.
+A [tela histórica do Todos](https://github.com/franklinbaldo/todos/blob/caabe699bcf13b61b12dc5863638c8d90c0155c1/tests/paginas_reais/pesquisa_formulario.html)
+publica o controle com `maxlength=50`; a referência de runtime o mantém
+separado de protocolo, número e q. Testes de formulário são sintéticos.
+No anti-IES a coorte inclui nome na árvore, número próprio, q e protocolo
+como dimensões independentes, além da instalação, cenário e unidade. A
+migração preserva registros anteriores com nome vazio. Coorte desconhecida
+ou página não observada não é zero e não permite fallback por protocolo.
+O replay original permanece pendente; não inferir semântica de matching real.
 
 ## Fluxo e orçamento
 
