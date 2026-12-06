@@ -245,9 +245,14 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
                 EstadoDeBusca::TextoDocumental(termo, q) if indice >= 2 => {
                     Some((termo, q, "", "", "ambos", if indice == 2 { 0 } else { 2 }))
                 }
-                EstadoDeBusca::NumeroDocumental(termo, q, numero) if indice >= 2 => {
-                    Some((termo, q, numero, "", "ambos", if indice == 2 { 0 } else { 2 }))
-                }
+                EstadoDeBusca::NumeroDocumental(termo, q, numero) if indice >= 2 => Some((
+                    termo,
+                    q,
+                    numero,
+                    "",
+                    "ambos",
+                    if indice == 2 { 0 } else { 2 },
+                )),
                 EstadoDeBusca::NomeDocumental(termo, q, nome) if indice >= 2 => {
                     Some((termo, q, "", nome, "ambos", if indice == 2 { 0 } else { 2 }))
                 }
