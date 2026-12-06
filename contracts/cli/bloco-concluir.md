@@ -1,0 +1,37 @@
+---
+type: CommandContract
+title: Concluir bloco de assinatura
+description: Prévia e confirmação sintéticas da conclusão individual de bloco gerado
+operation: bloco.concluir
+command: ies bloco concluir BLOCO [--confirmar]
+effect: write
+implementation: partial
+---
+
+# ies bloco concluir BLOCO [--confirmar]
+
+Exclusivamente na bancada `https://sei.test/sei`; outras origens são recusadas antes de rede.
+Identidade lexical. Lê Controle e lista de assinatura; exige estado Gerado,
+link de detalhe concordante e oferta individual única na mesma linha em
+perfil padrão. Deriva formulário observado, sem executar JavaScript.
+
+Sem --confirmar, prévia sem POST. Com --confirmar, um POST mutador
+único, sem retry nem seguir Location; relê Controle e lista na mesma
+unidade. Se alvo oculto, abre Concluído por POST de filtro distinto,
+sem restaurar a tela. Ausência isolada não comprova conclusão.
+Exige alvo lexical, estado Concluído, descrição e link de detalhe
+concordantes. Não mascara estado divergente consultando outro filtro.
+
+JSON: unidade, bloco, alterado (false na prévia, true somente após
+confirmação positiva; estado Concluído após releitura). Saída 1 sem
+recibo em caso de erro, inclusive efeito incerto após POST.
+
+A projeção de estados incide apenas sobre página sintética integral.
+O efeito persistente do filtro além da resposta não foi demonstrado.
+
+Fonte: [card UnB](../../cassettes/unb/bloco-concluir-unb--2b056fc99dad.md),
+HTML Todos `tests/paginas_reais/blocos_da_unidade2.html` (blob a283bc86)
+e `menu_blocos.html` (8c1195a4). A função individual altera campo
+singular e action antes de submit. Não há replay comprovado do corpo
+original; perfil, rota e transição Gerado → Concluído são hipótese
+sintética. Não generalizar para bloco interno ou reunião.

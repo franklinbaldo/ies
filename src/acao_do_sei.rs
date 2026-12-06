@@ -53,6 +53,7 @@ acoes_do_sei! {
         BlocoAssinaturaAlterar => "bloco_assinatura_alterar",
         BlocoAssinaturaDisponibilizarSintetico => "bloco_assinatura_disponibilizar_sintetico",
         BlocoAssinaturaDevolverSintetico => "bloco_assinatura_devolver_sintetico",
+        BlocoAssinaturaConcluirSintetico => "bloco_assinatura_concluir_sintetico",
         BlocoAssinaturaCadastrar => "bloco_assinatura_cadastrar",
         BlocoAssinaturaListar => "bloco_assinatura_listar",
         BlocoEscolher => "bloco_escolher",
