@@ -365,12 +365,24 @@ fn caixa_por_marcador_pagina_goias_e_restaura_a_partir_da_segunda_pagina() {
         aplicar.iter().map(|(nome, _)| *nome).collect::<Vec<_>>(),
         campos_goias::MENU
     );
+    for corpo in [aplicar, pagina, restaurar] {
+        assert!(
+            campos_goias::CONTROLE
+                .iter()
+                .all(|campo| corpo.contains(campo))
+        );
+    }
+    assert!(aplicar.contains(&("hdnInfraSelecoes", "Marcadores")));
+    assert!(aplicar.contains(&("hdnMarcadoresCampoOrd", "Nome")));
+    assert!(aplicar.contains(&("hdnMarcadoresTipoOrd", "ASC")));
     for corpo in [pagina, restaurar] {
         assert_eq!(
             corpo.iter().map(|(nome, _)| *nome).collect::<Vec<_>>(),
             campos_goias::PAGINADO
         );
         assert!(corpo.contains(&("hdnRecebidosPaginaAtual", "1")));
+        assert!(corpo.contains(&("hdnGeradosPaginaAtual", "0")));
+        assert!(corpo.contains(&("hdnInfraSelecoes", "Recebidos%2CGerados")));
     }
     assert!(pagina.contains(&("selRecebidosPaginacaoSuperior", "0")));
     assert!(pagina.contains(&("selRecebidosPaginacaoInferior", "0")));

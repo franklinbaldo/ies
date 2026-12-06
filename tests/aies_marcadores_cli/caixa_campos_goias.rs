@@ -1,4 +1,14 @@
 //! Ordem do POST da gravação de Goiás, com a unidade sintética da bancada.
+pub(super) const CONTROLE: [(&str, &str); 7] = [
+    ("hdnTipoVisualizacao", "R"),
+    ("hdnExibirRecebidos", "false"),
+    ("hdnExibirGerados", "false"),
+    ("hdnMeusProcessos", "T"),
+    ("hdnIdBloco", ""),
+    ("txtBloco", ""),
+    ("hdnFlagControleProcessos", "1"),
+];
+
 pub(super) const MENU: [&str; 18] = [
     "hdnMarcadoresNroItens",
     "hdnMarcadoresItemId",

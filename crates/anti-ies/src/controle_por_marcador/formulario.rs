@@ -68,7 +68,7 @@ fn paginas_do_controle(html: &mut String, controle: &ControleResumido, paginas: 
             .collect();
         itens(html, categoria, &ids);
     }
-    oculto(html, "hdnInfraSelecoes", "Marcadores,Recebidos,Gerados");
+    oculto(html, "hdnInfraSelecoes", "Recebidos,Gerados");
     for (categoria, tabela, pagina) in categorias {
         seletor(html, "Inferior", categoria, tabela, pagina);
     }
@@ -104,16 +104,16 @@ pub(super) fn html(
         let ids: Vec<_> = catalogo.iter().map(|item| item.id.as_str()).collect();
         itens(&mut html, "Marcadores", &ids);
         oculto(&mut html, "hdnInfraSelecoes", "Marcadores");
-        oculto(&mut html, "hdnMarcadoresCampoOrd", "1");
+        oculto(&mut html, "hdnMarcadoresCampoOrd", "Nome");
         oculto(&mut html, "hdnMarcadoresTipoOrd", "ASC");
     } else if let Some(controle) = filtrado {
         paginas_do_controle(&mut html, controle, paginas);
     }
     for (nome, valor) in [
         ("hdnTipoVisualizacao", "R"),
-        ("hdnExibirRecebidos", "S"),
-        ("hdnExibirGerados", "S"),
-        ("hdnMeusProcessos", "N"),
+        ("hdnExibirRecebidos", "false"),
+        ("hdnExibirGerados", "false"),
+        ("hdnMeusProcessos", "T"),
         ("hdnIdBloco", ""),
     ] {
         oculto(&mut html, nome, valor);
