@@ -130,7 +130,11 @@ mod testes {
                     passos.push(resposta.passo);
                 }
                 (30 | 33, "assunto_auto_completar_RI1223", "POST", 200) => {
-                    let xml = html_da_resposta(resposta.interacao).unwrap();
+                    let xml = HtmlServido::do_corpo(
+                        &gravacao::corpo(resposta.interacao),
+                        &gravacao::mime(resposta.interacao),
+                    )
+                    .unwrap();
                     let dados = RespostaAjax::ler(&xml).unwrap();
                     let itens = dados.elementos("item");
                     let [item] = itens.as_slice() else {
