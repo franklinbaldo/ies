@@ -24,8 +24,14 @@ fn nivel_restrito_previa_exige_id_e_nome_exatos_sem_post_cadastral() {
     for (escolha, status) in [("031#Base A", 0), ("31#Base A", 1), ("999#Base A", 1)] {
         let (saida, _, pedidos, antes, depois) = executar_em_bancada(
             &[
-                "--json", "processo", "alterar", NUP, "--nivel", "restrito",
-                "--hipotese-legal", escolha,
+                "--json",
+                "processo",
+                "alterar",
+                NUP,
+                "--nivel",
+                "restrito",
+                "--hipotese-legal",
+                escolha,
             ],
             false,
             false,
@@ -35,10 +41,17 @@ fn nivel_restrito_previa_exige_id_e_nome_exatos_sem_post_cadastral() {
         assert_eq!(saida.status.code(), Some(status), "{pedidos:?}");
         assert_eq!(antes, depois);
         assert_eq!(
-            pedidos.iter().filter(|p| p.as_str() == "POST hipotese_legal_select_nome_base_legal 200").count(),
+            pedidos
+                .iter()
+                .filter(|p| p.as_str() == "POST hipotese_legal_select_nome_base_legal 200")
+                .count(),
             1
         );
-        assert!(pedidos.iter().all(|p| !p.starts_with("POST procedimento_alterar ")));
+        assert!(
+            pedidos
+                .iter()
+                .all(|p| !p.starts_with("POST procedimento_alterar "))
+        );
         if status == 0 {
             let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
             assert_eq!(json["nivel_pedido"], "restrito#031#Base A");
@@ -52,8 +65,15 @@ fn nivel_restrito_previa_exige_id_e_nome_exatos_sem_post_cadastral() {
 fn nivel_confirmacao_ainda_nao_implementada_nao_grava() {
     let (saida, _, pedidos, antes, depois) = executar_em_bancada(
         &[
-            "--json", "processo", "alterar", NUP, "--nivel", "restrito",
-            "--hipotese-legal", "031#Base A", "--confirmar",
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--nivel",
+            "restrito",
+            "--hipotese-legal",
+            "031#Base A",
+            "--confirmar",
         ],
         false,
         false,

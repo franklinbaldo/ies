@@ -125,7 +125,13 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     )));
                 }
             };
-            (Campo::Nivel, pedida, "nivel_anterior", "nivel_pedido", "nível de acesso")
+            (
+                Campo::Nivel,
+                pedida,
+                "nivel_anterior",
+                "nivel_pedido",
+                "nível de acesso",
+            )
         }
         _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
     };

@@ -1,4 +1,19 @@
-use clap::{Args, Subcommand};
+use clap::{Args, Subcommand, ValueEnum};
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub(super) enum CategoriaDoMarcador {
+    Recebidos,
+    Gerados,
+}
+
+impl From<CategoriaDoMarcador> for crate::dominio::Categoria {
+    fn from(categoria: CategoriaDoMarcador) -> Self {
+        match categoria {
+            CategoriaDoMarcador::Recebidos => Self::Recebidos,
+            CategoriaDoMarcador::Gerados => Self::Gerados,
+        }
+    }
+}
 
 #[derive(Debug, Args)]
 pub(super) struct MarcadorArgs {
@@ -55,10 +70,14 @@ pub(super) enum MarcadorAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Consulta a caixa R por marcador e restaura o filtro (bancada sintética)
+    /// Consulta a caixa R por marcador e restaura o filtro
     ListarProcessos {
         #[arg(long)]
         id: String,
+        #[arg(long, requires = "pagina")]
+        categoria: Option<CategoriaDoMarcador>,
+        #[arg(long, requires = "categoria", value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
     },
     /// Lista marcadores da página de catálogo observada
     Listar {

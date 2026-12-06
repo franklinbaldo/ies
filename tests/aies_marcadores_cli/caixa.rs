@@ -113,11 +113,41 @@ enum Falha {
     Releitura,
 }
 
+struct Pedido {
+    evento: String,
+    modo_m: bool,
+    corpo: String,
+}
+
+fn ampliar_coorte(banco: &mut Connection, instalacao: &Instalacao) {
+    let mut controle = banco_cassettes::ler(banco, instalacao, CENARIO)
+        .unwrap()
+        .unwrap();
+    let linhas: Vec<_> = (1..=186)
+        .map(|indice| Linha {
+            id: (indice + 9).to_string(),
+            numero: format!("00018.{indice:06}/2026-01"),
+            visualizado: true,
+            sigiloso: false,
+        })
+        .collect();
+    for linha in &linhas[1..] {
+        banco.execute(
+            "INSERT INTO sim_caixa_marcador_processo VALUES (?1,?2,'TESTE','501','recebidos',?3)",
+            [ORIGEM, CENARIO, &linha.id],
+        ).unwrap();
+    }
+    controle.recebidos =
+        TabelaObservada::nova(Some(186), FaixaObservada::nova(1, 186), linhas).unwrap();
+    banco_cassettes::guardar(banco, CENARIO, &controle).unwrap();
+}
+
 fn realizar(
     id: &str,
     falha: Falha,
     anterior: &'static str,
-) -> (Output, Vec<(String, bool)>, String) {
+    pagina: Option<&str>,
+) -> (Output, Vec<Pedido>, String) {
     let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
     let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     backend.set_nonblocking(true).unwrap();
@@ -127,9 +157,13 @@ fn realizar(
     let porta = proxy.local_addr().unwrap().port();
     let parar = Arc::new(AtomicBool::new(false));
     let sinal = Arc::clone(&parar);
+    let paginada = pagina.is_some();
     let servidor = thread::spawn(move || {
         let (mut banco, instalacao) = estado(false, false);
         preparar_caixa(&mut banco, &instalacao, anterior);
+        if paginada {
+            ampliar_coorte(&mut banco, &instalacao);
+        }
         while let Some(mut cliente) = aceitar(&backend, &sinal) {
             atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
@@ -175,12 +209,22 @@ fn realizar(
                 assert!(resposta.starts_with(b"HTTP/1.1 200 "));
                 resposta = b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
             }
-            pedidos.push((evento, modo_m));
+            let texto = String::from_utf8_lossy(&req);
+            let corpo = texto.split_once("\r\n\r\n").unwrap().1.to_owned();
+            pedidos.push(Pedido {
+                evento,
+                modo_m,
+                corpo,
+            });
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
         }
         pedidos
     });
+    let mut argumentos = vec!["--json", "marcador", "listar-processos", "--id", id];
+    if let Some(pagina) = pagina {
+        argumentos.extend(["--categoria", "recebidos", "--pagina", pagina]);
+    }
     let saida = executar_cli(
         &pasta,
         [
@@ -190,7 +234,7 @@ fn realizar(
             cert.as_path(),
         ],
         porta,
-        &["--json", "marcador", "listar-processos", "--id", id],
+        &argumentos,
     );
     parar.store(true, Ordering::SeqCst);
     (saida, tunel.join().unwrap(), servidor.join().unwrap())
@@ -209,10 +253,10 @@ fn caixa_por_marcador_filtra_e_restaura_ou_recusa_sem_publicar_resultados() {
         ("501", Falha::RestauracaoSemEfeito, 5, ""),
         ("501", Falha::Releitura, 5, "0501"),
     ] {
-        let (saida, pedidos, filtro) = realizar(id, falha, anterior);
+        let (saida, pedidos, filtro) = realizar(id, falha, anterior, None);
         let trilha: Vec<_> = pedidos
             .iter()
-            .map(|(evento, modo_m)| (evento.as_str(), *modo_m))
+            .map(|pedido| (pedido.evento.as_str(), pedido.modo_m))
             .collect();
         let roteiro = [
             ("GET procedimento_controlar", false),
@@ -236,7 +280,14 @@ fn caixa_por_marcador_filtra_e_restaura_ou_recusa_sem_publicar_resultados() {
                 assert!(erro.contains("Marcador ausente"));
             }
             if matches!(falha, Falha::RestauracaoSemEfeito | Falha::Releitura) {
-                assert!(erro.contains("Filtro nao restaurado"), "{erro}");
+                assert!(
+                    erro.contains("Restauracao do filtro nao confirmada"),
+                    "{erro}"
+                );
+                assert!(
+                    erro.contains("confira na interface antes de repetir"),
+                    "{erro}"
+                );
             }
             continue;
         }
@@ -268,4 +319,97 @@ fn caixa_por_marcador_filtra_e_restaura_ou_recusa_sem_publicar_resultados() {
             );
         }
     }
+}
+
+#[path = "caixa_campos_goias.rs"]
+mod campos_goias;
+
+#[test]
+fn caixa_por_marcador_pagina_goias_e_restaura_a_partir_da_segunda_pagina() {
+    let (saida, pedidos, filtro) = realizar("501", Falha::Nenhuma, "", Some("2"));
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    assert_eq!(filtro, "");
+    let trilha: Vec<_> = pedidos
+        .iter()
+        .map(|p| (p.evento.as_str(), p.modo_m))
+        .collect();
+    assert_eq!(
+        trilha,
+        [
+            ("GET procedimento_controlar", false),
+            ("GET procedimento_controlar", true),
+            ("POST procedimento_controlar", false),
+            ("POST procedimento_controlar", false),
+            ("POST procedimento_controlar", true),
+            ("GET procedimento_controlar", true),
+        ]
+    );
+    let corpos: Vec<_> = pedidos
+        .iter()
+        .filter(|p| p.evento.starts_with("POST"))
+        .map(|p| {
+            p.corpo
+                .split('&')
+                .map(|par| par.split_once('=').unwrap())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let [aplicar, pagina, restaurar] = corpos.as_slice() else {
+        panic!("três POSTs")
+    };
+    assert_eq!(
+        aplicar.iter().map(|(nome, _)| *nome).collect::<Vec<_>>(),
+        campos_goias::MENU
+    );
+    for corpo in [aplicar, pagina, restaurar] {
+        assert!(
+            campos_goias::CONTROLE
+                .iter()
+                .all(|campo| corpo.contains(campo))
+        );
+    }
+    assert!(aplicar.contains(&("hdnInfraSelecoes", "Marcadores")));
+    assert!(aplicar.contains(&("hdnMarcadoresCampoOrd", "Nome")));
+    assert!(aplicar.contains(&("hdnMarcadoresTipoOrd", "ASC")));
+    for corpo in [pagina, restaurar] {
+        assert_eq!(
+            corpo.iter().map(|(nome, _)| *nome).collect::<Vec<_>>(),
+            campos_goias::PAGINADO
+        );
+        assert!(corpo.contains(&("hdnRecebidosPaginaAtual", "1")));
+        assert!(corpo.contains(&("hdnGeradosPaginaAtual", "0")));
+        assert!(corpo.contains(&("hdnInfraSelecoes", "Recebidos%2CGerados")));
+    }
+    assert!(pagina.contains(&("selRecebidosPaginacaoSuperior", "0")));
+    assert!(pagina.contains(&("selRecebidosPaginacaoInferior", "0")));
+    assert!(restaurar.contains(&("selRecebidosPaginacaoSuperior", "1")));
+    assert!(restaurar.contains(&("selRecebidosPaginacaoInferior", "1")));
+    assert!(pagina.contains(&("hdnIdMarcador110000001", "501")));
+    assert!(restaurar.contains(&("hdnIdMarcador110000001", "")));
+    let valor: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(
+        valor["paginacao"],
+        serde_json::json!({"categoria":"recebidos","pagina":2})
+    );
+    assert_eq!(valor["recebidos"]["faixa"], serde_json::json!([11, 20]));
+    assert_eq!(valor["recebidos"]["total_declarado"], 186);
+    assert_eq!(
+        valor["recebidos"]["processos"].as_array().unwrap().len(),
+        10
+    );
+    assert_eq!(
+        valor["recebidos"]["processos"][0]["numero"],
+        "00018.000011/2026-01"
+    );
+    assert_eq!(
+        valor["recebidos"]["processos"][9]["numero"],
+        "00018.000020/2026-01"
+    );
+    assert_eq!(valor["gerados"]["total_declarado"], 0);
+    assert_eq!(valor["filtro_restaurado"], true);
+    assert_eq!(valor["completa"], false);
 }

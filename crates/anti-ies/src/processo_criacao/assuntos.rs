@@ -1,5 +1,5 @@
 //! Catálogo fixo da hipótese sintética de inclusão de assuntos.
-use super::{HASH, campo_unico, campos_do_formulario};
+use super::{HASH, assuntos_pen3, campo_unico, campos_do_formulario};
 use crate::{Estado, Resposta, escapar, parametro_unico};
 use iesei::criacao_processo::Criado;
 use iesei::instalacao::Instalacao;
@@ -11,15 +11,37 @@ const CATALOGO: [(&str, &str); 2] = [
     ("022", "000.02 - Sugestão posterior"),
 ];
 
+fn catalogo(instalacao: &Instalacao) -> Option<&'static [(&'static str, &'static str)]> {
+    if assuntos_pen3::da_instalacao(instalacao) {
+        Some(assuntos_pen3::CATALOGO)
+    } else if instalacao.url_base() == "https://sei.test/sei" {
+        Some(&CATALOGO)
+    } else {
+        None
+    }
+}
+
+fn redirecionar(instalacao: &Instalacao, criado: &Criado) -> Resposta {
+    let acao = if assuntos_pen3::da_instalacao(instalacao) {
+        "arvore_visualizar"
+    } else {
+        "procedimento_trabalhar"
+    };
+    Resposta::redirecionar(format!(
+        "controlador.php?acao={acao}&id_procedimento={}&infra_hash={HASH}",
+        criado.id_procedimento
+    ))
+}
+
 pub(crate) fn autocompletar(
     metodo: &str,
     alvo: &str,
     corpo: &str,
     instalacao: &Instalacao,
 ) -> Resposta {
-    if instalacao.url_base() != "https://sei.test/sei" {
+    let Some(catalogo) = catalogo(instalacao) else {
         return Resposta::nova(Estado::AcessoNegado);
-    }
+    };
     if metodo != "POST" {
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
@@ -39,7 +61,7 @@ pub(crate) fn autocompletar(
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
     let mut xml = String::from("<itens>");
-    for (id, rotulo) in CATALOGO {
+    for (id, rotulo) in catalogo {
         if rotulo.starts_with(termo) {
             write!(
                 xml,
@@ -69,9 +91,9 @@ pub(super) fn alterar(
     anterior: &str,
     pedido: &str,
 ) -> Resposta {
-    if instalacao.url_base() != "https://sei.test/sei" {
+    let Some(catalogo) = catalogo(instalacao) else {
         return Resposta::nova(Estado::AcessoNegado);
-    }
+    };
     if pedido.is_empty() {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
@@ -86,7 +108,9 @@ pub(super) fn alterar(
             == pedido
     });
     let Some(alvo) = candidatos.next() else {
-        return incluir(banco, instalacao, cenario, criado, anterior, pedido);
+        return incluir(
+            banco, instalacao, cenario, criado, anterior, pedido, catalogo,
+        );
     };
     if candidatos.any(|outro| outro.id != alvo.id) {
         return Resposta::nova(Estado::RequisicaoInvalida);
@@ -106,10 +130,7 @@ pub(super) fn alterar(
             criado.observacoes
         ],
     ) {
-        Ok(n) if n == quantidade => Resposta::redirecionar(format!(
-            "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
-            criado.id_procedimento
-        )),
+        Ok(n) if n == quantidade => redirecionar(instalacao, criado),
         Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
@@ -122,13 +143,12 @@ fn incluir(
     criado: &Criado,
     anterior: &str,
     pedido: &str,
+    catalogo: &[(&str, &str)],
 ) -> Resposta {
-    if instalacao.url_base() != "https://sei.test/sei" {
-        return Resposta::nova(Estado::AcessoNegado);
-    }
     let separador = if anterior.is_empty() { "" } else { "¥" };
-    let Some((id, rotulo)) = CATALOGO
-        .into_iter()
+    let Some((id, rotulo)) = catalogo
+        .iter()
+        .copied()
         .find(|(id, rotulo)| pedido == format!("{anterior}{separador}{id}±{rotulo}"))
     else {
         return Resposta::nova(Estado::RequisicaoInvalida);
@@ -152,10 +172,7 @@ fn incluir(
             criado.observacoes
         ],
     ) {
-        Ok(1) => Resposta::redirecionar(format!(
-            "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
-            criado.id_procedimento
-        )),
+        Ok(1) => redirecionar(instalacao, criado),
         Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }

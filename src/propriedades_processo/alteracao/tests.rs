@@ -28,11 +28,12 @@ fn preparar_html(html: &str) -> Result<PropriedadesLidas, ErroAlterar> {
 
 #[test]
 fn confirmacao_so_na_bancada() {
-    assert!(exigir_origem_sintetica("https://sei.test/sei").is_ok());
+    assert!(exigir_origem_de_confirmacao("https://sei.test/sei", Campo::Especificacao).is_ok());
     for origem in [
         "https://sei.exemplo.gov.br/sei",
         "https://sei.treinamento.unb.br/sei",
         "https://sei.test/sei/extra",
+        ORIGEM_ASSUNTOS_PEN3,
     ] {
         for (campo, pedida) in [
             (Campo::Especificacao, "Nova"),

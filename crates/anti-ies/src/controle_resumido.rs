@@ -22,7 +22,11 @@ fn tabela_html(
     if let Some(faixa) = tabela.faixa_observada {
         write!(legenda, " - {} a {}", faixa.inicio(), faixa.fim()).ok()?;
     }
-    write!(destino, "<table id='{id}'><caption>{legenda}:</caption>").ok()?;
+    write!(
+        destino,
+        "<table id='{id}' class='tabelaControle'><caption>{legenda}:</caption>"
+    )
+    .ok()?;
     for linha in &tabela.linhas {
         let classe = match (linha.visualizado, linha.sigiloso) {
             (true, false) => "processoVisualizado",

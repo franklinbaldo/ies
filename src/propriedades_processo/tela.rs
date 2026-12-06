@@ -153,9 +153,13 @@ pub(super) fn assunto_de_opcao(id: &str, texto: &str) -> Result<Assunto, ErroPro
     let (codigo, descricao) = texto
         .split_once(" - ")
         .filter(|(codigo, descricao)| {
+            let numeros = codigo
+                .rsplit_once('.')
+                .filter(|(_, sufixo)| matches!(sufixo.as_bytes(), [b'a'..=b'z']))
+                .map_or(*codigo, |(numeros, _)| numeros);
             !descricao.is_empty()
-                && codigo.bytes().any(|b| b.is_ascii_digit())
-                && codigo.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+                && numeros.bytes().any(|b| b.is_ascii_digit())
+                && numeros.bytes().all(|b| b.is_ascii_digit() || b == b'.')
         })
         .ok_or(ErroPropriedades::CodigoDoAssuntoNaoInterpretado)?;
     Ok(Assunto {
@@ -243,9 +247,11 @@ pub(super) const ALTERAR_CADASTRO: OperacaoDeFormulario = OperacaoDeFormulario {
         "hdnFlagProcedimentoCadastro",
         "hdnAssuntos",
         "hdnInteressadosProcedimento",
+        "hdnIdAssunto",
     ],
     campos_usuario: &[
         "selTipoProcedimento",
+        "selTipoPrioridade",
         "txtDescricao",
         "txtAssunto",
         "selAssuntos",
@@ -288,6 +294,48 @@ fn pares_select(
 
 pub(super) fn normalizar_quebras(texto: &str) -> String {
     texto.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Controles do formulário PEN3 observados no POST cadastral de assunto.
+pub(super) fn ajustar_assunto_pen3(
+    html: &crate::tela_html::HtmlServido,
+    id_inclusao: Option<&str>,
+    pares: &mut Vec<(&'static str, String)>,
+) -> Result<(), ErroPropriedades> {
+    let dom = crate::tela_html::arvore(html);
+    let formulario = dom
+        .com_id(FORMULARIO)
+        .next()
+        .ok_or(ErroPropriedades::FormularioDasPropriedadesAusente)?;
+    let campos = &Campos { formulario };
+    let prioridade = campos.unico("selTipoPrioridade")?;
+    let assunto = campos.unico("hdnIdAssunto")?;
+    for nome in ["hdnContatoObject", "hdnAssuntoIdentificador"] {
+        let _ = campos.unico(nome)?;
+    }
+    if prioridade.nome() != "select"
+        || assunto.atributo("type") != Some("hidden")
+        || !valor(assunto).is_empty()
+        || valor(campos.unico("hdnInfraTipoPagina")?) != "2"
+        || valor(campos.unico("hdnStaNivelAcessoGlobal")?) != "0"
+        || pares.iter().any(|(nome, _)| *nome == "selAssuntos")
+    {
+        return Err(ErroPropriedades::CadastroDeAssuntoPen3Divergente);
+    }
+    pares_select(campos, "selTipoPrioridade", pares)?;
+    for nome in ["selTipoPrioridade", "selGrauSigilo", "selHipoteseLegal"] {
+        if !pares
+            .iter()
+            .any(|(chave, valor)| *chave == nome && valor == "null")
+        {
+            return Err(ErroPropriedades::CadastroDeAssuntoPen3Divergente);
+        }
+    }
+    if let Some(id) = id_inclusao {
+        pares.push(("hdnIdAssunto", id.to_owned()));
+        pares.push(("selAssuntos", id.to_owned()));
+    }
+    Ok(())
 }
 
 /// Reusar o leitor local de campos, opções e observações, e o serializador

@@ -33,7 +33,7 @@ pub(crate) struct Processo {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
-    /// Prévia de alteração de um campo cadastral; confirmação só na bancada sintética.
+    /// Exibe a prévia da alteração de um campo cadastral.
     #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel"])))]
     Alterar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
@@ -61,7 +61,7 @@ pub(crate) enum ProcessoAcao {
         /// Hipótese exata ID#NOME, obrigatória na prévia restrita.
         #[arg(long, requires = "nivel", value_parser = crate::processo_criar_cli::hipotese_legal)]
         hipotese_legal: Option<String>,
-        /// Confirma apenas no perfil sintético autorizado, com releitura.
+        /// Confirma na bancada e, para assuntos, no cadastro público compatível do PEN3 de treinamento.
         #[arg(long)]
         confirmar: bool,
     },

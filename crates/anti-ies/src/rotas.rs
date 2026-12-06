@@ -40,7 +40,8 @@ pub(crate) fn responder(
     let ajax_interessado =
         parametro_unico(alvo, "acao_ajax") == Some("contato_auto_completar_contexto_RI1225");
     let ajax_assunto = parametro_unico(alvo, "acao_ajax") == Some("assunto_auto_completar_RI1223");
-    let ajax_hipotese = parametro_unico(alvo, "acao_ajax") == Some("hipotese_legal_select_nome_base_legal");
+    let ajax_hipotese =
+        parametro_unico(alvo, "acao_ajax") == Some("hipotese_legal_select_nome_base_legal");
     if eh_controlador_sei(alvo)
         || ajax_bloco
         || ajax_contato

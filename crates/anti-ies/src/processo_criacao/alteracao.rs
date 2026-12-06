@@ -1,4 +1,4 @@
-use super::{HASH, campo_unico, campos_do_formulario};
+use super::{HASH, assuntos_pen3, campo_unico, campos_do_formulario_com_codificacao};
 use crate::{Estado, Resposta};
 use iesei::criacao_processo::Criado;
 use iesei::instalacao::Instalacao;
@@ -13,7 +13,8 @@ pub(super) fn alterar_cadastro(
     cenario: &str,
     criado: &Criado,
 ) -> Resposta {
-    let Some(campos) = campos_do_formulario(corpo) else {
+    let pen3 = assuntos_pen3::da_instalacao(instalacao);
+    let Some(campos) = campos_do_formulario_com_codificacao(corpo, pen3) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     let Some(especificacao) = campo_unico(&campos, "txtDescricao") else {
@@ -28,6 +29,19 @@ pub(super) fn alterar_cadastro(
         .map(|a| format!("{}±{}", a.id, a.rotulo))
         .collect::<Vec<_>>()
         .join("¥");
+    if pen3 {
+        let Some(pedido) = campo_unico(&campos, "hdnAssuntos") else {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        };
+        if assuntos == pedido
+            || !criado.interessados.is_empty()
+            || !criado.observacoes.is_empty()
+            || !assuntos_pen3::confere_envio(&campos, criado, &assuntos, pedido)
+        {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        }
+        return super::assuntos::alterar(banco, instalacao, cenario, criado, &assuntos, pedido);
+    }
     let interessados = criado
         .interessados
         .iter()

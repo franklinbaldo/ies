@@ -49,11 +49,14 @@ fn conferir_controles(
     let radios: Vec<_> = form
         .elementos("input")
         .filter(|no| {
-            no.atributo("name") == Some("rdoNivelAcesso")
-                && no.atributo("value") == Some(valor)
+            no.atributo("name") == Some("rdoNivelAcesso") && no.atributo("value") == Some(valor)
         })
         .collect();
-    let id = if valor == "0" { "optPublico" } else { "optRestrito" };
+    let id = if valor == "0" {
+        "optPublico"
+    } else {
+        "optRestrito"
+    };
     if !matches!(radios.as_slice(), [no] if no.atributo("id") == Some(id)
         && no.atributo("type") == Some("radio") && !no.presente("disabled"))
     {
@@ -70,9 +73,9 @@ fn conferir_controles(
         return Err(ErroPropriedades::CampoDasPropriedadesAusente.into());
     }
     Ok(!select.presente("disabled")
-        && select.elementos("option").any(|no| {
-            no.atributo("value") == Some("null") && !no.presente("disabled")
-        }))
+        && select
+            .elementos("option")
+            .any(|no| no.atributo("value") == Some("null") && !no.presente("disabled")))
 }
 
 pub(super) fn consultar(

@@ -113,6 +113,7 @@ pub(crate) enum ErroPropriedades {
     NivelDeAcessoNaoMarcado,
     AssuntoForaDaFormaObservada,
     CampoDasPropriedadesAusente,
+    CadastroDeAssuntoPen3Divergente,
     CampoDasPropriedadesRepetido,
     DataDeGeracaoForaDaFormaObservada,
     FormulariosDasPropriedadesRepetidos,
