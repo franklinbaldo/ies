@@ -26,6 +26,8 @@ pub fn semear(
         params![origem, escopo.cenario, escopo.unidade],
     )?;
     for (posicao, unidade) in unidades.iter().enumerate() {
+        let posicao = i64::try_from(posicao)
+            .map_err(|erro| rusqlite::Error::ToSqlConversionFailure(Box::new(erro)))?;
         tx.execute(
             "INSERT INTO sim_lupa_unidade VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
