@@ -57,3 +57,10 @@ empacotou apenas os executáveis. O PDF foi transferido pelo túnel privado
 para o teste e a remoção do diretório temporário no Jatobá foi verificada.
 O HTML do circuito é uma projeção do fluxo observado. Um ensaio da CLI
 conectada ao SEI de treinamento ainda está pendente.
+
+O mesmo teste passou com o código de `bd714b63`, que inclui a
+proteção contra revisões divergentes e a espera de leitura da
+exportação. A CLI baixou os mesmos 60.552 bytes no anti-IES e conferiu
+o SHA-256 original. A [compilação da revalidação](https://github.com/franklinbaldo/ies/actions/runs/47690726191)
+empacotou os executáveis. O teste rodou no Jatobá e a cópia temporária
+do PDF foi removida ao final.
