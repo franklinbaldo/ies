@@ -256,6 +256,22 @@ fn concluir_gerado_preserva_alias_detalhe_e_lista_sqlite() {
     inicial.faixa = Some((1, 3));
     blocos::guardar(&mut db, &i, CENARIO, &inicial).unwrap();
     registrar_detalhe(&mut db, &i);
+    db.execute(
+        "INSERT INTO sim_bloco_cadastro_sintetico VALUES(?1,?2,'assinatura',?3,'42')",
+        rusqlite::params![ORIGEM, CENARIO, ALVO],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO sim_bloco_destino_sintetico VALUES(?1,?2,'assinatura',?3,1,'007','A')",
+        rusqlite::params![ORIGEM, CENARIO, ALVO],
+    )
+    .unwrap();
+    let cadastro = iesei::bloco_destino_sintetico::ler(&db, &i, CENARIO, ALVO)
+        .unwrap()
+        .unwrap();
+    assert_eq!(cadastro.grupo, "42");
+    assert_eq!(cadastro.destinos.len(), 1);
+    assert_eq!(cadastro.destinos[0].id, "007");
     let membros = detalhe(&db, &i, CENARIO).unwrap();
     let previa = ["--json", "--unidade", "GERADORA", "bloco", "concluir", ALVO];
     let confirmar = [
@@ -283,6 +299,12 @@ fn concluir_gerado_preserva_alias_detalhe_e_lista_sqlite() {
     assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
     assert_eq!(lista(&db, &i, CENARIO), inicial);
     assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));
+    assert_eq!(
+        iesei::bloco_destino_sintetico::ler(&db, &i, CENARIO, ALVO)
+            .unwrap()
+            .as_ref(),
+        Some(&cadastro)
+    );
 
     let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &confirmar, 6);
     assert!(
@@ -305,6 +327,12 @@ fn concluir_gerado_preserva_alias_detalhe_e_lista_sqlite() {
     "Concluído".clone_into(&mut concluida.linhas[0].estado);
     assert_eq!(lista(&db, &i, CENARIO), concluida);
     assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));
+    assert_eq!(
+        iesei::bloco_destino_sintetico::ler(&db, &i, CENARIO, ALVO)
+            .unwrap()
+            .as_ref(),
+        Some(&cadastro)
+    );
 
     // Novo processo, perfil padrao: ocultar o alvo sem perder sua linha SQLite.
     let (db, saida, pedidos) = executar_cli(
@@ -342,6 +370,12 @@ fn concluir_gerado_preserva_alias_detalhe_e_lista_sqlite() {
     assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
     assert_eq!(lista(&db, &i, CENARIO), concluida);
     assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));
+    assert_eq!(
+        iesei::bloco_destino_sintetico::ler(&db, &i, CENARIO, ALVO)
+            .unwrap()
+            .as_ref(),
+        Some(&cadastro)
+    );
 }
 
 #[test]
