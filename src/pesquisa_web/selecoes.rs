@@ -151,9 +151,15 @@ pub(super) fn resolver<V: EnvioDoControle>(
         .into_iter()
         .map(|(campo, texto)| {
             let url = ler_url(tela.html, campo)?;
+            let orgaos = if campo == UNIDADE {
+                orgaos_da_consulta(tela.html, filtros.avancados)?
+            } else {
+                String::new()
+            };
+            let (nomes, parametros) = parametros(campo, &orgaos);
             let consulta = ConsultaAjax {
                 acao_ajax: campo.acao,
-                campos: &["palavras_pesquisa"],
+                campos: nomes,
                 efeito: EfeitoAvaliado::ConsultaSemEfeitoObservado {
                     evidencia: "autocompletes da pesquisa nos cards documento-busca-autocompletar",
                 },
@@ -163,7 +169,12 @@ pub(super) fn resolver<V: EnvioDoControle>(
                 instalacao,
                 tela,
                 cookie,
-                (consulta, &url, texto),
+                super::contato::ConsultaPublicada {
+                    operacao: consulta,
+                    url: &url,
+                    pedido: texto,
+                    parametros: &parametros,
+                },
                 requisicoes,
             )
             .map_err(|erro| {
@@ -186,6 +197,55 @@ pub(super) fn resolver<V: EnvioDoControle>(
             Ok(Selecao { campo, id, rotulo })
         })
         .collect()
+}
+
+fn orgaos_da_consulta(
+    html: &HtmlServido,
+    avancados: Option<&OpcoesAvancadas>,
+) -> Result<String, ErroBuscaDeProcesso> {
+    use super::formulario_pesquisa::ErroPesquisaProtocolo;
+    let dom = arvore(html);
+    let form =
+        localizar_formulario(&dom, "frmPesquisaProtocolo").map_err(ErroPesquisaProtocolo::from)?;
+    let tags: Vec<_> = form.descendentes().collect();
+    let pedidos = avancados.map_or(&[][..], |f| f.orgao_gerador.as_slice());
+    super::regras_formulario::orgaos_selecionados(&tags, pedidos, false)
+        .map(|orgaos| orgaos.join(","))
+        .map_err(ErroPesquisaProtocolo::from)
+        .map_err(Into::into)
+}
+
+type ParametrosAjax<'a> = (&'static [&'static str], Vec<(&'static str, &'a str)>);
+
+fn parametros(campo: Campo, orgaos: &str) -> ParametrosAjax<'_> {
+    match campo.acao {
+        AcaoAjaxDoSei::AssuntoAutoCompletarRi1223 => (&["palavras_pesquisa"], Vec::new()),
+        AcaoAjaxDoSei::UnidadeAutoCompletarTodas => (
+            &["palavras_pesquisa", "id_orgao"],
+            vec![("id_orgao", orgaos)],
+        ),
+        AcaoAjaxDoSei::ContatoAutoCompletarPesquisa => (
+            &["palavras_pesquisa", "retorno_multiplo"],
+            vec![("retorno_multiplo", "1")],
+        ),
+        AcaoAjaxDoSei::ContatoAutoCompletarUsuarioPesquisa => (
+            &[
+                "palavras_pesquisa",
+                "sin_usuario_interno",
+                "sin_usuario_externo",
+                "retorno_multiplo",
+            ],
+            vec![
+                ("sin_usuario_interno", "S"),
+                ("sin_usuario_externo", "S"),
+                ("retorno_multiplo", "1"),
+            ],
+        ),
+        AcaoAjaxDoSei::UsuarioAutoCompletarSigla => {
+            (&["palavras_pesquisa", "inativos"], vec![("inativos", "1")])
+        }
+        _ => unreachable!("ação sem campo de autocomplete da pesquisa"),
+    }
 }
 
 pub(super) fn campos(

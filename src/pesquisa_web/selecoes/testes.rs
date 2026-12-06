@@ -158,3 +158,33 @@ fn replay_unb_resolve_opcoes_originais_e_confere_as_identidades_relidas() {
         assert!(conferir_eco(&html(&passos[indice + 1]), filtros).is_ok());
     }
 }
+
+#[test]
+#[ignore = "exige o ZIP público PEN3 no cache do acervo"]
+fn replay_pen3_gerador_envia_a_sigla_que_a_tela_real_releu() {
+    let dados = cassette(
+        "pen3",
+        "cassettes/pen3/documento-busca-autocompletar-pen3--7dae7da4031b.md",
+    );
+    let passos = gravacao::respostas(&dados);
+    let indice = passos
+        .iter()
+        .position(|p| p.operacao == "usuario_auto_completar_sigla")
+        .unwrap();
+    let relida = html(&passos[indice + 1]);
+    let dom = arvore(&relida);
+    let form = localizar_formulario(&dom, "frmPesquisaProtocolo").unwrap();
+    let tags: Vec<_> = form.descendentes().collect();
+    let (visivel, oculto) = campos_do_formulario(&tags, GERADOR).unwrap();
+    let sigla = visivel.atributo("value").unwrap();
+    let id_publicado = oculto.atributo("value").unwrap();
+    let xml = html(&passos[indice]);
+    let candidatos = super::super::contato::itens(&xml).unwrap();
+    assert!(
+        candidatos
+            .iter()
+            .any(|c| c.id == id_publicado && c.rotulo != sigla)
+    );
+    let (id, rotulo) = super::super::contato::escolher(sigla, &candidatos, true).unwrap();
+    assert!(id == id_publicado && rotulo == sigla);
+}

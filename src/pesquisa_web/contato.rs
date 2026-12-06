@@ -22,8 +22,12 @@ const CONSULTA: ConsultaAjax = ConsultaAjax {
         evidencia: "cards cadastro-busca; consulta sintética, não pesquisa filtrada original",
     },
 };
+const CONSULTA_REAL: ConsultaAjax = ConsultaAjax {
+    campos: &["palavras_pesquisa", "retorno_multiplo"],
+    ..CONSULTA
+};
 
-fn url_publicada(html: &HtmlServido) -> Result<String, ErroBuscaDeProcesso> {
+fn url_publicada(html: &HtmlServido) -> Result<(String, bool), ErroBuscaDeProcesso> {
     let dom = arvore(html);
     let form = localizar_formulario(&dom, "frmPesquisaProtocolo")
         .map_err(|_| ErroBuscaDeProcesso::ContatoNaoDeclarado)?;
@@ -46,7 +50,8 @@ fn url_publicada(html: &HtmlServido) -> Result<String, ErroBuscaDeProcesso> {
         url_de_autocomplete(&dom, PREFIXO_REAL),
         url_de_autocomplete(&dom, PREFIXO),
     ) {
-        (Some(url), None) | (None, Some(url)) => Ok(url),
+        (Some(url), None) => Ok((url, true)),
+        (None, Some(url)) => Ok((url, false)),
         _ => Err(ErroBuscaDeProcesso::ContatoNaoDeclarado),
     }
 }
@@ -122,13 +127,23 @@ fn designa(alvo: &str, nome: &str) -> bool {
             .is_some_and(|(_, sigla)| sigla.strip_suffix(')').is_some_and(|s| chave(s) == alvo))
 }
 
-fn escolher(
+pub(super) fn escolher(
     pedido: &str,
     candidatos: &[Sugestao],
     pela_sigla: bool,
 ) -> Result<(String, String), ErroBuscaDeProcesso> {
     let alvo = chave(pedido);
-    let identidade = |item: &Sugestao| Ok((item.id.clone(), item.rotulo.clone()));
+    let identidade = |item: &Sugestao| {
+        let visivel = if pela_sigla {
+            item.complemento
+                .as_deref()
+                .filter(|sigla| !sigla.trim().is_empty() && !sigla.chars().any(char::is_control))
+                .ok_or(ErroBuscaDeProcesso::ContatoRespostaNaoReconhecida)?
+        } else {
+            &item.rotulo
+        };
+        Ok((item.id.clone(), visivel.to_owned()))
+    };
     if pela_sigla {
         let mut siglas = candidatos.iter().filter(|item| {
             item.complemento
@@ -168,15 +183,32 @@ pub(super) fn resolver<V: EnvioDoControle>(
     pedido: &str,
     requisicoes: &mut ContagemDeRequisicoes,
 ) -> Result<(String, String), ErroBuscaDeProcesso> {
-    let url = url_publicada(tela.html)?;
+    let (url, forma_real) = url_publicada(tela.html)?;
+    let (consulta, parametros): (_, &[(&str, &str)]) = if forma_real {
+        (CONSULTA_REAL, &[("retorno_multiplo", "1")])
+    } else {
+        (CONSULTA, &[])
+    };
     consultar(
         envio,
         instalacao,
         tela,
         cookie,
-        (CONSULTA, &url, pedido),
+        ConsultaPublicada {
+            operacao: consulta,
+            url: &url,
+            pedido,
+            parametros,
+        },
         requisicoes,
     )
+}
+
+pub(super) struct ConsultaPublicada<'a> {
+    pub(super) operacao: ConsultaAjax,
+    pub(super) url: &'a str,
+    pub(super) pedido: &'a str,
+    pub(super) parametros: &'a [(&'a str, &'a str)],
 }
 
 pub(super) fn consultar<V: EnvioDoControle>(
@@ -184,17 +216,18 @@ pub(super) fn consultar<V: EnvioDoControle>(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     cookie: &CookieDaSessao,
-    (operacao, url, pedido): (ConsultaAjax, &str, &str),
+    ConsultaPublicada {
+        operacao,
+        url,
+        pedido,
+        parametros,
+    }: ConsultaPublicada<'_>,
     requisicoes: &mut ContagemDeRequisicoes,
 ) -> Result<(String, String), ErroBuscaDeProcesso> {
-    let consulta = derivar_consulta_ajax(
-        &operacao,
-        instalacao,
-        tela,
-        url,
-        &[("palavras_pesquisa", pedido)],
-    )
-    .map_err(|_| ErroBuscaDeProcesso::ContatoConsultaRecusada)?;
+    let mut campos = vec![("palavras_pesquisa", pedido)];
+    campos.extend_from_slice(parametros);
+    let consulta = derivar_consulta_ajax(&operacao, instalacao, tela, url, &campos)
+        .map_err(|_| ErroBuscaDeProcesso::ContatoConsultaRecusada)?;
     let cookie = cookie.valor()?;
     requisicoes.registrar();
     let resposta = envio.post(consulta, cookie)?.resposta;
@@ -264,7 +297,7 @@ mod tests {
         let opcoes = itens("<itens><item id='007' descricao='Pessoa A' complemento='A10'/><item id='7' descricao='Pessoa B' complemento='A11'/></itens>").unwrap();
         assert_eq!(
             escolher("a10", &opcoes, true).unwrap(),
-            ("007".into(), "Pessoa A".into())
+            ("007".into(), "A10".into())
         );
         assert_eq!(
             escolher("a10", &opcoes, false),
@@ -279,7 +312,10 @@ mod tests {
         let linha = format!("{PREFIXO}{url}');");
         let html =
             |script: &str| HtmlServido::de_teste(&format!("<script>{script}</script>{form}"));
-        assert_eq!(url_publicada(&html(&linha)).unwrap(), url);
+        assert_eq!(
+            url_publicada(&html(&linha)).unwrap(),
+            (url.to_owned(), false)
+        );
         for script in [
             format!("//{linha}"),
             format!("{linha}\n{linha}"),

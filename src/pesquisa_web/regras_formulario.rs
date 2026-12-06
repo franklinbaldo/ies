@@ -202,7 +202,7 @@ fn conferir_ocultos(
 /// `selected` servidas, na ordem do documento; nenhuma é inventada.
 /// O `select` é achado pelo `name` (o nome serializado no POST), não pelo
 /// `id`: a regra continua mais precisa sem depender de índice de `id`.
-fn orgaos_selecionados(
+pub(super) fn orgaos_selecionados(
     tags: &[crate::tela_html::Elemento<'_>],
     pedidos: &[String],
     paginando: bool,
