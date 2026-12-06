@@ -20,6 +20,20 @@ pub(super) enum MarcadorAcao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Prévia ou alteração confirmada de marcador ativo, apenas na bancada sei.test
+    Alterar {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        nome: Option<String>,
+        #[arg(long)]
+        cor: Option<String>,
+        /// Omita para preservar; informe string vazia para limpar
+        #[arg(long)]
+        descricao: Option<String>,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista marcadores da página de catálogo observada
     Listar {
         /// Seleciona inativos, sem alternar o filtro persistente do SEI
