@@ -376,24 +376,23 @@ pub fn responder_pesquisa(
             }
             let radio = super::documentos::campo_formulario_unico(corpo, "rdoPesquisarEm");
             if radio.as_deref() == Some("P") {
-                if [
-                    "q",
-                    "selSeriePesquisa",
-                    "txtNumeroDocumentoPesquisa",
-                    "txtNomeArvoreDocumentoPesquisa",
-                ]
-                .iter()
-                .any(|nome| campo_opcional(corpo, nome, "").is_none_or(|valor| !valor.is_empty()))
-                {
-                    return Resposta::nova(Estado::DadosInsuficientes);
+                match campo_opcional(corpo, "selSeriePesquisa", "") {
+                    None => return Resposta::nova(Estado::RequisicaoInvalida),
+                    Some(serie) if !serie.is_empty() => {
+                        return Resposta::nova(Estado::DadosInsuficientes);
+                    }
+                    Some(_) => {}
                 }
                 return periodo_processual(corpo, banco, instalacao, cenario, &controle.unidade);
             }
-            if ["txtDescricaoPesquisa", "txtObservacaoPesquisa"]
-                .iter()
-                .any(|nome| campo_opcional(corpo, nome, "").is_none_or(|valor| !valor.is_empty()))
-            {
-                return Resposta::nova(Estado::DadosInsuficientes);
+            for nome in ["txtDescricaoPesquisa", "txtObservacaoPesquisa"] {
+                match campo_opcional(corpo, nome, "") {
+                    None => return Resposta::nova(Estado::RequisicaoInvalida),
+                    Some(texto) if !texto.is_empty() => {
+                        return Resposta::nova(Estado::DadosInsuficientes);
+                    }
+                    Some(_) => {}
+                }
             }
             pesquisa_documental(
                 corpo,
