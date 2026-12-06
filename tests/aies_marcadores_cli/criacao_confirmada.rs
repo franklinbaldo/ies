@@ -6,6 +6,7 @@ enum CasoCadastro {
     Nominal,
     SemEfeito,
     DetalheDivergente,
+    EstadoReleituraIndisponivel,
     Duplicidade,
     TrocaUnidade,
 }
@@ -146,9 +147,14 @@ fn proxy_cadastro(
         let sem_efeito = caso == CasoCadastro::SemEfeito
             && matches!(
                 evento.as_str(),
-                "POST marcador_cadastrar" | "POST marcador_alterar"
+                "POST marcador_cadastrar"
+                    | "POST marcador_alterar"
+                    | "POST marcador_desativar"
+                    | "POST marcador_reativar"
             );
-        let mut resposta = if sem_efeito {
+        let mut resposta = if sem_efeito && matches!(evento.as_str(), "POST marcador_desativar" | "POST marcador_reativar") {
+            format!("HTTP/1.1 302 Found\r\nLocation: controlador.php?acao=marcador_listar&infra_hash={}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n","a".repeat(64)).into_bytes()
+        } else if sem_efeito {
             // 302 plausível, sem encaminhar o POST ao backend.
             let id = if evento == "POST marcador_cadastrar" {
                 503
@@ -182,6 +188,12 @@ fn proxy_cadastro(
                     b"hdnDescricaoAnterior' value='Original'",
                 );
             }
+        }
+        if caso == CasoCadastro::EstadoReleituraIndisponivel
+            && evento == "GET marcador_listar"
+            && trilha.iter().any(|e| e == "POST marcador_desativar")
+        {
+            resposta = b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
         }
         trilha.push(evento);
         canal.write_all(&resposta).unwrap();
@@ -294,7 +306,9 @@ fn executar_cadastro(caso: CasoCadastro) {
                 CasoCadastro::Duplicidade => 2,
                 CasoCadastro::TrocaUnidade => 4,
                 CasoCadastro::SemEfeito => 5,
-                CasoCadastro::Nominal | CasoCadastro::DetalheDivergente => unreachable!(),
+                CasoCadastro::Nominal
+                | CasoCadastro::DetalheDivergente
+                | CasoCadastro::EstadoReleituraIndisponivel => unreachable!(),
             };
             assert_eq!(pedidos, nominal[..limite]);
             assert_eq!(seq, 502);
@@ -494,41 +508,5 @@ fn alteracao_detalhe_divergente_preserva_efeito_sem_recibo() {
     executar_alteracao(CasoAlteracao::DetalheDivergente);
 }
 
-#[test]
-fn estado_marcador_ciclo_sem_exclusao() {
-    let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
-    let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    backend.set_nonblocking(true).unwrap();
-    let endereco = backend.local_addr().unwrap();
-    let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    proxy.set_nonblocking(true).unwrap();
-    let porta = proxy.local_addr().unwrap().port();
-    let parar = Arc::new(AtomicBool::new(false));
-    let sinal = Arc::clone(&parar);
-    let servidor = thread::spawn(move || servidor_cadastro(&backend, &sinal, CasoCadastro::Nominal));
-    let sinal = Arc::clone(&parar);
-    let tunel = thread::spawn(move || proxy_cadastro(&proxy, &sinal, tls_id, endereco, CasoCadastro::Nominal));
-    for (verbo, confirmar, alterado) in [
-        ("desativar", false, false),
-        ("desativar", true, true),
-        ("desativar", true, false),
-        ("reativar", true, true),
-    ] {
-        let mut args = vec!["--json", "marcador", verbo, "--id", "501"];
-        if confirmar { args.push("--confirmar"); }
-        let saida = executar_cli(&pasta, [&controle, &cookie, &origem, &cert], porta, &args);
-        assert!(saida.status.success(), "{saida:?}");
-        let r: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
-        assert_eq!(r["id"], "501");
-        assert_eq!(r["alterado"], alterado);
-    }
-    parar.store(true, Ordering::SeqCst);
-    let trilha = tunel.join().unwrap();
-    let (linhas, seq) = servidor.join().unwrap();
-    assert_eq!(trilha.iter().filter(|e| e.starts_with("POST ")).map(String::as_str).collect::<Vec<_>>(), ["POST marcador_desativar", "POST marcador_reativar"]);
-    assert_eq!(seq, 502);
-    assert_eq!(linhas, vec![
-        (501, "TESTE".into(), "Anterior".into(), "0".into(), "Original".into(), true),
-        (502, "OUTRA".into(), "Sentinela".into(), "0".into(), "Original".into(), false),
-    ]);
-}
+#[path = "estado_confirmado.rs"]
+mod estado_confirmado;

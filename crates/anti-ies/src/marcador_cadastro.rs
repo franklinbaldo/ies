@@ -113,7 +113,11 @@ fn formulario(unidade: &str, cores: &[(String, String)], item: Option<&Item>) ->
     }
     html.push_str("</form>");
     if let Some(m) = item {
-        let acao = if m.ativo { "marcador_desativar" } else { "marcador_reativar" };
+        let acao = if m.ativo {
+            "marcador_desativar"
+        } else {
+            "marcador_reativar"
+        };
         write!(html, "<form id='frmMarcadorEstado' method='post' action='controlador.php?acao={acao}&amp;id_marcador={}&amp;escopo_marcador={escopo}&amp;infra_hash={INFRA_HASH}'><input type='hidden' name='hdnInfraItemId' value='{}'><button type='submit' name='sbmEstado' value='Confirmar'>Confirmar</button></form>", m.id, m.id).expect("String");
     }
     html.push_str("</body></html>");
