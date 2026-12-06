@@ -54,6 +54,8 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
             ate: "",
             id_contato: id,
             papel: "interessado",
+            descricao: "",
+            observacao: "",
         };
         for n in base + 1..=base + 4 {
             registrar_processo(
@@ -98,6 +100,8 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
             ate: "",
             id_contato: "8",
             papel: "interessado",
+            descricao: "",
+            observacao: "",
         },
     )
     .unwrap();
@@ -112,6 +116,8 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
             ate: "",
             id_contato: "00 7",
             papel: "interessado",
+            descricao: "",
+            observacao: "",
         },
     )
     .unwrap();

@@ -220,7 +220,7 @@ No anti-IES, hipótese de resultado negativo processual por tipo e/ou período: 
 
 ### Descrição e observação (fatia experimental #874)
 
-`--descricao` e `--observacao` são critérios textuais independentes do protocolo e de `q`. Recusam texto branco ou caracteres de controle antes da sessão, preservam espaços significativos e usam o `maxlength` UTF-16 publicado pelo formulário em cada POST. No anti-IES, nenhuma coorte por texto foi registrada ainda: um critério textual não vazio não herda resultado de período. A persistência de coortes segue pendente. A fixture TLS positiva do cliente usa o formulário do anti-IES e um POST conferido com resposta 302 sintética; não representa uma coorte persistida. O controle negativo usa o anti-IES sem interceptar o POST. Ambos aguardam execução no CI. Não há captura POST original nem demonstração de paridade externa.
+`--descricao` e `--observacao` são critérios textuais independentes do protocolo e de `q`. Recusam texto branco ou caracteres de controle antes da sessão, preservam espaços significativos e usam o `maxlength` UTF-16 publicado pelo formulário em cada POST. No anti-IES, a coorte persistida distingue descrição e observação exatas, inclusive espaços, dos demais critérios. Uma chave não registrada não herda resultado de período; páginas e zero explícito usam a chave integral. A hipótese sintética não comprova paridade externa. A fixture TLS positiva do cliente usa o formulário do anti-IES e um POST conferido com resposta 302 sintética; não representa uma coorte persistida. O controle negativo usa o anti-IES sem interceptar o POST. Ambos aguardam execução no CI. Não há captura POST original nem demonstração de paridade externa.
 
 ### Interessado (fatia experimental #874)
 

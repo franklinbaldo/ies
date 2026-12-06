@@ -117,6 +117,8 @@ fn preparar_periodo_processual(banco: &mut Connection, instalacao: &Instalacao) 
             ate: "31/01/2026",
             id_contato: "",
             papel: "",
+            descricao: "",
+            observacao: "",
         },
     )
     .unwrap();
@@ -127,6 +129,8 @@ fn preparar_periodo_processual(banco: &mut Connection, instalacao: &Instalacao) 
             ate: "",
             id_contato: "",
             papel: "",
+            descricao: "",
+            observacao: "",
         },
         iesei::pesquisa_processo::Criterios {
             tipo_id: "73",
@@ -134,6 +138,8 @@ fn preparar_periodo_processual(banco: &mut Connection, instalacao: &Instalacao) 
             ate: "31/01/2026",
             id_contato: "",
             papel: "",
+            descricao: "",
+            observacao: "",
         },
     ] {
         iesei::pesquisa_processo::registrar_sem_resultado(
