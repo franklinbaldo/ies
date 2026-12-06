@@ -20,6 +20,7 @@ mod destinos;
 mod devolver;
 mod disponibilizar;
 mod paginacao;
+mod reabrir;
 mod resolucao;
 pub(crate) use resolucao::ler_bloco_por_numero_via;
 
@@ -254,6 +255,9 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
         }
         (None, Some(BlocoAcao::Concluir { bloco, confirmar })) => {
             concluir::executar(cli, bloco, *confirmar)
+        }
+        (None, Some(BlocoAcao::Reabrir { bloco, confirmar })) => {
+            reabrir::executar(cli, bloco, *confirmar)
         }
         (None, Some(BlocoAcao::Listar { tipo, pagina })) => {
             executar_leitura(cli, *tipo, None, *pagina)

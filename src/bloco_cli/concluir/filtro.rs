@@ -41,7 +41,7 @@ const FILTRAR: OperacaoDeFormulario = OperacaoDeFormulario {
     },
 };
 
-pub(super) fn derivar_filtro(
+pub(in crate::bloco_cli) fn derivar_filtro(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     unidade: &str,

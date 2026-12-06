@@ -10,6 +10,7 @@ const HASH: &str = protocolo_sintetico::INFRA_HASH;
 
 pub(crate) mod concluir;
 pub(crate) mod devolver;
+pub(crate) mod reabrir;
 
 pub(crate) fn acrescentar_menu(
     mut resposta: Resposta,
@@ -193,7 +194,20 @@ fn html(
         } else {
             String::new()
         };
-        write!(saida, "<tr><td><input type='checkbox'>{alterar}{disponibilizar}{devolver}{concluir}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td><td>{}</td><td>{}</td></tr>",
+        let reabrir = if perfil.conclusao
+            && perfil.inclui_concluidos
+            && linha.estado == "Concluído"
+            && !linha.numero.is_empty()
+            && linha.numero.bytes().all(|b| b.is_ascii_digit())
+        {
+            format!(
+                "<a href='controlador.php?acao={}&amp;acao_origem=bloco_assinatura_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Reabrir Bloco</a>",
+                reabrir::ACAO
+            )
+        } else {
+            String::new()
+        };
+        write!(saida, "<tr><td><input type='checkbox'>{alterar}{disponibilizar}{devolver}{concluir}{reabrir}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td><td>{}</td><td>{}</td></tr>",
             escapar(&linha.estado), escapar(&linha.descricao)).expect("String");
     }
     saida.push_str("</table></form></body></html>");
