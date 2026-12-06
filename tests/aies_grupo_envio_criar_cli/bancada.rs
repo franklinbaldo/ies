@@ -11,13 +11,12 @@ use rusqlite::Connection;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "grupo-criar-cli";
@@ -27,31 +26,9 @@ pub(super) const NUP: &str = "00001.000001/2026-01";
 mod infra;
 use infra::{aceitar, cabecalho, identidade, pedido, preparar_banco};
 
-struct Pasta(PathBuf);
-impl Pasta {
-    fn nova() -> Self {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let pasta =
-            std::env::temp_dir().join(format!("aies-grupo-criar-{}-{nanos}", std::process::id()));
-        fs::create_dir(&pasta).unwrap();
-        Self(pasta)
-    }
-
-    fn privado(&self, nome: &str, conteudo: &str) -> PathBuf {
-        let caminho = self.0.join(nome);
-        fs::write(&caminho, conteudo).unwrap();
-        fs::set_permissions(&caminho, fs::Permissions::from_mode(0o600)).unwrap();
-        caminho
-    }
-}
-impl Drop for Pasta {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).unwrap();
-    }
-}
+#[path = "pasta.rs"]
+mod pasta;
+use pasta::Pasta;
 
 /// Arquivos efêmeros e proxy da bancada CLI, sem produção.
 pub(super) struct BancadaCli<'a> {
@@ -69,6 +46,23 @@ impl BancadaCli<'_> {
     }
 
     pub(super) fn executar(&self, args: &[&str]) -> Output {
+        self.comando(args).output().expect("binário da CLI")
+    }
+
+    pub(super) fn executar_lupa(&self, args: &[&str]) -> Output {
+        let controle = fs::read_to_string(self.controle).unwrap();
+        let url = self
+            .pasta
+            .privado("url-lupa", &format!("{controle}&infra_unidade_atual=7"));
+        self.comando(args)
+            .env("IES_URL_CONTROLE_FILE", url)
+            .env("IES_INDICE_FILE", self.pasta.indice_da_lupa())
+            .env_remove("IES_SEM_INDICE")
+            .output()
+            .expect("binário da CLI")
+    }
+
+    fn comando(&self, args: &[&str]) -> Command {
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
         comando.env_remove("IES_ANTI_IES_TESTE");
         comando
@@ -85,11 +79,14 @@ impl BancadaCli<'_> {
             .env_remove("NO_PROXY")
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
-            .env_remove("IES_CREDENCIAIS_FILE")
-            .output()
-            .expect("binário da CLI")
+            .env_remove("IES_CREDENCIAIS_FILE");
+        comando
     }
 }
+
+#[path = "semente_lupa.rs"]
+mod semente_lupa;
+use semente_lupa::semear_lupa;
 
 type Registro = (String, String, String);
 type MembroPersistido = (String, String, String);
@@ -310,6 +307,7 @@ fn executar_com_semente<T>(
             ],
         )
         .unwrap();
+        semear_lupa(&banco, escopo);
         assert_eq!(estado_sql(&banco), (vec![], vec![], 1));
         let foto_noop = descricao_bruta.map(|bruta| {
             let membros = grupos_envio::unidades(&banco, escopo).unwrap().unwrap();
