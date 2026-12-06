@@ -19,7 +19,7 @@ pub(crate) const PAGINAR_PESQUISA_DE_PROTOCOLO: OperacaoDeFormulario = OperacaoD
     formulario: "frmPesquisaProtocolo",
     envio: EnvioDoFormulario::SubmitPorScript,
     campos_ocultos_exigidos: CAMPOS_OCULTOS_DA_PESQUISA,
-    campos_ocultos_reescritos: &["hdnInicio", "hdnIdContato"],
+    campos_ocultos_reescritos: &["hdnInicio"],
     campos_usuario: super::formulario_pesquisa::CAMPOS_USUARIO_DA_PESQUISA,
     resultado: super::formulario_pesquisa::MARCADORES_DA_RESPOSTA,
     unidade: ConferenciaDaUnidade::NaTelaDoFormulario,

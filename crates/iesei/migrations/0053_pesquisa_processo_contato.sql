@@ -65,4 +65,4 @@ CREATE TABLE pesquisa_contato_item (
     FOREIGN KEY (origem, cenario, unidade, termo) REFERENCES pesquisa_contato_consulta
 ) STRICT;
 COMMIT;
-PRAGMA user_version = 52;
+PRAGMA user_version = 53;

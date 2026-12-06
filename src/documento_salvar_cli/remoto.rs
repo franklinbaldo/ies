@@ -82,6 +82,11 @@ enum ErroSalvarNoSei {
     /// O POST saiu e a releitura não comprovou a edição: não repita
     /// `--confirmar` sem releitura independente.
     EdicaoNaoComprovada,
+    /// A releitura comprovou a versão e a seção principal. Confira as outras
+    /// seções antes de decidir sobre nova edição.
+    SecoesVizinhasNaoComprovadas {
+        versao_principal: u32,
+    },
     /// Falha de transporte ou decodificação na releitura pós-POST; efeito incerto.
     ReleituraFalhou(#[source] crate::transporte::FalhaTransporte),
     /// Falha na releitura do editor nativo após aceite do POST; efeito incerto.

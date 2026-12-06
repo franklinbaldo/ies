@@ -12,14 +12,18 @@ fn url(acao: &str, id: &str) -> String {
 }
 
 #[test]
-fn todos_gera_post_sem_botao_e_recusa_id_alheio() {
+fn pdf_integral_reproduz_campos_observados_em_go_e_recusa_id_alheio() {
     let origem = Instalacao::interpretar("https://sei.example.org/sei").unwrap();
     let action = url("procedimento_gerar_pdf", "123");
     let absoluto = format!("{}/{action}", origem.url_base());
     let html = HtmlServido::de_teste(&format!(
         r#"<form id="frmProcedimentoPdf" method="post" action="{action}">
+        <input type="hidden" name="hdnInfraTipoPagina" value="2">
         <input type="radio" name="rdoTipo" value="T" checked>
+        <input type="radio" name="rdoTipo" value="E">
         <input type="radio" name="rdoTipo" value="A">
+        <input type="hidden" name="hdnDocumentosExceto" value="">
+        <input type="hidden" name="hdnDocumentosApenas" value="">
         <input type="hidden" name="hdnFlagGerar" value="0">
         <button type="submit" name="btnGerar">Gerar</button></form>"#
     ));
@@ -29,7 +33,10 @@ fn todos_gera_post_sem_botao_e_recusa_id_alheio() {
         codificacao: CodificacaoDaTela::Utf8,
     };
     let post = submissao(&origem, &tela, "123", Formato::Pdf, None, None).unwrap();
-    assert_eq!(post.corpo(), b"rdoTipo=T&hdnFlagGerar=1");
+    assert_eq!(
+        post.corpo(),
+        b"hdnInfraTipoPagina=2&rdoTipo=T&hdnDocumentosExceto=&hdnDocumentosApenas=&hdnFlagGerar=1"
+    );
     assert!(submissao(&origem, &tela, "456", Formato::Pdf, None, None).is_err());
 }
 
