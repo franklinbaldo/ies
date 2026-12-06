@@ -171,16 +171,23 @@ fn conferir_pdf_apos_alteracao(alterar: fn(&mut Connection, &Instalacao)) {
             }
             let (mut fluxo, peer) = escuta.accept().unwrap();
             assert!(peer.ip().is_loopback());
-            fluxo.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-            fluxo.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
-            anti_ies::atender_http(&mut fluxo, Some((&banco, &origem, crate::CENARIO)))
+            fluxo
+                .set_read_timeout(Some(Duration::from_secs(5)))
                 .unwrap();
+            fluxo
+                .set_write_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            anti_ies::atender_http(&mut fluxo, Some((&banco, &origem, crate::CENARIO))).unwrap();
         }
     });
     let pedir = || {
         let mut fluxo = TcpStream::connect_timeout(&endereco, Duration::from_secs(5)).unwrap();
-        fluxo.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        fluxo.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
+        fluxo
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        fluxo
+            .set_write_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
         write!(
             fluxo,
             "GET /controlador.php?acao=exibir_arquivo&id_procedimento=10&formato=pdf HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
