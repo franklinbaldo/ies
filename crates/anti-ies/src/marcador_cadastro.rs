@@ -83,8 +83,9 @@ fn formulario(unidade: &str, cores: &[(String, String)], item: Option<&Item>) ->
     );
     // Identifica a unidade servida na action sintética; não é hash de autenticação.
     let escopo = chave(unidade);
+    let identidade = item.map_or_else(String::new, |m| format!("&amp;id_marcador={}", m.id));
     // LF inicial sentinela: parser HTML descarta o primeiro LF da textarea.
-    write!(html,"<form id='frmMarcadorCadastro' method='post' action='controlador.php?acao={acao}&amp;escopo_marcador={escopo}&amp;infra_hash={INFRA_HASH}'><button type='submit' name='{botao}' value='Salvar'>Salvar</button><select name='selStaIcone'>").expect("String");
+    write!(html,"<form id='frmMarcadorCadastro' method='post' action='controlador.php?acao={acao}{identidade}&amp;escopo_marcador={escopo}&amp;infra_hash={INFRA_HASH}'><button type='submit' name='{botao}' value='Salvar'>Salvar</button><select name='selStaIcone'>").expect("String");
     for (c, r) in cores {
         let selecionado = if c == codigo { " selected" } else { "" };
         write!(
@@ -95,7 +96,22 @@ fn formulario(unidade: &str, cores: &[(String, String)], item: Option<&Item>) ->
         )
         .expect("String");
     }
-    write!(html,"</select><input type='hidden' name='hdnStaIcone' value='{}'><input name='txtNome' value='{}'><textarea name='txaDescricao'>\n{}</textarea></form></body></html>",escapar(codigo),escapar(nome),escapar(descricao)).expect("String");
+    write!(html,"</select><input type='hidden' name='hdnStaIcone' value='{}'><input name='txtNome' value='{}'><textarea name='txaDescricao'>\n{}</textarea>",escapar(codigo),escapar(nome),escapar(descricao)).expect("String");
+    if item.is_some() {
+        for (campo, valor) in [
+            ("hdnNomeAnterior", nome),
+            ("hdnIconeAnterior", codigo),
+            ("hdnDescricaoAnterior", descricao),
+        ] {
+            write!(
+                html,
+                "<input type='hidden' name='{campo}' value='{}'>",
+                escapar(valor)
+            )
+            .expect("String");
+        }
+    }
+    html.push_str("</form></body></html>");
     Resposta::html(html)
 }
 
@@ -131,6 +147,67 @@ fn criar(b: &Connection, e: Escopo<'_>, alvo: &str, corpo: &str) -> Resposta {
     }
 }
 
+fn alterar(b: &Connection, e: Escopo<'_>, alvo: &str, corpo: &str) -> Resposta {
+    use crate::processo_envio::{campo_unico, decodificar_formulario, pares};
+    let invalida = || Resposta::nova(Estado::RequisicaoInvalida);
+    let escopo = chave(e.unidade);
+    if parametro_unico(alvo, "escopo_marcador") != Some(escopo.as_str())
+        || parametro_unico(alvo, "infra_hash") != Some(INFRA_HASH)
+    {
+        return invalida();
+    }
+    let Some(id) = parametro_unico(alvo, "id_marcador").and_then(|s| {
+        let id = s.parse::<i64>().ok()?;
+        (id > 0 && id.to_string() == s).then_some(id)
+    }) else {
+        return invalida();
+    };
+    let Some(p) = pares(corpo).filter(|p| p.len() == 7) else {
+        return invalida();
+    };
+    let ler = |n| campo_unico(&p, n).and_then(decodificar_formulario);
+    let (
+        Some(nome),
+        Some(cor),
+        Some(desc),
+        Some(botao),
+        Some(ant_nome),
+        Some(ant_cor),
+        Some(ant_desc),
+    ) = (
+        ler("txtNome"),
+        ler("hdnStaIcone"),
+        ler("txaDescricao"),
+        ler("sbmAlterarMarcador"),
+        ler("hdnNomeAnterior"),
+        ler("hdnIconeAnterior"),
+        ler("hdnDescricaoAnterior"),
+    )
+    else {
+        return invalida();
+    };
+    if botao != "Salvar" {
+        return invalida();
+    }
+    let antes = cadastro::Campos {
+        nome: &ant_nome,
+        codigo: &ant_cor,
+        descricao: &ant_desc,
+    };
+    let depois = cadastro::Campos {
+        nome: &nome,
+        codigo: &cor,
+        descricao: &desc,
+    };
+    match cadastro::alterar(b, e, id, antes, depois) {
+        Ok(id) => Resposta::redirecionar(format!(
+            "controlador.php?acao=marcador_alterar&id_marcador={id}&infra_hash={INFRA_HASH}"
+        )),
+        Err(cadastro::Erro::Invalido) => invalida(),
+        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
+
 pub(crate) fn responder(
     metodo: &str,
     alvo: &str,
@@ -156,6 +233,7 @@ pub(crate) fn responder(
     match (metodo, parametro_unico(alvo, "acao")) {
         ("GET", Some("marcador_listar")) => lista(e.unidade, &itens),
         ("POST", Some("marcador_cadastrar")) => criar(b, e, alvo, corpo),
+        ("POST", Some("marcador_alterar")) => alterar(b, e, alvo, corpo),
         ("GET", Some("marcador_cadastrar" | "marcador_alterar")) => {
             let Ok(cores) = cadastro::cores(b) else {
                 return Resposta::nova(Estado::DadosInsuficientes);
