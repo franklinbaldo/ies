@@ -16,7 +16,7 @@ use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
 use crate::processo_obter::{EnvioDoProcesso, SessaoDoProcesso, abrir_para_escrever};
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::resposta_binaria::RespostaBinaria;
-use crate::visao_do_controle::{EnvioDoControle as _, EnvioHttps};
+use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Domain, Processo, ProcessoAcao};
 use anyhow::{Context as _, bail, ensure};
 use sha2::{Digest, Sha256};
@@ -321,13 +321,13 @@ fn exportar<V: EnvioDoProcesso>(
     )?;
     let RespostaDoEnvio::Html(resposta) =
         enviar_submissao_via(post, sessao.cookie, |submissao, cookie| {
-            rede.post(submissao, cookie)
+            rede.post_exportacao(submissao, cookie)
         })?
     else {
         bail!("GeracaoRedirecionada");
     };
     let url = endereco_download(&instalacao, &resposta, &id)?;
-    let binario = rede.get_binario(&url, &cookie, pedido.limite.para_o_transporte())?;
+    let binario = rede.get_binario_exportacao(&url, &cookie, pedido.limite.para_o_transporte())?;
     let arquivo = gravar(
         binario,
         pedido.formato,
