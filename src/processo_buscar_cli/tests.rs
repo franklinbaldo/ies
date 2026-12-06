@@ -11,6 +11,7 @@ fn busca(resposta: RespostaDaPesquisa, requisicoes: u8) -> BuscaRealizada {
         resposta,
         requisicoes,
         trabalho: None,
+        contato_resolvido: None,
     }
 }
 
@@ -130,4 +131,16 @@ fn pesquisa_por_filtros_sem_protocolo_publica_termo_vazio() {
         humano("", &busca(RespostaDaPesquisa::SemResultado, 3)).contains("pesquisa por filtros")
     );
     assert_eq!(valor["resultado"], "sem_resultado");
+}
+
+#[test]
+fn publica_identidade_resolvida_no_zero_observado() {
+    let mut resultado = busca(RespostaDaPesquisa::SemResultado, 4);
+    resultado.contato_resolvido = Some(("007".into(), "Pessoa A".into()));
+    let json = json_da_busca("", &resultado);
+    assert_eq!(json["interessado"]["id"], "007");
+    assert_eq!(json["interessado"]["rotulo"], "Pessoa A");
+    assert_eq!(json["interessado"]["papel"], "interessado");
+    assert_eq!(json["resultado"], "sem_resultado");
+    assert!(humano("", &resultado).contains("Pessoa A"));
 }

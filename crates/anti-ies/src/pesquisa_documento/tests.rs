@@ -128,6 +128,25 @@ fn registro_negativo_na_unidade_nao_inventa_resultado_de_outro_termo() {
     assert_eq!(observado.estado, Estado::Ok);
     assert!(observado.corpo.contains("pesquisaSemResultado"));
     assert_eq!(buscar("OUTRO").estado, Estado::DadosInsuficientes);
+    for extra in [
+        "&txtContato=Ana",
+        "&hdnIdContato=007",
+        "&hdnIdContato=&hdnIdContato=007",
+        "&txtContato",
+    ] {
+        let resposta = responder_pesquisa(
+            "POST",
+            url,
+            &format!(
+                "rdoPesquisarEm=D&chkSinDocumentosGerados=S&txtProtocoloPesquisa=DOC-NAO-ACHADO{extra}"
+            ),
+            &banco,
+            &instalacao,
+            "cenario",
+        );
+        assert_eq!(resposta.estado, Estado::DadosInsuficientes, "{extra}");
+        assert!(!resposta.corpo.contains("pesquisaSemResultado"), "{extra}");
+    }
     assert_eq!(
         responder_pesquisa(
             "POST",

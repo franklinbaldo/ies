@@ -3,6 +3,13 @@
 
 use crate::unidade_retornos::DataCivil;
 
+/// Identidade obtida na mesma resolução AJAX, não inferida do texto digitado.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ContatoResolvido<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) rotulo: &'a str,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct FiltrosDaPesquisa<'a> {
     pub(crate) texto: Option<&'a str>,
@@ -10,6 +17,8 @@ pub(crate) struct FiltrosDaPesquisa<'a> {
     pub(crate) descricao: Option<&'a str>,
     pub(crate) observacao: Option<&'a str>,
     pub(crate) assunto: Option<&'a str>,
+    pub(crate) contato: Option<ContatoResolvido<'a>>,
+    pub(crate) contato_pedido: Option<&'a str>,
     pub(crate) de: Option<DataCivil>,
     pub(crate) ate: Option<DataCivil>,
 }
@@ -20,6 +29,10 @@ impl FiltrosDaPesquisa<'_> {
         self.tipo.is_some_and(|tipo| !tipo.trim().is_empty())
             || self.descricao.is_some()
             || self.observacao.is_some()
+            || self.contato.is_some()
+            || self
+                .contato_pedido
+                .is_some_and(|texto| !texto.trim().is_empty())
             || self.de.is_some()
             || self.ate.is_some()
     }
@@ -53,6 +66,7 @@ pub(crate) enum ErroFiltro {
     CriterioNaoOferecidoPelaTela,
     TipoNaoOferecidoPelaTela,
     ControleDeFiltroAmbiguo,
+    IdentidadeDoContatoDiferenteNaPaginacao,
     TextoDeFiltroInvalido,
     MaxlengthDeFiltroInvalido,
     TextoDeFiltroAcimaDoMaxlength { maxlength: u32 },
@@ -133,6 +147,54 @@ fn texto_do_controle(
         return Err(ErroFiltro::TextoDeFiltroAcimaDoMaxlength { maxlength });
     }
     Ok(texto)
+}
+
+/// Hipótese sintética: papel interessado exclusivo. Conferir o eco antes de
+/// derivar a página; não corrigir silenciosamente uma resposta divergente.
+pub(crate) fn campos_do_contato(
+    form: crate::tela_html::Elemento<'_>,
+    contato: ContatoResolvido<'_>,
+    paginando: bool,
+) -> Result<Vec<(&'static str, String)>, ErroFiltro> {
+    let tags: Vec<_> = form.descendentes().collect();
+    let rotulo = unico(&tags, "input", "txtContato")?;
+    let id = unico(&tags, "input", "hdnIdContato")?;
+    if rotulo.atributo("type") != Some("text")
+        || id.atributo("type") != Some("hidden")
+        || rotulo.presente("disabled")
+        || id.presente("disabled")
+    {
+        return Err(ErroFiltro::CriterioNaoOferecidoPelaTela);
+    }
+    texto_da_cli(contato.id)?;
+    texto_da_cli(contato.rotulo)?;
+    if paginando
+        && (rotulo.atributo("value") != Some(contato.rotulo)
+            || id.atributo("value") != Some(contato.id))
+    {
+        return Err(ErroFiltro::IdentidadeDoContatoDiferenteNaPaginacao);
+    }
+    for (nome, esperado) in [
+        ("chkSinInteressado", true),
+        ("chkSinRemetente", false),
+        ("chkSinDestinatario", false),
+    ] {
+        let caixa = unico(&tags, "input", nome)?;
+        if caixa.atributo("type") != Some("checkbox")
+            || caixa.atributo("value") != Some("S")
+            || caixa.presente("disabled")
+        {
+            return Err(ErroFiltro::CriterioNaoOferecidoPelaTela);
+        }
+        if paginando && caixa.presente("checked") != esperado {
+            return Err(ErroFiltro::IdentidadeDoContatoDiferenteNaPaginacao);
+        }
+    }
+    Ok(vec![
+        ("txtContato", contato.rotulo.to_owned()),
+        ("hdnIdContato", contato.id.to_owned()),
+        ("chkSinInteressado", "S".to_owned()),
+    ])
 }
 
 /// Pares próprios da operação, conservados até o POST do formulário observado.

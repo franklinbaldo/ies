@@ -1,6 +1,72 @@
 use super::*;
 
 #[test]
+fn autocomplete_recusa_coorte_inteira_com_identidade_ou_rotulo_invalido() {
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    banco_cassettes::guardar(
+        &mut banco,
+        "c",
+        &ControleResumido {
+            instalacao: instalacao.clone(),
+            unidade: UnidadeExibida::nova("TESTE").unwrap(),
+            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+            gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+        },
+    )
+    .unwrap();
+    for termo in ["Valido", "Misto", "Vazio", "Tab", "Lf", "Cr", "Crlf"] {
+        banco
+            .execute(
+                "INSERT INTO pesquisa_contato_consulta VALUES (?1,'c','TESTE',?2)",
+                rusqlite::params![instalacao.url_base(), termo],
+            )
+            .unwrap();
+    }
+    for (termo, posicao, id, rotulo) in [
+        ("Valido", 0, "00 7", "Pessoa & João"),
+        ("Misto", 0, "007", "Pessoa"),
+        ("Misto", 1, "7", "Pessoa\tA"),
+        ("Tab", 0, "00\t7", "Pessoa"),
+        ("Lf", 0, "00\n7", "Pessoa"),
+        ("Cr", 0, "00\r7", "Pessoa"),
+        ("Crlf", 0, "00\r\n7", "Pessoa"),
+    ] {
+        banco
+            .execute(
+                "INSERT INTO pesquisa_contato_item VALUES (?1,'c','TESTE',?2,?3,?4,?5)",
+                rusqlite::params![instalacao.url_base(), termo, posicao, id, rotulo],
+            )
+            .unwrap();
+    }
+    let consultar = |termo: &str| {
+        super::super::contato::autocompletar(
+            "POST",
+            "/sei/controlador_ajax.php?acao_ajax=contato_auto_completar_pesquisa",
+            &format!("palavras_pesquisa={termo}"),
+            &banco,
+            &instalacao,
+            "c",
+        )
+    };
+    let valido = consultar("Valido");
+    assert_eq!(valido.estado, Estado::Ok);
+    assert_eq!(
+        valido.corpo,
+        "<itens><item id='00 7' descricao='Pessoa &amp; João'/></itens>"
+    );
+    let vazio = consultar("Vazio");
+    assert_eq!(vazio.estado, Estado::Ok);
+    assert_eq!(vazio.corpo, "<itens></itens>");
+    for termo in ["Misto", "Tab", "Lf", "Cr", "Crlf"] {
+        let resposta = consultar(termo);
+        assert_eq!(resposta.estado, Estado::DadosInsuficientes, "{termo}");
+        assert!(!resposta.corpo.contains("<item"), "{termo}");
+    }
+}
+
+#[test]
 fn coorte_processual_contraditoria_recusa_ambas_as_paginas() {
     use iesei::pesquisa_processo::{Criterios, Pagina, registrar_pagina, registrar_sem_resultado};
 
@@ -13,6 +79,8 @@ fn coorte_processual_contraditoria_recusa_ambas_as_paginas() {
             tipo_id: "",
             de: "01/01/2026",
             ate: "",
+            id_contato: "",
+            papel: "",
         };
         if zero_primeiro {
             registrar_sem_resultado(&banco, &instalacao, "c", &unidade, criterios).unwrap();
@@ -59,6 +127,8 @@ fn texto_processual_nao_herda_zero_do_periodo() {
         tipo_id: "",
         de: "01/01/2026",
         ate: "",
+        id_contato: "",
+        papel: "",
     };
     registrar_sem_resultado(&banco, &instalacao, "c", &unidade, criterios).unwrap();
     let base = "txtDataInicio=01%2F01%2F2026&hdnInicio=0&selOrgaoPesquisa%5B%5D=0";
@@ -99,6 +169,8 @@ fn contato_incompleto_nao_herda_zero_do_periodo() {
         tipo_id: "",
         de: "01/01/2026",
         ate: "",
+        id_contato: "",
+        papel: "",
     };
     registrar_sem_resultado(&banco, &instalacao, "c", &unidade, criterios).unwrap();
     let base = "txtDataInicio=01%2F01%2F2026&hdnInicio=0&selOrgaoPesquisa%5B%5D=0";
@@ -130,5 +202,86 @@ fn contato_incompleto_nao_herda_zero_do_periodo() {
             esperado == Estado::Ok,
             "{extra}"
         );
+    }
+}
+
+#[test]
+fn contato_distingue_coortes_e_papel() {
+    use iesei::pesquisa_processo::{Criterios, registrar_sem_resultado};
+    let banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    for id in ["007", "7"] {
+        banco
+            .execute(
+                "INSERT OR IGNORE INTO pesquisa_contato_consulta VALUES (?1,'c','TESTE','Pessoa')",
+                [instalacao.url_base()],
+            )
+            .unwrap();
+        banco
+            .execute(
+                "INSERT INTO pesquisa_contato_item VALUES (?1,'c','TESTE','Pessoa',?2,?3,'Pessoa')",
+                rusqlite::params![instalacao.url_base(), if id == "007" { 0 } else { 1 }, id],
+            )
+            .unwrap();
+    }
+    registrar_sem_resultado(
+        &banco,
+        &instalacao,
+        "c",
+        &unidade,
+        Criterios {
+            tipo_id: "",
+            de: "",
+            ate: "",
+            id_contato: "007",
+            papel: "interessado",
+        },
+    )
+    .unwrap();
+    let base = "hdnInicio=0&selOrgaoPesquisa%5B%5D=0&txtContato=Pessoa";
+    for (extra, estado) in [
+        ("&hdnIdContato=007&chkSinInteressado=S", Estado::Ok),
+        (
+            "&hdnIdContato=7&chkSinInteressado=S",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&hdnIdContato=007&chkSinRemetente=S",
+            Estado::RequisicaoInvalida,
+        ),
+        (
+            "&hdnIdContato=007&chkSinInteressado=S&chkSinDestinatario=S",
+            Estado::RequisicaoInvalida,
+        ),
+        (
+            "&hdnIdContato=007&hdnIdContato=7&chkSinInteressado=S",
+            Estado::RequisicaoInvalida,
+        ),
+    ] {
+        let resposta = periodo_processual(
+            &format!("{base}{extra}"),
+            &banco,
+            &instalacao,
+            "c",
+            &unidade,
+        );
+        assert_eq!(resposta.estado, estado, "{extra}");
+        if estado == Estado::Ok {
+            assert!(
+                resposta
+                    .corpo
+                    .contains("name=\"hdnIdContato\" value=\"007\"")
+            );
+            assert!(
+                resposta
+                    .corpo
+                    .contains("name=\"txtContato\" value=\"Pessoa\"")
+            );
+            assert!(resposta.corpo.contains("pesquisaSemResultado"));
+        } else {
+            assert!(!resposta.corpo.contains("pesquisaSemResultado"));
+        }
     }
 }

@@ -1,6 +1,6 @@
 //! Formulário `frmPesquisaProtocolo` observado offline nas instalações `unb` e `pen1`
 //! (cassettes `processo-busca-*`, interação GET 1), apenas nomes e estrutura.
-use super::filtros::{ErroFiltro, FiltrosDaPesquisa, derivar_campos};
+use super::filtros::{ErroFiltro, FiltrosDaPesquisa, campos_do_contato, derivar_campos};
 use super::redirecionamento::{
     ErroRedirecionamentoDaPesquisa, UrlDeTrabalho, interpretar_redirecionamento,
 };
@@ -42,6 +42,8 @@ pub(crate) const CAMPOS_USUARIO_DA_PESQUISA: &[&str] = &[
     "txtProtocoloPesquisa",
     "txtDescricaoPesquisa",
     "txtObservacaoPesquisa",
+    "txtContato",
+    "chkSinInteressado",
     "q",
     "selTipoProcedimentoPesquisa",
     "selSeriePesquisa",
@@ -69,7 +71,7 @@ pub(crate) const PESQUISAR_PROTOCOLO: OperacaoDeFormulario = OperacaoDeFormulari
     formulario: "frmPesquisaProtocolo",
     envio: EnvioDoFormulario::BotaoDeEnvio("sbmPesquisar"),
     campos_ocultos_exigidos: CAMPOS_OCULTOS_DA_PESQUISA,
-    campos_ocultos_reescritos: &[],
+    campos_ocultos_reescritos: &["hdnIdContato"],
     campos_usuario: CAMPOS_USUARIO_DA_PESQUISA,
     resultado: MARCADORES_DA_RESPOSTA,
     unidade: ConferenciaDaUnidade::NaTelaDoFormulario,
@@ -246,7 +248,18 @@ fn derivar_com(
             .map(|(nome, valor)| (*nome, valor.as_str())),
     );
     campos.push(("txtProtocoloPesquisa", protocolo));
-    let extras = derivar_campos(form, em == PesquisarEm::Documentos, filtros)?;
+    let mut extras = derivar_campos(form, em == PesquisarEm::Documentos, filtros)?;
+    if let Some(contato) = filtros.contato {
+        if em != PesquisarEm::Processos {
+            return Err(ErroFiltro::CriterioNaoOferecidoPelaTela.into());
+        }
+        let mut campos_contato = campos_do_contato(form, contato, inicio.is_some())?;
+        if inicio.is_some() {
+            // O ID já foi conferido no eco; navegar só reescreve hdnInicio.
+            campos_contato.retain(|(nome, _)| *nome != "hdnIdContato");
+        }
+        extras.extend(campos_contato);
+    }
     campos.extend(extras.iter().map(|(nome, valor)| (*nome, valor.as_str())));
     campos.extend(
         regras
