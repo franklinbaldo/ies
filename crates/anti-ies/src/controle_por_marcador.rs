@@ -1,5 +1,7 @@
 //! Visão por marcadores e retorno ao filtro anterior na bancada.
-use crate::{Estado, Resposta, escapar, parametro_unico, protocolo_sintetico::INFRA_HASH};
+mod formulario;
+
+use crate::{Estado, Resposta, escapar, protocolo_sintetico::INFRA_HASH};
 use iesei::banco_cassettes::{self, ControleResumido, Linha};
 use iesei::instalacao::Instalacao;
 use iesei::observacao::{FaixaObservada, TabelaObservada};
@@ -56,6 +58,13 @@ fn listar_itens(banco: &Connection, escopo: Escopo<'_>) -> Option<Vec<Item>> {
 
 const CAMPO: &str = "hdnIdMarcador110000001";
 const CONTROLE: &str = "controlador.php?acao=procedimento_controlar";
+const TAMANHO_PAGINA: usize = 10;
+
+#[derive(Clone, Copy, Default)]
+struct Paginas {
+    recebidos: usize,
+    gerados: usize,
+}
 
 struct Caixa {
     controle: ControleResumido,
@@ -110,39 +119,34 @@ impl Caixa {
             .count()
     }
 
-    fn filtrar(&self, id: &str) -> Option<ControleResumido> {
-        let tabela = |origem: &TabelaObservada<Linha>, vinculos: &[Vec<String>]| {
+    fn filtrar(&self, id: &str, paginas: Paginas) -> Option<ControleResumido> {
+        let tabela = |origem: &TabelaObservada<Linha>, vinculos: &[Vec<String>], pagina: usize| {
+            let total = vinculos
+                .iter()
+                .filter(|ids| ids.iter().any(|marcador| marcador == id))
+                .count();
+            if pagina >= total.div_ceil(TAMANHO_PAGINA).max(1) {
+                return None;
+            }
+            let inicio = pagina.checked_mul(TAMANHO_PAGINA)?;
             let linhas: Vec<_> = origem
                 .linhas
                 .iter()
                 .zip(vinculos)
                 .filter(|(_, ids)| ids.iter().any(|marcador| marcador == id))
+                .skip(inicio)
+                .take(TAMANHO_PAGINA)
                 .map(|(linha, _)| linha.clone())
                 .collect();
-            let total = linhas.len();
-            TabelaObservada::nova(Some(total), FaixaObservada::nova(1, total), linhas).ok()
+            let faixa = FaixaObservada::nova(inicio + 1, inicio + linhas.len());
+            TabelaObservada::nova(Some(total), faixa, linhas).ok()
         };
         Some(ControleResumido {
-            recebidos: tabela(&self.controle.recebidos, &self.recebidos)?,
-            gerados: tabela(&self.controle.gerados, &self.gerados)?,
+            recebidos: tabela(&self.controle.recebidos, &self.recebidos, paginas.recebidos)?,
+            gerados: tabela(&self.controle.gerados, &self.gerados, paginas.gerados)?,
             ..self.controle.clone()
         })
     }
-}
-
-fn formulario(id: &str) -> String {
-    format!(
-        "<a href='{CONTROLE}&amp;tipo_filtro=M&amp;infra_hash={INFRA_HASH}'>Ver por marcadores</a>\
-         <form id='frmProcedimentoControlar' method='post' action='{CONTROLE}&amp;infra_hash={INFRA_HASH}'>\
-         <input type='hidden' id='{CAMPO}' name='{CAMPO}' value='{}'></form>\
-         <script>function filtrarMarcador(idMarcador) {{\
-           document.getElementById('{CAMPO}').value = idMarcador;\
-           if (idMarcador == null) {{ document.getElementById('frmProcedimentoControlar').action = '{CONTROLE}&tipo_filtro=M&infra_hash={INFRA_HASH}'; }}\
-           else {{ document.getElementById('frmProcedimentoControlar').action = '{CONTROLE}&infra_hash={INFRA_HASH}'; }}\
-           document.getElementById('frmProcedimentoControlar').submit();\
-         }}</script>",
-        escapar(id)
-    )
 }
 
 fn visao_marcadores(caixa: &Caixa, itens: &[Item]) -> String {
@@ -183,14 +187,41 @@ fn responder(
         controle,
     };
     let itens = listar_itens(banco, escopo).ok_or(insuficiente)?;
-    let modo_marcadores = parametro_unico(alvo, "tipo_filtro") == Some("M");
-    let id = match metodo {
-        "GET" => anterior,
+    let mut modos = alvo
+        .split_once('?')
+        .into_iter()
+        .flat_map(|(_, consulta)| consulta.split('&'))
+        .filter_map(|par| par.strip_prefix("tipo_filtro="));
+    let modo = modos.next();
+    if modos.next().is_some() {
+        return Err(Estado::RequisicaoInvalida);
+    }
+    let modo_marcadores = modo == Some("M");
+    let (id, paginas) = match metodo {
+        "GET" => (anterior, Paginas::default()),
         "POST" => {
             let campos = crate::processo_envio::pares(corpo).ok_or(Estado::RequisicaoInvalida)?;
-            crate::processo_envio::campo_unico(&campos, CAMPO)
+            let id = crate::processo_envio::campo_unico(&campos, CAMPO)
                 .filter(|id| id.is_empty() == modo_marcadores)
-                .ok_or(Estado::RequisicaoInvalida)?
+                .ok_or(Estado::RequisicaoInvalida)?;
+            let paginas = if modo == Some("") {
+                if id != anterior {
+                    return Err(Estado::RequisicaoInvalida);
+                }
+                let indice = |campo| {
+                    crate::processo_envio::campo_unico(&campos, campo)?
+                        .parse()
+                        .ok()
+                };
+                Paginas {
+                    recebidos: indice("hdnRecebidosPaginaAtual")
+                        .ok_or(Estado::RequisicaoInvalida)?,
+                    gerados: indice("hdnGeradosPaginaAtual").ok_or(Estado::RequisicaoInvalida)?,
+                }
+            } else {
+                Paginas::default()
+            };
+            (id, paginas)
         }
         _ => return Err(Estado::MetodoNaoPermitido),
     };
@@ -204,30 +235,34 @@ fn responder(
                 .ok_or(Estado::NaoEncontrado)?,
         )
     };
+    let filtrado = if !modo_marcadores && marcador.is_some() {
+        Some(caixa.filtrar(id, paginas).ok_or(insuficiente)?)
+    } else {
+        None
+    };
     let mut html = if modo_marcadores {
         format!(
-            "<html><body><a id='lnkInfraUnidade'>{}</a><input id='hdnTipoVisualizacao' value='R'>{}</body></html>",
+            "<html><body><a id='lnkInfraUnidade'>{}</a>{}</body></html>",
             escapar(escopo.unidade),
             visao_marcadores(&caixa, &itens)
         )
     } else {
-        let filtrado;
-        let controle = if marcador.is_some() {
-            filtrado = caixa.filtrar(id).ok_or(insuficiente)?;
-            &filtrado
-        } else {
-            &caixa.controle
-        };
         crate::controle_resumido::controle_html(
-            controle,
+            filtrado.as_ref().unwrap_or(&caixa.controle),
             &caixa.controle,
             banco,
             instalacao,
             escopo.cenario,
         )
         .ok_or(insuficiente)?
+        .replacen("<input id='hdnTipoVisualizacao' value='R'>", "", 1)
     };
-    let mut extras = formulario(id);
+    let mut extras = formulario::html(
+        id,
+        modo_marcadores.then_some(itens.as_slice()),
+        filtrado.as_ref(),
+        paginas,
+    );
     if !modo_marcadores && let Some(marcador) = marcador {
         let _ = write!(
             extras,

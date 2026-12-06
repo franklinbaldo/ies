@@ -387,9 +387,16 @@ fn executar_marcador(cli: &Cli, args: &MarcadorArgs) -> anyhow::Result<()> {
                 *confirmar,
             )
         }
-        Some(MarcadorAcao::ListarProcessos { id }) => {
-            marcadores_unidade_cli::listar_processos::executar(cli.unidade.as_deref(), cli.json, id)
-        }
+        Some(MarcadorAcao::ListarProcessos {
+            id,
+            categoria,
+            pagina,
+        }) => marcadores_unidade_cli::listar_processos::executar(
+            cli.unidade.as_deref(),
+            cli.json,
+            id,
+            categoria.zip(*pagina).map(|(c, p)| (c.into(), p as usize)),
+        ),
         Some(MarcadorAcao::Listar { inativos }) => {
             marcadores_unidade_cli::listar(cli.unidade.as_deref(), cli.json, *inativos)
         }
