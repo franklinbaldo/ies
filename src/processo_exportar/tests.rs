@@ -236,3 +236,50 @@ fn selecao_recusa_fechado_sem_excluir_anexo_recuperavel() {
         assert!(selecao_da_arvore(docs, &["0000101".into()], &outro, &origem).is_ok());
     }
 }
+
+#[test]
+fn interrupcao_apos_prefixo_pdf_nao_publica_arquivo() {
+    use super::gravar;
+    use crate::anexo_documento::LimiteDoAnexo;
+    use crate::transporte::resposta_binaria::RespostaBinaria;
+    use std::io::{self, Read};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct Interrompido(bool);
+    impl Read for Interrompido {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if self.0 {
+                return Err(io::Error::from(io::ErrorKind::TimedOut));
+            }
+            self.0 = true;
+            buf[..5].copy_from_slice(b"%PDF-");
+            Ok(5)
+        }
+    }
+
+    let instante = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let pasta = std::env::temp_dir().join(format!(
+        "ies-exportar-interrompido-{}-{}",
+        std::process::id(),
+        instante.as_nanos()
+    ));
+    std::fs::create_dir(&pasta).unwrap();
+    let destino = pasta.join("resultado.pdf");
+    let resposta = RespostaBinaria {
+        status: 200,
+        cabecalhos: vec![("content-type".into(), "application/pdf".into())],
+        corpo: Interrompido(false),
+    };
+    assert!(
+        gravar(
+            resposta,
+            Formato::Pdf,
+            &destino,
+            LimiteDoAnexo::novo(100).unwrap(),
+            &[],
+        )
+        .is_err()
+    );
+    assert_eq!(std::fs::read_dir(&pasta).unwrap().count(), 0);
+    std::fs::remove_dir(&pasta).unwrap();
+}

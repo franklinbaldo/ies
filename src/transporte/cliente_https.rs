@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 const TEMPO_LIMITE: Duration = Duration::from_secs(30);
+const ESPERA_EXPORTACAO: Duration = Duration::from_secs(300);
 /// Identificação honesta do cliente; nenhuma instalação a exigiu.
 const AGENTE: &str = concat!("ies/", env!("CARGO_PKG_VERSION"));
 
@@ -135,15 +136,47 @@ pub(crate) fn requisitar(
     cookie: &str,
     envio: Option<&Envio<'_>>,
 ) -> Result<Resposta<BufReader<ureq::BodyReader<'static>>>, FalhaTransporte> {
+    requisitar_com_espera(metodo, url, cookie, envio, None)
+}
+
+/// Somente geração e download da exportação pedem espera prolongada.
+pub(crate) fn requisitar_exportacao(
+    metodo: &str,
+    url: &str,
+    cookie: &str,
+    envio: Option<&Envio<'_>>,
+) -> Result<Resposta<BufReader<ureq::BodyReader<'static>>>, FalhaTransporte> {
+    requisitar_com_espera(metodo, url, cookie, envio, Some(ESPERA_EXPORTACAO))
+}
+
+fn espera_de_leitura<B>(
+    pedido: ureq::RequestBuilder<B>,
+    espera: Option<Duration>,
+) -> ureq::RequestBuilder<B> {
+    match espera {
+        Some(tempo) => pedido.config().timeout_per_read(Some(tempo)).build(),
+        None => pedido,
+    }
+}
+
+fn requisitar_com_espera(
+    metodo: &str,
+    url: &str,
+    cookie: &str,
+    envio: Option<&Envio<'_>>,
+    espera: Option<Duration>,
+) -> Result<Resposta<BufReader<ureq::BodyReader<'static>>>, FalhaTransporte> {
     validar(url)?;
     PEDIDOS_DO_PROCESSO.fetch_add(1, Ordering::Relaxed);
     let resultado = match envio {
-        Some(e) if metodo == "POST" => cabecalhos(agente().post(url), cookie)
-            .header("Content-Type", e.tipo)
-            .header("Origin", &e.origem)
-            .header("Referer", e.referer)
-            .send(e.corpo),
-        _ => cabecalhos(agente().get(url), cookie).call(),
+        Some(e) if metodo == "POST" => {
+            espera_de_leitura(cabecalhos(agente().post(url), cookie), espera)
+                .header("Content-Type", e.tipo)
+                .header("Origin", &e.origem)
+                .header("Referer", e.referer)
+                .send(e.corpo)
+        }
+        _ => espera_de_leitura(cabecalhos(agente().get(url), cookie), espera).call(),
     };
     resultado.map(resposta).map_err(|erro| falha(&erro))
 }
@@ -193,3 +226,7 @@ pub(crate) fn resposta_web<R: BufRead>(resposta: Resposta<R>) -> RespostaWeb<Cor
         corpo: resposta.corpo,
     }
 }
+
+#[cfg(test)]
+#[path = "cliente_https/testes_espera.rs"]
+mod testes_espera;
