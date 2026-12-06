@@ -13,6 +13,8 @@ mod cadastro_goias;
 pub(crate) use assuntos::autocompletar as autocompletar_assunto;
 mod interessados;
 pub(crate) use interessados::autocompletar as autocompletar_interessado;
+mod hipotese;
+pub(crate) use hipotese::consultar as consultar_hipotese;
 
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
 
@@ -219,8 +221,9 @@ fn propriedades_html(criado: &Criado) -> Resposta {
          <select id='selInteressadosProcedimento' name='selInteressadosProcedimento' multiple>{interessados}</select>\
          <textarea id='txaObservacoes' name='txaObservacoes'>{observacoes}</textarea>\
          <input type='radio' name='rdoNivelAcesso' id='optPublico' value='0' checked>\
+         <input type='radio' name='rdoNivelAcesso' id='optRestrito' value='1'>\
          <select id='selHipoteseLegal' name='selHipoteseLegal'><option value='null' selected>Selecione</option></select>\
-         </form><script>\nobjAutoCompletarAssuntoRI1223 = new infraAjaxAutoCompletar('hdnIdAssunto','txtAssunto','controlador_ajax.php?acao_ajax=assunto_auto_completar_RI1223&infra_hash={HASH}');\nobjAutoCompletarInteressadoRI1225 = new infraAjaxAutoCompletar('hdnIdInteressadoProcedimento','txtInteressadoProcedimento','controlador_ajax.php?acao_ajax=contato_auto_completar_contexto_RI1225&infra_hash={HASH}');\n</script></body></html>"
+         </form><script>\nobjAjaxHipoteseLegal = new infraAjaxMontarSelect('selHipoteseLegal','controlador_ajax.php?acao_ajax=hipotese_legal_select_nome_base_legal&infra_hash={HASH}');\nobjAutoCompletarAssuntoRI1223 = new infraAjaxAutoCompletar('hdnIdAssunto','txtAssunto','controlador_ajax.php?acao_ajax=assunto_auto_completar_RI1223&infra_hash={HASH}');\nobjAutoCompletarInteressadoRI1225 = new infraAjaxAutoCompletar('hdnIdInteressadoProcedimento','txtInteressadoProcedimento','controlador_ajax.php?acao_ajax=contato_auto_completar_contexto_RI1225&infra_hash={HASH}');\n</script></body></html>"
     ))
 }
 
