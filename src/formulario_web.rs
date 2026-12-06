@@ -206,10 +206,12 @@ impl fmt::Debug for SubmissaoDerivada {
 // O campo da caixa por marcador é publicado com o ID decimal da unidade.
 fn oculto_reescrito(operacao: &OperacaoDeFormulario, nome: &str) -> bool {
     operacao.campos_ocultos_reescritos.contains(&nome)
-        || (operacao.campos_ocultos_reescritos.contains(&"hdnIdMarcador*")
-            && nome.strip_prefix("hdnIdMarcador").is_some_and(|s| {
-                !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
-            }))
+        || (operacao
+            .campos_ocultos_reescritos
+            .contains(&"hdnIdMarcador*")
+            && nome
+                .strip_prefix("hdnIdMarcador")
+                .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())))
 }
 
 fn ordenar_campos<'c>(

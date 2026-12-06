@@ -539,3 +539,6 @@ fn bdd_255_01_403_apos_efeito_aplicado_nao_prova_autoria() {
 
 #[path = "aies_marcadores_cli/catalogo_unidade.rs"]
 mod catalogo_unidade;
+
+#[path = "aies_marcadores_cli/caixa.rs"]
+mod caixa;

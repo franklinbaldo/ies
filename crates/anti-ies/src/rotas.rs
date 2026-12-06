@@ -96,6 +96,11 @@ pub(crate) fn responder(
             nivel_de_detalhe::responder(metodo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_controlar") if eh_controlador_sei(alvo) => {
+            if let Some(resposta) = crate::controle_por_marcador::atender(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            ) {
+                return resposta;
+            }
             let resposta = crate::grupo_envio::acrescentar_menu(
                 processo_criacao::controle_com_menu(metodo, alvo, banco, instalacao, cenario),
                 banco,
