@@ -165,15 +165,34 @@ pub(crate) fn cancelamento_oferecido(
     {
         return Ok(false);
     }
+    let Some(origem) = integral(tx, instalacao, gerador)? else {
+        return Ok(false);
+    };
+    let Some(mut recebida) = origem
+        .linhas
+        .into_iter()
+        .find(|l| l.numero == numero && l.estado == "Disponibilizado")
+    else {
+        return Ok(false);
+    };
+    "Recebido".clone_into(&mut recebida.estado);
     let Some(detalhe) = bloco_detalhe::ler(tx, instalacao, gerador, TIPO, numero)? else {
         return Ok(false);
     };
+    if detalhe.total != detalhe.itens.len() {
+        return Ok(false);
+    }
     for (receptor, _) in alvos {
         let Some(pagina) = integral(tx, instalacao, &receptor)? else {
             return Ok(false);
         };
-        if pagina.linhas.iter().filter(|l| l.numero == numero && l.estado == "Recebido").count() != 1
-            || bloco_detalhe::ler(tx, instalacao, &receptor, TIPO, numero)?.as_ref() != Some(&detalhe)
+        if !pagina
+            .linhas
+            .iter()
+            .filter(|l| l.numero == numero)
+            .eq(std::iter::once(&recebida))
+            || bloco_detalhe::ler(tx, instalacao, &receptor, TIPO, numero)?.as_ref()
+                != Some(&detalhe)
         {
             return Ok(false);
         }
@@ -205,8 +224,7 @@ pub(crate) fn recolher_destinos(
         return Ok(false);
     }
     for (receptor, _) in alvos {
-        if bloco_detalhe::ler(tx, instalacao, &receptor, TIPO, numero)?.as_ref()
-            != Some(&detalhe)
+        if bloco_detalhe::ler(tx, instalacao, &receptor, TIPO, numero)?.as_ref() != Some(&detalhe)
             || !retirar_recebido(tx, instalacao, &receptor, numero)?
         {
             return Ok(false);

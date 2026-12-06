@@ -49,10 +49,7 @@ fn selecionar(lista: &ListaDeBlocos, alvo: &str) -> Result<String, FalhaLeitura>
     if lista.itens.len() != lista.total_declarado {
         return Err(FalhaLeitura::NaoConfirmado);
     }
-    let mut ids = lista
-        .itens
-        .iter()
-        .filter(|b| b.numero == alvo);
+    let mut ids = lista.itens.iter().filter(|b| b.numero == alvo);
     let id = ids.next().ok_or(FalhaLeitura::NaoConfirmado)?;
     if ids.next().is_some() {
         return Err(FalhaLeitura::IdentidadeDoBlocoAmbigua);
@@ -95,7 +92,10 @@ fn derivar(
         "FormularioCancelarDisponibilizacaoInvalido"
     );
     let corpo = format!("hdnIdBloco={numero}&sbmCancelarDisponibilizacaoBloco=Cancelar");
-    anyhow::ensure!(s.corpo() == corpo.as_bytes(), "CorpoCancelarDisponibilizacaoInvalido");
+    anyhow::ensure!(
+        s.corpo() == corpo.as_bytes(),
+        "CorpoCancelarDisponibilizacaoInvalido"
+    );
     Ok(s)
 }
 
@@ -170,7 +170,11 @@ fn observar<V: EnvioDoControle>(
                 && !cadastro.destinos.is_empty(),
             "BlocoNaoElegivel"
         );
-        let url = lista.url_de_cancelamento_disponibilizacao(&controle.instalacao, &url_lista, &numero)?;
+        let url = lista.url_de_cancelamento_disponibilizacao(
+            &controle.instalacao,
+            &url_lista,
+            &numero,
+        )?;
         let resposta = envio.get(&url, cookie)?;
         let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
             .ok_or(FalhaLeitura::NaoConfirmado)?;

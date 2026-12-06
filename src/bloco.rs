@@ -132,8 +132,14 @@ impl ListaComLinks {
         }
     }
 
-    pub(crate) fn sem_acao_cancelar_disponibilizacao(&self, numero: &str) -> Result<bool, ErroBloco> {
-        Ok(self.links_do_bloco(numero)?.cancelamento_disponibilizacao.is_empty())
+    pub(crate) fn sem_acao_cancelar_disponibilizacao(
+        &self,
+        numero: &str,
+    ) -> Result<bool, ErroBloco> {
+        Ok(self
+            .links_do_bloco(numero)?
+            .cancelamento_disponibilizacao
+            .is_empty())
     }
 
     pub(crate) fn url_de_cancelamento_disponibilizacao(
@@ -142,7 +148,11 @@ impl ListaComLinks {
         url_da_tela: &str,
         numero: &str,
     ) -> Result<String, ErroBloco> {
-        match self.links_do_bloco(numero)?.cancelamento_disponibilizacao.as_slice() {
+        match self
+            .links_do_bloco(numero)?
+            .cancelamento_disponibilizacao
+            .as_slice()
+        {
             [] => Err(ErroBloco::LinkDeBlocosAusente),
             [href] => resolver_link(
                 instalacao,
@@ -305,7 +315,12 @@ fn ler_linhas(
         let cancelamento_disponibilizacao = no
             .elementos("a")
             .filter_map(|a| a.atributo("href"))
-            .filter(|href| menciona_acao(href, AcaoDoSei::BlocoAssinaturaCancelarDisponibilizacaoSintetico))
+            .filter(|href| {
+                menciona_acao(
+                    href,
+                    AcaoDoSei::BlocoAssinaturaCancelarDisponibilizacaoSintetico,
+                )
+            })
             .map(str::to_owned)
             .collect();
         links.push(LinksDaLinha {

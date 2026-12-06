@@ -109,11 +109,19 @@ pub fn geradora_cancelavel(
     if blocos::paginas_observadas(tx, instalacao, cenario, TIPO)? != [1]
         || foto.lista.total != foto.lista.linhas.len()
         || foto.lista.faixa != Some((1, foto.lista.total))
-        || foto.lista.linhas.iter().filter(|l| l.numero == numero && l.estado == "Disponibilizado").count() != 1
+        || foto
+            .lista
+            .linhas
+            .iter()
+            .filter(|l| l.numero == numero && l.estado == "Disponibilizado")
+            .count()
+            != 1
     {
         return Ok(false);
     }
-    Ok(blocos::cancelamento_oferecido(tx, instalacao, cenario, numero)?)
+    Ok(blocos::cancelamento_oferecido(
+        tx, instalacao, cenario, numero,
+    )?)
 }
 
 /// Cancelamento sintético na geradora, sem nova escrita em caso de recusa.
@@ -136,7 +144,12 @@ pub fn cancelar(
     {
         return Ok(false);
     }
-    let Some(linha) = esperada.lista.linhas.iter_mut().find(|l| l.numero == numero) else {
+    let Some(linha) = esperada
+        .lista
+        .linhas
+        .iter_mut()
+        .find(|l| l.numero == numero)
+    else {
         return Ok(false);
     };
     if linha.estado != "Disponibilizado" {

@@ -38,11 +38,21 @@ fn disponibilizar_cancelar_redistribuir_a_b_cli_mesmo_sqlite() {
 
     let previa = ["--json", "--unidade", "GERADORA", "bloco", COMANDO, ALVO];
     let confirmar = [
-        "--json", "--unidade", "GERADORA", "bloco", COMANDO, ALVO, "--confirmar",
+        "--json",
+        "--unidade",
+        "GERADORA",
+        "bloco",
+        COMANDO,
+        ALVO,
+        "--confirmar",
     ];
     // Contagens candidatas: mesma topologia do cliente disponibilizar (5+1+4).
     let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &previa, 5);
-    assert!(saida.status.success(), "{}", String::from_utf8_lossy(&saida.stderr));
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
     let v = json(&saida);
     assert_eq!(v["bloco"], ALVO);
     assert_eq!(v["unidade"], "GERADORA");
@@ -58,7 +68,11 @@ fn disponibilizar_cancelar_redistribuir_a_b_cli_mesmo_sqlite() {
     assert!(!elegivel(&db));
 
     let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &confirmar, 10);
-    assert!(saida.status.success(), "{}", String::from_utf8_lossy(&saida.stderr));
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
     let v = json(&saida);
     assert_eq!(v["bloco"], ALVO);
     assert_eq!(v["unidade"], "GERADORA");
@@ -70,9 +84,11 @@ fn disponibilizar_cancelar_redistribuir_a_b_cli_mesmo_sqlite() {
     assert!(posts[0].contains(ACAO_CANCELAR));
     assert!(posts[0].contains("id_bloco=2195"));
     let pos = pedidos.iter().position(|p| p == posts[0]).unwrap();
-    assert!(pedidos[pos + 1..].iter().any(|p| {
-        p.starts_with("GET ") && p.contains("acao=bloco_assinatura_listar")
-    }));
+    assert!(
+        pedidos[pos + 1..]
+            .iter()
+            .any(|p| { p.starts_with("GET ") && p.contains("acao=bloco_assinatura_listar") })
+    );
     assert_eq!(lista(&db, &i, CENARIO), original);
     for receptor in ["a", "b"] {
         assert_eq!(lista(&db, &i, receptor), vazia);
@@ -80,7 +96,10 @@ fn disponibilizar_cancelar_redistribuir_a_b_cli_mesmo_sqlite() {
     }
     assert!(elegivel(&db));
     assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));
-    assert_eq!(iesei::bloco_destino_sintetico::ler(&db, &i, CENARIO, ALVO).unwrap(), cadastro);
+    assert_eq!(
+        iesei::bloco_destino_sintetico::ler(&db, &i, CENARIO, ALVO).unwrap(),
+        cadastro
+    );
 
     let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &confirmar, 2);
     assert_eq!(saida.status.code(), Some(1));
@@ -101,5 +120,8 @@ fn disponibilizar_cancelar_redistribuir_a_b_cli_mesmo_sqlite() {
     }
     assert!(!elegivel(&db));
     assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));
-    assert_eq!(iesei::bloco_destino_sintetico::ler(&db, &i, CENARIO, ALVO).unwrap(), cadastro);
+    assert_eq!(
+        iesei::bloco_destino_sintetico::ler(&db, &i, CENARIO, ALVO).unwrap(),
+        cadastro
+    );
 }

@@ -285,7 +285,10 @@ pub(crate) fn responder(
                     if numero_pagina == 1 {
                         if linha.estado == "Disponibilizado" {
                             match iesei::bloco_disponibilizar_sintetico::geradora_cancelavel(
-                                &tx, instalacao, cenario, &linha.numero,
+                                &tx,
+                                instalacao,
+                                cenario,
+                                &linha.numero,
                             ) {
                                 Ok(true) => cancelaveis.push(linha.numero.clone()),
                                 Ok(false) => {}
