@@ -31,7 +31,10 @@ pub(super) fn pesquisa_documental(
     };
     let termo = documentos::campo_formulario_unico(corpo, "txtProtocoloPesquisa");
     let caixa = |nome: &str| {
-        if corpo.split('&').any(|par| par.split('=').next() == Some(nome)) {
+        if corpo
+            .split('&')
+            .any(|par| par.split('=').next() == Some(nome))
+        {
             documentos::campo_formulario_unico(corpo, nome)
                 .filter(|valor| valor == "S")
                 .map(|_| true)
@@ -192,7 +195,8 @@ fn responder_coorte_documental(
             None if q.is_empty()
                 && numero_proprio.is_empty()
                 && nome_na_arvore.is_empty()
-                && tipo_documental == "ambos" => {
+                && tipo_documental == "ambos" =>
+            {
                 documento_exato(banco, instalacao, cenario, termo)
             }
             None => Resposta::nova(Estado::DadosInsuficientes),
