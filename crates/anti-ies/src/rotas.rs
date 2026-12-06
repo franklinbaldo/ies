@@ -152,9 +152,10 @@ pub(crate) fn responder(
             );
             crate::marcador_cadastro::acrescentar_menu(resposta, banco, instalacao, cenario)
         }
-        Some("marcador_listar" | "marcador_cadastrar" | "marcador_alterar")
-            if eh_controlador_sei(alvo) =>
-        {
+        Some(
+            "marcador_listar" | "marcador_cadastrar" | "marcador_alterar" | "marcador_desativar"
+            | "marcador_reativar",
+        ) if eh_controlador_sei(alvo) => {
             crate::marcador_cadastro::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some(
