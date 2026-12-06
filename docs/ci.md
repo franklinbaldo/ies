@@ -29,8 +29,9 @@ completa e gerar o binário Linux. Use essa execução para verificação ampla,
 preparação de release. Os jobs usam cassettes verificadas e rodam sem
 sessão no SEI.
 
-Se a transição ainda não tiver captura, use teste sintético e registre
-a lacuna de evidência. Execute regressões existentes que cubram o caminho
+Para transições complementares ainda sem captura, use teste sintético
+e registre a lacuna de evidência. Para capacidades novas, grave primeiro
+uma sessão conforme o [ciclo de cassettes](anti-ies/ciclo-cassettes.md). Execute regressões existentes que cubram o caminho
 afetado. Veja o [ciclo de cassettes](anti-ies/ciclo-cassettes.md).
 
 ## Merge e release
