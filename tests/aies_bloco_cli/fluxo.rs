@@ -91,7 +91,7 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
 
     let servidor = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let endereco = servidor.local_addr().unwrap();
-    let simulador = thread::spawn(move || atender_simulador(servidor, cenario, esperados));
+    let simulador = thread::spawn(move || atender_simulador(&servidor, cenario, esperados));
 
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let porta = proxy.local_addr().unwrap().port();
@@ -138,7 +138,7 @@ pub(super) fn executar_fluxo_modo(cenario: Cenario, json: bool) -> (Output, Vec<
     (saida, pedidos)
 }
 
-fn atender_simulador(servidor: TcpListener, cenario: Cenario, esperados: usize) {
+fn atender_simulador(servidor: &TcpListener, cenario: Cenario, esperados: usize) {
     let interno = matches!(cenario, Cenario::Interno);
     let detalhe = matches!(cenario, Cenario::Detalhe);
     let previa = cenario.previa();
@@ -198,7 +198,7 @@ fn atender_simulador(servidor: TcpListener, cenario: Cenario, esperados: usize) 
     });
     let antes = banco.total_changes();
     for _ in 0..esperados {
-        let mut fluxo = aceitar(&servidor);
+        let mut fluxo = aceitar(servidor);
         atender_http(&mut fluxo, Some((&banco, &instalacao, CENARIO))).unwrap();
     }
     if devolver_gravar {
