@@ -90,6 +90,8 @@ fn formulario_de_pesquisa(
         ),
         None => ("", " checked", String::new(), String::new()),
     };
+    let descricao = periodo.map_or(String::new(), |p| crate::escapar(p.descricao));
+    let observacao = periodo.map_or(String::new(), |p| crate::escapar(p.observacao));
     let mut opcoes = String::from("<option value=''></option>");
     for (id, nome) in tipos {
         let selecionado = if periodo.is_some_and(|p| p.tipo_id == id) {
@@ -137,8 +139,8 @@ fn formulario_de_pesquisa(
         <input type="hidden" id="hdnIdUsuarioGerador3" name="hdnIdUsuarioGerador3" value=""/>
         <input type="text" id="q" name="q" value="{}"/>
         <input type="text" id="txtNumeroDocumentoPesquisa" name="txtNumeroDocumentoPesquisa" maxlength="50" value="{}"/>
-        <input type="text" name="txtDescricaoPesquisa" id="txtDescricaoPesquisa" maxlength="250" value=""/>
-        <input type="text" name="txtObservacaoPesquisa" id="txtObservacaoPesquisa" maxlength="250" value=""/>
+        <input type="text" name="txtDescricaoPesquisa" id="txtDescricaoPesquisa" maxlength="250" value="{descricao}"/>
+        <input type="text" name="txtObservacaoPesquisa" id="txtObservacaoPesquisa" maxlength="250" value="{observacao}"/>
         <select id="selTipoProcedimentoPesquisa" name="selTipoProcedimentoPesquisa">{opcoes}</select>
         <input type="text" name="txtDataInicio" id="txtDataInicio" value="{de}"/>
         <input type="text" name="txtDataFim" id="txtDataFim" value="{ate}"/>
@@ -208,9 +210,13 @@ fn periodo_processual(
     ) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    // Ainda não há coorte observada para esses critérios.
-    if !descricao.is_empty() || !observacao.is_empty() {
-        return Resposta::nova(Estado::DadosInsuficientes);
+    if [&descricao, &observacao].iter().any(|texto| {
+        !texto.is_empty()
+            && (texto.trim().is_empty()
+                || texto.chars().any(char::is_control)
+                || texto.encode_utf16().count() > 250)
+    }) {
+        return Resposta::nova(Estado::RequisicaoInvalida);
     }
     let (Some(de), Some(ate), Some(tipo)) = (
         campo("txtDataInicio"),
@@ -226,7 +232,12 @@ fn periodo_processual(
         Ok(contato) => contato,
         Err(estado) => return Resposta::nova(estado),
     };
-    if (tipo.is_empty() && de.is_empty() && ate.is_empty() && id.is_empty())
+    if (tipo.is_empty()
+        && de.is_empty()
+        && ate.is_empty()
+        && id.is_empty()
+        && descricao.is_empty()
+        && observacao.is_empty())
         || campo("txtProtocoloPesquisa").as_deref() != Some("")
         || campo("q").as_deref() != Some("")
         || campo("txtNumeroDocumentoPesquisa").as_deref() != Some("")
@@ -258,6 +269,8 @@ fn periodo_processual(
         ate: &ate,
         id_contato: &id,
         papel: if id.is_empty() { "" } else { "interessado" },
+        descricao: &descricao,
+        observacao: &observacao,
     };
     match coorte(banco, instalacao, cenario, unidade, periodo) {
         Ok(Coorte::Positiva) => {

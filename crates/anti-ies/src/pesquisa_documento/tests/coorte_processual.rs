@@ -81,6 +81,8 @@ fn coorte_processual_contraditoria_recusa_ambas_as_paginas() {
             ate: "",
             id_contato: "",
             papel: "",
+            descricao: "",
+            observacao: "",
         };
         if zero_primeiro {
             registrar_sem_resultado(&banco, &instalacao, "c", &unidade, criterios).unwrap();
@@ -129,6 +131,8 @@ fn texto_processual_nao_herda_zero_do_periodo() {
         ate: "",
         id_contato: "",
         papel: "",
+        descricao: "",
+        observacao: "",
     };
     registrar_sem_resultado(&banco, &instalacao, "c", &unidade, criterios).unwrap();
     let base = "txtDataInicio=01%2F01%2F2026&hdnInicio=0&selOrgaoPesquisa%5B%5D=0";
@@ -171,6 +175,8 @@ fn contato_incompleto_nao_herda_zero_do_periodo() {
         ate: "",
         id_contato: "",
         papel: "",
+        descricao: "",
+        observacao: "",
     };
     registrar_sem_resultado(&banco, &instalacao, "c", &unidade, criterios).unwrap();
     let base = "txtDataInicio=01%2F01%2F2026&hdnInicio=0&selOrgaoPesquisa%5B%5D=0";
@@ -237,6 +243,8 @@ fn contato_distingue_coortes_e_papel() {
             ate: "",
             id_contato: "007",
             papel: "interessado",
+            descricao: "",
+            observacao: "",
         },
     )
     .unwrap();

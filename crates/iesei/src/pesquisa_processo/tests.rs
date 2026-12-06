@@ -12,6 +12,8 @@ fn negativo_nao_vaza_para_outro_periodo_ou_unidade() {
         ate: "31/01/2026",
         id_contato: "",
         papel: "",
+        descricao: "",
+        observacao: "",
     };
     assert_eq!(
         coorte(&banco, &origem, "c", &unidade, periodo).unwrap(),
@@ -63,6 +65,8 @@ fn pagina_parcial_preserva_faixa_e_identidade() {
         ate: "31/01/2026",
         id_contato: "",
         papel: "",
+        descricao: "",
+        observacao: "",
     };
     let fora_sqlite = Pagina {
         numero: 1,
@@ -138,6 +142,8 @@ fn coorte_contraditoria_preserva_observacoes_e_isola_chave() {
             ate: "31/01/2026",
             id_contato: "",
             papel: "",
+            descricao: "",
+            observacao: "",
         };
         let pagina = Pagina {
             numero: 2,
@@ -208,5 +214,53 @@ fn coorte_contraditoria_preserva_observacoes_e_isola_chave() {
                 Coorte::Desconhecida
             );
         }
+    }
+}
+
+#[test]
+fn texto_processual_distingue_chave_exata_e_campos() {
+    let banco = Connection::open_in_memory().unwrap();
+    crate::banco_cassettes::iniciar(&banco).unwrap();
+    let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    let criterio = Criterios {
+        tipo_id: "",
+        de: "",
+        ate: "",
+        id_contato: "",
+        papel: "",
+        descricao: "  Contrato & revisão  ",
+        observacao: "",
+    };
+    registrar_sem_resultado(&banco, &origem, "c", &unidade, criterio).unwrap();
+    for (chave, esperado) in [
+        (criterio, Coorte::Vazia),
+        (
+            Criterios {
+                descricao: "Contrato & revisão",
+                ..criterio
+            },
+            Coorte::Desconhecida,
+        ),
+        (
+            Criterios {
+                descricao: "",
+                observacao: criterio.descricao,
+                ..criterio
+            },
+            Coorte::Desconhecida,
+        ),
+        (
+            Criterios {
+                observacao: "Nota",
+                ..criterio
+            },
+            Coorte::Desconhecida,
+        ),
+    ] {
+        assert_eq!(
+            coorte(&banco, &origem, "c", &unidade, chave).unwrap(),
+            esperado
+        );
     }
 }
