@@ -3,7 +3,7 @@ type: CommandContract
 title: Alteração experimental de campo cadastral do processo
 description: Prévia sem escrita e confirmação restrita à bancada sintética
 operation: processo.alterar
-command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO | --retirar-assunto ID) [--confirmar]"
+command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO | --retirar-assunto ID | --nivel publico|restrito [--hipotese-legal ID#NOME]) [--confirmar]"
 effect: write-process-state
 implementation: partial
 ---
@@ -18,7 +18,7 @@ recusados nesta fatia.
 
 Exige exatamente uma das flags `--especificacao`, `--observacao`,
 `--retirar-interessado`, `--incluir-interessado`, `--incluir-assunto` e
-`--retirar-assunto`. Combinação ou nenhuma
+`--retirar-assunto` ou `--nivel`. Combinação ou nenhuma
 são erro de uso antes da rede. `--observacao ""` limpa o campo.
 A comparação usa o campo lido e o texto solicitado; na observação, CRLF e
 CR são normalizados para LF, sem trim. A prévia
@@ -78,6 +78,22 @@ presença de declaração de bloqueio de assunto também é recusada até
 interpretar as proteções publicadas individualmente. A saída usa
 `assunto_id` e `assunto_anterior`. O replay UnB acima demonstra a transição
 lida, não o corpo da escrita. A confirmação continua restrita à bancada.
+
+## Prévia do nível de acesso
+
+`--nivel publico` ou `--nivel restrito --hipotese-legal ID#NOME`
+prepara a alteração, verificando a opção de rádio habilitada na tela.
+Na escolha restrita, consulta uma vez o AJAX de hipóteses publicado no
+cadastro e exige o ID lexical e o nome exatos. O AJAX é consulta,
+não gravação cadastral. A prévia deriva os pares do mesmo formulário,
+preservando os demais campos e listas. A saída usa `nivel_anterior`
+e `nivel_pedido`, com `publico` ou `restrito#ID#NOME`.
+A confirmação de alteração de nível ainda não foi implementada e
+recusa antes da rede. O banco sintético possui a restrição histórica
+`CHECK(nivel = 0)`; o catálogo AJAX sintético não é prova de escrita.
+A [cassette UnB](../../cassettes/unb/processo-alterar-unb--01a51d712e73.md)
+inventaria duas consultas à hipótese legal; os corpos originais não
+foram confrontados nesta fatia.
 
 Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez e exige
 releitura do NUP, ID e igualdade do cadastro lido, exceto o campo solicitado.
