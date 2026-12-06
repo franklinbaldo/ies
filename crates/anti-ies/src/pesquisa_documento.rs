@@ -74,8 +74,16 @@ fn formulario_de_pesquisa(
     contato: (&str, &str),
 ) -> String {
     let (q, numero_proprio, nome_na_arvore, tipo_documental) = texto_numero_nome;
-    let gerados = if tipo_documental == "externos" { "" } else { " checked" };
-    let externos = if tipo_documental == "gerados" { "" } else { " checked" };
+    let gerados = if tipo_documental == "externos" {
+        ""
+    } else {
+        " checked"
+    };
+    let externos = if tipo_documental == "gerados" {
+        ""
+    } else {
+        " checked"
+    };
     let hash = "c".repeat(64);
     let (id_contato, rotulo) = (crate::escapar(contato.0), crate::escapar(contato.1));
     let interessado = if id_contato.is_empty() {
