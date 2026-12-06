@@ -121,7 +121,9 @@ fn registro_negativo_na_unidade_nao_inventa_resultado_de_outro_termo() {
         responder_pesquisa(
             "POST",
             url,
-            &format!("rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa={termo}"),
+            &format!(
+                "rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa={termo}"
+            ),
             &banco,
             &instalacao,
             "cenario",
@@ -206,7 +208,9 @@ fn verificar_criterios_documentais(banco: &Connection, instalacao: &Instalacao, 
         let resposta = responder_pesquisa(
             "POST",
             url,
-            &format!("rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&{criterios}"),
+            &format!(
+                "rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&{criterios}"
+            ),
             banco,
             instalacao,
             "cenario",
