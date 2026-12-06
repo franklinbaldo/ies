@@ -60,7 +60,62 @@ pub(crate) fn autocompletar(
     }
 }
 
-pub(super) fn incluir(
+/// Aceita apenas a exclusão integral de um ID, sem reordenar os remanescentes.
+pub(super) fn alterar(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    criado: &Criado,
+    anterior: &str,
+    pedido: &str,
+) -> Resposta {
+    if instalacao.url_base() != "https://sei.test/sei" {
+        return Resposta::nova(Estado::AcessoNegado);
+    }
+    if pedido.is_empty() {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    let mut candidatos = criado.assuntos.iter().filter(|alvo| {
+        criado
+            .assuntos
+            .iter()
+            .filter(|a| a.id != alvo.id)
+            .map(|a| format!("{}±{}", a.id, a.rotulo))
+            .collect::<Vec<_>>()
+            .join("¥")
+            == pedido
+    });
+    let Some(alvo) = candidatos.next() else {
+        return incluir(banco, instalacao, cenario, criado, anterior, pedido);
+    };
+    if candidatos.any(|outro| outro.id != alvo.id) {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    let quantidade = criado.assuntos.iter().filter(|a| a.id == alvo.id).count();
+    match banco.execute(
+        "DELETE FROM processo_criado_assunto WHERE id_assunto=?1
+         AND id_processo IN (SELECT id FROM processo_criado
+             WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4 AND nivel=0
+               AND especificacao=?5 AND observacoes=?6)",
+        rusqlite::params![
+            alvo.id,
+            instalacao.url_base(),
+            cenario,
+            criado.id_procedimento,
+            criado.especificacao,
+            criado.observacoes
+        ],
+    ) {
+        Ok(n) if n == quantidade => Resposta::redirecionar(format!(
+            "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
+            criado.id_procedimento
+        )),
+        Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
+        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
+
+fn incluir(
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
