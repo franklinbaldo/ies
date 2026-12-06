@@ -43,23 +43,22 @@ fn previa_obsoleta_por_alteracao_do_alvo_nao_exclui() {
 
 #[test]
 fn resposta_incerta_apos_exclusao_persistida_nao_repete_post() {
-    let (resultado, pedidos, estado) =
-        executar_com(Some("resposta_exclusao"), None, |cli, _| {
-            for _ in 0..2 {
-                let criado = cli.executar(&args_criar(true));
-                if !criado.status.success() {
-                    return Err(format!("criação: {criado:?}"));
-                }
+    let (resultado, pedidos, estado) = executar_com(Some("resposta_exclusao"), None, |cli, _| {
+        for _ in 0..2 {
+            let criado = cli.executar(&args_criar(true));
+            if !criado.status.success() {
+                return Err(format!("criação: {criado:?}"));
             }
-            let mut args = vec!["--json", "grupo-envio", "excluir", "1"];
-            let previa = cli.executar(&args);
-            if !previa.status.success() {
-                return Err(format!("prévia: {previa:?}"));
-            }
-            let arquivo = cli.guardar_previa(&String::from_utf8_lossy(&previa.stdout));
-            args.extend(["--confirmar-previa", arquivo.to_str().ok_or("caminho")?]);
-            Ok((previa, cli.executar(&args)))
-        });
+        }
+        let mut args = vec!["--json", "grupo-envio", "excluir", "1"];
+        let previa = cli.executar(&args);
+        if !previa.status.success() {
+            return Err(format!("prévia: {previa:?}"));
+        }
+        let arquivo = cli.guardar_previa(&String::from_utf8_lossy(&previa.stdout));
+        args.extend(["--confirmar-previa", arquivo.to_str().ok_or("caminho")?]);
+        Ok((previa, cli.executar(&args)))
+    });
     let (previa, saida) = resultado.unwrap_or_else(|e| panic!("{e}; {pedidos:?}"));
     assert_eq!(json(&previa)["estado"], "previa");
     assert_eq!(saida.status.code(), Some(1));

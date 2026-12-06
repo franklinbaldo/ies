@@ -415,19 +415,18 @@ fn executar_com_semente<T>(
                 assert!(autorizar_alteracao);
                 assert!(!alteracao_iniciada.swap(true, Ordering::SeqCst));
             }
-            let resposta = if enviado
-                && metodo == "GET"
-                && falhar_releitura.as_deref() == Some(acao.as_str())
-            {
-                indisponivel()
-            } else {
-                let mut backend = TcpStream::connect(destino).unwrap();
-                backend.write_all(&bytes).unwrap();
-                backend.shutdown(Shutdown::Write).unwrap();
-                let mut resposta = Vec::new();
-                backend.read_to_end(&mut resposta).unwrap();
-                resposta
-            };
+            let resposta =
+                if enviado && metodo == "GET" && falhar_releitura.as_deref() == Some(acao.as_str())
+                {
+                    indisponivel()
+                } else {
+                    let mut backend = TcpStream::connect(destino).unwrap();
+                    backend.write_all(&bytes).unwrap();
+                    backend.shutdown(Shutdown::Write).unwrap();
+                    let mut resposta = Vec::new();
+                    backend.read_to_end(&mut resposta).unwrap();
+                    resposta
+                };
             // Fase da releitura: cadastro ou tramitação.
             let escrita = if divergencia.is_some() {
                 "procedimento_enviar"
