@@ -166,6 +166,7 @@ const FORA_DAS_ESCRITAS: &[&str] = &[
 const SO_SINTETICA: &[(&str, &str)] = &[
     ("rel_bloco_protocolo_cadastrar", "bloco incluir --processo"),
     ("marcador_cadastrar", "marcador criar --confirmar"),
+    ("grupo_unidade_alterar", "grupo-envio alterar"),
     ("marcador_alterar", "marcador alterar --confirmar"),
 ];
 
@@ -368,17 +369,20 @@ fn cadastro_de_marcador_sintetico_nao_certifica_edicao_historica() {
 #[test]
 fn observacao_sintetica_nao_certifica_aceite_e_filtra_post_302() {
     use serde_json::json;
-    let interacao = |metodo, status| {
+    let interacao = |operacao, metodo, status| {
         json!({
-            "request": {"operation": "rel_bloco_protocolo_cadastrar", "method": metodo},
+            "request": {"operation": operacao, "method": metodo},
             "response": {"status_code": status}
         })
     };
     let dados = json!({"interactions": [
-        interacao("POST", 302),
-        interacao("POST", 302),
-        interacao("GET", 302),
-        interacao("POST", 200)
+        interacao("rel_bloco_protocolo_cadastrar", "POST", 302),
+        interacao("rel_bloco_protocolo_cadastrar", "POST", 302),
+        interacao("rel_bloco_protocolo_cadastrar", "GET", 302),
+        interacao("rel_bloco_protocolo_cadastrar", "POST", 200),
+        interacao("grupo_unidade_alterar", "POST", 302),
+        interacao("grupo_unidade_alterar", "GET", 302),
+        interacao("grupo_unidade_alterar", "POST", 200)
     ]});
     let mut aceites = Contagem::new();
     let mut observacoes = Contagem::new();
@@ -392,6 +396,10 @@ fn observacao_sintetica_nao_certifica_aceite_e_filtra_post_302() {
     );
     assert!(aceites.is_empty());
     assert!(sem_classe.is_empty());
-    assert_eq!(observacoes.len(), 1);
-    assert_eq!(observacoes.values().next().unwrap().get("pen1"), Some(&2),);
+    assert_eq!(observacoes.len(), 2);
+    for ((op, _, classe), contagem) in &observacoes {
+        assert_eq!(classe, "302 observado, não certificado");
+        let esperado = if op == "grupo_unidade_alterar" { 1 } else { 2 };
+        assert_eq!(contagem.get("pen1"), Some(&esperado));
+    }
 }
