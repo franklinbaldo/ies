@@ -332,3 +332,6 @@ mod tests {
         assert_eq!(registros.len(), 1);
     }
 }
+
+#[path = "acervo/causal.rs"]
+mod causal;
