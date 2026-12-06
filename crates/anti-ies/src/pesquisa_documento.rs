@@ -67,13 +67,15 @@ pub fn responder(
 fn formulario_de_pesquisa(
     unidade: &str,
     termo: &str,
-    texto_numero_nome: (&str, &str, &str),
+    texto_numero_nome: (&str, &str, &str, &str),
     conteudo: &str,
     periodo: Option<iesei::pesquisa_processo::Criterios<'_>>,
     tipos: &[(String, String)],
     contato: (&str, &str),
 ) -> String {
-    let (q, numero_proprio, nome_na_arvore) = texto_numero_nome;
+    let (q, numero_proprio, nome_na_arvore, tipo_documental) = texto_numero_nome;
+    let gerados = if tipo_documental == "externos" { "" } else { " checked" };
+    let externos = if tipo_documental == "gerados" { "" } else { " checked" };
     let hash = "c".repeat(64);
     let (id_contato, rotulo) = (crate::escapar(contato.0), crate::escapar(contato.1));
     let interessado = if id_contato.is_empty() {
@@ -121,8 +123,8 @@ fn formulario_de_pesquisa(
         <button type="submit" name="sbmPesquisar" id="sbmPesquisar" value="Pesquisar">Pesquisar</button>
         <input type="radio" id="optProcessos" name="rdoPesquisarEm" value="P"{p}/>
         <input type="radio" id="optDocumentos" name="rdoPesquisarEm" value="D"{d}/>
-        <input type="checkbox" id="chkSinDocumentosGerados" name="chkSinDocumentosGerados" value="S" checked="checked"/>
-        <input type="checkbox" id="chkSinDocumentosRecebidos" name="chkSinDocumentosRecebidos" value="S" checked="checked"/>
+        <input type="checkbox" id="chkSinDocumentosGerados" name="chkSinDocumentosGerados" value="S"{gerados}/>
+        <input type="checkbox" id="chkSinDocumentosRecebidos" name="chkSinDocumentosRecebidos" value="S"{externos}/>
         <select multiple id="selOrgaoPesquisa" name="selOrgaoPesquisa[]">
         <option value="0" selected="selected">ORGAO</option></select>
         <input type="hidden" id="hdnIdUnidade" name="hdnIdUnidade" value=""/>
@@ -280,7 +282,7 @@ fn periodo_processual(
                 Ok(Some(html)) => Resposta::html(formulario_de_pesquisa(
                     unidade.as_str(),
                     "",
-                    ("", "", ""),
+                    ("", "", "", "ambos"),
                     &html,
                     Some(periodo),
                     &tipos,
@@ -292,7 +294,7 @@ fn periodo_processual(
         Ok(Coorte::Vazia) if deslocamento == 0 => Resposta::html(formulario_de_pesquisa(
             unidade.as_str(),
             "",
-            ("", "", ""),
+            ("", "", "", "ambos"),
             "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
             Some(periodo),
             &tipos,
@@ -329,7 +331,7 @@ pub fn responder_pesquisa(
             Resposta::html(formulario_de_pesquisa(
                 controle.unidade.as_str(),
                 "",
-                ("", "", ""),
+                ("", "", "", "ambos"),
                 "",
                 None,
                 &tipos,
