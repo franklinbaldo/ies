@@ -420,3 +420,6 @@ mod completude;
 
 #[path = "exportacao/pdf_seletivo.rs"]
 mod pdf_seletivo;
+
+#[path = "exportacao/go.rs"]
+pub(super) mod go;

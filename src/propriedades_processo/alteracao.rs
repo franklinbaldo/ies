@@ -1,6 +1,6 @@
 //! Alteração de um campo cadastral (#877).
 //! Confirmação experimental restrita à bancada sintética.
-use super::tela::{ALTERAR_CADASTRO, normalizar_quebras, pares_de_alteracao};
+use super::tela::{ALTERAR_CADASTRO, espacos, normalizar_quebras, pares_de_alteracao};
 use super::{ErroPropriedades, FonteDasPropriedades, PropriedadesLidas, ler_propriedades};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::EnderecoRecusado;
@@ -27,6 +27,7 @@ enum ErroAlterar {
     OrigemNaoAutorizada,
     Abertura(#[from] ErroProcessoObter),
     Propriedades(#[from] ErroPropriedades),
+    Interessado(#[from] crate::processo_criar_interessados::ErroInteressado),
     AlteracaoNaoOferecida,
     Tela(#[from] FalhaDaTela),
     CharsetNaoSuportado,
@@ -51,18 +52,19 @@ fn exigir_origem_sintetica(origem: &str) -> Result<(), ErroAlterar> {
 }
 
 #[derive(Clone, Copy)]
-enum Campo {
+enum Campo<'a> {
     Especificacao,
     Observacao,
     RetirarInteressado,
+    IncluirInteressado(&'a str),
 }
 
-impl Campo {
+impl Campo<'_> {
     fn anterior(self, cadastro: &PropriedadesLidas, pedida: &str) -> String {
         match self {
             Self::Especificacao => cadastro.especificacao.clone(),
             Self::Observacao => normalizar_quebras(&cadastro.observacoes),
-            Self::RetirarInteressado => cadastro
+            Self::RetirarInteressado | Self::IncluirInteressado(_) => cadastro
                 .interessados
                 .iter()
                 .find(|i| i.id == pedida)
@@ -73,6 +75,7 @@ impl Campo {
     fn necessaria(self, anterior: &str, pedida: &str) -> bool {
         match self {
             Self::RetirarInteressado => !anterior.is_empty(),
+            Self::IncluirInteressado(_) => anterior.is_empty(),
             Self::Especificacao | Self::Observacao => anterior != pedida,
         }
     }
@@ -82,6 +85,10 @@ impl Campo {
             Self::Especificacao => pedida.clone_into(&mut cadastro.especificacao),
             Self::Observacao => pedida.clone_into(&mut cadastro.observacoes),
             Self::RetirarInteressado => cadastro.interessados.retain(|i| i.id != pedida),
+            Self::IncluirInteressado(nome) => cadastro.interessados.push(super::Interessado {
+                id: pedida.to_owned(),
+                nome: espacos(nome),
+            }),
         }
     }
 }
@@ -91,18 +98,21 @@ fn preparar(
     tela: &TelaServida<'_>,
     nup: &str,
     id: &str,
-    campo: Campo,
+    campo: Campo<'_>,
     pedida: &str,
     unidade: Option<&str>,
 ) -> Result<(PropriedadesLidas, SubmissaoDerivada), ErroAlterar> {
     let antes = ler_propriedades(tela.html, nup, id, FonteDasPropriedades::Alterar)?;
     let pares = match campo {
-        Campo::Especificacao => pares_de_alteracao(tela.html, pedida, None, None)?,
+        Campo::Especificacao => pares_de_alteracao(tela.html, pedida, None, None, None)?,
         Campo::Observacao => {
-            pares_de_alteracao(tela.html, &antes.especificacao, Some(pedida), None)?
+            pares_de_alteracao(tela.html, &antes.especificacao, Some(pedida), None, None)?
         }
         Campo::RetirarInteressado => {
-            pares_de_alteracao(tela.html, &antes.especificacao, None, Some(pedida))?
+            pares_de_alteracao(tela.html, &antes.especificacao, None, Some(pedida), None)?
+        }
+        Campo::IncluirInteressado(nome) => {
+            pares_de_alteracao(tela.html, &antes.especificacao, None, None, Some((pedida, nome)))?
         }
     };
     let refs: Vec<_> = pares.iter().map(|(n, v)| (*n, v.as_str())).collect();
@@ -118,16 +128,58 @@ fn preparar(
 struct Previa {
     id: String,
     anterior: String,
+    pedida: String,
+    necessaria: bool,
     confirmado: bool,
     alterado: bool,
     reconciliado_por_leitura: bool,
     requisicoes: u8,
 }
 
+// Uma escrita, sem retry; sucesso somente após leitura independente.
+fn enviar_e_reler<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    numero: &NumeroProcesso,
+    unidade: Option<&str>,
+    indice: &IndiceLocal,
+    rede: &mut Contador<'_, V>,
+    submissao: SubmissaoDerivada,
+    (id, esperado): (&str, &PropriedadesLidas),
+) -> Result<bool, ErroAlterar> {
+    // O retorno do POST é intermediário; não seguir Location nem repetir.
+    let mut tentou = false;
+    let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
+        tentou = true;
+        rede.post(submissao, cookie)
+    });
+    let falha = match resposta {
+        Err(erro) if !tentou => return Err(ErroAlterar::Formulario(erro)),
+        Err(erro) => Some(erro),
+        Ok(_) => None,
+    };
+    let mut requisicao = leitura(numero, unidade, true);
+    requisicao.propriedades = true;
+    let relido = match obter_processo(sessao, &requisicao, indice, rede) {
+        Ok(relido) => relido,
+        Err(leitura) => {
+            return Err(ErroAlterar::NaoConfirmadoPorFalhaDeLeitura {
+                envio: falha,
+                leitura: Box::new(leitura),
+            });
+        }
+    };
+    if relido.arvore.processo.id != id
+        || !matches!(relido.propriedades, Propriedades::Lidas(lidas) if lidas.as_ref() == esperado)
+    {
+        return Err(ErroAlterar::NaoConfirmadoPorDivergencia(falha));
+    }
+    Ok(falha.is_some())
+}
+
 fn prever<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     numero: &NumeroProcesso,
-    alteracao: (Campo, &str),
+    alteracao: (Campo<'_>, &str),
     confirmar: bool,
     unidade: Option<&str>,
     indice: &IndiceLocal,
@@ -154,6 +206,31 @@ fn prever<V: EnvioDoProcesso>(
         html: &html,
         codificacao,
     };
+    // Conferir a identidade antes de consultar o autocomplete. A consulta passa
+    // pelo mesmo Contador das outras requisições; o contador da criação não é somado.
+    let resolvido = if matches!(campo, Campo::IncluirInteressado(_)) {
+        let _ = ler_propriedades(tela.html, numero.as_str(), &id, FonteDasPropriedades::Alterar)?;
+        let mut consultas = 0;
+        let mut contatos = crate::processo_criar_interessados::resolver(
+            &mut rede,
+            &instalacao,
+            &tela,
+            &acoes.cookie,
+            &[pedida.to_owned()],
+            &mut consultas,
+        )?;
+        Some(
+            contatos
+                .pop()
+                .ok_or(crate::processo_criar_interessados::ErroInteressado::NaoOferecido)?,
+        )
+    } else {
+        None
+    };
+    let (campo, pedida) = match &resolvido {
+        Some((id, nome)) => (Campo::IncluirInteressado(nome.as_str()), id.as_str()),
+        None => (campo, pedida),
+    };
     let (antes, submissao) = preparar(
         &instalacao,
         &tela,
@@ -175,43 +252,64 @@ fn prever<V: EnvioDoProcesso>(
     if confirmar && necessaria {
         let mut esperado = antes.clone();
         campo.atualizar(&mut esperado, pedida);
-        // O retorno do POST é intermediário; não seguir Location nem repetir.
-        let mut tentou = false;
-        let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
-            tentou = true;
-            rede.post(submissao, cookie)
-        });
-        let falha = match resposta {
-            Err(erro) if !tentou => return Err(ErroAlterar::Formulario(erro)),
-            Err(erro) => Some(erro),
-            Ok(_) => None,
-        };
-        let mut requisicao = leitura(numero, unidade, true);
-        requisicao.propriedades = true;
-        let relido = match obter_processo(sessao, &requisicao, indice, &mut rede) {
-            Ok(relido) => relido,
-            Err(leitura) => {
-                return Err(ErroAlterar::NaoConfirmadoPorFalhaDeLeitura {
-                    envio: falha,
-                    leitura: Box::new(leitura),
-                });
-            }
-        };
-        if relido.arvore.processo.id != id
-            || !matches!(relido.propriedades, Propriedades::Lidas(lidas) if *lidas == esperado)
-        {
-            return Err(ErroAlterar::NaoConfirmadoPorDivergencia(falha));
-        }
-        reconciliado_por_leitura = falha.is_some();
+        reconciliado_por_leitura = enviar_e_reler(
+            sessao,
+            numero,
+            unidade,
+            indice,
+            &mut rede,
+            submissao,
+            (&id, &esperado),
+        )?;
     }
     Ok(Previa {
         id,
         anterior,
+        pedida: pedida.to_owned(),
+        necessaria,
         confirmado: confirmar,
         alterado: confirmar && necessaria,
         reconciliado_por_leitura,
         requisicoes: rede.feitas(),
     })
+}
+
+fn imprimir_humano(nup: &str, rotulo: &str, campo: Campo<'_>, previa: &Previa) {
+    let necessaria = previa.necessaria;
+    let pedida = &previa.pedida;
+    if matches!(campo, Campo::RetirarInteressado) {
+        if previa.alterado {
+            println!("Processo {nup}: interessado retirado e relido.");
+        } else if necessaria {
+            println!("Prévia: retirar interessado {pedida:?}. Nenhuma escrita.");
+        } else {
+            println!("Interessado {pedida:?} ausente. Nenhuma escrita.");
+        }
+    } else if matches!(campo, Campo::IncluirInteressado(_)) {
+        if previa.alterado {
+            println!("Processo {nup}: interessado incluído e relido.");
+        } else if necessaria {
+            println!("Prévia: incluir interessado {pedida:?}. Nenhuma escrita.");
+        } else {
+            println!("Interessado {pedida:?} já presente. Nenhuma escrita.");
+        }
+    } else if previa.alterado {
+        println!("Processo {nup}: {rotulo} alterada e relida.");
+    } else if previa.confirmado {
+        println!("Processo {nup}: {rotulo} já igual, confirmada sem escrita.");
+    } else if necessaria {
+        println!(
+            "Prévia de alteração no processo {}: {:?} → {:?}. Nenhuma escrita.",
+            nup,
+            previa.anterior,
+            pedida
+        );
+    } else {
+        println!(
+            "Processo {}: {rotulo} já igual. Nenhuma escrita.",
+            nup
+        );
+    }
 }
 
 pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
@@ -222,6 +320,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 especificacao,
                 observacao,
                 retirar_interessado,
+                incluir_interessado,
                 confirmar,
             }),
         ..
@@ -230,27 +329,34 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         return None;
     };
     let (campo, pedida, chave_anterior, chave_pedida, rotulo) =
-        match (especificacao, observacao, retirar_interessado) {
-            (Some(texto), None, None) => (
+        match (especificacao, observacao, retirar_interessado, incluir_interessado) {
+            (Some(texto), None, None, None) => (
                 Campo::Especificacao,
                 texto.clone(),
                 "especificacao_anterior",
                 "especificacao_pedida",
                 "especificação",
             ),
-            (None, Some(texto), None) => (
+            (None, Some(texto), None, None) => (
                 Campo::Observacao,
                 normalizar_quebras(texto),
                 "observacao_anterior",
                 "observacao_pedida",
                 "observação",
             ),
-            (None, None, Some(id)) => (
+            (None, None, Some(id), None) => (
                 Campo::RetirarInteressado,
                 id.clone(),
                 "interessado_anterior",
                 "interessado_id",
                 "retirada de interessado",
+            ),
+            (None, None, None, Some(nome)) => (
+                Campo::IncluirInteressado(nome.as_str()),
+                nome.clone(),
+                "interessado_anterior",
+                "interessado_id",
+                "inclusão de interessado",
             ),
             _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
         };
@@ -267,7 +373,8 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 indice,
                 &mut EnvioHttps,
             )?;
-            let necessaria = campo.necessaria(&previa.anterior, &pedida);
+            let necessaria = previa.necessaria;
+            let pedida = &previa.pedida;
             if cli.json {
                 let mut valor = json!({
                     "numero": numero.as_str(),
@@ -283,30 +390,8 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 });
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
-            } else if matches!(campo, Campo::RetirarInteressado) {
-                if previa.alterado {
-                    println!("Processo {nup}: interessado retirado e relido.");
-                } else if necessaria {
-                    println!("Prévia: retirar interessado {pedida:?}. Nenhuma escrita.");
-                } else {
-                    println!("Interessado {pedida:?} ausente. Nenhuma escrita.");
-                }
-            } else if previa.alterado {
-                println!("Processo {nup}: {rotulo} alterada e relida.");
-            } else if previa.confirmado {
-                println!("Processo {nup}: {rotulo} já igual, confirmada sem escrita.");
-            } else if necessaria {
-                println!(
-                    "Prévia de alteração no processo {}: {:?} → {:?}. Nenhuma escrita.",
-                    numero.as_str(),
-                    previa.anterior,
-                    pedida
-                );
             } else {
-                println!(
-                    "Processo {}: {rotulo} já igual. Nenhuma escrita.",
-                    numero.as_str()
-                );
+                imprimir_humano(nup, rotulo, campo, &previa);
             }
             Ok(())
         },

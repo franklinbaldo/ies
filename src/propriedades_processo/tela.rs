@@ -97,7 +97,7 @@ fn opcoes(select: Tag<'_>) -> Vec<(String, bool, String)> {
     opcoes
 }
 
-fn espacos(texto: &str) -> String {
+pub(super) fn espacos(texto: &str) -> String {
     texto
         .replace('\u{a0}', " ")
         .split_whitespace()
@@ -294,6 +294,7 @@ pub(super) fn pares_de_alteracao(
     especificacao: &str,
     observacao: Option<&str>,
     retirar_interessado: Option<&str>,
+    incluir_interessado: Option<(&str, &str)>,
 ) -> Result<Vec<(&'static str, String)>, ErroPropriedades> {
     let dom = crate::tela_html::arvore(html);
     let formulario = match dom.com_id(FORMULARIO).collect::<Vec<_>>().as_slice() {
@@ -353,7 +354,7 @@ pub(super) fn pares_de_alteracao(
         // A projeção de consulta normaliza espaços; a derivação candidata
         // conserva o texto DOM. A semântica do JavaScript original ainda
         // precisa ser confrontada antes de habilitar a escrita.
-        let itens: Vec<_> = campos
+        let mut itens: Vec<_> = campos
             .unico(select)?
             .elementos("option")
             .map(|no| (no.atributo("value").unwrap_or_default(), no.texto()))
@@ -361,6 +362,12 @@ pub(super) fn pares_de_alteracao(
                 select != "selInteressadosProcedimento" || Some(*id) != retirar_interessado
             })
             .collect();
+        if select == "selInteressadosProcedimento"
+            && let Some((id, nome)) = incluir_interessado
+            && !itens.iter().any(|(existente, _)| *existente == id)
+        {
+            itens.push((id, nome.to_owned()));
+        }
         pares.push((
             oculto,
             valor_da_lupa(itens.iter().map(|(id, rotulo)| (*id, rotulo.as_str()))),

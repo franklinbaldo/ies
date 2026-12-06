@@ -458,9 +458,13 @@ fn comprovar(
     let persistido = persistido.map_err(ErroSalvarNoSei::ReleituraDoEditorFalhou)?;
     let persistido =
         Protocolo::ler(&persistido.html).map_err(ErroSalvarNoSei::ReleituraDoEditorFalhou)?;
-    if !releitura::confere(protocolo, &persistido, nova, editado) {
-        // O POST pode ter gravado outra versão/conteúdo; não sugerir retry.
-        return Ok(Resultado::Incerto);
+    match releitura::conferir(protocolo, &persistido, nova, editado) {
+        releitura::Conferencia::Inconclusiva => Ok(Resultado::Incerto),
+        releitura::Conferencia::PrincipalComprovada => {
+            Err(ErroSalvarNoSei::SecoesVizinhasNaoComprovadas {
+                versao_principal: nova,
+            })
+        }
+        releitura::Conferencia::Integral => Ok(Resultado::Confirmado(nova)),
     }
-    Ok(Resultado::Confirmado(nova))
 }
