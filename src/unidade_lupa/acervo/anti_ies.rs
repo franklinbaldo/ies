@@ -1,12 +1,13 @@
-//! Contraste da página projetada com os destinos do POST original da UnB.
+//! Contraste da lupa projetada com os POSTs originais de unidades.
 use crate::tela_html::HtmlServido;
 use crate::unidade_lupa::{PaginaDaLupa, conferir_filtros_de_lista_integral, ler_pagina};
 use iesei::banco_cassettes::{self, ControleResumido};
 use iesei::grupos_envio::{self, Escopo};
 use iesei::instalacao::Instalacao;
-use iesei::lupa_unidades::{self, Unidade};
+use iesei::lupa_unidades::{self, Forma, Unidade};
 use iesei::observacao::{TabelaObservada, UnidadeExibida};
 use rusqlite::Connection;
+use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 
@@ -34,10 +35,10 @@ fn pedir(
     resposta
 }
 
-pub(super) fn conferir_projecao(original: &PaginaDaLupa) {
+pub(super) fn conferir_projecao(forma: Forma, originais: &[PaginaDaLupa]) {
     let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
     let unidade = UnidadeExibida::nova("Unidade de teste").unwrap();
-    let cenario = "lupa-unb";
+    let cenario = "lupa-acervo";
     let escopo = Escopo {
         instalacao: &instalacao,
         cenario,
@@ -59,9 +60,9 @@ pub(super) fn conferir_projecao(original: &PaginaDaLupa) {
     .unwrap();
     grupos_envio::semear(&banco, escopo, &[]).unwrap();
     assert!(pedir(&banco, &instalacao, cenario, "GET", "").starts_with("HTTP/1.1 503 "));
-    let unidades: Vec<_> = original
-        .unidades
+    let unidades: Vec<_> = originais
         .iter()
+        .flat_map(|pagina| &pagina.unidades)
         .map(|u| Unidade {
             id: u.id.clone(),
             sigla: u.sigla.clone(),
@@ -69,10 +70,22 @@ pub(super) fn conferir_projecao(original: &PaginaDaLupa) {
             orgao: u.orgao.clone(),
         })
         .collect();
-    lupa_unidades::semear(&banco, escopo, &unidades).unwrap();
+    lupa_unidades::semear(&banco, escopo, forma, &unidades).unwrap();
     let alteracoes = banco.total_changes();
-    let corpo = "selOrgaoUnidade=&txtSiglaUnidade=&txtDescricaoUnidade=&hdnInfraPaginaAtual=0";
-    for (metodo, dados) in [("GET", ""), ("POST", corpo)] {
+    let corpo = |indice: usize| {
+        let mut corpo = format!(
+            "selOrgaoUnidade=&txtSiglaUnidade=&txtDescricaoUnidade=&hdnInfraPaginaAtual={indice}"
+        );
+        if originais.len() > 1 {
+            write!(
+                corpo,
+                "&selInfraPaginacaoSuperior={indice}&selInfraPaginacaoInferior={indice}"
+            )
+            .unwrap();
+        }
+        corpo
+    };
+    let comparar = |metodo, dados, original: &PaginaDaLupa| {
         let resposta = pedir(&banco, &instalacao, cenario, metodo, dados);
         assert!(resposta.starts_with("HTTP/1.1 200 "));
         let (_, pagina) = resposta.split_once("\r\n\r\n").unwrap();
@@ -83,8 +96,26 @@ pub(super) fn conferir_projecao(original: &PaginaDaLupa) {
         assert_eq!(projetada.pagina, original.pagina);
         assert_eq!(projetada.paginas, original.paginas);
         assert_eq!(projetada.unidades, original.unidades);
+    };
+    let primeira = originais.first().unwrap();
+    comparar("GET", "", primeira);
+    let inicial = corpo(0);
+    comparar("POST", &inicial, primeira);
+    if originais.len() > 1 {
+        let ultima = originais.last().unwrap();
+        let final_paginada = corpo(ultima.pagina);
+        comparar("POST", &final_paginada, ultima);
+        let divergente =
+            inicial.replace("selInfraPaginacaoInferior=0", "selInfraPaginacaoInferior=1");
+        assert!(
+            pedir(&banco, &instalacao, cenario, "POST", &divergente).starts_with("HTTP/1.1 400 ")
+        );
+        let inexistente = corpo(originais.len());
+        assert!(
+            pedir(&banco, &instalacao, cenario, "POST", &inexistente).starts_with("HTTP/1.1 400 ")
+        );
     }
-    let filtro = corpo.replace("txtSiglaUnidade=", "txtSiglaUnidade=CDE");
+    let filtro = inicial.replace("txtSiglaUnidade=", "txtSiglaUnidade=CDE");
     assert!(pedir(&banco, &instalacao, cenario, "POST", &filtro).starts_with("HTTP/1.1 400 "));
     assert_eq!(banco.total_changes(), alteracoes);
 }

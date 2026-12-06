@@ -1,11 +1,11 @@
 //! Rotas HTTP da simulação; um estado SQLite compartilhado entre capacidades.
 use crate::{
-    Resposta, controlar, documento_arvore, documento_cancelar,
-    documento_ciencia, documento_versoes, documentos, editor_documento, eh_controlador_sei,
-    nivel_de_detalhe, parametro_unico, pdf_externo, pesquisa_documento, prazo_processo,
-    processo_andamento, processo_anexacao, processo_atribuicao, processo_ciencia, processo_criacao,
-    processo_envio, processo_marcadores, processo_relacionar, processo_sobrestamento,
-    retorno_programado, validacao_acesso,
+    Resposta, controlar, documento_arvore, documento_cancelar, documento_ciencia,
+    documento_versoes, documentos, editor_documento, eh_controlador_sei, nivel_de_detalhe,
+    parametro_unico, pdf_externo, pesquisa_documento, prazo_processo, processo_andamento,
+    processo_anexacao, processo_atribuicao, processo_ciencia, processo_criacao, processo_envio,
+    processo_marcadores, processo_relacionar, processo_sobrestamento, retorno_programado,
+    validacao_acesso,
 };
 use iesei::acesso_sessao::{self, AcessoSessao};
 use iesei::instalacao::Instalacao;
@@ -34,11 +34,14 @@ pub(crate) fn responder(
             parametro_unico(alvo, "acao_origem"),
             Some("grupo_unidade_cadastrar" | "grupo_unidade_alterar")
         );
+    let ajax_contato =
+        parametro_unico(alvo, "acao_ajax") == Some("contato_auto_completar_pesquisa");
     let ajax_bloco = parametro_unico(alvo, "acao_ajax") == Some("unidade_auto_completar_outras");
     let ajax_interessado =
         parametro_unico(alvo, "acao_ajax") == Some("contato_auto_completar_contexto_RI1225");
     if eh_controlador_sei(alvo)
         || ajax_bloco
+        || ajax_contato
         || ajax_grupo
         || ajax_interessado
         || parametro_unico(alvo, "acao_ajax") == Some("texto_padrao_auto_completar")
@@ -60,6 +63,11 @@ pub(crate) fn responder(
     let Ok(corpo) = std::str::from_utf8(corpo) else {
         return Resposta::nova(crate::Estado::RequisicaoInvalida);
     };
+    if ajax_contato {
+        return pesquisa_documento::contato::autocompletar(
+            metodo, alvo, corpo, banco, instalacao, cenario,
+        );
+    }
     match parametro_unico(alvo, "acao") {
         Some("usuario_validar_acesso") if eh_controlador_sei(alvo) => {
             validacao_acesso::responder(metodo, alvo, corpo, banco, instalacao, cenario)
@@ -107,6 +115,7 @@ pub(crate) fn responder(
             | "grupo_unidade_cadastrar"
             | "grupo_unidade_consultar"
             | "grupo_unidade_alterar"
+            | "grupo_unidade_excluir"
             | crate::lupa_unidades::ACAO,
         ) if eh_controlador_sei(alvo) => {
             crate::grupo_envio::responder(metodo, alvo, corpo, banco, instalacao, cenario)
@@ -189,6 +198,9 @@ pub(crate) fn responder(
             crate::bloco_disponibilizar_sintetico::responder(
                 metodo, alvo, corpo, banco, instalacao, cenario,
             )
+        }
+        Some(crate::blocos::concluir::ACAO) if eh_controlador_sei(alvo) => {
+            crate::blocos::concluir::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some(crate::blocos::devolver::ACAO) if eh_controlador_sei(alvo) => {
             crate::blocos::devolver::responder(metodo, alvo, corpo, banco, instalacao, cenario)

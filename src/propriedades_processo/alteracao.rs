@@ -111,9 +111,13 @@ fn preparar(
         Campo::RetirarInteressado => {
             pares_de_alteracao(tela.html, &antes.especificacao, None, Some(pedida), None)?
         }
-        Campo::IncluirInteressado(nome) => {
-            pares_de_alteracao(tela.html, &antes.especificacao, None, None, Some((pedida, nome)))?
-        }
+        Campo::IncluirInteressado(nome) => pares_de_alteracao(
+            tela.html,
+            &antes.especificacao,
+            None,
+            None,
+            Some((pedida, nome)),
+        )?,
     };
     let refs: Vec<_> = pares.iter().map(|(n, v)| (*n, v.as_str())).collect();
     let submissao = derivar_submissao(&ALTERAR_CADASTRO, instalacao, tela, unidade, &refs)?;
@@ -209,7 +213,12 @@ fn prever<V: EnvioDoProcesso>(
     // Conferir a identidade antes de consultar o autocomplete. A consulta passa
     // pelo mesmo Contador das outras requisições; o contador da criação não é somado.
     let resolvido = if matches!(campo, Campo::IncluirInteressado(_)) {
-        let _ = ler_propriedades(tela.html, numero.as_str(), &id, FonteDasPropriedades::Alterar)?;
+        let _ = ler_propriedades(
+            tela.html,
+            numero.as_str(),
+            &id,
+            FonteDasPropriedades::Alterar,
+        )?;
         let mut consultas = 0;
         let mut contatos = crate::processo_criar_interessados::resolver(
             &mut rede,
@@ -300,15 +309,10 @@ fn imprimir_humano(nup: &str, rotulo: &str, campo: Campo<'_>, previa: &Previa) {
     } else if necessaria {
         println!(
             "Prévia de alteração no processo {}: {:?} → {:?}. Nenhuma escrita.",
-            nup,
-            previa.anterior,
-            pedida
+            nup, previa.anterior, pedida
         );
     } else {
-        println!(
-            "Processo {}: {rotulo} já igual. Nenhuma escrita.",
-            nup
-        );
+        println!("Processo {}: {rotulo} já igual. Nenhuma escrita.", nup);
     }
 }
 
@@ -328,38 +332,42 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
-    let (campo, pedida, chave_anterior, chave_pedida, rotulo) =
-        match (especificacao, observacao, retirar_interessado, incluir_interessado) {
-            (Some(texto), None, None, None) => (
-                Campo::Especificacao,
-                texto.clone(),
-                "especificacao_anterior",
-                "especificacao_pedida",
-                "especificação",
-            ),
-            (None, Some(texto), None, None) => (
-                Campo::Observacao,
-                normalizar_quebras(texto),
-                "observacao_anterior",
-                "observacao_pedida",
-                "observação",
-            ),
-            (None, None, Some(id), None) => (
-                Campo::RetirarInteressado,
-                id.clone(),
-                "interessado_anterior",
-                "interessado_id",
-                "retirada de interessado",
-            ),
-            (None, None, None, Some(nome)) => (
-                Campo::IncluirInteressado(nome.as_str()),
-                nome.clone(),
-                "interessado_anterior",
-                "interessado_id",
-                "inclusão de interessado",
-            ),
-            _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
-        };
+    let (campo, pedida, chave_anterior, chave_pedida, rotulo) = match (
+        especificacao,
+        observacao,
+        retirar_interessado,
+        incluir_interessado,
+    ) {
+        (Some(texto), None, None, None) => (
+            Campo::Especificacao,
+            texto.clone(),
+            "especificacao_anterior",
+            "especificacao_pedida",
+            "especificação",
+        ),
+        (None, Some(texto), None, None) => (
+            Campo::Observacao,
+            normalizar_quebras(texto),
+            "observacao_anterior",
+            "observacao_pedida",
+            "observação",
+        ),
+        (None, None, Some(id), None) => (
+            Campo::RetirarInteressado,
+            id.clone(),
+            "interessado_anterior",
+            "interessado_id",
+            "retirada de interessado",
+        ),
+        (None, None, None, Some(nome)) => (
+            Campo::IncluirInteressado(nome.as_str()),
+            nome.clone(),
+            "interessado_anterior",
+            "interessado_id",
+            "inclusão de interessado",
+        ),
+        _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
+    };
     let nup = numero.as_str();
     Some(crate::processo_concluir_cli::com_sessao(
         cli,

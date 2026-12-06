@@ -58,10 +58,14 @@ pub(crate) enum EstadoDoProcesso {
     BlocoDisponibilizado,
     /// Retirada de bloco recebido no cenário sintético.
     BlocoDevolvido,
+    /// Transição de Gerado para Concluído na bancada sintética.
+    BlocoConcluido,
     /// Cadastro de grupo de envio na unidade, conferido pela releitura.
     GrupoEnvioCriadoNaUnidade,
     /// Alteração de grupo de envio, ainda sem confirmação nesta fatia WIP.
     GrupoEnvioAlteradoNaUnidade,
+    /// Exclusão sintética confirmada por ausência em catálogo integral.
+    GrupoEnvioExcluidoNaUnidade,
     /// Sobrestar ou remover o sobrestamento de um processo.
     Sobrestamento,
     /// Atribuição de um processo a usuário da unidade, ou sua remoção.

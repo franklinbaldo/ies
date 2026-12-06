@@ -14,6 +14,7 @@ use crate::transporte::{self, FalhaTransporte};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Bloco, BlocoAcao, Cli};
 use serde_json::{Value, json};
+mod concluir;
 pub(crate) mod criar;
 mod destinos;
 mod devolver;
@@ -250,6 +251,9 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
         }
         (None, Some(BlocoAcao::Devolver { bloco, confirmar })) => {
             devolver::executar(cli, bloco, *confirmar)
+        }
+        (None, Some(BlocoAcao::Concluir { bloco, confirmar })) => {
+            concluir::executar(cli, bloco, *confirmar)
         }
         (None, Some(BlocoAcao::Listar { tipo, pagina })) => {
             executar_leitura(cli, *tipo, None, *pagina)

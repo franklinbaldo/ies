@@ -1,6 +1,12 @@
 //! Projeção da lista integral de destinos, separada do autocomplete.
 use crate::grupos_envio::Escopo;
-use rusqlite::{Connection, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Forma {
+    UnB,
+    Go,
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Unidade {
@@ -10,6 +16,11 @@ pub struct Unidade {
     pub orgao: String,
 }
 
+pub struct Lista {
+    pub forma: Forma,
+    pub unidades: Vec<Unidade>,
+}
+
 /// Registra uma lista observada, inclusive quando vazia.
 ///
 /// # Errors
@@ -17,13 +28,14 @@ pub struct Unidade {
 pub fn semear(
     banco: &Connection,
     escopo: Escopo<'_>,
+    forma: Forma,
     unidades: &[Unidade],
 ) -> rusqlite::Result<()> {
     let origem = escopo.instalacao.url_base();
     let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
     tx.execute(
-        "INSERT INTO sim_lupa_unidade_lista VALUES (?1, ?2, ?3)",
-        params![origem, escopo.cenario, escopo.unidade],
+        "INSERT INTO sim_lupa_unidade_lista VALUES (?1, ?2, ?3, ?4)",
+        params![origem, escopo.cenario, escopo.unidade, forma == Forma::Go],
     )?;
     for (posicao, unidade) in unidades.iter().enumerate() {
         let posicao = i64::try_from(posicao)
@@ -45,28 +57,30 @@ pub fn semear(
     tx.commit()
 }
 
-/// Indica se o cenário registra uma lista integral.
+/// Lê a forma da lista. Uma lista ausente retorna `None`.
 ///
 /// # Errors
 /// Propaga erros SQLite.
-pub fn publicada(banco: &Connection, escopo: Escopo<'_>) -> rusqlite::Result<bool> {
-    banco.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sim_lupa_unidade_lista
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3)",
-        params![escopo.instalacao.url_base(), escopo.cenario, escopo.unidade],
-        |linha| linha.get(0),
-    )
+pub fn forma(banco: &Connection, escopo: Escopo<'_>) -> rusqlite::Result<Option<Forma>> {
+    banco
+        .query_row(
+            "SELECT paginada FROM sim_lupa_unidade_lista
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3",
+            params![escopo.instalacao.url_base(), escopo.cenario, escopo.unidade],
+            |linha| Ok(if linha.get(0)? { Forma::Go } else { Forma::UnB }),
+        )
+        .optional()
 }
 
 /// Lê as unidades na ordem observada. Uma lista ausente retorna `None`.
 ///
 /// # Errors
 /// Propaga erros SQLite.
-pub fn listar(banco: &Connection, escopo: Escopo<'_>) -> rusqlite::Result<Option<Vec<Unidade>>> {
-    if !publicada(banco, escopo)? {
+pub fn listar(banco: &Connection, escopo: Escopo<'_>) -> rusqlite::Result<Option<Lista>> {
+    let Some(forma) = forma(banco, escopo)? else {
         return Ok(None);
-    }
-    banco
+    };
+    let unidades = banco
         .prepare(
             "SELECT id, sigla, descricao, orgao FROM sim_lupa_unidade
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 ORDER BY posicao",
@@ -82,6 +96,6 @@ pub fn listar(banco: &Connection, escopo: Escopo<'_>) -> rusqlite::Result<Option
                 })
             },
         )?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map(Some)
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(Some(Lista { forma, unidades }))
 }

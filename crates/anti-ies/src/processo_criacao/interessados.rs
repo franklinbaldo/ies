@@ -51,8 +51,13 @@ pub(crate) fn autocompletar(
     let mut xml = String::from("<itens>");
     for (id, nome) in CATALOGO {
         if normalizar(nome).contains(&termo) {
-            write!(xml, "<item id='{}' descricao='{}'/>", escapar(id), escapar(nome))
-                .expect("String");
+            write!(
+                xml,
+                "<item id='{}' descricao='{}'/>",
+                escapar(id),
+                escapar(nome)
+            )
+            .expect("String");
         }
     }
     xml.push_str("</itens>");

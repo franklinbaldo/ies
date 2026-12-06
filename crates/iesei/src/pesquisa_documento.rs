@@ -22,14 +22,19 @@ pub enum ErroPesquisaDocumento {
 pub struct Criterios<'a> {
     pub termo: &'a str,
     pub q: &'a str,
+    pub numero_proprio: &'a str,
 }
 
 fn valido(cenario: &str, criterios: Criterios<'_>) -> bool {
-    let Criterios { termo, q } = criterios;
-    if cenario.is_empty() || (termo.is_empty() && q.is_empty()) {
+    let Criterios {
+        termo,
+        q,
+        numero_proprio,
+    } = criterios;
+    if cenario.is_empty() || (termo.is_empty() && q.is_empty() && numero_proprio.is_empty()) {
         return false;
     }
-    [termo, q].into_iter().all(|filtro| {
+    [termo, q, numero_proprio].into_iter().all(|filtro| {
         (filtro.is_empty() || !filtro.trim().is_empty()) && !filtro.chars().any(char::is_control)
     })
 }
@@ -45,15 +50,26 @@ pub fn registrar_sem_resultado(
     unidade: &UnidadeExibida,
     criterios: Criterios<'_>,
 ) -> Result<(), ErroPesquisaDocumento> {
-    let Criterios { termo, q } = criterios;
+    let Criterios {
+        termo,
+        q,
+        numero_proprio,
+    } = criterios;
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
     banco.execute(
         "INSERT INTO pesquisa_documento_sem_resultado
-         (origem, cenario, unidade, termo, q) VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT(origem, cenario, unidade, termo, q) DO NOTHING",
-        params![instalacao.url_base(), cenario, unidade.as_str(), termo, q],
+         (origem, cenario, unidade, termo, q, numero_proprio) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(origem, cenario, unidade, termo, q, numero_proprio) DO NOTHING",
+        params![
+            instalacao.url_base(),
+            cenario,
+            unidade.as_str(),
+            termo,
+            q,
+            numero_proprio
+        ],
     )?;
     Ok(())
 }
@@ -69,16 +85,20 @@ pub fn consultar(
     unidade: &UnidadeExibida,
     criterios: Criterios<'_>,
 ) -> Result<Option<Resultado>, ErroPesquisaDocumento> {
-    let Criterios { termo, q } = criterios;
+    let Criterios {
+        termo,
+        q,
+        numero_proprio,
+    } = criterios;
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
     let (negativo, positivo): (bool, bool) = banco.query_row(
         "SELECT EXISTS(SELECT 1 FROM pesquisa_documento_sem_resultado
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5),
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6),
          EXISTS(SELECT 1 FROM pesquisa_documento_pagina
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5)",
-        params![instalacao.url_base(), cenario, unidade.as_str(), termo, q],
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6)",
+        params![instalacao.url_base(), cenario, unidade.as_str(), termo, q, numero_proprio],
         |linha| Ok((linha.get(0)?, linha.get(1)?)),
     )?;
     if negativo && positivo {
@@ -110,6 +130,7 @@ mod tests {
                         Criterios {
                             termo: "termo",
                             q: "",
+                            numero_proprio: "",
                         },
                     )
                     .unwrap();
@@ -126,6 +147,7 @@ mod tests {
                     Criterios {
                         termo: "termo",
                         q: "",
+                        numero_proprio: "",
                     },
                     &PaginaObservada {
                         pagina: numero,
@@ -147,7 +169,8 @@ mod tests {
                         &unidade,
                         Criterios {
                             termo: "termo",
-                            q: ""
+                            q: "",
+                            numero_proprio: "",
                         }
                     ),
                     Err(ErroPesquisaDocumento::CoorteContraditoria)
@@ -158,10 +181,31 @@ mod tests {
                     (&origem, "cenario", &outra_unidade, "termo"),
                     (&origem, "cenario", &unidade, "outro"),
                 ] {
-                    registrar_sem_resultado(&banco, o, c, u, Criterios { termo: t, q: "" })
-                        .unwrap();
+                    registrar_sem_resultado(
+                        &banco,
+                        o,
+                        c,
+                        u,
+                        Criterios {
+                            termo: t,
+                            q: "",
+                            numero_proprio: "",
+                        },
+                    )
+                    .unwrap();
                     assert_eq!(
-                        consultar(&banco, o, c, u, Criterios { termo: t, q: "" }).unwrap(),
+                        consultar(
+                            &banco,
+                            o,
+                            c,
+                            u,
+                            Criterios {
+                                termo: t,
+                                q: "",
+                                numero_proprio: ""
+                            }
+                        )
+                        .unwrap(),
                         Some(Resultado::SemResultado)
                     );
                 }
@@ -183,7 +227,8 @@ mod tests {
                 &unidade,
                 Criterios {
                     termo: "sem",
-                    q: ""
+                    q: "",
+                    numero_proprio: "",
                 }
             )
             .unwrap()
@@ -197,6 +242,7 @@ mod tests {
             Criterios {
                 termo: "sem",
                 q: "",
+                numero_proprio: "",
             },
         )
         .unwrap();
@@ -208,6 +254,7 @@ mod tests {
             Criterios {
                 termo: "sem",
                 q: "",
+                numero_proprio: "",
             },
         )
         .unwrap();
@@ -219,7 +266,8 @@ mod tests {
                 &unidade,
                 Criterios {
                     termo: "sem",
-                    q: ""
+                    q: "",
+                    numero_proprio: "",
                 }
             )
             .unwrap(),
@@ -233,7 +281,8 @@ mod tests {
                 &unidade,
                 Criterios {
                     termo: "outro",
-                    q: ""
+                    q: "",
+                    numero_proprio: "",
                 }
             )
             .unwrap()
@@ -247,7 +296,8 @@ mod tests {
                 &UnidadeExibida::nova("OUTRA").unwrap(),
                 Criterios {
                     termo: "sem",
-                    q: ""
+                    q: "",
+                    numero_proprio: "",
                 }
             )
             .unwrap()
@@ -315,7 +365,11 @@ pub fn registrar_pagina(
     criterios: Criterios<'_>,
     pagina: &PaginaObservada,
 ) -> Result<(), ErroPesquisaDocumento> {
-    let Criterios { termo, q } = criterios;
+    let Criterios {
+        termo,
+        q,
+        numero_proprio,
+    } = criterios;
     if !valido(cenario, criterios) || !validar_pagina(pagina) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
@@ -327,9 +381,9 @@ pub fn registrar_pagina(
     let tx = banco.transaction()?;
     tx.execute(
         "INSERT INTO pesquisa_documento_pagina
-         (origem, cenario, unidade, termo, pagina, inicio, fim, total, q)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-         ON CONFLICT(origem, cenario, unidade, termo, q, pagina)
+         (origem, cenario, unidade, termo, pagina, inicio, fim, total, q, numero_proprio)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+         ON CONFLICT(origem, cenario, unidade, termo, q, numero_proprio, pagina)
          DO UPDATE SET inicio=excluded.inicio, fim=excluded.fim, total=excluded.total",
         params![
             origem,
@@ -340,20 +394,21 @@ pub fn registrar_pagina(
             inicio,
             fim,
             total,
-            q
+            q,
+            numero_proprio
         ],
     )?;
     tx.execute(
         "DELETE FROM pesquisa_documento_pagina_linha
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6",
-        params![origem, cenario, unidade.as_str(), termo, numero, q],
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7",
+        params![origem, cenario, unidade.as_str(), termo, numero, q, numero_proprio],
     )?;
     for (indice, linha) in pagina.linhas.iter().enumerate() {
         tx.execute(
             "INSERT INTO pesquisa_documento_pagina_linha
              (origem, cenario, unidade, termo, pagina, posicao,
-              id_documento, rotulo, unidade_linha, inclusao, id_anexo, q)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+              id_documento, rotulo, unidade_linha, inclusao, id_anexo, q, numero_proprio)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 origem,
                 cenario,
@@ -367,6 +422,7 @@ pub fn registrar_pagina(
                 linha.inclusao,
                 linha.id_anexo,
                 q,
+                numero_proprio,
             ],
         )?;
     }
@@ -386,7 +442,11 @@ pub fn consultar_pagina(
     criterios: Criterios<'_>,
     numero: u32,
 ) -> Result<Option<PaginaObservada>, ErroPesquisaDocumento> {
-    let Criterios { termo, q } = criterios;
+    let Criterios {
+        termo,
+        q,
+        numero_proprio,
+    } = criterios;
     if !valido(cenario, criterios) || numero == 0 {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
@@ -394,14 +454,15 @@ pub fn consultar_pagina(
     let dados: Option<(i64, i64, i64)> = banco
         .query_row(
             "SELECT inicio, fim, total FROM pesquisa_documento_pagina
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6",
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7",
             params![
                 origem,
                 cenario,
                 unidade.as_str(),
                 termo,
                 i64::from(numero),
-                q
+                q,
+            numero_proprio
             ],
             |linha| Ok((linha.get(0)?, linha.get(1)?, linha.get(2)?)),
         )
@@ -412,7 +473,7 @@ pub fn consultar_pagina(
     let mut consulta = banco.prepare(
         "SELECT id_documento, rotulo, unidade_linha, inclusao, id_anexo
          FROM pesquisa_documento_pagina_linha
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7
          ORDER BY posicao",
     )?;
     let registros = consulta.query_map(
@@ -422,7 +483,8 @@ pub fn consultar_pagina(
             unidade.as_str(),
             termo,
             i64::from(numero),
-            q
+            q,
+            numero_proprio
         ],
         |r| {
             Ok(LinhaPaginada {
@@ -462,7 +524,11 @@ pub fn consultar_por_inicio(
     criterios: Criterios<'_>,
     deslocamento: u64,
 ) -> Result<Option<PaginaObservada>, ErroPesquisaDocumento> {
-    let Criterios { termo, q } = criterios;
+    let Criterios {
+        termo,
+        q,
+        numero_proprio,
+    } = criterios;
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
@@ -474,14 +540,15 @@ pub fn consultar_por_inicio(
     let numero: Option<i64> = banco
         .query_row(
             "SELECT pagina FROM pesquisa_documento_pagina
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND inicio=?5 AND q=?6",
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND inicio=?5 AND q=?6 AND numero_proprio=?7",
             params![
                 instalacao.url_base(),
                 cenario,
                 unidade.as_str(),
                 termo,
                 inicio,
-                q
+                q,
+            numero_proprio
             ],
             |r| r.get(0),
         )

@@ -6,12 +6,15 @@ description: Cruzamento dos comandos declarados, código executável, evidência
 
 # Matriz de derivação da CLI — implementar antes de ampliar
 
-**Base:** inventário histórico de 04/11/2026 (`52be0e1`), com revisão
-parcial em 06/12/2026 (`9fa47f01`). As linhas revistas cobrem criação
-e exportação de processos, editor de documentos, lupa e índice local. Fontes: [superfície Clap e despacho](../src/main.rs),
-[contrato público](../contracts/cli.md), [matriz de evidências](../contracts/evidencias/README.md),
-[política de acesso](interfaces/acesso-por-instalacao.md) e
-[roadmap #56](https://github.com/franklinbaldo/ies/issues/56).
+Esta matriz parte do inventário de 2026-11-04 (`52be0e1`). A revisão
+de 2026-12-06 cobre a lupa, a exportação integral de PDF, a criação de
+processos, o editor e o estado de marcadores. As outras linhas registram
+o escopo e os resultados das auditorias anteriores.
+
+[Despacho da CLI](../src/main.rs) · [Contrato público](../contracts/cli.md) ·
+[Matriz de evidências](../contracts/evidencias/README.md) ·
+[Política de acesso](interfaces/acesso-por-instalacao.md) ·
+[Roadmap #56](https://github.com/franklinbaldo/ies/issues/56)
 
 ## Regra de priorização
 
@@ -23,31 +26,41 @@ atual, a lacuna eliminada e o ensaio que a demonstra. Mudanças fundamentais
 de sintaxe exigem proposta antes/depois e decisão do proprietário; esta matriz
 não altera o contrato público nem impede correções de segurança necessárias.
 
-**Estados distintos:**
-- **STUB**: caminho reconhecido, mas cai em `nao_implementado` ou recusa
-  expressamente a operação remota pedida.
-- **PARCIAL LOCAL**: opera arquivos/capturas privadas ou prévias, sem
-  execução remota da capacidade de domínio.
-- **PARCIAL WEB**: há transporte Web limitado no código, mas sem atender
-  todo o contrato. Não é sinônimo de validação live.
-- **LOCAL**: operação local de infraestrutura realmente implementada;
-  não é uma capacidade SEI Web autenticada.
-- **PENDENTE PR**: proposta fora da `main`; **não** computar como entregue.
+### Estado do código
 
-## Fatias WIP de escrita do processo
+- **INTEGRADO** indica que a `main` executa o fluxo descrito na linha.
+- **PARCIAL WEB** indica que o código executa parte do contrato Web.
+- **LOCAL** indica uma operação de infraestrutura local.
+- **PARCIAL LOCAL** indica que o código atende apenas à parte local do contrato.
+- **STUB** indica que o despacho reconhece o comando e recusa a operação.
+- **PENDENTE PR** indica que a mudança aguarda integração.
 
-As notas de handoff das fatias em andamento (#247, #257, #258, #259, #269)
-estão na [matriz das fatias WIP](matriz-derivacao-cli-handoffs.md).
+### Evidência de comportamento
+
+Registre o resultado por cenário e instalação. Um teste de ponta a ponta no
+anti-IES verifica o comportamento da CLI na bancada. O replay verifica o
+código contra respostas gravadas. Uma sessão manual de treinamento registra
+o comportamento do SEI. Um ensaio da CLI em treinamento verifica o caminho
+completo contra aquela instalação. Cada resultado cobre apenas o cenário
+executado. Use `NOT_RUN` para ensaios pendentes.
+
+## Histórico das fatias de escrita do processo
+
+As [notas de handoff](matriz-derivacao-cli-handoffs.md) registram o estado
+das fatias na época de cada entrega.
 
 ## Capacidades por comando
 
-| Comando existente | Estado na main | Já demonstra | Falta implementar, sem novo comando/flag | Referência |
+| Comando existente | Estado na main | Comportamento | Evidência e pendências | Referência |
 | --- | --- | --- | --- | --- |
 | Processos | Veja a [matriz de processo](matriz-derivacao-cli-processo.md) | | | |
 | `ies documento DOC`, `salvar`, `buscar`, `assinar` | ver a [matriz de documento](matriz-derivacao-cli-documento.md) | | | |
-| `ies unidade listar-processos`, `colunas`, `recebidos`, `gerados`, `atual` | ver a [matriz da unidade](matriz-derivacao-cli-unidade.md) | | | |
-| `ies unidade listar [--atualizar]` | **INTEGRADO** (#244) | Leitura completa da lupa (4 GET + 1 POST/página), snapshot transacional SQLite, consulta guardada sem rede | Replay histórico UnB e GO no [CI de #959](https://github.com/franklinbaldo/ies/actions/runs/47645844369/job/146070467856). Ensaio de 06/11: snapshot de 14 unidades na UnB e 13.671 em GO. Falta reproduzir o ciclo inteiro no anti-IES | [contrato](../contracts/cli/unidade-listar.md), [decisão](decisoes/unidade-listar.md) |
-| `ies unidade pesquisar TERMO` | **INTEGRADO** (#244) | Pesquisa offline sem acento, sigla exata primeiro; coleta inicial pela lupa quando falta snapshot | [Ensaio de 06/11](validacao-live/2026-11-05-unidades-falhas-contadas.md): pesquisa após atualização com zero HTTP na UnB e em GO | [contrato](../contracts/cli/unidade-pesquisar.md), [decisão](decisoes/unidade-pesquisar.md) |
+| Caixa, sessão e retornos da unidade | Veja a [matriz da unidade](matriz-derivacao-cli-unidade.md) | | | |
+| Blocos internos, de assinatura e de reunião | Veja a [matriz de blocos](matriz-derivacao-cli-bloco.md) | | | |
+| `ies unidade listar [--atualizar]` | **INTEGRADO** (#244, #974, #981) | A CLI lê a lupa (4 GET + 1 POST por página) e grava um snapshot transacional por instalação e unidade ativa no SQLite. | Contra o anti-IES, a CLI gravou o snapshot de uma página da UnB e o de duas páginas no cenário de GO (51 unidades sintéticas). O replay leu as 274 páginas de GO e conferiu a primeira e a última páginas projetadas. Em treinamento, a CLI listou 14 unidades na UnB e 13.671 em GO. | [contrato](../contracts/cli/unidade-listar.md) · [E2E UnB](https://github.com/franklinbaldo/ies/pull/974) · [E2E GO](https://github.com/franklinbaldo/ies/pull/981) · [replay](https://github.com/franklinbaldo/ies/actions/runs/47675554681) · [treinamento](validacao-live/2026-11-05-unidades-falhas-contadas.md) |
+| `ies unidade pesquisar TERMO` | **INTEGRADO** (#244, #974, #981) | A CLI pesquisa sem acento e prioriza a sigla exata. Se falta snapshot, consulta a lupa. Use o resultado para localizar siglas. O envio consulta os destinos publicados no próprio formulário de tramitação. | Pesquisa após atualização com zero HTTP no anti-IES (UnB e GO) e em treinamento (UnB e GO). O teste de GO encontrou a unidade da segunda página. | [contrato](../contracts/cli/unidade-pesquisar.md) · [E2E UnB](https://github.com/franklinbaldo/ies/pull/974) · [E2E GO](https://github.com/franklinbaldo/ies/pull/981) · [treinamento](validacao-live/2026-11-05-unidades-falhas-contadas.md) |
+| `ies marcador desativar\|reativar --id ID [--confirmar]` | **INTEGRADO**, bancada sintética (#969) | Prévia, um POST de transição e releitura independente da lista na bancada. | A PR passou no CI Rust com o teste da bancada. Equivalência com a ação do SEI e ensaio em treinamento: `NOT_RUN`. | [contrato](../contracts/cli/marcador-estado.md) · [PR #969](https://github.com/franklinbaldo/ies/pull/969) |
+| `ies grupo-envio excluir ID [--confirmar-previa ARQUIVO]` | **INTEGRADO**, bancada sintética (#966) | A CLI confere a prévia contra o estado do grupo, envia um único POST de exclusão e relê a lista da unidade para verificar o resultado. | O CI Rust passou com os testes de exclusão, prévia obsoleta e retorno incerto sem repetição. Equivalência com o POST do SEI e ensaio em treinamento: `NOT_RUN`. | [PR #966](https://github.com/franklinbaldo/ies/pull/966) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47674733708) |
 | `ies indice caminho` | **LOCAL** | Descobre o arquivo SQLite sem abrir banco ou enviar pedidos Web | Testes sintéticos no CI | [contrato](../contracts/cli/indice-caminho.md), [decisão](decisoes/indice-caminho.md) |
 | `ies status` | **LOCAL**, diagnóstico Web limitado | Metadados/validação local de arquivos; GET opt-in do Controle | Não é login, certificação da sessão remota ou teste de permissões; evitar expandir flags antes das capacidades | [código](../src/status_cli.rs) |
 | `ies setup` | **LOCAL** | Registra caminhos privados sem copiar credenciais | Não automatiza login, renovação ou troca de unidade; ampliar apenas se indispensável às operações já declaradas | [código](../src/configuracao.rs) |
@@ -57,17 +70,15 @@ estão na [matriz das fatias WIP](matriz-derivacao-cli-handoffs.md).
 
 ## Próximas provas
 
-1. **Criação de processo e lupa.** Reexecute os replays existentes. Para a
-   criação, capture em uma instalação de treinamento o POST, a identidade
-   criada e a releitura. Para a lupa, reproduza no anti-IES a sequência UnB capturada e
-   teste a CLI atualizando o snapshot e depois pesquisando sem HTTP.
-2. **Editor.** Use uma cassette por tipo de editor quando disponível. Comece
-   por um documento sem assinatura e verifique versão e HTML após salvar.
-   Registre a edição de documento assinado como cenário distinto.
-3. **Exportação nativa.** Na UnB de treinamento, escolha um processo de teste
-   com dois documentos conhecidos. Grave a oferta na árvore, o formulário,
-   o POST integral, a resposta e o download. Confira os dois documentos no
-   PDF. Depois, grave um ZIP seletivo e confira seu inventário.
+- **Criação de processo.** Em treinamento, grave um POST de criação, a
+  identidade retornada e a releitura do mesmo processo.
+- **Editor.** Em Goiás, capture o HTML das seções antes da edição e
+  confronte os valores com o POST e a releitura. Depois execute a CLI
+  contra o SEI de treinamento. Cubra a edição de documento assinado em
+  um cenário próprio.
+- **PDF integral.** Execute a CLI no SEI de Goiás e confira os
+  documentos no PDF baixado. Em outro cenário, grave um ZIP seletivo
+  e confira seu inventário.
 
 O [ciclo de cassettes](anti-ies/ciclo-cassettes.md) orienta a validação
 do IES e do anti-IES a partir da mesma observação.
@@ -100,7 +111,7 @@ históricas do Todos não correspondem a 129 comandos IES.
 sessão Web autenticada -> Controle/índice -> árvore, listas e pesquisa
           |                      |                 |
           |                      |                 +-> documento atual/versões (#60/#88)
-          |                      |                         +-> salvar editor (#89, observar)
+          |                      |                         +-> salvar editor (#862)
           |                      +-> processo enviar/concluir/reabrir (escritas existentes)
           +-> relogin nas leituras (#200) / unidade trocar (#205)
 documento assinar (#174) -> árvore + assinatura + verificação posterior
@@ -113,7 +124,7 @@ tipadas de sessão; prévia e escrita não relogam. Trocar unidade é
 invalida os links assinados da unidade anterior. GET e POST
 são classificados pelo efeito observado, não pelo verbo HTTP.
 
-## Fila viva de implementação (referência: #56)
+## Fila histórica após #193 e #206
 
 1. **#207** — concluir o desenho já aprovado de cópia HTML
    versionada/idempotente; `DOC.vN.txt` da #204 **será
@@ -134,24 +145,6 @@ são classificados pelo efeito observado, não pelo verbo HTTP.
 6. **#183–#188/#201** — auditoria de infraestrutura e limites
    HTTP como trilha transversal, sem introduzir novos verbos.
 
-A fila é prioridade por dependência, não prova de que uma issue
-esteja concluída. Só evidência de critérios e relatório
-`PASS/FAIL/NOT_RUN` permitem propor fechamento ao proprietário.
-O CI valida os gates e testes offline, não substitui live.
-
-## Gate manual para PRs de capacidade
-
-Antes de abrir uma PR, preencher na descrição:
-`comando existente` → `resultado atual` → `lacuna removida` →
-`evidência de efeito` → `teste comportamental` →
-`requests anteriores/posteriores` → `validação por instalação`.
-Se só houver nova flag, parser ou contrato sem redução demonstrável
-do caminho incompleto, redirecionar o esforço para as lacunas acima.
-A nova capacidade **não** fecha issue ampla enquanto os critérios
-de aceitação não forem integralmente comprovados.
-
-## Handoff #253 — retornos programados (PR Draft)
-
-| Comando | Estado deste branch | Evidência | Lacuna |
-| --- | --- | --- | --- |
-| `ies unidade retornos [--mes AAAA-MM] [--json]` | **PARCIAL WEB (PR DRAFT)**: GET do Controle, link publicado de `retorno_programado_listar`, calendário por mês e tabelas com legenda conferida; recusa paginação não observada | [Contrato](../contracts/cli/unidade-listar-retornos.md), [decisão](decisoes/unidade-listar-retornos.md), [observação](como-o-sei-funciona/retorno-programado.md), testes sintéticos Rust derivados de Todos @323eb01 | Replay original PASS 14/14; live em GO e PEN3 com `--mes 2026-11` PASS (18 requisições, 0 escrita). Navegação live sem `--mes` com calendário deslocado NOT_RUN; paginação independente ainda não observada. [Relatório](validacao-replay/2026-11-05-unidade-retornos.md). Não contar como capacidade em `main` antes da integração. |
+Acompanhe a fila de integração no [roadmap #56](https://github.com/franklinbaldo/ies/issues/56)
+e valide mudanças seguindo as [instruções do repositório](../AGENTS.md)
+e a [política de CI](ci.md).

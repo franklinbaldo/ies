@@ -1,4 +1,4 @@
-//! Cadeia sintética: disponibilizar e devolver duas vezes sobre o mesmo banco.
+//! Cadeias sintéticas de disponibilização, devolução e conclusão de blocos.
 use super::*;
 
 const ALVO: &str = "2195";
@@ -82,6 +82,40 @@ fn executar(
     operacao: &str,
     esperados: usize,
 ) -> Connection {
+    let (db, saida, pedidos) = executar_cli(
+        db,
+        i,
+        cenario,
+        &[
+            "--json",
+            "--unidade",
+            unidade,
+            "bloco",
+            operacao,
+            ALVO,
+            "--confirmar",
+        ],
+        esperados,
+    );
+    assert!(
+        saida.status.success(),
+        "{operacao} {unidade}: {}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let posts: Vec<_> = pedidos.iter().filter(|p| p.starts_with("POST ")).collect();
+    assert_eq!(posts.len(), 1);
+    assert!(posts[0].contains(&format!("acao=bloco_assinatura_{operacao}_sintetico")));
+    assert!(posts[0].contains("id_bloco=2195"));
+    db
+}
+
+fn executar_cli(
+    db: Connection,
+    i: &Instalacao,
+    cenario: &'static str,
+    argumentos: &[&str],
+    esperados: usize,
+) -> (Connection, Output, Vec<String>) {
     let pasta = Pasta::nova();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -107,15 +141,7 @@ fn executar(
     let porta = proxy.local_addr().unwrap().port();
     let tunel = iniciar_tunel(proxy, identidade, endereco, esperados);
     let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
-        .args([
-            "--json",
-            "--unidade",
-            unidade,
-            "bloco",
-            operacao,
-            ALVO,
-            "--confirmar",
-        ])
+        .args(argumentos)
         .env("IES_URL_CONTROLE_FILE", controle)
         .env("IES_COOKIE_FILE", cookie)
         .env("IES_ORIGEM_FILE", origem)
@@ -131,17 +157,8 @@ fn executar(
         .env_remove("IES_CREDENCIAIS_FILE")
         .output()
         .unwrap();
-    assert!(
-        saida.status.success(),
-        "{operacao} {unidade}: {}",
-        String::from_utf8_lossy(&saida.stderr)
-    );
     let pedidos = tunel.join().unwrap();
-    let posts: Vec<_> = pedidos.iter().filter(|p| p.starts_with("POST ")).collect();
-    assert_eq!(posts.len(), 1);
-    assert!(posts[0].contains(&format!("acao=bloco_assinatura_{operacao}_sintetico")));
-    assert!(posts[0].contains("id_bloco=2195"));
-    simulador.join().unwrap()
+    (simulador.join().unwrap(), saida, pedidos)
 }
 
 fn detalhe(db: &Connection, i: &Instalacao, cenario: &str) -> Option<Detalhe> {
@@ -201,4 +218,236 @@ fn disponibilizar_e_devolver_a_b_cli_mesmo_sqlite() {
         iesei::bloco_destino_sintetico::ler(&db, &i, CENARIO, ALVO).unwrap(),
         cadastro
     );
+}
+
+fn preparar_conclusao() -> (Connection, Instalacao) {
+    let mut db = Connection::open_in_memory().unwrap();
+    db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+    banco_cassettes::iniciar(&db).unwrap();
+    let i = Instalacao::interpretar(ORIGEM).unwrap();
+    let vazia = TabelaObservada::nova(Some(0), None, vec![]).unwrap();
+    banco_cassettes::guardar(
+        &mut db,
+        CENARIO,
+        &ControleResumido {
+            instalacao: i.clone(),
+            unidade: UnidadeExibida::nova("GERADORA").unwrap(),
+            recebidos: vazia.clone(),
+            gerados: vazia,
+        },
+    )
+    .unwrap();
+    (db, i)
+}
+
+// Hipotese sintetica de conclusao individual; nao e replay do POST UnB.
+// O banco atravessa quatro processos CLI reais, sem restaurar o filtro.
+#[test]
+fn concluir_gerado_preserva_alias_detalhe_e_lista_sqlite() {
+    let (mut db, i) = preparar_conclusao();
+    registrar_blocos(&mut db, &i, false, false, true);
+    let mut inicial = lista(&db, &i, CENARIO);
+    inicial.linhas.push(LinhaBloco {
+        numero: "02195".into(),
+        estado: "Gerado".into(),
+        descricao: "Alias lexical".into(),
+    });
+    inicial.total = 3;
+    inicial.faixa = Some((1, 3));
+    blocos::guardar(&mut db, &i, CENARIO, &inicial).unwrap();
+    registrar_detalhe(&mut db, &i);
+    db.execute(
+        "INSERT INTO sim_bloco_cadastro_sintetico VALUES(?1,?2,'assinatura',?3,'42')",
+        rusqlite::params![ORIGEM, CENARIO, ALVO],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO sim_bloco_destino_sintetico VALUES(?1,?2,'assinatura',?3,1,'007','A')",
+        rusqlite::params![ORIGEM, CENARIO, ALVO],
+    )
+    .unwrap();
+    let cadastro = iesei::bloco_destino_sintetico::ler(&db, &i, CENARIO, ALVO)
+        .unwrap()
+        .unwrap();
+    assert_eq!(cadastro.grupo, "42");
+    assert_eq!(cadastro.destinos.len(), 1);
+    assert_eq!(cadastro.destinos[0].id, "007");
+    let membros = detalhe(&db, &i, CENARIO).unwrap();
+    let previa = ["--json", "--unidade", "GERADORA", "bloco", "concluir", ALVO];
+    let confirmar = [
+        "--json",
+        "--unidade",
+        "GERADORA",
+        "bloco",
+        "concluir",
+        ALVO,
+        "--confirmar",
+    ];
+
+    // Contagens apenas para o servidor de teste; nao equivalencia externa.
+    let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &previa, 2);
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let valor = json(&saida);
+    assert_eq!(valor["unidade"], "GERADORA");
+    assert_eq!(valor["bloco"]["numero"], ALVO);
+    assert_eq!(valor["bloco"]["estado"], "Gerado");
+    assert_eq!(valor["alterado"], false);
+    assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
+    assert_eq!(lista(&db, &i, CENARIO), inicial);
+    assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));
+    assert_eq!(
+        iesei::bloco_destino_sintetico::ler(&db, &i, CENARIO, ALVO)
+            .unwrap()
+            .as_ref(),
+        Some(&cadastro)
+    );
+
+    let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &confirmar, 6);
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let valor = json(&saida);
+    assert_eq!(valor["unidade"], "GERADORA");
+    assert_eq!(valor["bloco"]["numero"], ALVO);
+    assert_eq!(valor["bloco"]["estado"], "Concluído");
+    assert_eq!(valor["alterado"], true);
+    let posts: Vec<_> = pedidos.iter().filter(|p| p.starts_with("POST ")).collect();
+    assert_eq!(posts.len(), 2);
+    assert!(posts[0].contains("acao=bloco_assinatura_concluir_sintetico"));
+    assert!(posts[1].contains("acao=bloco_assinatura_listar"));
+    assert!(!posts[1].contains("acao=bloco_assinatura_concluir_sintetico"));
+
+    let mut concluida = inicial;
+    "Concluído".clone_into(&mut concluida.linhas[0].estado);
+    assert_eq!(lista(&db, &i, CENARIO), concluida);
+    assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));
+    assert_eq!(
+        iesei::bloco_destino_sintetico::ler(&db, &i, CENARIO, ALVO)
+            .unwrap()
+            .as_ref(),
+        Some(&cadastro)
+    );
+
+    // Novo processo, perfil padrao: ocultar o alvo sem perder sua linha SQLite.
+    let (db, saida, pedidos) = executar_cli(
+        db,
+        &i,
+        CENARIO,
+        &[
+            "--json",
+            "--unidade",
+            "GERADORA",
+            "bloco",
+            "listar",
+            "--tipo",
+            "assinatura",
+        ],
+        2,
+    );
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let valor = json(&saida);
+    let itens = valor["lista"]["itens"].as_array().unwrap();
+    assert_eq!(valor["lista"]["total_declarado"], 2);
+    assert_eq!(itens.len(), 2);
+    assert_eq!(itens[0]["numero"], "2196");
+    assert_eq!(itens[1]["numero"], "02195");
+    assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
+    assert_eq!(lista(&db, &i, CENARIO), concluida);
+
+    let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &confirmar, 2);
+    assert_eq!(saida.status.code(), Some(1));
+    assert_eq!(saida.stdout, [] as [u8; 0]);
+    assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
+    assert_eq!(lista(&db, &i, CENARIO), concluida);
+    assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));
+    assert_eq!(
+        iesei::bloco_destino_sintetico::ler(&db, &i, CENARIO, ALVO)
+            .unwrap()
+            .as_ref(),
+        Some(&cadastro)
+    );
+}
+
+#[test]
+fn concluir_unico_bloco_visivel_rele_lista_vazia_e_confirma_por_filtro() {
+    let (mut db, i) = preparar_conclusao();
+    let inicial = Pagina {
+        tipo: TIPO,
+        total: 1,
+        faixa: Some((1, 1)),
+        linhas: vec![LinhaBloco {
+            numero: ALVO.into(),
+            estado: "Gerado".into(),
+            descricao: "Despachos de teste".into(),
+        }],
+    };
+    blocos::guardar(&mut db, &i, CENARIO, &inicial).unwrap();
+    registrar_detalhe(&mut db, &i);
+    let membros = detalhe(&db, &i, CENARIO).unwrap();
+    let confirmar = [
+        "--json",
+        "--unidade",
+        "GERADORA",
+        "bloco",
+        "concluir",
+        ALVO,
+        "--confirmar",
+    ];
+    let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &confirmar, 6);
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let valor = json(&saida);
+    assert_eq!(valor["unidade"], "GERADORA");
+    assert_eq!(valor["bloco"]["numero"], ALVO);
+    assert_eq!(valor["bloco"]["estado"], "Concluído");
+    assert_eq!(valor["alterado"], true);
+    let posts: Vec<_> = pedidos.iter().filter(|p| p.starts_with("POST ")).collect();
+    assert_eq!(posts.len(), 2);
+    assert!(posts[0].contains("acao=bloco_assinatura_concluir_sintetico"));
+    assert!(posts[1].contains("acao=bloco_assinatura_listar"));
+    assert!(!posts[1].contains("acao=bloco_assinatura_concluir_sintetico"));
+
+    let mut concluida = inicial;
+    "Concluído".clone_into(&mut concluida.linhas[0].estado);
+    assert_eq!(lista(&db, &i, CENARIO), concluida);
+
+    let (db, saida, pedidos) = executar_cli(
+        db,
+        &i,
+        CENARIO,
+        &[
+            "--json",
+            "--unidade",
+            "GERADORA",
+            "bloco",
+            "listar",
+            "--tipo",
+            "assinatura",
+        ],
+        2,
+    );
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let valor = json(&saida);
+    assert_eq!(valor["lista"]["total_declarado"], 0);
+    assert!(valor["lista"]["itens"].as_array().unwrap().is_empty());
+    assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
+    assert_eq!(lista(&db, &i, CENARIO), concluida);
+    assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));
 }

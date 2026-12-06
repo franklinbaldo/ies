@@ -12,6 +12,7 @@ fn busca(resposta: RespostaDeDocumentos, requisicoes: u8) -> BuscaRealizada<Resp
         resposta,
         requisicoes,
         trabalho: None,
+        contato_resolvido: None,
     }
 }
 
@@ -126,6 +127,10 @@ fn buscar_aceita_criterios_e_exige_pagina_positiva() {
     // A falta de critério efetivo é recusada na borda antes da configuração.
     assert!(aceita(&["buscar"]));
     assert!(aceita(&["buscar", "--texto", "contrato"]));
+    assert!(aceita(&["buscar", "--numero-documento", "007"]));
+    assert!(aceita(&["buscar", "001", "--numero-documento", "12/2026"]));
+    assert!(!aceita(&["buscar", "--numero-documento", "  "]));
+    assert!(!aceita(&["buscar", "--numero-documento", "7\n"]));
     assert!(!aceita(&["buscar", "--texto", "  "]));
     assert!(!aceita(&["buscar", "1", "--pagina", "0"]));
     assert!(aceita(&["buscar", "--assunto", "x"]));
