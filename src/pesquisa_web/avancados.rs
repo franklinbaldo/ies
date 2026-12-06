@@ -27,7 +27,7 @@ impl PapelDoContato {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ValorDaPesquisa {
     pub(super) exibido: String,
     centavos: u64,

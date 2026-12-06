@@ -14,9 +14,7 @@ source_commit: db34008
 pesquisa Web de [`ies processo buscar`](processo-buscar.md) (tela
 `frmPesquisaProtocolo`, sessão de [`ies login`](sessao-login.md), sem
 relogin, sem REST/SOAP), com a pesquisa **em documentos**. Sintaxe
-aprovada pelo proprietário em 04/11/2026; o stub `documento buscar
-[--assunto]` foi substituído (`--assunto` nunca foi implementado; filtros
-só entram com uso e evidência).
+aprovada pelo proprietário em 04/11/2026.
 
 ## Entrada
 
@@ -36,8 +34,9 @@ conferida no Controle.
 O argumento posicional permanece protocolo. `--texto TEXTO` usa o
 controle independente `q`, sem converter texto em número SEI. Sem
 protocolo, envia-se o protocolo vazio, desde que exista texto, tipo ou
-período efetivo. Paginação isolada e assunto sem ID não constituem critério
-efetivo; a ausência de critério é saída 2 antes de configuração. Texto
+período efetivo. Um filtro de autocomplete, como `--assunto`, também
+permite omitir o protocolo. Paginação isolada sai com código 2 antes da
+configuração. Texto
 vazio ou com controles também é recusado na borda. JSON conserva `termo`
 (vazio se omitido) e acrescenta `texto` quando solicitado.
 
@@ -248,9 +247,11 @@ período deriva de `txtDataInicio` e `txtDataFim`. A ausência de controle
 `TipoNaoOferecidoPelaTela`. A busca continua com 3 requisições (4 com
 página maior que 1), sem retries.
 
-`--assunto` ainda falha fechado: o autocompletar depende do
-`hdnIdAssunto` resolvido, não do texto solto. Testes live: **NOT_RUN**;
-a presença desses filtros varia por instalação.
+`--assunto` resolve e envia o ID publicado pelo autocomplete. A pesquisa
+em documentos também aceita `--descricao`, `--observacao`, órgão e
+unidade geradora, assinante, contato com papéis, até três geradores,
+tramitações, tipo de data e faixa de valor quando servida.
+[Opções compartilhadas](processo-buscar.md#opções-compartilhadas-da-pesquisa-web)
 
 ### Recusas próprias dos filtros
 
