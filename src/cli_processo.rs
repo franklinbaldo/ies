@@ -34,7 +34,7 @@ pub(crate) struct Processo {
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
     /// Prévia de alteração de um campo cadastral; confirmação só na bancada sintética.
-    #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado", "incluir_assunto"])))]
+    #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto"])))]
     Alterar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
@@ -52,6 +52,9 @@ pub(crate) enum ProcessoAcao {
         /// Inclui o assunto oferecido pelo código exato.
         #[arg(long, value_name = "CODIGO")]
         incluir_assunto: Option<String>,
+        /// Retira o ID lexical exato do assunto, preservando ao menos um.
+        #[arg(long, value_name = "ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+        retirar_assunto: Option<String>,
         /// Confirma apenas no perfil sintético autorizado, com releitura.
         #[arg(long)]
         confirmar: bool,
