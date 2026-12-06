@@ -233,7 +233,16 @@ fn derivar_com(
     // destas regras; ler a tela em memória não tem efeito.
     let dom = crate::tela_html::arvore(tela.html);
     let form = localizar_formulario(&dom, operacao.formulario)?;
-    let regras = ler_regras_da_tela(form, em)?;
+    if filtros.tipo_documental.is_some() && em != PesquisarEm::Documentos {
+        return Err(ErroFiltro::CriterioNaoOferecidoPelaTela.into());
+    }
+    let regras = ler_regras_da_tela(form, em, filtros.tipo_documental)?;
+    if inicio.is_some() && filtros.tipo_documental.is_some() {
+        let eco = ler_regras_da_tela(form, em, None)?;
+        if eco.caixas_de_documento != regras.caixas_de_documento {
+            return Err(ErroFiltro::CriterioNaoOferecidoPelaTela.into());
+        }
+    }
     // O navegador conta `maxlength` em unidades UTF-16; termo maior não
     // seria digitável na tela servida e não sai em POST.
     let maxlength = regras.maxlength_do_termo;
