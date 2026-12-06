@@ -40,6 +40,9 @@ enum ErroAlterar {
     ActionRecusada(#[from] EnderecoRecusado),
     EscritaAindaNaoValidada,
     CadastroForaDoPerfilSintetico,
+    AssuntoAusente,
+    UltimoAssunto,
+    RemocaoDeAssuntoProtegida,
     NaoConfirmadoPorDivergencia(Option<ErroSubmissaoFormulario>),
     NaoConfirmadoPorFalhaDeLeitura {
         envio: Option<ErroSubmissaoFormulario>,
@@ -62,6 +65,7 @@ enum Campo<'a> {
     RetirarInteressado,
     IncluirInteressado(&'a str),
     IncluirAssunto(&'a str),
+    RetirarAssunto,
 }
 
 impl Campo<'_> {
@@ -74,7 +78,7 @@ impl Campo<'_> {
                 .iter()
                 .find(|i| i.id == pedida)
                 .map_or_else(String::new, |i| i.id.clone()),
-            Self::IncluirAssunto(_) => cadastro
+            Self::IncluirAssunto(_) | Self::RetirarAssunto => cadastro
                 .assuntos
                 .iter()
                 .find(|a| a.id == pedida)
@@ -84,7 +88,7 @@ impl Campo<'_> {
 
     fn necessaria(self, anterior: &str, pedida: &str) -> bool {
         match self {
-            Self::RetirarInteressado => !anterior.is_empty(),
+            Self::RetirarInteressado | Self::RetirarAssunto => !anterior.is_empty(),
             Self::IncluirInteressado(_) | Self::IncluirAssunto(_) => anterior.is_empty(),
             Self::Especificacao | Self::Observacao => anterior != pedida,
         }
@@ -99,6 +103,7 @@ impl Campo<'_> {
             Self::Especificacao => pedida.clone_into(&mut cadastro.especificacao),
             Self::Observacao => pedida.clone_into(&mut cadastro.observacoes),
             Self::RetirarInteressado => cadastro.interessados.retain(|i| i.id != pedida),
+            Self::RetirarAssunto => cadastro.assuntos.retain(|a| a.id != pedida),
             Self::IncluirInteressado(nome) => cadastro.interessados.push(super::Interessado {
                 id: pedida.to_owned(),
                 nome: espacos(nome),
@@ -121,12 +126,27 @@ fn preparar(
     unidade: Option<&str>,
 ) -> Result<(PropriedadesLidas, SubmissaoDerivada), ErroAlterar> {
     let antes = ler_propriedades(tela.html, nup, id, FonteDasPropriedades::Alterar)?;
+    if matches!(campo, Campo::RetirarAssunto) {
+        if !antes.assuntos.iter().any(|a| a.id == pedida) {
+            return Err(ErroAlterar::AssuntoAusente);
+        }
+        if antes.assuntos.iter().all(|a| a.id == pedida) {
+            return Err(ErroAlterar::UltimoAssunto);
+        }
+        // Até interpretar a proteção publicada, recusar qualquer declaração de bloqueio.
+        if tela.html.contains("arrAssuntosNegados.push") {
+            return Err(ErroAlterar::RemocaoDeAssuntoProtegida);
+        }
+    }
     let pares = match campo {
-        Campo::Especificacao => pares_de_alteracao(tela.html, pedida, None, None, None, None)?,
+        Campo::Especificacao => {
+            pares_de_alteracao(tela.html, pedida, None, None, None, None, None)?
+        }
         Campo::Observacao => pares_de_alteracao(
             tela.html,
             &antes.especificacao,
             Some(pedida),
+            None,
             None,
             None,
             None,
@@ -138,6 +158,7 @@ fn preparar(
             Some(pedida),
             None,
             None,
+            None,
         )?,
         Campo::IncluirInteressado(nome) => pares_de_alteracao(
             tela.html,
@@ -145,6 +166,7 @@ fn preparar(
             None,
             None,
             Some((pedida, nome)),
+            None,
             None,
         )?,
         Campo::IncluirAssunto(rotulo) => pares_de_alteracao(
@@ -154,6 +176,16 @@ fn preparar(
             None,
             None,
             Some((pedida, rotulo)),
+            None,
+        )?,
+        Campo::RetirarAssunto => pares_de_alteracao(
+            tela.html,
+            &antes.especificacao,
+            None,
+            None,
+            None,
+            None,
+            Some(pedida),
         )?,
     };
     let refs: Vec<_> = pares.iter().map(|(n, v)| (*n, v.as_str())).collect();
@@ -348,6 +380,12 @@ fn imprimir_humano(nup: &str, rotulo: &str, campo: Campo<'_>, previa: &Previa) {
         } else {
             println!("Interessado {pedida:?} ausente. Nenhuma escrita.");
         }
+    } else if matches!(campo, Campo::RetirarAssunto) {
+        if previa.alterado {
+            println!("Processo {nup}: assunto retirado e relido.");
+        } else {
+            println!("Prévia: retirar assunto {pedida:?}. Nenhuma escrita.");
+        }
     } else if matches!(campo, Campo::IncluirInteressado(_)) {
         if previa.alterado {
             println!("Processo {nup}: interessado incluído e relido.");
@@ -380,6 +418,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 retirar_interessado,
                 incluir_interessado,
                 incluir_assunto,
+                retirar_assunto,
                 confirmar,
             }),
         ..
@@ -393,41 +432,49 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         retirar_interessado,
         incluir_interessado,
         incluir_assunto,
+        retirar_assunto,
     ) {
-        (Some(texto), None, None, None, None) => (
+        (Some(texto), None, None, None, None, None) => (
             Campo::Especificacao,
             texto.clone(),
             "especificacao_anterior",
             "especificacao_pedida",
             "especificação",
         ),
-        (None, Some(texto), None, None, None) => (
+        (None, Some(texto), None, None, None, None) => (
             Campo::Observacao,
             normalizar_quebras(texto),
             "observacao_anterior",
             "observacao_pedida",
             "observação",
         ),
-        (None, None, Some(id), None, None) => (
+        (None, None, Some(id), None, None, None) => (
             Campo::RetirarInteressado,
             id.clone(),
             "interessado_anterior",
             "interessado_id",
             "retirada de interessado",
         ),
-        (None, None, None, Some(nome), None) => (
+        (None, None, None, Some(nome), None, None) => (
             Campo::IncluirInteressado(nome.as_str()),
             nome.clone(),
             "interessado_anterior",
             "interessado_id",
             "inclusão de interessado",
         ),
-        (None, None, None, None, Some(codigo)) => (
+        (None, None, None, None, Some(codigo), None) => (
             Campo::IncluirAssunto(codigo),
             codigo.clone(),
             "assunto_anterior",
             "assunto_id",
             "inclusão de assunto",
+        ),
+        (None, None, None, None, None, Some(id)) => (
+            Campo::RetirarAssunto,
+            id.clone(),
+            "assunto_anterior",
+            "assunto_id",
+            "retirada de assunto",
         ),
         _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
     };

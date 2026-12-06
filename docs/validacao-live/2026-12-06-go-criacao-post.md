@@ -33,13 +33,34 @@ necessárias à correlação, sem valores de sessão.
 - SHA-256 do corpo: `f96fa43c0631195b9a287041460a29af4e4d4197d8c2a1a4cd138df653c3c250`
 - SHA-256 do registro: `aec4121b32e82670ebf6dc3d29d8106ac48d53fa2e3b196a6a09cb3b1ac3ef44`
 
+O ZIP público preserva o corpo do POST e contém os resultados da
+releitura com identificadores anonimizados. O download do Internet
+Archive tem o SHA-256
+`0032196bc67a6599950b439b688a9bc600b57c2bcf8b8dea46111ce59eb512e9`.
+[Cassette de Goiás (ZIP)](https://archive.org/download/todos-sei-cassettes-2026/lotes/ies-go-criacao-publica-20261206.zip)
+
 A primeira tentativa criou outro processo sintético e a releitura
 confirmou o efeito. O buffer de rede descartou o evento inicial.
 A coleta completa usou outra especificação e um único POST, com o
 coletor acompanhando a navegação. Os dois processos ficaram na unidade
 de treinamento, e o registro privado identifica ambos.
 
-A sessão confirma o fluxo do navegador. O confronto do serializador
-do IES e da reprodução do anti-IES com os bytes gravados segue
-`NOT_RUN`. O [replay causal anterior](https://github.com/franklinbaldo/ies/pull/995)
-continua a cobrir o redirecionamento e a releitura do acervo público.
+## Comparação do IES com o anti-IES
+
+Para a criação pública com assunto padrão e sem interessados, o teste
+comparou o POST da CLI com os 28 campos gravados, na ordem original e
+byte por byte. A especificação foi substituída por `Ensaio de paridade`.
+A comparação preservou os valores vazios, os seletores com `null` e o
+separador `%B1` do assunto.
+
+Contra o anti-IES, a prévia terminou sem POST. Na confirmação, a CLI
+enviou um único POST, recebeu HTTP 302 e a bancada passou de zero para
+um processo. Uma nova invocação da CLI fez a releitura e conferiu o
+NUP retornado pela criação, o tipo, a especificação, o acesso público
+e o código do assunto.
+[PR #1005](https://github.com/franklinbaldo/ies/pull/1005) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47701169942)
+
+Os dois replays de criação do acervo também passaram. A prova do corpo
+usa a sessão manual de treinamento e a execução da CLI na bancada.
+[Replay focal](https://github.com/franklinbaldo/ies/actions/runs/47701169059)

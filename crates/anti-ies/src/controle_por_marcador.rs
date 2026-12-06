@@ -1,11 +1,58 @@
 //! Visão por marcadores e retorno ao filtro anterior na bancada.
 use crate::{Estado, Resposta, escapar, parametro_unico, protocolo_sintetico::INFRA_HASH};
 use iesei::banco_cassettes::{self, ControleResumido, Linha};
-use iesei::cadastro_marcadores_sintetico::{self as cadastro, Escopo, Item};
 use iesei::instalacao::Instalacao;
 use iesei::observacao::{FaixaObservada, TabelaObservada};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::fmt::Write as _;
+
+const ORIGEM: &str = "https://sei.test/sei";
+
+#[derive(Clone, Copy)]
+struct Escopo<'a> {
+    origem: &'a str,
+    cenario: &'a str,
+    unidade: &'a str,
+}
+
+struct Item {
+    id: String,
+    nome: String,
+    ativo: bool,
+}
+
+fn listar_itens(banco: &Connection, escopo: Escopo<'_>) -> Option<Vec<Item>> {
+    let existe: bool = banco
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sim_caixa_marcador_escopo
+             WHERE origem=?1 AND cenario=?2 AND unidade=?3)",
+            params![escopo.origem, escopo.cenario, escopo.unidade],
+            |r| r.get(0),
+        )
+        .ok()?;
+    if !existe {
+        return None;
+    }
+    let mut stmt = banco
+        .prepare(
+            "SELECT id_marcador,nome,ativo FROM sim_caixa_marcador_item
+             WHERE origem=?1 AND cenario=?2 AND unidade=?3 ORDER BY id_marcador",
+        )
+        .ok()?;
+    stmt.query_map(
+        params![escopo.origem, escopo.cenario, escopo.unidade],
+        |r| {
+            Ok(Item {
+                id: r.get(0)?,
+                nome: r.get(1)?,
+                ativo: r.get(2)?,
+            })
+        },
+    )
+    .ok()?
+    .collect::<rusqlite::Result<Vec<_>>>()
+    .ok()
+}
 
 const CAMPO: &str = "hdnIdMarcador110000001";
 const CONTROLE: &str = "controlador.php?acao=procedimento_controlar";
@@ -18,29 +65,40 @@ struct Caixa {
 
 fn ids_de_marcadores(
     banco: &Connection,
-    instalacao: &Instalacao,
-    cenario: &str,
-    unidade: &str,
+    escopo: Escopo<'_>,
+    categoria: &str,
     tabela: &TabelaObservada<Linha>,
 ) -> Option<Vec<Vec<String>>> {
     if tabela.total_declarado != Some(tabela.linhas.len()) {
         return None;
     }
-    tabela
-        .linhas
-        .iter()
-        .map(|linha| {
-            let observacao =
-                iesei::marcadores::ler(banco, instalacao, cenario, &linha.id, unidade).ok()??;
-            Some(
-                observacao
-                    .itens
-                    .into_iter()
-                    .map(|marcador| marcador.id)
-                    .collect(),
-            )
-        })
-        .collect()
+    let mut stmt = banco
+        .prepare(
+            "SELECT id_marcador,id_processo FROM sim_caixa_marcador_processo
+             WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND categoria=?4",
+        )
+        .ok()?;
+    let membros = stmt
+        .query_map(
+            params![escopo.origem, escopo.cenario, escopo.unidade, categoria],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+        )
+        .ok()?;
+    let mut vinculos = vec![Vec::new(); tabela.linhas.len()];
+    for membro in membros {
+        let (marcador, processo) = membro.ok()?;
+        let mut posicoes = tabela
+            .linhas
+            .iter()
+            .enumerate()
+            .filter(|(_, linha)| linha.id == processo);
+        let (posicao, _) = posicoes.next()?;
+        if posicoes.next().is_some() {
+            return None;
+        }
+        vinculos[posicao].push(marcador);
+    }
+    Some(vinculos)
 }
 
 impl Caixa {
@@ -92,12 +150,12 @@ fn visao_marcadores(caixa: &Caixa, itens: &[Item]) -> String {
         "<table id='tblMarcadores'><tr><th>Processos</th><th colspan='2'>Marcador</th></tr>",
     );
     for item in itens {
-        let id = item.id;
-        let quantidade = caixa.total(&id.to_string());
+        let id = &item.id;
+        let quantidade = caixa.total(id);
         let estado = if item.ativo { "" } else { " - DESATIVADO" };
         let _ = write!(
             html,
-            "<tr><td><a onclick='filtrarMarcador({id})'>{quantidade}</a></td>\
+            "<tr><td><a onclick=\"filtrarMarcador('{id}')\">{quantidade}</a></td>\
              <td><img alt=''></td><td>{}{estado}</td></tr>",
             escapar(&item.nome)
         );
@@ -118,28 +176,13 @@ fn responder(
     let (controle, anterior) = estado;
     let insuficiente = Estado::DadosInsuficientes;
     let caixa = Caixa {
-        recebidos: ids_de_marcadores(
-            banco,
-            instalacao,
-            escopo.cenario,
-            escopo.unidade,
-            &controle.recebidos,
-        )
-        .ok_or(insuficiente)?,
-        gerados: ids_de_marcadores(
-            banco,
-            instalacao,
-            escopo.cenario,
-            escopo.unidade,
-            &controle.gerados,
-        )
-        .ok_or(insuficiente)?,
+        recebidos: ids_de_marcadores(banco, escopo, "recebidos", &controle.recebidos)
+            .ok_or(insuficiente)?,
+        gerados: ids_de_marcadores(banco, escopo, "gerados", &controle.gerados)
+            .ok_or(insuficiente)?,
         controle,
     };
-    let itens = cadastro::listar(banco, escopo)
-        .ok()
-        .flatten()
-        .ok_or(insuficiente)?;
+    let itens = listar_itens(banco, escopo).ok_or(insuficiente)?;
     let modo_marcadores = parametro_unico(alvo, "tipo_filtro") == Some("M");
     let id = match metodo {
         "GET" => anterior,
@@ -157,7 +200,7 @@ fn responder(
         Some(
             itens
                 .iter()
-                .find(|item| item.id.to_string() == id)
+                .find(|item| item.id == id)
                 .ok_or(Estado::NaoEncontrado)?,
         )
     };
@@ -216,13 +259,13 @@ pub(crate) fn atender(
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Option<Resposta> {
-    if instalacao.url_base() != cadastro::ORIGEM {
+    if instalacao.url_base() != ORIGEM {
         return None;
     }
     let controle = banco_cassettes::ler(banco, instalacao, cenario).ok()??;
     let unidade = controle.unidade.clone();
     let escopo = Escopo {
-        origem: cadastro::ORIGEM,
+        origem: ORIGEM,
         cenario,
         unidade: unidade.as_str(),
     };
