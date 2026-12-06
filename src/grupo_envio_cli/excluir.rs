@@ -1,11 +1,13 @@
 //! Exclusão de grupo apenas na bancada sintética.
-use super::{Grupo, Linha, abrir_lista_via, alterar_leitura, conferir_unidade_publicada, ler_pagina};
+use super::{
+    Grupo, Linha, abrir_lista_via, alterar_leitura, conferir_unidade_publicada, ler_pagina,
+};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
-    consulta_do_controlador, derivar_submissao, enviar_submissao_via,
+    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida, consulta_do_controlador,
+    derivar_submissao, enviar_submissao_via,
 };
 use crate::transporte::{decodificar_resposta, sessao::ReferenciasDaSessao};
 use crate::visao_do_controle::EnvioDoControle;
@@ -39,21 +41,31 @@ pub(super) struct Plano {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Previa { estado: String, plano: Plano }
+struct Previa {
+    estado: String,
+    plano: Plano,
+}
 
 pub(super) fn ler_previa(caminho: &std::path::Path) -> anyhow::Result<Plano> {
     use std::io::Read as _;
     let mut bytes = Vec::new();
-    std::fs::File::open(caminho)?.take(20_001).read_to_end(&mut bytes)?;
+    std::fs::File::open(caminho)?
+        .take(20_001)
+        .read_to_end(&mut bytes)?;
     anyhow::ensure!(bytes.len() <= 20_000, "Prévia excede limite");
     let previa: Previa = serde_json::from_slice(&bytes)?;
     anyhow::ensure!(previa.estado == "previa", "Arquivo não contém prévia");
     Ok(previa.plano)
 }
 
-fn ids_integrais(html: &crate::tela_html::HtmlServido) -> anyhow::Result<(Vec<String>, Vec<Linha>)> {
+fn ids_integrais(
+    html: &crate::tela_html::HtmlServido,
+) -> anyhow::Result<(Vec<String>, Vec<Linha>)> {
     let (legenda, linhas) = ler_pagina(html)?;
-    anyhow::ensure!(linhas.len() == legenda.total, "Catálogo parcial: ausência não demonstrada");
+    anyhow::ensure!(
+        linhas.len() == legenda.total,
+        "Catálogo parcial: ausência não demonstrada"
+    );
     let mut ids: Vec<_> = linhas.iter().map(|l| l.item.id.clone()).collect();
     ids.sort_unstable();
     Ok((ids, linhas))
@@ -62,42 +74,86 @@ fn ids_integrais(html: &crate::tela_html::HtmlServido) -> anyhow::Result<(Vec<St
 fn foto_servida(html: &crate::tela_html::HtmlServido) -> anyhow::Result<String> {
     let dom = crate::tela_html::arvore(html);
     let forms: Vec<_> = dom.com_id("frmGrupoCadastro").collect();
-    let [form] = forms.as_slice() else { anyhow::bail!("Formulário ambíguo") };
-    let fotos: Vec<_> = form.descendentes().filter(|n| n.atributo("name") == Some("aiesFotoGrupoExclusao")).collect();
-    let [foto] = fotos.as_slice() else { anyhow::bail!("Foto ambígua") };
-    anyhow::ensure!(foto.nome() == "input" && foto.atributo("type") == Some("hidden") && !foto.presente("disabled"), "Foto inválida");
-    Ok(foto.atributo("value").filter(|v| v.starts_with("excluir.v1.")).context("Foto ausente")?.to_owned())
+    let [form] = forms.as_slice() else {
+        anyhow::bail!("Formulário ambíguo")
+    };
+    let fotos: Vec<_> = form
+        .descendentes()
+        .filter(|n| n.atributo("name") == Some("aiesFotoGrupoExclusao"))
+        .collect();
+    let [foto] = fotos.as_slice() else {
+        anyhow::bail!("Foto ambígua")
+    };
+    anyhow::ensure!(
+        foto.nome() == "input"
+            && foto.atributo("type") == Some("hidden")
+            && !foto.presente("disabled"),
+        "Foto inválida"
+    );
+    Ok(foto
+        .atributo("value")
+        .filter(|v| v.starts_with("excluir.v1."))
+        .context("Foto ausente")?
+        .to_owned())
 }
 
 // O cenário pertence ao simulador e não é observável separadamente pela CLI.
 // Compare todos os demais campos da foto reversível com o DOM literal aprovado.
 fn foto_confere(plano: &Plano) -> bool {
     let grupo = &plano.antes;
-    let esperada = format!("excluir.{}", iesei::grupos_envio::foto(
-        &plano.origem, "", &plano.unidade, &grupo.id, &grupo.nome,
-        std::iter::once((grupo.descricao.as_str(), "")).chain(
-            grupo.unidades.iter().map(|m| (m.id.as_str(), m.nome.as_str()))
-        ),
-    ));
+    let esperada = format!(
+        "excluir.{}",
+        iesei::grupos_envio::foto(
+            &plano.origem,
+            "",
+            &plano.unidade,
+            &grupo.id,
+            &grupo.nome,
+            std::iter::once((grupo.descricao.as_str(), "")).chain(
+                grupo
+                    .unidades
+                    .iter()
+                    .map(|m| (m.id.as_str(), m.nome.as_str()))
+            ),
+        )
+    );
     let a: Vec<_> = plano.foto.split('.').collect();
     let b: Vec<_> = esperada.split('.').collect();
-    a.len() == b.len() && a.iter().zip(b).enumerate().all(|(i, (x, y))| {
-        if i == 3 {
-            x.len() % 2 == 0 && x.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
-        } else { *x == y }
-    })
+    a.len() == b.len()
+        && a.iter().zip(b).enumerate().all(|(i, (x, y))| {
+            if i == 3 {
+                x.len() % 2 == 0
+                    && x.bytes()
+                        .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+            } else {
+                *x == y
+            }
+        })
 }
 
 fn destino(linha: &Linha, url: &str, origem: &str) -> anyhow::Result<String> {
-    let [href] = linha.exclusao.as_slice() else { anyhow::bail!("Exclusão não oferecida") };
+    let [href] = linha.exclusao.as_slice() else {
+        anyhow::bail!("Exclusão não oferecida")
+    };
     let (_, query) = href.split_once('?').context("Link sem consulta")?;
-    anyhow::ensure!(ConsultaDoControlador::ler(query)?.unico("id_grupo_unidade")? == linha.item.id, "Link aponta outro grupo");
-    Ok(crate::unidade_lupa::destino_de_candidatos(vec![href.clone()], url, origem, AcaoDoSei::GrupoUnidadeExcluir)?)
+    anyhow::ensure!(
+        ConsultaDoControlador::ler(query)?.unico("id_grupo_unidade")? == linha.item.id,
+        "Link aponta outro grupo"
+    );
+    Ok(crate::unidade_lupa::destino_de_candidatos(
+        vec![href.clone()],
+        url,
+        origem,
+        AcaoDoSei::GrupoUnidadeExcluir,
+    )?)
 }
 
 #[derive(Serialize)]
 #[serde(tag = "estado", rename_all = "snake_case")]
-pub(super) enum Resultado { Previa { plano: Plano }, Excluido { plano: Plano } }
+pub(super) enum Resultado {
+    Previa { plano: Plano },
+    Excluido { plano: Plano },
+}
 
 pub(super) fn excluir_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
@@ -106,43 +162,95 @@ pub(super) fn excluir_via<V: EnvioDoControle>(
     aprovado: Option<&Plano>,
     envio: &mut V,
 ) -> anyhow::Result<Resultado> {
-    anyhow::ensure!(sessao.origem() == "https://sei.test/sei", "Exclusão restrita à bancada sintética");
+    anyhow::ensure!(
+        sessao.origem() == "https://sei.test/sei",
+        "Exclusão restrita à bancada sintética"
+    );
     let (unidade, instalacao, lista) = abrir_lista_via(sessao, unidade_esperada, envio)?;
     conferir_unidade_publicada(&lista.html, &unidade)?;
     let (ids, linhas) = ids_integrais(&lista.html)?;
-    let linha = linhas.iter().find(|l| l.item.id == id).context("Grupo ausente")?;
+    let linha = linhas
+        .iter()
+        .find(|l| l.item.id == id)
+        .context("Grupo ausente")?;
     let url = destino(linha, &lista.url, sessao.origem())?;
     let resposta = envio.get(&url, sessao.cookie().valor()?)?;
-    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime).context("Charset não suportado")?;
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+        .context("Charset não suportado")?;
     let html = decodificar_resposta(resposta)?;
     conferir_unidade_publicada(&html, &unidade)?;
     let antes = alterar_leitura::ler_literal(&html, id)?;
-    let plano = Plano { origem: instalacao.url_base().clone(), unidade, antes, ids, foto: foto_servida(&html)? };
+    let plano = Plano {
+        origem: instalacao.url_base().clone(),
+        unidade,
+        antes,
+        ids,
+        foto: foto_servida(&html)?,
+    };
     anyhow::ensure!(foto_confere(&plano), "Foto diverge do DOM literal");
     if let Some(esperado) = aprovado {
         anyhow::ensure!(esperado == &plano, "Prévia obsoleta; nenhum envio");
     }
-    let tela = TelaServida { url: &url, html: &html, codificacao };
+    let tela = TelaServida {
+        url: &url,
+        html: &html,
+        codificacao,
+    };
     let post = derivar_submissao(&EXCLUIR, &instalacao, &tela, Some(&plano.unidade), &[])?;
-    anyhow::ensure!(post.nomes_dos_campos() == ["hdnIdGrupoUnidade", "aiesFotoGrupoExclusao", "aiesExcluirGrupo"], "Corpo inesperado");
+    anyhow::ensure!(
+        post.nomes_dos_campos()
+            == [
+                "hdnIdGrupoUnidade",
+                "aiesFotoGrupoExclusao",
+                "aiesExcluirGrupo"
+            ],
+        "Corpo inesperado"
+    );
     let (_, query) = post.url().split_once('?').context("Action sem consulta")?;
     let consulta = ConsultaDoControlador::ler(query)?;
     let ids_action: Vec<_> = consulta.valores("id_grupo_unidade").collect();
-    anyhow::ensure!(ids_action.is_empty() || ids_action == [id], "Action aponta outro grupo");
-    anyhow::ensure!(post.corpo().len() <= 8192, "Corpo excede transporte sintético");
-    if aprovado.is_none() { return Ok(Resultado::Previa { plano }); }
+    anyhow::ensure!(
+        ids_action.is_empty() || ids_action == [id],
+        "Action aponta outro grupo"
+    );
+    anyhow::ensure!(
+        post.corpo().len() <= 8192,
+        "Corpo excede transporte sintético"
+    );
+    if aprovado.is_none() {
+        return Ok(Resultado::Previa { plano });
+    }
     let incerto = "Exclusão não confirmada; confira antes de repetir";
-    let resposta = enviar_submissao_via(post, sessao.cookie(), |p,c| envio.post(p,c)).context(incerto)?;
-    let RespostaDoEnvio::Redirecionamento(redir) = resposta else { anyhow::bail!(incerto) };
+    let resposta =
+        enviar_submissao_via(post, sessao.cookie(), |p, c| envio.post(p, c)).context(incerto)?;
+    let RespostaDoEnvio::Redirecionamento(redir) = resposta else {
+        anyhow::bail!(incerto)
+    };
     let local = redir.localizacao().context(incerto)?;
-    anyhow::ensure!(!local.contains(['#', '\\']) && local.bytes().all(|b| (33..=126).contains(&b)), "{incerto}");
+    anyhow::ensure!(
+        !local.contains(['#', '\\']) && local.bytes().all(|b| (33..=126).contains(&b)),
+        "{incerto}"
+    );
     let query = consulta_do_controlador(local, redir.url_do_envio()).context(incerto)?;
-    anyhow::ensure!(ConsultaDoControlador::ler(query).context(incerto)?.acao().ok() == Some("grupo_unidade_listar"), "{incerto}");
+    anyhow::ensure!(
+        ConsultaDoControlador::ler(query)
+            .context(incerto)?
+            .acao()
+            .ok()
+            == Some("grupo_unidade_listar"),
+        "{incerto}"
+    );
     // Não seguir Location; voltar ao Controle e abrir lista publicada na unidade original.
-    let (unidade, _, nova) = abrir_lista_via(sessao, Some(&plano.unidade), envio).context(incerto)?;
+    let (unidade, _, nova) =
+        abrir_lista_via(sessao, Some(&plano.unidade), envio).context(incerto)?;
     conferir_unidade_publicada(&nova.html, &unidade).context(incerto)?;
     let (atuais, _) = ids_integrais(&nova.html).context(incerto)?;
-    let esperados: Vec<_> = plano.ids.iter().filter(|v| v.as_str() != id).cloned().collect();
+    let esperados: Vec<_> = plano
+        .ids
+        .iter()
+        .filter(|v| v.as_str() != id)
+        .cloned()
+        .collect();
     anyhow::ensure!(atuais == esperados, "{incerto}");
     Ok(Resultado::Excluido { plano })
 }

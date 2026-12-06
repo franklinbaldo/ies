@@ -17,9 +17,8 @@ pub fn foto_exclusao(escopo: Escopo<'_>, grupo: &Grupo, membros: &[Membro]) -> S
             escopo.unidade,
             &grupo.id,
             &grupo.nome,
-            std::iter::once((grupo.descricao.as_str(), "")).chain(
-                membros.iter().map(|m| (m.id.as_str(), m.nome.as_str()))
-            ),
+            std::iter::once((grupo.descricao.as_str(), ""))
+                .chain(membros.iter().map(|m| (m.id.as_str(), m.nome.as_str()))),
         )
     )
 }
@@ -69,13 +68,23 @@ mod tests {
         crate::banco_cassettes::iniciar(&banco).unwrap();
         let a = Instalacao::interpretar("https://a.example.test").unwrap();
         let b = Instalacao::interpretar("https://b.example.test").unwrap();
-        let e = Escopo { instalacao: &a, cenario: "c", unidade: "U" };
+        let e = Escopo {
+            instalacao: &a,
+            cenario: "c",
+            unidade: "U",
+        };
         let outros = [
-            Escopo { instalacao: &b, ..e },
+            Escopo {
+                instalacao: &b,
+                ..e
+            },
             Escopo { cenario: "d", ..e },
             Escopo { unidade: "V", ..e },
         ];
-        let oferta = vec![Membro { id: "01".into(), nome: "M".into() }];
+        let oferta = vec![Membro {
+            id: "01".into(),
+            nome: "M".into(),
+        }];
         for escopo in std::iter::once(e).chain(outros) {
             semear(&banco, escopo, &oferta).unwrap();
             assert_eq!(criar(&banco, escopo, "G", "D", &oferta).unwrap(), "1");
@@ -85,9 +94,17 @@ mod tests {
         let foto = foto_exclusao(e, &antes, &membros);
         for escopo in outros {
             assert!(excluir_com_foto(&banco, escopo, "1", &foto).is_err());
-            assert_eq!(obter(&banco, escopo, "1").unwrap(), Some((Grupo {
-                id: "1".into(), nome: "G".into(), descricao: "D".into()
-            }, oferta.clone())));
+            assert_eq!(
+                obter(&banco, escopo, "1").unwrap(),
+                Some((
+                    Grupo {
+                        id: "1".into(),
+                        nome: "G".into(),
+                        descricao: "D".into()
+                    },
+                    oferta.clone()
+                ))
+            );
         }
         assert!(excluir_com_foto(&banco, e, "01", &foto).is_err());
         assert!(excluir_com_foto(&banco, e, "2", &foto).is_err());
@@ -95,10 +112,12 @@ mod tests {
         assert!(excluir_com_foto(&banco, e, "1", &foto).is_err());
         let (atual, membros) = obter(&banco, e, "1").unwrap().unwrap();
         let foto = foto_exclusao(e, &atual, &membros);
-        banco.execute_batch(
-            "CREATE TRIGGER fail_delete BEFORE DELETE ON sim_grupo_envio
-             BEGIN SELECT RAISE(ABORT,'fault'); END;"
-        ).unwrap();
+        banco
+            .execute_batch(
+                "CREATE TRIGGER fail_delete BEFORE DELETE ON sim_grupo_envio
+             BEGIN SELECT RAISE(ABORT,'fault'); END;",
+            )
+            .unwrap();
         assert!(excluir_com_foto(&banco, e, "1", &foto).is_err());
         assert_eq!(obter(&banco, e, "1").unwrap(), Some((atual, membros)));
         banco.execute_batch("DROP TRIGGER fail_delete;").unwrap();

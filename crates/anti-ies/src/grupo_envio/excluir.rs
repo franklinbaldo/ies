@@ -1,5 +1,8 @@
 //! Exclusão sintética de grupo, sem atribuir formulário ao SEI real.
-use super::{Connection, Escopo, Estado, HASH, Resposta, campo_unico, decodificar_formulario, escapar, grupos_envio, pares};
+use super::{
+    Connection, Escopo, Estado, HASH, Resposta, campo_unico, decodificar_formulario, escapar,
+    grupos_envio, pares,
+};
 use std::fmt::Write as _;
 
 // Hipótese sintética exclusiva da bancada; nenhum contrato de POST SEI real.
@@ -16,13 +19,24 @@ pub(super) fn tela_exclusao(banco: &Connection, escopo: Escopo<'_>, id: &str) ->
                  <input type='hidden' name='aiesFotoGrupoExclusao' value='{}'>\
                  <input disabled type='text' name='txtNome' value='{}'><textarea disabled name='txaDescricao'>\n{}</textarea>\
                  <select disabled name='selUnidades' multiple>",
-                escapar(id), escapar(&foto), escapar(&grupo.nome), escapar(&grupo.descricao)
+                escapar(id),
+                escapar(&foto),
+                escapar(&grupo.nome),
+                escapar(&grupo.descricao)
             );
             for membro in membros {
-                write!(html, "<option value='{}'>{}</option>", escapar(&membro.id), escapar(&membro.nome)).expect("String");
+                write!(
+                    html,
+                    "<option value='{}'>{}</option>",
+                    escapar(&membro.id),
+                    escapar(&membro.nome)
+                )
+                .expect("String");
             }
-            html.push_str("</select><input disabled type='hidden' name='hdnUnidades' value=''>\
-                <input type='submit' name='aiesExcluirGrupo' value='Excluir'></form></body></html>");
+            html.push_str(
+                "</select><input disabled type='hidden' name='hdnUnidades' value=''>\
+                <input type='submit' name='aiesExcluirGrupo' value='Excluir'></form></body></html>",
+            );
             Resposta::html(html)
         }
         Ok(None) => Resposta::nova(Estado::NaoEncontrado),
@@ -39,7 +53,10 @@ pub(super) fn confirmar_exclusao(banco: &Connection, escopo: Escopo<'_>, corpo: 
     let (Some(id), Some(foto)) = (ler("hdnIdGrupoUnidade"), ler("aiesFotoGrupoExclusao")) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    if id.is_empty() || !foto.starts_with("excluir.v1.") || campo_unico(&campos, "aiesExcluirGrupo") != Some("Excluir") {
+    if id.is_empty()
+        || !foto.starts_with("excluir.v1.")
+        || campo_unico(&campos, "aiesExcluirGrupo") != Some("Excluir")
+    {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
     match grupos_envio::excluir_com_foto(banco, escopo, &id, &foto) {

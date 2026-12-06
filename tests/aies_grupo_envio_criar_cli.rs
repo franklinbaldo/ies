@@ -438,7 +438,6 @@ fn alterar_confirma_previa_literal_uma_vez() {
     assert_eq!(estado.catalogo.2, 3);
 }
 
-
 // A prévia não exclui; a aprovação é vinculada ao catálogo observado.
 // Oráculo: SQL independente, inclusive o grupo sobrevivente e o contador.
 #[test]
@@ -468,13 +467,20 @@ fn excluir_grupo_previa_confirmacao_e_repeticao() {
     assert_eq!(json(&previa)["estado"], "previa");
     assert_eq!(json(&previa)["plano"]["antes"]["id"], "1");
     assert_eq!(json(&previa)["plano"]["ids"], serde_json::json!(["1", "2"]));
-    assert!(!pedidos[..corte].iter().any(|p| p == "POST grupo_unidade_excluir"));
+    assert!(
+        !pedidos[..corte]
+            .iter()
+            .any(|p| p == "POST grupo_unidade_excluir")
+    );
     assert!(confirmado.status.success(), "{confirmado:?}; {pedidos:?}");
     assert_eq!(json(&confirmado)["estado"], "excluido");
     assert_eq!(repetido.status.code(), Some(1));
     assert!(repetido.stdout.is_empty());
     assert_eq!(
-        pedidos.iter().filter(|p| p.as_str() == "POST grupo_unidade_excluir").count(),
+        pedidos
+            .iter()
+            .filter(|p| p.as_str() == "POST grupo_unidade_excluir")
+            .count(),
         1
     );
     assert_eq!(

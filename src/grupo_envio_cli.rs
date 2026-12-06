@@ -475,9 +475,21 @@ fn ler_via<V: EnvioDoControle>(
                 envio,
             )?)?)
         }
-        Acao::Excluir { id, confirmar_previa } => {
-            let aprovado = confirmar_previa.as_deref().map(excluir::ler_previa).transpose()?;
-            Ok(serde_json::to_value(excluir::excluir_via(sessao, unidade_esperada, id, aprovado.as_ref(), envio)?)?)
+        Acao::Excluir {
+            id,
+            confirmar_previa,
+        } => {
+            let aprovado = confirmar_previa
+                .as_deref()
+                .map(excluir::ler_previa)
+                .transpose()?;
+            Ok(serde_json::to_value(excluir::excluir_via(
+                sessao,
+                unidade_esperada,
+                id,
+                aprovado.as_ref(),
+                envio,
+            )?)?)
         }
         Acao::Criar {
             nome,

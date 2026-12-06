@@ -254,7 +254,9 @@ pub(crate) fn responder(
         },
         ("POST", Some("grupo_unidade_cadastrar")) => confirmar(banco, escopo, corpo),
         ("POST", Some("grupo_unidade_alterar")) => confirmar_alteracao(banco, escopo, corpo),
-        ("POST", Some("grupo_unidade_excluir")) => excluir::confirmar_exclusao(banco, escopo, corpo),
+        ("POST", Some("grupo_unidade_excluir")) => {
+            excluir::confirmar_exclusao(banco, escopo, corpo)
+        }
         ("GET", Some("grupo_unidade_excluir")) => {
             let Some(id) = parametro_unico(alvo, "id_grupo_unidade") else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
