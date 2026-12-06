@@ -26,6 +26,18 @@ e a [validação externa](https://github.com/franklinbaldo/ies/issues/583).
   Divida arquivos grandes por responsabilidade. A partir de cerca de 16.000
   bytes, avalie se convém dividir na mesma PR.
 
+## Desenvolver a partir de uma cassette
+
+Para uma capacidade Web nova, comece com uma sessão em uma instalação
+autorizada de treinamento cuja versão ofereça o fluxo. Reuse uma cassette
+verificada se ela já demonstrar a capacidade. Caso contrário, execute o
+fluxo pela interface do SEI, manualmente se necessário, e grave a sessão
+antes de implementar. Uma instalação basta para a primeira fatia.
+
+Use a mesma cassette para desenvolver o comando no IES e reproduzir o
+comportamento no anti-IES. Veja o [ciclo de cassettes](docs/anti-ies/ciclo-cassettes.md)
+para coleta, replay e verificação de estado.
+
 ## Validar comportamento
 
 - Use os [contratos](contracts/cli.md) e as [cassettes](docs/cassettes.md)
