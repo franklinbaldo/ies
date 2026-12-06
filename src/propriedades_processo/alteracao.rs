@@ -1,6 +1,8 @@
 //! Alteração de um campo cadastral (#877).
-//! Confirmação experimental restrita à bancada sintética.
-use super::tela::{ALTERAR_CADASTRO, espacos, normalizar_quebras, pares_de_alteracao};
+//! Confirmação na bancada e no perfil público de assunto observado no PEN3.
+use super::tela::{
+    ALTERAR_CADASTRO, ajustar_assunto_pen3, espacos, normalizar_quebras, pares_de_alteracao,
+};
 use super::{ErroPropriedades, FonteDasPropriedades, PropriedadesLidas, ler_propriedades};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::EnderecoRecusado;
@@ -23,6 +25,8 @@ use serde_json::json;
 
 #[path = "alteracao_assunto.rs"]
 mod assunto;
+
+const ORIGEM_ASSUNTOS_PEN3: &str = "https://sei.orgao3.tramita.processoeletronico.gov.br/sei";
 
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
@@ -50,8 +54,8 @@ enum ErroAlterar {
     },
 }
 
-fn exigir_origem_sintetica(origem: &str) -> Result<(), ErroAlterar> {
-    if origem == "https://sei.test/sei" {
+fn exigir_origem_de_confirmacao(origem: &str, campo: Campo<'_>) -> Result<(), ErroAlterar> {
+    if origem == "https://sei.test/sei" || campo.perfil_assunto_pen3(origem) {
         Ok(())
     } else {
         Err(ErroAlterar::EscritaAindaNaoValidada)
@@ -69,6 +73,11 @@ enum Campo<'a> {
 }
 
 impl Campo<'_> {
+    fn perfil_assunto_pen3(self, origem: &str) -> bool {
+        origem == ORIGEM_ASSUNTOS_PEN3
+            && matches!(self, Self::IncluirAssunto(_) | Self::RetirarAssunto)
+    }
+
     fn anterior(self, cadastro: &PropriedadesLidas, pedida: &str) -> String {
         match self {
             Self::Especificacao => cadastro.especificacao.clone(),
@@ -138,7 +147,7 @@ fn preparar(
             return Err(ErroAlterar::RemocaoDeAssuntoProtegida);
         }
     }
-    let pares = match campo {
+    let mut pares = match campo {
         Campo::Especificacao => {
             pares_de_alteracao(tela.html, pedida, None, None, None, None, None)?
         }
@@ -188,6 +197,18 @@ fn preparar(
             Some(pedida),
         )?,
     };
+    if campo.perfil_assunto_pen3(&instalacao.url_base()) {
+        if antes.nivel_de_acesso != super::NivelDeAcesso::Publico
+            || antes.id_hipotese_legal.is_some()
+            || !antes.interessados.is_empty()
+            || !antes.observacoes.is_empty()
+        {
+            return Err(ErroAlterar::CadastroForaDoPerfilSintetico);
+        }
+        let inclusao = matches!(campo, Campo::IncluirAssunto(_))
+            && !antes.assuntos.iter().any(|a| a.id == pedida);
+        ajustar_assunto_pen3(tela.html, inclusao.then_some(pedida), &mut pares)?;
+    }
     let refs: Vec<_> = pares.iter().map(|(n, v)| (*n, v.as_str())).collect();
     let submissao = derivar_submissao(&ALTERAR_CADASTRO, instalacao, tela, unidade, &refs)?;
     let action = submissao
@@ -260,7 +281,7 @@ fn prever<V: EnvioDoProcesso>(
 ) -> Result<Previa, ErroAlterar> {
     let (campo, pedida) = alteracao;
     if confirmar {
-        exigir_origem_sintetica(sessao.origem)?;
+        exigir_origem_de_confirmacao(sessao.origem, campo)?;
     }
     let instalacao =
         Instalacao::interpretar(sessao.origem).ok_or(ErroAlterar::OrigemNaoAutorizada)?;

@@ -54,7 +54,7 @@ fn goias_preserva_bytes_do_post_e_confirma_a_criacao_com_releitura() {
             |_, _| {},
             OrigemNaBancada {
                 url: ORIGEM_GO,
-                corpo_criacao: Some(CORPO),
+                corpo_post: Some(("procedimento_gerar", CORPO)),
             },
         )
     };

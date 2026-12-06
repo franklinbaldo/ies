@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 
 mod alteracao;
 mod assuntos;
+mod assuntos_pen3;
 mod cadastro_goias;
 pub(crate) use assuntos::autocompletar as autocompletar_assunto;
 mod interessados;
@@ -97,11 +98,14 @@ fn campos_do_formulario(corpo: &str) -> Option<Vec<(String, String)>> {
     campos_do_formulario_com_codificacao(corpo, false)
 }
 
-fn campos_do_formulario_com_codificacao(corpo: &str, goias: bool) -> Option<Vec<(String, String)>> {
+fn campos_do_formulario_com_codificacao(
+    corpo: &str,
+    latin1: bool,
+) -> Option<Vec<(String, String)>> {
     if corpo.len() > 16_384 {
         return None;
     }
-    let decodificar = if goias {
+    let decodificar = if latin1 {
         crate::processo_envio::decodificar_formulario_latin1
     } else {
         crate::processo_envio::decodificar_formulario
@@ -243,6 +247,13 @@ pub(crate) fn propriedades(
     match criacao_processo::ler_criado(banco, instalacao, cenario, id) {
         Ok(Some(criado)) if alteracao => {
             alteracao::alterar_cadastro(corpo, banco, instalacao, cenario, &criado)
+        }
+        Ok(Some(criado))
+            if assuntos_pen3::da_instalacao(instalacao)
+                && criado.interessados.is_empty()
+                && criado.observacoes.is_empty() =>
+        {
+            assuntos_pen3::formulario(&criado)
         }
         Ok(Some(criado)) => propriedades_html(&criado),
         Ok(None) => Resposta::nova(Estado::NaoEncontrado),
