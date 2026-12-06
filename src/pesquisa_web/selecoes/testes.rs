@@ -121,12 +121,16 @@ fn replay_unb_resolve_opcoes_originais_e_confere_as_identidades_relidas() {
             campo.nome
         );
         let xml = html(&passos[indice]);
-        let [(id, rotulo)]: [(String, String); 1] = super::super::contato::itens(&xml)
+        let [sugestao]: [super::super::contato::Sugestao; 1] = super::super::contato::itens(&xml)
             .unwrap()
             .try_into()
             .unwrap();
         let url = gravacao::url_sem_consulta(&dados, anterior.interacao);
-        let selecionado = [Selecao { campo, id, rotulo }];
+        let selecionado = [Selecao {
+            campo,
+            id: sugestao.id,
+            rotulo: sugestao.rotulo,
+        }];
         let filtros = FiltrosDaPesquisa {
             selecoes: &selecionado,
             ..Default::default()
