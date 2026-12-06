@@ -56,6 +56,7 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
                     termo,
                     q: "",
                     numero_proprio: "",
+                    nome_na_arvore: "",
                 },
                 &pagina,
             )
@@ -90,6 +91,7 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
             termo: "vazia",
             q: "",
             numero_proprio: "",
+            nome_na_arvore: "",
         },
     )
     .unwrap();

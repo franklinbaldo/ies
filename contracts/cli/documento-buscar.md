@@ -101,8 +101,11 @@ repete o critério no POST de paginação. JSON acrescenta `nome_na_arvore`.
 A [tela histórica do Todos](https://github.com/franklinbaldo/todos/blob/caabe699bcf13b61b12dc5863638c8d90c0155c1/tests/paginas_reais/pesquisa_formulario.html)
 publica o controle com `maxlength=50`; a referência de runtime o mantém
 separado de protocolo, número e q. Testes de formulário são sintéticos.
-A persistência por nome na árvore no anti-IES e o replay original ainda
-não estão implementados nesta fatia; não inferir resultados de outra coorte.
+No anti-IES a coorte inclui nome na árvore, número próprio, q e protocolo
+como dimensões independentes, além da instalação, cenário e unidade. A
+migração preserva registros anteriores com nome vazio. Coorte desconhecida
+ou página não observada não é zero e não permite fallback por protocolo.
+O replay original permanece pendente; não inferir semântica de matching real.
 
 ## Fluxo e orçamento
 

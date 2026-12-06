@@ -86,6 +86,7 @@ fn registro_negativo_na_unidade_nao_inventa_resultado_de_outro_termo() {
             termo: "DOC-NAO-ACHADO",
             q: "",
             numero_proprio: "",
+            nome_na_arvore: "",
         },
     )
     .unwrap();
@@ -230,6 +231,7 @@ fn verificar_coorte_contraditoria(
             termo: "DOC-NAO-ACHADO",
             q: "",
             numero_proprio: "",
+            nome_na_arvore: "",
         },
         &iesei::pesquisa_documento::PaginaObservada {
             pagina: 2,

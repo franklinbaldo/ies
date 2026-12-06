@@ -38,6 +38,7 @@ enum EstadoDeBusca {
     TextoProcessual(&'static str, &'static str, &'static str),
     TextoDocumental(&'static str, &'static str),
     NumeroDocumental(&'static str, &'static str, &'static str),
+    NomeDocumental(&'static str, &'static str, &'static str),
     ContatoProcessual(u32),
 }
 
@@ -149,7 +150,7 @@ fn cabecalho(canal: &mut impl Read) -> Vec<u8> {
 fn encaminhar(
     canal: &mut impl Read,
     destino: &mut impl Write,
-    texto_documental: Option<(&str, &str, &str, u64)>,
+    texto_documental: Option<(&str, &str, &str, &str, u64)>,
 ) {
     let cab = cabecalho(canal);
     let texto = std::str::from_utf8(&cab).unwrap();
@@ -164,10 +165,11 @@ fn encaminhar(
     assert!(tamanho < 64_000);
     let mut corpo = vec![0; tamanho];
     canal.read_exact(&mut corpo).unwrap();
-    if let Some((termo, q, numero, deslocamento)) = texto_documental {
+    if let Some((termo, q, numero, nome, deslocamento)) = texto_documental {
         assert!(texto.starts_with("POST "));
         texto_documental::verificar_wire(&corpo, termo, q, deslocamento);
         numero_documental::verificar_numero(&corpo, numero);
+        nome_documental::verificar_nome(&corpo, nome);
     }
     destino.write_all(&cab).unwrap();
     destino.write_all(&corpo).unwrap();
@@ -191,6 +193,7 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
             | EstadoDeBusca::PaginasProcessuais
             | EstadoDeBusca::TextoDocumental(..)
             | EstadoDeBusca::NumeroDocumental(..)
+            | EstadoDeBusca::NomeDocumental(..)
     ) && args.contains(&"--pagina")
     {
         4
@@ -238,10 +241,13 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
             let mut destino = TcpStream::connect(endereco).unwrap();
             let texto = match estado {
                 EstadoDeBusca::TextoDocumental(termo, q) if indice >= 2 => {
-                    Some((termo, q, "", if indice == 2 { 0 } else { 2 }))
+                    Some((termo, q, "", "", if indice == 2 { 0 } else { 2 }))
                 }
                 EstadoDeBusca::NumeroDocumental(termo, q, numero) if indice >= 2 => {
-                    Some((termo, q, numero, if indice == 2 { 0 } else { 2 }))
+                    Some((termo, q, numero, "", if indice == 2 { 0 } else { 2 }))
+                }
+                EstadoDeBusca::NomeDocumental(termo, q, nome) if indice >= 2 => {
+                    Some((termo, q, "", nome, if indice == 2 { 0 } else { 2 }))
                 }
                 _ => None,
             };
@@ -384,6 +390,9 @@ mod texto_documental;
 
 #[path = "aies_documento_buscar_cli/numero_documental.rs"]
 mod numero_documental;
+
+#[path = "aies_documento_buscar_cli/nome_documental.rs"]
+mod nome_documental;
 
 #[path = "aies_documento_buscar_cli/contato_processual.rs"]
 mod contato_processual;
