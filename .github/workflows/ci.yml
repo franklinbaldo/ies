@@ -110,41 +110,13 @@ jobs:
       - name: Cache Rust compilation
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      - name: Restore verified returns cassettes
-        id: retornos-cache
-        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
-        with:
-          path: ${{ env.IES_ACERVO_CACHE }}
-          key: ies-retornos-v1-${{ hashFiles('cassettes/retornos-zips.txt') }}
-          restore-keys: ies-retornos-v1-
-
-      - name: Download missing cassettes and verify every ZIP
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$IES_ACERVO_CACHE"
-          base="https://archive.org/download/todos-sei-cassettes-2026"
-          while read -r arquivo sha1 url; do
-            if ! printf '%s  %s\n' "$sha1" "$IES_ACERVO_CACHE/$arquivo" | sha1sum --check --status; then
-              echo "Downloading $arquivo"
-              curl --fail --silent --show-error --location --retry 0 --max-time 300 \
-                --output "$IES_ACERVO_CACHE/$arquivo" "$base/$url"
-            fi
-            printf '%s  %s\n' "$sha1" "$IES_ACERVO_CACHE/$arquivo" | sha1sum --check
-          done < cassettes/retornos-zips.txt
-
-      - name: Save verified returns cassettes before replay
-        if: steps.retornos-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
-        with:
-          path: ${{ env.IES_ACERVO_CACHE }}
-          key: ${{ steps.retornos-cache.outputs.cache-primary-key }}
+      - name: Prepare verified public cassettes
+        uses: ./.github/actions/preparar-acervo-retornos
 
       - name: Replay de cassettes originais para aceite de PR
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/baixar_acervo_todos.py
           RUSTUP_TOOLCHAIN=1.99.1 scripts/replay acervo
           cargo +1.99.1 test --locked --bin ies cassette_ -- --ignored --nocapture --test-threads=1
 

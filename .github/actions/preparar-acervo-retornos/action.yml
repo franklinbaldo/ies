@@ -1,0 +1,42 @@
+name: Prepare verified public returns cassettes
+description: Restore, acquire and verify the public cassette archive before saving it.
+runs:
+  using: composite
+  steps:
+    - name: Compute integral cache key
+      id: acervo-key
+      shell: bash
+      run: python3 scripts/baixar_acervo_todos.py --cache-key >> "$GITHUB_OUTPUT"
+
+    - name: Restore verified returns cassettes
+      id: retornos-cache
+      uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+      with:
+        path: ${{ env.IES_ACERVO_CACHE }}
+        key: ${{ steps.acervo-key.outputs.key }}
+        restore-keys: |
+          ies-retornos-v2-
+          ies-retornos-v1-
+
+    - name: Download missing cassettes and verify every ZIP
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "$IES_ACERVO_CACHE"
+        base="https://archive.org/download/todos-sei-cassettes-2026"
+        while read -r arquivo sha1 url; do
+          if ! printf '%s  %s\n' "$sha1" "$IES_ACERVO_CACHE/$arquivo" | sha1sum --check --status; then
+            echo "Downloading $arquivo"
+            curl --fail --silent --show-error --location --retry 0 --max-time 300 \
+              --output "$IES_ACERVO_CACHE/$arquivo" "$base/$url"
+          fi
+          printf '%s  %s\n' "$sha1" "$IES_ACERVO_CACHE/$arquivo" | sha1sum --check
+        done < cassettes/retornos-zips.txt
+        python3 scripts/baixar_acervo_todos.py
+
+    - name: Save verified returns cassettes before replay
+      if: steps.retornos-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+      with:
+        path: ${{ env.IES_ACERVO_CACHE }}
+        key: ${{ steps.retornos-cache.outputs.cache-primary-key }}
