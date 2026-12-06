@@ -78,7 +78,7 @@ fn escolher(termo: &str, itens: &[(String, String)], alargado: bool) -> Result<M
 
 /// Consultas AJAX de leitura não são o POST mutador. Resolver todos antes
 /// de preparar a escrita; deduplicar pela identidade lexical, não pelo nome.
-pub(super) fn resolver<V: EnvioDoControle>(
+pub(in crate::grupo_envio_cli) fn resolver<V: EnvioDoControle>(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     cookie: &str,

@@ -10,6 +10,8 @@ use crate::{Cli, configuracao, controle_reconhecido, transporte, unidade_lupa};
 use serde::Serialize;
 use std::collections::HashSet;
 
+mod alterar;
+mod alterar_leitura;
 mod criar;
 mod paginacao;
 
@@ -22,6 +24,21 @@ pub(crate) enum Acao {
     },
     /// Consulta o grupo pelo ID publicado na página observada.
     Obter { id: String },
+    /// Prepara alteração; confirmação por prévia aprovada só na bancada sintética.
+    Alterar {
+        id: String,
+        #[arg(long)]
+        nome: Option<String>,
+        #[arg(long)]
+        descricao: Option<String>,
+        #[arg(long = "remover")]
+        remover: Vec<String>,
+        #[arg(long = "adicionar")]
+        adicionar: Vec<String>,
+        /// JSON da prévia efetivamente aprovada (somente treinamento).
+        #[arg(long)]
+        confirmar_previa: Option<std::path::PathBuf>,
+    },
     /// Prepara a criação de um grupo; --confirmar grava e valida por releitura.
     Criar {
         #[arg(long)]
@@ -66,15 +83,18 @@ struct Item {
 struct Linha {
     item: Item,
     consulta: Vec<String>,
+    alteracao: Vec<String>,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Membro {
     pub(crate) id: String,
     pub(crate) nome: String,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Grupo {
     pub(crate) id: String,
     pub(crate) nome: String,
@@ -230,6 +250,12 @@ fn ler_linhas(tabela: Elemento<'_>) -> Result<Vec<Linha>, ErroGrupo> {
             .filter(|href| menciona_acao(href, AcaoDoSei::GrupoUnidadeConsultar))
             .map(str::to_owned)
             .collect();
+        let alteracao = tr
+            .elementos("a")
+            .filter_map(|a| a.atributo("href"))
+            .filter(|href| menciona_acao(href, AcaoDoSei::GrupoUnidadeAlterar))
+            .map(str::to_owned)
+            .collect();
         linhas.push(Linha {
             item: Item {
                 id,
@@ -237,6 +263,7 @@ fn ler_linhas(tabela: Elemento<'_>) -> Result<Vec<Linha>, ErroGrupo> {
                 descricao,
             },
             consulta,
+            alteracao,
         });
     }
     if colunas.is_none() {
@@ -406,6 +433,32 @@ fn ler_via<V: EnvioDoControle>(
         Acao::Obter { id } => {
             let (unidade, grupo) = obter_via(sessao, unidade_esperada, id, envio)?;
             Ok(serde_json::json!({"unidade": unidade, "origem": "web", "grupo": grupo}))
+        }
+        Acao::Alterar {
+            id,
+            nome,
+            descricao,
+            remover,
+            adicionar,
+            confirmar_previa,
+        } => {
+            let aprovado = confirmar_previa
+                .as_deref()
+                .map(alterar::ler_previa)
+                .transpose()?;
+            Ok(serde_json::to_value(alterar::alterar_via(
+                sessao,
+                unidade_esperada,
+                id,
+                &alterar::Pedido {
+                    nome: nome.as_deref(),
+                    descricao: descricao.as_deref(),
+                    remover,
+                    adicionar,
+                },
+                aprovado.as_ref(),
+                envio,
+            )?)?)
         }
         Acao::Criar {
             nome,
