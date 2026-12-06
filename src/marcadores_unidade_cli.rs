@@ -1,4 +1,5 @@
 //! Leitura GET do catálogo de marcadores publicado pelo Controle (#880).
+pub(crate) mod alterar_confirmado;
 mod confirmacao;
 mod criar_confirmado;
 use crate::acao_do_sei::AcaoDoSei;

@@ -96,14 +96,11 @@ pub fn criar(
     descricao: &str,
 ) -> Result<i64, Erro> {
     if !escopo_valido(e)
-        || nome.is_empty()
-        || nome.trim() != nome
-        || nome.encode_utf16().count() > 50
-        || nome.chars().any(char::is_control)
-        || descricao.encode_utf16().count() > 250
-        || descricao.contains(['\r', '\0'])
-        || codigo.is_empty()
-        || !codigo.bytes().all(|c| c.is_ascii_digit())
+        || !campos_validos(Campos {
+            nome,
+            codigo,
+            descricao,
+        })
     {
         return Err(Erro::Invalido);
     }
@@ -129,6 +126,67 @@ pub fn criar(
     let id = id.ok_or(Erro::Invalido)?;
     tx.commit()?;
     Ok(id)
+}
+
+/// Valores de um marcador na bancada, sem identidade nem escopo.
+#[derive(Clone, Copy)]
+pub struct Campos<'a> {
+    pub nome: &'a str,
+    pub codigo: &'a str,
+    pub descricao: &'a str,
+}
+
+fn campos_validos(c: Campos<'_>) -> bool {
+    !c.nome.is_empty()
+        && c.nome.trim() == c.nome
+        && c.nome.encode_utf16().count() <= 50
+        && !c.nome.chars().any(char::is_control)
+        && c.descricao.encode_utf16().count() <= 250
+        && !c.descricao.contains(['\r', '\0'])
+        && !c.codigo.is_empty()
+        && c.codigo.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Atualiza um marcador ativo somente se o snapshot apresentado ainda coincide.
+/// Retorna o ID apenas após commit; no-op e snapshot divergente são recusados.
+/// # Errors
+/// Escopo, ID, campos ou snapshot inválidos, ou falha de armazenamento.
+pub fn alterar(
+    b: &Connection,
+    e: Escopo<'_>,
+    id: i64,
+    antes: Campos<'_>,
+    depois: Campos<'_>,
+) -> Result<i64, Erro> {
+    if !escopo_valido(e) || id <= 0 || !campos_validos(depois) {
+        return Err(Erro::Invalido);
+    }
+    let tx = Transaction::new_unchecked(b, TransactionBehavior::Immediate)?;
+    if !existe(&tx, e)? {
+        return Err(Erro::Ausente);
+    }
+    let atualizado: Option<i64> = tx
+        .query_row(
+            include_str!("ies880-r465-alterar.sql"),
+            params![
+                e.origem,
+                e.cenario,
+                e.unidade,
+                id,
+                antes.nome,
+                antes.codigo,
+                antes.descricao,
+                depois.nome,
+                depois.nome.to_lowercase(),
+                depois.codigo,
+                depois.descricao
+            ],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let atualizado = atualizado.ok_or(Erro::Invalido)?;
+    tx.commit()?;
+    Ok(atualizado)
 }
 
 #[cfg(test)]
@@ -168,5 +226,24 @@ mod tests {
                 ativo: true
             }]
         );
+        let anterior = Campos {
+            nome: "Á&B",
+            codigo: "0",
+            descricao: "\nx+y",
+        };
+        let novo = Campos {
+            nome: "Editado",
+            codigo: "0",
+            descricao: "",
+        };
+        assert_eq!(alterar(&b, e, id, anterior, novo).unwrap(), id);
+        assert!(alterar(&b, e, id, anterior, novo).is_err());
+        assert!(alterar(&b, e, id, novo, novo).is_err());
+        let itens = listar(&b, e).unwrap().unwrap();
+        assert_eq!(itens.len(), 1);
+        assert_eq!(itens[0].id, id);
+        assert_eq!(itens[0].nome, "Editado");
+        assert_eq!(itens[0].descricao, "");
+        assert!(itens[0].ativo);
     }
 }
