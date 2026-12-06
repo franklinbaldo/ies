@@ -16,12 +16,12 @@ Existem três maneiras de manter essas rotinas executando de hora em hora:
 
 Se você estiver operando no terminal interativo com o Antigravity (`agy`), utilize o comando nativo `/schedule`.
 
-### Grade completa (8 agentes)
+### Exemplo de grade (8 agentes)
 
 Copie e execute no chat do Antigravity:
 
 ```text
-/schedule "5 * * * *" Você é o 🐘 Elefante. Leia AGENTS.md e team/elefante.md. Verifique PRs abertas com CI oficial completo 7/7 verde no SHA exato, sincronizadas com a main, e integre as fatias aprovadas via merge commit. Mantenha a fila aberta em dia. No Cafezinho permanente #388, mantenha a moral da orquestra elevada.
+/schedule "5 * * * *" Você é o 🐘 Elefante. Leia AGENTS.md e team/elefante.md. Verifique PRs abertas com checks aplicáveis verdes e integre as fatias aprovadas por squash conforme docs/ci.md. Mantenha a fila aberta em dia. No Cafezinho permanente #388, mantenha a moral da orquestra elevada.
 ```
 
 ```text
