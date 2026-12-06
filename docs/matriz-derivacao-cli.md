@@ -46,8 +46,8 @@ estão na [matriz das fatias WIP](matriz-derivacao-cli-handoffs.md).
 | Processos | Veja a [matriz de processo](matriz-derivacao-cli-processo.md) | | | |
 | `ies documento DOC`, `salvar`, `buscar`, `assinar` | ver a [matriz de documento](matriz-derivacao-cli-documento.md) | | | |
 | `ies unidade listar-processos`, `colunas`, `recebidos`, `gerados`, `atual` | ver a [matriz da unidade](matriz-derivacao-cli-unidade.md) | | | |
-| `ies unidade listar [--atualizar]` | **INTEGRADO** (#244) | Leitura completa da lupa (4 GET + 1 POST/página), snapshot transacional SQLite, consulta guardada sem rede | Replay da lupa GO no [CI de #959](https://github.com/franklinbaldo/ies/actions/runs/47645844369); validar refresh e reutilização do snapshot pela CLI | [contrato](../contracts/cli/unidade-listar.md), [decisão](decisoes/unidade-listar.md) |
-| `ies unidade pesquisar TERMO` | **INTEGRADO** (#244) | Pesquisa offline sem acento, sigla exata primeiro; coleta inicial pela lupa quando falta snapshot | Live NOT_RUN | [contrato](../contracts/cli/unidade-pesquisar.md), [decisão](decisoes/unidade-pesquisar.md) |
+| `ies unidade listar [--atualizar]` | **INTEGRADO** (#244) | Leitura completa da lupa (4 GET + 1 POST/página), snapshot transacional SQLite, consulta guardada sem rede | Replay histórico UnB e GO no [CI de #959](https://github.com/franklinbaldo/ies/actions/runs/47645844369/job/146070467856). Ensaio de 06/11: snapshot de 14 unidades na UnB e 13.671 em GO. Falta reproduzir o ciclo inteiro no anti-IES | [contrato](../contracts/cli/unidade-listar.md), [decisão](decisoes/unidade-listar.md) |
+| `ies unidade pesquisar TERMO` | **INTEGRADO** (#244) | Pesquisa offline sem acento, sigla exata primeiro; coleta inicial pela lupa quando falta snapshot | [Ensaio de 06/11](validacao-live/2026-11-05-unidades-falhas-contadas.md): pesquisa após atualização com zero HTTP na UnB e em GO | [contrato](../contracts/cli/unidade-pesquisar.md), [decisão](decisoes/unidade-pesquisar.md) |
 | `ies indice caminho` | **LOCAL** | Descobre o arquivo SQLite sem abrir banco ou enviar pedidos Web | Testes sintéticos no CI | [contrato](../contracts/cli/indice-caminho.md), [decisão](decisoes/indice-caminho.md) |
 | `ies status` | **LOCAL**, diagnóstico Web limitado | Metadados/validação local de arquivos; GET opt-in do Controle | Não é login, certificação da sessão remota ou teste de permissões; evitar expandir flags antes das capacidades | [código](../src/status_cli.rs) |
 | `ies setup` | **LOCAL** | Registra caminhos privados sem copiar credenciais | Não automatiza login, renovação ou troca de unidade; ampliar apenas se indispensável às operações já declaradas | [código](../src/configuracao.rs) |
@@ -59,14 +59,15 @@ estão na [matriz das fatias WIP](matriz-derivacao-cli-handoffs.md).
 
 1. **Criação de processo e lupa.** Reexecute os replays existentes. Para a
    criação, capture em uma instalação de treinamento o POST, a identidade
-   criada e a releitura. Para a lupa, confronte a listagem paginada e confira
-   que a pesquisa local reaproveita o snapshot.
+   criada e a releitura. Para a lupa, reproduza no anti-IES a sequência UnB capturada e
+   teste a CLI atualizando o snapshot e depois pesquisando sem HTTP.
 2. **Editor.** Use uma cassette por tipo de editor quando disponível. Comece
    por um documento sem assinatura e verifique versão e HTML após salvar.
    Registre a edição de documento assinado como cenário distinto.
-3. **Exportação nativa.** Capture em uma instalação autorizada a oferta na
-   árvore, o formulário, a resposta do gerador e o binário publicado.
-   Comece com exportação integral e amplie para seleção depois.
+3. **Exportação nativa.** Na UnB de treinamento, escolha um processo de teste
+   com dois documentos conhecidos. Grave a oferta na árvore, o formulário,
+   o POST integral, a resposta e o download. Confira os dois documentos no
+   PDF. Depois, grave um ZIP seletivo e confira seu inventário.
 
 O [ciclo de cassettes](anti-ies/ciclo-cassettes.md) orienta a validação
 do IES e do anti-IES a partir da mesma observação.
