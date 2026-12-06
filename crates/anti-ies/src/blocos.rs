@@ -8,6 +8,8 @@ use std::fmt::Write as _;
 
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
 
+pub(crate) mod devolver;
+
 pub(crate) fn acrescentar_menu(
     mut resposta: Resposta,
     banco: &Connection,
@@ -60,6 +62,8 @@ fn html(
     observadas: &[usize],
     alteraveis: &[String],
     disponiveis: &[String],
+    devolviveis: &[String],
+    sintetico: bool,
 ) -> String {
     let mut saida = format!(
         "<html><body><form id='frmBlocoLista' method='post' action='controlador.php?acao={}&amp;infra_hash={HASH}'>",
@@ -138,7 +142,25 @@ fn html(
         } else {
             String::new()
         };
-        write!(saida, "<tr><td><input type='checkbox'>{alterar}{disponibilizar}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td><td>{}</td><td>{}</td></tr>",
+        let devolver = if sintetico
+            && pagina.tipo == Tipo::Assinatura
+            && linha.estado == "Recebido"
+            && !linha.numero.is_empty()
+            && linha.numero.bytes().all(|b| b.is_ascii_digit())
+        {
+            let href = if devolviveis.contains(&linha.numero) {
+                format!(
+                    " href='controlador.php?acao={}&amp;id_bloco={numero}&amp;infra_hash={HASH}'",
+                    devolver::ACAO
+                )
+            } else {
+                String::new()
+            };
+            format!("<a{href} onclick=\"acaoRetornarBloco('{numero}');\">Devolver</a>")
+        } else {
+            String::new()
+        };
+        write!(saida, "<tr><td><input type='checkbox'>{alterar}{disponibilizar}{devolver}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td><td>{}</td><td>{}</td></tr>",
             escapar(&linha.estado), escapar(&linha.descricao)).expect("String");
     }
     saida.push_str("</table></form></body></html>");
@@ -189,6 +211,7 @@ pub(crate) fn responder(
         (Ok(observadas), Ok(Some(pagina))) if observadas.contains(&numero_pagina) => {
             let mut alteraveis = Vec::new();
             let mut disponiveis = Vec::new();
+            let mut devolviveis = Vec::new();
             if tipo == Tipo::Assinatura && instalacao.url_base() == "https://sei.test/sei" {
                 for linha in &pagina.linhas {
                     match iesei::bloco_destino_sintetico::ler(
@@ -202,6 +225,18 @@ pub(crate) fn responder(
                         Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
                     }
                     if numero_pagina == 1 {
+                        if linha.estado == "Recebido" {
+                            match blocos::devolucao_oferecida(
+                                &tx,
+                                instalacao,
+                                cenario,
+                                &linha.numero,
+                            ) {
+                                Ok(true) => devolviveis.push(linha.numero.clone()),
+                                Ok(false) => {}
+                                Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
+                            }
+                        }
                         match iesei::bloco_disponibilizar_sintetico::geradora_disponivel(
                             &tx,
                             instalacao,
@@ -221,6 +256,8 @@ pub(crate) fn responder(
                 &observadas,
                 &alteraveis,
                 &disponiveis,
+                &devolviveis,
+                instalacao.url_base() == "https://sei.test/sei",
             );
             if tx.commit().is_err() {
                 return Resposta::nova(Estado::DadosInsuficientes);
