@@ -106,7 +106,7 @@ pub(crate) fn responder(
         }
         Some(
             "marcador_listar" | "marcador_cadastrar" | "marcador_alterar" | "marcador_desativar"
-            | "marcador_reativar",
+            | "marcador_reativar" | "marcador_excluir",
         ) if eh_controlador_sei(alvo) => {
             crate::marcador_cadastro::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }

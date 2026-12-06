@@ -93,6 +93,7 @@ acoes_do_sei! {
         MarcadorAlterar => "marcador_alterar",
         MarcadorCadastrar => "marcador_cadastrar",
         MarcadorDesativar => "marcador_desativar",
+        MarcadorExcluir => "marcador_excluir",
         MarcadorListar => "marcador_listar",
         MarcadorReativar => "marcador_reativar",
         Principal => "principal",

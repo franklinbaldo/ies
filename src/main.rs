@@ -379,6 +379,14 @@ fn executar_marcador(cli: &Cli, args: &MarcadorArgs) -> anyhow::Result<()> {
                 *confirmar,
             )
         }
+        Some(MarcadorAcao::Excluir { id, confirmar }) => {
+            marcadores_unidade_cli::excluir_confirmado::executar(
+                cli.unidade.as_deref(),
+                cli.json,
+                id,
+                *confirmar,
+            )
+        }
         Some(MarcadorAcao::Listar { inativos }) => {
             marcadores_unidade_cli::listar(cli.unidade.as_deref(), cli.json, *inativos)
         }

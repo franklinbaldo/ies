@@ -151,11 +151,12 @@ fn proxy_cadastro(
                     | "POST marcador_alterar"
                     | "POST marcador_desativar"
                     | "POST marcador_reativar"
+                    | "POST marcador_excluir"
             );
         let mut resposta = if sem_efeito
             && matches!(
                 evento.as_str(),
-                "POST marcador_desativar" | "POST marcador_reativar"
+                "POST marcador_desativar" | "POST marcador_reativar" | "POST marcador_excluir"
             ) {
             format!("HTTP/1.1 302 Found\r\nLocation: controlador.php?acao=marcador_listar&infra_hash={}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n","a".repeat(64)).into_bytes()
         } else if sem_efeito {
@@ -195,7 +196,9 @@ fn proxy_cadastro(
         }
         if caso == CasoCadastro::EstadoReleituraIndisponivel
             && evento == "GET marcador_listar"
-            && trilha.iter().any(|e| e == "POST marcador_desativar")
+            && trilha
+                .iter()
+                .any(|e| e == "POST marcador_desativar" || e == "POST marcador_excluir")
         {
             resposta = b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
         }
@@ -514,3 +517,6 @@ fn alteracao_detalhe_divergente_preserva_efeito_sem_recibo() {
 
 #[path = "estado_confirmado.rs"]
 mod estado_confirmado;
+
+#[path = "excluir_confirmado.rs"]
+mod excluir_confirmado;

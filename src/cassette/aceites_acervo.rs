@@ -169,6 +169,7 @@ const SO_SINTETICA: &[(&str, &str)] = &[
     ("grupo_unidade_alterar", "grupo-envio alterar"),
     ("marcador_alterar", "marcador alterar --confirmar"),
     ("marcador_desativar", "marcador desativar --confirmar"),
+    ("marcador_excluir", "marcador excluir --confirmar"),
     ("marcador_reativar", "marcador reativar --confirmar"),
 ];
 

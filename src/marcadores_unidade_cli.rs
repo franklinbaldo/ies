@@ -3,6 +3,7 @@ pub(crate) mod alterar_confirmado;
 mod confirmacao;
 mod criar_confirmado;
 pub(crate) mod estado_confirmado;
+pub(crate) mod excluir_confirmado;
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
