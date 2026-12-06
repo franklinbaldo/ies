@@ -217,6 +217,9 @@ fn buscar(
         if let (Some(objeto), Some(nome)) = (valor.as_object_mut(), filtros.nome_na_arvore) {
             objeto.insert("nome_na_arvore".to_owned(), json!(nome));
         }
+        if let (Some(objeto), Some(tipo)) = (valor.as_object_mut(), filtros.tipo_documental) {
+            objeto.insert("tipo_documental".to_owned(), json!(tipo.as_str()));
+        }
         relogin_cli::anotar(&mut valor, nota.as_ref());
         indice_local::anexar_avisos(&mut valor, &indice);
         println!("{}", serde_json::to_string_pretty(&valor)?);
@@ -231,6 +234,9 @@ fn buscar(
         }
         if let Some(nome) = filtros.nome_na_arvore {
             println!("Nome na árvore: {nome:?}");
+        }
+        if let Some(tipo) = filtros.tipo_documental {
+            println!("Tipo documental: {}", tipo.as_str());
         }
         println!("{}", humano(termo, &busca));
     }
@@ -247,6 +253,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
         texto,
         numero_documento,
         nome_na_arvore,
+        tipo_documental,
         pagina,
         tipo,
         assunto,
@@ -265,6 +272,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
             texto: texto.as_deref(),
             numero_documento: numero_documento.as_deref(),
             nome_na_arvore: nome_na_arvore.as_deref(),
+            tipo_documental: *tipo_documental,
             tipo: tipo.as_deref(),
             assunto: assunto.as_deref(),
             de: *de,
