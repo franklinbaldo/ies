@@ -1,7 +1,7 @@
 ---
 type: CommandContract
 title: Alteração experimental de campo cadastral do processo
-description: Prévia sem escrita e confirmação restrita à bancada sintética
+description: Prévia cadastral e confirmação de assuntos no perfil público do PEN3 e na bancada
 operation: processo.alterar
 command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO | --retirar-assunto ID) [--confirmar]"
 effect: write-process-state
@@ -10,8 +10,8 @@ implementation: partial
 
 # Processo alterar (#877)
 
-A prévia é o padrão; a confirmação é experimental e restrita à bancada. A CLI exige o
-link de alteração publicado na árvore, identifica o NUP e o ID na tela
+A prévia é o padrão. A CLI exige o link de alteração publicado na
+árvore, identifica o NUP e o ID na tela
 de propriedades, e confere a action do formulário na mesma instalação e
 processo. Tela apenas de consulta, cadastro individual ou sigiloso são
 recusados nesta fatia.
@@ -27,10 +27,12 @@ texto, nem que os demais campos seriam preservados por uma futura escrita.
 Se os textos forem iguais, informa que nenhuma alteração é necessária.
 A abertura de processo segue os efeitos já documentados da leitura Web.
 
-A flag `--confirmar` recusa qualquer origem diferente da bancada
-`https://sei.test/sei` antes da rede, com saída 1 e
-`EscritaAindaNaoValidada`. Não há promoção a treinamento ou produção.
-A confirmação exige cadastro público, sem hipótese legal. Na bancada,
+A flag `--confirmar` permite alterações na bancada `https://sei.test/sei`.
+Para incluir ou retirar assunto, também aceita o PEN3 de treinamento
+quando o cadastro público tem o formulário observado, sem hipótese legal,
+interessados ou observações. Para as outras combinações de alteração e
+origem, retorna `EscritaAindaNaoValidada` antes da rede. Na bancada, a
+confirmação exige cadastro público e sem hipótese legal. Os
 interessados (IDs lexicais, ordem e duplicatas) e observações preenchidas
 devem ser preservados quando não são o campo alvo. O corpo derivado usa
 CRLF no textarea; a transição SQLite altera somente a coluna alvo e
@@ -60,24 +62,22 @@ Estas transições são hipóteses sintéticas, sem replay do POST original.
 `--incluir-assunto CODIGO` consulta o autocomplete de assuntos publicado
 no cadastro. Exige um código idêntico e unívoco na resposta e preserva
 o ID lexical, incluindo zeros iniciais. Se o ID já existe, a confirmação
-termina sem POST cadastral. Na bancada, a confirmação acrescenta somente
-a nova associação no fim de `hdnAssuntos` e relê o cadastro. O resultado
+termina sem POST cadastral. A confirmação acrescenta a nova associação
+no fim de `hdnAssuntos` e relê o cadastro. O resultado
 informa `assunto_id` e `assunto_anterior` (ID existente ou vazio).
 Na [cassette UnB](../../cassettes/unb/processo-alterar-unb--01a51d712e73.md),
 os índices 32 a 37 registram cadastro anterior, autocomplete, POST cadastral
 com HTTP 302 e duas releituras do mesmo processo com o assunto oferecido
 acrescentado ao fim. Os índices 39 a 41 registram a retirada e a volta ao
 cadastro anterior. O replay confronta o estado lido antes e depois. A
-gravação omite o corpo das requisições. A confirmação da CLI continua
-restrita à bancada, que testa o formulário derivado.
+gravação da UnB omite o corpo das requisições.
 
 `--retirar-assunto ID` usa o ID lexical exato já exibido por `--ids-propriedades`,
 sem autocomplete. Retira todas as ocorrências do ID, preserva os outros
 assuntos e não permite esvaziar a lista. ID ausente é erro sem POST; a
 presença de declaração de bloqueio de assunto também é recusada até
 interpretar as proteções publicadas individualmente. A saída usa
-`assunto_id` e `assunto_anterior`. O replay UnB acima demonstra a transição
-lida, não o corpo da escrita. A confirmação continua restrita à bancada.
+`assunto_id` e `assunto_anterior`.
 
 Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez e exige
 releitura do NUP, ID e igualdade do cadastro lido, exceto o campo solicitado.
@@ -104,10 +104,10 @@ ou credencial é publicada.
 
 ## Evidência e limite
 
-Os [cards da operação](../evidencias/processo-alterar.md) são evidência
-de demonstração do Todos, não de escrita do IES. A preparação do corpo
-é hipótese; não foi comprovada a semântica dos rótulos do JavaScript
-original (NBSP e espaços). A confirmação sintética não equivale a replay do POST original.
-A: tela/rota catalogadas; B: corpo inferido; C: transição hipotética
-SQLite. Replay do POST original e live NOT_RUN. Replays de outras
-operações não comprovam esta transição.
+Os [cards da operação](../evidencias/processo-alterar.md) registram as
+sessões do Todos.
+O caso de inclusão e retirada de assunto no PEN3 tem os dois corpos de
+POST e as releituras gravados. O teste da bancada compara a ordem e os
+bytes dos corpos após substituir os identificadores e a especificação.
+As demais alterações cadastrais continuam com corpo inferido e
+transição sintética.

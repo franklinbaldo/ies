@@ -28,10 +28,13 @@ const ESPECIFICACAO_PERDIDA: &str = "Cadastro com resposta perdida";
 #[path = "aies_processo_criar_cli/corpo_goias.rs"]
 mod corpo_goias;
 
+#[path = "aies_processo_criar_cli/assuntos_pen3.rs"]
+mod assuntos_pen3;
+
 #[derive(Clone, Copy)]
 struct OrigemNaBancada {
     url: &'static str,
-    corpo_criacao: Option<&'static str>,
+    corpo_post: Option<(&'static str, &'static str)>,
 }
 
 fn aceitar(escuta: &TcpListener, parar: &AtomicBool) -> Option<TcpStream> {
@@ -156,8 +159,8 @@ fn processar_tunel(
         })
         .unwrap_or("desconhecida");
     if metodo == "POST"
-        && acao == "procedimento_gerar"
-        && let Some(esperado) = origem.corpo_criacao
+        && let Some((operacao, esperado)) = origem.corpo_post
+        && acao == operacao
     {
         let fim = bytes
             .windows(4)
@@ -241,7 +244,7 @@ fn executar_em_bancada_com_fases<T: Send + 'static>(
         interferir,
         OrigemNaBancada {
             url: ORIGEM,
-            corpo_criacao: None,
+            corpo_post: None,
         },
     )
 }
