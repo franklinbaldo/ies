@@ -183,6 +183,9 @@ pub(crate) fn responder(
         Some("procedimento_concluir") if eh_controlador_sei(alvo) => {
             crate::processo_barra::concluir(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some("procedimento_reabrir") if eh_controlador_sei(alvo) => {
+            crate::processo_barra::reabrir(metodo, alvo, banco, instalacao, cenario)
+        }
         Some("procedimento_anexar") if eh_controlador_sei(alvo) => {
             processo_anexacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
@@ -289,7 +292,10 @@ pub(crate) fn responder(
                         cenario,
                     )
                 });
-            crate::bloco_detalhe::complementar_tela_processual(
+            let resposta = crate::bloco_detalhe::complementar_tela_processual(
+                resposta, metodo, alvo, banco, instalacao, cenario,
+            );
+            crate::processo_barra::complementar_tela(
                 resposta, metodo, alvo, banco, instalacao, cenario,
             )
         }
