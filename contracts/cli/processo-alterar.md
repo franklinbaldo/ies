@@ -62,7 +62,7 @@ o ID lexical, incluindo zeros iniciais. Se o ID já existe, a confirmação
 termina sem POST cadastral. Na bancada, a confirmação acrescenta somente
 a nova associação no fim de `hdnAssuntos` e relê o cadastro. O resultado
 informa `assunto_id` e `assunto_anterior` (ID existente ou vazio).
-Os passos 31 e 34 da [cassette UnB](../../cassettes/unb/processo-alterar-unb--01a51d712e73.md)
+Os índices 30 e 33 da [cassette UnB](../../cassettes/unb/processo-alterar-unb--01a51d712e73.md)
 registram respostas de consulta XML. O corpo do POST e a transição da
 escrita ainda precisam de prova original. A escrita permanece na bancada.
 

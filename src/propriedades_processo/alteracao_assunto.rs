@@ -11,7 +11,7 @@ const AUTOCOMPLETAR: ConsultaAjax = ConsultaAjax {
     acao_ajax: crate::acao_do_sei::AcaoAjaxDoSei::AssuntoAutoCompletarRi1223,
     campos: &["palavras_pesquisa"],
     efeito: EfeitoAvaliado::ConsultaSemEfeitoObservado {
-        evidencia: "cassette processo-alterar-unb, passos 31 e 34: listas de assuntos",
+        evidencia: "cassette processo-alterar-unb, índices 30 e 33: listas de assuntos",
     },
 };
 
@@ -123,13 +123,13 @@ mod testes {
                 resposta.metodo,
                 resposta.status,
             ) {
-                (30 | 33, "procedimento_alterar", "GET", 200) => {
+                (29 | 32, "procedimento_alterar", "GET", 200) => {
                     let html =
                         HtmlServido::de_teste(&html_da_resposta(resposta.interacao).unwrap());
                     assert!(url_publicada(&html).is_ok());
                     passos.push(resposta.passo);
                 }
-                (31 | 34, "assunto_auto_completar_RI1223", "POST", 200) => {
+                (30 | 33, "assunto_auto_completar_RI1223", "POST", 200) => {
                     let xml = html_da_resposta(resposta.interacao).unwrap();
                     let dados = RespostaAjax::ler(&xml).unwrap();
                     let itens = dados.elementos("item");
@@ -146,6 +146,6 @@ mod testes {
                 _ => {}
             }
         }
-        assert_eq!(passos, [30, 31, 33, 34]);
+        assert_eq!(passos, [29, 30, 32, 33]);
     }
 }
