@@ -385,14 +385,11 @@ pub fn responder_pesquisa(
                 }
                 return periodo_processual(corpo, banco, instalacao, cenario, &controle.unidade);
             }
-            for nome in ["txtDescricaoPesquisa", "txtObservacaoPesquisa"] {
-                match campo_opcional(corpo, nome, "") {
-                    None => return Resposta::nova(Estado::RequisicaoInvalida),
-                    Some(texto) if !texto.is_empty() => {
-                        return Resposta::nova(Estado::DadosInsuficientes);
-                    }
-                    Some(_) => {}
-                }
+            if ["txtDescricaoPesquisa", "txtObservacaoPesquisa"]
+                .iter()
+                .any(|nome| campo_opcional(corpo, nome, "").is_none_or(|texto| !texto.is_empty()))
+            {
+                return Resposta::nova(Estado::DadosInsuficientes);
             }
             pesquisa_documental(
                 corpo,
