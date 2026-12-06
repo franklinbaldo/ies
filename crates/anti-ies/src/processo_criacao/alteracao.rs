@@ -46,7 +46,6 @@ pub(super) fn alterar_cadastro(
         ("hdnIdTipoProcedimento", criado.id_tipo.as_str()),
         ("selTipoProcedimento", criado.id_tipo.as_str()),
         ("hdnFlagProcedimentoCadastro", "2"),
-        ("hdnAssuntos", assuntos.as_str()),
         ("rdoNivelAcesso", "0"),
         ("selHipoteseLegal", "null"),
         ("hdnSinIndividual", "N"),
@@ -64,6 +63,22 @@ pub(super) fn alterar_cadastro(
     let Some(interessados_pedidos) = campo_unico(&campos, "hdnInteressadosProcedimento") else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
+    let Some(assuntos_pedidos) = campo_unico(&campos, "hdnAssuntos") else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    if assuntos_pedidos != assuntos {
+        if mudou_especificacao || mudou_observacao || interessados_pedidos != interessados {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        }
+        return super::assuntos::incluir(
+            banco,
+            instalacao,
+            cenario,
+            criado,
+            &assuntos,
+            assuntos_pedidos,
+        );
+    }
     if interessados_pedidos != interessados {
         if mudou_especificacao || mudou_observacao {
             return Resposta::nova(Estado::RequisicaoInvalida);

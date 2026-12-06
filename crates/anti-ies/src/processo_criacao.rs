@@ -8,6 +8,8 @@ use rusqlite::Connection;
 use std::fmt::Write as _;
 
 mod alteracao;
+mod assuntos;
+pub(crate) use assuntos::autocompletar as autocompletar_assunto;
 mod interessados;
 pub(crate) use interessados::autocompletar as autocompletar_interessado;
 
@@ -200,13 +202,14 @@ fn propriedades_html(criado: &Criado) -> Resposta {
          <input type='text' id='txtDescricao' name='txtDescricao' value='{descricao}'>\
          <input type='hidden' id='hdnAssuntos' name='hdnAssuntos' value=''>\
          <input type='hidden' id='hdnInteressadosProcedimento' name='hdnInteressadosProcedimento' value=''>\
+         <input type='text' id='txtAssunto' name='txtAssunto' value=''>\
          <select id='selAssuntos' name='selAssuntos' multiple>{assuntos}</select>\
          <input type='text' id='txtInteressadoProcedimento' name='txtInteressadoProcedimento' value=''>\
          <select id='selInteressadosProcedimento' name='selInteressadosProcedimento' multiple>{interessados}</select>\
          <textarea id='txaObservacoes' name='txaObservacoes'>{observacoes}</textarea>\
          <input type='radio' name='rdoNivelAcesso' id='optPublico' value='0' checked>\
          <select id='selHipoteseLegal' name='selHipoteseLegal'><option value='null' selected>Selecione</option></select>\
-         </form><script>\nobjAutoCompletarInteressadoRI1225 = new infraAjaxAutoCompletar('hdnIdInteressadoProcedimento','txtInteressadoProcedimento','controlador_ajax.php?acao_ajax=contato_auto_completar_contexto_RI1225&infra_hash={HASH}');\n</script></body></html>"
+         </form><script>\nobjAutoCompletarAssuntoRI1223 = new infraAjaxAutoCompletar('hdnIdAssunto','txtAssunto','controlador_ajax.php?acao_ajax=assunto_auto_completar_RI1223&infra_hash={HASH}');\nobjAutoCompletarInteressadoRI1225 = new infraAjaxAutoCompletar('hdnIdInteressadoProcedimento','txtInteressadoProcedimento','controlador_ajax.php?acao_ajax=contato_auto_completar_contexto_RI1225&infra_hash={HASH}');\n</script></body></html>"
     ))
 }
 

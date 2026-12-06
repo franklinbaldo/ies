@@ -1,0 +1,107 @@
+//! Catálogo fixo da hipótese sintética de inclusão de assuntos.
+use super::{HASH, campo_unico, campos_do_formulario};
+use crate::{Estado, Resposta, escapar, parametro_unico};
+use iesei::criacao_processo::Criado;
+use iesei::instalacao::Instalacao;
+use rusqlite::Connection;
+use std::fmt::Write as _;
+
+const CATALOGO: [(&str, &str); 2] = [
+    ("21", "000.01 - Assunto de Ensaio"),
+    ("022", "000.02 - Sugestão posterior"),
+];
+
+pub(crate) fn autocompletar(
+    metodo: &str,
+    alvo: &str,
+    corpo: &str,
+    instalacao: &Instalacao,
+) -> Resposta {
+    if instalacao.url_base() != "https://sei.test/sei" {
+        return Resposta::nova(Estado::AcessoNegado);
+    }
+    if metodo != "POST" {
+        return Resposta::nova(Estado::MetodoNaoPermitido);
+    }
+    if alvo.split_once('?').map_or(alvo, |(c, _)| c) != "/sei/controlador_ajax.php"
+        || parametro_unico(alvo, "acao_ajax") != Some("assunto_auto_completar_RI1223")
+        || parametro_unico(alvo, "infra_hash") != Some(HASH)
+    {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    let Some(campos) = campos_do_formulario(corpo) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    let Some(termo) = campo_unico(&campos, "palavras_pesquisa") else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    if campos.len() != 1 || termo.trim().is_empty() {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    let mut xml = String::from("<itens>");
+    for (id, rotulo) in CATALOGO {
+        if rotulo.starts_with(termo) {
+            write!(
+                xml,
+                "<item id='{}' descricao='{}'/>",
+                escapar(id),
+                escapar(rotulo)
+            )
+            .expect("String");
+        }
+    }
+    xml.push_str("</itens>");
+    Resposta {
+        estado: Estado::Ok,
+        tipo_conteudo: "application/xml; charset=utf-8",
+        corpo: xml,
+        localizacao: None,
+        corpo_binario: None,
+    }
+}
+
+pub(super) fn incluir(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    criado: &Criado,
+    anterior: &str,
+    pedido: &str,
+) -> Resposta {
+    if instalacao.url_base() != "https://sei.test/sei" {
+        return Resposta::nova(Estado::AcessoNegado);
+    }
+    let separador = if anterior.is_empty() { "" } else { "¥" };
+    let Some((id, rotulo)) = CATALOGO
+        .into_iter()
+        .find(|(id, rotulo)| pedido == format!("{anterior}{separador}{id}±{rotulo}"))
+    else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    match banco.execute(
+        "INSERT INTO processo_criado_assunto (id_processo,posicao,id_assunto,assunto)
+         SELECT p.id, COALESCE((SELECT MAX(a.posicao)
+           FROM processo_criado_assunto a WHERE a.id_processo=p.id),-1)+1, ?1, ?2
+         FROM processo_criado p
+         WHERE p.origem=?3 AND p.cenario=?4 AND p.id_procedimento=?5 AND p.nivel=0
+           AND p.especificacao=?6 AND p.observacoes=?7
+           AND NOT EXISTS (SELECT 1 FROM processo_criado_assunto a
+             WHERE a.id_processo=p.id AND a.id_assunto=?1)",
+        rusqlite::params![
+            id,
+            rotulo,
+            instalacao.url_base(),
+            cenario,
+            criado.id_procedimento,
+            criado.especificacao,
+            criado.observacoes
+        ],
+    ) {
+        Ok(1) => Resposta::redirecionar(format!(
+            "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
+            criado.id_procedimento
+        )),
+        Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
+        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
