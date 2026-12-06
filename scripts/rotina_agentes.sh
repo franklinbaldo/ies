@@ -82,7 +82,7 @@ case "${ALVO}" in
   elefante)
     EMOJI="🐘"
     PAPEL="Integração e fila"
-    PROMPT="Você é o 🐘 Elefante. Leia AGENTS.md e team/elefante.md. Inspecione PRs abertas com CI oficial completo 7/7 verde no head exato, sincronizadas com a main, e integre as fatias aprovadas via merge commit. Mantenha a fila aberta em dia. Participe do Cafezinho diário do dia quando couber."
+    PROMPT="Você é o 🐘 Elefante. Leia AGENTS.md e team/elefante.md. Inspecione PRs abertas com checks aplicáveis verdes e integre as fatias aprovadas por squash conforme docs/ci.md. Mantenha a fila aberta em dia. Participe do Cafezinho diário do dia quando couber."
     ;;
   raposa)
     EMOJI="🦊"

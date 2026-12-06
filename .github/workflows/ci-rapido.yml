@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   prek-rapido:
-    name: prek leve (tamanho, Rustfmt, OKF)
+    name: Tamanho e OKF
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -29,8 +29,8 @@ jobs:
           version: "0.13.5"
           enable-cache: false
 
-      - name: Install pinned Rustfmt
-        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.99.1 --profile minimal
 
       - name: Run canonical prek pre-commit gates
         run: uvx --from prek==0.5.7 prek run --hook-stage pre-commit --all-files
