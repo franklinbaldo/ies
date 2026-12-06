@@ -2,7 +2,7 @@
 type: CommandContract
 title: Buscar processo pela pesquisa Web do SEI
 operation: processo.buscar
-command: ies processo buscar [TERMO] [--pagina N] [--tipo TIPO] [--descricao TEXTO] [--observacao TEXTO] [--assunto TEXTO] [--de DD/MM/AAAA] [--ate DD/MM/AAAA] [--json]
+command: ies processo buscar [TERMO] [--pagina N] [--tipo TIPO] [--descricao TEXTO] [--observacao TEXTO] [--interessado TEXTO] [--assunto TEXTO] [--de DD/MM/AAAA] [--ate DD/MM/AAAA] [--json]
 effect: read
 implementation: partial
 source_commit: fffbc5abd07d44ccef79b3c0e6872e0bdc39c18b
@@ -28,7 +28,7 @@ verbo continua `buscar`, com `TERMO` posicional e `--pagina N`. A opção `--ass
 `TERMO`, quando informado, é texto opaco (NUP inteiro ou parte do número), com as regras de
 `NumeroProcesso`: controles recusados antes de aparar espaços, vazio e
 `sei://` recusados, saída 2 (erro do clap) **antes** de ler a
-configuração. Sem `TERMO`, é obrigatório informar ao menos `--tipo` não branco, `--de`, `--ate`, `--descricao` ou `--observacao`; `--pagina` e `--assunto` isolados não são critérios efetivos. Uma consulta sem critério é recusada com saída 2 antes da configuração. O campo `txtProtocoloPesquisa` e a chave JSON `termo` ficam vazios. `--pagina N` é inteiro ≥ 1. Opções de leitura de
+configuração. Sem `TERMO`, é obrigatório informar ao menos `--tipo` não branco, `--de`, `--ate`, `--descricao`, `--observacao` ou `--interessado`; `--pagina` e `--assunto` isolados não são critérios efetivos. Uma consulta sem critério é recusada com saída 2 antes da configuração. O campo `txtProtocoloPesquisa` e a chave JSON `termo` ficam vazios. `--pagina N` é inteiro ≥ 1. Opções de leitura de
 `ies processo NUP` (`--sem-documentos`, `--andamentos-completos`…) junto com
 `buscar` são `opcoes_incompativeis_com_busca` (saída 2). `--unidade` é
 pré-condição conferida na tela do Controle, não rótulo ecoado.
@@ -187,13 +187,13 @@ número do processo; o documento não sai.
 
 ## Filtros experimentais (#247)
 
-`ies processo buscar [TERMO] [--pagina N] [--tipo TIPO] [--descricao TEXTO] [--observacao TEXTO] [--assunto TEXTO]
+`ies processo buscar [TERMO] [--pagina N] [--tipo TIPO] [--descricao TEXTO] [--observacao TEXTO] [--interessado TEXTO] [--assunto TEXTO]
 [--de DD/MM/AAAA] [--ate DD/MM/AAAA]` preserva o termo e o fluxo
 Web anterior. `--tipo` procura o texto **exato** de uma opção de
 `selTipoProcedimentoPesquisa`, usando o seu `value` servido no mesmo
 POST. `--de` e `--ate` usam `txtDataInicio` e `txtDataFim`, somente
 quando presentes na tela. Datas inválidas e período invertido são entrada
-inválida antes da rede. Os filtros não acrescentam GET nem POST (3
+inválida antes da rede. Os filtros acima, exceto `--interessado`, não acrescentam GET nem POST (3
 requisições na primeira página; 4 na página N).
 
 A opção `--assunto` existe na borda, mas **recusa por enquanto** com
@@ -221,3 +221,33 @@ No anti-IES, hipótese de resultado negativo processual por tipo e/ou período: 
 ### Descrição e observação (fatia experimental #874)
 
 `--descricao` e `--observacao` são critérios textuais independentes do protocolo e de `q`. Recusam texto branco ou caracteres de controle antes da sessão, preservam espaços significativos e usam o `maxlength` UTF-16 publicado pelo formulário em cada POST. No anti-IES, nenhuma coorte por texto foi registrada ainda: um critério textual não vazio não herda resultado de período. A persistência de coortes segue pendente. A fixture TLS positiva do cliente usa o formulário do anti-IES e um POST conferido com resposta 302 sintética; não representa uma coorte persistida. O controle negativo usa o anti-IES sem interceptar o POST. Ambos aguardam execução no CI. Não há captura POST original nem demonstração de paridade externa.
+
+### Interessado (fatia experimental #874)
+
+`--interessado TEXTO` é critério processual efetivo, inclusive sem TERMO.
+Texto branco ou com controles é recusado antes da configuração (saída 2).
+Na tela de pesquisa publicada pelo Controle, resolver o contato uma vez por
+POST consultivo AJAX derivado da declaração servida, sem URL inventada.
+Selecionar candidato único ou correspondência exata única de nome/código/sigla;
+ambiguidade e ausência de sugestões são erros (saída 1), não pesquisa vazia.
+O ID é textual, preservando zeros à esquerda. O candidato seleciona somente
+o papel interessado, não remetente nem destinatário.
+
+Orçamento nominal sem relogin: 4 requisições para a primeira página,
+5 para página posterior, 3 se a resolução AJAX falhar após sua submissão.
+O POST de busca e o de paginação carregam o mesmo ID, rótulo e papel.
+Toda resposta HTML precisa ecoar essa identidade antes de publicar resultados;
+302 sem eco é recusado para esse filtro (o comportamento sem filtro não muda).
+No JSON bem-sucedido, acrescentar `interessado: {id, rotulo, papel}`, com
+`papel: "interessado"`; sem filtro, omitir a chave. A saída humana mostra o
+rótulo resolvido. Zero processos é resposta observada, não inexistência.
+
+Erros específicos: `ContatoNaoDeclarado`, `ContatoConsultaRecusada`,
+`ContatoRespostaNaoReconhecida`, `ContatoNaoOferecido`, `ContatoAmbiguo`,
+`ContatoEcoDivergente`; falhas de transporte e formulário continuam tipadas.
+
+No simulador, consultas de autocomplete registradas e coortes processuais são
+independentes. Consulta desconhecida ou coorte não registrada não significam
+zero observado. IDs 007 e 7 são distintos. Forma do script, MIME, papel exclusivo,
+eco estrito e unicidade do rótulo são hipóteses sintéticas, não confirmadas por
+captura filtrada original. E2E TLS e replay ainda NOT_RUN no candidato.

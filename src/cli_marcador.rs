@@ -34,6 +34,20 @@ pub(super) enum MarcadorAcao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Desativa um marcador na bancada sei.test
+    Desativar {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
+    /// Reativa um marcador na bancada sei.test
+    Reativar {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista marcadores da página de catálogo observada
     Listar {
         /// Seleciona inativos, sem alternar o filtro persistente do SEI
