@@ -67,7 +67,7 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
     }
 }
 
-pub(super) fn verificar_wire(corpo: &[u8], termo: &str, q: &str, deslocamento: u64) {
+pub(super) fn verificar_wire(corpo: &[u8], termo: &str, q: &str, tipo: &str, deslocamento: u64) {
     // Oráculo independente do parser anti-IES; não substitui a resposta.
     let campos: Vec<_> = form_urlencoded::parse(corpo).collect();
     let unico = |nome: &str, valor: &str| {
@@ -90,8 +90,21 @@ pub(super) fn verificar_wire(corpo: &[u8], termo: &str, q: &str, deslocamento: u
     } else {
         unico("q", q);
     }
-    unico("chkSinDocumentosGerados", "S");
-    unico("chkSinDocumentosRecebidos", "S");
+    for (nome, esperado) in [
+        ("chkSinDocumentosGerados", tipo != "externos"),
+        ("chkSinDocumentosRecebidos", tipo != "gerados"),
+    ] {
+        let valores: Vec<_> = campos
+            .iter()
+            .filter(|(chave, _)| chave.as_ref() == nome)
+            .map(|(_, v)| v.as_ref())
+            .collect();
+        if esperado {
+            assert_eq!(valores, ["S"], "{nome}");
+        } else {
+            assert!(valores.is_empty(), "{nome}: {valores:?}");
+        }
+    }
     unico("selOrgaoPesquisa[]", "0");
     unico("hdnInicio", &deslocamento.to_string());
 }
