@@ -10,11 +10,38 @@ pub(crate) struct ContatoResolvido<'a> {
     pub(crate) rotulo: &'a str,
 }
 
+/// Escopo explícito da busca documental; não constitui critério sozinho.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub(crate) enum TipoDocumental {
+    Gerados,
+    Externos,
+    Ambos,
+}
+
+impl TipoDocumental {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Gerados => "gerados",
+            Self::Externos => "externos",
+            Self::Ambos => "ambos",
+        }
+    }
+
+    pub(crate) fn seleciona(self, gerados: bool) -> bool {
+        match self {
+            Self::Gerados => gerados,
+            Self::Externos => !gerados,
+            Self::Ambos => true,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct FiltrosDaPesquisa<'a> {
     pub(crate) texto: Option<&'a str>,
     pub(crate) numero_documento: Option<&'a str>,
     pub(crate) nome_na_arvore: Option<&'a str>,
+    pub(crate) tipo_documental: Option<TipoDocumental>,
     pub(crate) tipo: Option<&'a str>,
     pub(crate) descricao: Option<&'a str>,
     pub(crate) observacao: Option<&'a str>,

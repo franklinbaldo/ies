@@ -57,6 +57,7 @@ pub(super) fn preparar_estado(
                 q: "",
                 numero_proprio: "",
                 nome_na_arvore: "",
+                tipo_documental: "ambos",
             },
         )
         .unwrap();
@@ -72,6 +73,7 @@ pub(super) fn preparar_estado(
                     q: "",
                     numero_proprio: "",
                     nome_na_arvore: "",
+                    tipo_documental: "ambos",
                 },
             )
             .unwrap();
@@ -95,6 +97,9 @@ pub(super) fn preparar_estado(
         texto_documental::preparar(banco, instalacao);
         numero_documental::preparar(banco, instalacao);
         nome_documental::preparar(banco, instalacao);
+    } else if matches!(estado, EstadoDeBusca::TipoDocumental(..)) {
+        preparar_paginas(banco, instalacao);
+        tipo_documental::preparar(banco, instalacao);
     } else if matches!(estado, EstadoDeBusca::PeriodoProcessual) {
         preparar_periodo_processual(banco, instalacao);
     } else if matches!(estado, EstadoDeBusca::PaginasProcessuais) {
@@ -219,6 +224,7 @@ fn preparar_paginas(banco: &mut Connection, instalacao: &Instalacao) {
                 q: "",
                 numero_proprio: "",
                 nome_na_arvore: "",
+                tipo_documental: "ambos",
             },
             &pagina,
         )
