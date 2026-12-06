@@ -85,6 +85,7 @@ pub(super) fn resolver(
 
 #[cfg(test)]
 mod testes {
+    use super::super::{Campo, preparar};
     use super::*;
     use crate::cassette::acervo::gravacao;
     use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate, html_da_resposta};
@@ -144,7 +145,8 @@ mod testes {
             }
         }
         assert_eq!(passos, [29, 30, 32, 33]);
-        conferir_alteracao_observada(&respostas);
+        let instalacao = gravacao::instalacao(&captura.json).unwrap();
+        conferir_alteracao_observada(&respostas, &instalacao);
     }
 
     fn ler_oferecido(resposta: &gravacao::Resposta<'_>) -> Assunto {
@@ -189,10 +191,10 @@ mod testes {
         assert!(resposta.interacao["request"].get("body_base64").is_none());
     }
 
-    fn conferir_alteracao_observada(respostas: &[gravacao::Resposta<'_>]) {
-        let antes = &respostas[32];
-        let id = gravacao::id_procedimento(antes.interacao).unwrap();
-        let html = HtmlServido::de_teste(&html_da_resposta(antes.interacao).unwrap());
+    fn conferir_alteracao_observada(respostas: &[gravacao::Resposta<'_>], instalacao: &Instalacao) {
+        let tela_antes = &respostas[32];
+        let id = gravacao::id_procedimento(tela_antes.interacao).unwrap();
+        let html = HtmlServido::de_teste(&html_da_resposta(tela_antes.interacao).unwrap());
         let dom = arvore(&html);
         let form = localizar_formulario(&dom, "frmProcedimentoCadastro").unwrap();
         let nup = form
@@ -202,7 +204,7 @@ mod testes {
             .atributo("value")
             .unwrap();
         let identidade = (nup, id.as_str());
-        let antes = cadastro(antes, identidade);
+        let antes = cadastro(tela_antes, identidade);
         assert_eq!(antes.assuntos.len(), 1);
 
         let consulta = &respostas[33];
@@ -220,13 +222,89 @@ mod testes {
 
         post_redireciona(&respostas[34], &id);
         let mut esperado = antes.clone();
-        esperado.assuntos.push(oferecido);
+        esperado.assuntos.push(oferecido.clone());
         for passo in [35, 37, 39] {
             assert!(cadastro(&respostas[passo], identidade) == esperado);
         }
+        let rotulo = format!("{} - {}", oferecido.codigo, oferecido.descricao);
+        conferir_derivacao(
+            instalacao,
+            identidade,
+            tela_antes,
+            (Campo::IncluirAssunto(&rotulo), &oferecido.id),
+            &cadastro(&respostas[35], identidade),
+        );
 
         // A operação inversa no mesmo cenário restabelece o cadastro anterior.
         post_redireciona(&respostas[40], &id);
-        assert!(cadastro(&respostas[41], identidade) == antes);
+        let relido = cadastro(&respostas[41], identidade);
+        assert!(relido == antes);
+        conferir_derivacao(
+            instalacao,
+            identidade,
+            &respostas[39],
+            (Campo::RetirarAssunto, &oferecido.id),
+            &relido,
+        );
+    }
+
+    fn conferir_derivacao(
+        instalacao: &Instalacao,
+        (nup, id): (&str, &str),
+        resposta: &gravacao::Resposta<'_>,
+        (campo, alvo): (Campo<'_>, &str),
+        relido: &PropriedadesLidas,
+    ) {
+        let mime = gravacao::mime(resposta.interacao);
+        let html = HtmlServido::do_corpo(&gravacao::corpo(resposta.interacao), &mime).unwrap();
+        let codificacao = crate::pagina_do_controle::codificacao_da_tela(&mime).unwrap();
+        assert_eq!(
+            codificacao,
+            crate::formulario_web::CodificacaoDaTela::Iso88591
+        );
+        let tela = TelaServida {
+            url: resposta.interacao["response"]["url"].as_str().unwrap(),
+            html: &html,
+            codificacao,
+        };
+        let (antes, derivada) = preparar(instalacao, &tela, nup, id, campo, alvo, None).unwrap();
+        let (_, sem_alteracao) = preparar(
+            instalacao,
+            &tela,
+            nup,
+            id,
+            Campo::Especificacao,
+            &antes.especificacao,
+            None,
+        )
+        .unwrap();
+
+        let corpo = std::str::from_utf8(derivada.corpo()).unwrap();
+        let original = std::str::from_utf8(sem_alteracao.corpo()).unwrap();
+        let (assuntos, outros): (Vec<_>, Vec<_>) = corpo
+            .split('&')
+            .partition(|par| par.starts_with("hdnAssuntos="));
+        assert!(
+            outros
+                == original
+                    .split('&')
+                    .filter(|par| !par.starts_with("hdnAssuntos="))
+                    .collect::<Vec<_>>()
+        );
+
+        // A lista relida é o oráculo para o campo derivado. O POST original não foi gravado.
+        let lista_relida = relido
+            .assuntos
+            .iter()
+            .map(|assunto| format!("{}±{} - {}", assunto.id, assunto.codigo, assunto.descricao))
+            .collect::<Vec<_>>()
+            .join("¥");
+        let bytes: Vec<_> = lista_relida
+            .chars()
+            .map(|c| u8::try_from(u32::from(c)).unwrap())
+            .collect();
+        let codificado = form_urlencoded::byte_serialize(&bytes).collect::<String>();
+        let esperado = format!("hdnAssuntos={codificado}");
+        assert!(assuntos == [esperado.as_str()]);
     }
 }
