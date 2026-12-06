@@ -199,3 +199,63 @@ fn verificar_filtros_processuais(
         );
     }
 }
+
+#[test]
+fn nome_na_arvore_e_numero_proprio_nao_compartilham_coorte_negativa() {
+    use iesei::pesquisa_documento::{Criterios, registrar_sem_resultado};
+
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    banco_cassettes::guardar(
+        &mut banco,
+        "cenario",
+        &ControleResumido {
+            instalacao: instalacao.clone(),
+            unidade: unidade.clone(),
+            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+            gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+        },
+    )
+    .unwrap();
+    registrar_sem_resultado(
+        &banco,
+        &instalacao,
+        "cenario",
+        &unidade,
+        Criterios {
+            termo: "",
+            q: "",
+            numero_proprio: "007",
+            nome_na_arvore: "Parecer",
+        },
+    )
+    .unwrap();
+
+    let base = "rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa=&selOrgaoPesquisa%5B%5D=0&hdnInicio=0";
+    for (extra, esperado) in [
+        ("&txtNumeroDocumentoPesquisa=007&txtNomeArvoreDocumentoPesquisa=Parecer", Estado::Ok),
+        ("&txtNumeroDocumentoPesquisa=007", Estado::DadosInsuficientes),
+        ("&txtNomeArvoreDocumentoPesquisa=Parecer", Estado::DadosInsuficientes),
+        ("&txtNumeroDocumentoPesquisa=7&txtNomeArvoreDocumentoPesquisa=Parecer", Estado::DadosInsuficientes),
+        ("&txtNumeroDocumentoPesquisa=007&txtNomeArvoreDocumentoPesquisa=Parecer&txtNomeArvoreDocumentoPesquisa=", Estado::DadosInsuficientes),
+        ("&txtNumeroDocumentoPesquisa=007&txtNomeArvoreDocumentoPesquisa=%00", Estado::DadosInsuficientes),
+        ("&txtNumeroDocumentoPesquisa=007&txtNomeArvoreDocumentoPesquisa=%ZZ", Estado::DadosInsuficientes),
+    ] {
+        let resposta = responder_pesquisa(
+            "POST",
+            "/sei/controlador.php?acao=protocolo_pesquisar",
+            &format!("{base}{extra}"),
+            &banco,
+            &instalacao,
+            "cenario",
+        );
+        assert_eq!(resposta.estado, esperado, "{extra}");
+        assert_eq!(
+            resposta.corpo.contains("pesquisaSemResultado"),
+            esperado == Estado::Ok,
+            "{extra}"
+        );
+    }
+}

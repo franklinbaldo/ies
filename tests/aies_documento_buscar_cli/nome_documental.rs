@@ -8,7 +8,7 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
     for (termo, q, nome_na_arvore, numero, posicoes) in [
         ("", "", "007", 1u32, [5, 6]),
         ("", "", "007", 2, [3, 4]),
-        ("", "", "7", 1, [5, 6]),
+        ("", "", "7", 1, [7, 8]),
         (TERMO_PAGINADO, Q, "12/2026", 1, [1, 2]),
         (TERMO_PAGINADO, Q, "12/2026", 2, [3, 4]),
         ("", "", "é +&", 1, [9, 10]),
@@ -69,7 +69,7 @@ pub(super) fn verificar_nome(corpo: &[u8], esperado: &str) {
         .map(|(_, valor)| valor.as_ref())
         .collect();
     if esperado.is_empty() {
-        assert!(valores.is_empty() || valores == [""], "numero: {valores:?}");
+        assert!(valores.is_empty() || valores == [""], "nome: {valores:?}");
     } else {
         assert_eq!(valores, [esperado]);
     }
@@ -82,13 +82,7 @@ fn busca(
     pagina: Option<&str>,
 ) -> Output {
     let pasta = Pasta::nova();
-    let mut args = vec![
-        "--json",
-        "documento",
-        "buscar",
-        "--nome-na-arvore",
-        numero,
-    ];
+    let mut args = vec!["--json", "documento", "buscar", "--nome-na-arvore", numero];
     if !termo.is_empty() {
         args.push(termo);
     }
@@ -110,7 +104,7 @@ fn nome_na_arvore_isola_identidades_e_paginacao() {
     for (termo, q, numero, pagina, inicio, esperados) in [
         ("", "", "007", None, 1, ["0005005", "0005006"]),
         ("", "", "007", Some("2"), 3, ["0005003", "0005004"]),
-        ("", "", "7", None, 1, ["0005005", "0005006"]),
+        ("", "", "7", None, 1, ["0005007", "0005008"]),
         (
             TERMO_PAGINADO,
             Q,

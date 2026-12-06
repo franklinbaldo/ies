@@ -33,12 +33,17 @@ fn valido(cenario: &str, criterios: Criterios<'_>) -> bool {
         numero_proprio,
         nome_na_arvore,
     } = criterios;
-    if cenario.is_empty() || (termo.is_empty() && q.is_empty() && numero_proprio.is_empty() && nome_na_arvore.is_empty()) {
+    if cenario.is_empty()
+        || (termo.is_empty() && q.is_empty() && numero_proprio.is_empty() && nome_na_arvore.is_empty())
+        || nome_na_arvore.encode_utf16().count() > 50
+    {
         return false;
     }
-    [termo, q, numero_proprio, nome_na_arvore, nome_na_arvore].into_iter().all(|filtro| {
-        (filtro.is_empty() || !filtro.trim().is_empty()) && !filtro.chars().any(char::is_control)
-    })
+    [termo, q, numero_proprio, nome_na_arvore]
+        .into_iter()
+        .all(|filtro| {
+            (filtro.is_empty() || !filtro.trim().is_empty()) && !filtro.chars().any(char::is_control)
+        })
 }
 
 /// Registra somente uma busca cuja resposta negativa foi observada no cenário.
@@ -482,8 +487,8 @@ pub fn consultar_pagina(
                 termo,
                 i64::from(numero),
                 q,
-            numero_proprio,
-            nome_na_arvore,
+                numero_proprio,
+                nome_na_arvore,
             ],
             |linha| Ok((linha.get(0)?, linha.get(1)?, linha.get(2)?)),
         )
@@ -571,8 +576,8 @@ pub fn consultar_por_inicio(
                 termo,
                 inicio,
                 q,
-            numero_proprio,
-            nome_na_arvore,
+                numero_proprio,
+                nome_na_arvore,
             ],
             |r| r.get(0),
         )
