@@ -41,7 +41,9 @@ fn numero_do_pedido(corpo: &str) -> Option<&str> {
     let pares = crate::processo_envio::pares(corpo)?;
     let campo = |nome| crate::processo_envio::campo_unico(&pares, nome);
     if pares.len() != FIXOS.len() + 1
-        || !FIXOS.iter().all(|(nome, valor)| campo(nome) == Some(*valor))
+        || !FIXOS
+            .iter()
+            .all(|(nome, valor)| campo(nome) == Some(*valor))
     {
         return None;
     }
@@ -71,9 +73,9 @@ pub(crate) fn responder(
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     match blocos::concluir_gerado(banco, instalacao, cenario, numero) {
-        Ok(true) => Resposta::redirecionar(format!(
-            "controlador.php?acao={LISTA}&acao_origem={ACAO}"
-        )),
+        Ok(true) => {
+            Resposta::redirecionar(format!("controlador.php?acao={LISTA}&acao_origem={ACAO}"))
+        }
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
@@ -83,7 +85,10 @@ mod testes {
     use super::*;
 
     fn corpo(numero: &str) -> String {
-        let mut pares = FIXOS.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>();
+        let mut pares = FIXOS
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect::<Vec<_>>();
         pares.push(format!("hdnInfraItemId={numero}"));
         pares.join("&")
     }
@@ -95,15 +100,25 @@ mod testes {
         for id in ["", "7.0", "%30%30%37", "7+0", "-7"] {
             assert_eq!(numero_do_pedido(&corpo(id)), None);
         }
-        for extra in ["&hdnInfraItemId=7", "&chkInfraItem007=on", "&sbmPesquisar=Pesquisar"] {
+        for extra in [
+            "&hdnInfraItemId=7",
+            "&chkInfraItem007=on",
+            "&sbmPesquisar=Pesquisar",
+        ] {
             assert_eq!(numero_do_pedido(&(corpo("007") + extra)), None);
         }
-        assert_eq!(numero_do_pedido(&corpo("007").replace("hdnInfraItensSelecionados=", "hdnInfraItensSelecionados=7")), None);
+        assert_eq!(
+            numero_do_pedido(
+                &corpo("007").replace("hdnInfraItensSelecionados=", "hdnInfraItensSelecionados=7")
+            ),
+            None
+        );
     }
 
     #[test]
     fn consulta_sintetica_nao_carrega_id_nem_acao_alternativa() {
-        let alvo = format!("/sei/controlador.php?acao={ACAO}&acao_origem={LISTA}&infra_hash={INFRA_HASH}");
+        let alvo =
+            format!("/sei/controlador.php?acao={ACAO}&acao_origem={LISTA}&infra_hash={INFRA_HASH}");
         assert!(consulta_valida(&alvo));
         assert!(!consulta_valida(&(alvo.clone() + "&id_bloco=7")));
         assert!(!consulta_valida(&alvo.replace(LISTA, ACAO)));
@@ -131,9 +146,8 @@ mod testes {
         };
         guardar(&mut banco, &origem, "u", &original).unwrap();
         guardar(&mut banco, &origem, "v", &original).unwrap();
-        let alvo = format!(
-            "/sei/controlador.php?acao={ACAO}&acao_origem={LISTA}&infra_hash={INFRA_HASH}"
-        );
+        let alvo =
+            format!("/sei/controlador.php?acao={ACAO}&acao_origem={LISTA}&infra_hash={INFRA_HASH}");
         let pedido = corpo("007");
         let chamar = |metodo, dados: &str| {
             crate::rotas::responder(metodo, &alvo, dados.as_bytes(), &banco, &origem, "u")
@@ -141,17 +155,31 @@ mod testes {
         assert_eq!(chamar("GET", "").estado, Estado::MetodoNaoPermitido);
         let coletivo = pedido.replace("hdnInfraItensSelecionados=", "hdnInfraItensSelecionados=7");
         assert_eq!(chamar("POST", &coletivo).estado, Estado::RequisicaoInvalida);
-        assert_eq!(ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(), Some(original.clone()));
+        assert_eq!(
+            ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(),
+            Some(original.clone())
+        );
         let resposta = chamar("POST", &pedido);
         assert_eq!(
             resposta.localizacao.as_deref(),
-            Some("controlador.php?acao=bloco_assinatura_listar&acao_origem=bloco_assinatura_concluir_sintetico")
+            Some(
+                "controlador.php?acao=bloco_assinatura_listar&acao_origem=bloco_assinatura_concluir_sintetico"
+            )
         );
         let mut esperado = original.clone();
         "Concluído".clone_into(&mut esperado.linhas[0].estado);
-        assert_eq!(ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(), Some(esperado.clone()));
-        assert_eq!(ler(&banco, &origem, "v", Tipo::Assinatura).unwrap(), Some(original));
+        assert_eq!(
+            ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(),
+            Some(esperado.clone())
+        );
+        assert_eq!(
+            ler(&banco, &origem, "v", Tipo::Assinatura).unwrap(),
+            Some(original)
+        );
         assert_eq!(chamar("POST", &pedido).estado, Estado::DadosInsuficientes);
-        assert_eq!(ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(), Some(esperado));
+        assert_eq!(
+            ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(),
+            Some(esperado)
+        );
     }
 }

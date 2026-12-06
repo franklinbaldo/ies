@@ -1,4 +1,4 @@
-//! Cadeia sintética: disponibilizar e devolver duas vezes sobre o mesmo banco.
+//! Cadeias sintéticas de disponibilização, devolução e conclusão de blocos.
 use super::*;
 
 const ALVO: &str = "2195";
@@ -86,7 +86,15 @@ fn executar(
         db,
         i,
         cenario,
-        &["--json", "--unidade", unidade, "bloco", operacao, ALVO, "--confirmar"],
+        &[
+            "--json",
+            "--unidade",
+            unidade,
+            "bloco",
+            operacao,
+            ALVO,
+            "--confirmar",
+        ],
         esperados,
     );
     assert!(
@@ -212,11 +220,7 @@ fn disponibilizar_e_devolver_a_b_cli_mesmo_sqlite() {
     );
 }
 
-
-// Hipotese sintetica de conclusao individual; nao e replay do POST UnB.
-// O banco atravessa quatro processos CLI reais, sem restaurar o filtro.
-#[test]
-fn concluir_gerado_preserva_alias_detalhe_e_lista_sqlite() {
+fn preparar_conclusao() -> (Connection, Instalacao) {
     let mut db = Connection::open_in_memory().unwrap();
     db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
     banco_cassettes::iniciar(&db).unwrap();
@@ -233,6 +237,14 @@ fn concluir_gerado_preserva_alias_detalhe_e_lista_sqlite() {
         },
     )
     .unwrap();
+    (db, i)
+}
+
+// Hipotese sintetica de conclusao individual; nao e replay do POST UnB.
+// O banco atravessa quatro processos CLI reais, sem restaurar o filtro.
+#[test]
+fn concluir_gerado_preserva_alias_detalhe_e_lista_sqlite() {
+    let (mut db, i) = preparar_conclusao();
     registrar_blocos(&mut db, &i, false, false, true);
     let mut inicial = lista(&db, &i, CENARIO);
     inicial.linhas.push(LinhaBloco {
@@ -247,25 +259,41 @@ fn concluir_gerado_preserva_alias_detalhe_e_lista_sqlite() {
     let membros = detalhe(&db, &i, CENARIO).unwrap();
     let previa = ["--json", "--unidade", "GERADORA", "bloco", "concluir", ALVO];
     let confirmar = [
-        "--json", "--unidade", "GERADORA", "bloco", "concluir", ALVO, "--confirmar",
+        "--json",
+        "--unidade",
+        "GERADORA",
+        "bloco",
+        "concluir",
+        ALVO,
+        "--confirmar",
     ];
 
     // Contagens apenas para o servidor de teste; nao equivalencia externa.
     let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &previa, 2);
-    assert!(saida.status.success(), "{}", String::from_utf8_lossy(&saida.stderr));
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
     let valor = json(&saida);
     assert_eq!(valor["unidade"], "GERADORA");
     assert_eq!(valor["bloco"]["numero"], ALVO);
+    assert_eq!(valor["bloco"]["estado"], "Gerado");
     assert_eq!(valor["alterado"], false);
     assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
     assert_eq!(lista(&db, &i, CENARIO), inicial);
     assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));
 
     let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &confirmar, 6);
-    assert!(saida.status.success(), "{}", String::from_utf8_lossy(&saida.stderr));
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
     let valor = json(&saida);
     assert_eq!(valor["unidade"], "GERADORA");
     assert_eq!(valor["bloco"]["numero"], ALVO);
+    assert_eq!(valor["bloco"]["estado"], "Concluído");
     assert_eq!(valor["alterado"], true);
     let posts: Vec<_> = pedidos.iter().filter(|p| p.starts_with("POST ")).collect();
     assert_eq!(posts.len(), 2);
@@ -283,10 +311,22 @@ fn concluir_gerado_preserva_alias_detalhe_e_lista_sqlite() {
         db,
         &i,
         CENARIO,
-        &["--json", "--unidade", "GERADORA", "bloco", "listar", "--tipo", "assinatura"],
+        &[
+            "--json",
+            "--unidade",
+            "GERADORA",
+            "bloco",
+            "listar",
+            "--tipo",
+            "assinatura",
+        ],
         2,
     );
-    assert!(saida.status.success(), "{}", String::from_utf8_lossy(&saida.stderr));
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
     let valor = json(&saida);
     let itens = valor["lista"]["itens"].as_array().unwrap();
     assert_eq!(valor["lista"]["total_declarado"], 2);
@@ -299,6 +339,80 @@ fn concluir_gerado_preserva_alias_detalhe_e_lista_sqlite() {
     let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &confirmar, 2);
     assert_eq!(saida.status.code(), Some(1));
     assert_eq!(saida.stdout, [] as [u8; 0]);
+    assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
+    assert_eq!(lista(&db, &i, CENARIO), concluida);
+    assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));
+}
+
+#[test]
+fn concluir_unico_bloco_visivel_rele_lista_vazia_e_confirma_por_filtro() {
+    let (mut db, i) = preparar_conclusao();
+    let inicial = Pagina {
+        tipo: TIPO,
+        total: 1,
+        faixa: Some((1, 1)),
+        linhas: vec![LinhaBloco {
+            numero: ALVO.into(),
+            estado: "Gerado".into(),
+            descricao: "Despachos de teste".into(),
+        }],
+    };
+    blocos::guardar(&mut db, &i, CENARIO, &inicial).unwrap();
+    registrar_detalhe(&mut db, &i);
+    let membros = detalhe(&db, &i, CENARIO).unwrap();
+    let confirmar = [
+        "--json",
+        "--unidade",
+        "GERADORA",
+        "bloco",
+        "concluir",
+        ALVO,
+        "--confirmar",
+    ];
+    let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &confirmar, 6);
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let valor = json(&saida);
+    assert_eq!(valor["unidade"], "GERADORA");
+    assert_eq!(valor["bloco"]["numero"], ALVO);
+    assert_eq!(valor["bloco"]["estado"], "Concluído");
+    assert_eq!(valor["alterado"], true);
+    let posts: Vec<_> = pedidos.iter().filter(|p| p.starts_with("POST ")).collect();
+    assert_eq!(posts.len(), 2);
+    assert!(posts[0].contains("acao=bloco_assinatura_concluir_sintetico"));
+    assert!(posts[1].contains("acao=bloco_assinatura_listar"));
+    assert!(!posts[1].contains("acao=bloco_assinatura_concluir_sintetico"));
+
+    let mut concluida = inicial;
+    "Concluído".clone_into(&mut concluida.linhas[0].estado);
+    assert_eq!(lista(&db, &i, CENARIO), concluida);
+
+    let (db, saida, pedidos) = executar_cli(
+        db,
+        &i,
+        CENARIO,
+        &[
+            "--json",
+            "--unidade",
+            "GERADORA",
+            "bloco",
+            "listar",
+            "--tipo",
+            "assinatura",
+        ],
+        2,
+    );
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let valor = json(&saida);
+    assert_eq!(valor["lista"]["total_declarado"], 0);
+    assert!(valor["lista"]["itens"].as_array().unwrap().is_empty());
     assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
     assert_eq!(lista(&db, &i, CENARIO), concluida);
     assert_eq!(detalhe(&db, &i, CENARIO).as_ref(), Some(&membros));

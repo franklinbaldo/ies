@@ -22,8 +22,12 @@ const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     campos_ocultos_exigidos: &["hdnInfraItemId", "hdnInfraItensSelecionados"],
     campos_ocultos_reescritos: &["hdnInfraItemId"],
     campos_usuario: &[
-        "txtPalavrasPesquisaBloco", "selGrupoBloco", "selUnidadeGeradora",
-        "chkSinEstadoGerado", "chkSinEstadoDisponibilizado", "chkSinEstadoRecebido",
+        "txtPalavrasPesquisaBloco",
+        "selGrupoBloco",
+        "selUnidadeGeradora",
+        "chkSinEstadoGerado",
+        "chkSinEstadoDisponibilizado",
+        "chkSinEstadoRecebido",
         "chkSinEstadoRetornado",
     ],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
@@ -45,18 +49,25 @@ pub(super) fn derivar(
 ) -> anyhow::Result<SubmissaoDerivada> {
     anyhow::ensure!(
         instalacao.host() == "sei.test"
-            && tela.url.starts_with("https://sei.test/sei/controlador.php?")
+            && tela
+                .url
+                .starts_with("https://sei.test/sei/controlador.php?")
             && !numero.is_empty()
             && numero.bytes().all(|b| b.is_ascii_digit()),
         FalhaLeitura::NaoConfirmado
     );
     // Aproveitar a guarda do perfil padrão existente; não introduzir
     // requisito de lista integral para confirmação positiva posterior.
-    anyhow::ensure!(crate::bloco::escopo_criacao(tela.html), FalhaLeitura::NaoConfirmado);
+    anyhow::ensure!(
+        crate::bloco::escopo_criacao(tela.html),
+        FalhaLeitura::NaoConfirmado
+    );
     let dom = arvore(tela.html);
     let form = crate::formulario_web::localizar_formulario(&dom, OPERACAO.formulario)?;
     for nome in ["hdnInfraItemId", "hdnInfraItensSelecionados"] {
-        let mut nos = form.descendentes().filter(|n| n.atributo("name") == Some(nome));
+        let mut nos = form
+            .descendentes()
+            .filter(|n| n.atributo("name") == Some(nome));
         let no = nos.next().ok_or(FalhaLeitura::NaoConfirmado)?;
         anyhow::ensure!(
             nos.next().is_none()
@@ -68,12 +79,17 @@ pub(super) fn derivar(
         );
     }
     anyhow::ensure!(
-        !form.descendentes().any(|n| n.atributo("name")
-            .is_some_and(|v| v.starts_with("chkInfraItem")) && n.presente("checked")),
+        !form.descendentes().any(|n| n
+            .atributo("name")
+            .is_some_and(|v| v.starts_with("chkInfraItem"))
+            && n.presente("checked")),
         FalhaLeitura::NaoConfirmado
     );
     let s = derivar_submissao_com_action(
-        &OPERACAO, instalacao, tela, Some(unidade),
+        &OPERACAO,
+        instalacao,
+        tela,
+        Some(unidade),
         &[
             ("hdnInfraItemId", numero),
             ("txtPalavrasPesquisaBloco", ""),
@@ -91,9 +107,15 @@ pub(super) fn derivar(
     anyhow::ensure!(
         q.sem_chaves_repetidas()
             && q.acao_de_origem() == Ok(AcaoDoSei::BlocoAssinaturaListar.como_na_url())
-            && s.nomes_dos_campos().iter().filter(|n| n.as_str() == "hdnInfraItemId").count() == 1
-            && !s.nomes_dos_campos().iter().any(|n|
-                n == "sbmPesquisar" || n.starts_with("chkInfraItem")),
+            && s.nomes_dos_campos()
+                .iter()
+                .filter(|n| n.as_str() == "hdnInfraItemId")
+                .count()
+                == 1
+            && !s
+                .nomes_dos_campos()
+                .iter()
+                .any(|n| n == "sbmPesquisar" || n.starts_with("chkInfraItem")),
         FalhaLeitura::NaoConfirmado
     );
     Ok(s)

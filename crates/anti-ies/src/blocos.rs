@@ -116,9 +116,16 @@ fn html(
         <input type='checkbox' name='chkSinEstadoRetornado' checked>\
         ",
         );
-        let marcado = if perfil.inclui_concluidos { " checked" } else { "" };
-        write!(saida, "<input type='checkbox' name='chkSinEstadoConcluido'{marcado}>")
-            .expect("String");
+        let marcado = if perfil.inclui_concluidos {
+            " checked"
+        } else {
+            ""
+        };
+        write!(
+            saida,
+            "<input type='checkbox' name='chkSinEstadoConcluido'{marcado}>"
+        )
+        .expect("String");
         write!(saida, "<button id='btnNovo' type='button' onclick=\"location.href='controlador.php?acao=bloco_assinatura_cadastrar&amp;infra_hash={HASH}'\">Novo</button>").expect("String");
     }
     saida.push_str("<table id='tblBlocos'>");
@@ -286,7 +293,8 @@ pub(crate) fn responder(
                 && (pagina.total == 0 || pagina.faixa == Some((1, pagina.total)));
             let inclui_concluidos = conclusao
                 && metodo == "POST"
-                && crate::documentos::campo_formulario_unico(corpo, "chkSinEstadoConcluido") == Some("on");
+                && crate::documentos::campo_formulario_unico(corpo, "chkSinEstadoConcluido")
+                    == Some("on");
             if conclusao && !inclui_concluidos {
                 pagina.linhas.retain(|linha| linha.estado != "Concluído");
                 pagina.total = pagina.linhas.len();
@@ -299,7 +307,11 @@ pub(crate) fn responder(
                 &alteraveis,
                 &disponiveis,
                 &devolviveis,
-                PerfilLista { sintetico, conclusao, inclui_concluidos },
+                PerfilLista {
+                    sintetico,
+                    conclusao,
+                    inclui_concluidos,
+                },
             );
             if tx.commit().is_err() {
                 return Resposta::nova(Estado::DadosInsuficientes);

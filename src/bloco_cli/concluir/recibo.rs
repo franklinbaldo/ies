@@ -14,7 +14,11 @@ pub(super) fn conferir(
     url: &str,
 ) -> anyhow::Result<()> {
     anyhow::ensure!(esperada == atual, FalhaLeitura::UnidadeInesperada);
-    let depois = lista.lista.itens.iter().find(|b| b.numero == antes.numero)
+    let depois = lista
+        .lista
+        .itens
+        .iter()
+        .find(|b| b.numero == antes.numero)
         .ok_or(FalhaLeitura::NaoConfirmado)?;
     anyhow::ensure!(
         depois.tipo == antes.tipo
@@ -22,8 +26,16 @@ pub(super) fn conferir(
             && depois.descricao == antes.descricao,
         FalhaLeitura::NaoConfirmado
     );
-    let href = lista.href_do_bloco(&antes.numero).map_err(FalhaLeitura::from)?;
-    bloco::resolver_link(instalacao, url, href, AcaoDoSei::RelBlocoProtocoloListar, Some(&antes.numero))
+    let href = lista
+        .href_do_bloco(&antes.numero)
         .map_err(FalhaLeitura::from)?;
+    bloco::resolver_link(
+        instalacao,
+        url,
+        href,
+        AcaoDoSei::RelBlocoProtocoloListar,
+        Some(&antes.numero),
+    )
+    .map_err(FalhaLeitura::from)?;
     Ok(())
 }

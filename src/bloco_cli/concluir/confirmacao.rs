@@ -6,10 +6,13 @@ use super::super::{EnvioDoControle, FalhaLeitura, ReferenciasDaSessao};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, BlocoLido, TipoBloco};
 use crate::bloco_estado::EstadoDoBloco;
-use crate::formulario_web::{RespostaDoEnvio, SubmissaoDerivada, TelaServida, enviar_submissao_via};
+use crate::formulario_web::{
+    RespostaDoEnvio, SubmissaoDerivada, TelaServida, enviar_submissao_via,
+};
 use crate::{controle_contexto, controle_reconhecido, transporte};
 
-const AVISO: &str = "Conclusão não confirmada; a escrita pode ter ocorrido. Consulte o bloco antes de repetir";
+const AVISO: &str =
+    "Conclusão não confirmada; a escrita pode ter ocorrido. Consulte o bloco antes de repetir";
 
 /// Consumir uma única submissão. A recusa do SEI ou a perda de resposta
 /// não autoriza nova tentativa. A resposta da mutação nunca é o recibo.
@@ -51,15 +54,21 @@ fn reler<V: EnvioDoControle>(
     envio: &mut V,
 ) -> anyhow::Result<()> {
     let controle = super::super::ler_tela_via(
-        sessao.url_do_controle(), sessao.cookie(), sessao.origem(),
+        sessao.url_do_controle(),
+        sessao.cookie(),
+        sessao.origem(),
         |url, cookie| envio.get(url, cookie),
     )?;
-    let atual = controle_reconhecido::unidade_do_controle(&controle.html)
-        .map_err(FalhaLeitura::from)?;
+    let atual =
+        controle_reconhecido::unidade_do_controle(&controle.html).map_err(FalhaLeitura::from)?;
     anyhow::ensure!(atual == unidade, FalhaLeitura::UnidadeInesperada);
     let url = bloco::link_do_menu(
-        &controle.instalacao, &controle.url, &controle.html, TipoBloco::Assinatura,
-    ).map_err(FalhaLeitura::from)?;
+        &controle.instalacao,
+        &controle.url,
+        &controle.html,
+        TipoBloco::Assinatura,
+    )
+    .map_err(FalhaLeitura::from)?;
     let resposta = envio.get(&url, sessao.cookie().valor()?)?;
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime);
     let html = transporte::decodificar_resposta(resposta)?;
@@ -68,14 +77,13 @@ fn reler<V: EnvioDoControle>(
     if lista.lista.itens.iter().any(|b| b.numero == antes.numero) {
         // Alvo presente, mas estado/descrição/href divergentes: recusar,
         // não procurar outra tela para mascarar evidência contraditória.
-        return super::recibo::conferir(
-            antes, unidade, &atual, &lista, &controle.instalacao, &url,
-        );
+        return super::recibo::conferir(antes, unidade, &atual, &lista, &controle.instalacao, &url);
     }
     let filtro = super::filtro::derivar_filtro(
         &controle.instalacao,
         &TelaServida {
-            url: &url, html: &html,
+            url: &url,
+            html: &html,
             codificacao: codificacao.ok_or(FalhaLeitura::NaoConfirmado)?,
         },
         unidade,
@@ -90,7 +98,12 @@ fn reler<V: EnvioDoControle>(
     conferir_unidade_publicada(&filtrada, unidade)?;
     let lista = bloco::ler_lista(&filtrada, TipoBloco::Assinatura).map_err(FalhaLeitura::from)?;
     super::recibo::conferir(
-        antes, unidade, &atual, &lista, &controle.instalacao, &url_filtro,
+        antes,
+        unidade,
+        &atual,
+        &lista,
+        &controle.instalacao,
+        &url_filtro,
     )
 }
 

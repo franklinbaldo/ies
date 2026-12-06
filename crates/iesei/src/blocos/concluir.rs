@@ -68,10 +68,19 @@ mod tests {
         assert!(concluir_gerado(&banco, &origem, "u", "007").unwrap());
         let mut esperado = original.clone();
         "Concluído".clone_into(&mut esperado.linhas[0].estado);
-        assert_eq!(ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(), Some(esperado.clone()));
-        assert_eq!(ler(&banco, &origem, "v", Tipo::Assinatura).unwrap(), Some(original));
+        assert_eq!(
+            ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(),
+            Some(esperado.clone())
+        );
+        assert_eq!(
+            ler(&banco, &origem, "v", Tipo::Assinatura).unwrap(),
+            Some(original)
+        );
         assert!(!concluir_gerado(&banco, &origem, "u", "007").unwrap());
         assert!(!concluir_gerado(&banco, &origem, "u", "8").unwrap());
-        assert_eq!(ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(), Some(esperado));
+        assert_eq!(
+            ler(&banco, &origem, "u", Tipo::Assinatura).unwrap(),
+            Some(esperado)
+        );
     }
 }
