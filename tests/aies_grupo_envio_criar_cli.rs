@@ -437,3 +437,36 @@ fn alterar_confirma_previa_literal_uma_vez() {
     );
     assert_eq!(estado.catalogo.2, 3);
 }
+
+#[test]
+fn lupa_unb_atualiza_indice_e_pesquisa_sem_http() {
+    let ((refresh, pesquisa), pedidos, estado) = executar_com(None, None, |cli, _| {
+        let refresh = cli.executar(&["--json", "unidade", "listar", "--atualizar"]);
+        let pesquisa = cli.executar(&["--json", "unidade", "pesquisar", "sao/cde"]);
+        (refresh, pesquisa)
+    });
+    let refresh = json(&refresh);
+    let pesquisa = json(&pesquisa);
+    assert_eq!(refresh["origem"], "sei");
+    assert_eq!(refresh["persistida_no_indice"], true);
+    assert_eq!(refresh["total"], 2);
+    assert_eq!(refresh["unidades"][0]["id"], "007");
+    assert_eq!(refresh["unidades"][1]["id"], "7");
+    assert_eq!(pesquisa["origem"], "indice");
+    assert_eq!(pesquisa["requisicoes"], 0);
+    assert_eq!(pesquisa["unidades"].as_array().unwrap().len(), 1);
+    assert_eq!(pesquisa["unidades"][0], refresh["unidades"][0]);
+    assert_eq!(pesquisa["unidades"][0]["descricao"], "Coordenação & Ensino");
+    assert_eq!(pesquisa["unidades"][0]["orgao"], "Órgão teste");
+    assert_eq!(estado.catalogo, (vec![], vec![], 1));
+    assert_eq!(
+        pedidos,
+        [
+            "GET procedimento_controlar",
+            "GET grupo_unidade_listar",
+            "GET grupo_unidade_cadastrar",
+            "GET unidade_selecionar_envio_processo",
+            "POST unidade_selecionar_envio_processo",
+        ]
+    );
+}

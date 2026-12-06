@@ -8,16 +8,14 @@ use iesei::observacao::{TabelaObservada, UnidadeExibida};
 use iesei::processos::{self, Destino, ProcessoSimulado};
 use native_tls::{Identity, TlsAcceptor};
 use rusqlite::Connection;
-use std::fs;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "grupo-criar-cli";
@@ -27,31 +25,9 @@ pub(super) const NUP: &str = "00001.000001/2026-01";
 mod infra;
 use infra::{aceitar, cabecalho, identidade, pedido, preparar_banco};
 
-struct Pasta(PathBuf);
-impl Pasta {
-    fn nova() -> Self {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let pasta =
-            std::env::temp_dir().join(format!("aies-grupo-criar-{}-{nanos}", std::process::id()));
-        fs::create_dir(&pasta).unwrap();
-        Self(pasta)
-    }
-
-    fn privado(&self, nome: &str, conteudo: &str) -> PathBuf {
-        let caminho = self.0.join(nome);
-        fs::write(&caminho, conteudo).unwrap();
-        fs::set_permissions(&caminho, fs::Permissions::from_mode(0o600)).unwrap();
-        caminho
-    }
-}
-impl Drop for Pasta {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).unwrap();
-    }
-}
+#[path = "pasta.rs"]
+mod pasta;
+use pasta::Pasta;
 
 /// Arquivos efêmeros e proxy da bancada CLI, sem produção.
 pub(super) struct BancadaCli<'a> {
@@ -79,6 +55,8 @@ impl BancadaCli<'_> {
             .env("SSL_CERT_FILE", self.cert)
             .env("https_proxy", format!("http://127.0.0.1:{}", self.porta))
             .env("HOME", &self.pasta.0)
+            .env("IES_INDICE_FILE", self.pasta.0.join("indice.sqlite3"))
+            .env_remove("IES_SEM_INDICE")
             .env_remove("HTTPS_PROXY")
             .env_remove("all_proxy")
             .env_remove("ALL_PROXY")
@@ -90,6 +68,10 @@ impl BancadaCli<'_> {
             .expect("binário da CLI")
     }
 }
+
+#[path = "semente_lupa.rs"]
+mod semente_lupa;
+use semente_lupa::semear_lupa;
 
 type Registro = (String, String, String);
 type MembroPersistido = (String, String, String);
@@ -249,7 +231,7 @@ fn executar_com_semente<T>(
     let controle = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_unidade_atual=7&{nome_hash}={}",
             "a".repeat(64)
         ),
     );
@@ -310,6 +292,7 @@ fn executar_com_semente<T>(
             ],
         )
         .unwrap();
+        semear_lupa(&banco, escopo);
         assert_eq!(estado_sql(&banco), (vec![], vec![], 1));
         let foto_noop = descricao_bruta.map(|bruta| {
             let membros = grupos_envio::unidades(&banco, escopo).unwrap().unwrap();
