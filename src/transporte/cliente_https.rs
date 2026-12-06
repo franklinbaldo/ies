@@ -228,4 +228,5 @@ pub(crate) fn resposta_web<R: BufRead>(resposta: Resposta<R>) -> RespostaWeb<Cor
 }
 
 #[cfg(test)]
+#[path = "cliente_https/testes_espera.rs"]
 mod testes_espera;
