@@ -38,7 +38,11 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
             instalacao,
             CENARIO,
             &unidade,
-            Criterios { termo, q, numero_proprio: "" },
+            Criterios {
+                termo,
+                q,
+                numero_proprio: "",
+            },
             &pagina,
         )
         .unwrap();
@@ -49,7 +53,11 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
             instalacao,
             CENARIO,
             &unidade,
-            Criterios { termo, q, numero_proprio: "" },
+            Criterios {
+                termo,
+                q,
+                numero_proprio: "",
+            },
         )
         .unwrap();
     }

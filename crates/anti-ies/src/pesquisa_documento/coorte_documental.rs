@@ -56,7 +56,9 @@ pub(super) fn pesquisa_documental(
     {
         return Resposta::nova(Estado::DadosInsuficientes);
     }
-    let Some(termo) = termo.filter(|t| !t.trim().is_empty() || !q.is_empty() || !numero_proprio.is_empty()) else {
+    let Some(termo) =
+        termo.filter(|t| !t.trim().is_empty() || !q.is_empty() || !numero_proprio.is_empty())
+    else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     if radio != Some("D") || (gerados.as_deref() != Some("S") && recebidos.as_deref() != Some("S"))
@@ -100,7 +102,11 @@ fn responder_coorte_documental(
     criterios: iesei::pesquisa_documento::Criterios<'_>,
     deslocamento: u64,
 ) -> Resposta {
-    let iesei::pesquisa_documento::Criterios { termo, q, numero_proprio } = criterios;
+    let iesei::pesquisa_documento::Criterios {
+        termo,
+        q,
+        numero_proprio,
+    } = criterios;
     let Ok(negativo) =
         iesei::pesquisa_documento::consultar(banco, instalacao, cenario, unidade, criterios)
     else {
@@ -156,7 +162,9 @@ fn responder_coorte_documental(
                     ("", ""),
                 ))
             }
-            None if q.is_empty() && numero_proprio.is_empty() => documento_exato(banco, instalacao, cenario, termo),
+            None if q.is_empty() && numero_proprio.is_empty() => {
+                documento_exato(banco, instalacao, cenario, termo)
+            }
             None => Resposta::nova(Estado::DadosInsuficientes),
         },
     }

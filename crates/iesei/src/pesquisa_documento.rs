@@ -26,7 +26,11 @@ pub struct Criterios<'a> {
 }
 
 fn valido(cenario: &str, criterios: Criterios<'_>) -> bool {
-    let Criterios { termo, q, numero_proprio } = criterios;
+    let Criterios {
+        termo,
+        q,
+        numero_proprio,
+    } = criterios;
     if cenario.is_empty() || (termo.is_empty() && q.is_empty() && numero_proprio.is_empty()) {
         return false;
     }
@@ -46,7 +50,11 @@ pub fn registrar_sem_resultado(
     unidade: &UnidadeExibida,
     criterios: Criterios<'_>,
 ) -> Result<(), ErroPesquisaDocumento> {
-    let Criterios { termo, q, numero_proprio } = criterios;
+    let Criterios {
+        termo,
+        q,
+        numero_proprio,
+    } = criterios;
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
@@ -54,7 +62,14 @@ pub fn registrar_sem_resultado(
         "INSERT INTO pesquisa_documento_sem_resultado
          (origem, cenario, unidade, termo, q, numero_proprio) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT(origem, cenario, unidade, termo, q, numero_proprio) DO NOTHING",
-        params![instalacao.url_base(), cenario, unidade.as_str(), termo, q, numero_proprio],
+        params![
+            instalacao.url_base(),
+            cenario,
+            unidade.as_str(),
+            termo,
+            q,
+            numero_proprio
+        ],
     )?;
     Ok(())
 }
@@ -70,7 +85,11 @@ pub fn consultar(
     unidade: &UnidadeExibida,
     criterios: Criterios<'_>,
 ) -> Result<Option<Resultado>, ErroPesquisaDocumento> {
-    let Criterios { termo, q, numero_proprio } = criterios;
+    let Criterios {
+        termo,
+        q,
+        numero_proprio,
+    } = criterios;
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
@@ -162,10 +181,31 @@ mod tests {
                     (&origem, "cenario", &outra_unidade, "termo"),
                     (&origem, "cenario", &unidade, "outro"),
                 ] {
-                    registrar_sem_resultado(&banco, o, c, u, Criterios { termo: t, q: "", numero_proprio: "" })
-                        .unwrap();
+                    registrar_sem_resultado(
+                        &banco,
+                        o,
+                        c,
+                        u,
+                        Criterios {
+                            termo: t,
+                            q: "",
+                            numero_proprio: "",
+                        },
+                    )
+                    .unwrap();
                     assert_eq!(
-                        consultar(&banco, o, c, u, Criterios { termo: t, q: "", numero_proprio: "" }).unwrap(),
+                        consultar(
+                            &banco,
+                            o,
+                            c,
+                            u,
+                            Criterios {
+                                termo: t,
+                                q: "",
+                                numero_proprio: ""
+                            }
+                        )
+                        .unwrap(),
                         Some(Resultado::SemResultado)
                     );
                 }
@@ -325,7 +365,11 @@ pub fn registrar_pagina(
     criterios: Criterios<'_>,
     pagina: &PaginaObservada,
 ) -> Result<(), ErroPesquisaDocumento> {
-    let Criterios { termo, q, numero_proprio } = criterios;
+    let Criterios {
+        termo,
+        q,
+        numero_proprio,
+    } = criterios;
     if !valido(cenario, criterios) || !validar_pagina(pagina) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
@@ -398,7 +442,11 @@ pub fn consultar_pagina(
     criterios: Criterios<'_>,
     numero: u32,
 ) -> Result<Option<PaginaObservada>, ErroPesquisaDocumento> {
-    let Criterios { termo, q, numero_proprio } = criterios;
+    let Criterios {
+        termo,
+        q,
+        numero_proprio,
+    } = criterios;
     if !valido(cenario, criterios) || numero == 0 {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
@@ -476,7 +524,11 @@ pub fn consultar_por_inicio(
     criterios: Criterios<'_>,
     deslocamento: u64,
 ) -> Result<Option<PaginaObservada>, ErroPesquisaDocumento> {
-    let Criterios { termo, q, numero_proprio } = criterios;
+    let Criterios {
+        termo,
+        q,
+        numero_proprio,
+    } = criterios;
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }

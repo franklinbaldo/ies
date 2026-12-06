@@ -157,8 +157,6 @@ const FORA_DAS_ESCRITAS: &[&str] = &[
     "documento_alterar",
     // Lupa de unidades: só um passo de navegação até a lista.
     "grupo_unidade_cadastrar",
-    // Detalhe de marcador: só GET para confirmar a criação, sem editar.
-    "marcador_alterar",
     // Prévia de destino de bloco: só lê o cadastro, sem POST de alteração.
     "bloco_assinatura_alterar",
 ];
@@ -169,6 +167,7 @@ const SO_SINTETICA: &[(&str, &str)] = &[
     ("rel_bloco_protocolo_cadastrar", "bloco incluir --processo"),
     ("marcador_cadastrar", "marcador criar --confirmar"),
     ("grupo_unidade_alterar", "grupo-envio alterar"),
+    ("marcador_alterar", "marcador alterar --confirmar"),
 ];
 
 fn classe_da_operacao(op: &str) -> Option<&'static str> {
@@ -348,7 +347,15 @@ fn cadastro_de_marcador_sintetico_nao_certifica_edicao_historica() {
     );
     assert!(aceites.is_empty());
     assert!(sem_classe.is_empty());
-    assert_eq!(observacoes.len(), 1);
+    assert_eq!(observacoes.len(), 2);
+    assert_eq!(
+        observacoes.get(&(
+            "marcador_alterar".to_owned(),
+            "marcador alterar --confirmar",
+            "302 observado, não certificado".to_owned(),
+        )),
+        Some(&BTreeMap::from([("pen1".to_owned(), 1)])),
+    );
     assert_eq!(
         observacoes.get(&(
             "marcador_cadastrar".to_owned(),

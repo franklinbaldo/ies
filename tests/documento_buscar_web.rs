@@ -126,11 +126,29 @@ fn pesquisa_sem_criterio_e_recusada_antes_da_configuracao() {
 #[test]
 fn numero_proprio_valido_chega_a_configuracao_sem_protocolo() {
     for numero in ["007", "12/2026"] {
-        let saida = ies(&["--json", "documento", "buscar", "--numero-documento", numero], true);
+        let saida = ies(
+            &[
+                "--json",
+                "documento",
+                "buscar",
+                "--numero-documento",
+                numero,
+            ],
+            true,
+        );
         assert_eq!(saida.status.code(), Some(1));
     }
     for numero in ["  ", "7\n", "7\t"] {
-        let saida = ies(&["--json", "documento", "buscar", "--numero-documento", numero], false);
+        let saida = ies(
+            &[
+                "--json",
+                "documento",
+                "buscar",
+                "--numero-documento",
+                numero,
+            ],
+            false,
+        );
         assert_eq!(saida.status.code(), Some(2));
         assert_eq!(saida.stdout, b"");
     }

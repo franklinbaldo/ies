@@ -31,20 +31,38 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
                 .collect(),
         };
         pesquisa_documento::registrar_pagina(
-            banco, instalacao, CENARIO, &unidade,
-            Criterios { termo, q, numero_proprio }, &pagina,
-        ).unwrap();
+            banco,
+            instalacao,
+            CENARIO,
+            &unidade,
+            Criterios {
+                termo,
+                q,
+                numero_proprio,
+            },
+            &pagina,
+        )
+        .unwrap();
     }
     pesquisa_documento::registrar_sem_resultado(
-        banco, instalacao, CENARIO, &unidade,
-        Criterios { termo: "", q: "", numero_proprio: "0" },
-    ).unwrap();
+        banco,
+        instalacao,
+        CENARIO,
+        &unidade,
+        Criterios {
+            termo: "",
+            q: "",
+            numero_proprio: "0",
+        },
+    )
+    .unwrap();
 }
 
 pub(super) fn verificar_numero(corpo: &[u8], esperado: &str) {
     // Parser independente do anti-IES: não infere a identidade pelo resultado.
     let campos: Vec<_> = form_urlencoded::parse(corpo).collect();
-    let valores: Vec<_> = campos.iter()
+    let valores: Vec<_> = campos
+        .iter()
         .filter(|(chave, _)| chave.as_ref() == "txtNumeroDocumentoPesquisa")
         .map(|(_, valor)| valor.as_ref())
         .collect();
@@ -55,9 +73,20 @@ pub(super) fn verificar_numero(corpo: &[u8], esperado: &str) {
     }
 }
 
-fn busca(termo: &'static str, q: &'static str, numero: &'static str, pagina: Option<&str>) -> Output {
+fn busca(
+    termo: &'static str,
+    q: &'static str,
+    numero: &'static str,
+    pagina: Option<&str>,
+) -> Output {
     let pasta = Pasta::nova();
-    let mut args = vec!["--json", "documento", "buscar", "--numero-documento", numero];
+    let mut args = vec![
+        "--json",
+        "documento",
+        "buscar",
+        "--numero-documento",
+        numero,
+    ];
     if !termo.is_empty() {
         args.push(termo);
     }
@@ -67,7 +96,11 @@ fn busca(termo: &'static str, q: &'static str, numero: &'static str, pagina: Opt
     if let Some(pagina) = pagina {
         args.extend(["--pagina", pagina]);
     }
-    executar_com_estado(&pasta, &args, EstadoDeBusca::NumeroDocumental(termo, q, numero))
+    executar_com_estado(
+        &pasta,
+        &args,
+        EstadoDeBusca::NumeroDocumental(termo, q, numero),
+    )
 }
 
 #[test]
@@ -76,12 +109,31 @@ fn numero_proprio_isola_identidades_e_paginacao() {
         ("", "", "007", None, 1, ["0005001", "0005002"]),
         ("", "", "007", Some("2"), 3, ["0005003", "0005004"]),
         ("", "", "7", None, 1, ["0005005", "0005006"]),
-        (TERMO_PAGINADO, Q, "12/2026", None, 1, ["0005001", "0005002"]),
-        (TERMO_PAGINADO, Q, "12/2026", Some("2"), 3, ["0005003", "0005004"]),
+        (
+            TERMO_PAGINADO,
+            Q,
+            "12/2026",
+            None,
+            1,
+            ["0005001", "0005002"],
+        ),
+        (
+            TERMO_PAGINADO,
+            Q,
+            "12/2026",
+            Some("2"),
+            3,
+            ["0005003", "0005004"],
+        ),
         ("", "", "é +&", None, 1, ["0005009", "0005010"]),
     ] {
         let saida = busca(termo, q, numero, pagina);
-        assert_eq!(saida.status.code(), Some(0), "{}", String::from_utf8_lossy(&saida.stderr));
+        assert_eq!(
+            saida.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
         let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
         assert_eq!(json["resultado"], "lista");
         assert_eq!(json["termo"], termo);
@@ -92,7 +144,10 @@ fn numero_proprio_isola_identidades_e_paginacao() {
             assert_eq!(json["texto"], q);
         }
         assert_eq!(json["total_declarado"], 4);
-        assert_eq!(json["faixa_observada"], serde_json::json!({"inicio": inicio, "fim": inicio + 1}));
+        assert_eq!(
+            json["faixa_observada"],
+            serde_json::json!({"inicio": inicio, "fim": inicio + 1})
+        );
         assert_eq!(json["requisicoes"], if pagina.is_some() { 4 } else { 3 });
         let documentos = json["documentos"].as_array().unwrap();
         assert_eq!(documentos.len(), 2);
@@ -127,9 +182,14 @@ fn numero_proprio_zero_nao_e_desconhecido_ou_fallback() {
 fn numero_proprio_humano_preserva_zeros() {
     let pasta = Pasta::nova();
     let saida = executar_com_estado(
-        &pasta, &["documento", "buscar", "--numero-documento", "007"],
+        &pasta,
+        &["documento", "buscar", "--numero-documento", "007"],
         EstadoDeBusca::NumeroDocumental("", "", "007"),
     );
     assert_eq!(saida.status.code(), Some(0));
-    assert!(String::from_utf8(saida.stdout).unwrap().contains("Número próprio do documento: \"007\""));
+    assert!(
+        String::from_utf8(saida.stdout)
+            .unwrap()
+            .contains("Número próprio do documento: \"007\"")
+    );
 }

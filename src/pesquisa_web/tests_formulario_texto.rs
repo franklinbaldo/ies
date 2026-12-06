@@ -4,7 +4,8 @@ use super::*;
 #[test]
 fn numero_proprio_preserva_identidade_nas_duas_paginas() {
     let url = url_servida();
-    let campo = "<input type='text' name='txtNumeroDocumentoPesquisa' maxlength='50' value='antigo'>";
+    let campo =
+        "<input type='text' name='txtNumeroDocumentoPesquisa' maxlength='50' value='antigo'>";
     let html = HtmlServido::de_teste(&observado().replace("</form>", &format!("{campo}</form>")));
     let mut tela = tela_iso(&url, &html);
     tela.codificacao = crate::formulario_web::CodificacaoDaTela::Utf8;
@@ -20,16 +21,30 @@ fn numero_proprio_preserva_identidade_nas_duas_paginas() {
             ..Default::default()
         };
         let inicial = derivar_pesquisa_em_filtrada(
-            PesquisarEm::Documentos, &instalacao(), &tela, ("UNIDADE TESTE", "001"), filtros,
-        ).unwrap();
+            PesquisarEm::Documentos,
+            &instalacao(),
+            &tela,
+            ("UNIDADE TESTE", "001"),
+            filtros,
+        )
+        .unwrap();
         let seguinte = derivar_pagina_em_filtrada(
-            PesquisarEm::Documentos, &instalacao(), &tela, ("UNIDADE TESTE", "001"), 10, filtros,
-        ).unwrap();
+            PesquisarEm::Documentos,
+            &instalacao(),
+            &tela,
+            ("UNIDADE TESTE", "001"),
+            10,
+            filtros,
+        )
+        .unwrap();
         for (envio, inicio) in [(inicial, "hdnInicio=0"), (seguinte, "hdnInicio=10")] {
             let corpo = String::from_utf8(envio.corpo().to_vec()).unwrap();
             let pares: Vec<_> = corpo.split('&').collect();
-            let numeros: Vec<_> = pares.iter().copied()
-                .filter(|par| par.starts_with("txtNumeroDocumentoPesquisa=")).collect();
+            let numeros: Vec<_> = pares
+                .iter()
+                .copied()
+                .filter(|par| par.starts_with("txtNumeroDocumentoPesquisa="))
+                .collect();
             assert_eq!(numeros, [esperado]);
             assert!(pares.contains(&"txtProtocoloPesquisa=001"));
             assert!(pares.contains(&"q=contrato"));
@@ -52,23 +67,38 @@ fn numero_proprio_recusa_controles_ausentes_ambiguos_ou_invalidos() {
         campo.replace("maxlength='50'", "maxlength='x'"),
         campo.replace("maxlength='50'", "maxlength='1'"),
     ] {
-        let html = HtmlServido::de_teste(&observado().replace("</form>", &format!("{controles}</form>")));
+        let html =
+            HtmlServido::de_teste(&observado().replace("</form>", &format!("{controles}</form>")));
         let filtros = FiltrosDaPesquisa {
             numero_documento: Some("007"),
             ..Default::default()
         };
-        assert!(derivar_pesquisa_em_filtrada(
-            PesquisarEm::Documentos, &instalacao(), &tela_iso(&url, &html),
-            ("UNIDADE TESTE", "001"), filtros,
-        ).is_err(), "controle aceito: {controles}");
+        assert!(
+            derivar_pesquisa_em_filtrada(
+                PesquisarEm::Documentos,
+                &instalacao(),
+                &tela_iso(&url, &html),
+                ("UNIDADE TESTE", "001"),
+                filtros,
+            )
+            .is_err(),
+            "controle aceito: {controles}"
+        );
     }
     let html = HtmlServido::de_teste(&observado().replace("</form>", &format!("{campo}</form>")));
-    assert!(derivar_pesquisa_em_filtrada(
-        PesquisarEm::Processos, &instalacao(), &tela_iso(&url, &html),
-        ("UNIDADE TESTE", "001"), FiltrosDaPesquisa {
-            numero_documento: Some("007"), ..Default::default()
-        },
-    ).is_err());
+    assert!(
+        derivar_pesquisa_em_filtrada(
+            PesquisarEm::Processos,
+            &instalacao(),
+            &tela_iso(&url, &html),
+            ("UNIDADE TESTE", "001"),
+            FiltrosDaPesquisa {
+                numero_documento: Some("007"),
+                ..Default::default()
+            },
+        )
+        .is_err()
+    );
 }
 
 // Hipótese sintética: o controle q já consta da fixture estrutural.

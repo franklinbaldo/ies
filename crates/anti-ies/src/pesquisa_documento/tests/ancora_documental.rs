@@ -52,7 +52,11 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
                 &instalacao,
                 "cenario",
                 &unidade,
-                Criterios { termo, q: "", numero_proprio: "" },
+                Criterios {
+                    termo,
+                    q: "",
+                    numero_proprio: "",
+                },
                 &pagina,
             )
             .unwrap();
@@ -106,20 +110,56 @@ fn verificar_filtros_processuais(
         ("", Estado::Ok),
         ("&txtNumeroDocumentoPesquisa=", Estado::Ok),
         ("&txtNomeArvoreDocumentoPesquisa=", Estado::Ok),
-        ("&txtNumeroDocumentoPesquisa=&txtNomeArvoreDocumentoPesquisa=", Estado::Ok),
-        ("&txtNumeroDocumentoPesquisa=007", Estado::DadosInsuficientes),
+        (
+            "&txtNumeroDocumentoPesquisa=&txtNomeArvoreDocumentoPesquisa=",
+            Estado::Ok,
+        ),
+        (
+            "&txtNumeroDocumentoPesquisa=007",
+            Estado::DadosInsuficientes,
+        ),
         ("&txtNumeroDocumentoPesquisa=+", Estado::DadosInsuficientes),
-        ("&txtNumeroDocumentoPesquisa=%00", Estado::DadosInsuficientes),
+        (
+            "&txtNumeroDocumentoPesquisa=%00",
+            Estado::DadosInsuficientes,
+        ),
         ("&txtNumeroDocumentoPesquisa", Estado::DadosInsuficientes),
-        ("&txtNumeroDocumentoPesquisa=%ZZ", Estado::DadosInsuficientes),
-        ("&txtNumeroDocumentoPesquisa=&txtNumeroDocumentoPesquisa", Estado::DadosInsuficientes),
-        ("&txtNumeroDocumentoPesquisa=&txtNumeroDocumentoPesquisa=", Estado::DadosInsuficientes),
-        ("&txtNomeArvoreDocumentoPesquisa=contrato", Estado::DadosInsuficientes),
-        ("&txtNomeArvoreDocumentoPesquisa=+", Estado::DadosInsuficientes),
-        ("&txtNomeArvoreDocumentoPesquisa", Estado::DadosInsuficientes),
-        ("&txtNomeArvoreDocumentoPesquisa=%ZZ", Estado::DadosInsuficientes),
-        ("&txtNomeArvoreDocumentoPesquisa=&txtNomeArvoreDocumentoPesquisa", Estado::DadosInsuficientes),
-        ("&txtNomeArvoreDocumentoPesquisa=&txtNomeArvoreDocumentoPesquisa=", Estado::DadosInsuficientes),
+        (
+            "&txtNumeroDocumentoPesquisa=%ZZ",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtNumeroDocumentoPesquisa=&txtNumeroDocumentoPesquisa",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtNumeroDocumentoPesquisa=&txtNumeroDocumentoPesquisa=",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtNomeArvoreDocumentoPesquisa=contrato",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtNomeArvoreDocumentoPesquisa=+",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtNomeArvoreDocumentoPesquisa",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtNomeArvoreDocumentoPesquisa=%ZZ",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtNomeArvoreDocumentoPesquisa=&txtNomeArvoreDocumentoPesquisa",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtNomeArvoreDocumentoPesquisa=&txtNomeArvoreDocumentoPesquisa=",
+            Estado::DadosInsuficientes,
+        ),
         ("&txtDescricaoPesquisa=", Estado::Ok),
         ("&txtObservacaoPesquisa=", Estado::Ok),
         ("&txtDescricaoPesquisa=&txtObservacaoPesquisa=", Estado::Ok),
