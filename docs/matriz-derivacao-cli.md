@@ -71,8 +71,8 @@ das fatias na época de cada entrega.
 
 ## Próximas provas
 
-- **Criação de processo.** Em treinamento, grave um POST de criação, a
-  identidade retornada e a releitura do mesmo processo.
+- **Criação de processo.** Em treinamento, grave o corpo do POST de
+  criação junto com o redirecionamento e a releitura do mesmo processo.
 - **Editor.** Em Goiás, capture o HTML das seções antes da edição e
   confronte os valores com o POST e a releitura. Depois execute a CLI
   contra o SEI de treinamento. Cubra a edição de documento assinado em
