@@ -1,5 +1,6 @@
 [package]
 name = "ies"
+default-run = "ies"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
@@ -34,6 +35,10 @@ base64 = "0.23"
 native-tls = "0.2.18"
 anti-ies = { path = "crates/anti-ies" }
 sha1 = "0.11"
+
+[[bin]]
+name = "ies"
+path = "src/main.rs"
 
 [[bin]]
 name = "sei"
