@@ -223,7 +223,7 @@ pub(crate) fn atender(
     let controle = banco_cassettes::ler(banco, instalacao, cenario).ok()??;
     let unidade = controle.unidade.clone();
     let escopo = Escopo {
-        origem: instalacao.url_base(),
+        origem: cadastro::ORIGEM,
         cenario,
         unidade: unidade.as_str(),
     };
