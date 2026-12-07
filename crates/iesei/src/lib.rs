@@ -19,6 +19,7 @@ pub mod colunas_detalhe;
 pub mod comentarios;
 pub mod conclusoes;
 pub mod criacao_processo;
+pub mod desempenho;
 pub mod detalhada_cassettes;
 pub mod documento_movimento;
 pub mod documento_versoes;
