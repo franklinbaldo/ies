@@ -97,3 +97,19 @@ da CLI em treinamento `NOT_RUN`.
 [PR #1193](https://github.com/franklinbaldo/ies/pull/1193) ·
 [Replay Goiás e UnB](https://github.com/franklinbaldo/ies/actions/runs/47910610213) ·
 [Suíte da CLI contra o anti-IES](https://github.com/franklinbaldo/ies/actions/runs/47910680443)
+
+## Criar documento relacionado a uma publicação
+
+`ies documento criar-relacionada DOC --processo NUP` consulta a oferta no
+documento publicado. O cenário validado usa acesso público e texto inicial
+**Nenhum**. Com `--confirmar`, a CLI envia um POST e relê a árvore para
+conferir o documento novo e a preservação dos anteriores.
+
+O replay da UnB verificou a oferta, o cadastro, o redirecionamento e a
+releitura. A bancada confirmou a criação pelo comando e o SQLite verificou
+a gravação conjunta do documento e do vínculo. A captura omite o corpo
+original do POST. Ensaio da CLI em treinamento `NOT_RUN`.
+[Contrato](../contracts/cli/documento-criar-relacionada.md) ·
+[PR #1216](https://github.com/franklinbaldo/ies/pull/1216) ·
+[Replay UnB](https://github.com/franklinbaldo/ies/actions/runs/47911481671) ·
+[Testes da CLI e SQLite](https://github.com/franklinbaldo/ies/actions/runs/47911575320)

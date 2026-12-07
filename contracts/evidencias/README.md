@@ -32,8 +32,11 @@ Relatórios específicos que permitem distinguir essas fontes:
   na PEN4; vencimento natural **NOT_RUN**
   ([relatório](../../docs/validacao-live/2026-11-05-relogin.md)).
 
-Operações: 129. Passos: 2154.
-Passos sem cassette indexada: 0.
+O inventário original do Todos registrou 129 operações e 2.154 passos.
+Cada passo tem uma cassette indexada. A lista abaixo reúne 138 operações
+distintas, incluindo as incorporadas pelo IES. A
+[matriz de capacidades](../../docs/matriz-derivacao-cli.md) contabiliza as
+125 operações Web de referência.
 
 - [assunto.buscar](assunto-buscar.md)
 - [bloco.alterar](bloco-alterar.md)
@@ -92,7 +95,6 @@ Passos sem cassette indexada: 0.
 - [grupo_envio.excluir](grupo_envio-excluir.md)
 - [grupo_envio.obter](grupo_envio-obter.md)
 - [unidade.listar](unidade-listar.md)
-- [unidade.pesquisar](unidade-pesquisar.md)
 - [indice.consultar](indice-consultar.md)
 - [indice.resumo](indice-resumo.md)
 - [marcador.alterar](marcador-alterar.md)
