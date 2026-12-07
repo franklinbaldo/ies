@@ -29,6 +29,17 @@ fn replay_catalogo_tipos_processo_todos_goias() {
     let curta = HtmlServido::do_corpo(&gravacao::corpo(curta.interacao), &mime).unwrap();
     assert!(publica_todos(&curta));
     assert!(tipos_publicados(&curta).is_err());
+    let controle = &respostas[0];
+    assert_eq!(
+        (controle.metodo, controle.operacao, controle.status),
+        ("GET", "procedimento_controlar", 200)
+    );
+    let html_controle = HtmlServido::do_corpo(
+        &gravacao::corpo(controle.interacao),
+        &gravacao::mime(controle.interacao),
+    )
+    .unwrap();
+    let unidade = crate::controle_reconhecido::unidade_do_controle(&html_controle).unwrap();
     let tela = TelaServida {
         url,
         html: &curta,
@@ -38,7 +49,7 @@ fn replay_catalogo_tipos_processo_todos_goias() {
         &FILTRO_TIPOS,
         &instalacao,
         &tela,
-        None,
+        Some(&unidade),
         &[("hdnFiltroTipoProcedimento", "T")],
     )
     .unwrap();
