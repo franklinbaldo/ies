@@ -233,3 +233,83 @@ fn cli_interessado_zero_observado_nao_e_coorte_ausente_ou_autocomplete_vazio() {
         }
     }
 }
+
+#[test]
+fn cli_contato_com_papel_interessado_reusa_coorte_e_paginacao() {
+    for (nome, base) in [("Ana", 100), ("Bia", 200)] {
+        for (pagina, inicio, requisicoes) in [("1", 1, 4), ("2", 3, 5)] {
+            let pasta = Pasta::nova();
+            let saida = executar_com_estado(
+                &pasta,
+                &[
+                    "--json",
+                    "processo",
+                    "buscar",
+                    "--contato",
+                    nome,
+                    "--papel-contato",
+                    "interessado",
+                    "--pagina",
+                    pagina,
+                ],
+                EstadoDeBusca::ContatoProcessual(requisicoes),
+            );
+            assert_eq!(
+                saida.status.code(),
+                Some(0),
+                "{}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+            let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(json["resultado"], "lista");
+            assert_eq!(json["requisicoes"], requisicoes);
+            assert_eq!(json["total_declarado"], 4);
+            assert_eq!(
+                json["faixa_observada"],
+                serde_json::json!({"inicio":inicio,"fim":inicio+1})
+            );
+            assert_eq!(
+                json["processos"],
+                serde_json::json!([
+                    {"numero":format!("00002.{:06}/2026-00",base+inicio)},
+                    {"numero":format!("00002.{:06}/2026-00",base+inicio+1)}
+                ])
+            );
+        }
+    }
+}
+
+#[test]
+fn cli_contato_com_papel_interessado_distingue_zero_e_desconhecido() {
+    for (nome, codigo) in [("Caio", 0), ("Duda", 1)] {
+        let pasta = Pasta::nova();
+        let saida = executar_com_estado(
+            &pasta,
+            &[
+                "--json",
+                "processo",
+                "buscar",
+                "--contato",
+                nome,
+                "--papel-contato",
+                "interessado",
+            ],
+            EstadoDeBusca::ContatoProcessual(4),
+        );
+        assert_eq!(
+            saida.status.code(),
+            Some(codigo),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        if codigo == 0 {
+            let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(json["resultado"], "sem_resultado");
+            assert_eq!(json["total_declarado"], 0);
+            assert_eq!(json["requisicoes"], 4);
+            assert!(json.get("faixa_observada").is_none());
+        } else {
+            assert!(saida.stdout.is_empty());
+        }
+    }
+}
