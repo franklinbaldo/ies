@@ -116,7 +116,8 @@ pub fn guardar_pagina(
 /// Consulta o deslocamento da combinação observada, com zero explícito em uma página.
 ///
 /// # Errors
-/// Propaga falhas SQLite ou critérios inválidos.
+/// Recusa zero contradito por uma página positiva da mesma coorte e propaga
+/// falhas SQLite ou critérios inválidos.
 pub fn consultar_pagina(
     banco: &Connection,
     escopo: Escopo<'_>,
@@ -129,7 +130,12 @@ pub fn consultar_pagina(
     let orgaos = chave_orgaos(filtros.orgaos)?;
     let cabecalho = banco
         .query_row(
-            "SELECT chave, pagina, fim, total FROM pesquisa_avancada_pagina
+            "SELECT chave, pagina, fim, total,
+                total=0 AND EXISTS(SELECT 1 FROM pesquisa_avancada_pagina
+                 WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND orgaos=?4
+                   AND unidade_geradora=?5 AND assunto=?6 AND data_inicio=?7 AND data_fim=?8
+                   AND restringe_orgao=?9 AND total>0)
+             FROM pesquisa_avancada_pagina
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND orgaos=?4
            AND unidade_geradora=?5 AND assunto=?6 AND data_inicio=?7 AND data_fim=?8
            AND restringe_orgao=?9 AND inicio=?10",
@@ -151,13 +157,17 @@ pub fn consultar_pagina(
                     r.get(1)?,
                     r.get::<_, i64>(2)?,
                     r.get::<_, i64>(3)?,
+                    r.get::<_, bool>(4)?,
                 ))
             },
         )
         .optional()?;
-    let Some((chave, numero, fim, total)) = cabecalho else {
+    let Some((chave, numero, fim, total, contraditoria)) = cabecalho else {
         return Ok(None);
     };
+    if contraditoria {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
     let mut consulta = banco.prepare(
         "SELECT id_procedimento FROM pesquisa_avancada_linha WHERE chave=?1 ORDER BY posicao",
     )?;
