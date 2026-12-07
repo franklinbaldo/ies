@@ -5,15 +5,17 @@ operation: grupo_bloco.criar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # grupo_bloco.criar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+O IES deriva a prévia do cadastro publicado pelo SEI e confirma a criação na
+bancada sintética. [Contrato da CLI](../cli/grupo-bloco-criar.md).
+
+Os estados por instalação vêm da matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
@@ -70,3 +72,21 @@ Exija conferência pós-operação antes de declarar sucesso.
 Consulte [cassettes](../../docs/cassettes.md),
 [SEI empiricamente](../../docs/como-o-sei-funciona/README.md)
 e [contrato provisório](../cli.md).
+
+## Replay da UnB e de Goiás
+
+O botão **Novo** publica `grupo_bloco_cadastrar`. O formulário
+`frmGrupoBlocoCadastro` contém `hdnInfraTipoPagina=1`, o botão
+`sbmCadastrarGrupoBloco=Salvar`, `txtNome` com limite de 100 e
+`hdnIdGrupoBloco` vazio. O replay deriva o corpo ISO-8859-1 com um nome
+sintético e confere a URL com a do POST gravado.
+
+O POST retorna 302 para `grupo_bloco_listar`, com `id_grupo_bloco` e uma
+âncora `#ID-` seguida do mesmo identificador. A releitura independente pela
+tela de blocos de assinatura publica o novo grupo e preserva os anteriores.
+Os números indicam interações HTTP contadas a partir de 1.
+
+| Instalação | Lista inicial | Formulário → POST | Lista relida | Grupos |
+| --- | --- | --- | --- | --- |
+| [UnB](../../cassettes/unb/grupo-bloco-ciclo-unb--4c19b17debc2.md) | 7 | 8 → 9 | 11 | 24 → 25 |
+| [Goiás](../../cassettes/go/grupo-bloco-ciclo-go--d36dfa53eaf9.md) | 9 | 10 → 11 | 13 | 10 → 11 |

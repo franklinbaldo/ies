@@ -3,7 +3,7 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, TipoBloco};
 use crate::instalacao::Instalacao;
 use crate::legenda::{Legenda, ler_legenda};
-use crate::tela_html::{HtmlServido, arvore};
+use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::envio_post::ler_tela_via;
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
@@ -28,6 +28,60 @@ struct Lista {
     #[serde(skip_serializing_if = "Option::is_none")]
     faixa_observada: Option<crate::legenda::Faixa>,
     itens: Vec<Grupo>,
+}
+
+fn coluna_nome(tabela: Elemento<'_>) -> anyhow::Result<Option<(usize, usize)>> {
+    let mut cabecalhos = tabela
+        .elementos("tr")
+        .map(|linha| {
+            linha
+                .filhos()
+                .filter(|e| e.nome() == "th")
+                .collect::<Vec<_>>()
+        })
+        .filter(|e| !e.is_empty());
+    let Some(cabecalho) = cabecalhos.next() else {
+        return Ok(None);
+    };
+    ensure!(
+        cabecalhos.next().is_none(),
+        "Cabeçalho de grupos de blocos ambíguo"
+    );
+    let mut nomes = cabecalho
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.texto().trim() == "Nome");
+    let (indice, _) = nomes.next().context("Cabeçalho Nome do grupo ausente")?;
+    ensure!(nomes.next().is_none(), "Cabeçalho Nome do grupo ambíguo");
+    Ok(Some((indice, cabecalho.len())))
+}
+
+fn nome_da_linha(
+    celulas: &[Elemento<'_>],
+    coluna: Option<(usize, usize)>,
+) -> anyhow::Result<String> {
+    let mut nomes = celulas
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.atributo("data-label") == Some("Nome"));
+    let publicado = nomes.next();
+    ensure!(nomes.next().is_none(), "Nome do grupo ambíguo");
+    let indice = if let Some((indice, total)) = coluna {
+        ensure!(
+            celulas.len() == total && publicado.is_none_or(|(publicado, _)| publicado == indice),
+            "Coluna Nome do grupo divergente"
+        );
+        indice
+    } else {
+        publicado.context("Coluna Nome do grupo ausente")?.0
+    };
+    let nome = celulas[indice]
+        .texto()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    ensure!(!nome.is_empty(), "Nome do grupo não confirmado");
+    Ok(nome)
 }
 
 fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
@@ -57,6 +111,7 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
         "Legenda de grupos de blocos ambígua"
     );
     let legenda = ler_legenda(&caption.texto())?;
+    let coluna = coluna_nome(tabela)?;
     let mut itens = Vec::new();
     let mut ids = HashSet::new();
     for linha in tabela.elementos("tr") {
@@ -76,18 +131,7 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
             caixas.next().is_none() && ids.insert(id.to_owned()),
             "Identidade de grupo de blocos ambígua"
         );
-        let mut nomes = celulas
-            .iter()
-            .filter(|n| n.atributo("data-label") == Some("Nome"));
-        let nome = nomes
-            .next()
-            .context("Coluna Nome do grupo ausente")?
-            .texto();
-        let nome = nome.split_whitespace().collect::<Vec<_>>().join(" ");
-        ensure!(
-            nomes.next().is_none() && !nome.is_empty(),
-            "Nome do grupo não confirmado"
-        );
+        let nome = nome_da_linha(&celulas, coluna)?;
         itens.push(Grupo {
             id: id.to_owned(),
             nome,

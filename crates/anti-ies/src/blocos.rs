@@ -62,6 +62,7 @@ fn paginador(saida: &mut String, nome: &str, pagina: usize, observadas: &[usize]
 
 struct PerfilLista {
     sintetico: bool,
+    grupos_bloco: bool,
     conclusao: bool,
     inclui_concluidos: bool,
     cancelaveis: Vec<String>,
@@ -132,6 +133,9 @@ fn html(
         )
         .expect("String");
         write!(saida, "<button id='btnNovo' type='button' onclick=\"location.href='controlador.php?acao=bloco_assinatura_cadastrar&amp;infra_hash={HASH}'\">Novo</button>").expect("String");
+        if perfil.grupos_bloco {
+            saida.push_str(&crate::grupos_bloco::botao_lista());
+        }
     }
     saida.push_str("<table id='tblBlocos'>");
     if let Some((inicio, fim)) = pagina.faixa {
@@ -370,6 +374,14 @@ pub(crate) fn responder(
                 pagina.total = pagina.linhas.len();
                 pagina.faixa = (pagina.total > 0).then_some((1, pagina.total));
             }
+            let grupos_bloco = if tipo == Tipo::Assinatura && sintetico {
+                match crate::grupos_bloco::oferecido(&tx, instalacao, cenario) {
+                    Ok(oferecido) => oferecido,
+                    Err(estado) => return Resposta::nova(estado),
+                }
+            } else {
+                false
+            };
             let corpo = html(
                 &pagina,
                 numero_pagina,
@@ -379,6 +391,7 @@ pub(crate) fn responder(
                 &devolviveis,
                 PerfilLista {
                     sintetico,
+                    grupos_bloco,
                     conclusao,
                     inclui_concluidos,
                     cancelaveis,

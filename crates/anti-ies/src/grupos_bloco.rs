@@ -1,0 +1,205 @@
+//! Lista e cadastro de grupos de blocos na unidade ativa da bancada.
+use crate::processo_envio::{campo_unico, decodificar_formulario, pares};
+use crate::protocolo_sintetico::INFRA_HASH;
+use crate::{Estado, Resposta, escapar};
+use iesei::grupos_bloco::{self, Escopo, Grupo};
+use iesei::instalacao::Instalacao;
+use rusqlite::{Connection, Transaction, TransactionBehavior};
+use std::fmt::Write as _;
+
+pub(crate) const LISTA: &str = "grupo_bloco_listar";
+pub(crate) const CADASTRO: &str = "grupo_bloco_cadastrar";
+const BLOCOS: &str = "bloco_assinatura_listar";
+const ORIGEM: &str = "https://sei.test/sei";
+const SISTEMA: &str = "100000100";
+const UNIDADE: &str = "110000001";
+
+fn unidade(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+) -> Result<Option<String>, Estado> {
+    iesei::banco_cassettes::ler(banco, instalacao, cenario)
+        .map(|c| c.map(|controle| controle.unidade.as_str().to_owned()))
+        .map_err(|_| Estado::DadosInsuficientes)
+}
+
+pub(crate) fn oferecido(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+) -> Result<bool, Estado> {
+    let Some(unidade) = unidade(banco, instalacao, cenario)? else {
+        return Ok(false);
+    };
+    grupos_bloco::catalogo_existe(
+        banco,
+        Escopo {
+            instalacao,
+            cenario,
+            unidade: &unidade,
+        },
+    )
+    .map_err(|_| Estado::DadosInsuficientes)
+}
+
+fn url(acao: &str, origem: &str, campos: &str) -> String {
+    format!(
+        "controlador.php?acao={acao}&acao_origem={origem}{campos}&infra_sistema={SISTEMA}&infra_unidade_atual={UNIDADE}&infra_hash={INFRA_HASH}"
+    )
+}
+
+pub(crate) fn botao_lista() -> String {
+    let destino = escapar(&url(LISTA, BLOCOS, &format!("&acao_retorno={BLOCOS}")));
+    format!(
+        r#"<button type="button" id="btnGrupoBlocoListar" onclick="location.href='{destino}'">Grupos de Blocos</button>"#
+    )
+}
+
+fn pagina_lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
+    let novo = escapar(&url(CADASTRO, LISTA, &format!("&acao_retorno={LISTA}")));
+    let unidade = escapar(unidade);
+    let total = grupos.len();
+    let palavra = if total == 1 { "registro" } else { "registros" };
+    let mut pagina = format!(
+        r#"<html><body><a id="lnkInfraUnidade">{unidade}</a>
+        <form id="frmGrupoBlocoLista" method="post">
+        <button type="button" id="btnNovo" onclick="location.href='{novo}'">Novo</button>
+        <table><caption>Lista de Grupos de Blocos ({total} {palavra}):</caption>
+        <tr><th></th><th>Nome</th></tr>"#
+    );
+    for grupo in grupos {
+        write!(pagina, r#"<tr><td><input type="checkbox" value="{id}"></td><td data-label="Nome"><a name="ID-{id}"></a>{nome}</td></tr>"#,
+            id = escapar(&grupo.id), nome = escapar(&grupo.nome)).expect("escrever em String");
+    }
+    pagina.push_str("</table></form></body></html>");
+    Resposta::html(pagina)
+}
+
+fn pagina_cadastro(unidade: &str) -> Resposta {
+    let unidade = escapar(unidade);
+    let action = escapar(&url(CADASTRO, CADASTRO, ""));
+    Resposta::html(format!(
+        r#"<html><body><a id="lnkInfraUnidade">{unidade}</a>
+        <div id="divInfraBarraLocalizacao">Novo Grupo de Blocos</div>
+        <form id="frmGrupoBlocoCadastro" method="post" action="{action}">
+        <input type="hidden" name="hdnInfraTipoPagina" value="1">
+        <button type="submit" name="sbmCadastrarGrupoBloco" value="Salvar">Salvar</button>
+        <label for="txtNome">Nome</label><input type="text" id="txtNome" name="txtNome" value="" maxlength="100">
+        <input type="hidden" name="hdnIdGrupoBloco" value=""></form></body></html>"#
+    ))
+}
+
+enum Operacao<'a> {
+    Lista(Option<&'a str>),
+    Cadastro,
+    Criar,
+}
+
+fn operacao<'a>(metodo: &str, alvo: &'a str) -> Option<Operacao<'a>> {
+    let (_, q) = alvo.split_once('?')?;
+    let pares = pares(q)?;
+    let campo = |chave| campo_unico(&pares, chave);
+    if campo("infra_sistema") != Some(SISTEMA)
+        || campo("infra_unidade_atual") != Some(UNIDADE)
+        || campo("infra_hash") != Some(INFRA_HASH)
+    {
+        return None;
+    }
+    match (metodo, campo("acao")?, campo("acao_origem")?, pares.len()) {
+        ("GET", LISTA, BLOCOS, 6) if campo("acao_retorno") == Some(BLOCOS) => {
+            Some(Operacao::Lista(None))
+        }
+        ("GET", LISTA, CADASTRO, 6) => {
+            let id = campo("id_grupo_bloco")
+                .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))?;
+            Some(Operacao::Lista(Some(id)))
+        }
+        ("GET", CADASTRO, LISTA, 6) if campo("acao_retorno") == Some(LISTA) => {
+            Some(Operacao::Cadastro)
+        }
+        ("POST", CADASTRO, CADASTRO, 5) => Some(Operacao::Criar),
+        _ => None,
+    }
+}
+
+fn nome(corpo: &str) -> Option<String> {
+    let campos = pares(corpo)?;
+    let campo = |chave| campo_unico(&campos, chave);
+    if campos.len() != 4
+        || campo("hdnInfraTipoPagina") != Some("1")
+        || campo("hdnIdGrupoBloco") != Some("")
+        || campo("sbmCadastrarGrupoBloco") != Some("Salvar")
+    {
+        return None;
+    }
+    let nome = decodificar_formulario(campo("txtNome")?)?;
+    grupos_bloco::nome_valido(&nome).then_some(nome)
+}
+
+pub(crate) fn responder(
+    metodo: &str,
+    alvo: &str,
+    corpo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+) -> Resposta {
+    if instalacao.url_base() != ORIGEM {
+        return Resposta::nova(Estado::AcessoNegado);
+    }
+    if metodo != "GET"
+        && (metodo != "POST" || crate::parametro_unico(alvo, "acao") != Some(CADASTRO))
+    {
+        return Resposta::nova(Estado::MetodoNaoPermitido);
+    }
+    let Some(operacao) = operacao(metodo, alvo) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    let falha = Estado::DadosInsuficientes;
+    let comportamento = if matches!(operacao, Operacao::Criar) {
+        TransactionBehavior::Immediate
+    } else {
+        TransactionBehavior::Deferred
+    };
+    let Ok(tx) = Transaction::new_unchecked(banco, comportamento) else {
+        return Resposta::nova(falha);
+    };
+    let Ok(Some(unidade)) = unidade(&tx, instalacao, cenario) else {
+        return Resposta::nova(falha);
+    };
+    let escopo = Escopo {
+        instalacao,
+        cenario,
+        unidade: &unidade,
+    };
+    if !matches!(grupos_bloco::catalogo_existe(&tx, escopo), Ok(true)) {
+        return Resposta::nova(falha);
+    }
+    let resposta = match operacao {
+        Operacao::Lista(id) => {
+            let Ok(Some(grupos)) = grupos_bloco::listar(&tx, escopo) else {
+                return Resposta::nova(falha);
+            };
+            if id.is_some_and(|id| !grupos.iter().any(|g| g.id == id)) {
+                return Resposta::nova(Estado::NaoEncontrado);
+            }
+            pagina_lista(&unidade, &grupos)
+        }
+        Operacao::Cadastro => pagina_cadastro(&unidade),
+        Operacao::Criar => {
+            let Some(nome) = nome(corpo) else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            let Ok(id) = grupos_bloco::criar_na_transacao(&tx, escopo, &nome) else {
+                return Resposta::nova(falha);
+            };
+            let destino = url(LISTA, CADASTRO, &format!("&id_grupo_bloco={id}"));
+            Resposta::redirecionar(format!("{destino}#ID-{id}"))
+        }
+    };
+    if tx.commit().is_err() {
+        return Resposta::nova(falha);
+    }
+    resposta
+}
