@@ -160,6 +160,26 @@ fn escolher<'a>(select: Elemento<'a>, pedido: Option<&str>) -> anyhow::Result<(&
     Ok(escolhida.clone())
 }
 
+fn escolher_veiculo<'a>(
+    select: Elemento<'a>,
+    pedido: Option<&str>,
+    inicial: &str,
+) -> anyhow::Result<(&'a str, String)> {
+    let escolhido = if pedido.is_some() {
+        escolher(select, pedido)?
+    } else {
+        let mut candidatas = opcoes(select).filter(|(id, _)| *id == inicial);
+        let primeira = candidatas.next().context("Veículo inicial não oferecido")?;
+        ensure!(candidatas.next().is_none(), "Veículo inicial ambíguo");
+        primeira
+    };
+    ensure!(
+        escolhido.0 == inicial,
+        "Somente o veículo inicial publicado está coberto pelo agendamento"
+    );
+    Ok(escolhido)
+}
+
 fn preparar(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
@@ -183,18 +203,18 @@ fn preparar(
             && controle(form, "hdnIdPublicacao", "input")?.atributo("value") == Some(""),
         "O formulário não corresponde a um novo agendamento do documento"
     );
-    let (id_veiculo, veiculo) = escolher(
+    let inicial = controle(form, "hdnIdVeiculoPublicacao", "input")?
+        .atributo("value")
+        .context("Veículo inicial ausente")?;
+    let (id_veiculo, veiculo) = escolher_veiculo(
         controle(form, "selVeiculoPublicacao", "select")?,
         pedido.veiculo,
+        inicial,
     )?;
     let (id_motivo, motivo) = escolher(
         controle(form, "selStaMotivo", "select")?,
         Some(pedido.motivo),
     )?;
-    ensure!(
-        controle(form, "hdnIdVeiculoPublicacao", "input")?.atributo("value") == Some(id_veiculo),
-        "Somente o veículo inicial publicado está coberto pelo agendamento"
-    );
     ensure!(
         !controle(form, "selVeiculoIO", "select")?
             .elementos("option")
@@ -388,6 +408,19 @@ mod acervo;
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn agendamento_sem_veiculo_usa_o_id_inicial_publicado() {
+        let dom = arvore(
+            "<select><option value='7'>Diário</option><option value='007'>Boletim</option></select>",
+        );
+        let select = dom.elementos("select").next().unwrap();
+        let (id, nome) = escolher_veiculo(select, None, "007").unwrap();
+        assert_eq!((id, nome.as_str()), ("007", "Boletim"));
+        assert!(escolher_veiculo(select, Some("Boletim"), "007").is_ok());
+        assert!(escolher_veiculo(select, Some("Diário"), "007").is_err());
+        assert!(escolher_veiculo(select, None, "008").is_err());
+    }
 
     #[test]
     fn previa_exibe_motivo_e_resumo_sem_injetar_linhas() {
