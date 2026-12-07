@@ -98,6 +98,7 @@ acoes_do_sei! {
         GrupoUnidadeListar => "grupo_unidade_listar",
         GrupoAcompanhamentoListar => "grupo_acompanhamento_listar",
         GrupoBlocoListar => "grupo_bloco_listar",
+        GrupoEmailCadastrar => "grupo_email_cadastrar",
         GrupoEmailConsultar => "grupo_email_consultar",
         GrupoEmailListar => "grupo_email_listar",
         InfraAcessoUsuarioListar => "infra_acesso_usuario_listar",
