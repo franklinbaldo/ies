@@ -46,11 +46,7 @@ executado. Use `NOT_RUN` para ensaios pendentes.
 
 ## Cobertura das operações mapeadas
 
-A `main` tem **77 de 125 operações com um fluxo executável** (61,6%).
-Após a linha de base, entraram as publicações de documento, a busca
-de assunto e de contato, os grupos de blocos, a lixeira, os processos
-sobrestados, os controles de prazo, o histórico de assinaturas externas
-e os textos padrão da unidade.
+A `main` tem **79 de 125 operações com um fluxo executável** (63,2%).
 [Publicações de documento](matriz-derivacao-cli-documento.md#publicações-de-um-documento) ·
 [Busca de assunto](../contracts/cli/assunto-buscar.md) ·
 [Busca de contato](../contracts/cli/contato-buscar.md) ·
@@ -64,7 +60,9 @@ e os textos padrão da unidade.
 [Grupos de contatos](matriz-derivacao-cli-unidade.md#grupos-de-contatos-da-unidade) ·
 [Grupos de e-mail](matriz-derivacao-cli-unidade.md#grupos-de-e-mail-da-unidade) ·
 [Detalhe do grupo de e-mail](matriz-derivacao-cli-unidade.md#consultar-grupo-de-e-mail) ·
-[Movimentação de documentos](matriz-derivacao-cli-documento.md#movimentação-entre-processos)
+[Movimentação de documentos](matriz-derivacao-cli-documento.md#movimentação-entre-processos) ·
+[Consulta de texto padrão](matriz-derivacao-cli-unidade.md#consultar-texto-padrão-da-unidade) ·
+[Consulta de grupo de contatos](matriz-derivacao-cli-unidade.md#consultar-grupo-de-contatos)
 
 Na linha de base `84611e17` de 7 de dezembro de 2026, o IES tinha
 **63 de 125 operações com um fluxo executável** (50,4%). Em pelo
@@ -92,13 +90,13 @@ operação ampliam a cobertura dela uma única vez na contagem.
 | `documento` | 14 / 24 | `agendar_publicacao`, `alterar`, `cancelar_assinatura_externa`, `cancelar_publicacao`, `comentar`, `criar_relacionada`, `enviar_email`, `excluir`, `incluir`, `liberar_assinatura_externa` |
 | `grupo_acompanhamento` | 0 / 3 | `alterar`, `criar`, `excluir` |
 | `grupo_bloco` | 0 / 3 | `alterar`, `criar`, `excluir` |
-| `grupo_contato` | 0 / 4 | `alterar`, `criar`, `excluir`, `obter` |
+| `grupo_contato` | 1 / 4 | `alterar`, `criar`, `excluir` |
 | `grupo_email` | 1 / 4 | `alterar`, `criar`, `excluir` |
 | `grupo_envio` | 4 / 4 | — |
 | `marcador` | 8 / 8 | — |
 | `processo` | 20 / 29 | `acessos_externos`, `cancelar_acesso_externo`, `duplicar`, `enviar_email`, `excluir`, `juntar`, `liberar_acesso_externo`, `ponto_de_controle`, `pontos_de_controle` |
 | `sessao` | 1 / 1 | — |
-| `texto_padrao` | 0 / 4 | `alterar`, `criar`, `excluir`, `obter` |
+| `texto_padrao` | 1 / 4 | `alterar`, `criar`, `excluir` |
 | `unidade` | 18 / 24 | `desempenho`, `estatisticas`, `listar_acompanhamentos`, `listar_destinos`, `listar_grupos_acompanhamento`, `painel` |
 | `usuario` | 0 / 3 | `listar_acessos`, `listar_pesquisas_salvas`, `listar_unidades` |
 
