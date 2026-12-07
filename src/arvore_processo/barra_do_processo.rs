@@ -244,7 +244,7 @@ pub(crate) fn ler_oferta_de_bloco(html: &str) -> Result<bool, ErroOfertaDeBloco>
 
 /// Os `href` (entidades decodificadas) das tags `<a>` da barra do nó
 /// `PROCESSO`, na ordem servida; sem barra, nenhum.
-fn hrefs_da_barra(html: &str) -> Result<Vec<String>, ErroBarraDoProcesso> {
+pub(crate) fn hrefs_da_barra(html: &str) -> Result<Vec<String>, ErroBarraDoProcesso> {
     Ok(ancoras_da_barra(html)?
         .into_iter()
         .filter_map(|a| a.href)

@@ -35,6 +35,7 @@ mod processo_criacao;
 pub mod processo_envio;
 mod processo_exportacao;
 pub use processo_exportacao::registrar_pdf_integral_observado;
+mod processo_acessos_externos;
 mod processo_marcadores;
 mod processo_pontos_controle;
 mod processo_relacionar;
