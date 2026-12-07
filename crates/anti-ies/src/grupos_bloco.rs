@@ -64,10 +64,25 @@ fn pagina_lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
     let mut pagina = format!(
         r#"<html><body><a id="lnkInfraUnidade">{unidade}</a>
         <form id="frmGrupoBlocoLista" method="post">
-        <button type="button" id="btnNovo" onclick="location.href='{novo}'">Novo</button>
-        <table><caption>Lista de Grupos de Blocos ({total} {palavra}):</caption>
-        <tr><th></th><th>Nome</th></tr>"#
+        <button type="button" id="btnNovo" onclick="location.href='{novo}'">Novo</button>"#
     );
+    if grupos.is_empty() {
+        pagina.push_str(
+            "<div id='divInfraAreaTabela'></div>\
+            <input type='hidden' name='hdnInfraTipoPagina' value='1'>\
+            <input type='hidden' name='hdnInfraNroItens' value='0'>\
+            <input type='hidden' name='hdnInfraItens' value=''>\
+            <input type='hidden' name='hdnInfraItensSelecionados' value=''>\
+            <input type='hidden' name='hdnInfraItemId' value=''></form></body></html>",
+        );
+        return Resposta::html(pagina);
+    }
+    write!(
+        pagina,
+        "<table><caption>Lista de Grupos de Blocos ({total} {palavra}):</caption>\
+        <tr><th></th><th>Nome</th></tr>"
+    )
+    .expect("escrever em String");
     for grupo in grupos {
         write!(pagina, r#"<tr><td><input type="checkbox" value="{id}"></td><td data-label="Nome"><a name="ID-{id}"></a>{nome}</td></tr>"#,
             id = escapar(&grupo.id), nome = escapar(&grupo.nome)).expect("escrever em String");

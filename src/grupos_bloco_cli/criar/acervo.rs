@@ -24,7 +24,7 @@ fn html(passo: &Resposta<'_>) -> HtmlServido {
 
 #[test]
 #[ignore = "exige ZIP público com as cassettes de grupo de blocos em IES_ACERVO_CACHE"]
-fn replay_grupo_bloco_criar_unb_go() {
+fn replay_grupo_bloco_criar_unb_go_ufrj() {
     let cache = PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("cache do acervo"));
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("cassettes");
     for (card, [antes, cadastro, post, relido], total) in [
@@ -37,6 +37,11 @@ fn replay_grupo_bloco_criar_unb_go() {
             "go/grupo-bloco-ciclo-go--d36dfa53eaf9.md",
             [9, 10, 11, 13],
             10,
+        ),
+        (
+            "ufrj/grupo-bloco-ciclo-ufrj--80ae9491ceb4.md",
+            [7, 8, 9, 11],
+            0,
         ),
     ] {
         let card = raiz.join(card);

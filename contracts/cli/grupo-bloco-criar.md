@@ -28,6 +28,7 @@ Com `--json`, o recibo contém `unidade`, `nome`, `id_grupo`, `confirmado` e
 `requisicoes`. Na prévia, `id_grupo` é `null` e a consulta faz quatro GETs. Na
 confirmação, faz sete GETs e um POST.
 
-Os replays da UnB e de Goiás verificam a derivação do corpo, o retorno e a
-releitura. As cassettes preservam as respostas do SEI. O corpo da requisição
-POST está ausente do acervo. [Evidência do cadastro de grupo de blocos](../evidencias/grupo_bloco-criar.md).
+Os replays da UnB, de Goiás e da UFRJ verificam a derivação do corpo, o retorno
+e a releitura. O roteiro da UFRJ começa com o catálogo vazio. As cassettes
+preservam as respostas do SEI. O corpo da requisição POST está ausente do
+acervo. [Evidência do cadastro de grupo de blocos](../evidencias/grupo_bloco-criar.md).

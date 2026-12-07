@@ -81,3 +81,15 @@ fn recusa_identidade_duplicada_ou_contagem_parcial() {
         assert!(ler_pagina(&html).is_err());
     }
 }
+
+#[test]
+fn area_vazia_sem_contador_declarado_nao_e_catalogo_vazio() {
+    let html = HtmlServido::de_teste(
+        "<form id='frmGrupoBlocoLista' method='post'>\
+        <div id='divInfraAreaTabela'></div><input type='hidden' name='hdnInfraTipoPagina' value='1'>\
+        <input type='hidden' name='hdnInfraItens' value=''>\
+        <input type='hidden' name='hdnInfraItensSelecionados' value=''>\
+        <input type='hidden' name='hdnInfraItemId' value=''></form>",
+    );
+    assert!(ler_pagina(&html).is_err());
+}

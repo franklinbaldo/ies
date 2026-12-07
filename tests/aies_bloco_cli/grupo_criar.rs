@@ -21,7 +21,7 @@ fn grupo(id: &str, nome: &str) -> Grupo {
     }
 }
 
-fn estado() -> (Connection, Instalacao) {
+fn estado(grupo_inicial: bool) -> (Connection, Instalacao) {
     let mut banco = Connection::open_in_memory().unwrap();
     banco.execute_batch("PRAGMA foreign_keys=ON").unwrap();
     banco_cassettes::iniciar(&banco).unwrap();
@@ -49,12 +49,8 @@ fn estado() -> (Connection, Instalacao) {
         },
     )
     .unwrap();
-    grupos_bloco::semear(
-        &mut banco,
-        escopo(&origem, UNIDADE),
-        &[grupo("007", "Grupo inicial")],
-    )
-    .unwrap();
+    let iniciais = grupo_inicial.then(|| grupo("007", "Grupo inicial"));
+    grupos_bloco::semear(&mut banco, escopo(&origem, UNIDADE), iniciais.as_slice()).unwrap();
     grupos_bloco::semear(
         &mut banco,
         escopo(&origem, "OUTRA"),
@@ -66,6 +62,15 @@ fn estado() -> (Connection, Instalacao) {
 
 #[test]
 fn cli_cria_grupo_de_blocos_e_rele_apenas_o_catalogo_da_unidade() {
+    conferir_criacao(true);
+}
+
+#[test]
+fn cli_cria_primeiro_grupo_de_blocos_em_catalogo_vazio() {
+    conferir_criacao(false);
+}
+
+fn conferir_criacao(grupo_inicial: bool) {
     const PEDIDOS: usize = 4 + 8 + 3;
     let pasta = Pasta::nova();
     let (cert, identidade) = certificado(&pasta.0);
@@ -82,7 +87,7 @@ fn cli_cria_grupo_de_blocos_e_rele_apenas_o_catalogo_da_unidade() {
     let servidor = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let endereco = servidor.local_addr().unwrap();
     let simulador = thread::spawn(move || {
-        let (banco, origem) = estado();
+        let (banco, origem) = estado(grupo_inicial);
         let mudancas = banco.total_changes();
         for i in 0..PEDIDOS {
             let mut cliente = aceitar(&servidor);
@@ -97,8 +102,11 @@ fn cli_cria_grupo_de_blocos_e_rele_apenas_o_catalogo_da_unidade() {
                 .unwrap()
         };
         let observado = listar(UNIDADE);
-        assert_eq!(observado.len(), 2);
-        assert!(observado.contains(&grupo("007", "Grupo inicial")));
+        assert_eq!(observado.len(), usize::from(grupo_inicial) + 1);
+        assert_eq!(
+            observado.contains(&grupo("007", "Grupo inicial")),
+            grupo_inicial
+        );
         assert!(observado.contains(&grupo("42", NOME)));
         assert_eq!(listar("OUTRA"), vec![grupo("41", "Grupo de outra unidade")]);
     });
@@ -142,11 +150,13 @@ fn cli_cria_grupo_de_blocos_e_rele_apenas_o_catalogo_da_unidade() {
         valor!({"unidade": UNIDADE, "nome": NOME, "id_grupo": "42", "confirmado": true, "requisicoes": 8})
     );
     let lista = executar(&["unidade", "listar-grupos-bloco"]);
-    assert_eq!(lista["total_declarado"], 2);
-    assert_eq!(
-        lista["itens"],
-        valor!([{"id":"007","nome":"Grupo inicial"},{"id":"42","nome":"Revisão & Jurídico"}])
-    );
+    let mut itens = Vec::new();
+    if grupo_inicial {
+        itens.push(valor!({"id":"007","nome":"Grupo inicial"}));
+    }
+    itens.push(valor!({"id":"42","nome":"Revisão & Jurídico"}));
+    assert_eq!(lista["total_declarado"], itens.len());
+    assert_eq!(lista["itens"], valor!(itens));
     let pedidos = tunel.join().unwrap();
     simulador.join().unwrap();
     let posts: Vec<_> = pedidos

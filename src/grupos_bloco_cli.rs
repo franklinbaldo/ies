@@ -84,6 +84,41 @@ fn nome_da_linha(
     Ok(nome)
 }
 
+fn lista_vazia(form: Elemento<'_>) -> bool {
+    let mut areas = form.com_id("divInfraAreaTabela");
+    let Some(area) = areas.next() else {
+        return false;
+    };
+    if form.atributo("method") != Some("post")
+        || areas.next().is_some()
+        || area.nome() != "div"
+        || area.filhos().next().is_some()
+        || !area.texto().trim().is_empty()
+        || form.elementos("table").next().is_some()
+    {
+        return false;
+    }
+    [
+        ("hdnInfraTipoPagina", "1"),
+        ("hdnInfraNroItens", "0"),
+        ("hdnInfraItens", ""),
+        ("hdnInfraItensSelecionados", ""),
+        ("hdnInfraItemId", ""),
+    ]
+    .into_iter()
+    .all(|(nome, valor)| {
+        let mut campos = form
+            .descendentes()
+            .filter(|e| e.atributo("name") == Some(nome));
+        campos.next().is_some_and(|c| {
+            c.nome() == "input"
+                && c.atributo("type") == Some("hidden")
+                && c.atributo("value") == Some(valor)
+                && !c.presente("disabled")
+        }) && campos.next().is_none()
+    })
+}
+
 fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
     let dom = arvore(html);
     let form = crate::formulario_web::localizar_formulario(&dom, "frmGrupoBlocoLista")?;
@@ -95,9 +130,19 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
                 .starts_with("Lista de Grupos de Blocos (")
         })
     });
-    let tabela = tabelas
-        .next()
-        .context("Tabela de grupos de blocos ausente")?;
+    let tabela = match tabelas.next() {
+        None if lista_vazia(form) => {
+            return Ok((
+                Legenda {
+                    total: 0,
+                    faixa: None,
+                },
+                Vec::new(),
+            ));
+        }
+        Some(tabela) => tabela,
+        None => anyhow::bail!("Tabela de grupos de blocos ausente"),
+    };
     ensure!(
         tabelas.next().is_none(),
         "Tabela de grupos de blocos ambígua"

@@ -73,7 +73,7 @@ Consulte [cassettes](../../docs/cassettes.md),
 [SEI empiricamente](../../docs/como-o-sei-funciona/README.md)
 e [contrato provisório](../cli.md).
 
-## Replay da UnB e de Goiás
+## Replay da UnB, de Goiás e da UFRJ
 
 O botão **Novo** publica `grupo_bloco_cadastrar`. O formulário
 `frmGrupoBlocoCadastro` contém `hdnInfraTipoPagina=1`, o botão
@@ -90,3 +90,8 @@ Os números indicam interações HTTP contadas a partir de 1.
 | --- | --- | --- | --- | --- |
 | [UnB](../../cassettes/unb/grupo-bloco-ciclo-unb--4c19b17debc2.md) | 7 | 8 → 9 | 11 | 24 → 25 |
 | [Goiás](../../cassettes/go/grupo-bloco-ciclo-go--d36dfa53eaf9.md) | 9 | 10 → 11 | 13 | 10 → 11 |
+| [UFRJ](../../cassettes/ufrj/grupo-bloco-ciclo-ufrj--80ae9491ceb4.md) | 7 | 8 → 9 | 11 | 0 → 1 |
+
+A lista vazia da UFRJ tem uma área de tabela vazia e o campo oculto
+`hdnInfraNroItens=0`, junto dos campos de identidade e seleção vazios. O
+replay exige essa estrutura do formulário para reconhecer o catálogo vazio.
