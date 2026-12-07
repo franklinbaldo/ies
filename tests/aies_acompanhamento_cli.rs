@@ -464,10 +464,7 @@ fn cli_lista_grupos_de_acompanhamento_do_sqlite_em_tres_gets() {
 
 #[test]
 fn cli_lista_grupos_recusa_resposta_indisponivel_ou_sem_tabela() {
-    for resposta in [
-        RespostaDeReleitura::Http503,
-        RespostaDeReleitura::SemTabela,
-    ] {
+    for resposta in [RespostaDeReleitura::Http503, RespostaDeReleitura::SemTabela] {
         let (saida, eventos, depois, _) = executar_comando(
             Comando {
                 args: &["unidade", "listar-grupos-acompanhamento"],
