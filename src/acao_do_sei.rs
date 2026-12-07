@@ -83,6 +83,7 @@ acoes_do_sei! {
         PainelControleVisualizar => "painel_controle_visualizar",
         DocumentoConsultarRecebido => "documento_consultar_recebido",
         DocumentoDownloadAnexo => "documento_download_anexo",
+        DocumentoEnviarEmail => "documento_enviar_email",
         DocumentoEscolherTipo => "documento_escolher_tipo",
         DocumentoGerar => "documento_gerar",
         DocumentoMover => "documento_mover",
