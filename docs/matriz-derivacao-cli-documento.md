@@ -120,3 +120,18 @@ em treinamento seguem sem verificação.
 [PR #1178](https://github.com/franklinbaldo/ies/pull/1178) ·
 [Replay PEN1](https://github.com/franklinbaldo/ies/actions/runs/47890508305) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47890521034)
+
+## Cancelar agendamento de publicação
+
+`ies documento cancelar-publicacao DOC --publicacao ID` oferece a
+prévia do agendamento. A confirmação deriva um POST da oferta e
+relê a árvore para verificar que o mesmo documento volta a oferecer
+agendamento. O replay da UnB cobre o caso com um agendamento.
+O corpo original do POST e o ensaio em treinamento seguem sem verificação.
+
+A bancada verificou que o documento e o agendamento vizinho permanecem
+no SQLite. Um novo agendamento recebe outro identificador.
+[CLI #1175](https://github.com/franklinbaldo/ies/pull/1175) ·
+[Bancada #1191](https://github.com/franklinbaldo/ies/pull/1191) ·
+[Replay da UnB](https://github.com/franklinbaldo/ies/actions/runs/47896612909) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47896622815)
