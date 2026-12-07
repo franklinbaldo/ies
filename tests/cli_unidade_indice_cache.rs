@@ -4,6 +4,7 @@ use rusqlite::{Connection, params};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[path = "support/falha.rs"]
@@ -20,12 +21,16 @@ struct SessaoSintetica {
 
 impl SessaoSintetica {
     fn nova() -> Self {
+        static PASTAS_CRIADAS: AtomicUsize = AtomicUsize::new(0);
+        let ordinal = PASTAS_CRIADAS.fetch_add(1, Ordering::Relaxed);
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("relógio")
             .as_nanos();
-        let pasta =
-            std::env::temp_dir().join(format!("ies-244-cli-{}-{nanos}", std::process::id()));
+        let pasta = std::env::temp_dir().join(format!(
+            "ies-244-cli-{}-{nanos}-{ordinal}",
+            std::process::id()
+        ));
         fs::create_dir(&pasta).unwrap();
         #[cfg(unix)]
         {
