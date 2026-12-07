@@ -99,6 +99,7 @@ pub(super) fn destino(
     let consulta = ConsultaDoControlador::ler(consulta).context("DestinoDeLiberacaoInvalido")?;
     ensure!(
         consulta.unico("acao_origem") == Ok(super::ACAO.como_na_url())
+            && consulta.unico("acao_retorno") == Ok(super::ACAO.como_na_url())
             && consulta.unico("arvore") == Ok("1"),
         "DestinoDeLiberacaoInvalido"
     );
