@@ -104,7 +104,10 @@ No anti-IES a coorte inclui nome na árvore, número próprio, q e protocolo
 como dimensões independentes, além da instalação, cenário e unidade. A
 migração preserva registros anteriores com nome vazio. Coorte desconhecida
 ou página não observada não é zero e não permite fallback por protocolo.
-O replay original permanece pendente; não inferir semântica de matching real.
+O PEN3 devolveu dois documentos para o número próprio `2` e zero
+explícito para nome na árvore `2`. A gravação cobre a primeira
+página dessas consultas.
+[Captura e replay](../../docs/validacao-live/2026-12-07-pen3-numero-nome.md)
 
 ### Gerados e externos (#879, em desenvolvimento)
 
