@@ -201,3 +201,12 @@ resposta ao cadastro e a releitura. A captura não inclui o
 corpo do POST original. Ensaio em treinamento `NOT_RUN`.
 [PR #1110](https://github.com/franklinbaldo/ies/pull/1110) ·
 [Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47845844482)
+
+## Unidades permitidas ao usuário
+
+`ies usuario listar-unidades` consulta a lista de unidades com
+permissão e identifica a unidade ativa pela sigla e pelo ID publicado. A CLI usa dois GETs e
+preserva a unidade da sessão. O replay confirmou o fluxo na UnB,
+na UFRJ e em Goiás. Ensaio em treinamento `NOT_RUN`.
+[PR #1106](https://github.com/franklinbaldo/ies/pull/1106) ·
+[Replay da UnB, da UFRJ e de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47846883513)
