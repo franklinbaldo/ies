@@ -270,6 +270,13 @@ pub(crate) fn derivar_processo(
     )?;
     conferir_remetente_e_campos(form, email)?;
     let anexos = seletor(form, "selDocumentos")?;
+    let mut ocultos = form
+        .elementos("input")
+        .filter(|n| n.atributo("name") == Some("hdnDocumentos"));
+    ensure!(
+        ocultos.next().and_then(|n| n.atributo("value")) == Some("") && ocultos.next().is_none(),
+        "O formulário do processo já contém anexos"
+    );
     ensure!(
         anexos.elementos("option").next().is_none(),
         "O formulário do processo oferece anexos distintos do cenário observado"
@@ -287,4 +294,66 @@ pub(crate) fn derivar_processo(
             ("hdnFlagEmail", "1"),
         ],
     )?)
+}
+
+fn endereco_de_email(endereco: &str) -> bool {
+    let Some((antes, depois)) = endereco.split_once('@') else {
+        return false;
+    };
+    !antes.is_empty()
+        && depois.split('.').all(|parte| !parte.is_empty())
+        && depois.contains('.')
+        && endereco
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".-+_@".contains(&b))
+        && !depois.contains('@')
+}
+
+pub(crate) fn validar(email: &Email<'_>) -> Result<()> {
+    ensure!(
+        endereco_de_email(email.de) && endereco_de_email(email.para),
+        "Remetente ou destinatário inválido"
+    );
+    ensure!(
+        !email.assunto.trim().is_empty()
+            && !email.assunto.contains(['\r', '\n', '\0'])
+            && !email.mensagem.trim().is_empty()
+            && !email.mensagem.contains('\0'),
+        "Informe assunto em uma linha e mensagem não vazia"
+    );
+    Ok(())
+}
+
+pub(crate) fn confirmar<V: crate::processo_obter::EnvioDoProcesso>(
+    rede: &mut crate::processo_concluir::escrita::Contador<'_, V>,
+    sessao: &crate::processo_obter::SessaoDoProcesso<'_>,
+    instalacao: &Instalacao,
+    (id, nup): (&str, &str),
+    arvore: &HtmlServido,
+    cookie: &str,
+    post: SubmissaoDerivada,
+) -> Result<String> {
+    use crate::formulario_web::{RespostaDoEnvio, enviar_submissao_via};
+    use crate::historico_processo::{ler_andamentos, ler_link_do_historico};
+    use crate::processo_concluir::escrita::obter_tela;
+    use crate::visao_do_controle::EnvioDoControle as _;
+    const INCERTO: &str = "EnvioDeEmailIncerto: confira o histórico e não repita a confirmação";
+    let historico = ler_link_do_historico(instalacao, arvore, id)?;
+    let (antes, _) = obter_tela(rede, cookie, historico.as_str())?;
+    let antes = ler_andamentos(&antes, nup)?;
+    ensure!(
+        antes.total_declarado == u64::try_from(antes.itens.len())?,
+        "Histórico inicial incompleto"
+    );
+    let resposta = enviar_submissao_via(post, sessao.cookie, |pedido, cookie| {
+        rede.post(pedido, cookie)
+    });
+    // A leitura independe da resposta do único POST.
+    let (depois, _) = obter_tela(rede, cookie, historico.as_str()).context(INCERTO)?;
+    let depois = ler_andamentos(&depois, nup).context(INCERTO)?;
+    let RespostaDoEnvio::Html(aceite) = resposta.context(INCERTO)? else {
+        anyhow::bail!(INCERTO);
+    };
+    ensure!(aceita(&aceite), INCERTO);
+    novo_registro(antes, depois).context(INCERTO)
 }

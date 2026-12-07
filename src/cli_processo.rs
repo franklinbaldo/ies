@@ -33,6 +33,21 @@ pub(crate) struct Processo {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
+    /// Prepara o envio do processo por e-mail e relê o histórico após confirmação.
+    EnviarEmail {
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+        numero: crate::processo::NumeroProcesso,
+        #[arg(long)]
+        de: String,
+        #[arg(long)]
+        para: String,
+        #[arg(long)]
+        assunto: String,
+        #[arg(long)]
+        mensagem: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Duplica o processo com um documento selecionado pelo número SEI.
     Duplicar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
