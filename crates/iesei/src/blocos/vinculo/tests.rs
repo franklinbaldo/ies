@@ -382,3 +382,34 @@ fn numeracao_cli_nao_satura_em_i64() {
     assert_eq!(numero_cli("18446744073709551616"), None);
     assert_eq!(numero_cli("+7"), None);
 }
+
+#[test]
+fn rotas_explicitas_materializam_lexicais_e_recusam_cobertura_parcial() {
+    let (db, origem) = banco();
+    db.execute("DELETE FROM sim_bloco_vinculo_sintetico", [])
+        .unwrap();
+    db.execute(
+        "INSERT INTO sim_bloco_rota_sintetica VALUES(?1,'g','007','a')",
+        [ORIGEM],
+    )
+    .unwrap();
+    assert!(!rotas_completas(&db, "g", "007").unwrap());
+    assert!(!bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
+    assert_eq!(estado(&db, &origem, "g").as_deref(), Some("Gerado"));
+    db.execute(
+        "INSERT INTO sim_bloco_rota_sintetica VALUES(?1,'g','7','a')",
+        [ORIGEM],
+    )
+    .unwrap();
+    assert!(!rotas_completas(&db, "g", "007").unwrap());
+    db.execute(
+        "UPDATE sim_bloco_rota_sintetica SET receptor='b' WHERE destino='7'",
+        [],
+    )
+    .unwrap();
+    assert!(rotas_completas(&db, "g", "007").unwrap());
+    assert!(bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
+    for cenario in ["a", "b"] {
+        assert_eq!(estado(&db, &origem, cenario).as_deref(), Some("Recebido"));
+    }
+}

@@ -8,6 +8,15 @@ const DOC: &str = "0011519";
 
 #[test]
 fn criar_incluir_destino_e_disponibilizar_sem_semear_id() {
+    executar_ciclo(false);
+}
+
+#[test]
+fn criar_distribuir_cancelar_redistribuir_e_devolver_com_rota_explicita() {
+    executar_ciclo(true);
+}
+
+fn executar_ciclo(multiunidade: bool) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -21,8 +30,43 @@ fn criar_incluir_destino_e_disponibilizar_sem_semear_id() {
     let porta = escuta.local_addr().unwrap().port();
     let parar = Arc::new(AtomicBool::new(false));
     let sinal = Arc::clone(&parar);
+    let receptora = Arc::new(AtomicBool::new(false));
+    let unidade_atual = Arc::clone(&receptora);
     let servidor = thread::spawn(move || {
         let (mut db, instalacao) = banco(Caso::Confirmar);
+        if multiunidade {
+            use iesei::observacao::{TabelaObservada, UnidadeExibida};
+            use iesei::{banco_cassettes, blocos};
+            let vazia = TabelaObservada::nova(Some(0), None, vec![]).unwrap();
+            banco_cassettes::guardar(
+                &mut db,
+                "receptora",
+                &banco_cassettes::ControleResumido {
+                    instalacao: instalacao.clone(),
+                    unidade: UnidadeExibida::nova("DESTINO").unwrap(),
+                    recebidos: vazia.clone(),
+                    gerados: vazia,
+                },
+            )
+            .unwrap();
+            blocos::guardar(
+                &mut db,
+                &instalacao,
+                "receptora",
+                &blocos::Pagina {
+                    tipo: blocos::Tipo::Assinatura,
+                    total: 0,
+                    faixa: None,
+                    linhas: vec![],
+                },
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO sim_bloco_rota_sintetica VALUES(?1,'destino','7','receptora')",
+                [ORIGEM],
+            )
+            .unwrap();
+        }
         documento_versoes::guardar(
             &mut db,
             "destino",
@@ -134,7 +178,12 @@ fn criar_incluir_destino_e_disponibilizar_sem_semear_id() {
             let mudancas: i64 = db
                 .query_row("SELECT total_changes()", [], |r| r.get(0))
                 .unwrap();
-            let resposta = encaminhar(&db, &instalacao, bytes);
+            let cenario = if unidade_atual.load(Ordering::SeqCst) {
+                "receptora"
+            } else {
+                "destino"
+            };
+            let resposta = encaminhar_cenario(&db, &instalacao, cenario, bytes);
             if oferta {
                 let depois: i64 = db
                     .query_row("SELECT total_changes()", [], |r| r.get(0))
@@ -226,6 +275,51 @@ fn criar_incluir_destino_e_disponibilizar_sem_semear_id() {
         novo,
         "--confirmar",
     ]);
+    if multiunidade {
+        for operacao in ["cancelar-disponibilizacao", "disponibilizar"] {
+            let saida = executar(&[
+                "--json",
+                "--unidade",
+                "ORIGEM",
+                "bloco",
+                operacao,
+                novo,
+                "--confirmar",
+            ]);
+            assert!(
+                saida.status.success(),
+                "{}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+            let v: Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(
+                v[if operacao == "disponibilizar" {
+                    "disponibilizado"
+                } else {
+                    "cancelado"
+                }],
+                true
+            );
+        }
+        receptora.store(true, Ordering::SeqCst);
+        let devolvido = executar(&[
+            "--json",
+            "--unidade",
+            "DESTINO",
+            "bloco",
+            "devolver",
+            novo,
+            "--confirmar",
+        ]);
+        assert!(
+            devolvido.status.success(),
+            "{}",
+            String::from_utf8_lossy(&devolvido.stderr)
+        );
+        let v: Value = serde_json::from_slice(&devolvido.stdout).unwrap();
+        assert_eq!(v["bloco"]["numero"], novo);
+        assert_eq!(v["alterado"], true);
+    }
     parar.store(true, Ordering::SeqCst);
     let (db, instalacao, antes, depois, alteracoes, disponibilizacoes, ofertas) =
         servidor.join().unwrap();
@@ -278,8 +372,9 @@ fn criar_incluir_destino_e_disponibilizar_sem_semear_id() {
             json!({"bloco":novo,"unidade":"ORIGEM","antes":"Gerado","pretendido":"Disponibilizado","disponibilizado":confirmado})
         );
     }
-    assert_eq!(disponibilizacoes, vec![novo.to_owned()]);
-    assert_eq!(ofertas, vec![(true, 0), (true, 0)]);
+    let quantidade = if multiunidade { 2 } else { 1 };
+    assert_eq!(disponibilizacoes, vec![novo.to_owned(); quantidade]);
+    assert_eq!(ofertas, vec![(true, 0); quantidade + 1]);
     use iesei::blocos::Tipo;
     let detalhe = iesei::bloco_detalhe::ler(&db, &instalacao, "destino", Tipo::Assinatura, novo)
         .unwrap()
@@ -299,12 +394,38 @@ fn criar_incluir_destino_e_disponibilizar_sem_semear_id() {
         vec![
             ("2195", "Gerado"),
             ("9999", "Gerado"),
-            (novo, "Disponibilizado")
+            (
+                novo,
+                if multiunidade {
+                    "Retornado"
+                } else {
+                    "Disponibilizado"
+                }
+            )
         ]
     );
     let vinculos: i64 = db.query_row(
         "SELECT count(*) FROM sim_bloco_vinculo_sintetico WHERE origem=?1 AND gerador='destino' AND numero=?2",
         rusqlite::params![ORIGEM, novo], |r| r.get(0)
     ).unwrap();
-    assert_eq!(vinculos, 0);
+    assert_eq!(vinculos, i64::from(multiunidade));
+    if multiunidade {
+        let retornado: i64 = db.query_row(
+            "SELECT retornado FROM sim_bloco_vinculo_sintetico WHERE origem=?1 AND gerador='destino' AND receptor='receptora' AND numero=?2 AND destino='7'",
+            rusqlite::params![ORIGEM, novo], |r| r.get(0)
+        ).unwrap();
+        assert_eq!(retornado, 1);
+        assert!(
+            iesei::blocos::ler(&db, &instalacao, "receptora", Tipo::Assinatura)
+                .unwrap()
+                .unwrap()
+                .linhas
+                .is_empty()
+        );
+        assert!(
+            iesei::bloco_detalhe::ler(&db, &instalacao, "receptora", Tipo::Assinatura, novo)
+                .unwrap()
+                .is_none()
+        );
+    }
 }

@@ -29,6 +29,14 @@ membros e anotações literais, e a ação disponibilizar desaparece.
 O link Alterar remanescente permite leitura na bancada, não prova
 de autorização de escrita real.
 
+Na bancada multiunidade, uma rota configurada explicitamente antes da
+criação associa o ID lexical de destino ao cenário receptor, sem deduzir
+identidade pelo nome. Na confirmação, vínculos novos são materializados
+na mesma transação da projeção; a prévia não os cria. Com rotas
+configuradas e sem vínculo anterior, cobertura parcial ou repetição de
+receptor é recusada. Vínculos anteriores permanecem autoritativos; sem
+configuração mantém-se a bancada monounidade.
+
 JSON candidato: bloco (identidade lexical), unidade, antes ("Gerado"),
 pretendido ("Disponibilizado"), disponibilizado (booleano).
 Prévia: false; confirmação comprovada: true. A saída humana conserva
