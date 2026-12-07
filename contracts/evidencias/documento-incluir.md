@@ -5,15 +5,21 @@ operation: documento.incluir
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # documento.incluir
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+Os estados por instalação registram a matriz de demonstrações do Todos.
+O IES inclui um documento público a partir de um modelo em cada processo
+do lote e confere os documentos nas árvores relidas. Passaram os replays
+de Goiás e da UnB e os testes da CLI contra o anti-IES. Os corpos originais
+dos POSTs e o ensaio da CLI em treinamento seguem `NOT_RUN`.
+[Contrato da CLI](../cli/documento-incluir.md) ·
+[Replay Goiás e UnB](https://github.com/franklinbaldo/ies/actions/runs/47910610213) ·
+[Suíte da CLI contra o anti-IES](https://github.com/franklinbaldo/ies/actions/runs/47910680443)
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
