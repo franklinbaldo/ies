@@ -8,6 +8,7 @@ use rusqlite::Connection;
 use std::fmt::Write as _;
 
 pub(crate) mod avancada;
+mod avancada_documental;
 mod coorte_documental;
 use coorte_documental::pesquisa_documental;
 pub(crate) mod contato;
@@ -385,13 +386,18 @@ pub fn responder_pesquisa(
                 &catalogo,
                 &padrao,
             );
-            avancada::publicar(html, banco, escopo, None).map_or_else(
-                |_| Resposta::nova(Estado::DadosInsuficientes),
-                Resposta::html,
-            )
+            avancada::publicar(html, banco, escopo, None)
+                .and_then(|html| avancada_documental::publicar(html, banco, escopo))
+                .map_or_else(
+                    |_| Resposta::nova(Estado::DadosInsuficientes),
+                    Resposta::html,
+                )
         }
         "POST" => {
             if let Some(resposta) = avancada::responder(corpo, banco, escopo) {
+                return resposta;
+            }
+            if let Some(resposta) = avancada_documental::responder(corpo, banco, escopo) {
                 return resposta;
             }
             // As coortes históricas não incluem esses critérios. A consulta
