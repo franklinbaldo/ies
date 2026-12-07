@@ -7,6 +7,7 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+pub(crate) mod avancada;
 mod coorte_documental;
 use coorte_documental::pesquisa_documental;
 pub(crate) mod contato;
@@ -346,6 +347,11 @@ pub fn responder_pesquisa(
     let Ok(Some(controle)) = iesei::banco_cassettes::ler(banco, instalacao, cenario) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
+    let escopo = iesei::pesquisa_avancada::Escopo {
+        instalacao,
+        cenario,
+        unidade: &controle.unidade,
+    };
     match metodo {
         "GET" => {
             let Ok(tipos) =
@@ -366,7 +372,7 @@ pub fn responder_pesquisa(
                 .filter(|o| o.selecionado)
                 .map(|o| o.id.as_str())
                 .collect();
-            Resposta::html(orgaos::renderizar(
+            let html = orgaos::renderizar(
                 formulario_de_pesquisa(
                     controle.unidade.as_str(),
                     "",
@@ -378,9 +384,16 @@ pub fn responder_pesquisa(
                 ),
                 &catalogo,
                 &padrao,
-            ))
+            );
+            avancada::publicar(html, banco, escopo, None).map_or_else(
+                |_| Resposta::nova(Estado::DadosInsuficientes),
+                Resposta::html,
+            )
         }
         "POST" => {
+            if let Some(resposta) = avancada::responder(corpo, banco, escopo) {
+                return resposta;
+            }
             // As coortes históricas não incluem esses critérios. A consulta
             // precisa de outra observação em vez de devolver uma coorte ampla.
             if corpo.split('&').any(|par| {
