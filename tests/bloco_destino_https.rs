@@ -533,7 +533,7 @@ mod composicao;
 mod composicao_integral;
 
 fn recusar_destino_disponibilizado(
-    executar: impl Fn(&[&str]) -> std::process::Output,
+    executar: &impl Fn(&[&str]) -> std::process::Output,
     numero: &str,
 ) {
     for confirmar in [false, true] {
