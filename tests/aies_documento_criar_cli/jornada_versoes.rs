@@ -225,7 +225,24 @@ fn cli_cria_edita_lista_e_rele_versao_anterior_na_mesma_jornada() {
     let documentos = &estado.documentos;
     assert_eq!(documentos.len(), 2, "original e exatamente uma criação");
     assert_eq!(documentos.iter().filter(|d| d.numero_sei == doc).count(), 1);
-    assert_eq!(documentos[0].descricao, "Anterior");
+    let vizinho = documentos.iter().find(|d| d.numero_sei != doc).unwrap();
+    assert_eq!(vizinho.descricao, "Anterior");
+    let vizinho_id = vizinho.id.to_string();
+    let preservado =
+        documento_versoes::ler(&estado.banco, &estado.instalacao, CENARIO, &vizinho_id)
+            .unwrap()
+            .unwrap();
+    assert_eq!(preservado.id_documento, vizinho_id);
+    assert_eq!(preservado.numero, vizinho.numero_sei);
+    assert_eq!(preservado.numero_processo, NUP);
+    assert_eq!(preservado.id_procedimento, "10");
+    assert_eq!(preservado.revisoes.len(), 1);
+    let revisao = &preservado.revisoes[0];
+    assert_eq!(revisao.versao.get(), 1);
+    assert_eq!(revisao.html_corpo, CORPO_ANTIGO);
+    assert_eq!(revisao.usuario, "TESTE");
+    assert_eq!(revisao.unidade, "TESTE");
+    assert_eq!(revisao.modificacao, "17/11/2026 10:00:00");
     conferir_persistencia(&estado, &doc);
     assert_eq!(
         trilha
