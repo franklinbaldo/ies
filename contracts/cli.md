@@ -186,6 +186,7 @@ Veja o [contrato de configuração local](cli/setup.md) para os caminhos exigido
 - [assunto.buscar](cli/assunto-buscar.md) e [contato.buscar](cli/contato-buscar.md) consultam as sugestões da tela de pesquisa.
 - [texto_padrao.alterar](cli/texto-padrao-alterar.md) altera um ID da unidade ativa e confirma o detalhe relido.
 - [texto_padrao.criar](cli/texto-padrao-criar.md) cadastra um texto padrão da unidade e confirma pelo detalhe relido.
+- [texto_padrao.excluir](cli/texto-padrao-excluir.md) remove um ID do catálogo após confirmação e confere a lista relida.
 - [texto_padrao.obter](cli/texto-padrao-obter.md) lê o conteúdo publicado para um ID da unidade ativa.
 - [unidade.listar_textos_padrao](cli/unidade-listar-textos-padrao.md) lê a tabela de textos padrão oferecida no menu da unidade.
 - [documento.buscar](cli/documento-buscar.md): pesquisa Web em documentos pelo número SEI.
