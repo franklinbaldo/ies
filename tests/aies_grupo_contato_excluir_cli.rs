@@ -14,8 +14,10 @@ use iesei::observacao::{TabelaObservada, UnidadeExibida};
 use native_tls::TlsAcceptor;
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use std::fs;
 use std::io::Write;
 use std::net::{Shutdown, TcpListener, TcpStream};
+use std::os::unix::fs::PermissionsExt as _;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -288,6 +290,7 @@ fn verificar_bancada(
     cli: impl FnOnce(&dyn Fn(&[&str], bool) -> Value),
 ) {
     let pasta = Pasta::nova();
+    fs::set_permissions(&pasta.0, fs::Permissions::from_mode(0o700)).unwrap();
     let (cert, identidade) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
     let url = pasta.privado("controle", &format!(
@@ -368,6 +371,8 @@ fn verificar_bancada(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE")
+            .env_remove("IES_INDICE_FILE")
+            .env_remove("IES_SEM_INDICE")
             .output()
             .unwrap();
         assert!(
