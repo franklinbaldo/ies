@@ -44,6 +44,7 @@ mod tests_tela;
 pub(crate) use anotacoes::{
     ErroLeituraDaAnotacao, REGISTRAR_ANOTACAO, salvar_oferecido, texto_anotacao,
 };
+#[cfg(test)]
 pub(crate) use destino::itens_do_autocompletar;
 pub(crate) use destino::{ler_resposta_da_consulta, termo_alargado};
 pub(crate) use erro::{ErroEnviar, FalhaDaConsulta};
