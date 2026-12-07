@@ -9,9 +9,9 @@ use std::fmt::Write as _;
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
 
 pub(crate) mod cancelar_disponibilizacao;
-pub(crate) mod excluir;
 pub(crate) mod concluir;
 pub(crate) mod devolver;
+pub(crate) mod excluir;
 pub(crate) mod reabrir;
 
 pub(crate) fn acrescentar_menu(
@@ -209,9 +209,17 @@ fn html(
         } else {
             String::new()
         };
-        let excluir = if perfil.conclusao && !perfil.inclui_concluidos && perfil.excluiveis.contains(&linha.numero) {
-            format!("<a href='controlador.php?acao={}&amp;acao_origem=bloco_assinatura_listar&amp;infra_hash={HASH}' onclick=\"acaoExcluir('{numero}');\">Excluir</a>", excluir::ACAO)
-        } else { String::new() };
+        let excluir = if perfil.conclusao
+            && !perfil.inclui_concluidos
+            && perfil.excluiveis.contains(&linha.numero)
+        {
+            format!(
+                "<a href='controlador.php?acao={}&amp;acao_origem=bloco_assinatura_listar&amp;infra_hash={HASH}' onclick=\"acaoExcluir('{numero}');\">Excluir</a>",
+                excluir::ACAO
+            )
+        } else {
+            String::new()
+        };
         let reabrir = if perfil.conclusao
             && perfil.inclui_concluidos
             && linha.estado == "Concluído"
@@ -292,10 +300,18 @@ pub(crate) fn responder(
                         Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
                     }
                     if numero_pagina == 1 {
-                        if linha.estado == "Gerado" && observadas == [1] && pagina.total == pagina.linhas.len() {
-                            match blocos::exclusao_vazia_oferecida(&tx, instalacao, cenario, &linha.numero) {
+                        if linha.estado == "Gerado"
+                            && observadas == [1]
+                            && pagina.total == pagina.linhas.len()
+                        {
+                            match blocos::exclusao_vazia_oferecida(
+                                &tx,
+                                instalacao,
+                                cenario,
+                                &linha.numero,
+                            ) {
                                 Ok(true) => excluiveis.push(linha.numero.clone()),
-                                Ok(false) => {},
+                                Ok(false) => {}
                                 Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
                             }
                         }

@@ -96,7 +96,9 @@ pub fn excluir_vazio(
         "sim_bloco_detalhe",
     ] {
         tx.execute(
-            &format!("DELETE FROM {tabela} WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4"),
+            &format!(
+                "DELETE FROM {tabela} WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4"
+            ),
             params![ORIGEM, cenario, TIPO.nome(), numero],
         )?;
     }
@@ -123,8 +125,14 @@ mod tests {
                 &mut db,
                 &origem,
                 cenario,
-                &Pagina { tipo: TIPO, total: 0, faixa: None, linhas: vec![] },
-            ).unwrap();
+                &Pagina {
+                    tipo: TIPO,
+                    total: 0,
+                    faixa: None,
+                    linhas: vec![],
+                },
+            )
+            .unwrap();
             for descricao in ["Vizinho", "Alvo"] {
                 acrescentar_assinatura(&db, &origem, cenario, descricao).unwrap();
             }
@@ -143,10 +151,20 @@ mod tests {
         assert_eq!(pagina.total, 1);
         assert_eq!(pagina.faixa, Some((1, 1)));
         assert_eq!(pagina.linhas[0].numero, "1");
-        assert!(bloco_detalhe::ler(&db, &origem, "a", TIPO, "2").unwrap().is_none());
-        assert_eq!(bloco_detalhe::ler(&db, &origem, "a", TIPO, "1").unwrap(), vizinho);
+        assert!(
+            bloco_detalhe::ler(&db, &origem, "a", TIPO, "2")
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            bloco_detalhe::ler(&db, &origem, "a", TIPO, "1").unwrap(),
+            vizinho
+        );
         assert_eq!(ler(&db, &origem, "b", TIPO).unwrap(), outro);
-        assert_eq!(acrescentar_assinatura(&db, &origem, "a", "Outro").unwrap(), "3");
+        assert_eq!(
+            acrescentar_assinatura(&db, &origem, "a", "Outro").unwrap(),
+            "3"
+        );
     }
 
     #[test]
@@ -157,14 +175,21 @@ mod tests {
         db.execute_batch(
             "CREATE TRIGGER falha BEFORE INSERT ON sim_bloco_linha
              BEGIN SELECT RAISE(ABORT,'teste'); END;",
-        ).unwrap();
+        )
+        .unwrap();
         assert!(excluir_vazio(&db, &origem, "a", "2").is_err());
         assert_eq!(ler(&db, &origem, "a", TIPO).unwrap(), antes);
-        assert_eq!(bloco_detalhe::ler(&db, &origem, "a", TIPO, "2").unwrap(), detalhe);
-        let reservas: i64 = db.query_row(
-            "SELECT count(*) FROM sim_bloco_numero_retirado WHERE cenario='a'",
-            [], |r| r.get(0),
-        ).unwrap();
+        assert_eq!(
+            bloco_detalhe::ler(&db, &origem, "a", TIPO, "2").unwrap(),
+            detalhe
+        );
+        let reservas: i64 = db
+            .query_row(
+                "SELECT count(*) FROM sim_bloco_numero_retirado WHERE cenario='a'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
         assert_eq!(reservas, 0);
     }
 }

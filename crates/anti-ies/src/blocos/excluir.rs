@@ -62,13 +62,23 @@ mod tests {
         iesei::banco_cassettes::iniciar(&db).unwrap();
         let origem = Instalacao::interpretar(ORIGEM).unwrap();
         for cenario in ["a", "b"] {
-            guardar(&mut db, &origem, cenario, &Pagina {
-                tipo: Tipo::Assinatura, total: 0, faixa: None, linhas: vec![],
-            }).unwrap();
+            guardar(
+                &mut db,
+                &origem,
+                cenario,
+                &Pagina {
+                    tipo: Tipo::Assinatura,
+                    total: 0,
+                    faixa: None,
+                    linhas: vec![],
+                },
+            )
+            .unwrap();
             acrescentar_assinatura(&db, &origem, cenario, "Alvo").unwrap();
         }
         let lista = format!("/sei/controlador.php?acao={LISTA}&infra_hash={INFRA_HASH}");
-        let alvo = format!("/sei/controlador.php?acao={ACAO}&acao_origem={LISTA}&infra_hash={INFRA_HASH}");
+        let alvo =
+            format!("/sei/controlador.php?acao={ACAO}&acao_origem={LISTA}&infra_hash={INFRA_HASH}");
         let corpo = "hdnInfraTipoPagina=1&hdnInfraPaginaAtual=0&hdnMeusBlocos=T&hdnInfraItensSelecionados=&txtPalavrasPesquisaBloco=&selGrupoBloco=&selUnidadeGeradora=&chkSinEstadoGerado=on&chkSinEstadoDisponibilizado=on&chkSinEstadoRecebido=on&chkSinEstadoRetornado=on&hdnInfraItemId=1";
         let chamar = |metodo, rota: &str, dados: &str| {
             crate::rotas::responder(metodo, rota, dados.as_bytes(), &db, &origem, "a")
@@ -78,20 +88,44 @@ mod tests {
         assert_eq!(oferta.estado, Estado::Ok);
         assert!(oferta.corpo.contains(ACAO));
         assert_eq!(chamar("GET", &alvo, "").estado, Estado::MetodoNaoPermitido);
-        assert_eq!(chamar("POST", &alvo, &format!("{corpo}&hdnInfraItemId=2")).estado,
-            Estado::RequisicaoInvalida);
+        assert_eq!(
+            chamar("POST", &alvo, &format!("{corpo}&hdnInfraItemId=2")).estado,
+            Estado::RequisicaoInvalida
+        );
         assert_eq!(db.total_changes(), mudancas);
         let resposta = chamar("POST", &alvo, corpo);
-        assert_eq!(resposta.localizacao.as_deref(), Some(
-            "controlador.php?acao=bloco_assinatura_listar&acao_origem=bloco_assinatura_excluir_sintetico"));
+        assert_eq!(
+            resposta.localizacao.as_deref(),
+            Some(
+                "controlador.php?acao=bloco_assinatura_listar&acao_origem=bloco_assinatura_excluir_sintetico"
+            )
+        );
         let depois = db.total_changes();
         let releitura = chamar("GET", &lista, "");
         assert_eq!(releitura.estado, Estado::Ok);
         assert!(!releitura.corpo.contains(ACAO));
-        assert_eq!(ler(&db, &origem, "a", Tipo::Assinatura).unwrap().unwrap().total, 0);
-        assert_eq!(ler(&db, &origem, "b", Tipo::Assinatura).unwrap().unwrap().total, 1);
-        assert_eq!(chamar("POST", &alvo, corpo).estado, Estado::DadosInsuficientes);
+        assert_eq!(
+            ler(&db, &origem, "a", Tipo::Assinatura)
+                .unwrap()
+                .unwrap()
+                .total,
+            0
+        );
+        assert_eq!(
+            ler(&db, &origem, "b", Tipo::Assinatura)
+                .unwrap()
+                .unwrap()
+                .total,
+            1
+        );
+        assert_eq!(
+            chamar("POST", &alvo, corpo).estado,
+            Estado::DadosInsuficientes
+        );
         assert_eq!(db.total_changes(), depois);
-        assert_eq!(acrescentar_assinatura(&db, &origem, "a", "Novo").unwrap(), "2");
+        assert_eq!(
+            acrescentar_assinatura(&db, &origem, "a", "Novo").unwrap(),
+            "2"
+        );
     }
 }
