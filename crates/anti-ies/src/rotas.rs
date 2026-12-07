@@ -29,6 +29,15 @@ pub(crate) fn responder(
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
+    if eh_controlador_sei(alvo)
+        && let Some(id) = parametro_unico(alvo, "id_procedimento")
+    {
+        match iesei::processo_excluido::confirma_id(banco, instalacao, cenario, id) {
+            Ok(true) => return Resposta::nova(crate::Estado::NaoEncontrado),
+            Err(_) => return Resposta::nova(crate::Estado::DadosInsuficientes),
+            Ok(false) => {}
+        }
+    }
     let ajax = RotaAjax::identificar(alvo);
     if let Some(recusa) = ajax.recusa_sessao(alvo, banco, instalacao, cenario) {
         return recusa;
@@ -101,9 +110,11 @@ pub(crate) fn responder(
         Some("procedimento_controlar") if eh_controlador_sei(alvo) => {
             navegacao::controle_com_menus(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        Some(crate::publicacao_documento::LISTAR | crate::publicacao_documento::CANCELAR)
-            if eh_controlador_sei(alvo) =>
-        {
+        Some(
+            crate::publicacao_documento::LISTAR
+            | crate::publicacao_documento::CANCELAR
+            | crate::publicacao_documento::AGENDAR,
+        ) if eh_controlador_sei(alvo) => {
             crate::publicacao_documento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some(crate::publicacao_documento::relacionada::GERAR) if eh_controlador_sei(alvo) => {
@@ -184,6 +195,9 @@ pub(crate) fn responder(
             if eh_controlador_sei(alvo) =>
         {
             processo_relacionar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some("procedimento_excluir") if eh_controlador_sei(alvo) => {
+            crate::processo_excluir::responder(metodo, alvo, banco, instalacao, cenario)
         }
         None if parametro_unico(alvo, "acao_ajax") == Some("protocolo_RI1023") => {
             processo_anexacao::identificar(metodo, alvo, corpo, banco, instalacao, cenario)
@@ -293,7 +307,10 @@ pub(crate) fn responder(
             let resposta = crate::processo_barra::complementar_tela(
                 resposta, metodo, alvo, banco, instalacao, cenario,
             );
-            crate::documento_email::complementar_no(
+            let resposta = crate::documento_email::complementar_no(
+                resposta, metodo, alvo, banco, instalacao, cenario,
+            );
+            crate::processo_excluir::complementar_tela(
                 resposta, metodo, alvo, banco, instalacao, cenario,
             )
         }

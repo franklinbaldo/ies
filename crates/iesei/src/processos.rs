@@ -462,7 +462,10 @@ pub fn controle_da_unidade(
            ON sim.origem=base.origem AND sim.cenario=base.cenario
           AND sim.id_procedimento=base.id_procedimento
          WHERE base.origem=?1 AND base.cenario=?2
-         ORDER BY base.id_procedimento",
+         UNION ALL
+         SELECT id_procedimento, nup, 0, 0 FROM processo_excluido
+         WHERE origem=?1 AND cenario=?2
+         ORDER BY 1",
     )?;
     let estados = consulta
         .query_map(

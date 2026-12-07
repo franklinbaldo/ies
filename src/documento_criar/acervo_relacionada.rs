@@ -74,6 +74,7 @@ fn replay_original_documento_criar_relacionada_unb() {
         &[
             ("hdnFlagDocumentoCadastro", "2"),
             ("rdoNivelAcesso", "0"),
+            ("rdoTextoInicial", "N"),
             ("txtDescricao", &descricao),
         ],
     )

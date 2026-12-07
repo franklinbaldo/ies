@@ -172,17 +172,17 @@ fn replay_grupo_contato_excluir_original() {
     }
 }
 
-fn url<'a>(resposta: &gravacao::Resposta<'a>) -> &'a str {
+pub(super) fn url<'a>(resposta: &gravacao::Resposta<'a>) -> &'a str {
     resposta.interacao["response"]["url"]
         .as_str()
         .expect("URL gravada")
 }
 
-fn get_da_operacao(resposta: &gravacao::Resposta<'_>, operacao: &str) -> bool {
+pub(super) fn get_da_operacao(resposta: &gravacao::Resposta<'_>, operacao: &str) -> bool {
     resposta.operacao == operacao && resposta.metodo == "GET" && resposta.status == 200
 }
 
-fn html(resposta: &gravacao::Resposta<'_>) -> HtmlServido {
+pub(super) fn html(resposta: &gravacao::Resposta<'_>) -> HtmlServido {
     HtmlServido::do_corpo(
         &gravacao::corpo(resposta.interacao),
         &gravacao::mime(resposta.interacao),
@@ -190,7 +190,7 @@ fn html(resposta: &gravacao::Resposta<'_>) -> HtmlServido {
     .expect("corpo e charset do GET")
 }
 
-fn cassette(cache: &Path, pasta: &str, nome: &str) -> serde_json::Value {
+pub(super) fn cassette(cache: &Path, pasta: &str, nome: &str) -> serde_json::Value {
     let caminho = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("cassettes")
         .join(pasta)

@@ -7,8 +7,9 @@ use rusqlite::Connection;
 pub(crate) mod relacionada;
 
 pub(crate) const LISTAR: &str = "publicacao_listar";
-const AGENDAR: &str = "publicacao_agendar";
+pub(crate) const AGENDAR: &str = "publicacao_agendar";
 pub(crate) const CANCELAR: &str = "publicacao_cancelar_agendamento";
+mod agendamento;
 const HASH: &str = crate::protocolo_sintetico::INFRA_HASH;
 
 fn url(acao: &str, origem: &str, processo: &str, documento: &str) -> String {
@@ -129,20 +130,34 @@ pub(crate) fn responder(
             Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
         };
     let id = publicacao.agendamento.as_deref();
-    if id.is_none() && metodo == "GET" && parametro_unico(alvo, "acao") == Some(LISTAR) {
-        return match publicacao_documento::relacionada::serie_oferecida(
-            banco, instalacao, cenario, processo, documento,
-        ) {
-            Ok(Some(_)) => lista(processo, documento, &publicacao, None),
-            Ok(None) => Resposta::nova(Estado::NaoEncontrado),
-            Err(_) => Resposta::nova(Estado::DadosInsuficientes),
-        };
+    let acao = parametro_unico(alvo, "acao");
+    let publicada = match publicacao_documento::relacionada::serie_oferecida(
+        banco, instalacao, cenario, processo, documento,
+    ) {
+        Ok(serie) => serie.is_some(),
+        Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
+    };
+    if acao == Some(AGENDAR) {
+        if id.is_some() || publicada {
+            return Resposta::nova(Estado::MetodoNaoPermitido);
+        }
+        return agendamento::responder(
+            metodo,
+            alvo,
+            corpo,
+            banco,
+            instalacao,
+            cenario,
+            &publicacao,
+        );
+    }
+    if metodo == "GET" && acao == Some(LISTAR) && (id.is_some() || publicada) {
+        return lista(processo, documento, &publicacao, id);
     }
     let Some(id) = id else {
         return Resposta::nova(Estado::NaoEncontrado);
     };
-    match (metodo, parametro_unico(alvo, "acao")) {
-        ("GET", Some(LISTAR)) => lista(processo, documento, &publicacao, Some(id)),
+    match (metodo, acao) {
         ("POST", Some(CANCELAR)) => {
             let campos = [
                 ("hdnInfraTipoPagina", "2"),

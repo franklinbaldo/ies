@@ -1,4 +1,4 @@
-//! Prévia de exclusão do processo, pela oferta da barra (PEN1).
+//! Exclusão do processo pela oferta da barra e prova pelo NUP (PEN1).
 use crate::arvore_processo::ler_exclusao_da_barra;
 use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{Contador, leitura};
@@ -6,6 +6,8 @@ use crate::processo_obter::abrir_para_escrever;
 use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Domain, Processo, ProcessoAcao};
 use anyhow::Context as _;
+
+mod confirmacao;
 
 pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Processo(Processo {
@@ -15,14 +17,12 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
-    if *confirmar {
-        return Some(Err(anyhow::anyhow!(
-            "ConfirmacaoDeExclusaoAindaNaoImplementada"
-        )));
-    }
     Some(crate::processo_concluir_cli::com_sessao(
         cli,
         |sessao, indice| {
+            if *confirmar {
+                crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+            }
             let instalacao =
                 Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
             let mut envio = EnvioHttps;
@@ -34,22 +34,48 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                 &mut rede,
             )?;
             let id = aberto.arvore.processo.id;
-            ler_exclusao_da_barra(&instalacao, &acoes.html_da_arvore, &id)?
+            let tela = ler_exclusao_da_barra(&instalacao, &acoes.html_da_arvore, &id)?
                 .context("ExclusaoDeProcessoNaoOferecida")?;
+            let resposta_reconhecida = if *confirmar {
+                let unidade = aberto
+                    .unidade
+                    .as_deref()
+                    .context("UnidadeDaExclusaoNaoPublicada")?;
+                Some(confirmacao::confirmar(
+                    sessao,
+                    indice,
+                    &instalacao,
+                    confirmacao::Alvo {
+                        tela: &tela,
+                        id: &id,
+                        nup: numero.as_str(),
+                        unidade,
+                    },
+                    &mut rede,
+                )?)
+            } else {
+                None
+            };
             if cli.json {
                 let mut valor = serde_json::json!({
                     "nup": numero.as_str(),
                     "id_procedimento": id,
-                    "confirmado": false,
+                    "confirmado": confirmar,
                     "irreversivel": true,
+                    "resposta_reconhecida": resposta_reconhecida,
                     "origem": "web",
                     "requisicoes": rede.feitas(),
                 });
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
+            } else if *confirmar {
+                println!(
+                    "Processo {} excluído e conferido pela pesquisa.",
+                    numero.as_str()
+                );
             } else {
                 println!(
-                    "Prévia: excluir processo {}. Não tem volta. Confirmação ainda indisponível.",
+                    "Prévia: excluir processo {}. Não tem volta. Para excluir, repita com --confirmar.",
                     numero.as_str()
                 );
             }
@@ -119,7 +145,7 @@ mod tests {
 
 #[cfg(test)]
 mod acervo {
-    use super::ler_exclusao_da_barra;
+    use crate::arvore_processo::{ler_exclusao_da_barra, ler_funcao_de_excluir};
     use crate::cassette::acervo::gravacao::{self, Resposta};
     use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate};
     use crate::tela_html::HtmlServido;
@@ -163,14 +189,20 @@ mod acervo {
         let tela = ler_exclusao_da_barra(&instalacao, html(anterior).as_str(), &id)
             .unwrap()
             .expect("oferta original");
-        assert!(respostas.iter().any(|r| {
-            r.passo > anterior.passo
-                && r.passo < exclusao.passo
-                && r.operacao == "arvore_visualizar"
-                && r.metodo == "GET"
-                && r.status == 200
-                && r.interacao["response"]["url"].as_str() == Some(tela.as_str())
-        }));
+        let no = respostas
+            .iter()
+            .find(|r| {
+                r.passo > anterior.passo
+                    && r.passo < exclusao.passo
+                    && r.operacao == "arvore_visualizar"
+                    && r.metodo == "GET"
+                    && r.status == 200
+                    && r.interacao["response"]["url"].as_str() == Some(tela.as_str())
+            })
+            .expect("tela original do nó");
+        let alvo = ler_funcao_de_excluir(&instalacao, &tela, html(no).as_str(), &id)
+            .expect("função original de exclusão");
+        assert!(exclusao.interacao["response"]["url"].as_str() == Some(alvo.as_str()));
         let pesquisas: Vec<_> = respostas
             .iter()
             .filter(|r| {
@@ -184,17 +216,7 @@ mod acervo {
         // NUP continua sendo responsabilidade da releitura executada pela CLI.
         for pesquisa in pesquisas {
             assert_eq!(pesquisa.status, 200);
-            let dom = crate::tela_html::arvore(&html(pesquisa));
-            assert_eq!(
-                dom.elementos("div")
-                    .filter(|no| no.tem_classe("pesquisaSemResultado"))
-                    .count(),
-                1
-            );
-            assert!(
-                !dom.elementos("table")
-                    .any(|no| no.tem_classe("pesquisaResultado"))
-            );
+            assert!(super::confirmacao::conferir_ausencia(&html(pesquisa)).is_ok());
         }
     }
 }

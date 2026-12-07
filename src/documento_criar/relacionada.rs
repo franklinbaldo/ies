@@ -28,6 +28,7 @@ pub(super) const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
         "hdnIdDocumento",
         "hdnIdProcedimento",
     ],
+    campos_usuario: &["txtDescricao", "rdoNivelAcesso", "rdoTextoInicial"],
     ..CADASTRAR
 };
 
@@ -189,6 +190,7 @@ pub(crate) fn tentar_criar_relacionada(cli: &Cli) -> Option<anyhow::Result<()>> 
                 &[
                     ("hdnFlagDocumentoCadastro", "2"),
                     ("rdoNivelAcesso", "0"),
+                    ("rdoTextoInicial", "N"),
                     ("txtDescricao", &descricao),
                 ],
             )?;

@@ -83,15 +83,25 @@ pub fn duplicar(
     }
 
     let novo_processo = seguinte(tx.query_row(
-        "SELECT COALESCE(MAX(CAST(id_procedimento AS INTEGER)), 0)
-         FROM sim_processo WHERE origem=?1 AND cenario=?2",
+        "SELECT COALESCE(MAX(limite), 0) FROM (
+            SELECT MAX(CAST(id_procedimento AS INTEGER)) AS limite
+            FROM sim_processo WHERE origem=?1 AND cenario=?2
+            UNION ALL
+            SELECT MAX(CAST(id_procedimento AS INTEGER))
+            FROM processo_excluido WHERE origem=?1 AND cenario=?2
+         )",
         params![origem, cenario],
         |r| r.get(0),
     )?)?
     .to_string();
     let sequencia = seguinte(tx.query_row(
-        "SELECT COALESCE(MAX(CAST(substr(nup, 7, 6) AS INTEGER)), 0) FROM sim_processo
-         WHERE origem=?1 AND cenario=?2 AND nup LIKE '99999.______/%'",
+        "SELECT COALESCE(MAX(limite), 0) FROM (
+            SELECT MAX(CAST(substr(nup, 7, 6) AS INTEGER)) AS limite FROM sim_processo
+            WHERE origem=?1 AND cenario=?2 AND nup LIKE '99999.______/%'
+            UNION ALL
+            SELECT MAX(CAST(substr(nup, 7, 6) AS INTEGER)) FROM processo_excluido
+            WHERE origem=?1 AND cenario=?2 AND nup LIKE '99999.______/%'
+         )",
         params![origem, cenario],
         |r| r.get(0),
     )?)?;

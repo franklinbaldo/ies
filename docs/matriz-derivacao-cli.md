@@ -46,7 +46,7 @@ executado. Use `NOT_RUN` para ensaios pendentes.
 
 ## Cobertura das operações mapeadas
 
-A `main` tem **113 de 125 operações com um fluxo executável** (90,4%).
+A `main` tem **117 de 125 operações com um fluxo executável** (93,6%).
 Veja as [evidências das operações integradas após a linha de base](matriz-derivacao-cli-evidencias-da-expansao.md).
 
 Na linha de base `84611e17` de 7 de dezembro de 2026, o IES tinha
@@ -72,14 +72,14 @@ operação ampliam a cobertura dela uma única vez na contagem.
 | `bloco` | 11 / 11 | — |
 | `cadastro` | 1 / 1 | — |
 | `contato` | 1 / 1 | — |
-| `documento` | 17 / 24 | `agendar_publicacao`, `cancelar_assinatura_externa`, `cancelar_publicacao`, `criar_relacionada`, `excluir`, `incluir`, `liberar_assinatura_externa` |
+| `documento` | 19 / 24 | `cancelar_assinatura_externa`, `criar_relacionada`, `excluir`, `incluir`, `liberar_assinatura_externa` |
 | `grupo_acompanhamento` | 3 / 3 | — |
 | `grupo_bloco` | 3 / 3 | — |
-| `grupo_contato` | 2 / 4 | `alterar`, `criar` |
+| `grupo_contato` | 3 / 4 | `alterar` |
 | `grupo_email` | 4 / 4 | — |
 | `grupo_envio` | 4 / 4 | — |
 | `marcador` | 8 / 8 | — |
-| `processo` | 26 / 29 | `excluir`, `juntar`, `liberar_acesso_externo` |
+| `processo` | 27 / 29 | `juntar`, `liberar_acesso_externo` |
 | `sessao` | 1 / 1 | — |
 | `texto_padrao` | 4 / 4 | — |
 | `unidade` | 24 / 24 | — |

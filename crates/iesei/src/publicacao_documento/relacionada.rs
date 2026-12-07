@@ -92,3 +92,98 @@ pub fn criar(
     transacao.commit()?;
     Ok(Some(documento))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::documentos_simulados::{self, Processo, Tipo};
+    use crate::publicacao_documento::{Publicacao, registrar};
+
+    #[test]
+    fn vinculo_e_criacao_tem_o_mesmo_commit() {
+        let banco = Connection::open_in_memory().unwrap();
+        crate::banco_cassettes::iniciar(&banco).unwrap();
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let (cenario, processo) = ("relacionada", "10");
+        documentos_simulados::registrar_processo(
+            &banco,
+            &instalacao,
+            cenario,
+            &Processo {
+                id: processo.into(),
+                nup: "00001.000001/2026-01".into(),
+                unidade: "TESTE".into(),
+            },
+        )
+        .unwrap();
+        documentos_simulados::registrar_tipo(
+            &banco,
+            &instalacao,
+            cenario,
+            processo,
+            &Tipo {
+                id: "291".into(),
+                nome: "Despacho".into(),
+            },
+        )
+        .unwrap();
+        let fonte =
+            documentos_simulados::criar(&banco, &instalacao, cenario, processo, "291", "").unwrap();
+        let origem = fonte.id.to_string();
+        registrar(
+            &banco,
+            &instalacao,
+            cenario,
+            processo,
+            &origem,
+            &Publicacao {
+                numero: fonte.numero_sei,
+                agendamento: None,
+                tipo: fonte.tipo,
+                veiculo: "Boletim".into(),
+                data: "30/11/2026".into(),
+                motivo: "Publicação".into(),
+                resumo: String::new(),
+            },
+        )
+        .unwrap();
+        assert!(registrar_oferta(&banco, &instalacao, cenario, processo, &origem, "291").unwrap());
+        let gerar = || {
+            criar(
+                &banco,
+                &instalacao,
+                cenario,
+                processo,
+                Cadastro {
+                    origem: &origem,
+                    serie: "291",
+                    descricao: "Relacionada",
+                },
+            )
+        };
+        banco
+            .execute_batch(
+                "CREATE TRIGGER falhar_vinculo BEFORE INSERT ON sim_publicacao_relacionada
+             BEGIN SELECT RAISE(ABORT, 'falha simulada'); END;",
+            )
+            .unwrap();
+        assert!(gerar().is_err());
+        assert_eq!(
+            documentos_simulados::documentos(&banco, &instalacao, cenario, processo)
+                .unwrap()
+                .len(),
+            1,
+        );
+        banco.execute_batch("DROP TRIGGER falhar_vinculo").unwrap();
+        let criada = gerar().unwrap().unwrap();
+        let nova = banco
+            .query_row(
+                "SELECT documento_novo FROM sim_publicacao_relacionada
+             WHERE origem=?1 AND cenario=?2 AND processo=?3 AND documento_origem=?4",
+                params![instalacao.url_base(), cenario, processo, origem],
+                |linha| linha.get::<_, i64>(0),
+            )
+            .unwrap();
+        assert_eq!(nova, criada.id);
+    }
+}

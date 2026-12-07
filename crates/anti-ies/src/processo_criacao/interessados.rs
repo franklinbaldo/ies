@@ -1,17 +1,11 @@
 //! Catálogo fixo da hipótese sintética de alteração; não deriva ofertas do pedido.
 use super::{HASH, campo_unico, campos_do_formulario};
+use crate::protocolo_sintetico::CONTATOS_RI1225 as CATALOGO;
 use crate::{Estado, Resposta, escapar, parametro_unico};
 use iesei::criacao_processo::Criado;
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
-
-const CATALOGO: [(&str, &str); 4] = [
-    ("021", "Entidade & <A> + %"),
-    ("21", "Entidade & <A> + %"),
-    ("020", "Entidade distinta"),
-    ("022", "Entidade sentinela"),
-];
 
 pub(crate) fn autocompletar(
     metodo: &str,

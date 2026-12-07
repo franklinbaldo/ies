@@ -327,3 +327,42 @@ fn troca_de_unidade_apaga_todos_os_links_da_instalacao() {
         None
     );
 }
+
+#[test]
+fn exclusao_invalida_identidade_e_links_sem_afetar_vizinhos() {
+    let indice = indice("exclusao-escopo");
+    let sei = instalacao();
+    let outra = Instalacao::interpretar("https://sei.exemplo/outro").unwrap();
+    indice.registrar_processo(&sei, "N1", "7");
+    indice.registrar_processo(&sei, "N2", "007");
+    indice.registrar_processo(&outra, "N1", "7");
+    indice
+        .registrar_link(&sei, chave(G1), &url(HASH_A))
+        .unwrap();
+    indice
+        .registrar_link(&sei, chave(G2), &url(HASH_B))
+        .unwrap();
+    let vizinho = ChaveDoLink {
+        alvo: "007",
+        ..chave(G1)
+    };
+    let url_vizinha = url(HASH_A).replace("id_procedimento=7&", "id_procedimento=007&");
+    indice.registrar_link(&sei, vizinho, &url_vizinha).unwrap();
+    let url_outra = url(HASH_A).replace("/sei/", "/outro/");
+    indice
+        .registrar_link(&outra, chave(G1), &url_outra)
+        .unwrap();
+
+    indice.esquecer_processo_excluido(&sei, "N1", "7");
+    assert_eq!(indice.id_por_nup(&sei, "N1"), None);
+    assert_eq!(indice.link(&sei, chave(G1)), None);
+    assert_eq!(indice.link(&sei, chave(G2)), None);
+    assert_eq!(indice.id_por_nup(&sei, "N2").as_deref(), Some("007"));
+    assert!(indice.link(&sei, vizinho).is_some());
+    assert_eq!(indice.id_por_nup(&outra, "N1").as_deref(), Some("7"));
+    assert!(indice.link(&outra, chave(G1)).is_some());
+
+    indice.registrar_processo(&sei, "N1", "8");
+    indice.esquecer_processo_excluido(&sei, "N1", "7");
+    assert_eq!(indice.id_por_nup(&sei, "N1").as_deref(), Some("8"));
+}
