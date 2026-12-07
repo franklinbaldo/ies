@@ -80,6 +80,7 @@ pub fn registrar(
         chave,
     )?;
     for (posicao, item) in itens.iter().enumerate() {
+        let posicao = i64::try_from(posicao).map_err(|_| rusqlite::Error::InvalidQuery)?;
         tx.execute(
             "INSERT INTO sim_desempenho_tipo VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
             params![
