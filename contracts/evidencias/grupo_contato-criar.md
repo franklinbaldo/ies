@@ -5,15 +5,17 @@ operation: grupo_contato.criar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 6
 unresolved_steps: 0
 ---
 
 # grupo_contato.criar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+O IES resolve um contato existente pelo autocomplete e deriva o cadastro do
+grupo. Consulte o [contrato da CLI](../cli/grupo-contato-criar.md).
+
+Os estados por instalação vêm da matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
@@ -73,3 +75,20 @@ Exija conferência pós-operação antes de declarar sucesso.
 Consulte [cassettes](../../docs/cassettes.md),
 [SEI empiricamente](../../docs/como-o-sei-funciona/README.md)
 e [contrato provisório](../cli.md).
+
+## Replay dos seis ciclos
+
+O botão **Novo** oferece o GET de cadastro na interação 6.
+`frmGrupoContatoCadastro` publica o nome com limite 50, a descrição com
+limite 250 e a vinculação entre `selContatos` e `hdnContatos`.
+Na interação 7, o autocomplete RI1225 responde com XML ISO-8859-1.
+Selecionamos pelo nome e preservamos o ID lexical publicado.
+
+O POST da interação 8 retorna 302 com o mesmo ID na consulta e na âncora.
+A leitura pelo menu (9) publica o novo grupo, e a consulta GET (10) relê
+o membro cujo ID consta no XML. Na UFRJ, o rótulo AJAX inclui a sigla
+`(UFRJ)` ao final e a consulta do mesmo ID apresenta só o nome.
+
+Os corpos das requisições AJAX e de cadastro estão ausentes do acervo.
+O replay confere as URLs publicadas e deriva os corpos candidatos com
+valores sintéticos. A confirmação executável usa o anti-IES.

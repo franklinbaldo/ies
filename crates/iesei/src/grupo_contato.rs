@@ -33,6 +33,18 @@ fn id_valido(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
 
+#[must_use]
+pub fn nome_valido(valor: &str) -> bool {
+    !valor.trim().is_empty()
+        && !valor.chars().any(char::is_control)
+        && valor.encode_utf16().count() <= 50
+}
+
+#[must_use]
+pub fn descricao_valida(valor: &str) -> bool {
+    !valor.chars().any(|c| c.is_control() && c != '\n') && valor.encode_utf16().count() <= 250
+}
+
 /// Verifica se a unidade oferece o catálogo, mesmo sem grupos.
 ///
 /// # Errors
@@ -83,34 +95,83 @@ pub fn semear(
         params![origem, cenario, unidade, ultimo_id],
     )?;
     for grupo in grupos {
+        inserir(&tx, contexto, grupo)?;
+    }
+    tx.commit()
+}
+
+fn inserir(tx: &Transaction<'_>, contexto: Escopo<'_>, grupo: &Grupo) -> rusqlite::Result<()> {
+    let origem = contexto.instalacao.url_base();
+    let cenario = contexto.cenario;
+    let unidade = contexto.unidade;
+    tx.execute(
+        "INSERT INTO sim_grupo_contato VALUES (?1,?2,?3,?4,?5,?6)",
+        params![
+            origem,
+            cenario,
+            unidade,
+            grupo.id,
+            grupo.nome,
+            grupo.descricao
+        ],
+    )?;
+    for (i, membro) in grupo.membros.iter().enumerate() {
+        let posicao = i64::try_from(i + 1).map_err(|_| rusqlite::Error::InvalidQuery)?;
         tx.execute(
-            "INSERT INTO sim_grupo_contato VALUES (?1,?2,?3,?4,?5,?6)",
+            "INSERT INTO sim_grupo_contato_membro VALUES (?1,?2,?3,?4,?5,?6,?7)",
             params![
                 origem,
                 cenario,
                 unidade,
                 grupo.id,
-                grupo.nome,
-                grupo.descricao
+                posicao,
+                membro.id,
+                membro.nome
             ],
         )?;
-        for (i, membro) in grupo.membros.iter().enumerate() {
-            let posicao = i64::try_from(i + 1).map_err(|_| rusqlite::Error::InvalidQuery)?;
-            tx.execute(
-                "INSERT INTO sim_grupo_contato_membro VALUES (?1,?2,?3,?4,?5,?6,?7)",
-                params![
-                    origem,
-                    cenario,
-                    unidade,
-                    grupo.id,
-                    posicao,
-                    membro.id,
-                    membro.nome
-                ],
-            )?;
-        }
     }
-    tx.commit()
+    Ok(())
+}
+
+/// Persiste um cadastro e o membro com o próximo ID do mesmo catálogo.
+///
+/// # Errors
+/// Recusa dados inválidos, catálogo ausente e falhas do SQLite.
+pub fn criar(
+    transacao: &Transaction<'_>,
+    contexto: Escopo<'_>,
+    nome: &str,
+    descricao: &str,
+    membro: Membro,
+) -> rusqlite::Result<String> {
+    if !nome_valido(nome)
+        || !descricao_valida(descricao)
+        || !id_valido(&membro.id)
+        || membro.nome.trim().is_empty()
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let origem = contexto.instalacao.url_base();
+    let chaves = params![origem, contexto.cenario, contexto.unidade];
+    let anterior: i64 = transacao.query_row(
+        "SELECT ultimo_id FROM sim_grupo_contato_catalogo WHERE origem=?1 AND cenario=?2 AND unidade=?3",
+        chaves, |linha| linha.get(0),
+    )?;
+    let ultimo_id = anterior
+        .checked_add(1)
+        .ok_or(rusqlite::Error::InvalidQuery)?;
+    transacao.execute(
+        "UPDATE sim_grupo_contato_catalogo SET ultimo_id=?4 WHERE origem=?1 AND cenario=?2 AND unidade=?3",
+        params![origem, contexto.cenario, contexto.unidade, ultimo_id],
+    )?;
+    let grupo = Grupo {
+        id: ultimo_id.to_string(),
+        nome: nome.to_owned(),
+        descricao: descricao.to_owned(),
+        membros: vec![membro],
+    };
+    inserir(transacao, contexto, &grupo)?;
+    Ok(grupo.id)
 }
 
 /// Lê o catálogo da unidade, incluindo catálogo sem linhas.
