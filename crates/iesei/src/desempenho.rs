@@ -212,11 +212,7 @@ mod testes {
                 },
             ),
         ];
-        assert!(
-            ler(&banco, &origem, "a", "007", periodo)
-                .unwrap()
-                .is_none()
-        );
+        assert!(ler(&banco, &origem, "a", "007", periodo).unwrap().is_none());
         registrar(
             &mut banco,
             &origem,
@@ -273,7 +269,15 @@ mod testes {
             ate: "29/02/2024",
             concluidos: false,
         };
-        registrar(&mut banco, &origem, "a", "007", periodo, &[item("Antes", 1)]).unwrap();
+        registrar(
+            &mut banco,
+            &origem,
+            "a",
+            "007",
+            periodo,
+            &[item("Antes", 1)],
+        )
+        .unwrap();
         banco
             .execute_batch(
                 "CREATE TRIGGER falha BEFORE INSERT ON sim_desempenho_tipo
