@@ -6,7 +6,9 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
-fn html(d: &Detalhe) -> String {
+pub(crate) mod anotar;
+
+fn html(d: &Detalhe, anotaveis: &[String]) -> String {
     let mut saida = String::from("<html><body><table id='tblProtocolosBlocos'>");
     if let Some((inicio, fim)) = d.faixa {
         write!(
@@ -28,9 +30,10 @@ fn html(d: &Detalhe) -> String {
             "<tr><th></th><th>Documento</th><th>Processo</th><th>Anotações</th><th>Tipo</th></tr>",
         );
         for i in &d.itens {
+            let oferta = i.documento.as_deref().filter(|doc| anotaveis.iter().any(|d| d == doc)).map_or_else(String::new, |doc| anotar::link(&d.numero, doc));
             write!(
                 saida,
-                "<tr><td><input type='checkbox'></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                "<tr><td><input type='checkbox'>{oferta}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
                 escapar(i.documento.as_deref().unwrap_or("")),
                 escapar(&i.processo),
                 escapar(&i.anotacoes),
@@ -90,7 +93,18 @@ pub(crate) fn responder(
         return Resposta::nova(Estado::DadosInsuficientes);
     };
     match bloco_detalhe::ler(banco, instalacao, cenario, tipo, numero) {
-        Ok(Some(detalhe)) => Resposta::html(html(&detalhe)),
+        Ok(Some(detalhe)) => {
+            let anotaveis = if instalacao.url_base() == anotar::ORIGEM && tipo == Tipo::Assinatura {
+                detalhe.itens.iter().filter_map(|item| {
+                    let doc = item.documento.as_deref()?;
+                    bloco_detalhe::anotacao_documento(banco, instalacao, cenario, numero, doc).ok()?;
+                    Some(doc.to_owned())
+                }).collect()
+            } else {
+                Vec::new()
+            };
+            Resposta::html(html(&detalhe, &anotaveis))
+        }
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }
 }

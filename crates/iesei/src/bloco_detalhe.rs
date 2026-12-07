@@ -5,7 +5,7 @@ use crate::instalacao::Instalacao;
 use rusqlite::{Connection, OptionalExtension, params};
 
 mod anotar;
-pub use anotar::anotar_documento;
+pub use anotar::{anotacao_documento, anotar_documento};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Item {
