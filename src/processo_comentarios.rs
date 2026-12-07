@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 type Tag<'p> = crate::tela_html::Elemento<'p>;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ComentarioLido {
     pub id: String,
     pub data_hora: String,
