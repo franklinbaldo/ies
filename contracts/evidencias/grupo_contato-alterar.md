@@ -73,3 +73,17 @@ Exija conferência pós-operação antes de declarar sucesso.
 Consulte [cassettes](../../docs/cassettes.md),
 [SEI empiricamente](../../docs/como-o-sei-funciona/README.md)
 e [contrato provisório](../cli.md).
+
+## Replay dos seis ciclos
+
+Na interação 17, o catálogo oferece a edição na linha do grupo. O GET de
+edição (18) publica o mesmo ID em `hdnIdGrupoContato`, a descrição anterior
+e um membro selecionado. O autocomplete (19) oferece o novo membro em XML.
+O replay usa `sbmAlterarGrupoContato=Salvar` e deriva o corpo candidato
+ISO-8859-1 com o nome já publicado. O corpo da requisição original está
+ausente do acervo.
+
+O POST (20) retorna 302 para a lista. O ID consta na âncora `#ID-`
+e o catálogo relido pelo menu (21) mantém todos os IDs e nomes.
+A consulta do mesmo grupo (22) publica a nova descrição e substitui
+o membro anterior pelo contato retornado no XML.
