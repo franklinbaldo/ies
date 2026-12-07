@@ -264,6 +264,7 @@ fn iniciar_tunel(
             assert!(
                 cabecalhos.starts_with("GET /sei/controlador.php?")
                     || cabecalhos.starts_with("POST /sei/controlador.php?")
+                    || cabecalhos.starts_with("POST /sei/controlador_ajax.php?")
             );
             alvos.push(cabecalhos.lines().next().unwrap().to_owned());
             if alvos.last().is_some_and(|linha| linha.starts_with("POST ")) {
