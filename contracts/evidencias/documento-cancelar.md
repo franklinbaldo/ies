@@ -5,15 +5,17 @@ operation: documento.cancelar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 8
 unresolved_steps: 0
 ---
 
 # documento.cancelar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+Os estados por instalação registram a matriz de demonstrações do Todos.
+O teste da CLI confirma o cancelamento do documento, relê o resultado e
+confere que a escrita ocorreu uma vez.
+[Referência da operação](../cli/documento-cancelar.md) · [Evidência do IES](../../tests/aies_documento_cli/testes_cancelamento.rs)
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

@@ -5,7 +5,7 @@ operation: documento.incluir-externo
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 0
 unresolved_steps: 0
 ---
@@ -14,7 +14,14 @@ unresolved_steps: 0
 
 **Esta é uma operação IES nova e derivada.** A matriz do Todos no commit indicado não indexa roteiro específico com este nome, por isso **zero passos atribuídos**: não inventar uma cassette nem declarar paridade. A matriz é contexto do projeto, não prova da implementação ou da escrita.
 
-O oráculo comportamental direto é [Todos, documento_externo.py](https://github.com/franklinbaldo/todos/blob/main/src/todos/documento_externo.py), com observação em **UnB de treinamento, SEI 4, 11/10/2026**: seleção do tipo, cadastro externo, **upload temporário** e **envio de cadastro**, seguidos de confirmação da árvore. No IES Rust esta capacidade remota **não está implementada**. A PR #352 cobre exclusivamente inspeção local (nome, extensão, bytes, assinatura PDF e SHA-256) e recusa `--confirmar` antes da sessão/rede.
+O fluxo do Todos observado na UnB em 11 de outubro de 2026 inclui seleção
+do tipo, upload temporário, cadastro e confirmação na árvore. A CLI do IES
+executa essas etapas com `--confirmar` e confere o novo documento. O ensaio
+individual passou na UnB. O ensaio em lote passou nas seis instalações
+alcançáveis em 5 de dezembro de 2026.
+[Contrato](../cli/documento-incluir-externo.md) ·
+[Ensaio na UnB](../../docs/validacao-live/2026-11-09-documento-incluir-externo-unb.md) ·
+[Ensaio do lote](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md)
 
 ## Evidência adicional do acervo (somente leitura)
 

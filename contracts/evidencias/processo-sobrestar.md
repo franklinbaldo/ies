@@ -5,21 +5,20 @@ operation: processo.sobrestar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # processo.sobrestar
 
-Origem: matriz de demonstrações do Todos. IES Rust: **PARCIAL WEB**
-na [PR integrada #279](https://github.com/franklinbaldo/ies/pull/279)
-(prévia, três GET a frio) e na
-[PR Draft #284](https://github.com/franklinbaldo/ies/pull/284)
-(escrita única e releitura conferida em testes de transporte).
-Isso não comprova paridade entre cassettes e novo código. Replay e
-live: **NOT_RUN** (zero requisições ao SEI).
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+Os estados por instalação registram a matriz de demonstrações do Todos.
+A CLI do IES envia o formulário de sobrestamento e relê a situação
+do mesmo processo. O ensaio da CLI em 10 de novembro de 2026 passou
+nas sete instalações de treinamento.
+[Contrato](../cli/processo-sobrestar.md) ·
+[Ensaio da CLI](../../docs/validacao-live/2026-11-10-escritas-em-lote-7-instalacoes.md) ·
+[Teste da CLI e do anti-IES](../../tests/aies_sobrestamento_cli.rs)
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

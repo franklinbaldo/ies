@@ -5,23 +5,19 @@ operation: processo.comentarios
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 21
 unresolved_steps: 0
 ---
 
 # processo.comentarios
 
-Origem: matriz de demonstrações do Todos. **Leitura CLI Rust BDD-257-01,
-prévia sem POST e confirmação sintética BDD-257-02 implementadas**.
-A PR #659 entregou a prévia; a PR #661 habilitou `--confirmar`
-exclusivamente nas origens públicas de treinamento (incluindo
-`sei.test` na bancada). A confirmação deriva a requisição do formulário
-publicado, faz POST único e relê a lista completa exigindo id e texto
-exatos. Sem confirmação, saída 1 sem retry. Essa implementação **não**
-equivale a confronto semântico de cassettes nem a validação live.
-Os estados do Todos abaixo não são vereditos do IES.
-Os estados do Todos abaixo não são vereditos do IES.
+Os estados por instalação registram a matriz de demonstrações do Todos.
+A CLI do IES lista os comentários e confirma a inclusão com um POST e
+releitura do ID e do texto. O ensaio em seis instalações verificou os
+ciclos com lista vazia e com um comentário anterior.
+[Contrato](../cli/processo-comentarios.md) ·
+[Ensaio da CLI](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md)
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

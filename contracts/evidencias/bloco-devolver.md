@@ -5,15 +5,17 @@ operation: bloco.devolver
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 3
 unresolved_steps: 0
 ---
 
 # bloco.devolver
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+Os estados por instalação registram a matriz de demonstrações do Todos.
+A CLI confirma a devolução de um bloco recebido na bancada e preserva o
+outro destinatário.
+[Referência da operação](../cli/bloco-devolver.md) · [Evidência do IES](../../tests/aies_bloco_cli/devolver.rs)
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
