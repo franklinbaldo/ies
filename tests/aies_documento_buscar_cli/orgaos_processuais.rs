@@ -11,12 +11,17 @@ const B: &[&str] = &["2", "1"];
 
 pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
     let unidade = UnidadeExibida::nova("TESTE").unwrap();
-    let catalogo = [("0", "Padrao"), ("2", "Comum"), ("01", "Alfa"), ("1", "Beta")]
-        .map(|(id, nome)| Orgao {
-            id: id.into(),
-            nome: nome.into(),
-            selecionado: id == "0",
-        });
+    let catalogo = [
+        ("0", "Padrao"),
+        ("2", "Comum"),
+        ("01", "Alfa"),
+        ("1", "Beta"),
+    ]
+    .map(|(id, nome)| Orgao {
+        id: id.into(),
+        nome: nome.into(),
+        selecionado: id == "0",
+    });
     registrar_orgaos(banco, instalacao, CENARIO, &unidade, &catalogo).unwrap();
     registrar_tipo(banco, instalacao, CENARIO, &unidade, "73", "Administrativo").unwrap();
     for (orgaos, primeiro, tipo_id) in [
