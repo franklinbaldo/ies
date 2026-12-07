@@ -1,6 +1,6 @@
 ---
 type: CommandContract
-title: Prévia de exclusão irreversível de documento
+title: Exclusão irreversível de documento
 operation: documento.excluir
 command: ies documento --processo NUP excluir DOC [--confirmar]
 effect: write
@@ -11,14 +11,14 @@ implementation: partial
 
 A prévia abre a árvore do processo, identifica o número SEI pedido e
 exige a oferta única `excluirDocumento()` no próprio nó documental.
-Não executa o GET mutador. `--confirmar` ainda recusa antes da sessão.
+Com `--confirmar` em origem de treinamento ou na bancada, a CLI lê a
+função de confirmação ativa, verifica os dois IDs e o contexto e envia
+um GET. Uma nova abertura do processo precisa confirmar uma árvore
+completa sem o documento. Se o efeito ficar incerto, confira antes
+de repetir o comando.
 
 A [cassette UnB](../../cassettes/unb/documento-criar-corpo-unb--8d351fe9cbfd.md)
-registra uma ação HTTP `documento_excluir`. O oráculo Todos
-[`ciclo.py`](https://github.com/franklinbaldo/todos/blob/caabe699bcf13b61b12dc5863638c8d90c0155c1/src/todos/ciclo.py)
-deriva a URL da função da tela do nó e relê a árvore. A próxima
-fatia deve conferir ambos os IDs, executar um GET mutador único e
-comprovar a ausência do documento na árvore fresca, sem repetir o envio.
-O replay original da UnB conferiu a oferta no documento.
+registra a oferta, o GET de exclusão e uma releitura independente.
+A bancada modela um documento interno criado na sessão e suas versões.
 Ensaio da CLI em treinamento `NOT_RUN`.
-[Replay da UnB](https://github.com/franklinbaldo/ies/actions/runs/47890661123)
+[Replay da UnB](https://github.com/franklinbaldo/ies/actions/runs/47898345481)

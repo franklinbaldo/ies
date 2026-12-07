@@ -497,3 +497,6 @@ mod alterar_descricao;
 
 #[path = "aies_documento_criar_cli/relacionada.rs"]
 mod relacionada;
+
+#[path = "aies_documento_criar_cli/exclusao.rs"]
+mod exclusao;

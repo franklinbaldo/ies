@@ -102,6 +102,10 @@ pub(crate) fn responder(
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
+    let acao = parametro_unico(alvo, "acao");
+    if acao == Some(relacionada::GERAR) {
+        return relacionada::responder(metodo, alvo, corpo, banco, instalacao, cenario);
+    }
     let (Some(processo), Some(documento)) = (
         parametro_unico(alvo, "id_procedimento"),
         parametro_unico(alvo, "id_documento"),
@@ -130,7 +134,6 @@ pub(crate) fn responder(
             Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
         };
     let id = publicacao.agendamento.as_deref();
-    let acao = parametro_unico(alvo, "acao");
     let publicada = match publicacao_documento::relacionada::serie_oferecida(
         banco, instalacao, cenario, processo, documento,
     ) {

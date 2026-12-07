@@ -186,12 +186,26 @@ mod tests {
             )
             .unwrap();
         assert_eq!(nova, criada.id);
-        banco
-            .execute(
-                "DELETE FROM sim_documento WHERE id_documento=?1",
-                [criada.id],
+        assert!(
+            !documentos_simulados::exclusao::aplicar(
+                &banco,
+                &instalacao,
+                cenario,
+                processo,
+                &origem
             )
-            .unwrap();
+            .unwrap()
+        );
+        assert!(
+            documentos_simulados::exclusao::aplicar(
+                &banco,
+                &instalacao,
+                cenario,
+                processo,
+                &criada.id.to_string(),
+            )
+            .unwrap()
+        );
         let vinculos: i64 = banco
             .query_row(
                 "SELECT COUNT(*) FROM sim_publicacao_relacionada",

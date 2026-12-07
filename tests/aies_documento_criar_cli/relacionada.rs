@@ -18,9 +18,18 @@ fn cli_cria_relacionada_so_do_documento_publicado() {
     recusa.push("--confirmar");
     let mut gravacao = args.to_vec();
     gravacao.push("--confirmar");
+    let excluir_publicado = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "excluir",
+        "1000001",
+        "--confirmar",
+    ];
     let (saidas, trilha, documentos) = executar_com_preparo(
         &pasta,
-        &[&args, &recusa, &gravacao],
+        &[&args, &recusa, &gravacao, &excluir_publicado],
         false,
         false,
         |banco, origem| {
@@ -77,6 +86,8 @@ fn cli_cria_relacionada_so_do_documento_publicado() {
     assert_eq!(documentos[0].descricao, "Anterior");
     assert_eq!(documentos[1].descricao, "Vizinho");
     assert_eq!(documentos[2].tipo, "Retificação");
+    assert!(!saidas[3].status.success());
+    assert!(String::from_utf8_lossy(&saidas[3].stderr).contains("ExclusaoDeDocumentoNaoOferecida"));
 
     let post = trilha
         .iter()
@@ -103,5 +114,10 @@ fn cli_cria_relacionada_so_do_documento_publicado() {
             .iter()
             .any(|pedido| { pedido.starts_with("GET procedimento_visualizar: 200") }),
         "{trilha:?}"
+    );
+    assert!(
+        !trilha
+            .iter()
+            .any(|pedido| pedido.starts_with("GET documento_excluir:"))
     );
 }

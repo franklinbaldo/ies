@@ -1,4 +1,4 @@
-//! Prévia de exclusão irreversível de documento pela oferta da árvore.
+//! Exclusão irreversível de documento pela oferta e releitura da árvore.
 use crate::arvore_processo::barra_do_no;
 use crate::processo_concluir::escrita::Contador;
 use crate::processo_concluir_cli::com_sessao;
@@ -6,6 +6,8 @@ use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na
 use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Documento, DocumentoAcao, Domain};
 use anyhow::ensure;
+
+mod confirmacao;
 
 fn oferta(html: &str, id: &str) -> anyhow::Result<bool> {
     let Some(barra) = barra_do_no(html, id)? else {
@@ -32,12 +34,10 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
-    if *confirmar {
-        return Some(Err(anyhow::anyhow!(
-            "ConfirmacaoDeExclusaoDocumentalAindaNaoImplementada"
-        )));
-    }
     Some(com_sessao(cli, |sessao, indice| {
+        if *confirmar {
+            crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+        }
         let pedido = PedidoDoDocumento {
             numero,
             processo: processo.as_ref(),
@@ -51,20 +51,28 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
             oferta(&aberto.html, &aberto.id_documento)?,
             "ExclusaoDeDocumentoNaoOferecida"
         );
+        if *confirmar {
+            confirmacao::confirmar(sessao, indice, &mut rede, &aberto)?;
+        }
         if cli.json {
             let mut valor = serde_json::json!({
                 "numero": aberto.numero,
                 "id_documento": aberto.id_documento,
                 "id_procedimento": aberto.processo.id,
-                "confirmado": false,
+                "confirmado": confirmar,
                 "irreversivel": true,
                 "requisicoes": rede.feitas(),
             });
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{valor}");
+        } else if *confirmar {
+            println!(
+                "Documento {} excluído e conferido na árvore do processo.",
+                aberto.numero
+            );
         } else {
             println!(
-                "Prévia: excluir documento {}. Não tem volta. Confirmação ainda indisponível.",
+                "Prévia: excluir documento {}. Não tem volta. Para excluir, repita com --confirmar.",
                 aberto.numero
             );
         }
@@ -146,10 +154,10 @@ mod acervo {
     #[test]
     #[ignore = "ZIP original verificado em IES_ACERVO_CACHE"]
     fn replay_url_e_releitura_exclusao_documento_unb() {
+        use super::confirmacao::{ausencia_comprovada, destino};
         use crate::arvore_processo::{
             ler_arvore, nup_declarado_na_arvore, tela_do_no_do_documento,
         };
-        use crate::documento_excluir::destino_da_funcao;
         let card = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("cassettes/unb/documento-criar-corpo-unb--8d351fe9cbfd.md");
         let cache = PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("IES_ACERVO_CACHE"));
@@ -191,7 +199,12 @@ mod acervo {
         let nup = nup_declarado_na_arvore(antes.as_str()).expect("NUP anterior");
         let arvore = ler_arvore(antes.as_str(), &nup, &processo).unwrap();
         assert!(arvore.documentos_incluidos && !arvore.pastas_nao_carregadas);
-        assert!(arvore.documentos.iter().any(|d| d.id == *documento));
+        let numero = arvore
+            .documentos
+            .iter()
+            .find(|d| d.id == *documento)
+            .and_then(|d| d.numero_sei.as_deref())
+            .expect("Número SEI do documento");
         let tela = tela_do_no_do_documento(&instalacao, antes.as_str(), &processo, documento)
             .expect("Tela do próprio nó");
         let no = respostas
@@ -206,9 +219,8 @@ mod acervo {
             })
             .expect("GET da tela do nó não demonstrado");
         let corpo_no = html(no);
-        let href = destino_da_funcao(corpo_no.as_str(), &processo, documento)
-            .expect("Forma candidata da função não demonstrada");
-        let esperado = format!("{}/{href}", instalacao.url_base());
+        let esperado = destino(&instalacao, &tela, &corpo_no, &processo, documento)
+            .expect("Forma publicada da função");
         // Não imprimir URLs originais nem hashes de sessão em falhas.
         assert!(exclusao.interacao["response"]["url"].as_str() == Some(esperado.as_str()));
         let posterior = respostas
@@ -217,82 +229,35 @@ mod acervo {
             .find(|r| r.passo > exclusao.passo)
             .expect("Releitura independente posterior ausente");
         let depois = ler_arvore(html(posterior).as_str(), &nup, &processo).unwrap();
-        assert!(depois.documentos_incluidos && !depois.pastas_nao_carregadas);
-        assert!(!depois.documentos.iter().any(|d| d.id == *documento));
+        assert!(ausencia_comprovada(&depois, &processo, documento, numero));
     }
-}
-
-// Candidato para a segunda fatia. Só o replay original pode confirmar a
-// forma publicada na tela do nó; esta rodada não habilita o GET mutador.
-#[cfg(test)]
-fn destino_da_funcao<'h>(
-    html: &'h str,
-    processo: &str,
-    documento: &str,
-) -> anyhow::Result<&'h str> {
-    use crate::consulta_do_controlador::ConsultaDoControlador;
-    let linhas: Vec<_> = html.lines().map(str::trim).collect();
-    let definicoes: Vec<_> = linhas
-        .iter()
-        .enumerate()
-        .filter(|(_, linha)| linha.contains("function excluirDocumento("))
-        .map(|(i, _)| i)
-        .collect();
-    let [i] = definicoes.as_slice() else {
-        anyhow::bail!("FuncaoDeExclusaoDocumentalAusenteOuAmbigua");
-    };
-    let Some([cabecalho, confirmacao, destino, fecha_if, fecha_funcao]) = linhas.get(*i..*i + 5)
-    else {
-        anyhow::bail!("FuncaoDeExclusaoDocumentalForaDaForma");
-    };
-    ensure!(
-        *cabecalho == "function excluirDocumento(){"
-            && confirmacao.starts_with("if (confirm(")
-            && confirmacao.ends_with("){")
-            && *fecha_if == "}"
-            && *fecha_funcao == "}",
-        "FuncaoDeExclusaoDocumentalForaDaForma"
-    );
-    let href = destino
-        .strip_prefix("location.href = '")
-        .and_then(|s| s.strip_suffix("';"))
-        .ok_or_else(|| anyhow::anyhow!("EnderecoDeExclusaoAusente"))?;
-    ensure!(
-        href.len() <= 8192
-            && href.bytes().all(|b| (33..=126).contains(&b))
-            && !href.contains(['#', '\\', '\'', '"']),
-        "EnderecoDeExclusaoInvalido"
-    );
-    let consulta = ConsultaDoControlador::ler(
-        href.strip_prefix("controlador.php?")
-            .ok_or_else(|| anyhow::anyhow!("EnderecoDeExclusaoNaoRelativo"))?,
-    )?;
-    ensure!(
-        consulta.acao() == Ok("documento_excluir")
-            && consulta.valores("acao_ajax").next().is_none()
-            && consulta.unico("id_documento") == Ok(documento)
-            && consulta.unico("id_procedimento") == Ok(processo)
-            && consulta.unico("infra_hash").is_ok_and(|hash| {
-                hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
-            }),
-        "IdentidadeOuHashDaExclusaoInvalido"
-    );
-    Ok(href)
 }
 
 #[cfg(test)]
 #[test]
-fn candidato_funcao_exclusao_confere_as_duas_identidades_e_hash() {
+fn funcao_exclusao_confere_as_duas_identidades_e_hash() {
+    use crate::arvore_processo::tests_tela::instalacao;
+    use crate::tela_html::HtmlServido;
+
+    let instalacao = instalacao();
+    let no = format!(
+        "{}/controlador.php?acao=arvore_visualizar&infra_sistema=1&infra_unidade_atual=2",
+        instalacao.url_base()
+    );
     let url = format!(
-        "controlador.php?acao=documento_excluir&id_procedimento=10&id_documento=021&infra_hash={}",
+        "controlador.php?acao=documento_excluir&acao_origem=arvore_visualizar&id_procedimento=10&id_documento=021&infra_sistema=1&infra_unidade_atual=2&infra_hash={}",
         "a".repeat(64)
     );
     let html = format!(
-        "function excluirDocumento(){{\nif (confirm('Excluir?')){{\nlocation.href = '{url}';\n}}\n}}"
+        "<script>\nfunction excluirDocumento(){{\nif (confirm('Excluir?')){{\nlocation.href = '{url}';\n}}\n}}\n</script>"
     );
-    assert!(destino_da_funcao(&html, "10", "021").is_ok());
-    assert!(destino_da_funcao(&html, "10", "21").is_err());
-    assert!(destino_da_funcao(&html, "11", "021").is_err());
+    let deriva = |pagina: &str, processo, documento| {
+        let pagina = HtmlServido::novo(pagina.to_owned()).unwrap();
+        confirmacao::destino(&instalacao, &no, &pagina, processo, documento)
+    };
+    assert!(deriva(&html, "10", "021").is_ok());
+    assert!(deriva(&html, "10", "21").is_err());
+    assert!(deriva(&html, "11", "021").is_err());
     for mutante in [
         html.replace("if (confirm(", "//if (confirm("),
         html.replace("documento_excluir", "procedimento_excluir"),
@@ -303,8 +268,9 @@ fn candidato_funcao_exclusao_confere_as_duas_identidades_e_hash() {
         ),
         html.replace(&"a".repeat(64), "curto"),
         html.replace("controlador.php?", "https://outro.test/controlador.php?"),
+        html.replace("infra_unidade_atual=2", "infra_unidade_atual=20"),
         format!("{html}\n{html}"),
     ] {
-        assert!(destino_da_funcao(&mutante, "10", "021").is_err());
+        assert!(deriva(&mutante, "10", "021").is_err());
     }
 }

@@ -116,7 +116,8 @@ fn arvore(
         String::new()
     };
     let tela = format!(
-        "controlador.php?acao=arvore_visualizar&id_procedimento={p}&id_documento={id}&infra_hash={}",
+        "controlador.php?acao=arvore_visualizar&id_procedimento={p}&id_documento={id}&{}&infra_hash={}",
+        crate::documento_excluir::CONTEXTO,
         crate::protocolo_sintetico::INFRA_HASH
     );
     // Um documento cancelado segue identificável, mas não publica conteúdo.
@@ -290,7 +291,7 @@ pub fn responder(
             };
             // A presença do documento em A não retira a ação de incluí-lo
             // em B. Pertencimento é por bloco, não um veto global de barra.
-            let editor = match barra_editor(
+            let mut acoes_editor = match barra_editor(
                 banco,
                 instalacao,
                 cenario,
@@ -312,12 +313,25 @@ pub fn responder(
                 Ok(link) => link,
                 Err(estado) => return Resposta::nova(estado),
             };
+            acoes_editor.push_str(&publicacao);
+            if lista {
+                match crate::documento_excluir::botao(
+                    banco,
+                    instalacao,
+                    cenario,
+                    &documento.id_procedimento,
+                    &documento.id_documento,
+                ) {
+                    Ok(botao) => acoes_editor.push_str(botao),
+                    Err(estado) => return Resposta::nova(estado),
+                }
+            }
             html(arvore(
                 &documento,
                 &situacao,
                 &ciencia,
                 lista,
-                &(editor + &publicacao),
+                &acoes_editor,
             ))
         }
         Some("procedimento_trabalhar") => {
@@ -392,6 +406,11 @@ pub(crate) fn nos_com_proximo_indice(
             .ok_or(Estado::DadosInsuficientes)?;
         let editor = barra_editor(banco, instalacao, cenario, &id, &situacao)?;
         let mut acoes = crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?;
+        if lista {
+            acoes.push_str(crate::documento_excluir::botao(
+                banco, instalacao, cenario, processo, &id,
+            )?);
+        }
         if email_disponivel && matches!(situacao, Situacao::Disponivel) {
             acoes.push_str(crate::documento_email::botao());
         }
@@ -432,6 +451,11 @@ pub(crate) fn nos_com_proximo_indice(
         let ciencia = crate::documento_ciencia::estado(banco, instalacao, cenario, &id, processo)?
             .ok_or(Estado::DadosInsuficientes)?;
         let mut acoes = crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?;
+        if lista {
+            acoes.push_str(crate::documento_excluir::botao(
+                banco, instalacao, cenario, processo, &id,
+            )?);
+        }
         if matches!(situacao, Situacao::Disponivel) {
             if lista {
                 acoes.push_str(&crate::documento_alterar::link(processo, &id));

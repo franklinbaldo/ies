@@ -113,14 +113,10 @@ pub(crate) fn responder(
         Some(
             crate::publicacao_documento::LISTAR
             | crate::publicacao_documento::CANCELAR
-            | crate::publicacao_documento::AGENDAR,
+            | crate::publicacao_documento::AGENDAR
+            | crate::publicacao_documento::relacionada::GERAR,
         ) if eh_controlador_sei(alvo) => {
             crate::publicacao_documento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
-        }
-        Some(crate::publicacao_documento::relacionada::GERAR) if eh_controlador_sei(alvo) => {
-            crate::publicacao_documento::relacionada::responder(
-                metodo, alvo, corpo, banco, instalacao, cenario,
-            )
         }
         Some("procedimento_escolher_tipo" | "procedimento_gerar") if eh_controlador_sei(alvo) => {
             processo_criacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
@@ -288,6 +284,9 @@ pub(crate) fn responder(
         Some("documento_gerar") if eh_controlador_sei(alvo) => {
             documentos::atender(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some(crate::documento_excluir::ACAO) if eh_controlador_sei(alvo) => {
+            crate::documento_excluir::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some("arvore_visualizar") if eh_controlador_sei(alvo) => {
             let resposta = processo_sobrestamento::tela(metodo, alvo, banco, instalacao, cenario)
                 .or_else(|| processo_ciencia::tela(metodo, alvo, banco, instalacao, cenario))
@@ -308,6 +307,9 @@ pub(crate) fn responder(
                 resposta, metodo, alvo, banco, instalacao, cenario,
             );
             let resposta = crate::documento_email::complementar_no(
+                resposta, metodo, alvo, banco, instalacao, cenario,
+            );
+            let resposta = crate::documento_excluir::complementar_no(
                 resposta, metodo, alvo, banco, instalacao, cenario,
             );
             crate::processo_excluir::complementar_tela(
