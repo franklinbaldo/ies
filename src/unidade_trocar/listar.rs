@@ -31,7 +31,16 @@ fn listar(
     if tela.filtros.iter().any(|(_, valor)| !valor.is_empty()) {
         return Err(ErroTroca::ListaDeUnidadesIncompleta);
     }
-    if tela.marcada.sigla != ativa {
+    // A sigla pode repetir entre órgãos; quando publicado no link do
+    // Controle, o ID da unidade ativa distingue essas linhas.
+    let id_ativa = match crate::consulta_do_controlador::id_decimal(&url, "infra_unidade_atual") {
+        Ok(id) => Some(id),
+        Err(crate::consulta_do_controlador::ErroIdDaUrl::ParametroAusente(_)) => None,
+        Err(_) => return Err(ErroTroca::LinkDeTrocaDeUnidadeForaDaFormaObservada),
+    };
+    if tela.marcada.sigla != ativa
+        || id_ativa.is_some_and(|id| id != tela.marcada.id_unidade)
+    {
         return Err(ErroTroca::UnidadeMarcadaDiferenteDaAtiva);
     }
     Ok(Unidades {
@@ -71,4 +80,41 @@ pub(crate) fn executar(cli: &crate::Cli) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::unidade_trocar::tests_apoio::{
+        ORIGEM, SCRIPT, controle, linha, tela_com, url_controle,
+    };
+
+    #[test]
+    fn siglas_iguais_preservam_id_lexical_da_unidade_ativa() {
+        let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
+        let controle = HtmlServido::de_teste(&controle("TESTE", "007"));
+        let url = url_controle("007");
+        for marcada in ["007", "7"] {
+            let linhas = format!(
+                "{}{}",
+                linha("TESTE", "007", marcada == "007"),
+                linha("TESTE", "7", marcada == "7")
+            );
+            let html = tela_com(("TESTE", marcada), 2, &linhas, SCRIPT);
+            let resultado = listar(&instalacao, &url, &controle, None, |_| {
+                Ok(HtmlServido::de_teste(&html))
+            });
+            if marcada == "007" {
+                let lista = resultado.unwrap();
+                assert_eq!(lista.ativa.id_unidade, "007");
+                assert_eq!(lista.unidades[1].id_unidade, "7");
+                assert_eq!(lista.requisicoes, 2);
+            } else {
+                assert!(matches!(
+                    resultado,
+                    Err(ErroTroca::UnidadeMarcadaDiferenteDaAtiva)
+                ));
+            }
+        }
+    }
 }
