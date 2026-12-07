@@ -16,6 +16,10 @@ pub(super) fn preparar_estado(
         },
     )
     .unwrap();
+    if matches!(estado, EstadoDeBusca::OrgaosProcessuais { .. }) {
+        orgaos_processuais::preparar(banco, instalacao);
+        return;
+    }
     if let EstadoDeBusca::DocumentalGravada(origem) = estado {
         documental_paginada::preparar(banco, instalacao, origem);
         return;
