@@ -88,6 +88,7 @@ legado do Todos faz parte do contrato público por pressuposição.
   de processo ausente restrita à bancada sintética).
 
 
+- `ies processo duplicar NUP --documento NUMERO` (prévia experimental de seleção; confirmação ainda não implementada, [contrato](cli/processo-duplicar.md)).
 - `ies processo NUP`
 - `ies processo buscar TERMO [--pagina N]` (pesquisa Web: GET + GET + POST;
   `--pagina N` acrescenta um POST de `navegar()`)
