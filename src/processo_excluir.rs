@@ -88,11 +88,8 @@ mod acervo {
     use std::path::{Path, PathBuf};
 
     fn html(r: &Resposta<'_>) -> HtmlServido {
-        HtmlServido::do_corpo(
-            &gravacao::corpo(r.interacao),
-            &gravacao::mime(r.interacao),
-        )
-        .expect("HTML original")
+        HtmlServido::do_corpo(&gravacao::corpo(r.interacao), &gravacao::mime(r.interacao))
+            .expect("HTML original")
     }
 
     #[test]
@@ -136,10 +133,30 @@ mod acervo {
                 && r.status == 200
                 && r.interacao["response"]["url"].as_str() == Some(tela.as_str())
         }));
-        assert!(respostas.iter().any(|r| {
-            r.passo > exclusao.passo
-                && r.operacao == "protocolo_pesquisa_rapida"
-                && r.metodo == "POST"
-        }));
+        let pesquisas: Vec<_> = respostas
+            .iter()
+            .filter(|r| {
+                r.passo > exclusao.passo
+                    && r.operacao == "protocolo_pesquisa_rapida"
+                    && r.metodo == "POST"
+            })
+            .collect();
+        assert_eq!(pesquisas.len(), 2);
+        // A captura não inclui os corpos desses POSTs. A associação ao
+        // NUP continua sendo responsabilidade da releitura executada pela CLI.
+        for pesquisa in pesquisas {
+            assert_eq!(pesquisa.status, 200);
+            let dom = crate::tela_html::arvore(&html(pesquisa));
+            assert_eq!(
+                dom.elementos("div")
+                    .filter(|no| no.tem_classe("pesquisaSemResultado"))
+                    .count(),
+                1
+            );
+            assert!(
+                !dom.elementos("table")
+                    .any(|no| no.tem_classe("pesquisaResultado"))
+            );
+        }
     }
 }

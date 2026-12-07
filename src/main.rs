@@ -119,9 +119,9 @@ mod processo_criar_lista;
 #[path = "processo_criar/menu.rs"]
 mod processo_criar_menu;
 mod processo_duplicar;
-mod processo_excluir;
 mod processo_enviar;
 mod processo_enviar_cli;
+mod processo_excluir;
 mod processo_exportar;
 mod processo_marcar;
 mod processo_marcar_cli;
