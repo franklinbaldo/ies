@@ -240,10 +240,12 @@ fn retirar_interessado(
         .count();
     match banco.execute(
         "DELETE FROM processo_criado_interessado WHERE id_interessado=?1
-         AND id_processo IN (SELECT id FROM processo_criado
+         AND id_processo IN (SELECT p.id FROM processo_criado p
              WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4 AND nivel=?7
                AND especificacao=?5 AND observacoes=?6
-               AND hipotese_id IS ?8 AND hipotese_nome IS ?9 AND id_tipo=?10)",
+               AND hipotese_id IS ?8 AND hipotese_nome IS ?9 AND id_tipo=?10
+               AND (SELECT COUNT(*) FROM processo_criado_interessado i
+                    WHERE i.id_processo=p.id AND i.id_interessado=?1)=?11)",
         rusqlite::params![
             alvo.id,
             instalacao.url_base(),
@@ -254,7 +256,8 @@ fn retirar_interessado(
             criado.nivel,
             criado.hipotese_id,
             criado.hipotese_nome,
-            criado.id_tipo
+            criado.id_tipo,
+            quantidade as i64
         ],
     ) {
         Ok(n) if n == quantidade => Resposta::redirecionar(format!(
@@ -310,5 +313,58 @@ fn alterar_tipo(
         )),
         Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use iesei::criacao_processo::{TipoDeProcesso, criar, ler_criado, registrar};
+
+    #[test]
+    fn retirada_interessado_recusa_contagem_desatualizada_sem_mutacao() {
+        let banco = Connection::open_in_memory().unwrap();
+        iesei::banco_cassettes::iniciar(&banco).unwrap();
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let cenario = "contagem";
+        let tipo = TipoDeProcesso {
+            id: "12".into(),
+            nome: "Ensaio".into(),
+            id_assunto: "21".into(),
+            assunto: "000.01 - Assunto de Ensaio".into(),
+        };
+        registrar(&banco, &instalacao, cenario, &tipo).unwrap();
+        let criado = criar(&banco, &instalacao, cenario, &tipo.id, "Cadastro", "ORIGEM").unwrap();
+        banco
+            .execute(
+                "INSERT INTO processo_criado_interessado (id_processo,posicao,id_interessado,nome)
+                 SELECT p.id, x.posicao, '022', 'Entidade'
+                 FROM processo_criado p CROSS JOIN (SELECT 0 AS posicao UNION ALL SELECT 1) x
+                 WHERE p.id_procedimento=?1",
+                [&criado.id_procedimento],
+            )
+            .unwrap();
+        let ler = || {
+            ler_criado(&banco, &instalacao, cenario, &criado.id_procedimento)
+                .unwrap()
+                .unwrap()
+        };
+        let foto = ler();
+        banco
+            .execute(
+                "DELETE FROM processo_criado_interessado WHERE posicao=1
+                 AND id_processo IN (SELECT id FROM processo_criado WHERE id_procedimento=?1)",
+                [&criado.id_procedimento],
+            )
+            .unwrap();
+        let antes = ler();
+        let resposta = retirar_interessado(&banco, &instalacao, cenario, &foto, "");
+        assert_eq!(resposta.estado, Estado::RequisicaoInvalida);
+        assert_eq!(ler(), antes);
+        let resposta = retirar_interessado(&banco, &instalacao, cenario, &antes, "");
+        assert_eq!(resposta.estado, Estado::Redirecionamento);
+        let mut esperado = antes;
+        esperado.interessados.clear();
+        assert_eq!(ler(), esperado);
     }
 }
