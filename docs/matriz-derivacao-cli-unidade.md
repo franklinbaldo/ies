@@ -125,3 +125,13 @@ O ensaio da CLI em treinamento segue `NOT_RUN`.
 [Contrato](../contracts/cli/unidade-listar-prazos.md) ·
 [PR #1083](https://github.com/franklinbaldo/ies/pull/1083) ·
 [Replay de Goiás e da UnB](https://github.com/franklinbaldo/ies/actions/runs/47829022761)
+
+## Textos padrão da unidade
+
+`ies unidade listar-textos-padrao` lê ID, nome e descrição dos
+itens publicados no catálogo da unidade ativa. O replay passou nas
+sete instalações. A bancada confirmou que o comando preserva zeros
+iniciais no ID e recusa identidade divergente. O ensaio da CLI em
+treinamento segue `NOT_RUN`.
+[PR #1085](https://github.com/franklinbaldo/ies/pull/1085) ·
+[Replay das sete instalações](https://github.com/franklinbaldo/ies/actions/runs/47831037221)
