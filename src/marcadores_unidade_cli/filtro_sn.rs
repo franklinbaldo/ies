@@ -3,8 +3,8 @@ use super::conferir_unidade_da_lista;
 use crate::acao_do_sei::AcaoDoSei;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDeSessao, OperacaoDeFormulario,
-    RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao_com_action,
-    enviar_submissao_via,
+    RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
+    derivar_submissao_com_action, enviar_submissao_via, localizar_formulario,
 };
 use crate::instalacao::Instalacao;
 use crate::marcadores_unidade::{ErroCatalogo, Estado, Selecao, ler_para_listagem};
@@ -37,9 +37,9 @@ fn codigo(estado: Estado) -> &'static str {
 
 pub(super) fn valor(html: &HtmlServido) -> Result<Option<Estado>, ErroCatalogo> {
     let dom = arvore(html);
-    let mut campos = dom.elementos("input").filter(|e| {
-        e.atributo("id") == Some(CAMPO) || e.atributo("name") == Some(CAMPO)
-    });
+    let mut campos = dom
+        .elementos("input")
+        .filter(|e| e.atributo("id") == Some(CAMPO) || e.atributo("name") == Some(CAMPO));
     let Some(campo) = campos.next() else {
         return Ok(None);
     };
@@ -70,16 +70,36 @@ fn derivar(
     estado: Estado,
 ) -> anyhow::Result<SubmissaoDerivada> {
     let dom = arvore(tela.html);
-    let chamada = format!("filtrar('{}')", codigo(estado));
+    let formulario = localizar_formulario(&dom, OPERACAO.formulario)?;
     ensure!(
-        ["a", "button", "input"].into_iter().any(|tag| {
-            dom.elementos(tag).any(|e| {
-                ["onclick", "href"]
-                    .iter()
-                    .any(|a| e.atributo(a).is_some_and(|v| v.contains(&chamada)))
-            })
-        }),
+        formulario.atributo("onsubmit").is_none(),
+        "Envio de filtro nao reconhecido"
+    );
+    let chamada = format!("filtrar('{}')", codigo(estado));
+    let mut ofertas = formulario
+        .elementos("a")
+        .filter_map(|e| e.atributo("onclick"))
+        .map(str::trim)
+        .filter(|atributo| atributo.starts_with("filtrar("));
+    ensure!(
+        ofertas
+            .next()
+            .is_some_and(|oferta| oferta.trim_end_matches(';') == chamada)
+            && ofertas.next().is_none(),
         "Vista de marcadores nao oferecida"
+    );
+    ensure!(
+        formulario.elementos("input").all(|campo| {
+            let marcado = campo.atributo("type") == Some("checkbox") && campo.presente("checked");
+            let tem_alvo = matches!(
+                campo.atributo("name"),
+                Some("hdnInfraItemId" | "hdnInfraItensSelecionados")
+            ) && campo
+                .atributo("value")
+                .is_some_and(|valor| !valor.is_empty());
+            !(marcado || tem_alvo)
+        }),
+        "Selecao de marcadores incompatível com a troca de vista"
     );
     let funcao = Regex::new(r"(?s)function\s+filtrar\s*\([^)]*\)\s*\{([^{}]*)\}")?;
     let action = Regex::new(r#"\.action\s*=\s*['"]([^'"]+)['"]"#)?;
@@ -103,6 +123,10 @@ fn derivar(
     let [destino] = destinos.as_slice() else {
         bail!("Action de filtro ausente ou ambigua");
     };
+    ensure!(
+        formulario.atributo("action") == Some(destino.as_str()),
+        "Formulario e script publicam acoes diferentes"
+    );
     Ok(derivar_submissao_com_action(
         &OPERACAO,
         instalacao,
@@ -246,7 +270,7 @@ mod tests {
         let hash = "a".repeat(64);
         let acao = format!("controlador.php?acao=marcador_listar&infra_hash={hash}");
         let html = format!(
-            r#"<form id="frmMarcadorLista" method="post">
+            r#"<form id="frmMarcadorLista" method="post" action="{acao}">
                 <input type="hidden" id="hdnMarcadoresFiltro" name="hdnMarcadoresFiltro" value="S">
                 <input type="hidden" name="hdnInfraItemId" value="">
                 <a href="#" onclick="filtrar('N')">Inativos</a></form>
@@ -260,7 +284,15 @@ mod tests {
         for (texto, sucesso) in [
             (html.clone(), true),
             (html.replace("filtrar('N')", "filtrar('S')"), false),
-            (html.replace("controlador.php?", "https://outra.test/controlador.php?"), false),
+            (
+                html.replacen("acao=marcador_listar", "acao=marcador_cadastrar", 1),
+                false,
+            ),
+            (html.replace("value=\"\">", "value=\"501\">"), false),
+            (
+                html.replace("controlador.php?", "https://outra.test/controlador.php?"),
+                false,
+            ),
         ] {
             let html = HtmlServido::de_teste(&texto);
             let tela = TelaServida {

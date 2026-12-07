@@ -370,8 +370,8 @@ fn catalogo_sn_le_vista_atual_sem_alterar_sessao() {
     for (filtro, inativos, acao, erro) in [
         ("S", false, "Desativar Marcador", None),
         ("N", true, "Reativar Marcador", None),
-        ("N", false, "Reativar Marcador", Some("FiltroPersistente")),
-        ("S", true, "Desativar Marcador", Some("FiltroPersistente")),
+        ("N", false, "Reativar Marcador", Some("TrocaDeVista")),
+        ("S", true, "Desativar Marcador", Some("TrocaDeVista")),
         (
             "S",
             false,
@@ -401,7 +401,9 @@ fn catalogo_sn_le_vista_atual_sem_alterar_sessao() {
             pedidos,
             ["GET procedimento_controlar", "GET marcador_listar"]
         );
-        if let Some(causa) = erro {
+        if erro == Some("TrocaDeVista") {
+            falha(&saida, "Vista de marcadores nao oferecida");
+        } else if let Some(causa) = erro {
             falha(&saida, "Catalogo");
             let stderr = String::from_utf8_lossy(&saida.stderr);
             assert_eq!(
@@ -425,17 +427,28 @@ fn catalogo_sn_le_vista_atual_sem_alterar_sessao() {
 #[test]
 fn catalogo_n_vazio_exige_aviso_explicito() {
     let aviso = "<label class='infraLabelTabelaNenhumRegistro'>Nenhum registro encontrado.</label>";
-    for (area, fora, sucesso) in [
-        (aviso.to_owned(), "", true),
-        (String::new(), "", false),
-        (String::new(), aviso, false),
-        (format!("{aviso}{aviso}"), "", false),
-        (format!("{aviso}<table></table>"), "", false),
+    let aviso_sem_classe = "<label>Nenhum registro encontrado.</label>";
+    let classe_infra = " class='infraAreaTabela'";
+    for (classe_area, area, fora, sucesso) in [
+        ("", aviso.to_owned(), "", true),
+        (classe_infra, aviso_sem_classe.to_owned(), "", true),
+        ("", aviso_sem_classe.to_owned(), "", false),
+        (classe_infra, String::new(), "", false),
+        (classe_infra, String::new(), aviso_sem_classe, false),
+        ("", String::new(), aviso, false),
+        ("", format!("{aviso}{aviso}"), "", false),
+        (
+            classe_infra,
+            format!("{aviso_sem_classe}{aviso_sem_classe}"),
+            "",
+            false,
+        ),
+        ("", format!("{aviso}<table></table>"), "", false),
     ] {
         let html = format!(
             "<html><body><form id='frmMarcadorLista'>
              <input type='hidden' id='hdnMarcadoresFiltro' name='hdnMarcadoresFiltro' value='N'>
-             <div id='divInfraAreaTabela'>{area}</div>{fora}</form></body></html>"
+             <div id='divInfraAreaTabela'{classe_area}>{area}</div>{fora}</form></body></html>"
         );
         let (saida, pedidos) = executar_com_catalogo(
             None,

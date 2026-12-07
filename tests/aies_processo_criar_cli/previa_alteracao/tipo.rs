@@ -381,3 +381,58 @@ fn listas_restritas_noop_e_ultimo_assunto_nao_gravam() {
         assert_eq!(antes, depois);
     }
 }
+
+#[test]
+fn confirmar_textos_juntos_restrito_preserva_listas_e_hipotese() {
+    let (saida, _, pedidos, mut antes, depois) = executar_em_bancada(
+        &[
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--especificacao",
+            "Nova descrição",
+            "--observacao",
+            "Nova linha\nOutra",
+            "--confirmar",
+        ],
+        false,
+        false,
+        banco_restrito_com_listas,
+        observar,
+    );
+    assert_eq!(
+        saida.status.code(),
+        Some(0),
+        "stderr={} pedidos={pedidos:?}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    assert_eq!(antes.nivel, 1);
+    assert_eq!(antes.assuntos.len(), 2);
+    assert_eq!(antes.interessados.len(), 1);
+    let posts: Vec<_> = pedidos
+        .iter()
+        .filter(|p| p.starts_with("POST "))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(posts, ["POST procedimento_alterar 302"]);
+    let salvar = pedidos
+        .iter()
+        .position(|p| p == "POST procedimento_alterar 302")
+        .unwrap();
+    assert!(
+        pedidos[salvar + 1..]
+            .iter()
+            .any(|p| p == "GET procedimento_alterar 200")
+    );
+    let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(json["especificacao_anterior"], ANTERIOR);
+    assert_eq!(json["especificacao_pedida"], "Nova descrição");
+    assert_eq!(json["observacao_anterior"], "Linha A\nLinha B");
+    assert_eq!(json["observacao_pedida"], "Nova linha\nOutra");
+    assert_eq!(json["confirmado"], true);
+    assert_eq!(json["alterado"], true);
+    "Nova descrição".clone_into(&mut antes.especificacao);
+    "Nova linha\r\nOutra".clone_into(&mut antes.observacoes);
+    assert_eq!(antes, depois);
+}

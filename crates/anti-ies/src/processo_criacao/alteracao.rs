@@ -5,7 +5,7 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 
 /// Hipótese sintética: valida o corpo contra o cadastro persistido e altera
-/// apenas um campo. Não interpreta nem substitui outras associações.
+/// apenas um campo ou os dois textos juntos. Não substitui outras associações.
 pub(super) fn alterar_cadastro(
     corpo: &str,
     banco: &Connection,
@@ -173,6 +173,13 @@ pub(super) fn alterar_cadastro(
                AND hipotese_id IS ?8 AND hipotese_nome IS ?9 AND id_tipo=?10",
             observacao,
         ),
+        (true, true) if instalacao.url_base() == "https://sei.test/sei" => (
+            "UPDATE processo_criado SET especificacao=?1, observacoes=?11
+             WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4
+               AND especificacao=?5 AND observacoes=?6 AND nivel=?7
+               AND hipotese_id IS ?8 AND hipotese_nome IS ?9 AND id_tipo=?10",
+            especificacao,
+        ),
         _ => return Resposta::nova(Estado::RequisicaoInvalida),
     };
     if mudou_observacao
@@ -184,21 +191,26 @@ pub(super) fn alterar_cadastro(
     {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
-    match banco.execute(
-        sql,
-        rusqlite::params![
-            valor,
-            instalacao.url_base(),
-            cenario,
-            criado.id_procedimento,
-            criado.especificacao,
-            criado.observacoes,
-            criado.nivel,
-            criado.hipotese_id,
-            criado.hipotese_nome,
-            criado.id_tipo
-        ],
-    ) {
+    let origem = instalacao.url_base();
+    let parametros = rusqlite::params![
+        valor,
+        origem,
+        cenario,
+        criado.id_procedimento,
+        criado.especificacao,
+        criado.observacoes,
+        criado.nivel,
+        criado.hipotese_id,
+        criado.hipotese_nome,
+        criado.id_tipo,
+        observacao
+    ];
+    let parametros = if mudou_especificacao && mudou_observacao {
+        parametros
+    } else {
+        &parametros[..10]
+    };
+    match banco.execute(sql, parametros) {
         Ok(1) => Resposta::redirecionar(format!(
             "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
             criado.id_procedimento

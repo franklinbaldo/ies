@@ -49,6 +49,8 @@ mod anti_ies_documento;
 mod anti_ies_documento_lista;
 #[cfg(test)]
 mod anti_ies_retornos;
+#[cfg(test)]
+mod documento_movido_go;
 
 #[path = "cassette/tests.rs"]
 mod tests;

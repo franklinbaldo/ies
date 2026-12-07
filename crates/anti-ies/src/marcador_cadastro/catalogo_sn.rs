@@ -1,7 +1,7 @@
 //! Vista S/N do catálogo; o POST só altera o filtro da sessão sintética.
 use super::{Escopo, Item, barra};
-use crate::{Estado, Resposta, escapar, parametro_unico, protocolo_sintetico::INFRA_HASH};
 use crate::processo_envio::{campo_unico, pares};
+use crate::{Estado, Resposta, escapar, parametro_unico, protocolo_sintetico::INFRA_HASH};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::fmt::Write as _;
 
@@ -28,7 +28,10 @@ fn consultar(banco: &Connection, e: Escopo<'_>) -> rusqlite::Result<Option<Strin
 }
 
 fn selecionar<'a>(itens: &'a [Item], filtro: &str) -> Vec<&'a Item> {
-    itens.iter().filter(|m| m.ativo == (filtro == "S")).collect()
+    itens
+        .iter()
+        .filter(|m| m.ativo == (filtro == "S"))
+        .collect()
 }
 
 fn ocultos<'a>(filtro: &'a str, quantidade: &'a str) -> [(&'static str, &'a str); 10] {

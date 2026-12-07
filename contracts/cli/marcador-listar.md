@@ -53,15 +53,15 @@ Os GETs registrados em Goiás e no PEN4 mostram listas distintas. Goiás tem
 [Gravação de Goiás](../../cassettes/go/marcador-listar-estados-go--dccec894637f.md) ·
 [Gravação do PEN4](../../cassettes/pen4/marcador-listar-estados-pen4--96cf765a9c69.md)
 
-No PEN2, no PEN3 e na UFRJ, a resposta ao POST de troca para `N` traz
-`Nenhum registro encontrado.` em um único `label.infraLabelTabelaNenhumRegistro`
-dentro de `#divInfraAreaTabela`. O GET seguinte preserva `N` e traz essa
-área vazia. A leitura da vista N aceita zero quando há o aviso explícito e
-único nessa área, sem tabela concorrente. Uma área sem esse aviso e sem
-tabela continua sendo erro para a leitura isolada. A troca usa o aviso
-explícito do POST, sem atribuí-lo ao GET posterior. A derivação do
-formulário segue o oráculo Todos; replay e ensaio externo desta troca
-permanecem pendentes.
+A resposta ao POST para `N` traz `Nenhum registro encontrado.` em
+`#divInfraAreaTabela`. O PEN3 publica um `label` com a classe
+`infraLabelTabelaNenhumRegistro`. No PEN2 e na UFRJ, a área
+`infraAreaTabela` contém um único `label` sem atributos. O GET seguinte
+mantém `N` e traz a área vazia. A CLI lê os itens ou o aviso explícito
+na resposta do POST. As releituras independentes confirmam a vista
+solicitada e o retorno à vista inicial. Uma leitura isolada da vista
+`N` sem tabela e sem aviso retorna erro. O ensaio da troca pela CLI
+em treinamento segue `NOT_RUN`.
 [Gravação do PEN2](../../cassettes/pen2/marcador-listar-estados-pen2--cf33cf534827.md) ·
 [Gravação do PEN3](../../cassettes/pen3/marcador-listar-estados-pen3--bec8c23594cc.md) ·
 [Gravação da UFRJ](../../cassettes/ufrj/marcador-listar-estados-ufrj--2957966bf6ab.md)

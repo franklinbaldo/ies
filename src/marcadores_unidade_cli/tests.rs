@@ -63,9 +63,7 @@ fn contexto_publicado_da_lista_confirma_unidade_do_controle() {
 #[ignore = "ZIPs originais no IES_ACERVO_CACHE; offline"]
 fn cassette_menu_catalogo_unb_pen1() {
     use crate::cassette::acervo::gravacao;
-    use crate::cassette::{
-        ZipDoAcervo, archive_filename, conferir_cassette_ate, html_da_resposta,
-    };
+    use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate, html_da_resposta};
     let cache = std::env::var_os("IES_ACERVO_CACHE").map_or_else(
         || std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".cache/ies"),
         std::path::PathBuf::from,

@@ -79,6 +79,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
+    let observacao_normalizada = observacao.as_deref().map(normalizar_quebras);
     let (campo, pedida, chave_anterior, chave_pedida, rotulo) = match (
         especificacao,
         observacao,
@@ -89,6 +90,17 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         nivel,
         tipo,
     ) {
+        (Some(texto), Some(_), None, None, None, None, None, None) => (
+            Campo::Textos(
+                observacao_normalizada
+                    .as_deref()
+                    .expect("observação presente"),
+            ),
+            texto.clone(),
+            "especificacao_anterior",
+            "especificacao_pedida",
+            "especificação e observação",
+        ),
         (Some(texto), None, None, None, None, None, None, None) => (
             Campo::Especificacao,
             texto.clone(),
@@ -158,7 +170,11 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
             "tipo_pedido",
             "tipo de processo",
         ),
-        _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
+        _ => {
+            return Some(Err(anyhow::anyhow!(
+                "Exige um campo cadastral ou os dois textos"
+            )));
+        }
     };
     let nup = numero.as_str();
     Some(crate::processo_concluir_cli::com_sessao(
@@ -188,8 +204,27 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     "origem": "web",
                     "requisicoes": previa.requisicoes,
                 });
+                if let Campo::Textos(observacao) = campo {
+                    valor["observacao_anterior"] = json!(previa.observacao_anterior);
+                    valor["observacao_pedida"] = json!(observacao);
+                }
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
+            } else if let Campo::Textos(observacao) = campo {
+                if previa.alterado {
+                    println!(
+                        "Processo {nup}: alteração conjunta dos textos confirmada por releitura."
+                    );
+                } else if necessaria {
+                    println!(
+                        "Prévia do processo {nup}: especificação {:?} → {:?}; observação {:?} → {observacao:?}. Nenhuma escrita.",
+                        previa.anterior,
+                        previa.pedida,
+                        previa.observacao_anterior.as_deref().unwrap_or_default()
+                    );
+                } else {
+                    println!("Processo {nup}: ambos os textos já iguais. Nenhuma escrita.");
+                }
             } else {
                 imprimir_humano(nup, rotulo, campo, &previa);
             }

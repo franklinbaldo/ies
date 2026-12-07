@@ -3,7 +3,7 @@ type: CommandContract
 title: Alteração experimental de campo cadastral do processo
 description: Prévia cadastral e confirmação de assuntos no perfil público do PEN3 e na bancada
 operation: processo.alterar
-command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO | --retirar-assunto ID | --nivel publico|restrito [--hipotese-legal ID#NOME] | --tipo TIPO) [--confirmar]"
+command: "ies processo alterar NUP (--especificacao TEXTO [--observacao TEXTO] | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO | --retirar-assunto ID | --nivel publico|restrito [--hipotese-legal ID#NOME] | --tipo TIPO) [--confirmar]"
 effect: write-process-state
 implementation: partial
 ---
@@ -16,10 +16,11 @@ de propriedades, e confere a action do formulário na mesma instalação e
 processo. Tela apenas de consulta, cadastro individual ou sigiloso são
 recusados nesta fatia.
 
-Exige exatamente uma das flags `--especificacao`, `--observacao`,
-`--retirar-interessado`, `--incluir-interessado`, `--incluir-assunto` e
-`--retirar-assunto`, `--nivel` ou `--tipo`. Combinação ou nenhuma
-são erro de uso antes da rede. `--observacao ""` limpa o campo.
+Exige uma das flags `--especificacao`, `--observacao`,
+`--retirar-interessado`, `--incluir-interessado`, `--incluir-assunto`,
+`--retirar-assunto`, `--nivel` ou `--tipo`, exceto que os dois textos
+podem ser combinados. Outras combinações ou nenhuma flag são erro de uso
+antes da rede. `--observacao ""` limpa o campo.
 A comparação usa o campo lido e o texto solicitado; na observação, CRLF e
 CR são normalizados para LF, sem trim. A prévia
 não envia o formulário cadastral e não atesta que o SEI aceitaria o
@@ -39,10 +40,20 @@ restrito com hipótese identificada, exclusivamente na bancada. O perfil
 PEN3 permanece público. Os
 interessados (IDs lexicais, ordem e duplicatas) e observações preenchidas
 devem ser preservados quando não são o campo alvo. O corpo derivado usa
-CRLF no textarea; a transição SQLite altera somente a coluna alvo e
+CRLF no textarea; a transição SQLite altera somente as colunas efetivamente modificadas e
 conserva o texto bruto da observação nas alterações de especificação. Na
-alteração de observação, grava CRLF e relê LF; a bancada recusa alterações
-simultâneas dos dois campos.
+alteração de observação, grava CRLF e relê LF. Na bancada, os dois textos
+podem ser alterados juntos (`--especificacao TEXTO --observacao TEXTO`):
+prévia conjunta, uma única atualização SQLite e um único POST se pelo
+menos um texto mudou, seguidos de releitura integral independente.
+Se ambos já coincidem, não há POST. O JSON reúne as quatro chaves de
+textos anteriores/pedidos, mantendo o formato singular. A combinação é
+hipótese sintética quanto à transição HTTP/SQLite do IES, apoiada pelo
+teste comportamental do Todos e pelos [roteiros históricos registrados em
+seis instalações](https://github.com/franklinbaldo/todos/blob/3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd/tests/cassettes/sei/manifest.json).
+Esses roteiros registram a prévia e a confirmação conjunta verificadas,
+mas não demonstram POST único nem seus corpos. Sem replay original
+combinado ou ampliação da origem de confirmação.
 A retirada experimental de interessado usa `--retirar-interessado ID`.
 Compara o ID lexical exato da opção, sem converter para número ou comparar
 nomes. Retira todas as ocorrências desse ID, preserva a ordem, os homônimos
@@ -119,7 +130,7 @@ inventaria duas consultas à hipótese legal; os corpos originais não
 foram confrontados nesta fatia.
 
 Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez e exige
-releitura do NUP, ID e igualdade do cadastro lido, exceto o campo solicitado.
+releitura do NUP, ID e igualdade do cadastro lido, exceto os campos solicitados.
 Resposta 302/200 ou perdida não prova efeito nem rollback; sem retry.
 Divergência ou falha de releitura sai 1 sem JSON de sucesso.
 Quando uma falha de resposta é reconciliada pela releitura,
