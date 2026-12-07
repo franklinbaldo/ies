@@ -173,12 +173,15 @@ pub fn alterar_na_transacao(
 /// Exclui apenas o grupo lexical da unidade dentro da transação já aberta.
 ///
 /// # Errors
-/// Propaga falhas do SQLite.
+/// Recusa ID inválido, catálogo ausente e falhas do SQLite.
 pub fn excluir_na_transacao(
     tx: &Transaction<'_>,
     escopo: Escopo<'_>,
     id: &str,
 ) -> rusqlite::Result<bool> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) || !catalogo_existe(tx, escopo)? {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
     tx.execute(
         "DELETE FROM sim_grupo_bloco
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
@@ -195,6 +198,68 @@ pub fn excluir_na_transacao(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn grupo(id: &str) -> Grupo {
+        Grupo {
+            id: id.to_owned(),
+            nome: "Mesmo nome".to_owned(),
+        }
+    }
+
+    #[test]
+    fn excluir_preserva_identidade_lexical_escopo_e_catalogo_vazio() {
+        let mut banco = Connection::open_in_memory().unwrap();
+        banco.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        banco
+            .execute_batch(concat!(
+                include_str!("../migrations/0078_grupos_bloco.sql"),
+                "\n",
+                include_str!("../migrations/0080_sequencia_grupos_bloco.sql")
+            ))
+            .unwrap();
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let alvo = Escopo {
+            instalacao: &instalacao,
+            cenario: "c",
+            unidade: "A",
+        };
+        let vizinho = Escopo {
+            unidade: "B",
+            ..alvo
+        };
+        let outro_cenario = Escopo {
+            cenario: "d",
+            ..alvo
+        };
+        for escopo in [alvo, vizinho, outro_cenario] {
+            semear(&mut banco, escopo, &[grupo("007"), grupo("7")]).unwrap();
+        }
+
+        {
+            let tx = banco.transaction().unwrap();
+            assert!(excluir_na_transacao(&tx, alvo, "007").unwrap());
+            assert_eq!(listar(&tx, alvo).unwrap(), Some(vec![grupo("7")]));
+            tx.rollback().unwrap();
+        }
+        assert_eq!(
+            listar(&banco, alvo).unwrap(),
+            Some(vec![grupo("007"), grupo("7")])
+        );
+        let tx = banco.transaction().unwrap();
+        assert!(excluir_na_transacao(&tx, alvo, "007").unwrap());
+        assert!(!excluir_na_transacao(&tx, alvo, "007").unwrap());
+        assert_eq!(listar(&tx, alvo).unwrap(), Some(vec![grupo("7")]));
+        assert!(excluir_na_transacao(&tx, alvo, "7").unwrap());
+        assert!(excluir_na_transacao(&tx, alvo, "").is_err());
+        tx.commit().unwrap();
+        assert_eq!(listar(&banco, alvo).unwrap(), Some(vec![]));
+        for escopo in [vizinho, outro_cenario] {
+            assert_eq!(
+                listar(&banco, escopo).unwrap(),
+                Some(vec![grupo("007"), grupo("7")])
+            );
+        }
+    }
 
     #[test]
     fn criacao_preserva_a_sequencia_aplicada_a_um_catalogo_preexistente() {
