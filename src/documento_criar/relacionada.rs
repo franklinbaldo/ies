@@ -97,17 +97,26 @@ pub(super) fn cadastro(
         "O cadastro pertence a outro documento ou processo."
     );
     ensure!(
+        valor_oculto(form, "hdnIdSerie")
+            .is_some_and(|id| { !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()) })
+            && valor_oculto(form, "hdnFlagDocumentoCadastro").as_deref() == Some("1"),
+        "Identidade do cadastro inválida."
+    );
+    ensure!(
         form.com_id("optPublico").any(|no| no.presente("checked")) && cadastro_oferece_salvar(html),
         "O cadastro público não oferece gravação."
     );
-    let mut texto_inicial = form
-        .descendentes()
-        .filter(|no| no.atributo("name") == Some("rdoTextoInicial") && no.presente("checked"));
+    let mut texto_inicial = form.descendentes().filter(|no| {
+        no.atributo("name") == Some("rdoTextoInicial")
+            && no.presente("checked")
+            && !no.presente("disabled")
+    });
     ensure!(
-        texto_inicial
-            .next()
-            .is_some_and(|no| no.atributo("value") == Some("N"))
-            && texto_inicial.next().is_none(),
+        texto_inicial.next().is_some_and(|no| {
+            no.nome() == "input"
+                && no.atributo("type") == Some("radio")
+                && no.atributo("value") == Some("N")
+        }) && texto_inicial.next().is_none(),
         "O cadastro não oferece criação com texto inicial vazio."
     );
     let action = form
@@ -222,6 +231,7 @@ pub(crate) fn tentar_criar_relacionada(cli: &Cli) -> Option<anyhow::Result<()>> 
                 "tipo": tipo,
                 "descricao": descricao,
                 "nivel": "publico",
+                "unidade": unidade_ativa,
                 "numero_sei": numero_novo,
                 "confirmado": numero_novo.is_some(),
                 "requisicoes": rede.feitas(),
