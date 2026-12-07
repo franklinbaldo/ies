@@ -332,10 +332,12 @@ fn confirmar_listas_restritas_preserva_cadastro() {
         match flag {
             "--retirar-interessado" => antes.interessados.retain(|i| i.id != "021"),
             "--incluir-interessado" => {
-                antes.interessados.push(criacao_processo::InteressadoDoProcesso {
-                    id: "022".into(),
-                    nome: "Entidade sentinela".into(),
-                });
+                antes
+                    .interessados
+                    .push(criacao_processo::InteressadoDoProcesso {
+                        id: "022".into(),
+                        nome: "Entidade sentinela".into(),
+                    });
             }
             "--retirar-assunto" => antes.assuntos.retain(|a| a.id != "022"),
             "--incluir-assunto" => antes.assuntos.push(criacao_processo::AssuntoDoProcesso {
