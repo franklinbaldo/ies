@@ -343,8 +343,15 @@ fn cli_recusa_destinatario_ambiguo_e_email_divergente_sem_liberar() {
             (antes, ambigua, divergente, depois)
         },
     );
-    falha(&ambigua, "Destinatário não identificado de forma única");
-    falha(&divergente, "O e-mail solicitado diverge do cadastro");
+    for (saida, mensagem) in [
+        (&ambigua, "Destinatário não identificado de forma única"),
+        (&divergente, "O e-mail solicitado diverge do cadastro"),
+    ] {
+        assert!(!saida.status.success());
+        assert!(saida.stdout.is_empty());
+        let stderr = String::from_utf8_lossy(&saida.stderr);
+        assert!(stderr.contains(mensagem), "stderr: {stderr}");
+    }
     let json = |saida: &std::process::Output| -> Value {
         assert!(
             saida.status.success(),
