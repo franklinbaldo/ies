@@ -5,8 +5,9 @@ use iesei::publicacao_documento::{self, Publicacao};
 use rusqlite::Connection;
 
 pub(crate) const LISTAR: &str = "publicacao_listar";
-const AGENDAR: &str = "publicacao_agendar";
+pub(crate) const AGENDAR: &str = "publicacao_agendar";
 pub(crate) const CANCELAR: &str = "publicacao_cancelar_agendamento";
+mod agendamento;
 const HASH: &str = crate::protocolo_sintetico::INFRA_HASH;
 
 fn url(acao: &str, origem: &str, processo: &str, documento: &str) -> String {
@@ -110,6 +111,20 @@ pub(crate) fn responder(
             Ok(None) => return Resposta::nova(Estado::DadosInsuficientes),
             Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
         };
+    if parametro_unico(alvo, "acao") == Some(AGENDAR) {
+        if publicacao.agendamento.is_some() {
+            return Resposta::nova(Estado::MetodoNaoPermitido);
+        }
+        return agendamento::responder(
+            metodo,
+            alvo,
+            corpo,
+            banco,
+            instalacao,
+            cenario,
+            &publicacao,
+        );
+    }
     let Some(id) = publicacao.agendamento.as_deref() else {
         return Resposta::nova(Estado::NaoEncontrado);
     };

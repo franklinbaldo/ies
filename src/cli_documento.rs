@@ -58,6 +58,21 @@ pub(crate) enum DocumentoAcao {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
         numero: crate::documento::NumeroDocumento,
     },
+    /// Agenda uma publicação no veículo ofertado, com prévia por padrão.
+    AgendarPublicacao {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+        #[arg(long, value_parser = crate::documento_publicacoes::data_da_publicacao)]
+        data: crate::unidade_retornos::DataCivil,
+        #[arg(long)]
+        resumo: String,
+        #[arg(long)]
+        veiculo: Option<String>,
+        #[arg(long, default_value = "Publicação")]
+        motivo: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Cancela o último agendamento do documento, com prévia por padrão.
     CancelarPublicacao {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
