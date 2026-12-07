@@ -93,8 +93,14 @@ fn pedido_http(fonte: &mut impl Read) -> (Vec<u8>, String) {
         .split_once('?')
         .and_then(|(_, query)| {
             query
+                .split_whitespace()
+                .next()?
                 .split('&')
-                .find_map(|campo| campo.strip_prefix("acao="))
+                .find_map(|campo| {
+                    campo
+                        .strip_prefix("acao=")
+                        .or_else(|| campo.strip_prefix("acao_ajax="))
+                })
         })
         .unwrap_or("sem_acao")
         .to_owned();
@@ -251,6 +257,17 @@ fn com_bancada<T>(
         "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}", "a".repeat(64)
     ));
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
+    let numero_da_bancada = std::process::id();
+    let usuario = format!("operador-{numero_da_bancada}");
+    let senha = format!("fixture-{numero_da_bancada}");
+    let entrada_da_bancada = [
+        ("usuario", usuario.as_str()),
+        ("senha", senha.as_str()),
+        ("orgao", "TESTE"),
+    ]
+    .map(|(campo, valor)| format!("{campo}={valor}"))
+    .join("\n");
+    let credenciais = pasta.privado("credenciais", &entrada_da_bancada);
     let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     backend.set_nonblocking(true).unwrap();
     let backend_addr = backend.local_addr().unwrap();
@@ -279,7 +296,8 @@ fn com_bancada<T>(
         }
     });
     let chamar = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_ies"))
+        let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+        comando
             .args(args)
             .env("IES_URL_CONTROLE_FILE", &controle)
             .env("IES_COOKIE_FILE", &cookie)
@@ -293,9 +311,11 @@ fn com_bancada<T>(
             .env_remove("NO_PROXY")
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
-            .env_remove("IES_CREDENCIAIS_FILE")
-            .output()
-            .unwrap()
+            .env_remove("IES_CREDENCIAIS_FILE");
+        if args.contains(&"liberar-acesso-externo") {
+            comando.env("IES_CREDENCIAIS_FILE", &credenciais);
+        }
+        comando.output().unwrap()
     };
     let resultado = executar_cli(&chamar);
     stop.store(true, Ordering::SeqCst);
