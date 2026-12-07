@@ -82,6 +82,7 @@ mod pagina_do_controle;
 mod paginacao_controle;
 mod paginas;
 mod pesquisa_web;
+mod pesquisas_salvas;
 mod processo;
 mod processo_acompanhar;
 mod processo_acompanhar_cli;
@@ -203,6 +204,8 @@ enum Domain {
     Documento(Documento),
     /// Consulta coleções da unidade
     Unidade(Unidade),
+    /// Consulta dados publicados para o usuário da sessão
+    Usuario(pesquisas_salvas::UsuarioArgs),
     /// Inspeciona a localização do índice SQLite local, sem rede
     Indice(Indice),
     /// Leitura de blocos de assinatura, internos e de reunião
@@ -473,6 +476,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
                 pesquisa_web::fluxo::CatalogoDaPesquisa::Contato,
             );
         }
+        Domain::Usuario(args) => return pesquisas_salvas::executar(cli, args),
         Domain::Bloco(bloco) => return bloco_cli::executar(cli, bloco),
         Domain::GrupoContato(grupo) => return unidade_grupos_contatos::obter(cli, grupo),
         Domain::GrupoEmail(grupo) => return cli_unidade_aux::obter_grupo_email(cli, grupo),
@@ -532,6 +536,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         | Domain::Indice(_)
         | Domain::Assunto(_)
         | Domain::Contato(_)
+        | Domain::Usuario(_)
         | Domain::Bloco(_)
         | Domain::GrupoContato(_)
         | Domain::GrupoEmail(_)

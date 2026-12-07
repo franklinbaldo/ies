@@ -1,0 +1,74 @@
+use super::*;
+use crate::cassette::acervo::gravacao;
+use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate, html_da_resposta};
+use std::path::{Path, PathBuf};
+
+#[test]
+#[ignore = "cassettes públicas verificadas em IES_ACERVO_CACHE"]
+fn replay_usuario_listar_pesquisas_salvas() {
+    let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("cassettes");
+    let casos = [
+        (
+            "unb/usuario-listar-pesquisas-salvas-unb--0677a94c3998.md",
+            1,
+        ),
+        ("go/usuario-listar-pesquisas-salvas-go--fbd1e22b7b97.md", 0),
+        (
+            "ufrj/usuario-listar-pesquisas-salvas-ufrj--4db317beb1c8.md",
+            1,
+        ),
+    ];
+    let cache = std::env::var_os("IES_ACERVO_CACHE").map_or_else(
+        || PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".cache/ies"),
+        PathBuf::from,
+    );
+    let zip =
+        ZipDoAcervo::ler(&cache.join(archive_filename(&raiz.join(casos[0].0)).unwrap())).unwrap();
+    for (arquivo, total) in casos {
+        let cassette = conferir_cassette_ate(&raiz.join(arquivo), &zip, 120_000_000).unwrap();
+        let instalacao = gravacao::instalacao(&cassette.json).unwrap();
+        let interacoes = gravacao::respostas(&cassette.json);
+        let [controle, pesquisa, modal] = interacoes.as_slice() else {
+            panic!("a captura contém três GETs");
+        };
+        for (observado, esperado) in [
+            (controle, "procedimento_controlar"),
+            (pesquisa, "protocolo_pesquisar"),
+            (modal, "pesquisa_selecionar"),
+        ] {
+            assert_eq!(
+                (observado.metodo, observado.operacao, observado.status),
+                ("GET", esperado, 200)
+            );
+        }
+        let url = |passo: &gravacao::Resposta<'_>| {
+            passo.interacao["response"]["url"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let html = |passo: &gravacao::Resposta<'_>| {
+            HtmlServido::de_teste(&html_da_resposta(passo.interacao).unwrap())
+        };
+        let mut proximos = [pesquisa, modal].into_iter();
+        let lista = listar(
+            &instalacao,
+            &url(controle),
+            &html(controle),
+            None,
+            |pedida| {
+                let esperado = proximos.next().expect("GET da gravação");
+                assert!(
+                    pedida == url(esperado),
+                    "endereço publicado coincide com a gravação"
+                );
+                Ok(html(esperado))
+            },
+        )
+        .unwrap();
+        assert!(proximos.next().is_none());
+        assert_eq!(lista.requisicoes, 3);
+        assert_eq!(lista.total_declarado, total);
+        assert_eq!(lista.pesquisas.len(), total);
+    }
+}

@@ -108,6 +108,7 @@ acoes_do_sei! {
         MarcadorExcluir => "marcador_excluir",
         MarcadorListar => "marcador_listar",
         MarcadorReativar => "marcador_reativar",
+        PesquisaSelecionar => "pesquisa_selecionar",
         Principal => "principal",
         ProcedimentoAlterar => "procedimento_alterar",
         ProcedimentoAnexar => "procedimento_anexar",

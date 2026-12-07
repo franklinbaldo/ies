@@ -243,6 +243,9 @@ link `protocolo_pesquisar` publicado pelo Controle; seus POSTs são o da
 pesquisa e, com `--pagina N`, um de `navegar()`, sem restaurar a página ou o
 filtro lembrados ([contrato](cli/processo-buscar.md)).
 
+[`ies usuario listar-pesquisas-salvas`](cli/usuario-listar-pesquisas-salvas.md)
+lista as pesquisas salvas da sessão atual.
+
 ## Replay de cassettes: fora da CLI pública
 
 Não há `ies replay`: o subcomando é erro de uso (saída 2). O binário de
