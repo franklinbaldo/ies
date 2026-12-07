@@ -12,6 +12,7 @@ mod bloco_estado;
 mod bloco_incluir;
 mod bloco_incluir_cli;
 mod cache_documento;
+mod cadastro_cli;
 mod caixa;
 mod caixa_detalhada;
 #[cfg(test)]
@@ -117,6 +118,7 @@ mod processo_criar_interessados;
 mod processo_criar_lista;
 #[path = "processo_criar/menu.rs"]
 mod processo_criar_menu;
+mod processo_duplicar;
 mod processo_enviar;
 mod processo_enviar_cli;
 mod processo_exportar;
@@ -198,6 +200,8 @@ struct Cli {
 enum Domain {
     /// Consulta um texto padrão cadastrado na unidade ativa
     TextoPadrao(unidade_textos_padrao::TextoPadraoArgs),
+    /// Lista opções de cadastro oferecidas pelo SEI.
+    Cadastro(cadastro_cli::Cadastro),
     /// Consulta sugestões de assunto da pesquisa do SEI
     Assunto(catalogo_buscar_cli::ArgsDoCatalogo),
     /// Consulta sugestões de contato da pesquisa do SEI
@@ -359,6 +363,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| ciencia_documento_cli::tentar_ciente_documento(cli))
         .or_else(|| processo_anexar_cli::tentar_anexar(cli))
         .or_else(|| processo_exportar::tentar_exportar(cli))
+        .or_else(|| processo_duplicar::tentar_duplicar(cli))
         .or_else(|| processo_sobrestar_cli::tentar_operar(cli))
         .or_else(|| documento_assinar_cli::tentar_assinar(cli))
         .or_else(|| documento_assinaturas_externas::tentar_listar(cli))
@@ -460,6 +465,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         return saida;
     }
     match &cli.command {
+        Domain::Cadastro(args) => return cadastro_cli::executar(cli, args),
         Domain::Assunto(args) => {
             return catalogo_buscar_cli::executar(
                 cli,
@@ -532,6 +538,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         | Domain::Documento(_)
         | Domain::Unidade(_)
         | Domain::Indice(_)
+        | Domain::Cadastro(_)
         | Domain::Assunto(_)
         | Domain::Contato(_)
         | Domain::Usuario(_)

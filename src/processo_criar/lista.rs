@@ -72,6 +72,76 @@ fn link_do_cadastro(href: &str) -> Result<Option<String>, ErroListaDeTipos> {
     Ok((acao == AcaoDoSei::ProcedimentoGerar.como_na_url() && numerico).then(|| href.to_owned()))
 }
 
+fn ancoras_do_catalogo(
+    dom: &crate::tela_html::Documento,
+) -> Result<impl Iterator<Item = crate::tela_html::Elemento<'_>>, ErroListaDeTipos> {
+    let mut tabelas = dom.com_id("tblTipoProcedimento");
+    let tabela = tabelas
+        .next()
+        .ok_or(ErroListaDeTipos::TabelaDeTiposAusenteOuRepetida)?;
+    if tabela.nome() != "table" || tabelas.next().is_some() {
+        return Err(ErroListaDeTipos::TabelaDeTiposAusenteOuRepetida);
+    }
+    Ok(tabela
+        .elementos("a")
+        .filter(|handle| handle.tem_classe("ancoraOpcao")))
+}
+
+fn nome_da_ancora(handle: crate::tela_html::Elemento<'_>) -> String {
+    handle
+        .texto()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn escolha_da_ancora(
+    handle: crate::tela_html::Elemento<'_>,
+) -> Result<Option<EscolhaDoTipo>, ErroListaDeTipos> {
+    let href = handle.atributo("href");
+    let onclick = handle.atributo("onclick");
+    let link = href.map(link_do_cadastro).transpose()?.flatten();
+    let escolha = match (link, onclick.and_then(escolher_literal)) {
+        (Some(link), None) => Some(EscolhaDoTipo::Link(link)),
+        (None, Some(id)) if href.is_none_or(|v| v == "#") => Some(EscolhaDoTipo::Formulario(id)),
+        _ => None,
+    };
+    Ok(escolha.filter(|_| !handle.presente("disabled")))
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct TipoPublicado {
+    pub(crate) id: String,
+    pub(crate) nome: String,
+}
+
+pub(crate) fn tipos_publicados(
+    html: &crate::tela_html::HtmlServido,
+) -> Result<Vec<TipoPublicado>, ErroListaDeTipos> {
+    if !lista_completa(html) {
+        return Err(ErroListaDeTipos::ListaIncompleta);
+    }
+    let dom = crate::tela_html::arvore(html);
+    let mut ids = std::collections::HashSet::new();
+    ancoras_do_catalogo(&dom)?
+        .map(|handle| {
+            let nome = nome_da_ancora(handle);
+            let id = match escolha_da_ancora(handle)?.ok_or(ErroListaDeTipos::TipoSemAcao)? {
+                EscolhaDoTipo::Link(link) => {
+                    crate::consulta_do_controlador::id_decimal(&link, "id_tipo_procedimento")
+                        .map_err(|_| ErroListaDeTipos::TipoSemAcao)?
+                        .to_owned()
+                }
+                EscolhaDoTipo::Formulario(id) => id,
+            };
+            if nome.is_empty() || !ids.insert(id.clone()) {
+                return Err(ErroListaDeTipos::TipoDeProcessoAmbiguo);
+            }
+            Ok(TipoPublicado { id, nome })
+        })
+        .collect()
+}
+
 /// Compara o nome apresentado pelo SEI, sem escolher um candidato por
 /// prefixo ou por posição. Entidades HTML são decodificadas pelo leitor
 /// comum antes da comparação.
@@ -80,44 +150,14 @@ pub(crate) fn tipo_na_lista(
     pedido: &str,
 ) -> Result<TipoEscolhido, ErroListaDeTipos> {
     let dom = crate::tela_html::arvore(html);
-    let tabelas = dom.com_id("tblTipoProcedimento").collect::<Vec<_>>();
-    let [tabela] = tabelas.as_slice() else {
-        return Err(ErroListaDeTipos::TabelaDeTiposAusenteOuRepetida);
-    };
-    let tag = *tabela;
-    if tag.nome() != "table" {
-        return Err(ErroListaDeTipos::TabelaDeTiposAusenteOuRepetida);
-    }
+    let pedido = pedido.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut encontrados = Vec::new();
-    for handle in tag.elementos("a") {
-        let classe = handle.atributo("class");
-        if !classe.is_some_and(|s| s.split_whitespace().any(|c| c == "ancoraOpcao")) {
-            continue;
+    for handle in ancoras_do_catalogo(&dom)? {
+        let nome = nome_da_ancora(handle);
+        if nome == pedido {
+            encontrados
+                .push(escolha_da_ancora(handle)?.map(|escolha| TipoEscolhido { nome, escolha }));
         }
-        let nome = handle
-            .texto()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        if nome != pedido.split_whitespace().collect::<Vec<_>>().join(" ") {
-            continue;
-        }
-        let href = handle.atributo("href");
-        let onclick = handle.atributo("onclick");
-        let desabilitada = handle.presente("disabled");
-        let link = href.map(link_do_cadastro).transpose()?.flatten();
-        let escolha = match (link, onclick.and_then(escolher_literal)) {
-            (Some(link), None) => Some(EscolhaDoTipo::Link(link)),
-            (None, Some(id)) if href.is_none_or(|v| v == "#") => {
-                Some(EscolhaDoTipo::Formulario(id))
-            }
-            _ => None,
-        };
-        encontrados.push(
-            escolha
-                .filter(|_| !desabilitada)
-                .map(|escolha| TipoEscolhido { nome, escolha }),
-        );
     }
     match encontrados.as_slice() {
         [Some(escolhido)] => Ok(escolhido.clone()),

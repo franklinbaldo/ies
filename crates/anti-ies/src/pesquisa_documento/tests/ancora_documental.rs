@@ -29,7 +29,13 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
             Estado::DadosInsuficientes,
             Estado::DadosInsuficientes,
         ),
-        ("divergente", 1, 21, Estado::Ok, Estado::DadosInsuficientes),
+        (
+            "divergente",
+            1,
+            21,
+            Estado::DadosInsuficientes,
+            Estado::DadosInsuficientes,
+        ),
     ] {
         for pagina in [
             PaginaObservada {

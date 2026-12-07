@@ -281,6 +281,13 @@ fn arvore_do_processo(
         processo,
         unidade_atual,
     )?);
+    acoes.push_str(&crate::processo_duplicacao::link_da_barra(
+        banco,
+        instalacao,
+        cenario,
+        processo,
+        unidade_atual,
+    )?);
     let pode_atualizar = historico_observado
         && processo
             .aberto_em
