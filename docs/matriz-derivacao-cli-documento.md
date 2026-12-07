@@ -105,3 +105,18 @@ em treinamento segue `NOT_RUN`.
 `ies documento --processo NUP comentar NUMERO --texto TEXTO` abre o formulário da relação documental. A confirmação envia um POST e relê o mesmo documento para conferir o ID do comentário, o texto e os itens anteriores. O replay de Goiás cobre oferta vazia, cadastro, aceite e releitura. O corpo original do POST está ausente. Na bancada, os comentários de outro documento permanecem iguais. Ensaio em treinamento `NOT_RUN`.
 
 [PR #1147](https://github.com/franklinbaldo/ies/pull/1147) · [Replay de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47864812942) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47864831272)
+
+## Enviar documento por e-mail
+
+`ies documento --processo NUP enviar-email DOC` oferece prévia e,
+com `--confirmar`, envia o formulário e relê o histórico do processo.
+O replay do PEN1 distingue a resposta recusada da aceita e identifica
+um novo andamento de correspondência. A bancada registra esse
+andamento em SQLite, com destinatário sintético.
+
+O corpo original do POST, a entrega ao destinatário e o ensaio da CLI
+em treinamento seguem sem verificação.
+[Contrato](../contracts/cli/documento-enviar-email.md) ·
+[PR #1178](https://github.com/franklinbaldo/ies/pull/1178) ·
+[Replay PEN1](https://github.com/franklinbaldo/ies/actions/runs/47890508305) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47890521034)

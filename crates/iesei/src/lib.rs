@@ -26,6 +26,7 @@ pub mod documento_versoes;
 pub mod documentos_simulados;
 pub mod duplicacao_processo;
 pub mod editor_documento;
+pub mod estatisticas_unidade;
 pub mod grupos_bloco;
 pub mod grupos_envio;
 pub mod instalacao;

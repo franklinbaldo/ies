@@ -112,16 +112,55 @@ pub fn acrescentar(
     id: &str,
     linha: Linha,
 ) -> Result<(), ErroAndamentos> {
+    acrescentar_com(banco, instalacao, cenario, id, |_, _| Ok(linha))
+}
+
+/// Registra a correspondência sintética sem guardar endereços ou a mensagem.
+///
+/// # Errors
+/// Propaga falhas SQLite e recusa histórico incompleto.
+pub fn acrescentar_correspondencia(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id: &str,
+) -> Result<(), ErroAndamentos> {
+    acrescentar_com(banco, instalacao, cenario, id, |historico, numero| {
+        if historico.total_declarado != historico.linhas.len() as u64 {
+            return Err(ErroAndamentos::DadoInvalido);
+        }
+        let anterior = historico
+            .linhas
+            .first()
+            .ok_or(ErroAndamentos::DadoInvalido)?;
+        Ok(Linha {
+            ocorrido_em: "09/11/2026 10:01".to_owned(),
+            unidade: anterior.unidade.clone(),
+            usuario: anterior.usuario.clone(),
+            descricao: format!("Envio de correspondência eletrônica {numero} (E-mail)"),
+        })
+    })
+}
+
+fn acrescentar_com(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id: &str,
+    linha: impl FnOnce(&Historico, u64) -> Result<Linha, ErroAndamentos>,
+) -> Result<(), ErroAndamentos> {
     // Serializa escritores antes da leitura, evitando atualizações perdidas.
     let tx = rusqlite::Transaction::new_unchecked(banco, rusqlite::TransactionBehavior::Immediate)?;
     let Some(mut historico) = ler(&tx, instalacao, cenario, id)? else {
         return Err(ErroAndamentos::DadoInvalido);
     };
-    historico.total_declarado = historico
+    let total = historico
         .total_declarado
         .checked_add(1)
         .ok_or(ErroAndamentos::DadoInvalido)?;
-    historico.linhas.insert(0, linha);
+    let nova = linha(&historico, total)?;
+    historico.total_declarado = total;
+    historico.linhas.insert(0, nova);
     guardar_no_banco(&tx, instalacao, cenario, id, &historico)?;
     tx.commit()?;
     Ok(())

@@ -540,3 +540,6 @@ fn cli_previa_movimento_pdf_por_pesquisa_rapida() {
     );
     assert!(!trilha.iter().any(|p| p == "POST documento_mover"));
 }
+
+#[path = "aies_documento_interprocessos_cli/email.rs"]
+mod email;

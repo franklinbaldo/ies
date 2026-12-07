@@ -83,6 +83,15 @@ pub(crate) enum UnidadeAcao {
     Recebidos(ListaDaUnidade),
     /// Lista Gerados da unidade: a página observada, com total e faixa
     Gerados(ListaDaUnidade),
+    /// Consulta os totais de estatísticas da unidade ativa em um período
+    Estatisticas {
+        /// Primeiro dia do período (AAAA-MM-DD)
+        #[arg(long, value_name = "AAAA-MM-DD", value_parser = cli_unidade_aux::data_do_acervo)]
+        de: unidade_retornos::DataCivil,
+        /// Último dia do período (AAAA-MM-DD)
+        #[arg(long, value_name = "AAAA-MM-DD", value_parser = cli_unidade_aux::data_do_acervo)]
+        ate: unidade_retornos::DataCivil,
+    },
     /// Consulta o desempenho dos processos no período.
     Desempenho {
         /// Data inicial

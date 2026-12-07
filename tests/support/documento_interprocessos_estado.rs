@@ -49,6 +49,7 @@ pub(super) enum EstadoExtra {
     PdfNumeroDuplicado,
     PastaPendente,
     Movimento(bool),
+    Email(bool),
 }
 
 fn semear_numero_repetido(banco: &mut Connection, origem: &Instalacao) {
@@ -308,6 +309,22 @@ pub(super) fn estado(com_segundo: bool, modo: EstadoExtra) -> (Connection, Insta
         | EstadoExtra::CanceladoAntesDaLista
         | EstadoExtra::NumeroIgualEmOutroProcesso => {}
         EstadoExtra::Movimento(_) => semear_movimento(&banco, &origem),
+        EstadoExtra::Email(_) => iesei::andamentos::guardar(
+            &banco,
+            &origem,
+            CENARIO,
+            "7",
+            &iesei::andamentos::Historico {
+                total_declarado: 1,
+                linhas: vec![iesei::andamentos::Linha {
+                    ocorrido_em: "09/11/2026 10:00".into(),
+                    unidade: "TESTE".into(),
+                    usuario: "TESTE".into(),
+                    descricao: "Histórico inicial".into(),
+                }],
+            },
+        )
+        .unwrap(),
         EstadoExtra::SemSrc => semear_documento_sem_src(&banco, &origem),
         EstadoExtra::Cancelado => {
             assert_eq!(

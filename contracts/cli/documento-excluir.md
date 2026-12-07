@@ -18,5 +18,7 @@ registra uma ação HTTP `documento_excluir`. O oráculo Todos
 [`ciclo.py`](https://github.com/franklinbaldo/todos/blob/caabe699bcf13b61b12dc5863638c8d90c0155c1/src/todos/ciclo.py)
 deriva a URL da função da tela do nó e relê a árvore. A próxima
 fatia deve conferir ambos os IDs, executar um GET mutador único e
-comprovar a ausência do documento na árvore fresca, sem retry automático.
-Replay original e treinamento NOT_RUN.
+comprovar a ausência do documento na árvore fresca, sem repetir o envio.
+O replay original da UnB conferiu a oferta no documento.
+Ensaio da CLI em treinamento `NOT_RUN`.
+[Replay da UnB](https://github.com/franklinbaldo/ies/actions/runs/47890661123)

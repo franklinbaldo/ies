@@ -37,3 +37,19 @@ treinamento `NOT_RUN`.
 [PR #1162](https://github.com/franklinbaldo/ies/pull/1162) ·
 [Replay](https://github.com/franklinbaldo/ies/actions/runs/47887045855) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47887058106)
+
+## Consultar estatísticas agregadas da unidade
+
+`ies unidade estatisticas --de DATA --ate DATA` deriva o POST do
+formulário e confere o período devolvido. A resposta traz os totais
+publicados pelo SEI e preserva como ausentes os indicadores que a
+instalação omite. A bancada confirma a leitura dos agregados em
+SQLite por unidade e período.
+
+O replay de Goiás, UnB e UFRJ cobriu Controle, formulário e relatório.
+O acervo preservou as respostas. O corpo original do POST e o ensaio
+da CLI em treinamento seguem sem verificação.
+[Contrato](../contracts/cli/unidade-estatisticas.md) ·
+[PR #1181](https://github.com/franklinbaldo/ies/pull/1181) ·
+[Replay](https://github.com/franklinbaldo/ies/actions/runs/47890212538) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47890219074)
