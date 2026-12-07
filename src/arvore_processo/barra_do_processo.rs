@@ -173,6 +173,38 @@ pub(crate) fn ler_link_dos_comentarios(
         })
 }
 
+/// Link de leitura publicado no nó do próprio processo.
+pub(crate) fn link_dos_pontos_de_controle(
+    instalacao: &Instalacao,
+    html: &str,
+    id: &str,
+) -> Result<String, crate::processo_pontos_de_controle::Erro> {
+    use crate::processo_pontos_de_controle::Erro;
+
+    let acao = AcaoDoSei::AndamentoSituacaoGerenciar;
+    let hrefs = hrefs_da_barra(html)?;
+    let mut candidatos = hrefs.iter().filter(|href| menciona_acao(href, acao));
+    let href = candidatos
+        .next()
+        .ok_or(Erro::PontosDeControleNaoOferecidos)?;
+    if candidatos.next().is_some() {
+        return Err(Erro::LinkDePontosDeControleAmbiguo);
+    }
+    let destino = conferir_endereco_relativo(instalacao, href, acao, id)?;
+    let consulta = href
+        .split_once('?')
+        .and_then(|(_, c)| crate::consulta_do_controlador::ConsultaDoControlador::ler(c).ok())
+        .ok_or(Erro::ContextoDoLinkDePontosDeControleInvalido)?;
+    if !consulta.sem_chaves_repetidas()
+        || consulta.acao_de_origem() != Ok("procedimento_visualizar")
+        || consulta.unico("acao_retorno") != Ok("arvore_visualizar")
+        || consulta.unico("arvore") != Ok("1")
+    {
+        return Err(Erro::ContextoDoLinkDePontosDeControleInvalido);
+    }
+    Ok(destino)
+}
+
 /// A barra do nó `PROCESSO` (`Nos[0].acoes`) como o leitor a encontrou.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]

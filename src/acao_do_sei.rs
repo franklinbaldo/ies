@@ -48,6 +48,7 @@ acoes_do_sei! {
         AcompanhamentoListar => "acompanhamento_listar",
         AndamentoMarcadorCadastrar => "andamento_marcador_cadastrar",
         AndamentoMarcadorGerenciar => "andamento_marcador_gerenciar",
+        AndamentoSituacaoGerenciar => "andamento_situacao_gerenciar",
         AndamentoMarcadorRemover => "andamento_marcador_remover",
         AnotacaoRegistrar => "anotacao_registrar",
         ArvoreVisualizar => "arvore_visualizar",

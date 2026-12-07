@@ -123,6 +123,7 @@ mod processo_marcar;
 mod processo_marcar_cli;
 mod processo_obter;
 mod processo_obter_cli;
+mod processo_pontos_de_controle;
 mod processo_prazo;
 mod processo_prazo_cli;
 mod processo_reabrir;
@@ -326,6 +327,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
     processo_criar_cli::tentar_criar(cli)
         .or_else(|| propriedades_processo::tentar_alterar(cli))
         .or_else(|| processo_comentarios_cli::tentar_ler(cli))
+        .or_else(|| processo_pontos_de_controle::tentar_ler(cli))
         .or_else(|| processo_comentar_cli::tentar_comentar(cli))
         .or_else(|| processo_anotar_cli::tentar_anotar(cli))
         .or_else(|| processo_andamento_registrar_cli::tentar_registrar(cli))
