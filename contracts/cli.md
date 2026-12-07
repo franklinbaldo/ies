@@ -77,6 +77,7 @@ legado do Todos faz parte do contrato público por pressuposição.
   a sessão fica na D, sem restaurar; decisões do proprietário, 02/11/2026)
 - `ies unidade recebidos [--pagina N]` e `ies unidade gerados [--pagina N]`
   (uma lista; decisão do proprietário, 02/11/2026)
+- [`ies unidade estatisticas --de AAAA-MM-DD --ate AAAA-MM-DD`](cli/unidade-estatisticas.md) consulta os totais publicados da unidade ativa.
 - `ies unidade acervo --em AAAA-MM-DD [--saida ARQUIVO]` (acervo histórico
   da unidade ativa; `--unidade` confere a identidade). Sem `--saida`, o JSON
   contém unidade, data civil `DD/MM/AAAA`, origem, total_declarado,

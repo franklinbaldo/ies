@@ -45,7 +45,10 @@ fn formulario_do_acervo(
     instalacao: &crate::instalacao::Instalacao,
     tela: &crate::formulario_web::TelaServida<'_>,
     unidade: &str,
-    data: crate::unidade_retornos::DataCivil,
+    (de, ate): (
+        crate::unidade_retornos::DataCivil,
+        crate::unidade_retornos::DataCivil,
+    ),
 ) -> Result<crate::formulario_web::SubmissaoDerivada, crate::formulario_web::ErroSubmissaoFormulario>
 {
     use crate::acao_do_sei::AcaoDoSei;
@@ -66,7 +69,6 @@ fn formulario_do_acervo(
             evidencia: "Todos estatisticas.py: consulta historica, sem escrita observada",
         },
     };
-    let data = data.to_string();
     derivar_submissao(
         &CONSULTAR,
         instalacao,
@@ -74,8 +76,8 @@ fn formulario_do_acervo(
         Some(unidade),
         &[
             ("selOrgao", ""),
-            ("txtPeriodoDe", &data),
-            ("txtPeriodoA", &data),
+            ("txtPeriodoDe", &de.to_string()),
+            ("txtPeriodoA", &ate.to_string()),
         ],
     )
 }
@@ -93,7 +95,8 @@ fn formulario_sintetico_envia_orgao_vazio_e_um_dia() {
          <input type='submit' name='sbmPesquisar' value='Pesquisar'></form>"
     ));
     let data = crate::cli_unidade_aux::data_do_acervo("2024-02-29").unwrap();
-    let post = formulario_do_acervo(&instalacao(), &tela_iso(&url, &html), "U", data).unwrap();
+    let post =
+        formulario_do_acervo(&instalacao(), &tela_iso(&url, &html), "U", (data, data)).unwrap();
     assert_eq!(
         post.nomes_dos_campos(),
         ["selOrgao", "txtPeriodoDe", "txtPeriodoA", "sbmPesquisar"]
@@ -103,9 +106,12 @@ fn formulario_sintetico_envia_orgao_vazio_e_um_dia() {
         "selOrgao=&txtPeriodoDe=29%2F02%2F2024&txtPeriodoA=29%2F02%2F2024&sbmPesquisar=Pesquisar"
     );
     let ausente = HtmlServido::de_teste(&html.as_str().replace("txtPeriodoA", "outro"));
-    assert!(formulario_do_acervo(&instalacao(), &tela_iso(&url, &ausente), "U", data).is_err());
+    assert!(
+        formulario_do_acervo(&instalacao(), &tela_iso(&url, &ausente), "U", (data, data)).is_err()
+    );
     assert_eq!(
-        formulario_do_acervo(&instalacao(), &tela_iso(&url, &html), "OUTRA", data).unwrap_err(),
+        formulario_do_acervo(&instalacao(), &tela_iso(&url, &html), "OUTRA", (data, data))
+            .unwrap_err(),
         crate::formulario_web::ErroSubmissaoFormulario::UnidadeDaTelaDiferenteDaSolicitada
     );
 }
@@ -132,7 +138,7 @@ fn data_iso_reusa_calendario_civil() {
 }
 
 mod web;
-pub(crate) use web::listar;
+pub(crate) use web::{consultar_via, listar};
 
 fn publicar(
     unidade: &str,
@@ -476,7 +482,7 @@ fn acervo_detalhe_original() {
                             &instalacao_gravada,
                             &servida,
                             unidade.as_deref().expect("unidade do Controle anterior"),
-                            data,
+                            (data, data),
                         )
                         .expect("derivacao do formulario original");
                         conferir_campos(&post);

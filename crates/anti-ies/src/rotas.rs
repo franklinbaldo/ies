@@ -294,6 +294,9 @@ pub(crate) fn responder(
                 cenario,
             )
         }
+        Some("gerar_estatisticas_unidade") if eh_controlador_sei(alvo) => {
+            crate::estatisticas_unidade::responder(metodo, corpo, banco, instalacao, cenario)
+        }
         Some("documento_alterar") if eh_controlador_sei(alvo) => {
             crate::documento_alterar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
