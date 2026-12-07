@@ -1,7 +1,10 @@
 ---
-type: CliContract
-title: ies documento mover
-description: Prévia e movimentação de documento entre processos com releitura bilateral
+type: CommandContract
+title: Movimentar documento entre processos com releitura bilateral
+operation: documento.mover
+command: ies documento mover DOC --para NUP --motivo TEXTO [--confirmar]
+effect: write-document-movement
+implementation: partial
 ---
 # documento mover
 
