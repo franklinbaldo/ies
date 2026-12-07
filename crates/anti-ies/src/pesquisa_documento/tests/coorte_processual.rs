@@ -332,6 +332,31 @@ fn nomes_codificados_na_pesquisa_processual_preservam_a_coorte() {
     for (radio, data, extra, esperado) in [
         ("rdoPesquisarEm=P", "txtDataInicio", "", Estado::Ok),
         ("%72doPesquisarEm=P", "%74xtDataInicio", "", Estado::Ok),
+        ("%72doPesquisarEm=%50", "%74xtDataInicio", "", Estado::Ok),
+        (
+            "rdoPesquisarEm=P",
+            "txtDataInicio",
+            "&selData=%49&chkSinRemetente=%53&chkSinDestinatario=%53",
+            Estado::Ok,
+        ),
+        (
+            "rdoPesquisarEm=%50",
+            "txtDataInicio",
+            "&selData=%47",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "rdoPesquisarEm=P",
+            "txtDataInicio",
+            "&selData=%49&selData=I",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "rdoPesquisarEm=P",
+            "txtDataInicio",
+            "&chkSinRemetente=%2553",
+            Estado::DadosInsuficientes,
+        ),
         (
             "rdoPesquisarEm=P",
             "txtDataInicio",
@@ -386,4 +411,15 @@ fn nomes_codificados_na_pesquisa_processual_preservam_a_coorte() {
             "{corpo}"
         );
     }
+}
+
+#[test]
+fn valores_enumerados_nao_recodificam_texto_ou_identidade() {
+    let corpo = "%72doPesquisarEm=%44&selData=%47&chkSinRemetente=%53&txtDescricaoPesquisa=A%26B&hdnIdContato=%30%30%37&txtObservacaoPesquisa=%2553&selOrgaoPesquisa%5B%5D=0";
+    assert_eq!(
+        avancada::normalizar_nomes_pesquisa(corpo).as_deref(),
+        Some(
+            "rdoPesquisarEm=D&selData=G&chkSinRemetente=S&txtDescricaoPesquisa=A%26B&hdnIdContato=%30%30%37&txtObservacaoPesquisa=%2553&selOrgaoPesquisa%5B%5D=0"
+        )
+    );
 }

@@ -206,7 +206,7 @@ pub(super) fn pares_do_formulario(corpo: &str) -> impl Iterator<Item = (&str, &s
 }
 
 /// Os leitores básicos procuram nomes literais; os avançados os decodificam.
-/// Para P e D, use a mesma identidade de campo desde o despacho, sem alterar valores.
+/// Para P e D, use a mesma identidade de campo e dos controles enumerados desde o despacho.
 pub(super) fn normalizar_nomes_pesquisa(corpo: &str) -> Option<String> {
     use crate::processo_envio::decodificar_formulario;
 
@@ -230,7 +230,19 @@ pub(super) fn normalizar_nomes_pesquisa(corpo: &str) -> Option<String> {
                 });
                 let nome = decodificado.as_deref().unwrap_or(nome);
                 match valor {
-                    Some(valor) => format!("{nome}={valor}"),
+                    Some(valor) => {
+                        // Só os valores enumerados usados pelo despacho podem
+                        // ser reinseridos literalmente. Texto e IDs continuam brutos.
+                        let controle = match (nome, decodificar_formulario(valor).as_deref()) {
+                            ("rdoPesquisarEm", Some("P")) => "P",
+                            ("rdoPesquisarEm", Some("D")) => "D",
+                            ("selData", Some("I")) => "I",
+                            ("selData", Some("G")) => "G",
+                            ("chkSinRemetente" | "chkSinDestinatario", Some("S")) => "S",
+                            _ => valor,
+                        };
+                        format!("{nome}={controle}")
+                    }
                     None => nome.to_owned(),
                 }
             })
