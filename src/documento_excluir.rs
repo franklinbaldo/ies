@@ -136,11 +136,9 @@ mod acervo {
             {
                 return false;
             }
-            let html = HtmlServido::do_corpo(
-                &gravacao::corpo(r.interacao),
-                &gravacao::mime(r.interacao),
-            )
-            .unwrap();
+            let html =
+                HtmlServido::do_corpo(&gravacao::corpo(r.interacao), &gravacao::mime(r.interacao))
+                    .unwrap();
             oferta(html.as_str(), documento).unwrap()
         }));
     }
