@@ -300,6 +300,9 @@ pub(crate) fn responder(
         Some("documento_alterar") if eh_controlador_sei(alvo) => {
             crate::documento_alterar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some("documento_gerar_multiplo") if eh_controlador_sei(alvo) => {
+            crate::documento_incluir::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some("documento_gerar") if eh_controlador_sei(alvo) => {
             documentos::atender(metodo, alvo, corpo, banco, instalacao, cenario)
         }

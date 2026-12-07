@@ -59,7 +59,7 @@ fn oferta(dom: &crate::tela_html::Documento) -> Result<String> {
                 return None;
             }
             let onclick = n.atributo("onclick")?.trim().trim_end_matches(';');
-            let args = onclick.strip_prefix("acaoControleProcessos('")?;
+            let args = onclick.strip_prefix("return acaoControleProcessos('")?;
             let (href, fim) = args.split_once('\'')?;
             (fim == ", true, true)" && menciona_acao(href, SELECIONAR.acao)).then_some(href)
         });

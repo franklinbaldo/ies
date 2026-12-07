@@ -79,10 +79,20 @@ pub fn guardar(
     cenario: &str,
     documento: &DocumentoSimulado,
 ) -> Result<(), ErroDocumentoVersoes> {
+    let tx = banco.transaction()?;
+    guardar_no_banco(&tx, cenario, documento)?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub(crate) fn guardar_no_banco(
+    banco: &Connection,
+    cenario: &str,
+    documento: &DocumentoSimulado,
+) -> Result<(), ErroDocumentoVersoes> {
     let vistas = validar(cenario, documento)?;
     let origem = documento.instalacao.url_base();
-    let tx = banco.transaction()?;
-    tx.execute(
+    banco.execute(
         "INSERT INTO documento_simulado
          (origem, cenario, id_documento, id_procedimento, numero_processo, numero, tipo)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -103,7 +113,7 @@ pub fn guardar(
     // Preserve a identidade das revisões literalmente iguais: a futura
     // estrutura de seções pertence à revisão, não ao ato de importar.
     let existentes = {
-        let mut consulta = tx.prepare(
+        let mut consulta = banco.prepare(
             "SELECT versao FROM documento_revisao
              WHERE origem=?1 AND cenario=?2 AND id_documento=?3",
         )?;
@@ -114,7 +124,7 @@ pub fn guardar(
     };
     for versao in existentes {
         if !vistas.contains(&versao) {
-            tx.execute(
+            banco.execute(
                 "DELETE FROM documento_revisao
                  WHERE origem=?1 AND cenario=?2 AND id_documento=?3 AND versao=?4",
                 params![origem, cenario, documento.id_documento, versao],
@@ -122,7 +132,7 @@ pub fn guardar(
         }
     }
     for r in &documento.revisoes {
-        tx.execute(
+        banco.execute(
             "DELETE FROM documento_revisao
              WHERE origem=?1 AND cenario=?2 AND id_documento=?3 AND versao=?4
                AND (usuario<>?5 OR unidade<>?6 OR modificacao<>?7 OR html_corpo<>?8)",
@@ -137,7 +147,7 @@ pub fn guardar(
                 r.html_corpo
             ],
         )?;
-        tx.execute(
+        banco.execute(
             "INSERT INTO documento_revisao
              (origem, cenario, id_documento, versao, usuario, unidade, modificacao, html_corpo)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
@@ -154,7 +164,6 @@ pub fn guardar(
             ],
         )?;
     }
-    tx.commit()?;
     Ok(())
 }
 
