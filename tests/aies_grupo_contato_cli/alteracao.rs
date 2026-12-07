@@ -86,9 +86,11 @@ fn altera_membro_e_descricao_preservando_grupos_vizinhos_e_id_lexical() {
 
 #[test]
 fn cria_altera_consulta_exclui_e_recria_grupo_sem_semear_id() {
-    let cadastro = LISTA
+    let previa_cadastro = LISTA
         .into_iter()
-        .chain([("GET", CADASTRAR), ("POST", AUTOCOMPLETAR)])
+        .chain([("GET", CADASTRAR), ("POST", AUTOCOMPLETAR)]);
+    let cadastro = previa_cadastro
+        .clone()
         .chain([("POST", CADASTRAR)])
         .chain(LISTA)
         .chain([("GET", CONSULTAR)]);
@@ -97,8 +99,8 @@ fn cria_altera_consulta_exclui_e_recria_grupo_sem_semear_id() {
         ("GET", ALTERAR),
         ("POST", AUTOCOMPLETAR),
     ]);
-    let roteiro = cadastro
-        .clone()
+    let roteiro = previa_cadastro
+        .chain(cadastro.clone())
         .chain(previa.clone())
         .chain(previa)
         .chain([("POST", ALTERAR)])
@@ -107,7 +109,9 @@ fn cria_altera_consulta_exclui_e_recria_grupo_sem_semear_id() {
         .chain(LISTA)
         .chain([("GET", CONSULTAR)])
         .chain(LISTA)
+        .chain(LISTA)
         .chain([("POST", EXCLUIR)])
+        .chain(LISTA)
         .chain(LISTA)
         .chain(cadastro)
         .collect();
@@ -149,7 +153,7 @@ fn cria_altera_consulta_exclui_e_recria_grupo_sem_semear_id() {
             );
         },
         |executar| {
-            let criar = [
+            let previa_criar = [
                 "grupo-contato",
                 "criar",
                 "--nome",
@@ -158,8 +162,17 @@ fn cria_altera_consulta_exclui_e_recria_grupo_sem_semear_id() {
                 "Inicial",
                 "--contato",
                 "Entidade distinta",
-                "--confirmar",
             ];
+            assert_eq!(
+                executar(&previa_criar, true),
+                json!({
+                    "unidade": UNIDADE, "id_grupo": null, "nome": "Grupo composto",
+                    "descricao": "Inicial", "contato": {"id":"020","nome":"Entidade distinta"},
+                    "confirmado": false, "requisicoes": 4
+                })
+            );
+            let mut criar = previa_criar.to_vec();
+            criar.push("--confirmar");
             let primeiro = executar(&criar, true);
             let id = primeiro["id_grupo"].as_str().unwrap();
             assert_eq!(id, "1");
@@ -193,8 +206,26 @@ fn cria_altera_consulta_exclui_e_recria_grupo_sem_semear_id() {
                 })
             );
             assert_eq!(
-                executar(&["grupo-contato", "excluir", id, "--confirmar"], true)["confirmado"],
-                true
+                executar(&["grupo-contato", "excluir", id], true),
+                json!({
+                    "unidade": UNIDADE, "id_grupo": id, "nome": "Grupo composto",
+                    "confirmado": false, "requisicoes": 2
+                })
+            );
+            assert_eq!(
+                executar(&["grupo-contato", "excluir", id, "--confirmar"], true),
+                json!({
+                    "unidade": UNIDADE, "id_grupo": id, "nome": "Grupo composto",
+                    "confirmado": true, "requisicoes": 5
+                })
+            );
+            assert_eq!(
+                executar(&["unidade", "listar-grupos-contatos"], true),
+                json!({
+                    "unidade": UNIDADE, "origem": "web", "total_declarado": 0,
+                    "total_observado": 0, "faixa_observada": null, "grupos": [],
+                    "requisicoes": 2
+                })
             );
             let segundo = executar(&criar, true);
             assert_eq!(segundo["id_grupo"], "2");
