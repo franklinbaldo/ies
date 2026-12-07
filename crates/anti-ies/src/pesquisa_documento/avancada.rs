@@ -205,6 +205,41 @@ pub(super) fn pares_do_formulario(corpo: &str) -> impl Iterator<Item = (&str, &s
     corpo.split('&').filter_map(|par| par.split_once('='))
 }
 
+/// Os leitores básicos procuram nomes literais; os avançados os decodificam.
+/// Para P, use a mesma identidade de campo desde o despacho, sem alterar valores.
+pub(super) fn normalizar_nomes_processuais(corpo: &str) -> Option<String> {
+    use crate::processo_envio::decodificar_formulario;
+
+    if !pares_do_formulario(corpo).any(|(nome, valor)| {
+        decodificar_formulario(nome).as_deref() == Some("rdoPesquisarEm")
+            && decodificar_formulario(valor).as_deref() == Some("P")
+    }) {
+        return None;
+    }
+    Some(
+        corpo
+            .split('&')
+            .map(|par| {
+                let (nome, valor) = par
+                    .split_once('=')
+                    .map_or((par, None), |(nome, valor)| (nome, Some(valor)));
+                // Só nomes simples podem ser reinseridos sem nova codificação.
+                // A lista de órgãos já tem leitor próprio de nomes codificados.
+                let decodificado = decodificar_formulario(nome).filter(|nome| {
+                    !nome.is_empty()
+                        && nome.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                });
+                let nome = decodificado.as_deref().unwrap_or(nome);
+                match valor {
+                    Some(valor) => format!("{nome}={valor}"),
+                    None => nome.to_owned(),
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("&"),
+    )
+}
+
 pub(super) fn excede_coorte_basica(corpo: &str, modo: Option<&str>) -> bool {
     let sem_contato = ["hdnIdContato", "txtContato"]
         .iter()
