@@ -58,6 +58,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies processo pontos-de-controle NUP` ([consulta de pontos de controle](cli/processo-pontos-de-controle.md))
 - `ies processo ponto-de-controle NUP --ponto ID_OU_ROTULO` ([alteração de ponto de controle](cli/processo-ponto-de-controle.md))
 - `ies processo acessos-externos NUP` ([consulta de acesso externo](cli/processo-acessos-externos.md))
+- `ies processo liberar-acesso-externo NUP` ([liberação de acesso externo](cli/processo-liberar-acesso-externo.md))
 - `ies processo cancelar-acesso-externo` ([cancelamento](cli/processo-cancelar-acesso-externo.md))
 - [Comandos de blocos](cli/blocos.md)
 - [Alterar a descrição cadastrada de um documento](cli/documento-alterar.md)
