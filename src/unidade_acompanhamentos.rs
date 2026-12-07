@@ -1,10 +1,12 @@
 //! Página de Acompanhamento Especial publicada para a unidade ativa.
 use crate::acao_do_sei::AcaoDoSei;
+use crate::instalacao::Instalacao;
 use crate::legenda::{Faixa, Legenda, ler_legenda};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::envio_post::ler_tela_via;
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
+use crate::visao_do_controle::TelaAtual;
 use anyhow::{Context, ensure};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -169,13 +171,13 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Item>)> {
     Ok((legenda, itens))
 }
 
-fn ler_via<R: Read>(
+fn abrir_lista<R: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
-) -> anyhow::Result<Lista> {
+) -> anyhow::Result<(Instalacao, Lista, TelaAtual)> {
     let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
     let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
     ensure!(
@@ -188,30 +190,40 @@ fn ler_via<R: Read>(
         origem,
         AcaoDoSei::AcompanhamentoListar,
     )?;
-    let html = transporte::decodificar_resposta(get(&url, cookie.valor()?)?)?;
+    let resposta = get(&url, cookie.valor()?)?;
+    let mime = resposta.mime.clone();
+    let html = transporte::decodificar_resposta(resposta)?;
     ensure!(
         crate::controle_contexto::unidade_publicada_compativel(&arvore(&html), &unidade)?,
         "Unidade inesperada na lista de acompanhamentos"
     );
     let (legenda, itens) = ler_pagina(&html)?;
-    Ok(Lista {
+    let lista = Lista {
         unidade,
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
         itens,
-    })
+    };
+    Ok((controle.instalacao, lista, TelaAtual { url, html, mime }))
 }
 
 pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let lista = ler_via(
+    let (instalacao, lista, tela) = abrir_lista(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
         transporte::get_https,
+    )?;
+    let lista = paginacao::ler_todas(
+        &instalacao,
+        sessao.cookie(),
+        lista,
+        tela,
+        transporte::envio_post::enviar_post,
     )?;
     if json {
         println!("{}", serde_json::to_string(&lista)?);
@@ -231,6 +243,9 @@ pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> 
     }
     Ok(())
 }
+
+#[path = "unidade_acompanhamentos/paginacao.rs"]
+mod paginacao;
 
 #[cfg(test)]
 #[path = "unidade_acompanhamentos/acervo.rs"]

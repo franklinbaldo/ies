@@ -55,7 +55,7 @@ fn replay_original_unidade_acompanhamentos() {
             ("acompanhamento_listar", &respostas[passo]),
         ]
         .into_iter();
-        let lista = ler_via(
+        let (_, lista, _) = abrir_lista(
             url_controle,
             &instalacao.url_base(),
             &CookieDaSessao::sintetico("PHPSESSID=ficticio"),
@@ -99,6 +99,101 @@ fn replay_original_unidade_acompanhamentos() {
                 .itens
                 .iter()
                 .all(|item| !item.usuario.is_empty() && !item.data.is_empty())
+        );
+    }
+}
+
+#[test]
+#[ignore = "exige os ZIPs públicos GO e UnB conferidos em IES_ACERVO_CACHE"]
+fn replay_original_unidade_acompanhamentos_paginados() {
+    let cache = PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("cache do acervo"));
+    for (sigla, revisao, primeiro, ultimo, total) in [
+        ("go", "2ea07a6d26ed", 147, 164, 850),
+        ("unb", "c15f49b7d3c8", 10, 12, 73),
+    ] {
+        let card = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "cassettes/{sigla}/unidade-listagens-{sigla}--{revisao}.md"
+        ));
+        let zip = ZipDoAcervo::ler(&cache.join(archive_filename(&card).unwrap())).unwrap();
+        let original = conferir_cassette_ate(&card, &zip, 120_000_000).unwrap();
+        let instalacao = gravacao::instalacao(&original.json).unwrap();
+        let passos = gravacao::respostas(&original.json);
+        let url = |r: &gravacao::Resposta<'_>| {
+            r.interacao["response"]["url"].as_str().unwrap().to_owned()
+        };
+        let resposta = |r: &gravacao::Resposta<'_>| RespostaWeb {
+            status_code: i32::try_from(r.status).unwrap(),
+            mime: gravacao::mime(r.interacao),
+            content_length: None,
+            localizacao: None,
+            corpo: Cursor::new(gravacao::corpo(r.interacao)),
+        };
+        let mut gets = [0, primeiro].into_iter();
+        let cookie = CookieDaSessao::sintetico("PHPSESSID=ficticio");
+        let (_, lista, tela) = abrir_lista(
+            &url(&passos[0]),
+            &instalacao.url_base(),
+            &cookie,
+            None,
+            |alvo, _| {
+                let passo = &passos[gets.next().expect("dois GETs")];
+                assert_eq!(passo.metodo, "GET");
+                assert!(
+                    alvo == url(passo),
+                    "{sigla}: destino do GET difere da gravação"
+                );
+                Ok(resposta(passo))
+            },
+        )
+        .unwrap_or_else(|erro| panic!("{sigla}: {erro:#}"));
+        assert!(gets.next().is_none());
+        let mut posts = (primeiro + 1..=ultimo).into_iter();
+        let lista = paginacao::ler_todas(&instalacao, &cookie, lista, tela, |post, _| {
+            let i = posts.next().expect("POST publicado no roteiro");
+            let passo = &passos[i];
+            assert_eq!(
+                (passo.metodo, passo.operacao, passo.status),
+                ("POST", "acompanhamento_listar", 200)
+            );
+            assert!(
+                post.url() == url(passo),
+                "{sigla}: action diferente do POST gravado no passo {i}"
+            );
+            let indice = if i == ultimo { 0 } else { i - primeiro };
+            let corpo = std::str::from_utf8(post.corpo()).unwrap();
+            assert!(
+                corpo
+                    .split('&')
+                    .any(|parte| parte == format!("hdnInfraPaginaAtual={indice}"))
+            );
+            assert!(
+                corpo
+                    .split('&')
+                    .any(|parte| parte == "selGrupoAcompanhamento=")
+            );
+            assert!(
+                corpo
+                    .split('&')
+                    .any(|parte| parte == "txtPalavrasPesquisaAcompanhamento=")
+            );
+            Ok(crate::formulario_web::RespostaDoPost {
+                resposta: resposta(passo),
+                localizacao: None,
+            })
+        })
+        .unwrap_or_else(|erro| panic!("{sigla}: {erro:#}"));
+        assert!(posts.next().is_none());
+        assert_eq!(
+            (lista.total_declarado, lista.itens.len()),
+            (total, total),
+            "{sigla}"
+        );
+        assert_eq!(
+            lista.faixa_observada,
+            Some(Faixa {
+                inicio: 1,
+                fim: total
+            })
         );
     }
 }
