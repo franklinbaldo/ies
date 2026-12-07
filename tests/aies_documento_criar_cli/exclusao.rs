@@ -140,3 +140,51 @@ fn cli_nao_exclui_documento_cancelado_e_preserva_a_arvore() {
         [1, 2]
     );
 }
+
+#[test]
+fn cli_nao_oferece_exclusao_de_documento_com_ciencia_registrada() {
+    let pasta = Pasta::nova();
+    let criar = criar(true);
+    let ciente = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "ciente",
+        "1000002",
+        "--confirmar",
+    ];
+    let excluir = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "excluir",
+        "1000002",
+        "--confirmar",
+    ];
+    let (saidas, trilha, documentos) =
+        executar_em_com_estado(&pasta, &[&criar, &ciente, &excluir], false, false);
+    for saida in &saidas[..2] {
+        assert!(
+            saida.status.success(),
+            "{}; trilha={trilha:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+    }
+    assert_eq!(json(&saidas[1])["verificado"], true);
+    assert!(!saidas[2].status.success());
+    assert!(saidas[2].stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&saidas[2].stderr).contains("ExclusaoDeDocumentoNaoOferecida")
+    );
+    assert!(
+        !trilha
+            .iter()
+            .any(|pedido| pedido.starts_with("GET documento_excluir:"))
+    );
+    assert_eq!(
+        documentos.iter().map(|doc| doc.id).collect::<Vec<_>>(),
+        [1, 2]
+    );
+}
