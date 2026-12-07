@@ -116,8 +116,12 @@ fn conferir(vizinho: bool, falha_releitura: bool) {
         .chain([("POST", EXCLUIR)])
         .chain(LISTA)
         .chain(
-            (vizinho && !falha_releitura)
-                .then_some([("GET", CONTROLE), ("GET", LISTAR), ("GET", CONSULTAR)])
+            (!falha_releitura)
+                .then_some(
+                    LISTA
+                        .into_iter()
+                        .chain(vizinho.then_some(("GET", CONSULTAR))),
+                )
                 .into_iter()
                 .flatten(),
         )
@@ -171,6 +175,20 @@ fn conferir(vizinho: bool, falha_releitura: bool) {
                 assert_eq!(
                     detalhe["contatos"],
                     json!([{"id":"09","nome":"Contato fictício"}])
+                );
+            } else if !falha_releitura {
+                let lista = executar(&["unidade", "listar-grupos-contatos"], true);
+                assert_eq!(
+                    lista,
+                    json!({
+                        "unidade": UNIDADE,
+                        "origem": "web",
+                        "total_declarado": 0,
+                        "total_observado": 0,
+                        "faixa_observada": null,
+                        "grupos": [],
+                        "requisicoes": 2
+                    })
                 );
             }
         },

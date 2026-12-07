@@ -1,5 +1,5 @@
 //! Replay exclusivo das leituras comprovadas pelo menu do Controle.
-use super::{ACAO, ErroLista, exclusao, web};
+use super::{ACAO, exclusao, web};
 use crate::cassette::acervo::gravacao;
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate};
 use crate::tela_html::HtmlServido;
@@ -10,7 +10,7 @@ struct Caso {
     card: &'static str,
     tabelas: usize,
     linhas: usize,
-    sem_tabela: usize,
+    vazias: usize,
 }
 
 const CASOS: [Caso; 7] = [
@@ -19,49 +19,49 @@ const CASOS: [Caso; 7] = [
         card: "grupo-contato-ciclo-unb--8b63c99ba09a",
         tabelas: 13,
         linhas: 87,
-        sem_tabela: 0,
+        vazias: 0,
     },
     Caso {
         instalacao: "pen1",
         card: "grupo-contato-ciclo-pen1--bedf3697cd6e",
         tabelas: 13,
         linhas: 22,
-        sem_tabela: 0,
+        vazias: 0,
     },
     Caso {
         instalacao: "pen1",
         card: "grupo-contato-obter-pen1--4ed412e59d10",
         tabelas: 3,
         linhas: 3,
-        sem_tabela: 0,
+        vazias: 0,
     },
     Caso {
         instalacao: "pen2",
         card: "grupo-contato-ciclo-pen2--41a81f6551bb",
         tabelas: 9,
         linhas: 9,
-        sem_tabela: 4,
+        vazias: 4,
     },
     Caso {
         instalacao: "pen3",
         card: "grupo-contato-ciclo-pen3--ef478028ecd9",
         tabelas: 9,
         linhas: 9,
-        sem_tabela: 4,
+        vazias: 4,
     },
     Caso {
         instalacao: "pen4",
         card: "grupo-contato-ciclo-pen4--c678fbf5b6dc",
         tabelas: 9,
         linhas: 9,
-        sem_tabela: 4,
+        vazias: 4,
     },
     Caso {
         instalacao: "ufrj",
         card: "grupo-contato-ciclo-ufrj--26ab74662672",
         tabelas: 9,
         linhas: 9,
-        sem_tabela: 4,
+        vazias: 4,
     },
 ];
 
@@ -105,35 +105,25 @@ fn replay_grupo_contato_excluir_original() {
         assert_eq!(lista.grupos.len(), total);
         let ler = |passo: &gravacao::Resposta<'_>| {
             assert!(get_da_operacao(passo, ACAO.como_na_url()));
-            exclusao::ler_catalogo(
-                &instalacao,
-                url(passo),
-                &html(passo),
-                &unidade,
-                &contexto,
-                total == 1,
-            )
-            .expect("catálogo completo ou forma vazia após o último grupo")
+            super::ler(&instalacao, &html(passo), &unidade, &contexto)
+                .expect("catálogo completo ou forma vazia após o último grupo")
         };
         let lida = ler(releitura);
         let excluido = lista
             .grupos
             .iter()
-            .find(|g| !lida.iter().any(|d| d.id == g.id))
+            .find(|g| !lida.grupos.iter().any(|d| d.id == g.id))
             .expect("ausência observada na leitura independente");
         assert_eq!(
             gravacao::parametro(apos_302.interacao, "acao_origem"),
             ["grupo_contato_excluir"]
         );
-        exclusao::conferir_exclusao(&lista.grupos, &ler(apos_302), &excluido.id)
+        exclusao::conferir_exclusao(&lista.grupos, &ler(apos_302).grupos, &excluido.id)
             .expect("ausência após o 302");
-        exclusao::conferir_exclusao(&lista.grupos, &lida, &excluido.id)
+        exclusao::conferir_exclusao(&lista.grupos, &lida.grupos, &excluido.id)
             .expect("ausência relida e demais grupos preservados");
         if total == 1 {
-            assert!(
-                super::ler(&instalacao, &html(releitura), &unidade, &contexto).is_err(),
-                "a listagem geral mantém o contrato de vazio sem contador"
-            );
+            assert!(lida.faixa_observada.is_none());
         }
         let mime = gravacao::mime(antes.interacao);
         assert_eq!(mime, "text/html; charset=iso-8859-1");
@@ -215,7 +205,7 @@ fn conferir_ciclo(cache: &Path, caso: &Caso) {
     let html_controle = html(controle);
     let mut tabelas = 0;
     let mut linhas = 0;
-    let mut sem_tabela = 0;
+    let mut vazias = 0;
     for resposta in respostas
         .iter()
         .filter(|r| get_da_operacao(r, ACAO.como_na_url()))
@@ -234,22 +224,28 @@ fn conferir_ciclo(cache: &Path, caso: &Caso) {
         });
         match resultado {
             Ok((_, lida)) => {
-                tabelas += 1;
-                linhas += lida.total_observado;
                 assert_eq!(lida.total_observado, lida.total_declarado);
+                if lida.total_observado == 0 {
+                    vazias += 1;
+                    assert!(lida.grupos.is_empty());
+                    assert!(lida.faixa_observada.is_none());
+                } else {
+                    tabelas += 1;
+                    linhas += lida.total_observado;
+                    assert!(lida.faixa_observada.is_some());
+                }
             }
-            Err(web::ErroLeitura::Lista(ErroLista::VazioNaoComprovado)) => sem_tabela += 1,
             Err(erro) => panic!("{} passo {}: {erro:?}", caso.card, resposta.passo),
         }
     }
     assert_eq!(
-        (tabelas, linhas, sem_tabela),
-        (caso.tabelas, caso.linhas, caso.sem_tabela),
+        (tabelas, linhas, vazias),
+        (caso.tabelas, caso.linhas, caso.vazias),
         "{}",
         caso.card
     );
     println!(
-        "{}: {tabelas} tabelas, {linhas} linhas, {sem_tabela} áreas vazias recusadas",
+        "{}: {tabelas} tabelas, {linhas} linhas, {vazias} catálogos vazios reconhecidos",
         caso.card
     );
 }
