@@ -22,6 +22,10 @@ const INCLUIR: OperacaoDeFormulario = OperacaoDeFormulario {
         "rdoTextoInicial",
         "txtProtocoloDocumentoTextoBase",
         "rdoNivelAcesso",
+        "selBloco",
+        "selHipoteseLegal",
+        "selGrauSigilo",
+        "txtTextoPadrao",
     ],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
@@ -115,17 +119,47 @@ pub(super) fn gerar(
             "Número do modelo excede o limite publicado"
         );
     }
+    let mut pares = vec![
+        ("selSerie", *serie),
+        ("hdnProcedimentos", procedimentos.as_str()),
+        ("rdoTextoInicial", "D"),
+        ("txtProtocoloDocumentoTextoBase", modelo.as_str()),
+        ("rdoNivelAcesso", "0"),
+    ];
+    for nome in ["selBloco", "selHipoteseLegal", "selGrauSigilo"] {
+        let mut listas = form
+            .elementos("select")
+            .filter(|n| n.atributo("name") == Some(nome));
+        if let Some(lista) = listas.next() {
+            ensure!(
+                listas.next().is_none(),
+                "Campo opcional de cadastro ambíguo"
+            );
+            if !lista.presente("disabled")
+                && let Some(padrao) = lista.elementos("option").find(|n| n.presente("selected"))
+            {
+                let valor = padrao
+                    .atributo("value")
+                    .context("Campo opcional sem valor")?;
+                ensure!(
+                    matches!(valor, "" | "null"),
+                    "Campo opcional já preenchido no cadastro"
+                );
+                pares.push((nome, valor));
+            }
+        }
+    }
+    if form
+        .elementos("input")
+        .any(|n| n.atributo("name") == Some("txtTextoPadrao") && !n.presente("disabled"))
+    {
+        pares.push(("txtTextoPadrao", ""));
+    }
     Ok(derivar_submissao(
         &INCLUIR,
         inst,
         tela,
         Some(unidade),
-        &[
-            ("selSerie", serie),
-            ("hdnProcedimentos", &procedimentos),
-            ("rdoTextoInicial", "D"),
-            ("txtProtocoloDocumentoTextoBase", modelo.as_str()),
-            ("rdoNivelAcesso", "0"),
-        ],
+        &pares,
     )?)
 }

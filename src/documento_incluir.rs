@@ -77,15 +77,24 @@ fn ocorrido(
         .as_deref()
         .context("Documento novo sem número SEI")?;
     let sufixo = format!("({numero})");
-    let rotulo = novo
-        .rotulo
-        .strip_suffix(&sufixo)
-        .or_else(|| novo.rotulo.strip_suffix(numero))
-        .unwrap_or(&novo.rotulo)
-        .trim();
+    let com_parenteses = novo.rotulo.strip_suffix(&sufixo).map(str::trim_end);
+    let rotulo = com_parenteses
+        .or_else(|| novo.rotulo.strip_suffix(numero).map(str::trim_end))
+        .unwrap_or(&novo.rotulo);
+    // Goiás insere o número próprio entre o tipo e o número SEI.
+    let tipo_confere = rotulo == tipo
+        || com_parenteses.is_some_and(|r| {
+            r.strip_prefix(tipo)
+                .and_then(|s| s.strip_prefix(' '))
+                .is_some_and(|proprio| {
+                    !proprio.is_empty() && proprio.bytes().all(|b| b.is_ascii_digit())
+                })
+        });
     ensure!(
-        rotulo == tipo && !novo.natureza.cancelamento.cancelado(),
-        "Documento novo diverge do tipo solicitado"
+        tipo_confere
+            && novo.natureza.icone == "documento_interno"
+            && !novo.natureza.cancelamento.cancelado(),
+        "Documento novo diverge do tipo ou da natureza solicitada"
     );
     Ok(Incluido {
         processo: alvo.nup.as_str().to_owned(),
