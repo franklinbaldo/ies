@@ -343,6 +343,8 @@ pub(crate) fn nos_com_proximo_indice(
     let internos = documentos_simulados::documentos(banco, instalacao, cenario, processo)
         .map_err(|_| Estado::DadosInsuficientes)?;
     let mut nos = String::new();
+    let email_disponivel = iesei::andamentos::ler(banco, instalacao, cenario, processo)
+        .is_ok_and(|h| h.is_some_and(|h| h.total_declarado == h.linhas.len() as u64));
     let mut vistos = Vec::new();
     let mut indice = 1;
     for id in ids {
@@ -355,18 +357,17 @@ pub(crate) fn nos_com_proximo_indice(
         let ciencia = crate::documento_ciencia::estado(banco, instalacao, cenario, &id, processo)?
             .ok_or(Estado::DadosInsuficientes)?;
         let editor = barra_editor(banco, instalacao, cenario, &id, &situacao)?;
+        let mut acoes = crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?;
+        if email_disponivel && matches!(situacao, Situacao::Disponivel) {
+            acoes.push_str(crate::documento_email::botao());
+        }
         nos.push_str(&no_de_documento(
             indice,
             processo,
             &id,
             &documento.numero,
             &documento.tipo,
-            (
-                true,
-                lista,
-                &editor,
-                &crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?,
-            ),
+            (true, lista, &editor, &acoes),
             (&situacao, &ciencia),
         ));
         indice += 1;
