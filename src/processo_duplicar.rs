@@ -1,4 +1,4 @@
-//! Primeira fatia de #1107: prévia de duplicação seletiva, sem POST criador.
+//! Duplicação seletiva a partir do formulário e da árvore servidos.
 //! Forma observada pelo Todos no PEN1 (test_processo_duplicar_010.py).
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{conferir_endereco_relativo, ler_duplicacao_da_barra};
@@ -6,10 +6,12 @@ use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
 use crate::processo_obter::abrir_para_escrever;
 use crate::tela_html::{Elemento, HtmlServido, arvore};
-use crate::visao_do_controle::EnvioHttps;
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Domain, Processo, ProcessoAcao};
 use anyhow::{Context as _, ensure};
 use std::collections::HashSet;
+
+mod confirmacao;
 
 #[derive(Debug, PartialEq, Eq)]
 struct Documento {
@@ -146,7 +148,12 @@ fn conferir_formulario(
 
 pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Processo(Processo {
-        acao: Some(ProcessoAcao::Duplicar { numero, documento }),
+        acao:
+            Some(ProcessoAcao::Duplicar {
+                numero,
+                documento,
+                confirmar,
+            }),
         ..
     }) = &cli.command
     else {
@@ -155,6 +162,9 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
     Some(crate::processo_concluir_cli::com_sessao(
         cli,
         |sessao, indice| {
+            if *confirmar {
+                crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+            }
             let instalacao =
                 Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
             let mut envio = EnvioHttps;
@@ -168,10 +178,59 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
             let id = aberto.arvore.processo.id;
             let link = ler_duplicacao_da_barra(&instalacao, &acoes.html_da_arvore, &id)?
                 .context("DuplicacaoNaoOferecida")?;
-            let (html, _) = obter_tela(&mut rede, &acoes.cookie, link.as_str())?;
+            let (html, mime) = obter_tela(&mut rede, &acoes.cookie, link.as_str())?;
             let oferta = ler_oferta(&html)?;
             let escolhido = selecionar(&oferta, documento)?;
             conferir_formulario(&instalacao, &html, &id, escolhido)?;
+            let tela = crate::formulario_web::TelaServida {
+                url: link.as_str(),
+                html: &html,
+                codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
+                    .context("CharsetDeDuplicacaoNaoSuportado")?,
+            };
+            let post = confirmacao::derivar(
+                &instalacao,
+                &tela,
+                &id,
+                escolhido,
+                aberto.unidade.as_deref(),
+            )?;
+            let novo = if *confirmar {
+                let resposta = crate::formulario_web::enviar_submissao_via(
+                    post,
+                    sessao.cookie,
+                    |post, cookie| rede.post(post, cookie),
+                )
+                .context("DuplicacaoIncerta")?;
+                let crate::formulario_web::RespostaDoEnvio::Html(html) = resposta else {
+                    anyhow::bail!("DuplicacaoIncerta");
+                };
+                let destino = confirmacao::aceitar(&instalacao, &html, &id, escolhido)
+                    .context("DuplicacaoIncerta")?;
+                let (trabalho, _) = obter_tela(&mut rede, &acoes.cookie, &destino.url)
+                    .context("DuplicacaoIncerta")?;
+                let tela = crate::arvore_processo::ler_tela_do_processo(
+                    &instalacao,
+                    &trabalho,
+                    &destino.id,
+                    aberto.unidade.as_deref(),
+                )
+                .context("DuplicacaoIncerta")?;
+                let (arvore, _) = obter_tela(&mut rede, &acoes.cookie, tela.arvore.as_str())
+                    .context("DuplicacaoIncerta")?;
+                Some(
+                    confirmacao::conferir_copia(
+                        &arvore,
+                        &destino.id,
+                        numero.as_str(),
+                        &oferta,
+                        escolhido,
+                    )
+                    .context("DuplicacaoIncerta")?,
+                )
+            } else {
+                None
+            };
             if cli.json {
                 let mut valor = serde_json::json!({
                     "nup": numero.as_str(),
@@ -179,12 +238,23 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     "documento": escolhido.numero,
                     "id_documento": escolhido.id,
                     "nome": escolhido.nome,
-                    "confirmado": false,
+                    "confirmado": novo.is_some(),
                     "origem": "web",
                     "requisicoes": rede.feitas(),
                 });
+                if let Some(novo) = &novo {
+                    valor["novo_nup"] = serde_json::json!(novo.nup);
+                    valor["novo_id_procedimento"] = serde_json::json!(novo.id);
+                    valor["novo_documento"] = serde_json::json!(novo.numero_da_copia);
+                    valor["novo_id_documento"] = serde_json::json!(novo.id_da_copia);
+                }
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
+            } else if let Some(novo) = novo {
+                println!(
+                    "Processo {} criado com o documento {}.",
+                    novo.nup, novo.numero_da_copia
+                );
             } else {
                 println!(
                     "Prévia: duplicar {} com {} ({}). Nenhuma duplicação enviada.",
@@ -266,74 +336,7 @@ mod tests {
     }
 }
 
-// Leitor do aceite PEN1 em validação antes de ligar a escrita à CLI.
-#[cfg(test)]
-mod aceite {
-    use crate::acao_do_sei::AcaoDoSei;
-    use crate::arvore_processo::conferir_endereco_relativo;
-    use crate::consulta_do_controlador::id_decimal_do_controlador;
-    use crate::instalacao::Instalacao;
-    use crate::tela_html::{HtmlServido, arvore, javascript::visitar_codigo};
-    use anyhow::{Context as _, ensure};
-
-    pub(super) fn id_novo(
-        instalacao: &Instalacao,
-        html: &HtmlServido,
-        origem: &str,
-    ) -> anyhow::Result<String> {
-        const PREFIXO: &str = "window.parent.parent.document.location.href = '";
-        let dom = arvore(html);
-        let mut urls = Vec::new();
-        for script in dom.elementos("script").filter(|e| !e.presente("src")) {
-            let texto = script.texto();
-            if !texto.contains(PREFIXO) {
-                continue;
-            }
-            visitar_codigo(&texto, |pos, atual, _, _| {
-                if atual == 'w'
-                    && let Some(resto) = texto.get(pos..)?.strip_prefix(PREFIXO)
-                {
-                    let (url, _) = resto.split_once("';")?;
-                    urls.push(url.to_owned());
-                }
-                Some(())
-            })
-            .context("ScriptDeDuplicacaoNaoReconhecido")?;
-        }
-        let [url] = urls.as_slice() else {
-            anyhow::bail!("IdentidadeNovaAusenteOuAmbigua");
-        };
-        let id = id_decimal_do_controlador(url, "id_procedimento")?;
-        ensure!(id != origem, "DuplicacaoRetornouOrigem");
-        conferir_endereco_relativo(instalacao, url, AcaoDoSei::ProcedimentoTrabalhar, id)?;
-        Ok(id.to_owned())
-    }
-
-    #[test]
-    fn aceite_exige_identidade_distinta_e_script_unico() {
-        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
-        let url = format!(
-            "controlador.php?acao=procedimento_trabalhar&id_procedimento=013&infra_hash={}",
-            "a".repeat(64)
-        );
-        let script =
-            format!("<script>window.parent.parent.document.location.href = '{url}';</script>");
-        assert_eq!(
-            id_novo(&instalacao, &HtmlServido::de_teste(&script), "13").unwrap(),
-            "013"
-        );
-        assert!(id_novo(&instalacao, &HtmlServido::de_teste(&script), "013").is_err());
-        for invalido in [
-            format!("{script}{script}"),
-            script.replace("controlador.php", "https://outro.test/controlador.php"),
-            script.replace("procedimento_trabalhar", "procedimento_duplicar"),
-            script.replace("<script>", "<script>//"),
-            "<html></html>".to_owned(),
-        ] {
-            assert!(id_novo(&instalacao, &HtmlServido::de_teste(&invalido), "13").is_err());
-        }
-    }
-}
+mod aceite;
 
 #[cfg(test)]
 mod acervo {

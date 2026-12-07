@@ -1,11 +1,30 @@
 ---
-type: Contract
-title: Duplicação seletiva de processo
-description: Prévia experimental de duplicação de um documento pelo número SEI
+type: CommandContract
+title: Duplicar processo com um documento selecionado
+operation: processo.duplicar
+command: ies processo duplicar NUP --documento NUMERO [--confirmar]
+effect: write
+implementation: partial
 ---
 
-# processo duplicar
+# Duplicar processo com um documento selecionado
 
-`ies processo duplicar NUP --documento NUMERO` abre a origem e o link assinado de duplicação publicado pelo SEI. Lê a tabela `tblDocumentos`, resolve um único número SEI lexical e publica a seleção. Não envia o POST criador. A confirmação, anti-IES e E2E estão pendentes nesta PR; não contar a escrita como implementada.
+```sh
+ies --json processo duplicar NUP --documento NUMERO
+ies --json processo duplicar NUP --documento NUMERO --confirmar
+```
 
-Referência: [card PEN1](../../cassettes/pen1/processo-duplicar-pen1--edfdba8a1991.md) e teste `test_processo_duplicar_010.py` do Todos fixado na [#1107](https://github.com/franklinbaldo/ies/issues/1107). A prova original é distinta da fixture sintética. Não afirmar equivalência do documento copiado por nome e quantidade, quando dois documentos da origem têm o mesmo nome.
+Forneça o número SEI que o formulário oferece. A prévia mostra o documento
+selecionado. A confirmação em treinamento envia um POST com a caixa
+correspondente ao número pedido. O IES confere a seleção devolvida,
+abre o processo novo pela ação publicada na resposta e relê a árvore.
+Esse fluxo copia um documento e omite a opção de copiar processos relacionados.
+
+O JSON da confirmação inclui `novo_nup`, `novo_id_procedimento`,
+`novo_documento` e `novo_id_documento` após a conferência. Se a resposta ou a
+releitura falhar, consulte a unidade antes de tentar de novo.
+
+A [gravação do PEN1](../../cassettes/pen1/processo-duplicar-pen1--edfdba8a1991.md)
+mostra a seleção no aceite HTTP 200 e um novo processo com um documento.
+O formulário serve de base para a derivação do corpo do POST, ausente
+da gravação. Ensaio da CLI em treinamento `NOT_RUN`.
