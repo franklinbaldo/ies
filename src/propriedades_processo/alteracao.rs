@@ -98,7 +98,9 @@ impl Campo<'_> {
         match self {
             Self::Especificacao | Self::Textos(_) => cadastro.especificacao.clone(),
             Self::Nivel => nivel::anterior(cadastro),
-            Self::Tipo | Self::TipoComEspecificacao(_) => format!("{}#{}", cadastro.id_tipo, cadastro.tipo),
+            Self::Tipo | Self::TipoComEspecificacao(_) => {
+                format!("{}#{}", cadastro.id_tipo, cadastro.tipo)
+            }
             Self::Observacao => normalizar_quebras(&cadastro.observacoes),
             Self::RetirarInteressado | Self::IncluirInteressado(_) => cadastro
                 .interessados
@@ -117,7 +119,12 @@ impl Campo<'_> {
         match self {
             Self::RetirarInteressado | Self::RetirarAssunto => !anterior.is_empty(),
             Self::IncluirInteressado(_) | Self::IncluirAssunto(_) => anterior.is_empty(),
-            Self::Especificacao | Self::Textos(_) | Self::Observacao | Self::Nivel | Self::Tipo | Self::TipoComEspecificacao(_) => {
+            Self::Especificacao
+            | Self::Textos(_)
+            | Self::Observacao
+            | Self::Nivel
+            | Self::Tipo
+            | Self::TipoComEspecificacao(_) => {
                 anterior != pedida
             }
         }
