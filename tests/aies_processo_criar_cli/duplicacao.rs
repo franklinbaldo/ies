@@ -71,28 +71,30 @@ fn observar(banco: &Connection, instalacao: &Instalacao) -> Vec<Foto> {
     let mut stmt = banco
         .prepare("SELECT id_procedimento FROM sim_processo WHERE origem=?1 AND cenario=?2 ORDER BY id_procedimento")
         .unwrap();
-    stmt.query_map([instalacao.url_base(), CENARIO], |r| r.get::<_, String>(0))
-        .unwrap()
-        .map(|id| {
-            let id = id.unwrap();
-            let processo = processos::ler(banco, instalacao, CENARIO, &id)
-                .unwrap()
-                .unwrap();
-            let documentos = documento_versoes::ids_do_processo(banco, instalacao, CENARIO, &id)
-                .unwrap()
-                .into_iter()
-                .map(|doc| {
-                    documento_versoes::ler(banco, instalacao, CENARIO, &doc)
-                        .unwrap()
-                        .unwrap()
-                })
-                .collect();
-            Foto {
-                processo,
-                documentos,
-            }
-        })
-        .collect()
+    stmt.query_map(rusqlite::params![instalacao.url_base(), CENARIO], |r| {
+        r.get::<_, String>(0)
+    })
+    .unwrap()
+    .map(|id| {
+        let id = id.unwrap();
+        let processo = processos::ler(banco, instalacao, CENARIO, &id)
+            .unwrap()
+            .unwrap();
+        let documentos = documento_versoes::ids_do_processo(banco, instalacao, CENARIO, &id)
+            .unwrap()
+            .into_iter()
+            .map(|doc| {
+                documento_versoes::ler(banco, instalacao, CENARIO, &doc)
+                    .unwrap()
+                    .unwrap()
+            })
+            .collect();
+        Foto {
+            processo,
+            documentos,
+        }
+    })
+    .collect()
 }
 
 #[test]
