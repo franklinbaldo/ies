@@ -159,7 +159,10 @@ mod tests {
             db.execute_batch(preparar).unwrap();
             let antes = ler(&db, &origem, "a", Tipo::Assinatura, "1").unwrap();
             assert!(escrever().is_err());
-            assert_eq!(ler(&db, &origem, "a", Tipo::Assinatura, "1").unwrap(), antes);
+            assert_eq!(
+                ler(&db, &origem, "a", Tipo::Assinatura, "1").unwrap(),
+                antes
+            );
             db.execute_batch(restaurar).unwrap();
         }
         assert!(anotar_documento(&db, &origem, "a", "1", "0007", "novo").is_err());
