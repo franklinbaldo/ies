@@ -548,7 +548,8 @@ fn pesquisa_por_orgao_conserva_id_lexical_nas_respostas() {
         avancados: Some(&avancados),
         ..Default::default()
     };
-    let inicial = tela_de_pesquisa().replace("<option value=\"9\">OUTRO", "<option value=\"009\">OUTRO");
+    let inicial =
+        tela_de_pesquisa().replace("<option value=\"9\">OUTRO", "<option value=\"009\">OUTRO");
     let resposta = |inicio, fim, id: &str, rotulo: &str| {
         resultado("", inicio, fim, "20")
             .replace(
