@@ -18,6 +18,7 @@ use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Documento, DocumentoAcao, Domain};
 use anyhow::{Context, ensure};
 use serde_json::json;
+use time::{PrimitiveDateTime, macros::format_description};
 
 const GERENCIAR: AcaoDoSei = AcaoDoSei::AssinaturaExternaGerenciar;
 const CANCELAR: AcaoDoSei = AcaoDoSei::AssinaturaExternaCancelar;
@@ -194,14 +195,18 @@ impl<'a> Alvo<'a> {
         let cancelada = self.selecionar(&depois)?;
         let mut esperada = anterior.clone();
         esperada.cancelamento.clone_from(&cancelada.cancelamento);
+        let outra_liberacao = |item: &&Liberacao| item.id.as_deref() != Some(self.acesso);
         ensure!(
-            !cancelada.cancelamento.is_empty()
+            PrimitiveDateTime::parse(
+                &cancelada.cancelamento,
+                format_description!("[day]/[month]/[year] [hour]:[minute]")
+            )
+            .is_ok()
                 && *cancelada == esperada
-                && depois.len() == antes.len()
                 && antes
                     .iter()
-                    .filter(|item| item.id.as_deref() != Some(self.acesso))
-                    .all(|item| depois.contains(item))
+                    .filter(outra_liberacao)
+                    .eq(depois.iter().filter(outra_liberacao))
                 && self.oferta(instalacao, html)?.is_none(),
             "ReleituraDeCancelamentoDivergente"
         );
