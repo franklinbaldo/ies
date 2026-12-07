@@ -268,9 +268,9 @@ fn executar_comando(
             let mut canal = tls.accept(tcp).unwrap();
             let (bytes, evento) = ler_pedido(&mut canal);
             let interceptar = resposta_na_releitura != RespostaDeReleitura::Normal
-                && post_recebido
                 && !leitura_interceptada
-                && evento == "GET acompanhamento_gerenciar";
+                && ((post_recebido && evento == "GET acompanhamento_gerenciar")
+                    || (comando.post.is_empty() && evento == "GET grupo_acompanhamento_listar"));
             if interceptar {
                 leitura_interceptada = true;
                 eventos_proxy.lock().unwrap().push(evento);
@@ -460,4 +460,49 @@ fn cli_lista_grupos_de_acompanhamento_do_sqlite_em_tres_gets() {
             .collect::<Vec<_>>(),
         ["831", "832"]
     );
+}
+
+#[test]
+fn cli_lista_grupos_recusa_resposta_indisponivel_ou_sem_tabela() {
+    for resposta in [
+        RespostaDeReleitura::Http503,
+        RespostaDeReleitura::SemTabela,
+    ] {
+        let (saida, eventos, depois, _) = executar_comando(
+            Comando {
+                args: &["unidade", "listar-grupos-acompanhamento"],
+                post: "",
+            },
+            EstadoInicial::GrupoG,
+            false,
+            resposta,
+            false,
+        );
+        assert!(!saida.status.success(), "{eventos:?}");
+        assert!(saida.stdout.is_empty(), "não publicar uma lista falsa");
+        assert!(!saida.stderr.is_empty());
+        assert_eq!(
+            eventos,
+            [
+                "GET procedimento_controlar",
+                "GET acompanhamento_listar",
+                "GET grupo_acompanhamento_listar",
+            ]
+        );
+        assert_eq!(
+            depois.unwrap().itens,
+            vec![
+                Acompanhamento {
+                    id: "831".into(),
+                    grupo: "G".into(),
+                    observacao: "Alvo".into(),
+                },
+                Acompanhamento {
+                    id: "832".into(),
+                    grupo: "H".into(),
+                    observacao: "Preservar".into(),
+                },
+            ]
+        );
+    }
 }
