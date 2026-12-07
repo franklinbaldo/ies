@@ -85,6 +85,18 @@ pub(crate) enum ProcessoAcao {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
     },
+    /// Prevê e confirma o cancelamento de uma disponibilização de acesso externo.
+    CancelarAcessoExterno {
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+        numero: crate::processo::NumeroProcesso,
+        /// ID exibido por acessos-externos.
+        #[arg(long)]
+        acesso: String,
+        #[arg(long)]
+        motivo: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista os comentários comprovadamente publicados do processo, sem escrita.
     Comentarios {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
