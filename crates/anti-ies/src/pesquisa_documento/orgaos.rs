@@ -4,15 +4,17 @@ use iesei::pesquisa_processo::{Orgao, chave_orgaos};
 use std::fmt::Write as _;
 
 pub(super) fn selecionados(corpo: &str, catalogo: &[Orgao]) -> Result<Vec<String>, Estado> {
-    let ids: Vec<_> = corpo
-        .split('&')
-        .filter_map(|par| {
-            let nome = par.split('=').next()?;
-            matches!(nome, "selOrgaoPesquisa%5B%5D" | "selOrgaoPesquisa[]")
-                .then(|| campo_formulario_unico(par, nome))
-        })
-        .collect::<Option<Vec<_>>>()
-        .ok_or(Estado::RequisicaoInvalida)?;
+    // A leitura avançada decodifica os nomes antes de separar esta lista.
+    // A mesma identidade de campo precisa ser usada aqui, inclusive %5b.
+    let mut ids = Vec::new();
+    for par in corpo.split('&').filter(|par| !par.is_empty()) {
+        let nome = par.split('=').next().ok_or(Estado::RequisicaoInvalida)?;
+        let decodificado = crate::processo_envio::decodificar_formulario(nome)
+            .ok_or(Estado::RequisicaoInvalida)?;
+        if decodificado == "selOrgaoPesquisa[]" {
+            ids.push(campo_formulario_unico(par, nome).ok_or(Estado::RequisicaoInvalida)?);
+        }
+    }
     let refs: Vec<_> = ids.iter().map(String::as_str).collect();
     chave_orgaos(&refs).map_err(|_| Estado::RequisicaoInvalida)?;
     if ids.iter().any(|id| !catalogo.iter().any(|o| &o.id == id)) {
@@ -97,6 +99,22 @@ mod tests {
             assert!(selecionados(corpo, &catalogo).is_err());
         }
         assert!(selecionados("selOrgaoPesquisa%5B%5D=9", &catalogo).is_err());
+        assert_eq!(
+            selecionados(
+                "selOrgaoPesquisa%5b%5d=01&%73elOrgaoPesquisa%5B%5D=1",
+                &catalogo
+            )
+            .unwrap(),
+            ["01", "1"]
+        );
+        for corpo in [
+            "selOrgaoPesquisa%5B%5D=0&selOrgaoPesquisa%5b%5d=0",
+            "selOrgaoPesquisa%5B%5D=0&%73elOrgaoPesquisa%5B%5D=9",
+            "selOrgaoPesquisa%5B%5D=0&selOrgaoPesquisa%5b%5d",
+            "selOrgaoPesquisa%5B%5D=0&selOrgaoPesquisa%5b%5d=%ZZ",
+        ] {
+            assert!(selecionados(corpo, &catalogo).is_err(), "{corpo}");
+        }
         assert!(restringe(&catalogo, &["01", "1"]));
         assert!(!restringe(&catalogo, &["0"]));
         assert!(!restringe(&catalogo, &["1", "0", "01"]));

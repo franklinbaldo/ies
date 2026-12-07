@@ -60,6 +60,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies processo acessos-externos NUP` ([consulta de acesso externo](cli/processo-acessos-externos.md))
 - `ies processo cancelar-acesso-externo` ([cancelamento](cli/processo-cancelar-acesso-externo.md))
 - [Comandos de blocos](cli/blocos.md)
+- [Alterar a descrição cadastrada de um documento](cli/documento-alterar.md)
 - [Painel de Controle da unidade](cli/unidade-painel.md)
 
 - [`ies cadastro listar-tipos-processo`](cli/cadastro-listar-tipos-processo.md)
@@ -99,6 +100,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [`ies grupo-email criar`](cli/grupo-email-criar.md) cadastra um grupo e relê seus membros.
 - [`ies unidade listar-grupos-email`](cli/unidade-listar-grupos-email.md)
 - [`ies unidade listar-prazos`](cli/unidade-listar-prazos.md)
+- [`ies unidade desempenho`](cli/unidade-desempenho.md)
   (lê a página publicada de controles de prazo)
 - [`ies unidade listar-acompanhamentos`](cli/unidade-listar-acompanhamentos.md)
 - [`ies grupo-acompanhamento excluir`](cli/grupo-acompanhamento-excluir.md)

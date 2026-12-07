@@ -88,7 +88,6 @@ pub(crate) use barra_do_documento::barra_do_no;
 pub(crate) use barra_do_documento::{
     BarraDoDocumento, EdicaoNaBarra, ErroBarraDoDocumento, ler_barra_do_documento,
 };
-pub(crate) use barra_do_processo::link_dos_pontos_de_controle;
 pub(crate) use barra_do_processo::{
     EnderecoDoIncluirDocumento, ErroLinkIncluirDocumento, ler_link_de_incluir_documento,
 };
@@ -98,6 +97,7 @@ pub(crate) use barra_do_processo::{
     ErroLinkPrazo, ler_link_das_propriedades, ler_link_do_prazo, ler_link_dos_marcadores,
 };
 pub(crate) use barra_do_processo::{hrefs_da_barra, ler_link_dos_comentarios};
+pub(crate) use barra_do_processo::{ler_exclusao_da_barra, link_dos_pontos_de_controle};
 pub(crate) use bloco_escolher::{ErroBlocoNaBarra, ler_bloco_escolher_da_barra};
 pub(crate) use ciencia::niveis_js;
 pub(crate) use ciencia::{

@@ -24,6 +24,7 @@ mod ciencia_documento_cli;
 mod classe_link_processo;
 mod cli_bloco;
 mod cli_documento;
+mod cli_entrada;
 mod cli_marcador;
 mod cli_processo;
 mod cli_unidade_aux;
@@ -122,6 +123,7 @@ mod processo_criar_menu;
 mod processo_duplicar;
 mod processo_enviar;
 mod processo_enviar_cli;
+mod processo_excluir;
 mod processo_exportar;
 mod processo_marcar;
 mod processo_marcar_cli;
@@ -155,6 +157,7 @@ mod unidade_atual_cli;
 mod unidade_categoria;
 mod unidade_colunas_cli;
 mod unidade_colunas_definir_cli;
+mod unidade_desempenho;
 mod unidade_grupos_contatos;
 mod unidade_indice_cli;
 mod unidade_lista_cli;
@@ -175,162 +178,16 @@ mod usuario_cli;
 mod visao_do_controle;
 mod wizard_cli;
 
-use clap::{Args, Parser, Subcommand};
-use std::path::PathBuf;
+use clap::Parser;
 
 pub(crate) use cli_bloco::{Bloco, BlocoAcao};
 pub(crate) use cli_documento::DocumentoAcao;
+use cli_entrada::{Cli, Documento, Domain, Indice, IndiceAcao, LoginArgs, SetupArgs, StatusArgs};
 use cli_marcador::{MarcadorAcao, MarcadorArgs};
 pub(crate) use cli_processo::{Processo, ProcessoAcao};
 pub(crate) use cli_unidade_tipos::{ListaDaUnidade, Unidade, UnidadeAcao};
 
 pub(crate) const MAX_HTML_BYTES: usize = 8_000_000;
-
-#[derive(Debug, Parser)]
-#[command(name = "ies", version, about = "CLI Rust de domínio para o SEI")]
-struct Cli {
-    #[arg(long, global = true, help = "Devolve modelos em JSON")]
-    json: bool,
-    #[arg(long, global = true, help = "Unidade de trabalho do SEI")]
-    unidade: Option<String>,
-    #[command(subcommand)]
-    command: Domain,
-}
-
-#[derive(Debug, Subcommand)]
-enum Domain {
-    /// Consulta um texto padrão cadastrado na unidade ativa
-    TextoPadrao(unidade_textos_padrao::TextoPadraoArgs),
-    /// Lista opções de cadastro oferecidas pelo SEI.
-    Cadastro(cadastro_cli::Cadastro),
-    /// Consulta sugestões de assunto da pesquisa do SEI
-    Assunto(catalogo_buscar_cli::ArgsDoCatalogo),
-    /// Consulta sugestões de contato da pesquisa do SEI
-    Contato(catalogo_buscar_cli::ArgsDoCatalogo),
-    /// Mostra um processo pelo NUP ou executa uma operação nele
-    Processo(Processo),
-    /// Mostra documentos pelo número SEI ou executa uma operação
-    Documento(Documento),
-    /// Consulta coleções da unidade
-    Unidade(Unidade),
-    /// Consulta dados publicados para o usuário da sessão
-    Usuario(usuario_cli::UsuarioArgs),
-    /// Inspeciona a localização do índice SQLite local, sem rede
-    Indice(Indice),
-    /// Leitura de blocos de assinatura, internos e de reunião
-    Bloco(Bloco),
-    /// Consulta grupos de envio da unidade ativa
-    GrupoEnvio(grupo_envio_cli::GrupoEnvio),
-    /// Cadastra grupos de blocos na bancada sintética
-    GrupoBloco(grupos_bloco_cli::GrupoBloco),
-    /// Consulta um grupo de e-mail da unidade ativa
-    GrupoEmail(cli_unidade_aux::GrupoEmail),
-    /// Consulta um grupo de contatos da unidade ativa
-    GrupoContato(unidade_grupos_contatos::GrupoContato),
-    /// Opera o catálogo de grupos de Acompanhamento Especial
-    GrupoAcompanhamento(cli_unidade_aux::GrupoAcompanhamento),
-    /// Consulta o catálogo de marcadores da unidade
-    Marcador(MarcadorArgs),
-    /// Diagnóstico da conexão (ainda não implementado)
-    Status(StatusArgs),
-    /// Configura a conexão (ainda não implementado)
-    Setup(SetupArgs),
-    /// Autentica na instalação configurada e grava a sessão nos arquivos privados
-    ///
-    /// Credenciais só no arquivo privado 0600 de `IES_CREDENCIAIS_FILE`, com as
-    /// linhas usuario=, senha= e orgao= (a sigla mostrada no selOrgao); sem a
-    /// linha senha=, a senha vem do cofre do sistema (`ies credenciais`). Sem
-    /// --forcar, confere antes a sessão gravada com um GET e não loga se ela
-    /// valer.
-    Login(LoginArgs),
-    /// Guarda, confere ou apaga a senha do login no cofre do sistema operacional
-    ///
-    /// Uma entrada por instalação e usuário (serviço `ies:<host>`). A senha é
-    /// digitada sem eco, nunca por argumento.
-    Credenciais(credenciais_cli::CredenciaisArgs),
-    /// Assistente interativo que cria um perfil local em ~/.ies/<perfil>, sem rede
-    ///
-    /// Grava origem, sessão vazia, credenciais sem senha e a configuração do
-    /// `ies setup`; a senha vai para o cofre do sistema operacional.
-    Wizard(wizard_cli::WizardArgs),
-    /// Mostra o contrato de saída (ainda não implementado)
-    Esquema,
-}
-
-#[derive(Debug, Args)]
-struct Documento {
-    /// Números dos documentos SEI
-    #[arg(num_args = 0.., value_parser = crate::documento::NumeroDocumento::novo)]
-    numeros: Vec<crate::documento::NumeroDocumento>,
-    /// Contexto de processo, quando conhecido
-    #[arg(long, value_parser = crate::processo::NumeroProcesso::novo)]
-    processo: Option<crate::processo::NumeroProcesso>,
-    /// Solicita exatamente esta versão histórica (requer transporte autorizado)
-    #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
-    versao: Option<u32>,
-    /// Interpreta HTML privado já capturado, sem rede ou confirmação de sessão
-    #[arg(long = "html-privado", value_name = "ARQUIVO")]
-    html_privado: Option<PathBuf>,
-    /// Diretório onde os conteúdos serão salvos
-    #[arg(long)]
-    saida: Option<String>,
-    /// Desativa a gravação automática do cache local de documentos
-    #[arg(long)]
-    sem_cache: bool,
-    /// Oculta documentos não acessíveis
-    #[arg(long)]
-    ocultar_inacessiveis: bool,
-    /// Inclui propriedades do cadastro
-    #[arg(long)]
-    com_propriedades: bool,
-    #[command(subcommand)]
-    acao: Option<DocumentoAcao>,
-}
-
-#[derive(Debug, Args)]
-struct Indice {
-    #[command(subcommand)]
-    acao: Option<IndiceAcao>,
-}
-
-#[derive(Debug, Subcommand)]
-enum IndiceAcao {
-    /// Mostra o caminho configurado do SQLite; não abre o banco
-    Caminho,
-}
-
-#[derive(Debug, Args)]
-struct StatusArgs {
-    /// Confere apenas metadados dos arquivos privados, sem abrir conteúdos nem rede
-    #[arg(long, conflicts_with = "verificar_sessao_local")]
-    verificar_arquivos: bool,
-    /// Confere URL, origem e cookie em arquivos privados, sem consultar SEI
-    #[arg(long, conflicts_with = "verificar_arquivos")]
-    verificar_sessao_local: bool,
-    /// Consulta o Controle Web autenticado configurado: um GET com possíveis efeitos
-    #[arg(long, conflicts_with_all = ["verificar_arquivos", "verificar_sessao_local"])]
-    verificar_controle_web: bool,
-}
-
-/// Credenciais só por arquivo privado `0600` em `IES_CREDENCIAIS_FILE`.
-#[derive(Debug, Args)]
-struct LoginArgs {
-    /// Faz novo login mesmo com a sessão gravada válida
-    #[arg(long)]
-    forcar: bool,
-}
-
-#[derive(Debug, Args)]
-struct SetupArgs {
-    #[arg(long = "config-file")]
-    destino: PathBuf,
-    #[arg(long = "url-controle-file")]
-    url_controle: PathBuf,
-    #[arg(long = "cookie-file")]
-    cookie: PathBuf,
-    #[arg(long = "origem-file")]
-    origem: PathBuf,
-}
 
 /// Despacha os recortes de leitura e prévia já implementados, sem duplicar
 /// verificações nem acessar serviços fora do comando explicitamente solicitado.
@@ -348,6 +205,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| processo_buscar_cli::tentar_buscar(cli))
         .or_else(|| documento_buscar_cli::tentar_buscar(cli))
         .or_else(|| documento_comentarios::tentar_listar(cli))
+        .or_else(|| propriedades_documento::alterar::tentar_alterar(cli))
         .or_else(|| documento_comentarios::comentar::tentar_comentar(cli))
         .or_else(|| documento_html_privado_cli::tentar_ler(cli))
         .or_else(|| documento_salvar_cli::tentar_salvar_documento(cli))
@@ -365,6 +223,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| processo_anexar_cli::tentar_anexar(cli))
         .or_else(|| processo_exportar::tentar_exportar(cli))
         .or_else(|| processo_duplicar::tentar_duplicar(cli))
+        .or_else(|| processo_excluir::tentar_excluir(cli))
         .or_else(|| processo_sobrestar_cli::tentar_operar(cli))
         .or_else(|| documento_assinar_cli::tentar_assinar(cli))
         .or_else(|| documento_assinaturas_externas::tentar_listar(cli))

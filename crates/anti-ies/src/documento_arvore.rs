@@ -355,18 +355,20 @@ pub(crate) fn nos_com_proximo_indice(
         let ciencia = crate::documento_ciencia::estado(banco, instalacao, cenario, &id, processo)?
             .ok_or(Estado::DadosInsuficientes)?;
         let editor = barra_editor(banco, instalacao, cenario, &id, &situacao)?;
+        let mut acoes = crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?;
+        if lista
+            && matches!(situacao, Situacao::Disponivel)
+            && internos.iter().any(|interno| interno.id.to_string() == id)
+        {
+            acoes.push_str(&crate::documento_alterar::link(processo, &id));
+        }
         nos.push_str(&no_de_documento(
             indice,
             processo,
             &id,
             &documento.numero,
             &documento.tipo,
-            (
-                true,
-                lista,
-                &editor,
-                &crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?,
-            ),
+            (true, lista, &editor, &acoes),
             (&situacao, &ciencia),
         ));
         indice += 1;
@@ -388,8 +390,13 @@ pub(crate) fn nos_com_proximo_indice(
         let ciencia = crate::documento_ciencia::estado(banco, instalacao, cenario, &id, processo)?
             .ok_or(Estado::DadosInsuficientes)?;
         let mut acoes = crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?;
-        if comentarios_disponiveis && matches!(situacao, Situacao::Disponivel) {
-            acoes.push_str(&crate::processo_comentarios::link_documental(processo, &id));
+        if matches!(situacao, Situacao::Disponivel) {
+            if lista {
+                acoes.push_str(&crate::documento_alterar::link(processo, &id));
+            }
+            if comentarios_disponiveis {
+                acoes.push_str(&crate::processo_comentarios::link_documental(processo, &id));
+            }
         }
         nos.push_str(&no_de_documento(
             indice,
