@@ -19,5 +19,9 @@ A CLI recusa uma lista processual ao consultar o documento. A saída
 
 A [cassette UFRJ](../../cassettes/ufrj/comentarios-ciclo-ufrj--6a443c99186b.md)
 registra um comentário documental e um processual no mesmo processo.
-O replay confere a oferta da árvore e as duas respostas. Um
-redirecionamento durante a leitura documental resulta em erro.
+O replay confere a oferta da árvore, as listas e o caso vazio.
+No caso vazio, a lista devolve HTTP 302 para o cadastro de comentários.
+A CLI consulta o cadastro por GET quando o destino confirma o processo
+e a relação do documento. Ela retorna zero se a página repete essas
+identidades no formulário, oferece os controles de cadastro e não
+contém tabela de comentários.
