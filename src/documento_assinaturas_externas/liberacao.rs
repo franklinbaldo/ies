@@ -17,7 +17,7 @@ use crate::processo_obter::{
     EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore,
 };
 use crate::resposta_ajax::RespostaAjax;
-use crate::tela_html::{HtmlServido, arvore, javascript::url_de_autocomplete};
+use crate::tela_html::{Elemento, HtmlServido, arvore, javascript::url_de_autocomplete};
 use crate::transporte::decodificar_resposta_xml;
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Documento, DocumentoAcao, Domain};
@@ -112,10 +112,36 @@ pub(super) fn conferir_escopo_do_formulario(tela: &TelaServida<'_>) -> anyhow::R
                 no.atributo("name"),
                 Some("chkSinProcesso" | "chkSinInclusao")
             ) && no.presente("checked")
+        }) && !form.elementos("select").any(|no| {
+            matches!(no.atributo("name"), Some("selProtocolos" | "selSeries"))
+                && no
+                    .elementos("option")
+                    .any(|opcao| opcao.presente("selected"))
         }),
         "EscopoDeAssinaturaExternaInvalido"
     );
     Ok(())
+}
+
+fn area_da_lista(form: Elemento<'_>) -> anyhow::Result<Elemento<'_>> {
+    let mut areas = form.com_id("divInfraAreaTabela");
+    let area = areas.next().context("AreaDeAssinaturasExternasAusente")?;
+    ensure!(
+        areas.next().is_none() && area.nome() == "div",
+        "AreaDeAssinaturasExternasInvalida"
+    );
+    Ok(area)
+}
+
+fn id_da_linha(linha: Elemento<'_>) -> Option<&str> {
+    let celula = linha.elementos("td").next()?;
+    let mut ancoras = celula.elementos("a").filter_map(|a| {
+        let nome = a.atributo("name")?;
+        let id = nome.strip_prefix("ID-")?;
+        (id_numerico(id) && a.atributo("id")?.strip_prefix("lnkInfra") == Some(nome)).then_some(id)
+    });
+    let id = ancoras.next()?;
+    ancoras.next().is_none().then_some(id)
 }
 
 pub(super) fn ancoras_anteriores(
@@ -131,12 +157,7 @@ pub(super) fn ancoras_anteriores(
             .context("AcaoDeAssinaturasExternasAusente")?,
         identidade,
     )?;
-    let mut areas = form.com_id("divInfraAreaTabela");
-    let area = areas.next().context("AreaDeAssinaturasExternasAusente")?;
-    ensure!(
-        areas.next().is_none() && area.nome() == "div",
-        "AreaDeAssinaturasExternasInvalida"
-    );
+    let area = area_da_lista(form)?;
     if area.descendentes().next().is_none()
         && area.texto().trim().is_empty()
         && form.com_id("hdnInfraNroItens").next().is_none()
@@ -144,13 +165,13 @@ pub(super) fn ancoras_anteriores(
         return Ok(Vec::new());
     }
     let linhas = ler(instalacao, html, identidade)?;
-    let ids: Vec<_> = area
-        .elementos("a")
-        .filter_map(|no| {
-            let id = no.atributo("name")?.strip_prefix("ID-")?;
-            id_numerico(id).then(|| id.to_owned())
-        })
+    let mut ids: Vec<_> = area
+        .elementos("tr")
+        .filter_map(id_da_linha)
+        .map(str::to_owned)
         .collect();
+    ids.sort_unstable();
+    ids.dedup();
     ensure!(
         ids.len() == linhas.len(),
         "IdentidadesDeAssinaturaExternaIncompletas"
@@ -186,13 +207,17 @@ pub(super) fn conferir_releitura(
     let linhas = ler(instalacao, html, identidade)?;
     let dom = arvore(html);
     let form = localizar_formulario(&dom, FORMULARIO)?;
-    let ancora = format!("ID-{id}");
-    let mut ancoradas = form.elementos("tr").filter(|tr| {
-        tr.elementos("td").next().is_some_and(|td| {
-            td.elementos("a")
-                .any(|a| a.atributo("name") == Some(ancora.as_str()))
-        })
-    });
+    let area = area_da_lista(form)?;
+    let total = linhas.len();
+    let palavra = if total == 1 { "registro" } else { "registros" };
+    let legenda = format!("Lista de Liberações de Assinatura Externa ({total} {palavra}):");
+    let tabela = area
+        .elementos("table")
+        .find(|t| t.elementos("caption").any(|c| c.texto().trim() == legenda))
+        .context("LiberacaoDeAssinaturaExternaIncerta")?;
+    let mut ancoradas = tabela
+        .elementos("tr")
+        .filter(|tr| id_da_linha(*tr) == Some(id));
     let linha = ancoradas
         .next()
         .context("LiberacaoDeAssinaturaExternaIncerta")?;
@@ -206,11 +231,7 @@ pub(super) fn conferir_releitura(
             && celulas[1].eq_ignore_ascii_case(usuario)
             && !celulas[3].is_empty()
             && !celulas[4].is_empty()
-            && celulas[7].is_empty()
-            && linhas.iter().any(|item| item.usuario == celulas[1]
-                && item.liberacao == celulas[3]
-                && item.validade == celulas[4]
-                && item.cancelamento == celulas[7]),
+            && celulas[7].is_empty(),
         "LiberacaoDeAssinaturaExternaIncerta"
     );
     Ok(())
