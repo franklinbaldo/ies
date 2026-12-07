@@ -164,10 +164,10 @@ pub fn coorte(
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
-    let (negativo, positivo, documento, processo) = banco.query_row(
+    let (negativo, totais, documento, processo) = banco.query_row(
         "SELECT EXISTS(SELECT 1 FROM pesquisa_documento_sem_resultado
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7 AND tipo_documental=?8 AND descricao=?9 AND observacao=?10),
-         EXISTS(SELECT 1 FROM pesquisa_documento_pagina
+         (SELECT COUNT(DISTINCT total) FROM pesquisa_documento_pagina
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7 AND tipo_documental=?8 AND descricao=?9 AND observacao=?10),
          unico.id_documento, unico.id_procedimento
          FROM (SELECT 1)
@@ -176,12 +176,12 @@ pub fn coorte(
            AND ?4='' AND ?5='' AND ?6='' AND ?8='externos' AND ?9='' AND ?10=''",
         params![instalacao.url_base(), cenario, unidade.as_str(), termo, q, numero_proprio, nome_na_arvore, tipo_documental, descricao, observacao],
         |linha| Ok((
-            linha.get::<_, bool>(0)?, linha.get::<_, bool>(1)?,
+            linha.get::<_, bool>(0)?, linha.get::<_, i64>(1)?,
             linha.get::<_, Option<String>>(2)?, linha.get::<_, Option<String>>(3)?,
         )),
     )?;
-    match (negativo, positivo, documento, processo) {
-        (false, false, Some(id_documento), Some(id_procedimento)) => {
+    match (negativo, totais, documento, processo) {
+        (false, 0, Some(id_documento), Some(id_procedimento)) => {
             let destino = DestinoDocumento {
                 id_documento,
                 id_procedimento,
@@ -191,9 +191,9 @@ pub fn coorte(
             }
             Ok(Coorte::Redirecionada(destino))
         }
-        (true, false, None, None) => Ok(Coorte::Vazia),
-        (false, true, None, None) => Ok(Coorte::Positiva),
-        (false, false, None, None) => Ok(Coorte::Desconhecida),
+        (true, 0, None, None) => Ok(Coorte::Vazia),
+        (false, 1, None, None) => Ok(Coorte::Positiva),
+        (false, 0, None, None) => Ok(Coorte::Desconhecida),
         _ => Err(ErroPesquisaDocumento::CoorteContraditoria),
     }
 }
