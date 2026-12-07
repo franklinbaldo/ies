@@ -6,12 +6,17 @@ use crate::cassette::acervo::gravacao::{self, Resposta};
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate};
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::instalacao::Instalacao;
+use crate::resposta_ajax::RespostaAjax;
+use crate::tela_html::javascript::url_de_autocomplete;
 use crate::tela_html::javascript::visitar_codigo;
 use crate::tela_html::{HtmlServido, arvore};
 use std::path::{Path, PathBuf};
 
 const FORMULARIO: &str = "frmAcessoExternoGerenciar";
 const ACAO: AcaoDoSei = AcaoDoSei::AcessoExternoDisponibilizar;
+const AUTOCOMPLETE: &str =
+    "objAutoCompletarDestinatario = new infraAjaxAutoCompletar('hdnIdContato','txtDestinatario','";
+const COMPLEMENTO: &str = "objAjaxComplementarDestinatario = new infraAjaxComplementar(null,'";
 
 fn destino_do_script(codigo: &str) -> Option<Option<&str>> {
     let mut dentro = false;
@@ -147,6 +152,39 @@ fn replay_liberacao_integral_de_acesso_externo_pen1() {
             ("POST", esperado, 200)
         );
         assert!(!gravacao::corpo(passo.interacao).is_empty());
+    }
+    let dom = arvore(&tela);
+    for (passo, prefixo) in [(&passos[11], AUTOCOMPLETE), (&passos[12], COMPLEMENTO)] {
+        let relativo = url_de_autocomplete(&dom, prefixo).expect("consulta publicada na tela");
+        let endereco = format!("{}/{relativo}", instalacao.url_base());
+        assert!(
+            passo.interacao["response"]["url"].as_str() == Some(endereco.as_str()),
+            "consulta publicada deve ser a que foi gravada"
+        );
+    }
+    let contatos = RespostaAjax::ler(html(&passos[11]).as_str()).expect("XML do autocomplete");
+    assert!(contatos.raiz_tem_nome("itens"));
+    let opcoes = contatos.elementos("item");
+    assert!(!opcoes.is_empty());
+    assert!(opcoes.iter().all(|no| {
+        no.atributo("id")
+            .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+            && no
+                .atributo("descricao")
+                .is_some_and(|s| !s.trim().is_empty())
+    }));
+    let dados = RespostaAjax::ler(html(&passos[12]).as_str()).expect("XML do complemento");
+    assert!(dados.raiz_tem_nome("complementos"));
+    let complementos = dados.elementos("complemento");
+    for campo in ["IdUsuarioExterno", "IdParticipante", "Email"] {
+        assert_eq!(
+            complementos
+                .iter()
+                .filter(|no| no.atributo("nome") == Some(campo))
+                .count(),
+            1,
+            "a resposta deve publicar um único complemento {campo}"
+        );
     }
     let location = pos.interacao["response"]["headers"]
         .as_object()
