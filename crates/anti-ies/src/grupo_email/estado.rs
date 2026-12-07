@@ -92,6 +92,8 @@ pub(super) fn criar(
         params![e.origem, e.cenario, e.unidade, id, nome, descricao],
     )?;
     for (i, m) in membros.iter().enumerate() {
+        let posicao = i64::try_from(i + 1)
+            .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
         tx.execute(
             "INSERT INTO sim_grupo_email_membro VALUES (?1,?2,?3,?4,?5,?6,?7)",
             params![
