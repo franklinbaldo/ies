@@ -79,8 +79,11 @@ da tela sem total publicado. O ensaio da CLI em treinamento segue
 ## Comentários de um documento
 
 `ies documento comentarios DOC` segue a oferta do nó documental
-na árvore e valida a relação no formulário. O replay da UFRJ lê
-um comentário publicado na coleção ativa. A variante vazia com
-redirecionamento e o ensaio da CLI em treinamento seguem `NOT_RUN`.
+na árvore e valida a relação no formulário. O replay da UFRJ lê um
+comentário da coleção ativa e também uma lista vazia. Na lista vazia,
+a CLI segue o redirecionamento ao cadastro e confere a identidade
+do processo e da relação sem enviar o formulário. O ensaio da CLI
+em treinamento segue `NOT_RUN`.
 [PR #1088](https://github.com/franklinbaldo/ies/pull/1088) ·
-[Replay da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47832085747)
+[PR #1094](https://github.com/franklinbaldo/ies/pull/1094) ·
+[Replay da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47834556887)
