@@ -33,6 +33,20 @@ pub(crate) struct Processo {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
+    /// Junta PDFs ao processo como documentos externos e confere os números relidos.
+    Juntar {
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+        numero: crate::processo::NumeroProcesso,
+        #[arg(long, required = true, value_name = "ARQUIVO.pdf")]
+        arquivo: Vec<std::path::PathBuf>,
+        #[arg(long, required = true, value_parser = crate::documento_externo_incluir_cli::tipo_externo)]
+        tipo: String,
+        #[arg(long, value_enum, default_value = "publico")]
+        acesso: crate::dominio::NivelDeCriacao,
+        /// Envia os arquivos depois de conferir a oferta do cadastro.
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Prévia da exclusão irreversível quando oferecida pela barra do processo.
     Excluir {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
