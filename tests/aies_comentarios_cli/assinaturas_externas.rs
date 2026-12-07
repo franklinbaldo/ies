@@ -6,6 +6,9 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use serde_json::Value;
 
+#[path = "assinaturas_externas/cancelamento.rs"]
+mod cancelamento;
+
 pub(super) const DOCUMENTO: &str = "1000001";
 pub(super) const ID_DOCUMENTO: &str = "1";
 pub(super) const USUARIO: &str = "assinatura@example.invalid";
