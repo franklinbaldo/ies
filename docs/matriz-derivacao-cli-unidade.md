@@ -105,3 +105,23 @@ seguem `NOT_RUN`.
 [Contrato](../contracts/cli/unidade-listar-lixeira.md) ·
 [PR #1078](https://github.com/franklinbaldo/ies/pull/1078) ·
 [Replay do PEN3 e PEN4](https://github.com/franklinbaldo/ies/actions/runs/47826852149)
+
+## Processos sobrestados da unidade
+
+`ies unidade sobrestados` usa a oferta do Controle e confere a unidade
+na lista. O replay das sete instalações leu 14 registros e dois zeros
+explícitos. A gravação não informa o vínculo das linhas consultadas.
+Paginação e ensaio da CLI em treinamento seguem `NOT_RUN`.
+[Contrato](../contracts/cli/unidade-sobrestados.md) ·
+[PR #1082](https://github.com/franklinbaldo/ies/pull/1082) ·
+[Replay das sete instalações](https://github.com/franklinbaldo/ies/actions/runs/47828842020)
+
+## Controles de prazo da unidade
+
+`ies unidade listar-prazos` lê o catálogo oferecido no Controle em
+dois GETs. O replay conferiu 37 linhas em Goiás e 10 na UnB. A CLI em
+bancada confirma a navegação e preserva o identificador textual.
+O ensaio da CLI em treinamento segue `NOT_RUN`.
+[Contrato](../contracts/cli/unidade-listar-prazos.md) ·
+[PR #1083](https://github.com/franklinbaldo/ies/pull/1083) ·
+[Replay de Goiás e da UnB](https://github.com/franklinbaldo/ies/actions/runs/47829022761)
