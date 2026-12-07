@@ -100,5 +100,8 @@ fn pastas_distintas_com_mesmo_timestamp() {
 #[test]
 fn pasta_da_bancada_nasce_privada_para_o_indice() {
     let pasta = Pasta::nova();
-    assert_eq!(fs::metadata(&pasta.0).unwrap().permissions().mode() & 0o077, 0);
+    assert_eq!(
+        fs::metadata(&pasta.0).unwrap().permissions().mode() & 0o077,
+        0
+    );
 }
