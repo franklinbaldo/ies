@@ -152,6 +152,7 @@ mod unidade_atual_cli;
 mod unidade_categoria;
 mod unidade_colunas_cli;
 mod unidade_colunas_definir_cli;
+mod unidade_desempenho;
 mod unidade_grupos_contatos;
 mod unidade_indice_cli;
 mod unidade_lista_cli;

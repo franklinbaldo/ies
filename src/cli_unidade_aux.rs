@@ -80,6 +80,19 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
         UnidadeAcao::Pesquisar { termo } => {
             crate::unidade_pesquisar_cli::pesquisar(cli.json, unidade, termo)
         }
+        UnidadeAcao::Desempenho {
+            de,
+            ate,
+            concluidos,
+        } => crate::unidade_desempenho::executar(
+            unidade,
+            cli.json,
+            crate::unidade_desempenho::Periodo {
+                de: *de,
+                ate: *ate,
+                concluidos: *concluidos,
+            },
+        ),
         UnidadeAcao::ListarPrazos => prazos::executar(unidade, cli.json),
         UnidadeAcao::ListarGruposEmail => grupos_email::executar(unidade, cli.json),
         UnidadeAcao::ListarAcompanhamentos => acompanhamentos::executar(unidade, cli.json),
