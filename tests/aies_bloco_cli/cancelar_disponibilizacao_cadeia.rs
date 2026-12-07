@@ -83,6 +83,15 @@ fn disponibilizar_cancelar_redistribuir_a_b_cli_mesmo_sqlite() {
     }
     assert!(!elegivel(&db));
 
+    let previa_humana = ["--unidade", "GERADORA", "bloco", COMANDO, ALVO];
+    let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &previa_humana, 4);
+    assert!(saida.status.success());
+    let texto = String::from_utf8(saida.stdout).unwrap();
+    assert!(texto.contains("Disponibilizado → Gerado"));
+    assert!(texto.contains("Nenhum POST."));
+    assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
+    assert_eq!(lista(&db, &i, CENARIO), distribuida);
+
     let (db, saida, pedidos) = executar_cli(db, &i, CENARIO, &confirmar, 9);
     assert!(
         saida.status.success(),

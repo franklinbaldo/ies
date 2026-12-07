@@ -1,4 +1,4 @@
-//! Candidato R490: cancelamento sintético na geradora; contrato de formulário a alinhar com Polvo.
+//! Cancelamento sintético na geradora pelo formulário da lista.
 use super::destinos::{
     cadastro::{self, CadastroConfirmacao},
     confirmacao::ler_detalhe,
@@ -220,17 +220,27 @@ fn observar<V: EnvioDoControle>(
                 && !cadastro.destinos.is_empty(),
             "BlocoNaoElegivel"
         );
-        let url = lista.url_de_cancelamento_disponibilizacao(&controle.instalacao, &url_lista, &numero)?;
+        let url = lista.url_de_cancelamento_disponibilizacao(
+            &controle.instalacao,
+            &url_lista,
+            &numero,
+        )?;
         let href = lista.href_do_bloco(&numero)?;
         let dom = arvore(&html_lista);
-        let tabela = dom.com_id("tblBlocos").next().ok_or(FalhaLeitura::NaoConfirmado)?;
+        let tabela = dom
+            .com_id("tblBlocos")
+            .next()
+            .ok_or(FalhaLeitura::NaoConfirmado)?;
         let mut linhas = tabela.elementos("tr").filter(|linha| {
-            linha.elementos("a").any(|a| a.atributo("href") == Some(href))
+            linha
+                .elementos("a")
+                .any(|a| a.atributo("href") == Some(href))
         });
         let linha = linhas.next().ok_or(FalhaLeitura::NaoConfirmado)?;
         anyhow::ensure!(linhas.next().is_none(), FalhaLeitura::NaoConfirmado);
         let mut ofertas = linha.elementos("a").filter(|a| {
-            a.atributo("onclick").is_some_and(|v| v.contains("acaoCancelarDisponibilizacao"))
+            a.atributo("onclick")
+                .is_some_and(|v| v.contains("acaoCancelarDisponibilizacao"))
         });
         let oferta = ofertas.next().ok_or(FalhaLeitura::NaoConfirmado)?;
         let esperado = format!("acaoCancelarDisponibilizacao('{numero}');");

@@ -1,4 +1,4 @@
-//! Candidato R491: POST singular do formulário da lista sintética, não replay.
+//! POST singular do formulário da lista sintética, não replay.
 use crate::{Estado, Resposta, protocolo_sintetico::INFRA_HASH};
 use iesei::{bloco_disponibilizar_sintetico as nucleo, instalacao::Instalacao};
 use rusqlite::Connection;
@@ -8,8 +8,12 @@ const LISTA: &str = "bloco_assinatura_listar";
 pub(crate) const ACAO: &str = "bloco_assinatura_cancelar_disponibilizacao_sintetico";
 
 fn consulta_valida(alvo: &str) -> bool {
-    let Some((caminho, consulta)) = alvo.split_once('?') else { return false; };
-    let Some(pares) = crate::processo_envio::pares(consulta) else { return false; };
+    let Some((caminho, consulta)) = alvo.split_once('?') else {
+        return false;
+    };
+    let Some(pares) = crate::processo_envio::pares(consulta) else {
+        return false;
+    };
     let campo = |nome| crate::processo_envio::campo_unico(&pares, nome);
     caminho == "/sei/controlador.php"
         && pares.len() == 3
@@ -39,7 +43,9 @@ pub(crate) fn responder(
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     match nucleo::cancelar(banco, instalacao, cenario, numero) {
-        Ok(true) => Resposta::redirecionar(format!("controlador.php?acao={LISTA}&acao_origem={ACAO}")),
+        Ok(true) => {
+            Resposta::redirecionar(format!("controlador.php?acao={LISTA}&acao_origem={ACAO}"))
+        }
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }
 }

@@ -165,7 +165,10 @@ fn html(
         } else {
             String::new()
         };
-        let cancelar = if perfil.conclusao && !perfil.inclui_concluidos && perfil.cancelaveis.contains(&linha.numero) {
+        let cancelar = if perfil.conclusao
+            && !perfil.inclui_concluidos
+            && perfil.cancelaveis.contains(&linha.numero)
+        {
             format!(
                 "<a href='controlador.php?acao={}&amp;acao_origem=bloco_assinatura_listar&amp;infra_hash={HASH}' onclick=\"acaoCancelarDisponibilizacao('{numero}');\">Cancelar Disponibilização</a>",
                 cancelar_disponibilizacao::ACAO
