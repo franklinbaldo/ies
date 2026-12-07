@@ -30,6 +30,30 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md), com evidências por c
 | `ies processo alterar NUP --especificacao TEXTO\|--observacao TEXTO [--confirmar]` em cadastro restrito | **INTEGRADO**, confirmação na bancada (#1038) | A confirmação exige nível restrito e hipótese legal identificada. Mantém nível, hipótese, tipo e associações ao alterar o texto escolhido. Se o valor já coincide, encerra sem POST. | A CLI e o anti-IES passaram nos casos de edição, limpeza e CRLF. O replay do PEN1 cobre o fluxo cadastral vizinho. A alteração de texto restrito em treinamento segue `NOT_RUN`. | [contrato](../contracts/cli/processo-alterar.md) · [PR #1038](https://github.com/franklinbaldo/ies/pull/1038) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47773604399/attempts/2) |
 | `ies processo alterar NUP` com inclusão ou retirada de assunto ou interessado em cadastro restrito | **INTEGRADO**, confirmação na bancada (#1049) | A CLI exige hipótese legal identificada e relê o cadastro após um POST. A confirmação preserva nível, hipótese, tipo, textos e as demais associações. A retirada exige outro assunto cadastrado. | A bancada conferiu as quatro mutações e os casos sem POST cadastral. O anti-IES preserva o último assunto em retiradas concorrentes e recusa a retirada se a quantidade do ID alvo divergir da leitura anterior. A combinação com cadastro restrito segue `NOT_RUN` em treinamento. | [contrato](../contracts/cli/processo-alterar.md) · [PR #1049](https://github.com/franklinbaldo/ies/pull/1049) · [PR #1058](https://github.com/franklinbaldo/ies/pull/1058) |
 
+## Combinar papéis de contato na pesquisa processual
+
+A bancada guarda resultados próprios para as sete combinações de
+interessado, remetente e destinatário. Os testes da CLI e do anti-IES
+conferem a primeira e a segunda páginas e distinguem zero explícito
+de combinação sem registro. O replay de Goiás cobre a regressão do
+formulário. A validação das sete combinações em treinamento segue
+`NOT_RUN`.
+[PR #1061](https://github.com/franklinbaldo/ies/pull/1061) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47807598882) ·
+[Replay de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47820884525)
+
+## Alterar especificação e observação juntas
+
+Na bancada, `ies processo alterar NUP --especificacao TEXTO
+--observacao TEXTO --confirmar` grava os dois textos no mesmo POST
+e relê o cadastro. Preserva as associações. A CLI termina sem POST
+se os dois valores já coincidem. O replay do PEN1 cobre a regressão
+do formulário. A gravação e o ensaio da edição conjunta em
+treinamento seguem `NOT_RUN`.
+[PR #1064](https://github.com/franklinbaldo/ies/pull/1064) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47821258074/attempts/2) ·
+[Replay do PEN1](https://github.com/franklinbaldo/ies/actions/runs/47821264917)
+
 ## Espera de leitura na exportação
 
 O POST que gera o arquivo e o GET que o baixa aguardam até 300 segundos

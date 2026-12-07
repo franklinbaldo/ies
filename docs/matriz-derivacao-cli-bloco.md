@@ -98,6 +98,21 @@ O ensaio de confirmação da CLI em treinamento segue `NOT_RUN`.
 [Teste de replay](../src/bloco/acervo/devolucao.rs) ·
 [Contrato](../contracts/cli/bloco-devolver.md)
 
+## Concluir após retorno integral e redistribuir
+
+Na bancada, as duas unidades receptoras devolvem o mesmo bloco antes
+de a geradora concluir. A reabertura leva o bloco a Gerado e limpa
+somente os vínculos desse bloco. A CLI redistribui o bloco numa
+segunda rodada. Os testes também cobrem retorno parcial recusado,
+rollback e preservação dos blocos vizinhos.
+
+O replay da UnB cobre a conclusão e a reabertura da gravação
+original. O retorno integral de duas receptoras e a redistribuição
+seguem `NOT_RUN` em treinamento.
+[PR #1065](https://github.com/franklinbaldo/ies/pull/1065) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47821038539) ·
+[Replay da UnB](https://github.com/franklinbaldo/ies/actions/runs/47821044984)
+
 ## Concluir bloco de assinatura
 
 `ies bloco concluir BLOCO [--confirmar]` está integrado para a bancada
