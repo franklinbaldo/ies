@@ -115,7 +115,7 @@ fn banco(estado: EstadoInicial) -> (Connection, Instalacao) {
     (db, origem)
 }
 
-/// Argumentos após o NUP e o POST mutador que a confirmação pode enviar.
+/// Argumentos após --json e o POST mutador que a confirmação pode enviar.
 #[derive(Clone, Copy)]
 struct Comando {
     args: &'static [&'static str],
@@ -123,7 +123,7 @@ struct Comando {
 }
 
 const DEIXAR_G: Comando = Comando {
-    args: &["--deixar", "--grupo", "G"],
+    args: &["processo", "acompanhar", NUP, "--deixar", "--grupo", "G"],
     post: "POST acompanhamento_excluir",
 };
 
@@ -293,7 +293,7 @@ fn executar_comando(
             canal.flush().unwrap();
         }
     });
-    let mut args = vec!["--json", "processo", "acompanhar", NUP];
+    let mut args = vec!["--json"];
     args.extend(comando.args);
     if confirmar {
         args.push("--confirmar");
@@ -418,3 +418,46 @@ mod confirmacao;
 
 #[path = "aies_acompanhamento_cli/inclusao.rs"]
 mod inclusao;
+
+#[test]
+fn cli_lista_grupos_de_acompanhamento_do_sqlite_em_tres_gets() {
+    let (saida, eventos, depois, _) = executar_comando(
+        Comando {
+            args: &["unidade", "listar-grupos-acompanhamento"],
+            post: "",
+        },
+        EstadoInicial::GrupoG,
+        false,
+        RespostaDeReleitura::Normal,
+        false,
+    );
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    assert_eq!(
+        eventos,
+        [
+            "GET procedimento_controlar",
+            "GET acompanhamento_listar",
+            "GET grupo_acompanhamento_listar",
+        ]
+    );
+    let valor: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(
+        valor,
+        serde_json::json!({
+            "unidade": "TESTE", "total_declarado": 2,
+            "itens": [{"id": "19", "nome": "G"}, {"id": "20", "nome": "H"}],
+        })
+    );
+    let acompanhamentos = depois.unwrap().itens;
+    assert_eq!(
+        acompanhamentos
+            .iter()
+            .map(|linha| linha.id.as_str())
+            .collect::<Vec<_>>(),
+        ["831", "832"]
+    );
+}

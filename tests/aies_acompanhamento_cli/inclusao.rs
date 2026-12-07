@@ -6,7 +6,15 @@ use super::*;
 const OBSERVACAO: &str = "Prazo da réplica";
 
 const ACOMPANHAR_G: Comando = Comando {
-    args: &["--grupo", "G", "--observacao", OBSERVACAO],
+    args: &[
+        "processo",
+        "acompanhar",
+        NUP,
+        "--grupo",
+        "G",
+        "--observacao",
+        OBSERVACAO,
+    ],
     post: "POST acompanhamento_cadastrar",
 };
 

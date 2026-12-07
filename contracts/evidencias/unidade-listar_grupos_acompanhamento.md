@@ -5,15 +5,21 @@ operation: unidade.listar_grupos_acompanhamento
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 14
 unresolved_steps: 0
 ---
 
 # unidade.listar_grupos_acompanhamento
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+A CLI do IES segue o menu de Acompanhamento Especial e o botão **Listar
+Grupos**. Os replays usam os três primeiros GETs de PEN1 (8 registros),
+Goiás (239), UFRJ (2) e UnB (87). A bancada usa grupos semeados por unidade.
+Ensaio ao vivo em treinamento: `NOT_RUN`.
+
+[Contrato da CLI](../cli/unidade-listar-grupos-acompanhamento.md)
+
+Os estados abaixo vêm da matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
