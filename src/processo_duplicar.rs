@@ -229,6 +229,76 @@ mod tests {
     }
 }
 
+// Leitor do aceite PEN1 em validação antes de ligar a escrita à CLI.
+#[cfg(test)]
+mod aceite {
+    use crate::acao_do_sei::AcaoDoSei;
+    use crate::arvore_processo::conferir_endereco_relativo;
+    use crate::consulta_do_controlador::id_decimal_do_controlador;
+    use crate::instalacao::Instalacao;
+    use crate::tela_html::{HtmlServido, arvore, javascript::visitar_codigo};
+    use anyhow::{Context as _, ensure};
+
+    pub(super) fn id_novo(
+        instalacao: &Instalacao,
+        html: &HtmlServido,
+        origem: &str,
+    ) -> anyhow::Result<String> {
+        const PREFIXO: &str = "window.parent.parent.document.location.href = '";
+        let dom = arvore(html);
+        let mut urls = Vec::new();
+        for script in dom.elementos("script").filter(|e| !e.presente("src")) {
+            let texto = script.texto();
+            if !texto.contains(PREFIXO) {
+                continue;
+            }
+            visitar_codigo(&texto, |pos, atual, _, _| {
+                if atual == 'w'
+                    && let Some(resto) = texto.get(pos..)?.strip_prefix(PREFIXO)
+                {
+                    let (url, _) = resto.split_once("';")?;
+                    urls.push(url.to_owned());
+                }
+                Some(())
+            })
+            .context("ScriptDeDuplicacaoNaoReconhecido")?;
+        }
+        let [url] = urls.as_slice() else {
+            anyhow::bail!("IdentidadeNovaAusenteOuAmbigua");
+        };
+        let id = id_decimal_do_controlador(url, "id_procedimento")?;
+        ensure!(id != origem, "DuplicacaoRetornouOrigem");
+        conferir_endereco_relativo(instalacao, url, AcaoDoSei::ProcedimentoTrabalhar, id)?;
+        Ok(id.to_owned())
+    }
+
+    #[test]
+    fn aceite_exige_identidade_distinta_e_script_unico() {
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let url = format!(
+            "controlador.php?acao=procedimento_trabalhar&id_procedimento=013&infra_hash={}",
+            "a".repeat(64)
+        );
+        let script = format!(
+            "<script>window.parent.parent.document.location.href = '{url}';</script>"
+        );
+        assert_eq!(
+            id_novo(&instalacao, &HtmlServido::de_teste(&script), "13").unwrap(),
+            "013"
+        );
+        assert!(id_novo(&instalacao, &HtmlServido::de_teste(&script), "013").is_err());
+        for invalido in [
+            format!("{script}{script}"),
+            script.replace("controlador.php", "https://outro.test/controlador.php"),
+            script.replace("procedimento_trabalhar", "procedimento_duplicar"),
+            script.replace("<script>", "<script>//"),
+            "<html></html>".to_owned(),
+        ] {
+            assert!(id_novo(&instalacao, &HtmlServido::de_teste(&invalido), "13").is_err());
+        }
+    }
+}
+
 #[cfg(test)]
 mod acervo {
     use super::{ler_oferta, selecionar};
@@ -270,5 +340,45 @@ mod acervo {
         }
         assert!(ofertas > 0, "nenhuma oferta original com dois documentos");
         println!("PEN1: {ofertas} ofertas originais com seleção lexical; sem POST");
+    }
+
+    #[test]
+    #[ignore = "ZIP público conferido no cache; sem rede"]
+    fn replay_de_processo_duplicar_aceite_pen1() {
+        let card = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("cassettes/pen1/processo-duplicar-pen1--edfdba8a1991.md");
+        let cache = std::env::var_os("IES_ACERVO_CACHE").map_or_else(
+            || PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".cache/ies"),
+            PathBuf::from,
+        );
+        let zip = ZipDoAcervo::ler(&cache.join(archive_filename(&card).unwrap())).unwrap();
+        let original = conferir_cassette_ate(&card, &zip, 120_000_000).unwrap();
+        let instalacao = gravacao::instalacao(&original.json).unwrap();
+        let respostas = gravacao::respostas(&original.json);
+        let aceites: Vec<_> = respostas
+            .iter()
+            .filter(|r| {
+                r.operacao == "procedimento_duplicar" && r.metodo == "POST" && r.status == 200
+            })
+            .collect();
+        let [aceite] = aceites.as_slice() else {
+            panic!("PEN1: esperado um POST 200 de duplicação");
+        };
+        let origem = gravacao::id_procedimento(aceite.interacao).expect("identidade da origem");
+        let html = HtmlServido::de_teste(&html_da_resposta(aceite.interacao).unwrap());
+        let novo = super::aceite::id_novo(&instalacao, &html, &origem).expect("aceite PEN1");
+        for operacao in ["procedimento_trabalhar", "procedimento_visualizar"] {
+            assert!(
+                respostas.iter().any(|r| {
+                    r.passo > aceite.passo
+                        && r.operacao == operacao
+                        && r.metodo == "GET"
+                        && r.status == 200
+                        && gravacao::id_procedimento(r.interacao).as_deref() == Some(novo.as_str())
+                }),
+                "PEN1: falta GET posterior da identidade nova em {operacao}"
+            );
+        }
+        println!("PEN1: POST 200 e GETs posteriores correlacionados; corpo do POST não comprovado");
     }
 }
