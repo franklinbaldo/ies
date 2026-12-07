@@ -36,7 +36,7 @@ pub(super) fn preparar_estado(
         avancada_documental::preparar(banco, instalacao);
         return;
     }
-    if let EstadoDeBusca::Avancada(caso) = estado {
+    if let EstadoDeBusca::Avancada(caso) | EstadoDeBusca::CatalogoAssunto(caso) = estado {
         avancada::preparar(banco, instalacao, caso);
         return;
     }

@@ -42,6 +42,7 @@ enum EstadoDeBusca {
     TipoDocumental(&'static str, &'static str, &'static str),
     ContatoProcessual(u32),
     Avancada(avancada::Caso),
+    CatalogoAssunto(avancada::Caso),
     AvancadaDocumental,
     ExternoUnico,
     OrgaosProcessuais { alfa: bool, com_tipo: bool },
@@ -181,7 +182,7 @@ fn encaminhar(
         nome_documental::verificar_nome(&corpo, nome);
     }
     match estado {
-        EstadoDeBusca::Avancada(caso) => {
+        EstadoDeBusca::Avancada(caso) | EstadoDeBusca::CatalogoAssunto(caso) => {
             avancada::verificar_wire(caso, usize::try_from(indice).unwrap(), texto, &corpo);
         }
         EstadoDeBusca::DocumentalGravada(origem) => {

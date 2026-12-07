@@ -1,4 +1,6 @@
 use super::*;
+
+mod catalogos;
 use crate::cassette::acervo::gravacao::{self, Resposta};
 use crate::cassette::{ZipDoAcervo, conferir_cassette_ate};
 use crate::controle_reconhecido::unidade_do_controle;
