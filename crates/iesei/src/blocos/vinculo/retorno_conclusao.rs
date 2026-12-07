@@ -10,7 +10,10 @@ fn concluir_reabrir_apos_retorno_integral_permite_segunda_rodada() {
         assert!(bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
         for receptor in ["a", "b"] {
             assert_eq!(estado(&db, &origem, receptor).as_deref(), Some("Recebido"));
-            assert_eq!(bloco_detalhe::ler(&db, &origem, receptor, TIPO, "007").unwrap(), detalhe);
+            assert_eq!(
+                bloco_detalhe::ler(&db, &origem, receptor, TIPO, "007").unwrap(),
+                detalhe
+            );
         }
         assert!(devolver_vinculado(&db, &origem, "a", "007").unwrap());
         assert!(!blocos::concluir_gerado(&db, &origem, "g", "007").unwrap());
@@ -21,7 +24,10 @@ fn concluir_reabrir_apos_retorno_integral_permite_segunda_rodada() {
         assert_eq!(estado(&db, &origem, "g").as_deref(), Some("Concluído"));
         let flags = |esperado| {
             let tx = db.unchecked_transaction().unwrap();
-            assert_eq!(receptores(&tx, "g", "007").unwrap(), vec![("a".into(), esperado), ("b".into(), esperado)]);
+            assert_eq!(
+                receptores(&tx, "g", "007").unwrap(),
+                vec![("a".into(), esperado), ("b".into(), esperado)]
+            );
             tx.commit().unwrap();
         };
         flags(true);
@@ -37,11 +43,20 @@ fn concluir_reabrir_apos_retorno_integral_permite_segunda_rodada() {
         assert_eq!(estado(&db, &origem, "g").as_deref(), Some("Gerado"));
         flags(false);
         assert_eq!(ler(&db, &origem, "vizinho", TIPO).unwrap(), vizinho);
-        assert_eq!(bloco_detalhe::ler(&db, &origem, "g", TIPO, "007").unwrap(), detalhe);
-        assert_eq!(crate::bloco_destino_sintetico::ler(&db, &origem, "g", "007").unwrap(), cadastro);
+        assert_eq!(
+            bloco_detalhe::ler(&db, &origem, "g", TIPO, "007").unwrap(),
+            detalhe
+        );
+        assert_eq!(
+            crate::bloco_destino_sintetico::ler(&db, &origem, "g", "007").unwrap(),
+            cadastro
+        );
         for receptor in ["a", "b"] {
             assert_eq!(estado(&db, &origem, receptor), None);
-            assert_eq!(bloco_detalhe::ler(&db, &origem, receptor, TIPO, "007").unwrap(), None);
+            assert_eq!(
+                bloco_detalhe::ler(&db, &origem, receptor, TIPO, "007").unwrap(),
+                None
+            );
         }
     }
 }

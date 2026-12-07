@@ -99,23 +99,23 @@ pub(crate) fn rotas_completas(
                WHERE (origem,gerador,tipo,numero)=(?1,?2,'assinatura',?3)),
               (SELECT count(*) FROM sim_bloco_rota_sintetica
                WHERE (origem,gerador)=(?1,?2)),
-              count(d.id), count(r.destino), count(DISTINCT r.receptor)
+              count(d.id), count(COALESCE(v.receptor,r.receptor)),
+              count(DISTINCT COALESCE(v.receptor,r.receptor))
              FROM sim_bloco_destino_sintetico d
+             LEFT JOIN sim_bloco_vinculo_sintetico v
+               ON (v.origem,v.gerador,v.tipo,v.numero,v.destino)=(d.origem,d.cenario,d.tipo,d.numero,d.id)
              LEFT JOIN sim_bloco_rota_sintetica r
                ON (r.origem,r.gerador,r.destino)=(d.origem,d.cenario,d.id)
              WHERE (d.origem,d.cenario,d.tipo,d.numero)=(?1,?2,'assinatura',?3)",
             params![ORIGEM, gerador, numero],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )?;
-    Ok(vinculos > 0 || rotas == 0 || (destinos == cobertos && cobertos == receptores))
+    Ok((vinculos == 0 && rotas == 0) || (destinos == cobertos && cobertos == receptores))
 }
 
 fn materializar_rotas(tx: &Transaction<'_>, gerador: &str, numero: &str) -> rusqlite::Result<bool> {
     if !rotas_completas(tx, gerador, numero)? {
         return Ok(false);
-    }
-    if !receptores(tx, gerador, numero)?.is_empty() {
-        return Ok(true);
     }
     tx.execute(
         "INSERT INTO sim_bloco_vinculo_sintetico(origem,gerador,receptor,tipo,numero,destino)
@@ -123,7 +123,9 @@ fn materializar_rotas(tx: &Transaction<'_>, gerador: &str, numero: &str) -> rusq
          FROM sim_bloco_destino_sintetico d
          JOIN sim_bloco_rota_sintetica r
            ON (r.origem,r.gerador,r.destino)=(d.origem,d.cenario,d.id)
-         WHERE (d.origem,d.cenario,d.tipo,d.numero)=(?1,?2,'assinatura',?3)",
+         WHERE (d.origem,d.cenario,d.tipo,d.numero)=(?1,?2,'assinatura',?3)
+           AND NOT EXISTS(SELECT 1 FROM sim_bloco_vinculo_sintetico v
+             WHERE (v.origem,v.gerador,v.tipo,v.numero,v.destino)=(d.origem,d.cenario,d.tipo,d.numero,d.id))",
         params![ORIGEM, gerador, numero],
     )?;
     Ok(true)
