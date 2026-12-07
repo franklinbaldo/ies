@@ -293,11 +293,10 @@ fn periodo_de_geracao_sem_texto_isola_paginacao_e_zero_sinteticos() {
 #[test]
 fn migracao_periodo_preserva_paginas_de_descricao_e_observacao() {
     let migracao =
-        include_str!("../../../crates/iesei/migrations/0069_pesquisa_documental_periodo.sql");
+        include_str!("../../../crates/iesei/migrations/0070_pesquisa_documental_periodo.sql");
     let banco = Connection::open_in_memory().unwrap();
-    banco
-        .execute_batch(banco_cassettes::ESQUEMA.strip_suffix(migracao).unwrap())
-        .unwrap();
+    let (esquema_anterior, _) = banco_cassettes::ESQUEMA.split_once(migracao).unwrap();
+    banco.execute_batch(esquema_anterior).unwrap();
     banco
         .execute_batch(
             "INSERT INTO pesquisa_avancada_documental_pagina

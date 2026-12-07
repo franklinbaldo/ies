@@ -85,6 +85,50 @@ fn colisao_receptora(
     Ok(false)
 }
 
+// Sem configuração explícita, conserva a bancada monounidade histórica.
+// Vínculos já materializados continuam autoritativos para aquele bloco.
+pub(crate) fn rotas_completas(
+    banco: &Connection,
+    gerador: &str,
+    numero: &str,
+) -> rusqlite::Result<bool> {
+    let (vinculos, rotas, destinos, cobertos, receptores): (i64, i64, i64, i64, i64) = banco
+        .query_row(
+            "SELECT
+              (SELECT count(*) FROM sim_bloco_vinculo_sintetico
+               WHERE (origem,gerador,tipo,numero)=(?1,?2,'assinatura',?3)),
+              (SELECT count(*) FROM sim_bloco_rota_sintetica
+               WHERE (origem,gerador)=(?1,?2)),
+              count(d.id), count(r.destino), count(DISTINCT r.receptor)
+             FROM sim_bloco_destino_sintetico d
+             LEFT JOIN sim_bloco_rota_sintetica r
+               ON (r.origem,r.gerador,r.destino)=(d.origem,d.cenario,d.id)
+             WHERE (d.origem,d.cenario,d.tipo,d.numero)=(?1,?2,'assinatura',?3)",
+            params![ORIGEM, gerador, numero],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )?;
+    Ok(vinculos > 0 || rotas == 0 || (destinos == cobertos && cobertos == receptores))
+}
+
+fn materializar_rotas(tx: &Transaction<'_>, gerador: &str, numero: &str) -> rusqlite::Result<bool> {
+    if !rotas_completas(tx, gerador, numero)? {
+        return Ok(false);
+    }
+    if !receptores(tx, gerador, numero)?.is_empty() {
+        return Ok(true);
+    }
+    tx.execute(
+        "INSERT INTO sim_bloco_vinculo_sintetico(origem,gerador,receptor,tipo,numero,destino)
+         SELECT d.origem,d.cenario,r.receptor,d.tipo,d.numero,d.id
+         FROM sim_bloco_destino_sintetico d
+         JOIN sim_bloco_rota_sintetica r
+           ON (r.origem,r.gerador,r.destino)=(d.origem,d.cenario,d.id)
+         WHERE (d.origem,d.cenario,d.tipo,d.numero)=(?1,?2,'assinatura',?3)",
+        params![ORIGEM, gerador, numero],
+    )?;
+    Ok(true)
+}
+
 // Sem vínculo configurado, mantém a antiga bancada de uma unidade.
 // Com qualquer vínculo, exige cobertura de todos os destinos e uma
 // lista integral de cada receptor. O chamador reverte false/erro.
@@ -94,6 +138,9 @@ pub(crate) fn projetar_destinos(
     gerador: &str,
     numero: &str,
 ) -> rusqlite::Result<bool> {
+    if !materializar_rotas(tx, gerador, numero)? {
+        return Ok(false);
+    }
     let alvos = receptores(tx, gerador, numero)?;
     if alvos.is_empty() {
         return Ok(true);

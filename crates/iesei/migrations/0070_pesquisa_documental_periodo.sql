@@ -57,5 +57,5 @@ INSERT INTO pesquisa_avancada_documental_linha
 DROP TABLE pesquisa_avancada_documental_linha_legado;
 DROP TABLE pesquisa_avancada_documental_pagina_legado;
 DROP TABLE pesquisa_avancada_documental_zero_legado;
-PRAGMA user_version = 69;
+PRAGMA user_version = 70;
 COMMIT;
