@@ -77,10 +77,8 @@ pub(crate) fn executar(cli: &crate::Cli, args: &UsuarioArgs) -> anyhow::Result<(
                 &controle.html,
                 cli.unidade.as_deref(),
                 |url| {
-                    transporte::decodificar_resposta(transporte::get_https(
-                        url,
-                        sessao.cookie().valor()?,
-                    )?)
+                    let resposta = transporte::get_https(url, sessao.cookie().valor()?)?;
+                    transporte::decodificar_resposta(resposta).map_err(Erro::from)
                 },
             )?;
             if cli.json {

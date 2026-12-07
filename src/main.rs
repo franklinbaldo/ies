@@ -508,6 +508,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         | Domain::Indice(_)
         | Domain::Assunto(_)
         | Domain::Contato(_)
+        | Domain::Usuario(_)
         | Domain::Bloco(_)
         | Domain::GrupoEmail(_)
         | Domain::GrupoEnvio(_)
