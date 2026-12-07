@@ -11,9 +11,17 @@ pub(crate) fn botao() -> &'static str {
     "<a href=\"#\" onclick=\"enviarEmailDocumento();\">Enviar Documento por Correio Eletrônico</a>"
 }
 
-fn url(processo: &str, documento: &str, origem: &str) -> String {
+pub(crate) fn botao_processo() -> &'static str {
+    "<a href=\"#\" onclick=\"enviarEmailProcedimento();\">Enviar correspondência eletrônica</a>"
+}
+
+fn url(processo: &str, documento: Option<&str>, origem: &str) -> String {
+    let (acao, doc) = match documento {
+        Some(doc) => ("documento_enviar_email", format!("&id_documento={doc}")),
+        None => ("procedimento_enviar_email", String::new()),
+    };
     format!(
-        "controlador.php?acao=documento_enviar_email&acao_origem={origem}&id_procedimento={processo}&id_documento={documento}&arvore=1&infra_hash={}",
+        "controlador.php?acao={acao}&acao_origem={origem}&id_procedimento={processo}{doc}&arvore=1&infra_hash={}",
         crate::protocolo_sintetico::INFRA_HASH
     )
 }
@@ -38,14 +46,26 @@ fn documento(
     ) {
         return Err(Estado::NaoEncontrado);
     }
-    andamentos::ler(banco, origem, cenario, processo)
-        .map_err(|_| Estado::DadosInsuficientes)?
-        .filter(|h| h.total_declarado == h.linhas.len() as u64)
-        .ok_or(Estado::DadosInsuficientes)?;
+    historico_completo(banco, origem, cenario, processo)?;
     documento_versoes::ler(banco, origem, cenario, doc)
         .map_err(|_| Estado::DadosInsuficientes)?
         .filter(|d| d.id_procedimento == processo)
         .ok_or(Estado::NaoEncontrado)
+}
+
+fn historico_completo(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    processo: &str,
+) -> Result<(), Estado> {
+    iesei::documentos_simulados::conferir_abertura(banco, origem, cenario, processo)
+        .map_err(|e| crate::documentos::erros_de_modelo(&e).estado)?;
+    andamentos::ler(banco, origem, cenario, processo)
+        .map_err(|_| Estado::DadosInsuficientes)?
+        .filter(|h| h.total_declarado == h.linhas.len() as u64)
+        .ok_or(Estado::DadosInsuficientes)?;
+    Ok(())
 }
 
 pub(crate) fn complementar_no(
@@ -61,18 +81,41 @@ pub(crate) fn complementar_no(
         && let Some((processo, doc)) = identidade(alvo)
         && documento(banco, origem, cenario, (processo, doc)).is_ok()
     {
-        let link = url(processo, doc, "arvore_visualizar");
+        let link = url(processo, Some(doc), "arvore_visualizar");
         let script = format!(
             "<script>\nfunction enviarEmailDocumento(){{\nabrirJanela('documentoEmail','{link}');\n}}\n</script></body>"
         );
+        resposta.corpo = resposta.corpo.replacen("</body>", &script, 1);
+    } else if resposta.estado == Estado::Ok
+        && metodo == "GET"
+        && matches!(
+            crate::documento_versoes::parametro(alvo, "id_documento"),
+            Ok(None)
+        )
+        && let Some(processo) = parametro_unico(alvo, "id_procedimento")
+            .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+        && historico_completo(banco, origem, cenario, processo).is_ok()
+    {
+        let link = url(processo, None, "arvore_visualizar");
+        let script =
+            format!("<script>\nvar linkProcedimentoEnviarEmail = '{link}';\n</script></body>");
         resposta.corpo = resposta.corpo.replacen("</body>", &script, 1);
     }
     resposta
 }
 
-fn formulario(processo: &str, doc: &str, rotulo: &str) -> Resposta {
-    let action = escapar(&url(processo, doc, "documento_enviar_email"));
-    let rotulo = escapar(rotulo);
+fn formulario(processo: &str, documento: Option<(&str, &str)>) -> Resposta {
+    let doc = documento.map(|(doc, _)| doc);
+    let origem = if doc.is_some() {
+        "documento_enviar_email"
+    } else {
+        "procedimento_enviar_email"
+    };
+    let action = escapar(&url(processo, doc, origem));
+    let anexos = documento.map_or_else(String::new, |(doc, rotulo)| {
+        let rotulo = escapar(rotulo);
+        format!("<option value='{doc}'>{rotulo}</option>")
+    });
     Resposta::html(format!(
         r#"<html><body><form id="frmEmail" method="post" action="{action}">
 <button name="btnEnviar" type="button" onclick="submeterFormulario();">Enviar</button>
@@ -82,7 +125,7 @@ fn formulario(processo: &str, doc: &str, rotulo: &str) -> Resposta {
 <textarea name="txaMensagem"></textarea>
 <input type="hidden" name="hdnFlagEmail" value="1">
 <input type="hidden" name="hdnDocumentos" value="">
-<select name="selDocumentos" id="selDocumentos" multiple><option value="{doc}">{rotulo}</option></select>
+<select name="selDocumentos" id="selDocumentos" multiple>{anexos}</select>
 </form></body></html>"#
     ))
 }
@@ -96,17 +139,38 @@ pub(crate) fn responder(
     cenario: &str,
 ) -> Resposta {
     let resposta = (|| {
-        let (processo, doc) = identidade(alvo).ok_or(Estado::RequisicaoInvalida)?;
-        let d = documento(banco, origem, cenario, (processo, doc))?;
-        let rotulo = format!("{} ({})", d.tipo, d.numero);
+        let processo = parametro_unico(alvo, "id_procedimento")
+            .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+            .ok_or(Estado::RequisicaoInvalida)?;
+        let doc_e_rotulo = match parametro_unico(alvo, "acao") {
+            Some("documento_enviar_email") => {
+                let (_, doc) = identidade(alvo).ok_or(Estado::RequisicaoInvalida)?;
+                let d = documento(banco, origem, cenario, (processo, doc))?;
+                Some((doc, format!("{} ({})", d.tipo, d.numero)))
+            }
+            Some("procedimento_enviar_email")
+                if matches!(
+                    crate::documento_versoes::parametro(alvo, "id_documento"),
+                    Ok(None)
+                ) =>
+            {
+                historico_completo(banco, origem, cenario, processo)?;
+                None
+            }
+            _ => return Err(Estado::RequisicaoInvalida),
+        };
         if metodo == "GET" {
-            return Ok(formulario(processo, doc, &rotulo));
+            return Ok(formulario(
+                processo,
+                doc_e_rotulo.as_ref().map(|(doc, r)| (*doc, r.as_str())),
+            ));
         }
         if metodo != "POST" {
             return Err(Estado::MetodoNaoPermitido);
         }
         let campo = |nome| campo_formulario_unico(corpo, nome);
-        let anexo = format!("{doc}±{rotulo}");
+        let anexo =
+            doc_e_rotulo.map_or_else(String::new, |(doc, rotulo)| format!("{doc}±{rotulo}"));
         if campo("selDe").as_deref() != Some(REMETENTE)
             || !campo("hdnDestinatario").is_some_and(|p| {
                 p.strip_suffix("@example.test").is_some_and(|local| {
