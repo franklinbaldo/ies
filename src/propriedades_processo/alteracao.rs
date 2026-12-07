@@ -485,11 +485,13 @@ fn prever<V: EnvioDoProcesso>(
     let anterior = campo.anterior(&antes, pedida);
     let necessaria = campo.necessaria(&anterior, pedida);
     let mut reconciliado_por_leitura = false;
-    if confirmar
-        && !matches!(campo, Campo::Nivel | Campo::Tipo)
-        && (antes.nivel_de_acesso != super::NivelDeAcesso::Publico
-            || antes.id_hipotese_legal.is_some())
-    {
+    let publico = antes.nivel_de_acesso == super::NivelDeAcesso::Publico
+        && antes.id_hipotese_legal.is_none();
+    let texto_restrito = matches!(campo, Campo::Especificacao | Campo::Observacao)
+        && antes.nivel_de_acesso == super::NivelDeAcesso::Restrito
+        && antes.id_hipotese_legal.is_some()
+        && antes.hipotese_legal.is_some();
+    if confirmar && !matches!(campo, Campo::Nivel | Campo::Tipo) && !publico && !texto_restrito {
         return Err(ErroAlterar::CadastroForaDoPerfilSintetico);
     }
     if confirmar && necessaria {
