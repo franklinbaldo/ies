@@ -1,4 +1,5 @@
-//! Replay do cadastro derivado e da releitura original na UnB e em Goiás.
+//! Replay dos formulários e das releituras originais na UnB, em Goiás e na UFRJ.
+use super::alterar;
 use super::{
     PaginaDaLista, TelaServida, conferir_criacao, derivar, id_do_aceite, integral, url_novo,
 };
@@ -115,5 +116,109 @@ fn replay_grupo_bloco_criar_unb_go_ufrj() {
         );
         assert_eq!(submissao.corpo(), b"hdnInfraTipoPagina=1&sbmCadastrarGrupoBloco=Salvar&txtNome=Revis%E3o+%26+Jur%EDdico&hdnIdGrupoBloco=");
         assert!(resposta.interacao["request"].get("body_base64").is_none());
+    }
+}
+
+#[test]
+#[ignore = "exige ZIP público com as cassettes de grupo de blocos em IES_ACERVO_CACHE"]
+fn replay_grupo_bloco_alterar_unb_go_ufrj() {
+    let cache = PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("cache do acervo"));
+    let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("cassettes");
+    for (card, [antes, formulario, post, relido]) in [
+        (
+            "unb/grupo-bloco-ciclo-unb--4c19b17debc2.md",
+            [17, 18, 19, 21],
+        ),
+        ("go/grupo-bloco-ciclo-go--d36dfa53eaf9.md", [19, 20, 21, 23]),
+        (
+            "ufrj/grupo-bloco-ciclo-ufrj--80ae9491ceb4.md",
+            [17, 18, 19, 21],
+        ),
+    ] {
+        let card = raiz.join(card);
+        let zip = ZipDoAcervo::ler(&cache.join(archive_filename(&card).expect("ZIP do card")))
+            .expect("ZIP no cache");
+        let gravacao =
+            conferir_cassette_ate(&card, &zip, 120_000_000).expect("integridade da gravação");
+        let instalacao = gravacao::instalacao(&gravacao.json).expect("instalação gravada");
+        let respostas = gravacao::respostas(&gravacao.json);
+        let passo = |i: usize| &respostas[i - 1];
+        let pagina = |i| {
+            let html = html(passo(i));
+            let unidade = crate::controle_contexto::unidade_html(&arvore(&html))
+                .expect("barra original")
+                .expect("unidade publicada");
+            PaginaDaLista {
+                instalacao: instalacao.clone(),
+                unidade,
+                url: url(passo(i)).into(),
+                html,
+            }
+        };
+        let lista = pagina(antes);
+        let lista_depois = pagina(relido);
+        assert_eq!(lista.unidade, lista_depois.unidade);
+        assert_eq!(passo(formulario).operacao, "grupo_bloco_alterar");
+        let ids = gravacao::parametro(passo(formulario).interacao, "id_grupo_bloco");
+        let [id] = ids.as_slice() else {
+            panic!("identidade singular do formulário");
+        };
+        let grupos_antes = integral(&lista).expect("catálogo antes do POST");
+        let grupos_depois = integral(&lista_depois).expect("catálogo após o POST");
+        let grupo_antes = grupos_antes
+            .iter()
+            .find(|g| g.id == *id)
+            .expect("grupo oferecido");
+        let grupo_depois = grupos_depois
+            .iter()
+            .find(|g| g.id == *id)
+            .expect("mesmo grupo relido");
+        let url_formulario = alterar::url_alterar(&lista, id).expect("link original da linha");
+        assert!(
+            url_formulario == url(passo(formulario)),
+            "link deve coincidir com o GET gravado"
+        );
+        let tela = html(passo(formulario));
+        let codificacao = codificacao_da_tela(&gravacao::mime(passo(formulario).interacao))
+            .expect("charset original");
+        let submissao = alterar::derivar(
+            &lista,
+            &TelaServida {
+                url: &url_formulario,
+                html: &tela,
+                codificacao,
+            },
+            grupo_antes,
+            "Revisão & Jurídico",
+        )
+        .expect("submissão derivada do HTML original");
+        let resposta = passo(post);
+        assert_eq!(
+            (resposta.metodo, resposta.operacao, resposta.status),
+            ("POST", "grupo_bloco_alterar", 302)
+        );
+        assert!(
+            submissao.url() == url(resposta),
+            "action deve coincidir com o POST gravado"
+        );
+        assert_eq!(
+            gravacao::parametro(passo(relido).interacao, "acao_origem"),
+            ["bloco_assinatura_listar"]
+        );
+        let esperado = format!(
+            "hdnInfraTipoPagina=1&sbmAlterarGrupoBloco=Salvar&txtNome=Revis%E3o+%26+Jur%EDdico&hdnIdGrupoBloco={id}"
+        );
+        assert!(
+            submissao.corpo() == esperado.as_bytes(),
+            "campos e codificação derivados"
+        );
+        assert!(resposta.interacao["request"].get("body_base64").is_none());
+        let retorno = Redirecionamento302::sintetico(
+            gravacao::localizacao(resposta.interacao),
+            url(resposta),
+        );
+        alterar::conferir_aceite(&retorno, id).expect("âncora do mesmo grupo no 302 gravado");
+        alterar::conferir_alteracao(&grupos_antes, &grupos_depois, id, &grupo_depois.nome)
+            .expect("nome trocado e identidades preservadas na releitura independente");
     }
 }
