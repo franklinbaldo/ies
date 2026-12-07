@@ -206,3 +206,63 @@ fn prefixo_alterado_duplicata_candidato_divergente_e_fk_off_nao_gravam() {
     assert_eq!(foto(&db, DESTINOS), antes);
     assert_eq!(foto(&db, AUX), aux_antes);
 }
+
+#[test]
+fn formulario_anterior_a_mudanca_de_estado_nao_acrescenta_destino() {
+    let (db, origem) = banco();
+    let anterior = ler(&db, &origem, "teste", NUMERO).unwrap().unwrap();
+    let novo = destino("7", "Destino novo");
+    let pedido = enviado(anterior.clone(), &novo);
+    let destinos = foto(&db, DESTINOS);
+    for estado in ["Disponibilizado", "Retornado", "Recebido", "Concluído"] {
+        assert_eq!(
+            db.execute(
+                "UPDATE sim_bloco_linha SET estado=?1 WHERE cenario='teste' AND numero=?2",
+                params![estado, NUMERO],
+            )
+            .unwrap(),
+            1
+        );
+        let aux = foto(&db, AUX);
+        let delta = db.total_changes();
+        // GET conserva a fotografia mesmo quando a escrita está vedada.
+        assert_eq!(
+            ler(&db, &origem, "teste", NUMERO).unwrap(),
+            Some(anterior.clone())
+        );
+        assert_eq!(
+            confirmar(&db, &origem, "teste", NUMERO, &pedido, &novo).unwrap(),
+            Confirmacao::EstadoNaoGerado
+        );
+        assert_eq!(db.total_changes(), delta);
+        assert_eq!(foto(&db, DESTINOS), destinos);
+        assert_eq!(foto(&db, AUX), aux);
+    }
+    assert_eq!(
+        db.execute(
+            "UPDATE sim_bloco_linha SET estado='Gerado' WHERE cenario='teste' AND numero=?1",
+            [NUMERO],
+        )
+        .unwrap(),
+        1
+    );
+    let fresco = ler(&db, &origem, "teste", NUMERO).unwrap().unwrap();
+    let aux = foto(&db, AUX);
+    assert_eq!(
+        confirmar(
+            &db,
+            &origem,
+            "teste",
+            NUMERO,
+            &enviado(fresco, &novo),
+            &novo
+        )
+        .unwrap(),
+        Confirmacao::Acrescentado
+    );
+    assert_eq!(foto(&db, AUX), aux);
+    assert_eq!(
+        ler(&db, &origem, "vizinho", NUMERO).unwrap(),
+        Some(anterior)
+    );
+}
