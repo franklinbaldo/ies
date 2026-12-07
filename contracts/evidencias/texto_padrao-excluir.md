@@ -5,14 +5,14 @@ operation: texto_padrao.excluir
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # texto_padrao.excluir
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+O IES oferece [exclusão individual com prévia e releitura](../cli/texto-padrao-excluir.md) a partir da forma observada no PEN3.
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com

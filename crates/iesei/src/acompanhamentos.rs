@@ -272,3 +272,58 @@ pub fn incluir(
     tx.commit()?;
     Ok(novo)
 }
+
+/// Linha da lista da unidade, vinculada ao número do processo sintético.
+pub struct AcompanhamentoNaUnidade {
+    pub processo: String,
+    pub item: Acompanhamento,
+}
+
+/// Indica se o cenário contém alguma observação de acompanhamento da unidade.
+///
+/// # Errors
+/// Propaga falha do SQLite.
+pub fn unidade_observada(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+) -> Result<bool, ErroAcompanhamentos> {
+    Ok(banco.query_row(
+        "SELECT EXISTS(SELECT 1 FROM processo_acompanhamentos_observados
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3)",
+        params![origem.url_base(), cenario, unidade],
+        |linha| linha.get(0),
+    )?)
+}
+
+/// Reúne as linhas observadas da unidade sem alterar o estado dos processos.
+///
+/// # Errors
+/// Propaga falha do SQLite.
+pub fn listar_unidade(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+) -> Result<Vec<AcompanhamentoNaUnidade>, ErroAcompanhamentos> {
+    let mut consulta = banco.prepare(
+        "SELECT p.nup, a.id_acompanhamento, a.grupo, a.observacao
+         FROM processo_acompanhamento_linha a
+         JOIN sim_processo p USING (origem, cenario, id_procedimento)
+         WHERE a.origem=?1 AND a.cenario=?2 AND a.unidade=?3
+         ORDER BY a.id_procedimento, a.posicao",
+    )?;
+    Ok(consulta
+        .query_map(params![origem.url_base(), cenario, unidade], |linha| {
+            Ok(AcompanhamentoNaUnidade {
+                processo: linha.get(0)?,
+                item: Acompanhamento {
+                    id: linha.get(1)?,
+                    grupo: linha.get(2)?,
+                    observacao: linha.get(3)?,
+                },
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?)
+}

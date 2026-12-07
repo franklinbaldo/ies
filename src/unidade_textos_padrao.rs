@@ -18,6 +18,7 @@ mod cli;
 mod criacao;
 pub(crate) use cli::{TextoPadraoArgs, executar as executar_texto};
 mod detalhe;
+mod exclusao;
 use criacao::{AlterarArgs, CriarArgs};
 
 const ACAO: AcaoDoSei = AcaoDoSei::TextoPadraoInternoListar;
@@ -34,6 +35,8 @@ struct TextoPadrao {
     consultas: Vec<String>,
     #[serde(skip)]
     alteracoes: Vec<String>,
+    #[serde(skip)]
+    exclusoes: Vec<(String, String)>,
 }
 
 #[derive(Serialize)]
@@ -174,6 +177,18 @@ fn ler_lista(
                 .filter(|href| menciona_acao(href, AcaoDoSei::TextoPadraoInternoAlterar))
                 .map(str::to_owned)
                 .collect(),
+            exclusoes: acoes
+                .elementos("a")
+                .filter_map(|a| {
+                    let chamada = a.atributo("onclick")?.trim();
+                    chamada.starts_with("acaoExcluir(").then(|| {
+                        (
+                            a.atributo("href").unwrap_or_default().to_owned(),
+                            chamada.to_owned(),
+                        )
+                    })
+                })
+                .collect(),
         });
     }
     ensure!(
@@ -193,6 +208,7 @@ struct Catalogo {
     lista: Lista,
     url: String,
     html: HtmlServido,
+    mime: String,
 }
 
 fn catalogo_via<R: Read>(
@@ -218,7 +234,9 @@ fn catalogo_via<R: Read>(
         "Identidade da unidade do Controle inválida"
     );
     let url = link(&controle.instalacao, &controle.html, unidade_id)?;
-    let html = transporte::decodificar_resposta(get(&url, cookie.valor()?)?)?;
+    let resposta = get(&url, cookie.valor()?)?;
+    let mime = resposta.mime.clone();
+    let html = transporte::decodificar_resposta(resposta)?;
     let lista = ler_lista(&controle.instalacao, &html, unidade_id, unidade)?;
     Ok(Catalogo {
         instalacao: controle.instalacao,
@@ -226,6 +244,7 @@ fn catalogo_via<R: Read>(
         lista,
         url,
         html,
+        mime,
     })
 }
 

@@ -51,41 +51,18 @@ pub(super) fn destino_oferecido(
         return Err(recusada());
     }
 
-    let mut destinos = Vec::new();
-    for no in dom.elementos("script") {
-        if no.presente("src")
-            || no
-                .atributo("type")
-                .is_some_and(|tipo| !tipo.trim().eq_ignore_ascii_case("text/javascript"))
-        {
-            continue;
-        }
-        let codigo = no.texto();
-        if !codigo.contains("function acaoExcluir(") {
-            continue;
-        }
-        let Some(destino) = crate::tela_html::javascript::destino_da_exclusao(
-            &codigo,
-            "frmGerenciarAcompanhamento",
-        )
-        .ok_or_else(recusada)?
-        else {
-            continue;
-        };
-        let destino = decodificar_atributo(destino);
-        crate::arvore_processo::conferir_endereco_relativo(
-            instalacao,
-            &destino,
-            AcaoDoSei::AcompanhamentoExcluir,
-            id_procedimento,
-        )
-        .map_err(ErroAcompanhar::EnderecoDaExclusaoRecusado)?;
-        destinos.push(destino);
-    }
-    match destinos.as_slice() {
-        [destino] => Ok(destino.clone()),
-        _ => Err(recusada()),
-    }
+    let destino =
+        crate::tela_html::javascript::url_de_exclusao_inline(&dom, "frmGerenciarAcompanhamento")
+            .ok_or_else(recusada)?;
+    let destino = decodificar_atributo(&destino);
+    crate::arvore_processo::conferir_endereco_relativo(
+        instalacao,
+        &destino,
+        AcaoDoSei::AcompanhamentoExcluir,
+        id_procedimento,
+    )
+    .map_err(ErroAcompanhar::EnderecoDaExclusaoRecusado)?;
+    Ok(destino)
 }
 
 #[cfg(test)]

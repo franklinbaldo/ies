@@ -301,7 +301,11 @@ mod tests {
     #[test]
     fn retirada_e_anotacao_compartilham_rollback_do_chamador() {
         let (db, origem) = banco();
-        let detalhe = || ler(&db, &origem, "a", Tipo::Assinatura, "1").unwrap().unwrap();
+        let detalhe = || {
+            ler(&db, &origem, "a", Tipo::Assinatura, "1")
+                .unwrap()
+                .unwrap()
+        };
         let antes = detalhe();
         for confirmar in [false, true] {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate).unwrap();

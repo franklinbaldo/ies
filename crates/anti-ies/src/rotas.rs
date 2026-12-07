@@ -152,6 +152,7 @@ pub(crate) fn responder(
             "texto_padrao_interno_listar"
             | "texto_padrao_interno_alterar"
             | "texto_padrao_interno_cadastrar"
+            | "texto_padrao_interno_excluir"
             | "texto_padrao_interno_consultar",
         ) if eh_controlador_sei(alvo) => {
             crate::texto_padrao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
@@ -175,7 +176,7 @@ pub(crate) fn responder(
         Some("acompanhamento_listar" | "grupo_acompanhamento_listar")
             if eh_controlador_sei(alvo) =>
         {
-            crate::grupos_acompanhamento::responder(metodo, alvo, banco, instalacao, cenario)
+            crate::grupos_acompanhamento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("comentario_listar" | "comentario_cadastrar") if eh_controlador_sei(alvo) => {
             crate::processo_comentarios::responder(metodo, alvo, corpo, banco, instalacao, cenario)

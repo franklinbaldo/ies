@@ -10,7 +10,7 @@ use crate::formulario_web::{
 };
 use crate::instalacao::Instalacao;
 use crate::legenda::Faixa;
-use crate::tela_html::{Elemento, HtmlServido, arvore, javascript::destino_da_exclusao};
+use crate::tela_html::{Elemento, HtmlServido, arvore, javascript::url_de_exclusao_inline};
 use crate::{Cli, configuracao};
 use anyhow::{Context, ensure};
 use serde_json::json;
@@ -144,26 +144,8 @@ fn ler_oferta(
         "SelecaoDeRetiradaDivergente"
     );
 
-    let mut destino = None;
-    for script in dom.elementos("script").filter(|e| {
-        !e.presente("src")
-            && e.atributo("type")
-                .is_none_or(|v| v.eq_ignore_ascii_case("text/javascript"))
-    }) {
-        let codigo = script.texto();
-        if !codigo.contains("function acaoExcluir(") {
-            continue;
-        }
-        if let Some(url) =
-            destino_da_exclusao(&codigo, FORM).context("AcaoDeRetiradaNaoReconhecida")?
-        {
-            ensure!(
-                destino.replace(decodificar_atributo(url)).is_none(),
-                "AcaoDeRetiradaAmbigua"
-            );
-        }
-    }
-    let destino = destino.context("DestinoDeRetiradaNaoOferecido")?;
+    let destino = url_de_exclusao_inline(&dom, FORM).context("DestinoDeRetiradaNaoOferecido")?;
+    let destino = decodificar_atributo(&destino);
     conferir_endereco_relativo_por(instalacao, &destino, ACAO, "id_bloco", bloco)?;
     let (_, query) = destino
         .split_once('?')

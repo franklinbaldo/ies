@@ -1,6 +1,9 @@
 //! Extração lexical de declarações inline observadas; não executa JavaScript.
 use super::Documento;
 
+mod exclusao;
+pub(crate) use exclusao::url_de_exclusao_inline;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Contexto {
     Codigo,
@@ -161,72 +164,4 @@ fn urls_declaradas(texto: &str, chamado_no_onload: bool, prefixo: &str) -> Optio
         urls.extend(urls_inicializar);
     }
     Some(urls)
-}
-/// Lê o destino literal de `acaoExcluir`, após atribuir `hdnInfraItemId` e
-/// antes de `submit()` no mesmo formulário. Ignora comentários e strings.
-pub(crate) fn destino_da_exclusao<'a>(
-    codigo: &'a str,
-    formulario: &str,
-) -> Option<Option<&'a str>> {
-    let mut inicio = None;
-    let mut fim = None;
-    visitar_codigo(codigo, |indice, atual, profundidade, ultimo| {
-        if atual == 'f'
-            && profundidade == 0
-            && codigo.get(indice..)?.starts_with("function acaoExcluir(")
-        {
-            if inicio.is_some() || matches!(ultimo, '=' | '(' | ',' | '[' | ':') {
-                return None;
-            }
-            inicio = Some(indice);
-        }
-        if inicio.is_some() && fim.is_none() && atual == '}' && profundidade == 1 {
-            fim = Some(indice);
-        }
-        Some(())
-    })?;
-    match (inicio, fim) {
-        (None, None) => Some(None),
-        (Some(inicio), Some(fim)) => {
-            destino_na_funcao(codigo.get(inicio..=fim)?, formulario).map(Some)
-        }
-        _ => None,
-    }
-}
-
-fn destino_na_funcao<'a>(funcao: &'a str, formulario: &str) -> Option<&'a str> {
-    let prefixo = format!("document.getElementById('{formulario}').action='");
-    let gravar = "document.getElementById('hdnInfraItemId').value=id;";
-    let enviar = format!("document.getElementById('{formulario}').submit();");
-    let mut gravado = false;
-    let mut destino = None;
-    let mut enviado = false;
-    visitar_codigo(funcao, |indice, atual, profundidade, ultimo| {
-        if atual != 'd' || profundidade == 0 || !matches!(ultimo, '{' | ';' | '}') {
-            return Some(());
-        }
-        let resto = funcao.get(indice..)?;
-        if resto.starts_with(gravar) {
-            if gravado {
-                return None;
-            }
-            gravado = true;
-        } else if let Some(resto) = resto.strip_prefix(&prefixo) {
-            if !gravado || destino.is_some() {
-                return None;
-            }
-            let (url, depois) = resto.split_once('\'')?;
-            if !depois.starts_with(';') {
-                return None;
-            }
-            destino = Some(url);
-        } else if resto.starts_with(&enviar) {
-            if destino.is_none() || enviado {
-                return None;
-            }
-            enviado = true;
-        }
-        Some(())
-    })?;
-    if enviado { destino } else { None }
 }
