@@ -158,7 +158,7 @@ fn observacao_confirma_e_limpa_sem_mudar_outro_campo() {
 }
 
 #[test]
-fn exige_exatamente_um_campo_cadastral() {
+fn exige_campo_e_recusa_combinacao_nao_textual() {
     let ambos = [
         "--json",
         "processo",
@@ -166,8 +166,8 @@ fn exige_exatamente_um_campo_cadastral() {
         NUP,
         "--especificacao",
         "Nova descrição",
-        "--observacao",
-        "Nova observação",
+        "--tipo",
+        TIPO,
         "--confirmar",
     ];
     let nenhum = ["--json", "processo", "alterar", NUP, "--confirmar"];
@@ -225,4 +225,44 @@ fn observacao_com_releitura_divergente_nao_confirma_nem_repete() {
     "Divergente".clone_into(&mut antes.anterior.processos[0].2);
     antes.total_changes += 2;
     assert_eq!((antes, tipos), depois);
+}
+
+#[test]
+fn dois_textos_uma_escrita_e_releitura_integral() {
+    for (especificacao, observacao, wire, lida, confirmar, necessaria) in [
+        ("Nova descrição", NOVA_ENTRADA, NOVA_WIRE, NOVA_LIDA, false, true),
+        ("Nova descrição", NOVA_ENTRADA, NOVA_WIRE, NOVA_LIDA, true, true),
+        (ANTERIOR, NOVA_ENTRADA, NOVA_WIRE, NOVA_LIDA, true, true),
+        ("Nova descrição", OBS_BRUTA, OBS_BRUTA, OBS_LIDA, true, true),
+        (ANTERIOR, OBS_BRUTA, OBS_BRUTA, OBS_LIDA, true, false),
+        ("Nova descrição", "", "", "", true, true),
+    ] {
+        let mut args = vec![
+            "--json", "processo", "alterar", NUP, "--especificacao", especificacao,
+            "--observacao", observacao,
+        ];
+        if confirmar {
+            args.push("--confirmar");
+        }
+        let (saida, _, pedidos, (mut antes, tipos), depois) =
+            executar_em_bancada(&args, false, false, banco_com_cadastro, foto_observacao);
+        conferir_saida(&saida, lida, confirmar, necessaria);
+        let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(json["especificacao_anterior"], ANTERIOR);
+        assert_eq!(json["especificacao_pedida"], especificacao);
+        let posts: Vec<_> = pedidos.iter().filter(|p| p.starts_with("POST ")).collect();
+        if confirmar && necessaria {
+            assert_eq!(posts.len(), 1);
+            let post = pedidos.iter().position(|p| p == "POST procedimento_alterar 302").unwrap();
+            assert!(pedidos[post + 1..].iter().any(|p| p == "GET procedimento_alterar 200"));
+            especificacao.clone_into(&mut antes.anterior.processos[0].2);
+            if lida != OBS_LIDA {
+                wire.clone_into(&mut antes.observacoes[0].1);
+            }
+            antes.total_changes += 1;
+        } else {
+            assert!(posts.is_empty());
+        }
+        assert_eq!((antes, tipos), depois);
+    }
 }

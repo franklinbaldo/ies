@@ -16,10 +16,11 @@ de propriedades, e confere a action do formulário na mesma instalação e
 processo. Tela apenas de consulta, cadastro individual ou sigiloso são
 recusados nesta fatia.
 
-Exige exatamente uma das flags `--especificacao`, `--observacao`,
-`--retirar-interessado`, `--incluir-interessado`, `--incluir-assunto` e
-`--retirar-assunto`, `--nivel` ou `--tipo`. Combinação ou nenhuma
-são erro de uso antes da rede. `--observacao ""` limpa o campo.
+Exige uma das flags `--especificacao`, `--observacao`,
+`--retirar-interessado`, `--incluir-interessado`, `--incluir-assunto`,
+`--retirar-assunto`, `--nivel` ou `--tipo`, exceto que os dois textos
+podem ser combinados. Outras combinações ou nenhuma flag são erro de uso
+antes da rede. `--observacao ""` limpa o campo.
 A comparação usa o campo lido e o texto solicitado; na observação, CRLF e
 CR são normalizados para LF, sem trim. A prévia
 não envia o formulário cadastral e não atesta que o SEI aceitaria o
@@ -41,8 +42,14 @@ interessados (IDs lexicais, ordem e duplicatas) e observações preenchidas
 devem ser preservados quando não são o campo alvo. O corpo derivado usa
 CRLF no textarea; a transição SQLite altera somente a coluna alvo e
 conserva o texto bruto da observação nas alterações de especificação. Na
-alteração de observação, grava CRLF e relê LF; a bancada recusa alterações
-simultâneas dos dois campos.
+alteração de observação, grava CRLF e relê LF. Na bancada, os dois textos
+podem ser alterados juntos (`--especificacao TEXTO --observacao TEXTO`):
+prévia conjunta, uma única atualização SQLite e um único POST se pelo
+menos um texto mudou, seguidos de releitura integral independente.
+Se ambos já coincidem, não há POST. O JSON reúne as quatro chaves de
+textos anteriores/pedidos, mantendo o formato singular. A combinação é
+hipótese sintética, apoiada pelo teste comportamental do Todos, sem
+replay original combinado ou ampliação da origem de confirmação.
 A retirada experimental de interessado usa `--retirar-interessado ID`.
 Compara o ID lexical exato da opção, sem converter para número ou comparar
 nomes. Retira todas as ocorrências desse ID, preserva a ordem, os homônimos
