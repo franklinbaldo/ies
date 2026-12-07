@@ -147,7 +147,7 @@ fn replay_original_unidade_acompanhamentos_paginados() {
         )
         .unwrap_or_else(|erro| panic!("{sigla}: {erro:#}"));
         assert!(gets.next().is_none());
-        let mut posts = (primeiro + 1..=ultimo).into_iter();
+        let mut posts = primeiro + 1..=ultimo;
         let lista = paginacao::ler_todas(&instalacao, &cookie, lista, tela, |post, _| {
             let i = posts.next().expect("POST publicado no roteiro");
             let passo = &passos[i];

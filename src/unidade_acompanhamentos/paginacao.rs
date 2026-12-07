@@ -69,11 +69,7 @@ fn conferir_forma(tela: TelaAtual, legenda: Legenda, itens: Vec<Item>) -> anyhow
     let faixa = legenda
         .faixa
         .context("Página de acompanhamentos sem faixa")?;
-    let tamanho = if indice == 0 {
-        faixa.fim
-    } else {
-        (faixa.inicio - 1) / indice
-    };
+    let tamanho = (faixa.inicio - 1).checked_div(indice).unwrap_or(faixa.fim);
     ensure!(
         tamanho > 0
             && indice.checked_mul(tamanho) == Some(faixa.inicio - 1)

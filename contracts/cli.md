@@ -120,6 +120,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [`ies unidade listar-grupos-email`](cli/unidade-listar-grupos-email.md)
 - [`ies unidade listar-prazos`](cli/unidade-listar-prazos.md)
   (lê a página publicada de controles de prazo)
+- [`ies unidade listar-acompanhamentos`](cli/unidade-listar-acompanhamentos.md)
 - [`ies unidade listar-grupos-acompanhamento`](cli/unidade-listar-grupos-acompanhamento.md)
 - [`ies unidade listar-grupos-bloco`](cli/unidade-listar-grupos-bloco.md)
   (lista a página de grupos publicada pela tela de blocos de assinatura)

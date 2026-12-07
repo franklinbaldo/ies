@@ -5,15 +5,28 @@ operation: unidade.listar_acompanhamentos
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # unidade.listar_acompanhamentos
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+A CLI do IES lê Acompanhamento Especial e restaura a página de origem
+se a lista for paginada. Os replays cobrem a primeira resposta
+das sete instalações e as sequências integrais de Goiás (850 registros
+em 17 páginas) e UnB (73 em duas páginas), com retorno à página inicial.
+PEN4 cobre zero registros com contador explícito e área de tabela vazia.
+As respostas originais publicam os controles usados para derivar o POST de
+paginação. O gravador preserva as respostas e os métodos, sem os corpos
+dos POSTs.
+
+A bancada usa o SQLite da unidade e comprova dois GETs e dois POSTs
+consultivos com o binário. Ensaio ao vivo em treinamento: `NOT_RUN`.
+
+[Contrato da CLI](../cli/unidade-listar-acompanhamentos.md)
+
+Os estados abaixo vêm da matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
