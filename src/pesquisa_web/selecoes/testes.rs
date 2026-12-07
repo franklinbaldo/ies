@@ -204,3 +204,140 @@ fn replay_pen3_gerador_envia_a_sigla_que_a_tela_real_releu() {
     let (id, rotulo) = super::super::contato::escolher(sigla, &candidatos, true).unwrap();
     assert!(id == id_publicado && rotulo == sigla);
 }
+
+#[test]
+#[ignore = "exige o ZIP público PEN3 no cache do acervo"]
+fn replay_pen3_contato_documental_deriva_papeis_e_le_autocomplete() {
+    use crate::formulario_web::derivar_consulta_ajax;
+    use crate::pesquisa_web::contato::{escolher, itens, publica_retorno_multiplo};
+    use crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso;
+
+    let dados = cassette(
+        "pen3",
+        "cassettes/pen3/cadastro-busca-pen3--ed36615e4ba4.md",
+    );
+    let passos = gravacao::respostas(&dados);
+    let [controle, _, _, pagina, positivo, pagina_vazia, vazio] = passos.as_slice() else {
+        panic!("sequência do cadastro de pesquisa");
+    };
+    assert!(
+        !passos
+            .iter()
+            .any(|passo| { passo.metodo == "POST" && passo.operacao == "protocolo_pesquisar" })
+    );
+    for (formulario, consulta) in [(pagina, positivo), (pagina_vazia, vazio)] {
+        assert_eq!(
+            (formulario.metodo, formulario.operacao, formulario.status),
+            ("GET", "protocolo_pesquisar", 200)
+        );
+        assert_eq!(
+            (consulta.metodo, consulta.operacao, consulta.status),
+            ("POST", "contato_auto_completar_pesquisa", 200)
+        );
+        let observado = html(formulario);
+        let dom = arvore(&observado);
+        let form = localizar_formulario(&dom, "frmPesquisaProtocolo").unwrap();
+        let modos: Vec<_> = form
+            .elementos("input")
+            .filter(|campo| {
+                campo.atributo("name") == Some("rdoPesquisarEm") && campo.presente("checked")
+            })
+            .filter_map(|campo| campo.atributo("value"))
+            .collect();
+        assert_eq!(modos, ["D"]);
+
+        let tags: Vec<_> = form.descendentes().collect();
+        let (visivel, oculto) = campos_do_formulario(&tags, CONTATO).unwrap();
+        assert!(visivel.atributo("value") == Some("") && oculto.atributo("value") == Some(""));
+        for nome in ["chkSinInteressado", "chkSinRemetente", "chkSinDestinatario"] {
+            let caixa = super::super::filtros::unico(&tags, "input", nome).unwrap();
+            assert!(caixa.presente("checked"));
+            assert_eq!(
+                super::super::filtros::valor_da_caixa(&tags, nome).unwrap(),
+                "S"
+            );
+        }
+        assert!(publica_retorno_multiplo(&observado, CONTATO.visivel));
+    }
+
+    let formulario = html(pagina);
+    let url = gravacao::url_sem_consulta(&dados, pagina.interacao);
+    let tela = TelaServida {
+        url: &url,
+        html: &formulario,
+        codificacao: crate::pagina_do_controle::codificacao_da_tela(&gravacao::mime(
+            pagina.interacao,
+        ))
+        .unwrap(),
+    };
+    let instalacao = gravacao::instalacao(&dados).unwrap();
+    let url_ajax = ler_url(&formulario, CONTATO).unwrap();
+    let (nomes, mut parametros) = parametros(
+        CONTATO,
+        "",
+        publica_retorno_multiplo(&formulario, CONTATO.visivel),
+    );
+    const CONSULTA_DE_ENSAIO: &str = "Contato de ensaio";
+    parametros.insert(0, ("palavras_pesquisa", CONSULTA_DE_ENSAIO));
+    let consulta = ConsultaAjax {
+        acao_ajax: CONTATO.acao,
+        campos: nomes,
+        efeito: EfeitoAvaliado::ConsultaSemEfeitoObservado {
+            evidencia: "cadastro-busca-pen3",
+        },
+    };
+    let ajax =
+        derivar_consulta_ajax(&consulta, &instalacao, &tela, &url_ajax, &parametros).unwrap();
+    assert!(tem_par(
+        ajax.corpo(),
+        "palavras_pesquisa",
+        CONSULTA_DE_ENSAIO
+    ));
+    assert!(tem_par(ajax.corpo(), "retorno_multiplo", "1"));
+
+    let candidatos = itens(&html(positivo)).unwrap();
+    assert_eq!(candidatos.len(), 7);
+    let (id, rotulo) = escolher(&candidatos[0].rotulo, &candidatos, false).unwrap();
+    assert!(id == candidatos[0].id && rotulo == candidatos[0].rotulo);
+    let sem_opcoes = itens(&html(vazio)).unwrap();
+    assert!(sem_opcoes.is_empty());
+    assert!(matches!(
+        escolher(CONSULTA_DE_ENSAIO, &sem_opcoes, false),
+        Err(ErroBuscaDeProcesso::ContatoNaoOferecido)
+    ));
+
+    // Só deriva a submissão com contato. A cassette termina no autocomplete.
+    let selecionado = [Selecao {
+        campo: CONTATO,
+        id,
+        rotulo: rotulo.clone(),
+    }];
+    let avancados = OpcoesAvancadas {
+        contato: Some(rotulo),
+        papel_contato: vec![PapelDoContato::Remetente, PapelDoContato::Destinatario],
+        ..Default::default()
+    };
+    let unidade = unidade_do_controle(&html(controle)).unwrap();
+    let envio = derivar_pesquisa_em_filtrada(
+        PesquisarEm::Documentos,
+        &instalacao,
+        &tela,
+        (&unidade, ""),
+        FiltrosDaPesquisa {
+            avancados: Some(&avancados),
+            selecoes: &selecionado,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let corpo = envio.corpo();
+    assert!(tem_par(corpo, "rdoPesquisarEm", "D"));
+    assert!(tem_par(corpo, "hdnIdContato", &selecionado[0].id));
+    assert!(
+        form_urlencoded::parse(corpo)
+            .any(|(nome, valor)| nome == "txtContato" && !valor.is_empty())
+    );
+    assert!(tem_par(corpo, "chkSinRemetente", "S"));
+    assert!(tem_par(corpo, "chkSinDestinatario", "S"));
+    assert!(!form_urlencoded::parse(corpo).any(|(nome, _)| nome == "chkSinInteressado"));
+}
