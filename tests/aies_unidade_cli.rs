@@ -333,14 +333,6 @@ fn executar_listagem_web<const N: usize>(
     contexto: &str,
     preparar: impl FnOnce(&str) -> [(&'static str, String); N],
 ) -> Output {
-    executar_catalogo_web(argumentos, "", preparar)
-}
-
-fn executar_catalogo_web<const N: usize>(
-    argumentos: &[&str],
-    contexto: &str,
-    preparar: impl FnOnce(&str) -> [(&'static str, String); N],
-) -> Output {
     let pasta = Pasta::com_modo(0o700);
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
