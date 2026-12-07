@@ -122,12 +122,12 @@ fn itens(xml: &str) -> Vec<Sugestao> {
     let mut resultados = Vec::new();
     loop {
         match reader.read_event().unwrap() {
-            Event::Empty(tag) if tag.name().as_ref() == b"item" => {
+            Event::Empty(tag) if tag.name().as_ref() == "item" => {
                 let atributo = |nome| {
                     tag.try_get_attribute(nome)
                         .unwrap()
                         .unwrap()
-                        .decode_and_unescape_value(reader.decoder())
+                        .normalized_value()
                         .unwrap()
                         .into_owned()
                 };
@@ -350,7 +350,7 @@ fn pesquisa_avancada_pen3_aceita_corpo_original_saneado_e_recusa_outro_filtro() 
         &instalacao,
         EstadoDeBusca::Avancada(PEN3_ASSUNTO),
     );
-    let buscar = |corpo| {
+    let buscar = |corpo: &str| {
         anti_ies::pesquisa_documento::responder_pesquisa(
             "POST",
             "/sei/controlador.php?acao=protocolo_pesquisar",
@@ -394,7 +394,7 @@ fn pesquisa_avancada_goias_isola_orgaos_em_cada_pagina() {
     banco_cassettes::iniciar(&banco).unwrap();
     let instalacao = Instalacao::interpretar("https://seitreinamento.go.gov.br/sei").unwrap();
     preparar_estado(&mut banco, &instalacao, EstadoDeBusca::Avancada(GO_UNIDADE));
-    let buscar = |corpo| {
+    let buscar = |corpo: &str| {
         anti_ies::pesquisa_documento::responder_pesquisa(
             "POST",
             "/sei/controlador.php?acao=protocolo_pesquisar",
