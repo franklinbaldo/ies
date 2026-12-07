@@ -154,6 +154,10 @@ pub(super) fn executar(com_segundo: bool, args: &[&str]) -> (Output, Vec<String>
     executar_com_estado(com_segundo, EstadoExtra::Nenhum, args)
 }
 
+pub(super) fn executar_movimento(confirmar: bool, args: &[&str]) -> (Output, Vec<String>) {
+    executar_com_estado(true, EstadoExtra::Movimento(confirmar), args)
+}
+
 pub(super) fn executar_sem_src(args: &[&str]) -> (Output, Vec<String>) {
     executar_com_estado(true, EstadoExtra::SemSrc, args)
 }

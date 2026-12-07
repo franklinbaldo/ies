@@ -48,6 +48,7 @@ pub(super) enum EstadoExtra {
     CanceladoAntesDaLista,
     PdfNumeroDuplicado,
     PastaPendente,
+    Movimento(bool),
 }
 
 fn semear_numero_repetido(banco: &mut Connection, origem: &Instalacao) {
@@ -142,7 +143,10 @@ fn semear_segundo_processo_se_necessario(
     origem: &Instalacao,
     modo: EstadoExtra,
 ) {
-    if !matches!(modo, EstadoExtra::NumeroIgualEmOutroProcesso) {
+    if !matches!(
+        modo,
+        EstadoExtra::NumeroIgualEmOutroProcesso | EstadoExtra::Movimento(_)
+    ) {
         return;
     }
     processos::guardar(
@@ -272,7 +276,8 @@ pub(super) fn estado(com_segundo: bool, modo: EstadoExtra) -> (Connection, Insta
         | EstadoExtra::VersaoRevogadaAoVisualizar
         | EstadoExtra::SemListaNaUnidade
         | EstadoExtra::CanceladoAntesDaLista
-        | EstadoExtra::NumeroIgualEmOutroProcesso => {}
+        | EstadoExtra::NumeroIgualEmOutroProcesso
+        | EstadoExtra::Movimento(_) => {}
         EstadoExtra::SemSrc => semear_documento_sem_src(&banco, &origem),
         EstadoExtra::Cancelado => {
             assert_eq!(
