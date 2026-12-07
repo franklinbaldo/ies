@@ -33,6 +33,18 @@ fn id_valido(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
 
+#[must_use]
+pub fn nome_valido(valor: &str) -> bool {
+    !valor.trim().is_empty()
+        && !valor.chars().any(char::is_control)
+        && valor.encode_utf16().count() <= 50
+}
+
+#[must_use]
+pub fn descricao_valida(valor: &str) -> bool {
+    !valor.chars().any(|c| c.is_control() && c != '\n') && valor.encode_utf16().count() <= 250
+}
+
 /// Verifica se a unidade oferece o catálogo, mesmo sem grupos.
 ///
 /// # Errors
@@ -83,34 +95,83 @@ pub fn semear(
         params![origem, cenario, unidade, ultimo_id],
     )?;
     for grupo in grupos {
+        inserir(&tx, contexto, grupo)?;
+    }
+    tx.commit()
+}
+
+fn inserir(tx: &Transaction<'_>, contexto: Escopo<'_>, grupo: &Grupo) -> rusqlite::Result<()> {
+    let origem = contexto.instalacao.url_base();
+    let cenario = contexto.cenario;
+    let unidade = contexto.unidade;
+    tx.execute(
+        "INSERT INTO sim_grupo_contato VALUES (?1,?2,?3,?4,?5,?6)",
+        params![
+            origem,
+            cenario,
+            unidade,
+            grupo.id,
+            grupo.nome,
+            grupo.descricao
+        ],
+    )?;
+    for (i, membro) in grupo.membros.iter().enumerate() {
+        let posicao = i64::try_from(i + 1).map_err(|_| rusqlite::Error::InvalidQuery)?;
         tx.execute(
-            "INSERT INTO sim_grupo_contato VALUES (?1,?2,?3,?4,?5,?6)",
+            "INSERT INTO sim_grupo_contato_membro VALUES (?1,?2,?3,?4,?5,?6,?7)",
             params![
                 origem,
                 cenario,
                 unidade,
                 grupo.id,
-                grupo.nome,
-                grupo.descricao
+                posicao,
+                membro.id,
+                membro.nome
             ],
         )?;
-        for (i, membro) in grupo.membros.iter().enumerate() {
-            let posicao = i64::try_from(i + 1).map_err(|_| rusqlite::Error::InvalidQuery)?;
-            tx.execute(
-                "INSERT INTO sim_grupo_contato_membro VALUES (?1,?2,?3,?4,?5,?6,?7)",
-                params![
-                    origem,
-                    cenario,
-                    unidade,
-                    grupo.id,
-                    posicao,
-                    membro.id,
-                    membro.nome
-                ],
-            )?;
-        }
     }
-    tx.commit()
+    Ok(())
+}
+
+/// Persiste um cadastro e o membro com o próximo ID do mesmo catálogo.
+///
+/// # Errors
+/// Recusa dados inválidos, catálogo ausente e falhas do SQLite.
+pub fn criar(
+    transacao: &Transaction<'_>,
+    contexto: Escopo<'_>,
+    nome: &str,
+    descricao: &str,
+    membro: Membro,
+) -> rusqlite::Result<String> {
+    if !nome_valido(nome)
+        || !descricao_valida(descricao)
+        || !id_valido(&membro.id)
+        || membro.nome.trim().is_empty()
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let origem = contexto.instalacao.url_base();
+    let chaves = params![origem, contexto.cenario, contexto.unidade];
+    let anterior: i64 = transacao.query_row(
+        "SELECT ultimo_id FROM sim_grupo_contato_catalogo WHERE origem=?1 AND cenario=?2 AND unidade=?3",
+        chaves, |linha| linha.get(0),
+    )?;
+    let ultimo_id = anterior
+        .checked_add(1)
+        .ok_or(rusqlite::Error::InvalidQuery)?;
+    transacao.execute(
+        "UPDATE sim_grupo_contato_catalogo SET ultimo_id=?4 WHERE origem=?1 AND cenario=?2 AND unidade=?3",
+        params![origem, contexto.cenario, contexto.unidade, ultimo_id],
+    )?;
+    let grupo = Grupo {
+        id: ultimo_id.to_string(),
+        nome: nome.to_owned(),
+        descricao: descricao.to_owned(),
+        membros: vec![membro],
+    };
+    inserir(transacao, contexto, &grupo)?;
+    Ok(grupo.id)
 }
 
 /// Lê o catálogo da unidade, incluindo catálogo sem linhas.
@@ -263,5 +324,69 @@ mod tests {
         assert_eq!(proximo(&banco, outra_unidade), 48);
         assert_eq!(proximo(&banco, outro_cenario), 33);
         assert_eq!(proximo(&banco, outro_local), 12);
+    }
+
+    #[test]
+    fn falha_de_insercao_reverte_grupo_membro_e_sequencia() {
+        for fk in ["OFF", "ON"] {
+            for tabela in ["sim_grupo_contato", "sim_grupo_contato_membro"] {
+                let mut banco = Connection::open_in_memory().unwrap();
+                banco
+                    .execute_batch(&format!("PRAGMA foreign_keys={fk}"))
+                    .unwrap();
+                banco
+                    .execute_batch(include_str!("../migrations/0084_grupos_contato.sql"))
+                    .unwrap();
+                let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+                let ativo = Escopo {
+                    instalacao: &instalacao,
+                    cenario: "teste",
+                    unidade: "ATIVA",
+                };
+                let outro = Escopo {
+                    unidade: "OUTRA",
+                    ..ativo
+                };
+                semear(&mut banco, ativo, &[grupo("023")]).unwrap();
+                semear(&mut banco, outro, &[grupo("47")]).unwrap();
+                banco
+                    .execute_batch(&format!(
+                        "CREATE TRIGGER falha BEFORE INSERT ON {tabela}
+                         WHEN NEW.unidade='ATIVA'
+                         BEGIN SELECT RAISE(ABORT, 'falha'); END;"
+                    ))
+                    .unwrap();
+                let membro = || Membro {
+                    id: "020".into(),
+                    nome: "Contato".into(),
+                };
+                {
+                    let tx = banco.transaction().unwrap();
+                    assert!(criar(&tx, ativo, "Novo", "", membro()).is_err());
+                    // O chamador abandona a transação inteira ao receber erro.
+                }
+                assert_eq!(proximo(&banco, ativo), 24);
+                assert_eq!(proximo(&banco, outro), 48);
+                assert_eq!(obter(&banco, ativo, "023").unwrap(), Some(grupo("023")));
+                assert_eq!(obter(&banco, outro, "47").unwrap(), Some(grupo("47")));
+                assert_eq!(obter(&banco, ativo, "24").unwrap(), None);
+                let membros: i64 = banco
+                    .query_row("SELECT count(*) FROM sim_grupo_contato_membro", [], |r| {
+                        r.get(0)
+                    })
+                    .unwrap();
+                assert_eq!(membros, 0);
+                banco.execute_batch("DROP TRIGGER falha").unwrap();
+                let tx = banco.transaction().unwrap();
+                assert_eq!(criar(&tx, ativo, "Novo", "", membro()).unwrap(), "24");
+                tx.commit().unwrap();
+                assert_eq!(proximo(&banco, ativo), 25);
+                assert_eq!(proximo(&banco, outro), 48);
+                assert_eq!(
+                    obter(&banco, ativo, "24").unwrap().unwrap().membros,
+                    vec![membro()]
+                );
+            }
+        }
     }
 }

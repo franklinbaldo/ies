@@ -193,6 +193,39 @@ fn registro_negativo_na_unidade_nao_inventa_resultado_de_outro_termo() {
             "{orgaos}"
         );
     }
+    for extra in [
+        "&%71=contrato",
+        "&%74xtDescricaoPesquisa=contrato",
+        "&%74xtObservacaoPesquisa=contrato",
+        "&%68dnIdContato=007",
+        "&%74xtDataInicio=01%2F01%2F2026",
+        "&%68dnInicio=10",
+        "&%73elSeriePesquisa=42",
+        "&%63hkSinTramitacao=S",
+        "&q=&%71",
+    ] {
+        let resposta = buscar(&format!("DOC-NAO-ACHADO{extra}"));
+        assert_ne!(resposta.estado, Estado::Ok, "{extra}");
+        assert!(!resposta.corpo.contains("pesquisaSemResultado"), "{extra}");
+    }
+    for radio in ["%72doPesquisarEm=D", "rdoPesquisarEm=D"] {
+        let resposta = responder_pesquisa(
+            "POST",
+            url,
+            &format!(
+                "{radio}&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&%74xtProtocoloPesquisa=DOC-NAO-ACHADO"
+            ),
+            &banco,
+            &instalacao,
+            "cenario",
+        );
+        assert_eq!(resposta.estado, Estado::Ok, "{radio}");
+        assert!(resposta.corpo.contains("pesquisaSemResultado"));
+    }
+    assert_eq!(
+        buscar("DOC-NAO-ACHADO&%72doPesquisarEm=D").estado,
+        Estado::RequisicaoInvalida
+    );
     verificar_criterios_documentais(&banco, &instalacao, url);
     verificar_coorte_contraditoria(&mut banco, &instalacao, &unidade, url);
 }

@@ -43,6 +43,7 @@ acoes_do_sei! {
     /// Uma ação do `controlador.php`, com o valor exato de `acao=`.
     AcaoDoSei {
         AcessoExternoCancelar => "acesso_externo_cancelar",
+        AcessoExternoDisponibilizar => "acesso_externo_disponibilizar",
         AcessoExternoGerenciar => "acesso_externo_gerenciar",
         AcompanhamentoCadastrar => "acompanhamento_cadastrar",
         AcompanhamentoExcluir => "acompanhamento_excluir",
@@ -81,11 +82,13 @@ acoes_do_sei! {
         AssinaturaExternaGerenciar => "assinatura_externa_gerenciar",
         PublicacaoAgendar => "publicacao_agendar",
         PublicacaoCancelarAgendamento => "publicacao_cancelar_agendamento",
+        PublicacaoGerarRelacionada => "publicacao_gerar_relacionada",
         PublicacaoListar => "publicacao_listar",
         PainelControleVisualizar => "painel_controle_visualizar",
         DocumentoConsultarRecebido => "documento_consultar_recebido",
         DocumentoDownloadAnexo => "documento_download_anexo",
         DocumentoEnviarEmail => "documento_enviar_email",
+        DocumentoExcluir => "documento_excluir",
         DocumentoEscolherTipo => "documento_escolher_tipo",
         DocumentoGerarMultiplo => "documento_gerar_multiplo",
         DocumentoGerar => "documento_gerar",
@@ -147,6 +150,7 @@ acoes_do_sei! {
         ProcedimentoEnviarEmail => "procedimento_enviar_email",
         ProcedimentoEnviar => "procedimento_enviar",
         ProcedimentoEscolherTipo => "procedimento_escolher_tipo",
+        ProcedimentoExcluir => "procedimento_excluir",
         ProcedimentoExcluirRelacionamento => "procedimento_excluir_relacionamento",
         ProcedimentoGerar => "procedimento_gerar",
         ProcedimentoGerarPdf => "procedimento_gerar_pdf",
@@ -181,7 +185,9 @@ acoes_do_sei! {
 acoes_do_sei! {
     /// Uma ação do `controlador_ajax.php`, com o valor exato de `acao_ajax=`.
     AcaoAjaxDoSei {
+        AcessoExternoDadosDestinatario => "acesso_externo_dados_destinatario",
         AssuntoAutoCompletarRi1223 => "assunto_auto_completar_RI1223",
+        ContatoAutoCompletarAcessoExterno => "contato_auto_completar_acesso_externo",
         ContatoAutoCompletarContextoRi1225 => "contato_auto_completar_contexto_RI1225",
         ContatoAutoCompletarPesquisa => "contato_auto_completar_pesquisa",
         ContatoAutoCompletarUsuarioPesquisa => "contato_auto_completar_usuario_pesquisa",

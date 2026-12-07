@@ -43,9 +43,11 @@ pub(crate) enum EstadoDoProcesso {
     DocumentoEnviadoPorEmail,
     /// Cancelar documento altera o estado permanentemente.
     CancelamentoDoDocumento,
+    AgendamentoDePublicacao,
     CancelamentoDoAgendamentoDePublicacao,
     /// Cancelamento de uma disponibilização externa, confirmado pela linha de acesso.
     CancelamentoDoAcessoExterno,
+    LiberacaoDeAcessoExterno,
     /// Movimentação de um documento entre processos, conferida em ambas as árvores.
     DocumentoMovido,
     /// As unidades com o processo aberto (enviar abre no destino e, sem
@@ -87,6 +89,8 @@ pub(crate) enum EstadoDoProcesso {
     GrupoBlocoExcluidoNaUnidade,
     /// Exclusão singular do grupo de contatos, conferida no catálogo da unidade.
     GrupoContatoExcluidoNaUnidade,
+    /// Cadastro de grupo de contatos, com o ID e os membros relidos.
+    GrupoContatoCriadoNaUnidade,
     /// Alteração de grupo de envio, ainda sem confirmação nesta fatia WIP.
     GrupoEnvioAlteradoNaUnidade,
     /// Exclusão sintética confirmada por ausência em catálogo integral.

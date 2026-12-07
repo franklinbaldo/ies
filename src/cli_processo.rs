@@ -33,6 +33,20 @@ pub(crate) struct Processo {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
+    /// Junta PDFs ao processo como documentos externos e confere os números relidos.
+    Juntar {
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+        numero: crate::processo::NumeroProcesso,
+        #[arg(long, required = true, value_name = "ARQUIVO.pdf")]
+        arquivo: Vec<std::path::PathBuf>,
+        #[arg(long, required = true, value_parser = crate::documento_externo_incluir_cli::tipo_externo)]
+        tipo: String,
+        #[arg(long, value_enum, default_value = "publico")]
+        acesso: crate::dominio::NivelDeCriacao,
+        /// Envia os arquivos depois de conferir a oferta do cadastro.
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Prévia da exclusão irreversível quando oferecida pela barra do processo.
     Excluir {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
@@ -115,6 +129,28 @@ pub(crate) enum ProcessoAcao {
     AcessosExternos {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
+    },
+    /// Libera acesso Integral ao processo para um contato do SEI.
+    LiberarAcessoExterno {
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+        numero: crate::processo::NumeroProcesso,
+        /// Nome oferecido pelo autocomplete do SEI.
+        #[arg(long)]
+        destinatario: String,
+        /// E-mail, quando o contato não é usuário externo cadastrado.
+        #[arg(long)]
+        email: Option<String>,
+        /// Validade em dias.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        dias: u32,
+        /// Motivo da disponibilização.
+        #[arg(long)]
+        motivo: String,
+        /// ID ou rótulo do remetente oferecido pela unidade.
+        #[arg(long)]
+        de: Option<String>,
+        #[arg(long)]
+        confirmar: bool,
     },
     /// Prevê e confirma o cancelamento de uma disponibilização de acesso externo.
     CancelarAcessoExterno {

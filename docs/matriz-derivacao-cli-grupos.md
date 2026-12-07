@@ -85,3 +85,18 @@ Ensaio da CLI em treinamento `NOT_RUN`.
 [PR #1184](https://github.com/franklinbaldo/ies/pull/1184) ·
 [Replay](https://github.com/franklinbaldo/ies/actions/runs/47894031889) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47894025842)
+
+## Cadastrar grupo de contatos
+
+`ies grupo-contato criar` abre o cadastro da unidade e resolve um
+contato pelo autocomplete. Na bancada, a confirmação envia o formulário
+e confere o novo ID no catálogo e os dados na tela de detalhes.
+
+O replay verificou a cadeia em UnB, UFRJ e PEN1 a PEN4. As gravações
+preservaram as respostas, com os corpos dos POSTs derivados da oferta.
+Na bancada, o cadastro após exclusão usou um ID novo e uma falha parcial
+desfez o cadastro. Ensaio da CLI em treinamento `NOT_RUN`.
+[Contrato](../contracts/cli/grupo-contato-criar.md) ·
+[PR #1192](https://github.com/franklinbaldo/ies/pull/1192) ·
+[Replay](https://github.com/franklinbaldo/ies/actions/runs/47899371850) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47899148922)
