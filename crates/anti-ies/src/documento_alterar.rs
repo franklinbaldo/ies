@@ -52,8 +52,8 @@ function confirmarDados() {{
 <textarea id="txaObservacoes" name="txaObservacoes"></textarea>
 <input type="radio" id="optPublico" name="rdoNivelAcesso" value="0" checked>
 <input type="hidden" id="hdnFlagDocumentoCadastro" name="hdnFlagDocumentoCadastro" value="1">
-<input type="hidden" name="hdnIdDocumento" value="{id}">
-<input type="hidden" name="hdnIdProcedimento" value="{processo}">
+<input type="hidden" id="hdnIdDocumento" name="hdnIdDocumento" value="{id}">
+<input type="hidden" id="hdnIdProcedimento" name="hdnIdProcedimento" value="{processo}">
 </form>
 </body></html>"#
     ))
