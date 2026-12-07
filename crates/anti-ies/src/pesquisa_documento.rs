@@ -402,7 +402,7 @@ pub fn responder_pesquisa(
                 return resposta;
             }
             let radio = super::documentos::campo_formulario_unico(corpo, "rdoPesquisarEm");
-            if avancada::excede_coorte_basica(corpo, radio.as_deref() == Some("D")) {
+            if avancada::excede_coorte_basica(corpo, matches!(radio.as_deref(), Some("P" | "D"))) {
                 return Resposta::nova(Estado::DadosInsuficientes);
             }
             if radio.as_deref() == Some("P") {
