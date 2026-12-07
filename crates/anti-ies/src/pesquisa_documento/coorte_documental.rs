@@ -33,7 +33,7 @@ pub(super) fn pesquisa_documental(
         campo_opcional(corpo, "txtDescricaoPesquisa", ""),
         campo_opcional(corpo, "txtObservacaoPesquisa", ""),
     ) else {
-        return Resposta::nova(Estado::RequisicaoInvalida);
+        return Resposta::nova(Estado::DadosInsuficientes);
     };
     if [&descricao, &observacao].iter().any(|texto| {
         !texto.is_empty()
@@ -41,7 +41,7 @@ pub(super) fn pesquisa_documental(
                 || texto.chars().any(char::is_control)
                 || texto.encode_utf16().count() > 250)
     }) {
-        return Resposta::nova(Estado::RequisicaoInvalida);
+        return Resposta::nova(Estado::DadosInsuficientes);
     }
     let termo = documentos::campo_formulario_unico(corpo, "txtProtocoloPesquisa");
     let caixa = |nome: &str| {
@@ -190,7 +190,14 @@ fn responder_coorte_documental(
                 Ok(html) => Resposta::html(formulario_de_pesquisa(
                     unidade.as_str(),
                     termo,
-                    (q, numero_proprio, nome_na_arvore, tipo_documental, descricao, observacao),
+                    (
+                        q,
+                        numero_proprio,
+                        nome_na_arvore,
+                        tipo_documental,
+                        descricao,
+                        observacao,
+                    ),
                     &html,
                     None,
                     &[],
@@ -205,7 +212,14 @@ fn responder_coorte_documental(
             Coorte::Vazia => Resposta::html(formulario_de_pesquisa(
                 unidade.as_str(),
                 termo,
-                (q, numero_proprio, nome_na_arvore, tipo_documental, descricao, observacao),
+                (
+                    q,
+                    numero_proprio,
+                    nome_na_arvore,
+                    tipo_documental,
+                    descricao,
+                    observacao,
+                ),
                 "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
                 None,
                 &[],
