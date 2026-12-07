@@ -239,7 +239,7 @@ fn conferir_detalhes(
     ensure!(
         detalhe.descricao == limpo(&cadastro.descricao)
             && membro.id == contato.id
-            && membro.nome == limpo(&contato.nome),
+            && contato::nome_corresponde(&membro.nome, &contato.nome),
         "DetalhesDoGrupoDeContatosCriadoDivergentes"
     );
     Ok(())

@@ -70,10 +70,9 @@ pub(super) fn preparar(
 }
 
 pub(super) fn escolher(termo: &str, itens: &[(String, String)]) -> anyhow::Result<Contato> {
-    let termo = limpo(termo).to_lowercase();
     let mut candidatos = itens
         .iter()
-        .filter(|(_, nome)| limpo(nome).to_lowercase() == termo);
+        .filter(|(_, nome)| nome_corresponde(termo, nome));
     let (id, nome) = candidatos.next().context("ContatoNaoOferecido")?;
     ensure!(
         candidatos.next().is_none()
@@ -85,6 +84,22 @@ pub(super) fn escolher(termo: &str, itens: &[(String, String)]) -> anyhow::Resul
         id: id.clone(),
         nome: nome.clone(),
     })
+}
+
+pub(super) fn nome_corresponde(termo: &str, rotulo: &str) -> bool {
+    let termo = limpo(termo).to_lowercase();
+    let rotulo = limpo(rotulo);
+    rotulo.to_lowercase() == termo
+        || rotulo
+            .strip_suffix(')')
+            .and_then(|s| s.rsplit_once(" ("))
+            .is_some_and(|(nome, sigla)| {
+                (2..=12).contains(&sigla.len())
+                    && sigla
+                        .bytes()
+                        .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+                    && nome.to_lowercase() == termo
+            })
 }
 
 pub(super) fn consultar(
