@@ -137,6 +137,7 @@ acoes_do_sei! {
         ProtocoloCienciaListar => "protocolo_ciencia_listar",
         ProtocoloPesquisaRapida => "protocolo_pesquisa_rapida",
         ProtocoloPesquisar => "protocolo_pesquisar",
+        RelBlocoProtocoloAlterar => "rel_bloco_protocolo_alterar",
         RelBlocoProtocoloCadastrar => "rel_bloco_protocolo_cadastrar",
         RelBlocoProtocoloListar => "rel_bloco_protocolo_listar",
         RetornoProgramadoListar => "retorno_programado_listar",

@@ -77,6 +77,20 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Anota um documento no bloco de assinatura, com confirmação na bancada sintética
+    Anotar {
+        /// Identidade lexical do bloco gerado
+        bloco: String,
+        /// Número SEI do documento na lista do bloco
+        #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
+        documento: crate::documento::NumeroDocumento,
+        /// Novo texto da anotação, inclusive vazio para limpar
+        #[arg(long)]
+        texto: String,
+        /// Envia uma vez na bancada sintética e confere por releitura
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista blocos da unidade na página atualmente observada
     Listar {
         /// Tipo de bloco oferecido pelo menu Web
