@@ -92,6 +92,7 @@ acoes_do_sei! {
         DocumentoEnviarEmail => "documento_enviar_email",
         DocumentoExcluir => "documento_excluir",
         DocumentoEscolherTipo => "documento_escolher_tipo",
+        DocumentoGerarMultiplo => "documento_gerar_multiplo",
         DocumentoGerar => "documento_gerar",
         DocumentoMover => "documento_mover",
         DocumentoReceber => "documento_receber",

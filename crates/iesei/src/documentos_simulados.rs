@@ -282,6 +282,27 @@ pub fn criar(
     id_serie: &str,
     descricao: &str,
 ) -> Result<Documento, ErroDocumentosSimulados> {
+    let transacao = banco.unchecked_transaction()?;
+    let novo = criar_no_banco(
+        &transacao,
+        origem,
+        cenario,
+        id_procedimento,
+        id_serie,
+        descricao,
+    )?;
+    transacao.commit()?;
+    Ok(novo)
+}
+
+fn criar_no_banco(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    id_procedimento: &str,
+    id_serie: &str,
+    descricao: &str,
+) -> Result<Documento, ErroDocumentosSimulados> {
     if !escopo_valido(cenario, id_procedimento) || !escopo_valido(cenario, id_serie) {
         return Err(ErroDocumentosSimulados::EntradaInvalida);
     }
@@ -289,8 +310,7 @@ pub fn criar(
     // Criação e cancelamento precisam compartilhar a identidade documental.
     // Apenas a identidade é conhecida aqui: não fabricar revisão, autor ou HTML.
     // A transação impede que um cadastro apareça numa árvore e falte na outra.
-    let transacao = banco.unchecked_transaction()?;
-    let quantidade = transacao.execute(
+    let quantidade = banco.execute(
         "INSERT INTO sim_documento (origem, cenario, id_procedimento, id_serie, descricao, nivel)
          SELECT origem, cenario, id_procedimento, id_serie, ?5, 0
          FROM sim_tipo WHERE origem=?1 AND cenario=?2
@@ -306,15 +326,15 @@ pub fn criar(
     if quantidade != 1 {
         return Err(ErroDocumentosSimulados::TipoIndisponivel);
     }
-    let id = transacao.last_insert_rowid();
+    let id = banco.last_insert_rowid();
     let numero_sei = format!("{:07}", 1_000_000 + id);
-    let tipo: String = transacao.query_row(
+    let tipo: String = banco.query_row(
         "SELECT nome FROM sim_tipo WHERE origem=?1 AND cenario=?2
          AND id_procedimento=?3 AND id_serie=?4",
         params![origem.url_base(), cenario, id_procedimento, id_serie],
         |r| r.get(0),
     )?;
-    transacao.execute(
+    banco.execute(
         "INSERT INTO documento_simulado
             (origem, cenario, id_documento, id_procedimento, numero, tipo)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -327,7 +347,6 @@ pub fn criar(
             tipo,
         ],
     )?;
-    transacao.commit()?;
     Ok(Documento {
         id,
         numero_sei,
@@ -442,3 +461,6 @@ mod tests {
         assert_eq!(documentos(&banco, &origem, "c", "10").unwrap(), []);
     }
 }
+
+mod multiplo;
+pub use multiplo::criar_multiplo;
