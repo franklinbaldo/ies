@@ -1,4 +1,4 @@
-//! Exclusão de grupo de contatos com a CLI real e anti-IES no mesmo SQLite.
+//! Cadastro e exclusão de grupos de contatos com a CLI real e o anti-IES.
 #![cfg(unix)]
 #[path = "aies_pdf_externo_cli/bancada.rs"]
 mod bancada;
@@ -26,6 +26,9 @@ const CONTROLE: &str = "procedimento_controlar";
 const LISTAR: &str = "grupo_contato_listar";
 const EXCLUIR: &str = "grupo_contato_excluir";
 const CONSULTAR: &str = "grupo_contato_consultar";
+const CADASTRAR: &str = "grupo_contato_cadastrar";
+const LISTA: [(&str, &str); 2] = [("GET", CONTROLE), ("GET", LISTAR)];
+const AUTOCOMPLETAR: &str = "desconhecida";
 
 fn escopo<'a>(instalacao: &'a Instalacao, unidade: &'a str) -> Escopo<'a> {
     Escopo {
@@ -47,7 +50,7 @@ fn grupo(id: &str) -> Grupo {
     }
 }
 
-fn preparar(vizinho: bool) -> (Connection, Instalacao) {
+fn preparar(grupos: &[Grupo]) -> (Connection, Instalacao) {
     let origem = Instalacao::interpretar(ORIGEM).unwrap();
     let mut banco = Connection::open_in_memory().unwrap();
     banco.execute_batch("PRAGMA foreign_keys=ON").unwrap();
@@ -63,11 +66,7 @@ fn preparar(vizinho: bool) -> (Connection, Instalacao) {
         },
     )
     .unwrap();
-    let mut grupos = vec![grupo("007")];
-    if vizinho {
-        grupos.push(grupo("7"));
-    }
-    grupo_contato::semear(&mut banco, escopo(&origem, UNIDADE), &grupos).unwrap();
+    grupo_contato::semear(&mut banco, escopo(&origem, UNIDADE), grupos).unwrap();
     grupo_contato::semear(&mut banco, escopo(&origem, "OUTRA"), &[grupo("007")]).unwrap();
     (banco, origem)
 }
@@ -102,6 +101,158 @@ fn exclui_ultimo_grupo_de_contatos_e_confirma_formulario_vazio() {
 }
 
 fn conferir(vizinho: bool) {
+    let mut grupos = vec![grupo("007")];
+    if vizinho {
+        grupos.push(grupo("7"));
+    }
+    let roteiro = LISTA
+        .into_iter()
+        .chain(LISTA)
+        .chain([("POST", EXCLUIR)])
+        .chain(LISTA)
+        .chain(
+            vizinho
+                .then_some([("GET", CONTROLE), ("GET", LISTAR), ("GET", CONSULTAR)])
+                .into_iter()
+                .flatten(),
+        )
+        .collect();
+    verificar_bancada(
+        grupos,
+        roteiro,
+        |acao, corpo| {
+            assert_eq!(acao, EXCLUIR);
+            assert!(corpo.contains("&hdnInfraItemId=007&"));
+            assert!(corpo.ends_with("&hdnInfraItensSelecionados=&hdnInfraSelecoes=Infra"));
+        },
+        move |banco, ativo| {
+            assert_eq!(grupo_contato::obter(banco, ativo, "007").unwrap(), None);
+            assert_eq!(
+                grupo_contato::obter(banco, ativo, "7").unwrap(),
+                vizinho.then(|| grupo("7"))
+            );
+            assert_eq!(
+                grupo_contato::listar(banco, ativo).unwrap().unwrap().len(),
+                usize::from(vizinho)
+            );
+            let total: i64 = banco
+                .query_row("SELECT count(*) FROM sim_grupo_contato_membro", [], |r| {
+                    r.get(0)
+                })
+                .unwrap();
+            assert_eq!(total, i64::from(vizinho) + 1);
+        },
+        |executar| {
+            assert_eq!(
+                executar(&["grupo-contato", "excluir", "007"]),
+                json!({"unidade":UNIDADE, "id_grupo":"007", "nome":"Grupo fictício", "confirmado":false, "requisicoes":2})
+            );
+            assert_eq!(
+                executar(&["grupo-contato", "excluir", "007", "--confirmar"]),
+                json!({"unidade":UNIDADE, "id_grupo":"007", "nome":"Grupo fictício", "confirmado":true, "requisicoes":5})
+            );
+            if vizinho {
+                let detalhe = executar(&["grupo-contato", "obter", "7"]);
+                assert_eq!(detalhe["id"], "7");
+                assert_eq!(
+                    detalhe["contatos"],
+                    json!([{"id":"09","nome":"Contato fictício"}])
+                );
+            }
+        },
+    );
+}
+
+#[test]
+fn cadastra_rele_membro_e_nao_reutiliza_id_de_grupo_excluido() {
+    let previa = LISTA
+        .into_iter()
+        .chain([("GET", CADASTRAR), ("POST", AUTOCOMPLETAR)]);
+    let confirmacao = previa
+        .clone()
+        .chain([("POST", CADASTRAR)])
+        .chain(LISTA)
+        .chain([("GET", CONSULTAR)]);
+    let exclusao = LISTA.into_iter().chain([("POST", EXCLUIR)]).chain(LISTA);
+    let roteiro = previa
+        .chain(confirmacao.clone())
+        .chain(exclusao)
+        .chain(confirmacao)
+        .collect();
+    verificar_bancada(
+        vec![],
+        roteiro,
+        |acao, corpo| match acao {
+            AUTOCOMPLETAR => {
+                assert!(corpo.contains("acao_ajax=contato_auto_completar_contexto_RI1225&"));
+                assert!(corpo.ends_with("palavras_pesquisa=Entidade+distinta"));
+            }
+            CADASTRAR => assert!(corpo.ends_with("&hdnContatos=020%C2%B1Entidade+distinta")),
+            EXCLUIR => assert!(corpo.contains("&hdnInfraItemId=1&")),
+            _ => panic!("POST inesperado"),
+        },
+        |banco, ativo| {
+            assert_eq!(grupo_contato::obter(banco, ativo, "1").unwrap(), None);
+            let esperado = Grupo {
+                id: "2".into(),
+                nome: "Revisão & Jurídico".into(),
+                descricao: "Descrição".into(),
+                membros: vec![Membro {
+                    id: "020".into(),
+                    nome: "Entidade distinta".into(),
+                }],
+            };
+            assert_eq!(
+                grupo_contato::obter(banco, ativo, "2").unwrap(),
+                Some(esperado)
+            );
+            assert_eq!(
+                grupo_contato::listar(banco, ativo).unwrap().unwrap().len(),
+                1
+            );
+        },
+        |executar| {
+            let args = [
+                "grupo-contato",
+                "criar",
+                "--nome",
+                "Revisão & Jurídico",
+                "--descricao",
+                "Descrição",
+                "--contato",
+                "Entidade distinta",
+            ];
+            let previa = executar(&args);
+            assert_eq!(previa["requisicoes"], 4);
+            assert_eq!(previa["confirmado"], false);
+            assert!(previa["id_grupo"].is_null());
+            let mut confirmar = args.to_vec();
+            confirmar.push("--confirmar");
+            let primeiro = executar(&confirmar);
+            assert_eq!(primeiro["id_grupo"], "1");
+            assert_eq!(primeiro["requisicoes"], 8);
+            assert_eq!(
+                primeiro["contato"],
+                json!({"id":"020", "nome":"Entidade distinta"})
+            );
+            assert_eq!(
+                executar(&["grupo-contato", "excluir", "1", "--confirmar"])["confirmado"],
+                true
+            );
+            let segundo = executar(&confirmar);
+            assert_eq!(segundo["id_grupo"], "2");
+            assert_eq!(segundo["confirmado"], true);
+        },
+    );
+}
+
+fn verificar_bancada(
+    grupos: Vec<Grupo>,
+    roteiro: Vec<(&'static str, &'static str)>,
+    conferir_post: impl Fn(&str, &str) + Send + 'static,
+    conferir_estado: impl FnOnce(&Connection, Escopo<'_>) + Send + 'static,
+    cli: impl FnOnce(&dyn Fn(&[&str]) -> Value),
+) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -110,19 +261,11 @@ fn conferir(vizinho: bool) {
         "a".repeat(64)
     ));
     let cookie = pasta.privado("cookie", "PHPSESSID=sintetico");
-    let lista = [("GET", CONTROLE), ("GET", LISTAR)];
-    let roteiro = lista
-        .into_iter()
-        .chain(lista)
-        .chain([("POST", EXCLUIR)])
-        .chain(lista)
-        .chain(
-            vizinho
-                .then_some([("GET", CONTROLE), ("GET", LISTAR), ("GET", CONSULTAR)])
-                .into_iter()
-                .flatten(),
-        );
-    let quantidade = roteiro.clone().count();
+    let quantidade = roteiro.len();
+    let antes_da_escrita = roteiro
+        .iter()
+        .position(|&(metodo, acao)| metodo == "POST" && acao != AUTOCOMPLETAR)
+        .unwrap();
     let backend = TcpListener::bind("127.0.0.1:0").unwrap();
     let destino = backend.local_addr().unwrap();
     backend.set_nonblocking(true).unwrap();
@@ -130,35 +273,19 @@ fn conferir(vizinho: bool) {
     let proxy_url = format!("http://{}", proxy.local_addr().unwrap());
     proxy.set_nonblocking(true).unwrap();
     let servidor = std::thread::spawn(move || {
-        let (banco, origem) = preparar(vizinho);
+        let (banco, origem) = preparar(&grupos);
         let mudancas = banco.total_changes();
         for i in 0..quantidade {
             atender_http(&mut aceitar(&backend), Some((&banco, &origem, CENARIO))).unwrap();
-            if i < 4 {
+            if i < antes_da_escrita {
                 assert_eq!(banco.total_changes(), mudancas);
             }
         }
-        let ativo = escopo(&origem, UNIDADE);
-        let outro = escopo(&origem, "OUTRA");
-        assert_eq!(grupo_contato::obter(&banco, ativo, "007").unwrap(), None);
         assert_eq!(
-            grupo_contato::obter(&banco, ativo, "7").unwrap(),
-            vizinho.then(|| grupo("7"))
-        );
-        assert_eq!(
-            grupo_contato::obter(&banco, outro, "007").unwrap(),
+            grupo_contato::obter(&banco, escopo(&origem, "OUTRA"), "007").unwrap(),
             Some(grupo("007"))
         );
-        assert_eq!(
-            grupo_contato::listar(&banco, ativo).unwrap().unwrap().len(),
-            usize::from(vizinho)
-        );
-        let total: i64 = banco
-            .query_row("SELECT count(*) FROM sim_grupo_contato_membro", [], |r| {
-                r.get(0)
-            })
-            .unwrap();
-        assert_eq!(total, i64::from(vizinho) + 1);
+        conferir_estado(&banco, escopo(&origem, UNIDADE));
     });
     let tunel = std::thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
@@ -172,8 +299,7 @@ fn conferir(vizinho: bool) {
             assert_eq!((metodo.as_str(), acao.as_str()), esperado);
             if metodo == "POST" {
                 let corpo = std::str::from_utf8(&pedido).unwrap();
-                assert!(corpo.contains("&hdnInfraItemId=007&"));
-                assert!(corpo.ends_with("&hdnInfraItensSelecionados=&hdnInfraSelecoes=Infra"));
+                conferir_post(&acao, corpo);
             }
             let mut cliente = TcpStream::connect(destino).unwrap();
             cliente.write_all(&pedido).unwrap();
@@ -209,22 +335,7 @@ fn conferir(vizinho: bool) {
         );
         serde_json::from_slice::<Value>(&saida.stdout).unwrap()
     };
-    assert_eq!(
-        executar(&["grupo-contato", "excluir", "007"]),
-        json!({"unidade":UNIDADE, "id_grupo":"007", "nome":"Grupo fictício", "confirmado":false, "requisicoes":2})
-    );
-    assert_eq!(
-        executar(&["grupo-contato", "excluir", "007", "--confirmar"]),
-        json!({"unidade":UNIDADE, "id_grupo":"007", "nome":"Grupo fictício", "confirmado":true, "requisicoes":5})
-    );
-    if vizinho {
-        let detalhe = executar(&["grupo-contato", "obter", "7"]);
-        assert_eq!(detalhe["id"], "7");
-        assert_eq!(
-            detalhe["contatos"],
-            json!([{"id":"09","nome":"Contato fictício"}])
-        );
-    }
+    cli(&executar);
     tunel.join().unwrap();
     servidor.join().unwrap();
 }

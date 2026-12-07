@@ -62,7 +62,8 @@ pub(crate) fn responder(
         Some(
             crate::grupo_contato::LISTAR
             | crate::grupo_contato::CONSULTAR
-            | crate::grupo_contato::EXCLUIR,
+            | crate::grupo_contato::EXCLUIR
+            | crate::grupo_contato::CADASTRAR,
         ) if eh_controlador_sei(alvo) => {
             crate::grupo_contato::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
