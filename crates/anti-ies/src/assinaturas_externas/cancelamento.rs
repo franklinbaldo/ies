@@ -69,8 +69,8 @@ impl<'a> Alvo<'a> {
             "<html><body><form id='frmAcessoExternoCancelar' method='post' action='{destino}'>\
              <textarea id='txaMotivo' name='txaMotivo'></textarea>\
              <button type='submit' name='sbmSalvar' value='Salvar'>Salvar</button>\
-             <input type='hidden' name='hdnInfraPrefixoCookie' id='hdnInfraPrefixoCookie' value='{PREFIXO_SINTETICO}'>\
-             </form></body></html>"
+             </form><input type='hidden' name='hdnInfraPrefixoCookie' id='hdnInfraPrefixoCookie' value='{PREFIXO_SINTETICO}'>\
+             </body></html>"
         ));
         resposta.tipo_conteudo = "text/html; charset=iso-8859-1";
         resposta
@@ -107,9 +107,8 @@ fn motivo_enviado(corpo: &str) -> bool {
     let Some(campos) = pares(corpo) else {
         return false;
     };
-    campos.len() == 3
+    campos.len() == 2
         && campo_unico(&campos, "sbmSalvar") == Some("Salvar")
-        && campo_unico(&campos, "hdnInfraPrefixoCookie") == Some(PREFIXO_SINTETICO)
         && campo_unico(&campos, "txaMotivo")
             .and_then(decodificar_formulario_latin1)
             .is_some_and(|motivo| !motivo.trim().is_empty())

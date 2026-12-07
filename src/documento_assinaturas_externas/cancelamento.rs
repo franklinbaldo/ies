@@ -26,7 +26,7 @@ const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: CANCELAR,
     formulario: "frmAcessoExternoCancelar",
     envio: EnvioDoFormulario::BotaoDeEnvio("sbmSalvar"),
-    campos_ocultos_exigidos: &["hdnInfraPrefixoCookie"],
+    campos_ocultos_exigidos: &[],
     campos_ocultos_reescritos: &[],
     campos_usuario: &["txaMotivo"],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
