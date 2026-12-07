@@ -80,3 +80,28 @@ fn cli_painel_recusa_o_cenario_sem_oferta() {
     falha(&saida, "PainelNaoOferecido");
     assert_eq!(eventos, ["GET procedimento_controlar"]);
 }
+
+#[test]
+fn cli_painel_nao_usa_observacoes_de_outro_escopo() {
+    let (saida, eventos) = com_bancada(
+        Modo::Desconhecida,
+        || {
+            let (banco, origem) = estado(Modo::Desconhecida);
+            let quadros = [Quadro {
+                titulo: "Quadro de outro escopo".into(),
+                rotulo: "Tipo".into(),
+                colunas: vec!["Processos".into()],
+                linhas: vec![Linha {
+                    rotulo: "Em andamento".into(),
+                    valores: vec!["37".into()],
+                }],
+            }];
+            guardar(&banco, &origem, CENARIO, "OUTRA", &quadros).unwrap();
+            guardar(&banco, &origem, "outro-cenario", "TESTE", &quadros).unwrap();
+            (banco, origem)
+        },
+        |chamar| chamar(&["--json", "--unidade", "TESTE", "unidade", "painel"]),
+    );
+    falha(&saida, "PainelNaoOferecido");
+    assert_eq!(eventos, ["GET procedimento_controlar"]);
+}
