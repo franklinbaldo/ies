@@ -83,6 +83,66 @@ fn retorno_integral_concluir_reabrir_e_redistribuir_cli() {
             assert_eq!(detalhe(&db, &i, receptor), None);
         }
     }
+    acrescentar_apos_reabrir(db, &i);
+}
+
+fn acrescentar_apos_reabrir(db: Connection, i: &Instalacao) {
+    use iesei::grupos_envio::{self, Escopo, Membro};
+    grupos_envio::semear(
+        &db,
+        Escopo {
+            instalacao: i,
+            cenario: CENARIO,
+            unidade: "GERADORA",
+        },
+        &[Membro {
+            id: "10".into(),
+            nome: "C - Terceira".into(),
+        }],
+    )
+    .unwrap();
+    let mut esperado = iesei::bloco_destino_sintetico::ler(&db, i, CENARIO, ALVO)
+        .unwrap()
+        .unwrap();
+    esperado
+        .destinos
+        .push(iesei::bloco_destino_sintetico::Destino {
+            id: "10".into(),
+            nome: "C - Terceira".into(),
+        });
+    let listas = [CENARIO, "a", "b"].map(|c| lista(&db, i, c));
+    let membros = detalhe(&db, i, CENARIO);
+    let args = [
+        "--json",
+        "--unidade",
+        "GERADORA",
+        "bloco",
+        "alterar",
+        ALVO,
+        "--para",
+        "C",
+        "--confirmar",
+    ];
+    let (db, saida, pedidos) = executar_cli(db, i, CENARIO, &args, 10);
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    assert_eq!(json(&saida)["alterado"], true);
+    assert_eq!(
+        pedidos
+            .iter()
+            .filter(|p| p.starts_with("POST /sei/controlador.php?"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        iesei::bloco_destino_sintetico::ler(&db, i, CENARIO, ALVO).unwrap(),
+        Some(esperado)
+    );
+    assert_eq!(detalhe(&db, i, CENARIO), membros);
+    assert_eq!([CENARIO, "a", "b"].map(|c| lista(&db, i, c)), listas);
 }
 
 fn recusar_acrescimo(mut db: Connection, i: &Instalacao) -> Connection {
