@@ -49,6 +49,8 @@ pub(crate) enum EstadoDoProcesso {
     CancelamentoDoAcessoExterno,
     LiberacaoDeAcessoExterno,
     LiberacaoDeAssinaturaExterna,
+    /// Cancelamento de uma liberação de assinatura externa conferido na lista.
+    CancelamentoDaAssinaturaExterna,
     /// Movimentação de um documento entre processos, conferida em ambas as árvores.
     DocumentoMovido,
     /// As unidades com o processo aberto (enviar abre no destino e, sem
