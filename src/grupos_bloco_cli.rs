@@ -1,6 +1,7 @@
 //! Lista de grupos de blocos pela oferta publicada na tela de assinatura.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, TipoBloco};
+use crate::instalacao::Instalacao;
 use crate::legenda::{Legenda, ler_legenda};
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::envio_post::ler_tela_via;
@@ -10,6 +11,9 @@ use anyhow::{Context, ensure};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::io::Read;
+
+mod criar;
+pub(crate) use criar::{GrupoBloco, executar as criar};
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 struct Grupo {
@@ -105,13 +109,20 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
     Ok((legenda, itens))
 }
 
-fn ler_via<R: Read>(
+struct PaginaDaLista {
+    instalacao: Instalacao,
+    unidade: String,
+    url: String,
+    html: HtmlServido,
+}
+
+fn abrir_lista_via<R: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
-) -> anyhow::Result<Lista> {
+) -> anyhow::Result<PaginaDaLista> {
     let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
     let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
     ensure!(
@@ -134,11 +145,27 @@ fn ler_via<R: Read>(
         "btnGrupoBlocoListar",
         AcaoDoSei::GrupoBlocoListar,
     )?;
-    let grupos = transporte::decodificar_resposta(get(&url, cookie)?)?;
-    conferir_unidade(&grupos, &unidade)?;
-    let (legenda, itens) = ler_pagina(&grupos)?;
-    Ok(Lista {
+    let html = transporte::decodificar_resposta(get(&url, cookie)?)?;
+    conferir_unidade(&html, &unidade)?;
+    Ok(PaginaDaLista {
+        instalacao: controle.instalacao,
         unidade,
+        url,
+        html,
+    })
+}
+
+fn ler_via<R: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Lista> {
+    let pagina = abrir_lista_via(url_controle, origem, cookie, unidade_pedida, get)?;
+    let (legenda, itens) = ler_pagina(&pagina.html)?;
+    Ok(Lista {
+        unidade: pagina.unidade,
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
         itens,

@@ -1,0 +1,329 @@
+//! Criação singular de grupo de blocos, com prévia e releitura independente.
+use super::{Grupo, PaginaDaLista, abrir_lista_via, ler_pagina};
+use crate::acao_do_sei::AcaoDoSei;
+use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::formulario_web::{
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
+    SubmissaoDerivada, TelaServida, consulta_do_controlador, derivar_submissao,
+    enviar_submissao_via, localizar_formulario,
+};
+use crate::tela_html::{Elemento, arvore};
+use crate::transporte::sessao::ReferenciasDaSessao;
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
+use anyhow::{Context, ensure};
+use clap::{Args, Subcommand};
+use serde::Serialize;
+
+const LISTA: AcaoDoSei = AcaoDoSei::GrupoBlocoListar;
+const CADASTRO: AcaoDoSei = AcaoDoSei::GrupoBlocoCadastrar;
+const ORIGEM: &str = "https://sei.test/sei";
+const FORM: &str = "frmGrupoBlocoCadastro";
+const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: CADASTRO,
+    formulario: FORM,
+    envio: EnvioDoFormulario::BotaoDeEnvio("sbmCadastrarGrupoBloco"),
+    campos_ocultos_exigidos: &["hdnInfraTipoPagina", "hdnIdGrupoBloco"],
+    campos_ocultos_reescritos: &[],
+    campos_usuario: &["txtNome"],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDoFormulario,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::GrupoBlocoCriadoNaUnidade,
+    },
+};
+
+#[derive(Debug, Args)]
+pub(crate) struct GrupoBloco {
+    #[command(subcommand)]
+    acao: GrupoBlocoAcao,
+}
+
+#[derive(Debug, Subcommand)]
+enum GrupoBlocoAcao {
+    /// Lê a prévia de um cadastro de grupo na unidade ativa
+    Criar {
+        /// Nome do grupo, até 100 caracteres no formulário
+        #[arg(long, value_parser = nome_do_grupo)]
+        nome: String,
+        /// Confirma exclusivamente na bancada e relê a lista
+        #[arg(long)]
+        confirmar: bool,
+    },
+}
+
+fn nome_do_grupo(nome: &str) -> Result<String, &'static str> {
+    if nome.trim().is_empty()
+        || nome.chars().any(char::is_control)
+        || nome.encode_utf16().count() > 100
+    {
+        return Err("Informe um nome com até 100 unidades UTF-16, sem caracteres de controle.");
+    }
+    Ok(nome.to_owned())
+}
+
+struct Contexto<'a> {
+    sistema: &'a str,
+    unidade: &'a str,
+}
+
+fn consulta(url: &str) -> anyhow::Result<ConsultaDoControlador<'_>> {
+    let (_, pares) = url.split_once('?').context("ConsultaDeGrupoBlocoAusente")?;
+    Ok(ConsultaDoControlador::ler(pares)?)
+}
+
+fn decimal(valor: &str) -> bool {
+    !valor.is_empty() && valor.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn contexto<'a>(q: &ConsultaDoControlador<'a>) -> anyhow::Result<Contexto<'a>> {
+    let sistema = q.unico("infra_sistema")?;
+    let unidade = q.unico("infra_unidade_atual")?;
+    let hash = q.unico("infra_hash")?;
+    ensure!(
+        q.sem_chaves_repetidas()
+            && decimal(sistema)
+            && decimal(unidade)
+            && matches!(hash.len(), 64 | 192)
+            && hash.bytes().all(|b| b.is_ascii_hexdigit()),
+        "ContextoDeGrupoBlocoInvalido"
+    );
+    Ok(Contexto { sistema, unidade })
+}
+
+impl Contexto<'_> {
+    fn conferir(&self, destino: &ConsultaDoControlador<'_>) -> anyhow::Result<()> {
+        let outro = contexto(destino)?;
+        ensure!(
+            outro.sistema == self.sistema && outro.unidade == self.unidade,
+            "ContextoDeGrupoBlocoDivergente"
+        );
+        Ok(())
+    }
+}
+
+fn url_novo(lista: &PaginaDaLista) -> anyhow::Result<String> {
+    let url = crate::unidade_lupa::destino_do_botao(
+        &lista.html,
+        &lista.url,
+        &lista.instalacao.url_base(),
+        "btnNovo",
+        CADASTRO,
+    )?;
+    let alvo = consulta(&url)?;
+    ensure!(
+        alvo.acao_de_origem() == Ok(LISTA.como_na_url())
+            && alvo.unico("acao_retorno") == Ok(LISTA.como_na_url()),
+        "LinkDeCadastroDeGrupoInvalido"
+    );
+    contexto(&consulta(&lista.url)?)?.conferir(&alvo)?;
+    Ok(url)
+}
+
+fn controle<'d>(
+    form: Elemento<'d>,
+    nome: &str,
+    tipo: &str,
+    valor: &str,
+) -> anyhow::Result<Elemento<'d>> {
+    let mut campos = form
+        .descendentes()
+        .filter(|e| e.atributo("name") == Some(nome));
+    let campo = campos.next().context("CampoDeGrupoBlocoAusente")?;
+    ensure!(
+        campos.next().is_none()
+            && campo.nome() == "input"
+            && campo.atributo("type") == Some(tipo)
+            && campo.atributo("value") == Some(valor)
+            && !campo.presente("disabled")
+            && !campo.presente("readonly"),
+        "CampoDeGrupoBlocoInvalido"
+    );
+    Ok(campo)
+}
+
+fn derivar(
+    lista: &PaginaDaLista,
+    tela: &TelaServida<'_>,
+    nome: &str,
+) -> anyhow::Result<SubmissaoDerivada> {
+    let dom = arvore(tela.html);
+    let form = localizar_formulario(&dom, FORM)?;
+    controle(form, "hdnInfraTipoPagina", "hidden", "1")?;
+    controle(form, "hdnIdGrupoBloco", "hidden", "")?;
+    let campo = controle(form, "txtNome", "text", "")?;
+    ensure!(
+        campo.atributo("maxlength") == Some("100"),
+        "LimiteDoNomeNaoConfirmado"
+    );
+    let envio = derivar_submissao(
+        &OPERACAO,
+        &lista.instalacao,
+        tela,
+        Some(&lista.unidade),
+        &[("txtNome", nome)],
+    )?;
+    let q = consulta(envio.url())?;
+    let origem = consulta(tela.url)?;
+    contexto(&origem)?.conferir(&q)?;
+    ensure!(
+        q.acao_de_origem() == Ok(CADASTRO.como_na_url())
+            && q.valores("id_grupo_bloco").next().is_none()
+            && envio.nomes_dos_campos()
+                == [
+                    "hdnInfraTipoPagina",
+                    "sbmCadastrarGrupoBloco",
+                    "txtNome",
+                    "hdnIdGrupoBloco"
+                ],
+        "CadastroDeGrupoBlocoInvalido"
+    );
+    Ok(envio)
+}
+
+fn id_do_aceite(retorno: &Redirecionamento302) -> anyhow::Result<&str> {
+    let consulta_retorno = retorno
+        .localizacao()
+        .and_then(|loc| consulta_do_controlador(loc, retorno.url_do_envio()))
+        .context("RetornoDeCadastroDeGrupoAusente")?;
+    let q = ConsultaDoControlador::ler(consulta_retorno)?;
+    contexto(&consulta(retorno.url_do_envio())?)?.conferir(&q)?;
+    let id = q.unico("id_grupo_bloco")?;
+    ensure!(
+        q.acao() == Ok(LISTA.como_na_url())
+            && q.acao_de_origem() == Ok(CADASTRO.como_na_url())
+            && decimal(id),
+        "AceiteDeGrupoBlocoInvalido"
+    );
+    Ok(id)
+}
+
+fn integral(pagina: &PaginaDaLista) -> anyhow::Result<Vec<Grupo>> {
+    let publicada = crate::controle_contexto::unidade_html(&arvore(&pagina.html))?;
+    ensure!(
+        publicada.as_deref() == Some(pagina.unidade.as_str()),
+        "UnidadeDoGrupoBlocoDivergente"
+    );
+    let (legenda, grupos) = ler_pagina(&pagina.html)?;
+    ensure!(
+        legenda.total == grupos.len()
+            && legenda
+                .faixa
+                .is_none_or(|f| f.inicio == 1 && f.fim == grupos.len()),
+        "ListaDeGruposDeBlocoParcial"
+    );
+    Ok(grupos)
+}
+
+fn conferir_criacao(antes: &[Grupo], depois: &[Grupo], id: &str, nome: &str) -> anyhow::Result<()> {
+    let nome_visivel = nome.split_whitespace().collect::<Vec<_>>().join(" ");
+    ensure!(
+        !antes.iter().any(|g| g.id == id)
+            && depois.len() == antes.len() + 1
+            && depois.iter().any(|g| g.id == id && g.nome == nome_visivel)
+            && antes.iter().all(|g| depois.contains(g)),
+        "CriacaoDeGrupoBlocoNaoConfirmada"
+    );
+    Ok(())
+}
+
+#[derive(Serialize)]
+struct Resultado<'a> {
+    unidade: String,
+    nome: &'a str,
+    id_grupo: Option<String>,
+    confirmado: bool,
+    requisicoes: usize,
+}
+
+fn criar_via<'a, V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    unidade: Option<&str>,
+    nome: &'a str,
+    confirmar: bool,
+    envio: &mut V,
+) -> anyhow::Result<Resultado<'a>> {
+    ensure!(
+        !confirmar || sessao.origem() == ORIGEM,
+        "ConfirmacaoDeGrupoBlocoRestritaABancada"
+    );
+    let abrir = |unidade, envio: &mut V| {
+        abrir_lista_via(
+            sessao.url_do_controle(),
+            sessao.origem(),
+            sessao.cookie(),
+            unidade,
+            |url, cookie| envio.get(url, cookie),
+        )
+    };
+    let lista = abrir(unidade, envio)?;
+    let antes = integral(&lista)?;
+    let url = url_novo(&lista)?;
+    let resposta = envio.get(&url, sessao.cookie().valor()?)?;
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+        .context("CharsetDoCadastroDeGrupoNaoConfirmado")?;
+    let html = crate::transporte::decodificar_resposta(resposta)?;
+    let submissao = derivar(
+        &lista,
+        &TelaServida {
+            url: &url,
+            html: &html,
+            codificacao,
+        },
+        nome,
+    )?;
+    let id_grupo = if confirmar {
+        let aviso = "Criação de grupo não confirmada. Consulte a lista antes de repetir";
+        let retorno = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
+        let releitura = abrir(Some(&lista.unidade), envio).context(aviso)?;
+        let RespostaDoEnvio::Redirecionamento(retorno) = retorno.context(aviso)? else {
+            anyhow::bail!(aviso);
+        };
+        let id = id_do_aceite(&retorno).context(aviso)?;
+        contexto(&consulta(&lista.url)?)?
+            .conferir(&consulta(&releitura.url)?)
+            .context(aviso)?;
+        conferir_criacao(&antes, &integral(&releitura).context(aviso)?, id, nome).context(aviso)?;
+        Some(id.to_owned())
+    } else {
+        None
+    };
+    Ok(Resultado {
+        unidade: lista.unidade,
+        nome,
+        id_grupo,
+        confirmado: confirmar,
+        requisicoes: if confirmar { 8 } else { 4 },
+    })
+}
+
+pub(crate) fn executar(cli: &crate::Cli, grupo: &GrupoBloco) -> anyhow::Result<()> {
+    let GrupoBlocoAcao::Criar { nome, confirmar } = &grupo.acao;
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let resultado = criar_via(
+        &sessao,
+        cli.unidade.as_deref(),
+        nome,
+        *confirmar,
+        &mut EnvioHttps,
+    )?;
+    if cli.json {
+        println!("{}", serde_json::to_string(&resultado)?);
+    } else if let Some(id) = resultado.id_grupo {
+        println!(
+            "Grupo de blocos {id} ({nome}) criado na unidade {}.",
+            resultado.unidade
+        );
+    } else {
+        println!(
+            "Prévia de criação do grupo de blocos {nome} na unidade {}.",
+            resultado.unidade
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod acervo;
