@@ -6,8 +6,7 @@ use crate::instalacao::Instalacao;
 use crate::processo_concluir::FalhaDoEnvio;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela, pela_funcao};
 use crate::processo_obter::{
-    CAMPO_DA_PESQUISA_RAPIDA, EnvioDoProcesso, PESQUISA_RAPIDA, SessaoDoProcesso,
-    abrir_para_escrever,
+    CAMPO_DA_PESQUISA_RAPIDA, EnvioDoProcesso, PESQUISA_RAPIDA, SessaoDoProcesso, abrir_para_escrever,
 };
 use crate::visao_do_controle::{EnvioDoControle as _, EnvioHttps};
 use crate::{Cli, Domain, Processo, ProcessoAcao};
@@ -59,8 +58,11 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                     &mut rede,
                 );
                 if let Some(falha) = falha {
-                    return Err(anyhow::Error::new(falha)
-                        .context("ExclusaoIncerta: nao repita automaticamente"));
+                    let contexto = match releitura {
+                        Ok(()) => "ExclusaoIncerta: pesquisa sem resultado, envio nao confirmado",
+                        Err(_) => "ExclusaoIncerta: envio e releitura nao confirmados",
+                    };
+                    return Err(anyhow::Error::new(falha).context(contexto));
                 }
                 releitura.context("ExclusaoNaoVerificada: nao repita automaticamente")?;
             }
@@ -77,7 +79,10 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
             } else if *confirmar {
-                println!("Exclusão aceita; pesquisa posterior sem resultado para {}.", numero.as_str());
+                println!(
+                    "Exclusão aceita; pesquisa posterior sem resultado para {}.",
+                    numero.as_str()
+                );
             } else {
                 println!(
                     "Prévia: excluir processo {}. Não tem volta. Para executar, use --confirmar.",
@@ -103,7 +108,7 @@ fn ler_funcao(instalacao: &Instalacao, html: &str, id: &str) -> anyhow::Result<S
         anyhow::bail!("FuncaoDeExclusaoAusenteOuRepetida");
     };
     let Some([cabecalho, confirmacao, destino, fecha_if, fecha_funcao]) =
-        linhas.get(*i..i + 5)
+        linhas.get(*i..*i + 5)
     else {
         anyhow::bail!("FuncaoDeExclusaoForaDaForma");
     };
@@ -183,7 +188,6 @@ mod tests {
     use crate::arvore_processo::tests::NUP;
     use crate::arvore_processo::tests_concluir::arvore_para_concluir;
     use crate::arvore_processo::tests_tela::instalacao;
-
 
     #[test]
     fn funcao_de_exclusao_exige_confirmacao_ativa_e_identidade_exata() {
@@ -309,14 +313,17 @@ mod acervo {
         let tela = ler_exclusao_da_barra(&instalacao, html(anterior).as_str(), &id)
             .unwrap()
             .expect("oferta original");
-        let no = respostas.iter().find(|r| {
+        let no = respostas
+            .iter()
+            .find(|r| {
             r.passo > anterior.passo
                 && r.passo < exclusao.passo
                 && r.operacao == "arvore_visualizar"
                 && r.metodo == "GET"
                 && r.status == 200
                 && r.interacao["response"]["url"].as_str() == Some(tela.as_str())
-        }).expect("tela original do nó");
+            })
+            .expect("tela original do nó");
         let endereco = ler_funcao(&instalacao, html(no).as_str(), &id)
             .expect("função original de exclusão");
         assert!(exclusao.interacao["response"]["url"].as_str() == Some(endereco.as_str()));
