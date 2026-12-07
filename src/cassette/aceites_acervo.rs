@@ -231,6 +231,7 @@ const SO_SINTETICA: &[(&str, &str)] = &[
     ("grupo_bloco_alterar", "grupo-bloco alterar"),
     ("grupo_bloco_excluir", "grupo-bloco excluir"),
     ("grupo_contato_cadastrar", "grupo-contato criar"),
+    ("grupo_contato_alterar", "grupo-contato alterar"),
     ("grupo_contato_excluir", "grupo-contato excluir"),
     ("marcador_cadastrar", "marcador criar --confirmar"),
     ("grupo_unidade_alterar", "grupo-envio alterar"),
