@@ -63,11 +63,10 @@ fn lista_em_um_get_preserva_id_lexical_e_nome() {
 }
 
 #[test]
-fn area_vazia_paginacao_e_id_divergente_sao_recusados() {
+fn paginacao_e_id_divergente_sao_recusados() {
     let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
     let contexto = web::Contexto::do_controle(&instalacao, CONTROLE).unwrap();
     let ler_area = |area: &str| ler(&instalacao, &lista(area), "TESTE", &contexto);
-    assert!(matches!(ler_area(""), Err(ErroLista::VazioNaoComprovado)));
     assert!(matches!(
         ler_area(&tabela("Lista de Grupos de Contatos (1 registro):", "008")),
         Err(ErroLista::LinhaNaoReconhecida)
@@ -120,4 +119,47 @@ fn consulta_recusa_link_de_outra_unidade_antes_do_get_de_detalhes() {
         resultado.err().unwrap().to_string(),
         "Link de consulta publicado para outro contexto de unidade"
     );
+}
+
+#[test]
+fn catalogo_vazio_sem_contador_preserva_zero_e_nao_inventa_faixa() {
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let contexto = web::Contexto::do_controle(&instalacao, CONTROLE).unwrap();
+    let ler_html = |html: &HtmlServido| ler(&instalacao, html, "TESTE", &contexto);
+    let lida = ler_html(&lista(" \n ")).unwrap();
+    assert_eq!(
+        serde_json::to_value(lida).unwrap(),
+        serde_json::json!({
+            "total_declarado": 0, "total_observado": 0,
+            "faixa_observada": null, "grupos": []
+        })
+    );
+    for extra in [
+        "<input type='hidden' id='hdnInfraNroItens' value='0'>",
+        "<input type='hidden' name='hdnInfraNroItens' value='3'>",
+        "<input type='hidden' id='hdnInfraNroItens' value='3' disabled>",
+        "<table summary='Tabela de Grupos de Contatos.'></table>",
+    ] {
+        let html = format!(
+            "<a id='lnkInfraUnidade'>TESTE</a><div id='divInfraBarraLocalizacao'>{TITULO}</div>
+             <form id='{FORM}' action='{}'><div id='divInfraAreaTabela'></div>{extra}</form>",
+            menu()
+        );
+        assert!(matches!(
+            ler_html(&HtmlServido::de_teste(&html)),
+            Err(ErroLista::VazioNaoComprovado)
+        ));
+    }
+    assert!(matches!(
+        ler_html(&lista("<span></span>")),
+        Err(ErroLista::TabelaNaoReconhecida)
+    ));
+    assert!(matches!(
+        ler_html(&lista("</div><div id='divInfraAreaTabela'>")),
+        Err(ErroLista::TelaNaoReconhecida)
+    ));
+    assert!(matches!(
+        ler_html(&lista("</div><div id='hdnInfraPaginaAtual'>")),
+        Err(ErroLista::PaginacaoNaoSuportada)
+    ));
 }

@@ -34,7 +34,7 @@ struct Grupo {
 struct Lista {
     total_declarado: usize,
     total_observado: usize,
-    faixa_observada: Faixa,
+    faixa_observada: Option<Faixa>,
     grupos: Vec<Grupo>,
 }
 
@@ -96,7 +96,24 @@ fn ler(
         .filter(|e| e.nome() == "div")
         .ok_or(ErroLista::TelaNaoReconhecida)?;
     if area.filhos().next().is_none() && area.texto().trim().is_empty() {
-        return Err(ErroLista::VazioNaoComprovado);
+        // O ciclo PEN2 publica uma área vazia sem contador, inclusive após
+        // excluir o último grupo. Não confundir com contador contraditório.
+        if form.com_id("hdnInfraNroItens").next().is_some()
+            || form
+                .elementos("input")
+                .any(|e| e.atributo("name") == Some("hdnInfraNroItens"))
+            || form
+                .elementos("table")
+                .any(|e| e.atributo("summary") == Some(TABELA))
+        {
+            return Err(ErroLista::VazioNaoComprovado);
+        }
+        return Ok(Lista {
+            total_declarado: 0,
+            total_observado: 0,
+            faixa_observada: None,
+            grupos: Vec::new(),
+        });
     }
     let tabela = unico(area.elementos("table"))
         .filter(|e| e.atributo("summary") == Some(TABELA))
@@ -146,10 +163,10 @@ fn ler_tabela(
     Ok(Lista {
         total_declarado: total,
         total_observado: total,
-        faixa_observada: Faixa {
+        faixa_observada: Some(Faixa {
             inicio: 1,
             fim: total,
-        },
+        }),
         grupos,
     })
 }

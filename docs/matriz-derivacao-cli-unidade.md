@@ -140,8 +140,7 @@ treinamento segue `NOT_RUN`.
 ## Grupos de contatos da unidade
 
 `ies unidade listar-grupos-contatos` lê os IDs e nomes do catálogo.
-O replay conferiu 65 listas com registros em seis instalações. Páginas
-sem tabela nem aviso explícito retornam erro. O Controle de Goiás da
+O replay conferiu 65 listas com registros em seis instalações. O candidato #1173 reconhece a forma vazia sem contador documentada no PEN2; o replay atualizado distingue 65 listas preenchidas de 16 vazias (expectativa, execução pendente). Outras formas não reconhecidas continuam retornando erro. O Controle de Goiás da
 gravação não oferece o menu. O ensaio em treinamento segue `NOT_RUN`.
 [PR #1089](https://github.com/franklinbaldo/ies/pull/1089) ·
 [Replay](https://github.com/franklinbaldo/ies/actions/runs/47832296628)
