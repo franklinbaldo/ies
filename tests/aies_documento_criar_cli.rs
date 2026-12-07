@@ -253,6 +253,19 @@ fn executar_com_preparo(
     duplicar_tipo: bool,
     preparar: impl FnOnce(&Connection, &Instalacao) + Send + 'static,
 ) -> (Vec<Output>, Vec<String>, Vec<documentos::Documento>) {
+    executar_jornada(pasta, resposta_incerta, duplicar_tipo, preparar, |comando, _| {
+        comandos.iter().map(|args| comando(args)).collect()
+    })
+}
+
+fn executar_jornada<T>(
+    pasta: &Pasta,
+    resposta_incerta: bool,
+    duplicar_tipo: bool,
+    preparar: impl FnOnce(&Connection, &Instalacao) + Send + 'static,
+    exercitar: impl FnOnce(&dyn Fn(&[&str]) -> Output, &Mutex<Vec<String>>) -> T
+        + std::panic::UnwindSafe,
+) -> (T, Vec<String>, Vec<documentos::Documento>) {
     let (cert, identity) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
     let chave = ["infra", "hash"].join("_");
@@ -322,11 +335,9 @@ fn executar_com_preparo(
         }
     });
 
-    let resultados = comandos
-        .iter()
-        .map(|args| {
+    let comando = |args: &[&str]| {
             Command::new(env!("CARGO_BIN_EXE_ies"))
-                .args(*args)
+                .args(args)
                 .current_dir(&pasta.0)
                 .env("IES_URL_CONTROLE_FILE", &controle)
                 .env("IES_COOKIE_FILE", &cookie)
@@ -343,13 +354,16 @@ fn executar_com_preparo(
                 .env_remove("IES_CREDENCIAIS_FILE")
                 .output()
                 .expect("execução do binário real")
-        })
-        .collect();
+    };
+    let resultados = std::panic::catch_unwind(|| exercitar(&comando, &requisicoes));
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     let documentos = simulador.join().unwrap();
     let trilha = requisicoes.lock().unwrap().clone();
-    (resultados, trilha, documentos)
+    match resultados {
+        Ok(resultados) => (resultados, trilha, documentos),
+        Err(erro) => std::panic::resume_unwind(erro),
+    }
 }
 
 fn criar(confirmar: bool) -> Vec<&'static str> {
@@ -500,3 +514,6 @@ mod relacionada;
 
 #[path = "aies_documento_criar_cli/exclusao.rs"]
 mod exclusao;
+
+#[path = "aies_documento_criar_cli/jornada_versoes.rs"]
+mod jornada_versoes;
