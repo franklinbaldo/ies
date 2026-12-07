@@ -261,7 +261,10 @@ fn periodo_de_geracao_sem_texto_isola_paginacao_e_zero_sinteticos() {
         let resposta = buscar(&banco, &post(indice));
         assert_eq!(resposta.estado, anti_ies::Estado::Ok);
         assert_eq!(
-            resposta.corpo.matches("class='pesquisaTituloRegistro'").count(),
+            resposta
+                .corpo
+                .matches("class='pesquisaTituloRegistro'")
+                .count(),
             linhas
         );
     }
@@ -285,4 +288,43 @@ fn periodo_de_geracao_sem_texto_isola_paginacao_e_zero_sinteticos() {
             .count(),
         10
     );
+}
+
+#[test]
+fn migracao_periodo_preserva_paginas_de_descricao_e_observacao() {
+    let migracao =
+        include_str!("../../../crates/iesei/migrations/0069_pesquisa_documental_periodo.sql");
+    let banco = Connection::open_in_memory().unwrap();
+    banco
+        .execute_batch(banco_cassettes::ESQUEMA.strip_suffix(migracao).unwrap())
+        .unwrap();
+    banco
+        .execute_batch(
+            "INSERT INTO pesquisa_avancada_documental_pagina
+                (chave, origem, cenario, unidade, orgaos, restringe, q, data_inicio,
+                 data_fim, descricao, observacao, pagina, inicio, fim, total)
+             VALUES
+                (101, 'origem', 'cenario', 'unidade', 'orgao', 1, '',
+                 '01/01/2026', '07/12/2026', 'D', '', 1, 1, 1, 1),
+                (102, 'origem', 'cenario', 'unidade', 'orgao', 1, '',
+                 '01/01/2026', '07/12/2026', '', 'O', 1, 1, 1, 1);
+             INSERT INTO pesquisa_avancada_documental_linha
+                (chave, posicao, id_documento, rotulo)
+             VALUES (101, 0, '007', 'D'), (102, 0, '7', 'O');",
+        )
+        .unwrap();
+    banco.execute_batch(migracao).unwrap();
+    let preservadas: i64 = banco
+        .query_row(
+            "SELECT count(*) FROM pesquisa_avancada_documental_pagina p
+             JOIN pesquisa_avancada_documental_linha l USING (chave)
+             WHERE (p.chave=101 AND p.descricao='D' AND p.observacao=''
+                    AND l.id_documento='007')
+                OR (p.chave=102 AND p.descricao='' AND p.observacao='O'
+                    AND l.id_documento='7')",
+            [],
+            |linha| linha.get(0),
+        )
+        .unwrap();
+    assert_eq!(preservadas, 2);
 }
