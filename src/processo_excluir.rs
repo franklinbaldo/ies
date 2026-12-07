@@ -16,7 +16,9 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
         return None;
     };
     if *confirmar {
-        return Some(Err(anyhow::anyhow!("ConfirmacaoDeExclusaoAindaNaoImplementada")));
+        return Some(Err(anyhow::anyhow!(
+            "ConfirmacaoDeExclusaoAindaNaoImplementada"
+        )));
     }
     Some(crate::processo_concluir_cli::com_sessao(
         cli,
@@ -46,7 +48,10 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
             } else {
-                println!("Prévia: excluir processo {}. Não tem volta. Confirmação ainda indisponível.", numero.as_str());
+                println!(
+                    "Prévia: excluir processo {}. Não tem volta. Confirmação ainda indisponível.",
+                    numero.as_str()
+                );
             }
             Ok(())
         },
@@ -71,5 +76,70 @@ mod tests {
         assert!(ler_exclusao_da_barra(&i, &sem, "10").unwrap().is_none());
         let duplicada = arvore_para_concluir("10", NUP, "", &[botao.clone(), botao]);
         assert!(ler_exclusao_da_barra(&i, &duplicada, "10").is_err());
+    }
+}
+
+#[cfg(test)]
+mod acervo {
+    use super::ler_exclusao_da_barra;
+    use crate::cassette::acervo::gravacao::{self, Resposta};
+    use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate};
+    use crate::tela_html::HtmlServido;
+    use std::path::{Path, PathBuf};
+
+    fn html(r: &Resposta<'_>) -> HtmlServido {
+        HtmlServido::do_corpo(
+            &gravacao::corpo(r.interacao),
+            &gravacao::mime(r.interacao),
+        )
+        .expect("HTML original")
+    }
+
+    #[test]
+    #[ignore = "ZIP original verificado em IES_ACERVO_CACHE"]
+    fn replay_oferta_exclusao_processo_pen1() {
+        let card = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("cassettes/pen1/processo-excluir-pen1--fc4c8d59a2b2.md");
+        let cache = PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("IES_ACERVO_CACHE"));
+        let zip = ZipDoAcervo::ler(&cache.join(archive_filename(&card).unwrap())).unwrap();
+        let captura = conferir_cassette_ate(&card, &zip, 120_000_000).unwrap();
+        let instalacao = gravacao::instalacao(&captura.json).unwrap();
+        let respostas = gravacao::respostas(&captura.json);
+        let exclusoes: Vec<_> = respostas
+            .iter()
+            .filter(|r| r.operacao == "procedimento_excluir")
+            .collect();
+        let [exclusao] = exclusoes.as_slice() else {
+            panic!("exclusão original não é única");
+        };
+        assert_eq!((exclusao.metodo, exclusao.status), ("GET", 200));
+        let id = gravacao::id_procedimento(exclusao.interacao).unwrap();
+        let anterior = respostas
+            .iter()
+            .take(exclusao.passo)
+            .rev()
+            .find(|r| {
+                r.operacao == "procedimento_visualizar"
+                    && r.metodo == "GET"
+                    && r.status == 200
+                    && gravacao::id_procedimento(r.interacao).as_deref() == Some(id.as_str())
+            })
+            .expect("árvore original do alvo antes da exclusão");
+        let tela = ler_exclusao_da_barra(&instalacao, html(anterior).as_str(), &id)
+            .unwrap()
+            .expect("oferta original");
+        assert!(respostas.iter().any(|r| {
+            r.passo > anterior.passo
+                && r.passo < exclusao.passo
+                && r.operacao == "arvore_visualizar"
+                && r.metodo == "GET"
+                && r.status == 200
+                && r.interacao["response"]["url"].as_str() == Some(tela.as_str())
+        }));
+        assert!(respostas.iter().any(|r| {
+            r.passo > exclusao.passo
+                && r.operacao == "protocolo_pesquisa_rapida"
+                && r.metodo == "POST"
+        }));
     }
 }
