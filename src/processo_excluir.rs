@@ -108,13 +108,23 @@ mod tests {
         assert!(ler(&html, "007").is_ok());
         assert!(ler(&html, "7").is_err());
         let inicio = html.find("function excluirProcesso(){").unwrap();
-        let funcao = html[inicio..].lines().take(5).collect::<Vec<_>>().join("\n");
+        let funcao = html[inicio..]
+            .lines()
+            .take(5)
+            .collect::<Vec<_>>()
+            .join("\n");
         for outra in [
             format!("<script>\nconst texto = `\n{funcao}\n`;\n</script>"),
             format!("<script>\nfunction outra(){{\n{funcao}\n}}\n</script>"),
             format!("<script>\n{funcao}\n{funcao}\n</script>"),
-            html.replace("infra_unidade_atual=110000001", "infra_unidade_atual=110000002"),
-            html.replace("acao_origem=arvore_visualizar", "acao_origem=procedimento_visualizar"),
+            html.replace(
+                "infra_unidade_atual=110000001",
+                "infra_unidade_atual=110000002",
+            ),
+            html.replace(
+                "acao_origem=arvore_visualizar",
+                "acao_origem=procedimento_visualizar",
+            ),
         ] {
             assert!(ler(&outra, "007").is_err());
         }
@@ -125,9 +135,8 @@ mod tests {
         use crate::tela_html::HtmlServido;
 
         let aviso = r#"<div class="pesquisaSemResultado">Nenhum resultado</div>"#;
-        let conferir = |html: &str| {
-            super::confirmacao::conferir_ausencia(&HtmlServido::de_teste(html))
-        };
+        let conferir =
+            |html: &str| super::confirmacao::conferir_ausencia(&HtmlServido::de_teste(html));
         assert!(conferir(aviso).is_ok());
         for html in [
             String::new(),
