@@ -2,7 +2,7 @@ use super::{controle_com_link, executar_listagem_web, json};
 
 #[test]
 fn cli_real_le_grupos_de_email_da_unidade_em_dois_gets() {
-    let saida = executar_listagem_web(&["unidade", "listar-grupos-email"], |hash| {
+    let saida = executar_listagem_web(&["unidade", "listar-grupos-email"], "", |hash| {
         [
             (
                 "procedimento_controlar",
@@ -35,7 +35,7 @@ fn cli_real_le_grupos_de_email_da_unidade_em_dois_gets() {
 
 #[test]
 fn cli_real_consulta_detalhes_do_grupo_por_nome_em_tres_gets() {
-    let saida = executar_listagem_web(&["grupo-email", "obter", "  JURÍDICO  "], |hash| {
+    let saida = executar_listagem_web(&["grupo-email", "obter", "  JURÍDICO  "], "", |hash| {
         let lista = format!(
             r#"
             <form id="frmGrupoEmailLista">

@@ -178,3 +178,67 @@ fn replay_listar_grupos_contatos_original() {
     assert!(controles > 0);
     println!("GO: menu ausente em {controles} Controle(s)");
 }
+
+#[test]
+#[ignore = "exige ZIP público PEN1 conferido em IES_ACERVO_CACHE"]
+fn replay_original_grupo_contato_obter() {
+    let cache = PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("cache do acervo"));
+    let json = cassette(&cache, "pen1", "grupo-contato-obter-pen1--4ed412e59d10");
+    let instalacao = gravacao::instalacao(&json).expect("instalação gravada");
+    let respostas = gravacao::respostas(&json);
+    let controle = &respostas[0];
+    assert!(get_da_operacao(controle, "procedimento_controlar"));
+
+    for (passo_lista, passo_detalhes) in [(2, 3), (4, 5)] {
+        let detalhe = &respostas[passo_detalhes];
+        let id =
+            crate::consulta_do_controlador::id_decimal(url(detalhe), "id_grupo_contato").unwrap();
+        let html_detalhe = html(detalhe);
+        let dom = crate::tela_html::arvore(&html_detalhe);
+        let form =
+            crate::formulario_web::localizar_formulario(&dom, "frmGrupoContatoCadastro").unwrap();
+        let nome = form
+            .com_id("txtNome")
+            .next()
+            .unwrap()
+            .atributo("value")
+            .unwrap();
+        let pedido = if passo_detalhes == 3 {
+            nome.to_uppercase()
+        } else {
+            id.to_owned()
+        };
+        let mut roteiro = [
+            (&respostas[passo_lista], "grupo_contato_listar"),
+            (detalhe, "grupo_contato_consultar"),
+        ]
+        .into_iter();
+        let lido = super::consulta::obter_com(
+            &instalacao,
+            url(controle),
+            &html(controle),
+            None,
+            &pedido,
+            |alvo| {
+                let (resposta, acao) = roteiro.next().expect("dois GETs após o Controle");
+                assert!(get_da_operacao(resposta, acao));
+                assert!(
+                    alvo == url(resposta),
+                    "URL publicada diverge do GET gravado"
+                );
+                Ok(html(resposta))
+            },
+        )
+        .unwrap();
+        assert!(roteiro.next().is_none());
+        assert_eq!(lido.id, id);
+        assert_eq!(lido.nome, nome);
+        assert_eq!(
+            serde_json::to_value(lido).unwrap()["contatos"]
+                .as_array()
+                .unwrap()
+                .len(),
+            4
+        );
+    }
+}

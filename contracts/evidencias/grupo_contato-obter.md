@@ -5,15 +5,19 @@ operation: grupo_contato.obter
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 8
 unresolved_steps: 0
 ---
 
 # grupo_contato.obter
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+A CLI do IES consulta o grupo identificado pelo ID ou nome inteiro.
+O replay usa duas consultas do PEN1, com quatro contatos em cada resposta.
+
+[Contrato da CLI](../cli/grupo-contato-obter.md)
+
+Os estados abaixo vêm da matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
