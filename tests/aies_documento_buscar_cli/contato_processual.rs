@@ -98,22 +98,24 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
             .unwrap();
         }
     }
-    registrar_sem_resultado(
-        banco,
-        instalacao,
-        CENARIO,
-        &unidade,
-        Criterios {
-            tipo_id: "",
-            de: "",
-            ate: "",
-            id_contato: "8",
-            papel: "interessado",
-            descricao: "",
-            observacao: "",
-        },
-    )
-    .unwrap();
+    for papel in ["interessado", "remetente"] {
+        registrar_sem_resultado(
+            banco,
+            instalacao,
+            CENARIO,
+            &unidade,
+            Criterios {
+                tipo_id: "",
+                de: "",
+                ate: "",
+                id_contato: "8",
+                papel,
+                descricao: "",
+                observacao: "",
+            },
+        )
+        .unwrap();
+    }
     registrar_sem_resultado(
         banco,
         instalacao,
@@ -367,6 +369,37 @@ fn cli_contato_isola_todos_os_conjuntos_de_papeis_na_paginacao() {
                     {"numero":format!("00002.{:06}/2026-00",base+inicio+1)}
                 ])
             );
+        }
+    }
+}
+
+#[test]
+fn cli_contato_nao_infere_zero_de_outro_conjunto_de_papeis() {
+    for (papeis, codigo) in [
+        (&["remetente"][..], 0),
+        (&["destinatario"][..], 1),
+        (&["remetente", "interessado"][..], 1),
+        (&[][..], 1),
+    ] {
+        let pasta = Pasta::nova();
+        let mut args = vec!["--json", "processo", "buscar", "--contato", "Caio"];
+        for papel in papeis {
+            args.extend(["--papel-contato", *papel]);
+        }
+        let saida = executar_com_estado(&pasta, &args, EstadoDeBusca::ContatoProcessual(4));
+        assert_eq!(
+            saida.status.code(),
+            Some(codigo),
+            "{papeis:?}: {}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        if codigo == 0 {
+            let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(json["resultado"], "sem_resultado");
+            assert_eq!(json["total_declarado"], 0);
+            assert_eq!(json["processos"], serde_json::json!([]));
+        } else {
+            assert!(saida.stdout.is_empty());
         }
     }
 }
