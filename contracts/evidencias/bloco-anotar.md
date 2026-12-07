@@ -71,3 +71,24 @@ Exija conferência pós-operação antes de declarar sucesso.
 Consulte [cassettes](../../docs/cassettes.md),
 [SEI empiricamente](../../docs/como-o-sei-funciona/README.md)
 e [contrato provisório](../cli.md).
+
+## Gravação e limpeza no bloco de assinatura da UnB
+
+O replay acompanha um documento de um bloco em estado **Gerado**. Os números abaixo são interações HTTP numeradas a partir de 1. [Cassette da UnB](../../cassettes/unb/bloco-incluir-anotar-retirar-unb--c3232a87e814.md).
+
+| Evidência | Antes de gravar | Antes de limpar |
+| --- | --- | --- |
+| Abertura de **Anotações** sem POST | 78 → 79 | 111 → 112 |
+| Lista de documentos, formulário e salvamento | 82 → 83 → 84 | 115 → 116 → 117 |
+| Releitura independente pela lista de blocos | 89 → 90 | 122 → 123 |
+| Coluna **Anotações** na releitura | Mesmo texto publicado no HTML do POST | Célula vazia |
+
+As quatro ofertas da linha usam `acaoAlterar` no `onclick` para abrir a janela modal. O GET de `rel_bloco_protocolo_alterar` identifica o documento em `id_documento` e o bloco em `id_bloco` e `id_bloco_anotacao`. A janela modal não tem barra de unidade. O formulário `frmRelBlocoProtocoloCadastro` publica `hdnInfraTipoPagina=2`, `hdnIdProtocolo` com a identidade do documento, `hdnIdBloco`, `txtAnotacao` editável com `maxlength=2000` e o botão `sbmAlterarRelBlocoProtocolo=Salvar`. A ação do formulário mantém o bloco e a unidade e usa `acao_origem=rel_bloco_protocolo_alterar`. Os GETs mostram o texto anterior na textarea, inclusive quando está vazia.
+
+Os dois POSTs retornam HTTP 200 com HTML ISO-8859-1 e a textarea atualizada. O JavaScript publica `window.parent.location` para `rel_bloco_protocolo_listar` com origem `rel_bloco_protocolo_alterar`. O GET independente da lista de documentos é oferecido pela lista de blocos de assinatura e usa `acao_origem=bloco_assinatura_listar`. O replay confere o mesmo bloco, a mesma unidade e o mesmo documento e compara o texto pelo leitor literal da coluna **Anotações**.
+
+### Corpo de requisição
+
+Nos dois POSTs, a gravação guarda método, operação, parâmetro de operação e caminho. O corpo da requisição está ausente. A ação do formulário e os controles servidos descrevem a oferta de envio. A inclusão do botão, a ordem dos campos e a codificação dos bytes transmitidos dependem de uma captura do corpo.
+
+O teste `bloco::acervo::anotar::replay_da_anotacao_e_limpeza_de_documento_no_bloco_unb` executa offline. A escrita pela CLI, a reprodução no anti-IES e um ensaio novo no SEI de treinamento ficam `NOT_RUN` nesta evidência.
