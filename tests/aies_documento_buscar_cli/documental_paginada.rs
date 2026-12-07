@@ -1,4 +1,4 @@
-//! Oráculos dos POSTs e quantidades observadas no treinamento.
+//! Oráculos dos POSTs gravados e cenários sintéticos da pesquisa documental.
 use super::*;
 use iesei::pesquisa_avancada::Escopo;
 use iesei::pesquisa_avancada_documental;
@@ -12,6 +12,8 @@ mod goias_cge;
 mod identificadores;
 #[path = "documental_paginada/pen3.rs"]
 mod pen3;
+#[path = "documental_paginada/periodo_sintetico.rs"]
+mod periodo_sintetico;
 #[path = "documental_paginada/textos.rs"]
 mod textos;
 
@@ -22,6 +24,7 @@ pub(super) enum InstalacaoGravada {
     Pen3,
     Texto(textos::Caso),
     Identificador(identificadores::Caso),
+    PeriodoSintetico(periodo_sintetico::Caso),
 }
 
 #[derive(Clone, Copy)]
@@ -104,6 +107,7 @@ impl InstalacaoGravada {
             },
             Self::Texto(caso) => textos::gravacao(caso),
             Self::Identificador(caso) => identificadores::gravacao(caso),
+            Self::PeriodoSintetico(caso) => periodo_sintetico::cenario(caso),
         }
     }
 }
@@ -254,10 +258,13 @@ pub(super) fn verificar_wire(
     assert!(cabecalho.contains("acao=protocolo_pesquisar"));
     let gravacao = origem.gravacao();
     let esperado = gravacao.post[usize::try_from(indice - 2).unwrap()];
-    assert_eq!(
-        avancada::filtro_efetivo(corpo),
-        avancada::filtro_efetivo(esperado.as_bytes())
-    );
+    let filtros = match origem {
+        InstalacaoGravada::PeriodoSintetico(caso) => {
+            avancada::filtro_efetivo(periodo_sintetico::post(caso, esperado).as_bytes())
+        }
+        _ => avancada::filtro_efetivo(esperado.as_bytes()),
+    };
+    assert_eq!(avancada::filtro_efetivo(corpo), filtros);
 }
 
 fn conferir_cli(origem: InstalacaoGravada, indice: usize) {
@@ -301,6 +308,7 @@ fn conferir_cli(origem: InstalacaoGravada, indice: usize) {
         String::from_utf8_lossy(&saida.stderr)
     );
     let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(json["requisicoes"], if indice == 0 { 3 } else { 4 });
     if gravacao.total == 0 {
         assert_eq!(json["resultado"], "sem_resultado");
         assert_eq!(json["total_declarado"], 0);
