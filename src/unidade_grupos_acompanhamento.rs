@@ -1,5 +1,6 @@
 //! Grupos de Acompanhamento Especial publicados na unidade ativa.
 use crate::acao_do_sei::AcaoDoSei;
+use crate::instalacao::Instalacao;
 use crate::legenda::{Faixa, Legenda, ler_legenda};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::envio_post::ler_tela_via;
@@ -9,6 +10,10 @@ use anyhow::{Context, ensure};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::io::Read;
+
+#[path = "unidade_grupos_acompanhamento/criacao.rs"]
+mod criacao;
+pub(crate) use criacao::{GrupoAcompanhamento, criar};
 
 #[derive(Serialize)]
 struct Grupo {
@@ -119,13 +124,21 @@ fn conferir_unidade(html: &HtmlServido, unidade: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn ler_via<R: Read>(
+struct Catalogo {
+    instalacao: Instalacao,
+    url_lista: String,
+    url: String,
+    html: HtmlServido,
+    lista: Lista,
+}
+
+fn abrir_catalogo<R: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
-) -> anyhow::Result<Lista> {
+) -> anyhow::Result<Catalogo> {
     let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
     let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
     ensure!(
@@ -138,25 +151,57 @@ fn ler_via<R: Read>(
         origem,
         AcaoDoSei::AcompanhamentoListar,
     )?;
-    let cookie = cookie.valor()?;
+    catalogo_da_lista(
+        controle.instalacao,
+        url_lista,
+        unidade,
+        cookie.valor()?,
+        get,
+    )
+}
+
+fn catalogo_da_lista<R: Read>(
+    instalacao: Instalacao,
+    url_lista: String,
+    unidade: String,
+    cookie: &str,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Catalogo> {
     let acompanhamentos = transporte::decodificar_resposta(get(&url_lista, cookie)?)?;
     conferir_unidade(&acompanhamentos, &unidade)?;
     let url = crate::unidade_lupa::destino_do_botao(
         &acompanhamentos,
         &url_lista,
-        origem,
+        &instalacao.url_base(),
         "btnGrupoAcompanhamentoListar",
         AcaoDoSei::GrupoAcompanhamentoListar,
     )?;
     let grupos = transporte::decodificar_resposta(get(&url, cookie)?)?;
     conferir_unidade(&grupos, &unidade)?;
     let (legenda, itens) = ler_pagina(&grupos)?;
-    Ok(Lista {
+    let lista = Lista {
         unidade,
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
         itens,
+    };
+    Ok(Catalogo {
+        instalacao,
+        url_lista,
+        url,
+        html: grupos,
+        lista,
     })
+}
+
+fn ler_via<R: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Lista> {
+    Ok(abrir_catalogo(url_controle, origem, cookie, unidade_pedida, get)?.lista)
 }
 
 pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
