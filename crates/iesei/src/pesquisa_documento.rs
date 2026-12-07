@@ -4,14 +4,18 @@ use crate::instalacao::Instalacao;
 use crate::observacao::UnidadeExibida;
 use rusqlite::{Connection, OptionalExtension, params};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+mod unico;
+pub use unico::{DestinoDocumento, registrar_nome_externo_unico};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Resultado {
     SemResultado,
 }
 
 /// Estado da observação da coorte completa, independente da página pedida.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Coorte {
+    Redirecionada(DestinoDocumento),
     Positiva,
     Vazia,
     Desconhecida,
@@ -136,7 +140,7 @@ pub fn consultar(
     )
 }
 
-/// Distingue zero observado, alguma página positiva e ausência de observação.
+/// Distingue redirecionamento, zero, página positiva e ausência de observação.
 ///
 /// # Errors
 /// Propaga erro SQL e recusa contexto inválido ou observações contraditórias.
@@ -159,24 +163,39 @@ pub fn coorte(
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
-    let (negativo, positivo): (bool, bool) = banco.query_row(
+    let (negativo, positivo, documento, processo) = banco.query_row(
         "SELECT EXISTS(SELECT 1 FROM pesquisa_documento_sem_resultado
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7 AND tipo_documental=?8 AND descricao=?9 AND observacao=?10),
          EXISTS(SELECT 1 FROM pesquisa_documento_pagina
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7 AND tipo_documental=?8 AND descricao=?9 AND observacao=?10)",
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7 AND tipo_documental=?8 AND descricao=?9 AND observacao=?10),
+         unico.id_documento, unico.id_procedimento
+         FROM (SELECT 1)
+         LEFT JOIN pesquisa_documento_nome_externo_unico AS unico
+           ON unico.origem=?1 AND unico.cenario=?2 AND unico.unidade=?3 AND unico.nome_na_arvore=?7
+           AND ?4='' AND ?5='' AND ?6='' AND ?8='externos' AND ?9='' AND ?10=''",
         params![instalacao.url_base(), cenario, unidade.as_str(), termo, q, numero_proprio, nome_na_arvore, tipo_documental, descricao, observacao],
-        |linha| Ok((linha.get(0)?, linha.get(1)?)),
+        |linha| Ok((
+            linha.get::<_, bool>(0)?, linha.get::<_, bool>(1)?,
+            linha.get::<_, Option<String>>(2)?, linha.get::<_, Option<String>>(3)?,
+        )),
     )?;
-    if negativo && positivo {
-        return Err(ErroPesquisaDocumento::CoorteContraditoria);
+    match (negativo, positivo, documento, processo) {
+        (false, false, Some(id_documento), Some(id_procedimento)) => {
+            let destino = DestinoDocumento {
+                id_documento,
+                id_procedimento,
+            };
+            if !destino.valido() {
+                return Err(ErroPesquisaDocumento::EntradaInvalida);
+            }
+            Ok(Coorte::Redirecionada(destino))
+        }
+        (true, false, None, None) => Ok(Coorte::Vazia),
+        (false, true, None, None) => Ok(Coorte::Positiva),
+        (false, false, None, None) => Ok(Coorte::Desconhecida),
+        _ => Err(ErroPesquisaDocumento::CoorteContraditoria),
     }
-    Ok(match (negativo, positivo) {
-        (true, _) => Coorte::Vazia,
-        (false, true) => Coorte::Positiva,
-        (false, false) => Coorte::Desconhecida,
-    })
 }
-
 #[cfg(test)]
 #[path = "pesquisa_documento/testes_coorte.rs"]
 mod tests;

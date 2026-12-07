@@ -28,6 +28,10 @@ pub(super) fn preparar_estado(
         documental_paginada::preparar(banco, instalacao, origem);
         return;
     }
+    if matches!(estado, EstadoDeBusca::ExternoUnico) {
+        externo_unico::preparar(banco, instalacao);
+        return;
+    }
     if matches!(estado, EstadoDeBusca::AvancadaDocumental) {
         avancada_documental::preparar(banco, instalacao);
         return;

@@ -108,7 +108,10 @@ O PEN3 devolveu dois documentos para o número próprio `2` e zero
 explícito para nome na árvore `2`. A gravação cobre a primeira
 página dessas consultas. Em documentos externos, a busca por
 nome na árvore `teste` retornou `documento_unico` em treinamento.
-A bancada dessa combinação segue pendente.
+A bancada reproduz o 302 para o nome observado em externos,
+na primeira busca e com os demais filtros vazios. Os pares de
+IDs vêm do destino gravado. A mesma chave com uma lista ou
+um zero registrado é recusada como contraditória.
 [Captura e replay](../../docs/validacao-live/2026-12-07-pen3-numero-nome.md)
 
 ### Gerados e externos (#879, em desenvolvimento)
