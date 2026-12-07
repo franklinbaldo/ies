@@ -92,6 +92,54 @@ mod tests {
     use crate::arvore_processo::tests_tela::instalacao;
 
     #[test]
+    fn funcao_de_exclusao_recusa_identidade_contexto_e_declaracoes_inertes() {
+        use crate::arvore_processo::ler_funcao_de_excluir;
+        use crate::arvore_processo::tests_concluir::tela_do_no;
+
+        let i = instalacao();
+        let botao = r##"<a href="#" onclick="excluirProcesso();">Excluir</a>"##.to_owned();
+        let arvore = arvore_para_concluir("007", NUP, "", &[botao]);
+        let tela = ler_exclusao_da_barra(&i, &arvore, "007").unwrap().unwrap();
+        let html = tela_do_no("007").replace(
+            "acao=procedimento_excluir&id_procedimento=",
+            "acao=procedimento_excluir&acao_origem=arvore_visualizar&id_procedimento=",
+        );
+        let ler = |html: &str, id: &str| ler_funcao_de_excluir(&i, &tela, html, id);
+        assert!(ler(&html, "007").is_ok());
+        assert!(ler(&html, "7").is_err());
+        let inicio = html.find("function excluirProcesso(){").unwrap();
+        let funcao = html[inicio..].lines().take(5).collect::<Vec<_>>().join("\n");
+        for outra in [
+            format!("<script>\nconst texto = `\n{funcao}\n`;\n</script>"),
+            format!("<script>\nfunction outra(){{\n{funcao}\n}}\n</script>"),
+            format!("<script>\n{funcao}\n{funcao}\n</script>"),
+            html.replace("infra_unidade_atual=110000001", "infra_unidade_atual=110000002"),
+            html.replace("acao_origem=arvore_visualizar", "acao_origem=procedimento_visualizar"),
+        ] {
+            assert!(ler(&outra, "007").is_err());
+        }
+    }
+
+    #[test]
+    fn pesquisa_negativa_nao_confunde_html_vazio_ou_contraditorio() {
+        use crate::tela_html::HtmlServido;
+
+        let aviso = r#"<div class="pesquisaSemResultado">Nenhum resultado</div>"#;
+        let conferir = |html: &str| {
+            super::confirmacao::conferir_ausencia(&HtmlServido::de_teste(html))
+        };
+        assert!(conferir(aviso).is_ok());
+        for html in [
+            String::new(),
+            format!("{aviso}{aviso}"),
+            format!("{aviso}<table class='pesquisaResultado'></table>"),
+            format!("{aviso}<div class='pesquisaBarraD'>1 resultados</div>"),
+        ] {
+            assert!(conferir(&html).is_err());
+        }
+    }
+
+    #[test]
     fn somente_oferta_explicita_e_unica_habilita_previa() {
         let botao = r##"<a href="#" onclick="excluirProcesso();">Excluir</a>"##.to_owned();
         let i = instalacao();
