@@ -1,0 +1,237 @@
+//! Página de Acompanhamento Especial publicada para a unidade ativa.
+use crate::acao_do_sei::AcaoDoSei;
+use crate::legenda::{Faixa, Legenda, ler_legenda};
+use crate::tela_html::{Elemento, HtmlServido, arvore};
+use crate::transporte::envio_post::ler_tela_via;
+use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
+use crate::transporte::{self, FalhaTransporte, RespostaWeb};
+use anyhow::{Context, ensure};
+use serde::Serialize;
+use std::collections::HashSet;
+use std::io::Read;
+
+#[derive(Serialize)]
+struct Item {
+    id: String,
+    processo: String,
+    usuario: String,
+    data: String,
+    grupo: String,
+    observacao: String,
+}
+
+#[derive(Serialize)]
+struct Lista {
+    unidade: String,
+    total_declarado: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    faixa_observada: Option<Faixa>,
+    itens: Vec<Item>,
+}
+
+fn texto(no: Elemento<'_>) -> String {
+    no.texto().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn contador(form: Elemento<'_>) -> anyhow::Result<usize> {
+    let mut controles = form.com_id("hdnInfraNroItens");
+    let valor = controles
+        .next()
+        .filter(|no| no.nome() == "input" && no.atributo("type") == Some("hidden"))
+        .and_then(|no| no.atributo("value"))
+        .and_then(|v| v.parse().ok())
+        .context("Contador de acompanhamentos ausente ou inválido")?;
+    ensure!(
+        controles.next().is_none(),
+        "Contador de acompanhamentos ambíguo"
+    );
+    Ok(valor)
+}
+
+fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Item>)> {
+    let dom = arvore(html);
+    let form = crate::formulario_web::localizar_formulario(&dom, "frmAcompanhamentoLista")?;
+    let mut areas = form.com_id("divInfraAreaTabela");
+    let area = areas
+        .next()
+        .filter(|no| no.nome() == "div")
+        .context("Área de acompanhamentos ausente")?;
+    ensure!(areas.next().is_none(), "Área de acompanhamentos ambígua");
+    let total_pagina = contador(form)?;
+    let mut tabelas = area.elementos("table");
+    let Some(tabela) = tabelas.next() else {
+        ensure!(
+            total_pagina == 0
+                && area.filhos().next().is_none()
+                && texto(area).is_empty()
+                && !crate::paginacao_controle::controles_de_paginacao(html),
+            "Lista de acompanhamentos sem indicação válida de zero"
+        );
+        return Ok((
+            Legenda {
+                total: 0,
+                faixa: None,
+            },
+            Vec::new(),
+        ));
+    };
+    ensure!(
+        tabelas.next().is_none()
+            && tabela.atributo("summary") == Some("Tabela de Acompanhamentos."),
+        "Tabela de acompanhamentos inesperada"
+    );
+    let mut legendas = tabela.elementos("caption");
+    let legenda = texto(
+        legendas
+            .next()
+            .context("Legenda de acompanhamentos ausente")?,
+    );
+    ensure!(
+        legendas.next().is_none() && legenda.starts_with("Lista de Acompanhamentos ("),
+        "Legenda de acompanhamentos inesperada"
+    );
+    let legenda = ler_legenda(&legenda)?;
+    let mut linhas = tabela.elementos("tr");
+    let cabe = linhas
+        .next()
+        .context("Cabeçalho de acompanhamentos ausente")?;
+    ensure!(
+        cabe.filhos().map(|no| (no.nome(), texto(no))).eq([
+            "",
+            "",
+            "Processo",
+            "Usuário",
+            "Data",
+            "Grupo",
+            "Observação",
+            "Ações"
+        ]
+        .map(|rotulo| ("th", rotulo.to_owned()))),
+        "Colunas de acompanhamentos inesperadas"
+    );
+    let mut ids = HashSet::new();
+    let mut itens = Vec::new();
+    for linha in linhas {
+        let celulas: Vec<_> = linha.filhos().collect();
+        let [
+            selecao,
+            _indicadores,
+            processo,
+            usuario,
+            data,
+            grupo,
+            observacao,
+            _acoes,
+        ] = celulas.as_slice()
+        else {
+            anyhow::bail!("Linha de acompanhamento incompleta");
+        };
+        ensure!(
+            celulas.iter().all(|no| no.nome() == "td"),
+            "Células de acompanhamento inesperadas"
+        );
+        let mut caixas = selecao
+            .elementos("input")
+            .filter(|n| n.atributo("type") == Some("checkbox"));
+        let id = caixas
+            .next()
+            .and_then(|n| n.atributo("value"))
+            .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+            .context("Identidade de acompanhamento ausente")?;
+        ensure!(
+            caixas.next().is_none() && ids.insert(id),
+            "Identidade de acompanhamento ambígua"
+        );
+        let processo = texto(*processo);
+        ensure!(!processo.is_empty(), "Processo do acompanhamento ausente");
+        itens.push(Item {
+            id: id.to_owned(),
+            processo,
+            usuario: texto(*usuario),
+            data: texto(*data),
+            grupo: texto(*grupo),
+            observacao: texto(*observacao),
+        });
+    }
+    let quantidade = match &legenda.faixa {
+        Some(faixa)
+            if faixa.inicio > 0 && faixa.fim >= faixa.inicio && faixa.fim <= legenda.total =>
+        {
+            faixa.fim - faixa.inicio + 1
+        }
+        Some(_) => anyhow::bail!("Faixa de acompanhamentos inválida"),
+        None => legenda.total,
+    };
+    ensure!(
+        itens.len() == quantidade && total_pagina == quantidade,
+        "Contagem de acompanhamentos divergente"
+    );
+    Ok((legenda, itens))
+}
+
+fn ler_via<R: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Lista> {
+    let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
+    let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
+    ensure!(
+        unidade_pedida.is_none_or(|u| u == unidade),
+        "Unidade inesperada"
+    );
+    let url = crate::unidade_lupa::destino(
+        &controle.html,
+        &controle.url,
+        origem,
+        AcaoDoSei::AcompanhamentoListar,
+    )?;
+    let html = transporte::decodificar_resposta(get(&url, cookie.valor()?)?)?;
+    ensure!(
+        crate::controle_contexto::unidade_publicada_compativel(&arvore(&html), &unidade)?,
+        "Unidade inesperada na lista de acompanhamentos"
+    );
+    let (legenda, itens) = ler_pagina(&html)?;
+    Ok(Lista {
+        unidade,
+        total_declarado: legenda.total,
+        faixa_observada: legenda.faixa,
+        itens,
+    })
+}
+
+pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let lista = ler_via(
+        sessao.url_do_controle(),
+        sessao.origem(),
+        sessao.cookie(),
+        unidade,
+        transporte::get_https,
+    )?;
+    if json {
+        println!("{}", serde_json::to_string(&lista)?);
+    } else {
+        println!(
+            "Acompanhamentos em {}: {} na página de {} declarados.",
+            lista.unidade,
+            lista.itens.len(),
+            lista.total_declarado
+        );
+        for item in lista.itens {
+            println!(
+                "{} | {} | {} | {} | {} | {}",
+                item.id, item.processo, item.usuario, item.data, item.grupo, item.observacao
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "unidade_acompanhamentos/acervo.rs"]
+mod acervo;
