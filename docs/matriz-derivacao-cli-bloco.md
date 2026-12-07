@@ -48,6 +48,21 @@ ensaio correspondente em treinamento seguem `NOT_RUN`.
 [PR #1040](https://github.com/franklinbaldo/ies/pull/1040) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47775651026)
 
+## Devolver na unidade receptora
+
+O replay original da UFRJ lê o mesmo bloco como Gerado e Disponibilizado
+na geradora e como Recebido na receptora. Após o POST de devolução, a
+receptora deixa de listar o bloco, preserva os 37 vizinhos na mesma ordem
+e devolve uma lista vazia ao filtrar pelo número. A geradora relê o mesmo
+bloco como Retornado. O acervo preserva as respostas 302 e as releituras.
+Os corpos dos POSTs não constam na gravação.
+
+A confirmação de `ies bloco devolver` continua disponível na bancada.
+O ensaio de confirmação da CLI em treinamento segue `NOT_RUN`.
+[Cassette da UFRJ](../cassettes/ufrj/bloco-devolver-ufrj--5ec0a808f72d.md) ·
+[Teste de replay](../src/bloco/acervo/devolucao.rs) ·
+[Contrato](../contracts/cli/bloco-devolver.md)
+
 ## Concluir bloco de assinatura
 
 `ies bloco concluir BLOCO [--confirmar]` está integrado para a bancada

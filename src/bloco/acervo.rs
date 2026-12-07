@@ -9,6 +9,7 @@ use crate::tela_html::HtmlServido;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+mod devolucao;
 mod filtros;
 use filtros::ler_lista_gravada;
 
