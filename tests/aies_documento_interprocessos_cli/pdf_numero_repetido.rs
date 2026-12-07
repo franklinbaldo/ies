@@ -44,3 +44,24 @@ fn bdd_60_05_cli_numero_repetido_entre_pdf_e_interno_recusa_sem_fallback() {
         );
     }
 }
+
+#[test]
+fn cli_pesquisa_rapida_recusa_numero_repetido_entre_pdf_e_interno() {
+    let (saida, trilha) =
+        apoio::executar_pdf_numero_repetido(&["--json", "documento", DOC_A, "--sem-cache"]);
+    assert_eq!(saida.status.code(), Some(1), "trilha={trilha:?}");
+    assert!(saida.stdout.is_empty());
+    let erro = String::from_utf8_lossy(&saida.stderr);
+    assert!(erro.contains("status: 400"), "{erro}");
+    assert_eq!(
+        trilha
+            .iter()
+            .filter(|p| p.as_str() == "POST protocolo_pesquisa_rapida")
+            .count(),
+        1
+    );
+    assert!(
+        !trilha.iter().any(|p| p == "GET procedimento_trabalhar"),
+        "{trilha:?}"
+    );
+}

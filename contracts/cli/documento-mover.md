@@ -28,5 +28,10 @@ Evidência: [GO](../../cassettes/go/documento-mover-cancelar-go--a152c0306b45.md
 passos 37–42; [replay observacional #1068](https://github.com/franklinbaldo/ies/pull/1068).
 O corpo do POST original não foi capturado; os controles seguem o oráculo
 Todos `src/todos/movimentacao.py` e a tela observada. Não se presume
-disponibilidade da operação em todo perfil/instalação. Replay da CLI e
+disponibilidade da operação em todo perfil/instalação. No SEI 5.0 de GO,
+a operação é observada em documento externo, não em documento nativo
+([manual do SEI](https://manuais.processoeletronico.gov.br/pt-br/latest/SEI/Outras_operacoes_com_documentos.html#mover-documentos-externos)
+e Todos). A CLI continua derivando a disponibilidade da oferta do servidor.
+Na bancada, a primeira fatia de PDF externo exige tipo compatível no
+destino; essa restrição do modelo sintético não é uma regra universal do SEI. Replay da CLI e
 ensaio de treinamento NOT_RUN nesta proposta; anti-IES e E2E na mesma PR.
