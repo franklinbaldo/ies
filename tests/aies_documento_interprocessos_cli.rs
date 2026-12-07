@@ -439,10 +439,10 @@ fn cli_move_documento_e_rele_ambas_as_arvores() {
         let mut args = vec![
             "--json",
             "documento",
-            "mover",
-            DOC_A,
             "--processo",
             NUP_A,
+            "mover",
+            DOC_A,
             "--para",
             NUP_B,
             "--motivo",
