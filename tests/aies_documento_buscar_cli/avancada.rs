@@ -458,3 +458,49 @@ fn cli_catalogo_assunto_lista_sem_submeter_a_pesquisa() {
         assert_eq!(candidato["rotulo"], original.rotulo);
     }
 }
+
+#[test]
+fn pesquisa_avancada_goias_recusa_totais_contraditorios_em_ambas_as_paginas() {
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar("https://seitreinamento.go.gov.br/sei").unwrap();
+    preparar_estado(&mut banco, &instalacao, EstadoDeBusca::Avancada(GO_UNIDADE));
+    let buscar = |corpo: &str| {
+        anti_ies::pesquisa_documento::responder_pesquisa(
+            "POST",
+            "/sei/controlador.php?acao=protocolo_pesquisar",
+            corpo,
+            &banco,
+            &instalacao,
+            CENARIO,
+        )
+    };
+    let corpos = [goias::POST_UNIDADE_PAGINA_1, goias::POST_UNIDADE_PAGINA_2];
+    for corpo in corpos {
+        assert_eq!(buscar(corpo).estado, anti_ies::Estado::Ok);
+    }
+    assert_eq!(
+        banco
+            .execute(
+                "UPDATE pesquisa_avancada_pagina SET total=12 WHERE pagina=2",
+                [],
+            )
+            .unwrap(),
+        1
+    );
+    for corpo in corpos {
+        assert_eq!(buscar(corpo).estado, anti_ies::Estado::DadosInsuficientes);
+    }
+    assert_eq!(
+        banco
+            .execute(
+                "UPDATE pesquisa_avancada_pagina SET total=11 WHERE pagina=2",
+                [],
+            )
+            .unwrap(),
+        1
+    );
+    for corpo in corpos {
+        assert_eq!(buscar(corpo).estado, anti_ies::Estado::Ok);
+    }
+}
