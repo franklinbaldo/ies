@@ -30,13 +30,13 @@ telas e respostas usadas como oráculo. A coorte do anti-IES permanece
 restrita aos critérios que ela registra.
 [Pesquisa de processos](../../contracts/cli/processo-buscar.md) ·
 [Pesquisa de documentos](../../contracts/cli/documento-buscar.md) ·
-[Replay focal](https://github.com/franklinbaldo/ies/actions/runs/47719185399)
+[Replay focal](https://github.com/franklinbaldo/ies/actions/runs/47720108932)
 
 ## Ensaios da CLI
 
 O binário Windows de `0a63ca5e` consultou as instalações de treinamento
-de Goiás e do PEN3. O código da CLI permaneceu igual na revisão de
-integração `aff7b84c`.
+de Goiás e do PEN3. O código da CLI permaneceu igual nas revisões
+posteriores da PR.
 
 | Instalação | Pesquisa | Resultado | Requisições |
 | --- | --- | --- | --- |
