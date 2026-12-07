@@ -37,3 +37,9 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md).
 `ies grupo-bloco criar --nome NOME` mostra o formulário, envia um POST na confirmação e relê o catálogo da unidade. O replay conferiu o aumento de 24 para 25 grupos na UnB, de 10 para 11 em Goiás e de zero para um na UFRJ. A bancada confirmou o grupo novo, a criação a partir de um catálogo vazio e a preservação do catálogo de outra unidade. O corpo original do POST está ausente. Ensaio em treinamento `NOT_RUN`.
 
 [PR #1145](https://github.com/franklinbaldo/ies/pull/1145) · [Replay de três instalações](https://github.com/franklinbaldo/ies/actions/runs/47864734407) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47864700753)
+
+## Excluir grupo de e-mail
+
+`ies grupo-email excluir ID` mostra a prévia, envia uma única confirmação e consulta novamente o catálogo. O replay do PEN3 confirmou o catálogo vazio após a exclusão. O teste da CLI confirmou a remoção do grupo e dos membros, além da recusa de repetir a confirmação após a releitura. O corpo original do POST está ausente. Ensaio da CLI em treinamento `NOT_RUN`.
+
+[PR #1152](https://github.com/franklinbaldo/ies/pull/1152) · [Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47866480781) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47866480401)
