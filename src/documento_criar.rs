@@ -1,6 +1,8 @@
 //! Seleção, cadastro e reconciliação offline (#246); prévia Web no módulo fluxo.
 #[cfg(test)]
 mod acervo;
+#[cfg(test)]
+mod acervo_relacionada;
 mod cadastro;
 mod confirmacao;
 pub(crate) use confirmacao::redirecionamento_do_mesmo_controlador;
