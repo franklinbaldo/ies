@@ -222,7 +222,10 @@ fn realizar(
                 resposta[posicao + b"<caption>".len()] = b'2';
             }
             if passo == 3
-                && matches!(falha, Falha::PaginaRecusada | Falha::PaginaRecusadaCampoDivergente)
+                && matches!(
+                    falha,
+                    Falha::PaginaRecusada | Falha::PaginaRecusadaCampoDivergente
+                )
             {
                 // Total divergente, com os campos da segunda página intactos.
                 let legenda = b"<caption>186 registros - 11 a 20:</caption>";
@@ -480,8 +483,12 @@ fn caixa_por_marcador_restaura_do_formulario_de_pagina_recusada() {
 #[test]
 fn caixa_por_marcador_restaura_da_primeira_pagina_se_campo_recente_diverge() {
     for anterior in ["", "0501"] {
-        let (saida, pedidos, filtro) =
-            realizar("501", Falha::PaginaRecusadaCampoDivergente, anterior, Some("2"));
+        let (saida, pedidos, filtro) = realizar(
+            "501",
+            Falha::PaginaRecusadaCampoDivergente,
+            anterior,
+            Some("2"),
+        );
         assert!(!saida.status.success());
         assert!(saida.stdout.is_empty());
         assert_eq!(filtro, anterior);
@@ -508,7 +515,11 @@ fn caixa_por_marcador_restaura_da_primeira_pagina_se_campo_recente_diverge() {
         assert!(corpo.contains(&("selRecebidosPaginacaoSuperior", "0")));
         assert!(corpo.contains(&("selRecebidosPaginacaoInferior", "0")));
         assert!(corpo.contains(&("hdnIdMarcador110000001", anterior)));
-        assert!(!corpo.iter().any(|(nome, _)| *nome == "hdnIdMarcador110000002"));
+        assert!(
+            !corpo
+                .iter()
+                .any(|(nome, _)| *nome == "hdnIdMarcador110000002")
+        );
         assert!(
             !String::from_utf8_lossy(&saida.stderr)
                 .contains("Restauracao do filtro nao confirmada")
