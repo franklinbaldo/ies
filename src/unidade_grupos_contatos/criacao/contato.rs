@@ -89,7 +89,7 @@ pub(in crate::unidade_grupos_contatos) fn escolher(
     })
 }
 
-pub(super) fn nome_corresponde(termo: &str, rotulo: &str) -> bool {
+pub(in crate::unidade_grupos_contatos) fn nome_corresponde(termo: &str, rotulo: &str) -> bool {
     let termo = limpo(termo).to_lowercase();
     let rotulo = limpo(rotulo);
     rotulo.to_lowercase() == termo
@@ -105,7 +105,7 @@ pub(super) fn nome_corresponde(termo: &str, rotulo: &str) -> bool {
             })
 }
 
-pub(super) fn consultar(
+pub(in crate::unidade_grupos_contatos) fn consultar(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     termo: &str,

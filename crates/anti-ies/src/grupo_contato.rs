@@ -1,4 +1,4 @@
-//! Catálogo sintético de contatos e exclusão individual da unidade ativa.
+//! Catálogo sintético de grupos de contatos da unidade ativa.
 use crate::processo_envio::{campo_unico, decodificar_formulario, pares};
 use crate::{Estado, Resposta, escapar, protocolo_sintetico::INFRA_HASH};
 use iesei::grupo_contato::{self, Escopo, Grupo, Linha};
@@ -12,6 +12,7 @@ pub(crate) const LISTAR: &str = "grupo_contato_listar";
 pub(crate) const EXCLUIR: &str = "grupo_contato_excluir";
 pub(crate) const CONSULTAR: &str = "grupo_contato_consultar";
 pub(crate) const CADASTRAR: &str = "grupo_contato_cadastrar";
+pub(crate) const ALTERAR: &str = "grupo_contato_alterar";
 const ORIGEM: &str = "https://sei.test/sei";
 const SISTEMA: &str = "100000100";
 const UNIDADE: &str = "110000001";
@@ -85,8 +86,10 @@ fn lista(unidade: &str, grupos: &[Linha]) -> Resposta {
             let id = escapar(&grupo.id);
             let nome = escapar(&grupo.nome);
             let consulta = escapar(&url(CONSULTAR, &format!("{voltar}id_grupo_contato={id}&")));
+            let editar = escapar(&url(ALTERAR, &format!("{voltar}id_grupo_contato={id}&")));
             write!(html, r##"<tr><td><input type="checkbox" value="{id}"></td><td>{nome}</td>
                 <td><a href="{consulta}">Consultar</a>
+                <a href="{editar}">Alterar</a>
                 <a href="#ID-{id}" onclick="acaoExcluir('{id}','Grupo de Contatos');">Excluir</a></td></tr>"##)
                 .expect("String");
         }
@@ -160,8 +163,10 @@ enum Operacao<'a> {
     Listar,
     Consultar(&'a str),
     Excluir,
-    Formulario,
+    FormularioNovo,
+    FormularioAlteracao(&'a str),
     Criar,
+    Alterar,
 }
 
 fn operacao<'a>(metodo: &str, alvo: &'a str) -> Option<Operacao<'a>> {
@@ -175,20 +180,24 @@ fn operacao<'a>(metodo: &str, alvo: &'a str) -> Option<Operacao<'a>> {
         return None;
     }
     match (metodo, campo("acao")?, campo("acao_origem"), pares.len()) {
-        ("GET", LISTAR, None, 4) | ("GET", LISTAR, Some(EXCLUIR | LISTAR), 5) => {
+        ("GET", LISTAR, None, 4) | ("GET", LISTAR, Some(EXCLUIR | LISTAR | ALTERAR), 5) => {
             Some(Operacao::Listar)
         }
         ("GET", CONSULTAR, Some(LISTAR), 7) if campo("acao_retorno") == Some(LISTAR) => Some(
             Operacao::Consultar(campo("id_grupo_contato").filter(|id| decimal(id))?),
         ),
+        ("GET", ALTERAR, Some(LISTAR), 7) if campo("acao_retorno") == Some(LISTAR) => Some(
+            Operacao::FormularioAlteracao(campo("id_grupo_contato").filter(|id| decimal(id))?),
+        ),
         ("POST", EXCLUIR, Some(LISTAR), 5) => Some(Operacao::Excluir),
         ("GET", CADASTRAR, Some(LISTAR), 6) if campo("acao_retorno") == Some(LISTAR) => {
-            Some(Operacao::Formulario)
+            Some(Operacao::FormularioNovo)
         }
         ("GET", LISTAR, Some(CADASTRAR), 6) if campo("id_grupo_contato").is_some_and(decimal) => {
             Some(Operacao::Listar)
         }
         ("POST", CADASTRAR, Some(CADASTRAR), 5) => Some(Operacao::Criar),
+        ("POST", ALTERAR, Some(ALTERAR), 5) => Some(Operacao::Alterar),
         _ => None,
     }
 }
@@ -223,7 +232,10 @@ pub(crate) fn responder(
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     let falha = Estado::DadosInsuficientes;
-    let comportamento = if matches!(operacao, Operacao::Excluir | Operacao::Criar) {
+    let comportamento = if matches!(
+        operacao,
+        Operacao::Excluir | Operacao::Criar | Operacao::Alterar
+    ) {
         TransactionBehavior::Immediate
     } else {
         TransactionBehavior::Deferred
@@ -244,8 +256,17 @@ pub(crate) fn responder(
     };
     let resposta = match operacao {
         Operacao::Listar => lista(&unidade, &grupos),
-        Operacao::Formulario => cadastro::pagina(&unidade),
+        Operacao::FormularioNovo => cadastro::pagina(&unidade, None),
+        Operacao::FormularioAlteracao(id) => match grupo_contato::obter(&tx, contexto, id) {
+            Ok(Some(grupo)) => cadastro::pagina(&unidade, Some(&grupo)),
+            Ok(None) => Resposta::nova(Estado::NaoEncontrado),
+            Err(_) => Resposta::nova(falha),
+        },
         Operacao::Criar => match cadastro::criar(&tx, contexto, corpo) {
+            Ok(resposta) => resposta,
+            Err(estado) => return Resposta::nova(estado),
+        },
+        Operacao::Alterar => match cadastro::alterar(&tx, contexto, corpo) {
             Ok(resposta) => resposta,
             Err(estado) => return Resposta::nova(estado),
         },

@@ -67,7 +67,7 @@ fn nome(valor: &str) -> Result<String, &'static str> {
     Ok(valor.to_owned())
 }
 
-fn descricao(valor: &str) -> Result<String, &'static str> {
+pub(super) fn descricao(valor: &str) -> Result<String, &'static str> {
     if !iesei::grupo_contato::descricao_valida(valor) {
         return Err("Informe uma descrição com até 250 unidades UTF-16");
     }
