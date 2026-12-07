@@ -4,11 +4,41 @@ use crate::blocos::Tipo;
 use crate::instalacao::Instalacao;
 use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
-fn conferir_documento(documento: &str) -> rusqlite::Result<()> {
+fn anotacao_documento(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    numero: &str,
+    documento: &str,
+) -> rusqlite::Result<String> {
     if documento.is_empty() || !documento.bytes().all(|b| b.is_ascii_digit()) {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    Ok(())
+    let origem = instalacao.url_base();
+    let (linhas, gerados): (i64, i64) = banco.query_row(
+        "SELECT count(*), count(CASE WHEN tipo='assinatura' AND estado='Gerado' THEN 1 END)
+         FROM sim_bloco_linha
+         WHERE origem=?1 AND cenario=?2 AND numero=?3",
+        params![origem, cenario, numero],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if (linhas, gerados) != (1, 1) {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let detalhe = ler(banco, instalacao, cenario, Tipo::Assinatura, numero)?
+        .ok_or(rusqlite::Error::InvalidQuery)?;
+    if detalhe.total != detalhe.itens.len() {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let mut alvos = detalhe
+        .itens
+        .iter()
+        .filter(|i| i.documento.as_deref() == Some(documento));
+    let alvo = alvos.next().ok_or(rusqlite::Error::InvalidQuery)?;
+    if alvos.next().is_some() {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(alvo.anotacoes.clone())
 }
 
 /// Altera somente a anotação do documento identificado lexicalmente.
@@ -25,7 +55,6 @@ pub fn anotar_documento(
     documento: &str,
     texto: &str,
 ) -> rusqlite::Result<bool> {
-    conferir_documento(documento)?;
     let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
     let alterado =
         anotar_documento_na_transacao(&tx, instalacao, cenario, numero, documento, texto)?;
@@ -46,39 +75,16 @@ pub fn anotar_documento_na_transacao(
     documento: &str,
     texto: &str,
 ) -> rusqlite::Result<bool> {
-    conferir_documento(documento)?;
     let origem = instalacao.url_base();
-    let (linhas, gerados): (i64, i64) = tx.query_row(
-        "SELECT count(*), count(CASE WHEN estado='Gerado' THEN 1 END)
-         FROM sim_bloco_linha
-         WHERE origem=?1 AND cenario=?2 AND tipo='assinatura' AND numero=?3",
-        params![origem, cenario, numero],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
-    if (linhas, gerados) != (1, 1) {
-        return Err(rusqlite::Error::InvalidQuery);
-    }
-    let detalhe = ler(tx, instalacao, cenario, Tipo::Assinatura, numero)?
-        .ok_or(rusqlite::Error::InvalidQuery)?;
-    if detalhe.total != detalhe.itens.len() {
-        return Err(rusqlite::Error::InvalidQuery);
-    }
-    let mut alvos = detalhe
-        .itens
-        .iter()
-        .filter(|i| i.documento.as_deref() == Some(documento));
-    let alvo = alvos.next().ok_or(rusqlite::Error::InvalidQuery)?;
-    if alvos.next().is_some() {
-        return Err(rusqlite::Error::InvalidQuery);
-    }
-    if alvo.anotacoes == texto {
+    let anterior = anotacao_documento(tx, instalacao, cenario, numero, documento)?;
+    if anterior == texto {
         return Ok(false);
     }
     let alterados = tx.execute(
         "UPDATE sim_bloco_item SET anotacoes=?5
          WHERE origem=?1 AND cenario=?2 AND tipo='assinatura'
            AND numero=?3 AND documento=?4 AND anotacoes=?6",
-        params![origem, cenario, numero, documento, texto, alvo.anotacoes],
+        params![origem, cenario, numero, documento, texto, anterior],
     )?;
     if alterados != 1 {
         return Err(rusqlite::Error::InvalidQuery);

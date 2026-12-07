@@ -6,6 +6,8 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+pub(crate) mod anotar;
+
 fn html(d: &Detalhe, unidade: Option<&str>, ofertas: &[Option<String>]) -> String {
     let mut saida = String::from("<html><body>");
     if let Some(unidade) = unidade {
@@ -115,8 +117,7 @@ pub(crate) fn responder(
     };
     match bloco_detalhe::ler(banco, instalacao, cenario, tipo, numero) {
         Ok(Some(detalhe)) => {
-            let Some((unidade, ofertas)) =
-                crate::bloco_anotar::ofertas(banco, instalacao, cenario, &detalhe)
+            let Some((unidade, ofertas)) = anotar::ofertas(banco, instalacao, cenario, &detalhe)
             else {
                 return Resposta::html(html(&detalhe, None, &[]));
             };

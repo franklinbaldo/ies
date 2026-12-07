@@ -1,6 +1,5 @@
 //! Servidor experimental. Leitura de cassettes e hipótese de documento simulado.
 mod arvore_compartilhada;
-mod bloco_anotar;
 mod bloco_destino_sintetico;
 mod bloco_detalhe;
 mod bloco_disponibilizar_sintetico;
@@ -470,7 +469,7 @@ fn ler_pedido(fluxo: &mut TcpStream) -> io::Result<Option<Result<PedidoHttp, Est
     let limite = match parametro_unico(&alvo, "acao") {
         Some("documento_upload_anexo") => 256 * 1024 * 1024,
         Some("documento_editar" | "editor_salvar") => 24 * 1024 * 1024,
-        Some(bloco_anotar::ACAO) => bloco_anotar::LIMITE_CORPO,
+        Some(bloco_detalhe::anotar::ACAO) => bloco_detalhe::anotar::LIMITE_CORPO,
         _ => 8192,
     };
     if !terminado || tamanho.unwrap_or(0) > limite || (metodo == "POST" && tamanho.is_none()) {

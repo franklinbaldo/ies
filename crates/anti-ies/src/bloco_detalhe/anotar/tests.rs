@@ -196,6 +196,11 @@ fn http_anota_e_limpa_so_o_documento_da_geradora_no_bloco_alvo() {
         (post.as_str(), corpo("007", "009", "indevido"), 503),
         (post.as_str(), corpo("007", "0900", "%FF"), 400),
         (
+            post.as_str(),
+            corpo("007", "0900", "&txtAnotacao=outro"),
+            400,
+        ),
+        (
             unidade_invalida.as_str(),
             corpo("007", "0900", "indevido"),
             400,
@@ -230,16 +235,20 @@ fn http_anota_e_limpa_so_o_documento_da_geradora_no_bloco_alvo() {
         )
         .unwrap();
 
-    let dados = corpo("007", "0900", "++revis%C3%A3o+%26+caf%C3%A9++");
+    let dados = corpo(
+        "007",
+        "0900",
+        "++revis%C3%A3o+%26+caf%C3%A9+%3C%2Ftextarea%3E++",
+    );
     let (status, salvo) = chamar("POST", &post, &dados);
     assert_eq!(status, 200);
-    assert!(salvo.contains("  revisão &amp; café  </textarea>"));
+    assert!(salvo.contains("  revisão &amp; café &lt;/textarea&gt;  </textarea>"));
     assert!(salvo.contains("#ID-0900-007"));
     let (status, lida) = chamar("GET", &lista, "");
     assert_eq!(status, 200);
-    assert!(lida.contains("<td>  revisão &amp; café  </td>"));
+    assert!(lida.contains("<td>  revisão &amp; café &lt;/textarea&gt;  </td>"));
     let mut esperada = antes.clone();
-    esperada.itens[0].anotacoes = "  revisão & café  ".into();
+    esperada.itens[0].anotacoes = "  revisão & café </textarea>  ".into();
     assert_eq!(ler(CENARIO, "007"), esperada);
     let mudancas = banco.total_changes();
     assert_eq!(chamar("POST", &post, &dados).0, 200);
