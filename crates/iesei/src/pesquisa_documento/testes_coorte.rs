@@ -477,15 +477,7 @@ fn coorte_documental_recusa_totais_distintos_sem_apagar_paginas() {
         }
     }
     for total in [21, 20] {
-        registrar_pagina(
-            &mut banco,
-            &origem,
-            "c",
-            &unidade,
-            base,
-            &pagina(2, total),
-        )
-        .unwrap();
+        registrar_pagina(&mut banco, &origem, "c", &unidade, base, &pagina(2, total)).unwrap();
         let estado = coorte(&banco, &origem, "c", &unidade, base);
         if total == 21 {
             assert!(matches!(
