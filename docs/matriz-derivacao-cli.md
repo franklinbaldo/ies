@@ -46,7 +46,7 @@ executado. Use `NOT_RUN` para ensaios pendentes.
 
 ## Cobertura das operações mapeadas
 
-A `main` tem **101 de 125 operações com um fluxo executável** (80,8%).
+A `main` tem **104 de 125 operações com um fluxo executável** (83,2%).
 Veja as [evidências das operações integradas após a linha de base](matriz-derivacao-cli-evidencias-da-expansao.md).
 
 Na linha de base `84611e17` de 7 de dezembro de 2026, o IES tinha
@@ -70,11 +70,11 @@ operação ampliam a cobertura dela uma única vez na contagem.
 | --- | --- | --- |
 | `assunto` | 1 / 1 | — |
 | `bloco` | 11 / 11 | — |
-| `cadastro` | 0 / 1 | `listar` |
+| `cadastro` | 1 / 1 | — |
 | `contato` | 1 / 1 | — |
 | `documento` | 15 / 24 | `agendar_publicacao`, `alterar`, `cancelar_assinatura_externa`, `cancelar_publicacao`, `criar_relacionada`, `enviar_email`, `excluir`, `incluir`, `liberar_assinatura_externa` |
-| `grupo_acompanhamento` | 2 / 3 | `excluir` |
-| `grupo_bloco` | 1 / 3 | `alterar`, `excluir` |
+| `grupo_acompanhamento` | 3 / 3 | — |
+| `grupo_bloco` | 2 / 3 | `excluir` |
 | `grupo_contato` | 1 / 4 | `alterar`, `criar`, `excluir` |
 | `grupo_email` | 4 / 4 | — |
 | `grupo_envio` | 4 / 4 | — |
