@@ -22,6 +22,7 @@ const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "grupo-email-criar-cli";
 const CONTROLE: &str = "procedimento_controlar";
 const LISTAR: &str = "grupo_email_listar";
+const ALTERAR: &str = "grupo_email_alterar";
 const CADASTRAR: &str = "grupo_email_cadastrar";
 const CONSULTAR: &str = "grupo_email_consultar";
 
@@ -72,6 +73,15 @@ fn aceitar(escuta: &TcpListener) -> TcpStream {
 
 #[test]
 fn cli_cria_grupo_email_preserva_membros_e_rele_por_id() {
+    exercitar(false);
+}
+
+#[test]
+fn cli_altera_grupo_email_preservando_o_id_e_substituindo_membros() {
+    exercitar(true);
+}
+
+fn exercitar(alterar: bool) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -103,6 +113,21 @@ fn cli_cria_grupo_email_preserva_membros_e_rele_por_id() {
         ])
         .chain(lista)
         .chain([("GET", CONSULTAR)]);
+    let roteiro_alteracao = lista
+        .into_iter()
+        .chain([("GET", ALTERAR)])
+        .chain(lista)
+        .chain([("GET", CONSULTAR)])
+        .chain(lista)
+        .chain([
+            ("GET", ALTERAR),
+            ("POST", ALTERAR),
+            ("GET", LISTAR),
+            ("GET", CONSULTAR),
+        ])
+        .chain(lista)
+        .chain([("GET", CONSULTAR)]);
+    let roteiro = roteiro.chain(alterar.then_some(roteiro_alteracao).into_iter().flatten());
     let total = roteiro.clone().count();
     let servidor = std::thread::spawn(move || {
         let (banco, instalacao) = preparar();
@@ -196,15 +221,43 @@ fn cli_cria_grupo_email_preserva_membros_e_rele_por_id() {
             {"id":"2","email":"dois@example.test","descricao":"Segundo"}
         ])
     );
+    let membros = if alterar {
+        let mut args = vec![
+            "grupo-email",
+            "alterar",
+            id,
+            "--nome",
+            "Nome novo",
+            "--descricao",
+            "Descrição nova",
+            "--membro",
+            "novo@example.test=Novo",
+        ];
+        let previa = executar(&args);
+        assert!(previa.get("id").is_none());
+        assert_eq!(previa["alvo"], id);
+        let antes = executar(&["grupo-email", "obter", id]);
+        assert_eq!(antes, detalhe);
+        args.push("--confirmar");
+        let revisado = executar(&args);
+        assert_eq!(revisado["id"], id);
+        let depois = executar(&["grupo-email", "obter", id]);
+        assert_eq!(depois["id"], id);
+        assert_eq!(depois["nome"], "Nome novo");
+        assert_eq!(depois["descricao"], "Descrição nova");
+        assert_eq!(
+            depois["emails"],
+            json!([
+                {"id":"1","email":"novo@example.test","descricao":"Novo"}
+            ])
+        );
+        vec![("novo@example.test".into(), "Novo".into())]
+    } else {
+        vec![
+            ("um@example.test".into(), "Primeiro".into()),
+            ("dois@example.test".into(), "Segundo".into()),
+        ]
+    };
     tunel.join().unwrap();
-    assert_eq!(
-        servidor.join().unwrap(),
-        (
-            1,
-            vec![
-                ("um@example.test".into(), "Primeiro".into()),
-                ("dois@example.test".into(), "Segundo".into())
-            ]
-        )
-    );
+    assert_eq!(servidor.join().unwrap(), (1, membros));
 }
