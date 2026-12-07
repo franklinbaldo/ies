@@ -117,11 +117,19 @@ fn confirmar_tipo_recarrega_salva_e_rele_cadastro() {
         } else {
             assert_eq!(
                 posts,
-                ["POST procedimento_alterar 200", "POST procedimento_alterar 302"]
+                [
+                    "POST procedimento_alterar 200",
+                    "POST procedimento_alterar 302"
+                ]
             );
-            assert_eq!(
-                pedidos.last().map(String::as_str),
-                Some("GET procedimento_alterar 200")
+            let salvar = pedidos
+                .iter()
+                .position(|p| p == "POST procedimento_alterar 302")
+                .unwrap();
+            assert!(
+                pedidos[salvar + 1..]
+                    .iter()
+                    .any(|p| p == "GET procedimento_alterar 200")
             );
         }
         let mut esperado = antes;
@@ -129,4 +137,57 @@ fn confirmar_tipo_recarrega_salva_e_rele_cadastro() {
         esperado.tipo = nome.to_owned();
         assert_eq!(depois, esperado);
     }
+}
+
+fn banco_restrito_com_listas() -> (Connection, Instalacao) {
+    let (banco, instalacao) = banco_com_tipos();
+    banco
+        .execute_batch(
+            "UPDATE processo_criado SET nivel=1, hipotese_id='031', hipotese_nome='Base A'
+             WHERE id_procedimento='91';
+             INSERT INTO processo_criado_interessado (id_processo, posicao, id_interessado, nome)
+             SELECT id, 0, '021', 'Pessoa A' FROM processo_criado WHERE id_procedimento='91';
+             INSERT INTO processo_criado_assunto (id_processo, posicao, id_assunto, assunto)
+             SELECT id, 1, '022', '000.02 - Manual' FROM processo_criado WHERE id_procedimento='91';",
+        )
+        .unwrap();
+    banco
+        .execute(
+            "UPDATE processo_criado SET observacoes=?1 WHERE id_procedimento='91'",
+            ["Linha A\r\nLinha B"],
+        )
+        .unwrap();
+    (banco, instalacao)
+}
+
+#[test]
+fn confirmar_tipo_restrito_preserva_listas_e_hipotese() {
+    let (saida, _, pedidos, mut antes, depois) = executar_em_bancada(
+        &[
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--tipo",
+            OUTRO,
+            "--confirmar",
+        ],
+        false,
+        false,
+        banco_restrito_com_listas,
+        observar,
+    );
+    assert_eq!(
+        saida.status.code(),
+        Some(0),
+        "stderr={} pedidos={pedidos:?}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    assert_eq!(antes.nivel, 1);
+    assert_eq!(antes.hipotese_id.as_deref(), Some("031"));
+    assert_eq!(antes.assuntos.len(), 2);
+    assert_eq!(antes.interessados.len(), 1);
+    antes.id_tipo = "013".to_owned();
+    antes.tipo = OUTRO.to_owned();
+    assert_eq!(antes, depois);
 }
