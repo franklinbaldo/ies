@@ -20,7 +20,7 @@ struct Escopo<'a> {
 }
 
 impl Escopo<'_> {
-    fn gerado_na_geradora(&self) -> Option<()> {
+    fn gerado_na_geradora(&self) -> Option<String> {
         let controle = banco_cassettes::ler(self.banco, self.instalacao, self.cenario).ok()??;
         let (linhas, elegiveis): (i64, i64) = self.banco.query_row(
             "SELECT count(*), count(CASE WHEN l.tipo='assinatura' AND l.estado='Gerado' AND g.unidade=?4 THEN 1 END)
@@ -30,7 +30,7 @@ impl Escopo<'_> {
             params![ORIGEM, self.cenario, self.bloco, controle.unidade.as_str()],
             |linha| Ok((linha.get(0)?, linha.get(1)?)),
         ).ok()?;
-        ((linhas, elegiveis) == (1, 1)).then_some(())
+        ((linhas, elegiveis) == (1, 1)).then(|| controle.unidade.as_str().to_owned())
     }
 
     fn documento_do_item(&self, item: &Item) -> Option<String> {
@@ -82,20 +82,18 @@ pub(crate) fn ofertas(
     instalacao: &Instalacao,
     cenario: &str,
     detalhe: &Detalhe,
-) -> Vec<Option<String>> {
+) -> Option<(String, Vec<Option<String>>)> {
     let escopo = Escopo {
         banco,
         instalacao,
         cenario,
         bloco: &detalhe.numero,
     };
-    if instalacao.url_base() != ORIGEM
-        || !detalhe_integral(detalhe)
-        || escopo.gerado_na_geradora().is_none()
-    {
-        return Vec::new();
+    if instalacao.url_base() != ORIGEM || !detalhe_integral(detalhe) {
+        return None;
     }
-    detalhe.itens.iter().map(|item| {
+    let unidade = escopo.gerado_na_geradora()?;
+    let links = detalhe.itens.iter().map(|item| {
         let numero = item.documento.as_deref()?;
         if detalhe.itens.iter().filter(|outro| outro.documento.as_deref() == Some(numero)).count() != 1 {
             return None;
@@ -104,7 +102,8 @@ pub(crate) fn ofertas(
         let ancora = format!("ID-{id}-{}", detalhe.numero);
         let url = escapar(&url_formulario(&detalhe.numero, &id));
         Some(format!("<a name='{ancora}'></a><a href='javascript:void(0);' onclick=\"infraLimparFormatarTrAcessada(this.parentNode.parentNode);acaoAlterar('{url}');\"><img title='Anotações' alt='Anotações'></a>"))
-    }).collect()
+    }).collect();
+    Some((unidade, links))
 }
 
 fn decimal(valor: &str) -> bool {
@@ -241,14 +240,13 @@ pub(crate) fn responder(
     let Some(numero_sei) = item.documento.as_deref() else {
         return Resposta::nova(dados);
     };
-    if let Some(novo) = &texto {
-        if bloco_detalhe::anotar_documento_na_transacao(
+    if let Some(novo) = &texto
+        && bloco_detalhe::anotar_documento_na_transacao(
             &tx, instalacao, cenario, bloco, numero_sei, novo,
         )
         .is_err()
-        {
-            return Resposta::nova(dados);
-        }
+    {
+        return Resposta::nova(dados);
     }
     if tx.commit().is_err() {
         return Resposta::nova(dados);

@@ -6,8 +6,13 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
-fn html(d: &Detalhe, ofertas: &[Option<String>]) -> String {
-    let mut saida = String::from("<html><body><table id='tblProtocolosBlocos'>");
+fn html(d: &Detalhe, unidade: Option<&str>, ofertas: &[Option<String>]) -> String {
+    let mut saida = String::from("<html><body>");
+    if let Some(unidade) = unidade {
+        write!(saida, "<a id='lnkInfraUnidade'>{}</a>", escapar(unidade))
+            .expect("escrever em String");
+    }
+    saida.push_str("<table id='tblProtocolosBlocos'>");
     let tem_oferta = ofertas.iter().any(Option::is_some);
     if let Some((inicio, fim)) = d.faixa {
         write!(
@@ -110,8 +115,12 @@ pub(crate) fn responder(
     };
     match bloco_detalhe::ler(banco, instalacao, cenario, tipo, numero) {
         Ok(Some(detalhe)) => {
-            let ofertas = crate::bloco_anotar::ofertas(banco, instalacao, cenario, &detalhe);
-            Resposta::html(html(&detalhe, &ofertas))
+            let Some((unidade, ofertas)) =
+                crate::bloco_anotar::ofertas(banco, instalacao, cenario, &detalhe)
+            else {
+                return Resposta::html(html(&detalhe, None, &[]));
+            };
+            Resposta::html(html(&detalhe, Some(&unidade), &ofertas))
         }
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }
