@@ -62,7 +62,8 @@ legado do Todos faz parte do contrato público por pressuposição.
   (criação de bloco de assinatura; confirmação exercitada na composição
   sintética #1040, sem inferir homologação em instalação real; #876).
 - `ies [--unidade ORIGEM] bloco alterar BLOCO --para DESTINO [--confirmar]`
-  (prévia de acréscimo de destino; confirmação restrita à bancada sintética,
+  (prévia de acréscimo de destino; confirmação restrita à bancada sintética;
+  na bancada, prévia e confirmação somente em Gerado,
   [proposta e limites](../docs/proposta-bloco-destino-876.md), #876).
 - `ies [--unidade ORIGEM] bloco disponibilizar BLOCO [--confirmar]`
   (prévia e confirmação exclusivamente sintéticas; [contrato](cli/bloco-disponibilizar.md), #876).

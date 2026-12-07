@@ -23,6 +23,7 @@ pub struct Cadastro {
 pub enum Confirmacao {
     Acrescentado,
     CadastroIndisponivel,
+    EstadoNaoGerado,
     FormularioObsoleto,
     DestinoInvalido,
 }
@@ -119,6 +120,22 @@ pub fn confirmar(
     let Some(atual) = ler(&tx, instalacao, cenario, numero)? else {
         return Ok(Confirmacao::CadastroIndisponivel);
     };
+    // A leitura continua disponível nos outros estados; somente a escrita
+    // exige a identidade lexical em Gerado, na mesma transação Immediate.
+    let gerado: bool = tx.query_row(
+        "SELECT count(*)=1 AND count(CASE WHEN estado='Gerado' THEN 1 END)=1
+         FROM sim_bloco_linha WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4",
+        params![
+            instalacao.url_base(),
+            cenario,
+            blocos::Tipo::Assinatura.nome(),
+            numero
+        ],
+        |r| r.get(0),
+    )?;
+    if !gerado {
+        return Ok(Confirmacao::EstadoNaoGerado);
+    }
     if atual.grupo != enviado.grupo
         || normalizar_textarea(&atual.descricao) != normalizar_textarea(&enviado.descricao)
     {

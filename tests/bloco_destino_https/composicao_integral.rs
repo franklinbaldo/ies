@@ -317,6 +317,9 @@ fn executar_ciclo(multiunidade: bool, adicional: bool) {
         "--confirmar",
     ]);
     if multiunidade {
+        if adicional {
+            recusar_destino_disponibilizado(&executar, novo);
+        }
         for operacao in ["cancelar-disponibilizacao", "disponibilizar"] {
             if adicional && operacao == "disponibilizar" {
                 let extra = executar(&[

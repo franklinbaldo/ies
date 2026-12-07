@@ -293,9 +293,11 @@ fn confirmar_post(
         Ok(Confirmacao::Acrescentado) => Resposta::redirecionar(format!(
             "controlador.php?acao=bloco_assinatura_listar&acao_origem={ACAO}&infra_hash={INFRA_HASH}"
         )),
-        Ok(Confirmacao::FormularioObsoleto | Confirmacao::DestinoInvalido) => {
-            Resposta::nova(Estado::RequisicaoInvalida)
-        }
+        Ok(
+            Confirmacao::FormularioObsoleto
+            | Confirmacao::DestinoInvalido
+            | Confirmacao::EstadoNaoGerado,
+        ) => Resposta::nova(Estado::RequisicaoInvalida),
         Ok(Confirmacao::CadastroIndisponivel) | Err(_) => {
             Resposta::nova(Estado::DadosInsuficientes)
         }
