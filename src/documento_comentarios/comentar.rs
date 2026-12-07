@@ -14,7 +14,9 @@ use crate::processo_comentar_web::endereco_do_cadastro;
 use crate::processo_comentarios::ComentariosLidos;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore};
+use crate::processo_obter::{
+    EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore,
+};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Documento, DocumentoAcao, Domain};
 use anyhow::{Context, ensure};
