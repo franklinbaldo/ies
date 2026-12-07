@@ -201,8 +201,7 @@ mod tests {
             .unwrap()
             .unwrap();
         let criados =
-            criar_multiplo(&banco, &origem, "cena", "U", &["7", "8"], "291", "0011519")
-                .unwrap();
+            criar_multiplo(&banco, &origem, "cena", "U", &["7", "8"], "291", "0011519").unwrap();
         assert_eq!(criados.len(), 2);
         assert_ne!(criados[0].id, criados[1].id);
         assert_ne!(criados[0].numero_sei, criados[1].numero_sei);

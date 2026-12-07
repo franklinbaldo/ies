@@ -306,7 +306,7 @@ fn executar_com_falha_de_releitura(
     let url = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&{nome_hash}={}",
             "a".repeat(64)
         ),
     );
