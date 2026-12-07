@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Operações de escrita no processo
-description: Evidências da duplicação seletiva de processos
+description: Evidências da duplicação seletiva e do envio de processo por e-mail
 ---
 
 # Operações de escrita no processo
@@ -23,3 +23,18 @@ não inclui o corpo original do POST. Ensaio da CLI no SEI de treinamento
 [PR #1127](https://github.com/franklinbaldo/ies/pull/1127) ·
 [Replay PEN1](https://github.com/franklinbaldo/ies/actions/runs/47873709163) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47873723584)
+
+## Enviar processo por e-mail
+
+`ies processo enviar-email NUP` abre a oferta do nó raiz. A confirmação
+envia o formulário sem anexos e exige um novo andamento de correspondência
+no histórico daquele processo. A bancada usa um destinatário sintético e
+registra o andamento em SQLite.
+
+O replay conferiu oferta, aceite e releitura no PEN1 e em Goiás. O acervo
+omitiu o corpo original dos POSTs. A entrega ao destinatário e o ensaio da
+CLI em treinamento seguem sem verificação.
+[Contrato](../contracts/cli/processo-enviar-email.md) ·
+[PR #1186](https://github.com/franklinbaldo/ies/pull/1186) ·
+[Replay](https://github.com/franklinbaldo/ies/actions/runs/47893126085) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47893133094)
