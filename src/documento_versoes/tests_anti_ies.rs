@@ -127,3 +127,32 @@ fn bdd_88_01_leitor_ies_confere_lista_e_visualiza_versao_servida() {
     assert!(texto.contains("Primeira redação"));
     assert!(!texto.contains("Terceira redação"));
 }
+
+#[test]
+fn historico_confere_faixa_publicada_sem_exigir_versoes_consecutivas() {
+    use super::ErroVersao;
+    let pagina = super::testes::pagina_servida("42", "42", &[4, 1]);
+    for faixa in ["1 a 2", "0 a 2", "2 a 1", "1 a 3", "2 a 3", "1 a 1"] {
+        let html = pagina.replace("2 registros):", &format!("2 registros - {faixa}):"));
+        let resultado = interpretar_historico(&HtmlServido::de_teste(&html), "42", None);
+        if faixa == "1 a 2" {
+            let historico = resultado.unwrap();
+            assert_eq!(historico.len(), 2);
+            assert_eq!(historico.atual().unwrap().numero(), 4);
+        } else {
+            assert_eq!(resultado, Err(ErroVersao::ListaIncompleta), "{faixa}");
+        }
+    }
+    let vazia = super::testes::pagina_servida("42", "42", &[]);
+    assert_eq!(
+        interpretar_historico(&HtmlServido::de_teste(&vazia), "42", None)
+            .unwrap()
+            .len(),
+        0
+    );
+    let faixa_vazia = vazia.replace("0 registros):", "0 registros - 0 a 0):");
+    assert_eq!(
+        interpretar_historico(&HtmlServido::de_teste(&faixa_vazia), "42", None),
+        Err(ErroVersao::ListaIncompleta)
+    );
+}
