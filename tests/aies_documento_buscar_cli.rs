@@ -43,6 +43,7 @@ enum EstadoDeBusca {
     ContatoProcessual(u32),
     Avancada(avancada::Caso),
     AvancadaDocumental,
+    ExternoUnico,
     OrgaosProcessuais { alfa: bool, com_tipo: bool },
     OrgaosProcessuaisGoias(orgaos_processuais_goias::Caso),
     DocumentalGravada(documental_paginada::InstalacaoGravada),
@@ -191,6 +192,9 @@ fn encaminhar(
         }
         EstadoDeBusca::OrgaosProcessuais { alfa, com_tipo } => {
             orgaos_processuais::verificar_wire(alfa, com_tipo, indice, texto, &corpo);
+        }
+        EstadoDeBusca::ExternoUnico if indice == 2 => {
+            externo_unico::verificar_wire(texto, &corpo);
         }
         EstadoDeBusca::AvancadaDocumental if indice == 2 => {
             avancada_documental::verificar_wire(texto, &corpo);
@@ -465,3 +469,6 @@ mod orgaos_processuais;
 
 #[path = "aies_documento_buscar_cli/orgaos_processuais_goias.rs"]
 mod orgaos_processuais_goias;
+
+#[path = "aies_documento_buscar_cli/documental_paginada/externo_unico.rs"]
+mod externo_unico;

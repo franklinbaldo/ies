@@ -190,13 +190,15 @@ fn documento_exato(
     let Ok(Some(documento)) = ler_documento(banco, instalacao, cenario, id) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
+    redirecionar_documento(&documento.id_procedimento, id)
+}
+
+fn redirecionar_documento(id_procedimento: &str, id_documento: &str) -> Resposta {
     Resposta::redirecionar(format!(
-        "controlador.php?acao=procedimento_trabalhar&acao_origem=protocolo_pesquisar&id_procedimento={}&id_documento={id}&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}",
-        documento.id_procedimento,
+        "controlador.php?acao=procedimento_trabalhar&acao_origem=protocolo_pesquisar&id_procedimento={id_procedimento}&id_documento={id_documento}&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}",
         crate::protocolo_sintetico::INFRA_HASH
     ))
 }
-
 fn campo_opcional(corpo: &str, nome: &str, padrao: &str) -> Option<String> {
     match corpo
         .split('&')

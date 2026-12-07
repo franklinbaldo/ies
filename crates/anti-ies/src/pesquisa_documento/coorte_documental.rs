@@ -1,6 +1,8 @@
 //! Critérios e resposta da coorte documental, sem inferir observações ausentes.
 use super::super::documentos;
-use super::{campo_opcional, documento_exato, formulario_de_pesquisa, paginas};
+use super::{
+    campo_opcional, documento_exato, formulario_de_pesquisa, paginas, redirecionar_documento,
+};
 use crate::{Estado, Resposta};
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
@@ -137,7 +139,15 @@ pub(super) fn pesquisa_documental(
     else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    responder_coorte_documental(banco, instalacao, cenario, unidade, criterios, deslocamento)
+    responder_coorte_documental(
+        banco,
+        instalacao,
+        cenario,
+        unidade,
+        criterios,
+        deslocamento,
+        corpo,
+    )
 }
 
 fn responder_coorte_documental(
@@ -147,6 +157,7 @@ fn responder_coorte_documental(
     unidade: &iesei::observacao::UnidadeExibida,
     criterios: iesei::pesquisa_documento::Criterios<'_>,
     deslocamento: u64,
+    corpo: &str,
 ) -> Resposta {
     let iesei::pesquisa_documento::Criterios {
         termo,
@@ -163,6 +174,14 @@ fn responder_coorte_documental(
     else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
+    if let Coorte::Redirecionada(destino) = coorte {
+        if deslocamento != 0 || !campos_do_redirecionamento(corpo) {
+            return Resposta::nova(Estado::DadosInsuficientes);
+        }
+        let mut resposta = redirecionar_documento(&destino.id_procedimento, &destino.id_documento);
+        resposta.tipo_conteudo = "text/html; charset=iso-8859-1";
+        return resposta;
+    }
     let pagina = iesei::pesquisa_documento::consultar_por_inicio(
         banco,
         instalacao,
@@ -245,4 +264,28 @@ fn responder_coorte_documental(
             _ => Resposta::nova(Estado::DadosInsuficientes),
         },
     }
+}
+
+fn campos_do_redirecionamento(corpo: &str) -> bool {
+    let Ok(campos) = super::avancada::ler_campos(corpo) else {
+        return false;
+    };
+    campos.iter().all(|(nome, valor)| {
+        if valor.is_empty() {
+            return true;
+        }
+        match nome.as_str() {
+            "txtNomeArvoreDocumentoPesquisa" => true,
+            "hdnInfraTipoPagina" => valor == "1",
+            "rdoPesquisarEm" => valor == "D",
+            "sbmPesquisar" => valor == "Pesquisar",
+            "hdnInicio" => valor == "0",
+            "selData" => valor == "I",
+            "chkSinDocumentosRecebidos"
+            | "chkSinInteressado"
+            | "chkSinRemetente"
+            | "chkSinDestinatario" => valor == "S",
+            _ => false,
+        }
+    })
 }

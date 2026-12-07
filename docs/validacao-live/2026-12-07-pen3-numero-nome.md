@@ -42,8 +42,13 @@ produziu um HTTP 302 para `procedimento_trabalhar`, com o documento
 e o processo no destino. O corpo da resposta estava vazio. A CLI
 de `0a63ca5e` retornou `documento_unico` em três requisições e
 confirmou as mesmas identidades da resposta original. A captura
-e a verificação são de treinamento. A reprodução dessa combinação
-no anti-IES segue `NOT_RUN`.
+e a verificação são de treinamento. A bancada reproduz o mesmo
+302 e guarda os dois IDs lexicais do destino. O caso vale para a
+busca inicial pelo nome observado em externos. Os testes da CLI
+conferem `documento_unico` e a recusa de página 2 sem seguir o
+redirecionamento. Os testes usam IDs sintéticos.
+[POST e destino saneados](../../tests/aies_documento_buscar_cli/documental_paginada/pen3_externo_unico.rs) ·
+[Testes de replay](../../tests/aies_documento_buscar_cli/documental_paginada/externo_unico.rs)
 
 A gravação complementar permanece privada. SHA-256
 `10c4a1accb59eab33ef2343f9db99bd573f515cfa56d4475e57aba1dd75fadd2`.
