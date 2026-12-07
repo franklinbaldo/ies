@@ -123,6 +123,9 @@ pub(crate) fn responder(
         Some("procedimento_escolher_tipo" | "procedimento_gerar") if eh_controlador_sei(alvo) => {
             processo_criacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some("procedimento_duplicar") if eh_controlador_sei(alvo) => {
+            crate::processo_duplicacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some("procedimento_alterar" | "procedimento_consultar") if eh_controlador_sei(alvo) => {
             processo_criacao::propriedades(metodo, alvo, corpo, banco, instalacao, cenario)
         }

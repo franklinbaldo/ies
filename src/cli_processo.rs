@@ -33,6 +33,15 @@ pub(crate) struct Processo {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
+    /// Duplica o processo com um documento selecionado pelo número SEI.
+    Duplicar {
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+        numero: crate::processo::NumeroProcesso,
+        #[arg(long, value_name = "NUMERO", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+        documento: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Exibe a prévia da alteração cadastral; permite combinar textos ou tipo e especificação.
     #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).multiple(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel", "tipo"])), group(clap::ArgGroup::new("campo_cadastral_singular").args(["retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel"])))]
     Alterar {
