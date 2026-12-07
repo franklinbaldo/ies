@@ -439,9 +439,9 @@ pub(crate) fn nos_com_proximo_indice(
             if comentarios_disponiveis {
                 acoes.push_str(&crate::processo_comentarios::link_documental(processo, &id));
             }
-        acoes.push_str(&oferta_publicacao(
-            banco, instalacao, cenario, processo, &id, &situacao, lista,
-        )?);
+            acoes.push_str(&oferta_publicacao(
+                banco, instalacao, cenario, processo, &id, &situacao, lista,
+            )?);
         }
         nos.push_str(&no_de_documento(
             indice,
