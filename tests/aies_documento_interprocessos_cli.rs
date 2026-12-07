@@ -432,3 +432,45 @@ mod recusa_humana_contexto;
 
 #[path = "aies_documento_interprocessos_cli/pasta_pendente.rs"]
 mod pasta_pendente;
+
+#[test]
+fn cli_move_documento_e_rele_ambas_as_arvores() {
+    for confirmar in [false, true] {
+        let mut args = vec![
+            "--json",
+            "documento",
+            "--processo",
+            NUP_A,
+            "mover",
+            DOC_A,
+            "--para",
+            NUP_B,
+            "--motivo",
+            "Conferência do vínculo",
+        ];
+        if confirmar {
+            args.push("--confirmar");
+        }
+        let (saida, trilha) = apoio::executar_movimento(confirmar, &args);
+        assert_eq!(
+            saida.status.code(),
+            Some(0),
+            "stderr={} trilha={trilha:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let resultado = json(&saida);
+        assert_eq!(resultado["confirmado"], confirmar);
+        assert_eq!(resultado["alterado"], confirmar);
+        assert_eq!(resultado["numero"], DOC_A);
+        assert_eq!(resultado["processo_origem"], NUP_A);
+        assert_eq!(resultado["processo_destino"], NUP_B);
+        assert_eq!(
+            trilha
+                .iter()
+                .filter(|p| p.as_str() == "POST documento_mover")
+                .count(),
+            usize::from(confirmar)
+        );
+        assert_eq!(resultado["requisicoes"].as_u64(), Some(trilha.len() as u64));
+    }
+}

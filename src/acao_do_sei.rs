@@ -80,6 +80,7 @@ acoes_do_sei! {
         DocumentoDownloadAnexo => "documento_download_anexo",
         DocumentoEscolherTipo => "documento_escolher_tipo",
         DocumentoGerar => "documento_gerar",
+        DocumentoMover => "documento_mover",
         DocumentoReceber => "documento_receber",
         DocumentoUploadAnexo => "documento_upload_anexo",
         DocumentoVersaoListar => "documento_versao_listar",

@@ -334,7 +334,12 @@ pub(crate) fn nos_com_proximo_indice(
             &id,
             &documento.numero,
             &documento.tipo,
-            (true, lista, &editor),
+            (
+                true,
+                lista,
+                &editor,
+                &crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?,
+            ),
             (&situacao, &ciencia),
         ));
         indice += 1;
@@ -356,9 +361,20 @@ pub(crate) fn nos_com_proximo_indice(
             &id,
             &documento.numero_sei,
             &documento.tipo,
-            (false, lista, ""),
+            (
+                false,
+                lista,
+                "",
+                &crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?,
+            ),
             (&situacao, &ciencia),
         ));
+        indice += 1;
+    }
+    for movido in iesei::documento_movimento::saidas(banco, instalacao, cenario, processo)
+        .map_err(|_| Estado::DadosInsuficientes)?
+    {
+        nos.push_str(&crate::documento_mover::no(indice, processo, &movido));
         indice += 1;
     }
     Ok((nos, indice))
