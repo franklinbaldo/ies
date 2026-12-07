@@ -1,0 +1,286 @@
+//! Leitura da oferta e da tela de pontos de controle registrada na UFRJ.
+use crate::acao_do_sei::AcaoDoSei;
+use crate::arvore_processo::endereco::{EnderecoRecusado, conferir_endereco_relativo};
+use crate::arvore_processo::{ErroBarraDoProcesso, link_dos_pontos_de_controle};
+use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::instalacao::Instalacao;
+use crate::legenda::{Legenda, ler_legenda};
+use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
+use crate::processo_obter::{ErroProcessoObter, abrir_para_escrever};
+use crate::tela_html::{Elemento, HtmlServido, arvore};
+use crate::transporte::FalhaTransporte;
+use crate::visao_do_controle::EnvioHttps;
+use crate::{Cli, Domain, Processo, ProcessoAcao};
+use serde::Serialize;
+
+const ACAO: AcaoDoSei = AcaoDoSei::AndamentoSituacaoGerenciar;
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct Ponto {
+    id: String,
+    rotulo: String,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct Registro {
+    data_hora: String,
+    usuario: String,
+    ponto_de_controle: String,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct PontosDeControle {
+    ponto_atual: Option<String>,
+    opcoes: Vec<Ponto>,
+    historico: Option<Vec<Registro>>,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("{self:?}")]
+pub(crate) enum Erro {
+    Abertura(#[from] ErroProcessoObter),
+    Barra(#[from] ErroBarraDoProcesso),
+    Endereco(#[from] EnderecoRecusado),
+    Transporte(#[from] FalhaTransporte),
+    SessaoEncerrada(#[source] crate::erro_publico::SessaoEncerrada),
+    PontosDeControleNaoOferecidos,
+    LinkDePontosDeControleAmbiguo,
+    ContextoDoLinkDePontosDeControleInvalido,
+    RedirecionamentoNaoComprovado,
+    TelaDePontosDeControleInvalida,
+    IdentidadeDoProcessoDivergente,
+    SelecaoDePontoDeControleInvalida,
+    HistoricoDePontosDeControleInvalido,
+}
+
+impl From<FalhaDaTela> for Erro {
+    fn from(falha: FalhaDaTela) -> Self {
+        match falha {
+            FalhaDaTela::Transporte(erro) => Self::Transporte(erro),
+            FalhaDaTela::Redirecionada => Self::RedirecionamentoNaoComprovado,
+            FalhaDaTela::SessaoEncerrada(erro) => Self::SessaoEncerrada(erro),
+        }
+    }
+}
+
+fn texto(tag: Elemento<'_>) -> String {
+    tag.texto().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn unico<'a>(mut tags: impl Iterator<Item = Elemento<'a>>) -> Option<Elemento<'a>> {
+    let tag = tags.next()?;
+    tags.next().is_none().then_some(tag)
+}
+
+fn ler_opcoes(select: Elemento<'_>) -> Result<(Option<String>, Vec<Ponto>), Erro> {
+    let invalido = || Erro::SelecaoDePontoDeControleInvalida;
+    if select.nome() != "select"
+        || select.atributo("name") != Some("selSituacao")
+        || select.presente("multiple")
+        || select.presente("disabled")
+    {
+        return Err(invalido());
+    }
+    let mut opcoes = Vec::<Ponto>::new();
+    let mut sem_ponto = false;
+    let mut selecionado = None;
+    for opcao in select.elementos("option") {
+        let id = opcao.atributo("value").ok_or_else(invalido)?;
+        let rotulo = texto(opcao);
+        if opcao.presente("disabled") {
+            return Err(invalido());
+        }
+        if id == "null" && !sem_ponto && rotulo.is_empty() {
+            sem_ponto = true;
+        } else if !id.is_empty()
+            && id.bytes().all(|b| b.is_ascii_digit())
+            && !rotulo.is_empty()
+            && !opcoes.iter().any(|ponto| ponto.id == id)
+        {
+            opcoes.push(Ponto {
+                id: id.into(),
+                rotulo,
+            });
+        } else {
+            return Err(invalido());
+        }
+        if opcao.presente("selected") && selecionado.replace(id).is_some() {
+            return Err(invalido());
+        }
+    }
+    let selecionado = selecionado.ok_or_else(invalido)?;
+    if !sem_ponto || opcoes.is_empty() {
+        return Err(invalido());
+    }
+    Ok((
+        (selecionado != "null").then(|| selecionado.to_owned()),
+        opcoes,
+    ))
+}
+
+fn ler_historico(tabela: Elemento<'_>) -> Result<Vec<Registro>, Erro> {
+    let invalido = || Erro::HistoricoDePontosDeControleInvalido;
+    const TITULO: &str = "Histórico de Pontos de Controle";
+    if tabela.nome() != "table" || tabela.atributo("summary") != Some(TITULO) {
+        return Err(invalido());
+    }
+    let legenda = texto(unico(tabela.elementos("caption")).ok_or_else(invalido)?);
+    let Legenda { total, faixa: None } = ler_legenda(&legenda).map_err(|_| invalido())? else {
+        return Err(invalido());
+    };
+    if legenda.split_once('(').map(|(titulo, _)| titulo.trim()) != Some(TITULO) {
+        return Err(invalido());
+    }
+    let mut linhas = tabela.elementos("tr");
+    let cabecalho = linhas.next().ok_or_else(invalido)?;
+    if !cabecalho
+        .filhos()
+        .map(texto)
+        .eq(["Data/Hora", "Usuário", "Ponto de Controle"])
+    {
+        return Err(invalido());
+    }
+    let historico: Vec<Registro> = linhas
+        .map(|linha| {
+            let campos = linha
+                .filhos()
+                .filter(|item| item.nome() == "td")
+                .map(texto)
+                .collect::<Vec<_>>();
+            let [data_hora, usuario, ponto_de_controle] =
+                <[String; 3]>::try_from(campos).map_err(|_| invalido())?;
+            if data_hora.is_empty() || usuario.is_empty() || ponto_de_controle.is_empty() {
+                return Err(invalido());
+            }
+            Ok(Registro {
+                data_hora,
+                usuario,
+                ponto_de_controle,
+            })
+        })
+        .collect::<Result<_, Erro>>()?;
+    if historico.len() != total {
+        return Err(invalido());
+    }
+    Ok(historico)
+}
+
+fn ler_tela(
+    html: &HtmlServido,
+    instalacao: &Instalacao,
+    id: &str,
+) -> Result<PontosDeControle, Erro> {
+    let dom = arvore(html);
+    let invalida = || Erro::TelaDePontosDeControleInvalida;
+    let titulo = unico(dom.com_id("divInfraBarraLocalizacao")).ok_or_else(invalida)?;
+    let form = unico(dom.com_id("frmGerenciarSituacao")).ok_or_else(invalida)?;
+    if texto(titulo) != "Gerenciar Ponto de Controle"
+        || form.nome() != "form"
+        || form.atributo("method") != Some("post")
+    {
+        return Err(invalida());
+    }
+    let action = form.atributo("action").ok_or_else(invalida)?;
+    conferir_endereco_relativo(instalacao, action, ACAO, id)?;
+    let consulta = action
+        .split_once('?')
+        .and_then(|(_, c)| ConsultaDoControlador::ler(c).ok())
+        .ok_or_else(invalida)?;
+    if !consulta.sem_chaves_repetidas()
+        || consulta.acao_de_origem() != Ok(ACAO.como_na_url())
+        || consulta.unico("arvore") != Ok("1")
+    {
+        return Err(invalida());
+    }
+    let identidade = unico(
+        form.descendentes()
+            .filter(|e| e.atributo("name") == Some("hdnIdProtocolo")),
+    )
+    .ok_or(Erro::IdentidadeDoProcessoDivergente)?;
+    if identidade.nome() != "input"
+        || identidade.atributo("type") != Some("hidden")
+        || identidade.atributo("value") != Some(id)
+    {
+        return Err(Erro::IdentidadeDoProcessoDivergente);
+    }
+    let select = unico(form.com_id("selSituacao")).ok_or_else(invalida)?;
+    let (ponto_atual, opcoes) = ler_opcoes(select)?;
+    let tabelas = dom.com_id("tblHistorico").collect::<Vec<_>>();
+    let historico = match tabelas.as_slice() {
+        [] => None,
+        [tabela] => Some(ler_historico(*tabela)?),
+        _ => return Err(Erro::HistoricoDePontosDeControleInvalido),
+    };
+    Ok(PontosDeControle {
+        ponto_atual,
+        opcoes,
+        historico,
+    })
+}
+
+pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
+    let Domain::Processo(Processo {
+        acao: Some(ProcessoAcao::PontosDeControle { numero }),
+        ..
+    }) = &cli.command
+    else {
+        return None;
+    };
+    Some(crate::processo_concluir_cli::com_sessao(
+        cli,
+        |sessao, indice| {
+            let mut envio = EnvioHttps;
+            let mut rede = Contador::novo(&mut envio);
+            let unidade_esperada = cli.unidade.as_deref();
+            let (aberto, acoes) = abrir_para_escrever(
+                sessao,
+                &leitura(numero, unidade_esperada, unidade_esperada.is_some()),
+                indice,
+                &mut rede,
+            )
+            .map_err(Erro::from)?;
+            let instalacao = Instalacao::interpretar(sessao.origem)
+                .ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+            let id = aberto.arvore.processo.id;
+            let link =
+                link_dos_pontos_de_controle(&instalacao, acoes.html_da_arvore.as_str(), &id)?;
+            let (html, _) = obter_tela(&mut rede, &acoes.cookie, &link).map_err(Erro::from)?;
+            let pontos = ler_tela(&html, &instalacao, &id)?;
+            if cli.json {
+                let mut saida = serde_json::json!({
+                    "nup": numero.as_str(), "id_procedimento": id, "unidade": aberto.unidade,
+                    "ponto_atual": pontos.ponto_atual, "opcoes": pontos.opcoes, "historico": pontos.historico,
+                    "requisicoes": rede.feitas(),
+                });
+                crate::indice_local::anexar_avisos(&mut saida, indice);
+                println!("{saida}");
+            } else {
+                let atual = pontos
+                    .opcoes
+                    .iter()
+                    .find(|p| Some(p.id.as_str()) == pontos.ponto_atual.as_deref());
+                println!(
+                    "Ponto de controle do processo {}\n{}",
+                    numero.as_str(),
+                    atual.map_or("Sem ponto de controle", |p| &p.rotulo)
+                );
+                for ponto in &pontos.opcoes {
+                    println!("{} | {}", ponto.id, ponto.rotulo);
+                }
+                if let Some(historico) = pontos.historico {
+                    println!("Histórico de pontos de controle");
+                    for registro in historico {
+                        println!(
+                            "{} | {} | {}",
+                            registro.data_hora, registro.usuario, registro.ponto_de_controle
+                        );
+                    }
+                }
+            }
+            Ok(())
+        },
+    ))
+}
+
+#[cfg(test)]
+mod acervo;
