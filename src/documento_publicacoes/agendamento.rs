@@ -276,35 +276,6 @@ fn texto_previa(doc: Documento<'_>, veiculo: &str, motivo: &str, pedido: &Pedido
     )
 }
 
-#[cfg(test)]
-mod acervo;
-
-#[cfg(test)]
-mod testes {
-    use super::*;
-
-    #[test]
-    fn previa_exibe_motivo_e_resumo_sem_injetar_linhas() {
-        let doc = Documento {
-            processo: "007",
-            id: "008",
-            numero: "0000101",
-        };
-        let pedido = Pedido {
-            data: "29/02/2024".to_string(),
-            resumo: "Resumo sintético\nSegunda linha",
-            veiculo: None,
-            motivo: "Publicação",
-        };
-        let texto = texto_previa(doc, "Boletim", "Publicação", &pedido);
-        assert_eq!(
-            texto,
-            "Prévia: agendar a publicação do documento 0000101 no veículo Boletim para 29/02/2024. Motivo: \"Publicação\". Resumo: \"Resumo sintético\\nSegunda linha\". Use --confirmar no treinamento."
-        );
-        assert_eq!(texto.lines().count(), 1);
-    }
-}
-
 pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
     use crate::{Documento as CliDocumento, DocumentoAcao, Domain};
     let Domain::Documento(CliDocumento {
@@ -409,4 +380,33 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         }
         Ok(())
     }))
+}
+
+#[cfg(test)]
+mod acervo;
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn previa_exibe_motivo_e_resumo_sem_injetar_linhas() {
+        let doc = Documento {
+            processo: "007",
+            id: "008",
+            numero: "0000101",
+        };
+        let pedido = Pedido {
+            data: "29/02/2024".to_string(),
+            resumo: "Resumo sintético\nSegunda linha",
+            veiculo: None,
+            motivo: "Publicação",
+        };
+        let texto = texto_previa(doc, "Boletim", "Publicação", &pedido);
+        assert_eq!(
+            texto,
+            "Prévia: agendar a publicação do documento 0000101 no veículo Boletim para 29/02/2024. Motivo: \"Publicação\". Resumo: \"Resumo sintético\\nSegunda linha\". Use --confirmar no treinamento."
+        );
+        assert_eq!(texto.lines().count(), 1);
+    }
 }
