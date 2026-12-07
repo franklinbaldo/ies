@@ -537,8 +537,8 @@ mod recusas;
 
 #[test]
 fn pesquisa_por_orgao_conserva_id_lexical_nas_respostas() {
-    use super::avancados::OpcoesAvancadas;
-    use super::regras_formulario::ErroRegraDoFormularioDePesquisa;
+    use crate::pesquisa_web::avancados::OpcoesAvancadas;
+    use crate::pesquisa_web::regras_formulario::ErroRegraDoFormularioDePesquisa;
 
     let avancados = OpcoesAvancadas {
         orgao_gerador: vec!["OUTRO".into()],
@@ -601,7 +601,7 @@ fn pesquisa_por_orgao_conserva_id_lexical_nas_respostas() {
             assert!(matches!(
                 busca,
                 Err(ErroBuscaDeProcesso::Pesquisa(
-                    super::formulario_pesquisa::ErroPesquisaProtocolo::RegraDoFormulario(
+                    ErroPesquisaProtocolo::RegraDoFormulario(
                         ErroRegraDoFormularioDePesquisa::OrgaosGeradoresDivergentesNaResposta
                     )
                 ))
