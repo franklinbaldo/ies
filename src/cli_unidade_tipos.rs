@@ -30,6 +30,8 @@ pub(crate) enum UnidadeAcao {
     Atual,
     /// Lista os grupos de blocos publicados para a unidade ativa
     ListarGruposBloco,
+    /// Lista os grupos de e-mail publicados para a unidade ativa
+    ListarGruposEmail,
     /// Lista os controles de prazo publicados para a unidade ativa
     ListarPrazos,
     /// Lista os processos da unidade na visão detalhada, com colunas; a sessão fica na D

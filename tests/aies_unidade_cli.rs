@@ -441,3 +441,6 @@ fn cli_real_le_prazos_da_unidade_em_dois_gets() {
         })
     );
 }
+
+#[path = "aies_unidade_cli/grupos_email.rs"]
+mod grupos_email;
