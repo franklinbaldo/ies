@@ -20,33 +20,31 @@ pub(super) fn publicar(
 }
 
 fn controles(html: String, filtros: Option<Criterios<'_>>) -> String {
-    let (restricao, inclusao, geracao) = match filtros {
-        Some(Criterios {
-            restringe: true, ..
-        }) => (" checked", "", " selected"),
-        Some(Criterios {
-            restringe: false, ..
-        }) => ("", "", " selected"),
-        None => ("", " selected", ""),
+    let restricao = if filtros.is_some_and(|filtros| filtros.restringe) {
+        " checked"
+    } else {
+        ""
     };
-    let mut html = html
-        .replacen(
-            r#"<input type="hidden" id="hdnIdUnidade""#,
-            &format!(
-                r#"<input type="checkbox" id="chkSinRestringirOrgao" name="chkSinRestringirOrgao" value="S"{restricao}/>
+    let mut html = html.replacen(
+        r#"<input type="hidden" id="hdnIdUnidade""#,
+        &format!(
+            r#"<input type="checkbox" id="chkSinRestringirOrgao" name="chkSinRestringirOrgao" value="S"{restricao}/>
                    <input type="hidden" id="hdnIdUnidade""#
-            ),
-            1,
-        )
-        .replacen(
-            r#"<div id="conteudo">"#,
-            &format!(
-                r#"<select name="selData" id="selData"><option value="I"{inclusao}>Inclusão</option>
-                   <option value="G"{geracao}>Geração</option></select><div id="conteudo">"#
-            ),
-            1,
-        );
+        ),
+        1,
+    );
     if let Some(filtros) = filtros {
+        html = html
+            .replacen(
+                r#"<option value="I" selected>Inclusão</option>"#,
+                r#"<option value="I">Inclusão</option>"#,
+                1,
+            )
+            .replacen(
+                r#"<option value="G">Geração</option>"#,
+                r#"<option value="G" selected>Geração</option>"#,
+                1,
+            );
         for (nome, data) in [("txtDataInicio", filtros.de), ("txtDataFim", filtros.ate)] {
             html = html.replacen(
                 &format!(r#"name="{nome}" id="{nome}" value="""#),
