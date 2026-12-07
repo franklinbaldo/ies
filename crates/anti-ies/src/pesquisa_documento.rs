@@ -14,6 +14,7 @@ use coorte_documental::pesquisa_documental;
 pub(crate) mod contato;
 mod contato_documental;
 mod orgaos;
+mod protocolo_processual;
 mod paginas;
 mod processos;
 
@@ -432,6 +433,9 @@ pub fn responder_pesquisa(
                         return Resposta::nova(Estado::DadosInsuficientes);
                     }
                     Some(_) => {}
+                }
+                if let Some(resposta) = protocolo_processual::responder(corpo, banco, escopo) {
+                    return resposta;
                 }
                 return periodo_processual(corpo, banco, instalacao, cenario, &controle.unidade);
             }
