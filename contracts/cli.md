@@ -58,6 +58,9 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies bloco listar [--tipo assinatura|interno|reuniao]` e `ies bloco N`
   (leitura Web por menu observado; contratos
   [listar](cli/bloco-listar.md) e [obter](cli/bloco-obter.md); #256).
+- `ies bloco criar --descricao TEXTO [--confirmar]`
+  (criação de bloco de assinatura; confirmação exercitada na composição
+  sintética #1040, sem inferir homologação em instalação real; #876).
 - `ies [--unidade ORIGEM] bloco alterar BLOCO --para DESTINO [--confirmar]`
   (prévia de acréscimo de destino; confirmação restrita à bancada sintética,
   [proposta e limites](../docs/proposta-bloco-destino-876.md), #876).
@@ -74,7 +77,9 @@ legado do Todos faz parte do contrato público por pressuposição.
   (prévia pode consultar filtro da sessão; confirmação exclusivamente sintética; [contrato](cli/bloco-reabrir.md), #876).
 - `ies bloco incluir BLOCO --processo NUP | --documento DOC [--confirmar]`
   (contrato unificado de inclusão em bloco interno/reunião ou assinatura,
-  [bloco.incluir](cli/bloco-incluir.md), #381 e #343; ainda não implementado).
+  [bloco.incluir](cli/bloco-incluir.md), #381 e #343; confirmação documental
+  parcial executável, prévia processual e confirmação idempotente; inclusão
+  de processo ausente restrita à bancada sintética).
 
 
 - `ies processo NUP`
