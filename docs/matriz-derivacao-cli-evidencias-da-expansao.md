@@ -36,3 +36,4 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md).
 - [Exclusão de texto padrão](matriz-derivacao-cli-unidade.md#excluir-texto-padrão-da-unidade)
 - [Acompanhamentos especiais](matriz-derivacao-cli-unidade.md#listar-acompanhamentos-especiais)
 - [Acessos externos do processo](matriz-derivacao-cli-processo-controle.md#acessos-externos-do-processo)
+- `bloco.retirar` na UnB. [PR #1116](https://github.com/franklinbaldo/ies/pull/1116) · [Replay](https://github.com/franklinbaldo/ies/actions/runs/47856872840) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47856887516)
