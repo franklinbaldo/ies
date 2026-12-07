@@ -8,15 +8,20 @@ const DOC: &str = "0011519";
 
 #[test]
 fn criar_incluir_destino_e_disponibilizar_sem_semear_id() {
-    executar_ciclo(false);
+    executar_ciclo(false, false);
 }
 
 #[test]
 fn criar_distribuir_cancelar_redistribuir_e_devolver_com_rota_explicita() {
-    executar_ciclo(true);
+    executar_ciclo(true, false);
 }
 
-fn executar_ciclo(multiunidade: bool) {
+#[test]
+fn cancelar_acrescentar_destino_redistribuir_e_devolver_em_duas_unidades() {
+    executar_ciclo(true, true);
+}
+
+fn executar_ciclo(multiunidade: bool, adicional: bool) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -30,7 +35,7 @@ fn executar_ciclo(multiunidade: bool) {
     let porta = escuta.local_addr().unwrap().port();
     let parar = Arc::new(AtomicBool::new(false));
     let sinal = Arc::clone(&parar);
-    let receptora = Arc::new(AtomicBool::new(false));
+    let receptora = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let unidade_atual = Arc::clone(&receptora);
     let servidor = thread::spawn(move || {
         let (mut db, instalacao) = banco(Caso::Confirmar);
@@ -66,6 +71,42 @@ fn executar_ciclo(multiunidade: bool) {
                 [ORIGEM],
             )
             .unwrap();
+            if adicional {
+                let vazia = TabelaObservada::nova(Some(0), None, vec![]).unwrap();
+                banco_cassettes::guardar(
+                    &mut db,
+                    "segunda",
+                    &banco_cassettes::ControleResumido {
+                        instalacao: instalacao.clone(),
+                        unidade: UnidadeExibida::nova("SEGUNDA").unwrap(),
+                        recebidos: vazia.clone(),
+                        gerados: vazia,
+                    },
+                )
+                .unwrap();
+                blocos::guardar(
+                    &mut db,
+                    &instalacao,
+                    "segunda",
+                    &blocos::Pagina {
+                        tipo: blocos::Tipo::Assinatura,
+                        total: 0,
+                        faixa: None,
+                        linhas: vec![],
+                    },
+                )
+                .unwrap();
+                db.execute(
+                    "INSERT INTO sim_bloco_rota_sintetica VALUES(?1,'destino','007','segunda')",
+                    [ORIGEM],
+                )
+                .unwrap();
+                db.execute(
+                    "INSERT INTO sim_grupo_envio_unidade VALUES(?1,'destino','ORIGEM','007','SEGUNDA - Área C')",
+                    [ORIGEM],
+                )
+                .unwrap();
+            }
         }
         documento_versoes::guardar(
             &mut db,
@@ -178,10 +219,10 @@ fn executar_ciclo(multiunidade: bool) {
             let mudancas: i64 = db
                 .query_row("SELECT total_changes()", [], |r| r.get(0))
                 .unwrap();
-            let cenario = if unidade_atual.load(Ordering::SeqCst) {
-                "receptora"
-            } else {
-                "destino"
+            let cenario = match unidade_atual.load(Ordering::SeqCst) {
+                1 => "receptora",
+                2 => "segunda",
+                _ => "destino",
             };
             let resposta = encaminhar_cenario(&db, &instalacao, cenario, bytes);
             if oferta {
@@ -277,6 +318,27 @@ fn executar_ciclo(multiunidade: bool) {
     ]);
     if multiunidade {
         for operacao in ["cancelar-disponibilizacao", "disponibilizar"] {
+            if adicional && operacao == "disponibilizar" {
+                let extra = executar(&[
+                    "--json",
+                    "--unidade",
+                    "ORIGEM",
+                    "bloco",
+                    "alterar",
+                    novo,
+                    "--para",
+                    "SEGUNDA",
+                    "--confirmar",
+                ]);
+                assert!(
+                    extra.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&extra.stderr)
+                );
+                let v: Value = serde_json::from_slice(&extra.stdout).unwrap();
+                assert_eq!(v["bloco"], novo);
+                assert_eq!(v["alterado"], true);
+            }
             let saida = executar(&[
                 "--json",
                 "--unidade",
@@ -301,7 +363,7 @@ fn executar_ciclo(multiunidade: bool) {
                 true
             );
         }
-        receptora.store(true, Ordering::SeqCst);
+        receptora.store(1, Ordering::SeqCst);
         let devolvido = executar(&[
             "--json",
             "--unidade",
@@ -319,6 +381,26 @@ fn executar_ciclo(multiunidade: bool) {
         let v: Value = serde_json::from_slice(&devolvido.stdout).unwrap();
         assert_eq!(v["bloco"]["numero"], novo);
         assert_eq!(v["alterado"], true);
+        if adicional {
+            receptora.store(2, Ordering::SeqCst);
+            let segundo = executar(&[
+                "--json",
+                "--unidade",
+                "SEGUNDA",
+                "bloco",
+                "devolver",
+                novo,
+                "--confirmar",
+            ]);
+            assert!(
+                segundo.status.success(),
+                "{}",
+                String::from_utf8_lossy(&segundo.stderr)
+            );
+            let v: Value = serde_json::from_slice(&segundo.stdout).unwrap();
+            assert_eq!(v["bloco"]["numero"], novo);
+            assert_eq!(v["alterado"], true);
+        }
     }
     parar.store(true, Ordering::SeqCst);
     let (db, instalacao, antes, depois, alteracoes, disponibilizacoes, ofertas) =
@@ -338,16 +420,19 @@ fn executar_ciclo(multiunidade: bool) {
     assert_eq!(recibo["bloco"], novo);
     assert_eq!(recibo["atuais"], json!([]));
     assert_eq!(recibo["alterado"], true);
-    assert_eq!(alteracoes, vec![novo.to_owned()]);
+    assert_eq!(alteracoes, vec![novo.to_owned(); 1 + usize::from(adicional)]);
     let mut esperado = antes;
     esperado.insert(0, (0, novo.into(), "7".into(), "DESTINO - Área & B".into()));
+    if adicional {
+        esperado.insert(1, (1, novo.into(), "007".into(), "SEGUNDA - Área C".into()));
+    }
     assert_eq!(depois, esperado);
     let cadastro = iesei::bloco_destino_sintetico::ler(&db, &instalacao, "destino", novo)
         .unwrap()
         .unwrap();
     assert_eq!(cadastro.grupo, "null");
     assert_eq!(cadastro.descricao, "Novo bloco");
-    assert_eq!(cadastro.destinos.len(), 1);
+    assert_eq!(cadastro.destinos.len(), 1 + usize::from(adicional));
     let geradora: String = db.query_row(
         "SELECT unidade FROM sim_bloco_geradora_sintetica WHERE origem=?1 AND cenario='destino' AND numero=?2",
         rusqlite::params![ORIGEM, novo], |r| r.get(0)
@@ -408,7 +493,26 @@ fn executar_ciclo(multiunidade: bool) {
         "SELECT count(*) FROM sim_bloco_vinculo_sintetico WHERE origem=?1 AND gerador='destino' AND numero=?2",
         rusqlite::params![ORIGEM, novo], |r| r.get(0)
     ).unwrap();
-    assert_eq!(vinculos, i64::from(multiunidade));
+    assert_eq!(vinculos, i64::from(multiunidade) + i64::from(adicional));
+    if adicional {
+        let retornado: i64 = db.query_row(
+            "SELECT retornado FROM sim_bloco_vinculo_sintetico WHERE origem=?1 AND gerador='destino' AND receptor='segunda' AND numero=?2 AND destino='007'",
+            rusqlite::params![ORIGEM, novo], |r| r.get(0)
+        ).unwrap();
+        assert_eq!(retornado, 1);
+        assert!(
+            iesei::blocos::ler(&db, &instalacao, "segunda", Tipo::Assinatura)
+                .unwrap()
+                .unwrap()
+                .linhas
+                .is_empty()
+        );
+        assert!(
+            iesei::bloco_detalhe::ler(&db, &instalacao, "segunda", Tipo::Assinatura, novo)
+                .unwrap()
+                .is_none()
+        );
+    }
     if multiunidade {
         let retornado: i64 = db.query_row(
             "SELECT retornado FROM sim_bloco_vinculo_sintetico WHERE origem=?1 AND gerador='destino' AND receptor='receptora' AND numero=?2 AND destino='7'",
