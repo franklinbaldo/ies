@@ -2,10 +2,6 @@ use super::{Connection, Escopo, Grupo, Instalacao, Membro, alterar, obter, semea
 
 #[test]
 fn falha_na_descricao_reverte_a_substituicao_do_membro() {
-    let mut banco = Connection::open_in_memory().unwrap();
-    banco
-        .execute_batch(include_str!("../../migrations/0084_grupos_contato.sql"))
-        .unwrap();
     let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
     let escopo = Escopo {
         instalacao: &instalacao,
@@ -21,26 +17,34 @@ fn falha_na_descricao_reverte_a_substituicao_do_membro() {
             nome: "Contato anterior".into(),
         }],
     };
-    semear(&mut banco, escopo, std::slice::from_ref(&grupo)).unwrap();
-    banco
-        .execute_batch(
-            "CREATE TRIGGER falha BEFORE UPDATE ON sim_grupo_contato
-             BEGIN SELECT RAISE(ABORT, 'falha esperada'); END;",
-        )
-        .unwrap();
     let novo = Membro {
-        id: "02".into(),
+        id: "1".into(),
         nome: "Novo contato".into(),
     };
-    {
-        let tx = banco.transaction().unwrap();
-        let erro = alterar(&tx, escopo, &grupo.id, &grupo.nome, "Nova descrição", &novo)
-            .expect_err("o UPDATE da descrição deve falhar");
-        assert!(erro.to_string().contains("falha esperada"));
+    for fk in [false, true] {
+        let mut banco = Connection::open_in_memory().unwrap();
+        banco.pragma_update(None, "foreign_keys", fk).unwrap();
+        banco
+            .execute_batch(include_str!("../../migrations/0084_grupos_contato.sql"))
+            .unwrap();
+        semear(&mut banco, escopo, std::slice::from_ref(&grupo)).unwrap();
+        banco
+            .execute_batch(
+                "CREATE TRIGGER falha BEFORE UPDATE ON sim_grupo_contato
+                 BEGIN SELECT RAISE(ABORT, 'falha esperada'); END;",
+            )
+            .unwrap();
+        {
+            let tx = banco.transaction().unwrap();
+            let erro = alterar(&tx, escopo, &grupo.id, &grupo.nome, "Nova descrição", &novo)
+                .expect_err("o UPDATE da descrição deve falhar");
+            assert!(erro.to_string().contains("falha esperada"));
+            let alterado = obter(&tx, escopo, &grupo.id).unwrap().unwrap();
+            assert_eq!(alterado.membros.as_slice(), std::slice::from_ref(&novo));
+        }
         assert_eq!(
-            obter(&tx, escopo, &grupo.id).unwrap().unwrap().membros,
-            [novo]
+            obter(&banco, escopo, &grupo.id).unwrap().as_ref(),
+            Some(&grupo)
         );
     }
-    assert_eq!(obter(&banco, escopo, &grupo.id).unwrap(), Some(grupo));
 }
