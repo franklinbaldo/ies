@@ -11,6 +11,7 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 
 mod catalogos;
+mod documentais;
 mod navegacao;
 mod sessao;
 use navegacao::{trabalhar_protocolo, visualizar};
@@ -76,9 +77,7 @@ pub(crate) fn responder(
             metodo, alvo, corpo, banco, instalacao, cenario, acao,
         );
     }
-    if let Some(resposta) =
-        crate::assinaturas_externas::rotear(metodo, alvo, corpo, banco, instalacao, cenario)
-    {
+    if let Some(resposta) = documentais::rotear(metodo, alvo, corpo, banco, instalacao, cenario) {
         return resposta;
     }
     match parametro_unico(alvo, "acao") {
@@ -119,13 +118,6 @@ pub(crate) fn responder(
         }
         Some("procedimento_controlar") if eh_controlador_sei(alvo) => {
             navegacao::controle_com_menus(metodo, alvo, corpo, banco, instalacao, cenario)
-        }
-        Some(
-            crate::publicacao_documento::LISTAR
-            | crate::publicacao_documento::CANCELAR
-            | crate::publicacao_documento::AGENDAR,
-        ) if eh_controlador_sei(alvo) => {
-            crate::publicacao_documento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_escolher_tipo" | "procedimento_gerar") if eh_controlador_sei(alvo) => {
             processo_criacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)

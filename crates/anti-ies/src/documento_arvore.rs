@@ -8,7 +8,9 @@ use iesei::documentos_simulados;
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 mod no_documental;
+mod ofertas;
 use no_documental::no_de_documento;
+use ofertas::ofertas_documento;
 
 fn html(corpo: String) -> Resposta {
     Resposta::html(corpo)
@@ -347,27 +349,6 @@ pub fn responder(
             ))
         }
         _ => unreachable!("ação validada"),
-    }
-}
-
-fn ofertas_documento(
-    banco: &Connection,
-    instalacao: &Instalacao,
-    cenario: &str,
-    processo: &str,
-    documento: &str,
-    situacao: &Situacao,
-    visivel: bool,
-) -> Result<String, Estado> {
-    if visivel && matches!(situacao, Situacao::Disponivel) {
-        let mut acoes =
-            crate::publicacao_documento::oferta(banco, instalacao, cenario, processo, documento)?;
-        acoes.push_str(&crate::assinaturas_externas::botao(
-            banco, instalacao, cenario, processo, documento,
-        )?);
-        Ok(acoes)
-    } else {
-        Ok(String::new())
     }
 }
 
