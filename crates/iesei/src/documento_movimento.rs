@@ -68,11 +68,12 @@ pub fn mover(
         return Err(Erro::Invalido);
     }
     let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
-    let a = documentos_simulados::ler_processo(&tx, origem, cenario, de)?
-        .ok_or(Erro::Invalido)?;
-    let b = documentos_simulados::ler_processo(&tx, origem, cenario, para)?
-        .ok_or(Erro::Invalido)?;
-    if a.unidade != b.unidade || b.nup != nup || a.nup == b.nup
+    let a = documentos_simulados::ler_processo(&tx, origem, cenario, de)?.ok_or(Erro::Invalido)?;
+    let b =
+        documentos_simulados::ler_processo(&tx, origem, cenario, para)?.ok_or(Erro::Invalido)?;
+    if a.unidade != b.unidade
+        || b.nup != nup
+        || a.nup == b.nup
         || !oferecido(&tx, origem, cenario, doc, de)?
         || documentos_simulados::conferir_abertura(&tx, origem, cenario, de).is_err()
         || documentos_simulados::conferir_abertura(&tx, origem, cenario, para).is_err()
@@ -94,12 +95,14 @@ pub fn mover(
     if em_bloco {
         return Err(Erro::Invalido);
     }
-    let interno: Option<(String, String)> = tx.query_row(
-        "SELECT id_procedimento, id_serie FROM sim_documento
+    let interno: Option<(String, String)> = tx
+        .query_row(
+            "SELECT id_procedimento, id_serie FROM sim_documento
          WHERE origem=?1 AND cenario=?2 AND CAST(id_documento AS TEXT)=?3",
-        params![escopo, cenario, doc],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    ).optional()?;
+            params![escopo, cenario, doc],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
     if let Some((pai, serie)) = interno {
         if pai != de {
             return Err(Erro::Invalido);
@@ -171,7 +174,8 @@ pub fn saidas(
             destino: r.get(4)?,
             nup_destino: r.get(5)?,
         })
-    })?.collect()
+    })?
+    .collect()
 }
 
 #[cfg(test)]
@@ -183,29 +187,75 @@ mod tests {
         let banco = Connection::open_in_memory().unwrap();
         crate::banco_cassettes::iniciar(&banco).unwrap();
         let origem = Instalacao::interpretar("https://simulado.invalid/sei").unwrap();
-        for (id, nup) in [("10", "00001.000001/2026-01"), ("20", "00001.000002/2026-02")] {
+        for (id, nup) in [
+            ("10", "00001.000001/2026-01"),
+            ("20", "00001.000002/2026-02"),
+        ] {
             documentos_simulados::registrar_processo(
-                &banco, &origem, "cena",
-                &documentos_simulados::Processo { id: id.into(), nup: nup.into(), unidade: "U".into() },
-            ).unwrap();
+                &banco,
+                &origem,
+                "cena",
+                &documentos_simulados::Processo {
+                    id: id.into(),
+                    nup: nup.into(),
+                    unidade: "U".into(),
+                },
+            )
+            .unwrap();
             documentos_simulados::registrar_tipo(
-                &banco, &origem, "cena", id,
-                &documentos_simulados::Tipo { id: "3".into(), nome: "Despacho".into() },
-            ).unwrap();
+                &banco,
+                &origem,
+                "cena",
+                id,
+                &documentos_simulados::Tipo {
+                    id: "3".into(),
+                    nome: "Despacho".into(),
+                },
+            )
+            .unwrap();
         }
         let doc = documentos_simulados::criar(&banco, &origem, "cena", "10", "3", "X").unwrap();
         let id = doc.id.to_string();
         assert!(mover(&banco, &origem, "cena", &id, "10", "20", "errado", "motivo").is_err());
         assert!(saidas(&banco, &origem, "cena", "10").unwrap().is_empty());
-        let rel = mover(&banco, &origem, "cena", &id, "10", "20", "00001.000002/2026-02", "motivo").unwrap();
-        assert!(documentos_simulados::documentos(&banco, &origem, "cena", "10").unwrap().is_empty());
-        assert_eq!(documentos_simulados::documentos(&banco, &origem, "cena", "20").unwrap(), vec![doc]);
+        let rel = mover(
+            &banco,
+            &origem,
+            "cena",
+            &id,
+            "10",
+            "20",
+            "00001.000002/2026-02",
+            "motivo",
+        )
+        .unwrap();
+        assert!(
+            documentos_simulados::documentos(&banco, &origem, "cena", "10")
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            documentos_simulados::documentos(&banco, &origem, "cena", "20").unwrap(),
+            vec![doc]
+        );
         let saida = saidas(&banco, &origem, "cena", "10").unwrap();
         assert_eq!(saida.len(), 1);
         assert_eq!(saida[0].relacao, rel);
         assert_eq!(saida[0].documento, id);
         assert_eq!(saida[0].destino, "20");
-        assert!(mover(&banco, &origem, "cena", &id, "10", "20", "00001.000002/2026-02", "repetido").is_err());
+        assert!(
+            mover(
+                &banco,
+                &origem,
+                "cena",
+                &id,
+                "10",
+                "20",
+                "00001.000002/2026-02",
+                "repetido"
+            )
+            .is_err()
+        );
         assert!(saidas(&banco, &origem, "outra", "10").unwrap().is_empty());
     }
 }

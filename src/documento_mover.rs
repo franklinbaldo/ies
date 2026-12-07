@@ -356,6 +356,10 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
 }
 
 #[cfg(test)]
+#[path = "documento_mover/acervo.rs"]
+mod acervo;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

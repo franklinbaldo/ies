@@ -16,4 +16,4 @@ CREATE TABLE sim_documento_movido (
     FOREIGN KEY(origem, cenario, id_destino)
         REFERENCES sim_processo(origem, cenario, id_procedimento)
 ) STRICT;
-PRAGMA user_version = 72;
+PRAGMA user_version = 73;

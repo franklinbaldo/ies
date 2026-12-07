@@ -334,7 +334,12 @@ pub(crate) fn nos_com_proximo_indice(
             &id,
             &documento.numero,
             &documento.tipo,
-            (true, lista, &editor, &crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?),
+            (
+                true,
+                lista,
+                &editor,
+                &crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?,
+            ),
             (&situacao, &ciencia),
         ));
         indice += 1;
@@ -356,7 +361,12 @@ pub(crate) fn nos_com_proximo_indice(
             &id,
             &documento.numero_sei,
             &documento.tipo,
-            (false, lista, "", &crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?),
+            (
+                false,
+                lista,
+                "",
+                &crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?,
+            ),
             (&situacao, &ciencia),
         ));
         indice += 1;

@@ -87,7 +87,13 @@ pub(crate) fn no(indice: usize, pai: &str, m: &documento_movimento::Movido) -> S
     let numero = &m.numero;
     let destino = &m.destino;
     let nup = crate::escapar(&m.nup_destino).replace('\'', "&#39;");
-    let tipo = m.tipo.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('\r', "\\r").replace('<', "\\u003c");
+    let tipo = m
+        .tipo
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+        .replace('<', "\\u003c");
     let hash = crate::protocolo_sintetico::INFRA_HASH;
     format!(
         r#"Nos[{indice}] = new infraArvoreNo("DOCUMENTO_MOVIDO","{doc}-{rel}","{pai}","controlador.php?acao=arvore_visualizar&id_procedimento={pai}&infra_hash={hash}","ifrConteudoVisualizacao","{tipo} ({numero})","Documento movido","svg/documento_movido.svg","svg/documento_movido.svg","svg/documento_movido.svg",true,true,null,null,"noVisitado","{numero}");
