@@ -99,7 +99,7 @@ pub(super) fn alterar_cadastro(
     if flag == "1" || id_tipo != criado.id_tipo {
         if instalacao.url_base() != "https://sei.test/sei"
             || id_tipo == criado.id_tipo
-            || mudou_especificacao
+            || (flag == "1" && mudou_especificacao)
             || mudou_observacao
             || assuntos_pedidos != assuntos
             || interessados_pedidos != interessados
@@ -112,7 +112,7 @@ pub(super) fn alterar_cadastro(
         {
             return Resposta::nova(Estado::RequisicaoInvalida);
         }
-        return alterar_tipo(banco, instalacao, cenario, criado, id_tipo, flag);
+        return alterar_tipo(banco, instalacao, cenario, criado, (id_tipo, flag, especificacao));
     }
     if alvo
         != (
@@ -281,14 +281,13 @@ fn retirar_interessado(
     }
 }
 
-/// Recarga sintética sem mutação; salvar altera exclusivamente o tipo.
+/// Recarga sintética sem mutação; salvar altera tipo e especificação juntos.
 fn alterar_tipo(
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
     criado: &Criado,
-    id_tipo: &str,
-    flag: &str,
+    (id_tipo, flag, especificacao): (&str, &str, &str),
 ) -> Resposta {
     use iesei::criacao_processo;
     let tipo = match criacao_processo::consultar(banco, instalacao, cenario, id_tipo) {
@@ -307,8 +306,10 @@ fn alterar_tipo(
         return super::propriedades_html(&recarregado, &tipos);
     }
     match banco.execute(
-        "UPDATE processo_criado SET id_tipo=?1
+        "UPDATE processo_criado SET id_tipo=?1, especificacao=?6
          WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4 AND id_tipo=?5
+           AND especificacao=?7 AND observacoes=?8 AND nivel=?9
+           AND hipotese_id IS ?10 AND hipotese_nome IS ?11
            AND EXISTS (SELECT 1 FROM tipo_processo_simulado
                        WHERE origem=?2 AND cenario=?3 AND id_tipo=?1)",
         rusqlite::params![
@@ -316,7 +317,13 @@ fn alterar_tipo(
             instalacao.url_base(),
             cenario,
             criado.id_procedimento,
-            criado.id_tipo
+            criado.id_tipo,
+            especificacao,
+            criado.especificacao,
+            criado.observacoes,
+            criado.nivel,
+            criado.hipotese_id,
+            criado.hipotese_nome
         ],
     ) {
         Ok(1) => Resposta::redirecionar(format!(
