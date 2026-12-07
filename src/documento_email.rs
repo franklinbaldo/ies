@@ -62,7 +62,8 @@ pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
             if *confirmar {
                 crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
             }
-            let instalacao = Instalacao::interpretar(sessao.origem)?;
+            let instalacao =
+                Instalacao::interpretar(sessao.origem).context("Instalação inválida")?;
             let mut envio = EnvioHttps;
             let mut rede = Contador::novo(&mut envio);
             let aberto = abrir_documento_na_arvore(

@@ -4,17 +4,16 @@ title: Enviar documento por correio eletrônico
 operation: documento.enviar_email
 command: ies documento enviar-email NUMERO --processo NUP --de ENDERECO --para ENDERECO --assunto TEXTO --mensagem TEXTO [--confirmar]
 effect: write
-implementation: stub
+implementation: partial
 ---
 
 # Enviar documento por correio eletrônico
 
-Sintaxe proposta para o primeiro cenário. O replay verifica a oferta, o
-formulário, o aceite do SEI e o novo andamento no histórico.
+Substitua os valores pelos dados do documento e por um remetente publicado no formulário.
 
-A prévia deve conferir o processo e o documento na árvore, o remetente
+A prévia confere o processo e o documento na árvore, o remetente
 publicado no formulário e os campos de destinatário, assunto e mensagem.
-A confirmação deve enviar o documento selecionado uma vez e reler o
+Em uma instalação de treinamento, `--confirmar` envia o documento selecionado uma vez e relê o
 histórico do mesmo processo. Se o resultado ficar incerto, consulte o
 histórico antes de decidir sobre um novo envio.
 
@@ -29,3 +28,8 @@ de erro.
 A captura conserva a resposta e omite o corpo do POST. O andamento
 registra o aceite no histórico do SEI. A entrega ao destinatário
 depende da caixa postal, conforme o aviso da própria aplicação.
+
+Use `--json` para obter o número e os IDs conferidos, o estado, a
+correspondência quando confirmada e a contagem de requisições. A bancada
+grava somente o andamento sintético no SQLite e aceita destinatário
+em `example.test`.
