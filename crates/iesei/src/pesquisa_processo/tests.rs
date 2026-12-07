@@ -264,3 +264,67 @@ fn texto_processual_distingue_chave_exata_e_campos() {
         );
     }
 }
+
+#[test]
+fn orgaos_isolam_zero_e_paginas_sem_normalizar_ids() {
+    let mut banco = Connection::open_in_memory().unwrap();
+    crate::banco_cassettes::iniciar(&banco).unwrap();
+    let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    let catalogo = ["0", "01", "1"]
+        .into_iter()
+        .map(|id| Orgao {
+            id: id.into(),
+            nome: id.into(),
+            selecionado: id == "0",
+        })
+        .collect::<Vec<_>>();
+    registrar_orgaos(&mut banco, &origem, "c", &unidade, &catalogo).unwrap();
+    let base = Criterios {
+        tipo_id: "",
+        de: "",
+        ate: "",
+        id_contato: "",
+        papel: "",
+        descricao: "",
+        observacao: "",
+    };
+    let selecionado = CriteriosComOrgaos {
+        base,
+        orgaos: &["01", "1"],
+    };
+    let invertido = CriteriosComOrgaos {
+        base,
+        orgaos: &["1", "01"],
+    };
+    let outro = CriteriosComOrgaos {
+        base,
+        orgaos: &["1"],
+    };
+    registrar_sem_resultado_com_orgaos(&banco, &origem, "c", &unidade, selecionado).unwrap();
+    assert_eq!(
+        coorte_com_orgaos(&banco, &origem, "c", &unidade, invertido).unwrap(),
+        Coorte::Vazia
+    );
+    assert_eq!(
+        coorte_com_orgaos(&banco, &origem, "c", &unidade, outro).unwrap(),
+        Coorte::Desconhecida
+    );
+    let pagina = Pagina {
+        numero: 2,
+        inicio: 3,
+        fim: 4,
+        total: 4,
+        ids: vec![],
+    };
+    registrar_pagina_com_orgaos(&mut banco, &origem, "c", &unidade, outro, &pagina).unwrap();
+    assert_eq!(
+        consultar_pagina_com_orgaos(&banco, &origem, "c", &unidade, outro, 2).unwrap(),
+        Some(pagina)
+    );
+    assert!(
+        consultar_pagina_com_orgaos(&banco, &origem, "c", &unidade, selecionado, 2)
+            .unwrap()
+            .is_none()
+    );
+}
