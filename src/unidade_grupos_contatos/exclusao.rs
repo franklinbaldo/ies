@@ -1,5 +1,5 @@
 //! Exclusão singular com confirmação no catálogo publicado pela unidade.
-use super::{ACAO, FORM, Grupo, TITULO, unico, web};
+use super::{ACAO, FORM, Grupo, TITULO, linha_por_id, unico, web};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
@@ -68,12 +68,7 @@ pub(super) fn preparar(
 ) -> anyhow::Result<SubmissaoDerivada> {
     let dom = arvore(tela.html);
     let form = localizar_formulario(&dom, FORM)?;
-    let linha = unico(form.elementos("tr").filter(|linha| {
-        linha
-            .elementos("input")
-            .any(|e| e.atributo("type") == Some("checkbox") && e.atributo("value") == Some(id))
-    }))
-    .context("LinhaDoGrupoDeContatosAusenteOuAmbigua")?;
+    let linha = linha_por_id(form, id).context("LinhaDoGrupoDeContatosAusenteOuAmbigua")?;
     let oferta = unico(linha.elementos("a").filter(|link| {
         link.atributo("onclick")
             .is_some_and(|js| js.contains("acaoExcluir"))

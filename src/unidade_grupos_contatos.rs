@@ -10,6 +10,8 @@ use std::collections::HashSet;
 
 #[cfg(test)]
 mod acervo;
+#[cfg(test)]
+mod alteracao;
 mod consulta;
 mod criacao;
 mod exclusao;
@@ -59,6 +61,14 @@ enum ErroLista {
 fn unico<'a>(mut itens: impl Iterator<Item = Elemento<'a>>) -> Option<Elemento<'a>> {
     let primeiro = itens.next()?;
     itens.next().is_none().then_some(primeiro)
+}
+
+fn linha_por_id<'d>(form: Elemento<'d>, id: &str) -> Option<Elemento<'d>> {
+    unico(form.elementos("tr").filter(|linha| {
+        linha
+            .elementos("input")
+            .any(|e| e.atributo("type") == Some("checkbox") && e.atributo("value") == Some(id))
+    }))
 }
 
 fn ler(

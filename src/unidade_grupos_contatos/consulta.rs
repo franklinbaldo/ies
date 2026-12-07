@@ -117,10 +117,20 @@ pub(super) fn ler_detalhes(
         "Nome do grupo diferente do publicado na lista"
     );
     let descricao = limpo(&campo(form, "textarea", "txaDescricao")?.texto());
+    let contatos = ler_contatos(form)?;
+    Ok(Detalhes {
+        id: grupo.id.clone(),
+        nome,
+        descricao,
+        contatos,
+    })
+}
+
+pub(super) fn ler_contatos(form: Elemento<'_>) -> anyhow::Result<Vec<Contato>> {
     let lista = campo(form, "select", "selContatos")?;
     ensure!(lista.presente("multiple"), "Campo de contatos inesperado");
     let mut ids = HashSet::new();
-    let contatos = lista
+    lista
         .elementos("option")
         .map(|opcao| {
             let id = opcao
@@ -137,13 +147,7 @@ pub(super) fn ler_detalhes(
                 nome,
             })
         })
-        .collect::<anyhow::Result<Vec<_>>>()?;
-    Ok(Detalhes {
-        id: grupo.id.clone(),
-        nome,
-        descricao,
-        contatos,
-    })
+        .collect()
 }
 
 pub(super) fn obter_com(
