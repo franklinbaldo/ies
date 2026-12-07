@@ -105,7 +105,9 @@ pub(super) fn responder(
     match iesei::processo_acessos_externos::cancelar(
         banco, instalacao, cenario, processo, &unidade, acesso,
     ) {
-        Ok(true) => Resposta::html("<html><body><script>window.close();</script></body></html>"),
+        Ok(true) => {
+            Resposta::html("<html><body><script>window.close();</script></body></html>".to_owned())
+        }
         Ok(false) => Resposta::nova(Estado::NaoEncontrado),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
