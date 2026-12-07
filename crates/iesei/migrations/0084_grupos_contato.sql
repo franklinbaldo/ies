@@ -2,6 +2,7 @@ CREATE TABLE sim_grupo_contato_catalogo (
     origem TEXT NOT NULL,
     cenario TEXT NOT NULL,
     unidade TEXT NOT NULL,
+    ultimo_id INTEGER NOT NULL CHECK (ultimo_id >= 0),
     PRIMARY KEY (origem, cenario, unidade)
 ) STRICT;
 
