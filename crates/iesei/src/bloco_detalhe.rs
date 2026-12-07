@@ -5,7 +5,9 @@ use crate::instalacao::Instalacao;
 use rusqlite::{Connection, OptionalExtension, params};
 
 mod anotar;
+mod retirar;
 pub use anotar::{anotar_documento, anotar_documento_na_transacao};
+pub use retirar::{retirar_documento, retirar_documento_na_transacao};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Item {
