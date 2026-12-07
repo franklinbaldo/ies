@@ -180,7 +180,7 @@ fn preparar_banco(duplicar_tipo: bool) -> (Connection, Instalacao) {
     ] {
         banco
             .execute(
-                "INSERT INTO sim_texto_padrao VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT INTO sim_texto_padrao (origem, cenario, unidade, id_texto, nome) VALUES (?1, ?2, ?3, ?4, ?5)",
                 rusqlite::params![origem.url_base(), CENARIO, unidade, id, nome],
             )
             .unwrap();

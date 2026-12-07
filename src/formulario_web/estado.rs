@@ -29,6 +29,8 @@ pub(crate) enum EstadoDoProcesso {
     AssinaturaDoDocumento,
     /// Inclusão de documento em bloco de assinatura, provada por releitura do detalhe.
     DocumentoIncluidoNoBloco,
+    /// Texto de anotação de um documento em bloco de assinatura.
+    AnotacaoDeDocumentoNoBloco,
     /// Associação processual ao bloco interno ou de reunião.
     ProcessoIncluidoNoBloco,
     /// Inclusão de documento interno, provada por releitura da árvore.

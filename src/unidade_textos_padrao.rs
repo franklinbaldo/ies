@@ -14,7 +14,9 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::io::Read;
 
+mod criacao;
 mod detalhe;
+pub(crate) use criacao::{CriarArgs, executar as criar};
 pub(crate) use detalhe::executar as obter;
 
 const ACAO: AcaoDoSei = AcaoDoSei::TextoPadraoInternoListar;
@@ -180,6 +182,8 @@ struct Catalogo {
     instalacao: Instalacao,
     unidade_id: String,
     lista: Lista,
+    url: String,
+    html: HtmlServido,
 }
 
 fn catalogo_via<R: Read>(
@@ -211,6 +215,8 @@ fn catalogo_via<R: Read>(
         instalacao: controle.instalacao,
         unidade_id: unidade_id.to_owned(),
         lista,
+        url,
+        html,
     })
 }
 
