@@ -168,6 +168,7 @@ pub struct LinhaPaginada {
     pub id_documento: String,
     pub rotulo: String,
     pub unidade: Option<String>,
+    /// Valor do metadado de data. A coorte de geração imprime o rótulo "Data:".
     pub inclusao: Option<String>,
     pub id_anexo: Option<String>,
 }

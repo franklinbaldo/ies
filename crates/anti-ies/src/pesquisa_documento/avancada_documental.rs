@@ -160,20 +160,22 @@ fn pesquisar(
             .map_err(|_| Estado::DadosInsuficientes)
     };
     let conteudo = if let Some(pagina) = consulta(deslocamento)? {
-        let primeira = if deslocamento == 0 {
-            &pagina
+        let tamanho = if deslocamento == 0 {
+            pagina.fim
         } else {
-            &consulta(0)?.ok_or(Estado::DadosInsuficientes)?
+            let primeira = consulta(0)?.ok_or(Estado::DadosInsuficientes)?;
+            if primeira.pagina != 1 || primeira.total_declarado != pagina.total_declarado {
+                return Err(Estado::DadosInsuficientes);
+            }
+            primeira.fim
         };
-        if primeira.pagina != 1 || primeira.total_declarado != pagina.total_declarado {
-            return Err(Estado::DadosInsuficientes);
-        }
         paginas::renderizar(
             banco,
             escopo.instalacao,
             escopo.cenario,
             &pagina,
-            primeira.fim,
+            tamanho,
+            paginas::MetatagDaData::Data,
         )?
     } else if deslocamento == 0
         && restringe

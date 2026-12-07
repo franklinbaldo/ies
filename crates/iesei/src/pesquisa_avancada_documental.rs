@@ -140,7 +140,7 @@ pub fn guardar_pagina(
     for (posicao, linha) in pagina.linhas.iter().enumerate() {
         tx.execute(
             "INSERT INTO pesquisa_avancada_documental_linha
-               (chave, posicao, id_documento, rotulo, unidade_linha, inclusao, id_anexo)
+               (chave, posicao, id_documento, rotulo, unidade_linha, data_documento, id_anexo)
              SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
           WHERE NOT EXISTS (
               SELECT 1 FROM pesquisa_avancada_documental_pagina
@@ -209,7 +209,7 @@ pub fn consultar_pagina(
         return Err(ErroPesquisaDocumento::CoorteContraditoria);
     }
     let mut consulta = banco.prepare(
-        "SELECT id_documento, rotulo, unidade_linha, inclusao, id_anexo
+        "SELECT id_documento, rotulo, unidade_linha, data_documento, id_anexo
            FROM pesquisa_avancada_documental_linha WHERE chave=?1 ORDER BY posicao",
     )?;
     let linhas = consulta

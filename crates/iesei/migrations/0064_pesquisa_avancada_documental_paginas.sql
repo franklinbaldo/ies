@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS pesquisa_avancada_documental_linha (
     id_documento TEXT NOT NULL,
     rotulo TEXT NOT NULL,
     unidade_linha TEXT,
-    inclusao TEXT,
+    data_documento TEXT,
     id_anexo TEXT,
     PRIMARY KEY (chave, posicao),
     UNIQUE (chave, id_documento)

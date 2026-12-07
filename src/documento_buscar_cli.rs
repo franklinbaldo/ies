@@ -83,12 +83,12 @@ pub(crate) fn json_da_busca(termo: &str, busca: &BuscaRealizada<RespostaDeDocume
                         DataObservada::Data(valor) => ("data", valor),
                     };
                     let mut documento = json!({
-                    "numero_sei": d.numero_sei,
-                    "rotulo": d.rotulo,
-                    "processo": d.processo.as_str(),
-                    "unidade": d.unidade,
-                    "anexo": d.anexo,
-                                    });
+                        "numero_sei": d.numero_sei,
+                        "rotulo": d.rotulo,
+                        "processo": d.processo.as_str(),
+                        "unidade": d.unidade,
+                        "anexo": d.anexo,
+                    });
                     documento[campo] = json!(data);
                     documento
                 })
