@@ -151,9 +151,8 @@ fn servir(
     escuta: &TcpListener,
     parar: &AtomicBool,
     tls: &TlsAcceptor,
-    passos: Vec<Passo>,
+    mut responder: impl FnMut(&[u8], &str, &str, usize) -> Vec<u8>,
 ) -> usize {
-    let mut passos = passos.into_iter();
     let mut total = 0;
     loop {
         let mut tcp = match escuta.accept() {
@@ -178,29 +177,12 @@ fn servir(
             .unwrap();
         let mut canal = tls.accept(tcp).unwrap();
         let (bytes, metodo, acao) = bancada::pedido(&mut canal);
-        let (m, a, corpo, html) = passos.next().expect("requisição além do roteiro");
-        assert_eq!((metodo.as_str(), acao.as_str()), (m, a));
-        let pedido = std::str::from_utf8(&bytes).unwrap();
-        let (cabecalho, recebido) = pedido.split_once("\r\n\r\n").unwrap();
-        assert_eq!(recebido, corpo);
-        if total == 3 {
-            assert!(
-                cabecalho
-                    .lines()
-                    .next()
-                    .unwrap()
-                    .contains("tabela_estatisticas=4")
-            );
-        }
-        write!(
-            canal,
-            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}",
-            html.len()
-        ).unwrap();
+        canal
+            .write_all(&responder(&bytes, &metodo, &acao, total))
+            .unwrap();
         canal.flush().unwrap();
         total += 1;
     }
-    assert!(passos.next().is_none(), "roteiro não consumido");
     total
 }
 
@@ -212,6 +194,42 @@ fn executar_com_destino(
     caso: Caso,
     json: bool,
     destino: Option<&std::path::Path>,
+) -> (Output, usize) {
+    let mut argumentos = vec!["unidade", "acervo", "--em", "2024-02-29"];
+    if json {
+        argumentos.insert(0, "--json");
+    }
+    executar_com_tls(&argumentos, destino, move |escuta, parar, tls| {
+        let mut passos = roteiro(caso).into_iter();
+        let total = servir(escuta, parar, tls, |bytes, metodo, acao, total| {
+            let (m, a, corpo, html) = passos.next().expect("requisição além do roteiro");
+            assert_eq!((metodo.as_str(), acao.as_str()), (m, a));
+            let pedido = std::str::from_utf8(bytes).unwrap();
+            let (cabecalho, recebido) = pedido.split_once("\r\n\r\n").unwrap();
+            assert_eq!(recebido, corpo);
+            if total == 3 {
+                assert!(
+                    cabecalho
+                        .lines()
+                        .next()
+                        .unwrap()
+                        .contains("tabela_estatisticas=4")
+                );
+            }
+            format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}",
+            html.len()
+        ).into_bytes()
+        });
+        assert!(passos.next().is_none(), "roteiro não consumido");
+        total
+    })
+}
+
+fn executar_com_tls(
+    argumentos: &[&str],
+    destino: Option<&std::path::Path>,
+    servir_tls: impl FnOnce(&TcpListener, &AtomicBool, &TlsAcceptor) -> usize + Send + 'static,
 ) -> (Output, usize) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
@@ -230,18 +248,10 @@ fn executar_com_destino(
     let parar = Arc::new(AtomicBool::new(false));
     let sinal = Arc::clone(&parar);
     let servidor = thread::spawn(move || {
-        servir(
-            &escuta,
-            &sinal,
-            &TlsAcceptor::new(identidade_tls).unwrap(),
-            roteiro(caso),
-        )
+        servir_tls(&escuta, &sinal, &TlsAcceptor::new(identidade_tls).unwrap())
     });
     let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
-    if json {
-        comando.arg("--json");
-    }
-    comando.args(["unidade", "acervo", "--em", "2024-02-29"]);
+    comando.args(argumentos);
     if let Some(caminho) = destino {
         comando.arg("--saida").arg(caminho);
     }
@@ -472,3 +482,6 @@ fn acervo_exportacao_nao_cria_diretorio() {
     assert_eq!(std::fs::read(&existente).unwrap(), b"SENTINELA");
     assert_eq!(std::fs::read_dir(&pasta.0).unwrap().count(), 1);
 }
+
+#[path = "unidade_acervo_https/estatisticas.rs"]
+mod estatisticas;

@@ -5,15 +5,9 @@ use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::unidade_retornos::DataCivil;
 use crate::visao_do_controle::{EnvioContado, EnvioHttps};
 use anyhow::{Context, ensure};
-use iesei::estatisticas_unidade::Resumo;
-
-const GERADOS: &str = "Processos gerados no período";
-const TRAMITADOS: &str = "Processos com tramitação no período";
-const FECHADOS: &str = "Processos com andamento fechado na unidade ao final do período";
-const ABERTOS: &str = "Processos com andamento aberto na unidade ao final do período";
-const TEMPO: &str = "Tempos médios de tramitação no período";
-const DOCUMENTOS: &str = "Documentos gerados no período";
-const EXTERNOS: &str = "Documentos externos no período";
+use iesei::estatisticas_unidade::{
+    ABERTOS, DOCUMENTOS, EXTERNOS, FECHADOS, GERADOS, Resumo, TEMPO, TRAMITADOS,
+};
 
 fn texto(no: Elemento<'_>) -> String {
     no.texto().split_whitespace().collect::<Vec<_>>().join(" ")
@@ -119,7 +113,15 @@ pub(crate) fn consultar(
                 "unidade": unidade,
                 "de": de.to_string(),
                 "ate": ate.to_string(),
-                "totais": resumo,
+                "totais": {
+                    "processos_gerados": resumo.processos_gerados,
+                    "processos_com_tramitacao": resumo.processos_com_tramitacao,
+                    "andamentos_fechados": resumo.andamentos_fechados,
+                    "andamentos_abertos": resumo.andamentos_abertos,
+                    "tempo_medio_de_tramitacao": resumo.tempo_medio_de_tramitacao,
+                    "documentos_gerados": resumo.documentos_gerados,
+                    "documentos_externos": resumo.documentos_externos,
+                },
                 "requisicoes": envio.pedidos.total(),
             })
         );
