@@ -42,6 +42,7 @@ macro_rules! acoes_do_sei {
 acoes_do_sei! {
     /// Uma ação do `controlador.php`, com o valor exato de `acao=`.
     AcaoDoSei {
+        AcessoExternoCancelar => "acesso_externo_cancelar",
         AcessoExternoGerenciar => "acesso_externo_gerenciar",
         AcompanhamentoCadastrar => "acompanhamento_cadastrar",
         AcompanhamentoExcluir => "acompanhamento_excluir",
@@ -97,6 +98,7 @@ acoes_do_sei! {
         GrupoUnidadeConsultar => "grupo_unidade_consultar",
         GrupoUnidadeExcluir => "grupo_unidade_excluir",
         GrupoUnidadeListar => "grupo_unidade_listar",
+        GrupoAcompanhamentoCadastrar => "grupo_acompanhamento_cadastrar",
         GrupoAcompanhamentoListar => "grupo_acompanhamento_listar",
         GrupoBlocoCadastrar => "grupo_bloco_cadastrar",
         GrupoBlocoListar => "grupo_bloco_listar",

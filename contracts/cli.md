@@ -57,6 +57,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies processo comentarios NUP` e `ies processo comentar NUP --texto T [--confirmar]` (contrato [comentários](cli/processo-comentarios.md); núcleo offline na PR Draft #268, CLI Web ainda pendente)
 - `ies processo pontos-de-controle NUP` ([consulta de pontos de controle](cli/processo-pontos-de-controle.md))
 - `ies processo acessos-externos NUP` ([consulta de acesso externo](cli/processo-acessos-externos.md))
+- `ies processo cancelar-acesso-externo` ([cancelamento](cli/processo-cancelar-acesso-externo.md))
 - `ies bloco listar [--tipo assinatura|interno|reuniao]` e `ies bloco N`
   (leitura Web por menu observado; contratos
   [listar](cli/bloco-listar.md) e [obter](cli/bloco-obter.md); #256).
@@ -125,6 +126,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [`ies unidade listar-prazos`](cli/unidade-listar-prazos.md)
   (lê a página publicada de controles de prazo)
 - [`ies unidade listar-acompanhamentos`](cli/unidade-listar-acompanhamentos.md)
+- [`ies grupo-acompanhamento criar`](cli/grupo-acompanhamento-criar.md)
 - [`ies unidade listar-grupos-acompanhamento`](cli/unidade-listar-grupos-acompanhamento.md)
 - [`ies unidade listar-grupos-bloco`](cli/unidade-listar-grupos-bloco.md)
   (lista a página de grupos publicada pela tela de blocos de assinatura)

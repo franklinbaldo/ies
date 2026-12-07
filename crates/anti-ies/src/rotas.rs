@@ -136,9 +136,11 @@ pub(crate) fn responder(
         ) if eh_controlador_sei(alvo) => {
             crate::processo_acompanhar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        Some("acompanhamento_listar" | "grupo_acompanhamento_listar")
-            if eh_controlador_sei(alvo) =>
-        {
+        Some(
+            "acompanhamento_listar"
+            | "grupo_acompanhamento_listar"
+            | "grupo_acompanhamento_cadastrar",
+        ) if eh_controlador_sei(alvo) => {
             crate::grupos_acompanhamento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some(crate::grupos_bloco::LISTA | crate::grupos_bloco::CADASTRO)
@@ -149,11 +151,12 @@ pub(crate) fn responder(
         Some("comentario_listar" | "comentario_cadastrar") if eh_controlador_sei(alvo) => {
             crate::processo_comentarios::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        Some(crate::processo_acessos_externos::ACAO) if eh_controlador_sei(alvo) => {
-            crate::processo_acessos_externos::responder(
-                metodo, alvo, corpo, banco, instalacao, cenario,
-            )
-        }
+        Some(
+            crate::processo_acessos_externos::ACAO
+            | crate::processo_acessos_externos::ACAO_CANCELAR,
+        ) if eh_controlador_sei(alvo) => crate::processo_acessos_externos::responder(
+            metodo, alvo, corpo, banco, instalacao, cenario,
+        ),
         Some(crate::processo_pontos_controle::ACAO) if eh_controlador_sei(alvo) => {
             crate::processo_pontos_controle::responder(
                 metodo, alvo, corpo, banco, instalacao, cenario,

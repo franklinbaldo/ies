@@ -327,3 +327,31 @@ pub fn listar_unidade(
         })?
         .collect::<rusqlite::Result<_>>()?)
 }
+
+/// Cria um grupo da unidade por uma única instrução SQLite.
+///
+/// # Errors
+/// Propaga a falha de alocação ou de escrita do SQLite.
+/// Devolve `None` se o nome já existir na unidade.
+pub fn criar_grupo(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+    nome: &str,
+) -> Result<Option<String>, ErroAcompanhamentos> {
+    use rusqlite::OptionalExtension as _;
+    Ok(banco
+        .query_row(
+            "INSERT INTO processo_acompanhamento_grupo
+         (origem, cenario, unidade, id_grupo, nome)
+         SELECT ?1, ?2, ?3, CAST(COALESCE(MAX(CAST(id_grupo AS INTEGER)), 0) + 1 AS TEXT), ?4
+         FROM processo_acompanhamento_grupo
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3
+         ON CONFLICT(origem, cenario, unidade, nome) DO NOTHING
+         RETURNING id_grupo",
+            params![origem.url_base(), cenario, unidade, nome],
+            |linha| linha.get(0),
+        )
+        .optional()?)
+}
