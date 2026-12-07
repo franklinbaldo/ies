@@ -278,10 +278,22 @@ fn conferir_post(
         panic!("duas publicações do retorno no JavaScript original");
     };
     assert!(volta == repetida);
-    let alvo = contexto.abrir_relativo(volta, LISTA_DOCUMENTOS, ANOTAR);
+    let (href, ancora) = volta
+        .split_once('#')
+        .expect("retorno aponta para a âncora da linha");
+    assert!(ancora == format!("ID-{}-{}", contexto.documento, contexto.bloco));
+    let alvo = contexto.abrir_relativo(href, LISTA_DOCUMENTOS, ANOTAR);
     assert!(
         alvo != url(releitura),
         "releitura gravada vem da lista independente"
+    );
+    let html = html(releitura);
+    let dom = arvore(&html);
+    let tabela = unico(dom.com_id("tblProtocolosBlocos"));
+    unico(
+        tabela
+            .elementos("a")
+            .filter(|e| e.atributo("name") == Some(ancora)),
     );
     anotacao
 }
