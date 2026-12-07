@@ -168,7 +168,11 @@ fn cria_exclui_e_recria_sem_reutilizar_identidade_nem_link_local() {
                 let novo_nup = novo["nup"].as_str().unwrap();
                 assert_ne!(nup, novo_nup);
                 // O HOME e o índice da CLI são os mesmos durante toda a jornada.
-                assert!(!leitura(nup).status.success());
+                let antiga = leitura(nup);
+                assert_eq!(antiga.status.code(), Some(1));
+                assert!(antiga.stdout.is_empty());
+                let erro = String::from_utf8_lossy(&antiga.stderr);
+                assert!(erro.contains("PesquisaRapidaSemUrlDeTrabalho"), "{erro}");
                 let atual = json(&leitura(novo_nup));
                 assert_eq!(atual["numero"], novo_nup);
                 assert_eq!(
