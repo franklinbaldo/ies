@@ -123,6 +123,7 @@ acoes_do_sei! {
         ProcedimentoReabrir => "procedimento_reabrir",
         ProcedimentoRelacionar => "procedimento_relacionar",
         ProcedimentoRemoverSobrestamento => "procedimento_remover_sobrestamento",
+        ProcedimentoSobrestadoListar => "procedimento_sobrestado_listar",
         ProcedimentoSobrestar => "procedimento_sobrestar",
         ProcedimentoTrabalhar => "procedimento_trabalhar",
         ProcedimentoVisualizar => "procedimento_visualizar",

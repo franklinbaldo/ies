@@ -81,6 +81,8 @@ fn falha_sem_sessao(args: &[&str]) {
 #[test]
 fn listas_sem_sessao_falham_antes_de_qualquer_requisicao() {
     for args in [
+        &["unidade", "sobrestados", "--json"][..],
+        &["unidade", "listar-sobrestados", "--json"][..],
         &["unidade", "recebidos", "--json"][..],
         &["unidade", "gerados", "--json"][..],
         &["unidade", "recebidos", "--pagina", "2", "--json"][..],
