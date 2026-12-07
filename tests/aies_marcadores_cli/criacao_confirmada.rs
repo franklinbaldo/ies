@@ -520,3 +520,6 @@ mod estado_confirmado;
 
 #[path = "excluir_confirmado.rs"]
 mod excluir_confirmado;
+
+#[path = "catalogo_troca_sn.rs"]
+mod catalogo_troca_sn;

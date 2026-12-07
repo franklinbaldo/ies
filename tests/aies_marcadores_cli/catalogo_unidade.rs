@@ -370,8 +370,8 @@ fn catalogo_sn_le_vista_atual_sem_alterar_sessao() {
     for (filtro, inativos, acao, erro) in [
         ("S", false, "Desativar Marcador", None),
         ("N", true, "Reativar Marcador", None),
-        ("N", false, "Reativar Marcador", Some("FiltroPersistente")),
-        ("S", true, "Desativar Marcador", Some("FiltroPersistente")),
+        ("N", false, "Reativar Marcador", Some("TrocaDeVista")),
+        ("S", true, "Desativar Marcador", Some("TrocaDeVista")),
         (
             "S",
             false,
@@ -401,7 +401,14 @@ fn catalogo_sn_le_vista_atual_sem_alterar_sessao() {
             pedidos,
             ["GET procedimento_controlar", "GET marcador_listar"]
         );
-        if let Some(causa) = erro {
+        if erro == Some("TrocaDeVista") {
+            falha(&saida, "Troca");
+            let stderr = String::from_utf8_lossy(&saida.stderr);
+            assert!(
+                stderr.contains("Vista de marcadores nao oferecida"),
+                "{stderr}"
+            );
+        } else if let Some(causa) = erro {
             falha(&saida, "Catalogo");
             let stderr = String::from_utf8_lossy(&saida.stderr);
             assert_eq!(
