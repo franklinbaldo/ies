@@ -204,8 +204,8 @@ fn replay_formulario_troca_e_retorno_catalogo_sn() {
         conferir_unidade(&tela_post_n, &unidade);
         conferir_unidade(&tela_get_n, &unidade);
         if inativos == 0 {
-            let zero =
-                super::ler_para_listagem(&tela_post_n, Estado::Inativo).expect("zero no POST");
+            let zero = super::ler_para_listagem(&tela_post_n, Estado::Inativo)
+                .unwrap_or_else(|erro| panic!("{card}: zero no POST: {erro}"));
             assert_eq!(zero.total_declarado, 0);
             assert!(zero.itens.is_empty() && zero.faixa_observada.is_none());
             assert!(matches!(
