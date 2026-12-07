@@ -50,6 +50,7 @@ pub(super) enum EstadoExtra {
     PastaPendente,
     Movimento(bool),
     Email(bool),
+    InclusaoMultipla(bool),
 }
 
 fn semear_numero_repetido(banco: &mut Connection, origem: &Instalacao) {
@@ -176,7 +177,9 @@ fn semear_segundo_processo_se_necessario(
 ) {
     if !matches!(
         modo,
-        EstadoExtra::NumeroIgualEmOutroProcesso | EstadoExtra::Movimento(_)
+        EstadoExtra::NumeroIgualEmOutroProcesso
+            | EstadoExtra::Movimento(_)
+            | EstadoExtra::InclusaoMultipla(_)
     ) {
         return;
     }
@@ -263,13 +266,27 @@ pub(super) fn estado(com_segundo: bool, modo: EstadoExtra) -> (Connection, Insta
     let mut banco = Connection::open_in_memory().unwrap();
     banco_cassettes::iniciar(&banco).unwrap();
     let origem = Instalacao::interpretar(ORIGEM).unwrap();
+    let recebidos = if matches!(modo, EstadoExtra::InclusaoMultipla(_)) {
+        [("7", NUP_A), ("8", NUP_B)]
+            .into_iter()
+            .map(|(id, numero)| Linha {
+                id: id.into(),
+                numero: numero.into(),
+                visualizado: false,
+                sigiloso: false,
+            })
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
     banco_cassettes::guardar(
         &mut banco,
         CENARIO,
         &ControleResumido {
             instalacao: origem.clone(),
             unidade: UnidadeExibida::nova("TESTE").unwrap(),
-            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+            recebidos: TabelaObservada::<Linha>::nova(Some(recebidos.len()), None, recebidos)
+                .unwrap(),
             gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
         },
     )
@@ -309,6 +326,21 @@ pub(super) fn estado(com_segundo: bool, modo: EstadoExtra) -> (Connection, Insta
         | EstadoExtra::CanceladoAntesDaLista
         | EstadoExtra::NumeroIgualEmOutroProcesso => {}
         EstadoExtra::Movimento(_) => semear_movimento(&banco, &origem),
+        EstadoExtra::InclusaoMultipla(_) => {
+            for processo in ["7", "8"] {
+                iesei::documentos_simulados::registrar_tipo(
+                    &banco,
+                    &origem,
+                    CENARIO,
+                    processo,
+                    &iesei::documentos_simulados::Tipo {
+                        id: "291".into(),
+                        nome: "Despacho".into(),
+                    },
+                )
+                .unwrap();
+            }
+        }
         EstadoExtra::Email(_) => iesei::andamentos::guardar(
             &banco,
             &origem,

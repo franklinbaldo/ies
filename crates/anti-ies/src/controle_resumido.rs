@@ -11,6 +11,7 @@ fn tabela_html(
     tabela: &TabelaObservada<Linha>,
     observadas: &[Linha],
     criada: &impl Fn(&Linha) -> Option<bool>,
+    checkbox: Option<&str>,
     destino: &mut String,
 ) -> Option<()> {
     if !tabela.pagina_verificavel() {
@@ -27,7 +28,7 @@ fn tabela_html(
         "<table id='{id}' class='tabelaControle'><caption>{legenda}:</caption>"
     )
     .ok()?;
-    for linha in &tabela.linhas {
+    for (ordem, linha) in tabela.linhas.iter().enumerate() {
         let classe = match (linha.visualizado, linha.sigiloso) {
             (true, false) => "processoVisualizado",
             (false, false) => "processoNaoVisualizado",
@@ -35,7 +36,16 @@ fn tabela_html(
             (false, true) => "processoNaoVisualizadoSigiloso",
         };
         let id_linha = escapar(&linha.id);
-        write!(destino, "<tr id='P{id_linha}'><td><a class='{classe}'").ok()?;
+        write!(destino, "<tr id='P{id_linha}'>").ok()?;
+        if let Some(prefixo) = checkbox {
+            write!(
+                destino,
+                "<td><input type='checkbox' name='{prefixo}{}' value='{id_linha}'></td>",
+                ordem + 1
+            )
+            .ok()?;
+        }
+        write!(destino, "<td><a class='{classe}'").ok()?;
         // Só uma linha observada ou uma identidade efetivamente criada
         // no SQLite autoriza o href sintético.
         if observadas
@@ -83,11 +93,16 @@ pub(crate) fn controle_html(
         "<html><body>{formulario}{menu_pesquisa}<a id='lnkInfraUnidade'>{}</a><input id='hdnTipoVisualizacao' value='R'>",
         escapar(controle.unidade.as_str())
     );
+    let inclusao = crate::documento_incluir::oferece(controle, banco, instalacao, cenario);
+    if inclusao {
+        html.push_str(&crate::documento_incluir::abrir_caixa());
+    }
     tabela_html(
         "tblProcessosRecebidos",
         &controle.recebidos,
         &original.recebidos.linhas,
         &criada,
+        inclusao.then_some(crate::documento_incluir::RECEBIDOS.0),
         &mut html,
     )?;
     tabela_html(
@@ -95,8 +110,12 @@ pub(crate) fn controle_html(
         &controle.gerados,
         &original.gerados.linhas,
         &criada,
+        inclusao.then_some(crate::documento_incluir::GERADOS.0),
         &mut html,
     )?;
+    if inclusao {
+        html.push_str("</form>");
+    }
     html.push_str("</body></html>");
     Some(html)
 }
