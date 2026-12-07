@@ -159,6 +159,8 @@ fn formulario_de_pesquisa(
         <select id="selTipoProcedimentoPesquisa" name="selTipoProcedimentoPesquisa">{opcoes}</select>
         <input type="text" name="txtDataInicio" id="txtDataInicio" value="{de}"/>
         <input type="text" name="txtDataFim" id="txtDataFim" value="{ate}"/>
+        <select name="selData" id="selData"><option value="I" selected>Inclusão</option>
+        <option value="G">Geração</option></select>
         <div id="conteudo">{conteudo}</div>
         <input type="hidden" id="hdnInicio" name="hdnInicio" value="0"/>
         </form></body></html>"#,
@@ -390,7 +392,14 @@ pub fn responder_pesquisa(
                 &padrao,
             );
             avancada::publicar(html, banco, escopo, None)
-                .and_then(|html| avancada_documental::publicar(html, banco, escopo))
+                .and_then(|html| {
+                    let documental = iesei::pesquisa_avancada_documental::oferece(banco, escopo)?;
+                    if documental || iesei::pesquisa_avancada::oferece_restricao(banco, escopo)? {
+                        Ok(avancada::publicar_restricao(html, false))
+                    } else {
+                        Ok(html)
+                    }
+                })
                 .map_or_else(
                     |_| Resposta::nova(Estado::DadosInsuficientes),
                     Resposta::html,
