@@ -210,11 +210,19 @@ fn propriedades_html(criado: &Criado) -> Resposta {
         criado.hipotese_id.as_deref(),
         criado.hipotese_nome.as_deref(),
     ) {
-        (0, None, None) => (" checked", "", "<option value='null' selected>Selecione</option>".to_owned()),
+        (0, None, None) => (
+            " checked",
+            "",
+            "<option value='null' selected>Selecione</option>".to_owned(),
+        ),
         (1, Some(id), Some(nome)) => (
             "",
             " checked",
-            format!("<option value='null'>Selecione</option><option value='{}' selected>{}</option>", escapar(id), escapar(nome)),
+            format!(
+                "<option value='null'>Selecione</option><option value='{}' selected>{}</option>",
+                escapar(id),
+                escapar(nome)
+            ),
         ),
         _ => return Resposta::nova(Estado::DadosInsuficientes),
     };

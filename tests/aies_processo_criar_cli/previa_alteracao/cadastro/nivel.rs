@@ -1,4 +1,4 @@
-//! Prévia de acesso, sem alteração do banco descartável.
+//! Alteração de acesso na bancada descartável, sem replay original.
 use super::*;
 
 #[test]
@@ -72,40 +72,104 @@ fn banco_restrito() -> (Connection, Instalacao) {
     (banco, instalacao)
 }
 
-fn fotografar_nivel(banco: &Connection, instalacao: &Instalacao) -> (Cadastro, criacao_processo::Criado, criacao_processo::Criado) {
+type FotoNivel = (
+    Cadastro,
+    criacao_processo::Criado,
+    criacao_processo::Criado,
+);
+
+fn fotografar_nivel(banco: &Connection, instalacao: &Instalacao) -> FotoNivel {
     (
         fotografar(banco, instalacao),
-        criacao_processo::ler_criado(banco, instalacao, CENARIO, "91").unwrap().unwrap(),
-        criacao_processo::ler_criado(banco, instalacao, CENARIO, "92").unwrap().unwrap(),
+        criacao_processo::ler_criado(banco, instalacao, CENARIO, "91")
+            .unwrap()
+            .unwrap(),
+        criacao_processo::ler_criado(banco, instalacao, CENARIO, "92")
+            .unwrap()
+            .unwrap(),
     )
 }
 
 #[test]
 fn nivel_confirmacao_preserva_cadastro_e_releitura() {
     type Preparar = fn() -> (Connection, Instalacao);
-    let casos: [(_, _, _, Preparar, _, _); 4] = [
-        ("restrito", Some("031#Base A"), "publico", banco_com_cadastro, 1, true),
-        ("restrito", Some("31#Base B"), "restrito#031#Base A", banco_restrito, 1, true),
-        ("publico", None, "restrito#031#Base A", banco_restrito, 0, true),
-        ("restrito", Some("031#Base A"), "restrito#031#Base A", banco_restrito, 1, false),
+    type Caso = (
+        &'static str,
+        Option<&'static str>,
+        &'static str,
+        Preparar,
+        i64,
+        bool,
+    );
+    let casos: [Caso; 4] = [
+        (
+            "restrito",
+            Some("031#Base A"),
+            "publico",
+            banco_com_cadastro,
+            1,
+            true,
+        ),
+        (
+            "restrito",
+            Some("31#Base B"),
+            "restrito#031#Base A",
+            banco_restrito,
+            1,
+            true,
+        ),
+        (
+            "publico",
+            None,
+            "restrito#031#Base A",
+            banco_restrito,
+            0,
+            true,
+        ),
+        (
+            "restrito",
+            Some("031#Base A"),
+            "restrito#031#Base A",
+            banco_restrito,
+            1,
+            false,
+        ),
     ];
     for (nivel, hipotese, anterior, preparar, nivel_sql, mudou) in casos {
-        let mut args = vec!["--json", "processo", "alterar", NUP, "--nivel", nivel, "--confirmar"];
+        let mut args = vec![
+            "--json", "processo", "alterar", NUP, "--nivel", nivel, "--confirmar",
+        ];
         if let Some(hipotese) = hipotese {
             args.extend(["--hipotese-legal", hipotese]);
         }
-        let (saida, _, pedidos, mut antes, depois) = executar_em_bancada(
-            &args, false, false, preparar, fotografar_nivel,
+        let (saida, _, pedidos, mut antes, depois) =
+            executar_em_bancada(&args, false, false, preparar, fotografar_nivel);
+        assert_eq!(
+            saida.status.code(),
+            Some(0),
+            "stderr={} pedidos={pedidos:?}",
+            String::from_utf8_lossy(&saida.stderr)
         );
-        assert_eq!(saida.status.code(), Some(0), "stderr={} pedidos={pedidos:?}", String::from_utf8_lossy(&saida.stderr));
         let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
         assert_eq!(json["nivel_anterior"], anterior);
         assert_eq!(json["confirmado"], true);
         assert_eq!(json["alterado"], mudou);
         assert_eq!(json["alteracao_necessaria"], mudou);
-        assert_eq!(pedidos.iter().filter(|p| p.starts_with("POST procedimento_alterar ")).count(), usize::from(mudou));
+        assert_eq!(
+            pedidos
+                .iter()
+                .filter(|p| p.starts_with("POST procedimento_alterar "))
+                .count(),
+            if mudou { 1 } else { 0 }
+        );
         if mudou {
-            assert!(pedidos.iter().filter(|p| p.as_str() == "GET procedimento_alterar 200").count() >= 2);
+            assert!(
+                pedidos
+                    .iter()
+                    .filter(|p| p.as_str() == "GET procedimento_alterar 200")
+                    .count()
+                    >= 2
+            );
             antes.0.total_changes += 1;
         }
         antes.1.nivel = nivel_sql;
@@ -118,10 +182,27 @@ fn nivel_confirmacao_preserva_cadastro_e_releitura() {
 #[test]
 fn nivel_confirmacao_invalida_nao_grava() {
     let (saida, _, pedidos, antes, depois) = executar_em_bancada(
-        &["--json", "processo", "alterar", NUP, "--nivel", "restrito", "--hipotese-legal", "31#Base A", "--confirmar"],
-        false, false, banco_com_cadastro, fotografar_nivel,
+        &[
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--nivel",
+            "restrito",
+            "--hipotese-legal",
+            "31#Base A",
+            "--confirmar",
+        ],
+        false,
+        false,
+        banco_com_cadastro,
+        fotografar_nivel,
     );
     assert_eq!(saida.status.code(), Some(1));
     assert_eq!(antes, depois);
-    assert!(pedidos.iter().all(|p| !p.starts_with("POST procedimento_alterar ")));
+    assert!(
+        pedidos
+            .iter()
+            .all(|p| !p.starts_with("POST procedimento_alterar "))
+    );
 }

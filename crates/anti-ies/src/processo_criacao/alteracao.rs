@@ -92,9 +92,17 @@ pub(super) fn alterar_cadastro(
         }
         _ => return Resposta::nova(Estado::RequisicaoInvalida),
     };
-    if alvo != (criado.nivel, criado.hipotese_id.as_deref(), criado.hipotese_nome.as_deref()) {
-        if mudou_especificacao || mudou_observacao
-            || assuntos_pedidos != assuntos || interessados_pedidos != interessados
+    if alvo
+        != (
+            criado.nivel,
+            criado.hipotese_id.as_deref(),
+            criado.hipotese_nome.as_deref(),
+        )
+    {
+        if mudou_especificacao
+            || mudou_observacao
+            || assuntos_pedidos != assuntos
+            || interessados_pedidos != interessados
         {
             return Resposta::nova(Estado::RequisicaoInvalida);
         }

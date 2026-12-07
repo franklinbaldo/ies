@@ -55,10 +55,10 @@ pub(crate) enum ProcessoAcao {
         /// Retira o ID lexical exato do assunto, preservando ao menos um.
         #[arg(long, value_name = "ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
         retirar_assunto: Option<String>,
-        /// Prévia do nível de acesso (público ou restrito).
+        /// Nível de acesso (público ou restrito; confirmação apenas na bancada).
         #[arg(long, value_enum)]
         nivel: Option<crate::dominio::NivelDeCriacao>,
-        /// Hipótese exata ID#NOME, obrigatória na prévia restrita.
+        /// Hipótese exata ID#NOME, obrigatória para nível restrito.
         #[arg(long, requires = "nivel", value_parser = crate::processo_criar_cli::hipotese_legal)]
         hipotese_legal: Option<String>,
         /// Confirma na bancada e, para assuntos, no cadastro público compatível do PEN3 de treinamento.

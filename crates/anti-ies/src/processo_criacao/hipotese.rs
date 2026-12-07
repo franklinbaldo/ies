@@ -8,9 +8,10 @@ use rusqlite::Connection;
 const CATALOGO: [(&str, &str); 2] = [("031", "Base A"), ("31", "Base B")];
 
 pub(super) fn nome(id: &str) -> Option<&'static str> {
-    CATALOGO.iter().find(|(chave, _)| *chave == id).map(|(_, nome)| *nome)
+    CATALOGO
+        .into_iter()
+        .find_map(|(chave, nome)| (chave == id).then_some(nome))
 }
-
 
 pub(crate) fn consultar(
     metodo: &str,
@@ -48,7 +49,12 @@ pub(crate) fn consultar(
     Resposta {
         estado: Estado::Ok,
         tipo_conteudo: "application/xml; charset=utf-8",
-        corpo: format!("<select><option value='null'> </option>{}</select>", CATALOGO.map(|(id, nome)| format!("<option value='{id}'>{nome}</option>")).concat()),
+        corpo: format!(
+            "<select><option value='null'> </option>{}</select>",
+            CATALOGO
+                .map(|(id, nome)| format!("<option value='{id}'>{nome}</option>"))
+                .concat()
+        ),
         localizacao: None,
         corpo_binario: None,
     }
@@ -72,9 +78,17 @@ pub(super) fn alterar(
            AND especificacao=?10 AND observacoes=?11
            AND NOT (nivel=?1 AND hipotese_id IS ?2 AND hipotese_nome IS ?3)",
         rusqlite::params![
-            nivel, id, nome, instalacao.url_base(), cenario, criado.id_procedimento,
-            criado.nivel, criado.hipotese_id, criado.hipotese_nome,
-            criado.especificacao, criado.observacoes
+            nivel,
+            id,
+            nome,
+            instalacao.url_base(),
+            cenario,
+            criado.id_procedimento,
+            criado.nivel,
+            criado.hipotese_id,
+            criado.hipotese_nome,
+            criado.especificacao,
+            criado.observacoes
         ],
     ) {
         Ok(1) => Resposta::redirecionar(format!(
