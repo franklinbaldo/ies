@@ -5,15 +5,17 @@ operation: processo.pontos_de_controle
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 9
 unresolved_steps: 0
 ---
 
 # processo.pontos_de_controle
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+O IES consulta a opção selecionada, o catálogo e o histórico publicados no
+processo. [Contrato da CLI](../cli/processo-pontos-de-controle.md).
+
+Os estados por instalação vêm da matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
@@ -82,3 +84,19 @@ Exija conferência pós-operação antes de declarar sucesso.
 Consulte [cassettes](../../docs/cassettes.md),
 [SEI empiricamente](../../docs/como-o-sei-funciona/README.md)
 e [contrato provisório](../cli.md).
+
+## Replay de leitura
+
+O replay `replay_pontos_de_controle` confere o destino oferecido pela barra em
+`procedimento_visualizar` com a URL gravada em `andamento_situacao_gerenciar` e
+valida a identidade `hdnIdProtocolo` no formulário. Os números abaixo são passos
+HTTP contados a partir de 1. [Cassette da UFRJ](../../cassettes/ufrj/processo-ponto-de-controle-ufrj--5fb44c4e6a8b.md).
+
+| Passos GET | Seleção | Histórico publicado |
+| --- | --- | --- |
+| 10 → 11, 12 → 13, 14 → 15 e 16 → 17 | Sem ponto | Tabela ausente |
+| 21 → 22 e 23 → 24 | `1 - Iniciado` | Um registro |
+| 27 e 28 | Sem ponto | Dois registros, com a remoção no primeiro |
+
+Nas seis instalações com cassettes de ausência, o replay confere três GETs da
+árvore por unidade gravada e reproduz `PontosDeControleNaoOferecidos`.

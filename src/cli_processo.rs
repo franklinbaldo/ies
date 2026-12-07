@@ -90,6 +90,11 @@ pub(crate) enum ProcessoAcao {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
     },
+    /// Consulta o ponto de controle atual, as opções e o histórico do processo.
+    PontosDeControle {
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+        numero: crate::processo::NumeroProcesso,
+    },
     /// Prévia de comentário; confirmação só após prova da escrita.
     Comentar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]

@@ -55,6 +55,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 ## Primeiro recorte, com acesso Web estritamente limitado
 
 - `ies processo comentarios NUP` e `ies processo comentar NUP --texto T [--confirmar]` (contrato [comentários](cli/processo-comentarios.md); núcleo offline na PR Draft #268, CLI Web ainda pendente)
+- `ies processo pontos-de-controle NUP` ([consulta de pontos de controle](cli/processo-pontos-de-controle.md))
 - `ies bloco listar [--tipo assinatura|interno|reuniao]` e `ies bloco N`
   (leitura Web por menu observado; contratos
   [listar](cli/bloco-listar.md) e [obter](cli/bloco-obter.md); #256).
@@ -152,6 +153,7 @@ legado do Todos faz parte do contrato público por pressuposição.
   (inventário local de candidatos, [contrato experimental](cli/documento-referencias.md); #856)
 - `ies indice caminho` (caminho do SQLite local, sem abrir banco ou consultar SEI)
 - `ies unidade listar`/`pesquisar` (lista da lupa/SQLite; [contratos](cli/unidade-listar.md))
+- `ies unidade listar-destinos` ([lupa com filtros e paginação](cli/unidade-listar-destinos.md))
 - `ies status` (opção `--verificar-arquivos` confere metadados locais sem rede)
 - `ies setup`
 

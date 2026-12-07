@@ -35,6 +35,7 @@ pub mod processo_envio;
 mod processo_exportacao;
 pub use processo_exportacao::registrar_pdf_integral_observado;
 mod processo_marcadores;
+mod processo_pontos_controle;
 mod processo_relacionar;
 mod processo_sobrestamento;
 mod protocolo_sintetico;

@@ -1,6 +1,6 @@
 //! Consulta de disponibilizações de acesso externo, sem executar a ação de liberação.
 use crate::acao_do_sei::AcaoDoSei;
-use crate::arvore_processo::{barra_do_no, endereco::conferir_endereco_relativo};
+use crate::arvore_processo::{endereco::conferir_endereco_relativo, hrefs_da_barra};
 use crate::consulta_do_controlador::menciona_acao;
 use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
@@ -29,12 +29,8 @@ struct AcessoExterno {
 }
 
 fn link(instalacao: &Instalacao, html: &str, processo: &str) -> anyhow::Result<String> {
-    let barra = barra_do_no(html, processo)?.context("BarraDoProcessoAusente")?;
-    let dom = arvore(&barra);
-    let mut links = dom
-        .elementos("a")
-        .filter_map(|no| no.atributo("href"))
-        .filter(|href| menciona_acao(href, ACAO));
+    let hrefs = hrefs_da_barra(html)?;
+    let mut links = hrefs.iter().filter(|href| menciona_acao(href, ACAO));
     let href = links.next().context("AcessoExternoNaoOferecido")?;
     ensure!(links.next().is_none(), "LinkDeAcessoExternoAmbiguo");
     Ok(conferir_endereco_relativo(
