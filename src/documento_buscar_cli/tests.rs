@@ -13,6 +13,7 @@ fn busca(resposta: RespostaDeDocumentos, requisicoes: u8) -> BuscaRealizada<Resp
         requisicoes,
         trabalho: None,
         contato_resolvido: None,
+        contato_avancado: None,
     }
 }
 

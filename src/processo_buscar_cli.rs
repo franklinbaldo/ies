@@ -65,6 +65,12 @@ pub(crate) fn json_da_busca(termo: &str, busca: &BuscaRealizada) -> Value {
                 json!({"id": id, "rotulo": rotulo, "papel": "interessado"}),
             );
         }
+        if let Some(contato) = &busca.contato_avancado {
+            objeto.insert(
+                "contato".to_owned(),
+                json!({"id": contato.id, "rotulo": contato.rotulo, "papeis": contato.papeis}),
+            );
+        }
         objeto.extend(campos);
     }
     valor
@@ -99,6 +105,16 @@ fn humano(termo: &str, busca: &BuscaRealizada) -> String {
             format!("por interessado {rotulo:?}")
         } else {
             format!("de {termo:?} por interessado {rotulo:?}")
+        }
+    } else if let Some(contato) = &busca.contato_avancado {
+        let papeis = contato.papeis.join(", ");
+        if termo.is_empty() {
+            format!("por contato {:?} (papéis: {papeis})", contato.rotulo)
+        } else {
+            format!(
+                "de {termo:?} por contato {:?} (papéis: {papeis})",
+                contato.rotulo
+            )
         }
     } else if termo.is_empty() {
         "por filtros".to_owned()

@@ -82,6 +82,35 @@ impl Selecao {
     }
 }
 
+fn papeis_pedidos(opcoes: Option<&OpcoesAvancadas>) -> &[PapelDoContato] {
+    opcoes
+        .map(|o| o.papel_contato.as_slice())
+        .filter(|p| !p.is_empty())
+        .unwrap_or(&PapelDoContato::TODOS)
+}
+
+pub(super) fn contato_selecionado(
+    selecoes: &[Selecao],
+    opcoes: Option<&OpcoesAvancadas>,
+) -> Option<super::fluxo::ContatoSelecionado> {
+    let selecao = selecoes.iter().find(|s| s.campo == CONTATO)?;
+    let pedidos = papeis_pedidos(opcoes);
+    let papeis = PapelDoContato::TODOS
+        .into_iter()
+        .filter(|papel| pedidos.contains(papel))
+        .map(|papel| match papel {
+            PapelDoContato::Interessado => "interessado",
+            PapelDoContato::Remetente => "remetente",
+            PapelDoContato::Destinatario => "destinatario",
+        })
+        .collect();
+    Some(super::fluxo::ContatoSelecionado {
+        id: selecao.id.clone(),
+        rotulo: selecao.rotulo.clone(),
+        papeis,
+    })
+}
+
 fn campos_do_formulario<'a>(
     tags: &[Elemento<'a>],
     campo: Campo,
@@ -323,10 +352,7 @@ pub(super) fn campos(
             pares.push((campo.oculto, id.clone()));
         }
         if *campo == CONTATO {
-            let papeis = opcoes
-                .map(|o| o.papel_contato.as_slice())
-                .filter(|p| !p.is_empty())
-                .unwrap_or(&PapelDoContato::TODOS);
+            let papeis = papeis_pedidos(opcoes);
             for papel in PapelDoContato::TODOS {
                 let nome = papel.campo();
                 let caixa = super::filtros::unico(tags, "input", nome)?;

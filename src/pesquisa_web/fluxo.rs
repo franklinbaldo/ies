@@ -47,6 +47,14 @@ pub(crate) struct PedidoDeBusca<'a> {
     pub(crate) unidade: Option<&'a str>,
 }
 
+/// Contato da busca avançada, resolvido por AJAX e conferido no HTML.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct ContatoSelecionado {
+    pub(crate) id: String,
+    pub(crate) rotulo: String,
+    pub(crate) papeis: Vec<&'static str>,
+}
+
 /// Resposta observada, unidade do Controle e requisições feitas.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct BuscaRealizada<R = RespostaDaPesquisa> {
@@ -54,6 +62,7 @@ pub(crate) struct BuscaRealizada<R = RespostaDaPesquisa> {
     pub(crate) resposta: R,
     /// Identidade resolvida pelo AJAX da tela; ausente no fluxo legado.
     pub(crate) contato_resolvido: Option<(String, String)>,
+    pub(crate) contato_avancado: Option<ContatoSelecionado>,
     pub(crate) requisicoes: u8,
     /// URL de `procedimento_trabalhar` do 302, conferida e nunca seguida
     /// aqui; `processo buscar` a descarta, `processo NUP` a abre.
@@ -317,11 +326,15 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
             conferir_orgaos(html, esperados)?;
         }
     }
+    let contato_avancado = html
+        .as_ref()
+        .and_then(|_| super::selecoes::contato_selecionado(&selecoes, filtros.avancados));
     let Some(solicitada) = pedido.pagina else {
         return Ok(BuscaRealizada {
             unidade: unidade.clone(),
             resposta,
             contato_resolvido,
+            contato_avancado,
             requisicoes: requisicoes.total_u8(),
             trabalho: interpretado.trabalho,
         });
@@ -332,6 +345,7 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
             unidade: unidade.clone(),
             resposta,
             contato_resolvido,
+            contato_avancado,
             requisicoes: requisicoes.total_u8(),
             trabalho: interpretado.trabalho,
         });
@@ -378,6 +392,7 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
         unidade: unidade.clone(),
         resposta,
         contato_resolvido,
+        contato_avancado,
         requisicoes: requisicoes.total_u8(),
         trabalho: None,
     })

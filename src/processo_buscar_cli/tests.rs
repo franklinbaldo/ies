@@ -12,6 +12,7 @@ fn busca(resposta: RespostaDaPesquisa, requisicoes: u8) -> BuscaRealizada {
         requisicoes,
         trabalho: None,
         contato_resolvido: None,
+        contato_avancado: None,
     }
 }
 
@@ -156,4 +157,22 @@ fn publica_identidade_resolvida_no_zero_observado() {
     assert_eq!(json["interessado"]["papel"], "interessado");
     assert_eq!(json["resultado"], "sem_resultado");
     assert!(humano("", &resultado).contains("Pessoa A"));
+}
+
+#[test]
+fn publica_contato_avancado_sem_rotular_como_interessado() {
+    let mut resultado = busca(RespostaDaPesquisa::SemResultado, 4);
+    resultado.contato_avancado = Some(crate::pesquisa_web::fluxo::ContatoSelecionado {
+        id: "007".into(),
+        rotulo: "Pessoa A".into(),
+        papeis: vec!["remetente", "destinatario"],
+    });
+    let json = json_da_busca("", &resultado);
+    assert_eq!(
+        json["contato"],
+        json!({"id":"007","rotulo":"Pessoa A","papeis":["remetente","destinatario"]})
+    );
+    assert!(json.get("interessado").is_none());
+    assert!(humano("", &resultado).contains("Pessoa A"));
+    assert!(humano("", &resultado).contains("remetente, destinatario"));
 }
