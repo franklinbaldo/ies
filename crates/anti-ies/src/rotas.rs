@@ -132,6 +132,9 @@ pub(crate) fn responder(
         Some("procedimento_alterar" | "procedimento_consultar") if eh_controlador_sei(alvo) => {
             processo_criacao::propriedades(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some(crate::desempenho::ACAO) if eh_controlador_sei(alvo) => {
+            crate::desempenho::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some("procedimento_consultar_historico" | "procedimento_atualizar_andamento")
             if eh_controlador_sei(alvo) =>
         {
@@ -293,6 +296,9 @@ pub(crate) fn responder(
         }
         Some("gerar_estatisticas_unidade") if eh_controlador_sei(alvo) => {
             crate::estatisticas_unidade::responder(metodo, corpo, banco, instalacao, cenario)
+        }
+        Some("documento_alterar") if eh_controlador_sei(alvo) => {
+            crate::documento_alterar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("documento_gerar") if eh_controlador_sei(alvo) => {
             documentos::atender(metodo, alvo, corpo, banco, instalacao, cenario)

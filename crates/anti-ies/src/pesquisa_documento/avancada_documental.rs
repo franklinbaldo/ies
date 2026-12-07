@@ -133,6 +133,11 @@ fn pesquisar(
         descricao: valor(campos, "txtDescricaoPesquisa"),
         observacao: valor(campos, "txtObservacaoPesquisa"),
     };
+    if !observada::coorte_consistente(banco, escopo, filtros)
+        .map_err(|_| Estado::DadosInsuficientes)?
+    {
+        return Err(Estado::DadosInsuficientes);
+    }
     let consulta = |inicio| {
         observada::consultar_pagina(banco, escopo, filtros, inicio)
             .map_err(|_| Estado::DadosInsuficientes)

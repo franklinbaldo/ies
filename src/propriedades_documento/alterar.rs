@@ -1,0 +1,320 @@
+//! Atualiza a descrição no cadastro do documento interno.
+use super::{PropriedadesLidas, cadastro_do_documento, ler_formulario, ler_link};
+use crate::acao_do_sei::AcaoDoSei;
+use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
+use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::formulario_web::{
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
+    consulta_do_controlador, derivar_submissao, enviar_submissao_via,
+};
+use crate::instalacao::Instalacao;
+use crate::pagina_do_controle::codificacao_da_tela;
+use crate::processo_concluir::escrita::{Contador, obter_tela};
+use crate::processo_concluir_cli::com_sessao;
+use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore};
+use crate::tela_html::{Elemento, arvore};
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
+use crate::{Cli, Documento, DocumentoAcao, Domain};
+use anyhow::{Context, ensure};
+use serde_json::json;
+
+const ACAO: AcaoDoSei = AcaoDoSei::DocumentoAlterar;
+const FLAG: &str = "hdnFlagDocumentoCadastro";
+const INCERTO: &str = "AlteracaoDaDescricaoNaoConfirmada";
+const CAMPOS: &[&str] = &[
+    "txtDataElaboracao",
+    "rdoTextoInicial",
+    "txtProtocoloDocumentoTextoBase",
+    "txtTextoPadrao",
+    "txtDescricao",
+    "txtNumero",
+    "txtNomeArvore",
+    "txtDinValor",
+    "rdoFormato",
+    "chkSinArquivamento",
+    "txtRemetente",
+    "txtInteressado",
+    "txtDestinatario",
+    "txtAssunto",
+    "txaObservacoes",
+    "rdoNivelAcesso",
+    "selUnidadesReabertura",
+    "selSerie",
+    "selTipoConferencia",
+    "selInteressados",
+    "selDestinatarios",
+    "selAssuntos",
+    "selGrauSigilo",
+    "selHipoteseLegal",
+];
+const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: ACAO,
+    formulario: "frmDocumentoCadastro",
+    envio: EnvioDoFormulario::SubmitPorScript,
+    campos_ocultos_exigidos: &[FLAG, "hdnIdDocumento", "hdnIdProcedimento"],
+    campos_ocultos_reescritos: &[FLAG],
+    campos_usuario: CAMPOS,
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::DocumentoEditado,
+    },
+};
+
+fn opcoes(select: Elemento<'_>) -> Vec<String> {
+    let disponiveis: Vec<_> = select
+        .elementos("option")
+        .filter(|o| !o.presente("disabled"))
+        .collect();
+    let mut marcadas: Vec<_> = disponiveis
+        .iter()
+        .copied()
+        .filter(|o| o.presente("selected"))
+        .collect();
+    if !select.presente("multiple") {
+        marcadas = marcadas
+            .last()
+            .or_else(|| disponiveis.first())
+            .copied()
+            .into_iter()
+            .collect();
+    }
+    marcadas
+        .into_iter()
+        .map(|opcao| {
+            opcao
+                .atributo("value")
+                .map_or_else(|| opcao.texto(), str::to_owned)
+        })
+        .collect()
+}
+
+fn conferir_lupas(form: Elemento<'_>) -> anyhow::Result<()> {
+    for (select, oculto) in [
+        ("selInteressados", "hdnInteressados"),
+        ("selDestinatarios", "hdnDestinatarios"),
+        ("selAssuntos", "hdnAssuntos"),
+    ] {
+        if let Some(lista) = form.com_id(select).next() {
+            let mut pares = Vec::new();
+            for opcao in lista.elementos("option") {
+                let id = opcao
+                    .atributo("value")
+                    .filter(|v| !v.is_empty())
+                    .context("ItemDeCadastroSemIdentidade")?;
+                pares.push((id, opcao.texto()));
+            }
+            if !pares.is_empty() {
+                let publicado = form
+                    .elementos("input")
+                    .find(|no| no.atributo("name") == Some(oculto))
+                    .and_then(|no| no.atributo("value"));
+                let esperado = crate::formulario_web::valor_da_lupa(
+                    pares.iter().map(|(id, rotulo)| (*id, rotulo.as_str())),
+                );
+                ensure!(
+                    publicado == Some(esperado.as_str()),
+                    "ListaDeCadastroNaoConfirmada"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+fn campos(form: Elemento<'_>, descricao: &str) -> anyhow::Result<Vec<(String, String)>> {
+    conferir_lupas(form)?;
+    let mut campos = vec![(FLAG.to_owned(), "2".to_owned())];
+    for no in form.descendentes().filter(|no| !no.presente("disabled")) {
+        let Some(nome) = no.atributo("name") else {
+            continue;
+        };
+        let tipo = no.atributo("type").unwrap_or("text");
+        let valores = match (no.nome(), tipo) {
+            ("input", "hidden" | "button" | "submit" | "reset" | "image") => continue,
+            ("input", "checkbox" | "radio") if no.presente("checked") => {
+                vec![no.atributo("value").unwrap_or("on").to_owned()]
+            }
+            ("input", "checkbox" | "radio" | "file") => continue,
+            ("input", _) if nome == "txtDescricao" => {
+                let limite: usize = no
+                    .atributo("maxlength")
+                    .context("LimiteDaDescricaoAusente")?
+                    .parse()?;
+                ensure!(
+                    !descricao.as_bytes().contains(&0)
+                        && descricao.encode_utf16().count() <= limite,
+                    "DescricaoDeDocumentoInvalida"
+                );
+                vec![descricao.to_owned()]
+            }
+            ("input", _) => vec![no.atributo("value").unwrap_or_default().to_owned()],
+            ("select", _) => opcoes(no),
+            ("textarea", _) => vec![no.texto()],
+            _ => continue,
+        };
+        campos.extend(valores.into_iter().map(|valor| (nome.to_owned(), valor)));
+    }
+    ensure!(
+        campos.iter().any(|(nome, _)| nome == "txtDescricao"),
+        "DescricaoSemEdicao"
+    );
+    Ok(campos)
+}
+
+fn derivar(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    (processo, documento): (&str, &str),
+    unidade: Option<&str>,
+    descricao: &str,
+) -> anyhow::Result<SubmissaoDerivada> {
+    ensure!(
+        crate::documento_criar::cadastro_oferece_salvar(tela.html),
+        "EnvioDeAlteracaoDesconhecido"
+    );
+    let dom = arvore(tela.html);
+    let form = cadastro_do_documento(&dom, documento, processo)?;
+    let campos = campos(form, descricao)?;
+    let pares: Vec<_> = campos
+        .iter()
+        .map(|(nome, valor)| (nome.as_str(), valor.as_str()))
+        .collect();
+    let envio = derivar_submissao(&OPERACAO, instalacao, tela, unidade, &pares)?;
+    let endereco = envio
+        .url()
+        .strip_prefix(&format!("{}/", instalacao.url_base()))
+        .context("EnvioDeAlteracaoInvalido")?;
+    conferir_endereco_relativo_por(instalacao, endereco, ACAO, "id_procedimento", processo)?;
+    Ok(envio)
+}
+
+fn retorno_confere(
+    instalacao: &Instalacao,
+    (processo, documento): (&str, &str),
+    url: &str,
+    localizacao: Option<&str>,
+) -> anyhow::Result<()> {
+    let consulta = localizacao
+        .and_then(|loc| consulta_do_controlador(loc, url))
+        .context(INCERTO)?;
+    let href = format!("controlador.php?{consulta}");
+    let acao = AcaoDoSei::ArvoreVisualizar;
+    conferir_endereco_relativo_por(instalacao, &href, acao, "id_procedimento", processo)
+        .context(INCERTO)?;
+    conferir_endereco_relativo_por(instalacao, &href, acao, "id_documento", documento)
+        .context(INCERTO)?;
+    let consulta = ConsultaDoControlador::ler(consulta).context(INCERTO)?;
+    ensure!(
+        consulta.sem_chaves_repetidas()
+            && consulta.acao_de_origem() == Ok(ACAO.como_na_url())
+            && consulta.unico("atualizar_arvore") == Ok("1"),
+        INCERTO
+    );
+    Ok(())
+}
+
+fn conferir_releitura(
+    mut antes: PropriedadesLidas,
+    depois: PropriedadesLidas,
+    descricao: &str,
+) -> anyhow::Result<()> {
+    descricao.clone_into(&mut antes.descricao);
+    ensure!(antes == depois, INCERTO);
+    Ok(())
+}
+
+pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
+    let Domain::Documento(Documento {
+        acao:
+            Some(DocumentoAcao::Alterar {
+                numero,
+                descricao,
+                confirmar,
+            }),
+        processo,
+        ..
+    }) = &cli.command
+    else {
+        return None;
+    };
+    Some(com_sessao(cli, |sessao, indice| {
+        if *confirmar {
+            crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+        }
+        let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
+        let pedido = PedidoDoDocumento {
+            numero,
+            processo: processo.as_ref(),
+            unidade: cli.unidade.as_deref(),
+            anexo: PedidoDoAnexo::default(),
+        };
+        let mut envio = EnvioHttps;
+        let mut rede = Contador::novo(&mut envio);
+        let aberto = abrir_documento_na_arvore(sessao, &pedido, indice, &mut rede)?;
+        let alvo = (aberto.processo.id.as_str(), aberto.id_documento.as_str());
+        let link = ler_link(&instalacao, &aberto.html, alvo.1, alvo.0)?
+            .filter(|link| link.fonte == ACAO)
+            .context("AlteracaoDeDocumentoNaoOferecida")?;
+        let (html, mime) = obter_tela(&mut rede, &aberto.cookie, &link.url)?;
+        let antes = ler_formulario(&html, alvo.1, alvo.0)?;
+        let descricao_anterior = antes.descricao.clone();
+        let estado = if &descricao_anterior == descricao {
+            "sem_alteracao"
+        } else {
+            let tela = TelaServida {
+                url: &link.url,
+                html: &html,
+                codificacao: codificacao_da_tela(&mime).context("CharsetDeCadastroInesperado")?,
+            };
+            let post = derivar(
+                &instalacao,
+                &tela,
+                alvo,
+                aberto.unidade.as_deref(),
+                descricao,
+            )?;
+            if *confirmar {
+                let resposta = enviar_submissao_via(post, sessao.cookie, |post, cookie| {
+                    rede.post(post, cookie)
+                })
+                .context(INCERTO)?;
+                let RespostaDoEnvio::Redirecionamento(retorno) = resposta else {
+                    anyhow::bail!(INCERTO);
+                };
+                retorno_confere(
+                    &instalacao,
+                    alvo,
+                    retorno.url_do_envio(),
+                    retorno.localizacao(),
+                )?;
+                let (nova, _) =
+                    obter_tela(&mut rede, &aberto.cookie, &link.url).context(INCERTO)?;
+                let depois = ler_formulario(&nova, alvo.1, alvo.0).context(INCERTO)?;
+                conferir_releitura(antes, depois, descricao)?;
+                "confirmado"
+            } else {
+                "previa"
+            }
+        };
+        if cli.json {
+            let mut valor = json!({
+                "numero": aberto.numero, "id_documento": alvo.1, "id_procedimento": alvo.0,
+                "descricao_anterior": descricao_anterior, "descricao": descricao,
+                "estado": estado, "requisicoes": rede.feitas(),
+            });
+            crate::indice_local::anexar_avisos(&mut valor, indice);
+            println!("{valor}");
+        } else {
+            println!(
+                "Descrição do documento {} ({estado}): {descricao}",
+                aberto.numero
+            );
+        }
+        Ok(())
+    }))
+}
+
+#[cfg(test)]
+mod acervo;

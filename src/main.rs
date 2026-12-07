@@ -121,6 +121,7 @@ mod processo_criar_menu;
 mod processo_duplicar;
 mod processo_enviar;
 mod processo_enviar_cli;
+mod processo_excluir;
 mod processo_exportar;
 mod processo_marcar;
 mod processo_marcar_cli;
@@ -154,6 +155,7 @@ mod unidade_atual_cli;
 mod unidade_categoria;
 mod unidade_colunas_cli;
 mod unidade_colunas_definir_cli;
+mod unidade_desempenho;
 mod unidade_estatisticas;
 mod unidade_grupos_contatos;
 mod unidade_indice_cli;
@@ -348,6 +350,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| processo_buscar_cli::tentar_buscar(cli))
         .or_else(|| documento_buscar_cli::tentar_buscar(cli))
         .or_else(|| documento_comentarios::tentar_listar(cli))
+        .or_else(|| propriedades_documento::alterar::tentar_alterar(cli))
         .or_else(|| documento_comentarios::comentar::tentar_comentar(cli))
         .or_else(|| documento_html_privado_cli::tentar_ler(cli))
         .or_else(|| documento_salvar_cli::tentar_salvar_documento(cli))
@@ -365,6 +368,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| processo_anexar_cli::tentar_anexar(cli))
         .or_else(|| processo_exportar::tentar_exportar(cli))
         .or_else(|| processo_duplicar::tentar_duplicar(cli))
+        .or_else(|| processo_excluir::tentar_excluir(cli))
         .or_else(|| processo_sobrestar_cli::tentar_operar(cli))
         .or_else(|| documento_assinar_cli::tentar_assinar(cli))
         .or_else(|| documento_assinaturas_externas::tentar_listar(cli))

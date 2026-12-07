@@ -54,7 +54,7 @@ fn descricao_do_cadastro(corpo: &str) -> Option<String> {
     .then(String::new)
 }
 
-fn erros_de_modelo(falha: &ErroDocumentosSimulados) -> Resposta {
+pub(crate) fn erros_de_modelo(falha: &ErroDocumentosSimulados) -> Resposta {
     match falha {
         ErroDocumentosSimulados::ProcessoIndisponivel => Resposta::nova(Estado::NaoEncontrado),
         ErroDocumentosSimulados::TipoIndisponivel

@@ -94,5 +94,6 @@ pub(super) fn controle_com_menus(
         crate::grupos_acompanhamento::acrescentar_menu(resposta, banco, instalacao, cenario);
     let resposta = crate::grupo_email::acrescentar_menu(resposta, banco, instalacao, cenario);
     let resposta = crate::unidade_painel::acrescentar_link(resposta, banco, instalacao, cenario);
+    let resposta = crate::desempenho::acrescentar_menu(resposta, banco, instalacao, cenario);
     crate::estatisticas_unidade::acrescentar_menu(resposta, banco, instalacao, cenario)
 }
