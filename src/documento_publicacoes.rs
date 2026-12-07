@@ -11,6 +11,8 @@ use crate::{Cli, Documento, DocumentoAcao, Domain};
 use anyhow::{Context, ensure};
 use serde::Serialize;
 
+mod agendamento;
+pub(crate) use agendamento::data_da_publicacao;
 mod cancelamento;
 pub(crate) use cancelamento::id_da_publicacao;
 
@@ -162,7 +164,7 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
         ..
     }) = &cli.command
     else {
-        return cancelamento::tentar_cancelar(cli);
+        return cancelamento::tentar_cancelar(cli).or_else(|| agendamento::tentar_agendar(cli));
     };
     Some(com_sessao(cli, |sessao, indice| {
         let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;

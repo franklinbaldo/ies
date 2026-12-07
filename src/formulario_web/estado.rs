@@ -43,6 +43,7 @@ pub(crate) enum EstadoDoProcesso {
     DocumentoEnviadoPorEmail,
     /// Cancelar documento altera o estado permanentemente.
     CancelamentoDoDocumento,
+    AgendamentoDePublicacao,
     CancelamentoDoAgendamentoDePublicacao,
     /// Cancelamento de uma disponibilização externa, confirmado pela linha de acesso.
     CancelamentoDoAcessoExterno,
