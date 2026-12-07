@@ -5,9 +5,9 @@ use crate::acao_do_sei::AcaoAjaxDoSei;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, ConsultaAjax, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida, consulta_do_controlador,
-    derivar_consulta_ajax, derivar_submissao_com_action, enviar_submissao_via,
-    localizar_formulario,
+    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
+    consulta_do_controlador, derivar_consulta_ajax, derivar_submissao_com_action,
+    enviar_submissao_via, localizar_formulario,
 };
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
@@ -64,7 +64,7 @@ const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     },
 };
 
-fn remetente(tela: &TelaServida<'_>, pedido: Option<&str>) -> anyhow::Result<String> {
+pub(super) fn remetente(tela: &TelaServida<'_>, pedido: Option<&str>) -> anyhow::Result<String> {
     let dom = arvore(tela.html);
     let form = localizar_formulario(&dom, FORMULARIO)?;
     let mut selecoes = form.com_id("selEmailUnidade");
@@ -113,12 +113,58 @@ fn consultar(
     Ok(RespostaAjax::ler(xml.as_str())?)
 }
 
-struct Contato {
-    id: String,
-    nome: String,
-    participante: String,
-    externo: String,
-    email: String,
+pub(super) struct Contato {
+    pub(super) id: String,
+    pub(super) nome: String,
+    pub(super) participante: String,
+    pub(super) externo: String,
+    pub(super) email: String,
+}
+
+pub(super) struct DadosDoEnvio<'a> {
+    pub(super) remetente: &'a str,
+    pub(super) contato: &'a Contato,
+    pub(super) motivo: &'a str,
+    pub(super) dias: u32,
+    pub(super) senha: &'a str,
+}
+
+pub(super) fn derivar(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: Option<&str>,
+    url: &str,
+    dados: DadosDoEnvio<'_>,
+) -> anyhow::Result<SubmissaoDerivada> {
+    let relativo = url
+        .strip_prefix(&format!("{}/", instalacao.url_base()))
+        .context("DestinoDeLiberacaoDivergente")?;
+    let contato = dados.contato;
+    let dias = dados.dias.to_string();
+    let campos = [
+        ("selEmailUnidade", dados.remetente),
+        ("txtDestinatario", contato.nome.as_str()),
+        ("hdnIdContato", contato.id.as_str()),
+        ("hdnIdParticipante", contato.participante.as_str()),
+        ("hdnIdUsuarioExterno", contato.externo.as_str()),
+        ("txtEmailDestinatario", contato.email.as_str()),
+        ("hdnEmailDestinatario", contato.email.as_str()),
+        ("txaMotivo", dados.motivo),
+        ("rdoTipo", "I"),
+        ("hdnFlag", "1"),
+        ("txtDias", dias.as_str()),
+        ("pwdSenha", dados.senha),
+    ];
+    let post = derivar_submissao_com_action(
+        &OPERACAO,
+        instalacao,
+        tela,
+        unidade,
+        &campos,
+        Some(relativo),
+    )?;
+    ensure!(post.url() == url, "DestinoDeLiberacaoDivergente");
+    Ok(post)
 }
 
 fn resolver_contato(
@@ -274,33 +320,19 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
         )?;
         let mut id_liberado = None;
         if let Some(credenciais) = credenciais {
-            let relativo = url
-                .strip_prefix(&format!("{}/", instalacao.url_base()))
-                .context("DestinoDeLiberacaoDivergente")?;
-            let dias = dias.to_string();
-            let campos = [
-                ("selEmailUnidade", remetente.as_str()),
-                ("txtDestinatario", contato.nome.as_str()),
-                ("hdnIdContato", contato.id.as_str()),
-                ("hdnIdParticipante", contato.participante.as_str()),
-                ("hdnIdUsuarioExterno", contato.externo.as_str()),
-                ("txtEmailDestinatario", contato.email.as_str()),
-                ("hdnEmailDestinatario", contato.email.as_str()),
-                ("txaMotivo", motivo),
-                ("rdoTipo", "I"),
-                ("hdnFlag", "1"),
-                ("txtDias", dias.as_str()),
-                ("pwdSenha", credenciais.senha()),
-            ];
-            let post = derivar_submissao_com_action(
-                &OPERACAO,
+            let post = derivar(
                 &instalacao,
                 &tela,
                 aberto.unidade.as_deref(),
-                &campos,
-                Some(relativo),
+                &url,
+                DadosDoEnvio {
+                    remetente: &remetente,
+                    contato: &contato,
+                    dias: *dias,
+                    motivo,
+                    senha: credenciais.senha(),
+                },
             )?;
-            ensure!(post.url() == url, "DestinoDeLiberacaoDivergente");
             let resposta =
                 enviar_submissao_via(post, sessao.cookie, |post, cookie| rede.post(post, cookie))
                     .context("LiberacaoDeAcessoExternoIncerta")?;
