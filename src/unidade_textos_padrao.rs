@@ -14,6 +14,9 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::io::Read;
 
+mod detalhe;
+pub(crate) use detalhe::executar as obter;
+
 const ACAO: AcaoDoSei = AcaoDoSei::TextoPadraoInternoListar;
 const FORMULARIO: &str = "frmTextoPadraoInternoLista";
 const LEGENDA: &str = "Lista de Textos Padrão da Unidade (";
@@ -24,6 +27,8 @@ struct TextoPadrao {
     id: String,
     nome: String,
     descricao: String,
+    #[serde(skip)]
+    consultas: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -31,6 +36,14 @@ struct Lista {
     unidade: String,
     total_declarado: usize,
     itens: Vec<TextoPadrao>,
+}
+
+pub(crate) fn id_do_texto(valor: &str) -> Result<String, &'static str> {
+    if decimal(valor) {
+        Ok(valor.to_owned())
+    } else {
+        Err("informe o ID decimal exibido na lista de textos padrão")
+    }
 }
 
 fn decimal(valor: &str) -> bool {
@@ -124,7 +137,7 @@ fn ler_lista(
     let mut ids = HashSet::new();
     for linha in linhas {
         let celulas: Vec<_> = linha.filhos().filter(|no| no.nome() == "td").collect();
-        let [selecao, id, nome, descricao, _acoes] = celulas.as_slice() else {
+        let [selecao, id, nome, descricao, acoes] = celulas.as_slice() else {
             anyhow::bail!("Linha de textos padrão inválida");
         };
         let id = id.texto().trim().to_owned();
@@ -144,6 +157,12 @@ fn ler_lista(
             id,
             nome,
             descricao: descricao.texto().trim().to_owned(),
+            consultas: acoes
+                .elementos("a")
+                .filter_map(|link| link.atributo("href"))
+                .filter(|href| menciona_acao(href, AcaoDoSei::TextoPadraoInternoConsultar))
+                .map(str::to_owned)
+                .collect(),
         });
     }
     ensure!(
@@ -157,13 +176,19 @@ fn ler_lista(
     })
 }
 
-fn ler_via<R: Read>(
+struct Catalogo {
+    instalacao: Instalacao,
+    unidade_id: String,
+    lista: Lista,
+}
+
+fn catalogo_via<R: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
-) -> anyhow::Result<Lista> {
+) -> anyhow::Result<Catalogo> {
     let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
     let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
     ensure!(
@@ -181,20 +206,26 @@ fn ler_via<R: Read>(
     );
     let url = link(&controle.instalacao, &controle.html, unidade_id)?;
     let html = transporte::decodificar_resposta(get(&url, cookie.valor()?)?)?;
-    ler_lista(&controle.instalacao, &html, unidade_id, unidade)
+    let lista = ler_lista(&controle.instalacao, &html, unidade_id, unidade)?;
+    Ok(Catalogo {
+        instalacao: controle.instalacao,
+        unidade_id: unidade_id.to_owned(),
+        lista,
+    })
 }
 
 pub(crate) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let lista = ler_via(
+    let lista = catalogo_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
         transporte::get_https,
-    )?;
+    )?
+    .lista;
     if json {
         println!("{}", serde_json::to_string(&lista)?);
     } else {
