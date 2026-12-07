@@ -47,6 +47,7 @@ mod processo_pontos_controle;
 mod processo_relacionar;
 mod processo_sobrestamento;
 mod protocolo_sintetico;
+mod publicacao_documento;
 mod rotas;
 mod texto_padrao;
 mod unidade_painel;

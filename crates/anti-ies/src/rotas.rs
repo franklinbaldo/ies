@@ -123,6 +123,11 @@ pub(crate) fn responder(
         ) if eh_controlador_sei(alvo) => {
             crate::texto_padrao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some(crate::publicacao_documento::LISTAR | crate::publicacao_documento::CANCELAR)
+            if eh_controlador_sei(alvo) =>
+        {
+            crate::publicacao_documento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some("procedimento_escolher_tipo" | "procedimento_gerar") if eh_controlador_sei(alvo) => {
             processo_criacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }

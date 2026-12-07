@@ -503,3 +503,6 @@ mod testes_bloco_incluir;
 
 #[path = "aies_documento_cli/testes_bloco_incluir_processo.rs"]
 mod testes_bloco_incluir_processo;
+
+#[path = "aies_documento_cli/testes_publicacao.rs"]
+mod testes_publicacao;
