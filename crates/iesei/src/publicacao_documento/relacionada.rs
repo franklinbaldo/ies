@@ -102,6 +102,7 @@ mod tests {
     #[test]
     fn vinculo_e_criacao_tem_o_mesmo_commit() {
         let banco = Connection::open_in_memory().unwrap();
+        banco.execute_batch("PRAGMA foreign_keys=ON").unwrap();
         crate::banco_cassettes::iniciar(&banco).unwrap();
         let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
         let (cenario, processo) = ("relacionada", "10");
@@ -185,5 +186,24 @@ mod tests {
             )
             .unwrap();
         assert_eq!(nova, criada.id);
+        banco
+            .execute(
+                "DELETE FROM sim_documento WHERE id_documento=?1",
+                [criada.id],
+            )
+            .unwrap();
+        let vinculos: i64 = banco
+            .query_row(
+                "SELECT COUNT(*) FROM sim_publicacao_relacionada",
+                [],
+                |linha| linha.get(0),
+            )
+            .unwrap();
+        assert_eq!(vinculos, 0);
+        assert!(
+            serie_oferecida(&banco, &instalacao, cenario, processo, &origem)
+                .unwrap()
+                .is_some()
+        );
     }
 }
