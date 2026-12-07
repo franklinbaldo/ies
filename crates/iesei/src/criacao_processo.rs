@@ -143,6 +143,43 @@ pub struct Criado {
     pub hipotese_nome: Option<String>,
 }
 
+// A sequência da criação e o MAX+1 da duplicação compartilham o espaço de IDs.
+fn reservar_identidade(
+    banco: &Connection,
+    origem: &str,
+    cenario: &str,
+    id_tipo: &str,
+    especificacao: &str,
+) -> Result<(i64, String, String), ErroCriacaoProcesso> {
+    loop {
+        banco.execute(
+            "INSERT INTO processo_criado
+             (origem, cenario, id_tipo, especificacao, nivel)
+             VALUES (?1, ?2, ?3, ?4, 0)",
+            params![origem, cenario, id_tipo, especificacao],
+        )?;
+        let sequencia = banco.last_insert_rowid();
+        if sequencia > 999_999 {
+            return Err(ErroCriacaoProcesso::DadoInvalido);
+        }
+        let id = format!("9{sequencia}");
+        let nup = format!("00000.{sequencia:06}/2026-01");
+        let ocupada: bool = banco.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sim_processo
+                 WHERE origem=?1 AND cenario=?2 AND (id_procedimento=?3 OR nup=?4))
+             OR EXISTS(SELECT 1 FROM processo_excluido
+                 WHERE origem=?1 AND cenario=?2 AND (id_procedimento=?3 OR nup=?4))",
+            params![origem, cenario, id, nup],
+            |r| r.get(0),
+        )?;
+        if !ocupada {
+            return Ok((sequencia, id, nup));
+        }
+        // Ainda não há associações nem identidade publicada para este cadastro.
+        banco.execute("DELETE FROM processo_criado WHERE id=?1", [sequencia])?;
+    }
+}
+
 /// Cria uma unica identidade na unidade ativa, com propriedades e abertura
 /// compartilhadas com a arvore e o Controle. Esta hipotese aceita apenas
 /// acesso publico, sem interessados: outras variantes seguem fechadas.
@@ -169,13 +206,8 @@ pub fn criar(
     let tipo =
         consultar(&tx, instalacao, cenario, id_tipo)?.ok_or(ErroCriacaoProcesso::DadoInvalido)?;
     let origem = instalacao.url_base();
-    tx.execute(
-        "INSERT INTO processo_criado
-         (origem, cenario, id_tipo, especificacao, nivel)
-         VALUES (?1, ?2, ?3, ?4, 0)",
-        params![origem, cenario, id_tipo, especificacao],
-    )?;
-    let sequencia = tx.last_insert_rowid();
+    let (sequencia, id_procedimento, nup) =
+        reservar_identidade(&tx, origem, cenario, id_tipo, especificacao)?;
     let assunto = AssuntoDoProcesso {
         id: tipo.id_assunto,
         rotulo: tipo.assunto,
@@ -186,8 +218,6 @@ pub fn criar(
          VALUES (?1, 0, ?2, ?3)",
         params![sequencia, assunto.id, assunto.rotulo],
     )?;
-    let id_procedimento = format!("9{sequencia}");
-    let nup = format!("00000.{sequencia:06}/2026-01");
     tx.execute(
         "UPDATE processo_criado SET id_procedimento=?1 WHERE id=?2",
         params![id_procedimento, sequencia],
