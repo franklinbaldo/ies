@@ -53,10 +53,7 @@ enum GrupoBlocoAcao {
 }
 
 fn nome_do_grupo(nome: &str) -> Result<String, &'static str> {
-    if nome.trim().is_empty()
-        || nome.chars().any(char::is_control)
-        || nome.encode_utf16().count() > 100
-    {
+    if !iesei::grupos_bloco::nome_valido(nome) {
         return Err("Informe um nome com até 100 unidades UTF-16, sem caracteres de controle.");
     }
     Ok(nome.to_owned())
@@ -84,7 +81,7 @@ fn contexto<'a>(q: &ConsultaDoControlador<'a>) -> anyhow::Result<Contexto<'a>> {
         q.sem_chaves_repetidas()
             && decimal(sistema)
             && decimal(unidade)
-            && matches!(hash.len(), 64 | 192)
+            && hash.len() == 64
             && hash.bytes().all(|b| b.is_ascii_hexdigit()),
         "ContextoDeGrupoBlocoInvalido"
     );
@@ -182,9 +179,11 @@ fn derivar(
 }
 
 fn id_do_aceite(retorno: &Redirecionamento302) -> anyhow::Result<&str> {
-    let consulta_retorno = retorno
+    let (url, ancora) = retorno
         .localizacao()
-        .and_then(|loc| consulta_do_controlador(loc, retorno.url_do_envio()))
+        .and_then(|loc| loc.split_once('#'))
+        .context("RetornoDeCadastroDeGrupoAusente")?;
+    let consulta_retorno = consulta_do_controlador(url, retorno.url_do_envio())
         .context("RetornoDeCadastroDeGrupoAusente")?;
     let q = ConsultaDoControlador::ler(consulta_retorno)?;
     contexto(&consulta(retorno.url_do_envio())?)?.conferir(&q)?;
@@ -192,7 +191,8 @@ fn id_do_aceite(retorno: &Redirecionamento302) -> anyhow::Result<&str> {
     ensure!(
         q.acao() == Ok(LISTA.como_na_url())
             && q.acao_de_origem() == Ok(CADASTRO.como_na_url())
-            && decimal(id),
+            && decimal(id)
+            && ancora.strip_prefix("ID-") == Some(id),
         "AceiteDeGrupoBlocoInvalido"
     );
     Ok(id)

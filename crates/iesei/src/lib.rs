@@ -24,6 +24,7 @@ pub mod documento_movimento;
 pub mod documento_versoes;
 pub mod documentos_simulados;
 pub mod editor_documento;
+pub mod grupos_bloco;
 pub mod grupos_envio;
 pub mod instalacao;
 pub mod lupa_unidades;
