@@ -117,8 +117,7 @@ fn criar_incluir_destino_e_disponibilizar_sem_semear_id() {
                         .to_string(),
                 );
             }
-            if metodo == "POST"
-                && alvo.contains("acao=bloco_assinatura_disponibilizar_sintetico&")
+            if metodo == "POST" && alvo.contains("acao=bloco_assinatura_disponibilizar_sintetico&")
             {
                 let campos: Vec<_> = form_urlencoded::parse(corpo.as_bytes()).collect();
                 disponibilizacoes.push(
@@ -130,8 +129,8 @@ fn criar_incluir_destino_e_disponibilizar_sem_semear_id() {
                         .to_string(),
                 );
             }
-            let oferta = metodo == "GET"
-                && alvo.contains("acao=bloco_assinatura_disponibilizar_sintetico&");
+            let oferta =
+                metodo == "GET" && alvo.contains("acao=bloco_assinatura_disponibilizar_sintetico&");
             let mudancas: i64 = db
                 .query_row("SELECT total_changes()", [], |r| r.get(0))
                 .unwrap();
