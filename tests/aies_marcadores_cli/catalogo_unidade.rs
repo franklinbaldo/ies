@@ -383,9 +383,14 @@ fn catalogo_sn_le_vista_atual_sem_alterar_sessao() {
             "<html><body><form id='frmMarcadorLista'>\
              <input type='hidden' id='hdnMarcadoresFiltro' name='hdnMarcadoresFiltro' value='{filtro}'></form>"
         );
-        let html = catalogo(Some("TESTE"), "1 registro")
+        let mut html = catalogo(Some("TESTE"), "1 registro")
             .replace("Desativar Marcador", acao)
             .replace("<html><body>", &campo);
+        if filtro == "N" {
+            html = html
+                .replace("Tabela de Marcadores.", "Tabela de Marcadores Inativos.")
+                .replace("Lista de Marcadores (", "Lista de Marcadores Inativos (");
+        }
         let mut args = vec!["--json", "marcador", "listar"];
         if inativos {
             args.push("--inativos");
