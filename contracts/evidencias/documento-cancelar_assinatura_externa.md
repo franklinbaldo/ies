@@ -60,9 +60,12 @@ botão do formulário. O campo oculto `hdnInfraPrefixoCookie` fica fora
 do formulário.
 
 O replay de liberação e cancelamento passou no commit `e28674bb`.
-A bancada guarda a transição da liberação em SQLite. Ensaio da CLI em
-treinamento `NOT_RUN`.
 [Replay da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47905606117).
+
+No mesmo commit, a bancada confirmou um único POST, a data de
+cancelamento em SQLite, a preservação da outra liberação e a recusa
+de cancelar novamente. Ensaio da CLI em treinamento `NOT_RUN`.
+[Teste da CLI e do anti-IES](https://github.com/franklinbaldo/ies/actions/runs/47906228476/job/146931619118).
 
 ## pen3
 
