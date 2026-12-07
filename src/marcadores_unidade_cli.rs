@@ -2,6 +2,7 @@
 pub(crate) mod alterar_confirmado;
 mod confirmacao;
 mod criar_confirmado;
+mod filtro_sn;
 pub(crate) mod estado_confirmado;
 pub(crate) mod excluir_confirmado;
 pub(crate) mod listar_processos;
@@ -24,6 +25,8 @@ enum FalhaLeitura {
     Controle(#[from] crate::erro_web::ErroCaixa),
     Catalogo(#[from] ErroCatalogo),
     UnidadeInesperada,
+    #[error("Troca de vista: {0:#}")]
+    TrocaDeVista(#[source] anyhow::Error),
     LinkAusente,
     LinkAmbiguo,
     LinkInvalido,
@@ -111,7 +114,7 @@ pub(super) fn listar(unidade: Option<&str>, json_mode: bool, inativos: bool) -> 
     };
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
-    let ((atual, selecao), nota) = relogin_cli::ler(
+    let ((atual, selecao, pedidos), nota) = relogin_cli::ler(
         &arquivos,
         &indice,
         unidade,
@@ -131,14 +134,30 @@ pub(super) fn listar(unidade: Option<&str>, json_mode: bool, inativos: bool) -> 
                 .colher(&controle.html, Some(&controle.mime));
             let url = link_do_menu(&controle.html, &controle.url, &controle.instalacao)?;
             let resposta = transporte::get_https(&url, sessao.cookie().valor()?)?;
+            let mime = resposta.mime.clone();
             let html = transporte::decodificar_resposta(resposta)?;
             conferir_unidade_da_lista(&html, &atual)?;
+            if let Some(anterior) = filtro_sn::valor(&html)?
+                && anterior != estado
+            {
+                let selecao = filtro_sn::consultar(
+                    &sessao,
+                    &controle.instalacao,
+                    &atual,
+                    &url,
+                    &html,
+                    &mime,
+                    estado,
+                )
+                .map_err(FalhaLeitura::TrocaDeVista)?;
+                return Ok((atual, selecao, 6));
+            }
             let selecao = marcadores_unidade::ler_para_listagem(&html, estado)?;
-            Ok((atual, selecao))
+            Ok((atual, selecao, 2))
         },
     )
     .map_err(relogin_cli::subir)?;
-    let requisicoes = relogin_cli::somar(2, nota.as_ref());
+    let requisicoes = relogin_cli::somar(pedidos, nota.as_ref());
     if json_mode {
         let mut valor = serde_json::to_value(Saida {
             unidade: atual,

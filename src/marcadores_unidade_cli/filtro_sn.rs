@@ -1,0 +1,193 @@
+//! Troca temporária da vista S/N; não altera o cadastro de marcadores.
+use super::conferir_unidade_da_lista;
+use crate::acao_do_sei::AcaoDoSei;
+use crate::formulario_web::{
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDeSessao, OperacaoDeFormulario,
+    RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao_com_action,
+    enviar_submissao_via,
+};
+use crate::instalacao::Instalacao;
+use crate::marcadores_unidade::{ErroCatalogo, Estado, Selecao, ler_para_listagem};
+use crate::tela_html::{HtmlServido, arvore};
+use crate::transporte::{self, envio_post, sessao::ReferenciasDaSessao};
+use anyhow::{Context, bail, ensure};
+use regex::Regex;
+
+const CAMPO: &str = "hdnMarcadoresFiltro";
+const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: AcaoDoSei::MarcadorListar,
+    formulario: "frmMarcadorLista",
+    envio: EnvioDoFormulario::SubmitPorScript,
+    campos_ocultos_exigidos: &[CAMPO],
+    campos_ocultos_reescritos: &[CAMPO],
+    campos_usuario: &[],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDaSessao {
+        o_que: EstadoDeSessao::PaginaOuFiltroLembrado,
+    },
+};
+
+fn codigo(estado: Estado) -> &'static str {
+    match estado {
+        Estado::Ativo => "S",
+        Estado::Inativo => "N",
+    }
+}
+
+pub(super) fn valor(html: &HtmlServido) -> Result<Option<Estado>, ErroCatalogo> {
+    let dom = arvore(html);
+    let mut campos = dom.elementos("input").filter(|e| {
+        e.atributo("id") == Some(CAMPO) || e.atributo("name") == Some(CAMPO)
+    });
+    let Some(campo) = campos.next() else {
+        return Ok(None);
+    };
+    let mut forms = dom.com_id(OPERACAO.formulario);
+    let form = forms.next().ok_or(ErroCatalogo::FiltroPersistente)?;
+    if campos.next().is_some()
+        || forms.next().is_some()
+        || form.nome() != "form"
+        || campo.atributo("id") != Some(CAMPO)
+        || campo.atributo("name") != Some(CAMPO)
+        || campo.atributo("type") != Some("hidden")
+        || campo.presente("disabled")
+        || !form.elementos("input").any(|e| e == campo)
+    {
+        return Err(ErroCatalogo::FiltroPersistente);
+    }
+    match campo.atributo("value") {
+        Some("S") => Ok(Some(Estado::Ativo)),
+        Some("N") => Ok(Some(Estado::Inativo)),
+        _ => Err(ErroCatalogo::FiltroPersistente),
+    }
+}
+
+fn derivar(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: &str,
+    estado: Estado,
+) -> anyhow::Result<SubmissaoDerivada> {
+    let dom = arvore(tela.html);
+    let chamada = format!("filtrar('{}')", codigo(estado));
+    ensure!(
+        ["a", "button", "input"].into_iter().any(|tag| dom.elementos(tag).any(|e| ["onclick", "href"].iter().any(|a| {
+            e.atributo(a).is_some_and(|v| v.contains(&chamada))
+        }))),
+        "Vista de marcadores nao oferecida"
+    );
+    let funcao = Regex::new(r"(?s)function\s+filtrar\s*\([^)]*\)\s*\{([^{}]*)\}")?;
+    let action = Regex::new(r#"\.action\s*=\s*['"]([^'"]+)['"]"#)?;
+    let mut destinos = Vec::new();
+    for script in dom.elementos("script") {
+        for c in funcao.captures_iter(&script.texto()) {
+            let corpo = &c[1];
+            ensure!(
+                corpo.contains(OPERACAO.formulario)
+                    && corpo.contains(CAMPO)
+                    && corpo.contains(".submit("),
+                "Script de filtro nao reconhecido"
+            );
+            destinos.extend(action.captures_iter(corpo).map(|m| m[1].replace("&amp;", "&")));
+        }
+    }
+    let [destino] = destinos.as_slice() else {
+        bail!("Action de filtro ausente ou ambigua");
+    };
+    Ok(derivar_submissao_com_action(
+        &OPERACAO,
+        instalacao,
+        tela,
+        Some(unidade),
+        &[(CAMPO, codigo(estado))],
+        Some(destino),
+    )?)
+}
+
+fn enviar(
+    pedido: SubmissaoDerivada,
+    sessao: &ReferenciasDaSessao,
+) -> anyhow::Result<HtmlServido> {
+    match enviar_submissao_via(pedido, sessao.cookie(), envio_post::enviar_post)? {
+        RespostaDoEnvio::Html(html) => Ok(html),
+        RespostaDoEnvio::Redirecionamento(_) => bail!("Resposta de filtro redirecionada"),
+    }
+}
+
+fn conferir(html: &HtmlServido, unidade: &str, estado: Estado) -> anyhow::Result<()> {
+    conferir_unidade_da_lista(html, unidade)?;
+    ensure!(valor(html)? == Some(estado), "Vista nao confirmada");
+    Ok(())
+}
+
+fn reler(
+    sessao: &ReferenciasDaSessao,
+    url: &str,
+    unidade: &str,
+) -> anyhow::Result<(HtmlServido, String)> {
+    let resposta = transporte::get_https(url, sessao.cookie().valor()?)?;
+    let mime = resposta.mime.clone();
+    let html = transporte::decodificar_resposta(resposta)?;
+    conferir_unidade_da_lista(&html, unidade)?;
+    Ok((html, mime))
+}
+
+fn tela<'a>(url: &'a str, html: &'a HtmlServido, mime: &str) -> anyhow::Result<TelaServida<'a>> {
+    Ok(TelaServida {
+        url,
+        html,
+        codificacao: crate::pagina_do_controle::codificacao_da_tela(mime)
+            .context("Charset nao comprovado")?,
+    })
+}
+
+/// A resposta POST prova os itens (inclusive zero explícito); o GET posterior
+/// prova o estado persistido. Restaurar antes de publicar qualquer resultado.
+/// Nenhum retry ou relogin após o primeiro POST.
+pub(super) fn consultar(
+    sessao: &ReferenciasDaSessao,
+    instalacao: &Instalacao,
+    unidade: &str,
+    url: &str,
+    html: &HtmlServido,
+    mime: &str,
+    estado: Estado,
+) -> anyhow::Result<Selecao> {
+    let anterior = valor(html)?.context("Filtro inicial ausente")?;
+    ensure!(anterior != estado, "Troca desnecessaria");
+    let aplicar = derivar(instalacao, &tela(url, html, mime)?, unidade, estado)?;
+    let post = enviar(aplicar, sessao);
+    // Mesmo quando a resposta POST não puder ser lida, consultar o estado
+    // atual uma vez, para tentar restaurá-lo pelo formulário mais recente.
+    let (atual, mime_atual) = reler(sessao, url, unidade)
+        .context("Estado do filtro incerto; confira na interface antes de repetir")?;
+    let observado = valor(&atual)?
+        .context("Filtro incerto apos POST; confira na interface antes de repetir")?;
+    let leitura = (|| -> anyhow::Result<Selecao> {
+        let post = post?;
+        conferir(&post, unidade, estado)?;
+        conferir(&atual, unidade, estado)?;
+        ler_para_listagem(&post, estado).map_err(Into::into)
+    })();
+    if observado == anterior {
+        // O GET já confirma que não há estado a restaurar. Não publicar
+        // resultado da troca nem enviar outro POST.
+        bail!("Troca nao persistiu; filtro anterior confirmado");
+    }
+    let restaurar = (|| -> anyhow::Result<()> {
+        let voltar = derivar(
+            instalacao,
+            &tela(url, &atual, &mime_atual)?,
+            unidade,
+            anterior,
+        )?;
+        let retorno = enviar(voltar, sessao);
+        // Não repetir a restauração mesmo se a resposta ao POST falhar.
+        let (final_, _) = reler(sessao, url, unidade)?;
+        conferir(&final_, unidade, anterior)?;
+        conferir(&retorno?, unidade, anterior)
+    })();
+    restaurar.context("Restauracao do filtro nao confirmada; confira na interface antes de repetir")?;
+    leitura
+}

@@ -8,9 +8,10 @@ description: Leitura da página publicada de marcadores da unidade por GET, dist
 
 Lê a página de catálogo publicada pelo menu da unidade ativa.
 Ativos por padrão; `--inativos` seleciona inativos na página mista ou
-na vista S/N já correspondente ao estado solicitado.
-Não percorre outras páginas, não alterna/restaura filtro persistente e não cria,
-altera, desativa, reativa, exclui ou aplica marcadores.
+na vista S/N solicitada. Quando a vista persistente é oposta, usa o
+formulário publicado para trocar temporariamente o filtro e restaurá-lo.
+Não percorre outras páginas nem cria, altera, desativa, reativa, exclui
+ou aplica marcadores.
 
 - JSON: unidade, origem, requisições, total_declarado, total_observado,
   estado solicitado, faixa_observada (omitida quando vazio comprovado) e itens.
@@ -26,9 +27,16 @@ altera, desativa, reativa, exclui ou aplica marcadores.
   lê a vista aberta quando ela corresponde ao estado solicitado. Para `N`,
   a tabela publica o resumo `Tabela de Marcadores Inativos.` e a legenda
   `Lista de Marcadores Inativos`. As ações das linhas confirmam o estado.
-  O campo `escopo_total` tem valor `"vista_filtrada"`. Vista oposta, campo
-  ambíguo ou tabela ausente geram erro, exceto o vazio comprovado na vista
-  `N`. Operações de gestão usam o catálogo misto.
+  O campo `escopo_total` tem valor `"vista_filtrada"`. Campo ambíguo ou
+  tabela ausente geram erro, exceto o vazio comprovado na vista `N`.
+  Operações de gestão usam o catálogo misto.
+- Vista mista ou já correspondente: dois GETs. Vista oposta: dois GETs
+  iniciais, POST de troca, GET independente, POST de restauração e GET
+  independente. A seleção vem da resposta ao POST; os GETs comprovam o
+  filtro persistido, não inferem zero de uma área vazia. Mesmo se a
+  leitura falhar, tenta restaurar quando o estado oposto puder ser
+  reconhecido. Se a restauração não for confirmada, não publica a lista
+  e orienta conferir a sessão antes de repetir. Sem relogin após POST.
 
 ## Evidência e limites
 
@@ -50,11 +58,14 @@ No PEN2, no PEN3 e na UFRJ, a resposta ao POST de troca para `N` traz
 dentro de `#divInfraAreaTabela`. O GET seguinte preserva `N` e traz essa
 área vazia. A leitura da vista N aceita zero quando há o aviso explícito e
 único nessa área, sem tabela concorrente. Uma área sem esse aviso e sem
-tabela continua sendo erro. A alternância não é implementada nesta fatia.
+tabela continua sendo erro para a leitura isolada. A troca usa o aviso
+explícito do POST, sem atribuí-lo ao GET posterior. A derivação do
+formulário segue o oráculo Todos; replay e ensaio externo desta troca
+permanecem pendentes.
 [Gravação do PEN2](../../cassettes/pen2/marcador-listar-estados-pen2--cf33cf534827.md) ·
 [Gravação do PEN3](../../cassettes/pen3/marcador-listar-estados-pen3--bec8c23594cc.md) ·
 [Gravação da UFRJ](../../cassettes/ufrj/marcador-listar-estados-ufrj--2957966bf6ab.md)
 
-Persistência de catálogo de gestão e rota anti-IES baseada em testemunhas
-SQLite ficam fora desta entrega de leitura (R296). A atribuição existente
-não é fonte de estado ativo/inativo. Sem migration nova.
+Persistência de catálogo de gestão fica fora desta entrega. A atribuição
+existente não é fonte de estado ativo/inativo. O anti-IES e os testes de
+estado da sessão são contribuições na mesma PR.
