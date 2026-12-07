@@ -19,6 +19,7 @@ pub mod documento_versoes;
 mod documentos;
 pub mod editor_documento;
 mod estatisticas_unidade;
+mod grupo_contato;
 mod grupo_email;
 mod grupo_envio;
 mod grupos_acompanhamento;
