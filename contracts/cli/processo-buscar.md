@@ -236,6 +236,13 @@ de autocomplete. PEN1 e UnB omitem a faixa de valor nas gravações.
 O anti-IES retorna 503 para combinações que as coortes sintéticas
 existentes ainda não representam.
 
+Na pesquisa processual com `--contato`, após conferir o eco de uma
+resposta HTML, o JSON inclui `contato: {id, rotulo, papeis}` (ID lexical,
+papéis em ordem interessado, remetente, destinatario, sem duplicatas).
+A saída humana identifica o contato e seus papéis. Não há essa chave
+em 302 sem eco; `--interessado` mantém sua chave legada e exclusiva.
+A mudança não acrescenta consultas ao SEI.
+
 ### Recusas próprias dos filtros
 
 - `CriterioNaoOferecidoPelaTela`: controle inexistente ou assunto sem ID resolvido.
