@@ -64,14 +64,22 @@ impl EnvioDoControle for Roteiro<'_> {
         _cookie: &str,
     ) -> Result<RespostaDoPost<Self::Corpo>, FalhaTransporte> {
         let passo = self.conferir("POST", submissao.url());
-        assert_eq!(
-            (passo.operacao, passo.status),
-            ("grupo_acompanhamento_cadastrar", 302)
-        );
+        assert_eq!(passo.status, 302);
+        let location = gravacao::localizacao(passo.interacao).unwrap();
+        let (botao, id) = match passo.operacao {
+            "grupo_acompanhamento_cadastrar" => ("sbmCadastrarGrupoAcompanhamento=Salvar", ""),
+            "grupo_acompanhamento_alterar" => (
+                "sbmAlterarGrupoAcompanhamento=Salvar",
+                location.split_once("#ID-").unwrap().1,
+            ),
+            _ => panic!("operação de edição não prevista"),
+        };
         let corpo = std::str::from_utf8(submissao.corpo()).unwrap();
         let campos: Vec<_> = corpo.split('&').collect();
         assert!(
-            matches!(campos.as_slice(), ["hdnInfraTipoPagina=1", "sbmCadastrarGrupoAcompanhamento=Salvar", nome, "hdnIdGrupoAcompanhamento="] if nome.starts_with("txtNome=") && *nome != "txtNome=")
+            matches!(campos.as_slice(), ["hdnInfraTipoPagina=1", salvo, nome, identidade]
+            if *salvo == botao && nome.starts_with("txtNome=") && *nome != "txtNome="
+            && identidade.strip_prefix("hdnIdGrupoAcompanhamento=") == Some(id))
         );
         Ok(RespostaDoPost {
             resposta: resposta_original(passo),
@@ -83,6 +91,16 @@ impl EnvioDoControle for Roteiro<'_> {
 #[test]
 #[ignore = "exige os ZIPs públicos conferidos em IES_ACERVO_CACHE"]
 fn replay_original_grupo_acompanhamento_criar() {
+    replay(false);
+}
+
+#[test]
+#[ignore = "exige os ZIPs públicos conferidos em IES_ACERVO_CACHE"]
+fn replay_original_grupo_acompanhamento_alterar() {
+    replay(true);
+}
+
+fn replay(alterar: bool) {
     let cache = PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("cache do acervo"));
     for (sigla, revisao) in [
         ("pen1", "f00ee38653c1"),
@@ -104,31 +122,52 @@ fn replay_original_grupo_acompanhamento_criar() {
                 .unwrap();
             super::super::ler_pagina(&html).unwrap().1
         };
-        let antes = grupos(6);
-        let depois = grupos(10);
-        let mut novos = depois
-            .iter()
-            .filter(|grupo| antes.iter().all(|anterior| anterior.id != grupo.id));
-        let novo = novos.next().expect("um novo grupo");
-        assert!(novos.next().is_none() && depois.len() == antes.len() + 1);
+        let inicial = if alterar { 16 } else { 6 };
+        let antes = grupos(inicial);
+        let depois = grupos(inicial + 4);
+        let mut mudaram = depois.iter().filter(|grupo| {
+            antes
+                .iter()
+                .find(|anterior| anterior.id == grupo.id)
+                .is_none_or(|anterior| anterior.nome != grupo.nome)
+        });
+        let atual = mudaram.next().expect("um grupo criado ou alterado");
+        assert!(mudaram.next().is_none());
+        assert_eq!(depois.len(), antes.len() + usize::from(!alterar));
+        let anterior = antes.iter().find(|g| g.id == atual.id);
+        assert_eq!(anterior.is_some(), alterar);
+        let alvo = anterior.map(|g| {
+            if sigla == "pen1" {
+                g.id.clone()
+            } else {
+                g.nome.to_uppercase()
+            }
+        });
         let url = resposta_url(&passos[0]);
         let mut roteiro = Roteiro {
             sigla,
             passos: &passos,
-            cursor: vec![0, 5, 6, 7, 8, 9, 10].into_iter(),
+            cursor: std::iter::once(0)
+                .chain(inicial - 1..=inicial + 4)
+                .collect::<Vec<_>>()
+                .into_iter(),
         };
-        let saida = cadastrar_via(
+        let saida = editar_via(
             url,
             &instalacao.url_base(),
             &CookieDaSessao::sintetico("PHPSESSID=ficticio"),
             None,
-            &novo.nome,
-            true,
+            Pedido {
+                grupo: alvo.as_deref(),
+                nome: &atual.nome,
+                confirmar: true,
+            },
             &mut roteiro,
         )
         .unwrap_or_else(|erro| panic!("{sigla}: {erro:#}"));
         assert!(roteiro.cursor.next().is_none());
         assert!(saida.confirmado);
-        assert_eq!(saida.id.as_deref(), Some(novo.id.as_str()));
+        assert_eq!(saida.id.as_deref(), Some(atual.id.as_str()));
+        assert!(saida.nome_anterior.as_deref() == anterior.map(|grupo| grupo.nome.as_str()));
     }
 }

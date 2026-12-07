@@ -355,3 +355,42 @@ pub fn criar_grupo(
         )
         .optional()?)
 }
+
+/// Renomeia o grupo por ID e atualiza a referência pelo nome na mesma unidade.
+///
+/// # Errors
+/// Propaga falhas SQLite e desfaz toda a edição se uma escrita falhar.
+pub fn renomear_grupo(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+    id: &str,
+    nome: &str,
+) -> Result<bool, ErroAcompanhamentos> {
+    use rusqlite::OptionalExtension as _;
+    let tx = banco.unchecked_transaction()?;
+    let anterior: Option<String> = tx
+        .query_row(
+            "SELECT nome FROM processo_acompanhamento_grupo
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+            params![origem.url_base(), cenario, unidade, id],
+            |linha| linha.get(0),
+        )
+        .optional()?;
+    let Some(anterior) = anterior else {
+        return Ok(false);
+    };
+    tx.execute(
+        "UPDATE processo_acompanhamento_grupo SET nome=?5
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+        params![origem.url_base(), cenario, unidade, id, nome],
+    )?;
+    tx.execute(
+        "UPDATE processo_acompanhamento_linha SET grupo=?5
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND grupo=?4",
+        params![origem.url_base(), cenario, unidade, anterior, nome],
+    )?;
+    tx.commit()?;
+    Ok(true)
+}

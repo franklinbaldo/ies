@@ -96,6 +96,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [`ies unidade listar-prazos`](cli/unidade-listar-prazos.md)
   (lê a página publicada de controles de prazo)
 - [`ies unidade listar-acompanhamentos`](cli/unidade-listar-acompanhamentos.md)
+- [`ies grupo-acompanhamento alterar`](cli/grupo-acompanhamento-alterar.md)
 - [`ies grupo-acompanhamento criar`](cli/grupo-acompanhamento-criar.md)
 - [`ies unidade listar-grupos-acompanhamento`](cli/unidade-listar-grupos-acompanhamento.md)
 - [`ies unidade listar-grupos-bloco`](cli/unidade-listar-grupos-bloco.md)
