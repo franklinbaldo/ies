@@ -402,7 +402,12 @@ fn catalogo_sn_le_vista_atual_sem_alterar_sessao() {
             ["GET procedimento_controlar", "GET marcador_listar"]
         );
         if erro == Some("TrocaDeVista") {
-            falha(&saida, "Vista de marcadores nao oferecida");
+            falha(&saida, "Troca");
+            let stderr = String::from_utf8_lossy(&saida.stderr);
+            assert!(
+                stderr.contains("Vista de marcadores nao oferecida"),
+                "{stderr}"
+            );
         } else if let Some(causa) = erro {
             falha(&saida, "Catalogo");
             let stderr = String::from_utf8_lossy(&saida.stderr);
