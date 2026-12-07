@@ -91,6 +91,17 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Retira um documento do bloco de assinatura na bancada, após prévia
+    Retirar {
+        /// Identidade lexical do bloco gerado
+        bloco: String,
+        /// Número SEI do documento na lista do bloco
+        #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
+        documento: crate::documento::NumeroDocumento,
+        /// Envia uma vez na bancada sintética e confere por releitura
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista blocos da unidade na página atualmente observada
     Listar {
         /// Tipo de bloco oferecido pelo menu Web

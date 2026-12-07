@@ -21,10 +21,12 @@ pub(crate) mod criar;
 mod destinos;
 mod devolver;
 mod disponibilizar;
+mod documentos;
 mod excluir;
 mod paginacao;
 mod reabrir;
 mod resolucao;
+mod retirar;
 pub(crate) use resolucao::ler_bloco_por_numero_via;
 
 #[derive(Debug, thiserror::Error)]
@@ -277,6 +279,14 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 confirmar,
             }),
         ) => anotar::executar(cli, bloco, documento.as_str(), texto, *confirmar),
+        (
+            None,
+            Some(BlocoAcao::Retirar {
+                bloco,
+                documento,
+                confirmar,
+            }),
+        ) => retirar::executar(cli, bloco, documento.as_str(), *confirmar),
         (None, Some(BlocoAcao::Listar { tipo, pagina })) => {
             executar_leitura(cli, *tipo, None, *pagina)
         }
