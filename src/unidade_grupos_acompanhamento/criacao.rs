@@ -14,11 +14,11 @@ use anyhow::{Context, ensure};
 use clap::{Args, Subcommand};
 use serde::Serialize;
 
-const LISTAR: AcaoDoSei = AcaoDoSei::GrupoAcompanhamentoListar;
+pub(super) const LISTAR: AcaoDoSei = AcaoDoSei::GrupoAcompanhamentoListar;
 const CADASTRAR: AcaoDoSei = AcaoDoSei::GrupoAcompanhamentoCadastrar;
 const ALTERAR: AcaoDoSei = AcaoDoSei::GrupoAcompanhamentoAlterar;
 const ID: &str = "id_grupo_acompanhamento";
-const UNIDADE: &str = "infra_unidade_atual";
+pub(super) const UNIDADE: &str = "infra_unidade_atual";
 const SALVAR: &str = "sbmCadastrarGrupoAcompanhamento";
 const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: CADASTRAR,
@@ -53,6 +53,13 @@ enum Acao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Apresenta a prévia ou exclui um grupo após confirmação
+    Excluir {
+        /// ID publicado ou nome completo do grupo
+        grupo: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Apresenta a prévia ou renomeia um grupo após confirmação
     Alterar {
         /// ID publicado ou nome completo do grupo
@@ -81,7 +88,7 @@ struct Resultado<'a> {
     id: Option<String>,
 }
 
-fn consulta(url: &str) -> anyhow::Result<ConsultaDoControlador<'_>> {
+pub(super) fn consulta(url: &str) -> anyhow::Result<ConsultaDoControlador<'_>> {
     let (_, query) = url.split_once('?').context("URL sem parâmetros")?;
     Ok(ConsultaDoControlador::ler(query)?)
 }
@@ -90,7 +97,7 @@ fn decimal(valor: &str) -> bool {
     !valor.is_empty() && valor.bytes().all(|b| b.is_ascii_digit())
 }
 
-fn escopo(url: &str) -> anyhow::Result<(&str, &str)> {
+pub(super) fn escopo(url: &str) -> anyhow::Result<(&str, &str)> {
     let consulta = consulta(url)?;
     let sistema = consulta.unico("infra_sistema")?;
     let unidade = consulta.unico(UNIDADE)?;
@@ -101,7 +108,7 @@ fn escopo(url: &str) -> anyhow::Result<(&str, &str)> {
     Ok((sistema, unidade))
 }
 
-fn completo(catalogo: &Catalogo) -> anyhow::Result<()> {
+pub(super) fn completo(catalogo: &Catalogo) -> anyhow::Result<()> {
     ensure!(
         catalogo.lista.itens.len() == catalogo.lista.total_declarado
             && !crate::paginacao_controle::controles_de_paginacao(&catalogo.html),
@@ -128,7 +135,7 @@ fn url_novo(catalogo: &Catalogo) -> anyhow::Result<String> {
     Ok(url)
 }
 
-fn escolher<'a>(catalogo: &'a Catalogo, alvo: &str) -> anyhow::Result<&'a Grupo> {
+pub(super) fn escolher<'a>(catalogo: &'a Catalogo, alvo: &str) -> anyhow::Result<&'a Grupo> {
     let alvo = alvo.trim();
     if let Some(grupo) = catalogo.lista.itens.iter().find(|g| g.id == alvo) {
         return Ok(grupo);
@@ -380,6 +387,9 @@ fn editar_via<'a, V: EnvioDoControle>(
 
 pub(crate) fn criar(cli: &crate::Cli, args: &GrupoAcompanhamento) -> anyhow::Result<()> {
     let (grupo, nome, confirmar) = match &args.acao {
+        Acao::Excluir { grupo, confirmar } => {
+            return super::exclusao::executar(cli, grupo, *confirmar);
+        }
         Acao::Criar { nome, confirmar } => (None, nome, confirmar),
         Acao::Alterar {
             grupo,

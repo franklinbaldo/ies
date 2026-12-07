@@ -100,6 +100,7 @@ acoes_do_sei! {
         GrupoUnidadeListar => "grupo_unidade_listar",
         GrupoAcompanhamentoAlterar => "grupo_acompanhamento_alterar",
         GrupoAcompanhamentoCadastrar => "grupo_acompanhamento_cadastrar",
+        GrupoAcompanhamentoExcluir => "grupo_acompanhamento_excluir",
         GrupoAcompanhamentoListar => "grupo_acompanhamento_listar",
         GrupoBlocoCadastrar => "grupo_bloco_cadastrar",
         GrupoBlocoListar => "grupo_bloco_listar",
