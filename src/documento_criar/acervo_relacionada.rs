@@ -79,7 +79,7 @@ fn replay_original_documento_criar_relacionada_unb() {
         .unwrap()
         .atributo("value")
         .unwrap();
-    assert!(!descricao.is_empty(), "descrição deve vir preenchida");
+    assert!(descricao.is_empty(), "a UnB publicou a descrição inicial vazia");
     conferir_cadastro(
         &html,
         &tipo,
