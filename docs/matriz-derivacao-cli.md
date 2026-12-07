@@ -46,7 +46,7 @@ executado. Use `NOT_RUN` para ensaios pendentes.
 
 ## Cobertura das operações mapeadas
 
-A `main` tem **82 de 125 operações com um fluxo executável** (65,6%).
+A `main` tem **84 de 125 operações com um fluxo executável** (67,2%).
 [Publicações de documento](matriz-derivacao-cli-documento.md#publicações-de-um-documento) ·
 [Busca de assunto](../contracts/cli/assunto-buscar.md) ·
 [Busca de contato](../contracts/cli/contato-buscar.md) ·
@@ -65,7 +65,9 @@ A `main` tem **82 de 125 operações com um fluxo executável** (65,6%).
 [Consulta de grupo de contatos](matriz-derivacao-cli-unidade.md#consultar-grupo-de-contatos) ·
 [Pesquisas salvas](matriz-derivacao-cli-unidade.md#pesquisas-salvas-do-usuário) ·
 [Anotação de documento em bloco](matriz-derivacao-cli-bloco.md#anotar-documento-no-bloco) ·
-[Criação de texto padrão](matriz-derivacao-cli-unidade.md#criar-texto-padrão-da-unidade)
+[Criação de texto padrão](matriz-derivacao-cli-unidade.md#criar-texto-padrão-da-unidade) ·
+[Unidades permitidas](matriz-derivacao-cli-unidade.md#unidades-permitidas-ao-usuário) ·
+[Grupos de acompanhamento](matriz-derivacao-cli-unidade.md#grupos-de-acompanhamento-especial)
 
 Na linha de base `84611e17` de 7 de dezembro de 2026, o IES tinha
 **63 de 125 operações com um fluxo executável** (50,4%). Em pelo
@@ -100,8 +102,8 @@ operação ampliam a cobertura dela uma única vez na contagem.
 | `processo` | 20 / 29 | `acessos_externos`, `cancelar_acesso_externo`, `duplicar`, `enviar_email`, `excluir`, `juntar`, `liberar_acesso_externo`, `ponto_de_controle`, `pontos_de_controle` |
 | `sessao` | 1 / 1 | — |
 | `texto_padrao` | 2 / 4 | `alterar`, `excluir` |
-| `unidade` | 18 / 24 | `desempenho`, `estatisticas`, `listar_acompanhamentos`, `listar_destinos`, `listar_grupos_acompanhamento`, `painel` |
-| `usuario` | 1 / 3 | `listar_acessos`, `listar_unidades` |
+| `unidade` | 19 / 24 | `desempenho`, `estatisticas`, `listar_acompanhamentos`, `listar_destinos`, `painel` |
+| `usuario` | 2 / 3 | `listar_acessos` |
 
 ## Busca de assunto e contato
 

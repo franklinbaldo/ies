@@ -7,6 +7,9 @@ use crate::{Cli, ListaDaUnidade, UnidadeAcao};
 #[path = "unidade_grupos_email.rs"]
 mod grupos_email;
 
+#[path = "unidade_grupos_acompanhamento.rs"]
+mod grupos_acompanhamento;
+
 pub(crate) use grupos_email::{GrupoEmail, obter as obter_grupo_email};
 
 #[path = "unidade_prazos_cli.rs"]
@@ -74,6 +77,9 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
         }
         UnidadeAcao::ListarPrazos => prazos::executar(unidade, cli.json),
         UnidadeAcao::ListarGruposEmail => grupos_email::executar(unidade, cli.json),
+        UnidadeAcao::ListarGruposAcompanhamento => {
+            grupos_acompanhamento::executar(unidade, cli.json)
+        }
         UnidadeAcao::ListarGruposBloco => crate::grupos_bloco_cli::executar(unidade, cli.json),
         UnidadeAcao::Atual => crate::unidade_atual_cli::mostrar_unidade_atual(unidade, cli.json),
         UnidadeAcao::ListarLixeira => crate::unidade_lixeira::executar(cli),

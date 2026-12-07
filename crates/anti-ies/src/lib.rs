@@ -16,6 +16,7 @@ pub mod documento_versoes;
 mod documentos;
 pub mod editor_documento;
 mod grupo_envio;
+mod grupos_acompanhamento;
 mod lupa_unidades;
 mod marcador_cadastro;
 mod nivel_de_detalhe;

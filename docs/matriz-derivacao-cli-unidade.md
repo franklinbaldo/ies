@@ -201,3 +201,22 @@ resposta ao cadastro e a releitura. A captura não inclui o
 corpo do POST original. Ensaio em treinamento `NOT_RUN`.
 [PR #1110](https://github.com/franklinbaldo/ies/pull/1110) ·
 [Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47845844482)
+
+## Unidades permitidas ao usuário
+
+`ies usuario listar-unidades` consulta a lista de unidades com
+permissão e identifica a unidade ativa pela sigla e pelo ID publicado. A CLI usa dois GETs e
+preserva a unidade da sessão. O replay confirmou o fluxo na UnB,
+na UFRJ e em Goiás. Ensaio em treinamento `NOT_RUN`.
+[PR #1106](https://github.com/franklinbaldo/ies/pull/1106) ·
+[Replay da UnB, da UFRJ e de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47846883513)
+
+## Grupos de acompanhamento especial
+
+`ies unidade listar-grupos-acompanhamento` segue o Controle,
+a lista de acompanhamentos e o catálogo de grupos. O replay
+conferiu 8 grupos no PEN1, 239 em Goiás, 2 na UFRJ e 87 na UnB.
+A bancada confirmou três GETs e preservou os acompanhamentos.
+Ensaio em treinamento `NOT_RUN`.
+[PR #1111](https://github.com/franklinbaldo/ies/pull/1111) ·
+[Replay do PEN1, de Goiás, da UFRJ e da UnB](https://github.com/franklinbaldo/ies/actions/runs/47848336903)

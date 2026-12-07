@@ -1,0 +1,20 @@
+---
+type: Contract
+title: Listar grupos de Acompanhamento Especial
+description: Consulta da página de grupos de acompanhamento da unidade ativa
+---
+
+# Listar grupos de Acompanhamento Especial
+
+Execute `ies unidade listar-grupos-acompanhamento` na unidade ativa.
+O comando consulta o Controle, abre Acompanhamento Especial e segue
+o destino publicado no botão **Listar Grupos**. As três requisições são GETs.
+
+Use `--json` para obter a unidade, o total declarado pelo SEI e o ID
+e nome de cada grupo da página. Quando a legenda publica um intervalo,
+a saída inclui `faixa_observada`.
+
+A bancada projeta a lista a partir dos grupos semeados no SQLite da unidade.
+Os replays originais cobrem uma página com registros em cada instalação.
+
+[Evidências por instalação](../evidencias/unidade-listar_grupos_acompanhamento.md)
