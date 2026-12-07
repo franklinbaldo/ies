@@ -209,16 +209,10 @@ fn total_divergente_na_terceira_pagina_invalida_coorte_avancada() {
                         .replace("&sbmPesquisar=Pesquisar", "")
                         .replace("hdnInicio=0", &format!("hdnInicio={offset}"));
                 }
-                let resposta = responder_pesquisa(
-                    "POST",
-                    ALVO,
-                    &corpo,
-                    &banco,
-                    &controle.instalacao,
-                    CENARIO,
-                );
-                let positivo = offset < 30
-                    && (descricao == "7" || (descricao == "007" && total == 30));
+                let resposta =
+                    responder_pesquisa("POST", ALVO, &corpo, &banco, &controle.instalacao, CENARIO);
+                let positivo =
+                    offset < 30 && (descricao == "7" || (descricao == "007" && total == 30));
                 let vazio = descricao == "zero" && offset == 0;
                 assert_eq!(
                     resposta.estado,
