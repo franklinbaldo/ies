@@ -8,6 +8,8 @@ use iesei::pesquisa_processo::{Orgao, registrar_orgaos};
 mod goias;
 #[path = "documental_paginada/goias_cge.rs"]
 mod goias_cge;
+#[path = "documental_paginada/identificadores.rs"]
+mod identificadores;
 #[path = "documental_paginada/pen3.rs"]
 mod pen3;
 #[path = "documental_paginada/textos.rs"]
@@ -19,12 +21,15 @@ pub(super) enum InstalacaoGravada {
     GoiasRestrito,
     Pen3,
     Texto(textos::Caso),
+    Identificador(identificadores::Caso),
 }
 
 #[derive(Clone, Copy)]
 struct Gravacao {
     origem: &'static str,
     texto: &'static str,
+    numero_proprio: &'static str,
+    nome_na_arvore: &'static str,
     descricao: &'static str,
     observacao: &'static str,
     periodo_geracao: Option<(&'static str, &'static str)>,
@@ -43,6 +48,8 @@ impl InstalacaoGravada {
             Self::Goias => Gravacao {
                 origem: "https://seitreinamento.go.gov.br/sei",
                 texto: goias::TEXTO,
+                numero_proprio: "",
+                nome_na_arvore: "",
                 descricao: "",
                 observacao: "",
                 periodo_geracao: Some((goias::DE, goias::ATE)),
@@ -60,6 +67,8 @@ impl InstalacaoGravada {
             Self::GoiasRestrito => Gravacao {
                 origem: "https://seitreinamento.go.gov.br/sei",
                 texto: goias::TEXTO,
+                numero_proprio: "",
+                nome_na_arvore: "",
                 descricao: "",
                 observacao: "",
                 periodo_geracao: Some((goias::DE, goias::ATE)),
@@ -77,6 +86,8 @@ impl InstalacaoGravada {
             Self::Pen3 => Gravacao {
                 origem: "https://sei.orgao3.tramita.processoeletronico.gov.br/sei",
                 texto: pen3::TEXTO,
+                numero_proprio: "",
+                nome_na_arvore: "",
                 descricao: "",
                 observacao: "",
                 periodo_geracao: None,
@@ -92,6 +103,7 @@ impl InstalacaoGravada {
                 ],
             },
             Self::Texto(caso) => textos::gravacao(caso),
+            Self::Identificador(caso) => identificadores::gravacao(caso),
         }
     }
 }
@@ -141,8 +153,8 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao, origem: 
     let criterios = Criterios {
         termo: "",
         q: gravacao.texto,
-        numero_proprio: "",
-        nome_na_arvore: "",
+        numero_proprio: gravacao.numero_proprio,
+        nome_na_arvore: gravacao.nome_na_arvore,
         tipo_documental: "gerados",
         descricao: gravacao.descricao,
         observacao: gravacao.observacao,
@@ -260,6 +272,8 @@ fn conferir_cli(origem: InstalacaoGravada, indice: usize) {
     ];
     for (flag, valor) in [
         ("--texto", gravacao.texto),
+        ("--numero-documento", gravacao.numero_proprio),
+        ("--nome-na-arvore", gravacao.nome_na_arvore),
         ("--descricao", gravacao.descricao),
         ("--observacao", gravacao.observacao),
     ] {
