@@ -261,7 +261,10 @@ pub fn interpretar_historico(
     let legenda = legenda_unica(tabela)?;
     let legenda = ler_legenda(&legenda)?;
     let declaradas = legenda.total;
-    if legenda.faixa.is_some_and(|f| f.inicio != 1 || f.fim != declaradas) {
+    if legenda
+        .faixa
+        .is_some_and(|f| declaradas == 0 || f.inicio != 1 || f.fim != declaradas)
+    {
         return Err(ErroVersao::ListaIncompleta);
     }
     let entradas = linhas_do_historico(tabela, id_interno)?;
