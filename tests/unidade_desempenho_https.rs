@@ -13,8 +13,6 @@ use std::process::{Command, Output};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
-#[path = "aies_pdf_externo_cli/bancada.rs"]
-mod bancada;
 #[path = "aies_documento_criar_cli/fixture_tls.rs"]
 mod fixture_tls;
 #[path = "aies_acompanhamento_cli/rede.rs"]
@@ -96,12 +94,12 @@ fn executar(concluidos: bool, de: &str, ate: &str) -> Output {
             let tls = TlsAcceptor::new(identidade_tls.clone()).unwrap();
             let mut eventos = Vec::new();
             while let Some(mut tcp) = rede::aceitar(&proxy, &parar) {
-                let (connect, _, _) = bancada::pedido(&mut tcp);
+                let (connect, _) = rede::ler_pedido(&mut tcp);
                 assert!(connect.starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
                 tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n").unwrap();
                 let mut canal = tls.accept(tcp).unwrap();
-                let (bytes, metodo, acao) = bancada::pedido(&mut canal);
-                if metodo == "POST" {
+                let (bytes, evento) = rede::ler_pedido(&mut canal);
+                if evento.starts_with("POST ") {
                     let pedido = std::str::from_utf8(&bytes).unwrap();
                     let corpo = pedido.split_once("\r\n\r\n").unwrap().1;
                     assert_eq!(corpo, format!(
@@ -112,7 +110,7 @@ fn executar(concluidos: bool, de: &str, ate: &str) -> Output {
                         if concluidos { "&chkSinConcluidos=on" } else { "" }
                     ));
                 }
-                eventos.push((metodo, acao));
+                eventos.push(evento);
                 let mut destino = TcpStream::connect(endereco).unwrap();
                 destino.write_all(&bytes).unwrap();
                 destino.shutdown(Shutdown::Write).unwrap();
@@ -146,11 +144,14 @@ fn executar(concluidos: bool, de: &str, ate: &str) -> Output {
         parar.store(true, Ordering::SeqCst);
         let eventos = ponte.join().unwrap();
         backend.join().unwrap();
-        assert!(eventos.iter().map(|(m, a)| (m.as_str(), a.as_str())).eq([
-            ("GET", "procedimento_controlar"),
-            ("GET", ACAO),
-            ("POST", ACAO),
-        ]));
+        assert_eq!(
+            eventos,
+            [
+                "GET procedimento_controlar".to_owned(),
+                format!("GET {ACAO}"),
+                format!("POST {ACAO}"),
+            ]
+        );
         saida.unwrap()
     })
 }
