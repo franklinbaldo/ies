@@ -257,11 +257,11 @@ fn contato_distingue_coortes_e_papel() {
         ),
         (
             "&hdnIdContato=007&chkSinRemetente=S",
-            Estado::RequisicaoInvalida,
+            Estado::DadosInsuficientes,
         ),
         (
             "&hdnIdContato=007&chkSinInteressado=S&chkSinDestinatario=S",
-            Estado::RequisicaoInvalida,
+            Estado::DadosInsuficientes,
         ),
         (
             "&hdnIdContato=007&hdnIdContato=7&chkSinInteressado=S",
