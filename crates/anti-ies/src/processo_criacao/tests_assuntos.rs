@@ -12,6 +12,9 @@ fn propriedades_projetam_lista_vazia_e_identidades_lexicais_em_ordem() {
         assuntos: Vec::new(),
         interessados: Vec::new(),
         observacoes: String::new(),
+        nivel: 0,
+        hipotese_id: None,
+        hipotese_nome: None,
     };
     let vazio = propriedades_html(&criado);
     assert!(

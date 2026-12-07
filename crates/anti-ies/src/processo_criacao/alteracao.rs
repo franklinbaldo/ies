@@ -33,7 +33,8 @@ pub(super) fn alterar_cadastro(
         let Some(pedido) = campo_unico(&campos, "hdnAssuntos") else {
             return Resposta::nova(Estado::RequisicaoInvalida);
         };
-        if assuntos == pedido
+        if criado.nivel != 0
+            || assuntos == pedido
             || !criado.interessados.is_empty()
             || !criado.observacoes.is_empty()
             || !assuntos_pen3::confere_envio(&campos, criado, &assuntos, pedido)
@@ -60,8 +61,6 @@ pub(super) fn alterar_cadastro(
         ("hdnIdTipoProcedimento", criado.id_tipo.as_str()),
         ("selTipoProcedimento", criado.id_tipo.as_str()),
         ("hdnFlagProcedimentoCadastro", "2"),
-        ("rdoNivelAcesso", "0"),
-        ("selHipoteseLegal", "null"),
         ("hdnSinIndividual", "N"),
         ("hdnDtaGeracao", "01/01/2026"),
     ] {
@@ -80,6 +79,39 @@ pub(super) fn alterar_cadastro(
     let Some(assuntos_pedidos) = campo_unico(&campos, "hdnAssuntos") else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
+    let alvo = match (
+        campo_unico(&campos, "rdoNivelAcesso"),
+        campo_unico(&campos, "selHipoteseLegal"),
+    ) {
+        (Some("0"), Some("null")) => (0, None, None),
+        (Some("1"), Some(id)) => {
+            let Some(nome) = super::hipotese::nome(id) else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            (1, Some(id), Some(nome))
+        }
+        _ => return Resposta::nova(Estado::RequisicaoInvalida),
+    };
+    if alvo
+        != (
+            criado.nivel,
+            criado.hipotese_id.as_deref(),
+            criado.hipotese_nome.as_deref(),
+        )
+    {
+        if mudou_especificacao
+            || mudou_observacao
+            || assuntos_pedidos != assuntos
+            || interessados_pedidos != interessados
+        {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        }
+        return super::hipotese::alterar(banco, instalacao, cenario, criado, alvo);
+    }
+    // As outras mutações permanecem restritas ao perfil público observado.
+    if criado.nivel != 0 {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
     if assuntos_pedidos != assuntos {
         if mudou_especificacao || mudou_observacao || interessados_pedidos != interessados {
             return Resposta::nova(Estado::RequisicaoInvalida);
