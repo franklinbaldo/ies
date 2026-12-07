@@ -4,6 +4,9 @@ use crate::blocos::Tipo;
 use crate::instalacao::Instalacao;
 use rusqlite::{Connection, OptionalExtension, params};
 
+mod anotar;
+pub use anotar::anotar_documento;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Item {
     pub processo: String,
