@@ -22,6 +22,16 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md), com evidências por c
 | `ies documento criar --processo NUP --tipo TIPO [--descricao TEXTO] [--nivel publico] [--confirmar]` | **PARCIAL WEB** (#246, PR #248 integrada) | A CLI seleciona o tipo, oferece prévia e confirma com um POST e releitura da árvore. A bancada verifica o orçamento de cinco GETs na prévia e seis GETs mais um POST na confirmação. | O ensaio histórico de 2026-11-10 passou nas sete instalações de treinamento com releitura do documento criado. O replay usou o ZIP de GO. Demais níveis de acesso seguem pendentes. | [contrato](../contracts/cli/documento-criar.md) · [decisão](decisoes/documento-criar.md) · [ensaio em treinamento](validacao-live/2026-11-10-escritas-em-lote-7-instalacoes.md) · [#246](https://github.com/franklinbaldo/ies/issues/246) |
 | `ies documento cancelar DOC --motivo TEXTO [--confirmar]` | **PARCIAL WEB** (#273; fatia da PR #282) | Ação assinada da barra específica do documento, prévia sem escrita, um único POST `frmDocumentoCancelar`, leitura nova de `documento_cancelado` e motivo; testes sintéticos de transporte (4 requisições prévia, 6 escrita a frio por `--processo`) | Replay do acervo e validação live em GO/UFRJ/PEN3 **NOT_RUN**; UnB não publicou ação observada; nunca produção | [contrato](../contracts/cli/documento-cancelar.md), [decisão](decisoes/documento-cancelar.md), [#273](https://github.com/franklinbaldo/ies/issues/273), [PR #282](https://github.com/franklinbaldo/ies/pull/282) |
 
+## Papéis de contato na pesquisa documental
+
+O replay do PEN3 confere a seleção de documentos, as três caixas de
+papel e as respostas do autocomplete com sete opções e zero. O teste
+deriva uma submissão com dois papéis a partir dos controles do
+formulário. Falta gravar a consulta com o contato selecionado e a
+leitura dos resultados correspondentes.
+[PR #1070](https://github.com/franklinbaldo/ies/pull/1070) ·
+[Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47823561121)
+
 ## Cache local padrão (#236)
 
 A leitura de cada documento grava representação integral por host,
