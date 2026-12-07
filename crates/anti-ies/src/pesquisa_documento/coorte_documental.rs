@@ -15,6 +15,21 @@ pub(super) fn pesquisa_documental(
     unidade: &iesei::observacao::UnidadeExibida,
     radio: Option<&str>,
 ) -> Resposta {
+    // A coorte básica só representa o órgão padrão, nunca a união com outro.
+    // A ausência continua permitida para a pesquisa legada por protocolo.
+    let mut orgao_padrao = false;
+    for par in corpo.split('&') {
+        let nome = par.split('=').next().unwrap_or_default();
+        if crate::processo_envio::decodificar_formulario(nome).as_deref()
+            != Some("selOrgaoPesquisa[]")
+        {
+            continue;
+        }
+        if orgao_padrao || documentos::campo_formulario_unico(par, nome).as_deref() != Some("0") {
+            return Resposta::nova(Estado::DadosInsuficientes);
+        }
+        orgao_padrao = true;
+    }
     let mut textos = corpo
         .split('&')
         .filter(|par| par.split('=').next() == Some("q"));
@@ -81,7 +96,7 @@ pub(super) fn pesquisa_documental(
             || nome_na_arvore.chars().any(char::is_control)
             || numero_proprio.chars().any(char::is_control)
             || q.chars().any(char::is_control)
-            || campo_opcional(corpo, "selOrgaoPesquisa%5B%5D", "").as_deref() != Some("0")
+            || !orgao_padrao
             || [
                 "hdnIdUnidade",
                 "hdnIdAssunto",
