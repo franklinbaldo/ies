@@ -248,14 +248,4 @@ para a restauração. Ensaio da CLI em treinamento `NOT_RUN`.
 [PR #1126](https://github.com/franklinbaldo/ies/pull/1126) ·
 [Replay das sete instalações](https://github.com/franklinbaldo/ies/actions/runs/47854190451)
 
-## Criar grupo de e-mail
-
-`ies grupo-email criar` cadastra o grupo com nome, descrição e membros. A prévia lê a oferta, e a confirmação envia o formulário e relê o grupo pelo ID criado. O replay do PEN3 encontrou os dois membros após o cadastro, e o teste da CLI confirmou as mesmas garantias no anti-IES com SQLite. O corpo do POST original está ausente. Ensaio da CLI em treinamento `NOT_RUN`.
-
-[PR #1133](https://github.com/franklinbaldo/ies/pull/1133) · [Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47859489548) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47858429382)
-
-## Criar grupo de Acompanhamento Especial
-
-`ies grupo-acompanhamento criar --nome NOME` prepara o formulário e, com `--confirmar`, relê o catálogo para conferir a linha criada. O teste da CLI confirmou a prévia e a escrita no anti-IES. Os replays do PEN1, de Goiás, da UFRJ e da UnB verificaram a derivação do corpo, o retorno e o catálogo gravados. Ensaio da CLI em treinamento `NOT_RUN`.
-
-[PR #1134](https://github.com/franklinbaldo/ies/pull/1134) · [Replay de quatro instalações](https://github.com/franklinbaldo/ies/actions/runs/47858329952) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47858345381)
+Consulte também as [operações de grupos](matriz-derivacao-cli-grupos.md).
