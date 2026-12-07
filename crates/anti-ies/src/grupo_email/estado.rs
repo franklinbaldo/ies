@@ -129,3 +129,19 @@ pub(super) fn gravar(
     tx.commit()?;
     Ok(id)
 }
+
+pub(super) fn excluir(banco: &Connection, e: &Escopo<'_>, id: &str) -> rusqlite::Result<()> {
+    let tx = banco.unchecked_transaction()?;
+    tx.execute(
+        "DELETE FROM sim_grupo_email_membro WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+        params![e.origem, e.cenario, e.unidade, id],
+    )?;
+    if tx.execute(
+        "DELETE FROM sim_grupo_email WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+        params![e.origem, e.cenario, e.unidade, id],
+    )? != 1
+    {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    tx.commit()
+}

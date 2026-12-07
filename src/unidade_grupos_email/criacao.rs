@@ -86,7 +86,7 @@ struct Resultado<'a> {
     alvo: Option<&'a str>,
 }
 
-fn id_da_cli(id: &str) -> Result<String, &'static str> {
+pub(super) fn id_da_cli(id: &str) -> Result<String, &'static str> {
     if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
         Ok(id.to_owned())
     } else {
@@ -115,7 +115,7 @@ fn membro_da_cli(arg: &str) -> Result<Membro, &'static str> {
     })
 }
 
-fn conferir_unidade_url(url: &str, unidade_id: &str) -> anyhow::Result<()> {
+pub(super) fn conferir_unidade_url(url: &str, unidade_id: &str) -> anyhow::Result<()> {
     let (_, query) = url
         .split_once('?')
         .context("URL sem parâmetros de unidade")?;
@@ -311,10 +311,10 @@ fn id_do_retorno(
     Ok(ancora.to_owned())
 }
 
-fn conferir_lista_completa(lista: &Lista) -> anyhow::Result<()> {
+pub(super) fn conferir_lista_completa(lista: &Lista) -> anyhow::Result<()> {
     ensure!(
         !lista.paginada && lista.itens.len() == lista.total_declarado,
-        "O cadastro exige uma lista completa de grupos de e-mail"
+        "A operação exige uma lista completa de grupos de e-mail"
     );
     Ok(())
 }

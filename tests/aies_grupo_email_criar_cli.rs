@@ -22,6 +22,7 @@ const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "grupo-email-criar-cli";
 const CONTROLE: &str = "procedimento_controlar";
 const LISTAR: &str = "grupo_email_listar";
+const EXCLUIR: &str = "grupo_email_excluir";
 const ALTERAR: &str = "grupo_email_alterar";
 const CADASTRAR: &str = "grupo_email_cadastrar";
 const CONSULTAR: &str = "grupo_email_consultar";
@@ -73,15 +74,20 @@ fn aceitar(escuta: &TcpListener) -> TcpStream {
 
 #[test]
 fn cli_cria_grupo_email_preserva_membros_e_rele_por_id() {
-    exercitar(false);
+    exercitar(false, false);
 }
 
 #[test]
 fn cli_altera_grupo_email_preservando_o_id_e_substituindo_membros() {
-    exercitar(true);
+    exercitar(true, false);
 }
 
-fn exercitar(alterar: bool) {
+#[test]
+fn cli_exclui_grupo_email_e_remove_os_membros_da_bancada() {
+    exercitar(false, true);
+}
+
+fn exercitar(alterar: bool, excluir: bool) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -128,6 +134,15 @@ fn exercitar(alterar: bool) {
         .chain(lista)
         .chain([("GET", CONSULTAR)]);
     let roteiro = roteiro.chain(alterar.then_some(roteiro_alteracao).into_iter().flatten());
+    let roteiro_exclusao = lista
+        .into_iter()
+        .chain(lista)
+        .chain([("GET", CONSULTAR)])
+        .chain(lista)
+        .chain([("POST", EXCLUIR), ("GET", LISTAR)])
+        .chain(lista)
+        .chain(lista);
+    let roteiro = roteiro.chain(excluir.then_some(roteiro_exclusao).into_iter().flatten());
     let total = roteiro.clone().count();
     let servidor = std::thread::spawn(move || {
         let (banco, instalacao) = preparar();
@@ -164,8 +179,8 @@ fn exercitar(alterar: bool) {
             canal.flush().unwrap();
         }
     });
-    let executar = |args: &[&str]| {
-        let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
+    let invocar = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_ies"))
             .current_dir(&pasta.0)
             .args(args)
             .args(["--json", "--unidade", "TESTE"])
@@ -182,7 +197,10 @@ fn exercitar(alterar: bool) {
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .output()
-            .unwrap();
+            .unwrap()
+    };
+    let executar = |args: &[&str]| {
+        let saida = invocar(args);
         assert!(
             saida.status.success(),
             "{}",
@@ -221,7 +239,24 @@ fn exercitar(alterar: bool) {
             {"id":"2","email":"dois@example.test","descricao":"Segundo"}
         ])
     );
-    let membros = if alterar {
+    let membros = if excluir {
+        let previa = executar(&["grupo-email", "excluir", id]);
+        assert_eq!(previa["id"], id);
+        assert_eq!(previa["excluido"], false);
+        assert_eq!(executar(&["grupo-email", "obter", id]), detalhe);
+        let removido = executar(&["grupo-email", "excluir", id, "--confirmar"]);
+        assert_eq!(removido["id"], id);
+        assert_eq!(removido["excluido"], true);
+        assert_eq!(
+            executar(&["unidade", "listar-grupos-email"])["total_declarado"],
+            0
+        );
+        let repeticao = invocar(&["grupo-email", "excluir", id, "--confirmar"]);
+        assert_eq!(repeticao.status.code(), Some(1));
+        assert!(repeticao.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&repeticao.stderr).contains("ID ausente"));
+        Vec::new()
+    } else if alterar {
         let mut args = vec![
             "grupo-email",
             "alterar",
@@ -259,5 +294,5 @@ fn exercitar(alterar: bool) {
         ]
     };
     tunel.join().unwrap();
-    assert_eq!(servidor.join().unwrap(), (1, membros));
+    assert_eq!(servidor.join().unwrap(), (i64::from(!excluir), membros));
 }
