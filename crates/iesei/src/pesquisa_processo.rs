@@ -289,7 +289,7 @@ pub enum Coorte {
     Contraditoria,
 }
 
-/// Classifica a coorte sem apagar observações.
+/// Classifica a coorte sem apagar observações; totais distintos são contraditórios.
 /// # Errors
 /// Propaga a falha SQLite.
 pub fn coorte_com_orgaos(
@@ -300,13 +300,10 @@ pub fn coorte_com_orgaos(
     criterios: CriteriosComOrgaos<'_>,
 ) -> rusqlite::Result<Coorte> {
     let chave = chave_orgaos(criterios.orgaos)?;
-    let (zero, positiva): (bool, bool) = banco.query_row(
-        "SELECT EXISTS(SELECT 1 FROM pesquisa_processo_pagina
+    let (minimo, maximo): (Option<i64>, Option<i64>) = banco.query_row(
+        "SELECT MIN(total), MAX(total) FROM pesquisa_processo_pagina
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_tipo=?4
-         AND data_inicio=?5 AND data_fim=?6 AND id_contato=?7 AND papel=?8 AND descricao=?9 AND observacao=?10 AND orgaos=?11 AND pagina=1 AND total=0),
-         EXISTS(SELECT 1 FROM pesquisa_processo_pagina
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_tipo=?4
-         AND data_inicio=?5 AND data_fim=?6 AND id_contato=?7 AND papel=?8 AND descricao=?9 AND observacao=?10 AND orgaos=?11 AND total>0)",
+         AND data_inicio=?5 AND data_fim=?6 AND id_contato=?7 AND papel=?8 AND descricao=?9 AND observacao=?10 AND orgaos=?11",
         params![
             instalacao.url_base(),
             cenario,
@@ -322,11 +319,11 @@ pub fn coorte_com_orgaos(
         ],
         |linha| Ok((linha.get(0)?, linha.get(1)?)),
     )?;
-    Ok(match (zero, positiva) {
-        (false, false) => Coorte::Desconhecida,
-        (true, false) => Coorte::Vazia,
-        (false, true) => Coorte::Positiva,
-        (true, true) => Coorte::Contraditoria,
+    Ok(match (minimo, maximo) {
+        (Some(a), Some(b)) if a != b => Coorte::Contraditoria,
+        (Some(0), Some(0)) => Coorte::Vazia,
+        (Some(_), Some(_)) => Coorte::Positiva,
+        _ => Coorte::Desconhecida,
     })
 }
 
