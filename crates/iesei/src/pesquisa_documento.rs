@@ -4,6 +4,7 @@ use crate::instalacao::Instalacao;
 use crate::observacao::UnidadeExibida;
 use rusqlite::{Connection, OptionalExtension, params};
 
+pub mod contato;
 mod unico;
 pub use unico::{DestinoDocumento, registrar_nome_externo_unico};
 

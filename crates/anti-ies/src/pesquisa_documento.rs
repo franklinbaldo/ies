@@ -12,6 +12,7 @@ mod avancada_documental;
 mod coorte_documental;
 use coorte_documental::pesquisa_documental;
 pub(crate) mod contato;
+mod contato_documental;
 mod orgaos;
 mod paginas;
 mod processos;
@@ -415,6 +416,9 @@ pub fn responder_pesquisa(
                 return resposta;
             }
             if let Some(resposta) = avancada_documental::responder(corpo, banco, escopo) {
+                return resposta;
+            }
+            if let Some(resposta) = contato_documental::responder(corpo, banco, escopo) {
                 return resposta;
             }
             let radio = super::documentos::campo_formulario_unico(corpo, "rdoPesquisarEm");
