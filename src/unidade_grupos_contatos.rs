@@ -11,6 +11,7 @@ use std::collections::HashSet;
 #[cfg(test)]
 mod acervo;
 mod consulta;
+mod criacao;
 mod exclusao;
 #[cfg(test)]
 mod tests;

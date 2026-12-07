@@ -21,6 +21,11 @@ enum Acao {
         /// ID publicado ou nome completo do grupo
         grupo: String,
     },
+    /// Lê o cadastro ou cria um grupo com um contato existente na bancada
+    Criar {
+        #[command(flatten)]
+        cadastro: super::criacao::Cadastro,
+    },
     /// Lê a prévia ou exclui um grupo de contatos individual na bancada
     Excluir {
         /// ID publicado na unidade, preservando zeros à esquerda
@@ -32,21 +37,21 @@ enum Acao {
     },
 }
 
-#[derive(Serialize)]
-struct Contato {
-    id: String,
-    nome: String,
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub(super) struct Contato {
+    pub(super) id: String,
+    pub(super) nome: String,
 }
 
 #[derive(Serialize)]
 pub(super) struct Detalhes {
     pub(super) id: String,
     pub(super) nome: String,
-    descricao: String,
-    contatos: Vec<Contato>,
+    pub(super) descricao: String,
+    pub(super) contatos: Vec<Contato>,
 }
 
-fn limpo(texto: &str) -> String {
+pub(super) fn limpo(texto: &str) -> String {
     texto.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -72,7 +77,7 @@ fn escolher<'a>(lista: &'a Lista, pedido: &str) -> anyhow::Result<&'a Grupo> {
     Ok(grupo)
 }
 
-fn campo<'d>(form: Elemento<'d>, tag: &str, nome: &str) -> anyhow::Result<Elemento<'d>> {
+pub(super) fn campo<'d>(form: Elemento<'d>, tag: &str, nome: &str) -> anyhow::Result<Elemento<'d>> {
     unico(
         form.elementos(tag)
             .filter(|e| e.atributo("name") == Some(nome)),
@@ -80,7 +85,11 @@ fn campo<'d>(form: Elemento<'d>, tag: &str, nome: &str) -> anyhow::Result<Elemen
     .with_context(|| format!("Campo {nome} ausente ou ambíguo"))
 }
 
-fn ler_detalhes(html: &HtmlServido, unidade: &str, grupo: &Grupo) -> anyhow::Result<Detalhes> {
+pub(super) fn ler_detalhes(
+    html: &HtmlServido,
+    unidade: &str,
+    grupo: &Grupo,
+) -> anyhow::Result<Detalhes> {
     let dom = arvore(html);
     ensure!(
         crate::controle_contexto::unidade_publicada_compativel(&dom, unidade)?,
@@ -159,6 +168,7 @@ pub(super) fn obter_com(
 pub(crate) fn obter(cli: &crate::Cli, args: &GrupoContato) -> anyhow::Result<()> {
     let grupo = match &args.acao {
         Acao::Obter { grupo } => grupo,
+        Acao::Criar { cadastro } => return super::criacao::executar(cli, cadastro),
         Acao::Excluir { id, confirmar } => return super::exclusao::executar(cli, id, *confirmar),
     };
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
