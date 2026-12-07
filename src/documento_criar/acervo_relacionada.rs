@@ -1,5 +1,5 @@
 //! Replay focal do documento relacionado a partir da oferta publicada no nó.
-use super::relacionada::{ACAO, OPERACAO, cadastro, oferta};
+use super::relacionada::{ACAO, cadastro, oferta, submissao};
 use super::{conferir_criacao, redirecionamento_do_mesmo_controlador};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{
@@ -8,7 +8,7 @@ use crate::arvore_processo::{
 use crate::cassette::acervo::gravacao;
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate, html_da_resposta};
 use crate::consulta_do_controlador::ConsultaDoControlador;
-use crate::formulario_web::{TelaServida, consulta_do_controlador, derivar_submissao};
+use crate::formulario_web::{TelaServida, consulta_do_controlador};
 use crate::tela_html::HtmlServido;
 use std::path::{Path, PathBuf};
 
@@ -66,26 +66,23 @@ fn replay_original_documento_criar_relacionada_unb() {
         html: &html,
         codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime).unwrap(),
     };
-    let submissao = derivar_submissao(
-        &OPERACAO,
-        &instalacao,
-        &tela,
-        None,
-        &[
-            ("hdnFlagDocumentoCadastro", "2"),
-            ("rdoNivelAcesso", "0"),
-            ("rdoTextoInicial", "N"),
-            ("txtDescricao", &descricao),
-        ],
-    )
-    .unwrap();
+    let submissao = submissao(&instalacao, &tela, None, &descricao).unwrap();
     assert!(post.interacao["response"]["url"].as_str() == Some(submissao.url()));
-    assert!(
-        std::str::from_utf8(submissao.corpo())
-            .unwrap()
-            .split('&')
-            .any(|par| par == "hdnFlagDocumentoCadastro=2")
-    );
+    let corpo = std::str::from_utf8(submissao.corpo()).unwrap();
+    for (nome, esperado) in [
+        ("hdnFlagDocumentoCadastro", "2"),
+        ("rdoTextoInicial", "N"),
+        ("rdoNivelAcesso", "0"),
+        ("hdnIdDocumento", *origem),
+        ("hdnIdProcedimento", processo.as_str()),
+    ] {
+        assert!(
+            corpo
+                .split('&')
+                .any(|par| par.split_once('=') == Some((nome, esperado))),
+            "Campo {nome} divergente no corpo derivado"
+        );
+    }
 
     let location = gravacao::localizacao(post.interacao).unwrap();
     let consulta =

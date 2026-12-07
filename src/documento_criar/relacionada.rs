@@ -6,7 +6,8 @@ use crate::arvore_processo::{barra_do_no, endereco::conferir_endereco_relativo_p
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::dominio::NivelDeAcesso;
 use crate::formulario_web::{
-    OperacaoDeFormulario, TelaServida, derivar_submissao, localizar_formulario,
+    ErroSubmissaoFormulario, OperacaoDeFormulario, SubmissaoDerivada, TelaServida,
+    derivar_submissao, localizar_formulario,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -20,7 +21,7 @@ use crate::{Cli, Documento, DocumentoAcao, Domain};
 use anyhow::{Context as _, ensure};
 
 pub(super) const ACAO: AcaoDoSei = AcaoDoSei::PublicacaoGerarRelacionada;
-pub(super) const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
+const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: ACAO,
     campos_ocultos_exigidos: &[
         "hdnFlagDocumentoCadastro",
@@ -136,6 +137,26 @@ pub(super) fn cadastro(
     Ok((tipo, descricao))
 }
 
+pub(super) fn submissao(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: Option<&str>,
+    descricao: &str,
+) -> Result<SubmissaoDerivada, ErroSubmissaoFormulario> {
+    derivar_submissao(
+        &OPERACAO,
+        instalacao,
+        tela,
+        unidade,
+        &[
+            ("hdnFlagDocumentoCadastro", "2"),
+            ("rdoNivelAcesso", "0"),
+            ("rdoTextoInicial", "N"),
+            ("txtDescricao", descricao),
+        ],
+    )
+}
+
 pub(crate) fn tentar_criar_relacionada(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Documento(Documento {
         acao:
@@ -191,18 +212,7 @@ pub(crate) fn tentar_criar_relacionada(cli: &Cli) -> Option<anyhow::Result<()>> 
                 html: &html,
                 codificacao,
             };
-            let submissao = derivar_submissao(
-                &OPERACAO,
-                &instalacao,
-                &tela,
-                Some(&unidade_ativa),
-                &[
-                    ("hdnFlagDocumentoCadastro", "2"),
-                    ("rdoNivelAcesso", "0"),
-                    ("rdoTextoInicial", "N"),
-                    ("txtDescricao", &descricao),
-                ],
-            )?;
+            let submissao = submissao(&instalacao, &tela, Some(&unidade_ativa), &descricao)?;
             let antes = FotoDaCriacao::da_arvore(&aberto.arvore);
             Some(postar_e_verificar(
                 &mut rede,
