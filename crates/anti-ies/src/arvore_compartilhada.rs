@@ -36,7 +36,7 @@ fn no_documento(
     id_anexo: &str,
     tipo: &str,
     numero: &str,
-    icone: &str,
+    mover: &str,
 ) -> String {
     // SEI 4.0.9 (UnB) rotula o externo com o número entre parênteses:
     // `Anexo (0012272)` no live de 09/11/2026 e na cassette
@@ -46,8 +46,8 @@ fn no_documento(
     let assinatura = crate::protocolo_sintetico::INFRA_HASH;
     let anexo = js(id_anexo);
     format!(
-        r#"Nos[{indice}] = new infraArvoreNo("DOCUMENTO","{id}","{id_processo}","about:blank","ifrVisualizacao","{rotulo}","{rotulo}","svg/{icone}.svg","svg/{icone}.svg","svg/{icone}.svg",true,false,null,null,"noVisitado","{numero}");
-Nos[{indice}].acoes = '';
+        r#"Nos[{indice}] = new infraArvoreNo("DOCUMENTO","{id}","{id_processo}","about:blank","ifrVisualizacao","{rotulo}","{rotulo}","svg/documento_pdf.svg","svg/documento_pdf.svg","svg/documento_pdf.svg",true,false,null,null,"noVisitado","{numero}");
+Nos[{indice}].acoes = '{mover}';
 Nos[{indice}].src = 'controlador.php?acao=documento_download_anexo&acao_origem=procedimento_visualizar&id_anexo={anexo}&arvore=1&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={assinatura}';
 Nos[{indice}].html = '';
 "#
@@ -191,6 +191,10 @@ pub(crate) fn responder(
     for (deslocamento, documento) in externos.into_iter().enumerate() {
         // Espaço numérico separado: rowids internos e externos são independentes.
         let id = documento.id_publico();
+        let mover = match crate::documento_mover::link(banco, origem, cenario, &id, id_processo) {
+            Ok(link) => link,
+            Err(estado) => return Resposta::nova(estado),
+        };
         novos.push_str(&no_documento(
             inicio + deslocamento,
             &id,
@@ -198,7 +202,7 @@ pub(crate) fn responder(
             &documento.id.to_string(),
             &documento.tipo,
             &documento.numero_sei,
-            "documento_pdf",
+            &mover,
         ));
     }
     let Some(posicao) = pagina.find("</script>") else {

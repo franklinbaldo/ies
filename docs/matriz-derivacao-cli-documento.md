@@ -49,18 +49,22 @@ HTML original da UFRJ. A CLI em treinamento segue `NOT_RUN`.
 ## Movimentação entre processos
 
 `ies documento mover DOC --para NUP --motivo TEXTO --confirmar`
-faz um único POST e relê o documento nas árvores da origem e do
-destino. Na bancada, o teste da CLI confirmou o novo processo, o
-vínculo de saída e a recusa de mover para a própria origem. O teste
-SQLite também cobriu a reversão de uma falha na última escrita.
+encontra o documento pela árvore ou pela pesquisa rápida. A confirmação
+faz um POST e relê as árvores da origem e do destino. A bancada confirmou
+a mudança de processo, o vínculo de saída e a preservação do ID, número
+e bytes do PDF externo. Também verificou a recusa para documento nativo
+e destino na própria origem, a reversão em caso de falha no SQLite e
+a ausência de repetição do POST quando a releitura falha.
 
-O replay de Goiás verificou o formulário, a consulta do destino e
-a derivação do envio. O corpo original do POST está ausente, e o
-ensaio da confirmação pela CLI em treinamento segue `NOT_RUN`.
+O replay de Goiás observou a movimentação de um TXT externo. A gravação
+inclui o formulário e as releituras. O envio é derivado da tela, pois o
+corpo original do POST está ausente. O teste do PDF usa dados sintéticos.
+Ensaio da CLI em treinamento `NOT_RUN`.
 [Contrato](../contracts/cli/documento-mover.md) ·
 [PR #1073](https://github.com/franklinbaldo/ies/pull/1073) ·
-[Replay de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47837799303) ·
-[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47837813370)
+[PR #1136](https://github.com/franklinbaldo/ies/pull/1136) ·
+[Replays de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47871624542) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47871635188)
 
 ## Cache local padrão (#236)
 

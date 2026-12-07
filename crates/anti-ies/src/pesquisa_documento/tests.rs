@@ -280,3 +280,108 @@ fn verificar_coorte_contraditoria(
         Estado::RequisicaoInvalida
     );
 }
+
+#[test]
+fn total_contraditorio_em_terceira_pagina_invalida_todos_os_offsets() {
+    use iesei::pesquisa_documento::{Criterios, PaginaObservada, registrar_pagina};
+
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    banco_cassettes::guardar(
+        &mut banco,
+        "cenario",
+        &ControleResumido {
+            instalacao: instalacao.clone(),
+            unidade: unidade.clone(),
+            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+            gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+        },
+    )
+    .unwrap();
+    let base = Criterios {
+        termo: "",
+        q: "",
+        numero_proprio: "",
+        nome_na_arvore: "",
+        tipo_documental: "ambos",
+        descricao: "007",
+        observacao: "",
+    };
+    let vizinho = Criterios {
+        descricao: "7",
+        ..base
+    };
+    let pagina = |numero: u32, total| {
+        let inicio = u64::from(numero - 1) * 10 + 1;
+        PaginaObservada {
+            pagina: numero,
+            inicio,
+            fim: inicio + 9,
+            total_declarado: total,
+            linhas: vec![],
+        }
+    };
+    for criterios in [base, vizinho] {
+        for numero in [1, 2, 3] {
+            registrar_pagina(
+                &mut banco,
+                &instalacao,
+                "cenario",
+                &unidade,
+                criterios,
+                &pagina(numero, 30),
+            )
+            .unwrap();
+        }
+    }
+    for total in [30, 31, 30] {
+        registrar_pagina(
+            &mut banco,
+            &instalacao,
+            "cenario",
+            &unidade,
+            base,
+            &pagina(3, total),
+        )
+        .unwrap();
+        for (descricao, offset, faixa) in [
+            ("007", 0, "1 - 10"),
+            ("007", 10, "11 - 20"),
+            ("007", 20, "21 - 30"),
+            ("7", 0, "1 - 10"),
+            ("7", 10, "11 - 20"),
+            ("7", 20, "21 - 30"),
+            ("007", 30, ""),
+            ("7", 30, ""),
+        ] {
+            let resposta = responder_pesquisa(
+                "POST",
+                "/sei/controlador.php?acao=protocolo_pesquisar",
+                &format!(
+                    "rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa=&selOrgaoPesquisa%5B%5D=0&txtDescricaoPesquisa={descricao}&hdnInicio={offset}"
+                ),
+                &banco,
+                &instalacao,
+                "cenario",
+            );
+            let aceita = offset < 30 && (descricao == "7" || total == 30);
+            assert_eq!(
+                resposta.estado,
+                if aceita {
+                    Estado::Ok
+                } else {
+                    Estado::DadosInsuficientes
+                },
+                "{descricao}/{offset}/{total}"
+            );
+            assert!(!resposta.corpo.contains("pesquisaSemResultado"));
+            if aceita {
+                assert!(resposta.corpo.contains(&format!("Exibindo {faixa} de 30")));
+            } else {
+                assert!(!resposta.corpo.contains("pesquisaResultado"));
+            }
+        }
+    }
+}

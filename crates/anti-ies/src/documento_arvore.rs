@@ -142,14 +142,8 @@ Nos[1].html = '';
     )
 }
 
-fn trabalhar(d: &DocumentoSimulado) -> String {
-    let p = &d.id_procedimento;
-    let id = &d.id_documento;
-    let unidade = d
-        .revisoes
-        .iter()
-        .max_by_key(|r| r.versao)
-        .map_or("", |r| r.unidade.as_str())
+fn trabalhar(p: &str, id: &str, unidade: &str) -> String {
+    let unidade = unidade
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -231,7 +225,7 @@ pub fn responder(
     let Some(id) = id.filter(|s| s.bytes().all(|b| b.is_ascii_digit())) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    let Ok(Some(documento)) = ler(banco, instalacao, cenario, id) else {
+    let Ok(interno) = ler(banco, instalacao, cenario, id) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
     // Ausência de processo é permitida no link observado; repetição,
@@ -239,6 +233,28 @@ pub fn responder(
     let processo = match super::documento_versoes::parametro(alvo, "id_procedimento") {
         Ok(processo) => processo,
         Err(estado) => return Resposta::nova(estado),
+    };
+    if acao == Some("procedimento_trabalhar") {
+        let Ok(externo) =
+            iesei::pdf_externo::processo_do_documento_publico(banco, instalacao, cenario, id)
+        else {
+            return Resposta::nova(Estado::DadosInsuficientes);
+        };
+        if let Some(dono) = externo {
+            if interno.is_some() {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            }
+            if processo.is_some_and(|p| p != dono) {
+                return Resposta::nova(Estado::NaoEncontrado);
+            }
+            return match iesei::pdf_externo::processo(banco, instalacao, cenario, &dono) {
+                Ok(Some(p)) => html(trabalhar(&dono, id, &p.unidade)),
+                _ => Resposta::nova(Estado::DadosInsuficientes),
+            };
+        }
+    }
+    let Some(documento) = interno else {
+        return Resposta::nova(Estado::DadosInsuficientes);
     };
     if processo.is_some_and(|id| id != documento.id_procedimento) {
         return Resposta::nova(Estado::NaoEncontrado);
@@ -286,7 +302,18 @@ pub fn responder(
             };
             html(arvore(&documento, &situacao, &ciencia, lista, &editor))
         }
-        Some("procedimento_trabalhar") => html(trabalhar(&documento)),
+        Some("procedimento_trabalhar") => {
+            let unidade = documento
+                .revisoes
+                .iter()
+                .max_by_key(|r| r.versao)
+                .map_or("", |r| r.unidade.as_str());
+            html(trabalhar(
+                &documento.id_procedimento,
+                &documento.id_documento,
+                unidade,
+            ))
+        }
         _ => unreachable!("ação validada"),
     }
 }

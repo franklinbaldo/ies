@@ -249,3 +249,9 @@ para a restauração. Ensaio da CLI em treinamento `NOT_RUN`.
 [Replay das sete instalações](https://github.com/franklinbaldo/ies/actions/runs/47854190451)
 
 Consulte também as [operações de grupos](matriz-derivacao-cli-grupos.md).
+
+## Listar tipos de processo
+
+`ies cadastro listar-tipos-processo` segue a oferta de **Iniciar Processo** e aplica o filtro publicado quando o Controle abre uma lista parcial. Em Goiás, o POST do filtro e o GET seguinte publicam as mesmas 866 opções. A bancada confirma a listagem sem criar processo. Tipos de documento, tipos externos, hipóteses legais e conferências têm contratos próprios de consulta ainda pendentes. Ensaio da CLI em treinamento `NOT_RUN`.
+
+[PR #1153](https://github.com/franklinbaldo/ies/pull/1153) · [Replay de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47867487120) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47867507619)

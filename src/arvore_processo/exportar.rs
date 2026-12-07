@@ -47,3 +47,8 @@ pub(crate) fn ler_exportacao_da_barra(
         zip: ler(instalacao, html, id, AcaoDoSei::ProcedimentoGerarZip),
     }
 }
+
+/// Link de consulta da oferta de duplicação na barra da origem.
+pub(crate) fn ler_duplicacao_da_barra(instalacao: &Instalacao, html: &str, id: &str) -> Link {
+    ler(instalacao, html, id, AcaoDoSei::ProcedimentoDuplicar)
+}
