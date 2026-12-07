@@ -91,6 +91,9 @@ pub(crate) fn responder(
         Some("procedimento_configurar_detalhe") if eh_controlador_sei(alvo) => {
             nivel_de_detalhe::responder(metodo, corpo, banco, instalacao, cenario)
         }
+        Some(crate::unidade_painel::ACAO) if eh_controlador_sei(alvo) => {
+            crate::unidade_painel::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some("procedimento_controlar") if eh_controlador_sei(alvo) => {
             navegacao::controle_com_menus(metodo, alvo, corpo, banco, instalacao, cenario)
         }
@@ -123,6 +126,9 @@ pub(crate) fn responder(
         Some("procedimento_escolher_tipo" | "procedimento_gerar") if eh_controlador_sei(alvo) => {
             processo_criacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some("procedimento_duplicar") if eh_controlador_sei(alvo) => {
+            crate::processo_duplicacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some("procedimento_alterar" | "procedimento_consultar") if eh_controlador_sei(alvo) => {
             processo_criacao::propriedades(metodo, alvo, corpo, banco, instalacao, cenario)
         }
@@ -148,7 +154,8 @@ pub(crate) fn responder(
         Some(
             crate::grupos_bloco::LISTA
             | crate::grupos_bloco::CADASTRO
-            | crate::grupos_bloco::ALTERAR,
+            | crate::grupos_bloco::ALTERAR
+            | crate::grupos_bloco::EXCLUIR,
         ) if eh_controlador_sei(alvo) => {
             crate::grupos_bloco::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }

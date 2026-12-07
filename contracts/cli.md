@@ -61,8 +61,10 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies processo cancelar-acesso-externo` ([cancelamento](cli/processo-cancelar-acesso-externo.md))
 - [Comandos de blocos](cli/blocos.md)
 - [Alterar a descrição cadastrada de um documento](cli/documento-alterar.md)
+- [Painel de Controle da unidade](cli/unidade-painel.md)
 
 - [`ies cadastro listar-tipos-processo`](cli/cadastro-listar-tipos-processo.md)
+- [`ies processo duplicar NUP --documento NUMERO`](cli/processo-duplicar.md)
 - `ies processo NUP`
 - `ies processo buscar TERMO [--pagina N]` (pesquisa Web: GET + GET + POST;
   `--pagina N` acrescenta um POST de `navegar()`)
@@ -108,6 +110,7 @@ legado do Todos faz parte do contrato público por pressuposição.
   (lista a página de grupos publicada pela tela de blocos de assinatura)
 - [`ies grupo-bloco criar`](cli/grupo-bloco-criar.md) cadastra um grupo de blocos na bancada.
 - [`ies grupo-bloco alterar`](cli/grupo-bloco-alterar.md) renomeia o mesmo grupo na bancada.
+- [`ies grupo-bloco excluir`](cli/grupo-bloco-excluir.md) exclui um grupo da unidade na bancada.
 - `ies unidade trocar SIGLA [--confirmar]` (troca a unidade da sessão para
   toda a conta, com prévia e verificação pelo Controle novo;
   [contrato](cli/unidade-trocar.md))

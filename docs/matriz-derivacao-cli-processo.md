@@ -7,6 +7,7 @@ description: Comandos de processo do IES, evidências e pendências
 # Capacidades de processo
 
 Parte da [matriz de capacidades](matriz-derivacao-cli.md), com evidências por cenário. Veja também as [consultas da barra](matriz-derivacao-cli-processo-controle.md).
+Consulte as [operações de escrita](matriz-derivacao-cli-processo-operacoes.md).
 
 | Comando existente | Estado na main | Comportamento | Evidência e pendências | Referência |
 | --- | --- | --- | --- | --- |

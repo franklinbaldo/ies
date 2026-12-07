@@ -118,6 +118,7 @@ mod processo_criar_interessados;
 mod processo_criar_lista;
 #[path = "processo_criar/menu.rs"]
 mod processo_criar_menu;
+mod processo_duplicar;
 mod processo_enviar;
 mod processo_enviar_cli;
 mod processo_exportar;
@@ -158,6 +159,7 @@ mod unidade_indice_cli;
 mod unidade_lista_cli;
 mod unidade_lixeira;
 mod unidade_lupa;
+mod unidade_painel;
 mod unidade_pesquisar_cli;
 mod unidade_retornos;
 mod unidade_retornos_cli;
@@ -362,6 +364,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| ciencia_documento_cli::tentar_ciente_documento(cli))
         .or_else(|| processo_anexar_cli::tentar_anexar(cli))
         .or_else(|| processo_exportar::tentar_exportar(cli))
+        .or_else(|| processo_duplicar::tentar_duplicar(cli))
         .or_else(|| processo_sobrestar_cli::tentar_operar(cli))
         .or_else(|| documento_assinar_cli::tentar_assinar(cli))
         .or_else(|| documento_assinaturas_externas::tentar_listar(cli))

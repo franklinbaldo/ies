@@ -145,6 +145,7 @@ const SO_RELEITURA: &[(&str, &str)] = &[
 
 /// Ações que o IES conhece, mas não envia como escrita própria.
 const FORA_DAS_ESCRITAS: &[&str] = &[
+    "procedimento_duplicar", // Primeira fatia: apenas consulta da oferta.
     "protocolo_pesquisa_rapida",
     "procedimento_gerar_pdf",
     "procedimento_gerar_zip",
