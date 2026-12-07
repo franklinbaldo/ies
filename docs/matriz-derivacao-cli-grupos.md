@@ -43,3 +43,15 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md).
 `ies grupo-email excluir ID` mostra a prévia, envia uma única confirmação e consulta novamente o catálogo. O replay do PEN3 confirmou o catálogo vazio após a exclusão. O teste da CLI confirmou a remoção do grupo e dos membros, além da recusa de repetir a confirmação após a releitura. O corpo original do POST está ausente. Ensaio da CLI em treinamento `NOT_RUN`.
 
 [PR #1152](https://github.com/franklinbaldo/ies/pull/1152) · [Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47866480781) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47866480401)
+
+## Excluir grupo de Acompanhamento Especial
+
+`ies grupo-acompanhamento excluir ID` usa a ação individual do catálogo e relê os grupos após a confirmação. O replay do PEN1, de Goiás, da UFRJ e da UnB confirma a remoção com outros grupos presentes. A bancada cobre a exclusão do último grupo, com zero explícito, e a recusa de um grupo que ainda tem processos associados. Ensaio da CLI em treinamento `NOT_RUN`.
+
+[PR #1155](https://github.com/franklinbaldo/ies/pull/1155) · [Replay](https://github.com/franklinbaldo/ies/actions/runs/47867641991) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47867666613)
+
+## Renomear grupo de blocos
+
+`ies grupo-bloco alterar ID --nome NOME` confere o ID no formulário, envia uma confirmação e relê o catálogo da unidade. O replay da UnB, de Goiás e da UFRJ comprova o mesmo ID após a alteração. A bancada preserva os demais grupos e separa grupos homônimos de outra unidade. Ensaio da CLI em treinamento `NOT_RUN`.
+
+[PR #1157](https://github.com/franklinbaldo/ies/pull/1157) · [Replay](https://github.com/franklinbaldo/ies/actions/runs/47868252672) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47868258383)
