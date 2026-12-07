@@ -6,8 +6,9 @@ description: Leitura da página publicada de marcadores da unidade por GET, dist
 
 # `ies marcador listar [--inativos]` (#880)
 
-Lê a página de catálogo misto publicada pelo menu da unidade ativa.
-Ativos por padrão; `--inativos` seleciona inativos na mesma página.
+Lê a página de catálogo publicada pelo menu da unidade ativa.
+Ativos por padrão; `--inativos` seleciona inativos na página mista ou
+na vista S/N já correspondente ao estado solicitado.
 Não percorre outras páginas, não alterna/restaura filtro persistente e não cria,
 altera, desativa, reativa, exclui ou aplica marcadores.
 
@@ -20,8 +21,12 @@ altera, desativa, reativa, exclui ou aplica marcadores.
 - A unidade é a reconhecida no Controle; se a página publicar outra unidade,
   a leitura falha. O link deve ser publicado e inequívoco, na mesma instalação.
   Uma janela sem barra própria é vinculada ao link do Controle que a abriu.
-- A família com filtro persistente S/N não é suportada nesta fatia.
-  Nenhum POST de catálogo é realizado.
+- Hipótese sintética S/N: `S` identifica ativos, `N` inativos. A primeira
+  fatia lê apenas a vista já correspondente ao pedido, com tabela, legenda
+  e ações de estado coerentes. `escopo_total: "vista_filtrada"` distingue
+  esse total do catálogo misto. Vista oposta, campo ambíguo ou tabela ausente
+  continuam recusados. Nenhum POST de catálogo é realizado; alternância,
+  restauração e vazio sem tabela ainda pendentes. Gestão continua mista.
 
 ## Evidência e limites
 
