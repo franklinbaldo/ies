@@ -3,7 +3,9 @@ use super::*;
 use crate::dominio::NivelDeAcesso;
 use crate::formulario_web::localizar_formulario;
 
-fn alvo(pedida: &str) -> Result<(&str, Option<(&str, &str)>), ErroPropriedades> {
+type Hipotese<'a> = (&'a str, &'a str);
+
+fn alvo(pedida: &str) -> Result<(&str, Option<Hipotese<'_>>), ErroPropriedades> {
     if pedida == "publico" {
         return Ok(("0", None));
     }
