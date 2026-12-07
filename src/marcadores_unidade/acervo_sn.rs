@@ -109,9 +109,10 @@ fn replay_catalogo_n_get_sem_tabela_pen3() {
     let respostas = gravacao::respostas(&entrada);
     let html = catalogo_get(&respostas[5]);
     let dom = arvore(&html);
-    assert!(dom.elementos("table").all(|e| {
-        e.atributo("summary") != Some("Tabela de Marcadores Inativos.")
-    }));
+    assert!(
+        dom.elementos("table")
+            .all(|e| { e.atributo("summary") != Some("Tabela de Marcadores Inativos.") })
+    );
     // A forma GET pode omitir o aviso que o POST publica. Não inferir zero
     // de uma área sem tabela; confrontar a presença do texto no original.
     if dom.elementos("label").any(|e| {
