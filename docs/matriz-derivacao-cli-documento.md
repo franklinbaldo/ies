@@ -89,6 +89,21 @@ da tela sem total publicado. O ensaio da CLI em treinamento segue
 [PR #1084](https://github.com/franklinbaldo/ies/pull/1084) ·
 [Replay da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47829228261)
 
+## Listar versões de um documento
+
+`ies documento listar-versoes DOC` abre o histórico oferecido na barra
+do documento. A saída apresenta número, usuário, unidade e data de cada
+versão, na ordem publicada. A consulta lê os metadados do histórico. A
+leitura de uma revisão específica usa `ies documento DOC --versao N`.
+
+Os replays da UnB e da UFRJ conferiram a ligação da árvore com a lista e
+a ordem das versões. A bancada verificou a lista pela CLI com duas
+versões sintéticas. Ensaio da CLI em treinamento `NOT_RUN`.
+[Contrato](../contracts/cli/documento-listar-versoes.md) ·
+[PR #1221](https://github.com/franklinbaldo/ies/pull/1221) ·
+[Replay UnB e UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47914839092) ·
+[Suíte da CLI](https://github.com/franklinbaldo/ies/actions/runs/47914853592)
+
 ## Comentários de um documento
 
 `ies documento comentarios DOC` segue a oferta do nó documental
