@@ -6,9 +6,12 @@ use iesei::{banco_cassettes, instalacao::Instalacao};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::fmt::Write as _;
 
+mod cadastro;
+
 pub(crate) const LISTAR: &str = "grupo_contato_listar";
 pub(crate) const EXCLUIR: &str = "grupo_contato_excluir";
 pub(crate) const CONSULTAR: &str = "grupo_contato_consultar";
+pub(crate) const CADASTRAR: &str = "grupo_contato_cadastrar";
 const ORIGEM: &str = "https://sei.test/sei";
 const SISTEMA: &str = "100000100";
 const UNIDADE: &str = "110000001";
@@ -54,7 +57,7 @@ fn lista(unidade: &str, grupos: &[Linha]) -> Resposta {
     let unidade = escapar(unidade);
     let origem_lista = format!("acao_origem={LISTAR}&");
     let voltar = format!("{origem_lista}acao_retorno={LISTAR}&");
-    let novo = escapar(&url("grupo_contato_cadastrar", &voltar));
+    let novo = escapar(&url(CADASTRAR, &voltar));
     let fechar = escapar(&url("principal", &origem_lista));
     let listar = escapar(&url(LISTAR, &origem_lista));
     let excluir = url(EXCLUIR, &origem_lista);
@@ -157,6 +160,8 @@ enum Operacao<'a> {
     Listar,
     Consultar(&'a str),
     Excluir,
+    Formulario,
+    Criar,
 }
 
 fn operacao<'a>(metodo: &str, alvo: &'a str) -> Option<Operacao<'a>> {
@@ -177,6 +182,13 @@ fn operacao<'a>(metodo: &str, alvo: &'a str) -> Option<Operacao<'a>> {
             Operacao::Consultar(campo("id_grupo_contato").filter(|id| decimal(id))?),
         ),
         ("POST", EXCLUIR, Some(LISTAR), 5) => Some(Operacao::Excluir),
+        ("GET", CADASTRAR, Some(LISTAR), 6) if campo("acao_retorno") == Some(LISTAR) => {
+            Some(Operacao::Formulario)
+        }
+        ("GET", LISTAR, Some(CADASTRAR), 6) if campo("id_grupo_contato").is_some_and(decimal) => {
+            Some(Operacao::Listar)
+        }
+        ("POST", CADASTRAR, Some(CADASTRAR), 5) => Some(Operacao::Criar),
         _ => None,
     }
 }
@@ -211,7 +223,7 @@ pub(crate) fn responder(
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     let falha = Estado::DadosInsuficientes;
-    let comportamento = if matches!(operacao, Operacao::Excluir) {
+    let comportamento = if matches!(operacao, Operacao::Excluir | Operacao::Criar) {
         TransactionBehavior::Immediate
     } else {
         TransactionBehavior::Deferred
@@ -232,6 +244,11 @@ pub(crate) fn responder(
     };
     let resposta = match operacao {
         Operacao::Listar => lista(&unidade, &grupos),
+        Operacao::Formulario => cadastro::pagina(&unidade),
+        Operacao::Criar => match cadastro::criar(&tx, contexto, corpo) {
+            Ok(resposta) => resposta,
+            Err(estado) => return Resposta::nova(estado),
+        },
         Operacao::Consultar(id) => match grupo_contato::obter(&tx, contexto, id) {
             Ok(Some(grupo)) => detalhe(&unidade, &grupo),
             Ok(None) => Resposta::nova(Estado::NaoEncontrado),

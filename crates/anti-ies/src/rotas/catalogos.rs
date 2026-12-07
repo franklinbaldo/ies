@@ -18,7 +18,10 @@ pub(super) fn rotear(
         return None;
     }
     let resposta = match parametro_unico(alvo, "acao")? {
-        grupo_contato::LISTAR | grupo_contato::CONSULTAR | grupo_contato::EXCLUIR => {
+        grupo_contato::LISTAR
+        | grupo_contato::CONSULTAR
+        | grupo_contato::EXCLUIR
+        | grupo_contato::CADASTRAR => {
             grupo_contato::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         "grupo_unidade_listar"

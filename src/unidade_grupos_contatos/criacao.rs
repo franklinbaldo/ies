@@ -61,17 +61,14 @@ pub(super) struct Cadastro {
 }
 
 fn nome(valor: &str) -> Result<String, &'static str> {
-    if valor.trim().is_empty()
-        || valor.chars().any(char::is_control)
-        || valor.encode_utf16().count() > 50
-    {
+    if !iesei::grupo_contato::nome_valido(valor) {
         return Err("Informe um nome com até 50 unidades UTF-16 e sem caracteres de controle");
     }
     Ok(valor.to_owned())
 }
 
 fn descricao(valor: &str) -> Result<String, &'static str> {
-    if valor.chars().any(|c| c.is_control() && c != '\n') || valor.encode_utf16().count() > 250 {
+    if !iesei::grupo_contato::descricao_valida(valor) {
         return Err("Informe uma descrição com até 250 unidades UTF-16");
     }
     Ok(valor.to_owned())
