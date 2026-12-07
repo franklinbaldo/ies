@@ -396,8 +396,13 @@ fn catalogo_sn_le_vista_atual_sem_alterar_sessao() {
             pedidos,
             ["GET procedimento_controlar", "GET marcador_listar"]
         );
-        if let Some(erro) = erro {
-            falha(&saida, erro);
+        if let Some(causa) = erro {
+            falha(&saida, "Catalogo");
+            let stderr = String::from_utf8_lossy(&saida.stderr);
+            assert_eq!(
+                stderr.lines().next().unwrap_or_default(),
+                format!("Error: Catalogo({causa})")
+            );
         } else {
             assert_eq!(saida.status.code(), Some(0));
             let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
