@@ -7,6 +7,7 @@ description: Linhas da matriz de derivação para documento DOC, salvar, buscar 
 # Matriz de derivação — `ies documento *`
 
 Parte da [matriz de capacidades](matriz-derivacao-cli.md), com evidências por cenário.
+Veja também as [alterações de cadastro](matriz-derivacao-cli-documento-cadastro.md).
 
 | Comando existente | Estado na main | Comportamento | Evidência e pendências | Referência |
 | --- | --- | --- | --- | --- |
