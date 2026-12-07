@@ -45,16 +45,14 @@ fn opcoes<'a>(form: Elemento<'a>, nome: &str) -> Result<Vec<(&'a str, String)>> 
     );
     Ok(seletor
         .elementos("option")
+        .filter(|n| !n.presente("disabled"))
         .filter_map(|n| {
-            (!n.presente("disabled"))
-                .then(|| n.atributo("value"))
-                .flatten()
-                .map(|id| {
-                    (
-                        id,
-                        n.texto().split_whitespace().collect::<Vec<_>>().join(" "),
-                    )
-                })
+            n.atributo("value").map(|id| {
+                (
+                    id,
+                    n.texto().split_whitespace().collect::<Vec<_>>().join(" "),
+                )
+            })
         })
         .collect())
 }

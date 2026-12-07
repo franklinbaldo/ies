@@ -439,13 +439,6 @@ pub fn responder_pesquisa(
                 }
                 return periodo_processual(corpo, banco, instalacao, cenario, &controle.unidade);
             }
-            if corpo.split('&').any(|par| {
-                par.split_once('=').is_some_and(|(nome, valor)| {
-                    matches!(nome, "selOrgaoPesquisa%5B%5D" | "selOrgaoPesquisa[]") && valor != "0"
-                })
-            }) {
-                return Resposta::nova(Estado::DadosInsuficientes);
-            }
             pesquisa_documental(
                 corpo,
                 banco,

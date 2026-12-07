@@ -16,6 +16,13 @@ pub(crate) enum DocumentoAcao {
         confirmar: bool,
     },
 
+    /// Prévia da exclusão irreversível de documento quando oferecida pelo SEI.
+    Excluir {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Prepara o envio do documento por e-mail e, quando confirmado, relê o histórico.
     EnviarEmail {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
