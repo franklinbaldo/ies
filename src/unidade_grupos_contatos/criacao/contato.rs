@@ -1,0 +1,100 @@
+//! Seleciona o contato existente oferecido pelo autocomplete do cadastro.
+use super::super::consulta::{Contato, limpo};
+use super::super::web::Contexto;
+use crate::acao_do_sei::AcaoAjaxDoSei;
+use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::formulario_web::{
+    CodificacaoDaTela, ConsultaAjax, EfeitoAvaliado, SubmissaoDerivada, TelaServida,
+    derivar_consulta_ajax,
+};
+use crate::instalacao::Instalacao;
+use crate::visao_do_controle::EnvioDoControle;
+use anyhow::{Context, ensure};
+
+const AUTOCOMPLETAR: ConsultaAjax = ConsultaAjax {
+    acao_ajax: AcaoAjaxDoSei::ContatoAutoCompletarContextoRi1225,
+    campos: &["palavras_pesquisa"],
+    efeito: EfeitoAvaliado::ConsultaSemEfeitoObservado {
+        evidencia: "ciclos de grupo de contatos, XML da interação 7 e contato relido na 10",
+    },
+};
+const INICIALIZADOR: &str =
+    "objAutoCompletarContato = new infraAjaxAutoCompletar('hdnIdContato','txtContato','";
+const LUPA: &str = "objLupaContatos = new infraLupaSelect('selContatos','hdnContatos',";
+const CONSULTA: &str =
+    "return 'palavras_pesquisa='+encodeURIComponent(document.getElementById('txtContato').value);";
+const ADICAO: &str =
+    "objLupaContatos.adicionar(id,descricao,document.getElementById('txtContato'));";
+
+pub(super) fn preparar(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    termo: &str,
+) -> anyhow::Result<SubmissaoDerivada> {
+    let mut urls = tela
+        .html
+        .lines()
+        .map(str::trim)
+        .filter_map(|linha| linha.strip_prefix(INICIALIZADOR))
+        .filter_map(|linha| linha.strip_suffix("');"));
+    let url = urls.next().context("AutocompleteDosContatosAusente")?;
+    let pagina = tela.html.as_str();
+    ensure!(
+        urls.next().is_none()
+            && pagina.contains(LUPA)
+            && pagina.contains(CONSULTA)
+            && pagina.contains(ADICAO),
+        "AutocompleteDosContatosDivergente"
+    );
+    let contexto =
+        Contexto::do_controle(instalacao, tela.url).context("CadastroDeContatosSemContexto")?;
+    let (_, query) = url
+        .split_once('?')
+        .context("AutocompleteDosContatosSemConsulta")?;
+    ensure!(
+        contexto.confere_parametros(&ConsultaDoControlador::ler(query)?),
+        "AutocompleteDeOutraUnidade"
+    );
+    let consulta = TelaServida {
+        url: tela.url,
+        html: tela.html,
+        codificacao: CodificacaoDaTela::Utf8,
+    };
+    Ok(derivar_consulta_ajax(
+        &AUTOCOMPLETAR,
+        instalacao,
+        &consulta,
+        url,
+        &[("palavras_pesquisa", termo)],
+    )?)
+}
+
+pub(super) fn escolher(termo: &str, itens: &[(String, String)]) -> anyhow::Result<Contato> {
+    let termo = limpo(termo).to_lowercase();
+    let mut candidatos = itens
+        .iter()
+        .filter(|(_, nome)| limpo(nome).to_lowercase() == termo);
+    let (id, nome) = candidatos.next().context("ContatoNaoOferecido")?;
+    ensure!(
+        candidatos.next().is_none()
+            && super::super::exclusao::id_lexical(id).is_ok()
+            && !nome.contains(['±', '¥']),
+        "ContatoAmbiguoOuInvalido"
+    );
+    Ok(Contato {
+        id: id.clone(),
+        nome: nome.clone(),
+    })
+}
+
+pub(super) fn consultar(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    termo: &str,
+    cookie: &str,
+    envio: &mut impl EnvioDoControle,
+) -> anyhow::Result<Contato> {
+    let consulta = preparar(instalacao, tela, termo)?;
+    let itens = crate::processo_enviar::ler_resposta_da_consulta(envio.post(consulta, cookie)?)?;
+    escolher(termo, &itens)
+}

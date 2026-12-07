@@ -1,0 +1,344 @@
+//! Cadastro de grupo com seleção de contato existente e releitura por ID.
+use super::consulta::{Contato, campo, ler_detalhes, limpo};
+use super::exclusao::{Pagina, abrir, id_lexical, oculto};
+use super::{ACAO, Grupo, web::Contexto};
+use crate::acao_do_sei::AcaoDoSei;
+use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::formulario_web::{
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
+    SubmissaoDerivada, TelaServida, consulta_do_controlador, derivar_submissao,
+    enviar_submissao_via, localizar_formulario, valor_da_lupa,
+};
+use crate::instalacao::Instalacao;
+use crate::tela_html::{HtmlServido, arvore};
+use crate::transporte::sessao::ReferenciasDaSessao;
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
+use anyhow::{Context, ensure};
+use clap::Args;
+use serde::Serialize;
+
+#[cfg(test)]
+mod acervo;
+mod contato;
+
+const CADASTRAR: AcaoDoSei = AcaoDoSei::GrupoContatoCadastrar;
+const FORM: &str = "frmGrupoContatoCadastro";
+const SALVAR: &str = "sbmCadastrarGrupoContato";
+const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: CADASTRAR,
+    formulario: FORM,
+    envio: EnvioDoFormulario::BotaoDeEnvio(SALVAR),
+    campos_ocultos_exigidos: &[
+        "hdnInfraTipoPagina",
+        "hdnIdContato",
+        "hdnIdGrupoContato",
+        "hdnContatos",
+    ],
+    campos_ocultos_reescritos: &["hdnContatos"],
+    campos_usuario: &["txtNome", "txaDescricao", "txtContato"],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDoFormulario,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::GrupoContatoCriadoNaUnidade,
+    },
+};
+
+#[derive(Debug, Args)]
+pub(super) struct Cadastro {
+    /// Nome do grupo publicado na unidade
+    #[arg(long, value_parser = nome)]
+    nome: String,
+    /// Descrição do grupo
+    #[arg(long, default_value = "", value_parser = descricao)]
+    descricao: String,
+    /// Nome completo de um contato existente
+    #[arg(long)]
+    contato: String,
+    /// Confirma exclusivamente na bancada
+    #[arg(long)]
+    confirmar: bool,
+}
+
+fn nome(valor: &str) -> Result<String, &'static str> {
+    if valor.trim().is_empty()
+        || valor.chars().any(char::is_control)
+        || valor.encode_utf16().count() > 50
+    {
+        return Err("Informe um nome com até 50 unidades UTF-16 e sem caracteres de controle");
+    }
+    Ok(valor.to_owned())
+}
+
+fn descricao(valor: &str) -> Result<String, &'static str> {
+    if valor.chars().any(|c| c.is_control() && c != '\n') || valor.encode_utf16().count() > 250 {
+        return Err("Informe uma descrição com até 250 unidades UTF-16");
+    }
+    Ok(valor.to_owned())
+}
+
+fn consulta(url: &str) -> anyhow::Result<ConsultaDoControlador<'_>> {
+    let (_, query) = url
+        .split_once('?')
+        .context("ConsultaDeGrupoDeContatosAusente")?;
+    Ok(ConsultaDoControlador::ler(query)?)
+}
+
+fn url_novo(instalacao: &Instalacao, url: &str, html: &HtmlServido) -> anyhow::Result<String> {
+    let destino = crate::unidade_lupa::destino_do_botao(
+        html,
+        url,
+        &instalacao.url_base(),
+        "btnNovo",
+        CADASTRAR,
+    )?;
+    let contexto =
+        Contexto::do_controle(instalacao, url).context("CatalogoDeContatosSemContexto")?;
+    let q = consulta(&destino)?;
+    ensure!(
+        contexto.confere_parametros(&q)
+            && q.acao_de_origem() == Ok(ACAO.como_na_url())
+            && q.unico("acao_retorno") == Ok(ACAO.como_na_url())
+            && q.valores("id_grupo_contato").next().is_none(),
+        "OfertaDeCadastroDeContatosDivergente"
+    );
+    Ok(destino)
+}
+
+fn derivar(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: &str,
+    cadastro: &Cadastro,
+    contato: &Contato,
+) -> anyhow::Result<SubmissaoDerivada> {
+    let dom = arvore(tela.html);
+    let form = localizar_formulario(&dom, FORM)?;
+    for (chave, valor) in [
+        ("hdnInfraTipoPagina", "1"),
+        ("hdnIdGrupoContato", ""),
+        ("hdnIdContato", ""),
+        ("hdnContatos", ""),
+    ] {
+        ensure!(
+            oculto(form, chave) == Some(valor),
+            "CadastroDeContatosComIdentidadeOuSelecaoPrevia"
+        );
+    }
+    let nome = campo(form, "input", "txtNome")?;
+    let descricao = campo(form, "textarea", "txaDescricao")?;
+    let busca = campo(form, "input", "txtContato")?;
+    let selecionados = campo(form, "select", "selContatos")?;
+    ensure!(
+        nome.atributo("maxlength") == Some("50")
+            && nome.atributo("value") == Some("")
+            && descricao.atributo("onkeypress")
+                == Some("return infraLimitarTexto(this,event,250);")
+            && descricao.texto().trim().is_empty()
+            && busca.atributo("type") == Some("text")
+            && busca.atributo("value").is_none_or(str::is_empty)
+            && selecionados.presente("multiple")
+            && !selecionados.presente("disabled")
+            && selecionados.elementos("option").next().is_none()
+            && form.atributo("onsubmit") == Some("return OnSubmitForm();"),
+        "FormularioDeCadastroDeContatosDivergente"
+    );
+    let membros = valor_da_lupa([(contato.id.as_str(), contato.nome.as_str())]);
+    let s = derivar_submissao(
+        &OPERACAO,
+        instalacao,
+        tela,
+        Some(unidade),
+        &[
+            ("txtNome", &cadastro.nome),
+            ("txaDescricao", &cadastro.descricao),
+            ("txtContato", ""),
+            ("hdnContatos", &membros),
+        ],
+    )?;
+    let q = consulta(s.url())?;
+    let contexto =
+        Contexto::do_controle(instalacao, tela.url).context("CadastroDeContatosSemContexto")?;
+    ensure!(
+        contexto.confere_parametros(&q)
+            && q.acao_de_origem() == Ok(CADASTRAR.como_na_url())
+            && q.valores("id_grupo_contato").next().is_none()
+            && s.nomes_dos_campos()
+                == [
+                    "hdnInfraTipoPagina",
+                    SALVAR,
+                    "txtNome",
+                    "txaDescricao",
+                    "txtContato",
+                    "hdnIdContato",
+                    "hdnIdGrupoContato",
+                    "hdnContatos"
+                ],
+        "SubmissaoDeCadastroDeContatosDivergente"
+    );
+    Ok(s)
+}
+
+fn id_do_aceite<'a>(
+    instalacao: &Instalacao,
+    retorno: &'a Redirecionamento302,
+) -> anyhow::Result<&'a str> {
+    let (destino, ancora) = retorno
+        .localizacao()
+        .and_then(|loc| loc.split_once('#'))
+        .context("RetornoDoCadastroDeContatosSemAncora")?;
+    let query = consulta_do_controlador(destino, retorno.url_do_envio())
+        .context("RetornoDoCadastroDeContatosDivergente")?;
+    let q = ConsultaDoControlador::ler(query)?;
+    let contexto = Contexto::do_controle(instalacao, retorno.url_do_envio())
+        .context("CadastroDeContatosSemContexto")?;
+    let id = q.unico("id_grupo_contato")?;
+    ensure!(
+        contexto.confere_parametros(&q)
+            && q.acao() == Ok(ACAO.como_na_url())
+            && q.acao_de_origem() == Ok(CADASTRAR.como_na_url())
+            && id_lexical(id).is_ok()
+            && ancora.strip_prefix("ID-") == Some(id),
+        "RetornoDoCadastroDeContatosDivergente"
+    );
+    Ok(id)
+}
+
+fn grupo_criado<'a>(
+    antes: &[Grupo],
+    depois: &'a [Grupo],
+    id: &str,
+    nome: &str,
+) -> anyhow::Result<&'a Grupo> {
+    let alvo = depois
+        .iter()
+        .find(|g| g.id == id && limpo(&g.nome) == limpo(nome))
+        .context("NovoGrupoDeContatosAusente")?;
+    ensure!(
+        depois.len() == antes.len() + 1
+            && !antes.iter().any(|g| g.id == id)
+            && antes
+                .iter()
+                .all(|g| depois.iter().any(|d| d.id == g.id && d.nome == g.nome)),
+        "CadastroAlterouOutrosGruposDeContatos"
+    );
+    Ok(alvo)
+}
+
+fn conferir_detalhes(
+    html: &HtmlServido,
+    unidade: &str,
+    grupo: &Grupo,
+    cadastro: &Cadastro,
+    contato: &Contato,
+) -> anyhow::Result<()> {
+    let detalhe = ler_detalhes(html, unidade, grupo)?;
+    let [membro] = detalhe.contatos.as_slice() else {
+        anyhow::bail!("ContatoCriadoDivergente");
+    };
+    ensure!(
+        detalhe.descricao == limpo(&cadastro.descricao)
+            && membro.id == contato.id
+            && membro.nome == limpo(&contato.nome),
+        "DetalhesDoGrupoDeContatosCriadoDivergentes"
+    );
+    Ok(())
+}
+
+#[derive(Serialize)]
+struct Resultado<'a> {
+    unidade: String,
+    id_grupo: Option<String>,
+    nome: &'a str,
+    descricao: &'a str,
+    contato: Contato,
+    confirmado: bool,
+    requisicoes: usize,
+}
+
+fn criar<'a>(
+    sessao: &ReferenciasDaSessao,
+    unidade: Option<&str>,
+    cadastro: &'a Cadastro,
+    envio: &mut impl EnvioDoControle,
+) -> anyhow::Result<Resultado<'a>> {
+    ensure!(
+        !cadastro.confirmar || sessao.origem() == "https://sei.test/sei",
+        "ConfirmacaoDoCadastroDeContatosRestritaABancada"
+    );
+    ensure!(
+        !cadastro.contato.trim().is_empty(),
+        "Informe o nome completo do contato"
+    );
+    let antes: Pagina = abrir(sessao, unidade, true, envio)?;
+    let url = url_novo(&antes.instalacao, &antes.url, &antes.html)?;
+    let cookie = sessao.cookie().valor()?;
+    let resposta = envio.get(&url, cookie)?;
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+        .context("CharsetDoCadastroDeContatosNaoConfirmado")?;
+    let html = crate::transporte::decodificar_resposta(resposta)?;
+    let tela = TelaServida {
+        url: &url,
+        html: &html,
+        codificacao,
+    };
+    let contato = contato::consultar(&antes.instalacao, &tela, &cadastro.contato, cookie, envio)?;
+    let s = derivar(&antes.instalacao, &tela, &antes.unidade, cadastro, &contato)?;
+    let id_grupo = if cadastro.confirmar {
+        let aviso =
+            "Cadastro do grupo de contatos não confirmado. Consulte o catálogo antes de repetir";
+        let resposta = enviar_submissao_via(s, sessao.cookie(), |s, c| envio.post(s, c));
+        let relida = abrir(sessao, Some(&antes.unidade), false, envio).context(aviso)?;
+        let RespostaDoEnvio::Redirecionamento(retorno) = resposta.context(aviso)? else {
+            anyhow::bail!(aviso);
+        };
+        let id = id_do_aceite(&antes.instalacao, &retorno).context(aviso)?;
+        let esperado = Contexto::do_controle(&antes.instalacao, &antes.url);
+        let criado =
+            grupo_criado(&antes.grupos, &relida.grupos, id, &cadastro.nome).context(aviso)?;
+        ensure!(
+            esperado.is_some()
+                && esperado == Contexto::do_controle(&relida.instalacao, &relida.url)
+                && esperado == Contexto::do_controle(&relida.instalacao, &criado.consulta),
+            aviso
+        );
+        let detalhe = crate::transporte::decodificar_resposta(
+            envio.get(&criado.consulta, cookie).context(aviso)?,
+        )
+        .context(aviso)?;
+        conferir_detalhes(&detalhe, &antes.unidade, criado, cadastro, &contato).context(aviso)?;
+        Some(id.to_owned())
+    } else {
+        None
+    };
+    Ok(Resultado {
+        unidade: antes.unidade,
+        id_grupo,
+        nome: &cadastro.nome,
+        descricao: &cadastro.descricao,
+        contato,
+        confirmado: cadastro.confirmar,
+        requisicoes: if cadastro.confirmar { 8 } else { 4 },
+    })
+}
+
+pub(super) fn executar(cli: &crate::Cli, cadastro: &Cadastro) -> anyhow::Result<()> {
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let resultado = criar(&sessao, cli.unidade.as_deref(), cadastro, &mut EnvioHttps)?;
+    if cli.json {
+        println!("{}", serde_json::to_string(&resultado)?);
+    } else if let Some(id) = resultado.id_grupo {
+        println!(
+            "Grupo de contatos {id} criado na unidade {}.",
+            resultado.unidade
+        );
+    } else {
+        println!(
+            "Prévia de cadastro do grupo {} na unidade {}.",
+            resultado.nome, resultado.unidade
+        );
+    }
+    Ok(())
+}
