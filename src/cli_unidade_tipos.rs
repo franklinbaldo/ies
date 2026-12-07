@@ -21,6 +21,8 @@ pub(crate) enum UnidadeAcao {
         #[arg(long)]
         atualizar: bool,
     },
+    /// Consulta destinos para envio de processo ou bloco de assinatura na lupa do SEI
+    ListarDestinos(OpcoesDeDestino),
     /// Pesquisa no índice local por sigla ou descrição, sem rede
     Pesquisar {
         #[arg(value_parser = clap::builder::NonEmptyStringValueParser::new())]
@@ -96,6 +98,25 @@ pub(crate) enum UnidadeAcao {
     /// Lista os grupos de contatos publicados para a unidade ativa
     #[command(visible_alias = "grupos-contatos")]
     ListarGruposContatos,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct OpcoesDeDestino {
+    /// Tela usada para abrir a lupa
+    #[arg(long, value_enum, default_value = "envio")]
+    pub(crate) para: crate::unidade_lupa::ParaDestino,
+    /// Nome do órgão oferecido na lupa
+    #[arg(long, default_value = "")]
+    pub(crate) orgao: String,
+    /// Parte da sigla da unidade de destino
+    #[arg(long, default_value = "")]
+    pub(crate) sigla: String,
+    /// Parte da descrição da unidade de destino
+    #[arg(long, default_value = "")]
+    pub(crate) descricao: String,
+    /// Número da página, a partir de 1
+    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..))]
+    pub(crate) pagina: u32,
 }
 
 /// Opções de uma lista independente da caixa (Recebidos ou Gerados).

@@ -47,7 +47,9 @@ pub(crate) use entrada_por_id::{
 };
 pub(crate) use falhas::{FalhaDoIndice, anexar_avisos, avisar_no_texto};
 pub(crate) use links::{ChaveDoLink, unidade_dos_links};
-pub(crate) use unidades::{ListaGuardada, UnidadeGuardada, filtrar_lista};
+pub(crate) use unidades::{
+    ListaGuardada, UnidadeGuardada, chave as chave_da_unidade, filtrar_lista,
+};
 #[cfg(test)]
 pub(crate) use validacao::RegistroRecusado;
 

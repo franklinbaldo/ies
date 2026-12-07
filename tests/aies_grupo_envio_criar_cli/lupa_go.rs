@@ -34,3 +34,53 @@ fn lupa_go_pagina_antes_de_gravar_indice_e_pesquisa_sem_http() {
         ]
     );
 }
+
+#[test]
+fn destinos_filtrados_e_paginados_na_cli_preservam_a_bancada() {
+    let ((segunda, filtrada, vazia), pedidos, estado) = executar_lupa_go(|cli, _| {
+        let segunda = cli.executar_lupa(&["--json", "unidade", "listar-destinos", "--pagina", "2"]);
+        let filtrada = cli.executar_lupa(&[
+            "--json",
+            "unidade",
+            "listar-destinos",
+            "--orgao",
+            "Orgao teste",
+            "--sigla",
+            "são/cde",
+            "--descricao",
+            "unidade 51",
+        ]);
+        let vazia = cli.executar_lupa(&[
+            "--json",
+            "unidade",
+            "listar-destinos",
+            "--sigla",
+            "INEXISTENTE",
+        ]);
+        (segunda, filtrada, vazia)
+    });
+    let segunda = json(&segunda);
+    assert_eq!(
+        (segunda["pagina"].as_u64(), segunda["paginas"].as_u64()),
+        (Some(2), Some(2))
+    );
+    assert_eq!(segunda["total"], 51);
+    assert_eq!(segunda["itens"][0]["id"], "051");
+    let filtrada = json(&filtrada);
+    assert_eq!(filtrada["total"], 1);
+    assert_eq!(filtrada["itens"][0]["id"], "051");
+    assert_eq!(filtrada["orgaos"][0], "Órgão teste");
+    let vazia = json(&vazia);
+    assert_eq!(vazia["total"], 0);
+    assert!(vazia["itens"].as_array().unwrap().is_empty());
+    let fluxo = [
+        "GET procedimento_controlar",
+        "GET grupo_unidade_listar",
+        "GET grupo_unidade_cadastrar",
+        "GET unidade_selecionar_envio_processo",
+        "POST unidade_selecionar_envio_processo",
+    ];
+    assert_eq!(pedidos.len(), 15);
+    assert!(pedidos.chunks_exact(5).all(|pedidos| pedidos == fluxo));
+    assert_eq!(estado.catalogo, (vec![], vec![], 1));
+}

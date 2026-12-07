@@ -72,6 +72,13 @@ fn envio_da_lupa(html: &crate::tela_html::HtmlServido) -> Result<EnvioDoFormular
     }
 }
 
+pub(super) struct Filtros<'a> {
+    pub(super) orgao: &'a str,
+    pub(super) sigla: &'a str,
+    pub(super) descricao: &'a str,
+    pub(super) pagina: usize,
+}
+
 pub(super) fn consulta(
     instalacao: &Instalacao,
     url: &str,
@@ -79,14 +86,38 @@ pub(super) fn consulta(
     mime: &str,
     pagina: usize,
 ) -> Result<SubmissaoDerivada, FalhaDaLupa> {
+    consulta_filtrada(
+        instalacao,
+        url,
+        html,
+        mime,
+        AcaoDoSei::UnidadeSelecionarEnvioProcesso,
+        Filtros {
+            orgao: "",
+            sigla: "",
+            descricao: "",
+            pagina,
+        },
+    )
+}
+
+pub(super) fn consulta_filtrada(
+    instalacao: &Instalacao,
+    url: &str,
+    html: &crate::tela_html::HtmlServido,
+    mime: &str,
+    acao: AcaoDoSei,
+    filtros: Filtros<'_>,
+) -> Result<SubmissaoDerivada, FalhaDaLupa> {
     let codificacao = codificacao_da_tela(mime).ok_or(FalhaDaLupa::CharsetInesperado)?;
-    let indice = pagina.to_string();
+    let indice = filtros.pagina.to_string();
     let tela = TelaServida {
         url,
         html,
         codificacao,
     };
     let operacao = OperacaoDeFormulario {
+        acao,
         envio: envio_da_lupa(html)?,
         ..CONSULTAR
     };
@@ -112,9 +143,9 @@ pub(super) fn consulta(
         return Err(FalhaDaLupa::FormularioInesperado);
     }
     let mut campos = vec![
-        ("selOrgaoUnidade", ""),
-        ("txtSiglaUnidade", ""),
-        ("txtDescricaoUnidade", ""),
+        ("selOrgaoUnidade", filtros.orgao),
+        ("txtSiglaUnidade", filtros.sigla),
+        ("txtDescricaoUnidade", filtros.descricao),
         ("hdnInfraPaginaAtual", indice.as_str()),
     ];
     if superior == 1 {
