@@ -5,7 +5,7 @@
 use crate::colheita_do_controle::Colheita;
 use crate::documento_obter_cli::falha_da_leitura;
 use crate::indice_local::{self, IndiceLocal};
-use crate::pesquisa_web::documentos::{EmDocumentos, RespostaDeDocumentos};
+use crate::pesquisa_web::documentos::{DataObservada, EmDocumentos, RespostaDeDocumentos};
 use crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso;
 use crate::pesquisa_web::filtros::FiltrosDaPesquisa;
 use crate::pesquisa_web::fluxo::{
@@ -77,14 +77,21 @@ pub(crate) fn json_da_busca(termo: &str, busca: &BuscaRealizada<RespostaDeDocume
             "documentos": lista
                 .documentos
                 .iter()
-                .map(|d| json!({
-                    "numero_sei": d.numero_sei,
-                    "rotulo": d.rotulo,
-                    "processo": d.processo.as_str(),
-                    "unidade": d.unidade,
-                    "inclusao": d.inclusao,
-                    "anexo": d.anexo,
-                }))
+                .map(|d| {
+                    let (campo, data) = match &d.data {
+                        DataObservada::Inclusao(valor) => ("inclusao", valor),
+                        DataObservada::Data(valor) => ("data", valor),
+                    };
+                    let mut documento = json!({
+                        "numero_sei": d.numero_sei,
+                        "rotulo": d.rotulo,
+                        "processo": d.processo.as_str(),
+                        "unidade": d.unidade,
+                        "anexo": d.anexo,
+                    });
+                    documento[campo] = json!(data);
+                    documento
+                })
                 .collect::<Vec<_>>(),
         }),
         // Resposta observada para esta conta/unidade, não inexistência.

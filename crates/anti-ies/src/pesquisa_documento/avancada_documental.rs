@@ -1,6 +1,6 @@
-//! Zero documental de Goiás observado para gerados, órgão restrito e data de geração.
+//! Documentos gerados em Goiás, por órgão e data de geração.
 use super::avancada::{Campos, ler_campos, pares_do_formulario, valor};
-use super::{formulario_de_pesquisa, orgaos};
+use super::{formulario_de_pesquisa, orgaos, paginas};
 use crate::{Estado, Resposta, escapar};
 use iesei::pesquisa_avancada::Escopo;
 use iesei::pesquisa_avancada_documental::{self as observada, Criterios};
@@ -19,11 +19,11 @@ pub(super) fn publicar(
     }
 }
 
-fn controles(html: String, filtros: Option<Criterios<'_>>) -> String {
-    let (restricao, inclusao, geracao) = if filtros.is_some() {
-        (" checked", "", " selected")
-    } else {
-        ("", " selected", "")
+fn controles(html: String, filtros: Option<(Criterios<'_>, bool)>) -> String {
+    let (restricao, inclusao, geracao) = match filtros {
+        Some((_, true)) => (" checked", "", " selected"),
+        Some((_, false)) => ("", "", " selected"),
+        None => ("", " selected", ""),
     };
     let mut html = html
         .replacen(
@@ -42,7 +42,7 @@ fn controles(html: String, filtros: Option<Criterios<'_>>) -> String {
             ),
             1,
         );
-    if let Some(filtros) = filtros {
+    if let Some((filtros, _)) = filtros {
         for (nome, data) in [("txtDataInicio", filtros.de), ("txtDataFim", filtros.ate)] {
             html = html.replacen(
                 &format!(r#"name="{nome}" id="{nome}" value="""#),
@@ -61,7 +61,7 @@ fn campo_compativel(nome: &str, valor: &str) -> bool {
         "hdnInfraTipoPagina" => valor == "1",
         "sbmPesquisar" => valor == "Pesquisar",
         "selData" => valor == "G",
-        "hdnInicio" => valor == "0",
+        "hdnInicio" => !valor.is_empty() && valor.bytes().all(|b| b.is_ascii_digit()),
         "q" | "txtDataInicio" | "txtDataFim" => {
             !valor.trim().is_empty() && !valor.chars().any(char::is_control)
         }
@@ -121,10 +121,8 @@ fn pesquisar(
 ) -> Result<String, Estado> {
     if ![
         "hdnInfraTipoPagina",
-        "sbmPesquisar",
         "rdoPesquisarEm",
         "chkSinDocumentosGerados",
-        "chkSinRestringirOrgao",
         "selData",
         "hdnInicio",
         "q",
@@ -139,6 +137,13 @@ fn pesquisar(
     {
         return Err(Estado::DadosInsuficientes);
     }
+    let deslocamento = valor(campos, "hdnInicio")
+        .parse::<u64>()
+        .map_err(|_| Estado::RequisicaoInvalida)?;
+    if (deslocamento == 0) != campos.contains_key("sbmPesquisar") {
+        return Err(Estado::DadosInsuficientes);
+    }
+    let restringe = valor(campos, "chkSinRestringirOrgao") == "S";
     let catalogo =
         pesquisa_processo::listar_orgaos(banco, escopo.instalacao, escopo.cenario, escopo.unidade)
             .map_err(|_| Estado::DadosInsuficientes)?;
@@ -150,22 +155,49 @@ fn pesquisar(
         de: valor(campos, "txtDataInicio"),
         ate: valor(campos, "txtDataFim"),
     };
-    if !observada::tem_zero(banco, escopo, filtros).map_err(|_| Estado::DadosInsuficientes)? {
+    let consulta = |inicio| {
+        observada::consultar_pagina(banco, escopo, filtros, restringe, inicio)
+            .map_err(|_| Estado::DadosInsuficientes)
+    };
+    let conteudo = if let Some(pagina) = consulta(deslocamento)? {
+        let tamanho = if deslocamento == 0 {
+            pagina.fim
+        } else {
+            let primeira = consulta(0)?.ok_or(Estado::DadosInsuficientes)?;
+            if primeira.pagina != 1 || primeira.total_declarado != pagina.total_declarado {
+                return Err(Estado::DadosInsuficientes);
+            }
+            primeira.fim
+        };
+        paginas::renderizar(
+            banco,
+            escopo.instalacao,
+            escopo.cenario,
+            &pagina,
+            tamanho,
+            paginas::MetatagDaData::Data,
+        )?
+    } else if deslocamento == 0
+        && restringe
+        && observada::tem_zero(banco, escopo, filtros).map_err(|_| Estado::DadosInsuficientes)?
+    {
+        "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>".to_owned()
+    } else {
         return Err(Estado::DadosInsuficientes);
-    }
+    };
     let tipos = pesquisa_processo::tipos(banco, escopo.instalacao, escopo.cenario, escopo.unidade)
         .map_err(|_| Estado::DadosInsuficientes)?;
     let html = formulario_de_pesquisa(
         escopo.unidade.as_str(),
         "",
         (filtros.q, "", "", "gerados"),
-        "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
+        &conteudo,
         None,
         &tipos,
         ("", ""),
     );
     Ok(controles(
         orgaos::renderizar(html, &catalogo, &ids),
-        Some(filtros),
+        Some((filtros, restringe)),
     ))
 }

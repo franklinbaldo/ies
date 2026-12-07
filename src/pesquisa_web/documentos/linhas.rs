@@ -2,7 +2,7 @@
 //! observada nas sete instalações (313 linhas do acervo público): título
 //! com o link do processo (com `id_documento`), o do documento entre
 //! parênteses e o número SEI à direita; snippet; metadados.
-use super::{DocumentoEncontrado, ErroDocumentoDaPesquisa};
+use super::{DataObservada, DocumentoEncontrado, ErroDocumentoDaPesquisa};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::pesquisa_web::documento_da_linha::{documento_do_processo, documento_visualizado};
 use crate::pesquisa_web::{ErroResultadoPesquisa, validar_href_de_processo};
@@ -95,10 +95,9 @@ fn arvore_da_linha(
     Ok(1)
 }
 
-/// Os metadados publicados ("Unidade:", "Inclusão:") das linhas do registro.
-/// Sem um deles, o registro falha: a ausência é recusada, não publicada.
-fn metadados(linhas: &[Tag<'_>]) -> Result<(String, String), ErroDocumentoDaPesquisa> {
-    let (mut unidade, mut inclusao, mut usuario) = (None, None, false);
+/// Unidade e data dos metadados do registro.
+fn metadados(linhas: &[Tag<'_>]) -> Result<(String, DataObservada), ErroDocumentoDaPesquisa> {
+    let (mut unidade, mut data, mut usuario) = (None, None, false);
     for linha in linhas {
         let celulas = linha
             .elementos("td")
@@ -116,7 +115,21 @@ fn metadados(linhas: &[Tag<'_>]) -> Result<(String, String), ErroDocumentoDaPesq
                 if !eh_data(valor) {
                     return Err(ErroDocumentoDaPesquisa::DataDeInclusaoForaDaFormaObservada);
                 }
-                if inclusao.replace(valor.to_owned()).is_some() {
+                if data
+                    .replace(DataObservada::Inclusao(valor.to_owned()))
+                    .is_some()
+                {
+                    return Err(repetido());
+                }
+            } else if let Some(valor) = lido.strip_prefix("Data:") {
+                let valor = valor.trim();
+                if !eh_data(valor) {
+                    return Err(ErroDocumentoDaPesquisa::DataDoDocumentoForaDaFormaObservada);
+                }
+                if data
+                    .replace(DataObservada::Data(valor.to_owned()))
+                    .is_some()
+                {
                     return Err(repetido());
                 }
             } else if lido.starts_with("Usuário:") {
@@ -130,8 +143,8 @@ fn metadados(linhas: &[Tag<'_>]) -> Result<(String, String), ErroDocumentoDaPesq
     let unidade = unidade
         .filter(|valor| !valor.is_empty())
         .ok_or(ErroDocumentoDaPesquisa::UnidadeDoDocumentoAusente)?;
-    let inclusao = inclusao.ok_or(ErroDocumentoDaPesquisa::InclusaoDoDocumentoAusente)?;
-    Ok((unidade, inclusao))
+    let data = data.ok_or(ErroDocumentoDaPesquisa::InclusaoDoDocumentoAusente)?;
+    Ok((unidade, data))
 }
 
 /// `dd/mm/aaaa`, como mostrado.
@@ -199,13 +212,13 @@ fn ler_registro(
     }
     let processo = NumeroProcesso::novo(&texto(processo))?;
     let arvores = arvore_da_linha(titulo, &href_processo)?;
-    let (unidade, inclusao) = metadados(seguintes)?;
+    let (unidade, data) = metadados(seguintes)?;
     let encontrado = DocumentoEncontrado {
         numero_sei,
         rotulo,
         processo,
         unidade,
-        inclusao,
+        data,
         anexo,
     };
     Ok((encontrado, id_documento.to_owned(), arvores))

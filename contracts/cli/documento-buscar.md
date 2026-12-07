@@ -161,12 +161,12 @@ Todas têm `resultado`, `termo` (aparado), `unidade` (do Controle),
   `linhas_ausentes_da_faixa` (A) quando a tabela tem menos registros
   que a faixa escrita na barra.
   `numero_sei` e `processo` são opacos, como servidos; `rotulo` é o
-  texto do link do documento (tipo e número na árvore); `unidade` e
-  `inclusao` são sempre texto: a linha sem a sub-linha "Unidade:" ou
-  "Inclusão:" falha com `UnidadeDoDocumentoAusente` ou
-  `InclusaoDoDocumentoAusente`, nunca publica `null`; `anexo` diz se o
-  link do documento é `documento_download_anexo` (e não
-  `documento_visualizar`).
+  texto do link do documento (tipo e número na árvore). A linha exige uma
+  unidade e uma data. O campo `inclusao` corresponde a "Inclusão:". Se a
+  linha publica "Data:", a CLI retorna `data` no mesmo formato
+  `dd/mm/aaaa`. O erro `InclusaoDoDocumentoAusente` indica que nenhum
+  desses rótulos estava presente. O campo `anexo` identifica links
+  `documento_download_anexo`.
 - **200 com `div.pesquisaSemResultado`**: `{"resultado":"sem_resultado",
   "total_declarado":0,"documentos":[]}` (sem `faixa_observada`). Resposta
   observada para esta conta/unidade, **não** prova de inexistência.
@@ -181,9 +181,9 @@ Cada `tr.pesquisaTituloRegistro` tem `td.pesquisaTituloEsquerda` com o
 `documento_download_anexo` com `id_anexo` decimal), e
 `td.pesquisaTituloDireita` com um `a.protocoloNormal` de `href` idêntico
 ao do documento, cujo texto é o número SEI. As linhas seguintes até o
-próximo título trazem `td.pesquisaMetatag` "Unidade:", "Usuário:" e
-"Inclusão:" (só unidade e inclusão são publicadas). Qualquer outra forma
-falha fechado (subcódigos em [erros tipados](../../docs/erros-tipados.md)).
+próximo título trazem `td.pesquisaMetatag` para unidade, usuário e data.
+O PEN3 mostra "Inclusão:". Em Goiás, a pesquisa por data de geração
+mostrou "Data:". O usuário fica fora do JSON.
 
 ## Erros tipados (saída 1)
 
@@ -214,7 +214,8 @@ validação, 302, barra, paginação, transporte e
   `metadado_do_documento_repetido`,
   `data_de_inclusao_fora_da_forma_observada`,
   `UnidadeDoDocumentoAusente` (sem "Unidade:" ou com valor vazio),
-  `InclusaoDoDocumentoAusente` (sem "Inclusão:"),
+  `DataDoDocumentoForaDaFormaObservada`,
+  `InclusaoDoDocumentoAusente` (sem "Inclusão:" nem "Data:"),
   `LinhaDaPesquisaForaDeUmRegistro`,
   `numero_sei_repetido_na_pesquisa`.
 

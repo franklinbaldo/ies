@@ -21,6 +21,21 @@ fn milhar(numero: u64) -> String {
     formatado
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum MetatagDaData {
+    Inclusao,
+    Data,
+}
+
+impl MetatagDaData {
+    fn rotulo(self) -> &'static str {
+        match self {
+            Self::Inclusao => "Inclusão:",
+            Self::Data => "Data:",
+        }
+    }
+}
+
 /// Cada link vem da identidade documental já registrada por outra operação.
 /// O simulador não fabrica uma linha para um ID sem documento conhecido.
 pub(super) fn renderizar(
@@ -29,6 +44,7 @@ pub(super) fn renderizar(
     cenario: &str,
     pagina: &PaginaObservada,
     tamanho: u64,
+    metatag: MetatagDaData,
 ) -> Result<String, Estado> {
     if tamanho == 0
         || pagina.inicio != (u64::from(pagina.pagina) - 1) * tamanho + 1
@@ -37,6 +53,7 @@ pub(super) fn renderizar(
         return Err(Estado::DadosInsuficientes);
     }
     let mut linhas = String::new();
+    let rotulo_data = metatag.rotulo();
     for linha in &pagina.linhas {
         let documento = documento_versoes::ler(banco, instalacao, cenario, &linha.id_documento)
             .map_err(|_| Estado::DadosInsuficientes)?
@@ -83,7 +100,7 @@ pub(super) fn renderizar(
         if let Some(inclusao) = &linha.inclusao {
             write!(
                 linhas,
-                "<td class='pesquisaMetatag'><b>Inclusão:</b> {}</td>",
+                "<td class='pesquisaMetatag'><b>{rotulo_data}</b> {}</td>",
                 escapar(inclusao)
             )
             .map_err(|_| Estado::DadosInsuficientes)?;

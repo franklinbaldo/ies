@@ -400,33 +400,10 @@ pub fn responder_pesquisa(
             if let Some(resposta) = avancada_documental::responder(corpo, banco, escopo) {
                 return resposta;
             }
-            // As coortes históricas não incluem esses critérios. A consulta
-            // precisa de outra observação em vez de devolver uma coorte ampla.
-            if corpo.split('&').any(|par| {
-                let Some((nome, valor)) = par.split_once('=') else {
-                    return false;
-                };
-                matches!(
-                    nome,
-                    "chkSinTramitacao"
-                        | "chkSinRestringirOrgao"
-                        | "chkSinConsiderarDocumentos"
-                        | "chkSinRemetente"
-                        | "chkSinDestinatario"
-                        | "hdnIdUnidade"
-                        | "hdnIdAssunto"
-                        | "hdnIdAssinante"
-                        | "hdnIdUsuarioGerador1"
-                        | "hdnIdUsuarioGerador2"
-                        | "hdnIdUsuarioGerador3"
-                        | "txtDinValorInicio"
-                        | "txtDinValorFim"
-                        | "selData"
-                ) && !valor.is_empty()
-            }) {
+            let radio = super::documentos::campo_formulario_unico(corpo, "rdoPesquisarEm");
+            if avancada::excede_coorte_basica(corpo, radio.as_deref() == Some("D")) {
                 return Resposta::nova(Estado::DadosInsuficientes);
             }
-            let radio = super::documentos::campo_formulario_unico(corpo, "rdoPesquisarEm");
             if radio.as_deref() == Some("P") {
                 match campo_opcional(corpo, "selSeriePesquisa", "") {
                     None => return Resposta::nova(Estado::RequisicaoInvalida),

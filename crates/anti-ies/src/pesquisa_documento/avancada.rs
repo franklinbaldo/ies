@@ -191,6 +191,39 @@ pub(super) fn pares_do_formulario(corpo: &str) -> impl Iterator<Item = (&str, &s
     corpo.split('&').filter_map(|par| par.split_once('='))
 }
 
+pub(super) fn excede_coorte_basica(corpo: &str, em_documentos: bool) -> bool {
+    let sem_contato = ["hdnIdContato", "txtContato"]
+        .iter()
+        .all(|nome| super::campo_opcional(corpo, nome, "").as_deref() == Some(""));
+    pares_do_formulario(corpo).any(|(nome, valor)| {
+        if em_documentos
+            && (nome == "selData" && valor == "I"
+                || sem_contato
+                    && valor == "S"
+                    && matches!(nome, "chkSinRemetente" | "chkSinDestinatario"))
+        {
+            return super::campo_opcional(corpo, nome, "").as_deref() != Some(valor);
+        }
+        !valor.is_empty()
+            && matches!(
+                nome,
+                "chkSinTramitacao"
+                    | "chkSinRestringirOrgao"
+                    | "chkSinConsiderarDocumentos"
+                    | "chkSinRemetente"
+                    | "chkSinDestinatario"
+                    | "hdnIdUnidade"
+                    | "hdnIdAssunto"
+                    | "hdnIdAssinante"
+                    | "hdnIdUsuarioGerador1"
+                    | "hdnIdUsuarioGerador2"
+                    | "hdnIdUsuarioGerador3"
+                    | "txtDinValorInicio"
+                    | "txtDinValorFim"
+                    | "selData"
+            )
+    })
+}
 pub(super) fn responder(corpo: &str, banco: &Connection, escopo: Escopo<'_>) -> Option<Resposta> {
     let tem_selecao = pares_do_formulario(corpo).any(|(nome, valor)| {
         !valor.is_empty()
