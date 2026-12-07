@@ -34,8 +34,9 @@ interessados ou observações. Para as outras combinações de alteração e
 origem, retorna `EscritaAindaNaoValidada` antes da rede. Na bancada, a
 confirmação de especificação e observação também aceita cadastro restrito
 com hipótese legal identificada, preservando nível, hipótese, tipo e listas.
-Inclusão/retirada de assuntos e interessados continua limitada ao cadastro
-público sem hipótese legal. Os
+Inclusão/retirada de assuntos e interessados também aceita o cadastro
+restrito com hipótese identificada, exclusivamente na bancada. O perfil
+PEN3 permanece público. Os
 interessados (IDs lexicais, ordem e duplicatas) e observações preenchidas
 devem ser preservados quando não são o campo alvo. O corpo derivado usa
 CRLF no textarea; a transição SQLite altera somente a coluna alvo e
@@ -111,8 +112,8 @@ A confirmação de nível está limitada à bancada sintética. Permite público
 restrito, troca da hipótese e retorno a público, com uma única alteração
 cadastral e releitura integral. A hipótese é removida no retorno a público.
 O catálogo AJAX e a persistência são hipóteses sintéticas, não evidência
-original de escrita. Mutações das listas em cadastro restrito seguem recusadas; alteração
-dos textos e tipo é hipótese sintética, sem confirmação externa.
+original de escrita. Alterações de textos, tipo e listas em cadastro restrito
+são hipóteses sintéticas, sem confirmação externa.
 A [cassette UnB](../../cassettes/unb/processo-alterar-unb--01a51d712e73.md)
 inventaria duas consultas à hipótese legal; os corpos originais não
 foram confrontados nesta fatia.

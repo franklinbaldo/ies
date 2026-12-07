@@ -487,11 +487,11 @@ fn prever<V: EnvioDoProcesso>(
     let mut reconciliado_por_leitura = false;
     let publico =
         antes.nivel_de_acesso == super::NivelDeAcesso::Publico && antes.id_hipotese_legal.is_none();
-    let texto_restrito = matches!(campo, Campo::Especificacao | Campo::Observacao)
+    let restrito = sessao.origem == "https://sei.test/sei"
         && antes.nivel_de_acesso == super::NivelDeAcesso::Restrito
         && antes.id_hipotese_legal.is_some()
         && antes.hipotese_legal.is_some();
-    if confirmar && !matches!(campo, Campo::Nivel | Campo::Tipo) && !publico && !texto_restrito {
+    if confirmar && !matches!(campo, Campo::Nivel | Campo::Tipo) && !publico && !restrito {
         return Err(ErroAlterar::CadastroForaDoPerfilSintetico);
     }
     if confirmar && necessaria {
