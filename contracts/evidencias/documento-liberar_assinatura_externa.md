@@ -52,6 +52,18 @@ Estado registrado no Todos: **demonstrada**.
 
 - `documento-assinatura-externa-ufrj#5` → [documento-assinatura-externa-ufrj--7e09a1815b35.md](../../cassettes/ufrj/documento-assinatura-externa-ufrj--7e09a1815b35.md)
 
+O replay do IES verifica a sequência original #22–28. A árvore oferece o
+gerenciador do documento. O formulário da tela #23 oferece o e-mail
+remetente, o usuário externo, a validade em dias e a senha. O JavaScript
+publica a consulta de usuários e a ação de liberação, ambas observadas
+nos POSTs #24 e #25.
+
+A resposta #25 redireciona ao gerenciador do mesmo documento e processo,
+com uma âncora de acesso. A lista inicialmente vazia passa a exibir uma
+única linha com essa âncora e o endereço da opção retornada pela consulta.
+O replay confere a mesma linha no retorno #26 e após reabrir o documento
+em #27–28. A gravação omite os corpos dos POSTs, inclusive a senha.
+
 ## pen3
 
 Estado registrado no Todos: **na**.
