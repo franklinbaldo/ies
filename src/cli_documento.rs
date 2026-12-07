@@ -3,6 +3,21 @@ use clap::Subcommand;
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum DocumentoAcao {
+    /// Prepara o envio do documento por e-mail e, quando confirmado, relê o histórico.
+    EnviarEmail {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+        #[arg(long)]
+        de: String,
+        #[arg(long)]
+        para: String,
+        #[arg(long)]
+        assunto: String,
+        #[arg(long)]
+        mensagem: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista os comentários publicados para o documento.
     Comentarios {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
@@ -48,6 +63,17 @@ pub(crate) enum DocumentoAcao {
         veiculo: Option<String>,
         #[arg(long, default_value = "Publicação")]
         motivo: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
+    /// Cancela o último agendamento do documento, com prévia por padrão.
+    CancelarPublicacao {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+        /// ID do agendamento publicado na linha
+        #[arg(long, value_parser = crate::documento_publicacoes::id_da_publicacao)]
+        publicacao: String,
+        /// Envia um POST e confere pela árvore relida
         #[arg(long)]
         confirmar: bool,
     },

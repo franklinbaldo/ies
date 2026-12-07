@@ -77,6 +77,7 @@ legado do Todos faz parte do contrato público por pressuposição.
   a sessão fica na D, sem restaurar; decisões do proprietário, 02/11/2026)
 - `ies unidade recebidos [--pagina N]` e `ies unidade gerados [--pagina N]`
   (uma lista; decisão do proprietário, 02/11/2026)
+- [`ies unidade estatisticas --de AAAA-MM-DD --ate AAAA-MM-DD`](cli/unidade-estatisticas.md) consulta os totais publicados da unidade ativa.
 - `ies unidade acervo --em AAAA-MM-DD [--saida ARQUIVO]` (acervo histórico
   da unidade ativa; `--unidade` confere a identidade). Sem `--saida`, o JSON
   contém unidade, data civil `DD/MM/AAAA`, origem, total_declarado,
@@ -95,6 +96,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies unidade colunas` (Nível de detalhe, só leitura) e
   `ies unidade colunas --definir todas|LISTA [--confirmar]` (escrita da
   preferência de colunas, com prévia, confirmação e verificação)
+- [`ies documento enviar-email`](cli/documento-enviar-email.md) prepara o envio e confere o histórico após confirmação.
 - [`ies grupo-email alterar`](cli/grupo-email-alterar.md) altera um ID e relê os membros.
 - [`ies grupo-email excluir`](cli/grupo-email-excluir.md) remove um ID e confere a lista relida.
 - [`ies grupo-email criar`](cli/grupo-email-criar.md) cadastra um grupo e relê seus membros.

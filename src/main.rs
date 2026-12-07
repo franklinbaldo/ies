@@ -48,6 +48,7 @@ mod documento_cancelar_cli;
 mod documento_comentarios;
 mod documento_criar;
 mod documento_criar_cli;
+mod documento_email;
 mod documento_externo_incluir;
 mod documento_externo_incluir_cli;
 mod documento_html_privado_cli;
@@ -157,6 +158,7 @@ mod unidade_categoria;
 mod unidade_colunas_cli;
 mod unidade_colunas_definir_cli;
 mod unidade_desempenho;
+mod unidade_estatisticas;
 mod unidade_grupos_contatos;
 mod unidade_indice_cli;
 mod unidade_lista_cli;
@@ -227,6 +229,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| documento_assinar_cli::tentar_assinar(cli))
         .or_else(|| documento_assinaturas_externas::tentar_listar(cli))
         .or_else(|| documento_cancelar_cli::tentar_cancelar(cli))
+        .or_else(|| documento_email::tentar_enviar(cli))
         .or_else(|| documento_mover_cli::tentar_mover(cli))
         .or_else(|| documento_criar_cli::tentar_criar(cli))
         .or_else(|| documento_externo_incluir_cli::tentar_incluir(cli))

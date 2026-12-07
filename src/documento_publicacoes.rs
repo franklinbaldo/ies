@@ -13,6 +13,8 @@ use serde::Serialize;
 
 mod agendamento;
 pub(crate) use agendamento::data_da_publicacao;
+mod cancelamento;
+pub(crate) use cancelamento::id_da_publicacao;
 
 #[derive(Serialize)]
 struct Publicacao {
@@ -162,7 +164,7 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
         ..
     }) = &cli.command
     else {
-        return agendamento::tentar_agendar(cli);
+        return cancelamento::tentar_cancelar(cli).or_else(|| agendamento::tentar_agendar(cli));
     };
     Some(com_sessao(cli, |sessao, indice| {
         let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;

@@ -82,3 +82,31 @@ fn motivo_e_texto_opaco_que_segue_ate_a_sessao() {
         }
     }
 }
+
+#[test]
+fn cancelamento_de_publicacao_exige_id_decimal_antes_da_sessao() {
+    for publicacao in [None, Some(""), Some("agendamento"), Some(" 01")] {
+        let mut args = vec!["documento", "cancelar-publicacao", "0000101", "--json"];
+        if let Some(publicacao) = publicacao {
+            args.extend(["--publicacao", publicacao]);
+        }
+        let saida = sem_sessao(&args);
+        assert_eq!(saida.status.code(), Some(2));
+        assert!(saida.stdout.is_empty());
+    }
+    for confirmar in [false, true] {
+        let mut args = vec![
+            "documento",
+            "cancelar-publicacao",
+            "0000101",
+            "--publicacao",
+            "007",
+            "--json",
+        ];
+        if confirmar {
+            args.push("--confirmar");
+        }
+        let saida = sem_sessao(&args);
+        falha_por(&saida, "UrlDoControleIlegivel", "Ausente");
+    }
+}
