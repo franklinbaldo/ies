@@ -44,6 +44,7 @@ pub mod pontos_de_controle;
 pub mod prazos;
 pub mod processo_acessos_externos;
 pub mod processos;
+pub mod publicacao_documento;
 pub mod relacionamentos;
 pub mod retornos_cassettes;
 pub mod sobrestamentos;

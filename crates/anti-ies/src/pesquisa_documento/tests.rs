@@ -167,6 +167,32 @@ fn registro_negativo_na_unidade_nao_inventa_resultado_de_outro_termo() {
         .estado,
         Estado::DadosInsuficientes
     );
+    for (orgaos, esperado) in [
+        ("", Estado::Ok),
+        ("&selOrgaoPesquisa%5B%5D=0", Estado::Ok),
+        ("&selOrgaoPesquisa%5b%5d=0", Estado::Ok),
+        ("&%73elOrgaoPesquisa%5B%5D=%30", Estado::Ok),
+        ("&selOrgaoPesquisa[]=0", Estado::Ok),
+        ("&selOrgaoPesquisa%5b%5d=01", Estado::DadosInsuficientes),
+        (
+            "&selOrgaoPesquisa%5B%5D=0&%73elOrgaoPesquisa%5B%5D=01",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&selOrgaoPesquisa%5B%5D=0&selOrgaoPesquisa%5b%5d=0",
+            Estado::DadosInsuficientes,
+        ),
+        ("&selOrgaoPesquisa%5b%5d", Estado::DadosInsuficientes),
+        ("&selOrgaoPesquisa%5b%5d=%ZZ", Estado::DadosInsuficientes),
+    ] {
+        let resposta = buscar(&format!("DOC-NAO-ACHADO{orgaos}"));
+        assert_eq!(resposta.estado, esperado, "{orgaos}");
+        assert_eq!(
+            resposta.corpo.contains("pesquisaSemResultado"),
+            esperado == Estado::Ok,
+            "{orgaos}"
+        );
+    }
     verificar_criterios_documentais(&banco, &instalacao, url);
     verificar_coorte_contraditoria(&mut banco, &instalacao, &unidade, url);
 }
