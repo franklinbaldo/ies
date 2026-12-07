@@ -253,3 +253,14 @@ grupos de envio. Os seis replays da lupa passaram, incluindo as
 Ensaio da CLI em treinamento `NOT_RUN`.
 [PR #1120](https://github.com/franklinbaldo/ies/pull/1120) ·
 [Replays da lupa](https://github.com/franklinbaldo/ies/actions/runs/47851961714)
+
+## Excluir texto padrão da unidade
+
+`ies texto-padrao excluir ID` confere a oferta de exclusão na
+linha selecionada. Na bancada, a confirmação envia um POST e
+relê o catálogo para conferir que o ID saiu e os demais foram
+preservados. O replay do PEN3 conferiu a oferta, a resposta de
+redirecionamento e a releitura. A captura omite o corpo da
+requisição original. Ensaio em treinamento `NOT_RUN`.
+[PR #1124](https://github.com/franklinbaldo/ies/pull/1124) ·
+[Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47853228036)
