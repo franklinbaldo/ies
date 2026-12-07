@@ -13,7 +13,7 @@ fn conferir(saida: Output) -> Value {
 }
 
 fn exercitar_jornada(
-    comando: &impl Fn(&[&str]) -> Output,
+    comando: &dyn Fn(&[&str]) -> Output,
     pasta: &Pasta,
     registro: &Mutex<Vec<String>>,
 ) -> String {
@@ -35,7 +35,14 @@ fn exercitar_jornada(
     assert_eq!(criado["copia_editavel"]["arquivo"], editada_nome);
     let destino = pasta.0.to_str().unwrap();
     let a = conferir(comando(&[
-        "--json", "documento", doc, "--versao", &v, "--saida", destino, "--sem-cache",
+        "--json",
+        "documento",
+        doc,
+        "--versao",
+        &v,
+        "--saida",
+        destino,
+        "--sem-cache",
     ]));
     assert_eq!(a["documentos"][0]["numero"], doc);
     assert_eq!(a["documentos"][0]["versao"], inicial);
@@ -55,7 +62,13 @@ fn exercitar_jornada(
     assert_eq!(registro.lock().unwrap().len(), n);
 
     let salvo = conferir(comando(&[
-        "--json", "documento", "salvar", doc, "--versao", &v, "--confirmar",
+        "--json",
+        "documento",
+        "salvar",
+        doc,
+        "--versao",
+        &v,
+        "--confirmar",
     ]));
     assert_eq!(salvo["confirmado"], true);
     assert_eq!(salvo["releitura_confirmada"], true);
@@ -67,7 +80,10 @@ fn exercitar_jornada(
     let posteriores = depois["versoes"].as_array().unwrap();
     assert_eq!(posteriores.len(), iniciais.len() + 1);
     assert_eq!(depois["total"].as_u64().unwrap(), posteriores.len() as u64);
-    assert_eq!(posteriores.iter().filter(|r| r["versao"] == proxima).count(), 1);
+    assert_eq!(
+        posteriores.iter().filter(|r| r["versao"] == proxima).count(),
+        1
+    );
     let preservadas: Vec<_> = posteriores
         .iter()
         .filter(|r| r["versao"] != proxima)
@@ -79,19 +95,32 @@ fn exercitar_jornada(
     fs::create_dir(&releitura).unwrap();
     let destino = releitura.to_str().unwrap();
     let historica = conferir(comando(&[
-        "--json", "documento", doc, "--versao", &v, "--saida", destino, "--sem-cache",
+        "--json",
+        "documento",
+        doc,
+        "--versao",
+        &v,
+        "--saida",
+        destino,
+        "--sem-cache",
     ]));
     assert_eq!(historica["documentos"][0]["numero"], doc);
     assert_eq!(historica["documentos"][0]["versao"], inicial);
     assert_eq!(historica["documentos"][0]["versao_atual"], proxima);
     assert_eq!(fs::read_to_string(releitura.join(&base_nome)).unwrap(), base);
     let atual = conferir(comando(&[
-        "--json", "documento", doc, "--saida", destino, "--sem-cache",
+        "--json",
+        "documento",
+        doc,
+        "--saida",
+        destino,
+        "--sem-cache",
     ]));
     assert_eq!(atual["documentos"][0]["numero"], doc);
     assert_eq!(atual["documentos"][0]["versao"], proxima);
     let publicada = fs::read_to_string(releitura.join(&editada_nome)).unwrap();
-    assert_eq!(publicada.split_once("<main id='corpoEditavel'>").unwrap().1.split_once("</main>").unwrap().0, corpo_b);
+    let (_, resto) = publicada.split_once("<main id='corpoEditavel'>").unwrap();
+    assert_eq!(resto.split_once("</main>").unwrap().0, corpo_b);
     assert_eq!(fs::read_to_string(pasta.0.join(&base_nome)).unwrap(), base);
     let trilha = registro.lock().unwrap();
     for acao in ["POST documento_gerar:", "POST editor_salvar:"] {
@@ -132,7 +161,10 @@ fn cli_cria_edita_lista_e_rele_versao_anterior_na_mesma_jornada() {
         |comando, registro| exercitar_jornada(comando, &pasta, registro),
     );
     assert_eq!(documentos.len(), 2, "original e exatamente uma criação");
-    assert_eq!(documentos.iter().filter(|d| d.numero_sei == doc).count(), 1);
+    assert_eq!(
+        documentos.iter().filter(|d| d.numero_sei == doc).count(),
+        1
+    );
     assert_eq!(documentos[0].descricao, "Anterior");
     assert_eq!(
         trilha.iter().filter(|p| p.starts_with("POST editor_salvar:")).count(),
