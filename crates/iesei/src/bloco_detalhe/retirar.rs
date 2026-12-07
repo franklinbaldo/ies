@@ -259,4 +259,63 @@ mod tests {
         }
         assert!(retirar_documento(&db, &origem, "a", "1", "0007").is_err());
     }
+
+    #[test]
+    fn retirada_recusa_documento_duplicado_e_posicao_esparsa() {
+        for sql in [
+            "UPDATE sim_bloco_item SET documento='007' WHERE cenario='a' AND numero='1' AND posicao=1",
+            "UPDATE sim_bloco_item SET posicao=9 WHERE cenario='a' AND numero='1' AND posicao=2",
+        ] {
+            let (db, origem) = banco();
+            db.execute_batch(sql).unwrap();
+            let detalhe = || ler(&db, &origem, "a", Tipo::Assinatura, "1").unwrap();
+            let posicoes = || {
+                db.query_row(
+                    "SELECT group_concat(posicao, ',') FROM (
+                       SELECT posicao FROM sim_bloco_item
+                       WHERE cenario='a' AND numero='1' ORDER BY posicao
+                     )",
+                    [],
+                    |r| r.get::<_, String>(0),
+                )
+                .unwrap()
+            };
+            let antes = detalhe();
+            let posicoes_antes = posicoes();
+            assert!(retirar_documento(&db, &origem, "a", "1", "007").is_err());
+            assert_eq!(detalhe(), antes);
+            assert_eq!(posicoes(), posicoes_antes);
+        }
+    }
+
+    #[test]
+    fn retirada_e_anotacao_compartilham_rollback_do_chamador() {
+        let (db, origem) = banco();
+        let detalhe = || ler(&db, &origem, "a", Tipo::Assinatura, "1").unwrap().unwrap();
+        let antes = detalhe();
+        for confirmar in [false, true] {
+            let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate).unwrap();
+            retirar_documento_na_transacao(&tx, &origem, "a", "1", "007").unwrap();
+            assert!(
+                crate::bloco_detalhe::anotar_documento_na_transacao(
+                    &tx, &origem, "a", "1", "7", "novo",
+                )
+                .unwrap()
+            );
+            assert_eq!(detalhe().total, 2);
+            assert_eq!(detalhe().itens[0].anotacoes, "novo");
+            if confirmar {
+                tx.commit().unwrap();
+            } else {
+                tx.rollback().unwrap();
+                assert_eq!(detalhe(), antes);
+            }
+        }
+        let mut esperado = antes;
+        esperado.itens.remove(0);
+        esperado.itens[0].anotacoes = "novo".into();
+        esperado.total = 2;
+        esperado.faixa = Some((1, 2));
+        assert_eq!(detalhe(), esperado);
+    }
 }
