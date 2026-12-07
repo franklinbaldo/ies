@@ -108,10 +108,25 @@ fn replay_catalogo_n_get_sem_tabela_pen3() {
     let entrada = ler_cassette("cassettes/pen3/marcador-listar-estados-pen3--bec8c23594cc.md");
     let respostas = gravacao::respostas(&entrada);
     let html = catalogo_get(&respostas[5]);
-    assert!(matches!(
-        ler_para_listagem(&html, Estado::Inativo),
-        Err(ErroCatalogo::TabelaAusenteOuAmbigua)
-    ));
+    let dom = arvore(&html);
+    assert!(dom.elementos("table").all(|e| {
+        e.atributo("summary") != Some("Tabela de Marcadores Inativos.")
+    }));
+    // A forma GET pode omitir o aviso que o POST publica. Não inferir zero
+    // de uma área sem tabela; confrontar a presença do texto no original.
+    if dom.elementos("label").any(|e| {
+        e.tem_classe("infraLabelTabelaNenhumRegistro")
+            && e.texto().trim() == "Nenhum registro encontrado."
+    }) {
+        let lista = ler_para_listagem(&html, Estado::Inativo).expect("aviso original");
+        assert_eq!(lista.total_declarado, 0);
+        assert!(lista.itens.is_empty());
+    } else {
+        assert!(matches!(
+            ler_para_listagem(&html, Estado::Inativo),
+            Err(ErroCatalogo::TabelaAusenteOuAmbigua)
+        ));
+    }
 }
 
 #[test]
