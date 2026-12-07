@@ -140,7 +140,8 @@ pub(crate) fn responder(
             "acompanhamento_listar"
             | "grupo_acompanhamento_listar"
             | "grupo_acompanhamento_cadastrar"
-            | "grupo_acompanhamento_alterar",
+            | "grupo_acompanhamento_alterar"
+            | "grupo_acompanhamento_excluir",
         ) if eh_controlador_sei(alvo) => {
             crate::grupos_acompanhamento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }

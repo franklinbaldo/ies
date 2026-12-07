@@ -568,3 +568,6 @@ fn criacao_de_grupo_com_releitura_indisponivel_nao_repete_post() {
 
 #[path = "aies_acompanhamento_cli/alterar_grupo.rs"]
 mod alterar_grupo;
+
+#[path = "aies_acompanhamento_cli/excluir_grupo.rs"]
+mod excluir_grupo;

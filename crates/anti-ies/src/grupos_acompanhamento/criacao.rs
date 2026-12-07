@@ -8,11 +8,11 @@ use rusqlite::Connection;
 const CADASTRAR: &str = "grupo_acompanhamento_cadastrar";
 const ALTERAR: &str = "grupo_acompanhamento_alterar";
 const ID: &str = "id_grupo_acompanhamento";
-const LISTAR: &str = "grupo_acompanhamento_listar";
-const SISTEMA: &str = "100000100";
-const UNIDADE: &str = "110000001";
+pub(super) const LISTAR: &str = "grupo_acompanhamento_listar";
+pub(super) const SISTEMA: &str = "100000100";
+pub(super) const UNIDADE: &str = "110000001";
 
-fn contexto() -> String {
+pub(super) fn contexto() -> String {
     format!("infra_sistema={SISTEMA}&infra_unidade_atual={UNIDADE}&infra_hash={HASH}")
 }
 

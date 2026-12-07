@@ -5,15 +5,26 @@ operation: grupo_acompanhamento.excluir
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # grupo_acompanhamento.excluir
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+O replay cobre PEN1, Goiás, UFRJ e UnB. A CLI deriva o POST individual
+do formulário publicado para o ID da linha, confere o 302 e relê o
+catálogo. Nas gravações, apenas o grupo criado no próprio ciclo sai.
+O gravador registra o método, a URL e a resposta, sem o corpo do POST.
+
+A bancada usa o SQLite existente. Recusa atomicamente um grupo
+referenciado por acompanhamentos. A prova original cobre catálogo
+remanescente e grupo criado no ciclo. Ensaio ao vivo em treinamento:
+`NOT_RUN`.
+
+[Contrato da CLI](../cli/grupo-acompanhamento-excluir.md)
+
+Os estados abaixo vêm da matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

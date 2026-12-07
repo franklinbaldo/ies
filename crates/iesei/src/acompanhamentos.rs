@@ -394,3 +394,29 @@ pub fn renomear_grupo(
     tx.commit()?;
     Ok(true)
 }
+
+/// Exclui um grupo sem referências na unidade, preservando o catálogo relível.
+///
+/// # Errors
+/// Propaga falhas do SQLite.
+pub fn excluir_grupo(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+    id: &str,
+) -> Result<bool, ErroAcompanhamentos> {
+    let removidos = banco.execute(
+        "DELETE FROM processo_acompanhamento_grupo AS g
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4
+         AND (SELECT COUNT(*) FROM processo_acompanhamento_grupo
+              WHERE origem=?1 AND cenario=?2 AND unidade=?3) > 1
+         AND NOT EXISTS (
+             SELECT 1 FROM processo_acompanhamento_linha AS a
+             WHERE a.origem=g.origem AND a.cenario=g.cenario AND a.unidade=g.unidade
+               AND a.grupo=g.nome
+         )",
+        params![origem.url_base(), cenario, unidade, id],
+    )?;
+    Ok(removidos == 1)
+}
