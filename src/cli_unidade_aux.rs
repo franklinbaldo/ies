@@ -4,6 +4,9 @@
 use crate::nivel_de_detalhe::AlvoDasColunas;
 use crate::{Cli, ListaDaUnidade, UnidadeAcao};
 
+#[path = "unidade_prazos_cli.rs"]
+mod prazos;
+
 /// `ies unidade recebidos|gerados`: uma lista por categoria.
 pub(crate) fn listar(
     cli: &Cli,
@@ -64,6 +67,7 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
         UnidadeAcao::Pesquisar { termo } => {
             crate::unidade_pesquisar_cli::pesquisar(cli.json, unidade, termo)
         }
+        UnidadeAcao::ListarPrazos => prazos::executar(unidade, cli.json),
         UnidadeAcao::ListarGruposBloco => crate::grupos_bloco_cli::executar(unidade, cli.json),
         UnidadeAcao::Atual => crate::unidade_atual_cli::mostrar_unidade_atual(unidade, cli.json),
         UnidadeAcao::ListarLixeira => crate::unidade_lixeira::executar(cli),

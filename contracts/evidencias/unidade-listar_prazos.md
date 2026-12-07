@@ -5,14 +5,17 @@ operation: unidade.listar_prazos
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # unidade.listar_prazos
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+Origem: matriz de demonstrações do Todos. O IES implementa a leitura
+da página publicada em [`unidade listar-prazos`](../cli/unidade-listar-prazos.md).
+O replay usa dois GETs de Goiás e da UnB, com 37 e 10 registros. As posições
+no HTTP gravado são 0 e 146 em Goiás, e 0 e 9 na UnB.
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com

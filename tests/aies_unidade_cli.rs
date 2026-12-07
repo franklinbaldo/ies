@@ -328,8 +328,10 @@ fn aies_02_cli_real_unidade_na_detalhada_pagina_posterior() {
 #[path = "aies_unidade_cli/colunas.rs"]
 mod colunas;
 
-#[test]
-fn cli_real_le_grupos_de_blocos_da_unidade_em_tres_gets() {
+fn executar_listagem_web<const N: usize>(
+    subcomando: &str,
+    preparar: impl FnOnce(&str) -> [(&'static str, String); N],
+) -> Output {
     let pasta = Pasta::com_modo(0o700);
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -341,17 +343,8 @@ fn cli_real_le_grupos_de_blocos_da_unidade_em_tres_gets() {
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let porta = proxy.local_addr().unwrap().port();
+    let telas = preparar(&hash);
     let tunel = thread::spawn(move || {
-        let link = |acao| format!("controlador.php?acao={acao}&infra_hash={hash}");
-        let botao = format!(
-            "<button id='btnGrupoBlocoListar' onclick=\"location.href='{}'\">Listar Grupos</button>",
-            link("grupo_bloco_listar")
-        );
-        let telas = [
-            ("procedimento_controlar", format!("<a id='lnkInfraUnidade'>TESTE</a><input id='hdnTipoVisualizacao' value='R'><table id='tblProcessosRecebidos'><caption>0 registros:</caption></table><table id='tblProcessosGerados'><caption>0 registros:</caption></table><a href='{}'>Blocos</a>", link("bloco_assinatura_listar"))),
-            ("bloco_assinatura_listar", format!("{botao}{botao}")),
-            ("grupo_bloco_listar", "<form id='frmGrupoBlocoLista'><table><caption>Lista de Grupos de Blocos (1 registro):</caption><tr><td><input type='checkbox' value='007'></td><td data-label='Nome'>Grupo A</td></tr></table></form>".into()),
-        ];
         let tls = TlsAcceptor::new(identidade).unwrap();
         for (acao, html) in telas {
             let mut tcp = aceitar(&proxy);
@@ -368,7 +361,7 @@ fn cli_real_le_grupos_de_blocos_da_unidade_em_tres_gets() {
         }
     });
     let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
-        .args(["--json", "unidade", "listar-grupos-bloco"])
+        .args(["--json", "unidade", subcomando])
         .env("IES_URL_CONTROLE_FILE", url)
         .env("IES_COOKIE_FILE", cookie)
         .env("IES_ORIGEM_FILE", origem)
@@ -390,12 +383,61 @@ fn cli_real_le_grupos_de_blocos_da_unidade_em_tres_gets() {
         "{}",
         String::from_utf8_lossy(&saida.stderr)
     );
+    saida
+}
+
+fn controle_com_link(acao: &str, hash: &str) -> String {
+    format!(
+        "<a id='lnkInfraUnidade'>TESTE</a><input id='hdnTipoVisualizacao' value='R'>\
+         <table id='tblProcessosRecebidos'><caption>0 registros:</caption></table>\
+         <table id='tblProcessosGerados'><caption>0 registros:</caption></table>\
+         <a href='controlador.php?acao={acao}&infra_hash={hash}'>Lista</a>"
+    )
+}
+
+#[test]
+fn cli_real_le_grupos_de_blocos_da_unidade_em_tres_gets() {
+    let saida = executar_listagem_web("listar-grupos-bloco", |hash| {
+        let botao = format!(
+            "<button id='btnGrupoBlocoListar' onclick=\"location.href='controlador.php?acao=grupo_bloco_listar&infra_hash={hash}'\">Listar Grupos</button>"
+        );
+        [
+            ("procedimento_controlar", controle_com_link("bloco_assinatura_listar", hash)),
+            ("bloco_assinatura_listar", format!("{botao}{botao}")),
+            ("grupo_bloco_listar", "<form id='frmGrupoBlocoLista'><table><caption>Lista de Grupos de Blocos (1 registro):</caption><tr><td><input type='checkbox' value='007'></td><td data-label='Nome'>Grupo A</td></tr></table></form>".into()),
+        ]
+    });
     assert_eq!(
         json(&saida),
         serde_json::json!({
             "unidade": "TESTE",
             "total_declarado": 1,
             "itens": [{"id": "007", "nome": "Grupo A"}]
+        })
+    );
+}
+
+#[test]
+fn cli_real_le_prazos_da_unidade_em_dois_gets() {
+    let saida = executar_listagem_web("listar-prazos", |hash| {
+        [
+        ("procedimento_controlar", controle_com_link("controle_prazo_listar", hash)),
+        ("controle_prazo_listar",
+         "<form id='frmControlePrazoLista'><table><caption>Lista de Controles de Prazos (1 registro):</caption>\
+          <tr><th></th><th>Processo</th><th>Usuário</th><th>Data Programada</th><th>Prazo Restante</th><th>Data Conclusão</th><th>Ações</th></tr>\
+          <tr><td><input type='checkbox' value='007'></td><td>00012.000018/2026-11</td><td>Aluno Teste</td>\
+          <td>10/12/2026</td><td>-2</td><td></td><td></td></tr></table></form>".into())
+    ]
+    });
+    assert_eq!(
+        json(&saida),
+        serde_json::json!({
+            "unidade": "TESTE",
+            "total_declarado": 1,
+            "itens": [{
+                "id": "007", "processo": "00012.000018/2026-11", "usuario": "Aluno Teste",
+                "data_programada": "10/12/2026", "prazo_restante": -2
+            }]
         })
     );
 }

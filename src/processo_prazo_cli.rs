@@ -24,6 +24,7 @@ use serde_json::json;
 #[cfg(test)]
 mod acervo;
 mod exclusao;
+pub(crate) use exclusao::link_da_lista;
 
 /// Recusas e efeito incerto do controle de prazo; nenhuma mensagem paralela.
 #[derive(Debug, thiserror::Error)]
