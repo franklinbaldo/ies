@@ -4,6 +4,7 @@ use iesei::{banco_cassettes, instalacao::Instalacao};
 use rusqlite::{Connection, params};
 use std::fmt::Write as _;
 
+const EXCLUIR: &str = "texto_padrao_interno_excluir";
 const LISTAR: &str = "texto_padrao_interno_listar";
 const ALTERAR: &str = "texto_padrao_interno_alterar";
 const CADASTRAR: &str = "texto_padrao_interno_cadastrar";
@@ -82,6 +83,7 @@ pub(crate) fn acrescentar_menu(
 
 fn lista(unidade: &str, itens: &[Registro]) -> Resposta {
     let listar = escapar(&url(LISTAR, ""));
+    let excluir = url(EXCLUIR, &format!("acao_origem={LISTAR}&"));
     let novo = escapar(&url(
         CADASTRAR,
         &format!("acao_origem={LISTAR}&acao_retorno={LISTAR}&"),
@@ -89,9 +91,17 @@ fn lista(unidade: &str, itens: &[Registro]) -> Resposta {
     let n = itens.len();
     let palavra = if n == 1 { "registro" } else { "registros" };
     let mut corpo = format!(
-        r#"<html><body><a id='lnkInfraUnidade'>{}</a>
+        r#"<html><head><script>
+        function acaoExcluir(id,desc){{
+          if(confirm(desc)){{
+            document.getElementById('hdnInfraItemId').value=id;
+            document.getElementById('frmTextoPadraoInternoLista').action='{excluir}';
+            document.getElementById('frmTextoPadraoInternoLista').submit();
+          }}
+        }}
+        </script></head><body><a id='lnkInfraUnidade'>{}</a>
         <button id='btnNovo' type='button' onclick="location.href='{novo}'">Novo</button>
-        <form id='frmTextoPadraoInternoLista' action='{listar}'>
+        <form id='frmTextoPadraoInternoLista' method='post' action='{listar}'>
         <table><caption>Lista de Textos Padrão da Unidade ({n} {palavra}):</caption>
         <tr><th></th><th>ID</th><th>Nome</th><th>Descrição</th><th>Ações</th></tr>"#,
         escapar(unidade)
@@ -116,14 +126,28 @@ fn lista(unidade: &str, itens: &[Registro]) -> Resposta {
         } else {
             String::new()
         };
+        let remover = if conteudo.is_some()
+            && !id.is_empty()
+            && id.bytes().all(|b| b.is_ascii_digit())
+        {
+            format!(
+                r##"<a href="#ID-{id}" onclick="acaoExcluir('{id}','Texto padrão');">Excluir</a>"##
+            )
+        } else {
+            String::new()
+        };
         write!(corpo,
-            "<tr><td><input type='checkbox' value='{}'></td><td>{}</td><td>{}</td><td>{}</td>            <td><a href='{consulta}'>Consultar</a>{editar}</td></tr>",
+            "<tr><td><input type='checkbox' value='{}'></td><td>{}</td><td>{}</td><td>{}</td>            <td><a href='{consulta}'>Consultar</a>{editar}{remover}</td></tr>",
             escapar(id), escapar(id), escapar(nome), escapar(descricao),
         ).expect("String");
     }
     write!(
         corpo,
-        "</table><input type='hidden' id='hdnInfraNroItens' value='{n}'></form></body></html>"
+        "</table><input type='hidden' id='hdnInfraTipoPagina' name='hdnInfraTipoPagina' value='1'>
+        <input type='hidden' id='hdnInfraNroItens' name='hdnInfraNroItens' value='{n}'>
+        <input type='hidden' id='hdnInfraItemId' name='hdnInfraItemId' value=''>
+        <input type='hidden' id='hdnInfraItensSelecionados' name='hdnInfraItensSelecionados' value=''>
+        </form></body></html>"
     )
     .expect("String");
     html(corpo)
@@ -234,6 +258,32 @@ fn gravar(banco: &Connection, e: &Escopo<'_>, corpo: &str, acao: &str) -> Respos
     Resposta::redirecionar(localizacao)
 }
 
+fn excluir(banco: &Connection, e: &Escopo<'_>, corpo: &str) -> Resposta {
+    let campo = |nome| {
+        let mut achados = corpo
+            .split('&')
+            .filter_map(|p| p.split_once('='))
+            .filter(|(chave, _)| *chave == nome);
+        let (_, valor) = achados.next()?;
+        achados.next().is_none().then_some(valor)
+    };
+    let Some(id) = campo("hdnInfraItemId")
+        .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+    else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    if campo("hdnInfraItensSelecionados") != Some("") || campo("hdnInfraTipoPagina") != Some("1") {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    match banco.execute(
+        "DELETE FROM sim_texto_padrao WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_texto=?4 AND conteudo_html IS NOT NULL",
+        params![e.origem, e.cenario, e.unidade, id],
+    ) {
+        Ok(1) => Resposta::redirecionar(url(LISTAR, &format!("acao_origem={EXCLUIR}&"))),
+        _ => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
+
 pub(crate) fn responder(
     metodo: &str,
     alvo: &str,
@@ -258,12 +308,13 @@ pub(crate) fn responder(
     let Ok(itens) = registros(banco, &e) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
-    if !itens.iter().any(|r| r.conteudo.is_some()) {
+    if !itens.is_empty() && !itens.iter().any(|r| r.conteudo.is_some()) {
         return Resposta::nova(Estado::DadosInsuficientes);
     }
     match (metodo, parametro_unico(alvo, "acao")) {
         ("GET", Some(LISTAR)) => lista(e.unidade, &itens),
         ("GET", Some(CADASTRAR)) => formulario(e.unidade, CADASTRAR, None),
+        ("POST", Some(EXCLUIR)) => excluir(banco, &e, corpo),
         ("POST", Some(acao @ (CADASTRAR | ALTERAR))) => gravar(banco, &e, corpo, acao),
         ("GET", Some(acao @ (CONSULTAR | ALTERAR))) => itens
             .iter()

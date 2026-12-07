@@ -151,6 +151,7 @@ pub(crate) fn responder(
             "texto_padrao_interno_listar"
             | "texto_padrao_interno_alterar"
             | "texto_padrao_interno_cadastrar"
+            | "texto_padrao_interno_excluir"
             | "texto_padrao_interno_consultar",
         ) if eh_controlador_sei(alvo) => {
             crate::texto_padrao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
