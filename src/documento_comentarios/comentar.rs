@@ -64,18 +64,22 @@ fn id_do_aceite<'a>(
         .and_then(|local| local.split_once('#'))
         .context(INCERTO)?;
     let consulta = consulta_do_controlador(localizacao, url_post).context(INCERTO)?;
-    conferir_url(
+    crate::arvore_processo::conferir_endereco_relativo(
         instalacao,
         &format!("controlador.php?{consulta}"),
         AcaoDoSei::ComentarioListar,
         processo,
-        relacao,
     )
     .context(INCERTO)?;
     let consulta = ConsultaDoControlador::ler(consulta).context(INCERTO)?;
+    let mut relacoes = consulta.valores(RELACAO);
+    let relacao_confere = relacoes.next() == Some(relacao)
+        && relacoes.next().is_none_or(|valor| valor == relacao)
+        && relacoes.next().is_none();
     let id = consulta.unico("id_comentario").context(INCERTO)?;
     ensure!(
-        consulta.sem_chaves_repetidas()
+        consulta.sem_chaves_repetidas_exceto(Some(RELACAO))
+            && relacao_confere
             && consulta.acao_de_origem() == Ok(CADASTRAR.como_na_url())
             && consulta.unico("resultado") == Ok("1")
             && !id.is_empty()

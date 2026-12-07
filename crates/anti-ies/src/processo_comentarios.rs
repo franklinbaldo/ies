@@ -182,7 +182,7 @@ fn gravar(
             let retorno = if let Some(relacao) = relacao {
                 let lista = endereco("comentario_listar", id, Some(&relacao));
                 format!(
-                    "{lista}&acao_origem=comentario_cadastrar&resultado=1&id_comentario={id_aceito}#ID-{id_aceito}"
+                    "{lista}&acao_origem=comentario_cadastrar&resultado=1&id_comentario={id_aceito}&{RELACAO}={relacao}#ID-{id_aceito}"
                 )
             } else {
                 format!(
