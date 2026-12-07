@@ -21,6 +21,15 @@ enum Acao {
         /// ID publicado ou nome completo do grupo
         grupo: String,
     },
+    /// Lê a prévia ou exclui um grupo de contatos individual na bancada
+    Excluir {
+        /// ID publicado na unidade, preservando zeros à esquerda
+        #[arg(value_parser = super::exclusao::id_lexical)]
+        id: String,
+        /// Confirma exclusivamente na bancada e relê o catálogo
+        #[arg(long)]
+        confirmar: bool,
+    },
 }
 
 #[derive(Serialize)]
@@ -148,7 +157,10 @@ pub(super) fn obter_com(
 }
 
 pub(crate) fn obter(cli: &crate::Cli, args: &GrupoContato) -> anyhow::Result<()> {
-    let Acao::Obter { grupo } = &args.acao;
+    let grupo = match &args.acao {
+        Acao::Obter { grupo } => grupo,
+        Acao::Excluir { id, confirmar } => return super::exclusao::executar(cli, id, *confirmar),
+    };
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
