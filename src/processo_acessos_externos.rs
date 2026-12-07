@@ -13,6 +13,8 @@ use anyhow::{Context, ensure};
 use serde::Serialize;
 
 pub(crate) mod cancelamento;
+#[cfg(test)]
+mod liberar_acervo;
 
 const ACAO: AcaoDoSei = AcaoDoSei::AcessoExternoGerenciar;
 const TITULO: &str = "Lista de Disponibilizações de Acesso Externo";
