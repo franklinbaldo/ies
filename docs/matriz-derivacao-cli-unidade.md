@@ -144,3 +144,12 @@ sem tabela nem aviso explícito retornam erro. O Controle de Goiás da
 gravação não oferece o menu. O ensaio em treinamento segue `NOT_RUN`.
 [PR #1089](https://github.com/franklinbaldo/ies/pull/1089) ·
 [Replay](https://github.com/franklinbaldo/ies/actions/runs/47832296628)
+
+## Grupos de e-mail da unidade
+
+`ies unidade listar-grupos-email` segue a oferta do Controle e
+lê a página em dois GETs. O replay da lista confirmou um grupo no
+PEN1, dois na UFRJ e zero explícito em Goiás. O ensaio da CLI em
+treinamento segue `NOT_RUN`.
+[PR #1090](https://github.com/franklinbaldo/ies/pull/1090) ·
+[Replay do PEN1, UFRJ e Goiás](https://github.com/franklinbaldo/ies/actions/runs/47832334797)
