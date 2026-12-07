@@ -16,6 +16,7 @@ fn retorno_integral_concluir_reabrir_e_redistribuir_cli() {
     };
     for _ in 0..2 {
         db = executar(db, &i, CENARIO, "GERADORA", "disponibilizar", 10);
+        db = recusar_acrescimo(db, &i);
         for receptor in ["a", "b"] {
             assert_eq!(lista(&db, &i, receptor).linhas[0].estado, "Recebido");
             assert_eq!(detalhe(&db, &i, receptor), membros);
@@ -37,6 +38,7 @@ fn retorno_integral_concluir_reabrir_e_redistribuir_cli() {
         assert_eq!(flags(&db), 1);
         db = executar(db, &i, "b", "B", "devolver", 7);
         assert_eq!(lista(&db, &i, CENARIO).linhas[0].estado, "Retornado");
+        db = recusar_acrescimo(db, &i);
         let (novo, saida, _) = executar_cli(db, &i, CENARIO, &concluir, 6);
         db = novo;
         assert!(
@@ -81,4 +83,38 @@ fn retorno_integral_concluir_reabrir_e_redistribuir_cli() {
             assert_eq!(detalhe(&db, &i, receptor), None);
         }
     }
+}
+
+fn recusar_acrescimo(mut db: Connection, i: &Instalacao) -> Connection {
+    let cadastro = iesei::bloco_destino_sintetico::ler(&db, i, CENARIO, ALVO).unwrap();
+    let membros = detalhe(&db, i, CENARIO);
+    let listas = [CENARIO, "a", "b"].map(|c| lista(&db, i, c));
+    for confirmar in [false, true] {
+        let mut args = vec![
+            "--json",
+            "--unidade",
+            "GERADORA",
+            "bloco",
+            "alterar",
+            ALVO,
+            "--para",
+            "C",
+        ];
+        if confirmar {
+            args.push("--confirmar");
+        }
+        let (novo, saida, pedidos) = executar_cli(db, i, CENARIO, &args, 2);
+        db = novo;
+        assert_eq!(saida.status.code(), Some(1));
+        assert!(saida.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&saida.stderr).contains("EstadoNaoGerado"));
+        assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
+        assert_eq!(
+            iesei::bloco_destino_sintetico::ler(&db, i, CENARIO, ALVO).unwrap(),
+            cadastro
+        );
+        assert_eq!(detalhe(&db, i, CENARIO), membros);
+        assert_eq!([CENARIO, "a", "b"].map(|c| lista(&db, i, c)), listas);
+    }
+    db
 }
