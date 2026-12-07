@@ -10,6 +10,7 @@ use native_tls::TlsAcceptor;
 use rusqlite::Connection;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
+use std::os::unix::fs::DirBuilderExt as _;
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -303,6 +304,13 @@ fn executar_em_bancada_com_jornada<T: Send + 'static>(
     ) -> Option<Output>,
 ) -> (Output, Option<Output>, Trilhas, T, T) {
     let pasta = Pasta::nova();
+    // Só esta bancada usa o índice; não alterar a semântica das demais.
+    let pasta_indice = pasta.0.join("indice");
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&pasta_indice)
+        .unwrap();
+    let indice = pasta_indice.join("ies.sqlite3");
     let instalacao = Instalacao::interpretar(origem_bancada.url).unwrap();
     let (cert, identidade) = identidade(&pasta.0, instalacao.host());
     let origem = pasta.privado("origem", origem_bancada.url);
@@ -369,14 +377,14 @@ fn executar_em_bancada_com_jornada<T: Send + 'static>(
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE")
             .env_remove("IES_SEM_INDICE")
-            .env("IES_INDICE_FILE", pasta.0.join("ies.sqlite3"))
+            .env("IES_INDICE_FILE", &indice)
             .output()
             .unwrap()
     };
     let saida = executar_cli(args);
     // O proxy registra cada pedido antes de devolver a resposta à CLI.
     let fim_primeira_cli = trilha.lock().unwrap().len();
-    let leitura = jornada(&executar_cli, &saida, &pasta.0.join("ies.sqlite3"), &trilha);
+    let leitura = jornada(&executar_cli, &saida, &indice, &trilha);
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     let (antes, depois) = simulador.join().unwrap();

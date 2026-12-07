@@ -1,7 +1,7 @@
 //! Identidade TLS efêmera, exclusivamente para o proxy local dos testes.
 use native_tls::Identity;
 use std::fs;
-use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,7 +26,7 @@ impl Pasta {
             .unwrap()
             .as_nanos();
         let caminho = caminho_unico(nanos);
-        fs::DirBuilder::new().mode(0o700).create(&caminho).unwrap();
+        fs::create_dir(&caminho).unwrap();
         Self(caminho)
     }
     pub(super) fn privado(&self, nome: &str, conteudo: &str) -> PathBuf {
@@ -95,13 +95,4 @@ pub(super) fn identidade(pasta: &Path, host: &str) -> (PathBuf, Identity) {
 #[test]
 fn pastas_distintas_com_mesmo_timestamp() {
     assert_ne!(caminho_unico(1), caminho_unico(1));
-}
-
-#[test]
-fn pasta_da_bancada_nasce_privada_para_o_indice() {
-    let pasta = Pasta::nova();
-    assert_eq!(
-        fs::metadata(&pasta.0).unwrap().permissions().mode() & 0o077,
-        0
-    );
 }
