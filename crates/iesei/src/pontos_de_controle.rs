@@ -1,6 +1,6 @@
 //! Observações da tela de pontos de controle no banco efêmero.
 use crate::instalacao::Instalacao;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Ponto {
@@ -56,10 +56,22 @@ pub fn guardar(
     unidade: &str,
     foto: &Observacao,
 ) -> rusqlite::Result<()> {
+    let tx = banco.transaction()?;
+    guardar_na_transacao(&tx, instalacao, cenario, id, unidade, foto)?;
+    tx.commit()
+}
+
+fn guardar_na_transacao(
+    tx: &Transaction<'_>,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id: &str,
+    unidade: &str,
+    foto: &Observacao,
+) -> rusqlite::Result<()> {
     if cenario.is_empty() || unidade.trim().is_empty() || !decimal(id) || !valida(foto) {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    let tx = banco.transaction()?;
     let origem = instalacao.url_base();
     let escopo = params![origem, cenario, id, unidade];
     if !tx.query_row("SELECT EXISTS(SELECT 1 FROM sim_processo WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3)", params![origem, cenario, id], |r| r.get::<_, bool>(0))? {
@@ -111,6 +123,48 @@ pub fn guardar(
             ],
         )?;
     }
+    Ok(())
+}
+
+/// Atualiza a seleção e acrescenta um registro ao histórico da bancada.
+///
+/// # Errors
+/// Recusa escopo ausente, seleção fora do catálogo e falhas SQLite.
+pub fn alterar(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id: &str,
+    unidade: &str,
+    selecionado: Option<&str>,
+) -> rusqlite::Result<()> {
+    let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
+    let mut foto =
+        ler(&tx, instalacao, cenario, id, unidade)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+    if foto.ponto_atual.as_deref() == selecionado {
+        return tx.commit();
+    }
+    let rotulo = match selecionado {
+        Some(id) => foto
+            .opcoes
+            .iter()
+            .find(|ponto| ponto.id == id)
+            .ok_or(rusqlite::Error::InvalidQuery)?
+            .rotulo
+            .clone(),
+        None => "[Ponto de Controle removido]".into(),
+    };
+    let data_hora = tx.query_row("SELECT strftime('%d/%m/%Y %H:%M','now')", [], |r| r.get(0))?;
+    foto.ponto_atual = selecionado.map(str::to_owned);
+    foto.historico.get_or_insert_with(Vec::new).insert(
+        0,
+        Registro {
+            data_hora,
+            usuario: "Operador da bancada".into(),
+            ponto_de_controle: rotulo,
+        },
+    );
+    guardar_na_transacao(&tx, instalacao, cenario, id, unidade, &foto)?;
     tx.commit()
 }
 

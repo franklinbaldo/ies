@@ -5,7 +5,7 @@ use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate};
 use crate::tela_html::HtmlServido;
 use std::path::{Path, PathBuf};
 
-fn carregar(card: &str) -> serde_json::Value {
+pub(super) fn carregar(card: &str) -> serde_json::Value {
     let cache = PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("IES_ACERVO_CACHE"));
     let card = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("cassettes")
@@ -17,7 +17,7 @@ fn carregar(card: &str) -> serde_json::Value {
         .json
 }
 
-fn html(resposta: &Resposta<'_>) -> HtmlServido {
+pub(super) fn html(resposta: &Resposta<'_>) -> HtmlServido {
     assert_eq!(resposta.metodo, "GET");
     assert_eq!(resposta.status, 200);
     let mime = gravacao::mime(resposta.interacao);

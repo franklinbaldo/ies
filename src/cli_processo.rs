@@ -95,6 +95,19 @@ pub(crate) enum ProcessoAcao {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
     },
+    /// Define ou retira o ponto de controle oferecido para o processo.
+    #[command(group(clap::ArgGroup::new("selecao_do_ponto_de_controle").required(true).args(["ponto", "retirar"])))]
+    PontoDeControle {
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+        numero: crate::processo::NumeroProcesso,
+        /// ID ou rótulo completo, como publicado no formulário.
+        #[arg(long)]
+        ponto: Option<String>,
+        #[arg(long)]
+        retirar: bool,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Prévia de comentário; confirmação só após prova da escrita.
     Comentar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]

@@ -330,6 +330,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| processo_comentarios_cli::tentar_ler(cli))
         .or_else(|| processo_acessos_externos::tentar_ler(cli))
         .or_else(|| processo_pontos_de_controle::tentar_ler(cli))
+        .or_else(|| processo_pontos_de_controle::alterar::tentar_alterar(cli))
         .or_else(|| processo_comentar_cli::tentar_comentar(cli))
         .or_else(|| processo_anotar_cli::tentar_anotar(cli))
         .or_else(|| processo_andamento_registrar_cli::tentar_registrar(cli))

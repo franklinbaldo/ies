@@ -1,9 +1,9 @@
-//! Projeção da tela de leitura de pontos de controle da UFRJ.
+//! Projeção e alteração sintética dos pontos de controle publicados na UFRJ.
 use crate::processo_envio::{campo_unico, pares, unidade_da_sessao};
 use crate::protocolo_sintetico::INFRA_HASH;
 use crate::{Estado, Resposta, escapar};
 use iesei::instalacao::Instalacao;
-use iesei::pontos_de_controle::{Observacao, ler};
+use iesei::pontos_de_controle::{Observacao, alterar, ler};
 use iesei::processos::{self, ProcessoSimulado};
 use iesei::validacao_acesso::{self, Validacao};
 use rusqlite::Connection;
@@ -57,6 +57,7 @@ fn pagina(id: &str, foto: Observacao) -> Resposta {
     let mut saida = format!(
         "<html><body><div id='divInfraBarraLocalizacao'>Gerenciar Ponto de Controle</div>\
          <form id='frmGerenciarSituacao' method='post' action='{action}'>\
+         <input type='submit' id='sbmGerenciarSituacao' name='sbmGerenciarSituacao' value='Salvar'>\
          <label for='selSituacao'>Ponto de Controle:</label><select id='selSituacao' name='selSituacao'>\
          <option value='null'{vazio}>&nbsp;</option>"
     );
@@ -105,16 +106,21 @@ fn pagina(id: &str, foto: Observacao) -> Resposta {
     Resposta::html(saida)
 }
 
-fn id_da_consulta(alvo: &str) -> Option<&str> {
+fn id_da_consulta(alvo: &str, post: bool) -> Option<&str> {
     let (_, consulta) = alvo.split_once('?')?;
     let campos = pares(consulta)?;
     let campo = |nome| campo_unico(&campos, nome);
     let id = campo("id_procedimento")
         .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))?;
-    (campos.len() == 8
+    let origem_confere = if post {
+        campos.len() == 7 && campo("acao_origem") == Some(ACAO)
+    } else {
+        campos.len() == 8
+            && campo("acao_origem") == Some("procedimento_visualizar")
+            && campo("acao_retorno") == Some("arvore_visualizar")
+    };
+    (origem_confere
         && campo("acao") == Some(ACAO)
-        && campo("acao_origem") == Some("procedimento_visualizar")
-        && campo("acao_retorno") == Some("arvore_visualizar")
         && campo("arvore") == Some("1")
         && campo("infra_sistema") == Some(SISTEMA)
         && campo("infra_unidade_atual") == Some(UNIDADE)
@@ -130,10 +136,11 @@ pub(crate) fn responder(
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
-    if metodo != "GET" {
+    if !matches!(metodo, "GET" | "POST") {
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
-    let Some(id) = id_da_consulta(alvo).filter(|_| corpo.is_empty()) else {
+    let post = metodo == "POST";
+    let Some(id) = id_da_consulta(alvo, post).filter(|_| post || corpo.is_empty()) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     let resposta = || {
@@ -148,12 +155,31 @@ pub(crate) fn responder(
         {
             return Err(Estado::AcessoNegado);
         }
-        ler(banco, instalacao, cenario, id, &unidade)
+        let foto = ler(banco, instalacao, cenario, id, &unidade)
             .map_err(|_| Estado::DadosInsuficientes)?
-            .ok_or(Estado::NaoEncontrado)
+            .ok_or(Estado::NaoEncontrado)?;
+        if !post {
+            return Ok(pagina(id, foto));
+        }
+        let campos = pares(corpo).ok_or(Estado::RequisicaoInvalida)?;
+        let selecao = campo_unico(&campos, "selSituacao").ok_or(Estado::RequisicaoInvalida)?;
+        let selecionado = (selecao != "null").then_some(selecao);
+        if campos.len() != 3
+            || campo_unico(&campos, "hdnIdProtocolo") != Some(id)
+            || campo_unico(&campos, "sbmGerenciarSituacao") != Some("Salvar")
+            || selecionado.is_some_and(|pedido| !foto.opcoes.iter().any(|opcao| opcao.id == pedido))
+        {
+            return Err(Estado::RequisicaoInvalida);
+        }
+        alterar(banco, instalacao, cenario, id, &unidade, selecionado)
+            .map_err(|_| Estado::DadosInsuficientes)?;
+        Ok(Resposta::redirecionar(format!(
+            "controlador.php?acao=arvore_visualizar&acao_origem={ACAO}&atualizar_arvore=1&{}",
+            contexto(id)
+        )))
     };
     match resposta() {
-        Ok(foto) => pagina(id, foto),
+        Ok(pagina) => pagina,
         Err(estado) => Resposta::nova(estado),
     }
 }
