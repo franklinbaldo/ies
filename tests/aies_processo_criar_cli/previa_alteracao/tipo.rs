@@ -204,7 +204,15 @@ fn confirmar_textos_restritos_preserva_cadastro() {
         ("--observacao", "Linha A\nLinha B", false),
     ] {
         let (saida, _, pedidos, mut antes, depois) = executar_em_bancada(
-            &["--json", "processo", "alterar", NUP, flag, pedida, "--confirmar"],
+            &[
+                "--json",
+                "processo",
+                "alterar",
+                NUP,
+                flag,
+                pedida,
+                "--confirmar",
+            ],
             false,
             false,
             banco_restrito_com_listas,

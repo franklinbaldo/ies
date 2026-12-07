@@ -485,8 +485,8 @@ fn prever<V: EnvioDoProcesso>(
     let anterior = campo.anterior(&antes, pedida);
     let necessaria = campo.necessaria(&anterior, pedida);
     let mut reconciliado_por_leitura = false;
-    let publico = antes.nivel_de_acesso == super::NivelDeAcesso::Publico
-        && antes.id_hipotese_legal.is_none();
+    let publico =
+        antes.nivel_de_acesso == super::NivelDeAcesso::Publico && antes.id_hipotese_legal.is_none();
     let texto_restrito = matches!(campo, Campo::Especificacao | Campo::Observacao)
         && antes.nivel_de_acesso == super::NivelDeAcesso::Restrito
         && antes.id_hipotese_legal.is_some()
