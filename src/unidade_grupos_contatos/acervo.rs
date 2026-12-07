@@ -1,5 +1,5 @@
 //! Replay exclusivo das leituras comprovadas pelo menu do Controle.
-use super::{ACAO, ErroLista, web};
+use super::{ACAO, ErroLista, exclusao, web};
 use crate::cassette::acervo::gravacao;
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate};
 use crate::tela_html::HtmlServido;
@@ -64,6 +64,113 @@ const CASOS: [Caso; 7] = [
         sem_tabela: 4,
     },
 ];
+
+#[test]
+#[ignore = "requer os seis ZIPs de ciclo no cache verificado"]
+fn replay_grupo_contato_excluir_original() {
+    let cache = PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("cache verificado"));
+    for (pasta, card, total) in [
+        ("unb", "grupo-contato-ciclo-unb--8b63c99ba09a", 7),
+        ("pen1", "grupo-contato-ciclo-pen1--bedf3697cd6e", 2),
+        ("pen2", "grupo-contato-ciclo-pen2--41a81f6551bb", 1),
+        ("pen3", "grupo-contato-ciclo-pen3--ef478028ecd9", 1),
+        ("pen4", "grupo-contato-ciclo-pen4--c678fbf5b6dc", 1),
+        ("ufrj", "grupo-contato-ciclo-ufrj--26ab74662672", 1),
+    ] {
+        let original = cassette(&cache, pasta, card);
+        let instalacao = gravacao::instalacao(&original).expect("instalação gravada");
+        let respostas = gravacao::respostas(&original);
+        let controle = respostas
+            .iter()
+            .find(|r| get_da_operacao(r, "procedimento_controlar"))
+            .expect("Controle");
+        let (unidade, contexto, menu) =
+            web::menu(&instalacao, url(controle), &html(controle), None)
+                .expect("menu com contexto publicado");
+        let passo = |n: usize| &respostas[n - 1];
+        let antes = passo(26);
+        let post = passo(27);
+        let apos_302 = passo(28);
+        let releitura = passo(29);
+        assert_eq!(
+            (post.operacao, post.metodo, post.status),
+            ("grupo_contato_excluir", "POST", 302)
+        );
+        assert!(
+            url(antes) == menu && url(releitura) == menu,
+            "mesmo menu na leitura independente"
+        );
+        let pagina = html(antes);
+        let lista = super::ler(&instalacao, &pagina, &unidade, &contexto).expect("lista inicial");
+        assert_eq!(lista.grupos.len(), total);
+        let ler = |passo: &gravacao::Resposta<'_>| {
+            assert!(get_da_operacao(passo, ACAO.como_na_url()));
+            exclusao::ler_catalogo(
+                &instalacao,
+                url(passo),
+                &html(passo),
+                &unidade,
+                &contexto,
+                total == 1,
+            )
+            .expect("catálogo completo ou forma vazia após o último grupo")
+        };
+        let lida = ler(releitura);
+        let excluido = lista
+            .grupos
+            .iter()
+            .find(|g| !lida.iter().any(|d| d.id == g.id))
+            .expect("ausência observada na leitura independente");
+        assert_eq!(
+            gravacao::parametro(apos_302.interacao, "acao_origem"),
+            ["grupo_contato_excluir"]
+        );
+        exclusao::conferir_exclusao(&lista.grupos, &ler(apos_302), &excluido.id)
+            .expect("ausência após o 302");
+        exclusao::conferir_exclusao(&lista.grupos, &lida, &excluido.id)
+            .expect("ausência relida e demais grupos preservados");
+        if total == 1 {
+            assert!(
+                super::ler(&instalacao, &html(releitura), &unidade, &contexto).is_err(),
+                "a listagem geral mantém o contrato de vazio sem contador"
+            );
+        }
+        let mime = gravacao::mime(antes.interacao);
+        assert_eq!(mime, "text/html; charset=iso-8859-1");
+        let tela = crate::formulario_web::TelaServida {
+            url: url(antes),
+            html: &pagina,
+            codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
+                .expect("charset gravado"),
+        };
+        let s = exclusao::preparar(&instalacao, &tela, &unidade, &lista.grupos, &excluido.id)
+            .expect("submissão individual derivada");
+        assert!(s.url() == url(post), "URL exata da ação publicada");
+        let corpo = std::str::from_utf8(s.corpo()).expect("corpo codificado");
+        let ids = lista
+            .grupos
+            .iter()
+            .map(|g| g.id.as_str())
+            .collect::<Vec<_>>()
+            .join("%2C");
+        let prefixo = format!(
+            "hdnInfraTipoPagina=1&hdnInfraNroItens={total}&hdnInfraItemId={}&hdnInfraItens={ids}&hdnInfraItensHash=",
+            excluido.id,
+        );
+        let (hash, fim) = corpo
+            .strip_prefix(&prefixo)
+            .and_then(|s| s.split_once('&'))
+            .expect("identidade individual, IDs publicados e hash");
+        assert_eq!(hash.len(), 64);
+        assert_eq!(fim, "hdnInfraItensSelecionados=&hdnInfraSelecoes=Infra");
+        let retorno = crate::formulario_web::Redirecionamento302::sintetico(
+            gravacao::localizacao(post.interacao),
+            url(post),
+        );
+        exclusao::conferir_aceite(&instalacao, &retorno).expect("retorno original");
+        assert!(post.interacao["request"].get("body_base64").is_none());
+    }
+}
 
 fn url<'a>(resposta: &gravacao::Resposta<'a>) -> &'a str {
     resposta.interacao["response"]["url"]
