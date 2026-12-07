@@ -33,6 +33,13 @@ pub(crate) struct Processo {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
+    /// Prévia da exclusão irreversível quando oferecida pela barra do processo.
+    Excluir {
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+        numero: crate::processo::NumeroProcesso,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Duplica o processo com um documento selecionado pelo número SEI.
     Duplicar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]

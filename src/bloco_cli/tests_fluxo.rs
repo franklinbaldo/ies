@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::io::Cursor;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const HASH: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -15,13 +16,15 @@ struct Arquivos {
 }
 impl Arquivos {
     fn criar() -> Self {
+        static SEQUENCIA: AtomicU64 = AtomicU64::new(0);
         let pasta = std::env::temp_dir().join(format!(
-            "ies-bloco-teste-{}-{}",
+            "ies-bloco-teste-{}-{}-{}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
-                .as_nanos()
+                .as_nanos(),
+            SEQUENCIA.fetch_add(1, Ordering::Relaxed),
         ));
         std::fs::create_dir(&pasta).unwrap();
         let arquivos = [

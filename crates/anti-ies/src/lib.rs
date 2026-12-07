@@ -8,6 +8,7 @@ mod blocos;
 mod controle_detalhado;
 mod controle_por_marcador;
 mod controle_resumido;
+mod desempenho;
 mod documento_alterar;
 pub mod documento_arvore;
 pub mod documento_cancelar;
