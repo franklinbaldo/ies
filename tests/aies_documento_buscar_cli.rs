@@ -35,6 +35,7 @@ enum EstadoDeBusca {
     PeriodoProcessual,
     PaginasProcessuais,
     CoorteProcessualContraditoria(bool),
+    TotaisProcessuaisContraditorios,
     TextoProcessual(&'static str, &'static str, &'static str),
     TextoDocumental(&'static str, &'static str),
     NumeroDocumental(&'static str, &'static str, &'static str),
