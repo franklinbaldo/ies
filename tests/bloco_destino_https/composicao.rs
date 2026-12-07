@@ -46,12 +46,27 @@ fn criar_e_acrescentar_primeiro_destino_sem_semear_id() {
             let (bytes, metodo, _) = bancada::pedido(&mut canal);
             let texto = std::str::from_utf8(&bytes).unwrap();
             let (cab, corpo) = texto.split_once("\r\n\r\n").unwrap();
-            let alvo = cab.lines().next().unwrap().split_whitespace().nth(1).unwrap();
+            let alvo = cab
+                .lines()
+                .next()
+                .unwrap()
+                .split_whitespace()
+                .nth(1)
+                .unwrap();
             if metodo == "POST" && alvo.contains("acao=bloco_assinatura_alterar&") {
                 let campos: Vec<_> = form_urlencoded::parse(corpo.as_bytes()).collect();
-                assert!(campos.iter().any(|(k, v)| k == "selGrupoBloco" && v == "null"));
+                assert!(
+                    campos
+                        .iter()
+                        .any(|(k, v)| k == "selGrupoBloco" && v == "null")
+                );
                 alteracoes.push(
-                    campos.iter().find(|(k, _)| k == "hdnIdBloco").unwrap().1.to_string(),
+                    campos
+                        .iter()
+                        .find(|(k, _)| k == "hdnIdBloco")
+                        .unwrap()
+                        .1
+                        .to_string(),
                 );
             }
             let resposta = encaminhar(&db, &instalacao, bytes);
@@ -81,19 +96,39 @@ fn criar_e_acrescentar_primeiro_destino_sem_semear_id() {
             .unwrap()
     };
     let criado = executar(&[
-        "--json", "bloco", "criar", "--descricao", "Novo bloco", "--confirmar",
+        "--json",
+        "bloco",
+        "criar",
+        "--descricao",
+        "Novo bloco",
+        "--confirmar",
     ]);
     let valor: Value = serde_json::from_slice(&criado.stdout).unwrap_or(Value::Null);
     let novo = valor["bloco"]["numero"].as_str().unwrap_or("0");
     let alterado = executar(&[
-        "--json", "--unidade", "ORIGEM", "bloco", "alterar", novo, "--para",
-        "DESTINO", "--confirmar",
+        "--json",
+        "--unidade",
+        "ORIGEM",
+        "bloco",
+        "alterar",
+        novo,
+        "--para",
+        "DESTINO",
+        "--confirmar",
     ]);
     parar.store(true, Ordering::SeqCst);
     let (db, instalacao, antes, depois, alteracoes) = servidor.join().unwrap();
-    assert!(criado.status.success(), "{}", String::from_utf8_lossy(&criado.stderr));
+    assert!(
+        criado.status.success(),
+        "{}",
+        String::from_utf8_lossy(&criado.stderr)
+    );
     assert_eq!(novo, "10000");
-    assert!(alterado.status.success(), "{}", String::from_utf8_lossy(&alterado.stderr));
+    assert!(
+        alterado.status.success(),
+        "{}",
+        String::from_utf8_lossy(&alterado.stderr)
+    );
     let recibo: Value = serde_json::from_slice(&alterado.stdout).unwrap();
     assert_eq!(recibo["bloco"], novo);
     assert_eq!(recibo["atuais"], json!([]));

@@ -197,10 +197,13 @@ fn criar_cadastro_sem_inventar_geradora_e_reverter_falhas() {
     for cenario in ["sem", "com"] {
         guardar(&mut banco, &origem, cenario, &vazio).unwrap();
     }
-    banco.execute(
-        "INSERT INTO controle_resumido(origem,cenario,unidade,recebidos_total,gerados_total)
-         VALUES(?1,'com','GERADORA',0,0)", [origem.url_base()]
-    ).unwrap();
+    banco
+        .execute(
+            "INSERT INTO controle_resumido(origem,cenario,unidade,recebidos_total,gerados_total)
+         VALUES(?1,'com','GERADORA',0,0)",
+            [origem.url_base()],
+        )
+        .unwrap();
     for cenario in ["sem", "com"] {
         let id = acrescentar_assinatura(&banco, &origem, cenario, "Novo").unwrap();
         assert_eq!(id, "1");
@@ -213,17 +216,32 @@ fn criar_cadastro_sem_inventar_geradora_e_reverter_falhas() {
             "SELECT unidade FROM sim_bloco_geradora_sintetica WHERE origem=?1 AND cenario=?2 AND tipo='assinatura' AND numero=?3",
             params![origem.url_base(), cenario, id], |r| r.get(0)
         ).optional().unwrap();
-        assert_eq!(geradora.as_deref(), (cenario == "com").then_some("GERADORA"));
+        assert_eq!(
+            geradora.as_deref(),
+            (cenario == "com").then_some("GERADORA")
+        );
     }
     let anterior = ler(&banco, &origem, "com", Tipo::Assinatura).unwrap();
-    for tabela in ["sim_bloco_cadastro_sintetico", "sim_bloco_geradora_sintetica"] {
-        banco.execute_batch(&format!(
-            "CREATE TRIGGER falhar_novo BEFORE INSERT ON {tabela}
+    for tabela in [
+        "sim_bloco_cadastro_sintetico",
+        "sim_bloco_geradora_sintetica",
+    ] {
+        banco
+            .execute_batch(&format!(
+                "CREATE TRIGGER falhar_novo BEFORE INSERT ON {tabela}
              BEGIN SELECT RAISE(ABORT,'teste'); END;"
-        )).unwrap();
+            ))
+            .unwrap();
         assert!(acrescentar_assinatura(&banco, &origem, "com", "Outro").is_err());
-        assert_eq!(ler(&banco, &origem, "com", Tipo::Assinatura).unwrap(), anterior);
-        assert!(crate::bloco_detalhe::ler(&banco, &origem, "com", Tipo::Assinatura, "2").unwrap().is_none());
+        assert_eq!(
+            ler(&banco, &origem, "com", Tipo::Assinatura).unwrap(),
+            anterior
+        );
+        assert!(
+            crate::bloco_detalhe::ler(&banco, &origem, "com", Tipo::Assinatura, "2")
+                .unwrap()
+                .is_none()
+        );
         let novos: i64 = banco.query_row(
             "SELECT count(*) FROM sim_bloco_cadastro_sintetico WHERE origem=?1 AND cenario='com' AND numero='2'",
             [origem.url_base()], |r| r.get(0)
