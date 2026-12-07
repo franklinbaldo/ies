@@ -1,6 +1,7 @@
 //! Estado SQLite descartável para o BDD de documento entre processos.
 //! Hipóteses sintéticas não são observações das cassettes.
 use super::*;
+use iesei::observacao::FaixaObservada;
 
 fn semear_documento_sem_src(banco: &Connection, origem: &Instalacao) {
     // Hipotese minima no SQLite: identidade publicada, mas sem link de conteudo.
@@ -285,8 +286,12 @@ pub(super) fn estado(com_segundo: bool, modo: EstadoExtra) -> (Connection, Insta
         &ControleResumido {
             instalacao: origem.clone(),
             unidade: UnidadeExibida::nova("TESTE").unwrap(),
-            recebidos: TabelaObservada::<Linha>::nova(Some(recebidos.len()), None, recebidos)
-                .unwrap(),
+            recebidos: TabelaObservada::<Linha>::nova(
+                Some(recebidos.len()),
+                FaixaObservada::nova(1, recebidos.len()),
+                recebidos,
+            )
+            .unwrap(),
             gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
         },
     )
