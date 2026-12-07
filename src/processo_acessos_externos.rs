@@ -12,6 +12,8 @@ use crate::{Cli, Domain, Processo, ProcessoAcao};
 use anyhow::{Context, ensure};
 use serde::Serialize;
 
+pub(crate) mod cancelamento;
+
 const ACAO: AcaoDoSei = AcaoDoSei::AcessoExternoGerenciar;
 const TITULO: &str = "Lista de Disponibilizações de Acesso Externo";
 
@@ -103,6 +105,21 @@ fn destinatario(celula: Elemento<'_>) -> (String, String) {
     (nome, email)
 }
 
+fn id_da_linha(selecao: Elemento<'_>) -> anyhow::Result<&str> {
+    let mut ids = selecao
+        .elementos("input")
+        .filter(|no| no.atributo("type") == Some("checkbox"));
+    let id = ids
+        .next()
+        .and_then(|no| no.atributo("value"))
+        .context("AcessoExternoSemIdentidade")?;
+    ensure!(
+        !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) && ids.next().is_none(),
+        "IdentidadeDeAcessoExternoInvalida"
+    );
+    Ok(id)
+}
+
 fn linha(linha: Elemento<'_>) -> anyhow::Result<AcessoExterno> {
     let celulas: Vec<_> = linha.elementos("td").collect();
     let [
@@ -118,17 +135,7 @@ fn linha(linha: Elemento<'_>) -> anyhow::Result<AcessoExterno> {
     else {
         anyhow::bail!("LinhaDeAcessoExternoInvalida");
     };
-    let mut ids = selecao
-        .elementos("input")
-        .filter(|no| no.atributo("type") == Some("checkbox"));
-    let id = ids
-        .next()
-        .and_then(|no| no.atributo("value"))
-        .context("AcessoExternoSemIdentidade")?;
-    ensure!(
-        !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) && ids.next().is_none(),
-        "IdentidadeDeAcessoExternoInvalida"
-    );
+    let id = id_da_linha(*selecao)?;
     let (destinatario, email) = destinatario(*contato);
     let acoes = acoes
         .elementos("img")
