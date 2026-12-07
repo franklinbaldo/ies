@@ -1,0 +1,38 @@
+---
+type: Guide
+title: Evidências da expansão de capacidades
+description: Replays e testes documentados após a linha de base da matriz
+---
+
+# Evidências da expansão de capacidades
+
+Parte da [matriz de capacidades](matriz-derivacao-cli.md).
+
+- [Publicações de documento](matriz-derivacao-cli-documento.md#publicações-de-um-documento)
+- [Busca de assunto](../contracts/cli/assunto-buscar.md)
+- [Busca de contato](../contracts/cli/contato-buscar.md)
+- [Grupos de blocos](matriz-derivacao-cli-unidade.md#grupos-de-blocos-da-unidade)
+- [Lixeira](matriz-derivacao-cli-unidade.md#lixeira-da-unidade)
+- [Sobrestados](matriz-derivacao-cli-unidade.md#processos-sobrestados-da-unidade)
+- [Prazos](matriz-derivacao-cli-unidade.md#controles-de-prazo-da-unidade)
+- [Assinaturas externas](matriz-derivacao-cli-documento.md#histórico-de-assinaturas-externas)
+- [Textos padrão](matriz-derivacao-cli-unidade.md#textos-padrão-da-unidade)
+- [Comentários de documento](matriz-derivacao-cli-documento.md#comentários-de-um-documento)
+- [Grupos de contatos](matriz-derivacao-cli-unidade.md#grupos-de-contatos-da-unidade)
+- [Grupos de e-mail](matriz-derivacao-cli-unidade.md#grupos-de-e-mail-da-unidade)
+- [Detalhe do grupo de e-mail](matriz-derivacao-cli-unidade.md#consultar-grupo-de-e-mail)
+- [Movimentação de documentos](matriz-derivacao-cli-documento.md#movimentação-entre-processos)
+- [Consulta de texto padrão](matriz-derivacao-cli-unidade.md#consultar-texto-padrão-da-unidade)
+- [Consulta de grupo de contatos](matriz-derivacao-cli-unidade.md#consultar-grupo-de-contatos)
+- [Pesquisas salvas](matriz-derivacao-cli-usuario.md#pesquisas-salvas-do-usuário)
+- [Anotação de documento em bloco](matriz-derivacao-cli-bloco.md#anotar-documento-no-bloco)
+- [Criação de texto padrão](matriz-derivacao-cli-unidade.md#criar-texto-padrão-da-unidade)
+- [Unidades permitidas](matriz-derivacao-cli-usuario.md#unidades-permitidas-ao-usuário)
+- [Grupos de acompanhamento](matriz-derivacao-cli-unidade.md#grupos-de-acompanhamento-especial)
+- [Histórico de acessos](matriz-derivacao-cli-usuario.md#histórico-de-acessos-do-usuário)
+- [Alteração de texto padrão](matriz-derivacao-cli-unidade.md#alterar-texto-padrão-da-unidade)
+- [Consulta de destinos](matriz-derivacao-cli-unidade.md#consultar-destinos-na-lupa)
+- [Pontos de controle](matriz-derivacao-cli-processo-controle.md#pontos-de-controle-do-processo)
+- [Exclusão de texto padrão](matriz-derivacao-cli-unidade.md#excluir-texto-padrão-da-unidade)
+- [Acompanhamentos especiais](matriz-derivacao-cli-unidade.md#listar-acompanhamentos-especiais)
+- [Acessos externos do processo](matriz-derivacao-cli-processo-controle.md#acessos-externos-do-processo)

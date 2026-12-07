@@ -19,3 +19,14 @@ sem escrita e recusou uma oferta de outra unidade. Ensaio da
 CLI em treinamento `NOT_RUN`.
 [PR #1119](https://github.com/franklinbaldo/ies/pull/1119) ·
 [Replay e teste de ausência por instalação](https://github.com/franklinbaldo/ies/actions/runs/47851307515)
+
+## Acessos externos do processo
+
+`ies processo acessos-externos NUP` segue a oferta publicada na
+barra do processo. O replay de Goiás confirmou zero acessos,
+um acesso vigente e o mesmo ID depois do cancelamento. A
+bancada confirmou duas modalidades de lista e a recusa quando
+a oferta pertence a outra unidade. Ensaio da CLI em treinamento
+`NOT_RUN`.
+[PR #1129](https://github.com/franklinbaldo/ies/pull/1129) ·
+[Replay de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47855408055)
