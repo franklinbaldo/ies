@@ -186,6 +186,7 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao, caso: Ca
         assunto,
         de: caso.de,
         ate: caso.ate,
+        restringe_orgao: false,
     };
     if caso.total == 0 {
         pesquisa_avancada::guardar_pagina(

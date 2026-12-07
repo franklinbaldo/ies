@@ -115,6 +115,7 @@ pub(super) fn renderizar(
         pagina.total_declarado,
         tamanho,
         &linhas,
+        true,
     )
 }
 
@@ -125,6 +126,7 @@ pub(super) fn renderizar_lista(
     total: u64,
     tamanho: u64,
     linhas: &str,
+    faixa_escrita: bool,
 ) -> Result<String, Estado> {
     let mut links = String::new();
     for indice in 0..10u64 {
@@ -140,14 +142,21 @@ pub(super) fn renderizar_lista(
             .map_err(|_| Estado::DadosInsuficientes)?;
         }
     }
+    let barra = if faixa_escrita {
+        format!(
+            "Exibindo {} - {} de {}",
+            milhar(inicio),
+            milhar(fim),
+            milhar(total)
+        )
+    } else {
+        format!("{} resultados", milhar(total))
+    };
     Ok(format!(
         "<div class='pesquisaBarra'><div class='pesquisaBarraE'></div>\
-         <div class='pesquisaBarraD'>Exibindo {} - {} de {}</div></div>\
+         <div class='pesquisaBarraD'>{barra}</div></div>\
          <table class='pesquisaResultado'>{linhas}</table>\
          <div class='pesquisaPaginas'><div class='pesquisaPaginaSelecionada'>{}</div>{links}</div>",
-        milhar(inicio),
-        milhar(fim),
-        milhar(total),
         pagina
     ))
 }

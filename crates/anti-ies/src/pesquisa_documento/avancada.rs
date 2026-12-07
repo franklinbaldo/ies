@@ -95,6 +95,37 @@ pub(super) fn publicar(
     Ok(html)
 }
 
+/// A pesquisa de documentos compartilha o controle e pode oferecer geração.
+pub(super) fn publicar_restricao(html: String, restringe: bool, geracao: Option<bool>) -> String {
+    let marcado = if restringe { " checked" } else { "" };
+    let inclusao = if geracao == Some(true) {
+        ""
+    } else {
+        " selected"
+    };
+    let geracao = match geracao {
+        Some(true) => r#"<option value="G" selected>Geração</option>"#,
+        Some(false) => r#"<option value="G">Geração</option>"#,
+        None => "",
+    };
+    html.replacen(
+        r#"<input type="hidden" id="hdnIdUnidade""#,
+        &format!(
+            r#"<input type="checkbox" id="chkSinRestringirOrgao" name="chkSinRestringirOrgao" value="S"{marcado}/>
+               <input type="hidden" id="hdnIdUnidade""#
+        ),
+        1,
+    )
+    .replacen(
+        r#"<div id="conteudo">"#,
+        &format!(
+            r#"<select name="selData" id="selData"><option value="I"{inclusao}>Inclusão</option>
+               {geracao}</select><div id="conteudo">"#
+        ),
+        1,
+    )
+}
+
 pub(crate) fn eh_autocomplete(alvo: &str) -> bool {
     match parametro_unico(alvo, "acao_ajax") {
         Some(acao) if acao == UNIDADE.acao => true,
@@ -175,6 +206,7 @@ fn neutralizado(nome: &str, valor: &str) -> bool {
         "hdnIdUnidade" | "txtUnidade" | "hdnIdAssunto" | "txtAssunto" | "txtDataInicio"
         | "txtDataFim" | "hdnInicio" => true,
         "rdoPesquisarEm" => valor == "P",
+        "chkSinRestringirOrgao" => valor == "S",
         "hdnInfraTipoPagina" => valor == "1",
         "sbmPesquisar" => valor == "Pesquisar",
         "selData" => matches!(valor, "" | "I"),
@@ -231,7 +263,10 @@ pub(super) fn responder(corpo: &str, banco: &Connection, escopo: Escopo<'_>) -> 
                 .iter()
                 .any(|selecao| nome == selecao.id || nome == selecao.texto)
     });
-    if !tem_selecao {
+    let tem_restricao = pares_do_formulario(corpo).any(|par| par == ("rdoPesquisarEm", "P"))
+        && pares_do_formulario(corpo)
+            .any(|(nome, valor)| nome == "chkSinRestringirOrgao" && !valor.is_empty());
+    if !tem_selecao && !tem_restricao {
         return None;
     }
     let campos = match ler_campos(corpo) {
@@ -276,7 +311,18 @@ fn pesquisar(
         assunto: valor(campos, ASSUNTO.id),
         de: valor(campos, "txtDataInicio"),
         ate: valor(campos, "txtDataFim"),
+        restringe_orgao: valor(campos, "chkSinRestringirOrgao") == "S",
     };
+    if filtros.restringe_orgao
+        && (filtros.de.is_empty()
+            || filtros.ate.is_empty()
+            || !filtros.unidade_geradora.is_empty()
+            || !filtros.assunto.is_empty()
+            || !campos.contains_key("hdnInfraTipoPagina")
+            || (deslocamento == 0) != campos.contains_key("sbmPesquisar"))
+    {
+        return Err(Estado::DadosInsuficientes);
+    }
     let consultar = |inicio| {
         observada::consultar_pagina(banco, escopo, filtros, inicio)
             .ok()
@@ -288,6 +334,9 @@ fn pesquisar(
         "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>".to_owned()
     } else {
         let primeira = consultar(0)?;
+        // A última página observada com a restrição traz apenas o total.
+        let faixa_escrita =
+            !filtros.restringe_orgao || deslocamento == 0 || pagina.fim < pagina.total;
         processos::renderizar(
             banco,
             escopo.instalacao,
@@ -295,6 +344,7 @@ fn pesquisar(
             &pagina,
             &primeira,
             deslocamento,
+            faixa_escrita,
         )?
     };
     let periodo = pesquisa_processo::Criterios {
@@ -317,6 +367,11 @@ fn pesquisar(
         &tipos,
         ("", ""),
     );
+    let html = if filtros.restringe_orgao {
+        publicar_restricao(html, true, None)
+    } else {
+        html
+    };
     publicar(
         orgaos::renderizar(html, &catalogo, &ids),
         banco,

@@ -1,5 +1,5 @@
 //! Documentos gerados em Goiás, por órgão e data de geração.
-use super::avancada::{Campos, ler_campos, pares_do_formulario, valor};
+use super::avancada::{Campos, ler_campos, pares_do_formulario, publicar_restricao, valor};
 use super::{formulario_de_pesquisa, orgaos, paginas};
 use crate::{Estado, Resposta, escapar};
 use iesei::pesquisa_avancada::Escopo;
@@ -7,53 +7,14 @@ use iesei::pesquisa_avancada_documental::{self as observada, Criterios};
 use iesei::pesquisa_processo;
 use rusqlite::Connection;
 
-pub(super) fn publicar(
-    html: String,
-    banco: &Connection,
-    escopo: Escopo<'_>,
-) -> rusqlite::Result<String> {
-    if observada::oferece(banco, escopo)? {
-        Ok(controles(html, None))
-    } else {
-        Ok(html)
-    }
-}
-
-fn controles(html: String, filtros: Option<Criterios<'_>>) -> String {
-    let (restricao, inclusao, geracao) = match filtros {
-        Some(Criterios {
-            restringe: true, ..
-        }) => (" checked", "", " selected"),
-        Some(Criterios {
-            restringe: false, ..
-        }) => ("", "", " selected"),
-        None => ("", " selected", ""),
-    };
-    let mut html = html
-        .replacen(
-            r#"<input type="hidden" id="hdnIdUnidade""#,
-            &format!(
-                r#"<input type="checkbox" id="chkSinRestringirOrgao" name="chkSinRestringirOrgao" value="S"{restricao}/>
-                   <input type="hidden" id="hdnIdUnidade""#
-            ),
-            1,
-        )
-        .replacen(
-            r#"<div id="conteudo">"#,
-            &format!(
-                r#"<select name="selData" id="selData"><option value="I"{inclusao}>Inclusão</option>
-                   <option value="G"{geracao}>Geração</option></select><div id="conteudo">"#
-            ),
+fn controles(html: String, filtros: Criterios<'_>) -> String {
+    let mut html = publicar_restricao(html, filtros.restringe, Some(true));
+    for (nome, data) in [("txtDataInicio", filtros.de), ("txtDataFim", filtros.ate)] {
+        html = html.replacen(
+            &format!(r#"name="{nome}" id="{nome}" value="""#),
+            &format!(r#"name="{nome}" id="{nome}" value="{}""#, escapar(data)),
             1,
         );
-    if let Some(filtros) = filtros {
-        for (nome, data) in [("txtDataInicio", filtros.de), ("txtDataFim", filtros.ate)] {
-            html = html.replacen(
-                &format!(r#"name="{nome}" id="{nome}" value="""#),
-                &format!(r#"name="{nome}" id="{nome}" value="{}""#, escapar(data)),
-                1,
-            );
-        }
     }
     html
 }
@@ -211,6 +172,6 @@ fn pesquisar(
     );
     Ok(controles(
         orgaos::renderizar(html, &catalogo, &ids),
-        Some(filtros),
+        filtros,
     ))
 }

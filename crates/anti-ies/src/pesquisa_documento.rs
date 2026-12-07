@@ -390,7 +390,18 @@ pub fn responder_pesquisa(
                 &padrao,
             );
             avancada::publicar(html, banco, escopo, None)
-                .and_then(|html| avancada_documental::publicar(html, banco, escopo))
+                .and_then(|html| {
+                    let documental = iesei::pesquisa_avancada_documental::oferece(banco, escopo)?;
+                    if documental || iesei::pesquisa_avancada::oferece_restricao(banco, escopo)? {
+                        Ok(avancada::publicar_restricao(
+                            html,
+                            false,
+                            documental.then_some(false),
+                        ))
+                    } else {
+                        Ok(html)
+                    }
+                })
                 .map_or_else(
                     |_| Resposta::nova(Estado::DadosInsuficientes),
                     Resposta::html,

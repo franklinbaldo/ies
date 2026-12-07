@@ -1,6 +1,7 @@
 //! POSTs originais e listas observadas para os órgãos geradores em Goiás.
 use super::*;
 use iesei::documentos_simulados::{Processo, registrar_processo};
+use iesei::pesquisa_avancada;
 use iesei::pesquisa_processo::{
     Criterios, CriteriosComOrgaos, Orgao, Pagina, registrar_orgaos, registrar_pagina_com_orgaos,
     registrar_sem_resultado_com_orgaos,
@@ -8,12 +9,16 @@ use iesei::pesquisa_processo::{
 
 #[path = "orgaos_processuais/goias.rs"]
 mod goias;
+#[path = "orgaos_processuais/goias_restrito.rs"]
+mod goias_restrito;
 
 #[derive(Clone, Copy)]
 pub(super) enum Caso {
     Cge,
     Abc,
     Conjunto,
+    CgeRestrito,
+    AbcRestrito,
 }
 
 struct Gravacao {
@@ -25,18 +30,30 @@ struct Gravacao {
 }
 
 impl Caso {
+    fn restringe(self) -> bool {
+        matches!(self, Self::CgeRestrito | Self::AbcRestrito)
+    }
+
     fn gravacao(self) -> Gravacao {
         match self {
-            Self::Cge => Gravacao {
+            Self::Cge | Self::CgeRestrito => Gravacao {
                 orgaos: &[goias::CGE_ID],
-                post: &[goias::POST_CGE_P1, goias::POST_CGE_P2],
+                post: if self.restringe() {
+                    &[goias_restrito::POST_CGE_P1, goias_restrito::POST_CGE_P2]
+                } else {
+                    &[goias::POST_CGE_P1, goias::POST_CGE_P2]
+                },
                 total: goias::TOTAL_CGE,
                 faixas: &goias::FAIXAS_CGE,
                 processos: &goias::PROCESSOS_CGE,
             },
-            Self::Abc => Gravacao {
+            Self::Abc | Self::AbcRestrito => Gravacao {
                 orgaos: &[goias::ABC_ID],
-                post: &[goias::POST_ABC_P1],
+                post: if self.restringe() {
+                    &[goias_restrito::POST_ABC_P1]
+                } else {
+                    &[goias::POST_ABC_P1]
+                },
                 total: goias::TOTAL_ABC,
                 faixas: &[],
                 processos: &[],
@@ -51,6 +68,14 @@ impl Caso {
         }
     }
 }
+
+const CASOS_GRAVADOS: [Caso; 5] = [
+    Caso::Cge,
+    Caso::Abc,
+    Caso::Conjunto,
+    Caso::CgeRestrito,
+    Caso::AbcRestrito,
+];
 
 fn nup(id: u64) -> String {
     format!("00007.{id:06}/2026-00")
@@ -82,7 +107,7 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
         )
         .unwrap();
     }
-    for caso in [Caso::Cge, Caso::Abc, Caso::Conjunto] {
+    for caso in CASOS_GRAVADOS {
         let gravacao = caso.gravacao();
         let criterios = CriteriosComOrgaos {
             base: Criterios {
@@ -96,28 +121,58 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
             },
             orgaos: gravacao.orgaos,
         };
-        if gravacao.total == 0 {
-            registrar_sem_resultado_com_orgaos(banco, instalacao, CENARIO, &unidade, criterios)
-                .unwrap();
-        }
-        for (indice, (&(inicio, fim), ids)) in
-            gravacao.faixas.iter().zip(gravacao.processos).enumerate()
-        {
-            registrar_pagina_com_orgaos(
-                banco,
-                instalacao,
-                CENARIO,
-                &unidade,
-                criterios,
-                &Pagina {
+        let paginas = if gravacao.total == 0 {
+            vec![Pagina {
+                numero: 1,
+                inicio: 1,
+                fim: 0,
+                total: 0,
+                ids: vec![],
+            }]
+        } else {
+            gravacao
+                .faixas
+                .iter()
+                .zip(gravacao.processos)
+                .enumerate()
+                .map(|(indice, (&(inicio, fim), ids))| Pagina {
                     numero: u32::try_from(indice + 1).unwrap(),
                     inicio,
                     fim,
                     total: gravacao.total,
                     ids: ids.iter().map(ToString::to_string).collect(),
-                },
-            )
-            .unwrap();
+                })
+                .collect()
+        };
+        for pagina in paginas {
+            if caso.restringe() {
+                pesquisa_avancada::guardar_pagina(
+                    banco,
+                    pesquisa_avancada::Escopo {
+                        instalacao,
+                        cenario: CENARIO,
+                        unidade: &unidade,
+                    },
+                    pesquisa_avancada::Criterios {
+                        orgaos: gravacao.orgaos,
+                        unidade_geradora: "",
+                        assunto: "",
+                        de: goias::DE,
+                        ate: goias::ATE,
+                        restringe_orgao: true,
+                    },
+                    &pagina,
+                )
+                .unwrap();
+            } else if pagina.total == 0 {
+                registrar_sem_resultado_com_orgaos(banco, instalacao, CENARIO, &unidade, criterios)
+                    .unwrap();
+            } else {
+                registrar_pagina_com_orgaos(
+                    banco, instalacao, CENARIO, &unidade, criterios, &pagina,
+                )
+                .unwrap();
+            }
         }
     }
 }
@@ -134,6 +189,11 @@ pub(super) fn verificar_wire(caso: Caso, indice: u32, cabecalho: &str, corpo: &[
         avancada::filtro_efetivo(corpo),
         avancada::filtro_efetivo(esperado.as_bytes())
     );
+    if caso.restringe() {
+        assert!(
+            form_urlencoded::parse(corpo).any(|(nome, valor)| nome == "selData" && valor == "I")
+        );
+    }
 }
 
 fn conferir(caso: Caso, indice: usize) {
@@ -148,11 +208,14 @@ fn conferir(caso: Caso, indice: usize) {
         goias::ATE,
     ];
     for indicador in match caso {
-        Caso::Cge => &[goias::CGE][..],
-        Caso::Abc => &[goias::ABC_ID][..],
+        Caso::Cge | Caso::CgeRestrito => &[goias::CGE][..],
+        Caso::Abc | Caso::AbcRestrito => &[goias::ABC_ID][..],
         Caso::Conjunto => &[goias::CGE, goias::ABC_ID][..],
     } {
         args.extend(["--orgao-gerador", indicador]);
+    }
+    if caso.restringe() {
+        args.extend(["--restringir-orgao", "--tipo-data", "inclusao"]);
     }
     if indice == 1 {
         args.extend(["--pagina", "2"]);
@@ -167,6 +230,7 @@ fn conferir(caso: Caso, indice: usize) {
     let json: Value = serde_json::from_slice(&resposta.stdout).unwrap();
     let gravacao = caso.gravacao();
     assert_eq!(json["total_declarado"], gravacao.total);
+    assert_eq!(json["requisicoes"], if indice == 0 { 3 } else { 4 });
     if gravacao.total == 0 {
         assert_eq!(json["resultado"], "sem_resultado");
         assert!(json.get("faixa_observada").is_none());
@@ -193,6 +257,13 @@ fn goias_orgaos_preservam_resultados_e_paginacao_com_cli() {
 }
 
 #[test]
+fn goias_restricao_por_orgao_preserva_resultados_e_paginacao_com_cli() {
+    conferir(Caso::CgeRestrito, 0);
+    conferir(Caso::CgeRestrito, 1);
+    conferir(Caso::AbcRestrito, 0);
+}
+
+#[test]
 fn goias_aceita_post_saneado_e_recusa_combinacao_nao_gravada() {
     let mut banco = Connection::open_in_memory().unwrap();
     banco_cassettes::iniciar(&banco).unwrap();
@@ -212,12 +283,21 @@ fn goias_aceita_post_saneado_e_recusa_combinacao_nao_gravada() {
             CENARIO,
         )
     };
-    for caso in [Caso::Cge, Caso::Abc, Caso::Conjunto] {
+    for caso in CASOS_GRAVADOS {
         let gravacao = caso.gravacao();
         for (indice, &post) in gravacao.post.iter().enumerate() {
             assert!(post.contains(&format!("selData={}", goias::TIPO_DATA)));
             let resposta = buscar(post);
             assert_eq!(resposta.estado, anti_ies::Estado::Ok);
+            let caixa_marcada = r#"name="chkSinRestringirOrgao" value="S" checked"#;
+            assert_eq!(resposta.corpo.contains(caixa_marcada), caso.restringe());
+            if matches!(caso, Caso::CgeRestrito) && indice == 1 {
+                assert!(
+                    resposta
+                        .corpo
+                        .contains("class='pesquisaBarraD'>11 resultados")
+                );
+            }
             if gravacao.total == 0 {
                 assert!(resposta.corpo.contains("class='pesquisaSemResultado'"));
             } else {
@@ -243,4 +323,15 @@ fn goias_aceita_post_saneado_e_recusa_combinacao_nao_gravada() {
         buscar(&geracao).estado,
         anti_ies::Estado::DadosInsuficientes
     );
+    for corpo in [
+        goias::POST_CONJUNTO_P1.replace("&txtUnidade", "&chkSinRestringirOrgao=S&txtUnidade"),
+        goias_restrito::POST_CGE_P1.replace("selData=I", "selData=G"),
+        goias_restrito::POST_ABC_P1
+            .replace("&sbmPesquisar=Pesquisar", "")
+            .replace("hdnInicio=0", "hdnInicio=10"),
+    ] {
+        let resposta = buscar(&corpo);
+        assert_eq!(resposta.estado, anti_ies::Estado::DadosInsuficientes);
+        assert!(!resposta.corpo.contains("pesquisaSemResultado"));
+    }
 }

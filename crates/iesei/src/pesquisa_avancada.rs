@@ -1,4 +1,4 @@
-//! Observações da pesquisa por unidade geradora ou assunto em processos.
+//! Observações da pesquisa por unidade geradora, assunto ou restrição por órgão em processos.
 use crate::instalacao::Instalacao;
 use crate::observacao::UnidadeExibida;
 use crate::pesquisa_processo::{Pagina, chave_orgaos};
@@ -25,6 +25,7 @@ pub struct Criterios<'a> {
     pub assunto: &'a str,
     pub de: &'a str,
     pub ate: &'a str,
+    pub restringe_orgao: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -78,8 +79,8 @@ pub fn guardar_pagina(
     let chave = tx.query_row(
         "INSERT INTO pesquisa_avancada_pagina
            (origem, cenario, unidade, orgaos, unidade_geradora, assunto,
-            data_inicio, data_fim, pagina, inicio, fim, total)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) RETURNING chave",
+            data_inicio, data_fim, restringe_orgao, pagina, inicio, fim, total)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) RETURNING chave",
         params![
             escopo.instalacao.url_base(),
             escopo.cenario,
@@ -89,6 +90,7 @@ pub fn guardar_pagina(
             filtros.assunto,
             filtros.de,
             filtros.ate,
+            filtros.restringe_orgao,
             pagina.numero,
             inteiro_sql(pagina.inicio)?,
             inteiro_sql(pagina.fim)?,
@@ -129,7 +131,8 @@ pub fn consultar_pagina(
         .query_row(
             "SELECT chave, pagina, fim, total FROM pesquisa_avancada_pagina
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND orgaos=?4
-           AND unidade_geradora=?5 AND assunto=?6 AND data_inicio=?7 AND data_fim=?8 AND inicio=?9",
+           AND unidade_geradora=?5 AND assunto=?6 AND data_inicio=?7 AND data_fim=?8
+           AND restringe_orgao=?9 AND inicio=?10",
             params![
                 escopo.instalacao.url_base(),
                 escopo.cenario,
@@ -139,6 +142,7 @@ pub fn consultar_pagina(
                 filtros.assunto,
                 filtros.de,
                 filtros.ate,
+                filtros.restringe_orgao,
                 inteiro_sql(inicio)?,
             ],
             |r| {
@@ -261,6 +265,23 @@ pub fn oferece(banco: &Connection, escopo: Escopo<'_>, seletor: Seletor) -> rusq
             escopo.cenario,
             escopo.unidade.as_str(),
             seletor.chave()
+        ],
+        |r| r.get(0),
+    )
+}
+
+/// Indica se uma observação processual confirma a caixa no formulário do escopo.
+///
+/// # Errors
+/// Propaga falhas SQLite.
+pub fn oferece_restricao(banco: &Connection, escopo: Escopo<'_>) -> rusqlite::Result<bool> {
+    banco.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pesquisa_avancada_pagina
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND restringe_orgao=1)",
+        params![
+            escopo.instalacao.url_base(),
+            escopo.cenario,
+            escopo.unidade.as_str()
         ],
         |r| r.get(0),
     )

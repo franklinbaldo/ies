@@ -23,7 +23,16 @@ pub(super) fn pagina(
         return Ok(None);
     };
     let primeira = consultar(0)?.ok_or(Estado::DadosInsuficientes)?;
-    renderizar(banco, instalacao, cenario, &pagina, &primeira, deslocamento).map(Some)
+    renderizar(
+        banco,
+        instalacao,
+        cenario,
+        &pagina,
+        &primeira,
+        deslocamento,
+        true,
+    )
+    .map(Some)
 }
 
 pub(super) fn renderizar(
@@ -33,6 +42,7 @@ pub(super) fn renderizar(
     pagina: &Pagina,
     primeira: &Pagina,
     deslocamento: u64,
+    faixa_escrita: bool,
 ) -> Result<String, Estado> {
     let tamanho = primeira.fim;
     let fim_esperado = deslocamento.saturating_add(tamanho).min(primeira.total);
@@ -69,5 +79,6 @@ pub(super) fn renderizar(
         pagina.total,
         tamanho,
         &linhas,
+        faixa_escrita,
     )
 }
