@@ -483,3 +483,6 @@ mod editor_multissecao;
 
 #[path = "aies_documento_criar_cli/alterar_descricao.rs"]
 mod alterar_descricao;
+
+#[path = "aies_documento_criar_cli/exclusao.rs"]
+mod exclusao;
