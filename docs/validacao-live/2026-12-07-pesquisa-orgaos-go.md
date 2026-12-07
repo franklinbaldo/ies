@@ -26,13 +26,21 @@ processo da página seguinte.
 A CLI Windows de `ec0152ac` confirmou as oito consultas, incluindo
 as variantes isoladas com e sem a caixa Restringir por órgão.
 No intervalo observado, a caixa preservou os resultados das
-buscas isoladas. O teste com anti-IES usa as buscas sem a caixa
-marcada, com os conjuntos de órgãos, as faixas e as identidades
-ordenadas do oráculo. Os ensaios com IDs lexicais `01` e `1`
-e tipo de processo usam dados sintéticos.
+buscas isoladas. Nos três pares de POSTs de CGE e ABC, a caixa
+acrescenta exatamente o controle `chkSinRestringirOrgao=S`.
+
+O anti-IES guarda a restrição como critério da consulta. Na bancada,
+a CLI confere os POSTs saneados, a ordem dos processos e os resultados
+com a caixa marcada. Para CGE, a segunda página publica apenas
+`11 resultados` e a CLI deduz a faixa 11–11. Para ABC, a resposta
+publica zero explícito. A combinação CGE e ABC com a caixa marcada
+continua sem observação. Os ensaios com IDs lexicais `01` e `1` e
+tipo de processo usam dados sintéticos.
 [CLI Windows](https://github.com/franklinbaldo/ies/actions/runs/47752419571) ·
-[Oráculo dos POSTs](../../tests/aies_documento_buscar_cli/orgaos_processuais/goias.rs) ·
-[PR #1034](https://github.com/franklinbaldo/ies/pull/1034)
+[POSTs sem restrição](../../tests/aies_documento_buscar_cli/orgaos_processuais/goias.rs) ·
+[POSTs com restrição](../../tests/aies_documento_buscar_cli/orgaos_processuais/goias_restrito.rs) ·
+[PR #1034](https://github.com/franklinbaldo/ies/pull/1034) ·
+[PR #1048](https://github.com/franklinbaldo/ies/pull/1048)
 
 O pacote privado contém 18 respostas HTML completas e oito POSTs.
 SHA-256 do ZIP
