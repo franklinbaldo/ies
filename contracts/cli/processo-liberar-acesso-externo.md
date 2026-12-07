@@ -1,0 +1,29 @@
+---
+type: CommandContract
+title: Liberar acesso externo integral a um processo
+operation: processo.liberar_acesso_externo
+command: ies processo liberar-acesso-externo NUP --destinatario NOME --dias DIAS --motivo TEXTO
+effect: write
+implementation: partial
+---
+
+# Liberar acesso externo integral
+
+A prévia identifica o processo e consulta o destinatário pelas ações
+publicadas na tela de gerenciamento. Selecione um contato pelo nome.
+Use `--email` se ele ainda estiver sem usuário externo cadastrado.
+Use `--de` para escolher o remetente quando a unidade tiver várias
+opções e a tela deixar a seleção em aberto.
+
+Com `--confirmar`, em origem de treinamento ou na bancada, a CLI usa
+a senha do arquivo privado da sessão. Ela envia o formulário de acesso
+integral uma vez e confere o destino do redirecionamento. Uma leitura
+independente precisa conter uma nova entrada ativa para o destinatário.
+Se o SEI responder de forma inesperada, confira os acessos antes de
+repetir o comando.
+
+A [cassette PEN1](../../cassettes/pen1/processo-acesso-externo-pen1--a5fc9f019e6b.md)
+registra a oferta, as duas consultas XML, o aceite e a nova entrada.
+O corpo original do POST e o ensaio da CLI em treinamento seguem sem
+verificação. A evidência cobre acesso integral a um único contato.
+[Replay do formulário](https://github.com/franklinbaldo/ies/actions/runs/47893817007)

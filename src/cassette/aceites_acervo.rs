@@ -105,6 +105,17 @@ const COM_PREDICADO: &[(&str, &str, Predicado)] = &[
             a.id_documento,
         )
     }),
+    (
+        "acesso_externo_disponibilizar",
+        "processo liberar-acesso-externo",
+        |a| {
+            crate::processo_acessos_externos::liberacao::aceite_302(
+                a.localizacao,
+                a.url,
+                a.id_procedimento,
+            )
+        },
+    ),
 ];
 
 /// Escritas do IES que não aceitam pelo 302 isolado: a confirmação é a
