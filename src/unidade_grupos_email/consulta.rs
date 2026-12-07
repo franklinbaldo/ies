@@ -4,7 +4,6 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::instalacao::Instalacao;
 use crate::tela_html::{Elemento, HtmlServido, arvore};
-use crate::transporte::envio_post::ler_tela_via;
 use crate::transporte::sessao::CookieDaSessao;
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
 use anyhow::{Context, ensure};
@@ -169,8 +168,8 @@ fn obter_via<R: Read>(
         anyhow::bail!("A linha do grupo de e-mail precisa oferecer um único link de consulta");
     };
     let url = conferir_endereco_relativo_por(&instalacao, href, ACAO, CHAVE, &grupo.id)?;
-    let tela = ler_tela_via(&url, cookie, origem, &mut get)?;
-    ler_detalhes(&tela.html, &lista.unidade, grupo)
+    let html = transporte::decodificar_resposta(get(&url, cookie.valor()?)?)?;
+    ler_detalhes(&html, &lista.unidade, grupo)
 }
 
 pub(crate) fn executar(cli: &crate::Cli, args: &GrupoEmail) -> anyhow::Result<()> {
