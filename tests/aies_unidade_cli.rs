@@ -330,6 +330,7 @@ mod colunas;
 
 fn executar_listagem_web<const N: usize>(
     argumentos: &[&str],
+    contexto: &str,
     preparar: impl FnOnce(&str) -> [(&'static str, String); N],
 ) -> Output {
     executar_catalogo_web(argumentos, "", preparar)
@@ -408,7 +409,7 @@ fn controle_com_link(acao: &str, hash: &str) -> String {
 
 #[test]
 fn cli_real_le_grupos_de_blocos_da_unidade_em_tres_gets() {
-    let saida = executar_listagem_web(&["unidade", "listar-grupos-bloco"], |hash| {
+    let saida = executar_listagem_web(&["unidade", "listar-grupos-bloco"], "", |hash| {
         let botao = format!(
             "<button id='btnGrupoBlocoListar' onclick=\"location.href='controlador.php?acao=grupo_bloco_listar&infra_hash={hash}'\">Listar Grupos</button>"
         );
@@ -430,7 +431,7 @@ fn cli_real_le_grupos_de_blocos_da_unidade_em_tres_gets() {
 
 #[test]
 fn cli_real_le_prazos_da_unidade_em_dois_gets() {
-    let saida = executar_listagem_web(&["unidade", "listar-prazos"], |hash| {
+    let saida = executar_listagem_web(&["unidade", "listar-prazos"], "", |hash| {
         [
         ("procedimento_controlar", controle_com_link("controle_prazo_listar", hash)),
         ("controle_prazo_listar",
@@ -455,6 +456,9 @@ fn cli_real_le_prazos_da_unidade_em_dois_gets() {
 
 #[path = "aies_unidade_cli/grupos_email.rs"]
 mod grupos_email;
+
+#[path = "aies_unidade_cli/grupos_contatos.rs"]
+mod grupos_contatos;
 
 #[path = "aies_unidade_cli/pesquisas_salvas.rs"]
 mod pesquisas_salvas;

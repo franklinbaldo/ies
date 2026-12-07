@@ -316,9 +316,13 @@ fn pesquisar(
         "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>".to_owned()
     } else {
         let primeira = consultar(0)?;
-        // A última página observada com a restrição traz apenas o total.
-        let faixa_escrita =
-            !filtros.restringe_orgao || deslocamento == 0 || pagina.fim < pagina.total;
+        // Goiás também publicou apenas o total na última página por unidade.
+        // Na hipótese sintética, só omitimos a faixa por unidade se todas
+        // as linhas dessa página estiverem registradas.
+        let ultima = deslocamento > 0 && pagina.fim == pagina.total;
+        let unidade_completa = !filtros.unidade_geradora.is_empty()
+            && u64::try_from(pagina.ids.len()).ok() == Some(pagina.fim - pagina.inicio + 1);
+        let faixa_escrita = !(ultima && (filtros.restringe_orgao || unidade_completa));
         processos::renderizar(
             banco,
             escopo.instalacao,

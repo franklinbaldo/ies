@@ -94,3 +94,30 @@ fn menu_ausente_ou_de_outra_unidade_recusa_antes_de_consultar() {
         Err(web::ErroLeitura::MenuNaoReconhecido)
     ));
 }
+
+#[test]
+fn consulta_recusa_link_de_outra_unidade_antes_do_get_de_detalhes() {
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let tabela = tabela("Lista de Grupos de Contatos (1 registro):", "007").replace(
+        "id_grupo_contato=007",
+        "id_grupo_contato=007&amp;infra_sistema=10&amp;infra_unidade_atual=30",
+    );
+    let mut chamadas = 0;
+    let resultado = consulta::obter_com(
+        &instalacao,
+        CONTROLE,
+        &controle(&menu()),
+        None,
+        "007",
+        |_| {
+            chamadas += 1;
+            assert_eq!(chamadas, 1, "só o GET da lista");
+            Ok(lista(&tabela))
+        },
+    );
+    assert_eq!(chamadas, 1);
+    assert_eq!(
+        resultado.err().unwrap().to_string(),
+        "Link de consulta publicado para outro contexto de unidade"
+    );
+}
