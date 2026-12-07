@@ -26,7 +26,7 @@ fn js(s: &str) -> String {
 /// A barra documental só oferece a lista quando a unidade da sessão tem
 /// o processo aberto. Sem estado explícito de tramitação, preservar a
 /// oferta anterior, sem inferir fechamento de um snapshot ausente.
-fn lista_visivel(
+pub(crate) fn lista_visivel(
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
@@ -300,7 +300,25 @@ pub fn responder(
                 Ok(editor) => editor,
                 Err(estado) => return Resposta::nova(estado),
             };
-            html(arvore(&documento, &situacao, &ciencia, lista, &editor))
+            let publicacao = match oferta_publicacao(
+                banco,
+                instalacao,
+                cenario,
+                &documento.id_procedimento,
+                &documento.id_documento,
+                &situacao,
+                lista,
+            ) {
+                Ok(link) => link,
+                Err(estado) => return Resposta::nova(estado),
+            };
+            html(arvore(
+                &documento,
+                &situacao,
+                &ciencia,
+                lista,
+                &(editor + &publicacao),
+            ))
         }
         Some("procedimento_trabalhar") => {
             let unidade = documento
@@ -315,6 +333,22 @@ pub fn responder(
             ))
         }
         _ => unreachable!("ação validada"),
+    }
+}
+
+fn oferta_publicacao(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    processo: &str,
+    documento: &str,
+    situacao: &Situacao,
+    visivel: bool,
+) -> Result<String, Estado> {
+    if visivel && matches!(situacao, Situacao::Disponivel) {
+        crate::publicacao_documento::oferta(banco, instalacao, cenario, processo, documento)
+    } else {
+        Ok(String::new())
     }
 }
 
@@ -355,18 +389,17 @@ pub(crate) fn nos_com_proximo_indice(
         let ciencia = crate::documento_ciencia::estado(banco, instalacao, cenario, &id, processo)?
             .ok_or(Estado::DadosInsuficientes)?;
         let editor = barra_editor(banco, instalacao, cenario, &id, &situacao)?;
+        let mut acoes = crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?;
+        acoes.push_str(&oferta_publicacao(
+            banco, instalacao, cenario, processo, &id, &situacao, lista,
+        )?);
         nos.push_str(&no_de_documento(
             indice,
             processo,
             &id,
             &documento.numero,
             &documento.tipo,
-            (
-                true,
-                lista,
-                &editor,
-                &crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?,
-            ),
+            (true, lista, &editor, &acoes),
             (&situacao, &ciencia),
         ));
         indice += 1;
@@ -388,6 +421,9 @@ pub(crate) fn nos_com_proximo_indice(
         let ciencia = crate::documento_ciencia::estado(banco, instalacao, cenario, &id, processo)?
             .ok_or(Estado::DadosInsuficientes)?;
         let mut acoes = crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?;
+        acoes.push_str(&oferta_publicacao(
+            banco, instalacao, cenario, processo, &id, &situacao, lista,
+        )?);
         if comentarios_disponiveis && matches!(situacao, Situacao::Disponivel) {
             acoes.push_str(&crate::processo_comentarios::link_documental(processo, &id));
         }
