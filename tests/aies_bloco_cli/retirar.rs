@@ -48,7 +48,7 @@ fn estado() -> (Connection, Instalacao) {
 #[test]
 fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
     // Anotação, prévia/retirada, releitura independente, segunda retirada e recusa.
-    const PEDIDOS: usize = 8 + 3 + 7 + 3 + 7 + 3;
+    const PEDIDOS: usize = 8 + 3 + 7 + 4 + 7 + 3;
     let pasta = Pasta::nova();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -159,18 +159,25 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
         assert_eq!(saida["retirado"], confirmar);
         assert_eq!(saida["requisicoes"], requisicoes);
         if documento == ALVO && confirmar {
-            let resultado = executar_cli(&[BLOCO]);
+            let resultado = executar_cli(&[
+                "anotar",
+                BLOCO,
+                "--documento",
+                VIZINHO,
+                "--texto",
+                "Não gravar",
+            ]);
             assert!(
                 resultado.status.success(),
                 "{}",
                 String::from_utf8_lossy(&resultado.stderr)
             );
-            let detalhe = json(&resultado);
-            assert_eq!(detalhe["bloco"]["total_declarado"], 1);
-            let itens = detalhe["bloco"]["itens"].as_array().unwrap();
-            assert_eq!(itens.len(), 1);
-            assert_eq!(itens[0]["documento"], VIZINHO);
-            assert_eq!(itens[0]["anotacoes"], texto);
+            let releitura = json(&resultado);
+            assert_eq!(releitura["documento"], VIZINHO);
+            assert_eq!(releitura["anotacao_anterior"], texto);
+            assert_eq!(releitura["confirmado"], false);
+            assert_eq!(releitura["alterado"], false);
+            assert_eq!(releitura["requisicoes"], 4);
         }
     }
     falha(&executar(ALVO, true), "DocumentoAusenteNoBloco");
@@ -181,7 +188,7 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
         .enumerate()
         .filter(|(_, p)| p.starts_with("POST "))
         .collect();
-    assert!(matches!(posts.as_slice(), [(4, anotacao), (14, primeiro), (24, segundo)]
+    assert!(matches!(posts.as_slice(), [(4, anotacao), (14, primeiro), (25, segundo)]
         if anotacao.contains("acao=rel_bloco_protocolo_alterar")
             && primeiro.contains("acao=rel_bloco_protocolo_excluir")
             && segundo.contains("acao=rel_bloco_protocolo_excluir")));
