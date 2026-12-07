@@ -25,6 +25,8 @@ pub(crate) enum PreferenciaDoUsuario {
 pub(crate) enum EstadoDoProcesso {
     /// O andamento aberto na unidade da sessão (concluir fecha).
     AndamentoAbertoNaUnidade,
+    /// Ponto de controle selecionado e publicado no histórico do processo.
+    PontoDeControleDoProcesso,
     /// A assinatura do usuário no documento (não se desfaz).
     AssinaturaDoDocumento,
     /// Inclusão de documento em bloco de assinatura, provada por releitura do detalhe.

@@ -56,6 +56,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 
 - `ies processo comentarios NUP` e `ies processo comentar NUP --texto T [--confirmar]` (contrato [comentários](cli/processo-comentarios.md); núcleo offline na PR Draft #268, CLI Web ainda pendente)
 - `ies processo pontos-de-controle NUP` ([consulta de pontos de controle](cli/processo-pontos-de-controle.md))
+- `ies processo ponto-de-controle NUP --ponto ID_OU_ROTULO` ([alteração de ponto de controle](cli/processo-ponto-de-controle.md))
 - `ies processo acessos-externos NUP` ([consulta de acesso externo](cli/processo-acessos-externos.md))
 - `ies processo cancelar-acesso-externo` ([cancelamento](cli/processo-cancelar-acesso-externo.md))
 - `ies bloco listar [--tipo assinatura|interno|reuniao]` e `ies bloco N`
