@@ -79,3 +79,6 @@ pub(super) fn conferir<R: Read + Seek>(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod acervo;

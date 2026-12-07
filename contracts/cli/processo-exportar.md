@@ -38,6 +38,10 @@ description: Geração nativa integral ou seletiva em PDF ou ZIP
   `[ordem]-NUMERO_Tipo.ext` (exemplo do Todos), sem perder zeros. Nomes
   fora desse perfil são recusados; não é convenção universal demonstrada.
   Identidade nominal não autentica o conteúdo documental.
+  O [replay seletivo da UnB](../../src/processo_exportar/selecao_zip/acervo.rs)
+  cruza os dois membros do ZIP original com a árvore completa e testa a
+  rejeição de uma seleção diferente. O acervo preserva a resposta do POST
+  gerador e o download, e o corpo enviado não consta na gravação.
 - A exportação integral permanece com as verificações anteriores. O E2E
   anti-IES testa identidade/bytes sintéticos, não o POST original nem
   paridade live. Completude da saída real permanece pendente.
