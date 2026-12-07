@@ -8,6 +8,7 @@ use rusqlite::{Connection, params};
 fn catalogo_preserva_homonimos_e_isola_escopos() {
     let banco = Connection::open_in_memory().unwrap();
     iniciar(&banco).unwrap();
+    let antes = banco.total_changes();
     let origem = Instalacao::interpretar("https://simulado.invalid/sei").unwrap();
     let outra = Instalacao::interpretar("https://outro.invalid/sei").unwrap();
     for (instalacao, cenario, unidade, id, nome) in [
@@ -46,5 +47,5 @@ fn catalogo_preserva_homonimos_e_isola_escopos() {
         textos_padrao(&banco, &origem, "c", "U3").unwrap(),
         Vec::<TextoPadrao>::new()
     );
-    assert_eq!(banco.total_changes(), 5);
+    assert_eq!(banco.total_changes() - antes, 5);
 }

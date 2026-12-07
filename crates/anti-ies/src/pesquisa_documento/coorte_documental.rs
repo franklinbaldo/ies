@@ -186,7 +186,14 @@ fn responder_coorte_documental(
                 }
                 primeira.fim
             };
-            match paginas::renderizar(banco, instalacao, cenario, &pagina, tamanho) {
+            match paginas::renderizar(
+                banco,
+                instalacao,
+                cenario,
+                &pagina,
+                tamanho,
+                paginas::MetatagDaData::Inclusao,
+            ) {
                 Ok(html) => Resposta::html(formulario_de_pesquisa(
                     unidade.as_str(),
                     termo,

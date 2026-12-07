@@ -1,0 +1,396 @@
+//! Oráculos dos POSTs e quantidades observadas no treinamento.
+use super::*;
+use iesei::pesquisa_avancada::Escopo;
+use iesei::pesquisa_avancada_documental;
+use iesei::pesquisa_processo::{Orgao, registrar_orgaos};
+
+#[path = "documental_paginada/goias.rs"]
+mod goias;
+#[path = "documental_paginada/goias_cge.rs"]
+mod goias_cge;
+#[path = "documental_paginada/pen3.rs"]
+mod pen3;
+
+#[derive(Clone, Copy)]
+pub(super) enum InstalacaoGravada {
+    Goias,
+    GoiasRestrito,
+    Pen3,
+}
+
+#[derive(Clone, Copy)]
+struct Gravacao {
+    origem: &'static str,
+    texto: &'static str,
+    periodo_geracao: Option<(&'static str, &'static str)>,
+    orgao: Option<&'static str>,
+    restringe: bool,
+    deslocamento_identidades: u64,
+    post: [&'static str; 2],
+    total: u64,
+    faixas: [(u64, u64); 2],
+    processos: &'static [&'static [u64]; 2],
+}
+
+impl InstalacaoGravada {
+    fn gravacao(self) -> Gravacao {
+        match self {
+            Self::Goias => Gravacao {
+                origem: "https://seitreinamento.go.gov.br/sei",
+                texto: goias::TEXTO,
+                periodo_geracao: Some((goias::DE, goias::ATE)),
+                orgao: None,
+                restringe: goias::RESTRINGIR_ORGAO,
+                deslocamento_identidades: 0,
+                post: [goias::POST_P1, goias::POST_P2],
+                total: goias::FAIXA_P1.2,
+                faixas: [
+                    (goias::FAIXA_P1.0, goias::FAIXA_P1.1),
+                    (goias::FAIXA_P2.0, goias::FAIXA_P2.1),
+                ],
+                processos: &[&[1, 2, 3, 4, 4], &[]],
+            },
+            Self::GoiasRestrito => Gravacao {
+                origem: "https://seitreinamento.go.gov.br/sei",
+                texto: goias::TEXTO,
+                periodo_geracao: Some((goias::DE, goias::ATE)),
+                orgao: Some(goias_cge::ORGAO),
+                restringe: true,
+                deslocamento_identidades: 100,
+                post: [goias_cge::POST_P1, goias_cge::POST_P2],
+                total: goias_cge::TOTAL,
+                faixas: goias_cge::FAIXAS,
+                processos: &[
+                    &goias_cge::PROCESSOS_POR_LINHA[0],
+                    &goias_cge::PROCESSOS_POR_LINHA[1],
+                ],
+            },
+            Self::Pen3 => Gravacao {
+                origem: "https://sei.orgao3.tramita.processoeletronico.gov.br/sei",
+                texto: pen3::TEXTO,
+                periodo_geracao: None,
+                orgao: None,
+                restringe: false,
+                deslocamento_identidades: 0,
+                post: [pen3::POST_P1, pen3::POST_P2],
+                total: pen3::TOTAL,
+                faixas: pen3::FAIXAS,
+                processos: &[
+                    &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+                    &[11, 12, 13, 14, 15, 16, 16, 18, 19, 20],
+                ],
+            },
+        }
+    }
+}
+
+fn numero_documento(posicao: u64) -> String {
+    format!("{:07}", posicao + 40_000)
+}
+
+fn nup_sintetico(processo: u64) -> String {
+    format!("00008.{processo:06}/2026-00")
+}
+
+fn orgaos_padrao(post: &str) -> Vec<String> {
+    form_urlencoded::parse(post.as_bytes())
+        .filter(|(nome, _)| nome == "selOrgaoPesquisa[]")
+        .map(|(_, id)| id.into_owned())
+        .collect()
+}
+
+pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao, origem: InstalacaoGravada) {
+    let gravacao = origem.gravacao();
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    let orgaos = orgaos_padrao(gravacao.post[0]);
+    let padrao: &[&str] = if gravacao.periodo_geracao.is_some() {
+        &goias::ORGAOS
+    } else {
+        &["0"]
+    };
+    let catalogo: Vec<_> = padrao
+        .iter()
+        .map(|id| Orgao {
+            id: (*id).into(),
+            nome: if *id == goias_cge::ORGAO_ID {
+                goias_cge::ORGAO.into()
+            } else {
+                format!("Órgão {id}")
+            },
+            selecionado: true,
+        })
+        .collect();
+    registrar_orgaos(banco, instalacao, CENARIO, &unidade, &catalogo).unwrap();
+    let ids: Vec<_> = orgaos.iter().map(String::as_str).collect();
+    let escopo = Escopo {
+        instalacao,
+        cenario: CENARIO,
+        unidade: &unidade,
+    };
+    for (indice, ((inicio, fim), processos)) in gravacao
+        .faixas
+        .into_iter()
+        .zip(gravacao.processos.iter().copied())
+        .enumerate()
+    {
+        let mut linhas = Vec::new();
+        for (posicao, processo) in (inicio..=fim).zip(processos) {
+            let posicao = posicao + gravacao.deslocamento_identidades;
+            let processo = *processo + gravacao.deslocamento_identidades;
+            let id_documento = posicao.to_string();
+            let rotulo = format!("Documento de ensaio {posicao}");
+            documento_versoes::guardar(
+                banco,
+                CENARIO,
+                &DocumentoSimulado {
+                    instalacao: instalacao.clone(),
+                    id_documento: id_documento.clone(),
+                    id_procedimento: processo.to_string(),
+                    numero_processo: nup_sintetico(processo),
+                    numero: numero_documento(posicao),
+                    tipo: rotulo.clone(),
+                    revisoes: vec![Revisao {
+                        versao: NonZeroU32::new(1).unwrap(),
+                        usuario: "Usuário de ensaio".into(),
+                        unidade: "TESTE".into(),
+                        modificacao: "07/12/2026".into(),
+                        html_corpo: "<p>Documento de ensaio</p>".into(),
+                    }],
+                },
+            )
+            .unwrap();
+            linhas.push(LinhaPaginada {
+                id_documento,
+                rotulo,
+                unidade: Some("TESTE".into()),
+                inclusao: Some("07/12/2026".into()),
+                id_anexo: None,
+            });
+        }
+        let pagina = PaginaObservada {
+            pagina: u32::try_from(indice + 1).unwrap(),
+            inicio,
+            fim,
+            total_declarado: gravacao.total,
+            linhas,
+        };
+        if let Some((de, ate)) = gravacao.periodo_geracao {
+            pesquisa_avancada_documental::guardar_pagina(
+                banco,
+                escopo,
+                pesquisa_avancada_documental::Criterios {
+                    orgaos: &ids,
+                    q: gravacao.texto,
+                    de,
+                    ate,
+                },
+                gravacao.restringe,
+                &pagina,
+            )
+            .unwrap();
+        } else {
+            pesquisa_documento::registrar_pagina(
+                banco,
+                instalacao,
+                CENARIO,
+                &unidade,
+                Criterios {
+                    termo: "",
+                    q: gravacao.texto,
+                    numero_proprio: "",
+                    nome_na_arvore: "",
+                    tipo_documental: "gerados",
+                    descricao: "",
+                    observacao: "",
+                },
+                &pagina,
+            )
+            .unwrap();
+        }
+    }
+}
+
+pub(super) fn verificar_wire(
+    origem: InstalacaoGravada,
+    indice: u32,
+    cabecalho: &str,
+    corpo: &[u8],
+) {
+    if indice < 2 {
+        return;
+    }
+    assert!(cabecalho.starts_with("POST /sei/controlador.php?"));
+    assert!(cabecalho.contains("acao=protocolo_pesquisar"));
+    let gravacao = origem.gravacao();
+    let esperado = gravacao.post[usize::try_from(indice - 2).unwrap()];
+    assert_eq!(
+        avancada::filtro_efetivo(corpo),
+        avancada::filtro_efetivo(esperado.as_bytes())
+    );
+}
+
+fn conferir_cli(origem: InstalacaoGravada, indice: usize) {
+    let pasta = Pasta::nova();
+    let gravacao = origem.gravacao();
+    let mut args = vec![
+        "--json",
+        "documento",
+        "buscar",
+        "--texto",
+        gravacao.texto,
+        "--tipo-documental",
+        "gerados",
+    ];
+    if let Some((de, ate)) = gravacao.periodo_geracao {
+        args.extend(["--tipo-data", "geracao", "--de", de, "--ate", ate]);
+    }
+    if let Some(orgao) = gravacao.orgao {
+        args.extend(["--orgao-gerador", orgao]);
+    }
+    if gravacao.restringe {
+        args.push("--restringir-orgao");
+    }
+    if indice == 1 {
+        args.extend(["--pagina", "2"]);
+    }
+    let saida = executar_com_estado(&pasta, &args, EstadoDeBusca::DocumentalGravada(origem));
+    assert_eq!(
+        saida.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(json["resultado"], "lista");
+    assert_eq!(json["total_declarado"], gravacao.total);
+    let (inicio, fim) = gravacao.faixas[indice];
+    assert_eq!(json["faixa_observada"]["inicio"], inicio);
+    assert_eq!(json["faixa_observada"]["fim"], fim);
+    let documentos = json["documentos"].as_array().unwrap();
+    let processos = gravacao.processos[indice];
+    assert_eq!(documentos.len(), processos.len());
+    assert_eq!(
+        json["linhas_ausentes_da_faixa"],
+        fim - inicio + 1 - processos.len() as u64
+    );
+    for ((posicao, processo), documento) in (inicio..=fim).zip(processos).zip(documentos) {
+        assert_eq!(
+            documento["numero_sei"],
+            numero_documento(posicao + gravacao.deslocamento_identidades)
+        );
+        assert_eq!(
+            documento["processo"],
+            nup_sintetico(*processo + gravacao.deslocamento_identidades)
+        );
+        let (campo, outro) = if gravacao.periodo_geracao.is_some() {
+            ("data", "inclusao")
+        } else {
+            ("inclusao", "data")
+        };
+        assert_eq!(documento[campo], "07/12/2026");
+        assert!(documento.get(outro).is_none());
+    }
+}
+
+#[test]
+fn pesquisa_documental_gravada_pen3_preserva_documentos_e_processos() {
+    let gravacao = InstalacaoGravada::Pen3.gravacao();
+    let [primeira, segunda] = pen3::POSICOES_MESMO_PROCESSO_P2;
+    assert_eq!(
+        gravacao.processos[1][primeira - 1],
+        gravacao.processos[1][segunda - 1]
+    );
+    for (processos, distintos) in gravacao.processos.iter().zip(pen3::PROCESSOS_DISTINTOS) {
+        assert_eq!(processos.len(), pen3::LINHAS);
+        assert_eq!(
+            processos
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            distintos
+        );
+    }
+    conferir_cli(InstalacaoGravada::Pen3, 0);
+    conferir_cli(InstalacaoGravada::Pen3, 1);
+}
+
+#[test]
+fn pesquisa_documental_gravada_goias_preserva_faixa_com_linhas_ausentes() {
+    let gravacao = InstalacaoGravada::Goias.gravacao();
+    assert_eq!(orgaos_padrao(gravacao.post[0]), goias::ORGAOS);
+    let campos = avancada::filtro_efetivo(gravacao.post[0].as_bytes());
+    assert_eq!(campos["selData"], [goias::TIPO_DATA]);
+    assert_eq!(goias::TIPO_DOCUMENTAL, "gerados");
+    assert_eq!(
+        gravacao.processos.map(|p| p.len()),
+        [goias::LINKS_DOCUMENTOS.0 / 2, goias::LINKS_DOCUMENTOS.1 / 2]
+    );
+    conferir_cli(InstalacaoGravada::Goias, 0);
+    conferir_cli(InstalacaoGravada::Goias, 1);
+}
+
+#[test]
+fn pesquisa_documental_gravada_goias_restringe_cge_e_preserva_as_duas_paginas() {
+    let gravacao = InstalacaoGravada::GoiasRestrito.gravacao();
+    assert_eq!(orgaos_padrao(gravacao.post[0]), [goias_cge::ORGAO_ID]);
+    conferir_cli(InstalacaoGravada::GoiasRestrito, 0);
+    conferir_cli(InstalacaoGravada::GoiasRestrito, 1);
+}
+#[test]
+fn pesquisa_documental_gravada_aceita_post_original_e_recusa_coorte_nao_observada() {
+    for origem in [
+        InstalacaoGravada::Goias,
+        InstalacaoGravada::GoiasRestrito,
+        InstalacaoGravada::Pen3,
+    ] {
+        let mut banco = Connection::open_in_memory().unwrap();
+        banco_cassettes::iniciar(&banco).unwrap();
+        let gravacao = origem.gravacao();
+        let instalacao = Instalacao::interpretar(gravacao.origem).unwrap();
+        preparar_estado(
+            &mut banco,
+            &instalacao,
+            EstadoDeBusca::DocumentalGravada(origem),
+        );
+        let buscar = |corpo: &str| {
+            anti_ies::pesquisa_documento::responder_pesquisa(
+                "POST",
+                "/sei/controlador.php?acao=protocolo_pesquisar",
+                corpo,
+                &banco,
+                &instalacao,
+                CENARIO,
+            )
+        };
+        for (indice, post) in gravacao.post.into_iter().enumerate() {
+            let resposta = buscar(post);
+            assert_eq!(resposta.estado, anti_ies::Estado::Ok);
+            assert!(resposta.corpo.contains("class='pesquisaResultado'"));
+            if matches!(origem, InstalacaoGravada::Goias) && indice == 1 {
+                for deslocamento in goias::OFFSETS_P2 {
+                    assert!(
+                        resposta
+                            .corpo
+                            .contains(&format!("javascript:navegar('{deslocamento}')"))
+                    );
+                }
+            }
+            assert_eq!(
+                resposta
+                    .corpo
+                    .matches("class='pesquisaTituloRegistro'")
+                    .count(),
+                gravacao.processos[indice].len()
+            );
+            let texto = post.replace(&format!("q={}", gravacao.texto), "q=nao-gravado");
+            assert_ne!(texto, post);
+            assert_eq!(buscar(&texto).estado, anti_ies::Estado::DadosInsuficientes);
+        }
+        let terceira = gravacao.post[1].replace("hdnInicio=10", "hdnInicio=20");
+        assert_ne!(terceira, gravacao.post[1]);
+        assert_eq!(
+            buscar(&terceira).estado,
+            anti_ies::Estado::DadosInsuficientes
+        );
+    }
+}

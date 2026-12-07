@@ -3,7 +3,7 @@ type: CommandContract
 title: Alteração experimental de campo cadastral do processo
 description: Prévia cadastral e confirmação de assuntos no perfil público do PEN3 e na bancada
 operation: processo.alterar
-command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO | --retirar-assunto ID) [--confirmar]"
+command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO | --retirar-assunto ID | --nivel publico|restrito [--hipotese-legal ID#NOME]) [--confirmar]"
 effect: write-process-state
 implementation: partial
 ---
@@ -18,7 +18,7 @@ recusados nesta fatia.
 
 Exige exatamente uma das flags `--especificacao`, `--observacao`,
 `--retirar-interessado`, `--incluir-interessado`, `--incluir-assunto` e
-`--retirar-assunto`. Combinação ou nenhuma
+`--retirar-assunto` ou `--nivel`. Combinação ou nenhuma
 são erro de uso antes da rede. `--observacao ""` limpa o campo.
 A comparação usa o campo lido e o texto solicitado; na observação, CRLF e
 CR são normalizados para LF, sem trim. A prévia
@@ -32,7 +32,7 @@ Para incluir ou retirar assunto, também aceita o PEN3 de treinamento
 quando o cadastro público tem o formulário observado, sem hipótese legal,
 interessados ou observações. Para as outras combinações de alteração e
 origem, retorna `EscritaAindaNaoValidada` antes da rede. Na bancada, a
-confirmação exige cadastro público e sem hipótese legal. Os
+confirmação dos outros campos exige cadastro público e sem hipótese legal. Os
 interessados (IDs lexicais, ordem e duplicatas) e observações preenchidas
 devem ser preservados quando não são o campo alvo. O corpo derivado usa
 CRLF no textarea; a transição SQLite altera somente a coluna alvo e
@@ -78,6 +78,24 @@ assuntos e não permite esvaziar a lista. ID ausente é erro sem POST; a
 presença de declaração de bloqueio de assunto também é recusada até
 interpretar as proteções publicadas individualmente. A saída usa
 `assunto_id` e `assunto_anterior`.
+
+## Nível de acesso
+
+`--nivel publico` ou `--nivel restrito --hipotese-legal ID#NOME`
+prepara a alteração, verificando a opção de rádio habilitada na tela.
+Na escolha restrita, consulta uma vez o AJAX de hipóteses publicado no
+cadastro e exige o ID lexical e o nome exatos. O AJAX é consulta,
+não gravação cadastral. A prévia deriva os pares do mesmo formulário,
+preservando os demais campos e listas. A saída usa `nivel_anterior`
+e `nivel_pedido`, com `publico` ou `restrito#ID#NOME`.
+A confirmação de nível está limitada à bancada sintética. Permite público →
+restrito, troca da hipótese e retorno a público, com uma única alteração
+cadastral e releitura integral. A hipótese é removida no retorno a público.
+O catálogo AJAX e a persistência são hipóteses sintéticas, não evidência
+original de escrita. Outras mutações em cadastro restrito seguem recusadas.
+A [cassette UnB](../../cassettes/unb/processo-alterar-unb--01a51d712e73.md)
+inventaria duas consultas à hipótese legal; os corpos originais não
+foram confrontados nesta fatia.
 
 Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez e exige
 releitura do NUP, ID e igualdade do cadastro lido, exceto o campo solicitado.

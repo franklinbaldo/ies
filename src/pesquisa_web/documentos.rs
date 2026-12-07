@@ -29,10 +29,17 @@ pub(crate) struct DocumentoEncontrado {
     pub(crate) processo: NumeroProcesso,
     /// Sigla de "Unidade:", lida da sub-linha de metadados (sem ela, erro).
     pub(crate) unidade: String,
-    /// "Inclusão:" como mostrada (`dd/mm/aaaa`), lida da sub-linha de metadados.
-    pub(crate) inclusao: String,
+    /// Data publicada nos metadados, com o sentido indicado no rótulo.
+    pub(crate) data: DataObservada,
     /// O link do documento é `documento_download_anexo`.
     pub(crate) anexo: bool,
+}
+
+/// Data da linha como publicada, sem inferir o significado de "Data:".
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DataObservada {
+    Inclusao(String),
+    Data(String),
 }
 
 /// Uma página da lista de documentos, com total e faixa da barra.
@@ -71,9 +78,10 @@ pub(crate) enum ErroDocumentoDaPesquisa {
     NumeroDoProcesso(#[from] NumeroProcessoInvalido),
     CelulaDoTituloDoDocumentoAusenteOuRepetida,
     DataDeInclusaoForaDaFormaObservada,
+    DataDoDocumentoForaDaFormaObservada,
     /// Sub-linha de metadados sem "Unidade:" ou com o valor vazio.
     UnidadeDoDocumentoAusente,
-    /// Sub-linha de metadados sem "Inclusão:".
+    /// Sub-linha de metadados sem "Inclusão:" nem "Data:".
     InclusaoDoDocumentoAusente,
     LinkDaLinhaDeDocumentoNaoReconhecido,
     LinkDoDocumentoAusenteNaLinha,

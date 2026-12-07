@@ -43,6 +43,7 @@ enum EstadoDeBusca {
     ContatoProcessual(u32),
     Avancada(avancada::Caso),
     AvancadaDocumental,
+    DocumentalGravada(documental_paginada::InstalacaoGravada),
 }
 
 struct Pasta(PathBuf);
@@ -180,6 +181,9 @@ fn encaminhar(
         EstadoDeBusca::Avancada(caso) => {
             avancada::verificar_wire(caso, usize::try_from(indice).unwrap(), texto, &corpo);
         }
+        EstadoDeBusca::DocumentalGravada(origem) => {
+            documental_paginada::verificar_wire(origem, indice, texto, &corpo);
+        }
         EstadoDeBusca::AvancadaDocumental if indice == 2 => {
             avancada_documental::verificar_wire(texto, &corpo);
         }
@@ -215,6 +219,7 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
             | EstadoDeBusca::NumeroDocumental(..)
             | EstadoDeBusca::NomeDocumental(..)
             | EstadoDeBusca::TipoDocumental(..)
+            | EstadoDeBusca::DocumentalGravada(_)
     ) && args.contains(&"--pagina")
     {
         4
@@ -434,3 +439,6 @@ mod avancada;
 
 #[path = "aies_documento_buscar_cli/avancada_documental.rs"]
 mod avancada_documental;
+
+#[path = "aies_documento_buscar_cli/documental_paginada.rs"]
+mod documental_paginada;

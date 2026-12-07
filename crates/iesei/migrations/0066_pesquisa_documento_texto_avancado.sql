@@ -63,5 +63,5 @@ INSERT INTO pesquisa_documento_pagina_linha (origem, cenario, unidade, termo, q,
 DROP TABLE pesquisa_documento_pagina_linha_legado;
 DROP TABLE pesquisa_documento_pagina_legado;
 DROP TABLE pesquisa_documento_sem_resultado_legado;
-PRAGMA user_version = 64;
+PRAGMA user_version = 66;
 COMMIT;

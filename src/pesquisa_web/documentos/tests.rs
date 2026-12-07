@@ -34,7 +34,7 @@ fn le_numero_sei_rotulo_processo_unidade_inclusao_e_anexo() {
             rotulo: "Despacho 1".to_owned(),
             processo: NumeroProcesso::novo(&nup(1)).unwrap(),
             unidade: "TESTE".to_owned(),
-            inclusao: "12/10/2026".to_owned(),
+            data: DataObservada::Inclusao("12/10/2026".to_owned()),
             anexo: false,
         }
     );
