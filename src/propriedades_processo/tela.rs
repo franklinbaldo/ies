@@ -86,6 +86,41 @@ impl<'p> Campos<'p> {
     }
 }
 
+/// Identidade lexical de um tipo oferecido no próprio cadastro, sem submeter.
+pub(super) fn tipo_oferecido(html: &crate::tela_html::HtmlServido, nome: &str) -> Option<String> {
+    let dom = crate::tela_html::arvore(html);
+    let mut formularios = dom.com_id(FORMULARIO);
+    let formulario = formularios.next()?;
+    if formularios.next().is_some() {
+        return None;
+    }
+    let campos = Campos { formulario };
+    let select = campos.unico("selTipoProcedimento").ok()?;
+    if select.nome() != "select" || select.presente("disabled") {
+        return None;
+    }
+    let mut candidatas = select
+        .elementos("option")
+        .filter(|no| espacos(&no.texto()) == nome);
+    let opcao = candidatas.next()?;
+    if candidatas.next().is_some() || opcao.presente("disabled") {
+        return None;
+    }
+    let id = opcao.atributo("value")?;
+    if id.is_empty()
+        || id == "null"
+        || id.contains('#')
+        || select
+            .elementos("option")
+            .filter(|no| no.atributo("value") == Some(id))
+            .count()
+            != 1
+    {
+        return None;
+    }
+    Some(format!("{id}#{nome}"))
+}
+
 /// `(value, selected, texto)` de cada `option` de `select`, em ordem.
 fn opcoes(select: Tag<'_>) -> Vec<(String, bool, String)> {
     let mut opcoes = Vec::new();

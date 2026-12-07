@@ -16,7 +16,7 @@ fn propriedades_projetam_lista_vazia_e_identidades_lexicais_em_ordem() {
         hipotese_id: None,
         hipotese_nome: None,
     };
-    let vazio = propriedades_html(&criado);
+    let vazio = propriedades_html(&criado, &[]);
     assert!(
         vazio
             .corpo
@@ -33,7 +33,7 @@ fn propriedades_projetam_lista_vazia_e_identidades_lexicais_em_ordem() {
         rotulo: rotulo.to_owned(),
     })
     .to_vec();
-    let resposta = propriedades_html(&criado);
+    let resposta = propriedades_html(&criado, &[]);
     let esperado = concat!(
         "<select id='selAssuntos' name='selAssuntos' multiple>",
         "<option value='022'>000.02 - A &amp; B &lt;C&gt;</option>",

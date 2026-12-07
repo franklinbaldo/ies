@@ -53,6 +53,7 @@ enum ErroAlterar {
     AssuntoAusente,
     UltimoAssunto,
     RemocaoDeAssuntoProtegida,
+    TipoNaoOferecidoOuAmbiguo,
     NaoConfirmadoPorDivergencia(Option<ErroSubmissaoFormulario>),
     NaoConfirmadoPorFalhaDeLeitura {
         envio: Option<ErroSubmissaoFormulario>,
@@ -61,6 +62,9 @@ enum ErroAlterar {
 }
 
 fn exigir_origem_de_confirmacao(origem: &str, campo: Campo<'_>) -> Result<(), ErroAlterar> {
+    if matches!(campo, Campo::Tipo) {
+        return Err(ErroAlterar::EscritaAindaNaoValidada);
+    }
     if origem == "https://sei.test/sei" || campo.perfil_assunto_pen3(origem) {
         Ok(())
     } else {
@@ -77,6 +81,7 @@ enum Campo<'a> {
     IncluirAssunto(&'a str),
     RetirarAssunto,
     Nivel,
+    Tipo,
 }
 
 impl Campo<'_> {
@@ -89,6 +94,7 @@ impl Campo<'_> {
         match self {
             Self::Especificacao => cadastro.especificacao.clone(),
             Self::Nivel => nivel::anterior(cadastro),
+            Self::Tipo => format!("{}#{}", cadastro.id_tipo, cadastro.tipo),
             Self::Observacao => normalizar_quebras(&cadastro.observacoes),
             Self::RetirarInteressado | Self::IncluirInteressado(_) => cadastro
                 .interessados
@@ -107,7 +113,7 @@ impl Campo<'_> {
         match self {
             Self::RetirarInteressado | Self::RetirarAssunto => !anterior.is_empty(),
             Self::IncluirInteressado(_) | Self::IncluirAssunto(_) => anterior.is_empty(),
-            Self::Especificacao | Self::Observacao | Self::Nivel => anterior != pedida,
+            Self::Especificacao | Self::Observacao | Self::Nivel | Self::Tipo => anterior != pedida,
         }
     }
 
@@ -119,6 +125,7 @@ impl Campo<'_> {
         match self {
             Self::Especificacao => pedida.clone_into(&mut cadastro.especificacao),
             Self::Nivel => nivel::atualizar(cadastro, pedida)?,
+            Self::Tipo => return Err(ErroPropriedades::TipoDoProcessoInconsistente),
             Self::Observacao => pedida.clone_into(&mut cadastro.observacoes),
             Self::RetirarInteressado => cadastro.interessados.retain(|i| i.id != pedida),
             Self::RetirarAssunto => cadastro.assuntos.retain(|a| a.id != pedida),
@@ -197,6 +204,9 @@ fn preparar(
             None,
         )?,
         Campo::Nivel => nivel::pares(tela.html, &antes, pedida)?,
+        Campo::Tipo => {
+            pares_de_alteracao(tela.html, &antes.especificacao, None, None, None, None, None)?
+        }
         Campo::RetirarAssunto => pares_de_alteracao(
             tela.html,
             &antes.especificacao,
@@ -350,6 +360,16 @@ fn prever<V: EnvioDoProcesso>(
         html: &html,
         codificacao,
     };
+    let tipo_resolvido = if matches!(campo, Campo::Tipo) {
+        let _ = ler_propriedades(tela.html, numero.as_str(), &id, FonteDasPropriedades::Alterar)?;
+        Some(
+            super::tela::tipo_oferecido(tela.html, pedida)
+                .ok_or(ErroAlterar::TipoNaoOferecidoOuAmbiguo)?,
+        )
+    } else {
+        None
+    };
+    let pedida = tipo_resolvido.as_deref().unwrap_or(pedida);
     let resolvido = resolver_alvo(
         &mut rede,
         &instalacao,

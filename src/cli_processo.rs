@@ -34,7 +34,7 @@ pub(crate) struct Processo {
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
     /// Exibe a prévia da alteração de um campo cadastral.
-    #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel"])))]
+    #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel", "tipo"])))]
     Alterar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
@@ -55,6 +55,9 @@ pub(crate) enum ProcessoAcao {
         /// Retira o ID lexical exato do assunto, preservando ao menos um.
         #[arg(long, value_name = "ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
         retirar_assunto: Option<String>,
+        /// Nome exato do tipo oferecido na tela de alteração (somente prévia).
+        #[arg(long, value_name = "TIPO", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+        tipo: Option<String>,
         /// Nível de acesso (público ou restrito; confirmação apenas na bancada).
         #[arg(long, value_enum)]
         nivel: Option<crate::dominio::NivelDeCriacao>,

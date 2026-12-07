@@ -53,6 +53,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 incluir_interessado,
                 incluir_assunto,
                 retirar_assunto,
+                tipo,
                 nivel,
                 hipotese_legal,
                 confirmar,
@@ -70,50 +71,51 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         incluir_assunto,
         retirar_assunto,
         nivel,
+        tipo,
     ) {
-        (Some(texto), None, None, None, None, None, None) => (
+        (Some(texto), None, None, None, None, None, None, None) => (
             Campo::Especificacao,
             texto.clone(),
             "especificacao_anterior",
             "especificacao_pedida",
             "especificação",
         ),
-        (None, Some(texto), None, None, None, None, None) => (
+        (None, Some(texto), None, None, None, None, None, None) => (
             Campo::Observacao,
             normalizar_quebras(texto),
             "observacao_anterior",
             "observacao_pedida",
             "observação",
         ),
-        (None, None, Some(id), None, None, None, None) => (
+        (None, None, Some(id), None, None, None, None, None) => (
             Campo::RetirarInteressado,
             id.clone(),
             "interessado_anterior",
             "interessado_id",
             "retirada de interessado",
         ),
-        (None, None, None, Some(nome), None, None, None) => (
+        (None, None, None, Some(nome), None, None, None, None) => (
             Campo::IncluirInteressado(nome.as_str()),
             nome.clone(),
             "interessado_anterior",
             "interessado_id",
             "inclusão de interessado",
         ),
-        (None, None, None, None, Some(codigo), None, None) => (
+        (None, None, None, None, Some(codigo), None, None, None) => (
             Campo::IncluirAssunto(codigo),
             codigo.clone(),
             "assunto_anterior",
             "assunto_id",
             "inclusão de assunto",
         ),
-        (None, None, None, None, None, Some(id), None) => (
+        (None, None, None, None, None, Some(id), None, None) => (
             Campo::RetirarAssunto,
             id.clone(),
             "assunto_anterior",
             "assunto_id",
             "retirada de assunto",
         ),
-        (None, None, None, None, None, None, Some(nivel)) => {
+        (None, None, None, None, None, None, Some(nivel), None) => {
             let pedida = match (*nivel, hipotese_legal.as_deref()) {
                 (crate::dominio::NivelDeCriacao::Publico, None) => "publico".to_owned(),
                 (crate::dominio::NivelDeCriacao::Restrito, Some(hipotese)) => {
@@ -133,6 +135,13 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 "nível de acesso",
             )
         }
+        (None, None, None, None, None, None, None, Some(nome)) => (
+            Campo::Tipo,
+            nome.clone(),
+            "tipo_anterior",
+            "tipo_pedido",
+            "tipo de processo",
+        ),
         _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
     };
     let nup = numero.as_str();

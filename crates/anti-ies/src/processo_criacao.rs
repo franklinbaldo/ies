@@ -173,11 +173,21 @@ fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: 
 
 /// Projeta propriedades somente de um processo realmente criado no SQLite.
 /// A leitura do IES confere NUP, tipo, descricao e nivel nesta mesma identidade.
-fn propriedades_html(criado: &Criado) -> Resposta {
+fn propriedades_html(criado: &Criado, tipos: &[TipoDeProcesso]) -> Resposta {
     let p = escapar(&criado.id_procedimento);
     let nup = escapar(&criado.nup);
     let tipo_id = escapar(&criado.id_tipo);
     let tipo = escapar(&criado.tipo);
+    let mut opcoes_tipo = format!("<option value='{tipo_id}' selected>{tipo}</option>");
+    for outro in tipos.iter().filter(|t| t.id != criado.id_tipo) {
+        write!(
+            opcoes_tipo,
+            "<option value='{}'>{}</option>",
+            escapar(&outro.id),
+            escapar(&outro.nome)
+        )
+        .expect("formatação String");
+    }
     let mut assuntos = String::new();
     for assunto in &criado.assuntos {
         write!(
@@ -236,7 +246,7 @@ fn propriedades_html(criado: &Criado) -> Resposta {
          <input type='hidden' id='hdnDtaGeracao' name='hdnDtaGeracao' value='01/01/2026'>\
          <input type='hidden' id='hdnFlagProcedimentoCadastro' name='hdnFlagProcedimentoCadastro' value='1'>\
          <input type='hidden' id='hdnSinIndividual' name='hdnSinIndividual' value='N'>\
-         <select id='selTipoProcedimento' name='selTipoProcedimento'><option value='{tipo_id}' selected>{tipo}</option></select>\
+         <select id='selTipoProcedimento' name='selTipoProcedimento'>{opcoes_tipo}</select>\
          <input type='text' id='txtDescricao' name='txtDescricao' value='{descricao}'>\
          <input type='hidden' id='hdnAssuntos' name='hdnAssuntos' value=''>\
          <input type='hidden' id='hdnInteressadosProcedimento' name='hdnInteressadosProcedimento' value=''>\
@@ -280,7 +290,10 @@ pub(crate) fn propriedades(
         {
             assuntos_pen3::formulario(&criado)
         }
-        Ok(Some(criado)) => propriedades_html(&criado),
+        Ok(Some(criado)) => match criacao_processo::listar(banco, instalacao, cenario) {
+            Ok(tipos) => propriedades_html(&criado, tipos.as_deref().unwrap_or_default()),
+            Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+        },
         Ok(None) => Resposta::nova(Estado::NaoEncontrado),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
