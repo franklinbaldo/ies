@@ -52,7 +52,9 @@ fn buscar(
     if !nup_formatado(termo)
         || avancada::valor(&campos, "hdnInicio") != "0"
         || avancada::valor(&campos, "sbmPesquisar") != "Pesquisar"
-        || !campos.iter().all(|(nome, valor)| neutro(nome, valor, termo))
+        || !campos
+            .iter()
+            .all(|(nome, valor)| neutro(nome, valor, termo))
     {
         return Err(Estado::DadosInsuficientes);
     }
@@ -70,24 +72,16 @@ fn buscar(
     }
     // O estado sintético contém processos, mas não o índice real da instalação.
     // Só modelamos um NUP lexical único pertencente à unidade da sessão.
-    let processos = iesei::documentos_simulados::ids_por_nup(
-        banco,
-        escopo.instalacao,
-        escopo.cenario,
-        termo,
-    )
-    .map_err(|_| Estado::DadosInsuficientes)?;
+    let processos =
+        iesei::documentos_simulados::ids_por_nup(banco, escopo.instalacao, escopo.cenario, termo)
+            .map_err(|_| Estado::DadosInsuficientes)?;
     let [id] = processos.as_slice() else {
         return Err(Estado::DadosInsuficientes);
     };
-    let processo = iesei::documentos_simulados::ler_processo(
-        banco,
-        escopo.instalacao,
-        escopo.cenario,
-        id,
-    )
-    .map_err(|_| Estado::DadosInsuficientes)?
-    .ok_or(Estado::DadosInsuficientes)?;
+    let processo =
+        iesei::documentos_simulados::ler_processo(banco, escopo.instalacao, escopo.cenario, id)
+            .map_err(|_| Estado::DadosInsuficientes)?
+            .ok_or(Estado::DadosInsuficientes)?;
     if processo.unidade != escopo.unidade.as_str()
         || id.is_empty()
         || !id.bytes().all(|b| b.is_ascii_digit())

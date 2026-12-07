@@ -14,9 +14,9 @@ use coorte_documental::pesquisa_documental;
 pub(crate) mod contato;
 mod contato_documental;
 mod orgaos;
-mod protocolo_processual;
 mod paginas;
 mod processos;
+mod protocolo_processual;
 
 /// Consulta o numero solicitado pela CLI. Nao cria documento nem
 /// escolhe um ID arbitrario se a pesquisa encontra mais de um.
