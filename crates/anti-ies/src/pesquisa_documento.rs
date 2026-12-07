@@ -90,11 +90,16 @@ fn formulario_de_pesquisa(
     };
     let hash = "c".repeat(64);
     let (id_contato, rotulo) = (crate::escapar(contato.0), crate::escapar(contato.1));
-    let interessado = if id_contato.is_empty() {
-        ""
-    } else {
-        " checked"
+    let marcado = |papel| {
+        if periodo.is_some_and(|p| p.papel.split(',').any(|v| v == papel)) {
+            " checked"
+        } else {
+            ""
+        }
     };
+    let interessado = marcado("interessado");
+    let remetente = marcado("remetente");
+    let destinatario = marcado("destinatario");
     let (p, d, de, ate) = match periodo {
         Some(periodo) => (
             " checked",
@@ -145,8 +150,8 @@ fn formulario_de_pesquisa(
         <input type="hidden" id="hdnIdContato" name="hdnIdContato" value="{id_contato}"/>
         <input type="text" id="txtContato" name="txtContato" value="{rotulo}"/>
         <input type="checkbox" name="chkSinInteressado" id="chkSinInteressado" value="S"{interessado}/>
-        <input type="checkbox" name="chkSinRemetente" id="chkSinRemetente" value="S"/>
-        <input type="checkbox" name="chkSinDestinatario" id="chkSinDestinatario" value="S"/>
+        <input type="checkbox" name="chkSinRemetente" id="chkSinRemetente" value="S"{remetente}/>
+        <input type="checkbox" name="chkSinDestinatario" id="chkSinDestinatario" value="S"{destinatario}/>
         <input type="text" id="txtProtocoloPesquisa" name="txtProtocoloPesquisa" maxlength="50" value="{}"/>
         <input type="hidden" id="hdnIdUsuarioGerador1" name="hdnIdUsuarioGerador1" value=""/>
         <input type="hidden" id="hdnIdUsuarioGerador2" name="hdnIdUsuarioGerador2" value=""/>
@@ -250,7 +255,7 @@ fn periodo_processual(
     let Some(deslocamento) = campo("hdnInicio").and_then(|s| s.parse::<u64>().ok()) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    let (id, rotulo) = match contato::criterio(corpo, banco, instalacao, cenario, unidade) {
+    let (id, rotulo, papel) = match contato::criterio(corpo, banco, instalacao, cenario, unidade) {
         Ok(contato) => contato,
         Err(estado) => return Resposta::nova(estado),
     };
@@ -299,7 +304,7 @@ fn periodo_processual(
         de: &de,
         ate: &ate,
         id_contato: &id,
-        papel: if id.is_empty() { "" } else { "interessado" },
+        papel,
         descricao: &descricao,
         observacao: &observacao,
     };
@@ -413,7 +418,7 @@ pub fn responder_pesquisa(
                 return resposta;
             }
             let radio = super::documentos::campo_formulario_unico(corpo, "rdoPesquisarEm");
-            if avancada::excede_coorte_basica(corpo, matches!(radio.as_deref(), Some("P" | "D"))) {
+            if avancada::excede_coorte_basica(corpo, radio.as_deref()) {
                 return Resposta::nova(Estado::DadosInsuficientes);
             }
             if radio.as_deref() == Some("P") {
