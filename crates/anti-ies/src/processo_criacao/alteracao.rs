@@ -305,27 +305,44 @@ fn alterar_tipo(
         recarregado.tipo = tipo.nome;
         return super::propriedades_html(&recarregado, &tipos);
     }
-    match banco.execute(
-        "UPDATE processo_criado SET id_tipo=?1, especificacao=?6
-         WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4 AND id_tipo=?5
-           AND especificacao=?7 AND observacoes=?8 AND nivel=?9
-           AND hipotese_id IS ?10 AND hipotese_nome IS ?11
-           AND EXISTS (SELECT 1 FROM tipo_processo_simulado
-                       WHERE origem=?2 AND cenario=?3 AND id_tipo=?1)",
-        rusqlite::params![
-            id_tipo,
-            instalacao.url_base(),
-            cenario,
-            criado.id_procedimento,
-            criado.id_tipo,
-            especificacao,
-            criado.especificacao,
-            criado.observacoes,
-            criado.nivel,
-            criado.hipotese_id,
-            criado.hipotese_nome
-        ],
-    ) {
+    let alterado = if especificacao == criado.especificacao {
+        banco.execute(
+            "UPDATE processo_criado SET id_tipo=?1
+             WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4 AND id_tipo=?5
+               AND EXISTS (SELECT 1 FROM tipo_processo_simulado
+                           WHERE origem=?2 AND cenario=?3 AND id_tipo=?1)",
+            rusqlite::params![
+                id_tipo,
+                instalacao.url_base(),
+                cenario,
+                criado.id_procedimento,
+                criado.id_tipo
+            ],
+        )
+    } else {
+        banco.execute(
+            "UPDATE processo_criado SET id_tipo=?1, especificacao=?6
+             WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4 AND id_tipo=?5
+               AND especificacao=?7 AND observacoes=?8 AND nivel=?9
+               AND hipotese_id IS ?10 AND hipotese_nome IS ?11
+               AND EXISTS (SELECT 1 FROM tipo_processo_simulado
+                           WHERE origem=?2 AND cenario=?3 AND id_tipo=?1)",
+            rusqlite::params![
+                id_tipo,
+                instalacao.url_base(),
+                cenario,
+                criado.id_procedimento,
+                criado.id_tipo,
+                especificacao,
+                criado.especificacao,
+                criado.observacoes,
+                criado.nivel,
+                criado.hipotese_id,
+                criado.hipotese_nome
+            ],
+        )
+    };
+    match alterado {
         Ok(1) => Resposta::redirecionar(format!(
             "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
             criado.id_procedimento
