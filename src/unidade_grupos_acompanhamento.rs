@@ -1,0 +1,191 @@
+//! Grupos de Acompanhamento Especial publicados na unidade ativa.
+use crate::acao_do_sei::AcaoDoSei;
+use crate::legenda::{Faixa, Legenda, ler_legenda};
+use crate::tela_html::{Elemento, HtmlServido, arvore};
+use crate::transporte::envio_post::ler_tela_via;
+use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
+use crate::transporte::{self, FalhaTransporte, RespostaWeb};
+use anyhow::{Context, ensure};
+use serde::Serialize;
+use std::collections::HashSet;
+use std::io::Read;
+
+#[derive(Serialize)]
+struct Grupo {
+    id: String,
+    nome: String,
+}
+
+#[derive(Serialize)]
+struct Lista {
+    unidade: String,
+    total_declarado: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    faixa_observada: Option<Faixa>,
+    itens: Vec<Grupo>,
+}
+
+fn texto(no: Elemento<'_>) -> String {
+    no.texto().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
+    let dom = arvore(html);
+    let form = crate::formulario_web::localizar_formulario(&dom, "frmGrupoAcompanhamentoLista")?;
+    let mut tabelas = form
+        .elementos("table")
+        .filter(|tabela| tabela.atributo("summary") == Some("Tabela de Grupos de Acompanhamento."));
+    let tabela = tabelas
+        .next()
+        .context("Tabela de grupos de acompanhamento ausente")?;
+    ensure!(
+        tabelas.next().is_none(),
+        "Tabela de grupos de acompanhamento ambígua"
+    );
+    let mut captions = tabela.elementos("caption");
+    let caption = texto(
+        captions
+            .next()
+            .context("Legenda de grupos de acompanhamento ausente")?,
+    );
+    ensure!(
+        captions.next().is_none() && caption.starts_with("Lista de Grupos de Acompanhamento ("),
+        "Legenda de grupos de acompanhamento inesperada"
+    );
+    let legenda = ler_legenda(&caption)?;
+    let mut linhas = tabela.elementos("tr");
+    let cabe = linhas
+        .next()
+        .context("Cabeçalho de grupos de acompanhamento ausente")?;
+    ensure!(
+        cabe.filhos().map(|no| (no.nome(), texto(no))).eq([
+            ("th", String::new()),
+            ("th", "Nome".into()),
+            ("th", "Ações".into()),
+        ]),
+        "Colunas de grupos de acompanhamento inesperadas"
+    );
+    let mut ids = HashSet::new();
+    let mut itens = Vec::new();
+    for linha in linhas {
+        let celulas: Vec<_> = linha.filhos().collect();
+        let [selecao, nome, _acoes] = celulas.as_slice() else {
+            anyhow::bail!("Linha de grupo de acompanhamento incompleta");
+        };
+        ensure!(
+            celulas.iter().all(|no| no.nome() == "td"),
+            "Células de grupo de acompanhamento inesperadas"
+        );
+        let mut caixas = selecao
+            .elementos("input")
+            .filter(|n| n.atributo("type") == Some("checkbox"));
+        let id = caixas
+            .next()
+            .and_then(|n| n.atributo("value"))
+            .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+            .context("Identidade de grupo de acompanhamento ausente")?;
+        ensure!(
+            caixas.next().is_none() && ids.insert(id),
+            "Identidade de grupo de acompanhamento ambígua"
+        );
+        let nome = texto(*nome);
+        ensure!(!nome.is_empty(), "Nome do grupo de acompanhamento ausente");
+        itens.push(Grupo {
+            id: id.to_owned(),
+            nome,
+        });
+    }
+    let quantidade = match &legenda.faixa {
+        Some(faixa)
+            if faixa.inicio > 0 && faixa.fim >= faixa.inicio && faixa.fim <= legenda.total =>
+        {
+            faixa.fim - faixa.inicio + 1
+        }
+        Some(_) => anyhow::bail!("Faixa de grupos de acompanhamento inválida"),
+        None => legenda.total,
+    };
+    ensure!(
+        itens.len() == quantidade,
+        "Contagem de grupos de acompanhamento divergente"
+    );
+    Ok((legenda, itens))
+}
+
+fn conferir_unidade(html: &HtmlServido, unidade: &str) -> anyhow::Result<()> {
+    ensure!(
+        crate::controle_contexto::unidade_publicada_compativel(&arvore(html), unidade)?,
+        "Unidade inesperada"
+    );
+    Ok(())
+}
+
+fn ler_via<R: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Lista> {
+    let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
+    let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
+    ensure!(
+        unidade_pedida.is_none_or(|u| u == unidade),
+        "Unidade inesperada"
+    );
+    let url_lista = crate::unidade_lupa::destino(
+        &controle.html,
+        &controle.url,
+        origem,
+        AcaoDoSei::AcompanhamentoListar,
+    )?;
+    let cookie = cookie.valor()?;
+    let acompanhamentos = transporte::decodificar_resposta(get(&url_lista, cookie)?)?;
+    conferir_unidade(&acompanhamentos, &unidade)?;
+    let url = crate::unidade_lupa::destino_do_botao(
+        &acompanhamentos,
+        &url_lista,
+        origem,
+        "btnGrupoAcompanhamentoListar",
+        AcaoDoSei::GrupoAcompanhamentoListar,
+    )?;
+    let grupos = transporte::decodificar_resposta(get(&url, cookie)?)?;
+    conferir_unidade(&grupos, &unidade)?;
+    let (legenda, itens) = ler_pagina(&grupos)?;
+    Ok(Lista {
+        unidade,
+        total_declarado: legenda.total,
+        faixa_observada: legenda.faixa,
+        itens,
+    })
+}
+
+pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let lista = ler_via(
+        sessao.url_do_controle(),
+        sessao.origem(),
+        sessao.cookie(),
+        unidade,
+        transporte::get_https,
+    )?;
+    if json {
+        println!("{}", serde_json::to_string(&lista)?);
+    } else {
+        println!(
+            "Grupos de acompanhamento em {}: {} na página de {} declarados.",
+            lista.unidade,
+            lista.itens.len(),
+            lista.total_declarado
+        );
+        for item in lista.itens {
+            println!("{} {}", item.id, item.nome);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "unidade_grupos_acompanhamento/acervo.rs"]
+mod acervo;
