@@ -531,6 +531,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         | Domain::Documento(_)
         | Domain::Unidade(_)
         | Domain::Indice(_)
+        | Domain::Cadastro(_)
         | Domain::Assunto(_)
         | Domain::Contato(_)
         | Domain::Usuario(_)
