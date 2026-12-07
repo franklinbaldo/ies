@@ -5,14 +5,19 @@ operation: grupo_envio.obter
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # grupo_envio.obter
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+`ies grupo-envio obter` confere o ID do grupo e preserva os IDs das
+unidades. O teste de replay do PEN1 confere a consulta por ID. O ensaio
+de 5 de dezembro de 2026 usou o comando para reler os grupos criados.
+[Teste de replay do PEN1](../../src/grupo_envio_cli/tests.rs#L95) ·
+[Ensaio em treinamento](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md).
+
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com

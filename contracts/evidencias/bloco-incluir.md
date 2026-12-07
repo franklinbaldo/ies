@@ -5,15 +5,17 @@ operation: bloco.incluir
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 18
 unresolved_steps: 0
 ---
 
 # bloco.incluir
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+Os estados por instalação registram a matriz de demonstrações do Todos.
+O teste da CLI inclui um documento em um bloco de assinatura e relê a
+associação.
+[Referência da operação](../cli/bloco-incluir.md) · [Evidência do IES](../../tests/aies_documento_cli/testes_bloco_incluir.rs)
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

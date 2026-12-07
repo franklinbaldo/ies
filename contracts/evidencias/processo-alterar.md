@@ -5,15 +5,18 @@ operation: processo.alterar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 31
 unresolved_steps: 0
 ---
 
 # processo.alterar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies processo alterar` confirma alterações por releitura do cadastro. No PEN3, a CLI
+incluiu e retirou assunto de um cadastro público em duas operações confirmadas.
+[Captura dos POSTs e ensaio da CLI no PEN3](../../docs/validacao-live/2026-12-06-pen3-assuntos-post.md)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

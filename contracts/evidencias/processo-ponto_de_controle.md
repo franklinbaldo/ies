@@ -5,15 +5,18 @@ operation: processo.ponto_de_controle
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 8
 unresolved_steps: 0
 ---
 
 # processo.ponto_de_controle
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies processo ponto-de-controle` seleciona uma opção ofertada ou retira o ponto atual.
+A bancada confirma a seleção relida e o novo registro no histórico.
+[Teste da alteração e retirada do ponto](../../tests/aies_comentarios_cli/pontos_de_controle.rs#L139) · [Replay da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47861385007)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

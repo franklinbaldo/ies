@@ -5,14 +5,19 @@ operation: grupo_envio.excluir
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 8
 unresolved_steps: 0
 ---
 
 # grupo_envio.excluir
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+`ies grupo-envio excluir` confere a prévia e relê o catálogo após
+um POST de exclusão. A bancada cobre a exclusão, a prévia obsoleta e a
+falha de releitura sem repetição. Ensaio em treinamento `NOT_RUN`.
+[PR #966](https://github.com/franklinbaldo/ies/pull/966) ·
+[Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47674733708).
+
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com

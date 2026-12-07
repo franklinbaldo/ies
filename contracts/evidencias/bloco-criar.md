@@ -5,15 +5,17 @@ operation: bloco.criar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 25
 unresolved_steps: 0
 ---
 
 # bloco.criar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+Os estados por instalação registram a matriz de demonstrações do Todos.
+O teste da CLI confirma um novo bloco e preserva um bloco de mesmo nome. A
+criação também passou no ensaio em seis instalações de treinamento.
+[Referência da operação](../../tests/aies_bloco_cli/criar.rs) · [Evidência do IES](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md)
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

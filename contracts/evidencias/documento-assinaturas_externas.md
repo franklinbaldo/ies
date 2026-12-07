@@ -5,15 +5,17 @@ operation: documento.assinaturas_externas
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 10
 unresolved_steps: 0
 ---
 
 # documento.assinaturas_externas
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+Os estados por instalação registram a matriz de demonstrações do Todos.
+A CLI lê a lista de liberações do documento. O replay da UFRJ confere a
+mesma liberação antes e depois do cancelamento gravado.
+[Referência da operação](../cli/documento-assinaturas-externas.md) · [Evidência do IES](https://github.com/franklinbaldo/ies/actions/runs/47829228261)
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

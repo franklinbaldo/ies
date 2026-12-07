@@ -5,14 +5,19 @@ operation: marcador.excluir
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 10
 unresolved_steps: 0
 ---
 
 # marcador.excluir
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+`ies marcador excluir` confere a unidade e o ID antes da confirmação.
+Na bancada, o comando envia um POST e exige que apenas o marcador
+solicitado desapareça da lista relida. Ensaio em treinamento `NOT_RUN`.
+[Contrato](../cli/marcador-excluir.md) ·
+[Suíte Rust da exclusão](https://github.com/franklinbaldo/ies/actions/runs/47678990162).
+
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com

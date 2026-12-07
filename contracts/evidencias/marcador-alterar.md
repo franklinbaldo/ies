@@ -5,14 +5,19 @@ operation: marcador.alterar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 10
 unresolved_steps: 0
 ---
 
 # marcador.alterar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+`ies marcador alterar` confirma a alteração de um marcador ativo na
+bancada. O teste do binário relê o mesmo ID e confere que a descrição
+omitida permanece igual. Ensaio em treinamento `NOT_RUN`.
+[Contrato](../cli/marcador-alterar.md) ·
+[Teste da alteração](../../tests/aies_marcadores_cli/criacao_confirmada.rs#L489).
+
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com

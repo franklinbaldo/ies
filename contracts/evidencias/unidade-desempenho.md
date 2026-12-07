@@ -5,15 +5,18 @@ operation: unidade.desempenho
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 14
 unresolved_steps: 0
 ---
 
 # unidade.desempenho
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies unidade desempenho` lê os resultados da unidade ativa e confere o período e o
+modo devolvidos. A bancada verifica os modos com e sem `--concluidos`.
+[Teste dos modos do relatório de desempenho](../../tests/unidade_desempenho_https.rs#L187) · [Replay dos relatórios](https://github.com/franklinbaldo/ies/actions/runs/47887045855)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

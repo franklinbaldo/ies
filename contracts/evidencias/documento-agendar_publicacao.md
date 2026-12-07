@@ -5,15 +5,17 @@ operation: documento.agendar_publicacao
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 4
 unresolved_steps: 0
 ---
 
 # documento.agendar_publicacao
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+Os estados por instalação registram a matriz de demonstrações do Todos.
+A bancada agenda a publicação e confirma a nova linha. O replay da UnB
+confere a oferta e a releitura do agendamento.
+[Referência da operação](https://github.com/franklinbaldo/ies/pull/1203) · [Evidência do IES](https://github.com/franklinbaldo/ies/actions/runs/47900763909)
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

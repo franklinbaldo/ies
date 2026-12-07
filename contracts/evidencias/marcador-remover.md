@@ -5,14 +5,19 @@ operation: marcador.remover
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # marcador.remover
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+`ies processo marcar NUP --retirar RÓTULO --confirmar` retira o marcador
+com um POST e relê o processo para conferir a retirada. O ensaio de
+20 de novembro de 2026 registrou o cenário nas sete instalações.
+[Teste de retirada](../../tests/aies_marcadores_cli.rs#L510) ·
+[Ensaio em treinamento](../../docs/validacao-live/2026-11-20-promocao-7-instalacoes.md#resultado).
+
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com

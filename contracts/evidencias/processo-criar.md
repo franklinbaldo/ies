@@ -5,15 +5,21 @@ operation: processo.criar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 235
 unresolved_steps: 0
 ---
 
 # processo.criar
 
-Origem: matriz de demonstrações do Todos. IES Rust: fluxo Web parcial com testes de transporte sintético, sem paridade live/replay comprovada.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+Os estados por instalação registram a matriz de demonstrações do Todos.
+A CLI do IES cria o processo com um POST e confere a nova identidade
+em releituras independentes. A criação passou nas sete instalações de
+treinamento em 10 de novembro de 2026. A bancada também comparou os
+campos do POST de criação pública com os bytes capturados em Goiás.
+[Contrato](../cli/processo-criar.md) ·
+[Ensaio da CLI](../../docs/validacao-live/2026-11-10-escritas-em-lote-7-instalacoes.md) ·
+[Comparação do POST de Goiás](../../docs/validacao-live/2026-12-06-go-criacao-post.md)
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

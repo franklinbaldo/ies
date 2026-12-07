@@ -5,14 +5,19 @@ operation: usuario.listar_unidades
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 22
 unresolved_steps: 0
 ---
 
 # usuario.listar_unidades
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+`ies usuario listar-unidades` consulta as permissões da sessão em dois
+GETs e preserva a unidade ativa. O replay conferiu a lista na UnB, na
+UFRJ e em Goiás. Ensaio da CLI em treinamento `NOT_RUN`.
+[Contrato](../cli/usuario-listar-unidades.md) ·
+[Replay das três instalações](https://github.com/franklinbaldo/ies/actions/runs/47846883513).
+
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com

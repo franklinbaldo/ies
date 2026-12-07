@@ -5,15 +5,19 @@ operation: processo.enviar_email
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 5
 unresolved_steps: 0
 ---
 
 # processo.enviar_email
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies processo enviar-email` envia o formulário sem anexos e relê o andamento de
+correspondência. O teste usa um destinatário sintético e confirma o registro no
+processo.
+[Teste do envio de processo sem anexos](../../tests/aies_documento_interprocessos_cli/email.rs#L68) · [Replay PEN1 e Goiás](https://github.com/franklinbaldo/ies/actions/runs/47893126085)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

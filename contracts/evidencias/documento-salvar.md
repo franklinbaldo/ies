@@ -5,15 +5,18 @@ operation: documento.salvar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # documento.salvar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+Os estados por instalação registram a matriz de demonstrações do Todos.
+A CLI salva o documento e verifica a versão depois do envio. O ensaio
+anterior passou em sete instalações. A captura posterior de Goiás comprova a
+versão e a seção principal e registra divergências em seis seções vizinhas.
+[Referência da operação](../cli/documento-salvar.md) · [Evidência do IES](../../docs/validacao-live/2026-12-06-go-cassette-editor.md)
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

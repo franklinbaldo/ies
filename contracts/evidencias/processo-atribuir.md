@@ -5,15 +5,19 @@ operation: processo.atribuir
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 14
 unresolved_steps: 0
 ---
 
 # processo.atribuir
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies processo atribuir` atribui o processo ao usuário selecionado e permite remover a
+atribuição. O ensaio de 20/11 registra as duas escritas em sete instalações, com nova
+execução na UnB após correção.
+[Resultados e correção da releitura na UnB](../../docs/validacao-live/2026-11-20-promocao-7-instalacoes.md#resultado)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
