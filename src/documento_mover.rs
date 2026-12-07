@@ -344,10 +344,14 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
         )
     })();
     if let Err(e) = verificacao {
-        return Err(match falha {
+        let causa = match falha {
             Some(f) => e.context(format!("MovimentacaoIncerta: falha do envio ({f})")),
             None => e,
-        });
+        };
+        return Err(causa.context(format!(
+            "MovimentacaoIncerta: não repita a confirmação; confira o documento {} nas árvores dos processos {} (origem) e {} (destino)",
+            feito.numero, feito.processo_origem, feito.processo_destino
+        )));
     }
     feito.confirmado = true;
     feito.alterado = true;
