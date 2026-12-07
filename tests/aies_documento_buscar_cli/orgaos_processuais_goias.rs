@@ -393,3 +393,70 @@ fn goias_aceita_post_saneado_e_recusa_combinacao_nao_gravada() {
         assert!(!resposta.corpo.contains("pesquisaSemResultado"));
     }
 }
+
+#[test]
+fn zero_restrito_contraditorio_nao_vira_sem_resultado() {
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    preparar_estado(
+        &mut banco,
+        &instalacao,
+        EstadoDeBusca::OrgaosProcessuaisGoias(Caso::AbcRestrito),
+    );
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    let responder = |banco: &Connection, corpo: &str| {
+        anti_ies::pesquisa_documento::responder_pesquisa(
+            "POST",
+            "/sei/controlador.php?acao=protocolo_pesquisar",
+            corpo,
+            banco,
+            &instalacao,
+            CENARIO,
+        )
+    };
+    let zero = responder(&banco, goias_restrito::POST_ABC_P1);
+    assert_eq!(zero.estado, anti_ies::Estado::Ok);
+    assert!(zero.corpo.contains("pesquisaSemResultado"));
+
+    // Contraprova sintética: a mesma chave que declarou zero tem uma página 2
+    // positiva. Não atribuir essa contradição à gravação histórica de Goiás.
+    pesquisa_avancada::guardar_pagina(
+        &mut banco,
+        pesquisa_avancada::Escopo {
+            instalacao: &instalacao,
+            cenario: CENARIO,
+            unidade: &unidade,
+        },
+        pesquisa_avancada::Criterios {
+            orgaos: &[goias::ABC_ID],
+            unidade_geradora: "",
+            assunto: "",
+            de: goias::DE,
+            ate: goias::ATE,
+            restringe_orgao: true,
+        },
+        &Pagina {
+            numero: 2,
+            inicio: 11,
+            fim: 11,
+            total: 11,
+            ids: vec![goias::PROCESSOS_CGE[0][0].to_string()],
+        },
+    )
+    .unwrap();
+    let pagina_2 = goias_restrito::POST_ABC_P1
+        .replace("&sbmPesquisar=Pesquisar", "")
+        .replace("hdnInicio=0", "hdnInicio=10");
+    for corpo in [goias_restrito::POST_ABC_P1, pagina_2.as_str()] {
+        let resposta = responder(&banco, corpo);
+        assert_eq!(resposta.estado, anti_ies::Estado::DadosInsuficientes);
+        assert!(!resposta.corpo.contains("pesquisaSemResultado"));
+    }
+    let sem_restricao = responder(&banco, goias::POST_ABC_P1);
+    assert_eq!(sem_restricao.estado, anti_ies::Estado::Ok);
+    assert!(sem_restricao.corpo.contains("pesquisaSemResultado"));
+    let outra = responder(&banco, goias_restrito::POST_CGE_P2);
+    assert_eq!(outra.estado, anti_ies::Estado::Ok);
+    assert!(outra.corpo.contains("11 resultados"));
+}
