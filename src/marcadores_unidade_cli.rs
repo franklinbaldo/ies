@@ -5,6 +5,9 @@ mod criar_confirmado;
 pub(crate) mod estado_confirmado;
 pub(crate) mod excluir_confirmado;
 mod filtro_sn;
+
+#[cfg(test)]
+pub(crate) use filtro_sn::derivar as derivar_filtro_producao;
 pub(crate) mod listar_processos;
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;

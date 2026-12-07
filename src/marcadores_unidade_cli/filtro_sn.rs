@@ -63,7 +63,7 @@ pub(super) fn valor(html: &HtmlServido) -> Result<Option<Estado>, ErroCatalogo> 
     }
 }
 
-fn derivar(
+pub(crate) fn derivar(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     unidade: &str,
@@ -270,7 +270,7 @@ mod tests {
         let hash = "a".repeat(64);
         let acao = format!("controlador.php?acao=marcador_listar&infra_hash={hash}");
         let html = format!(
-            r#"<form id="frmMarcadorLista" method="post" action="{acao}">
+            r##"<form id="frmMarcadorLista" method="post" action="{acao}">
                 <input type="hidden" id="hdnMarcadoresFiltro" name="hdnMarcadoresFiltro" value="S">
                 <input type="hidden" name="hdnInfraItemId" value="">
                 <a href="#" onclick="filtrar('N')">Inativos</a></form>
@@ -278,7 +278,7 @@ mod tests {
                     document.getElementById('hdnMarcadoresFiltro').value = valor;
                     document.getElementById('frmMarcadorLista').action = '{acao}';
                     document.getElementById('frmMarcadorLista').submit();
-                }}</script>"#
+                }}</script>"##
         );
         let url = format!("{origem}/{acao}");
         for (texto, sucesso) in [

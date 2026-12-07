@@ -157,6 +157,16 @@ fn derivar(
         derivada.corpo() == esperado.as_bytes(),
         "as alterações se limitam ao filtro"
     );
+    let destino = match destino {
+        "S" => Estado::Ativo,
+        "N" => Estado::Inativo,
+        _ => panic!("vista da gravação"),
+    };
+    let producao =
+        crate::marcadores_unidade_cli::derivar_filtro_producao(instalacao, &tela, unidade, destino)
+            .unwrap_or_else(|_| panic!("a CLI deriva a submissão da gravação"));
+    assert!(producao.url() == derivada.url());
+    assert!(producao.corpo() == derivada.corpo());
     derivada
 }
 
