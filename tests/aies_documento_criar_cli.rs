@@ -275,7 +275,7 @@ fn executar_jornada<T>(
     duplicar_tipo: bool,
     preparar: impl FnOnce(&Connection, &Instalacao) + Send + 'static,
     exercitar: impl FnOnce(&dyn Fn(&[&str]) -> Output, &Mutex<Vec<String>>) -> T
-        + std::panic::UnwindSafe,
+    + std::panic::UnwindSafe,
 ) -> (T, Vec<String>, EstadoJornada) {
     let (cert, identity) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
