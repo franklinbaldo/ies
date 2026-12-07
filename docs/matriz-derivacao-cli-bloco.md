@@ -156,3 +156,7 @@ treinamento `NOT_RUN`.
 [PR #1091](https://github.com/franklinbaldo/ies/pull/1091) ·
 [Replay da UnB](https://github.com/franklinbaldo/ies/actions/runs/47844685800) ·
 [Testes HTTP e da CLI](https://github.com/franklinbaldo/ies/actions/runs/47844534126)
+
+## Retirada de documentos do bloco
+
+`ies bloco retirar` mostra a prévia e, com `--confirmar`, remove a associação ao bloco e relê a lista. O teste de CLI na bancada confirma que os documentos continuam no processo e que o bloco vazio é retornado. A gravação da UnB preserva o formulário, o `302` e a releitura após a retirada. O corpo do POST original está ausente. [PR #1116](https://github.com/franklinbaldo/ies/pull/1116) · [Replay da UnB](https://github.com/franklinbaldo/ies/actions/runs/47856872840) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47856887516)

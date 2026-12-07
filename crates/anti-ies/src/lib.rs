@@ -15,6 +15,7 @@ mod documento_mover;
 pub mod documento_versoes;
 mod documentos;
 pub mod editor_documento;
+mod grupo_email;
 mod grupo_envio;
 mod grupos_acompanhamento;
 mod lupa_unidades;
