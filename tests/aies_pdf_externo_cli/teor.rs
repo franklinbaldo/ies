@@ -1,4 +1,4 @@
-use super::{Leitura, Pasta, executar_bancada, json};
+use super::{EntradaDeJuntada, Leitura, Pasta, executar_bancada, json};
 use std::fs;
 use std::path::Path;
 use std::process::Output;
@@ -13,7 +13,9 @@ fn executar_com_teor(
     let (saidas, eventos, total, arquivos) = executar_bancada(
         incerteza.then_some(1),
         None,
-        somente_previa,
+        EntradaDeJuntada::Documento {
+            previa: somente_previa,
+        },
         leitura,
         &[],
         pdf_de_teor.map(|bytes| (bytes, super::ScratchPdf::Livre)),
@@ -86,7 +88,7 @@ fn pdf_sem_cache_preserva_orfao_antigo_do_pai() {
     let (saidas, eventos, documentos, arquivos) = executar_bancada(
         None,
         None,
-        false,
+        EntradaDeJuntada::Documento { previa: false },
         Leitura::Pdf,
         &[],
         Some((PDF_NATIVO, super::ScratchPdf::Orfao)),

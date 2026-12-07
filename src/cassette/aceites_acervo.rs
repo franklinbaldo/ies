@@ -152,11 +152,48 @@ const SO_RELEITURA: &[(&str, &str)] = &[
         "controle_prazo_excluir",
         "processo prazo --excluir: releitura",
     ),
+    ("andamento_situacao_gerenciar", "processo ponto-de-controle"),
+    (
+        "procedimento_alterar",
+        "processo alterar-tipo e alterar-assunto",
+    ),
+    (
+        "procedimento_duplicar",
+        "processo duplicar: releitura do novo processo",
+    ),
+    ("documento_alterar", "documento alterar --descricao"),
+    (
+        "documento_mover",
+        "documento mover: releitura das duas árvores",
+    ),
+    (
+        "grupo_acompanhamento_cadastrar",
+        "grupo-acompanhamento criar",
+    ),
+    (
+        "grupo_acompanhamento_alterar",
+        "grupo-acompanhamento alterar",
+    ),
+    (
+        "grupo_acompanhamento_excluir",
+        "grupo-acompanhamento excluir",
+    ),
+    ("grupo_email_cadastrar", "grupo-email criar"),
+    ("grupo_email_alterar", "grupo-email alterar"),
+    ("grupo_email_excluir", "grupo-email excluir"),
+    ("grupo_unidade_cadastrar", "grupo-envio criar"),
+    ("publicacao_agendar", "documento agendar-publicacao"),
+    (
+        "publicacao_cancelar_agendamento",
+        "documento cancelar-publicacao",
+    ),
+    ("texto_padrao_interno_cadastrar", "texto-padrao criar"),
+    ("texto_padrao_interno_alterar", "texto-padrao alterar"),
+    ("texto_padrao_interno_excluir", "texto-padrao excluir"),
 ];
 
 /// Ações que o IES conhece, mas não envia como escrita própria.
 const FORA_DAS_ESCRITAS: &[&str] = &[
-    "procedimento_duplicar", // Primeira fatia: apenas consulta da oferta.
     "protocolo_pesquisa_rapida",
     "procedimento_gerar_pdf",
     "procedimento_gerar_zip",
@@ -164,21 +201,23 @@ const FORA_DAS_ESCRITAS: &[&str] = &[
     "procedimento_escolher_tipo",
     "documento_escolher_tipo",
     "protocolo_pesquisar",
-    // Propriedades: o IES só lê a tela por GET (`propriedades_*`).
-    "procedimento_alterar",
-    "documento_alterar",
-    // Lupa de unidades: só um passo de navegação até a lista.
-    "grupo_unidade_cadastrar",
-    // Prévia de destino de bloco: só lê o cadastro, sem POST de alteração.
-    "bloco_assinatura_alterar",
+    "publicacao_gerar_relacionada", // Replay original; a CLI ainda não envia o POST.
 ];
 
 /// Escrita disponível apenas na bancada; o corpo POST histórico não foi
 /// autenticado. O 302 observado não é aceite validado pelo IES.
 const SO_SINTETICA: &[(&str, &str)] = &[
+    ("bloco_assinatura_alterar", "bloco alterar --para"),
     ("rel_bloco_protocolo_cadastrar", "bloco incluir --processo"),
+    ("rel_bloco_protocolo_excluir", "bloco retirar --processo"),
+    ("grupo_bloco_cadastrar", "grupo-bloco criar"),
+    ("grupo_bloco_alterar", "grupo-bloco alterar"),
+    ("grupo_bloco_excluir", "grupo-bloco excluir"),
+    ("grupo_contato_cadastrar", "grupo-contato criar"),
+    ("grupo_contato_excluir", "grupo-contato excluir"),
     ("marcador_cadastrar", "marcador criar --confirmar"),
     ("grupo_unidade_alterar", "grupo-envio alterar"),
+    ("grupo_unidade_excluir", "grupo-envio excluir"),
     ("marcador_alterar", "marcador alterar --confirmar"),
     ("marcador_desativar", "marcador desativar --confirmar"),
     ("marcador_excluir", "marcador excluir --confirmar"),

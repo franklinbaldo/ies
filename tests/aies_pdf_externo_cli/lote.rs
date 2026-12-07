@@ -1,6 +1,58 @@
 use super::*;
 
 #[test]
+fn processo_juntar_consulta_a_oferta_e_confirma_dois_documentos() {
+    let segundo = b"%PDF-1.4\n2 0 obj\n%%EOF\n";
+    for previa in [true, false] {
+        let (saidas, eventos, total, arquivos) = executar_bancada(
+            None,
+            None,
+            EntradaDeJuntada::Processo { previa },
+            if previa {
+                Leitura::Nenhuma
+            } else {
+                Leitura::Pdf
+            },
+            &[segundo],
+            None,
+            None,
+        );
+        assert!(saidas[0].status.success(), "{:?}", saidas[0].stderr);
+        let resultado = json(&saidas[0]);
+        assert_eq!(resultado["confirmado"], !previa);
+        assert_eq!(resultado["itens"].as_array().unwrap().len(), 2);
+        assert_eq!(total, if previa { 0 } else { 2 });
+        assert!(eventos.iter().any(|e| e == "POST documento_receber 200"));
+        for evento in [
+            "POST documento_upload_anexo 200",
+            "POST documento_receber 302",
+        ] {
+            assert_eq!(
+                eventos.iter().filter(|e| e.as_str() == evento).count(),
+                total
+            );
+        }
+        if !previa {
+            assert_eq!(resultado["itens"][0]["numero_sei"], "050000001");
+            assert_eq!(resultado["itens"][1]["numero_sei"], "050000002");
+            assert_eq!(saidas.len(), 4);
+            for (saida, numero) in saidas.iter().skip(2).zip(["050000001", "050000002"]) {
+                assert!(saida.status.success(), "{:?}", saida.stderr);
+                assert_eq!(json(saida)["documentos"][0]["numero"], numero);
+            }
+            assert_eq!(
+                arquivos,
+                vec![
+                    Some(b"%PDF-1.4\n1 0 obj\n%%EOF\n".to_vec()),
+                    Some(segundo.to_vec()),
+                ],
+                "cada número SEI deve devolver o PDF juntado correspondente"
+            );
+        }
+    }
+}
+
+#[test]
 fn lote_previa_de_dois_pdfs_nao_escreve() {
     let (saidas, eventos, total, _) = executar(
         None,
@@ -99,11 +151,23 @@ fn lote_confirma_dois_pdfs_em_ordem_sem_retry() {
 
 #[test]
 fn lote_segundo_cadastro_incerto_preserva_primeiro_e_nao_tenta_terceiro() {
-    let (saidas, eventos, total, _) = executar(
+    for entrada in [
+        EntradaDeJuntada::Documento { previa: false },
+        EntradaDeJuntada::Processo { previa: false },
+    ] {
+        conferir_lote_segundo_cadastro_incerto(entrada);
+    }
+}
+
+fn conferir_lote_segundo_cadastro_incerto(entrada: EntradaDeJuntada) {
+    let (saidas, eventos, total, _) = executar_bancada(
         Some(2),
-        false,
+        None,
+        entrada,
         Leitura::Nenhuma,
         &[b"%PDF-1.4\n2 0 obj\n%%EOF\n", b"%PDF-1.4\n3 0 obj\n%%EOF\n"],
+        None,
+        None,
     );
     falha(&saidas[0], "LoteInterrompido");
     let stderr = String::from_utf8_lossy(&saidas[0].stderr);
