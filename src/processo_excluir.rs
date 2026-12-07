@@ -1,9 +1,15 @@
-//! Prévia de exclusão do processo, pela oferta da barra (PEN1).
-use crate::arvore_processo::ler_exclusao_da_barra;
+//! Exclusão do processo pela oferta da barra e pesquisa rápida (PEN1).
+use crate::acao_do_sei::AcaoDoSei;
+use crate::arvore_processo::{conferir_endereco_relativo, ler_exclusao_da_barra};
+use crate::formulario_web::{RespostaDoEnvio, TelaServida, derivar_submissao, enviar_submissao_via};
 use crate::instalacao::Instalacao;
-use crate::processo_concluir::escrita::{Contador, leitura};
-use crate::processo_obter::abrir_para_escrever;
-use crate::visao_do_controle::EnvioHttps;
+use crate::processo_concluir::FalhaDoEnvio;
+use crate::processo_concluir::escrita::{Contador, leitura, obter_tela, pela_funcao};
+use crate::processo_obter::{
+    CAMPO_DA_PESQUISA_RAPIDA, EnvioDoProcesso, PESQUISA_RAPIDA, SessaoDoProcesso,
+    abrir_para_escrever,
+};
+use crate::visao_do_controle::{EnvioDoControle as _, EnvioHttps};
 use crate::{Cli, Domain, Processo, ProcessoAcao};
 use anyhow::Context as _;
 
@@ -15,14 +21,12 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
-    if *confirmar {
-        return Some(Err(anyhow::anyhow!(
-            "ConfirmacaoDeExclusaoAindaNaoImplementada"
-        )));
-    }
     Some(crate::processo_concluir_cli::com_sessao(
         cli,
         |sessao, indice| {
+            if *confirmar {
+                crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+            }
             let instalacao =
                 Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
             let mut envio = EnvioHttps;
@@ -34,22 +38,49 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                 &mut rede,
             )?;
             let id = aberto.arvore.processo.id;
-            ler_exclusao_da_barra(&instalacao, &acoes.html_da_arvore, &id)?
+            let tela = ler_exclusao_da_barra(&instalacao, &acoes.html_da_arvore, &id)?
                 .context("ExclusaoDeProcessoNaoOferecida")?;
+            if *confirmar {
+                let unidade = aberto.unidade.as_deref().context("UnidadeNaoPublicada")?;
+                let (html, _) = obter_tela(&mut rede, &acoes.cookie, tela.as_str())?;
+                let url = ler_funcao(&instalacao, html.as_str(), &id)?;
+                let falha = pela_funcao(
+                    &mut rede,
+                    &acoes.cookie,
+                    &url,
+                    FalhaDoEnvio::RedirecionamentoNaFuncao,
+                );
+                indice.esquecer_processo_excluido(&instalacao, numero.as_str(), &id);
+                let releitura = pesquisar_ausencia(
+                    sessao,
+                    &instalacao,
+                    unidade,
+                    numero.as_str(),
+                    &mut rede,
+                );
+                if let Some(falha) = falha {
+                    return Err(anyhow::Error::new(falha)
+                        .context("ExclusaoIncerta: nao repita automaticamente"));
+                }
+                releitura.context("ExclusaoNaoVerificada: nao repita automaticamente")?;
+            }
             if cli.json {
                 let mut valor = serde_json::json!({
                     "nup": numero.as_str(),
                     "id_procedimento": id,
-                    "confirmado": false,
+                    "confirmado": confirmar,
+                    "verificado": confirmar,
                     "irreversivel": true,
                     "origem": "web",
                     "requisicoes": rede.feitas(),
                 });
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
+            } else if *confirmar {
+                println!("Exclusão aceita; pesquisa posterior sem resultado para {}.", numero.as_str());
             } else {
                 println!(
-                    "Prévia: excluir processo {}. Não tem volta. Confirmação ainda indisponível.",
+                    "Prévia: excluir processo {}. Não tem volta. Para executar, use --confirmar.",
                     numero.as_str()
                 );
             }
@@ -58,12 +89,127 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
     ))
 }
 
+/// Candidato da forma 4.0: confirmação ativa e URL literal no corpo
+/// da função, sem interpretar JavaScript. Replay precisa confirmar a forma.
+fn ler_funcao(instalacao: &Instalacao, html: &str, id: &str) -> anyhow::Result<String> {
+    let linhas: Vec<_> = html.lines().map(str::trim).collect();
+    let definicoes: Vec<_> = linhas
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.contains("function excluirProcesso("))
+        .map(|(i, _)| i)
+        .collect();
+    let [i] = definicoes.as_slice() else {
+        anyhow::bail!("FuncaoDeExclusaoAusenteOuRepetida");
+    };
+    let Some([cabecalho, confirmacao, destino, fecha_if, fecha_funcao]) =
+        linhas.get(*i..i + 5)
+    else {
+        anyhow::bail!("FuncaoDeExclusaoForaDaForma");
+    };
+    anyhow::ensure!(
+        *cabecalho == "function excluirProcesso(){"
+            && confirmacao.starts_with("if (confirm(")
+            && confirmacao.ends_with("){")
+            && *fecha_if == "}"
+            && *fecha_funcao == "}",
+        "FuncaoDeExclusaoForaDaForma"
+    );
+    let href = destino
+        .strip_prefix("location.href = '")
+        .and_then(|s| s.strip_suffix("';"))
+        .context("EnderecoDeExclusaoAusente")?;
+    Ok(conferir_endereco_relativo(
+        instalacao,
+        href,
+        AcaoDoSei::ProcedimentoExcluir,
+        id,
+    )?)
+}
+
+/// Uma pesquisa rápida nova, sem índice nem reaproveitamento da árvore.
+/// SemResultado significa ausência observada para a conta e unidade,
+/// não inexistência global. Não interpretar 302, 404 ou 500 como ausência.
+fn pesquisar_ausencia<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    instalacao: &Instalacao,
+    unidade: &str,
+    nup: &str,
+    rede: &mut Contador<'_, V>,
+) -> anyhow::Result<()> {
+    use crate::pesquisa_web::fluxo::{SessaoDaBusca, ler_controle};
+    let controle = ler_controle(
+        &SessaoDaBusca {
+            url_do_controle: sessao.url_do_controle,
+            origem: sessao.origem,
+            cookie: sessao.cookie,
+        },
+        Some(unidade),
+        rede,
+    )?;
+    let tela = &controle.tela;
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
+        .context("CharsetDoControleNaoSuportado")?;
+    let submissao = derivar_submissao(
+        &PESQUISA_RAPIDA,
+        instalacao,
+        &TelaServida {
+            url: &tela.url,
+            html: &tela.html,
+            codificacao,
+        },
+        Some(unidade),
+        &[(CAMPO_DA_PESQUISA_RAPIDA, nup)],
+    )?;
+    let resposta = enviar_submissao_via(submissao, sessao.cookie, |s, c| rede.post(s, c))?;
+    let RespostaDoEnvio::Html(html) = resposta else {
+        anyhow::bail!("PesquisaPosteriorNaoDemonstrouAusencia");
+    };
+    conferir_ausencia(&html)
+}
+
+fn conferir_ausencia(html: &crate::tela_html::HtmlServido) -> anyhow::Result<()> {
+    use crate::pesquisa_web::resposta::{RespostaDaPesquisa, ler_resposta_html};
+    anyhow::ensure!(
+        matches!(ler_resposta_html(html)?, RespostaDaPesquisa::SemResultado),
+        "PesquisaPosteriorNaoDemonstrouAusencia"
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::ler_exclusao_da_barra;
+    use super::{conferir_ausencia, ler_exclusao_da_barra, ler_funcao};
     use crate::arvore_processo::tests::NUP;
     use crate::arvore_processo::tests_concluir::arvore_para_concluir;
     use crate::arvore_processo::tests_tela::instalacao;
+
+
+    #[test]
+    fn funcao_de_exclusao_exige_confirmacao_ativa_e_identidade_exata() {
+        use crate::arvore_processo::tests_concluir::tela_do_no;
+        let i = instalacao();
+        let html = tela_do_no("007");
+        assert!(ler_funcao(&i, &html, "007").is_ok());
+        assert!(ler_funcao(&i, &html, "7").is_err());
+        assert!(ler_funcao(&i, &html.replace("if (confirm(", "//if (confirm("), "007").is_err());
+        assert!(ler_funcao(&i, &format!("{html}{html}"), "007").is_err());
+    }
+
+    #[test]
+    fn pesquisa_negativa_nao_confunde_html_vazio_ou_contraditorio() {
+        use crate::tela_html::HtmlServido;
+        let aviso = r#"<div class="pesquisaSemResultado">Nenhum resultado</div>"#;
+        assert!(conferir_ausencia(&HtmlServido::de_teste(aviso)).is_ok());
+        for html in [
+            String::new(),
+            format!("{aviso}{aviso}"),
+            format!("{aviso}<table class='pesquisaResultado'></table>"),
+            format!("{aviso}<div class='pesquisaBarraD'>1 resultados</div>"),
+        ] {
+            assert!(conferir_ausencia(&HtmlServido::de_teste(&html)).is_err());
+        }
+    }
 
     #[test]
     fn somente_oferta_explicita_e_unica_habilita_previa() {
@@ -119,7 +265,7 @@ mod tests {
 
 #[cfg(test)]
 mod acervo {
-    use super::ler_exclusao_da_barra;
+    use super::{conferir_ausencia, ler_exclusao_da_barra, ler_funcao};
     use crate::cassette::acervo::gravacao::{self, Resposta};
     use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate};
     use crate::tela_html::HtmlServido;
@@ -163,14 +309,17 @@ mod acervo {
         let tela = ler_exclusao_da_barra(&instalacao, html(anterior).as_str(), &id)
             .unwrap()
             .expect("oferta original");
-        assert!(respostas.iter().any(|r| {
+        let no = respostas.iter().find(|r| {
             r.passo > anterior.passo
                 && r.passo < exclusao.passo
                 && r.operacao == "arvore_visualizar"
                 && r.metodo == "GET"
                 && r.status == 200
                 && r.interacao["response"]["url"].as_str() == Some(tela.as_str())
-        }));
+        }).expect("tela original do nó");
+        let endereco = ler_funcao(&instalacao, html(no).as_str(), &id)
+            .expect("função original de exclusão");
+        assert!(exclusao.interacao["response"]["url"].as_str() == Some(endereco.as_str()));
         let pesquisas: Vec<_> = respostas
             .iter()
             .filter(|r| {
@@ -184,17 +333,7 @@ mod acervo {
         // NUP continua sendo responsabilidade da releitura executada pela CLI.
         for pesquisa in pesquisas {
             assert_eq!(pesquisa.status, 200);
-            let dom = crate::tela_html::arvore(&html(pesquisa));
-            assert_eq!(
-                dom.elementos("div")
-                    .filter(|no| no.tem_classe("pesquisaSemResultado"))
-                    .count(),
-                1
-            );
-            assert!(
-                !dom.elementos("table")
-                    .any(|no| no.tem_classe("pesquisaResultado"))
-            );
+            conferir_ausencia(&html(pesquisa)).expect("negativa original inequívoca");
         }
     }
 }
