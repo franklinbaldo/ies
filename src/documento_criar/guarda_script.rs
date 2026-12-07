@@ -28,6 +28,6 @@ fn botoes_salvar_publicam_acao(dom: &crate::tela_html::Documento) -> bool {
 /// A submissão HTTP é derivada do formulário servido e seu aceite exige
 /// 302 causal e releitura independente. Interpretar JavaScript para tentar
 /// simular a cadeia dos callbacks não é parte desse contrato.
-pub(super) fn cadastro_oferece_salvar(html: &crate::tela_html::HtmlServido) -> bool {
+pub(crate) fn cadastro_oferece_salvar(html: &crate::tela_html::HtmlServido) -> bool {
     botoes_salvar_publicam_acao(&crate::tela_html::arvore(html))
 }

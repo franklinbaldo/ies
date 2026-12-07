@@ -6,6 +6,7 @@ use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::instalacao::Instalacao;
 use serde::Serialize;
 type Tag<'p> = crate::tela_html::Elemento<'p>;
+pub(crate) mod alterar;
 #[path = "propriedades_documento/anexo.rs"]
 mod anexo;
 pub(crate) use anexo::ler_anexo_publicado;

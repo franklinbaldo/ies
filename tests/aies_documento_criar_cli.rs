@@ -232,6 +232,17 @@ fn executar_em(
     resposta_incerta: bool,
     duplicar_tipo: bool,
 ) -> (Vec<Output>, Vec<String>, usize) {
+    let (saidas, trilha, documentos) =
+        executar_em_com_estado(pasta, comandos, resposta_incerta, duplicar_tipo);
+    (saidas, trilha, documentos.len())
+}
+
+fn executar_em_com_estado(
+    pasta: &Pasta,
+    comandos: &[&[&str]],
+    resposta_incerta: bool,
+    duplicar_tipo: bool,
+) -> (Vec<Output>, Vec<String>, Vec<documentos::Documento>) {
     let (cert, identity) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
     let chave = ["infra", "hash"].join("_");
@@ -254,9 +265,7 @@ fn executar_em(
         while let Some(mut cliente) = aceitar(&escuta, &parar_sim) {
             atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
-        documentos::documentos(&banco, &instalacao, CENARIO, "10")
-            .unwrap()
-            .len()
+        documentos::documentos(&banco, &instalacao, CENARIO, "10").unwrap()
     });
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     proxy.set_nonblocking(true).unwrap();
@@ -327,9 +336,9 @@ fn executar_em(
         .collect();
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
-    let quantidade = simulador.join().unwrap();
+    let documentos = simulador.join().unwrap();
     let trilha = requisicoes.lock().unwrap().clone();
-    (resultados, trilha, quantidade)
+    (resultados, trilha, documentos)
 }
 
 fn criar(confirmar: bool) -> Vec<&'static str> {
@@ -471,3 +480,6 @@ mod copia_editavel;
 
 #[path = "aies_documento_criar_cli/editor_multissecao.rs"]
 mod editor_multissecao;
+
+#[path = "aies_documento_criar_cli/alterar_descricao.rs"]
+mod alterar_descricao;
