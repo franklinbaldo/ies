@@ -150,6 +150,7 @@ acoes_do_sei! {
         TextoPadraoInternoConsultar => "texto_padrao_interno_consultar",
         TextoPadraoInternoListar => "texto_padrao_interno_listar",
         UnidadeSelecionarEnvioProcesso => "unidade_selecionar_envio_processo",
+        UnidadeSelecionarOutras => "unidade_selecionar_outras",
         UsuarioValidarAcesso => "usuario_validar_acesso",
     }
 }

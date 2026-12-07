@@ -11,7 +11,9 @@ use crate::transporte::{FalhaTransporte, decodificar_resposta, validar_origem};
 use std::io::Read;
 
 mod consulta;
+mod destinos;
 use consulta::consulta;
+pub(crate) use destinos::{BuscaDeDestinos, DestinosDaLupa, ParaDestino, ler_destinos};
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]
@@ -22,6 +24,9 @@ pub(crate) enum FalhaDaLupa {
     LinkAmbiguo,
     LinkForaDaInstalacao,
     CharsetInesperado,
+    OrgaoNaoOferecido,
+    UnidadeDoControleNaoReconhecida,
+    UnidadeDoControleDiferente,
     FormularioInesperado,
     /// O formulário da lupa não foi localizado na página.
     FormularioAusente(#[source] crate::formulario_web::ErroSubmissaoFormulario),
@@ -116,6 +121,9 @@ fn validar_url_de_leitura(url: &str, origem: &str) -> Result<(), FalhaDaLupa> {
             AcaoDoSei::GrupoUnidadeListar,
             AcaoDoSei::GrupoUnidadeCadastrar,
             AcaoDoSei::UnidadeSelecionarEnvioProcesso,
+            AcaoDoSei::BlocoAssinaturaListar,
+            AcaoDoSei::BlocoAssinaturaCadastrar,
+            AcaoDoSei::UnidadeSelecionarOutras,
         ]
         .into_iter()
         .any(|acao| url_publicada_autorizada(url, origem, acao))
@@ -197,7 +205,10 @@ pub(super) fn candidatos(html: &crate::tela_html::HtmlServido, acao: AcaoDoSei) 
             urls.extend(candidatos_do_controle(no));
         }
     }
-    if acao == AcaoDoSei::UnidadeSelecionarEnvioProcesso {
+    if matches!(
+        acao,
+        AcaoDoSei::UnidadeSelecionarEnvioProcesso | AcaoDoSei::UnidadeSelecionarOutras
+    ) {
         for no in dom.elementos("script") {
             let chave_da_acao = format!("acao={}", acao.como_na_url());
             urls.extend(

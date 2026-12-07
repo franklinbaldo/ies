@@ -153,6 +153,7 @@ legado do Todos faz parte do contrato público por pressuposição.
   (inventário local de candidatos, [contrato experimental](cli/documento-referencias.md); #856)
 - `ies indice caminho` (caminho do SQLite local, sem abrir banco ou consultar SEI)
 - `ies unidade listar`/`pesquisar` (lista da lupa/SQLite; [contratos](cli/unidade-listar.md))
+- `ies unidade listar-destinos` ([lupa com filtros e paginação](cli/unidade-listar-destinos.md))
 - `ies status` (opção `--verificar-arquivos` confere metadados locais sem rede)
 - `ies setup`
 
