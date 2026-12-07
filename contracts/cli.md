@@ -80,6 +80,7 @@ legado do Todos faz parte do contrato público por pressuposição.
   (bloco de assinatura vazio, exclusivamente sintético; [contrato](cli/bloco-excluir.md), #876).
 - `ies bloco anotar BLOCO --documento DOC --texto TEXTO [--confirmar]`
   (prévia e confirmação sintética para anotação em bloco de assinatura gerado. [Contrato](cli/bloco-anotar.md)).
+- `ies bloco retirar BLOCO --documento DOC [--confirmar]` ([retirada documental](cli/bloco-retirar.md))
 - `ies bloco incluir BLOCO --processo NUP | --documento DOC [--confirmar]`
   (contrato unificado de inclusão em bloco interno/reunião ou assinatura,
   [bloco.incluir](cli/bloco-incluir.md), #381 e #343; confirmação documental
