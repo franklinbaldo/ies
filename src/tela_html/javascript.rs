@@ -1,6 +1,9 @@
 //! Extração lexical de declarações inline observadas; não executa JavaScript.
 use super::Documento;
 
+mod exclusao;
+pub(crate) use exclusao::url_de_exclusao_inline;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Contexto {
     Codigo,

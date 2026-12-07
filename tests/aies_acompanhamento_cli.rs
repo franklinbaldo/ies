@@ -39,6 +39,7 @@ enum EstadoInicial {
     SomenteH,
     VazioObservado,
     NaoObservado,
+    DuasPaginas,
 }
 
 fn banco(estado: EstadoInicial) -> (Connection, Instalacao) {
@@ -95,6 +96,15 @@ fn banco(estado: EstadoInicial) -> (Connection, Instalacao) {
         }]),
         EstadoInicial::VazioObservado => Some(vec![]),
         EstadoInicial::NaoObservado => None,
+        EstadoInicial::DuasPaginas => Some(
+            (1..=51)
+                .map(|id| Acompanhamento {
+                    id: id.to_string(),
+                    grupo: "G".into(),
+                    observacao: format!("Observação {id}"),
+                })
+                .collect(),
+        ),
     };
     if let Some(itens) = itens {
         acompanhamentos::registrar(
@@ -503,3 +513,6 @@ fn cli_lista_grupos_recusa_resposta_indisponivel_ou_sem_tabela() {
         );
     }
 }
+
+#[path = "aies_acompanhamento_cli/listagem.rs"]
+mod listagem;

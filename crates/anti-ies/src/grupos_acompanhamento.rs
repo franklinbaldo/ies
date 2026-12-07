@@ -5,6 +5,9 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+#[path = "grupos_acompanhamento/listagem.rs"]
+mod listagem;
+
 const HASH: &str = crate::protocolo_sintetico::INFRA_HASH;
 
 fn grupos(
@@ -25,7 +28,10 @@ pub(crate) fn acrescentar_menu(
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
-    if resposta.estado == Estado::Ok && grupos(banco, instalacao, cenario).is_some() {
+    if resposta.estado == Estado::Ok
+        && (grupos(banco, instalacao, cenario).is_some()
+            || listagem::publicada(banco, instalacao, cenario))
+    {
         let link = format!(
             "<a href='controlador.php?acao=acompanhamento_listar&amp;infra_hash={HASH}'>Acompanhamento Especial</a>"
         );
@@ -39,29 +45,24 @@ pub(crate) fn acrescentar_menu(
 pub(crate) fn responder(
     metodo: &str,
     alvo: &str,
+    corpo: &str,
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
-    if metodo != "GET" {
-        return Resposta::nova(Estado::MetodoNaoPermitido);
-    }
     if parametro_unico(alvo, "infra_hash") != Some(HASH) {
         return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    if parametro_unico(alvo, "acao") == Some("acompanhamento_listar") {
+        return listagem::responder(metodo, corpo, banco, instalacao, cenario);
+    }
+    if metodo != "GET" {
+        return Resposta::nova(Estado::MetodoNaoPermitido);
     }
     let Some((unidade, grupos)) = grupos(banco, instalacao, cenario) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
     let unidade = escapar(&unidade);
-    if parametro_unico(alvo, "acao") == Some("acompanhamento_listar") {
-        return Resposta::html(format!(
-            r#"<html><body><a id='lnkInfraUnidade'>{unidade}</a>
-              <form id='frmAcompanhamentoLista'>
-              <button type='button' id='btnGrupoAcompanhamentoListar'
-              onclick="location.href='controlador.php?acao=grupo_acompanhamento_listar&amp;acao_origem=acompanhamento_listar&amp;acao_retorno=acompanhamento_listar&amp;infra_hash={HASH}'">Listar Grupos</button>
-              </form></body></html>"#
-        ));
-    }
     let total = grupos.len();
     let sufixo = if total == 1 { "registro" } else { "registros" };
     let mut html = format!(

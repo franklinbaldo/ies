@@ -34,6 +34,8 @@ pub(crate) enum UnidadeAcao {
     ListarGruposBloco,
     /// Lista os grupos de Acompanhamento Especial publicados para a unidade ativa
     ListarGruposAcompanhamento,
+    /// Lista a página de Acompanhamento Especial da unidade ativa
+    ListarAcompanhamentos,
     /// Lista os grupos de e-mail publicados para a unidade ativa
     ListarGruposEmail,
     /// Lista os controles de prazo publicados para a unidade ativa

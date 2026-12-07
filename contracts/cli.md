@@ -123,6 +123,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [`ies unidade listar-grupos-email`](cli/unidade-listar-grupos-email.md)
 - [`ies unidade listar-prazos`](cli/unidade-listar-prazos.md)
   (lê a página publicada de controles de prazo)
+- [`ies unidade listar-acompanhamentos`](cli/unidade-listar-acompanhamentos.md)
 - [`ies unidade listar-grupos-acompanhamento`](cli/unidade-listar-grupos-acompanhamento.md)
 - [`ies unidade listar-grupos-bloco`](cli/unidade-listar-grupos-bloco.md)
   (lista a página de grupos publicada pela tela de blocos de assinatura)
@@ -188,6 +189,7 @@ Veja o [contrato de configuração local](cli/setup.md) para os caminhos exigido
 - [assunto.buscar](cli/assunto-buscar.md) e [contato.buscar](cli/contato-buscar.md) consultam as sugestões da tela de pesquisa.
 - [texto_padrao.alterar](cli/texto-padrao-alterar.md) altera um ID da unidade ativa e confirma o detalhe relido.
 - [texto_padrao.criar](cli/texto-padrao-criar.md) cadastra um texto padrão da unidade e confirma pelo detalhe relido.
+- [texto_padrao.excluir](cli/texto-padrao-excluir.md) remove um ID do catálogo após confirmação e confere a lista relida.
 - [texto_padrao.obter](cli/texto-padrao-obter.md) lê o conteúdo publicado para um ID da unidade ativa.
 - [unidade.listar_textos_padrao](cli/unidade-listar-textos-padrao.md) lê a tabela de textos padrão oferecida no menu da unidade.
 - [documento.buscar](cli/documento-buscar.md): pesquisa Web em documentos pelo número SEI.
