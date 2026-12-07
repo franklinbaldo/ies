@@ -135,3 +135,18 @@ no SQLite. Um novo agendamento recebe outro identificador.
 [Bancada #1191](https://github.com/franklinbaldo/ies/pull/1191) ·
 [Replay da UnB](https://github.com/franklinbaldo/ies/actions/runs/47896612909) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47896622815)
+
+## Agendar publicação
+
+`ies documento agendar-publicacao DOC --data DATA --resumo TEXTO` consulta
+o formulário do documento. A confirmação usa o veículo inicial ofertado,
+envia um POST e verifica a nova linha na lista de publicações.
+
+O replay da UnB verifica a oferta, o redirecionamento e a releitura. O corpo
+original do POST não foi preservado. A bancada verificou o ciclo completo
+de agendar, cancelar e reagendar, com novo identificador. Ensaio da CLI em
+treinamento `NOT_RUN`.
+[CLI #1187](https://github.com/franklinbaldo/ies/pull/1187) ·
+[Bancada #1203](https://github.com/franklinbaldo/ies/pull/1203) ·
+[Replay UnB](https://github.com/franklinbaldo/ies/actions/runs/47900763909) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47897809347/job/146905191283)
