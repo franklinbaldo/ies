@@ -116,7 +116,7 @@ pub fn guardar_pagina(
 /// Consulta o deslocamento da combinação observada, com zero explícito em uma página.
 ///
 /// # Errors
-/// Recusa zero contradito por uma página positiva da mesma coorte e propaga
+/// Recusa totais divergentes entre páginas da mesma coorte e propaga
 /// falhas SQLite ou critérios inválidos.
 pub fn consultar_pagina(
     banco: &Connection,
@@ -131,11 +131,11 @@ pub fn consultar_pagina(
     let cabecalho = banco
         .query_row(
             "SELECT chave, pagina, fim, total,
-                total=0 AND EXISTS(SELECT 1 FROM pesquisa_avancada_pagina
+                EXISTS(SELECT 1 FROM pesquisa_avancada_pagina AS outra
                  WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND orgaos=?4
                    AND unidade_geradora=?5 AND assunto=?6 AND data_inicio=?7 AND data_fim=?8
-                   AND restringe_orgao=?9 AND total>0)
-             FROM pesquisa_avancada_pagina
+                   AND restringe_orgao=?9 AND outra.total <> atual.total)
+             FROM pesquisa_avancada_pagina AS atual
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND orgaos=?4
            AND unidade_geradora=?5 AND assunto=?6 AND data_inicio=?7 AND data_fim=?8
            AND restringe_orgao=?9 AND inicio=?10",
