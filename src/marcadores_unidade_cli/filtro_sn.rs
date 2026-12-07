@@ -126,6 +126,20 @@ fn conferir(html: &HtmlServido, unidade: &str, estado: Estado) -> anyhow::Result
     Ok(())
 }
 
+fn conferir_restauracao(
+    retorno: anyhow::Result<HtmlServido>,
+    releitura: &HtmlServido,
+    unidade: &str,
+    anterior: Estado,
+) -> anyhow::Result<()> {
+    conferir(releitura, unidade, anterior)?;
+    // O GET confirma a vista anterior mesmo quando o POST não entrega a resposta.
+    if let Ok(retorno) = retorno {
+        conferir(&retorno, unidade, anterior)?;
+    }
+    Ok(())
+}
+
 fn reler(
     sessao: &ReferenciasDaSessao,
     url: &str,
@@ -191,8 +205,7 @@ pub(super) fn consultar(
         let retorno = enviar(voltar, sessao);
         // Não repetir a restauração mesmo se a resposta ao POST falhar.
         let (final_, _) = reler(sessao, url, unidade)?;
-        conferir(&final_, unidade, anterior)?;
-        conferir(&retorno?, unidade, anterior)
+        conferir_restauracao(retorno, &final_, unidade, anterior)
     })();
     restaurar
         .context("Restauracao do filtro nao confirmada; confira na interface antes de repetir")?;
@@ -203,6 +216,28 @@ pub(super) fn consultar(
 mod tests {
     use super::*;
     use crate::formulario_web::CodificacaoDaTela;
+
+    #[test]
+    fn get_confirma_restauracao_quando_post_nao_entrega_resposta() {
+        let tela = |unidade, filtro| {
+            HtmlServido::de_teste(&format!(
+                "<a id='lnkInfraUnidade'>{unidade}</a><form id='frmMarcadorLista'>\
+                 <input type='hidden' id='{CAMPO}' name='{CAMPO}' value='{filtro}'>\
+                 </form>"
+            ))
+        };
+        let sem_resposta = || Err(anyhow::anyhow!("corpo do POST indisponível"));
+        assert!(conferir_restauracao(sem_resposta(), &tela("A", "S"), "A", Estado::Ativo).is_ok());
+        for (unidade, filtro) in [("A", "N"), ("A", ""), ("B", "S")] {
+            assert!(
+                conferir_restauracao(sem_resposta(), &tela(unidade, filtro), "A", Estado::Ativo)
+                    .is_err()
+            );
+        }
+        assert!(
+            conferir_restauracao(Ok(tela("A", "N")), &tela("A", "S"), "A", Estado::Ativo).is_err()
+        );
+    }
 
     #[test]
     fn deriva_oferta_e_preserva_ocultos() {
