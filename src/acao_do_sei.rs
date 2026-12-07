@@ -116,6 +116,7 @@ acoes_do_sei! {
         Principal => "principal",
         ProcedimentoAlterar => "procedimento_alterar",
         ProcedimentoAnexar => "procedimento_anexar",
+        ProcedimentoDuplicar => "procedimento_duplicar",
         ProcedimentoAtribuicaoCadastrar => "procedimento_atribuicao_cadastrar",
         ProcedimentoAtualizarAndamento => "procedimento_atualizar_andamento",
         ProcedimentoCiencia => "procedimento_ciencia",
