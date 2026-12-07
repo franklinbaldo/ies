@@ -66,3 +66,34 @@ da CLI em treinamento `NOT_RUN`.
 [PR #1213](https://github.com/franklinbaldo/ies/pull/1213) ·
 [Replay UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47909321956) ·
 [Suíte da CLI contra o anti-IES](https://github.com/franklinbaldo/ies/actions/runs/47909681116)
+
+## Cancelar assinatura externa
+
+`ies documento --processo NUP cancelar-assinatura-externa DOC --acesso ID --motivo TEXTO`
+confere a oferta da linha antes de confirmar. A confirmação envia um POST
+e relê a lista para validar o cancelamento da mesma liberação. A bancada
+preservou a liberação vizinha.
+
+O replay da UFRJ verificou a lista, o formulário, o retorno e a data de
+cancelamento em duas leituras. A gravação não preserva o corpo original do
+POST. Ensaio da CLI em treinamento `NOT_RUN`.
+[Contrato](../contracts/cli/documento-cancelar-assinatura-externa.md) ·
+[PR #1215](https://github.com/franklinbaldo/ies/pull/1215) ·
+[Replay UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47910667743) ·
+[Suíte da CLI contra o anti-IES](https://github.com/franklinbaldo/ies/actions/runs/47909681116)
+
+## Incluir um documento interno em vários processos
+
+`ies documento incluir` usa um modelo SEI para gerar um documento público
+em cada processo selecionado na caixa resumida da unidade. Informe pelo
+menos dois processos distintos. A confirmação envia um POST de geração e
+relê cada árvore para conferir o novo documento.
+
+Os replays de Goiás e da UnB conferiram a seleção, a geração e a releitura
+de cada destino. A bancada confirmou o lote em dois processos e recusou
+um processo fora da caixa. As gravações omitem os corpos dos POSTs. Ensaio
+da CLI em treinamento `NOT_RUN`.
+[Contrato](../contracts/cli/documento-incluir.md) ·
+[PR #1193](https://github.com/franklinbaldo/ies/pull/1193) ·
+[Replay Goiás e UnB](https://github.com/franklinbaldo/ies/actions/runs/47910610213) ·
+[Suíte da CLI contra o anti-IES](https://github.com/franklinbaldo/ies/actions/runs/47910680443)

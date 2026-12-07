@@ -100,3 +100,19 @@ desfez o cadastro. Ensaio da CLI em treinamento `NOT_RUN`.
 [PR #1192](https://github.com/franklinbaldo/ies/pull/1192) ·
 [Replay](https://github.com/franklinbaldo/ies/actions/runs/47899371850) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47899148922)
+
+## Alterar grupo de contatos
+
+`ies grupo-contato alterar ID --descricao TEXTO --contato TERMO` prepara
+a troca do único contato do grupo. Na bancada, `--confirmar` envia um
+POST e confere o mesmo ID lexical, a descrição e o contato na releitura.
+O teste SQLite conferiu a reversão da alteração após uma falha na segunda
+escrita, com chaves estrangeiras ligadas e desligadas.
+
+O replay verificou seis ciclos de alteração. As gravações preservam as
+respostas do formulário e da releitura. Os corpos dos POSTs e o ensaio
+da CLI em treinamento seguem `NOT_RUN`.
+[Contrato](../contracts/cli/grupo-contato-alterar.md) ·
+[PR #1217](https://github.com/franklinbaldo/ies/pull/1217) ·
+[Replay](https://github.com/franklinbaldo/ies/actions/runs/47911013858) ·
+[Suíte da CLI e SQLite](https://github.com/franklinbaldo/ies/actions/runs/47908453944)
