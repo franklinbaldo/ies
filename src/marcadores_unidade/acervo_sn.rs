@@ -108,8 +108,46 @@ fn replay_catalogo_n_get_sem_tabela_pen3() {
     let entrada = ler_cassette("cassettes/pen3/marcador-listar-estados-pen3--bec8c23594cc.md");
     let respostas = gravacao::respostas(&entrada);
     let html = catalogo_get(&respostas[5]);
-    assert!(matches!(
-        ler_para_listagem(&html, Estado::Inativo),
-        Err(ErroCatalogo::TabelaAusenteOuAmbigua)
-    ));
+    let dom = arvore(&html);
+    assert!(
+        dom.elementos("table")
+            .all(|e| { e.atributo("summary") != Some("Tabela de Marcadores Inativos.") })
+    );
+    // A forma GET pode omitir o aviso que o POST publica. Não inferir zero
+    // de uma área sem tabela; confrontar a presença do texto no original.
+    if dom.elementos("label").any(|e| {
+        e.tem_classe("infraLabelTabelaNenhumRegistro")
+            && e.texto().trim() == "Nenhum registro encontrado."
+    }) {
+        let lista = ler_para_listagem(&html, Estado::Inativo).expect("aviso original");
+        assert_eq!(lista.total_declarado, 0);
+        assert!(lista.itens.is_empty());
+    } else {
+        assert!(matches!(
+            ler_para_listagem(&html, Estado::Inativo),
+            Err(ErroCatalogo::TabelaAusenteOuAmbigua)
+        ));
+    }
+}
+
+#[test]
+#[ignore = "ZIP do PEN3 no IES_ACERVO_CACHE, somente offline"]
+fn replay_catalogo_n_post_vazio_pen3() {
+    let entrada = ler_cassette("cassettes/pen3/marcador-listar-estados-pen3--bec8c23594cc.md");
+    let respostas = gravacao::respostas(&entrada);
+    let resposta = respostas
+        .iter()
+        .find(|r| r.operacao == "marcador_listar" && r.metodo == "POST")
+        .expect("POST original de troca para N");
+    assert_eq!(resposta.status, 200);
+    let html = HtmlServido::de_teste(
+        &html_da_resposta(resposta.interacao).expect("HTML original do POST"),
+    );
+    let lista = ler_para_listagem(&html, Estado::Inativo).expect("vazio publicado na vista N");
+    assert_eq!(lista.escopo_total, Some("vista_filtrada"));
+    assert_eq!(lista.estado, Estado::Inativo);
+    assert_eq!(lista.total_declarado, 0);
+    assert_eq!(lista.total_observado, 0);
+    assert!(lista.itens.is_empty());
+    assert!(lista.faixa_observada.is_none());
 }

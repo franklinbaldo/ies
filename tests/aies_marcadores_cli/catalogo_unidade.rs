@@ -421,3 +421,46 @@ fn catalogo_sn_le_vista_atual_sem_alterar_sessao() {
         }
     }
 }
+
+#[test]
+fn catalogo_n_vazio_exige_aviso_explicito() {
+    let aviso = "<label class='infraLabelTabelaNenhumRegistro'>Nenhum registro encontrado.</label>";
+    for (area, fora, sucesso) in [
+        (aviso.to_owned(), "", true),
+        (String::new(), "", false),
+        (String::new(), aviso, false),
+        (format!("{aviso}{aviso}"), "", false),
+        (format!("{aviso}<table></table>"), "", false),
+    ] {
+        let html = format!(
+            "<html><body><form id='frmMarcadorLista'>
+             <input type='hidden' id='hdnMarcadoresFiltro' name='hdnMarcadoresFiltro' value='N'>
+             <div id='divInfraAreaTabela'>{area}</div>{fora}</form></body></html>"
+        );
+        let (saida, pedidos) = executar_com_catalogo(
+            None,
+            "1 registro",
+            "TESTE",
+            "",
+            true,
+            &["--json", "marcador", "listar", "--inativos"],
+            Some(html),
+        );
+        assert_eq!(
+            pedidos,
+            ["GET procedimento_controlar", "GET marcador_listar"]
+        );
+        if sucesso {
+            assert_eq!(saida.status.code(), Some(0), "{:?}", saida.stderr);
+            let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(json["escopo_total"], "vista_filtrada");
+            assert_eq!(json["total_declarado"], 0);
+            assert_eq!(json["total_observado"], 0);
+            assert_eq!(json["itens"], serde_json::json!([]));
+            assert!(json.get("faixa_observada").is_none());
+        } else {
+            falha(&saida, "Catalogo");
+            assert!(saida.stdout.is_empty());
+        }
+    }
+}
