@@ -187,16 +187,24 @@ fn neutralizado(nome: &str, valor: &str) -> bool {
     }
 }
 
+pub(super) fn pares_do_formulario(corpo: &str) -> impl Iterator<Item = (&str, &str)> {
+    corpo.split('&').filter_map(|par| par.split_once('='))
+}
+
 pub(super) fn responder(corpo: &str, banco: &Connection, escopo: Escopo<'_>) -> Option<Resposta> {
+    let tem_selecao = pares_do_formulario(corpo).any(|(nome, valor)| {
+        !valor.is_empty()
+            && [UNIDADE, ASSUNTO]
+                .iter()
+                .any(|selecao| nome == selecao.id || nome == selecao.texto)
+    });
+    if !tem_selecao {
+        return None;
+    }
     let campos = match ler_campos(corpo) {
         Ok(campos) => campos,
         Err(estado) => return Some(Resposta::nova(estado)),
     };
-    if [UNIDADE, ASSUNTO].iter().all(|selecao| {
-        valor(&campos, selecao.id).is_empty() && valor(&campos, selecao.texto).is_empty()
-    }) {
-        return None;
-    }
     let resultado = pesquisar(corpo, &campos, banco, escopo);
     Some(resultado.map_or_else(Resposta::nova, Resposta::html))
 }

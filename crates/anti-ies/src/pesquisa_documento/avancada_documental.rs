@@ -1,5 +1,5 @@
 //! Zero documental de Goiás observado para gerados, órgão restrito e data de geração.
-use super::avancada::{Campos, ler_campos, valor};
+use super::avancada::{Campos, ler_campos, pares_do_formulario, valor};
 use super::{formulario_de_pesquisa, orgaos};
 use crate::{Estado, Resposta, escapar};
 use iesei::pesquisa_avancada::Escopo;
@@ -97,15 +97,18 @@ fn campo_compativel(nome: &str, valor: &str) -> bool {
 }
 
 pub(super) fn responder(corpo: &str, banco: &Connection, escopo: Escopo<'_>) -> Option<Resposta> {
+    let em_documentos = pares_do_formulario(corpo).any(|par| par == ("rdoPesquisarEm", "D"));
+    let tem_filtro_documental = pares_do_formulario(corpo).any(|(nome, valor)| {
+        (nome == "selData" && valor == "G")
+            || (nome == "chkSinRestringirOrgao" && !valor.is_empty())
+    });
+    if !em_documentos || !tem_filtro_documental {
+        return None;
+    }
     let campos = match ler_campos(corpo) {
         Ok(campos) => campos,
         Err(estado) => return Some(Resposta::nova(estado)),
     };
-    if valor(&campos, "rdoPesquisarEm") != "D"
-        || (valor(&campos, "selData") != "G" && valor(&campos, "chkSinRestringirOrgao").is_empty())
-    {
-        return None;
-    }
     let resultado = pesquisar(corpo, &campos, banco, escopo);
     Some(resultado.map_or_else(Resposta::nova, Resposta::html))
 }
