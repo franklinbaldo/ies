@@ -417,9 +417,8 @@ fn pesquisa_avancada_goias_isola_orgaos_em_cada_pagina() {
     ] {
         let resposta = buscar(original);
         assert_eq!(resposta.estado, anti_ies::Estado::Ok);
-        assert!(resposta.corpo.contains(&format!(
-            "<div class='pesquisaBarraD'>{barra}</div>"
-        )));
+        let barra = format!("<div class='pesquisaBarraD'>{barra}</div>");
+        assert!(resposta.corpo.contains(&barra));
         let incompleto =
             original.replace(&format!("&selOrgaoPesquisa%5B%5D={}", goias::ORGAO_ABC), "");
         assert_eq!(
