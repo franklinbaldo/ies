@@ -66,6 +66,15 @@ fn escuta() -> TcpListener {
 }
 
 fn executar(concluidos: bool, de: &str, ate: &str) -> Output {
+    executar_com_mutacao(concluidos, de, ate, None)
+}
+
+fn executar_com_mutacao(
+    concluidos: bool,
+    de: &str,
+    ate: &str,
+    mutacao: Option<(&str, &str)>,
+) -> Output {
     let pasta = fixture_tls::Pasta::nova();
     let (cert, identidade_tls) = fixture_tls::identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -99,7 +108,8 @@ fn executar(concluidos: bool, de: &str, ate: &str) -> Output {
                 tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n").unwrap();
                 let mut canal = tls.accept(tcp).unwrap();
                 let (bytes, evento) = rede::ler_pedido(&mut canal);
-                if evento.starts_with("POST ") {
+                let consulta = evento.starts_with("POST ");
+                if consulta {
                     let pedido = std::str::from_utf8(&bytes).unwrap();
                     let corpo = pedido.split_once("\r\n\r\n").unwrap().1;
                     assert_eq!(corpo, format!(
@@ -116,6 +126,19 @@ fn executar(concluidos: bool, de: &str, ate: &str) -> Output {
                 destino.shutdown(Shutdown::Write).unwrap();
                 let mut resposta = Vec::new();
                 destino.read_to_end(&mut resposta).unwrap();
+                // Alterar somente a resposta da consulta, sem mudar o Content-Length.
+                if let (true, Some((antes, depois))) = (consulta, mutacao) {
+                    assert_eq!(antes.len(), depois.len());
+                    let posicoes: Vec<_> = resposta
+                        .windows(antes.len())
+                        .enumerate()
+                        .filter_map(|(i, bytes)| (bytes == antes.as_bytes()).then_some(i))
+                        .collect();
+                    let [posicao] = posicoes.as_slice() else {
+                        panic!("esperado um único campo para a mutação");
+                    };
+                    resposta[*posicao..*posicao + antes.len()].copy_from_slice(depois.as_bytes());
+                }
                 canal.write_all(&resposta).unwrap();
                 canal.flush().unwrap();
             }
@@ -185,5 +208,40 @@ fn desempenho_binario_recusa_periodo_sem_observacao() {
         String::from_utf8_lossy(&saida.stderr).contains("503"),
         "{}",
         String::from_utf8_lossy(&saida.stderr)
+    );
+}
+
+fn conferir_recusa_mutacao(antes: &str, depois: &str, diagnostico: &str) {
+    let saida = executar_com_mutacao(true, "01/02/2024", "29/02/2024", Some((antes, depois)));
+    assert!(!saida.status.success());
+    assert!(saida.stdout.is_empty());
+    let erro = String::from_utf8_lossy(&saida.stderr);
+    assert!(erro.contains(diagnostico), "{erro}");
+}
+
+#[test]
+fn desempenho_binario_recusa_periodo_divergente_na_resposta() {
+    conferir_recusa_mutacao(
+        "value='01/02/2024'",
+        "value='02/02/2024'",
+        "O resultado de desempenho não confirmou os critérios solicitados",
+    );
+}
+
+#[test]
+fn desempenho_binario_recusa_checkbox_divergente_na_resposta() {
+    conferir_recusa_mutacao(
+        "name='chkSinConcluidos' checked>",
+        "name='chkSinConcluidos'        >",
+        "O resultado de desempenho não confirmou os critérios solicitados",
+    );
+}
+
+#[test]
+fn desempenho_binario_recusa_tabela_nao_identificada() {
+    conferir_recusa_mutacao(
+        "<table summary=",
+        "<table data-xx=",
+        "Resultado da consulta de desempenho ausente",
     );
 }
