@@ -248,14 +248,14 @@ mod tests {
             .is_err()
         );
         assert!(saidas(&banco, &origem, "cena", "10").unwrap().is_empty());
-        let ciencia = crate::ciencia_documental::registrar(&banco, &origem, "cena", &id, "10")
-            .unwrap();
+        let ciencia =
+            crate::ciencia_documental::registrar(&banco, &origem, "cena", &id, "10").unwrap();
         assert!(matches!(
             ciencia,
             crate::ciencia_documental::Resultado::Registrada { .. }
         ));
-        let estado = crate::ciencia_documental::consultar(&banco, &origem, "cena", &id, "10")
-            .unwrap();
+        let estado =
+            crate::ciencia_documental::consultar(&banco, &origem, "cena", &id, "10").unwrap();
 
         // Falha na última escrita: as mudanças anteriores devem ser revertidas.
         banco
