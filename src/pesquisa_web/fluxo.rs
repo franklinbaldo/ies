@@ -326,9 +326,9 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
             conferir_orgaos(html, esperados)?;
         }
     }
-    let contato_avancado = html.as_ref().and_then(|_| {
-        super::selecoes::contato_selecionado(&selecoes, filtros.avancados)
-    });
+    let contato_avancado = html
+        .as_ref()
+        .and_then(|_| super::selecoes::contato_selecionado(&selecoes, filtros.avancados));
     let Some(solicitada) = pedido.pagina else {
         return Ok(BuscaRealizada {
             unidade: unidade.clone(),
