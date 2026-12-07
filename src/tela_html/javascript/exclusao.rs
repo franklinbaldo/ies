@@ -2,6 +2,15 @@
 use super::Documento;
 
 pub(crate) fn url_de_exclusao_inline(dom: &Documento, formulario: &str) -> Option<String> {
+    url_da_acao_individual_inline(dom, formulario, "acaoExcluir")
+}
+
+pub(crate) fn url_da_acao_individual_inline(
+    dom: &Documento,
+    formulario: &str,
+    funcao: &str,
+) -> Option<String> {
+    let declaracao = format!("function {funcao}(");
     let mut destino = None;
     for script in dom.elementos("script") {
         if script.presente("src")
@@ -12,8 +21,8 @@ pub(crate) fn url_de_exclusao_inline(dom: &Documento, formulario: &str) -> Optio
             continue;
         }
         let codigo = script.texto();
-        if codigo.contains("function acaoExcluir(")
-            && let Some(funcao) = funcao_acao_excluir(&codigo)?
+        if codigo.contains(&declaracao)
+            && let Some(funcao) = funcao_da_acao(&codigo, &declaracao)?
         {
             let url = destino_na_funcao(funcao, formulario)?;
             if destino.replace(url.to_owned()).is_some() {
@@ -26,14 +35,11 @@ pub(crate) fn url_de_exclusao_inline(dom: &Documento, formulario: &str) -> Optio
 
 // Delimita a declaração ativa; ocorrências em comentários ou cadeias não
 // representam uma segunda oferta. Não interpreta o fluxo de controle do JS.
-fn funcao_acao_excluir(codigo: &str) -> Option<Option<&str>> {
+fn funcao_da_acao<'a>(codigo: &'a str, declaracao: &str) -> Option<Option<&'a str>> {
     let mut inicio = None;
     let mut fim = None;
     super::visitar_codigo(codigo, |indice, atual, profundidade, ultimo| {
-        if atual == 'f'
-            && profundidade == 0
-            && codigo.get(indice..)?.starts_with("function acaoExcluir(")
-        {
+        if atual == 'f' && profundidade == 0 && codigo.get(indice..)?.starts_with(declaracao) {
             if inicio.is_some() || matches!(ultimo, '=' | '(' | ',' | '[' | ':') {
                 return None;
             }

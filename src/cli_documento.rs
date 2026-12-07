@@ -27,6 +27,17 @@ pub(crate) enum DocumentoAcao {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
         numero: crate::documento::NumeroDocumento,
     },
+    /// Cancela o último agendamento do documento, com prévia por padrão.
+    CancelarPublicacao {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+        /// ID do agendamento publicado na linha
+        #[arg(long, value_parser = crate::documento_publicacoes::id_da_publicacao)]
+        publicacao: String,
+        /// Envia um POST e confere pela árvore relida
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Inventaria candidatos no HTML editorial local, sem sessão, vínculos ou escrita.
     Referencias {
         #[arg(long, value_name = "HTML")]
