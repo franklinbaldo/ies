@@ -1,35 +1,16 @@
 //! Replay focal do documento relacionado a partir da oferta publicada no nó.
-use super::{
-    cadastro_oferece_salvar, conferir_cadastro, conferir_criacao, fluxo::CADASTRAR,
-    redirecionamento_do_mesmo_controlador,
-};
+use super::relacionada::{ACAO, cadastro, oferta, submissao};
+use super::{conferir_criacao, redirecionamento_do_mesmo_controlador};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{
-    barra_do_no, endereco::conferir_endereco_relativo_por, ler_arvore, nup_declarado_na_arvore,
+    endereco::conferir_endereco_relativo_por, ler_arvore, nup_declarado_na_arvore,
 };
 use crate::cassette::acervo::gravacao;
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate, html_da_resposta};
-use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
-use crate::formulario_web::{
-    OperacaoDeFormulario, TelaServida, consulta_do_controlador, derivar_submissao,
-    localizar_formulario,
-};
-use crate::tela_html::{HtmlServido, arvore};
+use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::formulario_web::{TelaServida, consulta_do_controlador};
+use crate::tela_html::HtmlServido;
 use std::path::{Path, PathBuf};
-
-const ACAO: AcaoDoSei = AcaoDoSei::PublicacaoGerarRelacionada;
-
-fn oferta(html: &str, documento: &str) -> Option<String> {
-    let barra = barra_do_no(html, documento).unwrap()?;
-    let dom = arvore(&barra);
-    let mut links = dom
-        .elementos("a")
-        .filter_map(|no| no.atributo("href"))
-        .filter(|href| menciona_acao(href, ACAO));
-    let url = links.next()?.to_owned();
-    assert!(links.next().is_none(), "oferta relacionada ambígua");
-    Some(url)
-}
 
 #[test]
 #[ignore = "exige o ZIP original em IES_ACERVO_CACHE"]
@@ -62,47 +43,22 @@ fn replay_original_documento_criar_relacionada_unb() {
     let arvore_antes = ler_arvore(&html_antes, &nup, &processo).unwrap();
     assert!(arvore_antes.documentos.iter().any(|d| d.id == *origem));
     let sem_publicar = html_da_resposta(respostas[22].interacao).unwrap();
-    assert!(oferta(&sem_publicar, origem).is_none());
-    let href = oferta(&html_antes, origem).expect("oferta após publicação original");
+    assert!(oferta(&sem_publicar, origem).unwrap().is_none());
+    let href = oferta(&html_antes, origem)
+        .unwrap()
+        .expect("oferta após publicação original");
     conferir_endereco_relativo_por(&instalacao, &href, ACAO, "id_procedimento", &processo).unwrap();
     let url =
         conferir_endereco_relativo_por(&instalacao, &href, ACAO, "id_documento", origem).unwrap();
     assert!(formulario.interacao["response"]["url"].as_str() == Some(url.as_str()));
 
     let html = HtmlServido::de_teste(&html_da_resposta(formulario.interacao).unwrap());
-    let dom = arvore(&html);
-    let form = localizar_formulario(&dom, "frmDocumentoCadastro").unwrap();
-    let tipo = super::nome_visivel(&dom.com_id("lblSerieTitulo").next().unwrap().texto());
-    let descricao = form
-        .com_id("txtDescricao")
-        .next()
-        .unwrap()
-        .atributo("value")
-        .unwrap();
+    let (tipo, descricao) = cadastro(&instalacao, &html, &processo, origem).unwrap();
     assert!(
         descricao.is_empty(),
         "a UnB publicou a descrição inicial vazia"
     );
-    conferir_cadastro(
-        &html,
-        &tipo,
-        Some(descricao),
-        Some(crate::dominio::NivelDeAcesso::Publico),
-    )
-    .unwrap();
-    assert!(cadastro_oferece_salvar(&html));
-    let action = form.atributo("action").unwrap();
-    assert!(
-        conferir_endereco_relativo_por(&instalacao, action, ACAO, "id_procedimento", &processo)
-            .is_ok()
-    );
-    let (_, consulta) = action.split_once('?').unwrap();
-    let consulta = ConsultaDoControlador::ler(consulta).unwrap();
-    assert!(
-        consulta.unico("id_documento").is_err(),
-        "a ação de criação não carrega id_documento"
-    );
-    assert_eq!(consulta.unico("arvore"), Ok("1"));
+    assert!(cadastro(&instalacao, &html, &processo, "0").is_err());
 
     let mime = gravacao::mime(formulario.interacao);
     let tela = TelaServida {
@@ -110,29 +66,23 @@ fn replay_original_documento_criar_relacionada_unb() {
         html: &html,
         codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime).unwrap(),
     };
-    let operacao = OperacaoDeFormulario {
-        acao: ACAO,
-        ..CADASTRAR
-    };
-    let submissao = derivar_submissao(
-        &operacao,
-        &instalacao,
-        &tela,
-        None,
-        &[
-            ("hdnFlagDocumentoCadastro", "2"),
-            ("rdoNivelAcesso", "0"),
-            ("txtDescricao", descricao),
-        ],
-    )
-    .unwrap();
+    let submissao = submissao(&instalacao, &tela, None, &descricao).unwrap();
     assert!(post.interacao["response"]["url"].as_str() == Some(submissao.url()));
-    assert!(
-        std::str::from_utf8(submissao.corpo())
-            .unwrap()
-            .split('&')
-            .any(|par| par == "hdnFlagDocumentoCadastro=2")
-    );
+    let corpo = std::str::from_utf8(submissao.corpo()).unwrap();
+    for (nome, esperado) in [
+        ("hdnFlagDocumentoCadastro", "2"),
+        ("rdoTextoInicial", "N"),
+        ("rdoNivelAcesso", "0"),
+        ("hdnIdDocumento", *origem),
+        ("hdnIdProcedimento", processo.as_str()),
+    ] {
+        assert!(
+            corpo
+                .split('&')
+                .any(|par| par.split_once('=') == Some((nome, esperado))),
+            "Campo {nome} divergente no corpo derivado"
+        );
+    }
 
     let location = gravacao::localizacao(post.interacao).unwrap();
     let consulta =

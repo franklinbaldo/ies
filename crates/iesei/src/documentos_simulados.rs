@@ -295,8 +295,8 @@ pub fn criar(
     Ok(novo)
 }
 
-fn criar_no_banco(
-    banco: &Connection,
+pub(crate) fn criar_no_banco(
+    banco: &rusqlite::Transaction<'_>,
     origem: &Instalacao,
     cenario: &str,
     id_procedimento: &str,

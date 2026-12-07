@@ -191,7 +191,7 @@ fn preparar_banco(duplicar_tipo: bool) -> (Connection, Instalacao) {
 }
 
 fn nomes_dos_campos_do_post(metodo: &str, acao: &str, bytes: &[u8]) -> Vec<String> {
-    if metodo != "POST" || acao != "documento_gerar" {
+    if metodo != "POST" || !matches!(acao, "documento_gerar" | "publicacao_gerar_relacionada") {
         return Vec::new();
     }
     let inicio = bytes.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
@@ -243,6 +243,16 @@ fn executar_em_com_estado(
     resposta_incerta: bool,
     duplicar_tipo: bool,
 ) -> (Vec<Output>, Vec<String>, Vec<documentos::Documento>) {
+    executar_com_preparo(pasta, comandos, resposta_incerta, duplicar_tipo, |_, _| {})
+}
+
+fn executar_com_preparo(
+    pasta: &Pasta,
+    comandos: &[&[&str]],
+    resposta_incerta: bool,
+    duplicar_tipo: bool,
+    preparar: impl FnOnce(&Connection, &Instalacao) + Send + 'static,
+) -> (Vec<Output>, Vec<String>, Vec<documentos::Documento>) {
     let (cert, identity) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
     let chave = ["infra", "hash"].join("_");
@@ -262,6 +272,7 @@ fn executar_em_com_estado(
     let parar_sim = Arc::clone(&parar);
     let simulador = thread::spawn(move || {
         let (banco, instalacao) = preparar_banco(duplicar_tipo);
+        preparar(&banco, &instalacao);
         while let Some(mut cliente) = aceitar(&escuta, &parar_sim) {
             atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
@@ -483,6 +494,9 @@ mod editor_multissecao;
 
 #[path = "aies_documento_criar_cli/alterar_descricao.rs"]
 mod alterar_descricao;
+
+#[path = "aies_documento_criar_cli/relacionada.rs"]
+mod relacionada;
 
 #[path = "aies_documento_criar_cli/exclusao.rs"]
 mod exclusao;

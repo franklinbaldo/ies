@@ -45,7 +45,8 @@ pub fn oferecida(
                  WHERE origem=d.origem AND cenario=d.cenario AND processo=p.nup AND documento=d.numero)
              AND NOT EXISTS (SELECT 1 FROM sim_publicacao_documento
                  WHERE origem=d.origem AND cenario=d.cenario AND processo=d.id_procedimento
-                   AND documento=d.id_documento AND agendamento IS NOT NULL)
+                   AND documento=d.id_documento
+                   AND (agendamento IS NOT NULL OR id_serie_relacionada IS NOT NULL))
              AND NOT EXISTS (SELECT 1 FROM pesquisa_avancada_documental_linha l
                  JOIN pesquisa_avancada_documental_pagina t ON t.chave=l.chave
                  WHERE t.origem=d.origem AND t.cenario=d.cenario AND l.id_documento=d.id_documento)
@@ -84,7 +85,8 @@ pub fn aplicar(
     }
     tx.execute(
         "DELETE FROM sim_publicacao_documento
-         WHERE origem=?1 AND cenario=?2 AND processo=?3 AND documento=?4 AND agendamento IS NULL",
+         WHERE origem=?1 AND cenario=?2 AND processo=?3 AND documento=?4
+           AND agendamento IS NULL AND id_serie_relacionada IS NULL",
         params![origem, cenario, processo, documento],
     )?;
     let identidade = tx.execute(

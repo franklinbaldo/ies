@@ -142,6 +142,10 @@ const SO_RELEITURA: &[(&str, &str)] = &[
     ),
     ("documento_gerar", "documento criar: releitura da árvore"),
     (
+        "publicacao_gerar_relacionada",
+        "documento criar-relacionada: redirecionamento e releitura da árvore",
+    ),
+    (
         "bloco_assinatura_cadastrar",
         "bloco criar: identidade e releitura",
     ),
@@ -215,7 +219,6 @@ const FORA_DAS_ESCRITAS: &[&str] = &[
     "procedimento_escolher_tipo",
     "documento_escolher_tipo",
     "protocolo_pesquisar",
-    "publicacao_gerar_relacionada", // Replay original; a CLI ainda não envia o POST.
 ];
 
 /// Escrita disponível apenas na bancada; o corpo POST histórico não foi

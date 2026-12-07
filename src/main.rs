@@ -241,6 +241,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| documento_excluir::tentar_excluir(cli))
         .or_else(|| documento_mover_cli::tentar_mover(cli))
         .or_else(|| documento_criar_cli::tentar_criar(cli))
+        .or_else(|| documento_criar::tentar_criar_relacionada(cli))
         .or_else(|| documento_externo_incluir_cli::tentar_incluir(cli))
         .or_else(|| processo_enviar_cli::tentar_enviar(cli))
         .or_else(|| processo_relacionar_cli::tentar_relacionar(cli))

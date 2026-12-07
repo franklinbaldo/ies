@@ -73,7 +73,28 @@ pub(crate) fn redirecionamento_do_mesmo_controlador(
                         | AcaoDoSei::ProcedimentoVisualizar
                 ))
             ) && consulta.unico("id_documento") == Ok(id_novo)
+                && contexto_do_redirecionamento(origem.consulta, &consulta)
         })
+    })
+}
+
+fn contexto_do_redirecionamento(
+    consulta_do_envio: Option<&str>,
+    destino: &ConsultaDoControlador<'_>,
+) -> bool {
+    let Ok(envio) = ConsultaDoControlador::da_url(consulta_do_envio) else {
+        return false;
+    };
+    let relacionada = AcaoDoSei::PublicacaoGerarRelacionada.como_na_url();
+    if envio.acao() != Ok(relacionada) {
+        return true;
+    }
+    envio.unico("id_procedimento").is_ok_and(|processo| {
+        destino.acao() == Ok(AcaoDoSei::ArvoreVisualizar.como_na_url())
+            && destino.acao_de_origem() == Ok(relacionada)
+            && destino.unico("id_procedimento") == Ok(processo)
+            && destino.unico("atualizar_arvore") == Ok("1")
+            && destino.unico("arvore") == Ok("1")
     })
 }
 

@@ -188,12 +188,13 @@ fn pagina_da_lista(
     Resposta::html(html)
 }
 
-fn cadastro(
+pub(crate) fn cadastro(
     banco: &Connection,
     origem: &Instalacao,
     cenario: &str,
     id: &str,
     id_serie: &str,
+    id_documento_origem: Option<&str>,
 ) -> Resposta {
     if let Err(falha) = modelo::conferir_abertura(banco, origem, cenario, id) {
         return erros_de_modelo(&falha);
@@ -205,20 +206,46 @@ fn cadastro(
         return Resposta::nova(Estado::NaoEncontrado);
     };
     let hash = crate::protocolo_sintetico::INFRA_HASH; // Somente para a navegação no simulador.
+    let (action, campos, nivel_padrao) = if let Some(documento) = id_documento_origem {
+        let acao = crate::publicacao_documento::relacionada::GERAR;
+        (
+            format!(
+                "controlador.php?acao={acao}&acao_origem={acao}&arvore=1&id_procedimento={id}&infra_hash={hash}"
+            ),
+            format!(
+                "<input type='hidden' name='hdnIdDocumento' value='{documento}'>\
+                     <input type='hidden' name='hdnIdProcedimento' value='{id}'>\
+                     <input type='radio' id='optNenhum' name='rdoTextoInicial' value='N' checked>"
+            ),
+            " checked",
+        )
+    } else {
+        (
+            format!(
+                "controlador.php?acao=documento_gerar&id_procedimento={id}&id_serie={id_serie}&infra_hash={hash}"
+            ),
+            String::new(),
+            "",
+        )
+    };
     let mut resposta = Resposta::html(format!(
         "<html><head><script>function confirmarDados() {{ submeter(); }}\
          function submeter() {{ document.getElementById('hdnFlagDocumentoCadastro').value='2';\
          document.getElementById('frmDocumentoCadastro').submit(); }}</script></head><body>\
          <label id='lblSerieTitulo'>{}</label>\
          <form id='frmDocumentoCadastro' method='post' \
-         action='controlador.php?acao=documento_gerar&amp;id_procedimento={id}&amp;id_serie={id_serie}&amp;infra_hash={hash}'>\
+         action='{}'>\
          <input type='hidden' name='hdnIdSerie' value='{id_serie}'>\
-         <input type='hidden' name='hdnFlagDocumentoCadastro' value='1'>\
-         <input type='radio' id='optPublico' name='rdoNivelAcesso' value='0'>\
+         <input type='hidden' id='hdnFlagDocumentoCadastro' name='hdnFlagDocumentoCadastro' value='1'>\
+         <input type='radio' id='optPublico' name='rdoNivelAcesso' value='0'{nivel_padrao}>\
          <input type='text' id='txtDescricao' name='txtDescricao'>\
-         </form><button type='button' id='btnSalvar' name='btnSalvar' onclick='confirmarDados()'>Salvar</button></body></html>",
+         {campos}</form><button type='button' id='btnSalvar' name='btnSalvar' onclick='confirmarDados()'>Salvar</button></body></html>",
         escapar(&tipo.nome),
+        escapar(&action),
     ));
+    if id_documento_origem.is_some() {
+        return resposta;
+    }
     let Ok(Some(controle)) = iesei::banco_cassettes::ler(banco, origem, cenario) else {
         return resposta;
     };
@@ -378,7 +405,7 @@ pub(crate) fn atender(
                 return Resposta::nova(Estado::RequisicaoInvalida);
             }
             // A mesma conferencia do cadastro valida processo e serie.
-            let resposta = cadastro(banco, origem, cenario, id, &serie);
+            let resposta = cadastro(banco, origem, cenario, id, &serie, None);
             if resposta.estado != Estado::Ok {
                 return resposta;
             }
@@ -391,7 +418,7 @@ pub(crate) fn atender(
             let Some(serie) = id_da_rota(alvo, "id_serie") else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
-            cadastro(banco, origem, cenario, id, serie)
+            cadastro(banco, origem, cenario, id, serie, None)
         }
         ("documento_gerar", "POST") => {
             let Some(serie) = id_da_rota(alvo, "id_serie") else {

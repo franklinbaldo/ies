@@ -20,6 +20,7 @@ pub(super) fn rotear(
                 publicacao_documento::LISTAR
                     | publicacao_documento::CANCELAR
                     | publicacao_documento::AGENDAR
+                    | publicacao_documento::relacionada::GERAR
             )
         )
     {
