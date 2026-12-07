@@ -43,3 +43,26 @@ pub(crate) fn tela_do_no_do_documento(
         processo,
     )?)
 }
+
+/// A ação do processo exige oferta ativa na barra e endereço do nó raiz.
+pub(crate) fn janela_email_do_processo(
+    instalacao: &Instalacao,
+    html: &str,
+    processo: &str,
+) -> Result<super::concluir::EnderecoDeEscrita> {
+    let ofertas = super::barra_do_processo::ancoras_da_barra(html)?
+        .into_iter()
+        .filter(|n| {
+            matches!(
+                n.onclick.as_deref().map(str::trim),
+                Some("enviarEmailProcedimento()" | "enviarEmailProcedimento();")
+            )
+        })
+        .count();
+    ensure!(
+        ofertas == 1,
+        "Envio de e-mail do processo não oferecido ou ambíguo"
+    );
+    super::concluir::tela_do_no_da_raiz(instalacao, html, processo)
+        .ok_or_else(|| anyhow::anyhow!("Tela do nó do processo ausente"))
+}

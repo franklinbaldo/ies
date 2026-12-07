@@ -122,6 +122,7 @@ mod processo_criar_lista;
 #[path = "processo_criar/menu.rs"]
 mod processo_criar_menu;
 mod processo_duplicar;
+mod processo_email;
 mod processo_enviar;
 mod processo_enviar_cli;
 mod processo_excluir;
@@ -231,6 +232,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| documento_assinaturas_externas::tentar_listar(cli))
         .or_else(|| documento_cancelar_cli::tentar_cancelar(cli))
         .or_else(|| documento_email::tentar_enviar(cli))
+        .or_else(|| processo_email::tentar_enviar(cli))
         .or_else(|| documento_excluir::tentar_excluir(cli))
         .or_else(|| documento_mover_cli::tentar_mover(cli))
         .or_else(|| documento_criar_cli::tentar_criar(cli))

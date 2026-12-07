@@ -31,7 +31,7 @@ const ENVIAR: OperacaoDeFormulario = OperacaoDeFormulario {
     },
 };
 
-fn scripts(dom: &Documento) -> impl Iterator<Item = Elemento<'_>> {
+pub(crate) fn scripts(dom: &Documento) -> impl Iterator<Item = Elemento<'_>> {
     dom.elementos("script").filter(|no| {
         !no.presente("src")
             && no.atributo("type").is_none_or(|t| {
@@ -137,23 +137,7 @@ pub(crate) fn derivar(
         form.atributo("action").context("Ação de envio ausente")?,
         alvo,
     )?;
-    ensure!(
-        form.elementos("button").any(|botao| {
-            botao.atributo("name") == Some("btnEnviar")
-                && botao.atributo("type") == Some("button")
-                && botao.atributo("onclick") == Some("submeterFormulario();")
-                && !botao.presente("disabled")
-        }),
-        "Botão de envio indisponível"
-    );
-    ensure!(
-        seletor(form, "selDe")?
-            .elementos("option")
-            .filter(|n| { !n.presente("disabled") && n.atributo("value") == Some(email.de) })
-            .count()
-            == 1,
-        "Remetente não oferecido ou ambíguo"
-    );
+    conferir_remetente_e_campos(form, email)?;
     let anexos = seletor(form, "selDocumentos")?;
     let mut anexos = anexos.elementos("option");
     let anexo = anexos
@@ -175,19 +159,6 @@ pub(crate) fn derivar(
         "Rótulo do anexo fora da forma observada"
     );
     let documentos = valor_da_lupa([(alvo.1, rotulo.as_str())]);
-    let assunto = form
-        .elementos("input")
-        .find(|n| n.atributo("name") == Some("txtAssunto"));
-    if let Some(limite) = assunto
-        .and_then(|n| n.atributo("maxlength"))
-        .map(str::parse::<usize>)
-        .transpose()?
-    {
-        ensure!(
-            email.assunto.encode_utf16().count() <= limite,
-            "Assunto excede o limite publicado"
-        );
-    }
     Ok(derivar_submissao(
         &ENVIAR,
         instalacao,
@@ -238,8 +209,151 @@ pub(crate) fn novo_registro(antes: AndamentosLidos, apos: AndamentosLidos) -> Re
     let id = novo
         .descricao
         .strip_prefix("Envio de correspondência eletrônica ")
-        .and_then(|d| d.strip_suffix(" (E-mail)"))
+        .and_then(|d| d.split_whitespace().next())
         .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
         .context("Novo andamento não é uma correspondência eletrônica")?;
     Ok(id.to_owned())
+}
+
+fn conferir_remetente_e_campos(form: Elemento<'_>, email: &Email<'_>) -> Result<()> {
+    ensure!(
+        form.elementos("button").any(|botao| {
+            botao.atributo("name") == Some("btnEnviar")
+                && botao.atributo("type") == Some("button")
+                && botao.atributo("onclick") == Some("submeterFormulario();")
+                && !botao.presente("disabled")
+        }),
+        "Botão de envio indisponível"
+    );
+    ensure!(
+        seletor(form, "selDe")?
+            .elementos("option")
+            .filter(|n| { !n.presente("disabled") && n.atributo("value") == Some(email.de) })
+            .count()
+            == 1,
+        "Remetente não oferecido ou ambíguo"
+    );
+    let assunto = form
+        .elementos("input")
+        .find(|n| n.atributo("name") == Some("txtAssunto"));
+    if let Some(limite) = assunto
+        .and_then(|n| n.atributo("maxlength"))
+        .map(str::parse::<usize>)
+        .transpose()?
+    {
+        ensure!(
+            email.assunto.encode_utf16().count() <= limite,
+            "Assunto excede o limite publicado"
+        );
+    }
+    Ok(())
+}
+
+pub(crate) fn derivar_processo(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    processo: &str,
+    unidade: Option<&str>,
+    email: &Email<'_>,
+) -> Result<SubmissaoDerivada> {
+    const PROCESSO: OperacaoDeFormulario = OperacaoDeFormulario {
+        acao: AcaoDoSei::ProcedimentoEnviarEmail,
+        campos_ocultos_reescritos: &["hdnFlagEmail", "hdnDestinatario"],
+        ..ENVIAR
+    };
+    let dom = arvore(tela.html);
+    let form = localizar_formulario(&dom, PROCESSO.formulario)?;
+    crate::processo_email::conferir_endereco(
+        instalacao,
+        form.atributo("action").context("Ação de envio ausente")?,
+        processo,
+    )?;
+    conferir_remetente_e_campos(form, email)?;
+    let anexos = seletor(form, "selDocumentos")?;
+    let mut ocultos = form
+        .elementos("input")
+        .filter(|n| n.atributo("name") == Some("hdnDocumentos"));
+    ensure!(
+        ocultos.next().and_then(|n| n.atributo("value")) == Some("") && ocultos.next().is_none(),
+        "O formulário do processo já contém anexos"
+    );
+    ensure!(
+        anexos.elementos("option").next().is_none(),
+        "O formulário do processo oferece anexos distintos do cenário observado"
+    );
+    Ok(derivar_submissao(
+        &PROCESSO,
+        instalacao,
+        tela,
+        unidade,
+        &[
+            ("selDe", email.de),
+            ("hdnDestinatario", email.para),
+            ("txtAssunto", email.assunto),
+            ("txaMensagem", email.mensagem),
+            ("hdnFlagEmail", "1"),
+        ],
+    )?)
+}
+
+fn endereco_de_email(endereco: &str) -> bool {
+    let Some((antes, depois)) = endereco.split_once('@') else {
+        return false;
+    };
+    !antes.is_empty()
+        && depois.split('.').all(|parte| !parte.is_empty())
+        && depois.contains('.')
+        && endereco
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".-+_@".contains(&b))
+        && !depois.contains('@')
+}
+
+pub(crate) fn validar(email: &Email<'_>) -> Result<()> {
+    ensure!(
+        endereco_de_email(email.de) && endereco_de_email(email.para),
+        "Remetente ou destinatário inválido"
+    );
+    ensure!(
+        !email.assunto.trim().is_empty()
+            && !email.assunto.contains(['\r', '\n', '\0'])
+            && !email.mensagem.trim().is_empty()
+            && !email.mensagem.contains('\0'),
+        "Informe assunto em uma linha e mensagem não vazia"
+    );
+    Ok(())
+}
+
+pub(crate) fn confirmar<V: crate::processo_obter::EnvioDoProcesso>(
+    rede: &mut crate::processo_concluir::escrita::Contador<'_, V>,
+    sessao: &crate::processo_obter::SessaoDoProcesso<'_>,
+    instalacao: &Instalacao,
+    (id, nup): (&str, &str),
+    arvore: &HtmlServido,
+    cookie: &str,
+    post: SubmissaoDerivada,
+) -> Result<String> {
+    use crate::formulario_web::{RespostaDoEnvio, enviar_submissao_via};
+    use crate::historico_processo::{ler_andamentos, ler_link_do_historico};
+    use crate::processo_concluir::escrita::obter_tela;
+    use crate::visao_do_controle::EnvioDoControle as _;
+    const INCERTO: &str = "EnvioDeEmailIncerto: confira o histórico e não repita a confirmação";
+    let historico = ler_link_do_historico(instalacao, arvore, id)?;
+    let (antes, _) = obter_tela(rede, cookie, historico.as_str())?;
+    let antes = ler_andamentos(&antes, nup)?;
+    ensure!(
+        antes.total_declarado == u64::try_from(antes.itens.len())?,
+        "Histórico inicial incompleto"
+    );
+    let resposta = enviar_submissao_via(post, sessao.cookie, |pedido, cookie| {
+        rede.post(pedido, cookie)
+    });
+    // A leitura independe da resposta do único POST.
+    let (depois, _) = obter_tela(rede, cookie, historico.as_str()).context(INCERTO)?;
+    let depois = ler_andamentos(&depois, nup).context(INCERTO)?;
+    let RespostaDoEnvio::Html(aceite) = resposta.context(INCERTO)? else {
+        anyhow::bail!(INCERTO);
+    };
+    ensure!(aceita(&aceite), INCERTO);
+    novo_registro(antes, depois).context(INCERTO)
 }
