@@ -37,6 +37,7 @@ pub mod pesquisa_documento;
 pub mod pesquisa_processo;
 pub mod pontos_de_controle;
 pub mod prazos;
+pub mod processo_acessos_externos;
 pub mod processos;
 pub mod relacionamentos;
 pub mod retornos_cassettes;
