@@ -115,10 +115,7 @@ fn cli_nao_exclui_documento_cancelado_e_preserva_a_arvore() {
     }
     assert!(!saidas[2].status.success());
     assert!(saidas[2].stdout.is_empty());
-    assert!(
-        String::from_utf8_lossy(&saidas[2].stderr)
-            .contains("ExclusaoDeDocumentoNaoOferecida")
-    );
+    assert!(String::from_utf8_lossy(&saidas[2].stderr).contains("ExclusaoDeDocumentoNaoOferecida"));
     assert!(
         !trilha
             .iter()
@@ -127,10 +124,7 @@ fn cli_nao_exclui_documento_cancelado_e_preserva_a_arvore() {
     let arvore = json(&saidas[3]);
     let nos = arvore["documentos"].as_array().unwrap();
     assert_eq!(nos.len(), 2);
-    let cancelado = nos
-        .iter()
-        .find(|no| no["numero_sei"] == "1000002")
-        .unwrap();
+    let cancelado = nos.iter().find(|no| no["numero_sei"] == "1000002").unwrap();
     assert_eq!(cancelado["id_documento"], "2");
     assert_eq!(cancelado["cancelado"], true);
     assert_eq!(cancelado["motivo_do_cancelamento"], "Preservar histórico");
@@ -175,9 +169,7 @@ fn cli_nao_oferece_exclusao_de_documento_com_ciencia_registrada() {
     assert_eq!(json(&saidas[1])["verificado"], true);
     assert!(!saidas[2].status.success());
     assert!(saidas[2].stdout.is_empty());
-    assert!(
-        String::from_utf8_lossy(&saidas[2].stderr).contains("ExclusaoDeDocumentoNaoOferecida")
-    );
+    assert!(String::from_utf8_lossy(&saidas[2].stderr).contains("ExclusaoDeDocumentoNaoOferecida"));
     assert!(
         !trilha
             .iter()
