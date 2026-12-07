@@ -102,6 +102,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [`ies unidade listar-grupos-acompanhamento`](cli/unidade-listar-grupos-acompanhamento.md)
 - [`ies unidade listar-grupos-bloco`](cli/unidade-listar-grupos-bloco.md)
   (lista a página de grupos publicada pela tela de blocos de assinatura)
+- [`ies grupo-bloco criar`](cli/grupo-bloco-criar.md) cadastra um grupo de blocos na bancada.
 - `ies unidade trocar SIGLA [--confirmar]` (troca a unidade da sessão para
   toda a conta, com prévia e verificação pelo Controle novo;
   [contrato](cli/unidade-trocar.md))

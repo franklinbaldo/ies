@@ -215,6 +215,8 @@ enum Domain {
     Bloco(Bloco),
     /// Consulta grupos de envio da unidade ativa
     GrupoEnvio(grupo_envio_cli::GrupoEnvio),
+    /// Cadastra grupos de blocos na bancada sintética
+    GrupoBloco(grupos_bloco_cli::GrupoBloco),
     /// Consulta um grupo de e-mail da unidade ativa
     GrupoEmail(cli_unidade_aux::GrupoEmail),
     /// Consulta um grupo de contatos da unidade ativa
@@ -479,6 +481,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         Domain::GrupoContato(grupo) => return unidade_grupos_contatos::obter(cli, grupo),
         Domain::GrupoEmail(grupo) => return cli_unidade_aux::obter_grupo_email(cli, grupo),
         Domain::GrupoEnvio(grupo) => return grupo_envio_cli::executar(cli, grupo),
+        Domain::GrupoBloco(grupo) => return grupos_bloco_cli::criar(cli, grupo),
         Domain::TextoPadrao(args) => return unidade_textos_padrao::executar_texto(cli, args),
         Domain::Marcador(args) => return executar_marcador(cli, args),
         Domain::Credenciais(args) => return credenciais_cli::executar(args, cli.json),
@@ -536,6 +539,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         | Domain::GrupoContato(_)
         | Domain::GrupoEmail(_)
         | Domain::GrupoEnvio(_)
+        | Domain::GrupoBloco(_)
         | Domain::TextoPadrao(_)
         | Domain::Marcador(_)
         | Domain::Status(_)

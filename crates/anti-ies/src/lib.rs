@@ -18,6 +18,7 @@ pub mod editor_documento;
 mod grupo_email;
 mod grupo_envio;
 mod grupos_acompanhamento;
+mod grupos_bloco;
 mod lupa_unidades;
 mod marcador_cadastro;
 mod nivel_de_detalhe;
