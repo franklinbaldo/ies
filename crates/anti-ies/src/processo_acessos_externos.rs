@@ -9,6 +9,9 @@ use iesei::validacao_acesso::{self, Validacao};
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+mod cancelamento;
+pub(crate) use cancelamento::ACAO as ACAO_CANCELAR;
+
 pub(crate) const ACAO: &str = "acesso_externo_gerenciar";
 
 fn endereco(id: &str) -> String {
@@ -55,7 +58,7 @@ fn pagina(id: &str, itens: &[Item]) -> Resposta {
             let _ = write!(
                 html,
                 "<tr><td><input type='checkbox' value='{}'></td><td>{}<br>{}</td><td>{}</td>\
-                 <td>{}</td><td>{}</td><td>{}</td><td>{}</td><td></td></tr>",
+                 <td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
                 escapar(&item.id),
                 escapar(&item.destinatario),
                 escapar(&item.email),
@@ -64,6 +67,7 @@ fn pagina(id: &str, itens: &[Item]) -> Resposta {
                 escapar(&item.validade),
                 escapar(&item.visualizacao),
                 escapar(&item.cancelada_em),
+                cancelamento::acoes(id, &item.id, item.cancelada_em.is_empty()),
             );
         }
         let _ = write!(
@@ -92,6 +96,29 @@ fn id_da_consulta(alvo: &str) -> Option<&str> {
     .then_some(id)
 }
 
+fn observacao(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id: &str,
+) -> Result<(String, Vec<Item>), Estado> {
+    let processo = processos::ler(banco, instalacao, cenario, id)
+        .map_err(|_| Estado::DadosInsuficientes)?
+        .ok_or(Estado::NaoEncontrado)?;
+    let unidade = unidade_da_sessao(banco, instalacao, cenario, &processo)?;
+    let validacao = validacao_acesso::ler(banco, instalacao, cenario, id)
+        .map_err(|_| Estado::DadosInsuficientes)?;
+    if !processo.aberto_em.contains(&unidade)
+        || matches!(validacao, Some(Validacao::Exigida | Validacao::Recusada))
+    {
+        return Err(Estado::AcessoNegado);
+    }
+    let itens = ler(banco, instalacao, cenario, id, &unidade)
+        .map_err(|_| Estado::DadosInsuficientes)?
+        .ok_or(Estado::NaoEncontrado)?;
+    Ok((unidade, itens))
+}
+
 pub(crate) fn responder(
     metodo: &str,
     alvo: &str,
@@ -100,30 +127,17 @@ pub(crate) fn responder(
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
+    if crate::parametro_unico(alvo, "acao") == Some(ACAO_CANCELAR) {
+        return cancelamento::responder(metodo, alvo, corpo, banco, instalacao, cenario);
+    }
     if metodo != "GET" {
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
     let Some(id) = id_da_consulta(alvo).filter(|_| corpo.is_empty()) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    let resposta = || {
-        let processo = processos::ler(banco, instalacao, cenario, id)
-            .map_err(|_| Estado::DadosInsuficientes)?
-            .ok_or(Estado::NaoEncontrado)?;
-        let unidade = unidade_da_sessao(banco, instalacao, cenario, &processo)?;
-        let validacao = validacao_acesso::ler(banco, instalacao, cenario, id)
-            .map_err(|_| Estado::DadosInsuficientes)?;
-        if !processo.aberto_em.contains(&unidade)
-            || matches!(validacao, Some(Validacao::Exigida | Validacao::Recusada))
-        {
-            return Err(Estado::AcessoNegado);
-        }
-        ler(banco, instalacao, cenario, id, &unidade)
-            .map_err(|_| Estado::DadosInsuficientes)?
-            .ok_or(Estado::NaoEncontrado)
-    };
-    match resposta() {
-        Ok(itens) => pagina(id, &itens),
+    match observacao(banco, instalacao, cenario, id) {
+        Ok((_, itens)) => pagina(id, &itens),
         Err(estado) => Resposta::nova(estado),
     }
 }

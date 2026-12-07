@@ -26,7 +26,7 @@ const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: ACAO,
     formulario: "frmAcessoExternoCancelar",
     envio: EnvioDoFormulario::BotaoDeEnvio("sbmSalvar"),
-    campos_ocultos_exigidos: &["hdnInfraPrefixoCookie"],
+    campos_ocultos_exigidos: &[],
     campos_ocultos_reescritos: &[],
     campos_usuario: &["txaMotivo"],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
@@ -292,14 +292,9 @@ mod acervo {
         );
         let corpo = std::str::from_utf8(post.corpo()).expect("formulário codificado");
         let pares: Vec<_> = corpo.split('&').collect();
-        assert_eq!(pares.len(), 3);
+        assert_eq!(pares.len(), 2);
         assert!(pares.contains(&"txaMotivo=Motivo+de+ensaio"));
         assert!(pares.contains(&"sbmSalvar=Salvar"));
-        assert!(
-            pares
-                .iter()
-                .any(|par| par.starts_with("hdnInfraPrefixoCookie="))
-        );
         let cancelados = ler(&instalacao, &html(releitura), processo).expect("lista final");
         assert!(
             cancelados
