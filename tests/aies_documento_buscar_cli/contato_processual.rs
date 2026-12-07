@@ -272,6 +272,12 @@ fn cli_contato_com_papel_interessado_reusa_coorte_e_paginacao() {
                 String::from_utf8_lossy(&saida.stderr)
             );
             let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+            let id = if nome == "Ana" { "007" } else { "7" };
+            assert_eq!(
+                json["contato"],
+                serde_json::json!({"id":id,"rotulo":nome,"papeis":["interessado"]})
+            );
+            assert!(json.get("interessado").is_none());
             assert_eq!(json["resultado"], "lista");
             assert_eq!(json["requisicoes"], requisicoes);
             assert_eq!(json["total_declarado"], 4);
@@ -330,10 +336,26 @@ fn cli_contato_isola_todos_os_conjuntos_de_papeis_na_paginacao() {
     for (papeis, esperados, base) in [
         (&["remetente"][..], &["remetente"][..], 300),
         (&["destinatario"][..], &["destinatario"][..], 400),
-        (&["remetente", "interessado"][..], &["interessado", "remetente"][..], 500),
-        (&["interessado", "destinatario"][..], &["interessado", "destinatario"][..], 600),
-        (&["destinatario", "remetente"][..], &["remetente", "destinatario"][..], 700),
-        (&["interessado", "remetente", "destinatario"][..], &["interessado", "remetente", "destinatario"][..], 800),
+        (
+            &["remetente", "interessado"][..],
+            &["interessado", "remetente"][..],
+            500,
+        ),
+        (
+            &["interessado", "destinatario"][..],
+            &["interessado", "destinatario"][..],
+            600,
+        ),
+        (
+            &["destinatario", "remetente"][..],
+            &["remetente", "destinatario"][..],
+            700,
+        ),
+        (
+            &["interessado", "remetente", "destinatario"][..],
+            &["interessado", "remetente", "destinatario"][..],
+            800,
+        ),
         (&[][..], &["interessado", "remetente", "destinatario"][..], 800),
     ] {
         for (pagina, inicio, requisicoes) in [("1", 1, 4), ("2", 3, 5)] {
