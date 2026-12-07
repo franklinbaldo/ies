@@ -87,11 +87,19 @@ mod tests {
         let botao = r##"<a href="#" onclick="excluirProcesso();">Excluir</a>"##.to_owned();
         let sem = arvore_para_concluir("007", NUP, "", &[]);
         let so_documento = com_barra(&sem, 1, &botao);
-        assert!(ler_exclusao_da_barra(&i, &so_documento, "007").unwrap().is_none());
+        assert!(
+            ler_exclusao_da_barra(&i, &so_documento, "007")
+                .unwrap()
+                .is_none()
+        );
 
         let texto = r##"<a href="#" title="excluirProcesso()">Excluir</a>"##.to_owned();
         let sem_acao = arvore_para_concluir("007", NUP, "", &[texto]);
-        assert!(ler_exclusao_da_barra(&i, &sem_acao, "007").unwrap().is_none());
+        assert!(
+            ler_exclusao_da_barra(&i, &sem_acao, "007")
+                .unwrap()
+                .is_none()
+        );
 
         let com = arvore_para_concluir("007", NUP, "", std::slice::from_ref(&botao));
         let tela = ler_exclusao_da_barra(&i, &com, "007").unwrap().unwrap();
