@@ -10,6 +10,7 @@ use crate::{
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 
+mod catalogos;
 mod navegacao;
 mod sessao;
 use navegacao::{trabalhar_protocolo, visualizar};
@@ -58,14 +59,10 @@ pub(crate) fn responder(
             metodo, alvo, corpo, banco, instalacao, cenario,
         );
     }
+    if let Some(resposta) = catalogos::rotear(metodo, alvo, corpo, banco, instalacao, cenario) {
+        return resposta;
+    }
     match parametro_unico(alvo, "acao") {
-        Some(
-            crate::grupo_contato::LISTAR
-            | crate::grupo_contato::CONSULTAR
-            | crate::grupo_contato::EXCLUIR,
-        ) if eh_controlador_sei(alvo) => {
-            crate::grupo_contato::responder(metodo, alvo, corpo, banco, instalacao, cenario)
-        }
         Some("usuario_validar_acesso") if eh_controlador_sei(alvo) => {
             validacao_acesso::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
@@ -104,32 +101,6 @@ pub(crate) fn responder(
         Some("procedimento_controlar") if eh_controlador_sei(alvo) => {
             navegacao::controle_com_menus(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        Some(
-            "marcador_listar" | "marcador_cadastrar" | "marcador_alterar" | "marcador_desativar"
-            | "marcador_reativar" | "marcador_excluir",
-        ) if eh_controlador_sei(alvo) => {
-            crate::marcador_cadastro::responder(metodo, alvo, corpo, banco, instalacao, cenario)
-        }
-        Some(
-            "grupo_unidade_listar"
-            | "grupo_unidade_cadastrar"
-            | "grupo_unidade_consultar"
-            | "grupo_unidade_alterar"
-            | "grupo_unidade_excluir"
-            | crate::lupa_unidades::ACAO
-            | crate::lupa_unidades::ACAO_BLOCO,
-        ) if eh_controlador_sei(alvo) => {
-            crate::grupo_envio::responder(metodo, alvo, corpo, banco, instalacao, cenario)
-        }
-        Some(
-            "texto_padrao_interno_listar"
-            | "texto_padrao_interno_alterar"
-            | "texto_padrao_interno_cadastrar"
-            | "texto_padrao_interno_excluir"
-            | "texto_padrao_interno_consultar",
-        ) if eh_controlador_sei(alvo) => {
-            crate::texto_padrao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
-        }
         Some("procedimento_escolher_tipo" | "procedimento_gerar") if eh_controlador_sei(alvo) => {
             processo_criacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
@@ -151,23 +122,6 @@ pub(crate) fn responder(
             "acompanhamento_gerenciar" | "acompanhamento_cadastrar" | "acompanhamento_excluir",
         ) if eh_controlador_sei(alvo) => {
             crate::processo_acompanhar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
-        }
-        Some(
-            "acompanhamento_listar"
-            | "grupo_acompanhamento_listar"
-            | "grupo_acompanhamento_cadastrar"
-            | "grupo_acompanhamento_alterar"
-            | "grupo_acompanhamento_excluir",
-        ) if eh_controlador_sei(alvo) => {
-            crate::grupos_acompanhamento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
-        }
-        Some(
-            crate::grupos_bloco::LISTA
-            | crate::grupos_bloco::CADASTRO
-            | crate::grupos_bloco::ALTERAR
-            | crate::grupos_bloco::EXCLUIR,
-        ) if eh_controlador_sei(alvo) => {
-            crate::grupos_bloco::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("comentario_listar" | "comentario_cadastrar") if eh_controlador_sei(alvo) => {
             crate::processo_comentarios::responder(metodo, alvo, corpo, banco, instalacao, cenario)
