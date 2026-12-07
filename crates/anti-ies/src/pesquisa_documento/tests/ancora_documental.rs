@@ -488,3 +488,79 @@ fn descricao_e_observacao_documentais_preservam_eco_e_isolamento() {
         }
     }
 }
+
+// R513: acrescentar ao módulo tests/ancora_documental.rs (candidato não compilado).
+#[test]
+fn texto_documental_preserva_eco_nas_duas_paginas_positivas() {
+    use iesei::pesquisa_documento::{Criterios, PaginaObservada, registrar_pagina};
+
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    banco_cassettes::guardar(
+        &mut banco,
+        "cenario",
+        &ControleResumido {
+            instalacao: instalacao.clone(),
+            unidade: unidade.clone(),
+            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+            gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+        },
+    )
+    .unwrap();
+    let criterios = Criterios {
+        termo: "",
+        q: "",
+        numero_proprio: "",
+        nome_na_arvore: "",
+        tipo_documental: "ambos",
+        descricao: "007",
+        observacao: "A & B",
+    };
+    for (pagina, inicio, fim) in [(1, 1, 10), (2, 11, 20)] {
+        registrar_pagina(
+            &mut banco,
+            &instalacao,
+            "cenario",
+            &unidade,
+            criterios,
+            &PaginaObservada {
+                pagina,
+                inicio,
+                fim,
+                total_declarado: 20,
+                linhas: vec![],
+            },
+        )
+        .unwrap();
+    }
+
+    for (offset, faixa) in [(0, "Exibindo 1 - 10 de 20"), (10, "Exibindo 11 - 20 de 20")] {
+        let resposta = responder_pesquisa(
+            "POST",
+            "/sei/controlador.php?acao=protocolo_pesquisar",
+            &format!(
+                "rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa=&selOrgaoPesquisa%5B%5D=0&txtDescricaoPesquisa=007&txtObservacaoPesquisa=A+%26+B&hdnInicio={offset}"
+            ),
+            &banco,
+            &instalacao,
+            "cenario",
+        );
+        assert_eq!(resposta.estado, Estado::Ok, "{offset}");
+        assert!(resposta.corpo.contains(faixa), "{offset}");
+        assert!(!resposta.corpo.contains("pesquisaSemResultado"), "{offset}");
+        assert!(
+            resposta.corpo.contains(
+                "name=\"txtDescricaoPesquisa\" id=\"txtDescricaoPesquisa\" maxlength=\"250\" value=\"007\""
+            ),
+            "{offset}"
+        );
+        assert!(
+            resposta.corpo.contains(
+                "name=\"txtObservacaoPesquisa\" id=\"txtObservacaoPesquisa\" maxlength=\"250\" value=\"A &amp; B\""
+            ),
+            "{offset}"
+        );
+    }
+}
