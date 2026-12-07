@@ -150,3 +150,16 @@ treinamento `NOT_RUN`.
 [Bancada #1203](https://github.com/franklinbaldo/ies/pull/1203) ·
 [Replay UnB](https://github.com/franklinbaldo/ies/actions/runs/47900763909) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47897809347/job/146905191283)
+
+## Excluir documento
+
+`ies documento --processo NUP excluir DOC` consulta a oferta de exclusão.
+Com `--confirmar`, a CLI confere a ação ativa do documento, envia um GET
+e verifica a ausência na árvore relida. O replay da UnB verificou a URL
+da oferta e a releitura. A bancada confirmou a preservação dos vizinhos
+e a recusa de documentos cancelados ou com ciência registrada. Ensaio da
+CLI em treinamento `NOT_RUN`.
+[Contrato](../contracts/cli/documento-excluir.md) ·
+[PR #1197](https://github.com/franklinbaldo/ies/pull/1197) ·
+[Replay UnB](https://github.com/franklinbaldo/ies/actions/runs/47902642896) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47905117346/job/146927538418)

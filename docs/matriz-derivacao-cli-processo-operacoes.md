@@ -71,3 +71,19 @@ pendentes.
 [PR #1201](https://github.com/franklinbaldo/ies/pull/1201) ·
 [Replay UnB](https://github.com/franklinbaldo/ies/actions/runs/47902698824) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47904829523/job/146926606160)
+
+## Liberar acesso externo integral ao processo
+
+`ies processo liberar-acesso-externo NUP` resolve o destinatário e
+mostra na prévia o contato, o e-mail, o motivo e o prazo. A confirmação
+envia uma liberação e relê a lista para conferir o destinatário exato.
+A bancada verificou o efeito e recusou homônimos e e-mail divergente
+sem gravar outra liberação.
+
+O replay do PEN1 conferiu o formulário, as consultas do destinatário,
+o redirecionamento e a releitura. O corpo original do POST e o ensaio da
+CLI em treinamento seguem sem verificação.
+[Contrato](../contracts/cli/processo-liberar-acesso-externo.md) ·
+[PR #1205](https://github.com/franklinbaldo/ies/pull/1205) ·
+[Replay PEN1](https://github.com/franklinbaldo/ies/actions/runs/47908112329) ·
+[Suíte da CLI contra o anti-IES](https://github.com/franklinbaldo/ies/actions/runs/47907072500/job/146934331507)
