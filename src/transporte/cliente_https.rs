@@ -49,28 +49,40 @@ fn validar(url: &str) -> Result<(), FalhaTransporte> {
     Ok(())
 }
 
-fn agente() -> &'static ureq::Agent {
-    static AGENTE_HTTP: OnceLock<ureq::Agent> = OnceLock::new();
-    AGENTE_HTTP.get_or_init(|| {
-        ureq::Agent::config_builder()
-            .tls_config(
-                ureq::tls::TlsConfig::builder()
-                    .provider(ureq::tls::TlsProvider::NativeTls)
-                    // Raízes do sistema (e `SSL_CERT_FILE`), como o TLS nativo.
-                    .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-                    .build(),
+fn agente() -> Result<&'static ureq::Agent, FalhaTransporte> {
+    static AGENTE_HTTP: OnceLock<Option<ureq::Agent>> = OnceLock::new();
+    AGENTE_HTTP
+        .get_or_init(|| {
+            let proxy = std::env::var("IES_REPLAY_HTTP_PROXY").ok()?;
+            let porta = proxy.strip_prefix("http://127.0.0.1:")?;
+            if porta.parse::<u16>().ok()? == 0 || !porta.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let proxy = ureq::Proxy::new(&proxy).ok()?;
+            let certificado = std::fs::read(std::env::var_os("IES_REPLAY_TLS_CA")?).ok()?;
+            let ca = ureq::tls::Certificate::from_pem(&certificado).ok()?;
+            Some(
+                ureq::Agent::config_builder()
+                    .tls_config(
+                        ureq::tls::TlsConfig::builder()
+                            .provider(ureq::tls::TlsProvider::NativeTls)
+                            .root_certs(ureq::tls::RootCerts::new_with_certs(&[ca]))
+                            .build(),
+                    )
+                    .proxy(Some(proxy))
+                    .max_redirects(0)
+                    .max_redirects_will_error(false)
+                    .http_status_as_error(false)
+                    .user_agent(AGENTE)
+                    .timeout_connect(Some(TEMPO_LIMITE))
+                    .timeout_per_read(Some(TEMPO_LIMITE))
+                    .timeout_per_write(Some(TEMPO_LIMITE))
+                    .build()
+                    .into(),
             )
-            .proxy(ureq::Proxy::try_from_env())
-            .max_redirects(0)
-            .max_redirects_will_error(false)
-            .http_status_as_error(false)
-            .user_agent(AGENTE)
-            .timeout_connect(Some(TEMPO_LIMITE))
-            .timeout_per_read(Some(TEMPO_LIMITE))
-            .timeout_per_write(Some(TEMPO_LIMITE))
-            .build()
-            .into()
-    })
+        })
+        .as_ref()
+        .ok_or(FalhaTransporte::Proxy)
 }
 
 fn falha(erro: &ureq::Error) -> FalhaTransporte {
@@ -170,13 +182,13 @@ fn requisitar_com_espera(
     PEDIDOS_DO_PROCESSO.fetch_add(1, Ordering::Relaxed);
     let resultado = match envio {
         Some(e) if metodo == "POST" => {
-            espera_de_leitura(cabecalhos(agente().post(url), cookie), espera)
+            espera_de_leitura(cabecalhos(agente()?.post(url), cookie), espera)
                 .header("Content-Type", e.tipo)
                 .header("Origin", &e.origem)
                 .header("Referer", e.referer)
                 .send(e.corpo)
         }
-        _ => espera_de_leitura(cabecalhos(agente().get(url), cookie), espera).call(),
+        _ => espera_de_leitura(cabecalhos(agente()?.get(url), cookie), espera).call(),
     };
     resultado.map(resposta).map_err(|erro| falha(&erro))
 }
@@ -191,7 +203,7 @@ pub(crate) fn requisitar_em_fluxo<R: Read>(
     validar(url)?;
     PEDIDOS_DO_PROCESSO.fetch_add(1, Ordering::Relaxed);
     let mut corpo = envio.corpo.take(envio.tamanho);
-    cabecalhos(agente().post(url), cookie)
+    cabecalhos(agente()?.post(url), cookie)
         .header("Content-Type", envio.tipo)
         .header("Content-Length", envio.tamanho.to_string())
         .header("Origin", envio.origem)
