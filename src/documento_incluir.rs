@@ -20,7 +20,7 @@ pub(super) fn conferir_pedido(nups: &[NumeroProcesso]) -> Result<()> {
     Ok(())
 }
 
-fn aceito(location: Option<&str>, post: &str) -> bool {
+pub(crate) fn aceito(location: Option<&str>, post: &str) -> bool {
     location
         .and_then(|url| consulta_do_controlador(url, post))
         .and_then(|q| ConsultaDoControlador::ler(q).ok())

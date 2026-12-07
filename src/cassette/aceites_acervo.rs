@@ -97,6 +97,9 @@ const COM_PREDICADO: &[(&str, &str, Predicado)] = &[
             crate::documento_cancelar::aceite_302(l, a.url, a.id_procedimento, a.id_documento)
         })
     }),
+    ("documento_gerar_multiplo", "documento incluir", |a| {
+        crate::documento_incluir::aceito(a.localizacao, a.url)
+    }),
     ("bloco_escolher", "bloco incluir --documento", |a| {
         crate::bloco_incluir::redirecionamento_da_inclusao(
             a.localizacao,
