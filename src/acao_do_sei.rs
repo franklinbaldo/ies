@@ -81,6 +81,7 @@ acoes_do_sei! {
         AssinaturaExternaGerenciar => "assinatura_externa_gerenciar",
         PublicacaoAgendar => "publicacao_agendar",
         PublicacaoCancelarAgendamento => "publicacao_cancelar_agendamento",
+        PublicacaoGerarRelacionada => "publicacao_gerar_relacionada",
         PublicacaoListar => "publicacao_listar",
         PainelControleVisualizar => "painel_controle_visualizar",
         DocumentoConsultarRecebido => "documento_consultar_recebido",
