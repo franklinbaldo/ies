@@ -372,7 +372,12 @@ fn catalogo_sn_le_vista_atual_sem_alterar_sessao() {
         ("N", true, "Reativar Marcador", None),
         ("N", false, "Reativar Marcador", Some("FiltroPersistente")),
         ("S", true, "Desativar Marcador", Some("FiltroPersistente")),
-        ("S", false, "Reativar Marcador", Some("EstadoNaoDemonstrado")),
+        (
+            "S",
+            false,
+            "Reativar Marcador",
+            Some("EstadoNaoDemonstrado"),
+        ),
     ] {
         let campo = format!(
             "<html><body><form id='frmMarcadorLista'>\
