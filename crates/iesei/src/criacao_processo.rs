@@ -138,6 +138,9 @@ pub struct Criado {
     pub interessados: Vec<InteressadoDoProcesso>,
     pub observacoes: String,
     pub especificacao: String,
+    pub nivel: i64,
+    pub hipotese_id: Option<String>,
+    pub hipotese_nome: Option<String>,
 }
 
 /// Cria uma unica identidade na unidade ativa, com propriedades e abertura
@@ -217,6 +220,9 @@ pub fn criar(
         interessados: Vec::new(),
         observacoes: String::new(),
         especificacao: especificacao.to_owned(),
+        nivel: 0,
+        hipotese_id: None,
+        hipotese_nome: None,
     })
 }
 
@@ -234,7 +240,7 @@ pub fn ler_criado(
     let cadastro = banco
         .query_row(
             "SELECT c.id, c.id_procedimento, p.nup, t.id_tipo, t.nome,
-                    c.especificacao, c.observacoes
+                    c.especificacao, c.observacoes, c.nivel, c.hipotese_id, c.hipotese_nome
              FROM processo_criado c
              JOIN sim_processo p ON p.origem=c.origem AND p.cenario=c.cenario
                AND p.id_procedimento=c.id_procedimento
@@ -252,6 +258,9 @@ pub fn ler_criado(
                         tipo: r.get(4)?,
                         especificacao: r.get(5)?,
                         observacoes: r.get(6)?,
+                        nivel: r.get(7)?,
+                        hipotese_id: r.get(8)?,
+                        hipotese_nome: r.get(9)?,
                         assuntos: Vec::new(),
                         interessados: Vec::new(),
                     },

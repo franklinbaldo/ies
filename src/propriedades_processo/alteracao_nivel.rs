@@ -1,4 +1,4 @@
-//! Prévia de nível/hipótese. Escrita depende da ampliação do banco descartável.
+//! Prévia e confirmação sintética de nível/hipótese.
 use super::*;
 use crate::dominio::NivelDeAcesso;
 use crate::formulario_web::localizar_formulario;

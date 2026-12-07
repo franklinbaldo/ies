@@ -331,9 +331,6 @@ fn prever<V: EnvioDoProcesso>(
 ) -> Result<Previa, ErroAlterar> {
     let (campo, pedida) = alteracao;
     if confirmar {
-        if matches!(campo, Campo::Nivel) {
-            return Err(ErroAlterar::EscritaAindaNaoValidada);
-        }
         exigir_origem_de_confirmacao(sessao.origem, campo)?;
     }
     let instalacao =
@@ -381,6 +378,7 @@ fn prever<V: EnvioDoProcesso>(
     let necessaria = campo.necessaria(&anterior, pedida);
     let mut reconciliado_por_leitura = false;
     if confirmar
+        && !matches!(campo, Campo::Nivel)
         && (antes.nivel_de_acesso != super::NivelDeAcesso::Publico
             || antes.id_hipotese_legal.is_some())
     {
