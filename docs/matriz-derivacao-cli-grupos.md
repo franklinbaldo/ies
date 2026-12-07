@@ -31,3 +31,9 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md).
 `ies grupo-acompanhamento alterar` confirma o mesmo ID e relê o nome atualizado no catálogo. Na bancada, a transação preserva as referências dos processos acompanhados ao atualizar o nome. O replay verificou os formulários e o catálogo no PEN1, em Goiás, na UFRJ e na UnB. Ensaio da CLI em treinamento `NOT_RUN`.
 
 [PR #1146](https://github.com/franklinbaldo/ies/pull/1146) · [Replay de quatro instalações](https://github.com/franklinbaldo/ies/actions/runs/47862448752) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47862456115)
+
+## Criar grupo de blocos
+
+`ies grupo-bloco criar --nome NOME` mostra o formulário, envia um POST na confirmação e relê o catálogo da unidade. O replay conferiu o aumento de 24 para 25 grupos na UnB, de 10 para 11 em Goiás e de zero para um na UFRJ. A bancada confirmou o grupo novo, a criação a partir de um catálogo vazio e a preservação do catálogo de outra unidade. O corpo original do POST está ausente. Ensaio em treinamento `NOT_RUN`.
+
+[PR #1145](https://github.com/franklinbaldo/ies/pull/1145) · [Replay de três instalações](https://github.com/franklinbaldo/ies/actions/runs/47864734407) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47864700753)
