@@ -33,7 +33,6 @@ fn exercitar_jornada(
     assert_eq!(antes["total"].as_u64().unwrap(), iniciais.len() as u64);
     let v = inicial.to_string();
     let proxima = inicial.checked_add(1).unwrap();
-    let nova_v = proxima.to_string();
     let base_nome = format!("{doc}.v{inicial}.html");
     let editada_nome = format!("{doc}.v{proxima}.html");
     assert_eq!(criado["copia_editavel"]["arquivo"], editada_nome);
@@ -51,7 +50,10 @@ fn exercitar_jornada(
     assert_eq!(a["documentos"][0]["numero"], doc);
     assert_eq!(a["documentos"][0]["versao"], inicial);
     let base = fs::read_to_string(pasta.0.join(&base_nome)).unwrap();
-    assert_eq!(fs::read_to_string(pasta.0.join(&editada_nome)).unwrap(), base);
+    assert_eq!(
+        fs::read_to_string(pasta.0.join(&editada_nome)).unwrap(),
+        base
+    );
     let (inicio, resto) = base.split_once("<main id='corpoEditavel'>").unwrap();
     let (corpo_a, fim) = resto.split_once("</main>").unwrap();
     let corpo_b = CORPO_B;
@@ -60,8 +62,30 @@ fn exercitar_jornada(
     let editada = format!("{inicio}<main id='corpoEditavel'>{corpo_b}</main>{fim}");
     pasta.privado(&editada_nome, &editada);
 
+    // Fotografar também as revisões anteriores à versão atual, por identidade
+    // publicada pela CLI; o teste sintético não assume que a primeira seja 1.
+    let fotos = pasta.0.join("jornada-antes");
+    fs::create_dir(&fotos).unwrap();
+    let antigas: Vec<_> = iniciais
+        .iter()
+        .map(|linha| linha["versao"].as_u64().unwrap())
+        .filter(|&versao| versao != inicial)
+        .map(|versao| {
+            let html = ler_revisao(comando, doc, versao, inicial, &fotos);
+            (versao, html)
+        })
+        .collect();
+    assert_eq!(antigas.len() + 1, iniciais.len());
+
     let n = registro.lock().unwrap().len();
-    let previa = conferir(comando(&["--json", "documento", "salvar", doc, "--versao", &v]));
+    let previa = conferir(comando(&[
+        "--json",
+        "documento",
+        "salvar",
+        doc,
+        "--versao",
+        &v,
+    ]));
     assert_eq!(previa["confirmado"], false);
     assert_eq!(registro.lock().unwrap().len(), n);
 
@@ -85,7 +109,10 @@ fn exercitar_jornada(
     assert_eq!(posteriores.len(), iniciais.len() + 1);
     assert_eq!(depois["total"].as_u64().unwrap(), posteriores.len() as u64);
     assert_eq!(
-        posteriores.iter().filter(|r| r["versao"] == proxima).count(),
+        posteriores
+            .iter()
+            .filter(|r| r["versao"] == proxima)
+            .count(),
         1
     );
     let preservadas: Vec<_> = posteriores
@@ -111,7 +138,13 @@ fn exercitar_jornada(
     assert_eq!(historica["documentos"][0]["numero"], doc);
     assert_eq!(historica["documentos"][0]["versao"], inicial);
     assert_eq!(historica["documentos"][0]["versao_atual"], proxima);
-    assert_eq!(fs::read_to_string(releitura.join(&base_nome)).unwrap(), base);
+    assert_eq!(
+        fs::read_to_string(releitura.join(&base_nome)).unwrap(),
+        base
+    );
+    for (versao, html) in antigas {
+        assert_eq!(ler_revisao(comando, doc, versao, proxima, &releitura), html);
+    }
     let atual = conferir(comando(&[
         "--json",
         "documento",
@@ -131,6 +164,29 @@ fn exercitar_jornada(
         assert_eq!(trilha.iter().filter(|p| p.starts_with(acao)).count(), 1);
     }
     doc.to_owned()
+}
+
+fn ler_revisao(
+    comando: &dyn Fn(&[&str]) -> Output,
+    doc: &str,
+    versao: u64,
+    atual: u64,
+    pasta: &std::path::Path,
+) -> String {
+    let resultado = conferir(comando(&[
+        "--json",
+        "documento",
+        doc,
+        "--versao",
+        &versao.to_string(),
+        "--saida",
+        pasta.to_str().unwrap(),
+        "--sem-cache",
+    ]));
+    assert_eq!(resultado["documentos"][0]["numero"], doc);
+    assert_eq!(resultado["documentos"][0]["versao"], versao);
+    assert_eq!(resultado["documentos"][0]["versao_atual"], atual);
+    fs::read_to_string(pasta.join(format!("{doc}.v{versao}.html"))).unwrap()
 }
 
 // Fixture local da jornada: a criação normal já insere v1 no harness.
@@ -165,31 +221,25 @@ fn cli_cria_edita_lista_e_rele_versao_anterior_na_mesma_jornada() {
     );
     let documentos = &estado.documentos;
     assert_eq!(documentos.len(), 2, "original e exatamente uma criação");
-    assert_eq!(
-        documentos.iter().filter(|d| d.numero_sei == doc).count(),
-        1
-    );
+    assert_eq!(documentos.iter().filter(|d| d.numero_sei == doc).count(), 1);
     assert_eq!(documentos[0].descricao, "Anterior");
     conferir_persistencia(&estado, &doc);
     assert_eq!(
-        trilha.iter().filter(|p| p.starts_with("POST editor_salvar:")).count(),
+        trilha
+            .iter()
+            .filter(|p| p.starts_with("POST editor_salvar:"))
+            .count(),
         1
     );
 }
 
 fn conferir_persistencia(estado: &EstadoJornada, doc: &str) {
-    let ids = documento_versoes::ids_por_numero(
-        &estado.banco,
-        &estado.instalacao,
-        CENARIO,
-        doc,
-    )
-    .unwrap();
+    let ids =
+        documento_versoes::ids_por_numero(&estado.banco, &estado.instalacao, CENARIO, doc).unwrap();
     assert_eq!(ids.len(), 1);
-    let persistido =
-        documento_versoes::ler(&estado.banco, &estado.instalacao, CENARIO, &ids[0])
-            .unwrap()
-            .unwrap();
+    let persistido = documento_versoes::ler(&estado.banco, &estado.instalacao, CENARIO, &ids[0])
+        .unwrap()
+        .unwrap();
     let cadastro = estado
         .documentos
         .iter()
