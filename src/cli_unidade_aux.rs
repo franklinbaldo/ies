@@ -91,6 +91,9 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
                 pagina.map(usize::try_from).transpose()?,
             )
         }
+        UnidadeAcao::ListarTextosPadrao => {
+            crate::unidade_textos_padrao::executar(unidade, cli.json)
+        }
         UnidadeAcao::Colunas { definir, confirmar } => colunas(cli, definir.as_ref(), *confirmar),
         UnidadeAcao::Trocar { sigla, confirmar } => {
             crate::unidade_trocar_cli::trocar(sigla, *confirmar, unidade, cli.json)

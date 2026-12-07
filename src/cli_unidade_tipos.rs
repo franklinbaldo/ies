@@ -43,6 +43,8 @@ pub(crate) enum UnidadeAcao {
         )]
         pagina: Option<u32>,
     },
+    /// Lista os textos padrão publicados para a unidade ativa
+    ListarTextosPadrao,
     /// Mostra as 12 opções do Nível de detalhe; com --definir, prévia da escrita
     Colunas {
         /// Colunas a deixar marcadas: `todas` (as publicadas) ou chaves separadas por vírgula; sem --confirmar, só prévia
