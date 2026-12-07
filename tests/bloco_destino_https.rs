@@ -519,3 +519,6 @@ include!("bloco_destino_https/executar_caso.rs");
 
 #[path = "bloco_destino_https/composicao.rs"]
 mod composicao;
+
+#[path = "bloco_destino_https/composicao_integral.rs"]
+mod composicao_integral;
