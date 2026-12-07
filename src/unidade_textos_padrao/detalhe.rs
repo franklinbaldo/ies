@@ -52,6 +52,13 @@ pub(super) fn conteudo(
         CHAVE_UNIDADE,
         &catalogo.unidade_id,
     )?;
+    ler_campos(form, item)
+}
+
+pub(super) fn ler_campos(
+    form: crate::tela_html::Elemento<'_>,
+    item: &TextoPadrao,
+) -> anyhow::Result<String> {
     let campo = |tag, nome| {
         let mut candidatos = form
             .elementos(tag)

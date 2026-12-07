@@ -220,3 +220,36 @@ A bancada confirmou três GETs e preservou os acompanhamentos.
 Ensaio em treinamento `NOT_RUN`.
 [PR #1111](https://github.com/franklinbaldo/ies/pull/1111) ·
 [Replay do PEN1, de Goiás, da UFRJ e da UnB](https://github.com/franklinbaldo/ies/actions/runs/47848336903)
+
+## Histórico de acessos do usuário
+
+`ies usuario listar-acessos` segue o menu do Controle até o
+histórico da sessão. O replay conferiu dez registros em Goiás
+e na UnB. O teste com o binário real confirmou dois GETs com
+dados sintéticos. Ensaio em treinamento `NOT_RUN`.
+[PR #1113](https://github.com/franklinbaldo/ies/pull/1113) ·
+[Replay de Goiás e da UnB](https://github.com/franklinbaldo/ies/actions/runs/47849156244)
+
+## Alterar texto padrão da unidade
+
+`ies texto-padrao alterar ID` abre o formulário associado ao ID.
+A confirmação na bancada envia um POST e verifica o mesmo ID,
+o nome, a descrição e o HTML na releitura. O replay do PEN3
+conferiu o formulário, a resposta ao POST e a releitura. A captura
+não inclui o corpo da requisição original. Ensaio em treinamento
+`NOT_RUN`.
+[PR #1118](https://github.com/franklinbaldo/ies/pull/1118) ·
+[Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47849382209)
+
+## Consultar destinos na lupa
+
+`ies unidade listar-destinos` consulta a lupa de envio ou de
+bloco de assinatura por órgão, sigla, descrição e página. O
+replay da UnB confirmou a lista inteira, três resultados pelo
+filtro por sigla, o zero explícito e a abertura pelo bloco. A
+bancada confirmou filtros, segunda página e preservação dos
+grupos de envio. Os seis replays da lupa passaram, incluindo as
+274 páginas de Goiás. A captura da UnB omite o corpo dos POSTs.
+Ensaio da CLI em treinamento `NOT_RUN`.
+[PR #1120](https://github.com/franklinbaldo/ies/pull/1120) ·
+[Replays da lupa](https://github.com/franklinbaldo/ies/actions/runs/47851961714)

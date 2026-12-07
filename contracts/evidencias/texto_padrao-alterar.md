@@ -5,14 +5,14 @@ operation: texto_padrao.alterar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # texto_padrao.alterar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+O IES oferece [alteração com prévia e releitura](../cli/texto-padrao-alterar.md) a partir da forma observada no PEN3.
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com

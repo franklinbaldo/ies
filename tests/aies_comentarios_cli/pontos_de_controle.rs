@@ -1,0 +1,136 @@
+//! Exercita a consulta publicada pela barra do processo no binário real.
+use super::{CENARIO, Modo, NUP, com_bancada, estado, falha};
+use iesei::pontos_de_controle::{Observacao, Ponto, Registro, guardar};
+use serde_json::{Value, json};
+
+const COMANDO: &[&str] = &[
+    "--json",
+    "--unidade",
+    "TESTE",
+    "processo",
+    "pontos-de-controle",
+    NUP,
+];
+
+#[test]
+fn cli_ler_ponto_opcoes_e_historico_sem_escrita() {
+    for (ponto_atual, historico) in [
+        (None, None),
+        (
+            Some("01"),
+            Some(vec![Registro {
+                data_hora: "10/11/2026 08:00".into(),
+                usuario: "Operador <T>".into(),
+                ponto_de_controle: "1 - Iniciado & conferido".into(),
+            }]),
+        ),
+        (
+            None,
+            Some(vec![Registro {
+                data_hora: "10/11/2026 09:00".into(),
+                usuario: "Operador <T>".into(),
+                ponto_de_controle: "[Ponto de Controle removido]".into(),
+            }]),
+        ),
+    ] {
+        let esperado = historico.as_ref().map(|linhas| linhas.iter().map(|r| json!({
+            "data_hora": r.data_hora, "usuario": r.usuario, "ponto_de_controle": r.ponto_de_controle,
+        })).collect::<Vec<_>>());
+        let (saida, eventos) = com_bancada(
+            Modo::Desconhecida,
+            move || {
+                let (mut banco, origem) = estado(Modo::Desconhecida);
+                guardar(
+                    &mut banco,
+                    &origem,
+                    CENARIO,
+                    "10",
+                    "TESTE",
+                    &Observacao {
+                        ponto_atual: ponto_atual.map(str::to_owned),
+                        opcoes: [
+                            ("01", "1 - Iniciado & conferido"),
+                            ("2", "2 - inclusão de documentos"),
+                            ("3", "3 - Conclusão do Processo"),
+                        ]
+                        .map(|(id, rotulo)| Ponto {
+                            id: id.into(),
+                            rotulo: rotulo.into(),
+                        })
+                        .into(),
+                        historico,
+                    },
+                )
+                .unwrap();
+                (banco, origem)
+            },
+            |chamar| chamar(COMANDO),
+        );
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let resposta: Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(resposta["nup"], NUP);
+        assert_eq!(resposta["id_procedimento"], "10");
+        assert_eq!(resposta["unidade"], "TESTE");
+        assert_eq!(resposta["ponto_atual"], json!(ponto_atual));
+        assert_eq!(
+            resposta["opcoes"],
+            json!([
+                {"id":"01", "rotulo":"1 - Iniciado & conferido"},
+                {"id":"2", "rotulo":"2 - inclusão de documentos"},
+                {"id":"3", "rotulo":"3 - Conclusão do Processo"},
+            ])
+        );
+        assert_eq!(resposta["historico"], json!(esperado));
+        assert_eq!(resposta["requisicoes"], eventos.len());
+        assert_eq!(
+            eventos,
+            [
+                "GET procedimento_controlar",
+                "GET procedimento_trabalhar",
+                "GET procedimento_visualizar",
+                "GET andamento_situacao_gerenciar"
+            ]
+        );
+    }
+}
+
+#[test]
+fn cli_recusa_tela_publicada_apenas_em_outra_unidade() {
+    let (saida, eventos) = com_bancada(
+        Modo::Desconhecida,
+        || {
+            let (mut banco, origem) = estado(Modo::Desconhecida);
+            guardar(
+                &mut banco,
+                &origem,
+                CENARIO,
+                "10",
+                "OUTRA",
+                &Observacao {
+                    ponto_atual: None,
+                    opcoes: vec![Ponto {
+                        id: "1".into(),
+                        rotulo: "1 - Iniciado".into(),
+                    }],
+                    historico: None,
+                },
+            )
+            .unwrap();
+            (banco, origem)
+        },
+        |chamar| chamar(COMANDO),
+    );
+    falha(&saida, "PontosDeControleNaoOferecidos");
+    assert_eq!(
+        eventos,
+        [
+            "GET procedimento_controlar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar"
+        ]
+    );
+}

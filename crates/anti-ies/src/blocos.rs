@@ -429,12 +429,27 @@ pub(crate) fn cadastro(
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
     match blocos::ler(banco, instalacao, cenario, Tipo::Assinatura) {
-        Ok(Some(_)) => Resposta::html(format!(
-            "<html><body><form id='frmBlocoCadastro' method='post' action='controlador.php?acao=bloco_assinatura_cadastrar&amp;infra_hash={HASH}'>\
+        Ok(Some(_)) => {
+            let resposta = Resposta::html(format!(
+                "<html><body><form id='frmBlocoCadastro' method='post' action='controlador.php?acao=bloco_assinatura_cadastrar&amp;infra_hash={HASH}'>\
             <textarea name='txtDescricao'></textarea>\
             <select name='selGrupoBloco'><option value='null'>Nenhum</option></select>\
             <button type='submit' name='sbmCadastrarBloco' value='Salvar'>Salvar</button></form></body></html>"
-        )),
+            ));
+            let Ok(Some(controle)) = iesei::banco_cassettes::ler(banco, instalacao, cenario) else {
+                return resposta;
+            };
+            crate::lupa_unidades::oferecer(
+                resposta,
+                banco,
+                iesei::grupos_envio::Escopo {
+                    instalacao,
+                    cenario,
+                    unidade: controle.unidade.as_str(),
+                },
+                crate::lupa_unidades::ACAO_BLOCO,
+            )
+        }
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }
 }

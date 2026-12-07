@@ -143,12 +143,14 @@ pub(crate) fn responder(
             | "grupo_unidade_consultar"
             | "grupo_unidade_alterar"
             | "grupo_unidade_excluir"
-            | crate::lupa_unidades::ACAO,
+            | crate::lupa_unidades::ACAO
+            | crate::lupa_unidades::ACAO_BLOCO,
         ) if eh_controlador_sei(alvo) => {
             crate::grupo_envio::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some(
             "texto_padrao_interno_listar"
+            | "texto_padrao_interno_alterar"
             | "texto_padrao_interno_cadastrar"
             | "texto_padrao_interno_consultar",
         ) if eh_controlador_sei(alvo) => {
@@ -177,6 +179,11 @@ pub(crate) fn responder(
         }
         Some("comentario_listar" | "comentario_cadastrar") if eh_controlador_sei(alvo) => {
             crate::processo_comentarios::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some(crate::processo_pontos_controle::ACAO) if eh_controlador_sei(alvo) => {
+            crate::processo_pontos_controle::responder(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
         }
         Some("procedimento_concluir") if eh_controlador_sei(alvo) => {
             crate::processo_barra::concluir(metodo, alvo, corpo, banco, instalacao, cenario)

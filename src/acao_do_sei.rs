@@ -48,6 +48,7 @@ acoes_do_sei! {
         AcompanhamentoListar => "acompanhamento_listar",
         AndamentoMarcadorCadastrar => "andamento_marcador_cadastrar",
         AndamentoMarcadorGerenciar => "andamento_marcador_gerenciar",
+        AndamentoSituacaoGerenciar => "andamento_situacao_gerenciar",
         AndamentoMarcadorRemover => "andamento_marcador_remover",
         AnotacaoRegistrar => "anotacao_registrar",
         ArvoreVisualizar => "arvore_visualizar",
@@ -145,10 +146,12 @@ acoes_do_sei! {
         RelBlocoProtocoloCadastrar => "rel_bloco_protocolo_cadastrar",
         RelBlocoProtocoloListar => "rel_bloco_protocolo_listar",
         RetornoProgramadoListar => "retorno_programado_listar",
+        TextoPadraoInternoAlterar => "texto_padrao_interno_alterar",
         TextoPadraoInternoCadastrar => "texto_padrao_interno_cadastrar",
         TextoPadraoInternoConsultar => "texto_padrao_interno_consultar",
         TextoPadraoInternoListar => "texto_padrao_interno_listar",
         UnidadeSelecionarEnvioProcesso => "unidade_selecionar_envio_processo",
+        UnidadeSelecionarOutras => "unidade_selecionar_outras",
         UsuarioValidarAcesso => "usuario_validar_acesso",
     }
 }
