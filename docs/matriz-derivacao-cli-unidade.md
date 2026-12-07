@@ -140,11 +140,15 @@ treinamento segue `NOT_RUN`.
 ## Grupos de contatos da unidade
 
 `ies unidade listar-grupos-contatos` lê os IDs e nomes do catálogo.
-O replay conferiu 65 listas com registros em seis instalações. Páginas
-sem tabela nem aviso explícito retornam erro. O Controle de Goiás da
+O replay conferiu 65 listas com registros em seis instalações e 16
+catálogos vazios em PEN2, PEN3, PEN4 e UFRJ (quatro por instalação).
+O zero sem contador exige a estrutura original: formulário da unidade,
+controles ocultos, área vazia e comandos assinados Novo e Fechar.
+Páginas incompletas não são aceitas como zero. O Controle de Goiás da
 gravação não oferece o menu. O ensaio em treinamento segue `NOT_RUN`.
 [PR #1089](https://github.com/franklinbaldo/ies/pull/1089) ·
-[Replay](https://github.com/franklinbaldo/ies/actions/runs/47832296628)
+[Replay inicial](https://github.com/franklinbaldo/ies/actions/runs/47832296628) ·
+[Zero integrado #1200](https://github.com/franklinbaldo/ies/pull/1200)
 
 ## Grupos de e-mail da unidade
 
