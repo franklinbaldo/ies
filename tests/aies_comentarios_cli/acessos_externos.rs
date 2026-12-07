@@ -280,3 +280,94 @@ fn cli_libera_acesso_uma_vez_e_rele_o_destinatario_exato() {
         ],
     );
 }
+
+#[test]
+fn cli_recusa_destinatario_ambiguo_e_email_divergente_sem_liberar() {
+    use iesei::processo_acessos_externos::liberacao::{Contato, Oferta, guardar as ofertar};
+
+    let ((antes, ambigua, divergente, depois), eventos) = com_bancada(
+        Modo::Desconhecida,
+        || {
+            let (mut banco, origem) = estado(Modo::Desconhecida);
+            guardar(&mut banco, &origem, CENARIO, "10", "TESTE", &[item("007", "")])
+                .unwrap();
+            let contato = |id: &str, nome: &str, email: &str| Contato {
+                id: id.into(),
+                nome: nome.into(),
+                email: email.into(),
+                participante: id.into(),
+                externo: id.into(),
+            };
+            let oferta = Oferta {
+                remetente: "unidade@example.test".into(),
+                contatos: vec![
+                    contato("007", "Pessoa Homonima", "primeira@example.test"),
+                    contato("7", "Pessoa Homonima", "segunda@example.test"),
+                    contato("8", "Pessoa Unica", "correto@example.test"),
+                ],
+            };
+            ofertar(&mut banco, &origem, CENARIO, "10", "TESTE", &oferta).unwrap();
+            (banco, origem)
+        },
+        |chamar| {
+            let antes = chamar(COMANDO);
+            let tentar = |nome: &str, email: &str| {
+                chamar(&[
+                    "--json",
+                    "--unidade",
+                    "TESTE",
+                    "processo",
+                    "liberar-acesso-externo",
+                    NUP,
+                    "--destinatario",
+                    nome,
+                    "--email",
+                    email,
+                    "--dias",
+                    "30",
+                    "--motivo",
+                    "Ensaio de bancada",
+                    "--confirmar",
+                ])
+            };
+            let ambigua = tentar("Pessoa Homonima", "primeira@example.test");
+            let divergente = tentar("Pessoa Unica", "outro@example.test");
+            let depois = chamar(COMANDO);
+            (antes, ambigua, divergente, depois)
+        },
+    );
+    falha(&ambigua, "Destinatário não identificado de forma única");
+    falha(&divergente, "O e-mail solicitado diverge do cadastro");
+    let json = |saida: &std::process::Output| -> Value {
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        serde_json::from_slice(&saida.stdout).unwrap()
+    };
+    let antes = json(&antes);
+    let depois = json(&depois);
+    assert_eq!(antes["total"], 1);
+    assert_eq!(antes["itens"], depois["itens"]);
+    assert_eq!(antes["total"], depois["total"]);
+    assert!(
+        !eventos
+            .iter()
+            .any(|e| e == "POST acesso_externo_disponibilizar")
+    );
+    assert_eq!(
+        eventos
+            .iter()
+            .filter(|e| e.as_str() == "POST contato_auto_completar_acesso_externo")
+            .count(),
+        2
+    );
+    assert_eq!(
+        eventos
+            .iter()
+            .filter(|e| e.as_str() == "POST acesso_externo_dados_destinatario")
+            .count(),
+        1
+    );
+}
