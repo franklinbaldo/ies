@@ -7,6 +7,8 @@ use crate::{Cli, ListaDaUnidade, UnidadeAcao};
 #[path = "unidade_grupos_email.rs"]
 mod grupos_email;
 
+pub(crate) use grupos_email::{GrupoEmail, obter as obter_grupo_email};
+
 #[path = "unidade_prazos_cli.rs"]
 mod prazos;
 
