@@ -52,6 +52,7 @@ mod documento_email;
 mod documento_externo_incluir;
 mod documento_externo_incluir_cli;
 mod documento_html_privado_cli;
+mod documento_incluir;
 mod documento_mover;
 mod documento_mover_cli;
 mod documento_obter_cli;
