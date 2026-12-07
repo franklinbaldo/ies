@@ -163,6 +163,13 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 "nível de acesso",
             )
         }
+        (Some(texto), None, None, None, None, None, None, Some(nome)) => (
+            Campo::TipoComEspecificacao(texto),
+            nome.clone(),
+            "tipo_anterior",
+            "tipo_pedido",
+            "tipo e especificação",
+        ),
         (None, None, None, None, None, None, None, Some(nome)) => (
             Campo::Tipo,
             nome.clone(),
@@ -172,7 +179,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         ),
         _ => {
             return Some(Err(anyhow::anyhow!(
-                "Exige um campo cadastral ou os dois textos"
+                "Exige um campo cadastral, os dois textos ou tipo e especificação"
             )));
         }
     };
@@ -208,6 +215,10 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     valor["observacao_anterior"] = json!(previa.observacao_anterior);
                     valor["observacao_pedida"] = json!(observacao);
                 }
+                if let Campo::TipoComEspecificacao(texto) = campo {
+                    valor["especificacao_anterior"] = json!(previa.especificacao_anterior);
+                    valor["especificacao_pedida"] = json!(texto);
+                }
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
             } else if let Campo::Textos(observacao) = campo {
@@ -224,6 +235,18 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     );
                 } else {
                     println!("Processo {nup}: ambos os textos já iguais. Nenhuma escrita.");
+                }
+            } else if let Campo::TipoComEspecificacao(texto) = campo {
+                if previa.alterado {
+                    println!("Processo {nup}: tipo e especificação confirmados por releitura.");
+                } else if necessaria {
+                    println!(
+                        "Prévia do processo {nup}: tipo {:?} → {pedida:?}; especificação {:?} → {texto:?}. Nenhuma escrita.",
+                        previa.anterior,
+                        previa.especificacao_anterior.as_deref().unwrap_or_default()
+                    );
+                } else {
+                    println!("Processo {nup}: tipo e especificação já iguais. Nenhuma escrita.");
                 }
             } else {
                 imprimir_humano(nup, rotulo, campo, &previa);

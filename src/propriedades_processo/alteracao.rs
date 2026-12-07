@@ -27,6 +27,10 @@ mod assunto;
 #[path = "alteracao_nivel.rs"]
 mod nivel;
 
+#[path = "alteracao_recarga.rs"]
+mod recarga;
+use recarga::recarregar_tipo;
+
 #[path = "alteracao_cli.rs"]
 mod cli;
 pub(crate) use cli::tentar_alterar;
@@ -81,6 +85,7 @@ enum Campo<'a> {
     RetirarAssunto,
     Nivel,
     Tipo,
+    TipoComEspecificacao(&'a str),
 }
 
 impl Campo<'_> {
@@ -93,7 +98,9 @@ impl Campo<'_> {
         match self {
             Self::Especificacao | Self::Textos(_) => cadastro.especificacao.clone(),
             Self::Nivel => nivel::anterior(cadastro),
-            Self::Tipo => format!("{}#{}", cadastro.id_tipo, cadastro.tipo),
+            Self::Tipo | Self::TipoComEspecificacao(_) => {
+                format!("{}#{}", cadastro.id_tipo, cadastro.tipo)
+            }
             Self::Observacao => normalizar_quebras(&cadastro.observacoes),
             Self::RetirarInteressado | Self::IncluirInteressado(_) => cadastro
                 .interessados
@@ -112,9 +119,12 @@ impl Campo<'_> {
         match self {
             Self::RetirarInteressado | Self::RetirarAssunto => !anterior.is_empty(),
             Self::IncluirInteressado(_) | Self::IncluirAssunto(_) => anterior.is_empty(),
-            Self::Especificacao | Self::Textos(_) | Self::Observacao | Self::Nivel | Self::Tipo => {
-                anterior != pedida
-            }
+            Self::Especificacao
+            | Self::Textos(_)
+            | Self::Observacao
+            | Self::Nivel
+            | Self::Tipo
+            | Self::TipoComEspecificacao(_) => anterior != pedida,
         }
     }
 
@@ -130,7 +140,7 @@ impl Campo<'_> {
                 observacao.clone_into(&mut cadastro.observacoes);
             }
             Self::Nivel => nivel::atualizar(cadastro, pedida)?,
-            Self::Tipo => {
+            Self::Tipo | Self::TipoComEspecificacao(_) => {
                 let (id, nome) = pedida
                     .split_once('#')
                     .ok_or(ErroPropriedades::TipoDoProcessoInconsistente)?;
@@ -174,6 +184,13 @@ fn preparar(
             return Err(ErroAlterar::RemocaoDeAssuntoProtegida);
         }
     }
+    let recarga_tipo = match campo {
+        Campo::Tipo => true,
+        Campo::TipoComEspecificacao(_) => pedida
+            .split_once('#')
+            .is_some_and(|(alvo, _)| alvo != antes.id_tipo),
+        _ => false,
+    };
     let mut pares = match campo {
         Campo::Especificacao => {
             pares_de_alteracao(tela.html, pedida, None, None, None, None, None)?
@@ -218,7 +235,10 @@ fn preparar(
             None,
         )?,
         Campo::Nivel => nivel::pares(tela.html, &antes, pedida)?,
-        Campo::Tipo => {
+        Campo::TipoComEspecificacao(texto) if !recarga_tipo => {
+            pares_de_alteracao(tela.html, texto, None, None, None, None, None)?
+        }
+        Campo::Tipo | Campo::TipoComEspecificacao(_) => {
             let (alvo, _) = pedida
                 .split_once('#')
                 .ok_or(ErroPropriedades::TipoDoProcessoInconsistente)?;
@@ -264,7 +284,7 @@ fn preparar(
         ajustar_assunto_pen3(tela.html, inclusao.then_some(pedida), &mut pares)?;
     }
     let refs: Vec<_> = pares.iter().map(|(n, v)| (*n, v.as_str())).collect();
-    let operacao = if matches!(campo, Campo::Tipo) {
+    let operacao = if recarga_tipo {
         OperacaoDeFormulario {
             campos_ocultos_reescritos: &[
                 "hdnFlagProcedimentoCadastro",
@@ -295,53 +315,12 @@ struct Previa {
     anterior: String,
     pedida: String,
     observacao_anterior: Option<String>,
+    especificacao_anterior: Option<String>,
     necessaria: bool,
     confirmado: bool,
     alterado: bool,
     reconciliado_por_leitura: bool,
     requisicoes: u8,
-}
-
-// A recarga de tipo não grava. Derivar o salvar exclusivamente do HTML novo.
-fn recarregar_tipo<V: EnvioDoProcesso>(
-    sessao: &SessaoDoProcesso<'_>,
-    rede: &mut Contador<'_, V>,
-    submissao: SubmissaoDerivada,
-    instalacao: &Instalacao,
-    (nup, id): (&str, &str),
-    unidade: Option<&str>,
-    esperado: &PropriedadesLidas,
-) -> Result<SubmissaoDerivada, ErroAlterar> {
-    let url = submissao.url().to_owned();
-    let mut mime = String::new();
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
-        let resposta = rede.post(submissao, cookie)?;
-        mime.clone_from(&resposta.resposta.mime);
-        Ok(resposta)
-    })?;
-    let RespostaDoEnvio::Html(html) = resposta else {
-        return Err(ErroAlterar::RecargaDoTipoDivergente);
-    };
-    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&mime)
-        .ok_or(ErroAlterar::CharsetNaoSuportado)?;
-    let tela = TelaServida {
-        url: &url,
-        html: &html,
-        codificacao,
-    };
-    let (recarregado, salvar) = preparar(
-        instalacao,
-        &tela,
-        nup,
-        id,
-        Campo::Especificacao,
-        &esperado.especificacao,
-        unidade,
-    )?;
-    if &recarregado != esperado {
-        return Err(ErroAlterar::RecargaDoTipoDivergente);
-    }
-    Ok(salvar)
 }
 
 // Uma escrita, sem retry; sucesso somente após leitura independente.
@@ -454,7 +433,7 @@ fn prever<V: EnvioDoProcesso>(
         html: &html,
         codificacao,
     };
-    let tipo_resolvido = if matches!(campo, Campo::Tipo) {
+    let tipo_resolvido = if matches!(campo, Campo::Tipo | Campo::TipoComEspecificacao(_)) {
         let _ = ler_propriedades(
             tela.html,
             numero.as_str(),
@@ -499,8 +478,13 @@ fn prever<V: EnvioDoProcesso>(
     } else {
         None
     };
+    let especificacao_anterior = match campo {
+        Campo::TipoComEspecificacao(_) => Some(antes.especificacao.clone()),
+        _ => None,
+    };
     let necessaria = campo.necessaria(&anterior, pedida)
-        || matches!(campo, Campo::Textos(obs) if observacao_anterior.as_deref() != Some(obs));
+        || matches!(campo, Campo::Textos(obs) if observacao_anterior.as_deref() != Some(obs))
+        || matches!(campo, Campo::TipoComEspecificacao(texto) if antes.especificacao != texto);
     let mut reconciliado_por_leitura = false;
     let publico =
         antes.nivel_de_acesso == super::NivelDeAcesso::Publico && antes.id_hipotese_legal.is_none();
@@ -514,7 +498,13 @@ fn prever<V: EnvioDoProcesso>(
     if confirmar && necessaria {
         let mut esperado = antes.clone();
         campo.atualizar(&mut esperado, pedida)?;
-        let submissao = if matches!(campo, Campo::Tipo) {
+        let texto = match campo {
+            Campo::TipoComEspecificacao(texto) => texto,
+            _ => &antes.especificacao,
+        };
+        let submissao = if matches!(campo, Campo::Tipo | Campo::TipoComEspecificacao(_))
+            && esperado.id_tipo != antes.id_tipo
+        {
             recarregar_tipo(
                 sessao,
                 &mut rede,
@@ -522,11 +512,14 @@ fn prever<V: EnvioDoProcesso>(
                 &instalacao,
                 (numero.as_str(), &id),
                 aberto.unidade.as_deref(),
-                &esperado,
+                (&esperado, texto),
             )?
         } else {
             submissao
         };
+        if let Campo::TipoComEspecificacao(texto) = campo {
+            texto.clone_into(&mut esperado.especificacao);
+        }
         reconciliado_por_leitura = enviar_e_reler(
             sessao,
             numero,
@@ -542,6 +535,7 @@ fn prever<V: EnvioDoProcesso>(
         anterior,
         pedida: pedida.to_owned(),
         observacao_anterior,
+        especificacao_anterior,
         necessaria,
         confirmado: confirmar,
         alterado: confirmar && necessaria,
