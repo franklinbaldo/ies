@@ -83,7 +83,8 @@ pub fn retirar_documento_na_transacao(
         "DELETE FROM sim_bloco_item WHERE origem=?1 AND cenario=?2 AND tipo=?3
          AND numero=?4 AND posicao=?5 AND documento=?6",
         params![origem, cenario, tipo.nome(), numero, posicao, documento],
-    )? != 1 {
+    )? != 1
+    {
         return Err(rusqlite::Error::InvalidQuery);
     }
     // Ordem crescente: cada destino foi liberado pelo DELETE/UPDATE anterior.
@@ -92,7 +93,8 @@ pub fn retirar_documento_na_transacao(
             "UPDATE sim_bloco_item SET posicao=?6
              WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4 AND posicao=?5",
             params![origem, cenario, tipo.nome(), numero, antiga, antiga - 1],
-        )? != 1 {
+        )? != 1
+        {
             return Err(rusqlite::Error::InvalidQuery);
         }
     }
@@ -103,7 +105,8 @@ pub fn retirar_documento_na_transacao(
         "UPDATE sim_bloco_detalhe SET total=?5,inicio=?6,fim=?7
          WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4",
         params![origem, cenario, tipo.nome(), numero, novo, inicio, fim],
-    )? != 1 {
+    )? != 1
+    {
         return Err(rusqlite::Error::InvalidQuery);
     }
     Ok(())
@@ -193,7 +196,11 @@ mod tests {
     #[test]
     fn retirada_ate_vazio_e_reinclusao() {
         let (db, origem) = banco();
-        let detalhe = || ler(&db, &origem, "a", Tipo::Assinatura, "1").unwrap().unwrap();
+        let detalhe = || {
+            ler(&db, &origem, "a", Tipo::Assinatura, "1")
+                .unwrap()
+                .unwrap()
+        };
         let item = detalhe().itens[0].clone();
         for id in ["007", "7", "8"] {
             retirar_documento(&db, &origem, "a", "1", id).unwrap();
@@ -226,7 +233,10 @@ mod tests {
         .unwrap();
         let antes = ler(&db, &origem, "a", Tipo::Assinatura, "1").unwrap();
         assert!(retirar_documento(&db, &origem, "a", "1", "007").is_err());
-        assert_eq!(ler(&db, &origem, "a", Tipo::Assinatura, "1").unwrap(), antes);
+        assert_eq!(
+            ler(&db, &origem, "a", Tipo::Assinatura, "1").unwrap(),
+            antes
+        );
     }
 
     #[test]
