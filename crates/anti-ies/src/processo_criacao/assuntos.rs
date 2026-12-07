@@ -123,7 +123,9 @@ pub(super) fn alterar(
                AND p.especificacao=?5 AND p.observacoes=?6
                AND p.hipotese_id IS ?8 AND p.hipotese_nome IS ?9 AND p.id_tipo=?10
                AND EXISTS (SELECT 1 FROM processo_criado_assunto a
-                           WHERE a.id_processo=p.id AND a.id_assunto<>?1))",
+                           WHERE a.id_processo=p.id AND a.id_assunto<>?1)
+               AND (SELECT COUNT(*) FROM processo_criado_assunto a
+                    WHERE a.id_processo=p.id AND a.id_assunto=?1)=?11)",
         rusqlite::params![
             alvo.id,
             instalacao.url_base(),
@@ -134,7 +136,8 @@ pub(super) fn alterar(
             criado.nivel,
             criado.hipotese_id,
             criado.hipotese_nome,
-            criado.id_tipo
+            criado.id_tipo,
+            quantidade as i64
         ],
     ) {
         Ok(n) if n == quantidade => redirecionar(instalacao, criado),
