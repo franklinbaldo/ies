@@ -332,13 +332,23 @@ fn executar_listagem_web<const N: usize>(
     subcomando: &str,
     preparar: impl FnOnce(&str) -> [(&'static str, String); N],
 ) -> Output {
+    executar_catalogo_web(["unidade", subcomando], "", preparar)
+}
+
+fn executar_catalogo_web<const N: usize>(
+    comando: [&str; 2],
+    contexto: &str,
+    preparar: impl FnOnce(&str) -> [(&'static str, String); N],
+) -> Output {
     let pasta = Pasta::com_modo(0o700);
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
     let hash = "a".repeat(64);
     let url = pasta.privado(
         "url",
-        &format!("{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_hash={hash}"),
+        &format!(
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar{contexto}&infra_hash={hash}"
+        ),
     );
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -361,7 +371,8 @@ fn executar_listagem_web<const N: usize>(
         }
     });
     let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
-        .args(["--json", "unidade", subcomando])
+        .arg("--json")
+        .args(comando)
         .env("IES_URL_CONTROLE_FILE", url)
         .env("IES_COOKIE_FILE", cookie)
         .env("IES_ORIGEM_FILE", origem)
@@ -444,3 +455,6 @@ fn cli_real_le_prazos_da_unidade_em_dois_gets() {
 
 #[path = "aies_unidade_cli/grupos_email.rs"]
 mod grupos_email;
+
+#[path = "aies_unidade_cli/pesquisas_salvas.rs"]
+mod pesquisas_salvas;
