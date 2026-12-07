@@ -83,3 +83,122 @@ fn altera_membro_e_descricao_preservando_grupos_vizinhos_e_id_lexical() {
         },
     );
 }
+
+#[test]
+fn cria_altera_consulta_exclui_e_recria_grupo_sem_semear_id() {
+    let cadastro = LISTA
+        .into_iter()
+        .chain([("GET", CADASTRAR), ("POST", AUTOCOMPLETAR)])
+        .chain([("POST", CADASTRAR)])
+        .chain(LISTA)
+        .chain([("GET", CONSULTAR)]);
+    let previa = LISTA.into_iter().chain([
+        ("GET", CONSULTAR),
+        ("GET", ALTERAR),
+        ("POST", AUTOCOMPLETAR),
+    ]);
+    let roteiro = cadastro
+        .clone()
+        .chain(previa.clone())
+        .chain(previa)
+        .chain([("POST", ALTERAR)])
+        .chain(LISTA)
+        .chain([("GET", CONSULTAR)])
+        .chain(LISTA)
+        .chain([("GET", CONSULTAR)])
+        .chain(LISTA)
+        .chain([("POST", EXCLUIR)])
+        .chain(LISTA)
+        .chain(cadastro)
+        .collect();
+    verificar_bancada(
+        vec![],
+        roteiro,
+        None,
+        |acao, corpo| match acao {
+            AUTOCOMPLETAR => assert!(
+                corpo.ends_with("palavras_pesquisa=Entidade+distinta")
+                    || corpo.ends_with("palavras_pesquisa=Entidade+sentinela")
+            ),
+            CADASTRAR => assert!(corpo.ends_with("&hdnContatos=020%C2%B1Entidade+distinta")),
+            ALTERAR => {
+                assert!(corpo.contains("&hdnIdContato=&hdnIdGrupoContato=1&"));
+                assert!(corpo.ends_with("&hdnContatos=022%C2%B1Entidade+sentinela"));
+            }
+            EXCLUIR => assert!(corpo.contains("&hdnInfraItemId=1&")),
+            _ => panic!("POST inesperado"),
+        },
+        |banco, ativo| {
+            assert_eq!(grupo_contato::obter(banco, ativo, "1").unwrap(), None);
+            let esperado = Grupo {
+                id: "2".into(),
+                nome: "Grupo composto".into(),
+                descricao: "Inicial".into(),
+                membros: vec![Membro {
+                    id: "020".into(),
+                    nome: "Entidade distinta".into(),
+                }],
+            };
+            assert_eq!(
+                grupo_contato::obter(banco, ativo, "2").unwrap(),
+                Some(esperado)
+            );
+            assert_eq!(
+                grupo_contato::listar(banco, ativo).unwrap().unwrap().len(),
+                1
+            );
+        },
+        |executar| {
+            let criar = [
+                "grupo-contato",
+                "criar",
+                "--nome",
+                "Grupo composto",
+                "--descricao",
+                "Inicial",
+                "--contato",
+                "Entidade distinta",
+                "--confirmar",
+            ];
+            let primeiro = executar(&criar, true);
+            let id = primeiro["id_grupo"].as_str().unwrap();
+            assert_eq!(id, "1");
+            assert_eq!(primeiro["confirmado"], true);
+            let mut alterar = vec![
+                "grupo-contato",
+                "alterar",
+                id,
+                "--descricao",
+                "Alterada",
+                "--contato",
+                "Entidade sentinela",
+            ];
+            let previa = executar(&alterar, true);
+            assert_eq!(previa["descricao_anterior"], "Inicial");
+            assert_eq!(previa["contato_anterior"]["id"], "020");
+            assert_eq!(previa["contato"]["id"], "022");
+            assert_eq!(previa["confirmado"], false);
+            alterar.push("--confirmar");
+            let recibo = executar(&alterar, true);
+            assert_eq!(recibo["id_grupo"], id);
+            assert_eq!(recibo["descricao_anterior"], "Inicial");
+            assert_eq!(recibo["contato_anterior"]["id"], "020");
+            assert_eq!(recibo["confirmado"], true);
+            let detalhe = executar(&["grupo-contato", "obter", id], true);
+            assert_eq!(
+                detalhe,
+                json!({
+                    "id": id, "nome": "Grupo composto", "descricao": "Alterada",
+                    "contatos": [{"id":"022","nome":"Entidade sentinela"}]
+                })
+            );
+            assert_eq!(
+                executar(&["grupo-contato", "excluir", id, "--confirmar"], true)["confirmado"],
+                true
+            );
+            let segundo = executar(&criar, true);
+            assert_eq!(segundo["id_grupo"], "2");
+            assert_eq!(segundo["confirmado"], true);
+        },
+    );
+}
