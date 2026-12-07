@@ -2,7 +2,7 @@
 use super::Documento;
 
 mod exclusao;
-pub(crate) use exclusao::url_de_exclusao_inline;
+pub(crate) use exclusao::{url_da_acao_individual_inline, url_de_exclusao_inline};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Contexto {
