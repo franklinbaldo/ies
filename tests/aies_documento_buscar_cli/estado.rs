@@ -16,6 +16,14 @@ pub(super) fn preparar_estado(
         },
     )
     .unwrap();
+    if matches!(estado, EstadoDeBusca::AvancadaDocumental) {
+        avancada_documental::preparar(banco, instalacao);
+        return;
+    }
+    if let EstadoDeBusca::Avancada(caso) = estado {
+        avancada::preparar(banco, instalacao, caso);
+        return;
+    }
     if matches!(estado, EstadoDeBusca::ContatoProcessual(_)) {
         contato_processual::preparar(banco, instalacao);
         return;

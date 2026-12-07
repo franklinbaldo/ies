@@ -3,7 +3,7 @@ use crate::{Estado, escapar};
 use iesei::documentos_simulados::ler_processo;
 use iesei::instalacao::Instalacao;
 use iesei::observacao::UnidadeExibida;
-use iesei::pesquisa_processo::{CriteriosComOrgaos, consultar_pagina_com_orgaos};
+use iesei::pesquisa_processo::{CriteriosComOrgaos, Pagina, consultar_pagina_com_orgaos};
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
@@ -23,6 +23,17 @@ pub(super) fn pagina(
         return Ok(None);
     };
     let primeira = consultar(0)?.ok_or(Estado::DadosInsuficientes)?;
+    renderizar(banco, instalacao, cenario, &pagina, &primeira, deslocamento).map(Some)
+}
+
+pub(super) fn renderizar(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    pagina: &Pagina,
+    primeira: &Pagina,
+    deslocamento: u64,
+) -> Result<String, Estado> {
     let tamanho = primeira.fim;
     let fim_esperado = deslocamento.saturating_add(tamanho).min(primeira.total);
     if primeira.numero != 1
@@ -59,5 +70,4 @@ pub(super) fn pagina(
         tamanho,
         &linhas,
     )
-    .map(Some)
 }
