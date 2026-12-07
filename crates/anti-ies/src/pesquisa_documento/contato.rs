@@ -88,7 +88,7 @@ pub(super) fn criterio(
     instalacao: &Instalacao,
     cenario: &str,
     unidade: &UnidadeExibida,
-) -> Result<(String, String), Estado> {
+) -> Result<(String, String, &'static str), Estado> {
     let campo = |nome| super::campo_opcional(corpo, nome, "").ok_or(Estado::RequisicaoInvalida);
     let id = campo("hdnIdContato")?;
     let rotulo = campo("txtContato")?;
@@ -96,18 +96,25 @@ pub(super) fn criterio(
     let remetente = campo("chkSinRemetente")?;
     let destinatario = campo("chkSinDestinatario")?;
     if id.is_empty() && rotulo.is_empty() {
-        return Ok((id, rotulo));
+        return Ok((id, rotulo, ""));
     }
     if id.trim().is_empty()
         || rotulo.trim().is_empty()
         || id.chars().any(char::is_control)
         || rotulo.chars().any(char::is_control)
-        || interessado != "S"
-        || !remetente.is_empty()
-        || !destinatario.is_empty()
     {
         return Err(Estado::RequisicaoInvalida);
     }
+    let papel = match (interessado.as_str(), remetente.as_str(), destinatario.as_str()) {
+        ("S", "", "") => "interessado",
+        ("", "S", "") => "remetente",
+        ("", "", "S") => "destinatario",
+        ("S", "S", "") => "interessado,remetente",
+        ("S", "", "S") => "interessado,destinatario",
+        ("", "S", "S") => "remetente,destinatario",
+        ("S", "S", "S") => "interessado,remetente,destinatario",
+        _ => return Err(Estado::RequisicaoInvalida),
+    };
     let (total, coincide): (i64, i64) = banco.query_row(
         "SELECT COUNT(DISTINCT rotulo), COUNT(DISTINCT CASE WHEN rotulo=?5 THEN rotulo END)
          FROM pesquisa_contato_item WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_contato=?4",
@@ -117,5 +124,5 @@ pub(super) fn criterio(
     if total != 1 || coincide != 1 {
         return Err(Estado::DadosInsuficientes);
     }
-    Ok((id, rotulo))
+    Ok((id, rotulo, papel))
 }
