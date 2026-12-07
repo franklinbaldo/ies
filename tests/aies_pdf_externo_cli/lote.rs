@@ -1,6 +1,39 @@
 use super::*;
 
 #[test]
+fn processo_juntar_consulta_a_oferta_e_confirma_dois_documentos() {
+    let segundo = b"%PDF-1.4\n2 0 obj\n%%EOF\n";
+    for previa in [true, false] {
+        let (saidas, eventos, total, _) = executar_bancada(
+            None,
+            None,
+            EntradaDeJuntada::Processo { previa },
+            Leitura::Nenhuma,
+            &[segundo],
+            None,
+            None,
+        );
+        assert!(saidas[0].status.success(), "{:?}", saidas[0].stderr);
+        let resultado = json(&saidas[0]);
+        assert_eq!(resultado["confirmado"], !previa);
+        assert_eq!(resultado["itens"].as_array().unwrap().len(), 2);
+        assert_eq!(total, if previa { 0 } else { 2 });
+        assert!(eventos.iter().any(|e| e == "POST documento_receber 200"));
+        assert_eq!(
+            eventos
+                .iter()
+                .filter(|e| *e == "POST documento_upload_anexo 200")
+                .count(),
+            total,
+        );
+        if !previa {
+            assert_eq!(resultado["itens"][0]["numero_sei"], "050000001");
+            assert_eq!(resultado["itens"][1]["numero_sei"], "050000002");
+        }
+    }
+}
+
+#[test]
 fn lote_previa_de_dois_pdfs_nao_escreve() {
     let (saidas, eventos, total, _) = executar(
         None,
