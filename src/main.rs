@@ -199,6 +199,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| propriedades_processo::tentar_alterar(cli))
         .or_else(|| processo_comentarios_cli::tentar_ler(cli))
         .or_else(|| processo_acessos_externos::tentar_ler(cli))
+        .or_else(|| processo_acessos_externos::liberacao::tentar_liberar(cli))
         .or_else(|| processo_acessos_externos::cancelamento::tentar_cancelar(cli))
         .or_else(|| processo_pontos_de_controle::tentar_ler(cli))
         .or_else(|| processo_pontos_de_controle::alterar::tentar_alterar(cli))
