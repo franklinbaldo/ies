@@ -311,7 +311,7 @@ fn pesquisar(
     let html = formulario_de_pesquisa(
         escopo.unidade.as_str(),
         "",
-        ("", "", "", "ambos"),
+        ("", "", "", "ambos", "", ""),
         &conteudo,
         Some(periodo),
         &tipos,

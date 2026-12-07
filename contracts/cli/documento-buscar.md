@@ -120,6 +120,20 @@ ficam em `ambos` por compatibilidade; nenhum subconjunto herda a coorte
 ampla, zero ou fallback por protocolo. E2E sintético escrito para escopos
 com o mesmo termo e total, página 2, zero e desconhecido; não é replay.
 
+### Descrição e observação
+
+`--descricao` e `--observacao` preenchem, respectivamente,
+`txtDescricaoPesquisa` e `txtObservacaoPesquisa`. Eles permanecem
+na combinação enviada ao avançar de página. Cada controle precisa
+estar habilitado no formulário e respeitar o limite publicado.
+
+O anti-IES usa as duas opções como partes distintas da chave de
+cada consulta gravada. A busca combinada exige observação daquela
+combinação. Isso inclui o recorte gravado de documentos gerados
+por data de geração e órgão em Goiás. A página 2 por descrição
+mantém a faixa observada mesmo sem linhas.
+[Gravações e verificação](../../docs/validacao-live/2026-12-07-pesquisa-descricao-observacao.md)
+
 ## Fluxo e orçamento
 
 Igual a `processo buscar` (mesmo link do menu, mesmas telas, mesmo

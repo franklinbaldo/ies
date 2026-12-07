@@ -44,6 +44,8 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
                 numero_proprio: "",
                 nome_na_arvore: "",
                 tipo_documental: "ambos",
+                descricao: "",
+                observacao: "",
             },
             &pagina,
         )
@@ -61,6 +63,8 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
                 numero_proprio: "",
                 nome_na_arvore: "",
                 tipo_documental: "ambos",
+                descricao: "",
+                observacao: "",
             },
         )
         .unwrap();

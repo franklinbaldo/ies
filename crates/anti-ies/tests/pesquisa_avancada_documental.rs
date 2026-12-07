@@ -65,6 +65,9 @@ fn reproduz_zero_e_ecoa_so_a_coorte_documental_gravada_em_goias() {
         q: "contrato",
         de: "01/12/2026",
         ate: "06/12/2026",
+        restringe: true,
+        descricao: "",
+        observacao: "",
     };
     guardar_zero(&banco, escopo, criterios).unwrap();
     guardar_zero(&banco, escopo, criterios).unwrap();

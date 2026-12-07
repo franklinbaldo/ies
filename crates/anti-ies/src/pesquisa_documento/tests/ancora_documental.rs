@@ -58,6 +58,8 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
                     numero_proprio: "",
                     nome_na_arvore: "",
                     tipo_documental: "ambos",
+                    descricao: "",
+                    observacao: "",
                 },
                 &pagina,
             )
@@ -94,6 +96,8 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
             numero_proprio: "",
             nome_na_arvore: "",
             tipo_documental: "ambos",
+            descricao: "",
+            observacao: "",
         },
     )
     .unwrap();
@@ -232,6 +236,8 @@ fn nome_na_arvore_e_numero_proprio_nao_compartilham_coorte_negativa() {
             numero_proprio: "007",
             nome_na_arvore: "Parecer",
             tipo_documental: "ambos",
+            descricao: "",
+            observacao: "",
         },
     )
     .unwrap();
@@ -344,6 +350,8 @@ fn coorte_parcial_nao_redireciona_para_documento_exato() {
         numero_proprio: "",
         nome_na_arvore: "",
         tipo_documental: "ambos",
+        descricao: "",
+        observacao: "",
     };
     let pagina = PaginaObservada {
         pagina: 2,
@@ -360,6 +368,8 @@ fn coorte_parcial_nao_redireciona_para_documento_exato() {
         &unidade,
         Criterios {
             tipo_documental: "gerados",
+            descricao: "",
+            observacao: "",
             ..criterios
         },
         &pagina,
@@ -401,5 +411,80 @@ fn coorte_parcial_nao_redireciona_para_documento_exato() {
     .unwrap();
     for offset in [0, 10] {
         assert_eq!(buscar(&banco, offset).estado, Estado::Ok);
+    }
+}
+
+#[test]
+fn descricao_e_observacao_documentais_preservam_eco_e_isolamento() {
+    use iesei::pesquisa_documento::{Criterios, registrar_sem_resultado};
+
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    banco_cassettes::guardar(
+        &mut banco,
+        "cenario",
+        &ControleResumido {
+            instalacao: instalacao.clone(),
+            unidade: unidade.clone(),
+            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+            gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+        },
+    )
+    .unwrap();
+    registrar_sem_resultado(
+        &banco,
+        &instalacao,
+        "cenario",
+        &unidade,
+        Criterios {
+            termo: "",
+            q: "",
+            numero_proprio: "",
+            nome_na_arvore: "",
+            tipo_documental: "ambos",
+            descricao: "007",
+            observacao: "A & B",
+        },
+    )
+    .unwrap();
+    let base = "rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa=&selOrgaoPesquisa%5B%5D=0&hdnInicio=0";
+    for (filtros, esperado) in [
+        (
+            "&txtDescricaoPesquisa=007&txtObservacaoPesquisa=A+%26+B",
+            Estado::Ok,
+        ),
+        ("&txtDescricaoPesquisa=007", Estado::DadosInsuficientes),
+        (
+            "&txtDescricaoPesquisa=7&txtObservacaoPesquisa=A+%26+B",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtDescricaoPesquisa=A+%26+B&txtObservacaoPesquisa=007",
+            Estado::DadosInsuficientes,
+        ),
+    ] {
+        let resposta = responder_pesquisa(
+            "POST",
+            "/sei/controlador.php?acao=protocolo_pesquisar",
+            &format!("{base}{filtros}"),
+            &banco,
+            &instalacao,
+            "cenario",
+        );
+        assert_eq!(resposta.estado, esperado, "{filtros}");
+        assert_eq!(
+            resposta.corpo.contains("pesquisaSemResultado"),
+            esperado == Estado::Ok
+        );
+        if esperado == Estado::Ok {
+            assert!(resposta.corpo.contains(
+                "name=\"txtDescricaoPesquisa\" id=\"txtDescricaoPesquisa\" maxlength=\"250\" value=\"007\""
+            ));
+            assert!(resposta.corpo.contains(
+                "name=\"txtObservacaoPesquisa\" id=\"txtObservacaoPesquisa\" maxlength=\"250\" value=\"A &amp; B\""
+            ));
+        }
     }
 }
