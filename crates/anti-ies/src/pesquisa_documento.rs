@@ -10,9 +10,9 @@ use std::fmt::Write as _;
 mod coorte_documental;
 use coorte_documental::pesquisa_documental;
 pub(crate) mod contato;
+mod orgaos;
 mod paginas;
 mod processos;
-mod orgaos;
 
 /// Consulta o numero solicitado pela CLI. Nao cria documento nem
 /// escolhe um ID arbitrario se a pesquisa encontra mais de um.
@@ -215,7 +215,9 @@ fn periodo_processual(
     cenario: &str,
     unidade: &iesei::observacao::UnidadeExibida,
 ) -> Resposta {
-    use iesei::pesquisa_processo::{Coorte, Criterios, CriteriosComOrgaos, coorte_com_orgaos, tipos};
+    use iesei::pesquisa_processo::{
+        Coorte, Criterios, CriteriosComOrgaos, coorte_com_orgaos, tipos,
+    };
     let campo = |nome: &str| campo_opcional(corpo, nome, "");
     let (Some(descricao), Some(observacao)) = (
         campo("txtDescricaoPesquisa"),
@@ -245,8 +247,7 @@ fn periodo_processual(
         Ok(contato) => contato,
         Err(estado) => return Resposta::nova(estado),
     };
-    let Ok(catalogo) =
-        iesei::pesquisa_processo::listar_orgaos(banco, instalacao, cenario, unidade)
+    let Ok(catalogo) = iesei::pesquisa_processo::listar_orgaos(banco, instalacao, cenario, unidade)
     else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
@@ -321,9 +322,9 @@ fn periodo_processual(
                 _ => Resposta::nova(Estado::DadosInsuficientes),
             }
         }
-        Ok(Coorte::Vazia) if deslocamento == 0 => resposta(
-            "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
-        ),
+        Ok(Coorte::Vazia) if deslocamento == 0 => {
+            resposta("<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>")
+        }
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
@@ -387,22 +388,22 @@ pub fn responder_pesquisa(
                     return false;
                 };
                 matches!(
-                        nome,
-                        "chkSinTramitacao"
-                            | "chkSinRestringirOrgao"
-                            | "chkSinConsiderarDocumentos"
-                            | "chkSinRemetente"
-                            | "chkSinDestinatario"
-                            | "hdnIdUnidade"
-                            | "hdnIdAssunto"
-                            | "hdnIdAssinante"
-                            | "hdnIdUsuarioGerador1"
-                            | "hdnIdUsuarioGerador2"
-                            | "hdnIdUsuarioGerador3"
-                            | "txtDinValorInicio"
-                            | "txtDinValorFim"
-                            | "selData"
-                    ) && !valor.is_empty()
+                    nome,
+                    "chkSinTramitacao"
+                        | "chkSinRestringirOrgao"
+                        | "chkSinConsiderarDocumentos"
+                        | "chkSinRemetente"
+                        | "chkSinDestinatario"
+                        | "hdnIdUnidade"
+                        | "hdnIdAssunto"
+                        | "hdnIdAssinante"
+                        | "hdnIdUsuarioGerador1"
+                        | "hdnIdUsuarioGerador2"
+                        | "hdnIdUsuarioGerador3"
+                        | "txtDinValorInicio"
+                        | "txtDinValorFim"
+                        | "selData"
+                ) && !valor.is_empty()
             }) {
                 return Resposta::nova(Estado::DadosInsuficientes);
             }

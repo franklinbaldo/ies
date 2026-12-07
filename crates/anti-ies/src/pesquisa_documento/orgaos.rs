@@ -60,7 +60,9 @@ mod tests {
         banco_cassettes::{self, ControleResumido, Linha},
         instalacao::Instalacao,
         observacao::{TabelaObservada, UnidadeExibida},
-        pesquisa_processo::{Criterios, CriteriosComOrgaos, registrar_orgaos, registrar_sem_resultado_com_orgaos},
+        pesquisa_processo::{
+            Criterios, CriteriosComOrgaos, registrar_orgaos, registrar_sem_resultado_com_orgaos,
+        },
     };
     use rusqlite::Connection;
 
@@ -79,7 +81,11 @@ mod tests {
     fn repeticao_e_identidade_lexical() {
         let catalogo = catalogo();
         assert_eq!(
-            selecionados("selOrgaoPesquisa%5B%5D=01&selOrgaoPesquisa%5B%5D=1", &catalogo).unwrap(),
+            selecionados(
+                "selOrgaoPesquisa%5B%5D=01&selOrgaoPesquisa%5B%5D=1",
+                &catalogo
+            )
+            .unwrap(),
             ["01", "1"]
         );
         for corpo in [
@@ -145,15 +151,24 @@ mod tests {
             )
         };
         let get = responder("GET", "");
-        assert!(get.corpo.contains("<option value=\"0\" selected=\"selected\">"));
+        assert!(
+            get.corpo
+                .contains("<option value=\"0\" selected=\"selected\">")
+        );
         assert!(get.corpo.contains("<option value=\"01\">"));
         let zero = responder(
             "POST",
             "rdoPesquisarEm=P&hdnInicio=0&selOrgaoPesquisa%5B%5D=1&selOrgaoPesquisa%5B%5D=01",
         );
         assert!(zero.corpo.contains("pesquisaSemResultado"));
-        assert!(zero.corpo.contains("<option value=\"01\" selected=\"selected\">"));
-        assert!(zero.corpo.contains("<option value=\"1\" selected=\"selected\">"));
+        assert!(
+            zero.corpo
+                .contains("<option value=\"01\" selected=\"selected\">")
+        );
+        assert!(
+            zero.corpo
+                .contains("<option value=\"1\" selected=\"selected\">")
+        );
         assert!(!zero.corpo.contains("<option value=\"0\" selected="));
         let desconhecida = responder(
             "POST",

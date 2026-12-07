@@ -50,7 +50,9 @@ pub fn chave_orgaos(ids: &[&str]) -> rusqlite::Result<String> {
     let conjunto: std::collections::BTreeSet<_> = ids.iter().copied().collect();
     if ids.is_empty()
         || conjunto.len() != ids.len()
-        || ids.iter().any(|id| id.is_empty() || id.chars().any(char::is_control))
+        || ids
+            .iter()
+            .any(|id| id.is_empty() || id.chars().any(char::is_control))
     {
         return Err(rusqlite::Error::InvalidQuery);
     }
@@ -95,7 +97,9 @@ pub fn registrar_orgaos(
     let ids: Vec<_> = orgaos.iter().map(|o| o.id.as_str()).collect();
     chave_orgaos(&ids)?;
     if !orgaos.iter().any(|o| o.selecionado)
-        || orgaos.iter().any(|o| o.nome.trim().is_empty() || o.nome.chars().any(char::is_control))
+        || orgaos
+            .iter()
+            .any(|o| o.nome.trim().is_empty() || o.nome.chars().any(char::is_control))
     {
         return Err(rusqlite::Error::InvalidQuery);
     }
@@ -140,7 +144,13 @@ pub fn listar_orgaos(
     let orgaos = consulta
         .query_map(
             params![instalacao.url_base(), cenario, unidade.as_str()],
-            |r| Ok(Orgao { id: r.get(0)?, nome: r.get(1)?, selecionado: r.get(2)? }),
+            |r| {
+                Ok(Orgao {
+                    id: r.get(0)?,
+                    nome: r.get(1)?,
+                    selecionado: r.get(2)?,
+                })
+            },
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     if orgaos.is_empty() {
@@ -519,7 +529,14 @@ pub fn registrar_pagina(
     criterios: Criterios<'_>,
     pagina: &Pagina,
 ) -> rusqlite::Result<()> {
-    registrar_pagina_com_orgaos(banco, instalacao, cenario, unidade, criterios.legado(), pagina)
+    registrar_pagina_com_orgaos(
+        banco,
+        instalacao,
+        cenario,
+        unidade,
+        criterios.legado(),
+        pagina,
+    )
 }
 
 /// Compatibilidade com a seleção sintética legada.
@@ -533,7 +550,14 @@ pub fn consultar_pagina(
     criterios: Criterios<'_>,
     deslocamento: u64,
 ) -> rusqlite::Result<Option<Pagina>> {
-    consultar_pagina_com_orgaos(banco, instalacao, cenario, unidade, criterios.legado(), deslocamento)
+    consultar_pagina_com_orgaos(
+        banco,
+        instalacao,
+        cenario,
+        unidade,
+        criterios.legado(),
+        deslocamento,
+    )
 }
 
 #[cfg(test)]
