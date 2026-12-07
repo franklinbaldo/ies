@@ -81,6 +81,10 @@ pub struct HistoricoDocumento {
     entradas: Vec<EntradaVersao>,
 }
 impl HistoricoDocumento {
+    pub(crate) fn entradas(&self) -> &[EntradaVersao] {
+        &self.entradas
+    }
+
     pub fn atual(&self) -> Option<VersaoDocumento> {
         self.entradas.iter().map(|e| e.versao).max()
     }

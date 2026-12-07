@@ -185,6 +185,7 @@ Veja o [contrato de configuração local](cli/setup.md) para os caminhos exigido
 - [unidade.listar_textos_padrao](cli/unidade-listar-textos-padrao.md) lê a tabela de textos padrão oferecida no menu da unidade.
 - [documento.buscar](cli/documento-buscar.md): pesquisa Web em documentos pelo número SEI.
 - [documento.listar_publicacoes](cli/documento-listar-publicacoes.md) lê a lista publicada na barra do documento.
+- [documento.listar_versoes](cli/documento-listar-versoes.md) lê o histórico de versões publicado na barra do documento.
 - [documento.criar_relacionada](cli/documento-criar-relacionada.md) usa a oferta de um documento publicado.
 - [documento.assinaturas_externas](cli/documento-assinaturas-externas.md) lê as liberações publicadas na barra do documento.
 - [documento.liberar_assinatura_externa](cli/documento-liberar-assinatura-externa.md) permite a um usuário externo cadastrado assinar um documento de treinamento.

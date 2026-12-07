@@ -87,7 +87,7 @@ pub(crate) use abertura::{CAMPO as CAMPO_DA_PESQUISA_RAPIDA, PESQUISA_RAPIDA};
 pub(crate) use documento::obter_documento_com_versoes;
 pub(crate) use documento::{
     DocumentoNaArvoreAberto, DocumentoObtido, ErroDocumentoObter, PedidoDeVersoes, PedidoDoAnexo,
-    PedidoDoDocumento, abrir_documento_na_arvore, obter_documento_com_propriedades,
+    PedidoDoDocumento, abrir_documento_na_arvore, listar_versoes, obter_documento_com_propriedades,
     obter_foto_atual,
 };
 #[cfg(test)]

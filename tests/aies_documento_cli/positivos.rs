@@ -1,5 +1,29 @@
 use super::*;
 
+#[test]
+fn cli_lista_todas_as_versoes_publicadas_sem_baixar_o_conteudo() {
+    let pasta = Pasta::nova();
+    let saida = executar(&pasta, &["--json", "documento", "listar-versoes", DOC], 5);
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let lista = json(&saida);
+    assert_eq!(lista["numero"], DOC);
+    assert_eq!(lista["processo"], "00001.000001/2026-01");
+    assert_eq!(lista["versao_atual"], 3);
+    assert_eq!(lista["total"], 2);
+    assert_eq!(lista["requisicoes"], 5);
+    assert_eq!(
+        lista["versoes"],
+        serde_json::json!([
+            {"versao": 1, "usuario": "Ana", "unidade": "TESTE", "modificacao": "01/11/2026"},
+            {"versao": 3, "usuario": "Bia", "unidade": "TESTE", "modificacao": "03/11/2026"},
+        ])
+    );
+}
+
 // BDD-88-01: JSON sem --saida tem de trazer a revisão N solicitada,
 // nunca a última, mesmo quando o histórico anuncia uma versão mais recente.
 #[test]

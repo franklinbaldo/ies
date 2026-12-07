@@ -54,6 +54,7 @@ mod documento_externo_incluir;
 mod documento_externo_incluir_cli;
 mod documento_html_privado_cli;
 mod documento_incluir;
+mod documento_listar_versoes;
 mod documento_mover;
 mod documento_mover_cli;
 mod documento_obter_cli;
@@ -215,6 +216,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| documento_html_privado_cli::tentar_ler(cli))
         .or_else(|| documento_salvar_cli::tentar_salvar_documento(cli))
         .or_else(|| documento_publicacoes::tentar_listar(cli))
+        .or_else(|| documento_listar_versoes::tentar_listar(cli))
         .or_else(|| documento_obter_cli::tentar_obter(cli))
         .or_else(|| processo_obter_cli::tentar_obter(cli))
         .or_else(|| processo_atribuir_cli::tentar_atribuir(cli))

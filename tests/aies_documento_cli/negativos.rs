@@ -1,6 +1,22 @@
 use super::*;
 
 #[test]
+fn cli_listar_versoes_nao_confunde_historico_indisponivel_com_lista_vazia() {
+    let pasta = Pasta::nova();
+    // A quinta resposta é o histórico, depois de Controle, pesquisa,
+    // tela e árvore. O proxy substitui a resposta por HTTP 503.
+    let saida = executar_com_indisponivel(
+        &pasta,
+        &["--json", "documento", "listar-versoes", DOC],
+        5,
+        4,
+    );
+    assert_eq!(saida.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&saida.stdout);
+    assert!(!stdout.contains("\"versoes\""), "lista indevida: {stdout}");
+}
+
+#[test]
 fn bdd_88_03_cli_nao_inventa_versao_ausente_do_historico() {
     let pasta = Pasta::nova();
     // O documento tem apenas versões 1 e 3. A CLI deve recusar a
