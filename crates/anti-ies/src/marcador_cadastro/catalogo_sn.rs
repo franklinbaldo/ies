@@ -195,7 +195,7 @@ mod tests {
             ativo: true,
         }];
         let alvo = format!("/sei/controlador.php?acao=marcador_listar&infra_hash={INFRA_HASH}");
-        let chamar = |metodo, corpo| atender(metodo, &alvo, corpo, &b, e, &itens);
+        let chamar = |metodo: &str, corpo: &str| atender(metodo, &alvo, corpo, &b, e, &itens);
         let inicial = chamar("GET", "").unwrap().unwrap().corpo;
         assert!(inicial.contains("value='S'") && inicial.contains("Ativo"));
         let corpo = |filtro, quantidade| {
