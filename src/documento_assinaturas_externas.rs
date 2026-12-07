@@ -5,19 +5,25 @@ use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
 use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore};
-use crate::tela_html::{HtmlServido, arvore};
+use crate::tela_html::{Documento as Dom, Elemento, HtmlServido, arvore};
 use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Documento, DocumentoAcao, Domain};
 use anyhow::{Context, ensure};
 use serde::Serialize;
+use std::collections::HashSet;
+
+mod cancelamento;
+pub(crate) use cancelamento::tentar_cancelar;
 
 pub(crate) mod liberacao;
 mod liberacao_oferta;
 
 const ACAO: AcaoDoSei = AcaoDoSei::AssinaturaExternaGerenciar;
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 struct Liberacao {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
     usuario: String,
     unidade: String,
     liberacao: String,
@@ -55,12 +61,11 @@ fn link(instalacao: &Instalacao, html: &str, identidade: (&str, &str)) -> anyhow
     conferir_url(instalacao, href, identidade)
 }
 
-fn ler(
+fn linhas_publicadas<'d>(
     instalacao: &Instalacao,
-    html: &HtmlServido,
+    dom: &'d Dom,
     identidade: (&str, &str),
-) -> anyhow::Result<Vec<Liberacao>> {
-    let dom = arvore(html);
+) -> anyhow::Result<Vec<Elemento<'d>>> {
     let mut forms = dom.com_id("frmGerenciarAssinaturaExterna");
     let form = forms
         .next()
@@ -118,10 +123,46 @@ fn ler(
             ],
         "ColunasDeAssinaturasExternasInvalidas"
     );
+    let linhas: Vec<_> = linhas.collect();
+    ensure!(
+        linhas.len() == total,
+        "TotalDeAssinaturasExternasDivergente"
+    );
+    Ok(linhas)
+}
+
+fn id_da_linha(celula: Elemento<'_>) -> anyhow::Result<Option<&str>> {
+    let mut ancoras = celula.elementos("a").filter_map(|no| {
+        let id = no.atributo("name")?.strip_prefix("ID-")?;
+        (no.atributo("id")?.strip_prefix("lnkInfraID-")? == id).then_some(id)
+    });
+    let id = ancoras.next();
+    ensure!(
+        ancoras.next().is_none(),
+        "AncorasDeAssinaturaExternaAmbiguas"
+    );
+    if let Some(id) = id {
+        ensure!(id_decimal(id), "IdDeAssinaturaExternaInvalido");
+    }
+    Ok(id)
+}
+
+fn id_decimal(id: &str) -> bool {
+    !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn ler(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    identidade: (&str, &str),
+) -> anyhow::Result<Vec<Liberacao>> {
+    let dom = arvore(html);
     let mut itens = Vec::new();
-    for linha in linhas {
-        let celulas: Vec<_> = linha
-            .elementos("td")
+    let mut ids = HashSet::new();
+    for linha in linhas_publicadas(instalacao, &dom, identidade)? {
+        let celulas: Vec<_> = linha.elementos("td").collect();
+        let textos: Vec<_> = celulas
+            .iter()
             .map(|no| no.texto().trim().to_owned())
             .collect();
         let [
@@ -134,11 +175,17 @@ fn ler(
             utilizacao,
             cancelamento,
             _,
-        ] = celulas.as_slice()
+        ] = textos.as_slice()
         else {
             anyhow::bail!("LinhaDeAssinaturaExternaInvalida");
         };
+        let id = id_da_linha(celulas[0])?;
+        ensure!(
+            id.is_none_or(|id| ids.insert(id)),
+            "IdDeAssinaturaExternaRepetido"
+        );
         itens.push(Liberacao {
+            id: id.map(str::to_owned),
             usuario: usuario.clone(),
             unidade: unidade.clone(),
             liberacao: liberacao.clone(),
@@ -148,7 +195,6 @@ fn ler(
             cancelamento: cancelamento.clone(),
         });
     }
-    ensure!(itens.len() == total, "TotalDeAssinaturasExternasDivergente");
     Ok(itens)
 }
 
@@ -197,6 +243,9 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 aberto.numero
             );
             for item in &itens {
+                if let Some(id) = &item.id {
+                    print!("{id} | ");
+                }
                 println!(
                     "{} | {} | {} | {} | {} | {} | {}",
                     item.usuario,

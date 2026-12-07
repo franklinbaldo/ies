@@ -2,6 +2,9 @@
 use crate::instalacao::Instalacao;
 use rusqlite::{Connection, OptionalExtension, Result};
 
+mod cancelamento;
+pub use cancelamento::cancelar;
+
 pub struct Escopo<'a> {
     pub instalacao: &'a Instalacao,
     pub cenario: &'a str,
