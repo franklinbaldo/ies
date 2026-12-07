@@ -188,10 +188,12 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
         .enumerate()
         .filter(|(_, p)| p.starts_with("POST "))
         .collect();
-    assert!(matches!(posts.as_slice(), [(4, anotacao), (14, primeiro), (25, segundo)]
+    assert!(
+        matches!(posts.as_slice(), [(4, anotacao), (14, primeiro), (25, segundo)]
         if anotacao.contains("acao=rel_bloco_protocolo_alterar")
             && primeiro.contains("acao=rel_bloco_protocolo_excluir")
-            && segundo.contains("acao=rel_bloco_protocolo_excluir")));
+            && segundo.contains("acao=rel_bloco_protocolo_excluir"))
+    );
     assert!(
         pedidos
             .iter()
