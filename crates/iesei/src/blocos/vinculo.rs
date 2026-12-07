@@ -92,8 +92,8 @@ pub(crate) fn rotas_completas(
     gerador: &str,
     numero: &str,
 ) -> rusqlite::Result<bool> {
-    let (vinculos, rotas, destinos, cobertos, receptores): (i64, i64, i64, i64, i64) =
-        banco.query_row(
+    let (vinculos, rotas, destinos, cobertos, receptores): (i64, i64, i64, i64, i64) = banco
+        .query_row(
             "SELECT
               (SELECT count(*) FROM sim_bloco_vinculo_sintetico
                WHERE (origem,gerador,tipo,numero)=(?1,?2,'assinatura',?3)),
@@ -110,11 +110,7 @@ pub(crate) fn rotas_completas(
     Ok(vinculos > 0 || rotas == 0 || (destinos == cobertos && cobertos == receptores))
 }
 
-fn materializar_rotas(
-    tx: &Transaction<'_>,
-    gerador: &str,
-    numero: &str,
-) -> rusqlite::Result<bool> {
+fn materializar_rotas(tx: &Transaction<'_>, gerador: &str, numero: &str) -> rusqlite::Result<bool> {
     if !rotas_completas(tx, gerador, numero)? {
         return Ok(false);
     }

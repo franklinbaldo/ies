@@ -91,8 +91,10 @@ pub fn geradora_disponivel(
     let Some(foto) = foto(banco, instalacao, cenario, numero)? else {
         return Ok(None);
     };
-    Ok((elegivel(banco, cenario, numero)? && blocos::rotas_completas(banco, cenario, numero)?)
-        .then_some(foto.geradora))
+    Ok(
+        (elegivel(banco, cenario, numero)? && blocos::rotas_completas(banco, cenario, numero)?)
+            .then_some(foto.geradora),
+    )
 }
 
 /// Oferta sintética de cancelamento; não altera o banco.

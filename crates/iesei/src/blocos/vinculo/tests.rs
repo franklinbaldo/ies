@@ -386,7 +386,8 @@ fn numeracao_cli_nao_satura_em_i64() {
 #[test]
 fn rotas_explicitas_materializam_lexicais_e_recusam_cobertura_parcial() {
     let (db, origem) = banco();
-    db.execute("DELETE FROM sim_bloco_vinculo_sintetico", []).unwrap();
+    db.execute("DELETE FROM sim_bloco_vinculo_sintetico", [])
+        .unwrap();
     db.execute(
         "INSERT INTO sim_bloco_rota_sintetica VALUES(?1,'g','007','a')",
         [ORIGEM],

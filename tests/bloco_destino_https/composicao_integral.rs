@@ -286,9 +286,20 @@ fn executar_ciclo(multiunidade: bool) {
                 novo,
                 "--confirmar",
             ]);
-            assert!(saida.status.success(), "{}", String::from_utf8_lossy(&saida.stderr));
+            assert!(
+                saida.status.success(),
+                "{}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
             let v: Value = serde_json::from_slice(&saida.stdout).unwrap();
-            assert_eq!(v[if operacao == "disponibilizar" { "disponibilizado" } else { "cancelado" }], true);
+            assert_eq!(
+                v[if operacao == "disponibilizar" {
+                    "disponibilizado"
+                } else {
+                    "cancelado"
+                }],
+                true
+            );
         }
         receptora.store(true, Ordering::SeqCst);
         let devolvido = executar(&[
@@ -300,7 +311,11 @@ fn executar_ciclo(multiunidade: bool) {
             novo,
             "--confirmar",
         ]);
-        assert!(devolvido.status.success(), "{}", String::from_utf8_lossy(&devolvido.stderr));
+        assert!(
+            devolvido.status.success(),
+            "{}",
+            String::from_utf8_lossy(&devolvido.stderr)
+        );
         let v: Value = serde_json::from_slice(&devolvido.stdout).unwrap();
         assert_eq!(v["bloco"]["numero"], novo);
         assert_eq!(v["alterado"], true);
@@ -379,7 +394,14 @@ fn executar_ciclo(multiunidade: bool) {
         vec![
             ("2195", "Gerado"),
             ("9999", "Gerado"),
-            (novo, if multiunidade { "Retornado" } else { "Disponibilizado" })
+            (
+                novo,
+                if multiunidade {
+                    "Retornado"
+                } else {
+                    "Disponibilizado"
+                }
+            )
         ]
     );
     let vinculos: i64 = db.query_row(
@@ -393,9 +415,17 @@ fn executar_ciclo(multiunidade: bool) {
             rusqlite::params![ORIGEM, novo], |r| r.get(0)
         ).unwrap();
         assert_eq!(retornado, 1);
-        assert!(iesei::blocos::ler(&db, &instalacao, "receptora", Tipo::Assinatura)
-            .unwrap().unwrap().linhas.is_empty());
-        assert!(iesei::bloco_detalhe::ler(&db, &instalacao, "receptora", Tipo::Assinatura, novo)
-            .unwrap().is_none());
+        assert!(
+            iesei::blocos::ler(&db, &instalacao, "receptora", Tipo::Assinatura)
+                .unwrap()
+                .unwrap()
+                .linhas
+                .is_empty()
+        );
+        assert!(
+            iesei::bloco_detalhe::ler(&db, &instalacao, "receptora", Tipo::Assinatura, novo)
+                .unwrap()
+                .is_none()
+        );
     }
 }
