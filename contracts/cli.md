@@ -95,6 +95,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies unidade colunas` (Nível de detalhe, só leitura) e
   `ies unidade colunas --definir todas|LISTA [--confirmar]` (escrita da
   preferência de colunas, com prévia, confirmação e verificação)
+- [`ies documento enviar-email`](cli/documento-enviar-email.md) prepara o envio e confere o histórico após confirmação.
 - [`ies grupo-email alterar`](cli/grupo-email-alterar.md) altera um ID e relê os membros.
 - [`ies grupo-email excluir`](cli/grupo-email-excluir.md) remove um ID e confere a lista relida.
 - [`ies grupo-email criar`](cli/grupo-email-criar.md) cadastra um grupo e relê seus membros.
