@@ -15,6 +15,7 @@ use crate::processo_obter::{
 };
 use crate::tela_html::HtmlServido;
 use crate::transporte::FalhaTransporte;
+use crate::visao_do_controle::EnvioDoControle;
 
 pub(super) struct Alvo<'a> {
     pub(super) tela: &'a EnderecoDeEscrita,
