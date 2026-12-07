@@ -32,6 +32,15 @@ pub(crate) enum DocumentoAcao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Altera a descrição cadastrada para o documento.
+    Alterar {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+        #[arg(long)]
+        descricao: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista liberações de assinatura externa do documento.
     AssinaturasExternas {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]

@@ -52,3 +52,4 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md).
 - **#1127**. Duplicação seletiva de processo com releitura. [Replay PEN1](https://github.com/franklinbaldo/ies/actions/runs/47873709163) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47873723584).
 - **#1163**. Excluir um grupo de blocos e verificar o catálogo. [Replay UnB, Goiás e UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47875440721) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47875454391).
 - **#1160**. Painel de Controle da unidade. [Replay em sete instalações](https://github.com/franklinbaldo/ies/actions/runs/47877550142) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47877567367).
+- **#1166**. Alteração da descrição de documento interno com releitura. [Replay Goiás](https://github.com/franklinbaldo/ies/actions/runs/47883075427) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47883094068).
