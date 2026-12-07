@@ -101,7 +101,7 @@ pub(super) fn criar(
                 e.cenario,
                 e.unidade,
                 id,
-                i + 1,
+                posicao,
                 m.email,
                 m.descricao
             ],
