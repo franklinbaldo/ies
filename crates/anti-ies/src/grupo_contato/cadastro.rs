@@ -1,15 +1,43 @@
-//! Cadastro sintético de um grupo com o contato oferecido por RI1225.
+//! Formulários de grupo com seleção de um contato oferecido por RI1225.
 use super::{
-    CADASTRAR, Estado, INFRA_HASH, LISTAR, Resposta, SISTEMA, UNIDADE, campo_unico,
+    ALTERAR, CADASTRAR, Estado, INFRA_HASH, LISTAR, Resposta, SISTEMA, UNIDADE, campo_unico,
     decodificar_formulario, escapar, pares, url,
 };
 use crate::protocolo_sintetico::CONTATOS_RI1225;
-use iesei::grupo_contato::{self, Escopo, Membro};
+use iesei::grupo_contato::{self, Escopo, Grupo, Membro};
 use rusqlite::Transaction;
+use std::fmt::Write as _;
 
-pub(super) fn pagina(unidade: &str) -> Resposta {
+pub(super) fn pagina(unidade: &str, grupo: Option<&Grupo>) -> Resposta {
     let unidade = escapar(unidade);
-    let action = escapar(&url(CADASTRAR, &format!("acao_origem={CADASTRAR}&")));
+    let (acao, botao, titulo) = if grupo.is_some() {
+        (
+            ALTERAR,
+            "sbmAlterarGrupoContato",
+            "Alterar Grupo de Contatos",
+        )
+    } else {
+        (
+            CADASTRAR,
+            "sbmCadastrarGrupoContato",
+            "Novo Grupo de Contatos",
+        )
+    };
+    let action = escapar(&url(acao, &format!("acao_origem={acao}&")));
+    let (id, nome, descricao) = grupo.map_or_else(
+        || (String::new(), String::new(), String::new()),
+        |g| (escapar(&g.id), escapar(&g.nome), escapar(&g.descricao)),
+    );
+    let mut contatos = String::new();
+    for membro in grupo.into_iter().flat_map(|g| &g.membros) {
+        write!(
+            contatos,
+            "<option value='{}'>{}</option>",
+            escapar(&membro.id),
+            escapar(&membro.nome),
+        )
+        .expect("String");
+    }
     Resposta::html(format!(
         r#"<html><head><script>
         function inicializar() {{
@@ -24,42 +52,43 @@ pub(super) fn pagina(unidade: &str) -> Resposta {
         }}
         function OnSubmitForm() {{ return document.getElementById('txtNome').value.trim() !== ''; }}
         </script></head><body><a id="lnkInfraUnidade">{unidade}</a>
-        <div id="divInfraBarraLocalizacao">Novo Grupo de Contatos</div>
+        <div id="divInfraBarraLocalizacao">{titulo}</div>
         <form id="frmGrupoContatoCadastro" method="post" onsubmit="return OnSubmitForm();" action="{action}">
           <input type="hidden" id="hdnInfraTipoPagina" name="hdnInfraTipoPagina" value="1">
-          <button type="submit" name="sbmCadastrarGrupoContato" value="Salvar">Salvar</button>
-          <input type="text" id="txtNome" name="txtNome" value="" maxlength="50">
-          <textarea name="txaDescricao" onkeypress="return infraLimitarTexto(this,event,250);"></textarea>
+          <button type="submit" name="{botao}" value="Salvar">Salvar</button>
+          <input type="text" id="txtNome" name="txtNome" value="{nome}" maxlength="50">
+          <textarea name="txaDescricao" onkeypress="return infraLimitarTexto(this,event,250);">{descricao}</textarea>
           <input type="text" id="txtContato" name="txtContato">
           <input type="hidden" id="hdnIdContato" name="hdnIdContato" value="">
-          <select id="selContatos" name="selContatos" multiple></select>
-          <input type="hidden" id="hdnIdGrupoContato" name="hdnIdGrupoContato" value="">
+          <select id="selContatos" name="selContatos" multiple>{contatos}</select>
+          <input type="hidden" id="hdnIdGrupoContato" name="hdnIdGrupoContato" value="{id}">
           <input type="hidden" id="hdnContatos" name="hdnContatos" value="">
         </form></body></html>"#
     ))
 }
 
-fn dados(corpo: &str) -> Option<(String, String, Membro)> {
+fn dados<'a>(corpo: &'a str, botao: &str) -> Option<(&'a str, String, String, Membro)> {
     let pares = pares(corpo)?;
     let campo = |chave| campo_unico(&pares, chave);
     if pares.len() != 8
         || campo("hdnInfraTipoPagina") != Some("1")
-        || campo("sbmCadastrarGrupoContato") != Some("Salvar")
+        || campo(botao) != Some("Salvar")
         || campo("txtContato") != Some("")
         || campo("hdnIdContato") != Some("")
-        || campo("hdnIdGrupoContato") != Some("")
     {
         return None;
     }
+    let grupo = campo("hdnIdGrupoContato")?;
     let nome = decodificar_formulario(campo("txtNome")?)?;
     let descricao = decodificar_formulario(campo("txaDescricao")?)?;
-    if !grupo_contato::nome_valido(&nome) || !grupo_contato::descricao_valida(&descricao) {
+    if !grupo_contato::descricao_valida(&descricao) {
         return None;
     }
     let contato = decodificar_formulario(campo("hdnContatos")?)?;
     let (id, rotulo) = contato.split_once('±')?;
     CONTATOS_RI1225.contains(&(id, rotulo)).then(|| {
         (
+            grupo,
             nome,
             descricao,
             Membro {
@@ -75,7 +104,12 @@ pub(super) fn criar(
     contexto: Escopo<'_>,
     corpo: &str,
 ) -> Result<Resposta, Estado> {
-    let (nome, descricao, membro) = dados(corpo).ok_or(Estado::RequisicaoInvalida)?;
+    let ("", nome, descricao, membro) = dados(corpo, "sbmCadastrarGrupoContato")
+        .filter(|(_, nome, _, _)| grupo_contato::nome_valido(nome))
+        .ok_or(Estado::RequisicaoInvalida)?
+    else {
+        return Err(Estado::RequisicaoInvalida);
+    };
     let id = grupo_contato::criar(tx, contexto, &nome, &descricao, membro)
         .map_err(|_| Estado::DadosInsuficientes)?;
     let destino = url(
@@ -83,4 +117,22 @@ pub(super) fn criar(
         &format!("acao_origem={CADASTRAR}&id_grupo_contato={id}&"),
     );
     Ok(Resposta::redirecionar(format!("{destino}#ID-{id}")))
+}
+
+pub(super) fn alterar(
+    tx: &Transaction<'_>,
+    contexto: Escopo<'_>,
+    corpo: &str,
+) -> Result<Resposta, Estado> {
+    let (id, nome, descricao, membro) =
+        dados(corpo, "sbmAlterarGrupoContato").ok_or(Estado::RequisicaoInvalida)?;
+    match grupo_contato::alterar(tx, contexto, id, &nome, &descricao, &membro) {
+        Ok(true) => {
+            let destino = url(LISTAR, &format!("acao_origem={ALTERAR}&"));
+            Ok(Resposta::redirecionar(format!("{destino}#ID-{id}")))
+        }
+        Ok(false) => Err(Estado::NaoEncontrado),
+        Err(rusqlite::Error::InvalidQuery) => Err(Estado::RequisicaoInvalida),
+        Err(_) => Err(Estado::DadosInsuficientes),
+    }
 }

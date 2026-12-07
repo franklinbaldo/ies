@@ -2,6 +2,9 @@
 use crate::instalacao::Instalacao;
 use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
 
+#[cfg(test)]
+mod alteracao_tests;
+
 #[derive(Clone, Copy)]
 pub struct Escopo<'a> {
     pub instalacao: &'a Instalacao,
@@ -172,6 +175,58 @@ pub fn criar(
     };
     inserir(transacao, contexto, &grupo)?;
     Ok(grupo.id)
+}
+
+/// Atualiza a descrição e o único membro sem mudar o nome ou a identidade.
+///
+/// # Errors
+/// Recusa dados incompatíveis com o estado atual e propaga falhas do SQLite.
+pub fn alterar(
+    tx: &Transaction<'_>,
+    contexto: Escopo<'_>,
+    id: &str,
+    nome: &str,
+    descricao: &str,
+    membro: &Membro,
+) -> rusqlite::Result<bool> {
+    if !id_valido(id)
+        || !descricao_valida(descricao)
+        || !id_valido(&membro.id)
+        || membro.nome.trim().is_empty()
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let Some(atual) = obter(tx, contexto, id)? else {
+        return Ok(false);
+    };
+    let [anterior] = atual.membros.as_slice() else {
+        return Err(rusqlite::Error::InvalidQuery);
+    };
+    if atual.nome != nome || atual.descricao == descricao || anterior.id == membro.id {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let origem = contexto.instalacao.url_base();
+    let escritos = tx.execute(
+        "UPDATE sim_grupo_contato_membro SET id_contato=?5,nome=?6
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+        params![
+            origem,
+            contexto.cenario,
+            contexto.unidade,
+            id,
+            membro.id,
+            membro.nome
+        ],
+    )?;
+    let descricoes = tx.execute(
+        "UPDATE sim_grupo_contato SET descricao=?5
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+        params![origem, contexto.cenario, contexto.unidade, id, descricao],
+    )?;
+    if escritos != 1 || descricoes != 1 {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(true)
 }
 
 /// Lê o catálogo da unidade, incluindo catálogo sem linhas.

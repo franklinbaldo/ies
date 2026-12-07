@@ -26,6 +26,11 @@ enum Acao {
         #[command(flatten)]
         cadastro: super::criacao::Cadastro,
     },
+    /// Prepara a troca de membro e a nova descrição de um grupo existente
+    Alterar {
+        #[command(flatten)]
+        alteracao: super::alteracao::Alteracao,
+    },
     /// Lê a prévia ou exclui um grupo de contatos individual na bancada
     Excluir {
         /// ID publicado na unidade, preservando zeros à esquerda
@@ -173,6 +178,7 @@ pub(crate) fn obter(cli: &crate::Cli, args: &GrupoContato) -> anyhow::Result<()>
     let grupo = match &args.acao {
         Acao::Obter { grupo } => grupo,
         Acao::Criar { cadastro } => return super::criacao::executar(cli, cadastro),
+        Acao::Alterar { alteracao } => return super::alteracao::executar(cli, alteracao),
         Acao::Excluir { id, confirmar } => return super::exclusao::executar(cli, id, *confirmar),
     };
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
