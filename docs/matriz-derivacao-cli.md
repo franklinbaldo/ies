@@ -44,6 +44,44 @@ o comportamento do SEI. Um ensaio da CLI em treinamento verifica o caminho
 completo contra aquela instalação. Cada resultado cobre apenas o cenário
 executado. Use `NOT_RUN` para ensaios pendentes.
 
+## Cobertura das operações mapeadas
+
+Na linha de base `84611e17` de 7 de dezembro de 2026, o IES tinha
+**63 de 125 operações com um fluxo executável** (50,4%). Em pelo
+menos 42 operações havia um cenário com sucesso documentado da CLI
+em treinamento. O alvo de 100% usa as 125 operações de referência.
+[Índice de evidências](../contracts/evidencias/README.md) ·
+[Ensaios da CLI](validacao-live/)
+
+A contagem parte das 138 entradas distintas do índice. Exclui oito
+operações de repositório, três de índice local e dois agregados.
+`bloco.listar` está representada por `unidade.listar_blocos`. A
+aplicação e a retirada de marcador já representam `processo.marcar`.
+Uma operação pontua quando o código integrado executa pelo menos um
+cenário do contrato. Para uma escrita, a prévia sozinha não pontua.
+Registre em cada fatia o que passou na bancada, o replay de respostas
+originais e o ensaio da CLI em treinamento. Novos cenários da mesma
+operação ampliam a cobertura dela uma única vez na contagem.
+
+| Família | Com fluxo / total | Operações sem fluxo na linha de base |
+| --- | --- | --- |
+| `assunto` | 0 / 1 | `buscar` |
+| `bloco` | 9 / 11 | `anotar`, `retirar` |
+| `cadastro` | 0 / 1 | `listar` |
+| `contato` | 0 / 1 | `buscar` |
+| `documento` | 10 / 24 | `agendar_publicacao`, `alterar`, `assinaturas_externas`, `cancelar_assinatura_externa`, `cancelar_publicacao`, `comentar`, `comentarios`, `criar_relacionada`, `enviar_email`, `excluir`, `incluir`, `liberar_assinatura_externa`, `listar_publicacoes`, `mover` |
+| `grupo_acompanhamento` | 0 / 3 | `alterar`, `criar`, `excluir` |
+| `grupo_bloco` | 0 / 3 | `alterar`, `criar`, `excluir` |
+| `grupo_contato` | 0 / 4 | `alterar`, `criar`, `excluir`, `obter` |
+| `grupo_email` | 0 / 4 | `alterar`, `criar`, `excluir`, `obter` |
+| `grupo_envio` | 4 / 4 | — |
+| `marcador` | 8 / 8 | — |
+| `processo` | 20 / 29 | `acessos_externos`, `cancelar_acesso_externo`, `duplicar`, `enviar_email`, `excluir`, `juntar`, `liberar_acesso_externo`, `ponto_de_controle`, `pontos_de_controle` |
+| `sessao` | 1 / 1 | — |
+| `texto_padrao` | 0 / 4 | `alterar`, `criar`, `excluir`, `obter` |
+| `unidade` | 11 / 24 | `desempenho`, `estatisticas`, `listar_acompanhamentos`, `listar_destinos`, `listar_grupos_acompanhamento`, `listar_grupos_bloco`, `listar_grupos_contatos`, `listar_grupos_email`, `listar_lixeira`, `listar_prazos`, `listar_sobrestados`, `listar_textos_padrao`, `painel` |
+| `usuario` | 0 / 3 | `listar_acessos`, `listar_pesquisas_salvas`, `listar_unidades` |
+
 ## Histórico das fatias de escrita do processo
 
 As [notas de handoff](matriz-derivacao-cli-handoffs.md) registram o estado
