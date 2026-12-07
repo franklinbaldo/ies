@@ -12,8 +12,7 @@ use std::path::{Path, PathBuf};
 
 fn consulta(url: &str) -> ConsultaDoControlador<'_> {
     ConsultaDoControlador::da_url(url.split_once('?').map(|(_, query)| query))
-        .ok()
-        .expect("consulta da gravação legível")
+        .unwrap_or_else(|_| panic!("consulta da gravação legível"))
 }
 
 fn html(interacao: &Value) -> HtmlServido {
@@ -23,9 +22,7 @@ fn html(interacao: &Value) -> HtmlServido {
 fn arvore_lida(interacao: &Value, html: &HtmlServido) -> ArvoreLida {
     let nup = nup_declarado_na_arvore(html).expect("NUP publicado na árvore");
     let id = gravacao::id_procedimento(interacao).expect("ID decimal publicado na resposta");
-    ler_arvore(html, &nup, &id)
-        .ok()
-        .expect("árvore reconhecida")
+    ler_arvore(html, &nup, &id).unwrap_or_else(|_| panic!("árvore reconhecida"))
 }
 
 fn conferir_oferta(antes: &HtmlServido, tela: &Value, origem: &str, documento: &str) {
@@ -53,8 +50,7 @@ fn conferir_oferta(antes: &HtmlServido, tela: &Value, origem: &str, documento: &
     let html_da_tela = html(tela);
     let dom = arvore(&html_da_tela);
     let form = localizar_formulario(&dom, "frmDocumentoMover")
-        .ok()
-        .expect("formulário de movimentação");
+        .unwrap_or_else(|_| panic!("formulário de movimentação"));
     let envio = consulta(
         form.atributo("action")
             .expect("ação publicada no formulário"),
@@ -129,11 +125,9 @@ fn replay_documento_movido_go_confere_origem_e_destino() {
             .as_str()
             .filter(|e| !e.is_empty()),
     )
-    .ok()
-    .expect("XML publicado pela consulta do destino");
+    .unwrap_or_else(|_| panic!("XML publicado pela consulta do destino"));
     let consultado = crate::processo_anexar::ler_destino(&HtmlServido::de_teste(&xml))
-        .ok()
-        .expect("identidade do destino no AJAX");
+        .unwrap_or_else(|_| panic!("identidade do destino no AJAX"));
     assert!(consultado.id != origem_id);
 
     let location = consulta(gravacao::localizacao(post).expect("Location original"));
@@ -155,8 +149,7 @@ fn replay_documento_movido_go_confere_origem_e_destino() {
     assert!(origem.documentos_incluidos && !origem.pastas_nao_carregadas);
     assert!(!origem.documentos.iter().any(|d| d.id == documento));
     ler_destinos_dos_movidos(&instalacao, origem_html.as_str(), &mut origem)
-        .ok()
-        .expect("vínculo da saída com o destino");
+        .unwrap_or_else(|_| panic!("vínculo da saída com o destino"));
     let movido = origem
         .documentos_movidos
         .iter()
