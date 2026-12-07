@@ -249,6 +249,9 @@ filtro lembrados ([contrato](cli/processo-buscar.md)).
 [`ies usuario listar-pesquisas-salvas`](cli/usuario-listar-pesquisas-salvas.md)
 lista as pesquisas salvas da sessão atual.
 
+[`ies usuario listar-unidades`](cli/usuario-listar-unidades.md)
+lista as unidades com permissão da conta em uso.
+
 ## Replay de cassettes: fora da CLI pública
 
 Não há `ies replay`: o subcomando é erro de uso (saída 2). O binário de

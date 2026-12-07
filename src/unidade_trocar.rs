@@ -5,6 +5,7 @@
 //! unidade nova, que verifica a troca. Sem retry; depois do POST, todo
 //! desvio é efeito incerto. A gravação da sessão e o índice ficam com a CLI.
 mod erro;
+pub(crate) mod listar;
 mod retorno;
 mod tela;
 

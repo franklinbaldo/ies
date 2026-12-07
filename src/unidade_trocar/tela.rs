@@ -47,7 +47,7 @@ pub(crate) const TROCAR_UNIDADE: OperacaoDeFormulario = OperacaoDeFormulario {
 };
 
 /// Uma linha da lista de unidades com permissão.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct UnidadeOferecida {
     pub(crate) sigla: String,
     pub(crate) descricao: String,
