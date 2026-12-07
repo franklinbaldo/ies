@@ -55,12 +55,16 @@ pub(super) fn alterar_cadastro(
         .replace("\r\n", "\n")
         .replace('\r', "\n")
         .replace('\n', "\r\n");
+    let (Some(id_tipo), Some(flag @ ("1" | "2"))) = (
+        campo_unico(&campos, "hdnIdTipoProcedimento"),
+        campo_unico(&campos, "hdnFlagProcedimentoCadastro"),
+    ) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
     for (nome, esperado) in [
         ("hdnIdProcedimento", criado.id_procedimento.as_str()),
         ("hdnProtocoloFormatado", criado.nup.as_str()),
-        ("hdnIdTipoProcedimento", criado.id_tipo.as_str()),
-        ("selTipoProcedimento", criado.id_tipo.as_str()),
-        ("hdnFlagProcedimentoCadastro", "2"),
+        ("selTipoProcedimento", id_tipo),
         ("hdnSinIndividual", "N"),
         ("hdnDtaGeracao", "01/01/2026"),
     ] {
@@ -92,6 +96,24 @@ pub(super) fn alterar_cadastro(
         }
         _ => return Resposta::nova(Estado::RequisicaoInvalida),
     };
+    if flag == "1" || id_tipo != criado.id_tipo {
+        if instalacao.url_base() != "https://sei.test/sei"
+            || id_tipo == criado.id_tipo
+            || mudou_especificacao
+            || mudou_observacao
+            || assuntos_pedidos != assuntos
+            || interessados_pedidos != interessados
+            || alvo
+                != (
+                    criado.nivel,
+                    criado.hipotese_id.as_deref(),
+                    criado.hipotese_nome.as_deref(),
+                )
+        {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        }
+        return alterar_tipo(banco, instalacao, cenario, criado, id_tipo, flag);
+    }
     if alvo
         != (
             criado.nivel,
@@ -225,6 +247,53 @@ fn retirar_interessado(
         ],
     ) {
         Ok(n) if n == quantidade => Resposta::redirecionar(format!(
+            "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
+            criado.id_procedimento
+        )),
+        Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
+        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
+
+/// Recarga sintética sem mutação; salvar altera exclusivamente o tipo.
+fn alterar_tipo(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    criado: &Criado,
+    id_tipo: &str,
+    flag: &str,
+) -> Resposta {
+    use iesei::criacao_processo;
+    let tipo = match criacao_processo::consultar(banco, instalacao, cenario, id_tipo) {
+        Ok(Some(tipo)) => tipo,
+        Ok(None) => return Resposta::nova(Estado::RequisicaoInvalida),
+        Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
+    };
+    if flag == "1" {
+        let tipos = match criacao_processo::listar(banco, instalacao, cenario) {
+            Ok(Some(tipos)) => tipos,
+            _ => return Resposta::nova(Estado::DadosInsuficientes),
+        };
+        let mut recarregado = criado.clone();
+        recarregado.id_tipo = tipo.id;
+        recarregado.tipo = tipo.nome;
+        return super::propriedades_html(&recarregado, &tipos);
+    }
+    match banco.execute(
+        "UPDATE processo_criado SET id_tipo=?1
+         WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4 AND id_tipo=?5
+           AND EXISTS (SELECT 1 FROM tipo_processo_simulado
+                       WHERE origem=?2 AND cenario=?3 AND id_tipo=?1)",
+        rusqlite::params![
+            id_tipo,
+            instalacao.url_base(),
+            cenario,
+            criado.id_procedimento,
+            criado.id_tipo
+        ],
+    ) {
+        Ok(1) => Resposta::redirecionar(format!(
             "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
             criado.id_procedimento
         )),

@@ -55,7 +55,7 @@ pub(crate) enum ProcessoAcao {
         /// Retira o ID lexical exato do assunto, preservando ao menos um.
         #[arg(long, value_name = "ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
         retirar_assunto: Option<String>,
-        /// Nome exato do tipo oferecido na tela de alteração (somente prévia).
+        /// Nome exato do tipo oferecido na tela (confirmação apenas na bancada).
         #[arg(long, value_name = "TIPO", value_parser = clap::builder::NonEmptyStringValueParser::new())]
         tipo: Option<String>,
         /// Nível de acesso (público ou restrito; confirmação apenas na bancada).

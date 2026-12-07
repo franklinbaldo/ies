@@ -28,6 +28,22 @@ fn imprimir_humano(nup: &str, rotulo: &str, campo: Campo<'_>, previa: &Previa) {
         } else {
             println!("Interessado {pedida:?} já presente. Nenhuma escrita.");
         }
+    } else if matches!(campo, Campo::Tipo) {
+        if previa.alterado {
+            println!(
+                "Processo {nup}: tipo alterado de {:?} para {pedida:?} e relido.",
+                previa.anterior
+            );
+        } else if necessaria {
+            println!(
+                "Prévia de alteração do tipo no processo {nup}: {:?} → {pedida:?}. Nenhuma escrita.",
+                previa.anterior
+            );
+        } else if previa.confirmado {
+            println!("Processo {nup}: tipo {pedida:?} já igual, confirmado sem escrita.");
+        } else {
+            println!("Processo {nup}: tipo {pedida:?} já igual. Nenhuma escrita.");
+        }
     } else if previa.alterado {
         println!("Processo {nup}: {rotulo} alterada e relida.");
     } else if previa.confirmado {

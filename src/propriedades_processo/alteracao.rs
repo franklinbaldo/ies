@@ -8,8 +8,8 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::EnderecoRecusado;
 use crate::arvore_processo::{conferir_endereco_relativo, ler_link_das_propriedades};
 use crate::formulario_web::{
-    ErroSubmissaoFormulario, SubmissaoDerivada, TelaServida, derivar_submissao,
-    enviar_submissao_via,
+    EfeitoAvaliado, ErroSubmissaoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
+    SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -54,6 +54,7 @@ enum ErroAlterar {
     UltimoAssunto,
     RemocaoDeAssuntoProtegida,
     TipoNaoOferecidoOuAmbiguo,
+    RecargaDoTipoDivergente,
     NaoConfirmadoPorDivergencia(Option<ErroSubmissaoFormulario>),
     NaoConfirmadoPorFalhaDeLeitura {
         envio: Option<ErroSubmissaoFormulario>,
@@ -62,9 +63,6 @@ enum ErroAlterar {
 }
 
 fn exigir_origem_de_confirmacao(origem: &str, campo: Campo<'_>) -> Result<(), ErroAlterar> {
-    if matches!(campo, Campo::Tipo) {
-        return Err(ErroAlterar::EscritaAindaNaoValidada);
-    }
     if origem == "https://sei.test/sei" || campo.perfil_assunto_pen3(origem) {
         Ok(())
     } else {
@@ -125,7 +123,13 @@ impl Campo<'_> {
         match self {
             Self::Especificacao => pedida.clone_into(&mut cadastro.especificacao),
             Self::Nivel => nivel::atualizar(cadastro, pedida)?,
-            Self::Tipo => return Err(ErroPropriedades::TipoDoProcessoInconsistente),
+            Self::Tipo => {
+                let (id, nome) = pedida
+                    .split_once('#')
+                    .ok_or(ErroPropriedades::TipoDoProcessoInconsistente)?;
+                id.clone_into(&mut cadastro.id_tipo);
+                nome.clone_into(&mut cadastro.tipo);
+            }
             Self::Observacao => pedida.clone_into(&mut cadastro.observacoes),
             Self::RetirarInteressado => cadastro.interessados.retain(|i| i.id != pedida),
             Self::RetirarAssunto => cadastro.assuntos.retain(|a| a.id != pedida),
@@ -205,7 +209,27 @@ fn preparar(
         )?,
         Campo::Nivel => nivel::pares(tela.html, &antes, pedida)?,
         Campo::Tipo => {
-            pares_de_alteracao(tela.html, &antes.especificacao, None, None, None, None, None)?
+            let (alvo, _) = pedida
+                .split_once('#')
+                .ok_or(ErroPropriedades::TipoDoProcessoInconsistente)?;
+            let mut pares = pares_de_alteracao(
+                tela.html,
+                &antes.especificacao,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )?;
+            for (nome, valor) in &mut pares {
+                match *nome {
+                    "hdnFlagProcedimentoCadastro" => "1".clone_into(valor),
+                    "selTipoProcedimento" => alvo.clone_into(valor),
+                    _ => {}
+                }
+            }
+            pares.push(("hdnIdTipoProcedimento", alvo.to_owned()));
+            pares
         }
         Campo::RetirarAssunto => pares_de_alteracao(
             tela.html,
@@ -230,7 +254,24 @@ fn preparar(
         ajustar_assunto_pen3(tela.html, inclusao.then_some(pedida), &mut pares)?;
     }
     let refs: Vec<_> = pares.iter().map(|(n, v)| (*n, v.as_str())).collect();
-    let submissao = derivar_submissao(&ALTERAR_CADASTRO, instalacao, tela, unidade, &refs)?;
+    let operacao = if matches!(campo, Campo::Tipo) {
+        OperacaoDeFormulario {
+            campos_ocultos_reescritos: &[
+                "hdnFlagProcedimentoCadastro",
+                "hdnIdTipoProcedimento",
+                "hdnAssuntos",
+                "hdnInteressadosProcedimento",
+                "hdnIdAssunto",
+            ],
+            efeito: EfeitoAvaliado::ConsultaSemEfeitoObservado {
+                evidencia: "Recarga de tipo flag 1 na bancada sintética",
+            },
+            ..ALTERAR_CADASTRO
+        }
+    } else {
+        ALTERAR_CADASTRO
+    };
+    let submissao = derivar_submissao(&operacao, instalacao, tela, unidade, &refs)?;
     let action = submissao
         .url()
         .strip_prefix(&format!("{}/", instalacao.url_base()))
@@ -248,6 +289,48 @@ struct Previa {
     alterado: bool,
     reconciliado_por_leitura: bool,
     requisicoes: u8,
+}
+
+// A recarga de tipo não grava. Derivar o salvar exclusivamente do HTML novo.
+fn recarregar_tipo<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    rede: &mut Contador<'_, V>,
+    submissao: SubmissaoDerivada,
+    instalacao: &Instalacao,
+    (nup, id): (&str, &str),
+    unidade: Option<&str>,
+    esperado: &PropriedadesLidas,
+) -> Result<SubmissaoDerivada, ErroAlterar> {
+    let url = submissao.url().to_owned();
+    let mut mime = String::new();
+    let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
+        let resposta = rede.post(submissao, cookie)?;
+        mime.clone_from(&resposta.resposta.mime);
+        Ok(resposta)
+    })?;
+    let RespostaDoEnvio::Html(html) = resposta else {
+        return Err(ErroAlterar::RecargaDoTipoDivergente);
+    };
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&mime)
+        .ok_or(ErroAlterar::CharsetNaoSuportado)?;
+    let tela = TelaServida {
+        url: &url,
+        html: &html,
+        codificacao,
+    };
+    let (recarregado, salvar) = preparar(
+        instalacao,
+        &tela,
+        nup,
+        id,
+        Campo::Especificacao,
+        &esperado.especificacao,
+        unidade,
+    )?;
+    if &recarregado != esperado {
+        return Err(ErroAlterar::RecargaDoTipoDivergente);
+    }
+    Ok(salvar)
 }
 
 // Uma escrita, sem retry; sucesso somente após leitura independente.
@@ -361,7 +444,12 @@ fn prever<V: EnvioDoProcesso>(
         codificacao,
     };
     let tipo_resolvido = if matches!(campo, Campo::Tipo) {
-        let _ = ler_propriedades(tela.html, numero.as_str(), &id, FonteDasPropriedades::Alterar)?;
+        let _ = ler_propriedades(
+            tela.html,
+            numero.as_str(),
+            &id,
+            FonteDasPropriedades::Alterar,
+        )?;
         Some(
             super::tela::tipo_oferecido(tela.html, pedida)
                 .ok_or(ErroAlterar::TipoNaoOferecidoOuAmbiguo)?,
@@ -398,7 +486,7 @@ fn prever<V: EnvioDoProcesso>(
     let necessaria = campo.necessaria(&anterior, pedida);
     let mut reconciliado_por_leitura = false;
     if confirmar
-        && !matches!(campo, Campo::Nivel)
+        && !matches!(campo, Campo::Nivel | Campo::Tipo)
         && (antes.nivel_de_acesso != super::NivelDeAcesso::Publico
             || antes.id_hipotese_legal.is_some())
     {
@@ -407,6 +495,19 @@ fn prever<V: EnvioDoProcesso>(
     if confirmar && necessaria {
         let mut esperado = antes.clone();
         campo.atualizar(&mut esperado, pedida)?;
+        let submissao = if matches!(campo, Campo::Tipo) {
+            recarregar_tipo(
+                sessao,
+                &mut rede,
+                submissao,
+                &instalacao,
+                (numero.as_str(), &id),
+                aberto.unidade.as_deref(),
+                &esperado,
+            )?
+        } else {
+            submissao
+        };
         reconciliado_por_leitura = enviar_e_reler(
             sessao,
             numero,

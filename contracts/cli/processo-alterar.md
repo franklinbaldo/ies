@@ -32,7 +32,7 @@ Para incluir ou retirar assunto, também aceita o PEN3 de treinamento
 quando o cadastro público tem o formulário observado, sem hipótese legal,
 interessados ou observações. Para as outras combinações de alteração e
 origem, retorna `EscritaAindaNaoValidada` antes da rede. Na bancada, a
-confirmação dos outros campos exige cadastro público e sem hipótese legal. Os
+confirmação dos outros campos, exceto tipo, exige cadastro público e sem hipótese legal. Os
 interessados (IDs lexicais, ordem e duplicatas) e observações preenchidas
 devem ser preservados quando não são o campo alvo. O corpo derivado usa
 CRLF no textarea; a transição SQLite altera somente a coluna alvo e
@@ -84,8 +84,11 @@ interpretar as proteções publicadas individualmente. A saída usa
 `--tipo TIPO` aceita o nome exato e unívoco de uma opção habilitada no
 select do cadastro identificado. A saída usa `tipo_anterior` e
 `tipo_pedido` (ID#NOME, sem conversão numérica). A prévia não faz POST.
-A confirmação ainda é recusada antes da rede: no PEN1, a troca de tipo
-requer primeiro recarga do formulário (flag 1), depois o salvar (flag 2).
+A confirmação é implementada somente na bancada sintética: recarrega o
+formulário (flag 1) sem gravar, exige a identidade do tipo alvo e igualdade
+dos demais campos, deriva o salvar (flag 2) da nova tela e relê o cadastro
+independentemente. Tipo já igual não envia POST. A recarga e a persistência
+são hipóteses sintéticas; não se autoriza confirmação no PEN1.
 O [card PEN1](../../cassettes/pen1/processo-alterar-tipo-pen1--ffba49819352.md)
 inventaria 23 interações; a recarga e o salvar são descritos pelo Todos,
 mas os corpos originais e a releitura ainda não foram confrontados nesta
