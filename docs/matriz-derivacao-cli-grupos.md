@@ -70,3 +70,18 @@ inclui o corpo original do POST. Ensaio da CLI em treinamento `NOT_RUN`.
 [PR #1163](https://github.com/franklinbaldo/ies/pull/1163) ·
 [Replay](https://github.com/franklinbaldo/ies/actions/runs/47875440721) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47875454391)
+
+## Excluir grupo de contatos
+
+`ies grupo-contato excluir ID` oferece prévia. A confirmação envia
+um POST para a ação publicada na linha de ID exato e relê o catálogo.
+O replay verificou seis instalações, incluindo a lista vazia após a
+exclusão do último grupo. O acervo omitiu o corpo original do POST.
+
+Na bancada, os grupos vizinhos e os vínculos de outra unidade foram
+preservados. O teste também conferiu a sequência de IDs após exclusão.
+Ensaio da CLI em treinamento `NOT_RUN`.
+[Contrato](../contracts/cli/grupo-contato-excluir.md) ·
+[PR #1184](https://github.com/franklinbaldo/ies/pull/1184) ·
+[Replay](https://github.com/franklinbaldo/ies/actions/runs/47894031889) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47894025842)
