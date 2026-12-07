@@ -198,7 +198,7 @@ fn html(
         };
         let concluir = if perfil.conclusao
             && !perfil.inclui_concluidos
-            && linha.estado == "Gerado"
+            && matches!(linha.estado.as_str(), "Gerado" | "Retornado")
             && !linha.numero.is_empty()
             && linha.numero.bytes().all(|b| b.is_ascii_digit())
         {

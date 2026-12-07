@@ -44,7 +44,7 @@ fn projetar(
         .ok_or(FalhaLeitura::from(
             bloco::ErroBloco::BlocoNaoEncontradoNaPagina,
         ))?;
-    if item.estado != EstadoDoBloco::Gerado {
+    if !matches!(item.estado, EstadoDoBloco::Gerado | EstadoDoBloco::Retornado) {
         return Err(ErroConclusao::EstadoNaoGerado);
     }
     let href = lido.href_do_bloco(numero).map_err(FalhaLeitura::from)?;

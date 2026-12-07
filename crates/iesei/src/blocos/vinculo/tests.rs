@@ -413,3 +413,6 @@ fn rotas_explicitas_materializam_lexicais_e_recusam_cobertura_parcial() {
         assert_eq!(estado(&db, &origem, cenario).as_deref(), Some("Recebido"));
     }
 }
+
+#[path = "retorno_conclusao.rs"]
+mod retorno_conclusao;
