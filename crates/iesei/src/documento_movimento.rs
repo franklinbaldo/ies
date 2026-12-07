@@ -248,7 +248,59 @@ mod tests {
             .is_err()
         );
         assert!(saidas(&banco, &origem, "cena", "10").unwrap().is_empty());
+        let ciencia = crate::ciencia_documental::registrar(&banco, &origem, "cena", &id, "10")
+            .unwrap();
+        assert!(matches!(
+            ciencia,
+            crate::ciencia_documental::Resultado::Registrada { .. }
+        ));
+        let estado = crate::ciencia_documental::consultar(&banco, &origem, "cena", &id, "10")
+            .unwrap();
+
+        // Falha na última escrita: as mudanças anteriores devem ser revertidas.
+        banco
+            .execute_batch(
+                "CREATE TEMP TRIGGER falha_movimento BEFORE INSERT ON sim_documento_movido
+                 BEGIN SELECT RAISE(ABORT, 'falha sintetica'); END;",
+            )
+            .unwrap();
+        assert!(matches!(
+            mover(&banco, &origem, "cena", pedido),
+            Err(Erro::Sqlite(_))
+        ));
+        assert_eq!(
+            documentos_simulados::documentos(&banco, &origem, "cena", "10").unwrap(),
+            vec![doc.clone()]
+        );
+        assert!(
+            documentos_simulados::documentos(&banco, &origem, "cena", "20")
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            crate::ciencia_documental::processo_do_documento(&banco, &origem, "cena", &id)
+                .unwrap()
+                .as_deref(),
+            Some("10")
+        );
+        assert_eq!(
+            crate::ciencia_documental::consultar(&banco, &origem, "cena", &id, "10").unwrap(),
+            estado
+        );
+        assert!(saidas(&banco, &origem, "cena", "10").unwrap().is_empty());
+        banco
+            .execute_batch("DROP TRIGGER falha_movimento;")
+            .unwrap();
+
         let rel = mover(&banco, &origem, "cena", pedido).unwrap();
+        assert_eq!(
+            crate::ciencia_documental::consultar(&banco, &origem, "cena", &id, "20").unwrap(),
+            estado
+        );
+        assert_eq!(
+            crate::ciencia_documental::consultar(&banco, &origem, "cena", &id, "10").unwrap(),
+            None
+        );
         assert!(
             documentos_simulados::documentos(&banco, &origem, "cena", "10")
                 .unwrap()
