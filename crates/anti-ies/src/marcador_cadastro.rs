@@ -7,6 +7,8 @@ use iesei::{
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+mod catalogo_sn;
+
 pub(crate) fn acrescentar_menu(
     mut resposta: Resposta,
     b: &Connection,
@@ -317,6 +319,13 @@ pub(crate) fn responder(
     let Ok(Some(itens)) = cadastro::listar(b, e) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
+    if parametro_unico(alvo, "acao") == Some("marcador_listar") {
+        match catalogo_sn::atender(metodo, alvo, corpo, b, e, &itens) {
+            Ok(Some(resposta)) => return resposta,
+            Err(estado) => return Resposta::nova(estado),
+            Ok(None) => {}
+        }
+    }
     match (metodo, parametro_unico(alvo, "acao")) {
         ("GET", Some("marcador_listar")) => lista(e.unidade, &itens),
         ("POST", Some("marcador_cadastrar")) => criar(b, e, alvo, corpo),

@@ -25,3 +25,14 @@ CREATE TABLE marcador_cadastro_item (
 ) STRICT;
 CREATE UNIQUE INDEX marcador_cadastro_nome_ativo
 ON marcador_cadastro_item(origem, cenario, unidade, chave_nome) WHERE ativo = 1;
+
+-- Vista persistente opcional da sessão sintética. Sem linha, catálogo misto.
+CREATE TABLE marcador_catalogo_vista (
+    origem TEXT NOT NULL,
+    cenario TEXT NOT NULL,
+    unidade TEXT NOT NULL,
+    filtro TEXT NOT NULL CHECK (filtro IN ('S','N')),
+    PRIMARY KEY (origem, cenario, unidade),
+    FOREIGN KEY (origem, cenario, unidade)
+        REFERENCES marcador_cadastro_escopo(origem, cenario, unidade)
+) STRICT;
