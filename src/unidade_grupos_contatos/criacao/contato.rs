@@ -26,7 +26,7 @@ const CONSULTA: &str =
 const ADICAO: &str =
     "objLupaContatos.adicionar(id,descricao,document.getElementById('txtContato'));";
 
-pub(super) fn preparar(
+pub(in crate::unidade_grupos_contatos) fn preparar(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     termo: &str,
@@ -69,7 +69,10 @@ pub(super) fn preparar(
     )?)
 }
 
-pub(super) fn escolher(termo: &str, itens: &[(String, String)]) -> anyhow::Result<Contato> {
+pub(in crate::unidade_grupos_contatos) fn escolher(
+    termo: &str,
+    itens: &[(String, String)],
+) -> anyhow::Result<Contato> {
     let mut candidatos = itens
         .iter()
         .filter(|(_, nome)| nome_corresponde(termo, nome));

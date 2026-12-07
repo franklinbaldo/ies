@@ -92,6 +92,9 @@ pub(crate) enum EstadoDoProcesso {
     GrupoContatoExcluidoNaUnidade,
     /// Cadastro de grupo de contatos, com o ID e os membros relidos.
     GrupoContatoCriadoNaUnidade,
+    /// Alteração da descrição e do membro do mesmo grupo de contatos.
+    #[cfg(test)]
+    GrupoContatoAlteradoNaUnidade,
     /// Alteração de grupo de envio, ainda sem confirmação nesta fatia WIP.
     GrupoEnvioAlteradoNaUnidade,
     /// Exclusão sintética confirmada por ausência em catálogo integral.

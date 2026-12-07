@@ -123,6 +123,7 @@ acoes_do_sei! {
         InfraAcessoUsuarioListar => "infra_acesso_usuario_listar",
         InfraTrocarUnidade => "infra_trocar_unidade",
         LixeiraListar => "lixeira_listar",
+        GrupoContatoAlterar => "grupo_contato_alterar",
         GrupoContatoCadastrar => "grupo_contato_cadastrar",
         GrupoContatoConsultar => "grupo_contato_consultar",
         GrupoContatoExcluir => "grupo_contato_excluir",

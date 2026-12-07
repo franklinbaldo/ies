@@ -20,7 +20,7 @@ use serde::Serialize;
 
 #[cfg(test)]
 mod acervo;
-mod contato;
+pub(super) mod contato;
 
 const CADASTRAR: AcaoDoSei = AcaoDoSei::GrupoContatoCadastrar;
 const FORM: &str = "frmGrupoContatoCadastro";
