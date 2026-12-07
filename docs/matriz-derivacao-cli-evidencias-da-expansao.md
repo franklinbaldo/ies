@@ -51,3 +51,4 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md).
 - `cadastro.listar` para tipos de processo em Goiás. [PR #1153](https://github.com/franklinbaldo/ies/pull/1153) · [Replay](https://github.com/franklinbaldo/ies/actions/runs/47867487120) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47867507619)
 - **#1127**. Duplicação seletiva de processo com releitura. [Replay PEN1](https://github.com/franklinbaldo/ies/actions/runs/47873709163) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47873723584).
 - **#1163**. Excluir um grupo de blocos e verificar o catálogo. [Replay UnB, Goiás e UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47875440721) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47875454391).
+- **#1160**. Painel de Controle da unidade. [Replay em sete instalações](https://github.com/franklinbaldo/ies/actions/runs/47877550142) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47877567367).

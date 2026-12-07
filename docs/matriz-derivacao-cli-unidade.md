@@ -9,6 +9,7 @@ description: Linhas da matriz de derivação para listar-processos, colunas, rec
 Parte da [matriz de capacidades](matriz-derivacao-cli.md), com evidências
 da caixa, da troca de unidade e de retornos programados. A matriz geral
 mantém a [listagem e a pesquisa pela lupa](matriz-derivacao-cli.md#capacidades-por-comando).
+Veja também os [painéis e relatórios](matriz-derivacao-cli-unidade-relatorios.md).
 
 | Comando existente | Estado na main | Comportamento | Evidência e pendências | Referência |
 | --- | --- | --- | --- | --- |
