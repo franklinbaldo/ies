@@ -41,7 +41,9 @@ enum EstadoDeBusca {
     NomeDocumental(&'static str, &'static str, &'static str),
     TipoDocumental(&'static str, &'static str, &'static str),
     ContatoProcessual(u32),
+    ContatoDocumental(u32),
     Avancada(avancada::Caso),
+    CatalogoAssunto(avancada::Caso),
     AvancadaDocumental,
     ExternoUnico,
     OrgaosProcessuais { alfa: bool, com_tipo: bool },
@@ -181,7 +183,7 @@ fn encaminhar(
         nome_documental::verificar_nome(&corpo, nome);
     }
     match estado {
-        EstadoDeBusca::Avancada(caso) => {
+        EstadoDeBusca::Avancada(caso) | EstadoDeBusca::CatalogoAssunto(caso) => {
             avancada::verificar_wire(caso, usize::try_from(indice).unwrap(), texto, &corpo);
         }
         EstadoDeBusca::DocumentalGravada(origem) => {
@@ -215,7 +217,11 @@ fn executar(pasta: &Pasta, args: &[&str]) -> Output {
 }
 
 fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> Output {
-    let requisicoes = if let EstadoDeBusca::ContatoProcessual(n) = estado {
+    let pedidos_com_contato = match estado {
+        EstadoDeBusca::ContatoProcessual(n) | EstadoDeBusca::ContatoDocumental(n) => Some(n),
+        _ => None,
+    };
+    let requisicoes = if let Some(n) = pedidos_com_contato {
         n
     } else if matches!(
         estado,
@@ -451,6 +457,9 @@ mod nome_documental;
 
 #[path = "aies_documento_buscar_cli/contato_processual.rs"]
 mod contato_processual;
+
+#[path = "aies_documento_buscar_cli/contato_documental.rs"]
+mod contato_documental;
 
 #[path = "aies_documento_buscar_cli/tipo_documental.rs"]
 mod tipo_documental;

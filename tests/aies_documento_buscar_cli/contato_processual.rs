@@ -400,3 +400,29 @@ fn cli_contato_nao_infere_zero_de_outro_conjunto_de_papeis() {
         }
     }
 }
+
+#[test]
+fn cli_catalogo_contato_lista_sem_selecionar_ou_pesquisar() {
+    for (termo, esperado) in [
+        (
+            "Ambiguo",
+            serde_json::json!([{"id":"007","rotulo":"Ana"},{"id":"7","rotulo":"Bia"}]),
+        ),
+        ("SemSugestoes", serde_json::json!([])),
+    ] {
+        let saida = executar_com_estado(
+            &Pasta::nova(),
+            &["contato", "buscar", termo, "--json"],
+            EstadoDeBusca::ContatoProcessual(3),
+        );
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(json["unidade"], "TESTE");
+        assert_eq!(json["requisicoes"], 3);
+        assert_eq!(json["sugestoes"], esperado);
+    }
+}

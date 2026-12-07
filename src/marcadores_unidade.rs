@@ -126,7 +126,7 @@ pub(crate) fn ler_para_listagem(
     {
         return Err(ErroCatalogo::FiltroPersistente);
     }
-    let lista = if estado == Estado::Inativo && vazio_sn::reconhecido(&dom)? {
+    let lista = if estado == Estado::Inativo && vazio_sn::reconhecido(&dom, form)? {
         Lista {
             total_declarado: 0,
             faixa_observada: None,

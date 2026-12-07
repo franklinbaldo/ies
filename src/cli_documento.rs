@@ -3,6 +3,11 @@ use clap::Subcommand;
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum DocumentoAcao {
+    /// Lista as publicações que o SEI oferece na barra do documento.
+    ListarPublicacoes {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+    },
     /// Inventaria candidatos no HTML editorial local, sem sessão, vínculos ou escrita.
     Referencias {
         #[arg(long, value_name = "HTML")]

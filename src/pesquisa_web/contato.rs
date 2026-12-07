@@ -85,11 +85,12 @@ pub(super) fn conferir_eco(
     Ok(())
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Sugestao {
-    pub(super) id: String,
-    pub(super) rotulo: String,
-    pub(super) complemento: Option<String>,
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct Sugestao {
+    pub(crate) id: String,
+    pub(crate) rotulo: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) complemento: Option<String>,
 }
 
 pub(super) fn itens(xml: &str) -> Result<Vec<Sugestao>, ErroBuscaDeProcesso> {
@@ -232,6 +233,21 @@ pub(super) fn consultar<V: EnvioDoControle>(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     cookie: &CookieDaSessao,
+    publicada: ConsultaPublicada<'_>,
+    requisicoes: &mut ContagemDeRequisicoes,
+) -> Result<(String, String), ErroBuscaDeProcesso> {
+    let pedido = publicada.pedido;
+    let pela_sigla = publicada.operacao.acao_ajax
+        == crate::acao_do_sei::AcaoAjaxDoSei::UsuarioAutoCompletarSigla;
+    let sugestoes = consultar_sugestoes(envio, instalacao, tela, cookie, publicada, requisicoes)?;
+    escolher(pedido, &sugestoes, pela_sigla)
+}
+
+pub(super) fn consultar_sugestoes<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    cookie: &CookieDaSessao,
     ConsultaPublicada {
         operacao,
         url,
@@ -239,7 +255,7 @@ pub(super) fn consultar<V: EnvioDoControle>(
         parametros,
     }: ConsultaPublicada<'_>,
     requisicoes: &mut ContagemDeRequisicoes,
-) -> Result<(String, String), ErroBuscaDeProcesso> {
+) -> Result<Vec<Sugestao>, ErroBuscaDeProcesso> {
     let mut campos = vec![("palavras_pesquisa", pedido)];
     campos.extend_from_slice(parametros);
     let consulta = derivar_consulta_ajax(&operacao, instalacao, tela, url, &campos)
@@ -260,11 +276,7 @@ pub(super) fn consultar<V: EnvioDoControle>(
     let bytes = ler_limitado(resposta.corpo, crate::MAX_HTML_BYTES)?;
     let xml = HtmlServido::do_corpo(&bytes, &mime)
         .map_err(|_| ErroBuscaDeProcesso::ContatoRespostaNaoReconhecida)?;
-    escolher(
-        pedido,
-        &itens(&xml)?,
-        operacao.acao_ajax == crate::acao_do_sei::AcaoAjaxDoSei::UsuarioAutoCompletarSigla,
-    )
+    itens(&xml)
 }
 
 #[cfg(test)]

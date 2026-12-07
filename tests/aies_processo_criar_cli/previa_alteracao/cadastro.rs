@@ -301,7 +301,7 @@ fn html_direto_preserva_ids_lexicais_homonimos_e_textarea() {
 }
 
 #[test]
-fn post_direto_recusa_cadastro_preenchido_e_aceita_vazio_pareado() {
+fn post_direto_aceita_dois_textos_e_recusa_mudar_interessados_junto() {
     const CORPO: &str = concat!(
         "hdnIdProcedimento=91&hdnProtocoloFormatado=00000.000001%2F2026-01",
         "&hdnIdTipoProcedimento=12&selTipoProcedimento=12&hdnFlagProcedimentoCadastro=2",
@@ -332,11 +332,12 @@ fn post_direto_recusa_cadastro_preenchido_e_aceita_vazio_pareado() {
         }
         let mut antes = fotografar(&banco, &instalacao);
         let resposta = pedido_direto(&banco, &instalacao, "POST", CORPO);
-        let esperado = if observacao || interessado {
+        let esperado = if interessado {
             "HTTP/1.1 400 "
         } else {
             assert_eq!(antes.anterior.processos[0].2, ANTERIOR);
             "Nova descricao".clone_into(&mut antes.anterior.processos[0].2);
+            antes.observacoes[0].1.clear();
             antes.total_changes += 1;
             "HTTP/1.1 302 "
         };

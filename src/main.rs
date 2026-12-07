@@ -16,6 +16,7 @@ mod caixa;
 mod caixa_detalhada;
 #[cfg(test)]
 mod cassette;
+mod catalogo_buscar_cli;
 mod ciencia;
 mod ciencia_cli;
 mod ciencia_documento_cli;
@@ -49,6 +50,7 @@ mod documento_html_privado_cli;
 mod documento_mover;
 mod documento_mover_cli;
 mod documento_obter_cli;
+mod documento_publicacoes;
 mod documento_referencias;
 mod documento_salvar_cli;
 mod documento_versao_cli;
@@ -61,6 +63,7 @@ mod esquema_cli;
 mod formulario_web;
 mod foto_documento;
 mod grupo_envio_cli;
+mod grupos_bloco_cli;
 mod historico;
 mod historico_processo;
 mod indice_caminho_cli;
@@ -182,6 +185,10 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Domain {
+    /// Consulta sugestões de assunto da pesquisa do SEI
+    Assunto(catalogo_buscar_cli::ArgsDoCatalogo),
+    /// Consulta sugestões de contato da pesquisa do SEI
+    Contato(catalogo_buscar_cli::ArgsDoCatalogo),
     /// Mostra um processo pelo NUP ou executa uma operação nele
     Processo(Processo),
     /// Mostra documentos pelo número SEI ou executa uma operação
@@ -310,6 +317,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| documento_buscar_cli::tentar_buscar(cli))
         .or_else(|| documento_html_privado_cli::tentar_ler(cli))
         .or_else(|| documento_salvar_cli::tentar_salvar_documento(cli))
+        .or_else(|| documento_publicacoes::tentar_listar(cli))
         .or_else(|| documento_obter_cli::tentar_obter(cli))
         .or_else(|| processo_obter_cli::tentar_obter(cli))
         .or_else(|| processo_atribuir_cli::tentar_atribuir(cli))
@@ -422,6 +430,20 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         return saida;
     }
     match &cli.command {
+        Domain::Assunto(args) => {
+            return catalogo_buscar_cli::executar(
+                cli,
+                args,
+                pesquisa_web::fluxo::CatalogoDaPesquisa::Assunto,
+            );
+        }
+        Domain::Contato(args) => {
+            return catalogo_buscar_cli::executar(
+                cli,
+                args,
+                pesquisa_web::fluxo::CatalogoDaPesquisa::Contato,
+            );
+        }
         Domain::Bloco(bloco) => return bloco_cli::executar(cli, bloco),
         Domain::GrupoEnvio(grupo) => return grupo_envio_cli::executar(cli, grupo),
         Domain::Marcador(args) => return executar_marcador(cli, args),
@@ -472,6 +494,8 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         | Domain::Documento(_)
         | Domain::Unidade(_)
         | Domain::Indice(_)
+        | Domain::Assunto(_)
+        | Domain::Contato(_)
         | Domain::Bloco(_)
         | Domain::GrupoEnvio(_)
         | Domain::Marcador(_)

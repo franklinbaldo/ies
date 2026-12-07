@@ -114,6 +114,8 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies unidade colunas` (Nível de detalhe, só leitura) e
   `ies unidade colunas --definir todas|LISTA [--confirmar]` (escrita da
   preferência de colunas, com prévia, confirmação e verificação)
+- [`ies unidade listar-grupos-bloco`](cli/unidade-listar-grupos-bloco.md)
+  (lista a página de grupos publicada pela tela de blocos de assinatura)
 - `ies unidade trocar SIGLA [--confirmar]` (troca a unidade da sessão para
   toda a conta, com prévia e verificação pelo Controle novo;
   [contrato](cli/unidade-trocar.md))
@@ -194,7 +196,9 @@ em stderr; opção obrigatória ausente é erro do clap (2).
   O externo usa o [GET binário](cli/documento-obter-externo.md), com
   subcódigos próprios (`ErroAnexo::TipoNaoPermitido`,
   `ErroAnexo::AcimaDoLimite`, `ErroAnexo::RecusadoPeloSei` e afins).
+- [assunto.buscar](cli/assunto-buscar.md) e [contato.buscar](cli/contato-buscar.md) consultam as sugestões da tela de pesquisa.
 - [documento.buscar](cli/documento-buscar.md): pesquisa Web em documentos pelo número SEI.
+- [documento.listar_publicacoes](cli/documento-listar-publicacoes.md) lê a lista publicada na barra do documento.
 - [documento.salvar](cli/documento-salvar.md): prévia local de cópia versionada, sem confirmação remota.
 - [unidade.listar_processos](cli/unidade-listar-processos.md): caixa de processos;
   [visão detalhada](cli/unidade-listar-processos-visao-detalhada.md),
