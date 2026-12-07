@@ -445,7 +445,7 @@ pub(crate) fn cadastro(
                 iesei::grupos_envio::Escopo {
                     instalacao,
                     cenario,
-                    unidade: &controle.unidade,
+                    unidade: controle.unidade.as_str(),
                 },
                 crate::lupa_unidades::ACAO_BLOCO,
             )
