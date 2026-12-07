@@ -259,7 +259,11 @@ pub fn interpretar_historico(
     }
     let tabela = tabela.ok_or(ErroVersao::HistoricoDocumentoAusente)?;
     let legenda = legenda_unica(tabela)?;
-    let declaradas = ler_legenda(&legenda)?.total;
+    let legenda = ler_legenda(&legenda)?;
+    let declaradas = legenda.total;
+    if legenda.faixa.is_some_and(|f| f.inicio != 1 || f.fim != declaradas) {
+        return Err(ErroVersao::ListaIncompleta);
+    }
     let entradas = linhas_do_historico(tabela, id_interno)?;
     if declaradas != entradas.len() || total_declarado.is_some_and(|n| n != declaradas) {
         return Err(ErroVersao::ListaIncompleta);
