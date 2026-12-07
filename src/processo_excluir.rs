@@ -140,6 +140,30 @@ mod tests {
     }
 
     #[test]
+    fn pesquisa_com_resultados_ou_linhas_ausentes_nao_prova_exclusao() {
+        use crate::pesquisa_web::resposta::{RespostaDaPesquisa, ler_resposta_html};
+        use crate::pesquisa_web::tests_fixtures::resultado;
+        use crate::tela_html::HtmlServido;
+
+        let completa = HtmlServido::de_teste(&resultado("1", 1, 2, "2"));
+        let vazia = HtmlServido::de_teste(
+            r#"<div class="pesquisaBarraD">Exibindo 1 - 10 de 3.300</div>
+               <table class="pesquisaResultado"></table>"#,
+        );
+        for (html, linhas) in [(completa, 2), (vazia, 0)] {
+            let RespostaDaPesquisa::Lista(lista) = ler_resposta_html(&html).unwrap() else {
+                panic!("esperada lista reconhecida, não aviso de ausência");
+            };
+            assert_eq!(lista.processos.len(), linhas);
+            assert!(lista.total_declarado > 0);
+            assert!(matches!(
+                super::confirmacao::conferir_ausencia(&html),
+                Err(super::confirmacao::ErroProva::PesquisaAindaTemResultado)
+            ));
+        }
+    }
+
+    #[test]
     fn somente_oferta_explicita_e_unica_habilita_previa() {
         let botao = r##"<a href="#" onclick="excluirProcesso();">Excluir</a>"##.to_owned();
         let i = instalacao();
