@@ -253,13 +253,20 @@ fn executar_com_preparo(
     duplicar_tipo: bool,
     preparar: impl FnOnce(&Connection, &Instalacao) + Send + 'static,
 ) -> (Vec<Output>, Vec<String>, Vec<documentos::Documento>) {
-    executar_jornada(
+    let (resultados, trilha, estado) = executar_jornada(
         pasta,
         resposta_incerta,
         duplicar_tipo,
         preparar,
         |comando, _| comandos.iter().map(|args| comando(args)).collect(),
-    )
+    );
+    (resultados, trilha, estado.documentos)
+}
+
+struct EstadoJornada {
+    documentos: Vec<documentos::Documento>,
+    banco: Connection,
+    instalacao: Instalacao,
 }
 
 fn executar_jornada<T>(
@@ -269,7 +276,7 @@ fn executar_jornada<T>(
     preparar: impl FnOnce(&Connection, &Instalacao) + Send + 'static,
     exercitar: impl FnOnce(&dyn Fn(&[&str]) -> Output, &Mutex<Vec<String>>) -> T
         + std::panic::UnwindSafe,
-) -> (T, Vec<String>, Vec<documentos::Documento>) {
+) -> (T, Vec<String>, EstadoJornada) {
     let (cert, identity) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
     let chave = ["infra", "hash"].join("_");
@@ -293,7 +300,12 @@ fn executar_jornada<T>(
         while let Some(mut cliente) = aceitar(&escuta, &parar_sim) {
             atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
-        documentos::documentos(&banco, &instalacao, CENARIO, "10").unwrap()
+        let documentos = documentos::documentos(&banco, &instalacao, CENARIO, "10").unwrap();
+        EstadoJornada {
+            documentos,
+            banco,
+            instalacao,
+        }
     });
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     proxy.set_nonblocking(true).unwrap();
@@ -362,10 +374,10 @@ fn executar_jornada<T>(
     let resultados = std::panic::catch_unwind(|| exercitar(&comando, &requisicoes));
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
-    let documentos = simulador.join().unwrap();
+    let estado = simulador.join().unwrap();
     let trilha = requisicoes.lock().unwrap().clone();
     match resultados {
-        Ok(resultados) => (resultados, trilha, documentos),
+        Ok(resultados) => (resultados, trilha, estado),
         Err(erro) => std::panic::resume_unwind(erro),
     }
 }

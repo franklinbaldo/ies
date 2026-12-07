@@ -1,7 +1,11 @@
 //! Jornada documental composta: CLI real e SQLite em loopback.
 //! G594: corpo do teste; a composição não é replay original.
 use super::*;
+use iesei::documento_versoes;
 use std::fs;
+
+const CORPO_A: &str = "<p>Conteúdo A</p>";
+const CORPO_B: &str = "<p>G594: conteúdo B da jornada</p>";
 
 fn conferir(saida: Output) -> Value {
     assert!(
@@ -50,7 +54,7 @@ fn exercitar_jornada(
     assert_eq!(fs::read_to_string(pasta.0.join(&editada_nome)).unwrap(), base);
     let (inicio, resto) = base.split_once("<main id='corpoEditavel'>").unwrap();
     let (corpo_a, fim) = resto.split_once("</main>").unwrap();
-    let corpo_b = "<p>G594: conteúdo B da jornada</p>";
+    let corpo_b = CORPO_B;
     assert_ne!(corpo_a, corpo_b);
     assert!(!base.contains(corpo_b));
     let editada = format!("{inicio}<main id='corpoEditavel'>{corpo_b}</main>{fim}");
@@ -129,7 +133,6 @@ fn exercitar_jornada(
     doc.to_owned()
 }
 
-
 // Fixture local da jornada: a criação normal já insere v1 no harness.
 // A variante observada nas listas Todos tem duas revisões iniciais. O
 // conteúdo de v2 e a oferta de editor abaixo são hipóteses sintéticas.
@@ -153,21 +156,72 @@ fn preparar_jornada(banco: &Connection, _: &Instalacao) {
 #[test]
 fn cli_cria_edita_lista_e_rele_versao_anterior_na_mesma_jornada() {
     let pasta = Pasta::nova();
-    let (doc, trilha, documentos) = executar_jornada(
+    let (doc, trilha, estado) = executar_jornada(
         &pasta,
         false,
         false,
         preparar_jornada,
         |comando, registro| exercitar_jornada(comando, &pasta, registro),
     );
+    let documentos = &estado.documentos;
     assert_eq!(documentos.len(), 2, "original e exatamente uma criação");
     assert_eq!(
         documentos.iter().filter(|d| d.numero_sei == doc).count(),
         1
     );
     assert_eq!(documentos[0].descricao, "Anterior");
+    conferir_persistencia(&estado, &doc);
     assert_eq!(
         trilha.iter().filter(|p| p.starts_with("POST editor_salvar:")).count(),
         1
     );
+}
+
+fn conferir_persistencia(estado: &EstadoJornada, doc: &str) {
+    let ids = documento_versoes::ids_por_numero(
+        &estado.banco,
+        &estado.instalacao,
+        CENARIO,
+        doc,
+    )
+    .unwrap();
+    assert_eq!(ids.len(), 1);
+    let persistido =
+        documento_versoes::ler(&estado.banco, &estado.instalacao, CENARIO, &ids[0])
+            .unwrap()
+            .unwrap();
+    let cadastro = estado
+        .documentos
+        .iter()
+        .find(|d| d.numero_sei == doc)
+        .unwrap();
+    assert_eq!(persistido.id_documento, cadastro.id.to_string());
+    assert_eq!(persistido.numero, doc);
+    assert_eq!(persistido.numero_processo, NUP);
+    assert_eq!(persistido.id_procedimento, "10");
+    assert_eq!(
+        persistido
+            .revisoes
+            .iter()
+            .map(|r| r.versao.get())
+            .collect::<Vec<_>>(),
+        vec![1, 2, 3],
+        "três revisões na fixture sintética, nenhuma duplicação"
+    );
+    let anterior = &persistido.revisoes[1];
+    assert_eq!(anterior.html_corpo, CORPO_A);
+    assert_eq!(anterior.usuario, "TESTE");
+    assert_eq!(anterior.unidade, "TESTE");
+    assert_eq!(anterior.modificacao, "17/11/2026 10:00:01");
+    assert_eq!(persistido.revisoes[2].html_corpo, CORPO_B);
+    let oferta: (i64, i64) = estado
+        .banco
+        .query_row(
+            "SELECT editavel, assinaturas FROM documento_editor
+             WHERE origem=?1 AND cenario=?2 AND id_documento=?3",
+            rusqlite::params![estado.instalacao.url_base(), CENARIO, ids[0]],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(oferta, (1, 0));
 }
