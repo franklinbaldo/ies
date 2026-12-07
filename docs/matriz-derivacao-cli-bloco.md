@@ -48,6 +48,23 @@ ensaio correspondente em treinamento seguem `NOT_RUN`.
 [PR #1040](https://github.com/franklinbaldo/ies/pull/1040) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47775651026)
 
+## Distribuir um bloco novo entre duas unidades
+
+Na bancada, uma rota explícita associa a unidade geradora e o ID do
+destino ao cenário receptor antes da criação. A prévia deixa os vínculos
+ausentes. A confirmação materializa os vínculos e atualiza as unidades
+na mesma transação.
+
+O teste com a CLI passou pela criação, inclusão de documento,
+disponibilização, cancelamento, nova disponibilização e devolução do
+mesmo bloco. O SQLite começou sem vínculo para aquele bloco. O CI
+também confirmou que a rota distingue IDs como `007` e `7` e que a
+confirmação recusa cobertura parcial. O replay da sequência integral
+e o ensaio em treinamento seguem `NOT_RUN`.
+[Contrato](../contracts/cli/bloco-disponibilizar.md) ·
+[PR #1055](https://github.com/franklinbaldo/ies/pull/1055) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47792965110)
+
 ## Excluir bloco de assinatura vazio
 
 Na bancada, `ies bloco excluir BLOCO [--confirmar]` exige um bloco
@@ -87,11 +104,16 @@ O ensaio de confirmação da CLI em treinamento segue `NOT_RUN`.
 sintética. A CLI confirma o estado Gerado na prévia, envia um único POST
 mutador e verifica o estado Concluído por releitura. Se o alvo ficar oculto
 no filtro inicial, a CLI consulta o filtro Concluído e verifica o mesmo
-bloco. O CI Rust passou com ambos os cenários. O replay do POST original
-e o ensaio em treinamento seguem `NOT_RUN`.
+bloco. O CI Rust passou com ambos os cenários.
+
+O replay da UnB lê o bloco como Gerado antes do POST e como Concluído
+ao incluir esse estado no filtro. A gravação guarda o 302 e as
+releituras. O corpo enviado está ausente. O ensaio da CLI em
+treinamento segue `NOT_RUN`.
 [Contrato](../contracts/cli/bloco-concluir.md) ·
 [PR #967](https://github.com/franklinbaldo/ies/pull/967) ·
-[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47675321239)
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47675321239) ·
+[Replay da UnB](../src/bloco/acervo/conclusao.rs)
 
 ## Reabrir bloco de assinatura
 
@@ -99,8 +121,11 @@ e o ensaio em treinamento seguem `NOT_RUN`.
 sintética. A CLI encontra o bloco concluído, envia uma única solicitação de
 reabertura e verifica o estado Gerado por releitura. O teste de ponta a
 ponta concluiu e reabriu o mesmo bloco, preservando o identificador e os
-documentos. Replay da reabertura original e ensaio em treinamento
-seguem `NOT_RUN`.
+documentos. Na gravação da UnB, a linha Concluído oferece o GET de
+reabertura com o mesmo número. O GET recebe 302 e a lista seguinte
+registra o bloco como Gerado. O ensaio da CLI em treinamento segue
+`NOT_RUN`.
 [Contrato](../contracts/cli/bloco-reabrir.md) ·
 [PR #989](https://github.com/franklinbaldo/ies/pull/989) ·
-[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47685540684)
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47685540684) ·
+[Replay da UnB](../src/bloco/acervo/conclusao.rs)

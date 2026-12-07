@@ -105,7 +105,11 @@ pub(super) fn criterio(
     {
         return Err(Estado::RequisicaoInvalida);
     }
-    let papel = match (interessado.as_str(), remetente.as_str(), destinatario.as_str()) {
+    let papel = match (
+        interessado.as_str(),
+        remetente.as_str(),
+        destinatario.as_str(),
+    ) {
         ("S", "", "") => "interessado",
         ("", "S", "") => "remetente",
         ("", "", "S") => "destinatario",

@@ -43,6 +43,26 @@ fn executar_com_formulario(
     sessao_presente: bool,
     argumentos: &[&str],
 ) -> (Output, Vec<String>) {
+    executar_com_catalogo(
+        unidade,
+        legenda,
+        unidade_formulario,
+        opcoes_adicionais,
+        sessao_presente,
+        argumentos,
+        None,
+    )
+}
+
+fn executar_com_catalogo(
+    unidade: Option<&'static str>,
+    legenda: &'static str,
+    unidade_formulario: &'static str,
+    opcoes_adicionais: &'static str,
+    sessao_presente: bool,
+    argumentos: &[&str],
+    catalogo_html: Option<String>,
+) -> (Output, Vec<String>) {
     let (pasta, cert, tls_id, origem, controle_arquivo, cookie) = preparar_sessao();
     if !sessao_presente {
         for arquivo in [&origem, &controle_arquivo, &cookie] {
@@ -67,7 +87,9 @@ fn executar_com_formulario(
             let (_, evento) = pedido_http(&mut canal);
             let html = match evento.as_str() {
                 "GET procedimento_controlar" => controle(),
-                "GET marcador_listar" => catalogo(unidade, legenda),
+                "GET marcador_listar" => catalogo_html
+                    .clone()
+                    .unwrap_or_else(|| catalogo(unidade, legenda)),
                 "GET marcador_cadastrar" => formulario_novo(unidade_formulario, opcoes_adicionais),
                 _ => panic!("pedido inesperado: {evento}"),
             };
@@ -340,4 +362,62 @@ fn previa_criar_marcador_texto_nao_promete_escrita() {
     assert!(texto.contains("cor Preto (código 0)"));
     assert!(texto.contains("Descrição: Conferência"));
     assert!(texto.contains("Nenhum marcador criado; confirmação restrita à bancada sintética."));
+}
+
+// Hipótese sintética: filtro S/N já na vista solicitada. Nenhum POST.
+#[test]
+fn catalogo_sn_le_vista_atual_sem_alterar_sessao() {
+    for (filtro, inativos, acao, erro) in [
+        ("S", false, "Desativar Marcador", None),
+        ("N", true, "Reativar Marcador", None),
+        ("N", false, "Reativar Marcador", Some("FiltroPersistente")),
+        ("S", true, "Desativar Marcador", Some("FiltroPersistente")),
+        (
+            "S",
+            false,
+            "Reativar Marcador",
+            Some("EstadoNaoDemonstrado"),
+        ),
+    ] {
+        let campo = format!(
+            "<html><body><form id='frmMarcadorLista'>\
+             <input type='hidden' id='hdnMarcadoresFiltro' name='hdnMarcadoresFiltro' value='{filtro}'></form>"
+        );
+        let mut html = catalogo(Some("TESTE"), "1 registro")
+            .replace("Desativar Marcador", acao)
+            .replace("<html><body>", &campo);
+        if filtro == "N" {
+            html = html
+                .replace("Tabela de Marcadores.", "Tabela de Marcadores Inativos.")
+                .replace("Lista de Marcadores (", "Lista de Marcadores Inativos (");
+        }
+        let mut args = vec!["--json", "marcador", "listar"];
+        if inativos {
+            args.push("--inativos");
+        }
+        let (saida, pedidos) =
+            executar_com_catalogo(None, "1 registro", "TESTE", "", true, &args, Some(html));
+        assert_eq!(
+            pedidos,
+            ["GET procedimento_controlar", "GET marcador_listar"]
+        );
+        if let Some(causa) = erro {
+            falha(&saida, "Catalogo");
+            let stderr = String::from_utf8_lossy(&saida.stderr);
+            assert_eq!(
+                stderr.lines().next().unwrap_or_default(),
+                format!("Error: Catalogo({causa})")
+            );
+        } else {
+            assert_eq!(saida.status.code(), Some(0));
+            let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(json["escopo_total"], "vista_filtrada");
+            assert_eq!(json["total_declarado"], 1);
+            assert_eq!(json["itens"][0]["id"], "501");
+            assert_eq!(
+                json["itens"][0]["estado"],
+                if inativos { "inativo" } else { "ativo" }
+            );
+        }
+    }
 }

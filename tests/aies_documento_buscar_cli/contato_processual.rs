@@ -343,11 +343,8 @@ fn cli_contato_isola_todos_os_conjuntos_de_papeis_na_paginacao() {
                 args.extend(["--papel-contato", *papel]);
             }
             args.extend(["--pagina", pagina]);
-            let saida = executar_com_estado(
-                &pasta,
-                &args,
-                EstadoDeBusca::ContatoProcessual(requisicoes),
-            );
+            let saida =
+                executar_com_estado(&pasta, &args, EstadoDeBusca::ContatoProcessual(requisicoes));
             assert_eq!(
                 saida.status.code(),
                 Some(0),

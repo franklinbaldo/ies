@@ -6,8 +6,9 @@ description: Leitura da página publicada de marcadores da unidade por GET, dist
 
 # `ies marcador listar [--inativos]` (#880)
 
-Lê a página de catálogo misto publicada pelo menu da unidade ativa.
-Ativos por padrão; `--inativos` seleciona inativos na mesma página.
+Lê a página de catálogo publicada pelo menu da unidade ativa.
+Ativos por padrão; `--inativos` seleciona inativos na página mista ou
+na vista S/N já correspondente ao estado solicitado.
 Não percorre outras páginas, não alterna/restaura filtro persistente e não cria,
 altera, desativa, reativa, exclui ou aplica marcadores.
 
@@ -20,8 +21,13 @@ altera, desativa, reativa, exclui ou aplica marcadores.
 - A unidade é a reconhecida no Controle; se a página publicar outra unidade,
   a leitura falha. O link deve ser publicado e inequívoco, na mesma instalação.
   Uma janela sem barra própria é vinculada ao link do Controle que a abriu.
-- A família com filtro persistente S/N não é suportada nesta fatia.
-  Nenhum POST de catálogo é realizado.
+- Na vista S/N, `S` identifica ativos e `N` identifica inativos. A CLI
+  lê a vista aberta quando ela corresponde ao estado solicitado. Para `N`,
+  a tabela publica o resumo `Tabela de Marcadores Inativos.` e a legenda
+  `Lista de Marcadores Inativos`. As ações das linhas confirmam o estado.
+  O campo `escopo_total` tem valor `"vista_filtrada"`. Vista oposta, campo
+  ambíguo ou tabela ausente geram erro. Operações de gestão usam o catálogo
+  misto.
 
 ## Evidência e limites
 
@@ -32,6 +38,19 @@ e [PEN1](../../cassettes/pen1/marcador-listar-estados-pen1--8358611b6263.md)
 fundamentam os replays de leitor e navegação; o E2E loopback do binário usa
 páginas sintéticas. Não equivale a prova de compatibilidade live ou a
 reconstrução de unidade para cada captura histórica.
+
+Os GETs registrados em Goiás e no PEN4 mostram listas distintas. Goiás tem
+63 ativos e 810 inativos. O PEN4 tem três ativos e um inativo.
+[Gravação de Goiás](../../cassettes/go/marcador-listar-estados-go--dccec894637f.md) ·
+[Gravação do PEN4](../../cassettes/pen4/marcador-listar-estados-pen4--96cf765a9c69.md)
+
+No PEN2, no PEN3 e na UFRJ, a resposta ao POST de troca para `N` traz
+`Nenhum registro encontrado.` em um único `label.infraLabelTabelaNenhumRegistro`
+dentro de `#divInfraAreaTabela`. O GET seguinte preserva `N` e traz essa
+área vazia. A leitura por GET exige a tabela para confirmar um resultado.
+[Gravação do PEN2](../../cassettes/pen2/marcador-listar-estados-pen2--cf33cf534827.md) ·
+[Gravação do PEN3](../../cassettes/pen3/marcador-listar-estados-pen3--bec8c23594cc.md) ·
+[Gravação da UFRJ](../../cassettes/ufrj/marcador-listar-estados-ufrj--2957966bf6ab.md)
 
 Persistência de catálogo de gestão e rota anti-IES baseada em testemunhas
 SQLite ficam fora desta entrega de leitura (R296). A atribuição existente
