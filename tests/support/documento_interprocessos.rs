@@ -26,6 +26,9 @@ const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-60-06-cli";
 pub(super) const DOC_A: &str = "0011519";
 pub(super) const DOC_B: &str = "0011520";
+pub(super) const DOC_PDF: &str = "050000001";
+pub(super) const ID_PDF: &str = "8000000000001";
+const BYTES_PDF: &[u8] = b"%PDF-1.4\n%%EOF\n";
 pub(super) const NUP_A: &str = "00001.000001/2026-01";
 pub(super) const NUP_B: &str = "00001.000002/2026-02";
 
@@ -423,7 +426,7 @@ fn movimento_gravado_com_releitura_do_destino_indisponivel_nao_repete_post() {
             "--processo",
             NUP_A,
             "mover",
-            DOC_A,
+            DOC_PDF,
             "--para",
             NUP_B,
             "--motivo",
@@ -440,7 +443,7 @@ fn movimento_gravado_com_releitura_do_destino_indisponivel_nao_repete_post() {
     for esperado in [
         "MovimentacaoIncerta",
         "não repita a confirmação",
-        DOC_A,
+        DOC_PDF,
         NUP_A,
         NUP_B,
     ] {
@@ -468,7 +471,7 @@ fn movimento_para_a_propria_origem_recusa_antes_do_post() {
             "--processo",
             NUP_A,
             "mover",
-            DOC_A,
+            DOC_PDF,
             "--para",
             NUP_A,
             "--motivo",

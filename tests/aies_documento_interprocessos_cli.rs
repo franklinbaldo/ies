@@ -434,7 +434,7 @@ mod recusa_humana_contexto;
 mod pasta_pendente;
 
 #[test]
-fn cli_move_documento_e_rele_ambas_as_arvores() {
+fn cli_move_pdf_externo_e_rele_ambas_as_arvores() {
     for confirmar in [false, true] {
         let mut args = vec![
             "--json",
@@ -442,7 +442,7 @@ fn cli_move_documento_e_rele_ambas_as_arvores() {
             "--processo",
             NUP_A,
             "mover",
-            DOC_A,
+            apoio::DOC_PDF,
             "--para",
             NUP_B,
             "--motivo",
@@ -461,7 +461,10 @@ fn cli_move_documento_e_rele_ambas_as_arvores() {
         let resultado = json(&saida);
         assert_eq!(resultado["confirmado"], confirmar);
         assert_eq!(resultado["alterado"], confirmar);
-        assert_eq!(resultado["numero"], DOC_A);
+        assert_eq!(resultado["numero"], apoio::DOC_PDF);
+        assert_eq!(resultado["id_documento"], apoio::ID_PDF);
+        assert_eq!(resultado["id_origem"], "7");
+        assert_eq!(resultado["id_destino"], "8");
         assert_eq!(resultado["processo_origem"], NUP_A);
         assert_eq!(resultado["processo_destino"], NUP_B);
         assert_eq!(
@@ -473,4 +476,32 @@ fn cli_move_documento_e_rele_ambas_as_arvores() {
         );
         assert_eq!(resultado["requisicoes"].as_u64(), Some(trilha.len() as u64));
     }
+}
+
+#[test]
+fn cli_recusa_movimentacao_de_documento_nativo_sem_post() {
+    let (saida, trilha) = apoio::executar_movimento(
+        false,
+        &[
+            "--json",
+            "documento",
+            "--processo",
+            NUP_A,
+            "mover",
+            DOC_A,
+            "--para",
+            NUP_B,
+            "--motivo",
+            "Conferência do vínculo",
+            "--confirmar",
+        ],
+    );
+    assert_eq!(saida.status.code(), Some(1), "trilha={trilha:?}");
+    assert!(saida.stdout.is_empty());
+    let erro = String::from_utf8_lossy(&saida.stderr);
+    assert!(erro.contains("MovimentacaoNaoOferecidaOuAmbigua"), "{erro}");
+    assert!(
+        !trilha.iter().any(|p| p == "POST documento_mover"),
+        "{trilha:?}"
+    );
 }
