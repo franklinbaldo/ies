@@ -262,23 +262,28 @@ pub fn ids_da_pesquisa_por_numero(
     cenario: &str,
     numero: &str,
 ) -> Result<Vec<String>, ErroDocumentoVersoes> {
-    let exatos = ids_por_numero(banco, instalacao, cenario, numero)?;
+    let buscar = |numero: &str, exato: bool| -> rusqlite::Result<Vec<String>> {
+        let mut consulta = banco.prepare(
+            "SELECT id_documento FROM documento_simulado
+             WHERE origem=?1 AND cenario=?2
+               AND (CASE WHEN ?4 THEN numero ELSE ltrim(numero, '0') END)=?3
+             UNION ALL
+             SELECT printf('8%012d', id) FROM externo_documento
+             WHERE origem=?1 AND cenario=?2
+               AND (CASE WHEN ?4 THEN numero_sei ELSE ltrim(numero_sei, '0') END)=?3
+             ORDER BY 1",
+        )?;
+        let linhas = consulta.query_map(
+            params![instalacao.url_base(), cenario, numero, exato],
+            |linha| linha.get(0),
+        )?;
+        linhas.collect()
+    };
+    let exatos = buscar(numero, true)?;
     if !exatos.is_empty() || !numero.bytes().all(|b| b.is_ascii_digit()) {
         return Ok(exatos);
     }
-    let mut consulta = banco.prepare(
-        "SELECT id_documento FROM documento_simulado
-         WHERE origem=?1 AND cenario=?2 AND ltrim(numero, '0')=ltrim(?3, '0')
-         ORDER BY id_documento",
-    )?;
-    let linhas = consulta.query_map(params![instalacao.url_base(), cenario, numero], |linha| {
-        linha.get::<_, String>(0)
-    })?;
-    let mut encontrados = Vec::new();
-    for linha in linhas {
-        encontrados.push(linha?);
-    }
-    Ok(encontrados)
+    Ok(buscar(numero.trim_start_matches('0'), false)?)
 }
 
 /// Lista documentos com revisão existente no processo e cenário.

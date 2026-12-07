@@ -117,6 +117,36 @@ fn semear_pdf_numero_repetido(banco: &Connection, origem: &Instalacao) {
     assert_eq!(alterados, 1, "apenas o PDF do ensaio é renumerado");
 }
 
+fn semear_movimento(banco: &Connection, origem: &Instalacao) {
+    use iesei::pdf_externo::{self, Processo, TipoExterno};
+    // A gravação de Goiás mostra a movimentação de um TXT externo.
+    // O PDF sintético torna verificável a preservação dos bytes no anti-IES.
+    for (id, nup) in [("7", NUP_A), ("8", NUP_B)] {
+        pdf_externo::semear(
+            banco,
+            origem,
+            CENARIO,
+            &Processo {
+                id: id.into(),
+                nup: nup.into(),
+                unidade: "TESTE".into(),
+            },
+            &TipoExterno {
+                id: "293".into(),
+                nome: "Anexo".into(),
+                limite_bytes: 1024,
+            },
+        )
+        .unwrap();
+    }
+    let upload =
+        pdf_externo::receber_conteudo(banco, origem, CENARIO, "7", "movimentacao.pdf", BYTES_PDF)
+            .unwrap();
+    let pdf = pdf_externo::cadastrar(banco, origem, CENARIO, "7", "293", upload.id).unwrap();
+    assert_eq!(pdf.numero_sei, DOC_PDF);
+    assert_eq!(pdf.id_publico(), ID_PDF);
+}
+
 /// A revisão 2 existe apenas no ensaio da recusa após a lista publicada.
 fn revisoes_para(id: &str, modo: EstadoExtra, corpo: &str) -> Vec<Revisao> {
     let mut revisoes = vec![Revisao {
@@ -276,8 +306,8 @@ pub(super) fn estado(com_segundo: bool, modo: EstadoExtra) -> (Connection, Insta
         | EstadoExtra::VersaoRevogadaAoVisualizar
         | EstadoExtra::SemListaNaUnidade
         | EstadoExtra::CanceladoAntesDaLista
-        | EstadoExtra::NumeroIgualEmOutroProcesso
-        | EstadoExtra::Movimento(_) => {}
+        | EstadoExtra::NumeroIgualEmOutroProcesso => {}
+        EstadoExtra::Movimento(_) => semear_movimento(&banco, &origem),
         EstadoExtra::SemSrc => semear_documento_sem_src(&banco, &origem),
         EstadoExtra::Cancelado => {
             assert_eq!(
