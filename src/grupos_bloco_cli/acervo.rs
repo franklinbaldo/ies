@@ -18,8 +18,9 @@ fn replay_grupos_bloco_go() {
     let respostas = gravacao::respostas(&verificada.json);
     let controle = respostas.iter().find(|r| r.passo == 2).unwrap();
     let url = format!(
-        "{}?acao=procedimento_controlar",
-        gravacao::url_sem_consulta(&verificada.json, controle.interacao)
+        "{}?acao=procedimento_controlar&infra_hash={}",
+        gravacao::url_sem_consulta(&verificada.json, controle.interacao),
+        "a".repeat(64)
     );
     let cookie = CookieDaSessao::sintetico("PHPSESSID=ficticio");
     let mut roteiro = [2, 3, 4].into_iter().zip([
