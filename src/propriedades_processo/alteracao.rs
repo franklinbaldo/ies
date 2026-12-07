@@ -1,4 +1,4 @@
-//! Alteração de um campo cadastral (#877).
+//! Alteração cadastral (#877).
 //! Confirmação na bancada e no perfil público de assunto observado no PEN3.
 use super::tela::{
     ALTERAR_CADASTRO, ajustar_assunto_pen3, espacos, normalizar_quebras, pares_de_alteracao,
@@ -74,6 +74,7 @@ fn exigir_origem_de_confirmacao(origem: &str, campo: Campo<'_>) -> Result<(), Er
 enum Campo<'a> {
     Especificacao,
     Observacao,
+    Textos(&'a str),
     RetirarInteressado,
     IncluirInteressado(&'a str),
     IncluirAssunto(&'a str),
@@ -90,7 +91,7 @@ impl Campo<'_> {
 
     fn anterior(self, cadastro: &PropriedadesLidas, pedida: &str) -> String {
         match self {
-            Self::Especificacao => cadastro.especificacao.clone(),
+            Self::Especificacao | Self::Textos(_) => cadastro.especificacao.clone(),
             Self::Nivel => nivel::anterior(cadastro),
             Self::Tipo => format!("{}#{}", cadastro.id_tipo, cadastro.tipo),
             Self::Observacao => normalizar_quebras(&cadastro.observacoes),
@@ -111,7 +112,9 @@ impl Campo<'_> {
         match self {
             Self::RetirarInteressado | Self::RetirarAssunto => !anterior.is_empty(),
             Self::IncluirInteressado(_) | Self::IncluirAssunto(_) => anterior.is_empty(),
-            Self::Especificacao | Self::Observacao | Self::Nivel | Self::Tipo => anterior != pedida,
+            Self::Especificacao | Self::Textos(_) | Self::Observacao | Self::Nivel | Self::Tipo => {
+                anterior != pedida
+            }
         }
     }
 
@@ -122,6 +125,10 @@ impl Campo<'_> {
     ) -> Result<(), ErroPropriedades> {
         match self {
             Self::Especificacao => pedida.clone_into(&mut cadastro.especificacao),
+            Self::Textos(observacao) => {
+                pedida.clone_into(&mut cadastro.especificacao);
+                observacao.clone_into(&mut cadastro.observacoes);
+            }
             Self::Nivel => nivel::atualizar(cadastro, pedida)?,
             Self::Tipo => {
                 let (id, nome) = pedida
@@ -170,6 +177,9 @@ fn preparar(
     let mut pares = match campo {
         Campo::Especificacao => {
             pares_de_alteracao(tela.html, pedida, None, None, None, None, None)?
+        }
+        Campo::Textos(observacao) => {
+            pares_de_alteracao(tela.html, pedida, Some(observacao), None, None, None, None)?
         }
         Campo::Observacao => pares_de_alteracao(
             tela.html,
@@ -284,6 +294,7 @@ struct Previa {
     id: String,
     anterior: String,
     pedida: String,
+    observacao_anterior: Option<String>,
     necessaria: bool,
     confirmado: bool,
     alterado: bool,
@@ -483,7 +494,13 @@ fn prever<V: EnvioDoProcesso>(
         aberto.unidade.as_deref(),
     )?;
     let anterior = campo.anterior(&antes, pedida);
-    let necessaria = campo.necessaria(&anterior, pedida);
+    let observacao_anterior = if matches!(campo, Campo::Textos(_)) {
+        Some(normalizar_quebras(&antes.observacoes))
+    } else {
+        None
+    };
+    let necessaria = campo.necessaria(&anterior, pedida)
+        || matches!(campo, Campo::Textos(obs) if observacao_anterior.as_deref() != Some(obs));
     let mut reconciliado_por_leitura = false;
     let publico =
         antes.nivel_de_acesso == super::NivelDeAcesso::Publico && antes.id_hipotese_legal.is_none();
@@ -524,6 +541,7 @@ fn prever<V: EnvioDoProcesso>(
         id,
         anterior,
         pedida: pedida.to_owned(),
+        observacao_anterior,
         necessaria,
         confirmado: confirmar,
         alterado: confirmar && necessaria,

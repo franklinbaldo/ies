@@ -33,15 +33,15 @@ pub(crate) struct Processo {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
-    /// Exibe a prévia da alteração de um campo cadastral.
-    #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel", "tipo"])))]
+    /// Exibe a prévia da alteração cadastral; permite combinar os dois textos.
+    #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).multiple(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel", "tipo"])), group(clap::ArgGroup::new("campo_cadastral_singular").args(["retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel", "tipo"])))]
     Alterar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
-        #[arg(long)]
+        #[arg(long, conflicts_with = "campo_cadastral_singular")]
         especificacao: Option<String>,
         /// Observação do cadastro; texto vazio limpa o campo.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "campo_cadastral_singular")]
         observacao: Option<String>,
         /// Retira todas as ocorrências do ID exato servido no cadastro.
         #[arg(long, value_name = "ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
