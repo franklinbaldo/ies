@@ -11,6 +11,7 @@ mod controle_resumido;
 pub mod documento_arvore;
 pub mod documento_cancelar;
 mod documento_ciencia;
+mod documento_mover;
 pub mod documento_versoes;
 mod documentos;
 pub mod editor_documento;

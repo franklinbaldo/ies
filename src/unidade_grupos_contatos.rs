@@ -1,0 +1,195 @@
+//! Leitura de uma lista de grupos de contatos publicada na unidade ativa.
+use crate::acao_do_sei::AcaoDoSei;
+use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
+use crate::consulta_do_controlador::menciona_acao;
+use crate::instalacao::Instalacao;
+use crate::legenda::{ErroLegenda, Faixa, ler_legenda};
+use crate::tela_html::{Elemento, HtmlServido, arvore};
+use serde::Serialize;
+use std::collections::HashSet;
+
+#[cfg(test)]
+mod acervo;
+mod consulta;
+#[cfg(test)]
+mod tests;
+mod web;
+pub(crate) use consulta::{GrupoContato, obter};
+pub(crate) use web::listar;
+
+const ACAO: AcaoDoSei = AcaoDoSei::GrupoContatoListar;
+const TITULO: &str = "Grupos de Contatos";
+const FORM: &str = "frmGrupoContatoLista";
+const TABELA: &str = "Tabela de Grupos de Contatos.";
+
+#[derive(Serialize)]
+struct Grupo {
+    id: String,
+    nome: String,
+    #[serde(skip)]
+    consulta: String,
+}
+
+#[derive(Serialize)]
+struct Lista {
+    total_declarado: usize,
+    total_observado: usize,
+    faixa_observada: Faixa,
+    grupos: Vec<Grupo>,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("{self:?}")]
+enum ErroLista {
+    TelaNaoReconhecida,
+    Unidade(#[source] crate::erro_web::ErroCaixa),
+    UnidadeDivergente,
+    VazioNaoComprovado,
+    TabelaNaoReconhecida,
+    CabecalhoNaoReconhecido,
+    Legenda(#[from] ErroLegenda),
+    PaginacaoNaoSuportada,
+    ContagemDivergente,
+    LinhaNaoReconhecida,
+    IdRepetido,
+}
+
+fn unico<'a>(mut itens: impl Iterator<Item = Elemento<'a>>) -> Option<Elemento<'a>> {
+    let primeiro = itens.next()?;
+    itens.next().is_none().then_some(primeiro)
+}
+
+fn ler(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    unidade: &str,
+    contexto: &web::Contexto<'_>,
+) -> Result<Lista, ErroLista> {
+    let dom = arvore(html);
+    let titulo = unico(dom.com_id("divInfraBarraLocalizacao"));
+    let form = unico(dom.com_id(FORM)).filter(|e| e.nome() == "form");
+    let form = form
+        .filter(|_| titulo.is_some_and(|e| e.texto().trim() == TITULO))
+        .filter(|form| {
+            form.atributo("action")
+                .is_some_and(|href| contexto.conferir_link(instalacao, href).is_some())
+        })
+        .ok_or(ErroLista::TelaNaoReconhecida)?;
+    if crate::controle_contexto::unidade_html(&dom)
+        .map_err(ErroLista::Unidade)?
+        .as_deref()
+        != Some(unidade)
+    {
+        return Err(ErroLista::UnidadeDivergente);
+    }
+    if [
+        "hdnInfraPaginaAtual",
+        "divInfraAreaPaginacaoSuperior",
+        "divInfraAreaPaginacaoInferior",
+    ]
+    .into_iter()
+    .any(|id| form.com_id(id).next().is_some())
+    {
+        return Err(ErroLista::PaginacaoNaoSuportada);
+    }
+    let area = unico(form.com_id("divInfraAreaTabela"))
+        .filter(|e| e.nome() == "div")
+        .ok_or(ErroLista::TelaNaoReconhecida)?;
+    if area.filhos().next().is_none() && area.texto().trim().is_empty() {
+        return Err(ErroLista::VazioNaoComprovado);
+    }
+    let tabela = unico(area.elementos("table"))
+        .filter(|e| e.atributo("summary") == Some(TABELA))
+        .ok_or(ErroLista::TabelaNaoReconhecida)?;
+    let contador = unico(form.com_id("hdnInfraNroItens"))
+        .filter(|e| e.nome() == "input" && e.atributo("type") == Some("hidden"))
+        .and_then(|e| e.atributo("value"))
+        .and_then(|v| v.parse::<usize>().ok())
+        .ok_or(ErroLista::ContagemDivergente)?;
+    ler_tabela(instalacao, tabela, contador)
+}
+
+fn ler_tabela(
+    instalacao: &Instalacao,
+    tabela: Elemento<'_>,
+    contador: usize,
+) -> Result<Lista, ErroLista> {
+    let legenda = unico(tabela.elementos("caption")).ok_or(ErroLista::TabelaNaoReconhecida)?;
+    let legenda = ler_legenda(&legenda.texto())?;
+    if legenda.faixa.is_some() {
+        return Err(ErroLista::PaginacaoNaoSuportada);
+    }
+    let mut linhas = tabela.elementos("tr");
+    let cabecalho = linhas.next().ok_or(ErroLista::CabecalhoNaoReconhecido)?;
+    let colunas: Vec<_> = cabecalho
+        .filhos()
+        .map(|no| (no.nome(), no.texto()))
+        .collect();
+    if !colunas.iter().map(|(tag, texto)| (*tag, texto.trim())).eq([
+        ("th", ""),
+        ("th", "Nome"),
+        ("th", "Ações"),
+    ]) {
+        return Err(ErroLista::CabecalhoNaoReconhecido);
+    }
+    let grupos: Vec<_> = linhas
+        .map(|linha| ler_grupo(instalacao, linha))
+        .collect::<Result<_, _>>()?;
+    let total = grupos.len();
+    if total == 0 || total != contador || total != legenda.total {
+        return Err(ErroLista::ContagemDivergente);
+    }
+    let mut ids = HashSet::with_capacity(total);
+    if !grupos.iter().all(|g| ids.insert(g.id.as_str())) {
+        return Err(ErroLista::IdRepetido);
+    }
+    Ok(Lista {
+        total_declarado: total,
+        total_observado: total,
+        faixa_observada: Faixa {
+            inicio: 1,
+            fim: total,
+        },
+        grupos,
+    })
+}
+
+fn ler_grupo(instalacao: &Instalacao, linha: Elemento<'_>) -> Result<Grupo, ErroLista> {
+    let celulas: Vec<_> = linha.filhos().collect();
+    let [selecao, nome, acoes] = celulas.as_slice() else {
+        return Err(ErroLista::LinhaNaoReconhecida);
+    };
+    if !celulas.iter().all(|no| no.nome() == "td") {
+        return Err(ErroLista::LinhaNaoReconhecida);
+    }
+    let id = unico(selecao.elementos("input"))
+        .filter(|e| e.atributo("type") == Some("checkbox"))
+        .and_then(|e| e.atributo("value"))
+        .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+        .ok_or(ErroLista::LinhaNaoReconhecida)?;
+    let mut detalhes = acoes
+        .elementos("a")
+        .filter_map(|e| e.atributo("href"))
+        .filter(|href| menciona_acao(href, AcaoDoSei::GrupoContatoConsultar));
+    let detalhe = detalhes.next().ok_or(ErroLista::LinhaNaoReconhecida)?;
+    if detalhes.next().is_some() {
+        return Err(ErroLista::LinhaNaoReconhecida);
+    }
+    let consulta = conferir_endereco_relativo_por(
+        instalacao,
+        detalhe,
+        AcaoDoSei::GrupoContatoConsultar,
+        "id_grupo_contato",
+        id,
+    )
+    .map_err(|_| ErroLista::LinhaNaoReconhecida)?;
+    let nome = nome.texto().trim().to_owned();
+    if nome.is_empty() {
+        return Err(ErroLista::LinhaNaoReconhecida);
+    }
+    Ok(Grupo {
+        id: id.to_owned(),
+        nome,
+        consulta,
+    })
+}

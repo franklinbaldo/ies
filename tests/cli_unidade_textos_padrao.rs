@@ -1,0 +1,189 @@
+//! CLI real e respostas sintéticas em HTTPS no loopback.
+#![cfg(unix)]
+
+#[path = "aies_pdf_externo_cli/bancada.rs"]
+mod bancada;
+#[path = "aies_documento_criar_cli/fixture_tls.rs"]
+mod fixture_tls;
+use fixture_tls::{Pasta, identidade};
+use native_tls::TlsAcceptor;
+use serde_json::{Value, json};
+use std::io::Write;
+use std::net::{TcpListener, TcpStream};
+use std::process::{Command, Output};
+use std::time::{Duration, Instant};
+
+const HOST: &str = "sei.test";
+const ORIGEM: &str = "https://sei.test/sei";
+const ACAO: &str = "texto_padrao_interno_listar";
+const CONSULTAR: &str = "texto_padrao_interno_consultar";
+const CONTEXTO: &str = "infra_sistema=100000100&infra_unidade_atual=110000001";
+const HASH: &str = "4444444444444444444444444444444444444444444444444444444444444444";
+
+fn aceitar(proxy: &TcpListener) -> TcpStream {
+    let limite = Instant::now() + Duration::from_secs(10);
+    loop {
+        match proxy.accept() {
+            Ok((tcp, _)) => return tcp,
+            Err(erro) if erro.kind() == std::io::ErrorKind::WouldBlock => {
+                assert!(
+                    Instant::now() < limite,
+                    "a CLI não abriu a conexão esperada"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(erro) => panic!("{erro}"),
+        }
+    }
+}
+
+fn executar(lista: String) -> Output {
+    executar_cli(&["unidade", "listar-textos-padrao", "--json"], lista, None)
+}
+
+fn executar_cli(args: &[&str], lista: String, detalhe: Option<String>) -> Output {
+    let pasta = Pasta::nova();
+    let (certificado, identidade) = identidade(&pasta.0, HOST);
+    let url = pasta.privado(
+        "controle",
+        &format!(
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{CONTEXTO}&infra_hash={HASH}"
+        ),
+    );
+    let origem = pasta.privado("origem", ORIGEM);
+    let cookie = pasta.privado("cookie", "PHPSESSID=sintetico");
+    let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endereco = proxy.local_addr().unwrap();
+    proxy.set_nonblocking(true).unwrap();
+    let tunel = std::thread::spawn(move || {
+        let tls = TlsAcceptor::new(identidade).unwrap();
+        let controle = format!(
+            "<html><a id='lnkInfraUnidade'>TESTE</a><a href='controlador.php?acao={ACAO}&amp;{CONTEXTO}&amp;infra_hash={HASH}'>Textos Padrão</a>\
+             <table id='tblProcessosRecebidos'><caption>0 registros:</caption></table>\
+             <table id='tblProcessosGerados'><caption>0 registros:</caption></table></html>"
+        );
+        let paginas = [("procedimento_controlar", controle), (ACAO, lista)];
+        for (acao, html) in paginas
+            .into_iter()
+            .chain(detalhe.map(|html| (CONSULTAR, html)))
+        {
+            let mut tcp = aceitar(&proxy);
+            tcp.set_nonblocking(false).unwrap();
+            tcp.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            let (_, metodo, _) = bancada::pedido(&mut tcp);
+            assert_eq!(metodo, "CONNECT");
+            tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .unwrap();
+            let mut canal = tls.accept(tcp).unwrap();
+            let (_, metodo, recebida) = bancada::pedido(&mut canal);
+            assert_eq!((metodo.as_str(), recebida.as_str()), ("GET", acao));
+            write!(canal, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}", html.len()).unwrap();
+            canal.flush().unwrap();
+        }
+    });
+    let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
+        .current_dir(&pasta.0)
+        .args(args)
+        .args(["--unidade", "TESTE"])
+        .env("IES_URL_CONTROLE_FILE", url)
+        .env("IES_COOKIE_FILE", cookie)
+        .env("IES_ORIGEM_FILE", origem)
+        .env("SSL_CERT_FILE", certificado)
+        .env("https_proxy", format!("http://{endereco}"))
+        .env("HOME", &pasta.0)
+        .env_remove("HTTPS_PROXY")
+        .env_remove("ALL_PROXY")
+        .env_remove("all_proxy")
+        .env_remove("NO_PROXY")
+        .env_remove("no_proxy")
+        .env_remove("IES_CONFIG_FILE")
+        .output()
+        .unwrap();
+    tunel.join().unwrap();
+    saida
+}
+
+fn lista(id_selecao: &str) -> String {
+    format!("<html><a id='lnkInfraUnidade'>TESTE</a>
+        <form id='frmTextoPadraoInternoLista' action='controlador.php?acao={ACAO}&amp;{CONTEXTO}&amp;infra_hash={HASH}'>
+        <input type='hidden' id='hdnInfraNroItens' value='1'>
+        <table><caption>Lista de Textos Padrão da Unidade (1 registro):</caption>
+        <tr><th></th><th>ID</th><th>Nome</th><th>Descrição</th><th>Ações</th></tr>
+        <tr><td><input type='checkbox' value='{id_selecao}'></td><td>007</td>
+        <td>Texto de ensaio</td><td></td><td><a href='controlador.php?acao={CONSULTAR}&amp;acao_origem={ACAO}&amp;acao_retorno={ACAO}&amp;id_texto_padrao_interno=007&amp;{CONTEXTO}&amp;infra_hash={HASH}'>Consultar</a><a href='controlador.php?acao=texto_padrao_interno_alterar'>Editar</a></td></tr>
+        </table></form></html>")
+}
+
+#[test]
+fn cli_lista_textos_padrao_com_id_textual_e_sem_abrir_editor() {
+    let saida = executar(lista("007"));
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let resposta: Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(
+        resposta,
+        json!({
+            "unidade": "TESTE",
+            "total_declarado": 1,
+            "itens": [{"id":"007", "nome":"Texto de ensaio", "descricao":""}]
+        })
+    );
+}
+
+#[test]
+fn cli_lista_textos_padrao_recusa_id_divergente() {
+    let saida = executar(lista("7"));
+    assert_eq!(saida.status.code(), Some(1));
+    assert!(saida.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&saida.stderr).contains("Identidade de texto padrão"));
+}
+
+fn detalhe(id: &str) -> String {
+    format!("<html><a id='lnkInfraUnidade'>TESTE</a>
+        <form id='frmTextoPadraoInternoCadastro' action='controlador.php?acao={CONSULTAR}&amp;{CONTEXTO}&amp;infra_hash={HASH}'>
+        <input type='hidden' name='hdnIdTextoPadraoInterno' value='{id}'>
+        <input type='text' name='txtNome' value='Texto de ensaio'>
+        <input type='text' name='txtDescricao' value=''>
+        <textarea name='txaConteudo'><p> &amp; Árvore </p>\r\n<p>@unidade@</p> </textarea>
+        </form></html>")
+}
+
+#[test]
+fn cli_obter_texto_padrao_preserva_html_literal_e_id() {
+    for json in [false, true] {
+        let mut args = vec!["texto-padrao", "obter", "007"];
+        if json {
+            args.push("--json");
+        }
+        let saida = executar_cli(&args, lista("007"), Some(detalhe("007")));
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let esperado = "<p> & Árvore </p>\n<p>@unidade@</p> ";
+        if json {
+            let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(valor["id"], "007");
+            assert_eq!(valor["nome"], "Texto de ensaio");
+            assert_eq!(valor["conteudo_html"], esperado);
+        } else {
+            assert_eq!(saida.stdout, esperado.as_bytes());
+        }
+    }
+}
+
+#[test]
+fn cli_obter_texto_padrao_recusa_detalhe_de_outro_id() {
+    let saida = executar_cli(
+        &["texto-padrao", "obter", "007", "--json"],
+        lista("007"),
+        Some(detalhe("7")),
+    );
+    assert_eq!(saida.status.code(), Some(1));
+    assert!(saida.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&saida.stderr).contains("detalhe de texto padrão divergente"));
+}

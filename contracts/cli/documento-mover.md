@@ -1,0 +1,32 @@
+---
+type: CommandContract
+title: Movimentar documento entre processos com releitura bilateral
+operation: documento.mover
+command: ies documento mover DOC --para NUP --motivo TEXTO [--confirmar]
+effect: write-document-movement
+implementation: partial
+---
+# documento mover
+
+`ies documento mover DOC --para NUP --motivo TEXTO [--confirmar]`
+
+A prévia abre o documento e a oferta assinada na sua barra, lê o formulário
+`frmDocumentoMover` e consulta o destino por `protocolo_RI1023`. Não envia
+POST mutador. Exige número e ID do destino distintos da origem, identidade
+do documento e motivo não vazio. `--confirmar` é limitado a origens de
+treinamento/bancada. Envia uma única vez e confere de novo as árvores de
+ambos os processos. Na origem, o documento deve sair da lista normal e
+o nó movido deve indicar o destino; no destino, deve aparecer o mesmo ID
+e número SEI. Listas incompletas não comprovam efeito. Resposta perdida
+não autoriza repetir a escrita.
+
+JSON: numero, id_documento, processo_origem, id_origem, processo_destino,
+id_destino, motivo, confirmado, alterado, requisicoes,
+resposta_post_reconhecida (null na prévia). Nenhuma URL assinada.
+
+Evidência: [GO](../../cassettes/go/documento-mover-cancelar-go--a152c0306b45.md),
+passos 37–42; [replay observacional #1068](https://github.com/franklinbaldo/ies/pull/1068).
+O corpo do POST original não foi capturado; os controles seguem o oráculo
+Todos `src/todos/movimentacao.py` e a tela observada. Não se presume
+disponibilidade da operação em todo perfil/instalação. Replay da CLI e
+ensaio de treinamento NOT_RUN nesta proposta; anti-IES e E2E na mesma PR.

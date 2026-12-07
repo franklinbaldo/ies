@@ -329,7 +329,8 @@ fn aies_02_cli_real_unidade_na_detalhada_pagina_posterior() {
 mod colunas;
 
 fn executar_listagem_web<const N: usize>(
-    subcomando: &str,
+    argumentos: &[&str],
+    contexto: &str,
     preparar: impl FnOnce(&str) -> [(&'static str, String); N],
 ) -> Output {
     let pasta = Pasta::com_modo(0o700);
@@ -338,7 +339,9 @@ fn executar_listagem_web<const N: usize>(
     let hash = "a".repeat(64);
     let url = pasta.privado(
         "url",
-        &format!("{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_hash={hash}"),
+        &format!(
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar{contexto}&infra_hash={hash}"
+        ),
     );
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -361,7 +364,8 @@ fn executar_listagem_web<const N: usize>(
         }
     });
     let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
-        .args(["--json", "unidade", subcomando])
+        .arg("--json")
+        .args(argumentos)
         .env("IES_URL_CONTROLE_FILE", url)
         .env("IES_COOKIE_FILE", cookie)
         .env("IES_ORIGEM_FILE", origem)
@@ -397,7 +401,7 @@ fn controle_com_link(acao: &str, hash: &str) -> String {
 
 #[test]
 fn cli_real_le_grupos_de_blocos_da_unidade_em_tres_gets() {
-    let saida = executar_listagem_web("listar-grupos-bloco", |hash| {
+    let saida = executar_listagem_web(&["unidade", "listar-grupos-bloco"], "", |hash| {
         let botao = format!(
             "<button id='btnGrupoBlocoListar' onclick=\"location.href='controlador.php?acao=grupo_bloco_listar&infra_hash={hash}'\">Listar Grupos</button>"
         );
@@ -419,7 +423,7 @@ fn cli_real_le_grupos_de_blocos_da_unidade_em_tres_gets() {
 
 #[test]
 fn cli_real_le_prazos_da_unidade_em_dois_gets() {
-    let saida = executar_listagem_web("listar-prazos", |hash| {
+    let saida = executar_listagem_web(&["unidade", "listar-prazos"], "", |hash| {
         [
         ("procedimento_controlar", controle_com_link("controle_prazo_listar", hash)),
         ("controle_prazo_listar",
@@ -441,3 +445,9 @@ fn cli_real_le_prazos_da_unidade_em_dois_gets() {
         })
     );
 }
+
+#[path = "aies_unidade_cli/grupos_email.rs"]
+mod grupos_email;
+
+#[path = "aies_unidade_cli/grupos_contatos.rs"]
+mod grupos_contatos;

@@ -276,6 +276,13 @@ unidade geradora, assinante, contato com papéis, até três geradores,
 tramitações, tipo de data e faixa de valor quando servida.
 [Opções compartilhadas](processo-buscar.md#opções-compartilhadas-da-pesquisa-web)
 
+Na pesquisa documental com `--contato`, após conferir o eco da resposta
+HTML, o JSON inclui `contato: {id, rotulo, papeis}`: ID lexical e papéis
+em ordem interessado, remetente, destinatario, sem duplicatas. A saída
+humana também identifica o contato e seus papéis. A chave é omitida em
+302 sem eco e em pesquisas sem contato. A paginação mantém a conferência
+do eco; não há requisições adicionais para publicar esses metadados.
+
 ### Recusas próprias dos filtros
 
 - `CriterioNaoOferecidoPelaTela`: controle inexistente ou assunto sem ID resolvido.

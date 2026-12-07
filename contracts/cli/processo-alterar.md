@@ -3,7 +3,7 @@ type: CommandContract
 title: Alteração experimental de campo cadastral do processo
 description: Prévia cadastral e confirmação de assuntos no perfil público do PEN3 e na bancada
 operation: processo.alterar
-command: "ies processo alterar NUP (--especificacao TEXTO [--observacao TEXTO] | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO | --retirar-assunto ID | --nivel publico|restrito [--hipotese-legal ID#NOME] | --tipo TIPO) [--confirmar]"
+command: "ies processo alterar NUP (--especificacao TEXTO [--observacao TEXTO] | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO | --retirar-assunto ID | --nivel publico|restrito [--hipotese-legal ID#NOME] | --tipo TIPO [--especificacao TEXTO]) [--confirmar]"
 effect: write-process-state
 implementation: partial
 ---
@@ -19,7 +19,7 @@ recusados nesta fatia.
 Exige uma das flags `--especificacao`, `--observacao`,
 `--retirar-interessado`, `--incluir-interessado`, `--incluir-assunto`,
 `--retirar-assunto`, `--nivel` ou `--tipo`, exceto que os dois textos
-podem ser combinados. Outras combinações ou nenhuma flag são erro de uso
+ou tipo e especificação podem ser combinados. Outras combinações ou nenhuma flag são erro de uso
 antes da rede. `--observacao ""` limpa o campo.
 A comparação usa o campo lido e o texto solicitado; na observação, CRLF e
 CR são normalizados para LF, sem trim. A prévia
@@ -109,6 +109,16 @@ inventaria 23 interações; a recarga e o salvar são descritos pelo Todos,
 e o replay focal da #1032 confrontou as respostas gravadas de recarga,
 redirecionamento e releitura. Os corpos originais estão ausentes; a derivação
 local não demonstra igualdade de wire. O catálogo da bancada é sintético.
+
+`--tipo TIPO --especificacao TEXTO` combina os dois alvos. A prévia lê ambos
+sem POST. Quando o tipo muda, a recarga preserva a especificação anterior;
+somente o salvar derivado da tela recarregada envia a nova especificação.
+A bancada persiste tipo e especificação na mesma instrução SQLite, seguida
+de releitura integral. Se só a especificação muda, não recarrega o tipo;
+se nada muda, nenhum POST. O JSON acrescenta `especificacao_anterior` e
+`especificacao_pedida` às chaves de tipo. Hipótese sintética baseada no
+[teste do Todos](https://github.com/franklinbaldo/todos/blob/caabe699bcf13b61b12dc5863638c8d90c0155c1/tests/test_processo_alterar_tipo_010.py#L134-L144);
+sem replay original combinado nem autorização externa nova.
 
 ## Nível de acesso
 

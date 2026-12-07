@@ -4,6 +4,11 @@
 use crate::nivel_de_detalhe::AlvoDasColunas;
 use crate::{Cli, ListaDaUnidade, UnidadeAcao};
 
+#[path = "unidade_grupos_email.rs"]
+mod grupos_email;
+
+pub(crate) use grupos_email::{GrupoEmail, obter as obter_grupo_email};
+
 #[path = "unidade_prazos_cli.rs"]
 mod prazos;
 
@@ -68,6 +73,7 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
             crate::unidade_pesquisar_cli::pesquisar(cli.json, unidade, termo)
         }
         UnidadeAcao::ListarPrazos => prazos::executar(unidade, cli.json),
+        UnidadeAcao::ListarGruposEmail => grupos_email::executar(unidade, cli.json),
         UnidadeAcao::ListarGruposBloco => crate::grupos_bloco_cli::executar(unidade, cli.json),
         UnidadeAcao::Atual => crate::unidade_atual_cli::mostrar_unidade_atual(unidade, cli.json),
         UnidadeAcao::ListarLixeira => crate::unidade_lixeira::executar(cli),
@@ -88,6 +94,9 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
             crate::unidade_retornos_cli::listar(unidade, cli.json, *mes)
         }
         UnidadeAcao::Sobrestados => crate::unidade_sobrestados::listar(unidade, cli.json),
+        UnidadeAcao::ListarGruposContatos => {
+            crate::unidade_grupos_contatos::listar(unidade, cli.json)
+        }
         UnidadeAcao::ListarProcessos { saida, pagina } => {
             crate::unidade_lista_cli::listar_processos_da_unidade(
                 unidade,
@@ -95,6 +104,9 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
                 saida.as_deref(),
                 pagina.map(usize::try_from).transpose()?,
             )
+        }
+        UnidadeAcao::ListarTextosPadrao => {
+            crate::unidade_textos_padrao::executar(unidade, cli.json)
         }
         UnidadeAcao::Colunas { definir, confirmar } => colunas(cli, definir.as_ref(), *confirmar),
         UnidadeAcao::Trocar { sigla, confirmar } => {

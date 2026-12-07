@@ -215,6 +215,25 @@ pub(super) fn conferir_estado_apos_cli(
     db: &Connection,
     instalacao: &Instalacao,
 ) {
+    if let EstadoExtra::Movimento(confirmado) = modo {
+        let ler_dono = |id| {
+            db.query_row(
+                "SELECT id_procedimento FROM documento_simulado WHERE origem=?1 AND cenario=?2 AND id_documento=?3",
+                rusqlite::params![instalacao.url_base(), CENARIO, id],
+                |r| r.get::<_, String>(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(ler_dono("43"), "8");
+        let vinculos = iesei::documento_movimento::saidas(db, instalacao, CENARIO, "7").unwrap();
+        assert_eq!(ler_dono("42"), if confirmado { "8" } else { "7" });
+        assert_eq!(vinculos.len(), usize::from(confirmado));
+        if let [vinculo] = vinculos.as_slice() {
+            assert_eq!(vinculo.documento, "42");
+            assert_eq!(vinculo.numero, DOC_A);
+            assert_eq!(vinculo.nup_destino, NUP_B);
+        }
+    }
     if matches!(modo, EstadoExtra::RevogadoAoVisualizar) {
         assert!(transicao, "CLI não tentou seguir a URL antes oferecida");
         assert!(matches!(

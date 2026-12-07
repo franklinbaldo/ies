@@ -3,6 +3,11 @@ use clap::Subcommand;
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum DocumentoAcao {
+    /// Lista os comentários publicados para o documento.
+    Comentarios {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+    },
     /// Lista liberações de assinatura externa do documento.
     AssinaturasExternas {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
@@ -127,6 +132,17 @@ pub(crate) enum DocumentoAcao {
         /// Data final no formato DD/MM/AAAA
         #[arg(long, value_name = "DD/MM/AAAA", value_parser = crate::pesquisa_web::filtros::data_da_cli)]
         ate: Option<crate::unidade_retornos::DataCivil>,
+    },
+    /// Move documento para outro processo; prévia e confirmação com releitura bilateral
+    Mover {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+        #[arg(long, value_parser = crate::processo::NumeroProcesso::novo)]
+        para: crate::processo::NumeroProcesso,
+        #[arg(long)]
+        motivo: String,
+        #[arg(long)]
+        confirmar: bool,
     },
     /// Cancela um documento com motivo, prévia e confirmação irreversível
     Cancelar {

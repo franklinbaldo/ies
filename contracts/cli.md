@@ -117,6 +117,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies unidade colunas` (Nível de detalhe, só leitura) e
   `ies unidade colunas --definir todas|LISTA [--confirmar]` (escrita da
   preferência de colunas, com prévia, confirmação e verificação)
+- [`ies unidade listar-grupos-email`](cli/unidade-listar-grupos-email.md)
 - [`ies unidade listar-prazos`](cli/unidade-listar-prazos.md)
   (lê a página publicada de controles de prazo)
 - [`ies unidade listar-grupos-bloco`](cli/unidade-listar-grupos-bloco.md)
@@ -140,6 +141,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies processo ciente NUP [--confirmar]` (ciência Web: um GET mutador,
   releitura da árvore e da lista; [contrato](cli/processo-ciente.md); #271)
 - `ies documento ciente NUMERO [--confirmar]` (GET único da ciência e verificação pela Lista de Ciências do documento; [contrato](cli/documento-ciente.md); #271)
+- `ies documento mover DOC --para NUP --motivo TEXTO [--confirmar]` (prévia e movimentação com releitura bilateral; [contrato](cli/documento-mover.md))
 - `ies documento cancelar NUMERO --motivo TEXTO [--confirmar]` (prévia e cancelamento Web irreversível, um POST com verificação pela árvore; [contrato](cli/documento-cancelar.md))
 - `ies documento assinar NUMERO [--cargo TEXTO] [--confirmar]` (assinatura
   com a senha do login, prévia e verificação pela caneta da árvore;
@@ -201,15 +203,21 @@ em stderr; opção obrigatória ausente é erro do clap (2).
   subcódigos próprios (`ErroAnexo::TipoNaoPermitido`,
   `ErroAnexo::AcimaDoLimite`, `ErroAnexo::RecusadoPeloSei` e afins).
 - [assunto.buscar](cli/assunto-buscar.md) e [contato.buscar](cli/contato-buscar.md) consultam as sugestões da tela de pesquisa.
+- [texto_padrao.obter](cli/texto-padrao-obter.md) lê o conteúdo publicado para um ID da unidade ativa.
+- [unidade.listar_textos_padrao](cli/unidade-listar-textos-padrao.md) lê a tabela de textos padrão oferecida no menu da unidade.
 - [documento.buscar](cli/documento-buscar.md): pesquisa Web em documentos pelo número SEI.
 - [documento.listar_publicacoes](cli/documento-listar-publicacoes.md) lê a lista publicada na barra do documento.
 - [documento.assinaturas_externas](cli/documento-assinaturas-externas.md) lê as liberações publicadas na barra do documento.
+- [documento.comentarios](cli/documento-comentarios.md) lê a lista publicada na barra do documento.
 - [documento.salvar](cli/documento-salvar.md): prévia local de cópia versionada, sem confirmação remota.
 - [unidade.listar_processos](cli/unidade-listar-processos.md): caixa de processos;
   [visão detalhada](cli/unidade-listar-processos-visao-detalhada.md),
   [listas Recebidos e Gerados](cli/unidade-recebidos-gerados.md) com forma única
   e [colunas do Nível de detalhe](cli/unidade-colunas.md).
 - [unidade.listar_sobrestados](cli/unidade-sobrestados.md) consulta os sobrestamentos da unidade ativa.
+- [grupo_contato.obter](cli/grupo-contato-obter.md) consulta um grupo e seus contatos pelo ID ou nome.
+- [grupo_email.obter](cli/grupo-email-obter.md) consulta um grupo e seus endereços pelo ID ou nome.
+- [unidade.listar_grupos_contatos](cli/unidade-listar-grupos-contatos.md) consulta os grupos de contatos publicados no menu da unidade.
 - [unidade.definir_colunas](cli/unidade-definir-colunas.md): escrita do Nível de
   detalhe; sem `--confirmar`, prévia sem POST de salvar; escrita não confirmada sai com 1.
 - [unidade.trocar](cli/unidade-trocar.md): troca da unidade da sessão; prévia

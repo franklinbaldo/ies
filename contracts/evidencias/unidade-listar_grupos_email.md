@@ -5,15 +5,20 @@ operation: unidade.listar_grupos_email
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 9
 unresolved_steps: 0
 ---
 
 # unidade.listar_grupos_email
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+A CLI do IES lê a página de grupos de e-mail da unidade ativa.
+O replay usa os dois GETs iniciais de PEN1 (um item), UFRJ (dois itens)
+e do ciclo de Goiás (lista vazia).
+
+[Contrato da CLI](../cli/unidade-listar-grupos-email.md)
+
+Os estados abaixo vêm da matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

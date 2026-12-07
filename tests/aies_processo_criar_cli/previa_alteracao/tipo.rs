@@ -436,3 +436,78 @@ fn confirmar_textos_juntos_restrito_preserva_listas_e_hipotese() {
     "Nova linha\r\nOutra".clone_into(&mut antes.observacoes);
     assert_eq!(antes, depois);
 }
+
+#[test]
+fn tipo_e_especificacao_em_um_salvar() {
+    for (nome, id, texto, confirmar) in [
+        (OUTRO, "013", "Nova descrição", false),
+        (OUTRO, "013", "Nova descrição", true),
+        (OUTRO, "013", ANTERIOR, true),
+        (TIPO, "12", "Nova descrição", true),
+        (TIPO, "12", ANTERIOR, true),
+    ] {
+        let mut args = vec![
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--tipo",
+            nome,
+            "--especificacao",
+            texto,
+        ];
+        if confirmar {
+            args.push("--confirmar");
+        }
+        let (saida, _, pedidos, mut antes, depois) =
+            executar_em_bancada(&args, false, false, banco_restrito_com_listas, observar);
+        assert_eq!(
+            saida.status.code(),
+            Some(0),
+            "stderr={} pedidos={pedidos:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(json["tipo_anterior"], format!("12#{TIPO}"));
+        assert_eq!(json["tipo_pedido"], format!("{id}#{nome}"));
+        assert_eq!(json["especificacao_anterior"], ANTERIOR);
+        assert_eq!(json["especificacao_pedida"], texto);
+        let necessaria = id != "12" || texto != ANTERIOR;
+        assert_eq!(json["alteracao_necessaria"], necessaria);
+        assert_eq!(json["confirmado"], confirmar);
+        assert_eq!(json["alterado"], confirmar && necessaria);
+        let posts: Vec<_> = pedidos
+            .iter()
+            .filter(|p| p.starts_with("POST "))
+            .map(String::as_str)
+            .collect();
+        if confirmar && necessaria {
+            if id == "12" {
+                assert_eq!(posts, ["POST procedimento_alterar 302"]);
+            } else {
+                assert_eq!(
+                    posts,
+                    [
+                        "POST procedimento_alterar 200",
+                        "POST procedimento_alterar 302"
+                    ]
+                );
+            }
+            let salvar = pedidos
+                .iter()
+                .position(|p| p == "POST procedimento_alterar 302")
+                .unwrap();
+            assert!(
+                pedidos[salvar + 1..]
+                    .iter()
+                    .any(|p| p == "GET procedimento_alterar 200")
+            );
+            antes.id_tipo = id.to_owned();
+            antes.tipo = nome.to_owned();
+            antes.especificacao = texto.to_owned();
+        } else {
+            assert!(posts.is_empty());
+        }
+        assert_eq!(antes, depois);
+    }
+}

@@ -154,6 +154,10 @@ pub(super) fn executar(com_segundo: bool, args: &[&str]) -> (Output, Vec<String>
     executar_com_estado(com_segundo, EstadoExtra::Nenhum, args)
 }
 
+pub(super) fn executar_movimento(confirmar: bool, args: &[&str]) -> (Output, Vec<String>) {
+    executar_com_estado(true, EstadoExtra::Movimento(confirmar), args)
+}
+
 pub(super) fn executar_sem_src(args: &[&str]) -> (Output, Vec<String>) {
     executar_com_estado(true, EstadoExtra::SemSrc, args)
 }
@@ -261,6 +265,15 @@ fn executar_com_estado(
     modo: EstadoExtra,
     args: &[&str],
 ) -> (Output, Vec<String>) {
+    executar_com_falha_de_releitura(com_segundo, modo, false, args)
+}
+
+fn executar_com_falha_de_releitura(
+    com_segundo: bool,
+    modo: EstadoExtra,
+    falhar_destino: bool,
+    args: &[&str],
+) -> (Output, Vec<String>) {
     let pasta = Pasta::nova();
     // O índice operacional é privado e só funciona sob HOME 0700.
     if matches!(modo, EstadoExtra::PastaPendente) {
@@ -299,6 +312,9 @@ fn executar_com_estado(
     let parar_proxy = Arc::clone(&parar);
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
+        let mut post_movimento = false;
+        let mut releu_origem = false;
+        let mut falhou_destino = false;
         while let Some(mut tcp) = aceitar_ate(&proxy, &parar_proxy) {
             assert!(cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
@@ -306,8 +322,18 @@ fn executar_com_estado(
             let mut canal = tls.accept(tcp).expect("TLS de teste");
             let mut destino = TcpStream::connect(endereco).unwrap();
             let cab = cabecalho(&mut canal);
-            pedidos_proxy.lock().unwrap().push(acao_do_pedido(&cab));
+            let acao = acao_do_pedido(&cab);
             let texto = std::str::from_utf8(&cab).unwrap();
+            let alvo = texto.split_whitespace().nth(1).unwrap();
+            let parametro = |valor: &str| {
+                alvo.split_once('?')
+                    .is_some_and(|(_, consulta)| consulta.split('&').any(|p| p == valor))
+            };
+            let releitura = post_movimento && acao == "GET procedimento_visualizar";
+            releu_origem |= releitura && parametro("id_procedimento=7");
+            let recusar = falhar_destino && releitura && parametro("id_procedimento=8");
+            post_movimento |= acao == "POST documento_mover";
+            pedidos_proxy.lock().unwrap().push(acao);
             let tamanho = texto
                 .lines()
                 .find_map(|l| {
@@ -325,8 +351,24 @@ fn executar_com_estado(
             destino.shutdown(Shutdown::Write).unwrap();
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
-            canal.write_all(&resposta).unwrap();
+            if recusar {
+                // O servidor já gravou; só o cliente perde a observação
+                // independente da árvore de destino.
+                falhou_destino = true;
+                canal
+                    .write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    .unwrap();
+            } else {
+                canal.write_all(&resposta).unwrap();
+            }
             canal.flush().unwrap();
+        }
+        if falhar_destino {
+            assert!(releu_origem, "faltou releitura da origem depois da escrita");
+            assert!(
+                falhou_destino,
+                "a falha da releitura do destino não foi exercitada"
+            );
         }
     });
     let comando = || {
@@ -365,4 +407,80 @@ pub(super) fn json(saida: &Output) -> Value {
             String::from_utf8_lossy(&saida.stderr)
         )
     })
+}
+
+#[test]
+fn movimento_gravado_com_releitura_do_destino_indisponivel_nao_repete_post() {
+    let (saida, trilha) = executar_com_falha_de_releitura(
+        true,
+        EstadoExtra::Movimento(true),
+        true,
+        &[
+            "--json",
+            "documento",
+            "--processo",
+            NUP_A,
+            "mover",
+            DOC_A,
+            "--para",
+            NUP_B,
+            "--motivo",
+            "Conferência do vínculo",
+            "--confirmar",
+        ],
+    );
+    assert_eq!(saida.status.code(), Some(1), "trilha={trilha:?}");
+    assert!(
+        saida.stdout.is_empty(),
+        "não publicar sucesso sem releitura"
+    );
+    let erro = String::from_utf8_lossy(&saida.stderr);
+    for esperado in [
+        "MovimentacaoIncerta",
+        "não repita a confirmação",
+        DOC_A,
+        NUP_A,
+        NUP_B,
+    ] {
+        assert!(erro.contains(esperado), "faltou {esperado}: {erro}");
+    }
+    assert_eq!(
+        trilha
+            .iter()
+            .filter(|p| p.as_str() == "POST documento_mover")
+            .count(),
+        1,
+        "a falha após a gravação não autoriza retry: {trilha:?}"
+    );
+    // O oráculo SQLite de Movimento(true) também exige o vínculo
+    // persistido e a preservação do documento vizinho.
+}
+
+#[test]
+fn movimento_para_a_propria_origem_recusa_antes_do_post() {
+    let (saida, trilha) = executar_movimento(
+        false,
+        &[
+            "--json",
+            "documento",
+            "--processo",
+            NUP_A,
+            "mover",
+            DOC_A,
+            "--para",
+            NUP_A,
+            "--motivo",
+            "Conferência do vínculo",
+            "--confirmar",
+        ],
+    );
+    assert_eq!(saida.status.code(), Some(1), "trilha={trilha:?}");
+    assert!(saida.stdout.is_empty());
+    let erro = String::from_utf8_lossy(&saida.stderr);
+    assert!(erro.contains("Destino é a própria origem"), "{erro}");
+    assert!(!erro.contains("MovimentacaoIncerta"), "{erro}");
+    assert!(
+        !trilha.iter().any(|p| p == "POST documento_mover"),
+        "{trilha:?}"
+    );
 }

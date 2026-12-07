@@ -48,12 +48,19 @@ HTML original da UFRJ. A CLI em treinamento segue `NOT_RUN`.
 
 ## Movimentação entre processos
 
-A gravação de Goiás mostra a oferta na árvore, a consulta ao
-destino, o redirecionamento e o mesmo documento na nova árvore.
-O replay confere o vínculo de saída na origem e o número SEI e
-ID do documento no destino. Falta o corpo original do POST.
-[Cassette de Goiás](../cassettes/go/documento-mover-cancelar-go--a152c0306b45.md) ·
-[Replay](https://github.com/franklinbaldo/ies/actions/runs/47823966862)
+`ies documento mover DOC --para NUP --motivo TEXTO --confirmar`
+faz um único POST e relê o documento nas árvores da origem e do
+destino. Na bancada, o teste da CLI confirmou o novo processo, o
+vínculo de saída e a recusa de mover para a própria origem. O teste
+SQLite também cobriu a reversão de uma falha na última escrita.
+
+O replay de Goiás verificou o formulário, a consulta do destino e
+a derivação do envio. O corpo original do POST está ausente, e o
+ensaio da confirmação pela CLI em treinamento segue `NOT_RUN`.
+[Contrato](../contracts/cli/documento-mover.md) ·
+[PR #1073](https://github.com/franklinbaldo/ies/pull/1073) ·
+[Replay de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47837799303) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47837813370)
 
 ## Cache local padrão (#236)
 
@@ -75,3 +82,15 @@ da tela sem total publicado. O ensaio da CLI em treinamento segue
 [Contrato](../contracts/cli/documento-assinaturas-externas.md) ·
 [PR #1084](https://github.com/franklinbaldo/ies/pull/1084) ·
 [Replay da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47829228261)
+
+## Comentários de um documento
+
+`ies documento comentarios DOC` segue a oferta do nó documental
+na árvore e valida a relação no formulário. O replay da UFRJ lê um
+comentário da coleção ativa e também uma lista vazia. Na lista vazia,
+a CLI segue o redirecionamento ao cadastro e confere a identidade
+do processo e da relação sem enviar o formulário. O ensaio da CLI
+em treinamento segue `NOT_RUN`.
+[PR #1088](https://github.com/franklinbaldo/ies/pull/1088) ·
+[PR #1094](https://github.com/franklinbaldo/ies/pull/1094) ·
+[Replay da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47834556887)

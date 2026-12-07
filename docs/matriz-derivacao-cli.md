@@ -46,10 +46,7 @@ executado. Use `NOT_RUN` para ensaios pendentes.
 
 ## Cobertura das operações mapeadas
 
-A `main` tem **71 de 125 operações com um fluxo executável** (56,8%).
-Após a linha de base, entraram as publicações de documento, a busca
-de assunto e de contato, os grupos de blocos, a lixeira, os processos
-sobrestados, os controles de prazo e o histórico de assinaturas externas.
+A `main` tem **79 de 125 operações com um fluxo executável** (63,2%).
 [Publicações de documento](matriz-derivacao-cli-documento.md#publicações-de-um-documento) ·
 [Busca de assunto](../contracts/cli/assunto-buscar.md) ·
 [Busca de contato](../contracts/cli/contato-buscar.md) ·
@@ -57,7 +54,15 @@ sobrestados, os controles de prazo e o histórico de assinaturas externas.
 [Lixeira](matriz-derivacao-cli-unidade.md#lixeira-da-unidade) ·
 [Sobrestados](matriz-derivacao-cli-unidade.md#processos-sobrestados-da-unidade) ·
 [Prazos](matriz-derivacao-cli-unidade.md#controles-de-prazo-da-unidade) ·
-[Assinaturas externas](matriz-derivacao-cli-documento.md#histórico-de-assinaturas-externas)
+[Assinaturas externas](matriz-derivacao-cli-documento.md#histórico-de-assinaturas-externas) ·
+[Textos padrão](matriz-derivacao-cli-unidade.md#textos-padrão-da-unidade) ·
+[Comentários de documento](matriz-derivacao-cli-documento.md#comentários-de-um-documento) ·
+[Grupos de contatos](matriz-derivacao-cli-unidade.md#grupos-de-contatos-da-unidade) ·
+[Grupos de e-mail](matriz-derivacao-cli-unidade.md#grupos-de-e-mail-da-unidade) ·
+[Detalhe do grupo de e-mail](matriz-derivacao-cli-unidade.md#consultar-grupo-de-e-mail) ·
+[Movimentação de documentos](matriz-derivacao-cli-documento.md#movimentação-entre-processos) ·
+[Consulta de texto padrão](matriz-derivacao-cli-unidade.md#consultar-texto-padrão-da-unidade) ·
+[Consulta de grupo de contatos](matriz-derivacao-cli-unidade.md#consultar-grupo-de-contatos)
 
 Na linha de base `84611e17` de 7 de dezembro de 2026, o IES tinha
 **63 de 125 operações com um fluxo executável** (50,4%). Em pelo
@@ -82,17 +87,17 @@ operação ampliam a cobertura dela uma única vez na contagem.
 | `bloco` | 9 / 11 | `anotar`, `retirar` |
 | `cadastro` | 0 / 1 | `listar` |
 | `contato` | 1 / 1 | — |
-| `documento` | 12 / 24 | `agendar_publicacao`, `alterar`, `cancelar_assinatura_externa`, `cancelar_publicacao`, `comentar`, `comentarios`, `criar_relacionada`, `enviar_email`, `excluir`, `incluir`, `liberar_assinatura_externa`, `mover` |
+| `documento` | 14 / 24 | `agendar_publicacao`, `alterar`, `cancelar_assinatura_externa`, `cancelar_publicacao`, `comentar`, `criar_relacionada`, `enviar_email`, `excluir`, `incluir`, `liberar_assinatura_externa` |
 | `grupo_acompanhamento` | 0 / 3 | `alterar`, `criar`, `excluir` |
 | `grupo_bloco` | 0 / 3 | `alterar`, `criar`, `excluir` |
-| `grupo_contato` | 0 / 4 | `alterar`, `criar`, `excluir`, `obter` |
-| `grupo_email` | 0 / 4 | `alterar`, `criar`, `excluir`, `obter` |
+| `grupo_contato` | 1 / 4 | `alterar`, `criar`, `excluir` |
+| `grupo_email` | 1 / 4 | `alterar`, `criar`, `excluir` |
 | `grupo_envio` | 4 / 4 | — |
 | `marcador` | 8 / 8 | — |
 | `processo` | 20 / 29 | `acessos_externos`, `cancelar_acesso_externo`, `duplicar`, `enviar_email`, `excluir`, `juntar`, `liberar_acesso_externo`, `ponto_de_controle`, `pontos_de_controle` |
 | `sessao` | 1 / 1 | — |
-| `texto_padrao` | 0 / 4 | `alterar`, `criar`, `excluir`, `obter` |
-| `unidade` | 15 / 24 | `desempenho`, `estatisticas`, `listar_acompanhamentos`, `listar_destinos`, `listar_grupos_acompanhamento`, `listar_grupos_contatos`, `listar_grupos_email`, `listar_textos_padrao`, `painel` |
+| `texto_padrao` | 1 / 4 | `alterar`, `criar`, `excluir` |
+| `unidade` | 18 / 24 | `desempenho`, `estatisticas`, `listar_acompanhamentos`, `listar_destinos`, `listar_grupos_acompanhamento`, `painel` |
 | `usuario` | 0 / 3 | `listar_acessos`, `listar_pesquisas_salvas`, `listar_unidades` |
 
 ## Busca de assunto e contato
@@ -124,7 +129,7 @@ das fatias na época de cada entrega.
 | `ies unidade pesquisar TERMO` | **INTEGRADO** (#244, #974, #981) | A CLI pesquisa sem acento e prioriza a sigla exata. Se falta snapshot, consulta a lupa. Use o resultado para localizar siglas. O envio consulta os destinos publicados no próprio formulário de tramitação. | Pesquisa após atualização com zero HTTP no anti-IES (UnB e GO) e em treinamento (UnB e GO). O teste de GO encontrou a unidade da segunda página. | [contrato](../contracts/cli/unidade-pesquisar.md) · [E2E UnB](https://github.com/franklinbaldo/ies/pull/974) · [E2E GO](https://github.com/franklinbaldo/ies/pull/981) · [treinamento](validacao-live/2026-11-05-unidades-falhas-contadas.md) |
 | `ies marcador desativar\|reativar --id ID [--confirmar]` | **INTEGRADO**, bancada sintética (#969) | Prévia, um POST de transição e releitura independente da lista na bancada. | A PR passou no CI Rust com o teste da bancada. Equivalência com a ação do SEI e ensaio em treinamento: `NOT_RUN`. | [contrato](../contracts/cli/marcador-estado.md) · [PR #969](https://github.com/franklinbaldo/ies/pull/969) |
 | `ies marcador excluir --id ID [--confirmar]` | **INTEGRADO**, bancada sintética (#984) | A CLI confere unidade, ID, nome e estado, envia um POST e relê a lista. A confirmação exige que só o ID solicitado tenha desaparecido. | O CI Rust passou com os cenários de exclusão confirmada, resposta sem efeito e releitura indisponível. Equivalência com a ação do SEI e ensaio em treinamento: `NOT_RUN`. | [contrato e recuperação após efeito incerto](../contracts/cli/marcador-excluir.md) · [PR #984](https://github.com/franklinbaldo/ies/pull/984) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47678990162) |
-| `ies marcador listar [--inativos]` | **PARCIAL WEB** (#1053, #1069) | Lê o catálogo misto ou a vista S/N já aberta. Zero exige aviso explícito. | O replay confere as listas em Goiás e no PEN4 e o aviso de zero do POST no PEN2, PEN3 e na UFRJ. O GET de inativos sem tabela e sem aviso gera erro. A troca pela CLI em treinamento segue `NOT_RUN`. | [contrato](../contracts/cli/marcador-listar.md) · [replay](https://github.com/franklinbaldo/ies/actions/runs/47824530302) |
+| `ies marcador listar [--inativos]` | **INTEGRADO**, bancada e replay (#1072) | Lê catálogo misto ou vista S/N correspondente em dois GETs; na vista oposta, troca e restaura o filtro persistente em seis requisições, sem modificar o catálogo. | E2E confirma S→N vazio→S e estado SQLite final. Replay focal passou para Goiás, PEN2, PEN3, PEN4 e UFRJ: derivação do formulário, respostas ao POST e GETs independentes; zero comprovado pelo POST, não pelo GET vazio isolado. Ensaio da troca pela CLI em treinamento: `NOT_RUN`. | [contrato](../contracts/cli/marcador-listar.md) · [PR #1072](https://github.com/franklinbaldo/ies/pull/1072) · [bancada](https://github.com/franklinbaldo/ies/actions/runs/47829934094) · [replay](https://github.com/franklinbaldo/ies/actions/runs/47829923878) |
 | `ies marcador listar-processos --id ID [--categoria recebidos\|gerados --pagina N]` | **INTEGRADO**, bancada e treinamento de Goiás (#1015) | A CLI aplica o filtro, lê a primeira página da visão R ou navega à página solicitada da categoria e restaura o filtro anterior. Confere a restauração por GET da visão por marcadores. | Em Goiás, o navegador gravou os POSTs de aplicar, paginar e restaurar. A CLI de `abc81355` confirmou a página 2 de recebidos, com dez linhas na faixa 11–20 de 186, e o filtro restaurado. A bancada reproduz os três corpos com valores sintéticos nos campos transitórios. | [contrato](../contracts/cli/marcador-listar-processos.md) · [PR #1015](https://github.com/franklinbaldo/ies/pull/1015) · [captura e ensaio de Goiás](validacao-live/2026-12-06-go-filtro-marcador-post.md) |
 | `ies grupo-envio excluir ID [--confirmar-previa ARQUIVO]` | **INTEGRADO**, bancada sintética (#966) | A CLI confere a prévia contra o estado do grupo, envia um único POST de exclusão e relê a lista da unidade para verificar o resultado. | O CI Rust passou com os testes de exclusão, prévia obsoleta e retorno incerto sem repetição. Equivalência com o POST do SEI e ensaio em treinamento: `NOT_RUN`. | [PR #966](https://github.com/franklinbaldo/ies/pull/966) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47674733708) |
 | `ies indice caminho` | **LOCAL** | Descobre o arquivo SQLite sem abrir banco ou enviar pedidos Web | Testes sintéticos no CI | [contrato](../contracts/cli/indice-caminho.md), [decisão](decisoes/indice-caminho.md) |

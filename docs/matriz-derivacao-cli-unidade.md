@@ -125,3 +125,59 @@ O ensaio da CLI em treinamento segue `NOT_RUN`.
 [Contrato](../contracts/cli/unidade-listar-prazos.md) ·
 [PR #1083](https://github.com/franklinbaldo/ies/pull/1083) ·
 [Replay de Goiás e da UnB](https://github.com/franklinbaldo/ies/actions/runs/47829022761)
+
+## Textos padrão da unidade
+
+`ies unidade listar-textos-padrao` lê ID, nome e descrição dos
+itens publicados no catálogo da unidade ativa. O replay passou nas
+sete instalações. A bancada confirmou que o comando preserva zeros
+iniciais no ID e recusa identidade divergente. O ensaio da CLI em
+treinamento segue `NOT_RUN`.
+[PR #1085](https://github.com/franklinbaldo/ies/pull/1085) ·
+[Replay das sete instalações](https://github.com/franklinbaldo/ies/actions/runs/47831037221)
+
+## Grupos de contatos da unidade
+
+`ies unidade listar-grupos-contatos` lê os IDs e nomes do catálogo.
+O replay conferiu 65 listas com registros em seis instalações. Páginas
+sem tabela nem aviso explícito retornam erro. O Controle de Goiás da
+gravação não oferece o menu. O ensaio em treinamento segue `NOT_RUN`.
+[PR #1089](https://github.com/franklinbaldo/ies/pull/1089) ·
+[Replay](https://github.com/franklinbaldo/ies/actions/runs/47832296628)
+
+## Grupos de e-mail da unidade
+
+`ies unidade listar-grupos-email` segue a oferta do Controle e
+lê a página em dois GETs. O replay da lista confirmou um grupo no
+PEN1, dois na UFRJ e zero explícito em Goiás. O ensaio da CLI em
+treinamento segue `NOT_RUN`.
+[PR #1090](https://github.com/franklinbaldo/ies/pull/1090) ·
+[Replay do PEN1, UFRJ e Goiás](https://github.com/franklinbaldo/ies/actions/runs/47832334797)
+
+## Consultar grupo de e-mail
+
+`ies grupo-email obter GRUPO` procura pelo ID ou nome completo na lista
+da unidade e lê os endereços do grupo selecionado. O replay confirmou
+a consulta por nome no PEN1 e por ID na UFRJ. O teste da CLI confirmou
+os três GETs do fluxo. O ensaio em treinamento segue `NOT_RUN`.
+[PR #1097](https://github.com/franklinbaldo/ies/pull/1097) ·
+[Replay do PEN1 e da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47836969407)
+
+## Consultar texto padrão da unidade
+
+`ies texto-padrao obter ID` segue o link do catálogo e confere a
+unidade, o ID, o nome e a descrição no formulário de consulta. O
+replay confirmou 14 detalhes em sete instalações. A CLI preserva
+as variáveis e o fragmento HTML retornado. Ensaio em treinamento
+`NOT_RUN`.
+[PR #1101](https://github.com/franklinbaldo/ies/pull/1101) ·
+[Replay das sete instalações](https://github.com/franklinbaldo/ies/actions/runs/47839488389)
+
+## Consultar grupo de contatos
+
+`ies grupo-contato obter GRUPO` procura por ID ou nome completo
+na lista da unidade e abre o grupo publicado. O replay do PEN1
+confere a identidade e quatro contatos em cada uma das duas
+respostas de detalhe. Ensaio em treinamento `NOT_RUN`.
+[PR #1104](https://github.com/franklinbaldo/ies/pull/1104) ·
+[Replay do PEN1](https://github.com/franklinbaldo/ies/actions/runs/47839878729)

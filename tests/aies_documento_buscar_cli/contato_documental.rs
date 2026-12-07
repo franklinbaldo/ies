@@ -87,7 +87,7 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
 
 #[test]
 fn cli_documento_contato_preserva_papeis_paginacao_e_zero() {
-    for (extra, requisicoes, resultado) in [
+    for (extra, requisicoes, resultado, papeis) in [
         (
             &[
                 "--papel-contato",
@@ -99,8 +99,14 @@ fn cli_documento_contato_preserva_papeis_paginacao_e_zero() {
             ][..],
             5,
             "lista",
+            &["interessado", "destinatario"][..],
         ),
-        (&["--papel-contato", "remetente"][..], 4, "sem_resultado"),
+        (
+            &["--papel-contato", "remetente"][..],
+            4,
+            "sem_resultado",
+            &["remetente"][..],
+        ),
     ] {
         let pasta = Pasta::nova();
         let mut args = vec!["--json", "documento", "buscar", "--contato", ROTULO];
@@ -114,6 +120,10 @@ fn cli_documento_contato_preserva_papeis_paginacao_e_zero() {
             String::from_utf8_lossy(&saida.stderr)
         );
         let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(
+            json["contato"],
+            serde_json::json!({"id":"007","rotulo":ROTULO,"papeis":papeis})
+        );
         assert_eq!(json["resultado"], resultado);
         assert_eq!(json["requisicoes"], requisicoes);
         if resultado == "lista" {

@@ -30,6 +30,8 @@ pub(crate) enum UnidadeAcao {
     Atual,
     /// Lista os grupos de blocos publicados para a unidade ativa
     ListarGruposBloco,
+    /// Lista os grupos de e-mail publicados para a unidade ativa
+    ListarGruposEmail,
     /// Lista os controles de prazo publicados para a unidade ativa
     ListarPrazos,
     /// Lista os processos da unidade na visão detalhada, com colunas; a sessão fica na D
@@ -45,6 +47,8 @@ pub(crate) enum UnidadeAcao {
         )]
         pagina: Option<u32>,
     },
+    /// Lista os textos padrão publicados para a unidade ativa
+    ListarTextosPadrao,
     /// Mostra as 12 opções do Nível de detalhe; com --definir, prévia da escrita
     Colunas {
         /// Colunas a deixar marcadas: `todas` (as publicadas) ou chaves separadas por vírgula; sem --confirmar, só prévia
@@ -89,6 +93,9 @@ pub(crate) enum UnidadeAcao {
     /// Lista os processos sobrestados na unidade ativa
     #[command(visible_alias = "listar-sobrestados")]
     Sobrestados,
+    /// Lista os grupos de contatos publicados para a unidade ativa
+    #[command(visible_alias = "grupos-contatos")]
+    ListarGruposContatos,
 }
 
 /// Opções de uma lista independente da caixa (Recebidos ou Gerados).
