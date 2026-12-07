@@ -3,6 +3,8 @@ use crate::instalacao::Instalacao;
 use rusqlite::{Connection, params};
 use std::collections::HashSet;
 
+pub mod liberacao;
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Item {
     pub id: String,
