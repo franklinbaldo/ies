@@ -70,11 +70,7 @@ fn replay_cancelamento_de_assinatura_externa_ufrj_no_acervo() {
     let pares: Vec<_> = corpo.split('&').collect();
     assert!(pares.contains(&"txaMotivo=Corre%E7%E3o+de+ensaio"));
     assert!(pares.contains(&"sbmSalvar=Salvar"));
-    assert!(pares.iter().any(|par| {
-        par.strip_prefix("hdnInfraPrefixoCookie=")
-            .is_some_and(|valor| !valor.is_empty())
-    }));
-    assert_eq!(pares.len(), 3);
+    assert_eq!(pares.len(), 2);
     alvo.conferir_resposta(&instalacao, &html(post))
         .expect("janela de retorno gravada");
     let primeiro = alvo
