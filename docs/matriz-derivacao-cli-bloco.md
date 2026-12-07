@@ -48,6 +48,23 @@ ensaio correspondente em treinamento seguem `NOT_RUN`.
 [PR #1040](https://github.com/franklinbaldo/ies/pull/1040) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47775651026)
 
+## Distribuir um bloco novo entre duas unidades
+
+Na bancada, uma rota explícita associa a unidade geradora e o ID do
+destino ao cenário receptor antes da criação. A prévia deixa os vínculos
+ausentes. A confirmação materializa os vínculos e atualiza as unidades
+na mesma transação.
+
+O teste com a CLI passou pela criação, inclusão de documento,
+disponibilização, cancelamento, nova disponibilização e devolução do
+mesmo bloco. O SQLite começou sem vínculo para aquele bloco. O CI
+também confirmou que a rota distingue IDs como `007` e `7` e que a
+confirmação recusa cobertura parcial. O replay da sequência integral
+e o ensaio em treinamento seguem `NOT_RUN`.
+[Contrato](../contracts/cli/bloco-disponibilizar.md) ·
+[PR #1055](https://github.com/franklinbaldo/ies/pull/1055) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47792965110)
+
 ## Excluir bloco de assinatura vazio
 
 Na bancada, `ies bloco excluir BLOCO [--confirmar]` exige um bloco
