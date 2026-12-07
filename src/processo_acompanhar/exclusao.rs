@@ -64,10 +64,14 @@ pub(super) fn destino_oferecido(
         if !codigo.contains("function acaoExcluir(") {
             continue;
         }
-        let Some(funcao) = funcao_acao_excluir(&codigo)? else {
+        let Some(destino) = crate::tela_html::javascript::destino_da_exclusao(
+            &codigo,
+            "frmGerenciarAcompanhamento",
+        )
+        .ok_or_else(recusada)?
+        else {
             continue;
         };
-        let destino = destino_na_funcao(funcao).ok_or_else(recusada)?;
         let destino = decodificar_atributo(destino);
         crate::arvore_processo::conferir_endereco_relativo(
             instalacao,
@@ -82,74 +86,6 @@ pub(super) fn destino_oferecido(
         [destino] => Ok(destino.clone()),
         _ => Err(recusada()),
     }
-}
-
-// Delimita a declaração ativa; ocorrências em comentários ou cadeias não
-// representam uma segunda oferta. Não interpreta o fluxo de controle do JS.
-fn funcao_acao_excluir(codigo: &str) -> Result<Option<&str>, ErroAcompanhar> {
-    let mut inicio = None;
-    let mut fim = None;
-    crate::tela_html::javascript::visitar_codigo(codigo, |indice, atual, profundidade, ultimo| {
-        if atual == 'f'
-            && profundidade == 0
-            && codigo.get(indice..)?.starts_with("function acaoExcluir(")
-        {
-            if inicio.is_some() || matches!(ultimo, '=' | '(' | ',' | '[' | ':') {
-                return None;
-            }
-            inicio = Some(indice);
-        }
-        if inicio.is_some() && fim.is_none() && atual == '}' && profundidade == 1 {
-            fim = Some(indice);
-        }
-        Some(())
-    })
-    .ok_or(ErroAcompanhar::ExclusaoNaoOferecida)?;
-    match (inicio, fim) {
-        (None, None) => Ok(None),
-        (Some(inicio), Some(fim)) => codigo
-            .get(inicio..=fim)
-            .map(Some)
-            .ok_or(ErroAcompanhar::ExclusaoNaoOferecida),
-        _ => Err(ErroAcompanhar::ExclusaoNaoOferecida),
-    }
-}
-
-fn destino_na_funcao(funcao: &str) -> Option<&str> {
-    let prefixo = "document.getElementById('frmGerenciarAcompanhamento').action='";
-    let gravar = "document.getElementById('hdnInfraItemId').value=id;";
-    let enviar = "document.getElementById('frmGerenciarAcompanhamento').submit();";
-    let mut gravado = false;
-    let mut destino = None;
-    let mut enviado = false;
-    crate::tela_html::javascript::visitar_codigo(funcao, |indice, atual, profundidade, ultimo| {
-        if atual != 'd' || profundidade == 0 || !matches!(ultimo, '{' | ';' | '}') {
-            return Some(());
-        }
-        let resto = funcao.get(indice..)?;
-        if resto.starts_with(gravar) {
-            if gravado {
-                return None;
-            }
-            gravado = true;
-        } else if let Some(resto) = resto.strip_prefix(prefixo) {
-            if !gravado || destino.is_some() {
-                return None;
-            }
-            let (url, depois) = resto.split_once('\'')?;
-            if !depois.starts_with(';') {
-                return None;
-            }
-            destino = Some(url);
-        } else if resto.starts_with(enviar) {
-            if destino.is_none() || enviado {
-                return None;
-            }
-            enviado = true;
-        }
-        Some(())
-    })?;
-    if enviado { destino } else { None }
 }
 
 #[cfg(test)]

@@ -2,9 +2,7 @@
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
-use crate::bloco::{self, TipoBloco};
-use crate::bloco_detalhe::{BlocoDetalhado, ler_detalhe_anotacoes_literais};
-use crate::bloco_estado::EstadoDoBloco;
+use crate::bloco_detalhe::BlocoDetalhado;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
@@ -13,7 +11,7 @@ use crate::formulario_web::{
 };
 use crate::instalacao::Instalacao;
 use crate::tela_html::{Elemento, HtmlServido, arvore};
-use crate::{Cli, configuracao, controle_contexto, controle_reconhecido, transporte};
+use crate::{Cli, configuracao, transporte};
 use anyhow::{Context, ensure};
 use serde_json::json;
 
@@ -126,75 +124,14 @@ fn observar<V: EnvioDoControle>(
     documento: &str,
     envio: &mut V,
 ) -> anyhow::Result<Foto> {
-    let controle = super::ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| envio.get(url, cookie),
-    )?;
-    let unidade = controle_reconhecido::unidade_do_controle(&controle.html)?;
-    if esperada.is_some_and(|v| v.split_whitespace().collect::<Vec<_>>().join(" ") != unidade) {
-        return Err(FalhaLeitura::UnidadeInesperada.into());
-    }
-    let instalacao = controle.instalacao;
-    let tipo = TipoBloco::Assinatura;
-    let url_lista = bloco::link_do_menu(&instalacao, &controle.url, &controle.html, tipo)?;
-    let cookie = sessao.cookie().valor()?;
-    let html = transporte::decodificar_resposta(envio.get(&url_lista, cookie)?)?;
-    let lista = bloco::ler_lista(&html, tipo)?;
-    let publicado = lista
-        .lista
-        .itens
-        .iter()
-        .find(|item| item.numero == bloco)
-        .context("BlocoAusenteNaPagina")?;
-    ensure!(publicado.estado == EstadoDoBloco::Gerado, "BlocoNaoGerado");
-    let url_detalhe = bloco::resolver_link(
-        &instalacao,
-        &url_lista,
-        lista.href_do_bloco(bloco)?,
-        AcaoDoSei::RelBlocoProtocoloListar,
-        Some(bloco),
-    )?;
-    let html = transporte::decodificar_resposta(envio.get(&url_detalhe, cookie)?)?;
-    let dom = arvore(&html);
-    ensure!(
-        controle_contexto::unidade_html(&dom)?.as_deref() == Some(unidade.as_str()),
-        FalhaLeitura::UnidadeInesperada
-    );
-    let detalhe = ler_detalhe_anotacoes_literais(&html, bloco, tipo, publicado.estado)
-        .map_err(FalhaLeitura::Detalhe)?;
-    ensure!(
-        detalhe.total_declarado == detalhe.itens.len(),
-        "DetalheDoBlocoParcial"
-    );
-    let mut candidatos = detalhe
-        .itens
-        .iter()
-        .enumerate()
-        .filter_map(|(i, item)| (item.documento.as_deref() == Some(documento)).then_some(i));
-    let alvo = candidatos.next().context("DocumentoAusenteNoBloco")?;
-    ensure!(candidatos.next().is_none(), "DocumentoAmbiguoNoBloco");
-    let oferta = oferta(&instalacao, &html, alvo, bloco)?;
-    for link in [&controle.url, &url_detalhe] {
-        let (_, consulta) = link.split_once('?').context("ConsultaDeBlocoAusente")?;
-        let q = ConsultaDoControlador::ler(consulta)?;
-        for (nome, valor) in [
-            ("infra_sistema", &oferta.identidade.sistema),
-            ("infra_unidade_atual", &oferta.identidade.unidade),
-        ] {
-            if q.valores(nome).next().is_some() {
-                ensure!(
-                    q.unico(nome) == Ok(valor.as_str()),
-                    "UnidadeOuSistemaDoFormularioDivergente"
-                );
-            }
-        }
-    }
+    let foto = super::documentos::observar(sessao, esperada, bloco, envio)?;
+    let alvo = foto.alvo(documento)?;
+    let oferta = oferta(&foto.instalacao, &foto.html, alvo, bloco)?;
+    foto.conferir_contexto(&oferta.identidade.sistema, &oferta.identidade.unidade)?;
     Ok(Foto {
-        instalacao,
-        unidade,
-        detalhe,
+        instalacao: foto.instalacao,
+        unidade: foto.unidade,
+        detalhe: foto.detalhe,
         alvo,
         oferta,
     })
