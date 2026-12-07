@@ -20,7 +20,7 @@ fn catalogo_preserva_homonimos_e_isola_escopos() {
     ] {
         banco
             .execute(
-                "INSERT INTO sim_texto_padrao VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT INTO sim_texto_padrao (origem, cenario, unidade, id_texto, nome) VALUES (?1, ?2, ?3, ?4, ?5)",
                 params![instalacao.url_base(), cenario, unidade, id, nome],
             )
             .unwrap();

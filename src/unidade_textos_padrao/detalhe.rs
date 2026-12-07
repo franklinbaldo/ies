@@ -13,7 +13,7 @@ struct Detalhe {
     conteudo_html: String,
 }
 
-fn link_do_texto(catalogo: &Catalogo, item: &TextoPadrao) -> anyhow::Result<String> {
+pub(super) fn link_do_texto(catalogo: &Catalogo, item: &TextoPadrao) -> anyhow::Result<String> {
     let [href] = item.consultas.as_slice() else {
         anyhow::bail!("A linha do texto padrão precisa oferecer um único link de consulta");
     };
@@ -32,7 +32,11 @@ fn link_do_texto(catalogo: &Catalogo, item: &TextoPadrao) -> anyhow::Result<Stri
     Ok(url)
 }
 
-fn conteudo(html: &HtmlServido, catalogo: &Catalogo, item: &TextoPadrao) -> anyhow::Result<String> {
+pub(super) fn conteudo(
+    html: &HtmlServido,
+    catalogo: &Catalogo,
+    item: &TextoPadrao,
+) -> anyhow::Result<String> {
     let dom = arvore(html);
     ensure!(
         crate::controle_contexto::unidade_html(&dom)?.as_deref()
