@@ -127,3 +127,114 @@ fn reproduz_zero_e_ecoa_so_a_coorte_documental_gravada_em_goias() {
         assert!(!resposta.corpo.contains("pesquisaSemResultado"));
     }
 }
+
+#[test]
+fn total_divergente_na_terceira_pagina_invalida_coorte_avancada() {
+    use iesei::pesquisa_avancada_documental::{consultar_pagina, guardar_pagina};
+    use iesei::pesquisa_documento::PaginaObservada;
+
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let controle = ControleResumido {
+        instalacao: Instalacao::interpretar("https://sei.test/sei").unwrap(),
+        unidade: UnidadeExibida::nova("TESTE").unwrap(),
+        recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+        gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+    };
+    banco_cassettes::guardar(&mut banco, CENARIO, &controle).unwrap();
+    registrar_orgaos(
+        &mut banco,
+        &controle.instalacao,
+        CENARIO,
+        &controle.unidade,
+        &[
+            Orgao {
+                id: "0".into(),
+                nome: "Todos".into(),
+                selecionado: true,
+            },
+            Orgao {
+                id: "28".into(),
+                nome: "ABC".into(),
+                selecionado: false,
+            },
+        ],
+    )
+    .unwrap();
+    let escopo = Escopo {
+        instalacao: &controle.instalacao,
+        cenario: CENARIO,
+        unidade: &controle.unidade,
+    };
+    let base = Criterios {
+        orgaos: &["28"],
+        q: "contrato",
+        de: "01/12/2026",
+        ate: "06/12/2026",
+        restringe: true,
+        descricao: "007",
+        observacao: "",
+    };
+    let vizinho = Criterios {
+        descricao: "7",
+        ..base
+    };
+    let zero = Criterios {
+        descricao: "zero",
+        ..base
+    };
+    guardar_zero(&banco, escopo, zero).unwrap();
+    let pagina = |numero: u32, total| {
+        let inicio = u64::from(numero - 1) * 10 + 1;
+        PaginaObservada {
+            pagina: numero,
+            inicio,
+            fim: inicio + 9,
+            total_declarado: total,
+            linhas: vec![],
+        }
+    };
+    for filtros in [base, vizinho] {
+        for numero in [1, 2, 3] {
+            guardar_pagina(&mut banco, escopo, filtros, &pagina(numero, 30)).unwrap();
+        }
+    }
+    for total in [30, 31, 30] {
+        guardar_pagina(&mut banco, escopo, base, &pagina(3, total)).unwrap();
+        for descricao in ["007", "7", "zero", "desconhecido"] {
+            for offset in [0, 10, 20, 30] {
+                let mut corpo = format!("{DERIVADO}&txtDescricaoPesquisa={descricao}");
+                if offset != 0 {
+                    corpo = corpo
+                        .replace("&sbmPesquisar=Pesquisar", "")
+                        .replace("hdnInicio=0", &format!("hdnInicio={offset}"));
+                }
+                let resposta =
+                    responder_pesquisa("POST", ALVO, &corpo, &banco, &controle.instalacao, CENARIO);
+                let positivo =
+                    offset < 30 && (descricao == "7" || (descricao == "007" && total == 30));
+                let vazio = descricao == "zero" && offset == 0;
+                assert_eq!(
+                    resposta.estado,
+                    if positivo || vazio {
+                        Estado::Ok
+                    } else {
+                        Estado::DadosInsuficientes
+                    },
+                    "{descricao}/{offset}/{total}"
+                );
+                assert_eq!(resposta.corpo.contains("pesquisaSemResultado"), vazio);
+                assert_eq!(resposta.corpo.contains("pesquisaResultado"), positivo);
+            }
+        }
+        for offset in [0, 10, 20] {
+            let observado = consultar_pagina(&banco, escopo, base, offset)
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                observado.total_declarado,
+                if offset == 20 { total } else { 30 }
+            );
+        }
+    }
+}
