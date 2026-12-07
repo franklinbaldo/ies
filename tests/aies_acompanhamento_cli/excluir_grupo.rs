@@ -97,3 +97,26 @@ fn bancada_recusa_exclusao_de_grupo_vinculado_sem_remover_clientes() {
         ]
     );
 }
+
+#[test]
+fn cli_exclui_ultimo_grupo_e_rele_catalogo_vazio_explicito() {
+    let (saida, eventos, estado, _) = executar_comando(
+        EXCLUIR,
+        EstadoInicial::GrupoUnicoSemVinculo,
+        false,
+        RespostaDeReleitura::Normal,
+        false,
+    );
+    assert!(
+        saida.status.success(),
+        "{}; {eventos:?}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let lido: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(
+        lido,
+        serde_json::json!({"unidade": "TESTE", "id": "20", "nome": "H", "excluido": true})
+    );
+    assert_eq!(eventos, [GETS[0], GETS[1], GETS[2], POST, GETS[1], GETS[2]]);
+    assert!(estado.unwrap().itens.is_empty());
+}

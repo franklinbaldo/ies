@@ -135,3 +135,19 @@ fn replay_original_grupo_acompanhamento_excluir() {
         assert_eq!(resultado.id, removido.id);
     }
 }
+
+#[test]
+fn catalogo_sem_tabela_exige_contador_zero_e_area_vazia() {
+    let base = "<form id='frmGrupoAcompanhamentoLista'><div id='divInfraAreaTabela'></div>";
+    let zero = "<input id='hdnInfraNroItens' name='hdnInfraNroItens' type='hidden' value='0'>";
+    let legivel = HtmlServido::de_teste(&format!("{base}{zero}</form>"));
+    let (legenda, grupos) = super::super::ler_pagina(&legivel).unwrap();
+    assert_eq!(legenda.total, 0);
+    assert!(grupos.is_empty());
+
+    let incompleto = HtmlServido::de_teste(&format!("{base}</form>"));
+    assert!(super::super::ler_pagina(&incompleto).is_err());
+    let contraditorio =
+        HtmlServido::de_teste(&format!("{base}{}</form>", zero.replace("'0'", "'1'")));
+    assert!(super::super::ler_pagina(&contraditorio).is_err());
+}

@@ -156,10 +156,6 @@ fn excluir_via<V: EnvioDoControle>(
     })?;
     criacao::completo(&catalogo)?;
     let grupo = criacao::escolher(&catalogo, alvo)?;
-    ensure!(
-        catalogo.lista.itens.len() > 1,
-        "A exclusão do último grupo ainda não é oferecida"
-    );
     let submissao = preparar(&catalogo, grupo)?;
     if confirmar {
         (|| -> anyhow::Result<()> {

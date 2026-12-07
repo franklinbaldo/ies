@@ -69,9 +69,15 @@ pub(super) fn ler_pedido(canal: &mut impl Read) -> (Vec<u8>, String) {
         );
     }
     if metodo == "POST" && acao == "grupo_acompanhamento_excluir" {
+        let corpo = std::str::from_utf8(&corpo).unwrap();
+        let (contador, selecao) = corpo.split_once('&').unwrap();
+        assert!(matches!(
+            contador,
+            "hdnInfraNroItens=1" | "hdnInfraNroItens=2"
+        ));
         assert_eq!(
-            corpo,
-            b"hdnInfraTipoPagina=1&hdnInfraItemId=20&hdnInfraItensSelecionados="
+            selecao,
+            "hdnInfraTipoPagina=1&hdnInfraItemId=20&hdnInfraItensSelecionados="
         );
     }
     let evento = if metodo == "POST" && acao == "acompanhamento_listar" {

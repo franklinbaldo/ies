@@ -40,6 +40,7 @@ enum EstadoInicial {
     VazioObservado,
     NaoObservado,
     DuasPaginas,
+    GrupoUnicoSemVinculo,
 }
 
 fn banco(estado: EstadoInicial) -> (Connection, Instalacao) {
@@ -94,7 +95,7 @@ fn banco(estado: EstadoInicial) -> (Connection, Instalacao) {
             grupo: "H".into(),
             observacao: "Preservar".into(),
         }]),
-        EstadoInicial::VazioObservado => Some(vec![]),
+        EstadoInicial::VazioObservado | EstadoInicial::GrupoUnicoSemVinculo => Some(vec![]),
         EstadoInicial::NaoObservado => None,
         EstadoInicial::DuasPaginas => Some(
             (1..=51)
@@ -121,7 +122,12 @@ fn banco(estado: EstadoInicial) -> (Connection, Instalacao) {
         id: id.into(),
         nome: nome.into(),
     });
-    acompanhamentos::oferecer_grupos(&db, &origem, CENARIO, "TESTE", &grupos).unwrap();
+    let grupos = if matches!(estado, EstadoInicial::GrupoUnicoSemVinculo) {
+        &grupos[1..]
+    } else {
+        &grupos[..]
+    };
+    acompanhamentos::oferecer_grupos(&db, &origem, CENARIO, "TESTE", grupos).unwrap();
     (db, origem)
 }
 

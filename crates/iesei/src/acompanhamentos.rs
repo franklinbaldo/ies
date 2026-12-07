@@ -409,8 +409,10 @@ pub fn excluir_grupo(
     let removidos = banco.execute(
         "DELETE FROM processo_acompanhamento_grupo AS g
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4
-         AND (SELECT COUNT(*) FROM processo_acompanhamento_grupo
-              WHERE origem=?1 AND cenario=?2 AND unidade=?3) > 1
+         AND ((SELECT COUNT(*) FROM processo_acompanhamento_grupo
+               WHERE origem=?1 AND cenario=?2 AND unidade=?3) > 1
+              OR EXISTS (SELECT 1 FROM processo_acompanhamentos_observados
+                         WHERE origem=?1 AND cenario=?2 AND unidade=?3))
          AND NOT EXISTS (
              SELECT 1 FROM processo_acompanhamento_linha AS a
              WHERE a.origem=g.origem AND a.cenario=g.cenario AND a.unidade=g.unidade

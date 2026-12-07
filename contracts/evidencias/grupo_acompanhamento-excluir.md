@@ -18,9 +18,10 @@ catálogo. Nas gravações, apenas o grupo criado no próprio ciclo sai.
 O gravador registra o método, a URL e a resposta, sem o corpo do POST.
 
 A bancada usa o SQLite existente. Recusa atomicamente um grupo
-referenciado por acompanhamentos. A prova original cobre catálogo
-remanescente e grupo criado no ciclo. Ensaio ao vivo em treinamento:
-`NOT_RUN`.
+referenciado por acompanhamentos. O E2E do último grupo usa uma área de
+tabela vazia e contador zero, forma Infra reproduzida do Acompanhamento
+Especial no PEN4. As 84 respostas de catálogo nos sete ciclos originais
+contêm grupos, incluindo as releituras após exclusão. Ensaio em treinamento: `NOT_RUN`.
 
 [Contrato da CLI](../cli/grupo-acompanhamento-excluir.md)
 

@@ -46,9 +46,36 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
     let mut tabelas = form
         .elementos("table")
         .filter(|tabela| tabela.atributo("summary") == Some("Tabela de Grupos de Acompanhamento."));
-    let tabela = tabelas
-        .next()
-        .context("Tabela de grupos de acompanhamento ausente")?;
+    let Some(tabela) = tabelas.next() else {
+        let mut areas = form.com_id("divInfraAreaTabela");
+        let area = areas
+            .next()
+            .context("Área de grupos de acompanhamento ausente")?;
+        let mut contadores = form.com_id("hdnInfraNroItens");
+        let zero = contadores.next().is_some_and(|no| {
+            no.nome() == "input"
+                && no.atributo("name") == Some("hdnInfraNroItens")
+                && no.atributo("type") == Some("hidden")
+                && no.atributo("value") == Some("0")
+        });
+        ensure!(
+            zero && contadores.next().is_none()
+                && area.nome() == "div"
+                && areas.next().is_none()
+                && area.filhos().next().is_none()
+                && texto(area).is_empty()
+                && form.elementos("table").next().is_none()
+                && !crate::paginacao_controle::controles_de_paginacao(html),
+            "Catálogo sem indicação válida de zero grupos"
+        );
+        return Ok((
+            Legenda {
+                total: 0,
+                faixa: None,
+            },
+            Vec::new(),
+        ));
+    };
     ensure!(
         tabelas.next().is_none(),
         "Tabela de grupos de acompanhamento ambígua"

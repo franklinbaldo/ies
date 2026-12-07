@@ -26,7 +26,11 @@ pub(super) fn publicar_script(html: &mut String) {
 
 fn id_individual(corpo: &str) -> Option<&str> {
     let campos = pares(corpo)?;
-    if campos.len() != 3
+    let total = campo_unico(&campos, "hdnInfraNroItens")?
+        .parse::<usize>()
+        .ok()?;
+    if campos.len() != 4
+        || total == 0
         || campo_unico(&campos, "hdnInfraTipoPagina") != Some("1")
         || campo_unico(&campos, "hdnInfraItensSelecionados") != Some("")
     {

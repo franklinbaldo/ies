@@ -22,8 +22,13 @@ fn grupos(
     let controle = iesei::banco_cassettes::ler(banco, instalacao, cenario).ok()??;
     let unidade = controle.unidade.as_str();
     let grupos = acompanhamentos::grupos(banco, instalacao, cenario, unidade).ok()?;
-    // A fatia sintética oferece navegação nas unidades com grupos semeados.
-    (!grupos.is_empty()).then(|| (unidade.to_owned(), grupos))
+    // Uma fotografia de acompanhamento também sustenta um catálogo conhecido vazio.
+    (!grupos.is_empty()
+        || matches!(
+            acompanhamentos::unidade_observada(banco, instalacao, cenario, unidade),
+            Ok(true)
+        ))
+    .then(|| (unidade.to_owned(), grupos))
 }
 
 pub(crate) fn acrescentar_menu(
@@ -82,11 +87,15 @@ pub(crate) fn responder(
         r#"<html><body><a id='lnkInfraUnidade'>{unidade}</a>
           <form id='frmGrupoAcompanhamentoLista' method='post'>
           <button id='btnNovo' type='button' onclick="location.href='{}'">Novo</button>
-          <table summary='Tabela de Grupos de Acompanhamento.'>
-          <caption>Lista de Grupos de Acompanhamento ({total} {sufixo}):</caption>
-          <tr><th></th><th>Nome</th><th>Ações</th></tr>"#,
+          <input type='hidden' id='hdnInfraNroItens' name='hdnInfraNroItens' value='{total}'>
+          <div id='divInfraAreaTabela'>"#,
         escapar(&criacao::novo())
     );
+    if total > 0 {
+        write!(html,
+            "<table summary='Tabela de Grupos de Acompanhamento.'><caption>Lista de Grupos de Acompanhamento ({total} {sufixo}):</caption><tr><th></th><th>Nome</th><th>Ações</th></tr>"
+        ).expect("formatação String");
+    }
     for grupo in grupos {
         write!(
             html,
@@ -100,7 +109,10 @@ pub(crate) fn responder(
         )
         .expect("formatação String");
     }
-    html.push_str("</table><input type='hidden' name='hdnInfraTipoPagina' value='1'>");
+    if total > 0 {
+        html.push_str("</table>");
+    }
+    html.push_str("</div><input type='hidden' name='hdnInfraTipoPagina' value='1'>");
     html.push_str("<input type='hidden' id='hdnInfraItemId' name='hdnInfraItemId' value=''>");
     html.push_str("<input type='hidden' id='hdnInfraItensSelecionados' name='hdnInfraItensSelecionados' value=''>");
     html.push_str("</form>");
