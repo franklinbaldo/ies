@@ -38,6 +38,9 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
             q: "contrato",
             de: "01/12/2026",
             ate: "06/12/2026",
+            restringe: true,
+            descricao: "",
+            observacao: "",
         },
     )
     .unwrap();

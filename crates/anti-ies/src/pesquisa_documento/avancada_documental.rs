@@ -19,10 +19,14 @@ pub(super) fn publicar(
     }
 }
 
-fn controles(html: String, filtros: Option<(Criterios<'_>, bool)>) -> String {
+fn controles(html: String, filtros: Option<Criterios<'_>>) -> String {
     let (restricao, inclusao, geracao) = match filtros {
-        Some((_, true)) => (" checked", "", " selected"),
-        Some((_, false)) => ("", "", " selected"),
+        Some(Criterios {
+            restringe: true, ..
+        }) => (" checked", "", " selected"),
+        Some(Criterios {
+            restringe: false, ..
+        }) => ("", "", " selected"),
         None => ("", " selected", ""),
     };
     let mut html = html
@@ -42,7 +46,7 @@ fn controles(html: String, filtros: Option<(Criterios<'_>, bool)>) -> String {
             ),
             1,
         );
-    if let Some((filtros, _)) = filtros {
+    if let Some(filtros) = filtros {
         for (nome, data) in [("txtDataInicio", filtros.de), ("txtDataFim", filtros.ate)] {
             html = html.replacen(
                 &format!(r#"name="{nome}" id="{nome}" value="""#),
@@ -62,7 +66,10 @@ fn campo_compativel(nome: &str, valor: &str) -> bool {
         "sbmPesquisar" => valor == "Pesquisar",
         "selData" => valor == "G",
         "hdnInicio" => !valor.is_empty() && valor.bytes().all(|b| b.is_ascii_digit()),
-        "q" | "txtDataInicio" | "txtDataFim" => {
+        "q" | "txtDescricaoPesquisa" | "txtObservacaoPesquisa" => {
+            valor.is_empty() || (!valor.trim().is_empty() && !valor.chars().any(char::is_control))
+        }
+        "txtDataInicio" | "txtDataFim" => {
             !valor.trim().is_empty() && !valor.chars().any(char::is_control)
         }
         "chkSinInteressado" | "chkSinRemetente" | "chkSinDestinatario" => {
@@ -77,8 +84,6 @@ fn campo_compativel(nome: &str, valor: &str) -> bool {
         | "hdnIdAssinante"
         | "txtContato"
         | "hdnIdContato"
-        | "txtDescricaoPesquisa"
-        | "txtObservacaoPesquisa"
         | "txtProtocoloPesquisa"
         | "selTipoProcedimentoPesquisa"
         | "selSeriePesquisa"
@@ -125,7 +130,6 @@ fn pesquisar(
         "chkSinDocumentosGerados",
         "selData",
         "hdnInicio",
-        "q",
         "txtDataInicio",
         "txtDataFim",
     ]
@@ -154,9 +158,12 @@ fn pesquisar(
         q: valor(campos, "q"),
         de: valor(campos, "txtDataInicio"),
         ate: valor(campos, "txtDataFim"),
+        restringe,
+        descricao: valor(campos, "txtDescricaoPesquisa"),
+        observacao: valor(campos, "txtObservacaoPesquisa"),
     };
     let consulta = |inicio| {
-        observada::consultar_pagina(banco, escopo, filtros, restringe, inicio)
+        observada::consultar_pagina(banco, escopo, filtros, inicio)
             .map_err(|_| Estado::DadosInsuficientes)
     };
     let conteudo = if let Some(pagina) = consulta(deslocamento)? {
@@ -178,7 +185,6 @@ fn pesquisar(
             paginas::MetatagDaData::Data,
         )?
     } else if deslocamento == 0
-        && restringe
         && observada::tem_zero(banco, escopo, filtros).map_err(|_| Estado::DadosInsuficientes)?
     {
         "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>".to_owned()
@@ -190,7 +196,14 @@ fn pesquisar(
     let html = formulario_de_pesquisa(
         escopo.unidade.as_str(),
         "",
-        (filtros.q, "", "", "gerados", "", ""),
+        (
+            filtros.q,
+            "",
+            "",
+            "gerados",
+            filtros.descricao,
+            filtros.observacao,
+        ),
         &conteudo,
         None,
         &tipos,
@@ -198,6 +211,6 @@ fn pesquisar(
     );
     Ok(controles(
         orgaos::renderizar(html, &catalogo, &ids),
-        Some((filtros, restringe)),
+        Some(filtros),
     ))
 }

@@ -10,26 +10,31 @@ mod goias;
 mod goias_cge;
 #[path = "documental_paginada/pen3.rs"]
 mod pen3;
+#[path = "documental_paginada/textos.rs"]
+mod textos;
 
 #[derive(Clone, Copy)]
 pub(super) enum InstalacaoGravada {
     Goias,
     GoiasRestrito,
     Pen3,
+    Texto(textos::Caso),
 }
 
 #[derive(Clone, Copy)]
 struct Gravacao {
     origem: &'static str,
     texto: &'static str,
+    descricao: &'static str,
+    observacao: &'static str,
     periodo_geracao: Option<(&'static str, &'static str)>,
     orgao: Option<&'static str>,
     restringe: bool,
     deslocamento_identidades: u64,
-    post: [&'static str; 2],
+    post: &'static [&'static str],
     total: u64,
-    faixas: [(u64, u64); 2],
-    processos: &'static [&'static [u64]; 2],
+    faixas: &'static [(u64, u64)],
+    processos: &'static [&'static [u64]],
 }
 
 impl InstalacaoGravada {
@@ -38,13 +43,15 @@ impl InstalacaoGravada {
             Self::Goias => Gravacao {
                 origem: "https://seitreinamento.go.gov.br/sei",
                 texto: goias::TEXTO,
+                descricao: "",
+                observacao: "",
                 periodo_geracao: Some((goias::DE, goias::ATE)),
                 orgao: None,
                 restringe: goias::RESTRINGIR_ORGAO,
                 deslocamento_identidades: 0,
-                post: [goias::POST_P1, goias::POST_P2],
+                post: &[goias::POST_P1, goias::POST_P2],
                 total: goias::FAIXA_P1.2,
-                faixas: [
+                faixas: &[
                     (goias::FAIXA_P1.0, goias::FAIXA_P1.1),
                     (goias::FAIXA_P2.0, goias::FAIXA_P2.1),
                 ],
@@ -53,13 +60,15 @@ impl InstalacaoGravada {
             Self::GoiasRestrito => Gravacao {
                 origem: "https://seitreinamento.go.gov.br/sei",
                 texto: goias::TEXTO,
+                descricao: "",
+                observacao: "",
                 periodo_geracao: Some((goias::DE, goias::ATE)),
                 orgao: Some(goias_cge::ORGAO),
                 restringe: true,
                 deslocamento_identidades: 100,
-                post: [goias_cge::POST_P1, goias_cge::POST_P2],
+                post: &[goias_cge::POST_P1, goias_cge::POST_P2],
                 total: goias_cge::TOTAL,
-                faixas: goias_cge::FAIXAS,
+                faixas: &goias_cge::FAIXAS,
                 processos: &[
                     &goias_cge::PROCESSOS_POR_LINHA[0],
                     &goias_cge::PROCESSOS_POR_LINHA[1],
@@ -68,22 +77,24 @@ impl InstalacaoGravada {
             Self::Pen3 => Gravacao {
                 origem: "https://sei.orgao3.tramita.processoeletronico.gov.br/sei",
                 texto: pen3::TEXTO,
+                descricao: "",
+                observacao: "",
                 periodo_geracao: None,
                 orgao: None,
                 restringe: false,
                 deslocamento_identidades: 0,
-                post: [pen3::POST_P1, pen3::POST_P2],
+                post: &[pen3::POST_P1, pen3::POST_P2],
                 total: pen3::TOTAL,
-                faixas: pen3::FAIXAS,
+                faixas: &pen3::FAIXAS,
                 processos: &[
                     &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
                     &[11, 12, 13, 14, 15, 16, 16, 18, 19, 20],
                 ],
             },
+            Self::Texto(caso) => textos::gravacao(caso),
         }
     }
 }
-
 fn numero_documento(posicao: u64) -> String {
     format!("{:07}", posicao + 40_000)
 }
@@ -127,9 +138,42 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao, origem: 
         cenario: CENARIO,
         unidade: &unidade,
     };
+    let criterios = Criterios {
+        termo: "",
+        q: gravacao.texto,
+        numero_proprio: "",
+        nome_na_arvore: "",
+        tipo_documental: "gerados",
+        descricao: gravacao.descricao,
+        observacao: gravacao.observacao,
+    };
+    let criterios_avancados =
+        gravacao
+            .periodo_geracao
+            .map(|(de, ate)| pesquisa_avancada_documental::Criterios {
+                orgaos: &ids,
+                q: gravacao.texto,
+                de,
+                ate,
+                restringe: gravacao.restringe,
+                descricao: gravacao.descricao,
+                observacao: gravacao.observacao,
+            });
+    if gravacao.total == 0 {
+        if let Some(criterios) = criterios_avancados {
+            pesquisa_avancada_documental::guardar_zero(banco, escopo, criterios).unwrap();
+        } else {
+            pesquisa_documento::registrar_sem_resultado(
+                banco, instalacao, CENARIO, &unidade, criterios,
+            )
+            .unwrap();
+        }
+        return;
+    }
     for (indice, ((inicio, fim), processos)) in gravacao
         .faixas
-        .into_iter()
+        .iter()
+        .copied()
         .zip(gravacao.processos.iter().copied())
         .enumerate()
     {
@@ -174,42 +218,17 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao, origem: 
             total_declarado: gravacao.total,
             linhas,
         };
-        if let Some((de, ate)) = gravacao.periodo_geracao {
-            pesquisa_avancada_documental::guardar_pagina(
-                banco,
-                escopo,
-                pesquisa_avancada_documental::Criterios {
-                    orgaos: &ids,
-                    q: gravacao.texto,
-                    de,
-                    ate,
-                },
-                gravacao.restringe,
-                &pagina,
-            )
-            .unwrap();
+        if let Some(criterios) = criterios_avancados {
+            pesquisa_avancada_documental::guardar_pagina(banco, escopo, criterios, &pagina)
+                .unwrap();
         } else {
             pesquisa_documento::registrar_pagina(
-                banco,
-                instalacao,
-                CENARIO,
-                &unidade,
-                Criterios {
-                    termo: "",
-                    q: gravacao.texto,
-                    numero_proprio: "",
-                    nome_na_arvore: "",
-                    tipo_documental: "gerados",
-                    descricao: "",
-                    observacao: "",
-                },
-                &pagina,
+                banco, instalacao, CENARIO, &unidade, criterios, &pagina,
             )
             .unwrap();
         }
     }
 }
-
 pub(super) fn verificar_wire(
     origem: InstalacaoGravada,
     indice: u32,
@@ -236,11 +255,18 @@ fn conferir_cli(origem: InstalacaoGravada, indice: usize) {
         "--json",
         "documento",
         "buscar",
-        "--texto",
-        gravacao.texto,
         "--tipo-documental",
         "gerados",
     ];
+    for (flag, valor) in [
+        ("--texto", gravacao.texto),
+        ("--descricao", gravacao.descricao),
+        ("--observacao", gravacao.observacao),
+    ] {
+        if !valor.is_empty() {
+            args.extend([flag, valor]);
+        }
+    }
     if let Some((de, ate)) = gravacao.periodo_geracao {
         args.extend(["--tipo-data", "geracao", "--de", de, "--ate", ate]);
     }
@@ -261,6 +287,13 @@ fn conferir_cli(origem: InstalacaoGravada, indice: usize) {
         String::from_utf8_lossy(&saida.stderr)
     );
     let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+    if gravacao.total == 0 {
+        assert_eq!(json["resultado"], "sem_resultado");
+        assert_eq!(json["total_declarado"], 0);
+        assert_eq!(json["documentos"].as_array().unwrap().len(), 0);
+        assert!(json.get("faixa_observada").is_none());
+        return;
+    }
     assert_eq!(json["resultado"], "lista");
     assert_eq!(json["total_declarado"], gravacao.total);
     let (inicio, fim) = gravacao.faixas[indice];
@@ -322,7 +355,11 @@ fn pesquisa_documental_gravada_goias_preserva_faixa_com_linhas_ausentes() {
     assert_eq!(campos["selData"], [goias::TIPO_DATA]);
     assert_eq!(goias::TIPO_DOCUMENTAL, "gerados");
     assert_eq!(
-        gravacao.processos.map(|p| p.len()),
+        gravacao
+            .processos
+            .iter()
+            .map(|p| p.len())
+            .collect::<Vec<_>>(),
         [goias::LINKS_DOCUMENTOS.0 / 2, goias::LINKS_DOCUMENTOS.1 / 2]
     );
     conferir_cli(InstalacaoGravada::Goias, 0);
@@ -362,7 +399,7 @@ fn pesquisa_documental_gravada_aceita_post_original_e_recusa_coorte_nao_observad
                 CENARIO,
             )
         };
-        for (indice, post) in gravacao.post.into_iter().enumerate() {
+        for (indice, post) in gravacao.post.iter().copied().enumerate() {
             let resposta = buscar(post);
             assert_eq!(resposta.estado, anti_ies::Estado::Ok);
             assert!(resposta.corpo.contains("class='pesquisaResultado'"));

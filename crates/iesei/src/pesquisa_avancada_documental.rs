@@ -12,8 +12,25 @@ pub struct Criterios<'a> {
     pub q: &'a str,
     pub de: &'a str,
     pub ate: &'a str,
+    pub restringe: bool,
+    pub descricao: &'a str,
+    pub observacao: &'a str,
 }
 
+fn criterios_validos(cenario: &str, filtros: Criterios<'_>) -> bool {
+    let textos = [filtros.q, filtros.descricao, filtros.observacao];
+    !cenario.is_empty()
+        && textos.iter().any(|texto| !texto.is_empty())
+        && textos.iter().all(|texto| {
+            texto.is_empty() || (!texto.trim().is_empty() && !texto.chars().any(char::is_control))
+        })
+        && [filtros.de, filtros.ate]
+            .iter()
+            .all(|data| !data.trim().is_empty() && !data.chars().any(char::is_control))
+        && [filtros.descricao, filtros.observacao]
+            .iter()
+            .all(|texto| texto.encode_utf16().count() <= 250)
+}
 /// Registra um zero observado para a combinação integral dos critérios.
 ///
 /// # Errors
@@ -23,21 +40,17 @@ pub fn guardar_zero(
     escopo: Escopo<'_>,
     criterios: Criterios<'_>,
 ) -> rusqlite::Result<()> {
-    if escopo.cenario.is_empty()
-        || [criterios.q, criterios.de, criterios.ate]
-            .iter()
-            .any(|valor| valor.trim().is_empty() || valor.chars().any(char::is_control))
-    {
+    if !criterios_validos(escopo.cenario, criterios) {
         return Err(rusqlite::Error::InvalidQuery);
     }
     let inseridos = banco.execute(
         "INSERT INTO pesquisa_avancada_documental_zero
-              (origem, cenario, unidade, orgaos, q, data_inicio, data_fim)
-          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+              (origem, cenario, unidade, orgaos, restringe, q, data_inicio, data_fim, descricao, observacao)
+          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
           WHERE NOT EXISTS (
               SELECT 1 FROM pesquisa_avancada_documental_pagina
               WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND orgaos=?4
-                AND q=?5 AND data_inicio=?6 AND data_fim=?7 AND restringe=1
+                AND restringe=?5 AND q=?6 AND data_inicio=?7 AND data_fim=?8 AND descricao=?9 AND observacao=?10
           )
           ON CONFLICT DO NOTHING",
         params![
@@ -45,9 +58,12 @@ pub fn guardar_zero(
             escopo.cenario,
             escopo.unidade.as_str(),
             chave_orgaos(criterios.orgaos)?,
+            criterios.restringe,
             criterios.q,
             criterios.de,
             criterios.ate,
+            criterios.descricao,
+            criterios.observacao,
         ],
     )?;
     if inseridos == 0 && !tem_zero(banco, escopo, criterios)? {
@@ -86,16 +102,19 @@ pub fn tem_zero(
 ) -> rusqlite::Result<bool> {
     banco.query_row(
         "SELECT EXISTS (SELECT 1 FROM pesquisa_avancada_documental_zero
-          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND orgaos=?4 AND q=?5
-            AND data_inicio=?6 AND data_fim=?7)",
+          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND orgaos=?4 AND restringe=?5
+            AND q=?6 AND data_inicio=?7 AND data_fim=?8 AND descricao=?9 AND observacao=?10)",
         params![
             escopo.instalacao.url_base(),
             escopo.cenario,
             escopo.unidade.as_str(),
             chave_orgaos(criterios.orgaos)?,
+            criterios.restringe,
             criterios.q,
             criterios.de,
             criterios.ate,
+            criterios.descricao,
+            criterios.observacao,
         ],
         |linha| linha.get(0),
     )
@@ -109,26 +128,25 @@ pub fn guardar_pagina(
     banco: &mut Connection,
     escopo: Escopo<'_>,
     criterios: Criterios<'_>,
-    restringe: bool,
     pagina: &PaginaObservada,
 ) -> Result<(), ErroPesquisaDocumento> {
-    if !validar_pagina(pagina) {
+    if !criterios_validos(escopo.cenario, criterios) || !validar_pagina(pagina) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
     let tx = banco.transaction()?;
-    if restringe && tem_zero(&tx, escopo, criterios)? {
+    if tem_zero(&tx, escopo, criterios)? {
         return Err(ErroPesquisaDocumento::CoorteContraditoria);
     }
     let chave = tx.query_row(
         "INSERT INTO pesquisa_avancada_documental_pagina
-           (origem, cenario, unidade, orgaos, restringe, q, data_inicio, data_fim, pagina, inicio, fim, total)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
-         ON CONFLICT(origem, cenario, unidade, orgaos, restringe, q, data_inicio, data_fim, pagina)
+           (origem, cenario, unidade, orgaos, restringe, q, data_inicio, data_fim, descricao, observacao, pagina, inicio, fim, total)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+         ON CONFLICT(origem, cenario, unidade, orgaos, restringe, q, data_inicio, data_fim, descricao, observacao, pagina)
          DO UPDATE SET inicio=excluded.inicio, fim=excluded.fim, total=excluded.total
          RETURNING chave",
         params![
             escopo.instalacao.url_base(), escopo.cenario, escopo.unidade.as_str(),
-            chave_orgaos(criterios.orgaos)?, restringe, criterios.q, criterios.de, criterios.ate,
+            chave_orgaos(criterios.orgaos)?, criterios.restringe, criterios.q, criterios.de, criterios.ate, criterios.descricao, criterios.observacao,
             pagina.pagina, inteiro(pagina.inicio)?, inteiro(pagina.fim)?, inteiro(pagina.total_declarado)?,
         ],
         |linha| linha.get::<_, i64>(0),
@@ -141,12 +159,7 @@ pub fn guardar_pagina(
         tx.execute(
             "INSERT INTO pesquisa_avancada_documental_linha
                (chave, posicao, id_documento, rotulo, unidade_linha, data_documento, id_anexo)
-             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
-          WHERE NOT EXISTS (
-              SELECT 1 FROM pesquisa_avancada_documental_pagina
-              WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND orgaos=?4
-                AND q=?5 AND data_inicio=?6 AND data_fim=?7 AND restringe=1
-          )",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 chave,
                 i64::try_from(posicao).map_err(|_| ErroPesquisaDocumento::EntradaInvalida)?,
@@ -170,7 +183,6 @@ pub fn consultar_pagina(
     banco: &Connection,
     escopo: Escopo<'_>,
     criterios: Criterios<'_>,
-    restringe: bool,
     deslocamento: u64,
 ) -> Result<Option<PaginaObservada>, ErroPesquisaDocumento> {
     let inicio = deslocamento
@@ -180,16 +192,18 @@ pub fn consultar_pagina(
         .query_row(
             "SELECT chave, pagina, fim, total FROM pesquisa_avancada_documental_pagina
           WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND orgaos=?4 AND restringe=?5
-            AND q=?6 AND data_inicio=?7 AND data_fim=?8 AND inicio=?9",
+            AND q=?6 AND data_inicio=?7 AND data_fim=?8 AND descricao=?9 AND observacao=?10 AND inicio=?11",
             params![
                 escopo.instalacao.url_base(),
                 escopo.cenario,
                 escopo.unidade.as_str(),
                 chave_orgaos(criterios.orgaos)?,
-                restringe,
+                criterios.restringe,
                 criterios.q,
                 criterios.de,
                 criterios.ate,
+                criterios.descricao,
+                criterios.observacao,
                 inteiro(inicio)?,
             ],
             |linha| {
@@ -205,7 +219,7 @@ pub fn consultar_pagina(
     let Some((chave, pagina, fim, total)) = cabecalho else {
         return Ok(None);
     };
-    if restringe && tem_zero(banco, escopo, criterios)? {
+    if tem_zero(banco, escopo, criterios)? {
         return Err(ErroPesquisaDocumento::CoorteContraditoria);
     }
     let mut consulta = banco.prepare(
