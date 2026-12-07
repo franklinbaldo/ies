@@ -249,6 +249,8 @@ lista as pesquisas salvas da sessão atual.
 [`ies usuario listar-unidades`](cli/usuario-listar-unidades.md)
 lista as unidades com permissão da conta em uso.
 
+[`ies usuario listar-acessos`](cli/usuario-listar-acessos.md) consulta o histórico publicado para o usuário da sessão.
+
 ## Replay de cassettes: fora da CLI pública
 
 Não há `ies replay`: o subcomando é erro de uso (saída 2). O binário de

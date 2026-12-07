@@ -97,6 +97,7 @@ acoes_do_sei! {
         GrupoBlocoListar => "grupo_bloco_listar",
         GrupoEmailConsultar => "grupo_email_consultar",
         GrupoEmailListar => "grupo_email_listar",
+        InfraAcessoUsuarioListar => "infra_acesso_usuario_listar",
         InfraTrocarUnidade => "infra_trocar_unidade",
         LixeiraListar => "lixeira_listar",
         GrupoContatoConsultar => "grupo_contato_consultar",
