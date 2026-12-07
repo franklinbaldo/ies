@@ -283,3 +283,123 @@ fn nome_na_arvore_e_numero_proprio_nao_compartilham_coorte_negativa() {
         );
     }
 }
+
+#[test]
+fn coorte_parcial_nao_redireciona_para_documento_exato() {
+    use iesei::documento_versoes::{DocumentoSimulado, Revisao, guardar};
+    use iesei::pesquisa_documento::{Criterios, PaginaObservada, registrar_pagina};
+    use std::num::NonZeroU32;
+
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    banco_cassettes::guardar(
+        &mut banco,
+        "cenario",
+        &ControleResumido {
+            instalacao: instalacao.clone(),
+            unidade: unidade.clone(),
+            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+            gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+        },
+    )
+    .unwrap();
+    guardar(
+        &mut banco,
+        "cenario",
+        &DocumentoSimulado {
+            instalacao: instalacao.clone(),
+            id_documento: "21".into(),
+            id_procedimento: "10".into(),
+            numero_processo: "00001.000001/2026-01".into(),
+            numero: "007".into(),
+            tipo: "Despacho".into(),
+            revisoes: vec![Revisao {
+                versao: NonZeroU32::new(1).unwrap(),
+                usuario: "TESTE".into(),
+                unidade: "TESTE".into(),
+                modificacao: "06/12/2026".into(),
+                html_corpo: "Teste".into(),
+            }],
+        },
+    )
+    .unwrap();
+
+    let buscar = |banco: &Connection, offset: u64| {
+        responder_pesquisa(
+            "POST",
+            "/sei/controlador.php?acao=protocolo_pesquisar",
+            &format!(
+                "rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa=007&hdnInicio={offset}"
+            ),
+            banco,
+            &instalacao,
+            "cenario",
+        )
+    };
+    let criterios = Criterios {
+        termo: "007",
+        q: "",
+        numero_proprio: "",
+        nome_na_arvore: "",
+        tipo_documental: "ambos",
+    };
+    let pagina = PaginaObservada {
+        pagina: 2,
+        inicio: 11,
+        fim: 20,
+        total_declarado: 20,
+        linhas: vec![],
+    };
+    // Uma coorte em outro escopo não elimina o fallback legado.
+    registrar_pagina(
+        &mut banco,
+        &instalacao,
+        "cenario",
+        &unidade,
+        Criterios {
+            tipo_documental: "gerados",
+            ..criterios
+        },
+        &pagina,
+    )
+    .unwrap();
+    let exato = buscar(&banco, 0);
+    assert_eq!(exato.estado, Estado::Redirecionamento);
+    assert!(exato.localizacao.unwrap().contains("id_documento=21&"));
+
+    // A mesma coorte já tem uma lista observada, mas não sua primeira página.
+    registrar_pagina(
+        &mut banco,
+        &instalacao,
+        "cenario",
+        &unidade,
+        criterios,
+        &pagina,
+    )
+    .unwrap();
+    for offset in [0, 10] {
+        let resposta = buscar(&banco, offset);
+        assert_eq!(resposta.estado, Estado::DadosInsuficientes);
+        assert!(resposta.localizacao.is_none());
+        assert!(!resposta.corpo.contains("pesquisaSemResultado"));
+    }
+    registrar_pagina(
+        &mut banco,
+        &instalacao,
+        "cenario",
+        &unidade,
+        criterios,
+        &PaginaObservada {
+            pagina: 1,
+            inicio: 1,
+            fim: 10,
+            ..pagina
+        },
+    )
+    .unwrap();
+    for offset in [0, 10] {
+        assert_eq!(buscar(&banco, offset).estado, Estado::Ok);
+    }
+}
