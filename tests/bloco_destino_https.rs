@@ -531,3 +531,28 @@ mod composicao;
 
 #[path = "bloco_destino_https/composicao_integral.rs"]
 mod composicao_integral;
+
+fn recusar_destino_disponibilizado(
+    executar: impl Fn(&[&str]) -> std::process::Output,
+    numero: &str,
+) {
+    for confirmar in [false, true] {
+        let mut args = vec![
+            "--json",
+            "--unidade",
+            "ORIGEM",
+            "bloco",
+            "alterar",
+            numero,
+            "--para",
+            "SEGUNDA",
+        ];
+        if confirmar {
+            args.push("--confirmar");
+        }
+        let saida = executar(&args);
+        assert_eq!(saida.status.code(), Some(1));
+        assert!(saida.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&saida.stderr).contains("EstadoNaoGerado"));
+    }
+}
