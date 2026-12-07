@@ -1,0 +1,381 @@
+//! Agendamento no formulário servido, confirmado pela lista relida do documento.
+use super::{ler, link};
+use crate::acao_do_sei::AcaoDoSei;
+use crate::arvore_processo::{barra_do_no, endereco::conferir_endereco_relativo_por};
+use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
+use crate::formulario_web::{
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
+    consulta_do_controlador, derivar_submissao, enviar_submissao_via, localizar_formulario,
+};
+use crate::instalacao::Instalacao;
+use crate::processo_concluir::escrita::{Contador, obter_tela};
+use crate::processo_concluir_cli::com_sessao;
+use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore};
+use crate::tela_html::{Elemento, arvore};
+use crate::unidade_retornos::DataCivil;
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
+use anyhow::{Context, ensure};
+
+const AGENDAR: AcaoDoSei = AcaoDoSei::PublicacaoAgendar;
+const FORM: &str = "frmPublicacaoCadastro";
+const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: AGENDAR,
+    formulario: FORM,
+    envio: EnvioDoFormulario::BotaoDeEnvio("sbmCadastrarPublicacao"),
+    campos_ocultos_exigidos: &[
+        "hdnInfraTipoPagina",
+        "hdnIdPublicacao",
+        "hdnStaEstado",
+        "hdnStaTipoVeiculoPublicacao",
+        "hdnStaMotivo",
+        "hdnIdVeiculoPublicacao",
+        "hdnDtaDisponibilizacao",
+    ],
+    campos_ocultos_reescritos: &[
+        "hdnStaMotivo",
+        "hdnIdVeiculoPublicacao",
+        "hdnDtaDisponibilizacao",
+    ],
+    campos_usuario: &[
+        "txtDocumento",
+        "txtIdentificacaoDocumento",
+        "selStaMotivo",
+        "selVeiculoPublicacao",
+        "txtDisponibilizacao",
+        "txaResumo",
+        "txtPaginaIO",
+        "txtDataIO",
+    ],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::AgendamentoDePublicacao,
+    },
+};
+
+#[derive(Clone, Copy)]
+struct Documento<'a> {
+    processo: &'a str,
+    id: &'a str,
+    numero: &'a str,
+}
+
+struct Pedido<'a> {
+    data: String,
+    resumo: &'a str,
+    veiculo: Option<&'a str>,
+    motivo: &'a str,
+}
+
+struct Plano {
+    submissao: SubmissaoDerivada,
+    veiculo: String,
+    motivo: String,
+}
+
+pub(crate) fn data_da_publicacao(valor: &str) -> anyhow::Result<DataCivil> {
+    DataCivil::ler(valor)
+        .or_else(|| crate::cli_unidade_aux::data_do_acervo(valor).ok())
+        .context("Use uma data civil em DD/MM/AAAA ou AAAA-MM-DD")
+}
+
+fn url_da_tela(instalacao: &Instalacao, href: &str, doc: Documento<'_>) -> anyhow::Result<String> {
+    conferir_endereco_relativo_por(instalacao, href, AGENDAR, "id_procedimento", doc.processo)?;
+    let url = conferir_endereco_relativo_por(instalacao, href, AGENDAR, "id_documento", doc.id)?;
+    let (_, query) = href.split_once('?').context("Agendamento sem consulta")?;
+    ensure!(
+        ConsultaDoControlador::ler(query)?.unico("arvore") == Ok("1"),
+        "Agendamento fora da árvore"
+    );
+    Ok(url)
+}
+
+fn oferta(instalacao: &Instalacao, html: &str, doc: Documento<'_>) -> anyhow::Result<String> {
+    let barra = barra_do_no(html, doc.id)?.context("Barra do documento ausente")?;
+    let dom = arvore(&barra);
+    let mut agenda = None;
+    for href in dom.elementos("a").filter_map(|no| no.atributo("href")) {
+        ensure!(
+            !menciona_acao(href, AcaoDoSei::PublicacaoListar),
+            "O documento já oferece uma lista de publicações"
+        );
+        if menciona_acao(href, AGENDAR) {
+            ensure!(
+                agenda.replace(href).is_none(),
+                "Oferta de agendamento ambígua"
+            );
+        }
+    }
+    url_da_tela(
+        instalacao,
+        agenda.context("Agendamento não oferecido na barra do documento")?,
+        doc,
+    )
+}
+
+fn controle<'a>(form: Elemento<'a>, nome: &str, tipo: &str) -> anyhow::Result<Elemento<'a>> {
+    let mut controles = form.com_id(nome);
+    let no = controles
+        .next()
+        .filter(|no| {
+            no.nome() == tipo && no.atributo("name") == Some(nome) && !no.presente("disabled")
+        })
+        .with_context(|| format!("Controle de agendamento ausente ou inválido: {nome}"))?;
+    ensure!(
+        controles.next().is_none(),
+        "Controle de agendamento ambíguo: {nome}"
+    );
+    Ok(no)
+}
+
+fn opcoes<'a>(select: Elemento<'a>) -> impl Iterator<Item = (&'a str, String)> {
+    select.elementos("option").filter_map(|no| {
+        let id = no.atributo("value")?;
+        (!id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) && !no.presente("disabled")).then(
+            || {
+                (
+                    id,
+                    no.texto().split_whitespace().collect::<Vec<_>>().join(" "),
+                )
+            },
+        )
+    })
+}
+
+fn escolher<'a>(select: Elemento<'a>, pedido: Option<&str>) -> anyhow::Result<(&'a str, String)> {
+    use crate::indice_local::chave_da_unidade as chave;
+    let opcoes: Vec<_> = opcoes(select).collect();
+    let nome = pedido.map(chave).filter(|nome| !nome.is_empty());
+    let mut candidatas = opcoes
+        .iter()
+        .filter(|(_, rotulo)| nome.as_ref().is_none_or(|nome| chave(rotulo) == *nome));
+    let escolhida = candidatas
+        .next()
+        .context("Opção de agendamento não oferecida")?;
+    ensure!(
+        candidatas.next().is_none(),
+        "Escolha uma opção publicada sem ambiguidade"
+    );
+    Ok(escolhida.clone())
+}
+
+fn preparar(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    doc: Documento<'_>,
+    unidade: Option<&str>,
+    pedido: &Pedido<'_>,
+) -> anyhow::Result<Plano> {
+    let dom = arvore(tela.html);
+    let form = localizar_formulario(&dom, FORM)?;
+    let action = form
+        .atributo("action")
+        .context("Ação do cadastro ausente")?;
+    url_da_tela(instalacao, action, doc)?;
+    let (_, consulta) = action.split_once('?').context("Ação sem consulta")?;
+    ensure!(
+        ConsultaDoControlador::ler(consulta)?.acao_de_origem() == Ok(AGENDAR.como_na_url()),
+        "Origem do envio do agendamento divergente"
+    );
+    ensure!(
+        controle(form, "txtDocumento", "input")?.atributo("value") == Some(doc.numero)
+            && controle(form, "hdnIdPublicacao", "input")?.atributo("value") == Some(""),
+        "O formulário não corresponde a um novo agendamento do documento"
+    );
+    let (id_veiculo, veiculo) = escolher(
+        controle(form, "selVeiculoPublicacao", "select")?,
+        pedido.veiculo,
+    )?;
+    let (id_motivo, motivo) = escolher(
+        controle(form, "selStaMotivo", "select")?,
+        Some(pedido.motivo),
+    )?;
+    ensure!(
+        controle(form, "hdnIdVeiculoPublicacao", "input")?.atributo("value") == Some(id_veiculo),
+        "Somente o veículo inicial publicado está coberto pelo agendamento"
+    );
+    ensure!(
+        !controle(form, "selVeiculoIO", "select")?
+            .elementos("option")
+            .any(|no| {
+                no.atributo("value")
+                    .is_some_and(|v| !v.is_empty() && v != "null")
+            }),
+        "Agendamento pela Imprensa Nacional fora do formulário observado"
+    );
+    let identificacao = controle(form, "txtIdentificacaoDocumento", "input")?
+        .atributo("value")
+        .context("Identificação do documento ausente")?;
+    let campos = [
+        ("txtDocumento", doc.numero),
+        ("txtIdentificacaoDocumento", identificacao),
+        ("selVeiculoPublicacao", id_veiculo),
+        ("hdnIdVeiculoPublicacao", id_veiculo),
+        ("selStaMotivo", id_motivo),
+        ("hdnStaMotivo", id_motivo),
+        ("txtDisponibilizacao", pedido.data.as_str()),
+        ("hdnDtaDisponibilizacao", pedido.data.as_str()),
+        ("txaResumo", pedido.resumo),
+        ("txtPaginaIO", ""),
+        ("txtDataIO", ""),
+    ];
+    Ok(Plano {
+        submissao: derivar_submissao(&OPERACAO, instalacao, tela, unidade, &campos)?,
+        veiculo,
+        motivo,
+    })
+}
+
+fn aceite(loc: &str, post: &str, doc: Documento<'_>) -> anyhow::Result<()> {
+    let consulta = ConsultaDoControlador::ler(
+        consulta_do_controlador(loc, post)
+            .context("Redirecionamento de agendamento fora da origem")?,
+    )?;
+    ensure!(
+        consulta.acao() == Ok(AcaoDoSei::ArvoreVisualizar.como_na_url())
+            && consulta.acao_de_origem() == Ok(AGENDAR.como_na_url())
+            && consulta.unico("id_documento") == Ok(doc.id)
+            && consulta.unico("id_procedimento") == Ok(doc.processo)
+            && consulta.unico("arvore") == Ok("1")
+            && consulta.unico("atualizar_arvore") == Ok("1"),
+        "Redirecionamento não confirmou o contexto do agendamento"
+    );
+    Ok(())
+}
+
+fn conferir_lista(
+    instalacao: &Instalacao,
+    html: &crate::tela_html::HtmlServido,
+    doc: Documento<'_>,
+    veiculo: &str,
+    motivo: &str,
+    pedido: &Pedido<'_>,
+) -> anyhow::Result<()> {
+    let itens = ler(instalacao, html, (doc.id, doc.processo), doc.numero)?;
+    let [item] = itens.as_slice() else {
+        anyhow::bail!("A releitura não publicou um único agendamento");
+    };
+    ensure!(
+        item.veiculo == veiculo
+            && item.motivo == motivo
+            && item.data == pedido.data
+            && item
+                .resumo
+                .split_whitespace()
+                .eq(pedido.resumo.split_whitespace()),
+        "A publicação relida diverge dos critérios de agendamento"
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod acervo;
+
+pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
+    use crate::{Documento as CliDocumento, DocumentoAcao, Domain};
+    let Domain::Documento(CliDocumento {
+        acao:
+            Some(DocumentoAcao::AgendarPublicacao {
+                numero,
+                data,
+                resumo,
+                veiculo,
+                motivo,
+                confirmar,
+            }),
+        processo,
+        ..
+    }) = &cli.command
+    else {
+        return None;
+    };
+    Some(com_sessao(cli, |sessao, indice| {
+        if *confirmar {
+            crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+        }
+        let instalacao = Instalacao::interpretar(sessao.origem).context("Instalação inválida")?;
+        let leitura = PedidoDoDocumento {
+            numero,
+            processo: processo.as_ref(),
+            unidade: cli.unidade.as_deref(),
+            anexo: PedidoDoAnexo::default(),
+        };
+        let pedido = Pedido {
+            data: data.to_string(),
+            resumo: resumo.trim(),
+            veiculo: veiculo.as_deref(),
+            motivo,
+        };
+        let mut envio = EnvioHttps;
+        let mut rede = Contador::novo(&mut envio);
+        let aberto = abrir_documento_na_arvore(sessao, &leitura, indice, &mut rede)?;
+        let doc = Documento {
+            processo: &aberto.processo.id,
+            id: &aberto.id_documento,
+            numero: &aberto.numero,
+        };
+        let url = oferta(&instalacao, &aberto.html, doc)?;
+        let (html, mime) = obter_tela(&mut rede, &aberto.cookie, &url)?;
+        let tela = TelaServida {
+            url: &url,
+            html: &html,
+            codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
+                .context("Codificação do formulário de agendamento desconhecida")?,
+        };
+        let plano = preparar(&instalacao, &tela, doc, aberto.unidade.as_deref(), &pedido)?;
+        let Plano {
+            submissao,
+            veiculo,
+            motivo,
+        } = plano;
+        if *confirmar {
+            (|| -> anyhow::Result<()> {
+                let resposta =
+                    enviar_submissao_via(submissao, sessao.cookie, |s, c| rede.post(s, c))?;
+                let RespostaDoEnvio::Redirecionamento(resposta) = resposta else {
+                    anyhow::bail!("O agendamento não retornou o redirecionamento observado");
+                };
+                aceite(
+                    resposta
+                        .localizacao()
+                        .context("O agendamento não retornou Location")?,
+                    resposta.url_do_envio(),
+                    doc,
+                )?;
+                let depois = abrir_documento_na_arvore(sessao, &leitura, indice, &mut rede)?;
+                ensure!(
+                    depois.id_documento == doc.id
+                        && depois.processo.id == doc.processo
+                        && depois.unidade == aberto.unidade,
+                    "Documento, processo ou unidade divergente na releitura"
+                );
+                let url_lista = link(&instalacao, &depois.html, doc.id, doc.processo)?;
+                let (lista, _) = obter_tela(&mut rede, &depois.cookie, &url_lista)?;
+                conferir_lista(&instalacao, &lista, doc, &veiculo, &motivo, &pedido)
+            })()
+            .context(
+                "Agendamento sem confirmação por releitura. Confira a lista antes de repetir",
+            )?;
+        }
+        if cli.json {
+            let mut valor = serde_json::json!({
+                "numero": doc.numero, "processo": aberto.processo.nup, "veiculo": veiculo,
+                "motivo": motivo, "data": pedido.data, "agendado": confirmar, "requisicoes": rede.feitas(),
+            });
+            crate::indice_local::anexar_avisos(&mut valor, indice);
+            println!("{valor}");
+        } else if *confirmar {
+            println!(
+                "Publicação do documento {} agendada no veículo {} para {} e conferida na lista.",
+                doc.numero, veiculo, pedido.data
+            );
+        } else {
+            println!(
+                "Prévia: agendar a publicação do documento {} no veículo {} para {}. Use --confirmar no treinamento.",
+                doc.numero, veiculo, pedido.data
+            );
+        }
+        Ok(())
+    }))
+}

@@ -11,6 +11,9 @@ use crate::{Cli, Documento, DocumentoAcao, Domain};
 use anyhow::{Context, ensure};
 use serde::Serialize;
 
+mod agendamento;
+pub(crate) use agendamento::data_da_publicacao;
+
 #[derive(Serialize)]
 struct Publicacao {
     tipo: String,
@@ -159,7 +162,7 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
         ..
     }) = &cli.command
     else {
-        return None;
+        return agendamento::tentar_agendar(cli);
     };
     Some(com_sessao(cli, |sessao, indice| {
         let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
