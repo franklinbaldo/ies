@@ -5,7 +5,10 @@ fn cli_lista_permissoes_da_sessao_sem_trocar_unidade() {
     let contexto = "&infra_sistema=100000100&infra_unidade_atual=007";
     let saida = executar_listagem_web(&["usuario", "listar-unidades"], contexto, |hash| {
         let controle = format!(
-            r#"<a id="lnkInfraUnidade" onclick="window.location.href='controlador.php?acao=infra_trocar_unidade{contexto}&infra_hash={hash}';">TESTE</a>"#
+            r#"<a id="lnkInfraUnidade" onclick="window.location.href='controlador.php?acao=infra_trocar_unidade{contexto}&infra_hash={hash}';">TESTE</a>
+            <input id="hdnTipoVisualizacao" value="R">
+            <table id="tblProcessosRecebidos"><caption>0 registros:</caption></table>
+            <table id="tblProcessosGerados"><caption>0 registros:</caption></table>"#
         );
         let tela = r#"
             <script>function selecionarUnidade(idUnidade){
