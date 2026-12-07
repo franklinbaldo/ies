@@ -10,7 +10,9 @@ FORM_LISTA = "frmGrupoContatoLista"
 FORM_CADASTRO = "frmGrupoContatoCadastro"
 CAMPOS = {"hdnInfraTipoPagina", "hdnInfraNroItens", "hdnInfraItens",
           "hdnInfraItensSelecionados", "hdnInfraItemId", "hdnIdGrupoContato",
-          "txtNome", "txaDescricao", "selContatos"}
+          "txtNome", "txaDescricao", "selContatos", "hdnContatos", "hdnIdContato",
+          "sbmCadastrarGrupoContato", "sbmAlterarGrupoContato", "hdnInfraItensHash",
+          "hdnInfraSelecoes", "hdnInfraCampoOrd", "hdnInfraTipoOrd"}
 VAZIOS = {"area_ausente", "area_ambigua", "area_preenchida", "area_vazia"}
 
 
@@ -61,6 +63,7 @@ class Estrutura(HTMLParser):
         contadores = [z for f, n, z in self.campos if f == FORM_LISTA and n == "hdnInfraNroItens"]
         return {"form_lista": self.forms.count(FORM_LISTA), "form_cadastro": self.forms.count(FORM_CADASTRO),
                 "area": area, "contador": "ausente" if not contadores else "ambiguo" if len(contadores) != 1 else "zero_oculto" if contadores[0] else "outro",
+                "campos_lista": sorted(n for f, n, _ in self.campos if f == FORM_LISTA),
                 "campos_cadastro": sorted(n for f, n, _ in self.campos if f == FORM_CADASTRO)}
 
 
@@ -87,6 +90,9 @@ def resumir(interacoes):
             args = parse_qs(urlsplit(destino).query, keep_blank_values=True)
             a = args.get("acao", [])
             item["destino"] = a[0] if len(a) == 1 and a[0] in ACOES else "outro_ou_ausente"
+            ids = args.get("id_grupo_contato", [])
+            item["id_grupo_contato"] = ("ausente" if not ids else "ambiguo" if len(ids) != 1
+                                        else "vazio" if not ids[0] else "presente")
             item["ancora_presente"] = bool(urlsplit(destino).fragment)
         saida.append(item)
     return saida
