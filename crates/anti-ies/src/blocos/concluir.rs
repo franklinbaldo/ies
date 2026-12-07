@@ -37,7 +37,7 @@ fn consulta_valida(alvo: &str) -> bool {
         && campo("infra_hash") == Some(INFRA_HASH)
 }
 
-fn numero_do_pedido(corpo: &str) -> Option<&str> {
+pub(super) fn numero_do_pedido(corpo: &str) -> Option<&str> {
     let pares = crate::processo_envio::pares(corpo)?;
     let campo = |nome| crate::processo_envio::campo_unico(&pares, nome);
     if pares.len() != FIXOS.len() + 1

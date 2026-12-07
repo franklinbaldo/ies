@@ -159,7 +159,7 @@ impl ListaComLinks {
                 url_da_tela,
                 href,
                 AcaoDoSei::BlocoAssinaturaCancelarDisponibilizacaoSintetico,
-                Some(numero),
+                None,
             ),
             _ => Err(ErroBloco::LinksDeBlocosRepetidos),
         }
