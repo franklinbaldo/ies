@@ -14,12 +14,17 @@ use std::collections::HashSet;
 #[derive(Debug, PartialEq, Eq)]
 struct Documento {
     id: String,
+    campo: String,
     numero: String,
     nome: String,
 }
 
 fn texto(celula: &Elemento<'_>) -> String {
-    celula.texto().split_whitespace().collect::<Vec<_>>().join(" ")
+    celula
+        .texto()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn colunas(celulas: &[Elemento<'_>]) -> Option<(usize, usize)> {
@@ -51,6 +56,7 @@ fn ler_oferta(html: &HtmlServido) -> anyhow::Result<Vec<Documento>> {
     };
     let mut ids = HashSet::new();
     let mut numeros = HashSet::new();
+    let mut campos = HashSet::new();
     let mut oferecidos = Vec::new();
     for linha in linhas {
         if linha == *cabecalho {
@@ -73,10 +79,11 @@ fn ler_oferta(html: &HtmlServido) -> anyhow::Result<Vec<Documento>> {
             .atributo("value")
             .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
             .context("IdDeDocumentoInvalido")?;
-        ensure!(
-            caixa.atributo("name").is_some_and(|n| n.starts_with("chkInfraItem")),
-            "CaixaDeDuplicacaoDesconhecida"
-        );
+        let campo = caixa
+            .atributo("name")
+            .filter(|n| n.starts_with("chkInfraItem"))
+            .context("CaixaDeDuplicacaoDesconhecida")?;
+        ensure!(campos.insert(campo), "CaixaDeDuplicacaoRepetida");
         let celulas: Vec<_> = linha.filhos().collect();
         let numero = texto(celulas.get(*numero).context("NumeroDeDocumentoAusente")?);
         let nome = texto(celulas.get(*documento).context("NomeDeDocumentoAusente")?);
@@ -84,9 +91,13 @@ fn ler_oferta(html: &HtmlServido) -> anyhow::Result<Vec<Documento>> {
             !numero.is_empty() && !nome.is_empty(),
             "DocumentoDeDuplicacaoIncompleto"
         );
-        ensure!(ids.insert(id) && numeros.insert(numero.clone()), "DocumentoDeDuplicacaoAmbiguo");
+        ensure!(
+            ids.insert(id) && numeros.insert(numero.clone()),
+            "DocumentoDeDuplicacaoAmbiguo"
+        );
         oferecidos.push(Documento {
             id: id.to_owned(),
+            campo: campo.to_owned(),
             numero,
             nome,
         });
@@ -114,7 +125,9 @@ fn conferir_formulario(
     let [form] = forms.as_slice() else {
         anyhow::bail!("FormularioDeDuplicacaoAusenteOuRepetido");
     };
-    let action = form.atributo("action").context("ActionDeDuplicacaoAusente")?;
+    let action = form
+        .atributo("action")
+        .context("ActionDeDuplicacaoAusente")?;
     conferir_endereco_relativo(instalacao, action, AcaoDoSei::ProcedimentoDuplicar, id)?;
     Ok(())
 }
@@ -127,46 +140,50 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
-    Some(crate::processo_concluir_cli::com_sessao(cli, |sessao, indice| {
-        let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
-        let mut envio = EnvioHttps;
-        let mut rede = Contador::novo(&mut envio);
-        let (aberto, acoes) = abrir_para_escrever(
-            sessao,
-            &leitura(numero, cli.unidade.as_deref(), true),
-            indice,
-            &mut rede,
-        )?;
-        let id = aberto.arvore.processo.id;
-        let link = ler_duplicacao_da_barra(&instalacao, &acoes.html_da_arvore, &id)?
-            .context("DuplicacaoNaoOferecida")?;
-        let (html, _) = obter_tela(&mut rede, &acoes.cookie, link.as_str())?;
-        conferir_formulario(&instalacao, &html, &id)?;
-        let oferta = ler_oferta(&html)?;
-        let escolhido = selecionar(&oferta, documento)?;
-        if cli.json {
-            let mut valor = serde_json::json!({
-                "nup": numero.as_str(),
-                "id_procedimento": id,
-                "documento": escolhido.numero,
-                "id_documento": escolhido.id,
-                "nome": escolhido.nome,
-                "confirmado": false,
-                "origem": "web",
-                "requisicoes": rede.feitas(),
-            });
-            crate::indice_local::anexar_avisos(&mut valor, indice);
-            println!("{valor}");
-        } else {
-            println!(
-                "Prévia: duplicar {} com {} ({}). Nenhuma duplicação enviada.",
-                numero.as_str(),
-                escolhido.numero,
-                escolhido.nome
-            );
-        }
-        Ok(())
-    }))
+    Some(crate::processo_concluir_cli::com_sessao(
+        cli,
+        |sessao, indice| {
+            let instalacao =
+                Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
+            let mut envio = EnvioHttps;
+            let mut rede = Contador::novo(&mut envio);
+            let (aberto, acoes) = abrir_para_escrever(
+                sessao,
+                &leitura(numero, cli.unidade.as_deref(), true),
+                indice,
+                &mut rede,
+            )?;
+            let id = aberto.arvore.processo.id;
+            let link = ler_duplicacao_da_barra(&instalacao, &acoes.html_da_arvore, &id)?
+                .context("DuplicacaoNaoOferecida")?;
+            let (html, _) = obter_tela(&mut rede, &acoes.cookie, link.as_str())?;
+            conferir_formulario(&instalacao, &html, &id)?;
+            let oferta = ler_oferta(&html)?;
+            let escolhido = selecionar(&oferta, documento)?;
+            if cli.json {
+                let mut valor = serde_json::json!({
+                    "nup": numero.as_str(),
+                    "id_procedimento": id,
+                    "documento": escolhido.numero,
+                    "id_documento": escolhido.id,
+                    "nome": escolhido.nome,
+                    "confirmado": false,
+                    "origem": "web",
+                    "requisicoes": rede.feitas(),
+                });
+                crate::indice_local::anexar_avisos(&mut valor, indice);
+                println!("{valor}");
+            } else {
+                println!(
+                    "Prévia: duplicar {} com {} ({}). Nenhuma duplicação enviada.",
+                    numero.as_str(),
+                    escolhido.numero,
+                    escolhido.nome
+                );
+            }
+            Ok(())
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -185,7 +202,17 @@ mod tests {
         let oferta = ler_oferta(&HtmlServido::de_teste(TELA)).unwrap();
         assert_eq!(selecionar(&oferta, "0013").unwrap().id, "013");
         assert_eq!(selecionar(&oferta, "13").unwrap().id, "13");
+        assert_eq!(selecionar(&oferta, "13").unwrap().campo, "chkInfraItem1");
         assert!(selecionar(&oferta, "013").is_err());
+    }
+
+    #[test]
+    fn seleciona_caixa_explicita_mesmo_desmarcada() {
+        let tela = TELA.replace(" checked", "");
+        let oferta = ler_oferta(&HtmlServido::de_teste(&tela)).unwrap();
+        let escolhido = selecionar(&oferta, "0013").unwrap();
+        assert_eq!(escolhido.campo, "chkInfraItem0");
+        assert_eq!(escolhido.id, "013");
     }
 
     #[test]
@@ -193,6 +220,7 @@ mod tests {
         for tela in [
             TELA.replace("value=\"13\"", "value=\"013\""),
             TELA.replace("<td>13</td>", "<td>0013</td>"),
+            TELA.replace("chkInfraItem1", "chkInfraItem0"),
             TELA.replace("Nº SEI", "Outra coluna"),
             format!("{TELA}{TELA}"),
         ] {
@@ -234,6 +262,7 @@ mod acervo {
             if let [primeiro, segundo, ..] = oferta.as_slice() {
                 assert_ne!(primeiro.id, segundo.id);
                 assert_ne!(primeiro.numero, segundo.numero);
+                assert_ne!(primeiro.campo, segundo.campo);
                 assert_eq!(selecionar(&oferta, &primeiro.numero).unwrap(), primeiro);
                 assert_eq!(selecionar(&oferta, &segundo.numero).unwrap(), segundo);
                 ofertas += 1;
