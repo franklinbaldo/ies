@@ -54,3 +54,20 @@ Ensaio da CLI em treinamento `NOT_RUN`.
 [PR #1195](https://github.com/franklinbaldo/ies/pull/1195) ·
 [Replay](https://github.com/franklinbaldo/ies/actions/runs/47897084702) ·
 [CI e bancada](https://github.com/franklinbaldo/ies/actions/runs/47897078578/job/146902469293)
+
+## Juntar PDFs ao processo
+
+`ies processo juntar NUP --arquivo PDF --tipo TIPO` consulta a oferta
+de cadastro. Com `--confirmar`, a CLI junta PDFs nato-digitais de acesso
+público e relê cada documento. Se o resultado ficar incerto, interrompe
+o lote e informa os itens já confirmados.
+
+O replay da UnB conferiu o recibo e o documento na árvore relida. A
+bancada conferiu os bytes dos dois PDFs pelo número SEI e a interrupção
+do lote após a segunda juntada ficar incerta. Acesso restrito,
+digitalização, outros formatos e ensaio da CLI em treinamento seguem
+pendentes.
+[Contrato](../contracts/cli/processo-juntar.md) ·
+[PR #1201](https://github.com/franklinbaldo/ies/pull/1201) ·
+[Replay UnB](https://github.com/franklinbaldo/ies/actions/runs/47902698824) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47904829523/job/146926606160)
