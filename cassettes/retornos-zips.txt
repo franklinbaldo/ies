@@ -12,3 +12,4 @@ todos-sei-cassettes-pen1.zip 70841f418106b058c4f81c9b13a1322c51ce8cd0 todos-sei-
 todos-sei-cassettes-pen2.zip 32cd3f7feb5a4a80b3b363e9750b9ce0b593d2ff todos-sei-cassettes-pen2.zip
 todos-sei-cassettes-pen3.zip b81b84fca29299f2096fb128593ba52f2ac9a7ab todos-sei-cassettes-pen3.zip
 todos-sei-cassettes-pen4.zip cd48052869dc64fb12c7179e630f3a23c131cbb0 todos-sei-cassettes-pen4.zip
+lote-22044799039c3b65.zip 22044799039c3b65aba900b43f4cc826fd2725c2 lotes/lote-22044799039c3b65.zip
