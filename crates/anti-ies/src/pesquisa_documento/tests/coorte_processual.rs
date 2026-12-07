@@ -293,3 +293,98 @@ fn contato_distingue_coortes_e_papel() {
         }
     }
 }
+
+#[test]
+fn nomes_codificados_na_pesquisa_processual_preservam_a_coorte() {
+    use iesei::pesquisa_processo::{Criterios, registrar_sem_resultado};
+
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    banco_cassettes::guardar(
+        &mut banco,
+        "c",
+        &ControleResumido {
+            instalacao: instalacao.clone(),
+            unidade: unidade.clone(),
+            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+            gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+        },
+    )
+    .unwrap();
+    registrar_sem_resultado(
+        &banco,
+        &instalacao,
+        "c",
+        &unidade,
+        Criterios {
+            tipo_id: "",
+            de: "01/01/2026",
+            ate: "",
+            id_contato: "",
+            papel: "",
+            descricao: "",
+            observacao: "",
+        },
+    )
+    .unwrap();
+    for (radio, data, extra, esperado) in [
+        ("rdoPesquisarEm=P", "txtDataInicio", "", Estado::Ok),
+        ("%72doPesquisarEm=P", "%74xtDataInicio", "", Estado::Ok),
+        (
+            "rdoPesquisarEm=P",
+            "txtDataInicio",
+            "&%74xtDescricaoPesquisa=contrato",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "rdoPesquisarEm=P",
+            "txtDataInicio",
+            "&%74xtObservacaoPesquisa=contrato",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "rdoPesquisarEm=P",
+            "txtDataInicio",
+            "&%63hkSinTramitacao=S",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "rdoPesquisarEm=P",
+            "txtDataInicio",
+            "&%68dnIdContato=007",
+            Estado::RequisicaoInvalida,
+        ),
+        (
+            "rdoPesquisarEm=P",
+            "txtDataInicio",
+            "&txtDescricaoPesquisa=&%74xtDescricaoPesquisa",
+            Estado::RequisicaoInvalida,
+        ),
+        (
+            "rdoPesquisarEm=P",
+            "txtDataInicio",
+            "&%72doPesquisarEm=D",
+            Estado::RequisicaoInvalida,
+        ),
+    ] {
+        let corpo = format!(
+            "{radio}&{data}=01%2F01%2F2026&hdnInicio=0&selOrgaoPesquisa%5B%5D=0{extra}"
+        );
+        let resposta = responder_pesquisa(
+            "POST",
+            "/sei/controlador.php?acao=protocolo_pesquisar",
+            &corpo,
+            &banco,
+            &instalacao,
+            "c",
+        );
+        assert_eq!(resposta.estado, esperado, "{corpo}");
+        assert_eq!(
+            resposta.corpo.contains("pesquisaSemResultado"),
+            esperado == Estado::Ok,
+            "{corpo}"
+        );
+    }
+}
