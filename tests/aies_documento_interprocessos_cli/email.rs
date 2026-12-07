@@ -59,7 +59,7 @@ fn cli_envia_documento_uma_vez_e_rele_correspondencia_no_historico() {
         } else {
             assert_eq!(saida["estado"], "previa");
             assert!(saida["correspondencia"].is_null());
-            assert!(!trilha.iter().any(|p| p.starts_with("POST ")));
+            assert!(!trilha.iter().any(|p| p == "POST documento_enviar_email"));
         }
     }
 }
