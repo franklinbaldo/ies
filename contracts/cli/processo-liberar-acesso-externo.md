@@ -14,6 +14,9 @@ publicadas na tela de gerenciamento. Selecione um contato pelo nome.
 Use `--email` se ele ainda estiver sem usuário externo cadastrado.
 Use `--de` para escolher o remetente quando a unidade tiver várias
 opções e a tela deixar a seleção em aberto.
+A prévia mostra nome, ID do contato, e-mail resolvido, ID do remetente,
+prazo e motivo. A saída JSON inclui `id_contato`, `email`,
+`id_remetente` e `motivo`. Nenhuma senha é exibida.
 
 Com `--confirmar`, em origem de treinamento ou na bancada, a CLI usa
 a senha do arquivo privado da sessão. Ela envia o formulário de acesso
