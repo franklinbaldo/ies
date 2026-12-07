@@ -119,25 +119,7 @@ pub(crate) fn responder(
             nivel_de_detalhe::responder(metodo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_controlar") if eh_controlador_sei(alvo) => {
-            if let Some(resposta) = crate::controle_por_marcador::atender(
-                metodo, alvo, corpo, banco, instalacao, cenario,
-            ) {
-                return resposta;
-            }
-            let resposta = crate::grupo_envio::acrescentar_menu(
-                processo_criacao::controle_com_menu(metodo, alvo, banco, instalacao, cenario),
-                banco,
-                instalacao,
-                cenario,
-            );
-            let resposta =
-                crate::marcador_cadastro::acrescentar_menu(resposta, banco, instalacao, cenario);
-            let resposta =
-                crate::texto_padrao::acrescentar_menu(resposta, banco, instalacao, cenario);
-            let resposta = crate::grupos_acompanhamento::acrescentar_menu(
-                resposta, banco, instalacao, cenario,
-            );
-            crate::grupo_email::acrescentar_menu(resposta, banco, instalacao, cenario)
+            navegacao::controle_com_menus(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some(
             "marcador_listar" | "marcador_cadastrar" | "marcador_alterar" | "marcador_desativar"
