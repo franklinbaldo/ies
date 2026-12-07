@@ -12,11 +12,13 @@ O comando localiza o documento pela árvore e consulta o link
 documento e do processo no link e no formulário retornado.
 
 A lista mostra usuário, unidade, liberação, validade, visualização,
-utilização e cancelamento. A CLI compara a contagem do formulário, a
+utilização e cancelamento. Se o SEI publica o identificador da linha,
+a lista inclui o campo `id`. Use esse valor para selecionar a liberação
+no [comando de cancelamento](documento-cancelar-assinatura-externa.md).
+A CLI compara a contagem do formulário, a
 legenda da tabela e a quantidade de linhas. A saída `--json` inclui
 também número SEI, processo, total e requisições.
 
 A [gravação da UFRJ](../../cassettes/ufrj/documento-assinatura-externa-ufrj--7e09a1815b35.md)
 registra uma liberação antes e depois de um cancelamento. Uma tela
-sem total e sem tabela resulta em erro. As ações de liberar e cancelar
-não fazem parte do comando de leitura.
+sem total e sem tabela resulta em erro.
