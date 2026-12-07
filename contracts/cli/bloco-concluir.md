@@ -11,7 +11,7 @@ implementation: partial
 # ies bloco concluir BLOCO [--confirmar]
 
 Exclusivamente na bancada `https://sei.test/sei`; outras origens são recusadas antes de rede.
-Identidade lexical. Lê Controle e lista de assinatura; exige estado Gerado,
+Identidade lexical. Lê Controle e lista de assinatura; exige estado Gerado ou Retornado,
 link de detalhe concordante e oferta individual única na mesma linha em
 perfil padrão. Deriva formulário observado, sem executar JavaScript.
 
@@ -27,6 +27,9 @@ confirmação positiva; estado Concluído após releitura). Saída 1 sem
 recibo em caso de erro, inclusive efeito incerto após POST.
 
 A projeção de estados incide apenas sobre página sintética integral.
+Na hipótese sintética R525, Retornado exige todos os vínculos próprios
+retornados e cobertura dos destinos; a conclusão preserva flags e vínculos.
+Retorno parcial é recusado. O replay UnB não comprova essa transição.
 O efeito persistente do filtro além da resposta não foi demonstrado.
 
 Fonte: [card UnB](../../cassettes/unb/bloco-concluir-unb--2b056fc99dad.md),

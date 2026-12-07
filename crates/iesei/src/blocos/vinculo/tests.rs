@@ -414,6 +414,9 @@ fn rotas_explicitas_materializam_lexicais_e_recusam_cobertura_parcial() {
     }
 }
 
+#[path = "retorno_conclusao.rs"]
+mod retorno_conclusao;
+
 #[test]
 fn acrescentar_destino_apos_cancelar_preserva_vinculo_anterior() {
     let (db, origem) = banco();

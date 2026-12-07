@@ -26,7 +26,10 @@ pub(super) fn executar<V: EnvioDoControle>(
     anyhow::ensure!(
         sessao.origem() == "https://sei.test/sei"
             && antes.tipo == TipoBloco::Assinatura
-            && antes.estado == EstadoDoBloco::Gerado,
+            && matches!(
+                antes.estado,
+                EstadoDoBloco::Gerado | EstadoDoBloco::Retornado
+            ),
         FalhaLeitura::NaoConfirmado
     );
     let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c))

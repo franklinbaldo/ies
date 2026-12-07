@@ -19,6 +19,11 @@ Com --confirmar, um GET mutador da oferta observada, sem retry nem seguir
 Location. O 302 não é recibo: reler Controle e lista padrão, mesma unidade,
 identidade e descrição, estado Gerado e link de detalhe concordantes.
 
+Na hipótese sintética R525, após conclusão de um bloco integralmente retornado,
+a reabertura reinicia as flags dos vínculos próprios na mesma transação,
+preservando IDs, destinos e documentos. Retorno parcial é recusado.
+Isso permite nova rodada de disponibilização, não comprovada pelo replay UnB.
+
 JSON: unidade, bloco, alterado, filtro_consultado. Alterado true somente
 após releitura positiva; erro após envio não exclui efeito.
 
