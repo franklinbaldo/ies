@@ -40,6 +40,7 @@ mod processo_comentarios;
 mod processo_criacao;
 mod processo_duplicacao;
 pub mod processo_envio;
+mod processo_excluir;
 mod processo_exportacao;
 pub use processo_exportacao::registrar_pdf_integral_observado;
 mod processo_acessos_externos;

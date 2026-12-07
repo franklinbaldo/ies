@@ -146,6 +146,7 @@ acoes_do_sei! {
         ProcedimentoEnviarEmail => "procedimento_enviar_email",
         ProcedimentoEnviar => "procedimento_enviar",
         ProcedimentoEscolherTipo => "procedimento_escolher_tipo",
+        ProcedimentoExcluir => "procedimento_excluir",
         ProcedimentoExcluirRelacionamento => "procedimento_excluir_relacionamento",
         ProcedimentoGerar => "procedimento_gerar",
         ProcedimentoGerarPdf => "procedimento_gerar_pdf",
