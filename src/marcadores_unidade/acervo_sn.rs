@@ -1,3 +1,5 @@
+mod formulario;
+
 use super::{ErroCatalogo, Estado, Selecao, ler_para_listagem};
 use crate::cassette::acervo::gravacao;
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate, html_da_resposta};

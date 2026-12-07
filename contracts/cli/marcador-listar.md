@@ -45,12 +45,13 @@ Os GETs registrados em Goiás e no PEN4 mostram listas distintas. Goiás tem
 [Gravação de Goiás](../../cassettes/go/marcador-listar-estados-go--dccec894637f.md) ·
 [Gravação do PEN4](../../cassettes/pen4/marcador-listar-estados-pen4--96cf765a9c69.md)
 
-No PEN2, no PEN3 e na UFRJ, a resposta ao POST de troca para `N` traz
-`Nenhum registro encontrado.` em um único `label.infraLabelTabelaNenhumRegistro`
-dentro de `#divInfraAreaTabela`. O GET seguinte preserva `N` e traz essa
-área vazia. A leitura da vista N aceita zero quando há o aviso explícito e
-único nessa área, sem tabela concorrente. Uma área sem esse aviso e sem
-tabela continua sendo erro. A alternância não é implementada nesta fatia.
+A resposta ao POST de troca para `N` traz `Nenhum registro encontrado.`
+em `#divInfraAreaTabela`. O PEN3 publica um `label` com a classe
+`infraLabelTabelaNenhumRegistro`. No PEN2 e na UFRJ, a área
+`infraAreaTabela` contém um único `label` sem atributos. O GET seguinte
+preserva `N` e traz a área vazia. A leitura da vista N aceita zero quando há
+um aviso explícito e único nessa área, sem tabela concorrente. Uma área sem
+esse aviso e sem tabela continua sendo erro. A CLI ainda não alterna a vista.
 [Gravação do PEN2](../../cassettes/pen2/marcador-listar-estados-pen2--cf33cf534827.md) ·
 [Gravação do PEN3](../../cassettes/pen3/marcador-listar-estados-pen3--bec8c23594cc.md) ·
 [Gravação da UFRJ](../../cassettes/ufrj/marcador-listar-estados-ufrj--2957966bf6ab.md)
