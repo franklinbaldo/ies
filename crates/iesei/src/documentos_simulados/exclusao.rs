@@ -35,6 +35,10 @@ pub fn oferecida(
                    AND assinaturas>0)
              AND NOT EXISTS (SELECT 1 FROM documento_cancelamento
                  WHERE origem=d.origem AND cenario=d.cenario AND id_documento=d.id_documento)
+             AND NOT EXISTS (SELECT 1 FROM ciencia_documental
+                 WHERE origem=d.origem AND cenario=d.cenario AND id_documento=d.id_documento)
+             AND NOT EXISTS (SELECT 1 FROM ciencia_documental_lista_invisivel
+                 WHERE origem=d.origem AND cenario=d.cenario AND id_documento=d.id_documento)
              AND NOT EXISTS (SELECT 1 FROM sim_documento_movido
                  WHERE origem=d.origem AND cenario=d.cenario AND id_documento=d.id_documento)
              AND NOT EXISTS (SELECT 1 FROM sim_bloco_item
