@@ -27,10 +27,18 @@ fn pesquisar(corpo: &str, banco: &Connection, escopo: Escopo<'_>) -> Result<Stri
         "sbmPesquisar" => v == "Pesquisar",
         "selData" => matches!(v.as_str(), "" | "I"),
         "chkSinDocumentosGerados" | "chkSinDocumentosRecebidos" => v == "S",
-        "hdnIdContato" | "txtContato" | "chkSinInteressado" | "chkSinRemetente"
-        | "chkSinDestinatario" | "hdnInicio" | "txtProtocoloPesquisa" | "q"
-        | "txtNumeroDocumentoPesquisa" | "txtNomeArvoreDocumentoPesquisa"
-        | "txtDescricaoPesquisa" | "txtObservacaoPesquisa" => true,
+        "hdnIdContato"
+        | "txtContato"
+        | "chkSinInteressado"
+        | "chkSinRemetente"
+        | "chkSinDestinatario"
+        | "hdnInicio"
+        | "txtProtocoloPesquisa"
+        | "q"
+        | "txtNumeroDocumentoPesquisa"
+        | "txtNomeArvoreDocumentoPesquisa"
+        | "txtDescricaoPesquisa"
+        | "txtObservacaoPesquisa" => true,
         _ => v.is_empty(),
     }) {
         return Err(Estado::DadosInsuficientes);
@@ -42,7 +50,11 @@ fn pesquisar(corpo: &str, banco: &Connection, escopo: Escopo<'_>) -> Result<Stri
         return Err(Estado::DadosInsuficientes);
     }
     let (id, rotulo, papel) = contato::criterio(
-        corpo, banco, escopo.instalacao, escopo.cenario, escopo.unidade,
+        corpo,
+        banco,
+        escopo.instalacao,
+        escopo.cenario,
+        escopo.unidade,
     )
     .map_err(|_| Estado::DadosInsuficientes)?;
     if id.is_empty() {
@@ -72,12 +84,21 @@ fn pesquisar(corpo: &str, banco: &Connection, escopo: Escopo<'_>) -> Result<Stri
         .and_then(|s| s.parse::<u64>().ok())
         .ok_or(Estado::RequisicaoInvalida)?;
     let coorte = observada::coorte(
-        banco, escopo.instalacao, escopo.cenario, escopo.unidade, criterios,
+        banco,
+        escopo.instalacao,
+        escopo.cenario,
+        escopo.unidade,
+        criterios,
     )
     .map_err(|_| Estado::DadosInsuficientes)?;
     let consultar = |inicio| {
         observada::consultar_por_inicio(
-            banco, escopo.instalacao, escopo.cenario, escopo.unidade, criterios, inicio,
+            banco,
+            escopo.instalacao,
+            escopo.cenario,
+            escopo.unidade,
+            criterios,
+            inicio,
         )
         .map_err(|_| Estado::DadosInsuficientes)
     };
@@ -97,7 +118,11 @@ fn pesquisar(corpo: &str, banco: &Connection, escopo: Escopo<'_>) -> Result<Stri
                 primeira.fim
             };
             paginas::renderizar(
-                banco, escopo.instalacao, escopo.cenario, &pagina, tamanho,
+                banco,
+                escopo.instalacao,
+                escopo.cenario,
+                &pagina,
+                tamanho,
                 paginas::MetatagDaData::Inclusao,
             )?
         }
@@ -106,8 +131,14 @@ fn pesquisar(corpo: &str, banco: &Connection, escopo: Escopo<'_>) -> Result<Stri
     let html = formulario_de_pesquisa(
         escopo.unidade.as_str(),
         criterios.termo,
-        (criterios.q, criterios.numero_proprio, criterios.nome_na_arvore, tipo_documental,
-         criterios.descricao, criterios.observacao),
+        (
+            criterios.q,
+            criterios.numero_proprio,
+            criterios.nome_na_arvore,
+            tipo_documental,
+            criterios.descricao,
+            criterios.observacao,
+        ),
         &conteudo,
         None,
         &[],
