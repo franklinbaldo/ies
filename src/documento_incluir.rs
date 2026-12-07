@@ -285,7 +285,7 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                         modelo.as_str(),
                         processos,
                         &incluidos,
-                        *confirmar
+                        *confirmar,
                     )
                 );
             }
