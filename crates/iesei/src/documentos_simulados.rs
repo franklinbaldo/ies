@@ -334,6 +334,29 @@ pub fn criar(
     })
 }
 
+/// Atualiza somente a descrição do documento na identidade já conferida.
+///
+/// # Errors
+/// Propaga falhas SQLite e recusa se não houver uma única linha alvo.
+pub fn alterar_descricao(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    processo: &str,
+    documento: i64,
+    descricao: &str,
+) -> Result<(), ErroDocumentosSimulados> {
+    let alterados = banco.execute(
+        "UPDATE sim_documento SET descricao=?5
+         WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND id_documento=?4",
+        params![origem.url_base(), cenario, processo, documento, descricao],
+    )?;
+    if alterados != 1 {
+        return Err(ErroDocumentosSimulados::EntradaInvalida);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

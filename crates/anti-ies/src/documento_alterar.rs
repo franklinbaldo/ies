@@ -1,0 +1,117 @@
+//! Alteração sintética da descrição de documento interno (Goiás, passos 37–40).
+use crate::{Estado, Resposta, documentos::campo_formulario_unico, escapar, parametro_unico};
+use iesei::{cancelamento_documento::Situacao, documentos_simulados, instalacao::Instalacao};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
+
+pub(crate) fn link(processo: &str, documento: &str) -> String {
+    format!(
+        "<a href=\"controlador.php?acao=documento_alterar&acao_origem=arvore_visualizar&acao_retorno=arvore_visualizar&id_procedimento={processo}&id_documento={documento}&arvore=1&infra_hash={}\">Alterar Documento</a>",
+        crate::protocolo_sintetico::INFRA_HASH,
+    )
+}
+
+fn alvo(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    processo: &str,
+    documento: &str,
+) -> Result<documentos_simulados::Documento, Estado> {
+    documentos_simulados::conferir_abertura(banco, origem, cenario, processo)
+        .map_err(|erro| crate::documentos::erros_de_modelo(&erro).estado)?;
+    if !matches!(
+        crate::documento_cancelar::estado(banco, origem, cenario, documento, processo)?,
+        Some(Situacao::Disponivel)
+    ) {
+        return Err(Estado::NaoEncontrado);
+    }
+    documentos_simulados::documentos(banco, origem, cenario, processo)
+        .map_err(|_| Estado::DadosInsuficientes)?
+        .into_iter()
+        .find(|doc| doc.id.to_string() == documento)
+        .ok_or(Estado::NaoEncontrado)
+}
+
+fn formulario(processo: &str, documento: &documentos_simulados::Documento) -> Resposta {
+    let hash = crate::protocolo_sintetico::INFRA_HASH;
+    let id = documento.id;
+    let tipo = escapar(&documento.tipo);
+    let descricao = escapar(&documento.descricao);
+    Resposta::html(format!(
+        r#"<html><head><script>
+function confirmarDados() {{
+    document.getElementById('hdnFlagDocumentoCadastro').value = '2';
+    document.getElementById('frmDocumentoCadastro').submit();
+}}
+</script></head><body>
+<form id="frmDocumentoCadastro" method="post" action="controlador.php?acao=documento_alterar&amp;acao_origem=documento_alterar&amp;arvore=1&amp;id_procedimento={processo}&amp;infra_hash={hash}">
+<button type="button" id="btnSalvar" name="btnSalvar" onclick="confirmarDados()" value="Salvar">Salvar</button>
+<label id="lblSerieTitulo">{tipo}</label>
+<input type="text" id="txtDescricao" name="txtDescricao" maxlength="250" value="{descricao}">
+<input type="text" id="txtNomeArvore" name="txtNomeArvore" maxlength="50" value="">
+<textarea id="txaObservacoes" name="txaObservacoes"></textarea>
+<input type="radio" id="optPublico" name="rdoNivelAcesso" value="0" checked>
+<input type="hidden" id="hdnFlagDocumentoCadastro" name="hdnFlagDocumentoCadastro" value="1">
+<input type="hidden" name="hdnIdDocumento" value="{id}">
+<input type="hidden" name="hdnIdProcedimento" value="{processo}">
+</form>
+</body></html>"#
+    ))
+}
+
+pub(crate) fn responder(
+    metodo: &str,
+    url: &str,
+    corpo: &str,
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+) -> Resposta {
+    let resposta = (|| {
+        let decimal = |id: &&str| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit());
+        let processo = parametro_unico(url, "id_procedimento")
+            .filter(decimal)
+            .ok_or(Estado::RequisicaoInvalida)?;
+        if metodo == "GET" {
+            let doc = parametro_unico(url, "id_documento")
+                .filter(decimal)
+                .ok_or(Estado::RequisicaoInvalida)?;
+            return Ok(formulario(
+                processo,
+                &alvo(banco, origem, cenario, processo, doc)?,
+            ));
+        }
+        if metodo != "POST" {
+            return Err(Estado::MetodoNaoPermitido);
+        }
+        let campo = |nome| campo_formulario_unico(corpo, nome);
+        let doc = campo("hdnIdDocumento").ok_or(Estado::RequisicaoInvalida)?;
+        if !decimal(&doc.as_str())
+            || campo("hdnIdProcedimento").as_deref() != Some(processo)
+            || campo("hdnFlagDocumentoCadastro").as_deref() != Some("2")
+            || campo("rdoNivelAcesso").as_deref() != Some("0")
+            || campo("txtNomeArvore").as_deref() != Some("")
+            || campo("txaObservacoes").as_deref() != Some("")
+        {
+            return Err(Estado::RequisicaoInvalida);
+        }
+        let descricao = campo("txtDescricao")
+            .filter(|d| d.encode_utf16().count() <= 250 && !d.contains('\0'))
+            .ok_or(Estado::RequisicaoInvalida)?;
+        let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)
+            .map_err(|_| Estado::DadosInsuficientes)?;
+        let atual = alvo(&tx, origem, cenario, processo, &doc)?;
+        if atual.descricao != descricao {
+            documentos_simulados::alterar_descricao(
+                &tx, origem, cenario, processo, atual.id, &descricao,
+            )
+            .map_err(|erro| crate::documentos::erros_de_modelo(&erro).estado)?;
+        }
+        tx.commit().map_err(|_| Estado::DadosInsuficientes)?;
+        Ok(Resposta::redirecionar(format!(
+            "controlador.php?acao=arvore_visualizar&acao_origem=documento_alterar&id_procedimento={processo}&id_documento={doc}&atualizar_arvore=1&infra_hash={}",
+            crate::protocolo_sintetico::INFRA_HASH,
+        )))
+    })();
+    resposta.unwrap_or_else(Resposta::nova)
+}

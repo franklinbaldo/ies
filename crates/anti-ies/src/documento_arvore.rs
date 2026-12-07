@@ -361,8 +361,11 @@ pub(crate) fn nos_com_proximo_indice(
         let ciencia = crate::documento_ciencia::estado(banco, instalacao, cenario, &id, processo)?
             .ok_or(Estado::DadosInsuficientes)?;
         let mut acoes = crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?;
-        if comentarios_disponiveis && matches!(situacao, Situacao::Disponivel) {
-            acoes.push_str(&crate::processo_comentarios::link_documental(processo, &id));
+        if matches!(situacao, Situacao::Disponivel) {
+            acoes.push_str(&crate::documento_alterar::link(processo, &id));
+            if comentarios_disponiveis {
+                acoes.push_str(&crate::processo_comentarios::link_documental(processo, &id));
+            }
         }
         nos.push_str(&no_de_documento(
             indice,
