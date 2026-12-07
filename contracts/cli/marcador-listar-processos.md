@@ -28,8 +28,10 @@ O filtro é estado de sessão. A consulta lê o valor anterior, usa as ações
 publicadas para aplicar e restaurar o filtro e confere a unidade, o ID e o
 nome filtrado. A CLI deriva a restauração do formulário filtrado mais recente
 aproveitável, mesmo quando a leitura da tabela falha, e confere novamente o
-valor anterior em um GET da visão M. Se não houver formulário filtrado
-aproveitável, usa o formulário da visão por marcadores anterior à aplicação.
+valor anterior em um GET da visão M. Uma página recebida e recusada pela
+conferência também pode fornecer o formulário, sem publicar seus processos.
+Se não for aproveitável, tenta o formulário filtrado anterior à paginação
+e, por último, o da visão por marcadores anterior à aplicação.
 
 Se a restauração ou sua releitura falhar, a CLI retorna erro, omite a lista
 e orienta a conferência na interface. Nenhum POST tem repetição automática.
