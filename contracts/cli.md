@@ -155,17 +155,6 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies status` (opção `--verificar-arquivos` confere metadados locais sem rede)
 - `ies setup`
 
-**Configuração local do setup/status (#212).** Com `IES_CONFIG_FILE`
-definido, o IES não recorre aos caminhos individuais quando o arquivo
-é recusado. `arquivo_configuracao_nao_pode_ser_lido` permanece para
-ausência, tipo não regular, tamanho excessivo e erro de leitura; as
-recusas novas são `ArquivoConfiguracaoLinkSimbolico`,
-`arquivo_configuracao_permissoes_inseguras`,
-`ArquivoConfiguracaoJsonInvalido` e
-`ArquivoConfiguracaoCampoInvalido`. Os campos do JSON devem
-conter caminhos absolutos não vazios; não há leitura remota nem
-exposição do caminho recusado. Ver [erros tipados](../docs/erros-tipados.md).
-
 - `ies login [--forcar]` (login Web na instalação configurada; grava a sessão
   nos arquivos privados)
 - `ies credenciais salvar|status|excluir --origem URL --usuario LOGIN`
@@ -178,18 +167,7 @@ exposição do caminho recusado. Ver [erros tipados](../docs/erros-tipados.md).
 
 ## Configurar caminhos locais
 
-`ies setup --config-file ARQUIVO --url-controle-file ARQUIVO
---cookie-file ARQUIVO --origem-file ARQUIVO` exige as quatro opções
-no clap. São caminhos, nunca conteúdo de sessão. `--json` e
-`--unidade` são globais; setup não verifica unidade nem faz rede.
-
-O destino da configuração e os três caminhos devem ser absolutos.
-Os três arquivos devem existir e, no Unix, ter permissões privadas; o setup
-confere metadados, não testa a conexão. Grava a configuração local
-com criação exclusiva (não sobrescreve) e permissão 0600 no Unix. Sucesso (0) em JSON:
-`{"configuracao":"gravada","conexao":"nao_verificada"}`.
-Falha ao gravar sai com 1 e o erro tipado (`ErroGravacaoDaConfiguracao`)
-em stderr; opção obrigatória ausente é erro do clap (2).
+Veja o [contrato de configuração local](cli/setup.md) para os caminhos exigidos, as permissões e os erros de setup e status.
 
 ## Contratos iniciais de leitura
 
