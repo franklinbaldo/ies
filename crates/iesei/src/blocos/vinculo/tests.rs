@@ -413,3 +413,103 @@ fn rotas_explicitas_materializam_lexicais_e_recusam_cobertura_parcial() {
         assert_eq!(estado(&db, &origem, cenario).as_deref(), Some("Recebido"));
     }
 }
+
+#[test]
+fn acrescentar_destino_apos_cancelar_preserva_vinculo_anterior() {
+    let (db, origem) = banco();
+    db.execute("DELETE FROM sim_bloco_vinculo_sintetico", [])
+        .unwrap();
+    db.execute("DELETE FROM sim_bloco_destino_sintetico WHERE id='7'", [])
+        .unwrap();
+    db.execute(
+        "INSERT INTO sim_bloco_rota_sintetica VALUES(?1,'g','007','a')",
+        [ORIGEM],
+    )
+    .unwrap();
+    assert!(bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
+    assert!(bloco_disponibilizar_sintetico::cancelar(&db, &origem, "g", "007").unwrap());
+    assert_eq!(estado(&db, &origem, "a"), None);
+    assert_eq!(estado(&db, &origem, "g").as_deref(), Some("Gerado"));
+    let detalhe = bloco_detalhe::ler(&db, &origem, "g", TIPO, "007").unwrap();
+    let vinculos = || {
+        let mut stmt = db
+            .prepare(
+                "SELECT destino,receptor FROM sim_bloco_vinculo_sintetico
+             WHERE (origem,gerador,tipo,numero)=(?1,'g','assinatura','007')
+             ORDER BY destino",
+            )
+            .unwrap();
+        stmt.query_map([ORIGEM], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .unwrap()
+    };
+    let antigo = vec![("007".to_owned(), "a".to_owned())];
+    assert_eq!(vinculos(), antigo);
+    db.execute(
+        "INSERT INTO sim_bloco_destino_sintetico VALUES(?1,'g','assinatura','007',1,'7','b')",
+        [ORIGEM],
+    )
+    .unwrap();
+    // Primeiro sem rota; depois rota que colide com receptor já vinculado.
+    for rota_duplicada in [false, true] {
+        if rota_duplicada {
+            db.execute(
+                "INSERT INTO sim_bloco_rota_sintetica VALUES(?1,'g','7','a')",
+                [ORIGEM],
+            )
+            .unwrap();
+        }
+        assert!(
+            bloco_disponibilizar_sintetico::geradora_disponivel(&db, &origem, "g", "007")
+                .unwrap()
+                .is_none()
+        );
+        assert!(!bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
+        assert_eq!(vinculos(), antigo);
+        assert_eq!(estado(&db, &origem, "a"), None);
+        assert_eq!(estado(&db, &origem, "b"), None);
+        assert_eq!(estado(&db, &origem, "g").as_deref(), Some("Gerado"));
+    }
+    // Alterar a rota de 007 não pode remapear o vínculo a já existente.
+    db.execute("UPDATE sim_bloco_rota_sintetica SET receptor='b'", [])
+        .unwrap();
+    let antes: i64 = db
+        .query_row("SELECT total_changes()", [], |r| r.get(0))
+        .unwrap();
+    assert!(
+        bloco_disponibilizar_sintetico::geradora_disponivel(&db, &origem, "g", "007")
+            .unwrap()
+            .is_some()
+    );
+    let depois: i64 = db
+        .query_row("SELECT total_changes()", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(antes, depois);
+    assert_eq!(vinculos(), antigo);
+    assert!(bloco_disponibilizar_sintetico::confirmar(&db, &origem, "g", "007").unwrap());
+    assert_eq!(
+        vinculos(),
+        vec![
+            ("007".to_owned(), "a".to_owned()),
+            ("7".to_owned(), "b".to_owned())
+        ]
+    );
+    for cenario in ["a", "b"] {
+        assert_eq!(estado(&db, &origem, cenario).as_deref(), Some("Recebido"));
+        assert_eq!(
+            bloco_detalhe::ler(&db, &origem, cenario, TIPO, "007").unwrap(),
+            detalhe
+        );
+    }
+    assert!(devolver_vinculado(&db, &origem, "a", "007").unwrap());
+    assert_eq!(
+        estado(&db, &origem, "g").as_deref(),
+        Some("Disponibilizado")
+    );
+    assert!(devolver_vinculado(&db, &origem, "b", "007").unwrap());
+    assert_eq!(estado(&db, &origem, "g").as_deref(), Some("Retornado"));
+    assert_eq!(estado(&db, &origem, "vizinho").as_deref(), Some("Gerado"));
+}

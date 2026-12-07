@@ -32,10 +32,12 @@ de autorização de escrita real.
 Na bancada multiunidade, uma rota configurada explicitamente antes da
 criação associa o ID lexical de destino ao cenário receptor, sem deduzir
 identidade pelo nome. Na confirmação, vínculos novos são materializados
-na mesma transação da projeção; a prévia não os cria. Com rotas
-configuradas e sem vínculo anterior, cobertura parcial ou repetição de
-receptor é recusada. Vínculos anteriores permanecem autoritativos; sem
-configuração mantém-se a bancada monounidade.
+na mesma transação da projeção; a prévia não os cria. Com rotas ou vínculos
+configurados, cobertura parcial ou repetição de receptor é recusada.
+Após cancelar e acrescentar destino, a redisponibilização conserva os
+vínculos anteriores e materializa somente os ausentes. Sem rotas nem
+vínculos mantém-se a bancada monounidade. O recibo confirma a releitura
+Web da geradora, não a releitura independente de todas as receptoras.
 
 JSON candidato: bloco (identidade lexical), unidade, antes ("Gerado"),
 pretendido ("Disponibilizado"), disponibilizado (booleano).
