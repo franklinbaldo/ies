@@ -1,4 +1,4 @@
-//! Movimentação documental sintética: identidade única e vínculo de saída.
+//! Movimentação documental sintética: PDF externo e vínculo de saída.
 use crate::{documentos_simulados, instalacao::Instalacao};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
@@ -19,8 +19,13 @@ pub enum Erro {
     Invalido,
 }
 
-/// Oferta sintética limitada a documentos internos em processos conhecidos.
-/// Não anuncia a operação para documentos cancelados ou já movidos desta origem.
+fn id_externo(doc: &str) -> Option<i64> {
+    let id = doc.strip_prefix('8')?.parse::<i64>().ok()?;
+    (id > 0 && format!("8{id:012}") == doc).then_some(id)
+}
+
+/// Oferta sintética restrita ao PDF externo efetivamente cadastrado.
+/// Não cria oferta para uma revisão ou um documento interno.
 ///
 /// # Errors
 /// Propaga erros SQLite.
@@ -31,20 +36,23 @@ pub fn oferecido(
     doc: &str,
     processo: &str,
 ) -> rusqlite::Result<bool> {
+    let Some(id) = id_externo(doc) else {
+        return Ok(false);
+    };
     banco.query_row(
         "SELECT EXISTS(
-           SELECT 1 FROM documento_simulado d JOIN sim_processo p
+           SELECT 1 FROM externo_documento d JOIN sim_processo p
              ON p.origem=d.origem AND p.cenario=d.cenario AND p.id_procedimento=d.id_procedimento
-           WHERE d.origem=?1 AND d.cenario=?2 AND d.id_documento=?3 AND d.id_procedimento=?4
+           WHERE d.origem=?1 AND d.cenario=?2 AND d.id=?3 AND d.id_procedimento=?4
            AND EXISTS(SELECT 1 FROM sim_processo q WHERE q.origem=p.origem AND q.cenario=p.cenario
                       AND q.id_procedimento<>p.id_procedimento AND q.unidade=p.unidade)
            AND NOT EXISTS(SELECT 1 FROM documento_cancelamento c WHERE c.origem=d.origem
-                          AND c.cenario=d.cenario AND c.id_documento=d.id_documento)
-           AND NOT EXISTS(SELECT 1 FROM sim_documento_movido m WHERE m.origem=d.origem
-                          AND m.cenario=d.cenario AND m.id_documento=d.id_documento
-                          AND m.id_origem=d.id_procedimento)
+                          AND c.cenario=d.cenario AND c.id_documento=?5)
+           AND NOT EXISTS(SELECT 1 FROM sim_documento_externo_movido m
+                          WHERE m.origem=d.origem AND m.cenario=d.cenario
+                          AND m.id_documento=d.id AND m.id_origem=d.id_procedimento)
         )",
-        params![origem.url_base(), cenario, doc, processo],
+        params![origem.url_base(), cenario, id, processo, doc],
         |r| r.get(0),
     )
 }
@@ -58,8 +66,8 @@ pub struct Pedido<'a> {
     pub motivo: &'a str,
 }
 
-/// Uma única transação altera o pai canônico, sua projeção interna e o vínculo.
-/// A primeira fatia não altera catálogos de tipos nem move itens em bloco.
+/// Uma transação altera somente o pai do PDF e registra o vínculo de saída.
+/// O recibo do upload permanece no processo onde o arquivo foi recebido.
 ///
 /// # Errors
 /// Recusa identidade divergente, estado não suportado ou falha SQLite.
@@ -76,13 +84,13 @@ pub fn mover(
         nup,
         motivo,
     } = pedido;
+    let id = id_externo(doc).ok_or(Erro::Invalido)?;
     if de == para || motivo.trim().is_empty() {
         return Err(Erro::Invalido);
     }
     let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
     let a = documentos_simulados::ler_processo(&tx, origem, cenario, de)?.ok_or(Erro::Invalido)?;
-    let b =
-        documentos_simulados::ler_processo(&tx, origem, cenario, para)?.ok_or(Erro::Invalido)?;
+    let b = documentos_simulados::ler_processo(&tx, origem, cenario, para)?.ok_or(Erro::Invalido)?;
     if a.unidade != b.unidade
         || b.nup != nup
         || a.nup == b.nup
@@ -93,66 +101,47 @@ pub fn mover(
         return Err(Erro::Invalido);
     }
     let escopo = origem.url_base();
-    let numero: String = tx.query_row(
-        "SELECT numero FROM documento_simulado WHERE origem=?1 AND cenario=?2 AND id_documento=?3",
-        params![escopo, cenario, doc],
-        |r| r.get(0),
-    )?;
-    let em_bloco: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sim_bloco_item WHERE origem=?1 AND cenario=?2
-                       AND documento=?3 AND processo=?4)",
-        params![escopo, cenario, numero, a.nup],
-        |r| r.get(0),
-    )?;
-    if em_bloco {
-        return Err(Erro::Invalido);
-    }
-    let interno: Option<(String, String)> = tx
+    // Compatibilidade do catálogo é uma limitação da bancada: o JOIN da
+    // releitura não pode perder o documento nem alterar seu rótulo.
+    let dados: Option<(String, String)> = tx
         .query_row(
-            "SELECT id_procedimento, id_serie FROM sim_documento
-         WHERE origem=?1 AND cenario=?2 AND CAST(id_documento AS TEXT)=?3",
-            params![escopo, cenario, doc],
+            "SELECT d.numero_sei, a.nome
+             FROM externo_documento d JOIN externo_tipo a
+               ON a.origem=d.origem AND a.cenario=d.cenario
+               AND a.id_procedimento=d.id_procedimento AND a.id_serie=d.id_serie
+             JOIN externo_tipo b ON b.origem=a.origem AND b.cenario=a.cenario
+               AND b.id_serie=a.id_serie AND b.nome=a.nome
+             WHERE d.origem=?1 AND d.cenario=?2 AND d.id=?3
+               AND d.id_procedimento=?4 AND b.id_procedimento=?5",
+            params![escopo, cenario, id, de, para],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?;
-    if let Some((pai, serie)) = interno {
-        if pai != de {
-            return Err(Erro::Invalido);
-        }
-        let mesmo_tipo: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM sim_tipo a JOIN sim_tipo b
-               ON a.origem=b.origem AND a.cenario=b.cenario AND a.id_serie=b.id_serie AND a.nome=b.nome
-             WHERE a.origem=?1 AND a.cenario=?2 AND a.id_procedimento=?3
-               AND b.id_procedimento=?4 AND a.id_serie=?5)",
-            params![escopo, cenario, de, para, serie],
-            |r| r.get(0),
-        )?;
-        if !mesmo_tipo {
-            return Err(Erro::Invalido);
-        }
-        tx.execute(
-            "UPDATE sim_documento SET id_procedimento=?4 WHERE origem=?1 AND cenario=?2
-             AND CAST(id_documento AS TEXT)=?3",
-            params![escopo, cenario, doc, para],
-        )?;
+    let (numero, tipo) = dados.ok_or(Erro::Invalido)?;
+    let impedido: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sim_bloco_item WHERE origem=?1 AND cenario=?2
+                       AND documento=?3 AND processo=?4)
+             OR EXISTS(SELECT 1 FROM sim_documento_externo_movido WHERE origem=?1 AND cenario=?2
+                       AND id_documento=?5 AND id_origem=?6)",
+        params![escopo, cenario, numero, a.nup, id, para],
+        |r| r.get(0),
+    )?;
+    if impedido {
+        return Err(Erro::Invalido);
     }
     let alterados = tx.execute(
-        "UPDATE documento_simulado SET id_procedimento=?5, numero_processo=?6
-         WHERE origem=?1 AND cenario=?2 AND id_documento=?3 AND id_procedimento=?4",
-        params![escopo, cenario, doc, de, para, nup],
+        "UPDATE externo_documento SET id_procedimento=?5
+         WHERE origem=?1 AND cenario=?2 AND id=?3 AND id_procedimento=?4",
+        params![escopo, cenario, id, de, para],
     )?;
     if alterados != 1 {
         return Err(Erro::Invalido);
     }
     tx.execute(
-        "UPDATE ciencia_documental SET id_procedimento=?5
-         WHERE origem=?1 AND cenario=?2 AND id_documento=?3 AND id_procedimento=?4",
-        params![escopo, cenario, doc, de, para],
-    )?;
-    tx.execute(
-        "INSERT INTO sim_documento_movido(origem,cenario,id_documento,id_origem,id_destino,motivo)
-         VALUES(?1,?2,?3,?4,?5,?6)",
-        params![escopo, cenario, doc, de, para, motivo.trim()],
+        "INSERT INTO sim_documento_externo_movido
+         (origem,cenario,id_documento,id_origem,id_destino,tipo,motivo)
+         VALUES(?1,?2,?3,?4,?5,?6,?7)",
+        params![escopo, cenario, id, de, para, tipo, motivo.trim()],
     )?;
     let relacao = tx.last_insert_rowid();
     tx.commit()?;
@@ -160,6 +149,7 @@ pub fn mover(
 }
 
 /// Releitura independente das relações de saída da árvore.
+/// Mantém leitura de vínculos sintéticos anteriores sem criar novos internos.
 ///
 /// # Errors
 /// Propaga erros SQLite.
@@ -175,7 +165,15 @@ pub fn saidas(
            USING(origem,cenario,id_documento)
          JOIN sim_processo p ON p.origem=m.origem AND p.cenario=m.cenario
            AND p.id_procedimento=m.id_destino
-         WHERE m.origem=?1 AND m.cenario=?2 AND m.id_origem=?3 ORDER BY m.id_relacao",
+         WHERE m.origem=?1 AND m.cenario=?2 AND m.id_origem=?3
+         UNION ALL
+         SELECT m.id_relacao, printf('8%012d', d.id), d.numero_sei, m.tipo, m.id_destino, p.nup
+         FROM sim_documento_externo_movido m JOIN externo_documento d
+           ON d.origem=m.origem AND d.cenario=m.cenario AND d.id=m.id_documento
+         JOIN sim_processo p ON p.origem=m.origem AND p.cenario=m.cenario
+           AND p.id_procedimento=m.id_destino
+         WHERE m.origem=?1 AND m.cenario=?2 AND m.id_origem=?3
+         ORDER BY 1, 2",
     )?;
     stmt.query_map(params![origem.url_base(), cenario, processo], |r| {
         Ok(Movido {
@@ -193,9 +191,10 @@ pub fn saidas(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pdf_externo;
 
     #[test]
-    fn muda_pai_e_preserva_identidade_com_saida_persistente() {
+    fn move_pdf_preserva_upload_e_reverte_em_falha() {
         let banco = Connection::open_in_memory().unwrap();
         crate::banco_cassettes::iniciar(&banco).unwrap();
         let origem = Instalacao::interpretar("https://simulado.invalid/sei").unwrap();
@@ -203,7 +202,7 @@ mod tests {
             ("10", "00001.000001/2026-01"),
             ("20", "00001.000002/2026-02"),
         ] {
-            documentos_simulados::registrar_processo(
+            pdf_externo::semear(
                 &banco,
                 &origem,
                 "cena",
@@ -212,22 +211,34 @@ mod tests {
                     nup: nup.into(),
                     unidade: "U".into(),
                 },
-            )
-            .unwrap();
-            documentos_simulados::registrar_tipo(
-                &banco,
-                &origem,
-                "cena",
-                id,
-                &documentos_simulados::Tipo {
+                &pdf_externo::TipoExterno {
                     id: "3".into(),
-                    nome: "Despacho".into(),
+                    nome: "Anexo".into(),
+                    limite_bytes: 100,
                 },
             )
             .unwrap();
         }
-        let doc = documentos_simulados::criar(&banco, &origem, "cena", "10", "3", "X").unwrap();
-        let id = doc.id.to_string();
+        documentos_simulados::registrar_tipo(
+            &banco,
+            &origem,
+            "cena",
+            "10",
+            &documentos_simulados::Tipo {
+                id: "3".into(),
+                nome: "Despacho".into(),
+            },
+        )
+        .unwrap();
+        let interno = documentos_simulados::criar(&banco, &origem, "cena", "10", "3", "X")
+            .unwrap();
+        let bytes = b"%PDF-1.4 teste";
+        let upload = pdf_externo::receber_conteudo(
+            &banco, &origem, "cena", "10", "a.pdf", bytes,
+        )
+        .unwrap();
+        let doc = pdf_externo::cadastrar(&banco, &origem, "cena", "10", "3", upload.id).unwrap();
+        let id = doc.id_publico();
         let pedido = Pedido {
             doc: &id,
             de: "10",
@@ -235,98 +246,40 @@ mod tests {
             nup: "00001.000002/2026-02",
             motivo: "motivo",
         };
-        assert!(
-            mover(
-                &banco,
-                &origem,
-                "cena",
-                Pedido {
-                    nup: "errado",
-                    ..pedido
-                }
-            )
-            .is_err()
-        );
+        assert!(!oferecido(&banco, &origem, "cena", &interno.id.to_string(), "10").unwrap());
+        assert!(oferecido(&banco, &origem, "cena", &id, "10").unwrap());
+        assert!(mover(&banco, &origem, "cena", Pedido { nup: "errado", ..pedido }).is_err());
+        banco.execute(
+            "UPDATE externo_tipo SET nome='Outro' WHERE id_procedimento='20'",
+            [],
+        ).unwrap();
+        assert!(mover(&banco, &origem, "cena", pedido).is_err());
+        banco.execute(
+            "UPDATE externo_tipo SET nome='Anexo' WHERE id_procedimento='20'",
+            [],
+        ).unwrap();
+        banco.execute_batch(
+            "CREATE TEMP TRIGGER falha_movimento BEFORE INSERT ON sim_documento_externo_movido
+             BEGIN SELECT RAISE(ABORT, 'falha sintetica'); END;",
+        ).unwrap();
+        assert!(matches!(mover(&banco, &origem, "cena", pedido), Err(Erro::Sqlite(_))));
+        assert_eq!(pdf_externo::documentos(&banco, &origem, "cena", "10").unwrap(), vec![doc.clone()]);
+        assert!(pdf_externo::documentos(&banco, &origem, "cena", "20").unwrap().is_empty());
         assert!(saidas(&banco, &origem, "cena", "10").unwrap().is_empty());
-        let ciencia =
-            crate::ciencia_documental::registrar(&banco, &origem, "cena", &id, "10").unwrap();
-        assert!(matches!(
-            ciencia,
-            crate::ciencia_documental::Resultado::Registrada { .. }
-        ));
-        let estado =
-            crate::ciencia_documental::consultar(&banco, &origem, "cena", &id, "10").unwrap();
-
-        // Falha na última escrita: as mudanças anteriores devem ser revertidas.
-        banco
-            .execute_batch(
-                "CREATE TEMP TRIGGER falha_movimento BEFORE INSERT ON sim_documento_movido
-                 BEGIN SELECT RAISE(ABORT, 'falha sintetica'); END;",
-            )
-            .unwrap();
-        assert!(matches!(
-            mover(&banco, &origem, "cena", pedido),
-            Err(Erro::Sqlite(_))
-        ));
-        assert_eq!(
-            documentos_simulados::documentos(&banco, &origem, "cena", "10").unwrap(),
-            vec![doc.clone()]
-        );
-        assert!(
-            documentos_simulados::documentos(&banco, &origem, "cena", "20")
-                .unwrap()
-                .is_empty()
-        );
-        assert_eq!(
-            crate::ciencia_documental::processo_do_documento(&banco, &origem, "cena", &id)
-                .unwrap()
-                .as_deref(),
-            Some("10")
-        );
-        assert_eq!(
-            crate::ciencia_documental::consultar(&banco, &origem, "cena", &id, "10").unwrap(),
-            estado
-        );
-        assert!(saidas(&banco, &origem, "cena", "10").unwrap().is_empty());
-        banco
-            .execute_batch("DROP TRIGGER falha_movimento;")
-            .unwrap();
-
+        banco.execute_batch("DROP TRIGGER falha_movimento;").unwrap();
         let rel = mover(&banco, &origem, "cena", pedido).unwrap();
-        assert_eq!(
-            crate::ciencia_documental::consultar(&banco, &origem, "cena", &id, "20").unwrap(),
-            estado
-        );
-        assert_eq!(
-            crate::ciencia_documental::consultar(&banco, &origem, "cena", &id, "10").unwrap(),
-            None
-        );
-        assert!(
-            documentos_simulados::documentos(&banco, &origem, "cena", "10")
-                .unwrap()
-                .is_empty()
-        );
-        assert_eq!(
-            documentos_simulados::documentos(&banco, &origem, "cena", "20").unwrap(),
-            vec![doc]
-        );
+        assert!(pdf_externo::documentos(&banco, &origem, "cena", "10").unwrap().is_empty());
+        assert_eq!(pdf_externo::documentos(&banco, &origem, "cena", "20").unwrap(), vec![doc.clone()]);
+        assert_eq!(pdf_externo::conteudo_do_anexo(&banco, &origem, "cena", &doc.id.to_string()).unwrap(), Some(bytes.to_vec()));
+        assert_eq!(documentos_simulados::documentos(&banco, &origem, "cena", "10").unwrap(), vec![interno]);
         let saida = saidas(&banco, &origem, "cena", "10").unwrap();
         assert_eq!(saida.len(), 1);
         assert_eq!(saida[0].relacao, rel);
         assert_eq!(saida[0].documento, id);
         assert_eq!(saida[0].destino, "20");
-        assert!(
-            mover(
-                &banco,
-                &origem,
-                "cena",
-                Pedido {
-                    motivo: "repetido",
-                    ..pedido
-                }
-            )
-            .is_err()
-        );
+        assert_eq!(saida[0].numero, doc.numero_sei);
+        assert_eq!(saida[0].tipo, "Anexo");
+        assert!(mover(&banco, &origem, "cena", pedido).is_err());
         assert!(saidas(&banco, &origem, "outra", "10").unwrap().is_empty());
     }
 }
