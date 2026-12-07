@@ -548,11 +548,8 @@ fn pesquisa_por_orgao_conserva_id_lexical_nas_respostas() {
         avancados: Some(&avancados),
         ..Default::default()
     };
-    let inicial = tela_de_pesquisa().replace(
-        "<option value=\"9\">OUTRO",
-        "<option value=\"009\">OUTRO",
-    );
-    let resposta = |inicio, fim, id: &str| {
+    let inicial = tela_de_pesquisa().replace("<option value=\"9\">OUTRO", "<option value=\"009\">OUTRO");
+    let resposta = |inicio, fim, id: &str, rotulo: &str| {
         resultado("", inicio, fim, "20")
             .replace(
                 "<option value=\"0\" selected=\"selected\">ORGAO",
@@ -560,15 +557,16 @@ fn pesquisa_por_orgao_conserva_id_lexical_nas_respostas() {
             )
             .replace(
                 "<option value=\"9\">OUTRO",
-                &format!("<option value=\"{id}\" selected=\"selected\">RENOMEADO"),
+                &format!("<option value=\"{id}\" selected=\"selected\">{rotulo}"),
             )
     };
-    for (pagina, primeiro_id, ultimo_id, pedidos, sucesso) in [
-        (Some(2), "009", "009", 4, true),
-        (Some(2), "99", "009", 3, false),
-        (Some(2), "009", "9", 4, false),
-        (None, "99", "009", 3, false),
-        (None, "009", "009", 3, true),
+    for (pagina, primeiro_id, ultimo_id, rotulo, pedidos, sucesso) in [
+        (Some(2), "009", "009", "OUTRO", 4, true),
+        (Some(2), "009", "009", "RENOMEADO", 4, true),
+        (Some(2), "99", "99", "OUTRO", 3, false),
+        (Some(2), "009", "9", "OUTRO", 4, false),
+        (None, "99", "99", "OUTRO", 3, false),
+        (None, "009", "009", "OUTRO", 3, true),
     ] {
         let (_pasta, arquivo) = cookie();
         let url = url_controle();
@@ -585,8 +583,8 @@ fn pesquisa_por_orgao_conserva_id_lexical_nas_respostas() {
         let mut roteiro = Roteiro::novo(vec![
             ok(controle_com_menu()),
             ok(inicial.clone()),
-            ok(resposta(1, 10, primeiro_id)),
-            ok(resposta(11, 20, ultimo_id)),
+            ok(resposta(1, 10, primeiro_id, rotulo)),
+            ok(resposta(11, 20, ultimo_id, rotulo)),
         ]);
         let busca = buscar_colhendo_filtrado::<EmProcessos, _>(
             &sessao,
