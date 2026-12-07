@@ -127,7 +127,9 @@ pub(crate) fn responder(
             );
             let resposta =
                 crate::marcador_cadastro::acrescentar_menu(resposta, banco, instalacao, cenario);
-            crate::texto_padrao::acrescentar_menu(resposta, banco, instalacao, cenario)
+            let resposta =
+                crate::texto_padrao::acrescentar_menu(resposta, banco, instalacao, cenario);
+            crate::grupos_acompanhamento::acrescentar_menu(resposta, banco, instalacao, cenario)
         }
         Some(
             "marcador_listar" | "marcador_cadastrar" | "marcador_alterar" | "marcador_desativar"
@@ -168,6 +170,11 @@ pub(crate) fn responder(
             "acompanhamento_gerenciar" | "acompanhamento_cadastrar" | "acompanhamento_excluir",
         ) if eh_controlador_sei(alvo) => {
             crate::processo_acompanhar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some("acompanhamento_listar" | "grupo_acompanhamento_listar")
+            if eh_controlador_sei(alvo) =>
+        {
+            crate::grupos_acompanhamento::responder(metodo, alvo, banco, instalacao, cenario)
         }
         Some("comentario_listar" | "comentario_cadastrar") if eh_controlador_sei(alvo) => {
             crate::processo_comentarios::responder(metodo, alvo, corpo, banco, instalacao, cenario)
