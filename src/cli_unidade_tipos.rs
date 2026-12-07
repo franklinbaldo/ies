@@ -83,6 +83,18 @@ pub(crate) enum UnidadeAcao {
     Recebidos(ListaDaUnidade),
     /// Lista Gerados da unidade: a página observada, com total e faixa
     Gerados(ListaDaUnidade),
+    /// Consulta o desempenho dos processos no período.
+    Desempenho {
+        /// Data inicial
+        #[arg(long, value_parser = crate::unidade_desempenho::data_da_cli)]
+        de: unidade_retornos::DataCivil,
+        /// Data final
+        #[arg(long, value_parser = crate::unidade_desempenho::data_da_cli)]
+        ate: unidade_retornos::DataCivil,
+        /// Considera somente processos concluídos
+        #[arg(long)]
+        concluidos: bool,
+    },
     /// Consulta o acervo histórico da unidade ao final da data informada
     Acervo {
         /// Data civil AAAA-MM-DD
