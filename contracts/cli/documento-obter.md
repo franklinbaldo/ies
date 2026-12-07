@@ -23,7 +23,7 @@ Versões, `--saida` e HTML privado estão descritos abaixo.
 
 - `DOC [DOC ...]`: um ou mais números de documento.
 - `--processo NUP`: contexto opcional, quando informado.
-- `--versao N`: lê a versão N pela lista que a barra do documento publica ([contrato de versões](documento-obter-versoes.md), Refs #88). Não implica listagem pública.
+- `--versao N`: lê a versão N pela lista publicada na barra do documento. Para consultar a lista, use [`documento listar-versoes`](documento-listar-versoes.md). [Contrato de leitura de versões](documento-obter-versoes.md)
 - `--sem-cache`: desativa o cache gerenciado de cada documento lido; `IES_CACHE_DOCUMENTOS=0` tem o mesmo efeito. A saída opcional segue independente.
 - `--saida DIR`: grava a foto `DOC.vN.html` de cada interno (o HTML
   servido da versão lida, idempotente) e o arquivo original do externo
@@ -67,10 +67,10 @@ fornecem evidências de partida. Não inferir autorização ou saída sem prova.
 `replay` (05/11/2026; [decisão](../../docs/decisoes/acervo/replay-fora-da-cli.md)).
 O leitor das listas `documento_versao_listar` segue coberto pelo replay do
 acervo `processo_obter::acervo_versoes` (`scripts/replay acervo_versoes`) e
-pelos testes sintéticos de `documento_versoes`. A leitura Web
-`ies documento DOC --versao N` está implementada (Refs #88); não há
-subcomando `listar-versoes`. A retirada de `replay` (#208) não retirou
-a opção Web de versão.
+pelos testes sintéticos de `documento_versoes`. Use
+`ies documento DOC --versao N` para ler uma versão ou
+`ies documento listar-versoes DOC` para consultar o histórico.
+[Contrato da listagem](documento-listar-versoes.md)
 
 ## Identidade textual de HTML reproduzido offline (Refs #60)
 

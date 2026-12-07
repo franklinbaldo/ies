@@ -39,7 +39,7 @@ pub(crate) use anexo::PedidoDoAnexo;
 mod versao;
 #[cfg(test)]
 pub(crate) use versao::{FotoDaVersao, SemVersaoAtual};
-pub(crate) use versao::{PedidoDeVersoes, VersoesDoDocumento};
+pub(crate) use versao::{PedidoDeVersoes, VersoesDoDocumento, listar_versoes};
 
 #[path = "documento_foto.rs"]
 mod foto;

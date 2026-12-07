@@ -100,6 +100,11 @@ pub(crate) enum DocumentoAcao {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
         numero: crate::documento::NumeroDocumento,
     },
+    /// Lista as versões que o SEI publica na barra do documento.
+    ListarVersoes {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+    },
     /// Prévia de documento relacionado a uma publicação na árvore.
     CriarRelacionada {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]

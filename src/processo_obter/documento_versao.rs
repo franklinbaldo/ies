@@ -5,9 +5,9 @@
 //! `documento_visualizar` assinado da versão. Nenhum link montado, nenhum
 //! editor. `versao_atual` só do rodapé servido ou da lista lida (decisão
 //! de custo: nenhum GET só para ela).
-use super::super::EnvioDoProcesso;
 use super::super::abertura::{Lida, Rede};
-use super::{ErroDocumentoObter, fora_do_html};
+use super::super::{EnvioDoProcesso, SessaoDoProcesso};
+use super::{ErroDocumentoObter, FimDaLeitura, NoLido, PedidoDoDocumento, abrir, fora_do_html};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo;
 use crate::arvore_processo::{BarraDoDocumento, EnderecoDoConteudo, ler_barra_do_documento};
@@ -15,6 +15,7 @@ use crate::documento_versoes::{
     ErroVersao, HistoricoDocumento, VersaoDocumento, interpretar_historico,
 };
 use crate::documento_web::{identidade_do_titulo, texto_do_corpo};
+use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::rodape_do_documento::versao_do_rodape;
 
@@ -94,6 +95,53 @@ impl NoConferido<'_> {
         )
         .map_err(ErroDocumentoObter::BarraDoDocumento)
     }
+}
+
+pub(crate) struct ListaDeVersoes {
+    pub(crate) numero: String,
+    pub(crate) processo: String,
+    pub(crate) historico: HistoricoDocumento,
+    pub(crate) requisicoes: u8,
+}
+
+#[derive(Clone, Copy)]
+struct SoHistorico;
+
+impl FimDaLeitura for SoHistorico {
+    type Lido = ListaDeVersoes;
+
+    fn concluir<V: EnvioDoProcesso>(
+        self,
+        instalacao: &Instalacao,
+        rede: &mut Rede<'_, V>,
+        lido: NoLido<'_>,
+        numero: &str,
+    ) -> Result<ListaDeVersoes, ErroDocumentoObter> {
+        let no = NoConferido {
+            instalacao,
+            numero,
+            html: lido.html,
+            id_documento: &lido.no.id,
+            id_procedimento: &lido.processo.id,
+        };
+        let historico = historico_publicado(rede, &no)?;
+        Ok(ListaDeVersoes {
+            numero: numero.to_owned(),
+            processo: lido.processo.nup.clone(),
+            historico,
+            requisicoes: rede.requisicoes.total_u8(),
+        })
+    }
+}
+
+/// Lê o histórico ofertado pelo nó sem requisitar o conteúdo de uma versão.
+pub(crate) fn listar_versoes<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+) -> Result<ListaDeVersoes, ErroDocumentoObter> {
+    abrir(sessao, pedido, SoHistorico, indice, envio)
 }
 
 /// Documento externo (`documento_download_anexo`), antes do GET do anexo:
@@ -184,11 +232,7 @@ fn fotografar_atual<V: EnvioDoProcesso>(
     let versao = if let Some(versao) = servida {
         versao
     } else {
-        let lista = no
-            .barra()?
-            .versoes
-            .ok_or(ErroDocumentoObter::ListaDeVersoesNaoPublicadaNaArvore)?;
-        ler_lista(rede, no, lista.as_str())?
+        historico_publicado(rede, no)?
             .atual()
             .ok_or(ErroDocumentoObter::Versoes(ErroVersao::ListaIncompleta))?
     };
@@ -205,11 +249,7 @@ fn ler_versao<V: EnvioDoProcesso>(
     foto: bool,
     cache: bool,
 ) -> Result<(String, String, VersoesDoDocumento), ErroDocumentoObter> {
-    let barra = no.barra()?;
-    let lista = barra
-        .versoes
-        .ok_or(ErroDocumentoObter::ListaDeVersoesNaoPublicadaNaArvore)?;
-    let historico = ler_lista(rede, no, lista.as_str())?;
+    let historico = historico_publicado(rede, no)?;
     let atual = historico
         .atual()
         .ok_or(ErroDocumentoObter::Versoes(ErroVersao::ListaIncompleta))?;
@@ -259,12 +299,18 @@ fn fotografar(
 }
 
 /// GET da lista publicada na barra, interpretada pelo leitor do histórico.
-fn ler_lista<V: EnvioDoProcesso>(
+fn historico_publicado<V: EnvioDoProcesso>(
     rede: &mut Rede<'_, V>,
     no: &NoConferido<'_>,
-    url: &str,
 ) -> Result<HistoricoDocumento, ErroDocumentoObter> {
-    let html = match rede.get(url).map_err(ErroDocumentoObter::Processo)? {
+    let lista = no
+        .barra()?
+        .versoes
+        .ok_or(ErroDocumentoObter::ListaDeVersoesNaoPublicadaNaArvore)?;
+    let html = match rede
+        .get(lista.as_str())
+        .map_err(ErroDocumentoObter::Processo)?
+    {
         Lida::Html { html, .. } => html,
         outra @ (Lida::Redirecionamento(_) | Lida::Login | Lida::Falha(_)) => {
             return Err(ErroDocumentoObter::Processo(fora_do_html(outra)));

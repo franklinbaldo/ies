@@ -5,15 +5,20 @@ operation: documento.listar_versoes
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # documento.listar_versoes
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+A CLI segue o link do histórico publicado na árvore e devolve todas as linhas
+na ordem recebida. O teste com o anti-IES verifica duas versões com números
+não consecutivos. O replay usa a árvore e o histórico com duas versões da UnB
+e da UFRJ. O ensaio da CLI em treinamento permanece pendente.
+[Contrato da listagem](../cli/documento-listar-versoes.md)
+
+Os estados por instalação abaixo vêm da matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
