@@ -458,3 +458,6 @@ mod grupos_email;
 
 #[path = "aies_unidade_cli/pesquisas_salvas.rs"]
 mod pesquisas_salvas;
+
+#[path = "aies_unidade_cli/unidades_permitidas.rs"]
+mod unidades_permitidas;

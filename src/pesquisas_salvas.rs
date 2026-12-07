@@ -17,18 +17,6 @@ mod tests;
 
 const ACAO: AcaoDoSei = AcaoDoSei::PesquisaSelecionar;
 
-#[derive(Debug, clap::Args)]
-pub(crate) struct UsuarioArgs {
-    #[command(subcommand)]
-    acao: AcaoDoUsuario,
-}
-
-#[derive(Debug, clap::Subcommand)]
-enum AcaoDoUsuario {
-    /// Lista as pesquisas salvas oferecidas ao usuário da sessão
-    ListarPesquisasSalvas,
-}
-
 #[derive(Debug, PartialEq, Eq, Serialize)]
 struct Pesquisa {
     id: String,
@@ -61,38 +49,31 @@ enum Erro {
     LinhaNaoReconhecida,
 }
 
-pub(crate) fn executar(cli: &crate::Cli, args: &UsuarioArgs) -> anyhow::Result<()> {
-    match args.acao {
-        AcaoDoUsuario::ListarPesquisasSalvas => {
-            let arquivos = crate::configuracao::arquivos_de_acesso()?;
-            let sessao = ReferenciasDaSessao::ler(
-                &arquivos.url_controle,
-                &arquivos.origem,
-                &arquivos.cookie,
-            )?;
-            let controle = transporte::envio_post::ler_tela_do_controle(&sessao)?;
-            let lista = listar(
-                &controle.instalacao,
-                &controle.url,
-                &controle.html,
-                cli.unidade.as_deref(),
-                |url| {
-                    let resposta = transporte::get_https(url, sessao.cookie().valor()?)?;
-                    transporte::decodificar_resposta(resposta).map_err(Erro::from)
-                },
-            )?;
-            if cli.json {
-                println!("{}", serde_json::to_string(&lista)?);
-            } else if lista.pesquisas.is_empty() {
-                println!("Nenhuma pesquisa salva.");
-            } else {
-                for pesquisa in lista.pesquisas {
-                    println!("{}\t{}", pesquisa.id, pesquisa.nome);
-                }
-            }
-            Ok(())
+pub(crate) fn executar(cli: &crate::Cli) -> anyhow::Result<()> {
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let controle = transporte::envio_post::ler_tela_do_controle(&sessao)?;
+    let lista = listar(
+        &controle.instalacao,
+        &controle.url,
+        &controle.html,
+        cli.unidade.as_deref(),
+        |url| {
+            let resposta = transporte::get_https(url, sessao.cookie().valor()?)?;
+            transporte::decodificar_resposta(resposta).map_err(Erro::from)
+        },
+    )?;
+    if cli.json {
+        println!("{}", serde_json::to_string(&lista)?);
+    } else if lista.pesquisas.is_empty() {
+        println!("Nenhuma pesquisa salva.");
+    } else {
+        for pesquisa in lista.pesquisas {
+            println!("{}\t{}", pesquisa.id, pesquisa.nome);
         }
     }
+    Ok(())
 }
 
 fn listar(

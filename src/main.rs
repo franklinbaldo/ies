@@ -163,6 +163,7 @@ mod unidade_trocar;
 mod unidade_trocar_cli;
 mod url_observada;
 mod uso_invalido;
+mod usuario_cli;
 mod visao_do_controle;
 mod wizard_cli;
 
@@ -201,7 +202,7 @@ enum Domain {
     /// Consulta coleções da unidade
     Unidade(Unidade),
     /// Consulta dados publicados para o usuário da sessão
-    Usuario(pesquisas_salvas::UsuarioArgs),
+    Usuario(usuario_cli::UsuarioArgs),
     /// Inspeciona a localização do índice SQLite local, sem rede
     Indice(Indice),
     /// Leitura de blocos de assinatura, internos e de reunião
@@ -454,7 +455,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
                 pesquisa_web::fluxo::CatalogoDaPesquisa::Contato,
             );
         }
-        Domain::Usuario(args) => return pesquisas_salvas::executar(cli, args),
+        Domain::Usuario(args) => return usuario_cli::executar(cli, args),
         Domain::Bloco(bloco) => return bloco_cli::executar(cli, bloco),
         Domain::GrupoEmail(grupo) => return cli_unidade_aux::obter_grupo_email(cli, grupo),
         Domain::GrupoEnvio(grupo) => return grupo_envio_cli::executar(cli, grupo),
