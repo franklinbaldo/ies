@@ -53,6 +53,8 @@ pub(crate) enum EstadoDoProcesso {
     AndamentoNoHistorico,
     /// Comentário associado à identidade do processo.
     ComentarioNoProcesso,
+    /// Comentário publicado na lista do documento pela relação protocolar.
+    ComentarioNoDocumento,
     /// Inclusão ou remoção de Acompanhamento Especial na unidade.
     AcompanhamentoEspecial,
     /// Cadastro de novo processo na unidade ativa, com identidade conferida.

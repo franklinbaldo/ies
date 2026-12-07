@@ -8,7 +8,7 @@ pub(super) fn no_de_documento(
     id: &str,
     numero: &str,
     tipo: &str,
-    (versoes, lista_visivel, editor, mover): (bool, bool, &str, &str),
+    (versoes, lista_visivel, editor, acoes_adicionais): (bool, bool, &str, &str),
     (situacao, ciencia): (&Situacao, &Ciencia),
 ) -> String {
     let (icone, dica) = match situacao {
@@ -60,13 +60,13 @@ pub(super) fn no_de_documento(
         };
         write!(
             no,
-            "Nos[{indice}].acoes = '{link_lista}{editor}{cancelar}{ciencia_acao}{mover}';\nNos[{indice}].src = '{src}';\n"
+            "Nos[{indice}].acoes = '{link_lista}{editor}{cancelar}{ciencia_acao}{acoes_adicionais}';\nNos[{indice}].src = '{src}';\n"
         )
         .expect("formatação de String");
     } else {
         write!(
             no,
-            "Nos[{indice}].acoes = '{cancelar}{ciencia_acao}{mover}';\nNos[{indice}].src = '';\n"
+            "Nos[{indice}].acoes = '{cancelar}{ciencia_acao}{acoes_adicionais}';\nNos[{indice}].src = '';\n"
         )
         .expect("formatação de String");
     }
