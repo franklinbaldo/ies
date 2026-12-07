@@ -289,8 +289,15 @@ fn cli_recusa_destinatario_ambiguo_e_email_divergente_sem_liberar() {
         Modo::Desconhecida,
         || {
             let (mut banco, origem) = estado(Modo::Desconhecida);
-            guardar(&mut banco, &origem, CENARIO, "10", "TESTE", &[item("007", "")])
-                .unwrap();
+            guardar(
+                &mut banco,
+                &origem,
+                CENARIO,
+                "10",
+                "TESTE",
+                &[item("007", "")],
+            )
+            .unwrap();
             let contato = |id: &str, nome: &str, email: &str| Contato {
                 id: id.into(),
                 nome: nome.into(),
