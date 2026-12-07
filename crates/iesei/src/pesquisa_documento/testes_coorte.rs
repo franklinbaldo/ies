@@ -305,3 +305,131 @@ fn texto_documental_isola_descricao_observacao_e_pagina() {
             .is_none()
     );
 }
+
+// Cervo R509: candidato test-only para anexar a
+// crates/iesei/src/pesquisa_documento/testes_coorte.rs, blob 92d0121a.
+// Sintético: não é replay de SEI real.
+#[test]
+fn texto_documental_regrava_so_as_linhas_da_pagina_exata() {
+    use crate::documento_versoes::{self, DocumentoSimulado, Revisao};
+    use std::num::NonZeroU32;
+
+    let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    let mut banco = Connection::open_in_memory().unwrap();
+    crate::banco_cassettes::iniciar(&banco).unwrap();
+    banco.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+    let base = Criterios {
+        termo: "",
+        q: "",
+        numero_proprio: "",
+        nome_na_arvore: "",
+        tipo_documental: "ambos",
+        descricao: "007",
+        observacao: "A & B",
+    };
+    let chaves = [
+        base,
+        Criterios {
+            descricao: "7",
+            ..base
+        },
+        Criterios {
+            observacao: "B & A",
+            ..base
+        },
+        Criterios {
+            descricao: "A & B",
+            observacao: "007",
+            ..base
+        },
+    ];
+    let mut linhas = Vec::new();
+    for posicao in 1..=17 {
+        let id_documento = format!("{posicao:04}");
+        documento_versoes::guardar(
+            &mut banco,
+            "c",
+            &DocumentoSimulado {
+                instalacao: origem.clone(),
+                id_documento: id_documento.clone(),
+                id_procedimento: posicao.to_string(),
+                numero_processo: format!("00002.{posicao:06}/2026-00"),
+                numero: format!("{:07}", 5000 + posicao),
+                tipo: "Despacho".into(),
+                revisoes: vec![Revisao {
+                    versao: NonZeroU32::new(1).unwrap(),
+                    usuario: "Pessoa de ensaio".into(),
+                    unidade: "TESTE".into(),
+                    modificacao: "07/12/2026".into(),
+                    html_corpo: "<p>Documento sintético</p>".into(),
+                }],
+            },
+        )
+        .unwrap();
+        linhas.push(LinhaPaginada {
+            id_documento,
+            rotulo: format!("Despacho {posicao}"),
+            unidade: Some("TESTE".into()),
+            inclusao: Some("07/12/2026".into()),
+            id_anexo: None,
+        });
+    }
+
+    let mut esperadas = Vec::new();
+    for criterios in chaves {
+        for numero in [1_u32, 2] {
+            let inicio = u64::from(numero - 1) * 10 + 1;
+            let indice = esperadas.len() * 2;
+            let pagina = PaginaObservada {
+                pagina: numero,
+                inicio,
+                fim: inicio + 9,
+                total_declarado: 20,
+                linhas: vec![linhas[indice + 1].clone(), linhas[indice].clone()],
+            };
+            registrar_pagina(&mut banco, &origem, "c", &unidade, criterios, &pagina).unwrap();
+            esperadas.push((criterios, pagina));
+        }
+    }
+
+    let conferir = |banco: &Connection, esperadas: &[(Criterios<'_>, PaginaObservada)]| {
+        for (criterios, pagina) in esperadas {
+            assert_eq!(
+                consultar_pagina(banco, &origem, "c", &unidade, *criterios, pagina.pagina)
+                    .unwrap()
+                    .as_ref(),
+                Some(pagina)
+            );
+            assert_eq!(
+                consultar_por_inicio(banco, &origem, "c", &unidade, *criterios, pagina.inicio - 1)
+                    .unwrap()
+                    .as_ref(),
+                Some(pagina)
+            );
+        }
+    };
+    conferir(&banco, &esperadas);
+
+    // Menos linhas que antes: não basta sobrescrever a posição zero.
+    esperadas[0].1.linhas = vec![linhas[16].clone()];
+    registrar_pagina(&mut banco, &origem, "c", &unidade, base, &esperadas[0].1).unwrap();
+    conferir(&banco, &esperadas);
+
+    // A segunda linha órfã falha depois de apagar a página e inserir a primeira.
+    // O rollback deve restituir cabeçalho e linhas, sem afetar as sete vizinhas.
+    let mut invalida = esperadas[0].1.clone();
+    invalida.total_declarado = 21;
+    invalida.linhas = vec![
+        linhas[0].clone(),
+        LinhaPaginada {
+            id_documento: "999999".into(),
+            ..linhas[1].clone()
+        },
+    ];
+    assert!(matches!(
+        registrar_pagina(&mut banco, &origem, "c", &unidade, base, &invalida),
+        Err(ErroPesquisaDocumento::Sqlite(_))
+    ));
+    conferir(&banco, &esperadas);
+}

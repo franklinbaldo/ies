@@ -516,3 +516,6 @@ fn confirmar_destino_origem_nao_sintetica_nao_consulta() {
 }
 
 include!("bloco_destino_https/executar_caso.rs");
+
+#[path = "bloco_destino_https/composicao.rs"]
+mod composicao;
