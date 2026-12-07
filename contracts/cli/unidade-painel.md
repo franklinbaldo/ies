@@ -1,0 +1,28 @@
+---
+type: CommandContract
+title: Consultar o Painel de Controle da unidade
+operation: unidade.painel
+command: ies unidade painel
+effect: read
+implementation: partial
+---
+
+# Consultar o Painel de Controle da unidade
+
+```sh
+ies --json unidade painel
+ies --unidade SIGLA unidade painel
+```
+
+O IES abre o Controle de Processos e segue o link do cabeçalho da unidade
+ativa para o painel. A consulta devolve os quadros, as colunas e as linhas
+na ordem publicada. Os contadores saem como texto. Uma linha de aviso tem
+um rótulo e a lista de valores vazia.
+
+O JSON inclui a unidade, os quadros e o número de requisições. A CLI
+recusa quando o painel pertence a outra unidade ou a página tem uma
+estrutura de quadro incompatível.
+
+O [replay de Goiás](../../cassettes/go/unidade-painel-controle-go--501a577214db.md)
+usa a oferta e os sete quadros originais. A bancada representa quadros
+observados por unidade e cenário. Ensaio da CLI em treinamento `NOT_RUN`.

@@ -15,6 +15,8 @@ pub(crate) struct Unidade {
 pub(crate) enum UnidadeAcao {
     /// Lista os itens publicados na lixeira da unidade ativa.
     ListarLixeira,
+    /// Consulta os quadros publicados no Painel de Controle.
+    Painel,
     /// Lista as unidades já guardadas no índice local, sem rede
     Listar {
         /// Recolhe uma lista nova pela lupa (ainda não disponível nesta fatia)

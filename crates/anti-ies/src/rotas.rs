@@ -91,6 +91,9 @@ pub(crate) fn responder(
         Some("procedimento_configurar_detalhe") if eh_controlador_sei(alvo) => {
             nivel_de_detalhe::responder(metodo, corpo, banco, instalacao, cenario)
         }
+        Some(crate::unidade_painel::ACAO) if eh_controlador_sei(alvo) => {
+            crate::unidade_painel::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some("procedimento_controlar") if eh_controlador_sei(alvo) => {
             navegacao::controle_com_menus(metodo, alvo, corpo, banco, instalacao, cenario)
         }

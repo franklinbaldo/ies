@@ -159,6 +159,7 @@ mod unidade_indice_cli;
 mod unidade_lista_cli;
 mod unidade_lixeira;
 mod unidade_lupa;
+mod unidade_painel;
 mod unidade_pesquisar_cli;
 mod unidade_retornos;
 mod unidade_retornos_cli;

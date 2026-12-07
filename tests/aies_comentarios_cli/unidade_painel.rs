@@ -1,0 +1,107 @@
+use super::{CENARIO, Modo, com_bancada, estado, falha};
+use iesei::unidade_painel::{Linha, Quadro, guardar};
+use serde_json::{Value, json};
+
+#[test]
+fn cli_le_quadros_do_painel_da_unidade_ativa() {
+    let (saida, eventos) = com_bancada(
+        Modo::Desconhecida,
+        || {
+            let (banco, origem) = estado(Modo::Desconhecida);
+            guardar(
+                &banco,
+                &origem,
+                CENARIO,
+                "TESTE",
+                &[
+                    Quadro {
+                        titulo: "Retornos & prazos".into(),
+                        rotulo: "Tipo".into(),
+                        colunas: vec!["Processos".into(), String::new()],
+                        linhas: vec![
+                            Linha {
+                                rotulo: "Aguardando retorno".into(),
+                                valores: vec![],
+                            },
+                            Linha {
+                                rotulo: "Em andamento".into(),
+                                valores: vec!["12".into(), "0".into()],
+                            },
+                        ],
+                    },
+                    Quadro {
+                        titulo: "Grupos".into(),
+                        rotulo: "Grupo".into(),
+                        colunas: vec!["Blocos".into()],
+                        linhas: vec![Linha {
+                            rotulo: "Revisão".into(),
+                            valores: vec!["4".into()],
+                        }],
+                    },
+                ],
+            )
+            .unwrap();
+            (banco, origem)
+        },
+        |chamar| chamar(&["--json", "--unidade", "TESTE", "unidade", "painel"]),
+    );
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let lida: Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(lida["unidade"], "TESTE");
+    assert_eq!(lida["requisicoes"], 2);
+    assert_eq!(lida["quadros"][0]["titulo"], "Retornos & prazos");
+    assert_eq!(lida["quadros"][0]["colunas"], json!(["Processos", ""]));
+    assert_eq!(lida["quadros"][0]["linhas"][0]["valores"], json!([]));
+    assert_eq!(
+        lida["quadros"][0]["linhas"][1]["valores"],
+        json!(["12", "0"])
+    );
+    assert_eq!(lida["quadros"][1]["linhas"][0]["rotulo"], "Revisão");
+    assert_eq!(
+        eventos,
+        [
+            "GET procedimento_controlar",
+            "GET painel_controle_visualizar"
+        ]
+    );
+}
+
+#[test]
+fn cli_painel_recusa_o_cenario_sem_oferta() {
+    let (saida, eventos) = com_bancada(
+        Modo::Desconhecida,
+        || estado(Modo::Desconhecida),
+        |chamar| chamar(&["--json", "unidade", "painel"]),
+    );
+    falha(&saida, "PainelNaoOferecido");
+    assert_eq!(eventos, ["GET procedimento_controlar"]);
+}
+
+#[test]
+fn cli_painel_nao_usa_observacoes_de_outro_escopo() {
+    let (saida, eventos) = com_bancada(
+        Modo::Desconhecida,
+        || {
+            let (banco, origem) = estado(Modo::Desconhecida);
+            let quadros = [Quadro {
+                titulo: "Quadro de outro escopo".into(),
+                rotulo: "Tipo".into(),
+                colunas: vec!["Processos".into()],
+                linhas: vec![Linha {
+                    rotulo: "Em andamento".into(),
+                    valores: vec!["37".into()],
+                }],
+            }];
+            guardar(&banco, &origem, CENARIO, "OUTRA", &quadros).unwrap();
+            guardar(&banco, &origem, "outro-cenario", "TESTE", &quadros).unwrap();
+            (banco, origem)
+        },
+        |chamar| chamar(&["--json", "--unidade", "TESTE", "unidade", "painel"]),
+    );
+    falha(&saida, "PainelNaoOferecido");
+    assert_eq!(eventos, ["GET procedimento_controlar"]);
+}

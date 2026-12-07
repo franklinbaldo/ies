@@ -8,3 +8,5 @@ description = "Entidades e observacoes tipadas compartilhadas entre IES e anti-I
 [dependencies]
 rusqlite = { version = "0.41.1", default-features = false, features = ["bundled"] }
 thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
