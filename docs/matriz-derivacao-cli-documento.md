@@ -64,3 +64,14 @@ construir o nome. `--sem-cache` e `IES_CACHE_DOCUMENTOS=0` desligam
 a persistência. `--saida` é cópia opcional, com link físico ou
 fallback privado. JSON inclui `cache` e `crc_rodape`.
 A validação ao vivo segue NOT_RUN até ensaio autorizado.
+
+## Histórico de assinaturas externas
+
+`ies documento assinaturas-externas DOC` lê o gerenciamento ofertado
+no nó da árvore. O replay da UFRJ confere a identidade do documento,
+a mesma liberação antes e depois do cancelamento gravado e a recusa
+da tela sem total publicado. O ensaio da CLI em treinamento segue
+`NOT_RUN`.
+[Contrato](../contracts/cli/documento-assinaturas-externas.md) ·
+[PR #1084](https://github.com/franklinbaldo/ies/pull/1084) ·
+[Replay da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47829228261)
