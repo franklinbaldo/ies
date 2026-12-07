@@ -61,6 +61,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies processo cancelar-acesso-externo` ([cancelamento](cli/processo-cancelar-acesso-externo.md))
 - [Comandos de blocos](cli/blocos.md)
 
+- [`ies cadastro listar-tipos-processo`](cli/cadastro-listar-tipos-processo.md)
 - `ies processo NUP`
 - `ies processo buscar TERMO [--pagina N]` (pesquisa Web: GET + GET + POST;
   `--pagina N` acrescenta um POST de `navegar()`)
