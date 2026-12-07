@@ -212,7 +212,9 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 println!("{valor}");
             } else if let Campo::Textos(observacao) = campo {
                 if previa.alterado {
-                    println!("Processo {nup}: alteração conjunta dos textos confirmada por releitura.");
+                    println!(
+                        "Processo {nup}: alteração conjunta dos textos confirmada por releitura."
+                    );
                 } else if necessaria {
                     println!(
                         "Prévia do processo {nup}: especificação {:?} → {:?}; observação {:?} → {observacao:?}. Nenhuma escrita.",

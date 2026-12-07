@@ -48,8 +48,12 @@ prévia conjunta, uma única atualização SQLite e um único POST se pelo
 menos um texto mudou, seguidos de releitura integral independente.
 Se ambos já coincidem, não há POST. O JSON reúne as quatro chaves de
 textos anteriores/pedidos, mantendo o formato singular. A combinação é
-hipótese sintética, apoiada pelo teste comportamental do Todos, sem
-replay original combinado ou ampliação da origem de confirmação.
+hipótese sintética quanto à transição HTTP/SQLite do IES, apoiada pelo
+teste comportamental do Todos e pelos [roteiros históricos registrados em
+seis instalações](https://github.com/franklinbaldo/todos/blob/3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd/tests/cassettes/sei/manifest.json).
+Esses roteiros registram a prévia e a confirmação conjunta verificadas,
+mas não demonstram POST único nem seus corpos. Sem replay original
+combinado ou ampliação da origem de confirmação.
 A retirada experimental de interessado usa `--retirar-interessado ID`.
 Compara o ID lexical exato da opção, sem converter para número ou comparar
 nomes. Retira todas as ocorrências desse ID, preserva a ordem, os homônimos
