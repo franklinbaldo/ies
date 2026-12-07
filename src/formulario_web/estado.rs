@@ -84,6 +84,8 @@ pub(crate) enum EstadoDoProcesso {
     GrupoBlocoAlteradoNaUnidade,
     /// Exclusão do grupo de blocos E releitura integral da unidade ativa.
     GrupoBlocoExcluidoNaUnidade,
+    /// Exclusão singular do grupo de contatos, conferida no catálogo da unidade.
+    GrupoContatoExcluidoNaUnidade,
     /// Alteração de grupo de envio, ainda sem confirmação nesta fatia WIP.
     GrupoEnvioAlteradoNaUnidade,
     /// Exclusão sintética confirmada por ausência em catálogo integral.
