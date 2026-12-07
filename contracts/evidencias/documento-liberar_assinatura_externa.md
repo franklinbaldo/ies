@@ -64,6 +64,7 @@ com uma âncora de acesso. A lista inicialmente vazia passa a exibir uma
 única linha com essa âncora e o endereço da opção retornada pela consulta.
 O replay confere a mesma linha no retorno #26 e após reabrir o documento
 em #27–28. A gravação omite os corpos dos POSTs, inclusive a senha.
+[Execução do replay da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47905606117)
 
 ## pen3
 
