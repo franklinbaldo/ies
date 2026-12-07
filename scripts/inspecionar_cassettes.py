@@ -13,6 +13,8 @@ from urllib.request import urlopen
 from urllib.parse import parse_qs, urlsplit
 from zipfile import ZipFile
 
+from inspecionar_grupos_contatos import resumir as resumir_grupos_contatos
+
 CARDS_ROOT = Path("cassettes").resolve()
 PREFIX = "https://archive.org/download/todos-sei-cassettes-2026/"
 PEDIDO = Path(".github/cassettes-a-inspecionar.txt")
@@ -148,6 +150,8 @@ def verificar(caminho, arquivos):
     if respostas_post_atribuicao:
         print("ATTRIBUTION_POST_STATUSES", sorted(respostas_post_atribuicao.items()))
         print("ATTRIBUTION_302_SHAPES", sorted(formatos_redirect_atribuicao.items()))
+    for item in resumir_grupos_contatos(interacoes):
+        print("GRUPO_CONTATO", json.dumps(item, sort_keys=True))
     return len(interacoes)
 
 
