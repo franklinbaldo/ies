@@ -206,13 +206,13 @@ pub(super) fn pares_do_formulario(corpo: &str) -> impl Iterator<Item = (&str, &s
 }
 
 /// Os leitores básicos procuram nomes literais; os avançados os decodificam.
-/// Para P, use a mesma identidade de campo desde o despacho, sem alterar valores.
-pub(super) fn normalizar_nomes_processuais(corpo: &str) -> Option<String> {
+/// Para P e D, use a mesma identidade de campo desde o despacho, sem alterar valores.
+pub(super) fn normalizar_nomes_pesquisa(corpo: &str) -> Option<String> {
     use crate::processo_envio::decodificar_formulario;
 
     if !pares_do_formulario(corpo).any(|(nome, valor)| {
         decodificar_formulario(nome).as_deref() == Some("rdoPesquisarEm")
-            && decodificar_formulario(valor).as_deref() == Some("P")
+            && matches!(decodificar_formulario(valor).as_deref(), Some("P" | "D"))
     }) {
         return None;
     }
