@@ -97,6 +97,34 @@ pub(crate) fn obter_pagina_via<R: Read, F>(
 where
     F: FnOnce(SubmissaoDerivada, &str) -> Result<RespostaDoPost<R>, FalhaTransporte>,
 {
+    let Some(recebida) =
+        obter_pagina_via_com_retorno(instalacao, tela, unidade, categoria, pagina, cookie, enviar)?
+    else {
+        return Ok(None);
+    };
+    recebida.conferencia?;
+    Ok(Some(recebida.html))
+}
+
+/// A resposta HTML recebida, separada do resultado da conferência da página.
+/// Não representa aceite: permite recuperar o formulário após uma recusa.
+pub(crate) struct PaginaRecebida {
+    pub(crate) html: crate::tela_html::HtmlServido,
+    pub(crate) conferencia: Result<(), ErroPaginaDoControle>,
+}
+
+pub(crate) fn obter_pagina_via_com_retorno<R: Read, F>(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: &str,
+    categoria: Categoria,
+    pagina: usize,
+    cookie: &CookieDaSessao,
+    enviar: F,
+) -> Result<Option<PaginaRecebida>, ErroPaginaDoControle>
+where
+    F: FnOnce(SubmissaoDerivada, &str) -> Result<RespostaDoPost<R>, FalhaTransporte>,
+{
     let PlanoDaPagina::Pedir { indice, esperada } = planejar(tela.html, categoria, pagina)? else {
         return Ok(None);
     };
@@ -108,6 +136,6 @@ where
             return Err(ErroPaginaDoControle::RedirecionamentoAposPaginar);
         }
     };
-    conferir_resposta(&html, &origem, categoria, esperada)?;
-    Ok(Some(html))
+    let conferencia = conferir_resposta(&html, &origem, categoria, esperada);
+    Ok(Some(PaginaRecebida { html, conferencia }))
 }
