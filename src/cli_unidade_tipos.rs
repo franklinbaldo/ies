@@ -13,6 +13,8 @@ pub(crate) struct Unidade {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum UnidadeAcao {
+    /// Lista os itens publicados na lixeira da unidade ativa.
+    ListarLixeira,
     /// Lista as unidades já guardadas no índice local, sem rede
     Listar {
         /// Recolhe uma lista nova pela lupa (ainda não disponível nesta fatia)

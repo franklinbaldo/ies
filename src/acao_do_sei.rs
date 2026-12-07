@@ -74,6 +74,7 @@ acoes_do_sei! {
         DocumentoCancelar => "documento_cancelar",
         DocumentoCiencia => "documento_ciencia",
         DocumentoConsultar => "documento_consultar",
+        LixeiraListar => "lixeira_listar",
         DocumentoConsultarRecebido => "documento_consultar_recebido",
         DocumentoDownloadAnexo => "documento_download_anexo",
         DocumentoEscolherTipo => "documento_escolher_tipo",
