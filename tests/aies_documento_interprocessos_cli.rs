@@ -505,3 +505,38 @@ fn cli_recusa_movimentacao_de_documento_nativo_sem_post() {
         "{trilha:?}"
     );
 }
+
+#[test]
+fn cli_previa_movimento_pdf_por_pesquisa_rapida() {
+    let (saida, trilha) = apoio::executar_movimento(
+        false,
+        &[
+            "--json",
+            "documento",
+            "mover",
+            apoio::DOC_PDF,
+            "--para",
+            NUP_B,
+            "--motivo",
+            "Conferência do vínculo",
+        ],
+    );
+    assert_eq!(
+        saida.status.code(),
+        Some(0),
+        "stderr={} trilha={trilha:?}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let resultado = json(&saida);
+    assert_eq!(resultado["numero"], apoio::DOC_PDF);
+    assert_eq!(resultado["id_documento"], apoio::ID_PDF);
+    assert_eq!(resultado["processo_origem"], NUP_A);
+    assert_eq!(resultado["processo_destino"], NUP_B);
+    assert_eq!(resultado["confirmado"], false);
+    assert_eq!(resultado["alterado"], false);
+    assert!(
+        trilha.iter().any(|p| p == "POST protocolo_pesquisa_rapida"),
+        "{trilha:?}"
+    );
+    assert!(!trilha.iter().any(|p| p == "POST documento_mover"));
+}
