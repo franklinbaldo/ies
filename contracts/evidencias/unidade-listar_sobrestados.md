@@ -5,15 +5,14 @@ operation: unidade.listar_sobrestados
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # unidade.listar_sobrestados
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+O IES lê o Controle e a lista observada no comando `ies unidade sobrestados`. Os estados por instalação vêm da matriz de demonstrações do Todos. [Contrato do comando](../cli/unidade-sobrestados.md).
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
@@ -61,11 +60,11 @@ Estado registrado no Todos: **demonstrada**.
 
 - `unidade-listagens-go#5` → [unidade-listagens-go--2ea07a6d26ed.md](../../cassettes/go/unidade-listagens-go--2ea07a6d26ed.md)
 
-## Limite da evidência
+## Respostas de leitura
 
-As respostas HTTP de ambientes públicos não comprovam, sozinhas,
-corpos integrais de POST, paridade da CLI ou efeito de uma escrita.
-Exija conferência pós-operação antes de declarar sucesso.
+Os sete roteiros contêm um GET 200 de `procedimento_sobrestado_listar` em ISO-8859-1. O link publicado no Controle resolve para o endereço observado. A lista registra 1 linha no PEN1, 3 no PEN2, 2 na UFRJ, 1 no PEN3 e 7 em Goiás. A UnB e o PEN4 publicam `Nenhum registro encontrado.` na área da tabela. Todas as células de vinculação estão vazias. As listas observadas usam uma única página.
+
+O replay `unidade_sobrestados::acervo::replay_listar_sobrestados_original` confere os roteiros offline pelo mesmo fluxo de leitura da CLI. Ensaio novo no SEI de treinamento `NOT_RUN`.
 
 Consulte [cassettes](../../docs/cassettes.md),
 [SEI empiricamente](../../docs/como-o-sei-funciona/README.md)
