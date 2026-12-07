@@ -1,10 +1,12 @@
 //! Prova da oferta, aceite e releitura da liberação integral no PEN1.
+use super::liberacao::{Contato, DadosDoEnvio, derivar, remetente};
 use super::liberacao_oferta::{ACAO, AUTOCOMPLETE, COMPLEMENTO, FORMULARIO, destino};
 use super::{ler, link};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::cassette::acervo::gravacao::{self, Resposta};
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate};
 use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::formulario_web::TelaServida;
 use crate::resposta_ajax::RespostaAjax;
 use crate::tela_html::javascript::url_de_autocomplete;
 use crate::tela_html::{HtmlServido, arvore};
@@ -58,18 +60,58 @@ fn replay_liberacao_integral_de_acesso_externo_pen1() {
             no.atributo("name") == Some("rdoTipo") && no.atributo("value") == Some("I")
         })
     );
-    assert!(form.com_id("selEmailUnidade").any(|no| {
-        no.elementos("option").any(|op| {
-            op.atributo("value")
-                .is_some_and(|v| !v.is_empty() && v != "null")
-        })
-    }));
+    let remetente_ofertado = form
+        .com_id("selEmailUnidade")
+        .flat_map(|no| no.elementos("option"))
+        .filter_map(|op| op.atributo("value"))
+        .find(|v| !v.is_empty() && *v != "null")
+        .expect("remetente ofertado");
     assert!(
         form.com_id("pwdSenha").next().is_some(),
         "senha pedida pela ação"
     );
     let url = destino(&instalacao, &tela, &id).expect("destino publicado em disponibilizar()");
     assert!(pos.interacao["response"]["url"].as_str() == Some(url.as_str()));
+    let mime = gravacao::mime(antes.interacao);
+    let tela_servida = TelaServida {
+        url: antes.interacao["response"]["url"].as_str().unwrap(),
+        html: &tela,
+        codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime).unwrap(),
+    };
+    let remetente = remetente(&tela_servida, Some(remetente_ofertado)).unwrap();
+    let contato = Contato {
+        id: "007".into(),
+        nome: "Contato Sintético".into(),
+        participante: "12".into(),
+        externo: "15".into(),
+        email: "contato@example.test".into(),
+    };
+    let formulario_derivado = derivar(
+        &instalacao,
+        &tela_servida,
+        None,
+        &url,
+        DadosDoEnvio {
+            remetente: &remetente,
+            contato: &contato,
+            dias: 30,
+            motivo: "Motivo da bancada",
+            senha: "segredo-sintetico",
+        },
+    )
+    .expect("formulário original precisa aceitar o candidato integral");
+    assert!(formulario_derivado.url() == url);
+    let campos = std::str::from_utf8(formulario_derivado.corpo()).unwrap();
+    for campo in [
+        "rdoTipo=I",
+        "hdnIdContato=007",
+        "hdnIdParticipante=12",
+        "hdnIdUsuarioExterno=15",
+        "txtDias=30",
+        "pwdSenha=segredo-sintetico",
+    ] {
+        assert!(campos.split('&').any(|par| par == campo), "falta {campo}");
+    }
     for (passo, esperado) in [
         (&passos[11], "contato_auto_completar_acesso_externo"),
         (&passos[12], "acesso_externo_dados_destinatario"),
