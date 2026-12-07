@@ -57,8 +57,12 @@ A cassette registra a lista com a oferta de cancelamento (interação
 32), o modal (33), a resposta ao POST (34) e duas releituras (35 e 37).
 O corpo original do POST está ausente. O replay deriva o motivo e o
 botão do formulário. O campo oculto `hdnInfraPrefixoCookie` fica fora
-do formulário. A bancada guarda a transição da
-liberação em SQLite. Ensaio da CLI em treinamento `NOT_RUN`.
+do formulário.
+
+O replay de liberação e cancelamento passou no commit `e28674bb`.
+A bancada guarda a transição da liberação em SQLite. Ensaio da CLI em
+treinamento `NOT_RUN`.
+[Replay da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47905606117).
 
 ## pen3
 
