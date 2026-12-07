@@ -159,6 +159,8 @@ fn formulario_de_pesquisa(
         <select id="selTipoProcedimentoPesquisa" name="selTipoProcedimentoPesquisa">{opcoes}</select>
         <input type="text" name="txtDataInicio" id="txtDataInicio" value="{de}"/>
         <input type="text" name="txtDataFim" id="txtDataFim" value="{ate}"/>
+        <select name="selData" id="selData"><option value="I" selected>Inclusão</option>
+        <option value="G">Geração</option></select>
         <div id="conteudo">{conteudo}</div>
         <input type="hidden" id="hdnInicio" name="hdnInicio" value="0"/>
         </form></body></html>"#,
