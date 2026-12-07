@@ -4,6 +4,7 @@ pub mod acesso_versao;
 pub mod acompanhamentos;
 pub mod andamentos;
 pub mod anexacoes;
+pub mod assinaturas_externas;
 pub mod atribuicoes;
 pub mod banco_cassettes;
 pub mod bloco_destino_sintetico;

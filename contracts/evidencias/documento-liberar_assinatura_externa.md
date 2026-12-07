@@ -5,15 +5,16 @@ operation: documento.liberar_assinatura_externa
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 1
 unresolved_steps: 0
 ---
 
 # documento.liberar_assinatura_externa
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+Os estados documentam a matriz de demonstrações do Todos.
+O IES oferece prévia e confirmação com releitura nos ambientes de treinamento.
+[Contrato da CLI](../cli/documento-liberar-assinatura-externa.md)
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
@@ -51,6 +52,19 @@ Nenhum passo de prova publicado nesta célula.
 Estado registrado no Todos: **demonstrada**.
 
 - `documento-assinatura-externa-ufrj#5` → [documento-assinatura-externa-ufrj--7e09a1815b35.md](../../cassettes/ufrj/documento-assinatura-externa-ufrj--7e09a1815b35.md)
+
+O replay do IES verifica a sequência original #22–28. A árvore oferece o
+gerenciador do documento. O formulário da tela #23 oferece o e-mail
+remetente, o usuário externo, a validade em dias e a senha. O JavaScript
+publica a consulta de usuários e a ação de liberação, ambas observadas
+nos POSTs #24 e #25.
+
+A resposta #25 redireciona ao gerenciador do mesmo documento e processo,
+com uma âncora de acesso. A lista inicialmente vazia passa a exibir uma
+única linha com essa âncora e o endereço da opção retornada pela consulta.
+O replay confere a mesma linha no retorno #26 e após reabrir o documento
+em #27–28. A gravação omite os corpos dos POSTs, inclusive a senha.
+[Execução do replay da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47905606117)
 
 ## pen3
 
