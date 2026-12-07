@@ -92,3 +92,10 @@ O teste da CLI e do anti-IES verifica o grupo `007` em SQLite, mantém o grupo
 `7` e a outra unidade, e exige a releitura do mesmo ID. A prévia consulta os
 dados atuais e o contato proposto. A confirmação executa uma alteração
 sintética. O teste em treinamento fica registrado como `NOT_RUN`.
+
+O replay dos seis ciclos passou no commit `f23cf579`.
+[Replay de alteração](https://github.com/franklinbaldo/ies/actions/runs/47907762039).
+
+O CI dirigido passou com o teste de rollback em SQLite e os seis testes
+da CLI com o anti-IES. A execução usa o código de `7c521ba6`.
+[Validação da bancada](https://github.com/franklinbaldo/ies/actions/runs/47908453944).
