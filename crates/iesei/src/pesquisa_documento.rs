@@ -61,12 +61,18 @@ fn valido(cenario: &str, criterios: Criterios<'_>) -> bool {
     {
         return false;
     }
-    [termo, q, numero_proprio, nome_na_arvore, descricao, observacao]
-        .into_iter()
-        .all(|filtro| {
-            (filtro.is_empty() || !filtro.trim().is_empty())
-                && !filtro.chars().any(char::is_control)
-        })
+    [
+        termo,
+        q,
+        numero_proprio,
+        nome_na_arvore,
+        descricao,
+        observacao,
+    ]
+    .into_iter()
+    .all(|filtro| {
+        (filtro.is_empty() || !filtro.trim().is_empty()) && !filtro.chars().any(char::is_control)
+    })
 }
 
 /// Registra somente uma busca cuja resposta negativa foi observada no cenário.
