@@ -7,6 +7,9 @@ mod confirmacao;
 #[path = "previa_alteracao/cadastro.rs"]
 mod cadastro;
 
+#[path = "previa_alteracao/tipo.rs"]
+mod tipo;
+
 const NUP: &str = "00000.000001/2026-01";
 const ANTERIOR: &str = "Cadastro anterior";
 
