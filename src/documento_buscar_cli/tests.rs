@@ -57,7 +57,7 @@ fn lista_publica_total_faixa_e_documentos_observados() {
             rotulo: "Despacho".to_owned(),
             processo: NumeroProcesso::novo("00001.000011/2026-00").unwrap(),
             unidade: "TESTE".to_owned(),
-            inclusao: "12/10/2026".to_owned(),
+            data: DataObservada::Inclusao("12/10/2026".to_owned()),
             anexo: true,
         }],
         total_declarado: 16,
