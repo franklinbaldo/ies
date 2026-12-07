@@ -19,6 +19,8 @@ pub(crate) use criacao::{GrupoAcompanhamento, criar};
 struct Grupo {
     id: String,
     nome: String,
+    #[serde(skip)]
+    alteracoes: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -74,7 +76,7 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
     let mut itens = Vec::new();
     for linha in linhas {
         let celulas: Vec<_> = linha.filhos().collect();
-        let [selecao, nome, _acoes] = celulas.as_slice() else {
+        let [selecao, nome, acoes] = celulas.as_slice() else {
             anyhow::bail!("Linha de grupo de acompanhamento incompleta");
         };
         ensure!(
@@ -98,6 +100,17 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
         itens.push(Grupo {
             id: id.to_owned(),
             nome,
+            alteracoes: acoes
+                .elementos("a")
+                .filter_map(|no| no.atributo("href"))
+                .filter(|href| {
+                    crate::consulta_do_controlador::menciona_acao(
+                        href,
+                        AcaoDoSei::GrupoAcompanhamentoAlterar,
+                    )
+                })
+                .map(str::to_owned)
+                .collect(),
         });
     }
     let quantidade = match &legenda.faixa {

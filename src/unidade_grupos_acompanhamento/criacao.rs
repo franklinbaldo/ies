@@ -1,5 +1,5 @@
-//! Criação de grupo com prévia, um único POST e releitura do catálogo.
-use super::{Catalogo, abrir_catalogo, catalogo_da_lista, conferir_unidade};
+//! Edição do catálogo de grupos com prévia, um único POST e releitura.
+use super::{Catalogo, Grupo, abrir_catalogo, catalogo_da_lista, conferir_unidade};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::consulta_do_controlador::ConsultaDoControlador;
@@ -16,6 +16,7 @@ use serde::Serialize;
 
 const LISTAR: AcaoDoSei = AcaoDoSei::GrupoAcompanhamentoListar;
 const CADASTRAR: AcaoDoSei = AcaoDoSei::GrupoAcompanhamentoCadastrar;
+const ALTERAR: AcaoDoSei = AcaoDoSei::GrupoAcompanhamentoAlterar;
 const ID: &str = "id_grupo_acompanhamento";
 const UNIDADE: &str = "infra_unidade_atual";
 const SALVAR: &str = "sbmCadastrarGrupoAcompanhamento";
@@ -29,6 +30,12 @@ const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDoFormulario,
     efeito: EfeitoAvaliado::AlteraCadastroDeGruposDeAcompanhamentoDaUnidade,
+};
+
+const ALTERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: ALTERAR,
+    envio: EnvioDoFormulario::BotaoDeEnvio("sbmAlterarGrupoAcompanhamento"),
+    ..OPERACAO
 };
 
 #[derive(Debug, Args)]
@@ -46,6 +53,21 @@ enum Acao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Apresenta a prévia ou renomeia um grupo após confirmação
+    Alterar {
+        /// ID publicado ou nome completo do grupo
+        grupo: String,
+        #[arg(long)]
+        nome: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
+}
+
+struct Pedido<'a> {
+    grupo: Option<&'a str>,
+    nome: &'a str,
+    confirmar: bool,
 }
 
 #[derive(Serialize)]
@@ -53,6 +75,8 @@ struct Resultado<'a> {
     unidade: String,
     nome: &'a str,
     confirmado: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    nome_anterior: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     id: Option<String>,
 }
@@ -81,7 +105,7 @@ fn completo(catalogo: &Catalogo) -> anyhow::Result<()> {
     ensure!(
         catalogo.lista.itens.len() == catalogo.lista.total_declarado
             && !crate::paginacao_controle::controles_de_paginacao(&catalogo.html),
-        "A criação exige um catálogo completo em uma página"
+        "A operação exige um catálogo completo em uma página"
     );
     Ok(())
 }
@@ -104,14 +128,66 @@ fn url_novo(catalogo: &Catalogo) -> anyhow::Result<String> {
     Ok(url)
 }
 
+fn escolher<'a>(catalogo: &'a Catalogo, alvo: &str) -> anyhow::Result<&'a Grupo> {
+    let alvo = alvo.trim();
+    if let Some(grupo) = catalogo.lista.itens.iter().find(|g| g.id == alvo) {
+        return Ok(grupo);
+    }
+    let alvo = alvo
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    let mut grupos = catalogo
+        .lista
+        .itens
+        .iter()
+        .filter(|g| g.nome.to_lowercase() == alvo);
+    let grupo = grupos
+        .next()
+        .context("Grupo de acompanhamento não encontrado")?;
+    ensure!(
+        grupos.next().is_none(),
+        "Nome de grupo de acompanhamento ambíguo; use o ID"
+    );
+    Ok(grupo)
+}
+
+fn url_alterar(catalogo: &Catalogo, grupo: &Grupo) -> anyhow::Result<String> {
+    let [href] = grupo.alteracoes.as_slice() else {
+        anyhow::bail!("A linha precisa oferecer um único link de alteração");
+    };
+    let alvo = consulta(href)?;
+    ensure!(
+        escopo(href)? == escopo(&catalogo.url)?
+            && alvo.unico("acao_origem")? == LISTAR.como_na_url()
+            && alvo.unico("acao_retorno")? == LISTAR.como_na_url(),
+        "Alteração publicada fora do catálogo da unidade"
+    );
+    Ok(conferir_endereco_relativo_por(
+        &catalogo.instalacao,
+        href,
+        ALTERAR,
+        ID,
+        &grupo.id,
+    )?)
+}
+
 fn preparar(
     catalogo: &Catalogo,
     tela: &TelaServida<'_>,
     nome: &str,
+    grupo: Option<&Grupo>,
 ) -> anyhow::Result<SubmissaoDerivada> {
+    let operacao = if grupo.is_some() {
+        &ALTERACAO
+    } else {
+        &OPERACAO
+    };
+    let id_esperado = grupo.map_or("", |g| g.id.as_str());
     conferir_unidade(tela.html, &catalogo.lista.unidade)?;
     let dom = arvore(tela.html);
-    let form = crate::formulario_web::localizar_formulario(&dom, OPERACAO.formulario)?;
+    let form = crate::formulario_web::localizar_formulario(&dom, operacao.formulario)?;
     ensure!(
         form.atributo("onsubmit") == Some("return OnSubmitForm();"),
         "Formulário de cadastro inesperado"
@@ -120,10 +196,16 @@ fn preparar(
         .atributo("action")
         .context("Destinação do cadastro ausente")?;
     let contexto = escopo(&catalogo.url)?;
-    conferir_endereco_relativo_por(&catalogo.instalacao, action, CADASTRAR, UNIDADE, contexto.1)?;
+    conferir_endereco_relativo_por(
+        &catalogo.instalacao,
+        action,
+        operacao.acao,
+        UNIDADE,
+        contexto.1,
+    )?;
     ensure!(
         escopo(action)? == contexto
-            && consulta(action)?.unico("acao_origem")? == CADASTRAR.como_na_url(),
+            && consulta(action)?.unico("acao_origem")? == operacao.acao.como_na_url(),
         "Ação do cadastro fora do contexto publicado"
     );
     let mut identidade = form.com_id("hdnIdGrupoAcompanhamento");
@@ -131,15 +213,26 @@ fn preparar(
         identidade.next().is_some_and(|no| no.nome() == "input"
             && no.atributo("name") == Some("hdnIdGrupoAcompanhamento")
             && no.atributo("type") == Some("hidden")
-            && no.atributo("value") == Some(""))
+            && no.atributo("value") == Some(id_esperado))
             && identidade.next().is_none(),
-        "O formulário não confirma um cadastro novo"
+        "A identidade publicada no formulário não corresponde ao grupo escolhido"
     );
     let mut campo = form.com_id("txtNome");
-    let limite = campo
+    let publicado = campo
         .next()
         .filter(|no| no.nome() == "input" && no.atributo("type") == Some("text"))
-        .and_then(|no| no.atributo("maxlength"))
+        .context("Nome do grupo ausente no formulário")?;
+    if let Some(grupo) = grupo {
+        let anterior = publicado
+            .atributo("value")
+            .context("Nome anterior não publicado")?;
+        ensure!(
+            anterior.split_whitespace().collect::<Vec<_>>().join(" ") == grupo.nome,
+            "Nome anterior diverge do catálogo relido"
+        );
+    }
+    let limite = publicado
+        .atributo("maxlength")
         .and_then(|v| v.parse::<usize>().ok())
         .context("Limite do nome do grupo ausente")?;
     ensure!(
@@ -147,7 +240,7 @@ fn preparar(
         "Nome vazio, ambíguo ou acima do limite publicado"
     );
     Ok(derivar_submissao(
-        &OPERACAO,
+        operacao,
         &catalogo.instalacao,
         tela,
         Some(&catalogo.lista.unidade),
@@ -155,7 +248,11 @@ fn preparar(
     )?)
 }
 
-fn id_do_redirecionamento(catalogo: &Catalogo, location: &str) -> anyhow::Result<String> {
+fn id_do_redirecionamento(
+    catalogo: &Catalogo,
+    location: &str,
+    grupo: Option<&Grupo>,
+) -> anyhow::Result<String> {
     let (href, ancora) = location
         .split_once('#')
         .context("Redirecionamento sem identificação")?;
@@ -163,40 +260,65 @@ fn id_do_redirecionamento(catalogo: &Catalogo, location: &str) -> anyhow::Result
     conferir_endereco_relativo_por(&catalogo.instalacao, href, LISTAR, UNIDADE, contexto.1)?;
     let parametros = consulta(href)?;
     let id = parametros.unico(ID)?;
+    let esperado = if let Some(grupo) = grupo {
+        id == grupo.id
+    } else {
+        catalogo.lista.itens.iter().all(|grupo| grupo.id != id)
+    };
+    let acao = if grupo.is_some() { ALTERAR } else { CADASTRAR };
     ensure!(
         escopo(href)? == contexto
-            && parametros.unico("acao_origem")? == CADASTRAR.como_na_url()
+            && parametros.unico("acao_origem")? == acao.como_na_url()
             && decimal(id)
             && ancora.strip_prefix("ID-") == Some(id)
-            && catalogo.lista.itens.iter().all(|grupo| grupo.id != id),
-        "Redirecionamento sem ID novo confirmado para a unidade"
+            && esperado,
+        "Redirecionamento de grupo com identidade divergente"
     );
     Ok(id.to_owned())
 }
 
-fn cadastrar_via<'a, V: EnvioDoControle>(
+fn editar_via<'a, V: EnvioDoControle>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade: Option<&str>,
-    nome: &'a str,
-    confirmar: bool,
+    pedido: Pedido<'a>,
     envio: &mut V,
 ) -> anyhow::Result<Resultado<'a>> {
     let catalogo = abrir_catalogo(url_controle, origem, cookie, unidade, |url, c| {
         envio.get(url, c)
     })?;
     completo(&catalogo)?;
+    let Pedido {
+        grupo,
+        nome,
+        confirmar,
+    } = pedido;
+    let grupo = grupo.map(|alvo| escolher(&catalogo, alvo)).transpose()?;
+    let mut resultado = Resultado {
+        unidade: catalogo.lista.unidade.clone(),
+        nome,
+        confirmado: false,
+        nome_anterior: grupo.map(|g| g.nome.clone()),
+        id: None,
+    };
+    if grupo.is_some_and(|g| g.nome == nome) {
+        return Ok(resultado);
+    }
     let nome_comparavel = nome.to_lowercase();
     ensure!(
         catalogo
             .lista
             .itens
             .iter()
-            .all(|grupo| grupo.nome.to_lowercase() != nome_comparavel),
+            .all(|g| grupo.is_some_and(|alvo| alvo.id == g.id)
+                || g.nome.to_lowercase() != nome_comparavel),
         "A unidade já tem um grupo com esse nome"
     );
-    let url = url_novo(&catalogo)?;
+    let url = match grupo {
+        Some(grupo) => url_alterar(&catalogo, grupo)?,
+        None => url_novo(&catalogo)?,
+    };
     let cookie_valor = cookie.valor()?;
     let resposta = envio.get(&url, cookie_valor)?;
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
@@ -210,13 +332,8 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
             codificacao,
         },
         nome,
+        grupo,
     )?;
-    let mut resultado = Resultado {
-        unidade: catalogo.lista.unidade.clone(),
-        nome,
-        confirmado: false,
-        id: None,
-    };
     if !confirmar {
         return Ok(resultado);
     }
@@ -229,6 +346,7 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
         let id = id_do_redirecionamento(
             &catalogo,
             redirecionamento.localizacao().context("Location ausente")?,
+            grupo,
         )?;
         let antes = escopo(&catalogo.url)?;
         let relido = catalogo_da_lista(
@@ -259,7 +377,14 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
 }
 
 pub(crate) fn criar(cli: &crate::Cli, args: &GrupoAcompanhamento) -> anyhow::Result<()> {
-    let Acao::Criar { nome, confirmar } = &args.acao;
+    let (grupo, nome, confirmar) = match &args.acao {
+        Acao::Criar { nome, confirmar } => (None, nome, confirmar),
+        Acao::Alterar {
+            grupo,
+            nome,
+            confirmar,
+        } => (Some(grupo.as_str()), nome, confirmar),
+    };
     let nome = nome.split_whitespace().collect::<Vec<_>>().join(" ");
     ensure!(
         !nome.is_empty() && !nome.contains(char::is_control),
@@ -271,21 +396,34 @@ pub(crate) fn criar(cli: &crate::Cli, args: &GrupoAcompanhamento) -> anyhow::Res
     if *confirmar {
         crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
     }
-    let saida = cadastrar_via(
+    let saida = editar_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         cli.unidade.as_deref(),
-        &nome,
-        *confirmar,
+        Pedido {
+            grupo,
+            nome: &nome,
+            confirmar: *confirmar,
+        },
         &mut EnvioHttps,
     )?;
     if cli.json {
         println!("{}", serde_json::to_string(&saida)?);
     } else if let Some(id) = saida.id {
-        println!("Grupo {id} criado em {}: {}", saida.unidade, saida.nome);
+        let acao = if grupo.is_some() {
+            "alterado"
+        } else {
+            "criado"
+        };
+        println!("Grupo {id} {acao} em {}: {}", saida.unidade, saida.nome);
     } else {
-        println!("Prévia do cadastro em {}: {}", saida.unidade, saida.nome);
+        let acao = if grupo.is_some() {
+            "da alteração"
+        } else {
+            "do cadastro"
+        };
+        println!("Prévia {acao} em {}: {}", saida.unidade, saida.nome);
     }
     Ok(())
 }
