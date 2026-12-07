@@ -2,6 +2,8 @@
 use crate::instalacao::Instalacao;
 use rusqlite::{Connection, OptionalExtension, params};
 
+pub mod relacionada;
+
 pub struct Publicacao {
     pub numero: String,
     pub agendamento: Option<String>,
@@ -37,7 +39,10 @@ pub fn registrar(
         .map_or(Ok(0_i64), str::parse)
         .map_err(|_| rusqlite::Error::InvalidQuery)?;
     banco.execute(
-        "INSERT INTO sim_publicacao_documento VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+        "INSERT INTO sim_publicacao_documento
+         (origem, cenario, processo, documento, numero, agendamento, ultima_sequencia,
+          tipo, veiculo, data, motivo, resumo)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
         params![
             instalacao.url_base(),
             cenario,
@@ -138,7 +143,8 @@ pub fn agendar(
                 FROM (SELECT MAX(ultima_sequencia) + 1 AS proxima FROM sim_publicacao_documento
                       WHERE origem=?1 AND cenario=?2)
              )
-             WHERE origem=?1 AND cenario=?2 AND processo=?3 AND documento=?4 AND agendamento IS NULL
+             WHERE origem=?1 AND cenario=?2 AND processo=?3 AND documento=?4
+               AND agendamento IS NULL AND id_serie_relacionada IS NULL
              RETURNING agendamento",
             params![
                 instalacao.url_base(),

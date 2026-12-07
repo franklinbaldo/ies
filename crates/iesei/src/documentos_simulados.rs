@@ -280,14 +280,34 @@ pub fn criar(
     id_serie: &str,
     descricao: &str,
 ) -> Result<Documento, ErroDocumentosSimulados> {
+    let transacao = banco.unchecked_transaction()?;
+    let documento = criar_na_transacao(
+        &transacao,
+        origem,
+        cenario,
+        id_procedimento,
+        id_serie,
+        descricao,
+    )?;
+    transacao.commit()?;
+    Ok(documento)
+}
+
+pub(crate) fn criar_na_transacao(
+    transacao: &rusqlite::Transaction<'_>,
+    origem: &Instalacao,
+    cenario: &str,
+    id_procedimento: &str,
+    id_serie: &str,
+    descricao: &str,
+) -> Result<Documento, ErroDocumentosSimulados> {
     if !escopo_valido(cenario, id_procedimento) || !escopo_valido(cenario, id_serie) {
         return Err(ErroDocumentosSimulados::EntradaInvalida);
     }
-    conferir_abertura(banco, origem, cenario, id_procedimento)?;
+    conferir_abertura(transacao, origem, cenario, id_procedimento)?;
     // Criação e cancelamento precisam compartilhar a identidade documental.
     // Apenas a identidade é conhecida aqui: não fabricar revisão, autor ou HTML.
     // A transação impede que um cadastro apareça numa árvore e falte na outra.
-    let transacao = banco.unchecked_transaction()?;
     let quantidade = transacao.execute(
         "INSERT INTO sim_documento (origem, cenario, id_procedimento, id_serie, descricao, nivel)
          SELECT origem, cenario, id_procedimento, id_serie, ?5, 0
@@ -325,7 +345,6 @@ pub fn criar(
             tipo,
         ],
     )?;
-    transacao.commit()?;
     Ok(Documento {
         id,
         numero_sei,

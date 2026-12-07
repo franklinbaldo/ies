@@ -11,6 +11,8 @@ mod guarda_navegacao;
 mod guarda_script;
 pub(crate) use guarda_script::cadastro_oferece_salvar;
 mod modelo;
+mod relacionada;
+pub(crate) use relacionada::tentar_criar_relacionada;
 mod texto_padrao;
 pub(crate) use cadastro::conferir_cadastro;
 mod link_do_tipo;

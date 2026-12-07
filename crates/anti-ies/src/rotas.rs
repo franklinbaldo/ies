@@ -106,6 +106,11 @@ pub(crate) fn responder(
         {
             crate::publicacao_documento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some(crate::publicacao_documento::relacionada::GERAR) if eh_controlador_sei(alvo) => {
+            crate::publicacao_documento::relacionada::responder(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
+        }
         Some("procedimento_escolher_tipo" | "procedimento_gerar") if eh_controlador_sei(alvo) => {
             processo_criacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }

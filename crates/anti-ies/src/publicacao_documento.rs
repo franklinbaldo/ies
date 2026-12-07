@@ -4,6 +4,8 @@ use iesei::instalacao::Instalacao;
 use iesei::publicacao_documento::{self, Publicacao};
 use rusqlite::Connection;
 
+pub(crate) mod relacionada;
+
 pub(crate) const LISTAR: &str = "publicacao_listar";
 const AGENDAR: &str = "publicacao_agendar";
 pub(crate) const CANCELAR: &str = "publicacao_cancelar_agendamento";
@@ -28,18 +30,27 @@ pub(crate) fn oferta(
     else {
         return Ok(String::new());
     };
-    let (acao, rotulo) = if publicacao.agendamento.is_some() {
+    let publicada = publicacao_documento::relacionada::serie_oferecida(
+        banco, instalacao, cenario, processo, documento,
+    )
+    .map_err(|_| Estado::DadosInsuficientes)?
+    .is_some();
+    let (acao, rotulo) = if publicada || publicacao.agendamento.is_some() {
         (LISTAR, "Publicações")
     } else {
         (AGENDAR, "Agendar Publicação")
     };
-    Ok(format!(
+    let mut links = format!(
         "<a href=\"{}\">{rotulo}</a>",
         escapar(&url(acao, "arvore_visualizar", processo, documento))
-    ))
+    );
+    if publicada {
+        links.push_str(&relacionada::link(processo, documento));
+    }
+    Ok(links)
 }
 
-fn lista(processo: &str, documento: &str, publicacao: &Publicacao, id: &str) -> Resposta {
+fn lista(processo: &str, documento: &str, publicacao: &Publicacao, id: Option<&str>) -> Resposta {
     let action = escapar(&url(LISTAR, "arvore_visualizar", processo, documento));
     let cancelar = url(CANCELAR, LISTAR, processo, documento);
     let data = escapar(&publicacao.data);
@@ -48,6 +59,13 @@ fn lista(processo: &str, documento: &str, publicacao: &Publicacao, id: &str) -> 
     let veiculo = escapar(&publicacao.veiculo);
     let motivo = escapar(&publicacao.motivo);
     let resumo = escapar(&publicacao.resumo);
+    let selecao = id.map_or_else(String::new, |id| {
+        format!(r#"<input type="checkbox" name="chkInfraItem0" value="{id}">"#)
+    });
+    let link_cancelar = id.map_or_else(String::new, |id| {
+        format!(r##"<a href="#ID-{id}" onclick="acaoCancelar('{id}','{data}');">Cancelar Agendamento</a>"##)
+    });
+    let id = id.unwrap_or_default();
     Resposta::html(format!(
         r##"<html><head><script>
 function acaoCancelar(id,desc){{
@@ -62,9 +80,9 @@ function acaoCancelar(id,desc){{
 <table summary="Tabela de Publicações."><caption>Lista de Publicações (1 registro):</caption>
 <tr><th></th><th>Documento</th><th>Tipo</th><th>Veículo</th><th>Data</th><th>Motivo</th>
 <th>Imprensa Nacional</th><th>Resumo</th><th>Ações</th></tr>
-<tr><td><input type="checkbox" name="chkInfraItem0" value="{id}"></td><td>{numero}</td>
+<tr><td>{selecao}</td><td>{numero}</td>
 <td>{tipo}</td><td>{veiculo}</td><td>{data}</td><td>{motivo}</td><td></td><td>{resumo}</td>
-<td><a href="#ID-{id}" onclick="acaoCancelar('{id}','{data}');">Cancelar Agendamento</a></td></tr>
+<td>{link_cancelar}</td></tr>
 </table>
 <input type="hidden" id="hdnInfraNroItens" name="hdnInfraNroItens" value="1">
 <input type="hidden" id="hdnInfraItemId" name="hdnInfraItemId" value="">
@@ -110,11 +128,21 @@ pub(crate) fn responder(
             Ok(None) => return Resposta::nova(Estado::DadosInsuficientes),
             Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
         };
-    let Some(id) = publicacao.agendamento.as_deref() else {
+    let id = publicacao.agendamento.as_deref();
+    if id.is_none() && metodo == "GET" && parametro_unico(alvo, "acao") == Some(LISTAR) {
+        return match publicacao_documento::relacionada::serie_oferecida(
+            banco, instalacao, cenario, processo, documento,
+        ) {
+            Ok(Some(_)) => lista(processo, documento, &publicacao, None),
+            Ok(None) => Resposta::nova(Estado::NaoEncontrado),
+            Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+        };
+    }
+    let Some(id) = id else {
         return Resposta::nova(Estado::NaoEncontrado);
     };
     match (metodo, parametro_unico(alvo, "acao")) {
-        ("GET", Some(LISTAR)) => lista(processo, documento, &publicacao, id),
+        ("GET", Some(LISTAR)) => lista(processo, documento, &publicacao, Some(id)),
         ("POST", Some(CANCELAR)) => {
             let campos = [
                 ("hdnInfraTipoPagina", "2"),
