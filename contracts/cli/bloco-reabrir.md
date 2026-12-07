@@ -22,5 +22,9 @@ identidade e descrição, estado Gerado e link de detalhe concordantes.
 JSON: unidade, bloco, alterado, filtro_consultado. Alterado true somente
 após releitura positiva; erro após envio não exclui efeito.
 
-Fonte: [card UnB](../../cassettes/unb/bloco-concluir-unb--2b056fc99dad.md).
-Hipótese sintética, não replay do GET original nem paridade externa.
+O replay da UnB confere o link de reabertura publicado na linha do
+bloco Concluído, a requisição GET correspondente e a releitura como
+Gerado após o 302. A confirmação pela CLI em treinamento segue
+`NOT_RUN`.
+[Cassette da UnB](../../cassettes/unb/bloco-concluir-unb--2b056fc99dad.md) ·
+[Replay da UnB](../../src/bloco/acervo/conclusao.rs)
