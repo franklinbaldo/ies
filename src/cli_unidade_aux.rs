@@ -9,6 +9,7 @@ mod grupos_email;
 
 #[path = "unidade_grupos_acompanhamento.rs"]
 mod grupos_acompanhamento;
+pub(crate) use grupos_acompanhamento::{GrupoAcompanhamento, criar as criar_grupo_acompanhamento};
 
 #[path = "unidade_acompanhamentos.rs"]
 mod acompanhamentos;

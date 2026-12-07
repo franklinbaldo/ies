@@ -57,6 +57,7 @@ pub(crate) enum EfeitoAvaliado {
     },
     /// Escrita cadastral de unidade, distinta da atribuição a processo.
     AlteraCadastroDeMarcadoresDaUnidade,
+    AlteraCadastroDeGruposDeAcompanhamentoDaUnidade,
     AlteraCadastroDeTextosPadraoDaUnidade,
     Desconhecido,
 }
