@@ -1,9 +1,15 @@
-//! Leitor da tela mista do catálogo da unidade (#880).
-//! Forma mista observada no oráculo Todos caabe699 e nas cassettes UnB/PEN1.
+//! Leitor do catálogo de marcadores da unidade (#880).
+//! Catálogo misto observado na UnB e no PEN1. Vistas S/N observadas em Goiás e no PEN4.
 use crate::legenda::{ErroLegenda, Faixa, ler_legenda};
 use crate::tela_html::{HtmlServido, arvore};
 use serde::Serialize;
 use std::collections::HashSet;
+
+const TABELA_MISTA: &str = "Tabela de Marcadores.";
+const TABELA_INATIVOS: &str = "Tabela de Marcadores Inativos.";
+
+#[cfg(test)]
+mod acervo_sn;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -34,6 +40,8 @@ pub(crate) struct Selecao {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) faixa_observada: Option<Faixa>,
     pub(crate) total_observado: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) escopo_total: Option<&'static str>,
     pub(crate) estado: Estado,
     pub(crate) itens: Vec<Marcador>,
 }
@@ -45,6 +53,7 @@ impl Lista {
             total_declarado: self.total_declarado,
             faixa_observada: self.faixa_observada,
             total_observado,
+            escopo_total: None,
             estado,
             itens: self
                 .itens
@@ -79,11 +88,64 @@ pub(crate) fn ler(html: &HtmlServido) -> Result<Lista, ErroCatalogo> {
     }) {
         return Err(ErroCatalogo::FiltroPersistente);
     }
+    ler_tabela(html, false)
+}
+
+/// Lê a vista S/N já aberta na sessão.
+/// O leitor usado por operações de gestão continua restrito à forma mista.
+pub(crate) fn ler_para_listagem(
+    html: &HtmlServido,
+    estado: Estado,
+) -> Result<Selecao, ErroCatalogo> {
+    let dom = arvore(html);
+    let mut campos = dom.elementos("input").filter(|e| {
+        e.atributo("id") == Some("hdnMarcadoresFiltro")
+            || e.atributo("name") == Some("hdnMarcadoresFiltro")
+    });
+    let Some(campo) = campos.next() else {
+        return Ok(ler(html)?.selecionar(estado));
+    };
+    let pedido = match estado {
+        Estado::Ativo => "S",
+        Estado::Inativo => "N",
+    };
+    let mut forms = dom.com_id("frmMarcadorLista");
+    let form = forms.next().ok_or(ErroCatalogo::FiltroPersistente)?;
+    if campos.next().is_some()
+        || forms.next().is_some()
+        || form.nome() != "form"
+        || campo.atributo("id") != Some("hdnMarcadoresFiltro")
+        || campo.atributo("name") != Some("hdnMarcadoresFiltro")
+        || campo.atributo("type") != Some("hidden")
+        || campo.presente("disabled")
+        || campo.atributo("value") != Some(pedido)
+        || !form
+            .elementos("input")
+            .any(|e| e.atributo("name") == Some("hdnMarcadoresFiltro"))
+    {
+        return Err(ErroCatalogo::FiltroPersistente);
+    }
+    let lista = ler_tabela(html, estado == Estado::Inativo)?;
+    if lista.itens.iter().any(|m| m.estado != estado) {
+        return Err(ErroCatalogo::EstadoNaoDemonstrado);
+    }
+    let mut selecao = lista.selecionar(estado);
+    selecao.escopo_total = Some("vista_filtrada");
+    Ok(selecao)
+}
+
+fn ler_tabela(html: &HtmlServido, inativos: bool) -> Result<Lista, ErroCatalogo> {
+    let esperado = if inativos {
+        TABELA_INATIVOS
+    } else {
+        TABELA_MISTA
+    };
+    let dom = arvore(html);
     let mut tabelas = dom
         .elementos("table")
-        .filter(|e| e.atributo("summary") == Some("Tabela de Marcadores."));
+        .filter(|e| matches!(e.atributo("summary"), Some(TABELA_MISTA | TABELA_INATIVOS)));
     let tabela = tabelas.next().ok_or(ErroCatalogo::TabelaAusenteOuAmbigua)?;
-    if tabelas.next().is_some() {
+    if tabelas.next().is_some() || tabela.atributo("summary") != Some(esperado) {
         return Err(ErroCatalogo::TabelaAusenteOuAmbigua);
     }
     let mut captions = tabela.elementos("caption");
@@ -93,7 +155,15 @@ pub(crate) fn ler(html: &HtmlServido) -> Result<Lista, ErroCatalogo> {
     if captions.next().is_some() {
         return Err(ErroCatalogo::LegendaAusenteOuAmbigua);
     }
-    let legenda = ler_legenda(&legenda.texto())?;
+    let texto_legenda = legenda.texto();
+    if inativos
+        && !texto_legenda
+            .trim_start()
+            .starts_with("Lista de Marcadores Inativos (")
+    {
+        return Err(ErroCatalogo::LegendaAusenteOuAmbigua);
+    }
+    let legenda = ler_legenda(&texto_legenda)?;
     let mut linhas = tabela.elementos("tr");
     let cabecalho = linhas.next().ok_or(ErroCatalogo::CabecalhoNaoReconhecido)?;
     let nomes: Vec<_> = cabecalho
