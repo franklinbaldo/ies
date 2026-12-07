@@ -1,12 +1,15 @@
 //! Exclusão do processo pela oferta da barra e pesquisa rápida (PEN1).
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{conferir_endereco_relativo, ler_exclusao_da_barra};
-use crate::formulario_web::{RespostaDoEnvio, TelaServida, derivar_submissao, enviar_submissao_via};
+use crate::formulario_web::{
+    RespostaDoEnvio, TelaServida, derivar_submissao, enviar_submissao_via,
+};
 use crate::instalacao::Instalacao;
 use crate::processo_concluir::FalhaDoEnvio;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela, pela_funcao};
 use crate::processo_obter::{
-    CAMPO_DA_PESQUISA_RAPIDA, EnvioDoProcesso, PESQUISA_RAPIDA, SessaoDoProcesso, abrir_para_escrever,
+    CAMPO_DA_PESQUISA_RAPIDA, EnvioDoProcesso, PESQUISA_RAPIDA, SessaoDoProcesso,
+    abrir_para_escrever,
 };
 use crate::visao_do_controle::{EnvioDoControle as _, EnvioHttps};
 use crate::{Cli, Domain, Processo, ProcessoAcao};
@@ -50,13 +53,8 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                     FalhaDoEnvio::RedirecionamentoNaFuncao,
                 );
                 indice.esquecer_processo_excluido(&instalacao, numero.as_str(), &id);
-                let releitura = pesquisar_ausencia(
-                    sessao,
-                    &instalacao,
-                    unidade,
-                    numero.as_str(),
-                    &mut rede,
-                );
+                let releitura =
+                    pesquisar_ausencia(sessao, &instalacao, unidade, numero.as_str(), &mut rede);
                 if let Some(falha) = falha {
                     let contexto = match releitura {
                         Ok(()) => "ExclusaoIncerta: pesquisa sem resultado, envio nao confirmado",
@@ -119,7 +117,9 @@ fn ler_funcao(instalacao: &Instalacao, html: &str, id: &str) -> anyhow::Result<S
                 || profundidade != 0
                 || !matches!(ultimo, ' ' | ';' | '}')
                 || !codigo.get(..indice)?.rsplit('\n').next()?.trim().is_empty()
-                || !codigo.get(indice..)?.starts_with("function excluirProcesso(")
+                || !codigo
+                    .get(indice..)?
+                    .starts_with("function excluirProcesso(")
             {
                 return Some(());
             }
@@ -165,7 +165,11 @@ fn confirmacao_literal(linha: &str) -> bool {
     let Some(argumento) = argumento.strip_suffix(')') else {
         return false;
     };
-    let Some(aspas) = argumento.chars().next().filter(|c| matches!(*c, '\'' | '"')) else {
+    let Some(aspas) = argumento
+        .chars()
+        .next()
+        .filter(|c| matches!(*c, '\'' | '"'))
+    else {
         return false;
     };
     argumento
@@ -248,7 +252,11 @@ mod tests {
         let i = instalacao();
         let html = tela_do_no("007");
         let inicio = html.find("function excluirProcesso(){").unwrap();
-        let funcao = html[inicio..].lines().take(5).collect::<Vec<_>>().join("\n");
+        let funcao = html[inicio..]
+            .lines()
+            .take(5)
+            .collect::<Vec<_>>()
+            .join("\n");
         assert!(ler_funcao(&i, &format!("<script>\n{funcao}\n</script>"), "007").is_ok());
         for tela in [
             format!("<script>\n/*\n{funcao}\n*/\n</script>"),
@@ -380,16 +388,16 @@ mod acervo {
         let no = respostas
             .iter()
             .find(|r| {
-            r.passo > anterior.passo
-                && r.passo < exclusao.passo
-                && r.operacao == "arvore_visualizar"
-                && r.metodo == "GET"
-                && r.status == 200
-                && r.interacao["response"]["url"].as_str() == Some(tela.as_str())
+                r.passo > anterior.passo
+                    && r.passo < exclusao.passo
+                    && r.operacao == "arvore_visualizar"
+                    && r.metodo == "GET"
+                    && r.status == 200
+                    && r.interacao["response"]["url"].as_str() == Some(tela.as_str())
             })
             .expect("tela original do nó");
-        let endereco = ler_funcao(&instalacao, html(no).as_str(), &id)
-            .expect("função original de exclusão");
+        let endereco =
+            ler_funcao(&instalacao, html(no).as_str(), &id).expect("função original de exclusão");
         assert!(exclusao.interacao["response"]["url"].as_str() == Some(endereco.as_str()));
         let pesquisas: Vec<_> = respostas
             .iter()

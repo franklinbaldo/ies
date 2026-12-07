@@ -69,12 +69,7 @@ impl IndiceLocal {
 
     /// Depois de uma tentativa de exclusão: invalida a identidade exata e
     /// os links de abertura, sem apagar outro NUP reobservado no intervalo.
-    pub(crate) fn esquecer_processo_excluido(
-        &self,
-        instalacao: &Instalacao,
-        nup: &str,
-        id: &str,
-    ) {
+    pub(crate) fn esquecer_processo_excluido(&self, instalacao: &Instalacao, nup: &str, id: &str) {
         let origem = instalacao.url_base();
         self.executar((), |banco, _| {
             banco.execute(
