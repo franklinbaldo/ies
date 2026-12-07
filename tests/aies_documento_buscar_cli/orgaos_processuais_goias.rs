@@ -14,6 +14,8 @@ pub(super) enum Caso {
     Cge,
     Abc,
     Conjunto,
+    CgeInclusao,
+    AbcInclusao,
 }
 
 struct Gravacao {
@@ -27,14 +29,14 @@ struct Gravacao {
 impl Caso {
     fn gravacao(self) -> Gravacao {
         match self {
-            Self::Cge => Gravacao {
+            Self::Cge | Self::CgeInclusao => Gravacao {
                 orgaos: &[goias::CGE_ID],
                 post: &[goias::POST_CGE_P1, goias::POST_CGE_P2],
                 total: goias::TOTAL_CGE,
                 faixas: &goias::FAIXAS_CGE,
                 processos: &goias::PROCESSOS_CGE,
             },
-            Self::Abc => Gravacao {
+            Self::Abc | Self::AbcInclusao => Gravacao {
                 orgaos: &[goias::ABC_ID],
                 post: &[goias::POST_ABC_P1],
                 total: goias::TOTAL_ABC,
@@ -130,6 +132,13 @@ pub(super) fn verificar_wire(caso: Caso, indice: u32, cabecalho: &str, corpo: &[
     assert!(cabecalho.contains("acao=protocolo_pesquisar"));
     let gravacao = caso.gravacao();
     let esperado = gravacao.post[usize::try_from(indice - 2).unwrap()];
+    if matches!(caso, Caso::CgeInclusao | Caso::AbcInclusao) {
+        let datas: Vec<_> = form_urlencoded::parse(corpo)
+            .filter(|(nome, _)| nome == "selData")
+            .map(|(_, valor)| valor)
+            .collect();
+        assert_eq!(datas, [goias::TIPO_DATA]);
+    }
     assert_eq!(
         avancada::filtro_efetivo(corpo),
         avancada::filtro_efetivo(esperado.as_bytes())
@@ -148,11 +157,14 @@ fn conferir(caso: Caso, indice: usize) {
         goias::ATE,
     ];
     for indicador in match caso {
-        Caso::Cge => &[goias::CGE][..],
-        Caso::Abc => &[goias::ABC_ID][..],
+        Caso::Cge | Caso::CgeInclusao => &[goias::CGE][..],
+        Caso::Abc | Caso::AbcInclusao => &[goias::ABC_ID][..],
         Caso::Conjunto => &[goias::CGE, goias::ABC_ID][..],
     } {
         args.extend(["--orgao-gerador", indicador]);
+    }
+    if matches!(caso, Caso::CgeInclusao | Caso::AbcInclusao) {
+        args.extend(["--tipo-data", "inclusao"]);
     }
     if indice == 1 {
         args.extend(["--pagina", "2"]);
@@ -193,6 +205,13 @@ fn goias_orgaos_preservam_resultados_e_paginacao_com_cli() {
 }
 
 #[test]
+fn goias_tipo_data_inclusao_explicita_na_cli() {
+    conferir(Caso::CgeInclusao, 0);
+    conferir(Caso::CgeInclusao, 1);
+    conferir(Caso::AbcInclusao, 0);
+}
+
+#[test]
 fn goias_aceita_post_saneado_e_recusa_combinacao_nao_gravada() {
     let mut banco = Connection::open_in_memory().unwrap();
     banco_cassettes::iniciar(&banco).unwrap();
@@ -218,6 +237,12 @@ fn goias_aceita_post_saneado_e_recusa_combinacao_nao_gravada() {
             assert!(post.contains(&format!("selData={}", goias::TIPO_DATA)));
             let resposta = buscar(post);
             assert_eq!(resposta.estado, anti_ies::Estado::Ok);
+            assert_eq!(resposta.corpo.matches(r#"name="selData""#).count(), 1);
+            assert!(
+                resposta
+                    .corpo
+                    .contains(r#"<option value="I" selected>Inclusão</option>"#)
+            );
             if gravacao.total == 0 {
                 assert!(resposta.corpo.contains("class='pesquisaSemResultado'"));
             } else {
