@@ -45,21 +45,24 @@ fn criar_assinatura_atomica_preserva_homonimo_e_reverte_falha() {
             None
         );
     }
-    banco
-        .execute_batch(
-            "CREATE TRIGGER falhar_bloco BEFORE INSERT ON sim_bloco_detalhe
-         BEGIN SELECT RAISE(ABORT, 'falha de teste'); END;",
-        )
-        .unwrap();
-    assert!(acrescentar_assinatura(&banco, &origem, "teste", "Outro").is_err());
-    assert_eq!(
-        ler(&banco, &origem, "teste", Tipo::Assinatura).unwrap(),
-        Some(foto)
-    );
-    assert_eq!(
-        crate::bloco_detalhe::ler(&banco, &origem, "teste", Tipo::Assinatura, "43").unwrap(),
-        None
-    );
+    for tabela in ["sim_bloco_linha", "sim_bloco_detalhe"] {
+        banco
+            .execute_batch(&format!(
+                "CREATE TRIGGER falhar_bloco BEFORE INSERT ON {tabela}
+                 BEGIN SELECT RAISE(ABORT, 'falha de teste'); END;"
+            ))
+            .unwrap();
+        assert!(acrescentar_assinatura(&banco, &origem, "teste", "Outro").is_err());
+        assert_eq!(
+            ler(&banco, &origem, "teste", Tipo::Assinatura).unwrap(),
+            Some(foto.clone())
+        );
+        assert_eq!(
+            crate::bloco_detalhe::ler(&banco, &origem, "teste", Tipo::Assinatura, "43").unwrap(),
+            None
+        );
+        banco.execute_batch("DROP TRIGGER falhar_bloco;").unwrap();
+    }
     assert_eq!(
         ler(&banco, &origem, "outro", Tipo::Assinatura)
             .unwrap()
