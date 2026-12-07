@@ -10,6 +10,7 @@ use std::collections::HashSet;
 
 #[cfg(test)]
 mod acervo;
+mod alteracao;
 mod consulta;
 mod criacao;
 mod exclusao;
@@ -71,6 +72,14 @@ fn oculto<'d>(form: Elemento<'d>, nome: &str) -> Option<&'d str> {
                 && !n.presente("disabled")
         })?
         .atributo("value")
+}
+
+fn linha_por_id<'d>(form: Elemento<'d>, id: &str) -> Option<Elemento<'d>> {
+    unico(form.elementos("tr").filter(|linha| {
+        linha
+            .elementos("input")
+            .any(|e| e.atributo("type") == Some("checkbox") && e.atributo("value") == Some(id))
+    }))
 }
 
 fn ler(

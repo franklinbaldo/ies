@@ -1,5 +1,7 @@
 //! Cadastro e exclusão de grupos de contatos com a CLI real e o anti-IES.
 #![cfg(unix)]
+#[path = "aies_grupo_contato_cli/alteracao.rs"]
+mod alteracao;
 #[path = "aies_pdf_externo_cli/bancada.rs"]
 mod bancada;
 #[path = "aies_documento_criar_cli/fixture_tls.rs"]

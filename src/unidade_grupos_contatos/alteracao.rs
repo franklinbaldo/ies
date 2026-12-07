@@ -1,0 +1,362 @@
+//! Altera a descrição e substitui o único membro de um grupo publicado na unidade.
+use super::consulta::{Contato, Detalhes, campo, ler_contatos, ler_detalhes, limpo};
+use super::criacao::contato;
+use super::exclusao::{Pagina, abrir, id_lexical};
+use super::oculto;
+use super::{ACAO, FORM, Grupo, linha_por_id, web};
+use crate::acao_do_sei::AcaoDoSei;
+use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
+use crate::formulario_web::{
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
+    SubmissaoDerivada, TelaServida, consulta_do_controlador, derivar_submissao,
+    enviar_submissao_via, localizar_formulario, valor_da_lupa,
+};
+use crate::instalacao::Instalacao;
+use crate::tela_html::{HtmlServido, arvore};
+use crate::transporte::{decodificar_resposta, sessao::ReferenciasDaSessao};
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
+use anyhow::{Context, ensure};
+use clap::Args;
+use serde::Serialize;
+
+#[cfg(test)]
+mod acervo;
+
+const ALTERAR: AcaoDoSei = AcaoDoSei::GrupoContatoAlterar;
+const FORM_CADASTRO: &str = "frmGrupoContatoCadastro";
+const SALVAR: &str = "sbmAlterarGrupoContato";
+const ID: &str = "id_grupo_contato";
+const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: ALTERAR,
+    formulario: FORM_CADASTRO,
+    envio: EnvioDoFormulario::BotaoDeEnvio(SALVAR),
+    campos_ocultos_exigidos: &[
+        "hdnInfraTipoPagina",
+        "hdnIdContato",
+        "hdnIdGrupoContato",
+        "hdnContatos",
+    ],
+    campos_ocultos_reescritos: &["hdnContatos"],
+    campos_usuario: &["txtNome", "txaDescricao", "txtContato"],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDoFormulario,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::GrupoContatoAlteradoNaUnidade,
+    },
+};
+
+#[derive(Debug, Args)]
+pub(super) struct Alteracao {
+    /// ID publicado na unidade, preservando zeros à esquerda
+    #[arg(value_parser = id_lexical)]
+    id: String,
+    /// Nova descrição
+    #[arg(long, value_parser = super::criacao::descricao)]
+    descricao: String,
+    /// Nome completo do contato que vai substituir o atual
+    #[arg(long)]
+    contato: String,
+    /// Confirma exclusivamente na bancada e relê o grupo
+    #[arg(long)]
+    confirmar: bool,
+}
+
+fn consulta(url: &str) -> anyhow::Result<ConsultaDoControlador<'_>> {
+    let (_, query) = url.split_once('?').context("ConsultaDaAlteracaoAusente")?;
+    Ok(ConsultaDoControlador::ler(query)?)
+}
+
+fn oferta(
+    instalacao: &Instalacao,
+    url_lista: &str,
+    html: &HtmlServido,
+    id: &str,
+    contexto: &web::Contexto<'_>,
+) -> anyhow::Result<String> {
+    let dom = arvore(html);
+    let form = localizar_formulario(&dom, FORM)?;
+    let linha = linha_por_id(form, id).context("GrupoSemLinhaUnicaParaEdicao")?;
+    let links = linha
+        .elementos("a")
+        .filter_map(|e| e.atributo("href"))
+        .filter(|url| menciona_acao(url, ALTERAR))
+        .map(str::to_owned)
+        .collect();
+    let destino = crate::unidade_lupa::destino_de_candidatos(
+        links,
+        url_lista,
+        &instalacao.url_base(),
+        ALTERAR,
+    )?;
+    let q = consulta(&destino)?;
+    ensure!(
+        contexto.confere_parametros(&q)
+            && q.acao_de_origem() == Ok(ACAO.como_na_url())
+            && q.unico("acao_retorno") == Ok(ACAO.como_na_url())
+            && q.unico(ID) == Ok(id),
+        "OfertaDaEdicaoApontaParaOutroGrupo"
+    );
+    Ok(destino)
+}
+
+fn preparar(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: &str,
+    anterior: &Detalhes,
+    descricao: &str,
+    contato: &Contato,
+) -> anyhow::Result<SubmissaoDerivada> {
+    let dom = arvore(tela.html);
+    let form = localizar_formulario(&dom, FORM_CADASTRO)?;
+    let nome = campo(form, "input", "txtNome")?;
+    let publicado = nome.atributo("value").context("NomeAnteriorAusente")?;
+    let desc = campo(form, "textarea", "txaDescricao")?;
+    ensure!(
+        oculto(form, "hdnInfraTipoPagina") == Some("1")
+            && oculto(form, "hdnIdContato") == Some("")
+            && oculto(form, "hdnIdGrupoContato") == Some(anterior.id.as_str())
+            && oculto(form, "hdnContatos") == Some("")
+            && nome.atributo("maxlength") == Some("50")
+            && limpo(publicado) == anterior.nome
+            && desc.atributo("onkeypress") == Some("return infraLimitarTexto(this,event,250);")
+            && limpo(&desc.texto()) == anterior.descricao
+            && ler_contatos(form)? == anterior.contatos
+            && form.atributo("onsubmit") == Some("return OnSubmitForm();"),
+        "FormularioNaoConfirmaOsDadosAnterioresDoGrupo"
+    );
+    let membro = valor_da_lupa([(contato.id.as_str(), contato.nome.as_str())]);
+    let s = derivar_submissao(
+        &OPERACAO,
+        instalacao,
+        tela,
+        Some(unidade),
+        &[
+            ("txtNome", publicado),
+            ("txaDescricao", descricao),
+            ("txtContato", ""),
+            ("hdnContatos", &membro),
+        ],
+    )?;
+    let q = consulta(s.url())?;
+    let contexto =
+        web::Contexto::do_controle(instalacao, tela.url).context("EdicaoDeGrupoSemContexto")?;
+    ensure!(
+        contexto.confere_parametros(&q)
+            && q.acao_de_origem() == Ok(ALTERAR.como_na_url())
+            && q.valores(ID).next().is_none()
+            && s.nomes_dos_campos()
+                == [
+                    "hdnInfraTipoPagina",
+                    SALVAR,
+                    "txtNome",
+                    "txaDescricao",
+                    "txtContato",
+                    "hdnIdContato",
+                    "hdnIdGrupoContato",
+                    "hdnContatos"
+                ],
+        "SubmissaoDeEdicaoDoGrupoDivergente"
+    );
+    Ok(s)
+}
+
+fn conferir_aceite(
+    retorno: &Redirecionamento302,
+    contexto: &web::Contexto<'_>,
+    id: &str,
+) -> anyhow::Result<()> {
+    let (destino, ancora) = retorno
+        .localizacao()
+        .and_then(|loc| loc.split_once('#'))
+        .context("RetornoDaEdicaoSemAncora")?;
+    let query = consulta_do_controlador(destino, retorno.url_do_envio())
+        .context("RetornoDaEdicaoForaDoControlador")?;
+    let q = ConsultaDoControlador::ler(query)?;
+    ensure!(
+        contexto.confere_parametros(&q)
+            && q.acao() == Ok(ACAO.como_na_url())
+            && q.acao_de_origem() == Ok(ALTERAR.como_na_url())
+            && q.valores(ID).next().is_none()
+            && ancora.strip_prefix("ID-") == Some(id),
+        "RetornoDaEdicaoDoGrupoDivergente"
+    );
+    Ok(())
+}
+
+fn conferir_catalogo(antes: &[Grupo], depois: &[Grupo]) -> anyhow::Result<()> {
+    ensure!(
+        antes.len() == depois.len()
+            && antes
+                .iter()
+                .all(|a| depois.iter().any(|d| d.id == a.id && d.nome == a.nome)),
+        "AlteracaoMudouOIdOuOsNomesDoCatalogo"
+    );
+    Ok(())
+}
+
+fn detalhes(
+    pagina: &Pagina,
+    grupo: &Grupo,
+    contexto: &web::Contexto<'_>,
+    cookie: &str,
+    envio: &mut impl EnvioDoControle,
+) -> anyhow::Result<Detalhes> {
+    ensure!(
+        web::Contexto::do_controle(&pagina.instalacao, &grupo.consulta).as_ref() == Some(contexto),
+        "ConsultaDoGrupoEmOutraUnidade"
+    );
+    let html = decodificar_resposta(envio.get(&grupo.consulta, cookie)?)?;
+    ler_detalhes(&html, &pagina.unidade, grupo)
+}
+
+fn encontrar_grupo<'a>(pagina: &'a Pagina, id: &str) -> anyhow::Result<&'a Grupo> {
+    pagina
+        .grupos
+        .iter()
+        .find(|g| g.id == id)
+        .context("Grupo de contatos não encontrado")
+}
+
+#[derive(Serialize)]
+struct Resultado<'a> {
+    unidade: String,
+    id_grupo: &'a str,
+    nome: String,
+    descricao_anterior: String,
+    descricao: &'a str,
+    contato_anterior: Contato,
+    contato: Contato,
+    confirmado: bool,
+    requisicoes: usize,
+}
+
+fn alterar<'a>(
+    sessao: &ReferenciasDaSessao,
+    unidade: Option<&str>,
+    alteracao: &'a Alteracao,
+    envio: &mut impl EnvioDoControle,
+) -> anyhow::Result<Resultado<'a>> {
+    ensure!(
+        !alteracao.confirmar || sessao.origem() == "https://sei.test/sei",
+        "ConfirmacaoDaAlteracaoDeContatosRestritaABancada"
+    );
+    ensure!(
+        !alteracao.contato.trim().is_empty(),
+        "Informe o nome completo do contato"
+    );
+    let antes = abrir(sessao, unidade, envio)?;
+    let contexto = web::Contexto::do_controle(&antes.instalacao, &antes.url)
+        .context("CatalogoDeContatosSemContexto")?;
+    let grupo = encontrar_grupo(&antes, &alteracao.id)?;
+    let url = oferta(
+        &antes.instalacao,
+        &antes.url,
+        &antes.html,
+        &grupo.id,
+        &contexto,
+    )?;
+    let cookie = sessao.cookie().valor()?;
+    let anterior = detalhes(&antes, grupo, &contexto, cookie, envio)?;
+    let [membro_anterior] = anterior.contatos.as_slice() else {
+        anyhow::bail!("A alteração exige um grupo com exatamente um contato");
+    };
+    ensure!(
+        anterior.descricao != limpo(&alteracao.descricao),
+        "Informe uma descrição diferente da atual"
+    );
+    let resposta = envio.get(&url, cookie)?;
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+        .context("CharsetDaAlteracaoDeContatosNaoConfirmado")?;
+    let html = decodificar_resposta(resposta)?;
+    let tela = TelaServida {
+        url: &url,
+        html: &html,
+        codificacao,
+    };
+    let contato = contato::consultar(&antes.instalacao, &tela, &alteracao.contato, cookie, envio)?;
+    ensure!(
+        membro_anterior.id != contato.id,
+        "Escolha um contato diferente do atual"
+    );
+    let submissao = preparar(
+        &antes.instalacao,
+        &tela,
+        &antes.unidade,
+        &anterior,
+        &alteracao.descricao,
+        &contato,
+    )?;
+    if alteracao.confirmar {
+        let aviso =
+            "Alteração do grupo de contatos não confirmada. Consulte o grupo antes de repetir";
+        let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
+        let relida = abrir(sessao, Some(&antes.unidade), envio).context(aviso)?;
+        let RespostaDoEnvio::Redirecionamento(retorno) = resposta.context(aviso)? else {
+            anyhow::bail!(aviso);
+        };
+        conferir_aceite(&retorno, &contexto, &alteracao.id).context(aviso)?;
+        conferir_catalogo(&antes.grupos, &relida.grupos).context(aviso)?;
+        ensure!(
+            web::Contexto::do_controle(&relida.instalacao, &relida.url).as_ref() == Some(&contexto),
+            aviso
+        );
+        let grupo = encontrar_grupo(&relida, &alteracao.id).context(aviso)?;
+        let relido = detalhes(&relida, grupo, &contexto, cookie, envio).context(aviso)?;
+        let [membro] = relido.contatos.as_slice() else {
+            anyhow::bail!(aviso);
+        };
+        ensure!(
+            relido.descricao == limpo(&alteracao.descricao)
+                && membro.id == contato.id
+                && contato::nome_corresponde(&membro.nome, &contato.nome),
+            aviso
+        );
+    }
+    let [contato_anterior]: [Contato; 1] = anterior
+        .contatos
+        .try_into()
+        .ok()
+        .context("A alteração exige um grupo com exatamente um contato")?;
+    Ok(Resultado {
+        unidade: antes.unidade,
+        id_grupo: &alteracao.id,
+        nome: anterior.nome,
+        descricao_anterior: anterior.descricao,
+        descricao: &alteracao.descricao,
+        contato_anterior,
+        contato,
+        confirmado: alteracao.confirmar,
+        requisicoes: if alteracao.confirmar { 9 } else { 5 },
+    })
+}
+
+pub(super) fn executar(cli: &crate::Cli, alteracao: &Alteracao) -> anyhow::Result<()> {
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let recibo = alterar(&sessao, cli.unidade.as_deref(), alteracao, &mut EnvioHttps)?;
+    if cli.json {
+        println!("{}", serde_json::to_string(&recibo)?);
+    } else {
+        let etapa = if recibo.confirmado {
+            "Alteração confirmada"
+        } else {
+            "Prévia de alteração"
+        };
+        println!(
+            "{etapa} do grupo {} ({:?}) na unidade {:?}.\nDescrição: {:?} → {:?}\nContato: {:?} ({}) → {:?} ({})",
+            recibo.id_grupo,
+            recibo.nome,
+            recibo.unidade,
+            recibo.descricao_anterior,
+            recibo.descricao,
+            recibo.contato_anterior.nome,
+            recibo.contato_anterior.id,
+            recibo.contato.nome,
+            recibo.contato.id
+        );
+    }
+    Ok(())
+}

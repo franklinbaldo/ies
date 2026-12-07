@@ -26,6 +26,11 @@ enum Acao {
         #[command(flatten)]
         cadastro: super::criacao::Cadastro,
     },
+    /// Prepara a troca de membro e a nova descrição de um grupo existente
+    Alterar {
+        #[command(flatten)]
+        alteracao: super::alteracao::Alteracao,
+    },
     /// Lê a prévia ou exclui um grupo de contatos individual na bancada
     Excluir {
         /// ID publicado na unidade, preservando zeros à esquerda
@@ -117,10 +122,20 @@ pub(super) fn ler_detalhes(
         "Nome do grupo diferente do publicado na lista"
     );
     let descricao = limpo(&campo(form, "textarea", "txaDescricao")?.texto());
+    let contatos = ler_contatos(form)?;
+    Ok(Detalhes {
+        id: grupo.id.clone(),
+        nome,
+        descricao,
+        contatos,
+    })
+}
+
+pub(super) fn ler_contatos(form: Elemento<'_>) -> anyhow::Result<Vec<Contato>> {
     let lista = campo(form, "select", "selContatos")?;
     ensure!(lista.presente("multiple"), "Campo de contatos inesperado");
     let mut ids = HashSet::new();
-    let contatos = lista
+    lista
         .elementos("option")
         .map(|opcao| {
             let id = opcao
@@ -137,13 +152,7 @@ pub(super) fn ler_detalhes(
                 nome,
             })
         })
-        .collect::<anyhow::Result<Vec<_>>>()?;
-    Ok(Detalhes {
-        id: grupo.id.clone(),
-        nome,
-        descricao,
-        contatos,
-    })
+        .collect()
 }
 
 pub(super) fn obter_com(
@@ -169,6 +178,7 @@ pub(crate) fn obter(cli: &crate::Cli, args: &GrupoContato) -> anyhow::Result<()>
     let grupo = match &args.acao {
         Acao::Obter { grupo } => grupo,
         Acao::Criar { cadastro } => return super::criacao::executar(cli, cadastro),
+        Acao::Alterar { alteracao } => return super::alteracao::executar(cli, alteracao),
         Acao::Excluir { id, confirmar } => return super::exclusao::executar(cli, id, *confirmar),
     };
     let arquivos = crate::configuracao::arquivos_de_acesso()?;

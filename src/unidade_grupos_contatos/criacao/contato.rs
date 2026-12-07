@@ -26,7 +26,7 @@ const CONSULTA: &str =
 const ADICAO: &str =
     "objLupaContatos.adicionar(id,descricao,document.getElementById('txtContato'));";
 
-pub(super) fn preparar(
+pub(in crate::unidade_grupos_contatos) fn preparar(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     termo: &str,
@@ -69,7 +69,10 @@ pub(super) fn preparar(
     )?)
 }
 
-pub(super) fn escolher(termo: &str, itens: &[(String, String)]) -> anyhow::Result<Contato> {
+pub(in crate::unidade_grupos_contatos) fn escolher(
+    termo: &str,
+    itens: &[(String, String)],
+) -> anyhow::Result<Contato> {
     let mut candidatos = itens
         .iter()
         .filter(|(_, nome)| nome_corresponde(termo, nome));
@@ -86,7 +89,7 @@ pub(super) fn escolher(termo: &str, itens: &[(String, String)]) -> anyhow::Resul
     })
 }
 
-pub(super) fn nome_corresponde(termo: &str, rotulo: &str) -> bool {
+pub(in crate::unidade_grupos_contatos) fn nome_corresponde(termo: &str, rotulo: &str) -> bool {
     let termo = limpo(termo).to_lowercase();
     let rotulo = limpo(rotulo);
     rotulo.to_lowercase() == termo
@@ -102,7 +105,7 @@ pub(super) fn nome_corresponde(termo: &str, rotulo: &str) -> bool {
             })
 }
 
-pub(super) fn consultar(
+pub(in crate::unidade_grupos_contatos) fn consultar(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     termo: &str,

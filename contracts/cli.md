@@ -198,6 +198,7 @@ Veja o [contrato de configuração local](cli/setup.md) para os caminhos exigido
 - [grupo_contato.obter](cli/grupo-contato-obter.md) consulta um grupo e seus contatos pelo ID ou nome.
 - [grupo_contato.excluir](cli/grupo-contato-excluir.md) exclui individualmente pelo ID na bancada.
 - [grupo_contato.criar](cli/grupo-contato-criar.md) cadastra um grupo com um contato existente na bancada.
+- [grupo_contato.alterar](cli/grupo-contato-alterar.md) troca o único contato e a descrição na bancada.
 - [grupo_email.obter](cli/grupo-email-obter.md) consulta um grupo e seus endereços pelo ID ou nome.
 - [unidade.listar_grupos_contatos](cli/unidade-listar-grupos-contatos.md) consulta os grupos de contatos publicados no menu da unidade.
 - [unidade.definir_colunas](cli/unidade-definir-colunas.md): escrita do Nível de
