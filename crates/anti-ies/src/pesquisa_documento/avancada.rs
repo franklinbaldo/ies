@@ -226,8 +226,7 @@ pub(super) fn normalizar_nomes_processuais(corpo: &str) -> Option<String> {
                 // Só nomes simples podem ser reinseridos sem nova codificação.
                 // A lista de órgãos já tem leitor próprio de nomes codificados.
                 let decodificado = decodificar_formulario(nome).filter(|nome| {
-                    !nome.is_empty()
-                        && nome.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                    !nome.is_empty() && nome.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
                 });
                 let nome = decodificado.as_deref().unwrap_or(nome);
                 match valor {
