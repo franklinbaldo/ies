@@ -94,6 +94,7 @@ acoes_do_sei! {
         GrupoUnidadeListar => "grupo_unidade_listar",
         GrupoBlocoListar => "grupo_bloco_listar",
         InfraTrocarUnidade => "infra_trocar_unidade",
+        LixeiraListar => "lixeira_listar",
         Login => "login",
         MarcadorAlterar => "marcador_alterar",
         MarcadorCadastrar => "marcador_cadastrar",

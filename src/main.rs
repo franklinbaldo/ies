@@ -147,6 +147,7 @@ mod unidade_colunas_cli;
 mod unidade_colunas_definir_cli;
 mod unidade_indice_cli;
 mod unidade_lista_cli;
+mod unidade_lixeira;
 mod unidade_lupa;
 mod unidade_pesquisar_cli;
 mod unidade_retornos;
