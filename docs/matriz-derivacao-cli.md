@@ -46,7 +46,7 @@ executado. Use `NOT_RUN` para ensaios pendentes.
 
 ## Cobertura das operações mapeadas
 
-A `main` tem **88 de 125 operações com um fluxo executável** (70,4%).
+A `main` tem **90 de 125 operações com um fluxo executável** (72,0%).
 [Publicações de documento](matriz-derivacao-cli-documento.md#publicações-de-um-documento) ·
 [Busca de assunto](../contracts/cli/assunto-buscar.md) ·
 [Busca de contato](../contracts/cli/contato-buscar.md) ·
@@ -71,7 +71,9 @@ A `main` tem **88 de 125 operações com um fluxo executável** (70,4%).
 [Histórico de acessos](matriz-derivacao-cli-unidade.md#histórico-de-acessos-do-usuário) ·
 [Alteração de texto padrão](matriz-derivacao-cli-unidade.md#alterar-texto-padrão-da-unidade) ·
 [Consulta de destinos](matriz-derivacao-cli-unidade.md#consultar-destinos-na-lupa) ·
-[Pontos de controle](matriz-derivacao-cli-processo-controle.md#pontos-de-controle-do-processo)
+[Pontos de controle](matriz-derivacao-cli-processo-controle.md#pontos-de-controle-do-processo) ·
+[Exclusão de texto padrão](matriz-derivacao-cli-unidade.md#excluir-texto-padrão-da-unidade) ·
+[Acompanhamentos especiais](matriz-derivacao-cli-unidade.md#listar-acompanhamentos-especiais)
 
 Na linha de base `84611e17` de 7 de dezembro de 2026, o IES tinha
 **63 de 125 operações com um fluxo executável** (50,4%). Em pelo
@@ -105,8 +107,8 @@ operação ampliam a cobertura dela uma única vez na contagem.
 | `marcador` | 8 / 8 | — |
 | `processo` | 21 / 29 | `acessos_externos`, `cancelar_acesso_externo`, `duplicar`, `enviar_email`, `excluir`, `juntar`, `liberar_acesso_externo`, `ponto_de_controle` |
 | `sessao` | 1 / 1 | — |
-| `texto_padrao` | 3 / 4 | `excluir` |
-| `unidade` | 20 / 24 | `desempenho`, `estatisticas`, `listar_acompanhamentos`, `painel` |
+| `texto_padrao` | 4 / 4 | — |
+| `unidade` | 21 / 24 | `desempenho`, `estatisticas`, `painel` |
 | `usuario` | 3 / 3 | — |
 
 ## Busca de assunto e contato
