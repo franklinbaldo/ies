@@ -2,7 +2,7 @@
 use super::*;
 use crate::cassette::acervo::gravacao;
 use crate::unidade_grupos_contatos::acervo::{cassette, get_da_operacao, html, url};
-use crate::unidade_grupos_contatos::{exclusao, web};
+use crate::unidade_grupos_contatos::web;
 use std::path::PathBuf;
 
 #[test]
@@ -36,8 +36,9 @@ fn replay_grupo_contato_criar_original() {
             "releitura pelo menu original"
         );
         let inicial = html(lista_inicial);
-        let antes = exclusao::ler_catalogo(&instalacao, &menu, &inicial, &unidade, &contexto, true)
-            .expect("catálogo anterior");
+        let antes = super::super::ler(&instalacao, &inicial, &unidade, &contexto)
+            .expect("catálogo anterior")
+            .grupos;
         let depois = super::super::ler(&instalacao, &html(lista_relida), &unidade, &contexto)
             .expect("catálogo posterior");
         assert_eq!(antes.len(), total, "{pasta}");
