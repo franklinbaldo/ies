@@ -381,9 +381,16 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
             let mut valor = serde_json::json!({
                 "processo": processo.nup, "estado": estado, "destinatario": contato.nome,
                 "id_acesso_externo": id_liberado, "dias": dias, "requisicoes": rede.feitas(),
+                "id_contato": contato.id, "email": contato.email,
+                "id_remetente": remetente, "motivo": motivo,
             });
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{valor}");
+        } else if id_liberado.is_none() {
+            println!(
+                "Prévia: liberar acesso externo integral ao processo {} para {:?} (contato {}, e-mail {:?}) por {} dia(s). Remetente: ID {:?}. Motivo: {:?}. Nenhum acesso liberado. Use --confirmar no treinamento.",
+                processo.nup, contato.nome, contato.id, contato.email, dias, remetente, motivo
+            );
         } else {
             println!(
                 "Acesso externo ao processo {} para {} por {} dia(s). Estado {}.",
