@@ -119,15 +119,20 @@ pub(super) fn alterar(
     match banco.execute(
         "DELETE FROM processo_criado_assunto WHERE id_assunto=?1
          AND id_processo IN (SELECT id FROM processo_criado
-             WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4 AND nivel=0
-               AND especificacao=?5 AND observacoes=?6)",
+             WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4 AND nivel=?7
+               AND especificacao=?5 AND observacoes=?6
+               AND hipotese_id IS ?8 AND hipotese_nome IS ?9 AND id_tipo=?10)",
         rusqlite::params![
             alvo.id,
             instalacao.url_base(),
             cenario,
             criado.id_procedimento,
             criado.especificacao,
-            criado.observacoes
+            criado.observacoes,
+            criado.nivel,
+            criado.hipotese_id,
+            criado.hipotese_nome,
+            criado.id_tipo
         ],
     ) {
         Ok(n) if n == quantidade => redirecionar(instalacao, criado),
@@ -158,8 +163,9 @@ fn incluir(
          SELECT p.id, COALESCE((SELECT MAX(a.posicao)
            FROM processo_criado_assunto a WHERE a.id_processo=p.id),-1)+1, ?1, ?2
          FROM processo_criado p
-         WHERE p.origem=?3 AND p.cenario=?4 AND p.id_procedimento=?5 AND p.nivel=0
+         WHERE p.origem=?3 AND p.cenario=?4 AND p.id_procedimento=?5 AND p.nivel=?8
            AND p.especificacao=?6 AND p.observacoes=?7
+           AND p.hipotese_id IS ?9 AND p.hipotese_nome IS ?10 AND p.id_tipo=?11
            AND NOT EXISTS (SELECT 1 FROM processo_criado_assunto a
              WHERE a.id_processo=p.id AND a.id_assunto=?1)",
         rusqlite::params![
@@ -169,7 +175,11 @@ fn incluir(
             cenario,
             criado.id_procedimento,
             criado.especificacao,
-            criado.observacoes
+            criado.observacoes,
+            criado.nivel,
+            criado.hipotese_id,
+            criado.hipotese_nome,
+            criado.id_tipo
         ],
     ) {
         Ok(1) => redirecionar(instalacao, criado),

@@ -262,24 +262,120 @@ fn confirmar_textos_restritos_preserva_cadastro() {
     }
 }
 
+fn banco_restrito_um_assunto() -> (Connection, Instalacao) {
+    let (banco, instalacao) = banco_restrito_com_listas();
+    banco
+        .execute(
+            "DELETE FROM processo_criado_assunto WHERE id_assunto='022'
+             AND id_processo IN (SELECT id FROM processo_criado WHERE id_procedimento='91')",
+            [],
+        )
+        .unwrap();
+    (banco, instalacao)
+}
+
 #[test]
-fn confirmar_retirada_restrita_ainda_recusa_sem_post() {
-    let (saida, _, pedidos, antes, depois) = executar_em_bancada(
-        &[
-            "--json",
-            "processo",
-            "alterar",
-            NUP,
-            "--retirar-interessado",
-            "021",
-            "--confirmar",
-        ],
-        false,
-        false,
-        banco_restrito_com_listas,
-        observar,
-    );
-    assert_eq!(saida.status.code(), Some(1));
-    assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
-    assert_eq!(antes, depois);
+fn confirmar_listas_restritas_preserva_cadastro() {
+    for (flag, pedida) in [
+        ("--retirar-interessado", "021"),
+        ("--incluir-interessado", "Entidade sentinela"),
+        ("--retirar-assunto", "022"),
+        ("--incluir-assunto", "000.02"),
+    ] {
+        let fixture = if flag == "--incluir-assunto" {
+            banco_restrito_um_assunto
+        } else {
+            banco_restrito_com_listas
+        };
+        let (saida, _, pedidos, mut antes, depois) = executar_em_bancada(
+            &[
+                "--json",
+                "processo",
+                "alterar",
+                NUP,
+                flag,
+                pedida,
+                "--confirmar",
+            ],
+            false,
+            false,
+            fixture,
+            observar,
+        );
+        assert_eq!(
+            saida.status.code(),
+            Some(0),
+            "stderr={} pedidos={pedidos:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(json["confirmado"], true);
+        assert_eq!(json["alterado"], true);
+        let posts: Vec<_> = pedidos
+            .iter()
+            .filter(|p| p.starts_with("POST procedimento_alterar "))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(posts, ["POST procedimento_alterar 302"]);
+        let salvar = pedidos
+            .iter()
+            .position(|p| p == "POST procedimento_alterar 302")
+            .unwrap();
+        assert!(
+            pedidos[salvar + 1..]
+                .iter()
+                .any(|p| p == "GET procedimento_alterar 200")
+        );
+        assert_eq!(antes.nivel, 1);
+        assert_eq!(antes.hipotese_id.as_deref(), Some("031"));
+        assert_eq!(antes.hipotese_nome.as_deref(), Some("Base A"));
+        match flag {
+            "--retirar-interessado" => antes.interessados.retain(|i| i.id != "021"),
+            "--incluir-interessado" => {
+                antes.interessados.push(criacao_processo::InteressadoDoProcesso {
+                    id: "022".into(),
+                    nome: "Entidade sentinela".into(),
+                });
+            }
+            "--retirar-assunto" => antes.assuntos.retain(|a| a.id != "022"),
+            "--incluir-assunto" => antes.assuntos.push(criacao_processo::AssuntoDoProcesso {
+                id: "022".into(),
+                rotulo: "000.02 - Sugestão posterior".into(),
+            }),
+            _ => unreachable!(),
+        }
+        assert_eq!(antes, depois);
+    }
+}
+
+#[test]
+fn listas_restritas_noop_e_ultimo_assunto_nao_gravam() {
+    for (flag, pedida, codigo) in [
+        ("--retirar-interessado", "999", 0),
+        ("--incluir-interessado", "Entidade & <A> + %", 1),
+        ("--retirar-assunto", "21", 1),
+    ] {
+        let (saida, _, pedidos, antes, depois) = executar_em_bancada(
+            &[
+                "--json",
+                "processo",
+                "alterar",
+                NUP,
+                flag,
+                pedida,
+                "--confirmar",
+            ],
+            false,
+            false,
+            banco_restrito_um_assunto,
+            observar,
+        );
+        assert_eq!(saida.status.code(), Some(codigo), "{pedidos:?}");
+        assert!(
+            pedidos
+                .iter()
+                .all(|p| !p.starts_with("POST procedimento_alterar "))
+        );
+        assert_eq!(antes, depois);
+    }
 }
