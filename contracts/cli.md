@@ -203,6 +203,7 @@ em stderr; opção obrigatória ausente é erro do clap (2).
   subcódigos próprios (`ErroAnexo::TipoNaoPermitido`,
   `ErroAnexo::AcimaDoLimite`, `ErroAnexo::RecusadoPeloSei` e afins).
 - [assunto.buscar](cli/assunto-buscar.md) e [contato.buscar](cli/contato-buscar.md) consultam as sugestões da tela de pesquisa.
+- [texto_padrao.alterar](cli/texto-padrao-alterar.md) altera um ID da unidade ativa e confirma o detalhe relido.
 - [texto_padrao.criar](cli/texto-padrao-criar.md) cadastra um texto padrão da unidade e confirma pelo detalhe relido.
 - [texto_padrao.obter](cli/texto-padrao-obter.md) lê o conteúdo publicado para um ID da unidade ativa.
 - [unidade.listar_textos_padrao](cli/unidade-listar-textos-padrao.md) lê a tabela de textos padrão oferecida no menu da unidade.

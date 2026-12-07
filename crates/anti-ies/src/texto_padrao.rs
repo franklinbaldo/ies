@@ -5,6 +5,7 @@ use rusqlite::{Connection, params};
 use std::fmt::Write as _;
 
 const LISTAR: &str = "texto_padrao_interno_listar";
+const ALTERAR: &str = "texto_padrao_interno_alterar";
 const CADASTRAR: &str = "texto_padrao_interno_cadastrar";
 const CONSULTAR: &str = "texto_padrao_interno_consultar";
 const CONTEXTO: &str = "infra_sistema=100000100&infra_unidade_atual=110000001";
@@ -99,15 +100,24 @@ fn lista(unidade: &str, itens: &[Registro]) -> Resposta {
         id,
         nome,
         descricao,
-        ..
+        conteudo,
     } in itens
     {
         let consulta = escapar(&url(
             CONSULTAR,
             &format!("acao_origem={LISTAR}&acao_retorno={LISTAR}&{ID}={id}&"),
         ));
+        let editar = if conteudo.is_some() {
+            let href = escapar(&url(
+                ALTERAR,
+                &format!("acao_origem={LISTAR}&acao_retorno={LISTAR}&{ID}={id}&"),
+            ));
+            format!("<a href='{href}'>Alterar</a>")
+        } else {
+            String::new()
+        };
         write!(corpo,
-            "<tr><td><input type='checkbox' value='{}'></td><td>{}</td><td>{}</td><td>{}</td>            <td><a href='{consulta}'>Consultar</a></td></tr>",
+            "<tr><td><input type='checkbox' value='{}'></td><td>{}</td><td>{}</td><td>{}</td>            <td><a href='{consulta}'>Consultar</a>{editar}</td></tr>",
             escapar(id), escapar(id), escapar(nome), escapar(descricao),
         ).expect("String");
     }
@@ -119,8 +129,12 @@ fn lista(unidade: &str, itens: &[Registro]) -> Resposta {
     html(corpo)
 }
 
-fn formulario(unidade: &str, item: Option<&Registro>) -> Resposta {
-    let acao = if item.is_some() { CONSULTAR } else { CADASTRAR };
+fn formulario(unidade: &str, acao: &str, item: Option<&Registro>) -> Resposta {
+    let botao = match acao {
+        CADASTRAR => "sbmCadastrarTextoPadraoInterno",
+        ALTERAR => "sbmAlterarTextoPadraoInterno",
+        _ => "",
+    };
     let (id, nome, descricao, conteudo) = item.map_or(("", "", "", ""), |i| {
         (
             i.id.as_str(),
@@ -131,7 +145,7 @@ fn formulario(unidade: &str, item: Option<&Registro>) -> Resposta {
     });
     let action = escapar(&url(acao, &format!("acao_origem={acao}&")));
     html(format!(
-        "<html><body><a id='lnkInfraUnidade'>{}</a>        <form id='frmTextoPadraoInternoCadastro' method='post' onsubmit='return OnSubmitForm();' action='{action}'>        <input type='hidden' name='hdnInfraTipoPagina' value='1'>        <button type='submit' name='sbmCadastrarTextoPadraoInterno' value='Salvar'>Salvar</button>        <input type='text' id='txtNome' name='txtNome' maxlength='50' value='{}'>        <input type='text' id='txtDescricao' name='txtDescricao' maxlength='300' value='{}'>        <textarea name='txaConteudo'>{}</textarea>        <input type='hidden' id='hdnIdTextoPadraoInterno' name='hdnIdTextoPadraoInterno' value='{}'>        </form></body></html>",
+        "<html><body><a id='lnkInfraUnidade'>{}</a>        <form id='frmTextoPadraoInternoCadastro' method='post' onsubmit='return OnSubmitForm();' action='{action}'>        <input type='hidden' name='hdnInfraTipoPagina' value='1'>        <button type='submit' name='{botao}' value='Salvar'>Salvar</button>        <input type='text' id='txtNome' name='txtNome' maxlength='50' value='{}'>        <input type='text' id='txtDescricao' name='txtDescricao' maxlength='300' value='{}'>        <textarea name='txaConteudo'>{}</textarea>        <input type='hidden' id='hdnIdTextoPadraoInterno' name='hdnIdTextoPadraoInterno' value='{}'>        </form></body></html>",
         escapar(unidade),
         escapar(nome),
         escapar(descricao),
@@ -140,7 +154,7 @@ fn formulario(unidade: &str, item: Option<&Registro>) -> Resposta {
     ))
 }
 
-fn cadastrar(banco: &Connection, e: &Escopo<'_>, corpo: &str) -> Resposta {
+fn gravar(banco: &Connection, e: &Escopo<'_>, corpo: &str, acao: &str) -> Resposta {
     use crate::processo_envio::decodificar_formulario;
     let campos = || -> Option<_> {
         let mut valores = std::collections::BTreeMap::new();
@@ -169,9 +183,18 @@ fn cadastrar(banco: &Connection, e: &Escopo<'_>, corpo: &str) -> Resposta {
     ) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
+    let botao = if acao == ALTERAR {
+        "sbmAlterarTextoPadraoInterno"
+    } else {
+        "sbmCadastrarTextoPadraoInterno"
+    };
+    let Some(alvo) = retirar("hdnIdTextoPadraoInterno") else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
     if retirar("hdnInfraTipoPagina").as_deref() != Some("1")
-        || retirar("sbmCadastrarTextoPadraoInterno").as_deref() != Some("Salvar")
-        || retirar("hdnIdTextoPadraoInterno").as_deref() != Some("")
+        || retirar(botao).as_deref() != Some("Salvar")
+        || (acao == CADASTRAR && !alvo.is_empty())
+        || (acao == ALTERAR && (alvo.is_empty() || !alvo.bytes().all(|b| b.is_ascii_digit())))
         || !campos.is_empty()
         || nome.trim().is_empty()
         || nome.encode_utf16().count() > 50
@@ -181,19 +204,33 @@ fn cadastrar(banco: &Connection, e: &Escopo<'_>, corpo: &str) -> Resposta {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
     let conteudo = conteudo.replace("\r\n", "\n");
-    let id: rusqlite::Result<String> = banco.query_row(
+    let id: rusqlite::Result<String> = if acao == ALTERAR {
+        banco.query_row(
+            "UPDATE sim_texto_padrao SET nome=?4, descricao=?5, conteudo_html=?6
+             WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_texto=?7
+             AND conteudo_html IS NOT NULL RETURNING id_texto",
+            params![
+                e.origem, e.cenario, e.unidade, nome, descricao, conteudo, alvo
+            ],
+            |r| r.get(0),
+        )
+    } else {
+        banco.query_row(
         "INSERT INTO sim_texto_padrao (origem, cenario, unidade, id_texto, nome, descricao, conteudo_html)
          SELECT ?1, ?2, ?3, cast(coalesce(max(cast(id_texto AS INTEGER)), 0) + 1 AS TEXT), ?4, ?5, ?6
          FROM sim_texto_padrao WHERE origem=?1 AND cenario=?2 AND unidade=?3 RETURNING id_texto",
         params![e.origem, e.cenario, e.unidade, nome, descricao, conteudo], |r| r.get(0),
-    );
+        )
+    };
     let Ok(id) = id else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
-    let localizacao = format!(
-        "{}#ID-{id}",
-        url(LISTAR, &format!("acao_origem={CADASTRAR}&{ID}={id}&"))
-    );
+    let extras = if acao == ALTERAR {
+        format!("acao_origem={ALTERAR}&")
+    } else {
+        format!("acao_origem={CADASTRAR}&{ID}={id}&")
+    };
+    let localizacao = format!("{}#ID-{id}", url(LISTAR, &extras));
     Resposta::redirecionar(localizacao)
 }
 
@@ -226,14 +263,14 @@ pub(crate) fn responder(
     }
     match (metodo, parametro_unico(alvo, "acao")) {
         ("GET", Some(LISTAR)) => lista(e.unidade, &itens),
-        ("GET", Some(CADASTRAR)) => formulario(e.unidade, None),
-        ("POST", Some(CADASTRAR)) => cadastrar(banco, &e, corpo),
-        ("GET", Some(CONSULTAR)) => itens
+        ("GET", Some(CADASTRAR)) => formulario(e.unidade, CADASTRAR, None),
+        ("POST", Some(acao @ (CADASTRAR | ALTERAR))) => gravar(banco, &e, corpo, acao),
+        ("GET", Some(acao @ (CONSULTAR | ALTERAR))) => itens
             .iter()
             .find(|r| Some(r.id.as_str()) == parametro_unico(alvo, ID) && r.conteudo.is_some())
             .map_or_else(
                 || Resposta::nova(Estado::DadosInsuficientes),
-                |r| formulario(e.unidade, Some(r)),
+                |r| formulario(e.unidade, acao, Some(r)),
             ),
         _ => Resposta::nova(Estado::MetodoNaoPermitido),
     }

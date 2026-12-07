@@ -14,10 +14,11 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::io::Read;
 
+mod cli;
 mod criacao;
+pub(crate) use cli::{TextoPadraoArgs, executar as executar_texto};
 mod detalhe;
-pub(crate) use criacao::{CriarArgs, executar as criar};
-pub(crate) use detalhe::executar as obter;
+use criacao::{AlterarArgs, CriarArgs};
 
 const ACAO: AcaoDoSei = AcaoDoSei::TextoPadraoInternoListar;
 const FORMULARIO: &str = "frmTextoPadraoInternoLista";
@@ -31,6 +32,8 @@ struct TextoPadrao {
     descricao: String,
     #[serde(skip)]
     consultas: Vec<String>,
+    #[serde(skip)]
+    alteracoes: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -163,6 +166,12 @@ fn ler_lista(
                 .elementos("a")
                 .filter_map(|link| link.atributo("href"))
                 .filter(|href| menciona_acao(href, AcaoDoSei::TextoPadraoInternoConsultar))
+                .map(str::to_owned)
+                .collect(),
+            alteracoes: acoes
+                .elementos("a")
+                .filter_map(|link| link.atributo("href"))
+                .filter(|href| menciona_acao(href, AcaoDoSei::TextoPadraoInternoAlterar))
                 .map(str::to_owned)
                 .collect(),
         });
