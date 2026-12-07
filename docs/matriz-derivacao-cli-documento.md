@@ -27,10 +27,33 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md), com evidências por c
 O replay do PEN3 confere a seleção de documentos, as três caixas de
 papel e as respostas do autocomplete com sete opções e zero. O teste
 deriva uma submissão com dois papéis a partir dos controles do
-formulário. Falta gravar a consulta com o contato selecionado e a
-leitura dos resultados correspondentes.
+formulário. O anti-IES registra cada uma das sete combinações de
+papéis separadamente. O teste da CLI confirma a segunda página com
+dois papéis e o zero explícito com outro papel. Falta gravar a consulta
+com o contato selecionado e a leitura dos resultados correspondentes.
 [PR #1070](https://github.com/franklinbaldo/ies/pull/1070) ·
-[Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47823561121)
+[PR #1071](https://github.com/franklinbaldo/ies/pull/1071) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47825383005) ·
+[Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47827861658)
+
+## Publicações de um documento
+
+`ies documento listar-publicacoes DOC` abre a ação oferecida na
+barra do nó pedido. A CLI confere as identidades na árvore, no
+formulário e na tabela. O replay de uma publicação passou com o
+HTML original da UFRJ. A CLI em treinamento segue `NOT_RUN`.
+[Contrato](../contracts/cli/documento-listar-publicacoes.md) ·
+[PR #1074](https://github.com/franklinbaldo/ies/pull/1074) ·
+[Replay da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47825240697)
+
+## Movimentação entre processos
+
+A gravação de Goiás mostra a oferta na árvore, a consulta ao
+destino, o redirecionamento e o mesmo documento na nova árvore.
+O replay confere o vínculo de saída na origem e o número SEI e
+ID do documento no destino. Falta o corpo original do POST.
+[Cassette de Goiás](../cassettes/go/documento-mover-cancelar-go--a152c0306b45.md) ·
+[Replay](https://github.com/franklinbaldo/ies/actions/runs/47823966862)
 
 ## Cache local padrão (#236)
 

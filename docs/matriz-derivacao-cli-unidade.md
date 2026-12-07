@@ -83,3 +83,25 @@ recusa tipada de sessão (#200), sem repetir a escrita e sem relogin
 nas prévias. O [ensaio PEN4](validacao-live/2026-11-05-relogin.md)
 registra a recuperação e a mudança de geração; expiração natural
 segue `NOT_RUN`. Nenhum `PASS` de CI supre essa lacuna.
+
+## Grupos de blocos da unidade
+
+`ies unidade listar-grupos-bloco` segue a oferta do Controle e
+abre o catálogo pela lista de blocos de assinatura. O replay de
+Goiás leu catálogos com 10 e 11 grupos. O teste da CLI em bancada
+confirma três GETs, a preservação do ID textual e a recusa de
+contagem divergente. O ensaio da CLI em treinamento segue `NOT_RUN`.
+[Contrato](../contracts/cli/unidade-listar-grupos-bloco.md) ·
+[PR #1075](https://github.com/franklinbaldo/ies/pull/1075) ·
+[Replay de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47825850316)
+
+## Lixeira da unidade
+
+`ies unidade listar-lixeira` segue a ação ofertada pelo Controle,
+confere a unidade e lê a tabela da lixeira. O replay com a leitura da
+CLI passou no PEN3 (oito registros) e no PEN4 (seis registros).
+A gravação de zero e de paginação e o ensaio da CLI em treinamento
+seguem `NOT_RUN`.
+[Contrato](../contracts/cli/unidade-listar-lixeira.md) ·
+[PR #1078](https://github.com/franklinbaldo/ies/pull/1078) ·
+[Replay do PEN3 e PEN4](https://github.com/franklinbaldo/ies/actions/runs/47826852149)

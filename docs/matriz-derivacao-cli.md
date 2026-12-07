@@ -46,6 +46,15 @@ executado. Use `NOT_RUN` para ensaios pendentes.
 
 ## Cobertura das operações mapeadas
 
+A `main` tem **68 de 125 operações com um fluxo executável** (54,4%).
+Após a linha de base, entraram a lista de publicações de um documento,
+a busca de assunto e de contato, os grupos de blocos e a lixeira da unidade.
+[Publicações de documento](matriz-derivacao-cli-documento.md#publicações-de-um-documento) ·
+[Busca de assunto](../contracts/cli/assunto-buscar.md) ·
+[Busca de contato](../contracts/cli/contato-buscar.md) ·
+[Grupos de blocos](matriz-derivacao-cli-unidade.md#grupos-de-blocos-da-unidade) ·
+[Lixeira](matriz-derivacao-cli-unidade.md#lixeira-da-unidade)
+
 Na linha de base `84611e17` de 7 de dezembro de 2026, o IES tinha
 **63 de 125 operações com um fluxo executável** (50,4%). Em pelo
 menos 42 operações havia um cenário com sucesso documentado da CLI
@@ -63,13 +72,13 @@ Registre em cada fatia o que passou na bancada, o replay de respostas
 originais e o ensaio da CLI em treinamento. Novos cenários da mesma
 operação ampliam a cobertura dela uma única vez na contagem.
 
-| Família | Com fluxo / total | Operações sem fluxo na linha de base |
+| Família | Com fluxo / total | Operações sem fluxo na main |
 | --- | --- | --- |
-| `assunto` | 0 / 1 | `buscar` |
+| `assunto` | 1 / 1 | — |
 | `bloco` | 9 / 11 | `anotar`, `retirar` |
 | `cadastro` | 0 / 1 | `listar` |
-| `contato` | 0 / 1 | `buscar` |
-| `documento` | 10 / 24 | `agendar_publicacao`, `alterar`, `assinaturas_externas`, `cancelar_assinatura_externa`, `cancelar_publicacao`, `comentar`, `comentarios`, `criar_relacionada`, `enviar_email`, `excluir`, `incluir`, `liberar_assinatura_externa`, `listar_publicacoes`, `mover` |
+| `contato` | 1 / 1 | — |
+| `documento` | 11 / 24 | `agendar_publicacao`, `alterar`, `assinaturas_externas`, `cancelar_assinatura_externa`, `cancelar_publicacao`, `comentar`, `comentarios`, `criar_relacionada`, `enviar_email`, `excluir`, `incluir`, `liberar_assinatura_externa`, `mover` |
 | `grupo_acompanhamento` | 0 / 3 | `alterar`, `criar`, `excluir` |
 | `grupo_bloco` | 0 / 3 | `alterar`, `criar`, `excluir` |
 | `grupo_contato` | 0 / 4 | `alterar`, `criar`, `excluir`, `obter` |
@@ -79,8 +88,20 @@ operação ampliam a cobertura dela uma única vez na contagem.
 | `processo` | 20 / 29 | `acessos_externos`, `cancelar_acesso_externo`, `duplicar`, `enviar_email`, `excluir`, `juntar`, `liberar_acesso_externo`, `ponto_de_controle`, `pontos_de_controle` |
 | `sessao` | 1 / 1 | — |
 | `texto_padrao` | 0 / 4 | `alterar`, `criar`, `excluir`, `obter` |
-| `unidade` | 11 / 24 | `desempenho`, `estatisticas`, `listar_acompanhamentos`, `listar_destinos`, `listar_grupos_acompanhamento`, `listar_grupos_bloco`, `listar_grupos_contatos`, `listar_grupos_email`, `listar_lixeira`, `listar_prazos`, `listar_sobrestados`, `listar_textos_padrao`, `painel` |
+| `unidade` | 13 / 24 | `desempenho`, `estatisticas`, `listar_acompanhamentos`, `listar_destinos`, `listar_grupos_acompanhamento`, `listar_grupos_contatos`, `listar_grupos_email`, `listar_prazos`, `listar_sobrestados`, `listar_textos_padrao`, `painel` |
 | `usuario` | 0 / 3 | `listar_acessos`, `listar_pesquisas_salvas`, `listar_unidades` |
+
+## Busca de assunto e contato
+
+`ies assunto buscar TERMO` e `ies contato buscar TERMO` consultam
+o autocomplete da tela de pesquisa. A CLI retorna todas as sugestões
+na ordem da resposta. Os testes da CLI com o anti-IES e o replay do
+PEN3 passaram. A gravação oferece oito assuntos, sete contatos e
+zero para outro termo de contato. O replay usa um termo de ensaio.
+O ensaio da CLI em treinamento segue `NOT_RUN`.
+[PR #1076](https://github.com/franklinbaldo/ies/pull/1076) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47825325472) ·
+[Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47825324073)
 
 ## Histórico das fatias de escrita do processo
 
@@ -99,7 +120,7 @@ das fatias na época de cada entrega.
 | `ies unidade pesquisar TERMO` | **INTEGRADO** (#244, #974, #981) | A CLI pesquisa sem acento e prioriza a sigla exata. Se falta snapshot, consulta a lupa. Use o resultado para localizar siglas. O envio consulta os destinos publicados no próprio formulário de tramitação. | Pesquisa após atualização com zero HTTP no anti-IES (UnB e GO) e em treinamento (UnB e GO). O teste de GO encontrou a unidade da segunda página. | [contrato](../contracts/cli/unidade-pesquisar.md) · [E2E UnB](https://github.com/franklinbaldo/ies/pull/974) · [E2E GO](https://github.com/franklinbaldo/ies/pull/981) · [treinamento](validacao-live/2026-11-05-unidades-falhas-contadas.md) |
 | `ies marcador desativar\|reativar --id ID [--confirmar]` | **INTEGRADO**, bancada sintética (#969) | Prévia, um POST de transição e releitura independente da lista na bancada. | A PR passou no CI Rust com o teste da bancada. Equivalência com a ação do SEI e ensaio em treinamento: `NOT_RUN`. | [contrato](../contracts/cli/marcador-estado.md) · [PR #969](https://github.com/franklinbaldo/ies/pull/969) |
 | `ies marcador excluir --id ID [--confirmar]` | **INTEGRADO**, bancada sintética (#984) | A CLI confere unidade, ID, nome e estado, envia um POST e relê a lista. A confirmação exige que só o ID solicitado tenha desaparecido. | O CI Rust passou com os cenários de exclusão confirmada, resposta sem efeito e releitura indisponível. Equivalência com a ação do SEI e ensaio em treinamento: `NOT_RUN`. | [contrato e recuperação após efeito incerto](../contracts/cli/marcador-excluir.md) · [PR #984](https://github.com/franklinbaldo/ies/pull/984) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47678990162) |
-| `ies marcador listar [--inativos]` | **PARCIAL WEB** (#1053) | Lê o catálogo misto ou a vista S/N já aberta. A tabela de inativos tem legenda própria. | O replay lê ativos e inativos em Goiás e no PEN4. No PEN3, o GET de inativos sem tabela gera erro. Trocar e restaurar a vista pelo comando e reproduzir S/N no anti-IES seguem pendentes. Ensaio da CLI em treinamento `NOT_RUN`. | [contrato](../contracts/cli/marcador-listar.md) · [PR #1053](https://github.com/franklinbaldo/ies/pull/1053) |
+| `ies marcador listar [--inativos]` | **PARCIAL WEB** (#1053, #1069) | Lê o catálogo misto ou a vista S/N já aberta. Zero exige aviso explícito. | O replay confere as listas em Goiás e no PEN4 e o aviso de zero do POST no PEN2, PEN3 e na UFRJ. O GET de inativos sem tabela e sem aviso gera erro. A troca pela CLI em treinamento segue `NOT_RUN`. | [contrato](../contracts/cli/marcador-listar.md) · [replay](https://github.com/franklinbaldo/ies/actions/runs/47824530302) |
 | `ies marcador listar-processos --id ID [--categoria recebidos\|gerados --pagina N]` | **INTEGRADO**, bancada e treinamento de Goiás (#1015) | A CLI aplica o filtro, lê a primeira página da visão R ou navega à página solicitada da categoria e restaura o filtro anterior. Confere a restauração por GET da visão por marcadores. | Em Goiás, o navegador gravou os POSTs de aplicar, paginar e restaurar. A CLI de `abc81355` confirmou a página 2 de recebidos, com dez linhas na faixa 11–20 de 186, e o filtro restaurado. A bancada reproduz os três corpos com valores sintéticos nos campos transitórios. | [contrato](../contracts/cli/marcador-listar-processos.md) · [PR #1015](https://github.com/franklinbaldo/ies/pull/1015) · [captura e ensaio de Goiás](validacao-live/2026-12-06-go-filtro-marcador-post.md) |
 | `ies grupo-envio excluir ID [--confirmar-previa ARQUIVO]` | **INTEGRADO**, bancada sintética (#966) | A CLI confere a prévia contra o estado do grupo, envia um único POST de exclusão e relê a lista da unidade para verificar o resultado. | O CI Rust passou com os testes de exclusão, prévia obsoleta e retorno incerto sem repetição. Equivalência com o POST do SEI e ensaio em treinamento: `NOT_RUN`. | [PR #966](https://github.com/franklinbaldo/ies/pull/966) · [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47674733708) |
 | `ies indice caminho` | **LOCAL** | Descobre o arquivo SQLite sem abrir banco ou enviar pedidos Web | Testes sintéticos no CI | [contrato](../contracts/cli/indice-caminho.md), [decisão](decisoes/indice-caminho.md) |
