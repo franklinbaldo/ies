@@ -88,7 +88,7 @@ pub(crate) use barra_do_documento::barra_do_no;
 pub(crate) use barra_do_documento::{
     BarraDoDocumento, EdicaoNaBarra, ErroBarraDoDocumento, ler_barra_do_documento,
 };
-pub(crate) use barra_do_processo::link_dos_pontos_de_controle;
+pub(crate) use barra_do_processo::{link_dos_pontos_de_controle, ler_exclusao_da_barra};
 pub(crate) use barra_do_processo::{
     EnderecoDoIncluirDocumento, ErroLinkIncluirDocumento, ler_link_de_incluir_documento,
 };
