@@ -15,6 +15,8 @@ use anyhow::{Context, ensure};
 use clap::{Args, Subcommand};
 use serde::Serialize;
 
+mod alterar;
+
 const LISTA: AcaoDoSei = AcaoDoSei::GrupoBlocoListar;
 const CADASTRO: AcaoDoSei = AcaoDoSei::GrupoBlocoCadastrar;
 const ORIGEM: &str = "https://sei.test/sei";
@@ -50,6 +52,18 @@ enum GrupoBlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Lê a prévia ou altera o nome de um grupo de blocos na bancada
+    Alterar {
+        /// Identidade publicada no catálogo da unidade
+        #[arg(value_parser = id_do_grupo)]
+        id: String,
+        /// Novo nome, até 100 caracteres no formulário
+        #[arg(long, value_parser = nome_do_grupo)]
+        nome: String,
+        /// Confirma exclusivamente na bancada e relê o mesmo grupo
+        #[arg(long)]
+        confirmar: bool,
+    },
 }
 
 fn nome_do_grupo(nome: &str) -> Result<String, &'static str> {
@@ -71,6 +85,13 @@ fn consulta(url: &str) -> anyhow::Result<ConsultaDoControlador<'_>> {
 
 fn decimal(valor: &str) -> bool {
     !valor.is_empty() && valor.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn id_do_grupo(valor: &str) -> Result<String, &'static str> {
+    if !decimal(valor) {
+        return Err("Informe a identidade decimal do grupo de blocos.");
+    }
+    Ok(valor.to_owned())
 }
 
 fn contexto<'a>(q: &ConsultaDoControlador<'a>) -> anyhow::Result<Contexto<'a>> {
@@ -121,7 +142,7 @@ fn controle<'d>(
     form: Elemento<'d>,
     nome: &str,
     tipo: &str,
-    valor: &str,
+    valor: Option<&str>,
 ) -> anyhow::Result<Elemento<'d>> {
     let mut campos = form
         .descendentes()
@@ -131,7 +152,9 @@ fn controle<'d>(
         campos.next().is_none()
             && campo.nome() == "input"
             && campo.atributo("type") == Some(tipo)
-            && campo.atributo("value") == Some(valor)
+            && campo
+                .atributo("value")
+                .is_some_and(|publicado| valor.is_none_or(|valor| publicado == valor))
             && !campo.presente("disabled")
             && !campo.presente("readonly"),
         "CampoDeGrupoBlocoInvalido"
@@ -146,9 +169,9 @@ fn derivar(
 ) -> anyhow::Result<SubmissaoDerivada> {
     let dom = arvore(tela.html);
     let form = localizar_formulario(&dom, FORM)?;
-    controle(form, "hdnInfraTipoPagina", "hidden", "1")?;
-    controle(form, "hdnIdGrupoBloco", "hidden", "")?;
-    let campo = controle(form, "txtNome", "text", "")?;
+    controle(form, "hdnInfraTipoPagina", "hidden", Some("1"))?;
+    controle(form, "hdnIdGrupoBloco", "hidden", Some(""))?;
+    let campo = controle(form, "txtNome", "text", Some(""))?;
     ensure!(
         campo.atributo("maxlength") == Some("100"),
         "LimiteDoNomeNaoConfirmado"
@@ -179,6 +202,20 @@ fn derivar(
 }
 
 fn id_do_aceite(retorno: &Redirecionamento302) -> anyhow::Result<&str> {
+    let (q, ancora) = destino_do_aceite(retorno)?;
+    let id = q.unico("id_grupo_bloco")?;
+    ensure!(
+        q.acao_de_origem() == Ok(CADASTRO.como_na_url())
+            && decimal(id)
+            && ancora.strip_prefix("ID-") == Some(id),
+        "AceiteDeGrupoBlocoInvalido"
+    );
+    Ok(id)
+}
+
+fn destino_do_aceite(
+    retorno: &Redirecionamento302,
+) -> anyhow::Result<(ConsultaDoControlador<'_>, &str)> {
     let (url, ancora) = retorno
         .localizacao()
         .and_then(|loc| loc.split_once('#'))
@@ -187,15 +224,11 @@ fn id_do_aceite(retorno: &Redirecionamento302) -> anyhow::Result<&str> {
         .context("RetornoDeCadastroDeGrupoAusente")?;
     let q = ConsultaDoControlador::ler(consulta_retorno)?;
     contexto(&consulta(retorno.url_do_envio())?)?.conferir(&q)?;
-    let id = q.unico("id_grupo_bloco")?;
     ensure!(
-        q.acao() == Ok(LISTA.como_na_url())
-            && q.acao_de_origem() == Ok(CADASTRO.como_na_url())
-            && decimal(id)
-            && ancora.strip_prefix("ID-") == Some(id),
+        q.acao() == Ok(LISTA.como_na_url()),
         "AceiteDeGrupoBlocoInvalido"
     );
-    Ok(id)
+    Ok((q, ancora))
 }
 
 fn integral(pagina: &PaginaDaLista) -> anyhow::Result<Vec<Grupo>> {
@@ -216,7 +249,7 @@ fn integral(pagina: &PaginaDaLista) -> anyhow::Result<Vec<Grupo>> {
 }
 
 fn conferir_criacao(antes: &[Grupo], depois: &[Grupo], id: &str, nome: &str) -> anyhow::Result<()> {
-    let nome_visivel = nome.split_whitespace().collect::<Vec<_>>().join(" ");
+    let nome_visivel = normalizar_nome(nome);
     ensure!(
         !antes.iter().any(|g| g.id == id)
             && depois.len() == antes.len() + 1
@@ -225,6 +258,24 @@ fn conferir_criacao(antes: &[Grupo], depois: &[Grupo], id: &str, nome: &str) -> 
         "CriacaoDeGrupoBlocoNaoConfirmada"
     );
     Ok(())
+}
+
+fn normalizar_nome(nome: &str) -> String {
+    nome.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn abrir(
+    sessao: &ReferenciasDaSessao,
+    unidade: Option<&str>,
+    envio: &mut impl EnvioDoControle,
+) -> anyhow::Result<PaginaDaLista> {
+    abrir_lista_via(
+        sessao.url_do_controle(),
+        sessao.origem(),
+        sessao.cookie(),
+        unidade,
+        |url, cookie| envio.get(url, cookie),
+    )
 }
 
 #[derive(Serialize)]
@@ -247,16 +298,7 @@ fn criar_via<'a, V: EnvioDoControle>(
         !confirmar || sessao.origem() == ORIGEM,
         "ConfirmacaoDeGrupoBlocoRestritaABancada"
     );
-    let abrir = |unidade, envio: &mut V| {
-        abrir_lista_via(
-            sessao.url_do_controle(),
-            sessao.origem(),
-            sessao.cookie(),
-            unidade,
-            |url, cookie| envio.get(url, cookie),
-        )
-    };
-    let lista = abrir(unidade, envio)?;
+    let lista = abrir(sessao, unidade, envio)?;
     let antes = integral(&lista)?;
     let url = url_novo(&lista)?;
     let resposta = envio.get(&url, sessao.cookie().valor()?)?;
@@ -275,7 +317,7 @@ fn criar_via<'a, V: EnvioDoControle>(
     let id_grupo = if confirmar {
         let aviso = "Criação de grupo não confirmada. Consulte a lista antes de repetir";
         let retorno = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let releitura = abrir(Some(&lista.unidade), envio).context(aviso)?;
+        let releitura = abrir(sessao, Some(&lista.unidade), envio).context(aviso)?;
         let RespostaDoEnvio::Redirecionamento(retorno) = retorno.context(aviso)? else {
             anyhow::bail!(aviso);
         };
@@ -298,10 +340,19 @@ fn criar_via<'a, V: EnvioDoControle>(
 }
 
 pub(crate) fn executar(cli: &crate::Cli, grupo: &GrupoBloco) -> anyhow::Result<()> {
-    let GrupoBlocoAcao::Criar { nome, confirmar } = &grupo.acao;
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let (nome, confirmar) = match &grupo.acao {
+        GrupoBlocoAcao::Criar { nome, confirmar } => (nome, confirmar),
+        GrupoBlocoAcao::Alterar {
+            id,
+            nome,
+            confirmar,
+        } => {
+            return alterar::executar(cli, &sessao, id, nome, *confirmar);
+        }
+    };
     let resultado = criar_via(
         &sessao,
         cli.unidade.as_deref(),

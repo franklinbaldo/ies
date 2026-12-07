@@ -79,6 +79,8 @@ pub(crate) enum EstadoDoProcesso {
     GrupoEnvioCriadoNaUnidade,
     /// Cadastro de grupo de blocos, conferido na unidade ativa.
     GrupoBlocoCriadoNaUnidade,
+    /// Nome do mesmo grupo de blocos conferido na unidade ativa.
+    GrupoBlocoAlteradoNaUnidade,
     /// Alteração de grupo de envio, ainda sem confirmação nesta fatia WIP.
     GrupoEnvioAlteradoNaUnidade,
     /// Exclusão sintética confirmada por ausência em catálogo integral.

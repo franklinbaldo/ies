@@ -21,7 +21,7 @@ fn grupo(id: &str, nome: &str) -> Grupo {
     }
 }
 
-fn estado(grupo_inicial: bool) -> (Connection, Instalacao) {
+fn estado(da_unidade: &[Grupo], de_outra: &[Grupo]) -> (Connection, Instalacao) {
     let mut banco = Connection::open_in_memory().unwrap();
     banco.execute_batch("PRAGMA foreign_keys=ON").unwrap();
     banco_cassettes::iniciar(&banco).unwrap();
@@ -49,14 +49,8 @@ fn estado(grupo_inicial: bool) -> (Connection, Instalacao) {
         },
     )
     .unwrap();
-    let iniciais = grupo_inicial.then(|| grupo("007", "Grupo inicial"));
-    grupos_bloco::semear(&mut banco, escopo(&origem, UNIDADE), iniciais.as_slice()).unwrap();
-    grupos_bloco::semear(
-        &mut banco,
-        escopo(&origem, "OUTRA"),
-        &[grupo("41", "Grupo de outra unidade")],
-    )
-    .unwrap();
+    grupos_bloco::semear(&mut banco, escopo(&origem, UNIDADE), da_unidade).unwrap();
+    grupos_bloco::semear(&mut banco, escopo(&origem, "OUTRA"), de_outra).unwrap();
     (banco, origem)
 }
 
@@ -71,6 +65,106 @@ fn cli_cria_primeiro_grupo_de_blocos_em_catalogo_vazio() {
 }
 
 fn conferir_criacao(grupo_inicial: bool) {
+    let iniciais = grupo_inicial.then(|| grupo("007", "Grupo inicial"));
+    let pedidos = conferir_bancada(
+        iniciais.into_iter().collect(),
+        vec![grupo("41", "Grupo de outra unidade")],
+        |executar| {
+            let previa = executar(&["grupo-bloco", "criar", "--nome", NOME]);
+            assert_eq!(
+                previa,
+                valor!({"unidade": UNIDADE, "nome": NOME, "id_grupo": null, "confirmado": false, "requisicoes": 4})
+            );
+            let criado = executar(&["grupo-bloco", "criar", "--nome", NOME, "--confirmar"]);
+            assert_eq!(
+                criado,
+                valor!({"unidade": UNIDADE, "nome": NOME, "id_grupo": "42", "confirmado": true, "requisicoes": 8})
+            );
+            let mut previstos = vec![valor!({"id":"42","nome":"Revisão & Jurídico"})];
+            if grupo_inicial {
+                previstos.push(valor!({"id":"007","nome":"Grupo inicial"}));
+            }
+            conferir_itens(executar, &previstos);
+        },
+        move |observado| {
+            assert_eq!(observado.len(), usize::from(grupo_inicial) + 1);
+            assert_eq!(
+                observado.contains(&grupo("007", "Grupo inicial")),
+                grupo_inicial
+            );
+            assert!(observado.contains(&grupo("42", NOME)));
+        },
+    );
+    conferir_post_unico(&pedidos, "grupo_bloco_cadastrar");
+    assert!(
+        pedidos
+            .iter()
+            .all(|pedido| !pedido.contains("id_grupo_bloco=42"))
+    );
+}
+
+#[test]
+fn cli_altera_nome_preservando_id_e_os_demais_grupos() {
+    let pedidos = conferir_bancada(
+        vec![grupo("007", "Grupo inicial"), grupo("090", "Outro grupo")],
+        vec![grupo("007", "Grupo de outra unidade")],
+        |executar| {
+            let previa = executar(&["grupo-bloco", "alterar", "007", "--nome", NOME]);
+            assert_eq!(
+                previa,
+                valor!({"unidade": UNIDADE, "nome_anterior": "Grupo inicial", "nome": NOME, "id_grupo": "007", "confirmado": false, "requisicoes": 4})
+            );
+            let alterado = executar(&[
+                "grupo-bloco",
+                "alterar",
+                "007",
+                "--nome",
+                NOME,
+                "--confirmar",
+            ]);
+            assert_eq!(
+                alterado,
+                valor!({"unidade": UNIDADE, "nome_anterior": "Grupo inicial", "nome": NOME, "id_grupo": "007", "confirmado": true, "requisicoes": 8})
+            );
+            conferir_itens(
+                executar,
+                &[
+                    valor!({"id":"007","nome":"Revisão & Jurídico"}),
+                    valor!({"id":"090","nome":"Outro grupo"}),
+                ],
+            );
+        },
+        |observado| {
+            assert_eq!(observado.len(), 2);
+            assert!(observado.contains(&grupo("007", NOME)));
+            assert!(observado.contains(&grupo("090", "Outro grupo")));
+        },
+    );
+    conferir_post_unico(&pedidos, "grupo_bloco_alterar");
+    assert_eq!(
+        pedidos
+            .iter()
+            .filter(|pedido| pedido.starts_with("GET ")
+                && pedido.contains("acao=grupo_bloco_alterar")
+                && pedido.contains("id_grupo_bloco=007"))
+            .count(),
+        2
+    );
+    assert!(!pedidos[8].contains("id_grupo_bloco="));
+    assert!(
+        pedidos
+            .iter()
+            .all(|pedido| !pedido.contains("acao_origem=grupo_bloco_alterar")
+                || pedido.starts_with("POST "))
+    );
+}
+
+fn conferir_bancada(
+    da_unidade: Vec<Grupo>,
+    de_outra: Vec<Grupo>,
+    cli: impl FnOnce(&dyn Fn(&[&str]) -> Value),
+    efeito: impl FnOnce(Vec<Grupo>) + Send + 'static,
+) -> Vec<String> {
     const PEDIDOS: usize = 4 + 8 + 3;
     let pasta = Pasta::nova();
     let (cert, identidade) = certificado(&pasta.0);
@@ -87,7 +181,7 @@ fn conferir_criacao(grupo_inicial: bool) {
     let servidor = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let endereco = servidor.local_addr().unwrap();
     let simulador = thread::spawn(move || {
-        let (banco, origem) = estado(grupo_inicial);
+        let (banco, origem) = estado(&da_unidade, &de_outra);
         let mudancas = banco.total_changes();
         for i in 0..PEDIDOS {
             let mut cliente = aceitar(&servidor);
@@ -101,14 +195,8 @@ fn conferir_criacao(grupo_inicial: bool) {
                 .unwrap()
                 .unwrap()
         };
-        let observado = listar(UNIDADE);
-        assert_eq!(observado.len(), usize::from(grupo_inicial) + 1);
-        assert_eq!(
-            observado.contains(&grupo("007", "Grupo inicial")),
-            grupo_inicial
-        );
-        assert!(observado.contains(&grupo("42", NOME)));
-        assert_eq!(listar("OUTRA"), vec![grupo("41", "Grupo de outra unidade")]);
+        efeito(listar(UNIDADE));
+        assert_eq!(listar("OUTRA"), de_outra);
     });
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let porta = proxy.local_addr().unwrap().port();
@@ -139,37 +227,25 @@ fn conferir_criacao(grupo_inicial: bool) {
         );
         json(&resultado)
     };
-    let previa = executar(&["grupo-bloco", "criar", "--nome", NOME]);
-    assert_eq!(
-        previa,
-        valor!({"unidade": UNIDADE, "nome": NOME, "id_grupo": null, "confirmado": false, "requisicoes": 4})
-    );
-    let criado = executar(&["grupo-bloco", "criar", "--nome", NOME, "--confirmar"]);
-    assert_eq!(
-        criado,
-        valor!({"unidade": UNIDADE, "nome": NOME, "id_grupo": "42", "confirmado": true, "requisicoes": 8})
-    );
-    let lista = executar(&["unidade", "listar-grupos-bloco"]);
-    let itens = lista["itens"].as_array().unwrap();
-    assert_eq!(itens.len(), usize::from(grupo_inicial) + 1);
-    assert_eq!(lista["total_declarado"], itens.len());
-    if grupo_inicial {
-        assert!(itens.contains(&valor!({"id":"007","nome":"Grupo inicial"})));
-    }
-    assert!(itens.contains(&valor!({"id":"42","nome":"Revisão & Jurídico"})));
+    cli(&executar);
     let pedidos = tunel.join().unwrap();
     simulador.join().unwrap();
+    pedidos
+}
+
+fn conferir_itens(executar: &dyn Fn(&[&str]) -> Value, previstos: &[Value]) {
+    let lista = executar(&["unidade", "listar-grupos-bloco"]);
+    let itens = lista["itens"].as_array().unwrap();
+    assert_eq!(itens.len(), previstos.len());
+    assert_eq!(lista["total_declarado"], itens.len());
+    assert!(previstos.iter().all(|item| itens.contains(item)));
+}
+
+fn conferir_post_unico(pedidos: &[String], acao: &str) {
     let posts: Vec<_> = pedidos
         .iter()
         .enumerate()
         .filter(|(_, pedido)| pedido.starts_with("POST "))
         .collect();
-    assert!(
-        matches!(posts.as_slice(), [(8, pedido)] if pedido.contains("acao=grupo_bloco_cadastrar"))
-    );
-    assert!(
-        pedidos
-            .iter()
-            .all(|pedido| !pedido.contains("id_grupo_bloco=42"))
-    );
+    assert!(matches!(posts.as_slice(), [(8, pedido)] if pedido.contains(&format!("acao={acao}"))));
 }

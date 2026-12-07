@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 
 pub(crate) const LISTA: &str = "grupo_bloco_listar";
 pub(crate) const CADASTRO: &str = "grupo_bloco_cadastrar";
+pub(crate) const ALTERAR: &str = "grupo_bloco_alterar";
 const BLOCOS: &str = "bloco_assinatura_listar";
 const ORIGEM: &str = "https://sei.test/sei";
 const SISTEMA: &str = "100000100";
@@ -80,35 +81,53 @@ fn pagina_lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
     write!(
         pagina,
         "<table><caption>Lista de Grupos de Blocos ({total} {palavra}):</caption>\
-        <tr><th></th><th>Nome</th></tr>"
+        <tr><th></th><th>Nome</th><th>Ações</th></tr>"
     )
     .expect("escrever em String");
     for grupo in grupos {
-        write!(pagina, r#"<tr><td><input type="checkbox" value="{id}"></td><td data-label="Nome"><a name="ID-{id}"></a>{nome}</td></tr>"#,
-            id = escapar(&grupo.id), nome = escapar(&grupo.nome)).expect("escrever em String");
+        let destino = escapar(&url(
+            ALTERAR,
+            LISTA,
+            &format!("&acao_retorno={LISTA}&id_grupo_bloco={}", grupo.id),
+        ));
+        write!(pagina, r#"<tr><td><input type="checkbox" value="{id}"></td><td data-label="Nome"><a name="ID-{id}"></a>{nome}</td>
+          <td><a href="{destino}" title="Alterar Grupo de Blocos">Alterar Grupo de Blocos</a></td></tr>"#,
+             id = escapar(&grupo.id), nome = escapar(&grupo.nome)).expect("escrever em String");
     }
     pagina.push_str("</table></form></body></html>");
     Resposta::html(pagina)
 }
 
-fn pagina_cadastro(unidade: &str) -> Resposta {
+fn pagina_cadastro(unidade: &str, grupo: Option<&Grupo>) -> Resposta {
     let unidade = escapar(unidade);
-    let action = escapar(&url(CADASTRO, CADASTRO, ""));
+    let (acao, titulo, botao) = if grupo.is_some() {
+        (ALTERAR, "Alterar Grupo de Blocos", "sbmAlterarGrupoBloco")
+    } else {
+        (CADASTRO, "Novo Grupo de Blocos", "sbmCadastrarGrupoBloco")
+    };
+    let action = escapar(&url(acao, acao, ""));
+    let nome = escapar(grupo.map_or("", |grupo| &grupo.nome));
+    let id = escapar(grupo.map_or("", |grupo| &grupo.id));
     Resposta::html(format!(
         r#"<html><body><a id="lnkInfraUnidade">{unidade}</a>
-        <div id="divInfraBarraLocalizacao">Novo Grupo de Blocos</div>
+        <div id="divInfraBarraLocalizacao">{titulo}</div>
         <form id="frmGrupoBlocoCadastro" method="post" action="{action}">
         <input type="hidden" name="hdnInfraTipoPagina" value="1">
-        <button type="submit" name="sbmCadastrarGrupoBloco" value="Salvar">Salvar</button>
-        <label for="txtNome">Nome</label><input type="text" id="txtNome" name="txtNome" value="" maxlength="100">
-        <input type="hidden" name="hdnIdGrupoBloco" value=""></form></body></html>"#
+        <button type="submit" name="{botao}" value="Salvar">Salvar</button>
+        <label for="txtNome">Nome</label><input type="text" id="txtNome" name="txtNome" value="{nome}" maxlength="100">
+        <input type="hidden" name="hdnIdGrupoBloco" value="{id}"></form></body></html>"#
     ))
 }
 
 enum Operacao<'a> {
     Lista(Option<&'a str>),
-    Cadastro,
+    Formulario(Option<&'a str>),
     Criar,
+    Alterar,
+}
+
+fn decimal(valor: &str) -> bool {
+    !valor.is_empty() && valor.bytes().all(|b| b.is_ascii_digit())
 }
 
 fn operacao<'a>(metodo: &str, alvo: &'a str) -> Option<Operacao<'a>> {
@@ -126,30 +145,45 @@ fn operacao<'a>(metodo: &str, alvo: &'a str) -> Option<Operacao<'a>> {
             Some(Operacao::Lista(None))
         }
         ("GET", LISTA, CADASTRO, 6) => {
-            let id = campo("id_grupo_bloco")
-                .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))?;
+            let id = campo("id_grupo_bloco").filter(|v| decimal(v))?;
             Some(Operacao::Lista(Some(id)))
         }
+        ("GET", LISTA, ALTERAR, 5) => Some(Operacao::Lista(None)),
         ("GET", CADASTRO, LISTA, 6) if campo("acao_retorno") == Some(LISTA) => {
-            Some(Operacao::Cadastro)
+            Some(Operacao::Formulario(None))
+        }
+        ("GET", ALTERAR, LISTA, 7) if campo("acao_retorno") == Some(LISTA) => {
+            let id = campo("id_grupo_bloco").filter(|v| decimal(v))?;
+            Some(Operacao::Formulario(Some(id)))
         }
         ("POST", CADASTRO, CADASTRO, 5) => Some(Operacao::Criar),
+        ("POST", ALTERAR, ALTERAR, 5) => Some(Operacao::Alterar),
         _ => None,
     }
 }
 
-fn nome(corpo: &str) -> Option<String> {
+fn dados(corpo: &str, alterar: bool) -> Option<(&str, String)> {
     let campos = pares(corpo)?;
     let campo = |chave| campo_unico(&campos, chave);
+    let id = campo("hdnIdGrupoBloco")?;
+    let botao = if alterar {
+        "sbmAlterarGrupoBloco"
+    } else {
+        "sbmCadastrarGrupoBloco"
+    };
     if campos.len() != 4
         || campo("hdnInfraTipoPagina") != Some("1")
-        || campo("hdnIdGrupoBloco") != Some("")
-        || campo("sbmCadastrarGrupoBloco") != Some("Salvar")
+        || campo(botao) != Some("Salvar")
+        || if alterar {
+            !decimal(id)
+        } else {
+            !id.is_empty()
+        }
     {
         return None;
     }
     let nome = decodificar_formulario(campo("txtNome")?)?;
-    grupos_bloco::nome_valido(&nome).then_some(nome)
+    grupos_bloco::nome_valido(&nome).then_some((id, nome))
 }
 
 pub(crate) fn responder(
@@ -164,7 +198,11 @@ pub(crate) fn responder(
         return Resposta::nova(Estado::AcessoNegado);
     }
     if metodo != "GET"
-        && (metodo != "POST" || crate::parametro_unico(alvo, "acao") != Some(CADASTRO))
+        && (metodo != "POST"
+            || !matches!(
+                crate::parametro_unico(alvo, "acao"),
+                Some(CADASTRO | ALTERAR)
+            ))
     {
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
@@ -172,7 +210,7 @@ pub(crate) fn responder(
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     let falha = Estado::DadosInsuficientes;
-    let comportamento = if matches!(operacao, Operacao::Criar) {
+    let comportamento = if matches!(operacao, Operacao::Criar | Operacao::Alterar) {
         TransactionBehavior::Immediate
     } else {
         TransactionBehavior::Deferred
@@ -201,9 +239,18 @@ pub(crate) fn responder(
             }
             pagina_lista(&unidade, &grupos)
         }
-        Operacao::Cadastro => pagina_cadastro(&unidade),
+        Operacao::Formulario(None) => pagina_cadastro(&unidade, None),
+        Operacao::Formulario(Some(id)) => {
+            let Ok(Some(grupos)) = grupos_bloco::listar(&tx, escopo) else {
+                return Resposta::nova(falha);
+            };
+            let Some(grupo) = grupos.iter().find(|grupo| grupo.id == id) else {
+                return Resposta::nova(Estado::NaoEncontrado);
+            };
+            pagina_cadastro(&unidade, Some(grupo))
+        }
         Operacao::Criar => {
-            let Some(nome) = nome(corpo) else {
+            let Some((_, nome)) = dados(corpo, false) else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
             let Ok(id) = grupos_bloco::criar_na_transacao(&tx, escopo, &nome) else {
@@ -211,6 +258,19 @@ pub(crate) fn responder(
             };
             let destino = url(LISTA, CADASTRO, &format!("&id_grupo_bloco={id}"));
             Resposta::redirecionar(format!("{destino}#ID-{id}"))
+        }
+        Operacao::Alterar => {
+            let Some((id, nome)) = dados(corpo, true) else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            match grupos_bloco::alterar_na_transacao(&tx, escopo, id, &nome) {
+                Ok(true) => {
+                    let destino = url(LISTA, ALTERAR, "");
+                    Resposta::redirecionar(format!("{destino}#ID-{id}"))
+                }
+                Ok(false) => return Resposta::nova(Estado::NaoEncontrado),
+                Err(_) => return Resposta::nova(falha),
+            }
         }
     };
     if tx.commit().is_err() {
