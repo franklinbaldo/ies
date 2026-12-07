@@ -203,7 +203,7 @@ fn executar_com_destino(
         let mut passos = roteiro(caso).into_iter();
         let total = servir(escuta, parar, tls, |bytes, metodo, acao, total| {
             let (m, a, corpo, html) = passos.next().expect("requisição além do roteiro");
-            assert_eq!((metodo.as_str(), acao.as_str()), (m, a));
+            assert_eq!((metodo, acao), (m, a));
             let pedido = std::str::from_utf8(bytes).unwrap();
             let (cabecalho, recebido) = pedido.split_once("\r\n\r\n").unwrap();
             assert_eq!(recebido, corpo);
