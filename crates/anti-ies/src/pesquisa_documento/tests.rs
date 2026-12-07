@@ -1,6 +1,7 @@
 use super::*;
 mod ancora_documental;
 mod coorte_processual;
+mod contato_documental;
 use iesei::banco_cassettes::{self, ControleResumido, Linha};
 use iesei::observacao::{TabelaObservada, UnidadeExibida};
 
