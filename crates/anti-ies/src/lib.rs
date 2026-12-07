@@ -43,6 +43,7 @@ pub mod processo_envio;
 mod processo_excluir;
 mod processo_exportacao;
 pub use processo_exportacao::registrar_pdf_integral_observado;
+mod assinaturas_externas;
 mod processo_acessos_externos;
 mod processo_marcadores;
 mod processo_pontos_controle;

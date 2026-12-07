@@ -1,8 +1,15 @@
+use super::liberacao::{
+    OPERACAO, ancoras_anteriores, conferir_escopo_do_formulario, conferir_releitura,
+    id_do_redirecionamento,
+};
+use super::liberacao_oferta::{destino, remetente};
 use super::{conferir_url, ler, link};
 use crate::arvore_processo::{ler_arvore, nup_declarado_na_arvore};
 use crate::cassette::acervo::gravacao;
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate, html_da_resposta};
 use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::formulario_web::{Redirecionamento302, TelaServida, derivar_submissao_com_action};
+use crate::pagina_do_controle::codificacao_da_tela;
 use crate::resposta_ajax::RespostaAjax;
 use crate::tela_html::{HtmlServido, arvore, javascript::url_de_autocomplete};
 use std::path::{Path, PathBuf};
@@ -65,6 +72,11 @@ fn replay_liberar_assinatura_externa_ufrj() {
     assert!(conferir_url(&inst, form.atributo("action").unwrap(), identidade).is_ok());
     assert!(form.com_id("hdnInfraNroItens").next().is_none());
     assert!(ler(&inst, &html, identidade).is_err());
+    assert!(
+        ancoras_anteriores(&inst, &html, identidade)
+            .unwrap()
+            .is_empty()
+    );
     assert!(form.elementos("button").any(|b| {
         b.atributo("id") == Some("btnLiberar")
             && b.atributo("onclick") == Some("liberar();")
@@ -144,6 +156,47 @@ fn replay_liberar_assinatura_externa_ufrj() {
     );
     assert!(post.interacao["request"].get("body").is_none());
     assert!(post.interacao["request"].get("body_base64").is_none());
+    let action = destino(&inst, &dom, identidade).unwrap();
+    assert!(action == rel);
+    let tipo = antes.interacao["response"]["headers"]["content-type"]
+        .as_str()
+        .unwrap();
+    let tela = TelaServida {
+        url: antes.interacao["response"]["url"].as_str().unwrap(),
+        html: &html,
+        codificacao: codificacao_da_tela(tipo).unwrap(),
+    };
+    conferir_escopo_do_formulario(&tela).unwrap();
+    let remetente = remetente(&tela, None).unwrap();
+    let campos = [
+        ("selEmailUnidade", remetente.as_str()),
+        ("txtUsuario", usuario.atributo("descricao").unwrap()),
+        ("hdnIdUsuario", usuario.atributo("id").unwrap()),
+        ("txtDias", "15"),
+        ("pwdSenha", "senha-ficticia"),
+    ];
+    let derivado =
+        derivar_submissao_com_action(&OPERACAO, &inst, &tela, None, &campos, Some(&action))
+            .unwrap();
+    assert!(derivado.url() == post.interacao["response"]["url"].as_str().unwrap());
+    assert_eq!(
+        derivado.nomes_dos_campos(),
+        [
+            "hdnInfraTipoPagina",
+            "selEmailUnidade",
+            "txtUsuario",
+            "hdnIdUsuario",
+            "hdnProtocolos",
+            "hdnSeries",
+            "txtDias",
+            "pwdSenha",
+            "hdnInfraSelecoes",
+        ]
+    );
+
+    let redir =
+        Redirecionamento302::sintetico(gravacao::localizacao(post.interacao), derivado.url());
+    let id = id_do_redirecionamento(&redir, identidade).unwrap();
 
     let (destino, ancora) = gravacao::localizacao(post.interacao)
         .unwrap()
@@ -155,10 +208,12 @@ fn replay_liberar_assinatura_externa_ufrj() {
     assert!(consulta.unico("acao_origem") == Ok("assinatura_externa_liberar"));
     let acesso = ancora.strip_prefix("ID-").unwrap();
     assert!(!acesso.is_empty() && acesso.bytes().all(|b| b.is_ascii_digit()));
+    assert!(id == acesso);
 
     let mut publicadas = Vec::new();
     for passo in [retorno, apos] {
         let html = HtmlServido::de_teste(&html_da_resposta(passo.interacao).unwrap());
+        conferir_releitura(&inst, &html, identidade, &id, endereco).unwrap();
         let linhas = ler(&inst, &html, identidade).unwrap();
         let [linha] = linhas.as_slice() else {
             panic!("uma única linha de liberação recém-publicada");
