@@ -115,4 +115,23 @@ impl IndiceLocal {
             Ok(())
         });
     }
+
+    /// Esquece a identidade alvo da escrita, preservando associações reobservadas.
+    pub(crate) fn esquecer_documento_excluido(
+        &self,
+        instalacao: &Instalacao,
+        numero: &str,
+        processo: &str,
+        documento: &str,
+    ) {
+        let origem = instalacao.url_base();
+        self.executar((), |banco, _| {
+            banco.execute(
+                "DELETE FROM documento WHERE origem = ?1 AND numero_sei = ?2
+                   AND id_procedimento = ?3 AND id_documento = ?4",
+                [&origem, numero, processo, documento],
+            )?;
+            Ok(())
+        });
+    }
 }
