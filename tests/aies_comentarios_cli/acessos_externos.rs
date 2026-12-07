@@ -243,7 +243,16 @@ fn cli_libera_acesso_uma_vez_e_rele_o_destinatario_exato() {
         serde_json::from_slice(&saida.stdout).unwrap()
     };
     let antes = json(&antes);
-    assert_eq!(json(&previa)["estado"], "previa");
+    let previa = json(&previa);
+    assert_eq!(previa["estado"], "previa");
+    assert_eq!(previa["destinatario"], "Pessoa Nova");
+    assert_eq!(previa["id_contato"], "007");
+    assert_eq!(previa["email"], "nova@example.test");
+    assert_eq!(previa["id_remetente"], "1");
+    assert_eq!(previa["motivo"], "Ensaio de bancada");
+    assert_eq!(previa["dias"], 30);
+    assert!(previa["id_acesso_externo"].is_null());
+    assert!(previa.get("senha").is_none());
     assert_eq!(antes["total"], 1);
     let confirmada = json(&confirmada);
     assert_eq!(confirmada["estado"], "liberado");
