@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn cli_lista_pesquisas_salvas_em_tres_gets() {
     let contexto = "&infra_sistema=100&infra_unidade_atual=007";
-    let saida = executar_catalogo_web(&["usuario", "listar-pesquisas-salvas"], contexto, |hash| {
+    let saida = executar_listagem_web(&["usuario", "listar-pesquisas-salvas"], contexto, |hash| {
         let controle = controle_com_link("protocolo_pesquisar", hash).replace(
             &format!("acao=protocolo_pesquisar&infra_hash={hash}"),
             &format!("acao=protocolo_pesquisar{contexto}&infra_hash={hash}"),
