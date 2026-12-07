@@ -5,15 +5,24 @@ operation: grupo_acompanhamento.criar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # grupo_acompanhamento.criar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+O replay percorre o menu, o catálogo, o formulário e a consulta após
+o 302 em PEN1, Goiás, UFRJ e UnB. A CLI deriva o corpo do POST com os
+controles servidos. A gravação comprova o método, o destino, o 302
+com o ID novo e a linha relida, sem preservar o corpo do POST.
+
+A bancada alimenta o catálogo existente com o grupo criado no SQLite
+da unidade. Ensaio ao vivo em treinamento: `NOT_RUN`.
+
+[Contrato da CLI](../cli/grupo-acompanhamento-criar.md)
+
+Os estados abaixo vêm da matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

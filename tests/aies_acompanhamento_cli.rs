@@ -516,3 +516,6 @@ fn cli_lista_grupos_recusa_resposta_indisponivel_ou_sem_tabela() {
 
 #[path = "aies_acompanhamento_cli/listagem.rs"]
 mod listagem;
+
+#[path = "aies_acompanhamento_cli/criar_grupo.rs"]
+mod criar_grupo;

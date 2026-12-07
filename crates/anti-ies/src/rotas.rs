@@ -173,9 +173,11 @@ pub(crate) fn responder(
         ) if eh_controlador_sei(alvo) => {
             crate::processo_acompanhar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        Some("acompanhamento_listar" | "grupo_acompanhamento_listar")
-            if eh_controlador_sei(alvo) =>
-        {
+        Some(
+            "acompanhamento_listar"
+            | "grupo_acompanhamento_listar"
+            | "grupo_acompanhamento_cadastrar",
+        ) if eh_controlador_sei(alvo) => {
             crate::grupos_acompanhamento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("comentario_listar" | "comentario_cadastrar") if eh_controlador_sei(alvo) => {
