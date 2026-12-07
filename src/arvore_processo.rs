@@ -114,7 +114,7 @@ pub(crate) use conteudo::{
     ConteudoNaArvore, EnderecoDoConteudo, ErroConteudoNaArvore, documento_inacessivel,
     ler_conteudo_na_arvore,
 };
-pub(crate) use email::tela_do_no_do_documento;
+pub(crate) use email::{janela_email_do_processo, tela_do_no_do_documento};
 pub(crate) use endereco::conferir_endereco_relativo;
 pub(crate) use enviar::{ErroEnviarNaBarra, ler_enviar_da_barra};
 pub(crate) use erro::ErroArvore;

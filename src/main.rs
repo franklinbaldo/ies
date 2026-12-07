@@ -120,6 +120,7 @@ mod processo_criar_lista;
 #[path = "processo_criar/menu.rs"]
 mod processo_criar_menu;
 mod processo_duplicar;
+mod processo_email;
 mod processo_enviar;
 mod processo_enviar_cli;
 mod processo_exportar;

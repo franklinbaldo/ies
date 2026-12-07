@@ -138,6 +138,7 @@ acoes_do_sei! {
         ProcedimentoConsultar => "procedimento_consultar",
         ProcedimentoConsultarHistorico => "procedimento_consultar_historico",
         ProcedimentoControlar => "procedimento_controlar",
+        ProcedimentoEnviarEmail => "procedimento_enviar_email",
         ProcedimentoEnviar => "procedimento_enviar",
         ProcedimentoEscolherTipo => "procedimento_escolher_tipo",
         ProcedimentoExcluirRelacionamento => "procedimento_excluir_relacionamento",
