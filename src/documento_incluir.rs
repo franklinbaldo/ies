@@ -38,6 +38,12 @@ struct Incluido {
     id_documento: String,
 }
 
+fn conferir_identidades_do_lote(incluidos: &[Incluido]) -> bool {
+    let ids: BTreeSet<_> = incluidos.iter().map(|item| &item.id_documento).collect();
+    let numeros: BTreeSet<_> = incluidos.iter().map(|item| &item.documento).collect();
+    incluidos.len() == ids.len() && incluidos.len() == numeros.len()
+}
+
 fn conferir_arvore(alvo: &caixa::Alvo, arvore: &ArvoreLida) -> Result<()> {
     ensure!(
         arvore.processo.id == alvo.id
@@ -225,8 +231,7 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                     .into_iter()
                     .collect::<Result<_>>()
                     .context(INCERTO)?;
-                let ids: BTreeSet<_> = incluidos.iter().map(|item| &item.id_documento).collect();
-                ensure!(incluidos.len() == ids.len(), INCERTO);
+                ensure!(conferir_identidades_do_lote(&incluidos), INCERTO);
             }
             let estado = if *confirmar { "confirmado" } else { "previa" };
             if cli.json {
@@ -253,4 +258,36 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
             Ok(())
         })
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lote_exige_ids_e_numeros_sei_distintos_em_todas_as_arvores() {
+        let casos: &[(&[(&str, &str)], bool)] = &[
+            (&[("7", "001"), ("8", "002")], true),
+            (&[("7", "001"), ("7", "002")], false),
+            (&[("7", "001"), ("8", "001")], false),
+            (&[("7", "001"), ("7", "001")], false),
+            (&[("007", "001"), ("7", "1")], true),
+            (&[("7", "001"), ("8", "002"), ("9", "001")], false),
+            (&[("7", "001"), ("8", "002"), ("7", "003")], false),
+            (&[("7", "001"), ("8", "002"), ("9", "003")], true),
+        ];
+        for (pares, esperado) in casos {
+            let incluidos: Vec<_> = pares
+                .iter()
+                .enumerate()
+                .map(|(i, (id, numero))| Incluido {
+                    processo: format!("processo-{i}"),
+                    id_procedimento: i.to_string(),
+                    documento: (*numero).to_owned(),
+                    id_documento: (*id).to_owned(),
+                })
+                .collect();
+            assert_eq!(conferir_identidades_do_lote(&incluidos), *esperado);
+        }
+    }
 }
