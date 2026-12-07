@@ -1,15 +1,15 @@
 //! Endereço do GET de exclusão oferecido no corpo de excluirProcesso() no PEN1.
 use super::EnderecoDeEscrita;
-use super::concluir::{FuncaoForaDaForma, urls_das_funcoes};
 use super::endereco::{EnderecoRecusado, conferir_endereco_relativo};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::instalacao::Instalacao;
+use crate::tela_html::{HtmlServido, arvore, javascript::destinos_da_confirmacao_inline};
 
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
 pub(crate) enum ErroFuncaoDeExcluir {
-    FuncaoDeExclusaoForaDaForma(#[source] FuncaoForaDaForma),
+    FuncaoDeExclusaoForaDaForma,
     FuncaoDeExclusaoAusente,
     FuncoesDeExclusaoRepetidas,
     ContextoDeExclusaoDivergente,
@@ -23,7 +23,9 @@ pub(crate) fn ler_funcao_de_excluir(
     id: &str,
 ) -> Result<EnderecoDeEscrita, ErroFuncaoDeExcluir> {
     use ErroFuncaoDeExcluir::*;
-    let achados = urls_das_funcoes(html, "excluirProcesso").map_err(FuncaoDeExclusaoForaDaForma)?;
+    let html = HtmlServido::novo(html.to_owned()).map_err(|_| FuncaoDeExclusaoForaDaForma)?;
+    let achados = destinos_da_confirmacao_inline(&arvore(&html), "excluirProcesso")
+        .ok_or(FuncaoDeExclusaoForaDaForma)?;
     let url = match achados.as_slice() {
         [unica] => unica,
         [] => return Err(FuncaoDeExclusaoAusente),
