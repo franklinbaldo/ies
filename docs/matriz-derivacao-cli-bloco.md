@@ -48,6 +48,24 @@ ensaio correspondente em treinamento seguem `NOT_RUN`.
 [PR #1040](https://github.com/franklinbaldo/ies/pull/1040) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47775651026)
 
+## Excluir bloco de assinatura vazio
+
+Na bancada, `ies bloco excluir BLOCO [--confirmar]` exige um bloco
+Gerado com detalhe vazio observado. A confirmação envia um POST de
+exclusão e confere a ausência na lista integral com todos os estados.
+O teste `criar_excluir_criar_sem_reutilizar_id` verifica também que o
+próximo bloco recebe outro número.
+
+As gravações da UFRJ e da UnB mostram a exclusão de um bloco Gerado
+vazio e a busca pelo identificador sem resultado após o POST. O
+acervo guarda as respostas 302 sem os corpos enviados. A confirmação
+da CLI em treinamento segue `NOT_RUN`.
+[Cassette da UFRJ](../cassettes/ufrj/bloco-ciclo-ufrj--9119d6015d02.md) ·
+[Cassette da UnB](../cassettes/unb/bloco-disponibilizar-unb--e5e244620c3c.md) ·
+[Contrato](../contracts/cli/bloco-excluir.md) ·
+[PR #1050](https://github.com/franklinbaldo/ies/pull/1050) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47782351475)
+
 ## Devolver na unidade receptora
 
 O replay original da UFRJ lê o mesmo bloco como Gerado e Disponibilizado
