@@ -5,14 +5,14 @@ operation: texto_padrao.obter
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 14
 unresolved_steps: 0
 ---
 
 # texto_padrao.obter
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+O IES lê o [conteúdo publicado no detalhe do texto padrão](../cli/texto-padrao-obter.md).
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com

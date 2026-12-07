@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 const HOST: &str = "sei.test";
 const ORIGEM: &str = "https://sei.test/sei";
 const ACAO: &str = "texto_padrao_interno_listar";
+const CONSULTAR: &str = "texto_padrao_interno_consultar";
 const CONTEXTO: &str = "infra_sistema=100000100&infra_unidade_atual=110000001";
 const HASH: &str = "4444444444444444444444444444444444444444444444444444444444444444";
 
@@ -37,6 +38,10 @@ fn aceitar(proxy: &TcpListener) -> TcpStream {
 }
 
 fn executar(lista: String) -> Output {
+    executar_cli(&["unidade", "listar-textos-padrao", "--json"], lista, None)
+}
+
+fn executar_cli(args: &[&str], lista: String, detalhe: Option<String>) -> Output {
     let pasta = Pasta::nova();
     let (certificado, identidade) = identidade(&pasta.0, HOST);
     let url = pasta.privado(
@@ -57,7 +62,11 @@ fn executar(lista: String) -> Output {
              <table id='tblProcessosRecebidos'><caption>0 registros:</caption></table>\
              <table id='tblProcessosGerados'><caption>0 registros:</caption></table></html>"
         );
-        for (acao, html) in [("procedimento_controlar", controle), (ACAO, lista)] {
+        let paginas = [("procedimento_controlar", controle), (ACAO, lista)];
+        for (acao, html) in paginas
+            .into_iter()
+            .chain(detalhe.map(|html| (CONSULTAR, html)))
+        {
             let mut tcp = aceitar(&proxy);
             tcp.set_nonblocking(false).unwrap();
             tcp.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
@@ -74,13 +83,8 @@ fn executar(lista: String) -> Output {
     });
     let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
         .current_dir(&pasta.0)
-        .args([
-            "unidade",
-            "listar-textos-padrao",
-            "--json",
-            "--unidade",
-            "TESTE",
-        ])
+        .args(args)
+        .args(["--unidade", "TESTE"])
         .env("IES_URL_CONTROLE_FILE", url)
         .env("IES_COOKIE_FILE", cookie)
         .env("IES_ORIGEM_FILE", origem)
@@ -106,7 +110,7 @@ fn lista(id_selecao: &str) -> String {
         <table><caption>Lista de Textos Padrão da Unidade (1 registro):</caption>
         <tr><th></th><th>ID</th><th>Nome</th><th>Descrição</th><th>Ações</th></tr>
         <tr><td><input type='checkbox' value='{id_selecao}'></td><td>007</td>
-        <td>Texto de ensaio</td><td></td><td><a href='controlador.php?acao=texto_padrao_interno_alterar'>Editar</a></td></tr>
+        <td>Texto de ensaio</td><td></td><td><a href='controlador.php?acao={CONSULTAR}&amp;acao_origem={ACAO}&amp;acao_retorno={ACAO}&amp;id_texto_padrao_interno=007&amp;{CONTEXTO}&amp;infra_hash={HASH}'>Consultar</a><a href='controlador.php?acao=texto_padrao_interno_alterar'>Editar</a></td></tr>
         </table></form></html>")
 }
 
@@ -135,4 +139,51 @@ fn cli_lista_textos_padrao_recusa_id_divergente() {
     assert_eq!(saida.status.code(), Some(1));
     assert!(saida.stdout.is_empty());
     assert!(String::from_utf8_lossy(&saida.stderr).contains("Identidade de texto padrão"));
+}
+
+fn detalhe(id: &str) -> String {
+    format!("<html><a id='lnkInfraUnidade'>TESTE</a>
+        <form id='frmTextoPadraoInternoCadastro' action='controlador.php?acao={CONSULTAR}&amp;{CONTEXTO}&amp;infra_hash={HASH}'>
+        <input type='hidden' name='hdnIdTextoPadraoInterno' value='{id}'>
+        <input type='text' name='txtNome' value='Texto de ensaio'>
+        <input type='text' name='txtDescricao' value=''>
+        <textarea name='txaConteudo'><p> &amp; Árvore </p>\r\n<p>@unidade@</p> </textarea>
+        </form></html>")
+}
+
+#[test]
+fn cli_obter_texto_padrao_preserva_html_literal_e_id() {
+    for json in [false, true] {
+        let mut args = vec!["texto-padrao", "obter", "007"];
+        if json {
+            args.push("--json");
+        }
+        let saida = executar_cli(&args, lista("007"), Some(detalhe("007")));
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let esperado = "<p> & Árvore </p>\n<p>@unidade@</p> ";
+        if json {
+            let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(valor["id"], "007");
+            assert_eq!(valor["nome"], "Texto de ensaio");
+            assert_eq!(valor["conteudo_html"], esperado);
+        } else {
+            assert_eq!(saida.stdout, esperado.as_bytes());
+        }
+    }
+}
+
+#[test]
+fn cli_obter_texto_padrao_recusa_detalhe_de_outro_id() {
+    let saida = executar_cli(
+        &["texto-padrao", "obter", "007", "--json"],
+        lista("007"),
+        Some(detalhe("7")),
+    );
+    assert_eq!(saida.status.code(), Some(1));
+    assert!(saida.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&saida.stderr).contains("detalhe de texto padrão divergente"));
 }

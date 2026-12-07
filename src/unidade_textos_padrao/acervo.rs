@@ -1,4 +1,4 @@
-use super::{ACAO, CookieDaSessao, ler_via};
+use super::{ACAO, CookieDaSessao, catalogo_via};
 use crate::cassette::acervo::gravacao;
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate};
 use crate::transporte::testes_http::resposta;
@@ -38,7 +38,7 @@ fn replay_unidade_textos_padrao_sete_instalacoes() {
         let url_controle = controle.interacao["response"]["url"].as_str().unwrap();
         let mut roteiro = [controle, lista].into_iter();
         let cookie = CookieDaSessao::sintetico("PHPSESSID=ficticio");
-        let obtida = ler_via(url_controle, &origem, &cookie, None, |url, _| {
+        let obtida = catalogo_via(url_controle, &origem, &cookie, None, |url, _| {
             let passo = roteiro
                 .next()
                 .expect("requisição além da sequência observada");
@@ -52,7 +52,8 @@ fn replay_unidade_textos_padrao_sete_instalacoes() {
                 Some(tamanho),
             ))
         })
-        .unwrap_or_else(|erro| panic!("{inst}: {erro}"));
+        .unwrap_or_else(|erro| panic!("{inst}: {erro}"))
+        .lista;
         assert!(roteiro.next().is_none());
         assert_eq!(
             (obtida.total_declarado, obtida.itens.len()),
