@@ -39,6 +39,7 @@ mod credenciais_cli;
 mod documento;
 mod documento_assinar;
 mod documento_assinar_cli;
+mod documento_assinaturas_externas;
 mod documento_buscar_cli;
 mod documento_cancelar;
 mod documento_cancelar_cli;
@@ -331,6 +332,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| processo_exportar::tentar_exportar(cli))
         .or_else(|| processo_sobrestar_cli::tentar_operar(cli))
         .or_else(|| documento_assinar_cli::tentar_assinar(cli))
+        .or_else(|| documento_assinaturas_externas::tentar_listar(cli))
         .or_else(|| documento_cancelar_cli::tentar_cancelar(cli))
         .or_else(|| documento_criar_cli::tentar_criar(cli))
         .or_else(|| documento_externo_incluir_cli::tentar_incluir(cli))

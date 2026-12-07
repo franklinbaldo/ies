@@ -3,6 +3,11 @@ use clap::Subcommand;
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum DocumentoAcao {
+    /// Lista liberações de assinatura externa do documento.
+    AssinaturasExternas {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+    },
     /// Lista as publicações que o SEI oferece na barra do documento.
     ListarPublicacoes {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
