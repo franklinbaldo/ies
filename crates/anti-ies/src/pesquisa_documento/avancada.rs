@@ -30,9 +30,9 @@ struct Selecao {
     acao: &'static str,
 }
 
-type Campos = BTreeMap<String, String>;
+pub(super) type Campos = BTreeMap<String, String>;
 
-fn ler_campos(corpo: &str) -> Result<Campos, Estado> {
+pub(super) fn ler_campos(corpo: &str) -> Result<Campos, Estado> {
     use crate::processo_envio::{decodificar_formulario, decodificar_formulario_latin1};
     let mut campos = Campos::new();
     for par in corpo.split('&').filter(|par| !par.is_empty()) {
@@ -51,7 +51,7 @@ fn ler_campos(corpo: &str) -> Result<Campos, Estado> {
     Ok(campos)
 }
 
-fn valor<'a>(campos: &'a Campos, nome: &str) -> &'a str {
+pub(super) fn valor<'a>(campos: &'a Campos, nome: &str) -> &'a str {
     campos.get(nome).map_or("", String::as_str)
 }
 
