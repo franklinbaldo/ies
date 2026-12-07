@@ -327,14 +327,14 @@ fn cli_contato_com_papel_interessado_distingue_zero_e_desconhecido() {
 
 #[test]
 fn cli_contato_isola_todos_os_conjuntos_de_papeis_na_paginacao() {
-    for (papeis, base) in [
-        (&["remetente"][..], 300),
-        (&["destinatario"][..], 400),
-        (&["remetente", "interessado"][..], 500),
-        (&["interessado", "destinatario"][..], 600),
-        (&["destinatario", "remetente"][..], 700),
-        (&["interessado", "remetente", "destinatario"][..], 800),
-        (&[][..], 800),
+    for (papeis, esperados, base) in [
+        (&["remetente"][..], &["remetente"][..], 300),
+        (&["destinatario"][..], &["destinatario"][..], 400),
+        (&["remetente", "interessado"][..], &["interessado", "remetente"][..], 500),
+        (&["interessado", "destinatario"][..], &["interessado", "destinatario"][..], 600),
+        (&["destinatario", "remetente"][..], &["remetente", "destinatario"][..], 700),
+        (&["interessado", "remetente", "destinatario"][..], &["interessado", "remetente", "destinatario"][..], 800),
+        (&[][..], &["interessado", "remetente", "destinatario"][..], 800),
     ] {
         for (pagina, inicio, requisicoes) in [("1", 1, 4), ("2", 3, 5)] {
             let pasta = Pasta::nova();
@@ -352,6 +352,11 @@ fn cli_contato_isola_todos_os_conjuntos_de_papeis_na_paginacao() {
                 String::from_utf8_lossy(&saida.stderr)
             );
             let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(
+                json["contato"],
+                serde_json::json!({"id":"007","rotulo":"Ana","papeis":esperados})
+            );
+            assert!(json.get("interessado").is_none());
             assert_eq!(json["resultado"], "lista");
             assert_eq!(json["requisicoes"], requisicoes);
             assert_eq!(json["total_declarado"], 4);
@@ -392,6 +397,10 @@ fn cli_contato_nao_infere_zero_de_outro_conjunto_de_papeis() {
         );
         if codigo == 0 {
             let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(
+                json["contato"],
+                serde_json::json!({"id":"8","rotulo":"Caio","papeis":["remetente"]})
+            );
             assert_eq!(json["resultado"], "sem_resultado");
             assert_eq!(json["total_declarado"], 0);
             assert_eq!(json["processos"], serde_json::json!([]));
