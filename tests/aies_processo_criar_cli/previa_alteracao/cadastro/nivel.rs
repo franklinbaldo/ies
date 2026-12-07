@@ -72,11 +72,7 @@ fn banco_restrito() -> (Connection, Instalacao) {
     (banco, instalacao)
 }
 
-type FotoNivel = (
-    Cadastro,
-    criacao_processo::Criado,
-    criacao_processo::Criado,
-);
+type FotoNivel = (Cadastro, criacao_processo::Criado, criacao_processo::Criado);
 
 fn fotografar_nivel(banco: &Connection, instalacao: &Instalacao) -> FotoNivel {
     (
@@ -137,7 +133,13 @@ fn nivel_confirmacao_preserva_cadastro_e_releitura() {
     ];
     for (nivel, hipotese, anterior, preparar, nivel_sql, mudou) in casos {
         let mut args = vec![
-            "--json", "processo", "alterar", NUP, "--nivel", nivel, "--confirmar",
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--nivel",
+            nivel,
+            "--confirmar",
         ];
         if let Some(hipotese) = hipotese {
             args.extend(["--hipotese-legal", hipotese]);
