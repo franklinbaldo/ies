@@ -240,3 +240,16 @@ não inclui o corpo da requisição original. Ensaio em treinamento
 `NOT_RUN`.
 [PR #1118](https://github.com/franklinbaldo/ies/pull/1118) ·
 [Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47849382209)
+
+## Consultar destinos na lupa
+
+`ies unidade listar-destinos` consulta a lupa de envio ou de
+bloco de assinatura por órgão, sigla, descrição e página. O
+replay da UnB confirmou a lista inteira, três resultados pelo
+filtro por sigla, o zero explícito e a abertura pelo bloco. A
+bancada confirmou filtros, segunda página e preservação dos
+grupos de envio. Os seis replays da lupa passaram, incluindo as
+274 páginas de Goiás. A captura da UnB omite o corpo dos POSTs.
+Ensaio da CLI em treinamento `NOT_RUN`.
+[PR #1120](https://github.com/franklinbaldo/ies/pull/1120) ·
+[Replays da lupa](https://github.com/franklinbaldo/ies/actions/runs/47851961714)

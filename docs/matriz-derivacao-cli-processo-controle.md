@@ -1,0 +1,21 @@
+---
+type: Guide
+title: Consultas da barra do processo
+description: Evidências de leitura dos controles oferecidos na barra do processo
+---
+
+# Consultas da barra do processo
+
+Parte da [matriz de capacidades](matriz-derivacao-cli.md).
+
+## Pontos de controle do processo
+
+`ies processo pontos-de-controle NUP` lê o ponto selecionado,
+as opções e o histórico pela barra do processo. O replay da
+UFRJ conferiu a seleção e o histórico após a remoção. As
+gravações de seis outras instalações confirmam a ausência da
+oferta nas unidades capturadas. A bancada confirmou a consulta
+sem escrita e recusou uma oferta de outra unidade. Ensaio da
+CLI em treinamento `NOT_RUN`.
+[PR #1119](https://github.com/franklinbaldo/ies/pull/1119) ·
+[Replay e teste de ausência por instalação](https://github.com/franklinbaldo/ies/actions/runs/47851307515)
