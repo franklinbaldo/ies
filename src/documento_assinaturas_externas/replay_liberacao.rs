@@ -12,6 +12,7 @@ use crate::formulario_web::{Redirecionamento302, TelaServida, derivar_submissao_
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::resposta_ajax::RespostaAjax;
 use crate::tela_html::{HtmlServido, arvore, javascript::url_de_autocomplete};
+use crate::transporte::{RespostaWeb, decodificar_resposta_xml};
 use std::path::{Path, PathBuf};
 
 #[test]
@@ -119,8 +120,16 @@ fn replay_liberar_assinatura_externa_ufrj() {
         ajax.interacao["response"]["url"].as_str()
             == Some(format!("{}/{url_ajax}", inst.url_base()).as_str())
     );
-    let dados = html_da_resposta(ajax.interacao).unwrap();
-    let xml = RespostaAjax::ler(&dados).unwrap();
+    let corpo = gravacao::corpo(ajax.interacao);
+    let dados = decodificar_resposta_xml(RespostaWeb {
+        status_code: i32::try_from(ajax.status).unwrap(),
+        mime: gravacao::mime(ajax.interacao),
+        content_length: Some(corpo.len()),
+        localizacao: None,
+        corpo: corpo.as_slice(),
+    })
+    .unwrap();
+    let xml = RespostaAjax::ler(dados.as_str()).unwrap();
     let raizes = xml.elementos("itens");
     let [raiz] = raizes.as_slice() else {
         panic!("resposta de usuários externos sem raiz única");
