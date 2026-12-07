@@ -20,7 +20,6 @@ pub struct Criterios<'a> {
 fn criterios_validos(cenario: &str, filtros: Criterios<'_>) -> bool {
     let textos = [filtros.q, filtros.descricao, filtros.observacao];
     !cenario.is_empty()
-        && textos.iter().any(|texto| !texto.is_empty())
         && textos.iter().all(|texto| {
             texto.is_empty() || (!texto.trim().is_empty() && !texto.chars().any(char::is_control))
         })
@@ -34,7 +33,7 @@ fn criterios_validos(cenario: &str, filtros: Criterios<'_>) -> bool {
 /// Registra um zero observado para a combinação integral dos critérios.
 ///
 /// # Errors
-/// Recusa órgãos inválidos e filtros vazios e propaga falhas do SQLite.
+/// Recusa órgãos inválidos e períodos vazios e propaga falhas do SQLite.
 pub fn guardar_zero(
     banco: &Connection,
     escopo: Escopo<'_>,
