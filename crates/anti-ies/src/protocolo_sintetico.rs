@@ -7,6 +7,14 @@
 pub(crate) const INFRA_HASH: &str =
     "4444444444444444444444444444444444444444444444444444444444444444";
 
+/// Contatos oferecidos pelo autocomplete RI1225 na bancada.
+pub(crate) const CONTATOS_RI1225: [(&str, &str); 4] = [
+    ("021", "Entidade & <A> + %"),
+    ("21", "Entidade & <A> + %"),
+    ("020", "Entidade distinta"),
+    ("022", "Entidade sentinela"),
+];
+
 #[cfg(test)]
 mod tests {
     use super::INFRA_HASH;

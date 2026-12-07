@@ -66,12 +66,17 @@ impl<'a> Contexto<'a> {
         acao: crate::acao_do_sei::AcaoDoSei,
     ) -> Option<String> {
         let consulta = ConsultaDoControlador::ler(href.strip_prefix("controlador.php?")?).ok()?;
-        if !consulta.sem_chaves_repetidas() || consulta.unico("infra_sistema").ok()? != self.sistema
-        {
+        if !self.confere_parametros(&consulta) {
             return None;
         }
         conferir_endereco_relativo_por(instalacao, href, acao, "infra_unidade_atual", self.unidade)
             .ok()
+    }
+
+    pub(super) fn confere_parametros(&self, consulta: &ConsultaDoControlador<'_>) -> bool {
+        consulta.sem_chaves_repetidas()
+            && consulta.unico("infra_sistema") == Ok(self.sistema)
+            && consulta.unico("infra_unidade_atual") == Ok(self.unidade)
     }
 }
 
