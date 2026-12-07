@@ -49,6 +49,7 @@ pub fn oferecido(
     )
 }
 
+#[derive(Clone, Copy)]
 pub struct Pedido<'a> {
     pub doc: &'a str,
     pub de: &'a str,
@@ -267,11 +268,10 @@ mod tests {
                 &banco,
                 &origem,
                 "cena",
-                &id,
-                "10",
-                "20",
-                "00001.000002/2026-02",
-                "repetido"
+                Pedido {
+                    motivo: "repetido",
+                    ..pedido
+                }
             )
             .is_err()
         );
