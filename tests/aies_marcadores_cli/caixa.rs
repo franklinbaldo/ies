@@ -111,6 +111,7 @@ enum Falha {
     Leitura,
     Tabela,
     PaginaRecusada,
+    PaginaRecusadaCampoDivergente,
     RestauracaoSemEfeito,
     Releitura,
 }
@@ -220,7 +221,12 @@ fn realizar(
                     .expect("legenda da caixa filtrada");
                 resposta[posicao + b"<caption>".len()] = b'2';
             }
-            if passo == 3 && falha == Falha::PaginaRecusada {
+            if passo == 3
+                && matches!(
+                    falha,
+                    Falha::PaginaRecusada | Falha::PaginaRecusadaCampoDivergente
+                )
+            {
                 // Total divergente, com os campos da segunda página intactos.
                 let legenda = b"<caption>186 registros - 11 a 20:</caption>";
                 let posicao = resposta
@@ -228,6 +234,19 @@ fn realizar(
                     .position(|janela| janela == legenda)
                     .expect("legenda da segunda página filtrada");
                 resposta[posicao + b"<caption>18".len()] = b'5';
+                if falha == Falha::PaginaRecusadaCampoDivergente {
+                    // Mantém comprimento HTTP; muda todas as referências ao campo.
+                    let campo = b"hdnIdMarcador110000001";
+                    let mut mudancas = 0;
+                    while let Some(posicao) = resposta
+                        .windows(campo.len())
+                        .position(|janela| janela == campo)
+                    {
+                        resposta[posicao + campo.len() - 1] = b'2';
+                        mudancas += 1;
+                    }
+                    assert!(mudancas > 0);
+                }
             }
             let texto = String::from_utf8_lossy(&req);
             let corpo = texto.split_once("\r\n\r\n").unwrap().1.to_owned();
@@ -459,4 +478,51 @@ fn caixa_por_marcador_restaura_do_formulario_de_pagina_recusada() {
     assert!(
         !String::from_utf8_lossy(&saida.stderr).contains("Restauracao do filtro nao confirmada")
     );
+}
+
+#[test]
+fn caixa_por_marcador_restaura_da_primeira_pagina_se_campo_recente_diverge() {
+    for anterior in ["", "0501"] {
+        let (saida, pedidos, filtro) = realizar(
+            "501",
+            Falha::PaginaRecusadaCampoDivergente,
+            anterior,
+            Some("2"),
+        );
+        assert!(!saida.status.success());
+        assert!(saida.stdout.is_empty());
+        assert_eq!(filtro, anterior);
+        let trilha: Vec<_> = pedidos
+            .iter()
+            .map(|p| (p.evento.as_str(), p.modo_m))
+            .collect();
+        assert_eq!(
+            trilha,
+            [
+                ("GET procedimento_controlar", false),
+                ("GET procedimento_controlar", true),
+                ("POST procedimento_controlar", false),
+                ("POST procedimento_controlar", false),
+                ("POST procedimento_controlar", anterior.is_empty()),
+                ("GET procedimento_controlar", true),
+            ]
+        );
+        let corpo: Vec<_> = pedidos[4]
+            .corpo
+            .split('&')
+            .map(|par| par.split_once('=').unwrap())
+            .collect();
+        assert!(corpo.contains(&("selRecebidosPaginacaoSuperior", "0")));
+        assert!(corpo.contains(&("selRecebidosPaginacaoInferior", "0")));
+        assert!(corpo.contains(&("hdnIdMarcador110000001", anterior)));
+        assert!(
+            !corpo
+                .iter()
+                .any(|(nome, _)| *nome == "hdnIdMarcador110000002")
+        );
+        assert!(
+            !String::from_utf8_lossy(&saida.stderr)
+                .contains("Restauracao do filtro nao confirmada")
+        );
+    }
 }
