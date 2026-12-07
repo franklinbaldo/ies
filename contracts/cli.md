@@ -199,6 +199,7 @@ em stderr; opção obrigatória ausente é erro do clap (2).
   subcódigos próprios (`ErroAnexo::TipoNaoPermitido`,
   `ErroAnexo::AcimaDoLimite`, `ErroAnexo::RecusadoPeloSei` e afins).
 - [assunto.buscar](cli/assunto-buscar.md) e [contato.buscar](cli/contato-buscar.md) consultam as sugestões da tela de pesquisa.
+- [unidade.listar_textos_padrao](cli/unidade-listar-textos-padrao.md) lê a tabela de textos padrão oferecida no menu da unidade.
 - [documento.buscar](cli/documento-buscar.md): pesquisa Web em documentos pelo número SEI.
 - [documento.listar_publicacoes](cli/documento-listar-publicacoes.md) lê a lista publicada na barra do documento.
 - [documento.assinaturas_externas](cli/documento-assinaturas-externas.md) lê as liberações publicadas na barra do documento.
