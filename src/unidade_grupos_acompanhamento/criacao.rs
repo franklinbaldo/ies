@@ -350,9 +350,9 @@ fn editar_via<'a, V: EnvioDoControle>(
         )?;
         let antes = escopo(&catalogo.url)?;
         let relido = catalogo_da_lista(
-            catalogo.instalacao,
-            catalogo.url_lista,
-            catalogo.lista.unidade,
+            catalogo.instalacao.clone(),
+            catalogo.url_lista.clone(),
+            catalogo.lista.unidade.clone(),
             cookie_valor,
             |url, c| envio.get(url, c),
         )?;
@@ -368,10 +368,12 @@ fn editar_via<'a, V: EnvioDoControle>(
         );
         Ok(id)
     };
-    resultado.id =
-        Some(concluir().context(
-            "Cadastro sem confirmação por releitura. Confira o catálogo antes de repetir",
-        )?);
+    let contexto = if grupo.is_some() {
+        "Alteração sem confirmação por releitura. Confira o catálogo antes de repetir"
+    } else {
+        "Cadastro sem confirmação por releitura. Confira o catálogo antes de repetir"
+    };
+    resultado.id = Some(concluir().context(contexto)?);
     resultado.confirmado = true;
     Ok(resultado)
 }

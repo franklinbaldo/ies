@@ -5,15 +5,24 @@ operation: grupo_acompanhamento.alterar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # grupo_acompanhamento.alterar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+O replay percorre o link de alteração, o formulário, a resposta 302
+e o catálogo relido em PEN1, Goiás, UFRJ e UnB. Confere que o grupo
+mantém o ID e recebe o novo nome. O IES deriva o corpo do POST a partir
+dos controles servidos, pois o gravador registra o método e a resposta.
+
+A bancada atualiza o catálogo e as referências do grupo na mesma
+transação SQLite. Ensaio ao vivo em treinamento: `NOT_RUN`.
+
+[Contrato da CLI](../cli/grupo-acompanhamento-alterar.md)
+
+Os estados abaixo vêm da matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
