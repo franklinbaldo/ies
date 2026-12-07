@@ -479,8 +479,12 @@ fn descricao_e_observacao_documentais_preservam_eco_e_isolamento() {
             esperado == Estado::Ok
         );
         if esperado == Estado::Ok {
-            assert!(resposta.corpo.contains("value=\"007\""));
-            assert!(resposta.corpo.contains("value=\"A &amp; B\""));
+            assert!(resposta.corpo.contains(
+                "name=\"txtDescricaoPesquisa\" id=\"txtDescricaoPesquisa\" maxlength=\"250\" value=\"007\""
+            ));
+            assert!(resposta.corpo.contains(
+                "name=\"txtObservacaoPesquisa\" id=\"txtObservacaoPesquisa\" maxlength=\"250\" value=\"A &amp; B\""
+            ));
         }
     }
 }
