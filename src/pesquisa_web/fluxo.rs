@@ -10,7 +10,8 @@ use super::alvo::EmProcessos;
 use super::erro_busca::ErroBuscaDeProcesso;
 use super::filtros::{ContatoResolvido, FiltrosDaPesquisa};
 use super::formulario_pesquisa::{
-    ErroPesquisaProtocolo, derivar_pagina_em_filtrada, derivar_pesquisa_em_filtrada, falha_do_envio,
+    ErroPesquisaProtocolo, conferir_orgaos, derivar_pagina_em_filtrada,
+    derivar_pesquisa_em_filtrada, falha_do_envio, ids_orgaos_da_tela,
 };
 use super::link_da_pesquisa::link_da_pesquisa;
 use super::paginacao::{
@@ -236,7 +237,16 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
     } else {
         None
     };
+    let orgaos_pedidos = filtros
+        .avancados
+        .map_or(&[][..], |opcoes| opcoes.orgao_gerador.as_slice());
+    let orgaos_resolvidos = if orgaos_pedidos.is_empty() {
+        None
+    } else {
+        Some(ids_orgaos_da_tela(servida_inicial.html, orgaos_pedidos)?)
+    };
     let filtros = FiltrosDaPesquisa {
+        orgaos_resolvidos: orgaos_resolvidos.as_deref(),
         selecoes: &selecoes,
         contato: contato_resolvido
             .as_ref()
@@ -264,6 +274,9 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
     }
     if let Some(html) = &html {
         super::selecoes::conferir_eco(html, filtros)?;
+        if let Some(esperados) = filtros.orgaos_resolvidos {
+            conferir_orgaos(html, esperados)?;
+        }
     }
     let Some(solicitada) = pedido.pagina else {
         return Ok(BuscaRealizada {
@@ -313,6 +326,9 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
                 super::contato::conferir_eco(&html, contato)?;
             }
             super::selecoes::conferir_eco(&html, filtros)?;
+            if let Some(esperados) = filtros.orgaos_resolvidos {
+                conferir_orgaos(&html, esperados)?;
+            }
             A::ler_pagina(&html, (pagina.esperada, pagina.numero)).map_err(|erro| {
                 ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Resposta(erro))
             })?
