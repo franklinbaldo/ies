@@ -215,6 +215,28 @@ pub(super) fn conferir_estado_apos_cli(
     db: &Connection,
     instalacao: &Instalacao,
 ) {
+    if let EstadoExtra::Email(confirmado) = modo {
+        let historico = iesei::andamentos::ler(db, instalacao, CENARIO, "7")
+            .unwrap()
+            .unwrap();
+        assert_eq!(historico.total_declarado, 1 + u64::from(confirmado));
+        let descricoes: Vec<_> = historico
+            .linhas
+            .iter()
+            .map(|l| l.descricao.as_str())
+            .collect();
+        if confirmado {
+            assert_eq!(
+                descricoes,
+                [
+                    "Envio de correspondência eletrônica 2 (E-mail)",
+                    "Histórico inicial"
+                ]
+            );
+        } else {
+            assert_eq!(descricoes, ["Histórico inicial"]);
+        }
+    }
     if let EstadoExtra::Movimento(confirmado) = modo {
         use iesei::pdf_externo;
         let ler_dono = |id| {

@@ -1,0 +1,245 @@
+//! Forma do envio de documento por e-mail observada no PEN1.
+use crate::acao_do_sei::AcaoDoSei;
+use crate::arvore_processo::{
+    barra_do_no, endereco::conferir_endereco_relativo_por, tela_do_no_do_documento,
+};
+use crate::formulario_web::{
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    OperacaoDeFormulario, ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao,
+    localizar_formulario, valor_da_lupa,
+};
+use crate::historico_processo::AndamentosLidos;
+use crate::instalacao::Instalacao;
+use crate::tela_html::{Documento, Elemento, HtmlServido, arvore};
+use anyhow::{Context, Result, ensure};
+
+pub(crate) const ACAO: AcaoDoSei = AcaoDoSei::DocumentoEnviarEmail;
+const ACEITE: &str =
+    r"alert('E-mail enviado.\n\nVerifique posteriormente a caixa postal da unidade";
+
+const ENVIAR: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: ACAO,
+    formulario: "frmEmail",
+    envio: EnvioDoFormulario::SubmitPorScript,
+    campos_ocultos_exigidos: &["hdnFlagEmail", "hdnDestinatario", "hdnDocumentos"],
+    campos_ocultos_reescritos: &["hdnFlagEmail", "hdnDestinatario", "hdnDocumentos"],
+    campos_usuario: &["selDe", "txtAssunto", "txaMensagem"],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::DocumentoEnviadoPorEmail,
+    },
+};
+
+fn scripts(dom: &Documento) -> impl Iterator<Item = Elemento<'_>> {
+    dom.elementos("script").filter(|no| {
+        !no.presente("src")
+            && no.atributo("type").is_none_or(|t| {
+                t.eq_ignore_ascii_case("text/javascript")
+                    || t.eq_ignore_ascii_case("application/javascript")
+            })
+    })
+}
+
+pub(crate) fn janela(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    (processo, documento): (&str, &str),
+) -> Result<String> {
+    let barra = barra_do_no(html.as_str(), documento)?.context("Barra documental ausente")?;
+    let dom = arvore(&barra);
+    ensure!(
+        dom.elementos("a")
+            .filter(|a| { a.atributo("onclick").map(str::trim) == Some("enviarEmailDocumento();") })
+            .count()
+            == 1,
+        "Envio de documento não oferecido na barra"
+    );
+    tela_do_no_do_documento(instalacao, html.as_str(), processo, documento)
+}
+
+pub(crate) fn conferir_endereco(
+    instalacao: &Instalacao,
+    url: &str,
+    (processo, documento): (&str, &str),
+) -> Result<String> {
+    conferir_endereco_relativo_por(instalacao, url, ACAO, "id_procedimento", processo)?;
+    Ok(conferir_endereco_relativo_por(
+        instalacao,
+        url,
+        ACAO,
+        "id_documento",
+        documento,
+    )?)
+}
+
+pub(crate) fn link_do_formulario(
+    instalacao: &Instalacao,
+    tela: &HtmlServido,
+    alvo: (&str, &str),
+) -> Result<String> {
+    let dom = arvore(tela);
+    let mut urls = Vec::new();
+    for no in scripts(&dom) {
+        let texto = no.texto();
+        let mut linhas = texto.lines().map(str::trim);
+        while let Some(linha) = linhas.next() {
+            if linha != "function enviarEmailDocumento(){" {
+                continue;
+            }
+            let chamada = linhas.next().context("Função de e-mail sem janela")?;
+            let (_, url) = chamada
+                .strip_prefix("abrirJanela('")
+                .and_then(|args| args.split_once("','"))
+                .context("Janela de e-mail fora da forma observada")?;
+            let (href, _) = url
+                .split_once('\'')
+                .context("Endereço da janela não literal")?;
+            urls.push(conferir_endereco(instalacao, href, alvo)?);
+        }
+    }
+    let [url] = urls.as_slice() else {
+        anyhow::bail!("Endereço de envio ausente ou ambíguo")
+    };
+    Ok(url.clone())
+}
+
+pub(crate) struct Email<'a> {
+    pub(crate) de: &'a str,
+    pub(crate) para: &'a str,
+    pub(crate) assunto: &'a str,
+    pub(crate) mensagem: &'a str,
+}
+
+fn seletor<'a>(form: Elemento<'a>, nome: &str) -> Result<Elemento<'a>> {
+    let mut encontrados = form
+        .elementos("select")
+        .filter(|n| n.atributo("name") == Some(nome));
+    let encontrado = encontrados.next().context("Seletor de e-mail ausente")?;
+    ensure!(
+        !encontrado.presente("disabled") && encontrados.next().is_none(),
+        "Seletor de e-mail indisponível ou ambíguo"
+    );
+    Ok(encontrado)
+}
+
+pub(crate) fn derivar(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    alvo: (&str, &str),
+    unidade: Option<&str>,
+    email: &Email<'_>,
+) -> Result<SubmissaoDerivada> {
+    let dom = arvore(tela.html);
+    let form = localizar_formulario(&dom, ENVIAR.formulario)?;
+    conferir_endereco(
+        instalacao,
+        form.atributo("action").context("Ação de envio ausente")?,
+        alvo,
+    )?;
+    ensure!(
+        form.elementos("button").any(|botao| {
+            botao.atributo("name") == Some("btnEnviar")
+                && botao.atributo("type") == Some("button")
+                && botao.atributo("onclick") == Some("submeterFormulario();")
+                && !botao.presente("disabled")
+        }),
+        "Botão de envio indisponível"
+    );
+    ensure!(
+        seletor(form, "selDe")?
+            .elementos("option")
+            .filter(|n| { !n.presente("disabled") && n.atributo("value") == Some(email.de) })
+            .count()
+            == 1,
+        "Remetente não oferecido ou ambíguo"
+    );
+    let anexos = seletor(form, "selDocumentos")?;
+    let mut anexos = anexos.elementos("option");
+    let anexo = anexos
+        .next()
+        .context("Documento não está na lista de anexos")?;
+    ensure!(
+        anexo.atributo("value") == Some(alvo.1)
+            && !anexo.presente("disabled")
+            && anexos.next().is_none(),
+        "Lista de anexos diferente do documento solicitado"
+    );
+    let rotulo = anexo
+        .texto()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    ensure!(
+        !rotulo.is_empty() && !rotulo.contains(['±', '¥']),
+        "Rótulo do anexo fora da forma observada"
+    );
+    let documentos = valor_da_lupa([(alvo.1, rotulo.as_str())]);
+    let assunto = form
+        .elementos("input")
+        .find(|n| n.atributo("name") == Some("txtAssunto"));
+    if let Some(limite) = assunto
+        .and_then(|n| n.atributo("maxlength"))
+        .map(str::parse::<usize>)
+        .transpose()?
+    {
+        ensure!(
+            email.assunto.encode_utf16().count() <= limite,
+            "Assunto excede o limite publicado"
+        );
+    }
+    Ok(derivar_submissao(
+        &ENVIAR,
+        instalacao,
+        tela,
+        unidade,
+        &[
+            ("selDe", email.de),
+            ("hdnDestinatario", email.para),
+            ("txtAssunto", email.assunto),
+            ("txaMensagem", email.mensagem),
+            ("hdnFlagEmail", "1"),
+            ("hdnDocumentos", &documentos),
+        ],
+    )?)
+}
+
+pub(crate) fn aceita(tela: &HtmlServido) -> bool {
+    let dom = arvore(tela);
+    !dom.elementos("div").any(|no| {
+        no.atributo("class")
+            .is_some_and(|c| c.split_whitespace().any(|v| v == "alert-danger"))
+    }) && scripts(&dom).any(|no| {
+        no.texto()
+            .lines()
+            .any(|linha| linha.trim_start().starts_with(ACEITE))
+    })
+}
+
+pub(crate) fn novo_registro(antes: AndamentosLidos, apos: AndamentosLidos) -> Result<String> {
+    ensure!(
+        antes.tipo == apos.tipo
+            && antes.total_declarado == u64::try_from(antes.itens.len())?
+            && apos.total_declarado == u64::try_from(apos.itens.len())?
+            && antes.total_declarado.checked_add(1) == Some(apos.total_declarado),
+        "Histórico incompleto ou alterado por outra operação"
+    );
+    let mut novos = apos.itens;
+    for anterior in antes.itens {
+        let indice = novos
+            .iter()
+            .position(|n| n == &anterior)
+            .context("Histórico anterior divergente")?;
+        novos.remove(indice);
+    }
+    let [novo] = novos.as_slice() else {
+        anyhow::bail!("Histórico sem um único novo andamento")
+    };
+    let id = novo
+        .descricao
+        .strip_prefix("Envio de correspondência eletrônica ")
+        .and_then(|d| d.strip_suffix(" (E-mail)"))
+        .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        .context("Novo andamento não é uma correspondência eletrônica")?;
+    Ok(id.to_owned())
+}
