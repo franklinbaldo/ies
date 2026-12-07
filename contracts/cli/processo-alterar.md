@@ -32,7 +32,10 @@ Para incluir ou retirar assunto, também aceita o PEN3 de treinamento
 quando o cadastro público tem o formulário observado, sem hipótese legal,
 interessados ou observações. Para as outras combinações de alteração e
 origem, retorna `EscritaAindaNaoValidada` antes da rede. Na bancada, a
-confirmação dos outros campos, exceto tipo, exige cadastro público e sem hipótese legal. Os
+confirmação de especificação e observação também aceita cadastro restrito
+com hipótese legal identificada, preservando nível, hipótese, tipo e listas.
+Inclusão/retirada de assuntos e interessados continua limitada ao cadastro
+público sem hipótese legal. Os
 interessados (IDs lexicais, ordem e duplicatas) e observações preenchidas
 devem ser preservados quando não são o campo alvo. O corpo derivado usa
 CRLF no textarea; a transição SQLite altera somente a coluna alvo e
@@ -91,8 +94,9 @@ independentemente. Tipo já igual não envia POST. A recarga e a persistência
 são hipóteses sintéticas; não se autoriza confirmação no PEN1.
 O [card PEN1](../../cassettes/pen1/processo-alterar-tipo-pen1--ffba49819352.md)
 inventaria 23 interações; a recarga e o salvar são descritos pelo Todos,
-mas os corpos originais e a releitura ainda não foram confrontados nesta
-fatia. O catálogo de tipos na bancada é sintético.
+e o replay focal da #1032 confrontou as respostas gravadas de recarga,
+redirecionamento e releitura. Os corpos originais estão ausentes; a derivação
+local não demonstra igualdade de wire. O catálogo da bancada é sintético.
 
 ## Nível de acesso
 
@@ -107,7 +111,8 @@ A confirmação de nível está limitada à bancada sintética. Permite público
 restrito, troca da hipótese e retorno a público, com uma única alteração
 cadastral e releitura integral. A hipótese é removida no retorno a público.
 O catálogo AJAX e a persistência são hipóteses sintéticas, não evidência
-original de escrita. Outras mutações em cadastro restrito seguem recusadas.
+original de escrita. Mutações das listas em cadastro restrito seguem recusadas; alteração
+dos textos e tipo é hipótese sintética, sem confirmação externa.
 A [cassette UnB](../../cassettes/unb/processo-alterar-unb--01a51d712e73.md)
 inventaria duas consultas à hipótese legal; os corpos originais não
 foram confrontados nesta fatia.
