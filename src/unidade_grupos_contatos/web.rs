@@ -56,12 +56,21 @@ impl<'a> Contexto<'a> {
     }
 
     pub(super) fn conferir_link(&self, instalacao: &Instalacao, href: &str) -> Option<String> {
+        self.conferir_acao(instalacao, href, ACAO)
+    }
+
+    pub(super) fn conferir_acao(
+        &self,
+        instalacao: &Instalacao,
+        href: &str,
+        acao: crate::acao_do_sei::AcaoDoSei,
+    ) -> Option<String> {
         let consulta = ConsultaDoControlador::ler(href.strip_prefix("controlador.php?")?).ok()?;
         if !consulta.sem_chaves_repetidas() || consulta.unico("infra_sistema").ok()? != self.sistema
         {
             return None;
         }
-        conferir_endereco_relativo_por(instalacao, href, ACAO, "infra_unidade_atual", self.unidade)
+        conferir_endereco_relativo_por(instalacao, href, acao, "infra_unidade_atual", self.unidade)
             .ok()
     }
 }
@@ -73,6 +82,18 @@ pub(super) fn ler_com(
     esperada: Option<&str>,
     consultar: impl FnOnce(&str) -> Result<HtmlServido, FalhaTransporte>,
 ) -> Result<(String, Lista), ErroLeitura> {
+    let (unidade, contexto, url) = menu(instalacao, url_controle, controle, esperada)?;
+    let html = consultar(&url)?;
+    let resultado = ler(instalacao, &html, &unidade, &contexto)?;
+    Ok((unidade, resultado))
+}
+
+pub(super) fn menu<'a>(
+    instalacao: &Instalacao,
+    url_controle: &'a str,
+    controle: &HtmlServido,
+    esperada: Option<&str>,
+) -> Result<(String, Contexto<'a>, String), ErroLeitura> {
     let unidade = controle_reconhecido::unidade_do_controle(controle)?;
     if esperada.is_some_and(|esperada| esperada != unidade) {
         return Err(ErroLeitura::UnidadeDiferenteDaSolicitada);
@@ -91,9 +112,7 @@ pub(super) fn ler_com(
     let url = contexto
         .conferir_link(instalacao, href)
         .ok_or(ErroLeitura::MenuNaoReconhecido)?;
-    let html = consultar(&url)?;
-    let resultado = ler(instalacao, &html, &unidade, &contexto)?;
-    Ok((unidade, resultado))
+    Ok((unidade, contexto, url))
 }
 
 pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<()> {
