@@ -21,6 +21,7 @@ pub(super) fn rotear(
         grupo_contato::LISTAR
         | grupo_contato::CONSULTAR
         | grupo_contato::EXCLUIR
+        | grupo_contato::ALTERAR
         | grupo_contato::CADASTRAR => {
             grupo_contato::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }

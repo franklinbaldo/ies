@@ -10,7 +10,6 @@ use std::collections::HashSet;
 
 #[cfg(test)]
 mod acervo;
-#[cfg(test)]
 mod alteracao;
 mod consulta;
 mod criacao;

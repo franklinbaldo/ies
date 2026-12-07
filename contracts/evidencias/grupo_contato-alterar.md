@@ -5,15 +5,15 @@ operation: grupo_contato.alterar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 6
 unresolved_steps: 0
 ---
 
 # grupo_contato.alterar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+As demonstrações do Todos orientam a prévia e a confirmação do IES na bancada.
+Os estados por instalação registram as demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
@@ -87,3 +87,8 @@ O POST (20) retorna 302 para a lista. O ID consta na âncora `#ID-`
 e o catálogo relido pelo menu (21) mantém todos os IDs e nomes.
 A consulta do mesmo grupo (22) publica a nova descrição e substitui
 o membro anterior pelo contato retornado no XML.
+
+O teste da CLI e do anti-IES verifica o grupo `007` em SQLite, mantém o grupo
+`7` e a outra unidade, e exige a releitura do mesmo ID. A prévia consulta os
+dados atuais e o contato proposto. A confirmação executa uma alteração
+sintética. O teste em treinamento fica registrado como `NOT_RUN`.
