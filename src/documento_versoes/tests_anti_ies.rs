@@ -150,9 +150,12 @@ fn historico_confere_faixa_publicada_sem_exigir_versoes_consecutivas() {
             .len(),
         0
     );
-    let faixa_vazia = vazia.replace("0 registros):", "0 registros - 0 a 0):");
-    assert_eq!(
-        interpretar_historico(&HtmlServido::de_teste(&faixa_vazia), "42", None),
-        Err(ErroVersao::ListaIncompleta)
-    );
+    for faixa in ["0 a 0", "1 a 0"] {
+        let html = vazia.replace("0 registros):", &format!("0 registros - {faixa}):"));
+        assert_eq!(
+            interpretar_historico(&HtmlServido::de_teste(&html), "42", None),
+            Err(ErroVersao::ListaIncompleta),
+            "{faixa}"
+        );
+    }
 }
