@@ -196,3 +196,93 @@ fn posts_originais_isolam_os_campos_no_mesmo_sqlite() {
         }
     }
 }
+
+#[test]
+fn periodo_de_geracao_sem_texto_isola_paginacao_e_zero_sinteticos() {
+    let origem = InstalacaoGravada::GoiasRestrito;
+    let gravada = origem.gravacao();
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar(gravada.origem).unwrap();
+    preparar_estado(
+        &mut banco,
+        &instalacao,
+        EstadoDeBusca::DocumentalGravada(origem),
+    );
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    let escopo = Escopo {
+        instalacao: &instalacao,
+        cenario: CENARIO,
+        unidade: &unidade,
+    };
+    let ids = [goias_cge::ORGAO_ID];
+    let (de, ate) = gravada.periodo_geracao.unwrap();
+    let original = pesquisa_avancada_documental::Criterios {
+        orgaos: &ids,
+        q: gravada.texto,
+        de,
+        ate,
+        restringe: true,
+        descricao: "",
+        observacao: "",
+    };
+    let sem_texto = pesquisa_avancada_documental::Criterios { q: "", ..original };
+    let post = |indice: usize| gravada.post[indice].replace("q=oficio", "q=");
+    let buscar = |banco: &Connection, corpo: &str| {
+        anti_ies::pesquisa_documento::responder_pesquisa(
+            "POST",
+            "/sei/controlador.php?acao=protocolo_pesquisar",
+            corpo,
+            banco,
+            &instalacao,
+            CENARIO,
+        )
+    };
+    assert_eq!(
+        buscar(&banco, &post(0)).estado,
+        anti_ies::Estado::DadosInsuficientes
+    );
+    // Dados sintéticos distintos da observação original: mesma identidade
+    // de documentos, uma coorte nova de apenas onze resultados.
+    for inicio in [0, 10] {
+        let mut pagina =
+            pesquisa_avancada_documental::consultar_pagina(&banco, escopo, original, inicio)
+                .unwrap()
+                .unwrap();
+        pagina.total_declarado = 11;
+        if inicio == 10 {
+            pagina.fim = 11;
+            pagina.linhas.truncate(1);
+        }
+        pesquisa_avancada_documental::guardar_pagina(&mut banco, escopo, sem_texto, &pagina)
+            .unwrap();
+    }
+    for (indice, linhas) in [(0, 10), (1, 1)] {
+        let resposta = buscar(&banco, &post(indice));
+        assert_eq!(resposta.estado, anti_ies::Estado::Ok);
+        assert_eq!(
+            resposta.corpo.matches("class='pesquisaTituloRegistro'").count(),
+            linhas
+        );
+    }
+    let ampla = pesquisa_avancada_documental::Criterios {
+        restringe: false,
+        ..sem_texto
+    };
+    pesquisa_avancada_documental::guardar_zero(&banco, escopo, ampla).unwrap();
+    let sem_caixa = post(0).replace("&chkSinRestringirOrgao=S", "");
+    let resposta = buscar(&banco, &sem_caixa);
+    assert_eq!(resposta.estado, anti_ies::Estado::Ok);
+    assert!(resposta.corpo.contains("class='pesquisaSemResultado'"));
+    assert_eq!(
+        buscar(&banco, &post(0).replace("07%2F12%2F2026", "06%2F12%2F2026")).estado,
+        anti_ies::Estado::DadosInsuficientes
+    );
+    assert_eq!(
+        buscar(&banco, gravada.post[1])
+            .corpo
+            .matches("class='pesquisaTituloRegistro'")
+            .count(),
+        10
+    );
+}
