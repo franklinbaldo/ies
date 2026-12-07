@@ -2,13 +2,13 @@
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Resumo {
-    pub processos_gerados: u64,
-    pub processos_com_tramitacao: u64,
-    pub andamentos_fechados: u64,
-    pub andamentos_abertos: u64,
+    pub processos_gerados: i64,
+    pub processos_com_tramitacao: i64,
+    pub andamentos_fechados: i64,
+    pub andamentos_abertos: i64,
     pub tempo_medio_de_tramitacao: String,
-    pub documentos_gerados: Option<u64>,
-    pub documentos_externos: Option<u64>,
+    pub documentos_gerados: Option<i64>,
+    pub documentos_externos: Option<i64>,
 }
 
 use crate::instalacao::Instalacao;

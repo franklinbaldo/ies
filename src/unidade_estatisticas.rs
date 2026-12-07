@@ -66,15 +66,15 @@ pub(crate) fn ler(html: &HtmlServido, (de, ate): (DataCivil, DataCivil)) -> anyh
             "Período publicado diferente do solicitado"
         );
     }
-    let quantidade = |nome| -> anyhow::Result<Option<u64>> {
+    let quantidade = |nome| -> anyhow::Result<Option<i64>> {
         total(&dom, nome, "TOTAL:")?
             .map(|n| {
                 let l = ler_legenda(&format!("{n} registros:"))?;
-                Ok(u64::try_from(l.total)?)
+                Ok(i64::try_from(l.total)?)
             })
             .transpose()
     };
-    let obrigatorio = |nome| -> anyhow::Result<u64> {
+    let obrigatorio = |nome| -> anyhow::Result<i64> {
         quantidade(nome)?.with_context(|| format!("Tabela obrigatória ausente ({nome})"))
     };
     Ok(Resumo {
