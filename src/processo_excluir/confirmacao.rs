@@ -42,6 +42,15 @@ struct ExclusaoNaoConfirmada {
     prova: ErroProva,
 }
 
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "ExclusaoIncerta: a pesquisa não encontrou o processo, mas o envio não foi confirmado; confira antes de repetir"
+)]
+struct ExclusaoIncerta {
+    #[source]
+    envio: FalhaDoEnvio,
+}
+
 pub(super) fn confirmar<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     indice: &IndiceLocal,
@@ -59,9 +68,12 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
         FalhaDoEnvio::RedirecionamentoNaFuncao,
     );
     // Depois da tentativa, os links e o ID locais podem estar vencidos.
-    indice.esquecer_processo(instalacao, alvo.nup);
+    indice.esquecer_processo_excluido(instalacao, alvo.nup, alvo.id);
     verificar(sessao, &alvo, rede).map_err(|prova| ExclusaoNaoConfirmada { prova })?;
-    Ok(falha.is_none())
+    if let Some(envio) = falha {
+        return Err(ExclusaoIncerta { envio }.into());
+    }
+    Ok(true)
 }
 
 fn verificar<V: EnvioDoProcesso>(
