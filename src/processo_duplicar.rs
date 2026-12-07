@@ -116,6 +116,7 @@ fn conferir_formulario(
     instalacao: &Instalacao,
     html: &HtmlServido,
     id: &str,
+    escolhido: &Documento,
 ) -> anyhow::Result<()> {
     let dom = arvore(html);
     let forms: Vec<_> = dom
@@ -129,6 +130,17 @@ fn conferir_formulario(
         .atributo("action")
         .context("ActionDeDuplicacaoAusente")?;
     conferir_endereco_relativo(instalacao, action, AcaoDoSei::ProcedimentoDuplicar, id)?;
+    let caixas: Vec<_> = form
+        .descendentes()
+        .filter(|e| e.atributo("name") == Some(escolhido.campo.as_str()))
+        .collect();
+    ensure!(
+        matches!(caixas.as_slice(), [caixa] if caixa.nome() == "input"
+            && caixa.atributo("type") == Some("checkbox")
+            && caixa.atributo("value") == Some(escolhido.id.as_str())
+            && !caixa.presente("disabled")),
+        "CaixaEscolhidaNaoPertenceAoFormulario"
+    );
     Ok(())
 }
 
@@ -157,9 +169,9 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
             let link = ler_duplicacao_da_barra(&instalacao, &acoes.html_da_arvore, &id)?
                 .context("DuplicacaoNaoOferecida")?;
             let (html, _) = obter_tela(&mut rede, &acoes.cookie, link.as_str())?;
-            conferir_formulario(&instalacao, &html, &id)?;
             let oferta = ler_oferta(&html)?;
             let escolhido = selecionar(&oferta, documento)?;
+            conferir_formulario(&instalacao, &html, &id, escolhido)?;
             if cli.json {
                 let mut valor = serde_json::json!({
                     "nup": numero.as_str(),
@@ -188,7 +200,8 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ler_oferta, selecionar};
+    use super::{conferir_formulario, ler_oferta, selecionar};
+    use crate::instalacao::Instalacao;
     use crate::tela_html::HtmlServido;
 
     const TELA: &str = r#"<table id="tblDocumentos">
@@ -213,6 +226,33 @@ mod tests {
         let escolhido = selecionar(&oferta, "0013").unwrap();
         assert_eq!(escolhido.campo, "chkInfraItem0");
         assert_eq!(escolhido.id, "013");
+    }
+
+    #[test]
+    fn caixa_escolhida_precisa_ser_unica_no_formulario() {
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let action = format!(
+            "controlador.php?acao=procedimento_duplicar&id_procedimento=1&infra_hash={}",
+            "a".repeat(64)
+        );
+        let tela = format!("<form action='{action}'>{TELA}</form>");
+        let html = HtmlServido::de_teste(&tela);
+        let oferta = ler_oferta(&html).unwrap();
+        let escolhido = selecionar(&oferta, "0013").unwrap();
+        conferir_formulario(&instalacao, &html, "1", escolhido).unwrap();
+        let duplicada = tela.replace(
+            "</form>",
+            "<input name='chkInfraItem0' value='13'></form>",
+        );
+        assert!(
+            conferir_formulario(
+                &instalacao,
+                &HtmlServido::de_teste(&duplicada),
+                "1",
+                escolhido
+            )
+            .is_err()
+        );
     }
 
     #[test]
