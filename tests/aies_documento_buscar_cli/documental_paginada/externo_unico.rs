@@ -139,23 +139,44 @@ fn nome_externo_reproduz_o_302_gravado_com_chave_exata() {
         "&txtProtocoloPesquisa=",
         &format!("&txtProtocoloPesquisa={TERMO_EXATO}"),
     );
-    for diferente in [
-        prova::POST.replace(
-            "txtNomeArvoreDocumentoPesquisa=teste",
-            "txtNomeArvoreDocumentoPesquisa=outro",
+    let sem_nome = prova::POST.replace(
+        "txtNomeArvoreDocumentoPesquisa=teste",
+        "txtNomeArvoreDocumentoPesquisa=",
+    );
+    for (caso, diferente) in [
+        (
+            "outro nome",
+            prova::POST.replace(
+                "txtNomeArvoreDocumentoPesquisa=teste",
+                "txtNomeArvoreDocumentoPesquisa=outro",
+            ),
         ),
-        prova::POST.replace("chkSinDocumentosRecebidos=S", "chkSinDocumentosGerados=S"),
-        prova::POST.replace(
-            "txtNomeArvoreDocumentoPesquisa=teste",
-            "txtNomeArvoreDocumentoPesquisa=",
+        (
+            "gerados",
+            prova::POST.replace("chkSinDocumentosRecebidos=S", "chkSinDocumentosGerados=S"),
         ),
-        prova::POST.replace("hdnInicio=0", "hdnInicio=10"),
-        prova::POST.replace("&txtAssinante=", "&txtAssinante=outro"),
-        com_protocolo.clone(),
+        ("texto livre", sem_nome.replace("&q=&", "&q=teste&")),
+        (
+            "número próprio",
+            sem_nome.replace(
+                "&txtNumeroDocumentoPesquisa=&",
+                "&txtNumeroDocumentoPesquisa=teste&",
+            ),
+        ),
+        (
+            "segunda página",
+            prova::POST.replace("hdnInicio=0", "hdnInicio=10"),
+        ),
+        (
+            "assinante sem seleção",
+            prova::POST.replace("&txtAssinante=", "&txtAssinante=outro"),
+        ),
+        ("protocolo concomitante", com_protocolo.clone()),
     ] {
+        assert_ne!(diferente, prova::POST, "{caso}");
         let resposta = buscar(&banco, &instalacao, &diferente);
-        assert_eq!(resposta.estado, Estado::DadosInsuficientes);
-        assert!(resposta.localizacao.is_none());
+        assert_eq!(resposta.estado, Estado::DadosInsuficientes, "{caso}");
+        assert!(resposta.localizacao.is_none(), "{caso}");
     }
     let protocolo_apenas = com_protocolo
         .replace(
