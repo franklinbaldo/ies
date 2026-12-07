@@ -59,7 +59,7 @@ struct Entrada<'a> {
 
 /// As credenciais do arquivo privado (a senha, sem `senha=`, do cofre da
 /// instalação da sessão), só com `--confirmar`.
-fn credenciais(origem: &str) -> Result<Credenciais, ErroLogin> {
+pub(crate) fn credenciais(origem: &str) -> Result<Credenciais, ErroLogin> {
     let caminho = std::env::var_os("IES_CREDENCIAIS_FILE")
         .filter(|valor| !valor.is_empty())
         .map(PathBuf::from)
