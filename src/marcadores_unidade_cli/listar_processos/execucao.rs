@@ -2,7 +2,7 @@
 use super::*;
 use crate::formulario_web::{SubmissaoDerivada, localizar_formulario};
 use crate::instalacao::Instalacao;
-use crate::pagina_do_controle::{campos_do_usuario, obter_pagina_via};
+use crate::pagina_do_controle::{campos_do_usuario, obter_pagina_via_com_retorno};
 
 pub(super) fn derivar_filtro(
     instalacao: &Instalacao,
@@ -94,6 +94,7 @@ pub(crate) fn executar(
     let fallback = derivar_filtro(&controle.instalacao, &tela, &atual, &f, &f.anterior)?;
     let mut url_filtrada = aplicar.url().to_owned();
     let mut retorno = None;
+    let mut anterior_paginacao = None;
     let leitura = (|| -> anyhow::Result<Leitura> {
         let html = html_da_resposta(enviar_submissao_via(
             aplicar,
@@ -109,7 +110,7 @@ pub(crate) fn executar(
         };
         let mut url_paginada = None;
         let seguinte = match pagina {
-            Some((categoria, numero)) => obter_pagina_via(
+            Some((categoria, numero)) => obter_pagina_via_com_retorno(
                 &controle.instalacao,
                 &TelaServida {
                     url: &url_filtrada,
@@ -129,8 +130,13 @@ pub(crate) fn executar(
         };
         let html = match seguinte {
             Ok(Some(paginada)) => {
+                anterior_paginacao = Some((html, url_filtrada.clone()));
                 url_filtrada = url_paginada.context("URL da paginação ausente")?;
-                paginada
+                if let Err(erro) = paginada.conferencia {
+                    retorno = Some(paginada.html);
+                    return Err(erro.into());
+                }
+                paginada.html
             }
             Ok(None) => {
                 retorno = Some(html);
@@ -147,9 +153,16 @@ pub(crate) fn executar(
     })();
     let voltar = retorno
         .as_ref()
-        .and_then(|html| {
+        .map(|html| (html, url_filtrada.as_str()))
+        .into_iter()
+        .chain(
+            anterior_paginacao
+                .as_ref()
+                .map(|(html, url)| (html, url.as_str())),
+        )
+        .find_map(|(html, url)| {
             let servida = TelaServida {
-                url: &url_filtrada,
+                url,
                 html,
                 codificacao: tela.codificacao,
             };
