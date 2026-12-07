@@ -222,6 +222,9 @@ pub(crate) fn responder(
                 metodo, alvo, corpo, banco, instalacao, cenario,
             )
         }
+        Some(crate::blocos::excluir::ACAO) if eh_controlador_sei(alvo) => {
+            crate::blocos::excluir::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some(crate::blocos::cancelar_disponibilizacao::ACAO) if eh_controlador_sei(alvo) => {
             crate::blocos::cancelar_disponibilizacao::responder(
                 metodo, alvo, corpo, banco, instalacao, cenario,

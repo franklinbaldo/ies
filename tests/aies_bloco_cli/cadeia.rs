@@ -456,3 +456,5 @@ fn concluir_unico_bloco_visivel_rele_lista_vazia_e_confirma_por_filtro() {
 mod cancelar_disponibilizacao_cadeia;
 #[path = "reabrir_cadeia.rs"]
 mod reabrir_cadeia;
+#[path = "excluir_cadeia.rs"]
+mod excluir_cadeia;

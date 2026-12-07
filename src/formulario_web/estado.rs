@@ -62,6 +62,8 @@ pub(crate) enum EstadoDoProcesso {
     BlocoDevolvido,
     /// Transição de Gerado para Concluído na bancada sintética.
     BlocoConcluido,
+    /// Exclusão de bloco de assinatura vazio na bancada sintética.
+    BlocoExcluido,
     /// Cadastro de grupo de envio na unidade, conferido pela releitura.
     GrupoEnvioCriadoNaUnidade,
     /// Alteração de grupo de envio, ainda sem confirmação nesta fatia WIP.

@@ -69,6 +69,14 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Exclui bloco de assinatura vazio na bancada sintética; sem --confirmar, só prévia
+    Excluir {
+        /// Identidade lexical do bloco vazio
+        bloco: String,
+        /// Confirma exclusivamente na bancada sintética
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista blocos da unidade na página atualmente observada
     Listar {
         /// Tipo de bloco oferecido pelo menu Web
