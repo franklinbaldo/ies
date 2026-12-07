@@ -363,6 +363,8 @@ fn executar_em_bancada_com_jornada<T: Send + 'static>(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE")
+            .env_remove("IES_SEM_INDICE")
+            .env("IES_INDICE_FILE", pasta.0.join("ies.sqlite3"))
             .output()
             .unwrap()
     };
