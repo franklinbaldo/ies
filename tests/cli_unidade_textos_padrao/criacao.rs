@@ -12,11 +12,11 @@ const CADASTRAR: &str = "texto_padrao_interno_cadastrar";
 const HTML: &str = "<p>Revisão & ensaio</p>\n<p>@unidade@</p> ";
 
 fn preparar() -> (Connection, Instalacao) {
-    let banco = Connection::open_in_memory().unwrap();
+    let mut banco = Connection::open_in_memory().unwrap();
     let origem = Instalacao::interpretar(ORIGEM).unwrap();
     banco_cassettes::iniciar(&banco).unwrap();
     banco_cassettes::guardar(
-        &banco,
+        &mut banco,
         CENARIO,
         &ControleResumido {
             instalacao: origem.clone(),
