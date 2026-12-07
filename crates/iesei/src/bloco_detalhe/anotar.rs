@@ -4,6 +4,13 @@ use crate::blocos::Tipo;
 use crate::instalacao::Instalacao;
 use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
+fn conferir_documento(documento: &str) -> rusqlite::Result<()> {
+    if documento.is_empty() || !documento.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(())
+}
+
 /// Altera somente a anotação do documento identificado lexicalmente.
 /// Retorna false quando o texto já coincide, sem realizar UPDATE.
 /// A bancada limita a primeira fatia a blocos Gerados com detalhe integral.
@@ -18,10 +25,28 @@ pub fn anotar_documento(
     documento: &str,
     texto: &str,
 ) -> rusqlite::Result<bool> {
-    if documento.is_empty() || !documento.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(rusqlite::Error::InvalidQuery);
-    }
+    conferir_documento(documento)?;
     let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
+    let alterado =
+        anotar_documento_na_transacao(&tx, instalacao, cenario, numero, documento, texto)?;
+    tx.commit()?;
+    Ok(alterado)
+}
+
+/// Aplica o mutador na transação de quem conferiu a autoridade sobre o bloco.
+/// A confirmação da transação cabe ao chamador.
+///
+/// # Errors
+/// Recusa alvo ausente ou ambíguo, estado diferente, detalhe parcial ou falha SQLite.
+pub fn anotar_documento_na_transacao(
+    tx: &Transaction<'_>,
+    instalacao: &Instalacao,
+    cenario: &str,
+    numero: &str,
+    documento: &str,
+    texto: &str,
+) -> rusqlite::Result<bool> {
+    conferir_documento(documento)?;
     let origem = instalacao.url_base();
     let (linhas, gerados): (i64, i64) = tx.query_row(
         "SELECT count(*), count(CASE WHEN estado='Gerado' THEN 1 END)
@@ -33,7 +58,7 @@ pub fn anotar_documento(
     if (linhas, gerados) != (1, 1) {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    let detalhe = ler(&tx, instalacao, cenario, Tipo::Assinatura, numero)?
+    let detalhe = ler(tx, instalacao, cenario, Tipo::Assinatura, numero)?
         .ok_or(rusqlite::Error::InvalidQuery)?;
     if detalhe.total != detalhe.itens.len() {
         return Err(rusqlite::Error::InvalidQuery);
@@ -58,7 +83,6 @@ pub fn anotar_documento(
     if alterados != 1 {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    tx.commit()?;
     Ok(true)
 }
 

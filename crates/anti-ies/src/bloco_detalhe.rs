@@ -6,8 +6,9 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
-fn html(d: &Detalhe) -> String {
+fn html(d: &Detalhe, ofertas: &[Option<String>]) -> String {
     let mut saida = String::from("<html><body><table id='tblProtocolosBlocos'>");
+    let tem_oferta = ofertas.iter().any(Option::is_some);
     if let Some((inicio, fim)) = d.faixa {
         write!(
             saida,
@@ -25,18 +26,30 @@ fn html(d: &Detalhe) -> String {
     }
     if d.tipo == Tipo::Assinatura {
         saida.push_str(
-            "<tr><th></th><th>Documento</th><th>Processo</th><th>Anotações</th><th>Tipo</th></tr>",
+            "<tr><th></th><th>Documento</th><th>Processo</th><th>Anotações</th><th>Tipo</th>",
         );
-        for i in &d.itens {
+        if tem_oferta {
+            saida.push_str("<th>Ações</th>");
+        }
+        saida.push_str("</tr>");
+        for (posicao, i) in d.itens.iter().enumerate() {
             write!(
                 saida,
-                "<tr><td><input type='checkbox'></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                "<tr><td><input type='checkbox'></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td>",
                 escapar(i.documento.as_deref().unwrap_or("")),
                 escapar(&i.processo),
                 escapar(&i.anotacoes),
                 escapar(i.tipo.as_deref().unwrap_or(""))
             )
             .expect("escrever em String");
+            if tem_oferta {
+                let oferta = ofertas
+                    .get(posicao)
+                    .and_then(Option::as_deref)
+                    .unwrap_or_default();
+                write!(saida, "<td>{oferta}</td>").expect("escrever em String");
+            }
+            saida.push_str("</tr>");
         }
     } else {
         saida.push_str("<tr><th></th><th>Processo</th><th>Anotações</th></tr>");
@@ -50,7 +63,13 @@ fn html(d: &Detalhe) -> String {
             .expect("escrever em String");
         }
     }
-    saida.push_str("</table></body></html>");
+    saida.push_str("</table>");
+    if tem_oferta {
+        saida.push_str(
+            "<script>function acaoAlterar(link) { infraAbrirJanelaModal(link,700,400); }</script>",
+        );
+    }
+    saida.push_str("</body></html>");
     saida
 }
 
@@ -90,7 +109,10 @@ pub(crate) fn responder(
         return Resposta::nova(Estado::DadosInsuficientes);
     };
     match bloco_detalhe::ler(banco, instalacao, cenario, tipo, numero) {
-        Ok(Some(detalhe)) => Resposta::html(html(&detalhe)),
+        Ok(Some(detalhe)) => {
+            let ofertas = crate::bloco_anotar::ofertas(banco, instalacao, cenario, &detalhe);
+            Resposta::html(html(&detalhe, &ofertas))
+        }
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
