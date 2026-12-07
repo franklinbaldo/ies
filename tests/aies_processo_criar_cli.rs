@@ -258,6 +258,45 @@ fn executar_em_bancada_na_origem<T: Send + 'static>(
     interferir: impl Fn(&Connection, &Instalacao) + Send + 'static,
     origem_bancada: OrigemNaBancada,
 ) -> (Output, Option<Output>, Trilhas, T, T) {
+    executar_em_bancada_com_jornada(
+        args,
+        perder_resposta,
+        preparar,
+        observar,
+        interferir,
+        origem_bancada,
+        |executar_cli, saida| {
+            if reler && saida.status.success() {
+                let resultado: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+                // A alteração relê o NUP pedido, não um identificador devolvido pelo POST.
+                let nup = match args {
+                    ["--json", "processo", "alterar", nup, ..] => *nup,
+                    _ => resultado["nup"].as_str().unwrap(),
+                };
+                Some(executar_cli(&[
+                    "--json",
+                    "processo",
+                    nup,
+                    "--sem-documentos",
+                    "--sem-andamentos",
+                    "--sem-marcadores",
+                ]))
+            } else {
+                None
+            }
+        },
+    )
+}
+
+fn executar_em_bancada_com_jornada<T: Send + 'static>(
+    args: &[&str],
+    perder_resposta: bool,
+    preparar: fn() -> (Connection, Instalacao),
+    observar: fn(&Connection, &Instalacao) -> T,
+    interferir: impl Fn(&Connection, &Instalacao) + Send + 'static,
+    origem_bancada: OrigemNaBancada,
+    jornada: impl FnOnce(&dyn Fn(&[&str]) -> Output, &Output) -> Option<Output>,
+) -> (Output, Option<Output>, Trilhas, T, T) {
     let pasta = Pasta::nova();
     let instalacao = Instalacao::interpretar(origem_bancada.url).unwrap();
     let (cert, identidade) = identidade(&pasta.0, instalacao.host());
@@ -330,24 +369,7 @@ fn executar_em_bancada_na_origem<T: Send + 'static>(
     let saida = executar_cli(args);
     // O proxy registra cada pedido antes de devolver a resposta à CLI.
     let fim_primeira_cli = trilha.lock().unwrap().len();
-    let leitura = if reler && saida.status.success() {
-        let resultado: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
-        // A alteração relê o NUP pedido, não um identificador devolvido pelo POST.
-        let nup = match args {
-            ["--json", "processo", "alterar", nup, ..] => *nup,
-            _ => resultado["nup"].as_str().unwrap(),
-        };
-        Some(executar_cli(&[
-            "--json",
-            "processo",
-            nup,
-            "--sem-documentos",
-            "--sem-andamentos",
-            "--sem-marcadores",
-        ]))
-    } else {
-        None
-    };
+    let leitura = jornada(&executar_cli, &saida);
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     let (antes, depois) = simulador.join().unwrap();
@@ -449,75 +471,6 @@ fn previa_por_cli_real_sem_mutacao_sqlite() {
 }
 
 #[test]
-fn criacao_unica_e_releitura_independente_via_cli_real() {
-    let (saida, leitura, pedidos, contagens, tipos) = executar_com_releitura(
-        &[
-            "--json",
-            "processo",
-            "criar",
-            "--tipo",
-            TIPO,
-            "--especificacao",
-            "Cadastro causal de ensaio",
-            "--confirmar",
-        ],
-        true,
-        false,
-        false,
-    );
-    assert_eq!(
-        saida.status.code(),
-        Some(0),
-        "stdout={} stderr={} pedidos={pedidos:?}",
-        String::from_utf8_lossy(&saida.stdout),
-        String::from_utf8_lossy(&saida.stderr)
-    );
-    let resultado: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
-    assert_eq!(resultado["confirmado"], true);
-    assert_eq!(resultado["tipo"], TIPO);
-    assert_eq!(resultado["nivel"], "publico");
-    assert_eq!(resultado["especificacao"], "Cadastro causal de ensaio");
-    assert!(resultado["nup"].as_str().is_some_and(|nup| !nup.is_empty()));
-    assert!(pedidos.iter().any(|p| p == "POST procedimento_gerar 302"));
-    assert!(pedidos.iter().any(|p| p == "GET procedimento_alterar 200"));
-    assert_eq!(
-        pedidos
-            .iter()
-            .filter(|p| p.starts_with("POST procedimento_gerar "))
-            .count(),
-        1,
-        "a consulta independente nunca repete a escrita",
-    );
-    let leitura = leitura.expect("a criação foi confirmada");
-    assert_eq!(
-        leitura.status.code(),
-        Some(0),
-        "consulta do NUP stdout={} stderr={} pedidos={pedidos:?}",
-        String::from_utf8_lossy(&leitura.stdout),
-        String::from_utf8_lossy(&leitura.stderr),
-    );
-    let confirmado: serde_json::Value = serde_json::from_slice(&leitura.stdout).unwrap();
-    assert_eq!(confirmado["numero"], resultado["nup"]);
-    assert_eq!(confirmado["propriedades"]["tipo"], TIPO);
-    assert_eq!(
-        confirmado["propriedades"]["especificacao"],
-        "Cadastro causal de ensaio"
-    );
-    assert_eq!(confirmado["propriedades"]["nivel_de_acesso"], "publico");
-    assert_eq!(
-        confirmado["propriedades"]["assuntos"][0]["codigo"],
-        "000.01"
-    );
-    assert_eq!(
-        confirmado["propriedades"]["assuntos"][0]["descricao"],
-        "Assunto de Ensaio"
-    );
-    assert_eq!(confirmado["propriedades"]["data_de_geracao"], "01/01/2026");
-    assert_eq!(contagens, (0, 1), "um único processo antes/depois");
-    assert_eq!(tipos, 1, "cadastro de tipos permanece");
-}
-
-#[test]
 fn confirmacao_recusa_tipo_ausente_sem_criar() {
     let (saida, pedidos, contagens, tipos) = executar(&[
         "--json",
@@ -581,3 +534,6 @@ mod exclusao;
 
 #[path = "aies_processo_criar_cli/previa_alteracao.rs"]
 mod previa_alteracao;
+
+#[path = "aies_processo_criar_cli/jornada.rs"]
+mod jornada;
