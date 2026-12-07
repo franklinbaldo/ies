@@ -84,6 +84,7 @@ mod paginas;
 mod pesquisa_web;
 mod pesquisas_salvas;
 mod processo;
+mod processo_acessos_externos;
 mod processo_acompanhar;
 mod processo_acompanhar_cli;
 mod processo_andamento_registrar;
@@ -327,6 +328,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
     processo_criar_cli::tentar_criar(cli)
         .or_else(|| propriedades_processo::tentar_alterar(cli))
         .or_else(|| processo_comentarios_cli::tentar_ler(cli))
+        .or_else(|| processo_acessos_externos::tentar_ler(cli))
         .or_else(|| processo_pontos_de_controle::tentar_ler(cli))
         .or_else(|| processo_comentar_cli::tentar_comentar(cli))
         .or_else(|| processo_anotar_cli::tentar_anotar(cli))

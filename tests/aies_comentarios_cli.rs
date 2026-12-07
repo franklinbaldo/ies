@@ -23,6 +23,8 @@ use std::time::Duration;
 mod fixture_tls;
 use fixture_tls::{Pasta, identidade};
 
+#[path = "aies_comentarios_cli/acessos_externos.rs"]
+mod acessos_externos;
 #[path = "aies_comentarios_cli/pontos_de_controle.rs"]
 mod pontos_de_controle;
 
