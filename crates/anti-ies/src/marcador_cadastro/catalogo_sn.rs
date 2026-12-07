@@ -1,6 +1,7 @@
 //! Vista S/N do catálogo; o POST só altera o filtro da sessão sintética.
 use super::{Escopo, Item, barra};
 use crate::{Estado, Resposta, escapar, parametro_unico, protocolo_sintetico::INFRA_HASH};
+use crate::processo_envio::{campo_unico, pares};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::fmt::Write as _;
 
@@ -26,7 +27,7 @@ fn consultar(banco: &Connection, e: Escopo<'_>) -> rusqlite::Result<Option<Strin
         .optional()
 }
 
-fn selecionar(itens: &[Item], filtro: &str) -> Vec<&Item> {
+fn selecionar<'a>(itens: &'a [Item], filtro: &str) -> Vec<&'a Item> {
     itens.iter().filter(|m| m.ativo == (filtro == "S")).collect()
 }
 
@@ -138,7 +139,6 @@ pub(super) fn atender(
     if parametro_unico(alvo, "infra_hash") != Some(INFRA_HASH) {
         return Err(invalida);
     }
-    use crate::processo_envio::{campo_unico, pares};
     let campos = pares(corpo).ok_or(invalida)?;
     let destino = if atual == "S" { "N" } else { "S" };
     let quantidade = selecionar(itens, &atual).len().to_string();
@@ -213,10 +213,7 @@ mod tests {
         let get = chamar("GET", "").unwrap().unwrap().corpo;
         assert!(get.contains("value='N'") && !get.contains("Nenhum registro encontrado."));
         assert_eq!(consultar(&b, e).unwrap().as_deref(), Some("N"));
-        assert_eq!(
-            consultar(&b, Escopo { unidade: "B", ..e }).unwrap(),
-            None
-        );
+        assert_eq!(consultar(&b, Escopo { unidade: "B", ..e }).unwrap(), None);
         chamar("POST", &corpo("S", "0")).unwrap().unwrap();
         assert_eq!(chamar("GET", "").unwrap().unwrap().corpo, inicial);
     }
