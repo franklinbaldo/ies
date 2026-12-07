@@ -4,6 +4,7 @@ use super::*;
 use iesei::documento_versoes;
 use std::fs;
 
+const CORPO_ANTIGO: &str = "<p style='text-align:justify'>&nbsp;</p>";
 const CORPO_A: &str = "<p>Conteúdo A</p>";
 const CORPO_B: &str = "<p>G594: conteúdo B da jornada</p>";
 
@@ -57,7 +58,7 @@ fn exercitar_jornada(
     let (inicio, resto) = base.split_once("<main id='corpoEditavel'>").unwrap();
     let (corpo_a, fim) = resto.split_once("</main>").unwrap();
     let corpo_b = CORPO_B;
-    assert_ne!(corpo_a, corpo_b);
+    assert_eq!(corpo_a, CORPO_A);
     assert!(!base.contains(corpo_b));
     let editada = format!("{inicio}<main id='corpoEditavel'>{corpo_b}</main>{fim}");
     pasta.privado(&editada_nome, &editada);
@@ -72,6 +73,8 @@ fn exercitar_jornada(
         .filter(|&versao| versao != inicial)
         .map(|versao| {
             let html = ler_revisao(comando, doc, versao, inicial, &fotos);
+            let (_, resto) = html.split_once("<main id='corpoEditavel'>").unwrap();
+            assert_eq!(resto.split_once("</main>").unwrap().0, CORPO_ANTIGO);
             (versao, html)
         })
         .collect();
@@ -258,6 +261,7 @@ fn conferir_persistencia(estado: &EstadoJornada, doc: &str) {
         vec![1, 2, 3],
         "três revisões na fixture sintética, nenhuma duplicação"
     );
+    assert_eq!(persistido.revisoes[0].html_corpo, CORPO_ANTIGO);
     let anterior = &persistido.revisoes[1];
     assert_eq!(anterior.html_corpo, CORPO_A);
     assert_eq!(anterior.usuario, "TESTE");
