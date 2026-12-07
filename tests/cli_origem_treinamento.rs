@@ -6,6 +6,7 @@ use std::fs;
 use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const NUP: &str = "00001.000001/2026-01";
@@ -20,13 +21,15 @@ fn privado(caminho: &Path, conteudo: &str) {
 }
 
 fn executar(args: &[&str]) -> Output {
+    static SEQUENCIA: AtomicU64 = AtomicU64::new(0);
     let pasta = std::env::temp_dir().join(format!(
-        "ies-620-{}-{}",
+        "ies-620-{}-{}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
-            .as_nanos()
+            .as_nanos(),
+        SEQUENCIA.fetch_add(1, Ordering::Relaxed),
     ));
     fs::create_dir(&pasta).unwrap();
 
