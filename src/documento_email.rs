@@ -1,30 +1,14 @@
 //! Envio por e-mail do documento selecionado e releitura do seu processo.
 pub(crate) mod web;
-use crate::formulario_web::{RespostaDoEnvio, TelaServida, enviar_submissao_via};
-use crate::historico_processo::{ler_andamentos, ler_link_do_historico};
+use crate::formulario_web::TelaServida;
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
 use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore};
-use crate::visao_do_controle::{EnvioDoControle as _, EnvioHttps};
+use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Documento, DocumentoAcao, Domain};
-use anyhow::{Context, ensure};
-
-const INCERTO: &str = "EnvioDeEmailIncerto: confira o histórico e não repita a confirmação";
-
-fn endereco_de_email(endereco: &str) -> bool {
-    let Some((antes, depois)) = endereco.split_once('@') else {
-        return false;
-    };
-    !antes.is_empty()
-        && depois.split('.').all(|parte| !parte.is_empty())
-        && depois.contains('.')
-        && endereco
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b".-+_@".contains(&b))
-        && !depois.contains('@')
-}
+use anyhow::Context;
 
 pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Documento(Documento {
@@ -47,17 +31,13 @@ pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
         let processo = processo
             .as_ref()
             .context("Informe --processo NUP para enviar o documento")?;
-        ensure!(
-            endereco_de_email(de) && endereco_de_email(para),
-            "Remetente ou destinatário inválido"
-        );
-        ensure!(
-            !assunto.trim().is_empty()
-                && !assunto.contains(['\r', '\n', '\0'])
-                && !mensagem.trim().is_empty()
-                && !mensagem.contains('\0'),
-            "Informe assunto em uma linha e mensagem não vazia"
-        );
+        let email = web::Email {
+            de,
+            para,
+            assunto,
+            mensagem,
+        };
+        web::validar(&email)?;
         com_sessao(cli, |sessao, indice| {
             if *confirmar {
                 crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
@@ -92,33 +72,18 @@ pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 },
                 alvo,
                 aberto.unidade.as_deref(),
-                &web::Email {
-                    de,
-                    para,
-                    assunto,
-                    mensagem,
-                },
+                &email,
             )?;
             let correspondencia = if *confirmar {
-                let historico = ler_link_do_historico(&instalacao, &aberto.html, alvo.0)?;
-                let (antes, _) = obter_tela(&mut rede, &aberto.cookie, historico.as_str())?;
-                let antes = ler_andamentos(&antes, &aberto.processo.nup)?;
-                ensure!(
-                    antes.total_declarado == u64::try_from(antes.itens.len())?,
-                    "Histórico inicial incompleto"
-                );
-                let resposta = enviar_submissao_via(post, sessao.cookie, |pedido, cookie| {
-                    rede.post(pedido, cookie)
-                });
-                // A leitura é independente mesmo quando o HTTP da escrita se perde.
-                let (depois, _) =
-                    obter_tela(&mut rede, &aberto.cookie, historico.as_str()).context(INCERTO)?;
-                let depois = ler_andamentos(&depois, &aberto.processo.nup).context(INCERTO)?;
-                let RespostaDoEnvio::Html(aceite) = resposta.context(INCERTO)? else {
-                    anyhow::bail!(INCERTO);
-                };
-                ensure!(web::aceita(&aceite), INCERTO);
-                Some(web::novo_registro(antes, depois).context(INCERTO)?)
+                Some(web::confirmar(
+                    &mut rede,
+                    sessao,
+                    &instalacao,
+                    (alvo.0, &aberto.processo.nup),
+                    &aberto.html,
+                    &aberto.cookie,
+                    post,
+                )?)
             } else {
                 None
             };

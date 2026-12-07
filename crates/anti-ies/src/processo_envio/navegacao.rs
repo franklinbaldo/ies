@@ -238,9 +238,9 @@ fn arvore_do_processo(
         .map_err(|_| Estado::DadosInsuficientes)?
         .ok_or(Estado::DadosInsuficientes)?;
     let lista_ciencia = acao_ciencia(id, &ciencia);
-    let historico_observado = iesei::andamentos::ler(banco, instalacao, cenario, id)
-        .map_err(|_| Estado::DadosInsuficientes)?
-        .is_some();
+    let historico = iesei::andamentos::ler(banco, instalacao, cenario, id)
+        .map_err(|_| Estado::DadosInsuficientes)?;
+    let historico_observado = historico.is_some();
     let mut acoes = crate::processo_barra::acoes_do_processo(
         processo,
         unidade_atual,
@@ -294,6 +294,9 @@ fn arvore_do_processo(
             .iter()
             .any(|unidade| unidade == unidade_atual);
     if pode_atualizar {
+        if historico.is_some_and(|h| h.total_declarado == h.linhas.len() as u64) {
+            acoes.push_str(crate::documento_email::botao_processo());
+        }
         write!(
             acoes,
             r#"<a href="controlador.php?acao=procedimento_atualizar_andamento&amp;acao_origem=arvore_visualizar&amp;id_procedimento={id}&amp;arvore=1&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={hash}">Atualizar Andamento</a>"#

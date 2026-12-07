@@ -55,3 +55,5 @@ mod documento_movido_go;
 
 #[path = "cassette/tests.rs"]
 mod tests;
+
+mod processo_email;

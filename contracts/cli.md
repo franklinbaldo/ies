@@ -96,6 +96,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies unidade colunas` (Nível de detalhe, só leitura) e
   `ies unidade colunas --definir todas|LISTA [--confirmar]` (escrita da
   preferência de colunas, com prévia, confirmação e verificação)
+- [`ies processo enviar-email`](cli/processo-enviar-email.md) prepara a correspondência sem anexos e relê o histórico.
 - [`ies documento enviar-email`](cli/documento-enviar-email.md) prepara o envio e confere o histórico após confirmação.
 - [`ies grupo-email alterar`](cli/grupo-email-alterar.md) altera um ID e relê os membros.
 - [`ies grupo-email excluir`](cli/grupo-email-excluir.md) remove um ID e confere a lista relida.
@@ -190,6 +191,7 @@ Veja o [contrato de configuração local](cli/setup.md) para os caminhos exigido
   e [colunas do Nível de detalhe](cli/unidade-colunas.md).
 - [unidade.listar_sobrestados](cli/unidade-sobrestados.md) consulta os sobrestamentos da unidade ativa.
 - [grupo_contato.obter](cli/grupo-contato-obter.md) consulta um grupo e seus contatos pelo ID ou nome.
+- [grupo_contato.excluir](cli/grupo-contato-excluir.md) exclui individualmente pelo ID na bancada.
 - [grupo_email.obter](cli/grupo-email-obter.md) consulta um grupo e seus endereços pelo ID ou nome.
 - [unidade.listar_grupos_contatos](cli/unidade-listar-grupos-contatos.md) consulta os grupos de contatos publicados no menu da unidade.
 - [unidade.definir_colunas](cli/unidade-definir-colunas.md): escrita do Nível de
