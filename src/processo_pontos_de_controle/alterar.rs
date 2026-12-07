@@ -78,9 +78,11 @@ fn retorno_confere(
     url_envio: &str,
     localizacao: Option<&str>,
 ) -> anyhow::Result<()> {
-    let retorno = localizacao
-        .and_then(|local| consulta_do_controlador(local, url_envio))
+    let (localizacao, ancora) = localizacao
+        .and_then(|local| local.split_once('#'))
         .context(INCERTO)?;
+    ensure!(ancora.strip_prefix("ID-") == Some(processo), INCERTO);
+    let retorno = consulta_do_controlador(localizacao, url_envio).context(INCERTO)?;
     conferir_endereco_relativo(
         instalacao,
         &format!("controlador.php?{retorno}"),

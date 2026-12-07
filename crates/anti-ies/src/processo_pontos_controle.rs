@@ -174,7 +174,7 @@ pub(crate) fn responder(
         alterar(banco, instalacao, cenario, id, &unidade, selecionado)
             .map_err(|_| Estado::DadosInsuficientes)?;
         Ok(Resposta::redirecionar(format!(
-            "controlador.php?acao=arvore_visualizar&acao_origem={ACAO}&atualizar_arvore=1&{}",
+            "controlador.php?acao=arvore_visualizar&acao_origem={ACAO}&atualizar_arvore=1&{}#ID-{id}",
             contexto(id)
         )))
     };
