@@ -100,6 +100,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [`ies grupo-email criar`](cli/grupo-email-criar.md) cadastra um grupo e relê seus membros.
 - [`ies unidade listar-grupos-email`](cli/unidade-listar-grupos-email.md)
 - [`ies unidade listar-prazos`](cli/unidade-listar-prazos.md)
+- [`ies unidade desempenho`](cli/unidade-desempenho.md)
   (lê a página publicada de controles de prazo)
 - [`ies unidade listar-acompanhamentos`](cli/unidade-listar-acompanhamentos.md)
 - [`ies grupo-acompanhamento excluir`](cli/grupo-acompanhamento-excluir.md)
