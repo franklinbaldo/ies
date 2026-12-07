@@ -133,7 +133,7 @@ pub(super) fn listar(unidade: Option<&str>, json_mode: bool, inativos: bool) -> 
             let resposta = transporte::get_https(&url, sessao.cookie().valor()?)?;
             let html = transporte::decodificar_resposta(resposta)?;
             conferir_unidade_da_lista(&html, &atual)?;
-            let selecao = marcadores_unidade::ler(&html)?.selecionar(estado);
+            let selecao = marcadores_unidade::ler_para_listagem(&html, estado)?;
             Ok((atual, selecao))
         },
     )
@@ -153,7 +153,7 @@ pub(super) fn listar(unidade: Option<&str>, json_mode: bool, inativos: bool) -> 
         relogin_cli::avisar(false, nota.as_ref());
         indice_local::avisar_no_texto(&indice);
         println!(
-            "Marcadores da unidade {atual}: {} selecionado(s) de {} observado(s); {} declarados no catálogo; {requisicoes} requisição(ões).",
+            "Marcadores da unidade {atual}: {} selecionado(s) de {} observado(s); {} declarados na vista; {requisicoes} requisição(ões).",
             selecao.itens.len(),
             selecao.total_observado,
             selecao.total_declarado
@@ -163,6 +163,9 @@ pub(super) fn listar(unidade: Option<&str>, json_mode: bool, inativos: bool) -> 
             Estado::Inativo => "inativo",
         };
         println!("Estado solicitado: {estado}");
+        if selecao.escopo_total.is_some() {
+            println!("Total da vista filtrada, não do catálogo inteiro.");
+        }
         if let Some(faixa) = &selecao.faixa_observada {
             println!("Faixa observada: {} a {}", faixa.inicio, faixa.fim);
         }
