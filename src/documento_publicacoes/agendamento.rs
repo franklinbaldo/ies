@@ -411,9 +411,10 @@ mod testes {
 
     #[test]
     fn agendamento_sem_veiculo_usa_o_id_inicial_publicado() {
-        let dom = arvore(
+        let html = crate::tela_html::HtmlServido::de_teste(
             "<select><option value='7'>Diário</option><option value='007'>Boletim</option></select>",
         );
+        let dom = arvore(&html);
         let select = dom.elementos("select").next().unwrap();
         let (id, nome) = escolher_veiculo(select, None, "007").unwrap();
         assert_eq!((id, nome.as_str()), ("007", "Boletim"));
