@@ -71,6 +71,11 @@ pub(crate) fn responder(
     if let Some(resposta) = catalogos::rotear(metodo, alvo, corpo, banco, instalacao, cenario) {
         return resposta;
     }
+    if let Some(acao) = ajax.acesso_externo {
+        return crate::processo_acessos_externos::liberacao::consultar(
+            metodo, alvo, corpo, banco, instalacao, cenario, acao,
+        );
+    }
     match parametro_unico(alvo, "acao") {
         Some("usuario_validar_acesso") if eh_controlador_sei(alvo) => {
             validacao_acesso::responder(metodo, alvo, corpo, banco, instalacao, cenario)
@@ -144,7 +149,8 @@ pub(crate) fn responder(
         }
         Some(
             crate::processo_acessos_externos::ACAO
-            | crate::processo_acessos_externos::ACAO_CANCELAR,
+            | crate::processo_acessos_externos::ACAO_CANCELAR
+            | crate::processo_acessos_externos::liberacao::ACAO,
         ) if eh_controlador_sei(alvo) => crate::processo_acessos_externos::responder(
             metodo, alvo, corpo, banco, instalacao, cenario,
         ),

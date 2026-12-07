@@ -43,6 +43,7 @@ acoes_do_sei! {
     /// Uma ação do `controlador.php`, com o valor exato de `acao=`.
     AcaoDoSei {
         AcessoExternoCancelar => "acesso_externo_cancelar",
+        AcessoExternoDisponibilizar => "acesso_externo_disponibilizar",
         AcessoExternoGerenciar => "acesso_externo_gerenciar",
         AcompanhamentoCadastrar => "acompanhamento_cadastrar",
         AcompanhamentoExcluir => "acompanhamento_excluir",
@@ -182,7 +183,9 @@ acoes_do_sei! {
 acoes_do_sei! {
     /// Uma ação do `controlador_ajax.php`, com o valor exato de `acao_ajax=`.
     AcaoAjaxDoSei {
+        AcessoExternoDadosDestinatario => "acesso_externo_dados_destinatario",
         AssuntoAutoCompletarRi1223 => "assunto_auto_completar_RI1223",
+        ContatoAutoCompletarAcessoExterno => "contato_auto_completar_acesso_externo",
         ContatoAutoCompletarContextoRi1225 => "contato_auto_completar_contexto_RI1225",
         ContatoAutoCompletarPesquisa => "contato_auto_completar_pesquisa",
         ContatoAutoCompletarUsuarioPesquisa => "contato_auto_completar_usuario_pesquisa",
