@@ -150,15 +150,8 @@ fn buscar(
     pagina: Option<u32>,
     filtros: FiltrosDaPesquisa<'_>,
 ) -> anyhow::Result<()> {
-    // O formato das datas e os textos já foram conferidos pelo clap.
-    if termo.is_empty()
-        && filtros.texto.is_none()
-        && filtros.numero_documento.is_none()
-        && filtros.nome_na_arvore.is_none()
-        && filtros.tipo.is_none_or(|tipo| tipo.trim().is_empty())
-        && filtros.de.is_none()
-        && filtros.ate.is_none()
-    {
+    filtros.conferir_avancados(true);
+    if termo.is_empty() && !filtros.tem_criterio_efetivo() {
         crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::BuscaDeDocumentoSemCriterio);
     }
     if let (Some(de), Some(ate)) = (filtros.de, filtros.ate)
@@ -257,6 +250,9 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
         pagina,
         tipo,
         assunto,
+        descricao,
+        observacao,
+        avancados,
         de,
         ate,
     }) = &comando.acao
@@ -275,6 +271,9 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
             tipo_documental: *tipo_documental,
             tipo: tipo.as_deref(),
             assunto: assunto.as_deref(),
+            descricao: descricao.as_deref(),
+            observacao: observacao.as_deref(),
+            avancados: Some(avancados.as_ref()),
             de: *de,
             ate: *ate,
             ..Default::default()

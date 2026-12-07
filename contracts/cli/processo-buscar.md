@@ -20,15 +20,16 @@ proprietário, [processo.obter](processo-obter.md)); respostas capturadas
 passam pelos mesmos leitores no replay do acervo `pesquisa_web::acervo`
 (`scripts/replay pesquisa_web::acervo`; não há `ies replay`).
 
-O stub anterior `ies processo buscar [--assunto]` foi substituído: o
-verbo continua `buscar`, com `TERMO` posicional e `--pagina N`. A opção `--assunto` permanece experimental (ver abaixo).
-
 ## Entrada
 
 `TERMO`, quando informado, é texto opaco (NUP inteiro ou parte do número), com as regras de
 `NumeroProcesso`: controles recusados antes de aparar espaços, vazio e
 `sei://` recusados, saída 2 (erro do clap) **antes** de ler a
-configuração. Sem `TERMO`, é obrigatório informar ao menos `--tipo` não branco, `--de`, `--ate`, `--descricao`, `--observacao` ou `--interessado`; `--pagina` e `--assunto` isolados não são critérios efetivos. Uma consulta sem critério é recusada com saída 2 antes da configuração. O campo `txtProtocoloPesquisa` e a chave JSON `termo` ficam vazios. `--pagina N` é inteiro ≥ 1. Opções de leitura de
+configuração. Sem `TERMO`, informe um critério como `--tipo`,
+`--assunto`, `--unidade-geradora`, `--descricao` ou `--de`.
+Uma consulta sem critério sai com código 2 antes da configuração. Sem
+termo, o formulário e a chave JSON `termo` usam texto vazio.
+`--pagina N` é inteiro ≥ 1. Opções de leitura de
 `ies processo NUP` (`--sem-documentos`, `--andamentos-completos`…) junto com
 `buscar` são `opcoes_incompativeis_com_busca` (saída 2). `--unidade` é
 pré-condição conferida na tela do Controle, não rótulo ecoado.
@@ -196,14 +197,41 @@ quando presentes na tela. Datas inválidas e período invertido são entrada
 inválida antes da rede. Os filtros acima, exceto `--interessado`, não acrescentam GET nem POST (3
 requisições na primeira página; 4 na página N).
 
-A opção `--assunto` existe na borda, mas **recusa por enquanto** com
-`CriterioNaoOferecidoPelaTela`: `txtAssunto` e `hdnIdAssunto`
-formam um autocompletar dependente de identificador, e enviar apenas texto
-não filtra. Não há consulta adicional autorizada para resolver esse ID.
-Também se recusa qualquer campo ausente da tela; tipo sem opção exata é
+A CLI resolve `--assunto` pelo autocomplete publicado, com uma
+requisição adicional, e envia o rótulo e o ID retornados.
+Campos ausentes na tela são recusados. Tipo sem opção exata é
 `TipoNaoOferecidoPelaTela`; controles repetidos ou valor diferente
 na página seguinte são recusados. O ensaio live UnB/PEN3 para os novos
-filtros está **NOT_RUN**; não inferir suporte universal.
+filtros está **NOT_RUN** nessas instalações.
+
+### Opções compartilhadas da pesquisa Web
+
+| Controle da Web | Opção da CLI |
+| --- | --- |
+| Órgão gerador | `--orgao-gerador ORGAO`, repetível, com nome exato ou ID da lista |
+| Restringir por órgão | `--restringir-orgao` |
+| Pesquisar em tramitações | `--em-tramitacoes` |
+| Unidade geradora | `--unidade-geradora UNIDADE` |
+| Assunto | `--assunto TEXTO` |
+| Assinante | `--assinante PESSOA` |
+| Contato e papel | `--contato PESSOA` e `--papel-contato interessado\|remetente\|destinatario`, repetível. Por padrão inclui os três papéis. `--interessado` seleciona apenas esse papel. |
+| Usuários geradores | `--gerador USUARIO`, até três vezes |
+| Data de inclusão ou data do processo/documento | `--tipo-data inclusao\|geracao`, com `--de` e `--ate` |
+| Faixa de valor | `--valor-minimo 100,00` e, opcionalmente, `--valor-maximo 200,00`, quando a instalação oferece o campo |
+
+Em processos, `--considerar-documentos` habilita `--texto`,
+`--serie-documento`, `--numero-documento`, `--nome-na-arvore`,
+`--assinante` e os valores mínimo e máximo.
+
+Cada autocomplete solicitado faz um POST de consulta. A primeira
+página e a paginação reutilizam as mesmas identidades selecionadas.
+Os formulários das sete instalações do acervo publicam os controles
+de autocomplete. PEN1 e UnB omitem a faixa de valor nas gravações.
+[Cassette de Goiás](../../cassettes/go/pesquisa-paginas-go--c4018448aa04.md) ·
+[Cassette da UnB com autocomplete](../../cassettes/unb/documento-busca-autocompletar-unb--3dfc2c884999.md)
+
+O anti-IES retorna 503 para combinações que as coortes sintéticas
+existentes ainda não representam.
 
 ### Recusas próprias dos filtros
 

@@ -236,10 +236,9 @@ fn unidade_listar_processos_nao_exporta_sem_sessao_autorizada() {
 }
 
 #[test]
-fn busca_documento_permanece_subcomando_sem_assunto() {
-    // `--assunto` nunca foi implementado; a busca é `buscar TERMO` (Refs #61).
-    let output = ies(&["documento", "buscar", "--assunto", "previdencia", "--json"]);
-    assert_eq!(output.status.code(), Some(2));
+fn busca_documento_aceita_assunto_como_criterio_sem_protocolo() {
+    let output = ies_sem_sessao(&["documento", "buscar", "--assunto", "previdencia", "--json"]);
+    falha_fechada(&output);
 }
 
 #[test]

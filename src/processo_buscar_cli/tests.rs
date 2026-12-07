@@ -105,14 +105,27 @@ fn aceita(args: &[&str]) -> bool {
 }
 
 #[test]
-fn buscar_exige_criterio_e_pagina_positiva() {
+fn buscar_aceita_opcoes_e_exige_pagina_positiva() {
     assert!(aceita(&["buscar", "00001"]));
     assert!(aceita(&["buscar", "00001.000001/2026-00", "--pagina", "2"]));
-    assert!(!aceita(&["buscar"]));
     assert!(!aceita(&["buscar", "1", "--pagina", "0"]));
     assert!(!aceita(&["buscar", "1", "--pagina", "x"]));
-    assert!(!aceita(&["buscar", "--assunto", "x"]));
-    assert!(!aceita(&["buscar", "--pagina", "2"]));
+    assert!(aceita(&["buscar", "--assunto", "x"]));
+    assert!(aceita(&[
+        "buscar",
+        "--contato",
+        "x",
+        "--papel-contato",
+        "remetente"
+    ]));
+    assert!(!aceita(&["buscar", "--papel-contato", "remetente"]));
+    assert!(!aceita(&["buscar", "--texto", "x"]));
+    assert!(aceita(&[
+        "buscar",
+        "--considerar-documentos",
+        "--texto",
+        "x"
+    ]));
     assert!(aceita(&["buscar", "--tipo", "Administrativo"]));
     assert!(aceita(&["buscar", "--descricao", "Ação"]));
     assert!(aceita(&["buscar", "--observacao", "Ação"]));

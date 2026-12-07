@@ -102,7 +102,7 @@ fn busca_sem_protocolo_exige_criterio_efetivo_antes_da_sessao() {
     for args in [
         vec!["processo", "buscar"],
         vec!["processo", "buscar", "--pagina", "2"],
-        vec!["processo", "buscar", "--assunto", "x"],
+        vec!["processo", "buscar", "--tipo-data", "inclusao"],
         vec!["processo", "buscar", "--tipo", " "],
         vec![
             "processo",
@@ -125,6 +125,8 @@ fn busca_por_tipo_ou_periodo_sem_protocolo_chega_a_configuracao() {
         ["processo", "buscar", "--tipo", "Administrativo"],
         ["processo", "buscar", "--de", "01/01/2026"],
         ["processo", "buscar", "--ate", "31/01/2026"],
+        ["processo", "buscar", "--assunto", "023.1"],
+        ["processo", "buscar", "--unidade-geradora", "TESTE"],
     ] {
         let saida = ies(&args, true);
         assert_eq!(saida.status.code(), Some(1), "{args:?}");

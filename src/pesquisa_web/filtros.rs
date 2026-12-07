@@ -1,6 +1,7 @@
 //! Filtros opcionais da pesquisa: somente controles comprovados na tela servida.
 //! Todos é oráculo de nomes, mas cada instalação precisa publicar os controles.
 
+use super::{avancados::OpcoesAvancadas, selecoes::Selecao};
 use crate::unidade_retornos::DataCivil;
 
 /// Identidade obtida na mesma resolução AJAX, não inferida do texto digitado.
@@ -50,12 +51,22 @@ pub(crate) struct FiltrosDaPesquisa<'a> {
     pub(crate) contato_pedido: Option<&'a str>,
     pub(crate) de: Option<DataCivil>,
     pub(crate) ate: Option<DataCivil>,
+    pub(crate) considerar_documentos: bool,
+    pub(crate) serie_documental: Option<&'a str>,
+    pub(crate) avancados: Option<&'a OpcoesAvancadas>,
+    pub(crate) selecoes: &'a [Selecao],
 }
 
 impl FiltrosDaPesquisa<'_> {
-    /// Só critérios já implementados; paginação e assunto sem ID não filtram.
+    /// Paginação e opções que só mudam o modo da busca não são critérios.
     pub(crate) fn tem_criterio_efetivo(&self) -> bool {
         self.tipo.is_some_and(|tipo| !tipo.trim().is_empty())
+            || self.texto.is_some()
+            || self.numero_documento.is_some()
+            || self.nome_na_arvore.is_some()
+            || self.serie_documental.is_some()
+            || self.assunto.is_some()
+            || self.avancados.is_some_and(OpcoesAvancadas::tem_criterio)
             || self.descricao.is_some()
             || self.observacao.is_some()
             || self.contato.is_some()
@@ -64,6 +75,17 @@ impl FiltrosDaPesquisa<'_> {
                 .is_some_and(|texto| !texto.trim().is_empty())
             || self.de.is_some()
             || self.ate.is_some()
+    }
+
+    pub(crate) fn conferir_avancados(self, em_documentos: bool) {
+        if let Some(avancados) = self.avancados {
+            avancados.conferir();
+            if !em_documentos && !self.considerar_documentos && avancados.pede_campo_documental() {
+                crate::uso_invalido::recusar(
+                    crate::uso_invalido::UsoInvalido::FiltroDocumentalSemConsiderarDocumentos,
+                );
+            }
+        }
     }
 }
 
@@ -96,6 +118,7 @@ pub(crate) enum ErroFiltro {
     TipoNaoOferecidoPelaTela,
     ControleDeFiltroAmbiguo,
     IdentidadeDoContatoDiferenteNaPaginacao,
+    EcoDoAutocompleteDivergente,
     TextoDeFiltroInvalido,
     MaxlengthDeFiltroInvalido,
     TextoDeFiltroAcimaDoMaxlength { maxlength: u32 },
@@ -109,7 +132,7 @@ pub(crate) fn texto_da_cli(texto: &str) -> Result<String, ErroFiltro> {
     Ok(texto.to_owned())
 }
 
-fn unico<'a>(
+pub(super) fn unico<'a>(
     tags: &[crate::tela_html::Elemento<'a>],
     elemento: &str,
     nome: &str,
@@ -154,11 +177,10 @@ fn valor_do_tipo(
     }
 }
 
-fn texto_do_controle(
-    tags: &[crate::tela_html::Elemento<'_>],
+pub(super) fn campo_de_texto<'a>(
+    tags: &[crate::tela_html::Elemento<'a>],
     nome: &str,
-    texto: &str,
-) -> Result<String, ErroFiltro> {
+) -> Result<crate::tela_html::Elemento<'a>, ErroFiltro> {
     let campo = unico(tags, "input", nome)?;
     if campo.atributo("type") != Some("text")
         || campo.presente("disabled")
@@ -166,6 +188,15 @@ fn texto_do_controle(
     {
         return Err(ErroFiltro::CriterioNaoOferecidoPelaTela);
     }
+    Ok(campo)
+}
+
+pub(super) fn texto_do_controle(
+    tags: &[crate::tela_html::Elemento<'_>],
+    nome: &str,
+    texto: &str,
+) -> Result<String, ErroFiltro> {
+    let campo = campo_de_texto(tags, nome)?;
     let maxlength: u32 = campo
         .atributo("maxlength")
         .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
@@ -176,6 +207,41 @@ fn texto_do_controle(
         return Err(ErroFiltro::TextoDeFiltroAcimaDoMaxlength { maxlength });
     }
     Ok(texto)
+}
+
+pub(super) fn valor_da_caixa(
+    tags: &[crate::tela_html::Elemento<'_>],
+    nome: &str,
+) -> Result<String, ErroFiltro> {
+    let campo = unico(tags, "input", nome)?;
+    if campo.atributo("type") != Some("checkbox") || campo.presente("disabled") {
+        return Err(ErroFiltro::CriterioNaoOferecidoPelaTela);
+    }
+    campo
+        .atributo("value")
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned)
+        .ok_or(ErroFiltro::CriterioNaoOferecidoPelaTela)
+}
+
+pub(super) fn opcao_por_valor(
+    tags: &[crate::tela_html::Elemento<'_>],
+    nome: &str,
+    valor: &str,
+) -> Result<String, ErroFiltro> {
+    let select = unico(tags, "select", nome)?;
+    let mut opcoes = select.descendentes().filter(|opcao| {
+        opcao.nome() == "option"
+            && !opcao.presente("disabled")
+            && opcao.atributo("value") == Some(valor)
+    });
+    if select.presente("disabled") || opcoes.next().is_none() {
+        return Err(ErroFiltro::CriterioNaoOferecidoPelaTela);
+    }
+    if opcoes.next().is_some() {
+        return Err(ErroFiltro::ControleDeFiltroAmbiguo);
+    }
+    Ok(valor.to_owned())
 }
 
 /// Hipótese sintética: papel interessado exclusivo. Conferir o eco antes de
@@ -235,18 +301,23 @@ pub(crate) fn derivar_campos(
 ) -> Result<Vec<(&'static str, String)>, ErroFiltro> {
     let tags: Vec<_> = form.descendentes().collect();
     let mut campos = Vec::new();
+    let aceita_documentos = em_documentos || filtros.considerar_documentos;
+    if filtros.considerar_documentos {
+        let nome = "chkSinConsiderarDocumentos";
+        campos.push((nome, valor_da_caixa(&tags, nome)?));
+    }
     if let Some(texto) = filtros.texto {
         campos.push(("q", texto.to_owned()));
     }
     if let Some(numero) = filtros.numero_documento {
-        if !em_documentos {
+        if !aceita_documentos {
             return Err(ErroFiltro::CriterioNaoOferecidoPelaTela);
         }
         let nome = "txtNumeroDocumentoPesquisa";
         campos.push((nome, texto_do_controle(&tags, nome, numero)?));
     }
     if let Some(nome_arvore) = filtros.nome_na_arvore {
-        if !em_documentos {
+        if !aceita_documentos {
             return Err(ErroFiltro::CriterioNaoOferecidoPelaTela);
         }
         let nome = "txtNomeArvoreDocumentoPesquisa";
@@ -260,6 +331,10 @@ pub(crate) fn derivar_campos(
         };
         campos.push((nome, valor_do_tipo(&tags, nome, tipo)?));
     }
+    if let Some(serie) = filtros.serie_documental {
+        let nome = "selSeriePesquisa";
+        campos.push((nome, valor_do_tipo(&tags, nome, serie)?));
+    }
     for (texto, nome) in [
         (filtros.descricao, "txtDescricaoPesquisa"),
         (filtros.observacao, "txtObservacaoPesquisa"),
@@ -268,10 +343,16 @@ pub(crate) fn derivar_campos(
             campos.push((nome, texto_do_controle(&tags, nome, texto)?));
         }
     }
-    if filtros.assunto.is_some() {
-        // txtAssunto + hdnIdAssunto são autocompletar; requerem resolução
-        // observada do ID. Não enviar texto que o servidor ignoraria.
+    if filtros.assunto.is_some()
+        && !filtros
+            .selecoes
+            .iter()
+            .any(|selecao| selecao.oculto() == "hdnIdAssunto")
+    {
         return Err(ErroFiltro::CriterioNaoOferecidoPelaTela);
+    }
+    if let Some(avancados) = filtros.avancados {
+        campos.extend(avancados.campos(&tags)?);
     }
     for (data, nome) in [(filtros.de, "txtDataInicio"), (filtros.ate, "txtDataFim")] {
         if let Some(data) = data {
