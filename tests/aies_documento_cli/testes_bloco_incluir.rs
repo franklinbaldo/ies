@@ -482,3 +482,68 @@ fn bdd_381_02_caixa_posterior_nao_inclui_documento_vizinho() {
         .unwrap();
     assert_eq!(detalhe.total, 2);
 }
+
+// Composição de duas capacidades existentes: nenhuma semeadura do novo ID.
+#[test]
+fn criar_e_incluir_documento_no_bloco_novo_mesmo_sqlite() {
+    let pasta = Pasta::nova();
+    preparar(&pasta);
+    let criado = executar(
+        &pasta,
+        &[
+            "--json",
+            "bloco",
+            "criar",
+            "--descricao",
+            "Novo bloco",
+            "--confirmar",
+        ],
+        6,
+    );
+    assert_eq!(criado.status.code(), Some(0));
+    let recibo = json(&criado);
+    let novo = recibo["bloco"]["numero"].as_str().unwrap();
+    assert_eq!(novo, "2196");
+    let lido = executar(&pasta, &["--json", "bloco", novo], 3);
+    assert_eq!(lido.status.code(), Some(0));
+    let vazio = json(&lido);
+    assert_eq!(vazio["bloco"]["numero"], novo);
+    assert_eq!(vazio["bloco"]["total_declarado"], 0);
+    assert!(vazio["bloco"]["itens"].as_array().unwrap().is_empty());
+    let incluido = executar(
+        &pasta,
+        &[
+            "--json",
+            "bloco",
+            "incluir",
+            novo,
+            "--documento",
+            DOC,
+            "--confirmar",
+        ],
+        REQUISICOES_DA_PREVIA + 4,
+    );
+    assert_eq!(incluido.status.code(), Some(0));
+    let resultado = json(&incluido);
+    assert_eq!(resultado["presente_antes"], false);
+    assert_eq!(resultado["presente_depois"], true);
+    assert_eq!(resultado["alterado"], true);
+    let lido = executar(&pasta, &["--json", "bloco", novo], 3);
+    assert_eq!(lido.status.code(), Some(0));
+    let relido = json(&lido);
+    assert_eq!(relido["bloco"]["total_declarado"], 1);
+    let itens = relido["bloco"]["itens"].as_array().unwrap();
+    assert_eq!(itens.len(), 1);
+    assert_eq!(itens[0]["documento"], DOC);
+    let (banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
+    let detalhe = bloco_detalhe::ler(&banco, &instalacao, CENARIO, Tipo::Assinatura, novo)
+        .unwrap()
+        .unwrap();
+    assert_eq!(detalhe.total, 1);
+    assert_eq!(detalhe.itens[0].documento.as_deref(), Some(DOC));
+    let vizinho = bloco_detalhe::ler(&banco, &instalacao, CENARIO, Tipo::Assinatura, BLOCO)
+        .unwrap()
+        .unwrap();
+    assert_eq!(vizinho.total, 1);
+    assert_eq!(vizinho.itens[0].documento.as_deref(), Some("0011600"));
+}

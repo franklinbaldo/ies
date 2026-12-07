@@ -45,3 +45,9 @@ Não contornar lacunas com HTML presumido.
 Referência de cenários: Todos `blocos.ler`, `blocos_lista.py`,
 `tests/paginas_reais/bloco_com_documentos.html` @323eb01;
 cassettes `bloco-obter-concluido-*`.
+
+Na bancada sintética, a criação confirmada materializa o detalhe vazio da
+nova identidade na mesma transação da lista. Assim, o bloco recém-criado
+pode ser consultado e receber documentos sem semeadura manual. Uma linha
+histórica sem detalhe observado continua distinta de um bloco vazio. Esta
+composição não comprova o comportamento do SEI externo.
