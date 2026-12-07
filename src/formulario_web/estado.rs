@@ -39,6 +39,8 @@ pub(crate) enum EstadoDoProcesso {
     DocumentoEditado,
     /// Cancelar documento altera o estado permanentemente.
     CancelamentoDoDocumento,
+    /// Cancelamento de uma disponibilização externa, confirmado pela linha de acesso.
+    CancelamentoDoAcessoExterno,
     /// Movimentação de um documento entre processos, conferida em ambas as árvores.
     DocumentoMovido,
     /// As unidades com o processo aberto (enviar abre no destino e, sem
