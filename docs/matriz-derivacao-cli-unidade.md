@@ -264,3 +264,14 @@ redirecionamento e a releitura. A captura omite o corpo da
 requisição original. Ensaio em treinamento `NOT_RUN`.
 [PR #1124](https://github.com/franklinbaldo/ies/pull/1124) ·
 [Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47853228036)
+
+## Listar acompanhamentos especiais
+
+`ies unidade listar-acompanhamentos` percorre todas as páginas
+publicadas, mantém os filtros da sessão e restaura a página
+inicial. O replay passou nas sete instalações e conferiu 850
+itens em 17 páginas em Goiás e 73 em duas na UnB. A bancada
+confirmou os dois POSTs de navegação, para a segunda página e
+para a restauração. Ensaio da CLI em treinamento `NOT_RUN`.
+[PR #1126](https://github.com/franklinbaldo/ies/pull/1126) ·
+[Replay das sete instalações](https://github.com/franklinbaldo/ies/actions/runs/47854190451)
