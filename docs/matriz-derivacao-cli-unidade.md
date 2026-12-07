@@ -191,3 +191,22 @@ em bancada preserva zeros iniciais no ID. Ensaio em treinamento
 `NOT_RUN`.
 [PR #1102](https://github.com/franklinbaldo/ies/pull/1102) ·
 [Replay da UnB, de Goiás e da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47843072039)
+
+## Criar texto padrão da unidade
+
+`ies texto-padrao criar` oferece prévia. Na confirmação, envia
+um POST e compara o ID, o nome, a descrição e o fragmento HTML
+com a releitura. O replay do PEN3 conferiu o formulário, a
+resposta ao cadastro e a releitura. A captura não inclui o
+corpo do POST original. Ensaio em treinamento `NOT_RUN`.
+[PR #1110](https://github.com/franklinbaldo/ies/pull/1110) ·
+[Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47845844482)
+
+## Unidades permitidas ao usuário
+
+`ies usuario listar-unidades` consulta a lista de unidades com
+permissão e identifica a unidade ativa pela sigla e pelo ID publicado. A CLI usa dois GETs e
+preserva a unidade da sessão. O replay confirmou o fluxo na UnB,
+na UFRJ e em Goiás. Ensaio em treinamento `NOT_RUN`.
+[PR #1106](https://github.com/franklinbaldo/ies/pull/1106) ·
+[Replay da UnB, da UFRJ e de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47846883513)

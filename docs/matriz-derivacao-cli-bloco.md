@@ -144,3 +144,15 @@ registra o bloco como Gerado. O ensaio da CLI em treinamento segue
 [PR #989](https://github.com/franklinbaldo/ies/pull/989) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47685540684) ·
 [Replay da UnB](../src/bloco/acervo/conclusao.rs)
+
+## Anotar documento no bloco
+
+`ies bloco anotar` oferece prévia e grava ou limpa a anotação
+na bancada. A CLI envia um POST e relê a anotação de forma
+independente. O replay da UnB conferiu os formulários, as
+respostas ao salvar e limpar e as releituras. A captura não
+inclui o corpo das requisições POST originais. Ensaio da CLI em
+treinamento `NOT_RUN`.
+[PR #1091](https://github.com/franklinbaldo/ies/pull/1091) ·
+[Replay da UnB](https://github.com/franklinbaldo/ies/actions/runs/47844685800) ·
+[Testes HTTP e da CLI](https://github.com/franklinbaldo/ies/actions/runs/47844534126)
