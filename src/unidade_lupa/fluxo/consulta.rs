@@ -125,10 +125,21 @@ pub(super) fn consulta_filtrada(
     // de paginação. GO (cassette 85f61d67) publica ambos. Nunca inventar
     // campos de formulário ausentes; a identidade e o paginador da página
     // são conferidos estruturalmente antes de derivar o único POST.
-    let lida = super::ler_pagina(html).map_err(FalhaDaLupa::Tela)?;
     let dom = crate::tela_html::arvore(html);
     let form = crate::formulario_web::localizar_formulario(&dom, "frmUnidadeLista")
         .map_err(FalhaDaLupa::FormularioAusente)?;
+    let paginas = match super::ler_pagina(html) {
+        Ok(lida) => lida.paginas,
+        Err(super::ErroLupa::TabelaForaDaForma)
+            if acao == AcaoDoSei::UnidadeSelecionarOutras && area_inicial_vazia(form) =>
+        {
+            // A abertura pelo bloco da UnB pode aguardar a pesquisa
+            // em uma área vazia. A resposta ao POST ainda exige a lista
+            // ou o aviso explícito de zero.
+            1
+        }
+        Err(erro) => return Err(FalhaDaLupa::Tela(erro)),
+    };
     let mut superior = 0;
     let mut inferior = 0;
     for no in form.elementos("select") {
@@ -139,7 +150,7 @@ pub(super) fn consulta_filtrada(
             _ => {}
         }
     }
-    if superior > 1 || inferior > 1 || (lida.paginas > 1 && superior != 1) {
+    if superior > 1 || inferior > 1 || (paginas > 1 && superior != 1) {
         return Err(FalhaDaLupa::FormularioInesperado);
     }
     let mut campos = vec![
@@ -156,6 +167,19 @@ pub(super) fn consulta_filtrada(
     }
     derivar_submissao(&operacao, instalacao, &tela, None, &campos)
         .map_err(FalhaDaLupa::SubmissaoNaoDerivada)
+}
+
+fn area_inicial_vazia(form: crate::tela_html::Elemento<'_>) -> bool {
+    let areas: Vec<_> = form
+        .elementos("div")
+        .filter(|div| div.atributo("id") == Some("divInfraAreaTabela"))
+        .collect();
+    let [area] = areas.as_slice() else {
+        return false;
+    };
+    crate::unidade_lupa::campo_unico(form, "hdnInfraPaginaAtual").is_ok_and(|pagina| pagina == "0")
+        && area.elementos("table").next().is_none()
+        && crate::unidade_lupa::texto_da_tag(*area).is_empty()
 }
 
 #[cfg(test)]

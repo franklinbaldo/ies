@@ -81,6 +81,12 @@ fn destinos_filtrados_e_paginados_na_cli_preservam_a_bancada() {
         "POST unidade_selecionar_envio_processo",
     ];
     assert_eq!(pedidos.len(), 15);
-    assert!(pedidos.chunks_exact(5).all(|pedidos| pedidos == fluxo));
+    assert!(
+        pedidos
+            .as_chunks::<5>()
+            .0
+            .iter()
+            .all(|pedidos| pedidos == &fluxo)
+    );
     assert_eq!(estado.catalogo, (vec![], vec![], 1));
 }

@@ -115,7 +115,9 @@ pub(super) fn conferir_projecao(forma: Forma, originais: &[PaginaDaLupa]) {
             pedir(&banco, &instalacao, cenario, "POST", &inexistente).starts_with("HTTP/1.1 400 ")
         );
     }
-    let filtro = inicial.replace("txtSiglaUnidade=", "txtSiglaUnidade=CDE");
-    assert!(pedir(&banco, &instalacao, cenario, "POST", &filtro).starts_with("HTTP/1.1 400 "));
+    let filtro_duplicado = format!("{inicial}&txtSiglaUnidade=CDE");
+    assert!(
+        pedir(&banco, &instalacao, cenario, "POST", &filtro_duplicado).starts_with("HTTP/1.1 400 ")
+    );
     assert_eq!(banco.total_changes(), alteracoes);
 }
