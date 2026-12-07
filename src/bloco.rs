@@ -360,6 +360,13 @@ fn lista_vazia(dom: &crate::tela_html::Documento) -> bool {
 /// sem restrição de grupo, geradora ou palavras, nos estados não concluídos.
 /// Não representa o cadastro global.
 pub(crate) fn escopo_criacao(html: &crate::tela_html::HtmlServido) -> bool {
+    escopo_lista_assinatura(html, false)
+}
+
+pub(crate) fn escopo_lista_assinatura(
+    html: &crate::tela_html::HtmlServido,
+    inclui_concluidos: bool,
+) -> bool {
     let dom = crate::tela_html::arvore(html);
     let mut forms = dom.com_id("frmBlocoLista");
     let Some(form) = forms.next() else {
@@ -406,7 +413,7 @@ pub(crate) fn escopo_criacao(html: &crate::tela_html::HtmlServido) -> bool {
             ("chkSinEstadoDisponibilizado", true),
             ("chkSinEstadoRecebido", true),
             ("chkSinEstadoRetornado", true),
-            ("chkSinEstadoConcluido", false),
+            ("chkSinEstadoConcluido", inclui_concluidos),
         ]
         .into_iter()
         .all(|(nome, marcado)| {

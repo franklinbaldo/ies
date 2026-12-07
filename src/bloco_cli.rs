@@ -20,6 +20,7 @@ pub(crate) mod criar;
 mod destinos;
 mod devolver;
 mod disponibilizar;
+mod excluir;
 mod paginacao;
 mod reabrir;
 mod resolucao;
@@ -262,6 +263,9 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
         }
         (None, Some(BlocoAcao::Reabrir { bloco, confirmar })) => {
             reabrir::executar(cli, bloco, *confirmar)
+        }
+        (None, Some(BlocoAcao::Excluir { bloco, confirmar })) => {
+            excluir::executar(cli, bloco, *confirmar)
         }
         (None, Some(BlocoAcao::Listar { tipo, pagina })) => {
             executar_leitura(cli, *tipo, None, *pagina)

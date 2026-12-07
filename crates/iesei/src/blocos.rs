@@ -333,6 +333,8 @@ pub fn acrescentar_assinatura(
     Ok(id)
 }
 
+mod excluir;
+pub use excluir::{excluir_vazio, exclusao_vazia_oferecida};
 mod concluir;
 pub use concluir::{concluir_gerado, reabrir_concluido};
 mod devolucao;
