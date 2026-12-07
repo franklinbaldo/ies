@@ -325,4 +325,69 @@ mod tests {
         assert_eq!(proximo(&banco, outro_cenario), 33);
         assert_eq!(proximo(&banco, outro_local), 12);
     }
+
+    #[test]
+    fn falha_de_insercao_reverte_grupo_membro_e_sequencia() {
+        for fk in ["OFF", "ON"] {
+            for tabela in ["sim_grupo_contato", "sim_grupo_contato_membro"] {
+                let mut banco = Connection::open_in_memory().unwrap();
+                banco
+                    .execute_batch(&format!("PRAGMA foreign_keys={fk}"))
+                    .unwrap();
+                banco
+                    .execute_batch(include_str!("../migrations/0084_grupos_contato.sql"))
+                    .unwrap();
+                let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+                let ativo = Escopo {
+                    instalacao: &instalacao,
+                    cenario: "teste",
+                    unidade: "ATIVA",
+                };
+                let outro = Escopo {
+                    unidade: "OUTRA",
+                    ..ativo
+                };
+                semear(&mut banco, ativo, &[grupo("023")]).unwrap();
+                semear(&mut banco, outro, &[grupo("47")]).unwrap();
+                banco
+                    .execute_batch(&format!(
+                        "CREATE TRIGGER falha BEFORE INSERT ON {tabela}
+                         WHEN NEW.unidade='ATIVA'
+                         BEGIN SELECT RAISE(ABORT, 'falha'); END;"
+                    ))
+                    .unwrap();
+                let membro = || Membro {
+                    id: "020".into(),
+                    nome: "Contato".into(),
+                };
+                {
+                    let tx = banco.transaction().unwrap();
+                    assert!(criar(&tx, ativo, "Novo", "", membro()).is_err());
+                    // O chamador abandona a transação inteira ao receber erro.
+                }
+                assert_eq!(proximo(&banco, ativo), 24);
+                assert_eq!(proximo(&banco, outro), 48);
+                assert_eq!(obter(&banco, ativo, "023").unwrap(), Some(grupo("023")));
+                assert_eq!(obter(&banco, outro, "47").unwrap(), Some(grupo("47")));
+                assert_eq!(obter(&banco, ativo, "24").unwrap(), None);
+                let membros: i64 = banco
+                    .query_row("SELECT count(*) FROM sim_grupo_contato_membro", [], |r| {
+                        r.get(0)
+                    })
+                    .unwrap();
+                assert_eq!(membros, 0);
+                banco.execute_batch("DROP TRIGGER falha").unwrap();
+                let tx = banco.transaction().unwrap();
+                assert_eq!(criar(&tx, ativo, "Novo", "", membro()).unwrap(), "24");
+                tx.commit().unwrap();
+                assert_eq!(proximo(&banco, ativo), 25);
+                assert_eq!(proximo(&banco, outro), 48);
+                assert_eq!(
+                    obter(&banco, ativo, "24").unwrap().unwrap().membros,
+                    vec![membro()]
+                );
+            }
+        }
+    }
+
 }
