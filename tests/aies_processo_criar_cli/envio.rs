@@ -8,9 +8,9 @@ use iesei::processos::{self, Destino, ProcessoSimulado};
 use rusqlite::Connection;
 use serde_json::Value;
 
-const NUP: &str = "00001.000001/2026-01";
+pub(super) const NUP: &str = "00001.000001/2026-01";
 
-fn preparar() -> (Connection, Instalacao) {
+pub(super) fn preparar() -> (Connection, Instalacao) {
     let mut banco = Connection::open_in_memory().unwrap();
     banco_cassettes::iniciar(&banco).unwrap();
     let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
