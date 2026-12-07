@@ -22,7 +22,7 @@ fn ies(args: &[&str], com_arquivos: bool) -> Output {
 }
 
 #[test]
-fn ajuda_mostra_termo_e_pagina_sem_assunto() {
+fn ajuda_mostra_termo_pagina_e_assunto() {
     let saida = ies(&["documento", "buscar", "--help"], false);
     assert_eq!(saida.status.code(), Some(0));
     let texto = String::from_utf8_lossy(&saida.stdout);
@@ -115,7 +115,7 @@ fn pesquisa_sem_criterio_e_recusada_antes_da_configuracao() {
     for args in [
         vec!["--json", "documento", "buscar"],
         vec!["--json", "documento", "buscar", "--pagina", "2"],
-        vec!["--json", "documento", "buscar", "--assunto", "x"],
+        vec!["--json", "documento", "buscar", "--tipo-data", "geracao"],
     ] {
         let saida = ies(&args, false);
         assert_eq!(saida.status.code(), Some(2));

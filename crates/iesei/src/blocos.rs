@@ -308,7 +308,7 @@ pub use concluir::{concluir_gerado, reabrir_concluido};
 mod devolucao;
 pub use devolucao::retirar_recebido;
 mod vinculo;
-pub(crate) use vinculo::projetar_destinos;
+pub(crate) use vinculo::{cancelamento_oferecido, projetar_destinos, recolher_destinos};
 pub use vinculo::{devolucao_oferecida, devolver_vinculado};
 
 #[cfg(test)]

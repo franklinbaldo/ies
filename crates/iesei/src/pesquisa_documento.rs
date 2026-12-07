@@ -9,6 +9,14 @@ pub enum Resultado {
     SemResultado,
 }
 
+/// Estado da observação da coorte completa, independente da página pedida.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Coorte {
+    Positiva,
+    Vazia,
+    Desconhecida,
+}
+
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
 pub enum ErroPesquisaDocumento {
@@ -24,6 +32,7 @@ pub struct Criterios<'a> {
     pub q: &'a str,
     pub numero_proprio: &'a str,
     pub nome_na_arvore: &'a str,
+    pub tipo_documental: &'a str,
 }
 
 fn valido(cenario: &str, criterios: Criterios<'_>) -> bool {
@@ -32,8 +41,10 @@ fn valido(cenario: &str, criterios: Criterios<'_>) -> bool {
         q,
         numero_proprio,
         nome_na_arvore,
+        tipo_documental,
     } = criterios;
-    if cenario.is_empty()
+    if !matches!(tipo_documental, "ambos" | "gerados" | "externos")
+        || cenario.is_empty()
         || (termo.is_empty()
             && q.is_empty()
             && numero_proprio.is_empty()
@@ -66,14 +77,15 @@ pub fn registrar_sem_resultado(
         q,
         numero_proprio,
         nome_na_arvore,
+        tipo_documental,
     } = criterios;
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
     banco.execute(
         "INSERT INTO pesquisa_documento_sem_resultado
-         (origem, cenario, unidade, termo, q, numero_proprio, nome_na_arvore) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-         ON CONFLICT(origem, cenario, unidade, termo, q, numero_proprio, nome_na_arvore) DO NOTHING",
+         (origem, cenario, unidade, termo, q, numero_proprio, nome_na_arvore, tipo_documental) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT(origem, cenario, unidade, termo, q, numero_proprio, nome_na_arvore, tipo_documental) DO NOTHING",
         params![
             instalacao.url_base(),
             cenario,
@@ -82,12 +94,14 @@ pub fn registrar_sem_resultado(
             q,
             numero_proprio,
             nome_na_arvore,
+            tipo_documental,
         ],
     )?;
     Ok(())
 }
 
-/// `None` significa desconhecido, não uma pesquisa que encontrou zero itens.
+/// Consulta legada de resultado negativo. `None` não distingue coorte positiva
+/// de desconhecida; para essa distinção, use [`coorte`].
 ///
 /// # Errors
 /// Propaga erro SQL e recusa contexto inválido ou observações contraditórias.
@@ -98,238 +112,54 @@ pub fn consultar(
     unidade: &UnidadeExibida,
     criterios: Criterios<'_>,
 ) -> Result<Option<Resultado>, ErroPesquisaDocumento> {
+    Ok(
+        (coorte(banco, instalacao, cenario, unidade, criterios)? == Coorte::Vazia)
+            .then_some(Resultado::SemResultado),
+    )
+}
+
+/// Distingue zero observado, alguma página positiva e ausência de observação.
+///
+/// # Errors
+/// Propaga erro SQL e recusa contexto inválido ou observações contraditórias.
+pub fn coorte(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    unidade: &UnidadeExibida,
+    criterios: Criterios<'_>,
+) -> Result<Coorte, ErroPesquisaDocumento> {
     let Criterios {
         termo,
         q,
         numero_proprio,
         nome_na_arvore,
+        tipo_documental,
     } = criterios;
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
     let (negativo, positivo): (bool, bool) = banco.query_row(
         "SELECT EXISTS(SELECT 1 FROM pesquisa_documento_sem_resultado
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7),
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7 AND tipo_documental=?8),
          EXISTS(SELECT 1 FROM pesquisa_documento_pagina
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7)",
-        params![instalacao.url_base(), cenario, unidade.as_str(), termo, q, numero_proprio, nome_na_arvore],
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7 AND tipo_documental=?8)",
+        params![instalacao.url_base(), cenario, unidade.as_str(), termo, q, numero_proprio, nome_na_arvore, tipo_documental],
         |linha| Ok((linha.get(0)?, linha.get(1)?)),
     )?;
     if negativo && positivo {
         return Err(ErroPesquisaDocumento::CoorteContraditoria);
     }
-    Ok(negativo.then_some(Resultado::SemResultado))
+    Ok(match (negativo, positivo) {
+        (true, _) => Coorte::Vazia,
+        (false, true) => Coorte::Positiva,
+        (false, false) => Coorte::Desconhecida,
+    })
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn coorte_contraditoria_respeita_todas_as_dimensoes_da_chave() {
-        let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
-        let outra_origem = Instalacao::interpretar("https://outro.test/sei").unwrap();
-        let unidade = UnidadeExibida::nova("TESTE").unwrap();
-        let outra_unidade = UnidadeExibida::nova("OUTRA").unwrap();
-        for negativo_primeiro in [true, false] {
-            for numero in [1, 2] {
-                let mut banco = Connection::open_in_memory().unwrap();
-                crate::banco_cassettes::iniciar(&banco).unwrap();
-                let negativo = |banco: &Connection| {
-                    registrar_sem_resultado(
-                        banco,
-                        &origem,
-                        "cenario",
-                        &unidade,
-                        Criterios {
-                            termo: "termo",
-                            q: "",
-                            numero_proprio: "",
-                            nome_na_arvore: "",
-                        },
-                    )
-                    .unwrap();
-                };
-                if negativo_primeiro {
-                    negativo(&banco);
-                }
-                let inicio = u64::from(numero - 1) * 10 + 1;
-                registrar_pagina(
-                    &mut banco,
-                    &origem,
-                    "cenario",
-                    &unidade,
-                    Criterios {
-                        termo: "termo",
-                        q: "",
-                        numero_proprio: "",
-                        nome_na_arvore: "",
-                    },
-                    &PaginaObservada {
-                        pagina: numero,
-                        inicio,
-                        fim: inicio + 9,
-                        total_declarado: 20,
-                        linhas: vec![],
-                    },
-                )
-                .unwrap();
-                if !negativo_primeiro {
-                    negativo(&banco);
-                }
-                assert!(matches!(
-                    consultar(
-                        &banco,
-                        &origem,
-                        "cenario",
-                        &unidade,
-                        Criterios {
-                            termo: "termo",
-                            q: "",
-                            numero_proprio: "",
-                            nome_na_arvore: "",
-                        }
-                    ),
-                    Err(ErroPesquisaDocumento::CoorteContraditoria)
-                ));
-                for (o, c, u, t) in [
-                    (&outra_origem, "cenario", &unidade, "termo"),
-                    (&origem, "outro", &unidade, "termo"),
-                    (&origem, "cenario", &outra_unidade, "termo"),
-                    (&origem, "cenario", &unidade, "outro"),
-                ] {
-                    registrar_sem_resultado(
-                        &banco,
-                        o,
-                        c,
-                        u,
-                        Criterios {
-                            termo: t,
-                            q: "",
-                            numero_proprio: "",
-                            nome_na_arvore: "",
-                        },
-                    )
-                    .unwrap();
-                    assert_eq!(
-                        consultar(
-                            &banco,
-                            o,
-                            c,
-                            u,
-                            Criterios {
-                                termo: t,
-                                q: "",
-                                numero_proprio: "",
-                                nome_na_arvore: "",
-                            }
-                        )
-                        .unwrap(),
-                        Some(Resultado::SemResultado)
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn registro_idempotente_e_ausencia_nao_inferida() {
-        let banco = Connection::open_in_memory().unwrap();
-        crate::banco_cassettes::iniciar(&banco).unwrap();
-        let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
-        let unidade = UnidadeExibida::nova("TESTE").unwrap();
-        assert!(
-            consultar(
-                &banco,
-                &origem,
-                "cenario",
-                &unidade,
-                Criterios {
-                    termo: "sem",
-                    q: "",
-                    numero_proprio: "",
-                    nome_na_arvore: "",
-                }
-            )
-            .unwrap()
-            .is_none()
-        );
-        registrar_sem_resultado(
-            &banco,
-            &origem,
-            "cenario",
-            &unidade,
-            Criterios {
-                termo: "sem",
-                q: "",
-                numero_proprio: "",
-                nome_na_arvore: "",
-            },
-        )
-        .unwrap();
-        registrar_sem_resultado(
-            &banco,
-            &origem,
-            "cenario",
-            &unidade,
-            Criterios {
-                termo: "sem",
-                q: "",
-                numero_proprio: "",
-                nome_na_arvore: "",
-            },
-        )
-        .unwrap();
-        assert_eq!(
-            consultar(
-                &banco,
-                &origem,
-                "cenario",
-                &unidade,
-                Criterios {
-                    termo: "sem",
-                    q: "",
-                    numero_proprio: "",
-                    nome_na_arvore: "",
-                }
-            )
-            .unwrap(),
-            Some(Resultado::SemResultado)
-        );
-        assert!(
-            consultar(
-                &banco,
-                &origem,
-                "cenario",
-                &unidade,
-                Criterios {
-                    termo: "outro",
-                    q: "",
-                    numero_proprio: "",
-                    nome_na_arvore: "",
-                }
-            )
-            .unwrap()
-            .is_none()
-        );
-        assert!(
-            consultar(
-                &banco,
-                &origem,
-                "cenario",
-                &UnidadeExibida::nova("OUTRA").unwrap(),
-                Criterios {
-                    termo: "sem",
-                    q: "",
-                    numero_proprio: "",
-                    nome_na_arvore: "",
-                }
-            )
-            .unwrap()
-            .is_none()
-        );
-    }
-}
+#[path = "pesquisa_documento/testes_coorte.rs"]
+mod tests;
 
 /// Um documento da página observada. A identidade e o conteúdo vivem em
 /// `documento_simulado`; aqui ficam somente os dados da listagem.
@@ -395,6 +225,7 @@ pub fn registrar_pagina(
         q,
         numero_proprio,
         nome_na_arvore,
+        tipo_documental,
     } = criterios;
     if !valido(cenario, criterios) || !validar_pagina(pagina) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
@@ -407,9 +238,9 @@ pub fn registrar_pagina(
     let tx = banco.transaction()?;
     tx.execute(
         "INSERT INTO pesquisa_documento_pagina
-         (origem, cenario, unidade, termo, pagina, inicio, fim, total, q, numero_proprio, nome_na_arvore)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-         ON CONFLICT(origem, cenario, unidade, termo, q, numero_proprio, nome_na_arvore, pagina)
+         (origem, cenario, unidade, termo, pagina, inicio, fim, total, q, numero_proprio, nome_na_arvore, tipo_documental)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+         ON CONFLICT(origem, cenario, unidade, termo, q, numero_proprio, nome_na_arvore, tipo_documental, pagina)
          DO UPDATE SET inicio=excluded.inicio, fim=excluded.fim, total=excluded.total",
         params![
             origem,
@@ -423,19 +254,20 @@ pub fn registrar_pagina(
             q,
             numero_proprio,
             nome_na_arvore,
+            tipo_documental,
         ],
     )?;
     tx.execute(
         "DELETE FROM pesquisa_documento_pagina_linha
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8",
-        params![origem, cenario, unidade.as_str(), termo, numero, q, numero_proprio, nome_na_arvore],
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8 AND tipo_documental=?9",
+        params![origem, cenario, unidade.as_str(), termo, numero, q, numero_proprio, nome_na_arvore, tipo_documental],
     )?;
     for (indice, linha) in pagina.linhas.iter().enumerate() {
         tx.execute(
             "INSERT INTO pesquisa_documento_pagina_linha
              (origem, cenario, unidade, termo, pagina, posicao,
-              id_documento, rotulo, unidade_linha, inclusao, id_anexo, q, numero_proprio, nome_na_arvore)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+              id_documento, rotulo, unidade_linha, inclusao, id_anexo, q, numero_proprio, nome_na_arvore, tipo_documental)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 origem,
                 cenario,
@@ -451,6 +283,7 @@ pub fn registrar_pagina(
                 q,
                 numero_proprio,
                 nome_na_arvore,
+                tipo_documental,
             ],
         )?;
     }
@@ -475,6 +308,7 @@ pub fn consultar_pagina(
         q,
         numero_proprio,
         nome_na_arvore,
+        tipo_documental,
     } = criterios;
     if !valido(cenario, criterios) || numero == 0 {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
@@ -483,7 +317,7 @@ pub fn consultar_pagina(
     let dados: Option<(i64, i64, i64)> = banco
         .query_row(
             "SELECT inicio, fim, total FROM pesquisa_documento_pagina
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8",
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8 AND tipo_documental=?9",
             params![
                 origem,
                 cenario,
@@ -493,6 +327,7 @@ pub fn consultar_pagina(
                 q,
                 numero_proprio,
                 nome_na_arvore,
+                tipo_documental,
             ],
             |linha| Ok((linha.get(0)?, linha.get(1)?, linha.get(2)?)),
         )
@@ -503,7 +338,7 @@ pub fn consultar_pagina(
     let mut consulta = banco.prepare(
         "SELECT id_documento, rotulo, unidade_linha, inclusao, id_anexo
          FROM pesquisa_documento_pagina_linha
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8 AND tipo_documental=?9
          ORDER BY posicao",
     )?;
     let registros = consulta.query_map(
@@ -516,6 +351,7 @@ pub fn consultar_pagina(
             q,
             numero_proprio,
             nome_na_arvore,
+            tipo_documental,
         ],
         |r| {
             Ok(LinhaPaginada {
@@ -560,6 +396,7 @@ pub fn consultar_por_inicio(
         q,
         numero_proprio,
         nome_na_arvore,
+        tipo_documental,
     } = criterios;
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
@@ -572,7 +409,7 @@ pub fn consultar_por_inicio(
     let numero: Option<i64> = banco
         .query_row(
             "SELECT pagina FROM pesquisa_documento_pagina
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND inicio=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8",
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND inicio=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8 AND tipo_documental=?9",
             params![
                 instalacao.url_base(),
                 cenario,
@@ -582,6 +419,7 @@ pub fn consultar_por_inicio(
                 q,
                 numero_proprio,
                 nome_na_arvore,
+                tipo_documental,
             ],
             |r| r.get(0),
         )

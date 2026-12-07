@@ -324,3 +324,77 @@ fn nome_na_arvore_recusa_controles_ausentes_ambiguos_ou_invalidos() {
         .is_err()
     );
 }
+
+#[test]
+fn tipo_documental_distingue_caixas_e_confere_eco_na_pagina() {
+    use crate::pesquisa_web::filtros::TipoDocumental;
+    let url = url_servida();
+    for (tipo, gerados, externos) in [
+        (TipoDocumental::Gerados, true, false),
+        (TipoDocumental::Externos, false, true),
+        (TipoDocumental::Ambos, true, true),
+    ] {
+        let filtros = FiltrosDaPesquisa {
+            tipo_documental: Some(tipo),
+            texto: Some("contrato"),
+            ..Default::default()
+        };
+        let original = observado();
+        let eco = original
+            .replace(
+                "name='chkSinDocumentosGerados' value='S' checked",
+                if gerados {
+                    "name='chkSinDocumentosGerados' value='S' checked"
+                } else {
+                    "name='chkSinDocumentosGerados' value='S'"
+                },
+            )
+            .replace(
+                "name='chkSinDocumentosRecebidos' value='S' checked",
+                if externos {
+                    "name='chkSinDocumentosRecebidos' value='S' checked"
+                } else {
+                    "name='chkSinDocumentosRecebidos' value='S'"
+                },
+            );
+        let html = HtmlServido::de_teste(&original);
+        let pagina = HtmlServido::de_teste(&eco);
+        let inicial = derivar_pesquisa_em_filtrada(
+            PesquisarEm::Documentos,
+            &instalacao(),
+            &tela_iso(&url, &html),
+            ("UNIDADE TESTE", ""),
+            filtros,
+        )
+        .unwrap();
+        let seguinte = derivar_pagina_em_filtrada(
+            PesquisarEm::Documentos,
+            &instalacao(),
+            &tela_iso(&url, &pagina),
+            ("UNIDADE TESTE", ""),
+            10,
+            filtros,
+        )
+        .unwrap();
+        for envio in [inicial, seguinte] {
+            let corpo = String::from_utf8(envio.corpo().to_vec()).unwrap();
+            let pares: Vec<_> = corpo.split('&').collect();
+            assert_eq!(pares.contains(&"chkSinDocumentosGerados=S"), gerados);
+            assert_eq!(pares.contains(&"chkSinDocumentosRecebidos=S"), externos);
+            assert!(pares.contains(&"q=contrato"));
+        }
+        if tipo != TipoDocumental::Ambos {
+            assert!(
+                derivar_pagina_em_filtrada(
+                    PesquisarEm::Documentos,
+                    &instalacao(),
+                    &tela_iso(&url, &html),
+                    ("UNIDADE TESTE", ""),
+                    10,
+                    filtros,
+                )
+                .is_err()
+            );
+        }
+    }
+}

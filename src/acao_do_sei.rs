@@ -52,6 +52,7 @@ acoes_do_sei! {
         ArvoreVisualizar => "arvore_visualizar",
         BlocoAssinaturaAlterar => "bloco_assinatura_alterar",
         BlocoAssinaturaDisponibilizarSintetico => "bloco_assinatura_disponibilizar_sintetico",
+        BlocoAssinaturaCancelarDisponibilizacaoSintetico => "bloco_assinatura_cancelar_disponibilizacao_sintetico",
         BlocoAssinaturaDevolverSintetico => "bloco_assinatura_devolver_sintetico",
         BlocoAssinaturaConcluirSintetico => "bloco_assinatura_concluir_sintetico",
         BlocoAssinaturaReabrirSintetico => "bloco_assinatura_reabrir_sintetico",
@@ -138,12 +139,15 @@ acoes_do_sei! {
         AssuntoAutoCompletarRi1223 => "assunto_auto_completar_RI1223",
         ContatoAutoCompletarContextoRi1225 => "contato_auto_completar_contexto_RI1225",
         ContatoAutoCompletarPesquisa => "contato_auto_completar_pesquisa",
+        ContatoAutoCompletarUsuarioPesquisa => "contato_auto_completar_usuario_pesquisa",
         HipoteseLegalSelectNomeBaseLegal => "hipotese_legal_select_nome_base_legal",
         ProcedimentoAnexacaoVerificar => "procedimento_anexacao_verificar",
         ProtocoloRi1023 => "protocolo_RI1023",
         TextoPadraoAutoCompletar => "texto_padrao_auto_completar",
         UnidadeAutoCompletarEnvioProcesso => "unidade_auto_completar_envio_processo",
         UnidadeAutoCompletarOutras => "unidade_auto_completar_outras",
+        UnidadeAutoCompletarTodas => "unidade_auto_completar_todas",
+        UsuarioAutoCompletarSigla => "usuario_auto_completar_sigla",
     }
 }
 

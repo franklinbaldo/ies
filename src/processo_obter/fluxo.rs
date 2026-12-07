@@ -370,6 +370,7 @@ pub(super) fn ler_controle_colhido<V: EnvioDoProcesso>(
             | ErroBuscaDeProcesso::ContatoNaoOferecido
             | ErroBuscaDeProcesso::ContatoAmbiguo
             | ErroBuscaDeProcesso::ContatoEcoDivergente
+            | ErroBuscaDeProcesso::AutocompleteDaPesquisaInvalido { .. }
             | ErroBuscaDeProcesso::Link(_)
             | ErroBuscaDeProcesso::Pesquisa(_)
             | ErroBuscaDeProcesso::Paginacao(_)) => ErroProcessoObter::Controle(outro),

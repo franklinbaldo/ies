@@ -87,6 +87,9 @@ pub(crate) enum DocumentoAcao {
         /// Nome do documento na árvore, distinto do conteúdo e do número próprio
         #[arg(long, value_name = "TEXTO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
         nome_na_arvore: Option<String>,
+        /// Escopo de documentos, distinto da série (--tipo).
+        #[arg(long, value_enum)]
+        tipo_documental: Option<crate::pesquisa_web::filtros::TipoDocumental>,
         /// Pede a página N do resultado (um POST que altera a página lembrada)
         #[arg(
             long,
@@ -97,9 +100,17 @@ pub(crate) enum DocumentoAcao {
         /// Tipo exato da lista publicada na tela
         #[arg(long, value_name = "TIPO")]
         tipo: Option<String>,
-        /// Assunto publicado pela tela (autocompletar exige ID observado)
-        #[arg(long, value_name = "TEXTO")]
+        /// Assunto oferecido pelo autocomplete da pesquisa.
+        #[arg(long, value_name = "TEXTO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
         assunto: Option<String>,
+        /// Especificação ou descrição pesquisada pelo SEI.
+        #[arg(long, value_name = "TEXTO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
+        descricao: Option<String>,
+        /// Observação pesquisada pelo SEI.
+        #[arg(long, value_name = "TEXTO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
+        observacao: Option<String>,
+        #[command(flatten)]
+        avancados: Box<crate::pesquisa_web::avancados::OpcoesAvancadas>,
         /// Data inicial no formato DD/MM/AAAA
         #[arg(long, value_name = "DD/MM/AAAA", value_parser = crate::pesquisa_web::filtros::data_da_cli)]
         de: Option<crate::unidade_retornos::DataCivil>,

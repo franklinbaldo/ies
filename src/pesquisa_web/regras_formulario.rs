@@ -3,6 +3,8 @@
 //! `protocolo_pesquisar` das cassettes `processo-busca-*`). Nada de JS é
 //! executado ou interpretado aqui. Evidência: docs/decisoes/processo-buscar.md.
 
+use super::filtros::TipoDocumental;
+
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]
 pub(crate) enum ErroRegraDoFormularioDePesquisa {
@@ -10,6 +12,9 @@ pub(crate) enum ErroRegraDoFormularioDePesquisa {
     AssinanteOcultoPreenchidoNaPesquisaEmProcessos,
     SeletorDeOrgaoDePesquisaSemMultiplaEscolha,
     OrgaoDePesquisaSemOpcaoSelecionadaNaTela,
+    OrgaoGeradorNaoOferecido,
+    OrgaoGeradorAmbiguo,
+    OrgaosGeradoresDivergentesNaPaginacao,
     InicioDaPaginacaoDiferenteDeZeroNaTela,
     /// O termo tem mais unidades UTF-16 que o `maxlength` servido, que o
     /// navegador não deixaria digitar.
@@ -114,6 +119,7 @@ const CAIXAS_DE_DOCUMENTO: [&str; 2] = ["chkSinDocumentosGerados", "chkSinDocume
 
 fn caixas_de_documento(
     tags: &[crate::tela_html::Elemento<'_>],
+    tipo: Option<TipoDocumental>,
 ) -> Result<Vec<(&'static str, String)>, ErroRegraDoFormularioDePesquisa> {
     let mut marcadas = Vec::new();
     for caixa in CAIXAS_DE_DOCUMENTO {
@@ -139,7 +145,18 @@ fn caixas_de_documento(
         if id.as_deref() != Some(caixa) || nome.as_deref() != Some(caixa) {
             return Err(ErroRegraDoFormularioDePesquisa::CaixaDeTipoDeDocumentoAusenteNaTela);
         }
-        if tag.presente("checked") {
+        if tipo.is_some()
+            && (tag.atributo("type") != Some("checkbox")
+                || tag.presente("disabled")
+                || tag.atributo("value") != Some("S"))
+        {
+            return Err(ErroRegraDoFormularioDePesquisa::CaixaDeTipoDeDocumentoSemValorNaTela);
+        }
+        let selecionada = tipo.map_or_else(
+            || tag.presente("checked"),
+            |tipo| tipo.seleciona(caixa == CAIXAS_DE_DOCUMENTO[0]),
+        );
+        if selecionada {
             let valor = tag
                 .atributo("value")
                 .map(str::to_owned)
@@ -159,11 +176,12 @@ fn caixas_de_documento(
 fn conferir_ocultos(
     tags: &[crate::tela_html::Elemento<'_>],
     em: PesquisarEm,
+    assinante_resolvido: bool,
 ) -> Result<(), ErroRegraDoFormularioDePesquisa> {
     for tag in tags.iter().filter(|t| eh(**t, "input")) {
         let valor = || tag.atributo("value").unwrap_or_default();
         match tag.atributo("name") {
-            Some("hdnIdAssinante") if !valor().is_empty() => {
+            Some("hdnIdAssinante") if !assinante_resolvido && !valor().is_empty() => {
                 return Err(match em {
                     PesquisarEm::Processos => ErroRegraDoFormularioDePesquisa::AssinanteOcultoPreenchidoNaPesquisaEmProcessos,
                     PesquisarEm::Documentos => ErroRegraDoFormularioDePesquisa::AssinanteOcultoPreenchidoNaPesquisaEmDocumentos,
@@ -184,8 +202,10 @@ fn conferir_ocultos(
 /// `selected` servidas, na ordem do documento; nenhuma é inventada.
 /// O `select` é achado pelo `name` (o nome serializado no POST), não pelo
 /// `id`: a regra continua mais precisa sem depender de índice de `id`.
-fn orgaos_selecionados(
+pub(super) fn orgaos_selecionados(
     tags: &[crate::tela_html::Elemento<'_>],
+    pedidos: &[String],
+    paginando: bool,
 ) -> Result<Vec<String>, ErroRegraDoFormularioDePesquisa> {
     let mut achados = Vec::new();
     for tag in tags.iter().filter(|t| eh(**t, "select")) {
@@ -214,19 +234,50 @@ fn orgaos_selecionados(
             desabilitadas.extend(grupo.descendentes());
         }
     }
-    let mut valores = Vec::new();
-    for opcao in descendentes {
-        if !eh(opcao, "option") || opcao.presente("disabled") || desabilitadas.contains(&opcao) {
-            continue;
+    let disponiveis: Vec<_> = descendentes
+        .into_iter()
+        .filter(|opcao| {
+            eh(*opcao, "option") && !opcao.presente("disabled") && !desabilitadas.contains(opcao)
+        })
+        .collect();
+    let mut escolhidas = Vec::new();
+    for pedido in pedidos {
+        let mut candidatas = disponiveis.iter().copied().filter(|opcao| {
+            opcao.atributo("value") == Some(pedido.as_str()) || opcao.texto() == pedido.as_str()
+        });
+        let opcao = candidatas
+            .next()
+            .ok_or(ErroRegraDoFormularioDePesquisa::OrgaoGeradorNaoOferecido)?;
+        if candidatas.next().is_some() {
+            return Err(ErroRegraDoFormularioDePesquisa::OrgaoGeradorAmbiguo);
         }
-        if opcao.presente("selected") {
-            valores.push(
-                opcao.atributo("value").map(str::to_owned).ok_or(
-                    ErroRegraDoFormularioDePesquisa::OpcaoDeOrgaoSelecionadaSemValorNaTela,
-                )?,
-            );
-        }
+        escolhidas.push(opcao);
     }
+    let selecionada = |opcao: &crate::tela_html::Elemento<'_>| {
+        if pedidos.is_empty() {
+            opcao.presente("selected")
+        } else {
+            escolhidas.contains(opcao)
+        }
+    };
+    if paginando
+        && !pedidos.is_empty()
+        && disponiveis
+            .iter()
+            .any(|opcao| opcao.presente("selected") != selecionada(opcao))
+    {
+        return Err(ErroRegraDoFormularioDePesquisa::OrgaosGeradoresDivergentesNaPaginacao);
+    }
+    let valores: Vec<_> = disponiveis
+        .iter()
+        .filter(|opcao| selecionada(opcao))
+        .map(|opcao| {
+            opcao
+                .atributo("value")
+                .map(str::to_owned)
+                .ok_or(ErroRegraDoFormularioDePesquisa::OpcaoDeOrgaoSelecionadaSemValorNaTela)
+        })
+        .collect::<Result<_, _>>()?;
     if valores.is_empty() {
         return Err(ErroRegraDoFormularioDePesquisa::OrgaoDePesquisaSemOpcaoSelecionadaNaTela);
     }
@@ -265,15 +316,19 @@ fn maxlength_do_termo(
 pub(crate) fn ler_regras_da_tela(
     form: crate::tela_html::Elemento<'_>,
     em: PesquisarEm,
+    tipo: Option<TipoDocumental>,
+    orgaos: &[String],
+    paginando: bool,
+    assinante_resolvido: bool,
 ) -> Result<RegrasDaTela, ErroRegraDoFormularioDePesquisa> {
     let tags: Vec<_> = form.descendentes().collect();
     let opcao = opcao(&tags, em)?;
     let caixas_de_documento = match em {
         PesquisarEm::Processos => Vec::new(),
-        PesquisarEm::Documentos => caixas_de_documento(&tags)?,
+        PesquisarEm::Documentos => caixas_de_documento(&tags, tipo)?,
     };
-    conferir_ocultos(&tags, em)?;
-    let orgaos_selecionados = orgaos_selecionados(&tags)?;
+    conferir_ocultos(&tags, em, assinante_resolvido)?;
+    let orgaos_selecionados = orgaos_selecionados(&tags, orgaos, paginando)?;
     let maxlength_do_termo = maxlength_do_termo(&tags)?;
     Ok(RegrasDaTela {
         opcao,

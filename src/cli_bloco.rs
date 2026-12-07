@@ -37,6 +37,14 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Cancela disponibilização na bancada sintética; sem --confirmar, só prévia
+    CancelarDisponibilizacao {
+        /// Identidade lexical do bloco disponibilizado na geradora
+        bloco: String,
+        /// Confirma exclusivamente na bancada sintética
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Devolve bloco recebido na bancada sintética; sem --confirmar, só prévia
     Devolver {
         /// Identidade lexical do bloco recebido

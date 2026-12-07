@@ -2,7 +2,7 @@
 type: CommandContract
 title: Buscar documento pela pesquisa Web do SEI
 operation: documento.buscar
-command: ies documento buscar [TERMO] [--texto TEXTO] [--numero-documento NUMERO] [--nome-na-arvore TEXTO] [--pagina N] [--tipo TIPO] [--assunto TEXTO] [--de DD/MM/AAAA] [--ate DD/MM/AAAA] [--json]
+command: ies documento buscar [TERMO] [--texto TEXTO] [--numero-documento NUMERO] [--nome-na-arvore TEXTO] [--tipo-documental GERADOS|EXTERNOS|AMBOS] [--pagina N] [--tipo TIPO] [--assunto TEXTO] [--de DD/MM/AAAA] [--ate DD/MM/AAAA] [--json]
 effect: read
 implementation: partial
 source_commit: db34008
@@ -10,13 +10,11 @@ source_commit: db34008
 
 # Busca de documento pela pesquisa Web (Refs #61, #56)
 
-`ies documento buscar [TERMO] [--texto TEXTO] [--numero-documento NUMERO] [--nome-na-arvore TEXTO] [--pagina N] [--json]` executa a mesma
+`ies documento buscar [TERMO] [--texto TEXTO] [--numero-documento NUMERO] [--nome-na-arvore TEXTO] [--tipo-documental GERADOS|EXTERNOS|AMBOS] [--pagina N] [--json]` executa a mesma
 pesquisa Web de [`ies processo buscar`](processo-buscar.md) (tela
 `frmPesquisaProtocolo`, sessão de [`ies login`](sessao-login.md), sem
 relogin, sem REST/SOAP), com a pesquisa **em documentos**. Sintaxe
-aprovada pelo proprietário em 04/11/2026; o stub `documento buscar
-[--assunto]` foi substituído (`--assunto` nunca foi implementado; filtros
-só entram com uso e evidência).
+aprovada pelo proprietário em 04/11/2026.
 
 ## Entrada
 
@@ -36,8 +34,9 @@ conferida no Controle.
 O argumento posicional permanece protocolo. `--texto TEXTO` usa o
 controle independente `q`, sem converter texto em número SEI. Sem
 protocolo, envia-se o protocolo vazio, desde que exista texto, tipo ou
-período efetivo. Paginação isolada e assunto sem ID não constituem critério
-efetivo; a ausência de critério é saída 2 antes de configuração. Texto
+período efetivo. Um filtro de autocomplete, como `--assunto`, também
+permite omitir o protocolo. Paginação isolada sai com código 2 antes da
+configuração. Texto
 vazio ou com controles também é recusado na borda. JSON conserva `termo`
 (vazio se omitido) e acrescenta `texto` quando solicitado.
 
@@ -106,6 +105,20 @@ como dimensões independentes, além da instalação, cenário e unidade. A
 migração preserva registros anteriores com nome vazio. Coorte desconhecida
 ou página não observada não é zero e não permite fallback por protocolo.
 O replay original permanece pendente; não inferir semântica de matching real.
+
+### Gerados e externos (#879, em desenvolvimento)
+
+`--tipo-documental gerados|externos|ambos` seleciona as caixas
+`chkSinDocumentosGerados` e `chkSinDocumentosRecebidos`, separadas de
+`--tipo` (série). Sem a opção, preserva-se a seleção servida.
+A opção isolada não constitui critério de busca. Quando explícita,
+exige os dois controles checkbox únicos, habilitados e com valor S;
+a página seguinte precisa repetir a seleção observada. JSON registra
+`tipo_documental` quando solicitado. Derivação sintética, não replay
+do POST original. A coorte SQLite inclui o escopo: registros legados
+ficam em `ambos` por compatibilidade; nenhum subconjunto herda a coorte
+ampla, zero ou fallback por protocolo. E2E sintético escrito para escopos
+com o mesmo termo e total, página 2, zero e desconhecido; não é replay.
 
 ## Fluxo e orçamento
 
@@ -234,9 +247,11 @@ período deriva de `txtDataInicio` e `txtDataFim`. A ausência de controle
 `TipoNaoOferecidoPelaTela`. A busca continua com 3 requisições (4 com
 página maior que 1), sem retries.
 
-`--assunto` ainda falha fechado: o autocompletar depende do
-`hdnIdAssunto` resolvido, não do texto solto. Testes live: **NOT_RUN**;
-a presença desses filtros varia por instalação.
+`--assunto` resolve e envia o ID publicado pelo autocomplete. A pesquisa
+em documentos também aceita `--descricao`, `--observacao`, órgão e
+unidade geradora, assinante, contato com papéis, até três geradores,
+tramitações, tipo de data e faixa de valor quando servida.
+[Opções compartilhadas](processo-buscar.md#opções-compartilhadas-da-pesquisa-web)
 
 ### Recusas próprias dos filtros
 

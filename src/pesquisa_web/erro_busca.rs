@@ -23,6 +23,10 @@ pub(crate) enum ErroBuscaDeProcesso {
     #[error("ContatoAmbiguo: informe o código, a sigla ou o nome exato do interessado")]
     ContatoAmbiguo,
     ContatoEcoDivergente,
+    AutocompleteDaPesquisaInvalido {
+        campo: &'static str,
+        motivo: &'static str,
+    },
     Link(#[from] ErroLinkDaPesquisa),
     Pesquisa(#[from] ErroPesquisaProtocolo),
     Paginacao(#[from] ErroPaginacaoDaPesquisa),
@@ -44,6 +48,7 @@ impl ErroBuscaDeProcesso {
             | Self::ContatoNaoOferecido
             | Self::ContatoAmbiguo
             | Self::ContatoEcoDivergente
+            | Self::AutocompleteDaPesquisaInvalido { .. }
             | Self::Link(_)
             | Self::Paginacao(_) => false,
         }

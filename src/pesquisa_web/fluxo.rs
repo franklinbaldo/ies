@@ -211,6 +211,15 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
     let url_da_tela = link_da_pesquisa(instalacao, &controle.url, &controle.html)?;
     // 2. GET da tela de pesquisa pelo link publicado.
     let tela = obter_tela(cookie, &url_da_tela, requisicoes, envio)?;
+    let servida_inicial = servida(&tela)?;
+    let selecoes = super::selecoes::resolver(
+        envio,
+        instalacao,
+        &servida_inicial,
+        cookie,
+        filtros,
+        requisicoes,
+    )?;
     // Uma consulta adicional, somente para o filtro explícito de interessado.
     let contato_resolvido = if let Some(pedido_contato) = filtros.contato_pedido {
         if !matches!(A::EM, super::regras_formulario::PesquisarEm::Processos) {
@@ -219,7 +228,7 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
         Some(super::contato::resolver(
             envio,
             instalacao,
-            &servida(&tela)?,
+            &servida_inicial,
             cookie,
             pedido_contato,
             requisicoes,
@@ -228,6 +237,7 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
         None
     };
     let filtros = FiltrosDaPesquisa {
+        selecoes: &selecoes,
         contato: contato_resolvido
             .as_ref()
             .map(|(id, rotulo)| ContatoResolvido { id, rotulo })
@@ -239,7 +249,7 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
     let submissao = derivar_pesquisa_em_filtrada(
         A::EM,
         instalacao,
-        &servida(&tela)?,
+        &servida_inicial,
         (unidade, termo),
         filtros,
     )?;
@@ -251,6 +261,9 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
             .as_ref()
             .ok_or(ErroBuscaDeProcesso::ContatoEcoDivergente)?;
         super::contato::conferir_eco(html, contato)?;
+    }
+    if let Some(html) = &html {
+        super::selecoes::conferir_eco(html, filtros)?;
     }
     let Some(solicitada) = pedido.pagina else {
         return Ok(BuscaRealizada {
@@ -299,6 +312,7 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
             if let Some(contato) = filtros.contato {
                 super::contato::conferir_eco(&html, contato)?;
             }
+            super::selecoes::conferir_eco(&html, filtros)?;
             A::ler_pagina(&html, (pagina.esperada, pagina.numero)).map_err(|erro| {
                 ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Resposta(erro))
             })?

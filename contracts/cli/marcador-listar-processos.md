@@ -27,13 +27,14 @@ A contagem sintética exige fonte R completa; não extrapola páginas ausentes.
 O filtro é estado de sessão. A consulta lê o valor anterior, usa as ações
 publicadas para aplicar e restaurar o filtro e confere a unidade, o ID e o
 nome filtrado. A CLI deriva a restauração do formulário filtrado mais recente
-que recebeu e confere novamente o valor anterior em um GET da visão M.
-Se faltar a página filtrada, a CLI usa o formulário da visão por marcadores
-que leu antes da aplicação.
+aproveitável, mesmo quando a leitura da tabela falha, e confere novamente o
+valor anterior em um GET da visão M. Se não houver formulário filtrado
+aproveitável, usa o formulário da visão por marcadores anterior à aplicação.
 
 Se a restauração ou sua releitura falhar, a CLI retorna erro, omite a lista
 e orienta a conferência na interface. Nenhum POST tem repetição automática.
-A verificação cobre o valor do filtro na sessão.
+A verificação cobre o valor do filtro na sessão, não a posição anterior
+da caixa. A paginação solicita uma categoria por vez.
 
 [Evidência histórica](../../contracts/evidencias/marcador-listar_processos.md)
 e [replay](../../docs/validacao-replay/2026-11-04-unidade-listar-processos-acervo.md):

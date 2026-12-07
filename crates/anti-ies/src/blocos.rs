@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
 
+pub(crate) mod cancelar_disponibilizacao;
 pub(crate) mod concluir;
 pub(crate) mod devolver;
 pub(crate) mod reabrir;
@@ -62,6 +63,7 @@ struct PerfilLista {
     sintetico: bool,
     conclusao: bool,
     inclui_concluidos: bool,
+    cancelaveis: Vec<String>,
 }
 
 fn html(
@@ -163,6 +165,14 @@ fn html(
         } else {
             String::new()
         };
+        let cancelar = if perfil.cancelaveis.contains(&linha.numero) {
+            format!(
+                "<a href='controlador.php?acao={}&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Cancelar Disponibilização</a>",
+                cancelar_disponibilizacao::ACAO
+            )
+        } else {
+            String::new()
+        };
         let devolver = if perfil.sintetico
             && pagina.tipo == Tipo::Assinatura
             && linha.estado == "Recebido"
@@ -207,7 +217,7 @@ fn html(
         } else {
             String::new()
         };
-        write!(saida, "<tr><td><input type='checkbox'>{alterar}{disponibilizar}{devolver}{concluir}{reabrir}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td><td>{}</td><td>{}</td></tr>",
+        write!(saida, "<tr><td><input type='checkbox'>{alterar}{disponibilizar}{cancelar}{devolver}{concluir}{reabrir}</td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td><td>{}</td><td>{}</td></tr>",
             escapar(&linha.estado), escapar(&linha.descricao)).expect("String");
     }
     saida.push_str("</table></form></body></html>");
@@ -259,6 +269,7 @@ pub(crate) fn responder(
             let mut alteraveis = Vec::new();
             let mut disponiveis = Vec::new();
             let mut devolviveis = Vec::new();
+            let mut cancelaveis = Vec::new();
             if tipo == Tipo::Assinatura && instalacao.url_base() == "https://sei.test/sei" {
                 for linha in &pagina.linhas {
                     match iesei::bloco_destino_sintetico::ler(
@@ -272,6 +283,18 @@ pub(crate) fn responder(
                         Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
                     }
                     if numero_pagina == 1 {
+                        if linha.estado == "Disponibilizado" {
+                            match iesei::bloco_disponibilizar_sintetico::geradora_cancelavel(
+                                &tx,
+                                instalacao,
+                                cenario,
+                                &linha.numero,
+                            ) {
+                                Ok(true) => cancelaveis.push(linha.numero.clone()),
+                                Ok(false) => {}
+                                Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
+                            }
+                        }
                         if linha.estado == "Recebido" {
                             match blocos::devolucao_oferecida(
                                 &tx,
@@ -326,6 +349,7 @@ pub(crate) fn responder(
                     sintetico,
                     conclusao,
                     inclui_concluidos,
+                    cancelaveis,
                 },
             );
             if tx.commit().is_err() {

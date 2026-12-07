@@ -38,6 +38,9 @@ pub(crate) const CAMPOS_USUARIO_DA_PESQUISA: &[&str] = &[
     "rdoPesquisarEm",
     "chkSinDocumentosGerados",
     "chkSinDocumentosRecebidos",
+    "chkSinConsiderarDocumentos",
+    "chkSinTramitacao",
+    "chkSinRestringirOrgao",
     "selOrgaoPesquisa[]",
     "txtProtocoloPesquisa",
     "txtNumeroDocumentoPesquisa",
@@ -46,11 +49,22 @@ pub(crate) const CAMPOS_USUARIO_DA_PESQUISA: &[&str] = &[
     "txtObservacaoPesquisa",
     "txtContato",
     "chkSinInteressado",
+    "chkSinRemetente",
+    "chkSinDestinatario",
+    "txtUnidade",
+    "txtAssunto",
+    "txtAssinante",
+    "txtUsuarioGerador1",
+    "txtUsuarioGerador2",
+    "txtUsuarioGerador3",
     "q",
     "selTipoProcedimentoPesquisa",
     "selSeriePesquisa",
     "txtDataInicio",
     "txtDataFim",
+    "selData",
+    "txtDinValorInicio",
+    "txtDinValorFim",
 ];
 
 /// Respostas 200 reconhecidas: a tabela de resultado ou o aviso de que a
@@ -73,7 +87,15 @@ pub(crate) const PESQUISAR_PROTOCOLO: OperacaoDeFormulario = OperacaoDeFormulari
     formulario: "frmPesquisaProtocolo",
     envio: EnvioDoFormulario::BotaoDeEnvio("sbmPesquisar"),
     campos_ocultos_exigidos: CAMPOS_OCULTOS_DA_PESQUISA,
-    campos_ocultos_reescritos: &["hdnIdContato"],
+    campos_ocultos_reescritos: &[
+        "hdnIdUnidade",
+        "hdnIdAssunto",
+        "hdnIdAssinante",
+        "hdnIdContato",
+        "hdnIdUsuarioGerador1",
+        "hdnIdUsuarioGerador2",
+        "hdnIdUsuarioGerador3",
+    ],
     campos_usuario: CAMPOS_USUARIO_DA_PESQUISA,
     resultado: MARCADORES_DA_RESPOSTA,
     unidade: ConferenciaDaUnidade::NaTelaDoFormulario,
@@ -233,7 +255,31 @@ fn derivar_com(
     // destas regras; ler a tela em memória não tem efeito.
     let dom = crate::tela_html::arvore(tela.html);
     let form = localizar_formulario(&dom, operacao.formulario)?;
-    let regras = ler_regras_da_tela(form, em)?;
+    if filtros.tipo_documental.is_some() && em != PesquisarEm::Documentos {
+        return Err(ErroFiltro::CriterioNaoOferecidoPelaTela.into());
+    }
+    let orgaos = filtros
+        .avancados
+        .map_or(&[][..], |opcoes| opcoes.orgao_gerador.as_slice());
+    let paginando = inicio.is_some();
+    let assinante = filtros
+        .selecoes
+        .iter()
+        .any(|s| s.oculto() == "hdnIdAssinante");
+    let regras = ler_regras_da_tela(
+        form,
+        em,
+        filtros.tipo_documental,
+        orgaos,
+        paginando,
+        assinante,
+    )?;
+    if inicio.is_some() && filtros.tipo_documental.is_some() {
+        let eco = ler_regras_da_tela(form, em, None, orgaos, paginando, assinante)?;
+        if eco.caixas_de_documento != regras.caixas_de_documento {
+            return Err(ErroFiltro::CriterioNaoOferecidoPelaTela.into());
+        }
+    }
     // O navegador conta `maxlength` em unidades UTF-16; termo maior não
     // seria digitável na tela servida e não sai em POST.
     let maxlength = regras.maxlength_do_termo;
@@ -251,6 +297,13 @@ fn derivar_com(
     );
     campos.push(("txtProtocoloPesquisa", protocolo));
     let mut extras = derivar_campos(form, em == PesquisarEm::Documentos, filtros)?;
+    let tags: Vec<_> = form.descendentes().collect();
+    extras.extend(super::selecoes::campos(
+        &tags,
+        filtros.selecoes,
+        filtros.avancados,
+        paginando,
+    )?);
     if let Some(contato) = filtros.contato {
         if em != PesquisarEm::Processos {
             return Err(ErroFiltro::CriterioNaoOferecidoPelaTela.into());
