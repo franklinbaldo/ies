@@ -151,7 +151,8 @@ pub(crate) fn responder(
         Some(
             crate::grupos_bloco::LISTA
             | crate::grupos_bloco::CADASTRO
-            | crate::grupos_bloco::ALTERAR,
+            | crate::grupos_bloco::ALTERAR
+            | crate::grupos_bloco::EXCLUIR,
         ) if eh_controlador_sei(alvo) => {
             crate::grupos_bloco::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }

@@ -22,6 +22,16 @@ pub fn nome_valido(nome: &str) -> bool {
         && nome.encode_utf16().count() <= 100
 }
 
+fn registrar_id(tx: &Transaction<'_>, escopo: Escopo<'_>, id: i64) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT INTO sim_grupo_bloco_sequencia VALUES (?1,?2,?3)
+         ON CONFLICT(origem,cenario)
+         DO UPDATE SET maior_id = MAX(sim_grupo_bloco_sequencia.maior_id, excluded.maior_id)",
+        params![escopo.instalacao.url_base(), escopo.cenario, id],
+    )
+    .map(|_| ())
+}
+
 /// Indica se o catálogo foi semeado para a unidade.
 ///
 /// # Errors
@@ -70,6 +80,13 @@ pub fn semear(
             params![origem, escopo.cenario, escopo.unidade, grupo.id, grupo.nome],
         )?;
     }
+    if let Some(maior) = grupos
+        .iter()
+        .filter_map(|grupo| grupo.id.parse().ok())
+        .max()
+    {
+        registrar_id(&tx, escopo, maior)?;
+    }
     tx.commit()
 }
 
@@ -111,16 +128,18 @@ pub fn criar_na_transacao(
         return Err(rusqlite::Error::InvalidQuery);
     }
     let origem = escopo.instalacao.url_base();
-    let maior: i64 = tx.query_row("SELECT COALESCE(MAX(CAST(id_grupo AS INTEGER)),0) FROM sim_grupo_bloco WHERE origem=?1 AND cenario=?2",
-        params![origem, escopo.cenario], |r| r.get(0))?;
-    let id = maior
-        .checked_add(1)
-        .ok_or(rusqlite::Error::InvalidQuery)?
-        .to_string();
+    let maior: i64 = tx.query_row(
+        "SELECT COALESCE((SELECT maior_id FROM sim_grupo_bloco_sequencia WHERE origem=?1 AND cenario=?2),0)",
+        params![origem, escopo.cenario],
+        |r| r.get(0),
+    )?;
+    let novo = maior.checked_add(1).ok_or(rusqlite::Error::InvalidQuery)?;
+    let id = novo.to_string();
     tx.execute(
         "INSERT INTO sim_grupo_bloco VALUES (?1,?2,?3,?4,?5)",
         params![origem, escopo.cenario, escopo.unidade, id, nome],
     )?;
+    registrar_id(tx, escopo, novo)?;
     Ok(id)
 }
 
@@ -149,4 +168,135 @@ pub fn alterar_na_transacao(
         ],
     )
     .map(|n| n == 1)
+}
+
+/// Exclui apenas o grupo lexical da unidade dentro da transação já aberta.
+///
+/// # Errors
+/// Recusa ID inválido, catálogo ausente e falhas do SQLite.
+pub fn excluir_na_transacao(
+    tx: &Transaction<'_>,
+    escopo: Escopo<'_>,
+    id: &str,
+) -> rusqlite::Result<bool> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) || !catalogo_existe(tx, escopo)? {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    tx.execute(
+        "DELETE FROM sim_grupo_bloco
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+        params![
+            escopo.instalacao.url_base(),
+            escopo.cenario,
+            escopo.unidade,
+            id
+        ],
+    )
+    .map(|n| n == 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn grupo(id: &str) -> Grupo {
+        Grupo {
+            id: id.to_owned(),
+            nome: "Mesmo nome".to_owned(),
+        }
+    }
+
+    #[test]
+    fn excluir_preserva_identidade_lexical_escopo_e_catalogo_vazio() {
+        let mut banco = Connection::open_in_memory().unwrap();
+        banco.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        banco
+            .execute_batch(concat!(
+                include_str!("../migrations/0078_grupos_bloco.sql"),
+                "\n",
+                include_str!("../migrations/0080_sequencia_grupos_bloco.sql")
+            ))
+            .unwrap();
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let alvo = Escopo {
+            instalacao: &instalacao,
+            cenario: "c",
+            unidade: "A",
+        };
+        let vizinho = Escopo {
+            unidade: "B",
+            ..alvo
+        };
+        let outro_cenario = Escopo {
+            cenario: "d",
+            ..alvo
+        };
+        for escopo in [alvo, vizinho, outro_cenario] {
+            semear(&mut banco, escopo, &[grupo("007"), grupo("7")]).unwrap();
+        }
+
+        {
+            let tx = banco.transaction().unwrap();
+            assert!(excluir_na_transacao(&tx, alvo, "007").unwrap());
+            assert_eq!(listar(&tx, alvo).unwrap(), Some(vec![grupo("7")]));
+            tx.rollback().unwrap();
+        }
+        assert_eq!(
+            listar(&banco, alvo).unwrap(),
+            Some(vec![grupo("007"), grupo("7")])
+        );
+        let tx = banco.transaction().unwrap();
+        assert!(excluir_na_transacao(&tx, alvo, "007").unwrap());
+        assert!(!excluir_na_transacao(&tx, alvo, "007").unwrap());
+        assert_eq!(listar(&tx, alvo).unwrap(), Some(vec![grupo("7")]));
+        assert!(excluir_na_transacao(&tx, alvo, "7").unwrap());
+        assert!(excluir_na_transacao(&tx, alvo, "").is_err());
+        tx.commit().unwrap();
+        assert_eq!(listar(&banco, alvo).unwrap(), Some(vec![]));
+        for escopo in [vizinho, outro_cenario] {
+            assert_eq!(
+                listar(&banco, escopo).unwrap(),
+                Some(vec![grupo("007"), grupo("7")])
+            );
+        }
+    }
+
+    #[test]
+    fn criacao_preserva_a_sequencia_aplicada_a_um_catalogo_preexistente() {
+        let mut banco = Connection::open_in_memory().unwrap();
+        banco
+            .execute_batch(include_str!("../migrations/0078_grupos_bloco.sql"))
+            .unwrap();
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let escopo = Escopo {
+            instalacao: &instalacao,
+            cenario: "teste",
+            unidade: "UNIDADE",
+        };
+        banco
+            .execute(
+                "INSERT INTO sim_grupo_bloco_catalogo VALUES (?1,?2,?3)",
+                params![instalacao.url_base(), escopo.cenario, escopo.unidade],
+            )
+            .unwrap();
+        banco
+            .execute(
+                "INSERT INTO sim_grupo_bloco VALUES (?1,?2,?3,'009','Existente')",
+                params![instalacao.url_base(), escopo.cenario, escopo.unidade],
+            )
+            .unwrap();
+        banco
+            .execute_batch(include_str!(
+                "../migrations/0080_sequencia_grupos_bloco.sql"
+            ))
+            .unwrap();
+        let tx = banco.transaction().unwrap();
+        assert!(excluir_na_transacao(&tx, escopo, "009").unwrap());
+        assert_eq!(criar_na_transacao(&tx, escopo, "Novo").unwrap(), "10");
+        tx.commit().unwrap();
+        let tx = banco.transaction().unwrap();
+        assert!(excluir_na_transacao(&tx, escopo, "10").unwrap());
+        assert_eq!(criar_na_transacao(&tx, escopo, "Seguinte").unwrap(), "11");
+        tx.commit().unwrap();
+    }
 }

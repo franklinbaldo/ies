@@ -55,3 +55,18 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md).
 `ies grupo-bloco alterar ID --nome NOME` confere o ID no formulário, envia uma confirmação e relê o catálogo da unidade. O replay da UnB, de Goiás e da UFRJ comprova o mesmo ID após a alteração. A bancada preserva os demais grupos e separa grupos homônimos de outra unidade. Ensaio da CLI em treinamento `NOT_RUN`.
 
 [PR #1157](https://github.com/franklinbaldo/ies/pull/1157) · [Replay](https://github.com/franklinbaldo/ies/actions/runs/47868252672) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47868258383)
+
+## Excluir um grupo de blocos
+
+`ies grupo-bloco excluir ID` localiza o grupo por ID exato no catálogo
+integral. Com `--confirmar`, faz um POST para a seleção individual,
+confere o redirecionamento e relê o catálogo. A bancada preserva os
+outros grupos e evita reutilizar o ID após a exclusão.
+
+O replay da UnB, de Goiás e da UFRJ conferiu o formulário, o aceite e a
+releitura. Na UFRJ, o último grupo saiu do catálogo. A gravação não
+inclui o corpo original do POST. Ensaio da CLI em treinamento `NOT_RUN`.
+[Contrato](../contracts/cli/grupo-bloco-excluir.md) ·
+[PR #1163](https://github.com/franklinbaldo/ies/pull/1163) ·
+[Replay](https://github.com/franklinbaldo/ies/actions/runs/47875440721) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47875454391)
