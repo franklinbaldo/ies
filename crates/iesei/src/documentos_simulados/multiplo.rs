@@ -166,7 +166,7 @@ mod tests {
             .unwrap();
         assert!(matches!(
             criar_multiplo(&banco, &origem, "cena", "U", &["7", "8"], "291", "0011519"),
-            Err(ErroDocumentosSimulados::Sqlite(_))
+            Err(ErroDocumentosSimulados::Sqlite(erro)) if erro.to_string().contains("falha sintética")
         ));
         for id in ["7", "8"] {
             assert!(
