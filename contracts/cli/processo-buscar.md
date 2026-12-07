@@ -124,6 +124,18 @@ Controle), `origem: "web"` e `requisicoes`.
   `ErroSubmissaoFormulario`), do 302 (`ErroRedirecionamentoDaPesquisa`),
   das linhas (`ErroResultadoPesquisa`) e do transporte (`status_http`).
 
+### Bancada do NUP exato
+
+O anti-IES modela o 302 por NUP integral formatado, quando há uma única
+identidade no estado sintético da instalação e do cenário, pertencente à
+unidade da sessão, com a seleção padrão de órgãos e sem filtros adicionais.
+A CLI lê apenas o ID interno, sem seguir o redirecionamento (três
+requisições). A ausência de registro, termo parcial, identidade ambígua,
+outra unidade e combinação de filtros não constituem zero observado: a
+bancada devolve dados insuficientes. Esta hipótese não simula o índice
+ou as permissões do SEI real. O 302 original foi observado na
+[UnB em 03/11/2026](../../docs/como-o-sei-funciona/pesquisa-de-protocolo.md).
+
 ## Paginação (regra observada)
 
 O resultado publica `function navegar(inicio)`, que faz
