@@ -203,6 +203,7 @@ struct PaginaDaLista {
     unidade: String,
     url: String,
     html: HtmlServido,
+    codificacao: Option<crate::formulario_web::CodificacaoDaTela>,
 }
 
 fn abrir_lista_via<R: Read>(
@@ -234,13 +235,16 @@ fn abrir_lista_via<R: Read>(
         "btnGrupoBlocoListar",
         AcaoDoSei::GrupoBlocoListar,
     )?;
-    let html = transporte::decodificar_resposta(get(&url, cookie)?)?;
+    let resposta = get(&url, cookie)?;
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime);
+    let html = transporte::decodificar_resposta(resposta)?;
     conferir_unidade(&html, &unidade)?;
     Ok(PaginaDaLista {
         instalacao: controle.instalacao,
         unidade,
         url,
         html,
+        codificacao,
     })
 }
 
