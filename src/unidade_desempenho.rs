@@ -252,9 +252,19 @@ pub(crate) fn executar(unidade: Option<&str>, json: bool, periodo: Periodo) -> a
     if json {
         println!("{}", serde_json::to_string(&resultado)?);
     } else {
+        let criterio = if resultado.concluidos {
+            "Somente concluídos"
+        } else {
+            "Sem filtro de concluídos"
+        };
+        let rotulo = if resultado.total == 1 {
+            "tipo de processo retornado"
+        } else {
+            "tipos de processo retornados"
+        };
         println!(
-            "Desempenho em {} de {} a {}. {} tipos de processo.",
-            resultado.unidade, resultado.de, resultado.ate, resultado.total
+            "Desempenho em {} de {} a {}. {}. {} {}.",
+            resultado.unidade, resultado.de, resultado.ate, criterio, resultado.total, rotulo
         );
         for item in resultado.itens {
             println!("{} | {} | {}", item.tipo, item.quantidade, item.tempo_medio);
