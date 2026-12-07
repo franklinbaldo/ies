@@ -47,8 +47,8 @@ fn estado() -> (Connection, Instalacao) {
 
 #[test]
 fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
-    // Anotação, prévia/retirada, releitura independente, segunda retirada e recusa.
-    const PEDIDOS: usize = 8 + 3 + 7 + 4 + 7 + 3;
+    // Anotação, inspeção do homônimo, prévia/retirada, releitura e segunda retirada.
+    const PEDIDOS: usize = 8 + 4 + 3 + 7 + 4 + 7 + 3;
     let pasta = Pasta::nova();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -140,6 +140,30 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
     assert_eq!(anotacao["alterado"], true);
     assert_eq!(anotacao["requisicoes"], 8);
 
+    // A retirada posterior apagaria a evidência de uma anotação cruzada.
+    // Inspecionar 009 enquanto ambos os documentos ainda pertencem ao bloco.
+    let resultado = executar_cli(&[
+        "anotar",
+        BLOCO,
+        "--documento",
+        ALVO,
+        "--texto",
+        "Não gravar no homônimo",
+    ]);
+    assert!(
+        resultado.status.success(),
+        "{}",
+        String::from_utf8_lossy(&resultado.stderr)
+    );
+    let homonimo = json(&resultado);
+    assert_eq!(homonimo["bloco"], BLOCO);
+    assert_eq!(homonimo["documento"], ALVO);
+    assert_eq!(homonimo["anotacao_anterior"], "Original");
+    assert_eq!(homonimo["anotacao"], "Não gravar no homônimo");
+    assert_eq!(homonimo["confirmado"], false);
+    assert_eq!(homonimo["alterado"], false);
+    assert_eq!(homonimo["requisicoes"], 4);
+
     for (documento, confirmar, total, requisicoes) in [
         (ALVO, false, 2, 3),
         (ALVO, true, 2, 7),
@@ -173,8 +197,10 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
                 String::from_utf8_lossy(&resultado.stderr)
             );
             let releitura = json(&resultado);
+            assert_eq!(releitura["bloco"], BLOCO);
             assert_eq!(releitura["documento"], VIZINHO);
             assert_eq!(releitura["anotacao_anterior"], texto);
+            assert_eq!(releitura["anotacao"], "Não gravar");
             assert_eq!(releitura["confirmado"], false);
             assert_eq!(releitura["alterado"], false);
             assert_eq!(releitura["requisicoes"], 4);
@@ -189,7 +215,7 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
         .filter(|(_, p)| p.starts_with("POST "))
         .collect();
     assert!(
-        matches!(posts.as_slice(), [(4, anotacao), (14, primeiro), (25, segundo)]
+        matches!(posts.as_slice(), [(4, anotacao), (18, primeiro), (29, segundo)]
         if anotacao.contains("acao=rel_bloco_protocolo_alterar")
             && primeiro.contains("acao=rel_bloco_protocolo_excluir")
             && segundo.contains("acao=rel_bloco_protocolo_excluir"))
