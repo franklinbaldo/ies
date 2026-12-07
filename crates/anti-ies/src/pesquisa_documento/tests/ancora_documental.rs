@@ -413,3 +413,74 @@ fn coorte_parcial_nao_redireciona_para_documento_exato() {
         assert_eq!(buscar(&banco, offset).estado, Estado::Ok);
     }
 }
+
+#[test]
+fn descricao_e_observacao_documentais_preservam_eco_e_isolamento() {
+    use iesei::pesquisa_documento::{Criterios, registrar_sem_resultado};
+
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    banco_cassettes::guardar(
+        &mut banco,
+        "cenario",
+        &ControleResumido {
+            instalacao: instalacao.clone(),
+            unidade: unidade.clone(),
+            recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+            gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+        },
+    )
+    .unwrap();
+    registrar_sem_resultado(
+        &banco,
+        &instalacao,
+        "cenario",
+        &unidade,
+        Criterios {
+            termo: "",
+            q: "",
+            numero_proprio: "",
+            nome_na_arvore: "",
+            tipo_documental: "ambos",
+            descricao: "007",
+            observacao: "A & B",
+        },
+    )
+    .unwrap();
+    let base = "rdoPesquisarEm=D&chkSinDocumentosGerados=S&chkSinDocumentosRecebidos=S&txtProtocoloPesquisa=&selOrgaoPesquisa%5B%5D=0&hdnInicio=0";
+    for (filtros, esperado) in [
+        (
+            "&txtDescricaoPesquisa=007&txtObservacaoPesquisa=A+%26+B",
+            Estado::Ok,
+        ),
+        ("&txtDescricaoPesquisa=007", Estado::DadosInsuficientes),
+        (
+            "&txtDescricaoPesquisa=7&txtObservacaoPesquisa=A+%26+B",
+            Estado::DadosInsuficientes,
+        ),
+        (
+            "&txtDescricaoPesquisa=A+%26+B&txtObservacaoPesquisa=007",
+            Estado::DadosInsuficientes,
+        ),
+    ] {
+        let resposta = responder_pesquisa(
+            "POST",
+            "/sei/controlador.php?acao=protocolo_pesquisar",
+            &format!("{base}{filtros}"),
+            &banco,
+            &instalacao,
+            "cenario",
+        );
+        assert_eq!(resposta.estado, esperado, "{filtros}");
+        assert_eq!(
+            resposta.corpo.contains("pesquisaSemResultado"),
+            esperado == Estado::Ok
+        );
+        if esperado == Estado::Ok {
+            assert!(resposta.corpo.contains("value=\"007\""));
+            assert!(resposta.corpo.contains("value=\"A &amp; B\""));
+        }
+    }
+}
