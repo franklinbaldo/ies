@@ -35,6 +35,7 @@ enum ErroDestino {
     DestinoNaoOferecido,
     DestinoAmbiguo,
     OrigemNaoSintetica,
+    EstadoNaoGerado,
 }
 
 #[derive(serde::Serialize)]
@@ -127,6 +128,14 @@ fn executar_via<V: EnvioDoControle>(
     let url = lista
         .url_de_alteracao(&controle.instalacao, &url_lista, numero)
         .map_err(FalhaLeitura::from)?;
+    // Política da bancada, não uma regra inferida para instalações SEI.
+    if sessao.origem() == "https://sei.test/sei"
+        && !lista.lista.itens.iter().any(|linha| {
+            linha.numero == numero && linha.estado == crate::bloco_estado::EstadoDoBloco::Gerado
+        })
+    {
+        return Err(ErroDestino::EstadoNaoGerado);
+    }
     let resposta = envio.get(&url, cookie)?;
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
         .ok_or(ErroDestino::CharsetNaoSuportado)?;
