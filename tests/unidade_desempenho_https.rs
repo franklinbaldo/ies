@@ -66,7 +66,7 @@ fn escuta() -> TcpListener {
 }
 
 fn executar(concluidos: bool, de: &str, ate: &str) -> Output {
-    executar_com_mutacao(concluidos, de, ate, None)
+    executar_com_mutacao(concluidos, de, ate, None, true)
 }
 
 fn executar_com_mutacao(
@@ -74,6 +74,7 @@ fn executar_com_mutacao(
     de: &str,
     ate: &str,
     mutacao: Option<(&str, &str)>,
+    json: bool,
 ) -> Output {
     let pasta = fixture_tls::Pasta::nova();
     let (cert, identidade_tls) = fixture_tls::identidade(&pasta.0, "sei.test");
@@ -145,7 +146,10 @@ fn executar_com_mutacao(
             eventos
         });
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
-        comando.args(["--json", "unidade", "desempenho", "--de", de, "--ate", ate]);
+        if json {
+            comando.arg("--json");
+        }
+        comando.args(["unidade", "desempenho", "--de", de, "--ate", ate]);
         if concluidos {
             comando.arg("--concluidos");
         }
@@ -212,7 +216,7 @@ fn desempenho_binario_recusa_periodo_sem_observacao() {
 }
 
 fn conferir_recusa_mutacao(antes: &str, depois: &str, diagnostico: &str) {
-    let saida = executar_com_mutacao(true, "01/02/2024", "29/02/2024", Some((antes, depois)));
+    let saida = executar_com_mutacao(true, "01/02/2024", "29/02/2024", Some((antes, depois)), true);
     assert!(!saida.status.success());
     assert!(saida.stdout.is_empty());
     let erro = String::from_utf8_lossy(&saida.stderr);
@@ -244,4 +248,34 @@ fn desempenho_binario_recusa_tabela_nao_identificada() {
         "<table data-xx=",
         "Resultado da consulta de desempenho ausente",
     );
+}
+
+#[test]
+fn desempenho_binario_exibe_modo_e_total_de_tipos() {
+    for (concluidos, criterio, linha) in [
+        (
+            false,
+            "Sem filtro de concluídos",
+            "Atendimento & análise | 1234 | 1d 3h",
+        ),
+        (
+            true,
+            "Somente concluídos",
+            "Atendimento & análise | 25 | 2h 5m",
+        ),
+    ] {
+        let saida = executar_com_mutacao(concluidos, "01/02/2024", "29/02/2024", None, false);
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let texto = String::from_utf8(saida.stdout).unwrap();
+        assert_eq!(
+            texto,
+            format!(
+                "Desempenho em PPI de 01/02/2024 a 29/02/2024. {criterio}. 1 tipo de processo retornado.\n{linha}\n"
+            )
+        );
+    }
 }
