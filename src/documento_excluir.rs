@@ -220,9 +220,7 @@ mod acervo {
         assert!(depois.documentos_incluidos && !depois.pastas_nao_carregadas);
         assert!(!depois.documentos.iter().any(|d| d.id == *documento));
     }
-
 }
-
 
 // Candidato para a segunda fatia. Só o replay original pode confirmar a
 // forma publicada na tela do nó; esta rodada não habilita o GET mutador.
@@ -243,8 +241,7 @@ fn destino_da_funcao<'h>(
     let [i] = definicoes.as_slice() else {
         anyhow::bail!("FuncaoDeExclusaoDocumentalAusenteOuAmbigua");
     };
-    let Some([cabecalho, confirmacao, destino, fecha_if, fecha_funcao]) =
-        linhas.get(*i..*i + 5)
+    let Some([cabecalho, confirmacao, destino, fecha_if, fecha_funcao]) = linhas.get(*i..*i + 5)
     else {
         anyhow::bail!("FuncaoDeExclusaoDocumentalForaDaForma");
     };
@@ -300,7 +297,10 @@ fn candidato_funcao_exclusao_confere_as_duas_identidades_e_hash() {
         html.replace("if (confirm(", "//if (confirm("),
         html.replace("documento_excluir", "procedimento_excluir"),
         html.replace("id_documento=021", "id_documento=021&id_documento=021"),
-        html.replace("id_procedimento=10", "id_procedimento=10&id_procedimento=10"),
+        html.replace(
+            "id_procedimento=10",
+            "id_procedimento=10&id_procedimento=10",
+        ),
         html.replace(&"a".repeat(64), "curto"),
         html.replace("controlador.php?", "https://outro.test/controlador.php?"),
         format!("{html}\n{html}"),
