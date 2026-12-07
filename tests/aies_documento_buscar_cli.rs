@@ -42,6 +42,7 @@ enum EstadoDeBusca {
     TipoDocumental(&'static str, &'static str, &'static str),
     ContatoProcessual(u32),
     Avancada(avancada::Caso),
+    AvancadaDocumental,
 }
 
 struct Pasta(PathBuf);
@@ -153,7 +154,8 @@ fn encaminhar(
     canal: &mut impl Read,
     destino: &mut impl Write,
     texto_documental: Option<(&str, &str, &str, &str, &str, u64)>,
-    avancada: Option<(avancada::Caso, usize)>,
+    estado: EstadoDeBusca,
+    indice: u32,
 ) {
     let cab = cabecalho(canal);
     let texto = std::str::from_utf8(&cab).unwrap();
@@ -174,8 +176,14 @@ fn encaminhar(
         numero_documental::verificar_numero(&corpo, numero);
         nome_documental::verificar_nome(&corpo, nome);
     }
-    if let Some((caso, indice)) = avancada {
-        avancada::verificar_wire(caso, indice, texto, &corpo);
+    match estado {
+        EstadoDeBusca::Avancada(caso) => {
+            avancada::verificar_wire(caso, usize::try_from(indice).unwrap(), texto, &corpo);
+        }
+        EstadoDeBusca::AvancadaDocumental if indice == 2 => {
+            avancada_documental::verificar_wire(texto, &corpo);
+        }
+        _ => {}
     }
     destino.write_all(&cab).unwrap();
     destino.write_all(&corpo).unwrap();
@@ -272,11 +280,7 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
                 }
                 _ => None,
             };
-            let avancada = match estado {
-                EstadoDeBusca::Avancada(caso) => Some((caso, usize::try_from(indice).unwrap())),
-                _ => None,
-            };
-            encaminhar(&mut canal, &mut destino, texto, avancada);
+            encaminhar(&mut canal, &mut destino, texto, estado, indice);
             destino.shutdown(Shutdown::Write).unwrap();
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
@@ -427,3 +431,6 @@ mod tipo_documental;
 
 #[path = "aies_documento_buscar_cli/avancada.rs"]
 mod avancada;
+
+#[path = "aies_documento_buscar_cli/avancada_documental.rs"]
+mod avancada_documental;

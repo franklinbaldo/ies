@@ -16,10 +16,11 @@ As linhas do ambiente de teste usam processos sintéticos.
 | --- | --- | --- | --- |
 | Goiás | Unidade geradora `CGE/GETEC-18153` e inclusão de 01/12 a 06/12/2026 | 11 processos. Primeira página com 10 linhas. Segunda com a linha 11. | 4 na primeira página e 5 na segunda |
 | Goiás | Assunto `03.07.01.03` e o mesmo intervalo | Seis processos | 4 |
+| Goiás | Texto `contrato` em documentos gerados, restrito ao órgão ABC, com data de geração de 01/12 a 06/12/2026 | Aviso de nenhum resultado | 3 |
 | PEN3 5.0.4 | Unidade geradora `TESTE` | 89 processos. Faixas 1–10 e 11–20, com dez linhas distintas por página. | 4 na primeira página e 5 na segunda |
 | PEN3 5.0.4 | Assunto `930.a` | Aviso de nenhum resultado e assunto preservado no formulário | 4 |
 
-A CLI Windows de `0a63ca5e` conferiu esses seis resultados em treinamento.
+A CLI Windows de `0a63ca5e` conferiu esses sete resultados em treinamento.
 Em Goiás, as três listas da CLI preservaram a ordem e as identidades
 vistas no navegador. No PEN3, a seleção pela sigla exata `TESTE` foi
 confirmada entre três sugestões.
@@ -43,6 +44,7 @@ a combinação observada de instalação, cenário, unidade da sessão,
 serve o aviso de zero.
 [Oráculo de Goiás](../../tests/aies_documento_buscar_cli/avancada/goias.rs) ·
 [Oráculo do PEN3](../../tests/aies_documento_buscar_cli/avancada/pen3.rs) ·
+[POST documental](../../tests/fixtures/pesquisa-avancada-go-documentos-gerados.form) ·
 [Testes da CLI](../../tests/aies_documento_buscar_cli/avancada.rs) ·
 [PR #1028](https://github.com/franklinbaldo/ies/pull/1028)
 

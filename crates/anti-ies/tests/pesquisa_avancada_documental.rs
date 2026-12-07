@@ -10,19 +10,8 @@ use rusqlite::Connection;
 
 const ALVO: &str = "/sei/controlador.php?acao=protocolo_pesquisar";
 const CENARIO: &str = "go-documental-observada";
-const CORPO: &str = concat!(
-    "hdnInfraTipoPagina=1&sbmPesquisar=Pesquisar&rdoPesquisarEm=D",
-    "&chkSinDocumentosGerados=S&q=contrato&selOrgaoPesquisa%5B%5D=28&chkSinRestringirOrgao=S",
-    "&txtUnidade=&hdnIdUnidade=&txtAssunto=&hdnIdAssunto=",
-    "&txtAssinante=&hdnIdAssinante=&txtContato=&hdnIdContato=",
-    "&chkSinInteressado=S&chkSinRemetente=S&chkSinDestinatario=S",
-    "&txtDescricaoPesquisa=&txtObservacaoPesquisa=&txtProtocoloPesquisa=",
-    "&selTipoProcedimentoPesquisa=&selSeriePesquisa=&txtNumeroDocumentoPesquisa=",
-    "&txtNomeArvoreDocumentoPesquisa=&txtDinValorInicio=&txtDinValorFim=",
-    "&txtUsuarioGerador1=&hdnIdUsuarioGerador1=&txtUsuarioGerador2=&hdnIdUsuarioGerador2=",
-    "&txtUsuarioGerador3=&hdnIdUsuarioGerador3=&txtDataInicio=01%2F12%2F2026",
-    "&txtDataFim=06%2F12%2F2026&selData=G&hdnInicio=0",
-);
+const CORPO: &str =
+    include_str!("../../../tests/fixtures/pesquisa-avancada-go-documentos-gerados.form");
 const DERIVADO: &str = concat!(
     "hdnInfraTipoPagina=1&sbmPesquisar=Pesquisar&rdoPesquisarEm=D",
     "&chkSinDocumentosGerados=S&selOrgaoPesquisa%5B%5D=28&chkSinRestringirOrgao=S",

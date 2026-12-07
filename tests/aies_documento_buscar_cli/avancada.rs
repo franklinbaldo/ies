@@ -235,7 +235,9 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao, caso: Ca
     }
 }
 
-fn filtro_efetivo(corpo: &[u8]) -> BTreeMap<String, Vec<String>> {
+pub(super) fn filtro_efetivo(corpo: &[u8]) -> BTreeMap<String, Vec<String>> {
+    let em_processos = form_urlencoded::parse(corpo)
+        .any(|(campo, valor)| campo == "rdoPesquisarEm" && valor == "P");
     let mut campos = BTreeMap::<String, Vec<String>>::new();
     for (chave, valor) in form_urlencoded::parse(corpo) {
         // As telas gravadas usam Windows-1252. Os rótulos usam a comparação
@@ -256,6 +258,14 @@ fn filtro_efetivo(corpo: &[u8]) -> BTreeMap<String, Vec<String>> {
                     "S"
                 )
         ) {
+            continue;
+        }
+        if em_processos
+            && matches!(
+                (chave.as_ref(), valor.as_ref()),
+                ("chkSinDocumentosGerados" | "chkSinDocumentosRecebidos", "S")
+            )
+        {
             continue;
         }
         campos
