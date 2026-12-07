@@ -46,7 +46,7 @@ executado. Use `NOT_RUN` para ensaios pendentes.
 
 ## Cobertura das operações mapeadas
 
-A `main` tem **76 de 125 operações com um fluxo executável** (60,8%).
+A `main` tem **77 de 125 operações com um fluxo executável** (61,6%).
 Após a linha de base, entraram as publicações de documento, a busca
 de assunto e de contato, os grupos de blocos, a lixeira, os processos
 sobrestados, os controles de prazo, o histórico de assinaturas externas
@@ -63,7 +63,8 @@ e os textos padrão da unidade.
 [Comentários de documento](matriz-derivacao-cli-documento.md#comentários-de-um-documento) ·
 [Grupos de contatos](matriz-derivacao-cli-unidade.md#grupos-de-contatos-da-unidade) ·
 [Grupos de e-mail](matriz-derivacao-cli-unidade.md#grupos-de-e-mail-da-unidade) ·
-[Detalhe do grupo de e-mail](matriz-derivacao-cli-unidade.md#consultar-grupo-de-e-mail)
+[Detalhe do grupo de e-mail](matriz-derivacao-cli-unidade.md#consultar-grupo-de-e-mail) ·
+[Movimentação de documentos](matriz-derivacao-cli-documento.md#movimentação-entre-processos)
 
 Na linha de base `84611e17` de 7 de dezembro de 2026, o IES tinha
 **63 de 125 operações com um fluxo executável** (50,4%). Em pelo
@@ -88,7 +89,7 @@ operação ampliam a cobertura dela uma única vez na contagem.
 | `bloco` | 9 / 11 | `anotar`, `retirar` |
 | `cadastro` | 0 / 1 | `listar` |
 | `contato` | 1 / 1 | — |
-| `documento` | 13 / 24 | `agendar_publicacao`, `alterar`, `cancelar_assinatura_externa`, `cancelar_publicacao`, `comentar`, `criar_relacionada`, `enviar_email`, `excluir`, `incluir`, `liberar_assinatura_externa`, `mover` |
+| `documento` | 14 / 24 | `agendar_publicacao`, `alterar`, `cancelar_assinatura_externa`, `cancelar_publicacao`, `comentar`, `criar_relacionada`, `enviar_email`, `excluir`, `incluir`, `liberar_assinatura_externa` |
 | `grupo_acompanhamento` | 0 / 3 | `alterar`, `criar`, `excluir` |
 | `grupo_bloco` | 0 / 3 | `alterar`, `criar`, `excluir` |
 | `grupo_contato` | 0 / 4 | `alterar`, `criar`, `excluir`, `obter` |
