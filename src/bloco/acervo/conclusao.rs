@@ -82,9 +82,23 @@ fn replay_concluir_reabrir_bloco_unb_no_acervo() {
 
     let tela = html(oferta_reabrir);
     let dom = arvore(&tela);
+    let lista_original = ler(oferta_reabrir);
+    let detalhe = lista_original.href_do_bloco(numero).expect("link do bloco");
+    let tabela = dom.com_id("tblBlocos").next().expect("tabela original");
+    let linhas: Vec<_> = tabela
+        .elementos("tr")
+        .filter(|linha| {
+            linha
+                .elementos("a")
+                .any(|a| a.atributo("href") == Some(detalhe))
+        })
+        .collect();
+    let [linha] = linhas.as_slice() else {
+        panic!("linha do bloco ambígua");
+    };
     let instalacao = gravacao::instalacao(&gravada.json).expect("instalação da gravação");
     let url_acao = reabrir.interacao["response"]["url"].as_str().unwrap();
-    let links = dom
+    let links = linha
         .elementos("a")
         .filter_map(|link| link.atributo("href"))
         .filter(|href| href.starts_with("controlador.php?acao=bloco_reabrir&"))
