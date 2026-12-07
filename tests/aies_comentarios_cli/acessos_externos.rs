@@ -94,3 +94,80 @@ fn cli_recusa_acesso_externo_sem_oferta_na_unidade() {
         ]
     );
 }
+
+#[test]
+fn cli_cancela_apenas_o_acesso_pedido_com_um_post() {
+    let ((previa, antes, confirmada, depois, repetida), eventos) = com_bancada(
+        Modo::Desconhecida,
+        || {
+            let (mut banco, origem) = estado(Modo::Desconhecida);
+            guardar(
+                &mut banco,
+                &origem,
+                CENARIO,
+                "10",
+                "TESTE",
+                &[item("007", ""), item("7", "")],
+            )
+            .unwrap();
+            (banco, origem)
+        },
+        |chamar| {
+            let mut args = vec![
+                "--json",
+                "--unidade",
+                "TESTE",
+                "processo",
+                "cancelar-acesso-externo",
+                NUP,
+                "--acesso",
+                "007",
+                "--motivo",
+                "Revogação solicitada",
+            ];
+            let previa = chamar(&args);
+            let antes = chamar(COMANDO);
+            args.push("--confirmar");
+            let confirmada = chamar(&args);
+            let depois = chamar(COMANDO);
+            let repetida = chamar(&args);
+            (previa, antes, confirmada, depois, repetida)
+        },
+    );
+    let json = |saida: &std::process::Output| -> Value {
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        serde_json::from_slice(&saida.stdout).unwrap()
+    };
+    assert_eq!(json(&previa)["estado"], "previa");
+    assert_eq!(json(&antes)["itens"][0]["cancelada_em"], "");
+    let confirmada = json(&confirmada);
+    assert_eq!(confirmada["estado"], "cancelado");
+    assert_eq!(confirmada["id_acesso_externo"], "007");
+    let depois = json(&depois);
+    assert_eq!(
+        depois["itens"][0]["cancelada_em"],
+        confirmada["cancelada_em"]
+    );
+    assert_eq!(depois["itens"][1]["id"], "7");
+    assert_eq!(depois["itens"][1]["cancelada_em"], "");
+    falha(&repetida, "AcessoExternoJaCancelado");
+    let idx = eventos
+        .iter()
+        .position(|evento| evento == "POST acesso_externo_cancelar")
+        .unwrap();
+    assert_eq!(
+        eventos
+            .iter()
+            .filter(|evento| evento.starts_with("POST "))
+            .count(),
+        1
+    );
+    assert_eq!(
+        eventos.get(idx + 1).map(String::as_str),
+        Some("GET acesso_externo_gerenciar")
+    );
+}

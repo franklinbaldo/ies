@@ -56,39 +56,10 @@ legado do Todos faz parte do contrato público por pressuposição.
 
 - `ies processo comentarios NUP` e `ies processo comentar NUP --texto T [--confirmar]` (contrato [comentários](cli/processo-comentarios.md); núcleo offline na PR Draft #268, CLI Web ainda pendente)
 - `ies processo pontos-de-controle NUP` ([consulta de pontos de controle](cli/processo-pontos-de-controle.md))
+- `ies processo ponto-de-controle NUP --ponto ID_OU_ROTULO` ([alteração de ponto de controle](cli/processo-ponto-de-controle.md))
 - `ies processo acessos-externos NUP` ([consulta de acesso externo](cli/processo-acessos-externos.md))
-- `ies bloco listar [--tipo assinatura|interno|reuniao]` e `ies bloco N`
-  (leitura Web por menu observado; contratos
-  [listar](cli/bloco-listar.md) e [obter](cli/bloco-obter.md); #256).
-- `ies bloco criar --descricao TEXTO [--confirmar]`
-  (criação de bloco de assinatura; confirmação exercitada na composição
-  sintética #1040, sem inferir homologação em instalação real; #876).
-- `ies [--unidade ORIGEM] bloco alterar BLOCO --para DESTINO [--confirmar]`
-  (prévia de acréscimo de destino; confirmação restrita à bancada sintética;
-  na bancada, prévia e confirmação somente em Gerado,
-  [proposta e limites](../docs/proposta-bloco-destino-876.md), #876).
-- `ies [--unidade ORIGEM] bloco disponibilizar BLOCO [--confirmar]`
-  (prévia e confirmação exclusivamente sintéticas; [contrato](cli/bloco-disponibilizar.md), #876).
-- `ies [--unidade GERADORA] bloco cancelar-disponibilizacao BLOCO [--confirmar]`
-  (identidade lexical, prévia sem escrita, confirmação exclusivamente sintética;
-  POST singular derivado da lista, releitura independente da geradora; #876).
-- `ies [--unidade RECEPTORA] bloco devolver BLOCO [--confirmar]`
-  (prévia e confirmação exclusivamente sintéticas; [contrato](cli/bloco-devolver.md), #876).
-- `ies [--unidade GERADORA] bloco concluir BLOCO [--confirmar]`
-  (prévia e confirmação exclusivamente sintéticas; [contrato](cli/bloco-concluir.md), #876).
-- `ies [--unidade GERADORA] bloco reabrir BLOCO [--confirmar]`
-  (prévia pode consultar filtro da sessão; confirmação exclusivamente sintética; [contrato](cli/bloco-reabrir.md), #876).
-- `ies [--unidade GERADORA] bloco excluir BLOCO [--confirmar]`
-  (bloco de assinatura vazio, exclusivamente sintético; [contrato](cli/bloco-excluir.md), #876).
-- `ies bloco anotar BLOCO --documento DOC --texto TEXTO [--confirmar]`
-  (prévia e confirmação sintética para anotação em bloco de assinatura gerado. [Contrato](cli/bloco-anotar.md)).
-- `ies bloco retirar BLOCO --documento DOC [--confirmar]` ([retirada documental](cli/bloco-retirar.md))
-- `ies bloco incluir BLOCO --processo NUP | --documento DOC [--confirmar]`
-  (contrato unificado de inclusão em bloco interno/reunião ou assinatura,
-  [bloco.incluir](cli/bloco-incluir.md), #381 e #343; confirmação documental
-  parcial executável, prévia processual e confirmação idempotente; inclusão
-  de processo ausente restrita à bancada sintética).
-
+- `ies processo cancelar-acesso-externo` ([cancelamento](cli/processo-cancelar-acesso-externo.md))
+- [Comandos de blocos](cli/blocos.md)
 
 - `ies processo NUP`
 - `ies processo buscar TERMO [--pagina N]` (pesquisa Web: GET + GET + POST;
@@ -127,6 +98,8 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [`ies unidade listar-prazos`](cli/unidade-listar-prazos.md)
   (lê a página publicada de controles de prazo)
 - [`ies unidade listar-acompanhamentos`](cli/unidade-listar-acompanhamentos.md)
+- [`ies grupo-acompanhamento alterar`](cli/grupo-acompanhamento-alterar.md)
+- [`ies grupo-acompanhamento criar`](cli/grupo-acompanhamento-criar.md)
 - [`ies unidade listar-grupos-acompanhamento`](cli/unidade-listar-grupos-acompanhamento.md)
 - [`ies unidade listar-grupos-bloco`](cli/unidade-listar-grupos-bloco.md)
   (lista a página de grupos publicada pela tela de blocos de assinatura)

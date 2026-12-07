@@ -5,6 +5,8 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+#[path = "grupos_acompanhamento/criacao.rs"]
+mod criacao;
 #[path = "grupos_acompanhamento/listagem.rs"]
 mod listagem;
 
@@ -56,6 +58,12 @@ pub(crate) fn responder(
     if parametro_unico(alvo, "acao") == Some("acompanhamento_listar") {
         return listagem::responder(metodo, corpo, banco, instalacao, cenario);
     }
+    if matches!(
+        parametro_unico(alvo, "acao"),
+        Some("grupo_acompanhamento_cadastrar" | "grupo_acompanhamento_alterar")
+    ) {
+        return criacao::responder(metodo, alvo, corpo, banco, instalacao, cenario);
+    }
     if metodo != "GET" {
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
@@ -68,16 +76,19 @@ pub(crate) fn responder(
     let mut html = format!(
         r#"<html><body><a id='lnkInfraUnidade'>{unidade}</a>
           <form id='frmGrupoAcompanhamentoLista'>
+          <button id='btnNovo' type='button' onclick="location.href='{}'">Novo</button>
           <table summary='Tabela de Grupos de Acompanhamento.'>
           <caption>Lista de Grupos de Acompanhamento ({total} {sufixo}):</caption>
-          <tr><th></th><th>Nome</th><th>Ações</th></tr>"#
+          <tr><th></th><th>Nome</th><th>Ações</th></tr>"#,
+        escapar(&criacao::novo())
     );
     for grupo in grupos {
         write!(
             html,
-            "<tr><td><input type='checkbox' value='{}'></td><td>{}</td><td></td></tr>",
+            "<tr><td><input type='checkbox' value='{}'></td><td>{}</td><td><a href='{}'>Alterar</a></td></tr>",
             escapar(&grupo.id),
-            escapar(&grupo.nome)
+            escapar(&grupo.nome),
+            escapar(&criacao::alterar(&grupo.id))
         )
         .expect("formatação String");
     }

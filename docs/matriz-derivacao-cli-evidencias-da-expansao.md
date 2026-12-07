@@ -37,3 +37,7 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md).
 - [Acompanhamentos especiais](matriz-derivacao-cli-unidade.md#listar-acompanhamentos-especiais)
 - [Acessos externos do processo](matriz-derivacao-cli-processo-controle.md#acessos-externos-do-processo)
 - `bloco.retirar` na UnB. [PR #1116](https://github.com/franklinbaldo/ies/pull/1116) · [Replay](https://github.com/franklinbaldo/ies/actions/runs/47856872840) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47856887516)
+- `grupo_email.criar` no PEN3. [PR #1133](https://github.com/franklinbaldo/ies/pull/1133) · [Replay](https://github.com/franklinbaldo/ies/actions/runs/47859489548) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47858429382)
+- `processo.cancelar_acesso_externo` em Goiás. [PR #1137](https://github.com/franklinbaldo/ies/pull/1137) · [Replay](https://github.com/franklinbaldo/ies/actions/runs/47858393262) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47858395750)
+- `grupo_acompanhamento.criar` no PEN1, em Goiás, na UFRJ e na UnB. [PR #1134](https://github.com/franklinbaldo/ies/pull/1134) · [Replay](https://github.com/franklinbaldo/ies/actions/runs/47858329952) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47858345381)
+- `processo.ponto_de_controle` na UFRJ. [PR #1141](https://github.com/franklinbaldo/ies/pull/1141) · [Replay](https://github.com/franklinbaldo/ies/actions/runs/47861385007) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47861399950)

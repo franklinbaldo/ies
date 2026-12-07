@@ -25,6 +25,8 @@ pub(crate) enum PreferenciaDoUsuario {
 pub(crate) enum EstadoDoProcesso {
     /// O andamento aberto na unidade da sessão (concluir fecha).
     AndamentoAbertoNaUnidade,
+    /// Ponto de controle selecionado e publicado no histórico do processo.
+    PontoDeControleDoProcesso,
     /// A assinatura do usuário no documento (não se desfaz).
     AssinaturaDoDocumento,
     /// Inclusão de documento em bloco de assinatura, provada por releitura do detalhe.
@@ -40,6 +42,8 @@ pub(crate) enum EstadoDoProcesso {
     DocumentoEditado,
     /// Cancelar documento altera o estado permanentemente.
     CancelamentoDoDocumento,
+    /// Cancelamento de uma disponibilização externa, confirmado pela linha de acesso.
+    CancelamentoDoAcessoExterno,
     /// Movimentação de um documento entre processos, conferida em ambas as árvores.
     DocumentoMovido,
     /// As unidades com o processo aberto (enviar abre no destino e, sem

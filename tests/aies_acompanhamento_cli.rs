@@ -277,9 +277,12 @@ fn executar_comando(
                 .unwrap();
             let mut canal = tls.accept(tcp).unwrap();
             let (bytes, evento) = ler_pedido(&mut canal);
+            let releitura_grupo_criado = comando.post == "POST grupo_acompanhamento_cadastrar"
+                && evento == "GET grupo_acompanhamento_listar";
             let interceptar = resposta_na_releitura != RespostaDeReleitura::Normal
                 && !leitura_interceptada
-                && ((post_recebido && evento == "GET acompanhamento_gerenciar")
+                && ((post_recebido
+                    && (evento == "GET acompanhamento_gerenciar" || releitura_grupo_criado))
                     || (comando.post.is_empty() && evento == "GET grupo_acompanhamento_listar"));
             if interceptar {
                 leitura_interceptada = true;
@@ -516,3 +519,52 @@ fn cli_lista_grupos_recusa_resposta_indisponivel_ou_sem_tabela() {
 
 #[path = "aies_acompanhamento_cli/listagem.rs"]
 mod listagem;
+
+#[path = "aies_acompanhamento_cli/criar_grupo.rs"]
+mod criar_grupo;
+
+#[test]
+fn criacao_de_grupo_com_releitura_indisponivel_nao_repete_post() {
+    let (saida, eventos, estado, previa) = executar_comando(
+        Comando {
+            args: &[
+                "grupo-acompanhamento",
+                "criar",
+                "--nome",
+                "Triagem & balcão",
+            ],
+            post: "POST grupo_acompanhamento_cadastrar",
+        },
+        EstadoInicial::GrupoG,
+        true,
+        RespostaDeReleitura::Http503,
+        false,
+    );
+    assert!(!saida.status.success(), "{eventos:?}");
+    assert!(saida.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&saida.stderr).contains("Confira o catálogo antes de repetir"));
+    let previa = previa.unwrap();
+    assert!(!previa.status.success());
+    assert!(
+        String::from_utf8_lossy(&previa.stderr).contains("A unidade já tem um grupo com esse nome")
+    );
+    assert_eq!(
+        eventos,
+        [
+            "GET procedimento_controlar",
+            "GET acompanhamento_listar",
+            "GET grupo_acompanhamento_listar",
+            "GET grupo_acompanhamento_cadastrar",
+            "POST grupo_acompanhamento_cadastrar",
+            "GET acompanhamento_listar",
+            "GET grupo_acompanhamento_listar",
+            "GET procedimento_controlar",
+            "GET acompanhamento_listar",
+            "GET grupo_acompanhamento_listar",
+        ]
+    );
+    assert_eq!(estado.unwrap().itens.len(), 2);
+}
+
+#[path = "aies_acompanhamento_cli/alterar_grupo.rs"]
+mod alterar_grupo;

@@ -133,3 +133,25 @@ pub fn ler(
         .collect::<rusqlite::Result<Vec<_>>>()
         .map(Some)
 }
+
+/// Cancela uma disponibilização ativa na unidade com uma única atualização.
+///
+/// # Errors
+/// Propaga falhas SQLite. Um acesso ausente ou já cancelado retorna falso.
+pub fn cancelar(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    processo: &str,
+    unidade: &str,
+    acesso: &str,
+) -> rusqlite::Result<bool> {
+    let alteradas = banco.execute(
+        "UPDATE sim_processo_acesso_externo_item
+         SET cancelada_em = strftime('%d/%m/%Y %H:%M', 'now')
+         WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3
+           AND unidade=?4 AND id_acesso=?5 AND cancelada_em=''",
+        params![instalacao.url_base(), cenario, processo, unidade, acesso],
+    )?;
+    Ok(alteradas == 1)
+}

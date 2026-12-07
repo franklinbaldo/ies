@@ -327,3 +327,70 @@ pub fn listar_unidade(
         })?
         .collect::<rusqlite::Result<_>>()?)
 }
+
+/// Cria um grupo da unidade por uma única instrução SQLite.
+///
+/// # Errors
+/// Propaga a falha de alocação ou de escrita do SQLite.
+/// Devolve `None` se o nome já existir na unidade.
+pub fn criar_grupo(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+    nome: &str,
+) -> Result<Option<String>, ErroAcompanhamentos> {
+    use rusqlite::OptionalExtension as _;
+    Ok(banco
+        .query_row(
+            "INSERT INTO processo_acompanhamento_grupo
+         (origem, cenario, unidade, id_grupo, nome)
+         SELECT ?1, ?2, ?3, CAST(COALESCE(MAX(CAST(id_grupo AS INTEGER)), 0) + 1 AS TEXT), ?4
+         FROM processo_acompanhamento_grupo
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3
+         ON CONFLICT(origem, cenario, unidade, nome) DO NOTHING
+         RETURNING id_grupo",
+            params![origem.url_base(), cenario, unidade, nome],
+            |linha| linha.get(0),
+        )
+        .optional()?)
+}
+
+/// Renomeia o grupo por ID e atualiza a referência pelo nome na mesma unidade.
+///
+/// # Errors
+/// Propaga falhas SQLite e desfaz toda a edição se uma escrita falhar.
+pub fn renomear_grupo(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+    id: &str,
+    nome: &str,
+) -> Result<bool, ErroAcompanhamentos> {
+    use rusqlite::OptionalExtension as _;
+    let tx = banco.unchecked_transaction()?;
+    let anterior: Option<String> = tx
+        .query_row(
+            "SELECT nome FROM processo_acompanhamento_grupo
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+            params![origem.url_base(), cenario, unidade, id],
+            |linha| linha.get(0),
+        )
+        .optional()?;
+    let Some(anterior) = anterior else {
+        return Ok(false);
+    };
+    tx.execute(
+        "UPDATE processo_acompanhamento_grupo SET nome=?5
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+        params![origem.url_base(), cenario, unidade, id, nome],
+    )?;
+    tx.execute(
+        "UPDATE processo_acompanhamento_linha SET grupo=?5
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND grupo=?4",
+        params![origem.url_base(), cenario, unidade, anterior, nome],
+    )?;
+    tx.commit()?;
+    Ok(true)
+}
