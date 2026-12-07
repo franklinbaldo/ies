@@ -119,6 +119,36 @@ pub fn tem_zero(
     )
 }
 
+/// Verifica se toda a coorte tem um único total ou nenhuma página registrada.
+/// Mantém a leitura bruta das páginas disponível para diagnóstico.
+/// # Errors
+/// Propaga órgãos inválidos e falhas do SQLite.
+pub fn coorte_consistente(
+    banco: &Connection,
+    escopo: Escopo<'_>,
+    criterios: Criterios<'_>,
+) -> rusqlite::Result<bool> {
+    let totais: i64 = banco.query_row(
+        "SELECT COUNT(DISTINCT total) FROM pesquisa_avancada_documental_pagina
+          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND orgaos=?4 AND restringe=?5
+            AND q=?6 AND data_inicio=?7 AND data_fim=?8 AND descricao=?9 AND observacao=?10",
+        params![
+            escopo.instalacao.url_base(),
+            escopo.cenario,
+            escopo.unidade.as_str(),
+            chave_orgaos(criterios.orgaos)?,
+            criterios.restringe,
+            criterios.q,
+            criterios.de,
+            criterios.ate,
+            criterios.descricao,
+            criterios.observacao,
+        ],
+        |linha| linha.get(0),
+    )?;
+    Ok(totais == 0 || (totais == 1 && !tem_zero(banco, escopo, criterios)?))
+}
+
 /// Guarda uma página observada, inclusive uma faixa com linhas ausentes.
 ///
 /// # Errors
