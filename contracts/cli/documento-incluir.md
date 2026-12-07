@@ -13,6 +13,8 @@ Informe pelo menos dois processos distintos da caixa resumida da unidade,
 o tipo publicado no cadastro e o número SEI de um documento modelo. A
 prévia marca apenas os processos indicados e envia a seleção para abrir
 o formulário. Ela confere os mesmos IDs no formulário e prepara a geração.
+A saída humana identifica a unidade, o modelo SEI, o acesso público e cada
+NUP de destino, sem afirmar que a prévia criou documentos.
 
 Em treinamento, `--confirmar` cria um documento público em cada processo
 do lote. O comando envia a geração uma vez e relê cada árvore. O resultado
