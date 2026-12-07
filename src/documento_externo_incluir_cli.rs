@@ -9,7 +9,7 @@ mod confirmar_remoto;
 use crate::processo_concluir::escrita::Contador;
 use crate::processo_concluir_cli::com_sessao;
 use crate::visao_do_controle::EnvioHttps;
-use crate::{Cli, Documento, DocumentoAcao, Domain};
+use crate::{Cli, Documento, DocumentoAcao, Domain, Processo, ProcessoAcao};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -71,19 +71,37 @@ fn apresentar_inspecao_local(
 }
 
 pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
-    let Domain::Documento(Documento {
-        acao:
-            Some(DocumentoAcao::IncluirExterno {
-                processo,
-                arquivo,
-                tipo,
-                confirmar,
-                consultar_sei,
-            }),
-        ..
-    }) = &cli.command
-    else {
-        return None;
+    let (processo, arquivo, tipo, confirmar, consultar_sei) = match &cli.command {
+        Domain::Documento(Documento {
+            acao:
+                Some(DocumentoAcao::IncluirExterno {
+                    processo,
+                    arquivo,
+                    tipo,
+                    confirmar,
+                    consultar_sei,
+                }),
+            ..
+        }) => (processo, arquivo, tipo, *confirmar, *consultar_sei),
+        Domain::Processo(Processo {
+            acao:
+                Some(ProcessoAcao::Juntar {
+                    numero,
+                    arquivo,
+                    tipo,
+                    acesso,
+                    confirmar,
+                }),
+            ..
+        }) => {
+            if *acesso != crate::dominio::NivelDeCriacao::Publico {
+                return Some(Err(anyhow::anyhow!(
+                    "AcessoRestritoNaJuntadaIndisponivel: o cadastro atual cobre o nível público"
+                )));
+            }
+            (numero, arquivo, tipo, *confirmar, true)
+        }
+        _ => return None,
     };
     let processo = processo.clone();
     let [arquivo] = arquivo.as_slice() else {
@@ -92,8 +110,8 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
             &processo,
             tipo,
             arquivo,
-            *consultar_sei,
-            *confirmar,
+            consultar_sei,
+            confirmar,
         ));
     };
     // Inspeção local antes de qualquer sessão: nenhuma requisição na recusa.
@@ -101,7 +119,7 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
         Ok(pdf) => pdf,
         Err(falha) => return Some(Err(falha.into())),
     };
-    if *confirmar {
+    if confirmar {
         return Some(confirmar_remoto::executar(
             cli,
             &processo,
@@ -110,7 +128,7 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
             Path::new(arquivo),
         ));
     }
-    if *consultar_sei {
+    if consultar_sei {
         return Some(com_sessao(cli, |sessao, indice| {
             let mut envio = EnvioHttps;
             let mut contagem = Contador::novo(&mut envio);
