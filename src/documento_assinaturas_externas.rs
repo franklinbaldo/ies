@@ -11,6 +11,9 @@ use crate::{Cli, Documento, DocumentoAcao, Domain};
 use anyhow::{Context, ensure};
 use serde::Serialize;
 
+pub(crate) mod liberacao;
+mod liberacao_oferta;
+
 const ACAO: AcaoDoSei = AcaoDoSei::AssinaturaExternaGerenciar;
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -212,3 +215,6 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
 
 #[cfg(test)]
 mod acervo;
+
+#[cfg(test)]
+mod replay_liberacao;

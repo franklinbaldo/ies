@@ -8,7 +8,9 @@ use iesei::documentos_simulados;
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 mod no_documental;
+mod ofertas;
 use no_documental::no_de_documento;
+use ofertas::ofertas_documento;
 
 fn html(corpo: String) -> Resposta {
     Resposta::html(corpo)
@@ -301,7 +303,7 @@ pub fn responder(
                 Ok(editor) => editor,
                 Err(estado) => return Resposta::nova(estado),
             };
-            let publicacao = match oferta_publicacao(
+            let publicacao = match ofertas_documento(
                 banco,
                 instalacao,
                 cenario,
@@ -347,22 +349,6 @@ pub fn responder(
             ))
         }
         _ => unreachable!("ação validada"),
-    }
-}
-
-fn oferta_publicacao(
-    banco: &Connection,
-    instalacao: &Instalacao,
-    cenario: &str,
-    processo: &str,
-    documento: &str,
-    situacao: &Situacao,
-    visivel: bool,
-) -> Result<String, Estado> {
-    if visivel && matches!(situacao, Situacao::Disponivel) {
-        crate::publicacao_documento::oferta(banco, instalacao, cenario, processo, documento)
-    } else {
-        Ok(String::new())
     }
 }
 
@@ -420,7 +406,7 @@ pub(crate) fn nos_com_proximo_indice(
         {
             acoes.push_str(&crate::documento_alterar::link(processo, &id));
         }
-        acoes.push_str(&oferta_publicacao(
+        acoes.push_str(&ofertas_documento(
             banco, instalacao, cenario, processo, &id, &situacao, lista,
         )?);
         nos.push_str(&no_de_documento(
@@ -463,7 +449,7 @@ pub(crate) fn nos_com_proximo_indice(
             if comentarios_disponiveis {
                 acoes.push_str(&crate::processo_comentarios::link_documental(processo, &id));
             }
-            acoes.push_str(&oferta_publicacao(
+            acoes.push_str(&ofertas_documento(
                 banco, instalacao, cenario, processo, &id, &situacao, lista,
             )?);
         }

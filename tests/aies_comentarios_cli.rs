@@ -31,6 +31,8 @@ mod unidade_painel;
 
 #[path = "aies_comentarios_cli/acessos_externos.rs"]
 mod acessos_externos;
+#[path = "aies_comentarios_cli/assinaturas_externas.rs"]
+mod assinaturas_externas;
 #[path = "aies_comentarios_cli/pontos_de_controle.rs"]
 mod pontos_de_controle;
 
@@ -312,7 +314,8 @@ fn com_bancada<T>(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE");
-        if args.contains(&"liberar-acesso-externo") {
+        if args.contains(&"liberar-acesso-externo") || args.contains(&"liberar-assinatura-externa")
+        {
             comando.env("IES_CREDENCIAIS_FILE", &credenciais);
         }
         comando.output().unwrap()
