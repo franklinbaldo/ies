@@ -5,15 +5,16 @@ operation: documento.liberar_assinatura_externa
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 1
 unresolved_steps: 0
 ---
 
 # documento.liberar_assinatura_externa
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+Os estados documentam a matriz de demonstrações do Todos.
+O IES oferece prévia e confirmação com releitura nos ambientes de treinamento.
+[Contrato da CLI](../cli/documento-liberar-assinatura-externa.md)
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
