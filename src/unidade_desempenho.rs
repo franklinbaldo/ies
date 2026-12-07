@@ -189,7 +189,10 @@ fn ler_via(
         ACAO.como_na_url(),
     )
     .context("Endereço inválido no menu de desempenho")?;
-    let tela = ler_tela_via(&url, cookie, origem, |url, cookie| envio.get(url, cookie))?;
+    // O link já passou pela conferência da instalação, da ação e do hash.
+    let resposta = envio.get(&url, cookie.valor()?)?;
+    let mime = resposta.mime.clone();
+    let html = crate::transporte::decodificar_resposta(resposta)?;
     let de = periodo.de.to_string();
     let ate = periodo.ate.to_string();
     let mut campos = vec![
@@ -202,14 +205,14 @@ fn ler_via(
         campos.push(("chkSinConcluidos", "on"));
     }
     let tela_servida = TelaServida {
-        url: &tela.url,
-        html: &tela.html,
-        codificacao: crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
+        url: &url,
+        html: &html,
+        codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
             .context("Codificação do formulário de desempenho não suportada")?,
     };
     let submissao = derivar_submissao(
         &CONSULTA,
-        &tela.instalacao,
+        &controle.instalacao,
         &tela_servida,
         Some(&unidade),
         &campos,
