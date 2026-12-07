@@ -14,6 +14,8 @@ mod cadastro_goias;
 pub(crate) use assuntos::autocompletar as autocompletar_assunto;
 mod interessados;
 pub(crate) use interessados::autocompletar as autocompletar_interessado;
+mod hipotese;
+pub(crate) use hipotese::consultar as consultar_hipotese;
 
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
 
@@ -203,6 +205,27 @@ fn propriedades_html(criado: &Criado) -> Resposta {
         observacoes.insert(0, '\n');
     }
     let descricao = escapar(&criado.especificacao);
+    let (publico, restrito, hipotese) = match (
+        criado.nivel,
+        criado.hipotese_id.as_deref(),
+        criado.hipotese_nome.as_deref(),
+    ) {
+        (0, None, None) => (
+            " checked",
+            "",
+            "<option value='null' selected>Selecione</option>".to_owned(),
+        ),
+        (1, Some(id), Some(nome)) => (
+            "",
+            " checked",
+            format!(
+                "<option value='null'>Selecione</option><option value='{}' selected>{}</option>",
+                escapar(id),
+                escapar(nome)
+            ),
+        ),
+        _ => return Resposta::nova(Estado::DadosInsuficientes),
+    };
     // Data fixa do relógio sintético (mesmo ano do NUP simulado).
     Resposta::html(format!(
         "<html><body><form id='frmProcedimentoCadastro' method='post' \
@@ -222,9 +245,10 @@ fn propriedades_html(criado: &Criado) -> Resposta {
          <input type='text' id='txtInteressadoProcedimento' name='txtInteressadoProcedimento' value=''>\
          <select id='selInteressadosProcedimento' name='selInteressadosProcedimento' multiple>{interessados}</select>\
          <textarea id='txaObservacoes' name='txaObservacoes'>{observacoes}</textarea>\
-         <input type='radio' name='rdoNivelAcesso' id='optPublico' value='0' checked>\
-         <select id='selHipoteseLegal' name='selHipoteseLegal'><option value='null' selected>Selecione</option></select>\
-         </form><script>\nobjAutoCompletarAssuntoRI1223 = new infraAjaxAutoCompletar('hdnIdAssunto','txtAssunto','controlador_ajax.php?acao_ajax=assunto_auto_completar_RI1223&infra_hash={HASH}');\nobjAutoCompletarInteressadoRI1225 = new infraAjaxAutoCompletar('hdnIdInteressadoProcedimento','txtInteressadoProcedimento','controlador_ajax.php?acao_ajax=contato_auto_completar_contexto_RI1225&infra_hash={HASH}');\n</script></body></html>"
+         <input type='radio' name='rdoNivelAcesso' id='optPublico' value='0'{publico}>\
+         <input type='radio' name='rdoNivelAcesso' id='optRestrito' value='1'{restrito}>\
+         <select id='selHipoteseLegal' name='selHipoteseLegal'>{hipotese}</select>\
+         </form><script>\nobjAjaxHipoteseLegal = new infraAjaxMontarSelect('selHipoteseLegal','controlador_ajax.php?acao_ajax=hipotese_legal_select_nome_base_legal&infra_hash={HASH}');\nobjAutoCompletarAssuntoRI1223 = new infraAjaxAutoCompletar('hdnIdAssunto','txtAssunto','controlador_ajax.php?acao_ajax=assunto_auto_completar_RI1223&infra_hash={HASH}');\nobjAutoCompletarInteressadoRI1225 = new infraAjaxAutoCompletar('hdnIdInteressadoProcedimento','txtInteressadoProcedimento','controlador_ajax.php?acao_ajax=contato_auto_completar_contexto_RI1225&infra_hash={HASH}');\n</script></body></html>"
     ))
 }
 
@@ -250,6 +274,7 @@ pub(crate) fn propriedades(
         }
         Ok(Some(criado))
             if assuntos_pen3::da_instalacao(instalacao)
+                && criado.nivel == 0
                 && criado.interessados.is_empty()
                 && criado.observacoes.is_empty() =>
         {

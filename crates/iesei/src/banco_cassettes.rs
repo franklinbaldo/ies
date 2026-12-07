@@ -130,7 +130,9 @@ pub const ESQUEMA: &str = concat!(
     "\n",
     include_str!("../migrations/0063_pesquisa_avancada_documental.sql"),
     "\n",
-    include_str!("../migrations/0064_pesquisa_avancada_documental_paginas.sql")
+    include_str!("../migrations/0064_processo_criado_nivel.sql"),
+    "\n",
+    include_str!("../migrations/0065_pesquisa_avancada_documental_paginas.sql")
 );
 
 #[derive(Clone, Debug, PartialEq, Eq)]

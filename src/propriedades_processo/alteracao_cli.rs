@@ -1,0 +1,174 @@
+//! Apresentação da prévia e despacho de um campo cadastral.
+use super::*;
+use crate::{Cli, Domain, Processo, ProcessoAcao};
+use serde_json::json;
+
+fn imprimir_humano(nup: &str, rotulo: &str, campo: Campo<'_>, previa: &Previa) {
+    let necessaria = previa.necessaria;
+    let pedida = &previa.pedida;
+    if matches!(campo, Campo::RetirarInteressado) {
+        if previa.alterado {
+            println!("Processo {nup}: interessado retirado e relido.");
+        } else if necessaria {
+            println!("Prévia: retirar interessado {pedida:?}. Nenhuma escrita.");
+        } else {
+            println!("Interessado {pedida:?} ausente. Nenhuma escrita.");
+        }
+    } else if matches!(campo, Campo::RetirarAssunto) {
+        if previa.alterado {
+            println!("Processo {nup}: assunto retirado e relido.");
+        } else {
+            println!("Prévia: retirar assunto {pedida:?}. Nenhuma escrita.");
+        }
+    } else if matches!(campo, Campo::IncluirInteressado(_)) {
+        if previa.alterado {
+            println!("Processo {nup}: interessado incluído e relido.");
+        } else if necessaria {
+            println!("Prévia: incluir interessado {pedida:?}. Nenhuma escrita.");
+        } else {
+            println!("Interessado {pedida:?} já presente. Nenhuma escrita.");
+        }
+    } else if previa.alterado {
+        println!("Processo {nup}: {rotulo} alterada e relida.");
+    } else if previa.confirmado {
+        println!("Processo {nup}: {rotulo} já igual, confirmada sem escrita.");
+    } else if necessaria {
+        println!(
+            "Prévia de alteração no processo {}: {:?} → {:?}. Nenhuma escrita.",
+            nup, previa.anterior, pedida
+        );
+    } else {
+        println!("Processo {}: {rotulo} já igual. Nenhuma escrita.", nup);
+    }
+}
+
+pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
+    let Domain::Processo(Processo {
+        acao:
+            Some(ProcessoAcao::Alterar {
+                numero,
+                especificacao,
+                observacao,
+                retirar_interessado,
+                incluir_interessado,
+                incluir_assunto,
+                retirar_assunto,
+                nivel,
+                hipotese_legal,
+                confirmar,
+            }),
+        ..
+    }) = &cli.command
+    else {
+        return None;
+    };
+    let (campo, pedida, chave_anterior, chave_pedida, rotulo) = match (
+        especificacao,
+        observacao,
+        retirar_interessado,
+        incluir_interessado,
+        incluir_assunto,
+        retirar_assunto,
+        nivel,
+    ) {
+        (Some(texto), None, None, None, None, None, None) => (
+            Campo::Especificacao,
+            texto.clone(),
+            "especificacao_anterior",
+            "especificacao_pedida",
+            "especificação",
+        ),
+        (None, Some(texto), None, None, None, None, None) => (
+            Campo::Observacao,
+            normalizar_quebras(texto),
+            "observacao_anterior",
+            "observacao_pedida",
+            "observação",
+        ),
+        (None, None, Some(id), None, None, None, None) => (
+            Campo::RetirarInteressado,
+            id.clone(),
+            "interessado_anterior",
+            "interessado_id",
+            "retirada de interessado",
+        ),
+        (None, None, None, Some(nome), None, None, None) => (
+            Campo::IncluirInteressado(nome.as_str()),
+            nome.clone(),
+            "interessado_anterior",
+            "interessado_id",
+            "inclusão de interessado",
+        ),
+        (None, None, None, None, Some(codigo), None, None) => (
+            Campo::IncluirAssunto(codigo),
+            codigo.clone(),
+            "assunto_anterior",
+            "assunto_id",
+            "inclusão de assunto",
+        ),
+        (None, None, None, None, None, Some(id), None) => (
+            Campo::RetirarAssunto,
+            id.clone(),
+            "assunto_anterior",
+            "assunto_id",
+            "retirada de assunto",
+        ),
+        (None, None, None, None, None, None, Some(nivel)) => {
+            let pedida = match (*nivel, hipotese_legal.as_deref()) {
+                (crate::dominio::NivelDeCriacao::Publico, None) => "publico".to_owned(),
+                (crate::dominio::NivelDeCriacao::Restrito, Some(hipotese)) => {
+                    format!("restrito#{hipotese}")
+                }
+                _ => {
+                    return Some(Err(anyhow::anyhow!(
+                        "Nível restrito exige --hipotese-legal; público não aceita hipótese"
+                    )));
+                }
+            };
+            (
+                Campo::Nivel,
+                pedida,
+                "nivel_anterior",
+                "nivel_pedido",
+                "nível de acesso",
+            )
+        }
+        _ => return Some(Err(anyhow::anyhow!("Exige exatamente um campo cadastral"))),
+    };
+    let nup = numero.as_str();
+    Some(crate::processo_concluir_cli::com_sessao(
+        cli,
+        |sessao, indice| {
+            let previa = prever(
+                sessao,
+                numero,
+                (campo, &pedida),
+                *confirmar,
+                cli.unidade.as_deref(),
+                indice,
+                &mut EnvioHttps,
+            )?;
+            let necessaria = previa.necessaria;
+            let pedida = &previa.pedida;
+            if cli.json {
+                let mut valor = json!({
+                    "numero": numero.as_str(),
+                    "id_procedimento": previa.id,
+                    (chave_anterior): previa.anterior,
+                    (chave_pedida): pedida,
+                    "alteracao_necessaria": necessaria,
+                    "alterado": previa.alterado,
+                    "confirmado": previa.confirmado,
+                    "reconciliado_por_leitura": previa.reconciliado_por_leitura,
+                    "origem": "web",
+                    "requisicoes": previa.requisicoes,
+                });
+                crate::indice_local::anexar_avisos(&mut valor, indice);
+                println!("{valor}");
+            } else {
+                imprimir_humano(nup, rotulo, campo, &previa);
+            }
+            Ok(())
+        },
+    ))
+}

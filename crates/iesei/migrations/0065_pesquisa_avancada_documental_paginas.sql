@@ -29,4 +29,4 @@ CREATE TABLE IF NOT EXISTS pesquisa_avancada_documental_linha (
     UNIQUE (chave, id_documento)
 ) STRICT;
 
-PRAGMA user_version = 64;
+PRAGMA user_version = 65;
