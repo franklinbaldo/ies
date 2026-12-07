@@ -420,7 +420,10 @@ fn executar_ciclo(multiunidade: bool, adicional: bool) {
     assert_eq!(recibo["bloco"], novo);
     assert_eq!(recibo["atuais"], json!([]));
     assert_eq!(recibo["alterado"], true);
-    assert_eq!(alteracoes, vec![novo.to_owned(); 1 + usize::from(adicional)]);
+    assert_eq!(
+        alteracoes,
+        vec![novo.to_owned(); 1 + usize::from(adicional)]
+    );
     let mut esperado = antes;
     esperado.insert(0, (0, novo.into(), "7".into(), "DESTINO - Área & B".into()));
     if adicional {
