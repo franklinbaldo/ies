@@ -4,8 +4,9 @@ use super::{
     executar_em_bancada_com_jornada,
 };
 use iesei::instalacao::Instalacao;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde_json::Value;
+use std::path::Path;
 use std::process::Output;
 
 #[test]
@@ -97,6 +98,19 @@ fn json(saida: &Output) -> Value {
     serde_json::from_slice(&saida.stdout).unwrap()
 }
 
+fn id_no_indice(caminho: &Path, nup: &str) -> Option<String> {
+    let banco = Connection::open_with_flags(caminho, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let origem = Instalacao::interpretar(ORIGEM).unwrap().url_base();
+    banco
+        .query_row(
+            "SELECT id_procedimento FROM processo WHERE origem=?1 AND nup=?2",
+            params![origem, nup],
+            |r| r.get(0),
+        )
+        .optional()
+        .unwrap()
+}
+
 type Identidades = Vec<(String, String)>;
 
 fn observar(banco: &Connection, instalacao: &Instalacao) -> (Identidades, Identidades) {
@@ -130,7 +144,7 @@ fn cria_exclui_e_recria_sem_reutilizar_identidade_nem_link_local() {
                 url: ORIGEM,
                 corpo_post: None,
             },
-            |executar, primeiro| {
+            |executar, primeiro, indice| {
                 let criado = json(primeiro);
                 assert_eq!(criado["confirmado"], true);
                 let nup = criado["nup"].as_str().unwrap();
@@ -153,6 +167,8 @@ fn cria_exclui_e_recria_sem_reutilizar_identidade_nem_link_local() {
                 let previa = json(&executar(&["--json", "processo", "excluir", nup]));
                 assert_eq!(previa["confirmado"], false);
                 assert_eq!(previa["nup"], nup);
+                let id = previa["id_procedimento"].as_str().unwrap();
+                assert_eq!(id_no_indice(indice, nup).as_deref(), Some(id));
                 let excluido = json(&executar(&[
                     "--json",
                     "processo",
@@ -162,6 +178,7 @@ fn cria_exclui_e_recria_sem_reutilizar_identidade_nem_link_local() {
                 ]));
                 assert_eq!(excluido["confirmado"], true);
                 assert_eq!(excluido["id_procedimento"], previa["id_procedimento"]);
+                assert_eq!(id_no_indice(indice, nup), None);
                 let segundo = executar(CRIAR);
                 let novo = json(&segundo);
                 assert_eq!(novo["confirmado"], true);
@@ -179,6 +196,8 @@ fn cria_exclui_e_recria_sem_reutilizar_identidade_nem_link_local() {
                     atual["propriedades"]["especificacao"],
                     "Cadastro da jornada"
                 );
+                assert_eq!(id_no_indice(indice, nup), None);
+                assert!(id_no_indice(indice, novo_nup).is_some());
                 Some(segundo)
             },
         );
