@@ -80,9 +80,7 @@ mod tests {
 
     #[test]
     fn oferta_de_exclusao_preserva_escopo_e_identidade_lexical() {
-        use crate::arvore_processo::tests_concluir::{
-            HASH_RAIZ, absoluta, link_da_tela_do_no,
-        };
+        use crate::arvore_processo::tests_concluir::{HASH_RAIZ, absoluta, link_da_tela_do_no};
         use crate::propriedades_processo::tests_apoio::com_barra;
 
         let i = instalacao();
@@ -109,7 +107,6 @@ mod tests {
         assert_ne!(com, sem_hash);
         assert!(ler_exclusao_da_barra(&i, &sem_hash, "007").is_err());
     }
-
 }
 
 #[cfg(test)]
