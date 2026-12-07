@@ -72,7 +72,14 @@ objAjax = new infraAjaxComplementar('txtProcedimentoDestino','controlador_ajax.p
     {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
-    match documento_movimento::mover(banco, origem, cenario, doc, de, &para, &nup, &motivo) {
+    let pedido = documento_movimento::Pedido {
+        doc,
+        de,
+        para: &para,
+        nup: &nup,
+        motivo: &motivo,
+    };
+    match documento_movimento::mover(banco, origem, cenario, pedido) {
         Ok(rel) => Resposta::redirecionar(format!(
             "controlador.php?acao=documento_mover&resultado=1&id_procedimento={de}&id_documento={doc}-{rel}&infra_hash={hash}"
         )),

@@ -49,6 +49,14 @@ pub fn oferecido(
     )
 }
 
+pub struct Pedido<'a> {
+    pub doc: &'a str,
+    pub de: &'a str,
+    pub para: &'a str,
+    pub nup: &'a str,
+    pub motivo: &'a str,
+}
+
 /// Uma única transação altera o pai canônico, sua projeção interna e o vínculo.
 /// A primeira fatia não altera catálogos de tipos nem move itens em bloco.
 ///
@@ -58,12 +66,15 @@ pub fn mover(
     banco: &Connection,
     origem: &Instalacao,
     cenario: &str,
-    doc: &str,
-    de: &str,
-    para: &str,
-    nup: &str,
-    motivo: &str,
+    pedido: Pedido<'_>,
 ) -> Result<i64, Erro> {
+    let Pedido {
+        doc,
+        de,
+        para,
+        nup,
+        motivo,
+    } = pedido;
     if de == para || motivo.trim().is_empty() {
         return Err(Erro::Invalido);
     }
@@ -216,19 +227,27 @@ mod tests {
         }
         let doc = documentos_simulados::criar(&banco, &origem, "cena", "10", "3", "X").unwrap();
         let id = doc.id.to_string();
-        assert!(mover(&banco, &origem, "cena", &id, "10", "20", "errado", "motivo").is_err());
+        let pedido = Pedido {
+            doc: &id,
+            de: "10",
+            para: "20",
+            nup: "00001.000002/2026-02",
+            motivo: "motivo",
+        };
+        assert!(
+            mover(
+                &banco,
+                &origem,
+                "cena",
+                Pedido {
+                    nup: "errado",
+                    ..pedido
+                }
+            )
+            .is_err()
+        );
         assert!(saidas(&banco, &origem, "cena", "10").unwrap().is_empty());
-        let rel = mover(
-            &banco,
-            &origem,
-            "cena",
-            &id,
-            "10",
-            "20",
-            "00001.000002/2026-02",
-            "motivo",
-        )
-        .unwrap();
+        let rel = mover(&banco, &origem, "cena", pedido).unwrap();
         assert!(
             documentos_simulados::documentos(&banco, &origem, "cena", "10")
                 .unwrap()

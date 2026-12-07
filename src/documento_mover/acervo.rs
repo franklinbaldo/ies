@@ -22,6 +22,7 @@ fn replay_documento_mover_go_deriva_submissao_da_tela_original() {
         assert_eq!((r.operacao, r.metodo), (acao, metodo));
         r.interacao
     };
+    let controle = identificar(0, "procedimento_controlar", "GET");
     let antes = identificar(36, "procedimento_visualizar", "GET");
     let formulario = identificar(37, "documento_mover", "GET");
     let ajax = identificar(38, "protocolo_RI1023", "POST");
@@ -58,9 +59,10 @@ fn replay_documento_mover_go_deriva_submissao_da_tela_original() {
     )
     .unwrap_or_else(|_| panic!("CLI deriva a consulta publicada"));
     assert!(ajax["response"]["url"].as_str() == Some(consulta.url()));
-    let unidade = crate::controle_contexto::unidade_html(&crate::tela_html::arvore(&html_antes))
+    let html_controle = HtmlServido::de_teste(&html_da_resposta(controle).unwrap());
+    let unidade = crate::controle_contexto::unidade_html(&crate::tela_html::arvore(&html_controle))
         .unwrap_or_else(|_| panic!("unidade da origem"))
-        .expect("unidade exibida na árvore");
+        .expect("unidade exibida no Controle");
     let motivo = "Motivo de ensaio";
     let campos = [
         ("txtProcedimentoDestino", destino.nup.as_str()),
