@@ -191,12 +191,12 @@ pub(super) fn pares_do_formulario(corpo: &str) -> impl Iterator<Item = (&str, &s
     corpo.split('&').filter_map(|par| par.split_once('='))
 }
 
-pub(super) fn excede_coorte_basica(corpo: &str, em_documentos: bool) -> bool {
+pub(super) fn excede_coorte_basica(corpo: &str, modo_reconhecido: bool) -> bool {
     let sem_contato = ["hdnIdContato", "txtContato"]
         .iter()
         .all(|nome| super::campo_opcional(corpo, nome, "").as_deref() == Some(""));
     pares_do_formulario(corpo).any(|(nome, valor)| {
-        if em_documentos
+        if modo_reconhecido
             && (nome == "selData" && valor == "I"
                 || sem_contato
                     && valor == "S"
