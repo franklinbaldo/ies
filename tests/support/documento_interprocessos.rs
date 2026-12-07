@@ -430,7 +430,10 @@ fn movimento_gravado_com_releitura_do_destino_indisponivel_nao_repete_post() {
         ],
     );
     assert_eq!(saida.status.code(), Some(1), "trilha={trilha:?}");
-    assert!(saida.stdout.is_empty(), "não publicar sucesso sem releitura");
+    assert!(
+        saida.stdout.is_empty(),
+        "não publicar sucesso sem releitura"
+    );
     let erro = String::from_utf8_lossy(&saida.stderr);
     for esperado in [
         "MovimentacaoIncerta",
