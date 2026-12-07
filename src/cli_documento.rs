@@ -3,6 +3,19 @@ use clap::Subcommand;
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum DocumentoAcao {
+    /// Inclui um documento interno em cada processo selecionado na caixa.
+    Incluir {
+        /// NUP de cada processo visível na caixa.
+        #[arg(long = "processo", required = true, value_parser = crate::processo::NumeroProcesso::novo)]
+        processos: Vec<crate::processo::NumeroProcesso>,
+        #[arg(long, value_parser = clap::builder::NonEmptyStringValueParser::new())]
+        tipo: String,
+        #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
+        modelo: crate::documento::NumeroDocumento,
+        #[arg(long)]
+        confirmar: bool,
+    },
+
     /// Prepara o envio do documento por e-mail e, quando confirmado, relê o histórico.
     EnviarEmail {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]

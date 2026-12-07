@@ -50,16 +50,19 @@ pub(super) struct Alvo {
     pub(super) id: String,
 }
 
-fn oferta(form: Elemento<'_>) -> Result<String> {
-    let mut links = form.descendentes().filter_map(|n| {
-        if n.presente("disabled") {
-            return None;
-        }
-        let onclick = n.atributo("onclick")?.trim().trim_end_matches(';');
-        let args = onclick.strip_prefix("acaoControleProcessos('")?;
-        let (href, fim) = args.split_once('\'')?;
-        (fim == ", true, true)" && menciona_acao(href, SELECIONAR.acao)).then_some(href)
-    });
+fn oferta(dom: &crate::tela_html::Documento) -> Result<String> {
+    let mut links = dom
+        .elementos("body")
+        .flat_map(Elemento::descendentes)
+        .filter_map(|n| {
+            if n.presente("disabled") {
+                return None;
+            }
+            let onclick = n.atributo("onclick")?.trim().trim_end_matches(';');
+            let args = onclick.strip_prefix("acaoControleProcessos('")?;
+            let (href, fim) = args.split_once('\'')?;
+            (fim == ", true, true)" && menciona_acao(href, SELECIONAR.acao)).then_some(href)
+        });
     let href = links
         .next()
         .context("Inclusão múltipla não oferecida na caixa")?;
@@ -100,7 +103,7 @@ pub(super) fn selecionar(
     let linhas = crate::caixa::linhas_com_link(tela.html)?;
     let dom = arvore(tela.html);
     let form = localizar_formulario(&dom, SELECIONAR.formulario)?;
-    let href = oferta(form)?;
+    let href = oferta(&dom)?;
     let mut alvos = Vec::new();
     let mut grupos: [Vec<String>; 2] = [Vec::new(), Vec::new()];
     let mut campos = crate::pagina_do_controle::campos_do_usuario(

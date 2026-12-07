@@ -97,3 +97,151 @@ fn ocorrido(
         id_documento: novo.id.clone(),
     })
 }
+
+fn tela_com_mime<'a>(
+    url: &'a str,
+    html: &'a crate::tela_html::HtmlServido,
+    mime: &str,
+) -> Result<crate::formulario_web::TelaServida<'a>> {
+    Ok(crate::formulario_web::TelaServida {
+        url,
+        html,
+        codificacao: crate::pagina_do_controle::codificacao_da_tela(mime)
+            .context("Charset da tela não suportado")?,
+    })
+}
+
+pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
+    use crate::formulario_web::{RespostaDoEnvio, enviar_submissao_via};
+    use crate::processo_concluir::escrita::{Contador, leitura};
+    use crate::processo_concluir_cli::com_sessao;
+    use crate::processo_obter::obter_processo;
+    use crate::transporte::envio_post::ler_tela_via;
+    use crate::visao_do_controle::{EnvioDoControle as _, EnvioHttps};
+    use crate::{Documento, DocumentoAcao, Domain};
+    const INCERTO: &str =
+        "InclusaoMultiplaIncerta: confira as árvores de todos os processos antes de repetir";
+
+    let Domain::Documento(Documento {
+        acao:
+            Some(DocumentoAcao::Incluir {
+                processos,
+                tipo,
+                modelo,
+                confirmar,
+            }),
+        ..
+    }) = &cli.command
+    else {
+        return None;
+    };
+    Some(conferir_pedido(processos).and_then(|()| {
+        com_sessao(cli, |sessao, indice| {
+            if *confirmar {
+                crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+            }
+            let mut transporte = EnvioHttps;
+            let mut rede = Contador::novo(&mut transporte);
+            let controle = ler_tela_via(
+                sessao.url_do_controle,
+                sessao.cookie,
+                sessao.origem,
+                |url, cookie| rede.get(url, cookie),
+            )?;
+            let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
+            ensure!(
+                cli.unidade.as_ref().is_none_or(|u| u == &unidade),
+                "Unidade ativa diferente da solicitada"
+            );
+            let (alvos, selecao) = caixa::selecionar(
+                &controle.instalacao,
+                &tela_com_mime(&controle.url, &controle.html, &controle.mime)?,
+                &unidade,
+                processos,
+            )?;
+            let mut originais = Vec::new();
+            if *confirmar {
+                for alvo in &alvos {
+                    let aberta = obter_processo(
+                        sessao,
+                        &leitura(&alvo.nup, Some(&unidade), true),
+                        indice,
+                        &mut rede,
+                    )?;
+                    conferir_arvore(alvo, &aberta.arvore)?;
+                    originais.push(aberta.arvore);
+                }
+            }
+            let url_selecao = selecao.url().to_owned();
+            let mut mime = String::new();
+            let resposta = enviar_submissao_via(selecao, sessao.cookie, |p, cookie| {
+                let r = rede.post(p, cookie)?;
+                mime.clone_from(&r.resposta.mime);
+                Ok(r)
+            })?;
+            let RespostaDoEnvio::Html(html) = resposta else {
+                anyhow::bail!("Seleção não abriu o formulário da inclusão");
+            };
+            let post = formulario::gerar(
+                &controle.instalacao,
+                &tela_com_mime(&url_selecao, &html, &mime)?,
+                &unidade,
+                &alvos,
+                tipo,
+                modelo,
+            )?;
+            let mut incluidos = Vec::new();
+            if *confirmar {
+                let retorno =
+                    enviar_submissao_via(post, sessao.cookie, |p, cookie| rede.post(p, cookie));
+                // Consulta todos os destinos após o único POST, mesmo se a resposta se perder.
+                let efeitos: Vec<_> = alvos
+                    .iter()
+                    .zip(&originais)
+                    .map(|(alvo, antes)| {
+                        let aberta = obter_processo(
+                            sessao,
+                            &leitura(&alvo.nup, Some(&unidade), true),
+                            indice,
+                            &mut rede,
+                        )?;
+                        ocorrido(alvo, antes, &aberta.arvore, tipo)
+                    })
+                    .collect();
+                let RespostaDoEnvio::Redirecionamento(r) = retorno.context(INCERTO)? else {
+                    anyhow::bail!(INCERTO);
+                };
+                ensure!(aceito(r.localizacao(), r.url_do_envio()), INCERTO);
+                incluidos = efeitos
+                    .into_iter()
+                    .collect::<Result<_>>()
+                    .context(INCERTO)?;
+                let ids: BTreeSet<_> = incluidos.iter().map(|item| &item.id_documento).collect();
+                ensure!(incluidos.len() == ids.len(), INCERTO);
+            }
+            let estado = if *confirmar { "confirmado" } else { "previa" };
+            if cli.json {
+                let mut valor = serde_json::json!({
+                    "estado": estado,
+                    "unidade": unidade,
+                    "processos": processos,
+                    "tipo": tipo,
+                    "modelo": modelo.as_str(),
+                    "documentos": incluidos,
+                    "requisicoes": rede.feitas(),
+                });
+                crate::indice_local::anexar_avisos(&mut valor, indice);
+                println!("{valor}");
+            } else {
+                println!(
+                    "Inclusão de {tipo} em {} processos ({estado})",
+                    processos.len()
+                );
+                for item in incluidos {
+                    println!("{} {}", item.processo, item.documento);
+                }
+            }
+            Ok(())
+        })
+    }))
+}
