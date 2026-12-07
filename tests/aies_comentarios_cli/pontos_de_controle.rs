@@ -134,3 +134,96 @@ fn cli_recusa_tela_publicada_apenas_em_outra_unidade() {
         ]
     );
 }
+
+#[test]
+fn cli_altera_e_retira_ponto_com_releitura_do_historico() {
+    const ALTERAR: &[&str] = &[
+        "--json",
+        "--unidade",
+        "TESTE",
+        "processo",
+        "ponto-de-controle",
+        NUP,
+    ];
+    let ((), eventos) = com_bancada(
+        Modo::Desconhecida,
+        || {
+            let (mut banco, origem) = estado(Modo::Desconhecida);
+            guardar(
+                &mut banco,
+                &origem,
+                CENARIO,
+                "10",
+                "TESTE",
+                &Observacao {
+                    ponto_atual: None,
+                    opcoes: vec![
+                        Ponto {
+                            id: "01".into(),
+                            rotulo: "1 - Iniciado".into(),
+                        },
+                        Ponto {
+                            id: "02".into(),
+                            rotulo: "2 - Em análise".into(),
+                        },
+                    ],
+                    historico: None,
+                },
+            )
+            .unwrap();
+            (banco, origem)
+        },
+        |chamar| {
+            let json = |args: &[&str]| {
+                let saida = chamar(args);
+                assert!(
+                    saida.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&saida.stderr)
+                );
+                serde_json::from_slice::<Value>(&saida.stdout).unwrap()
+            };
+            let previa = json(&[ALTERAR, &["--ponto", "1 - Iniciado"]].concat());
+            assert_eq!(previa["estado"], "previa");
+            assert_eq!(previa["ponto_solicitado"], "01");
+            assert!(json(COMANDO)["ponto_atual"].is_null());
+
+            let confirmou = json(&[ALTERAR, &["--ponto", "01", "--confirmar"]].concat());
+            assert_eq!(confirmou["estado"], "confirmado");
+            let selecionado = json(COMANDO);
+            assert_eq!(selecionado["ponto_atual"], "01");
+            assert_eq!(
+                selecionado["historico"][0]["ponto_de_controle"],
+                "1 - Iniciado"
+            );
+            let repetiu = json(&[ALTERAR, &["--ponto", "01", "--confirmar"]].concat());
+            assert_eq!(repetiu["estado"], "sem_alteracao");
+            let sem_oferta = chamar(&[ALTERAR, &["--ponto", "99", "--confirmar"]].concat());
+            falha(&sem_oferta, "PontoDeControleNaoOferecido");
+
+            let retirou = json(&[ALTERAR, &["--retirar", "--confirmar"]].concat());
+            assert_eq!(retirou["estado"], "confirmado");
+            assert_eq!(retirou["ponto_anterior"], "01");
+            let retirado = json(COMANDO);
+            assert!(retirado["ponto_atual"].is_null());
+            assert_eq!(retirado["opcoes"], selecionado["opcoes"]);
+            let historico = retirado["historico"].as_array().unwrap();
+            assert_eq!(historico.len(), 2);
+            assert_eq!(
+                historico[0]["ponto_de_controle"],
+                "[Ponto de Controle removido]"
+            );
+            assert_eq!(historico[1], selecionado["historico"][0]);
+        },
+    );
+    let posts = eventos
+        .iter()
+        .enumerate()
+        .filter(|(_, evento)| evento.starts_with("POST "))
+        .collect::<Vec<_>>();
+    assert_eq!(posts.len(), 2, "{eventos:?}");
+    for (posicao, post) in posts {
+        assert_eq!(post, "POST andamento_situacao_gerenciar");
+        assert_eq!(eventos[posicao + 1], "GET andamento_situacao_gerenciar");
+    }
+}

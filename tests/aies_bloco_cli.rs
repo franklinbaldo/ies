@@ -15,6 +15,12 @@ use serde_json::Value;
 mod falha_cli;
 use falha_cli::falha;
 use fluxo::{Cenario, executar_fluxo};
+
+#[path = "aies_bloco_cli/grupo_criar.rs"]
+mod grupo_criar;
+
+#[path = "aies_bloco_cli/retirar.rs"]
+mod retirar;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};

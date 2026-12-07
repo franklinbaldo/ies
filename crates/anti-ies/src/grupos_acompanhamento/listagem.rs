@@ -83,7 +83,7 @@ fn renderizar(
     );
     if tem_grupos {
         write!(html, r#"<button type='button' id='btnGrupoAcompanhamentoListar'
-            onclick="location.href='controlador.php?acao=grupo_acompanhamento_listar&amp;acao_origem=acompanhamento_listar&amp;acao_retorno=acompanhamento_listar&amp;infra_hash={HASH}'">Listar Grupos</button>"#).expect("formatação String");
+            onclick="location.href='controlador.php?acao=grupo_acompanhamento_listar&amp;acao_origem=acompanhamento_listar&amp;acao_retorno=acompanhamento_listar&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={HASH}'">Listar Grupos</button>"#).expect("formatação String");
     }
     if observada {
         html.push_str("<select name='selGrupoAcompanhamento'><option value='' selected>Todos</option></select><input type='text' name='txtPalavrasPesquisaAcompanhamento' value=''>");

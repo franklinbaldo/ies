@@ -5,15 +5,17 @@ operation: bloco.retirar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 18
 unresolved_steps: 0
 ---
 
 # bloco.retirar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+O IES oferece prévia e confirmação na bancada para a retirada de um documento
+de um bloco de assinatura **Gerado** na unidade geradora. [Contrato da CLI](../cli/bloco-retirar.md).
+
+Os estados por instalação vêm da matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
@@ -81,3 +83,15 @@ Exija conferência pós-operação antes de declarar sucesso.
 Consulte [cassettes](../../docs/cassettes.md),
 [SEI empiricamente](../../docs/como-o-sei-funciona/README.md)
 e [contrato provisório](../cli.md).
+
+## Replay da retirada na UnB
+
+O GET 138 publicou `frmRelBlocoProtocoloLista` e a oferta singular na linha do
+documento. A âncora, o controle de seleção e `acaoExcluir` usam o mesmo par de
+identificadores, com o ID interno do documento seguido do número do bloco.
+A função preenche `hdnInfraItemId` e publica a ação de retirada do formulário.
+
+O POST 139 retornou 302 para a lista de documentos do mesmo bloco. Os GETs 140
+e 146, pelo retorno e pela lista de blocos respectivamente, publicaram o rótulo
+**Nenhum registro encontrado.** na área da tabela, com `hdnInfraNroItens=0`.
+Os números são passos HTTP contados a partir de 1. [Cassette da UnB](../../cassettes/unb/bloco-incluir-anotar-retirar-unb--c3232a87e814.md).

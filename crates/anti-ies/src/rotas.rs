@@ -7,12 +7,13 @@ use crate::{
     processo_marcadores, processo_relacionar, processo_sobrestamento, retorno_programado,
     validacao_acesso,
 };
-use iesei::acesso_sessao::{self, AcessoSessao};
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 
 mod navegacao;
+mod sessao;
 use navegacao::{trabalhar_protocolo, visualizar};
+use sessao::RotaAjax;
 
 /// Resolve uma única operação a partir do estado da instalação e do cenário.
 #[expect(
@@ -27,37 +28,9 @@ pub(crate) fn responder(
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
-    // A recusa de sessão sintética vale inclusive antes de um upload.
-    let ajax_grupo = parametro_unico(alvo, "acao_ajax")
-        == Some("unidade_auto_completar_envio_processo")
-        && matches!(
-            parametro_unico(alvo, "acao_origem"),
-            Some("grupo_unidade_cadastrar" | "grupo_unidade_alterar")
-        );
-    let ajax_contato =
-        parametro_unico(alvo, "acao_ajax") == Some("contato_auto_completar_pesquisa");
-    let ajax_pesquisa = pesquisa_documento::avancada::eh_autocomplete(alvo);
-    let ajax_bloco = parametro_unico(alvo, "acao_ajax") == Some("unidade_auto_completar_outras");
-    let ajax_interessado =
-        parametro_unico(alvo, "acao_ajax") == Some("contato_auto_completar_contexto_RI1225");
-    let ajax_assunto = parametro_unico(alvo, "acao_ajax") == Some("assunto_auto_completar_RI1223");
-    let ajax_hipotese =
-        parametro_unico(alvo, "acao_ajax") == Some("hipotese_legal_select_nome_base_legal");
-    if eh_controlador_sei(alvo)
-        || ajax_pesquisa
-        || ajax_bloco
-        || ajax_contato
-        || ajax_grupo
-        || ajax_interessado
-        || ajax_assunto
-        || ajax_hipotese
-        || parametro_unico(alvo, "acao_ajax") == Some("texto_padrao_auto_completar")
-    {
-        match acesso_sessao::consultar(banco, instalacao, cenario) {
-            Ok(AcessoSessao::Recusado) => return Resposta::nova(crate::Estado::AcessoNegado),
-            Ok(AcessoSessao::Permitido) => {}
-            Err(_) => return Resposta::nova(crate::Estado::DadosInsuficientes),
-        }
+    let ajax = RotaAjax::identificar(alvo);
+    if let Some(recusa) = ajax.recusa_sessao(alvo, banco, instalacao, cenario) {
+        return recusa;
     }
     if matches!(
         parametro_unico(alvo, "acao"),
@@ -70,12 +43,17 @@ pub(crate) fn responder(
     let Ok(corpo) = std::str::from_utf8(corpo) else {
         return Resposta::nova(crate::Estado::RequisicaoInvalida);
     };
-    if ajax_pesquisa {
+    if let Some(resposta) =
+        crate::grupo_email::rotear(metodo, alvo, corpo, banco, instalacao, cenario)
+    {
+        return resposta;
+    }
+    if ajax.pesquisa {
         return pesquisa_documento::avancada::autocompletar(
             metodo, alvo, corpo, banco, instalacao, cenario,
         );
     }
-    if ajax_contato {
+    if ajax.contato {
         return pesquisa_documento::contato::autocompletar(
             metodo, alvo, corpo, banco, instalacao, cenario,
         );
@@ -87,19 +65,19 @@ pub(crate) fn responder(
         Some("procedimento_enviar" | "anotacao_registrar") if eh_controlador_sei(alvo) => {
             processo_envio::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        None if ajax_hipotese => {
+        None if ajax.hipotese => {
             processo_criacao::consultar_hipotese(metodo, alvo, corpo, instalacao)
         }
-        None if ajax_assunto => {
+        None if ajax.assunto => {
             processo_criacao::autocompletar_assunto(metodo, alvo, corpo, instalacao)
         }
-        None if ajax_interessado => {
+        None if ajax.interessado => {
             processo_criacao::autocompletar_interessado(metodo, alvo, corpo, instalacao)
         }
-        None if ajax_bloco => crate::bloco_destino_sintetico::autocompletar(
+        None if ajax.bloco => crate::bloco_destino_sintetico::autocompletar(
             metodo, alvo, corpo, banco, instalacao, cenario,
         ),
-        None if ajax_grupo => {
+        None if ajax.grupo => {
             crate::grupo_envio::autocompletar(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         None if parametro_unico(alvo, "acao_ajax")
@@ -107,29 +85,14 @@ pub(crate) fn responder(
         {
             processo_envio::autocompletar(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        None if parametro_unico(alvo, "acao_ajax") == Some("texto_padrao_auto_completar") => {
+        None if ajax.texto_padrao => {
             documentos::autocompletar(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_configurar_detalhe") if eh_controlador_sei(alvo) => {
             nivel_de_detalhe::responder(metodo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_controlar") if eh_controlador_sei(alvo) => {
-            if let Some(resposta) = crate::controle_por_marcador::atender(
-                metodo, alvo, corpo, banco, instalacao, cenario,
-            ) {
-                return resposta;
-            }
-            let resposta = crate::grupo_envio::acrescentar_menu(
-                processo_criacao::controle_com_menu(metodo, alvo, banco, instalacao, cenario),
-                banco,
-                instalacao,
-                cenario,
-            );
-            let resposta =
-                crate::marcador_cadastro::acrescentar_menu(resposta, banco, instalacao, cenario);
-            let resposta =
-                crate::texto_padrao::acrescentar_menu(resposta, banco, instalacao, cenario);
-            crate::grupos_acompanhamento::acrescentar_menu(resposta, banco, instalacao, cenario)
+            navegacao::controle_com_menus(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some(
             "marcador_listar" | "marcador_cadastrar" | "marcador_alterar" | "marcador_desativar"
@@ -173,14 +136,28 @@ pub(crate) fn responder(
         ) if eh_controlador_sei(alvo) => {
             crate::processo_acompanhar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        Some("acompanhamento_listar" | "grupo_acompanhamento_listar")
+        Some(
+            "acompanhamento_listar"
+            | "grupo_acompanhamento_listar"
+            | "grupo_acompanhamento_cadastrar"
+            | "grupo_acompanhamento_alterar",
+        ) if eh_controlador_sei(alvo) => {
+            crate::grupos_acompanhamento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some(crate::grupos_bloco::LISTA | crate::grupos_bloco::CADASTRO)
             if eh_controlador_sei(alvo) =>
         {
-            crate::grupos_acompanhamento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+            crate::grupos_bloco::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("comentario_listar" | "comentario_cadastrar") if eh_controlador_sei(alvo) => {
             crate::processo_comentarios::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some(
+            crate::processo_acessos_externos::ACAO
+            | crate::processo_acessos_externos::ACAO_CANCELAR,
+        ) if eh_controlador_sei(alvo) => crate::processo_acessos_externos::responder(
+            metodo, alvo, corpo, banco, instalacao, cenario,
+        ),
         Some(crate::processo_pontos_controle::ACAO) if eh_controlador_sei(alvo) => {
             crate::processo_pontos_controle::responder(
                 metodo, alvo, corpo, banco, instalacao, cenario,
@@ -283,6 +260,11 @@ pub(crate) fn responder(
         }
         Some(crate::bloco_detalhe::anotar::ACAO) if eh_controlador_sei(alvo) => {
             crate::bloco_detalhe::anotar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some(crate::bloco_detalhe::retirar::ACAO) if eh_controlador_sei(alvo) => {
+            crate::bloco_detalhe::retirar::responder(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
         }
         Some("rel_bloco_protocolo_listar") if eh_controlador_sei(alvo) => {
             crate::bloco_detalhe::responder(metodo, alvo, banco, instalacao, cenario)

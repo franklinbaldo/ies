@@ -154,7 +154,13 @@ pub const ESQUEMA: &str = concat!(
     "\n",
     include_str!("../migrations/0075_pontos_de_controle.sql"),
     "\n",
-    include_str!("../migrations/0076_documento_externo_movido.sql")
+    include_str!("../migrations/0076_processo_acessos_externos.sql"),
+    "\n",
+    include_str!("../migrations/0077_grupos_email.sql"),
+    "\n",
+    include_str!("../migrations/0078_grupos_bloco.sql"),
+    "\n",
+    include_str!("../migrations/0079_documento_externo_movido.sql")
 );
 
 #[derive(Clone, Debug, PartialEq, Eq)]

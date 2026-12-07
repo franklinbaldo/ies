@@ -219,4 +219,37 @@ fn contato_documental_isola_papeis_ids_paginacao_e_zero() {
         );
         assert!(!resposta.corpo.contains("pesquisaSemResultado"));
     }
+
+    // A contradição em outra página invalida a coorte inteira, não as vizinhas.
+    for total in [21, 20] {
+        assert_eq!(
+            banco
+                .execute(
+                    "UPDATE pesquisa_documento_contato_pagina SET total=?1
+                     WHERE id_contato='007' AND papel='interessado' AND pagina=2",
+                    [total],
+                )
+                .unwrap(),
+            1
+        );
+        let esperado = if total == 21 {
+            Estado::DadosInsuficientes
+        } else {
+            Estado::Ok
+        };
+        for offset in [0, 10] {
+            assert_eq!(
+                buscar("007", "&chkSinInteressado=S", offset, "").estado,
+                esperado
+            );
+            assert_eq!(
+                buscar("007", "&chkSinRemetente=S", offset, "").estado,
+                Estado::Ok
+            );
+        }
+        assert_eq!(
+            buscar("7", "&chkSinInteressado=S", 0, "").estado,
+            Estado::Ok
+        );
+    }
 }

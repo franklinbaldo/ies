@@ -1,7 +1,8 @@
 //! Lista de comentários simulada a partir da fotografia SQLite explícita.
 //! A forma HTML é hipótese local; nunca prova paridade com a cassette original.
 use crate::{Estado, Resposta, eh_controlador_sei, escapar, parametro_unico};
-use iesei::comentarios::{Comentario, Observacao};
+use iesei::comentarios::{Comentario, Observacao, Visao};
+use iesei::documentos_simulados;
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 
@@ -24,13 +25,16 @@ fn linha(item: &Comentario, com_texto_na_coluna: bool) -> String {
     }
 }
 
-fn tabela(id: &str, observacao: &Observacao) -> String {
+fn tabela(id: &str, observacao: &Observacao, relacao: Option<&str>) -> String {
     let n = observacao.total_declarado;
     let forma = if n == 1 { "registro" } else { "registros" };
-    let visao = match observacao.visao {
-        iesei::comentarios::Visao::Processo => "P",
-        iesei::comentarios::Visao::Todos => "T",
+    let visao = match (relacao, observacao.visao) {
+        (Some(_), _) => "A",
+        (None, Visao::Processo) => "P",
+        (None, Visao::Todos) => "T",
     };
+    let acao_lista = endereco("comentario_listar", id, relacao);
+    let acao_cadastro = endereco("comentario_cadastrar", id, relacao);
     let com_texto_na_coluna = observacao.itens.iter().all(|item| item.protocolo.is_some())
         && !observacao.itens.is_empty();
     let cabecalho = if com_texto_na_coluna {
@@ -42,17 +46,81 @@ fn tabela(id: &str, observacao: &Observacao) -> String {
     for item in &observacao.itens {
         linhas.push_str(&linha(item, com_texto_na_coluna));
     }
-    let hash = crate::protocolo_sintetico::INFRA_HASH;
     format!(
-        "<html><body><form id='frmComentarioLista'><input type='hidden' name='hdnVisualizacao' value='{visao}'><table id='tblComentarios'><caption>Lista de Comentários ({n} {forma}):</caption><thead><tr>{cabecalho}</tr></thead><tbody>{linhas}</tbody></table><a href='controlador.php?acao=comentario_cadastrar&amp;id_procedimento={id}&amp;infra_hash={hash}'>Novo</a></form></body></html>"
+        "<html><body><form id='frmComentarioLista' method='post' action='{}'><input type='hidden' name='hdnVisualizacao' value='{visao}'><table id='tblComentarios'><caption>Lista de Comentários ({n} {forma}):</caption><thead><tr>{cabecalho}</tr></thead><tbody>{linhas}</tbody></table><a href='{}'>Novo</a></form></body></html>",
+        escapar(&acao_lista),
+        escapar(&acao_cadastro)
     )
 }
 
-fn pagina_cadastro(id: &str) -> Resposta {
+const RELACAO: &str = "id_rel_protocolo_protocolo";
+
+fn endereco(acao: &str, id: &str, relacao: Option<&str>) -> String {
     let hash = crate::protocolo_sintetico::INFRA_HASH;
+    let mut consulta =
+        format!("controlador.php?acao={acao}&id_procedimento={id}&infra_hash={hash}");
+    if let Some(relacao) = relacao {
+        consulta.push_str(&format!("&{RELACAO}={relacao}"));
+    }
+    consulta
+}
+
+pub(crate) fn link_documental(processo: &str, documento: &str) -> String {
+    let link = endereco("comentario_listar", processo, Some(documento));
+    format!(
+        r#"<a href="{}"><img title="Comentários"></a>"#,
+        escapar(&link)
+    )
+}
+
+fn pagina_cadastro(id: &str, relacao: Option<&str>) -> Resposta {
+    let action = escapar(&endereco("comentario_cadastrar", id, relacao));
     Resposta::html(format!(
-        "<html><body><form id='frmComentarioCadastro' method='post' action='controlador.php?acao=comentario_cadastrar&amp;id_procedimento={id}&amp;infra_hash={hash}'><textarea name='txaDescricao'></textarea><input type='submit' name='sbmCadastrarComentario' value='Cadastrar'></form></body></html>"
+        "<html><body><form id='frmComentarioCadastro' method='post' action='{action}'><textarea name='txaDescricao'></textarea><input type='submit' name='sbmCadastrarComentario' value='Cadastrar'></form></body></html>"
     ))
+}
+
+pub(crate) fn catalogo_documental(foto: &Observacao) -> bool {
+    foto.visao == Visao::Todos && foto.total_declarado == foto.itens.len()
+}
+
+fn escopo_documental(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    processo: &str,
+    relacao: Option<&str>,
+) -> Result<Option<documentos_simulados::Documento>, Estado> {
+    let Some(relacao) = relacao else {
+        return Ok(None);
+    };
+    let documento = documentos_simulados::documentos(banco, origem, cenario, processo)
+        .map_err(|_| Estado::DadosInsuficientes)?
+        .into_iter()
+        .find(|doc| doc.id.to_string() == relacao)
+        .ok_or(Estado::NaoEncontrado)?;
+    let p = iesei::processos::ler(banco, origem, cenario, processo)
+        .map_err(|_| Estado::DadosInsuficientes)?
+        .ok_or(Estado::NaoEncontrado)?;
+    let unidade = crate::processo_envio::unidade_da_sessao(banco, origem, cenario, &p)?;
+    let validacao = iesei::validacao_acesso::ler(banco, origem, cenario, processo)
+        .map_err(|_| Estado::DadosInsuficientes)?;
+    if !p.aberto_em.contains(&unidade)
+        || matches!(
+            validacao,
+            Some(
+                iesei::validacao_acesso::Validacao::Exigida
+                    | iesei::validacao_acesso::Validacao::Recusada
+            )
+        )
+        || !matches!(
+            crate::documento_cancelar::estado(banco, origem, cenario, relacao, processo)?,
+            Some(iesei::cancelamento_documento::Situacao::Disponivel)
+        )
+    {
+        return Err(Estado::AcessoNegado);
+    }
+    Ok(Some(documento))
 }
 
 /// Hipótese de confirmação: POST único no formulário servido e redirect
@@ -63,6 +131,7 @@ fn gravar(
     origem: &Instalacao,
     cenario: &str,
     id: &str,
+    documento: Option<documentos_simulados::Documento>,
 ) -> Resposta {
     let Some(pares) = crate::processo_envio::pares(corpo) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
@@ -80,6 +149,11 @@ fn gravar(
     }
     let Ok(Some(foto)) = iesei::comentarios::ler(banco, origem, cenario, id) else {
         return Resposta::nova(Estado::DadosInsuficientes);
+    };
+    let relacao = documento.as_ref().map(|doc| doc.id.to_string());
+    let (protocolo, tipo) = match documento {
+        None => (None, None),
+        Some(doc) => (Some(doc.numero_sei), Some(doc.tipo)),
     };
     let (unidade, usuario) = if let Some(anterior) = foto.itens.first() {
         (anterior.unidade.clone(), anterior.usuario.clone())
@@ -100,13 +174,23 @@ fn gravar(
         unidade,
         usuario,
         texto,
-        protocolo: None,
-        tipo: None,
+        protocolo,
+        tipo,
     };
     match iesei::comentarios::acrescentar(banco, origem, cenario, id, novo) {
-        Ok(id_aceito) => Resposta::redirecionar(format!(
-            "controlador.php?acao=comentario_listar&id_procedimento={id}&id_comentario={id_aceito}"
-        )),
+        Ok(id_aceito) => {
+            let retorno = if let Some(relacao) = relacao {
+                let lista = endereco("comentario_listar", id, Some(&relacao));
+                format!(
+                    "{lista}&acao_origem=comentario_cadastrar&resultado=1&id_comentario={id_aceito}&{RELACAO}={relacao}#ID-{id_aceito}"
+                )
+            } else {
+                format!(
+                    "controlador.php?acao=comentario_listar&id_procedimento={id}&id_comentario={id_aceito}"
+                )
+            };
+            Resposta::redirecionar(retorno)
+        }
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
@@ -135,24 +219,38 @@ pub(crate) fn responder(
     else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
+    let relacao = match crate::documento_versoes::parametro(alvo, RELACAO) {
+        Ok(relacao) => relacao,
+        Err(estado) => return Resposta::nova(estado),
+    };
+    let documento = match escopo_documental(banco, origem, cenario, id, relacao) {
+        Ok(documento) => documento,
+        Err(estado) => return Resposta::nova(estado),
+    };
     let cadastro = parametro_unico(alvo, "acao") == Some("comentario_cadastrar");
     if metodo == "POST" {
         return if cadastro {
-            gravar(corpo, banco, origem, cenario, id)
+            gravar(corpo, banco, origem, cenario, id, documento)
         } else {
             Resposta::nova(Estado::MetodoNaoPermitido)
         };
     }
-    match iesei::comentarios::ler(banco, origem, cenario, id) {
-        Ok(Some(_)) if cadastro => pagina_cadastro(id),
-        Ok(Some(foto)) if foto.total_declarado == 0 && foto.itens.is_empty() => {
-            // Só uma fotografia explicitamente vazia oferece o cadastro.
-            Resposta::redirecionar(format!(
-                "controlador.php?acao=comentario_cadastrar&id_procedimento={id}&infra_hash={}",
-                crate::protocolo_sintetico::INFRA_HASH,
-            ))
+    let Ok(Some(mut foto)) = iesei::comentarios::ler(banco, origem, cenario, id) else {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    };
+    if let Some(doc) = documento {
+        if !catalogo_documental(&foto) {
+            return Resposta::nova(Estado::DadosInsuficientes);
         }
-        Ok(Some(foto)) => Resposta::html(tabela(id, &foto)),
-        Ok(None) | Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+        foto.itens
+            .retain(|item| item.protocolo.as_deref() == Some(&doc.numero_sei));
+        foto.total_declarado = foto.itens.len();
+    }
+    if cadastro {
+        pagina_cadastro(id, relacao)
+    } else if foto.total_declarado == 0 && foto.itens.is_empty() {
+        Resposta::redirecionar(endereco("comentario_cadastrar", id, relacao))
+    } else {
+        Resposta::html(tabela(id, &foto, relacao))
     }
 }

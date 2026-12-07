@@ -118,10 +118,8 @@ fn url_do_botao_de_cadastro(onclick: &str) -> Option<&str> {
 /// Encontra exatamente um link de Novo Comentário publicado no HTML da lista,
 /// seja `<a href>` seja `<button onclick="location.href='…'">`.
 /// A URL é conferida pela política canônica do controlador e pela identidade.
-fn link_do_cadastro(
-    instalacao: &Instalacao,
+pub(crate) fn endereco_do_cadastro(
     html: &crate::tela_html::HtmlServido,
-    id: &str,
 ) -> Result<String, ErroComentar> {
     let dom = crate::tela_html::arvore(html);
     let mut links = Vec::new();
@@ -146,7 +144,16 @@ fn link_do_cadastro(
     let [unico] = links.as_slice() else {
         return Err(ErroComentar::LinkDoCadastroNaoUnico);
     };
-    conferir_endereco_relativo(instalacao, unico, AcaoDoSei::ComentarioCadastrar, id)
+    Ok(unico.to_owned())
+}
+
+fn link_do_cadastro(
+    instalacao: &Instalacao,
+    html: &crate::tela_html::HtmlServido,
+    id: &str,
+) -> Result<String, ErroComentar> {
+    let href = endereco_do_cadastro(html)?;
+    conferir_endereco_relativo(instalacao, &href, AcaoDoSei::ComentarioCadastrar, id)
         .map_err(ErroComentar::LinkDoCadastroRecusado)
 }
 

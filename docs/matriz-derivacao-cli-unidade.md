@@ -182,16 +182,6 @@ respostas de detalhe. Ensaio em treinamento `NOT_RUN`.
 [PR #1104](https://github.com/franklinbaldo/ies/pull/1104) ·
 [Replay do PEN1](https://github.com/franklinbaldo/ies/actions/runs/47839878729)
 
-## Pesquisas salvas do usuário
-
-`ies usuario listar-pesquisas-salvas` abre o seletor a partir da
-tela de pesquisa. O replay confirmou uma pesquisa salva na UnB e
-na UFRJ e zero explícito em Goiás. A CLI usa três GETs. O teste
-em bancada preserva zeros iniciais no ID. Ensaio em treinamento
-`NOT_RUN`.
-[PR #1102](https://github.com/franklinbaldo/ies/pull/1102) ·
-[Replay da UnB, de Goiás e da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47843072039)
-
 ## Criar texto padrão da unidade
 
 `ies texto-padrao criar` oferece prévia. Na confirmação, envia
@@ -202,15 +192,6 @@ corpo do POST original. Ensaio em treinamento `NOT_RUN`.
 [PR #1110](https://github.com/franklinbaldo/ies/pull/1110) ·
 [Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47845844482)
 
-## Unidades permitidas ao usuário
-
-`ies usuario listar-unidades` consulta a lista de unidades com
-permissão e identifica a unidade ativa pela sigla e pelo ID publicado. A CLI usa dois GETs e
-preserva a unidade da sessão. O replay confirmou o fluxo na UnB,
-na UFRJ e em Goiás. Ensaio em treinamento `NOT_RUN`.
-[PR #1106](https://github.com/franklinbaldo/ies/pull/1106) ·
-[Replay da UnB, da UFRJ e de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47846883513)
-
 ## Grupos de acompanhamento especial
 
 `ies unidade listar-grupos-acompanhamento` segue o Controle,
@@ -220,15 +201,6 @@ A bancada confirmou três GETs e preservou os acompanhamentos.
 Ensaio em treinamento `NOT_RUN`.
 [PR #1111](https://github.com/franklinbaldo/ies/pull/1111) ·
 [Replay do PEN1, de Goiás, da UFRJ e da UnB](https://github.com/franklinbaldo/ies/actions/runs/47848336903)
-
-## Histórico de acessos do usuário
-
-`ies usuario listar-acessos` segue o menu do Controle até o
-histórico da sessão. O replay conferiu dez registros em Goiás
-e na UnB. O teste com o binário real confirmou dois GETs com
-dados sintéticos. Ensaio em treinamento `NOT_RUN`.
-[PR #1113](https://github.com/franklinbaldo/ies/pull/1113) ·
-[Replay de Goiás e da UnB](https://github.com/franklinbaldo/ies/actions/runs/47849156244)
 
 ## Alterar texto padrão da unidade
 
@@ -275,3 +247,5 @@ confirmou os dois POSTs de navegação, para a segunda página e
 para a restauração. Ensaio da CLI em treinamento `NOT_RUN`.
 [PR #1126](https://github.com/franklinbaldo/ies/pull/1126) ·
 [Replay das sete instalações](https://github.com/franklinbaldo/ies/actions/runs/47854190451)
+
+Consulte também as [operações de grupos](matriz-derivacao-cli-grupos.md).

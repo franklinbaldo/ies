@@ -245,5 +245,7 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
     }))
 }
 
+pub(crate) mod comentar;
+
 #[cfg(test)]
 mod acervo;

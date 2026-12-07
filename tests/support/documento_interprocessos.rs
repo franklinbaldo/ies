@@ -17,7 +17,7 @@ use std::num::NonZeroU32;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -32,9 +32,11 @@ pub(super) const NUP_B: &str = "00001.000002/2026-02";
 struct Pasta(PathBuf);
 impl Pasta {
     fn nova() -> Self {
+        static PASTAS_CRIADAS: AtomicUsize = AtomicUsize::new(0);
+        let ordinal = PASTAS_CRIADAS.fetch_add(1, Ordering::Relaxed);
         let instante = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
         let caminho = std::env::temp_dir().join(format!(
-            "aies-documento-interprocessos-{}-{}",
+            "aies-documento-interprocessos-{}-{}-{ordinal}",
             std::process::id(),
             instante.as_nanos()
         ));

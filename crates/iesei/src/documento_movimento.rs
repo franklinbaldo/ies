@@ -90,7 +90,8 @@ pub fn mover(
     }
     let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
     let a = documentos_simulados::ler_processo(&tx, origem, cenario, de)?.ok_or(Erro::Invalido)?;
-    let b = documentos_simulados::ler_processo(&tx, origem, cenario, para)?.ok_or(Erro::Invalido)?;
+    let b =
+        documentos_simulados::ler_processo(&tx, origem, cenario, para)?.ok_or(Erro::Invalido)?;
     if a.unidade != b.unidade
         || b.nup != nup
         || a.nup == b.nup
@@ -230,13 +231,10 @@ mod tests {
             },
         )
         .unwrap();
-        let interno = documentos_simulados::criar(&banco, &origem, "cena", "10", "3", "X")
-            .unwrap();
+        let interno = documentos_simulados::criar(&banco, &origem, "cena", "10", "3", "X").unwrap();
         let bytes = b"%PDF-1.4 teste";
-        let upload = pdf_externo::receber_conteudo(
-            &banco, &origem, "cena", "10", "a.pdf", bytes,
-        )
-        .unwrap();
+        let upload =
+            pdf_externo::receber_conteudo(&banco, &origem, "cena", "10", "a.pdf", bytes).unwrap();
         let doc = pdf_externo::cadastrar(&banco, &origem, "cena", "10", "3", upload.id).unwrap();
         let id = doc.id_publico();
         let pedido = Pedido {
@@ -248,30 +246,72 @@ mod tests {
         };
         assert!(!oferecido(&banco, &origem, "cena", &interno.id.to_string(), "10").unwrap());
         assert!(oferecido(&banco, &origem, "cena", &id, "10").unwrap());
-        assert!(mover(&banco, &origem, "cena", Pedido { nup: "errado", ..pedido }).is_err());
-        banco.execute(
-            "UPDATE externo_tipo SET nome='Outro' WHERE id_procedimento='20'",
-            [],
-        ).unwrap();
+        assert!(
+            mover(
+                &banco,
+                &origem,
+                "cena",
+                Pedido {
+                    nup: "errado",
+                    ..pedido
+                }
+            )
+            .is_err()
+        );
+        banco
+            .execute(
+                "UPDATE externo_tipo SET nome='Outro' WHERE id_procedimento='20'",
+                [],
+            )
+            .unwrap();
         assert!(mover(&banco, &origem, "cena", pedido).is_err());
-        banco.execute(
-            "UPDATE externo_tipo SET nome='Anexo' WHERE id_procedimento='20'",
-            [],
-        ).unwrap();
-        banco.execute_batch(
-            "CREATE TEMP TRIGGER falha_movimento BEFORE INSERT ON sim_documento_externo_movido
+        banco
+            .execute(
+                "UPDATE externo_tipo SET nome='Anexo' WHERE id_procedimento='20'",
+                [],
+            )
+            .unwrap();
+        banco
+            .execute_batch(
+                "CREATE TEMP TRIGGER falha_movimento BEFORE INSERT ON sim_documento_externo_movido
              BEGIN SELECT RAISE(ABORT, 'falha sintetica'); END;",
-        ).unwrap();
-        assert!(matches!(mover(&banco, &origem, "cena", pedido), Err(Erro::Sqlite(_))));
-        assert_eq!(pdf_externo::documentos(&banco, &origem, "cena", "10").unwrap(), vec![doc.clone()]);
-        assert!(pdf_externo::documentos(&banco, &origem, "cena", "20").unwrap().is_empty());
+            )
+            .unwrap();
+        assert!(matches!(
+            mover(&banco, &origem, "cena", pedido),
+            Err(Erro::Sqlite(_))
+        ));
+        assert_eq!(
+            pdf_externo::documentos(&banco, &origem, "cena", "10").unwrap(),
+            vec![doc.clone()]
+        );
+        assert!(
+            pdf_externo::documentos(&banco, &origem, "cena", "20")
+                .unwrap()
+                .is_empty()
+        );
         assert!(saidas(&banco, &origem, "cena", "10").unwrap().is_empty());
-        banco.execute_batch("DROP TRIGGER falha_movimento;").unwrap();
+        banco
+            .execute_batch("DROP TRIGGER falha_movimento;")
+            .unwrap();
         let rel = mover(&banco, &origem, "cena", pedido).unwrap();
-        assert!(pdf_externo::documentos(&banco, &origem, "cena", "10").unwrap().is_empty());
-        assert_eq!(pdf_externo::documentos(&banco, &origem, "cena", "20").unwrap(), vec![doc.clone()]);
-        assert_eq!(pdf_externo::conteudo_do_anexo(&banco, &origem, "cena", &doc.id.to_string()).unwrap(), Some(bytes.to_vec()));
-        assert_eq!(documentos_simulados::documentos(&banco, &origem, "cena", "10").unwrap(), vec![interno]);
+        assert!(
+            pdf_externo::documentos(&banco, &origem, "cena", "10")
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            pdf_externo::documentos(&banco, &origem, "cena", "20").unwrap(),
+            vec![doc.clone()]
+        );
+        assert_eq!(
+            pdf_externo::conteudo_do_anexo(&banco, &origem, "cena", &doc.id.to_string()).unwrap(),
+            Some(bytes.to_vec())
+        );
+        assert_eq!(
+            documentos_simulados::documentos(&banco, &origem, "cena", "10").unwrap(),
+            vec![interno]
+        );
         let saida = saidas(&banco, &origem, "cena", "10").unwrap();
         assert_eq!(saida.len(), 1);
         assert_eq!(saida[0].relacao, rel);

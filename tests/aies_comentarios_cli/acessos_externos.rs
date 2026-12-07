@@ -1,0 +1,173 @@
+use super::{CENARIO, Modo, NUP, com_bancada, estado, falha};
+use iesei::processo_acessos_externos::{Item, guardar};
+use serde_json::Value;
+
+const COMANDO: &[&str] = &[
+    "--json",
+    "--unidade",
+    "TESTE",
+    "processo",
+    "acessos-externos",
+    NUP,
+];
+
+fn item(id: &str, cancelada_em: &str) -> Item {
+    Item {
+        id: id.into(),
+        destinatario: "Pessoa & teste".into(),
+        email: "pessoa@example.invalid".into(),
+        unidade_que_liberou: "TESTE".into(),
+        liberada_em: "10/11/2026 08:00".into(),
+        validade: "10/12/2026".into(),
+        visualizacao: String::new(),
+        cancelada_em: cancelada_em.into(),
+    }
+}
+
+#[test]
+fn cli_lista_acessos_externos_ativos_e_cancelados_sem_post() {
+    for itens in [vec![], vec![item("007", ""), item("7", "10/11/2026 08:30")]] {
+        let total = itens.len();
+        let (saida, eventos) = com_bancada(
+            Modo::Desconhecida,
+            move || {
+                let (mut banco, origem) = estado(Modo::Desconhecida);
+                guardar(&mut banco, &origem, CENARIO, "10", "TESTE", &itens).unwrap();
+                (banco, origem)
+            },
+            |chamar| chamar(COMANDO),
+        );
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let resposta: Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(resposta["processo"], NUP);
+        assert_eq!(resposta["total"], total);
+        assert_eq!(resposta["requisicoes"], eventos.len());
+        if total == 2 {
+            assert_eq!(resposta["itens"][0]["id"], "007");
+            assert_eq!(resposta["itens"][0]["email"], "pessoa@example.invalid");
+            assert_eq!(resposta["itens"][0]["destinatario"], "Pessoa & teste");
+            assert_eq!(resposta["itens"][1]["id"], "7");
+            assert_eq!(resposta["itens"][1]["cancelada_em"], "10/11/2026 08:30");
+        }
+        assert_eq!(
+            eventos,
+            [
+                "GET procedimento_controlar",
+                "GET procedimento_trabalhar",
+                "GET procedimento_visualizar",
+                "GET acesso_externo_gerenciar"
+            ]
+        );
+    }
+}
+
+#[test]
+fn cli_recusa_acesso_externo_sem_oferta_na_unidade() {
+    let (saida, eventos) = com_bancada(
+        Modo::Desconhecida,
+        || {
+            let (mut banco, origem) = estado(Modo::Desconhecida);
+            guardar(
+                &mut banco,
+                &origem,
+                CENARIO,
+                "10",
+                "OUTRA",
+                &[item("007", "")],
+            )
+            .unwrap();
+            (banco, origem)
+        },
+        |chamar| chamar(COMANDO),
+    );
+    falha(&saida, "AcessoExternoNaoOferecido");
+    assert_eq!(
+        eventos,
+        [
+            "GET procedimento_controlar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar"
+        ]
+    );
+}
+
+#[test]
+fn cli_cancela_apenas_o_acesso_pedido_com_um_post() {
+    let ((previa, antes, confirmada, depois, repetida), eventos) = com_bancada(
+        Modo::Desconhecida,
+        || {
+            let (mut banco, origem) = estado(Modo::Desconhecida);
+            guardar(
+                &mut banco,
+                &origem,
+                CENARIO,
+                "10",
+                "TESTE",
+                &[item("007", ""), item("7", "")],
+            )
+            .unwrap();
+            (banco, origem)
+        },
+        |chamar| {
+            let mut args = vec![
+                "--json",
+                "--unidade",
+                "TESTE",
+                "processo",
+                "cancelar-acesso-externo",
+                NUP,
+                "--acesso",
+                "007",
+                "--motivo",
+                "Revogação solicitada",
+            ];
+            let previa = chamar(&args);
+            let antes = chamar(COMANDO);
+            args.push("--confirmar");
+            let confirmada = chamar(&args);
+            let depois = chamar(COMANDO);
+            let repetida = chamar(&args);
+            (previa, antes, confirmada, depois, repetida)
+        },
+    );
+    let json = |saida: &std::process::Output| -> Value {
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        serde_json::from_slice(&saida.stdout).unwrap()
+    };
+    assert_eq!(json(&previa)["estado"], "previa");
+    assert_eq!(json(&antes)["itens"][0]["cancelada_em"], "");
+    let confirmada = json(&confirmada);
+    assert_eq!(confirmada["estado"], "cancelado");
+    assert_eq!(confirmada["id_acesso_externo"], "007");
+    let depois = json(&depois);
+    assert_eq!(
+        depois["itens"][0]["cancelada_em"],
+        confirmada["cancelada_em"]
+    );
+    assert_eq!(depois["itens"][1]["id"], "7");
+    assert_eq!(depois["itens"][1]["cancelada_em"], "");
+    falha(&repetida, "AcessoExternoJaCancelado");
+    let idx = eventos
+        .iter()
+        .position(|evento| evento == "POST acesso_externo_cancelar")
+        .unwrap();
+    assert_eq!(
+        eventos
+            .iter()
+            .filter(|evento| evento.starts_with("POST "))
+            .count(),
+        1
+    );
+    assert_eq!(
+        eventos.get(idx + 1).map(String::as_str),
+        Some("GET acesso_externo_gerenciar")
+    );
+}

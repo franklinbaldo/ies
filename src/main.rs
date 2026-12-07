@@ -84,6 +84,7 @@ mod paginas;
 mod pesquisa_web;
 mod pesquisas_salvas;
 mod processo;
+mod processo_acessos_externos;
 mod processo_acompanhar;
 mod processo_acompanhar_cli;
 mod processo_andamento_registrar;
@@ -214,10 +215,14 @@ enum Domain {
     Bloco(Bloco),
     /// Consulta grupos de envio da unidade ativa
     GrupoEnvio(grupo_envio_cli::GrupoEnvio),
+    /// Cadastra grupos de blocos na bancada sintética
+    GrupoBloco(grupos_bloco_cli::GrupoBloco),
     /// Consulta um grupo de e-mail da unidade ativa
     GrupoEmail(cli_unidade_aux::GrupoEmail),
     /// Consulta um grupo de contatos da unidade ativa
     GrupoContato(unidade_grupos_contatos::GrupoContato),
+    /// Opera o catálogo de grupos de Acompanhamento Especial
+    GrupoAcompanhamento(cli_unidade_aux::GrupoAcompanhamento),
     /// Consulta o catálogo de marcadores da unidade
     Marcador(MarcadorArgs),
     /// Diagnóstico da conexão (ainda não implementado)
@@ -327,13 +332,17 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
     processo_criar_cli::tentar_criar(cli)
         .or_else(|| propriedades_processo::tentar_alterar(cli))
         .or_else(|| processo_comentarios_cli::tentar_ler(cli))
+        .or_else(|| processo_acessos_externos::tentar_ler(cli))
+        .or_else(|| processo_acessos_externos::cancelamento::tentar_cancelar(cli))
         .or_else(|| processo_pontos_de_controle::tentar_ler(cli))
+        .or_else(|| processo_pontos_de_controle::alterar::tentar_alterar(cli))
         .or_else(|| processo_comentar_cli::tentar_comentar(cli))
         .or_else(|| processo_anotar_cli::tentar_anotar(cli))
         .or_else(|| processo_andamento_registrar_cli::tentar_registrar(cli))
         .or_else(|| processo_buscar_cli::tentar_buscar(cli))
         .or_else(|| documento_buscar_cli::tentar_buscar(cli))
         .or_else(|| documento_comentarios::tentar_listar(cli))
+        .or_else(|| documento_comentarios::comentar::tentar_comentar(cli))
         .or_else(|| documento_html_privado_cli::tentar_ler(cli))
         .or_else(|| documento_salvar_cli::tentar_salvar_documento(cli))
         .or_else(|| documento_publicacoes::tentar_listar(cli))
@@ -466,9 +475,13 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         }
         Domain::Usuario(args) => return usuario_cli::executar(cli, args),
         Domain::Bloco(bloco) => return bloco_cli::executar(cli, bloco),
+        Domain::GrupoAcompanhamento(grupo) => {
+            return cli_unidade_aux::criar_grupo_acompanhamento(cli, grupo);
+        }
         Domain::GrupoContato(grupo) => return unidade_grupos_contatos::obter(cli, grupo),
         Domain::GrupoEmail(grupo) => return cli_unidade_aux::obter_grupo_email(cli, grupo),
         Domain::GrupoEnvio(grupo) => return grupo_envio_cli::executar(cli, grupo),
+        Domain::GrupoBloco(grupo) => return grupos_bloco_cli::criar(cli, grupo),
         Domain::TextoPadrao(args) => return unidade_textos_padrao::executar_texto(cli, args),
         Domain::Marcador(args) => return executar_marcador(cli, args),
         Domain::Credenciais(args) => return credenciais_cli::executar(args, cli.json),
@@ -522,9 +535,11 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         | Domain::Contato(_)
         | Domain::Usuario(_)
         | Domain::Bloco(_)
+        | Domain::GrupoAcompanhamento(_)
         | Domain::GrupoContato(_)
         | Domain::GrupoEmail(_)
         | Domain::GrupoEnvio(_)
+        | Domain::GrupoBloco(_)
         | Domain::TextoPadrao(_)
         | Domain::Marcador(_)
         | Domain::Status(_)

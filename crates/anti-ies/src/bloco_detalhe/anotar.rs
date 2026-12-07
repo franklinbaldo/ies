@@ -1,68 +1,15 @@
 //! Formulário observado na UnB com submissão sintética e estado de bloco compartilhado.
+use super::escopo_documental::{
+    Escopo, LISTA, ORIGEM, SISTEMA, UNIDADE, decimal, detalhe_integral,
+};
 use crate::{Estado, Resposta, escapar, processo_envio, protocolo_sintetico::INFRA_HASH};
-use iesei::bloco_detalhe::{self, Detalhe, Item};
+use iesei::bloco_detalhe;
 use iesei::blocos::Tipo;
-use iesei::{banco_cassettes, documento_versoes, instalacao::Instalacao};
-use rusqlite::{Connection, Transaction, TransactionBehavior, params};
+use iesei::instalacao::Instalacao;
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 pub(crate) const ACAO: &str = "rel_bloco_protocolo_alterar";
 pub(crate) const LIMITE_CORPO: usize = 19_000;
-const LISTA: &str = "rel_bloco_protocolo_listar";
-const ORIGEM: &str = "https://sei.test/sei";
-const SISTEMA: &str = "100000100";
-const UNIDADE: &str = "110000001";
-
-struct Escopo<'a> {
-    banco: &'a Connection,
-    instalacao: &'a Instalacao,
-    cenario: &'a str,
-    bloco: &'a str,
-}
-
-impl Escopo<'_> {
-    fn gerado_na_geradora(&self) -> Option<String> {
-        let controle = banco_cassettes::ler(self.banco, self.instalacao, self.cenario).ok()??;
-        let (linhas, elegiveis): (i64, i64) = self.banco.query_row(
-            "SELECT count(*), count(CASE WHEN l.tipo='assinatura' AND l.estado='Gerado' AND g.unidade=?4 THEN 1 END)
-             FROM sim_bloco_linha l LEFT JOIN sim_bloco_geradora_sintetica g
-               USING (origem,cenario,tipo,numero)
-             WHERE l.origem=?1 AND l.cenario=?2 AND l.numero=?3",
-            params![ORIGEM, self.cenario, self.bloco, controle.unidade.as_str()],
-            |linha| Ok((linha.get(0)?, linha.get(1)?)),
-        ).ok()?;
-        ((linhas, elegiveis) == (1, 1)).then(|| controle.unidade.as_str().to_owned())
-    }
-
-    fn documento_do_item(&self, item: &Item) -> Option<String> {
-        let numero = item.documento.as_deref()?;
-        let ids =
-            documento_versoes::ids_por_numero(self.banco, self.instalacao, self.cenario, numero)
-                .ok()?;
-        let [id] = ids.as_slice() else {
-            return None;
-        };
-        let documento =
-            documento_versoes::ler(self.banco, self.instalacao, self.cenario, id).ok()??;
-        (documento.numero_processo == item.processo
-            && item.tipo.as_deref() == Some(documento.tipo.as_str()))
-        .then_some(documento.id_documento)
-    }
-
-    fn alvo(&self, detalhe: &Detalhe, id: &str) -> Option<Item> {
-        let doc = documento_versoes::ler(self.banco, self.instalacao, self.cenario, id).ok()??;
-        let mut itens = detalhe
-            .itens
-            .iter()
-            .filter(|i| i.documento.as_deref() == Some(doc.numero.as_str()));
-        let item = itens.next()?;
-        (itens.next().is_none() && self.documento_do_item(item).as_deref() == Some(id))
-            .then(|| item.clone())
-    }
-}
-
-fn detalhe_integral(detalhe: &Detalhe) -> bool {
-    detalhe.tipo == Tipo::Assinatura && detalhe.total != 0 && detalhe.total == detalhe.itens.len()
-}
 
 fn contexto(bloco: &str) -> String {
     format!(
@@ -77,37 +24,12 @@ fn url_formulario(bloco: &str, id_documento: &str) -> String {
     )
 }
 
-pub(crate) fn ofertas(
-    banco: &Connection,
-    instalacao: &Instalacao,
-    cenario: &str,
-    detalhe: &Detalhe,
-) -> Option<(String, Vec<Option<String>>)> {
-    let escopo = Escopo {
-        banco,
-        instalacao,
-        cenario,
-        bloco: &detalhe.numero,
-    };
-    if instalacao.url_base() != ORIGEM || !detalhe_integral(detalhe) {
-        return None;
-    }
-    let unidade = escopo.gerado_na_geradora()?;
-    let links = detalhe.itens.iter().map(|item| {
-        let numero = item.documento.as_deref()?;
-        if detalhe.itens.iter().filter(|outro| outro.documento.as_deref() == Some(numero)).count() != 1 {
-            return None;
-        }
-        let id = escopo.documento_do_item(item)?;
-        let ancora = format!("ID-{id}-{}", detalhe.numero);
-        let url = escapar(&url_formulario(&detalhe.numero, &id));
-        Some(format!("<a name='{ancora}'></a><a href='javascript:void(0);' onclick=\"infraLimparFormatarTrAcessada(this.parentNode.parentNode);acaoAlterar('{url}');\"><img title='Anotações' alt='Anotações'></a>"))
-    }).collect();
-    Some((unidade, links))
-}
-
-fn decimal(valor: &str) -> bool {
-    !valor.is_empty() && valor.bytes().all(|b| b.is_ascii_digit())
+pub(super) fn link(bloco: &str, id: &str) -> String {
+    let ancora = format!("ID-{id}-{bloco}");
+    let url = escapar(&url_formulario(bloco, id));
+    format!(
+        "<a name='{ancora}'></a><a href='javascript:void(0);' onclick=\"infraLimparFormatarTrAcessada(this.parentNode.parentNode);acaoAlterar('{url}');\"><img title='Anotações' alt='Anotações'></a>"
+    )
 }
 
 fn consulta(alvo: &str, post: bool) -> Option<(&str, Option<&str>)> {

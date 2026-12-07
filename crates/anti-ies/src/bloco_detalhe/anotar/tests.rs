@@ -1,8 +1,10 @@
 use super::*;
-use iesei::banco_cassettes::ControleResumido;
+use iesei::banco_cassettes::{self, ControleResumido};
+use iesei::bloco_detalhe::{Detalhe, Item};
 use iesei::blocos::{self, Linha, Pagina};
-use iesei::documento_versoes::{DocumentoSimulado, Revisao};
+use iesei::documento_versoes::{self, DocumentoSimulado, Revisao};
 use iesei::observacao::{TabelaObservada, UnidadeExibida};
+use rusqlite::params;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::num::NonZeroU32;

@@ -14,6 +14,8 @@ use crate::{Cli, Domain, Processo, ProcessoAcao};
 use iesei::pontos_de_controle::{Observacao as PontosDeControle, Ponto, Registro};
 use serde_json::json;
 
+pub(crate) mod alterar;
+
 const ACAO: AcaoDoSei = AcaoDoSei::AndamentoSituacaoGerenciar;
 
 #[derive(Debug, thiserror::Error)]
