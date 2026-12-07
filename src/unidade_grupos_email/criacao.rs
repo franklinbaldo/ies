@@ -11,6 +11,7 @@ use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const FORM: &str = "frmGrupoCadastro";
+const ALTERAR: AcaoDoSei = AcaoDoSei::GrupoEmailAlterar;
 const ACAO: AcaoDoSei = AcaoDoSei::GrupoEmailCadastrar;
 const CHAVE_UNIDADE: &str = "infra_unidade_atual";
 const MEMBROS: &str = "hdnEnderecosEletronicos";
@@ -30,6 +31,20 @@ const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     efeito: EfeitoAvaliado::AlteraCadastroDeGruposEmailDaUnidade,
 };
+
+const ALTERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: ALTERAR,
+    envio: EnvioDoFormulario::BotaoDeEnvio("sbmAlterarGrupoEmail"),
+    ..OPERACAO
+};
+
+#[derive(Debug, clap::Args)]
+pub(super) struct AlterarArgs {
+    #[arg(value_parser = id_da_cli)]
+    id: String,
+    #[command(flatten)]
+    dados: CriarArgs,
+}
 
 #[derive(Debug, clap::Args)]
 pub(super) struct CriarArgs {
@@ -52,6 +67,7 @@ struct Membro {
 }
 
 struct Pedido<'a> {
+    alvo: Option<&'a str>,
     nome: &'a str,
     descricao: &'a str,
     membros: &'a [Membro],
@@ -66,6 +82,16 @@ struct Resultado<'a> {
     quantidade_membros: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alvo: Option<&'a str>,
+}
+
+fn id_da_cli(id: &str) -> Result<String, &'static str> {
+    if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
+        Ok(id.to_owned())
+    } else {
+        Err("Informe o ID decimal publicado do grupo de e-mail")
+    }
 }
 
 fn membro_da_cli(arg: &str) -> Result<Membro, &'static str> {
@@ -98,6 +124,29 @@ fn conferir_unidade_url(url: &str, unidade_id: &str) -> anyhow::Result<()> {
         "Unidade da operação divergente"
     );
     Ok(())
+}
+
+fn url_da_alteracao(
+    instalacao: &Instalacao,
+    grupo: &Grupo,
+    unidade_id: &str,
+) -> anyhow::Result<String> {
+    let [href] = grupo.links_de_alteracao.as_slice() else {
+        anyhow::bail!("O grupo precisa oferecer um único link de alteração");
+    };
+    let url =
+        conferir_endereco_relativo_por(instalacao, href, ALTERAR, consulta::CHAVE, &grupo.id)?;
+    conferir_unidade_url(&url, unidade_id)?;
+    let (_, query) = href
+        .split_once('?')
+        .context("Link de alteração sem parâmetros")?;
+    let query = ConsultaDoControlador::ler(query)?;
+    ensure!(
+        query.unico("acao_origem")? == AcaoDoSei::GrupoEmailListar.como_na_url()
+            && query.unico("acao_retorno")? == AcaoDoSei::GrupoEmailListar.como_na_url(),
+        "A alteração não foi publicada pelo catálogo de grupos de e-mail"
+    );
+    Ok(url)
 }
 
 fn amostra_tabela(dom: &crate::tela_html::Documento) -> bool {
@@ -140,7 +189,13 @@ fn preparar(
     unidade_id: &str,
     tela: &TelaServida<'_>,
     pedido: &Pedido<'_>,
+    anterior: Option<&Grupo>,
 ) -> anyhow::Result<SubmissaoDerivada> {
+    let operacao = if anterior.is_some() {
+        &ALTERACAO
+    } else {
+        &OPERACAO
+    };
     let dom = arvore(tela.html);
     let form = crate::formulario_web::localizar_formulario(&dom, FORM)?;
     ensure!(
@@ -151,16 +206,29 @@ fn preparar(
         instalacao,
         form.atributo("action")
             .context("Ação de cadastro ausente")?,
-        ACAO,
+        operacao.acao,
         CHAVE_UNIDADE,
         unidade_id,
     )?;
-    for nome in ["hdnIdGrupoEmail", "hdnIdEmail", MEMBROS] {
-        let oculto = consulta::campo(form, "input", nome, Some("hidden"))?;
+    let id_email = consulta::campo(form, "input", "hdnIdEmail", Some("hidden"))?;
+    ensure!(
+        id_email.atributo("value") == Some(""),
+        "O formulário já contém um endereço em edição"
+    );
+    if let Some(anterior) = anterior {
+        let campos = consulta::ler_campos(form, anterior)?;
         ensure!(
-            oculto.atributo("value") == Some(""),
-            "O formulário não confirma um grupo novo e vazio"
+            campos.descricao == anterior.descricao,
+            "Descrição anterior divergente da lista"
         );
+    } else {
+        for nome in ["hdnIdGrupoEmail", MEMBROS] {
+            let oculto = consulta::campo(form, "input", nome, Some("hidden"))?;
+            ensure!(
+                oculto.atributo("value") == Some(""),
+                "O formulário não confirma um grupo novo e vazio"
+            );
+        }
     }
     for (nome, campos) in [
         ("txtNome", vec![pedido.nome]),
@@ -201,7 +269,7 @@ fn preparar(
     let membros = membros_serializados(pedido.membros)?;
     let descricao = pedido.descricao.replace('\n', "\r\n");
     Ok(derivar_submissao(
-        &OPERACAO,
+        operacao,
         instalacao,
         tela,
         Some(unidade),
@@ -215,7 +283,12 @@ fn preparar(
     )?)
 }
 
-fn id_do_retorno(instalacao: &Instalacao, unidade_id: &str, local: &str) -> anyhow::Result<String> {
+fn id_do_retorno(
+    instalacao: &Instalacao,
+    unidade_id: &str,
+    local: &str,
+    acao: AcaoDoSei,
+) -> anyhow::Result<String> {
     let (url, ancora) = local
         .split_once("#ID-")
         .context("Redirecionamento sem ID")?;
@@ -230,7 +303,7 @@ fn id_do_retorno(instalacao: &Instalacao, unidade_id: &str, local: &str) -> anyh
         .split_once('?')
         .context("Redirecionamento sem parâmetros")?;
     ensure!(
-        ConsultaDoControlador::ler(query)?.unico("acao_origem")? == ACAO.como_na_url()
+        ConsultaDoControlador::ler(query)?.unico("acao_origem")? == acao.como_na_url()
             && !ancora.is_empty()
             && ancora.bytes().all(|b| b.is_ascii_digit()),
         "Redirecionamento de cadastro inesperado"
@@ -294,14 +367,30 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
         "Identidade da unidade inválida"
     );
     conferir_unidade_url(&catalogo.url, unidade_id)?;
-    let url = crate::unidade_lupa::destino_do_botao(
-        &catalogo.html,
-        &catalogo.url,
-        origem,
-        "btnNovo",
-        ACAO,
-    )?;
-    conferir_unidade_url(&url, unidade_id)?;
+    let anterior = pedido
+        .alvo
+        .map(|id| {
+            catalogo
+                .lista
+                .itens
+                .iter()
+                .find(|g| g.id == id)
+                .context("ID ausente da lista de grupos de e-mail")
+        })
+        .transpose()?;
+    let (url, acao) = if let Some(grupo) = anterior {
+        (url_da_alteracao(&instalacao, grupo, unidade_id)?, ALTERAR)
+    } else {
+        let url = crate::unidade_lupa::destino_do_botao(
+            &catalogo.html,
+            &catalogo.url,
+            origem,
+            "btnNovo",
+            ACAO,
+        )?;
+        conferir_unidade_url(&url, unidade_id)?;
+        (url, ACAO)
+    };
     let cookie_valor = cookie.valor()?;
     let resposta = envio.get(&url, cookie_valor)?;
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
@@ -317,6 +406,7 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
             codificacao,
         },
         pedido,
+        anterior,
     )?;
     let mut resultado = Resultado {
         unidade: catalogo.lista.unidade.clone(),
@@ -324,6 +414,7 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
         descricao: pedido.descricao,
         quantidade_membros: pedido.membros.len(),
         id: None,
+        alvo: pedido.alvo,
     };
     if pedido.confirmar {
         let concluir = || -> anyhow::Result<String> {
@@ -335,11 +426,16 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
                 &instalacao,
                 unidade_id,
                 resposta.localizacao().context("Cadastro sem Location")?,
+                acao,
             )?;
-            ensure!(
-                catalogo.lista.itens.iter().all(|g| g.id != id),
-                "ID do cadastro já existia"
-            );
+            if let Some(id_alvo) = pedido.alvo {
+                ensure!(id == id_alvo, "ID da alteração diverge do alvo");
+            } else {
+                ensure!(
+                    catalogo.lista.itens.iter().all(|g| g.id != id),
+                    "ID do cadastro já existia"
+                );
+            }
             let html = transporte::decodificar_resposta(envio.get(&catalogo.url, cookie_valor)?)?;
             let depois = lista_na_unidade(&html, catalogo.lista.unidade)?;
             conferir_lista_completa(&depois)?;
@@ -347,7 +443,7 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
                 .itens
                 .iter()
                 .find(|g| g.id == id)
-                .context("ID novo ausente da lista relida")?;
+                .context("ID ausente da lista relida")?;
             let detalhes =
                 consulta::consultar_linha(&instalacao, &depois.unidade, item, cookie, |u, c| {
                     conferir_unidade_url(u, unidade_id)
@@ -365,6 +461,14 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
 }
 
 pub(super) fn executar(cli: &crate::Cli, args: &CriarArgs) -> anyhow::Result<()> {
+    executar_operacao(cli, args, None)
+}
+
+pub(super) fn alterar(cli: &crate::Cli, args: &AlterarArgs) -> anyhow::Result<()> {
+    executar_operacao(cli, &args.dados, Some(&args.id))
+}
+
+fn executar_operacao(cli: &crate::Cli, args: &CriarArgs, alvo: Option<&str>) -> anyhow::Result<()> {
     let nome = args.nome.trim();
     ensure!(
         !nome.is_empty()
@@ -385,6 +489,7 @@ pub(super) fn executar(cli: &crate::Cli, args: &CriarArgs) -> anyhow::Result<()>
         crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
     }
     let pedido = Pedido {
+        alvo,
         nome,
         descricao: &descricao,
         membros: &args.membro,
@@ -401,9 +506,15 @@ pub(super) fn executar(cli: &crate::Cli, args: &CriarArgs) -> anyhow::Result<()>
     if cli.json {
         println!("{}", serde_json::to_string(&resultado)?);
     } else if let Some(id) = resultado.id {
+        let verbo = if alvo.is_some() { "alterado" } else { "criado" };
         println!(
-            "Grupo de e-mail {id} criado na unidade {}.",
+            "Grupo de e-mail {id} {verbo} na unidade {}.",
             resultado.unidade
+        );
+    } else if let Some(id) = alvo {
+        println!(
+            "Prévia de alteração do grupo {id} na unidade {}, com {} membro(s).",
+            resultado.unidade, resultado.quantidade_membros
         );
     } else {
         println!(

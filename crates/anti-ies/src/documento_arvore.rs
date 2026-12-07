@@ -345,6 +345,11 @@ pub(crate) fn nos_com_proximo_indice(
         indice += 1;
         vistos.push(id);
     }
+    let comentarios_disponiveis = iesei::comentarios::ler(banco, instalacao, cenario, processo)
+        .is_ok_and(|foto| {
+            foto.as_ref()
+                .is_some_and(crate::processo_comentarios::catalogo_documental)
+        });
     for documento in internos {
         let id = documento.id.to_string();
         if vistos.contains(&id) {
@@ -355,18 +360,17 @@ pub(crate) fn nos_com_proximo_indice(
                 .ok_or(Estado::DadosInsuficientes)?;
         let ciencia = crate::documento_ciencia::estado(banco, instalacao, cenario, &id, processo)?
             .ok_or(Estado::DadosInsuficientes)?;
+        let mut acoes = crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?;
+        if comentarios_disponiveis && matches!(situacao, Situacao::Disponivel) {
+            acoes.push_str(&crate::processo_comentarios::link_documental(processo, &id));
+        }
         nos.push_str(&no_de_documento(
             indice,
             processo,
             &id,
             &documento.numero_sei,
             &documento.tipo,
-            (
-                false,
-                lista,
-                "",
-                &crate::documento_mover::link(banco, instalacao, cenario, &id, processo)?,
-            ),
+            (false, lista, "", &acoes),
             (&situacao, &ciencia),
         ));
         indice += 1;

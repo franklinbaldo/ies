@@ -565,3 +565,6 @@ fn criacao_de_grupo_com_releitura_indisponivel_nao_repete_post() {
     );
     assert_eq!(estado.unwrap().itens.len(), 2);
 }
+
+#[path = "aies_acompanhamento_cli/alterar_grupo.rs"]
+mod alterar_grupo;

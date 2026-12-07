@@ -117,8 +117,14 @@ impl<'a> ConsultaDoControlador<'a> {
     }
 
     pub(crate) fn sem_chaves_repetidas(&self) -> bool {
+        self.sem_chaves_repetidas_exceto(None)
+    }
+
+    pub(crate) fn sem_chaves_repetidas_exceto(&self, excecao: Option<&str>) -> bool {
         let mut vistos = std::collections::HashSet::with_capacity(self.pares.len());
-        self.pares.iter().all(|(chave, _)| vistos.insert(*chave))
+        self.pares
+            .iter()
+            .all(|(chave, _)| Some(*chave) == excecao || vistos.insert(*chave))
     }
 }
 

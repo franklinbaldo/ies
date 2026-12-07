@@ -244,3 +244,34 @@ fn processo_textual_persistido_nao_herda_coorte_vizinha() {
     );
     assert!(saida.stdout.is_empty());
 }
+
+#[test]
+fn processo_recusa_totais_positivos_contraditorios_antes_de_paginar() {
+    for pagina in ["1", "2"] {
+        let pasta = Pasta::nova();
+        let saida = executar_com_estado(
+            &pasta,
+            &[
+                "--json",
+                "processo",
+                "buscar",
+                "--tipo",
+                "Administrativo",
+                "--de",
+                "01/01/2026",
+                "--ate",
+                "31/01/2026",
+                "--pagina",
+                pagina,
+            ],
+            EstadoDeBusca::TotaisProcessuaisContraditorios,
+        );
+        assert_eq!(
+            saida.status.code(),
+            Some(1),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        assert!(saida.stdout.is_empty());
+    }
+}

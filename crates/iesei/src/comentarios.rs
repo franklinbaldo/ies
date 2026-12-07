@@ -209,8 +209,9 @@ pub fn acrescentar(
         || novo.data_hora.is_empty()
         || novo.unidade.is_empty()
         || novo.usuario.is_empty()
-        || novo.protocolo.is_some()
-        || novo.tipo.is_some()
+        || novo.protocolo.is_some() != novo.tipo.is_some()
+        || novo.protocolo.as_deref().is_some_and(str::is_empty)
+        || novo.tipo.as_deref().is_some_and(str::is_empty)
     {
         return Err(ErroComentarios::DadoInvalido);
     }
@@ -218,7 +219,9 @@ pub fn acrescentar(
     let Some(foto) = ler(&tx, origem, cenario, id)? else {
         return Err(ErroComentarios::DadoInvalido);
     };
-    if foto.total_declarado != foto.itens.len() {
+    if foto.total_declarado != foto.itens.len()
+        || (novo.protocolo.is_some() && foto.visao != Visao::Todos)
+    {
         return Err(ErroComentarios::DadoInvalido);
     }
     let proximo = foto

@@ -46,7 +46,7 @@ executado. Use `NOT_RUN` para ensaios pendentes.
 
 ## Cobertura das operações mapeadas
 
-A `main` tem **92 de 125 operações com um fluxo executável** (73,6%).
+A `main` tem **98 de 125 operações com um fluxo executável** (78,4%).
 Veja as [evidências das operações integradas após a linha de base](matriz-derivacao-cli-evidencias-da-expansao.md).
 
 Na linha de base `84611e17` de 7 de dezembro de 2026, o IES tinha
@@ -73,13 +73,13 @@ operação ampliam a cobertura dela uma única vez na contagem.
 | `cadastro` | 0 / 1 | `listar` |
 | `contato` | 1 / 1 | — |
 | `documento` | 14 / 24 | `agendar_publicacao`, `alterar`, `cancelar_assinatura_externa`, `cancelar_publicacao`, `comentar`, `criar_relacionada`, `enviar_email`, `excluir`, `incluir`, `liberar_assinatura_externa` |
-| `grupo_acompanhamento` | 0 / 3 | `alterar`, `criar`, `excluir` |
+| `grupo_acompanhamento` | 2 / 3 | `excluir` |
 | `grupo_bloco` | 0 / 3 | `alterar`, `criar`, `excluir` |
 | `grupo_contato` | 1 / 4 | `alterar`, `criar`, `excluir` |
-| `grupo_email` | 1 / 4 | `alterar`, `criar`, `excluir` |
+| `grupo_email` | 3 / 4 | `excluir` |
 | `grupo_envio` | 4 / 4 | — |
 | `marcador` | 8 / 8 | — |
-| `processo` | 22 / 29 | `cancelar_acesso_externo`, `duplicar`, `enviar_email`, `excluir`, `juntar`, `liberar_acesso_externo`, `ponto_de_controle` |
+| `processo` | 24 / 29 | `duplicar`, `enviar_email`, `excluir`, `juntar`, `liberar_acesso_externo` |
 | `sessao` | 1 / 1 | — |
 | `texto_padrao` | 4 / 4 | — |
 | `unidade` | 21 / 24 | `desempenho`, `estatisticas`, `painel` |

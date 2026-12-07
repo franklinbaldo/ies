@@ -247,3 +247,5 @@ confirmou os dois POSTs de navegação, para a segunda página e
 para a restauração. Ensaio da CLI em treinamento `NOT_RUN`.
 [PR #1126](https://github.com/franklinbaldo/ies/pull/1126) ·
 [Replay das sete instalações](https://github.com/franklinbaldo/ies/actions/runs/47854190451)
+
+Consulte também as [operações de grupos](matriz-derivacao-cli-grupos.md).
