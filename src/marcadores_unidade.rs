@@ -34,6 +34,8 @@ pub(crate) struct Selecao {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) faixa_observada: Option<Faixa>,
     pub(crate) total_observado: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) escopo_total: Option<&'static str>,
     pub(crate) estado: Estado,
     pub(crate) itens: Vec<Marcador>,
 }
@@ -45,6 +47,7 @@ impl Lista {
             total_declarado: self.total_declarado,
             faixa_observada: self.faixa_observada,
             total_observado,
+            escopo_total: None,
             estado,
             itens: self
                 .itens
@@ -79,6 +82,54 @@ pub(crate) fn ler(html: &HtmlServido) -> Result<Lista, ErroCatalogo> {
     }) {
         return Err(ErroCatalogo::FiltroPersistente);
     }
+    ler_tabela(html)
+}
+
+/// Hipótese sintética S/N: lê somente a vista já aberta, sem trocar a sessão.
+/// O leitor usado por operações de gestão continua restrito à forma mista.
+pub(crate) fn ler_para_listagem(
+    html: &HtmlServido,
+    estado: Estado,
+) -> Result<Selecao, ErroCatalogo> {
+    let dom = arvore(html);
+    let mut campos = dom.elementos("input").filter(|e| {
+        e.atributo("id") == Some("hdnMarcadoresFiltro")
+            || e.atributo("name") == Some("hdnMarcadoresFiltro")
+    });
+    let Some(campo) = campos.next() else {
+        return Ok(ler(html)?.selecionar(estado));
+    };
+    let pedido = match estado {
+        Estado::Ativo => "S",
+        Estado::Inativo => "N",
+    };
+    let mut forms = dom.com_id("frmMarcadorLista");
+    let form = forms.next().ok_or(ErroCatalogo::FiltroPersistente)?;
+    if campos.next().is_some()
+        || forms.next().is_some()
+        || form.nome() != "form"
+        || campo.atributo("id") != Some("hdnMarcadoresFiltro")
+        || campo.atributo("name") != Some("hdnMarcadoresFiltro")
+        || campo.atributo("type") != Some("hidden")
+        || campo.presente("disabled")
+        || campo.atributo("value") != Some(pedido)
+        || !form
+            .elementos("input")
+            .any(|e| e.atributo("name") == Some("hdnMarcadoresFiltro"))
+    {
+        return Err(ErroCatalogo::FiltroPersistente);
+    }
+    let lista = ler_tabela(html)?;
+    if lista.itens.iter().any(|m| m.estado != estado) {
+        return Err(ErroCatalogo::EstadoNaoDemonstrado);
+    }
+    let mut selecao = lista.selecionar(estado);
+    selecao.escopo_total = Some("vista_filtrada");
+    Ok(selecao)
+}
+
+fn ler_tabela(html: &HtmlServido) -> Result<Lista, ErroCatalogo> {
+    let dom = arvore(html);
     let mut tabelas = dom
         .elementos("table")
         .filter(|e| e.atributo("summary") == Some("Tabela de Marcadores."));
