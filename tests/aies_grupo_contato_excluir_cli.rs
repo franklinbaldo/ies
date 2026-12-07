@@ -93,15 +93,20 @@ fn aceitar(listener: &TcpListener) -> TcpStream {
 
 #[test]
 fn exclui_grupo_lexical_e_preserva_contatos_do_vizinho_e_outra_unidade() {
-    conferir(true);
+    conferir(true, false);
 }
 
 #[test]
 fn exclui_ultimo_grupo_de_contatos_e_confirma_formulario_vazio() {
-    conferir(false);
+    conferir(false, false);
 }
 
-fn conferir(vizinho: bool) {
+#[test]
+fn exclusao_gravada_sem_releitura_nao_anuncia_sucesso_nem_repete_post() {
+    conferir(true, true);
+}
+
+fn conferir(vizinho: bool, falha_releitura: bool) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -117,7 +122,7 @@ fn conferir(vizinho: bool) {
         .chain([("POST", EXCLUIR)])
         .chain(lista)
         .chain(
-            vizinho
+            (vizinho && !falha_releitura)
                 .then_some([("GET", CONTROLE), ("GET", LISTAR), ("GET", CONSULTAR)])
                 .into_iter()
                 .flatten(),
@@ -162,7 +167,7 @@ fn conferir(vizinho: bool) {
     });
     let tunel = std::thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
-        for esperado in roteiro {
+        for (i, esperado) in roteiro.enumerate() {
             let mut tcp = aceitar(&proxy);
             assert_eq!(bancada::pedido(&mut tcp).1, "CONNECT");
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
@@ -178,11 +183,20 @@ fn conferir(vizinho: bool) {
             let mut cliente = TcpStream::connect(destino).unwrap();
             cliente.write_all(&pedido).unwrap();
             cliente.shutdown(Shutdown::Write).unwrap();
-            std::io::copy(&mut cliente, &mut canal).unwrap();
+            if falha_releitura && i == 6 {
+                // O POST anterior já alterou o SQLite. Só a releitura falha.
+                let mut resposta = Vec::new();
+                std::io::Read::read_to_end(&mut cliente, &mut resposta).unwrap();
+                canal
+                    .write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    .unwrap();
+            } else {
+                std::io::copy(&mut cliente, &mut canal).unwrap();
+            }
             canal.flush().unwrap();
         }
     });
-    let executar = |args: &[&str]| {
+    let executar = |args: &[&str], espera_sucesso: bool| {
         let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
             .current_dir(&pasta.0)
             .args(["--json", "--unidade", UNIDADE])
@@ -203,22 +217,44 @@ fn conferir(vizinho: bool) {
             .output()
             .unwrap();
         assert!(
-            saida.status.success(),
+            saida.status.success() == espera_sucesso,
             "{}",
             String::from_utf8_lossy(&saida.stderr)
         );
-        serde_json::from_slice::<Value>(&saida.stdout).unwrap()
+        if espera_sucesso {
+            serde_json::from_slice::<Value>(&saida.stdout).unwrap()
+        } else {
+            assert!(saida.stdout.is_empty());
+            let erro = String::from_utf8_lossy(&saida.stderr);
+            assert!(
+                erro.contains("Exclusão do grupo de contatos não confirmada"),
+                "{erro}"
+            );
+            assert!(
+                erro.contains("Consulte o catálogo antes de repetir"),
+                "{erro}"
+            );
+            Value::Null
+        }
     };
     assert_eq!(
-        executar(&["grupo-contato", "excluir", "007"]),
+        executar(&["grupo-contato", "excluir", "007"], true),
         json!({"unidade":UNIDADE, "id_grupo":"007", "nome":"Grupo fictício", "confirmado":false, "requisicoes":2})
     );
-    assert_eq!(
-        executar(&["grupo-contato", "excluir", "007", "--confirmar"]),
-        json!({"unidade":UNIDADE, "id_grupo":"007", "nome":"Grupo fictício", "confirmado":true, "requisicoes":5})
+    let resultado = executar(
+        &["grupo-contato", "excluir", "007", "--confirmar"],
+        !falha_releitura,
     );
-    if vizinho {
-        let detalhe = executar(&["grupo-contato", "obter", "7"]);
+    if falha_releitura {
+        assert_eq!(resultado, Value::Null);
+    } else {
+        assert_eq!(
+            resultado,
+            json!({"unidade":UNIDADE, "id_grupo":"007", "nome":"Grupo fictício", "confirmado":true, "requisicoes":5})
+        );
+    }
+    if vizinho && !falha_releitura {
+        let detalhe = executar(&["grupo-contato", "obter", "7"], true);
         assert_eq!(detalhe["id"], "7");
         assert_eq!(
             detalhe["contatos"],
