@@ -50,3 +50,19 @@ CLI em treinamento `NOT_RUN`.
 [PR #1197](https://github.com/franklinbaldo/ies/pull/1197) ·
 [Replay UnB](https://github.com/franklinbaldo/ies/actions/runs/47902642896) ·
 [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47905117346/job/146927538418)
+
+## Liberar assinatura externa
+
+`ies documento --processo NUP liberar-assinatura-externa DOC --usuario EMAIL --dias DIAS`
+consulta o usuário externo e o remetente da unidade. Com `--confirmar`, a
+CLI envia uma liberação e relê a linha ativa pelo ID anunciado no retorno.
+A bancada confirmou a escrita única e recusou a liberação para o documento
+vizinho sem oferta.
+
+O replay da UFRJ verificou o formulário, a consulta XML, o redirecionamento
+e a linha relida. A gravação não preserva o corpo original do POST. Ensaio
+da CLI em treinamento `NOT_RUN`.
+[Contrato](../contracts/cli/documento-liberar-assinatura-externa.md) ·
+[PR #1213](https://github.com/franklinbaldo/ies/pull/1213) ·
+[Replay UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47909321956) ·
+[Suíte da CLI contra o anti-IES](https://github.com/franklinbaldo/ies/actions/runs/47909681116)
