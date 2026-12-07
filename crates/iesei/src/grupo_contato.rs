@@ -239,6 +239,51 @@ pub fn obter(
     }))
 }
 
+/// Substitui o único membro observado e a descrição, sem mudar nome ou ID.
+/// O chamador deve abandonar a transação em caso de erro.
+/// # Errors
+/// Recusa argumentos inválidos e propaga falhas do SQLite.
+pub fn alterar(
+    tx: &Transaction<'_>,
+    contexto: Escopo<'_>,
+    id: &str,
+    remover: &str,
+    adicionar: Membro,
+    descricao: &str,
+) -> rusqlite::Result<bool> {
+    if !id_valido(id)
+        || !id_valido(remover)
+        || !id_valido(&adicionar.id)
+        || adicionar.nome.trim().is_empty()
+        || !descricao_valida(descricao)
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let Some(atual) = obter(tx, contexto, id)? else {
+        return Ok(false);
+    };
+    if atual.membros.len() != 1 || atual.membros[0].id != remover || adicionar.id == remover {
+        return Ok(false);
+    }
+    let origem = contexto.instalacao.url_base();
+    if tx.execute(
+        "UPDATE sim_grupo_contato SET descricao=?5 WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+        params![origem, contexto.cenario, contexto.unidade, id, descricao],
+    )? != 1
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    if tx.execute(
+        "UPDATE sim_grupo_contato_membro SET id_contato=?5,nome=?6
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4 AND id_contato=?7",
+        params![origem, contexto.cenario, contexto.unidade, id, adicionar.id, adicionar.nome, remover],
+    )? != 1
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(true)
+}
+
 /// Remove somente este grupo e os vínculos de membros na mesma transação.
 ///
 /// # Errors
@@ -324,6 +369,66 @@ mod tests {
         assert_eq!(proximo(&banco, outra_unidade), 48);
         assert_eq!(proximo(&banco, outro_cenario), 33);
         assert_eq!(proximo(&banco, outro_local), 12);
+    }
+
+    #[test]
+    fn alterar_substitui_membro_lexical_e_reverte_descricao_em_falha() {
+        for fk in ["OFF", "ON"] {
+            let mut banco = Connection::open_in_memory().unwrap();
+            banco.execute_batch(&format!("PRAGMA foreign_keys={fk}")).unwrap();
+            banco
+                .execute_batch(include_str!("../migrations/0084_grupos_contato.sql"))
+                .unwrap();
+            let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+            let ativo = Escopo {
+                instalacao: &instalacao,
+                cenario: "teste",
+                unidade: "ATIVA",
+            };
+            let outro = Escopo {
+                unidade: "OUTRA",
+                ..ativo
+            };
+            let mut original = grupo("007");
+            original.descricao = "Anterior".into();
+            original.membros.push(Membro { id: "021".into(), nome: "Contato".into() });
+            let vizinho = grupo("7");
+            semear(&mut banco, ativo, &[grupo("7"), Grupo {
+                id: original.id.clone(),
+                nome: original.nome.clone(),
+                descricao: original.descricao.clone(),
+                membros: vec![Membro { id: "021".into(), nome: "Contato".into() }],
+            }]).unwrap();
+            semear(&mut banco, outro, &[grupo("007")]).unwrap();
+            let novo = || Membro { id: "21".into(), nome: "Contato".into() };
+            {
+                let tx = banco.transaction().unwrap();
+                assert!(!alterar(&tx, ativo, "007", "21", novo(), "Nova").unwrap());
+                tx.commit().unwrap();
+            }
+            assert_eq!(obter(&banco, ativo, "007").unwrap().as_ref(), Some(&original));
+            banco.execute_batch(
+                "CREATE TRIGGER falha BEFORE UPDATE ON sim_grupo_contato_membro
+                 BEGIN SELECT RAISE(ABORT, 'falha'); END;"
+            ).unwrap();
+            {
+                let tx = banco.transaction().unwrap();
+                assert!(alterar(&tx, ativo, "007", "021", novo(), "Nova").is_err());
+            }
+            assert_eq!(obter(&banco, ativo, "007").unwrap().as_ref(), Some(&original));
+            banco.execute_batch("DROP TRIGGER falha").unwrap();
+            let tx = banco.transaction().unwrap();
+            assert!(alterar(&tx, ativo, "007", "021", novo(), "Nova").unwrap());
+            tx.commit().unwrap();
+            let mut esperado = original;
+            esperado.descricao = "Nova".into();
+            esperado.membros = vec![novo()];
+            assert_eq!(obter(&banco, ativo, "007").unwrap(), Some(esperado));
+            assert_eq!(obter(&banco, ativo, "7").unwrap(), Some(vizinho));
+            assert_eq!(obter(&banco, outro, "007").unwrap(), Some(grupo("007")));
+            assert_eq!(proximo(&banco, ativo), 8);
+            assert_eq!(proximo(&banco, outro), 8);
+        }
     }
 
     #[test]
