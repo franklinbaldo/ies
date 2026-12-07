@@ -10,6 +10,7 @@ mod estado;
 use estado::{Escopo, Grupo, Membro};
 
 const LISTAR: &str = "grupo_email_listar";
+const ALTERAR: &str = "grupo_email_alterar";
 const CADASTRAR: &str = "grupo_email_cadastrar";
 const CONSULTAR: &str = "grupo_email_consultar";
 const CONTEXTO: &str = "infra_sistema=100000100&infra_unidade_atual=110000001";
@@ -89,10 +90,17 @@ fn lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
                     grupo.id
                 ),
             ));
+            let alterar = escapar(&url(
+                ALTERAR,
+                &format!(
+                    "acao_origem={LISTAR}&acao_retorno={LISTAR}&id_grupo_email={}&",
+                    grupo.id
+                ),
+            ));
             write!(
                 corpo,
                 "<tr><td><input type='checkbox' value='{}'></td><td>{}</td><td>{}</td>
-                <td><a href='{href}'>Consultar</a></td></tr>",
+                <td><a href='{href}'>Consultar</a><a href='{alterar}'>Alterar</a></td></tr>",
                 grupo.id,
                 escapar(&grupo.nome),
                 escapar(&grupo.descricao)
@@ -105,10 +113,14 @@ fn lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
     html(corpo)
 }
 
-fn formulario(unidade: &str, grupo: Option<(&Grupo, &[Membro])>) -> Resposta {
-    let (acao, titulo, id, nome, descricao, membros) = grupo.map_or(
-        (CADASTRAR, "Novo Grupo de E-mail", "", "", "", String::new()),
-        |(g, membros)| {
+fn formulario(unidade: &str, acao: &str, grupo: Option<(&Grupo, &[Membro])>) -> Resposta {
+    let (titulo, botao) = match acao {
+        ALTERAR => ("Alterar Grupo de E-mail", "sbmAlterarGrupoEmail"),
+        CADASTRAR => ("Novo Grupo de E-mail", "sbmCadastrarGrupoEmail"),
+        _ => ("Consultar Grupo de E-mail", ""),
+    };
+    let (id, nome, descricao, membros) =
+        grupo.map_or(("", "", "", String::new()), |(g, membros)| {
             let valores = membros
                 .iter()
                 .enumerate()
@@ -116,15 +128,12 @@ fn formulario(unidade: &str, grupo: Option<(&Grupo, &[Membro])>) -> Resposta {
                 .collect::<Vec<_>>()
                 .join("¥");
             (
-                CONSULTAR,
-                "Consultar Grupo de E-mail",
                 g.id.as_str(),
                 g.nome.as_str(),
                 g.descricao.as_str(),
                 valores,
             )
-        },
-    );
+        });
     let action = escapar(&url(acao, &format!("acao_origem={acao}&")));
     html(format!(
         r#"<html><head><script>
@@ -139,7 +148,7 @@ fn formulario(unidade: &str, grupo: Option<(&Grupo, &[Membro])>) -> Resposta {
         <div id='divInfraBarraLocalizacao'>{titulo}</div>
         <form id='frmGrupoCadastro' method='post' onsubmit='return OnSubmitForm();' action='{action}'>
         <input type='hidden' name='hdnInfraTipoPagina' value='1'>
-        <button type='submit' name='sbmCadastrarGrupoEmail' value='Salvar'>Salvar</button>
+        <button type='submit' name='{botao}' value='Salvar'>Salvar</button>
         <input type='text' name='txtNome' maxlength='50' value='{}'>
         <textarea name='txaDescricao' onkeypress='return infraLimitarTexto(this,event,300);'>{}</textarea>
         <input type='text' name='txtEmail' maxlength='50' value=''>
@@ -155,7 +164,7 @@ fn formulario(unidade: &str, grupo: Option<(&Grupo, &[Membro])>) -> Resposta {
     ))
 }
 
-fn corpo_do_cadastro(corpo: &str) -> Option<(String, String, Vec<Membro>)> {
+fn corpo_do_cadastro(corpo: &str, acao: &str) -> Option<(String, String, String, Vec<Membro>)> {
     use crate::processo_envio::decodificar_formulario;
     let mut campos = std::collections::BTreeMap::new();
     for par in corpo.split('&') {
@@ -170,12 +179,22 @@ fn corpo_do_cadastro(corpo: &str) -> Option<(String, String, Vec<Membro>)> {
             return None;
         }
     }
+    let id = campos.remove("hdnIdGrupoEmail")?;
+    if (acao == CADASTRAR && !id.is_empty())
+        || (acao == ALTERAR && (id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit())))
+    {
+        return None;
+    }
+    let botao = if acao == ALTERAR {
+        "sbmAlterarGrupoEmail"
+    } else {
+        "sbmCadastrarGrupoEmail"
+    };
     for (nome, esperado) in [
         ("hdnInfraTipoPagina", "1"),
-        ("sbmCadastrarGrupoEmail", "Salvar"),
+        (botao, "Salvar"),
         ("txtEmail", ""),
         ("txtDescricaoEmail", ""),
-        ("hdnIdGrupoEmail", ""),
         ("hdnIdEmail", ""),
     ] {
         if campos.remove(nome).as_deref() != Some(esperado) {
@@ -218,7 +237,7 @@ fn corpo_do_cadastro(corpo: &str) -> Option<(String, String, Vec<Membro>)> {
             })
         })
         .collect::<Option<Vec<_>>>()?;
-    Some((nome, descricao, membros))
+    Some((id, nome, descricao, membros))
 }
 
 pub(crate) fn rotear(
@@ -230,7 +249,7 @@ pub(crate) fn rotear(
     cenario: &str,
 ) -> Option<Resposta> {
     let acao = parametro_unico(alvo, "acao")?;
-    if !eh_controlador_sei(alvo) || !matches!(acao, LISTAR | CADASTRAR | CONSULTAR) {
+    if !eh_controlador_sei(alvo) || !matches!(acao, LISTAR | CADASTRAR | ALTERAR | CONSULTAR) {
         return None;
     }
     Some(responder(
@@ -265,24 +284,32 @@ fn responder(
         ("GET", LISTAR) => {
             estado::listar(banco, &e).map_or_else(insuficiente, |g| lista(&unidade, &g))
         }
-        ("GET", CADASTRAR) => formulario(&unidade, None),
-        ("POST", CADASTRAR) => {
-            let Some((nome, descricao, membros)) = corpo_do_cadastro(corpo) else {
+        ("GET", CADASTRAR) => formulario(&unidade, CADASTRAR, None),
+        ("POST", CADASTRAR | ALTERAR) => {
+            let Some((id, nome, descricao, membros)) = corpo_do_cadastro(corpo, acao) else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
-            estado::criar(banco, &e, &nome, &descricao, &membros).map_or_else(insuficiente, |id| {
+            estado::gravar(
+                banco,
+                &e,
+                (acao == ALTERAR).then_some(id.as_str()),
+                &nome,
+                &descricao,
+                &membros,
+            )
+            .map_or_else(insuficiente, |id| {
                 Resposta::redirecionar(format!(
                     "{}#ID-{id}",
-                    url(LISTAR, &format!("acao_origem={CADASTRAR}&"))
+                    url(LISTAR, &format!("acao_origem={acao}&"))
                 ))
             })
         }
-        ("GET", CONSULTAR) => {
+        ("GET", CONSULTAR | ALTERAR) => {
             let Some(id) = parametro_unico(alvo, "id_grupo_email") else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
             estado::obter(banco, &e, id).map_or_else(insuficiente, |(g, membros)| {
-                formulario(&unidade, Some((&g, &membros)))
+                formulario(&unidade, acao, Some((&g, &membros)))
             })
         }
         _ => Resposta::nova(Estado::MetodoNaoPermitido),

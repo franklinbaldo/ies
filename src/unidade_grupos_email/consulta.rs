@@ -23,6 +23,8 @@ pub(crate) struct GrupoEmail {
 
 #[derive(Debug, Subcommand)]
 enum GrupoEmailAcao {
+    /// Prévia da alteração. Com --confirmar, envia uma única vez
+    Alterar(super::criacao::AlterarArgs),
     /// Prévia do cadastro. Com --confirmar, envia uma única vez
     Criar(super::criacao::CriarArgs),
     /// Mostra um grupo da unidade e seus endereços de e-mail
@@ -89,7 +91,7 @@ pub(super) fn campo<'d>(
     Ok(campo)
 }
 
-fn enderecos(valor: &str) -> anyhow::Result<Vec<Email>> {
+pub(super) fn enderecos(valor: &str) -> anyhow::Result<Vec<Email>> {
     let mut ids = HashSet::new();
     valor
         .split('¥')
@@ -131,6 +133,10 @@ pub(super) fn ler_detalhes(
         "Tela de consulta de grupo de e-mail inesperada"
     );
     let form = crate::formulario_web::localizar_formulario(&dom, "frmGrupoCadastro")?;
+    ler_campos(form, grupo)
+}
+
+pub(super) fn ler_campos(form: Elemento<'_>, grupo: &Grupo) -> anyhow::Result<Detalhes> {
     let id = campo(form, "input", "hdnIdGrupoEmail", Some("hidden"))?.atributo("value");
     ensure!(
         id == Some(grupo.id.as_str()),
@@ -190,6 +196,7 @@ pub(super) fn consultar_linha<R: Read>(
 
 pub(crate) fn executar(cli: &crate::Cli, args: &GrupoEmail) -> anyhow::Result<()> {
     let grupo = match &args.acao {
+        GrupoEmailAcao::Alterar(args) => return super::criacao::alterar(cli, args),
         GrupoEmailAcao::Criar(args) => return super::criacao::executar(cli, args),
         GrupoEmailAcao::Obter { grupo } => grupo,
     };

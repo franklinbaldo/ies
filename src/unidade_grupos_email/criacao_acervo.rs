@@ -12,6 +12,7 @@ use std::{
 struct Roteiro<'a> {
     passos: VecDeque<&'a gravacao::Resposta<'a>>,
     posts: usize,
+    alvo: Option<&'a str>,
 }
 
 impl EnvioDoControle for Roteiro<'_> {
@@ -40,9 +41,14 @@ impl EnvioDoControle for Roteiro<'_> {
         _: &str,
     ) -> Result<RespostaDoPost<Self::Corpo>, FalhaTransporte> {
         let passo = self.passos.pop_front().expect("POST além do roteiro");
+        let (acao, botao) = if self.alvo.is_some() {
+            (ALTERAR, "sbmAlterarGrupoEmail")
+        } else {
+            (ACAO, "sbmCadastrarGrupoEmail")
+        };
         assert_eq!(
             (passo.metodo, passo.operacao, passo.status),
-            ("POST", ACAO.como_na_url(), 302)
+            ("POST", acao.como_na_url(), 302)
         );
         assert!(passo.interacao["request"].get("body_base64").is_none());
         assert!(
@@ -55,7 +61,7 @@ impl EnvioDoControle for Roteiro<'_> {
             campos.iter().map(|(nome, _)| *nome).collect::<Vec<_>>(),
             [
                 "hdnInfraTipoPagina",
-                "sbmCadastrarGrupoEmail",
+                botao,
                 "txtNome",
                 "txaDescricao",
                 "txtEmail",
@@ -64,6 +70,10 @@ impl EnvioDoControle for Roteiro<'_> {
                 "hdnIdEmail",
                 MEMBROS
             ]
+        );
+        assert!(
+            campos.iter().any(|(nome, valor)| *nome == "hdnIdGrupoEmail"
+                && *valor == self.alvo.unwrap_or_default())
         );
         let (_, membros) = campos.last().unwrap();
         let registros: Vec<_> = membros.split("%A5").collect();
@@ -92,6 +102,16 @@ impl EnvioDoControle for Roteiro<'_> {
 #[test]
 #[ignore = "exige ZIP público PEN3 conferido em IES_ACERVO_CACHE"]
 fn replay_original_grupo_email_criar_formulario_e_releitura() {
+    ciclo(false);
+}
+
+#[test]
+#[ignore = "exige ZIP público PEN3 conferido em IES_ACERVO_CACHE"]
+fn replay_original_grupo_email_alterar_o_mesmo_id() {
+    ciclo(true);
+}
+
+fn ciclo(alterar: bool) {
     let cache = PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("IES_ACERVO_CACHE"));
     let card = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("cassettes/pen3/grupo-email-ciclo-pen3--d8c7dfa800fc.md");
@@ -99,7 +119,9 @@ fn replay_original_grupo_email_criar_formulario_e_releitura() {
     let captura = conferir_cassette_ate(&card, &zip, 120_000_000).unwrap();
     let instalacao = gravacao::instalacao(&captura.json).unwrap();
     let passos = gravacao::respostas(&captura.json);
-    let [controle, _, _, antes, formulario, post, depois, detalhe, ..] = passos.as_slice() else {
+    let inicio = if alterar { 13 } else { 3 };
+    let controle = &passos[0];
+    let [antes, formulario, post, depois, detalhe] = &passos[inicio..inicio + 5] else {
         panic!("ciclo de cadastro incompleto");
     };
     let ids = gravacao::parametro(detalhe.interacao, consulta::CHAVE);
@@ -119,6 +141,21 @@ fn replay_original_grupo_email_criar_formulario_e_releitura() {
     let item = lista.itens.iter().find(|g| g.id == id).unwrap();
     let observado = consulta::ler_detalhes(&html(detalhe), &lista.unidade, item).unwrap();
     assert_eq!(observado.emails.len(), 2);
+    if alterar {
+        let inicial = lista_na_unidade(&html(antes), lista.unidade.clone()).unwrap();
+        let anterior = inicial.itens.iter().find(|g| g.id == id).unwrap();
+        let detalhe_anterior =
+            consulta::ler_detalhes(&html(&passos[9]), &inicial.unidade, anterior).unwrap();
+        assert!(detalhe_anterior.id == observado.id);
+        let emails = |d: &consulta::Detalhes| {
+            d.emails
+                .iter()
+                .map(|m| (m.email.clone(), m.descricao.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert!(emails(&detalhe_anterior) != emails(&observado));
+        assert!(detalhe_anterior.descricao != observado.descricao);
+    }
     let membros: Vec<_> = observado
         .emails
         .iter()
@@ -131,6 +168,7 @@ fn replay_original_grupo_email_criar_formulario_e_releitura() {
     let cookie = CookieDaSessao::sintetico("PHPSESSID=ficticio");
     for confirmar in [false, true] {
         let pedido = Pedido {
+            alvo: alterar.then_some(id),
             nome: &item.nome,
             descricao: &item.descricao,
             membros: &membros,
@@ -147,6 +185,7 @@ fn replay_original_grupo_email_criar_formulario_e_releitura() {
                 )
                 .collect(),
             posts: 0,
+            alvo: pedido.alvo,
         };
         let r = cadastrar_via(
             url_controle,
