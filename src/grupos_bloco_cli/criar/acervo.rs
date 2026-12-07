@@ -1,8 +1,8 @@
 //! Replay dos formulários e das releituras originais na UnB, em Goiás e na UFRJ.
-use super::alterar;
 use super::{
     PaginaDaLista, TelaServida, conferir_criacao, derivar, id_do_aceite, integral, url_novo,
 };
+use super::{alterar, excluir};
 use crate::cassette::acervo::gravacao::{self, Resposta};
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate};
 use crate::formulario_web::Redirecionamento302;
@@ -62,6 +62,7 @@ fn replay_grupo_bloco_criar_unb_go_ufrj() {
             unidade: unidade.clone(),
             url: url(passo(antes)).into(),
             html: lista_antes,
+            codificacao: codificacao_da_tela(&gravacao::mime(passo(antes).interacao)),
         };
         let url_cadastro = url_novo(&lista).expect("oferta de cadastro original");
         assert!(
@@ -95,6 +96,7 @@ fn replay_grupo_bloco_criar_unb_go_ufrj() {
             unidade,
             url: url(passo(relido)).into(),
             html: html(passo(relido)),
+            codificacao: codificacao_da_tela(&gravacao::mime(passo(relido).interacao)),
         };
         assert_eq!(
             gravacao::parametro(passo(relido).interacao, "acao_origem"),
@@ -153,6 +155,7 @@ fn replay_grupo_bloco_alterar_unb_go_ufrj() {
                 unidade,
                 url: url(passo(i)).into(),
                 html,
+                codificacao: codificacao_da_tela(&gravacao::mime(passo(i).interacao)),
             }
         };
         let lista = pagina(antes);
@@ -220,5 +223,112 @@ fn replay_grupo_bloco_alterar_unb_go_ufrj() {
         alterar::conferir_aceite(&retorno, id).expect("âncora do mesmo grupo no 302 gravado");
         alterar::conferir_alteracao(&grupos_antes, &grupos_depois, id, &grupo_depois.nome)
             .expect("nome trocado e identidades preservadas na releitura independente");
+    }
+}
+
+#[test]
+#[ignore = "exige ZIP público com as cassettes de grupo de blocos em IES_ACERVO_CACHE"]
+fn replay_grupo_bloco_excluir_unb_go_ufrj() {
+    let cache = PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("cache do acervo"));
+    let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("cassettes");
+    for (card, [edicao, antes, post, retorno, relido], total) in [
+        (
+            "unb/grupo-bloco-ciclo-unb--4c19b17debc2.md",
+            [18, 25, 26, 27, 29],
+            25,
+        ),
+        (
+            "go/grupo-bloco-ciclo-go--d36dfa53eaf9.md",
+            [20, 27, 28, 29, 31],
+            11,
+        ),
+        (
+            "ufrj/grupo-bloco-ciclo-ufrj--80ae9491ceb4.md",
+            [18, 25, 26, 27, 29],
+            1,
+        ),
+    ] {
+        let card = raiz.join(card);
+        let zip = ZipDoAcervo::ler(&cache.join(archive_filename(&card).expect("ZIP do card")))
+            .expect("ZIP no cache");
+        let gravacao =
+            conferir_cassette_ate(&card, &zip, 120_000_000).expect("integridade da gravação");
+        let instalacao = gravacao::instalacao(&gravacao.json).expect("instalação gravada");
+        let respostas = gravacao::respostas(&gravacao.json);
+        let passo = |i: usize| &respostas[i - 1];
+        let pagina = |i| {
+            let html = html(passo(i));
+            let unidade = crate::controle_contexto::unidade_html(&arvore(&html))
+                .expect("barra original")
+                .expect("unidade publicada");
+            PaginaDaLista {
+                instalacao: instalacao.clone(),
+                unidade,
+                url: url(passo(i)).into(),
+                html,
+                codificacao: codificacao_da_tela(&gravacao::mime(passo(i).interacao)),
+            }
+        };
+        let lista = pagina(antes);
+        let grupos_antes = integral(&lista).expect("catálogo antes da exclusão");
+        assert_eq!(grupos_antes.len(), total);
+        let ids = gravacao::parametro(passo(edicao).interacao, "id_grupo_bloco");
+        let [id] = ids.as_slice() else {
+            panic!("identidade singular do grupo antes da exclusão");
+        };
+        let submissao =
+            excluir::derivar(&lista, &grupos_antes, id).expect("oferta individual original");
+        let resposta = passo(post);
+        assert_eq!(
+            (resposta.metodo, resposta.operacao, resposta.status),
+            ("POST", "grupo_bloco_excluir", 302)
+        );
+        assert!(
+            submissao.url() == url(resposta),
+            "action deve coincidir com o POST gravado"
+        );
+        let corpo = std::str::from_utf8(submissao.corpo()).expect("corpo codificado");
+        let ordem = grupos_antes
+            .iter()
+            .map(|g| g.id.as_str())
+            .collect::<Vec<_>>()
+            .join("%2C");
+        let prefixo = format!(
+            "hdnInfraTipoPagina=1&hdnInfraNroItens={total}&hdnInfraItemId={id}&hdnInfraItens={ordem}&hdnInfraItensHash="
+        );
+        let hash_e_restante = corpo
+            .strip_prefix(&prefixo)
+            .expect("controles preservados no corpo");
+        let (hash, restante) = hash_e_restante
+            .split_once('&')
+            .expect("hash seguido dos demais controles");
+        assert_eq!(hash.len(), 64);
+        assert_eq!(
+            restante,
+            "hdnInfraItensSelecionados=&hdnInfraSelecoes=Infra&hdnInfraCampoOrd=Nome&hdnInfraTipoOrd=ASC"
+        );
+        assert!(resposta.interacao["request"].get("body_base64").is_none());
+        excluir::conferir_aceite(&Redirecionamento302::sintetico(
+            gravacao::localizacao(resposta.interacao),
+            url(resposta),
+        ))
+        .expect("302 do controlador após a exclusão");
+        for (passo_lista, origem) in [
+            (retorno, "grupo_bloco_excluir"),
+            (relido, "bloco_assinatura_listar"),
+        ] {
+            assert_eq!(
+                gravacao::parametro(passo(passo_lista).interacao, "acao_origem"),
+                [origem]
+            );
+            let lista_depois = pagina(passo_lista);
+            assert_eq!(lista.unidade, lista_depois.unidade);
+            excluir::conferir_exclusao(
+                &grupos_antes,
+                &integral(&lista_depois).expect("catálogo posterior"),
+                id,
+            )
+            .expect("ausência do mesmo grupo e preservação dos outros");
+        }
     }
 }

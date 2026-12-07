@@ -16,6 +16,7 @@ use clap::{Args, Subcommand};
 use serde::Serialize;
 
 mod alterar;
+mod excluir;
 
 const LISTA: AcaoDoSei = AcaoDoSei::GrupoBlocoListar;
 const CADASTRO: AcaoDoSei = AcaoDoSei::GrupoBlocoCadastrar;
@@ -61,6 +62,15 @@ enum GrupoBlocoAcao {
         #[arg(long, value_parser = nome_do_grupo)]
         nome: String,
         /// Confirma exclusivamente na bancada e relê o mesmo grupo
+        #[arg(long)]
+        confirmar: bool,
+    },
+    /// Lê a prévia ou exclui um grupo individual na bancada
+    Excluir {
+        /// Identidade publicada no catálogo da unidade
+        #[arg(value_parser = id_do_grupo)]
+        id: String,
+        /// Confirma exclusivamente na bancada e relê o catálogo
         #[arg(long)]
         confirmar: bool,
     },
@@ -160,6 +170,17 @@ fn controle<'d>(
         "CampoDeGrupoBlocoInvalido"
     );
     Ok(campo)
+}
+
+fn linha_do_grupo<'d>(form: Elemento<'d>, id: &str) -> anyhow::Result<Elemento<'d>> {
+    let mut linhas = form.elementos("tr").filter(|linha| {
+        linha
+            .elementos("input")
+            .any(|e| e.atributo("type") == Some("checkbox") && e.atributo("value") == Some(id))
+    });
+    let linha = linhas.next().context("GrupoDeBlocosAusenteNaLista")?;
+    ensure!(linhas.next().is_none(), "GrupoDeBlocosAmbiguoNaLista");
+    Ok(linha)
 }
 
 fn derivar(
@@ -351,6 +372,9 @@ pub(crate) fn executar(cli: &crate::Cli, grupo: &GrupoBloco) -> anyhow::Result<(
             confirmar,
         } => {
             return alterar::executar(cli, &sessao, id, nome, *confirmar);
+        }
+        GrupoBlocoAcao::Excluir { id, confirmar } => {
+            return excluir::executar(cli, &sessao, id, *confirmar);
         }
     };
     let resultado = criar_via(

@@ -1,7 +1,7 @@
 //! Edição singular pela oferta da linha e confirmação do mesmo ID na releitura.
 use super::{
     FORM, Grupo, LISTA, ORIGEM, PaginaDaLista, abrir, consulta, contexto, controle,
-    destino_do_aceite, integral, normalizar_nome,
+    destino_do_aceite, integral, linha_do_grupo, normalizar_nome,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::formulario_web::{
@@ -35,13 +35,7 @@ const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
 pub(super) fn url_alterar(lista: &PaginaDaLista, id: &str) -> anyhow::Result<String> {
     let dom = arvore(&lista.html);
     let form = localizar_formulario(&dom, "frmGrupoBlocoLista")?;
-    let mut linhas = form.elementos("tr").filter(|linha| {
-        linha
-            .elementos("input")
-            .any(|e| e.atributo("type") == Some("checkbox") && e.atributo("value") == Some(id))
-    });
-    let linha = linhas.next().context("GrupoDeBlocosAusenteNaLista")?;
-    ensure!(linhas.next().is_none(), "GrupoDeBlocosAmbiguoNaLista");
+    let linha = linha_do_grupo(form, id)?;
     let links = linha
         .elementos("a")
         .filter_map(|e| e.atributo("href"))

@@ -67,6 +67,8 @@ fn cli_cria_primeiro_grupo_de_blocos_em_catalogo_vazio() {
 fn conferir_criacao(grupo_inicial: bool) {
     let iniciais = grupo_inicial.then(|| grupo("007", "Grupo inicial"));
     let pedidos = conferir_bancada(
+        15,
+        8,
         iniciais.into_iter().collect(),
         vec![grupo("41", "Grupo de outra unidade")],
         |executar| {
@@ -95,7 +97,7 @@ fn conferir_criacao(grupo_inicial: bool) {
             assert!(observado.contains(&grupo("42", NOME)));
         },
     );
-    conferir_post_unico(&pedidos, "grupo_bloco_cadastrar");
+    conferir_post_unico(&pedidos, 8, "grupo_bloco_cadastrar");
     assert!(
         pedidos
             .iter()
@@ -106,6 +108,8 @@ fn conferir_criacao(grupo_inicial: bool) {
 #[test]
 fn cli_altera_nome_preservando_id_e_os_demais_grupos() {
     let pedidos = conferir_bancada(
+        15,
+        8,
         vec![grupo("007", "Grupo inicial"), grupo("090", "Outro grupo")],
         vec![grupo("007", "Grupo de outra unidade")],
         |executar| {
@@ -140,7 +144,7 @@ fn cli_altera_nome_preservando_id_e_os_demais_grupos() {
             assert!(observado.contains(&grupo("090", "Outro grupo")));
         },
     );
-    conferir_post_unico(&pedidos, "grupo_bloco_alterar");
+    conferir_post_unico(&pedidos, 8, "grupo_bloco_alterar");
     assert_eq!(
         pedidos
             .iter()
@@ -159,13 +163,61 @@ fn cli_altera_nome_preservando_id_e_os_demais_grupos() {
     );
 }
 
+#[test]
+fn cli_exclui_apenas_o_grupo_lexical_da_unidade_ativa() {
+    conferir_exclusao(true);
+}
+
+#[test]
+fn cli_exclui_o_ultimo_grupo_e_rele_o_catalogo_vazio() {
+    conferir_exclusao(false);
+}
+
+fn conferir_exclusao(outro_grupo: bool) {
+    let mut iniciais = vec![grupo("007", "Grupo removido")];
+    if outro_grupo {
+        iniciais.push(grupo("07", "Outro grupo lexical"));
+    }
+    let pedidos = conferir_bancada(
+        13,
+        6,
+        iniciais,
+        vec![grupo("007", "Grupo de outra unidade")],
+        |executar| {
+            let previa = executar(&["grupo-bloco", "excluir", "007"]);
+            assert_eq!(
+                previa,
+                valor!({"unidade":UNIDADE, "id_grupo":"007", "nome":"Grupo removido", "confirmado":false, "requisicoes":3})
+            );
+            let excluido = executar(&["grupo-bloco", "excluir", "007", "--confirmar"]);
+            assert_eq!(
+                excluido,
+                valor!({"unidade":UNIDADE, "id_grupo":"007", "nome":"Grupo removido", "confirmado":true, "requisicoes":7})
+            );
+            let previstos = outro_grupo.then(|| valor!({"id":"07", "nome":"Outro grupo lexical"}));
+            conferir_itens(executar, previstos.as_slice());
+        },
+        move |observado| {
+            let esperado = outro_grupo.then(|| grupo("07", "Outro grupo lexical"));
+            assert_eq!(observado, esperado.as_slice());
+        },
+    );
+    conferir_post_unico(&pedidos, 6, "grupo_bloco_excluir");
+    assert!(
+        pedidos
+            .iter()
+            .all(|pedido| !pedido.contains("acao_origem=grupo_bloco_excluir"))
+    );
+}
+
 fn conferir_bancada(
+    pedidos: usize,
+    antes_do_post: usize,
     da_unidade: Vec<Grupo>,
     de_outra: Vec<Grupo>,
     cli: impl FnOnce(&dyn Fn(&[&str]) -> Value),
     efeito: impl FnOnce(Vec<Grupo>) + Send + 'static,
 ) -> Vec<String> {
-    const PEDIDOS: usize = 4 + 8 + 3;
     let pasta = Pasta::nova();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -183,10 +235,10 @@ fn conferir_bancada(
     let simulador = thread::spawn(move || {
         let (banco, origem) = estado(&da_unidade, &de_outra);
         let mudancas = banco.total_changes();
-        for i in 0..PEDIDOS {
+        for i in 0..pedidos {
             let mut cliente = aceitar(&servidor);
             atender_http(&mut cliente, Some((&banco, &origem, CENARIO))).unwrap();
-            if i < 8 {
+            if i < antes_do_post {
                 assert_eq!(banco.total_changes(), mudancas);
             }
         }
@@ -200,7 +252,7 @@ fn conferir_bancada(
     });
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let porta = proxy.local_addr().unwrap().port();
-    let tunel = iniciar_tunel(proxy, identidade, endereco, PEDIDOS);
+    let tunel = iniciar_tunel(proxy, identidade, endereco, pedidos);
     let executar = |args: &[&str]| {
         let resultado = Command::new(env!("CARGO_BIN_EXE_ies"))
             .args(["--json", "--unidade", UNIDADE])
@@ -241,11 +293,13 @@ fn conferir_itens(executar: &dyn Fn(&[&str]) -> Value, previstos: &[Value]) {
     assert!(previstos.iter().all(|item| itens.contains(item)));
 }
 
-fn conferir_post_unico(pedidos: &[String], acao: &str) {
+fn conferir_post_unico(pedidos: &[String], indice: usize, acao: &str) {
     let posts: Vec<_> = pedidos
         .iter()
         .enumerate()
         .filter(|(_, pedido)| pedido.starts_with("POST "))
         .collect();
-    assert!(matches!(posts.as_slice(), [(8, pedido)] if pedido.contains(&format!("acao={acao}"))));
+    assert!(
+        matches!(posts.as_slice(), [(posicao, pedido)] if *posicao == indice && pedido.contains(&format!("acao={acao}")))
+    );
 }

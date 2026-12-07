@@ -10,6 +10,7 @@ use std::fmt::Write as _;
 pub(crate) const LISTA: &str = "grupo_bloco_listar";
 pub(crate) const CADASTRO: &str = "grupo_bloco_cadastrar";
 pub(crate) const ALTERAR: &str = "grupo_bloco_alterar";
+pub(crate) const EXCLUIR: &str = "grupo_bloco_excluir";
 const BLOCOS: &str = "bloco_assinatura_listar";
 const ORIGEM: &str = "https://sei.test/sei";
 const SISTEMA: &str = "100000100";
@@ -90,12 +91,43 @@ fn pagina_lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
             LISTA,
             &format!("&acao_retorno={LISTA}&id_grupo_bloco={}", grupo.id),
         ));
-        write!(pagina, r#"<tr><td><input type="checkbox" value="{id}"></td><td data-label="Nome"><a name="ID-{id}"></a>{nome}</td>
-          <td><a href="{destino}" title="Alterar Grupo de Blocos">Alterar Grupo de Blocos</a></td></tr>"#,
+        write!(pagina, r##"<tr><td><input type="checkbox" value="{id}"></td><td data-label="Nome"><a name="ID-{id}"></a>{nome}</td>
+          <td><a href="{destino}" title="Alterar Grupo de Blocos">Alterar Grupo de Blocos</a>
+          <a href="#ID-{id}" onclick="acaoExcluir('{id}','Grupo de Blocos');">Excluir</a></td></tr>"##,
              id = escapar(&grupo.id), nome = escapar(&grupo.nome)).expect("escrever em String");
     }
-    pagina.push_str("</table></form></body></html>");
+    let ids = ids_da_lista(grupos);
+    let excluir = url(EXCLUIR, LISTA, "");
+    write!(
+        pagina,
+        r#"</table>
+        <input type="hidden" name="hdnInfraTipoPagina" value="1">
+        <input type="hidden" name="hdnInfraNroItens" value="{total}">
+        <input type="hidden" id="hdnInfraItemId" name="hdnInfraItemId" value="">
+        <input type="hidden" name="hdnInfraItens" value="{ids}">
+        <input type="hidden" name="hdnInfraItensHash" value="{INFRA_HASH}">
+        <input type="hidden" name="hdnInfraItensSelecionados" value="">
+        <input type="hidden" name="hdnInfraSelecoes" value="Infra">
+        <input type="hidden" name="hdnInfraCampoOrd" value="Nome">
+        <input type="hidden" name="hdnInfraTipoOrd" value="ASC"></form>
+        <script>function acaoExcluir(id,desc){{
+            if (confirm(desc)){{
+                document.getElementById('hdnInfraItemId').value=id;
+                document.getElementById('frmGrupoBlocoLista').action='{excluir}';
+                document.getElementById('frmGrupoBlocoLista').submit();
+            }}
+        }}</script></body></html>"#
+    )
+    .expect("escrever em String");
     Resposta::html(pagina)
+}
+
+fn ids_da_lista(grupos: &[Grupo]) -> String {
+    grupos
+        .iter()
+        .map(|g| g.id.as_str())
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 fn pagina_cadastro(unidade: &str, grupo: Option<&Grupo>) -> Resposta {
@@ -124,6 +156,7 @@ enum Operacao<'a> {
     Formulario(Option<&'a str>),
     Criar,
     Alterar,
+    Excluir,
 }
 
 fn decimal(valor: &str) -> bool {
@@ -148,7 +181,7 @@ fn operacao<'a>(metodo: &str, alvo: &'a str) -> Option<Operacao<'a>> {
             let id = campo("id_grupo_bloco").filter(|v| decimal(v))?;
             Some(Operacao::Lista(Some(id)))
         }
-        ("GET", LISTA, ALTERAR, 5) => Some(Operacao::Lista(None)),
+        ("GET", LISTA, ALTERAR | EXCLUIR, 5) => Some(Operacao::Lista(None)),
         ("GET", CADASTRO, LISTA, 6) if campo("acao_retorno") == Some(LISTA) => {
             Some(Operacao::Formulario(None))
         }
@@ -158,6 +191,7 @@ fn operacao<'a>(metodo: &str, alvo: &'a str) -> Option<Operacao<'a>> {
         }
         ("POST", CADASTRO, CADASTRO, 5) => Some(Operacao::Criar),
         ("POST", ALTERAR, ALTERAR, 5) => Some(Operacao::Alterar),
+        ("POST", EXCLUIR, LISTA, 5) => Some(Operacao::Excluir),
         _ => None,
     }
 }
@@ -186,6 +220,24 @@ fn dados(corpo: &str, alterar: bool) -> Option<(&str, String)> {
     grupos_bloco::nome_valido(&nome).then_some((id, nome))
 }
 
+fn id_de_exclusao<'a>(corpo: &'a str, grupos: &[Grupo]) -> Option<&'a str> {
+    let campos = pares(corpo)?;
+    let campo = |chave| campo_unico(&campos, chave);
+    let id = campo("hdnInfraItemId").filter(|v| decimal(v))?;
+    let n = grupos.len().to_string();
+    let ids = decodificar_formulario(campo("hdnInfraItens")?)?;
+    (campos.len() == 9
+        && campo("hdnInfraTipoPagina") == Some("1")
+        && campo("hdnInfraNroItens") == Some(n.as_str())
+        && campo("hdnInfraItensHash") == Some(INFRA_HASH)
+        && campo("hdnInfraItensSelecionados") == Some("")
+        && campo("hdnInfraSelecoes") == Some("Infra")
+        && campo("hdnInfraCampoOrd") == Some("Nome")
+        && campo("hdnInfraTipoOrd") == Some("ASC")
+        && ids == ids_da_lista(grupos))
+    .then_some(id)
+}
+
 pub(crate) fn responder(
     metodo: &str,
     alvo: &str,
@@ -201,7 +253,7 @@ pub(crate) fn responder(
         && (metodo != "POST"
             || !matches!(
                 crate::parametro_unico(alvo, "acao"),
-                Some(CADASTRO | ALTERAR)
+                Some(CADASTRO | ALTERAR | EXCLUIR)
             ))
     {
         return Resposta::nova(Estado::MetodoNaoPermitido);
@@ -210,7 +262,10 @@ pub(crate) fn responder(
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     let falha = Estado::DadosInsuficientes;
-    let comportamento = if matches!(operacao, Operacao::Criar | Operacao::Alterar) {
+    let comportamento = if matches!(
+        operacao,
+        Operacao::Criar | Operacao::Alterar | Operacao::Excluir
+    ) {
         TransactionBehavior::Immediate
     } else {
         TransactionBehavior::Deferred
@@ -272,9 +327,45 @@ pub(crate) fn responder(
                 Err(_) => return Resposta::nova(falha),
             }
         }
+        Operacao::Excluir => {
+            let Ok(Some(grupos)) = grupos_bloco::listar(&tx, escopo) else {
+                return Resposta::nova(falha);
+            };
+            let Some(id) = id_de_exclusao(corpo, &grupos) else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            match grupos_bloco::excluir_na_transacao(&tx, escopo, id) {
+                Ok(true) => Resposta::redirecionar(url(LISTA, EXCLUIR, "")),
+                Ok(false) => return Resposta::nova(Estado::NaoEncontrado),
+                Err(_) => return Resposta::nova(falha),
+            }
+        }
     };
     if tx.commit().is_err() {
         return Resposta::nova(falha);
     }
     resposta
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exclusao_exige_catalogo_atual_e_selecao_singular() {
+        let grupos = [Grupo {
+            id: "007".into(),
+            nome: "Grupo".into(),
+        }];
+        let corpo = format!(
+            "hdnInfraTipoPagina=1&hdnInfraNroItens=1&hdnInfraItemId=007&hdnInfraItens=007&hdnInfraItensHash={INFRA_HASH}&hdnInfraItensSelecionados=&hdnInfraSelecoes=Infra&hdnInfraCampoOrd=Nome&hdnInfraTipoOrd=ASC"
+        );
+        assert_eq!(id_de_exclusao(&corpo, &grupos), Some("007"));
+        assert_eq!(id_de_exclusao(&corpo, &[]), None);
+        let multipla = corpo.replace(
+            "hdnInfraItensSelecionados=",
+            "hdnInfraItensSelecionados=007",
+        );
+        assert_eq!(id_de_exclusao(&multipla, &grupos), None);
+    }
 }
