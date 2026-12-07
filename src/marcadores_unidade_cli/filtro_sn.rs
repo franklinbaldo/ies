@@ -72,9 +72,13 @@ fn derivar(
     let dom = arvore(tela.html);
     let chamada = format!("filtrar('{}')", codigo(estado));
     ensure!(
-        ["a", "button", "input"].into_iter().any(|tag| dom.elementos(tag).any(|e| ["onclick", "href"].iter().any(|a| {
-            e.atributo(a).is_some_and(|v| v.contains(&chamada))
-        }))),
+        ["a", "button", "input"].into_iter().any(|tag| {
+            dom.elementos(tag).any(|e| {
+                ["onclick", "href"]
+                    .iter()
+                    .any(|a| e.atributo(a).is_some_and(|v| v.contains(&chamada)))
+            })
+        }),
         "Vista de marcadores nao oferecida"
     );
     let funcao = Regex::new(r"(?s)function\s+filtrar\s*\([^)]*\)\s*\{([^{}]*)\}")?;
@@ -89,7 +93,11 @@ fn derivar(
                     && corpo.contains(".submit("),
                 "Script de filtro nao reconhecido"
             );
-            destinos.extend(action.captures_iter(corpo).map(|m| m[1].replace("&amp;", "&")));
+            destinos.extend(
+                action
+                    .captures_iter(corpo)
+                    .map(|m| m[1].replace("&amp;", "&")),
+            );
         }
     }
     let [destino] = destinos.as_slice() else {
@@ -105,10 +113,7 @@ fn derivar(
     )?)
 }
 
-fn enviar(
-    pedido: SubmissaoDerivada,
-    sessao: &ReferenciasDaSessao,
-) -> anyhow::Result<HtmlServido> {
+fn enviar(pedido: SubmissaoDerivada, sessao: &ReferenciasDaSessao) -> anyhow::Result<HtmlServido> {
     match enviar_submissao_via(pedido, sessao.cookie(), envio_post::enviar_post)? {
         RespostaDoEnvio::Html(html) => Ok(html),
         RespostaDoEnvio::Redirecionamento(_) => bail!("Resposta de filtro redirecionada"),
@@ -162,7 +167,8 @@ pub(super) fn consultar(
     // atual uma vez, para tentar restaurá-lo pelo formulário mais recente.
     let (atual, mime_atual) = reler(sessao, url, unidade)
         .context("Estado do filtro incerto; confira na interface antes de repetir")?;
-    let observado = valor(&atual)?
+    let observado = valor(&atual)
+        .context("Filtro incerto apos POST; confira na interface antes de repetir")?
         .context("Filtro incerto apos POST; confira na interface antes de repetir")?;
     let leitura = (|| -> anyhow::Result<Selecao> {
         let post = post?;
@@ -188,6 +194,52 @@ pub(super) fn consultar(
         conferir(&final_, unidade, anterior)?;
         conferir(&retorno?, unidade, anterior)
     })();
-    restaurar.context("Restauracao do filtro nao confirmada; confira na interface antes de repetir")?;
+    restaurar
+        .context("Restauracao do filtro nao confirmada; confira na interface antes de repetir")?;
     leitura
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::formulario_web::CodificacaoDaTela;
+
+    #[test]
+    fn deriva_oferta_e_preserva_ocultos() {
+        let origem = "https://sei.test/sei";
+        let instalacao = Instalacao::interpretar(origem).unwrap();
+        let hash = "a".repeat(64);
+        let acao = format!("controlador.php?acao=marcador_listar&infra_hash={hash}");
+        let html = format!(
+            r#"<form id="frmMarcadorLista" method="post">
+                <input type="hidden" id="hdnMarcadoresFiltro" name="hdnMarcadoresFiltro" value="S">
+                <input type="hidden" name="hdnInfraItemId" value="">
+                <a href="#" onclick="filtrar('N')">Inativos</a></form>
+                <script>function filtrar(valor) {{
+                    document.getElementById('hdnMarcadoresFiltro').value = valor;
+                    document.getElementById('frmMarcadorLista').action = '{acao}';
+                    document.getElementById('frmMarcadorLista').submit();
+                }}</script>"#
+        );
+        let url = format!("{origem}/{acao}");
+        for (texto, sucesso) in [
+            (html.clone(), true),
+            (html.replace("filtrar('N')", "filtrar('S')"), false),
+            (html.replace("controlador.php?", "https://outra.test/controlador.php?"), false),
+        ] {
+            let html = HtmlServido::de_teste(&texto);
+            let tela = TelaServida {
+                url: &url,
+                html: &html,
+                codificacao: CodificacaoDaTela::Utf8,
+            };
+            assert_eq!(valor(&html).unwrap(), Some(Estado::Ativo));
+            let pedido = derivar(&instalacao, &tela, "A", Estado::Inativo);
+            assert_eq!(pedido.is_ok(), sucesso);
+            if let Ok(pedido) = pedido {
+                assert_eq!(pedido.url(), url);
+                assert_eq!(pedido.corpo(), b"hdnMarcadoresFiltro=N&hdnInfraItemId=");
+            }
+        }
+    }
 }
