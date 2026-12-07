@@ -72,6 +72,13 @@ fn envio_da_lupa(html: &crate::tela_html::HtmlServido) -> Result<EnvioDoFormular
     }
 }
 
+pub(super) struct Filtros<'a> {
+    pub(super) orgao: &'a str,
+    pub(super) sigla: &'a str,
+    pub(super) descricao: &'a str,
+    pub(super) pagina: usize,
+}
+
 pub(super) fn consulta(
     instalacao: &Instalacao,
     url: &str,
@@ -79,14 +86,38 @@ pub(super) fn consulta(
     mime: &str,
     pagina: usize,
 ) -> Result<SubmissaoDerivada, FalhaDaLupa> {
+    consulta_filtrada(
+        instalacao,
+        url,
+        html,
+        mime,
+        AcaoDoSei::UnidadeSelecionarEnvioProcesso,
+        Filtros {
+            orgao: "",
+            sigla: "",
+            descricao: "",
+            pagina,
+        },
+    )
+}
+
+pub(super) fn consulta_filtrada(
+    instalacao: &Instalacao,
+    url: &str,
+    html: &crate::tela_html::HtmlServido,
+    mime: &str,
+    acao: AcaoDoSei,
+    filtros: Filtros<'_>,
+) -> Result<SubmissaoDerivada, FalhaDaLupa> {
     let codificacao = codificacao_da_tela(mime).ok_or(FalhaDaLupa::CharsetInesperado)?;
-    let indice = pagina.to_string();
+    let indice = filtros.pagina.to_string();
     let tela = TelaServida {
         url,
         html,
         codificacao,
     };
     let operacao = OperacaoDeFormulario {
+        acao,
         envio: envio_da_lupa(html)?,
         ..CONSULTAR
     };
@@ -94,10 +125,21 @@ pub(super) fn consulta(
     // de paginação. GO (cassette 85f61d67) publica ambos. Nunca inventar
     // campos de formulário ausentes; a identidade e o paginador da página
     // são conferidos estruturalmente antes de derivar o único POST.
-    let lida = super::ler_pagina(html).map_err(FalhaDaLupa::Tela)?;
     let dom = crate::tela_html::arvore(html);
     let form = crate::formulario_web::localizar_formulario(&dom, "frmUnidadeLista")
         .map_err(FalhaDaLupa::FormularioAusente)?;
+    let paginas = match super::ler_pagina(html) {
+        Ok(lida) => lida.paginas,
+        Err(super::ErroLupa::TabelaForaDaForma)
+            if acao == AcaoDoSei::UnidadeSelecionarOutras && area_inicial_vazia(form) =>
+        {
+            // A abertura pelo bloco da UnB pode aguardar a pesquisa
+            // em uma área vazia. A resposta ao POST ainda exige a lista
+            // ou o aviso explícito de zero.
+            1
+        }
+        Err(erro) => return Err(FalhaDaLupa::Tela(erro)),
+    };
     let mut superior = 0;
     let mut inferior = 0;
     for no in form.elementos("select") {
@@ -108,13 +150,13 @@ pub(super) fn consulta(
             _ => {}
         }
     }
-    if superior > 1 || inferior > 1 || (lida.paginas > 1 && superior != 1) {
+    if superior > 1 || inferior > 1 || (paginas > 1 && superior != 1) {
         return Err(FalhaDaLupa::FormularioInesperado);
     }
     let mut campos = vec![
-        ("selOrgaoUnidade", ""),
-        ("txtSiglaUnidade", ""),
-        ("txtDescricaoUnidade", ""),
+        ("selOrgaoUnidade", filtros.orgao),
+        ("txtSiglaUnidade", filtros.sigla),
+        ("txtDescricaoUnidade", filtros.descricao),
         ("hdnInfraPaginaAtual", indice.as_str()),
     ];
     if superior == 1 {
@@ -125,6 +167,19 @@ pub(super) fn consulta(
     }
     derivar_submissao(&operacao, instalacao, &tela, None, &campos)
         .map_err(FalhaDaLupa::SubmissaoNaoDerivada)
+}
+
+fn area_inicial_vazia(form: crate::tela_html::Elemento<'_>) -> bool {
+    let areas: Vec<_> = form
+        .elementos("div")
+        .filter(|div| div.atributo("id") == Some("divInfraAreaTabela"))
+        .collect();
+    let [area] = areas.as_slice() else {
+        return false;
+    };
+    crate::unidade_lupa::campo_unico(form, "hdnInfraPaginaAtual").is_ok_and(|pagina| pagina == "0")
+        && area.elementos("table").next().is_none()
+        && crate::unidade_lupa::texto_da_tag(*area).is_empty()
 }
 
 #[cfg(test)]

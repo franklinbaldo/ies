@@ -192,7 +192,7 @@ pub(crate) fn filtrar_lista(mut lista: ListaGuardada, termo: &str) -> ListaGuard
 }
 
 /// Normalização de pesquisa local sem expressões regulares; preserva '/'.
-fn chave(texto: &str) -> String {
+pub(crate) fn chave(texto: &str) -> String {
     texto
         .chars()
         .flat_map(char::to_lowercase)

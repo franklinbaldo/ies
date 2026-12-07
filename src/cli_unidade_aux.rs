@@ -75,6 +75,7 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
         UnidadeAcao::Listar { atualizar } => {
             crate::unidade_pesquisar_cli::listar(cli.json, unidade, *atualizar)
         }
+        UnidadeAcao::ListarDestinos(opcoes) => crate::unidade_lupa::executar_destinos(cli, opcoes),
         UnidadeAcao::Pesquisar { termo } => {
             crate::unidade_pesquisar_cli::pesquisar(cli.json, unidade, termo)
         }

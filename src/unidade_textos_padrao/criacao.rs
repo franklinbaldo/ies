@@ -7,6 +7,7 @@ use crate::formulario_web::{
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use std::path::PathBuf;
 
+const ALTERAR: AcaoDoSei = AcaoDoSei::TextoPadraoInternoAlterar;
 const CADASTRAR: AcaoDoSei = AcaoDoSei::TextoPadraoInternoCadastrar;
 const ID_TEXTO: &str = "id_texto_padrao_interno";
 const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
@@ -20,6 +21,20 @@ const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     unidade: ConferenciaDaUnidade::NaTelaDoFormulario,
     efeito: EfeitoAvaliado::AlteraCadastroDeTextosPadraoDaUnidade,
 };
+
+const ALTERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: ALTERAR,
+    envio: EnvioDoFormulario::BotaoDeEnvio("sbmAlterarTextoPadraoInterno"),
+    ..OPERACAO
+};
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct AlterarArgs {
+    #[arg(value_parser = super::id_do_texto)]
+    id: String,
+    #[command(flatten)]
+    dados: CriarArgs,
+}
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct CriarArgs {
@@ -36,6 +51,7 @@ pub(crate) struct CriarArgs {
 }
 
 struct Pedido<'a> {
+    alvo: Option<&'a str>,
     nome: &'a str,
     descricao: &'a str,
     conteudo_html: &'a str,
@@ -50,6 +66,8 @@ struct Resultado<'a> {
     conteudo_bytes: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alvo: Option<&'a str>,
 }
 
 fn url_do_novo(catalogo: &Catalogo) -> anyhow::Result<String> {
@@ -70,13 +88,38 @@ fn url_do_novo(catalogo: &Catalogo) -> anyhow::Result<String> {
     Ok(url)
 }
 
+fn url_da_alteracao(catalogo: &Catalogo, item: &TextoPadrao) -> anyhow::Result<String> {
+    let [href] = item.alteracoes.as_slice() else {
+        anyhow::bail!("A linha precisa oferecer um único link de alteração");
+    };
+    let url =
+        conferir_endereco_relativo_por(&catalogo.instalacao, href, ALTERAR, ID_TEXTO, &item.id)?;
+    let (_, query) = href
+        .split_once('?')
+        .context("Link de alteração sem parâmetros")?;
+    let query = ConsultaDoControlador::ler(query)?;
+    ensure!(
+        query.unico(CHAVE_UNIDADE)? == catalogo.unidade_id
+            && query.unico("acao_origem")? == ACAO.como_na_url()
+            && query.unico("acao_retorno")? == ACAO.como_na_url(),
+        "Link de alteração fora do catálogo da unidade ativa"
+    );
+    Ok(url)
+}
+
 fn preparar(
     catalogo: &Catalogo,
     tela: &TelaServida<'_>,
     pedido: &Pedido<'_>,
+    item: Option<&TextoPadrao>,
 ) -> anyhow::Result<SubmissaoDerivada> {
+    let operacao = if item.is_some() {
+        &ALTERACAO
+    } else {
+        &OPERACAO
+    };
     let dom = arvore(tela.html);
-    let form = localizar_formulario(&dom, OPERACAO.formulario)?;
+    let form = localizar_formulario(&dom, operacao.formulario)?;
     ensure!(
         form.atributo("onsubmit") == Some("return OnSubmitForm();"),
         "Envio do cadastro fora da forma observada"
@@ -85,17 +128,21 @@ fn preparar(
         &catalogo.instalacao,
         form.atributo("action")
             .context("Ação de cadastro ausente")?,
-        CADASTRAR,
+        operacao.acao,
         CHAVE_UNIDADE,
         &catalogo.unidade_id,
     )?;
-    let mut identidade = form.com_id("hdnIdTextoPadraoInterno");
-    ensure!(
-        identidade.next().is_some_and(
-            |i| i.atributo("type") == Some("hidden") && i.atributo("value") == Some("")
-        ) && identidade.next().is_none(),
-        "O formulário não confirma um cadastro novo"
-    );
+    if let Some(item) = item {
+        detalhe::ler_campos(form, item)?;
+    } else {
+        let mut identidade = form.com_id("hdnIdTextoPadraoInterno");
+        ensure!(
+            identidade.next().is_some_and(
+                |i| i.atributo("type") == Some("hidden") && i.atributo("value") == Some("")
+            ) && identidade.next().is_none(),
+            "O formulário não confirma um cadastro novo"
+        );
+    }
     for (campo, valor) in [("txtNome", pedido.nome), ("txtDescricao", pedido.descricao)] {
         let mut candidatos = form.com_id(campo);
         let limite = candidatos
@@ -110,7 +157,7 @@ fn preparar(
     }
     let corpo_navegador = pedido.conteudo_html.replace('\n', "\r\n");
     Ok(derivar_submissao(
-        &OPERACAO,
+        operacao,
         &catalogo.instalacao,
         tela,
         Some(&catalogo.lista.unidade),
@@ -122,7 +169,11 @@ fn preparar(
     )?)
 }
 
-fn id_redirecionado(catalogo: &Catalogo, location: &str) -> anyhow::Result<String> {
+fn id_redirecionado(
+    catalogo: &Catalogo,
+    location: &str,
+    alvo: Option<&str>,
+) -> anyhow::Result<String> {
     let (location, ancora) = location
         .split_once('#')
         .context("Redirecionamento sem âncora de identificação")?;
@@ -137,21 +188,30 @@ fn id_redirecionado(catalogo: &Catalogo, location: &str) -> anyhow::Result<Strin
         .split_once('?')
         .context("Redirecionamento sem parâmetros")?;
     let query = ConsultaDoControlador::ler(query)?;
+    let operacao = if alvo.is_some() { ALTERAR } else { CADASTRAR };
     ensure!(
-        query.unico("acao_origem")? == CADASTRAR.como_na_url(),
-        "Redirecionamento fora do fluxo de cadastro"
+        query.unico("acao_origem")? == operacao.como_na_url(),
+        "Redirecionamento fora da operação"
     );
-    let id = query.unico(ID_TEXTO)?;
-    ensure!(
-        decimal(id)
-            && ancora.strip_prefix("ID-") == Some(id)
-            && catalogo.lista.itens.iter().all(|item| item.id != id),
-        "ID ausente ou já presente antes do cadastro"
-    );
+    let id = ancora
+        .strip_prefix("ID-")
+        .filter(|id| decimal(id))
+        .context("Âncora sem ID válido")?;
+    if let Some(alvo) = alvo {
+        ensure!(
+            id == alvo && query.valores(ID_TEXTO).next().is_none(),
+            "Redirecionamento de alteração com identidade divergente"
+        );
+    } else {
+        ensure!(
+            query.unico(ID_TEXTO)? == id && catalogo.lista.itens.iter().all(|item| item.id != id),
+            "ID ausente ou já presente antes do cadastro"
+        );
+    }
     Ok(id.to_owned())
 }
 
-fn conferir_novo<V: EnvioDoControle>(
+fn conferir_releitura<V: EnvioDoControle>(
     mut catalogo: Catalogo,
     id: &str,
     cookie: &str,
@@ -170,7 +230,7 @@ fn conferir_novo<V: EnvioDoControle>(
         .itens
         .iter()
         .find(|item| item.id == id)
-        .context("ID criado ausente do catálogo relido")?;
+        .context("ID ausente do catálogo relido")?;
     ensure!(
         item.nome == pedido.nome && item.descricao == pedido.descricao,
         "Nome ou descrição relidos divergem do cadastro"
@@ -196,7 +256,21 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
         envio.get(url, c)
     })?;
     let cookie_valor = cookie.valor()?;
-    let url = url_do_novo(&catalogo)?;
+    let item = pedido
+        .alvo
+        .map(|id| {
+            catalogo
+                .lista
+                .itens
+                .iter()
+                .find(|item| item.id == id)
+                .context("ID ausente do catálogo da unidade ativa")
+        })
+        .transpose()?;
+    let url = match item {
+        Some(item) => url_da_alteracao(&catalogo, item)?,
+        None => url_do_novo(&catalogo)?,
+    };
     let resposta = envio.get(&url, cookie_valor)?;
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
         .context("Charset do formulário de cadastro inválido")?;
@@ -206,13 +280,14 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
         html: &html,
         codificacao,
     };
-    let submissao = preparar(&catalogo, &tela, pedido)?;
+    let submissao = preparar(&catalogo, &tela, pedido, item)?;
     let mut resultado = Resultado {
         unidade: catalogo.lista.unidade.clone(),
         nome: pedido.nome,
         descricao: pedido.descricao,
         conteudo_bytes: pedido.conteudo_html.len(),
         id: None,
+        alvo: pedido.alvo,
     };
     if !pedido.confirmar {
         return Ok(resultado);
@@ -227,8 +302,9 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
             resposta
                 .localizacao()
                 .context("Resposta de cadastro sem Location")?,
+            pedido.alvo,
         )?;
-        conferir_novo(catalogo, &id, cookie_valor, pedido, envio)?;
+        conferir_releitura(catalogo, &id, cookie_valor, pedido, envio)?;
         Ok(id)
     };
     resultado.id =
@@ -239,6 +315,19 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
 }
 
 pub(crate) fn executar(unidade: Option<&str>, json: bool, args: &CriarArgs) -> anyhow::Result<()> {
+    executar_operacao(unidade, json, args, None)
+}
+
+pub(crate) fn alterar(unidade: Option<&str>, json: bool, args: &AlterarArgs) -> anyhow::Result<()> {
+    executar_operacao(unidade, json, &args.dados, Some(&args.id))
+}
+
+fn executar_operacao(
+    unidade: Option<&str>,
+    json: bool,
+    args: &CriarArgs,
+    alvo: Option<&str>,
+) -> anyhow::Result<()> {
     let nome = args.nome.trim();
     let descricao = args.descricao.trim();
     ensure!(
@@ -262,6 +351,7 @@ pub(crate) fn executar(unidade: Option<&str>, json: bool, args: &CriarArgs) -> a
         crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
     }
     let pedido = Pedido {
+        alvo,
         nome,
         descricao,
         conteudo_html: &conteudo,
@@ -278,7 +368,16 @@ pub(crate) fn executar(unidade: Option<&str>, json: bool, args: &CriarArgs) -> a
     if json {
         println!("{}", serde_json::to_string(&resultado)?);
     } else if let Some(id) = resultado.id {
-        println!("Texto padrão {id} criado na unidade {}.", resultado.unidade);
+        let verbo = if alvo.is_some() { "alterado" } else { "criado" };
+        println!(
+            "Texto padrão {id} {verbo} na unidade {}.",
+            resultado.unidade
+        );
+    } else if let Some(id) = alvo {
+        println!(
+            "Prévia de alteração do texto padrão {id} na unidade {}. Nome: {}. Conteúdo: {} bytes.",
+            resultado.unidade, resultado.nome, resultado.conteudo_bytes
+        );
     } else {
         println!(
             "Prévia de cadastro na unidade {}. Nome: {}. Conteúdo: {} bytes.",

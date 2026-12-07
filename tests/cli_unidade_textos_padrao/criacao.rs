@@ -8,6 +8,7 @@ use std::io::Read;
 use std::net::Shutdown;
 
 const CENARIO: &str = "texto-padrao-criar";
+const ALTERAR: &str = "texto_padrao_interno_alterar";
 const CADASTRAR: &str = "texto_padrao_interno_cadastrar";
 const HTML: &str = "<p>Revisão & ensaio</p>\n<p>@unidade@</p> ";
 
@@ -46,6 +47,15 @@ fn servir(backend: &TcpListener, fluxo: &mut (impl Read + Write), esperado: (&st
 
 #[test]
 fn cli_cria_texto_padrao_com_um_post_e_releitura_independente() {
+    exercitar(None);
+}
+
+#[test]
+fn cli_altera_texto_padrao_com_um_post_preservando_o_id() {
+    exercitar(Some("007"));
+}
+
+fn exercitar(alvo: Option<&str>) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0, HOST);
     let origem = pasta.privado("origem", ORIGEM);
@@ -63,12 +73,13 @@ fn cli_cria_texto_padrao_com_um_post_e_releitura_independente() {
     let backend = TcpListener::bind("127.0.0.1:0").unwrap();
     let escuta = backend.try_clone().unwrap();
     escuta.set_nonblocking(true).unwrap();
+    let acao = if alvo.is_some() { ALTERAR } else { CADASTRAR };
     let antes = [
         ("GET", "procedimento_controlar"),
         ("GET", ACAO),
-        ("GET", CADASTRAR),
+        ("GET", acao),
     ];
-    let depois = [("POST", CADASTRAR), ("GET", ACAO), ("GET", CONSULTAR)];
+    let depois = [("POST", acao), ("GET", ACAO), ("GET", CONSULTAR)];
     let releitura = [
         ("GET", "procedimento_controlar"),
         ("GET", ACAO),
@@ -76,6 +87,7 @@ fn cli_cria_texto_padrao_com_um_post_e_releitura_independente() {
     ];
     let roteiro = antes
         .into_iter()
+        .chain(releitura)
         .chain(antes)
         .chain(depois)
         .chain(releitura);
@@ -88,14 +100,19 @@ fn cli_cria_texto_padrao_com_um_post_e_releitura_independente() {
             tcp.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
             atender_http(&mut tcp, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
-        banco
+        let quantidade: i64 = banco.query_row(
+            "SELECT count(*) FROM sim_texto_padrao WHERE origem=?1 AND cenario=?2 AND unidade='TESTE'",
+            params![ORIGEM, CENARIO], |r| r.get(0),
+        ).unwrap();
+        let (id, conteudo) = banco
             .query_row(
                 "SELECT id_texto, conteudo_html FROM sim_texto_padrao
              WHERE origem=?1 AND cenario=?2 AND unidade='TESTE' AND nome='Novo'",
                 params![ORIGEM, CENARIO],
                 |linha| Ok((linha.get::<_, String>(0)?, linha.get::<_, String>(1)?)),
             )
-            .unwrap()
+            .unwrap();
+        (id, conteudo, quantidade)
     });
     let tunel = std::thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
@@ -136,26 +153,39 @@ fn cli_cria_texto_padrao_com_um_post_e_releitura_independente() {
         );
         serde_json::from_slice::<Value>(&saida.stdout).unwrap()
     };
-    let mut args = vec![
-        "texto-padrao",
-        "criar",
+    let mut args = match alvo {
+        Some(id) => vec!["texto-padrao", "alterar", id],
+        None => vec!["texto-padrao", "criar"],
+    };
+    args.extend([
         "--nome",
         "Novo",
         "--descricao",
         "Criado",
         "--conteudo-arquivo",
         arquivo.to_str().unwrap(),
-    ];
+    ]);
     let previa = executar(&args);
     assert!(previa.get("id").is_none());
     assert_eq!(previa["conteudo_bytes"], HTML.len());
+    let antes = executar(&["texto-padrao", "obter", "007"]);
+    assert_eq!(antes["nome"], "Prévio");
+    assert_eq!(antes["conteudo_html"], "<p>anterior</p>");
     args.push("--confirmar");
     let criado = executar(&args);
     let id = criado["id"].as_str().unwrap();
-    assert_ne!(id, "007");
+    if let Some(alvo) = alvo {
+        assert_eq!(id, alvo);
+    } else {
+        assert_ne!(id, "007");
+    }
     let relido = executar(&["texto-padrao", "obter", id]);
     assert_eq!(relido["id"], id);
     assert_eq!(relido["conteudo_html"], HTML);
     tunel.join().unwrap();
-    assert_eq!(servidor.join().unwrap(), (id.to_owned(), HTML.to_owned()));
+    let quantidade = if alvo.is_some() { 1 } else { 2 };
+    assert_eq!(
+        servidor.join().unwrap(),
+        (id.to_owned(), HTML.to_owned(), quantidade)
+    );
 }

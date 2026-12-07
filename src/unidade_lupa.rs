@@ -4,12 +4,14 @@
 #[cfg(test)]
 #[path = "unidade_lupa/acervo.rs"]
 mod acervo;
+mod destinos_cli;
 mod fluxo;
 use crate::indice_local::UnidadeGuardada;
 use crate::legenda::ler_legenda;
+pub(crate) use destinos_cli::executar_destinos;
 pub(crate) use fluxo::{
-    FalhaDaLupa, HttpsLupa, botao_novo, destino, destino_de_candidatos, destino_do_botao,
-    ler_integral_com_contador,
+    BuscaDeDestinos, DestinosDaLupa, FalhaDaLupa, HttpsLupa, ParaDestino, botao_novo, destino,
+    destino_de_candidatos, destino_do_botao, ler_destinos, ler_integral_com_contador,
 };
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]

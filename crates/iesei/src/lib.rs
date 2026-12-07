@@ -35,6 +35,7 @@ pub mod pesquisa_avancada;
 pub mod pesquisa_avancada_documental;
 pub mod pesquisa_documento;
 pub mod pesquisa_processo;
+pub mod pontos_de_controle;
 pub mod prazos;
 pub mod processos;
 pub mod relacionamentos;

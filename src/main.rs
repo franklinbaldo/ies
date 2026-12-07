@@ -123,6 +123,7 @@ mod processo_marcar;
 mod processo_marcar_cli;
 mod processo_obter;
 mod processo_obter_cli;
+mod processo_pontos_de_controle;
 mod processo_prazo;
 mod processo_prazo_cli;
 mod processo_reabrir;
@@ -194,7 +195,7 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Domain {
     /// Consulta um texto padrão cadastrado na unidade ativa
-    TextoPadrao(TextoPadraoArgs),
+    TextoPadrao(unidade_textos_padrao::TextoPadraoArgs),
     /// Consulta sugestões de assunto da pesquisa do SEI
     Assunto(catalogo_buscar_cli::ArgsDoCatalogo),
     /// Consulta sugestões de contato da pesquisa do SEI
@@ -243,23 +244,6 @@ enum Domain {
     Wizard(wizard_cli::WizardArgs),
     /// Mostra o contrato de saída (ainda não implementado)
     Esquema,
-}
-
-#[derive(Debug, Args)]
-struct TextoPadraoArgs {
-    #[command(subcommand)]
-    acao: TextoPadraoAcao,
-}
-
-#[derive(Debug, Subcommand)]
-enum TextoPadraoAcao {
-    /// Prévia do cadastro; --confirmar envia uma única vez
-    Criar(unidade_textos_padrao::CriarArgs),
-    /// Mostra o conteúdo publicado para o ID textual da tabela de textos padrão
-    Obter {
-        #[arg(value_parser = unidade_textos_padrao::id_do_texto)]
-        id: String,
-    },
 }
 
 #[derive(Debug, Args)]
@@ -343,6 +327,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
     processo_criar_cli::tentar_criar(cli)
         .or_else(|| propriedades_processo::tentar_alterar(cli))
         .or_else(|| processo_comentarios_cli::tentar_ler(cli))
+        .or_else(|| processo_pontos_de_controle::tentar_ler(cli))
         .or_else(|| processo_comentar_cli::tentar_comentar(cli))
         .or_else(|| processo_anotar_cli::tentar_anotar(cli))
         .or_else(|| processo_andamento_registrar_cli::tentar_registrar(cli))
@@ -484,16 +469,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         Domain::GrupoContato(grupo) => return unidade_grupos_contatos::obter(cli, grupo),
         Domain::GrupoEmail(grupo) => return cli_unidade_aux::obter_grupo_email(cli, grupo),
         Domain::GrupoEnvio(grupo) => return grupo_envio_cli::executar(cli, grupo),
-        Domain::TextoPadrao(TextoPadraoArgs {
-            acao: TextoPadraoAcao::Criar(args),
-        }) => {
-            return unidade_textos_padrao::criar(cli.unidade.as_deref(), cli.json, args);
-        }
-        Domain::TextoPadrao(TextoPadraoArgs {
-            acao: TextoPadraoAcao::Obter { id },
-        }) => {
-            return unidade_textos_padrao::obter(cli.unidade.as_deref(), cli.json, id);
-        }
+        Domain::TextoPadrao(args) => return unidade_textos_padrao::executar_texto(cli, args),
         Domain::Marcador(args) => return executar_marcador(cli, args),
         Domain::Credenciais(args) => return credenciais_cli::executar(args, cli.json),
         Domain::Wizard(args) => return wizard_cli::executar(args, cli.json),
