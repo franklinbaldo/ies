@@ -297,9 +297,7 @@ fn confirmar_post(
             Confirmacao::FormularioObsoleto
             | Confirmacao::DestinoInvalido
             | Confirmacao::EstadoNaoGerado,
-        ) => {
-            Resposta::nova(Estado::RequisicaoInvalida)
-        }
+        ) => Resposta::nova(Estado::RequisicaoInvalida),
         Ok(Confirmacao::CadastroIndisponivel) | Err(_) => {
             Resposta::nova(Estado::DadosInsuficientes)
         }
