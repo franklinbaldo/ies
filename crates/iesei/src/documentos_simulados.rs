@@ -334,10 +334,11 @@ pub(crate) fn criar_no_banco(
         params![origem.url_base(), cenario, id_procedimento, id_serie],
         |r| r.get(0),
     )?;
-    banco.execute(
+    let quantidade = banco.execute(
         "INSERT INTO documento_simulado
-            (origem, cenario, id_documento, id_procedimento, numero, tipo)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            (origem, cenario, id_documento, id_procedimento, numero, tipo, numero_processo)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, nup FROM sim_processo
+         WHERE origem=?1 AND cenario=?2 AND id_procedimento=?4",
         params![
             origem.url_base(),
             cenario,
@@ -347,6 +348,9 @@ pub(crate) fn criar_no_banco(
             tipo,
         ],
     )?;
+    if quantidade != 1 {
+        return Err(ErroDocumentosSimulados::ProcessoIndisponivel);
+    }
     Ok(Documento {
         id,
         numero_sei,
@@ -412,6 +416,15 @@ mod tests {
             Vec::<Documento>::new()
         );
         let criado = criar(&banco, &origem, "bdd-246", "10", "291", "Teste").unwrap();
+        let nup: String = banco
+            .query_row(
+                "SELECT numero_processo FROM documento_simulado
+                 WHERE origem=?1 AND cenario=?2 AND id_documento=?3",
+                params![origem.url_base(), "bdd-246", criado.id.to_string()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(nup, processo.nup);
         assert_eq!(
             documentos(&banco, &origem, "bdd-246", "10").unwrap(),
             vec![criado]
