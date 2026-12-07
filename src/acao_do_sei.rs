@@ -42,6 +42,7 @@ macro_rules! acoes_do_sei {
 acoes_do_sei! {
     /// Uma ação do `controlador.php`, com o valor exato de `acao=`.
     AcaoDoSei {
+        AcessoExternoGerenciar => "acesso_externo_gerenciar",
         AcompanhamentoCadastrar => "acompanhamento_cadastrar",
         AcompanhamentoExcluir => "acompanhamento_excluir",
         AcompanhamentoGerenciar => "acompanhamento_gerenciar",

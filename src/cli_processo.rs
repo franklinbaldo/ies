@@ -80,6 +80,11 @@ pub(crate) enum ProcessoAcao {
         #[arg(long, value_name = "DOCUMENTO")]
         documentos: Vec<String>,
     },
+    /// Lista as disponibilizações de acesso externo publicadas na barra do processo.
+    AcessosExternos {
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+        numero: crate::processo::NumeroProcesso,
+    },
     /// Lista os comentários comprovadamente publicados do processo, sem escrita.
     Comentarios {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
