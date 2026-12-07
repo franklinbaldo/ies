@@ -15,6 +15,7 @@ pub mod documento_cancelar;
 mod documento_ciencia;
 mod documento_email;
 mod documento_excluir;
+mod documento_incluir;
 mod documento_mover;
 pub mod documento_versoes;
 mod documentos;

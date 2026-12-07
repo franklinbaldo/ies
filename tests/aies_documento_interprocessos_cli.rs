@@ -543,3 +543,6 @@ fn cli_previa_movimento_pdf_por_pesquisa_rapida() {
 
 #[path = "aies_documento_interprocessos_cli/email.rs"]
 mod email;
+
+#[path = "aies_documento_interprocessos_cli/incluir_multiplo.rs"]
+mod incluir_multiplo;

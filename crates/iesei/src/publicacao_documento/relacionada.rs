@@ -1,6 +1,6 @@
 //! Série destinada à publicação relacionada e vínculo com o documento criado.
 use crate::cancelamento_documento::{Situacao, consultar};
-use crate::documentos_simulados::{Documento, ErroDocumentosSimulados, criar_na_transacao};
+use crate::documentos_simulados::{Documento, ErroDocumentosSimulados, criar_no_banco};
 use crate::instalacao::Instalacao;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -76,7 +76,7 @@ pub fn criar(
     {
         return Ok(None);
     }
-    let documento = criar_na_transacao(
+    let documento = criar_no_banco(
         &transacao,
         instalacao,
         cenario,

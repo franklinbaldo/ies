@@ -215,6 +215,27 @@ pub(super) fn conferir_estado_apos_cli(
     db: &Connection,
     instalacao: &Instalacao,
 ) {
+    if let EstadoExtra::InclusaoMultipla(confirmada) = modo {
+        let modelo = documento_versoes::ler(db, instalacao, CENARIO, "42")
+            .unwrap()
+            .unwrap();
+        for processo in ["7", "8"] {
+            let novos =
+                iesei::documentos_simulados::documentos(db, instalacao, CENARIO, processo).unwrap();
+            assert_eq!(novos.len(), usize::from(confirmada));
+            if let [novo] = novos.as_slice() {
+                let registro =
+                    documento_versoes::ler(db, instalacao, CENARIO, &novo.id.to_string())
+                        .unwrap()
+                        .unwrap();
+                assert_eq!(
+                    registro.revisoes[0].html_corpo,
+                    modelo.revisoes[0].html_corpo
+                );
+                assert_eq!(registro.tipo, "Despacho");
+            }
+        }
+    }
     if let EstadoExtra::Email(confirmado) = modo {
         let historico = iesei::andamentos::ler(db, instalacao, CENARIO, "7")
             .unwrap()

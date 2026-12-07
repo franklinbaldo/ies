@@ -99,6 +99,7 @@ legado do Todos faz parte do contrato público por pressuposição.
   `ies unidade colunas --definir todas|LISTA [--confirmar]` (escrita da
   preferência de colunas, com prévia, confirmação e verificação)
 - [`ies processo enviar-email`](cli/processo-enviar-email.md) prepara a correspondência sem anexos e relê o histórico.
+- [`ies documento incluir`](cli/documento-incluir.md) cria um documento interno em cada processo selecionado na caixa.
 - [`ies documento enviar-email`](cli/documento-enviar-email.md) prepara o envio e confere o histórico após confirmação.
 - [`ies grupo-email alterar`](cli/grupo-email-alterar.md) altera um ID e relê os membros.
 - [`ies grupo-email excluir`](cli/grupo-email-excluir.md) remove um ID e confere a lista relida.
@@ -187,6 +188,7 @@ Veja o [contrato de configuração local](cli/setup.md) para os caminhos exigido
 - [documento.criar_relacionada](cli/documento-criar-relacionada.md) usa a oferta de um documento publicado.
 - [documento.assinaturas_externas](cli/documento-assinaturas-externas.md) lê as liberações publicadas na barra do documento.
 - [documento.liberar_assinatura_externa](cli/documento-liberar-assinatura-externa.md) permite a um usuário externo cadastrado assinar um documento de treinamento.
+- [documento.cancelar_assinatura_externa](cli/documento-cancelar-assinatura-externa.md) cancela a liberação selecionada e relê a lista.
 - [documento.comentarios](cli/documento-comentarios.md) lê a lista publicada na barra do documento.
 - [documento.salvar](cli/documento-salvar.md): prévia local de cópia versionada, sem confirmação remota.
 - [unidade.listar_processos](cli/unidade-listar-processos.md): caixa de processos;

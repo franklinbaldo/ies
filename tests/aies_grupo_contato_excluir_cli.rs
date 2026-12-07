@@ -14,8 +14,10 @@ use iesei::observacao::{TabelaObservada, UnidadeExibida};
 use native_tls::TlsAcceptor;
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use std::fs;
 use std::io::Write;
 use std::net::{Shutdown, TcpListener, TcpStream};
+use std::os::unix::fs::PermissionsExt as _;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -116,8 +118,12 @@ fn conferir(vizinho: bool, falha_releitura: bool) {
         .chain([("POST", EXCLUIR)])
         .chain(LISTA)
         .chain(
-            (vizinho && !falha_releitura)
-                .then_some([("GET", CONTROLE), ("GET", LISTAR), ("GET", CONSULTAR)])
+            (!falha_releitura)
+                .then_some(
+                    LISTA
+                        .into_iter()
+                        .chain(vizinho.then_some(("GET", CONSULTAR))),
+                )
                 .into_iter()
                 .flatten(),
         )
@@ -171,6 +177,20 @@ fn conferir(vizinho: bool, falha_releitura: bool) {
                 assert_eq!(
                     detalhe["contatos"],
                     json!([{"id":"09","nome":"Contato fictício"}])
+                );
+            } else if !falha_releitura {
+                let lista = executar(&["unidade", "listar-grupos-contatos"], true);
+                assert_eq!(
+                    lista,
+                    json!({
+                        "unidade": UNIDADE,
+                        "origem": "web",
+                        "total_declarado": 0,
+                        "total_observado": 0,
+                        "faixa_observada": null,
+                        "grupos": [],
+                        "requisicoes": 2
+                    })
                 );
             }
         },
@@ -270,6 +290,7 @@ fn verificar_bancada(
     cli: impl FnOnce(&dyn Fn(&[&str], bool) -> Value),
 ) {
     let pasta = Pasta::nova();
+    fs::set_permissions(&pasta.0, fs::Permissions::from_mode(0o700)).unwrap();
     let (cert, identidade) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
     let url = pasta.privado("controle", &format!(
@@ -350,6 +371,8 @@ fn verificar_bancada(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE")
+            .env_remove("IES_INDICE_FILE")
+            .env_remove("IES_SEM_INDICE")
             .output()
             .unwrap();
         assert!(

@@ -3,6 +3,19 @@ use clap::Subcommand;
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum DocumentoAcao {
+    /// Inclui um documento interno em cada processo selecionado na caixa.
+    Incluir {
+        /// NUP de cada processo visível na caixa.
+        #[arg(long = "processo", required = true, value_parser = crate::processo::NumeroProcesso::novo)]
+        processos: Vec<crate::processo::NumeroProcesso>,
+        #[arg(long, value_parser = clap::builder::NonEmptyStringValueParser::new())]
+        tipo: String,
+        #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
+        modelo: crate::documento::NumeroDocumento,
+        #[arg(long)]
+        confirmar: bool,
+    },
+
     /// Prévia da exclusão irreversível de documento quando oferecida pelo SEI.
     Excluir {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
@@ -67,6 +80,18 @@ pub(crate) enum DocumentoAcao {
         #[arg(long)]
         de: Option<String>,
         /// Envia uma liberação e confere a lista relida.
+        #[arg(long)]
+        confirmar: bool,
+    },
+    /// Prepara o cancelamento de uma liberação e confere o resultado na lista.
+    CancelarAssinaturaExterna {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+        /// ID exibido por assinaturas-externas.
+        #[arg(long)]
+        acesso: String,
+        #[arg(long)]
+        motivo: String,
         #[arg(long)]
         confirmar: bool,
     },

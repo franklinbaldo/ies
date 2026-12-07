@@ -283,7 +283,7 @@ pub fn criar(
     descricao: &str,
 ) -> Result<Documento, ErroDocumentosSimulados> {
     let transacao = banco.unchecked_transaction()?;
-    let documento = criar_na_transacao(
+    let novo = criar_no_banco(
         &transacao,
         origem,
         cenario,
@@ -292,11 +292,11 @@ pub fn criar(
         descricao,
     )?;
     transacao.commit()?;
-    Ok(documento)
+    Ok(novo)
 }
 
-pub(crate) fn criar_na_transacao(
-    transacao: &rusqlite::Transaction<'_>,
+pub(crate) fn criar_no_banco(
+    banco: &rusqlite::Transaction<'_>,
     origem: &Instalacao,
     cenario: &str,
     id_procedimento: &str,
@@ -306,11 +306,11 @@ pub(crate) fn criar_na_transacao(
     if !escopo_valido(cenario, id_procedimento) || !escopo_valido(cenario, id_serie) {
         return Err(ErroDocumentosSimulados::EntradaInvalida);
     }
-    conferir_abertura(transacao, origem, cenario, id_procedimento)?;
+    conferir_abertura(banco, origem, cenario, id_procedimento)?;
     // Criação e cancelamento precisam compartilhar a identidade documental.
     // Apenas a identidade é conhecida aqui: não fabricar revisão, autor ou HTML.
     // A transação impede que um cadastro apareça numa árvore e falte na outra.
-    let quantidade = transacao.execute(
+    let quantidade = banco.execute(
         "INSERT INTO sim_documento (origem, cenario, id_procedimento, id_serie, descricao, nivel)
          SELECT origem, cenario, id_procedimento, id_serie, ?5, 0
          FROM sim_tipo WHERE origem=?1 AND cenario=?2
@@ -326,15 +326,15 @@ pub(crate) fn criar_na_transacao(
     if quantidade != 1 {
         return Err(ErroDocumentosSimulados::TipoIndisponivel);
     }
-    let id = transacao.last_insert_rowid();
+    let id = banco.last_insert_rowid();
     let numero_sei = format!("{:07}", 1_000_000 + id);
-    let tipo: String = transacao.query_row(
+    let tipo: String = banco.query_row(
         "SELECT nome FROM sim_tipo WHERE origem=?1 AND cenario=?2
          AND id_procedimento=?3 AND id_serie=?4",
         params![origem.url_base(), cenario, id_procedimento, id_serie],
         |r| r.get(0),
     )?;
-    transacao.execute(
+    banco.execute(
         "INSERT INTO documento_simulado
             (origem, cenario, id_documento, id_procedimento, numero, tipo)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -461,3 +461,6 @@ mod tests {
         assert_eq!(documentos(&banco, &origem, "c", "10").unwrap(), []);
     }
 }
+
+mod multiplo;
+pub use multiplo::criar_multiplo;

@@ -149,6 +149,14 @@ fn acao_do_pedido(cab: &[u8]) -> String {
         .nth(1)
         .and_then(|s| s.split(&['&', ' '][..]).next())
         .unwrap_or("sem_acao");
+    if acao == "documento_gerar_multiplo" {
+        let etapa = if primeira.contains("acao_origem=documento_gerar_multiplo") {
+            "geração"
+        } else {
+            "seleção"
+        };
+        return format!("{metodo} {acao} {etapa}");
+    }
     format!("{metodo} {acao}")
 }
 
@@ -157,6 +165,10 @@ fn acao_do_pedido(cab: &[u8]) -> String {
 /// de leituras: um segundo DOC pode ou não reutilizar ação de pesquisa.
 pub(super) fn executar(com_segundo: bool, args: &[&str]) -> (Output, Vec<String>) {
     executar_com_estado(com_segundo, EstadoExtra::Nenhum, args)
+}
+
+pub(super) fn executar_incluir_multiplo(confirmar: bool, args: &[&str]) -> (Output, Vec<String>) {
+    executar_com_estado(false, EstadoExtra::InclusaoMultipla(confirmar), args)
 }
 
 pub(super) fn executar_email(confirmar: bool, args: &[&str]) -> (Output, Vec<String>) {
@@ -294,7 +306,7 @@ fn executar_com_falha_de_releitura(
     let url = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&{nome_hash}={}",
             "a".repeat(64)
         ),
     );
@@ -403,8 +415,14 @@ fn executar_com_falha_de_releitura(
     let saida = comando().args(args).output().expect("binário ies");
     parar.store(true, Ordering::Release);
     tunel.join().expect("proxy TLS");
-    simulador.join().expect("anti-IES SQLite");
     let trilha = pedidos.lock().unwrap().clone();
+    simulador.join().unwrap_or_else(|_| {
+        panic!(
+            "anti-IES SQLite: exit={:?} stderr={} trilha={trilha:?}",
+            saida.status.code(),
+            String::from_utf8_lossy(&saida.stderr)
+        );
+    });
     (saida, trilha)
 }
 

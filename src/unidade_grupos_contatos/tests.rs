@@ -82,6 +82,63 @@ fn area_vazia_paginacao_e_id_divergente_sao_recusados() {
 }
 
 #[test]
+fn lista_vazia_exige_formulario_e_comandos_no_mesmo_contexto() {
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let contexto = web::Contexto::do_controle(&instalacao, CONTROLE).unwrap();
+    let base = menu();
+    let novo = base.replace("grupo_contato_listar&amp;", "grupo_contato_cadastrar&amp;");
+    let fechar = base.replace("grupo_contato_listar&amp;", "principal&amp;");
+    let pagina = |botao_fechar: &str, campo_extra: &str| {
+        format!(
+            r#"<a id="lnkInfraUnidade">TESTE</a><div id="divInfraBarraLocalizacao">{TITULO}</div>
+        <form id="{FORM}" method="post" action="{base}">
+          <input type="hidden" id="hdnInfraTipoPagina" name="hdnInfraTipoPagina" value="1">
+          <div id="divInfraBarraComandosSuperior">
+            <button type="button" id="btnNovo" value="Novo" onclick="location.href='{novo}'">Novo</button>
+            {botao_fechar}
+          </div>
+          <div id="divInfraAreaTabela"></div>
+          <input type="hidden" id="hdnInfraSelecoes" name="hdnInfraSelecoes" value="Infra">
+          {campo_extra}
+        </form>"#
+        )
+    };
+    let botao = format!(
+        r#"<button type="button" id="btnFechar" value="Fechar" onclick="location.href='{fechar}'">Fechar</button>"#
+    );
+    let ler_pagina = |texto: &str| {
+        ler(
+            &instalacao,
+            &HtmlServido::de_teste(texto),
+            "TESTE",
+            &contexto,
+        )
+    };
+    let lista = ler_pagina(&pagina(&botao, "")).unwrap();
+    assert_eq!(
+        serde_json::to_value(lista).unwrap(),
+        serde_json::json!({"total_declarado":0,"total_observado":0,"faixa_observada":null,"grupos":[]})
+    );
+    for pagina in [
+        pagina("", ""),
+        pagina(
+            &botao.replace("infra_unidade_atual=20", "infra_unidade_atual=21"),
+            "",
+        ),
+        pagina(
+            &botao,
+            r#"<input type="hidden" id="hdnInfraNroItens" name="hdnInfraNroItens" value="0">"#,
+        ),
+        pagina(&botao, "<table></table>"),
+    ] {
+        assert!(matches!(
+            ler_pagina(&pagina),
+            Err(ErroLista::VazioNaoComprovado)
+        ));
+    }
+}
+
+#[test]
 fn menu_ausente_ou_de_outra_unidade_recusa_antes_de_consultar() {
     let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
     let consultar = |_: &str| panic!("a recusa deve acontecer no Controle");

@@ -5,15 +5,16 @@ operation: documento.cancelar_assinatura_externa
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 1
 unresolved_steps: 0
 ---
 
 # documento.cancelar_assinatura_externa
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+O [comando de cancelamento](../cli/documento-cancelar-assinatura-externa.md)
+usa o formulário servido e relê a liberação após a confirmação.
+Os estados por instalação vêm da matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
@@ -51,6 +52,20 @@ Nenhum passo de prova publicado nesta célula.
 Estado registrado no Todos: **demonstrada**.
 
 - `documento-assinatura-externa-ufrj#8` → [documento-assinatura-externa-ufrj--7e09a1815b35.md](../../cassettes/ufrj/documento-assinatura-externa-ufrj--7e09a1815b35.md)
+
+A cassette registra a lista com a oferta de cancelamento (interação
+32), o modal (33), a resposta ao POST (34) e duas releituras (35 e 37).
+O corpo original do POST está ausente. O replay deriva o motivo e o
+botão do formulário. O campo oculto `hdnInfraPrefixoCookie` fica fora
+do formulário.
+
+O replay de liberação e cancelamento passou no commit `e28674bb`.
+[Replay da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47905606117).
+
+No mesmo commit, a bancada confirmou um único POST, a data de
+cancelamento em SQLite, a preservação da outra liberação e a recusa
+de cancelar novamente. Ensaio da CLI em treinamento `NOT_RUN`.
+[Teste da CLI e do anti-IES](https://github.com/franklinbaldo/ies/actions/runs/47906228476/job/146931619118).
 
 ## pen3
 

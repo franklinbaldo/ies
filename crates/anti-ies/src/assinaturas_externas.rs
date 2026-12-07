@@ -8,6 +8,8 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+mod cancelamento;
+
 pub(crate) const GERENCIAR: &str = "assinatura_externa_gerenciar";
 pub(crate) const LIBERAR: &str = "assinatura_externa_liberar";
 pub(crate) const AUTOCOMPLETE: &str = "usuario_externo_auto_completar";
@@ -89,7 +91,7 @@ pub(crate) fn botao(
     }))
 }
 
-fn renderizar_linha(html: &mut String, linha: &Liberacao) {
+fn renderizar_linha(html: &mut String, escopo: &Escopo<'_>, linha: &Liberacao) {
     let id = escapar(&linha.id);
     let _ = write!(
         html,
@@ -106,7 +108,15 @@ fn renderizar_linha(html: &mut String, linha: &Liberacao) {
     ] {
         let _ = write!(html, "<td>{}</td>", escapar(valor));
     }
-    html.push_str("<td></td></tr>");
+    html.push_str("<td>");
+    if linha.cancelamento.is_empty() {
+        html.push_str(&cancelamento::acao_da_linha(
+            escopo.processo,
+            escopo.documento,
+            &linha.id,
+        ));
+    }
+    html.push_str("</td></tr>");
 }
 
 fn gerenciar(escopo: &Escopo<'_>, oferta: &Oferta, linhas: &[Liberacao]) -> Resposta {
@@ -145,7 +155,7 @@ objAutoCompletarUsuario = new infraAjaxAutoCompletar('hdnIdUsuario','txtUsuario'
         let _ = write!(html, "<table><caption>Lista de Liberações de Assinatura Externa ({total} {palavra}):</caption>
 <tr><th></th><th>Usuário</th><th>Unidade</th><th>Liberação</th><th>Validade</th><th>Visualização</th><th>Utilização</th><th>Cancelamento</th><th>Ações</th></tr>");
         for linha in linhas {
-            renderizar_linha(&mut html, linha);
+            renderizar_linha(&mut html, escopo, linha);
         }
         let _ = write!(
             html,
@@ -161,6 +171,9 @@ fn id<'a>(origem: &'a str, nome: &str) -> Option<&'a str> {
 }
 
 fn identidade<'a>(alvo: &'a str, acao: &str) -> Option<(&'a str, &'a str)> {
+    if acao == GERENCIAR && parametro_unico(alvo, "acao_origem") == Some(cancelamento::ACAO) {
+        return cancelamento::identidade_do_retorno(alvo);
+    }
     let (caminho, consulta) = alvo.split_once('?')?;
     let processo = id(alvo, "id_procedimento")?;
     let documento = id(alvo, "id_documento")?;
@@ -262,6 +275,11 @@ pub(crate) fn rotear(
     cenario: &str,
 ) -> Option<Resposta> {
     let acao = match parametro_unico(alvo, "acao") {
+        Some(cancelamento::ACAO) => {
+            return Some(cancelamento::responder(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            ));
+        }
         Some(acao @ (GERENCIAR | LIBERAR)) => acao,
         None if parametro_unico(alvo, "acao_ajax") == Some(AUTOCOMPLETE) => AUTOCOMPLETE,
         _ => return None,
