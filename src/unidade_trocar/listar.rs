@@ -38,9 +38,7 @@ fn listar(
         Err(crate::consulta_do_controlador::ErroIdDaUrl::ParametroAusente(_)) => None,
         Err(_) => return Err(ErroTroca::LinkDeTrocaDeUnidadeForaDaFormaObservada),
     };
-    if tela.marcada.sigla != ativa
-        || id_ativa.is_some_and(|id| id != tela.marcada.id_unidade)
-    {
+    if tela.marcada.sigla != ativa || id_ativa.is_some_and(|id| id != tela.marcada.id_unidade) {
         return Err(ErroTroca::UnidadeMarcadaDiferenteDaAtiva);
     }
     Ok(Unidades {
