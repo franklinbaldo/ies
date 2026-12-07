@@ -156,3 +156,143 @@ pub fn ler(
     })?;
     itens.collect::<rusqlite::Result<Vec<_>>>().map(Some)
 }
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn item(tipo: &str, quantidade: u32) -> Item {
+        Item {
+            tipo: tipo.into(),
+            quantidade,
+            tempo_medio: "1h".into(),
+        }
+    }
+
+    #[test]
+    fn substituir_observacao_preserva_vizinhos_e_ordem() {
+        let mut banco = Connection::open_in_memory().unwrap();
+        crate::banco_cassettes::iniciar(&banco).unwrap();
+        let origem = Instalacao::interpretar("https://a.test/sei").unwrap();
+        let outra = Instalacao::interpretar("https://b.test/sei").unwrap();
+        let periodo = Periodo {
+            de: "01/02/2024",
+            ate: "29/02/2024",
+            concluidos: false,
+        };
+        let vizinhos = [
+            (&outra, "a", "007", periodo),
+            (&origem, "b", "007", periodo),
+            (&origem, "a", "7", periodo),
+            (
+                &origem,
+                "a",
+                "007",
+                Periodo {
+                    de: "02/02/2024",
+                    ..periodo
+                },
+            ),
+            (
+                &origem,
+                "a",
+                "007",
+                Periodo {
+                    ate: "28/02/2024",
+                    ..periodo
+                },
+            ),
+            (
+                &origem,
+                "a",
+                "007",
+                Periodo {
+                    concluidos: true,
+                    ..periodo
+                },
+            ),
+        ];
+        assert!(
+            ler(&banco, &origem, "a", "007", periodo)
+                .unwrap()
+                .is_none()
+        );
+        registrar(
+            &mut banco,
+            &origem,
+            "a",
+            "007",
+            periodo,
+            &[item("Z", 10), item("A", 0)],
+        )
+        .unwrap();
+        let linhas = ler(&banco, &origem, "a", "007", periodo).unwrap().unwrap();
+        assert_eq!(linhas.len(), 2);
+        assert_eq!((&*linhas[0].tipo, linhas[0].quantidade), ("Z", 10));
+        assert_eq!((&*linhas[1].tipo, linhas[1].quantidade), ("A", 0));
+        for (instalacao, cenario, unidade, criterio) in vizinhos {
+            assert!(
+                ler(&banco, instalacao, cenario, unidade, criterio)
+                    .unwrap()
+                    .is_none()
+            );
+            registrar(
+                &mut banco,
+                instalacao,
+                cenario,
+                unidade,
+                criterio,
+                &[item("Vizinho", 3)],
+            )
+            .unwrap();
+        }
+
+        registrar(&mut banco, &origem, "a", "007", periodo, &[]).unwrap();
+        assert!(
+            ler(&banco, &origem, "a", "007", periodo)
+                .unwrap()
+                .unwrap()
+                .is_empty()
+        );
+        for (instalacao, cenario, unidade, criterio) in vizinhos {
+            let linhas = ler(&banco, instalacao, cenario, unidade, criterio)
+                .unwrap()
+                .unwrap();
+            assert_eq!(linhas.len(), 1);
+            assert_eq!((&*linhas[0].tipo, linhas[0].quantidade), ("Vizinho", 3));
+        }
+    }
+
+    #[test]
+    fn falha_no_segundo_item_preserva_observacao_anterior() {
+        let mut banco = Connection::open_in_memory().unwrap();
+        crate::banco_cassettes::iniciar(&banco).unwrap();
+        let origem = Instalacao::interpretar("https://a.test/sei").unwrap();
+        let periodo = Periodo {
+            de: "01/02/2024",
+            ate: "29/02/2024",
+            concluidos: false,
+        };
+        registrar(&mut banco, &origem, "a", "007", periodo, &[item("Antes", 1)]).unwrap();
+        banco
+            .execute_batch(
+                "CREATE TRIGGER falha BEFORE INSERT ON sim_desempenho_tipo
+                 WHEN NEW.tipo='Falha' BEGIN SELECT RAISE(ABORT,'falha sintética'); END;",
+            )
+            .unwrap();
+        assert!(
+            registrar(
+                &mut banco,
+                &origem,
+                "a",
+                "007",
+                periodo,
+                &[item("Parcial", 2), item("Falha", 3)],
+            )
+            .is_err()
+        );
+        let linhas = ler(&banco, &origem, "a", "007", periodo).unwrap().unwrap();
+        assert_eq!(linhas.len(), 1);
+        assert_eq!((&*linhas[0].tipo, linhas[0].quantidade), ("Antes", 1));
+    }
+}
