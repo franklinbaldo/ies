@@ -31,8 +31,13 @@ pub fn registrar(
     {
         return Err(rusqlite::Error::InvalidQuery);
     }
+    let sequencia = item
+        .agendamento
+        .as_deref()
+        .map_or(Ok(0_i64), str::parse)
+        .map_err(|_| rusqlite::Error::InvalidQuery)?;
     banco.execute(
-        "INSERT INTO sim_publicacao_documento VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+        "INSERT INTO sim_publicacao_documento VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
         params![
             instalacao.url_base(),
             cenario,
@@ -40,6 +45,7 @@ pub fn registrar(
             documento,
             item.numero,
             item.agendamento,
+            sequencia,
             item.tipo,
             item.veiculo,
             item.data,
@@ -99,4 +105,113 @@ pub fn cancelar(
         params![instalacao.url_base(), cenario, processo, documento, agendamento],
     )?;
     Ok(linhas == 1)
+}
+
+pub struct PedidoDeAgendamento<'a> {
+    pub veiculo: &'a str,
+    pub data: &'a str,
+    pub motivo: &'a str,
+    pub resumo: &'a str,
+}
+
+/// Agenda somente um documento com oferta conhecida e sem agendamento.
+/// O próximo ID considera a sequência persistida dos documentos do cenário.
+///
+/// # Errors
+/// Recusa data fora do formato publicado e propaga falhas SQLite.
+pub fn agendar(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    processo: &str,
+    documento: &str,
+    pedido: PedidoDeAgendamento<'_>,
+) -> rusqlite::Result<Option<String>> {
+    if !data_publicada(pedido.data) {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    banco
+        .query_row(
+            "UPDATE sim_publicacao_documento
+             SET (agendamento, ultima_sequencia, veiculo, data, motivo, resumo) = (
+                SELECT CAST(proxima AS TEXT), proxima, ?5, ?6, ?7, ?8
+                FROM (SELECT MAX(ultima_sequencia) + 1 AS proxima FROM sim_publicacao_documento
+                      WHERE origem=?1 AND cenario=?2)
+             )
+             WHERE origem=?1 AND cenario=?2 AND processo=?3 AND documento=?4 AND agendamento IS NULL
+             RETURNING agendamento",
+            params![
+                instalacao.url_base(),
+                cenario,
+                processo,
+                documento,
+                pedido.veiculo,
+                pedido.data,
+                pedido.motivo,
+                pedido.resumo
+            ],
+            |linha| linha.get(0),
+        )
+        .optional()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agendamento_novo_preserva_a_sequencia_apos_cancelar() {
+        let banco = Connection::open_in_memory().unwrap();
+        crate::banco_cassettes::iniciar(&banco).unwrap();
+        let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let item = Publicacao {
+            numero: "0000101".into(),
+            agendamento: Some("007".into()),
+            tipo: "Despacho".into(),
+            veiculo: "Boletim".into(),
+            data: "31/12/2026".into(),
+            motivo: "Publicação".into(),
+            resumo: "Primeiro".into(),
+        };
+        registrar(&banco, &origem, "teste", "1", "10", &item).unwrap();
+        registrar(
+            &banco,
+            &origem,
+            "teste",
+            "1",
+            "11",
+            &Publicacao {
+                numero: "0000102".into(),
+                agendamento: Some("41".into()),
+                ..item
+            },
+        )
+        .unwrap();
+        let agendar = || {
+            super::agendar(
+                &banco,
+                &origem,
+                "teste",
+                "1",
+                "10",
+                PedidoDeAgendamento {
+                    veiculo: "Boletim",
+                    data: "01/01/2027",
+                    motivo: "Publicação",
+                    resumo: "Novo",
+                },
+            )
+            .unwrap()
+        };
+        assert_eq!(agendar(), None);
+        assert!(cancelar(&banco, &origem, "teste", "1", "10", "007").unwrap());
+        assert_eq!(agendar().as_deref(), Some("42"));
+        assert!(!cancelar(&banco, &origem, "teste", "1", "10", "007").unwrap());
+        assert!(cancelar(&banco, &origem, "teste", "1", "10", "42").unwrap());
+        assert_eq!(agendar().as_deref(), Some("43"));
+        let atual = ler(&banco, &origem, "teste", "1", "10").unwrap().unwrap();
+        assert_eq!(atual.resumo, "Novo");
+        let vizinho = ler(&banco, &origem, "teste", "1", "11").unwrap().unwrap();
+        assert_eq!(vizinho.agendamento.as_deref(), Some("41"));
+    }
 }

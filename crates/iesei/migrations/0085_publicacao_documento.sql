@@ -5,6 +5,7 @@ CREATE TABLE sim_publicacao_documento (
     documento TEXT NOT NULL,
     numero TEXT NOT NULL,
     agendamento TEXT,
+    ultima_sequencia INTEGER NOT NULL CHECK (ultima_sequencia >= 0),
     tipo TEXT NOT NULL,
     veiculo TEXT NOT NULL,
     data TEXT NOT NULL,
