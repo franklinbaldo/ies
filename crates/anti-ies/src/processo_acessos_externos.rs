@@ -1,4 +1,4 @@
-//! Projeção somente leitura da lista de acesso externo publicada em Goiás.
+//! Lista e operações de acesso externo oferecidas na bancada.
 use crate::processo_envio::{campo_unico, pares, unidade_da_sessao};
 use crate::protocolo_sintetico::INFRA_HASH;
 use crate::{Estado, Resposta, escapar};
@@ -11,6 +11,7 @@ use std::fmt::Write as _;
 
 mod cancelamento;
 pub(crate) use cancelamento::ACAO as ACAO_CANCELAR;
+pub(crate) mod liberacao;
 
 pub(crate) const ACAO: &str = "acesso_externo_gerenciar";
 
@@ -40,11 +41,19 @@ pub(crate) fn oferta(
     ))
 }
 
-fn pagina(id: &str, itens: &[Item]) -> Resposta {
+fn pagina(
+    id: &str,
+    itens: &[Item],
+    oferta: Option<&iesei::processo_acessos_externos::liberacao::Oferta>,
+) -> Resposta {
     let mut html = format!(
-        "<html><body><form id='frmAcessoExternoGerenciar' method='post' action='{}'><div id='divInfraAreaTabela'>",
+        "<html><body><form id='frmAcessoExternoGerenciar' method='post' action='{}'>",
         escapar(&endereco(id))
     );
+    if let Some(oferta) = oferta {
+        html.push_str(&liberacao::formulario(id, oferta));
+    }
+    html.push_str("<div id='divInfraAreaTabela'>");
     let total = itens.len();
     if total != 0 {
         let palavra = if total == 1 { "registro" } else { "registros" };
@@ -127,8 +136,14 @@ pub(crate) fn responder(
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
-    if crate::parametro_unico(alvo, "acao") == Some(ACAO_CANCELAR) {
-        return cancelamento::responder(metodo, alvo, corpo, banco, instalacao, cenario);
+    match crate::parametro_unico(alvo, "acao") {
+        Some(ACAO_CANCELAR) => {
+            return cancelamento::responder(metodo, alvo, corpo, banco, instalacao, cenario);
+        }
+        Some(liberacao::ACAO) => {
+            return liberacao::responder(metodo, alvo, corpo, banco, instalacao, cenario);
+        }
+        _ => {}
     }
     if metodo != "GET" {
         return Resposta::nova(Estado::MetodoNaoPermitido);
@@ -137,7 +152,14 @@ pub(crate) fn responder(
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     match observacao(banco, instalacao, cenario, id) {
-        Ok((_, itens)) => pagina(id, &itens),
+        Ok((unidade, itens)) => {
+            match iesei::processo_acessos_externos::liberacao::ler(
+                banco, instalacao, cenario, id, &unidade,
+            ) {
+                Ok(oferta) => pagina(id, &itens, oferta.as_ref()),
+                Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+            }
+        }
         Err(estado) => Resposta::nova(estado),
     }
 }
