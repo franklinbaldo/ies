@@ -88,6 +88,8 @@ fn registro_negativo_na_unidade_nao_inventa_resultado_de_outro_termo() {
             numero_proprio: "",
             nome_na_arvore: "",
             tipo_documental: "ambos",
+            descricao: "",
+            observacao: "",
         },
     )
     .unwrap();
@@ -238,6 +240,8 @@ fn verificar_coorte_contraditoria(
             numero_proprio: "",
             nome_na_arvore: "",
             tipo_documental: "ambos",
+            descricao: "",
+            observacao: "",
         },
         &iesei::pesquisa_documento::PaginaObservada {
             pagina: 2,

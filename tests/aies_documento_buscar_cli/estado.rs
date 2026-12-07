@@ -58,6 +58,8 @@ pub(super) fn preparar_estado(
                 numero_proprio: "",
                 nome_na_arvore: "",
                 tipo_documental: "ambos",
+                descricao: "",
+                observacao: "",
             },
         )
         .unwrap();
@@ -74,6 +76,8 @@ pub(super) fn preparar_estado(
                     numero_proprio: "",
                     nome_na_arvore: "",
                     tipo_documental: "ambos",
+                    descricao: "",
+                    observacao: "",
                 },
             )
             .unwrap();
@@ -225,6 +229,8 @@ fn preparar_paginas(banco: &mut Connection, instalacao: &Instalacao) {
                 numero_proprio: "",
                 nome_na_arvore: "",
                 tipo_documental: "ambos",
+                descricao: "",
+                observacao: "",
             },
             &pagina,
         )

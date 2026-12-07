@@ -33,6 +33,8 @@ pub struct Criterios<'a> {
     pub numero_proprio: &'a str,
     pub nome_na_arvore: &'a str,
     pub tipo_documental: &'a str,
+    pub descricao: &'a str,
+    pub observacao: &'a str,
 }
 
 fn valido(cenario: &str, criterios: Criterios<'_>) -> bool {
@@ -42,18 +44,24 @@ fn valido(cenario: &str, criterios: Criterios<'_>) -> bool {
         numero_proprio,
         nome_na_arvore,
         tipo_documental,
+        descricao,
+        observacao,
     } = criterios;
     if !matches!(tipo_documental, "ambos" | "gerados" | "externos")
         || cenario.is_empty()
         || (termo.is_empty()
             && q.is_empty()
             && numero_proprio.is_empty()
-            && nome_na_arvore.is_empty())
+            && nome_na_arvore.is_empty()
+            && descricao.is_empty()
+            && observacao.is_empty())
         || nome_na_arvore.encode_utf16().count() > 50
+        || descricao.encode_utf16().count() > 250
+        || observacao.encode_utf16().count() > 250
     {
         return false;
     }
-    [termo, q, numero_proprio, nome_na_arvore]
+    [termo, q, numero_proprio, nome_na_arvore, descricao, observacao]
         .into_iter()
         .all(|filtro| {
             (filtro.is_empty() || !filtro.trim().is_empty())
@@ -78,14 +86,16 @@ pub fn registrar_sem_resultado(
         numero_proprio,
         nome_na_arvore,
         tipo_documental,
+        descricao,
+        observacao,
     } = criterios;
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
     banco.execute(
         "INSERT INTO pesquisa_documento_sem_resultado
-         (origem, cenario, unidade, termo, q, numero_proprio, nome_na_arvore, tipo_documental) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-         ON CONFLICT(origem, cenario, unidade, termo, q, numero_proprio, nome_na_arvore, tipo_documental) DO NOTHING",
+         (origem, cenario, unidade, termo, q, numero_proprio, nome_na_arvore, tipo_documental, descricao, observacao) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+         ON CONFLICT(origem, cenario, unidade, termo, q, numero_proprio, nome_na_arvore, tipo_documental, descricao, observacao) DO NOTHING",
         params![
             instalacao.url_base(),
             cenario,
@@ -95,6 +105,8 @@ pub fn registrar_sem_resultado(
             numero_proprio,
             nome_na_arvore,
             tipo_documental,
+            descricao,
+            observacao,
         ],
     )?;
     Ok(())
@@ -135,16 +147,18 @@ pub fn coorte(
         numero_proprio,
         nome_na_arvore,
         tipo_documental,
+        descricao,
+        observacao,
     } = criterios;
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
     let (negativo, positivo): (bool, bool) = banco.query_row(
         "SELECT EXISTS(SELECT 1 FROM pesquisa_documento_sem_resultado
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7 AND tipo_documental=?8),
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7 AND tipo_documental=?8 AND descricao=?9 AND observacao=?10),
          EXISTS(SELECT 1 FROM pesquisa_documento_pagina
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7 AND tipo_documental=?8)",
-        params![instalacao.url_base(), cenario, unidade.as_str(), termo, q, numero_proprio, nome_na_arvore, tipo_documental],
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7 AND tipo_documental=?8 AND descricao=?9 AND observacao=?10)",
+        params![instalacao.url_base(), cenario, unidade.as_str(), termo, q, numero_proprio, nome_na_arvore, tipo_documental, descricao, observacao],
         |linha| Ok((linha.get(0)?, linha.get(1)?)),
     )?;
     if negativo && positivo {
@@ -226,6 +240,8 @@ pub fn registrar_pagina(
         numero_proprio,
         nome_na_arvore,
         tipo_documental,
+        descricao,
+        observacao,
     } = criterios;
     if !valido(cenario, criterios) || !validar_pagina(pagina) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
@@ -238,9 +254,9 @@ pub fn registrar_pagina(
     let tx = banco.transaction()?;
     tx.execute(
         "INSERT INTO pesquisa_documento_pagina
-         (origem, cenario, unidade, termo, pagina, inicio, fim, total, q, numero_proprio, nome_na_arvore, tipo_documental)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
-         ON CONFLICT(origem, cenario, unidade, termo, q, numero_proprio, nome_na_arvore, tipo_documental, pagina)
+         (origem, cenario, unidade, termo, pagina, inicio, fim, total, q, numero_proprio, nome_na_arvore, tipo_documental, descricao, observacao)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+         ON CONFLICT(origem, cenario, unidade, termo, q, numero_proprio, nome_na_arvore, tipo_documental, descricao, observacao, pagina)
          DO UPDATE SET inicio=excluded.inicio, fim=excluded.fim, total=excluded.total",
         params![
             origem,
@@ -255,19 +271,21 @@ pub fn registrar_pagina(
             numero_proprio,
             nome_na_arvore,
             tipo_documental,
+            descricao,
+            observacao,
         ],
     )?;
     tx.execute(
         "DELETE FROM pesquisa_documento_pagina_linha
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8 AND tipo_documental=?9",
-        params![origem, cenario, unidade.as_str(), termo, numero, q, numero_proprio, nome_na_arvore, tipo_documental],
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8 AND tipo_documental=?9 AND descricao=?10 AND observacao=?11",
+        params![origem, cenario, unidade.as_str(), termo, numero, q, numero_proprio, nome_na_arvore, tipo_documental, descricao, observacao],
     )?;
     for (indice, linha) in pagina.linhas.iter().enumerate() {
         tx.execute(
             "INSERT INTO pesquisa_documento_pagina_linha
              (origem, cenario, unidade, termo, pagina, posicao,
-              id_documento, rotulo, unidade_linha, inclusao, id_anexo, q, numero_proprio, nome_na_arvore, tipo_documental)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+              id_documento, rotulo, unidade_linha, inclusao, id_anexo, q, numero_proprio, nome_na_arvore, tipo_documental, descricao, observacao)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             params![
                 origem,
                 cenario,
@@ -284,6 +302,8 @@ pub fn registrar_pagina(
                 numero_proprio,
                 nome_na_arvore,
                 tipo_documental,
+                descricao,
+                observacao,
             ],
         )?;
     }
@@ -309,6 +329,8 @@ pub fn consultar_pagina(
         numero_proprio,
         nome_na_arvore,
         tipo_documental,
+        descricao,
+        observacao,
     } = criterios;
     if !valido(cenario, criterios) || numero == 0 {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
@@ -317,7 +339,7 @@ pub fn consultar_pagina(
     let dados: Option<(i64, i64, i64)> = banco
         .query_row(
             "SELECT inicio, fim, total FROM pesquisa_documento_pagina
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8 AND tipo_documental=?9",
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8 AND tipo_documental=?9 AND descricao=?10 AND observacao=?11",
             params![
                 origem,
                 cenario,
@@ -328,6 +350,8 @@ pub fn consultar_pagina(
                 numero_proprio,
                 nome_na_arvore,
                 tipo_documental,
+                descricao,
+                observacao,
             ],
             |linha| Ok((linha.get(0)?, linha.get(1)?, linha.get(2)?)),
         )
@@ -338,7 +362,7 @@ pub fn consultar_pagina(
     let mut consulta = banco.prepare(
         "SELECT id_documento, rotulo, unidade_linha, inclusao, id_anexo
          FROM pesquisa_documento_pagina_linha
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8 AND tipo_documental=?9
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND pagina=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8 AND tipo_documental=?9 AND descricao=?10 AND observacao=?11
          ORDER BY posicao",
     )?;
     let registros = consulta.query_map(
@@ -352,6 +376,8 @@ pub fn consultar_pagina(
             numero_proprio,
             nome_na_arvore,
             tipo_documental,
+            descricao,
+            observacao,
         ],
         |r| {
             Ok(LinhaPaginada {
@@ -397,6 +423,8 @@ pub fn consultar_por_inicio(
         numero_proprio,
         nome_na_arvore,
         tipo_documental,
+        descricao,
+        observacao,
     } = criterios;
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
@@ -409,7 +437,7 @@ pub fn consultar_por_inicio(
     let numero: Option<i64> = banco
         .query_row(
             "SELECT pagina FROM pesquisa_documento_pagina
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND inicio=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8 AND tipo_documental=?9",
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND inicio=?5 AND q=?6 AND numero_proprio=?7 AND nome_na_arvore=?8 AND tipo_documental=?9 AND descricao=?10 AND observacao=?11",
             params![
                 instalacao.url_base(),
                 cenario,
@@ -420,6 +448,8 @@ pub fn consultar_por_inicio(
                 numero_proprio,
                 nome_na_arvore,
                 tipo_documental,
+                descricao,
+                observacao,
             ],
             |r| r.get(0),
         )

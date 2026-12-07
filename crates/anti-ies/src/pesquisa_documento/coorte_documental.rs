@@ -29,6 +29,20 @@ pub(super) fn pesquisa_documental(
     let Some(nome_na_arvore) = campo_opcional(corpo, "txtNomeArvoreDocumentoPesquisa", "") else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
+    let (Some(descricao), Some(observacao)) = (
+        campo_opcional(corpo, "txtDescricaoPesquisa", ""),
+        campo_opcional(corpo, "txtObservacaoPesquisa", ""),
+    ) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    if [&descricao, &observacao].iter().any(|texto| {
+        !texto.is_empty()
+            && (texto.trim().is_empty()
+                || texto.chars().any(char::is_control)
+                || texto.encode_utf16().count() > 250)
+    }) {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
     let termo = documentos::campo_formulario_unico(corpo, "txtProtocoloPesquisa");
     let caixa = |nome: &str| {
         if corpo
@@ -54,6 +68,8 @@ pub(super) fn pesquisa_documental(
     if (!q.is_empty()
         || !numero_proprio.is_empty()
         || !nome_na_arvore.is_empty()
+        || !descricao.is_empty()
+        || !observacao.is_empty()
         || tipo_documental != "ambos")
         && (termo.is_none()
             || (!q.is_empty() && q.trim().is_empty())
@@ -84,6 +100,8 @@ pub(super) fn pesquisa_documental(
             || !q.is_empty()
             || !numero_proprio.is_empty()
             || !nome_na_arvore.is_empty()
+            || !descricao.is_empty()
+            || !observacao.is_empty()
     }) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
@@ -96,16 +114,16 @@ pub(super) fn pesquisa_documental(
         numero_proprio: &numero_proprio,
         nome_na_arvore: &nome_na_arvore,
         tipo_documental,
+        descricao: &descricao,
+        observacao: &observacao,
     };
-    // A chave documental não distingue contato, data, série, descrição ou observação.
+    // A chave documental ainda não distingue contato, data ou série.
     if [
         "hdnIdContato",
         "txtContato",
         "txtDataInicio",
         "txtDataFim",
         "selSeriePesquisa",
-        "txtDescricaoPesquisa",
-        "txtObservacaoPesquisa",
     ]
     .iter()
     .any(|nome| campo_opcional(corpo, nome, "").as_deref() != Some(""))
@@ -136,6 +154,8 @@ fn responder_coorte_documental(
         numero_proprio,
         nome_na_arvore,
         tipo_documental,
+        descricao,
+        observacao,
     } = criterios;
     use iesei::pesquisa_documento::Coorte;
     let Ok(coorte) =
@@ -170,7 +190,7 @@ fn responder_coorte_documental(
                 Ok(html) => Resposta::html(formulario_de_pesquisa(
                     unidade.as_str(),
                     termo,
-                    (q, numero_proprio, nome_na_arvore, tipo_documental),
+                    (q, numero_proprio, nome_na_arvore, tipo_documental, descricao, observacao),
                     &html,
                     None,
                     &[],
@@ -185,7 +205,7 @@ fn responder_coorte_documental(
             Coorte::Vazia => Resposta::html(formulario_de_pesquisa(
                 unidade.as_str(),
                 termo,
-                (q, numero_proprio, nome_na_arvore, tipo_documental),
+                (q, numero_proprio, nome_na_arvore, tipo_documental, descricao, observacao),
                 "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
                 None,
                 &[],
@@ -195,7 +215,9 @@ fn responder_coorte_documental(
                 if q.is_empty()
                     && numero_proprio.is_empty()
                     && nome_na_arvore.is_empty()
-                    && tipo_documental == "ambos" =>
+                    && tipo_documental == "ambos"
+                    && descricao.is_empty()
+                    && observacao.is_empty() =>
             {
                 documento_exato(banco, instalacao, cenario, termo)
             }

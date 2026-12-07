@@ -58,6 +58,8 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
                     numero_proprio: "",
                     nome_na_arvore: "",
                     tipo_documental: "ambos",
+                    descricao: "",
+                    observacao: "",
                 },
                 &pagina,
             )
@@ -94,6 +96,8 @@ fn pagina_documental_exige_ancora_na_primeira_posicao() {
             numero_proprio: "",
             nome_na_arvore: "",
             tipo_documental: "ambos",
+            descricao: "",
+            observacao: "",
         },
     )
     .unwrap();
@@ -232,6 +236,8 @@ fn nome_na_arvore_e_numero_proprio_nao_compartilham_coorte_negativa() {
             numero_proprio: "007",
             nome_na_arvore: "Parecer",
             tipo_documental: "ambos",
+            descricao: "",
+            observacao: "",
         },
     )
     .unwrap();
@@ -344,6 +350,8 @@ fn coorte_parcial_nao_redireciona_para_documento_exato() {
         numero_proprio: "",
         nome_na_arvore: "",
         tipo_documental: "ambos",
+        descricao: "",
+        observacao: "",
     };
     let pagina = PaginaObservada {
         pagina: 2,
@@ -360,6 +368,8 @@ fn coorte_parcial_nao_redireciona_para_documento_exato() {
         &unidade,
         Criterios {
             tipo_documental: "gerados",
+            descricao: "",
+            observacao: "",
             ..criterios
         },
         &pagina,

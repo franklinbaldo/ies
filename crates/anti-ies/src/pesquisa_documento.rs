@@ -67,13 +67,14 @@ pub fn responder(
 fn formulario_de_pesquisa(
     unidade: &str,
     termo: &str,
-    texto_numero_nome: (&str, &str, &str, &str),
+    texto_numero_nome: (&str, &str, &str, &str, &str, &str),
     conteudo: &str,
     periodo: Option<iesei::pesquisa_processo::Criterios<'_>>,
     tipos: &[(String, String)],
     contato: (&str, &str),
 ) -> String {
-    let (q, numero_proprio, nome_na_arvore, tipo_documental) = texto_numero_nome;
+    let (q, numero_proprio, nome_na_arvore, tipo_documental, descricao_doc, observacao_doc) =
+        texto_numero_nome;
     let gerados = if tipo_documental == "externos" {
         ""
     } else {
@@ -100,8 +101,8 @@ fn formulario_de_pesquisa(
         ),
         None => ("", " checked", String::new(), String::new()),
     };
-    let descricao = periodo.map_or(String::new(), |p| crate::escapar(p.descricao));
-    let observacao = periodo.map_or(String::new(), |p| crate::escapar(p.observacao));
+    let descricao = crate::escapar(periodo.map_or(descricao_doc, |p| p.descricao));
+    let observacao = crate::escapar(periodo.map_or(observacao_doc, |p| p.observacao));
     let mut opcoes = String::from("<option value=''></option>");
     for (id, nome) in tipos {
         let selecionado = if periodo.is_some_and(|p| p.tipo_id == id) {
@@ -290,7 +291,7 @@ fn periodo_processual(
                 Ok(Some(html)) => Resposta::html(formulario_de_pesquisa(
                     unidade.as_str(),
                     "",
-                    ("", "", "", "ambos"),
+                    ("", "", "", "ambos", "", ""),
                     &html,
                     Some(periodo),
                     &tipos,
@@ -302,7 +303,7 @@ fn periodo_processual(
         Ok(Coorte::Vazia) if deslocamento == 0 => Resposta::html(formulario_de_pesquisa(
             unidade.as_str(),
             "",
-            ("", "", "", "ambos"),
+            ("", "", "", "ambos", "", ""),
             "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
             Some(periodo),
             &tipos,
@@ -339,7 +340,7 @@ pub fn responder_pesquisa(
             Resposta::html(formulario_de_pesquisa(
                 controle.unidade.as_str(),
                 "",
-                ("", "", "", "ambos"),
+                ("", "", "", "ambos", "", ""),
                 "",
                 None,
                 &tipos,
@@ -384,12 +385,6 @@ pub fn responder_pesquisa(
                     Some(_) => {}
                 }
                 return periodo_processual(corpo, banco, instalacao, cenario, &controle.unidade);
-            }
-            if ["txtDescricaoPesquisa", "txtObservacaoPesquisa"]
-                .iter()
-                .any(|nome| campo_opcional(corpo, nome, "").is_none_or(|texto| !texto.is_empty()))
-            {
-                return Resposta::nova(Estado::DadosInsuficientes);
             }
             pesquisa_documental(
                 corpo,
