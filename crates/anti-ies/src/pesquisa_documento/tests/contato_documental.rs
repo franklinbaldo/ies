@@ -146,8 +146,16 @@ fn contato_documental_isola_papeis_ids_paginacao_e_zero() {
                     .corpo
                     .contains(&format!("Exibindo {faixa} de {}", 20 + indice))
             );
-            assert!(resposta.corpo.contains("name=\"hdnIdContato\" value=\"007\""));
-            assert!(resposta.corpo.contains("name=\"txtContato\" value=\"Pessoa\""));
+            assert!(
+                resposta
+                    .corpo
+                    .contains("name=\"hdnIdContato\" value=\"007\"")
+            );
+            assert!(
+                resposta
+                    .corpo
+                    .contains("name=\"txtContato\" value=\"Pessoa\"")
+            );
             for (nome, controle) in [
                 ("interessado", "chkSinInteressado"),
                 ("remetente", "chkSinRemetente"),
@@ -165,22 +173,50 @@ fn contato_documental_isola_papeis_ids_paginacao_e_zero() {
     let vazio = buscar("7", "&chkSinInteressado=S", 0, "");
     assert_eq!(vazio.estado, Estado::Ok);
     assert!(vazio.corpo.contains("pesquisaSemResultado"));
-    let descricao = buscar("007", "&chkSinInteressado=S", 0, "&txtDescricaoPesquisa=Contrato");
+    let descricao = buscar(
+        "007",
+        "&chkSinInteressado=S",
+        0,
+        "&txtDescricaoPesquisa=Contrato",
+    );
     assert_eq!(descricao.estado, Estado::Ok);
     assert!(descricao.corpo.contains("pesquisaSemResultado"));
-    assert!(descricao.corpo.contains("id=\"txtDescricaoPesquisa\" maxlength=\"250\" value=\"Contrato\""));
+    assert!(
+        descricao
+            .corpo
+            .contains("id=\"txtDescricaoPesquisa\" maxlength=\"250\" value=\"Contrato\"")
+    );
     for (id, caixas, offset, extra) in [
         ("7", "&chkSinRemetente=S", 0, ""),
         ("7", "&chkSinInteressado=S", 10, ""),
         ("007", "&chkSinInteressado=S", 20, ""),
-        ("007", "&chkSinInteressado=S", 0, "&txtObservacaoPesquisa=Contrato"),
-        ("007", "&chkSinInteressado=S", 0, "&txtDataInicio=01%2F01%2F2026"),
-        ("007", "&chkSinInteressado=S", 0, "&selOrgaoPesquisa%5B%5D=1"),
+        (
+            "007",
+            "&chkSinInteressado=S",
+            0,
+            "&txtObservacaoPesquisa=Contrato",
+        ),
+        (
+            "007",
+            "&chkSinInteressado=S",
+            0,
+            "&txtDataInicio=01%2F01%2F2026",
+        ),
+        (
+            "007",
+            "&chkSinInteressado=S",
+            0,
+            "&selOrgaoPesquisa%5B%5D=1",
+        ),
         ("007", "", 0, ""),
         ("007", "&chkSinInteressado=S", 0, "&hdnIdContato=7"),
     ] {
         let resposta = buscar(id, caixas, offset, extra);
-        assert_eq!(resposta.estado, Estado::DadosInsuficientes, "{id}/{caixas}/{offset}/{extra}");
+        assert_eq!(
+            resposta.estado,
+            Estado::DadosInsuficientes,
+            "{id}/{caixas}/{offset}/{extra}"
+        );
         assert!(!resposta.corpo.contains("pesquisaSemResultado"));
     }
 }
