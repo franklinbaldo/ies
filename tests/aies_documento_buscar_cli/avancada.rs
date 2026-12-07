@@ -3,7 +3,7 @@ use super::*;
 use iesei::documentos_simulados::{Processo, registrar_processo};
 use iesei::pesquisa_avancada::{self, Escopo, Seletor, Sugestao};
 use iesei::pesquisa_processo::{Orgao, Pagina, registrar_orgaos};
-use quick_xml::{Reader, events::Event};
+use quick_xml::{Reader, XmlVersion, events::Event};
 use std::collections::BTreeMap;
 
 #[path = "avancada/goias.rs"]
@@ -127,7 +127,7 @@ fn itens(xml: &str) -> Vec<Sugestao> {
                     tag.try_get_attribute(nome)
                         .unwrap()
                         .unwrap()
-                        .normalized_value()
+                        .normalized_value(XmlVersion::Implicit1_0)
                         .unwrap()
                         .into_owned()
                 };
