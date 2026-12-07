@@ -162,3 +162,22 @@ a consulta por nome no PEN1 e por ID na UFRJ. O teste da CLI confirmou
 os três GETs do fluxo. O ensaio em treinamento segue `NOT_RUN`.
 [PR #1097](https://github.com/franklinbaldo/ies/pull/1097) ·
 [Replay do PEN1 e da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47836969407)
+
+## Consultar texto padrão da unidade
+
+`ies texto-padrao obter ID` segue o link do catálogo e confere a
+unidade, o ID, o nome e a descrição no formulário de consulta. O
+replay confirmou 14 detalhes em sete instalações. A CLI preserva
+as variáveis e o fragmento HTML retornado. Ensaio em treinamento
+`NOT_RUN`.
+[PR #1101](https://github.com/franklinbaldo/ies/pull/1101) ·
+[Replay das sete instalações](https://github.com/franklinbaldo/ies/actions/runs/47839488389)
+
+## Consultar grupo de contatos
+
+`ies grupo-contato obter GRUPO` procura por ID ou nome completo
+na lista da unidade e abre o grupo publicado. O replay do PEN1
+confere a identidade e quatro contatos em cada uma das duas
+respostas de detalhe. Ensaio em treinamento `NOT_RUN`.
+[PR #1104](https://github.com/franklinbaldo/ies/pull/1104) ·
+[Replay do PEN1](https://github.com/franklinbaldo/ies/actions/runs/47839878729)
