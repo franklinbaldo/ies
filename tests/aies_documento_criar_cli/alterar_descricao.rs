@@ -17,7 +17,7 @@ fn cli_altera_apenas_descricao_e_rele_em_nova_invocacao() {
         "--processo",
         NUP,
         "alterar",
-        "1000001",
+        "1000002",
         "--descricao",
         nova,
     ];
@@ -51,7 +51,7 @@ fn cli_altera_apenas_descricao_e_rele_em_nova_invocacao() {
     assert_eq!(gravacao["estado"], "confirmado");
     assert_eq!(gravacao["descricao_anterior"], anterior);
     assert_eq!(gravacao["descricao"], nova);
-    assert_eq!(gravacao["id_documento"], "1");
+    assert_eq!(gravacao["id_documento"], "2");
     assert_eq!(gravacao["id_procedimento"], "10");
     assert_eq!(json(&saidas[4])["estado"], "sem_alteracao");
     let escritas: Vec<_> = trilha
@@ -60,9 +60,11 @@ fn cli_altera_apenas_descricao_e_rele_em_nova_invocacao() {
         .collect();
     assert_eq!(escritas.len(), 1, "{trilha:?}");
     assert!(escritas[0].starts_with("POST documento_alterar: 302"));
-    let [alvo, vizinho] = documentos.as_slice() else {
-        panic!("os dois documentos devem continuar presentes");
+    let [original, alvo, vizinho] = documentos.as_slice() else {
+        panic!("os três documentos devem continuar presentes");
     };
+    assert_eq!(original.numero_sei, "1000001");
+    assert_eq!(original.descricao, "Anterior");
     assert_eq!(
         (
             alvo.id,
@@ -70,7 +72,7 @@ fn cli_altera_apenas_descricao_e_rele_em_nova_invocacao() {
             alvo.tipo.as_str(),
             alvo.descricao.as_str()
         ),
-        (1, "1000001", "Despacho", nova)
+        (2, "1000002", "Despacho", nova)
     );
     assert_eq!(
         (
@@ -79,6 +81,6 @@ fn cli_altera_apenas_descricao_e_rele_em_nova_invocacao() {
             vizinho.tipo.as_str(),
             vizinho.descricao.as_str()
         ),
-        (2, "1000002", "Despacho", vizinha)
+        (3, "1000003", "Despacho", vizinha)
     );
 }
