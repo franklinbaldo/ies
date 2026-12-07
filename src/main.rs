@@ -205,6 +205,8 @@ enum Domain {
     Bloco(Bloco),
     /// Consulta grupos de envio da unidade ativa
     GrupoEnvio(grupo_envio_cli::GrupoEnvio),
+    /// Consulta um grupo de e-mail da unidade ativa
+    GrupoEmail(cli_unidade_aux::GrupoEmail),
     /// Consulta o catálogo de marcadores da unidade
     Marcador(MarcadorArgs),
     /// Diagnóstico da conexão (ainda não implementado)
@@ -450,6 +452,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
             );
         }
         Domain::Bloco(bloco) => return bloco_cli::executar(cli, bloco),
+        Domain::GrupoEmail(grupo) => return cli_unidade_aux::obter_grupo_email(cli, grupo),
         Domain::GrupoEnvio(grupo) => return grupo_envio_cli::executar(cli, grupo),
         Domain::Marcador(args) => return executar_marcador(cli, args),
         Domain::Credenciais(args) => return credenciais_cli::executar(args, cli.json),
@@ -502,6 +505,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         | Domain::Assunto(_)
         | Domain::Contato(_)
         | Domain::Bloco(_)
+        | Domain::GrupoEmail(_)
         | Domain::GrupoEnvio(_)
         | Domain::Marcador(_)
         | Domain::Status(_)
