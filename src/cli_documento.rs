@@ -66,6 +66,23 @@ pub(crate) enum DocumentoAcao {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
         numero: crate::documento::NumeroDocumento,
     },
+    /// Libera o documento para assinatura por um usuário externo cadastrado.
+    LiberarAssinaturaExterna {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+        /// E-mail exato do usuário externo cadastrado.
+        #[arg(long)]
+        usuario: String,
+        /// Prazo de validade em dias.
+        #[arg(long, value_parser = clap::value_parser!(u16).range(1..=9999))]
+        dias: u16,
+        /// Remetente da unidade, quando a tela oferece mais de uma opção.
+        #[arg(long)]
+        de: Option<String>,
+        /// Envia uma liberação e confere a lista relida.
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista as publicações que o SEI oferece na barra do documento.
     ListarPublicacoes {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]

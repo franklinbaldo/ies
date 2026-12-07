@@ -186,6 +186,7 @@ Veja o [contrato de configuração local](cli/setup.md) para os caminhos exigido
 - [documento.buscar](cli/documento-buscar.md): pesquisa Web em documentos pelo número SEI.
 - [documento.listar_publicacoes](cli/documento-listar-publicacoes.md) lê a lista publicada na barra do documento.
 - [documento.assinaturas_externas](cli/documento-assinaturas-externas.md) lê as liberações publicadas na barra do documento.
+- [documento.liberar_assinatura_externa](cli/documento-liberar-assinatura-externa.md) permite a um usuário externo cadastrado assinar um documento de treinamento.
 - [documento.comentarios](cli/documento-comentarios.md) lê a lista publicada na barra do documento.
 - [documento.salvar](cli/documento-salvar.md): prévia local de cópia versionada, sem confirmação remota.
 - [unidade.listar_processos](cli/unidade-listar-processos.md): caixa de processos;

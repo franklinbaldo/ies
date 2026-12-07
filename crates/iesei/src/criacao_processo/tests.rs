@@ -196,3 +196,70 @@ fn registrar_processo_e_propriedades_num_unico_sqlite() {
         1
     );
 }
+
+#[test]
+fn criacao_pula_identidades_vivas_e_excluidas_sem_mudar_outro_cenario() {
+    let banco = Connection::open_in_memory().unwrap();
+    iniciar(&banco).unwrap();
+    let origem = Instalacao::interpretar("https://simulado.invalid/sei").unwrap();
+    let tipo = TipoDeProcesso {
+        id: "12".to_owned(),
+        nome: "Ensaio".to_owned(),
+        id_assunto: "21".to_owned(),
+        assunto: "Assunto".to_owned(),
+    };
+    registrar(&banco, &origem, "cenario", &tipo).unwrap();
+    let anterior = criar(&banco, &origem, "cenario", "12", "Anterior", "U1").unwrap();
+    assert_eq!(anterior.id_procedimento, "91");
+    banco
+        .execute(
+            "INSERT INTO sim_processo (origem, cenario, id_procedimento, nup, unidade)
+             VALUES (?1, 'cenario', '92', '99999.000001/2026-00', 'U1')",
+            [origem.url_base()],
+        )
+        .unwrap();
+    for (cenario, id, nup) in [
+        ("cenario", "93", "99999.000002/2026-00"),
+        ("cenario", "77", "00000.000004/2026-01"),
+        ("vizinho", "95", "00000.000005/2026-01"),
+    ] {
+        banco
+            .execute(
+                "INSERT INTO processo_excluido (origem, cenario, id_procedimento, nup, unidade)
+                 VALUES (?1, ?2, ?3, ?4, 'U1')",
+                params![origem.url_base(), cenario, id, nup],
+            )
+            .unwrap();
+    }
+    banco
+        .execute_batch(
+            "CREATE TEMP TRIGGER falha_abertura BEFORE INSERT ON processo_abertura
+             BEGIN SELECT RAISE(ABORT, 'falha sintetica'); END;",
+        )
+        .unwrap();
+    assert!(criar(&banco, &origem, "cenario", "12", "Recusado", "U1").is_err());
+    let sequencia: i64 = banco
+        .query_row(
+            "SELECT seq FROM sqlite_sequence WHERE name='processo_criado'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(sequencia, 1);
+    banco.execute_batch("DROP TRIGGER falha_abertura").unwrap();
+    let novo = criar(&banco, &origem, "cenario", "12", "Novo", "U1").unwrap();
+    assert_eq!(novo.id_procedimento, "95");
+    assert_eq!(novo.nup, "00000.000005/2026-01");
+    assert_eq!(
+        ler_criado(&banco, &origem, "cenario", &novo.id_procedimento).unwrap(),
+        Some(novo)
+    );
+    let contagens = [
+        "SELECT COUNT(*) FROM processo_criado",
+        "SELECT COUNT(*) FROM processo_criado_assunto",
+        "SELECT COUNT(*) FROM sim_processo",
+        "SELECT COUNT(*) FROM processo_excluido",
+    ]
+    .map(|sql| banco.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap());
+    assert_eq!(contagens, [2, 2, 3, 3]);
+}

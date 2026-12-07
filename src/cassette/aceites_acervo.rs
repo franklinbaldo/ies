@@ -100,6 +100,17 @@ const COM_PREDICADO: &[(&str, &str, Predicado)] = &[
     ("documento_gerar_multiplo", "documento incluir", |a| {
         crate::documento_incluir::aceito(a.localizacao, a.url)
     }),
+    (
+        "assinatura_externa_liberar",
+        "documento liberar-assinatura-externa",
+        |a| {
+            crate::documento_assinaturas_externas::liberacao::id_do_redirecionamento(
+                &a.redirecionamento(),
+                (a.id_documento, a.id_procedimento),
+            )
+            .is_some()
+        },
+    ),
     ("bloco_escolher", "bloco incluir --documento", |a| {
         crate::bloco_incluir::redirecionamento_da_inclusao(
             a.localizacao,

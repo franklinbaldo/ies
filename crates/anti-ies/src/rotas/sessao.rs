@@ -14,6 +14,7 @@ pub(super) struct RotaAjax {
     pub(super) hipotese: bool,
     pub(super) texto_padrao: bool,
     pub(super) acesso_externo: Option<&'static str>,
+    pub(super) assinatura_externa: bool,
 }
 
 impl RotaAjax {
@@ -32,6 +33,7 @@ impl RotaAjax {
             assunto: acao == Some("assunto_auto_completar_RI1223"),
             hipotese: acao == Some("hipotese_legal_select_nome_base_legal"),
             texto_padrao: acao == Some("texto_padrao_auto_completar"),
+            assinatura_externa: acao == Some(crate::assinaturas_externas::AUTOCOMPLETE),
             acesso_externo: match acao {
                 Some(crate::processo_acessos_externos::liberacao::AUTOCOMPLETE) => {
                     Some(crate::processo_acessos_externos::liberacao::AUTOCOMPLETE)
@@ -61,7 +63,8 @@ impl RotaAjax {
             || self.assunto
             || self.hipotese
             || self.texto_padrao
-            || self.acesso_externo.is_some();
+            || self.acesso_externo.is_some()
+            || self.assinatura_externa;
         if !exige_sessao {
             return None;
         }
