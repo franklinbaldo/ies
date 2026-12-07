@@ -240,10 +240,7 @@ mod tests {
         let oferta = ler_oferta(&html).unwrap();
         let escolhido = selecionar(&oferta, "0013").unwrap();
         conferir_formulario(&instalacao, &html, "1", escolhido).unwrap();
-        let duplicada = tela.replace(
-            "</form>",
-            "<input name='chkInfraItem0' value='13'></form>",
-        );
+        let duplicada = tela.replace("</form>", "<input name='chkInfraItem0' value='13'></form>");
         assert!(
             conferir_formulario(
                 &instalacao,
@@ -319,9 +316,8 @@ mod aceite {
             "controlador.php?acao=procedimento_trabalhar&id_procedimento=013&infra_hash={}",
             "a".repeat(64)
         );
-        let script = format!(
-            "<script>window.parent.parent.document.location.href = '{url}';</script>"
-        );
+        let script =
+            format!("<script>window.parent.parent.document.location.href = '{url}';</script>");
         assert_eq!(
             id_novo(&instalacao, &HtmlServido::de_teste(&script), "13").unwrap(),
             "013"
