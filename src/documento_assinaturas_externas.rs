@@ -212,3 +212,6 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
 
 #[cfg(test)]
 mod acervo;
+
+#[cfg(test)]
+mod replay_liberacao;
