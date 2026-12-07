@@ -47,7 +47,8 @@ fn estado() -> (Connection, Instalacao) {
 
 #[test]
 fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
-    const PEDIDOS: usize = 3 + 7 + 7 + 3;
+    // Anotação, prévia/retirada, releitura independente, segunda retirada e recusa.
+    const PEDIDOS: usize = 8 + 3 + 7 + 3 + 7 + 3;
     let pasta = Pasta::nova();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -79,27 +80,22 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
                 .unwrap();
             assert_eq!(doc.numero, numero);
             assert_eq!(doc.revisoes.len(), 1);
+            let html = if id == "0900" {
+                "<p>Documento sintético.</p>"
+            } else {
+                "<p>Vizinho sintético.</p>"
+            };
+            assert_eq!(doc.revisoes[0].html_corpo, html);
         }
     });
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let porta = proxy.local_addr().unwrap().port();
     let tunel = iniciar_tunel(proxy, identidade, endereco, PEDIDOS);
-    let executar = |documento, confirmar| {
+    let executar_cli = |args: &[&str]| {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ies"));
-        cmd.args([
-            "--json",
-            "--unidade",
-            "GERA",
-            "bloco",
-            "retirar",
-            BLOCO,
-            "--documento",
-            documento,
-        ]);
-        if confirmar {
-            cmd.arg("--confirmar");
-        }
-        cmd.env("IES_URL_CONTROLE_FILE", &controle)
+        cmd.args(["--json", "--unidade", "GERA", "bloco"])
+            .args(args)
+            .env("IES_URL_CONTROLE_FILE", &controle)
             .env("IES_COOKIE_FILE", &cookie)
             .env("IES_ORIGEM_FILE", &origem)
             .env("SSL_CERT_FILE", &cert)
@@ -115,6 +111,35 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
             .output()
             .unwrap()
     };
+    let executar = |documento, confirmar| {
+        let mut args = vec!["retirar", BLOCO, "--documento", documento];
+        if confirmar {
+            args.push("--confirmar");
+        }
+        executar_cli(&args)
+    };
+    let texto = "  Revisão & preservação  ";
+    let resultado = executar_cli(&[
+        "anotar",
+        BLOCO,
+        "--documento",
+        VIZINHO,
+        "--texto",
+        texto,
+        "--confirmar",
+    ]);
+    assert!(
+        resultado.status.success(),
+        "{}",
+        String::from_utf8_lossy(&resultado.stderr)
+    );
+    let anotacao = json(&resultado);
+    assert_eq!(anotacao["documento"], VIZINHO);
+    assert_eq!(anotacao["anotacao_anterior"], "Preservar");
+    assert_eq!(anotacao["anotacao"], texto);
+    assert_eq!(anotacao["alterado"], true);
+    assert_eq!(anotacao["requisicoes"], 8);
+
     for (documento, confirmar, total, requisicoes) in [
         (ALVO, false, 2, 3),
         (ALVO, true, 2, 7),
@@ -133,6 +158,20 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
         assert_eq!(saida["confirmado"], confirmar);
         assert_eq!(saida["retirado"], confirmar);
         assert_eq!(saida["requisicoes"], requisicoes);
+        if documento == ALVO && confirmar {
+            let resultado = executar_cli(&[BLOCO]);
+            assert!(
+                resultado.status.success(),
+                "{}",
+                String::from_utf8_lossy(&resultado.stderr)
+            );
+            let detalhe = json(&resultado);
+            assert_eq!(detalhe["bloco"]["total_declarado"], 1);
+            let itens = detalhe["bloco"]["itens"].as_array().unwrap();
+            assert_eq!(itens.len(), 1);
+            assert_eq!(itens[0]["documento"], VIZINHO);
+            assert_eq!(itens[0]["anotacoes"], texto);
+        }
     }
     falha(&executar(ALVO, true), "DocumentoAusenteNoBloco");
     let pedidos = tunel.join().unwrap();
@@ -142,8 +181,10 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
         .enumerate()
         .filter(|(_, p)| p.starts_with("POST "))
         .collect();
-    assert!(matches!(posts.as_slice(), [(6, primeiro), (13, segundo)]
-        if primeiro.contains("acao=rel_bloco_protocolo_excluir") && segundo.contains("acao=rel_bloco_protocolo_excluir")));
+    assert!(matches!(posts.as_slice(), [(4, anotacao), (14, primeiro), (24, segundo)]
+        if anotacao.contains("acao=rel_bloco_protocolo_alterar")
+            && primeiro.contains("acao=rel_bloco_protocolo_excluir")
+            && segundo.contains("acao=rel_bloco_protocolo_excluir")));
     assert!(
         pedidos
             .iter()
