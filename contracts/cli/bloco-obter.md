@@ -51,3 +51,9 @@ nova identidade na mesma transação da lista. Assim, o bloco recém-criado
 pode ser consultado e receber documentos sem semeadura manual. Uma linha
 histórica sem detalhe observado continua distinta de um bloco vazio. Esta
 composição não comprova o comportamento do SEI externo.
+
+Na mesma bancada, a criação também inicializa o cadastro vazio de destinos
+(grupo `null`, conforme formulário de criação). A unidade geradora só é
+persistida quando observada em Controle semanticamente válido; não se
+inferem vínculos receptores nem se completam cadastros históricos. A
+alteração do primeiro destino usa o comando e a releitura já existentes.
