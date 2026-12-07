@@ -10,6 +10,7 @@ const TABELA_INATIVOS: &str = "Tabela de Marcadores Inativos.";
 
 #[cfg(test)]
 mod acervo_sn;
+mod vazio_sn;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -125,7 +126,15 @@ pub(crate) fn ler_para_listagem(
     {
         return Err(ErroCatalogo::FiltroPersistente);
     }
-    let lista = ler_tabela(html, estado == Estado::Inativo)?;
+    let lista = if estado == Estado::Inativo && vazio_sn::reconhecido(&dom)? {
+        Lista {
+            total_declarado: 0,
+            faixa_observada: None,
+            itens: Vec::new(),
+        }
+    } else {
+        ler_tabela(html, estado == Estado::Inativo)?
+    };
     if lista.itens.iter().any(|m| m.estado != estado) {
         return Err(ErroCatalogo::EstadoNaoDemonstrado);
     }
