@@ -102,6 +102,12 @@ pub(crate) fn json_da_busca(termo: &str, busca: &BuscaRealizada<RespostaDeDocume
         }),
     };
     if let (Some(objeto), Value::Object(campos)) = (valor.as_object_mut(), extra) {
+        if let Some(contato) = &busca.contato_avancado {
+            objeto.insert(
+                "contato".to_owned(),
+                json!({"id": contato.id, "rotulo": contato.rotulo, "papeis": contato.papeis}),
+            );
+        }
         objeto.extend(campos);
     }
     valor
@@ -139,7 +145,17 @@ fn humano(termo: &str, busca: &BuscaRealizada<RespostaDeDocumentos>) -> String {
             "nenhum resultado para esta conta e unidade (não prova inexistência)".to_owned()
         }
     };
-    let criterio = if termo.is_empty() {
+    let criterio = if let Some(contato) = &busca.contato_avancado {
+        let papeis = contato.papeis.join(", ");
+        if termo.is_empty() {
+            format!("por contato {:?} (papéis: {papeis})", contato.rotulo)
+        } else {
+            format!(
+                "de {termo:?} por contato {:?} (papéis: {papeis})",
+                contato.rotulo
+            )
+        }
+    } else if termo.is_empty() {
         "por filtros".to_owned()
     } else {
         format!("de {termo:?}")
