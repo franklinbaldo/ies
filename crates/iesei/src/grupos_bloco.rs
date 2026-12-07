@@ -123,3 +123,30 @@ pub fn criar_na_transacao(
     )?;
     Ok(id)
 }
+
+/// Renomeia o grupo lexical da unidade dentro da transação já aberta.
+///
+/// # Errors
+/// Recusa nomes inválidos e propaga falhas do SQLite.
+pub fn alterar_na_transacao(
+    tx: &Transaction<'_>,
+    escopo: Escopo<'_>,
+    id: &str,
+    nome: &str,
+) -> rusqlite::Result<bool> {
+    if !nome_valido(nome) {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    tx.execute(
+        "UPDATE sim_grupo_bloco SET nome=?5
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+        params![
+            escopo.instalacao.url_base(),
+            escopo.cenario,
+            escopo.unidade,
+            id,
+            nome
+        ],
+    )
+    .map(|n| n == 1)
+}

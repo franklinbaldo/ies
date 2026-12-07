@@ -62,6 +62,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [Comandos de blocos](cli/blocos.md)
 - [Painel de Controle da unidade](cli/unidade-painel.md)
 
+- [`ies cadastro listar-tipos-processo`](cli/cadastro-listar-tipos-processo.md)
 - `ies processo NUP`
 - `ies processo buscar TERMO [--pagina N]` (pesquisa Web: GET + GET + POST;
   `--pagina N` acrescenta um POST de `navegar()`)
@@ -106,6 +107,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [`ies unidade listar-grupos-bloco`](cli/unidade-listar-grupos-bloco.md)
   (lista a página de grupos publicada pela tela de blocos de assinatura)
 - [`ies grupo-bloco criar`](cli/grupo-bloco-criar.md) cadastra um grupo de blocos na bancada.
+- [`ies grupo-bloco alterar`](cli/grupo-bloco-alterar.md) renomeia o mesmo grupo na bancada.
 - `ies unidade trocar SIGLA [--confirmar]` (troca a unidade da sessão para
   toda a conta, com prévia e verificação pelo Controle novo;
   [contrato](cli/unidade-trocar.md))

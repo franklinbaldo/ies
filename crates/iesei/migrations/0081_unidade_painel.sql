@@ -6,4 +6,4 @@ CREATE TABLE painel_unidade (
     PRIMARY KEY (origem, cenario, unidade)
 ) WITHOUT ROWID;
 
-PRAGMA user_version = 79;
+PRAGMA user_version = 81;

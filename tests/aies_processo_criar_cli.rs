@@ -398,6 +398,9 @@ fn executar_com_releitura(
 #[path = "aies_processo_criar_cli/envio.rs"]
 mod envio;
 
+#[path = "aies_processo_criar_cli/catalogo.rs"]
+mod catalogo;
+
 #[path = "aies_processo_criar_cli/identidade.rs"]
 mod identidade;
 

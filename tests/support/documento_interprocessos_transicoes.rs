@@ -216,6 +216,7 @@ pub(super) fn conferir_estado_apos_cli(
     instalacao: &Instalacao,
 ) {
     if let EstadoExtra::Movimento(confirmado) = modo {
+        use iesei::pdf_externo;
         let ler_dono = |id| {
             db.query_row(
                 "SELECT id_procedimento FROM documento_simulado WHERE origem=?1 AND cenario=?2 AND id_documento=?3",
@@ -226,11 +227,26 @@ pub(super) fn conferir_estado_apos_cli(
         };
         assert_eq!(ler_dono("43"), "8");
         let vinculos = iesei::documento_movimento::saidas(db, instalacao, CENARIO, "7").unwrap();
-        assert_eq!(ler_dono("42"), if confirmado { "8" } else { "7" });
+        assert_eq!(ler_dono("42"), "7");
+        let (dono, outro) = if confirmado { ("8", "7") } else { ("7", "8") };
+        let ler_pdfs = |id| pdf_externo::documentos(db, instalacao, CENARIO, id).unwrap();
+        assert!(ler_pdfs(outro).is_empty());
+        let documentos = ler_pdfs(dono);
+        let [pdf] = documentos.as_slice() else {
+            panic!("esperado um único PDF");
+        };
+        assert_eq!(pdf.id_publico(), ID_PDF);
+        assert_eq!(pdf.numero_sei, DOC_PDF);
+        assert_eq!(pdf.nome, "movimentacao.pdf");
+        assert_eq!(pdf.tamanho, BYTES_PDF.len() as u64);
+        assert_eq!(
+            pdf_externo::conteudo_do_anexo(db, instalacao, CENARIO, &pdf.id.to_string()).unwrap(),
+            Some(BYTES_PDF.to_vec())
+        );
         assert_eq!(vinculos.len(), usize::from(confirmado));
         if let [vinculo] = vinculos.as_slice() {
-            assert_eq!(vinculo.documento, "42");
-            assert_eq!(vinculo.numero, DOC_A);
+            assert_eq!(vinculo.documento, ID_PDF);
+            assert_eq!(vinculo.numero, DOC_PDF);
             assert_eq!(vinculo.nup_destino, NUP_B);
         }
     }

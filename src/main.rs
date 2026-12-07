@@ -12,6 +12,7 @@ mod bloco_estado;
 mod bloco_incluir;
 mod bloco_incluir_cli;
 mod cache_documento;
+mod cadastro_cli;
 mod caixa;
 mod caixa_detalhada;
 #[cfg(test)]
@@ -198,6 +199,8 @@ struct Cli {
 enum Domain {
     /// Consulta um texto padrão cadastrado na unidade ativa
     TextoPadrao(unidade_textos_padrao::TextoPadraoArgs),
+    /// Lista opções de cadastro oferecidas pelo SEI.
+    Cadastro(cadastro_cli::Cadastro),
     /// Consulta sugestões de assunto da pesquisa do SEI
     Assunto(catalogo_buscar_cli::ArgsDoCatalogo),
     /// Consulta sugestões de contato da pesquisa do SEI
@@ -460,6 +463,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         return saida;
     }
     match &cli.command {
+        Domain::Cadastro(args) => return cadastro_cli::executar(cli, args),
         Domain::Assunto(args) => {
             return catalogo_buscar_cli::executar(
                 cli,
@@ -532,6 +536,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         | Domain::Documento(_)
         | Domain::Unidade(_)
         | Domain::Indice(_)
+        | Domain::Cadastro(_)
         | Domain::Assunto(_)
         | Domain::Contato(_)
         | Domain::Usuario(_)
