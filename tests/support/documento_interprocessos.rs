@@ -415,8 +415,14 @@ fn executar_com_falha_de_releitura(
     let saida = comando().args(args).output().expect("binário ies");
     parar.store(true, Ordering::Release);
     tunel.join().expect("proxy TLS");
-    simulador.join().expect("anti-IES SQLite");
     let trilha = pedidos.lock().unwrap().clone();
+    simulador.join().unwrap_or_else(|_| {
+        panic!(
+            "anti-IES SQLite: exit={:?} stderr={} trilha={trilha:?}",
+            saida.status.code(),
+            String::from_utf8_lossy(&saida.stderr)
+        );
+    });
     (saida, trilha)
 }
 
