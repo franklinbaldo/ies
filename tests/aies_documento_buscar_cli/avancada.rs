@@ -421,3 +421,34 @@ fn pesquisa_avancada_goias_isola_orgaos_em_cada_pagina() {
         );
     }
 }
+
+#[test]
+fn cli_catalogo_assunto_lista_sem_submeter_a_pesquisa() {
+    let caso = PEN3_ASSUNTO;
+    let saida = executar_com_estado(
+        &Pasta::nova(),
+        &[
+            "assunto",
+            "buscar",
+            caso.termo,
+            "--unidade",
+            "TESTE",
+            "--json",
+        ],
+        EstadoDeBusca::CatalogoAssunto(caso),
+    );
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(json["requisicoes"], 3);
+    let candidatos = json["sugestoes"].as_array().unwrap();
+    let originais = itens(caso.xml);
+    assert_eq!(candidatos.len(), originais.len());
+    for (candidato, original) in candidatos.iter().zip(originais) {
+        assert_eq!(candidato["id"], original.id);
+        assert_eq!(candidato["rotulo"], original.rotulo);
+    }
+}

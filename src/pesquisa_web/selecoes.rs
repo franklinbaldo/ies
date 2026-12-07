@@ -139,6 +139,50 @@ fn pedidos(filtros: FiltrosDaPesquisa<'_>) -> Vec<(Campo, &str)> {
     pedidos
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum CatalogoDaPesquisa {
+    Assunto,
+    Contato,
+}
+
+pub(super) fn sugerir<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    cookie: &CookieDaSessao,
+    catalogo: CatalogoDaPesquisa,
+    termo: &str,
+    requisicoes: &mut ContagemDeRequisicoes,
+) -> Result<Vec<super::contato::Sugestao>, ErroBuscaDeProcesso> {
+    let campo = match catalogo {
+        CatalogoDaPesquisa::Assunto => ASSUNTO,
+        CatalogoDaPesquisa::Contato => CONTATO,
+    };
+    let url = ler_url(tela.html, campo)?;
+    let multiplos =
+        campo == CONTATO && super::contato::publica_retorno_multiplo(tela.html, campo.visivel);
+    let (nomes, valores) = parametros(campo, "", multiplos);
+    super::contato::consultar_sugestoes(
+        envio,
+        instalacao,
+        tela,
+        cookie,
+        super::contato::ConsultaPublicada {
+            operacao: ConsultaAjax {
+                acao_ajax: campo.acao,
+                campos: nomes,
+                efeito: EfeitoAvaliado::ConsultaSemEfeitoObservado {
+                    evidencia: "cadastro-busca-pen3",
+                },
+            },
+            url: &url,
+            pedido: termo,
+            parametros: &valores,
+        },
+        requisicoes,
+    )
+}
+
 pub(super) fn resolver<V: EnvioDoControle>(
     envio: &mut V,
     instalacao: &Instalacao,

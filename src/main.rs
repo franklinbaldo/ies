@@ -16,6 +16,7 @@ mod caixa;
 mod caixa_detalhada;
 #[cfg(test)]
 mod cassette;
+mod catalogo_buscar_cli;
 mod ciencia;
 mod ciencia_cli;
 mod ciencia_documento_cli;
@@ -181,6 +182,10 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Domain {
+    /// Consulta sugestões de assunto da pesquisa do SEI
+    Assunto(catalogo_buscar_cli::ArgsDoCatalogo),
+    /// Consulta sugestões de contato da pesquisa do SEI
+    Contato(catalogo_buscar_cli::ArgsDoCatalogo),
     /// Mostra um processo pelo NUP ou executa uma operação nele
     Processo(Processo),
     /// Mostra documentos pelo número SEI ou executa uma operação
@@ -421,6 +426,20 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         return saida;
     }
     match &cli.command {
+        Domain::Assunto(args) => {
+            return catalogo_buscar_cli::executar(
+                cli,
+                args,
+                pesquisa_web::fluxo::CatalogoDaPesquisa::Assunto,
+            );
+        }
+        Domain::Contato(args) => {
+            return catalogo_buscar_cli::executar(
+                cli,
+                args,
+                pesquisa_web::fluxo::CatalogoDaPesquisa::Contato,
+            );
+        }
         Domain::Bloco(bloco) => return bloco_cli::executar(cli, bloco),
         Domain::GrupoEnvio(grupo) => return grupo_envio_cli::executar(cli, grupo),
         Domain::Marcador(args) => return executar_marcador(cli, args),
@@ -471,6 +490,8 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         | Domain::Documento(_)
         | Domain::Unidade(_)
         | Domain::Indice(_)
+        | Domain::Assunto(_)
+        | Domain::Contato(_)
         | Domain::Bloco(_)
         | Domain::GrupoEnvio(_)
         | Domain::Marcador(_)

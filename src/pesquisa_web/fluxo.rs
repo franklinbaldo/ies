@@ -111,6 +111,45 @@ fn ler_controle_interno<V: EnvioDoControle>(
     Ok(ControleLido { tela, unidade })
 }
 
+use super::contato::Sugestao;
+pub(crate) use super::selecoes::CatalogoDaPesquisa;
+
+#[derive(serde::Serialize)]
+pub(crate) struct SugestoesDaPesquisa {
+    pub(crate) unidade: String,
+    pub(crate) requisicoes: u8,
+    pub(crate) sugestoes: Vec<Sugestao>,
+}
+
+/// Abre a tela de pesquisa e consulta apenas o autocomplete publicado.
+pub(crate) fn buscar_sugestoes<V: EnvioDoControle>(
+    sessao: &SessaoDaBusca<'_>,
+    unidade_pedida: Option<&str>,
+    catalogo: CatalogoDaPesquisa,
+    termo: &str,
+    envio: &mut V,
+) -> Result<SugestoesDaPesquisa, ErroBuscaDeProcesso> {
+    let mut requisicoes = ContagemDeRequisicoes::default();
+    let controle = ler_controle_com_contagem(sessao, unidade_pedida, &mut requisicoes, envio)?;
+    let instalacao = &controle.tela.instalacao;
+    let url = link_da_pesquisa(instalacao, &controle.tela.url, &controle.tela.html)?;
+    let tela = obter_tela(sessao.cookie, &url, &mut requisicoes, envio)?;
+    let sugestoes = super::selecoes::sugerir(
+        envio,
+        instalacao,
+        &servida(&tela)?,
+        sessao.cookie,
+        catalogo,
+        termo,
+        &mut requisicoes,
+    )?;
+    Ok(SugestoesDaPesquisa {
+        unidade: controle.unidade,
+        requisicoes: requisicoes.total_u8(),
+        sugestoes,
+    })
+}
+
 /// Orçamento: página 1 = GET + GET + POST; página N = mais um POST.
 #[cfg(test)]
 pub(crate) fn buscar_processo<V: EnvioDoControle>(
