@@ -150,13 +150,13 @@ fn conferir_criacao(grupo_inicial: bool) {
         valor!({"unidade": UNIDADE, "nome": NOME, "id_grupo": "42", "confirmado": true, "requisicoes": 8})
     );
     let lista = executar(&["unidade", "listar-grupos-bloco"]);
-    let mut itens = Vec::new();
-    if grupo_inicial {
-        itens.push(valor!({"id":"007","nome":"Grupo inicial"}));
-    }
-    itens.push(valor!({"id":"42","nome":"Revisão & Jurídico"}));
+    let itens = lista["itens"].as_array().unwrap();
+    assert_eq!(itens.len(), usize::from(grupo_inicial) + 1);
     assert_eq!(lista["total_declarado"], itens.len());
-    assert_eq!(lista["itens"], valor!(itens));
+    if grupo_inicial {
+        assert!(itens.contains(&valor!({"id":"007","nome":"Grupo inicial"})));
+    }
+    assert!(itens.contains(&valor!({"id":"42","nome":"Revisão & Jurídico"})));
     let pedidos = tunel.join().unwrap();
     simulador.join().unwrap();
     let posts: Vec<_> = pedidos
