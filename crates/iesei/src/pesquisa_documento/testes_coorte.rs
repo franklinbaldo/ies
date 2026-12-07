@@ -433,3 +433,81 @@ fn texto_documental_regrava_so_as_linhas_da_pagina_exata() {
     ));
     conferir(&banco, &esperadas);
 }
+
+#[test]
+fn coorte_documental_recusa_totais_distintos_sem_apagar_paginas() {
+    let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let unidade = UnidadeExibida::nova("TESTE").unwrap();
+    let mut banco = Connection::open_in_memory().unwrap();
+    crate::banco_cassettes::iniciar(&banco).unwrap();
+    let base = Criterios {
+        termo: "",
+        q: "",
+        numero_proprio: "",
+        nome_na_arvore: "",
+        tipo_documental: "ambos",
+        descricao: "007",
+        observacao: "",
+    };
+    let vizinho = Criterios {
+        descricao: "7",
+        ..base
+    };
+    let pagina = |numero: u32, total| {
+        let inicio = u64::from(numero - 1) * 10 + 1;
+        PaginaObservada {
+            pagina: numero,
+            inicio,
+            fim: inicio + 9,
+            total_declarado: total,
+            linhas: vec![],
+        }
+    };
+    for criterios in [base, vizinho] {
+        for numero in [1, 2] {
+            registrar_pagina(
+                &mut banco,
+                &origem,
+                "c",
+                &unidade,
+                criterios,
+                &pagina(numero, 20),
+            )
+            .unwrap();
+        }
+    }
+    for total in [21, 20] {
+        registrar_pagina(
+            &mut banco,
+            &origem,
+            "c",
+            &unidade,
+            base,
+            &pagina(2, total),
+        )
+        .unwrap();
+        let estado = coorte(&banco, &origem, "c", &unidade, base);
+        if total == 21 {
+            assert!(matches!(
+                estado,
+                Err(ErroPesquisaDocumento::CoorteContraditoria)
+            ));
+        } else {
+            assert_eq!(estado.unwrap(), Coorte::Positiva);
+        }
+        assert_eq!(
+            coorte(&banco, &origem, "c", &unidade, vizinho).unwrap(),
+            Coorte::Positiva
+        );
+        for numero in [1, 2] {
+            let esperado = if numero == 1 { 20 } else { total };
+            assert_eq!(
+                consultar_pagina(&banco, &origem, "c", &unidade, base, numero)
+                    .unwrap()
+                    .unwrap()
+                    .total_declarado,
+                esperado
+            );
+        }
+    }
+}
