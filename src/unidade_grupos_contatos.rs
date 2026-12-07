@@ -10,9 +10,11 @@ use std::collections::HashSet;
 
 #[cfg(test)]
 mod acervo;
+mod consulta;
 #[cfg(test)]
 mod tests;
 mod web;
+pub(crate) use consulta::{GrupoContato, obter};
 pub(crate) use web::listar;
 
 const ACAO: AcaoDoSei = AcaoDoSei::GrupoContatoListar;
@@ -20,13 +22,15 @@ const TITULO: &str = "Grupos de Contatos";
 const FORM: &str = "frmGrupoContatoLista";
 const TABELA: &str = "Tabela de Grupos de Contatos.";
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Serialize)]
 struct Grupo {
     id: String,
     nome: String,
+    #[serde(skip)]
+    consulta: String,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Serialize)]
 struct Lista {
     total_declarado: usize,
     total_observado: usize,
@@ -168,18 +172,17 @@ fn ler_grupo(instalacao: &Instalacao, linha: Elemento<'_>) -> Result<Grupo, Erro
         .filter_map(|e| e.atributo("href"))
         .filter(|href| menciona_acao(href, AcaoDoSei::GrupoContatoConsultar));
     let detalhe = detalhes.next().ok_or(ErroLista::LinhaNaoReconhecida)?;
-    if detalhes.next().is_some()
-        || conferir_endereco_relativo_por(
-            instalacao,
-            detalhe,
-            AcaoDoSei::GrupoContatoConsultar,
-            "id_grupo_contato",
-            id,
-        )
-        .is_err()
-    {
+    if detalhes.next().is_some() {
         return Err(ErroLista::LinhaNaoReconhecida);
     }
+    let consulta = conferir_endereco_relativo_por(
+        instalacao,
+        detalhe,
+        AcaoDoSei::GrupoContatoConsultar,
+        "id_grupo_contato",
+        id,
+    )
+    .map_err(|_| ErroLista::LinhaNaoReconhecida)?;
     let nome = nome.texto().trim().to_owned();
     if nome.is_empty() {
         return Err(ErroLista::LinhaNaoReconhecida);
@@ -187,5 +190,6 @@ fn ler_grupo(instalacao: &Instalacao, linha: Elemento<'_>) -> Result<Grupo, Erro
     Ok(Grupo {
         id: id.to_owned(),
         nome,
+        consulta,
     })
 }

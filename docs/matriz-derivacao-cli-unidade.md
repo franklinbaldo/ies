@@ -153,3 +153,12 @@ PEN1, dois na UFRJ e zero explícito em Goiás. O ensaio da CLI em
 treinamento segue `NOT_RUN`.
 [PR #1090](https://github.com/franklinbaldo/ies/pull/1090) ·
 [Replay do PEN1, UFRJ e Goiás](https://github.com/franklinbaldo/ies/actions/runs/47832334797)
+
+## Consultar grupo de e-mail
+
+`ies grupo-email obter GRUPO` procura pelo ID ou nome completo na lista
+da unidade e lê os endereços do grupo selecionado. O replay confirmou
+a consulta por nome no PEN1 e por ID na UFRJ. O teste da CLI confirmou
+os três GETs do fluxo. O ensaio em treinamento segue `NOT_RUN`.
+[PR #1097](https://github.com/franklinbaldo/ies/pull/1097) ·
+[Replay do PEN1 e da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47836969407)

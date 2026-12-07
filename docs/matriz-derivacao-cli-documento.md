@@ -48,12 +48,19 @@ HTML original da UFRJ. A CLI em treinamento segue `NOT_RUN`.
 
 ## Movimentação entre processos
 
-A gravação de Goiás mostra a oferta na árvore, a consulta ao
-destino, o redirecionamento e o mesmo documento na nova árvore.
-O replay confere o vínculo de saída na origem e o número SEI e
-ID do documento no destino. Falta o corpo original do POST.
-[Cassette de Goiás](../cassettes/go/documento-mover-cancelar-go--a152c0306b45.md) ·
-[Replay](https://github.com/franklinbaldo/ies/actions/runs/47823966862)
+`ies documento mover DOC --para NUP --motivo TEXTO --confirmar`
+faz um único POST e relê o documento nas árvores da origem e do
+destino. Na bancada, o teste da CLI confirmou o novo processo, o
+vínculo de saída e a recusa de mover para a própria origem. O teste
+SQLite também cobriu a reversão de uma falha na última escrita.
+
+O replay de Goiás verificou o formulário, a consulta do destino e
+a derivação do envio. O corpo original do POST está ausente, e o
+ensaio da confirmação pela CLI em treinamento segue `NOT_RUN`.
+[Contrato](../contracts/cli/documento-mover.md) ·
+[PR #1073](https://github.com/franklinbaldo/ies/pull/1073) ·
+[Replay de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47837799303) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47837813370)
 
 ## Cache local padrão (#236)
 

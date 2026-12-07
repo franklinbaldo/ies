@@ -37,6 +37,8 @@ pub(crate) enum EstadoDoProcesso {
     DocumentoEditado,
     /// Cancelar documento altera o estado permanentemente.
     CancelamentoDoDocumento,
+    /// Movimentação de um documento entre processos, conferida em ambas as árvores.
+    DocumentoMovido,
     /// As unidades com o processo aberto (enviar abre no destino e, sem
     /// "manter aberto", fecha na da sessão).
     UnidadesComOProcessoAberto,

@@ -1,0 +1,178 @@
+//! Consulta do grupo de contatos pela identidade publicada na lista.
+use super::{Grupo, Lista, unico, web};
+use crate::instalacao::Instalacao;
+use crate::tela_html::{Elemento, HtmlServido, arvore};
+use crate::transporte::{self, FalhaTransporte, sessao::ReferenciasDaSessao};
+use anyhow::{Context, ensure};
+use clap::{Args, Subcommand};
+use serde::Serialize;
+use std::collections::HashSet;
+
+#[derive(Debug, Args)]
+pub(crate) struct GrupoContato {
+    #[command(subcommand)]
+    acao: Acao,
+}
+
+#[derive(Debug, Subcommand)]
+enum Acao {
+    /// Mostra o grupo e seus contatos
+    Obter {
+        /// ID publicado ou nome completo do grupo
+        grupo: String,
+    },
+}
+
+#[derive(Serialize)]
+struct Contato {
+    id: String,
+    nome: String,
+}
+
+#[derive(Serialize)]
+pub(super) struct Detalhes {
+    pub(super) id: String,
+    pub(super) nome: String,
+    descricao: String,
+    contatos: Vec<Contato>,
+}
+
+fn limpo(texto: &str) -> String {
+    texto.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn escolher<'a>(lista: &'a Lista, pedido: &str) -> anyhow::Result<&'a Grupo> {
+    let alvo = pedido.trim();
+    ensure!(
+        !alvo.is_empty(),
+        "Informe o ID ou o nome do grupo de contatos"
+    );
+    if let Some(grupo) = lista.grupos.iter().find(|grupo| grupo.id == alvo) {
+        return Ok(grupo);
+    }
+    let nome = limpo(alvo).to_lowercase();
+    let mut achados = lista
+        .grupos
+        .iter()
+        .filter(|g| limpo(&g.nome).to_lowercase() == nome);
+    let grupo = achados.next().context("Grupo de contatos não encontrado")?;
+    ensure!(
+        achados.next().is_none(),
+        "Nome de grupo de contatos ambíguo; use o ID"
+    );
+    Ok(grupo)
+}
+
+fn campo<'d>(form: Elemento<'d>, tag: &str, nome: &str) -> anyhow::Result<Elemento<'d>> {
+    unico(
+        form.elementos(tag)
+            .filter(|e| e.atributo("name") == Some(nome)),
+    )
+    .with_context(|| format!("Campo {nome} ausente ou ambíguo"))
+}
+
+fn ler_detalhes(html: &HtmlServido, unidade: &str, grupo: &Grupo) -> anyhow::Result<Detalhes> {
+    let dom = arvore(html);
+    ensure!(
+        crate::controle_contexto::unidade_publicada_compativel(&dom, unidade)?,
+        "Unidade inesperada na consulta do grupo de contatos"
+    );
+    ensure!(
+        unico(dom.com_id("divInfraBarraLocalizacao"))
+            .is_some_and(|titulo| titulo.texto().trim() == "Consultar Grupo de Contatos"),
+        "Tela de consulta de grupo de contatos inesperada"
+    );
+    let form = crate::formulario_web::localizar_formulario(&dom, "frmGrupoContatoCadastro")?;
+    let id = campo(form, "input", "hdnIdGrupoContato")?;
+    ensure!(
+        id.atributo("type") == Some("hidden") && id.atributo("value") == Some(grupo.id.as_str()),
+        "Grupo de contatos diferente do escolhido"
+    );
+    let nome = campo(form, "input", "txtNome")?;
+    ensure!(
+        nome.atributo("type") == Some("text"),
+        "Campo de nome do grupo inesperado"
+    );
+    let nome = limpo(nome.atributo("value").context("Nome do grupo ausente")?);
+    ensure!(
+        nome == limpo(&grupo.nome),
+        "Nome do grupo diferente do publicado na lista"
+    );
+    let descricao = limpo(&campo(form, "textarea", "txaDescricao")?.texto());
+    let lista = campo(form, "select", "selContatos")?;
+    ensure!(lista.presente("multiple"), "Campo de contatos inesperado");
+    let mut ids = HashSet::new();
+    let contatos = lista
+        .elementos("option")
+        .map(|opcao| {
+            let id = opcao
+                .atributo("value")
+                .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+                .context("Identidade do contato ausente")?;
+            let nome = limpo(&opcao.texto());
+            ensure!(
+                !nome.is_empty() && ids.insert(id),
+                "Contato ausente ou repetido no grupo"
+            );
+            Ok(Contato {
+                id: id.to_owned(),
+                nome,
+            })
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    Ok(Detalhes {
+        id: grupo.id.clone(),
+        nome,
+        descricao,
+        contatos,
+    })
+}
+
+pub(super) fn obter_com(
+    instalacao: &Instalacao,
+    url_controle: &str,
+    controle: &HtmlServido,
+    esperada: Option<&str>,
+    pedido: &str,
+    mut get: impl FnMut(&str) -> Result<HtmlServido, FalhaTransporte>,
+) -> anyhow::Result<Detalhes> {
+    let (unidade, lista) = web::ler_com(instalacao, url_controle, controle, esperada, &mut get)?;
+    let grupo = escolher(&lista, pedido)?;
+    let contexto = web::Contexto::do_controle(instalacao, url_controle);
+    ensure!(
+        contexto.is_some() && contexto == web::Contexto::do_controle(instalacao, &grupo.consulta),
+        "Link de consulta publicado para outro contexto de unidade"
+    );
+    let html = get(&grupo.consulta)?;
+    ler_detalhes(&html, &unidade, grupo)
+}
+
+pub(crate) fn obter(cli: &crate::Cli, args: &GrupoContato) -> anyhow::Result<()> {
+    let Acao::Obter { grupo } = &args.acao;
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let controle = transporte::envio_post::ler_tela_do_controle(&sessao)?;
+    let detalhes = obter_com(
+        &controle.instalacao,
+        &controle.url,
+        &controle.html,
+        cli.unidade.as_deref(),
+        grupo,
+        |url| {
+            transporte::decodificar_resposta(transporte::get_https(url, sessao.cookie().valor()?)?)
+        },
+    )?;
+    if cli.json {
+        println!("{}", serde_json::to_string(&detalhes)?);
+    } else {
+        println!("{} {}", detalhes.id, detalhes.nome);
+        if !detalhes.descricao.is_empty() {
+            println!("{}", detalhes.descricao);
+        }
+        for contato in detalhes.contatos {
+            println!("{} {}", contato.id, contato.nome);
+        }
+    }
+    Ok(())
+}

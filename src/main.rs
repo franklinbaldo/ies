@@ -49,6 +49,8 @@ mod documento_criar_cli;
 mod documento_externo_incluir;
 mod documento_externo_incluir_cli;
 mod documento_html_privado_cli;
+mod documento_mover;
+mod documento_mover_cli;
 mod documento_obter_cli;
 mod documento_publicacoes;
 mod documento_referencias;
@@ -190,6 +192,8 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Domain {
+    /// Consulta um texto padrão cadastrado na unidade ativa
+    TextoPadrao(TextoPadraoArgs),
     /// Consulta sugestões de assunto da pesquisa do SEI
     Assunto(catalogo_buscar_cli::ArgsDoCatalogo),
     /// Consulta sugestões de contato da pesquisa do SEI
@@ -210,6 +214,8 @@ enum Domain {
     GrupoEnvio(grupo_envio_cli::GrupoEnvio),
     /// Consulta um grupo de e-mail da unidade ativa
     GrupoEmail(cli_unidade_aux::GrupoEmail),
+    /// Consulta um grupo de contatos da unidade ativa
+    GrupoContato(unidade_grupos_contatos::GrupoContato),
     /// Consulta o catálogo de marcadores da unidade
     Marcador(MarcadorArgs),
     /// Diagnóstico da conexão (ainda não implementado)
@@ -236,6 +242,21 @@ enum Domain {
     Wizard(wizard_cli::WizardArgs),
     /// Mostra o contrato de saída (ainda não implementado)
     Esquema,
+}
+
+#[derive(Debug, Args)]
+struct TextoPadraoArgs {
+    #[command(subcommand)]
+    acao: TextoPadraoAcao,
+}
+
+#[derive(Debug, Subcommand)]
+enum TextoPadraoAcao {
+    /// Mostra o conteúdo publicado para o ID textual da tabela de textos padrão
+    Obter {
+        #[arg(value_parser = unidade_textos_padrao::id_do_texto)]
+        id: String,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -344,6 +365,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| documento_assinar_cli::tentar_assinar(cli))
         .or_else(|| documento_assinaturas_externas::tentar_listar(cli))
         .or_else(|| documento_cancelar_cli::tentar_cancelar(cli))
+        .or_else(|| documento_mover_cli::tentar_mover(cli))
         .or_else(|| documento_criar_cli::tentar_criar(cli))
         .or_else(|| documento_externo_incluir_cli::tentar_incluir(cli))
         .or_else(|| processo_enviar_cli::tentar_enviar(cli))
@@ -456,8 +478,14 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         }
         Domain::Usuario(args) => return pesquisas_salvas::executar(cli, args),
         Domain::Bloco(bloco) => return bloco_cli::executar(cli, bloco),
+        Domain::GrupoContato(grupo) => return unidade_grupos_contatos::obter(cli, grupo),
         Domain::GrupoEmail(grupo) => return cli_unidade_aux::obter_grupo_email(cli, grupo),
         Domain::GrupoEnvio(grupo) => return grupo_envio_cli::executar(cli, grupo),
+        Domain::TextoPadrao(TextoPadraoArgs {
+            acao: TextoPadraoAcao::Obter { id },
+        }) => {
+            return unidade_textos_padrao::obter(cli.unidade.as_deref(), cli.json, id);
+        }
         Domain::Marcador(args) => return executar_marcador(cli, args),
         Domain::Credenciais(args) => return credenciais_cli::executar(args, cli.json),
         Domain::Wizard(args) => return wizard_cli::executar(args, cli.json),
@@ -510,8 +538,10 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         | Domain::Contato(_)
         | Domain::Usuario(_)
         | Domain::Bloco(_)
+        | Domain::GrupoContato(_)
         | Domain::GrupoEmail(_)
         | Domain::GrupoEnvio(_)
+        | Domain::TextoPadrao(_)
         | Domain::Marcador(_)
         | Domain::Status(_)
         | Domain::Setup(_)

@@ -133,6 +133,17 @@ pub(crate) enum DocumentoAcao {
         #[arg(long, value_name = "DD/MM/AAAA", value_parser = crate::pesquisa_web::filtros::data_da_cli)]
         ate: Option<crate::unidade_retornos::DataCivil>,
     },
+    /// Move documento para outro processo; prévia e confirmação com releitura bilateral
+    Mover {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+        #[arg(long, value_parser = crate::processo::NumeroProcesso::novo)]
+        para: crate::processo::NumeroProcesso,
+        #[arg(long)]
+        motivo: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Cancela um documento com motivo, prévia e confirmação irreversível
     Cancelar {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]

@@ -30,6 +30,7 @@ impl ErroLeitura {
     }
 }
 
+#[derive(PartialEq, Eq)]
 pub(super) struct Contexto<'a> {
     sistema: &'a str,
     unidade: &'a str,
