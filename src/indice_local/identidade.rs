@@ -67,6 +67,24 @@ impl IndiceLocal {
         });
     }
 
+    /// Depois de uma tentativa de exclusão: invalida a identidade exata e
+    /// os links de abertura, sem apagar outro NUP reobservado no intervalo.
+    pub(crate) fn esquecer_processo_excluido(&self, instalacao: &Instalacao, nup: &str, id: &str) {
+        let origem = instalacao.url_base();
+        self.executar((), |banco, _| {
+            banco.execute(
+                "DELETE FROM processo WHERE origem = ?1 AND nup = ?2 AND id_procedimento = ?3",
+                [&origem, nup, id],
+            )?;
+            banco.execute(
+                "DELETE FROM link_assinado WHERE origem = ?1 AND objeto = ?2 AND acao IN \
+                 ('arvore_visualizar', 'procedimento_trabalhar', 'procedimento_visualizar')",
+                [&origem, id],
+            )?;
+            Ok(())
+        });
+    }
+
     /// O servidor divergiu: esquece o NUP.
     pub(crate) fn esquecer_processo(&self, instalacao: &Instalacao, nup: &str) {
         let origem = instalacao.url_base();
