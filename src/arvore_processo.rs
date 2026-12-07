@@ -104,6 +104,7 @@ pub(crate) use ciencia::{
     ErroCienciaNaArvore, ciencia_da_barra, ciencia_do_documento_na_barra, lista_do_documento,
     lista_do_processo, url_da_ciencia, url_da_ciencia_do_documento,
 };
+mod email;
 pub(crate) use concluir::tela_do_no_da_raiz;
 pub(crate) use concluir::{
     ConcluirNaBarra, EnderecoDeEscrita, ErroConcluirNaBarra, ErroFuncaoDeConcluir,
@@ -113,6 +114,7 @@ pub(crate) use conteudo::{
     ConteudoNaArvore, EnderecoDoConteudo, ErroConteudoNaArvore, documento_inacessivel,
     ler_conteudo_na_arvore,
 };
+pub(crate) use email::tela_do_no_do_documento;
 pub(crate) use endereco::conferir_endereco_relativo;
 pub(crate) use enviar::{ErroEnviarNaBarra, ler_enviar_da_barra};
 pub(crate) use erro::ErroArvore;

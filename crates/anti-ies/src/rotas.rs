@@ -319,7 +319,10 @@ pub(crate) fn responder(
             let resposta = crate::bloco_detalhe::complementar_tela_processual(
                 resposta, metodo, alvo, banco, instalacao, cenario,
             );
-            crate::processo_barra::complementar_tela(
+            let resposta = crate::processo_barra::complementar_tela(
+                resposta, metodo, alvo, banco, instalacao, cenario,
+            );
+            crate::documento_email::complementar_no(
                 resposta, metodo, alvo, banco, instalacao, cenario,
             )
         }
@@ -369,6 +372,9 @@ pub(crate) fn responder(
         }
         Some("documento_ciencia" | "protocolo_ciencia_listar") if eh_controlador_sei(alvo) => {
             documento_ciencia::responder(metodo, alvo, banco, instalacao, cenario)
+        }
+        Some("documento_enviar_email") if eh_controlador_sei(alvo) => {
+            crate::documento_email::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("documento_mover") if eh_controlador_sei(alvo) => {
             crate::documento_mover::responder(metodo, alvo, corpo, banco, instalacao, cenario)

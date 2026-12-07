@@ -40,6 +40,7 @@ pub(crate) enum EstadoDoProcesso {
     DocumentoCriadoNoProcesso,
     /// O conteúdo de um documento foi editado e publicado em nova versão.
     DocumentoEditado,
+    DocumentoEnviadoPorEmail,
     /// Cancelar documento altera o estado permanentemente.
     CancelamentoDoDocumento,
     CancelamentoDoAgendamentoDePublicacao,
