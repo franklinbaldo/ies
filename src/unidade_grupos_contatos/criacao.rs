@@ -326,16 +326,60 @@ pub(super) fn executar(cli: &crate::Cli, cadastro: &Cadastro) -> anyhow::Result<
     let resultado = criar(&sessao, cli.unidade.as_deref(), cadastro, &mut EnvioHttps)?;
     if cli.json {
         println!("{}", serde_json::to_string(&resultado)?);
-    } else if let Some(id) = resultado.id_grupo {
-        println!(
-            "Grupo de contatos {id} criado na unidade {}.",
-            resultado.unidade
-        );
     } else {
-        println!(
-            "Prévia de cadastro do grupo {} na unidade {}.",
-            resultado.nome, resultado.unidade
-        );
+        println!("{}", recibo_humano(&resultado));
     }
     Ok(())
+}
+
+fn recibo_humano(resultado: &Resultado<'_>) -> String {
+    if let Some(id) = &resultado.id_grupo {
+        format!(
+            "Grupo de contatos {id} criado na unidade {:?}: {:?}.\nContato confirmado por releitura: {:?} (ID {}).",
+            resultado.unidade, resultado.nome, resultado.contato.nome, resultado.contato.id
+        )
+    } else {
+        format!(
+            "Prévia de cadastro do grupo {:?} na unidade {:?}.\nDescrição: {:?}\nContato selecionado: {:?} (ID {}).\nNenhum grupo criado; confirmação disponível somente na bancada.",
+            resultado.nome,
+            resultado.unidade,
+            resultado.descricao,
+            resultado.contato.nome,
+            resultado.contato.id
+        )
+    }
+}
+
+#[cfg(test)]
+mod recibo_tests {
+    use super::*;
+
+    #[test]
+    fn previa_identifica_contato_resolvido_sem_anunciar_criacao() {
+        let mut resultado = Resultado {
+            unidade: "UNIDADE".into(),
+            id_grupo: None,
+            nome: "Grupo",
+            descricao: "Descrição\nsegunda linha",
+            contato: Contato {
+                id: "020".into(),
+                nome: "Entidade distinta".into(),
+            },
+            confirmado: false,
+            requisicoes: 4,
+        };
+        let previa = recibo_humano(&resultado);
+        assert_eq!(
+            previa,
+            "Prévia de cadastro do grupo \"Grupo\" na unidade \"UNIDADE\".\nDescrição: \"Descrição\\nsegunda linha\"\nContato selecionado: \"Entidade distinta\" (ID 020).\nNenhum grupo criado; confirmação disponível somente na bancada."
+        );
+
+        resultado.id_grupo = Some("007".into());
+        resultado.confirmado = true;
+        resultado.requisicoes = 8;
+        assert_eq!(
+            recibo_humano(&resultado),
+            "Grupo de contatos 007 criado na unidade \"UNIDADE\": \"Grupo\".\nContato confirmado por releitura: \"Entidade distinta\" (ID 020)."
+        );
+    }
 }
