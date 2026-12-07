@@ -48,14 +48,18 @@ pub fn retirar_documento_na_transacao(
     if (linhas, gerados) != (1, 1) {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    let detalhe = ler(tx, instalacao, cenario, tipo, numero)?
-        .ok_or(rusqlite::Error::InvalidQuery)?;
+    let detalhe =
+        ler(tx, instalacao, cenario, tipo, numero)?.ok_or(rusqlite::Error::InvalidQuery)?;
     if detalhe.total != detalhe.itens.len() {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    let alvos: Vec<_> = detalhe.itens.iter().enumerate()
+    let alvos: Vec<_> = detalhe
+        .itens
+        .iter()
+        .enumerate()
         .filter(|(_, item)| item.documento.as_deref() == Some(documento))
-        .map(|(pos, _)| pos).collect();
+        .map(|(pos, _)| pos)
+        .collect();
     let [posicao] = alvos.as_slice() else {
         return Err(rusqlite::Error::InvalidQuery);
     };
@@ -67,7 +71,9 @@ pub fn retirar_documento_na_transacao(
             "SELECT posicao FROM sim_bloco_item
              WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4 ORDER BY posicao",
         )?;
-        let rows = stmt.query_map(params![origem, cenario, tipo.nome(), numero], |r| r.get::<_, i64>(0))?;
+        let rows = stmt.query_map(params![origem, cenario, tipo.nome(), numero], |r| {
+            r.get::<_, i64>(0)
+        })?;
         rows.collect::<rusqlite::Result<Vec<_>>>()?
     };
     if !posicoes.iter().copied().eq(0..total) {
@@ -197,6 +203,30 @@ mod tests {
         assert!(detalhe().itens.is_empty());
         assert!(incluir_documento(&db, &origem, "a", "1", &item).unwrap());
         assert_eq!(detalhe().itens, vec![item]);
+    }
+
+    #[test]
+    fn retirada_recusa_numero_ambiguo_entre_tipos() {
+        let (mut db, origem) = banco();
+        blocos::guardar(
+            &mut db,
+            &origem,
+            "a",
+            &Pagina {
+                tipo: Tipo::Interno,
+                total: 1,
+                faixa: Some((1, 1)),
+                linhas: vec![Linha {
+                    numero: "1".into(),
+                    estado: "Gerado".into(),
+                    descricao: String::new(),
+                }],
+            },
+        )
+        .unwrap();
+        let antes = ler(&db, &origem, "a", Tipo::Assinatura, "1").unwrap();
+        assert!(retirar_documento(&db, &origem, "a", "1", "007").is_err());
+        assert_eq!(ler(&db, &origem, "a", Tipo::Assinatura, "1").unwrap(), antes);
     }
 
     #[test]
