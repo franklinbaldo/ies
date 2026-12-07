@@ -63,6 +63,11 @@ enum Leitura<'a> {
     PdfSelecao(&'static [&'static str]),
 }
 
+enum EntradaDeJuntada {
+    Documento { previa: bool },
+    Processo { previa: bool },
+}
+
 fn executar(
     cadastro_incerto: Option<usize>,
     somente_previa: bool,
@@ -82,7 +87,9 @@ fn executar_com_falha_previa(
     executar_bancada(
         cadastro_incerto,
         falha_previa,
-        somente_previa,
+        EntradaDeJuntada::Documento {
+            previa: somente_previa,
+        },
         leitura,
         adicionais,
         None,
@@ -97,7 +104,7 @@ fn executar_com_falha_previa(
 fn executar_bancada(
     cadastro_incerto: Option<usize>,
     falha_previa: Option<FalhaPrevia>,
-    somente_previa: bool,
+    entrada: EntradaDeJuntada,
     leitura: Leitura<'_>,
     adicionais: &[&[u8]],
     pdf_de_teor: Option<(&[u8], ScratchPdf)>,
@@ -304,7 +311,7 @@ fn executar_bancada(
             canal.flush().unwrap();
         }
     });
-    let base = [
+    let base_documento = [
         "--json",
         "documento",
         "incluir-externo",
@@ -312,13 +319,23 @@ fn executar_bancada(
         NUP,
         "--arquivo",
     ];
-    let pdf_str = pdf.to_str().unwrap();
-    let modo = if somente_previa {
-        "--consultar-sei"
-    } else {
-        "--confirmar"
+    let base_processo = [
+        "--json",
+        "processo",
+        "juntar",
+        NUP,
+        "--acesso",
+        "publico",
+        "--arquivo",
+    ];
+    let (base, modo): (&[&str], &[&str]) = match entrada {
+        EntradaDeJuntada::Documento { previa: true } => (&base_documento, &["--consultar-sei"]),
+        EntradaDeJuntada::Documento { previa: false } => (&base_documento, &["--confirmar"]),
+        EntradaDeJuntada::Processo { previa: true } => (&base_processo, &[]),
+        EntradaDeJuntada::Processo { previa: false } => (&base_processo, &["--confirmar"]),
     };
-    let mut incluir = [base.as_slice(), &[pdf_str, "--tipo", "Anexo", modo]].concat();
+    let pdf_str = pdf.to_str().unwrap();
+    let mut incluir = [base, &[pdf_str, "--tipo", "Anexo"], modo].concat();
     if !matches!(leitura, Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_)) {
         for caminho in &outros {
             incluir.extend(["--arquivo", caminho.to_str().unwrap()]);
@@ -394,11 +411,7 @@ fn executar_bancada(
             outros
                 .iter()
                 .map(|caminho| {
-                    [
-                        base.as_slice(),
-                        &[caminho.to_str().unwrap(), "--tipo", "Anexo", modo],
-                    ]
-                    .concat()
+                    [base, &[caminho.to_str().unwrap(), "--tipo", "Anexo"], modo].concat()
                 })
                 .collect()
         } else {
