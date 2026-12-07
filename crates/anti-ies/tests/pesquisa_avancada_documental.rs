@@ -50,7 +50,7 @@ fn reproduz_zero_e_ecoa_so_a_coorte_documental_gravada_em_goias() {
         ],
     )
     .unwrap();
-    let responder = |metodo, corpo| {
+    let responder = |metodo: &str, corpo: &str| {
         responder_pesquisa(metodo, ALVO, corpo, &banco, &controle.instalacao, CENARIO)
     };
     assert!(!responder("GET", "").corpo.contains("chkSinRestringirOrgao"));

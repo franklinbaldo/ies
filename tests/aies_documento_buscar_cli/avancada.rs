@@ -245,16 +245,12 @@ pub(super) fn filtro_efetivo(corpo: &[u8]) -> BTreeMap<String, Vec<String>> {
         if matches!(chave.as_ref(), "txtUnidade" | "txtAssunto") || valor.is_empty() {
             continue;
         }
-        // Com rdo=P e sem contato, essas caixas do formulário ficam inativas.
+        // Sem contato, as caixas de papel ficam inativas.
         if matches!(
             (chave.as_ref(), valor.as_ref()),
             ("selData", "I")
                 | (
-                    "chkSinDocumentosGerados"
-                        | "chkSinDocumentosRecebidos"
-                        | "chkSinInteressado"
-                        | "chkSinRemetente"
-                        | "chkSinDestinatario",
+                    "chkSinInteressado" | "chkSinRemetente" | "chkSinDestinatario",
                     "S"
                 )
         ) {
