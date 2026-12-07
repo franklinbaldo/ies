@@ -164,6 +164,8 @@ pub const ESQUEMA: &str = concat!(
     "\n",
     include_str!("../migrations/0080_sequencia_grupos_bloco.sql"),
     "\n",
+    include_str!("../migrations/0081_unidade_painel.sql"),
+    "\n",
     include_str!("../migrations/0083_estatisticas_unidade.sql")
 );
 

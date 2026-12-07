@@ -16,6 +16,7 @@ mod contato_documental;
 mod orgaos;
 mod paginas;
 mod processos;
+mod protocolo_processual;
 
 /// Consulta o numero solicitado pela CLI. Nao cria documento nem
 /// escolhe um ID arbitrario se a pesquisa encontra mais de um.
@@ -432,6 +433,9 @@ pub fn responder_pesquisa(
                         return Resposta::nova(Estado::DadosInsuficientes);
                     }
                     Some(_) => {}
+                }
+                if let Some(resposta) = protocolo_processual::responder(corpo, banco, escopo) {
+                    return resposta;
                 }
                 return periodo_processual(corpo, banco, instalacao, cenario, &controle.unidade);
             }
