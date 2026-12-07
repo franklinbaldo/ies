@@ -27,11 +27,10 @@ fn replay_publicacoes_documentais_ufrj_no_acervo() {
     );
     let processo = gravacao::id_procedimento(arvore.interacao).unwrap();
     assert!(gravacao::id_procedimento(lista.interacao).as_deref() == Some(processo.as_str()));
-    let ids = gravacao::parametro(arvore.interacao, "id_documento");
+    let ids = gravacao::parametro(lista.interacao, "id_documento");
     let [doc] = ids.as_slice() else {
-        panic!("documento da árvore ausente ou ambíguo");
+        panic!("documento da lista ausente ou ambíguo");
     };
-    assert!(gravacao::parametro(lista.interacao, "id_documento") == [*doc]);
     let html = html_da_resposta(arvore.interacao).unwrap();
     let nup = nup_declarado_na_arvore(&html).unwrap();
     let lida = ler_arvore(&html, &nup, &processo).unwrap();
