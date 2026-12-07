@@ -48,7 +48,7 @@ pub(super) fn id_lexical(valor: &str) -> Result<String, &'static str> {
     Ok(valor.to_owned())
 }
 
-fn oculto<'d>(form: Elemento<'d>, nome: &str) -> Option<&'d str> {
+pub(super) fn oculto<'d>(form: Elemento<'d>, nome: &str) -> Option<&'d str> {
     unico(form.com_id(nome))
         .filter(|n| {
             n.nome() == "input"
@@ -252,16 +252,16 @@ pub(super) fn conferir_exclusao(antes: &[Grupo], depois: &[Grupo], id: &str) -> 
     Ok(())
 }
 
-struct Pagina {
-    instalacao: Instalacao,
-    url: String,
-    unidade: String,
-    html: HtmlServido,
-    codificacao: Option<CodificacaoDaTela>,
-    grupos: Vec<Grupo>,
+pub(super) struct Pagina {
+    pub(super) instalacao: Instalacao,
+    pub(super) url: String,
+    pub(super) unidade: String,
+    pub(super) html: HtmlServido,
+    pub(super) codificacao: Option<CodificacaoDaTela>,
+    pub(super) grupos: Vec<Grupo>,
 }
 
-fn abrir(
+pub(super) fn abrir(
     sessao: &ReferenciasDaSessao,
     unidade: Option<&str>,
     depois_do_ultimo: bool,

@@ -85,6 +85,8 @@ pub(crate) enum EstadoDoProcesso {
     GrupoBlocoExcluidoNaUnidade,
     /// Exclusão singular do grupo de contatos, conferida no catálogo da unidade.
     GrupoContatoExcluidoNaUnidade,
+    /// Cadastro de grupo de contatos, com o ID e os membros relidos.
+    GrupoContatoCriadoNaUnidade,
     /// Alteração de grupo de envio, ainda sem confirmação nesta fatia WIP.
     GrupoEnvioAlteradoNaUnidade,
     /// Exclusão sintética confirmada por ausência em catálogo integral.
