@@ -1,0 +1,218 @@
+use crate::acao_do_sei::AcaoDoSei;
+use crate::arvore_processo::{barra_do_no, endereco::conferir_endereco_relativo_por};
+use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::instalacao::Instalacao;
+use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
+use crate::processo_concluir_cli::com_sessao;
+use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore};
+use crate::tela_html::{HtmlServido, arvore};
+use crate::visao_do_controle::EnvioHttps;
+use crate::{Cli, Documento, DocumentoAcao, Domain};
+use anyhow::{Context, ensure};
+use serde::Serialize;
+
+#[derive(Serialize)]
+struct Publicacao {
+    tipo: String,
+    veiculo: String,
+    data: String,
+    motivo: String,
+    imprensa_nacional: String,
+    resumo: String,
+}
+
+fn conferir_url(
+    instalacao: &Instalacao,
+    url: &str,
+    documento: &str,
+    processo: &str,
+) -> anyhow::Result<String> {
+    let acao = AcaoDoSei::PublicacaoListar;
+    conferir_endereco_relativo_por(instalacao, url, acao, "id_procedimento", processo)?;
+    Ok(conferir_endereco_relativo_por(
+        instalacao,
+        url,
+        acao,
+        "id_documento",
+        documento,
+    )?)
+}
+
+fn link(
+    instalacao: &Instalacao,
+    html: &str,
+    documento: &str,
+    processo: &str,
+) -> anyhow::Result<String> {
+    let barra = barra_do_no(html, documento)?.context("BarraDoDocumentoAusente")?;
+    let dom = arvore(&barra);
+    let mut links = dom
+        .elementos("a")
+        .filter_map(|no| no.atributo("href"))
+        .filter(|href| {
+            href.strip_prefix("controlador.php?")
+                .and_then(|q| ConsultaDoControlador::ler(q).ok())
+                .is_some_and(|q| q.acao() == Ok(AcaoDoSei::PublicacaoListar.como_na_url()))
+        });
+    let href = links.next().context("ListaDePublicacoesNaoOferecida")?;
+    ensure!(links.next().is_none(), "ListaDePublicacoesAmbigua");
+    conferir_url(instalacao, href, documento, processo)
+}
+
+fn ler(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    (documento, processo): (&str, &str),
+    numero: &str,
+) -> anyhow::Result<Vec<Publicacao>> {
+    let dom = arvore(html);
+    let mut forms = dom.com_id("frmPublicacaoLista");
+    let form = forms.next().context("FormularioDePublicacoesAusente")?;
+    ensure!(
+        form.nome() == "form" && forms.next().is_none(),
+        "FormularioDePublicacoesInvalido"
+    );
+    let action = form
+        .atributo("action")
+        .context("AcaoDePublicacoesAusente")?;
+    conferir_url(instalacao, action, documento, processo)?;
+    let mut totais = form.com_id("hdnInfraNroItens");
+    let total: usize = totais
+        .next()
+        .and_then(|n| n.atributo("value"))
+        .context("TotalDePublicacoesAusente")?
+        .parse()?;
+    ensure!(totais.next().is_none(), "TotalDePublicacoesAmbiguo");
+    let mut tabelas = form
+        .elementos("table")
+        .filter(|t| t.atributo("summary") == Some("Tabela de Publicações."));
+    let tabela = tabelas.next().context("TabelaDePublicacoesAusente")?;
+    ensure!(tabelas.next().is_none(), "TabelaDePublicacoesAmbigua");
+    let caption = tabela
+        .elementos("caption")
+        .next()
+        .context("LegendaDePublicacoesAusente")?;
+    let registros = if total == 1 { "registro" } else { "registros" };
+    ensure!(
+        caption.texto().trim() == format!("Lista de Publicações ({total} {registros}):"),
+        "TotalDePublicacoesDivergente"
+    );
+    let mut linhas = tabela.elementos("tr");
+    let cabecalho = linhas.next().context("CabecalhoDePublicacoesAusente")?;
+    let colunas: Vec<_> = cabecalho
+        .elementos("th")
+        .map(|no| no.texto().trim().to_owned())
+        .collect();
+    ensure!(
+        colunas
+            == [
+                "",
+                "Documento",
+                "Tipo",
+                "Veículo",
+                "Data",
+                "Motivo",
+                "Imprensa Nacional",
+                "Resumo",
+                "Ações"
+            ],
+        "ColunasDePublicacoesInvalidas"
+    );
+    let mut publicacoes = Vec::new();
+    for linha in linhas {
+        let celulas: Vec<_> = linha
+            .elementos("td")
+            .map(|no| no.texto().trim().to_owned())
+            .collect();
+        let [
+            _,
+            doc,
+            tipo,
+            veiculo,
+            data,
+            motivo,
+            imprensa_nacional,
+            resumo,
+            _,
+        ] = celulas.as_slice()
+        else {
+            anyhow::bail!("LinhaDePublicacaoInvalida");
+        };
+        ensure!(doc == numero, "DocumentoDaPublicacaoDivergente");
+        publicacoes.push(Publicacao {
+            tipo: tipo.clone(),
+            veiculo: veiculo.clone(),
+            data: data.clone(),
+            motivo: motivo.clone(),
+            imprensa_nacional: imprensa_nacional.clone(),
+            resumo: resumo.clone(),
+        });
+    }
+    ensure!(publicacoes.len() == total, "TotalDePublicacoesDivergente");
+    Ok(publicacoes)
+}
+
+pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
+    let Domain::Documento(Documento {
+        acao: Some(DocumentoAcao::ListarPublicacoes { numero }),
+        processo,
+        ..
+    }) = &cli.command
+    else {
+        return None;
+    };
+    Some(com_sessao(cli, |sessao, indice| {
+        let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
+        let pedido = PedidoDoDocumento {
+            numero,
+            processo: processo.as_ref(),
+            unidade: cli.unidade.as_deref(),
+            anexo: PedidoDoAnexo::default(),
+        };
+        let mut envio = EnvioHttps;
+        let mut rede = Contador::novo(&mut envio);
+        let aberto = abrir_documento_na_arvore(sessao, &pedido, indice, &mut rede)?;
+        let url = link(
+            &instalacao,
+            &aberto.html,
+            &aberto.id_documento,
+            &aberto.processo.id,
+        )?;
+        let (html, _) =
+            obter_tela(&mut rede, &aberto.cookie, &url).map_err(|falha| match falha {
+                FalhaDaTela::Transporte(erro) => anyhow::Error::new(erro),
+                FalhaDaTela::SessaoEncerrada(erro) => anyhow::Error::new(erro),
+                FalhaDaTela::Redirecionada => anyhow::anyhow!("ListaDePublicacoesRedirecionada"),
+            })?;
+        let publicacoes = ler(
+            &instalacao,
+            &html,
+            (&aberto.id_documento, &aberto.processo.id),
+            &aberto.numero,
+        )?;
+        if cli.json {
+            let mut valor = serde_json::json!({
+                "numero": aberto.numero, "processo": aberto.processo.nup,
+                "publicacoes": publicacoes, "total": publicacoes.len(), "requisicoes": rede.feitas(),
+            });
+            crate::indice_local::anexar_avisos(&mut valor, indice);
+            println!("{valor}");
+        } else {
+            println!(
+                "{} publicações do documento {}:",
+                publicacoes.len(),
+                aberto.numero
+            );
+            for p in &publicacoes {
+                println!(
+                    "{}  {}  {}  {}  {}",
+                    p.data, p.tipo, p.veiculo, p.motivo, p.resumo
+                );
+            }
+        }
+        Ok(())
+    }))
+}
+
+#[cfg(test)]
+mod acervo;
