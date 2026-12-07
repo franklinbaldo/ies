@@ -527,7 +527,12 @@ mod criar_grupo;
 fn criacao_de_grupo_com_releitura_indisponivel_nao_repete_post() {
     let (saida, eventos, estado, previa) = executar_comando(
         Comando {
-            args: &["grupo-acompanhamento", "criar", "--nome", "Triagem & balcão"],
+            args: &[
+                "grupo-acompanhamento",
+                "criar",
+                "--nome",
+                "Triagem & balcão",
+            ],
             post: "POST grupo_acompanhamento_cadastrar",
         },
         EstadoInicial::GrupoG,
@@ -537,9 +542,7 @@ fn criacao_de_grupo_com_releitura_indisponivel_nao_repete_post() {
     );
     assert!(!saida.status.success(), "{eventos:?}");
     assert!(saida.stdout.is_empty());
-    assert!(
-        String::from_utf8_lossy(&saida.stderr).contains("Confira o catálogo antes de repetir")
-    );
+    assert!(String::from_utf8_lossy(&saida.stderr).contains("Confira o catálogo antes de repetir"));
     let previa = previa.unwrap();
     assert!(!previa.status.success());
     assert!(

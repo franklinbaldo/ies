@@ -61,8 +61,20 @@ fn cli_cria_grupo_de_acompanhamento_com_um_post_e_releitura() {
 #[test]
 fn cli_recusa_grupo_de_acompanhamento_duplicado_antes_do_post() {
     for args in [
-        &["grupo-acompanhamento", "criar", "--nome", "G", "--confirmar"][..],
-        &["grupo-acompanhamento", "criar", "--nome", " g ", "--confirmar"][..],
+        &[
+            "grupo-acompanhamento",
+            "criar",
+            "--nome",
+            "G",
+            "--confirmar",
+        ][..],
+        &[
+            "grupo-acompanhamento",
+            "criar",
+            "--nome",
+            " g ",
+            "--confirmar",
+        ][..],
     ] {
         let (saida, eventos, estado_processo, _) = executar_comando(
             Comando { args, post: POST },
