@@ -49,8 +49,8 @@ INSERT INTO pesquisa_avancada_documental_zero
     (origem, cenario, unidade, orgaos, restringe, q, data_inicio, data_fim, descricao, observacao)
     SELECT origem, cenario, unidade, orgaos, restringe, q, data_inicio, data_fim, descricao, observacao FROM pesquisa_avancada_documental_zero_legado;
 INSERT INTO pesquisa_avancada_documental_pagina
-    (chave, origem, cenario, unidade, orgaos, restringe, q, data_inicio, data_fim, pagina, inicio, fim, total)
-    SELECT chave, origem, cenario, unidade, orgaos, restringe, q, data_inicio, data_fim, pagina, inicio, fim, total
+    (chave, origem, cenario, unidade, orgaos, restringe, q, data_inicio, data_fim, descricao, observacao, pagina, inicio, fim, total)
+    SELECT chave, origem, cenario, unidade, orgaos, restringe, q, data_inicio, data_fim, descricao, observacao, pagina, inicio, fim, total
     FROM pesquisa_avancada_documental_pagina_legado;
 INSERT INTO pesquisa_avancada_documental_linha
     SELECT chave, posicao, id_documento, rotulo, unidade_linha, data_documento, id_anexo FROM pesquisa_avancada_documental_linha_legado;
