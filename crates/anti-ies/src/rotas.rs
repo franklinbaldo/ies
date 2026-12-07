@@ -76,6 +76,11 @@ pub(crate) fn responder(
             metodo, alvo, corpo, banco, instalacao, cenario, acao,
         );
     }
+    if let Some(resposta) =
+        crate::assinaturas_externas::rotear(metodo, alvo, corpo, banco, instalacao, cenario)
+    {
+        return resposta;
+    }
     match parametro_unico(alvo, "acao") {
         Some("usuario_validar_acesso") if eh_controlador_sei(alvo) => {
             validacao_acesso::responder(metodo, alvo, corpo, banco, instalacao, cenario)

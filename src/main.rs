@@ -231,6 +231,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| processo_sobrestar_cli::tentar_operar(cli))
         .or_else(|| documento_assinar_cli::tentar_assinar(cli))
         .or_else(|| documento_assinaturas_externas::tentar_listar(cli))
+        .or_else(|| documento_assinaturas_externas::liberacao::tentar_liberar(cli))
         .or_else(|| documento_cancelar_cli::tentar_cancelar(cli))
         .or_else(|| documento_email::tentar_enviar(cli))
         .or_else(|| processo_email::tentar_enviar(cli))
