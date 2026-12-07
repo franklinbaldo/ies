@@ -43,6 +43,7 @@ mod documento_assinaturas_externas;
 mod documento_buscar_cli;
 mod documento_cancelar;
 mod documento_cancelar_cli;
+mod documento_comentarios;
 mod documento_criar;
 mod documento_criar_cli;
 mod documento_externo_incluir;
@@ -316,6 +317,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| processo_andamento_registrar_cli::tentar_registrar(cli))
         .or_else(|| processo_buscar_cli::tentar_buscar(cli))
         .or_else(|| documento_buscar_cli::tentar_buscar(cli))
+        .or_else(|| documento_comentarios::tentar_listar(cli))
         .or_else(|| documento_html_privado_cli::tentar_ler(cli))
         .or_else(|| documento_salvar_cli::tentar_salvar_documento(cli))
         .or_else(|| documento_publicacoes::tentar_listar(cli))
