@@ -124,9 +124,7 @@ impl Campo<'_> {
             | Self::Observacao
             | Self::Nivel
             | Self::Tipo
-            | Self::TipoComEspecificacao(_) => {
-                anterior != pedida
-            }
+            | Self::TipoComEspecificacao(_) => anterior != pedida,
         }
     }
 

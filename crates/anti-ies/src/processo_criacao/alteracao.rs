@@ -112,7 +112,13 @@ pub(super) fn alterar_cadastro(
         {
             return Resposta::nova(Estado::RequisicaoInvalida);
         }
-        return alterar_tipo(banco, instalacao, cenario, criado, (id_tipo, flag, especificacao));
+        return alterar_tipo(
+            banco,
+            instalacao,
+            cenario,
+            criado,
+            (id_tipo, flag, especificacao),
+        );
     }
     if alvo
         != (
