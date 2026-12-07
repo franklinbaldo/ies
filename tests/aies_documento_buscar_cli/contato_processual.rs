@@ -356,7 +356,11 @@ fn cli_contato_isola_todos_os_conjuntos_de_papeis_na_paginacao() {
             &["interessado", "remetente", "destinatario"][..],
             800,
         ),
-        (&[][..], &["interessado", "remetente", "destinatario"][..], 800),
+        (
+            &[][..],
+            &["interessado", "remetente", "destinatario"][..],
+            800,
+        ),
     ] {
         for (pagina, inicio, requisicoes) in [("1", 1, 4), ("2", 3, 5)] {
             let pasta = Pasta::nova();

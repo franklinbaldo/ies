@@ -111,7 +111,10 @@ fn humano(termo: &str, busca: &BuscaRealizada) -> String {
         if termo.is_empty() {
             format!("por contato {:?} (papéis: {papeis})", contato.rotulo)
         } else {
-            format!("de {termo:?} por contato {:?} (papéis: {papeis})", contato.rotulo)
+            format!(
+                "de {termo:?} por contato {:?} (papéis: {papeis})",
+                contato.rotulo
+            )
         }
     } else if termo.is_empty() {
         "por filtros".to_owned()
