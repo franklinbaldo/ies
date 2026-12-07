@@ -208,14 +208,15 @@ pub fn alterar(
     let origem = contexto.instalacao.url_base();
     let escritos = tx.execute(
         "UPDATE sim_grupo_contato_membro SET id_contato=?5,nome=?6
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4 AND id_contato=?7",
         params![
             origem,
             contexto.cenario,
             contexto.unidade,
             id,
             membro.id,
-            membro.nome
+            membro.nome,
+            anterior.id
         ],
     )?;
     let descricoes = tx.execute(
