@@ -533,3 +533,7 @@ fn prever<V: EnvioDoProcesso>(
 // A confirmação do alvo usa identidade do formulário e da action, não o texto.
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "alteracao_tipo_acervo.rs"]
+mod tipo_acervo;
