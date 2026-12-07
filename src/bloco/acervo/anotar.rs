@@ -282,9 +282,23 @@ fn conferir_post(
         .split_once('#')
         .expect("retorno aponta para a âncora da linha");
     assert!(ancora == format!("ID-{}-{}", contexto.documento, contexto.bloco));
-    let alvo = contexto.abrir_relativo(href, LISTA_DOCUMENTOS, ANOTAR);
+    let consulta = href
+        .strip_prefix("controlador.php?")
+        .expect("retorno ao controlador");
+    let mut pares: Vec<_> = consulta.split('&').collect();
+    let posicao = pares
+        .iter()
+        .position(|p| p.starts_with("seiRandom="))
+        .expect("seiRandom publicado");
+    let sei_random = pares.remove(posicao).strip_prefix("seiRandom=").unwrap();
+    assert!(sei_random.len() == 13 && sei_random.bytes().all(|b| b.is_ascii_alphanumeric()));
+    assert!(!pares.iter().any(|p| p.starts_with("seiRandom=")));
+    // A projeção canônica confere a rota e a identidade, sem navegar o retorno do modal.
+    let projecao = format!("controlador.php?{}", pares.join("&"));
+    contexto.abrir_relativo(&projecao, LISTA_DOCUMENTOS, ANOTAR);
+    let alvo_html = format!("{}/{href}", contexto.instalacao.url_base());
     assert!(
-        alvo != url(releitura),
+        alvo_html != url(releitura),
         "releitura gravada vem da lista independente"
     );
     let html = html(releitura);
