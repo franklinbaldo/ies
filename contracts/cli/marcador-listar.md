@@ -17,7 +17,7 @@ altera, desativa, reativa, exclui ou aplica marcadores.
   Cada item conserva ID decimal como string, nome, cor e estado observado.
   Texto humano distingue a faixa, o estado e o rótulo ID#NOME.
 - A seleção vazia em página parcial não prova ausência no catálogo inteiro.
-  Tabela ausente, estado contraditório e legenda incoerente são erros.
+  Tabela ausente sem aviso explícito, estado contraditório e legenda incoerente são erros.
 - A unidade é a reconhecida no Controle; se a página publicar outra unidade,
   a leitura falha. O link deve ser publicado e inequívoco, na mesma instalação.
   Uma janela sem barra própria é vinculada ao link do Controle que a abriu.
@@ -26,7 +26,7 @@ altera, desativa, reativa, exclui ou aplica marcadores.
   a tabela publica o resumo `Tabela de Marcadores Inativos.` e a legenda
   `Lista de Marcadores Inativos`. As ações das linhas confirmam o estado.
   O campo `escopo_total` tem valor `"vista_filtrada"`. Vista oposta, campo
-  ambíguo ou tabela ausente geram erro. Operações de gestão usam o catálogo
+  ambíguo ou tabela ausente sem aviso explícito geram erro. Operações de gestão usam o catálogo
   misto.
 
 ## Evidência e limites
@@ -47,7 +47,7 @@ Os GETs registrados em Goiás e no PEN4 mostram listas distintas. Goiás tem
 No PEN2, no PEN3 e na UFRJ, a resposta ao POST de troca para `N` traz
 `Nenhum registro encontrado.` em um único `label.infraLabelTabelaNenhumRegistro`
 dentro de `#divInfraAreaTabela`. O GET seguinte preserva `N` e traz essa
-área vazia. A leitura por GET exige a tabela para confirmar um resultado.
+área vazia. A leitura da vista N aceita zero quando há o aviso explícito e\núnico nessa área, sem tabela concorrente. Uma área sem esse aviso e sem\ntabela continua sendo erro. A alternância não é implementada nesta fatia.
 [Gravação do PEN2](../../cassettes/pen2/marcador-listar-estados-pen2--cf33cf534827.md) ·
 [Gravação do PEN3](../../cassettes/pen3/marcador-listar-estados-pen3--bec8c23594cc.md) ·
 [Gravação da UFRJ](../../cassettes/ufrj/marcador-listar-estados-ufrj--2957966bf6ab.md)
