@@ -97,39 +97,81 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
 /// Candidato da forma 4.0: confirmação ativa e URL literal no corpo
 /// da função, sem interpretar JavaScript. Replay precisa confirmar a forma.
 fn ler_funcao(instalacao: &Instalacao, html: &str, id: &str) -> anyhow::Result<String> {
-    let linhas: Vec<_> = html.lines().map(str::trim).collect();
-    let definicoes: Vec<_> = linhas
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| l.contains("function excluirProcesso("))
-        .map(|(i, _)| i)
-        .collect();
-    let [i] = definicoes.as_slice() else {
-        anyhow::bail!("FuncaoDeExclusaoAusenteOuRepetida");
-    };
-    let Some([cabecalho, confirmacao, destino, fecha_if, fecha_funcao]) =
-        linhas.get(*i..*i + 5)
-    else {
-        anyhow::bail!("FuncaoDeExclusaoForaDaForma");
-    };
-    anyhow::ensure!(
-        *cabecalho == "function excluirProcesso(){"
-            && confirmacao.starts_with("if (confirm(")
-            && confirmacao.ends_with("){")
-            && *fecha_if == "}"
-            && *fecha_funcao == "}",
-        "FuncaoDeExclusaoForaDaForma"
-    );
-    let href = destino
-        .strip_prefix("location.href = '")
-        .and_then(|s| s.strip_suffix("';"))
-        .context("EnderecoDeExclusaoAusente")?;
+    use crate::tela_html::{HtmlServido, arvore, javascript::visitar_codigo};
+
+    let tela = HtmlServido::novo(html.to_owned())?;
+    let dom = arvore(&tela);
+    let mut href = None;
+    for script in dom.elementos("script") {
+        if script.presente("src")
+            || script
+                .atributo("type")
+                .is_some_and(|tipo| !tipo.trim().eq_ignore_ascii_case("text/javascript"))
+        {
+            continue;
+        }
+        let codigo = script.texto();
+        if !codigo.contains("function excluirProcesso(") {
+            continue;
+        }
+        visitar_codigo(&codigo, |indice, atual, profundidade, ultimo| {
+            if atual != 'f'
+                || profundidade != 0
+                || !matches!(ultimo, ' ' | ';' | '}')
+                || !codigo.get(..indice)?.rsplit('\n').next()?.trim().is_empty()
+                || !codigo.get(indice..)?.starts_with("function excluirProcesso(")
+            {
+                return Some(());
+            }
+            let mut linhas = codigo.get(indice..)?.lines().map(str::trim);
+            let cabecalho = linhas.next()?;
+            let confirmacao = linhas.next()?;
+            let destino = linhas.next()?;
+            if cabecalho != "function excluirProcesso(){"
+                || !confirmacao_literal(confirmacao)
+                || linhas.next()? != "}"
+                || linhas.next()? != "}"
+            {
+                return None;
+            }
+            let url = destino
+                .strip_prefix("location.href = '")?
+                .strip_suffix("';")?;
+            if href.replace(url.to_owned()).is_some() {
+                return None;
+            }
+            Some(())
+        })
+        .context("FuncaoDeExclusaoForaDaForma")?;
+    }
+    let href = href.context("FuncaoDeExclusaoAusenteOuRepetida")?;
     Ok(conferir_endereco_relativo(
         instalacao,
-        href,
+        &href,
         AcaoDoSei::ProcedimentoExcluir,
         id,
     )?)
+}
+
+// Apenas uma chamada confirm com mensagem literal na forma candidata.
+// Não aceitar condições compostas, invertidas ou argumentos executáveis.
+fn confirmacao_literal(linha: &str) -> bool {
+    let Some(argumento) = linha
+        .strip_prefix("if (confirm(")
+        .and_then(|s| s.strip_suffix("){"))
+    else {
+        return false;
+    };
+    let Some(argumento) = argumento.strip_suffix(')') else {
+        return false;
+    };
+    let Some(aspas) = argumento.chars().next().filter(|c| matches!(*c, '\'' | '"')) else {
+        return false;
+    };
+    argumento
+        .strip_prefix(aspas)
+        .and_then(|s| s.strip_suffix(aspas))
+        .is_some_and(|s| !s.contains([aspas, '\\']))
 }
 
 /// Uma pesquisa rápida nova, sem índice nem reaproveitamento da árvore.
@@ -198,6 +240,28 @@ mod tests {
         assert!(ler_funcao(&i, &html, "7").is_err());
         assert!(ler_funcao(&i, &html.replace("if (confirm(", "//if (confirm("), "007").is_err());
         assert!(ler_funcao(&i, &format!("{html}{html}"), "007").is_err());
+    }
+
+    #[test]
+    fn funcao_de_exclusao_recusa_contexto_inerte_e_confirmacao_contornada() {
+        use crate::arvore_processo::tests_concluir::tela_do_no;
+        let i = instalacao();
+        let html = tela_do_no("007");
+        let inicio = html.find("function excluirProcesso(){").unwrap();
+        let funcao = html[inicio..].lines().take(5).collect::<Vec<_>>().join("\n");
+        assert!(ler_funcao(&i, &format!("<script>\n{funcao}\n</script>"), "007").is_ok());
+        for tela in [
+            format!("<script>\n/*\n{funcao}\n*/\n</script>"),
+            format!("<script>\nconst texto = \x60\n{funcao}\n\x60;\n</script>"),
+            format!("<script>\nfunction outra(){{\n{funcao}\n}}\n</script>"),
+            format!("<pre>\n{funcao}\n</pre>"),
+            format!("<script type='text/plain'>\n{funcao}\n</script>"),
+            format!("<script src='externo.js'>\n{funcao}\n</script>"),
+            html.replace("')){", "') || true){"),
+            html.replace("')){", "') === false){"),
+        ] {
+            assert!(ler_funcao(&i, &tela, "007").is_err());
+        }
     }
 
     #[test]
