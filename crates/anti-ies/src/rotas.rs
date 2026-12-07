@@ -59,6 +59,13 @@ pub(crate) fn responder(
         );
     }
     match parametro_unico(alvo, "acao") {
+        Some(
+            crate::grupo_contato::LISTAR
+            | crate::grupo_contato::CONSULTAR
+            | crate::grupo_contato::EXCLUIR,
+        ) if eh_controlador_sei(alvo) => {
+            crate::grupo_contato::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some("usuario_validar_acesso") if eh_controlador_sei(alvo) => {
             validacao_acesso::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
