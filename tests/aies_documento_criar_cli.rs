@@ -253,9 +253,13 @@ fn executar_com_preparo(
     duplicar_tipo: bool,
     preparar: impl FnOnce(&Connection, &Instalacao) + Send + 'static,
 ) -> (Vec<Output>, Vec<String>, Vec<documentos::Documento>) {
-    executar_jornada(pasta, resposta_incerta, duplicar_tipo, preparar, |comando, _| {
-        comandos.iter().map(|args| comando(args)).collect()
-    })
+    executar_jornada(
+        pasta,
+        resposta_incerta,
+        duplicar_tipo,
+        preparar,
+        |comando, _| comandos.iter().map(|args| comando(args)).collect(),
+    )
 }
 
 fn executar_jornada<T>(
@@ -337,23 +341,23 @@ fn executar_jornada<T>(
 
     let comando = |args: &[&str]| {
             Command::new(env!("CARGO_BIN_EXE_ies"))
-                .args(args)
-                .current_dir(&pasta.0)
-                .env("IES_URL_CONTROLE_FILE", &controle)
-                .env("IES_COOKIE_FILE", &cookie)
-                .env("IES_ORIGEM_FILE", &origem)
-                .env("SSL_CERT_FILE", &cert)
-                .env("https_proxy", format!("http://127.0.0.1:{porta}"))
-                .env("HOME", &pasta.0)
-                .env_remove("HTTPS_PROXY")
-                .env_remove("all_proxy")
-                .env_remove("ALL_PROXY")
-                .env_remove("NO_PROXY")
-                .env_remove("no_proxy")
-                .env_remove("IES_CONFIG_FILE")
-                .env_remove("IES_CREDENCIAIS_FILE")
-                .output()
-                .expect("execução do binário real")
+         .args(args)
+         .current_dir(&pasta.0)
+         .env("IES_URL_CONTROLE_FILE", &controle)
+         .env("IES_COOKIE_FILE", &cookie)
+         .env("IES_ORIGEM_FILE", &origem)
+         .env("SSL_CERT_FILE", &cert)
+         .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+         .env("HOME", &pasta.0)
+         .env_remove("HTTPS_PROXY")
+         .env_remove("all_proxy")
+         .env_remove("ALL_PROXY")
+         .env_remove("NO_PROXY")
+         .env_remove("no_proxy")
+         .env_remove("IES_CONFIG_FILE")
+         .env_remove("IES_CREDENCIAIS_FILE")
+         .output()
+         .expect("execução do binário real")
     };
     let resultados = std::panic::catch_unwind(|| exercitar(&comando, &requisicoes));
     parar.store(true, Ordering::SeqCst);
