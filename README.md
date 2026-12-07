@@ -75,6 +75,31 @@ filtros e combinações conferidos por instalação.
 [Pesquisa de documentos](contracts/cli/documento-buscar.md) ·
 [Matriz de capacidades](docs/matriz-derivacao-cli.md)
 
+## Consultar e acompanhar blocos
+
+Com a sessão ativa, liste os blocos de assinatura da unidade e consulte
+um número retornado pela lista:
+
+```sh
+ies --json bloco listar --tipo assinatura
+ies --json bloco NUMERO
+```
+
+Substitua `NUMERO` pela identidade publicada, mantendo eventuais zeros
+à esquerda. A lista mostra estado e descrição; a quantidade de documentos
+vem do detalhe, não da quantidade de blocos na lista. Para outra unidade,
+use `--unidade` antes de `bloco` para conferir a unidade ativa; a opção
+não troca de unidade. Uma página parcial não comprova ausência.
+[Lista](contracts/cli/bloco-listar.md) · [Detalhe](contracts/cli/bloco-obter.md)
+
+O [índice de comandos](contracts/cli.md) também reúne criação, inclusão,
+configuração de destino, disponibilização, cancelamento, devolução,
+conclusão, reabertura e exclusão. A jornada de assinatura com esses
+comandos tem cobertura variável: as confirmações de disponibilização,
+devolução e exclusão de bloco vazio são exclusivamente sintéticas.
+Consulte o contrato da operação antes de confirmar; não trate uma
+confirmação na bancada como homologação do SEI real.
+
 ## Testar e ampliar capacidades
 
 O anti-IES reproduz localmente interações observadas no SEI. Os testes
