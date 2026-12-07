@@ -60,6 +60,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies processo acessos-externos NUP` ([consulta de acesso externo](cli/processo-acessos-externos.md))
 - `ies processo cancelar-acesso-externo` ([cancelamento](cli/processo-cancelar-acesso-externo.md))
 - [Comandos de blocos](cli/blocos.md)
+- [Painel de Controle da unidade](cli/unidade-painel.md)
 
 - `ies processo NUP`
 - `ies processo buscar TERMO [--pagina N]` (pesquisa Web: GET + GET + POST;

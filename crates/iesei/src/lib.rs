@@ -44,4 +44,5 @@ pub mod relacionamentos;
 pub mod retornos_cassettes;
 pub mod sobrestamentos;
 pub mod sqlite;
+pub mod unidade_painel;
 pub mod validacao_acesso;

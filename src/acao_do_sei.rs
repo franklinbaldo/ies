@@ -80,6 +80,7 @@ acoes_do_sei! {
         DocumentoConsultar => "documento_consultar",
         AssinaturaExternaGerenciar => "assinatura_externa_gerenciar",
         PublicacaoListar => "publicacao_listar",
+        PainelControleVisualizar => "painel_controle_visualizar",
         DocumentoConsultarRecebido => "documento_consultar_recebido",
         DocumentoDownloadAnexo => "documento_download_anexo",
         DocumentoEscolherTipo => "documento_escolher_tipo",
