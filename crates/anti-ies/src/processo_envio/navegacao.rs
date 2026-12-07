@@ -250,6 +250,13 @@ fn arvore_do_processo(
         &ciencia,
         sobrestamento.as_ref(),
     );
+    let contexto_exclusao =
+        if crate::processo_excluir::oferecer(banco, instalacao, cenario, id, unidade_atual)? {
+            acoes.push_str(r##"<a href="#" onclick="excluirProcesso();">Excluir Processo</a>"##);
+            "&infra_sistema=100000100&infra_unidade_atual=110000001"
+        } else {
+            ""
+        };
     let hash = crate::protocolo_sintetico::INFRA_HASH;
     inserir_acao_acompanhamento(
         &mut acoes,
@@ -328,7 +335,7 @@ fn arvore_do_processo(
     Ok(format!(
         r#"<html><head><script>
 var Nos = new Array();
-Nos[0] = new infraArvoreNo("PROCESSO","{id}",null,"controlador.php?acao=arvore_visualizar&id_procedimento={id}&infra_hash={}","ifrVisualizacao","{numero}","Processo simulado","svg/processo.svg","svg/processo.svg","svg/processo.svg",true,true,"noVisitado",null,"noVisitado","{numero}");
+Nos[0] = new infraArvoreNo("PROCESSO","{id}",null,"controlador.php?acao=arvore_visualizar&id_procedimento={id}{contexto_exclusao}&infra_hash={}","ifrVisualizacao","{numero}","Processo simulado","svg/processo.svg","svg/processo.svg","svg/processo.svg",true,true,"noVisitado",null,"noVisitado","{numero}");
 Nos[0].acoes = '{barra}';
 Nos[0].src = '';
 Nos[0].html = '{situacao}';
