@@ -13,6 +13,8 @@ use std::io::Read;
 
 #[path = "unidade_grupos_acompanhamento/criacao.rs"]
 mod criacao;
+#[path = "unidade_grupos_acompanhamento/exclusao.rs"]
+mod exclusao;
 pub(crate) use criacao::{GrupoAcompanhamento, criar};
 
 #[derive(Serialize)]
@@ -21,6 +23,8 @@ struct Grupo {
     nome: String,
     #[serde(skip)]
     alteracoes: Vec<String>,
+    #[serde(skip)]
+    exclusoes: Vec<(String, String)>,
 }
 
 #[derive(Serialize)]
@@ -111,6 +115,18 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
                 })
                 .map(str::to_owned)
                 .collect(),
+            exclusoes: acoes
+                .elementos("a")
+                .filter_map(|a| {
+                    let chamada = a.atributo("onclick")?.trim();
+                    chamada.starts_with("acaoExcluir(").then(|| {
+                        (
+                            a.atributo("href").unwrap_or_default().to_owned(),
+                            chamada.to_owned(),
+                        )
+                    })
+                })
+                .collect(),
         });
     }
     let quantidade = match &legenda.faixa {
@@ -142,6 +158,7 @@ struct Catalogo {
     url_lista: String,
     url: String,
     html: HtmlServido,
+    mime: String,
     lista: Lista,
 }
 
@@ -189,7 +206,9 @@ fn catalogo_da_lista<R: Read>(
         "btnGrupoAcompanhamentoListar",
         AcaoDoSei::GrupoAcompanhamentoListar,
     )?;
-    let grupos = transporte::decodificar_resposta(get(&url, cookie)?)?;
+    let resposta = get(&url, cookie)?;
+    let mime = resposta.mime.clone();
+    let grupos = transporte::decodificar_resposta(resposta)?;
     conferir_unidade(&grupos, &unidade)?;
     let (legenda, itens) = ler_pagina(&grupos)?;
     let lista = Lista {
@@ -203,6 +222,7 @@ fn catalogo_da_lista<R: Read>(
         url_lista,
         url,
         html: grupos,
+        mime,
         lista,
     })
 }
