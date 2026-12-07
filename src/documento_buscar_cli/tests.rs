@@ -137,3 +137,22 @@ fn buscar_aceita_criterios_e_exige_pagina_positiva() {
     assert!(aceita(&["buscar", "--assunto", "x"]));
     assert!(!aceita(&["buscar", "1", "2"]));
 }
+
+#[test]
+fn publica_contato_avancado_no_zero_documental() {
+    let mut resultado = busca(RespostaDeDocumentos::SemResultado, 4);
+    resultado.contato_avancado = Some(crate::pesquisa_web::fluxo::ContatoSelecionado {
+        id: "007".into(),
+        rotulo: "Pessoa A".into(),
+        papeis: vec!["remetente", "destinatario"],
+    });
+    let json = json_da_busca("", &resultado);
+    assert_eq!(
+        json["contato"],
+        json!({"id":"007","rotulo":"Pessoa A","papeis":["remetente","destinatario"]})
+    );
+    assert_eq!(json["resultado"], "sem_resultado");
+    assert!(humano("", &resultado).contains("Pessoa A"));
+    assert!(humano("", &resultado).contains("remetente, destinatario"));
+    assert!(humano("0001", &resultado).contains("0001"));
+}
