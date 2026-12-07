@@ -67,3 +67,76 @@ fn cli_exclui_so_o_documento_ofertado_e_rele_uma_arvore_nova() {
         [(1, "Anterior"), (3, "Manter"), (4, "Depois da exclusão")]
     );
 }
+
+#[test]
+fn cli_nao_exclui_documento_cancelado_e_preserva_a_arvore() {
+    let pasta = Pasta::nova();
+    let criar = criar(true);
+    let cancelar = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "cancelar",
+        "1000002",
+        "--motivo",
+        "Preservar histórico",
+        "--confirmar",
+    ];
+    let excluir = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "excluir",
+        "1000002",
+        "--confirmar",
+    ];
+    let consultar = [
+        "--json",
+        "processo",
+        NUP,
+        "--sem-andamentos",
+        "--sem-propriedades",
+        "--sem-marcadores",
+    ];
+    let (saidas, trilha, documentos) = executar_em_com_estado(
+        &pasta,
+        &[&criar, &cancelar, &excluir, &consultar],
+        false,
+        false,
+    );
+    for i in [0, 1, 3] {
+        assert!(
+            saidas[i].status.success(),
+            "{}; trilha={trilha:?}",
+            String::from_utf8_lossy(&saidas[i].stderr)
+        );
+    }
+    assert!(!saidas[2].status.success());
+    assert!(saidas[2].stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&saidas[2].stderr)
+            .contains("ExclusaoDeDocumentoNaoOferecida")
+    );
+    assert!(
+        !trilha
+            .iter()
+            .any(|pedido| pedido.starts_with("GET documento_excluir:"))
+    );
+    let arvore = json(&saidas[3]);
+    let nos = arvore["documentos"].as_array().unwrap();
+    assert_eq!(nos.len(), 2);
+    let cancelado = nos
+        .iter()
+        .find(|no| no["numero_sei"] == "1000002")
+        .unwrap();
+    assert_eq!(cancelado["id_documento"], "2");
+    assert_eq!(cancelado["cancelado"], true);
+    assert_eq!(cancelado["motivo_do_cancelamento"], "Preservar histórico");
+    assert!(nos.iter().any(|no| no["numero_sei"] == "1000001"));
+    assert_eq!(
+        documentos.iter().map(|doc| doc.id).collect::<Vec<_>>(),
+        [1, 2]
+    );
+}
