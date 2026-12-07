@@ -122,7 +122,7 @@ fn formulario_de_pesquisa(
     }
     format!(
         r#"<html><head><script>
-        objAutoCompletarContato = new infraAjaxAutoCompletar('hdnIdContato','txtContato','controlador_ajax.php?acao_ajax=contato_auto_completar_pesquisa&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={hash}');
+        objAutoCompletarInteressadoRI1225 = new infraAjaxAutoCompletar('hdnIdContato','txtContato','controlador_ajax.php?acao_ajax=contato_auto_completar_pesquisa&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={hash}');
         function navegar(inicio) {{
           document.getElementById('hdnInicio').value = inicio;
           document.getElementById('frmPesquisaProtocolo').submit();
