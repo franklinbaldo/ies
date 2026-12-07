@@ -187,3 +187,6 @@ fn cli_obter_texto_padrao_recusa_detalhe_de_outro_id() {
     assert!(saida.stdout.is_empty());
     assert!(String::from_utf8_lossy(&saida.stderr).contains("detalhe de texto padrão divergente"));
 }
+
+#[path = "cli_unidade_textos_padrao/criacao.rs"]
+mod criacao;

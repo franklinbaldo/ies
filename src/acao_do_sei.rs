@@ -139,6 +139,7 @@ acoes_do_sei! {
         RelBlocoProtocoloCadastrar => "rel_bloco_protocolo_cadastrar",
         RelBlocoProtocoloListar => "rel_bloco_protocolo_listar",
         RetornoProgramadoListar => "retorno_programado_listar",
+        TextoPadraoInternoCadastrar => "texto_padrao_interno_cadastrar",
         TextoPadraoInternoConsultar => "texto_padrao_interno_consultar",
         TextoPadraoInternoListar => "texto_padrao_interno_listar",
         UnidadeSelecionarEnvioProcesso => "unidade_selecionar_envio_processo",

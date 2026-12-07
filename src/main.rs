@@ -247,6 +247,8 @@ struct TextoPadraoArgs {
 
 #[derive(Debug, Subcommand)]
 enum TextoPadraoAcao {
+    /// Prévia do cadastro; --confirmar envia uma única vez
+    Criar(unidade_textos_padrao::CriarArgs),
     /// Mostra o conteúdo publicado para o ID textual da tabela de textos padrão
     Obter {
         #[arg(value_parser = unidade_textos_padrao::id_do_texto)]
@@ -474,6 +476,11 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         Domain::Bloco(bloco) => return bloco_cli::executar(cli, bloco),
         Domain::GrupoEmail(grupo) => return cli_unidade_aux::obter_grupo_email(cli, grupo),
         Domain::GrupoEnvio(grupo) => return grupo_envio_cli::executar(cli, grupo),
+        Domain::TextoPadrao(TextoPadraoArgs {
+            acao: TextoPadraoAcao::Criar(args),
+        }) => {
+            return unidade_textos_padrao::criar(cli.unidade.as_deref(), cli.json, args);
+        }
         Domain::TextoPadrao(TextoPadraoArgs {
             acao: TextoPadraoAcao::Obter { id },
         }) => {

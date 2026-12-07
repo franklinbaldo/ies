@@ -1,0 +1,292 @@
+//! Prévia e cadastro de um texto padrão pela oferta da unidade ativa.
+use super::*;
+use crate::formulario_web::{
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
+    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
+};
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
+use std::path::PathBuf;
+
+const CADASTRAR: AcaoDoSei = AcaoDoSei::TextoPadraoInternoCadastrar;
+const ID_TEXTO: &str = "id_texto_padrao_interno";
+const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: CADASTRAR,
+    formulario: "frmTextoPadraoInternoCadastro",
+    envio: EnvioDoFormulario::BotaoDeEnvio("sbmCadastrarTextoPadraoInterno"),
+    campos_ocultos_exigidos: &["hdnInfraTipoPagina", "hdnIdTextoPadraoInterno"],
+    campos_ocultos_reescritos: &[],
+    campos_usuario: &["txtNome", "txtDescricao", "txaConteudo"],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDoFormulario,
+    efeito: EfeitoAvaliado::AlteraCadastroDeTextosPadraoDaUnidade,
+};
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct CriarArgs {
+    #[arg(long)]
+    nome: String,
+    #[arg(long, default_value = "")]
+    descricao: String,
+    /// Arquivo UTF-8 com o fragmento HTML do texto padrão
+    #[arg(long, value_name = "ARQUIVO")]
+    conteudo_arquivo: PathBuf,
+    /// Efetiva o cadastro. Em caso de falha, confira o catálogo antes de repetir
+    #[arg(long)]
+    confirmar: bool,
+}
+
+struct Pedido<'a> {
+    nome: &'a str,
+    descricao: &'a str,
+    conteudo_html: &'a str,
+    confirmar: bool,
+}
+
+#[derive(Serialize)]
+struct Resultado<'a> {
+    unidade: String,
+    nome: &'a str,
+    descricao: &'a str,
+    conteudo_bytes: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+}
+
+fn url_do_novo(catalogo: &Catalogo) -> anyhow::Result<String> {
+    let url = crate::unidade_lupa::destino_do_botao(
+        &catalogo.html,
+        &catalogo.url,
+        &catalogo.instalacao.url_base(),
+        "btnNovo",
+        CADASTRAR,
+    )?;
+    let (_, query) = url
+        .split_once('?')
+        .context("Oferta de cadastro sem parâmetros")?;
+    ensure!(
+        ConsultaDoControlador::ler(query)?.unico(CHAVE_UNIDADE)? == catalogo.unidade_id,
+        "Oferta de cadastro de outra unidade"
+    );
+    Ok(url)
+}
+
+fn preparar(
+    catalogo: &Catalogo,
+    tela: &TelaServida<'_>,
+    pedido: &Pedido<'_>,
+) -> anyhow::Result<SubmissaoDerivada> {
+    let dom = arvore(tela.html);
+    let form = localizar_formulario(&dom, OPERACAO.formulario)?;
+    ensure!(
+        form.atributo("onsubmit") == Some("return OnSubmitForm();"),
+        "Envio do cadastro fora da forma observada"
+    );
+    conferir_endereco_relativo_por(
+        &catalogo.instalacao,
+        form.atributo("action")
+            .context("Ação de cadastro ausente")?,
+        CADASTRAR,
+        CHAVE_UNIDADE,
+        &catalogo.unidade_id,
+    )?;
+    let mut identidade = form.com_id("hdnIdTextoPadraoInterno");
+    ensure!(
+        identidade.next().is_some_and(
+            |i| i.atributo("type") == Some("hidden") && i.atributo("value") == Some("")
+        ) && identidade.next().is_none(),
+        "O formulário não confirma um cadastro novo"
+    );
+    for (campo, valor) in [("txtNome", pedido.nome), ("txtDescricao", pedido.descricao)] {
+        let mut candidatos = form.com_id(campo);
+        let limite = candidatos
+            .next()
+            .and_then(|n| n.atributo("maxlength"))
+            .and_then(|n| n.parse::<usize>().ok())
+            .context("Limite de campo ausente no cadastro")?;
+        ensure!(
+            candidatos.next().is_none() && valor.encode_utf16().count() <= limite,
+            "Campo acima do limite publicado ou ambíguo"
+        );
+    }
+    let corpo_navegador = pedido.conteudo_html.replace('\n', "\r\n");
+    Ok(derivar_submissao(
+        &OPERACAO,
+        &catalogo.instalacao,
+        tela,
+        Some(&catalogo.lista.unidade),
+        &[
+            ("txtNome", pedido.nome),
+            ("txtDescricao", pedido.descricao),
+            ("txaConteudo", &corpo_navegador),
+        ],
+    )?)
+}
+
+fn id_redirecionado(catalogo: &Catalogo, location: &str) -> anyhow::Result<String> {
+    let (location, ancora) = location
+        .split_once('#')
+        .context("Redirecionamento sem âncora de identificação")?;
+    conferir_endereco_relativo_por(
+        &catalogo.instalacao,
+        location,
+        ACAO,
+        CHAVE_UNIDADE,
+        &catalogo.unidade_id,
+    )?;
+    let (_, query) = location
+        .split_once('?')
+        .context("Redirecionamento sem parâmetros")?;
+    let query = ConsultaDoControlador::ler(query)?;
+    ensure!(
+        query.unico("acao_origem")? == CADASTRAR.como_na_url(),
+        "Redirecionamento fora do fluxo de cadastro"
+    );
+    let id = query.unico(ID_TEXTO)?;
+    ensure!(
+        decimal(id)
+            && ancora.strip_prefix("ID-") == Some(id)
+            && catalogo.lista.itens.iter().all(|item| item.id != id),
+        "ID ausente ou já presente antes do cadastro"
+    );
+    Ok(id.to_owned())
+}
+
+fn conferir_novo<V: EnvioDoControle>(
+    mut catalogo: Catalogo,
+    id: &str,
+    cookie: &str,
+    pedido: &Pedido<'_>,
+    envio: &mut V,
+) -> anyhow::Result<()> {
+    let html = transporte::decodificar_resposta(envio.get(&catalogo.url, cookie)?)?;
+    catalogo.lista = ler_lista(
+        &catalogo.instalacao,
+        &html,
+        &catalogo.unidade_id,
+        catalogo.lista.unidade,
+    )?;
+    let item = catalogo
+        .lista
+        .itens
+        .iter()
+        .find(|item| item.id == id)
+        .context("ID criado ausente do catálogo relido")?;
+    ensure!(
+        item.nome == pedido.nome && item.descricao == pedido.descricao,
+        "Nome ou descrição relidos divergem do cadastro"
+    );
+    let url = detalhe::link_do_texto(&catalogo, item)?;
+    let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
+    ensure!(
+        detalhe::conteudo(&html, &catalogo, item)? == pedido.conteudo_html,
+        "Conteúdo relido diverge do cadastro"
+    );
+    Ok(())
+}
+
+fn cadastrar_via<'a, V: EnvioDoControle>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade: Option<&str>,
+    pedido: &Pedido<'a>,
+    envio: &mut V,
+) -> anyhow::Result<Resultado<'a>> {
+    let catalogo = catalogo_via(url_controle, origem, cookie, unidade, |url, c| {
+        envio.get(url, c)
+    })?;
+    let cookie_valor = cookie.valor()?;
+    let url = url_do_novo(&catalogo)?;
+    let resposta = envio.get(&url, cookie_valor)?;
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+        .context("Charset do formulário de cadastro inválido")?;
+    let html = transporte::decodificar_resposta(resposta)?;
+    let tela = TelaServida {
+        url: &url,
+        html: &html,
+        codificacao,
+    };
+    let submissao = preparar(&catalogo, &tela, pedido)?;
+    let mut resultado = Resultado {
+        unidade: catalogo.lista.unidade.clone(),
+        nome: pedido.nome,
+        descricao: pedido.descricao,
+        conteudo_bytes: pedido.conteudo_html.len(),
+        id: None,
+    };
+    if !pedido.confirmar {
+        return Ok(resultado);
+    }
+    let concluir = || -> anyhow::Result<String> {
+        let resposta = enviar_submissao_via(submissao, cookie, |s, c| envio.post(s, c))?;
+        let RespostaDoEnvio::Redirecionamento(resposta) = resposta else {
+            anyhow::bail!("O cadastro não retornou o redirecionamento esperado");
+        };
+        let id = id_redirecionado(
+            &catalogo,
+            resposta
+                .localizacao()
+                .context("Resposta de cadastro sem Location")?,
+        )?;
+        conferir_novo(catalogo, &id, cookie_valor, pedido, envio)?;
+        Ok(id)
+    };
+    resultado.id =
+        Some(concluir().context(
+            "Cadastro sem confirmação por releitura. Confira o catálogo antes de repetir",
+        )?);
+    Ok(resultado)
+}
+
+pub(crate) fn executar(unidade: Option<&str>, json: bool, args: &CriarArgs) -> anyhow::Result<()> {
+    let nome = args.nome.trim();
+    let descricao = args.descricao.trim();
+    ensure!(
+        !nome.is_empty()
+            && !args.nome.chars().any(char::is_control)
+            && !args.descricao.chars().any(char::is_control),
+        "Nome obrigatório e descrição em uma linha"
+    );
+    let arquivo = std::fs::File::open(&args.conteudo_arquivo)?;
+    let conteudo = String::from_utf8(transporte::ler_limitado(arquivo, crate::MAX_HTML_BYTES)?)?
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    ensure!(
+        !conteudo.trim().is_empty() && !conteudo.contains('\0'),
+        "Informe conteúdo HTML válido em UTF-8"
+    );
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    if args.confirmar {
+        crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
+    }
+    let pedido = Pedido {
+        nome,
+        descricao,
+        conteudo_html: &conteudo,
+        confirmar: args.confirmar,
+    };
+    let resultado = cadastrar_via(
+        sessao.url_do_controle(),
+        sessao.origem(),
+        sessao.cookie(),
+        unidade,
+        &pedido,
+        &mut EnvioHttps,
+    )?;
+    if json {
+        println!("{}", serde_json::to_string(&resultado)?);
+    } else if let Some(id) = resultado.id {
+        println!("Texto padrão {id} criado na unidade {}.", resultado.unidade);
+    } else {
+        println!(
+            "Prévia de cadastro na unidade {}. Nome: {}. Conteúdo: {} bytes.",
+            resultado.unidade, resultado.nome, resultado.conteudo_bytes
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod acervo;
