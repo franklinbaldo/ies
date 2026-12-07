@@ -3,6 +3,11 @@ use clap::Subcommand;
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum DocumentoAcao {
+    /// Lista os comentários publicados para o documento.
+    Comentarios {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+    },
     /// Lista liberações de assinatura externa do documento.
     AssinaturasExternas {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
