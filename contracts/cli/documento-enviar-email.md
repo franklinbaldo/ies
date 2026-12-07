@@ -23,8 +23,8 @@ a barra e a janela de trabalho publicam a oferta nos passos 31 e 32.
 O formulário aparece no passo 33. O histórico do passo 35 antecede
 a confirmação. O passo 36 retorna HTTP 200 com a mensagem de envio e
 o histórico do passo 38 acrescenta o registro de correspondência
-eletrônica. O POST do passo 21 também retorna HTTP 200, sem a mensagem
-de envio.
+eletrônica. O POST do passo 21 também retorna HTTP 200 e exibe um alerta
+de erro.
 
 A captura conserva a resposta e omite o corpo do POST. O andamento
 registra o aceite no histórico do SEI. A entrega ao destinatário

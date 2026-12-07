@@ -152,7 +152,12 @@ fn replay_documento_enviar_email_pen1_aceite_e_historico() {
     assert!(remetentes.elementos("option").any(|opcao| {
         !opcao.presente("disabled") && opcao.atributo("value").is_some_and(|v| v.contains('@'))
     }));
-    assert!(!aceito(&html(rejeitado)));
+    let recusado = html(rejeitado);
+    assert!(!aceito(&recusado));
+    assert!(arvore(&recusado).elementos("div").any(|n| {
+        n.atributo("class")
+            .is_some_and(|c| c.split_whitespace().any(|classe| classe == "alert-danger"))
+    }));
     assert!(aceito(&html(resposta)));
     assert!(resposta["request"].get("body").is_none());
 
