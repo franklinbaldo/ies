@@ -354,3 +354,24 @@ pub(crate) fn ler_link_de_incluir_documento(
             EnderecoRecusado::DeOutroProcesso => ErroLinkIncluirDocumento::EnderecoDeOutroProcesso,
         })
 }
+
+/// A oferta de exclusão é o botão da raiz, nunca uma inferência pela contagem de documentos.
+pub(crate) fn ler_exclusao_da_barra(
+    instalacao: &Instalacao,
+    html: &str,
+    id: &str,
+) -> anyhow::Result<Option<super::EnderecoDeEscrita>> {
+    let ancoras = ancoras_da_barra(html)?;
+    let mut ofertas = ancoras.iter().filter(|a| {
+        a.onclick
+            .as_deref()
+            .is_some_and(|js| js.trim().trim_end_matches(';') == "excluirProcesso()")
+    });
+    if ofertas.next().is_none() {
+        return Ok(None);
+    }
+    anyhow::ensure!(ofertas.next().is_none(), "ExclusaoAmbiguaNaBarra");
+    super::tela_do_no_da_raiz(instalacao, html, id)
+        .map(Some)
+        .ok_or_else(|| anyhow::anyhow!("TelaDoNoDeExclusaoNaoReconhecida"))
+}

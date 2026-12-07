@@ -121,6 +121,7 @@ mod processo_criar_menu;
 mod processo_duplicar;
 mod processo_enviar;
 mod processo_enviar_cli;
+mod processo_excluir;
 mod processo_exportar;
 mod processo_marcar;
 mod processo_marcar_cli;
@@ -365,6 +366,7 @@ fn tentar_operacao_documento_ou_processo(cli: &Cli) -> Option<anyhow::Result<()>
         .or_else(|| processo_anexar_cli::tentar_anexar(cli))
         .or_else(|| processo_exportar::tentar_exportar(cli))
         .or_else(|| processo_duplicar::tentar_duplicar(cli))
+        .or_else(|| processo_excluir::tentar_excluir(cli))
         .or_else(|| processo_sobrestar_cli::tentar_operar(cli))
         .or_else(|| documento_assinar_cli::tentar_assinar(cli))
         .or_else(|| documento_assinaturas_externas::tentar_listar(cli))
