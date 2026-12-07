@@ -18,9 +18,9 @@ e exige um novo registro no histórico do mesmo processo.
 O [PEN1](../../cassettes/pen1/processo-enviar-email-pen1--e496d96004b2.md)
 registra a barra, a janela e o formulário nos passos 10–12. O POST do
 passo 15 mostra o aceite. Os históricos 14 e 17 registram o novo
-andamento. A [gravação de Goiás](../../cassettes/go/processo-enviar-email-go--196c07d1d0f1.md)
-mostra a oferta por variável na janela, sem abrir o formulário nessa
-revisão.
+andamento. [Goiás](../../cassettes/go/processo-enviar-email-go--b24c1ffccbde.md)
+publica o link por variável na janela e registra formulário, aceite e
+releitura nos passos 11–18.
 
 O gravador omite o corpo do POST. O andamento confirma o registro de
 envio no SEI. A entrega depende da caixa postal do destinatário.

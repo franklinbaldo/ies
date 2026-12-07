@@ -14,15 +14,15 @@ fn html(interacao: &serde_json::Value) -> HtmlServido {
 
 #[test]
 #[ignore = "requer os ZIPs verificados de PEN1 e Goiás no IES_ACERVO_CACHE"]
-fn replay_processo_enviar_email_pen1_e_oferta_go() {
+fn replay_processo_enviar_email_pen1_e_go() {
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("cassettes");
     let cache = std::env::var_os("IES_ACERVO_CACHE").map_or_else(
         || PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".cache/ies"),
         PathBuf::from,
     );
-    for (inst, revisao, no, janela) in [
-        ("pen1", "e496d96004b2", 10, 11),
-        ("go", "196c07d1d0f1", 10, 11),
+    for (inst, revisao, [no, janela, form, antes, post, depois]) in [
+        ("pen1", "e496d96004b2", [10, 11, 12, 14, 15, 17]),
+        ("go", "b24c1ffccbde", [11, 12, 13, 15, 16, 18]),
     ] {
         let card = raiz
             .join(inst)
@@ -46,13 +46,7 @@ fn replay_processo_enviar_email_pen1_e_oferta_go() {
         let oferta =
             processo_email::link_do_formulario(&instalacao, &html(janela_original), &processo)
                 .unwrap_or_else(|_| panic!("{inst}: a janela deve oferecer o formulário"));
-        if inst == "go" {
-            // A revisão de Goiás chega à oferta por variável, sem GET do formulário.
-            assert!(!respostas.iter().any(|r| r.operacao == acao));
-            continue;
-        }
-
-        let formulario = passo(12, "GET", acao);
+        let formulario = passo(form, "GET", acao);
         assert!(formulario["response"]["url"].as_str() == Some(oferta.as_str()));
         let tela = html(formulario);
         let dom = arvore(&tela);
@@ -87,7 +81,7 @@ fn replay_processo_enviar_email_pen1_e_oferta_go() {
             },
         )
         .unwrap_or_else(|_| panic!("a CLI deve derivar o envio sem anexar documentos"));
-        let resposta = passo(15, "POST", acao);
+        let resposta = passo(post, "POST", acao);
         assert!(resposta["response"]["url"].as_str() == Some(submissao.url()));
         assert!(resposta["request"].get("body").is_none());
         assert!(web::aceita(&html(resposta)));
@@ -97,6 +91,6 @@ fn replay_processo_enviar_email_pen1_e_oferta_go() {
             assert!(gravacao::id_procedimento(h).as_deref() == Some(processo.as_str()));
             crate::historico_processo::ler_andamentos(&html(h), &nup).unwrap()
         };
-        assert!(web::novo_registro(ler_historico(14), ler_historico(17)).is_ok());
+        assert!(web::novo_registro(ler_historico(antes), ler_historico(depois)).is_ok());
     }
 }
