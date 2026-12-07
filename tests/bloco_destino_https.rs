@@ -195,6 +195,15 @@ fn encaminhar(
     instalacao: &iesei::instalacao::Instalacao,
     pedido: Vec<u8>,
 ) -> Vec<u8> {
+    encaminhar_cenario(db, instalacao, "destino", pedido)
+}
+
+fn encaminhar_cenario(
+    db: &Connection,
+    instalacao: &iesei::instalacao::Instalacao,
+    cenario: &str,
+    pedido: Vec<u8>,
+) -> Vec<u8> {
     let escuta = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let mut cliente = TcpStream::connect(escuta.local_addr().unwrap()).unwrap();
     let (mut servidor, _) = escuta.accept().unwrap();
@@ -212,7 +221,7 @@ fn encaminhar(
             cliente.read_to_end(&mut resposta).unwrap();
             resposta
         });
-        anti_ies::atender_http(&mut servidor, Some((db, instalacao, "destino"))).unwrap();
+        anti_ies::atender_http(&mut servidor, Some((db, instalacao, cenario))).unwrap();
         drop(servidor);
         coleta.join().unwrap()
     })
