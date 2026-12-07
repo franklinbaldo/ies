@@ -1,0 +1,148 @@
+//! Seleção da rota de leitura e apresentação do resultado pela CLI.
+use super::{ACAO, ErroLista, Lista, ler};
+use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
+use crate::colheita_do_controle::Colheita;
+use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
+use crate::indice_local::{self, IndiceLocal};
+use crate::instalacao::Instalacao;
+use crate::tela_html::{HtmlServido, arvore};
+use crate::transporte::{self, FalhaTransporte, sessao::ReferenciasDaSessao};
+use crate::url_observada::UrlHttps;
+use crate::{configuracao, controle_reconhecido, relogin_cli};
+use serde_json::{json, to_value};
+
+#[derive(Debug, thiserror::Error)]
+#[error("{self:?}")]
+pub(super) enum ErroLeitura {
+    Transporte(#[from] FalhaTransporte),
+    Controle(#[from] crate::erro_web::ErroCaixa),
+    Lista(#[from] ErroLista),
+    UnidadeDiferenteDaSolicitada,
+    ContextoDoControleNaoReconhecido,
+    MenuNaoOferecido,
+    MenuAmbiguo,
+    MenuNaoReconhecido,
+}
+
+impl ErroLeitura {
+    fn sessao_encerrada(&self) -> bool {
+        matches!(self, Self::Transporte(erro) if erro.sessao_encerrada())
+    }
+}
+
+pub(super) struct Contexto<'a> {
+    sistema: &'a str,
+    unidade: &'a str,
+}
+
+impl<'a> Contexto<'a> {
+    pub(super) fn do_controle(instalacao: &Instalacao, url: &'a str) -> Option<Self> {
+        let url = UrlHttps::interpretar(url)?;
+        if !instalacao.autoriza_controlador(url.host, url.caminho) {
+            return None;
+        }
+        let consulta = ConsultaDoControlador::da_url(url.consulta).ok()?;
+        let decimal = |chave| {
+            consulta
+                .unico(chave)
+                .ok()
+                .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+        };
+        Some(Self {
+            sistema: decimal("infra_sistema")?,
+            unidade: decimal("infra_unidade_atual")?,
+        })
+    }
+
+    pub(super) fn conferir_link(&self, instalacao: &Instalacao, href: &str) -> Option<String> {
+        let consulta = ConsultaDoControlador::ler(href.strip_prefix("controlador.php?")?).ok()?;
+        if !consulta.sem_chaves_repetidas() || consulta.unico("infra_sistema").ok()? != self.sistema
+        {
+            return None;
+        }
+        conferir_endereco_relativo_por(instalacao, href, ACAO, "infra_unidade_atual", self.unidade)
+            .ok()
+    }
+}
+
+pub(super) fn ler_com(
+    instalacao: &Instalacao,
+    url_controle: &str,
+    controle: &HtmlServido,
+    esperada: Option<&str>,
+    consultar: impl FnOnce(&str) -> Result<HtmlServido, FalhaTransporte>,
+) -> Result<(String, Lista), ErroLeitura> {
+    let unidade = controle_reconhecido::unidade_do_controle(controle)?;
+    if esperada.is_some_and(|esperada| esperada != unidade) {
+        return Err(ErroLeitura::UnidadeDiferenteDaSolicitada);
+    }
+    let dom = arvore(controle);
+    let mut opcoes = dom
+        .elementos("a")
+        .filter_map(|e| e.atributo("href"))
+        .filter(|href| menciona_acao(href, ACAO));
+    let href = opcoes.next().ok_or(ErroLeitura::MenuNaoOferecido)?;
+    if opcoes.next().is_some() {
+        return Err(ErroLeitura::MenuAmbiguo);
+    }
+    let contexto = Contexto::do_controle(instalacao, url_controle)
+        .ok_or(ErroLeitura::ContextoDoControleNaoReconhecido)?;
+    let url = contexto
+        .conferir_link(instalacao, href)
+        .ok_or(ErroLeitura::MenuNaoReconhecido)?;
+    let html = consultar(&url)?;
+    let resultado = ler(instalacao, &html, &unidade, &contexto)?;
+    Ok((unidade, resultado))
+}
+
+pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<()> {
+    let arquivos = configuracao::arquivos_de_acesso()?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let ((atual, lista), nota) = relogin_cli::ler(
+        &arquivos,
+        &indice,
+        unidade,
+        ErroLeitura::sessao_encerrada,
+        || {
+            let sessao = ReferenciasDaSessao::ler(
+                &arquivos.url_controle,
+                &arquivos.origem,
+                &arquivos.cookie,
+            )?;
+            let controle = transporte::envio_post::ler_tela_do_controle(&sessao)?;
+            Colheita::das_referencias(&indice, &sessao)
+                .colher(&controle.html, Some(&controle.mime));
+            ler_com(
+                &controle.instalacao,
+                &controle.url,
+                &controle.html,
+                unidade,
+                |url| {
+                    let resposta = transporte::get_https(url, sessao.cookie().valor()?)?;
+                    transporte::decodificar_resposta(resposta)
+                },
+            )
+        },
+    )
+    .map_err(relogin_cli::subir)?;
+    let requisicoes = relogin_cli::somar(2, nota.as_ref());
+    if json_mode {
+        let mut valor = to_value(&lista)?;
+        if let Some(obj) = valor.as_object_mut() {
+            obj.insert("unidade".to_owned(), json!(atual));
+            obj.insert("origem".to_owned(), json!("web"));
+            obj.insert("requisicoes".to_owned(), json!(requisicoes));
+        }
+        relogin_cli::anotar(&mut valor, nota.as_ref());
+        indice_local::anexar_avisos(&mut valor, &indice);
+        println!("{valor}");
+    } else {
+        relogin_cli::avisar(false, nota.as_ref());
+        indice_local::avisar_no_texto(&indice);
+        println!("Grupos de contatos em {atual} ({})", lista.total_observado);
+        for grupo in lista.grupos {
+            println!("{} | {}", grupo.id, grupo.nome);
+        }
+    }
+    Ok(())
+}

@@ -88,6 +88,9 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
             crate::unidade_retornos_cli::listar(unidade, cli.json, *mes)
         }
         UnidadeAcao::Sobrestados => crate::unidade_sobrestados::listar(unidade, cli.json),
+        UnidadeAcao::ListarGruposContatos => {
+            crate::unidade_grupos_contatos::listar(unidade, cli.json)
+        }
         UnidadeAcao::ListarProcessos { saida, pagina } => {
             crate::unidade_lista_cli::listar_processos_da_unidade(
                 unidade,

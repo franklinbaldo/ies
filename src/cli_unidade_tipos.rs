@@ -89,6 +89,9 @@ pub(crate) enum UnidadeAcao {
     /// Lista os processos sobrestados na unidade ativa
     #[command(visible_alias = "listar-sobrestados")]
     Sobrestados,
+    /// Lista os grupos de contatos publicados para a unidade ativa
+    #[command(visible_alias = "grupos-contatos")]
+    ListarGruposContatos,
 }
 
 /// Opções de uma lista independente da caixa (Recebidos ou Gerados).
