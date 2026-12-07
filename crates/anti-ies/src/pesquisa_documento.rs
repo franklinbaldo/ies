@@ -413,6 +413,13 @@ pub fn responder_pesquisa(
                 )
         }
         "POST" => {
+            let normalizado = avancada::normalizar_nomes_processuais(corpo);
+            let corpo = normalizado.as_deref().unwrap_or(corpo);
+            if normalizado.is_some()
+                && campo_opcional(corpo, "rdoPesquisarEm", "").as_deref() != Some("P")
+            {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            }
             if let Some(resposta) = avancada::responder(corpo, banco, escopo) {
                 return resposta;
             }
