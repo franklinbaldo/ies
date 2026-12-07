@@ -10,11 +10,17 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::io::Read;
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[path = "unidade_grupos_email/consulta.rs"]
+mod consulta;
+pub(crate) use consulta::{GrupoEmail, executar as obter};
+
+#[derive(Serialize)]
 struct Grupo {
     id: String,
     nome: String,
     descricao: String,
+    #[serde(skip)]
+    links_de_consulta: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -24,10 +30,16 @@ struct Lista {
     #[serde(skip_serializing_if = "Option::is_none")]
     faixa_observada: Option<Faixa>,
     itens: Vec<Grupo>,
+    #[serde(skip)]
+    paginada: bool,
+}
+
+fn limpo(texto: &str) -> String {
+    texto.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn texto(no: Elemento<'_>) -> String {
-    no.texto().split_whitespace().collect::<Vec<_>>().join(" ")
+    limpo(&no.texto())
 }
 
 fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
@@ -105,7 +117,7 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
         if celulas.is_empty() {
             continue;
         }
-        let [selecao, nome, descricao, _acoes] = celulas.as_slice() else {
+        let [selecao, nome, descricao, acoes] = celulas.as_slice() else {
             anyhow::bail!("Linha de grupo de e-mail incompleta");
         };
         let mut caixas = selecao
@@ -126,6 +138,17 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
             id: id.to_owned(),
             nome,
             descricao: texto(*descricao),
+            links_de_consulta: acoes
+                .elementos("a")
+                .filter_map(|no| no.atributo("href"))
+                .filter(|href| {
+                    crate::consulta_do_controlador::menciona_acao(
+                        href,
+                        AcaoDoSei::GrupoEmailConsultar,
+                    )
+                })
+                .map(str::to_owned)
+                .collect(),
         });
     }
     let quantidade = match &legenda.faixa {
@@ -174,13 +197,21 @@ fn ler_via<R: Read>(
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
         itens,
+        paginada: crate::paginacao_controle::controles_de_paginacao(&html),
     })
 }
 
-pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
+fn sessao() -> anyhow::Result<ReferenciasDaSessao> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
-    let sessao =
-        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    Ok(ReferenciasDaSessao::ler(
+        &arquivos.url_controle,
+        &arquivos.origem,
+        &arquivos.cookie,
+    )?)
+}
+
+pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
+    let sessao = sessao()?;
     let lista = ler_via(
         sessao.url_do_controle(),
         sessao.origem(),
