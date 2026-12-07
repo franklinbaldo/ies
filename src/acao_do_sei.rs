@@ -81,6 +81,7 @@ acoes_do_sei! {
         DocumentoConsultar => "documento_consultar",
         AssinaturaExternaGerenciar => "assinatura_externa_gerenciar",
         AssinaturaExternaLiberar => "assinatura_externa_liberar",
+        AssinaturaExternaCancelar => "assinatura_externa_cancelar",
         PublicacaoAgendar => "publicacao_agendar",
         PublicacaoCancelarAgendamento => "publicacao_cancelar_agendamento",
         PublicacaoListar => "publicacao_listar",

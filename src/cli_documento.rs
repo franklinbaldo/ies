@@ -70,6 +70,18 @@ pub(crate) enum DocumentoAcao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Prepara o cancelamento de uma liberação e confere o resultado na lista.
+    CancelarAssinaturaExterna {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+        /// ID exibido por assinaturas-externas.
+        #[arg(long)]
+        acesso: String,
+        #[arg(long)]
+        motivo: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista as publicações que o SEI oferece na barra do documento.
     ListarPublicacoes {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
