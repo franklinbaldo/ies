@@ -23,6 +23,8 @@ use std::time::Duration;
 mod fixture_tls;
 use fixture_tls::{Pasta, identidade};
 
+mod pontos_de_controle;
+
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-257-comentarios";
 const NUP: &str = "00001.000001/2026-01";
@@ -228,7 +230,11 @@ fn atender_conexao_tunel(
     canal.flush().unwrap();
 }
 
-fn executar(modo: Modo) {
+fn com_bancada<T>(
+    modo: Modo,
+    preparar: impl FnOnce() -> (Connection, Instalacao) + Send + 'static,
+    executar_cli: impl FnOnce(&dyn Fn(&[&str]) -> Output) -> T,
+) -> (T, Vec<String>) {
     let pasta = Pasta::nova();
     let (cert, tls_id) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -245,7 +251,7 @@ fn executar(modo: Modo) {
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = Arc::clone(&stop);
     let servidor = thread::spawn(move || {
-        let (banco, instalacao) = estado(modo);
+        let (banco, instalacao) = preparar();
         while let Some(mut cliente) = aceitar(&backend, &stopped) {
             atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
@@ -282,6 +288,15 @@ fn executar(modo: Modo) {
             .output()
             .unwrap()
     };
+    let resultado = executar_cli(&chamar);
+    stop.store(true, Ordering::SeqCst);
+    tunel.join().unwrap();
+    servidor.join().unwrap();
+    let eventos = eventos.lock().unwrap().clone();
+    (resultado, eventos)
+}
+
+fn executar(modo: Modo) {
     let comando: &[&str] = if matches!(
         modo,
         Modo::Previa
@@ -310,25 +325,27 @@ fn executar(modo: Modo) {
         " Comentário novo ",
         "--confirmar",
     ];
-    let saida: Output = if matches!(
+    let ((saida, posterior), eventos) = com_bancada(
         modo,
-        Modo::Confirmar | Modo::ConfirmarVazia | Modo::NaoConfirmado
-    ) {
-        chamar(&comando_confirmado)
-    } else {
-        chamar(comando)
-    };
-    // A segunda invocação confere o estado SQLite após a operação,
-    // sem confiar apenas no resultado declarado pela primeira CLI.
-    let posterior = matches!(
-        modo,
-        Modo::Previa | Modo::Confirmar | Modo::ConfirmarVazia | Modo::NaoConfirmado
-    )
-    .then(|| chamar(&["--json", "processo", "comentarios", NUP]));
-    stop.store(true, Ordering::SeqCst);
-    tunel.join().unwrap();
-    servidor.join().unwrap();
-    let eventos = eventos.lock().unwrap().clone();
+        move || estado(modo),
+        |chamar| {
+            let saida = if matches!(
+                modo,
+                Modo::Confirmar | Modo::ConfirmarVazia | Modo::NaoConfirmado
+            ) {
+                chamar(&comando_confirmado)
+            } else {
+                chamar(comando)
+            };
+            // A segunda invocação confere o estado SQLite após a operação.
+            let posterior = matches!(
+                modo,
+                Modo::Previa | Modo::Confirmar | Modo::ConfirmarVazia | Modo::NaoConfirmado
+            )
+            .then(|| chamar(&["--json", "processo", "comentarios", NUP]));
+            (saida, posterior)
+        },
+    );
     verificar(modo, &saida, &eventos);
     verificar_posterior(modo, posterior);
 }

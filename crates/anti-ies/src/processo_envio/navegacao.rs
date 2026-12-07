@@ -267,6 +267,13 @@ fn arvore_do_processo(
         instalacao,
         cenario,
     )?;
+    acoes.push_str(&crate::processo_pontos_controle::oferta(
+        banco,
+        instalacao,
+        cenario,
+        processo,
+        unidade_atual,
+    )?);
     let pode_atualizar = historico_observado
         && processo
             .aberto_em

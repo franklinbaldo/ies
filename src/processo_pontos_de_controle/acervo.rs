@@ -69,7 +69,8 @@ fn replay_pontos_de_controle_da_ufrj() {
             tela.interacao["response"]["url"].as_str() == Some(link.as_str()),
             "destino da oferta diverge do GET gravado"
         );
-        let lido = ler_tela(&html(tela), &instalacao, &id).expect("leitura dos pontos de controle");
+        let lido =
+            ler_tela(&html(tela), &instalacao, &id, &link).expect("leitura dos pontos de controle");
         assert_eq!(lido.opcoes, opcoes);
         assert_eq!(lido.ponto_atual.as_deref(), atual);
         let rotulos = lido.historico.as_ref().map(|linhas| {

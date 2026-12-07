@@ -11,29 +11,10 @@ use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Domain, Processo, ProcessoAcao};
-use serde::Serialize;
+use iesei::pontos_de_controle::{Observacao as PontosDeControle, Ponto, Registro};
+use serde_json::json;
 
 const ACAO: AcaoDoSei = AcaoDoSei::AndamentoSituacaoGerenciar;
-
-#[derive(Debug, PartialEq, Eq, Serialize)]
-struct Ponto {
-    id: String,
-    rotulo: String,
-}
-
-#[derive(Debug, PartialEq, Eq, Serialize)]
-struct Registro {
-    data_hora: String,
-    usuario: String,
-    ponto_de_controle: String,
-}
-
-#[derive(Debug, PartialEq, Eq, Serialize)]
-struct PontosDeControle {
-    ponto_atual: Option<String>,
-    opcoes: Vec<Ponto>,
-    historico: Option<Vec<Registro>>,
-}
 
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
@@ -169,6 +150,7 @@ fn ler_tela(
     html: &HtmlServido,
     instalacao: &Instalacao,
     id: &str,
+    link: &str,
 ) -> Result<PontosDeControle, Erro> {
     let dom = arvore(html);
     let invalida = || Erro::TelaDePontosDeControleInvalida;
@@ -186,11 +168,24 @@ fn ler_tela(
         .split_once('?')
         .and_then(|(_, c)| ConsultaDoControlador::ler(c).ok())
         .ok_or_else(invalida)?;
+    let consulta_oferta = link
+        .split_once('?')
+        .and_then(|(_, c)| ConsultaDoControlador::ler(c).ok())
+        .ok_or_else(invalida)?;
     if !consulta.sem_chaves_repetidas()
         || consulta.acao_de_origem() != Ok(ACAO.como_na_url())
         || consulta.unico("arvore") != Ok("1")
     {
         return Err(invalida());
+    }
+    for chave in ["infra_sistema", "infra_unidade_atual"] {
+        let valor = consulta_oferta.unico(chave).map_err(|_| invalida())?;
+        if valor.is_empty()
+            || !valor.bytes().all(|b| b.is_ascii_digit())
+            || consulta.unico(chave) != Ok(valor)
+        {
+            return Err(invalida());
+        }
     }
     let identidade = unico(
         form.descendentes()
@@ -245,11 +240,21 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
             let link =
                 link_dos_pontos_de_controle(&instalacao, acoes.html_da_arvore.as_str(), &id)?;
             let (html, _) = obter_tela(&mut rede, &acoes.cookie, &link).map_err(Erro::from)?;
-            let pontos = ler_tela(&html, &instalacao, &id)?;
+            let pontos = ler_tela(&html, &instalacao, &id, &link)?;
             if cli.json {
-                let mut saida = serde_json::json!({
+                let opcoes: Vec<_> = pontos
+                    .opcoes
+                    .iter()
+                    .map(|p| json!({"id": p.id, "rotulo": p.rotulo}))
+                    .collect();
+                let historico = pontos.historico.as_ref().map(|linhas| {
+                    linhas.iter().map(|r| json!({
+                        "data_hora": r.data_hora, "usuario": r.usuario, "ponto_de_controle": r.ponto_de_controle,
+                    })).collect::<Vec<_>>()
+                });
+                let mut saida = json!({
                     "nup": numero.as_str(), "id_procedimento": id, "unidade": aberto.unidade,
-                    "ponto_atual": pontos.ponto_atual, "opcoes": pontos.opcoes, "historico": pontos.historico,
+                    "ponto_atual": pontos.ponto_atual, "opcoes": opcoes, "historico": historico,
                     "requisicoes": rede.feitas(),
                 });
                 crate::indice_local::anexar_avisos(&mut saida, indice);
