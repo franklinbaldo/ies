@@ -1,0 +1,21 @@
+---
+type: CommandContract
+title: Processos sobrestados da unidade
+operation: unidade.listar_sobrestados
+command: ies unidade sobrestados
+effect: read
+implementation: partial
+source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
+---
+
+# Processos sobrestados da unidade
+
+Para consultar os processos sobrestados na unidade ativa, execute `ies unidade sobrestados`. O comando também aceita `listar-sobrestados`. Para conferir a unidade antes da consulta, use `ies --unidade SIGLA unidade sobrestados`.
+
+Com sessão válida, o comando faz dois GETs. Ele abre o Controle, segue o link de **Processos Sobrestados** publicado no menu e confirma a unidade na lista. Se a sessão vencer, a leitura segue a política de relogin. [Sessão e relogin](sessao-login.md#relogin-único-nas-leituras).
+
+Com `--json`, a resposta inclui `unidade`, `origem`, `requisicoes`, `total_declarado`, `total_observado` e `sobrestados`. Cada processo traz `id`, `numero`, `usuario`, `data_sobrestamento`, `motivo` e `vinculacao`. A data mantém a forma publicada pelo SEI. Uma vinculação identificada contém `id` e `numero`. Uma célula sem vínculo identificado resulta em `null`.
+
+Quando a tela comprova lista vazia, os totais são zero e `sobrestados` é `[]`. A chave `faixa_observada` aparece para lista não vazia e informa o intervalo da página inteira. A CLI recusa paginação, unidade divergente, total incoerente e tela sem prova de lista ou zero. A falha sai com código 1 e sem resultado em `stdout`.
+
+Os roteiros públicos das sete instalações registram listas em uma página ou vazias. [Evidência por instalação](../evidencias/unidade-listar_sobrestados.md).

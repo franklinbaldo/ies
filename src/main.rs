@@ -153,6 +153,7 @@ mod unidade_pesquisar_cli;
 mod unidade_retornos;
 mod unidade_retornos_cli;
 mod unidade_retornos_web;
+mod unidade_sobrestados;
 mod unidade_textos_padrao;
 mod unidade_trocar;
 mod unidade_trocar_cli;

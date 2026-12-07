@@ -205,6 +205,7 @@ em stderr; opção obrigatória ausente é erro do clap (2).
   [visão detalhada](cli/unidade-listar-processos-visao-detalhada.md),
   [listas Recebidos e Gerados](cli/unidade-recebidos-gerados.md) com forma única
   e [colunas do Nível de detalhe](cli/unidade-colunas.md).
+- [unidade.listar_sobrestados](cli/unidade-sobrestados.md) consulta os sobrestamentos da unidade ativa.
 - [unidade.definir_colunas](cli/unidade-definir-colunas.md): escrita do Nível de
   detalhe; sem `--confirmar`, prévia sem POST de salvar; escrita não confirmada sai com 1.
 - [unidade.trocar](cli/unidade-trocar.md): troca da unidade da sessão; prévia

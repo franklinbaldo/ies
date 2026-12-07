@@ -86,6 +86,9 @@ pub(crate) enum UnidadeAcao {
         #[arg(long, value_name = "AAAA-MM", value_parser = unidade_retornos_web::mes_da_cli)]
         mes: Option<unidade_retornos::MesAno>,
     },
+    /// Lista os processos sobrestados na unidade ativa
+    #[command(visible_alias = "listar-sobrestados")]
+    Sobrestados,
 }
 
 /// Opções de uma lista independente da caixa (Recebidos ou Gerados).
