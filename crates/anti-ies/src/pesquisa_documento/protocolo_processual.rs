@@ -49,8 +49,11 @@ fn buscar(
     termo: &str,
 ) -> Result<Resposta, Estado> {
     let campos = avancada::ler_campos(corpo)?;
+    let inicio = avancada::valor(&campos, "hdnInicio")
+        .parse::<u64>()
+        .map_err(|_| Estado::RequisicaoInvalida)?;
     if !nup_formatado(termo)
-        || avancada::valor(&campos, "hdnInicio") != "0"
+        || inicio != 0
         || avancada::valor(&campos, "sbmPesquisar") != "Pesquisar"
         || !campos
             .iter()
