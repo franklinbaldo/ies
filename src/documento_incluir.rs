@@ -38,6 +38,36 @@ struct Incluido {
     id_documento: String,
 }
 
+fn recibo_humano(
+    unidade: &str,
+    tipo: &str,
+    modelo: &str,
+    processos: &[NumeroProcesso],
+    incluidos: &[Incluido],
+    confirmar: bool,
+) -> String {
+    let estado = if confirmar { "confirmado" } else { "previa" };
+    let mut linhas = vec![
+        format!(
+            "Inclusão de {tipo:?} em {} processos ({estado})",
+            processos.len()
+        ),
+        format!("Unidade: {unidade:?}; modelo SEI: {modelo:?}; acesso: público"),
+    ];
+    if confirmar {
+        for item in incluidos {
+            linhas.push(format!("{} {}", item.processo, item.documento));
+        }
+        linhas.push("Documentos novos conferidos nas árvores dos destinos.".into());
+    } else {
+        for processo in processos {
+            linhas.push(format!("Destino: {}", processo.as_str()));
+        }
+        linhas.push("Nenhum documento criado. Confirmação somente em treinamento.".into());
+    }
+    linhas.join("\n")
+}
+
 fn conferir_identidades_do_lote(incluidos: &[Incluido]) -> bool {
     let ids: BTreeSet<_> = incluidos.iter().map(|item| &item.id_documento).collect();
     let numeros: BTreeSet<_> = incluidos.iter().map(|item| &item.documento).collect();
@@ -248,12 +278,16 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                 println!("{valor}");
             } else {
                 println!(
-                    "Inclusão de {tipo} em {} processos ({estado})",
-                    processos.len()
+                    "{}",
+                    recibo_humano(
+                        &unidade,
+                        tipo,
+                        modelo.as_str(),
+                        processos,
+                        &incluidos,
+                        *confirmar
+                    )
                 );
-                for item in incluidos {
-                    println!("{} {}", item.processo, item.documento);
-                }
             }
             Ok(())
         })
@@ -263,6 +297,38 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recibo_humano_exibe_destinos_modelo_e_efeito() {
+        let processos = [
+            NumeroProcesso::novo("00001.000001/2026-01").unwrap(),
+            NumeroProcesso::novo("00001.000002/2026-02").unwrap(),
+        ];
+        let previa = recibo_humano("TESTE", "Despacho", "007", &processos, &[], false);
+        assert!(previa.contains("Unidade: \"TESTE\"; modelo SEI: \"007\"; acesso: público"));
+        assert!(previa.contains("Destino: 00001.000001/2026-01"));
+        assert!(previa.contains("Destino: 00001.000002/2026-02"));
+        assert!(previa.contains("Nenhum documento criado"));
+        let incluidos = [
+            Incluido {
+                processo: processos[0].as_str().into(),
+                id_procedimento: "7".into(),
+                documento: "001".into(),
+                id_documento: "91".into(),
+            },
+            Incluido {
+                processo: processos[1].as_str().into(),
+                id_procedimento: "8".into(),
+                documento: "002".into(),
+                id_documento: "92".into(),
+            },
+        ];
+        let recibo = recibo_humano("TESTE", "Despacho", "007", &processos, &incluidos, true);
+        assert!(recibo.contains("00001.000001/2026-01 001"));
+        assert!(recibo.contains("00001.000002/2026-02 002"));
+        assert!(recibo.contains("conferidos nas árvores"));
+        assert!(!recibo.contains("Nenhum documento criado"));
+    }
 
     #[test]
     fn lote_exige_ids_e_numeros_sei_distintos_em_todas_as_arvores() {
