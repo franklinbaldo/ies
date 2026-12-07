@@ -191,7 +191,9 @@ fn cria_exclui_e_recria_sem_reutilizar_identidade_nem_link_local() {
                     let registro = trilha.lock().unwrap();
                     let pedidos = &registro[inicio_pesquisa..];
                     assert!(
-                        pedidos.iter().any(|p| p == "POST protocolo_pesquisa_rapida 200"),
+                        pedidos
+                            .iter()
+                            .any(|p| p == "POST protocolo_pesquisa_rapida 200"),
                         "a consulta do NUP retirado precisa chegar à pesquisa: {pedidos:?}"
                     );
                 }
