@@ -40,8 +40,7 @@ fn criar_assinatura_atomica_preserva_homonimo_e_reverte_falha() {
     assert!(detalhe.itens.is_empty());
     for cenario in ["teste", "outro"] {
         assert_eq!(
-            crate::bloco_detalhe::ler(&banco, &origem, cenario, Tipo::Assinatura, "41")
-                .unwrap(),
+            crate::bloco_detalhe::ler(&banco, &origem, cenario, Tipo::Assinatura, "41").unwrap(),
             None
         );
     }
