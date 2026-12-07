@@ -110,6 +110,7 @@ fn id_tem_precedencia_e_nome_inteiro_ambiguo_exige_id() {
                 descricao: String::new(),
                 links_de_consulta: Vec::new(),
                 links_de_alteracao: Vec::new(),
+                exclusoes: Vec::new(),
             })
             .into(),
     };
@@ -126,6 +127,7 @@ fn consulta_recusa_identidade_divergente_antes_dos_enderecos() {
         descricao: String::new(),
         links_de_consulta: Vec::new(),
         links_de_alteracao: Vec::new(),
+        exclusoes: Vec::new(),
     };
     let html = HtmlServido::de_teste(
         r#"

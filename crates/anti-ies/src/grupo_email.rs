@@ -12,6 +12,7 @@ use estado::{Escopo, Grupo, Membro};
 const LISTAR: &str = "grupo_email_listar";
 const ALTERAR: &str = "grupo_email_alterar";
 const CADASTRAR: &str = "grupo_email_cadastrar";
+const EXCLUIR: &str = "grupo_email_excluir";
 const CONSULTAR: &str = "grupo_email_consultar";
 const CONTEXTO: &str = "infra_sistema=100000100&infra_unidade_atual=110000001";
 
@@ -64,10 +65,19 @@ fn lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
         &format!("acao_origem={LISTAR}&acao_retorno={LISTAR}&"),
     ));
     let listar = escapar(&url(LISTAR, ""));
+    let excluir = url(EXCLUIR, &format!("acao_origem={LISTAR}&"));
     let mut corpo = format!(
-        r#"<html><body><a id='lnkInfraUnidade'>{}</a>
+        r#"<html><head><script>
+        function acaoExcluir(id,desc){{
+          if(confirm(desc)){{
+            document.getElementById('hdnInfraItemId').value=id;
+            document.getElementById('frmGrupoEmailLista').action='{excluir}';
+            document.getElementById('frmGrupoEmailLista').submit();
+          }}
+        }}
+        </script></head><body><a id='lnkInfraUnidade'>{}</a>
         <button type='button' id='btnNovo' onclick="location.href='{novo}'">Novo</button>
-        <form id='frmGrupoEmailLista' action='{listar}'>"#,
+        <form id='frmGrupoEmailLista' method='post' action='{listar}'>"#,
         escapar(unidade)
     );
     let n = grupos.len();
@@ -97,10 +107,18 @@ fn lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
                     grupo.id
                 ),
             ));
+            let id = escapar(&grupo.id);
+            let remover = if !grupo.id.is_empty() && grupo.id.bytes().all(|b| b.is_ascii_digit()) {
+                format!(
+                    r##"<a href="#ID-{id}" onclick="acaoExcluir('{id}','Grupo sintético');">Excluir</a>"##
+                )
+            } else {
+                String::new()
+            };
             write!(
                 corpo,
                 "<tr><td><input type='checkbox' value='{}'></td><td>{}</td><td>{}</td>
-                <td><a href='{href}'>Consultar</a><a href='{alterar}'>Alterar</a></td></tr>",
+                <td><a href='{href}'>Consultar</a><a href='{alterar}'>Alterar</a>{remover}</td></tr>",
                 grupo.id,
                 escapar(&grupo.nome),
                 escapar(&grupo.descricao)
@@ -109,7 +127,10 @@ fn lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
         }
         corpo.push_str("</table>");
     }
-    corpo.push_str("</form></body></html>");
+    corpo.push_str("<input type='hidden' id='hdnInfraTipoPagina' name='hdnInfraTipoPagina' value='1'>
+        <input type='hidden' id='hdnInfraItemId' name='hdnInfraItemId' value=''>
+        <input type='hidden' id='hdnInfraItensSelecionados' name='hdnInfraItensSelecionados' value=''>
+        </form></body></html>");
     html(corpo)
 }
 
@@ -240,6 +261,21 @@ fn corpo_do_cadastro(corpo: &str, acao: &str) -> Option<(String, String, String,
     Some((id, nome, descricao, membros))
 }
 
+fn alvo_da_exclusao(corpo: &str) -> Option<&str> {
+    let campo = |nome| {
+        let mut valores = corpo
+            .split('&')
+            .filter_map(|p| p.split_once('='))
+            .filter(|(chave, _)| *chave == nome);
+        let (_, valor) = valores.next()?;
+        valores.next().is_none().then_some(valor)
+    };
+    if campo("hdnInfraItensSelecionados") != Some("") || campo("hdnInfraTipoPagina") != Some("1") {
+        return None;
+    }
+    campo("hdnInfraItemId").filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+}
+
 pub(crate) fn rotear(
     metodo: &str,
     alvo: &str,
@@ -249,7 +285,9 @@ pub(crate) fn rotear(
     cenario: &str,
 ) -> Option<Resposta> {
     let acao = parametro_unico(alvo, "acao")?;
-    if !eh_controlador_sei(alvo) || !matches!(acao, LISTAR | CADASTRAR | ALTERAR | CONSULTAR) {
+    if !eh_controlador_sei(alvo)
+        || !matches!(acao, LISTAR | CADASTRAR | ALTERAR | EXCLUIR | CONSULTAR)
+    {
         return None;
     }
     Some(responder(
@@ -285,6 +323,14 @@ fn responder(
             estado::listar(banco, &e).map_or_else(insuficiente, |g| lista(&unidade, &g))
         }
         ("GET", CADASTRAR) => formulario(&unidade, CADASTRAR, None),
+        ("POST", EXCLUIR) => {
+            let Some(id) = alvo_da_exclusao(corpo) else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            estado::excluir(banco, &e, id).map_or_else(insuficiente, |()| {
+                Resposta::redirecionar(url(LISTAR, &format!("acao_origem={EXCLUIR}&")))
+            })
+        }
         ("POST", CADASTRAR | ALTERAR) => {
             let Some((id, nome, descricao, membros)) = corpo_do_cadastro(corpo, acao) else {
                 return Resposta::nova(Estado::RequisicaoInvalida);

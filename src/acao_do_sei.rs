@@ -106,6 +106,7 @@ acoes_do_sei! {
         GrupoEmailAlterar => "grupo_email_alterar",
         GrupoEmailCadastrar => "grupo_email_cadastrar",
         GrupoEmailConsultar => "grupo_email_consultar",
+        GrupoEmailExcluir => "grupo_email_excluir",
         GrupoEmailListar => "grupo_email_listar",
         InfraAcessoUsuarioListar => "infra_acesso_usuario_listar",
         InfraTrocarUnidade => "infra_trocar_unidade",

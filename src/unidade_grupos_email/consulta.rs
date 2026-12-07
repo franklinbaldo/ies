@@ -27,6 +27,13 @@ enum GrupoEmailAcao {
     Alterar(super::criacao::AlterarArgs),
     /// Prévia do cadastro. Com --confirmar, envia uma única vez
     Criar(super::criacao::CriarArgs),
+    /// Prévia de exclusão. Com --confirmar, envia uma única vez
+    Excluir {
+        #[arg(value_parser = super::criacao::id_da_cli)]
+        id: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Mostra um grupo da unidade e seus endereços de e-mail
     Obter {
         /// ID publicado ou nome completo do grupo
@@ -198,6 +205,9 @@ pub(crate) fn executar(cli: &crate::Cli, args: &GrupoEmail) -> anyhow::Result<()
     let grupo = match &args.acao {
         GrupoEmailAcao::Alterar(args) => return super::criacao::alterar(cli, args),
         GrupoEmailAcao::Criar(args) => return super::criacao::executar(cli, args),
+        GrupoEmailAcao::Excluir { id, confirmar } => {
+            return super::exclusao::executar(cli, id, *confirmar);
+        }
         GrupoEmailAcao::Obter { grupo } => grupo,
     };
     let sessao = super::sessao()?;
