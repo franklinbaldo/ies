@@ -23,6 +23,8 @@ struct Grupo {
     descricao: String,
     #[serde(skip)]
     links_de_consulta: Vec<String>,
+    #[serde(skip)]
+    links_de_alteracao: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -147,6 +149,17 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
                     crate::consulta_do_controlador::menciona_acao(
                         href,
                         AcaoDoSei::GrupoEmailConsultar,
+                    )
+                })
+                .map(str::to_owned)
+                .collect(),
+            links_de_alteracao: acoes
+                .elementos("a")
+                .filter_map(|no| no.atributo("href"))
+                .filter(|href| {
+                    crate::consulta_do_controlador::menciona_acao(
+                        href,
+                        AcaoDoSei::GrupoEmailAlterar,
                     )
                 })
                 .map(str::to_owned)

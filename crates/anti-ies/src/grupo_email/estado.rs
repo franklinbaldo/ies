@@ -72,25 +72,44 @@ pub(super) fn obter(
     Ok((grupo, membros))
 }
 
-pub(super) fn criar(
+pub(super) fn gravar(
     banco: &Connection,
     e: &Escopo<'_>,
+    alvo: Option<&str>,
     nome: &str,
     descricao: &str,
     membros: &[Membro],
 ) -> rusqlite::Result<String> {
     let tx = banco.unchecked_transaction()?;
-    let id: i64 = tx.query_row(
-        "UPDATE sim_grupo_email_catalogo SET proximo_id=proximo_id+1
-         WHERE origem=?1 AND cenario=?2 AND unidade=?3 RETURNING proximo_id-1",
-        params![e.origem, e.cenario, e.unidade],
-        |r| r.get(0),
-    )?;
-    let id = id.to_string();
-    tx.execute(
-        "INSERT INTO sim_grupo_email VALUES (?1,?2,?3,?4,?5,?6)",
-        params![e.origem, e.cenario, e.unidade, id, nome, descricao],
-    )?;
+    let id = if let Some(alvo) = alvo {
+        if tx.execute(
+            "UPDATE sim_grupo_email SET nome=?5, descricao=?6
+             WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+            params![e.origem, e.cenario, e.unidade, alvo, nome, descricao],
+        )? != 1
+        {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        tx.execute(
+            "DELETE FROM sim_grupo_email_membro
+             WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+            params![e.origem, e.cenario, e.unidade, alvo],
+        )?;
+        alvo.to_owned()
+    } else {
+        let id: i64 = tx.query_row(
+            "UPDATE sim_grupo_email_catalogo SET proximo_id=proximo_id+1
+             WHERE origem=?1 AND cenario=?2 AND unidade=?3 RETURNING proximo_id-1",
+            params![e.origem, e.cenario, e.unidade],
+            |r| r.get(0),
+        )?;
+        let id = id.to_string();
+        tx.execute(
+            "INSERT INTO sim_grupo_email VALUES (?1,?2,?3,?4,?5,?6)",
+            params![e.origem, e.cenario, e.unidade, id, nome, descricao],
+        )?;
+        id
+    };
     for (i, m) in membros.iter().enumerate() {
         let posicao = i64::try_from(i + 1)
             .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;

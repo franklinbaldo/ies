@@ -103,6 +103,7 @@ acoes_do_sei! {
         GrupoAcompanhamentoExcluir => "grupo_acompanhamento_excluir",
         GrupoAcompanhamentoListar => "grupo_acompanhamento_listar",
         GrupoBlocoListar => "grupo_bloco_listar",
+        GrupoEmailAlterar => "grupo_email_alterar",
         GrupoEmailCadastrar => "grupo_email_cadastrar",
         GrupoEmailConsultar => "grupo_email_consultar",
         GrupoEmailListar => "grupo_email_listar",
