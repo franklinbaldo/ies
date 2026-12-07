@@ -25,7 +25,8 @@ fn id_externo(doc: &str) -> Option<i64> {
 }
 
 /// Oferta sintética restrita ao PDF externo efetivamente cadastrado.
-/// Não cria oferta para uma revisão ou um documento interno.
+/// Não cria oferta para uma revisão ou documento interno, nem quando todos
+/// os destinos são inelegíveis segundo as restrições da bancada.
 ///
 /// # Errors
 /// Propaga erros SQLite.
@@ -43,9 +44,33 @@ pub fn oferecido(
         "SELECT EXISTS(
            SELECT 1 FROM externo_documento d JOIN sim_processo p
              ON p.origem=d.origem AND p.cenario=d.cenario AND p.id_procedimento=d.id_procedimento
+           JOIN externo_tipo a ON a.origem=d.origem AND a.cenario=d.cenario
+             AND a.id_procedimento=d.id_procedimento AND a.id_serie=d.id_serie
            WHERE d.origem=?1 AND d.cenario=?2 AND d.id=?3 AND d.id_procedimento=?4
-           AND EXISTS(SELECT 1 FROM sim_processo q WHERE q.origem=p.origem AND q.cenario=p.cenario
-                      AND q.id_procedimento<>p.id_procedimento AND q.unidade=p.unidade)
+           AND EXISTS(
+               SELECT 1 FROM sim_processo q JOIN externo_tipo b
+                 ON b.origem=q.origem AND b.cenario=q.cenario
+                 AND b.id_procedimento=q.id_procedimento AND b.id_serie=a.id_serie AND b.nome=a.nome
+               WHERE q.origem=p.origem AND q.cenario=p.cenario
+                 AND q.id_procedimento<>p.id_procedimento AND q.unidade=p.unidade AND q.nup<>p.nup
+                 AND NOT EXISTS(SELECT 1 FROM sim_documento_externo_movido m
+                     WHERE m.origem=d.origem AND m.cenario=d.cenario
+                       AND m.id_documento=d.id AND m.id_origem=q.id_procedimento)
+                 AND (NOT EXISTS(SELECT 1 FROM processo_simulado t
+                     WHERE t.origem=q.origem AND t.cenario=q.cenario
+                       AND t.id_procedimento=q.id_procedimento)
+                   OR EXISTS(SELECT 1 FROM processo_abertura t
+                     WHERE t.origem=q.origem AND t.cenario=q.cenario
+                       AND t.id_procedimento=q.id_procedimento AND t.unidade=q.unidade)))
+           AND (NOT EXISTS(SELECT 1 FROM processo_simulado t
+                  WHERE t.origem=p.origem AND t.cenario=p.cenario
+                    AND t.id_procedimento=p.id_procedimento)
+                OR EXISTS(SELECT 1 FROM processo_abertura t
+                  WHERE t.origem=p.origem AND t.cenario=p.cenario
+                    AND t.id_procedimento=p.id_procedimento AND t.unidade=p.unidade))
+           AND NOT EXISTS(SELECT 1 FROM sim_bloco_item t
+                WHERE t.origem=d.origem AND t.cenario=d.cenario
+                  AND t.documento=d.numero_sei AND t.processo=p.nup)
            AND NOT EXISTS(SELECT 1 FROM documento_cancelamento c WHERE c.origem=d.origem
                           AND c.cenario=d.cenario AND c.id_documento=?5)
            AND NOT EXISTS(SELECT 1 FROM sim_documento_externo_movido m
@@ -264,6 +289,7 @@ mod tests {
                 [],
             )
             .unwrap();
+        assert!(!oferecido(&banco, &origem, "cena", &id, "10").unwrap());
         assert!(mover(&banco, &origem, "cena", pedido).is_err());
         banco
             .execute(
@@ -319,6 +345,25 @@ mod tests {
         assert_eq!(saida[0].destino, "20");
         assert_eq!(saida[0].numero, doc.numero_sei);
         assert_eq!(saida[0].tipo, "Anexo");
+        // O único outro processo é a origem anterior, inelegível na bancada.
+        assert!(!oferecido(&banco, &origem, "cena", &id, "20").unwrap());
+        pdf_externo::semear(
+            &banco,
+            &origem,
+            "cena",
+            &documentos_simulados::Processo {
+                id: "30".into(),
+                nup: "00001.000003/2026-03".into(),
+                unidade: "U".into(),
+            },
+            &pdf_externo::TipoExterno {
+                id: "3".into(),
+                nome: "Anexo".into(),
+                limite_bytes: 100,
+            },
+        )
+        .unwrap();
+        assert!(oferecido(&banco, &origem, "cena", &id, "20").unwrap());
         assert!(mover(&banco, &origem, "cena", pedido).is_err());
         assert!(saidas(&banco, &origem, "outra", "10").unwrap().is_empty());
     }
