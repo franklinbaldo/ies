@@ -1,0 +1,185 @@
+//! Lista de grupos de blocos pela oferta publicada na tela de assinatura.
+use crate::acao_do_sei::AcaoDoSei;
+use crate::bloco::{self, TipoBloco};
+use crate::legenda::{Legenda, ler_legenda};
+use crate::tela_html::{HtmlServido, arvore};
+use crate::transporte::envio_post::ler_tela_via;
+use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
+use crate::transporte::{self, FalhaTransporte, RespostaWeb};
+use anyhow::{Context, ensure};
+use serde::Serialize;
+use std::collections::HashSet;
+use std::io::Read;
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct Grupo {
+    id: String,
+    nome: String,
+}
+
+#[derive(Serialize)]
+struct Lista {
+    unidade: String,
+    total_declarado: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    faixa_observada: Option<crate::legenda::Faixa>,
+    itens: Vec<Grupo>,
+}
+
+fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
+    let dom = arvore(html);
+    let form = crate::formulario_web::localizar_formulario(&dom, "frmGrupoBlocoLista")?;
+    let mut tabelas = form.elementos("table").filter(|tabela| {
+        tabela.elementos("caption").any(|caption| {
+            caption
+                .texto()
+                .trim_start()
+                .starts_with("Lista de Grupos de Blocos (")
+        })
+    });
+    let tabela = tabelas
+        .next()
+        .context("Tabela de grupos de blocos ausente")?;
+    ensure!(
+        tabelas.next().is_none(),
+        "Tabela de grupos de blocos ambígua"
+    );
+    let mut captions = tabela.elementos("caption");
+    let caption = captions
+        .next()
+        .context("Legenda de grupos de blocos ausente")?;
+    ensure!(
+        captions.next().is_none(),
+        "Legenda de grupos de blocos ambígua"
+    );
+    let legenda = ler_legenda(&caption.texto())?;
+    let mut itens = Vec::new();
+    let mut ids = HashSet::new();
+    for linha in tabela.elementos("tr") {
+        let celulas: Vec<_> = linha.filhos().filter(|n| n.nome() == "td").collect();
+        if celulas.is_empty() {
+            continue;
+        }
+        let mut caixas = linha
+            .elementos("input")
+            .filter(|n| n.atributo("type") == Some("checkbox"));
+        let id = caixas
+            .next()
+            .and_then(|n| n.atributo("value"))
+            .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+            .context("Identidade de grupo de blocos ausente")?;
+        ensure!(
+            caixas.next().is_none() && ids.insert(id.to_owned()),
+            "Identidade de grupo de blocos ambígua"
+        );
+        let mut nomes = celulas
+            .iter()
+            .filter(|n| n.atributo("data-label") == Some("Nome"));
+        let nome = nomes
+            .next()
+            .context("Coluna Nome do grupo ausente")?
+            .texto();
+        let nome = nome.split_whitespace().collect::<Vec<_>>().join(" ");
+        ensure!(
+            nomes.next().is_none() && !nome.is_empty(),
+            "Nome do grupo não confirmado"
+        );
+        itens.push(Grupo {
+            id: id.to_owned(),
+            nome,
+        });
+    }
+    let quantidade = match &legenda.faixa {
+        Some(faixa)
+            if faixa.inicio > 0 && faixa.fim >= faixa.inicio && faixa.fim <= legenda.total =>
+        {
+            faixa.fim - faixa.inicio + 1
+        }
+        Some(_) => anyhow::bail!("Faixa de grupos de blocos inválida"),
+        None => legenda.total,
+    };
+    ensure!(
+        quantidade == itens.len(),
+        "Contagem de grupos de blocos divergente"
+    );
+    Ok((legenda, itens))
+}
+
+fn ler_via<R: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Lista> {
+    let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
+    let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
+    ensure!(
+        unidade_pedida.is_none_or(|u| u == unidade),
+        "Unidade inesperada"
+    );
+    let url_blocos = bloco::link_do_menu(
+        &controle.instalacao,
+        &controle.url,
+        &controle.html,
+        TipoBloco::Assinatura,
+    )?;
+    let cookie = cookie.valor()?;
+    let blocos = transporte::decodificar_resposta(get(&url_blocos, cookie)?)?;
+    conferir_unidade(&blocos, &unidade)?;
+    let url = crate::unidade_lupa::destino_do_botao(
+        &blocos,
+        &url_blocos,
+        origem,
+        "btnGrupoBlocoListar",
+        AcaoDoSei::GrupoBlocoListar,
+    )?;
+    let grupos = transporte::decodificar_resposta(get(&url, cookie)?)?;
+    conferir_unidade(&grupos, &unidade)?;
+    let (legenda, itens) = ler_pagina(&grupos)?;
+    Ok(Lista {
+        unidade,
+        total_declarado: legenda.total,
+        faixa_observada: legenda.faixa,
+        itens,
+    })
+}
+
+fn conferir_unidade(html: &HtmlServido, unidade: &str) -> anyhow::Result<()> {
+    ensure!(
+        crate::controle_contexto::unidade_publicada_compativel(&arvore(html), unidade)?,
+        "Unidade inesperada"
+    );
+    Ok(())
+}
+
+pub(crate) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let lista = ler_via(
+        sessao.url_do_controle(),
+        sessao.origem(),
+        sessao.cookie(),
+        unidade,
+        transporte::get_https,
+    )?;
+    if json {
+        println!("{}", serde_json::to_string(&lista)?);
+    } else {
+        println!(
+            "Grupos de blocos em {}: {} na página de {} declarados.",
+            lista.unidade,
+            lista.itens.len(),
+            lista.total_declarado
+        );
+        for item in lista.itens {
+            println!("{} {}", item.id, item.nome);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "grupos_bloco_cli/acervo.rs"]
+mod acervo;
