@@ -130,8 +130,12 @@ pub(super) fn alterar_cadastro(
         }
         return super::hipotese::alterar(banco, instalacao, cenario, criado, alvo);
     }
-    // As outras mutações permanecem restritas ao perfil público observado.
-    if criado.nivel != 0 {
+    // Textos podem mudar em processo restrito na bancada; listas ainda não.
+    if criado.nivel != 0
+        && (instalacao.url_base() != "https://sei.test/sei"
+            || assuntos_pedidos != assuntos
+            || interessados_pedidos != interessados)
+    {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
     if assuntos_pedidos != assuntos {
@@ -162,13 +166,15 @@ pub(super) fn alterar_cadastro(
         (true, false) => (
             "UPDATE processo_criado SET especificacao=?1
              WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4
-               AND nivel=0 AND especificacao=?5 AND observacoes=?6",
+               AND especificacao=?5 AND observacoes=?6 AND nivel=?7
+               AND hipotese_id IS ?8 AND hipotese_nome IS ?9 AND id_tipo=?10",
             especificacao,
         ),
         (false, true) => (
             "UPDATE processo_criado SET observacoes=?1
              WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4
-               AND nivel=0 AND especificacao=?5 AND observacoes=?6",
+               AND especificacao=?5 AND observacoes=?6 AND nivel=?7
+               AND hipotese_id IS ?8 AND hipotese_nome IS ?9 AND id_tipo=?10",
             observacao,
         ),
         _ => return Resposta::nova(Estado::RequisicaoInvalida),
@@ -190,7 +196,11 @@ pub(super) fn alterar_cadastro(
             cenario,
             criado.id_procedimento,
             criado.especificacao,
-            criado.observacoes
+            criado.observacoes,
+            criado.nivel,
+            criado.hipotese_id,
+            criado.hipotese_nome,
+            criado.id_tipo
         ],
     ) {
         Ok(1) => Resposta::redirecionar(format!(

@@ -191,3 +191,95 @@ fn confirmar_tipo_restrito_preserva_listas_e_hipotese() {
     antes.tipo = OUTRO.to_owned();
     assert_eq!(antes, depois);
 }
+
+// A mesma fixture restrita usada na alteração de tipo permite confirmar
+// textos sem perder a hipótese legal nem as associações.
+#[test]
+fn confirmar_textos_restritos_preserva_cadastro() {
+    for (flag, pedida, mudou) in [
+        ("--especificacao", "Nova descrição", true),
+        ("--especificacao", ANTERIOR, false),
+        ("--observacao", "Nova linha\nOutra", true),
+        ("--observacao", "", true),
+        ("--observacao", "Linha A\nLinha B", false),
+    ] {
+        let (saida, _, pedidos, mut antes, depois) = executar_em_bancada(
+            &[
+                "--json",
+                "processo",
+                "alterar",
+                NUP,
+                flag,
+                pedida,
+                "--confirmar",
+            ],
+            false,
+            false,
+            banco_restrito_com_listas,
+            observar,
+        );
+        assert_eq!(
+            saida.status.code(),
+            Some(0),
+            "stderr={} pedidos={pedidos:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(json["numero"], NUP);
+        assert_eq!(json["id_procedimento"], "91");
+        assert_eq!(json["confirmado"], true);
+        assert_eq!(json["alterado"], mudou);
+        let posts: Vec<_> = pedidos
+            .iter()
+            .filter(|p| p.starts_with("POST "))
+            .map(String::as_str)
+            .collect();
+        if mudou {
+            assert_eq!(posts, ["POST procedimento_alterar 302"]);
+            let salvar = pedidos
+                .iter()
+                .position(|p| p == "POST procedimento_alterar 302")
+                .unwrap();
+            assert!(
+                pedidos[salvar + 1..]
+                    .iter()
+                    .any(|p| p == "GET procedimento_alterar 200")
+            );
+        } else {
+            assert!(posts.is_empty());
+        }
+        assert_eq!(antes.nivel, 1);
+        assert_eq!(antes.hipotese_id.as_deref(), Some("031"));
+        assert_eq!(antes.hipotese_nome.as_deref(), Some("Base A"));
+        assert_eq!(antes.assuntos.len(), 2);
+        assert_eq!(antes.interessados.len(), 1);
+        if flag == "--especificacao" {
+            antes.especificacao = pedida.to_owned();
+        } else if mudou {
+            antes.observacoes = pedida.replace('\n', "\r\n");
+        }
+        assert_eq!(antes, depois);
+    }
+}
+
+#[test]
+fn confirmar_retirada_restrita_ainda_recusa_sem_post() {
+    let (saida, _, pedidos, antes, depois) = executar_em_bancada(
+        &[
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--retirar-interessado",
+            "021",
+            "--confirmar",
+        ],
+        false,
+        false,
+        banco_restrito_com_listas,
+        observar,
+    );
+    assert_eq!(saida.status.code(), Some(1));
+    assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
+    assert_eq!(antes, depois);
+}
