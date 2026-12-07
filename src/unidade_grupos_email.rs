@@ -12,6 +12,8 @@ use std::io::Read;
 
 #[path = "unidade_grupos_email/consulta.rs"]
 mod consulta;
+#[path = "unidade_grupos_email/criacao.rs"]
+mod criacao;
 pub(crate) use consulta::{GrupoEmail, executar as obter};
 
 #[derive(Serialize)]
@@ -167,13 +169,19 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
     Ok((legenda, itens))
 }
 
-fn ler_via<R: Read>(
+struct Catalogo {
+    lista: Lista,
+    url: String,
+    html: HtmlServido,
+}
+
+fn catalogo_via<R: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
-) -> anyhow::Result<Lista> {
+) -> anyhow::Result<Catalogo> {
     let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
     let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
     ensure!(
@@ -187,18 +195,33 @@ fn ler_via<R: Read>(
         AcaoDoSei::GrupoEmailListar,
     )?;
     let html = transporte::decodificar_resposta(get(&url, cookie.valor()?)?)?;
+    let lista = lista_na_unidade(&html, unidade)?;
+    Ok(Catalogo { lista, url, html })
+}
+
+fn lista_na_unidade(html: &HtmlServido, unidade: String) -> anyhow::Result<Lista> {
     ensure!(
-        crate::controle_contexto::unidade_publicada_compativel(&arvore(&html), &unidade)?,
+        crate::controle_contexto::unidade_publicada_compativel(&arvore(html), &unidade)?,
         "Unidade inesperada na lista de grupos de e-mail"
     );
-    let (legenda, itens) = ler_pagina(&html)?;
+    let (legenda, itens) = ler_pagina(html)?;
     Ok(Lista {
         unidade,
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
         itens,
-        paginada: crate::paginacao_controle::controles_de_paginacao(&html),
+        paginada: crate::paginacao_controle::controles_de_paginacao(html),
     })
+}
+
+fn ler_via<R: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Lista> {
+    Ok(catalogo_via(url_controle, origem, cookie, unidade_pedida, get)?.lista)
 }
 
 fn sessao() -> anyhow::Result<ReferenciasDaSessao> {
