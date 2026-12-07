@@ -34,3 +34,16 @@ combinação ainda sem observação.
 A cassette privada reúne o Controle, os formulários e os corpos
 HTTP originais em ISO-8859-1. SHA-256 do pacote
 `18ea79a6b0846152ac62155199061b7a54baf8697a18d16b871ed802809edc5b`.
+
+## Um documento externo pelo nome na árvore
+
+A busca por `--nome-na-arvore teste --tipo-documental externos`
+produziu um HTTP 302 para `procedimento_trabalhar`, com o documento
+e o processo no destino. O corpo da resposta estava vazio. A CLI
+de `0a63ca5e` retornou `documento_unico` em três requisições e
+confirmou as mesmas identidades da resposta original. A captura
+e a verificação são de treinamento. A reprodução dessa combinação
+no anti-IES segue `NOT_RUN`.
+
+A gravação complementar permanece privada. SHA-256
+`10c4a1accb59eab33ef2343f9db99bd573f515cfa56d4475e57aba1dd75fadd2`.
