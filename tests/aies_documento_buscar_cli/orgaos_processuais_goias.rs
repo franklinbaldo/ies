@@ -17,6 +17,8 @@ pub(super) enum Caso {
     Cge,
     Abc,
     Conjunto,
+    CgeInclusao,
+    AbcInclusao,
     CgeRestrito,
     AbcRestrito,
 }
@@ -34,9 +36,13 @@ impl Caso {
         matches!(self, Self::CgeRestrito | Self::AbcRestrito)
     }
 
+    fn inclusao_explicita(self) -> bool {
+        matches!(self, Self::CgeInclusao | Self::AbcInclusao) || self.restringe()
+    }
+
     fn gravacao(self) -> Gravacao {
         match self {
-            Self::Cge | Self::CgeRestrito => Gravacao {
+            Self::Cge | Self::CgeInclusao | Self::CgeRestrito => Gravacao {
                 orgaos: &[goias::CGE_ID],
                 post: if self.restringe() {
                     &[goias_restrito::POST_CGE_P1, goias_restrito::POST_CGE_P2]
@@ -47,7 +53,7 @@ impl Caso {
                 faixas: &goias::FAIXAS_CGE,
                 processos: &goias::PROCESSOS_CGE,
             },
-            Self::Abc | Self::AbcRestrito => Gravacao {
+            Self::Abc | Self::AbcInclusao | Self::AbcRestrito => Gravacao {
                 orgaos: &[goias::ABC_ID],
                 post: if self.restringe() {
                     &[goias_restrito::POST_ABC_P1]
@@ -189,10 +195,12 @@ pub(super) fn verificar_wire(caso: Caso, indice: u32, cabecalho: &str, corpo: &[
         avancada::filtro_efetivo(corpo),
         avancada::filtro_efetivo(esperado.as_bytes())
     );
-    if caso.restringe() {
-        assert!(
-            form_urlencoded::parse(corpo).any(|(nome, valor)| nome == "selData" && valor == "I")
-        );
+    if caso.inclusao_explicita() {
+        let datas: Vec<_> = form_urlencoded::parse(corpo)
+            .filter(|(nome, _)| nome == "selData")
+            .map(|(_, valor)| valor)
+            .collect();
+        assert_eq!(datas, [goias::TIPO_DATA]);
     }
 }
 
@@ -208,14 +216,17 @@ fn conferir(caso: Caso, indice: usize) {
         goias::ATE,
     ];
     for indicador in match caso {
-        Caso::Cge | Caso::CgeRestrito => &[goias::CGE][..],
-        Caso::Abc | Caso::AbcRestrito => &[goias::ABC_ID][..],
+        Caso::Cge | Caso::CgeInclusao | Caso::CgeRestrito => &[goias::CGE][..],
+        Caso::Abc | Caso::AbcInclusao | Caso::AbcRestrito => &[goias::ABC_ID][..],
         Caso::Conjunto => &[goias::CGE, goias::ABC_ID][..],
     } {
         args.extend(["--orgao-gerador", indicador]);
     }
     if caso.restringe() {
-        args.extend(["--restringir-orgao", "--tipo-data", "inclusao"]);
+        args.push("--restringir-orgao");
+    }
+    if caso.inclusao_explicita() {
+        args.extend(["--tipo-data", "inclusao"]);
     }
     if indice == 1 {
         args.extend(["--pagina", "2"]);
@@ -257,6 +268,13 @@ fn goias_orgaos_preservam_resultados_e_paginacao_com_cli() {
 }
 
 #[test]
+fn goias_tipo_data_inclusao_explicita_na_cli() {
+    conferir(Caso::CgeInclusao, 0);
+    conferir(Caso::CgeInclusao, 1);
+    conferir(Caso::AbcInclusao, 0);
+}
+
+#[test]
 fn goias_restricao_por_orgao_preserva_resultados_e_paginacao_com_cli() {
     conferir(Caso::CgeRestrito, 0);
     conferir(Caso::CgeRestrito, 1);
@@ -273,9 +291,27 @@ fn goias_aceita_post_saneado_e_recusa_combinacao_nao_gravada() {
         &instalacao,
         EstadoDeBusca::OrgaosProcessuaisGoias(Caso::Cge),
     );
-    let buscar = |corpo: &str| {
+    iesei::pesquisa_avancada_documental::guardar_zero(
+        &banco,
+        pesquisa_avancada::Escopo {
+            instalacao: &instalacao,
+            cenario: CENARIO,
+            unidade: &UnidadeExibida::nova("TESTE").unwrap(),
+        },
+        iesei::pesquisa_avancada_documental::Criterios {
+            orgaos: &[goias::ABC_ID],
+            q: "contrato",
+            de: goias::DE,
+            ate: goias::ATE,
+            restringe: true,
+            descricao: "",
+            observacao: "",
+        },
+    )
+    .unwrap();
+    let responder = |metodo: &str, corpo: &str| {
         anti_ies::pesquisa_documento::responder_pesquisa(
-            "POST",
+            metodo,
             "/sei/controlador.php?acao=protocolo_pesquisar",
             corpo,
             &banco,
@@ -283,12 +319,34 @@ fn goias_aceita_post_saneado_e_recusa_combinacao_nao_gravada() {
             CENARIO,
         )
     };
+    let formulario = responder("GET", "");
+    assert_eq!(formulario.estado, anti_ies::Estado::Ok);
+    assert_eq!(formulario.corpo.matches(r#"name="selData""#).count(), 1);
+    let caixa = r#"name="chkSinRestringirOrgao" value="S"/>"#;
+    assert_eq!(formulario.corpo.matches(caixa).count(), 1);
+    let buscar = |corpo: &str| responder("POST", corpo);
+    let documental = buscar(include_str!(
+        "../fixtures/pesquisa-avancada-go-documentos-gerados.form"
+    ));
+    assert_eq!(documental.estado, anti_ies::Estado::Ok);
+    assert_eq!(documental.corpo.matches(r#"name="selData""#).count(), 1);
+    assert!(
+        documental
+            .corpo
+            .contains(r#"<option value="G" selected>Geração</option>"#)
+    );
     for caso in CASOS_GRAVADOS {
         let gravacao = caso.gravacao();
         for (indice, &post) in gravacao.post.iter().enumerate() {
             assert!(post.contains(&format!("selData={}", goias::TIPO_DATA)));
             let resposta = buscar(post);
             assert_eq!(resposta.estado, anti_ies::Estado::Ok);
+            assert_eq!(resposta.corpo.matches(r#"name="selData""#).count(), 1);
+            assert!(
+                resposta
+                    .corpo
+                    .contains(r#"<option value="I" selected>Inclusão</option>"#)
+            );
             let caixa_marcada = r#"name="chkSinRestringirOrgao" value="S" checked"#;
             assert_eq!(resposta.corpo.contains(caixa_marcada), caso.restringe());
             if matches!(caso, Caso::CgeRestrito) && indice == 1 {

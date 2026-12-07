@@ -95,32 +95,14 @@ pub(super) fn publicar(
     Ok(html)
 }
 
-/// A pesquisa de documentos compartilha o controle e pode oferecer geração.
-pub(super) fn publicar_restricao(html: String, restringe: bool, geracao: Option<bool>) -> String {
+/// A tela de pesquisa compartilha a caixa entre processos e documentos.
+pub(super) fn publicar_restricao(html: String, restringe: bool) -> String {
     let marcado = if restringe { " checked" } else { "" };
-    let inclusao = if geracao == Some(true) {
-        ""
-    } else {
-        " selected"
-    };
-    let geracao = match geracao {
-        Some(true) => r#"<option value="G" selected>Geração</option>"#,
-        Some(false) => r#"<option value="G">Geração</option>"#,
-        None => "",
-    };
     html.replacen(
         r#"<input type="hidden" id="hdnIdUnidade""#,
         &format!(
             r#"<input type="checkbox" id="chkSinRestringirOrgao" name="chkSinRestringirOrgao" value="S"{marcado}/>
                <input type="hidden" id="hdnIdUnidade""#
-        ),
-        1,
-    )
-    .replacen(
-        r#"<div id="conteudo">"#,
-        &format!(
-            r#"<select name="selData" id="selData"><option value="I"{inclusao}>Inclusão</option>
-               {geracao}</select><div id="conteudo">"#
         ),
         1,
     )
@@ -368,7 +350,7 @@ fn pesquisar(
         ("", ""),
     );
     let html = if filtros.restringe_orgao {
-        publicar_restricao(html, true, None)
+        publicar_restricao(html, true)
     } else {
         html
     };

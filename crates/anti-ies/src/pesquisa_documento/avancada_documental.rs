@@ -8,7 +8,17 @@ use iesei::pesquisa_processo;
 use rusqlite::Connection;
 
 fn controles(html: String, filtros: Criterios<'_>) -> String {
-    let mut html = publicar_restricao(html, filtros.restringe, Some(true));
+    let mut html = publicar_restricao(html, filtros.restringe)
+        .replacen(
+            r#"<option value="I" selected>Inclusão</option>"#,
+            r#"<option value="I">Inclusão</option>"#,
+            1,
+        )
+        .replacen(
+            r#"<option value="G">Geração</option>"#,
+            r#"<option value="G" selected>Geração</option>"#,
+            1,
+        );
     for (nome, data) in [("txtDataInicio", filtros.de), ("txtDataFim", filtros.ate)] {
         html = html.replacen(
             &format!(r#"name="{nome}" id="{nome}" value="""#),
