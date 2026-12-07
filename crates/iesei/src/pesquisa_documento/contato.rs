@@ -1,5 +1,7 @@
 //! Coortes sintéticas documentais com contato ativo, sem inferência de resultados.
-use super::{Coorte, ErroPesquisaDocumento, LinhaPaginada, PaginaObservada, inteiro, validar_pagina};
+use super::{
+    Coorte, ErroPesquisaDocumento, LinhaPaginada, PaginaObservada, inteiro, validar_pagina,
+};
 use crate::instalacao::Instalacao;
 use crate::observacao::UnidadeExibida;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -34,7 +36,11 @@ fn valido(cenario: &str, c: Criterios<'_>) -> bool {
         && super::valido(
             cenario,
             super::Criterios {
-                termo: if c.termo.is_empty() { c.id_contato } else { c.termo },
+                termo: if c.termo.is_empty() {
+                    c.id_contato
+                } else {
+                    c.termo
+                },
                 q: c.q,
                 numero_proprio: c.numero_proprio,
                 nome_na_arvore: c.nome_na_arvore,
