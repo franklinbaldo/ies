@@ -411,8 +411,15 @@ fn pesquisa_avancada_goias_isola_orgaos_em_cada_pagina() {
             CENARIO,
         )
     };
-    for original in [goias::POST_UNIDADE_PAGINA_1, goias::POST_UNIDADE_PAGINA_2] {
-        assert_eq!(buscar(original).estado, anti_ies::Estado::Ok);
+    for (original, barra) in [
+        (goias::POST_UNIDADE_PAGINA_1, "Exibindo 1 - 10 de 11"),
+        (goias::POST_UNIDADE_PAGINA_2, "11 resultados"),
+    ] {
+        let resposta = buscar(original);
+        assert_eq!(resposta.estado, anti_ies::Estado::Ok);
+        assert!(resposta.corpo.contains(&format!(
+            "<div class='pesquisaBarraD'>{barra}</div>"
+        )));
         let incompleto =
             original.replace(&format!("&selOrgaoPesquisa%5B%5D={}", goias::ORGAO_ABC), "");
         assert_eq!(
