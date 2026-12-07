@@ -36,6 +36,7 @@ pub(crate) fn responder(
         );
     let ajax_contato =
         parametro_unico(alvo, "acao_ajax") == Some("contato_auto_completar_pesquisa");
+    let ajax_pesquisa = pesquisa_documento::avancada::eh_autocomplete(alvo);
     let ajax_bloco = parametro_unico(alvo, "acao_ajax") == Some("unidade_auto_completar_outras");
     let ajax_interessado =
         parametro_unico(alvo, "acao_ajax") == Some("contato_auto_completar_contexto_RI1225");
@@ -43,6 +44,7 @@ pub(crate) fn responder(
     let ajax_hipotese =
         parametro_unico(alvo, "acao_ajax") == Some("hipotese_legal_select_nome_base_legal");
     if eh_controlador_sei(alvo)
+        || ajax_pesquisa
         || ajax_bloco
         || ajax_contato
         || ajax_grupo
@@ -68,6 +70,11 @@ pub(crate) fn responder(
     let Ok(corpo) = std::str::from_utf8(corpo) else {
         return Resposta::nova(crate::Estado::RequisicaoInvalida);
     };
+    if ajax_pesquisa {
+        return pesquisa_documento::avancada::autocompletar(
+            metodo, alvo, corpo, banco, instalacao, cenario,
+        );
+    }
     if ajax_contato {
         return pesquisa_documento::contato::autocompletar(
             metodo, alvo, corpo, banco, instalacao, cenario,

@@ -15,6 +15,7 @@ pub(crate) enum ErroRegraDoFormularioDePesquisa {
     OrgaoGeradorNaoOferecido,
     OrgaoGeradorAmbiguo,
     OrgaosGeradoresDivergentesNaPaginacao,
+    OrgaosGeradoresDivergentesNaResposta,
     InicioDaPaginacaoDiferenteDeZeroNaTela,
     /// O termo tem mais unidades UTF-16 que o `maxlength` servido, que o
     /// navegador não deixaria digitar.

@@ -64,7 +64,8 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies [--unidade ORIGEM] bloco disponibilizar BLOCO [--confirmar]`
   (prévia e confirmação exclusivamente sintéticas; [contrato](cli/bloco-disponibilizar.md), #876).
 - `ies [--unidade GERADORA] bloco cancelar-disponibilizacao BLOCO [--confirmar]`
-  (identidade lexical, prévia sem escrita, confirmação exclusivamente sintética; #876).
+  (identidade lexical, prévia sem escrita, confirmação exclusivamente sintética;
+  POST singular derivado da lista, releitura independente da geradora; #876).
 - `ies [--unidade RECEPTORA] bloco devolver BLOCO [--confirmar]`
   (prévia e confirmação exclusivamente sintéticas; [contrato](cli/bloco-devolver.md), #876).
 - `ies [--unidade GERADORA] bloco concluir BLOCO [--confirmar]`

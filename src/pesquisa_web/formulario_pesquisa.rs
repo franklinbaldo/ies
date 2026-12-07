@@ -235,6 +235,38 @@ pub(crate) fn derivar_pagina_em_filtrada(
     )
 }
 
+pub(super) fn ids_orgaos_da_tela(
+    html: &crate::tela_html::HtmlServido,
+    pedidos: &[String],
+) -> Result<Vec<String>, ErroPesquisaProtocolo> {
+    let dom = crate::tela_html::arvore(html);
+    let form = localizar_formulario(&dom, PESQUISAR_PROTOCOLO.formulario)?;
+    let tags: Vec<_> = form.descendentes().collect();
+    super::regras_formulario::orgaos_selecionados(&tags, pedidos, false).map_err(Into::into)
+}
+
+pub(super) fn conferir_orgaos(
+    html: &crate::tela_html::HtmlServido,
+    esperados: &[String],
+) -> Result<(), ErroPesquisaProtocolo> {
+    let observados = ids_orgaos_da_tela(html, &[])?;
+    conferir_ids_orgaos(&observados, esperados)
+}
+
+fn conferir_ids_orgaos(
+    observados: &[String],
+    esperados: &[String],
+) -> Result<(), ErroPesquisaProtocolo> {
+    let mut observados: Vec<_> = observados.iter().collect();
+    let mut esperados: Vec<_> = esperados.iter().collect();
+    observados.sort_unstable();
+    esperados.sort_unstable();
+    if observados != esperados {
+        return Err(ErroRegraDoFormularioDePesquisa::OrgaosGeradoresDivergentesNaResposta.into());
+    }
+    Ok(())
+}
+
 fn derivar_com(
     operacao: &OperacaoDeFormulario,
     em: PesquisarEm,
@@ -258,10 +290,14 @@ fn derivar_com(
     if filtros.tipo_documental.is_some() && em != PesquisarEm::Documentos {
         return Err(ErroFiltro::CriterioNaoOferecidoPelaTela.into());
     }
-    let orgaos = filtros
-        .avancados
-        .map_or(&[][..], |opcoes| opcoes.orgao_gerador.as_slice());
     let paginando = inicio.is_some();
+    let orgaos = if paginando && filtros.orgaos_resolvidos.is_some() {
+        &[][..]
+    } else {
+        filtros
+            .avancados
+            .map_or(&[][..], |opcoes| opcoes.orgao_gerador.as_slice())
+    };
     let assinante = filtros
         .selecoes
         .iter()
@@ -274,6 +310,9 @@ fn derivar_com(
         paginando,
         assinante,
     )?;
+    if paginando && let Some(esperados) = filtros.orgaos_resolvidos {
+        conferir_ids_orgaos(&regras.orgaos_selecionados, esperados)?;
+    }
     if inicio.is_some() && filtros.tipo_documental.is_some() {
         let eco = ler_regras_da_tela(form, em, None, orgaos, paginando, assinante)?;
         if eco.caixas_de_documento != regras.caixas_de_documento {

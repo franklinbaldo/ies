@@ -43,5 +43,5 @@ INSERT INTO sqlite_sequence(name,seq) SELECT 'processo_criado',seq FROM r501_s;
 DROP TABLE r501_a;
 DROP TABLE r501_i;
 DROP TABLE r501_s;
-PRAGMA user_version = 61;
+PRAGMA user_version = 64;
 RELEASE r501_nivel;

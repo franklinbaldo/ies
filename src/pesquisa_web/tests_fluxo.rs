@@ -534,3 +534,86 @@ fn sem_protocolo_envia_tipo_e_data_nos_dois_posts() {
 
 #[path = "tests_fluxo_recusas.rs"]
 mod recusas;
+
+#[test]
+fn pesquisa_por_orgao_conserva_id_lexical_nas_respostas() {
+    use crate::pesquisa_web::avancados::OpcoesAvancadas;
+    use crate::pesquisa_web::regras_formulario::ErroRegraDoFormularioDePesquisa;
+
+    let avancados = OpcoesAvancadas {
+        orgao_gerador: vec!["OUTRO".into()],
+        ..Default::default()
+    };
+    let filtros = FiltrosDaPesquisa {
+        avancados: Some(&avancados),
+        ..Default::default()
+    };
+    let inicial =
+        tela_de_pesquisa().replace("<option value=\"9\">OUTRO", "<option value=\"009\">OUTRO");
+    let resposta = |inicio, fim, id: &str, rotulo: &str| {
+        resultado("", inicio, fim, "20")
+            .replace(
+                "<option value=\"0\" selected=\"selected\">ORGAO",
+                "<option value=\"0\">ORGAO",
+            )
+            .replace(
+                "<option value=\"9\">OUTRO",
+                &format!("<option value=\"{id}\" selected=\"selected\">{rotulo}"),
+            )
+    };
+    for (pagina, primeiro_id, ultimo_id, rotulo, pedidos, sucesso) in [
+        (Some(2), "009", "009", "OUTRO", 4, true),
+        (Some(2), "009", "009", "RENOMEADO", 4, true),
+        (Some(2), "99", "99", "OUTRO", 3, false),
+        (Some(2), "009", "9", "OUTRO", 4, false),
+        (None, "99", "99", "OUTRO", 3, false),
+        (None, "009", "009", "OUTRO", 3, true),
+    ] {
+        let (_pasta, arquivo) = cookie();
+        let url = url_controle();
+        let sessao = SessaoDaBusca {
+            url_do_controle: &url,
+            origem: ORIGEM,
+            cookie: &CookieDaSessao::ler(&arquivo),
+        };
+        let pedido = PedidoDeBusca {
+            termo: "",
+            pagina,
+            unidade: None,
+        };
+        let mut roteiro = Roteiro::novo(vec![
+            ok(controle_com_menu()),
+            ok(inicial.clone()),
+            ok(resposta(1, 10, primeiro_id, rotulo)),
+            ok(resposta(11, 20, ultimo_id, rotulo)),
+        ]);
+        let busca = buscar_colhendo_filtrado::<EmProcessos, _>(
+            &sessao,
+            &pedido,
+            filtros,
+            &Colheita::nenhuma(),
+            &mut roteiro,
+        );
+        assert_eq!(roteiro.pedidos.len(), pedidos);
+        if sucesso {
+            assert!(busca.is_ok(), "{busca:?}");
+        } else {
+            assert!(matches!(
+                busca,
+                Err(ErroBuscaDeProcesso::Pesquisa(
+                    ErroPesquisaProtocolo::RegraDoFormulario(
+                        ErroRegraDoFormularioDePesquisa::OrgaosGeradoresDivergentesNaResposta
+                    )
+                ))
+            ));
+        }
+        for post in &roteiro.pedidos[2..] {
+            let corpo = post.corpo.as_ref().unwrap();
+            let ids: Vec<_> = form_urlencoded::parse(corpo.as_bytes())
+                .filter(|(nome, _)| nome == "selOrgaoPesquisa[]")
+                .map(|(_, valor)| valor.into_owned())
+                .collect();
+            assert_eq!(ids, ["009"]);
+        }
+    }
+}
