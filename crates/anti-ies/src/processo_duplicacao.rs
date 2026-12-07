@@ -78,7 +78,7 @@ impl<'a> Formulario<'a> {
         let selecionados = aceite.map_or(self.itens.as_str(), |(id, _)| id);
         let mut html = format!(
             r#"<html><body><form id="frmProcedimentoDuplicar" name="frmProcedimentoDuplicar" method="post" action="{action}">
-            <button type="button" id="btnDuplicarProcesso" name="btnDuplicarProcesso">Duplicar</button>
+            <button type="button" id="btnDuplicarProcesso" name="btnDuplicarProcesso" onclick="duplicar();">Duplicar</button>
             <input type="text" id="txtInteressado" name="txtInteressado" value=""/>
             <input type="checkbox" id="chkSinProcessosRelacionados" name="chkSinProcessosRelacionados" value=""/>
             <table id="tblDocumentos"><tr><th></th><th>Documento</th><th>Nº SEI</th></tr>"#
