@@ -207,7 +207,7 @@ pub fn criar(
         consultar(&tx, instalacao, cenario, id_tipo)?.ok_or(ErroCriacaoProcesso::DadoInvalido)?;
     let origem = instalacao.url_base();
     let (sequencia, id_procedimento, nup) =
-        reservar_identidade(&tx, origem, cenario, id_tipo, especificacao)?;
+        reservar_identidade(&tx, &origem, cenario, id_tipo, especificacao)?;
     let assunto = AssuntoDoProcesso {
         id: tipo.id_assunto,
         rotulo: tipo.assunto,
