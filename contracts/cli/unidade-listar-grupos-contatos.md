@@ -16,4 +16,13 @@ Em uma sessão válida, a leitura abre o Controle e segue o link de **Grupos de 
 
 Com `--json`, a resposta inclui `unidade`, `origem`, `requisicoes`, `total_declarado`, `total_observado`, `faixa_observada` e `grupos`. Cada grupo tem `id` decimal preservado como texto e `nome`. O IES confere o ID entre a seleção da linha e o link **Consultar**. A leitura termina na lista de grupos.
 
-A CLI aceita uma página preenchida quando a legenda, o contador e as linhas concordam. Uma área de tabela sem prova de zero retorna `Lista(VazioNaoComprovado)`. A CLI recusa paginação e falhas na tabela ou na unidade com código 1 e `stdout` vazio. Se o SEI publicar tela de login, a leitura aplica a política de relogin. [Sessão e relogin](sessao-login.md#relogin-único-nas-leituras).
+A CLI aceita a página preenchida quando a legenda, o contador e as linhas
+concordam. Em um catálogo vazio, o formulário da unidade publica a área
+vazia, os campos da página e os comandos assinados de **Novo** e **Fechar**.
+A resposta usa `total_declarado: 0`, `total_observado: 0`,
+`faixa_observada: null` e `grupos: []`. Uma área vazia com formato
+divergente retorna `Lista(VazioNaoComprovado)`.
+
+A CLI recusa paginação e falhas na tabela ou na unidade com código 1 e
+`stdout` vazio. Em caso de tela de login, aplica a política de relogin.
+[Sessão e relogin](sessao-login.md#relogin-único-nas-leituras).

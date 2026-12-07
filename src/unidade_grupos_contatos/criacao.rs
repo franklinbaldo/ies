@@ -1,7 +1,7 @@
 //! Cadastro de grupo com seleção de contato existente e releitura por ID.
 use super::consulta::{Contato, campo, ler_detalhes, limpo};
-use super::exclusao::{Pagina, abrir, id_lexical, oculto};
-use super::{ACAO, Grupo, web::Contexto};
+use super::exclusao::{Pagina, abrir, id_lexical};
+use super::{ACAO, Grupo, oculto, web::Contexto};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
@@ -267,7 +267,7 @@ fn criar<'a>(
         !cadastro.contato.trim().is_empty(),
         "Informe o nome completo do contato"
     );
-    let antes: Pagina = abrir(sessao, unidade, true, envio)?;
+    let antes: Pagina = abrir(sessao, unidade, envio)?;
     let url = url_novo(&antes.instalacao, &antes.url, &antes.html)?;
     let cookie = sessao.cookie().valor()?;
     let resposta = envio.get(&url, cookie)?;
@@ -285,7 +285,7 @@ fn criar<'a>(
         let aviso =
             "Cadastro do grupo de contatos não confirmado. Consulte o catálogo antes de repetir";
         let resposta = enviar_submissao_via(s, sessao.cookie(), |s, c| envio.post(s, c));
-        let relida = abrir(sessao, Some(&antes.unidade), false, envio).context(aviso)?;
+        let relida = abrir(sessao, Some(&antes.unidade), envio).context(aviso)?;
         let RespostaDoEnvio::Redirecionamento(retorno) = resposta.context(aviso)? else {
             anyhow::bail!(aviso);
         };

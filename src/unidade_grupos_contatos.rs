@@ -15,6 +15,7 @@ mod criacao;
 mod exclusao;
 #[cfg(test)]
 mod tests;
+mod vazio;
 mod web;
 pub(crate) use consulta::{GrupoContato, obter};
 pub(crate) use web::listar;
@@ -36,7 +37,7 @@ struct Grupo {
 struct Lista {
     total_declarado: usize,
     total_observado: usize,
-    faixa_observada: Faixa,
+    faixa_observada: Option<Faixa>,
     grupos: Vec<Grupo>,
 }
 
@@ -61,6 +62,17 @@ fn unico<'a>(mut itens: impl Iterator<Item = Elemento<'a>>) -> Option<Elemento<'
     itens.next().is_none().then_some(primeiro)
 }
 
+fn oculto<'d>(form: Elemento<'d>, nome: &str) -> Option<&'d str> {
+    unico(form.com_id(nome))
+        .filter(|n| {
+            n.nome() == "input"
+                && n.atributo("type") == Some("hidden")
+                && n.atributo("name") == Some(nome)
+                && !n.presente("disabled")
+        })?
+        .atributo("value")
+}
+
 fn ler(
     instalacao: &Instalacao,
     html: &HtmlServido,
@@ -72,10 +84,10 @@ fn ler(
     let form = unico(dom.com_id(FORM)).filter(|e| e.nome() == "form");
     let form = form
         .filter(|_| titulo.is_some_and(|e| e.texto().trim() == TITULO))
-        .filter(|form| {
-            form.atributo("action")
-                .is_some_and(|href| contexto.conferir_link(instalacao, href).is_some())
-        })
+        .ok_or(ErroLista::TelaNaoReconhecida)?;
+    let destino = form
+        .atributo("action")
+        .and_then(|href| contexto.conferir_link(instalacao, href))
         .ok_or(ErroLista::TelaNaoReconhecida)?;
     if crate::controle_contexto::unidade_html(&dom)
         .map_err(ErroLista::Unidade)?
@@ -98,7 +110,15 @@ fn ler(
         .filter(|e| e.nome() == "div")
         .ok_or(ErroLista::TelaNaoReconhecida)?;
     if area.filhos().next().is_none() && area.texto().trim().is_empty() {
-        return Err(ErroLista::VazioNaoComprovado);
+        if !vazio::reconhecer(instalacao, &destino, html, form, contexto) {
+            return Err(ErroLista::VazioNaoComprovado);
+        }
+        return Ok(Lista {
+            total_declarado: 0,
+            total_observado: 0,
+            faixa_observada: None,
+            grupos: Vec::new(),
+        });
     }
     let tabela = unico(area.elementos("table"))
         .filter(|e| e.atributo("summary") == Some(TABELA))
@@ -148,10 +168,10 @@ fn ler_tabela(
     Ok(Lista {
         total_declarado: total,
         total_observado: total,
-        faixa_observada: Faixa {
+        faixa_observada: Some(Faixa {
             inicio: 1,
             fim: total,
-        },
+        }),
         grupos,
     })
 }
