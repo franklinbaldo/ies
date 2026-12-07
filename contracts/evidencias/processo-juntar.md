@@ -5,15 +5,18 @@ operation: processo.juntar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 19
 unresolved_steps: 0
 ---
 
 # processo.juntar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies processo juntar` inclui PDFs nato-digitais de acesso público. A bancada confirma
+dois documentos e confere os bytes de cada PDF pelo número SEI.
+[Teste da juntada de dois PDFs](../../tests/aies_pdf_externo_cli/lote.rs#L4) · [Replay da UnB](https://github.com/franklinbaldo/ies/actions/runs/47902698824)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

@@ -5,15 +5,18 @@ operation: unidade.listar_marcadores
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 41
 unresolved_steps: 0
 ---
 
 # unidade.listar_marcadores
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies marcador listar` consulta o catálogo da unidade. A bancada e o replay cobrem a
+leitura por situação e a troca temporária do filtro S/N com restauração.
+[Teste do catálogo de marcadores](../../tests/aies_marcadores_cli/catalogo_unidade.rs#L369) · [Replay do filtro e restauração](https://github.com/franklinbaldo/ies/actions/runs/47829923878)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

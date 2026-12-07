@@ -5,15 +5,19 @@ operation: processo.acompanhar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 34
 unresolved_steps: 0
 ---
 
 # processo.acompanhar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies processo acompanhar` grava o acompanhamento e oferece `--deixar` para retirá-lo.
+O ensaio registrou a gravação em sete instalações em 20/11 e a retirada em seis em
+05/12. Nessa segunda rodada, a UnB ficou `NOT_RUN`.
+[Ensaio da gravação](../../docs/validacao-live/2026-11-20-promocao-7-instalacoes.md#resultado) · [Ensaio da retirada](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md#resultados-por-instalação-alcançável)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

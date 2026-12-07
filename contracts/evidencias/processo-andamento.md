@@ -5,15 +5,18 @@ operation: processo.andamento
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # processo.andamento
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies processo andamento` registra uma descrição em um único POST ao confirmar e
+confere a inclusão por releitura do histórico.
+[Teste da CLI com confirmação e releitura](../../tests/aies_andamento_cli.rs#L454) · [Ensaio em treinamento](../../docs/validacao-live/2026-11-10-cobertura-7-instalacoes.md#andamento-processo-a)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

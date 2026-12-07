@@ -5,15 +5,18 @@ operation: unidade.listar_blocos
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 63
 unresolved_steps: 0
 ---
 
 # unidade.listar_blocos
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies bloco listar` consulta os blocos da unidade por tipo. A bancada cobre a primeira
+página de blocos de assinatura e a segunda página de blocos internos.
+[Teste da listagem por tipo e página](../../tests/aies_bloco_cli.rs#L317) · [Replay das listas originais](../../src/bloco/acervo.rs#L53)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

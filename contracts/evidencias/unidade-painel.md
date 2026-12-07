@@ -5,15 +5,18 @@ operation: unidade.painel
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # unidade.painel
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies unidade painel` lê os quadros publicados para a unidade ativa. A bancada verifica
+os quadros e o escopo da unidade, e o replay passou nas sete instalações.
+[Teste da leitura do painel](../../tests/aies_comentarios_cli/unidade_painel.rs#L6) · [Replay do painel](https://github.com/franklinbaldo/ies/actions/runs/47877550142)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

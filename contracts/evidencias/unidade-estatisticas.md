@@ -5,15 +5,18 @@ operation: unidade.estatisticas
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # unidade.estatisticas
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies unidade estatisticas` consulta os totais publicados para a unidade e o período. A
+bancada confirma a leitura dos agregados pelo binário.
+[Teste da consulta de agregados](../../tests/unidade_acervo_https/estatisticas.rs#L52) · [Replay de Goiás, UnB e UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47890212538)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

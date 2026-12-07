@@ -5,15 +5,18 @@ operation: unidade.listar_grupos_envio
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # unidade.listar_grupos_envio
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies grupo-envio listar` consulta os grupos publicados para a unidade. O teste de
+paginação da CLI confere o item selecionado e a página lembrada pela sessão.
+[Teste de listagem paginada dos grupos de envio](../../tests/grupo_envio_paginacao_cli.rs#L197)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

@@ -5,15 +5,18 @@ operation: processo.prazo
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 20
 unresolved_steps: 0
 ---
 
 # processo.prazo
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies processo prazo` consulta, define e exclui o prazo. A confirmação confere pelo
+processo relido o prazo definido ou a sua ausência depois da exclusão.
+[Ensaio de prazo nas sete instalações](../../docs/validacao-live/2026-11-10-processo-prazo-7-instalacoes.md) · [Teste de exclusão com releitura](../../tests/aies_prazo_cli/cenarios.rs#L159)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

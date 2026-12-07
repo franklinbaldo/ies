@@ -5,15 +5,18 @@ operation: processo.exportar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 14
 unresolved_steps: 0
 ---
 
 # processo.exportar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies processo exportar` baixa PDF e ZIP nativos. No cenário de PDF integral de Goiás,
+a CLI baixou do anti-IES um arquivo byte a byte igual ao original.
+[Captura e comparação do PDF integral de Goiás](../../docs/validacao-live/2026-12-06-go-editor-exportacao.md)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

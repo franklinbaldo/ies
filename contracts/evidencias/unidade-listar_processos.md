@@ -5,15 +5,19 @@ operation: unidade.listar_processos
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 8
 unresolved_steps: 0
 ---
 
 # unidade.listar_processos
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies unidade listar-processos` consulta a visão detalhada e permite solicitar uma
+página. O ensaio registra a troca de visão e a paginação nas instalações em que o
+Controle ofereceu esses caminhos.
+[Ensaio de listagem e paginação](../../docs/validacao-live/2026-11-04-unidade-paginacao.md) · [Contrato da visão detalhada](../cli/unidade-listar-processos-visao-detalhada.md)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.

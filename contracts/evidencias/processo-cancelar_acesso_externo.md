@@ -5,15 +5,19 @@ operation: processo.cancelar_acesso_externo
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 5
 unresolved_steps: 0
 ---
 
 # processo.cancelar_acesso_externo
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+`ies processo cancelar-acesso-externo` grava o motivo e relê a lista para conferir o
+cancelamento do ID solicitado. A bancada verifica um único POST e preserva as outras
+linhas.
+[Teste da CLI com cancelamento e releitura](../../tests/aies_comentarios_cli/acessos_externos.rs#L99) · [Replay de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47858393262)
+
+Os estados por instalação registram a matriz de demonstrações do Todos.
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
