@@ -91,6 +91,7 @@ fn replay_processo_enviar_email_pen1_e_go() {
             assert!(gravacao::id_procedimento(h).as_deref() == Some(processo.as_str()));
             crate::historico_processo::ler_andamentos(&html(h), &nup).unwrap()
         };
-        assert!(web::novo_registro(ler_historico(antes), ler_historico(depois)).is_ok());
+        web::novo_registro(ler_historico(antes), ler_historico(depois))
+            .unwrap_or_else(|erro| panic!("{inst}: {erro}"));
     }
 }

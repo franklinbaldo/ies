@@ -209,7 +209,7 @@ pub(crate) fn novo_registro(antes: AndamentosLidos, apos: AndamentosLidos) -> Re
     let id = novo
         .descricao
         .strip_prefix("Envio de correspondência eletrônica ")
-        .and_then(|d| d.strip_suffix(" (E-mail)"))
+        .and_then(|d| d.split_whitespace().next())
         .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
         .context("Novo andamento não é uma correspondência eletrônica")?;
     Ok(id.to_owned())
