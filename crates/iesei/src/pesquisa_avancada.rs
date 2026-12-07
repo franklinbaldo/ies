@@ -4,6 +4,13 @@ use crate::observacao::UnidadeExibida;
 use crate::pesquisa_processo::{Pagina, chave_orgaos};
 use rusqlite::{Connection, OptionalExtension, params};
 
+fn inteiro_sql<T>(numero: T) -> rusqlite::Result<i64>
+where
+    i64: TryFrom<T>,
+{
+    i64::try_from(numero).map_err(|_| rusqlite::Error::InvalidQuery)
+}
+
 #[derive(Clone, Copy)]
 pub struct Escopo<'a> {
     pub instalacao: &'a Instalacao,
@@ -83,9 +90,9 @@ pub fn guardar_pagina(
             filtros.de,
             filtros.ate,
             pagina.numero,
-            pagina.inicio,
-            pagina.fim,
-            pagina.total,
+            inteiro_sql(pagina.inicio)?,
+            inteiro_sql(pagina.fim)?,
+            inteiro_sql(pagina.total)?,
         ],
         |r| r.get::<_, i64>(0),
     )?;
@@ -98,7 +105,7 @@ pub fn guardar_pagina(
         tx.execute(
             "INSERT INTO pesquisa_avancada_linha (chave, posicao, id_procedimento)
              VALUES (?1, ?2, ?3)",
-            params![chave, posicao, id],
+            params![chave, inteiro_sql(posicao)?, id],
         )?;
     }
     tx.commit()
@@ -132,9 +139,16 @@ pub fn consultar_pagina(
                 filtros.assunto,
                 filtros.de,
                 filtros.ate,
-                inicio,
+                inteiro_sql(inicio)?,
             ],
-            |r| Ok((r.get::<_, i64>(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            },
         )
         .optional()?;
     let Some((chave, numero, fim, total)) = cabecalho else {
@@ -149,8 +163,8 @@ pub fn consultar_pagina(
     Ok(Some(Pagina {
         numero,
         inicio,
-        fim,
-        total,
+        fim: u64::try_from(fim).map_err(|_| rusqlite::Error::InvalidQuery)?,
+        total: u64::try_from(total).map_err(|_| rusqlite::Error::InvalidQuery)?,
         ids,
     }))
 }
@@ -189,7 +203,7 @@ pub fn guardar_sugestoes(
                 seletor.chave(),
                 orgaos,
                 termo,
-                posicao,
+                inteiro_sql(posicao)?,
                 item.id,
                 item.rotulo,
             ],

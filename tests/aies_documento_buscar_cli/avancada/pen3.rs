@@ -14,9 +14,9 @@ pub(super) const ASSUNTO_ROTULO: &str =
 pub(super) const XML_ASSUNTO: &str = "<itens><item id=\"054\" descricao=\"930.a - FEIRAS. SALÕES. EXPOSIÇÕES. MOSTRAS. CONCURSOS. FESTAS\"/></itens>";
 pub(super) const XML_UNIDADE: &str = "<itens><item id=\"030\" descricao=\"TESTE - Unidade de Teste 1\"/><item id=\"041\" descricao=\"TESTE2 - Unidade de ensaio\"/><item id=\"042\" descricao=\"TESTE3 - Unidade de ensaio\"/></itens>";
 
-pub(super) const ASSUNTO_TOTAL: u32 = 0;
-pub(super) const UNIDADE_TOTAL: u32 = 89;
-pub(super) const UNIDADE_FAIXAS: [(u32, u32); 2] = [(1, 10), (11, 20)];
+pub(super) const ASSUNTO_TOTAL: u64 = 0;
+pub(super) const UNIDADE_TOTAL: u64 = 89;
+pub(super) const UNIDADE_FAIXAS: [(u64, u64); 2] = [(1, 10), (11, 20)];
 pub(super) const UNIDADE_LINHAS: [usize; 2] = [10, 10];
 
 pub(super) const POST_AUTOCOMPLETAR_ASSUNTO: &str = "palavras_pesquisa=930.a";

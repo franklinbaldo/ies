@@ -41,6 +41,7 @@ enum EstadoDeBusca {
     NomeDocumental(&'static str, &'static str, &'static str),
     TipoDocumental(&'static str, &'static str, &'static str),
     ContatoProcessual(u32),
+    Avancada(avancada::Caso),
 }
 
 struct Pasta(PathBuf);
@@ -152,6 +153,7 @@ fn encaminhar(
     canal: &mut impl Read,
     destino: &mut impl Write,
     texto_documental: Option<(&str, &str, &str, &str, &str, u64)>,
+    avancada: Option<(avancada::Caso, usize)>,
 ) {
     let cab = cabecalho(canal);
     let texto = std::str::from_utf8(&cab).unwrap();
@@ -172,6 +174,9 @@ fn encaminhar(
         numero_documental::verificar_numero(&corpo, numero);
         nome_documental::verificar_nome(&corpo, nome);
     }
+    if let Some((caso, indice)) = avancada {
+        avancada::verificar_wire(caso, indice, texto, &corpo);
+    }
     destino.write_all(&cab).unwrap();
     destino.write_all(&corpo).unwrap();
     destino.flush().unwrap();
@@ -188,6 +193,12 @@ fn executar(pasta: &Pasta, args: &[&str]) -> Output {
 fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> Output {
     let requisicoes = if let EstadoDeBusca::ContatoProcessual(n) = estado {
         n
+    } else if matches!(estado, EstadoDeBusca::Avancada(_)) {
+        if args.windows(2).any(|par| par == ["--pagina", "2"]) {
+            5
+        } else {
+            4
+        }
     } else if matches!(
         estado,
         EstadoDeBusca::Paginas
@@ -261,7 +272,11 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
                 }
                 _ => None,
             };
-            encaminhar(&mut canal, &mut destino, texto);
+            let avancada = match estado {
+                EstadoDeBusca::Avancada(caso) => Some((caso, usize::try_from(indice).unwrap())),
+                _ => None,
+            };
+            encaminhar(&mut canal, &mut destino, texto, avancada);
             destino.shutdown(Shutdown::Write).unwrap();
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
@@ -409,3 +424,6 @@ mod contato_processual;
 
 #[path = "aies_documento_buscar_cli/tipo_documental.rs"]
 mod tipo_documental;
+
+#[path = "aies_documento_buscar_cli/avancada.rs"]
+mod avancada;
