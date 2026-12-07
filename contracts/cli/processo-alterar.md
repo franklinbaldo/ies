@@ -3,7 +3,7 @@ type: CommandContract
 title: Alteração experimental de campo cadastral do processo
 description: Prévia cadastral e confirmação de assuntos no perfil público do PEN3 e na bancada
 operation: processo.alterar
-command: "ies processo alterar NUP (--especificacao TEXTO | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO | --retirar-assunto ID | --nivel publico|restrito [--hipotese-legal ID#NOME] | --tipo TIPO) [--confirmar]"
+command: "ies processo alterar NUP (--especificacao TEXTO [--observacao TEXTO] | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO | --retirar-assunto ID | --nivel publico|restrito [--hipotese-legal ID#NOME] | --tipo TIPO) [--confirmar]"
 effect: write-process-state
 implementation: partial
 ---
@@ -40,7 +40,7 @@ restrito com hipótese identificada, exclusivamente na bancada. O perfil
 PEN3 permanece público. Os
 interessados (IDs lexicais, ordem e duplicatas) e observações preenchidas
 devem ser preservados quando não são o campo alvo. O corpo derivado usa
-CRLF no textarea; a transição SQLite altera somente a coluna alvo e
+CRLF no textarea; a transição SQLite altera somente as colunas efetivamente modificadas e
 conserva o texto bruto da observação nas alterações de especificação. Na
 alteração de observação, grava CRLF e relê LF. Na bancada, os dois textos
 podem ser alterados juntos (`--especificacao TEXTO --observacao TEXTO`):
@@ -126,7 +126,7 @@ inventaria duas consultas à hipótese legal; os corpos originais não
 foram confrontados nesta fatia.
 
 Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez e exige
-releitura do NUP, ID e igualdade do cadastro lido, exceto o campo solicitado.
+releitura do NUP, ID e igualdade do cadastro lido, exceto os campos solicitados.
 Resposta 302/200 ou perdida não prova efeito nem rollback; sem retry.
 Divergência ou falha de releitura sai 1 sem JSON de sucesso.
 Quando uma falha de resposta é reconciliada pela releitura,

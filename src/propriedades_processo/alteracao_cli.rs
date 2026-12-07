@@ -91,7 +91,11 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         tipo,
     ) {
         (Some(texto), Some(_), None, None, None, None, None, None) => (
-            Campo::Textos(observacao_normalizada.as_deref().expect("observação presente")),
+            Campo::Textos(
+                observacao_normalizada
+                    .as_deref()
+                    .expect("observação presente"),
+            ),
             texto.clone(),
             "especificacao_anterior",
             "especificacao_pedida",
@@ -166,7 +170,11 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
             "tipo_pedido",
             "tipo de processo",
         ),
-        _ => return Some(Err(anyhow::anyhow!("Exige um campo cadastral ou os dois textos"))),
+        _ => {
+            return Some(Err(anyhow::anyhow!(
+                "Exige um campo cadastral ou os dois textos"
+            )));
+        }
     };
     let nup = numero.as_str();
     Some(crate::processo_concluir_cli::com_sessao(
@@ -204,7 +212,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 println!("{valor}");
             } else if let Campo::Textos(observacao) = campo {
                 if previa.alterado {
-                    println!("Processo {nup}: especificação e observação alteradas e relidas.");
+                    println!("Processo {nup}: alteração conjunta dos textos confirmada por releitura.");
                 } else if necessaria {
                     println!(
                         "Prévia do processo {nup}: especificação {:?} → {:?}; observação {:?} → {observacao:?}. Nenhuma escrita.",

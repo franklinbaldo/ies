@@ -230,16 +230,36 @@ fn observacao_com_releitura_divergente_nao_confirma_nem_repete() {
 #[test]
 fn dois_textos_uma_escrita_e_releitura_integral() {
     for (especificacao, observacao, wire, lida, confirmar, necessaria) in [
-        ("Nova descrição", NOVA_ENTRADA, NOVA_WIRE, NOVA_LIDA, false, true),
-        ("Nova descrição", NOVA_ENTRADA, NOVA_WIRE, NOVA_LIDA, true, true),
+        (
+            "Nova descrição",
+            NOVA_ENTRADA,
+            NOVA_WIRE,
+            NOVA_LIDA,
+            false,
+            true,
+        ),
+        (
+            "Nova descrição",
+            NOVA_ENTRADA,
+            NOVA_WIRE,
+            NOVA_LIDA,
+            true,
+            true,
+        ),
         (ANTERIOR, NOVA_ENTRADA, NOVA_WIRE, NOVA_LIDA, true, true),
         ("Nova descrição", OBS_BRUTA, OBS_BRUTA, OBS_LIDA, true, true),
         (ANTERIOR, OBS_BRUTA, OBS_BRUTA, OBS_LIDA, true, false),
         ("Nova descrição", "", "", "", true, true),
     ] {
         let mut args = vec![
-            "--json", "processo", "alterar", NUP, "--especificacao", especificacao,
-            "--observacao", observacao,
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--especificacao",
+            especificacao,
+            "--observacao",
+            observacao,
         ];
         if confirmar {
             args.push("--confirmar");
@@ -253,8 +273,15 @@ fn dois_textos_uma_escrita_e_releitura_integral() {
         let posts: Vec<_> = pedidos.iter().filter(|p| p.starts_with("POST ")).collect();
         if confirmar && necessaria {
             assert_eq!(posts.len(), 1);
-            let post = pedidos.iter().position(|p| p == "POST procedimento_alterar 302").unwrap();
-            assert!(pedidos[post + 1..].iter().any(|p| p == "GET procedimento_alterar 200"));
+            let post = pedidos
+                .iter()
+                .position(|p| p == "POST procedimento_alterar 302")
+                .unwrap();
+            assert!(
+                pedidos[post + 1..]
+                    .iter()
+                    .any(|p| p == "GET procedimento_alterar 200")
+            );
             especificacao.clone_into(&mut antes.anterior.processos[0].2);
             if lida != OBS_LIDA {
                 wire.clone_into(&mut antes.observacoes[0].1);
@@ -265,4 +292,44 @@ fn dois_textos_uma_escrita_e_releitura_integral() {
         }
         assert_eq!((antes, tipos), depois);
     }
+}
+
+// Se a releitura comprovar somente um texto, não emitir sucesso nem repetir.
+#[test]
+fn dois_textos_releitura_parcial_nao_confirma() {
+    fn banco_divergente() -> (Connection, Instalacao) {
+        let (banco, instalacao) = banco_com_cadastro();
+        banco
+            .execute_batch(
+                "CREATE TEMP TRIGGER divergir_observacao AFTER UPDATE OF observacoes
+                 ON processo_criado WHEN NEW.id_procedimento='91'
+                 BEGIN UPDATE processo_criado SET observacoes=OLD.observacoes WHERE id=NEW.id; END;",
+            )
+            .unwrap();
+        (banco, instalacao)
+    }
+    let (saida, _, pedidos, (mut antes, tipos), depois) = executar_em_bancada(
+        &[
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--especificacao",
+            "Nova descrição",
+            "--observacao",
+            NOVA_ENTRADA,
+            "--confirmar",
+        ],
+        false,
+        false,
+        banco_divergente,
+        foto_observacao,
+    );
+    assert_eq!(saida.status.code(), Some(1));
+    assert!(saida.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&saida.stderr).contains("NaoConfirmadoPorDivergencia"));
+    assert_eq!(pedidos.iter().filter(|p| p.starts_with("POST ")).count(), 1);
+    "Nova descrição".clone_into(&mut antes.anterior.processos[0].2);
+    antes.total_changes += 2;
+    assert_eq!((antes, tipos), depois);
 }
