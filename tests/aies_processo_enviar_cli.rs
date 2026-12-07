@@ -17,7 +17,7 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -37,11 +37,16 @@ use infra::{aceitar, cabecalho, identidade, pedido, preparar_banco};
 struct Pasta(PathBuf);
 impl Pasta {
     fn nova() -> Self {
+        static PASTAS_CRIADAS: AtomicUsize = AtomicUsize::new(0);
+        let ordinal = PASTAS_CRIADAS.fetch_add(1, Ordering::Relaxed);
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let pasta = std::env::temp_dir().join(format!("aies-envio-{}-{nanos}", std::process::id()));
+        let pasta = std::env::temp_dir().join(format!(
+            "aies-envio-{}-{nanos}-{ordinal}",
+            std::process::id()
+        ));
         fs::create_dir(&pasta).unwrap();
         Self(pasta)
     }
