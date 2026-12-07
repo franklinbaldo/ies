@@ -58,7 +58,31 @@ pub fn responder(
     };
     match ids.as_slice() {
         // SQLite parcial não prova a inexistência do NUP/documento.
-        [] => Resposta::nova(Estado::DadosInsuficientes),
+        [] => {
+            let excluido = iesei::banco_cassettes::ler(banco, instalacao, cenario)
+                .ok()
+                .flatten()
+                .is_some_and(|controle| {
+                    matches!(
+                        iesei::processo_excluido::confirma_nup(
+                            banco,
+                            instalacao,
+                            cenario,
+                            &numero,
+                            controle.unidade.as_str(),
+                        ),
+                        Ok(true)
+                    )
+                });
+            if excluido {
+                Resposta::html(
+                    r#"<html><body><div class="pesquisaSemResultado">Nenhum resultado encontrado.</div></body></html>"#
+                        .to_owned(),
+                )
+            } else {
+                Resposta::nova(Estado::DadosInsuficientes)
+            }
+        }
         [id] => Resposta::redirecionar(format!(
             "controlador.php?acao=procedimento_trabalhar&acao_origem=protocolo_pesquisa_rapida&{chave}={id}&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}",
             "c".repeat(64)
