@@ -201,6 +201,7 @@ em stderr; opção obrigatória ausente é erro do clap (2).
 - [assunto.buscar](cli/assunto-buscar.md) e [contato.buscar](cli/contato-buscar.md) consultam as sugestões da tela de pesquisa.
 - [documento.buscar](cli/documento-buscar.md): pesquisa Web em documentos pelo número SEI.
 - [documento.listar_publicacoes](cli/documento-listar-publicacoes.md) lê a lista publicada na barra do documento.
+- [documento.assinaturas_externas](cli/documento-assinaturas-externas.md) lê as liberações publicadas na barra do documento.
 - [documento.salvar](cli/documento-salvar.md): prévia local de cópia versionada, sem confirmação remota.
 - [unidade.listar_processos](cli/unidade-listar-processos.md): caixa de processos;
   [visão detalhada](cli/unidade-listar-processos-visao-detalhada.md),
