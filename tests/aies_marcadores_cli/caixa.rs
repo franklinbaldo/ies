@@ -109,6 +109,7 @@ fn preparar_coorte(banco: &Connection) {
 enum Falha {
     Nenhuma,
     Leitura,
+    Tabela,
     RestauracaoSemEfeito,
     Releitura,
 }
@@ -209,6 +210,15 @@ fn realizar(
                 assert!(resposta.starts_with(b"HTTP/1.1 200 "));
                 resposta = b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
             }
+            if passo == 2 && falha == Falha::Tabela {
+                // Corrompe apenas a contagem, mantendo o formulário e o Content-Length.
+                let legenda = b"<caption>1 registros - 1 a 1:</caption>";
+                let posicao = resposta
+                    .windows(legenda.len())
+                    .position(|janela| janela == legenda)
+                    .expect("legenda da caixa filtrada");
+                resposta[posicao + b"<caption>".len()] = b'2';
+            }
             let texto = String::from_utf8_lossy(&req);
             let corpo = texto.split_once("\r\n\r\n").unwrap().1.to_owned();
             pedidos.push(Pedido {
@@ -245,6 +255,7 @@ fn caixa_por_marcador_filtra_e_restaura_ou_recusa_sem_publicar_resultados() {
     for (id, falha, esperados, anterior) in [
         ("501", Falha::Nenhuma, 5, ""),
         ("501", Falha::Leitura, 5, ""),
+        ("501", Falha::Tabela, 5, ""),
         ("999", Falha::Nenhuma, 2, ""),
         ("501", Falha::Nenhuma, 5, "0501"),
         ("501", Falha::Leitura, 5, "0501"),
@@ -276,6 +287,14 @@ fn caixa_por_marcador_filtra_e_restaura_ou_recusa_sem_publicar_resultados() {
             assert!(!saida.status.success());
             assert!(saida.stdout.is_empty());
             let erro = String::from_utf8_lossy(&saida.stderr);
+            if falha == Falha::Tabela {
+                assert!(
+                    pedidos[3]
+                        .corpo
+                        .contains("hdnInfraSelecoes=Recebidos%2CGerados")
+                );
+                assert!(!erro.contains("Restauracao do filtro nao confirmada"));
+            }
             if id == "999" {
                 assert!(erro.contains("Marcador ausente"));
             }
