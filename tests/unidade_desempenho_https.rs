@@ -216,7 +216,13 @@ fn desempenho_binario_recusa_periodo_sem_observacao() {
 }
 
 fn conferir_recusa_mutacao(antes: &str, depois: &str, diagnostico: &str) {
-    let saida = executar_com_mutacao(true, "01/02/2024", "29/02/2024", Some((antes, depois)), true);
+    let saida = executar_com_mutacao(
+        true,
+        "01/02/2024",
+        "29/02/2024",
+        Some((antes, depois)),
+        true,
+    );
     assert!(!saida.status.success());
     assert!(saida.stdout.is_empty());
     let erro = String::from_utf8_lossy(&saida.stderr);
