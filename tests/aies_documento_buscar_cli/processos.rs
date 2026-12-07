@@ -275,3 +275,53 @@ fn processo_recusa_totais_positivos_contraditorios_antes_de_paginar() {
         assert!(saida.stdout.is_empty());
     }
 }
+
+#[test]
+fn processo_buscar_nup_exato_retorna_identidade_sem_seguir_302() {
+    let pasta = Pasta::nova();
+    let termo = "00002.000001/2026-00";
+    let saida = executar_com_estado(
+        &pasta,
+        &["--json", "processo", "buscar", termo],
+        EstadoDeBusca::PaginasProcessuais,
+    );
+    assert_eq!(
+        saida.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(json["resultado"], "processo_unico");
+    assert_eq!(json["processo"]["id"], "1");
+    assert_eq!(json["termo"], termo);
+    assert_eq!(json["unidade"], "TESTE");
+    assert_eq!(json["requisicoes"], 3);
+    assert!(json["processo"].get("numero").is_none());
+}
+
+#[test]
+fn processo_buscar_nup_nao_deduz_zero_nem_ignora_filtros() {
+    for args in [
+        vec!["--json", "processo", "buscar", "00002.000099/2026-00"],
+        vec!["--json", "processo", "buscar", "00002"],
+        vec![
+            "--json",
+            "processo",
+            "buscar",
+            "00002.000001/2026-00",
+            "--descricao",
+            "Outra",
+        ],
+    ] {
+        let pasta = Pasta::nova();
+        let saida = executar_com_estado(&pasta, &args, EstadoDeBusca::PaginasProcessuais);
+        assert_eq!(
+            saida.status.code(),
+            Some(1),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        assert!(saida.stdout.is_empty());
+    }
+}
