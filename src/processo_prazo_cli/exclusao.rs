@@ -53,7 +53,7 @@ pub(crate) enum ErroLinkDaLista {
 }
 
 /// Lê o href realmente publicado na pagina do Controle, sem fabricar token.
-pub(super) fn link_da_lista(
+pub(crate) fn link_da_lista(
     html: &crate::tela_html::HtmlServido,
     origem: &str,
 ) -> Result<String, ErroLinkDaLista> {
