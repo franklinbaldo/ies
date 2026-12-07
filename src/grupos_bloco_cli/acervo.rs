@@ -93,3 +93,24 @@ fn area_vazia_sem_contador_declarado_nao_e_catalogo_vazio() {
     );
     assert!(ler_pagina(&html).is_err());
 }
+
+#[test]
+fn pagina_parcial_valida_nao_prova_ausencia_no_catalogo() {
+    let html = HtmlServido::de_teste(
+        "<form id='frmGrupoBlocoLista'><table>\
+         <caption>Lista de Grupos de Blocos (3 registros - 2 a 3):</caption>\
+         <tr><td><input type='checkbox' value='007'></td><td data-label='Nome'>Grupo A</td></tr>\
+         <tr><td><input type='checkbox' value='7'></td><td data-label='Nome'>Grupo  A</td></tr>\
+         </table></form>",
+    );
+    let (legenda, itens) = ler_pagina(&html).unwrap();
+    assert_eq!(legenda.total, 3);
+    assert_eq!(
+        legenda.faixa,
+        Some(crate::legenda::Faixa { inicio: 2, fim: 3 })
+    );
+    assert_eq!(itens.len(), 2);
+    assert_eq!(itens[0].id, "007");
+    assert_eq!(itens[1].id, "7");
+    assert_eq!(itens[0].nome, itens[1].nome);
+}
