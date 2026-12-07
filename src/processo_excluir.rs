@@ -77,6 +77,39 @@ mod tests {
         let duplicada = arvore_para_concluir("10", NUP, "", &[botao.clone(), botao]);
         assert!(ler_exclusao_da_barra(&i, &duplicada, "10").is_err());
     }
+
+    #[test]
+    fn oferta_de_exclusao_preserva_escopo_e_identidade_lexical() {
+        use crate::arvore_processo::tests_concluir::{
+            HASH_RAIZ, absoluta, link_da_tela_do_no,
+        };
+        use crate::propriedades_processo::tests_apoio::com_barra;
+
+        let i = instalacao();
+        let botao = r##"<a href="#" onclick="excluirProcesso();">Excluir</a>"##.to_owned();
+        let sem = arvore_para_concluir("007", NUP, "", &[]);
+        let so_documento = com_barra(&sem, 1, &botao);
+        assert!(ler_exclusao_da_barra(&i, &so_documento, "007").unwrap().is_none());
+
+        let texto = r##"<a href="#" title="excluirProcesso()">Excluir</a>"##.to_owned();
+        let sem_acao = arvore_para_concluir("007", NUP, "", &[texto]);
+        assert!(ler_exclusao_da_barra(&i, &sem_acao, "007").unwrap().is_none());
+
+        let com = arvore_para_concluir("007", NUP, "", std::slice::from_ref(&botao));
+        let tela = ler_exclusao_da_barra(&i, &com, "007").unwrap().unwrap();
+        assert_eq!(tela.as_str(), absoluta(&link_da_tela_do_no("007")));
+        assert!(ler_exclusao_da_barra(&i, &com, "7").is_err());
+
+        // A declaração continua sendo do 007, mas o endereço aponta para 7.
+        let outro = com.replace(&link_da_tela_do_no("007"), &link_da_tela_do_no("7"));
+        assert_ne!(com, outro);
+        assert!(ler_exclusao_da_barra(&i, &outro, "007").is_err());
+
+        let sem_hash = com.replace(HASH_RAIZ, "abc");
+        assert_ne!(com, sem_hash);
+        assert!(ler_exclusao_da_barra(&i, &sem_hash, "007").is_err());
+    }
+
 }
 
 #[cfg(test)]
