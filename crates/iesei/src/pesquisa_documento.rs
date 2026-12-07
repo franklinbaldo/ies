@@ -183,7 +183,7 @@ pub struct PaginaObservada {
     pub linhas: Vec<LinhaPaginada>,
 }
 
-fn validar_pagina(pagina: &PaginaObservada) -> bool {
+pub(crate) fn validar_pagina(pagina: &PaginaObservada) -> bool {
     use std::collections::HashSet;
     let mut ids = HashSet::new();
     pagina.pagina > 0
@@ -203,7 +203,7 @@ fn validar_pagina(pagina: &PaginaObservada) -> bool {
         })
 }
 
-fn inteiro(numero: u64) -> Result<i64, ErroPesquisaDocumento> {
+pub(crate) fn inteiro(numero: u64) -> Result<i64, ErroPesquisaDocumento> {
     i64::try_from(numero).map_err(|_| ErroPesquisaDocumento::EntradaInvalida)
 }
 
