@@ -34,6 +34,20 @@ em `tests/aies_bloco_cli.rs` e são executados no CI oficial, mas
 bilateral com corpos originais das cassettes: **NOT_RUN**. Treinamento
 UnB/GO: **NOT_RUN**, sem novas requisições ao SEI.
 
+## Criar e disponibilizar na unidade geradora
+
+O teste `criar_incluir_destino_e_disponibilizar_sem_semear_id` passou no
+commit `3ee4e031396546595f2249282143730f26de5534`. A CLI usa o identificador
+devolvido por `bloco criar` para definir o destino, incluir um documento,
+executar a prévia e confirmar `bloco disponibilizar`. O teste confere no
+mesmo SQLite o estado final do bloco e a preservação dos vizinhos.
+
+O teste cobre a bancada na unidade geradora. O vínculo na receptora
+permanece ausente nessa bancada. O replay da sequência completa e o
+ensaio correspondente em treinamento seguem `NOT_RUN`.
+[PR #1040](https://github.com/franklinbaldo/ies/pull/1040) ·
+[CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47775651026)
+
 ## Concluir bloco de assinatura
 
 `ies bloco concluir BLOCO [--confirmar]` está integrado para a bancada
