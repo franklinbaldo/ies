@@ -25,7 +25,7 @@ use crate::{
 };
 #[cfg(test)]
 pub(crate) use envio::derivar_pagina;
-pub(crate) use envio::obter_pagina_via;
+pub(crate) use envio::{obter_pagina_via, obter_pagina_via_com_retorno};
 pub(crate) use plano::{codificacao_da_tela, planejar, tamanho_da_pagina};
 pub(crate) use regras::{ErroControleDoFormulario, campos_do_usuario};
 

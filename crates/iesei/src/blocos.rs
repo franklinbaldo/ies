@@ -299,6 +299,13 @@ pub fn acrescentar_assinatura(
             descricao
         ],
     )?;
+    // A identidade acabou de ser criada nesta transação: não é uma
+    // ausência histórica de observação, mas um bloco comprovadamente vazio.
+    tx.execute(
+        "INSERT INTO sim_bloco_detalhe(origem,cenario,tipo,numero,total,inicio,fim)
+         VALUES(?1,?2,?3,?4,0,NULL,NULL)",
+        params![instalacao.url_base(), cenario, tipo.nome(), id],
+    )?;
     tx.commit()?;
     Ok(id)
 }

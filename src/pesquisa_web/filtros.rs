@@ -55,6 +55,8 @@ pub(crate) struct FiltrosDaPesquisa<'a> {
     pub(crate) serie_documental: Option<&'a str>,
     pub(crate) avancados: Option<&'a OpcoesAvancadas>,
     pub(crate) selecoes: &'a [Selecao],
+    /// IDs explícitos resolvidos na primeira tela, nunca pelo rótulo da página seguinte.
+    pub(crate) orgaos_resolvidos: Option<&'a [String]>,
 }
 
 impl FiltrosDaPesquisa<'_> {

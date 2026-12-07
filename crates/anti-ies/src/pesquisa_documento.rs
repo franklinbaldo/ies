@@ -7,9 +7,12 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+pub(crate) mod avancada;
+mod avancada_documental;
 mod coorte_documental;
 use coorte_documental::pesquisa_documental;
 pub(crate) mod contato;
+mod orgaos;
 mod paginas;
 mod processos;
 
@@ -215,7 +218,9 @@ fn periodo_processual(
     cenario: &str,
     unidade: &iesei::observacao::UnidadeExibida,
 ) -> Resposta {
-    use iesei::pesquisa_processo::{Coorte, Criterios, coorte, tipos};
+    use iesei::pesquisa_processo::{
+        Coorte, Criterios, CriteriosComOrgaos, coorte_com_orgaos, tipos,
+    };
     let campo = |nome: &str| campo_opcional(corpo, nome, "");
     let (Some(descricao), Some(observacao)) = (
         campo("txtDescricaoPesquisa"),
@@ -245,18 +250,27 @@ fn periodo_processual(
         Ok(contato) => contato,
         Err(estado) => return Resposta::nova(estado),
     };
+    let Ok(catalogo) = iesei::pesquisa_processo::listar_orgaos(banco, instalacao, cenario, unidade)
+    else {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    };
+    let ids = match orgaos::selecionados(corpo, &catalogo) {
+        Ok(ids) => ids,
+        Err(estado) => return Resposta::nova(estado),
+    };
+    let ids: Vec<_> = ids.iter().map(String::as_str).collect();
     if (tipo.is_empty()
         && de.is_empty()
         && ate.is_empty()
         && id.is_empty()
         && descricao.is_empty()
-        && observacao.is_empty())
+        && observacao.is_empty()
+        && !orgaos::restringe(&catalogo, &ids))
         || campo("txtProtocoloPesquisa").as_deref() != Some("")
         || campo("q").as_deref() != Some("")
         || campo("txtNumeroDocumentoPesquisa").as_deref() != Some("")
         || campo("txtNomeArvoreDocumentoPesquisa").as_deref() != Some("")
         || campo("chkSinConsiderarDocumentos").as_deref() != Some("")
-        || campo("selOrgaoPesquisa%5B%5D").as_deref() != Some("0")
         || [
             "hdnIdAssunto",
             "hdnIdUnidade",
@@ -285,30 +299,35 @@ fn periodo_processual(
         descricao: &descricao,
         observacao: &observacao,
     };
-    match coorte(banco, instalacao, cenario, unidade, periodo) {
+    let criterios = CriteriosComOrgaos {
+        base: periodo,
+        orgaos: &ids,
+    };
+    let resposta = |conteudo: &str| {
+        Resposta::html(orgaos::renderizar(
+            formulario_de_pesquisa(
+                unidade.as_str(),
+                "",
+                ("", "", "", "ambos", "", ""),
+                conteudo,
+                Some(periodo),
+                &tipos,
+                (&id, &rotulo),
+            ),
+            &catalogo,
+            &ids,
+        ))
+    };
+    match coorte_com_orgaos(banco, instalacao, cenario, unidade, criterios) {
         Ok(Coorte::Positiva) => {
-            match processos::pagina(banco, instalacao, cenario, unidade, periodo, deslocamento) {
-                Ok(Some(html)) => Resposta::html(formulario_de_pesquisa(
-                    unidade.as_str(),
-                    "",
-                    ("", "", "", "ambos", "", ""),
-                    &html,
-                    Some(periodo),
-                    &tipos,
-                    (&id, &rotulo),
-                )),
+            match processos::pagina(banco, instalacao, cenario, unidade, criterios, deslocamento) {
+                Ok(Some(html)) => resposta(&html),
                 _ => Resposta::nova(Estado::DadosInsuficientes),
             }
         }
-        Ok(Coorte::Vazia) if deslocamento == 0 => Resposta::html(formulario_de_pesquisa(
-            unidade.as_str(),
-            "",
-            ("", "", "", "ambos", "", ""),
-            "<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>",
-            Some(periodo),
-            &tipos,
-            (&id, &rotulo),
-        )),
+        Ok(Coorte::Vazia) if deslocamento == 0 => {
+            resposta("<div class='pesquisaSemResultado'>Nenhum resultado encontrado.</div>")
+        }
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
@@ -330,6 +349,11 @@ pub fn responder_pesquisa(
     let Ok(Some(controle)) = iesei::banco_cassettes::ler(banco, instalacao, cenario) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
+    let escopo = iesei::pesquisa_avancada::Escopo {
+        instalacao,
+        cenario,
+        unidade: &controle.unidade,
+    };
     match metodo {
         "GET" => {
             let Ok(tipos) =
@@ -337,41 +361,69 @@ pub fn responder_pesquisa(
             else {
                 return Resposta::nova(Estado::DadosInsuficientes);
             };
-            Resposta::html(formulario_de_pesquisa(
-                controle.unidade.as_str(),
-                "",
-                ("", "", "", "ambos", "", ""),
-                "",
-                None,
-                &tipos,
-                ("", ""),
-            ))
+            let Ok(catalogo) = iesei::pesquisa_processo::listar_orgaos(
+                banco,
+                instalacao,
+                cenario,
+                &controle.unidade,
+            ) else {
+                return Resposta::nova(Estado::DadosInsuficientes);
+            };
+            let padrao: Vec<_> = catalogo
+                .iter()
+                .filter(|o| o.selecionado)
+                .map(|o| o.id.as_str())
+                .collect();
+            let html = orgaos::renderizar(
+                formulario_de_pesquisa(
+                    controle.unidade.as_str(),
+                    "",
+                    ("", "", "", "ambos", "", ""),
+                    "",
+                    None,
+                    &tipos,
+                    ("", ""),
+                ),
+                &catalogo,
+                &padrao,
+            );
+            avancada::publicar(html, banco, escopo, None)
+                .and_then(|html| avancada_documental::publicar(html, banco, escopo))
+                .map_or_else(
+                    |_| Resposta::nova(Estado::DadosInsuficientes),
+                    Resposta::html,
+                )
         }
         "POST" => {
+            if let Some(resposta) = avancada::responder(corpo, banco, escopo) {
+                return resposta;
+            }
+            if let Some(resposta) = avancada_documental::responder(corpo, banco, escopo) {
+                return resposta;
+            }
             // As coortes históricas não incluem esses critérios. A consulta
             // precisa de outra observação em vez de devolver uma coorte ampla.
             if corpo.split('&').any(|par| {
                 let Some((nome, valor)) = par.split_once('=') else {
                     return false;
                 };
-                (matches!(nome, "selOrgaoPesquisa%5B%5D" | "selOrgaoPesquisa[]") && valor != "0")
-                    || matches!(
-                        nome,
-                        "chkSinTramitacao"
-                            | "chkSinRestringirOrgao"
-                            | "chkSinConsiderarDocumentos"
-                            | "chkSinRemetente"
-                            | "chkSinDestinatario"
-                            | "hdnIdUnidade"
-                            | "hdnIdAssunto"
-                            | "hdnIdAssinante"
-                            | "hdnIdUsuarioGerador1"
-                            | "hdnIdUsuarioGerador2"
-                            | "hdnIdUsuarioGerador3"
-                            | "txtDinValorInicio"
-                            | "txtDinValorFim"
-                            | "selData"
-                    ) && !valor.is_empty()
+                matches!(
+                    nome,
+                    "chkSinTramitacao"
+                        | "chkSinRestringirOrgao"
+                        | "chkSinConsiderarDocumentos"
+                        | "chkSinRemetente"
+                        | "chkSinDestinatario"
+                        | "hdnIdUnidade"
+                        | "hdnIdAssunto"
+                        | "hdnIdAssinante"
+                        | "hdnIdUsuarioGerador1"
+                        | "hdnIdUsuarioGerador2"
+                        | "hdnIdUsuarioGerador3"
+                        | "txtDinValorInicio"
+                        | "txtDinValorFim"
+                        | "selData"
+                ) && !valor.is_empty()
             }) {
                 return Resposta::nova(Estado::DadosInsuficientes);
             }
@@ -385,6 +437,13 @@ pub fn responder_pesquisa(
                     Some(_) => {}
                 }
                 return periodo_processual(corpo, banco, instalacao, cenario, &controle.unidade);
+            }
+            if corpo.split('&').any(|par| {
+                par.split_once('=').is_some_and(|(nome, valor)| {
+                    matches!(nome, "selOrgaoPesquisa%5B%5D" | "selOrgaoPesquisa[]") && valor != "0"
+                })
+            }) {
+                return Resposta::nova(Estado::DadosInsuficientes);
             }
             pesquisa_documental(
                 corpo,

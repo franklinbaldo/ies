@@ -224,7 +224,10 @@ Em processos, `--considerar-documentos` habilita `--texto`,
 `--assinante` e os valores mínimo e máximo.
 
 Cada autocomplete solicitado faz um POST de consulta. A primeira
-página e a paginação reutilizam as mesmas identidades selecionadas.
+página e a paginação reutilizam as mesmas identidades selecionadas. Para órgãos
+explicitamente pedidos, os IDs lexicais da primeira tela são fixados e
+comparados aos selecionados em cada resposta HTML, sem depender da ordem ou
+do rótulo posterior. Um redirecionamento 302 não fornece esse eco.
 Os formulários das sete instalações do acervo publicam os controles
 de autocomplete. PEN1 e UnB omitem a faixa de valor nas gravações.
 [Cassette de Goiás](../../cassettes/go/pesquisa-paginas-go--c4018448aa04.md) ·

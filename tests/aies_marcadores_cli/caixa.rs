@@ -110,6 +110,7 @@ enum Falha {
     Nenhuma,
     Leitura,
     Tabela,
+    PaginaRecusada,
     RestauracaoSemEfeito,
     Releitura,
 }
@@ -218,6 +219,15 @@ fn realizar(
                     .position(|janela| janela == legenda)
                     .expect("legenda da caixa filtrada");
                 resposta[posicao + b"<caption>".len()] = b'2';
+            }
+            if passo == 3 && falha == Falha::PaginaRecusada {
+                // Total divergente, com os campos da segunda página intactos.
+                let legenda = b"<caption>186 registros - 11 a 20:</caption>";
+                let posicao = resposta
+                    .windows(legenda.len())
+                    .position(|janela| janela == legenda)
+                    .expect("legenda da segunda página filtrada");
+                resposta[posicao + b"<caption>18".len()] = b'5';
             }
             let texto = String::from_utf8_lossy(&req);
             let corpo = texto.split_once("\r\n\r\n").unwrap().1.to_owned();
@@ -431,4 +441,22 @@ fn caixa_por_marcador_pagina_goias_e_restaura_a_partir_da_segunda_pagina() {
     assert_eq!(valor["gerados"]["total_declarado"], 0);
     assert_eq!(valor["filtro_restaurado"], true);
     assert_eq!(valor["completa"], false);
+}
+
+#[test]
+fn caixa_por_marcador_restaura_do_formulario_de_pagina_recusada() {
+    let (saida, pedidos, filtro) = realizar("501", Falha::PaginaRecusada, "", Some("2"));
+    assert!(!saida.status.success());
+    assert!(saida.stdout.is_empty());
+    assert_eq!(filtro, "");
+    assert_eq!(pedidos.len(), 6);
+    assert_eq!(pedidos[4].evento, "POST procedimento_controlar");
+    assert!(pedidos[4].modo_m);
+    assert!(pedidos[4].corpo.contains("selRecebidosPaginacaoSuperior=1"));
+    assert!(pedidos[4].corpo.contains("selRecebidosPaginacaoInferior=1"));
+    assert_eq!(pedidos[5].evento, "GET procedimento_controlar");
+    assert!(pedidos[5].modo_m);
+    assert!(
+        !String::from_utf8_lossy(&saida.stderr).contains("Restauracao do filtro nao confirmada")
+    );
 }
