@@ -327,3 +327,75 @@ fn aies_02_cli_real_unidade_na_detalhada_pagina_posterior() {
 
 #[path = "aies_unidade_cli/colunas.rs"]
 mod colunas;
+
+#[test]
+fn cli_real_le_grupos_de_blocos_da_unidade_em_tres_gets() {
+    let pasta = Pasta::com_modo(0o700);
+    let (cert, identidade) = certificado(&pasta.0);
+    let origem = pasta.privado("origem", ORIGEM);
+    let hash = "a".repeat(64);
+    let url = pasta.privado(
+        "url",
+        &format!("{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_hash={hash}"),
+    );
+    let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
+    let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let porta = proxy.local_addr().unwrap().port();
+    let tunel = thread::spawn(move || {
+        let link = |acao| format!("controlador.php?acao={acao}&infra_hash={hash}");
+        let botao = format!(
+            "<button id='btnGrupoBlocoListar' onclick=\"location.href='{}'\">Listar Grupos</button>",
+            link("grupo_bloco_listar")
+        );
+        let telas = [
+            ("procedimento_controlar", format!("<a id='lnkInfraUnidade'>TESTE</a><input id='hdnTipoVisualizacao' value='R'><table id='tblProcessosRecebidos'><caption>0 registros:</caption></table><table id='tblProcessosGerados'><caption>0 registros:</caption></table><a href='{}'>Blocos</a>", link("bloco_assinatura_listar"))),
+            ("bloco_assinatura_listar", format!("{botao}{botao}")),
+            ("grupo_bloco_listar", "<form id='frmGrupoBlocoLista'><table><caption>Lista de Grupos de Blocos (1 registro):</caption><tr><td><input type='checkbox' value='007'></td><td data-label='Nome'>Grupo A</td></tr></table></form>".into()),
+        ];
+        let tls = TlsAcceptor::new(identidade).unwrap();
+        for (acao, html) in telas {
+            let mut tcp = aceitar(&proxy);
+            assert!(cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
+            tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .unwrap();
+            let mut canal = tls.accept(tcp).unwrap();
+            assert!(
+                cabecalho(&mut canal)
+                    .starts_with(format!("GET /sei/controlador.php?acao={acao}&").as_bytes())
+            );
+            write!(canal, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}", html.len()).unwrap();
+            canal.flush().unwrap();
+        }
+    });
+    let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
+        .args(["--json", "unidade", "listar-grupos-bloco"])
+        .env("IES_URL_CONTROLE_FILE", url)
+        .env("IES_COOKIE_FILE", cookie)
+        .env("IES_ORIGEM_FILE", origem)
+        .env("SSL_CERT_FILE", cert)
+        .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+        .env("HOME", &pasta.0)
+        .env_remove("HTTPS_PROXY")
+        .env_remove("all_proxy")
+        .env_remove("ALL_PROXY")
+        .env_remove("NO_PROXY")
+        .env_remove("no_proxy")
+        .env_remove("IES_CONFIG_FILE")
+        .env_remove("IES_CREDENCIAIS_FILE")
+        .output()
+        .unwrap();
+    tunel.join().unwrap();
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    assert_eq!(
+        json(&saida),
+        serde_json::json!({
+            "unidade": "TESTE",
+            "total_declarado": 1,
+            "itens": [{"id": "007", "nome": "Grupo A"}]
+        })
+    );
+}

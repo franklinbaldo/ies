@@ -64,6 +64,7 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
         UnidadeAcao::Pesquisar { termo } => {
             crate::unidade_pesquisar_cli::pesquisar(cli.json, unidade, termo)
         }
+        UnidadeAcao::ListarGruposBloco => crate::grupos_bloco_cli::executar(unidade, cli.json),
         UnidadeAcao::Atual => crate::unidade_atual_cli::mostrar_unidade_atual(unidade, cli.json),
         UnidadeAcao::Recebidos(lista) => listar(
             cli,

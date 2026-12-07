@@ -26,6 +26,8 @@ pub(crate) enum UnidadeAcao {
     },
     /// Mostra a unidade ativa pelo rótulo publicado na página do Controle
     Atual,
+    /// Lista os grupos de blocos publicados para a unidade ativa
+    ListarGruposBloco,
     /// Lista os processos da unidade na visão detalhada, com colunas; a sessão fica na D
     ListarProcessos {
         /// Exporta a lista verificada para novo arquivo privado

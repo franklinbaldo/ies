@@ -5,14 +5,17 @@ operation: unidade.listar_grupos_bloco
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 14
 unresolved_steps: 0
 ---
 
 # unidade.listar_grupos_bloco
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+Origem: matriz de demonstrações do Todos. O IES implementa a leitura
+da página publicada em [`unidade listar-grupos-bloco`](../cli/unidade-listar-grupos-bloco.md).
+O replay de Goiás usa os passos 2 a 4, 12 e 30 da cassette para conferir
+a navegação e a identidade em listas de 10 e 11 itens.
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com

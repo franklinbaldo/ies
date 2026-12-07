@@ -261,24 +261,35 @@ pub(crate) fn botao_novo(
     url: &str,
     origem: &str,
 ) -> Result<String, FalhaDaLupa> {
+    destino_do_botao(
+        html,
+        url,
+        origem,
+        "btnNovo",
+        AcaoDoSei::GrupoUnidadeCadastrar,
+    )
+}
+
+pub(crate) fn destino_do_botao(
+    html: &crate::tela_html::HtmlServido,
+    url: &str,
+    origem: &str,
+    id: &str,
+    acao: AcaoDoSei,
+) -> Result<String, FalhaDaLupa> {
     let dom = crate::tela_html::arvore(html);
-    let achados = dom.com_id("btnNovo").collect::<Vec<_>>();
+    let achados = dom.com_id(id).collect::<Vec<_>>();
     if achados.is_empty() {
         return Err(FalhaDaLupa::LinkAusente);
     }
-    // Na UnB a cassette publica dois btnNovo com o MESMO destino assinado.
+    // A UnB publica dois btnNovo; Goiás publica dois btnGrupoBlocoListar.
     // Aceitar duplicidade de id apenas se CADA botão publicar sozinho
     // exatamente a mesma URL autorizada. Botão sem alvo ou alvos distintos
     // continuam ambíguos, antes de qualquer outro GET.
     let duplicados = achados.len() > 1;
     let mut destino_unico: Option<String> = None;
     for no in achados {
-        let candidato = match destino_de_candidatos(
-            candidatos_do_controle(no),
-            url,
-            origem,
-            AcaoDoSei::GrupoUnidadeCadastrar,
-        ) {
+        let candidato = match destino_de_candidatos(candidatos_do_controle(no), url, origem, acao) {
             Ok(candidato) => candidato,
             Err(_) if duplicados => return Err(FalhaDaLupa::LinkAmbiguo),
             Err(falha) => return Err(falha),

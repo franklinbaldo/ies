@@ -61,6 +61,7 @@ mod esquema_cli;
 mod formulario_web;
 mod foto_documento;
 mod grupo_envio_cli;
+mod grupos_bloco_cli;
 mod historico;
 mod historico_processo;
 mod indice_caminho_cli;
