@@ -118,10 +118,12 @@ pub(super) fn alterar(
     let quantidade = criado.assuntos.iter().filter(|a| a.id == alvo.id).count();
     match banco.execute(
         "DELETE FROM processo_criado_assunto WHERE id_assunto=?1
-         AND id_processo IN (SELECT id FROM processo_criado
-             WHERE origem=?2 AND cenario=?3 AND id_procedimento=?4 AND nivel=?7
-               AND especificacao=?5 AND observacoes=?6
-               AND hipotese_id IS ?8 AND hipotese_nome IS ?9 AND id_tipo=?10)",
+         AND id_processo IN (SELECT p.id FROM processo_criado p
+             WHERE p.origem=?2 AND p.cenario=?3 AND p.id_procedimento=?4 AND p.nivel=?7
+               AND p.especificacao=?5 AND p.observacoes=?6
+               AND p.hipotese_id IS ?8 AND p.hipotese_nome IS ?9 AND p.id_tipo=?10
+               AND EXISTS (SELECT 1 FROM processo_criado_assunto a
+                           WHERE a.id_processo=p.id AND a.id_assunto<>?1))",
         rusqlite::params![
             alvo.id,
             instalacao.url_base(),

@@ -48,3 +48,67 @@ fn propriedades_projetam_lista_vazia_e_identidades_lexicais_em_ordem() {
             .contains("<input type='hidden' id='hdnAssuntos' name='hdnAssuntos' value=''>")
     );
 }
+
+#[test]
+fn remover_assunto_com_fotografia_antiga_preserva_ultimo_id() {
+    use iesei::criacao_processo::{TipoDeProcesso, criar, ler_criado, registrar};
+
+    let banco = Connection::open_in_memory().unwrap();
+    iesei::banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let cenario = "corrida";
+    let tipo = TipoDeProcesso {
+        id: "12".into(),
+        nome: "Ensaio".into(),
+        id_assunto: "21".into(),
+        assunto: "000.01 - Assunto de Ensaio".into(),
+    };
+    registrar(&banco, &instalacao, cenario, &tipo).unwrap();
+    let criado = criar(&banco, &instalacao, cenario, &tipo.id, "Cadastro", "ORIGEM").unwrap();
+    banco
+        .execute(
+            "UPDATE processo_criado SET nivel=1, hipotese_id='031', hipotese_nome='Base A'
+             WHERE id_procedimento=?1",
+            [&criado.id_procedimento],
+        )
+        .unwrap();
+    banco
+        .execute(
+            "INSERT INTO processo_criado_assunto (id_processo,posicao,id_assunto,assunto)
+             SELECT p.id, x.posicao, '022', '000.02 - Sugestão posterior'
+             FROM processo_criado p CROSS JOIN (SELECT 1 AS posicao UNION ALL SELECT 2) x
+             WHERE p.id_procedimento=?1",
+            [&criado.id_procedimento],
+        )
+        .unwrap();
+    let ler = || {
+        ler_criado(&banco, &instalacao, cenario, &criado.id_procedimento)
+            .unwrap()
+            .unwrap()
+    };
+    let foto = ler();
+    let anterior = "21±000.01 - Assunto de Ensaio¥022±000.02 - Sugestão posterior¥022±000.02 - Sugestão posterior";
+    let primeira = assuntos::alterar(
+        &banco,
+        &instalacao,
+        cenario,
+        &foto,
+        anterior,
+        "022±000.02 - Sugestão posterior¥022±000.02 - Sugestão posterior",
+    );
+    assert_eq!(primeira.estado, Estado::Redirecionamento);
+    let mut esperado = foto.clone();
+    esperado.assuntos.retain(|a| a.id == "022");
+    assert_eq!(ler(), esperado);
+
+    let segunda = assuntos::alterar(
+        &banco,
+        &instalacao,
+        cenario,
+        &foto,
+        anterior,
+        "21±000.01 - Assunto de Ensaio",
+    );
+    assert_eq!(segunda.estado, Estado::RequisicaoInvalida);
+    assert_eq!(ler(), esperado);
+}
