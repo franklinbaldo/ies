@@ -148,13 +148,22 @@ mod tests {
                 numero_processo: "00001.000001/2026-01".into(),
                 numero: "0011519".into(),
                 tipo: "Despacho".into(),
-                revisoes: vec![documento_versoes::Revisao {
-                    versao: NonZeroU32::MIN,
-                    usuario: "U".into(),
-                    unidade: "U".into(),
-                    modificacao: "09/11/2026".into(),
-                    html_corpo: "<p>Modelo</p>".into(),
-                }],
+                revisoes: vec![
+                    documento_versoes::Revisao {
+                        versao: NonZeroU32::MIN,
+                        usuario: "U".into(),
+                        unidade: "U".into(),
+                        modificacao: "09/11/2026".into(),
+                        html_corpo: "<p>Modelo anterior</p>".into(),
+                    },
+                    documento_versoes::Revisao {
+                        versao: NonZeroU32::new(2).unwrap(),
+                        usuario: "U".into(),
+                        unidade: "U".into(),
+                        modificacao: "10/11/2026".into(),
+                        html_corpo: "<p>Modelo atual</p>".into(),
+                    },
+                ],
             },
         )
         .unwrap();
@@ -183,6 +192,39 @@ mod tests {
             documento_versoes::ids_do_processo(&banco, &origem, "cena", "8")
                 .unwrap()
                 .is_empty()
+        );
+
+        // Removida a falha, o mesmo lote deve criar duas identidades
+        // independentes sem alterar a revisão do modelo.
+        banco.execute_batch("DROP TRIGGER falha_segundo;").unwrap();
+        let original = documento_versoes::ler(&banco, &origem, "cena", "42")
+            .unwrap()
+            .unwrap();
+        let criados =
+            criar_multiplo(&banco, &origem, "cena", "U", &["7", "8"], "291", "0011519")
+                .unwrap();
+        assert_eq!(criados.len(), 2);
+        assert_ne!(criados[0].id, criados[1].id);
+        assert_ne!(criados[0].numero_sei, criados[1].numero_sei);
+        for (criado, processo) in criados.iter().zip(["7", "8"]) {
+            assert_eq!(
+                modelo::documentos(&banco, &origem, "cena", processo).unwrap(),
+                vec![criado.clone()]
+            );
+            let copia = documento_versoes::ler(&banco, &origem, "cena", &criado.id.to_string())
+                .unwrap()
+                .unwrap();
+            assert_eq!(copia.id_procedimento, processo);
+            assert_eq!(copia.numero, criado.numero_sei);
+            assert_eq!(copia.revisoes.len(), 1);
+            assert_eq!(copia.revisoes[0].versao, NonZeroU32::MIN);
+            assert_eq!(copia.revisoes[0].html_corpo, "<p>Modelo atual</p>");
+        }
+        assert_eq!(
+            documento_versoes::ler(&banco, &origem, "cena", "42")
+                .unwrap()
+                .unwrap(),
+            original
         );
     }
 }
