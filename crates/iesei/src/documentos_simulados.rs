@@ -3,6 +3,8 @@
 use crate::instalacao::Instalacao;
 use rusqlite::{Connection, OptionalExtension, params};
 
+pub mod exclusao;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Processo {
     pub id: String,

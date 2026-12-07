@@ -87,6 +87,7 @@ acoes_do_sei! {
         DocumentoConsultarRecebido => "documento_consultar_recebido",
         DocumentoDownloadAnexo => "documento_download_anexo",
         DocumentoEnviarEmail => "documento_enviar_email",
+        DocumentoExcluir => "documento_excluir",
         DocumentoEscolherTipo => "documento_escolher_tipo",
         DocumentoGerar => "documento_gerar",
         DocumentoMover => "documento_mover",

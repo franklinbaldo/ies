@@ -27,7 +27,8 @@ pub(super) fn no_de_documento(
     let lista_ciencia =
         crate::documento_ciencia::acao_da_lista(indice + 9, &id, &processo, ciencia);
     let tela = format!(
-        "controlador.php?acao=arvore_visualizar&id_procedimento={processo}&id_documento={id}&infra_hash={}",
+        "controlador.php?acao=arvore_visualizar&id_procedimento={processo}&id_documento={id}&{}&infra_hash={}",
+        crate::documento_excluir::CONTEXTO,
         crate::protocolo_sintetico::INFRA_HASH
     );
     let cancelar = if matches!(situacao, Situacao::Disponivel) {
