@@ -96,3 +96,102 @@ fn buscar(
         crate::protocolo_sintetico::INFRA_HASH
     )))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use iesei::{
+        banco_cassettes::{self, ControleResumido, Linha},
+        documentos_simulados::{Processo, registrar_processo},
+        instalacao::Instalacao,
+        observacao::{TabelaObservada, UnidadeExibida},
+        pesquisa_processo::{Orgao, registrar_orgaos},
+    };
+
+    #[test]
+    fn nup_exato_nao_ignora_orgao_com_nome_codificado() {
+        let mut banco = Connection::open_in_memory().unwrap();
+        banco_cassettes::iniciar(&banco).unwrap();
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let unidade = UnidadeExibida::nova("TESTE").unwrap();
+        let cenario = "nup-exato";
+        let termo = "00002.000001/2026-00";
+        banco_cassettes::guardar(
+            &mut banco,
+            cenario,
+            &ControleResumido {
+                instalacao: instalacao.clone(),
+                unidade: unidade.clone(),
+                recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+                gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+            },
+        )
+        .unwrap();
+        registrar_orgaos(
+            &mut banco,
+            &instalacao,
+            cenario,
+            &unidade,
+            &[
+                Orgao {
+                    id: "0".into(),
+                    nome: "Padrao".into(),
+                    selecionado: true,
+                },
+                Orgao {
+                    id: "01".into(),
+                    nome: "Outro".into(),
+                    selecionado: false,
+                },
+            ],
+        )
+        .unwrap();
+        registrar_processo(
+            &banco,
+            &instalacao,
+            cenario,
+            &Processo {
+                id: "007".into(),
+                nup: termo.into(),
+                unidade: "TESTE".into(),
+            },
+        )
+        .unwrap();
+        let base = format!(
+            "rdoPesquisarEm=P&txtProtocoloPesquisa={termo}&hdnInicio=0&sbmPesquisar=Pesquisar"
+        );
+        for (orgaos, esperado) in [
+            ("selOrgaoPesquisa%5B%5D=0", Estado::Redirecionamento),
+            ("selOrgaoPesquisa%5b%5d=0", Estado::Redirecionamento),
+            (
+                "selOrgaoPesquisa%5B%5D=0&%73elOrgaoPesquisa%5B%5D=01",
+                Estado::DadosInsuficientes,
+            ),
+            (
+                "selOrgaoPesquisa%5B%5D=0&selOrgaoPesquisa%5b%5d=0",
+                Estado::RequisicaoInvalida,
+            ),
+        ] {
+            let resposta = super::super::responder_pesquisa(
+                "POST",
+                "/sei/controlador.php?acao=protocolo_pesquisar",
+                &format!("{base}&{orgaos}"),
+                &banco,
+                &instalacao,
+                cenario,
+            );
+            assert_eq!(resposta.estado, esperado, "{orgaos}");
+            if esperado == Estado::Redirecionamento {
+                assert!(
+                    resposta
+                        .localizacao
+                        .unwrap()
+                        .contains("id_procedimento=007&")
+                );
+            } else {
+                assert!(resposta.localizacao.is_none());
+                assert!(!resposta.corpo.contains("pesquisaSemResultado"));
+            }
+        }
+    }
+}
