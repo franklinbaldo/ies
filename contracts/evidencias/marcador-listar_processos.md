@@ -5,14 +5,20 @@ operation: marcador.listar_processos
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: false
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 7
 unresolved_steps: 0
 ---
 
 # marcador.listar_processos
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+`ies marcador listar-processos` aplica o filtro, abre a página
+solicitada e confere a restauração do filtro anterior. O ensaio de
+6 de dezembro de 2026 em Goiás confirmou a segunda página de
+recebidos e a restauração.
+[Contrato](../cli/marcador-listar-processos.md) ·
+[Captura e ensaio de Goiás](../../docs/validacao-live/2026-12-06-go-filtro-marcador-post.md).
+
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com

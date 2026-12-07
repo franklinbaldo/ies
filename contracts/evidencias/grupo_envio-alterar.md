@@ -5,14 +5,19 @@ operation: grupo_envio.alterar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 14
 unresolved_steps: 0
 ---
 
 # grupo_envio.alterar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+`ies grupo-envio alterar` usa a prévia para conferir a alteração antes
+do POST. Na bancada, a CLI altera o nome, preserva os membros e relê
+o grupo. A repetição da mesma confirmação sai sem outro POST.
+[PR #955](https://github.com/franklinbaldo/ies/pull/955) ·
+[Teste da alteração](../../tests/aies_grupo_envio_criar_cli.rs#L382).
+
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com

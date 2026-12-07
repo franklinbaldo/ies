@@ -5,14 +5,19 @@ operation: grupo_envio.criar
 source: todos-demonstration-matrix
 source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 writes: true
-ies_implemented: false
+ies_implemented: true
 upstream_steps: 8
 unresolved_steps: 0
 ---
 
 # grupo_envio.criar
 
-Origem: matriz de demonstrações do Todos. IES Rust: NÃO IMPLEMENTADO.
+`ies grupo-envio criar` confirma o ID e os membros do novo grupo pela
+releitura. O ensaio de 5 de dezembro de 2026 confirmou a criação no
+PEN1, PEN2, PEN3, PEN4, na UFRJ e em Goiás. A UnB ficou `NOT_RUN`.
+[PR #907](https://github.com/franklinbaldo/ies/pull/907) ·
+[Ensaio em treinamento](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md#resultados-por-instalação-alcançável).
+
 Os estados abaixo pertencem ao Todos, não são vereditos do IES.
 
 As referências #N são passos de roteiro; o link leva à revisão com
