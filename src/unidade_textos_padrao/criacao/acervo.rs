@@ -135,6 +135,7 @@ fn replay_pen3(alterar: bool) {
         lista,
         url: depois.interacao["response"]["url"].as_str().unwrap().into(),
         html,
+        mime: gravacao::mime(depois.interacao),
     };
     let item = catalogo.lista.itens.iter().find(|i| i.id == *id).unwrap();
     let corpo = super::detalhe::conteudo(&ler_html(detalhe), &catalogo, item).unwrap();
@@ -155,6 +156,7 @@ fn replay_pen3(alterar: bool) {
             lista,
             url: antes.interacao["response"]["url"].as_str().unwrap().into(),
             html,
+            mime: gravacao::mime(antes.interacao),
         };
         let item_anterior = anterior_catalogo
             .lista

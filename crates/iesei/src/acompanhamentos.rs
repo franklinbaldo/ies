@@ -272,3 +272,153 @@ pub fn incluir(
     tx.commit()?;
     Ok(novo)
 }
+
+/// Linha da lista da unidade, vinculada ao número do processo sintético.
+pub struct AcompanhamentoNaUnidade {
+    pub processo: String,
+    pub item: Acompanhamento,
+}
+
+/// Indica se o cenário contém alguma observação de acompanhamento da unidade.
+///
+/// # Errors
+/// Propaga falha do SQLite.
+pub fn unidade_observada(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+) -> Result<bool, ErroAcompanhamentos> {
+    Ok(banco.query_row(
+        "SELECT EXISTS(SELECT 1 FROM processo_acompanhamentos_observados
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3)",
+        params![origem.url_base(), cenario, unidade],
+        |linha| linha.get(0),
+    )?)
+}
+
+/// Reúne as linhas observadas da unidade sem alterar o estado dos processos.
+///
+/// # Errors
+/// Propaga falha do SQLite.
+pub fn listar_unidade(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+) -> Result<Vec<AcompanhamentoNaUnidade>, ErroAcompanhamentos> {
+    let mut consulta = banco.prepare(
+        "SELECT p.nup, a.id_acompanhamento, a.grupo, a.observacao
+         FROM processo_acompanhamento_linha a
+         JOIN sim_processo p USING (origem, cenario, id_procedimento)
+         WHERE a.origem=?1 AND a.cenario=?2 AND a.unidade=?3
+         ORDER BY a.id_procedimento, a.posicao",
+    )?;
+    Ok(consulta
+        .query_map(params![origem.url_base(), cenario, unidade], |linha| {
+            Ok(AcompanhamentoNaUnidade {
+                processo: linha.get(0)?,
+                item: Acompanhamento {
+                    id: linha.get(1)?,
+                    grupo: linha.get(2)?,
+                    observacao: linha.get(3)?,
+                },
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Cria um grupo da unidade por uma única instrução SQLite.
+///
+/// # Errors
+/// Propaga a falha de alocação ou de escrita do SQLite.
+/// Devolve `None` se o nome já existir na unidade.
+pub fn criar_grupo(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+    nome: &str,
+) -> Result<Option<String>, ErroAcompanhamentos> {
+    use rusqlite::OptionalExtension as _;
+    Ok(banco
+        .query_row(
+            "INSERT INTO processo_acompanhamento_grupo
+         (origem, cenario, unidade, id_grupo, nome)
+         SELECT ?1, ?2, ?3, CAST(COALESCE(MAX(CAST(id_grupo AS INTEGER)), 0) + 1 AS TEXT), ?4
+         FROM processo_acompanhamento_grupo
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3
+         ON CONFLICT(origem, cenario, unidade, nome) DO NOTHING
+         RETURNING id_grupo",
+            params![origem.url_base(), cenario, unidade, nome],
+            |linha| linha.get(0),
+        )
+        .optional()?)
+}
+
+/// Renomeia o grupo por ID e atualiza a referência pelo nome na mesma unidade.
+///
+/// # Errors
+/// Propaga falhas SQLite e desfaz toda a edição se uma escrita falhar.
+pub fn renomear_grupo(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+    id: &str,
+    nome: &str,
+) -> Result<bool, ErroAcompanhamentos> {
+    use rusqlite::OptionalExtension as _;
+    let tx = banco.unchecked_transaction()?;
+    let anterior: Option<String> = tx
+        .query_row(
+            "SELECT nome FROM processo_acompanhamento_grupo
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+            params![origem.url_base(), cenario, unidade, id],
+            |linha| linha.get(0),
+        )
+        .optional()?;
+    let Some(anterior) = anterior else {
+        return Ok(false);
+    };
+    tx.execute(
+        "UPDATE processo_acompanhamento_grupo SET nome=?5
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+        params![origem.url_base(), cenario, unidade, id, nome],
+    )?;
+    tx.execute(
+        "UPDATE processo_acompanhamento_linha SET grupo=?5
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND grupo=?4",
+        params![origem.url_base(), cenario, unidade, anterior, nome],
+    )?;
+    tx.commit()?;
+    Ok(true)
+}
+
+/// Exclui um grupo sem referências na unidade, preservando o catálogo relível.
+///
+/// # Errors
+/// Propaga falhas do SQLite.
+pub fn excluir_grupo(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+    id: &str,
+) -> Result<bool, ErroAcompanhamentos> {
+    let removidos = banco.execute(
+        "DELETE FROM processo_acompanhamento_grupo AS g
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4
+         AND ((SELECT COUNT(*) FROM processo_acompanhamento_grupo
+               WHERE origem=?1 AND cenario=?2 AND unidade=?3) > 1
+              OR EXISTS (SELECT 1 FROM processo_acompanhamentos_observados
+                         WHERE origem=?1 AND cenario=?2 AND unidade=?3))
+         AND NOT EXISTS (
+             SELECT 1 FROM processo_acompanhamento_linha AS a
+             WHERE a.origem=g.origem AND a.cenario=g.cenario AND a.unidade=g.unidade
+               AND a.grupo=g.nome
+         )",
+        params![origem.url_base(), cenario, unidade, id],
+    )?;
+    Ok(removidos == 1)
+}

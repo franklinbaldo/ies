@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use std::io::Read;
 
 const ACAO: AcaoDoSei = AcaoDoSei::GrupoEmailConsultar;
-const CHAVE: &str = "id_grupo_email";
+pub(super) const CHAVE: &str = "id_grupo_email";
 
 #[derive(Debug, Args)]
 pub(crate) struct GrupoEmail {
@@ -23,6 +23,17 @@ pub(crate) struct GrupoEmail {
 
 #[derive(Debug, Subcommand)]
 enum GrupoEmailAcao {
+    /// Prévia da alteração. Com --confirmar, envia uma única vez
+    Alterar(super::criacao::AlterarArgs),
+    /// Prévia do cadastro. Com --confirmar, envia uma única vez
+    Criar(super::criacao::CriarArgs),
+    /// Prévia de exclusão. Com --confirmar, envia uma única vez
+    Excluir {
+        #[arg(value_parser = super::criacao::id_da_cli)]
+        id: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Mostra um grupo da unidade e seus endereços de e-mail
     Obter {
         /// ID publicado ou nome completo do grupo
@@ -31,18 +42,18 @@ enum GrupoEmailAcao {
 }
 
 #[derive(Serialize)]
-struct Email {
+pub(super) struct Email {
     id: String,
-    email: String,
-    descricao: String,
+    pub(super) email: String,
+    pub(super) descricao: String,
 }
 
 #[derive(Serialize)]
-struct Detalhes {
-    id: String,
-    nome: String,
-    descricao: String,
-    emails: Vec<Email>,
+pub(super) struct Detalhes {
+    pub(super) id: String,
+    pub(super) nome: String,
+    pub(super) descricao: String,
+    pub(super) emails: Vec<Email>,
 }
 
 fn escolher<'a>(lista: &'a Lista, pedido: &str) -> anyhow::Result<&'a Grupo> {
@@ -68,7 +79,7 @@ fn escolher<'a>(lista: &'a Lista, pedido: &str) -> anyhow::Result<&'a Grupo> {
     Ok(grupo)
 }
 
-fn campo<'d>(
+pub(super) fn campo<'d>(
     form: Elemento<'d>,
     tag: &str,
     nome: &'static str,
@@ -87,7 +98,7 @@ fn campo<'d>(
     Ok(campo)
 }
 
-fn enderecos(valor: &str) -> anyhow::Result<Vec<Email>> {
+pub(super) fn enderecos(valor: &str) -> anyhow::Result<Vec<Email>> {
     let mut ids = HashSet::new();
     valor
         .split('¥')
@@ -110,7 +121,11 @@ fn enderecos(valor: &str) -> anyhow::Result<Vec<Email>> {
         .collect()
 }
 
-fn ler_detalhes(html: &HtmlServido, unidade: &str, grupo: &Grupo) -> anyhow::Result<Detalhes> {
+pub(super) fn ler_detalhes(
+    html: &HtmlServido,
+    unidade: &str,
+    grupo: &Grupo,
+) -> anyhow::Result<Detalhes> {
     let dom = arvore(html);
     ensure!(
         crate::controle_contexto::unidade_publicada_compativel(&dom, unidade)?,
@@ -125,6 +140,10 @@ fn ler_detalhes(html: &HtmlServido, unidade: &str, grupo: &Grupo) -> anyhow::Res
         "Tela de consulta de grupo de e-mail inesperada"
     );
     let form = crate::formulario_web::localizar_formulario(&dom, "frmGrupoCadastro")?;
+    ler_campos(form, grupo)
+}
+
+pub(super) fn ler_campos(form: Elemento<'_>, grupo: &Grupo) -> anyhow::Result<Detalhes> {
     let id = campo(form, "input", "hdnIdGrupoEmail", Some("hidden"))?.atributo("value");
     ensure!(
         id == Some(grupo.id.as_str()),
@@ -164,16 +183,33 @@ fn obter_via<R: Read>(
     let instalacao = Instalacao::interpretar(origem).context("Origem do SEI não reconhecida")?;
     let lista = super::ler_via(url_controle, origem, cookie, unidade_pedida, &mut get)?;
     let grupo = escolher(&lista, pedido)?;
+    consultar_linha(&instalacao, &lista.unidade, grupo, cookie, get)
+}
+
+pub(super) fn consultar_linha<R: Read>(
+    instalacao: &Instalacao,
+    unidade: &str,
+    grupo: &Grupo,
+    cookie: &CookieDaSessao,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Detalhes> {
     let [href] = grupo.links_de_consulta.as_slice() else {
         anyhow::bail!("A linha do grupo de e-mail precisa oferecer um único link de consulta");
     };
-    let url = conferir_endereco_relativo_por(&instalacao, href, ACAO, CHAVE, &grupo.id)?;
+    let url = conferir_endereco_relativo_por(instalacao, href, ACAO, CHAVE, &grupo.id)?;
     let html = transporte::decodificar_resposta(get(&url, cookie.valor()?)?)?;
-    ler_detalhes(&html, &lista.unidade, grupo)
+    ler_detalhes(&html, unidade, grupo)
 }
 
 pub(crate) fn executar(cli: &crate::Cli, args: &GrupoEmail) -> anyhow::Result<()> {
-    let GrupoEmailAcao::Obter { grupo } = &args.acao;
+    let grupo = match &args.acao {
+        GrupoEmailAcao::Alterar(args) => return super::criacao::alterar(cli, args),
+        GrupoEmailAcao::Criar(args) => return super::criacao::executar(cli, args),
+        GrupoEmailAcao::Excluir { id, confirmar } => {
+            return super::exclusao::executar(cli, id, *confirmar);
+        }
+        GrupoEmailAcao::Obter { grupo } => grupo,
+    };
     let sessao = super::sessao()?;
     let detalhes = obter_via(
         sessao.url_do_controle(),

@@ -8,7 +8,7 @@ const NUP: &str = "00001.000001/2026-01";
 const DOC: &str = "009";
 const TEXTO: &str = "  Revisão & cadastro\nPróxima ação  ";
 
-fn estado() -> (Connection, Instalacao) {
+pub(super) fn estado() -> (Connection, Instalacao) {
     let mut banco = Connection::open_in_memory().unwrap();
     banco.execute_batch("PRAGMA foreign_keys=ON").unwrap();
     banco_cassettes::iniciar(&banco).unwrap();

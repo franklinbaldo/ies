@@ -182,16 +182,6 @@ respostas de detalhe. Ensaio em treinamento `NOT_RUN`.
 [PR #1104](https://github.com/franklinbaldo/ies/pull/1104) ·
 [Replay do PEN1](https://github.com/franklinbaldo/ies/actions/runs/47839878729)
 
-## Pesquisas salvas do usuário
-
-`ies usuario listar-pesquisas-salvas` abre o seletor a partir da
-tela de pesquisa. O replay confirmou uma pesquisa salva na UnB e
-na UFRJ e zero explícito em Goiás. A CLI usa três GETs. O teste
-em bancada preserva zeros iniciais no ID. Ensaio em treinamento
-`NOT_RUN`.
-[PR #1102](https://github.com/franklinbaldo/ies/pull/1102) ·
-[Replay da UnB, de Goiás e da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47843072039)
-
 ## Criar texto padrão da unidade
 
 `ies texto-padrao criar` oferece prévia. Na confirmação, envia
@@ -201,15 +191,6 @@ resposta ao cadastro e a releitura. A captura não inclui o
 corpo do POST original. Ensaio em treinamento `NOT_RUN`.
 [PR #1110](https://github.com/franklinbaldo/ies/pull/1110) ·
 [Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47845844482)
-
-## Unidades permitidas ao usuário
-
-`ies usuario listar-unidades` consulta a lista de unidades com
-permissão e identifica a unidade ativa pela sigla e pelo ID publicado. A CLI usa dois GETs e
-preserva a unidade da sessão. O replay confirmou o fluxo na UnB,
-na UFRJ e em Goiás. Ensaio em treinamento `NOT_RUN`.
-[PR #1106](https://github.com/franklinbaldo/ies/pull/1106) ·
-[Replay da UnB, da UFRJ e de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47846883513)
 
 ## Grupos de acompanhamento especial
 
@@ -221,15 +202,6 @@ Ensaio em treinamento `NOT_RUN`.
 [PR #1111](https://github.com/franklinbaldo/ies/pull/1111) ·
 [Replay do PEN1, de Goiás, da UFRJ e da UnB](https://github.com/franklinbaldo/ies/actions/runs/47848336903)
 
-## Histórico de acessos do usuário
-
-`ies usuario listar-acessos` segue o menu do Controle até o
-histórico da sessão. O replay conferiu dez registros em Goiás
-e na UnB. O teste com o binário real confirmou dois GETs com
-dados sintéticos. Ensaio em treinamento `NOT_RUN`.
-[PR #1113](https://github.com/franklinbaldo/ies/pull/1113) ·
-[Replay de Goiás e da UnB](https://github.com/franklinbaldo/ies/actions/runs/47849156244)
-
 ## Alterar texto padrão da unidade
 
 `ies texto-padrao alterar ID` abre o formulário associado ao ID.
@@ -240,3 +212,46 @@ não inclui o corpo da requisição original. Ensaio em treinamento
 `NOT_RUN`.
 [PR #1118](https://github.com/franklinbaldo/ies/pull/1118) ·
 [Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47849382209)
+
+## Consultar destinos na lupa
+
+`ies unidade listar-destinos` consulta a lupa de envio ou de
+bloco de assinatura por órgão, sigla, descrição e página. O
+replay da UnB confirmou a lista inteira, três resultados pelo
+filtro por sigla, o zero explícito e a abertura pelo bloco. A
+bancada confirmou filtros, segunda página e preservação dos
+grupos de envio. Os seis replays da lupa passaram, incluindo as
+274 páginas de Goiás. A captura da UnB omite o corpo dos POSTs.
+Ensaio da CLI em treinamento `NOT_RUN`.
+[PR #1120](https://github.com/franklinbaldo/ies/pull/1120) ·
+[Replays da lupa](https://github.com/franklinbaldo/ies/actions/runs/47851961714)
+
+## Excluir texto padrão da unidade
+
+`ies texto-padrao excluir ID` confere a oferta de exclusão na
+linha selecionada. Na bancada, a confirmação envia um POST e
+relê o catálogo para conferir que o ID saiu e os demais foram
+preservados. O replay do PEN3 conferiu a oferta, a resposta de
+redirecionamento e a releitura. A captura omite o corpo da
+requisição original. Ensaio em treinamento `NOT_RUN`.
+[PR #1124](https://github.com/franklinbaldo/ies/pull/1124) ·
+[Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47853228036)
+
+## Listar acompanhamentos especiais
+
+`ies unidade listar-acompanhamentos` percorre todas as páginas
+publicadas, mantém os filtros da sessão e restaura a página
+inicial. O replay passou nas sete instalações e conferiu 850
+itens em 17 páginas em Goiás e 73 em duas na UnB. A bancada
+confirmou os dois POSTs de navegação, para a segunda página e
+para a restauração. Ensaio da CLI em treinamento `NOT_RUN`.
+[PR #1126](https://github.com/franklinbaldo/ies/pull/1126) ·
+[Replay das sete instalações](https://github.com/franklinbaldo/ies/actions/runs/47854190451)
+
+Consulte também as [operações de grupos](matriz-derivacao-cli-grupos.md).
+
+## Listar tipos de processo
+
+`ies cadastro listar-tipos-processo` segue a oferta de **Iniciar Processo** e aplica o filtro publicado quando o Controle abre uma lista parcial. Em Goiás, o POST do filtro e o GET seguinte publicam as mesmas 866 opções. A bancada confirma a listagem sem criar processo. Tipos de documento, tipos externos, hipóteses legais e conferências têm contratos próprios de consulta ainda pendentes. Ensaio da CLI em treinamento `NOT_RUN`.
+
+[PR #1153](https://github.com/franklinbaldo/ies/pull/1153) · [Replay de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47867487120) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47867507619)

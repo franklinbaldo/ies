@@ -136,6 +136,17 @@ pub(super) fn preparar_estado(
         preparar_periodo_processual(banco, instalacao);
     } else if matches!(estado, EstadoDeBusca::PaginasProcessuais) {
         processos::preparar_paginas(banco, instalacao);
+    } else if matches!(estado, EstadoDeBusca::TotaisProcessuaisContraditorios) {
+        processos::preparar_paginas(banco, instalacao);
+        assert_eq!(
+            banco
+                .execute(
+                    "UPDATE pesquisa_processo_pagina SET total=7 WHERE pagina=2 AND descricao=''",
+                    [],
+                )
+                .unwrap(),
+            1
+        );
     } else if let EstadoDeBusca::CoorteProcessualContraditoria(zero_primeiro) = estado {
         processos::preparar_coorte_contraditoria(banco, instalacao, zero_primeiro);
     } else {

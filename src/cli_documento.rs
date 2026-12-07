@@ -8,6 +8,15 @@ pub(crate) enum DocumentoAcao {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
         numero: crate::documento::NumeroDocumento,
     },
+    /// Adiciona um comentário ao documento e confere a lista relida.
+    Comentar {
+        #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
+        numero: crate::documento::NumeroDocumento,
+        #[arg(long, value_parser = crate::processo_comentar_web::texto_do_comentario)]
+        texto: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista liberações de assinatura externa do documento.
     AssinaturasExternas {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]

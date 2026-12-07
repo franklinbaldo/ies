@@ -1,0 +1,152 @@
+//! Catálogo sintético de grupos de blocos da unidade.
+use crate::instalacao::Instalacao;
+use rusqlite::{Connection, Transaction, params};
+
+#[derive(Clone, Copy)]
+pub struct Escopo<'a> {
+    pub instalacao: &'a Instalacao,
+    pub cenario: &'a str,
+    pub unidade: &'a str,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Grupo {
+    pub id: String,
+    pub nome: String,
+}
+
+#[must_use]
+pub fn nome_valido(nome: &str) -> bool {
+    !nome.trim().is_empty()
+        && !nome.chars().any(char::is_control)
+        && nome.encode_utf16().count() <= 100
+}
+
+/// Indica se o catálogo foi semeado para a unidade.
+///
+/// # Errors
+/// Propaga falhas do SQLite.
+pub fn catalogo_existe(banco: &Connection, escopo: Escopo<'_>) -> rusqlite::Result<bool> {
+    banco.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sim_grupo_bloco_catalogo WHERE origem=?1 AND cenario=?2 AND unidade=?3)",
+        params![escopo.instalacao.url_base(), escopo.cenario, escopo.unidade], |r| r.get(0),
+    )
+}
+
+/// Substitui a lista de grupos para preparar o cenário de teste.
+///
+/// # Errors
+/// Recusa identidades inválidas ou repetidas, nomes inválidos e falhas do SQLite.
+pub fn semear(
+    banco: &mut Connection,
+    escopo: Escopo<'_>,
+    grupos: &[Grupo],
+) -> rusqlite::Result<()> {
+    if escopo.cenario.is_empty()
+        || escopo.unidade.trim().is_empty()
+        || grupos.iter().any(|g| {
+            g.id.is_empty()
+                || !g.id.bytes().all(|b| b.is_ascii_digit())
+                || g.id.parse::<i64>().is_err()
+                || !nome_valido(&g.nome)
+        })
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let origem = escopo.instalacao.url_base();
+    let chaves = params![origem, escopo.cenario, escopo.unidade];
+    let tx = banco.transaction()?;
+    tx.execute(
+        "INSERT OR IGNORE INTO sim_grupo_bloco_catalogo VALUES (?1,?2,?3)",
+        chaves,
+    )?;
+    tx.execute(
+        "DELETE FROM sim_grupo_bloco WHERE origem=?1 AND cenario=?2 AND unidade=?3",
+        chaves,
+    )?;
+    for grupo in grupos {
+        tx.execute(
+            "INSERT INTO sim_grupo_bloco VALUES (?1,?2,?3,?4,?5)",
+            params![origem, escopo.cenario, escopo.unidade, grupo.id, grupo.nome],
+        )?;
+    }
+    tx.commit()
+}
+
+/// Lê a lista da unidade. `None` indica catálogo ausente.
+///
+/// # Errors
+/// Propaga falhas do SQLite.
+pub fn listar(banco: &Connection, escopo: Escopo<'_>) -> rusqlite::Result<Option<Vec<Grupo>>> {
+    if !catalogo_existe(banco, escopo)? {
+        return Ok(None);
+    }
+    let mut stmt = banco.prepare(
+        "SELECT id_grupo,nome FROM sim_grupo_bloco
+        WHERE origem=?1 AND cenario=?2 AND unidade=?3 ORDER BY nome COLLATE NOCASE,id_grupo",
+    )?;
+    stmt.query_map(
+        params![escopo.instalacao.url_base(), escopo.cenario, escopo.unidade],
+        |r| {
+            Ok(Grupo {
+                id: r.get(0)?,
+                nome: r.get(1)?,
+            })
+        },
+    )?
+    .collect::<rusqlite::Result<Vec<_>>>()
+    .map(Some)
+}
+
+/// Persiste um grupo na mesma transação que conferiu a unidade da sessão.
+///
+/// # Errors
+/// Recusa nome inválido, catálogo ausente e falhas do SQLite.
+pub fn criar_na_transacao(
+    tx: &Transaction<'_>,
+    escopo: Escopo<'_>,
+    nome: &str,
+) -> rusqlite::Result<String> {
+    if !nome_valido(nome) || !catalogo_existe(tx, escopo)? {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let origem = escopo.instalacao.url_base();
+    let maior: i64 = tx.query_row("SELECT COALESCE(MAX(CAST(id_grupo AS INTEGER)),0) FROM sim_grupo_bloco WHERE origem=?1 AND cenario=?2",
+        params![origem, escopo.cenario], |r| r.get(0))?;
+    let id = maior
+        .checked_add(1)
+        .ok_or(rusqlite::Error::InvalidQuery)?
+        .to_string();
+    tx.execute(
+        "INSERT INTO sim_grupo_bloco VALUES (?1,?2,?3,?4,?5)",
+        params![origem, escopo.cenario, escopo.unidade, id, nome],
+    )?;
+    Ok(id)
+}
+
+/// Renomeia o grupo lexical da unidade dentro da transação já aberta.
+///
+/// # Errors
+/// Recusa nomes inválidos e propaga falhas do SQLite.
+pub fn alterar_na_transacao(
+    tx: &Transaction<'_>,
+    escopo: Escopo<'_>,
+    id: &str,
+    nome: &str,
+) -> rusqlite::Result<bool> {
+    if !nome_valido(nome) {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    tx.execute(
+        "UPDATE sim_grupo_bloco SET nome=?5
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+        params![
+            escopo.instalacao.url_base(),
+            escopo.cenario,
+            escopo.unidade,
+            id,
+            nome
+        ],
+    )
+    .map(|n| n == 1)
+}

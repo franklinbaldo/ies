@@ -1,8 +1,9 @@
 //! Lista de grupos de blocos pela oferta publicada na tela de assinatura.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, TipoBloco};
+use crate::instalacao::Instalacao;
 use crate::legenda::{Legenda, ler_legenda};
-use crate::tela_html::{HtmlServido, arvore};
+use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::envio_post::ler_tela_via;
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
@@ -10,6 +11,9 @@ use anyhow::{Context, ensure};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::io::Read;
+
+mod criar;
+pub(crate) use criar::{GrupoBloco, executar as criar};
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 struct Grupo {
@@ -26,6 +30,95 @@ struct Lista {
     itens: Vec<Grupo>,
 }
 
+fn coluna_nome(tabela: Elemento<'_>) -> anyhow::Result<Option<(usize, usize)>> {
+    let mut cabecalhos = tabela
+        .elementos("tr")
+        .map(|linha| {
+            linha
+                .filhos()
+                .filter(|e| e.nome() == "th")
+                .collect::<Vec<_>>()
+        })
+        .filter(|e| !e.is_empty());
+    let Some(cabecalho) = cabecalhos.next() else {
+        return Ok(None);
+    };
+    ensure!(
+        cabecalhos.next().is_none(),
+        "Cabeçalho de grupos de blocos ambíguo"
+    );
+    let mut nomes = cabecalho
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.texto().trim() == "Nome");
+    let (indice, _) = nomes.next().context("Cabeçalho Nome do grupo ausente")?;
+    ensure!(nomes.next().is_none(), "Cabeçalho Nome do grupo ambíguo");
+    Ok(Some((indice, cabecalho.len())))
+}
+
+fn nome_da_linha(
+    celulas: &[Elemento<'_>],
+    coluna: Option<(usize, usize)>,
+) -> anyhow::Result<String> {
+    let mut nomes = celulas
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.atributo("data-label") == Some("Nome"));
+    let publicado = nomes.next();
+    ensure!(nomes.next().is_none(), "Nome do grupo ambíguo");
+    let indice = if let Some((indice, total)) = coluna {
+        ensure!(
+            celulas.len() == total && publicado.is_none_or(|(publicado, _)| publicado == indice),
+            "Coluna Nome do grupo divergente"
+        );
+        indice
+    } else {
+        publicado.context("Coluna Nome do grupo ausente")?.0
+    };
+    let nome = celulas[indice]
+        .texto()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    ensure!(!nome.is_empty(), "Nome do grupo não confirmado");
+    Ok(nome)
+}
+
+fn lista_vazia(form: Elemento<'_>) -> bool {
+    let mut areas = form.com_id("divInfraAreaTabela");
+    let Some(area) = areas.next() else {
+        return false;
+    };
+    if form.atributo("method") != Some("post")
+        || areas.next().is_some()
+        || area.nome() != "div"
+        || area.filhos().next().is_some()
+        || !area.texto().trim().is_empty()
+        || form.elementos("table").next().is_some()
+    {
+        return false;
+    }
+    [
+        ("hdnInfraTipoPagina", "1"),
+        ("hdnInfraNroItens", "0"),
+        ("hdnInfraItens", ""),
+        ("hdnInfraItensSelecionados", ""),
+        ("hdnInfraItemId", ""),
+    ]
+    .into_iter()
+    .all(|(nome, valor)| {
+        let mut campos = form
+            .descendentes()
+            .filter(|e| e.atributo("name") == Some(nome));
+        campos.next().is_some_and(|c| {
+            c.nome() == "input"
+                && c.atributo("type") == Some("hidden")
+                && c.atributo("value") == Some(valor)
+                && !c.presente("disabled")
+        }) && campos.next().is_none()
+    })
+}
+
 fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
     let dom = arvore(html);
     let form = crate::formulario_web::localizar_formulario(&dom, "frmGrupoBlocoLista")?;
@@ -37,9 +130,19 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
                 .starts_with("Lista de Grupos de Blocos (")
         })
     });
-    let tabela = tabelas
-        .next()
-        .context("Tabela de grupos de blocos ausente")?;
+    let tabela = match tabelas.next() {
+        None if lista_vazia(form) => {
+            return Ok((
+                Legenda {
+                    total: 0,
+                    faixa: None,
+                },
+                Vec::new(),
+            ));
+        }
+        Some(tabela) => tabela,
+        None => anyhow::bail!("Tabela de grupos de blocos ausente"),
+    };
     ensure!(
         tabelas.next().is_none(),
         "Tabela de grupos de blocos ambígua"
@@ -53,6 +156,7 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
         "Legenda de grupos de blocos ambígua"
     );
     let legenda = ler_legenda(&caption.texto())?;
+    let coluna = coluna_nome(tabela)?;
     let mut itens = Vec::new();
     let mut ids = HashSet::new();
     for linha in tabela.elementos("tr") {
@@ -72,18 +176,7 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
             caixas.next().is_none() && ids.insert(id.to_owned()),
             "Identidade de grupo de blocos ambígua"
         );
-        let mut nomes = celulas
-            .iter()
-            .filter(|n| n.atributo("data-label") == Some("Nome"));
-        let nome = nomes
-            .next()
-            .context("Coluna Nome do grupo ausente")?
-            .texto();
-        let nome = nome.split_whitespace().collect::<Vec<_>>().join(" ");
-        ensure!(
-            nomes.next().is_none() && !nome.is_empty(),
-            "Nome do grupo não confirmado"
-        );
+        let nome = nome_da_linha(&celulas, coluna)?;
         itens.push(Grupo {
             id: id.to_owned(),
             nome,
@@ -105,13 +198,20 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
     Ok((legenda, itens))
 }
 
-fn ler_via<R: Read>(
+struct PaginaDaLista {
+    instalacao: Instalacao,
+    unidade: String,
+    url: String,
+    html: HtmlServido,
+}
+
+fn abrir_lista_via<R: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
-) -> anyhow::Result<Lista> {
+) -> anyhow::Result<PaginaDaLista> {
     let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
     let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
     ensure!(
@@ -134,11 +234,27 @@ fn ler_via<R: Read>(
         "btnGrupoBlocoListar",
         AcaoDoSei::GrupoBlocoListar,
     )?;
-    let grupos = transporte::decodificar_resposta(get(&url, cookie)?)?;
-    conferir_unidade(&grupos, &unidade)?;
-    let (legenda, itens) = ler_pagina(&grupos)?;
-    Ok(Lista {
+    let html = transporte::decodificar_resposta(get(&url, cookie)?)?;
+    conferir_unidade(&html, &unidade)?;
+    Ok(PaginaDaLista {
+        instalacao: controle.instalacao,
         unidade,
+        url,
+        html,
+    })
+}
+
+fn ler_via<R: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Lista> {
+    let pagina = abrir_lista_via(url_controle, origem, cookie, unidade_pedida, get)?;
+    let (legenda, itens) = ler_pagina(&pagina.html)?;
+    Ok(Lista {
+        unidade: pagina.unidade,
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
         itens,

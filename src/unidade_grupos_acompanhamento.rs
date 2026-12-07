@@ -1,5 +1,6 @@
 //! Grupos de Acompanhamento Especial publicados na unidade ativa.
 use crate::acao_do_sei::AcaoDoSei;
+use crate::instalacao::Instalacao;
 use crate::legenda::{Faixa, Legenda, ler_legenda};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::envio_post::ler_tela_via;
@@ -10,10 +11,20 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::io::Read;
 
+#[path = "unidade_grupos_acompanhamento/criacao.rs"]
+mod criacao;
+#[path = "unidade_grupos_acompanhamento/exclusao.rs"]
+mod exclusao;
+pub(crate) use criacao::{GrupoAcompanhamento, criar};
+
 #[derive(Serialize)]
 struct Grupo {
     id: String,
     nome: String,
+    #[serde(skip)]
+    alteracoes: Vec<String>,
+    #[serde(skip)]
+    exclusoes: Vec<(String, String)>,
 }
 
 #[derive(Serialize)]
@@ -35,9 +46,36 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
     let mut tabelas = form
         .elementos("table")
         .filter(|tabela| tabela.atributo("summary") == Some("Tabela de Grupos de Acompanhamento."));
-    let tabela = tabelas
-        .next()
-        .context("Tabela de grupos de acompanhamento ausente")?;
+    let Some(tabela) = tabelas.next() else {
+        let mut areas = form.com_id("divInfraAreaTabela");
+        let area = areas
+            .next()
+            .context("Área de grupos de acompanhamento ausente")?;
+        let mut contadores = form.com_id("hdnInfraNroItens");
+        let zero = contadores.next().is_some_and(|no| {
+            no.nome() == "input"
+                && no.atributo("name") == Some("hdnInfraNroItens")
+                && no.atributo("type") == Some("hidden")
+                && no.atributo("value") == Some("0")
+        });
+        ensure!(
+            zero && contadores.next().is_none()
+                && area.nome() == "div"
+                && areas.next().is_none()
+                && area.filhos().next().is_none()
+                && texto(area).is_empty()
+                && form.elementos("table").next().is_none()
+                && !crate::paginacao_controle::controles_de_paginacao(html),
+            "Catálogo sem indicação válida de zero grupos"
+        );
+        return Ok((
+            Legenda {
+                total: 0,
+                faixa: None,
+            },
+            Vec::new(),
+        ));
+    };
     ensure!(
         tabelas.next().is_none(),
         "Tabela de grupos de acompanhamento ambígua"
@@ -69,7 +107,7 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
     let mut itens = Vec::new();
     for linha in linhas {
         let celulas: Vec<_> = linha.filhos().collect();
-        let [selecao, nome, _acoes] = celulas.as_slice() else {
+        let [selecao, nome, acoes] = celulas.as_slice() else {
             anyhow::bail!("Linha de grupo de acompanhamento incompleta");
         };
         ensure!(
@@ -93,6 +131,29 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
         itens.push(Grupo {
             id: id.to_owned(),
             nome,
+            alteracoes: acoes
+                .elementos("a")
+                .filter_map(|no| no.atributo("href"))
+                .filter(|href| {
+                    crate::consulta_do_controlador::menciona_acao(
+                        href,
+                        AcaoDoSei::GrupoAcompanhamentoAlterar,
+                    )
+                })
+                .map(str::to_owned)
+                .collect(),
+            exclusoes: acoes
+                .elementos("a")
+                .filter_map(|a| {
+                    let chamada = a.atributo("onclick")?.trim();
+                    chamada.starts_with("acaoExcluir(").then(|| {
+                        (
+                            a.atributo("href").unwrap_or_default().to_owned(),
+                            chamada.to_owned(),
+                        )
+                    })
+                })
+                .collect(),
         });
     }
     let quantidade = match &legenda.faixa {
@@ -119,13 +180,22 @@ fn conferir_unidade(html: &HtmlServido, unidade: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn ler_via<R: Read>(
+struct Catalogo {
+    instalacao: Instalacao,
+    url_lista: String,
+    url: String,
+    html: HtmlServido,
+    mime: String,
+    lista: Lista,
+}
+
+fn abrir_catalogo<R: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
-) -> anyhow::Result<Lista> {
+) -> anyhow::Result<Catalogo> {
     let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
     let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
     ensure!(
@@ -138,25 +208,60 @@ fn ler_via<R: Read>(
         origem,
         AcaoDoSei::AcompanhamentoListar,
     )?;
-    let cookie = cookie.valor()?;
+    catalogo_da_lista(
+        controle.instalacao,
+        url_lista,
+        unidade,
+        cookie.valor()?,
+        get,
+    )
+}
+
+fn catalogo_da_lista<R: Read>(
+    instalacao: Instalacao,
+    url_lista: String,
+    unidade: String,
+    cookie: &str,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Catalogo> {
     let acompanhamentos = transporte::decodificar_resposta(get(&url_lista, cookie)?)?;
     conferir_unidade(&acompanhamentos, &unidade)?;
     let url = crate::unidade_lupa::destino_do_botao(
         &acompanhamentos,
         &url_lista,
-        origem,
+        &instalacao.url_base(),
         "btnGrupoAcompanhamentoListar",
         AcaoDoSei::GrupoAcompanhamentoListar,
     )?;
-    let grupos = transporte::decodificar_resposta(get(&url, cookie)?)?;
+    let resposta = get(&url, cookie)?;
+    let mime = resposta.mime.clone();
+    let grupos = transporte::decodificar_resposta(resposta)?;
     conferir_unidade(&grupos, &unidade)?;
     let (legenda, itens) = ler_pagina(&grupos)?;
-    Ok(Lista {
+    let lista = Lista {
         unidade,
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
         itens,
+    };
+    Ok(Catalogo {
+        instalacao,
+        url_lista,
+        url,
+        html: grupos,
+        mime,
+        lista,
     })
+}
+
+fn ler_via<R: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Lista> {
+    Ok(abrir_catalogo(url_controle, origem, cookie, unidade_pedida, get)?.lista)
 }
 
 pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {

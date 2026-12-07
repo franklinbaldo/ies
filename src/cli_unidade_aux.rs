@@ -9,6 +9,10 @@ mod grupos_email;
 
 #[path = "unidade_grupos_acompanhamento.rs"]
 mod grupos_acompanhamento;
+pub(crate) use grupos_acompanhamento::{GrupoAcompanhamento, criar as criar_grupo_acompanhamento};
+
+#[path = "unidade_acompanhamentos.rs"]
+mod acompanhamentos;
 
 pub(crate) use grupos_email::{GrupoEmail, obter as obter_grupo_email};
 
@@ -78,6 +82,7 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
         }
         UnidadeAcao::ListarPrazos => prazos::executar(unidade, cli.json),
         UnidadeAcao::ListarGruposEmail => grupos_email::executar(unidade, cli.json),
+        UnidadeAcao::ListarAcompanhamentos => acompanhamentos::executar(unidade, cli.json),
         UnidadeAcao::ListarGruposAcompanhamento => {
             grupos_acompanhamento::executar(unidade, cli.json)
         }

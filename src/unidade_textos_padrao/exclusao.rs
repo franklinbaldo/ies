@@ -1,0 +1,206 @@
+//! Exclusão individual oferecida na linha da lista da unidade.
+use super::*;
+use crate::formulario_web::{
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
+    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, decodificar_atributo,
+    derivar_submissao_com_action, enviar_submissao_via,
+};
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
+
+const EXCLUIR: AcaoDoSei = AcaoDoSei::TextoPadraoInternoExcluir;
+const ID: &str = "hdnInfraItemId";
+const SELECIONADOS: &str = "hdnInfraItensSelecionados";
+const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: EXCLUIR,
+    formulario: FORMULARIO,
+    envio: EnvioDoFormulario::SubmitPorScript,
+    campos_ocultos_exigidos: &["hdnInfraTipoPagina", ID, SELECIONADOS],
+    campos_ocultos_reescritos: &[ID],
+    campos_usuario: &[],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDoFormulario,
+    efeito: EfeitoAvaliado::AlteraCadastroDeTextosPadraoDaUnidade,
+};
+
+#[derive(Serialize)]
+struct Resultado {
+    unidade: String,
+    id: String,
+    nome: String,
+    excluido: bool,
+}
+
+fn preparar(catalogo: &Catalogo, item: &TextoPadrao) -> anyhow::Result<SubmissaoDerivada> {
+    let [(ancora, chamada)] = item.exclusoes.as_slice() else {
+        anyhow::bail!("A linha precisa oferecer uma única exclusão individual");
+    };
+    let prefixo = format!("acaoExcluir('{}',", item.id);
+    ensure!(
+        ancora.strip_prefix("#ID-") == Some(item.id.as_str())
+            && chamada
+                .strip_prefix(&prefixo)
+                .is_some_and(|resto| resto.starts_with('\'') && resto.ends_with("');")),
+        "A oferta de exclusão aponta para outro ID"
+    );
+    let dom = arvore(&catalogo.html);
+    let form = localizar_formulario(&dom, FORMULARIO)?;
+    for nome in [ID, SELECIONADOS] {
+        let mut controles = form.com_id(nome);
+        ensure!(
+            controles
+                .next()
+                .is_some_and(|c| c.atributo("name") == Some(nome)
+                    && c.atributo("type") == Some("hidden")
+                    && c.atributo("value") == Some(""))
+                && controles.next().is_none(),
+            "Seleção da exclusão individual ausente, ambígua ou não vazia"
+        );
+    }
+    let acao = crate::tela_html::javascript::url_de_exclusao_inline(&dom, FORMULARIO)
+        .context("Ação de exclusão individual ausente ou ambígua")?;
+    let acao = decodificar_atributo(&acao);
+    conferir_endereco_relativo_por(
+        &catalogo.instalacao,
+        &acao,
+        EXCLUIR,
+        CHAVE_UNIDADE,
+        &catalogo.unidade_id,
+    )?;
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&catalogo.mime)
+        .context("Charset do formulário de exclusão inválido")?;
+    Ok(derivar_submissao_com_action(
+        &OPERACAO,
+        &catalogo.instalacao,
+        &TelaServida {
+            url: &catalogo.url,
+            html: &catalogo.html,
+            codificacao,
+        },
+        Some(&catalogo.lista.unidade),
+        &[(ID, &item.id)],
+        Some(&acao),
+    )?)
+}
+
+fn conferir_lista(antes: &Lista, depois: &Lista, id: &str) -> anyhow::Result<()> {
+    let outros: HashSet<_> = antes
+        .itens
+        .iter()
+        .filter(|i| i.id != id)
+        .map(|i| (i.id.as_str(), i.nome.as_str(), i.descricao.as_str()))
+        .collect();
+    let relidos: HashSet<_> = depois
+        .itens
+        .iter()
+        .map(|i| (i.id.as_str(), i.nome.as_str(), i.descricao.as_str()))
+        .collect();
+    ensure!(
+        relidos == outros,
+        "A lista relida diverge da exclusão individual pedida"
+    );
+    Ok(())
+}
+
+fn excluir_via<V: EnvioDoControle>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade: Option<&str>,
+    id: &str,
+    confirmar: bool,
+    envio: &mut V,
+) -> anyhow::Result<Resultado> {
+    let catalogo = catalogo_via(url_controle, origem, cookie, unidade, |url, c| {
+        envio.get(url, c)
+    })?;
+    let item = catalogo
+        .lista
+        .itens
+        .iter()
+        .find(|i| i.id == id)
+        .context("ID ausente do catálogo da unidade ativa")?;
+    let submissao = preparar(&catalogo, item)?;
+    if confirmar {
+        let verificar = || -> anyhow::Result<()> {
+            let resposta = enviar_submissao_via(submissao, cookie, |s, c| envio.post(s, c))?;
+            let RespostaDoEnvio::Redirecionamento(resposta) = resposta else {
+                anyhow::bail!("A exclusão não retornou o redirecionamento esperado");
+            };
+            let loc = resposta
+                .localizacao()
+                .context("Resposta de exclusão sem Location")?;
+            conferir_endereco_relativo_por(
+                &catalogo.instalacao,
+                loc,
+                ACAO,
+                CHAVE_UNIDADE,
+                &catalogo.unidade_id,
+            )?;
+            let (_, query) = loc
+                .split_once('?')
+                .context("Redirecionamento sem parâmetros")?;
+            ensure!(
+                ConsultaDoControlador::ler(query)?.unico("acao_origem")? == EXCLUIR.como_na_url(),
+                "O redirecionamento não corresponde à exclusão"
+            );
+            let html =
+                transporte::decodificar_resposta(envio.get(&catalogo.url, cookie.valor()?)?)?;
+            let depois = ler_lista(
+                &catalogo.instalacao,
+                &html,
+                &catalogo.unidade_id,
+                catalogo.lista.unidade.clone(),
+            )?;
+            conferir_lista(&catalogo.lista, &depois, id)
+        };
+        verificar().context(
+            "Exclusão sem confirmação por releitura. Confira o catálogo antes de repetir",
+        )?;
+    }
+    Ok(Resultado {
+        unidade: catalogo.lista.unidade,
+        id: item.id.clone(),
+        nome: item.nome.clone(),
+        excluido: confirmar,
+    })
+}
+
+pub(crate) fn executar(
+    unidade: Option<&str>,
+    json: bool,
+    id: &str,
+    confirmar: bool,
+) -> anyhow::Result<()> {
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    if confirmar {
+        crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
+    }
+    let resultado = excluir_via(
+        sessao.url_do_controle(),
+        sessao.origem(),
+        sessao.cookie(),
+        unidade,
+        id,
+        confirmar,
+        &mut EnvioHttps,
+    )?;
+    if json {
+        println!("{}", serde_json::to_string(&resultado)?);
+    } else if confirmar {
+        println!(
+            "Texto padrão {} excluído da unidade {}.",
+            resultado.id, resultado.unidade
+        );
+    } else {
+        println!(
+            "Prévia de exclusão do texto padrão {} ({}) da unidade {}.",
+            resultado.id, resultado.nome, resultado.unidade
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod acervo;

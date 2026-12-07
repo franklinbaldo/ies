@@ -89,6 +89,23 @@ pub(crate) enum ProcessoAcao {
         #[arg(long, value_name = "DOCUMENTO")]
         documentos: Vec<String>,
     },
+    /// Lista as disponibilizações de acesso externo publicadas na barra do processo.
+    AcessosExternos {
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+        numero: crate::processo::NumeroProcesso,
+    },
+    /// Prevê e confirma o cancelamento de uma disponibilização de acesso externo.
+    CancelarAcessoExterno {
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+        numero: crate::processo::NumeroProcesso,
+        /// ID exibido por acessos-externos.
+        #[arg(long)]
+        acesso: String,
+        #[arg(long)]
+        motivo: String,
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Lista os comentários comprovadamente publicados do processo, sem escrita.
     Comentarios {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
@@ -98,6 +115,19 @@ pub(crate) enum ProcessoAcao {
     PontosDeControle {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
+    },
+    /// Define ou retira o ponto de controle oferecido para o processo.
+    #[command(group(clap::ArgGroup::new("selecao_do_ponto_de_controle").required(true).args(["ponto", "retirar"])))]
+    PontoDeControle {
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+        numero: crate::processo::NumeroProcesso,
+        /// ID ou rótulo completo, como publicado no formulário.
+        #[arg(long)]
+        ponto: Option<String>,
+        #[arg(long)]
+        retirar: bool,
+        #[arg(long)]
+        confirmar: bool,
     },
     /// Prévia de comentário; confirmação só após prova da escrita.
     Comentar {

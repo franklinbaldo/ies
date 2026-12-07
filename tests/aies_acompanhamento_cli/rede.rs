@@ -56,7 +56,46 @@ pub(super) fn ler_pedido(canal: &mut impl Read) -> (Vec<u8>, String) {
     assert!(tamanho < 65_536);
     let mut corpo = vec![0; tamanho];
     canal.read_exact(&mut corpo).unwrap();
-    let evento = format!("{metodo} {acao}");
+    if metodo == "POST" && acao == "grupo_acompanhamento_cadastrar" {
+        assert_eq!(
+            corpo,
+            b"hdnInfraTipoPagina=1&sbmCadastrarGrupoAcompanhamento=Salvar&txtNome=Triagem+%26+balc%C3%A3o&hdnIdGrupoAcompanhamento="
+        );
+    }
+    if metodo == "POST" && acao == "grupo_acompanhamento_alterar" {
+        assert_eq!(
+            corpo,
+            b"hdnInfraTipoPagina=1&sbmAlterarGrupoAcompanhamento=Salvar&txtNome=Triagem+%26+balc%C3%A3o&hdnIdGrupoAcompanhamento=19"
+        );
+    }
+    if metodo == "POST" && acao == "grupo_acompanhamento_excluir" {
+        let corpo = std::str::from_utf8(&corpo).unwrap();
+        let (contador, selecao) = corpo.split_once('&').unwrap();
+        assert!(matches!(
+            contador,
+            "hdnInfraNroItens=1" | "hdnInfraNroItens=2"
+        ));
+        assert_eq!(
+            selecao,
+            "hdnInfraTipoPagina=1&hdnInfraItemId=20&hdnInfraItensSelecionados="
+        );
+    }
+    let evento = if metodo == "POST" && acao == "acompanhamento_listar" {
+        let pares = std::str::from_utf8(&corpo).unwrap();
+        assert!(pares.split('&').any(|par| par == "selGrupoAcompanhamento="));
+        assert!(
+            pares
+                .split('&')
+                .any(|par| par == "txtPalavrasPesquisaAcompanhamento=")
+        );
+        let indice = pares
+            .split('&')
+            .find_map(|par| par.strip_prefix("hdnInfraPaginaAtual="))
+            .unwrap();
+        format!("{metodo} {acao} {indice}")
+    } else {
+        format!("{metodo} {acao}")
+    };
     cabecalho.extend(corpo);
     (cabecalho, evento)
 }

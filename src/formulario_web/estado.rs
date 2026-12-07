@@ -25,12 +25,15 @@ pub(crate) enum PreferenciaDoUsuario {
 pub(crate) enum EstadoDoProcesso {
     /// O andamento aberto na unidade da sessão (concluir fecha).
     AndamentoAbertoNaUnidade,
+    /// Ponto de controle selecionado e publicado no histórico do processo.
+    PontoDeControleDoProcesso,
     /// A assinatura do usuário no documento (não se desfaz).
     AssinaturaDoDocumento,
     /// Inclusão de documento em bloco de assinatura, provada por releitura do detalhe.
     DocumentoIncluidoNoBloco,
     /// Texto de anotação de um documento em bloco de assinatura.
     AnotacaoDeDocumentoNoBloco,
+    DocumentoRetiradoDoBloco,
     /// Associação processual ao bloco interno ou de reunião.
     ProcessoIncluidoNoBloco,
     /// Inclusão de documento interno, provada por releitura da árvore.
@@ -39,6 +42,8 @@ pub(crate) enum EstadoDoProcesso {
     DocumentoEditado,
     /// Cancelar documento altera o estado permanentemente.
     CancelamentoDoDocumento,
+    /// Cancelamento de uma disponibilização externa, confirmado pela linha de acesso.
+    CancelamentoDoAcessoExterno,
     /// Movimentação de um documento entre processos, conferida em ambas as árvores.
     DocumentoMovido,
     /// As unidades com o processo aberto (enviar abre no destino e, sem
@@ -48,6 +53,8 @@ pub(crate) enum EstadoDoProcesso {
     AndamentoNoHistorico,
     /// Comentário associado à identidade do processo.
     ComentarioNoProcesso,
+    /// Comentário publicado na lista do documento pela relação protocolar.
+    ComentarioNoDocumento,
     /// Inclusão ou remoção de Acompanhamento Especial na unidade.
     AcompanhamentoEspecial,
     /// Cadastro de novo processo na unidade ativa, com identidade conferida.
@@ -70,6 +77,10 @@ pub(crate) enum EstadoDoProcesso {
     BlocoExcluido,
     /// Cadastro de grupo de envio na unidade, conferido pela releitura.
     GrupoEnvioCriadoNaUnidade,
+    /// Cadastro de grupo de blocos, conferido na unidade ativa.
+    GrupoBlocoCriadoNaUnidade,
+    /// Nome do mesmo grupo de blocos conferido na unidade ativa.
+    GrupoBlocoAlteradoNaUnidade,
     /// Alteração de grupo de envio, ainda sem confirmação nesta fatia WIP.
     GrupoEnvioAlteradoNaUnidade,
     /// Exclusão sintética confirmada por ausência em catálogo integral.

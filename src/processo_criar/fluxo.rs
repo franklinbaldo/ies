@@ -23,6 +23,10 @@ use crate::visao_do_controle::EnvioDoControle;
 mod operacoes;
 use operacoes::{CADASTRAR, ESCOLHER_TIPO, FILTRO_TIPOS};
 
+#[path = "catalogo.rs"]
+mod catalogo;
+pub(crate) use catalogo::listar_tipos;
+
 #[path = "cadastro_goias.rs"]
 mod cadastro_goias;
 #[path = "erro_fluxo.rs"]

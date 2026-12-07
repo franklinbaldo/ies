@@ -123,19 +123,19 @@ pub fn coorte(
     if !valido(cenario, criterios) {
         return Err(ErroPesquisaDocumento::EntradaInvalida);
     }
-    let (negativo, positivo) = banco.query_row(
+    let (negativo, totais) = banco.query_row(
         "SELECT EXISTS(SELECT 1 FROM pesquisa_documento_contato_sem_resultado
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7 AND tipo_documental=?8 AND descricao=?9 AND observacao=?10 AND id_contato=?11 AND papel=?12),
-         EXISTS(SELECT 1 FROM pesquisa_documento_contato_pagina
+         (SELECT COUNT(DISTINCT total) FROM pesquisa_documento_contato_pagina
          WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND termo=?4 AND q=?5 AND numero_proprio=?6 AND nome_na_arvore=?7 AND tipo_documental=?8 AND descricao=?9 AND observacao=?10 AND id_contato=?11 AND papel=?12)",
         params![instalacao.url_base(), cenario, unidade.as_str(), termo, q, numero_proprio, nome_na_arvore, tipo_documental, descricao, observacao, id_contato, papel],
-        |linha| Ok((linha.get::<_, bool>(0)?, linha.get::<_, bool>(1)?)),
+        |linha| Ok((linha.get::<_, bool>(0)?, linha.get::<_, i64>(1)?)),
     )?;
-    match (negativo, positivo) {
-        (true, false) => Ok(Coorte::Vazia),
-        (false, true) => Ok(Coorte::Positiva),
-        (false, false) => Ok(Coorte::Desconhecida),
-        (true, true) => Err(ErroPesquisaDocumento::CoorteContraditoria),
+    match (negativo, totais) {
+        (true, 0) => Ok(Coorte::Vazia),
+        (false, 1) => Ok(Coorte::Positiva),
+        (false, 0) => Ok(Coorte::Desconhecida),
+        _ => Err(ErroPesquisaDocumento::CoorteContraditoria),
     }
 }
 

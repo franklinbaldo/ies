@@ -7,15 +7,12 @@ use rusqlite::Connection;
 use std::fmt::Write as _;
 
 pub(crate) mod anotar;
+mod escopo_documental;
+pub(crate) mod retirar;
 
-fn html(d: &Detalhe, unidade: Option<&str>, ofertas: &[Option<String>]) -> String {
-    let mut saida = String::from("<html><body>");
-    if let Some(unidade) = unidade {
-        write!(saida, "<a id='lnkInfraUnidade'>{}</a>", escapar(unidade))
-            .expect("escrever em String");
-    }
-    saida.push_str("<table id='tblProtocolosBlocos'>");
-    let tem_oferta = ofertas.iter().any(Option::is_some);
+fn tabela(d: &Detalhe, ids: &[Option<String>], formulario_retirada: bool) -> String {
+    let mut saida = String::from("<table id='tblProtocolosBlocos'>");
+    let tem_oferta = ids.iter().any(Option::is_some);
     if let Some((inicio, fim)) = d.faixa {
         write!(
             saida,
@@ -40,21 +37,30 @@ fn html(d: &Detalhe, unidade: Option<&str>, ofertas: &[Option<String>]) -> Strin
         }
         saida.push_str("</tr>");
         for (posicao, i) in d.itens.iter().enumerate() {
+            let id = ids.get(posicao).and_then(Option::as_deref);
+            let checkbox = match (formulario_retirada, id) {
+                (true, Some(id)) => retirar::checkbox(&d.numero, id, posicao),
+                _ => "<input type='checkbox'>".into(),
+            };
+            let numero = i.documento.as_deref().unwrap_or("");
             write!(
                 saida,
-                "<tr><td><input type='checkbox'></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td>",
-                escapar(i.documento.as_deref().unwrap_or("")),
+                "<tr><td>{checkbox}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td>",
+                escapar(numero),
                 escapar(&i.processo),
                 escapar(&i.anotacoes),
                 escapar(i.tipo.as_deref().unwrap_or(""))
             )
             .expect("escrever em String");
             if tem_oferta {
-                let oferta = ofertas
-                    .get(posicao)
-                    .and_then(Option::as_deref)
-                    .unwrap_or_default();
-                write!(saida, "<td>{oferta}</td>").expect("escrever em String");
+                saida.push_str("<td>");
+                if let Some(id) = id {
+                    saida.push_str(&anotar::link(&d.numero, id));
+                    if formulario_retirada {
+                        saida.push_str(&retirar::link(&d.numero, id, numero));
+                    }
+                }
+                saida.push_str("</td>");
             }
             saida.push_str("</tr>");
         }
@@ -71,7 +77,27 @@ fn html(d: &Detalhe, unidade: Option<&str>, ofertas: &[Option<String>]) -> Strin
         }
     }
     saida.push_str("</table>");
-    if tem_oferta {
+    saida
+}
+
+fn html(d: &Detalhe, unidade: Option<&str>, ids: &[Option<String>]) -> String {
+    let mut saida = String::from("<html><body>");
+    if let Some(unidade) = unidade {
+        write!(saida, "<a id='lnkInfraUnidade'>{}</a>", escapar(unidade))
+            .expect("escrever em String");
+    }
+    let formulario = unidade.and_then(|_| ids.iter().cloned().collect::<Option<Vec<_>>>());
+    if let Some(formulario) = formulario {
+        let corpo = if d.total == 0 {
+            "<label>Nenhum registro encontrado.</label>".into()
+        } else {
+            tabela(d, ids, true)
+        };
+        saida.push_str(&retirar::formulario(&d.numero, &formulario, &corpo));
+    } else {
+        saida.push_str(&tabela(d, ids, false));
+    }
+    if ids.iter().any(Option::is_some) {
         saida.push_str(
             "<script>function acaoAlterar(link) { infraAbrirJanelaModal(link,700,400); }</script>",
         );
@@ -117,11 +143,20 @@ pub(crate) fn responder(
     };
     match bloco_detalhe::ler(banco, instalacao, cenario, tipo, numero) {
         Ok(Some(detalhe)) => {
-            let Some((unidade, ofertas)) = anotar::ofertas(banco, instalacao, cenario, &detalhe)
-            else {
+            let escopo = escopo_documental::Escopo {
+                banco,
+                instalacao,
+                cenario,
+                bloco: numero,
+            };
+            let unidade = escopo_documental::detalhe_integral(&detalhe)
+                .then(|| escopo.gerado_na_geradora())
+                .flatten();
+            let Some(unidade) = unidade else {
                 return Resposta::html(html(&detalhe, None, &[]));
             };
-            Resposta::html(html(&detalhe, Some(&unidade), &ofertas))
+            let ids = escopo.ids_das_linhas(&detalhe);
+            Resposta::html(html(&detalhe, Some(&unidade), &ids))
         }
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }

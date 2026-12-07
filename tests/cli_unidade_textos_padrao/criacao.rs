@@ -10,6 +10,7 @@ use std::net::Shutdown;
 const CENARIO: &str = "texto-padrao-criar";
 const ALTERAR: &str = "texto_padrao_interno_alterar";
 const CADASTRAR: &str = "texto_padrao_interno_cadastrar";
+const EXCLUIR: &str = "texto_padrao_interno_excluir";
 const HTML: &str = "<p>Revisão & ensaio</p>\n<p>@unidade@</p> ";
 
 fn preparar() -> (Connection, Instalacao) {
@@ -29,7 +30,8 @@ fn preparar() -> (Connection, Instalacao) {
     .unwrap();
     banco.execute(
         "INSERT INTO sim_texto_padrao (origem, cenario, unidade, id_texto, nome, descricao, conteudo_html)
-         VALUES (?1, ?2, 'TESTE', '007', 'Prévio', '', '<p>anterior</p>')",
+         VALUES (?1, ?2, 'TESTE', '007', 'Prévio', '', '<p>anterior</p>'),
+                (?1, ?2, 'TESTE', '005', 'Preservado', '', '<p>fica</p>')",
         params![ORIGEM, CENARIO],
     ).unwrap();
     (banco, origem)
@@ -47,15 +49,20 @@ fn servir(backend: &TcpListener, fluxo: &mut (impl Read + Write), esperado: (&st
 
 #[test]
 fn cli_cria_texto_padrao_com_um_post_e_releitura_independente() {
-    exercitar(None);
+    exercitar(CADASTRAR);
 }
 
 #[test]
 fn cli_altera_texto_padrao_com_um_post_preservando_o_id() {
-    exercitar(Some("007"));
+    exercitar(ALTERAR);
 }
 
-fn exercitar(alvo: Option<&str>) {
+#[test]
+fn cli_exclui_texto_padrao_com_um_post_sem_afetar_outro_id() {
+    exercitar(EXCLUIR);
+}
+
+fn exercitar(acao: &'static str) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0, HOST);
     let origem = pasta.privado("origem", ORIGEM);
@@ -73,25 +80,25 @@ fn exercitar(alvo: Option<&str>) {
     let backend = TcpListener::bind("127.0.0.1:0").unwrap();
     let escuta = backend.try_clone().unwrap();
     escuta.set_nonblocking(true).unwrap();
-    let acao = if alvo.is_some() { ALTERAR } else { CADASTRAR };
-    let antes = [
-        ("GET", "procedimento_controlar"),
-        ("GET", ACAO),
-        ("GET", acao),
-    ];
-    let depois = [("POST", acao), ("GET", ACAO), ("GET", CONSULTAR)];
-    let releitura = [
-        ("GET", "procedimento_controlar"),
-        ("GET", ACAO),
-        ("GET", CONSULTAR),
-    ];
-    let roteiro = antes
-        .into_iter()
-        .chain(releitura)
-        .chain(antes)
-        .chain(depois)
-        .chain(releitura);
-    let total = roteiro.clone().count();
+    let lista = [("GET", "procedimento_controlar"), ("GET", ACAO)];
+    let detalhe = lista.into_iter().chain([("GET", CONSULTAR)]);
+    let mut roteiro = lista.to_vec();
+    if acao != EXCLUIR {
+        roteiro.push(("GET", acao));
+    }
+    roteiro.extend(detalhe.clone());
+    roteiro.extend(lista);
+    if acao != EXCLUIR {
+        roteiro.push(("GET", acao));
+    }
+    roteiro.extend([("POST", acao), ("GET", ACAO)]);
+    if acao != EXCLUIR {
+        roteiro.push(("GET", CONSULTAR));
+        roteiro.extend(detalhe);
+    } else {
+        roteiro.extend(lista);
+    }
+    let total = roteiro.len();
     let servidor = std::thread::spawn(move || {
         let (banco, instalacao) = preparar();
         for _ in 0..total {
@@ -100,19 +107,22 @@ fn exercitar(alvo: Option<&str>) {
             tcp.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
             atender_http(&mut tcp, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
-        let quantidade: i64 = banco.query_row(
-            "SELECT count(*) FROM sim_texto_padrao WHERE origem=?1 AND cenario=?2 AND unidade='TESTE'",
-            params![ORIGEM, CENARIO], |r| r.get(0),
-        ).unwrap();
-        let (id, conteudo) = banco
-            .query_row(
-                "SELECT id_texto, conteudo_html FROM sim_texto_padrao
-             WHERE origem=?1 AND cenario=?2 AND unidade='TESTE' AND nome='Novo'",
-                params![ORIGEM, CENARIO],
-                |linha| Ok((linha.get::<_, String>(0)?, linha.get::<_, String>(1)?)),
+        let mut stmt = banco
+            .prepare(
+                "SELECT id_texto, nome, conteudo_html FROM sim_texto_padrao
+             WHERE origem=?1 AND cenario=?2 AND unidade='TESTE' ORDER BY id_texto",
             )
             .unwrap();
-        (id, conteudo, quantidade)
+        stmt.query_map(params![ORIGEM, CENARIO], |linha| {
+            Ok((
+                linha.get::<_, String>(0)?,
+                linha.get::<_, String>(1)?,
+                linha.get::<_, String>(2)?,
+            ))
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
     });
     let tunel = std::thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
@@ -153,39 +163,64 @@ fn exercitar(alvo: Option<&str>) {
         );
         serde_json::from_slice::<Value>(&saida.stdout).unwrap()
     };
-    let mut args = match alvo {
-        Some(id) => vec!["texto-padrao", "alterar", id],
-        None => vec!["texto-padrao", "criar"],
-    };
-    args.extend([
-        "--nome",
-        "Novo",
-        "--descricao",
-        "Criado",
-        "--conteudo-arquivo",
-        arquivo.to_str().unwrap(),
-    ]);
-    let previa = executar(&args);
-    assert!(previa.get("id").is_none());
-    assert_eq!(previa["conteudo_bytes"], HTML.len());
-    let antes = executar(&["texto-padrao", "obter", "007"]);
-    assert_eq!(antes["nome"], "Prévio");
-    assert_eq!(antes["conteudo_html"], "<p>anterior</p>");
-    args.push("--confirmar");
-    let criado = executar(&args);
-    let id = criado["id"].as_str().unwrap();
-    if let Some(alvo) = alvo {
-        assert_eq!(id, alvo);
-    } else {
-        assert_ne!(id, "007");
-    }
-    let relido = executar(&["texto-padrao", "obter", id]);
-    assert_eq!(relido["id"], id);
-    assert_eq!(relido["conteudo_html"], HTML);
-    tunel.join().unwrap();
-    let quantidade = if alvo.is_some() { 1 } else { 2 };
-    assert_eq!(
-        servidor.join().unwrap(),
-        (id.to_owned(), HTML.to_owned(), quantidade)
+    let preservado = (
+        "005".to_owned(),
+        "Preservado".to_owned(),
+        "<p>fica</p>".to_owned(),
     );
+    let previo = (
+        "007".to_owned(),
+        "Prévio".to_owned(),
+        "<p>anterior</p>".to_owned(),
+    );
+    let esperado = if acao == EXCLUIR {
+        let args = ["texto-padrao", "excluir", "007"];
+        let previa = executar(&args);
+        assert_eq!(previa["id"], "007");
+        assert_eq!(previa["excluido"], false);
+        let antes = executar(&["texto-padrao", "obter", "007"]);
+        assert_eq!(antes["conteudo_html"], "<p>anterior</p>");
+        let excluido = executar(&["texto-padrao", "excluir", "007", "--confirmar"]);
+        assert_eq!(excluido["id"], "007");
+        assert_eq!(excluido["excluido"], true);
+        let lista = executar(&["unidade", "listar-textos-padrao"]);
+        assert_eq!(lista["total_declarado"], 1);
+        assert_eq!(lista["itens"][0]["id"], "005");
+        vec![preservado]
+    } else {
+        let mut args = if acao == ALTERAR {
+            vec!["texto-padrao", "alterar", "007"]
+        } else {
+            vec!["texto-padrao", "criar"]
+        };
+        args.extend([
+            "--nome",
+            "Novo",
+            "--descricao",
+            "Criado",
+            "--conteudo-arquivo",
+            arquivo.to_str().unwrap(),
+        ]);
+        let previa = executar(&args);
+        assert!(previa.get("id").is_none());
+        assert_eq!(previa["conteudo_bytes"], HTML.len());
+        let antes = executar(&["texto-padrao", "obter", "007"]);
+        assert_eq!(antes["nome"], "Prévio");
+        assert_eq!(antes["conteudo_html"], "<p>anterior</p>");
+        args.push("--confirmar");
+        let salvo = executar(&args);
+        let id = salvo["id"].as_str().unwrap();
+        assert_eq!(id, if acao == ALTERAR { "007" } else { "8" });
+        let relido = executar(&["texto-padrao", "obter", id]);
+        assert_eq!(relido["id"], id);
+        assert_eq!(relido["conteudo_html"], HTML);
+        let novo = (id.to_owned(), "Novo".to_owned(), HTML.to_owned());
+        if acao == ALTERAR {
+            vec![preservado, novo]
+        } else {
+            vec![preservado, previo, novo]
+        }
+    };
+    tunel.join().unwrap();
+    assert_eq!(servidor.join().unwrap(), esperado);
 }

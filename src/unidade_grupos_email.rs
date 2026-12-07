@@ -12,6 +12,10 @@ use std::io::Read;
 
 #[path = "unidade_grupos_email/consulta.rs"]
 mod consulta;
+#[path = "unidade_grupos_email/criacao.rs"]
+mod criacao;
+#[path = "unidade_grupos_email/exclusao.rs"]
+mod exclusao;
 pub(crate) use consulta::{GrupoEmail, executar as obter};
 
 #[derive(Serialize)]
@@ -21,6 +25,10 @@ struct Grupo {
     descricao: String,
     #[serde(skip)]
     links_de_consulta: Vec<String>,
+    #[serde(skip)]
+    links_de_alteracao: Vec<String>,
+    #[serde(skip)]
+    exclusoes: Vec<(String, String)>,
 }
 
 #[derive(Serialize)]
@@ -149,6 +157,29 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
                 })
                 .map(str::to_owned)
                 .collect(),
+            links_de_alteracao: acoes
+                .elementos("a")
+                .filter_map(|no| no.atributo("href"))
+                .filter(|href| {
+                    crate::consulta_do_controlador::menciona_acao(
+                        href,
+                        AcaoDoSei::GrupoEmailAlterar,
+                    )
+                })
+                .map(str::to_owned)
+                .collect(),
+            exclusoes: acoes
+                .elementos("a")
+                .filter_map(|a| {
+                    let chamada = a.atributo("onclick")?.trim();
+                    chamada.starts_with("acaoExcluir(").then(|| {
+                        (
+                            a.atributo("href").unwrap_or_default().to_owned(),
+                            chamada.to_owned(),
+                        )
+                    })
+                })
+                .collect(),
         });
     }
     let quantidade = match &legenda.faixa {
@@ -167,13 +198,20 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
     Ok((legenda, itens))
 }
 
-fn ler_via<R: Read>(
+struct Catalogo {
+    lista: Lista,
+    url: String,
+    html: HtmlServido,
+    mime: String,
+}
+
+fn catalogo_via<R: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
-) -> anyhow::Result<Lista> {
+) -> anyhow::Result<Catalogo> {
     let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
     let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
     ensure!(
@@ -186,19 +224,41 @@ fn ler_via<R: Read>(
         origem,
         AcaoDoSei::GrupoEmailListar,
     )?;
-    let html = transporte::decodificar_resposta(get(&url, cookie.valor()?)?)?;
+    let resposta = get(&url, cookie.valor()?)?;
+    let mime = resposta.mime.clone();
+    let html = transporte::decodificar_resposta(resposta)?;
+    let lista = lista_na_unidade(&html, unidade)?;
+    Ok(Catalogo {
+        lista,
+        url,
+        html,
+        mime,
+    })
+}
+
+fn lista_na_unidade(html: &HtmlServido, unidade: String) -> anyhow::Result<Lista> {
     ensure!(
-        crate::controle_contexto::unidade_publicada_compativel(&arvore(&html), &unidade)?,
+        crate::controle_contexto::unidade_publicada_compativel(&arvore(html), &unidade)?,
         "Unidade inesperada na lista de grupos de e-mail"
     );
-    let (legenda, itens) = ler_pagina(&html)?;
+    let (legenda, itens) = ler_pagina(html)?;
     Ok(Lista {
         unidade,
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
         itens,
-        paginada: crate::paginacao_controle::controles_de_paginacao(&html),
+        paginada: crate::paginacao_controle::controles_de_paginacao(html),
     })
+}
+
+fn ler_via<R: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Lista> {
+    Ok(catalogo_via(url_controle, origem, cookie, unidade_pedida, get)?.lista)
 }
 
 fn sessao() -> anyhow::Result<ReferenciasDaSessao> {
