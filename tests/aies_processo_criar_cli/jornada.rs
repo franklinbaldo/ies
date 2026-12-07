@@ -144,7 +144,7 @@ fn cria_exclui_e_recria_sem_reutilizar_identidade_nem_link_local() {
                 url: ORIGEM,
                 corpo_post: None,
             },
-            |executar, primeiro, indice| {
+            |executar, primeiro, indice, trilha| {
                 let criado = json(primeiro);
                 assert_eq!(criado["confirmado"], true);
                 let nup = criado["nup"].as_str().unwrap();
@@ -185,7 +185,16 @@ fn cria_exclui_e_recria_sem_reutilizar_identidade_nem_link_local() {
                 let novo_nup = novo["nup"].as_str().unwrap();
                 assert_ne!(nup, novo_nup);
                 // O HOME e o índice da CLI são os mesmos durante toda a jornada.
+                let inicio_pesquisa = trilha.lock().unwrap().len();
                 let antiga = leitura(nup);
+                {
+                    let registro = trilha.lock().unwrap();
+                    let pedidos = &registro[inicio_pesquisa..];
+                    assert!(
+                        pedidos.iter().any(|p| p == "POST protocolo_pesquisa_rapida 200"),
+                        "a consulta do NUP retirado precisa chegar à pesquisa: {pedidos:?}"
+                    );
+                }
                 assert_eq!(antiga.status.code(), Some(1));
                 assert!(antiga.stdout.is_empty());
                 let erro = String::from_utf8_lossy(&antiga.stderr);

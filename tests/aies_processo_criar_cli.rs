@@ -265,7 +265,7 @@ fn executar_em_bancada_na_origem<T: Send + 'static>(
         observar,
         interferir,
         origem_bancada,
-        |executar_cli, saida, _| {
+        |executar_cli, saida, _, _| {
             if reler && saida.status.success() {
                 let resultado: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
                 // A alteração relê o NUP pedido, não um identificador devolvido pelo POST.
@@ -295,7 +295,12 @@ fn executar_em_bancada_com_jornada<T: Send + 'static>(
     observar: fn(&Connection, &Instalacao) -> T,
     interferir: impl Fn(&Connection, &Instalacao) + Send + 'static,
     origem_bancada: OrigemNaBancada,
-    jornada: impl FnOnce(&dyn Fn(&[&str]) -> Output, &Output, &std::path::Path) -> Option<Output>,
+    jornada: impl FnOnce(
+        &dyn Fn(&[&str]) -> Output,
+        &Output,
+        &std::path::Path,
+        &Mutex<Vec<String>>,
+    ) -> Option<Output>,
 ) -> (Output, Option<Output>, Trilhas, T, T) {
     let pasta = Pasta::nova();
     let instalacao = Instalacao::interpretar(origem_bancada.url).unwrap();
@@ -371,7 +376,7 @@ fn executar_em_bancada_com_jornada<T: Send + 'static>(
     let saida = executar_cli(args);
     // O proxy registra cada pedido antes de devolver a resposta à CLI.
     let fim_primeira_cli = trilha.lock().unwrap().len();
-    let leitura = jornada(&executar_cli, &saida, &pasta.0.join("ies.sqlite3"));
+    let leitura = jornada(&executar_cli, &saida, &pasta.0.join("ies.sqlite3"), &trilha);
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     let (antes, depois) = simulador.join().unwrap();
