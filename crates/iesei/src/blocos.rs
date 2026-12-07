@@ -306,6 +306,29 @@ pub fn acrescentar_assinatura(
          VALUES(?1,?2,?3,?4,0,NULL,NULL)",
         params![instalacao.url_base(), cenario, tipo.nome(), id],
     )?;
+    // A criação não depende de um Controle resumido para existir.
+    // A autoridade da geradora, ao contrário, depende de observação válida.
+    if instalacao.url_base() == "https://sei.test/sei" {
+        let fk: i64 = tx.query_row("PRAGMA foreign_keys", [], |r| r.get(0))?;
+        if fk == 1 {
+            tx.execute(
+                "INSERT INTO sim_bloco_cadastro_sintetico(origem,cenario,tipo,numero,grupo)
+                 VALUES(?1,?2,?3,?4,'null')",
+                params![instalacao.url_base(), cenario, tipo.nome(), id],
+            )?;
+            match crate::banco_cassettes::ler(&tx, instalacao, cenario) {
+                Ok(Some(controle)) if !controle.unidade.as_str().contains('\0') => {
+                    tx.execute(
+                        "INSERT INTO sim_bloco_geradora_sintetica(origem,cenario,tipo,numero,unidade)
+                         VALUES(?1,?2,?3,?4,?5)",
+                        params![instalacao.url_base(), cenario, tipo.nome(), id, controle.unidade.as_str()],
+                    )?;
+                }
+                Err(crate::banco_cassettes::ErroBancoCassettes::Sqlite(erro)) => return Err(erro),
+                _ => {}
+            }
+        }
+    }
     tx.commit()?;
     Ok(id)
 }

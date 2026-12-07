@@ -181,3 +181,72 @@ fn vazio_observado_e_ausencia_de_observacao_sao_estados_distintos() {
     };
     assert!(guardar(&mut banco, &instalacao, "um", &nao_conferido).is_err());
 }
+
+#[test]
+fn criar_cadastro_sem_inventar_geradora_e_reverter_falhas() {
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+    crate::banco_cassettes::iniciar(&banco).unwrap();
+    let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let vazio = Pagina {
+        tipo: Tipo::Assinatura,
+        total: 0,
+        faixa: None,
+        linhas: vec![],
+    };
+    for cenario in ["sem", "com"] {
+        guardar(&mut banco, &origem, cenario, &vazio).unwrap();
+    }
+    banco
+        .execute(
+            "INSERT INTO controle_resumido(origem,cenario,unidade,recebidos_total,gerados_total)
+         VALUES(?1,'com','GERADORA',0,0)",
+            [origem.url_base()],
+        )
+        .unwrap();
+    for cenario in ["sem", "com"] {
+        let id = acrescentar_assinatura(&banco, &origem, cenario, "Novo").unwrap();
+        assert_eq!(id, "1");
+        let cadastro = crate::bloco_destino_sintetico::ler(&banco, &origem, cenario, &id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(cadastro.grupo, "null");
+        assert!(cadastro.destinos.is_empty());
+        let geradora: Option<String> = banco.query_row(
+            "SELECT unidade FROM sim_bloco_geradora_sintetica WHERE origem=?1 AND cenario=?2 AND tipo='assinatura' AND numero=?3",
+            params![origem.url_base(), cenario, id], |r| r.get(0)
+        ).optional().unwrap();
+        assert_eq!(
+            geradora.as_deref(),
+            (cenario == "com").then_some("GERADORA")
+        );
+    }
+    let anterior = ler(&banco, &origem, "com", Tipo::Assinatura).unwrap();
+    for tabela in [
+        "sim_bloco_cadastro_sintetico",
+        "sim_bloco_geradora_sintetica",
+    ] {
+        banco
+            .execute_batch(&format!(
+                "CREATE TRIGGER falhar_novo BEFORE INSERT ON {tabela}
+             BEGIN SELECT RAISE(ABORT,'teste'); END;"
+            ))
+            .unwrap();
+        assert!(acrescentar_assinatura(&banco, &origem, "com", "Outro").is_err());
+        assert_eq!(
+            ler(&banco, &origem, "com", Tipo::Assinatura).unwrap(),
+            anterior
+        );
+        assert!(
+            crate::bloco_detalhe::ler(&banco, &origem, "com", Tipo::Assinatura, "2")
+                .unwrap()
+                .is_none()
+        );
+        let novos: i64 = banco.query_row(
+            "SELECT count(*) FROM sim_bloco_cadastro_sintetico WHERE origem=?1 AND cenario='com' AND numero='2'",
+            [origem.url_base()], |r| r.get(0)
+        ).unwrap();
+        assert_eq!(novos, 0);
+        banco.execute_batch("DROP TRIGGER falhar_novo;").unwrap();
+    }
+}
