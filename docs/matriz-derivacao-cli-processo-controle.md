@@ -30,3 +30,9 @@ a oferta pertence a outra unidade. Ensaio da CLI em treinamento
 `NOT_RUN`.
 [PR #1129](https://github.com/franklinbaldo/ies/pull/1129) ·
 [Replay de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47855408055)
+
+## Cancelar acesso externo do processo
+
+`ies processo cancelar-acesso-externo` abre o modal da linha solicitada. A confirmação envia o motivo e relê a lista para verificar o cancelamento do mesmo acesso e preservar as outras linhas. A gravação de Goiás preserva o modal, o retorno e a releitura. O corpo do POST original está ausente. O teste da CLI cobre a confirmação e a repetição sem novo POST no anti-IES. Ensaio da CLI em treinamento `NOT_RUN`.
+
+[PR #1137](https://github.com/franklinbaldo/ies/pull/1137) · [Replay de Goiás](https://github.com/franklinbaldo/ies/actions/runs/47858393262) · [Suíte Rust](https://github.com/franklinbaldo/ies/actions/runs/47858395750)
