@@ -181,3 +181,23 @@ confere a identidade e quatro contatos em cada uma das duas
 respostas de detalhe. Ensaio em treinamento `NOT_RUN`.
 [PR #1104](https://github.com/franklinbaldo/ies/pull/1104) ·
 [Replay do PEN1](https://github.com/franklinbaldo/ies/actions/runs/47839878729)
+
+## Pesquisas salvas do usuário
+
+`ies usuario listar-pesquisas-salvas` abre o seletor a partir da
+tela de pesquisa. O replay confirmou uma pesquisa salva na UnB e
+na UFRJ e zero explícito em Goiás. A CLI usa três GETs. O teste
+em bancada preserva zeros iniciais no ID. Ensaio em treinamento
+`NOT_RUN`.
+[PR #1102](https://github.com/franklinbaldo/ies/pull/1102) ·
+[Replay da UnB, de Goiás e da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/47843072039)
+
+## Criar texto padrão da unidade
+
+`ies texto-padrao criar` oferece prévia. Na confirmação, envia
+um POST e compara o ID, o nome, a descrição e o fragmento HTML
+com a releitura. O replay do PEN3 conferiu o formulário, a
+resposta ao cadastro e a releitura. A captura não inclui o
+corpo do POST original. Ensaio em treinamento `NOT_RUN`.
+[PR #1110](https://github.com/franklinbaldo/ies/pull/1110) ·
+[Replay do PEN3](https://github.com/franklinbaldo/ies/actions/runs/47845844482)

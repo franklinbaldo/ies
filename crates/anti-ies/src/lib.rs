@@ -38,6 +38,7 @@ mod processo_relacionar;
 mod processo_sobrestamento;
 mod protocolo_sintetico;
 mod rotas;
+mod texto_padrao;
 mod validacao_acesso;
 use iesei::banco_cassettes::ler;
 use iesei::instalacao::Instalacao;
@@ -470,6 +471,7 @@ fn ler_pedido(fluxo: &mut TcpStream) -> io::Result<Option<Result<PedidoHttp, Est
     let limite = match parametro_unico(&alvo, "acao") {
         Some("documento_upload_anexo") => 256 * 1024 * 1024,
         Some("documento_editar" | "editor_salvar") => 24 * 1024 * 1024,
+        Some(bloco_detalhe::anotar::ACAO) => bloco_detalhe::anotar::LIMITE_CORPO,
         _ => 8192,
     };
     if !terminado || tamanho.unwrap_or(0) > limite || (metodo == "POST" && tamanho.is_none()) {

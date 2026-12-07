@@ -462,3 +462,6 @@ mod devolver;
 
 #[path = "aies_bloco_cli/cadeia.rs"]
 mod cadeia;
+
+#[path = "aies_bloco_cli/anotar.rs"]
+mod anotar;

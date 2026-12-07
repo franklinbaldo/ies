@@ -14,6 +14,7 @@ use crate::transporte::{self, FalhaTransporte};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Bloco, BlocoAcao, Cli};
 use serde_json::{Value, json};
+mod anotar;
 mod cancelar_disponibilizacao;
 mod concluir;
 pub(crate) mod criar;
@@ -267,6 +268,15 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
         (None, Some(BlocoAcao::Excluir { bloco, confirmar })) => {
             excluir::executar(cli, bloco, *confirmar)
         }
+        (
+            None,
+            Some(BlocoAcao::Anotar {
+                bloco,
+                documento,
+                texto,
+                confirmar,
+            }),
+        ) => anotar::executar(cli, bloco, documento.as_str(), texto, *confirmar),
         (None, Some(BlocoAcao::Listar { tipo, pagina })) => {
             executar_leitura(cli, *tipo, None, *pagina)
         }

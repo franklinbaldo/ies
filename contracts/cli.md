@@ -78,6 +78,8 @@ legado do Todos faz parte do contrato público por pressuposição.
   (prévia pode consultar filtro da sessão; confirmação exclusivamente sintética; [contrato](cli/bloco-reabrir.md), #876).
 - `ies [--unidade GERADORA] bloco excluir BLOCO [--confirmar]`
   (bloco de assinatura vazio, exclusivamente sintético; [contrato](cli/bloco-excluir.md), #876).
+- `ies bloco anotar BLOCO --documento DOC --texto TEXTO [--confirmar]`
+  (prévia e confirmação sintética para anotação em bloco de assinatura gerado. [Contrato](cli/bloco-anotar.md)).
 - `ies bloco incluir BLOCO --processo NUP | --documento DOC [--confirmar]`
   (contrato unificado de inclusão em bloco interno/reunião ou assinatura,
   [bloco.incluir](cli/bloco-incluir.md), #381 e #343; confirmação documental
@@ -201,6 +203,7 @@ em stderr; opção obrigatória ausente é erro do clap (2).
   subcódigos próprios (`ErroAnexo::TipoNaoPermitido`,
   `ErroAnexo::AcimaDoLimite`, `ErroAnexo::RecusadoPeloSei` e afins).
 - [assunto.buscar](cli/assunto-buscar.md) e [contato.buscar](cli/contato-buscar.md) consultam as sugestões da tela de pesquisa.
+- [texto_padrao.criar](cli/texto-padrao-criar.md) cadastra um texto padrão da unidade e confirma pelo detalhe relido.
 - [texto_padrao.obter](cli/texto-padrao-obter.md) lê o conteúdo publicado para um ID da unidade ativa.
 - [unidade.listar_textos_padrao](cli/unidade-listar-textos-padrao.md) lê a tabela de textos padrão oferecida no menu da unidade.
 - [documento.buscar](cli/documento-buscar.md): pesquisa Web em documentos pelo número SEI.

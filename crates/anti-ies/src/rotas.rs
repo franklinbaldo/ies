@@ -125,7 +125,9 @@ pub(crate) fn responder(
                 instalacao,
                 cenario,
             );
-            crate::marcador_cadastro::acrescentar_menu(resposta, banco, instalacao, cenario)
+            let resposta =
+                crate::marcador_cadastro::acrescentar_menu(resposta, banco, instalacao, cenario);
+            crate::texto_padrao::acrescentar_menu(resposta, banco, instalacao, cenario)
         }
         Some(
             "marcador_listar" | "marcador_cadastrar" | "marcador_alterar" | "marcador_desativar"
@@ -142,6 +144,13 @@ pub(crate) fn responder(
             | crate::lupa_unidades::ACAO,
         ) if eh_controlador_sei(alvo) => {
             crate::grupo_envio::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some(
+            "texto_padrao_interno_listar"
+            | "texto_padrao_interno_cadastrar"
+            | "texto_padrao_interno_consultar",
+        ) if eh_controlador_sei(alvo) => {
+            crate::texto_padrao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_escolher_tipo" | "procedimento_gerar") if eh_controlador_sei(alvo) => {
             processo_criacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
@@ -256,6 +265,9 @@ pub(crate) fn responder(
             crate::bloco_detalhe::responder_inclusao_processual(
                 metodo, alvo, corpo, banco, instalacao, cenario,
             )
+        }
+        Some(crate::bloco_detalhe::anotar::ACAO) if eh_controlador_sei(alvo) => {
+            crate::bloco_detalhe::anotar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("rel_bloco_protocolo_listar") if eh_controlador_sei(alvo) => {
             crate::bloco_detalhe::responder(metodo, alvo, banco, instalacao, cenario)
