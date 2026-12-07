@@ -369,9 +369,8 @@ fn nomes_codificados_na_pesquisa_processual_preservam_a_coorte() {
             Estado::RequisicaoInvalida,
         ),
     ] {
-        let corpo = format!(
-            "{radio}&{data}=01%2F01%2F2026&hdnInicio=0&selOrgaoPesquisa%5B%5D=0{extra}"
-        );
+        let corpo =
+            format!("{radio}&{data}=01%2F01%2F2026&hdnInicio=0&selOrgaoPesquisa%5B%5D=0{extra}");
         let resposta = responder_pesquisa(
             "POST",
             "/sei/controlador.php?acao=protocolo_pesquisar",
