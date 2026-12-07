@@ -43,6 +43,7 @@ enum EstadoDeBusca {
     ContatoProcessual(u32),
     Avancada(avancada::Caso),
     AvancadaDocumental,
+    OrgaosProcessuais { alfa: bool, com_tipo: bool },
     DocumentalGravada(documental_paginada::InstalacaoGravada),
 }
 
@@ -184,6 +185,9 @@ fn encaminhar(
         EstadoDeBusca::DocumentalGravada(origem) => {
             documental_paginada::verificar_wire(origem, indice, texto, &corpo);
         }
+        EstadoDeBusca::OrgaosProcessuais { alfa, com_tipo } => {
+            orgaos_processuais::verificar_wire(alfa, com_tipo, indice, texto, &corpo);
+        }
         EstadoDeBusca::AvancadaDocumental if indice == 2 => {
             avancada_documental::verificar_wire(texto, &corpo);
         }
@@ -205,6 +209,12 @@ fn executar(pasta: &Pasta, args: &[&str]) -> Output {
 fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> Output {
     let requisicoes = if let EstadoDeBusca::ContatoProcessual(n) = estado {
         n
+    } else if matches!(estado, EstadoDeBusca::OrgaosProcessuais { .. }) {
+        if args.windows(2).any(|par| par == ["--pagina", "2"]) {
+            4
+        } else {
+            3
+        }
     } else if matches!(estado, EstadoDeBusca::Avancada(_)) {
         if args.windows(2).any(|par| par == ["--pagina", "2"]) {
             5
@@ -442,3 +452,6 @@ mod avancada_documental;
 
 #[path = "aies_documento_buscar_cli/documental_paginada.rs"]
 mod documental_paginada;
+
+#[path = "aies_documento_buscar_cli/orgaos_processuais.rs"]
+mod orgaos_processuais;
