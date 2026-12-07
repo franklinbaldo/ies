@@ -1,14 +1,12 @@
 //! Movimentação Web: oferta do nó, consulta do destino, um POST e duas árvores.
-use anyhow::{Context, Result, ensure};
 use crate::acao_do_sei::{AcaoAjaxDoSei, AcaoDoSei};
-use crate::arvore_processo::{ArvoreLida, barra_do_no};
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
+use crate::arvore_processo::{ArvoreLida, barra_do_no};
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::formulario_web::{
     ConferenciaDaUnidade, ConsultaAjax, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
-    consulta_do_controlador, derivar_consulta_ajax, derivar_submissao, enviar_submissao_via,
-    localizar_formulario,
+    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida, consulta_do_controlador,
+    derivar_consulta_ajax, derivar_submissao, enviar_submissao_via, localizar_formulario,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -16,10 +14,11 @@ use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
 use crate::processo_obter::{
-    EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
-    abrir_documento_na_arvore, obter_processo,
+    EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso, abrir_documento_na_arvore,
+    obter_processo,
 };
 use crate::visao_do_controle::EnvioDoControle as _;
+use anyhow::{Context, Result, ensure};
 
 const MOVER: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: AcaoDoSei::DocumentoMover,
@@ -27,7 +26,11 @@ const MOVER: OperacaoDeFormulario = OperacaoDeFormulario {
     envio: EnvioDoFormulario::BotaoDeEnvio("sbmMover"),
     campos_ocultos_exigidos: &["hdnIdProcedimentoDestino"],
     campos_ocultos_reescritos: &["hdnIdProcedimentoDestino"],
-    campos_usuario: &["txtProcedimentoDestino", "txtIdentificacaoProcedimentoDestino", "txaMotivo"],
+    campos_usuario: &[
+        "txtProcedimentoDestino",
+        "txtIdentificacaoProcedimentoDestino",
+        "txaMotivo",
+    ],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
     efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
@@ -68,13 +71,20 @@ pub(crate) struct Movimentacao {
 
 fn conferir_url(instalacao: &Instalacao, url: &str, processo: &str, doc: &str) -> Result<String> {
     conferir_endereco_relativo_por(instalacao, url, MOVER.acao, "id_procedimento", processo)?;
-    Ok(conferir_endereco_relativo_por(instalacao, url, MOVER.acao, "id_documento", doc)?)
+    Ok(conferir_endereco_relativo_por(
+        instalacao,
+        url,
+        MOVER.acao,
+        "id_documento",
+        doc,
+    )?)
 }
 
 fn oferta(instalacao: &Instalacao, html: &str, processo: &str, doc: &str) -> Result<String> {
     let barra = barra_do_no(html, doc)?.context("Barra do documento ausente")?;
     let dom = crate::tela_html::arvore(&barra);
-    let links: Vec<_> = dom.elementos("a")
+    let links: Vec<_> = dom
+        .elementos("a")
         .filter_map(|a| a.atributo("href"))
         .filter(|url| menciona_acao(url, MOVER.acao))
         .collect();
@@ -84,23 +94,53 @@ fn oferta(instalacao: &Instalacao, html: &str, processo: &str, doc: &str) -> Res
     conferir_url(instalacao, url, processo, doc)
 }
 
-fn conferir_tela(instalacao: &Instalacao, tela: &TelaServida<'_>, processo: &str, doc: &str) -> Result<()> {
+fn conferir_tela(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    processo: &str,
+    doc: &str,
+) -> Result<()> {
     let dom = crate::tela_html::arvore(tela.html);
     let form = localizar_formulario(&dom, MOVER.formulario)?;
-    conferir_url(instalacao, form.atributo("action").context("Action ausente")?, processo, doc)?;
-    for nome in ["txtProcedimentoDestino", "txtIdentificacaoProcedimentoDestino", "hdnIdProcedimentoDestino", "txaMotivo", "sbmMover"] {
-        ensure!(form.descendentes().filter(|n| n.atributo("name") == Some(nome) && !n.presente("disabled")).count() == 1,
-            "Controle de movimentação ausente, desabilitado ou repetido");
-        ensure!(form.descendentes().filter(|n| n.atributo("name") == Some(nome)).count() == 1,
-            "Controle de movimentação repetido");
+    conferir_url(
+        instalacao,
+        form.atributo("action").context("Action ausente")?,
+        processo,
+        doc,
+    )?;
+    for nome in [
+        "txtProcedimentoDestino",
+        "txtIdentificacaoProcedimentoDestino",
+        "hdnIdProcedimentoDestino",
+        "txaMotivo",
+        "sbmMover",
+    ] {
+        ensure!(
+            form.descendentes()
+                .filter(|n| n.atributo("name") == Some(nome) && !n.presente("disabled"))
+                .count()
+                == 1,
+            "Controle de movimentação ausente, desabilitado ou repetido"
+        );
+        ensure!(
+            form.descendentes()
+                .filter(|n| n.atributo("name") == Some(nome))
+                .count()
+                == 1,
+            "Controle de movimentação repetido"
+        );
     }
     Ok(())
 }
 
 fn url_ajax(html: &str) -> Result<&str> {
     // Forma da declaração observada pelo Todos; não executa JavaScript.
-    let mut partes = html.split("new infraAjaxComplementar('txtProcedimentoDestino','").skip(1);
-    let url = partes.next().and_then(|p| p.split_once('\'').map(|(url, _)| url))
+    let mut partes = html
+        .split("new infraAjaxComplementar('txtProcedimentoDestino','")
+        .skip(1);
+    let url = partes
+        .next()
+        .and_then(|p| p.split_once('\'').map(|(url, _)| url))
         .context("Consulta de destino não publicada na forma observada")?;
     ensure!(partes.next().is_none(), "Consulta de destino ambígua");
     Ok(url)
@@ -114,29 +154,54 @@ fn aceite(localizacao: &str, enviado: &str, origem: &str, doc: &str) -> bool {
                 && c.unico("resultado") == Ok("1")
                 && c.unico("id_procedimento") == Ok(origem)
                 && c.unico("id_documento").is_ok_and(|id| {
-                    id.split_once('-').is_some_and(|(original, resto)| original == doc && !resto.is_empty())
+                    id.split_once('-')
+                        .is_some_and(|(original, resto)| original == doc && !resto.is_empty())
                 })
         })
 }
 
 fn comprovar(origem: &ArvoreLida, destino: &ArvoreLida, feito: &Movimentacao) -> Result<()> {
-    ensure!(origem.processo.id == feito.id_origem && origem.processo.nup == feito.processo_origem
-        && destino.processo.id == feito.id_destino && destino.processo.nup == feito.processo_destino,
-        "MovimentacaoIncerta: identidade dos processos na releitura");
-    ensure!(origem.documentos_incluidos && !origem.pastas_nao_carregadas
-        && destino.documentos_incluidos && !destino.pastas_nao_carregadas,
-        "MovimentacaoIncerta: lista de documentos incompleta");
-    ensure!(!origem.documentos.iter().any(|d| d.id == feito.id_documento || d.numero_sei.as_deref() == Some(feito.numero.as_str())),
-        "MovimentacaoIncerta: documento ainda presente na origem");
-    let movidos: Vec<_> = origem.documentos_movidos.iter().filter(|m| {
-        m.id.split_once('-').is_some_and(|(id, _)| id == feito.id_documento)
-            && !m.presente_entre_os_documentos
-            && m.numero_sei.as_deref() == Some(feito.numero.as_str())
-            && m.destino.as_ref().is_some_and(|d| d.id_procedimento == feito.id_destino && d.numero == feito.processo_destino)
-    }).collect();
-    ensure!(!movidos.is_empty(), "MovimentacaoIncerta: vínculo de saída não comprovado");
-    ensure!(destino.documentos.iter().any(|d| d.id == feito.id_documento && d.numero_sei.as_deref() == Some(feito.numero.as_str())),
-        "MovimentacaoIncerta: documento não comprovado no destino");
+    ensure!(
+        origem.processo.id == feito.id_origem
+            && origem.processo.nup == feito.processo_origem
+            && destino.processo.id == feito.id_destino
+            && destino.processo.nup == feito.processo_destino,
+        "MovimentacaoIncerta: identidade dos processos na releitura"
+    );
+    ensure!(
+        origem.documentos_incluidos
+            && !origem.pastas_nao_carregadas
+            && destino.documentos_incluidos
+            && !destino.pastas_nao_carregadas,
+        "MovimentacaoIncerta: lista de documentos incompleta"
+    );
+    ensure!(
+        !origem.documentos.iter().any(|d| d.id == feito.id_documento
+            || d.numero_sei.as_deref() == Some(feito.numero.as_str())),
+        "MovimentacaoIncerta: documento ainda presente na origem"
+    );
+    let movidos: Vec<_> = origem
+        .documentos_movidos
+        .iter()
+        .filter(|m| {
+            m.id.split_once('-')
+                .is_some_and(|(id, _)| id == feito.id_documento)
+                && !m.presente_entre_os_documentos
+                && m.numero_sei.as_deref() == Some(feito.numero.as_str())
+                && m.destino.as_ref().is_some_and(|d| {
+                    d.id_procedimento == feito.id_destino && d.numero == feito.processo_destino
+                })
+        })
+        .collect();
+    ensure!(
+        !movidos.is_empty(),
+        "MovimentacaoIncerta: vínculo de saída não comprovado"
+    );
+    ensure!(
+        destino.documentos.iter().any(|d| d.id == feito.id_documento
+            && d.numero_sei.as_deref() == Some(feito.numero.as_str())),
+        "MovimentacaoIncerta: documento não comprovado no destino"
+    );
     Ok(())
 }
 
@@ -153,14 +218,27 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     ensure!(!motivo.is_empty(), "Motivo obrigatório");
     let instalacao = Instalacao::interpretar(sessao.origem).context("Instalação inválida")?;
     let mut rede = Contador::novo(envio);
-    let aberto = abrir_documento_na_arvore(sessao, &PedidoDoDocumento {
-        numero: pedido.numero,
-        processo: pedido.processo,
-        unidade: pedido.unidade,
-        anexo: PedidoDoAnexo::default(),
-    }, indice, &mut rede)?;
-    ensure!(!aberto.natureza.cancelamento.cancelado(), "Documento cancelado");
-    let link = oferta(&instalacao, aberto.html.as_str(), &aberto.processo.id, &aberto.id_documento)?;
+    let aberto = abrir_documento_na_arvore(
+        sessao,
+        &PedidoDoDocumento {
+            numero: pedido.numero,
+            processo: pedido.processo,
+            unidade: pedido.unidade,
+            anexo: PedidoDoAnexo::default(),
+        },
+        indice,
+        &mut rede,
+    )?;
+    ensure!(
+        !aberto.natureza.cancelamento.cancelado(),
+        "Documento cancelado"
+    );
+    let link = oferta(
+        &instalacao,
+        aberto.html.as_str(),
+        &aberto.processo.id,
+        &aberto.id_documento,
+    )?;
     let cookie = aberto.cookie.clone();
     let (html, mime) = obter_tela(&mut rede, &cookie, &link)?;
     let tela = TelaServida {
@@ -168,21 +246,43 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
         html: &html,
         codificacao: codificacao_da_tela(&mime).context("Charset não suportado")?,
     };
-    conferir_tela(&instalacao, &tela, &aberto.processo.id, &aberto.id_documento)?;
-    let consulta = derivar_consulta_ajax(&IDENTIFICAR, &instalacao, &tela,
-        url_ajax(html.as_str())?, &[("idProcedimento", pedido.para.as_str())])?;
+    conferir_tela(
+        &instalacao,
+        &tela,
+        &aberto.processo.id,
+        &aberto.id_documento,
+    )?;
+    let consulta = derivar_consulta_ajax(
+        &IDENTIFICAR,
+        &instalacao,
+        &tela,
+        url_ajax(html.as_str())?,
+        &[("idProcedimento", pedido.para.as_str())],
+    )?;
     let resposta = rede.post(consulta, &cookie)?;
     let xml = crate::transporte::decodificar_resposta_xml(resposta.resposta)?;
     let destino = crate::processo_anexar::ler_destino(&xml)?;
-    ensure!(destino.nup == pedido.para.as_str(), "NUP do destino diferente do solicitado");
-    ensure!(destino.id != aberto.processo.id && destino.nup != aberto.processo.nup, "Destino é a própria origem");
+    ensure!(
+        destino.nup == pedido.para.as_str(),
+        "NUP do destino diferente do solicitado"
+    );
+    ensure!(
+        destino.id != aberto.processo.id && destino.nup != aberto.processo.nup,
+        "Destino é a própria origem"
+    );
     let unidade = aberto.unidade.as_deref().context("Unidade não publicada")?;
-    let submissao = derivar_submissao(&MOVER, &instalacao, &tela, Some(unidade), &[
-        ("txtProcedimentoDestino", &destino.nup),
-        ("txtIdentificacaoProcedimentoDestino", &destino.tipo),
-        ("hdnIdProcedimentoDestino", &destino.id),
-        ("txaMotivo", motivo),
-    ])?;
+    let submissao = derivar_submissao(
+        &MOVER,
+        &instalacao,
+        &tela,
+        Some(unidade),
+        &[
+            ("txtProcedimentoDestino", &destino.nup),
+            ("txtIdentificacaoProcedimentoDestino", &destino.tipo),
+            ("hdnIdProcedimentoDestino", &destino.id),
+            ("txaMotivo", motivo),
+        ],
+    )?;
     let mut feito = Movimentacao {
         numero: aberto.numero,
         id_documento: aberto.id_documento,
@@ -207,20 +307,41 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
         rede.post(post, c)
     });
     let falha = match resposta {
-        Ok(RespostaDoEnvio::Redirecionamento(r)) if r.localizacao().is_some_and(|loc| {
-            aceite(loc, r.url_do_envio(), &feito.id_origem, &feito.id_documento)
-        }) => None,
+        Ok(RespostaDoEnvio::Redirecionamento(r))
+            if r.localizacao().is_some_and(|loc| {
+                aceite(loc, r.url_do_envio(), &feito.id_origem, &feito.id_documento)
+            }) =>
+        {
+            None
+        }
         Ok(_) => Some(anyhow::anyhow!("Resposta do POST não reconhecida")),
         Err(e) if enviou => Some(e.into()),
         Err(e) => return Err(e.into()),
     };
     feito.resposta_post_reconhecida = Some(falha.is_none());
     // As duas árvores são novas observações, inclusive após erro do POST.
-    let origem = obter_processo(sessao, &leitura(&origem_nup, pedido.unidade, false), indice, &mut rede);
-    let destino = obter_processo(sessao, &leitura(pedido.para, pedido.unidade, false), indice, &mut rede);
+    let origem = obter_processo(
+        sessao,
+        &leitura(&origem_nup, pedido.unidade, false),
+        indice,
+        &mut rede,
+    );
+    let destino = obter_processo(
+        sessao,
+        &leitura(pedido.para, pedido.unidade, false),
+        indice,
+        &mut rede,
+    );
     let verificacao = (|| {
-        comprovar(&origem.context("MovimentacaoIncerta: releitura da origem falhou")?.arvore,
-            &destino.context("MovimentacaoIncerta: releitura do destino falhou")?.arvore, &feito)
+        comprovar(
+            &origem
+                .context("MovimentacaoIncerta: releitura da origem falhou")?
+                .arvore,
+            &destino
+                .context("MovimentacaoIncerta: releitura do destino falhou")?
+                .arvore,
+            &feito,
+        )
     })();
     if let Err(e) = verificacao {
         return Err(match falha {
@@ -241,7 +362,10 @@ mod tests {
     #[test]
     fn link_serve_apenas_a_identidade_pedida() {
         let i = Instalacao::interpretar("https://sei.test/sei").unwrap();
-        let url = format!("controlador.php?acao=documento_mover&id_procedimento=10&id_documento=21&infra_hash={}", "a".repeat(64));
+        let url = format!(
+            "controlador.php?acao=documento_mover&id_procedimento=10&id_documento=21&infra_hash={}",
+            "a".repeat(64)
+        );
         assert!(conferir_url(&i, &url, "10", "21").is_ok());
         assert!(conferir_url(&i, &url, "11", "21").is_err());
         assert!(conferir_url(&i, &url, "10", "22").is_err());
@@ -260,7 +384,10 @@ mod tests {
     #[test]
     fn consulta_de_destino_unica() {
         let html = "new infraAjaxComplementar('txtProcedimentoDestino','controlador_ajax.php?acao_ajax=protocolo_RI1023');";
-        assert_eq!(url_ajax(html).unwrap(), "controlador_ajax.php?acao_ajax=protocolo_RI1023");
+        assert_eq!(
+            url_ajax(html).unwrap(),
+            "controlador_ajax.php?acao_ajax=protocolo_RI1023"
+        );
         assert!(url_ajax(&format!("{html}{html}")).is_err());
     }
 }
