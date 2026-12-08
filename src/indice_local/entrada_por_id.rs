@@ -61,6 +61,34 @@ pub(crate) enum AceiteDaEntrada {
     Recusada,
 }
 
+/// Endereços de navegação que a instalação já aceitou, por tipo de entrada.
+pub(crate) struct LinksPublicos<'a> {
+    instalacao: &'a Instalacao,
+    processo: bool,
+    documento: bool,
+}
+
+impl<'a> LinksPublicos<'a> {
+    pub(crate) fn novos(indice: &IndiceLocal, instalacao: &'a Instalacao) -> Self {
+        Self {
+            instalacao,
+            processo: indice.entrada_por_id(instalacao) == Some(AceiteDaEntrada::Aceita),
+            documento: indice.entrada_por_id_com_documento(instalacao)
+                == Some(AceiteDaEntrada::Aceita),
+        }
+    }
+
+    pub(crate) fn url(&self, processo: &str, documento: Option<&str>) -> Option<String> {
+        match documento {
+            Some(doc) if self.documento => {
+                url_da_entrada_por_id_com_documento(self.instalacao, processo, doc).ok()
+            }
+            None if self.processo => url_da_entrada_por_id(self.instalacao, processo).ok(),
+            _ => None,
+        }
+    }
+}
+
 /// As colunas do aceite de cada forma medida.
 #[derive(Clone, Copy)]
 enum Forma {

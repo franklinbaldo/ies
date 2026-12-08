@@ -33,6 +33,12 @@ não inferir documento a partir de
 uma célula vazia.
 A coluna é selecionada por cabeçalho, não por índice fixo.
 
+Quando a âncora do NUP publica identidades decimais únicas em
+`procedimento_trabalhar`, a saída inclui `id_procedimento` e, para um
+documento, `id_documento`. O campo `url` requer registro local de que
+a instalação aceita a entrada sem assinatura para o alvo. A URL usa a
+origem da sessão e inclui só a ação e os ids.
+
 Cabeçalho desconhecido, lista incompleta e detalhe com legenda
 incoerente falham fechados, com subcódigo próprio. Se N não estiver
 na página atual, `bloco_nao_encontrado_na_pagina` **não significa**

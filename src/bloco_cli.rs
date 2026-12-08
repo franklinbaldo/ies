@@ -192,9 +192,20 @@ fn executar_leitura(
     let valor = if let Some(numero) = numero {
         let lido =
             ler_bloco_por_numero_via(&sessao, cli.unidade.as_deref(), numero, &mut EnvioHttps)?;
-        let Leitura::Detalhe(detalhe) = lido.leitura else {
+        let Leitura::Detalhe(mut detalhe) = lido.leitura else {
             return Err(FalhaLeitura::HtmlDeBlocosInvalido.into());
         };
+        if let Some(instalacao) = crate::instalacao::Instalacao::interpretar(sessao.origem()) {
+            let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+            let links = crate::indice_local::LinksPublicos::novos(&indice, &instalacao);
+            for item in &mut detalhe.itens {
+                if let Some(processo) = &item.id_procedimento
+                    && (item.documento.is_none() || item.id_documento.is_some())
+                {
+                    item.url = links.url(processo, item.id_documento.as_deref());
+                }
+            }
+        }
         json!({"unidade":lido.unidade,"origem":"web","requisicoes":lido.requisicoes,"bloco":detalhe})
     } else {
         ler_via(

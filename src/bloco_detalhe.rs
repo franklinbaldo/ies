@@ -1,13 +1,21 @@
 //! Interpretação somente-leitura da tabela tblProtocolosBlocos.
 //! Caso derivado de Todos `src/todos/sei/blocos_lista.py` @323eb01.
+use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::TipoBloco;
 use crate::bloco_estado::EstadoDoBloco;
+use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::legenda::{ErroLegenda, Faixa, Legenda, ler_legenda};
 use serde::Serialize;
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct ItemDoBloco {
     pub(crate) processo: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) id_procedimento: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) id_documento: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) url: Option<String>,
     /// Para blocos internos/de reunião, o item é um processo, não documento.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) documento: Option<String>,
@@ -96,6 +104,40 @@ fn faixa(legenda: &str, linhas: usize) -> Result<(usize, Option<Faixa>), ErroBlo
     ))
 }
 
+/// Lê os parâmetros da âncora do NUP na coluna Processo.
+fn ids_da_celula(
+    celula: crate::tela_html::Elemento<'_>,
+    nup: &str,
+    com_documento: bool,
+) -> (Option<String>, Option<String>) {
+    let mut ancoras = celula.elementos("a").filter(|a| texto(*a) == nup);
+    let href = ancoras.next().and_then(|a| a.atributo("href"));
+    if ancoras.next().is_some() {
+        return (None, None);
+    }
+    let consulta = href
+        .and_then(|href| href.strip_prefix("controlador.php?"))
+        .and_then(|valor| ConsultaDoControlador::ler(valor).ok());
+    let Some(consulta) =
+        consulta.filter(|q| q.acao() == Ok(AcaoDoSei::ProcedimentoTrabalhar.como_na_url()))
+    else {
+        return (None, None);
+    };
+    let ler_id = |chave| {
+        consulta
+            .unico(chave)
+            .ok()
+            .and_then(|valor| crate::dominio::IdProcedimento::novo(valor).ok())
+            .map(|id| id.as_str().to_owned())
+    };
+    let processo = ler_id("id_procedimento");
+    let documento = match (processo.as_ref(), com_documento) {
+        (Some(_), true) => ler_id("id_documento"),
+        _ => None,
+    };
+    (processo, documento)
+}
+
 fn ler_itens(
     tabela: crate::tela_html::Elemento<'_>,
     headers: &[String],
@@ -121,7 +163,8 @@ fn ler_itens(
                 .copied()
                 .ok_or(ErroBlocoDetalhe::LinhaDoBlocoInvalida)
         };
-        let processo = texto(celula(processo)?);
+        let celula_processo = celula(processo)?;
+        let processo = texto(celula_processo);
         if processo.is_empty() {
             return Err(ErroBlocoDetalhe::LinhaDoBlocoInvalida);
         }
@@ -132,8 +175,13 @@ fn ler_itens(
         if tipo == TipoBloco::Assinatura && doc.is_none() {
             return Err(ErroBlocoDetalhe::LinhaDoBlocoInvalida);
         }
+        let (id_procedimento, id_documento) =
+            ids_da_celula(celula_processo, &processo, doc.is_some());
         itens.push(ItemDoBloco {
             processo,
+            id_procedimento,
+            id_documento,
+            url: None,
             documento: doc,
             tipo: tipo_coluna
                 .map(|i| celula(i).map(texto))
@@ -243,11 +291,13 @@ mod tests {
     fn documentos_do_bloco_sao_lidos_pelas_colunas_nao_pela_posicao() {
         // Caso de Todos tests/paginas_reais/bloco_com_documentos.html @323eb01.
         let html = crate::tela_html::HtmlServido::de_teste(
-            "<table id='tblProtocolosBlocos'><caption>Lista de Processos/Documentos (1 registros):</caption><tr><th></th><th>Documento</th><th>Processo</th><th>Anotações</th><th>Tipo</th></tr><tr><td><input type='checkbox'/></td><td>0001234</td><td>0000.00/2026-01</td><td>Observação</td><td>Despacho</td></tr></table>",
+            "<table id='tblProtocolosBlocos'><caption>Lista de Processos/Documentos (1 registros):</caption><tr><th></th><th>Documento</th><th>Processo</th><th>Anotações</th><th>Tipo</th></tr><tr><td><input type='checkbox'/></td><td>0001234</td><td><a href='controlador.php?acao=procedimento_trabalhar&amp;id_procedimento=42&amp;id_documento=93'>0000.00/2026-01</a></td><td>Observação</td><td>Despacho</td></tr></table>",
         );
         let d = ler_detalhe(&html, "91", TipoBloco::Assinatura, EstadoDoBloco::Gerado).unwrap();
         assert_eq!(d.total_declarado, 1);
         assert_eq!(d.itens[0].documento.as_deref(), Some("0001234"));
+        assert_eq!(d.itens[0].id_procedimento.as_deref(), Some("42"));
+        assert_eq!(d.itens[0].id_documento.as_deref(), Some("93"));
         assert_eq!(d.itens[0].anotacoes, "Observação");
     }
     #[test]
