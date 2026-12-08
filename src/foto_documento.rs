@@ -1,6 +1,7 @@
 //! A foto `DOC.vN.html` de `ies documento DOC --saida DIR` (#207;
 //! contracts/cli/documento-obter-versoes.md): o HTML que o SEI serviu da
-//! versão N, um arquivo por versão, sem `.txt` nem arquivos ocultos. Uma
+//! versão N em forma editável, um arquivo por versão, sem `.txt` nem
+//! arquivos ocultos. Uma
 //! versão fechada não muda, então a gravação é idempotente: ausente,
 //! grava (0600, sem seguir link, atômica); igual pelo SHA-256, não grava;
 //! diferente, recusa tipada.
@@ -13,6 +14,10 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
+
+#[path = "foto_documento/links.rs"]
+mod links;
+pub(crate) use links::preparar_html;
 
 /// `DOC.vN.html`.
 pub(crate) fn nome(numero: &str, versao: VersaoDocumento) -> String {

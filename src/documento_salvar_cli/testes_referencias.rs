@@ -85,3 +85,22 @@ fn vincula_documento_de_sete_digitos_com_rotulo_sei() {
     assert_eq!((ancora.nome(), ancora.texto().as_str()), ("a", "8447744"));
     assert_eq!(plano.referencias.unwrap()[0].vinculadas, 1);
 }
+
+#[test]
+fn reconhece_referencia_de_sete_digitos_que_o_editor_ja_persistiu() {
+    let html = r#"<p>SEI <a class="ancora_sei" id="lnkSei42">8447744</a></p>"#;
+    let destino = Destino {
+        numero: "8448780",
+        nup: "202611867000128",
+        id_documento: "51",
+    };
+    let plano = vincular_com(html, &destino, |_, _| {
+        panic!("a âncora já identifica o alvo")
+    })
+    .unwrap();
+    assert_eq!(plano.html, html);
+    let referencias = plano.referencias.unwrap();
+    assert_eq!(referencias.len(), 1);
+    assert_eq!(referencias[0].estado, "ja_vinculada");
+    assert_eq!(referencias[0].texto, "8447744");
+}

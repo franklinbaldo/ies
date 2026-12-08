@@ -53,6 +53,36 @@ fn replay_editor_go_jornada_confere_vizinhas_com_as_quebras_originais() {
     );
 }
 
+#[test]
+#[ignore = "requer a visualização e a montagem privadas em IES_EDITOR_GO_JORNADA"]
+fn replay_editor_go_foto_da_v2_preserva_referencia_para_editar_de_novo() {
+    use super::super::copia_renderizada::corpo_editado;
+    use crate::foto_documento::preparar_html;
+    use crate::instalacao::Instalacao;
+
+    let pasta = std::env::var_os("IES_EDITOR_GO_JORNADA").unwrap();
+    let pasta = std::path::Path::new(&pasta);
+    let ler = |nome| {
+        let bytes = std::fs::read(pasta.join(nome)).unwrap();
+        HtmlServido::do_corpo(&bytes, "text/html; charset=iso-8859-1").unwrap()
+    };
+    let html = ler("documento-v2-visualizacao-original.html");
+    let origem = Instalacao::interpretar("https://seitreinamento.go.gov.br/sei").unwrap();
+    let copia = preparar_html(html, &origem, "8461704").unwrap();
+    assert!(!copia.contains("infra_hash"));
+    let montagem = Protocolo::ler(&ler("depois-editor-montar.html")).unwrap();
+    let editado = copia.replacen("JORNADA-IES-GO-20261208", "SEGUNDA-EDICAO-GO", 1);
+    let corpo = corpo_editado(
+        &copia,
+        &editado,
+        montagem.secoes(),
+        montagem.principal().unwrap(),
+    )
+    .expect("a cópia local conserva a região editável do editor");
+    assert!(corpo.contains("SEGUNDA-EDICAO-GO"));
+    assert!(corpo.contains(r#"id="lnkSei8461706""#));
+}
+
 fn conferir_cassette(captura: &Value) {
     assert!(captura["schema"] == "ies-cassette-editor-privada-v1");
     assert!(captura["ambiente"] == "GO treinamento");

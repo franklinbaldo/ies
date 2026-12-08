@@ -38,6 +38,12 @@ para o diretório privado da captura e execute
 | Montagem do editor, versão 1 | `5ce45bb875b5ccfc92104fc90479df4f43b0680389437632436a217e5db04dce` |
 | Montagem do editor, versão 2 | `e9933d616b41679bf9a35ab05a48b3b801c84f15b6e420195c0546db591556ec` |
 | PDF integral | `3fd617db01e5489162b2f358924c7baa3d9dbafb7f49574714744ed57844b3b1` |
+| Visualização da versão 2 | `150ab74e3ad8d32232de0fb2a1987cf317c99187c868487bec37d6963d96923e` |
+
+Na visualização da versão 2, o SEI publicou um `href` assinado e
+`target="_blank"` na referência. A montagem do editor publicou a
+mesma âncora e o mesmo texto sem esses dois atributos. A captura fica
+privada e alimenta o replay da cópia editável.
 
 [Build da criação](https://github.com/franklinbaldo/ies/actions/runs/48006473770) ·
 [Build da edição e exportação](https://github.com/franklinbaldo/ies/actions/runs/48009159615)
