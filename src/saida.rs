@@ -19,6 +19,17 @@ pub(crate) fn identificador_em_comando(valor: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'/' | b'-' | b'_'))
 }
 
+pub(crate) fn comando_do_documento(nup: &str, numero: &str) -> Option<String> {
+    if !identificador_em_comando(nup) {
+        return None;
+    }
+    let numero = crate::documento::NumeroDocumento::novo(numero).ok()?;
+    Some(format!(
+        "ies documento {} --processo {nup}",
+        numero.as_str()
+    ))
+}
+
 /// `{"inicio", "fim"}` das posições lidas; `None` para zero linhas, e então
 /// a chave `faixa_observada` é omitida (nem `null`, nem `[]`). Dado observado
 /// da legenda, nunca afirmação de lista integral.

@@ -111,6 +111,11 @@ da tela. A janela não publica `lnkInfraUnidade`
 
 ## Resposta e escrita não confirmada
 
+No terminal, o recibo distingue prévia, assinatura já presente e nova
+assinatura relida na árvore. Use o comando de conferência do recibo para
+abrir o documento. Se a releitura for inconclusiva, confira os assinantes
+antes de repetir a operação.
+
 **Esperada**: HTML 200 da própria tela cujo `inicializar()` começa com
 `//se realizou assinatura` seguido de `finalizar();` (sete instalações).
 Qualquer outra (rede, tempo, status, 302, login, validação da Infra, HTML

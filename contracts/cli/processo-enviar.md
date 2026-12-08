@@ -263,11 +263,16 @@ Na prévia não existe "depois": as chaves `depois` e `anotacao_depois` são
 omitidas. `alterado: false` refere-se ao envio. Após escrita confirmada
 (ou reconciliada por leitura) saem com valor.
 
+O recibo no terminal identifica a situação relida da sessão de origem.
+Para conferir o processo pelo destino, abra uma sessão naquela unidade e
+execute o comando de consulta que o recibo mostra.
+
 Nunca URL, `infra_hash` ou cookie. Falhas: saída 1, stdout vazio e
 `Error: <ErroEnviar::…>` em stderr; `aberto_em`, `oferecidos`,
 `candidatos`, `depois`, `falha_do_envio` e `verificacao` são campos dos
 erros que os observaram. Somente para pedido singular, destino recusado pelo SEI sobe com o contexto
-`SugestoesGuardadas` quando o índice local tem siglas parecidas. A saída humana da prévia, com ou sem grupo, termina com "Para
+`SugestoesGuardadas` quando o índice local tem siglas parecidas. A saída humana também orienta a conferir o processo se o envio
+ficar com efeito incerto. A saída humana da prévia, com ou sem grupo, termina com "Para
 enviar, repita com --confirmar".
 
 ## Sequência e orçamento
