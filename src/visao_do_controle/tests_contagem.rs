@@ -120,7 +120,10 @@ fn erro_na_segunda_requisicao_preserva_duas_tentativas() {
         &instalacao(),
         &tela_atual(r.html()),
         Some("TESTE"),
-        Some(2),
+        PedidoDaDetalhada {
+            alcance: AlcanceDaDetalhada::Pagina(2),
+            ..PedidoDaDetalhada::default()
+        },
         &CookieDaSessao::ler(&arquivo),
         &mut envio,
     );
@@ -139,7 +142,7 @@ fn post_recusado_conta_a_tentativa_sem_repeticao() {
         &instalacao(),
         &tela_atual(r.html()),
         Some("TESTE"),
-        None,
+        PedidoDaDetalhada::default(),
         &CookieDaSessao::ler(&arquivo),
         &mut envio,
     );

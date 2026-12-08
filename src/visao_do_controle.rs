@@ -1,6 +1,6 @@
 //! Troca entre as visões resumida (`R`) e detalhada (`D`) do Controle de
-//! Processos e paginação da D. A sessão fica na visão e na página para as
-//! quais o comando foi (decisão do proprietário, 02/11/2026): sem restaurar.
+//! Processos e paginação da D. A restauração da visão exige
+//! `unidade listar-processos --restaurar-visao`.
 //! Contratos: contracts/cli/unidade-listar-processos-visao-detalhada.md,
 //! contracts/cli/unidade-recebidos-gerados.md, contracts/cli/unidade-colunas.md e
 //! contracts/cli/unidade-definir-colunas.md.
@@ -37,7 +37,7 @@ pub(crate) use definir_erro::{
     ErroDefinirColunas, EstadoDasColunas, FalhaDoSalvar, VerificacaoDasColunas,
 };
 pub(crate) use envio::{EnvioContado, EnvioDoControle, EnvioHttps, TelaAtual};
-pub(crate) use fluxo::listar_na_visao_detalhada;
+pub(crate) use fluxo::{AlcanceDaDetalhada, PedidoDaDetalhada, listar_na_visao_detalhada};
 pub(crate) use nivel::ler_colunas;
 pub(crate) use resumida::obter_na_visao_resumida;
 

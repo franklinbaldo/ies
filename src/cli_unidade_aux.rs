@@ -126,12 +126,29 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
         UnidadeAcao::ListarGruposContatos => {
             crate::unidade_grupos_contatos::listar(unidade, cli.json)
         }
-        UnidadeAcao::ListarProcessos { saida, pagina } => {
+        UnidadeAcao::ListarProcessos {
+            saida,
+            pagina,
+            todas,
+            restaurar_visao,
+        } => {
+            use crate::visao_do_controle::AlcanceDaDetalhada;
+            let alcance = if *todas {
+                AlcanceDaDetalhada::Todas
+            } else {
+                pagina
+                    .map(usize::try_from)
+                    .transpose()?
+                    .map_or(AlcanceDaDetalhada::Lembrada, AlcanceDaDetalhada::Pagina)
+            };
             crate::unidade_lista_cli::listar_processos_da_unidade(
                 unidade,
                 cli.json,
                 saida.as_deref(),
-                pagina.map(usize::try_from).transpose()?,
+                crate::visao_do_controle::PedidoDaDetalhada {
+                    alcance,
+                    restaurar_visao: *restaurar_visao,
+                },
             )
         }
         UnidadeAcao::ListarTextosPadrao => {
