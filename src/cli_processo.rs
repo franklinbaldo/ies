@@ -267,6 +267,9 @@ pub(crate) enum ProcessoAcao {
         /// Texto livre nos documentos do processo.
         #[arg(long, requires = "considerar_documentos", value_name = "TEXTO", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
         texto: Option<String>,
+        /// Pesquisa --texto como frase exata, com aspas no formulário
+        #[arg(long, requires = "texto")]
+        frase_exata: bool,
         /// Série documental exatamente como publicada.
         #[arg(long, requires = "considerar_documentos", value_name = "SERIE", value_parser = crate::pesquisa_web::filtros::texto_da_cli)]
         serie_documento: Option<String>,

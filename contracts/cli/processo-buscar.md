@@ -235,6 +235,10 @@ Em processos, `--considerar-documentos` habilita `--texto`,
 `--serie-documento`, `--numero-documento`, `--nome-na-arvore`,
 `--assinante` e os valores mínimo e máximo.
 
+Use `ies processo buscar --considerar-documentos --texto 'plano de trabalho' --frase-exata`
+para enviar o texto livre entre aspas duplas. A opção exige `--texto`
+e preserva aspas duplas já presentes nas duas extremidades.
+
 Cada autocomplete solicitado faz um POST de consulta. A primeira
 página e a paginação reutilizam as mesmas identidades selecionadas. Para órgãos
 explicitamente pedidos, os IDs lexicais da primeira tela são fixados e

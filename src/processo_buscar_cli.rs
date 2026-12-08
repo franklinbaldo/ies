@@ -213,6 +213,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
         assunto,
         considerar_documentos,
         texto,
+        frase_exata,
         serie_documento,
         numero_documento,
         nome_na_arvore,
@@ -223,6 +224,9 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
+    let texto = texto
+        .as_deref()
+        .map(|texto| crate::pesquisa_web::filtros::palavras_da_pesquisa(texto, *frase_exata));
     Some(buscar(
         cli,
         comando,
