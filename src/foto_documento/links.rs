@@ -4,6 +4,8 @@ use crate::instalacao::Instalacao;
 use crate::tela_html::HtmlServido;
 use lol_html::{HtmlRewriter, Settings, element};
 
+const TAMANHO_DA_ASSINATURA_DA_REFERENCIA: usize = 192;
+
 fn tem_hash(html: &str) -> bool {
     html_escape::decode_html_entities(html)
         .as_bytes()
@@ -28,9 +30,10 @@ fn link_da_referencia(href: &str, prefixo: &str, alvo: &str, processo: &str) -> 
         && parametros.unico("id_procedimento_atual") == Ok(processo)
         && parametros.unico("infra_sistema").is_ok_and(decimal)
         && parametros.unico("infra_unidade_atual").is_ok_and(decimal)
-        && parametros
-            .unico("infra_hash")
-            .is_ok_and(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+        && parametros.unico("infra_hash").is_ok_and(|hash| {
+            hash.len() == TAMANHO_DA_ASSINATURA_DA_REFERENCIA
+                && hash.bytes().all(|b| b.is_ascii_hexdigit())
+        })
 }
 
 /// Projeta a forma editorial observada em Goiás a partir do HTML servido.
@@ -88,7 +91,7 @@ mod testes {
     fn url(host: &str, alvo: &str, processo: &str) -> String {
         format!(
             "https://{host}/sei/controlador.php?acao=protocolo_visualizar&amp;id_protocolo={alvo}&amp;id_procedimento_atual={processo}&amp;infra_sistema=10&amp;infra_unidade_atual=20&amp;infra_hash={}",
-            "a".repeat(64)
+            "a".repeat(192)
         )
     }
 
