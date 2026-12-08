@@ -103,7 +103,11 @@ fn cli_painel_recusa_o_cenario_sem_oferta() {
         },
     );
     falha(&saida, "PainelNaoOferecido");
-    falha(&texto, "Painel de controle indisponível");
+    assert_eq!(texto.status.code(), Some(1));
+    assert!(texto.stdout.is_empty());
+    let erro = String::from_utf8(texto.stderr).unwrap();
+    assert!(erro.contains("Painel de controle indisponível"), "{erro}");
+    assert!(erro.contains("PainelNaoOferecido"), "{erro}");
     assert_eq!(
         eventos,
         ["GET procedimento_controlar", "GET procedimento_controlar"]
