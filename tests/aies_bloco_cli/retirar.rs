@@ -63,11 +63,56 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
     let servidor = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let endereco = servidor.local_addr().unwrap();
+    let texto = "  Revisão & preservação  ";
     let simulador = thread::spawn(move || {
         let (banco, instalacao) = estado();
+        let documentos = ["0900", "900"].map(|id| {
+            documento_versoes::ler(&banco, &instalacao, CENARIO, id)
+                .unwrap()
+                .unwrap()
+        });
+        let mut esperado = bloco_detalhe::ler(&banco, &instalacao, CENARIO, Tipo::Assinatura, BLOCO)
+            .unwrap()
+            .unwrap();
+        let mut observacoes = Vec::with_capacity(PEDIDOS);
         for _ in 0..PEDIDOS {
             let mut cliente = aceitar(&servidor);
             atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
+            // Guardar os resultados sem interromper o servidor antes do último pedido.
+            let docs = ["0900", "900"]
+                .map(|id| documento_versoes::ler(&banco, &instalacao, CENARIO, id));
+            let detalhe = bloco_detalhe::ler(&banco, &instalacao, CENARIO, Tipo::Assinatura, BLOCO);
+            observacoes.push((docs, detalhe));
+        }
+        for (pedido, (docs, detalhe)) in observacoes.into_iter().enumerate() {
+            for (atual, original) in docs.into_iter().zip(&documentos) {
+                assert_eq!(
+                    &atual.unwrap().unwrap(),
+                    original,
+                    "documento alterado no pedido {pedido}"
+                );
+            }
+            // Os três POSTs são conferidos independentemente pelo túnel abaixo.
+            // Nenhum GET ou prévia pode mudar a foto completa do bloco.
+            match pedido {
+                4 => esperado.itens[1].anotacoes = texto.into(),
+                18 => {
+                    esperado.itens.remove(0);
+                    esperado.total = 1;
+                    esperado.faixa = Some((1, 1));
+                }
+                29 => {
+                    esperado.itens.clear();
+                    esperado.total = 0;
+                    esperado.faixa = None;
+                }
+                _ => {}
+            }
+            assert_eq!(
+                detalhe.unwrap().unwrap(),
+                esperado,
+                "bloco divergente após pedido {pedido}"
+            );
         }
         let detalhe = bloco_detalhe::ler(&banco, &instalacao, CENARIO, Tipo::Assinatura, BLOCO)
             .unwrap()
@@ -118,7 +163,6 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
         }
         executar_cli(&args)
     };
-    let texto = "  Revisão & preservação  ";
     let resultado = executar_cli(&[
         "anotar",
         BLOCO,
