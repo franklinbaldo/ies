@@ -80,8 +80,15 @@ fn processo_documento_e_dois_blocos_preservam_identidades_ate_exclusao() {
     };
     let detalhe = |n: &str| bd::ler(&banco, &origem, c, tipo_bloco, n).unwrap().unwrap();
     let preservado = || {
-        assert_eq!(ds::documentos(&banco, &origem, c, id).unwrap(), [doc.clone()]);
-        assert!(ds::documentos(&banco, &origem, c, outro).unwrap().is_empty());
+        assert_eq!(
+            ds::documentos(&banco, &origem, c, id).unwrap(),
+            [doc.clone()]
+        );
+        assert!(
+            ds::documentos(&banco, &origem, c, outro)
+                .unwrap()
+                .is_empty()
+        );
         let projecao: (String, String, String) = banco
             .query_row(
                 "SELECT id_documento, id_procedimento, numero FROM documento_simulado
@@ -119,14 +126,24 @@ fn processo_documento_e_dois_blocos_preservam_identidades_ate_exclusao() {
     assert!(detalhe(&a).itens.is_empty());
     assert_eq!(detalhe(&b), b_antes);
     assert!(blocos::excluir_vazio(&banco, &origem, c, &a).unwrap());
-    assert!(bd::ler(&banco, &origem, c, tipo_bloco, &a).unwrap().is_none());
+    assert!(
+        bd::ler(&banco, &origem, c, tipo_bloco, &a)
+            .unwrap()
+            .is_none()
+    );
     assert!(!ds::exclusao::aplicar(&banco, &origem, c, id, &doc_id).unwrap());
     preservado();
     bd::retirar_documento(&banco, &origem, c, &b, &doc.numero_sei).unwrap();
     assert!(detalhe(&b).itens.is_empty());
     assert!(blocos::excluir_vazio(&banco, &origem, c, &b).unwrap());
-    assert!(bd::ler(&banco, &origem, c, tipo_bloco, &b).unwrap().is_none());
-    let pagina = blocos::ler(&banco, &origem, c, tipo_bloco).unwrap().unwrap();
+    assert!(
+        bd::ler(&banco, &origem, c, tipo_bloco, &b)
+            .unwrap()
+            .is_none()
+    );
+    let pagina = blocos::ler(&banco, &origem, c, tipo_bloco)
+        .unwrap()
+        .unwrap();
     assert_eq!(pagina.total, 0);
     assert!(pagina.linhas.is_empty());
     preservado();
@@ -156,7 +173,11 @@ fn processo_documento_e_dois_blocos_preservam_identidades_ate_exclusao() {
     assert!(pe::confirma_nup(&banco, &origem, c, &p.nup, unidade).unwrap());
     assert!(cp::ler_criado(&banco, &origem, c, id).unwrap().is_none());
     assert!(ds::tipos(&banco, &origem, c, id).unwrap().is_empty());
-    assert!(ds::ids_por_nup(&banco, &origem, c, &p.nup).unwrap().is_empty());
+    assert!(
+        ds::ids_por_nup(&banco, &origem, c, &p.nup)
+            .unwrap()
+            .is_empty()
+    );
     assert!(pe::confirma_id(&banco, &origem, c, id).unwrap());
     assert!(!pe::excluir(&banco, &origem, c, id, unidade).unwrap());
     assert!(!pe::confirma_id(&banco, &origem, c, outro).unwrap());
