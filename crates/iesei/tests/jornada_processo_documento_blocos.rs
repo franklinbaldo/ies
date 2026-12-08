@@ -90,8 +90,14 @@ fn processo_documento_e_dois_blocos_preservam_identidades_ate_exclusao() {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .unwrap();
-        assert_eq!(projecao, (doc_id.clone(), id.to_owned(), doc.numero_sei.clone()));
-        assert_eq!(cp::ler_criado(&banco, &origem, c, id).unwrap(), Some(p.clone()));
+        assert_eq!(
+            projecao,
+            (doc_id.clone(), id.to_owned(), doc.numero_sei.clone())
+        );
+        assert_eq!(
+            cp::ler_criado(&banco, &origem, c, id).unwrap(),
+            Some(p.clone())
+        );
         assert_eq!(
             cp::ler_criado(&banco, &origem, c, outro).unwrap(),
             Some(vizinho.clone())
@@ -124,8 +130,25 @@ fn processo_documento_e_dois_blocos_preservam_identidades_ate_exclusao() {
     assert_eq!(pagina.total, 0);
     assert!(pagina.linhas.is_empty());
     preservado();
+    // Sem bloqueios de bloco, o processo errado ainda não pode excluir o documento.
+    assert!(!ds::exclusao::oferecida(&banco, &origem, c, outro, &doc_id).unwrap());
+    assert!(!ds::exclusao::aplicar(&banco, &origem, c, outro, &doc_id).unwrap());
+    preservado();
     assert!(ds::exclusao::oferecida(&banco, &origem, c, id, &doc_id).unwrap());
     assert!(ds::exclusao::aplicar(&banco, &origem, c, id, &doc_id).unwrap());
+    for tabela in ["documento_simulado", "sim_documento"] {
+        let restantes: i64 = banco
+            .query_row(
+                &format!(
+                    "SELECT COUNT(*) FROM {tabela}
+                     WHERE origem=?1 AND cenario=?2 AND CAST(id_documento AS TEXT)=?3"
+                ),
+                params![origem.url_base(), c, doc_id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(restantes, 0, "{tabela}");
+    }
     assert!(ds::documentos(&banco, &origem, c, id).unwrap().is_empty());
     assert!(!ds::exclusao::aplicar(&banco, &origem, c, id, &doc_id).unwrap());
     assert!(pe::oferecido(&banco, &origem, c, id, unidade).unwrap());
@@ -134,5 +157,17 @@ fn processo_documento_e_dois_blocos_preservam_identidades_ate_exclusao() {
     assert!(cp::ler_criado(&banco, &origem, c, id).unwrap().is_none());
     assert!(ds::tipos(&banco, &origem, c, id).unwrap().is_empty());
     assert!(ds::ids_por_nup(&banco, &origem, c, &p.nup).unwrap().is_empty());
-    assert_eq!(cp::ler_criado(&banco, &origem, c, outro).unwrap(), Some(vizinho));
+    assert!(pe::confirma_id(&banco, &origem, c, id).unwrap());
+    assert!(!pe::excluir(&banco, &origem, c, id, unidade).unwrap());
+    assert!(!pe::confirma_id(&banco, &origem, c, outro).unwrap());
+    assert!(!pe::confirma_nup(&banco, &origem, c, &vizinho.nup, unidade).unwrap());
+    assert_eq!(
+        ds::ids_por_nup(&banco, &origem, c, &vizinho.nup).unwrap(),
+        [outro]
+    );
+    ds::conferir_abertura(&banco, &origem, c, outro).unwrap();
+    assert_eq!(
+        cp::ler_criado(&banco, &origem, c, outro).unwrap(),
+        Some(vizinho)
+    );
 }
