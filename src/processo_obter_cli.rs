@@ -171,14 +171,18 @@ fn humano(nup: &NumeroProcesso, aberto: &ProcessoAberto, sem_documentos: bool) -
         .as_deref()
         .unwrap_or("não publicada pela árvore");
     let mut texto = format!(
-        "IES: processo {} (id {}, {}), unidade {unidade}; resolvido por {} em {} requisições.",
+        "Processo {} · {}\nUnidade da sessão: {unidade}\nID {} · resolução por {} · {} requisições",
         nup.as_str(),
-        processo.id,
         processo.tipo,
+        processo.id,
         aberto.resolvido_por.como_texto(),
         aberto.requisicoes,
     );
     saida_da_arvore::humano_do_aberto_em(&aberto.arvore.aberto_em, &mut texto);
+    let ultimo = match &aberto.andamentos {
+        Andamentos::Lidos(lidos) => historico_no_terminal::resumo(&mut texto, nup, lidos),
+        Andamentos::Omitidos => None,
+    };
     if let Some(pai) = &aberto.arvore.anexado_a {
         let _ = write!(
             texto,
@@ -213,10 +217,10 @@ fn humano(nup: &NumeroProcesso, aberto: &ProcessoAberto, sem_documentos: bool) -
                     .map(|v| format!(" conferidas {}", v.como_texto()))
                     .unwrap_or_default()
             );
-            saida_da_arvore::humano_dos_documentos(arvore, &mut texto);
+            saida_da_arvore::humano_dos_documentos(nup, arvore, &mut texto);
             saida_da_arvore::humano_dos_movidos(&arvore.documentos_movidos, &mut texto);
         } else {
-            saida_da_arvore::humano_dos_documentos(arvore, &mut texto);
+            saida_da_arvore::humano_dos_documentos(nup, arvore, &mut texto);
         }
     }
     match &aberto.andamentos {
@@ -229,6 +233,9 @@ fn humano(nup: &NumeroProcesso, aberto: &ProcessoAberto, sem_documentos: bool) -
                 lidos.total_declarado
             );
             for a in &lidos.itens {
+                if ultimo.is_some_and(|ultimo| std::ptr::eq(ultimo, a)) {
+                    continue;
+                }
                 let _ = write!(
                     texto,
                     "\n- {} {}: {}",
@@ -376,6 +383,8 @@ pub(crate) fn tentar_obter(cli: &Cli) -> Option<anyhow::Result<()>> {
 
 #[path = "processo_obter_cli/saida_da_arvore.rs"]
 mod saida_da_arvore;
+
+mod historico_no_terminal;
 #[path = "processo_obter_cli/saida_das_leituras.rs"]
 mod saida_das_leituras;
 use saida_das_leituras::{

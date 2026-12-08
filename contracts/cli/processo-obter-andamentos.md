@@ -119,6 +119,10 @@ fica numa chave irmã, e não dentro do objeto. Com `--sem-andamentos` a
 chave `andamentos` some; sem essa flag o objeto é sempre o lido, ou o
 comando falha.
 
+No terminal, a CLI destaca o andamento lido com a data mais recente
+quando consegue comparar as datas publicadas. Na visão resumida, mostra o
+comando para consultar o histórico completo.
+
 ## Efeitos
 
 O GET do histórico é leitura (lançamento de andamento: não medido). O
