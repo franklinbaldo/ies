@@ -376,7 +376,10 @@ mod tests {
             segundo.id_publico(),
         ];
         assert_eq!(
-            identidades.iter().collect::<std::collections::BTreeSet<_>>().len(),
+            identidades
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
             identidades.len()
         );
         assert_eq!(
