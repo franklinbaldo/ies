@@ -169,3 +169,111 @@ pub fn duplicar(
     tx.commit()?;
     Ok(novo_processo)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::banco_cassettes::iniciar;
+    use crate::{documento_versoes as versoes, documentos_simulados as docs};
+    use std::num::NonZeroU32;
+
+    #[test]
+    fn criar_duplicar_e_criar_preserva_numeros_documentais_unicos() {
+        let mut banco = Connection::open_in_memory().unwrap();
+        iniciar(&banco).unwrap();
+        let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let cena = "jornada-identidades";
+        let nup = "00001.000001/2026-01";
+        processos::guardar(
+            &mut banco,
+            &origem,
+            cena,
+            &processos::ProcessoSimulado {
+                id: "10".into(),
+                numero: nup.into(),
+                unidade_origem: "U".into(),
+                aberto_em: vec!["U".into()],
+                anotacao_origem: None,
+                destinos: vec![],
+            },
+        )
+        .unwrap();
+        docs::registrar_tipo(
+            &banco,
+            &origem,
+            cena,
+            "10",
+            &docs::Tipo {
+                id: "291".into(),
+                nome: "Despacho".into(),
+            },
+        )
+        .unwrap();
+        let a = docs::criar(&banco, &origem, cena, "10", "291", "A").unwrap();
+        let original = versoes::DocumentoSimulado {
+            instalacao: origem.clone(),
+            id_documento: a.id.to_string(),
+            id_procedimento: "10".into(),
+            numero_processo: nup.into(),
+            numero: a.numero_sei.clone(),
+            tipo: a.tipo.clone(),
+            revisoes: vec![versoes::Revisao {
+                versao: NonZeroU32::MIN,
+                usuario: "U".into(),
+                unidade: "U".into(),
+                modificacao: "07/12/2026".into(),
+                html_corpo: "<p>A</p>".into(),
+            }],
+        };
+        versoes::guardar(&mut banco, cena, &original).unwrap();
+        let oferecidos = oferta(&banco, &origem, cena, "10").unwrap();
+        let novo = duplicar(
+            &banco,
+            &origem,
+            cena,
+            Pedido {
+                origem: "10",
+                unidade: "U",
+                documento: &original.id_documento,
+                oferecidos: &oferecidos,
+            },
+        )
+        .unwrap();
+        assert_ne!(novo, "10");
+        let copias = oferta(&banco, &origem, cena, &novo).unwrap();
+        let [copia] = copias.as_slice() else {
+            panic!("esperava uma cópia");
+        };
+        let b = docs::criar(&banco, &origem, cena, "10", "291", "B").unwrap();
+        let c = docs::criar(&banco, &origem, cena, "10", "291", "C").unwrap();
+
+        for (numero, id) in [
+            (a.numero_sei.as_str(), a.id.to_string()),
+            (copia.numero.as_str(), copia.id.clone()),
+            (b.numero_sei.as_str(), b.id.to_string()),
+            (c.numero_sei.as_str(), c.id.to_string()),
+        ] {
+            assert_eq!(
+                versoes::ids_por_numero(&banco, &origem, cena, numero).unwrap(),
+                [id.clone()]
+            );
+            assert_eq!(
+                versoes::ids_da_pesquisa_por_numero(&banco, &origem, cena, numero).unwrap(),
+                [id]
+            );
+        }
+        assert_eq!(
+            docs::documentos(&banco, &origem, cena, "10").unwrap(),
+            vec![a, b, c]
+        );
+        assert_eq!(
+            versoes::ler(&banco, &origem, cena, &original.id_documento).unwrap(),
+            Some(original.clone())
+        );
+        let copiado = versoes::ler(&banco, &origem, cena, &copia.id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(copiado.id_procedimento, novo);
+        assert_eq!(copiado.revisoes, original.revisoes);
+    }
+}
