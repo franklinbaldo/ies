@@ -20,7 +20,11 @@ description: Geração nativa integral ou seletiva em PDF ou ZIP
   escopo solicitado (integral ou números SEI selecionados). Em ZIP seletivo,
   distingue a conferência nominal dos membros da autenticação do conteúdo;
   nos demais casos, explicita que completude e conteúdo não foram verificados.
-  O JSON permanece inalterado.
+  O JSON preserva os campos anteriores e acrescenta `escopo_solicitado`
+  (`integral` ou `seletivo`), `documentos_solicitados` (lista de números SEI
+  lexicais, vazia no modo integral) e `verificacao` (`transporte` ou
+  `transporte_e_membros_nominais` no ZIP seletivo). Nenhum desses campos
+  certifica conteúdo documental ou completude real.
 - Ausência de oferta, sessão, formato, resposta ou arquivo válido é falha.
 - Limite de bytes reutiliza IES_LIMITE_ANEXO_BYTES. Somente o POST gerador
   e o GET do arquivo gerado usam espera de 300 s por leitura de transporte,
