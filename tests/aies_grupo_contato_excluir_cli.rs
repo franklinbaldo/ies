@@ -387,14 +387,24 @@ fn verificar_bancada(
         } else {
             assert!(saida.stdout.is_empty());
             let erro = String::from_utf8_lossy(&saida.stderr);
-            assert!(
-                erro.contains("Exclusão do grupo de contatos não confirmada"),
-                "{erro}"
-            );
-            assert!(
-                erro.contains("Consulte o catálogo antes de repetir"),
-                "{erro}"
-            );
+            if matches!(args, ["grupo-contato", "obter", _]) {
+                assert!(erro.contains("Grupo de contatos não encontrado"), "{erro}");
+            } else if matches!(args, ["grupo-contato", "alterar", ..]) {
+                assert!(
+                    erro.contains("Alteração do grupo de contatos não confirmada"),
+                    "{erro}"
+                );
+                assert!(erro.contains("Consulte o grupo antes de repetir"), "{erro}");
+            } else {
+                assert!(
+                    erro.contains("Exclusão do grupo de contatos não confirmada"),
+                    "{erro}"
+                );
+                assert!(
+                    erro.contains("Consulte o catálogo antes de repetir"),
+                    "{erro}"
+                );
+            }
             Value::Null
         }
     };
