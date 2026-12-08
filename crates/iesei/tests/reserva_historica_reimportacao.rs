@@ -82,11 +82,7 @@ fn reimportacao_recusa_id_numero_e_atualizacao_separadamente() {
                 .unwrap()
                 .is_empty()
         );
-        assert!(
-            versoes::ler(&banco, &origem, cena, "90")
-                .unwrap()
-                .is_none()
-        );
+        assert!(versoes::ler(&banco, &origem, cena, "90").unwrap().is_none());
         assert!(
             versoes::ler(&banco, &origem, cena, &b.id.to_string())
                 .unwrap()
