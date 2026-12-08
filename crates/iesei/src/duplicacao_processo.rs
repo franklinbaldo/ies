@@ -405,7 +405,8 @@ mod tests {
                 Some(bytes.as_slice())
             );
         }
-        let ids = versoes::ids_da_pesquisa_por_numero(&banco, &origem, cena, &copia.numero).unwrap();
+        let ids =
+            versoes::ids_da_pesquisa_por_numero(&banco, &origem, cena, &copia.numero).unwrap();
         assert_eq!(ids.as_slice(), std::slice::from_ref(&copia.id));
         let copiado = versoes::ler(&banco, &origem, cena, &copia.id)
             .unwrap()
