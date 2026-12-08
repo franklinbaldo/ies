@@ -8,6 +8,7 @@ use crate::dominio::Categoria;
 use crate::erro_web::ErroCaixa;
 use crate::formulario_web::TelaServida;
 use crate::indice_local::IndiceLocal;
+use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::{
     self, ErroPaginaDoControle, PlanoDaPagina, codificacao_da_tela, obter_pagina_via,
 };
@@ -48,21 +49,22 @@ pub(super) fn obter(
     unidade: Option<&str>,
     categoria: Categoria,
     pagina: Option<usize>,
-) -> Result<crate::tela_html::HtmlServido, ErroPaginaWeb> {
+) -> Result<(crate::tela_html::HtmlServido, Instalacao), ErroPaginaWeb> {
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let colheita = Colheita::das_referencias(indice, &sessao);
     let tela = ler_tela_do_controle(&sessao)?;
+    let instalacao = tela.instalacao.clone();
     colheita.colher(&tela.html, Some(&tela.mime));
     let detalhada = crate::controle_contexto::contexto_da_pagina(&tela.html)
         .is_ok_and(|contexto| contexto.eh_detalhada());
-    if detalhada {
+    let html = if detalhada {
         let atual = TelaAtual {
             url: tela.url,
             html: tela.html,
             mime: tela.mime,
         };
-        return visao_do_controle::obter_na_visao_resumida(
+        visao_do_controle::obter_na_visao_resumida(
             &tela.instalacao,
             &atual,
             unidade,
@@ -73,12 +75,14 @@ pub(super) fn obter(
                 colheita: &colheita,
             }),
         )
-        .map_err(ErroPaginaWeb::Visao);
-    }
-    match pagina {
-        None => Ok(tela.html),
-        Some(numero) => obter_da_tela(tela, &sessao, unidade, categoria, numero, &colheita),
-    }
+        .map_err(ErroPaginaWeb::Visao)?
+    } else {
+        match pagina {
+            None => tela.html,
+            Some(numero) => obter_da_tela(tela, &sessao, unidade, categoria, numero, &colheita)?,
+        }
+    };
+    Ok((html, instalacao))
 }
 
 /// A página N a partir da tela R já obtida: zero ou um POST.

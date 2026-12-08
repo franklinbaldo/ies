@@ -62,6 +62,11 @@ Com `--pagina N`, N fora do intervalo é `pagina_da_caixa_fora_do_intervalo`
 **antes** de qualquer POST; N igual à página mostrada não faz POST. A
 sequência e as recusas estão nas [páginas da caixa](unidade-listar-processos-paginas.md).
 
+No terminal, `recebidos` e `gerados` mostram a instalação, a unidade, o
+total publicado, a faixa lida e os NUPs. Use o comando exibido junto ao
+NUP para abrir o processo. Se a lista mostrar apenas parte da caixa,
+consulte outra página com `--pagina N`.
+
 ## Sessão na visão detalhada: troca para R, sem volta
 
 `recebidos` e `gerados` precisam da visão R. Se o GET devolve a D (PEN1 e

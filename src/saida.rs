@@ -1,11 +1,23 @@
 //! Apresentação da leitura: JSON v2 e formato humano são projeções,
 //! não campos persistidos em Caixa, Tabela ou Processo. Recebidos e
 //! Gerados são listas independentes, publicadas na mesma forma.
+pub(crate) mod painel_unidade;
+
 use crate::dominio::Categoria;
 use crate::erro_web::ErroCaixa;
 use crate::paginas::{FaixaObservada, Leitura};
 use serde::Serialize;
 use serde_json::{Value, json};
+
+pub(crate) fn identificador_em_comando(valor: &str) -> bool {
+    valor
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_alphanumeric)
+        && valor
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'/' | b'-' | b'_'))
+}
 
 /// `{"inicio", "fim"}` das posições lidas; `None` para zero linhas, e então
 /// a chave `faixa_observada` é omitida (nem `null`, nem `[]`). Dado observado
@@ -43,26 +55,43 @@ pub(crate) fn lista_json<P: Serialize>(lista: &ListaObservada<'_, P>) -> Value {
 }
 
 /// A lista de uma categoria da visão resumida, com `categoria` dada pela leitura.
-pub(crate) fn lista_da_categoria(
-    leitura: &Leitura,
+pub(crate) fn observada_da_categoria<'a>(
+    leitura: &'a Leitura,
     categoria: Categoria,
-    origem: &str,
-) -> Result<Value, ErroCaixa> {
+    origem: &'a str,
+) -> Result<ListaObservada<'a, crate::dominio::Processo>, ErroCaixa> {
     let (tabela, cobertura) = match categoria {
         Categoria::Recebidos => (&leitura.caixa.recebidos, &leitura.recebidos),
         Categoria::Gerados => (&leitura.caixa.gerados, &leitura.gerados),
     };
-    let mut lista = lista_json(&ListaObservada {
+    Ok(ListaObservada {
         unidade: leitura.unidade.as_deref(),
         origem,
         total_declarado: tabela.total_declarado,
         faixa_observada: cobertura.faixa_observada()?,
         processos: &tabela.processos,
-    });
+    })
+}
+
+pub(crate) fn categoria_json(
+    lista: &ListaObservada<'_, crate::dominio::Processo>,
+    categoria: Categoria,
+) -> Value {
+    let mut lista = lista_json(lista);
     if let Some(objeto) = lista.as_object_mut() {
         objeto.insert("categoria".to_owned(), json!(categoria.rotulo()));
     }
-    Ok(lista)
+    lista
+}
+
+#[cfg(test)]
+pub(crate) fn lista_da_categoria(
+    leitura: &Leitura,
+    categoria: Categoria,
+    origem: &str,
+) -> Result<Value, ErroCaixa> {
+    let lista = observada_da_categoria(leitura, categoria, origem)?;
+    Ok(categoria_json(&lista, categoria))
 }
 
 /// A caixa resumida: o array `[recebidos, gerados]`, nessa ordem. Só os
