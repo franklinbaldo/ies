@@ -162,8 +162,14 @@ fn conferir_pdf_apos_alteracao(
                     .unwrap();
                 documento_versoes::guardar(&mut banco, crate::CENARIO, &doc).unwrap();
                 if let Some(oferta) = oferta_inicial {
-                    editor_documento::registrar_oferta(&banco, &origem, crate::CENARIO, "22", oferta)
-                        .unwrap();
+                    editor_documento::registrar_oferta(
+                        &banco,
+                        &origem,
+                        crate::CENARIO,
+                        "22",
+                        oferta,
+                    )
+                    .unwrap();
                 }
             }
             if etapa == 2 {
