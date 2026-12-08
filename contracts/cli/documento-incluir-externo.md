@@ -11,6 +11,10 @@ implementation: partial
 
 A capacidade está **PARCIAL**. Por padrão, `ies documento incluir-externo --processo NUP --arquivo ARQUIVO.pdf --tipo TIPO` inspeciona apenas o arquivo local (sem sessão nem rede). Com `--consultar-sei`, a CLI consulta o processo, escolhe o cadastro externo, recarrega o tipo (POST com sinalizador **1**, que não cadastra documento) e apresenta a prévia do limite/tipo e do PDF, sem upload. `--confirmar` envia o PDF (upload temporário) e cadastra o documento, uma única vez cada, sem retry, e só declara sucesso depois de reler a árvore e achar o externo novo (`Anexo (NNNNNNN)`, ícone PDF). Efeito não comprovado sai 1 com `Error: TentativaNaoComprovada { upload_tentado, requisicoes }` e, em `Caused by:`, o `ErroIncluirExterno` detectado (por exemplo `Confirmacao(UploadIncerto(..))`, `Confirmacao(CadastroIncerto(..))`, `Confirmacao(ReleituraIncerta(..))`); não repita `--confirmar` sem conferir o processo. **Validado ao vivo na UnB de treinamento em 09/11/2026** (saída 0, documento `0012273`, [relatório](../../docs/validacao-live/2026-11-09-documento-incluir-externo-unb.md)). Não há chave nem trava de ensaio. Aprovada em treinamento, a escrita vale também em produção, para uso dos usuários (decisão do proprietário de 10/11/2026; `src/origem_de_treinamento.rs`).
 
+No terminal, o recibo indica o número SEI relido na árvore e o comando para
+reabrir o documento. Para conferir o conteúdo, baixe o PDF do SEI e compare
+o SHA-256 com o do arquivo local exibido na inclusão individual.
+
 ## Lote de PDFs (#883, WIP de confirmação)
 
 A opção `--arquivo` pode ser repetida. Um único arquivo conserva a saída

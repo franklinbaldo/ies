@@ -106,13 +106,16 @@ fn enviar(
             confirmar,
         };
         let feito = enviar_processo(sessao, &pedido, indice, &mut EnvioHttps).map_err(|erro| {
+            let inconclusivo = matches!(&erro, ErroEnviar::NaoConfirmadoNoEnvio { .. });
             let sugestoes = if outros.is_empty() {
                 sugestoes_guardadas(&erro, sessao, indice, primeiro)
             } else {
                 Vec::new()
             };
             let erro = anyhow::Error::from(erro);
-            if sugestoes.is_empty() {
+            if !cli.json && inconclusivo {
+                erro.context("Envio com efeito incerto. Reabra o processo e confira as unidades e o histórico antes de repetir")
+            } else if sugestoes.is_empty() {
                 erro
             } else {
                 erro.context(SugestoesGuardadas(sugestoes))

@@ -63,7 +63,19 @@ fn enviado_e_reconciliado() {
     let valor = json_de_sucesso(&feito);
     assert_eq!(valor["depois_esperado"], json!(["TESTE", "TESTE_1_1"]));
     assert_eq!(valor["reconciliado_por_leitura"], true);
-    assert!(humano(&feito).contains("Enviado. Aberto em, relido: TESTE, TESTE_1_1"));
+    let texto = humano(&feito);
+    assert!(
+        texto.contains("Aberto em, relido pela origem: TESTE, TESTE_1_1"),
+        "{texto}"
+    );
+    assert!(
+        texto.contains("Pendente: conferir o processo em uma sessão da unidade de destino."),
+        "{texto}"
+    );
+    assert!(
+        texto.contains("ies --unidade TESTE_1_1 processo 00001.000001/2026-01"),
+        "{texto}"
+    );
 }
 
 #[test]

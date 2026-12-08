@@ -46,10 +46,17 @@ pub(super) fn executar(
         );
         let requisicoes = contagem.feitas().saturating_add(u8::from(upload_tentado));
         let feito = resultado.map_err(|erro| {
-            anyhow::Error::from(erro).context(TentativaNaoComprovada {
+            let erro = anyhow::Error::from(erro).context(TentativaNaoComprovada {
                 upload_tentado,
                 requisicoes,
-            })
+            });
+            if !cli.json && upload_tentado {
+                erro.context(
+                    "Inclusão com efeito incerto. Confira a árvore do processo antes de repetir",
+                )
+            } else {
+                erro
+            }
         })?;
         {
             if cli.json {
@@ -70,12 +77,18 @@ pub(super) fn executar(
                 println!("{valor}");
             } else {
                 println!(
-                    "Documento externo {} incluído no processo {} (unidade {}), comprovado por releitura independente. Upload temporário: 1 tentativa; cadastro definitivo: 1 tentativa. Requisições: {}.",
-                    feito.numero_sei,
+                    "Inclusão confirmada · processo {} · unidade {}\nDocumento SEI {} localizado na releitura da árvore.\nRequisições: {}",
                     processo.as_str(),
                     feito.unidade,
+                    feito.numero_sei,
                     requisicoes
                 );
+                if let Some(comando) =
+                    crate::saida::comando_do_documento(processo.as_str(), &feito.numero_sei)
+                {
+                    println!("Conferir o PDF: {comando} --sem-cache");
+                    println!("SHA-256 do arquivo local: {}", pdf.sha256);
+                }
             }
         }
         Ok(())
@@ -178,7 +191,15 @@ pub(super) fn executar_lote(
             println!("{valor}");
         } else {
             for item in &confirmados {
-                println!("{}: documento SEI {}", item.pdf.nome, item.feito.numero_sei);
+                println!(
+                    "{} · documento SEI {} relido na árvore",
+                    item.pdf.nome, item.feito.numero_sei
+                );
+                if let Some(comando) =
+                    crate::saida::comando_do_documento(processo.as_str(), &item.feito.numero_sei)
+                {
+                    println!("Conferir o PDF: {comando} --sem-cache");
+                }
             }
         }
         Ok(())
