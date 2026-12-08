@@ -451,7 +451,10 @@ fn frase_exata_processual_preserva_q_e_caixa_nos_dois_posts() {
                 for (nome, valor) in [
                     ("q=", esperado),
                     ("rdoPesquisarEm=", "rdoPesquisarEm=P"),
-                    ("chkSinConsiderarDocumentos=", "chkSinConsiderarDocumentos=S"),
+                    (
+                        "chkSinConsiderarDocumentos=",
+                        "chkSinConsiderarDocumentos=S",
+                    ),
                     ("hdnInicio=", inicio),
                 ] {
                     let encontrados: Vec<_> = pares
