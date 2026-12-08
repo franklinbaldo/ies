@@ -1,8 +1,8 @@
 //! Argumentos e domínios de entrada da CLI. A execução fica no ponto de entrada.
 use crate::{
-    Bloco, DocumentoAcao, MarcadorArgs, Processo, Unidade, cadastro_cli, catalogo_buscar_cli,
-    cli_unidade_aux, credenciais_cli, grupo_envio_cli, grupos_bloco_cli, unidade_grupos_contatos,
-    unidade_textos_padrao, usuario_cli, wizard_cli,
+    Bloco, DocumentoAcao, MarcadorArgs, Processo, Unidade, base_conhecimento_cli, cadastro_cli,
+    catalogo_buscar_cli, cli_unidade_aux, credenciais_cli, grupo_envio_cli, grupos_bloco_cli,
+    unidade_grupos_contatos, unidade_textos_padrao, usuario_cli, wizard_cli,
 };
 use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
@@ -20,6 +20,8 @@ pub(crate) struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum Domain {
+    /// Pesquisa e lê artigos da Base de Conhecimento
+    BaseConhecimento(base_conhecimento_cli::Args),
     /// Consulta um texto padrão cadastrado na unidade ativa
     TextoPadrao(unidade_textos_padrao::TextoPadraoArgs),
     /// Lista opções de cadastro oferecidas pelo SEI.

@@ -7,6 +7,7 @@ pub mod anexacoes;
 pub mod assinaturas_externas;
 pub mod atribuicoes;
 pub mod banco_cassettes;
+pub mod base_conhecimento;
 pub mod bloco_destino_sintetico;
 pub mod bloco_detalhe;
 pub mod bloco_disponibilizar_sintetico;

@@ -85,6 +85,12 @@ operação ampliam a cobertura dela uma única vez na contagem.
 | `unidade` | 24 / 24 | — |
 | `usuario` | 3 / 3 | — |
 
+## Base de Conhecimento
+
+A pesquisa e a abertura de artigos da Base de Conhecimento têm
+[registros da UFRJ e do PEN3](validacao-live/2026-12-08-base-conhecimento-ufrj-pen3.md).
+Veja o [contrato da consulta](../contracts/cli/base-conhecimento-buscar.md).
+
 ## Busca de assunto e contato
 
 `ies assunto buscar TERMO` e `ies contato buscar TERMO` consultam

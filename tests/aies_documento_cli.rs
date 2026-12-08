@@ -30,6 +30,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-88-cli";
 const DOC: &str = "0011519";
+
+#[path = "aies_documento_cli/testes_base_conhecimento.rs"]
+mod testes_base_conhecimento;
 const INDISPONIVEL: &[u8] =
     b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 
