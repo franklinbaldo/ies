@@ -3,7 +3,6 @@
 
 use super::{avancados::OpcoesAvancadas, selecoes::Selecao};
 use crate::unidade_retornos::DataCivil;
-use std::borrow::Cow;
 
 /// Identidade obtida na mesma resolução AJAX, não inferida do texto digitado.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,18 +132,6 @@ pub(crate) fn texto_da_cli(texto: &str) -> Result<String, ErroFiltro> {
         return Err(ErroFiltro::TextoDeFiltroInvalido);
     }
     Ok(texto.to_owned())
-}
-
-pub(crate) fn palavras_da_pesquisa(texto: &str, frase_exata: bool) -> Cow<'_, str> {
-    if !frase_exata {
-        return Cow::Borrowed(texto);
-    }
-    let texto = texto.trim();
-    if texto.len() >= 2 && texto.starts_with('"') && texto.ends_with('"') {
-        Cow::Borrowed(texto)
-    } else {
-        Cow::Owned(format!("\"{texto}\""))
-    }
 }
 
 pub(super) fn unico<'a>(

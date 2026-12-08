@@ -17,19 +17,16 @@ fn listar(
     pagina: Option<usize>,
     respostas: Vec<(i32, String)>,
 ) -> (Result<LeituraDetalhada, ErroVisaoDoControle>, Vec<String>) {
-    listar_com_pedido(
+    listar_com_alcance(
         tela,
-        PedidoDaDetalhada {
-            alcance: pagina.map_or(AlcanceDaDetalhada::Lembrada, AlcanceDaDetalhada::Pagina),
-            ..PedidoDaDetalhada::default()
-        },
+        pagina.map_or(AlcanceDaDetalhada::Lembrada, AlcanceDaDetalhada::Pagina),
         respostas,
     )
 }
 
-fn listar_com_pedido(
+fn listar_com_alcance(
     tela: String,
-    pedido: PedidoDaDetalhada,
+    alcance: AlcanceDaDetalhada,
     respostas: Vec<(i32, String)>,
 ) -> (Result<LeituraDetalhada, ErroVisaoDoControle>, Vec<String>) {
     let (_pasta, arquivo) = cookie();
@@ -38,7 +35,7 @@ fn listar_com_pedido(
         &instalacao(),
         &tela_atual(tela),
         Some("TESTE"),
-        pedido,
+        alcance,
         &CookieDaSessao::ler(&arquivo),
         &mut envio,
     );
@@ -91,22 +88,18 @@ fn sessao_ja_em_d_le_sem_post() {
 }
 
 #[test]
-fn todas_recomeca_na_primeira_pagina_e_volta_para_a_visao_resumida() {
+fn todas_recomeca_na_primeira_pagina_e_fica_na_visao_detalhada() {
     let d1 = TelaD::nova(5, 0, 2, vec![1, 2]);
     let d2 = TelaD::nova(5, 1, 2, vec![3, 9]);
     let d3 = TelaD::nova(5, 2, 2, vec![10]);
-    let (resultado, registro) = listar_com_pedido(
+    let (resultado, registro) = listar_com_alcance(
         r().html(),
-        PedidoDaDetalhada {
-            alcance: AlcanceDaDetalhada::Todas,
-            restaurar_visao: true,
-        },
+        AlcanceDaDetalhada::Todas,
         vec![
             (200, d2.html()),
             (200, d1.html()),
             (200, d2.html()),
             (200, d3.html()),
-            (200, r().html()),
         ],
     );
     assert_eq!(
@@ -116,7 +109,6 @@ fn todas_recomeca_na_primeira_pagina_e_volta_para_a_visao_resumida() {
             "POST visao=D pagina=0",
             "POST visao=D pagina=1",
             "POST visao=D pagina=2",
-            "POST visao=R pagina=2",
         ]
     );
     let leitura = resultado.unwrap();
@@ -132,14 +124,8 @@ fn todas_recomeca_na_primeira_pagina_e_volta_para_a_visao_resumida() {
 fn todas_recusa_processo_que_reaparece_em_outra_pagina() {
     let d1 = TelaD::nova(3, 0, 2, vec![1, 2]);
     let d2 = TelaD::nova(3, 1, 2, vec![2]);
-    let (resultado, registro) = listar_com_pedido(
-        d1.html(),
-        PedidoDaDetalhada {
-            alcance: AlcanceDaDetalhada::Todas,
-            restaurar_visao: true,
-        },
-        vec![(200, d2.html())],
-    );
+    let (resultado, registro) =
+        listar_com_alcance(d1.html(), AlcanceDaDetalhada::Todas, vec![(200, d2.html())]);
     assert_eq!(registro, ["POST visao=D pagina=1"]);
     assert!(matches!(
         resultado,
@@ -321,7 +307,7 @@ fn unidade_solicitada_diferente_falha_antes_de_qualquer_post() {
         &instalacao(),
         &tela_atual(r().html()),
         Some("OUTRA"),
-        PedidoDaDetalhada::default(),
+        AlcanceDaDetalhada::Lembrada,
         &CookieDaSessao::ler(&arquivo),
         &mut envio,
     );

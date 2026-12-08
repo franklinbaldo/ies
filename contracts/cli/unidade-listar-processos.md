@@ -14,8 +14,7 @@ Lê os processos da unidade ativa na tela **Controle de Processos** do SEI
 Web pela [visão detalhada](unidade-listar-processos-visao-detalhada.md)
 (decisão do proprietário, 02/11/2026), com as colunas do
 [Nível de detalhe](unidade-colunas.md). Use `--todas` para ler todas as
-páginas e `--restaurar-visao` para voltar à visão resumida quando a
-sessão começou nela.
+páginas. O comando termina na visão detalhada.
 `ies unidade recebidos` e `ies unidade gerados` leem uma das
 [listas independentes](unidade-recebidos-gerados.md) pela mesma operação. A CaixaDeEntrada é da unidade;
 sessão e credenciais são meios de acesso, não entidades proprietárias.

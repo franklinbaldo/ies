@@ -1,7 +1,7 @@
 ---
 type: Contract
 title: Listar processos na visão detalhada
-description: ies unidade listar-processos lê uma página ou toda a caixa detalhada e pode restaurar a visão resumida
+description: ies unidade listar-processos lê uma página ou toda a caixa e termina na visão detalhada
 ---
 
 # `ies unidade listar-processos` na visão detalhada (Refs #57)
@@ -140,8 +140,8 @@ recusa.
 
 ## Sequência e orçamento: a tela fica onde o comando a deixou
 
-Por padrão, a sessão fica na D e lembra a página solicitada. Toda saída
-publica `faixa_observada`. O comando faz as seguintes requisições:
+O comando termina na D e deixa selecionada a última página que leu. A
+saída publica `faixa_observada` quando há processos.
 
 | Tela no GET | `--pagina` | Requisições |
 | --- | --- | --- |
@@ -156,12 +156,6 @@ colunas e continuidade das faixas. Se um id ou NUP aparecer mais de uma
 vez, a consulta falha. A saída inclui uma faixa de 1 até o total e
 omite a faixa se a caixa estiver vazia. A leitura usa as páginas observadas
 ao longo da consulta. `--todas` e `--pagina` são opções incompatíveis.
-
-`--restaurar-visao` volta à R com um POST se a sessão estava na R no
-início, após validar a leitura da D. O IES confirma que a resposta mostra
-a R na mesma unidade antes de publicar a lista. Se a leitura ou a
-restauração falhar, o comando retorna erro. A opção restaura a visão,
-mantendo a página lembrada da D.
 
 Regime estável: depois da primeira troca a sessão está na D (PEN1, PEN3,
 PEN4 e GO lembram a D; a UnB 4.0.9 volta à R no GET seguinte), e
@@ -244,5 +238,5 @@ da correção (o índice `0` sozinho não é paginação). GO 5.0.3 **PASS** na
 terceira tentativa (R→D e D lembrada); PEN2 **NOT_RUN** ([GO e PEN2](../../docs/validacao-live/2026-11-04-unidade-paginacao-go-pen2.md)).
 
 Os testes sintéticos de `--todas` cobrem uma caixa que abre na segunda
-página, a restauração da visão resumida e a recusa de um processo
+página, o término na visão detalhada e a recusa de um processo
 repetido entre páginas.

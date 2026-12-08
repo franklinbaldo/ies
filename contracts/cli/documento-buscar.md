@@ -40,10 +40,22 @@ configuração. Texto
 vazio ou com controles também é recusado na borda. JSON conserva `termo`
 (vazio se omitido) e acrescenta `texto` quando solicitado.
 
-Use `ies documento buscar --texto 'plano de trabalho' --frase-exata`
-para enviar o valor de `q` entre aspas duplas. A opção exige `--texto`
-e preserva aspas duplas já presentes nas duas extremidades. O campo
-`texto` do JSON mostra o valor enviado ao SEI.
+Para buscar uma frase exata, inclua aspas duplas no valor de `--texto`.
+O IES envia as aspas no campo `q`, como na pesquisa Web do SEI. O campo
+`texto` do JSON mostra o valor enviado.
+
+No Bash e no PowerShell com passagem de argumentos moderna, envolva o
+valor inteiro em aspas simples para preservar as aspas duplas.
+
+```sh
+ies documento buscar --texto '"plano de trabalho"'
+```
+
+No Windows PowerShell 5.1, use esta forma.
+
+```powershell
+ies documento buscar --% --texto "\"plano de trabalho\""
+```
 
 A derivação reutiliza o mesmo formulário e os filtros na paginação.
 O replay do formulário e da resposta original GO (dois resultados) passou
