@@ -3,6 +3,7 @@
 use crate::arvore_processo::{
     AbertoEm, ArvoreLida, DocumentoMovido, DocumentoNaArvore, ErroArvore, MotivoAbertoEm,
 };
+use crate::processo::NumeroProcesso;
 use serde_json::{Map, Value, json};
 use std::fmt::Write as _;
 
@@ -170,7 +171,7 @@ pub(super) fn inserir_documentos(objeto: &mut Map<String, Value>, arvore: &Arvor
 }
 
 /// Uma linha por documento, com a pasta, ou aviso de leitura parcial.
-pub(super) fn humano_dos_documentos(arvore: &ArvoreLida, texto: &mut String) {
+pub(super) fn humano_dos_documentos(nup: &NumeroProcesso, arvore: &ArvoreLida, texto: &mut String) {
     if !arvore.documentos_incluidos {
         let aviso = arvore.aviso_leitura_parcial.as_ref().map_or_else(
             || "leitura parcial do processo: lista de documentos incompleta".to_owned(),
@@ -195,6 +196,18 @@ pub(super) fn humano_dos_documentos(arvore: &ArvoreLida, texto: &mut String) {
             for linha in dica.lines().filter(|l| !l.is_empty()) {
                 let _ = write!(texto, "\n    {}", linha.trim());
             }
+        }
+        if natureza.cancelamento.motivo().is_none()
+            && crate::saida::identificador_em_comando(nup.as_str())
+            && let Some(sei) = documento.numero_sei.as_deref()
+            && let Ok(sei) = crate::documento::NumeroDocumento::novo(sei)
+        {
+            let _ = write!(
+                texto,
+                "\n  Abrir: ies documento {} --processo {}",
+                sei.as_str(),
+                nup.as_str()
+            );
         }
     }
 }

@@ -59,6 +59,11 @@ Controle, registre seus caminhos absolutos com `ies setup`.
 
 ## Encontrar um processo ou documento
 
+Para partir da caixa da unidade, execute `ies unidade painel` e abra a
+lista de recebidos ou gerados indicada no painel. Use o comando junto ao
+NUP para abrir o processo. No processo, consulte a situação, o último
+andamento lido e os comandos de leitura dos documentos.
+
 Use a descrição para pesquisar processos e o nome na árvore para
 pesquisar documentos externos. Troque os textos pelos critérios da
 consulta.

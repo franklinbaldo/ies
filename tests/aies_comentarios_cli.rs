@@ -29,6 +29,9 @@ mod documento;
 #[path = "aies_comentarios_cli/unidade_painel.rs"]
 mod unidade_painel;
 
+#[path = "aies_comentarios_cli/jornada_hit.rs"]
+mod jornada_hit;
+
 #[path = "aies_comentarios_cli/acessos_externos.rs"]
 mod acessos_externos;
 #[path = "aies_comentarios_cli/assinaturas_externas.rs"]
