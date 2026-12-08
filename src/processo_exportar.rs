@@ -391,6 +391,18 @@ pub(crate) fn tentar_exportar(cli: &Cli) -> Option<anyhow::Result<()>> {
             };
             let (arquivo, requisicoes) = exportar(sessao, &pedido, indice, &mut EnvioHttps)?;
             if cli.json {
+                let escopo_solicitado = if pedido.documentos.is_empty() {
+                    "integral"
+                } else {
+                    "seletivo"
+                };
+                let verificacao = if matches!(pedido.formato, Formato::Zip)
+                    && !pedido.documentos.is_empty()
+                {
+                    "transporte_e_membros_nominais"
+                } else {
+                    "transporte"
+                };
                 let mut valor = serde_json::json!({
                     "numero": numero.as_str(),
                     "formato": formato,
@@ -398,6 +410,9 @@ pub(crate) fn tentar_exportar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     "tamanho_bytes": arquivo.tamanho_bytes,
                     "sha256": arquivo.sha256,
                     "requisicoes": requisicoes,
+                    "escopo_solicitado": escopo_solicitado,
+                    "documentos_solicitados": pedido.documentos,
+                    "verificacao": verificacao,
                 });
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
