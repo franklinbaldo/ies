@@ -398,3 +398,74 @@ fn tipo_documental_distingue_caixas_e_confere_eco_na_pagina() {
         }
     }
 }
+
+// Hipótese sintética: frase exata no modo P, sem inferir resultados do SEI.
+#[test]
+fn frase_exata_processual_preserva_q_e_caixa_nos_dois_posts() {
+    use crate::pesquisa_web::filtros::palavras_da_pesquisa;
+
+    let url = url_servida();
+    let html = HtmlServido::de_teste(&observado());
+    for (codificacao, esperado) in [
+        (
+            crate::formulario_web::CodificacaoDaTela::Utf8,
+            "q=%22A%C3%A7%C3%A3o+%2B+%26%22",
+        ),
+        (
+            tela_iso(&url, &html).codificacao,
+            "q=%22A%E7%E3o+%2B+%26%22",
+        ),
+    ] {
+        for texto in ["Ação + &", "\"Ação + &\""] {
+            let frase = palavras_da_pesquisa(texto, true);
+            let filtros = FiltrosDaPesquisa {
+                considerar_documentos: true,
+                texto: Some(frase.as_ref()),
+                ..Default::default()
+            };
+            let mut tela = tela_iso(&url, &html);
+            tela.codificacao = codificacao;
+            let inicial = derivar_pesquisa_em_filtrada(
+                PesquisarEm::Processos,
+                &instalacao(),
+                &tela,
+                ("UNIDADE TESTE", ""),
+                filtros,
+            )
+            .unwrap();
+            let seguinte = derivar_pagina_em_filtrada(
+                PesquisarEm::Processos,
+                &instalacao(),
+                &tela,
+                ("UNIDADE TESTE", ""),
+                10,
+                filtros,
+            )
+            .unwrap();
+            for (envio, inicio, botao) in [
+                (inicial, "hdnInicio=0", true),
+                (seguinte, "hdnInicio=10", false),
+            ] {
+                let corpo = String::from_utf8(envio.corpo().to_vec()).unwrap();
+                let pares: Vec<_> = corpo.split('&').collect();
+                for (nome, valor) in [
+                    ("q=", esperado),
+                    ("rdoPesquisarEm=", "rdoPesquisarEm=P"),
+                    (
+                        "chkSinConsiderarDocumentos=",
+                        "chkSinConsiderarDocumentos=S",
+                    ),
+                    ("hdnInicio=", inicio),
+                ] {
+                    let encontrados: Vec<_> = pares
+                        .iter()
+                        .copied()
+                        .filter(|par| par.starts_with(nome))
+                        .collect();
+                    assert_eq!(encontrados, [valor]);
+                }
+                assert_eq!(pares.contains(&"sbmPesquisar=Pesquisar"), botao);
+            }
+        }
+    }
+}
