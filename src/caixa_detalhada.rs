@@ -16,6 +16,8 @@ pub(crate) use colunas::ValorDaColuna;
 use serde::Serialize;
 use std::collections::HashSet;
 
+pub(crate) const LIMITE_BYTES_PAGINAS: usize = 48_000_000;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct ProcessoDetalhado {
     pub(crate) id: IdProcedimento,
@@ -351,7 +353,7 @@ pub(crate) fn ler_paginas(
     if paginas.is_empty() {
         return Err(ErroDetalhada::TabelaDetalhadaAusente);
     }
-    if paginas.iter().map(|pagina| pagina.len()).sum::<usize>() > 48_000_000 {
+    if paginas.iter().map(|pagina| pagina.len()).sum::<usize>() > LIMITE_BYTES_PAGINAS {
         return Err(ErroDetalhada::LimitePaginas);
     }
     let mut contexto = None;

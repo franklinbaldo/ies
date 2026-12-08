@@ -57,7 +57,10 @@ fn listar_da_r_com_pagina_n_colhe_as_duas_telas_d_recebidas() {
         &instalacao(),
         &tela_atual(r.html()),
         Some("TESTE"),
-        Some(2),
+        PedidoDaDetalhada {
+            alcance: AlcanceDaDetalhada::Pagina(2),
+            ..PedidoDaDetalhada::default()
+        },
         &CookieDaSessao::ler(&arquivo),
         &mut envio,
     );
@@ -75,7 +78,7 @@ fn listar_ja_na_d_sem_pagina_nao_colhe_nada_aqui() {
         &instalacao(),
         &tela_atual(d.html()),
         Some("TESTE"),
-        None,
+        PedidoDaDetalhada::default(),
         &CookieDaSessao::ler(&arquivo),
         &mut envio,
     );
