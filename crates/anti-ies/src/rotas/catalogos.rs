@@ -18,6 +18,9 @@ pub(super) fn rotear(
         return None;
     }
     let resposta = match parametro_unico(alvo, "acao")? {
+        crate::base_conhecimento::PESQUISAR | crate::base_conhecimento::VISUALIZAR => {
+            crate::base_conhecimento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         grupo_contato::LISTAR
         | grupo_contato::CONSULTAR
         | grupo_contato::EXCLUIR

@@ -5,6 +5,7 @@ mod arquivo_copia;
 mod arquivo_privado;
 mod arquivo_texto_documento;
 mod arvore_processo;
+mod base_conhecimento_cli;
 mod bloco;
 mod bloco_cli;
 mod bloco_detalhe;
@@ -339,6 +340,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         return saida;
     }
     match &cli.command {
+        Domain::BaseConhecimento(args) => return base_conhecimento_cli::executar(cli, args),
         Domain::Cadastro(args) => return cadastro_cli::executar(cli, args),
         Domain::Assunto(args) => {
             return catalogo_buscar_cli::executar(
@@ -413,6 +415,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         | Domain::Unidade(_)
         | Domain::Indice(_)
         | Domain::Cadastro(_)
+        | Domain::BaseConhecimento(_)
         | Domain::Assunto(_)
         | Domain::Contato(_)
         | Domain::Usuario(_)
