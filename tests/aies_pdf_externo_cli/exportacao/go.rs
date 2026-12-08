@@ -134,7 +134,10 @@ fn pdf_integral_go_projeta_formulario_e_preserva_artefato() {
 
 // A prova abaixo usa o receptor HTTP real e o mesmo banco durante toda a
 // sequência. Não depende de PDF privado nem afirma um replay do editor GO.
-fn conferir_pdf_apos_alteracao(alterar: fn(&mut Connection, &Instalacao)) {
+fn conferir_pdf_apos_alteracao(
+    oferta_inicial: Option<Oferta>,
+    alterar: fn(&mut Connection, &Instalacao),
+) {
     use std::io::{Read as _, Write as _};
     use std::net::{TcpListener, TcpStream};
     use std::time::Duration;
@@ -145,17 +148,10 @@ fn conferir_pdf_apos_alteracao(alterar: fn(&mut Connection, &Instalacao)) {
     let servidor = std::thread::spawn(move || {
         let (mut banco, origem) = crate::bancada_pdf::preparar_banco_com_numero(NUMERO_GO);
         semear_documentos(&mut banco, &origem);
-        editor_documento::registrar_oferta(
-            &banco,
-            &origem,
-            crate::CENARIO,
-            "22",
-            Oferta {
-                editavel: true,
-                assinaturas: 0,
-            },
-        )
-        .unwrap();
+        if let Some(oferta) = oferta_inicial {
+            editor_documento::registrar_oferta(&banco, &origem, crate::CENARIO, "22", oferta)
+                .unwrap();
+        }
         anti_ies::registrar_pdf_integral_observado(&banco, &origem, crate::CENARIO, "10", pdf)
             .unwrap();
         for etapa in 0..3 {
@@ -165,6 +161,10 @@ fn conferir_pdf_apos_alteracao(alterar: fn(&mut Connection, &Instalacao)) {
                     .unwrap()
                     .unwrap();
                 documento_versoes::guardar(&mut banco, crate::CENARIO, &doc).unwrap();
+                if let Some(oferta) = oferta_inicial {
+                    editor_documento::registrar_oferta(&banco, &origem, crate::CENARIO, "22", oferta)
+                        .unwrap();
+                }
             }
             if etapa == 2 {
                 alterar(&mut banco, &origem);
@@ -209,9 +209,14 @@ fn conferir_pdf_apos_alteracao(alterar: fn(&mut Connection, &Instalacao)) {
     assert!(!depois.ends_with(pdf));
 }
 
+const OFERTA_SEM_ASSINATURAS: Option<Oferta> = Some(Oferta {
+    editavel: true,
+    assinaturas: 0,
+});
+
 #[test]
 fn pdf_integral_go_nao_reutiliza_bytes_de_revisao_anterior() {
-    conferir_pdf_apos_alteracao(|banco, origem| {
+    conferir_pdf_apos_alteracao(OFERTA_SEM_ASSINATURAS, |banco, origem| {
         let publicacao = editor_documento::publicar(
             banco,
             origem,
@@ -239,7 +244,7 @@ fn pdf_integral_go_nao_reutiliza_bytes_de_revisao_anterior() {
 
 #[test]
 fn pdf_integral_go_nao_reutiliza_bytes_apos_reimportacao_divergente() {
-    conferir_pdf_apos_alteracao(|banco, origem| {
+    conferir_pdf_apos_alteracao(OFERTA_SEM_ASSINATURAS, |banco, origem| {
         let mut doc = documento_versoes::ler(banco, origem, crate::CENARIO, "22")
             .unwrap()
             .unwrap();
@@ -254,7 +259,7 @@ fn pdf_integral_go_nao_reutiliza_bytes_apos_reimportacao_divergente() {
 
 #[test]
 fn pdf_integral_go_nao_reutiliza_bytes_apos_observar_secoes() {
-    conferir_pdf_apos_alteracao(|banco, origem| {
+    conferir_pdf_apos_alteracao(OFERTA_SEM_ASSINATURAS, |banco, origem| {
         let versao = std::num::NonZeroU32::new(4).unwrap();
         let secoes = [
             Secao {
@@ -274,6 +279,69 @@ fn pdf_integral_go_nao_reutiliza_bytes_apos_observar_secoes() {
             editor_documento::ler_secoes(banco, origem, crate::CENARIO, "22", versao).unwrap(),
             secoes
         );
+    });
+}
+
+#[test]
+fn pdf_integral_go_nao_reutiliza_bytes_apos_acrescentar_assinatura() {
+    conferir_pdf_apos_alteracao(
+        Some(Oferta {
+            editavel: true,
+            assinaturas: 1,
+        }),
+        |banco, origem| {
+            editor_documento::registrar_oferta(
+                banco,
+                origem,
+                crate::CENARIO,
+                "22",
+                Oferta {
+                    editavel: true,
+                    assinaturas: 2,
+                },
+            )
+            .unwrap();
+        },
+    );
+}
+
+#[test]
+fn pdf_integral_go_nao_reutiliza_bytes_apos_retirar_assinatura() {
+    conferir_pdf_apos_alteracao(
+        Some(Oferta {
+            editavel: true,
+            assinaturas: 2,
+        }),
+        |banco, origem| {
+            editor_documento::registrar_oferta(
+                banco,
+                origem,
+                crate::CENARIO,
+                "22",
+                Oferta {
+                    editavel: true,
+                    assinaturas: 1,
+                },
+            )
+            .unwrap();
+        },
+    );
+}
+
+#[test]
+fn pdf_integral_go_distingue_assinaturas_desconhecidas_de_zero() {
+    conferir_pdf_apos_alteracao(None, |banco, origem| {
+        editor_documento::registrar_oferta(
+            banco,
+            origem,
+            crate::CENARIO,
+            "22",
+            Oferta {
+                editavel: false,
+                assinaturas: 0,
+            },
+        )
+        .unwrap();
     });
 }
 
