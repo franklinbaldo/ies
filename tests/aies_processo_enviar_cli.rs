@@ -452,6 +452,35 @@ fn bdd_333_02_nao_confirmado_depois_do_post_nao_repete_escrita() {
     );
 }
 
+#[test]
+fn recibo_humano_separa_releitura_na_origem_da_conferencia_no_destino() {
+    let confirmacao = args(true);
+    let (saidas, pedidos, depois) = executar(&[&confirmacao[1..]], false, None);
+    let saida = &saidas[0];
+    assert!(saida.status.success(), "{:?}", saida.stderr);
+    let texto = String::from_utf8_lossy(&saida.stdout);
+    assert!(
+        texto.contains("Aberto em, relido pela origem: ORIGEM, DESTINO"),
+        "{texto}"
+    );
+    assert!(
+        texto.contains("Pendente: conferir o processo em uma sessão da unidade de destino."),
+        "{texto}"
+    );
+    assert!(
+        texto.contains(&format!("ies --unidade DESTINO processo {NUP}")),
+        "{texto}"
+    );
+    assert_eq!(depois.aberto_em, ["ORIGEM", "DESTINO"]);
+    assert_eq!(
+        pedidos
+            .iter()
+            .filter(|p| *p == "POST procedimento_enviar")
+            .count(),
+        1
+    );
+}
+
 #[path = "aies_processo_enviar_cli/autocomplete.rs"]
 mod autocomplete;
 

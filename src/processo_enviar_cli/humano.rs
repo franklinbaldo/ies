@@ -50,6 +50,7 @@ pub(super) fn humano_com_grupo(feito: &ProcessoEnviado, grupo: Option<&str>) -> 
     }
     match &feito.desfecho {
         DesfechoDoEnvio::Previa => {
+            linhas.push("Prévia. Nenhuma tramitação executada.".to_owned());
             linhas.push(format!(
                 "Depois de enviar: {}",
                 refs(&feito.depois_esperado())
@@ -60,11 +61,27 @@ pub(super) fn humano_com_grupo(feito: &ProcessoEnviado, grupo: Option<&str>) -> 
             depois,
             reconciliado_por,
         } => {
-            linhas.push(format!("Enviado. Aberto em, relido: {}", refs(depois)));
+            linhas.push(format!(
+                "Envio confirmado. Aberto em, relido pela origem: {}",
+                refs(depois)
+            ));
             if let Some(falha) = reconciliado_por {
                 linhas.push(format!(
                     "A resposta não foi a esperada ({falha:?}); a leitura confirmou."
                 ));
+            }
+            linhas.push(
+                "Pendente: conferir o processo em uma sessão da unidade de destino.".to_owned(),
+            );
+            if crate::saida::identificador_em_comando(&feito.nup) {
+                for destino in &feito.destinos {
+                    if crate::saida::identificador_em_comando(&destino.sigla) {
+                        linhas.push(format!(
+                            "Na unidade {}: ies --unidade {} processo {}",
+                            destino.sigla, destino.sigla, feito.nup
+                        ));
+                    }
+                }
             }
         }
     }

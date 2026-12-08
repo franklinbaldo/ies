@@ -91,7 +91,15 @@ fn assinar_na_sessao(
         processo: entrada.processo,
         acao,
     };
-    let feito = assinar_documento(sessao, &pedido, indice, &mut EnvioHttps)?;
+    let feito = assinar_documento(sessao, &pedido, indice, &mut EnvioHttps).map_err(|erro| {
+        let inconclusivo = matches!(&erro, ErroAssinar::NaoConfirmadoNaAssinatura { .. });
+        let erro = anyhow::Error::from(erro);
+        if !cli.json && inconclusivo {
+            erro.context("Assinatura com efeito incerto. Reabra o documento e confira os assinantes antes de repetir")
+        } else {
+            erro
+        }
+    })?;
     if cli.json {
         let mut valor = json_de_sucesso(&feito)?;
         crate::indice_local::anexar_avisos(&mut valor, indice);
@@ -175,6 +183,9 @@ pub(crate) fn humano(feito: &DocumentoAssinado) -> String {
         format!("Assinante: {}", feito.assinante),
         format!("Assinaturas: {}", linha_das_assinaturas(&feito.assinaturas)),
     ];
+    if let Some(unidade) = &feito.unidade {
+        linhas.push(format!("Unidade da sessão: {unidade}"));
+    }
     match &feito.resultado {
         ResultadoDaAssinatura::JaAssinadoPelaSessao { .. } => {
             linhas.push("Nada a fazer: o documento já está assinado por este usuário.".to_owned());
@@ -185,7 +196,7 @@ pub(crate) fn humano(feito: &DocumentoAssinado) -> String {
             ..
         } => {
             linhas.push(format!(
-                "Assinado. Assinaturas, relidas: {}",
+                "Assinatura confirmada. Nova assinatura relida na árvore: {}",
                 linha_das_assinaturas(std::slice::from_ref(assinatura_depois))
             ));
             if let Some(falha) = reconciliado_por {
@@ -195,6 +206,7 @@ pub(crate) fn humano(feito: &DocumentoAssinado) -> String {
             }
         }
         ResultadoDaAssinatura::Previa => {
+            linhas.push("Prévia. Nenhuma assinatura aplicada.".to_owned());
             linhas.push(format!("Cargos da tela: {}", feito.cargos.join("; ")));
             linhas.push(format!(
                 "Cargo sugerido pela tela: {}",
@@ -206,6 +218,12 @@ pub(crate) fn humano(feito: &DocumentoAssinado) -> String {
             linhas
                 .push("Para assinar (não se desfaz), repita com --cargo e --confirmar".to_owned());
         }
+    }
+    if !matches!(&feito.resultado, ResultadoDaAssinatura::Previa)
+        && let Some(comando) =
+            crate::saida::comando_do_documento(&feito.processo.nup, &feito.numero)
+    {
+        linhas.push(format!("Conferir o documento: {comando} --sem-cache"));
     }
     linhas.push(format!("Requisições: {}", feito.requisicoes));
     linhas.join("\n")

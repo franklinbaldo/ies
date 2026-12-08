@@ -198,16 +198,10 @@ pub(super) fn humano_dos_documentos(nup: &NumeroProcesso, arvore: &ArvoreLida, t
             }
         }
         if natureza.cancelamento.motivo().is_none()
-            && crate::saida::identificador_em_comando(nup.as_str())
             && let Some(sei) = documento.numero_sei.as_deref()
-            && let Ok(sei) = crate::documento::NumeroDocumento::novo(sei)
+            && let Some(comando) = crate::saida::comando_do_documento(nup.as_str(), sei)
         {
-            let _ = write!(
-                texto,
-                "\n  Abrir: ies documento {} --processo {}",
-                sei.as_str(),
-                nup.as_str()
-            );
+            let _ = write!(texto, "\n  Abrir: {comando}");
         }
     }
 }

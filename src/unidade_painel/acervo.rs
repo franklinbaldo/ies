@@ -13,7 +13,7 @@ fn html(resposta: &Resposta<'_>) -> HtmlServido {
     .expect("HTML original")
 }
 
-fn quadros_da_cassette(caminho: &str) -> Vec<Quadro> {
+fn dados_da_cassette(caminho: &str) -> (iesei::instalacao::Instalacao, String, Vec<Quadro>) {
     let card = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("cassettes")
         .join(caminho);
@@ -51,7 +51,67 @@ fn quadros_da_cassette(caminho: &str) -> Vec<Quadro> {
     let painel = html(painel);
     let quadros = ler(&painel, &unidade).unwrap_or_else(|erro| panic!("{caminho}: {erro:#}"));
     assert!(ler(&painel, "OUTRA").is_err());
-    quadros
+    (instalacao, unidade, quadros)
+}
+
+fn quadros_da_cassette(caminho: &str) -> Vec<Quadro> {
+    dados_da_cassette(caminho).2
+}
+
+#[test]
+#[ignore = "ZIP verificado em IES_ACERVO_CACHE"]
+fn replay_painel_de_controle_pen3_no_anti_ies() {
+    use iesei::banco_cassettes::{self, ControleResumido, Linha};
+    use iesei::observacao::{TabelaObservada, UnidadeExibida};
+    use std::io::{Read as _, Write as _};
+    use std::net::{TcpListener, TcpStream};
+
+    let (instalacao, unidade, quadros) =
+        dados_da_cassette("pen3/unidade-painel-controle-pen3--057576108a41.md");
+    let servidor = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let endereco = servidor.local_addr().unwrap();
+    let bancada = std::thread::scope(|escopo| {
+        let instalacao = &instalacao;
+        let unidade = &unidade;
+        let quadros = &quadros;
+        let atender = escopo.spawn(move || {
+            let mut banco = rusqlite::Connection::open_in_memory().unwrap();
+            banco_cassettes::iniciar(&banco).unwrap();
+            banco_cassettes::guardar(
+                &mut banco,
+                "painel-pen3",
+                &ControleResumido {
+                    instalacao: instalacao.clone(),
+                    unidade: UnidadeExibida::nova(unidade).unwrap(),
+                    recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+                    gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+                },
+            )
+            .unwrap();
+            iesei::unidade_painel::guardar(&banco, instalacao, "painel-pen3", unidade, quadros)
+                .unwrap();
+            let (mut cliente, _) = servidor.accept().unwrap();
+            anti_ies::atender_http(&mut cliente, Some((&banco, instalacao, "painel-pen3")))
+                .unwrap();
+        });
+        let mut tcp = TcpStream::connect(endereco).unwrap();
+        let hash = "4".repeat(64);
+        write!(
+            tcp,
+            "GET /sei/controlador.php?acao=painel_controle_visualizar&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={hash} HTTP/1.0\r\n\r\n"
+        )
+        .unwrap();
+        let mut resposta = String::new();
+        tcp.read_to_string(&mut resposta).unwrap();
+        atender.join().unwrap();
+        assert!(resposta.starts_with("HTTP/1.1 200 "), "{resposta}");
+        let (_, corpo) = resposta.split_once("\r\n\r\n").unwrap();
+        ler(&HtmlServido::de_teste(corpo), unidade).unwrap()
+    });
+    assert_eq!(bancada, quadros);
+    let texto = crate::saida::painel_unidade::quadros(&instalacao, &unidade, &bancada);
+    assert!(texto.contains(&format!("Painel de controle da unidade {unidade}")));
+    assert!(texto.contains("ies unidade recebidos"));
 }
 
 #[test]
