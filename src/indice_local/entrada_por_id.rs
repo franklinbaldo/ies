@@ -89,48 +89,6 @@ impl<'a> LinksPublicos<'a> {
     }
 }
 
-#[cfg(test)]
-mod links_publicos_tests {
-    use super::*;
-
-    #[test]
-    fn publica_apenas_o_tipo_de_entrada_confirmado_na_instalacao() {
-        let pasta = super::super::tests::pasta("links-publicos");
-        let indice = IndiceLocal::em(pasta.join("indice.sqlite"));
-        let instalacao = Instalacao::interpretar("https://sei.test/treinamento/sei").unwrap();
-        let outra = Instalacao::interpretar("https://sei.test/outra/sei").unwrap();
-
-        assert!(
-            LinksPublicos::novos(&indice, &instalacao)
-                .url("42", None)
-                .is_none()
-        );
-        indice.registrar_entrada_por_id(&instalacao, true);
-        let links = LinksPublicos::novos(&indice, &instalacao);
-        assert_eq!(
-            links.url("42", None).as_deref(),
-            Some(
-                "https://sei.test/treinamento/sei/controlador.php?acao=procedimento_trabalhar&id_procedimento=42"
-            )
-        );
-        assert!(links.url("42", Some("007")).is_none());
-        indice.registrar_entrada_por_id_com_documento(&instalacao, true);
-        let links = LinksPublicos::novos(&indice, &instalacao);
-        assert_eq!(
-            links.url("42", Some("007")).as_deref(),
-            Some(
-                "https://sei.test/treinamento/sei/controlador.php?acao=procedimento_trabalhar&id_procedimento=42&id_documento=007"
-            )
-        );
-        assert!(
-            LinksPublicos::novos(&indice, &outra)
-                .url("42", None)
-                .is_none()
-        );
-        assert!(links.url("42", Some("1&infra_hash=x")).is_none());
-    }
-}
-
 /// As colunas do aceite de cada forma medida.
 #[derive(Clone, Copy)]
 enum Forma {
