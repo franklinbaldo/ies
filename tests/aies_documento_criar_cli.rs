@@ -86,30 +86,6 @@ fn pedido(canal: &mut impl Read) -> (Vec<u8>, String) {
     (bytes, primeira)
 }
 
-/// Remove da resposta sintética a prova de autoria da gravação.
-fn resposta_sem_prova_de_autoria(resposta: &[u8]) -> Vec<u8> {
-    let fim = resposta
-        .windows(4)
-        .position(|parte| parte == b"\r\n\r\n")
-        .unwrap();
-    let texto = std::str::from_utf8(&resposta[..fim]).unwrap();
-    assert!(texto.starts_with("HTTP/1.1 302"));
-    let linhas = texto
-        .lines()
-        .map(|linha| {
-            if linha.starts_with("Location: ") {
-                "Location: controlador.php?acao=procedimento_trabalhar&id_protocolo=10"
-            } else {
-                linha
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\r\n");
-    let mut alterado = format!("{linhas}\r\n\r\n").into_bytes();
-    alterado.extend_from_slice(&resposta[fim + 4..]);
-    alterado
-}
-
 fn preparar_banco(duplicar_tipo: bool) -> (Connection, Instalacao) {
     let mut banco = Connection::open_in_memory().unwrap();
     banco_cassettes::iniciar(&banco).unwrap();
@@ -256,6 +232,7 @@ fn executar_com_preparo(
     let (resultados, trilha, estado) = executar_jornada(
         pasta,
         resposta_incerta,
+        FalhaEdicao::Nenhuma,
         duplicar_tipo,
         preparar,
         |comando, _| comandos.iter().map(|args| comando(args)).collect(),
@@ -269,9 +246,14 @@ struct EstadoJornada {
     instalacao: Instalacao,
 }
 
+#[path = "aies_documento_criar_cli/falha_edicao.rs"]
+mod falha_edicao;
+use falha_edicao::{FalhaEdicao, trocar_corpo};
+
 fn executar_jornada<T>(
     pasta: &Pasta,
     resposta_incerta: bool,
+    falha_edicao: FalhaEdicao,
     duplicar_tipo: bool,
     preparar: impl FnOnce(&Connection, &Instalacao) + Send + 'static,
     exercitar: impl FnOnce(&dyn Fn(&[&str]) -> Output, &Mutex<Vec<String>>) -> T
@@ -294,10 +276,15 @@ fn executar_jornada<T>(
     let destino = escuta.local_addr().unwrap();
     let parar = Arc::new(AtomicBool::new(false));
     let parar_sim = Arc::clone(&parar);
+    let corrida = Arc::new(AtomicBool::new(false));
+    let corrida_sim = Arc::clone(&corrida);
     let simulador = thread::spawn(move || {
         let (banco, instalacao) = preparar_banco(duplicar_tipo);
         preparar(&banco, &instalacao);
         while let Some(mut cliente) = aceitar(&escuta, &parar_sim) {
+            if corrida_sim.swap(false, Ordering::SeqCst) {
+                falha_edicao::publicar_concorrente(&banco, &instalacao);
+            }
             atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
         let documentos = documentos::documentos(&banco, &instalacao, CENARIO, "10").unwrap();
@@ -315,6 +302,8 @@ fn executar_jornada<T>(
     let registro = Arc::clone(&requisicoes);
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(identity).unwrap();
+        let mut houve_post_edicao = false;
+        let mut injetada = false;
         while let Some(mut tcp) = aceitar(&proxy, &parar_proxy) {
             assert!(cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
@@ -325,6 +314,13 @@ fn executar_jornada<T>(
             let rota = primeira.split_whitespace().nth(1).unwrap();
             // Nunca registrar a URL: ela pode incluir credenciais de sessão.
             let acao = acao_da_rota(rota);
+            if falha_edicao == FalhaEdicao::BaseConcorrente
+                && !injetada
+                && metodo == "GET"
+                && acao == "editor_montar"
+            {
+                corrida.store(true, Ordering::SeqCst);
+            }
             let mut backend = TcpStream::connect(destino).unwrap();
             backend.write_all(&bytes).unwrap();
             backend.shutdown(Shutdown::Write).unwrap();
@@ -335,7 +331,8 @@ fn executar_jornada<T>(
                 .next()
                 .and_then(|linha| std::str::from_utf8(linha).ok())
                 .and_then(|linha| linha.split_whitespace().nth(1))
-                .unwrap_or("?");
+                .unwrap_or("?")
+                .to_owned();
             // Só nomes dos campos do POST criador, jamais valores.
             let nomes = nomes_dos_campos_do_post(metodo, acao, &bytes);
             registro
@@ -344,11 +341,60 @@ fn executar_jornada<T>(
                 .push(format!("{metodo} {acao}: {status} {nomes:?}"));
             if resposta_incerta && metodo == "POST" && acao == "documento_gerar" && status == "302"
             {
-                resposta = resposta_sem_prova_de_autoria(&resposta);
+                resposta = falha_edicao::resposta_sem_prova_de_autoria(&resposta);
+            }
+            if metodo == "POST" && acao == "editor_salvar" {
+                houve_post_edicao = true;
+                if falha_edicao == FalhaEdicao::Recibo && !injetada {
+                    assert_eq!(status, "200");
+                    trocar_corpo(&mut resposta, b"OK 3", b"XK 3");
+                    injetada = true;
+                }
+            } else if falha_edicao == FalhaEdicao::DestinoTrocado
+                && !injetada
+                && metodo == "GET"
+                && acao == "editor_montar"
+            {
+                assert_eq!(status, "200");
+                // IDs 1 e 2 da fixture, conferidos ao final da jornada.
+                trocar_corpo(
+                    &mut resposta,
+                    b"&amp;id_documento=2&amp;infra_hash=",
+                    b"&amp;id_documento=1&amp;infra_hash=",
+                );
+                injetada = true;
+            } else if matches!(
+                falha_edicao,
+                FalhaEdicao::BaseTrocada | FalhaEdicao::BaseConcorrente
+            ) && !injetada
+                && metodo == "GET"
+                && acao == "editor_montar"
+            {
+                assert_eq!(status, "200");
+                if falha_edicao == FalhaEdicao::BaseTrocada {
+                    falha_edicao::trocar_base(&mut resposta);
+                } else {
+                    falha_edicao::injetar_marcador_antigo(&mut resposta);
+                }
+                injetada = true;
+            } else if falha_edicao == FalhaEdicao::EditorAtrasado
+                && houve_post_edicao
+                && !injetada
+                && metodo == "GET"
+                && acao == "editor_montar"
+            {
+                assert_eq!(status, "200");
+                trocar_corpo(
+                    &mut resposta,
+                    b"name='hdnVersao' value='3'",
+                    b"name='hdnVersao' value='2'",
+                );
+                injetada = true;
             }
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
         }
+        assert_eq!(injetada, falha_edicao != FalhaEdicao::Nenhuma);
     });
 
     let comando = |args: &[&str]| {

@@ -84,7 +84,7 @@ fn publica_secoes_e_corpo_atomicamente_preservando_versao_anterior() {
     assert!(publicar_secoes(&banco, &origem, "ensaio", "42", edicao, &novas).is_err());
     assert_eq!(
         ler(&banco, &origem, "ensaio", "42").unwrap(),
-        Some(documento)
+        Some(documento.clone())
     );
     assert_eq!(
         ler_secoes(&banco, &origem, "ensaio", "42", v3).unwrap(),
@@ -98,6 +98,49 @@ fn publica_secoes_e_corpo_atomicamente_preservando_versao_anterior() {
         2
     );
     banco.execute_batch("DROP TRIGGER falha_secao").unwrap();
+    // A última escrita ocorre depois do INSERT da revisão e de todas as seções.
+    for (instrucao, erro_sqlite) in [
+        ("RAISE(ABORT, 'falha final')", true),
+        ("RAISE(IGNORE)", false),
+    ] {
+        banco
+            .execute_batch(&format!(
+                "CREATE TEMP TRIGGER falha_assinaturas BEFORE UPDATE OF assinaturas
+                 ON documento_editor
+                 WHEN OLD.cenario='ensaio' AND OLD.id_documento='42'
+                 BEGIN SELECT {instrucao}; END;"
+            ))
+            .unwrap();
+        let erro = publicar_secoes(&banco, &origem, "ensaio", "42", edicao, &novas).unwrap_err();
+        if erro_sqlite {
+            assert!(matches!(erro, ErroEditorDocumento::Sqlite(_)));
+        } else {
+            assert!(matches!(erro, ErroEditorDocumento::DadoInvalido));
+        }
+        assert_eq!(
+            ler(&banco, &origem, "ensaio", "42").unwrap(),
+            Some(documento.clone())
+        );
+        assert_eq!(
+            ler_secoes(&banco, &origem, "ensaio", "42", v2).unwrap(),
+            secoes
+        );
+        assert!(
+            ler_secoes(&banco, &origem, "ensaio", "42", v3)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            consultar_oferta(&banco, &origem, "ensaio", "42").unwrap(),
+            Some(Oferta {
+                editavel: true,
+                assinaturas: 2,
+            })
+        );
+        banco
+            .execute_batch("DROP TRIGGER falha_assinaturas")
+            .unwrap();
+    }
     let publicada = publicar_secoes(&banco, &origem, "ensaio", "42", edicao, &novas).unwrap();
     assert_eq!(publicada.versao_nova, v3);
     assert_eq!(
