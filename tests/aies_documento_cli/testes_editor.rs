@@ -2,10 +2,26 @@ use super::*;
 
 #[test]
 fn cli_vincula_documento_e_processo_e_preserva_referencia_sem_alvo() {
+    use super::testes_ciencia_processo::executar_com_falha_de_inclusao;
+
     let pasta = Pasta::nova();
     let banco = pasta.0.join("anti-ies.sqlite3");
     let (mut db, instalacao) = estado(&banco, true, 0, false);
     let nup_referenciado = "00001.000002/2026-02";
+    iesei::processos::guardar(
+        &mut db,
+        &instalacao,
+        CENARIO,
+        &iesei::processos::ProcessoSimulado {
+            id: "8".into(),
+            numero: nup_referenciado.into(),
+            unidade_origem: "TESTE".into(),
+            aberto_em: vec!["TESTE".into()],
+            anotacao_origem: None,
+            destinos: vec![],
+        },
+    )
+    .unwrap();
     documento_versoes::guardar(
         &mut db,
         CENARIO,
@@ -29,7 +45,7 @@ fn cli_vincula_documento_e_processo_e_preserva_referencia_sem_alvo() {
     drop(db);
 
     let tirar_foto = |destino: &str, versao| {
-        executar(
+        executar_com_falha_de_inclusao(
             &pasta,
             &[
                 "--json",
@@ -41,8 +57,9 @@ fn cli_vincula_documento_e_processo_e_preserva_referencia_sem_alvo() {
                 "--saida",
                 destino,
             ],
-            6,
+            None,
         )
+        .0
     };
     let dir = pasta.0.to_str().unwrap();
     assert_eq!(tirar_foto(dir, "3").status.code(), Some(0));
@@ -62,7 +79,8 @@ fn cli_vincula_documento_e_processo_e_preserva_referencia_sem_alvo() {
         "3",
         "--vincular-referencias",
     ];
-    let previa = executar(&pasta, &argumentos, 16);
+    let (previa, pedidos) = executar_com_falha_de_inclusao(&pasta, &argumentos, None);
+    assert!(!pedidos.iter().any(|p| p == "POST editor_salvar"));
     let previa = json(&previa);
     assert_eq!(previa["confirmado"], false);
     assert_eq!(previa["referencias"][0]["estado"], "pronta_para_vincular");
@@ -72,7 +90,14 @@ fn cli_vincula_documento_e_processo_e_preserva_referencia_sem_alvo() {
 
     let mut argumentos = argumentos.to_vec();
     argumentos.push("--confirmar");
-    let salvo = executar(&pasta, &argumentos, 20);
+    let (salvo, pedidos) = executar_com_falha_de_inclusao(&pasta, &argumentos, None);
+    assert_eq!(
+        pedidos
+            .iter()
+            .filter(|p| *p == "POST editor_salvar")
+            .count(),
+        1
+    );
     let salvo = json(&salvo);
     assert_eq!(salvo["confirmado"], true);
     assert_eq!(salvo["releitura_confirmada"], true);
