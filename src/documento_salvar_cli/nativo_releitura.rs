@@ -1,5 +1,6 @@
 //! Classificação do POST e comprovação por releitura independente.
 use super::{ErroEditorNativo, Protocolo, VersaoDocumento};
+use crate::documento_salvar_cli::html_para_envio;
 
 /// Falha do transporte ou da decodificação após a tentativa de POST
 /// NÃO comprova ausência de gravação. Recusas de forma anteriores ao
@@ -54,17 +55,15 @@ pub(super) fn conferir(
         return Conferencia::Inconclusiva;
     };
     let confere_secao = |nome: &str, html: &str| {
+        let esperado = html_para_envio(html);
         persistido
             .secoes()
             .iter()
-            .any(|secao| secao.nome == nome && secao.html == html)
+            .any(|secao| secao.nome == nome && html_para_envio(&secao.html) == esperado)
     };
     if persistido.versao().map(VersaoDocumento::numero) != Some(nova)
         || persistido.principal() != Some(principal)
-        || !confere_secao(
-            principal,
-            &crate::documento_salvar_cli::html_para_envio(editado),
-        )
+        || !confere_secao(principal, editado)
     {
         return Conferencia::Inconclusiva;
     }
@@ -72,12 +71,7 @@ pub(super) fn conferir(
         .secoes()
         .iter()
         .filter(|secao| secao.nome != principal)
-        .all(|secao| {
-            confere_secao(
-                &secao.nome,
-                &crate::documento_salvar_cli::html_para_envio(&secao.html),
-            )
-        });
+        .all(|secao| confere_secao(&secao.nome, &secao.html));
     if vizinhas_conferem {
         Conferencia::Integral
     } else {
@@ -235,6 +229,17 @@ mod testes {
         assert_eq!(
             conferir(&anterior, &protocolo_json(3, &NOVA), 2, EDITADO),
             Conferencia::Inconclusiva
+        );
+    }
+
+    #[test]
+    fn aceita_quebras_originais_nas_secoes_do_ckeditor() {
+        let fixa = ("40", "<p>Fixo\r\r\nFim</p>");
+        let anterior = protocolo_json(1, &[("12", "<p>Antes</p>"), fixa]);
+        let guardado = protocolo_json(2, &[("12", "<p>Depois\r\nFim</p>"), fixa]);
+        assert_eq!(
+            conferir(&anterior, &guardado, 2, "<p>Depois\nFim</p>"),
+            Conferencia::Integral
         );
     }
 

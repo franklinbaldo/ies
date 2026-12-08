@@ -24,6 +24,35 @@ fn replay_editor_go_privado_confere_prova_parcial() {
     conferir_cassette(&captura);
 }
 
+#[test]
+#[ignore = "requer as duas montagens privadas em IES_EDITOR_GO_JORNADA"]
+fn replay_editor_go_jornada_confere_vizinhas_com_as_quebras_originais() {
+    let pasta = std::env::var_os("IES_EDITOR_GO_JORNADA").expect("diretório das montagens");
+    let pasta = std::path::Path::new(&pasta);
+    let ler = |nome| {
+        let bytes = std::fs::read(pasta.join(nome)).expect("montagem original do CKEditor");
+        let html = HtmlServido::do_corpo(&bytes, "text/html; charset=iso-8859-1").unwrap();
+        Protocolo::ler(&html).unwrap()
+    };
+    let antes = ler("antes-editor-montar.html");
+    let depois = ler("depois-editor-montar.html");
+    assert_eq!(antes.versao().map(|v| v.numero()), Some(1));
+    assert_eq!(antes.secoes().len(), 8);
+    assert_eq!(depois.secoes().len(), 8);
+    let principal = depois.principal().unwrap();
+    let guardada = depois
+        .secoes()
+        .iter()
+        .find(|s| s.nome == principal)
+        .unwrap();
+    assert!(guardada.html.contains("JORNADA-IES-GO-20261208"));
+    assert!(guardada.html.contains("lnkSei8461706"));
+    assert_eq!(
+        conferir(&antes, &depois, 2, &guardada.html),
+        Conferencia::Integral
+    );
+}
+
 fn conferir_cassette(captura: &Value) {
     assert!(captura["schema"] == "ies-cassette-editor-privada-v1");
     assert!(captura["ambiente"] == "GO treinamento");
