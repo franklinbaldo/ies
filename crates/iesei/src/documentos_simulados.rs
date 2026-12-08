@@ -325,6 +325,10 @@ fn proxima_identidade(
                 SELECT 1 FROM externo_documento
                 WHERE origem=?1 AND cenario=?2
                   AND (printf('8%012d', id)=?3 OR ltrim(numero_sei, '0')=?4)
+                UNION ALL
+                SELECT 1 FROM documento_excluido
+                WHERE origem=?1 AND cenario=?2
+                  AND (id_documento=?3 OR ltrim(numero, '0')=?4)
              )",
             params![origem.url_base(), cenario, id.to_string(), numero],
             |r| r.get(0),

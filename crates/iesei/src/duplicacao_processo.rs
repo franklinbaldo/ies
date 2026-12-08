@@ -117,6 +117,9 @@ pub fn duplicar(
             SELECT MAX(1000000 + id_documento) FROM sim_documento WHERE origem=?1 AND cenario=?2
             UNION ALL
             SELECT MAX(8000000000000 + id) FROM externo_documento WHERE origem=?1 AND cenario=?2
+            UNION ALL
+            SELECT MAX(MAX(CAST(id_documento AS INTEGER), CAST(numero AS INTEGER)))
+            FROM documento_excluido WHERE origem=?1 AND cenario=?2
          )",
         params![origem, cenario],
         |r| r.get(0),
@@ -413,6 +416,118 @@ mod tests {
             .unwrap();
         assert_eq!(copiado.id_procedimento, novo);
         assert_eq!(copiado.revisoes, original.revisoes);
+        assert_eq!(
+            versoes::ler(&banco, &origem, cena, &original.id_documento).unwrap(),
+            Some(original)
+        );
+    }
+
+    #[test]
+    fn duplicacao_nao_reutiliza_numero_de_documento_excluido() {
+        let mut banco = Connection::open_in_memory().unwrap();
+        iniciar(&banco).unwrap();
+        banco.pragma_update(None, "foreign_keys", true).unwrap();
+        let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let cena = "jornada-identidade-retirada";
+        let nup = "00001.000001/2026-01";
+        processos::guardar(
+            &mut banco,
+            &origem,
+            cena,
+            &processos::ProcessoSimulado {
+                id: "10".into(),
+                numero: nup.into(),
+                unidade_origem: "U".into(),
+                aberto_em: vec!["U".into()],
+                anotacao_origem: None,
+                destinos: vec![],
+            },
+        )
+        .unwrap();
+        docs::registrar_tipo(
+            &banco,
+            &origem,
+            cena,
+            "10",
+            &docs::Tipo {
+                id: "291".into(),
+                nome: "Despacho".into(),
+            },
+        )
+        .unwrap();
+        let a = docs::criar(&banco, &origem, cena, "10", "291", "A").unwrap();
+        let original = versoes::DocumentoSimulado {
+            instalacao: origem.clone(),
+            id_documento: a.id.to_string(),
+            id_procedimento: "10".into(),
+            numero_processo: nup.into(),
+            numero: a.numero_sei.clone(),
+            tipo: a.tipo.clone(),
+            revisoes: vec![versoes::Revisao {
+                versao: NonZeroU32::MIN,
+                usuario: "U".into(),
+                unidade: "U".into(),
+                modificacao: "07/12/2026".into(),
+                html_corpo: "<p>A</p>".into(),
+            }],
+        };
+        versoes::guardar(&mut banco, cena, &original).unwrap();
+        let b = docs::criar(&banco, &origem, cena, "10", "291", "B").unwrap();
+        let c = docs::criar(&banco, &origem, cena, "10", "291", "C").unwrap();
+
+        // Falha depois da remoção da projeção pública: a reserva também reverte.
+        banco
+            .execute_batch(&format!(
+                "CREATE TEMP TRIGGER falha_exclusao BEFORE DELETE ON sim_documento
+                 WHEN OLD.id_documento={} BEGIN SELECT RAISE(ABORT, 'falha'); END;",
+                c.id
+            ))
+            .unwrap();
+        assert!(docs::exclusao::aplicar(&banco, &origem, cena, "10", &c.id.to_string()).is_err());
+        let retirados: i64 = banco
+            .query_row("SELECT COUNT(*) FROM documento_excluido", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(retirados, 0);
+        assert_eq!(
+            versoes::ids_da_pesquisa_por_numero(&banco, &origem, cena, &c.numero_sei).unwrap(),
+            [c.id.to_string()]
+        );
+        banco.execute_batch("DROP TRIGGER falha_exclusao").unwrap();
+        for d in [&b, &c] {
+            assert!(
+                docs::exclusao::aplicar(&banco, &origem, cena, "10", &d.id.to_string()).unwrap()
+            );
+        }
+
+        let oferecidos = oferta(&banco, &origem, cena, "10").unwrap();
+        let novo = duplicar(
+            &banco,
+            &origem,
+            cena,
+            Pedido {
+                origem: "10",
+                unidade: "U",
+                documento: &original.id_documento,
+                oferecidos: &oferecidos,
+            },
+        )
+        .unwrap();
+        let copias = oferta(&banco, &origem, cena, &novo).unwrap();
+        assert_eq!(copias.len(), 1);
+        assert_ne!(copias[0].numero, c.numero_sei);
+        for d in [&b, &c] {
+            assert!(
+                versoes::ids_da_pesquisa_por_numero(&banco, &origem, cena, &d.numero_sei)
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+
+        let mut reimportado = original.clone();
+        reimportado.id_documento = c.id.to_string();
+        reimportado.numero = c.numero_sei.clone();
+        assert!(versoes::guardar(&mut banco, cena, &reimportado).is_err());
+        assert!(versoes::guardar(&mut banco, "vizinho", &reimportado).is_ok());
         assert_eq!(
             versoes::ler(&banco, &origem, cena, &original.id_documento).unwrap(),
             Some(original)
