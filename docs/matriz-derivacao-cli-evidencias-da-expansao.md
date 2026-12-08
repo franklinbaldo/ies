@@ -28,6 +28,11 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md).
   Ensaio novo em treinamento: `NOT_RUN`.
   [IES #1235](https://github.com/franklinbaldo/ies/pull/1235) ·
   [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47989196634)
+- A caixa, o detalhe do bloco e a consulta individual publicam URLs de
+  navegação quando o índice tem registro de aceite da forma correspondente.
+  Os testes cobriram as duas formas de entrada, a origem e a releitura
+  dos ids do detalhe do bloco. [IES #1236](https://github.com/franklinbaldo/ies/pull/1236) ·
+  [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47990545701)
 - Na leitura histórica, o IES já combina `--versao N` e `--saida` e aceita
   `id_documento` duplicado com valores idênticos. A inspeção das listas
   de versões gravadas nas sete instalações encontrou 14 links históricos,
