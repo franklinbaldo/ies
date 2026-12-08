@@ -253,6 +253,30 @@ fn executar_com_preparo(
     duplicar_tipo: bool,
     preparar: impl FnOnce(&Connection, &Instalacao) + Send + 'static,
 ) -> (Vec<Output>, Vec<String>, Vec<documentos::Documento>) {
+    let (resultados, trilha, estado) = executar_jornada(
+        pasta,
+        resposta_incerta,
+        duplicar_tipo,
+        preparar,
+        |comando, _| comandos.iter().map(|args| comando(args)).collect(),
+    );
+    (resultados, trilha, estado.documentos)
+}
+
+struct EstadoJornada {
+    documentos: Vec<documentos::Documento>,
+    banco: Connection,
+    instalacao: Instalacao,
+}
+
+fn executar_jornada<T>(
+    pasta: &Pasta,
+    resposta_incerta: bool,
+    duplicar_tipo: bool,
+    preparar: impl FnOnce(&Connection, &Instalacao) + Send + 'static,
+    exercitar: impl FnOnce(&dyn Fn(&[&str]) -> Output, &Mutex<Vec<String>>) -> T
+    + std::panic::UnwindSafe,
+) -> (T, Vec<String>, EstadoJornada) {
     let (cert, identity) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
     let chave = ["infra", "hash"].join("_");
@@ -276,7 +300,12 @@ fn executar_com_preparo(
         while let Some(mut cliente) = aceitar(&escuta, &parar_sim) {
             atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
-        documentos::documentos(&banco, &instalacao, CENARIO, "10").unwrap()
+        let documentos = documentos::documentos(&banco, &instalacao, CENARIO, "10").unwrap();
+        EstadoJornada {
+            documentos,
+            banco,
+            instalacao,
+        }
     });
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     proxy.set_nonblocking(true).unwrap();
@@ -322,34 +351,35 @@ fn executar_com_preparo(
         }
     });
 
-    let resultados = comandos
-        .iter()
-        .map(|args| {
-            Command::new(env!("CARGO_BIN_EXE_ies"))
-                .args(*args)
-                .current_dir(&pasta.0)
-                .env("IES_URL_CONTROLE_FILE", &controle)
-                .env("IES_COOKIE_FILE", &cookie)
-                .env("IES_ORIGEM_FILE", &origem)
-                .env("SSL_CERT_FILE", &cert)
-                .env("https_proxy", format!("http://127.0.0.1:{porta}"))
-                .env("HOME", &pasta.0)
-                .env_remove("HTTPS_PROXY")
-                .env_remove("all_proxy")
-                .env_remove("ALL_PROXY")
-                .env_remove("NO_PROXY")
-                .env_remove("no_proxy")
-                .env_remove("IES_CONFIG_FILE")
-                .env_remove("IES_CREDENCIAIS_FILE")
-                .output()
-                .expect("execução do binário real")
-        })
-        .collect();
+    let comando = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_ies"))
+            .args(args)
+            .current_dir(&pasta.0)
+            .env("IES_URL_CONTROLE_FILE", &controle)
+            .env("IES_COOKIE_FILE", &cookie)
+            .env("IES_ORIGEM_FILE", &origem)
+            .env("SSL_CERT_FILE", &cert)
+            .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+            .env("HOME", &pasta.0)
+            .env_remove("HTTPS_PROXY")
+            .env_remove("all_proxy")
+            .env_remove("ALL_PROXY")
+            .env_remove("NO_PROXY")
+            .env_remove("no_proxy")
+            .env_remove("IES_CONFIG_FILE")
+            .env_remove("IES_CREDENCIAIS_FILE")
+            .output()
+            .expect("execução do binário real")
+    };
+    let resultados = std::panic::catch_unwind(|| exercitar(&comando, &requisicoes));
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
-    let documentos = simulador.join().unwrap();
+    let estado = simulador.join().unwrap();
     let trilha = requisicoes.lock().unwrap().clone();
-    (resultados, trilha, documentos)
+    match resultados {
+        Ok(resultados) => (resultados, trilha, estado),
+        Err(erro) => std::panic::resume_unwind(erro),
+    }
 }
 
 fn criar(confirmar: bool) -> Vec<&'static str> {
@@ -500,3 +530,6 @@ mod relacionada;
 
 #[path = "aies_documento_criar_cli/exclusao.rs"]
 mod exclusao;
+
+#[path = "aies_documento_criar_cli/jornada_versoes.rs"]
+mod jornada_versoes;
