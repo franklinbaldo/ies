@@ -6,7 +6,7 @@ use crate::indice_local::{self, IndiceLocal};
 use crate::relogin_cli::{self, NotaDoRelogin};
 use crate::transporte::envio_post::ler_tela_do_controle;
 use crate::transporte::sessao::ReferenciasDaSessao;
-use crate::visao_do_controle::{self, ErroVisaoDoControle, PedidoDaDetalhada, TelaAtual};
+use crate::visao_do_controle::{self, AlcanceDaDetalhada, ErroVisaoDoControle, TelaAtual};
 use crate::{arquivo_caixa, configuracao, dominio, saida};
 use serde_json::json;
 use std::path::Path;
@@ -15,7 +15,7 @@ pub(super) fn listar_processos_da_unidade(
     unidade: Option<&str>,
     json_mode: bool,
     destino: Option<&Path>,
-    pedido: PedidoDaDetalhada,
+    alcance: AlcanceDaDetalhada,
 ) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
@@ -45,7 +45,7 @@ pub(super) fn listar_processos_da_unidade(
                 &tela.instalacao,
                 &atual,
                 unidade,
-                pedido,
+                alcance,
                 sessao.cookie(),
                 &mut visao_do_controle::EnvioContado::novo(EnvioColhendo {
                     colheita: &colheita,

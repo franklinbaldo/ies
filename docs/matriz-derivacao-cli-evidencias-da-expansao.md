@@ -17,15 +17,14 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md).
   [Observação no Todos](https://github.com/franklinbaldo/todos/pull/1296) ·
   [IES #1233](https://github.com/franklinbaldo/ies/pull/1233) ·
   [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47988416046)
-- `--frase-exata` põe entre aspas o texto da busca de documentos ou de
-  processos com `--considerar-documentos`. A CLI e o anti-IES verificaram
-  o campo `q` no POST inicial e no da segunda página. Ensaio em
-  treinamento: `NOT_RUN`. [IES #1234](https://github.com/franklinbaldo/ies/pull/1234) ·
-  [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47988652331)
-- A caixa detalhada lê todas as páginas com `--todas`. Use
-  `--restaurar-visao` para voltar à resumida após a leitura quando a sessão
-  começou nela. Cobertura e restauração passaram em testes sintéticos.
-  Ensaio novo em treinamento: `NOT_RUN`.
+- Para buscar uma frase exata em documentos ou em processos com
+  `--considerar-documentos`, passe as aspas duplas em `--texto`. Os testes
+  conferem o campo `q` no POST inicial e no da segunda página. Ensaio em
+  treinamento: `NOT_RUN`. [Sintaxe](../contracts/cli/documento-buscar.md) ·
+  [Teste processual](https://github.com/franklinbaldo/ies/pull/1239)
+- A caixa detalhada lê todas as páginas com `--todas` e termina na visão
+  detalhada. Testes sintéticos conferem a cobertura e a sequência de
+  requisições. Ensaio novo em treinamento: `NOT_RUN`.
   [IES #1235](https://github.com/franklinbaldo/ies/pull/1235) ·
   [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47989196634)
 - A caixa, o detalhe do bloco e a consulta individual publicam URLs de

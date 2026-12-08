@@ -133,34 +133,18 @@ fn busca_com(termo: &'static str, q: &'static str, pagina: Option<&str>) -> Outp
 }
 
 #[test]
-fn frase_exata_envia_aspas_no_post_inicial_e_na_pagina() {
-    for texto in [A, EXATA] {
-        let pasta = Pasta::nova();
-        let saida = executar_com_estado(
-            &pasta,
-            &[
-                "--json",
-                "documento",
-                "buscar",
-                "--texto",
-                texto,
-                "--frase-exata",
-                "--pagina",
-                "2",
-            ],
-            EstadoDeBusca::TextoDocumental("", EXATA),
-        );
-        assert_eq!(
-            saida.status.code(),
-            Some(0),
-            "{}",
-            String::from_utf8_lossy(&saida.stderr)
-        );
-        let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
-        assert_eq!(json["texto"], EXATA);
-        assert_eq!(json["faixa_observada"]["inicio"], 3);
-        assert_eq!(json["documentos"][0]["numero_sei"], "0005003");
-    }
+fn texto_entre_aspas_chega_ao_post_inicial_e_ao_da_pagina() {
+    let saida = busca(EXATA, Some("2"));
+    assert_eq!(
+        saida.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(json["texto"], EXATA);
+    assert_eq!(json["faixa_observada"]["inicio"], 3);
+    assert_eq!(json["documentos"][0]["numero_sei"], "0005003");
 }
 
 #[test]

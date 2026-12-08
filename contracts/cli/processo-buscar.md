@@ -235,9 +235,10 @@ Em processos, `--considerar-documentos` habilita `--texto`,
 `--serie-documento`, `--numero-documento`, `--nome-na-arvore`,
 `--assinante` e os valores mínimo e máximo.
 
-Use `ies processo buscar --considerar-documentos --texto 'plano de trabalho' --frase-exata`
-para enviar o texto livre entre aspas duplas. A opção exige `--texto`
-e preserva aspas duplas já presentes nas duas extremidades.
+Para buscar uma frase exata no conteúdo dos documentos do processo, use
+`ies processo buscar --considerar-documentos --texto '"plano de trabalho"'`.
+O IES transmite as aspas duplas ao SEI. Veja a
+[sintaxe para Windows PowerShell 5.1](documento-buscar.md#extensão-em-desenvolvimento-879).
 
 Cada autocomplete solicitado faz um POST de consulta. A primeira
 página e a paginação reutilizam as mesmas identidades selecionadas. Para órgãos

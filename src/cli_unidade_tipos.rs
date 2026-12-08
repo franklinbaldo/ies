@@ -57,9 +57,6 @@ pub(crate) enum UnidadeAcao {
         /// Lê todas as páginas em ordem e confere a cobertura da lista
         #[arg(long, conflicts_with = "pagina")]
         todas: bool,
-        /// Volta à visão resumida após a leitura se a sessão começou nela
-        #[arg(long)]
-        restaurar_visao: bool,
     },
     /// Lista os textos padrão publicados para a unidade ativa
     ListarTextosPadrao,

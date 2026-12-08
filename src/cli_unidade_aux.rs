@@ -130,7 +130,6 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
             saida,
             pagina,
             todas,
-            restaurar_visao,
         } => {
             use crate::visao_do_controle::AlcanceDaDetalhada;
             let alcance = if *todas {
@@ -145,10 +144,7 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
                 unidade,
                 cli.json,
                 saida.as_deref(),
-                crate::visao_do_controle::PedidoDaDetalhada {
-                    alcance,
-                    restaurar_visao: *restaurar_visao,
-                },
+                alcance,
             )
         }
         UnidadeAcao::ListarTextosPadrao => {

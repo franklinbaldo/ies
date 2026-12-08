@@ -91,13 +91,7 @@ fn listas_sem_sessao_falham_antes_de_qualquer_requisicao() {
         &["unidade", "recebidos", "--pagina", "2", "--json"][..],
         &["unidade", "listar-processos", "--json"][..],
         &["unidade", "listar-processos", "--pagina", "2", "--json"][..],
-        &[
-            "unidade",
-            "listar-processos",
-            "--todas",
-            "--restaurar-visao",
-            "--json",
-        ][..],
+        &["unidade", "listar-processos", "--todas", "--json"][..],
         &["unidade", "colunas", "--json"][..],
         &["unidade", "colunas", "--definir", "todas", "--json"][..],
         &[
@@ -143,7 +137,6 @@ fn ajuda_da_unidade_lista_os_tres_comandos_da_caixa() {
     assert!(!texto.contains("--categoria"), "{texto}");
     assert!(texto.contains("--pagina <N>"), "{texto}");
     assert!(texto.contains("--todas"), "{texto}");
-    assert!(texto.contains("--restaurar-visao"), "{texto}");
     for lista in ["recebidos", "gerados"] {
         let ajuda = sem_sessao(&["unidade", lista, "--help"]);
         let texto = String::from_utf8(ajuda.stdout).unwrap();
