@@ -79,6 +79,9 @@ fn vincula_documento_de_sete_digitos_com_rotulo_sei() {
     .unwrap();
 
     assert!(plano.html.contains("Referência 8447744."));
-    assert!(plano.html.contains(r#"id="lnkSei42">8447744</a>"#));
+    let html = crate::tela_html::HtmlServido::de_teste(&plano.html);
+    let dom = crate::tela_html::arvore(&html);
+    let ancora = dom.com_id("lnkSei42").next().unwrap();
+    assert_eq!((ancora.nome(), ancora.texto().as_str()), ("a", "8447744"));
     assert_eq!(plano.referencias.unwrap()[0].vinculadas, 1);
 }
