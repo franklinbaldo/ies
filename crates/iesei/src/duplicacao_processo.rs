@@ -483,9 +483,7 @@ mod tests {
                 c.id
             ))
             .unwrap();
-        assert!(
-            docs::exclusao::aplicar(&banco, &origem, cena, "10", &c.id.to_string()).is_err()
-        );
+        assert!(docs::exclusao::aplicar(&banco, &origem, cena, "10", &c.id.to_string()).is_err());
         let retirados: i64 = banco
             .query_row("SELECT COUNT(*) FROM documento_excluido", [], |r| r.get(0))
             .unwrap();
@@ -535,5 +533,4 @@ mod tests {
             Some(original)
         );
     }
-
 }
