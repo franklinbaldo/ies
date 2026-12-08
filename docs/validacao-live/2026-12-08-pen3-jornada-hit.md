@@ -10,8 +10,8 @@ Em 8 de dezembro de 2026, a CLI Windows consultou o painel de controle
 na unidade `TESTE` do PEN3 de treinamento. Recebidos mostraram as faixas
 1–100 e 101–172 de 172. Gerados mostraram as faixas 1–100 e 101–131 de
 131. A saída sinalizou leitura parcial nas quatro páginas.
-Os campos de domínio de `--json` do painel e das listas conferiram com
-os do build `ace25894` na mesma sessão.
+Os nomes dos campos de domínio de `--json` do painel e das listas
+conferiram com os do build `ace25894` na mesma sessão.
 
 Na primeira página de gerados, o comando exibido para
 `98390.000107/2026-53` abriu o processo. A saída indicou a remessa mais
