@@ -393,11 +393,14 @@ fn publicar_interno(
         )?;
     }
     // Uma edição confirmada invalida assinaturas anteriores no simulador.
-    tx.execute(
+    let quantidade = tx.execute(
         "UPDATE documento_editor SET assinaturas=0
          WHERE origem=?1 AND cenario=?2 AND id_documento=?3",
         params![origem, cenario, id],
     )?;
+    if quantidade != 1 {
+        return Err(ErroEditorDocumento::DadoInvalido);
+    }
     tx.commit()?;
     Ok(Publicacao {
         versao_nova: proxima,

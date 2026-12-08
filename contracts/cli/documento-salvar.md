@@ -133,7 +133,21 @@ vizinha ou seu conteúdo divergir, a CLI informa
 `SecoesVizinhasNaoComprovadas { versao_principal }` (saída 1). A prova
 parcial indica que houve persistência no SEI e requer revisão das vizinhas.
 Não repetir a operação antes de conferência independente. Nenhuma tentativa
-é repetida automaticamente.
+é repetida automaticamente. O stderr mantém o nome tipado do erro e, nas
+falhas pós-POST, orienta a consultar as versões e reler sem cache em novo
+diretório antes de decidir sobre outra escrita. Na prova parcial das seções,
+a orientação distingue a seção principal já persistida das vizinhas não
+comprovadas. A saída permanece 1 e stdout vazio.
+
+Na recuperação, preserve o par local e use a mesma unidade. Consulte
+`ies documento listar-versoes DOC` e leia a versão atual com
+`ies documento DOC --sem-cache --saida DIR` (diretório novo e existente).
+Compare a edição local com o conteúdo e o histórico. Se já houver uma
+versão posterior à tentativa, leia também a versão editada N com
+`ies documento DOC --versao N --sem-cache --saida DIR`.
+A presença de N no histórico não demonstra que seu conteúdo é o esperado
+nem que N continua atual. Não repita a escrita a partir da base antiga;
+se a divergência continuar, faça conferência independente antes de decidir.
 
 - [Evidências legadas](../evidencias/documento-salvar.md)
 - [Decisão arquitetural](../../docs/decisoes/documento-salvar.md)
