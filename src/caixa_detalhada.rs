@@ -16,10 +16,14 @@ pub(crate) use colunas::ValorDaColuna;
 use serde::Serialize;
 use std::collections::HashSet;
 
+pub(crate) const LIMITE_BYTES_PAGINAS: usize = 48_000_000;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct ProcessoDetalhado {
     pub(crate) id: IdProcedimento,
     pub(crate) numero: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) url: Option<String>,
     pub(crate) visualizado: bool,
     pub(crate) sigiloso: bool,
     /// Categoria das linhas, preenchida por `visao_do_controle` quando as
@@ -252,6 +256,7 @@ fn ler_linha(
             .map_err(ErroDetalhada::NumeroDoProcessoDetalhadoAusente)?;
         escolhido = Some((
             ProcessoDetalhado {
+                url: None,
                 id: id.clone(),
                 numero: numero.as_str().to_owned(),
                 visualizado: estado.visualizado,
@@ -351,7 +356,7 @@ pub(crate) fn ler_paginas(
     if paginas.is_empty() {
         return Err(ErroDetalhada::TabelaDetalhadaAusente);
     }
-    if paginas.iter().map(|pagina| pagina.len()).sum::<usize>() > 48_000_000 {
+    if paginas.iter().map(|pagina| pagina.len()).sum::<usize>() > LIMITE_BYTES_PAGINAS {
         return Err(ErroDetalhada::LimitePaginas);
     }
     let mut contexto = None;

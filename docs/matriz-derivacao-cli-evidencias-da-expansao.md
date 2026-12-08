@@ -8,6 +8,47 @@ description: Replays e testes documentados após a linha de base da matriz
 
 Parte da [matriz de capacidades](matriz-derivacao-cli.md).
 
+## Melhorias reaproveitadas do Todos
+
+- A leitura de pastas com processo anexado confere o vínculo com a árvore
+  aberta e preserva a conferência das identidades documentais. A suíte Rust
+  cobriu uma pasta mista, protocolo na posição errada e vínculo com outro
+  processo. Ensaio novo no SEI de treinamento em IES: `NOT_RUN`.
+  [Observação no Todos](https://github.com/franklinbaldo/todos/pull/1296) ·
+  [IES #1233](https://github.com/franklinbaldo/ies/pull/1233) ·
+  [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47988416046)
+- Para buscar uma frase exata em documentos ou em processos com
+  `--considerar-documentos`, passe as aspas duplas em `--texto`. Os testes
+  conferem o campo `q` no POST inicial e no da segunda página. Ensaio em
+  treinamento: `NOT_RUN`. [Sintaxe](../contracts/cli/documento-buscar.md) ·
+  [Teste processual](https://github.com/franklinbaldo/ies/pull/1239)
+- A caixa detalhada lê todas as páginas com `--todas` e termina na visão
+  detalhada. Testes sintéticos conferem a cobertura e a sequência de
+  requisições. Ensaio novo em treinamento: `NOT_RUN`.
+  [IES #1235](https://github.com/franklinbaldo/ies/pull/1235) ·
+  [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47989196634)
+- A caixa, o detalhe do bloco e a consulta individual publicam URLs de
+  navegação quando o índice tem registro de aceite da forma correspondente.
+  Os testes cobriram as duas formas de entrada, a origem e a releitura
+  dos ids do detalhe do bloco. [IES #1236](https://github.com/franklinbaldo/ies/pull/1236) ·
+  [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47990545701)
+- `documento salvar --vincular-referencias` consulta números SEI e NUP na
+  prévia e, com `--confirmar`, grava as âncoras e as confere na releitura.
+  A CLI e o anti-IES cobriram um documento, um processo e uma referência
+  sem alvo confirmado, que permaneceu como texto. Novo ensaio em
+  treinamento: `NOT_RUN`. [IES #1237](https://github.com/franklinbaldo/ies/pull/1237) ·
+  [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47991348698)
+- Na leitura histórica, o IES já combina `--versao N` e `--saida` e aceita
+  `id_documento` duplicado com valores idênticos. A inspeção das listas
+  de versões gravadas nas sete instalações encontrou 14 links históricos,
+  cada um com uma ocorrência de `versao`. As cassettes foram verificadas
+  pelos hashes dos ZIPs e membros. A regra do parâmetro segue a forma
+  observada. [Contrato](../contracts/cli/documento-obter-versoes.md) ·
+  [Goiás](../cassettes/go/liberacoes-e-versoes-leitura-go--3ca10f1df295.md) ·
+  [PEN1](../cassettes/pen1/liberacoes-e-versoes-leitura-pen1--f46eada4effb.md)
+
+## Evidências por capacidade
+
 - [Publicações de documento](matriz-derivacao-cli-documento.md#publicações-de-um-documento)
 - [Busca de assunto](../contracts/cli/assunto-buscar.md)
 - [Busca de contato](../contracts/cli/contato-buscar.md)

@@ -3,7 +3,7 @@
 use crate::documentos_simulados as documentos;
 pub use crate::documentos_simulados::Processo;
 use crate::instalacao::Instalacao;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TipoExterno {
@@ -296,8 +296,50 @@ pub fn processo_do_documento_publico(
         .map_err(ErroPdfExterno::from)
 }
 
+// O rowid é global; a identidade publicada e a pesquisa são por cenário.
+fn proxima_identidade(
+    banco: &Transaction<'_>,
+    origem: &Instalacao,
+    cenario: &str,
+) -> rusqlite::Result<(i64, String)> {
+    let mut id: i64 = banco.query_row(
+        "SELECT MAX(
+            COALESCE((SELECT seq FROM sqlite_sequence WHERE name='externo_documento'), 0),
+            COALESCE((SELECT MAX(id) FROM externo_documento), 0))",
+        [],
+        |r| r.get(0),
+    )?;
+    loop {
+        id = id.checked_add(1).ok_or(rusqlite::Error::InvalidQuery)?;
+        let numero = id
+            .checked_add(50_000_000)
+            .ok_or(rusqlite::Error::InvalidQuery)?;
+        let numero = format!("{numero:09}");
+        let ocupado: bool = banco.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM documento_simulado
+                WHERE origem=?1 AND cenario=?2
+                  AND (id_documento=?3 OR ltrim(numero, '0')=?4)
+                UNION ALL
+                SELECT 1 FROM externo_documento
+                WHERE origem=?1 AND cenario=?2 AND ltrim(numero_sei, '0')=?4
+             )",
+            params![
+                origem.url_base(),
+                cenario,
+                format!("8{id:012}"),
+                numero.trim_start_matches('0')
+            ],
+            |r| r.get(0),
+        )?;
+        if !ocupado {
+            return Ok((id, numero));
+        }
+    }
+}
+
 /// Um cadastro definitivo consome um recibo existente uma única vez.
-/// A atualização do número é atômica com a criação, sem documento fantasma.
+/// A reserva da identidade é atômica com a criação, sem documento fantasma.
 ///
 /// # Errors
 /// Recusa tipo, temporário ou tamanho incompatível; propaga erro SQLite.
@@ -332,26 +374,23 @@ pub fn cadastrar(
     if tamanho > tipo.limite_bytes {
         return Err(ErroPdfExterno::LimiteExcedido);
     }
-    let transacao = banco.unchecked_transaction()?;
+    let transacao = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
+    let (id, numero_sei) = proxima_identidade(&transacao, origem, cenario)?;
     transacao.execute(
         "INSERT INTO externo_documento
-         (origem, cenario, id_procedimento, id_serie, id_upload, numero_sei, nome, tamanho)
-         VALUES (?1, ?2, ?3, ?4, ?5, '', ?6, ?7)",
+         (id, origem, cenario, id_procedimento, id_serie, id_upload, numero_sei, nome, tamanho)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
+            id,
             origem.url_base(),
             cenario,
             id_procedimento,
             id_serie,
             id_upload,
+            numero_sei,
             nome,
             numero(tamanho)?
         ],
-    )?;
-    let id = transacao.last_insert_rowid();
-    let numero_sei = format!("{:09}", 50_000_000 + id);
-    transacao.execute(
-        "UPDATE externo_documento SET numero_sei=?1 WHERE id=?2",
-        params![numero_sei, id],
     )?;
     transacao.commit()?;
     Ok(Documento {

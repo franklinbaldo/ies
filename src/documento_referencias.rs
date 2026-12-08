@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Tipo {
+pub(crate) enum Tipo {
     Documento,
     Processo,
 }
@@ -114,22 +114,34 @@ fn segmentos(html: &HtmlServido) -> Vec<String> {
     segmentos
 }
 
-fn inventariar(
-    html: &HtmlServido,
-    proprio: &str,
-    processo: &str,
-) -> Result<Vec<Candidato>, regex::Error> {
-    let numeros = Regex::new(r"[0-9]{4,5}\.[0-9]{6}/[0-9]{4}-[0-9]{2}|00[0-9]{8}|[0-9]{8}")?;
-    let anterior = Regex::new(r"^[\p{L}\p{N}\p{M}_./#&-]$")?;
-    let posterior = Regex::new(r"^(?:[\p{L}\p{N}\p{M}_/-]|\.\p{Nd})")?;
-    let contexto = Regex::new(
-        r"(?i)\b(?:ids?|PJe|guias?|OB|CPF|RG|CEP|CNPJ|OAB|NIT|PIS|PASEP|matr[íi]cula|mat|conta|ag[êe]ncia|banco|empenho|NE)\s*[.:]?\s*(?:n(?:[º°o]|\.?º)?\.?\s*)?(?:[0-9][0-9.\-/]*\s*(?:,|;|/|\be\b|\ba\b)\s*)*[0-9][0-9.\-/]*",
-    )?;
-    let mut indices: HashMap<(Tipo, String), usize> = HashMap::new();
-    let mut candidatos: Vec<Candidato> = Vec::new();
-    for segmento in segmentos(html) {
-        let mut contextos = contexto.find_iter(&segmento).peekable();
-        for numero in numeros.find_iter(&segmento) {
+pub(crate) struct Padroes {
+    numeros: Regex,
+    anterior: Regex,
+    posterior: Regex,
+    contexto: Regex,
+}
+
+impl Padroes {
+    pub(crate) fn novos() -> Result<Self, regex::Error> {
+        Ok(Self {
+            numeros: Regex::new(r"[0-9]{4,5}\.[0-9]{6}/[0-9]{4}-[0-9]{2}|00[0-9]{8}|[0-9]{8}")?,
+            anterior: Regex::new(r"^[\p{L}\p{N}\p{M}_./#&-]$")?,
+            posterior: Regex::new(r"^(?:[\p{L}\p{N}\p{M}_/-]|\.\p{Nd})")?,
+            contexto: Regex::new(
+                r"(?i)\b(?:ids?|PJe|guias?|OB|CPF|RG|CEP|CNPJ|OAB|NIT|PIS|PASEP|matr[íi]cula|mat|conta|ag[êe]ncia|banco|empenho|NE)\s*[.:]?\s*(?:n(?:[º°o]|\.?º)?\.?\s*)?(?:[0-9][0-9.\-/]*\s*(?:,|;|/|\be\b|\ba\b)\s*)*[0-9][0-9.\-/]*",
+            )?,
+        })
+    }
+
+    pub(crate) fn encontrar<'a>(
+        &self,
+        segmento: &'a str,
+        proprio: &str,
+        processo: &str,
+    ) -> Vec<(Tipo, regex::Match<'a>)> {
+        let mut ocorrencias = Vec::new();
+        let mut contextos = self.contexto.find_iter(segmento).peekable();
+        for numero in self.numeros.find_iter(segmento) {
             let texto = numero.as_str();
             while contextos.peek().is_some_and(|c| c.end() <= numero.start()) {
                 contextos.next();
@@ -141,8 +153,8 @@ fn inventariar(
                 || antes
                     .chars()
                     .next_back()
-                    .is_some_and(|c| anterior.is_match(c.encode_utf8(&mut [0; 4])))
-                || posterior.is_match(depois)
+                    .is_some_and(|c| self.anterior.is_match(c.encode_utf8(&mut [0; 4])))
+                || self.posterior.is_match(depois)
                 || contextos
                     .peek()
                     .is_some_and(|c| c.start() <= numero.start() && numero.end() <= c.end())
@@ -154,6 +166,23 @@ fn inventariar(
             } else {
                 Tipo::Documento
             };
+            ocorrencias.push((tipo, numero));
+        }
+        ocorrencias
+    }
+}
+
+fn inventariar(
+    html: &HtmlServido,
+    proprio: &str,
+    processo: &str,
+) -> Result<Vec<Candidato>, regex::Error> {
+    let padroes = Padroes::novos()?;
+    let mut indices: HashMap<(Tipo, String), usize> = HashMap::new();
+    let mut candidatos: Vec<Candidato> = Vec::new();
+    for segmento in segmentos(html) {
+        for (tipo, numero) in padroes.encontrar(&segmento, proprio, processo) {
+            let texto = numero.as_str();
             let chave = (tipo, texto.to_owned());
             if let Some(candidato) = indices.get(&chave).and_then(|&i| candidatos.get_mut(i)) {
                 candidato.ocorrencias += 1;

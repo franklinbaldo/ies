@@ -271,7 +271,7 @@ fn obter(cli: &Cli, comando: &Processo, nup: &NumeroProcesso) -> anyhow::Result<
     };
     let indice = IndiceLocal::da_configuracao(&arquivos);
     // Cada tentativa relê a sessão: depois do relogin, a nova.
-    let (mut aberto, nota) = relogin_cli::ler(
+    let ((mut aberto, url), nota) = relogin_cli::ler(
         &arquivos,
         &indice,
         cli.unidade.as_deref(),
@@ -288,12 +288,18 @@ fn obter(cli: &Cli, comando: &Processo, nup: &NumeroProcesso) -> anyhow::Result<
                 origem: referencias.origem(),
                 cookie: referencias.cookie(),
             };
-            crate::processo_obter::consulta_parcial::obter_processo_informativo(
+            let aberto = crate::processo_obter::consulta_parcial::obter_processo_informativo(
                 &sessao,
                 &pedido,
                 &indice,
                 &mut EnvioHttps,
-            )
+            )?;
+            let url =
+                crate::instalacao::Instalacao::interpretar(sessao.origem).and_then(|instalacao| {
+                    indice_local::LinksPublicos::novos(&indice, &instalacao)
+                        .url(&aberto.arvore.processo.id, None)
+                });
+            Ok((aberto, url))
         },
     )
     .map_err(validacao_sem_credenciais)?;
@@ -302,6 +308,9 @@ fn obter(cli: &Cli, comando: &Processo, nup: &NumeroProcesso) -> anyhow::Result<
     saida_da_arvore::exigir_aberto_em_lido(&aberto.arvore.aberto_em)?;
     if cli.json {
         let mut valor = json_do_processo(nup, &aberto, comando.sem_documentos);
+        if let (Some(objeto), Some(url)) = (valor.as_object_mut(), url) {
+            objeto.insert("url".to_owned(), Value::String(url));
+        }
         if comando.ids_propriedades {
             saida_das_leituras::inserir_ids_das_propriedades(&mut valor, &aberto.propriedades);
         }

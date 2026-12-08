@@ -16,6 +16,11 @@ description: Geração nativa integral ou seletiva em PDF ou ZIP
   Confere HTTP 200, MIME, assinatura inicial e comprimento quando publicado;
   registra tamanho e SHA-256. Isso não equivale a validar estruturalmente
   todo PDF/ZIP nem a demonstrar completude documental.
+- O recibo humano identifica formato, destino local, tamanho, SHA-256 e
+  escopo solicitado (integral ou números SEI selecionados). Em ZIP seletivo,
+  distingue a conferência nominal dos membros da autenticação do conteúdo;
+  nos demais casos, explicita que completude e conteúdo não foram verificados.
+  O JSON permanece inalterado.
 - Ausência de oferta, sessão, formato, resposta ou arquivo válido é falha.
 - Limite de bytes reutiliza IES_LIMITE_ANEXO_BYTES. Somente o POST gerador
   e o GET do arquivo gerado usam espera de 300 s por leitura de transporte,

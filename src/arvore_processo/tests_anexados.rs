@@ -38,6 +38,46 @@ fn anexado(id: &str) -> ProcessoNaArvore {
 }
 
 #[test]
+fn processo_anexado_ocupa_o_protocolo_na_posicao_da_pasta() {
+    use super::tests_pastas::{No, arvore_em_pastas, declaracoes};
+
+    let html = arvore_em_pastas(
+        &declaracoes(&[(1, &["900", "901", "902"])]),
+        &[
+            No::Processo,
+            No::Pasta(1, true),
+            No::Documento("21", "PASTA1".into(), Some("900")),
+            No::Anexado("20", 1, NUP_ANEXADO),
+            No::Documento("22", "PASTA1".into(), Some("902")),
+        ],
+        "",
+    );
+    let lida = ler_arvore(&html, NUP, "10").unwrap();
+    assert_eq!(lida.anexados, [anexado("20")]);
+    assert!(
+        lida.documentos
+            .iter()
+            .map(|d| d.id.as_str())
+            .eq(["21", "22"])
+    );
+    assert_eq!(lida.pastas[0].total_declarado, 3);
+
+    let protocolo_na_posicao_errada = html.replace("'900,901,902'", "'901,900,902'");
+    assert_eq!(
+        ler_arvore(&protocolo_na_posicao_errada, NUP, "10"),
+        Err(ErroArvore::DocumentoDaPastaNaoDeclarado)
+    );
+    let outro_processo = html.replace(
+        "id_procedimento=10&id_procedimento_anexado=20",
+        "id_procedimento=11&id_procedimento_anexado=20",
+    );
+    assert_eq!(
+        ler_arvore(&outro_processo, NUP, "10"),
+        Err(ErroArvore::ProcessoAnexadoComPaiDiferenteDoProcesso)
+    );
+}
+
+#[test]
 fn le_o_anexado_filho_do_processo_e_os_documentos_do_processo() {
     let html = com_barra_do_anexado(
         &arvore(&[

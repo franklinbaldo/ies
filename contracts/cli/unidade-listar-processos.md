@@ -13,8 +13,8 @@ source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 Lê os processos da unidade ativa na tela **Controle de Processos** do SEI
 Web pela [visão detalhada](unidade-listar-processos-visao-detalhada.md)
 (decisão do proprietário, 02/11/2026), com as colunas do
-[Nível de detalhe](unidade-colunas.md); vinda da R, a sessão fica na D,
-sem restaurar (decisão do proprietário, 02/11/2026).
+[Nível de detalhe](unidade-colunas.md). Use `--todas` para ler todas as
+páginas. O comando termina na visão detalhada.
 `ies unidade recebidos` e `ies unidade gerados` leem uma das
 [listas independentes](unidade-recebidos-gerados.md) pela mesma operação. A CaixaDeEntrada é da unidade;
 sessão e credenciais são meios de acesso, não entidades proprietárias.
@@ -246,7 +246,7 @@ ou afirmar compatibilidade live sem prova. Os paginadores **por tabela**
 
 ## Visão detalhada (Refs #57)
 
-A leitura da D, a troca de visão (sem volta), `--pagina N` e as recusas
+A leitura da D, a troca de visão, a paginação e as recusas
 estão no [contrato da visão detalhada](unidade-listar-processos-visao-detalhada.md).
 Para cada linha aceita, exigir `tr id=P<dígitos>`, um cabeçalho `Processo`
 único, link dessa célula para `procedimento_trabalhar` ou

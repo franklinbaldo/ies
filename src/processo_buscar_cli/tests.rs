@@ -127,6 +127,12 @@ fn buscar_aceita_opcoes_e_exige_pagina_positiva() {
         "--texto",
         "x"
     ]));
+    assert!(aceita(&[
+        "buscar",
+        "--considerar-documentos",
+        "--texto",
+        "\"plano de trabalho\""
+    ]));
     assert!(aceita(&["buscar", "--tipo", "Administrativo"]));
     assert!(aceita(&["buscar", "--descricao", "Ação"]));
     assert!(aceita(&["buscar", "--observacao", "Ação"]));

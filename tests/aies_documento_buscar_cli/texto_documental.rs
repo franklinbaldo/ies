@@ -3,6 +3,7 @@ use super::*;
 
 const A: &str = "Ação + &";
 const B: &str = "Acao + &";
+const EXATA: &str = "\"Ação + &\"";
 const ZERO: &str = "zero explícito";
 const DESCONHECIDO: &str = "sem observação";
 
@@ -13,6 +14,8 @@ pub(super) fn preparar(banco: &mut Connection, instalacao: &Instalacao) {
         ("", A, 1u32, [1, 2]),
         ("", A, 2, [3, 4]),
         ("", B, 1, [5, 6]),
+        ("", EXATA, 1, [1, 2]),
+        ("", EXATA, 2, [3, 4]),
         (TERMO_PAGINADO, A, 1, [7, 8]),
         (TERMO_PAGINADO, A, 2, [9, 10]),
     ] {
@@ -127,6 +130,21 @@ fn busca_com(termo: &'static str, q: &'static str, pagina: Option<&str>) -> Outp
         args.extend(["--pagina", pagina]);
     }
     executar_com_estado(&pasta, &args, EstadoDeBusca::TextoDocumental(termo, q))
+}
+
+#[test]
+fn texto_entre_aspas_chega_ao_post_inicial_e_ao_da_pagina() {
+    let saida = busca(EXATA, Some("2"));
+    assert_eq!(
+        saida.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(json["texto"], EXATA);
+    assert_eq!(json["faixa_observada"]["inicio"], 3);
+    assert_eq!(json["documentos"][0]["numero_sei"], "0005003");
 }
 
 #[test]

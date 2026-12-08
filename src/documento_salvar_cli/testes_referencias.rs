@@ -1,0 +1,65 @@
+use super::*;
+
+#[test]
+fn vincula_alvos_confirmados_e_conserva_os_demais_trechos() {
+    let html = concat!(
+        r#"<p title="12345678 > texto">CPF <b>12345678</b>. Ver &amp; 12345678, 99999999</p>"#,
+        r#"<p>00001.000002/2026-15 e 1234<i>5678</i>.</p>"#,
+        r#"<span hidden>12345678</span><script>12345678</script>"#,
+        r#"<p><a class="ancoraSei" id="lnkSei44">87654321</a> 11111111</p>"#,
+    );
+    let destino = Destino {
+        numero: "11111111",
+        nup: "00001.000001/2026-00",
+        id_documento: "51",
+    };
+    let mut consultas = Vec::new();
+    let plano = vincular_com(html, &destino, |tipo, numero| {
+        consultas.push((tipo, numero.to_owned()));
+        Ok(match (tipo, numero) {
+            (Tipo::Documento, "12345678") => Ok("42".to_owned()),
+            (Tipo::Processo, "00001.000002/2026-15") => Ok("19".to_owned()),
+            _ => Err(("inacessivel", "a unidade não oferece acesso")),
+        })
+    })
+    .unwrap();
+    assert_eq!(
+        consultas,
+        [
+            (Tipo::Documento, "12345678".to_owned()),
+            (Tipo::Documento, "99999999".to_owned()),
+            (Tipo::Processo, "00001.000002/2026-15".to_owned()),
+        ]
+    );
+    assert_eq!(plano.html.matches(r#"id="lnkSei42""#).count(), 1);
+    assert_eq!(plano.html.matches(r#"id="lnkSei19""#).count(), 1);
+    assert!(plano.html.contains(r#"title="12345678 > texto""#));
+    assert!(plano.html.contains("CPF <b>12345678</b>"));
+    assert!(plano.html.contains("1234<i>5678</i>"));
+    assert!(plano.html.contains(", 99999999</p>"));
+    assert!(
+        plano
+            .html
+            .contains(r#"<span hidden>12345678</span><script>12345678</script>"#)
+    );
+    assert!(
+        plano
+            .html
+            .contains(r#"<a class="ancoraSei" id="lnkSei44">87654321</a> 11111111"#)
+    );
+
+    let registros = plano.referencias.unwrap();
+    let registros: Vec<_> = registros
+        .iter()
+        .map(|r| (r.texto.as_str(), r.estado, r.ocorrencias, r.vinculadas))
+        .collect();
+    assert_eq!(
+        registros,
+        [
+            ("12345678", "vinculada", 2, 1),
+            ("99999999", "inacessivel", 1, 0),
+            ("00001.000002/2026-15", "vinculada", 1, 1),
+            ("87654321", "ja_vinculada", 1, 0),
+        ]
+    );
+}
