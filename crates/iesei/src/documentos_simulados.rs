@@ -295,6 +295,46 @@ pub fn criar(
     Ok(novo)
 }
 
+// O rowid nativo é global, mas as identidades publicadas são por cenário.
+// Uma cópia de processo ou uma importação pode já ter reservado o número
+// que seria produzido pelo próximo rowid. Não renumerar documentos existentes.
+fn proxima_identidade(
+    banco: &rusqlite::Transaction<'_>,
+    origem: &Instalacao,
+    cenario: &str,
+) -> rusqlite::Result<(i64, String)> {
+    let mut id: i64 = banco.query_row(
+        "SELECT MAX(
+            COALESCE((SELECT seq FROM sqlite_sequence WHERE name='sim_documento'), 0),
+            COALESCE((SELECT MAX(id_documento) FROM sim_documento), 0))",
+        [],
+        |r| r.get(0),
+    )?;
+    loop {
+        id = id.checked_add(1).ok_or(rusqlite::Error::InvalidQuery)?;
+        let numero = id
+            .checked_add(1_000_000)
+            .ok_or(rusqlite::Error::InvalidQuery)?;
+        let numero = format!("{numero:07}");
+        let ocupado: bool = banco.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM documento_simulado
+                WHERE origem=?1 AND cenario=?2
+                  AND (id_documento=?3 OR ltrim(numero, '0')=?4)
+                UNION ALL
+                SELECT 1 FROM externo_documento
+                WHERE origem=?1 AND cenario=?2
+                  AND (printf('8%012d', id)=?3 OR ltrim(numero_sei, '0')=?4)
+             )",
+            params![origem.url_base(), cenario, id.to_string(), numero],
+            |r| r.get(0),
+        )?;
+        if !ocupado {
+            return Ok((id, numero));
+        }
+    }
+}
+
 pub(crate) fn criar_no_banco(
     banco: &rusqlite::Transaction<'_>,
     origem: &Instalacao,
@@ -310,9 +350,11 @@ pub(crate) fn criar_no_banco(
     // Criação e cancelamento precisam compartilhar a identidade documental.
     // Apenas a identidade é conhecida aqui: não fabricar revisão, autor ou HTML.
     // A transação impede que um cadastro apareça numa árvore e falte na outra.
+    let (id, numero_sei) = proxima_identidade(banco, origem, cenario)?;
     let quantidade = banco.execute(
-        "INSERT INTO sim_documento (origem, cenario, id_procedimento, id_serie, descricao, nivel)
-         SELECT origem, cenario, id_procedimento, id_serie, ?5, 0
+        "INSERT INTO sim_documento
+         (id_documento, origem, cenario, id_procedimento, id_serie, descricao, nivel)
+         SELECT ?6, origem, cenario, id_procedimento, id_serie, ?5, 0
          FROM sim_tipo WHERE origem=?1 AND cenario=?2
            AND id_procedimento=?3 AND id_serie=?4",
         params![
@@ -320,14 +362,13 @@ pub(crate) fn criar_no_banco(
             cenario,
             id_procedimento,
             id_serie,
-            descricao
+            descricao,
+            id
         ],
     )?;
     if quantidade != 1 {
         return Err(ErroDocumentosSimulados::TipoIndisponivel);
     }
-    let id = banco.last_insert_rowid();
-    let numero_sei = format!("{:07}", 1_000_000 + id);
     let tipo: String = banco.query_row(
         "SELECT nome FROM sim_tipo WHERE origem=?1 AND cenario=?2
          AND id_procedimento=?3 AND id_serie=?4",
