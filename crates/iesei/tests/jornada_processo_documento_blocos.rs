@@ -45,7 +45,10 @@ fn processo_documento_e_dois_blocos_preservam_identidades_ate_exclusao() {
     }
     // Oferta explícita apenas no processo nascido da API; não inferir catálogo real.
     ds::registrar_tipo(&banco, &origem, c, id, &serie).unwrap();
-    assert_eq!(ds::tipos(&banco, &origem, c, id).unwrap(), [serie.clone()]);
+    assert_eq!(
+        ds::tipos(&banco, &origem, c, id).unwrap(),
+        std::slice::from_ref(&serie)
+    );
     assert!(ds::tipos(&banco, &origem, c, outro).unwrap().is_empty());
     assert!(matches!(
         ds::criar(&banco, &origem, c, outro, &serie.id, "Sem oferta vizinha"),
@@ -82,7 +85,7 @@ fn processo_documento_e_dois_blocos_preservam_identidades_ate_exclusao() {
     let preservado = || {
         assert_eq!(
             ds::documentos(&banco, &origem, c, id).unwrap(),
-            [doc.clone()]
+            std::slice::from_ref(&doc)
         );
         assert!(
             ds::documentos(&banco, &origem, c, outro)
@@ -115,7 +118,7 @@ fn processo_documento_e_dois_blocos_preservam_identidades_ate_exclusao() {
     };
     for n in [&a, &b] {
         assert!(bd::incluir_documento(&banco, &origem, c, n, &item).unwrap());
-        assert_eq!(detalhe(n).itens, [item.clone()]);
+        assert_eq!(detalhe(n).itens, std::slice::from_ref(&item));
         assert!(!blocos::excluir_vazio(&banco, &origem, c, n).unwrap());
     }
     assert!(!ds::exclusao::oferecida(&banco, &origem, c, id, &doc_id).unwrap());
