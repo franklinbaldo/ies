@@ -60,6 +60,7 @@ enum Leitura<'a> {
     PdfProcesso,
     PdfIntegralObservado(&'a [u8]),
     ZipSelecao(&'static [&'static str]),
+    ZipSelecaoHumano(&'static [&'static str]),
     PdfSelecao(&'static [&'static str]),
 }
 
@@ -110,6 +111,10 @@ fn executar_bancada(
     pdf_de_teor: Option<(&[u8], ScratchPdf)>,
     caminho_motor: Option<&Path>,
 ) -> ResultadoBancada {
+    let (leitura, humano) = match leitura {
+        Leitura::ZipSelecaoHumano(docs) => (Leitura::ZipSelecao(docs), true),
+        outra => (outra, false),
+    };
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -401,6 +406,9 @@ fn executar_bancada(
         exportado.to_str().unwrap(),
     ];
     let mut exportar_selecao = exportar.to_vec();
+    if humano {
+        exportar_selecao.remove(0);
+    }
     let mut comandos = if conferir_go {
         vec![]
     } else {
