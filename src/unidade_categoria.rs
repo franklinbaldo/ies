@@ -40,7 +40,7 @@ pub(crate) enum FalhaCategoria {
 }
 
 /// A lista da categoria na forma única, com a página observada.
-fn selecionar<'a>(
+fn selecionar_lista<'a>(
     leitura: &'a Leitura,
     categoria: CategoriaLista,
     origem: &'a str,
@@ -60,6 +60,16 @@ fn selecionar<'a>(
     )?)
 }
 
+#[cfg(test)]
+pub(crate) fn selecionar(
+    leitura: &Leitura,
+    categoria: CategoriaLista,
+    origem: &str,
+) -> Result<serde_json::Value, FalhaCategoria> {
+    let lista = selecionar_lista(leitura, categoria, origem)?;
+    Ok(saida::categoria_json(&lista, categoria.categoria()))
+}
+
 /// Publica ou exporta a lista da categoria a partir do HTML obtido,
 /// com a conferência de `--unidade` da leitura da caixa.
 fn publicar_lista(
@@ -72,7 +82,7 @@ fn publicar_lista(
     (nota, indice): (Option<&NotaDoRelogin>, &IndiceLocal),
 ) -> anyhow::Result<()> {
     let leitura = paginas::juntar(std::slice::from_ref(html), unidade)?;
-    let lista = selecionar(&leitura, categoria, "web")?;
+    let lista = selecionar_lista(&leitura, categoria, "web")?;
     if let Some(caminho) = destino {
         let modelo = saida::categoria_json(&lista, categoria.categoria());
         let bytes = arquivo_caixa::gravar(caminho, &modelo)?;
@@ -168,15 +178,6 @@ mod tests {
     use crate::paginas;
     use serde_json::Value;
 
-    fn selecionar(
-        leitura: &Leitura,
-        categoria: CategoriaLista,
-        origem: &str,
-    ) -> Result<Value, FalhaCategoria> {
-        let lista = super::selecionar(leitura, categoria, origem)?;
-        Ok(saida::categoria_json(&lista, categoria.categoria()))
-    }
-
     fn leitura(recebidos_total: usize) -> Leitura {
         let html = crate::tela_html::HtmlServido::de_teste(&format!(
             "<a id='lnkInfraUnidade'>PPI</a>\
@@ -254,7 +255,7 @@ mod tests {
         let instalacao = Instalacao::interpretar("https://sei.example/sei").unwrap();
         let categoria = CategoriaLista::Recebidos;
         let parcial = leitura(200);
-        let lista = super::selecionar(&parcial, categoria, "web").unwrap();
+        let lista = selecionar_lista(&parcial, categoria, "web").unwrap();
         let texto = saida::painel_unidade::caixa(&instalacao, categoria.categoria(), &lista);
         for trecho in [
             "Processos recebidos na unidade PPI",
@@ -273,7 +274,7 @@ mod tests {
              <table id='tblProcessosGerados'><caption>0 registros:</caption></table>",
         );
         let vazia = paginas::juntar(&[html], None).unwrap();
-        let lista = super::selecionar(&vazia, categoria, "web").unwrap();
+        let lista = selecionar_lista(&vazia, categoria, "web").unwrap();
         let texto = saida::painel_unidade::caixa(&instalacao, categoria.categoria(), &lista);
         assert!(texto.contains("Caixa vazia"), "{texto}");
         assert!(!texto.contains("Leitura parcial"), "{texto}");
