@@ -119,14 +119,16 @@ pub(crate) struct Padroes {
     anterior: Regex,
     posterior: Regex,
     contexto: Regex,
+    prefixo_sei: Regex,
 }
 
 impl Padroes {
     pub(crate) fn novos() -> Result<Self, regex::Error> {
         Ok(Self {
-            numeros: Regex::new(r"[0-9]{4,5}\.[0-9]{6}/[0-9]{4}-[0-9]{2}|00[0-9]{8}|[0-9]{8}")?,
+            numeros: Regex::new(r"[0-9]{4,5}\.[0-9]{6}/[0-9]{4}-[0-9]{2}|00[0-9]{8}|[0-9]{7,8}")?,
             anterior: Regex::new(r"^[\p{L}\p{N}\p{M}_./#&-]$")?,
             posterior: Regex::new(r"^(?:[\p{L}\p{N}\p{M}_/-]|\.\p{Nd})")?,
+            prefixo_sei: Regex::new(r"(?i)\bsei\b(?:\s*n\.?[º°o])?[\s:]*$")?,
             contexto: Regex::new(
                 r"(?i)\b(?:ids?|PJe|guias?|OB|CPF|RG|CEP|CNPJ|OAB|NIT|PIS|PASEP|matr[íi]cula|mat|conta|ag[êe]ncia|banco|empenho|NE)\s*[.:]?\s*(?:n(?:[º°o]|\.?º)?\.?\s*)?(?:[0-9][0-9.\-/]*\s*(?:,|;|/|\be\b|\ba\b)\s*)*[0-9][0-9.\-/]*",
             )?,
@@ -150,6 +152,7 @@ impl Padroes {
             let (_, depois) = segmento.split_at(numero.end());
             if texto == proprio
                 || texto == processo
+                || (texto.len() == 7 && !self.prefixo_sei.is_match(antes))
                 || antes
                     .chars()
                     .next_back()
