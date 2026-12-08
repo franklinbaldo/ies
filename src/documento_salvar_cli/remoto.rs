@@ -1,6 +1,7 @@
 //! BDD-89-02/03/04: editor SEI 4 projetado a partir de observações, releitura.
 //! A escrita externa permanece bloqueada até validação da instalação.
 use super::html_para_envio;
+use super::referencias::{self, Destino, Opcoes, Referencia};
 use crate::Cli;
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arquivo_copia::ler_regular;
@@ -60,6 +61,7 @@ fn corpo_sintetico(html: &str) -> Option<&str> {
 #[error("{self:?}")]
 enum ErroSalvarNoSei {
     EditorNativo(#[from] nativo::ErroEditorNativo),
+    Referencias(#[source] anyhow::Error),
     Local(#[source] ErroCopia),
     PastaAtualIlegivel(#[source] std::io::Error),
     OrigemForaDoTreinamento(#[source] origem_de_treinamento::CausaDaOrigem),
@@ -119,7 +121,17 @@ fn ler_par(
 enum Resultado {
     Recusado(ErroSalvarNoSei),
     Incerto,
-    Confirmado(u32),
+    Previa(Option<Vec<Referencia>>),
+    Confirmado(u32, Option<Vec<Referencia>>),
+}
+
+impl Resultado {
+    fn com_referencias(self, referencias: Option<Vec<Referencia>>) -> Self {
+        match self {
+            Self::Confirmado(versao, _) => Self::Confirmado(versao, referencias),
+            outro => outro,
+        }
+    }
 }
 
 /// A confirmação requer uma releitura independente da nova versão,
@@ -191,7 +203,7 @@ fn verificar_publicacao(envio: &mut EnvioHttps, dados: &ConferenciaPublicacao<'_
         && assinaturas_conferidas
         && corpo_sintetico(&html) == Some(editada)
     {
-        Resultado::Confirmado(versao_nova)
+        Resultado::Confirmado(versao_nova, None)
     } else {
         Resultado::Incerto
     }
@@ -247,6 +259,7 @@ fn executar(
     indice: &crate::indice_local::IndiceLocal,
     numero: &NumeroDocumento,
     previa: &PreviaCopia,
+    opcoes: Opcoes,
 ) -> Resultado {
     // Guardar a origem antes de interpretar o host e antes de qualquer GET/POST.
     // Assim origens malformadas e imitadoras têm a mesma recusa tipada.
@@ -256,12 +269,12 @@ fn executar(
     let instalacao = match Instalacao::interpretar(sessao.origem) {
         Some(instalacao) if instalacao.host() == "sei.test" => instalacao,
         Some(instalacao) => {
-            return nativo::executar(cli, sessao, indice, numero, previa, &instalacao)
+            return nativo::executar(cli, sessao, indice, numero, previa, &instalacao, opcoes)
                 .unwrap_or_else(Resultado::Recusado);
         }
         None => return Resultado::Recusado(ErroSalvarNoSei::InstalacaoSemEditorObservado),
     };
-    executar_sintetico(cli, sessao, indice, numero, previa, &instalacao)
+    executar_sintetico(cli, sessao, indice, numero, previa, &instalacao, opcoes)
 }
 
 fn executar_sintetico(
@@ -271,6 +284,7 @@ fn executar_sintetico(
     numero: &NumeroDocumento,
     previa: &PreviaCopia,
     instalacao: &Instalacao,
+    opcoes: Opcoes,
 ) -> Resultado {
     let (n, local_base, local_editada) = match carregar_par(numero, previa) {
         Ok(par) => par,
@@ -308,7 +322,24 @@ fn executar_sintetico(
         Ok(par) => par,
         Err(falha) => return Resultado::Recusado(falha),
     };
-    let editada = html_para_envio(editada);
+    let plano = match referencias::preparar(
+        html_para_envio(editada),
+        &Destino {
+            numero: numero.as_str(),
+            nup: &lido.processo.nup,
+            id_documento: &lido.id_documento,
+        },
+        (sessao, instalacao, cli.unidade.as_deref(), indice),
+        &mut envio,
+        opcoes.vincular,
+    ) {
+        Ok(plano) => plano,
+        Err(erro) => return Resultado::Recusado(ErroSalvarNoSei::Referencias(erro)),
+    };
+    if !opcoes.confirmar {
+        return Resultado::Previa(plano.referencias);
+    }
+    let editada = plano.html;
     let origem = instalacao.url_base();
     let url = url_do_editor(&origem, &lido.id_documento);
     let cookie: &str = &lido.cookie;
@@ -354,16 +385,22 @@ fn executar_sintetico(
             respondeu,
         },
     )
+    .com_referencias(plano.referencias)
 }
 
-pub(super) fn confirmar(
+pub(super) fn executar_com_sessao(
     cli: &Cli,
     numero: &NumeroDocumento,
     previa: &PreviaCopia,
+    opcoes: Opcoes,
 ) -> anyhow::Result<()> {
     com_sessao(cli, |sessao, indice| {
-        match executar(cli, sessao, indice, numero, previa) {
-            Resultado::Confirmado(versao) => {
+        match executar(cli, sessao, indice, numero, previa, opcoes) {
+            Resultado::Previa(referencias) => {
+                referencias::mostrar_previa(cli.json, previa, referencias, indice);
+                Ok(())
+            }
+            Resultado::Confirmado(versao, referencias) => {
                 if cli.json {
                     let mut valor = json!({
                         "documento": numero.as_str(),
@@ -373,6 +410,10 @@ pub(super) fn confirmar(
                         "quebras_lf_canonicas_no_envio": true,
                         "assinaturas_apos": 0
                     });
+                    if let (Some(objeto), Some(referencias)) = (valor.as_object_mut(), &referencias)
+                    {
+                        objeto.insert("referencias".into(), json!(referencias));
+                    }
                     crate::indice_local::anexar_avisos(&mut valor, indice);
                     println!("{valor}");
                 } else {
@@ -380,6 +421,9 @@ pub(super) fn confirmar(
                         "IES: documento {} salvo na versão {versao}, conferida por releitura.",
                         numero.as_str()
                     );
+                    for referencia in referencias.iter().flatten() {
+                        referencia.mostrar();
+                    }
                 }
                 Ok(())
             }
@@ -393,91 +437,5 @@ pub(super) fn confirmar(
 mod acervo_editor;
 
 #[cfg(test)]
-mod testes_moldura {
-    use super::corpos_da_edicao;
-
-    #[test]
-    fn urls_de_editor_e_releitura_usam_base_autorizada_canonica() {
-        use super::{Instalacao, url_da_releitura, url_do_editor};
-
-        for configuracao in [
-            "https://sei.test/sei",
-            "https://sei.test/sei/",
-            "https://SEI.TEST/sei/",
-        ] {
-            let instalacao = Instalacao::interpretar(configuracao).unwrap();
-            let origem = instalacao.url_base();
-            assert_eq!(origem, "https://sei.test/sei");
-            let editor = url_do_editor(&origem, "11519");
-            let releitura = url_da_releitura(&origem, "11519", 4);
-            assert!(editor.starts_with("https://sei.test/sei/controlador.php?acao="));
-            assert!(editor.ends_with("&id_documento=11519"));
-            assert!(releitura.starts_with("https://sei.test/sei/controlador.php?acao="));
-            assert!(releitura.ends_with("&id_documento=11519&versao=4"));
-            assert!(!editor.contains("/sei//controlador.php"));
-            assert!(!releitura.contains("/sei//controlador.php"));
-        }
-    }
-
-    const BASE: &str = "<html><head><title>Documento</title></head><body><main id='corpoEditavel'><p>Antes</p></main><div>Versão 3</div></body></html>";
-
-    #[test]
-    fn nao_publica_uma_edicao_que_tambem_mudou_a_moldura_nao_editavel() {
-        let corpo_novo = BASE.replace("<p>Antes</p>", "<p>Depois</p>");
-        for edicao in [
-            corpo_novo.replace("<title>Documento</title>", "<title>Outro</title>"),
-            corpo_novo.replace("<div>Versão 3</div>", "<div>Versão 99</div>"),
-        ] {
-            assert!(corpos_da_edicao(BASE, &edicao).is_err());
-        }
-    }
-
-    #[test]
-    fn mantem_o_caminho_editavel_quando_so_o_corpo_muda() {
-        let edicao = BASE.replace("<p>Antes</p>", "<p>Depois</p>");
-        assert!(matches!(
-            corpos_da_edicao(BASE, &edicao),
-            Ok(("<p>Antes</p>", "<p>Depois</p>"))
-        ));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn base_utf8_invalida_preserva_causa_sem_expor_conteudo_privado() {
-        use super::{ErroSalvarNoSei, ler_par};
-        use crate::documento::NumeroDocumento;
-        use crate::documento_versoes::VersaoDocumento;
-        use std::error::Error;
-        use std::os::unix::fs::PermissionsExt;
-        use std::sync::atomic::{AtomicUsize, Ordering};
-
-        static PROXIMA: AtomicUsize = AtomicUsize::new(0);
-        let pasta = std::env::temp_dir().join(format!(
-            "ies-utf8-base-{}-{}",
-            std::process::id(),
-            PROXIMA.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::create_dir(&pasta).unwrap();
-        let numero = NumeroDocumento::novo("719").unwrap();
-        let arquivo = pasta.join("719.v1.html");
-        let sigilo = b"SIGILO_MINUTA_719_\xff";
-        std::fs::write(&arquivo, sigilo).unwrap();
-        std::fs::set_permissions(&arquivo, std::fs::Permissions::from_mode(0o600)).unwrap();
-
-        let erro = ler_par(&pasta, &numero, VersaoDocumento::nova(1).unwrap()).unwrap_err();
-        std::fs::remove_file(&arquivo).unwrap();
-        std::fs::remove_dir(&pasta).unwrap();
-
-        assert!(matches!(erro, ErroSalvarNoSei::BaseNaoUtf8(_)));
-        let fonte = erro.source().expect("fonte do UTF-8");
-        assert!(
-            fonte.is::<std::str::Utf8Error>(),
-            "a causa não deve reter o Vec privado"
-        );
-        let exibido = format!("{erro:?}\n{erro}\n{fonte:?}\n{fonte}");
-        assert!(
-            !exibido.contains(&format!("{sigilo:?}")) && !exibido.contains("SIGILO_MINUTA_719_"),
-            "nenhum formato público do erro deve conter bytes da minuta"
-        );
-    }
-}
+#[path = "testes_moldura.rs"]
+mod testes_moldura;

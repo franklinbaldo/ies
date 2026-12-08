@@ -1,6 +1,102 @@
 use super::*;
 
 #[test]
+fn cli_vincula_documento_e_processo_e_preserva_referencia_sem_alvo() {
+    let pasta = Pasta::nova();
+    let banco = pasta.0.join("anti-ies.sqlite3");
+    let (mut db, instalacao) = estado(&banco, true, 0, false);
+    let nup_referenciado = "00001.000002/2026-02";
+    documento_versoes::guardar(
+        &mut db,
+        CENARIO,
+        &DocumentoSimulado {
+            instalacao,
+            id_documento: "52".into(),
+            id_procedimento: "8".into(),
+            numero_processo: nup_referenciado.into(),
+            numero: "12345678".into(),
+            tipo: "Despacho".into(),
+            revisoes: vec![Revisao {
+                versao: NonZeroU32::new(1).unwrap(),
+                usuario: "Ana".into(),
+                unidade: "TESTE".into(),
+                modificacao: "01/11/2026".into(),
+                html_corpo: "<p>Conteúdo citado</p>".into(),
+            }],
+        },
+    )
+    .unwrap();
+    drop(db);
+
+    let tirar_foto = |destino: &str, versao| {
+        executar(
+            &pasta,
+            &[
+                "--json",
+                "documento",
+                DOC,
+                "--versao",
+                versao,
+                "--sem-cache",
+                "--saida",
+                destino,
+            ],
+            6,
+        )
+    };
+    let dir = pasta.0.to_str().unwrap();
+    assert_eq!(tirar_foto(dir, "3").status.code(), Some(0));
+    let original = fs::read_to_string(pasta.0.join("0011519.v3.html")).unwrap();
+    let editado = original.replace(
+        "Terceira redação",
+        &format!("Cite 12345678 do processo {nup_referenciado} e 99999999"),
+    );
+    pasta.privado("0011519.v4.html", &editado);
+
+    let argumentos = [
+        "--json",
+        "documento",
+        "salvar",
+        DOC,
+        "--versao",
+        "3",
+        "--vincular-referencias",
+    ];
+    let previa = executar(&pasta, &argumentos, 16);
+    let previa = json(&previa);
+    assert_eq!(previa["confirmado"], false);
+    assert_eq!(previa["referencias"][0]["estado"], "pronta_para_vincular");
+    assert_eq!(previa["referencias"][0]["id"], "52");
+    assert_eq!(previa["referencias"][1]["id"], "8");
+    assert_eq!(previa["referencias"][2]["estado"], "nao_confirmada");
+
+    let mut argumentos = argumentos.to_vec();
+    argumentos.push("--confirmar");
+    let salvo = executar(&pasta, &argumentos, 20);
+    let salvo = json(&salvo);
+    assert_eq!(salvo["confirmado"], true);
+    assert_eq!(salvo["releitura_confirmada"], true);
+    assert_eq!(salvo["referencias"][0]["estado"], "vinculada");
+    assert_eq!(salvo["referencias"][1]["estado"], "vinculada");
+    assert_eq!(salvo["referencias"][2]["estado"], "nao_confirmada");
+    assert_eq!(
+        fs::read_to_string(pasta.0.join("0011519.v4.html")).unwrap(),
+        editado
+    );
+
+    let releitura = pasta.0.join("releitura");
+    fs::create_dir(&releitura).unwrap();
+    assert_eq!(
+        tirar_foto(releitura.to_str().unwrap(), "4").status.code(),
+        Some(0)
+    );
+    let servido = fs::read_to_string(releitura.join("0011519.v4.html")).unwrap();
+    assert!(servido.contains(r#"id="lnkSei52""#));
+    assert!(servido.contains(r#"id="lnkSei8""#));
+    assert!(servido.contains(" e 99999999</p>"));
+}
+
+#[test]
 fn bdd_89_02_cli_publica_uma_versao_e_confere_por_releitura() {
     let pasta = Pasta::nova();
     let leitura = executar(
