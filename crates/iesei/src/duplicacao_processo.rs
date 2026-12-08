@@ -253,10 +253,8 @@ mod tests {
             (b.numero_sei.as_str(), b.id.to_string()),
             (c.numero_sei.as_str(), c.id.to_string()),
         ] {
-            assert_eq!(
-                versoes::ids_por_numero(&banco, &origem, cena, numero).unwrap(),
-                [id.clone()]
-            );
+            let ids = versoes::ids_por_numero(&banco, &origem, cena, numero).unwrap();
+            assert_eq!(ids.as_slice(), std::slice::from_ref(&id));
             assert_eq!(
                 versoes::ids_da_pesquisa_por_numero(&banco, &origem, cena, numero).unwrap(),
                 [id]
