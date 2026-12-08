@@ -113,7 +113,11 @@ fn cria_altera_consulta_exclui_e_recria_grupo_sem_semear_id() {
         .chain([("POST", EXCLUIR)])
         .chain(LISTA)
         .chain(LISTA)
+        .chain(LISTA)
         .chain(cadastro)
+        .chain(LISTA)
+        .chain(LISTA)
+        .chain([("GET", CONSULTAR)])
         .collect();
     verificar_bancada(
         vec![],
@@ -227,9 +231,101 @@ fn cria_altera_consulta_exclui_e_recria_grupo_sem_semear_id() {
                     "requisicoes": 2
                 })
             );
+            assert_eq!(
+                executar(&["grupo-contato", "obter", id], false),
+                Value::Null
+            );
             let segundo = executar(&criar, true);
-            assert_eq!(segundo["id_grupo"], "2");
+            let novo_id = segundo["id_grupo"].as_str().unwrap();
+            assert_eq!(novo_id, "2");
+            assert_ne!(novo_id, id);
             assert_eq!(segundo["confirmado"], true);
+            assert_eq!(
+                executar(&["grupo-contato", "obter", id], false),
+                Value::Null
+            );
+            assert_eq!(
+                executar(&["grupo-contato", "obter", novo_id], true),
+                json!({
+                    "id": novo_id, "nome": "Grupo composto", "descricao": "Inicial",
+                    "contatos": [{"id":"020","nome":"Entidade distinta"}]
+                })
+            );
+        },
+    );
+}
+
+#[test]
+fn alteracao_gravada_sem_releitura_nao_repete_post_e_permite_consulta() {
+    let roteiro = LISTA
+        .into_iter()
+        .chain([
+            ("GET", CONSULTAR),
+            ("GET", ALTERAR),
+            ("POST", AUTOCOMPLETAR),
+            ("POST", ALTERAR),
+        ])
+        .chain(LISTA)
+        .chain([("GET", CONSULTAR)])
+        .chain(LISTA)
+        .chain([("GET", CONSULTAR)])
+        .collect::<Vec<_>>();
+    assert_eq!(roteiro.len(), 12);
+    assert_eq!(roteiro[8], ("GET", CONSULTAR));
+    verificar_bancada(
+        vec![grupo("007"), grupo("7")],
+        roteiro,
+        Some(8),
+        |acao, corpo| match acao {
+            AUTOCOMPLETAR => assert!(corpo.ends_with("palavras_pesquisa=Entidade+distinta")),
+            ALTERAR => {
+                assert!(corpo.contains("&hdnIdContato=&hdnIdGrupoContato=007&"));
+                assert!(corpo.ends_with("&hdnContatos=020%C2%B1Entidade+distinta"));
+            }
+            _ => panic!("POST inesperado"),
+        },
+        |banco, ativo| {
+            assert_eq!(
+                grupo_contato::obter(banco, ativo, "007").unwrap(),
+                Some(Grupo {
+                    id: "007".into(),
+                    nome: "Grupo fictício".into(),
+                    descricao: "Alterada".into(),
+                    membros: vec![Membro {
+                        id: "020".into(),
+                        nome: "Entidade distinta".into(),
+                    }],
+                })
+            );
+            assert_eq!(
+                grupo_contato::obter(banco, ativo, "7").unwrap(),
+                Some(grupo("7"))
+            );
+        },
+        |executar| {
+            assert_eq!(
+                executar(
+                    &[
+                        "grupo-contato",
+                        "alterar",
+                        "007",
+                        "--descricao",
+                        "Alterada",
+                        "--contato",
+                        "Entidade distinta",
+                        "--confirmar",
+                    ],
+                    false,
+                ),
+                Value::Null
+            );
+            assert_eq!(
+                executar(&["grupo-contato", "obter", "007"], true),
+                json!({
+                    "id": "007", "nome": "Grupo fictício", "descricao": "Alterada",
+                    "contatos": [{"id":"020","nome":"Entidade distinta"}]
+                })
+            );
         },
     );
 }
