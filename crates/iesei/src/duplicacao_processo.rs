@@ -274,4 +274,146 @@ mod tests {
         assert_eq!(copiado.id_procedimento, novo);
         assert_eq!(copiado.revisoes, original.revisoes);
     }
+
+    #[test]
+    fn duplicacao_entre_cadastros_pdf_preserva_identidades_publicas() {
+        use crate::pdf_externo as pdf;
+
+        let mut banco = Connection::open_in_memory().unwrap();
+        iniciar(&banco).unwrap();
+        let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let cena = "jornada-identidades-pdf";
+        let nup = "00001.000001/2026-01";
+        processos::guardar(
+            &mut banco,
+            &origem,
+            cena,
+            &processos::ProcessoSimulado {
+                id: "10".into(),
+                numero: nup.into(),
+                unidade_origem: "U".into(),
+                aberto_em: vec!["U".into()],
+                anotacao_origem: None,
+                destinos: vec![],
+            },
+        )
+        .unwrap();
+        docs::registrar_tipo(
+            &banco,
+            &origem,
+            cena,
+            "10",
+            &docs::Tipo {
+                id: "291".into(),
+                nome: "Despacho".into(),
+            },
+        )
+        .unwrap();
+        let a = docs::criar(&banco, &origem, cena, "10", "291", "A").unwrap();
+        let original = versoes::DocumentoSimulado {
+            instalacao: origem.clone(),
+            id_documento: a.id.to_string(),
+            id_procedimento: "10".into(),
+            numero_processo: nup.into(),
+            numero: a.numero_sei.clone(),
+            tipo: a.tipo.clone(),
+            revisoes: vec![versoes::Revisao {
+                versao: NonZeroU32::MIN,
+                usuario: "U".into(),
+                unidade: "U".into(),
+                modificacao: "07/12/2026".into(),
+                html_corpo: "<p>A</p>".into(),
+            }],
+        };
+        versoes::guardar(&mut banco, cena, &original).unwrap();
+        pdf::semear(
+            &banco,
+            &origem,
+            cena,
+            &docs::Processo {
+                id: "10".into(),
+                nup: nup.into(),
+                unidade: "U".into(),
+            },
+            &pdf::TipoExterno {
+                id: "292".into(),
+                nome: "Anexo".into(),
+                limite_bytes: 1024,
+            },
+        )
+        .unwrap();
+        let bytes_a = b"%PDF-1.4\nA";
+        let bytes_b = b"%PDF-1.4\nB";
+        let primeiro_upload =
+            pdf::receber_conteudo(&banco, &origem, cena, "10", "a.pdf", bytes_a).unwrap();
+        let primeiro =
+            pdf::cadastrar(&banco, &origem, cena, "10", "292", primeiro_upload.id).unwrap();
+        let oferecidos = oferta(&banco, &origem, cena, "10").unwrap();
+        let novo = duplicar(
+            &banco,
+            &origem,
+            cena,
+            Pedido {
+                origem: "10",
+                unidade: "U",
+                documento: &original.id_documento,
+                oferecidos: &oferecidos,
+            },
+        )
+        .unwrap();
+        let copias = oferta(&banco, &origem, cena, &novo).unwrap();
+        let [copia] = copias.as_slice() else {
+            panic!("esperava uma cópia");
+        };
+        let segundo_upload =
+            pdf::receber_conteudo(&banco, &origem, cena, "10", "b.pdf", bytes_b).unwrap();
+        let segundo =
+            pdf::cadastrar(&banco, &origem, cena, "10", "292", segundo_upload.id).unwrap();
+        let identidades = [
+            original.id_documento.clone(),
+            primeiro.id_publico(),
+            copia.id.clone(),
+            segundo.id_publico(),
+        ];
+        assert_eq!(
+            identidades.iter().collect::<std::collections::BTreeSet<_>>().len(),
+            identidades.len()
+        );
+        assert_eq!(
+            pdf::processo_do_documento_publico(&banco, &origem, cena, &copia.id).unwrap(),
+            None
+        );
+        for (documento, bytes) in [(&primeiro, bytes_a), (&segundo, bytes_b)] {
+            assert_eq!(
+                versoes::ids_da_pesquisa_por_numero(&banco, &origem, cena, &documento.numero_sei)
+                    .unwrap(),
+                [documento.id_publico()]
+            );
+            assert_eq!(
+                pdf::processo_do_documento_publico(&banco, &origem, cena, &documento.id_publico())
+                    .unwrap()
+                    .as_deref(),
+                Some("10")
+            );
+            assert_eq!(
+                pdf::conteudo_do_anexo(&banco, &origem, cena, &documento.id.to_string())
+                    .unwrap()
+                    .as_deref(),
+                Some(bytes.as_slice())
+            );
+        }
+        assert_eq!(
+            versoes::ids_da_pesquisa_por_numero(&banco, &origem, cena, &copia.numero).unwrap(),
+            [copia.id.clone()]
+        );
+        let copiado = versoes::ler(&banco, &origem, cena, &copia.id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(copiado.id_procedimento, novo);
+        assert_eq!(copiado.revisoes, original.revisoes);
+        assert_eq!(
+            versoes::ler(&banco, &origem, cena, &original.id_documento).unwrap(),
+            Some(original)
+        );
+    }
 }
