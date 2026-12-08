@@ -204,6 +204,10 @@ com o destino do link do nó e `presente_entre_os_documentos`.
  "nao_lidos": ["documentos_dos_anexados"]}
 ```
 
+O campo `url` aparece quando o índice local registra que a instalação
+aceita abrir processos por id sem assinatura. O endereço usa a origem
+da sessão, inclusive quando a árvore veio do índice.
+
 `anexados` sai **sempre**, na ordem dos nós (`[]` sem anexado), também
 com `--sem-documentos`: vem da mesma árvore, sem custo, e é identidade do
 processo, não documento. Com algum anexado, `nao_lidos` termina em

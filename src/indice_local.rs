@@ -43,7 +43,7 @@ use std::path::{Path, PathBuf};
 // Lido por `ies processo NUP`; alimentado também pela colheita do Controle.
 pub(crate) use documentos::DocumentoGuardado;
 pub(crate) use entrada_por_id::{
-    AceiteDaEntrada, url_da_entrada_por_id, url_da_entrada_por_id_com_documento,
+    AceiteDaEntrada, LinksPublicos, url_da_entrada_por_id, url_da_entrada_por_id_com_documento,
 };
 pub(crate) use falhas::{FalhaDoIndice, anexar_avisos, avisar_no_texto};
 pub(crate) use links::{ChaveDoLink, unidade_dos_links};

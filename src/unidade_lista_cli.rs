@@ -42,7 +42,7 @@ pub(super) fn listar_processos_da_unidade(
                 html: tela.html,
                 mime: tela.mime,
             };
-            visao_do_controle::listar_na_visao_detalhada(
+            let mut leitura = visao_do_controle::listar_na_visao_detalhada(
                 &tela.instalacao,
                 &atual,
                 unidade,
@@ -51,7 +51,12 @@ pub(super) fn listar_processos_da_unidade(
                 &mut visao_do_controle::EnvioContado::novo(EnvioColhendo {
                     colheita: &colheita,
                 }),
-            )
+            )?;
+            let links = indice_local::LinksPublicos::novos(&indice, &tela.instalacao);
+            for processo in &mut leitura.processos {
+                processo.url = links.url(processo.id.as_str(), None);
+            }
+            Ok(leitura)
         },
     )
     .map_err(relogin_cli::subir)?;
