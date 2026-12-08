@@ -2,11 +2,12 @@
 use super::*;
 
 #[test]
-fn cli_preserva_documentos_apos_rollback_ou_destino_trocado() {
+fn cli_preserva_documentos_apos_rollback_ou_formulario_trocado() {
     for (instrucao, falha_edicao) in [
         (Some("RAISE(ABORT, 'falha final')"), FalhaEdicao::Nenhuma),
         (Some("RAISE(IGNORE)"), FalhaEdicao::Nenhuma),
         (None, FalhaEdicao::DestinoTrocado),
+        (None, FalhaEdicao::BaseTrocada),
     ] {
         let pasta = Pasta::nova();
         let (doc, trilha, estado) = executar_jornada(
@@ -30,6 +31,9 @@ fn cli_preserva_documentos_apos_rollback_ou_destino_trocado() {
                 let doc = criado["numero_sei"].as_str().unwrap();
                 let antes = conferir(comando(&["--json", "documento", "listar-versoes", doc]));
                 let inicial = antes["versao_atual"].as_u64().unwrap();
+                if falha_edicao == FalhaEdicao::BaseTrocada {
+                    assert_eq!(inicial, 2, "versão da fixture usada no proxy");
+                }
                 let proxima = inicial.checked_add(1).unwrap();
                 let fotos = pasta.0.join("antes-da-falha");
                 fs::create_dir(&fotos).unwrap();
@@ -51,7 +55,7 @@ fn cli_preserva_documentos_apos_rollback_ou_destino_trocado() {
                 assert_eq!(registro.lock().unwrap().len(), n);
                 let falha = comando(&["--json", "documento", "salvar", doc, "--versao", &v, "--confirmar"]);
                 let stderr = String::from_utf8_lossy(&falha.stderr);
-                if falha_edicao == FalhaEdicao::DestinoTrocado {
+                if matches!(falha_edicao, FalhaEdicao::DestinoTrocado | FalhaEdicao::BaseTrocada) {
                     falha_cli::falha(&falha, "EditorForaDaForma");
                     assert!(!stderr.contains("efeito incerto"));
                 } else {
@@ -85,8 +89,8 @@ fn cli_preserva_documentos_apos_rollback_ou_destino_trocado() {
             },
         );
         let posts: Vec<_> = trilha.iter().filter(|p| p.starts_with("POST editor_salvar:")).collect();
-        if falha_edicao == FalhaEdicao::DestinoTrocado {
-            assert!(posts.is_empty(), "não enviar POST para documento vizinho");
+        if matches!(falha_edicao, FalhaEdicao::DestinoTrocado | FalhaEdicao::BaseTrocada) {
+            assert!(posts.is_empty(), "não enviar POST com formulário divergente");
             assert!(trilha.iter().any(|p| p.starts_with("GET editor_montar: 200")));
         } else {
             assert_eq!(posts.len(), 1);

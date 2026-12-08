@@ -375,6 +375,14 @@ fn executar_jornada<T>(
                     b"&amp;id_documento=1&amp;infra_hash=",
                 );
                 injetada = true;
+            } else if falha_edicao == FalhaEdicao::BaseTrocada
+                && !injetada
+                && metodo == "GET"
+                && acao == "editor_montar"
+            {
+                assert_eq!(status, "200");
+                falha_edicao::trocar_base(&mut resposta);
+                injetada = true;
             } else if falha_edicao == FalhaEdicao::EditorAtrasado
                 && houve_post_edicao
                 && !injetada
