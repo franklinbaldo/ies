@@ -26,8 +26,8 @@ pub(super) fn erro(falha: ErroSalvarNoSei) -> anyhow::Error {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::nativo::ErroEditorNativo;
+    use super::*;
     use crate::transporte::FalhaTransporte;
 
     #[test]
@@ -51,7 +51,9 @@ mod tests {
                 "efeito incerto",
             ),
             (
-                ErroSalvarNoSei::SecoesVizinhasNaoComprovadas { versao_principal: 3 },
+                ErroSalvarNoSei::SecoesVizinhasNaoComprovadas {
+                    versao_principal: 3,
+                },
                 "SecoesVizinhasNaoComprovadas:",
                 "seção principal persistida",
             ),

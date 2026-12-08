@@ -111,8 +111,7 @@ fn publica_secoes_e_corpo_atomicamente_preservando_versao_anterior() {
                  BEGIN SELECT {instrucao}; END;"
             ))
             .unwrap();
-        let erro =
-            publicar_secoes(&banco, &origem, "ensaio", "42", edicao, &novas).unwrap_err();
+        let erro = publicar_secoes(&banco, &origem, "ensaio", "42", edicao, &novas).unwrap_err();
         if erro_sqlite {
             assert!(matches!(erro, ErroEditorDocumento::Sqlite(_)));
         } else {
@@ -126,7 +125,11 @@ fn publica_secoes_e_corpo_atomicamente_preservando_versao_anterior() {
             ler_secoes(&banco, &origem, "ensaio", "42", v2).unwrap(),
             secoes
         );
-        assert!(ler_secoes(&banco, &origem, "ensaio", "42", v3).unwrap().is_empty());
+        assert!(
+            ler_secoes(&banco, &origem, "ensaio", "42", v3)
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(
             consultar_oferta(&banco, &origem, "ensaio", "42").unwrap(),
             Some(Oferta {
@@ -134,7 +137,9 @@ fn publica_secoes_e_corpo_atomicamente_preservando_versao_anterior() {
                 assinaturas: 2,
             })
         );
-        banco.execute_batch("DROP TRIGGER falha_assinaturas").unwrap();
+        banco
+            .execute_batch("DROP TRIGGER falha_assinaturas")
+            .unwrap();
     }
     let publicada = publicar_secoes(&banco, &origem, "ensaio", "42", edicao, &novas).unwrap();
     assert_eq!(publicada.versao_nova, v3);

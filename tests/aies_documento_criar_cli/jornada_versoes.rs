@@ -175,7 +175,10 @@ fn exercitar_jornada(
     let (_, resto) = publicada.split_once("<main id='corpoEditavel'>").unwrap();
     assert_eq!(resto.split_once("</main>").unwrap().0, corpo_b);
     assert_eq!(fs::read_to_string(pasta.0.join(&base_nome)).unwrap(), base);
-    assert_eq!(fs::read_to_string(pasta.0.join(&editada_nome)).unwrap(), editada);
+    assert_eq!(
+        fs::read_to_string(pasta.0.join(&editada_nome)).unwrap(),
+        editada
+    );
     if falha_edicao == FalhaEdicao::Nenhuma {
         // Após a releitura independente de B, simular um operador com uma
         // edição diferente C ainda baseada na revisão antiga A (não um retry).

@@ -70,7 +70,10 @@ pub(super) const CORPO_CONCORRENTE: &str = "<p>Conteúdo de outro operador</p>";
 
 /// Executado no simulador imediatamente antes de atender o GET do editor.
 /// Usa a API transacional do anti-IES, não uma alteração isolada do HTML.
-pub(super) fn publicar_concorrente(banco: &rusqlite::Connection, instalacao: &iesei::instalacao::Instalacao) {
+pub(super) fn publicar_concorrente(
+    banco: &rusqlite::Connection,
+    instalacao: &iesei::instalacao::Instalacao,
+) {
     use iesei::editor_documento::{Edicao, publicar};
     let resultado = publicar(
         banco,
@@ -83,6 +86,7 @@ pub(super) fn publicar_concorrente(banco: &rusqlite::Connection, instalacao: &ie
             html_editado: CORPO_CONCORRENTE,
             confirmar_assinaturas: true,
         },
-    ).unwrap();
+    )
+    .unwrap();
     assert_eq!(resultado.versao_nova.get(), 3);
 }

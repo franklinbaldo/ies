@@ -98,7 +98,10 @@ mod testes {
             ("hdnVersao=2&hdnVersao=2&hdnIgnorarNovaVersao=N", false),
             ("hdnIgnorarNovaVersao=N", false),
             ("hdnVersao=2&hdnIgnorarNovaVersao=S", false),
-            ("hdnVersao=2&hdnIgnorarNovaVersao=N&hdnIgnorarNovaVersao=S", false),
+            (
+                "hdnVersao=2&hdnIgnorarNovaVersao=N&hdnIgnorarNovaVersao=S",
+                false,
+            ),
             ("hdnVersao=2&txaEditor_1=hdnIgnorarNovaVersao%3DN", false),
             ("hdnVersao=2&hdnIgnorarNovaVersao=N&txaEditor_1=a%26b", true),
         ] {
@@ -153,12 +156,30 @@ mod testes {
             (EDITOR.to_owned(), Some(0)),
             (EDITOR.replace("value='3'", "value='2'"), None),
             (EDITOR.replace("id_documento=21", "id_documento=22"), None),
-            (EDITOR.replace("id_documento=21", "id_documento=21&amp;id_documento=22"), None),
+            (
+                EDITOR.replace("id_documento=21", "id_documento=21&amp;id_documento=22"),
+                None,
+            ),
             (EDITOR.replace("name='hdnVersao'", "name='outro'"), None),
-            (EDITOR.replace("type='hidden'", "type='hidden' disabled"), None),
-            (EDITOR.replace("</form>", "<input type='hidden' name='hdnVersao' value='2'></form>"), None),
+            (
+                EDITOR.replace("type='hidden'", "type='hidden' disabled"),
+                None,
+            ),
+            (
+                EDITOR.replace(
+                    "</form>",
+                    "<input type='hidden' name='hdnVersao' value='2'></form>",
+                ),
+                None,
+            ),
             (EDITOR.replace(">0</output>", ">2</output>"), Some(2)),
-            (EDITOR.replace("</output>", "</output><output id='assinaturasAtuais'>0</output>"), None),
+            (
+                EDITOR.replace(
+                    "</output>",
+                    "</output><output id='assinaturasAtuais'>0</output>",
+                ),
+                None,
+            ),
         ] {
             assert_eq!(
                 assinaturas_da_versao(&HtmlServido::de_teste(&html), "21", 3),

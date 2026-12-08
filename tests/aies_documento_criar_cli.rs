@@ -366,8 +366,7 @@ fn executar_jornada<T>(
             } else if matches!(
                 falha_edicao,
                 FalhaEdicao::BaseTrocada | FalhaEdicao::BaseConcorrente
-            )
-                && !injetada
+            ) && !injetada
                 && metodo == "GET"
                 && acao == "editor_montar"
             {
