@@ -21,6 +21,9 @@ decisão em [processo.obter](../../docs/decisoes/processo-obter.md).
 - `AGUARDE` (15 argumentos): a1 `AGUARDE<k>`, a2 `PASTA<k>` de uma pasta
   declarada, a3 `null`. Marca a pasta como **não carregada**.
 - `DOCUMENTO`: o pai (a2) é o processo ou uma `PASTA<k>` declarada.
+- `PROCESSO_ANEXADO`: o pai (a2) é o processo ou uma `PASTA<k>` dele.
+  O [contrato da árvore](processo-obter-arvore.md) descreve a conferência
+  do vínculo.
 - Qualquer outro tipo continua `TipoDeNoDaArvoreNaoSuportado`.
 
 A primeira pasta pode vir na mesma linha do `.html` do nó anterior
@@ -50,6 +53,12 @@ Cada `Pastas[k]['protocolos'] = '<p1>,<p2>,…';` (decimais, sem repetição,
 não vazia) é a lista declarada da pasta `k`; pasta sem declaração,
 declaração sem pasta e declaração repetida são recusa.
 
+**Por processo anexado.** O SEI inclui um protocolo por anexado na
+declaração da pasta. Depois de conferir o vínculo com o processo aberto,
+o IES separa a posição desse protocolo pela ordem dos nós de documento
+e de processo anexado na pasta. O protocolo continua em
+`total_declarado`. A saída lista o processo em `anexados`.
+
 **Por documento.** A identidade é o único `id_rel_protocolo_protocolo`
 dos links da barra (`Nos[i].acoes = '…';`); valores diferentes são
 recusa. Barra vazia, ou com links sem esse parâmetro (ao vivo:
@@ -76,8 +85,8 @@ identidade), `mista` (alguns) ou `por_contagem` (nenhum).
 A regra é a barra observada, nunca o texto "aberto somente na unidade" do
 `.html` do processo: mensagem é apresentação.
 
-A pasta fechada da primeira leitura não é conferida (os documentos dela
-não estão lá); uma pasta com `AGUARDE` **e** documentos é
+A pasta fechada da primeira leitura não é conferida. Uma pasta com
+`AGUARDE` e com documentos ou anexados é
 `PastaCarregadaPelaMetade`. Nunca se publica lista parcial como
 completa. Em `ies processo NUP` (consulta **informativa**), com NUP e id do
 processo comprovados, apenas lacunas na leitura dos documentos podem gerar

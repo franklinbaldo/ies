@@ -4,6 +4,7 @@
 //! a ação `ABRIR_PASTAS` na barra do processo. A pasta carregada é conferida
 //! pela **identidade** de cada documento (o `id_rel_protocolo_protocolo` da
 //! barra dele), nunca pela contagem.
+use super::anexados::AnexadoLido;
 use super::endereco::conferir_endereco_relativo;
 use super::literais::ler_chamada;
 use super::{
@@ -128,6 +129,8 @@ pub(super) fn conferir_pastas(
     nos: &[NoDePasta],
     protocolos: &[(usize, String)],
     documentos: &[DocumentoLido],
+    anexados: &[AnexadoLido],
+    indices_de_documentos: &HashMap<usize, usize>,
 ) -> Result<(Vec<PastaNaArvore>, bool), ErroArvore> {
     let mut pastas: Vec<(usize, &str)> = Vec::new();
     for no in nos {
@@ -184,13 +187,38 @@ pub(super) fn conferir_pastas(
             .iter()
             .filter(|d| d.pai == Pai::Pasta(*k))
             .collect();
+        let posicoes_dos_anexados: HashSet<_> = anexados
+            .iter()
+            .filter(|a| a.pai == Pai::Pasta(*k))
+            .enumerate()
+            .map(|(anteriores, a)| {
+                anteriores
+                    + indices_de_documentos
+                        .iter()
+                        .filter(|&(&indice, &posicao)| {
+                            indice < a.indice && documentos[posicao].pai == Pai::Pasta(*k)
+                        })
+                        .count()
+            })
+            .collect();
         let (verificacao, por_identidade, por_contagem) = if fechadas.contains(k) {
-            if !da_pasta.is_empty() {
+            if !da_pasta.is_empty() || !posicoes_dos_anexados.is_empty() {
                 return Err(ErroArvore::PastaCarregadaPelaMetade);
             }
             (None, 0, 0)
         } else {
-            let (v, i, c) = conferir_pasta(&da_pasta, declarados_da_pasta)?;
+            if posicoes_dos_anexados
+                .iter()
+                .any(|&i| i >= declarados_da_pasta.len())
+            {
+                return Err(ErroArvore::ProtocoloDeclaradoAusenteDaPasta);
+            }
+            let protocolos_dos_documentos: Vec<_> = declarados_da_pasta
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &id)| (!posicoes_dos_anexados.contains(&i)).then_some(id))
+                .collect();
+            let (v, i, c) = conferir_pasta(&da_pasta, &protocolos_dos_documentos)?;
             (Some(v), i, c)
         };
         lidas.push(PastaNaArvore {
