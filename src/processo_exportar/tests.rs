@@ -283,3 +283,47 @@ fn interrupcao_apos_prefixo_pdf_nao_publica_arquivo() {
     assert_eq!(std::fs::read_dir(&pasta).unwrap().count(), 0);
     std::fs::remove_dir(&pasta).unwrap();
 }
+
+#[test]
+fn recibo_humano_distingue_escopo_solicitado_e_verificacao() {
+    use super::{Arquivo, Pedido, recibo_humano};
+    use crate::anexo_documento::LimiteDoAnexo;
+    use crate::processo::NumeroProcesso;
+    use std::path::Path;
+
+    let numero = NumeroProcesso::novo("00001.000001/2026-01").unwrap();
+    let arquivo = Arquivo {
+        tamanho_bytes: 42,
+        sha256: "a".repeat(64),
+    };
+    let documentos = ["0007".into(), "7".into()];
+    for (formato, rotulo) in [(Formato::Pdf, "PDF"), (Formato::Zip, "ZIP")] {
+        for selecao in [documentos.as_slice(), &[]] {
+            let pedido = Pedido {
+                numero: &numero,
+                unidade: None,
+                formato,
+                saida: Path::new("resultado com espaço"),
+                limite: LimiteDoAnexo::novo(100).unwrap(),
+                documentos: selecao,
+            };
+            let texto = recibo_humano(&pedido, &arquivo);
+            assert!(texto.contains("42 bytes"));
+            assert!(texto.contains("resultado com espaço"));
+            assert!(texto.contains(&arquivo.sha256));
+            assert!(texto.contains(&format!("Formato: {rotulo};")));
+            if selecao.is_empty() {
+                assert!(texto.contains("integral solicitado"));
+                assert!(!texto.contains("seletivo solicitado"));
+            } else {
+                assert!(texto.contains("seletivo solicitado: 0007, 7"));
+            }
+            if matches!(formato, Formato::Zip) && !selecao.is_empty() {
+                assert!(texto.contains("Membros nominais do ZIP seletivo conferidos"));
+                assert!(texto.contains("não autenticado"));
+            } else {
+                assert!(texto.contains("Completude e conteúdo documental não verificados"));
+            }
+        }
+    }
+}
