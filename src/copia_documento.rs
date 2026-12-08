@@ -145,8 +145,8 @@ pub struct PreviaCopia {
     pub bytes_base: usize,
     pub bytes_editada: usize,
     pub escrita_remota: bool,
-    /// Sempre `false`: a prévia é offline e não confere a base com o SEI;
-    /// só a releitura (`foto_local_divergente`) ou o salvar remoto (#89).
+    /// A prévia local começa com `false`. O salvamento pode confirmar a
+    /// versão e comparar a base com o HTML servido antes do POST.
     pub base_verificada: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trecho_divergente: Option<TrechoDivergente>,

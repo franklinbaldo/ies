@@ -63,6 +63,8 @@ pub(super) fn mostrar_previa(
         }
     }
     if json_mode {
+        let mut previa = previa.clone();
+        previa.base_verificada = true;
         let mut valor = json!({
             "previa": previa,
             "confirmado": false,

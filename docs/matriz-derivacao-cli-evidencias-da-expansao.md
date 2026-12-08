@@ -33,6 +33,12 @@ Parte da [matriz de capacidades](matriz-derivacao-cli.md).
   Os testes cobriram as duas formas de entrada, a origem e a releitura
   dos ids do detalhe do bloco. [IES #1236](https://github.com/franklinbaldo/ies/pull/1236) ·
   [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47990545701)
+- `documento salvar --vincular-referencias` consulta números SEI e NUP na
+  prévia e, com `--confirmar`, grava as âncoras e as confere na releitura.
+  A CLI e o anti-IES cobriram um documento, um processo e uma referência
+  sem alvo confirmado, que permaneceu como texto. Novo ensaio em
+  treinamento: `NOT_RUN`. [IES #1237](https://github.com/franklinbaldo/ies/pull/1237) ·
+  [CI Rust](https://github.com/franklinbaldo/ies/actions/runs/47991348698)
 - Na leitura histórica, o IES já combina `--versao N` e `--saida` e aceita
   `id_documento` duplicado com valores idênticos. A inspeção das listas
   de versões gravadas nas sete instalações encontrou 14 links históricos,

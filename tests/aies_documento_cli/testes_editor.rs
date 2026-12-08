@@ -83,6 +83,7 @@ fn cli_vincula_documento_e_processo_e_preserva_referencia_sem_alvo() {
     assert!(!pedidos.iter().any(|p| p == "POST editor_salvar"));
     let previa = json(&previa);
     assert_eq!(previa["confirmado"], false);
+    assert_eq!(previa["previa"]["base_verificada"], true);
     assert_eq!(previa["referencias"][0]["estado"], "pronta_para_vincular");
     assert_eq!(previa["referencias"][0]["id"], "52");
     assert_eq!(previa["referencias"][1]["id"], "8");
