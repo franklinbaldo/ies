@@ -21,7 +21,7 @@ fn fotografia(
     let (nos, _) = crate::processo_envio::nos_e_proximo_indice(banco, origem, cenario, id)?;
     let ids = iesei::documento_versoes::ids_do_processo(banco, origem, cenario, id)
         .map_err(|_| Estado::DadosInsuficientes)?;
-    let mut foto = String::from("pdf-integral-v2:");
+    let mut foto = String::from("pdf-integral-v3:");
     campo(&mut foto, &nos);
     campo(&mut foto, &ids.len().to_string());
     for id_documento in ids {
@@ -39,6 +39,15 @@ fn fotografia(
         campo(&mut foto, &atual.unidade);
         campo(&mut foto, &atual.modificacao);
         campo(&mut foto, &atual.html_corpo);
+        // A barra distingue S/N, não a quantidade exata. Ausência de
+        // observação também não equivale a zero assinaturas.
+        let oferta = iesei::editor_documento::consultar_oferta(banco, origem, cenario, &id_documento)
+            .map_err(|_| Estado::DadosInsuficientes)?;
+        let assinaturas = oferta.map_or_else(
+            || "assinaturas:desconhecidas".to_string(),
+            |o| format!("assinaturas:{}", o.assinaturas),
+        );
+        campo(&mut foto, &assinaturas);
         let secoes = iesei::editor_documento::ler_secoes(
             banco,
             origem,
