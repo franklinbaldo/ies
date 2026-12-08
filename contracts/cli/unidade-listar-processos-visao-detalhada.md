@@ -1,7 +1,7 @@
 ---
 type: Contract
 title: Listar processos na visão detalhada
-description: ies unidade listar-processos [--pagina N] lê a visão D, publica colunas e categoria observada e deixa a sessão na D, sem restaurar
+description: ies unidade listar-processos lê uma página ou toda a caixa e termina na visão detalhada
 ---
 
 # `ies unidade listar-processos` na visão detalhada (Refs #57)
@@ -38,6 +38,9 @@ mais `colunas_ausentes`:
 ```
 
 - A **lista** não tem campo `categoria`: D é modo de exibição, não categoria.
+- O `id` identifica o processo. O campo `url` aparece quando o índice
+  local registra que a instalação aceita abrir processos por id sem
+  assinatura. Use a URL em um navegador com sessão na instalação.
 - `categoria` do **processo** é `"recebidos"` ou `"gerados"` quando o `id`
   apareceu nas tabelas `tblProcessosRecebidos`/`tblProcessosGerados` da
   **mesma** tela R obtida pelo GET deste comando; senão a chave é
@@ -137,12 +140,8 @@ recusa.
 
 ## Sequência e orçamento: a tela fica onde o comando a deixou
 
-O comando **não restaura** a visão nem a página que moveu (decisão do
-proprietário, 02/11/2026, na
-[decisão da operação](../../docs/decisoes/unidade-listar-processos.md)):
-vindo da R, a sessão fica na D; com `--pagina N`, a D fica lembrando a
-página N. Toda saída publica `faixa_observada`, então a página lembrada é
-visível na próxima leitura. Requisições, sem retry:
+O comando termina na D e deixa selecionada a última página que leu. A
+saída publica `faixa_observada` quando há processos.
 
 | Tela no GET | `--pagina` | Requisições |
 | --- | --- | --- |
@@ -150,6 +149,13 @@ visível na próxima leitura. Requisições, sem retry:
 | D | N diferente da página exibida | 1 GET + 1 POST (página N) |
 | R | ausente ou igual à página lembrada da D | 1 GET + 1 POST (D) |
 | R | N diferente da página lembrada da D | 1 GET + 2 POST (D, página N) |
+
+`--todas` começa na primeira página e percorre a lista em ordem, com um
+POST a cada mudança de página. O IES confere unidade, critérios, total,
+colunas e continuidade das faixas. Se um id ou NUP aparecer mais de uma
+vez, a consulta falha. A saída inclui uma faixa de 1 até o total e
+omite a faixa se a caixa estiver vazia. A leitura usa as páginas observadas
+ao longo da consulta. `--todas` e `--pagina` são opções incompatíveis.
 
 Regime estável: depois da primeira troca a sessão está na D (PEN1, PEN3,
 PEN4 e GO lembram a D; a UnB 4.0.9 volta à R no GET seguinte), e
@@ -231,8 +237,6 @@ paginador e legenda sem intervalo; recusada na rodada e **PASS** depois
 da correção (o índice `0` sozinho não é paginação). GO 5.0.3 **PASS** na
 terceira tentativa (R→D e D lembrada); PEN2 **NOT_RUN** ([GO e PEN2](../../docs/validacao-live/2026-11-04-unidade-paginacao-go-pen2.md)).
 
-## Histórico de restauração
-
-As recusas de restauração citadas neste contrato são históricas: foram
-aposentadas pela decisão de #57 de deixar a sessão na visão/página
-utilizada, sem requisições para restaurar a tela. Não são emissões ativas.
+Os testes sintéticos de `--todas` cobrem uma caixa que abre na segunda
+página, o término na visão detalhada e a recusa de um processo
+repetido entre páginas.

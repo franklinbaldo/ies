@@ -338,6 +338,30 @@ fn exportar<V: EnvioDoProcesso>(
     Ok((arquivo, rede.feitas()))
 }
 
+fn recibo_humano(pedido: &Pedido<'_>, arquivo: &Arquivo) -> String {
+    let formato = match pedido.formato {
+        Formato::Pdf => "PDF",
+        Formato::Zip => "ZIP",
+    };
+    let escopo = if pedido.documentos.is_empty() {
+        "integral solicitado".to_string()
+    } else {
+        format!("seletivo solicitado: {}", pedido.documentos.join(", "))
+    };
+    let verificacao = if matches!(pedido.formato, Formato::Zip) && !pedido.documentos.is_empty() {
+        "Membros nominais do ZIP seletivo conferidos; conteúdo documental não autenticado."
+    } else {
+        "Completude e conteúdo documental não verificados."
+    };
+    format!(
+        "Exportado {}: {} bytes.\nFormato: {formato}; escopo: {escopo}.\nArquivo: {:?}\nSHA-256: {}\n{verificacao}",
+        pedido.numero.as_str(),
+        arquivo.tamanho_bytes,
+        pedido.saida,
+        arquivo.sha256
+    )
+}
+
 pub(crate) fn tentar_exportar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Processo(Processo {
         acao:
@@ -378,11 +402,7 @@ pub(crate) fn tentar_exportar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
             } else {
-                println!(
-                    "Exportado {}: {} bytes.",
-                    numero.as_str(),
-                    arquivo.tamanho_bytes
-                );
+                println!("{}", recibo_humano(&pedido, &arquivo));
             }
             Ok(())
         },

@@ -13,15 +13,21 @@ use std::collections::HashSet;
 
 /// Um anexado lido, com o pai (a2) ainda não conferido.
 pub(super) struct AnexadoLido {
-    pai: String,
-    anexado: ProcessoNaArvore,
+    pub(super) indice: usize,
+    pub(super) pai: Pai,
+    pub(super) anexado: ProcessoNaArvore,
+    id_procedimento: String,
 }
 
-pub(super) fn ler_anexado(a: &[Literal; ARGUMENTOS]) -> Result<AnexadoLido, ErroArvore> {
+pub(super) fn ler_anexado(
+    indice: usize,
+    a: &[Literal; ARGUMENTOS],
+) -> Result<AnexadoLido, ErroArvore> {
     let fora = || ErroArvore::ProcessoAnexadoForaDaFormaObservada;
     let id = super::id(&a[1])?;
-    let pai = super::id(&a[2])?;
-    if !endereco_observado(super::texto(&a[3])?, &pai, &id) {
+    let pai = super::pastas::pai_do_documento(super::texto(&a[2])?)?;
+    let id_procedimento = processo_do_endereco(super::texto(&a[3])?, &id).ok_or_else(fora)?;
+    if matches!(&pai, Pai::Processo(pai) if pai != id_procedimento) {
         return Err(fora());
     }
     // a12 é estado visual: `"noVisitado"` quando a árvore foi aberta a
@@ -35,7 +41,9 @@ pub(super) fn ler_anexado(a: &[Literal; ARGUMENTOS]) -> Result<AnexadoLido, Erro
         return Err(ErroArvore::NupDoNoDoProcessoAnexadoInconsistente);
     }
     Ok(AnexadoLido {
+        indice,
         pai,
+        id_procedimento: id_procedimento.to_owned(),
         anexado: ProcessoNaArvore {
             id,
             nup: nup.to_owned(),
@@ -44,30 +52,26 @@ pub(super) fn ler_anexado(a: &[Literal; ARGUMENTOS]) -> Result<AnexadoLido, Erro
     })
 }
 
-/// `controlador.php?…` relativo com uma `acao=arvore_visualizar`, um
-/// `id_procedimento` igual ao pai e um `id_procedimento_anexado` igual ao id.
-fn endereco_observado(url: &str, pai: &str, id: &str) -> bool {
-    let Some(consulta) = url.strip_prefix("controlador.php?") else {
-        return false;
-    };
-    ConsultaDoControlador::ler(consulta).is_ok_and(|consulta| {
-        consulta.acao() == Ok(AcaoDoSei::ArvoreVisualizar.como_na_url())
-            && consulta.unico("id_procedimento") == Ok(pai)
-            && consulta.unico("id_procedimento_anexado") == Ok(id)
-    })
+/// Lê o processo a partir do endereço relativo da árvore do anexado.
+fn processo_do_endereco<'a>(url: &'a str, id: &str) -> Option<&'a str> {
+    let consulta = ConsultaDoControlador::ler(url.strip_prefix("controlador.php?")?).ok()?;
+    let processo = consulta.unico("id_procedimento").ok()?;
+    (consulta.acao() == Ok(AcaoDoSei::ArvoreVisualizar.como_na_url())
+        && consulta.unico("id_procedimento_anexado") == Ok(id)
+        && super::decimal(processo))
+    .then_some(processo)
 }
 
-/// Confere os anexados contra o processo e os outros nós; devolve-os na
-/// ordem da árvore.
+/// Confere os anexados contra o processo e os outros nós.
 pub(super) fn conferir_anexados(
     processo: &ProcessoNaArvore,
-    lidos: Vec<AnexadoLido>,
+    lidos: &[AnexadoLido],
     documentos: &[DocumentoLido],
     nos_de_pasta: &[NoDePasta],
-) -> Result<Vec<ProcessoNaArvore>, ErroArvore> {
+) -> Result<(), ErroArvore> {
     let mut ids: HashSet<&str> = HashSet::new();
     let mut nups: HashSet<&str> = HashSet::new();
-    for lido in &lidos {
+    for lido in lidos {
         let a = &lido.anexado;
         if a.id == processo.id || a.nup == processo.nup {
             return Err(ErroArvore::ProcessoAnexadoIgualAoProcesso);
@@ -76,7 +80,9 @@ pub(super) fn conferir_anexados(
             return Err(ErroArvore::ProcessoAnexadoRepetidoNaArvore);
         }
     }
-    let filho_de_anexado = lidos.iter().any(|l| ids.contains(l.pai.as_str()))
+    let filho_de_anexado = lidos
+        .iter()
+        .any(|l| matches!(&l.pai, Pai::Processo(pai) if ids.contains(pai.as_str())))
         || documentos
             .iter()
             .any(|d| matches!(&d.pai, Pai::Processo(pai) if ids.contains(pai.as_str())))
@@ -86,8 +92,17 @@ pub(super) fn conferir_anexados(
     if filho_de_anexado {
         return Err(ErroArvore::NoComPaiNoProcessoAnexado);
     }
-    if lidos.iter().any(|l| l.pai != processo.id) {
+    if lidos.iter().any(|l| {
+        let pai_no_processo = match &l.pai {
+            Pai::Processo(pai) => pai == &processo.id,
+            Pai::Pasta(k) => nos_de_pasta.iter().any(|no| {
+                matches!(no, NoDePasta::Pasta { k: numero, pai, .. }
+                    if numero == k && pai == &processo.id)
+            }),
+        };
+        !pai_no_processo || l.id_procedimento != processo.id
+    }) {
         return Err(ErroArvore::ProcessoAnexadoComPaiDiferenteDoProcesso);
     }
-    Ok(lidos.into_iter().map(|l| l.anexado).collect())
+    Ok(())
 }

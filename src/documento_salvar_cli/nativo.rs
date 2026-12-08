@@ -1,5 +1,7 @@
 //! Salvamento no editor publicado para uma minuta sem assinatura.
-use super::{ErroSalvarNoSei, Resultado, carregar_par, html_para_envio};
+use super::{
+    Destino, ErroSalvarNoSei, Opcoes, Resultado, carregar_par, html_para_envio, referencias,
+};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{
     EdicaoNaBarra, ErroBarraDoDocumento, endereco::conferir_endereco_relativo_por,
@@ -378,6 +380,7 @@ pub(super) fn executar(
     numero: &NumeroDocumento,
     previa: &PreviaCopia,
     instalacao: &Instalacao,
+    opcoes: Opcoes,
 ) -> Result<Resultado, ErroSalvarNoSei> {
     let (versao, base, edicao) = carregar_par(numero, previa)?;
 
@@ -406,12 +409,27 @@ pub(super) fn executar(
     let principal = protocolo
         .principal()
         .ok_or(ErroEditorNativo::EditorForaDaForma)?;
-    let editado = html_para_envio(copia_renderizada::corpo_editado(
-        &base,
-        &edicao,
-        protocolo.secoes(),
-        principal,
-    )?);
+    let plano = referencias::preparar(
+        html_para_envio(copia_renderizada::corpo_editado(
+            &base,
+            &edicao,
+            protocolo.secoes(),
+            principal,
+        )?),
+        &Destino {
+            numero: numero.as_str(),
+            nup: &alvo.processo.nup,
+            id_documento: &alvo.id_documento,
+        },
+        (sessao, instalacao, cli.unidade.as_deref(), indice),
+        &mut envio,
+        opcoes.vincular,
+    )
+    .map_err(ErroSalvarNoSei::Referencias)?;
+    if !opcoes.confirmar {
+        return Ok(Resultado::Previa(plano.referencias));
+    }
+    let editado = plano.html;
     let alvo_edicao = AlvoDaEdicao {
         instalacao,
         sessao,
@@ -442,6 +460,7 @@ pub(super) fn executar(
     comprovar(&protocolo, aceite, nova, &editado, || {
         abrir_editor(&mut envio, instalacao, &alvo)
     })
+    .map(|resultado| resultado.com_referencias(plano.referencias))
 }
 
 /// Depois do aceite da versão esperada, a releitura do editor decide.
@@ -465,6 +484,6 @@ fn comprovar(
                 versao_principal: nova,
             })
         }
-        releitura::Conferencia::Integral => Ok(Resultado::Confirmado(nova)),
+        releitura::Conferencia::Integral => Ok(Resultado::Confirmado(nova, None)),
     }
 }

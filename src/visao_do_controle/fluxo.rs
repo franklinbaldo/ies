@@ -1,23 +1,27 @@
-//! `ies unidade listar-processos [--pagina N]` na visão D; vinda da R, a
-//! sessão fica na D, e a página N fica lembrada (sem restaurar). Orçamentos
-//! no contrato da visão detalhada.
+//! Leitura de uma página ou de toda a caixa na visão detalhada.
 use super::envio::{EnvioDoControle, Sessao, TelaAtual};
 use super::passos::{contexto, ler_detalhada, paginar_detalhada, trocar, unidade_da_tela};
 use super::plano::{planejar, posicao};
 use super::{ErroVisaoDoControle, Visao};
-use crate::caixa_detalhada::LeituraDetalhada;
+use crate::caixa_detalhada::{self, LeituraDetalhada};
 use crate::dominio::Categoria;
 use crate::instalacao::Instalacao;
 use crate::transporte::sessao::CookieDaSessao;
 use std::collections::HashMap;
 
-/// A lista D (página observada ou a página N), com a categoria das linhas
-/// que as tabelas R do mesmo GET mostraram.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum AlcanceDaDetalhada {
+    Lembrada,
+    Pagina(usize),
+    Todas,
+}
+
+/// Lê a lista D e aproveita as categorias observadas no GET inicial da R.
 pub(crate) fn listar_na_visao_detalhada<V: EnvioDoControle>(
     instalacao: &Instalacao,
     tela: &TelaAtual,
     unidade_solicitada: Option<&str>,
-    pagina: Option<usize>,
+    alcance: AlcanceDaDetalhada,
     cookie: &CookieDaSessao,
     envio: &mut V,
 ) -> Result<LeituraDetalhada, super::ErroVisaoDoControle> {
@@ -30,23 +34,24 @@ pub(crate) fn listar_na_visao_detalhada<V: EnvioDoControle>(
         envio,
     };
     if encontrado.eh_detalhada() {
-        return na_detalhada(&mut sessao, tela, pagina);
+        return na_detalhada(&mut sessao, tela, alcance);
     }
     if !encontrado.eh_resumida() {
         return Err(ErroVisaoDoControle::VisaoDoControleNaoReconhecida);
     }
-    vindo_da_resumida(&mut sessao, tela, pagina)
+    vindo_da_resumida(&mut sessao, tela, alcance)
 }
 
-/// A partir de uma tela D: 0 POST, ou o POST da página N.
 fn na_detalhada<V: EnvioDoControle>(
     sessao: &mut Sessao<'_, V>,
     tela: &TelaAtual,
-    pagina: Option<usize>,
-) -> Result<LeituraDetalhada, super::ErroVisaoDoControle> {
+    alcance: AlcanceDaDetalhada,
+) -> Result<LeituraDetalhada, ErroVisaoDoControle> {
     let leitura = ler_detalhada(&tela.html, sessao.unidade)?;
-    let Some(numero) = pagina else {
-        return Ok(leitura);
+    let numero = match alcance {
+        AlcanceDaDetalhada::Lembrada => return Ok(leitura),
+        AlcanceDaDetalhada::Todas => return todas_as_paginas(sessao, tela, &leitura),
+        AlcanceDaDetalhada::Pagina(numero) => numero,
     };
     let encontrada = posicao(&tela.html, &leitura)?;
     let Some(pedido) = planejar(&encontrada, numero)? else {
@@ -56,11 +61,45 @@ fn na_detalhada<V: EnvioDoControle>(
     Ok(leitura_n)
 }
 
-/// Sessão na R: categorias das tabelas R, POST D e, se pedido, a página N.
+fn todas_as_paginas<V: EnvioDoControle>(
+    sessao: &mut Sessao<'_, V>,
+    tela: &TelaAtual,
+    leitura: &LeituraDetalhada,
+) -> Result<LeituraDetalhada, ErroVisaoDoControle> {
+    let mut encontrada = posicao(&tela.html, leitura)?;
+    let mut ultima: Option<TelaAtual> = None;
+    let mut paginas = Vec::new();
+    let mut bytes = 0;
+    for numero in 1..=encontrada.paginas {
+        if let Some(pedido) = planejar(&encontrada, numero)? {
+            let atual = ultima.as_ref().unwrap_or(tela);
+            let (nova, lida) =
+                paginar_detalhada(sessao, atual, pedido, encontrada.criterio.as_deref())?;
+            let observada = posicao(&nova.html, &lida)?;
+            if observada.indice != pedido.indice {
+                return Err(ErroVisaoDoControle::PaginaAtualDaVisaoDetalhadaIncompativelComAFaixa);
+            }
+            encontrada.indice = observada.indice;
+            ultima = Some(nova);
+        }
+        let html = &ultima.as_ref().unwrap_or(tela).html;
+        bytes += html.len();
+        if bytes > caixa_detalhada::LIMITE_BYTES_PAGINAS {
+            return Err(caixa_detalhada::ErroDetalhada::LimitePaginas.into());
+        }
+        paginas.push(html.clone());
+    }
+    Ok(caixa_detalhada::ler_paginas(
+        &paginas,
+        Some(sessao.unidade),
+    )?)
+}
+
+/// Coleta categorias da R antes de mudar para a D.
 fn vindo_da_resumida<V: EnvioDoControle>(
     sessao: &mut Sessao<'_, V>,
     tela: &TelaAtual,
-    pagina: Option<usize>,
+    alcance: AlcanceDaDetalhada,
 ) -> Result<LeituraDetalhada, super::ErroVisaoDoControle> {
     let resumida = crate::paginas::juntar(std::slice::from_ref(&tela.html), Some(sessao.unidade))?;
     let mut categorias: HashMap<String, Categoria> = HashMap::new();
@@ -75,13 +114,13 @@ fn vindo_da_resumida<V: EnvioDoControle>(
         }
     }
     // Limite seguro antes de qualquer POST: ao menos um processo por página.
-    if let Some(numero) = pagina
+    if let AlcanceDaDetalhada::Pagina(numero) = alcance
         && (numero == 0 || numero > total.max(1))
     {
         return Err(super::ErroVisaoDoControle::PaginaForaDoIntervalo { solicitada: numero });
     }
     let detalhada = trocar(sessao, tela, Visao::Detalhada)?;
-    let mut leitura = na_detalhada(sessao, &detalhada, pagina)?;
+    let mut leitura = na_detalhada(sessao, &detalhada, alcance)?;
     for processo in &mut leitura.processos {
         processo.categoria = categorias.get(processo.id.as_str()).copied();
     }

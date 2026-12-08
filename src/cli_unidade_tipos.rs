@@ -42,7 +42,7 @@ pub(crate) enum UnidadeAcao {
     ListarGruposEmail,
     /// Lista os controles de prazo publicados para a unidade ativa
     ListarPrazos,
-    /// Lista os processos da unidade na visão detalhada, com colunas; a sessão fica na D
+    /// Lista os processos da unidade na visão detalhada, com colunas
     ListarProcessos {
         /// Exporta a lista verificada para novo arquivo privado
         #[arg(long)]
@@ -54,6 +54,9 @@ pub(crate) enum UnidadeAcao {
             value_parser = clap::value_parser!(u32).range(1..)
         )]
         pagina: Option<u32>,
+        /// Lê todas as páginas em ordem e confere a cobertura da lista
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
     },
     /// Lista os textos padrão publicados para a unidade ativa
     ListarTextosPadrao,
