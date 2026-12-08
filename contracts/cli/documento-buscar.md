@@ -40,6 +40,11 @@ configuração. Texto
 vazio ou com controles também é recusado na borda. JSON conserva `termo`
 (vazio se omitido) e acrescenta `texto` quando solicitado.
 
+Use `ies documento buscar --texto 'plano de trabalho' --frase-exata`
+para enviar o valor de `q` entre aspas duplas. A opção exige `--texto`
+e preserva aspas duplas já presentes nas duas extremidades. O campo
+`texto` do JSON mostra o valor enviado ao SEI.
+
 A derivação reutiliza o mesmo formulário e os filtros na paginação.
 O replay do formulário e da resposta original GO (dois resultados) passou
 na CI diagnóstica do SHA `42c84338`. O corpo original do POST não foi
