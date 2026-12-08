@@ -399,7 +399,6 @@ fn tipo_documental_distingue_caixas_e_confere_eco_na_pagina() {
     }
 }
 
-
 // Hipótese sintética: frase exata no modo P, sem inferir resultados do SEI.
 #[test]
 fn frase_exata_processual_preserva_q_e_caixa_nos_dois_posts() {
