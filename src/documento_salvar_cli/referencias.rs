@@ -272,11 +272,15 @@ fn ja_vinculadas(html: &str, referencias: &mut Vec<Referencia>) -> anyhow::Resul
         };
         let texto = ancora.texto();
         let texto = texto.trim();
-        let Some(tipo) = padroes
-            .encontrar(texto, "", "")
-            .into_iter()
-            .find_map(|(tipo, achado)| (achado.as_str() == texto).then_some(tipo))
-        else {
+        let tipo = if texto.len() == 7 && texto.bytes().all(|b| b.is_ascii_digit()) {
+            Some(Tipo::Documento)
+        } else {
+            padroes
+                .encontrar(texto, "", "")
+                .into_iter()
+                .find_map(|(tipo, achado)| (achado.as_str() == texto).then_some(tipo))
+        };
+        let Some(tipo) = tipo else {
             continue;
         };
         let chave = (texto.to_owned(), id.to_owned());

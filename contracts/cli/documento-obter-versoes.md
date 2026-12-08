@@ -117,8 +117,10 @@ carrega a identidade inteira e o arquivo é a foto fiel da versão.
   se comparam depois da leitura.
 - **Gravação.** Parcial `0600` criado novo em `DIR`, `fsync` e
   `hard_link` para o nome final (falha se o nome surgiu: nunca
-  sobrescreve), sem seguir link. HTML com `infra_hash` não vai a arquivo
-  (`ConteudoComLinkAssinado`).
+  sobrescreve), sem seguir link. Na forma observada em Goiás, a foto conserva
+  o ID e o texto de cada referência nativa e retira os atributos de
+  navegação assinada que a visualização acrescenta. Qualquer outra
+  ocorrência de `infra_hash` gera `ConteudoComLinkAssinado`.
 - **Sem registro.** Nada vai para o índice local: o arquivo é a única
   memória da foto. Quem confere que `DOC.vN.html` ainda é o que o SEI
   serve é a releitura (`ErroCopia::FotoDivergente`, acima) e, no futuro, o
@@ -141,7 +143,7 @@ carrega a identidade inteira e o arquivo é a foto fiel da versão.
 | `ErroDocumentoObter::TituloDeOutroDocumento` | a versão servida é de outro número SEI |
 | `ErroDocumentoObter::DocumentoCancelado`, `ConteudoNaoPublicadoNaArvore` | como na leitura Web, antes da lista |
 | `ListaDeVersoesNaoPublicadaNaArvore` | `--saida`, sem rodapé, e a barra não publica a lista |
-| `ConteudoComLinkAssinado` | `--saida` e o HTML servido traz `infra_hash` |
+| `ConteudoComLinkAssinado` | `--saida` e a cópia ainda contém uma assinatura de sessão |
 | `ErroCopia::FotoDivergente` | `DOC.vN.html` presente com outro conteúdo, ou (antes da rede, com `--versao N`) com título ou rodapé de outro documento ou versão |
 | `ErroArquivoTexto::DiretorioAusente`, `ErroCopia::DestinoInseguro` | `DIR` ausente ou não diretório (antes da rede) |
 | `ErroCopia::LinkSimbolico`, `ErroCopia::PermissoesInseguras`, `ErroCopia::LeituraFalhou`, `ErroCopia::ConsultaDaFotoFalhou(ErrorKind)`, `ErroCopia::GravacaoFalhou`, `ErroCopia::GravacaoDaFotoRecusada(FalhaDaGravacao::…)` | a foto presente não pôde ser lida com segurança, ou a gravação falhou (nada publicado) |

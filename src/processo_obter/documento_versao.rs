@@ -193,7 +193,7 @@ fn ler_atual<V: EnvioDoProcesso>(
     let (tipo, texto, html) = ler_pagina(rede, conteudo.as_str(), no.numero)?;
     let servida = versao_do_rodape(&html);
     // Um link assinado no corpo impede persistencia em cache, nao a
-    // leitura da versao. A foto explicita continua recusada em fotografar.
+    // leitura da versao. A foto explicita tem sua própria verificação.
     let cache_html = (cache && !html.contains("infra_hash")).then(|| html.clone());
     let crc_rodape = crate::rodape_do_documento::crc_do_rodape(&html);
     let mut versoes = VersoesDoDocumento {
@@ -236,7 +236,7 @@ fn fotografar_atual<V: EnvioDoProcesso>(
             .atual()
             .ok_or(ErroDocumentoObter::Versoes(ErroVersao::ListaIncompleta))?
     };
-    fotografar(versao, html)
+    fotografar(no, versao, html)
 }
 
 /// `--versao N`: a lista publicada na barra e o `documento_visualizar` da
@@ -265,14 +265,14 @@ fn ler_versao<V: EnvioDoProcesso>(
     .map_err(ErroDocumentoObter::LinkDaVersaoRecusado)?;
     let (tipo, texto, html) = ler_pagina(rede, &url, no.numero)?;
     // Um link assinado no corpo impede persistencia em cache, nao a
-    // leitura da versao. A foto explicita continua recusada em fotografar.
+    // leitura da versao. A foto explicita tem sua própria verificação.
     let cache_html = (cache && !html.contains("infra_hash")).then(|| html.clone());
     let crc_rodape = crate::rodape_do_documento::crc_do_rodape(&html);
     if versao_do_rodape(&html).is_some_and(|servida| servida != n) {
         return Err(ErroDocumentoObter::VersaoServidaDiferenteDaPedida);
     }
     let foto = if foto {
-        Some(fotografar(n, html)?)
+        Some(fotografar(no, n, html)?)
     } else {
         None
     };
@@ -286,15 +286,14 @@ fn ler_versao<V: EnvioDoProcesso>(
     Ok((tipo, texto, versoes))
 }
 
-/// A foto da versão N, se o HTML servido não traz `infra_hash`
-/// (credencial de sessão nunca vai a arquivo).
+/// A foto da versão N, com referências nativas na forma do editor.
 fn fotografar(
+    no: &NoConferido<'_>,
     versao: VersaoDocumento,
     html: crate::tela_html::HtmlServido,
 ) -> Result<FotoDaVersao, ErroDocumentoObter> {
-    if html.contains("infra_hash") {
-        return Err(ErroDocumentoObter::ConteudoComLinkAssinado);
-    }
+    let html = crate::foto_documento::preparar_html(html, no.instalacao, no.id_procedimento)
+        .ok_or(ErroDocumentoObter::ConteudoComLinkAssinado)?;
     Ok(FotoDaVersao { versao, html })
 }
 
