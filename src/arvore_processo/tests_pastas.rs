@@ -16,6 +16,7 @@ pub(crate) enum No {
     /// `k`, aberta (`a10`).
     Pasta(usize, bool),
     Aguarde(usize),
+    Anexado(&'static str, usize, &'static str),
     /// id do documento, pai, protocolo na barra (`None`: barra vazia).
     Documento(&'static str, String, Option<&'static str>),
 }
@@ -114,6 +115,14 @@ pub(crate) fn arvore_em_pastas(declaradas: &str, nos: &[No], acoes: &str) -> Str
             }
             No::Aguarde(k) => {
                 let _ = writeln!(html, "{}", no_aguarde(i, *k));
+            }
+            No::Anexado(id, pasta, nup) => {
+                let linha = super::tests_anexados::no_anexado(i, id, ID, nup).replacen(
+                    &format!("\"{id}\",\"{ID}\",\"controlador.php?"),
+                    &format!("\"{id}\",\"PASTA{pasta}\",\"controlador.php?"),
+                    1,
+                );
+                let _ = writeln!(html, "{linha}");
             }
             No::Documento(id, pai, protocolo) => {
                 let _ = write!(
