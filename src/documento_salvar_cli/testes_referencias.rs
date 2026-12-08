@@ -63,3 +63,22 @@ fn vincula_alvos_confirmados_e_conserva_os_demais_trechos() {
         ]
     );
 }
+
+#[test]
+fn vincula_documento_de_sete_digitos_com_rotulo_sei() {
+    let html = "<p>Referência 8447744. Despacho (SEI nº 8447744).</p>";
+    let destino = Destino {
+        numero: "8448780",
+        nup: "202611867000128",
+        id_documento: "51",
+    };
+    let plano = vincular_com(html, &destino, |tipo, numero| {
+        assert_eq!((tipo, numero), (Tipo::Documento, "8447744"));
+        Ok(Ok("42".to_owned()))
+    })
+    .unwrap();
+
+    assert!(plano.html.contains("Referência 8447744."));
+    assert!(plano.html.contains(r#"id="lnkSei42">8447744</a>"#));
+    assert_eq!(plano.referencias.unwrap()[0].vinculadas, 1);
+}
