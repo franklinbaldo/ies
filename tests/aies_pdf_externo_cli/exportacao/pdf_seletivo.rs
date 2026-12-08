@@ -79,6 +79,12 @@ fn pdf_seletivo_envia_modo_a_e_id_do_segundo_anexo() {
     }
     let resultado = json(&saidas[3]);
     assert_eq!(resultado["formato"], "pdf");
+    assert_eq!(resultado["escopo_solicitado"], "seletivo");
+    assert_eq!(
+        resultado["documentos_solicitados"],
+        serde_json::json!(["050000002"])
+    );
+    assert_eq!(resultado["verificacao"], "transporte");
     assert_eq!(resultado["tamanho_bytes"], pdf.len());
     assert_eq!(resultado["sha256"], hex::encode(sha2::Sha256::digest(&pdf)));
     assert_eq!(arquivos, vec![Some(pdf)]);
