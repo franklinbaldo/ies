@@ -1,6 +1,7 @@
 //! Replay de um PDF composto já obtido no SEI de treinamento.
 use super::{iframe, url};
 use crate::{Estado, Resposta, parametro_unico};
+use iesei::editor_documento;
 use iesei::instalacao::Instalacao;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::fmt::Write as _;
@@ -41,7 +42,7 @@ fn fotografia(
         campo(&mut foto, &atual.html_corpo);
         // A barra distingue S/N, não a quantidade exata. Ausência de
         // observação também não equivale a zero assinaturas.
-        let oferta = iesei::editor_documento::consultar_oferta(banco, origem, cenario, &id_documento)
+        let oferta = editor_documento::consultar_oferta(banco, origem, cenario, &id_documento)
             .map_err(|_| Estado::DadosInsuficientes)?;
         let assinaturas = oferta.map_or_else(
             || "assinaturas:desconhecidas".to_string(),
