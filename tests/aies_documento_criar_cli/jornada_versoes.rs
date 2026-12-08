@@ -21,6 +21,7 @@ fn exercitar_jornada(
     comando: &dyn Fn(&[&str]) -> Output,
     pasta: &Pasta,
     registro: &Mutex<Vec<String>>,
+    falha_edicao: FalhaEdicao,
 ) -> String {
     let criado = conferir(comando(&criar(true)));
     assert_eq!(criado["confirmado"], true);
@@ -92,7 +93,7 @@ fn exercitar_jornada(
     assert_eq!(previa["confirmado"], false);
     assert_eq!(registro.lock().unwrap().len(), n);
 
-    let salvo = conferir(comando(&[
+    let saida = comando(&[
         "--json",
         "documento",
         "salvar",
@@ -100,10 +101,22 @@ fn exercitar_jornada(
         "--versao",
         &v,
         "--confirmar",
-    ]));
-    assert_eq!(salvo["confirmado"], true);
-    assert_eq!(salvo["releitura_confirmada"], true);
-    assert_eq!(salvo["versao_criada"], proxima);
+    ]);
+    if falha_edicao == FalhaEdicao::Nenhuma {
+        let salvo = conferir(saida);
+        assert_eq!(salvo["confirmado"], true);
+        assert_eq!(salvo["releitura_confirmada"], true);
+        assert_eq!(salvo["versao_criada"], proxima);
+    } else {
+        falha_cli::falha(&saida, "EdicaoNaoComprovada");
+        let stderr = String::from_utf8_lossy(&saida.stderr);
+        assert!(stderr.contains("não repita --confirmar"));
+        assert!(stderr.contains("ies documento listar-versoes DOC"));
+        assert!(stderr.contains("ies documento DOC --sem-cache --saida DIR"));
+        assert!(stderr.contains("ies documento DOC --versao N --sem-cache --saida DIR"));
+        assert!(stderr.contains("N é a versão editada"));
+    }
+    // Consultar o estado persistido antes de decidir sobre nova escrita.
     let depois = conferir(comando(&["--json", "documento", "listar-versoes", doc]));
     assert_eq!(depois["numero"], doc);
     assert_eq!(depois["processo"], NUP);
@@ -162,6 +175,37 @@ fn exercitar_jornada(
     let (_, resto) = publicada.split_once("<main id='corpoEditavel'>").unwrap();
     assert_eq!(resto.split_once("</main>").unwrap().0, corpo_b);
     assert_eq!(fs::read_to_string(pasta.0.join(&base_nome)).unwrap(), base);
+    assert_eq!(fs::read_to_string(pasta.0.join(&editada_nome)).unwrap(), editada);
+    if falha_edicao == FalhaEdicao::Nenhuma {
+        // Após a releitura independente de B, simular um operador com uma
+        // edição diferente C ainda baseada na revisão antiga A (não um retry).
+        let corpo_c = "<p>Proposta C sobre base antiga</p>";
+        let obsoleta = format!("{inicio}<main id='corpoEditavel'>{corpo_c}</main>{fim}");
+        pasta.privado(&editada_nome, &obsoleta);
+        let inicio_recusa = registro.lock().unwrap().len();
+        let recusada = comando(&[
+            "--json",
+            "documento",
+            "salvar",
+            doc,
+            "--versao",
+            &v,
+            "--confirmar",
+        ]);
+        falha_cli::falha(&recusada, "VersaoAlterada");
+        {
+            let trilha = registro.lock().unwrap();
+            let janela = &trilha[inicio_recusa..];
+            assert!(janela.iter().any(|p| p.starts_with("GET ")));
+            assert!(!janela.iter().any(|p| p.starts_with("POST editor_salvar:")));
+            assert!(!janela.iter().any(|p| p.starts_with("GET editor_montar:")));
+        }
+        assert_eq!(fs::read_to_string(pasta.0.join(&base_nome)).unwrap(), base);
+        assert_eq!(
+            fs::read_to_string(pasta.0.join(&editada_nome)).unwrap(),
+            obsoleta
+        );
+    }
     let trilha = registro.lock().unwrap();
     for acao in ["POST documento_gerar:", "POST editor_salvar:"] {
         assert_eq!(trilha.iter().filter(|p| p.starts_with(acao)).count(), 1);
@@ -214,13 +258,28 @@ fn preparar_jornada(banco: &Connection, _: &Instalacao) {
 
 #[test]
 fn cli_cria_edita_lista_e_rele_versao_anterior_na_mesma_jornada() {
+    conferir_jornada(FalhaEdicao::Nenhuma);
+}
+
+#[test]
+fn cli_rele_edicao_apos_recibo_incerto_sem_repetir_post() {
+    conferir_jornada(FalhaEdicao::Recibo);
+}
+
+#[test]
+fn cli_nao_confirma_edicao_com_editor_atrasado_apos_post() {
+    conferir_jornada(FalhaEdicao::EditorAtrasado);
+}
+
+fn conferir_jornada(falha_edicao: FalhaEdicao) {
     let pasta = Pasta::nova();
     let (doc, trilha, estado) = executar_jornada(
         &pasta,
         false,
+        falha_edicao,
         false,
         preparar_jornada,
-        |comando, registro| exercitar_jornada(comando, &pasta, registro),
+        |comando, registro| exercitar_jornada(comando, &pasta, registro, falha_edicao),
     );
     let documentos = &estado.documentos;
     assert_eq!(documentos.len(), 2, "original e exatamente uma criação");
@@ -296,3 +355,6 @@ fn conferir_persistencia(estado: &EstadoJornada, doc: &str) {
         .unwrap();
     assert_eq!(oferta, (1, 0));
 }
+
+#[path = "jornada_falhas.rs"]
+mod jornada_falhas;

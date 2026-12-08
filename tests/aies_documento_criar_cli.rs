@@ -256,6 +256,7 @@ fn executar_com_preparo(
     let (resultados, trilha, estado) = executar_jornada(
         pasta,
         resposta_incerta,
+        FalhaEdicao::Nenhuma,
         duplicar_tipo,
         preparar,
         |comando, _| comandos.iter().map(|args| comando(args)).collect(),
@@ -269,9 +270,14 @@ struct EstadoJornada {
     instalacao: Instalacao,
 }
 
+#[path = "aies_documento_criar_cli/falha_edicao.rs"]
+mod falha_edicao;
+use falha_edicao::{FalhaEdicao, trocar_corpo};
+
 fn executar_jornada<T>(
     pasta: &Pasta,
     resposta_incerta: bool,
+    falha_edicao: FalhaEdicao,
     duplicar_tipo: bool,
     preparar: impl FnOnce(&Connection, &Instalacao) + Send + 'static,
     exercitar: impl FnOnce(&dyn Fn(&[&str]) -> Output, &Mutex<Vec<String>>) -> T
@@ -315,6 +321,8 @@ fn executar_jornada<T>(
     let registro = Arc::clone(&requisicoes);
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(identity).unwrap();
+        let mut houve_post_edicao = false;
+        let mut injetada = false;
         while let Some(mut tcp) = aceitar(&proxy, &parar_proxy) {
             assert!(cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
@@ -335,7 +343,8 @@ fn executar_jornada<T>(
                 .next()
                 .and_then(|linha| std::str::from_utf8(linha).ok())
                 .and_then(|linha| linha.split_whitespace().nth(1))
-                .unwrap_or("?");
+                .unwrap_or("?")
+                .to_owned();
             // Só nomes dos campos do POST criador, jamais valores.
             let nomes = nomes_dos_campos_do_post(metodo, acao, &bytes);
             registro
@@ -346,9 +355,44 @@ fn executar_jornada<T>(
             {
                 resposta = resposta_sem_prova_de_autoria(&resposta);
             }
+            if metodo == "POST" && acao == "editor_salvar" {
+                houve_post_edicao = true;
+                if falha_edicao == FalhaEdicao::Recibo && !injetada {
+                    assert_eq!(status, "200");
+                    trocar_corpo(&mut resposta, b"OK 3", b"XK 3");
+                    injetada = true;
+                }
+            } else if falha_edicao == FalhaEdicao::DestinoTrocado
+                && !injetada
+                && metodo == "GET"
+                && acao == "editor_montar"
+            {
+                assert_eq!(status, "200");
+                // IDs 1 e 2 da fixture, conferidos ao final da jornada.
+                trocar_corpo(
+                    &mut resposta,
+                    b"&amp;id_documento=2&amp;infra_hash=",
+                    b"&amp;id_documento=1&amp;infra_hash=",
+                );
+                injetada = true;
+            } else if falha_edicao == FalhaEdicao::EditorAtrasado
+                && houve_post_edicao
+                && !injetada
+                && metodo == "GET"
+                && acao == "editor_montar"
+            {
+                assert_eq!(status, "200");
+                trocar_corpo(
+                    &mut resposta,
+                    b"name='hdnVersao' value='3'",
+                    b"name='hdnVersao' value='2'",
+                );
+                injetada = true;
+            }
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
         }
+        assert_eq!(injetada, falha_edicao != FalhaEdicao::Nenhuma);
     });
 
     let comando = |args: &[&str]| {

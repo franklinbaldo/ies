@@ -26,6 +26,10 @@ use std::path::Path;
 
 #[path = "nativo.rs"]
 mod nativo;
+#[path = "orientacao.rs"]
+mod orientacao;
+#[path = "sintetico_releitura.rs"]
+mod sintetico_releitura;
 
 /// Fluxo SEI 4 observado no catálogo (UnB/PEN1/UFRJ), ainda sem replay
 /// dos corpos originais de POST. Só usado na instalação sintética sei.test.
@@ -179,7 +183,9 @@ fn verificar_publicacao(envio: &mut EnvioHttps, dados: &ConferenciaPublicacao<'_
         .get(url_editor, cookie)
         .and_then(decodificar_resposta)
         .ok()
-        .and_then(|pagina| assinaturas_no_editor(&pagina))
+        .and_then(|pagina| {
+            sintetico_releitura::assinaturas_da_versao(&pagina, id_documento, versao_nova)
+        })
         == Some(0);
     let versao_igual = crate::rodape_do_documento::versao_do_rodape(&html)
         .is_some_and(|v| v.numero() == versao_nova);
@@ -334,6 +340,11 @@ fn executar_sintetico(
         Ok(envio_unico) => envio_unico,
         Err(erro) => return Resultado::Recusado(ErroSalvarNoSei::Formulario(erro)),
     };
+    if !sintetico_releitura::destino_do_documento(envio_unico.url(), &lido.id_documento)
+        || !sintetico_releitura::base_do_post(envio_unico.corpo(), n.numero())
+    {
+        return Resultado::Recusado(ErroSalvarNoSei::EditorForaDaForma);
+    }
     // Daqui em diante até uma falha de conexão pode ter produzido efeito.
     let post = enviar_submissao_via(envio_unico, sessao.cookie, |s, c| envio.post(s, c));
     let respondeu = matches!(
@@ -383,8 +394,8 @@ pub(super) fn confirmar(
                 }
                 Ok(())
             }
-            Resultado::Recusado(falha) => Err(falha.into()),
-            Resultado::Incerto => Err(ErroSalvarNoSei::EdicaoNaoComprovada.into()),
+            Resultado::Recusado(falha) => Err(orientacao::erro(falha)),
+            Resultado::Incerto => Err(orientacao::erro(ErroSalvarNoSei::EdicaoNaoComprovada)),
         }
     })
 }
