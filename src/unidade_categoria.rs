@@ -4,10 +4,12 @@
 mod pagina_web;
 
 use crate::indice_local::{self, IndiceLocal};
+use crate::instalacao::Instalacao;
 use crate::paginas::Leitura;
 use crate::relogin_cli::{self, NotaDoRelogin};
-use crate::{arquivo_caixa, configuracao, paginas};
-use serde_json::{Value, json};
+use crate::{arquivo_caixa, configuracao, paginas, saida};
+use anyhow::Context as _;
+use serde_json::json;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,11 +40,11 @@ pub(crate) enum FalhaCategoria {
 }
 
 /// A lista da categoria na forma única, com a página observada.
-pub(crate) fn selecionar(
-    leitura: &Leitura,
+fn selecionar_lista<'a>(
+    leitura: &'a Leitura,
     categoria: CategoriaLista,
-    origem: &str,
-) -> Result<Value, FalhaCategoria> {
+    origem: &'a str,
+) -> Result<saida::ListaObservada<'a, crate::dominio::Processo>, FalhaCategoria> {
     if leitura.unidade.is_none() {
         return Err(FalhaCategoria::IdentificacaoDaUnidadeAusenteNoControle);
     }
@@ -51,21 +53,28 @@ pub(crate) fn selecionar(
         CategoriaLista::Gerados => &leitura.gerados,
     };
     paginas::conferir_faixa_publicavel(categoria.categoria(), cobertura)?;
-    Ok(crate::saida::lista_da_categoria(
+    Ok(saida::observada_da_categoria(
         leitura,
         categoria.categoria(),
         origem,
     )?)
 }
 
+#[cfg(test)]
+pub(crate) fn selecionar(
+    leitura: &Leitura,
+    categoria: CategoriaLista,
+    origem: &str,
+) -> Result<serde_json::Value, FalhaCategoria> {
+    let lista = selecionar_lista(leitura, categoria, origem)?;
+    Ok(saida::categoria_json(&lista, categoria.categoria()))
+}
+
 /// Publica ou exporta a lista da categoria a partir do HTML obtido,
 /// com a conferência de `--unidade` da leitura da caixa.
-#[expect(
-    clippy::indexing_slicing,
-    reason = "serde_json::Value: leitura ausente dá Null e a escrita é em objeto json! local; projeção de saída a substituir em #733"
-)]
-pub(crate) fn publicar_lista(
+fn publicar_lista(
     html: &crate::tela_html::HtmlServido,
+    instalacao: &Instalacao,
     unidade: Option<&str>,
     categoria: CategoriaLista,
     json_mode: bool,
@@ -73,8 +82,9 @@ pub(crate) fn publicar_lista(
     (nota, indice): (Option<&NotaDoRelogin>, &IndiceLocal),
 ) -> anyhow::Result<()> {
     let leitura = paginas::juntar(std::slice::from_ref(html), unidade)?;
-    let mut modelo = selecionar(&leitura, categoria, "web")?;
+    let lista = selecionar_lista(&leitura, categoria, "web")?;
     if let Some(caminho) = destino {
+        let modelo = saida::categoria_json(&lista, categoria.categoria());
         let bytes = arquivo_caixa::gravar(caminho, &modelo)?;
         if json_mode {
             // O arquivo guarda só a lista; `relogin` vai em stdout.
@@ -95,21 +105,16 @@ pub(crate) fn publicar_lista(
         return Ok(());
     }
     if json_mode {
+        let mut modelo = saida::categoria_json(&lista, categoria.categoria());
         relogin_cli::anotar_com_total(&mut modelo, nota);
         indice_local::anexar_avisos(&mut modelo, indice);
         println!("{}", serde_json::to_string_pretty(&modelo)?);
     } else {
         relogin_cli::avisar(json_mode, nota);
         indice_local::avisar_no_texto(indice);
-        let quantidade = modelo["processos"].as_array().map_or(0, Vec::len);
         println!(
-            "IES: {}: {quantidade} processo(s) observado(s); total declarado: {}; faixa observada: {}.",
-            categoria.rotulo(),
-            modelo["total_declarado"],
-            match modelo.get("faixa_observada") {
-                None => "nenhuma".to_owned(),
-                Some(faixa) => format!("{} a {}", faixa["inicio"], faixa["fim"]),
-            }
+            "{}",
+            saida::painel_unidade::caixa(instalacao, categoria.categoria(), &lista)
         );
     }
     Ok(())
@@ -124,10 +129,30 @@ pub(crate) fn listar_categoria(
     categoria: CategoriaLista,
     pagina: Option<usize>,
 ) -> anyhow::Result<()> {
+    let resultado = consultar_categoria(unidade, json_mode, destino, categoria, pagina);
+    if json_mode {
+        resultado
+    } else {
+        resultado.with_context(|| {
+            format!(
+                "Caixa de {} indisponível para esta consulta",
+                categoria.rotulo()
+            )
+        })
+    }
+}
+
+fn consultar_categoria(
+    unidade: Option<&str>,
+    json_mode: bool,
+    destino: Option<&Path>,
+    categoria: CategoriaLista,
+    pagina: Option<usize>,
+) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     // Cada tentativa relê a sessão e colhe na geração gravada agora.
-    let (html, nota) = relogin_cli::ler(
+    let ((html, instalacao), nota) = relogin_cli::ler(
         &arquivos,
         &indice,
         unidade,
@@ -136,13 +161,22 @@ pub(crate) fn listar_categoria(
     )
     .map_err(relogin_cli::subir)?;
     let rodape = (nota.as_ref(), &indice);
-    publicar_lista(&html, unidade, categoria, json_mode, destino, rodape)
+    publicar_lista(
+        &html,
+        &instalacao,
+        unidade,
+        categoria,
+        json_mode,
+        destino,
+        rodape,
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::paginas;
+    use serde_json::Value;
 
     fn leitura(recebidos_total: usize) -> Leitura {
         let html = crate::tela_html::HtmlServido::de_teste(&format!(
@@ -214,6 +248,36 @@ mod tests {
         assert_eq!(modelo["faixa_observada"], json!({"inicio": 1, "fim": 1}));
         assert_eq!(modelo["processos"][0]["numero"], "R-0001");
         assert!(modelo.get("completa").is_none());
+    }
+
+    #[test]
+    fn painel_da_caixa_oferece_nup_e_distingue_pagina_parcial_de_caixa_vazia() {
+        let instalacao = Instalacao::interpretar("https://sei.example/sei").unwrap();
+        let categoria = CategoriaLista::Recebidos;
+        let parcial = leitura(200);
+        let lista = selecionar_lista(&parcial, categoria, "web").unwrap();
+        let texto = saida::painel_unidade::caixa(&instalacao, categoria.categoria(), &lista);
+        for trecho in [
+            "Processos recebidos na unidade PPI",
+            "Instalação: https://sei.example/sei",
+            "Faixa lida: 1–1 de 200",
+            "! Leitura parcial",
+            "ies unidade recebidos --pagina N",
+            "ies processo R-0001",
+        ] {
+            assert!(texto.contains(trecho), "{texto}");
+        }
+
+        let html = crate::tela_html::HtmlServido::de_teste(
+            "<a id='lnkInfraUnidade'>PPI</a>\
+             <table id='tblProcessosRecebidos'><caption>0 registros:</caption></table>\
+             <table id='tblProcessosGerados'><caption>0 registros:</caption></table>",
+        );
+        let vazia = paginas::juntar(&[html], None).unwrap();
+        let lista = selecionar_lista(&vazia, categoria, "web").unwrap();
+        let texto = saida::painel_unidade::caixa(&instalacao, categoria.categoria(), &lista);
+        assert!(texto.contains("Caixa vazia"), "{texto}");
+        assert!(!texto.contains("Leitura parcial"), "{texto}");
     }
 
     #[test]
@@ -290,7 +354,16 @@ mod tests {
         ));
         let indice = IndiceLocal::desligado();
         let rodape = (None, &indice);
-        let codigo = publicar_lista(&html, unidade, categoria, true, Some(&caminho), rodape);
+        let instalacao = Instalacao::interpretar("https://sei.example").unwrap();
+        let codigo = publicar_lista(
+            &html,
+            &instalacao,
+            unidade,
+            categoria,
+            true,
+            Some(&caminho),
+            rodape,
+        );
         let valor = std::fs::read(&caminho)
             .ok()
             .map(|bytes| serde_json::from_slice(&bytes).unwrap());

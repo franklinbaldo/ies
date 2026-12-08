@@ -189,7 +189,7 @@ fn link(instalacao: &Instalacao, controle: &str, html: &HtmlServido) -> anyhow::
 }
 
 pub(crate) fn executar(cli: &Cli) -> anyhow::Result<()> {
-    com_sessao(cli, |sessao, indice| {
+    let resultado = com_sessao(cli, |sessao, indice| {
         let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
         let cookie = sessao.cookie.lido()?;
         let mut envio = EnvioHttps;
@@ -211,20 +211,18 @@ pub(crate) fn executar(cli: &Cli) -> anyhow::Result<()> {
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{valor}");
         } else {
-            for quadro in quadros {
-                println!("{}", quadro.titulo);
-                println!("{} | {}", quadro.rotulo, quadro.colunas.join(" | "));
-                for linha in quadro.linhas {
-                    if linha.valores.is_empty() {
-                        println!("{}", linha.rotulo);
-                    } else {
-                        println!("{} | {}", linha.rotulo, linha.valores.join(" | "));
-                    }
-                }
-            }
+            println!(
+                "{}",
+                crate::saida::painel_unidade::quadros(&instalacao, &unidade, &quadros)
+            );
         }
         Ok(())
-    })
+    });
+    if cli.json {
+        resultado
+    } else {
+        resultado.context("Painel de controle indisponível para esta consulta")
+    }
 }
 
 #[cfg(test)]

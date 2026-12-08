@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 #[test]
 fn cli_le_quadros_do_painel_da_unidade_ativa() {
-    let (saida, eventos) = com_bancada(
+    let ((saida, texto), eventos) = com_bancada(
         Modo::Desconhecida,
         || {
             let (banco, origem) = estado(Modo::Desconhecida);
@@ -43,7 +43,12 @@ fn cli_le_quadros_do_painel_da_unidade_ativa() {
             .unwrap();
             (banco, origem)
         },
-        |chamar| chamar(&["--json", "--unidade", "TESTE", "unidade", "painel"]),
+        |chamar| {
+            (
+                chamar(&["--json", "--unidade", "TESTE", "unidade", "painel"]),
+                chamar(&["--unidade", "TESTE", "unidade", "painel"]),
+            )
+        },
     );
     assert!(
         saida.status.success(),
@@ -61,9 +66,24 @@ fn cli_le_quadros_do_painel_da_unidade_ativa() {
         json!(["12", "0"])
     );
     assert_eq!(lida["quadros"][1]["linhas"][0]["rotulo"], "Revisão");
+    assert!(texto.status.success());
+    let texto = String::from_utf8(texto.stdout).unwrap();
+    for trecho in [
+        "Painel de controle da unidade TESTE",
+        "Instalação: https://",
+        "Retornos & prazos",
+        "Tipo | Processos",
+        "! Aviso do SEI: Aguardando retorno",
+        "Em andamento | 12 | 0",
+        "ies unidade recebidos",
+    ] {
+        assert!(texto.contains(trecho), "{texto}");
+    }
     assert_eq!(
         eventos,
         [
+            "GET procedimento_controlar",
+            "GET painel_controle_visualizar",
             "GET procedimento_controlar",
             "GET painel_controle_visualizar"
         ]
@@ -72,13 +92,26 @@ fn cli_le_quadros_do_painel_da_unidade_ativa() {
 
 #[test]
 fn cli_painel_recusa_o_cenario_sem_oferta() {
-    let (saida, eventos) = com_bancada(
+    let ((saida, texto), eventos) = com_bancada(
         Modo::Desconhecida,
         || estado(Modo::Desconhecida),
-        |chamar| chamar(&["--json", "unidade", "painel"]),
+        |chamar| {
+            (
+                chamar(&["--json", "unidade", "painel"]),
+                chamar(&["unidade", "painel"]),
+            )
+        },
     );
     falha(&saida, "PainelNaoOferecido");
-    assert_eq!(eventos, ["GET procedimento_controlar"]);
+    assert_eq!(texto.status.code(), Some(1));
+    assert!(texto.stdout.is_empty());
+    let erro = String::from_utf8(texto.stderr).unwrap();
+    assert!(erro.contains("Painel de controle indisponível"), "{erro}");
+    assert!(erro.contains("PainelNaoOferecido"), "{erro}");
+    assert_eq!(
+        eventos,
+        ["GET procedimento_controlar", "GET procedimento_controlar"]
+    );
 }
 
 #[test]
