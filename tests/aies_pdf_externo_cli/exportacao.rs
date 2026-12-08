@@ -4,6 +4,52 @@ use super::{FalhaPrevia, Leitura, executar, executar_com_falha_previa, falha, js
 mod mista;
 
 #[test]
+fn recibo_humano_zip_seletivo_reflete_arquivo_real_e_nao_promete_conteudo() {
+    use sha2::Digest as _;
+
+    for mutante in [false, true] {
+        let (saidas, eventos, documentos, arquivos) = executar_com_falha_previa(
+            None,
+            mutante.then_some(FalhaPrevia::ZipMembroAlheio),
+            false,
+            Leitura::ZipSelecaoHumano(&["050000001", "050000002"]),
+            &[b"%PDF-1.4\n2 0 obj\n%%EOF\n", b"%PDF-1.4\n3 0 obj\n%%EOF\n"],
+        );
+        assert_eq!(documentos, 3);
+        assert_eq!(saidas.len(), 5);
+        for saida in &saidas[..4] {
+            assert!(saida.status.success(), "HTTP={eventos:?}");
+        }
+        let saida = &saidas[4];
+        let texto = String::from_utf8_lossy(&saida.stdout);
+        for evento in ["POST procedimento_gerar_zip 200", "GET exibir_arquivo 200"] {
+            assert_eq!(
+                eventos.iter().filter(|e| e.as_str() == evento).count(),
+                1,
+                "HTTP={eventos:?}"
+            );
+        }
+        if mutante {
+            assert!(!saida.status.success());
+            assert!(!texto.contains("Exportado "));
+            assert!(!texto.contains("Membros nominais"));
+            assert_eq!(arquivos, vec![None]);
+            assert!(eventos.iter().any(|e| e == "zip membro alheio projetado"));
+        } else {
+            assert!(saida.status.success(), "HTTP={eventos:?}");
+            let bytes = arquivos.into_iter().next().flatten().unwrap();
+            let hash = hex::encode(sha2::Sha256::digest(&bytes));
+            assert!(texto.contains(&format!("{} bytes.", bytes.len())));
+            assert!(texto.contains("Formato: ZIP; escopo: seletivo solicitado: 050000001, 050000002"));
+            assert!(texto.contains("processo.zip"));
+            assert!(texto.contains(&format!("SHA-256: {hash}")));
+            assert!(texto.contains("Membros nominais do ZIP seletivo conferidos"));
+            assert!(texto.contains("conteúdo documental não autenticado"));
+        }
+    }
+}
+
+#[test]
 fn exportacao_zip_preserva_documento_cadastrado_e_nao_repete_geracao() {
     use sha2::Digest as _;
     use std::io::{Cursor, Read};
@@ -27,6 +73,9 @@ fn exportacao_zip_preserva_documento_cadastrado_e_nao_repete_geracao() {
         .expect("arquivo efetivamente produzido pela CLI");
     let resultado = json(&saidas[2]);
     assert_eq!(resultado["formato"], "zip");
+    assert_eq!(resultado["escopo_solicitado"], "integral");
+    assert_eq!(resultado["documentos_solicitados"], serde_json::json!([]));
+    assert_eq!(resultado["verificacao"], "transporte");
     assert_eq!(resultado["tamanho_bytes"], bytes.len());
     assert_eq!(
         resultado["sha256"],
@@ -70,6 +119,9 @@ fn exportacao_pdf_de_um_unico_anexo_preserva_bytes_e_nao_repete_geracao() {
     assert_eq!(bytes, b"%PDF-1.4\n1 0 obj\n%%EOF\n");
     let resultado = json(&saidas[2]);
     assert_eq!(resultado["formato"], "pdf");
+    assert_eq!(resultado["escopo_solicitado"], "integral");
+    assert_eq!(resultado["documentos_solicitados"], serde_json::json!([]));
+    assert_eq!(resultado["verificacao"], "transporte");
     assert_eq!(resultado["tamanho_bytes"], bytes.len());
     assert_eq!(
         resultado["sha256"],
@@ -110,6 +162,13 @@ fn exportacao_zip_seletiva_inclui_so_o_segundo_anexo() {
     assert_eq!(docs[0]["numero_sei"], "050000001");
     assert_eq!(docs[1]["numero_sei"], "050000002");
     assert_ne!(docs[0]["id_documento"], docs[1]["id_documento"]);
+    let resultado = json(&saidas[3]);
+    assert_eq!(resultado["escopo_solicitado"], "seletivo");
+    assert_eq!(
+        resultado["documentos_solicitados"],
+        serde_json::json!(["050000002"])
+    );
+    assert_eq!(resultado["verificacao"], "transporte_e_membros_nominais");
     let bytes = arquivo.into_iter().next().flatten().unwrap();
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     assert_eq!(zip.len(), 1);
