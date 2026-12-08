@@ -377,7 +377,7 @@ pub(crate) fn ler_arvore_com_modo(
                 }
                 processo = Some(ler_processo(&com_aridade(argumentos)?)?);
             }
-            "PROCESSO_ANEXADO" => anexados.push(ler_anexado(&com_aridade(argumentos)?)?),
+            "PROCESSO_ANEXADO" => anexados.push(ler_anexado(indice, &com_aridade(argumentos)?)?),
             "DOCUMENTO_MOVIDO" => movidos.push(ler_movido(&com_aridade(argumentos)?)?),
             "DOCUMENTO" => {
                 let lido = ler_documento(&com_aridade(argumentos)?)?;
@@ -406,13 +406,15 @@ pub(crate) fn ler_arvore_com_modo(
     if processo.id != id_aberto {
         return Err(ErroArvore::IdDoProcessoNaArvoreDiferenteDoAberto);
     }
-    let anexados = conferir_anexados(&processo, anexados, &documentos, &nos_de_pasta)?;
+    conferir_anexados(&processo, &anexados, &documentos, &nos_de_pasta)?;
     let documentos_movidos = conferir_movidos(&processo, movidos, &documentos)?;
     let conferencia = conferencia_parcial::conferir(
         &processo.id,
         &nos_de_pasta,
         &protocolos,
         documentos,
+        &anexados,
+        &de_pasta,
         permitir_parcial,
     )?;
     Ok(ArvoreLida {
@@ -422,7 +424,7 @@ pub(crate) fn ler_arvore_com_modo(
         pastas_nao_carregadas: conferencia.pastas_nao_carregadas,
         documentos_incluidos: conferencia.documentos_incluidos,
         aviso_leitura_parcial: conferencia.aviso_leitura_parcial,
-        anexados,
+        anexados: anexados.into_iter().map(|lido| lido.anexado).collect(),
         documentos_movidos: filtrar_movidos(conferencia.documentos_incluidos, documentos_movidos),
         anexado_a: None,
         aberto_em: situacao::ler_aberto_em(html),

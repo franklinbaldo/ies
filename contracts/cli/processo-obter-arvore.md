@@ -145,11 +145,14 @@ e `DOCUMENTO_MOVIDO` seguem as seções abaixo; outro tipo é recusa.
 O NUP do nó (a5) é comparado **byte a byte** com o pedido. Estrutura em
 [árvore do processo](../../docs/como-o-sei-funciona/arvore-do-processo.md).
 
-**Processos anexados.** Forma observada na UnB 4.0.9 (03/11/2026), a
-única aceita: `PROCESSO_ANEXADO` com 16 argumentos, a1 id decimal do
-anexado, a2 igual ao id do processo, a3 texto que começa por
+**Processos anexados.** A UnB 4.0.9 publicou anexados como filhos diretos
+do processo em 03/11/2026. O Todos observou anexados dentro de pastas
+em [Rondônia em 02/12/2026](https://github.com/franklinbaldo/todos/pull/1296).
+O IES aceita `PROCESSO_ANEXADO` com 16 argumentos, a1 id decimal do
+anexado, a2 igual ao id do processo ou de uma pasta dele, a3 texto que começa por
 `controlador.php?` com uma `acao=arvore_visualizar`, um `id_procedimento`
-igual a a2 e um `id_procedimento_anexado` igual a a1, a5 NUP do anexado
+igual ao id do processo aberto e um `id_procedimento_anexado` igual a a1,
+a5 NUP do anexado
 (não vazio), a6 tipo, a12 a a14 `null` e a15 igual a a5. Id ou NUP
 iguais aos do processo, ou repetidos entre anexados, são recusa. A barra
 do anexado (`.acoes`) não é lida. A árvore **não** traz os documentos do
