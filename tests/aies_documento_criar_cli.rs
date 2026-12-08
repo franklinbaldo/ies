@@ -86,30 +86,6 @@ fn pedido(canal: &mut impl Read) -> (Vec<u8>, String) {
     (bytes, primeira)
 }
 
-/// Remove da resposta sintética a prova de autoria da gravação.
-fn resposta_sem_prova_de_autoria(resposta: &[u8]) -> Vec<u8> {
-    let fim = resposta
-        .windows(4)
-        .position(|parte| parte == b"\r\n\r\n")
-        .unwrap();
-    let texto = std::str::from_utf8(&resposta[..fim]).unwrap();
-    assert!(texto.starts_with("HTTP/1.1 302"));
-    let linhas = texto
-        .lines()
-        .map(|linha| {
-            if linha.starts_with("Location: ") {
-                "Location: controlador.php?acao=procedimento_trabalhar&id_protocolo=10"
-            } else {
-                linha
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\r\n");
-    let mut alterado = format!("{linhas}\r\n\r\n").into_bytes();
-    alterado.extend_from_slice(&resposta[fim + 4..]);
-    alterado
-}
-
 fn preparar_banco(duplicar_tipo: bool) -> (Connection, Instalacao) {
     let mut banco = Connection::open_in_memory().unwrap();
     banco_cassettes::iniciar(&banco).unwrap();
@@ -300,10 +276,15 @@ fn executar_jornada<T>(
     let destino = escuta.local_addr().unwrap();
     let parar = Arc::new(AtomicBool::new(false));
     let parar_sim = Arc::clone(&parar);
+    let corrida = Arc::new(AtomicBool::new(false));
+    let corrida_sim = Arc::clone(&corrida);
     let simulador = thread::spawn(move || {
         let (banco, instalacao) = preparar_banco(duplicar_tipo);
         preparar(&banco, &instalacao);
         while let Some(mut cliente) = aceitar(&escuta, &parar_sim) {
+            if corrida_sim.swap(false, Ordering::SeqCst) {
+                falha_edicao::publicar_concorrente(&banco, &instalacao);
+            }
             atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
         let documentos = documentos::documentos(&banco, &instalacao, CENARIO, "10").unwrap();
@@ -333,6 +314,13 @@ fn executar_jornada<T>(
             let rota = primeira.split_whitespace().nth(1).unwrap();
             // Nunca registrar a URL: ela pode incluir credenciais de sessão.
             let acao = acao_da_rota(rota);
+            if falha_edicao == FalhaEdicao::BaseConcorrente
+                && !injetada
+                && metodo == "GET"
+                && acao == "editor_montar"
+            {
+                corrida.store(true, Ordering::SeqCst);
+            }
             let mut backend = TcpStream::connect(destino).unwrap();
             backend.write_all(&bytes).unwrap();
             backend.shutdown(Shutdown::Write).unwrap();
@@ -353,7 +341,7 @@ fn executar_jornada<T>(
                 .push(format!("{metodo} {acao}: {status} {nomes:?}"));
             if resposta_incerta && metodo == "POST" && acao == "documento_gerar" && status == "302"
             {
-                resposta = resposta_sem_prova_de_autoria(&resposta);
+                resposta = falha_edicao::resposta_sem_prova_de_autoria(&resposta);
             }
             if metodo == "POST" && acao == "editor_salvar" {
                 houve_post_edicao = true;
@@ -375,13 +363,20 @@ fn executar_jornada<T>(
                     b"&amp;id_documento=1&amp;infra_hash=",
                 );
                 injetada = true;
-            } else if falha_edicao == FalhaEdicao::BaseTrocada
+            } else if matches!(
+                falha_edicao,
+                FalhaEdicao::BaseTrocada | FalhaEdicao::BaseConcorrente
+            )
                 && !injetada
                 && metodo == "GET"
                 && acao == "editor_montar"
             {
                 assert_eq!(status, "200");
-                falha_edicao::trocar_base(&mut resposta);
+                if falha_edicao == FalhaEdicao::BaseTrocada {
+                    falha_edicao::trocar_base(&mut resposta);
+                } else {
+                    falha_edicao::injetar_marcador_antigo(&mut resposta);
+                }
                 injetada = true;
             } else if falha_edicao == FalhaEdicao::EditorAtrasado
                 && houve_post_edicao

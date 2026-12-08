@@ -358,3 +358,6 @@ fn conferir_persistencia(estado: &EstadoJornada, doc: &str) {
 
 #[path = "jornada_falhas.rs"]
 mod jornada_falhas;
+
+#[path = "jornada_corrida.rs"]
+mod jornada_corrida;
