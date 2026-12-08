@@ -207,8 +207,11 @@ pub(crate) enum DocumentoAcao {
         versao: Option<u32>,
         #[arg(long)]
         confirmar: bool,
+        /// Consulta as referências citadas e insere vínculos no corpo ao confirmar
+        #[arg(long)]
+        vincular_referencias: bool,
         /// Lista as cópias locais versionadas sem consultar o SEI
-        #[arg(long, conflicts_with_all = ["versao", "confirmar"])]
+        #[arg(long, conflicts_with_all = ["versao", "confirmar", "vincular_referencias"])]
         listar_copias: bool,
     },
     /// Pesquisa documento na Web (GET, GET e POST); com --pagina N, mais um POST

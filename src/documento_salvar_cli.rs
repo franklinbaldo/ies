@@ -6,6 +6,10 @@ use super::{Cli, Documento, DocumentoAcao, Domain};
 use crate::{copia_documento, copia_listagem, documento, documento_versoes};
 use serde_json::json;
 
+#[path = "documento_salvar_cli/referencias.rs"]
+mod referencias;
+#[path = "documento_salvar_cli/referencias_html.rs"]
+mod referencias_html;
 #[path = "documento_salvar_cli/remoto.rs"]
 mod remoto;
 
@@ -59,6 +63,7 @@ pub(super) fn tentar_salvar_documento(cli: &Cli) -> Option<anyhow::Result<()>> {
                 numero,
                 versao,
                 confirmar,
+                vincular_referencias,
                 listar_copias,
             }),
         ..
@@ -78,7 +83,7 @@ pub(super) fn tentar_salvar_documento(cli: &Cli) -> Option<anyhow::Result<()>> {
     };
     let previa = copia_documento::previa_local(&pasta, &documento, versao);
     match previa {
-        Ok(dados) if !confirmar => {
+        Ok(dados) if !confirmar && !vincular_referencias => {
             if cli.json {
                 println!(
                     "{}",
@@ -111,7 +116,15 @@ pub(super) fn tentar_salvar_documento(cli: &Cli) -> Option<anyhow::Result<()>> {
             }
             Some(Ok(()))
         }
-        Ok(dados) => Some(remoto::confirmar(cli, &documento, &dados)),
+        Ok(dados) => Some(remoto::executar_com_sessao(
+            cli,
+            &documento,
+            &dados,
+            referencias::Opcoes {
+                confirmar: *confirmar,
+                vincular: *vincular_referencias,
+            },
+        )),
         Err(erro) => Some(Err(erro.into())),
     }
 }

@@ -9,7 +9,7 @@ effect: write
 
 # Prévia local e salvamento de documento
 
-`ies documento salvar DOC [--versao N] [--confirmar]` compara, no
+`ies documento salvar DOC [--versao N] [--vincular-referencias] [--confirmar]` compara, no
 diretório atual, o par local de #207: `DOC.vN.html`, a **foto** que
 `ies documento DOC --saida` gravou com o HTML servido da versão N
 ([versões e foto](documento-obter-versoes.md)), e `DOC.v(N+1).html`, a
@@ -30,7 +30,7 @@ ocultos: a base é a própria foto. A decisão do proprietário de
 
 ## Base não verificada
 
-A prévia é **puramente offline**: não lê o índice local, a configuração
+A prévia padrão roda offline. Ela não lê o índice local, a configuração
 nem os arquivos de sessão, e por isso **não verifica** que `DOC.vN.html`
 ainda é o que o SEI serviu. Diz isso na saída: `base_verificada: false`
 no JSON e "base não verificada" no texto. A base é conferida com o SEI
@@ -70,6 +70,27 @@ conteúdo idêntico à foto local, consulta o editor oferecido, deriva um
 único POST do formulário servido e comprova a versão N+1 por GET
 independente. Também relê o editor para observar a contagem de assinaturas
 após a publicação; sem ambas as conferências, não declara sucesso.
+
+## Vincular referências do SEI
+
+Use `ies documento salvar DOC --vincular-referencias` para conferir a
+base e consultar os números SEI e NUP citados no corpo editável. A prévia
+abre as telas necessárias e não envia edição. Ela informa quais alvos
+podem ser vinculados, quais já são âncoras e por que uma referência
+permanece como texto.
+
+Repita com `--confirmar` para resolver os alvos na sessão atual e inserir
+as âncoras. O IES usa a mesma âncora nativa para documentos e processos,
+com o id interno em `lnkSei<ID>`. A edição preserva as referências
+inacessíveis, ambíguas ou sem trecho de HTML adequado. O IES preserva os
+arquivos locais e verifica todo o corpo editável, incluindo as âncoras,
+na releitura da versão salva.
+
+O JSON inclui `referencias` com texto, tipo, estado, ocorrências,
+quantidade de vínculos propostos ou salvos, e id ou motivo quando
+disponível. A opção reusa o formato documentado pelo
+[Todos](https://github.com/franklinbaldo/todos/issues/1251). O teste
+sintético passa pelo binário do IES e o armazenamento do anti-IES.
 O JSON confirmado informa `assinaturas_apos: 0` somente quando observado.
 Resposta inconclusiva após a tentativa de POST resulta em
 `ErroSalvarNoSei::EdicaoNaoComprovada` (saída 1), sem retry. O editor da simulação usa uma região

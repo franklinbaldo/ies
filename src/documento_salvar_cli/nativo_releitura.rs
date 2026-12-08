@@ -237,6 +237,22 @@ mod testes {
             Conferencia::Inconclusiva
         );
     }
+
+    #[test]
+    fn releitura_sem_ancora_nao_confirma_versao_com_vinculo() {
+        let anterior = protocolo_json(4, &[("12", "<p>Antes</p>")]);
+        let editado = r#"<p><a class="ancora_sei" id="lnkSei42">12345678</a> e 23456789</p>"#;
+        let guardado = protocolo_json(5, &[("12", editado)]);
+        assert_eq!(
+            conferir(&anterior, &guardado, 5, editado),
+            Conferencia::Integral
+        );
+        let sem_ancora = protocolo_json(5, &[("12", "<p>12345678 e 23456789</p>")]);
+        assert_eq!(
+            conferir(&anterior, &sem_ancora, 5, editado),
+            Conferencia::Inconclusiva
+        );
+    }
 }
 
 #[cfg(test)]

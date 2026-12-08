@@ -372,7 +372,7 @@ fn releitura_apos_aceite_preserva_a_causa_da_falha() {
     let confirmado = comprovar(&anterior, aceite, 2, editado, || {
         Ok(editor_classico(2, "&lt;p&gt;Depois&lt;/p&gt;"))
     });
-    assert!(matches!(confirmado, Ok(Resultado::Confirmado(2))));
+    assert!(matches!(confirmado, Ok(Resultado::Confirmado(2, None))));
 }
 
 #[path = "nativo_post_testes.rs"]
