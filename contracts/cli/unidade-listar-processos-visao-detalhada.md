@@ -38,6 +38,9 @@ mais `colunas_ausentes`:
 ```
 
 - A **lista** não tem campo `categoria`: D é modo de exibição, não categoria.
+- O `id` identifica o processo. O campo `url` aparece quando o índice
+  local registra que a instalação aceita abrir processos por id sem
+  assinatura. Use a URL em um navegador com sessão na instalação.
 - `categoria` do **processo** é `"recebidos"` ou `"gerados"` quando o `id`
   apareceu nas tabelas `tblProcessosRecebidos`/`tblProcessosGerados` da
   **mesma** tela R obtida pelo GET deste comando; senão a chave é
