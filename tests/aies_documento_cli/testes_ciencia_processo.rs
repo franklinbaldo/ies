@@ -129,15 +129,28 @@ pub(super) fn executar_com_falha_de_inclusao(
     args: &[&str],
     falha: Option<FalhaDeInclusao>,
 ) -> (Output, Vec<String>) {
+    executar_rastreando(pasta, args, falha, None)
+}
+
+fn executar_rastreando(
+    pasta: &Pasta,
+    args: &[&str],
+    falha: Option<FalhaDeInclusao>,
+    indice: Option<bool>,
+) -> (Output, Vec<String>) {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
     let nome_hash = ["infra", "hash"].join("_");
+    let escopo = indice.map_or(
+        "",
+        |_| "&infra_sistema=100000100&infra_unidade_atual=110000001",
+    );
     let url = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar{escopo}&{nome_hash}={}",
             "a".repeat(64)
         ),
     );
@@ -187,7 +200,8 @@ pub(super) fn executar_com_falha_de_inclusao(
             canal.flush().unwrap();
         }
     });
-    let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
+    let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+    comando
         .current_dir(&pasta.0)
         .args(args)
         .env("IES_URL_CONTROLE_FILE", url)
@@ -202,9 +216,12 @@ pub(super) fn executar_com_falha_de_inclusao(
         .env_remove("NO_PROXY")
         .env_remove("no_proxy")
         .env_remove("IES_CONFIG_FILE")
-        .env_remove("IES_CREDENCIAIS_FILE")
-        .output()
-        .expect("CLI");
+        .env_remove("IES_CREDENCIAIS_FILE");
+    if let Some(indice) = indice {
+        comando.env("IES_SEM_INDICE", if indice { "0" } else { "1" });
+        comando.env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"));
+    }
+    let saida = comando.output().expect("CLI");
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     simulador.join().unwrap();
@@ -371,4 +388,55 @@ fn bdd_271_03_processo_lista_invisivel_e_nao_confirmado_sem_retry() {
         .unwrap().query_map(rusqlite::params![ORIGEM,CENARIO], |r| r.get(0))
         .unwrap().map(Result::unwrap).collect();
     assert_eq!(atividades, vec![atividade], "nenhuma escrita duplicada");
+}
+
+#[test]
+fn processo_ciente_reusa_trabalho_e_reabre_arvore_para_provar_a_ciencia() {
+    let previa = ["--json", "processo", "ciente", NUP_CIENTE];
+    let mut confirmar = previa.to_vec();
+    confirmar.push("--confirmar");
+
+    let fria = Pasta::nova();
+    preparar_processo(&fria);
+    let (sem_indice, trilha_fria) = executar_rastreando(&fria, &confirmar, None, Some(false));
+    let sem_indice = json(&sem_indice);
+
+    let quente = Pasta::nova();
+    preparar_processo(&quente);
+    let (aquecimento, trilha_previa) = executar_rastreando(&quente, &previa, None, Some(true));
+    assert!(aquecimento.status.success());
+    assert_eq!(json(&aquecimento)["verificado"], false);
+    assert!(
+        trilha_previa
+            .iter()
+            .all(|pedido| pedido != "GET procedimento_ciencia")
+    );
+
+    let (com_indice, trilha_quente) = executar_rastreando(&quente, &confirmar, None, Some(true));
+    let com_indice = json(&com_indice);
+    for campo in [
+        "numero",
+        "id_procedimento",
+        "unidade",
+        "id_atividade",
+        "usuario",
+        "verificado",
+    ] {
+        assert_eq!(com_indice[campo], sem_indice[campo], "{campo}");
+    }
+    assert_eq!(com_indice["verificado"], true);
+    assert_eq!(sem_indice["requisicoes"], trilha_fria.len());
+    assert_eq!(com_indice["requisicoes"], 6);
+    assert!(trilha_fria.len() > trilha_quente.len(), "{trilha_fria:?}");
+    assert_eq!(
+        trilha_quente,
+        [
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET arvore_visualizar",
+            "GET procedimento_ciencia",
+            "GET procedimento_visualizar",
+            "GET protocolo_ciencia_listar",
+        ]
+    );
 }
