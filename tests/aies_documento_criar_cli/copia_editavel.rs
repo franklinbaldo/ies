@@ -63,6 +63,62 @@ fn cria_base_e_copia_editavel_e_publica_orientacao_nas_duas_saidas() {
 }
 
 #[test]
+fn copia_editavel_confirmada_compara_indice_desligado_e_ligado() {
+    for com_indice in [false, true] {
+        let pasta = Pasta::nova();
+        let (saidas, trilha, quantidade) = executar_jornada(
+            &pasta,
+            false,
+            FalhaEdicao::Nenhuma,
+            false,
+            com_indice,
+            |_, _| {},
+            |comando, _| [comando(&criar(true))],
+        );
+        let saida = &saidas[0];
+        assert!(
+            saida.status.success(),
+            "índice={com_indice}: {}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let resultado = json(saida);
+        assert_eq!(resultado["confirmado"], true);
+        assert_eq!(resultado["numero_sei"], "1000002");
+        assert_eq!(resultado["copia_editavel"]["arquivo"], "1000002.v2.html");
+        assert_eq!(resultado["requisicoes"].as_u64(), Some(trilha.len() as u64));
+        assert_eq!(quantidade, 2, "original preservado e uma criação");
+        assert_eq!(
+            trilha
+                .iter()
+                .filter(|pedido| pedido.starts_with("POST documento_gerar:"))
+                .count(),
+            1,
+            "índice={com_indice}: {trilha:?}"
+        );
+        let post = trilha
+            .iter()
+            .position(|pedido| pedido.starts_with("POST documento_gerar:"))
+            .expect("POST único");
+        assert!(
+            trilha[post + 1..]
+                .iter()
+                .any(|pedido| pedido.starts_with("GET procedimento_visualizar:")),
+            "releitura após o POST, índice={com_indice}: {trilha:?}"
+        );
+        let copia = fs::read_to_string(pasta.0.join("1000002.v2.html")).unwrap();
+        assert!(copia.contains(CSS));
+        assert_eq!(
+            fs::metadata(pasta.0.join("1000002.v2.html"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+    }
+}
+
+#[test]
 fn conflito_local_preserva_o_arquivo_e_o_numero_da_criacao_confirmada() {
     let pasta = Pasta::nova();
     let arquivo = pasta.privado("1000002.v2.html", "edição preexistente");
