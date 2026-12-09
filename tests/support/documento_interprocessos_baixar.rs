@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn executar_com_falha_de_releitura(
+pub fn executar_com_falha_de_releitura(
     com_segundo: bool,
     modo: EstadoExtra,
     falhar_destino: bool,
@@ -17,19 +17,16 @@ pub(super) fn executar_com_falha_de_releitura(
     (saida, trilha)
 }
 
-pub(super) fn executar_email_indice_frio(confirmar: bool, args: &[&str]) -> (Output, Vec<String>) {
+pub fn executar_email_indice_frio(confirmar: bool, args: &[&str]) -> (Output, Vec<String>) {
     let args = [args, &["__indice_frio"]].concat();
     executar_com_falha_de_releitura(false, EstadoExtra::Email(confirmar), false, false, &args)
 }
 
-pub(super) fn executar_email_indice_quente(
-    confirmar: bool,
-    args: &[&str],
-) -> (Output, Vec<String>) {
+pub fn executar_email_indice_quente(confirmar: bool, args: &[&str]) -> (Output, Vec<String>) {
     executar_com_falha_de_releitura(false, EstadoExtra::Email(confirmar), false, true, args)
 }
 
-pub(super) fn executar_baixar_indice_frio(args: &[&str]) -> (Output, Vec<String>, Vec<String>) {
+pub fn executar_baixar_indice_frio(args: &[&str]) -> (Output, Vec<String>, Vec<String>) {
     let args = [args, &["__indice_desligado"]].concat();
     super::executar_com_falha_de_releitura_com_aquecimento(
         false,
@@ -40,7 +37,7 @@ pub(super) fn executar_baixar_indice_frio(args: &[&str]) -> (Output, Vec<String>
     )
 }
 
-pub(super) fn executar_baixar_indice_quente(args: &[&str]) -> (Output, Vec<String>, Vec<String>) {
+pub fn executar_baixar_indice_quente(args: &[&str]) -> (Output, Vec<String>, Vec<String>) {
     super::executar_com_falha_de_releitura_com_aquecimento(
         false,
         EstadoExtra::BaixarPdf,
