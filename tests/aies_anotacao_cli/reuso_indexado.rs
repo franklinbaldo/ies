@@ -212,10 +212,10 @@ fn bdd_anot_custo_compara_sem_indice_e_link_de_trabalho_aquecido() {
     }
     assert_eq!(
         (
-            previa_indexada["requisicoes"],
-            confirmar_indexado["requisicoes"]
+            previa_indexada["requisicoes"].as_u64(),
+            confirmar_indexado["requisicoes"].as_u64()
         ),
-        (4, 5)
+        (Some(4), Some(5))
     );
     assert_eq!(eventos_indexados.len(), 9);
     assert_eq!(
