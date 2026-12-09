@@ -246,7 +246,7 @@ pub(crate) fn prever_documento<V: EnvioDoProcesso>(
         &colheita,
         &mut rede,
     )?;
-    let Leitura::Detalhe(detalhe) = lido.leitura else {
+    let Leitura::Detalhe(ref detalhe) = lido.leitura else {
         unreachable!("com número, a leitura é o detalhe do bloco");
     };
     let presente = detalhe
@@ -285,8 +285,7 @@ pub(crate) fn prever_documento<V: EnvioDoProcesso>(
         confirmar_documento(
             referencias,
             &colheita,
-            &lido.unidade,
-            lido.url_lista.as_deref(),
+            &lido,
             bloco,
             &aberto,
             &TelaDaInclusao {
@@ -342,8 +341,7 @@ struct TelaDaInclusao<'a> {
 fn confirmar_documento<V: EnvioDoProcesso>(
     referencias: &ReferenciasDaSessao,
     colheita: &Colheita<'_>,
-    unidade: &str,
-    url_lista: Option<&str>,
+    lido: &crate::bloco_cli::Lido,
     bloco: &str,
     aberto: &DocumentoNaArvoreAberto,
     tela: &TelaDaInclusao<'_>,
@@ -381,10 +379,10 @@ fn confirmar_documento<V: EnvioDoProcesso>(
         ),
         _ => false,
     };
-    let relido = match url_lista {
+    let relido = match lido.url_lista.as_deref() {
         Some(url) => ler_detalhe_da_lista_via(
             referencias,
-            unidade,
+            &lido.unidade,
             TipoBloco::Assinatura,
             bloco,
             url,
@@ -393,7 +391,7 @@ fn confirmar_documento<V: EnvioDoProcesso>(
         ),
         None => ler_detalhe_tipado_via(
             referencias,
-            Some(unidade),
+            Some(&lido.unidade),
             TipoBloco::Assinatura,
             bloco,
             colheita,
