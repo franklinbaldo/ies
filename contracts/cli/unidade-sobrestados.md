@@ -23,3 +23,6 @@ Com `--json`, a resposta inclui `unidade`, `origem`, `requisicoes`, `total_decla
 Quando a tela comprova lista vazia, os totais são zero e `sobrestados` é `[]`. A chave `faixa_observada` aparece para lista não vazia e informa o intervalo da página inteira. A CLI recusa paginação, unidade divergente, total incoerente e tela sem prova de lista ou zero. A falha sai com código 1 e sem resultado em `stdout`.
 
 Os roteiros públicos das sete instalações registram listas em uma página ou vazias. [Evidência por instalação](../evidencias/unidade-listar_sobrestados.md).
+
+No PEN3, a CLI retornou a mesma lista com dois GETs no índice vazio e um
+com a oferta guardada. [Ensaio de reuso no PEN3](../../docs/validacao-live/2026-12-09-pen3-reuso-listas-unidade.md)
