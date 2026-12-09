@@ -1,8 +1,8 @@
 //! O HTML versionado da minuta, sem extração de texto.
 use super::versao::{self, FotoDaVersao};
 use super::{
-    ConteudoNaArvore, EnvioDoProcesso, ErroDocumentoObter, FimDaLeitura, IndiceLocal, Instalacao,
-    NoLido, PedidoDoDocumento, Rede, SessaoDoProcesso, abrir, ler_conteudo_na_arvore,
+    ArvoreDoLote, ConteudoNaArvore, EnvioDoProcesso, ErroDocumentoObter, FimDaLeitura, IndiceLocal,
+    Instalacao, NoLido, PedidoDoDocumento, Rede, SessaoDoProcesso, abrir, ler_conteudo_na_arvore,
 };
 
 pub(crate) fn obter_foto_atual<V: EnvioDoProcesso>(
@@ -12,6 +12,16 @@ pub(crate) fn obter_foto_atual<V: EnvioDoProcesso>(
     envio: &mut V,
 ) -> Result<FotoDaVersao, ErroDocumentoObter> {
     abrir(sessao, pedido, SoFotoAtual, indice, envio)
+}
+
+pub(crate) fn obter_foto_atual_na_arvore<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    arvore: &ArvoreDoLote,
+) -> Result<FotoDaVersao, ErroDocumentoObter> {
+    super::lote::concluir_na_arvore_do_lote(sessao, pedido, indice, envio, arvore, SoFotoAtual)
 }
 
 #[derive(Clone, Copy)]

@@ -38,6 +38,27 @@ fn cria_base_e_copia_editavel_e_publica_orientacao_nas_duas_saidas() {
             String::from_utf8_lossy(&saida.stderr)
         );
         assert_eq!(quantidade, 2);
+        let escrita = trilha
+            .iter()
+            .position(|pedido| pedido.starts_with("POST documento_gerar:"))
+            .unwrap();
+        assert_eq!(escrita, 7, "{trilha:?}");
+        let depois: Vec<_> = trilha
+            .iter()
+            .skip(escrita + 1)
+            .map(|pedido| pedido.split_once(':').unwrap().0)
+            .collect();
+        assert_eq!(
+            depois,
+            [
+                "GET procedimento_controlar",
+                "POST protocolo_pesquisa_rapida",
+                "GET procedimento_trabalhar",
+                "GET procedimento_visualizar",
+                "GET documento_visualizar",
+            ],
+        );
+        assert_eq!(trilha.len(), 13, "{trilha:?}");
         let nome = "1000002.v2.html";
         if modo_json {
             let resultado = json(saida);
