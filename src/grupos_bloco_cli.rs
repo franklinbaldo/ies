@@ -4,7 +4,7 @@ use crate::bloco::{self, TipoBloco};
 use crate::colheita_do_controle::Colheita;
 use crate::instalacao::Instalacao;
 use crate::legenda::{Legenda, ler_legenda};
-use crate::tela_html::{Elemento, HtmlServido, arvore};
+use crate::tela_html::{Elemento, HtmlServido, arvore, lista_vazia_sem_tabela};
 use crate::transporte::envio_post::ler_tela_via;
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
@@ -88,41 +88,6 @@ fn nome_da_linha(
     Ok(nome)
 }
 
-fn lista_vazia(form: Elemento<'_>) -> bool {
-    let mut areas = form.com_id("divInfraAreaTabela");
-    let Some(area) = areas.next() else {
-        return false;
-    };
-    if form.atributo("method") != Some("post")
-        || areas.next().is_some()
-        || area.nome() != "div"
-        || area.filhos().next().is_some()
-        || !area.texto().trim().is_empty()
-        || form.elementos("table").next().is_some()
-    {
-        return false;
-    }
-    [
-        ("hdnInfraTipoPagina", "1"),
-        ("hdnInfraNroItens", "0"),
-        ("hdnInfraItens", ""),
-        ("hdnInfraItensSelecionados", ""),
-        ("hdnInfraItemId", ""),
-    ]
-    .into_iter()
-    .all(|(nome, valor)| {
-        let mut campos = form
-            .descendentes()
-            .filter(|e| e.atributo("name") == Some(nome));
-        campos.next().is_some_and(|c| {
-            c.nome() == "input"
-                && c.atributo("type") == Some("hidden")
-                && c.atributo("value") == Some(valor)
-                && !c.presente("disabled")
-        }) && campos.next().is_none()
-    })
-}
-
 fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
     let dom = arvore(html);
     let form = crate::formulario_web::localizar_formulario(&dom, "frmGrupoBlocoLista")?;
@@ -135,7 +100,7 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
         })
     });
     let tabela = match tabelas.next() {
-        None if lista_vazia(form) => {
+        None if lista_vazia_sem_tabela(form) => {
             return Ok((
                 Legenda {
                     total: 0,

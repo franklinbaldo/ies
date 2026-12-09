@@ -6,6 +6,32 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 #[test]
+fn catalogo_vazio_do_pen3_exige_area_sem_conteudo_e_contador_zero() {
+    let html = "<form id='frmControlePrazoLista' method='post'>\
+        <div id='divInfraAreaTabela'></div>\
+        <input type='hidden' name='hdnInfraTipoPagina' value='1'>\
+        <input type='hidden' name='hdnInfraNroItens' value='0'>\
+        <input type='hidden' name='hdnInfraItemId' value=''>\
+        <input type='hidden' name='hdnInfraItens' value=''>\
+        <input type='hidden' name='hdnInfraItensSelecionados' value=''>\
+        </form>";
+    let (legenda, itens) = ler_pagina(&HtmlServido::de_teste(html)).unwrap();
+    assert_eq!(legenda.total, 0);
+    assert!(legenda.faixa.is_none());
+    assert!(itens.is_empty());
+    for divergente in [
+        html.replace("value='0'", "value='2'"),
+        html.replace(
+            "id='divInfraAreaTabela'></div>",
+            "id='divInfraAreaTabela'>Erro</div>",
+        ),
+        html.replace("name='hdnInfraNroItens'", "name='contador_ausente'"),
+    ] {
+        assert!(ler_pagina(&HtmlServido::de_teste(&divergente)).is_err());
+    }
+}
+
+#[test]
 #[ignore = "exige ZIPs públicos GO e UnB conferidos em IES_ACERVO_CACHE"]
 fn replay_original_unidade_prazos() {
     let cache = PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("cache do acervo"));
