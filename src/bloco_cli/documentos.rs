@@ -1,5 +1,8 @@
 //! Leitura independente de um bloco de assinatura gerado na unidade ativa.
-use super::{EnvioDoControle, FalhaLeitura, abertura::Abertura};
+use super::{
+    EnvioDoControle, FalhaLeitura,
+    abertura::{Abertura, ListaAberta, conferir_escopo},
+};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, TipoBloco};
 use crate::bloco_detalhe::{BlocoDetalhado, ler_detalhe_anotacoes_literais};
@@ -16,6 +19,7 @@ pub(super) struct Foto {
     pub(super) unidade: String,
     pub(super) detalhe: BlocoDetalhado,
     pub(super) controle: String,
+    lista_publicada: Option<String>,
     pub(super) url: String,
     pub(super) html: HtmlServido,
     pub(super) codificacao: Option<CodificacaoDaTela>,
@@ -67,7 +71,58 @@ pub(super) fn observar<V: EnvioDoControle>(
         let lista = abertura.publicada(&controle.instalacao, &url, tipo, &unidade)?;
         (unidade, lista, controle.url)
     };
-    let super::abertura::ListaAberta { tela, lista, .. } = aberta;
+    ler_detalhe(abertura, unidade, aberta, controle, bloco)
+}
+
+pub(super) fn reler<V: EnvioDoControle>(
+    mut abertura: Abertura<'_, '_, V>,
+    antes: &Foto,
+    bloco: &str,
+) -> anyhow::Result<Foto> {
+    let tipo = TipoBloco::Assinatura;
+    if let Some(url) = &antes.lista_publicada {
+        match abertura.publicada(&antes.instalacao, url, tipo, &antes.unidade) {
+            Ok(lista)
+                if conferir_escopo(&lista.tela, &lista.tela.html, tipo, &antes.unidade)
+                    .is_some() =>
+            {
+                return ler_detalhe(
+                    abertura,
+                    antes.unidade.clone(),
+                    lista,
+                    antes.controle.clone(),
+                    bloco,
+                );
+            }
+            Err(FalhaLeitura::Transporte(erro))
+                if !erro
+                    .status_http()
+                    .is_some_and(|r| matches!(r.status, 404 | 410)) =>
+            {
+                return Err(erro.into());
+            }
+            Ok(_) | Err(_) => abertura.colheita.esquecer_link(tipo.acao(), &antes.unidade),
+        }
+    }
+    observar(abertura, Some(&antes.unidade), bloco)
+}
+
+fn ler_detalhe<V: EnvioDoControle>(
+    mut abertura: Abertura<'_, '_, V>,
+    unidade: String,
+    aberta: ListaAberta,
+    controle: String,
+    bloco: &str,
+) -> anyhow::Result<Foto> {
+    let tipo = TipoBloco::Assinatura;
+    let ListaAberta {
+        tela,
+        lista,
+        guardada,
+    } = aberta;
+    let lista_publicada = (!guardada
+        && conferir_escopo(&tela, &tela.html, tipo, &unidade).is_some())
+    .then(|| tela.url.clone());
     let publicado = lista
         .lista
         .itens
@@ -100,6 +155,7 @@ pub(super) fn observar<V: EnvioDoControle>(
         unidade,
         detalhe,
         controle,
+        lista_publicada,
         url,
         html,
         codificacao,

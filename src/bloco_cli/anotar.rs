@@ -2,7 +2,6 @@
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
-use crate::bloco_detalhe::BlocoDetalhado;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
@@ -46,12 +45,9 @@ struct Oferta {
 }
 
 struct Foto {
-    instalacao: Instalacao,
-    unidade: String,
-    detalhe: BlocoDetalhado,
+    observada: super::documentos::Foto,
     alvo: usize,
     oferta: Oferta,
-    requisicoes: usize,
 }
 
 fn chave_decimal<'a>(
@@ -119,23 +115,18 @@ fn oferta(
     })
 }
 
-fn observar<V: EnvioDoControle>(
-    abertura: Abertura<'_, '_, V>,
-    esperada: Option<&str>,
+fn conferir_foto(
+    foto: super::documentos::Foto,
     bloco: &str,
     documento: &str,
 ) -> anyhow::Result<Foto> {
-    let foto = super::documentos::observar(abertura, esperada, bloco)?;
     let alvo = foto.alvo(documento)?;
     let oferta = oferta(&foto.instalacao, &foto.html, alvo, bloco)?;
     foto.conferir_contexto(&oferta.identidade.sistema, &oferta.identidade.unidade)?;
     Ok(Foto {
-        instalacao: foto.instalacao,
-        unidade: foto.unidade,
-        detalhe: foto.detalhe,
+        observada: foto,
         alvo,
         oferta,
-        requisicoes: foto.requisicoes,
     })
 }
 
@@ -210,13 +201,13 @@ pub(super) fn executar(
     let mut envio = EnvioHttps;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let foto = observar(
+    let foto = super::documentos::observar(
         Abertura::nova(&sessao, &colheita, &mut envio),
         cli.unidade.as_deref(),
         bloco,
-        documento,
     )?;
-    let mut requisicoes = foto.requisicoes + 1;
+    let foto = conferir_foto(foto, bloco, documento)?;
+    let mut requisicoes = foto.observada.requisicoes + 1;
     let resposta = envio.get(&foto.oferta.url, sessao.cookie().valor()?)?;
     let codificacao =
         super::codificacao_da_tela(&resposta.mime).context("CharsetDeAnotacaoNaoConfirmado")?;
@@ -224,7 +215,8 @@ pub(super) fn executar(
     let identidade = &foto.oferta.identidade;
     let anterior = anotacao_do_formulario(&html, bloco, &identidade.id_documento)?;
     ensure!(
-        foto.detalhe
+        foto.observada
+            .detalhe
             .itens
             .get(foto.alvo)
             .is_some_and(|i| i.anotacoes == anterior),
@@ -232,13 +224,13 @@ pub(super) fn executar(
     );
     let submissao = derivar_submissao(
         &OPERACAO,
-        &foto.instalacao,
+        &foto.observada.instalacao,
         &TelaServida {
             url: &foto.oferta.url,
             html: &html,
             codificacao,
         },
-        Some(&foto.unidade),
+        Some(&foto.observada.unidade),
         &[("txtAnotacao", &texto)],
     )?;
     let (_, consulta) = submissao
@@ -282,25 +274,25 @@ pub(super) fn executar(
             sessao.cookie(),
             transporte::envio_post::enviar_post,
         );
-        let releitura = observar(
+        let releitura = super::documentos::reler(
             Abertura::nova(&sessao, &colheita, &mut envio),
-            Some(&foto.unidade),
+            &foto.observada,
             bloco,
-            documento,
         )
         .context(limite)?;
         requisicoes += 1 + releitura.requisicoes;
+        let releitura = conferir_foto(releitura, bloco, documento).context(limite)?;
         let RespostaDoEnvio::Html(resposta) = resposta.context(limite)? else {
             return Err(FalhaLeitura::NaoConfirmado).context(limite);
         };
         let retornado =
             anotacao_do_formulario(&resposta, bloco, &identidade.id_documento).context(limite)?;
-        let mut esperado = foto.detalhe;
+        let mut esperado = foto.observada.detalhe;
         esperado.itens.get_mut(foto.alvo).context(limite)?.anotacoes = texto.clone();
         ensure!(
             retornado == texto
                 && releitura.oferta.identidade == *identidade
-                && releitura.detalhe == esperado,
+                && releitura.observada.detalhe == esperado,
             limite
         );
     }
@@ -308,7 +300,7 @@ pub(super) fn executar(
         println!(
             "{}",
             json!({
-                "unidade": foto.unidade, "bloco": bloco, "documento": documento,
+                "unidade": foto.observada.unidade, "bloco": bloco, "documento": documento,
                 "anotacao_anterior": anterior, "anotacao": texto,
                 "confirmado": confirmar, "alterado": alterado, "requisicoes": requisicoes,
             })

@@ -47,18 +47,25 @@ fn estado() -> (Connection, Instalacao) {
 
 #[test]
 fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
-    conferir_associacao(false);
+    conferir_associacao(false, false);
 }
 
 #[test]
 fn cli_reaproveita_a_oferta_para_anotar_e_retirar() {
-    conferir_associacao(true);
+    conferir_associacao(true, true);
 }
 
-fn conferir_associacao(reusar: bool) {
+#[test]
+fn cli_rele_lista_ja_aberta_ao_anotar_e_retirar_sem_indice() {
+    conferir_associacao(false, true);
+}
+
+fn conferir_associacao(reusar: bool, com_escopo: bool) {
     // Anotação, inspeção do homônimo, prévia e retirada, inspeção, segunda retirada e recusa.
     let (anotar, inspecionar, previa, retirar, listar) = if reusar {
         (6, 3, 2, 5, 2)
+    } else if com_escopo {
+        (7, 4, 3, 6, 0)
     } else {
         (8, 4, 3, 7, 0)
     };
@@ -67,7 +74,7 @@ fn conferir_associacao(reusar: bool) {
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
     let nome_hash = ["infra", "hash"].join("_");
-    let escopo = if reusar {
+    let escopo = if com_escopo {
         "&infra_sistema=100000100&infra_unidade_atual=110000001"
     } else {
         ""
@@ -254,7 +261,7 @@ fn conferir_associacao(reusar: bool) {
     let [anotacao, primeira_retirada, segunda_retirada] = posts.as_slice() else {
         panic!("Esperados três POSTs");
     };
-    assert_eq!(anotacao.0, listar + anotar - previa - 1);
+    assert_eq!(anotacao.0, listar + inspecionar);
     assert_eq!(
         primeira_retirada.0,
         listar + anotar + inspecionar + previa * 2
@@ -274,12 +281,28 @@ fn conferir_associacao(reusar: bool) {
             .1
             .contains("acao=rel_bloco_protocolo_excluir")
     );
+    for (posicao, _) in [anotacao, primeira_retirada, segunda_retirada] {
+        let leitura = &pedidos[posicao + 1];
+        assert!(leitura.starts_with("GET "));
+        let acao = if com_escopo {
+            "acao=bloco_assinatura_listar"
+        } else {
+            "acao=procedimento_controlar"
+        };
+        assert!(leitura.contains(acao), "{leitura}");
+    }
     assert_eq!(
         pedidos
             .iter()
             .filter(|p| p.contains("acao=procedimento_controlar"))
             .count(),
-        if reusar { 1 } else { 10 },
+        if reusar {
+            1
+        } else if com_escopo {
+            7
+        } else {
+            10
+        },
     );
     assert!(
         pedidos
