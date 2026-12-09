@@ -1,3 +1,9 @@
+---
+type: SEIObservation
+title: Reuso da lista de marcadores no PEN3
+description: Confirma unidade, escopo e contagem da CLI em sessão de treinamento
+---
+
 # PEN3: reuso da lista de marcadores
 
 Em 9 de dezembro de 2026, a sessão de treinamento PEN3 existente permaneceu ativa. Sem autenticar novamente, `marcador listar` foi executado com índice desabilitado: 2 requisições HTTP, estado ativo e 2 itens observados. A resposta apresentou unidade e escopo, e o valor da unidade foi conferido com o Controle. Os nomes, valores, cookie e URL assinada ficaram locais e não foram registrados.
