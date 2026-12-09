@@ -1,6 +1,8 @@
 use super::{Leitura, executar, json};
 use std::process::Output;
 
+type ResultadoExportacao = (Vec<Output>, Vec<String>, usize, Vec<Option<Vec<u8>>>);
+
 #[derive(Debug)]
 struct EtapasExportacao {
     modo: &'static str,
@@ -17,7 +19,7 @@ struct EtapasExportacao {
 fn etapas_exportacao(
     modo: &'static str,
     formato: &'static str,
-    (saidas, eventos, _, _): &(Vec<Output>, Vec<String>, usize, Vec<Option<Vec<u8>>>),
+    (saidas, eventos, _, _): &ResultadoExportacao,
 ) -> EtapasExportacao {
     let totais: Vec<_> = saidas
         .iter()
@@ -69,7 +71,7 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
     ];
     let resultados: Vec<_> = cenarios
         .into_iter()
-        .map(|(modo, formato, leitura)| executar(None, false, leitura, &[]))
+        .map(|(_, _, leitura)| executar(None, false, leitura, &[]))
         .collect();
     let medicoes: Vec<_> = cenarios
         .into_iter()
@@ -81,9 +83,14 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
     assert_eq!(
         medicoes
             .iter()
-            .map(|etapa| (etapa.formato, etapa.abertura))
+            .map(|etapa| (etapa.modo, etapa.formato, etapa.abertura))
             .collect::<Vec<_>>(),
-        [("zip", 4), ("zip", 1), ("pdf", 4), ("pdf", 1)],
+        [
+            ("sem índice", "zip", 4),
+            ("índice semeado pela criação", "zip", 1),
+            ("sem índice", "pdf", 4),
+            ("índice semeado pela criação", "pdf", 1),
+        ],
         "contagens e trilhas da abertura: {medicoes:#?}"
     );
     assert_eq!(
