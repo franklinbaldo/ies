@@ -127,11 +127,29 @@ fn estado(sobrestado: bool) -> (Connection, Instalacao) {
     (banco, instalacao)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum IndiceDeTeste {
+    Desligado,
+    Frio,
+    Aquecido,
+}
+
+impl IndiceDeTeste {
+    fn requisicoes_na_confirmacao(self) -> usize {
+        match self {
+            Self::Desligado => 8,
+            Self::Frio => 6,
+            Self::Aquecido => 5,
+        }
+    }
+}
+
 fn executar_cli(
     pasta: &Pasta,
     arquivos: [&std::path::Path; 4],
     porta_proxy: u16,
     argumentos: &[&str],
+    indice: IndiceDeTeste,
 ) -> Output {
     let [controle, cookie, origem, cert] = arquivos;
     Command::new(env!("CARGO_BIN_EXE_ies"))
@@ -142,6 +160,15 @@ fn executar_cli(
         .env("SSL_CERT_FILE", cert)
         .env("https_proxy", format!("http://127.0.0.1:{porta_proxy}"))
         .env("HOME", &pasta.0)
+        .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
+        .env(
+            "IES_SEM_INDICE",
+            if indice == IndiceDeTeste::Desligado {
+                "1"
+            } else {
+                "0"
+            },
+        )
         .env_remove("HTTPS_PROXY")
         .env_remove("all_proxy")
         .env_remove("ALL_PROXY")
@@ -153,7 +180,7 @@ fn executar_cli(
         .unwrap()
 }
 
-fn executar(sobrestado: bool, confirmar: bool) {
+fn executar(sobrestado: bool, confirmar: bool, indice: IndiceDeTeste) {
     let pasta = Pasta::nova();
     let (cert, tls_id) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -216,16 +243,34 @@ fn executar(sobrestado: bool, confirmar: bool) {
         ]
     };
     let mut argumentos = argumentos;
-    if confirmar {
-        argumentos.push("--confirmar");
-    }
     let arquivos = [
         controle.as_path(),
         cookie.as_path(),
         origem.as_path(),
         cert.as_path(),
     ];
-    let saida = executar_cli(&pasta, arquivos, porta_proxy, &argumentos);
+    if indice == IndiceDeTeste::Aquecido {
+        assert!(confirmar);
+        let previa = executar_cli(&pasta, arquivos, porta_proxy, &argumentos, indice);
+        assert!(
+            previa.status.success(),
+            "{}",
+            String::from_utf8_lossy(&previa.stderr)
+        );
+        let valor: serde_json::Value = serde_json::from_slice(&previa.stdout).unwrap();
+        assert_eq!(valor["confirmado"], false);
+        assert_eq!(valor["requisicoes"], 3);
+        assert!(trilha.lock().unwrap().iter().all(|pedido| {
+            pedido != "POST procedimento_sobrestar"
+                && pedido != "GET procedimento_remover_sobrestamento"
+        }));
+        trilha.lock().unwrap().clear();
+    }
+    if confirmar {
+        argumentos.push("--confirmar");
+    }
+    let saida = executar_cli(&pasta, arquivos, porta_proxy, &argumentos, indice);
+    let requisicoes = trilha.lock().unwrap().len();
     let releitura = confirmar.then(|| {
         executar_cli(
             &pasta,
@@ -240,6 +285,7 @@ fn executar(sobrestado: bool, confirmar: bool) {
                 "--sem-propriedades",
                 "--sem-marcadores",
             ],
+            indice,
         )
     });
     parar.store(true, Ordering::SeqCst);
@@ -254,6 +300,21 @@ fn executar(sobrestado: bool, confirmar: bool) {
         persistido.as_ref(),
         &pedidos,
     );
+    let valor: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    let esperado = if confirmar {
+        indice.requisicoes_na_confirmacao()
+    } else {
+        3
+    };
+    assert_eq!(valor["requisicoes"], requisicoes, "{indice:?}: {pedidos:?}");
+    assert_eq!(requisicoes, esperado, "{indice:?}: {pedidos:?}");
+    if indice == IndiceDeTeste::Aquecido {
+        assert_eq!(
+            &pedidos[..2],
+            ["GET procedimento_trabalhar", "GET procedimento_visualizar"]
+        );
+        assert_eq!(pedidos[requisicoes - 1], "GET procedimento_visualizar");
+    }
 }
 
 fn verificar(
@@ -330,13 +391,25 @@ fn verificar(
 
 #[test]
 fn bdd_269_01_previa_sobrestar_nao_altera_sqlite() {
-    executar(false, false);
+    executar(false, false, IndiceDeTeste::Desligado);
 }
 #[test]
 fn bdd_269_02_confirmacao_sobrestar_com_releitura_da_cli() {
-    executar(false, true);
+    for indice in [
+        IndiceDeTeste::Desligado,
+        IndiceDeTeste::Frio,
+        IndiceDeTeste::Aquecido,
+    ] {
+        executar(false, true, indice);
+    }
 }
 #[test]
 fn bdd_269_03_confirmacao_retomar_com_releitura_da_cli() {
-    executar(true, true);
+    for indice in [
+        IndiceDeTeste::Desligado,
+        IndiceDeTeste::Frio,
+        IndiceDeTeste::Aquecido,
+    ] {
+        executar(true, true, indice);
+    }
 }
