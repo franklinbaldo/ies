@@ -130,6 +130,28 @@ fn aceitar(listener: &TcpListener) -> TcpStream {
     }
 }
 
+fn aceitar_ate_inatividade(listener: &TcpListener) -> Option<TcpStream> {
+    listener.set_nonblocking(true).unwrap();
+    let desde = Instant::now();
+    loop {
+        match listener.accept() {
+            Ok((tcp, peer)) => {
+                assert!(peer.ip().is_loopback());
+                tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                tcp.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
+                return Some(tcp);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                if desde.elapsed() >= Duration::from_millis(750) {
+                    return None;
+                }
+                thread::sleep(Duration::from_millis(25));
+            }
+            Err(e) => panic!("accept: {e}"),
+        }
+    }
+}
+
 fn cabecalho(canal: &mut impl Read) -> Vec<u8> {
     let mut bytes = Vec::new();
     let mut b = [0u8; 1];
@@ -141,9 +163,24 @@ fn cabecalho(canal: &mut impl Read) -> Vec<u8> {
     bytes
 }
 
-fn encaminhar(canal: &mut impl Read, destino: &mut impl Write) {
+fn encaminhar(
+    canal: &mut impl Read,
+    destino: &mut impl Write,
+    eventos: Option<&std::sync::Arc<std::sync::Mutex<Vec<String>>>>,
+) {
     let cab = cabecalho(canal);
     let texto = std::str::from_utf8(&cab).unwrap();
+    if let Some(eventos) = eventos {
+        let linha = texto.lines().next().unwrap_or_default();
+        let mut partes = linha.split_whitespace();
+        let metodo = partes.next().unwrap_or_default();
+        let caminho = partes.next().unwrap_or_default();
+        let acao = caminho
+            .split_once("acao=")
+            .map(|(_, restante)| restante.split('&').next().unwrap_or_default())
+            .unwrap_or("sem_acao");
+        eventos.lock().unwrap().push(format!("{metodo} {acao}"));
+    }
     let tamanho = texto
         .lines()
         .find_map(|l| {
@@ -343,13 +380,22 @@ fn executar_com_sessao_e_assinaturas(
     assinaturas: u32,
     indisponivel_em: Option<usize>,
 ) -> Output {
+    let indexado = args.contains(&"__indice");
+    let sem_indice = args.contains(&"__sem_indice");
+    let coletar_eventos = args.contains(&"__eventos");
+    let medir = args.contains(&"__medir");
+    let argumentos: Vec<_> = args
+        .iter()
+        .copied()
+        .filter(|arg| !["__indice", "__sem_indice", "__eventos", "__medir"].contains(arg))
+        .collect();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
     let nome_hash = ["infra", "hash"].join("_");
     let url = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&{nome_hash}={}",
             "a".repeat(64)
         ),
     );
@@ -357,13 +403,23 @@ fn executar_com_sessao_e_assinaturas(
     let servidor = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let endereco = servidor.local_addr().unwrap();
     let banco = pasta.0.join("anti-ies.sqlite3");
+    let eventos = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let eventos_tunel = std::sync::Arc::clone(&eventos);
     let simulador = thread::spawn(move || {
         let (db, instalacao) = estado(&banco, com_documento, assinaturas, versao_restrita);
         if sessao_bloqueada {
             acesso_sessao::bloquear(&db, &instalacao, CENARIO).unwrap();
         }
-        for _ in 0..requisicoes {
-            let mut tcp = aceitar(&servidor);
+        for _ in 0..if medir { 16 } else { requisicoes } {
+            let tcp = if medir {
+                let Some(tcp) = aceitar_ate_inatividade(&servidor) else {
+                    break;
+                };
+                tcp
+            } else {
+                aceitar(&servidor)
+            };
+            let mut tcp = tcp;
             atender_http(&mut tcp, Some((&db, &instalacao, CENARIO))).unwrap();
         }
     });
@@ -371,14 +427,26 @@ fn executar_com_sessao_e_assinaturas(
     let porta = proxy.local_addr().unwrap().port();
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
-        for pedido in 0..requisicoes {
-            let mut tcp = aceitar(&proxy);
+        for pedido in 0..if medir { 16 } else { requisicoes } {
+            let tcp = if medir {
+                let Some(tcp) = aceitar_ate_inatividade(&proxy) else {
+                    break;
+                };
+                tcp
+            } else {
+                aceitar(&proxy)
+            };
+            let mut tcp = tcp;
             assert!(cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 .unwrap();
             let mut canal = tls.accept(tcp).expect("TLS de teste");
             let mut destino = TcpStream::connect(endereco).unwrap();
-            encaminhar(&mut canal, &mut destino);
+            encaminhar(
+                &mut canal,
+                &mut destino,
+                coletar_eventos.then_some(&eventos_tunel),
+            );
             destino.shutdown(Shutdown::Write).unwrap();
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
@@ -389,9 +457,10 @@ fn executar_com_sessao_e_assinaturas(
             canal.flush().unwrap();
         }
     });
-    let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
+    let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+    comando
         .current_dir(&pasta.0)
-        .args(args)
+        .args(&argumentos)
         .env("IES_URL_CONTROLE_FILE", url)
         .env("IES_COOKIE_FILE", cookie)
         .env("IES_ORIGEM_FILE", origem)
@@ -405,12 +474,24 @@ fn executar_com_sessao_e_assinaturas(
         .env_remove("no_proxy")
         .env_remove("IES_CONFIG_FILE")
         .env_remove("IES_CREDENCIAIS_FILE")
-        .output()
-        .expect("binário ies");
+        .env_remove("IES_INDICE_FILE")
+        .env_remove("IES_SEM_INDICE");
+    if indexado {
+        comando.env(
+            "IES_INDICE_FILE",
+            pasta.0.join("indice").join("ies.sqlite3"),
+        );
+    } else if sem_indice {
+        comando.env("IES_SEM_INDICE", "1");
+    }
+    let saida = comando.output().expect("binário ies");
     tunel.join().expect("proxy sem requisições restantes");
     simulador
         .join()
         .expect("anti-IES sem requisições restantes");
+    if coletar_eventos {
+        pasta.privado("eventos", &eventos.lock().unwrap().join("\n"));
+    }
     saida
 }
 fn json(saida: &Output) -> Value {
@@ -491,6 +572,9 @@ mod negativos;
 
 #[path = "aies_documento_cli/positivos.rs"]
 mod positivos;
+
+#[path = "aies_documento_cli/reuso_listar_versoes.rs"]
+mod reuso_listar_versoes;
 
 #[path = "aies_documento_cli/testes_cancelamento.rs"]
 mod testes_cancelamento;

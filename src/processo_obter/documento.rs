@@ -320,8 +320,15 @@ fn pela_pesquisa<V: EnvioDoProcesso, F: FimDaLeitura>(
         .ok_or(arvore_erro(ErroArvore::NoDoProcessoAusenteNaArvore))?;
     let contexto = contexto.com_nup(&nup);
     let aberta = ler_arvore_aberta(&contexto, &html, &id_procedimento).map_err(arvore_erro)?;
-    // A árvore confirmou o processo: o par e o link dela, como em processo NUP.
-    concluir(&contexto, &aberta.arvore, None, tela.arvore.as_str());
+    // A tela de trabalho veio do redirecionamento conferido da pesquisa e
+    // já validou processo e unidade; guardar esse link permite reabertura
+    // indexada sem repetir Controle e pesquisa.
+    concluir(
+        &contexto,
+        &aberta.arvore,
+        Some(trabalho),
+        tela.arvore.as_str(),
+    );
     let aberta = super::pastas::completar(&contexto, rede, &html, aberta).map_err(processo)?;
     contexto.aprender_documentos(&aberta.arvore);
     let Some(no) = aberta
