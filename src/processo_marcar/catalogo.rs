@@ -158,7 +158,6 @@ fn submissao_cadastro<V: EnvioDoProcesso>(
     (origem, cookie): (&str, &str),
     rede: &mut Contador<'_, V>,
     url_do_cadastro: &str,
-    id: &str,
     unidade: &str,
     rotulo: &Rotulo,
     texto: Option<&str>,
@@ -294,6 +293,7 @@ pub(crate) fn executar_atribuicao<V: EnvioDoProcesso>(
     };
     let link = acoes
         .marcadores
+        .as_ref()?
         .as_ref()
         .ok_or_else(|| recusa(ErroMarcar::LinkDeMarcadoresNaoPublicado, rede.feitas()))?;
     let instalacao = Instalacao::interpretar(sessao.origem)
@@ -341,7 +341,6 @@ pub(crate) fn executar_atribuicao<V: EnvioDoProcesso>(
         (sessao.origem, &acoes.cookie),
         &mut rede,
         &cadastro,
-        &aberto.arvore.processo.id,
         unidade,
         rotulo,
         texto,
