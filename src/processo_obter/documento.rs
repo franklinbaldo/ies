@@ -134,7 +134,7 @@ pub(crate) fn obter_documento_com_propriedades<V: EnvioDoProcesso>(
         versoes,
         propriedades,
     };
-    abrir(sessao, pedido, leitura, indice, envio)
+    abrir(sessao, pedido, leitura, false, indice, envio)
 }
 
 /// O documento aberto até a árvore conferida, sem o GET do conteúdo: o
@@ -145,36 +145,21 @@ pub(crate) fn abrir_documento_na_arvore<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<DocumentoNaArvoreAberto, ErroDocumentoObter> {
-    abrir(sessao, pedido, SoArvore, indice, envio)
+    abrir(sessao, pedido, SoArvore, false, indice, envio)
 }
 
-/// O documento conferido na árvore e o HTML dela (com URLs assinadas:
-/// `Debug` redigido).
-#[derive(PartialEq, Eq)]
-pub(crate) struct DocumentoNaArvoreAberto {
-    pub(crate) numero: String,
-    pub(crate) id_documento: String,
-    pub(crate) rotulo: String,
-    pub(crate) natureza: NaturezaDoDocumento,
-    pub(crate) processo: ProcessoNaArvore,
-    pub(crate) unidade: Option<String>,
-    pub(crate) resolvido_por: ResolvidoPor,
-    pub(crate) html: crate::tela_html::HtmlServido,
-    pub(crate) requisicoes: u8,
-    /// O cookie que a abertura leu e conferiu: a escrita não o relê.
-    pub(crate) cookie: crate::transporte::sessao::CookieLido,
+/// Carrega a tela que publica a unidade antes de abrir a árvore.
+pub(crate) fn abrir_documento_com_unidade<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+) -> Result<DocumentoNaArvoreAberto, ErroDocumentoObter> {
+    abrir(sessao, pedido, SoArvore, true, indice, envio)
 }
 
-impl std::fmt::Debug for DocumentoNaArvoreAberto {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DocumentoNaArvoreAberto")
-            .field("numero", &self.numero)
-            .field("id_documento", &self.id_documento)
-            .field("processo", &self.processo)
-            .field("html", &"<redigido>")
-            .finish_non_exhaustive()
-    }
-}
+mod aberto;
+pub(crate) use aberto::DocumentoNaArvoreAberto;
 
 /// O fim da leitura depois da árvore conferida, comum aos três caminhos.
 pub(super) trait FimDaLeitura: Copy {
@@ -234,6 +219,7 @@ fn abrir<V: EnvioDoProcesso, F: FimDaLeitura>(
     sessao: &SessaoDoProcesso<'_>,
     pedido: &PedidoDoDocumento<'_>,
     leitura: F,
+    unidade_exigida: bool,
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<F::Lido, ErroDocumentoObter> {
@@ -264,12 +250,21 @@ fn abrir<V: EnvioDoProcesso, F: FimDaLeitura>(
     if let Some(nup) = pedido.processo {
         let contexto = contexto.com_nup(nup.as_str());
         return super::documento_indice::pelo_processo(
-            &contexto, sessao, &mut rede, numero, leitura,
+            &contexto,
+            sessao,
+            &mut rede,
+            numero,
+            leitura,
+            unidade_exigida,
         );
     }
-    if let Some(obtido) =
-        super::documento_indice::pelo_indice(&contexto, &mut rede, numero, leitura)?
-    {
+    if let Some(obtido) = super::documento_indice::pelo_indice(
+        &contexto,
+        &mut rede,
+        numero,
+        leitura,
+        unidade_exigida,
+    )? {
         return Ok(obtido);
     }
     pela_pesquisa(&contexto, sessao, &mut rede, numero, leitura)
