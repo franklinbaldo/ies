@@ -2,13 +2,15 @@
 //! Forma da oferta: Todos `tests/paginas_reais/menu_blocos.html`,
 //! blob 8c1195a4b974f14f73cce13fbcbeb8fd464e546d (`UnB`).
 //! A confirmação usa exclusivamente formulário sintético, nunca executa JS.
-use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao};
+use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
-use crate::bloco::{self, BlocoLido, TipoBloco};
+use crate::bloco::{self, BlocoLido, ListaComLinks, TipoBloco};
 use crate::bloco_estado::EstadoDoBloco;
+use crate::colheita_do_controle::Colheita;
+use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::tela_html::{HtmlServido, arvore};
-use crate::{Cli, configuracao, controle_reconhecido, transporte};
+use crate::{Cli, configuracao, transporte};
 
 mod confirmacao;
 
@@ -31,11 +33,11 @@ struct Previa {
 
 fn projetar(
     html: &HtmlServido,
+    lido: &ListaComLinks,
     instalacao: &Instalacao,
     url: &str,
     numero: &str,
 ) -> Result<(BlocoLido, Option<String>), ErroDevolucao> {
-    let lido = bloco::ler_lista(html, TipoBloco::Assinatura).map_err(FalhaLeitura::from)?;
     let item = lido
         .lista
         .itens
@@ -104,45 +106,35 @@ fn executar_via<V: EnvioDoControle>(
     unidade_esperada: Option<&str>,
     numero: &str,
     confirmar: bool,
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Previa> {
     if sessao.origem() != "https://sei.test/sei" {
         return Err(ErroDevolucao::OrigemNaoSintetica.into());
     }
-    let controle = super::ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| envio.get(url, cookie),
-    )
-    .map_err(FalhaLeitura::from)?;
-    let unidade =
-        controle_reconhecido::unidade_do_controle(&controle.html).map_err(FalhaLeitura::from)?;
-    if unidade_esperada
-        .is_some_and(|v| v.split_whitespace().collect::<Vec<_>>().join(" ") != unidade)
-    {
-        return Err(FalhaLeitura::UnidadeInesperada.into());
-    }
-    let url = bloco::link_do_menu(
-        &controle.instalacao,
-        &controle.url,
-        &controle.html,
-        TipoBloco::Assinatura,
-    )
-    .map_err(FalhaLeitura::from)?;
-    let cookie = sessao.cookie().valor()?;
-    let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
-    let (bloco, destino) = projetar(&html, &controle.instalacao, &url, numero)?;
+    let esperada = unidade_esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
+    let tipo = TipoBloco::Assinatura;
+    let mut abertura = Abertura::nova(sessao, colheita, envio);
+    let (unidade, aberta) = if let Some(guardada) = abertura.guardada(tipo, esperada.as_deref())? {
+        guardada
+    } else {
+        let (controle, unidade) = abertura.controle(esperada.as_deref())?;
+        let url = bloco::link_do_menu(&controle.instalacao, &controle.url, &controle.html, tipo)?;
+        let aberta = abertura.publicada(&controle.instalacao, &url, tipo, &unidade)?;
+        (unidade, aberta)
+    };
+    let super::abertura::ListaAberta { tela, lista, .. } = aberta;
+    let (bloco, destino) = projetar(&tela.html, &lista, &tela.instalacao, &tela.url, numero)?;
     if confirmar {
+        let cookie = sessao.cookie().valor()?;
         let destino = destino.ok_or(ErroDevolucao::OfertaDeDevolucaoAusenteOuAmbigua)?;
-        let lista = bloco::ler_lista(&html, TipoBloco::Assinatura)?;
         anyhow::ensure!(
             lista.lista.itens.len() == lista.lista.total_declarado,
             FalhaLeitura::NaoConfirmado
         );
         super::destinos::confirmacao::ler_detalhe(
-            &controle.instalacao,
-            &url,
+            &tela.instalacao,
+            &tela.url,
             &lista,
             numero,
             cookie,
@@ -153,7 +145,7 @@ fn executar_via<V: EnvioDoControle>(
             .ok_or(FalhaLeitura::NaoConfirmado)?;
         let html = transporte::decodificar_resposta(resposta)?;
         let submissao = confirmacao::derivar(
-            &controle.instalacao,
+            &tela.instalacao,
             &crate::formulario_web::TelaServida {
                 url: &destino,
                 html: &html,
@@ -162,7 +154,13 @@ fn executar_via<V: EnvioDoControle>(
             &unidade,
             numero,
         )?;
-        confirmacao::executar(sessao, &unidade, lista.lista, numero, submissao, envio)?;
+        confirmacao::executar(
+            Abertura::nova(sessao, colheita, envio),
+            &unidade,
+            lista.lista,
+            numero,
+            submissao,
+        )?;
     }
     Ok(Previa {
         unidade,
@@ -175,11 +173,14 @@ pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Resu
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let previa = executar_via(
         &sessao,
         cli.unidade.as_deref(),
         numero,
         confirmar,
+        &colheita,
         &mut EnvioHttps,
     )?;
     if cli.json {
@@ -203,8 +204,10 @@ mod testes {
     use super::*;
     fn projetar_teste(html: &HtmlServido, numero: &str) -> Result<BlocoLido, ErroDevolucao> {
         let i = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let lista = bloco::ler_lista(html, TipoBloco::Assinatura).map_err(FalhaLeitura::from)?;
         projetar(
             html,
+            &lista,
             &i,
             "https://sei.test/sei/controlador.php?acao=bloco_assinatura_listar",
             numero,

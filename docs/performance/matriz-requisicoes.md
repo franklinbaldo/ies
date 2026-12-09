@@ -38,7 +38,7 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | `bloco.anotar` | Anotação de documento em bloco, prévia e confirmação | 4 na prévia e 8 na confirmação | [Bancada](../../tests/aies_bloco_cli/retirar.rs#L138) |
 | `bloco.concluir` | Bloco de assinatura com releitura padrão ou pelo filtro | 2 na prévia e 5 ou 6 na confirmação | [Código](../../src/bloco_cli/concluir.rs#L103) · [Releitura](../../src/bloco_cli/concluir/confirmacao.rs#L50) |
 | `bloco.criar` | Bloco de assinatura na prévia e confirmação | 3 → 2 na prévia e 6 → 4 na confirmação | [Teste de reúso](../../src/bloco_cli/tests_reuso.rs) · [Bancada](../../tests/aies_bloco_cli/fluxo.rs#L63) |
-| `bloco.devolver` | Bloco recebido, com devolução verificada | 2 na prévia e 7 na confirmação | [Bancada](../../tests/aies_bloco_cli/fluxo.rs#L63) |
+| `bloco.devolver` | Bloco recebido, com oferta da lista da mesma sessão e unidade | 2 → 1 na prévia e 7 → 5 na confirmação, com releitura depois do POST | [Bancada CLI](../../tests/aies_bloco_cli/devolver.rs) |
 | `bloco.disponibilizar` | Bloco gerado com documentos e destinos | 5 na prévia; 10 na confirmação sem oferta escopada, 9 quando Controle e lista publicam escopo de sessão/unidade e a leitura após POST reutiliza a lista | [Código](../../src/bloco_cli/disponibilizar.rs#L112) · [Bancada escopada](../../tests/aies_bloco_cli/cadeia/disponibilizar_reuso.rs) |
 | `bloco.excluir` | Bloco de assinatura vazio, com filtro na verificação | 3 na prévia e 7 na confirmação | [Código](../../src/bloco_cli/excluir.rs#L93) · [Releitura](../../src/bloco_cli/excluir.rs#L44) |
 | `bloco.incluir` | Documento ausente em bloco de assinatura, ou processo ausente em bloco interno ou de reunião | Documento: abertura + 4 na prévia e + 8 na confirmação. Processo: resolução do bloco + abertura na prévia e mais 6 na confirmação. Com as três ofertas guardadas, a resolução passa de 5 para 4 GETs | [Reúso do catálogo](../../src/bloco_cli/tests_reuso.rs) · [Documento](../../src/bloco_incluir.rs#L219) · [Processo](../../src/bloco_incluir_cli.rs#L125) · [Confirmação](../../src/bloco_incluir/processo_sintetico.rs#L187) |
@@ -103,6 +103,14 @@ Conte as requisições de cada etapa na ordem em que a pessoa usa os comandos e 
 | Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
 | --- | --- | --- | --- | --- |
 | Buscar processos na página 2 com autocomplete e abrir um resultado até a árvore | 5 requisições | 3 → 2 ao usar o link de trabalho publicado no resultado | 8 → 7 | [PEN3](../validacao-live/2026-12-09-pen3-busca-abrir-processo.md) |
+
+## Reúso entre comandos
+
+Conte as requisições de cada etapa na ordem em que a pessoa usa os comandos e some o total. A etapa anterior pode guardar uma oferta que a seguinte usa na mesma sessão e unidade. Se uma consulta extra servir apenas para aquecer o índice, inclua seu custo na jornada.
+
+| Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
+| --- | --- | --- | --- | --- |
+| Listar blocos de assinatura e devolver um bloco recebido | 2 GETs | 7 → 5 ao usar a oferta da lista antes e depois do POST | 9 → 7 | [Bancada CLI](../../tests/aies_bloco_cli/devolver.rs) |
 
 ## Entradas por ID sem `infra_hash`
 

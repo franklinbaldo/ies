@@ -1,5 +1,5 @@
 //! Confirmação sintética; um POST, releitura independente, sem retry.
-use super::{EnvioDoControle, FalhaLeitura, ReferenciasDaSessao};
+use super::{Abertura, EnvioDoControle, FalhaLeitura};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{ListaDeBlocos, TipoBloco};
 use crate::consulta_do_controlador::ConsultaDoControlador;
@@ -73,12 +73,11 @@ fn efeito_incerto() -> anyhow::Error {
 }
 
 pub(super) fn executar<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
+    abertura: Abertura<'_, '_, V>,
     unidade: &str,
     mut esperada: ListaDeBlocos,
     numero: &str,
     submissao: SubmissaoDerivada,
-    envio: &mut V,
 ) -> anyhow::Result<()> {
     esperada.itens.retain(|b| b.numero != numero);
     esperada.total_declarado = esperada.itens.len();
@@ -86,8 +85,10 @@ pub(super) fn executar<V: EnvioDoControle>(
         inicio: 1,
         fim: esperada.total_declarado,
     });
-    let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c))
-        .map_err(|erro| anyhow::Error::new(erro).context(AVISO))?;
+    let resposta = enviar_submissao_via(submissao, abertura.sessao.cookie(), |s, c| {
+        abertura.envio.post(s, c)
+    })
+    .map_err(|erro| anyhow::Error::new(erro).context(AVISO))?;
     let RespostaDoEnvio::Redirecionamento(r) = resposta else {
         return Err(efeito_incerto());
     };
@@ -97,13 +98,12 @@ pub(super) fn executar<V: EnvioDoControle>(
             ACAO.como_na_url()
         )
     });
-    let depois = super::super::ler_tipado_via(
-        sessao,
+    let depois = super::super::ler_tipado(
+        abertura,
         Some(unidade),
         TipoBloco::Assinatura,
         None,
         Some(1),
-        envio,
     )
     .map_err(|erro| anyhow::Error::new(erro).context(AVISO))?;
     let super::super::Leitura::Lista(lista) = depois.leitura else {
