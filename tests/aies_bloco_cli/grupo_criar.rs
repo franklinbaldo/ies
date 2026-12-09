@@ -66,33 +66,45 @@ fn cli_cria_primeiro_grupo_de_blocos_em_catalogo_vazio() {
 
 #[test]
 fn cli_reusa_oferta_publicada_do_catalogo_na_mesma_sessao_e_unidade() {
-    let pedidos = conferir_bancada(
-        5,
-        5,
+    let pedidos = conferir_bancada_com_indice(
+        10,
+        7,
         vec![grupo("007", "Grupo inicial")],
         vec![],
+        true,
         |executar| {
             let lista = executar(&["unidade", "listar-grupos-bloco"]);
             assert_eq!(lista["requisicoes"], 3);
             let previa = executar(&["grupo-bloco", "criar", "--nome", NOME]);
-            assert_eq!(
-                previa,
-                valor!({"unidade": UNIDADE, "nome": NOME, "id_grupo": null, "confirmado": false, "requisicoes": 2})
+            assert_eq!(previa["requisicoes"], 2);
+            let criado = executar(&["grupo-bloco", "criar", "--nome", NOME, "--confirmar"]);
+            assert_eq!(criado["requisicoes"], 4);
+            assert_eq!(criado["confirmado"], true);
+            conferir_itens(
+                executar,
+                &[
+                    valor!({"id":"42","nome":"Revisão & Jurídico"}),
+                    valor!({"id":"007","nome":"Grupo inicial"}),
+                ],
             );
         },
-        |observado| assert_eq!(observado, [grupo("007", "Grupo inicial")]),
+        |observado| {
+            assert_eq!(observado.len(), 2);
+            assert!(observado.contains(&grupo("007", "Grupo inicial")));
+            assert!(observado.contains(&grupo("42", NOME)));
+        },
     );
-    assert_eq!(pedidos.len(), 5);
-    assert!(pedidos.iter().all(|pedido| pedido.starts_with("GET ")));
+    conferir_post_unico(&pedidos, 7, "grupo_bloco_cadastrar");
 }
 
 #[test]
 fn cli_altera_grupo_com_oferta_publicada_na_mesma_sessao_e_unidade() {
-    let pedidos = conferir_bancada(
-        9,
+    let pedidos = conferir_bancada_com_indice(
+        10,
         7,
         vec![grupo("007", "Grupo inicial"), grupo("090", "Outro grupo")],
         vec![],
+        true,
         |executar| {
             assert_eq!(
                 executar(&["unidade", "listar-grupos-bloco"])["requisicoes"],
@@ -109,6 +121,13 @@ fn cli_altera_grupo_com_oferta_publicada_na_mesma_sessao_e_unidade() {
                 "--confirmar",
             ]);
             assert_eq!(alterado["requisicoes"], 4);
+            conferir_itens(
+                executar,
+                &[
+                    valor!({"id":"007","nome":"Revisão & Jurídico"}),
+                    valor!({"id":"090","nome":"Outro grupo"}),
+                ],
+            );
         },
         |observado| {
             assert_eq!(observado.len(), 2);
@@ -121,11 +140,12 @@ fn cli_altera_grupo_com_oferta_publicada_na_mesma_sessao_e_unidade() {
 
 #[test]
 fn cli_exclui_grupo_com_oferta_publicada_na_mesma_sessao_e_unidade() {
-    let pedidos = conferir_bancada(
-        7,
+    let pedidos = conferir_bancada_com_indice(
+        8,
         5,
         vec![grupo("007", "Grupo removido"), grupo("090", "Outro grupo")],
         vec![],
+        true,
         |executar| {
             assert_eq!(
                 executar(&["unidade", "listar-grupos-bloco"])["requisicoes"],
@@ -135,6 +155,7 @@ fn cli_exclui_grupo_com_oferta_publicada_na_mesma_sessao_e_unidade() {
             assert_eq!(previa["requisicoes"], 1);
             let excluido = executar(&["grupo-bloco", "excluir", "007", "--confirmar"]);
             assert_eq!(excluido["requisicoes"], 3);
+            conferir_itens(executar, &[valor!({"id":"090","nome":"Outro grupo"})]);
         },
         |observado| assert_eq!(observado, [grupo("090", "Outro grupo")].as_slice()),
     );
@@ -295,17 +316,40 @@ fn conferir_bancada(
     cli: impl FnOnce(&dyn Fn(&[&str]) -> Value),
     efeito: impl FnOnce(Vec<Grupo>) + Send + 'static,
 ) -> Vec<String> {
+    conferir_bancada_com_indice(
+        pedidos,
+        antes_do_post,
+        da_unidade,
+        de_outra,
+        false,
+        cli,
+        efeito,
+    )
+}
+
+fn conferir_bancada_com_indice(
+    pedidos: usize,
+    antes_do_post: usize,
+    da_unidade: Vec<Grupo>,
+    de_outra: Vec<Grupo>,
+    com_indice: bool,
+    cli: impl FnOnce(&dyn Fn(&[&str]) -> Value),
+    efeito: impl FnOnce(Vec<Grupo>) + Send + 'static,
+) -> Vec<String> {
     let pasta = Pasta::nova();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
     let nome_hash = ["infra", "hash"].join("_");
-    let controle = pasta.privado(
-        "url",
-        &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
-            "a".repeat(64)
-        ),
+    let url = format!(
+        "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
+        "a".repeat(64)
     );
+    let url = if com_indice {
+        format!("{url}&infra_sistema=100000100&infra_unidade_atual=7")
+    } else {
+        url
+    };
+    let controle = pasta.privado("url", &url);
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
     let servidor = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let endereco = servidor.local_addr().unwrap();
@@ -331,7 +375,8 @@ fn conferir_bancada(
     let porta = proxy.local_addr().unwrap().port();
     let tunel = iniciar_tunel(proxy, identidade, endereco, pedidos);
     let executar = |args: &[&str]| {
-        let resultado = Command::new(env!("CARGO_BIN_EXE_ies"))
+        let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+        comando
             .args(["--json", "--unidade", UNIDADE])
             .args(args)
             .env("IES_URL_CONTROLE_FILE", &controle)
@@ -340,15 +385,20 @@ fn conferir_bancada(
             .env("SSL_CERT_FILE", &cert)
             .env("https_proxy", format!("http://127.0.0.1:{porta}"))
             .env("HOME", &pasta.0)
+            .env_remove("IES_SEM_INDICE")
             .env_remove("HTTPS_PROXY")
             .env_remove("ALL_PROXY")
             .env_remove("all_proxy")
             .env_remove("NO_PROXY")
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
-            .env_remove("IES_CREDENCIAIS_FILE")
-            .output()
-            .unwrap();
+            .env_remove("IES_CREDENCIAIS_FILE");
+        if com_indice {
+            comando.env("IES_INDICE_FILE", pasta.0.join("indice.sqlite3"));
+        } else {
+            comando.env_remove("IES_INDICE_FILE");
+        }
+        let resultado = comando.output().unwrap();
         assert!(
             resultado.status.success(),
             "{}",
