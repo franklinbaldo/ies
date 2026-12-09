@@ -11,14 +11,6 @@ use crate::{controle_reconhecido, unidade_lupa};
 
 const LISTAR: AcaoDoSei = AcaoDoSei::GrupoUnidadeListar;
 
-pub(super) fn abrir_lista_via<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
-    unidade_esperada: Option<&str>,
-    envio: &mut V,
-) -> anyhow::Result<(String, Instalacao, TelaAtual)> {
-    abrir_lista_com_colheita(sessao, unidade_esperada, &Colheita::nenhuma(), envio)
-}
-
 pub(super) fn abrir_lista_com_colheita<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,

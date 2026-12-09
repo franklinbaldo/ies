@@ -17,7 +17,7 @@ mod criar;
 mod excluir;
 mod paginacao;
 mod reuso;
-use reuso::{abrir_lista_com_colheita, abrir_lista_via};
+use reuso::abrir_lista_com_colheita;
 
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum Acao {
