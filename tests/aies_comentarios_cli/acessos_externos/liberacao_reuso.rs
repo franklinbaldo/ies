@@ -1,4 +1,4 @@
-use super::super::super::{CENARIO, Modo, NUP, com_bancada, estado};
+use super::super::{CENARIO, Modo, NUP, com_bancada, estado};
 use super::item;
 use iesei::processo_acessos_externos::guardar;
 use iesei::processo_acessos_externos::liberacao::{Contato, Oferta, guardar as ofertar};
