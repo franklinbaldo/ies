@@ -28,7 +28,7 @@ use rede::{aceitar, ler_pedido};
 
 #[path = "aies_acompanhamento_cli/execucao.rs"]
 mod execucao;
-use execucao::{executar_cli_com_indice, executar_comando_na_pasta_com_indice};
+use execucao::executar_comando_na_pasta_com_indice;
 
 const ORIGEM: &str = "https://sei.treinamento.unb.br/sei";
 const CENARIO: &str = "bdd-348-acompanhar";

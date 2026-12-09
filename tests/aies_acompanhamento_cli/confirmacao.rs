@@ -64,6 +64,7 @@ fn abrir_processo_aquece_a_arvore_para_confirmar_retirada_sem_reabrir_apos_post(
     ];
     let estado = EstadoInicial::GrupoG;
     let jornada = |indice_ligado| {
+        let pasta = Pasta::nova();
         let (abertura, trilha_abertura, _, _) = executar_comando_na_pasta_com_indice(
             &pasta,
             Comando {
