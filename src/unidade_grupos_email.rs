@@ -267,6 +267,15 @@ fn ler_via<R: Read>(
     Ok(catalogo_via(url_controle, origem, cookie, unidade_pedida, get)?.lista)
 }
 
+fn sessao() -> anyhow::Result<ReferenciasDaSessao> {
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    Ok(ReferenciasDaSessao::ler(
+        &arquivos.url_controle,
+        &arquivos.origem,
+        &arquivos.cookie,
+    )?)
+}
+
 fn ler_listagem_via<R: Read>(
     url_controle: &str,
     origem: &str,
@@ -282,7 +291,7 @@ fn ler_listagem_via<R: Read>(
         requisicoes.registrar();
         get(url, valor_cookie)
     };
-    if let Some((unidade, lista)) = colheita.tentar_lista(
+    if let Some((_unidade, lista)) = colheita.tentar_lista(
         AcaoDoSei::GrupoEmailListar,
         unidade_pedida,
         |url| {
@@ -317,8 +326,7 @@ fn ler_listagem_via<R: Read>(
 
 pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
-    let sessao =
-        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let sessao = sessao()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
     let lista = ler_listagem_via(
