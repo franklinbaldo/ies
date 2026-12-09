@@ -10,6 +10,7 @@ const COMANDO: &[&str] = &[
     "acessos-externos",
     NUP,
 ];
+const COMANDO_SEM_UNIDADE: &[&str] = &["--json", "processo", "acessos-externos", NUP];
 
 fn item(id: &str, cancelada_em: &str) -> Item {
     Item {
@@ -115,6 +116,67 @@ fn trabalho_guardado_reduz_a_segunda_leitura_com_unidade_conferida() {
             "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
             "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET acesso_externo_gerenciar",
+            "GET procedimento_controlar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET acesso_externo_gerenciar",
+        ]
+    );
+}
+
+#[test]
+fn arvore_guardada_reduz_leitura_sem_unidade_explicita() {
+    let ((primeira, segunda, sem_indice), eventos) = com_bancada(
+        Modo::Completa,
+        || {
+            let (mut banco, origem) = estado(Modo::Desconhecida);
+            guardar(
+                &mut banco,
+                &origem,
+                CENARIO,
+                "10",
+                "TESTE",
+                &[item("007", "")],
+            )
+            .unwrap();
+            (banco, origem)
+        },
+        |chamar| {
+            let sem_indice = [COMANDO_SEM_UNIDADE, &["__sem_indice"]].concat();
+            (
+                chamar(COMANDO_SEM_UNIDADE),
+                chamar(COMANDO_SEM_UNIDADE),
+                chamar(&sem_indice),
+            )
+        },
+    );
+    let json = |saida: &std::process::Output| -> Value {
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        serde_json::from_slice(&saida.stdout).unwrap()
+    };
+    let primeira = json(&primeira);
+    let segunda = json(&segunda);
+    let sem_indice = json(&sem_indice);
+    for campo in ["itens", "total", "processo"] {
+        assert_eq!(primeira[campo], segunda[campo]);
+        assert_eq!(primeira[campo], sem_indice[campo]);
+    }
+    assert_eq!(primeira["requisicoes"], 4);
+    assert_eq!(segunda["requisicoes"], 2);
+    assert_eq!(sem_indice["requisicoes"], 4);
+    assert_eq!(
+        eventos,
+        [
+            "GET procedimento_controlar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET acesso_externo_gerenciar",
             "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
             "GET procedimento_controlar",
