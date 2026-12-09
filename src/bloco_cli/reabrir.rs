@@ -1,14 +1,16 @@
 //! Candidato posterior a #967: cliente de reabertura sintética.
 //! Compor com backend Polvo R501. Não é replay do SEI real.
-use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao};
+use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
-use crate::bloco::{self, BlocoLido, TipoBloco};
+use crate::bloco::{self, BlocoLido, ListaComLinks, TipoBloco};
 use crate::bloco_estado::EstadoDoBloco;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::formulario_web::{RespostaDoEnvio, TelaServida, enviar_submissao_via};
+use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::tela_html::{HtmlServido, arvore};
-use crate::{Cli, configuracao, controle_contexto, controle_reconhecido, transporte};
+use crate::{Cli, configuracao, controle_contexto};
 
 const ACAO: AcaoDoSei = AcaoDoSei::BlocoAssinaturaReabrirSintetico;
 const AVISO: &str =
@@ -34,11 +36,11 @@ fn conferir_unidade(html: &HtmlServido, unidade: &str) -> anyhow::Result<()> {
 
 fn projetar(
     html: &HtmlServido,
+    lista: &ListaComLinks,
     instalacao: &Instalacao,
     url: &str,
     numero: &str,
 ) -> anyhow::Result<(BlocoLido, String)> {
-    let lista = bloco::ler_lista(html, TipoBloco::Assinatura)?;
     let item = lista
         .lista
         .itens
@@ -88,28 +90,14 @@ fn projetar(
 }
 
 fn reler<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
+    abertura: &mut Abertura<'_, '_, V>,
     unidade: &str,
     antes: &BlocoLido,
-    envio: &mut V,
 ) -> anyhow::Result<()> {
-    let controle = super::ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| envio.get(url, cookie),
-    )?;
-    let atual = controle_reconhecido::unidade_do_controle(&controle.html)?;
-    anyhow::ensure!(atual == unidade, FalhaLeitura::UnidadeInesperada);
-    let url = bloco::link_do_menu(
-        &controle.instalacao,
-        &controle.url,
-        &controle.html,
-        TipoBloco::Assinatura,
-    )?;
-    let html = transporte::decodificar_resposta(envio.get(&url, sessao.cookie().valor()?)?)?;
-    conferir_unidade(&html, unidade)?;
-    let lista = bloco::ler_lista(&html, TipoBloco::Assinatura)?;
+    let (_, aberta) = abertura.lista(TipoBloco::Assinatura, Some(unidade))?;
+    let tela = aberta.tela;
+    conferir_unidade(&tela.html, unidade)?;
+    let lista = aberta.lista;
     let depois = lista
         .lista
         .itens
@@ -123,8 +111,8 @@ fn reler<V: EnvioDoControle>(
         FalhaLeitura::NaoConfirmado
     );
     bloco::resolver_link(
-        &controle.instalacao,
-        &url,
+        &tela.instalacao,
+        &tela.url,
         lista.href_do_bloco(&antes.numero)?,
         AcaoDoSei::RelBlocoProtocoloListar,
         Some(&antes.numero),
@@ -133,64 +121,55 @@ fn reler<V: EnvioDoControle>(
 }
 
 fn executar_via<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
+    mut abertura: Abertura<'_, '_, V>,
     unidade_esperada: Option<&str>,
     numero: &str,
     confirmar: bool,
-    envio: &mut V,
 ) -> anyhow::Result<Previa> {
+    let sessao = abertura.sessao;
     anyhow::ensure!(
         sessao.origem() == "https://sei.test/sei",
         FalhaLeitura::NaoConfirmado
     );
-    let controle = super::ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| envio.get(url, cookie),
-    )?;
-    let unidade = controle_reconhecido::unidade_do_controle(&controle.html)?;
-    anyhow::ensure!(
-        unidade_esperada
-            .is_none_or(|v| v.split_whitespace().collect::<Vec<_>>().join(" ") == unidade),
-        FalhaLeitura::UnidadeInesperada
-    );
-    let url = bloco::link_do_menu(
-        &controle.instalacao,
-        &controle.url,
-        &controle.html,
-        TipoBloco::Assinatura,
-    )?;
+    let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, unidade_esperada)?;
+    let tela = aberta.tela;
     let cookie = sessao.cookie().valor()?;
-    let resposta = envio.get(&url, cookie)?;
-    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime);
-    let html = transporte::decodificar_resposta(resposta)?;
-    conferir_unidade(&html, &unidade)?;
-    let lista = bloco::ler_lista(&html, TipoBloco::Assinatura)?;
+    conferir_unidade(&tela.html, &unidade)?;
+    let lista = aberta.lista;
     let filtro_consultado = !lista.lista.itens.iter().any(|b| b.numero == numero);
     let (mut bloco, destino) = if filtro_consultado {
         let filtro = super::concluir::filtro::derivar_filtro(
-            &controle.instalacao,
+            &tela.instalacao,
             &TelaServida {
-                url: &url,
-                html: &html,
-                codificacao: codificacao.ok_or(FalhaLeitura::NaoConfirmado)?,
+                url: &tela.url,
+                html: &tela.html,
+                codificacao: crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
+                    .ok_or(FalhaLeitura::NaoConfirmado)?,
             },
             &unidade,
         )?;
         let url_filtro = filtro.url().to_owned();
-        let resposta = enviar_submissao_via(filtro, sessao.cookie(), |s, c| envio.post(s, c))?;
+        let resposta =
+            enviar_submissao_via(filtro, sessao.cookie(), |s, c| abertura.envio.post(s, c))?;
         let RespostaDoEnvio::Html(filtrada) = resposta else {
             return Err(FalhaLeitura::NaoConfirmado.into());
         };
         conferir_unidade(&filtrada, &unidade)?;
-        projetar(&filtrada, &controle.instalacao, &url_filtro, numero)?
+        let lista_filtrada = bloco::ler_lista(&filtrada, TipoBloco::Assinatura)?;
+        projetar(
+            &filtrada,
+            &lista_filtrada,
+            &tela.instalacao,
+            &url_filtro,
+            numero,
+        )?
     } else {
-        projetar(&html, &controle.instalacao, &url, numero)?
+        projetar(&tela.html, &lista, &tela.instalacao, &tela.url, numero)?
     };
     if confirmar {
         // GET mutador uma vez; 302 é dado, nunca navegação.
-        let resposta = envio
+        let resposta = abertura
+            .envio
             .get(&destino, cookie)
             .map_err(|e| anyhow::Error::new(e).context(AVISO))?;
         let esperado = format!(
@@ -201,7 +180,7 @@ fn executar_via<V: EnvioDoControle>(
         {
             return Err(anyhow::Error::new(FalhaLeitura::NaoConfirmado).context(AVISO));
         }
-        reler(sessao, &unidade, &bloco, envio).map_err(|e| e.context(AVISO))?;
+        reler(&mut abertura, &unidade, &bloco).map_err(|e| e.context(AVISO))?;
         bloco.estado = EstadoDoBloco::Gerado;
     }
     Ok(Previa {
@@ -216,12 +195,13 @@ pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Resu
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let previa = executar_via(
-        &sessao,
+        Abertura::nova(&sessao, &colheita, &mut EnvioHttps),
         cli.unidade.as_deref(),
         numero,
         confirmar,
-        &mut EnvioHttps,
     )?;
     if cli.json {
         println!("{}", serde_json::to_string_pretty(&previa)?);
@@ -259,8 +239,10 @@ mod testes {
             "<table id='tblBlocos'><caption>Lista de Blocos ({total} registros):</caption><tr><th>Número</th><th>Estado</th><th>Descrição</th><th>Ações</th></tr>{linhas}</table>"
         ));
         let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let lista = bloco::ler_lista(&html, TipoBloco::Assinatura)?;
         projetar(
             &html,
+            &lista,
             &origem,
             "https://sei.test/sei/controlador.php?acao=bloco_assinatura_listar",
             "007",
