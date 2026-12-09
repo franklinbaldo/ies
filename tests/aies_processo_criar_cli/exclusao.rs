@@ -158,3 +158,74 @@ fn exclusao_sem_prova_independente_recusa_confirmacao_sem_repetir() {
     assert!(depois.alvo.is_none());
     assert!(depois.vizinho.is_some());
 }
+
+#[test]
+fn exclusao_reusa_a_abertura_entre_previa_e_confirmacao() {
+    let mut estados = Vec::new();
+    for reusar in [false, true] {
+        let mut previa = vec!["--json", "--unidade", "TESTE", "processo", "excluir", NUP];
+        let mut confirmar = previa.clone();
+        confirmar.push("--confirmar");
+        if !reusar {
+            previa.push("__sem_indice");
+            confirmar.push("__sem_indice");
+        }
+        let (previa, confirmado, (pedidos_previa, pedidos_confirmacao), antes, depois) =
+            super::executar_em_bancada_com_jornada(
+                &previa,
+                false,
+                preparar,
+                observar,
+                |_, _| {},
+                super::OrigemNaBancada {
+                    url: super::ORIGEM,
+                    corpo_post: None,
+                },
+                |executar, saida, _, _| {
+                    assert!(saida.status.success(), "{saida:?}");
+                    Some(executar(&confirmar))
+                },
+            );
+        let confirmado = confirmado.unwrap();
+        assert!(
+            confirmado.status.success(),
+            "{confirmado:?}; {pedidos_confirmacao:?}"
+        );
+        let previa: Value = serde_json::from_slice(&previa.stdout).unwrap();
+        let confirmado: Value = serde_json::from_slice(&confirmado.stdout).unwrap();
+        assert_eq!(previa["confirmado"], false);
+        assert_eq!(confirmado["confirmado"], true);
+        assert_eq!(confirmado["resposta_reconhecida"], true);
+        assert_eq!(previa["nup"], confirmado["nup"]);
+        assert_eq!(previa["id_procedimento"], confirmado["id_procedimento"]);
+        assert_eq!(previa["requisicoes"], pedidos_previa.len());
+        assert_eq!(confirmado["requisicoes"], pedidos_confirmacao.len());
+
+        let abertura = [
+            "GET procedimento_trabalhar 200",
+            "GET procedimento_visualizar 200",
+        ];
+        let controle = ["GET procedimento_controlar 200"];
+        assert_eq!(pedidos_previa, [controle.as_slice(), &abertura].concat());
+        let mut esperadas = Vec::new();
+        if !reusar {
+            esperadas.extend(controle);
+        }
+        esperadas.extend(abertura);
+        esperadas.extend([
+            "GET arvore_visualizar 200",
+            "GET procedimento_excluir 200",
+            "GET procedimento_controlar 200",
+            "POST protocolo_pesquisa_rapida 200",
+        ]);
+        assert_eq!(pedidos_confirmacao, esperadas);
+        assert_eq!(
+            pedidos_previa.len() + pedidos_confirmacao.len(),
+            if reusar { 9 } else { 10 },
+        );
+        assert!(antes.alvo.is_some() && depois.alvo.is_none() && depois.excluido);
+        assert_eq!(antes.vizinho, depois.vizinho);
+        estados.push((antes, depois));
+    }
+    assert_eq!(estados[0], estados[1]);
+}
