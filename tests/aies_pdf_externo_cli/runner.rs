@@ -82,7 +82,7 @@ pub(super) fn executar_bancada(
     let indice = aquecer
         || matches!(
             leitura,
-            Leitura::ZipComIndice | Leitura::ZipComIndiceUnidade
+            Leitura::ZipComIndice | Leitura::ZipComIndiceUnidade | Leitura::PdfComIndiceUnidade
         );
     let origem = pasta.privado("origem", ORIGEM);
     let chave = ["infra", "hash"].join("_");
@@ -361,9 +361,10 @@ pub(super) fn executar_bancada(
         "--sem-cache",
     ];
     let (formato, nome) = match leitura {
-        Leitura::PdfProcesso | Leitura::PdfIntegralObservado(_) | Leitura::PdfSelecao(_) => {
-            ("pdf", "processo.pdf")
-        }
+        Leitura::PdfProcesso
+        | Leitura::PdfComIndiceUnidade
+        | Leitura::PdfIntegralObservado(_)
+        | Leitura::PdfSelecao(_) => ("pdf", "processo.pdf"),
         _ => ("zip", "processo.zip"),
     };
     let exportado = destino_arquivo.join(nome);
@@ -378,7 +379,10 @@ pub(super) fn executar_bancada(
         exportado.to_str().unwrap(),
     ]
     .to_vec();
-    if matches!(leitura, Leitura::ZipComIndiceUnidade) {
+    if matches!(
+        leitura,
+        Leitura::ZipComIndiceUnidade | Leitura::PdfComIndiceUnidade
+    ) {
         exportar.extend(["--unidade", "TESTE"]);
     }
     let mut exportar_selecao = exportar.to_vec();
@@ -414,6 +418,7 @@ pub(super) fn executar_bancada(
         | Leitura::ZipComIndice
         | Leitura::ZipComIndiceUnidade
         | Leitura::PdfProcesso
+        | Leitura::PdfComIndiceUnidade
         | Leitura::PdfIntegralObservado(_) => comandos.push(&exportar),
         Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_) => comandos.push(&exportar_selecao),
         _ => {}
@@ -517,6 +522,7 @@ pub(super) fn executar_bancada(
         | Leitura::ZipComIndice
         | Leitura::ZipComIndiceUnidade
         | Leitura::PdfProcesso
+        | Leitura::PdfComIndiceUnidade
         | Leitura::PdfIntegralObservado(_)
         | Leitura::ZipSelecao(_)
         | Leitura::PdfSelecao(_) => {

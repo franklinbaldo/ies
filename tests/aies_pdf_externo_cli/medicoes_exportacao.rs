@@ -1,4 +1,102 @@
 use super::{Leitura, executar, json};
+use std::process::Output;
+
+#[derive(Debug)]
+struct EtapasExportacao {
+    modo: &'static str,
+    formato: &'static str,
+    abertura: usize,
+    trilha_abertura: Vec<String>,
+    exportacao: usize,
+    trilha_exportacao: Vec<String>,
+    jornada: usize,
+    sucesso: bool,
+    formato_recebido: String,
+}
+
+fn etapas_exportacao(
+    modo: &'static str,
+    formato: &'static str,
+    (saidas, eventos, _, _): &(Vec<Output>, Vec<String>, usize, Vec<Option<Vec<u8>>>),
+) -> EtapasExportacao {
+    let totais: Vec<_> = saidas
+        .iter()
+        .map(|saida| {
+            json(saida)["requisicoes"]
+                .as_u64()
+                .expect("total por comando") as usize
+        })
+        .collect();
+    assert_eq!(saidas.len(), 3, "saída dos comandos: {totais:?}");
+    let inicio_abertura = totais[0];
+    let inicio_exportacao = inicio_abertura + totais[1];
+    let abertura = totais[1];
+    let exportacao = totais[2];
+    EtapasExportacao {
+        modo,
+        formato,
+        abertura,
+        trilha_abertura: eventos[inicio_abertura..inicio_exportacao].to_vec(),
+        exportacao,
+        trilha_exportacao: eventos[inicio_exportacao..inicio_exportacao + exportacao].to_vec(),
+        jornada: abertura + exportacao,
+        sucesso: saidas.iter().all(|saida| saida.status.success()),
+        formato_recebido: json(saidas.last().expect("comando de exportação"))["formato"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+    }
+}
+
+#[test]
+fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado() {
+    let cenarios = [
+        ("sem índice", "zip", Leitura::Zip),
+        ("reúso", "zip", Leitura::ZipComIndiceUnidade),
+        ("sem índice", "pdf", Leitura::PdfProcesso),
+        ("reúso", "pdf", Leitura::PdfComIndiceUnidade),
+    ];
+    let resultados: Vec<_> = cenarios
+        .into_iter()
+        .map(|(modo, formato, leitura)| executar(None, false, leitura, &[]))
+        .collect();
+    let medicoes: Vec<_> = cenarios
+        .into_iter()
+        .zip(resultados.iter())
+        .map(|((modo, formato, _), resultado)| etapas_exportacao(modo, formato, resultado))
+        .collect();
+    println!("Jornadas abertura + exportação: {medicoes:#?}");
+    assert!(medicoes.iter().all(|etapa| etapa.sucesso), "{medicoes:#?}");
+    assert_eq!(
+        medicoes
+            .iter()
+            .map(|etapa| (etapa.formato, etapa.exportacao))
+            .collect::<Vec<_>>(),
+        [("zip", 7), ("zip", 5), ("pdf", 7), ("pdf", 5)],
+        "as trilhas completas foram coletadas antes da comparação: {medicoes:#?}"
+    );
+    assert_eq!(
+        medicoes
+            .iter()
+            .map(|etapa| (etapa.formato, etapa.formato_recebido.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("zip", "zip"),
+            ("zip", "zip"),
+            ("pdf", "pdf"),
+            ("pdf", "pdf")
+        ],
+        "formato do recibo: {medicoes:#?}"
+    );
+    for etapa in &medicoes {
+        assert_eq!(etapa.abertura, etapa.trilha_abertura.len(), "{medicoes:#?}");
+        assert_eq!(
+            etapa.exportacao,
+            etapa.trilha_exportacao.len(),
+            "{medicoes:#?}"
+        );
+    }
+}
 
 #[test]
 fn exportacao_integral_sem_indice_mede_zip_e_pdf_completos() {
