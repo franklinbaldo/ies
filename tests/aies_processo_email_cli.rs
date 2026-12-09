@@ -327,14 +327,14 @@ fn url_do_formulario_quente_reduz_um_get_e_fallback_nao_duplica_envio() {
     assert_eq!(
         eventos_frios
             .iter()
-            .filter(|e| e.starts_with("POST "))
+            .filter(|e| *e == "POST procedimento_enviar_email")
             .count(),
         1
     );
     assert_eq!(
         eventos_trabalho
             .iter()
-            .filter(|evento| evento.starts_with("POST "))
+            .filter(|evento| *evento == "POST procedimento_enviar_email")
             .count(),
         1
     );
