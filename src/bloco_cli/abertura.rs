@@ -1,5 +1,6 @@
 //! Abertura das listas publicadas para a unidade da sessão.
 use super::{EnvioDoControle, FalhaLeitura, ReferenciasDaSessao};
+use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, ListaComLinks, TipoBloco};
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::id_decimal;
@@ -59,8 +60,12 @@ impl<V: EnvioDoControle> Abertura<'_, '_, V> {
             |url| ler_tela(self, &instalacao, url),
             |tela, unidade| {
                 conferir_escopo(&tela, &tela.html, tipo, unidade)?;
+                let lista = bloco::ler_lista(&tela.html, tipo).ok()?;
+                if tipo == TipoBloco::Assinatura {
+                    crate::grupos_bloco_cli::colher_oferta_da_assinatura(colheita, &tela, unidade);
+                }
                 Some(ListaAberta {
-                    lista: bloco::ler_lista(&tela.html, tipo).ok()?,
+                    lista,
                     tela,
                     guardada: true,
                 })
@@ -73,10 +78,15 @@ impl<V: EnvioDoControle> Abertura<'_, '_, V> {
         instalacao: &Instalacao,
         url: &str,
         tipo: TipoBloco,
+        unidade: &str,
     ) -> Result<ListaAberta, FalhaLeitura> {
         let tela = ler_tela(self, instalacao, url)?;
+        let lista = bloco::ler_lista(&tela.html, tipo)?;
+        if tipo == TipoBloco::Assinatura {
+            crate::grupos_bloco_cli::colher_oferta_da_assinatura(self.colheita, &tela, unidade);
+        }
         Ok(ListaAberta {
-            lista: bloco::ler_lista(&tela.html, tipo)?,
+            lista,
             tela,
             guardada: false,
         })
@@ -128,13 +138,23 @@ pub(super) fn conferir_escopo(
     tipo: TipoBloco,
     unidade: &str,
 ) -> Option<()> {
+    conferir_escopo_da_lista(tela, html, "frmBlocoLista", tipo.acao(), unidade)
+}
+
+pub(crate) fn conferir_escopo_da_lista(
+    tela: &TelaDoControle,
+    html: &HtmlServido,
+    formulario: &str,
+    acao: AcaoDoSei,
+    unidade: &str,
+) -> Option<()> {
     let dom = arvore(html);
     if crate::controle_contexto::unidade_html(&dom).ok()?? != unidade {
         return None;
     }
-    let formulario = localizar_formulario(&dom, "frmBlocoLista").ok()?;
+    let formulario = localizar_formulario(&dom, formulario).ok()?;
     let action = formulario.atributo("action")?;
-    let url = bloco::resolver_link(&tela.instalacao, &tela.url, action, tipo.acao(), None).ok()?;
+    let url = bloco::resolver_link(&tela.instalacao, &tela.url, action, acao, None).ok()?;
     for campo in ["infra_unidade_atual", "infra_sistema"] {
         if id_decimal(&tela.url, campo).ok()? != id_decimal(&url, campo).ok()? {
             return None;

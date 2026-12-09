@@ -1,6 +1,7 @@
 //! Lista de grupos de blocos pela oferta publicada na tela de assinatura.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, TipoBloco};
+use crate::colheita_do_controle::Colheita;
 use crate::instalacao::Instalacao;
 use crate::legenda::{Legenda, ler_legenda};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
@@ -13,7 +14,9 @@ use std::collections::HashSet;
 use std::io::Read;
 
 mod criar;
+mod reuso;
 pub(crate) use criar::{GrupoBloco, executar as criar};
+pub(crate) use reuso::colher_oferta_da_assinatura;
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 struct Grupo {
@@ -24,6 +27,7 @@ struct Grupo {
 #[derive(Serialize)]
 struct Lista {
     unidade: String,
+    requisicoes: usize,
     total_declarado: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     faixa_observada: Option<crate::legenda::Faixa>,
@@ -211,39 +215,60 @@ fn abrir_lista_via<R: Read>(
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<PaginaDaLista> {
-    let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
-    let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
-    ensure!(
-        unidade_pedida.is_none_or(|u| u == unidade),
-        "Unidade inesperada"
-    );
-    let url_blocos = bloco::link_do_menu(
-        &controle.instalacao,
-        &controle.url,
-        &controle.html,
-        TipoBloco::Assinatura,
+    let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let guardada = colheita.tentar_lista(
+        TipoBloco::Assinatura.acao(),
+        unidade_pedida,
+        |url| reuso::ler_tela(&instalacao, url, get(url, cookie.valor()?)?),
+        reuso::ler_oferta_da_assinatura,
     )?;
-    let cookie = cookie.valor()?;
-    let blocos = transporte::decodificar_resposta(get(&url_blocos, cookie)?)?;
-    conferir_unidade(&blocos, &unidade)?;
-    let url = crate::unidade_lupa::destino_do_botao(
-        &blocos,
-        &url_blocos,
-        origem,
-        "btnGrupoBlocoListar",
-        AcaoDoSei::GrupoBlocoListar,
-    )?;
-    let resposta = get(&url, cookie)?;
-    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime);
-    let html = transporte::decodificar_resposta(resposta)?;
-    conferir_unidade(&html, &unidade)?;
+    let (unidade, (instalacao, url)) = if let Some(guardada) = guardada {
+        guardada
+    } else {
+        let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
+        let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
+        ensure!(
+            unidade_pedida.is_none_or(|u| u == unidade),
+            "Unidade inesperada"
+        );
+        colheita.colher(&controle.html, Some(&controle.mime));
+        let url_blocos = bloco::link_do_menu(
+            &controle.instalacao,
+            &controle.url,
+            &controle.html,
+            TipoBloco::Assinatura,
+        )?;
+        let blocos = reuso::ler_tela(
+            &controle.instalacao,
+            &url_blocos,
+            get(&url_blocos, cookie.valor()?)?,
+        )?;
+        conferir_unidade(&blocos.html, &unidade)?;
+        let url = reuso::link_dos_grupos(&blocos)?;
+        (unidade, (controle.instalacao, url))
+    };
+    let tela = reuso::ler_tela(&instalacao, &url, get(&url, cookie.valor()?)?)?;
+    conferir_unidade(&tela.html, &unidade)?;
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime);
+    if crate::bloco_cli::conferir_escopo_da_lista(
+        &tela,
+        &tela.html,
+        "frmGrupoBlocoLista",
+        reuso::LISTAR_GRUPOS,
+        &unidade,
+    )
+    .is_some()
+    {
+        colheita.guardar_menu_contextual(reuso::LISTAR_GRUPOS, &url, &unidade);
+    }
     Ok(PaginaDaLista {
-        instalacao: controle.instalacao,
+        instalacao,
         unidade,
         url,
-        html,
+        html: tela.html,
         codificacao,
     })
 }
@@ -253,12 +278,32 @@ fn ler_via<R: Read>(
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
-    get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+    colheita: &Colheita<'_>,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Lista> {
-    let pagina = abrir_lista_via(url_controle, origem, cookie, unidade_pedida, get)?;
-    let (legenda, itens) = ler_pagina(&pagina.html)?;
+    let unidade_pedida = unidade_pedida.map(|u| u.split_whitespace().collect::<Vec<_>>().join(" "));
+    let unidade_pedida = unidade_pedida.as_deref();
+    let mut requisicoes = 0;
+    let mut get = |url: &str, cookie: &str| {
+        requisicoes += 1;
+        get(url, cookie)
+    };
+    let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let guardada = colheita.tentar_lista(
+        reuso::LISTAR_GRUPOS,
+        unidade_pedida,
+        |url| reuso::ler_tela(&instalacao, url, get(url, cookie.valor()?)?),
+        reuso::ler_grupos_guardados,
+    )?;
+    let (unidade, (legenda, itens)) = if let Some(guardada) = guardada {
+        guardada
+    } else {
+        let pagina = abrir_lista_via(url_controle, origem, cookie, unidade_pedida, colheita, get)?;
+        (pagina.unidade, ler_pagina(&pagina.html)?)
+    };
     Ok(Lista {
-        unidade: pagina.unidade,
+        unidade,
+        requisicoes,
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
         itens,
@@ -277,21 +322,25 @@ pub(crate) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> 
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let lista = ler_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
+        &colheita,
         transporte::get_https,
     )?;
     if json {
         println!("{}", serde_json::to_string(&lista)?);
     } else {
         println!(
-            "Grupos de blocos em {}: {} na página de {} declarados.",
+            "Grupos de blocos em {}: {} na página de {} declarados. {} requisição(ões).",
             lista.unidade,
             lista.itens.len(),
-            lista.total_declarado
+            lista.total_declarado,
+            lista.requisicoes,
         );
         for item in lista.itens {
             println!("{} {}", item.id, item.nome);
