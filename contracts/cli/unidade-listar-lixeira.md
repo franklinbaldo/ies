@@ -22,3 +22,4 @@ a quantidade de linhas concordem. A forma vazia observada no PEN3 tem
 total zero no campo do formulário e a área da tabela vazia.
 
 [Replay das duas gravações](../../src/unidade_lixeira/acervo.rs)
+· [Ensaio de reuso no PEN3](../../docs/validacao-live/2026-12-09-pen3-reuso-listas-unidade.md)
