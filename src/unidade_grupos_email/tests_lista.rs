@@ -25,8 +25,76 @@ fn pagina(unidade: &str) -> String {
          <caption>Lista de Grupos de E-mail. (1 registro):</caption>\
          <tr><th></th><th>Nome</th><th>Descrição</th><th>Ações</th></tr>\
          <tr><td><input type='checkbox' value='007'></td><td>Grupo A</td>\
-         <td>Envios internos</td><td></td></tr></table></form>"
+         <td>Envios internos</td><td><a href='controlador.php?acao=grupo_email_consultar&amp;id_grupo_email=007&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={}'>Consultar</a></td></tr></table></form>",
+        "c".repeat(64)
     )
+}
+
+fn detalhe() -> String {
+    "<a id='lnkInfraUnidade'>TESTE</a><div id='divInfraBarraLocalizacao'>Consultar Grupo de E-mail</div>\
+     <form id='frmGrupoCadastro'><input type='hidden' name='hdnIdGrupoEmail' value='007'>\
+     <input type='text' name='txtNome' value='Grupo A'><textarea name='txaDescricao'>Envios internos</textarea>\
+     <input type='hidden' name='hdnEnderecosEletronicos' value='1±a@b.test±Equipe'></form>".into()
+}
+
+fn obter_sintetico(
+    controle_url: &str,
+    colheita: &Colheita<'_>,
+    respostas: Vec<String>,
+) -> (super::consulta::Detalhes, usize) {
+    let mut respostas = respostas.into_iter();
+    let mut pedidos = 0;
+    let detalhes = super::consulta::obter_via(
+        controle_url,
+        ORIGEM,
+        &CookieDaSessao::sintetico(COOKIE),
+        None,
+        "007",
+        colheita,
+        |url, _| {
+            pedidos += 1;
+            if url.contains("acao=grupo_email_consultar") {
+                Ok(resposta(detalhe()))
+            } else {
+                Ok(resposta(respostas.next().expect("resposta prevista")))
+            }
+        },
+    )
+    .unwrap();
+    assert!(respostas.next().is_none());
+    (detalhes, pedidos)
+}
+
+#[test]
+fn obter_cai_de_tres_para_dois_gets_e_descarta_lista_invalida() {
+    let (pasta, indice, controle_url) = preparar_indice();
+    let colheita = Colheita::do_cookie(
+        &indice,
+        &crate::instalacao::Instalacao::interpretar(ORIGEM).unwrap(),
+        COOKIE,
+        &controle_url,
+    );
+    let (frio, gets_frios) =
+        obter_sintetico(&controle_url, &colheita, vec![controle(), pagina("TESTE")]);
+    assert_eq!(gets_frios, 3);
+    let (quente, gets_quentes) = obter_sintetico(&controle_url, &colheita, vec![pagina("TESTE")]);
+    assert_eq!(gets_quentes, 2);
+    assert_eq!(
+        serde_json::to_value(&quente).unwrap(),
+        serde_json::to_value(&frio).unwrap()
+    );
+
+    let (fallback, gets_fallback) = obter_sintetico(
+        &controle_url,
+        &colheita,
+        vec![pagina("OUTRA"), controle(), pagina("TESTE")],
+    );
+    assert_eq!(gets_fallback, 4);
+    assert_eq!(
+        serde_json::to_value(&fallback).unwrap(),
+        serde_json::to_value(&frio).unwrap()
+    );
+    let _ = std::fs::remove_dir_all(pasta);
 }
 
 fn resposta(html: String) -> RespostaWeb<Cursor<Vec<u8>>> {
