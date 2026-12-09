@@ -64,6 +64,28 @@ fn cli_cria_primeiro_grupo_de_blocos_em_catalogo_vazio() {
     conferir_criacao(false);
 }
 
+#[test]
+fn cli_reusa_oferta_publicada_do_catalogo_na_mesma_sessao_e_unidade() {
+    let pedidos = conferir_bancada(
+        5,
+        5,
+        vec![grupo("007", "Grupo inicial")],
+        vec![],
+        |executar| {
+            let lista = executar(&["unidade", "listar-grupos-bloco"]);
+            assert_eq!(lista["requisicoes"], 3);
+            let previa = executar(&["grupo-bloco", "criar", "--nome", NOME]);
+            assert_eq!(
+                previa,
+                valor!({"unidade": UNIDADE, "nome": NOME, "id_grupo": null, "confirmado": false, "requisicoes": 2})
+            );
+        },
+        |observado| assert_eq!(observado, [grupo("007", "Grupo inicial")]),
+    );
+    assert_eq!(pedidos.len(), 5);
+    assert!(pedidos.iter().all(|pedido| pedido.starts_with("GET ")));
+}
+
 fn conferir_criacao(grupo_inicial: bool) {
     let iniciais = grupo_inicial.then(|| grupo("007", "Grupo inicial"));
     let pedidos = conferir_bancada(
