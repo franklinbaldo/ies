@@ -89,7 +89,7 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | `repo.receber` | Operação de repositório | — | Fora do tráfego SEI |
 | `repo.sincronizar` | Operação de repositório | — | Fora do tráfego SEI |
 | `repo.ver` | Operação de repositório | — | Fora do tráfego SEI |
-| `sessao.login` | Sessão gravada e válida | 1 | [Contrato](../../contracts/cli/sessao-login.md) |
+| `sessao.login` | Sessão válida, login novo ou sessão vencida | 1 GET para sessão válida. Login novo: 4 ou 5 nas bancadas SIP conforme os redirecionamentos. Sessão vencida: o GET que detecta o vencimento soma 1 ao login | [Bancada](../../src/sessao_login/tests_fluxo.rs) · [Contrato](../../contracts/cli/sessao-login.md#fluxo-e-orçamento) |
 | `sessao.setup` | Grava configuração local a partir de caminhos absolutos | 0 | [Contrato](../../contracts/cli/setup.md) · [Bancada CLI](../../tests/setup_local.rs) |
 | `sessao.status` | Diagnóstico local padrão, verificação local de arquivos ou consulta Web explícita | 0 nos caminhos locais. 1 GET com `--verificar-controle-web` | [Contrato](../../contracts/cli/diagnostico-controle.md) · [Código](../../src/status_web.rs) |
 | `texto_padrao.alterar` | Prévia e alteração com releitura | 3 → 2 na prévia e 6 → 5 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs) |
