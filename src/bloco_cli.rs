@@ -28,7 +28,7 @@ mod paginacao;
 mod reabrir;
 mod resolucao;
 mod retirar;
-pub(crate) use resolucao::ler_bloco_por_numero_via;
+pub(crate) use resolucao::{ler_bloco_por_numero_via, ler_detalhe_da_lista_via};
 
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
@@ -55,6 +55,7 @@ pub(crate) struct Lido {
     pub(crate) unidade: String,
     pub(crate) requisicoes: usize,
     pub(crate) leitura: Leitura,
+    pub(crate) url_lista: Option<String>,
     escopo_criacao: bool,
 }
 
@@ -108,6 +109,8 @@ fn ler_tipado<V: EnvioDoControle>(
 ) -> Result<Lido, FalhaLeitura> {
     let (unidade, lista) = abertura.lista(tipo, unidade_esperada)?;
     let escopo_criacao = tipo == TipoBloco::Assinatura && bloco::escopo_criacao(&lista.tela.html);
+    let url_lista = abertura::conferir_escopo(&lista.tela, &lista.tela.html, tipo, &unidade)
+        .map(|()| lista.tela.url.clone());
     let tela = &lista.tela;
     let lista = if pagina == Some(2) && tipo == TipoBloco::Interno {
         abertura.requisicoes += 1;
@@ -149,6 +152,7 @@ fn ler_tipado<V: EnvioDoControle>(
             unidade,
             requisicoes: abertura.requisicoes,
             leitura: Leitura::Detalhe(detalhe),
+            url_lista,
             escopo_criacao: false,
         });
     }
@@ -156,6 +160,7 @@ fn ler_tipado<V: EnvioDoControle>(
         unidade,
         requisicoes: abertura.requisicoes,
         leitura: Leitura::Lista(lista.lista),
+        url_lista,
         escopo_criacao,
     })
 }

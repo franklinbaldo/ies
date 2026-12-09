@@ -24,6 +24,59 @@ pub(crate) fn ler_bloco_por_numero_via<V: EnvioDoControle>(
     )
 }
 
+/// Relê uma lista publicada já validada nesta mesma operação e resolve nela o
+/// detalhe atual. A lista e o detalhe são GETs novos; só a descoberta no menu
+/// do Controle é dispensada.
+pub(crate) fn ler_detalhe_da_lista_via<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    unidade: &str,
+    tipo: TipoBloco,
+    numero: &str,
+    url_lista: &str,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+) -> Result<Lido, FalhaLeitura> {
+    let mut abertura = Abertura::nova(sessao, colheita, envio);
+    let instalacao = Instalacao::interpretar(sessao.origem()).ok_or(FalhaLeitura::Transporte(
+        crate::transporte::FalhaTransporte::OrigemNaoAutorizada,
+    ))?;
+    let (html, mime) = abertura.get(&instalacao, url_lista)?;
+    let tela = crate::transporte::envio_post::TelaDoControle {
+        url: url_lista.to_owned(),
+        html,
+        mime,
+        instalacao,
+    };
+    super::conferir_escopo_da_lista(&tela, &tela.html, "frmBlocoLista", tipo.acao(), unidade)
+        .ok_or(FalhaLeitura::UnidadeInesperada)?;
+    let lista = bloco::ler_lista(&tela.html, tipo)?;
+    let href = lista.href_do_bloco(numero)?;
+    let item = lista
+        .lista
+        .itens
+        .iter()
+        .find(|item| item.numero == numero)
+        .ok_or(FalhaLeitura::Bloco(ErroBloco::BlocoNaoEncontradoNaPagina))?;
+    let estado = item.estado;
+    let url = bloco::resolver_link(
+        &tela.instalacao,
+        &tela.url,
+        href,
+        AcaoDoSei::RelBlocoProtocoloListar,
+        Some(numero),
+    )?;
+    let (html, _) = abertura.get(&tela.instalacao, &url)?;
+    let detalhe =
+        bloco_detalhe::ler_detalhe(&html, numero, tipo, estado).map_err(FalhaLeitura::Detalhe)?;
+    Ok(Lido {
+        unidade: unidade.to_owned(),
+        requisicoes: abertura.requisicoes,
+        leitura: Leitura::Detalhe(detalhe),
+        url_lista: Some(url_lista.to_owned()),
+        escopo_criacao: false,
+    })
+}
+
 pub(super) fn ler_bloco_por_numero<V: EnvioDoControle>(
     mut abertura: Abertura<'_, '_, V>,
     unidade_esperada: Option<&str>,
@@ -44,7 +97,7 @@ pub(super) fn ler_bloco_por_numero<V: EnvioDoControle>(
                 Err(erro) => return Err(erro.into()),
             };
         let aberta = abertura.publicada(&controle.instalacao, &url_lista, tipo, &unidade)?;
-        observar(&mut identidade, aberta, tipo, numero)?;
+        observar(&mut identidade, aberta, tipo, numero, &unidade)?;
     }
     let identidade = identidade.ok_or(ErroBloco::BlocoNaoEncontradoNaPagina)?;
     concluir(abertura, unidade, identidade, numero)
@@ -53,6 +106,7 @@ pub(super) fn ler_bloco_por_numero<V: EnvioDoControle>(
 struct Identidade {
     tipo: TipoBloco,
     url: String,
+    url_lista: Option<String>,
     estado: EstadoDoBloco,
     instalacao: Instalacao,
 }
@@ -83,7 +137,7 @@ fn resolver_no_indice<V: EnvioDoControle>(
         let Some((_, aberta)) = abertura.guardada(tipo, Some(&unidade))? else {
             return Ok(None);
         };
-        observar(&mut identidade, aberta, tipo, numero)?;
+        observar(&mut identidade, aberta, tipo, numero, &unidade)?;
     }
     let identidade = identidade.ok_or(ErroBloco::BlocoNaoEncontradoNaPagina)?;
     Ok(Some((unidade, identidade)))
@@ -94,6 +148,7 @@ fn observar(
     aberta: ListaAberta,
     tipo: TipoBloco,
     numero: &str,
+    unidade: &str,
 ) -> Result<(), FalhaLeitura> {
     let lista = aberta.lista;
     let Some(item) = lista.lista.itens.iter().find(|item| item.numero == numero) else {
@@ -113,6 +168,14 @@ fn observar(
     *identidade = Some(Identidade {
         tipo,
         url,
+        url_lista: super::conferir_escopo_da_lista(
+            &tela,
+            &tela.html,
+            "frmBlocoLista",
+            tipo.acao(),
+            unidade,
+        )
+        .map(|()| tela.url.clone()),
         estado: item.estado,
         instalacao: tela.instalacao,
     });
@@ -128,6 +191,7 @@ fn concluir<V: EnvioDoControle>(
     let Identidade {
         tipo,
         url,
+        url_lista,
         estado,
         instalacao,
     } = identidade;
@@ -138,6 +202,7 @@ fn concluir<V: EnvioDoControle>(
         unidade,
         requisicoes: abertura.requisicoes,
         leitura: Leitura::Detalhe(detalhe),
+        url_lista,
         escopo_criacao: false,
     })
 }
