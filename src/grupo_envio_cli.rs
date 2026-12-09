@@ -405,15 +405,27 @@ fn obter_com_colheita<V: EnvioDoControle>(
     envio: &mut V,
 ) -> anyhow::Result<(String, Grupo)> {
     let (unidade, url, _, linhas) = listar_via(sessao, unidade_esperada, None, colheita, envio)?;
+    let grupo = obter_da_lista(sessao, &unidade, &url, &linhas, id, envio)?;
+    Ok((unidade, grupo))
+}
+
+fn obter_da_lista<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    unidade: &str,
+    url: &str,
+    linhas: &[Linha],
+    id: &str,
+    envio: &mut V,
+) -> anyhow::Result<Grupo> {
     let linha = linhas
         .iter()
         .find(|l| l.item.id == id)
         .ok_or(ErroGrupo::GrupoNaoEncontradoNaPagina)?;
-    let consulta = consulta_da_linha(linha, &url, sessao.origem())?;
+    let consulta = consulta_da_linha(linha, url, sessao.origem())?;
     let cookie = sessao.cookie().valor()?;
     let html = transporte::decodificar_resposta(envio.get(&consulta, cookie)?)?;
-    conferir_unidade_publicada(&html, &unidade)?;
-    Ok((unidade, ler_grupo(&html, id)?))
+    conferir_unidade_publicada(&html, unidade)?;
+    Ok(ler_grupo(&html, id)?)
 }
 
 fn ler_via<V: EnvioDoControle>(

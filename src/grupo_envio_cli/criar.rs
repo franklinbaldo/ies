@@ -1,7 +1,7 @@
 //! Criação de grupo por formulário servido e releitura independente.
 use super::{
     Grupo, Membro, abrir_lista_com_colheita, conferir_unidade_publicada, ler_pagina,
-    obter_com_colheita,
+    obter_da_lista, reuso::reler_lista_publicada,
 };
 use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::{RespostaDoEnvio, TelaServida, enviar_submissao_via};
@@ -114,10 +114,11 @@ pub(super) fn criar_via<V: EnvioDoControle>(
     if antes.iter().any(|l| l.item.id == id) {
         return Err(ErroCriar::IdentidadeJaObservada.into());
     }
-    // Obter reabre Controle e lista: consulta independente do Location.
-    // Se a página observada não contiver o ID, a criação é inconclusiva.
-    let (unidade, grupo) = obter_com_colheita(sessao, Some(&unidade), id, colheita, envio)
-        .context("Criação não confirmada por releitura; confira antes de repetir")?;
+    let incerto = "Criação não confirmada por releitura; confira antes de repetir";
+    let nova = reler_lista_publicada(sessao, colheita, &lista, &unidade, envio).context(incerto)?;
+    conferir_unidade_publicada(&nova.html, &unidade).context(incerto)?;
+    let (_, linhas) = ler_pagina(&nova.html).context(incerto)?;
+    let grupo = obter_da_lista(sessao, &unidade, &nova.url, &linhas, id, envio).context(incerto)?;
     let esperados: HashSet<_> = membros.iter().map(|m| m.id.as_str()).collect();
     let relidos: HashSet<_> = grupo.unidades.iter().map(|m| m.id.as_str()).collect();
     if limpo(&grupo.nome).to_lowercase() != nome.to_lowercase()

@@ -1,6 +1,7 @@
 //! Exclusão de grupo apenas na bancada sintética.
 use super::{
-    Grupo, Linha, abrir_lista_com_colheita, alterar_leitura, conferir_unidade_publicada, ler_pagina,
+    Grupo, Linha, abrir_lista_com_colheita, alterar_leitura, conferir_unidade_publicada,
+    ler_pagina, reuso::reler_lista_publicada,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
@@ -243,10 +244,9 @@ pub(super) fn excluir_via<V: EnvioDoControle>(
             == Some("grupo_unidade_listar"),
         "{incerto}"
     );
-    // Não seguir Location; voltar ao Controle e abrir lista publicada na unidade original.
-    let (unidade, _, nova) =
-        abrir_lista_com_colheita(sessao, Some(&plano.unidade), colheita, envio).context(incerto)?;
-    conferir_unidade_publicada(&nova.html, &unidade).context(incerto)?;
+    let nova =
+        reler_lista_publicada(sessao, colheita, &lista, &plano.unidade, envio).context(incerto)?;
+    conferir_unidade_publicada(&nova.html, &plano.unidade).context(incerto)?;
     let (atuais, _) = ids_integrais(&nova.html).context(incerto)?;
     let esperados: Vec<_> = plano
         .ids
