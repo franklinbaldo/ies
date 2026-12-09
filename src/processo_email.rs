@@ -3,7 +3,12 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::documento_email::web::scripts;
+use crate::documento_email::web::{self, Email};
+use crate::formulario_web::TelaServida;
+use crate::indice_local::{ChaveDoLink, unidade_dos_links};
 use crate::instalacao::Instalacao;
+use crate::processo_concluir::escrita::{Contador, obter_tela};
+use crate::processo_obter::EnvioDoProcesso;
 use crate::tela_html::{HtmlServido, arvore};
 use anyhow::{Context, Result, ensure};
 
@@ -17,6 +22,14 @@ pub(crate) fn conferir_endereco(inst: &Instalacao, url: &str, processo: &str) ->
         "Oferta não corresponde ao processo inteiro"
     );
     Ok(url)
+}
+
+fn conferir_endereco_guardado(inst: &Instalacao, url: &str, processo: &str) -> Result<String> {
+    let prefixo = format!("{}/", inst.url_base());
+    let relativo = url
+        .strip_prefix(&prefixo)
+        .context("Oferta guardada fora da instalação")?;
+    conferir_endereco(inst, relativo, processo)
 }
 
 pub(crate) fn link_do_formulario(
@@ -54,13 +67,34 @@ pub(crate) fn link_do_formulario(
     Ok(url.clone())
 }
 
+fn ler_formulario<V: EnvioDoProcesso>(
+    rede: &mut Contador<'_, V>,
+    cookie: &str,
+    instalacao: &Instalacao,
+    url: &str,
+    processo: &str,
+    unidade: Option<&str>,
+    email: &Email<'_>,
+) -> Result<crate::formulario_web::SubmissaoDerivada> {
+    let (html, mime) = obter_tela(rede, cookie, url)?;
+    web::derivar_processo(
+        instalacao,
+        &TelaServida {
+            url,
+            html: &html,
+            codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
+                .context("Charset da tela de envio não reconhecido")?,
+        },
+        processo,
+        unidade,
+        email,
+    )
+}
+
 pub(crate) fn tentar_enviar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
     use crate::arvore_processo::janela_email_do_processo;
     use crate::cli_processo::{Processo, ProcessoAcao};
-    use crate::documento_email::web::{self, Email};
-    use crate::formulario_web::TelaServida;
-    use crate::pagina_do_controle::codificacao_da_tela;
-    use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
+    use crate::processo_concluir::escrita::{Contador, leitura};
     use crate::processo_concluir_cli::com_sessao;
     use crate::processo_obter::abrir_para_escrever;
     use crate::visao_do_controle::EnvioHttps;
@@ -104,21 +138,57 @@ pub(crate) fn tentar_enviar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
             let alvo = aberto.arvore.processo.id.as_str();
             let janela =
                 janela_email_do_processo(&instalacao, acoes.html_da_arvore.as_str(), alvo)?;
-            let (janela, _) = obter_tela(&mut rede, &acoes.cookie, janela.as_str())?;
-            let url = link_do_formulario(&instalacao, &janela, alvo)?;
-            let (html, mime) = obter_tela(&mut rede, &acoes.cookie, &url)?;
-            let post = web::derivar_processo(
-                &instalacao,
-                &TelaServida {
-                    url: &url,
-                    html: &html,
-                    codificacao: codificacao_da_tela(&mime)
-                        .context("Charset da tela de envio não reconhecido")?,
-                },
+            let geracao = crate::sessao_login::geracao_da_sessao(&acoes.cookie);
+            let unidade_id = unidade_dos_links(sessao.url_do_controle).ok();
+            let chave = unidade_id.as_deref().map(|unidade| ChaveDoLink {
+                geracao_sessao: &geracao,
+                unidade,
+                acao: ACAO,
                 alvo,
-                aberto.unidade.as_deref(),
-                &email,
-            )?;
+            });
+            let url_guardada = chave
+                .and_then(|chave| indice.link(&instalacao, chave))
+                .map(|url| url.url().to_owned());
+            let mut formulario = None;
+            if let Some(url) = url_guardada {
+                if let Ok(url) = conferir_endereco_guardado(&instalacao, &url, alvo)
+                    && let Ok(post) = ler_formulario(
+                        &mut rede,
+                        &acoes.cookie,
+                        &instalacao,
+                        &url,
+                        alvo,
+                        aberto.unidade.as_deref(),
+                        &email,
+                    )
+                {
+                    formulario = Some(post);
+                }
+                if formulario.is_none()
+                    && let Some(chave) = chave
+                {
+                    indice.esquecer_link(&instalacao, chave);
+                }
+            }
+            let post = if let Some(formulario) = formulario {
+                formulario
+            } else {
+                let (tela, _) = obter_tela(&mut rede, &acoes.cookie, janela.as_str())?;
+                let url = link_do_formulario(&instalacao, &tela, alvo)?;
+                let post = ler_formulario(
+                    &mut rede,
+                    &acoes.cookie,
+                    &instalacao,
+                    &url,
+                    alvo,
+                    aberto.unidade.as_deref(),
+                    &email,
+                )?;
+                if let Some(chave) = chave {
+                    indice.guardar_link(&instalacao, chave, &url);
+                }
+                post
+            };
             let correspondencia = if *confirmar {
                 Some(web::confirmar(
                     &mut rede,

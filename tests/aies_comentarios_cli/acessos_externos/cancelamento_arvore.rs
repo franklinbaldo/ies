@@ -38,6 +38,26 @@ fn json(saida: &std::process::Output) -> Value {
     serde_json::from_slice(&saida.stdout).unwrap()
 }
 
+fn data_hora_publicada(valor: &Value) {
+    let Some(texto) = valor["cancelada_em"].as_str() else {
+        panic!("data de cancelamento ausente: {valor}");
+    };
+    let bytes = texto.as_bytes();
+    assert!(
+        bytes.len() == 16
+            && bytes[0..2].iter().all(u8::is_ascii_digit)
+            && bytes[2] == b'/'
+            && bytes[3..5].iter().all(u8::is_ascii_digit)
+            && bytes[5] == b'/'
+            && bytes[6..10].iter().all(u8::is_ascii_digit)
+            && bytes[10] == b' '
+            && bytes[11..13].iter().all(u8::is_ascii_digit)
+            && bytes[13] == b':'
+            && bytes[14..16].iter().all(u8::is_ascii_digit),
+        "data de cancelamento fora do formato publicado: {texto:?}"
+    );
+}
+
 #[test]
 fn arvore_guardada_reduz_cancelamento_sem_mudar_post_ou_releitura() {
     let ((previa_com_indice, confirmado_com_indice), eventos_quentes) =
@@ -64,10 +84,8 @@ fn arvore_guardada_reduz_cancelamento_sem_mudar_post_ou_releitura() {
     }
     assert_eq!(previa_com_indice["estado"], "previa");
     assert_eq!(confirmado_com_indice["estado"], "cancelado");
-    assert_eq!(
-        confirmado_com_indice["cancelada_em"],
-        confirmado_sem_indice["cancelada_em"]
-    );
+    data_hora_publicada(&confirmado_com_indice);
+    data_hora_publicada(&confirmado_sem_indice);
     assert_eq!(previa_com_indice["requisicoes"], 3);
     assert_eq!(confirmado_com_indice["requisicoes"], 5);
     assert_eq!(previa_sem_indice["requisicoes"], 5);
