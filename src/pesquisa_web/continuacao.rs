@@ -1,6 +1,7 @@
 use super::avancados::OpcoesAvancadas;
 use super::erro_busca::ErroBuscaDeProcesso;
 use super::filtros::{FiltrosDaPesquisa, TipoDocumental};
+use super::oferta_continuacao::OfertaDePaginacao;
 pub(crate) use super::regras_formulario::PesquisarEm;
 use crate::configuracao::ArquivosDeAcesso;
 use crate::indice_local::IndiceLocal;
@@ -104,14 +105,21 @@ impl Criterios {
 struct Guardada {
     unidade: String,
     origem: String,
+    #[serde(default)]
+    geracao: String,
     #[serde(rename = "pagina")]
     primeira_pagina_seguinte: u32,
     criterios: Criterios,
+    #[serde(default)]
+    pagina_emitida: u32,
+    #[serde(default)]
+    oferta: Option<OfertaDePaginacao>,
 }
 
 struct Retomada {
     id: String,
     guardada: Guardada,
+    consulta: String,
 }
 
 pub(crate) struct Continuacao {
@@ -179,6 +187,7 @@ impl Opcoes {
             Some(Retomada {
                 id: id.clone(),
                 guardada,
+                consulta,
             })
         } else {
             None
@@ -221,10 +230,36 @@ impl Continuacao {
         Ok(())
     }
 
+    pub(crate) fn oferta_paginacao(
+        &self,
+        origem: &str,
+        geracao: &str,
+        unidade: &str,
+        pagina: u32,
+    ) -> Option<OfertaDePaginacao> {
+        let Retomada { guardada, .. } = self.retomada.as_ref()?;
+        let instalacao = Instalacao::interpretar(origem)?;
+        if instalacao.url_base() != guardada.origem
+            || guardada.geracao != geracao
+            || guardada.unidade != unidade.split_whitespace().collect::<Vec<_>>().join(" ")
+            || guardada.primeira_pagina_seguinte != pagina
+            || guardada.pagina_emitida.saturating_add(1) != pagina
+        {
+            return None;
+        }
+        let oferta = guardada.oferta.as_ref()?;
+        (oferta.cursor_coerente()
+            && oferta.pagina_emitida == guardada.pagina_emitida
+            && oferta.pagina_seguinte == pagina
+            && oferta.unidade == guardada.unidade)
+            .then(|| oferta.clone())
+    }
+
     pub(crate) fn publicar<R>(
         &self,
         indice: &IndiceLocal,
         origem: &str,
+        geracao: &str,
         busca: &super::fluxo::BuscaRealizada<R>,
         termo: &str,
         filtros: FiltrosDaPesquisa<'_>,
@@ -232,20 +267,32 @@ impl Continuacao {
         let Some(pagina) = busca.proxima_pagina else {
             return Ok(None);
         };
+        let guardada = Guardada {
+            unidade: busca.unidade.clone(),
+            origem: Instalacao::interpretar(origem)
+                .map_or_else(|| origem.to_owned(), |instalacao| instalacao.url_base()),
+            geracao: geracao.to_owned(),
+            primeira_pagina_seguinte: pagina,
+            pagina_emitida: busca
+                .oferta_paginacao
+                .as_ref()
+                .map_or_else(|| pagina.saturating_sub(1), |o| o.pagina_emitida),
+            oferta: busca.oferta_paginacao.clone(),
+            criterios: Criterios::novos(termo, filtros),
+        };
+        let guardada = serde_json::to_string(&guardada)?;
         if let Some(retomada) = &self.retomada {
+            let _ = indice.atualizar_continuacao(
+                &self.escopo,
+                &retomada.id,
+                &retomada.consulta,
+                &guardada,
+            );
             return Ok(Some(ProximaPagina {
                 id: retomada.id.clone(),
                 pagina,
             }));
         }
-        let guardada = Guardada {
-            unidade: busca.unidade.clone(),
-            origem: Instalacao::interpretar(origem)
-                .map_or_else(|| origem.to_owned(), |instalacao| instalacao.url_base()),
-            primeira_pagina_seguinte: pagina,
-            criterios: Criterios::novos(termo, filtros),
-        };
-        let guardada = serde_json::to_string(&guardada)?;
         Ok(indice
             .guardar_continuacao(&self.escopo, &guardada)
             .map(|id| ProximaPagina { id, pagina }))

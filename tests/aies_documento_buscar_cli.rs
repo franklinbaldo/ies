@@ -31,6 +31,7 @@ enum EstadoDeBusca {
     SemResultado,
     DocumentoExato,
     Paginas,
+    OfertaRecusada,
     CoorteContraditoria { negativo_primeiro: bool },
     PeriodoProcessual,
     PaginasProcessuais,
@@ -262,6 +263,15 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
     executar_requisicoes(pasta, args, estado, requisicoes, Abertura::SemIndice)
 }
 
+fn executar_com_requisicoes(
+    pasta: &Pasta,
+    args: &[&str],
+    estado: EstadoDeBusca,
+    requisicoes: u32,
+) -> Output {
+    executar_requisicoes(pasta, args, estado, requisicoes, Abertura::SemIndice)
+}
+
 #[derive(Clone, Copy)]
 enum Abertura {
     SemIndice,
@@ -283,6 +293,7 @@ fn executar_requisicoes(
     };
     let (cert, identity) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
+    let indice = pasta.0.join("perfil-indice").join("ies.sqlite3");
     let url = pasta.privado(
         "url",
         &format!(
@@ -298,7 +309,8 @@ fn executar_requisicoes(
         banco_cassettes::iniciar(&banco).unwrap();
         let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
         preparar_estado(&mut banco, &instalacao, estado);
-        for indice in primeira..primeira + requisicoes {
+        let servidas = requisicoes - u32::from(matches!(estado, EstadoDeBusca::OfertaRecusada));
+        for indice in primeira..primeira + servidas {
             let mut tcp = aceitar(&servidor);
             if let EstadoDeBusca::TextoProcessual(descricao, observacao, id) = estado
                 && indice == 2
@@ -319,6 +331,26 @@ fn executar_requisicoes(
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 .unwrap();
             let mut canal = tls.accept(tcp).unwrap();
+            if matches!(estado, EstadoDeBusca::OfertaRecusada) && indice == primeira {
+                let cab = cabecalho(&mut canal);
+                let cab = std::str::from_utf8(&cab).unwrap();
+                assert!(cab.starts_with("POST "));
+                let tamanho = cab
+                    .lines()
+                    .find_map(|linha| {
+                        let (nome, valor) = linha.split_once(':')?;
+                        nome.eq_ignore_ascii_case("content-length")
+                            .then(|| valor.trim().parse::<usize>().unwrap())
+                    })
+                    .unwrap_or(0);
+                let mut corpo = vec![0; tamanho];
+                canal.read_exact(&mut corpo).unwrap();
+                let corpo = b"<html><body>oferta recusada</body></html>";
+                write!(canal, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", corpo.len()).unwrap();
+                canal.write_all(corpo).unwrap();
+                canal.flush().unwrap();
+                continue;
+            }
             let mut destino = TcpStream::connect(endereco).unwrap();
             let texto = match estado {
                 EstadoDeBusca::TextoDocumental(termo, q) if indice >= 2 => {
@@ -354,6 +386,7 @@ fn executar_requisicoes(
         .env("IES_URL_CONTROLE_FILE", url)
         .env("IES_COOKIE_FILE", cookie)
         .env("IES_ORIGEM_FILE", origem)
+        .env("IES_INDICE_FILE", &indice)
         .env("SSL_CERT_FILE", cert)
         .env("https_proxy", format!("http://127.0.0.1:{porta}"))
         .env("HOME", &pasta.0)
@@ -365,7 +398,6 @@ fn executar_requisicoes(
         .env_remove("IES_CONFIG_FILE")
         .env_remove("IES_CREDENCIAIS_FILE")
         .env_remove("IES_SEM_INDICE")
-        .env_remove("IES_INDICE_FILE")
         .output()
         .unwrap();
     tunel.join().unwrap();

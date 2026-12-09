@@ -21,7 +21,7 @@ pub(crate) use campo_de_texto::CampoDeTexto;
 use codificacao::codificar;
 pub(crate) use codificacao::decodificar_atributo;
 pub(crate) use erro::ErroSubmissaoFormulario;
-pub(crate) use guardada::derivar_submissao_guardada;
+pub(crate) use guardada::{SubmissaoGuardada, derivar_submissao_guardada};
 pub(crate) use leitura::localizar_formulario;
 use leitura::{
     Controle, UrlHttps, conferir_metodo_e_codificacao, ler_controles, resolver_action,
@@ -180,6 +180,9 @@ impl SubmissaoDerivada {
     }
     pub(crate) fn corpo(&self) -> &[u8] {
         &self.corpo
+    }
+    pub(crate) fn guardada(&self) -> Result<SubmissaoGuardada, ErroSubmissaoFormulario> {
+        SubmissaoGuardada::guardar(self)
     }
     #[cfg(test)]
     pub(crate) fn efeito(&self) -> EfeitoAvaliado {

@@ -5,6 +5,7 @@
 //! envio é uma requisição real única, sem retry nem redirect seguido; a
 //! sessão fica na página/filtro em que a pesquisa a deixou.
 use super::alvo::AlvoDaPesquisa;
+use super::alvo::EmDocumentos;
 #[cfg(test)]
 use super::alvo::EmProcessos;
 use super::erro_busca::ErroBuscaDeProcesso;
@@ -13,8 +14,10 @@ use super::formulario_pesquisa::{
     ErroPesquisaProtocolo, conferir_orgaos, derivar_pagina_em_filtrada,
     derivar_pesquisa_em_filtrada, falha_do_envio, ids_orgaos_da_tela,
 };
+use super::oferta_continuacao::OfertaDePaginacao;
 use super::paginacao::{
-    ErroPaginacaoDaPesquisa, conferir_contagem, conferir_protocolo_servido, planejar_pagina_por,
+    Contagem, ErroPaginacaoDaPesquisa, PedidoDePaginaDaPesquisa, conferir_contagem,
+    conferir_protocolo_servido, planejar_pagina_por, planejar_pagina_seguinte,
     proxima_pagina_oferecida,
 };
 use super::redirecionamento::UrlDeTrabalho;
@@ -22,7 +25,7 @@ use super::resposta::RespostaDaPesquisa;
 use crate::colheita_do_controle::Colheita;
 use crate::controle_reconhecido::unidade_do_controle;
 use crate::formulario_web::{
-    RespostaDoEnvio, SubmissaoDerivada, TelaServida, enviar_submissao_via,
+    RespostaDoEnvio, SubmissaoDerivada, SubmissaoGuardada, TelaServida, enviar_submissao_via,
 };
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
@@ -74,6 +77,8 @@ pub(crate) struct BuscaRealizada<R = RespostaDaPesquisa> {
     /// URL de `procedimento_trabalhar` do 302, conferida e nunca seguida
     /// aqui; `processo buscar` a descarta, `processo NUP` a abre.
     pub(crate) trabalho: Option<UrlDeTrabalho>,
+    /// Preparado em RAM para guardar a próxima página, se foi publicada.
+    pub(crate) oferta_paginacao: Option<OfertaDePaginacao>,
 }
 
 /// O GET do Controle já feito e a unidade que ele publica (conferida).
@@ -250,6 +255,125 @@ pub(crate) fn buscar_colhendo_contado_filtrado<A: AlvoDaPesquisa, V: EnvioDoCont
     )
 }
 
+/// Tenta a próxima página a partir da submissão preservada pela resposta
+/// anterior. O chamador faz o fallback integral quando qualquer conferência
+/// falhar, incluindo recusa do servidor.
+pub(crate) fn buscar_documentos_com_oferta<V: EnvioDoControle>(
+    sessao: &SessaoDaBusca<'_>,
+    pedido: &PedidoDeBusca<'_>,
+    filtros: FiltrosDaPesquisa<'_>,
+    oferta: &OfertaDePaginacao,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+) -> Result<BuscaRealizada<super::documentos::RespostaDeDocumentos>, (ErroBuscaDeProcesso, u8)> {
+    let instalacao = Instalacao::interpretar(sessao.origem)
+        .ok_or((ErroBuscaDeProcesso::ContinuacaoDeOutraInstalacao, 0))?;
+    if !oferta.cursor_coerente()
+        || oferta.pagina_seguinte != pedido.pagina.unwrap_or(1)
+        || pedido
+            .unidade
+            .is_some_and(|u| u.split_whitespace().collect::<Vec<_>>().join(" ") != oferta.unidade)
+    {
+        return Err((
+            ErroBuscaDeProcesso::Paginacao(
+                ErroPaginacaoDaPesquisa::FaixaDaPesquisaDiferenteDaPaginaSolicitada,
+            ),
+            0,
+        ));
+    }
+    let submissao = oferta
+        .submissao
+        .restaurar_paginacao(
+            &super::paginacao::PAGINAR_PESQUISA_DE_PROTOCOLO,
+            &instalacao,
+            oferta.inicio,
+        )
+        .map_err(|erro| {
+            (
+                ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Submissao(erro)),
+                0,
+            )
+        })?;
+    let selecoes: Vec<_> = oferta
+        .selecoes
+        .iter()
+        .map(|selecao| {
+            selecao.restaurar().ok_or_else(|| {
+                (
+                    ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Submissao(
+                        crate::formulario_web::ErroSubmissaoFormulario::FormularioAusenteNaTela,
+                    )),
+                    0,
+                )
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    let filtros = FiltrosDaPesquisa {
+        selecoes: &selecoes,
+        orgaos_resolvidos: oferta.orgaos_resolvidos.as_deref(),
+        ..filtros
+    };
+    let pagina = PedidoDePaginaDaPesquisa {
+        numero: u64::from(oferta.pagina_seguinte),
+        inicio: oferta.inicio,
+        total: oferta.total,
+        esperada: oferta.faixa,
+    };
+    let mut requisicoes = ContagemDeRequisicoes::default();
+    let resultado = (|| {
+        let (enviada, resultado) = enviar(sessao.cookie, envio, &mut requisicoes, submissao)?;
+        let html = match enviada {
+            RespostaDoEnvio::Html(html) => html,
+            RespostaDoEnvio::Redirecionamento(_) => {
+                return Err(ErroBuscaDeProcesso::Paginacao(
+                    ErroPaginacaoDaPesquisa::RedirecionamentoAoPaginarAPesquisa,
+                ));
+            }
+        };
+        super::selecoes::conferir_eco(&html, filtros)?;
+        conferir_protocolo_servido(&html, pedido.termo).map_err(ErroBuscaDeProcesso::Paginacao)?;
+        if let Some(esperados) = filtros.orgaos_resolvidos {
+            super::formulario_pesquisa::conferir_orgaos(&html, esperados)?;
+        }
+        let resposta = EmDocumentos::ler_pagina(&html, (pagina.esperada, pagina.numero))
+            .map_err(|erro| ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Resposta(erro)))?;
+        let contagem = EmDocumentos::contagem(&resposta);
+        conferir_contagem(&pagina, contagem)?;
+        let pagina_seguinte =
+            proxima_pagina_oferecida(contagem, Some(&html), oferta.pagina_seguinte);
+        let oferta_paginacao = pagina_seguinte.and_then(|seguinte| {
+            oferta_paginacao_documentos(
+                super::regras_formulario::PesquisarEm::Documentos,
+                &instalacao,
+                &resultado.url,
+                &resultado.mime,
+                &html,
+                &oferta.unidade,
+                pedido.termo,
+                oferta.pagina_seguinte,
+                seguinte,
+                contagem,
+                filtros,
+                &selecoes,
+                filtros.orgaos_resolvidos,
+            )
+        });
+        let contato_avancado = super::selecoes::contato_selecionado(&selecoes, filtros.avancados);
+        EmDocumentos::colher(&resposta, colheita, &resultado.url);
+        Ok(BuscaRealizada {
+            unidade: oferta.unidade.clone(),
+            resposta,
+            proxima_pagina: pagina_seguinte,
+            contato_resolvido: None,
+            contato_avancado,
+            requisicoes: requisicoes.total_u8(),
+            trabalho: None,
+            oferta_paginacao,
+        })
+    })();
+    resultado.map_err(|erro| (erro, requisicoes.total_u8()))
+}
+
 fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
     aberta: &PesquisaAberta,
     cookie: &CookieDaSessao,
@@ -336,6 +460,23 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
     A::colher(&resposta, colheita, &resultado.url);
     let Some(pagina) = pagina else {
         let proxima_pagina = proxima_pagina_oferecida(contagem, html.as_ref(), solicitada);
+        let oferta_paginacao = proxima_pagina.and_then(|seguinte| {
+            oferta_paginacao_documentos(
+                A::EM,
+                instalacao,
+                &resultado.url,
+                &resultado.mime,
+                html.as_ref()?,
+                unidade,
+                termo,
+                solicitada,
+                seguinte,
+                contagem,
+                filtros,
+                &selecoes,
+                orgaos_resolvidos.as_deref(),
+            )
+        });
         return Ok(BuscaRealizada {
             unidade: unidade.clone(),
             resposta,
@@ -344,6 +485,7 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
             contato_avancado,
             requisicoes: requisicoes.total_u8(),
             trabalho: interpretado.trabalho,
+            oferta_paginacao,
         });
     };
     // 4. POST de `navegar(inicio)` derivado da tela de resultado.
@@ -365,7 +507,7 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
         filtros,
     )?;
     let (enviada, resultado) = enviar(cookie, envio, requisicoes, submissao)?;
-    let (resposta, proxima_pagina) = match enviada {
+    let (resposta, proxima_pagina, oferta_paginacao) = match enviada {
         RespostaDoEnvio::Redirecionamento(_) => {
             return Err(ErroBuscaDeProcesso::Paginacao(
                 ErroPaginacaoDaPesquisa::RedirecionamentoAoPaginarAPesquisa,
@@ -386,7 +528,24 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
             let contagem = A::contagem(&resposta);
             conferir_contagem(&pagina, contagem)?;
             let proxima_pagina = proxima_pagina_oferecida(contagem, Some(&html), solicitada);
-            (resposta, proxima_pagina)
+            let oferta_paginacao = proxima_pagina.and_then(|seguinte| {
+                oferta_paginacao_documentos(
+                    A::EM,
+                    instalacao,
+                    &resultado.url,
+                    &resultado.mime,
+                    &html,
+                    unidade,
+                    termo,
+                    solicitada,
+                    seguinte,
+                    contagem,
+                    filtros,
+                    &selecoes,
+                    orgaos_resolvidos.as_deref(),
+                )
+            });
+            (resposta, proxima_pagina, oferta_paginacao)
         }
     };
     A::colher(&resposta, colheita, &resultado.url);
@@ -398,6 +557,60 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
         contato_avancado,
         requisicoes: requisicoes.total_u8(),
         trabalho: None,
+        oferta_paginacao,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn oferta_paginacao_documentos(
+    em: super::regras_formulario::PesquisarEm,
+    instalacao: &Instalacao,
+    url: &str,
+    mime: &str,
+    html: &crate::tela_html::HtmlServido,
+    unidade: &str,
+    termo: &str,
+    pagina_emitida: u32,
+    pagina_seguinte: u32,
+    contagem: super::paginacao::Contagem,
+    filtros: FiltrosDaPesquisa<'_>,
+    selecoes: &[super::selecoes::Selecao],
+    orgaos_resolvidos: Option<&[String]>,
+) -> Option<OfertaDePaginacao> {
+    if em != super::regras_formulario::PesquisarEm::Documentos {
+        return None;
+    }
+    let pedido =
+        planejar_pagina_seguinte(contagem, html, pagina_emitida, pagina_seguinte).ok()??;
+    let codificacao = codificacao_da_tela(mime)?;
+    let tela = TelaServida {
+        url,
+        html,
+        codificacao,
+    };
+    let submissao = derivar_pagina_em_filtrada(
+        em,
+        instalacao,
+        &tela,
+        (unidade, termo),
+        pedido.inicio,
+        filtros,
+    )
+    .ok()?;
+    let submissao = SubmissaoGuardada::guardar(&submissao).ok()?;
+    Some(OfertaDePaginacao {
+        pagina_emitida,
+        pagina_seguinte,
+        inicio: pedido.inicio,
+        faixa: pedido.esperada,
+        total: pedido.total,
+        unidade: unidade.to_owned(),
+        submissao,
+        selecoes: selecoes
+            .iter()
+            .map(super::selecoes::Selecao::guardar)
+            .collect(),
+        orgaos_resolvidos: orgaos_resolvidos.map(<[String]>::to_vec),
     })
 }
 

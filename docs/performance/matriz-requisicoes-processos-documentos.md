@@ -12,7 +12,7 @@ unidade exigem a abertura que publica essa identidade.
 | `documento.assinar` | Processo informado, antes e depois de confirmar | 5 na prévia e 7 na confirmação | [Contrato](../../contracts/cli/documento-assinar.md) · bancada |
 | `documento.assinaturas_externas` | Lista servida para o documento | Abertura + 1 | [Código](../../src/documento_assinaturas_externas.rs#L220) |
 | `documento.baixar` | PDF em `--saida` com link da árvore guardado | 2 | [UnB](../validacao-live/2026-11-09-documento-incluir-externo-unb.md#segundo-ensaio-binário-corrigido-09112026-2130-utc) |
-| `documento.buscar` | Sem autocomplete, páginas 1 e 2 | 3 → 2 na primeira e 4 → 3 na segunda | [PEN3](https://github.com/franklinbaldo/ies/pull/1254) |
+| `documento.buscar` | Sem autocomplete; primeira página e continuação | 3 na busca inicial; 1 POST na continuação quando a oferta local ainda corresponde à instalação, sessão, unidade e cursor; caminho antigo preservado quando não corresponde | [Prova PEN3 de continuação](../validacao-live/2026-12-09-pen3-pesquisa-continuacao-documentos.md) · [Busca por página](https://github.com/franklinbaldo/ies/pull/1254) |
 | `documento.cancelar` | Prévia e cancelamento com releitura | 5 na prévia e 10 na confirmação | [Bancada](../../tests/aies_documento_cli/testes_cancelamento.rs#L5) |
 | `documento.cancelar_assinatura_externa` | Lista, modal e confirmação com releitura | Abertura + 2 na prévia, abertura + 4 na confirmação | [Código](../../src/documento_assinaturas_externas/cancelamento.rs#L259) |
 | `documento.cancelar_publicacao` | Lista de agendamentos e releitura da árvore | Abertura + 1 na prévia, abertura + 2 + nova abertura na confirmação | [Código](../../src/documento_publicacoes/cancelamento.rs#L234) |

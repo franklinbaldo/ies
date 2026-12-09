@@ -69,11 +69,48 @@ const GERADORES: [Campo; 3] = [
     },
 ];
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Selecao {
     campo: Campo,
     id: String,
     rotulo: String,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub(crate) struct SelecaoGuardada {
+    campo: String,
+    id: String,
+    rotulo: String,
+}
+
+impl Selecao {
+    pub(crate) fn guardar(&self) -> SelecaoGuardada {
+        SelecaoGuardada {
+            campo: self.campo.oculto.to_owned(),
+            id: self.id.clone(),
+            rotulo: self.rotulo.clone(),
+        }
+    }
+}
+
+impl SelecaoGuardada {
+    pub(crate) fn restaurar(&self) -> Option<Selecao> {
+        let campo = match self.campo.as_str() {
+            "hdnIdAssunto" => ASSUNTO,
+            "hdnIdAssinante" => ASSINANTE,
+            "hdnIdContato" => CONTATO,
+            "hdnIdUnidade" => UNIDADE,
+            "hdnIdUsuarioGerador1" => GERADORES[0],
+            "hdnIdUsuarioGerador2" => GERADORES[1],
+            "hdnIdUsuarioGerador3" => GERADORES[2],
+            _ => return None,
+        };
+        (!self.id.is_empty() && !self.rotulo.is_empty()).then(|| Selecao {
+            campo,
+            id: self.id.clone(),
+            rotulo: self.rotulo.clone(),
+        })
+    }
 }
 
 impl Selecao {

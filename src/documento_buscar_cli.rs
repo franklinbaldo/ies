@@ -216,25 +216,47 @@ fn buscar(
             )
             .map_err(ErroBuscaDeProcesso::Transporte)?;
             continuacao.conferir_origem(referencias.origem())?;
+            let geracao = crate::sessao_login::geracao_da_sessao(
+                referencias
+                    .cookie()
+                    .valor()
+                    .map_err(ErroBuscaDeProcesso::Transporte)?,
+            );
             let sessao = SessaoDaBusca {
                 url_do_controle: referencias.url_do_controle(),
                 origem: referencias.origem(),
                 cookie: referencias.cookie(),
             };
             let colheita = Colheita::das_referencias(&indice, &referencias);
-            let busca = buscar_colhendo_filtrado::<EmDocumentos, _>(
-                &sessao,
-                &pedido,
-                filtros,
-                &colheita,
-                &mut EnvioHttps,
-            )?;
-            Ok((busca, referencias.origem().to_owned()))
+            let mut envio = EnvioHttps;
+            let pagina = pedido.pagina.unwrap_or(1);
+            let unidade = pedido.unidade.unwrap_or("");
+            let busca = if let Some(oferta) =
+                continuacao.oferta_paginacao(referencias.origem(), &geracao, unidade, pagina)
+            {
+                match crate::pesquisa_web::fluxo::buscar_documentos_com_oferta(
+                    &sessao, &pedido, filtros, &oferta, &colheita, &mut envio,
+                ) {
+                    Ok(busca) => busca,
+                    Err((_, tentativas)) => {
+                        let mut busca = buscar_colhendo_filtrado::<EmDocumentos, _>(
+                            &sessao, &pedido, filtros, &colheita, &mut envio,
+                        )?;
+                        busca.requisicoes = busca.requisicoes.saturating_add(tentativas);
+                        busca
+                    }
+                }
+            } else {
+                buscar_colhendo_filtrado::<EmDocumentos, _>(
+                    &sessao, &pedido, filtros, &colheita, &mut envio,
+                )?
+            };
+            Ok((busca, referencias.origem().to_owned(), geracao))
         },
     );
-    let ((mut busca, origem), nota) = lido.map_err(falha_da_leitura)?;
+    let ((mut busca, origem, geracao), nota) = lido.map_err(falha_da_leitura)?;
     busca.requisicoes = relogin_cli::somar(busca.requisicoes, nota.as_ref());
-    let proxima = continuacao.publicar(&indice, &origem, &busca, termo, filtros)?;
+    let proxima = continuacao.publicar(&indice, &origem, &geracao, &busca, termo, filtros)?;
     if cli.json {
         let mut valor = json_da_busca(termo, &busca);
         if let Some(proxima) = &proxima {
