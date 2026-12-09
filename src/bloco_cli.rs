@@ -9,7 +9,6 @@ use crate::erro_web::ErroCaixa;
 use crate::formulario_web::ErroSubmissaoFormulario;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::transporte::FalhaTransporte;
-use crate::transporte::envio_post::ler_tela_via;
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Bloco, BlocoAcao, Cli};
