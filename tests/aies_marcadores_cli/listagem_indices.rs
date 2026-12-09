@@ -131,7 +131,12 @@ fn cli_marcadores_conta_frio_quente_e_fallback_sem_perder_unidade() {
     assert_eq!(frio.status.code(), Some(0), "{:?}", frio.stderr);
     assert_eq!(semente.status.code(), Some(0), "{:?}", semente.stderr);
     assert_eq!(quente.status.code(), Some(0), "{:?}", quente.stderr);
-    assert_eq!(fallback.status.code(), Some(0), "{:?}", fallback.stderr);
+    assert_eq!(
+        fallback.status.code(),
+        Some(0),
+        "stderr={:?}; requests={pedidos:?}",
+        fallback.stderr
+    );
     let frio: serde_json::Value = serde_json::from_slice(&frio.stdout).unwrap();
     let quente: serde_json::Value = serde_json::from_slice(&quente.stdout).unwrap();
     let fallback: serde_json::Value = serde_json::from_slice(&fallback.stdout).unwrap();
