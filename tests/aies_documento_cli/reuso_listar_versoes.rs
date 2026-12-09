@@ -34,10 +34,6 @@ fn conferir_indice_aquecido(pasta: &Pasta) {
         arvore_guardada, 1,
         "árvore não foi guardada na unidade da URL de Controle"
     );
-}
-
-fn conferir_trabalho_guardado_com_unidade(pasta: &Pasta) {
-    let banco = Connection::open(pasta.0.join("indice").join("ies.sqlite3")).unwrap();
     let trabalho: String = banco
         .query_row(
             "SELECT url FROM link_assinado \
@@ -123,99 +119,15 @@ fn cli_lista_versoes_em_duas_requisicoes_com_arvore_guardada() {
 
 #[test]
 fn cli_lista_versoes_com_unidade_e_confere_a_tela_de_trabalho() {
-    let leitura = [
-        "--json",
-        "--unidade",
-        "TESTE",
-        "documento",
-        "listar-versoes",
-        DOC,
-    ];
-    let fria_pasta = Pasta::nova();
-    let mut args_frias = leitura.to_vec();
-    args_frias.extend(["__indice", "__eventos", "__medir"]);
-    let fria = executar(&fria_pasta, &args_frias, 16);
-    assert_eq!(
-        fria.status.code(),
-        Some(0),
-        "{}",
-        String::from_utf8_lossy(&fria.stderr)
-    );
-    let eventos_frios = fs::read_to_string(fria_pasta.0.join("eventos")).unwrap();
-    let fria = json(&fria);
-    assert_eq!(fria["requisicoes"], 5);
-    conferir_indice_aquecido(&fria_pasta);
-
-    let quente_pasta = Pasta::nova();
-    let semente = [
-        "--json",
-        "--unidade",
-        "TESTE",
-        "processo",
-        "00001.000001/2026-01",
-        "--sem-andamentos",
-        "--sem-documentos",
-        "--sem-propriedades",
-        "--sem-marcadores",
-        "__indice",
-        "__medir",
-    ];
-    let semente = executar(&quente_pasta, &semente, 16);
-    assert_eq!(
-        semente.status.code(),
-        Some(0),
-        "{}",
-        String::from_utf8_lossy(&semente.stderr)
-    );
-    conferir_indice_aquecido(&quente_pasta);
-    conferir_trabalho_guardado_com_unidade(&quente_pasta);
-
-    let mut args_quentes = leitura.to_vec();
-    args_quentes.extend(["__indice", "__eventos", "__medir"]);
-    let quente = executar(&quente_pasta, &args_quentes, 16);
-    assert_eq!(
-        quente.status.code(),
-        Some(0),
-        "{}",
-        String::from_utf8_lossy(&quente.stderr)
-    );
-    let eventos_quentes = fs::read_to_string(quente_pasta.0.join("eventos")).unwrap();
-    let quente = json(&quente);
-    assert_eq!(quente["requisicoes"], 3);
-    assert_eq!(
-        eventos_quentes.lines().collect::<Vec<_>>(),
-        [
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
-            "GET documento_versao_listar"
-        ]
-    );
-
-    let mut args_sem_indice = leitura.to_vec();
-    args_sem_indice.extend(["__sem_indice", "__eventos", "__medir"]);
-    let sem_indice = executar(&quente_pasta, &args_sem_indice, 16);
-    assert_eq!(
-        sem_indice.status.code(),
-        Some(0),
-        "{}",
-        String::from_utf8_lossy(&sem_indice.stderr)
-    );
-    let eventos_sem_indice = fs::read_to_string(quente_pasta.0.join("eventos")).unwrap();
-    let sem_indice = json(&sem_indice);
-    for campo in ["numero", "processo", "versoes", "versao_atual", "total"] {
-        assert_eq!(fria[campo], quente[campo], "campo quente {campo}");
-        assert_eq!(fria[campo], sem_indice[campo], "campo sem índice {campo}");
-    }
-    assert_eq!(sem_indice["requisicoes"], 5);
-    assert_eq!(eventos_frios, eventos_sem_indice);
-    assert_eq!(
-        eventos_sem_indice.lines().collect::<Vec<_>>(),
-        [
-            "GET procedimento_controlar",
-            "POST protocolo_pesquisa_rapida",
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
-            "GET documento_versao_listar"
-        ]
+    conferir_leituras(
+        &[
+            "--json",
+            "--unidade",
+            "TESTE",
+            "documento",
+            "listar-versoes",
+            DOC,
+        ],
+        3,
     );
 }
