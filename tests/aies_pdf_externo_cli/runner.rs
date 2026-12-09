@@ -1,7 +1,7 @@
 use super::exportacao;
 use super::{
     CENARIO, EntradaDeJuntada, Leitura, NUP, ORIGEM, Pasta, aceitar, identidade, pedido,
-    preparar_banco, preparar_banco_com_numero,
+    preparar_banco_com_numero,
 };
 use anti_ies::atender_http;
 use iesei::pdf_externo;
@@ -262,7 +262,7 @@ pub(super) fn executar_bancada(
                 && acao == "exibir_arquivo"
                 && status == "200"
             {
-                bancada_pdf::trocar_membro_zip(&mut resposta);
+                super::bancada_pdf::trocar_membro_zip(&mut resposta);
                 registro
                     .lock()
                     .unwrap()

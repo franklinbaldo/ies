@@ -21,6 +21,7 @@ use bancada::pedido;
 #[path = "aies_pdf_externo_cli/bancada_pdf.rs"]
 mod bancada_pdf;
 use bancada_pdf::{EntradaDeJuntada, Leitura, aceitar, preparar_banco, preparar_banco_com_numero};
+use serde_json::Value;
 
 #[path = "aies_pdf_externo_cli/runner.rs"]
 mod runner;
