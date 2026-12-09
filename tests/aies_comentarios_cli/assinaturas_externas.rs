@@ -11,6 +11,9 @@ mod cancelamento;
 #[path = "assinaturas_externas/cancelamento_indexado.rs"]
 mod cancelamento_indexado;
 
+#[path = "assinaturas_externas/liberacao_reuso.rs"]
+mod liberacao_reuso;
+
 pub(super) const DOCUMENTO: &str = "1000001";
 pub(super) const ID_DOCUMENTO: &str = "1";
 pub(super) const USUARIO: &str = "assinatura@example.invalid";
