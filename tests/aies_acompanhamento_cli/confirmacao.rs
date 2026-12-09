@@ -43,6 +43,159 @@ fn confirmar_retira_so_g_com_um_post_e_segunda_cli() {
 }
 
 #[test]
+fn abrir_processo_aquece_a_arvore_para_confirmar_retirada_sem_reabrir_apos_post() {
+    const ABRIR: &[&str] = &[
+        "__indice_grupos",
+        "processo",
+        NUP,
+        "--sem-andamentos",
+        "--sem-documentos",
+        "--sem-propriedades",
+        "--sem-marcadores",
+    ];
+    const RETIRAR_INDEXADO: &[&str] = &[
+        "__indice_grupos",
+        "processo",
+        "acompanhar",
+        NUP,
+        "--deixar",
+        "--grupo",
+        "G",
+    ];
+    let pasta = Pasta::nova();
+    let estado = EstadoInicial::GrupoG;
+    let (abertura, eventos_abertura, _, _) = executar_comando_na_pasta(
+        &pasta,
+        Comando {
+            args: ABRIR,
+            post: "",
+        },
+        estado,
+        false,
+        RespostaDeReleitura::Normal,
+        false,
+    );
+    assert!(
+        abertura.status.success(),
+        "{}; trilha={eventos_abertura:?}",
+        String::from_utf8_lossy(&abertura.stderr)
+    );
+    let json_abertura: serde_json::Value = serde_json::from_slice(&abertura.stdout).unwrap();
+    let requisicoes_abertura = json_abertura["requisicoes"].as_u64().unwrap() as usize;
+
+    let (fria, eventos_frios, depois_frios, _) =
+        executar_comando(DEIXAR_G, estado, true, RespostaDeReleitura::Normal, false);
+    let (quente, eventos_quentes, depois_quentes, segunda_quente) = executar_comando_na_pasta(
+        &pasta,
+        Comando {
+            args: RETIRAR_INDEXADO,
+            post: DEIXAR_G.post,
+        },
+        estado,
+        true,
+        RespostaDeReleitura::Normal,
+        false,
+    );
+
+    // Colete abertura, operações e verificações finais antes de comparar totais.
+    let trilhas = [&eventos_abertura, &eventos_frios, &eventos_quentes];
+    assert!(
+        fria.status.success(),
+        "{}; trilhas={trilhas:?}",
+        String::from_utf8_lossy(&fria.stderr)
+    );
+    assert!(
+        quente.status.success(),
+        "{}; trilhas={trilhas:?}",
+        String::from_utf8_lossy(&quente.stderr)
+    );
+    let json_frio: serde_json::Value = serde_json::from_slice(&fria.stdout).unwrap();
+    let json_quente: serde_json::Value = serde_json::from_slice(&quente.stdout).unwrap();
+    for valor in [&json_frio, &json_quente] {
+        assert_eq!(valor["operacao"], "deixar", "trilhas={trilhas:?}");
+        assert_eq!(valor["grupo"], "G", "trilhas={trilhas:?}");
+        assert_eq!(valor["id_acompanhamento"], "831", "trilhas={trilhas:?}");
+        assert_eq!(valor["confirmado"], true, "trilhas={trilhas:?}");
+        assert_eq!(valor["alterado"], true, "trilhas={trilhas:?}");
+    }
+    let requisicoes_frias = json_frio["requisicoes"].as_u64().unwrap() as usize;
+    let requisicoes_quentes = json_quente["requisicoes"].as_u64().unwrap() as usize;
+    let trilha_fria = &eventos_frios[..requisicoes_frias];
+    let trilha_quente = &eventos_quentes[..requisicoes_quentes];
+    for (saida, eventos, total) in [
+        (&json_frio, trilha_fria, requisicoes_frias),
+        (&json_quente, trilha_quente, requisicoes_quentes),
+    ] {
+        assert_eq!(saida["requisicoes"], total, "trilhas={trilhas:?}");
+        assert_eq!(
+            eventos
+                .iter()
+                .filter(|evento| evento.as_str() == DEIXAR_G.post)
+                .count(),
+            1,
+            "uma retirada consome somente um POST: trilhas={trilhas:?}"
+        );
+        let post = eventos
+            .iter()
+            .position(|evento| evento.as_str() == DEIXAR_G.post)
+            .unwrap();
+        assert_eq!(eventos[post + 1], "GET acompanhamento_gerenciar");
+        assert_eq!(
+            eventos
+                .iter()
+                .filter(|evento| evento.as_str() == "GET acompanhamento_gerenciar")
+                .count(),
+            2,
+            "uma leitura atual e outra após o POST: trilhas={trilhas:?}"
+        );
+    }
+    assert_eq!(
+        &trilha_fria[..2],
+        [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida"
+        ],
+        "trilhas={trilhas:?}"
+    );
+    assert_eq!(
+        &trilha_fria[2..],
+        trilha_quente,
+        "a árvore aberta na sessão remove só a navegação fria: trilhas={trilhas:?}"
+    );
+    assert_eq!(
+        requisicoes_abertura,
+        eventos_abertura.len(),
+        "trilhas={trilhas:?}"
+    );
+    assert_eq!(requisicoes_frias, 7, "trilhas={trilhas:?}");
+    assert_eq!(requisicoes_quentes, 5, "trilhas={trilhas:?}");
+    assert_eq!(
+        requisicoes_frias,
+        requisicoes_quentes + 2,
+        "trilhas={trilhas:?}"
+    );
+    let depois_frios = depois_frios.unwrap();
+    let depois_quentes = depois_quentes.unwrap();
+    assert_eq!(depois_frios.itens, depois_quentes.itens);
+    assert_eq!(depois_quentes.itens.len(), 1);
+    assert_eq!(depois_quentes.itens[0].id, "832");
+    let segunda = segunda_quente.unwrap();
+    assert_eq!(segunda.status.code(), Some(0), "trilhas={trilhas:?}");
+    let relida: serde_json::Value = serde_json::from_slice(&segunda.stdout).unwrap();
+    assert_eq!(relida["ja_estava"], true, "trilhas={trilhas:?}");
+    assert_eq!(relida["alterado"], false, "trilhas={trilhas:?}");
+    eprintln!(
+        "A/B processo.acompanhar --deixar: aquecimento={} {:?}; frio={} {:?}; após abertura/index={} {:?}; retirada: 1 POST e releitura fresca da mesma lista",
+        requisicoes_abertura,
+        eventos_abertura,
+        requisicoes_frias,
+        trilha_fria,
+        requisicoes_quentes,
+        trilha_quente
+    );
+}
+
+#[test]
 fn releitura_503_apos_post_preserva_causa_sem_reenvio() {
     let (saida, eventos, depois, segunda_cli) =
         executar_com_falha(EstadoInicial::GrupoG, true, true);
