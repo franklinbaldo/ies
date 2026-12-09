@@ -89,7 +89,7 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `texto_padrao.alterar` | Prévia e alteração com releitura | 3 na prévia e 6 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
 | `texto_padrao.criar` | Prévia e criação com releitura | 3 na prévia e 6 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
 | `texto_padrao.excluir` | Prévia e exclusão com releitura | 2 na prévia e 4 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
-| `texto_padrao.obter` | Conteúdo do texto selecionado | 3 | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
+| `texto_padrao.obter` | Conteúdo do texto selecionado com o link do catálogo indexado | 3 → 2 GETs | [Bancada](../../tests/cli_unidade_textos_padrao.rs) |
 | `unidade.acervo` | Quadro vazio ou quadro com duas páginas | 3 ou 5 | [Bancada](../../tests/unidade_acervo_https.rs#L278) |
 | `unidade.atual` | Unidade exibida no Controle | 1 | [Contrato](../../contracts/cli/unidade-atual.md) |
 | `unidade.definir_colunas` | Sessão em visão detalhada (D) ou resumida (R) | 2 em D ou 3 em R na prévia, 4 em D ou 5 em R na confirmação | [Contrato](../../contracts/cli/unidade-definir-colunas.md#sequência-e-orçamento) |
@@ -110,7 +110,7 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `unidade.listar_processos` | Visão e página atuais, com POST se precisar navegar | 1 ou 2 | [Contrato](../../contracts/cli/unidade-listar-processos-paginas.md) |
 | `unidade.listar_retornos` | Mês mostrado | 3 | [Contrato](../../contracts/cli/unidade-listar-retornos.md) |
 | `unidade.listar_sobrestados` | Lista da unidade, com link guardado pelo Controle | 2 → 1 | [PEN3](../validacao-live/2026-12-09-pen3-reuso-listas-unidade.md) · [Contrato](../../contracts/cli/unidade-sobrestados.md) |
-| `unidade.listar_textos_padrao` | Lista da unidade | 2 | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
+| `unidade.listar_textos_padrao` | Lista da unidade com o link do catálogo indexado | 2 → 1 GET; 3 se o escopo divergir e o Controle oferecer o catálogo | [Bancada](../../tests/cli_unidade_textos_padrao.rs) |
 | `unidade.painel` | Quadros da unidade ativa, com link guardado pelo Controle | 2 → 1 | [PEN3](../../contracts/cli/unidade-painel.md#teste-no-pen3) · [Bancada](../../tests/aies_comentarios_cli/unidade_painel.rs) |
 | `unidade.pesquisar` | Consulta local após snapshot integral | 0 | [Treinamento](../validacao-live/2026-11-05-unidades-falhas-contadas.md) |
 | `unidade.trocar` | Prévia e troca na UFRJ | 2 na prévia e 5 na confirmação | [Treinamento](../validacao-live/2026-11-05-unidade-trocar.md) |

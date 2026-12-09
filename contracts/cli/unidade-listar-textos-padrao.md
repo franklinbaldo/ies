@@ -15,9 +15,10 @@ Com uma sessão ativa no SEI, execute:
 ies unidade listar-textos-padrao --json
 ```
 
-O comando abre o Controle e segue o link de Textos Padrão do menu da
-unidade. Use `--unidade SIGLA` para exigir uma unidade ativa específica.
-A listagem termina na tabela publicada e abrange ID, nome e descrição.
+O comando segue o link de Textos Padrão do menu da unidade. São dois GETs
+quando precisa abrir o Controle e um GET quando o índice já tem uma oferta
+válida para a mesma sessão e unidade. Use `--unidade SIGLA` para exigir uma
+unidade ativa específica. A listagem abrange ID, nome e descrição.
 
 Em JSON, `unidade` identifica a unidade ativa, `total_declarado` traz a
 contagem da tabela e `itens` mantém a ordem publicada. Cada item contém

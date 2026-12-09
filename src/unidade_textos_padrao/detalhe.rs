@@ -97,9 +97,10 @@ fn obter_via<R: Read>(
     cookie: &CookieDaSessao,
     unidade: Option<&str>,
     id: &str,
+    colheita: &Colheita<'_>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Detalhe> {
-    let catalogo = catalogo_via(url_controle, origem, cookie, unidade, &mut get)?;
+    let catalogo = catalogo_via(url_controle, origem, cookie, unidade, colheita, &mut get)?;
     let item = catalogo
         .lista
         .itens
@@ -121,12 +122,15 @@ pub(crate) fn executar(unidade: Option<&str>, json: bool, id: &str) -> anyhow::R
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let resultado = obter_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
         id,
+        &colheita,
         transporte::get_https,
     )?;
     if json {

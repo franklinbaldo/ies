@@ -110,9 +110,14 @@ fn excluir_via<V: EnvioDoControle>(
     confirmar: bool,
     envio: &mut V,
 ) -> anyhow::Result<Resultado> {
-    let catalogo = catalogo_via(url_controle, origem, cookie, unidade, |url, c| {
-        envio.get(url, c)
-    })?;
+    let catalogo = catalogo_via(
+        url_controle,
+        origem,
+        cookie,
+        unidade,
+        &Colheita::nenhuma(),
+        |url, c| envio.get(url, c),
+    )?;
     let item = catalogo
         .lista
         .itens

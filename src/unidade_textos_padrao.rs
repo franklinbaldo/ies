@@ -1,12 +1,13 @@
 //! Lista os textos padrão publicados no menu da unidade.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
-use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
+use crate::colheita_do_controle::Colheita;
+use crate::consulta_do_controlador::{ConsultaDoControlador, id_decimal, menciona_acao};
 use crate::formulario_web::localizar_formulario;
 use crate::instalacao::Instalacao;
 use crate::legenda::ler_legenda;
 use crate::tela_html::{HtmlServido, arvore};
-use crate::transporte::envio_post::ler_tela_via;
+use crate::transporte::envio_post::{TelaDoControle, decodificar_tela_get, ler_tela_via};
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
 use anyhow::{Context, ensure};
@@ -68,7 +69,11 @@ fn endereco(instalacao: &Instalacao, href: &str, unidade_id: &str) -> anyhow::Re
     )?)
 }
 
-fn link(instalacao: &Instalacao, html: &HtmlServido, unidade_id: &str) -> anyhow::Result<String> {
+pub(crate) fn link(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    unidade_id: &str,
+) -> anyhow::Result<String> {
     let dom = arvore(html);
     let mut candidatos = dom
         .elementos("a")
@@ -216,8 +221,34 @@ fn catalogo_via<R: Read>(
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Catalogo> {
+    let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let guardado = colheita.tentar_lista(
+        ACAO,
+        unidade_pedida,
+        |url| {
+            let resposta = get(url, cookie.valor()?)?;
+            let (html, mime) = decodificar_tela_get(&instalacao, url, resposta)?;
+            Ok(TelaDoControle {
+                url: url.to_owned(),
+                html,
+                mime,
+                instalacao: instalacao.clone(),
+            })
+        },
+        |tela, unidade| {
+            crate::bloco_cli::conferir_escopo_da_lista(
+                &tela, &tela.html, FORMULARIO, ACAO, unidade,
+            )?;
+            let unidade_id = id_decimal(&tela.url, CHAVE_UNIDADE).ok()?.to_owned();
+            catalogo_da_tela(tela, unidade_id, unidade.to_owned()).ok()
+        },
+    )?;
+    if let Some((_, catalogo)) = guardado {
+        return Ok(catalogo);
+    }
     let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
     let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
     ensure!(
@@ -233,18 +264,32 @@ fn catalogo_via<R: Read>(
         decimal(unidade_id),
         "Identidade da unidade do Controle inválida"
     );
+    colheita.colher(&controle.html, Some(&controle.mime));
     let url = link(&controle.instalacao, &controle.html, unidade_id)?;
     let resposta = get(&url, cookie.valor()?)?;
-    let mime = resposta.mime.clone();
-    let html = transporte::decodificar_resposta(resposta)?;
-    let lista = ler_lista(&controle.instalacao, &html, unidade_id, unidade)?;
-    Ok(Catalogo {
-        instalacao: controle.instalacao,
-        unidade_id: unidade_id.to_owned(),
-        lista,
+    let (html, mime) = decodificar_tela_get(&instalacao, &url, resposta)?;
+    let tela = TelaDoControle {
+        instalacao,
         url,
         html,
         mime,
+    };
+    catalogo_da_tela(tela, unidade_id.to_owned(), unidade)
+}
+
+fn catalogo_da_tela(
+    tela: TelaDoControle,
+    unidade_id: String,
+    unidade: String,
+) -> anyhow::Result<Catalogo> {
+    let lista = ler_lista(&tela.instalacao, &tela.html, &unidade_id, unidade)?;
+    Ok(Catalogo {
+        instalacao: tela.instalacao,
+        unidade_id,
+        lista,
+        url: tela.url,
+        html: tela.html,
+        mime: tela.mime,
     })
 }
 
@@ -252,11 +297,14 @@ pub(crate) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> 
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let lista = catalogo_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
+        &colheita,
         transporte::get_https,
     )?
     .lista;
