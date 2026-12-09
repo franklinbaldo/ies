@@ -1,7 +1,10 @@
 //! Borda da CLI "ies unidade retornos" (leitura, nunca POST).
+use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::indice_local::{self, IndiceLocal};
-use crate::transporte::{self, sessao::ReferenciasDaSessao};
+use crate::transporte::{
+    contagem::ContagemDeRequisicoes, envio_post::ler_tela_contada, sessao::ReferenciasDaSessao,
+};
 use crate::unidade_retornos_web::{self, ErroLeituraRetornos};
 use crate::{configuracao, controle_reconhecido, relogin_cli};
 use serde_json::json;
@@ -26,33 +29,49 @@ pub(super) fn listar(
                 &arquivos.cookie,
             )
             .map_err(ErroLeituraRetornos::Transporte)?;
-            let controle = transporte::envio_post::ler_tela_do_controle(&sessao)
-                .map_err(ErroLeituraRetornos::Transporte)?;
-            let unidade_atual = controle_reconhecido::unidade_do_controle(&controle.html)
-                .map_err(ErroLeituraRetornos::Controle)?;
-            if unidade.is_some_and(|esperada| esperada != unidade_atual) {
-                return Err(ErroLeituraRetornos::UnidadeDiferenteDaSolicitada);
-            }
-            Colheita::das_referencias(&indice, &sessao)
-                .colher(&controle.html, Some(&controle.mime));
-            let resultado = unidade_retornos_web::ler_com(
-                &controle.url,
-                &controle.html,
-                &controle.instalacao,
-                alvo,
-                |url| {
-                    // A URL ja passou por conferir_link: controlador, mesma
-                    // instalacao, acao, hash e parametros sem duplicidade.
-                    let cookie = sessao
-                        .cookie()
-                        .valor()
-                        .map_err(ErroLeituraRetornos::Transporte)?;
-                    let resposta = transporte::get_https(url, cookie)
-                        .map_err(ErroLeituraRetornos::Transporte)?;
-                    transporte::decodificar_resposta(resposta)
-                        .map_err(ErroLeituraRetornos::Transporte)
-                },
+            let colheita = Colheita::das_referencias(&indice, &sessao);
+            let mut contagem = ContagemDeRequisicoes::default();
+            let acao = AcaoDoSei::RetornoProgramadoListar;
+            let guardada = colheita.tentar_lista(
+                acao,
+                unidade,
+                |url| ler_tela_contada(&sessao, url, &mut contagem),
+                |tela, nome| unidade_retornos_web::confirma_calendario(&tela, nome).then_some(tela),
             )?;
+            let (unidade_atual, calendario) = match guardada {
+                Some(par) => par,
+                None => {
+                    let controle =
+                        ler_tela_contada(&sessao, sessao.url_do_controle(), &mut contagem)?;
+                    let nome = controle_reconhecido::unidade_do_controle(&controle.html)?;
+                    if unidade.is_some_and(|esperada| esperada != nome) {
+                        return Err(ErroLeituraRetornos::UnidadeDiferenteDaSolicitada);
+                    }
+                    colheita.colher(&controle.html, Some(&controle.mime));
+                    let url = unidade_retornos_web::menu(
+                        &controle.html,
+                        &controle.url,
+                        &controle.instalacao,
+                    )?;
+                    let tela = ler_tela_contada(&sessao, &url, &mut contagem)?;
+                    let dom = crate::tela_html::arvore(&tela.html);
+                    if !crate::controle_contexto::unidade_publicada_compativel(&dom, &nome)? {
+                        return Err(ErroLeituraRetornos::UnidadeDiferenteDaSolicitada);
+                    }
+                    if unidade_retornos_web::confirma_calendario(&tela, &nome) {
+                        colheita.guardar_menu_contextual(acao, &url, &nome);
+                    }
+                    (nome, tela)
+                }
+            };
+            let mut resultado = unidade_retornos_web::ler_calendario(
+                calendario.url,
+                calendario.html,
+                &calendario.instalacao,
+                alvo,
+                |url| Ok(ler_tela_contada(&sessao, url, &mut contagem)?.html),
+            )?;
+            resultado.requisicoes = contagem.total_u8();
             Ok((unidade_atual, resultado))
         },
     )

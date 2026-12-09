@@ -61,9 +61,13 @@ fato lido, nunca `null`: `data_retorno` vira `"pendente"` (ainda nao
 devolvido) e `prazo_restante` vira `"sem_prazo"`; celula preenchida
 publica o texto da celula.
 
-Sem relogin, a consulta do mes mostrado custa **3 GET**:
-Controle, menu e Ver todo o mes. Cada passo pelo calendario acrescenta
-1 GET; nao ha retry. Sem `--mes`, uma tela deslocada pode
+Com a sessão ativa, a consulta do mês mostrado custa **3 GETs** sem o
+link indexado e **2 GETs** com o link válido do calendário na mesma
+sessão e unidade. O caminho indexado consulta o calendário e a página
+**Ver todo o mês**. Se a oferta expirar ou a tela contradisser a unidade
+esperada, a CLI descarta o link e retoma o caminho pelo Controle, somando
+a tentativa inicial. Cada passo para um mês vizinho acrescenta um GET.
+Sem `--mes`, uma tela deslocada pode
 exigir os mesmos GETs de navegacao ate o mes em que o SEI marca
 `diaHoje`; se o marcador nao for encontrado, recusa sem o GET mensal.
 Recusas de link ou calendario deixam de pedir a proxima tela. O relogin opcional das leituras acrescenta suas

@@ -260,7 +260,7 @@ fn html_de_retornos(mes: &Mes) -> String {
 /// A assinatura literal é exclusiva do simulador: nenhuma sessão do SEI é armazenada.
 fn link_calendario() -> String {
     format!(
-        "controlador.php?acao=retorno_programado_listar&amp;infra_hash={}",
+        "controlador.php?acao=retorno_programado_listar&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={}",
         protocolo_sintetico::INFRA_HASH
     )
 }
@@ -283,11 +283,15 @@ fn menu_com_retornos(
     html.replacen("</body>", &format!("{link}</body>"), 1)
 }
 
-fn calendario_html(atual: &PeriodoMensal, observados: &[PeriodoMensal]) -> String {
+fn calendario_html(atual: &PeriodoMensal, observados: &[PeriodoMensal], unidade: &str) -> String {
     let base = link_calendario();
     let mut html = format!(
-        "<html><body><a href='{base}&amp;data_inicial={}&amp;data_final={}'>Ver todo o mes</a>",
-        atual.data_inicial, atual.data_final
+        "<html><body><a id='lnkInfraUnidade'>{}</a>\
+         <form id='frmRetornoProgramadoLista' action='{base}'></form>\
+         <a href='{base}&amp;data_inicial={}&amp;data_final={}'>Ver todo o mes</a>",
+        escapar(unidade),
+        atual.data_inicial,
+        atual.data_final
     );
     let posicao = i32::from(atual.ano) * 12 + i32::from(atual.mes);
     for periodo in observados {
@@ -358,9 +362,20 @@ pub fn retorno_programado(
             } else {
                 observados.first()
             };
+            let unidade = iesei::detalhada_cassettes::ler(banco, instalacao, cenario)
+                .ok()
+                .flatten()
+                .map(|controle| controle.unidade)
+                .or_else(|| {
+                    ler(banco, instalacao, cenario)
+                        .ok()
+                        .flatten()
+                        .map(|controle| controle.unidade)
+                });
+            let sigla = unidade.as_ref().map_or("", |unidade| unidade.as_str());
             atual.map_or_else(
                 || Resposta::nova(Estado::DadosInsuficientes),
-                |periodo| Resposta::html(calendario_html(periodo, &observados)),
+                |periodo| Resposta::html(calendario_html(periodo, &observados, sigla)),
             )
         }
         _ => Resposta::nova(Estado::RequisicaoInvalida),

@@ -160,7 +160,8 @@ fn mes(instalacao: &Instalacao, numero: u8) -> Mes {
     }
 }
 
-fn executar(mes_solicitado: &str, esperados: usize) -> (Output, Vec<String>) {
+fn executar(mes_solicitado: &str, contagens: &[usize]) -> (Vec<Output>, Vec<String>) {
+    let esperados: usize = contagens.iter().sum();
     let pasta = Pasta::nova();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -168,7 +169,7 @@ fn executar(mes_solicitado: &str, esperados: usize) -> (Output, Vec<String>) {
     let controle = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&{nome_hash}={}",
             "a".repeat(64)
         ),
     );
@@ -227,30 +228,41 @@ fn executar(mes_solicitado: &str, esperados: usize) -> (Output, Vec<String>) {
         alvos
     });
 
-    let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
-        .args(["--json", "unidade", "retornos", "--mes", mes_solicitado])
-        .env("IES_URL_CONTROLE_FILE", controle)
-        .env("IES_COOKIE_FILE", cookie)
-        .env("IES_ORIGEM_FILE", origem)
-        .env("SSL_CERT_FILE", cert)
-        .env("https_proxy", format!("http://127.0.0.1:{porta}"))
-        .env("HOME", &pasta.0)
-        .env_remove("HTTPS_PROXY")
-        .env_remove("all_proxy")
-        .env_remove("ALL_PROXY")
-        .env_remove("NO_PROXY")
-        .env_remove("no_proxy")
-        .env_remove("IES_CONFIG_FILE")
-        .env_remove("IES_CREDENCIAIS_FILE")
-        .output()
-        .expect("binário ies");
+    let saidas = contagens
+        .iter()
+        .enumerate()
+        .map(|(rodada, _)| {
+            let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+            comando
+                .args(["--json", "unidade", "retornos", "--mes", mes_solicitado])
+                .env("IES_URL_CONTROLE_FILE", &controle)
+                .env("IES_COOKIE_FILE", &cookie)
+                .env("IES_ORIGEM_FILE", &origem)
+                .env("SSL_CERT_FILE", &cert)
+                .env("IES_INDICE_FILE", pasta.0.join("indice.sqlite3"))
+                .env_remove("IES_SEM_INDICE")
+                .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+                .env("HOME", &pasta.0)
+                .env_remove("HTTPS_PROXY")
+                .env_remove("all_proxy")
+                .env_remove("ALL_PROXY")
+                .env_remove("NO_PROXY")
+                .env_remove("no_proxy")
+                .env_remove("IES_CONFIG_FILE")
+                .env_remove("IES_CREDENCIAIS_FILE");
+            if rodada == 2 {
+                comando.env("IES_SEM_INDICE", "1");
+            }
+            comando.output().expect("binário ies")
+        })
+        .collect();
     let pedidos = tunel.join().expect("GET HTTPS");
     simulador.join().expect("GET anti-IES");
     assert_eq!(pedidos.len(), esperados);
     assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
     assert!(pedidos[0].contains("acao=procedimento_controlar"));
     assert!(pedidos[1].contains("acao=retorno_programado_listar"));
-    (saida, pedidos)
+    (saidas, pedidos)
 }
 fn json(saida: &Output) -> Value {
     serde_json::from_slice(&saida.stdout).unwrap_or_else(|e| {
@@ -269,9 +281,10 @@ fn aies_05_cli_mes_observado_preserva_os_dois_retornos() {
         ("2026-10", ["001/2026", "002/2026"], 3),
         ("2026-11", ["003/2026", "004/2026"], 4),
     ] {
-        let (saida, pedidos) = executar(mes, ultimo);
+        let (saidas, pedidos) = executar(mes, &[ultimo]);
+        let saida = &saidas[0];
         assert_eq!(saida.status.code(), Some(0), "{mes}: {:?}", saida.status);
-        let valor = json(&saida);
+        let valor = json(saida);
         assert_eq!(valor["mes"], mes);
         assert_eq!(valor["unidade"], "TESTE");
         assert_eq!(valor["total_declarado"], 2);
@@ -298,8 +311,30 @@ fn aies_05_cli_mes_observado_preserva_os_dois_retornos() {
     }
 }
 #[test]
+fn aies_05_cli_reusa_calendario_da_mesma_unidade() {
+    let (saidas, pedidos) = executar("2026-10", &[3, 2, 3]);
+    let mut valores = Vec::new();
+    for (saida, esperado) in saidas.iter().zip([3, 2, 3]) {
+        assert!(saida.status.success());
+        let mut valor = json(saida);
+        assert_eq!(valor["unidade"], "TESTE");
+        assert_eq!(valor["requisicoes"], esperado);
+        valor.as_object_mut().unwrap().remove("requisicoes");
+        valores.push(valor);
+    }
+    assert_eq!(valores[0], valores[1]);
+    assert_eq!(valores[0], valores[2]);
+    assert!(
+        !pedidos[3..5]
+            .iter()
+            .any(|pedido| pedido.contains("acao=procedimento_controlar"))
+    );
+    assert!(pedidos[5].contains("acao=procedimento_controlar"));
+}
+
+#[test]
 fn aies_05_cli_mes_nao_observado_nao_vira_lista_vazia() {
-    let (saida, pedidos) = executar("2026-09", 2);
-    falha(&saida, "MesDosRetornosInacessivel");
+    let (saidas, pedidos) = executar("2026-09", &[2]);
+    falha(&saidas[0], "MesDosRetornosInacessivel");
     assert!(!pedidos.iter().any(|p| p.contains("data_inicial=")));
 }
