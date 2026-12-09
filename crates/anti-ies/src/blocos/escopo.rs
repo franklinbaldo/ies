@@ -38,7 +38,7 @@ pub(super) fn do_alvo(alvo: &str) -> Option<Escopo<'_>> {
 pub(super) fn html(escopo: Option<Escopo<'_>>, unidade: Option<&str>) -> Html {
     Html {
         query: escopo.map_or_else(String::new, Escopo::query_html),
-        unidade: escopo.and_then(|_| unidade).map(str::to_owned),
+        unidade: escopo.and(unidade).map(str::to_owned),
     }
 }
 
