@@ -31,11 +31,7 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
             String::from_utf8_lossy(&saida.stderr)
         );
         let resultado = json(&saida);
-        let (total, controles) = match (confirmar, indice_frio) {
-            (false, _) => (2, 1),
-            (true, false) => (15, 5),
-            (true, true) => (11, 1),
-        };
+        let total = if confirmar { 11 } else { 2 };
         assert_eq!(resultado["requisicoes"], total);
         assert_eq!(trilha.len(), total, "{trilha:?}");
         assert_eq!(
@@ -43,7 +39,8 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
                 .iter()
                 .filter(|linha| *linha == "GET procedimento_controlar")
                 .count(),
-            controles
+            1,
+            "{trilha:?}"
         );
 
         let etapas: Vec<_> = trilha
@@ -64,6 +61,20 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
                     "POST documento_gerar_multiplo seleção",
                     "POST documento_gerar_multiplo geração"
                 ]
+            );
+            let geracao = trilha
+                .iter()
+                .position(|p| p == "POST documento_gerar_multiplo geração")
+                .unwrap();
+            assert_eq!(
+                trilha[geracao + 1..],
+                [
+                    "GET procedimento_trabalhar",
+                    "GET procedimento_visualizar",
+                    "GET procedimento_trabalhar",
+                    "GET procedimento_visualizar",
+                ],
+                "{trilha:?}"
             );
         } else {
             assert_eq!(resultado["estado"], "previa");
