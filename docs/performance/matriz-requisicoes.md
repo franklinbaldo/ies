@@ -78,7 +78,7 @@ da matriz. A tabela abaixo cobre as demais operações.
 | `marcador.excluir` | Prévia e exclusão com releitura do catálogo | 3 na prévia e 5 na confirmação | [Bancada](../../tests/aies_marcadores_cli/excluir_confirmado.rs#L4) |
 | `marcador.listar_processos` | Primeira página, ou página posterior com restauração | 5 ou 6 | [Contrato](../../contracts/cli/marcador-listar-processos.md) · fato derivado do fluxo |
 | `marcador.reativar` | Prévia e reativação efetiva com releitura | 2 na prévia e 5 na confirmação | [Bancada](../../tests/aies_marcadores_cli/estado_confirmado.rs#L4) |
-| `marcador.remover` | Retirada de marcador presente | Abertura + 1 na prévia, abertura + 4 + nova abertura na confirmação | [Contrato](../../contracts/cli/processo-marcar.md) · [Código](../../src/processo_marcar/escrita.rs#L212) |
+| `marcador.remover` | Retirada de marcador presente sem `--unidade`, com índice frio ou árvore previamente indexada; confirmação relida | 5 → 4 na prévia e 10 → 8 na confirmação. A escrita exige unidade, então a abertura usa `procedimento_trabalhar`; a releitura abre o processo de novo | [Bancada CLI](../../tests/aies_marcadores_cli/reuso_remocao.rs) · [Código](../../src/processo_marcar/escrita.rs#L212) |
 | `perfil.criar` | Assistente de perfil local | 0 | [Contrato](../../contracts/cli/wizard.md) |
 | `repo.clonar` | Operação de repositório | — | Fora do tráfego SEI |
 | `repo.criar` | Operação de repositório | — | Fora do tráfego SEI |
