@@ -221,9 +221,6 @@ mod acervo {
         let corpo_no = html(no);
         let esperado = destino(&instalacao, &tela, &corpo_no, &processo, documento)
             .expect("Forma publicada da função");
-        let reutilizado = destino(&instalacao, &tela, &antes, &processo, documento)
-            .expect("Função publicada na árvore aberta");
-        assert_eq!(reutilizado, esperado);
         // Não imprimir URLs originais nem hashes de sessão em falhas.
         assert!(exclusao.interacao["response"]["url"].as_str() == Some(esperado.as_str()));
         let posterior = respostas

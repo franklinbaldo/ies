@@ -28,9 +28,11 @@ use crate::transporte::contagem::ContagemDeRequisicoes;
 mod links_guardados;
 mod releitura_destino;
 mod releitura_publicada;
+mod releitura_trabalho;
 pub(super) use links_guardados::{link_da_arvore, link_de_trabalho};
 pub(crate) use releitura_destino::reler_arvore_do_destino;
 pub(crate) use releitura_publicada::reler_arvore_publicada;
+pub(crate) use releitura_trabalho::reler_arvore_apos_escrita_com_trabalho;
 
 /// Resultado de um passo: aberto, ou "não se aplica / palpite esquecido".
 type Passo = Result<Option<(ArvoreAberta, Option<String>, ResolvidoPor)>, ErroProcessoObter>;

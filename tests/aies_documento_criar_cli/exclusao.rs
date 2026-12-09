@@ -239,19 +239,13 @@ fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
             .iter()
             .map(|linha| linha.split(" [").next().unwrap())
             .collect();
-        if com_indice {
-            assert_eq!(
-                releitura,
-                [
-                    "GET procedimento_trabalhar: 200",
-                    "GET procedimento_visualizar: 200"
-                ]
-            );
-        } else {
-            assert!(releitura.len() > 2, "releitura={releitura:?}");
-            assert_eq!(releitura[0], "GET procedimento_controlar: 200");
-            assert_eq!(releitura.last(), Some(&"GET procedimento_visualizar: 200"));
-        }
+        assert_eq!(
+            releitura,
+            [
+                "GET procedimento_trabalhar: 200",
+                "GET procedimento_visualizar: 200"
+            ]
+        );
         assert_eq!(
             estado
                 .documentos
@@ -263,7 +257,7 @@ fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
     }
     assert_eq!(
         contagens_ab,
-        [[4, 9], [1, 4]],
+        [[4, 8], [1, 5]],
         "contagens CLI A/B [prévia, confirmação] divergentes; trilhas completas={trilhas_ab:?}"
     );
 }
