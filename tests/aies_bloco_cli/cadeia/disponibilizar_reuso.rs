@@ -1,7 +1,7 @@
 //! Reuse the validated signature-block offer after the confirmed POST.
 use super::*;
 
-const ESCOPO: &str = "&infra_sistema=100000100&infra_unidade_atual=110000001&";
+const ESCOPO: &str = "&infra_sistema=100000100&infra_unidade_atual=110000001";
 
 #[test]
 fn disponibilizar_reusa_lista_com_escopo_publicado_apos_post() {

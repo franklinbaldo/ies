@@ -137,7 +137,7 @@ fn executar_cli_com_escopo(
     let controle = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar{}{nome_hash}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar{}&{nome_hash}={}",
             escopo.unwrap_or_default(),
             "a".repeat(64),
         ),
