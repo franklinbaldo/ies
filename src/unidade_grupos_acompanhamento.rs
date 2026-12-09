@@ -300,8 +300,55 @@ fn catalogo_da_lista<R: Read>(
     )
 }
 
-/// A leitura pós-escrita é independente. Só pula a lista intermediária
-/// se o catálogo novo confirmar ação, unidade e escopo no formulário.
+/// Reabre diretamente a lista de grupos já publicada e visitada nesta
+/// operação. A oferta vem do catálogo validado na mesma sessão/unidade; a
+/// tela ainda é fresca e precisa confirmar novamente formulário e escopo.
+fn tentar_catalogo_da_oferta<R: Read>(
+    antes: &Catalogo,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    colheita: &Colheita<'_>,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> Result<Option<Catalogo>, FalhaTransporte> {
+    if !crate::unidade_lupa::url_publicada_autorizada(&antes.url, origem, LISTAR_GRUPOS) {
+        return Ok(None);
+    }
+    let tela = match get(&antes.url, cookie.valor()?) {
+        Ok(resposta) => {
+            let instalacao = antes.instalacao.clone();
+            let (html, mime) = crate::transporte::envio_post::decodificar_tela_get(
+                &instalacao,
+                &antes.url,
+                resposta,
+            )?;
+            TelaDoControle {
+                instalacao,
+                url: antes.url.clone(),
+                html,
+                mime,
+            }
+        }
+        Err(erro) => {
+            if matches!(erro.status_http().map(|r| r.status), Some(404 | 410)) {
+                return Ok(None);
+            }
+            return Err(erro);
+        }
+    };
+    if escopo_dos_grupos(&tela, &antes.lista.unidade).is_none() {
+        return Ok(None);
+    }
+    Ok(montar_catalogo(
+        tela,
+        antes.url_lista.clone(),
+        antes.lista.unidade.clone(),
+        colheita,
+    )
+    .ok())
+}
+
+/// A leitura pós-escrita é independente. Reusa a URL direta já publicada no
+/// catálogo, mas baixa uma tela nova e confirma ação, unidade e escopo.
 fn reler_catalogo<R: Read>(
     antes: &Catalogo,
     url_controle: &str,
@@ -313,6 +360,12 @@ fn reler_catalogo<R: Read>(
     let unidade = &antes.lista.unidade;
     if let Some(catalogo) =
         tentar_catalogo_guardado(origem, cookie, Some(unidade), colheita, &mut get)?
+    {
+        return Ok(catalogo);
+    }
+    if antes.url_lista.is_some()
+        && let Some(catalogo) =
+            tentar_catalogo_da_oferta(antes, origem, cookie, colheita, &mut get)?
     {
         return Ok(catalogo);
     }

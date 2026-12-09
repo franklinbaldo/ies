@@ -34,7 +34,23 @@ impl Roteiro<'_> {
             .cursor
             .next()
             .expect("requisição fora do roteiro de criação");
-        let passo = &self.passos[indice];
+        let mut passo = &self.passos[indice];
+        if verbo == "GET"
+            && passo.metodo == "GET"
+            && passo.operacao == "acompanhamento_listar"
+            && let Some(proximo_indice) = self.cursor.as_slice().first().copied()
+        {
+            let proximo = &self.passos[proximo_indice];
+            if proximo.metodo == "GET"
+                && proximo.operacao == "grupo_acompanhamento_listar"
+                && resposta_url(proximo) == url
+            {
+                // Só admite o degrau pulado quando a URL direta enviada é
+                // literalmente a que o cassette registrou em seguida.
+                self.cursor.next();
+                passo = proximo;
+            }
+        }
         assert_eq!(passo.metodo, verbo);
         assert!(
             resposta_url(passo) == url,

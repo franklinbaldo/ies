@@ -37,11 +37,7 @@ fn cli_exclui_grupo_sem_vinculo_e_preserva_outro_grupo() {
         );
         let mut esperados = GETS.to_vec();
         if confirmado {
-            esperados.extend([
-                POST,
-                "GET acompanhamento_listar",
-                "GET grupo_acompanhamento_listar",
-            ]);
+            esperados.extend([POST, "GET grupo_acompanhamento_listar"]);
         }
         assert_eq!(eventos, esperados);
         assert_eq!(
@@ -117,6 +113,6 @@ fn cli_exclui_ultimo_grupo_e_rele_catalogo_vazio_explicito() {
         lido,
         serde_json::json!({"unidade": "TESTE", "id": "20", "nome": "H", "excluido": true})
     );
-    assert_eq!(eventos, [GETS[0], GETS[1], GETS[2], POST, GETS[1], GETS[2]]);
+    assert_eq!(eventos, [GETS[0], GETS[1], GETS[2], POST, GETS[2]]);
     assert!(estado.unwrap().itens.is_empty());
 }

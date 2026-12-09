@@ -575,7 +575,6 @@ fn criacao_de_grupo_com_releitura_indisponivel_nao_repete_post() {
             "GET grupo_acompanhamento_listar",
             "GET grupo_acompanhamento_cadastrar",
             "POST grupo_acompanhamento_cadastrar",
-            "GET acompanhamento_listar",
             "GET grupo_acompanhamento_listar",
             "GET procedimento_controlar",
             "GET acompanhamento_listar",
