@@ -15,7 +15,7 @@ use crate::instalacao::Instalacao;
 use crate::tela_html::arvore;
 use crate::{
     Cli,
-    bloco::{self, ListaDeBlocos, TipoBloco},
+    bloco::{ListaDeBlocos, TipoBloco},
     bloco_detalhe::BlocoDetalhado,
     bloco_estado::EstadoDoBloco,
     configuracao, transporte,
