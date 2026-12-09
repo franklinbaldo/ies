@@ -92,7 +92,7 @@ fn obter<T: TransporteLupa>(
 
 /// Confere parâmetros da URL servida sem aceitar aliases ou duplicatas.
 /// A validação estrita do Controle não serve para as outras ações da lupa.
-fn url_publicada_autorizada(url: &str, origem: &str, acao: AcaoDoSei) -> bool {
+pub(crate) fn url_publicada_autorizada(url: &str, origem: &str, acao: AcaoDoSei) -> bool {
     let Some(partes) = crate::url_observada::UrlHttps::interpretar(url) else {
         return false;
     };

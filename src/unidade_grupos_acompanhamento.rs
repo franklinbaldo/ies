@@ -275,7 +275,22 @@ fn ler_via<R: Read>(
     if let Some((unidade, (legenda, itens))) = colheita.tentar_lista(
         LISTAR_GRUPOS,
         unidade_pedida,
-        |url| ler_tela_via(url, cookie, origem, &mut get),
+        |url| {
+            if !crate::unidade_lupa::url_publicada_autorizada(url, origem, LISTAR_GRUPOS) {
+                return Err(FalhaTransporte::UrlInvalida);
+            }
+            let instalacao =
+                Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+            let resposta = get(url, cookie.valor()?)?;
+            let (html, mime) =
+                crate::transporte::envio_post::decodificar_tela_get(&instalacao, url, resposta)?;
+            Ok(TelaDoControle {
+                url: url.to_owned(),
+                html,
+                mime,
+                instalacao,
+            })
+        },
         |tela, unidade| {
             escopo_dos_grupos(&tela, unidade)?;
             ler_pagina(&tela.html).ok()
