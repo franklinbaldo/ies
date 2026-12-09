@@ -7,7 +7,7 @@ unidade exigem a abertura que publica essa identidade.
 
 | Operação | Cenário | HTTP ao SEI | Fonte |
 | --- | --- | --- | --- |
-| `documento.agendar_publicacao` | Formulário de agendamento, releitura da árvore e da lista | Abertura + 1 na prévia, abertura + 3 + nova abertura na confirmação | [Código](../../src/documento_publicacoes/agendamento.rs#L336) |
+| `documento.agendar_publicacao` | Formulário, POST e releitura da árvore e da lista na mesma unidade | Prévia fria 5; confirmação 11 sem índice → 7 com link de trabalho guardado | [Bancada](../../tests/aies_documento_cli/testes_publicacao.rs) · [Código](../../src/documento_publicacoes/agendamento.rs#L336) |
 | `documento.alterar` | Alterar a descrição e reler o cadastro | Abertura + 1 na prévia, abertura + 3 na confirmação | [Código](../../src/propriedades_documento/alterar.rs#L245) |
 | `documento.assinar` | Processo informado, antes e depois de confirmar | 5 na prévia e 7 na confirmação | [Contrato](../../contracts/cli/documento-assinar.md) · bancada |
 | `documento.assinaturas_externas` | Lista servida para o documento | Abertura + 1 | [Código](../../src/documento_assinaturas_externas.rs#L220) |
@@ -15,7 +15,7 @@ unidade exigem a abertura que publica essa identidade.
 | `documento.buscar` | Sem autocomplete; primeira página e continuação | 3 na busca inicial; 1 POST na continuação quando a oferta local ainda corresponde à instalação, sessão, unidade e cursor; caminho antigo preservado quando não corresponde | [Prova PEN3 de continuação](../validacao-live/2026-12-09-pen3-pesquisa-continuacao-documentos.md) · [Busca por página](https://github.com/franklinbaldo/ies/pull/1254) |
 | `documento.cancelar` | Com índice desligado ou com links de trabalho e árvore guardados | Prévia 5 → 3; confirmação 10 → 5, com unidade conferida antes do POST e nova árvore depois | [Bancada](../../tests/aies_documento_cli/testes_cancelamento.rs) |
 | `documento.cancelar_assinatura_externa` | Lista, modal e confirmação com releitura | Abertura + 2 na prévia, abertura + 4 na confirmação | [Código](../../src/documento_assinaturas_externas/cancelamento.rs#L259) |
-| `documento.cancelar_publicacao` | Lista de agendamentos e releitura da árvore | Abertura + 1 na prévia, abertura + 2 + nova abertura na confirmação | [Código](../../src/documento_publicacoes/cancelamento.rs#L234) |
+| `documento.cancelar_publicacao` | Lista de agendamentos e releitura da árvore na mesma unidade | Prévia fria 5; confirmação 10 sem índice → 6 com link de trabalho guardado | [Bancada](../../tests/aies_documento_cli/testes_publicacao.rs) · [Código](../../src/documento_publicacoes/cancelamento.rs#L234) |
 | `documento.ciente` | Prévia e ciência com lista e releitura | 4 na prévia e 11 na confirmação | [Bancada](../../tests/aies_documento_cli/testes_ciencia.rs#L6) |
 | `documento.comentar` | Cadastro, POST e releitura da lista com o comentário | Abertura + 2 na prévia, abertura + 4 na confirmação | [Código](../../src/documento_comentarios/comentar.rs#L114) · [Bancada](../../tests/aies_comentarios_cli/documento.rs#L11) |
 | `documento.comentarios` | Lista ou redirecionamento para o cadastro vazio | Abertura + 1 ou + 2 | [Código](../../src/documento_comentarios.rs#L152) |
