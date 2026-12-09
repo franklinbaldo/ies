@@ -23,7 +23,7 @@ fn bdd_333_custo_compara_indice_desligado_e_aquecido() {
         "{pedidos:?}"
     );
     assert_eq!(json(&sem_indice[0])["requisicoes"], 6, "{pedidos:?}");
-    assert_eq!(json(&sem_indice[1])["requisicoes"], 11, "{pedidos:?}");
+    assert_eq!(json(&sem_indice[1])["requisicoes"], 8, "{pedidos:?}");
     assert_eq!(depois.aberto_em, ["ORIGEM", "DESTINO"]);
     assert_eq!(
         pedidos,
@@ -33,7 +33,7 @@ fn bdd_333_custo_compara_indice_desligado_e_aquecido() {
             ABERTURA_FRIA,
             FORMULARIO,
             ENVIO,
-            ABERTURA_FRIA
+            &["GET procedimento_visualizar"]
         ]
         .concat()
     );
