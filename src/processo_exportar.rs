@@ -282,7 +282,7 @@ fn exportar<V: EnvioDoProcesso>(
     let mut rede = Contador::novo(envio);
     let (aberto, acoes) = abrir_para_escrever(
         sessao,
-        &leitura(pedido.numero, pedido.unidade, true),
+        &leitura(pedido.numero, pedido.unidade, pedido.unidade.is_some()),
         indice,
         &mut rede,
     )?;

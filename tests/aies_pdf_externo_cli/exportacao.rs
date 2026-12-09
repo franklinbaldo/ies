@@ -423,3 +423,26 @@ mod pdf_seletivo;
 
 #[path = "exportacao/go.rs"]
 pub(super) mod go;
+
+#[test]
+fn exportacao_zip_rele_a_arvore_guardada_sem_reabrir_o_trabalho() {
+    let (saidas, eventos, documentos, _) = executar(None, false, Leitura::ZipComIndice, &[]);
+    assert_eq!(documentos, 1);
+    for saida in &saidas {
+        assert!(
+            saida.status.success(),
+            "{}: {eventos:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+    }
+    assert_eq!(json(saidas.last().unwrap())["requisicoes"], 4);
+    assert_eq!(
+        &eventos[eventos.len() - 4..],
+        [
+            "GET procedimento_visualizar 200",
+            "GET procedimento_gerar_zip 200",
+            "POST procedimento_gerar_zip 200",
+            "GET exibir_arquivo 200",
+        ]
+    );
+}
