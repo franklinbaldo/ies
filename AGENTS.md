@@ -16,6 +16,7 @@ description: Desenvolvimento, validação e operação da CLI para o SEI
 - Reuse a sessão e os links oferecidos pelo SEI. Valide instalação, sessão, unidade e alvo antes de usar um link do índice. Se ele falhar nessa validação, descarte-o e retome a navegação normal.
 - Reserve `ler_tela_via` para o Controle. Para um destino publicado, confira a ação e o escopo e use `ler_tela_contada` ou, com transporte injetado, `decodificar_tela_get`.
 - Se mudar a navegação, meça o efeito e atualize a [matriz de requisições](docs/performance/matriz-requisicoes.md).
+- Em testes de reúso pela CLI, configure explicitamente o índice em cada subprocesso. Use uma URL fictícia do Controle com a unidade numérica das ofertas e compare a sequência HTTP sem índice e com o índice aquecido.
 
 ## Ensaios no SEI
 
