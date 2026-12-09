@@ -218,7 +218,7 @@ fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
                 String::from_utf8_lossy(&saida.stderr)
             );
         }
-        let contagem_esperada = if com_indice { [2, 6] } else { [4, 10] };
+        let contagem_esperada = if com_indice { [1, 5] } else { [4, 10] };
         for (saida, esperado) in saidas[1..].iter().zip(contagem_esperada) {
             assert_eq!(
                 json(saida)["requisicoes"],
