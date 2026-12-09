@@ -10,20 +10,24 @@ implementation: partial
 
 # ies bloco devolver BLOCO [--confirmar]
 
-Exclusivamente na bancada `https://sei.test/sei`; outras origens são
-recusadas antes de rede. A identidade é lexical. Lê Controle e lista de
-assinatura; exige estado Recebido, link de detalhe concordante e oferta
-única de devolução na mesma linha. Não executa JavaScript.
+Use o comando na bancada `https://sei.test/sei`. A CLI verifica essa origem
+antes da primeira requisição. A identidade é lexical.
+A CLI consulta a lista de assinatura e exige estado **Recebido**, link de
+detalhe concordante e oferta única de devolução na mesma linha. A CLI
+interpreta a oferta publicada na linha como texto.
 
 Sem --confirmar, apenas prévia, sem POST. Com --confirmar, exige
 lista integral, detalhe integral e link de formulário sintético
 associado ao vínculo ativo, deriva a submissão e faz um único POST.
-Não segue Location nem repete a escrita. Relê Controle e lista na
-mesma unidade; exige retirada exclusiva do bloco alvo, preservando
-as outras linhas e a contagem. O recibo confirma a retirada na receptora,
-não a releitura Web de outra unidade. A bancada multiunidade deve
-ser conferida independentemente por teste SQLite da geradora e dos
+Após o POST, a CLI confere o cabeçalho `Location` e usa o link publicado no
+menu para reler a lista na mesma unidade. A releitura confere a retirada
+do bloco alvo e a preservação das outras linhas. O recibo confirma a retirada
+na receptora. O teste multiunidade confere também o SQLite da geradora e dos
 demais receptores.
+
+Quando a CLI valida o link da lista no índice da sessão e unidade, a prévia
+usa uma requisição e a confirmação usa cinco, incluindo o POST e a releitura.
+Sem índice, a prévia usa duas requisições e a confirmação usa sete.
 
 JSON candidato: unidade, bloco lido antes da operação, alterado
 (false na prévia, true somente após confirmação). Saída 1 sem recibo
