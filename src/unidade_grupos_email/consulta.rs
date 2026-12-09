@@ -4,8 +4,9 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::instalacao::Instalacao;
 use crate::tela_html::{Elemento, HtmlServido, arvore};
-use crate::transporte::sessao::CookieDaSessao;
+use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
+use crate::{colheita_do_controle::Colheita, indice_local::IndiceLocal};
 use anyhow::{Context, ensure};
 use clap::{Args, Subcommand};
 use serde::Serialize;
@@ -172,16 +173,24 @@ pub(super) fn ler_campos(form: Elemento<'_>, grupo: &Grupo) -> anyhow::Result<De
     })
 }
 
-fn obter_via<R: Read>(
+pub(super) fn obter_via<R: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
     pedido: &str,
+    colheita: &Colheita<'_>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Detalhes> {
     let instalacao = Instalacao::interpretar(origem).context("Origem do SEI não reconhecida")?;
-    let lista = super::ler_via(url_controle, origem, cookie, unidade_pedida, &mut get)?;
+    let lista = super::ler_listagem_via(
+        url_controle,
+        origem,
+        cookie,
+        unidade_pedida,
+        colheita,
+        &mut get,
+    )?;
     let grupo = escolher(&lista, pedido)?;
     consultar_linha(&instalacao, &lista.unidade, grupo, cookie, get)
 }
@@ -210,13 +219,18 @@ pub(crate) fn executar(cli: &crate::Cli, args: &GrupoEmail) -> anyhow::Result<()
         }
         GrupoEmailAcao::Obter { grupo } => grupo,
     };
-    let sessao = super::sessao()?;
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let detalhes = obter_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         cli.unidade.as_deref(),
         grupo,
+        &colheita,
         transporte::get_https,
     )?;
     if cli.json {

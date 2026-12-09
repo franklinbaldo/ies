@@ -257,6 +257,7 @@ fn lista_na_unidade(html: &HtmlServido, unidade: String) -> anyhow::Result<Lista
     })
 }
 
+#[cfg(test)]
 fn ler_via<R: Read>(
     url_controle: &str,
     origem: &str,

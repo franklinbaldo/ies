@@ -60,6 +60,7 @@ fn replay_original_grupo_email_obter() {
             &CookieDaSessao::sintetico("PHPSESSID=ficticio"),
             None,
             &pedido,
+            &crate::colheita_do_controle::Colheita::nenhuma(),
             |alvo, _| {
                 let (indice, acao) = roteiro.next().expect("três GETs");
                 let passo = respostas.iter().find(|r| r.passo == indice).unwrap();

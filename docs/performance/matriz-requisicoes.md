@@ -63,7 +63,7 @@ da matriz. A tabela abaixo cobre as demais operações.
 | `grupo_email.alterar` | Prévia e alteração com consulta do grupo relido | 3 na prévia e 6 na confirmação | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L121) |
 | `grupo_email.criar` | Prévia e gravação com consulta do grupo relido | 3 na prévia e 6 na confirmação | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L108) |
 | `grupo_email.excluir` | Prévia e exclusão com releitura da lista | 2 na prévia e 4 na confirmação | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L137) |
-| `grupo_email.obter` | Catálogo e detalhe pelo ID | 3 | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L132) |
+| `grupo_email.obter` | Catálogo e detalhe pelo ID, com oferta de lista guardada na sessão/unidade | 3 → 2 GETs; 4 se a lista guardada for desmentida e a releitura funcionar | [Bancada sintética](../../src/unidade_grupos_email/tests_lista.rs) · [Bancada CLI](../../tests/aies_grupo_email_criar_cli.rs#L132) |
 | `grupo_envio.alterar` | Renomear sem adicionar membros | 3 na prévia e 7 na confirmação | [Código](../../src/grupo_envio_cli/alterar.rs#L243) · [Bancada](../../tests/aies_grupo_envio_criar_cli.rs#L382) |
 | `grupo_envio.criar` | Cadastro com resolução de membros e releitura | 3 na prévia e 7 na confirmação, mais as consultas de membros | [Código](../../src/grupo_envio_cli/criar.rs#L56) · [Consultas](../../src/grupo_envio_cli/criar/membros.rs#L81) |
 | `grupo_envio.excluir` | Grupo na lista integral | 3 na prévia e 6 na confirmação | [Código](../../src/grupo_envio_cli/excluir.rs#L158) |
