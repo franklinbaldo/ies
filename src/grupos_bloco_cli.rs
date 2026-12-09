@@ -184,6 +184,25 @@ fn abrir_lista_via<R: Read>(
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<PaginaDaLista> {
     let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let grupos_guardados = colheita.tentar_lista(
+        reuso::LISTAR_GRUPOS,
+        unidade_pedida,
+        |url| reuso::ler_tela(&instalacao, url, get(url, cookie.valor()?)?),
+        |tela, unidade| {
+            reuso::ler_grupos_guardados(&tela, unidade)?;
+            Some((unidade.to_owned(), tela))
+        },
+    )?;
+    if let Some((unidade, tela)) = grupos_guardados {
+        let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime);
+        return Ok(PaginaDaLista {
+            instalacao: tela.instalacao,
+            unidade,
+            url: tela.url,
+            html: tela.html,
+            codificacao,
+        });
+    }
     let guardada = colheita.tentar_lista(
         TipoBloco::Assinatura.acao(),
         unidade_pedida,
@@ -258,7 +277,7 @@ fn ler_via<R: Read>(
         reuso::LISTAR_GRUPOS,
         unidade_pedida,
         |url| reuso::ler_tela(&instalacao, url, get(url, cookie.valor()?)?),
-        reuso::ler_grupos_guardados,
+        |tela, unidade| reuso::ler_grupos_guardados(&tela, unidade),
     )?;
     let (unidade, (legenda, itens)) = if let Some(guardada) = guardada {
         guardada

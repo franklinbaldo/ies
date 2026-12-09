@@ -60,12 +60,13 @@ pub(crate) fn botao_lista() -> String {
 
 fn pagina_lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
     let novo = escapar(&url(CADASTRO, LISTA, &format!("&acao_retorno={LISTA}")));
+    let action_lista = escapar(&url(LISTA, BLOCOS, &format!("&acao_retorno={BLOCOS}")));
     let unidade = escapar(unidade);
     let total = grupos.len();
     let palavra = if total == 1 { "registro" } else { "registros" };
     let mut pagina = format!(
         r#"<html><body><a id="lnkInfraUnidade">{unidade}</a>
-        <form id="frmGrupoBlocoLista" method="post">
+        <form id="frmGrupoBlocoLista" method="post" action="{action_lista}">
         <button type="button" id="btnNovo" onclick="location.href='{novo}'">Novo</button>"#
     );
     if grupos.is_empty() {
