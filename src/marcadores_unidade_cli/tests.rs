@@ -31,6 +31,26 @@ fn menu_ausente_ambiguo_e_origem_alheia() {
 }
 
 #[test]
+fn link_para_indice_exige_sistema_e_unidade_do_controle() {
+    let origem = "https://sei.example/sei";
+    let controle = format!(
+        "{origem}/controlador.php?acao=procedimento_controlar&infra_sistema=99&infra_unidade_atual=200&infra_hash={}",
+        "a".repeat(64)
+    );
+    let instalacao = Instalacao::interpretar(origem).unwrap();
+    let link = |sistema: &str, unidade: &str| {
+        HtmlServido::de_teste(&format!(
+            "<a href='controlador.php?acao=marcador_listar&amp;infra_sistema={sistema}&amp;infra_unidade_atual={unidade}&amp;infra_hash={}'>Marcadores</a>",
+            "b".repeat(64)
+        ))
+    };
+    let valido = link_para_indice(&link("99", "200"), &controle, &instalacao);
+    assert!(valido.is_some());
+    assert!(link_para_indice(&link("98", "200"), &controle, &instalacao).is_none());
+    assert!(link_para_indice(&link("99", "201"), &controle, &instalacao).is_none());
+}
+
+#[test]
 fn contexto_publicado_da_lista_confirma_unidade_do_controle() {
     let conferir = |html: &str| conferir_unidade_da_lista(&HtmlServido::de_teste(html), "A");
     for html in [

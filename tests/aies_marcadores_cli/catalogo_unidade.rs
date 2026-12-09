@@ -1,19 +1,19 @@
 //! Contraprova sintética da identidade da unidade na CLI real (#880).
 use super::*;
 
-fn controle() -> String {
+pub(super) fn controle() -> String {
     format!(
         "<html><body><a id='lnkInfraUnidade'>TESTE</a>\
          <input id='hdnTipoVisualizacao' value='R'>\
          <table id='tblProcessosRecebidos'><caption>0 registros:</caption></table>\
          <table id='tblProcessosGerados'><caption>0 registros:</caption></table>\
-         <a href='controlador.php?acao=marcador_listar&amp;infra_hash={}'>Marcadores</a>\
+         <a href='controlador.php?acao=marcador_listar&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={}'>Marcadores</a>\
          </body></html>",
         "a".repeat(64)
     )
 }
 
-fn catalogo(unidade: Option<&str>, legenda: &str) -> String {
+pub(super) fn catalogo(unidade: Option<&str>, legenda: &str) -> String {
     let barra = unidade.map_or_else(String::new, |u| format!("<a id='lnkInfraUnidade'>{u}</a>"));
     format!(
         "<html><body>{barra}<table summary='Tabela de Marcadores.'>\
