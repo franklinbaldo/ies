@@ -99,10 +99,10 @@ da matriz. A tabela abaixo cobre as demais operações.
 
 ## Entradas por ID sem `infra_hash`
 
-Com a sessão ativa e os IDs internos conhecidos, o IES usa a entrada direta
-quando precisa descobrir o link assinado. Conte o GET da entrada e o GET
-ao destino do `302` separadamente. As duas formas usam
-`procedimento_trabalhar`. [Decisão e ensaios](../arquitetura/0003-indice-local.md)
+Com sessão ativa e IDs internos conhecidos, o IES usa a entrada direta para
+descobrir o link assinado. Conte separadamente o GET da entrada e o GET ao
+destino do `302`; ambas usam `procedimento_trabalhar`.
+[Decisão e ensaios](../arquitetura/0003-indice-local.md)
 
 | Destino | IDs na entrada | Até o resultado | Evidência do aceite |
 | --- | --- | --- | --- |
