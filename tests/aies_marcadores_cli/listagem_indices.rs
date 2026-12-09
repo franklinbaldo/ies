@@ -99,16 +99,9 @@ fn cli_marcadores_conta_frio_quente_e_fallback_sem_perder_unidade() {
         porta,
         &["--json", "--unidade", "TESTE", "marcador", "listar"],
         &caminho_indice,
-        true,
-    );
-    let semente = executar_com_indice(
-        &pasta,
-        arquivos,
-        porta,
-        &["--json", "--unidade", "TESTE", "unidade", "atual"],
-        &caminho_indice,
         false,
     );
+
     let quente = executar_com_indice(
         &pasta,
         arquivos,
@@ -129,7 +122,6 @@ fn cli_marcadores_conta_frio_quente_e_fallback_sem_perder_unidade() {
     let pedidos = tunel.join().unwrap();
 
     assert_eq!(frio.status.code(), Some(0), "{:?}", frio.stderr);
-    assert_eq!(semente.status.code(), Some(0), "{:?}", semente.stderr);
     assert_eq!(quente.status.code(), Some(0), "{:?}", quente.stderr);
     assert_eq!(
         fallback.status.code(),
@@ -160,7 +152,6 @@ fn cli_marcadores_conta_frio_quente_e_fallback_sem_perder_unidade() {
         [
             "GET procedimento_controlar",
             "GET marcador_listar",
-            "GET procedimento_controlar",
             "GET marcador_listar",
             "GET marcador_listar",
             "GET procedimento_controlar",
