@@ -29,6 +29,7 @@ fn envio_sucessivo_pela_cli_usa_unidade_ativa_e_mesmo_sqlite() {
         false,
         EnsaioRemocao::Normal,
         Some("DESTINO"),
+        false,
     );
     for (indice, saida) in saidas.iter().enumerate() {
         assert_eq!(
@@ -108,6 +109,7 @@ fn unidade_recebente_nao_pode_remover_anotacao_da_origem_fechada() {
         false,
         EnsaioRemocao::Normal,
         Some("DESTINO"),
+        false,
     );
 
     assert_eq!(
