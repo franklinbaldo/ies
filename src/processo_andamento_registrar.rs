@@ -2,13 +2,14 @@
 //! Casos: Todos src/todos/andamento.py @323eb01.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::ErroAndamentoNaBarra;
-use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::colheita_do_controle::compativel_com_unidade;
+use crate::consulta_do_controlador::{ConsultaDoControlador, id_decimal};
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, ErroSubmissaoFormulario,
     EstadoDoProcesso, OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
     consulta_do_controlador, derivar_submissao, enviar_submissao_via, localizar_formulario,
 };
-use crate::historico_processo::AndamentosLidos;
+use crate::historico_processo::{AndamentosLidos, EnderecoDoHistorico};
 use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
@@ -26,7 +27,7 @@ fn link_historico_guardado(
     url_do_controle: &str,
     cookie: &str,
     id: &str,
-) -> Option<String> {
+) -> Option<EnderecoDoHistorico> {
     let unidade = unidade_dos_links(url_do_controle).ok()?;
     let geracao = crate::sessao_login::geracao_da_sessao(cookie);
     let chave = ChaveDoLink {
@@ -37,15 +38,21 @@ fn link_historico_guardado(
     };
     let url = indice.link(instalacao, chave)?.url().to_owned();
     match crate::historico_processo::conferir_link_guardado(instalacao, &url, id) {
-        Ok(endereco) => Some(endereco.as_str().to_owned()),
-        Err(_) => {
+        Ok(endereco)
+            if id_decimal(url_do_controle, "infra_sistema").map_or(true, |sistema| {
+                compativel_com_unidade(endereco.as_str(), sistema, &unidade)
+            }) =>
+        {
+            Some(endereco)
+        }
+        _ => {
             indice.esquecer_link(instalacao, chave);
             None
         }
     }
 }
 
-fn erro_da_releitura_guardada(erro: FalhaDaTela) -> ErroProcessoObter {
+fn erro_da_releitura_do_historico(erro: FalhaDaTela) -> ErroProcessoObter {
     match erro {
         FalhaDaTela::Transporte(erro) => ErroProcessoObter::Transporte(erro),
         FalhaDaTela::Redirecionada => ErroProcessoObter::RedirecionamentoNaoReconhecido,
@@ -262,13 +269,26 @@ pub(crate) fn registrar<V: EnvioDoProcesso>(
         .unidade
         .ok_or(ErroRegistrarAndamento::UnidadeNaoPublicada)?;
     let cookie = acoes.cookie.clone();
-    let historico_guardado = link_historico_guardado(
-        indice,
-        &instalacao,
-        sessao.url_do_controle,
-        &cookie,
-        &aberto.arvore.processo.id,
-    );
+    let historico = acoes
+        .historico
+        .filter(|endereco| {
+            let controle = sessao.url_do_controle;
+            let contexto = (
+                id_decimal(controle, "infra_sistema"),
+                id_decimal(controle, "infra_unidade_atual"),
+            );
+            matches!(contexto, (Ok(sistema), Ok(unidade))
+                if compativel_com_unidade(endereco.as_str(), sistema, unidade))
+        })
+        .or_else(|| {
+            link_historico_guardado(
+                indice,
+                &instalacao,
+                sessao.url_do_controle,
+                &cookie,
+                &aberto.arvore.processo.id,
+            )
+        });
     let (html, mime) = obter_tela(&mut rede, &cookie, endereco.as_str())?;
     conferir_formulario(&html, &aberto.arvore.processo.id)?;
     let codificacao =
@@ -322,9 +342,9 @@ pub(crate) fn registrar<V: EnvioDoProcesso>(
         resposta_inesperada: resultado.resposta_inesperada,
         causa,
     };
-    let depois = if let Some(url) = historico_guardado {
-        let (html, _) = obter_tela(&mut rede, &cookie, &url)
-            .map_err(erro_da_releitura_guardada)
+    let depois = if let Some(endereco) = historico {
+        let (html, _) = obter_tela(&mut rede, &cookie, endereco.as_str())
+            .map_err(erro_da_releitura_do_historico)
             .map_err(|erro| incerto(&rede, IncertezaDoAndamento::Releitura(erro)))?;
         crate::historico_processo::ler_andamentos(&html, numero.as_str())
             .map_err(ErroProcessoObter::Andamentos)
