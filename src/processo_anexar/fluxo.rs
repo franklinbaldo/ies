@@ -15,8 +15,8 @@ use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{
-    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever, obter_processo,
-    reler_arvore_publicada,
+    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_arvore_pelo_trabalho,
+    abrir_para_escrever, obter_processo, reler_arvore_publicada,
 };
 use crate::transporte::{FalhaTransporte, decodificar_resposta_xml};
 use crate::visao_do_controle::EnvioDoControle as _;
@@ -129,6 +129,7 @@ pub(super) fn url_da_consulta(html: &str, inicio: &str) -> Result<String, ErroCo
 struct PrincipalNaReleitura<'a> {
     id: &'a str,
     arvore: Option<&'a EnderecoDaArvore>,
+    trabalho: Option<&'a str>,
 }
 
 /// Um estado posterior é necessário para confirmar o efeito do único POST.
@@ -142,9 +143,20 @@ fn comprovar_na_arvore<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
 ) -> Result<(), FalhaAnexar> {
     let pedido = leitura(pedido.principal, pedido.unidade, false);
-    let direta = match principal.arvore {
-        Some(arvore) => reler_arvore_publicada(sessao, &pedido, indice, rede, arvore, principal.id),
-        None => Ok(None),
+    let direta = if pedido.unidade.is_some() {
+        match principal.trabalho {
+            Some(trabalho) => {
+                abrir_arvore_pelo_trabalho(sessao, &pedido, indice, rede, trabalho, principal.id)
+            }
+            None => Ok(None),
+        }
+    } else {
+        match principal.arvore {
+            Some(arvore) => {
+                reler_arvore_publicada(sessao, &pedido, indice, rede, arvore, principal.id)
+            }
+            None => Ok(None),
+        }
     }
     .map_err(FalhaAnexar::NaoConfirmadoNaArvoreDoPrincipal)?;
     let lida = match direta {
@@ -261,6 +273,7 @@ pub(crate) fn prever<V: EnvioDoProcesso>(
             PrincipalNaReleitura {
                 id: &id,
                 arvore: acoes.endereco_da_arvore.as_ref(),
+                trabalho: acoes.trabalho_observado.as_deref(),
             },
             &mut rede,
         )?;

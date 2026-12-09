@@ -274,6 +274,14 @@ fn executar(modo: Modo) {
 }
 
 fn executar_com_indice(modo: Modo, reusar: Option<bool>) {
+    executar_bancada(modo, reusar, false);
+}
+
+fn executar_com_indice_e_unidade(modo: Modo, reusar: Option<bool>) {
+    executar_bancada(modo, reusar, true);
+}
+
+fn executar_bancada(modo: Modo, reusar: Option<bool>, unidade_explicita: bool) {
     let pasta = Pasta::nova();
     let (cert, tls_id) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -349,7 +357,15 @@ fn executar_com_indice(modo: Modo, reusar: Option<bool>) {
     if matches!(modo, Modo::PdfAposAnexacao) {
         pdf_apos_anexacao::recusar_nup_alheio(&pasta, arquivos, porta, "antes");
     }
-    let (saida, janela) = reuso::anexar(&pasta, arquivos, porta, modo, reusar, &eventos);
+    let (saida, janela) = reuso::anexar(
+        &pasta,
+        arquivos,
+        porta,
+        modo,
+        reusar,
+        unidade_explicita,
+        &eventos,
+    );
     conferir_aviso_pendencia(modo, &pasta, arquivos, porta);
     let posterior = ler_processo(&pasta, arquivos, porta);
     if let Some(bytes_antes) = pdf_antes {
@@ -368,7 +384,7 @@ fn executar_com_indice(modo: Modo, reusar: Option<bool>) {
     let pedidos = eventos.lock().unwrap().clone();
     conferir_resultados(modo, &saida, &posterior, total, &pedidos);
     if let Some(reusar) = reusar {
-        reuso::conferir(modo, reusar, &saida, &pedidos[janela]);
+        reuso::conferir(modo, reusar, unidade_explicita, &saida, &pedidos[janela]);
     }
 }
 
