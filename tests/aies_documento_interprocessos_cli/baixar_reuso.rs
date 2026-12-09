@@ -1,0 +1,159 @@
+use super::apoio::{self, BYTES_PDF, DOC_PDF, ID_PDF, NUP_A, json};
+use sha2::{Digest, Sha256};
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+struct PastaDeSaida(PathBuf);
+
+impl PastaDeSaida {
+    fn nova(etapa: &str) -> Self {
+        let agora = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("relógio")
+            .as_nanos();
+        let caminho = std::env::temp_dir().join(format!(
+            "ies-baixar-pdf-{etapa}-{}-{agora}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&caminho).expect("diretório de saída da bancada");
+        Self(caminho)
+    }
+}
+
+impl Drop for PastaDeSaida {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).expect("limpeza da saída da bancada");
+    }
+}
+
+#[test]
+fn cli_baixa_pdf_com_arvore_guardada_sem_cache_e_separa_aquecimento() {
+    let frio_dir = PastaDeSaida::nova("frio");
+    let quente_dir = PastaDeSaida::nova("quente");
+    let argumentos_frios = [
+        "--json",
+        "documento",
+        DOC_PDF,
+        "--processo",
+        NUP_A,
+        "--saida",
+        frio_dir.0.to_str().expect("caminho UTF-8"),
+        "--sem-cache",
+    ];
+    let argumentos_quentes = [
+        "--json",
+        "documento",
+        DOC_PDF,
+        "--processo",
+        NUP_A,
+        "--saida",
+        quente_dir.0.to_str().expect("caminho UTF-8"),
+        "--sem-cache",
+    ];
+
+    let (saida_fria, trilha_fria, aquecimento_frio) =
+        apoio::executar_baixar_indice_frio(&argumentos_frios);
+    let (saida_quente, trilha_quente, aquecimento_quente) =
+        apoio::executar_baixar_indice_quente(&argumentos_quentes);
+
+    // Recolher os roteiros das duas leituras e seus aquecimentos antes das contagens.
+    let trilhas = [
+        &trilha_fria,
+        &trilha_quente,
+        &aquecimento_frio,
+        &aquecimento_quente,
+    ];
+    let diagnostico = format!(
+        "contagens frias/quentes/aquecimento frio/quente={}/{}/{}/{}; total quente={}; trilhas={trilhas:?}",
+        trilha_fria.len(),
+        trilha_quente.len(),
+        aquecimento_frio.len(),
+        aquecimento_quente.len(),
+        aquecimento_quente.len() + trilha_quente.len(),
+    );
+    macro_rules! assert_eq_com_trilhas {
+        ($esquerda:expr, $direita:expr) => {
+            assert_eq!($esquerda, $direita, "{diagnostico}")
+        };
+    }
+    macro_rules! assert_com_trilhas {
+        ($condicao:expr) => {
+            assert!($condicao, "{diagnostico}")
+        };
+    }
+    assert!(saida_fria.status.success(), "{diagnostico}");
+    assert!(saida_quente.status.success(), "{diagnostico}");
+    let valor_frio = json(&saida_fria);
+    let valor_quente = json(&saida_quente);
+    let doc_frio = &valor_frio["documentos"][0];
+    let doc_quente = &valor_quente["documentos"][0];
+    for doc in [doc_frio, doc_quente] {
+        assert_eq_com_trilhas!(doc["numero"], DOC_PDF);
+        assert_eq_com_trilhas!(doc["id_documento"], ID_PDF);
+        assert_eq_com_trilhas!(doc["processo"]["nup"], NUP_A);
+        assert_com_trilhas!(doc["unidade"].is_null() || doc["unidade"] == "TESTE");
+        assert_eq_com_trilhas!(doc["fonte"], "documento_download_anexo");
+        assert_eq_com_trilhas!(doc["anexo"]["mime"], "application/pdf");
+        assert_eq_com_trilhas!(doc["arquivo"]["nome"], format!("{DOC_PDF}.pdf"));
+        assert_eq_com_trilhas!(doc["arquivo"]["gravado"], true);
+        assert_com_trilhas!(doc["texto"].is_null());
+    }
+    // O campo de unidade da saída pode ser omitido ou preenchido conforme o caminho.
+    assert_eq_com_trilhas!(doc_frio["anexo"]["sha256"], doc_quente["anexo"]["sha256"]);
+    assert_eq_com_trilhas!(doc_frio["anexo"]["tamanho"], BYTES_PDF.len());
+    assert_eq_com_trilhas!(doc_quente["anexo"]["tamanho"], BYTES_PDF.len());
+
+    let hash = hex::encode(Sha256::digest(BYTES_PDF));
+    for (pasta, doc) in [(&frio_dir, doc_frio), (&quente_dir, doc_quente)] {
+        let arquivo =
+            std::fs::read(pasta.0.join(format!("{DOC_PDF}.pdf"))).expect("PDF gravado na saída");
+        assert_eq_com_trilhas!(arquivo, BYTES_PDF);
+        assert_eq_com_trilhas!(hex::encode(Sha256::digest(&arquivo)), hash);
+        assert_eq_com_trilhas!(doc["anexo"]["sha256"], hash);
+        assert_eq_com_trilhas!(doc["arquivo"]["sha256"], hash);
+    }
+
+    let eventos_frios: Vec<_> = trilha_fria.iter().map(String::as_str).collect();
+    let eventos_quentes: Vec<_> = trilha_quente.iter().map(String::as_str).collect();
+    let eventos_aquecimento: Vec<_> = aquecimento_quente.iter().map(String::as_str).collect();
+    assert_eq_com_trilhas!(
+        eventos_frios,
+        [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_download_anexo",
+        ]
+    );
+    assert_eq_com_trilhas!(
+        eventos_quentes,
+        [
+            "GET procedimento_visualizar",
+            "GET documento_download_anexo"
+        ]
+    );
+    assert_eq_com_trilhas!(
+        eventos_aquecimento,
+        [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+        ]
+    );
+    assert_com_trilhas!(aquecimento_frio.is_empty());
+
+    assert_eq_com_trilhas!(
+        valor_frio["requisicoes"].as_u64(),
+        Some(trilha_fria.len() as u64)
+    );
+    assert_eq_com_trilhas!(
+        valor_quente["requisicoes"].as_u64(),
+        Some(trilha_quente.len() as u64)
+    );
+    assert_eq_com_trilhas!(valor_frio["requisicoes"], 5);
+    assert_eq_com_trilhas!(valor_quente["requisicoes"], 2);
+    assert_eq_com_trilhas!(aquecimento_quente.len(), 4);
+    assert_eq_com_trilhas!(aquecimento_quente.len() + trilha_quente.len(), 6);
+}

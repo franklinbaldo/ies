@@ -608,5 +608,8 @@ mod email;
 #[path = "aies_documento_interprocessos_cli/email_reuso.rs"]
 mod email_reuso;
 
+#[path = "aies_documento_interprocessos_cli/baixar_reuso.rs"]
+mod baixar_reuso;
+
 #[path = "aies_documento_interprocessos_cli/incluir_multiplo.rs"]
 mod incluir_multiplo;

@@ -28,7 +28,7 @@ pub(super) const DOC_A: &str = "0011519";
 pub(super) const DOC_B: &str = "0011520";
 pub(super) const DOC_PDF: &str = "050000001";
 pub(super) const ID_PDF: &str = "8000000000001";
-const BYTES_PDF: &[u8] = b"%PDF-1.4\n%%EOF\n";
+pub(super) const BYTES_PDF: &[u8] = b"%PDF-1.4\n%%EOF\n";
 pub(super) const NUP_A: &str = "00001.000001/2026-01";
 pub(super) const NUP_B: &str = "00001.000002/2026-02";
 
@@ -175,23 +175,6 @@ pub(super) fn executar_email(confirmar: bool, args: &[&str]) -> (Output, Vec<Str
     executar_com_estado(false, EstadoExtra::Email(confirmar), args)
 }
 
-pub(super) fn executar_email_indice_frio(confirmar: bool, args: &[&str]) -> (Output, Vec<String>) {
-    executar_com_falha_de_releitura(
-        false,
-        EstadoExtra::Email(confirmar),
-        false,
-        false,
-        &[args, &["__indice_frio"]].concat(),
-    )
-}
-
-pub(super) fn executar_email_indice_quente(
-    confirmar: bool,
-    args: &[&str],
-) -> (Output, Vec<String>) {
-    executar_com_falha_de_releitura(false, EstadoExtra::Email(confirmar), false, true, args)
-}
-
 pub(super) fn executar_movimento(confirmar: bool, args: &[&str]) -> (Output, Vec<String>) {
     executar_com_estado(true, EstadoExtra::Movimento(confirmar), args)
 }
@@ -275,6 +258,14 @@ pub(super) fn executar_versao_revogada_ao_visualizar(args: &[&str]) -> (Output, 
 mod transicoes;
 use transicoes::{aplicar_transicao, conferir_estado_apos_cli};
 
+#[path = "documento_interprocessos_baixar.rs"]
+mod baixar;
+use baixar::executar_com_falha_de_releitura;
+pub(super) use baixar::{
+    executar_baixar_indice_frio, executar_baixar_indice_quente, executar_email_indice_frio,
+    executar_email_indice_quente,
+};
+
 fn executar_com_estado(
     com_segundo: bool,
     modo: EstadoExtra,
@@ -283,14 +274,15 @@ fn executar_com_estado(
     executar_com_falha_de_releitura(com_segundo, modo, false, false, args)
 }
 
-fn executar_com_falha_de_releitura(
+fn executar_com_falha_de_releitura_com_aquecimento(
     com_segundo: bool,
     modo: EstadoExtra,
     falhar_destino: bool,
     com_indice: bool,
     args: &[&str],
-) -> (Output, Vec<String>) {
+) -> (Output, Vec<String>, Vec<String>) {
     let indice_frio = args.contains(&"__indice_frio");
+    let indice_desligado = args.contains(&"__indice_desligado");
     let pasta = Pasta::nova();
     // O índice operacional é privado e só funciona sob HOME 0700.
     if matches!(modo, EstadoExtra::PastaPendente) {
@@ -406,27 +398,37 @@ fn executar_com_falha_de_releitura(
         if com_indice || indice_frio {
             cli.env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
                 .env_remove("IES_SEM_INDICE");
-        } else if matches!(
-            modo,
-            EstadoExtra::Movimento(_) | EstadoExtra::InclusaoMultipla(_)
-        ) {
+        } else if indice_desligado
+            || matches!(
+                modo,
+                EstadoExtra::Movimento(_) | EstadoExtra::InclusaoMultipla(_)
+            )
+        {
             cli.env("IES_SEM_INDICE", "1");
         }
         cli
     };
-    if com_indice {
-        if matches!(modo, EstadoExtra::Email(_)) {
+    let aquecimento = if com_indice {
+        if matches!(modo, EstadoExtra::Email(_) | EstadoExtra::BaixarPdf) {
             indice::aquecer_nup(comando, NUP_A);
         } else {
             indice::aquecer(comando);
         }
-        pedidos.lock().unwrap().clear();
-    }
+        let mut pedidos = pedidos.lock().unwrap();
+        let aquecimento = pedidos.clone();
+        pedidos.clear();
+        aquecimento
+    } else {
+        Vec::new()
+    };
     if matches!(modo, EstadoExtra::PastaPendente) {
         indice::conferir_consulta_informativa(comando());
     }
     let saida = comando()
-        .args(args.iter().filter(|arg| **arg != "__indice_frio"))
+        .args(
+            args.iter()
+                .filter(|arg| **arg != "__indice_frio" && **arg != "__indice_desligado"),
+        )
         .output()
         .expect("binário ies");
     parar.store(true, Ordering::Release);
@@ -439,7 +441,7 @@ fn executar_com_falha_de_releitura(
             String::from_utf8_lossy(&saida.stderr)
         );
     });
-    (saida, trilha)
+    (saida, trilha, aquecimento)
 }
 
 pub(super) fn json(saida: &Output) -> Value {
