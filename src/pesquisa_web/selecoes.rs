@@ -76,7 +76,7 @@ pub(crate) struct Selecao {
     rotulo: String,
 }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct SelecaoGuardada {
     campo: String,
     id: String,

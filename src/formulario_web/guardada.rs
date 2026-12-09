@@ -14,11 +14,19 @@ use serde::{Deserialize, Serialize};
 
 /// POST já derivado de um formulário servido. Guardado apenas no índice
 /// local privado, sem HTML das linhas de resultado.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct SubmissaoGuardada {
     url: String,
     referer: String,
     corpo: Vec<u8>,
+}
+
+impl std::fmt::Debug for SubmissaoGuardada {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SubmissaoGuardada")
+            .field("corpo_bytes", &self.corpo.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl SubmissaoGuardada {

@@ -5,9 +5,9 @@
 //! envio é uma requisição real única, sem retry nem redirect seguido; a
 //! sessão fica na página/filtro em que a pesquisa a deixou.
 use super::alvo::AlvoDaPesquisa;
-use super::alvo::EmDocumentos;
 #[cfg(test)]
 use super::alvo::EmProcessos;
+use super::documentos::EmDocumentos;
 use super::erro_busca::ErroBuscaDeProcesso;
 use super::filtros::{ContatoResolvido, FiltrosDaPesquisa};
 use super::formulario_pesquisa::{
@@ -16,7 +16,7 @@ use super::formulario_pesquisa::{
 };
 use super::oferta_continuacao::OfertaDePaginacao;
 use super::paginacao::{
-    Contagem, ErroPaginacaoDaPesquisa, PedidoDePaginaDaPesquisa, conferir_contagem,
+    ErroPaginacaoDaPesquisa, PedidoDePaginaDaPesquisa, conferir_contagem,
     conferir_protocolo_servido, planejar_pagina_por, planejar_pagina_seguinte,
     proxima_pagina_oferecida,
 };

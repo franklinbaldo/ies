@@ -21,7 +21,7 @@ impl IndiceLocal {
     }
 
     pub(crate) fn ler_continuacao(&self, escopo: &str, token: &str) -> Option<String> {
-        self.executar(false, |banco, agora| {
+        self.executar(None, |banco, agora| {
             banco
                 .query_row(
                     "SELECT consulta FROM pesquisa_continuacao
@@ -41,7 +41,7 @@ impl IndiceLocal {
         consulta_anterior: &str,
         consulta: &str,
     ) -> bool {
-        self.executar(None, |banco, agora| {
+        self.executar(false, |banco, agora| {
             let alteradas = banco.execute(
                 "UPDATE pesquisa_continuacao SET consulta = ?1
                  WHERE token = ?2 AND escopo = ?3 AND consulta = ?4 AND expira_em > ?5",

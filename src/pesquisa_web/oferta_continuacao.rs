@@ -5,7 +5,7 @@ use super::selecoes::SelecaoGuardada;
 use crate::formulario_web::SubmissaoGuardada;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct OfertaDePaginacao {
     pub(crate) pagina_emitida: u32,
     pub(crate) pagina_seguinte: u32,
@@ -16,6 +16,16 @@ pub(crate) struct OfertaDePaginacao {
     pub(crate) submissao: SubmissaoGuardada,
     pub(crate) selecoes: Vec<SelecaoGuardada>,
     pub(crate) orgaos_resolvidos: Option<Vec<String>>,
+}
+
+impl std::fmt::Debug for OfertaDePaginacao {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OfertaDePaginacao")
+            .field("pagina_emitida", &self.pagina_emitida)
+            .field("pagina_seguinte", &self.pagina_seguinte)
+            .field("unidade", &"[redigida]")
+            .finish_non_exhaustive()
+    }
 }
 
 impl OfertaDePaginacao {
