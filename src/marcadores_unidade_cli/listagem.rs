@@ -147,7 +147,7 @@ mod tests {
     #[test]
     fn filtro_sn_le_estado_publicado_no_formulario_de_lista() {
         let html = HtmlServido::de_teste(
-            "<form id='frmMarcadorLista'><input id='hdnMarcadoresFiltro' value='S'></form>",
+            "<form id='frmMarcadorLista'><input id='hdnMarcadoresFiltro' name='hdnMarcadoresFiltro' type='hidden' value='S'></form>",
         );
         assert_eq!(filtro_sn::valor(&html), Ok(Some(Estado::Ativo)));
     }
