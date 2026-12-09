@@ -68,7 +68,7 @@ fn processo_email_com_unidade_reusa_trabalho_e_arvore_sem_mudar_confirmacao() {
             "POST protocolo_pesquisa_rapida",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
-            "GET procedimento_enviar_email",
+            "GET arvore_visualizar",
             "GET procedimento_enviar_email",
         ]
     );
@@ -77,7 +77,7 @@ fn processo_email_com_unidade_reusa_trabalho_e_arvore_sem_mudar_confirmacao() {
         [
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
-            "GET procedimento_enviar_email",
+            "GET arvore_visualizar",
             "GET procedimento_enviar_email",
         ]
     );
@@ -88,7 +88,7 @@ fn processo_email_com_unidade_reusa_trabalho_e_arvore_sem_mudar_confirmacao() {
             "POST protocolo_pesquisa_rapida",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
-            "GET procedimento_enviar_email",
+            "GET arvore_visualizar",
             "GET procedimento_enviar_email",
             "GET procedimento_consultar_historico",
             "POST procedimento_enviar_email",
@@ -100,7 +100,7 @@ fn processo_email_com_unidade_reusa_trabalho_e_arvore_sem_mudar_confirmacao() {
         [
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
-            "GET procedimento_enviar_email",
+            "GET arvore_visualizar",
             "GET procedimento_enviar_email",
             "GET procedimento_consultar_historico",
             "POST procedimento_enviar_email",
