@@ -1,5 +1,7 @@
 //! Histórico de acessos publicado para o usuário da sessão.
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
+use crate::indice_local::IndiceLocal;
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::envio_post::ler_tela_via;
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
@@ -92,21 +94,40 @@ fn ler_via<R: Read>(
     origem: &str,
     cookie: &CookieDaSessao,
     unidade: Option<&str>,
+    colheita: &Colheita<'_>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Lista> {
-    let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
-    if let Some(unidade) = unidade {
-        ensure!(
-            unidade == crate::controle_reconhecido::unidade_do_controle(&controle.html)?,
-            "Unidade inesperada"
-        );
+    let instalacao = crate::instalacao::Instalacao::interpretar(origem)
+        .context("Origem do SEI não reconhecida")?;
+    if let Some((_, lista)) = colheita.tentar_lista(
+        AcaoDoSei::InfraAcessoUsuarioListar,
+        unidade,
+        |url| {
+            transporte::envio_post::decodificar_tela_get(
+                &instalacao,
+                url,
+                get(url, cookie.valor()?)?,
+            )
+            .map(|(html, _)| html)
+        },
+        |html, _| ler_pagina(&html).ok(),
+    )? {
+        return Ok(lista);
     }
+    let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
+    let nome_unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
+    ensure!(
+        unidade.is_none_or(|esperada| esperada == nome_unidade),
+        "Unidade inesperada"
+    );
     let url = crate::unidade_lupa::destino(
         &controle.html,
         &controle.url,
         origem,
         AcaoDoSei::InfraAcessoUsuarioListar,
     )?;
+    colheita.colher(&controle.html, Some(&controle.mime));
+    colheita.guardar_menu_contextual(AcaoDoSei::InfraAcessoUsuarioListar, &url, &nome_unidade);
     let html = transporte::decodificar_resposta(get(&url, cookie.valor()?)?)?;
     ler_pagina(&html)
 }
@@ -115,11 +136,14 @@ pub(crate) fn executar(cli: &crate::Cli) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let lista = ler_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         cli.unidade.as_deref(),
+        &colheita,
         transporte::get_https,
     )?;
     if cli.json {
