@@ -170,6 +170,15 @@ fn executar_sequencia(
     comandos: &[&[&str]],
     negar_aceite: bool,
 ) -> (Vec<Output>, Vec<String>, (Option<String>, bool)) {
+    executar_sequencia_com_indice(caso, comandos, negar_aceite, None)
+}
+
+fn executar_sequencia_com_indice(
+    caso: &str,
+    comandos: &[&[&str]],
+    negar_aceite: bool,
+    usar_indice: Option<bool>,
+) -> (Vec<Output>, Vec<String>, (Option<String>, bool)) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -234,7 +243,8 @@ fn executar_sequencia(
     });
     let mut saidas = Vec::with_capacity(comandos.len());
     for extras in comandos {
-        let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
+        let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+        comando
             .args(["--json", "processo", "prazo", PEDIDO])
             .args(*extras)
             .env("IES_URL_CONTROLE_FILE", &controle)
@@ -249,9 +259,13 @@ fn executar_sequencia(
             .env_remove("NO_PROXY")
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
-            .env_remove("IES_CREDENCIAIS_FILE")
-            .output()
-            .unwrap();
+            .env_remove("IES_CREDENCIAIS_FILE");
+        if let Some(usar) = usar_indice {
+            comando
+                .env("IES_SEM_INDICE", if usar { "0" } else { "1" })
+                .env("IES_INDICE_FILE", pasta.0.join("indice-prazo.sqlite3"));
+        }
+        let saida = comando.output().unwrap();
         saidas.push(saida);
     }
     parar.store(true, Ordering::SeqCst);
@@ -263,5 +277,7 @@ fn executar_sequencia(
 
 #[path = "aies_prazo_cli/cenarios.rs"]
 mod cenarios;
+#[path = "aies_prazo_cli/reuso.rs"]
+mod reuso;
 #[path = "support/falha.rs"]
 mod support;
