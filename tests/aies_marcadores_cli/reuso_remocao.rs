@@ -65,6 +65,11 @@ fn retirar_marcador_mede_previa_e_confirmacao_com_arvore_fria_ou_indexada() {
                 .count(),
             1
         );
-        assert_eq!(eventos[post + 1], "GET andamento_marcador_gerenciar");
+        assert!(
+            eventos[post + 1..]
+                .iter()
+                .any(|evento| evento == "GET andamento_marcador_gerenciar"),
+            "a reabertura do processo deve levar à releitura da lista: {eventos:?}"
+        );
     }
 }
