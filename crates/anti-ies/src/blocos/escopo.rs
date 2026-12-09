@@ -48,13 +48,20 @@ mod tests {
 
     #[test]
     fn scope_requires_unique_positive_decimal_system_and_unit() {
-        assert!(do_alvo("acao=bloco_assinatura_listar&infra_sistema=100").is_none());
-        assert!(do_alvo("acao=x&infra_sistema=100&infra_unidade_atual=0").is_none());
         assert!(
-            do_alvo("acao=x&infra_sistema=100&infra_sistema=200&infra_unidade_atual=7").is_none()
+            do_alvo("controlador.php?acao=bloco_assinatura_listar&infra_sistema=100").is_none()
+        );
+        assert!(
+            do_alvo("controlador.php?acao=x&infra_sistema=100&infra_unidade_atual=0").is_none()
+        );
+        assert!(
+            do_alvo(
+                "controlador.php?acao=x&infra_sistema=100&infra_sistema=200&infra_unidade_atual=7"
+            )
+            .is_none()
         );
         assert_eq!(
-            do_alvo("acao=x&infra_sistema=100&infra_unidade_atual=7")
+            do_alvo("controlador.php?acao=x&infra_sistema=100&infra_unidade_atual=7")
                 .unwrap()
                 .query_html(),
             "&amp;infra_sistema=100&amp;infra_unidade_atual=7"
