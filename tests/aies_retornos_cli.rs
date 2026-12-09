@@ -161,7 +161,7 @@ fn mes(instalacao: &Instalacao, numero: u8) -> Mes {
 }
 
 fn executar(mes_solicitado: &str, contagens: &[usize]) -> (Vec<Output>, Vec<String>) {
-    let esperados = contagens.iter().sum();
+    let esperados: usize = contagens.iter().sum();
     let pasta = Pasta::nova();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
