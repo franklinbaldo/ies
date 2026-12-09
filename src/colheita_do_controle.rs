@@ -332,6 +332,14 @@ impl<'i> Colheita<'i> {
                     ),
                 ),
                 (
+                    AcaoDoSei::AcompanhamentoListar,
+                    crate::unidade_acompanhamentos::link_para_indice(
+                        instalacao,
+                        &alvo.url_do_controle,
+                        html,
+                    ),
+                ),
+                (
                     AcaoDoSei::MarcadorListar,
                     crate::marcadores_unidade_cli::link_para_indice(
                         html,

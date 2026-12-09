@@ -171,53 +171,103 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Item>)> {
     Ok((legenda, itens))
 }
 
+fn ler_tela_lista(
+    instalacao: &Instalacao,
+    url: String,
+    html: HtmlServido,
+    mime: String,
+    unidade: &str,
+) -> anyhow::Result<(Lista, TelaAtual)> {
+    ensure!(
+        crate::controle_contexto::unidade_publicada_compativel(&arvore(&html), unidade)?,
+        "Unidade inesperada na lista de acompanhamentos"
+    );
+    let (legenda, itens) = ler_pagina(&html)?;
+    Ok((
+        Lista {
+            unidade: unidade.to_owned(),
+            total_declarado: legenda.total,
+            faixa_observada: legenda.faixa,
+            itens,
+        },
+        TelaAtual { url, html, mime },
+    ))
+}
+
 fn abrir_lista<R: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
-) -> anyhow::Result<(Instalacao, Lista, TelaAtual)> {
+) -> anyhow::Result<(
+    crate::transporte::envio_post::TelaDoControle,
+    Lista,
+    TelaAtual,
+)> {
     let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
     let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
     ensure!(
         unidade_pedida.is_none_or(|u| u == unidade),
         "Unidade inesperada"
     );
-    let url = crate::unidade_lupa::destino(
-        &controle.html,
-        &controle.url,
-        origem,
-        AcaoDoSei::AcompanhamentoListar,
-    )?;
+    let url = link_para_indice(&controle.instalacao, &controle.url, &controle.html)
+        .context("Link de acompanhamentos ausente ou inválido")?;
     let resposta = get(&url, cookie.valor()?)?;
     let mime = resposta.mime.clone();
     let html = transporte::decodificar_resposta(resposta)?;
-    ensure!(
-        crate::controle_contexto::unidade_publicada_compativel(&arvore(&html), &unidade)?,
-        "Unidade inesperada na lista de acompanhamentos"
-    );
-    let (legenda, itens) = ler_pagina(&html)?;
-    let lista = Lista {
-        unidade,
-        total_declarado: legenda.total,
-        faixa_observada: legenda.faixa,
-        itens,
-    };
-    Ok((controle.instalacao, lista, TelaAtual { url, html, mime }))
+    let (lista, tela) = ler_tela_lista(&controle.instalacao, url, html, mime, &unidade)?;
+    Ok((controle, lista, tela))
+}
+
+pub(crate) fn link_para_indice(
+    instalacao: &Instalacao,
+    url_controle: &str,
+    controle: &HtmlServido,
+) -> Option<String> {
+    crate::unidade_lupa::destino(
+        controle,
+        url_controle,
+        &instalacao.url_base(),
+        AcaoDoSei::AcompanhamentoListar,
+    )
+    .ok()
 }
 
 pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let (instalacao, lista, tela) = abrir_lista(
-        sessao.url_do_controle(),
-        sessao.origem(),
-        sessao.cookie(),
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = crate::colheita_do_controle::Colheita::das_referencias(&indice, &sessao);
+    let mut requisicoes = crate::transporte::contagem::ContagemDeRequisicoes::default();
+    let guardada = colheita.tentar_lista(
+        AcaoDoSei::AcompanhamentoListar,
         unidade,
-        transporte::get_https,
+        |url| crate::transporte::envio_post::ler_tela_contada(&sessao, url, &mut requisicoes),
+        |tela, nome| {
+            let instalacao = tela.instalacao.clone();
+            let (lista, pagina) =
+                ler_tela_lista(&instalacao, tela.url, tela.html, tela.mime, nome).ok()?;
+            Some((instalacao, lista, pagina))
+        },
     )?;
+    let (instalacao, lista, tela) = if let Some((_unidade, guardada)) = guardada {
+        guardada
+    } else {
+        let (controle, lista, tela) = abrir_lista(
+            sessao.url_do_controle(),
+            sessao.origem(),
+            sessao.cookie(),
+            unidade,
+            |url, cookie| {
+                requisicoes.registrar();
+                transporte::get_https(url, cookie)
+            },
+        )?;
+        colheita.colher(&controle.html, Some(&controle.mime));
+        (controle.instalacao, lista, tela)
+    };
     let lista = paginacao::ler_todas(
         &instalacao,
         sessao.cookie(),

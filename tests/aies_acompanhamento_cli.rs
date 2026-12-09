@@ -1,5 +1,3 @@
-//! BDD-348-01/03 e inclusão #254: CLI real de acompanhamento, HTTPS loopback, anti-IES e SQLite.
-//! O estado é hipótese sintética; não comprova paridade com a cassette `UnB`.
 #![cfg(unix)]
 use anti_ies::atender_http;
 use iesei::acompanhamentos::{self, Acompanhamento, GrupoDeAcompanhamento, Observacao};
@@ -131,7 +129,6 @@ fn banco(estado: EstadoInicial) -> (Connection, Instalacao) {
     (db, origem)
 }
 
-/// Argumentos após --json e o POST mutador que a confirmação pode enviar.
 #[derive(Clone, Copy)]
 struct Comando {
     args: &'static [&'static str],
@@ -155,6 +152,10 @@ fn executar_cli(pasta: &Pasta, porta: u16, cert: &std::path::Path, args: &[&str]
         .env("SSL_CERT_FILE", cert)
         .env("https_proxy", format!("http://127.0.0.1:{porta}"))
         .env("HOME", &pasta.0)
+        .env(
+            "IES_INDICE_FILE",
+            pasta.0.join("perfil-indice").join("ies.sqlite3"),
+        )
         .env_remove("HTTPS_PROXY")
         .env_remove("all_proxy")
         .env_remove("ALL_PROXY")
@@ -191,6 +192,7 @@ enum RespostaDeReleitura {
     Normal,
     Http503,
     Redirecionamento302,
+    NaoEncontrado,
     SemTabela,
 }
 
@@ -200,6 +202,8 @@ fn resposta_injetada(resposta: RespostaDeReleitura) -> &'static [u8] {
             b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         RespostaDeReleitura::Redirecionamento302 =>
             b"HTTP/1.1 302 Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        RespostaDeReleitura::NaoEncontrado =>
+            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         RespostaDeReleitura::SemTabela =>
             b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 13\r\nConnection: close\r\n\r\n<html></html>",
         RespostaDeReleitura::Normal => unreachable!(),
@@ -243,6 +247,24 @@ fn executar_comando(
     modo_humano: bool,
 ) -> (Output, Vec<String>, Option<Observacao>, Option<Output>) {
     let pasta = Pasta::nova();
+    executar_comando_na_pasta(
+        &pasta,
+        comando,
+        estado,
+        confirmar,
+        resposta_na_releitura,
+        modo_humano,
+    )
+}
+
+fn executar_comando_na_pasta(
+    pasta: &Pasta,
+    comando: Comando,
+    estado: EstadoInicial,
+    confirmar: bool,
+    resposta_na_releitura: RespostaDeReleitura,
+    modo_humano: bool,
+) -> (Output, Vec<String>, Option<Observacao>, Option<Output>) {
     let (certificado, identidade_tls) = identidade(&pasta.0, "sei.treinamento.unb.br");
     let _origem = pasta.privado("origem", ORIGEM);
     let hash_chave = ["infra", "hash"].join("_");
@@ -289,7 +311,9 @@ fn executar_comando(
                 && !leitura_interceptada
                 && ((post_recebido
                     && (evento == "GET acompanhamento_gerenciar" || releitura_grupo_criado))
-                    || (comando.post.is_empty() && evento == "GET grupo_acompanhamento_listar"));
+                    || (comando.post.is_empty() && evento == "GET grupo_acompanhamento_listar")
+                    || (comando.args == ["unidade", "listar-acompanhamentos"]
+                        && evento == "GET acompanhamento_listar"));
             if interceptar {
                 leitura_interceptada = true;
                 eventos_proxy.lock().unwrap().push(evento);
@@ -321,7 +345,6 @@ fn executar_comando(
         args.remove(0); // --json: exercitar a saída humana do mesmo BDD.
     }
     let saida = executar_cli(&pasta, porta, &certificado, &args);
-    // Outra invocação da CLI, após a escrita, deve comprovar o novo estado.
     let verificacao =
         confirmar.then(|| executar_cli(&pasta, porta, &certificado, &args[..args.len() - 1]));
     parar.store(true, Ordering::SeqCst);
