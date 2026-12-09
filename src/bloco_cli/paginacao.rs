@@ -1,13 +1,15 @@
 //! Paginação da lista de blocos internos por formulário observado, sem JS.
-use super::FalhaLeitura;
+use super::{
+    FalhaLeitura,
+    abertura::{ListaAberta, conferir_escopo},
+};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, ErroBloco, ListaComLinks, TipoBloco};
 use crate::formulario_web::{
-    CodificacaoDaTela, ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDeSessao,
-    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida, derivar_submissao,
-    enviar_submissao_via,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDeSessao, OperacaoDeFormulario,
+    RespostaDoEnvio, ResultadoDoEnvio, TelaServida, derivar_submissao, enviar_submissao_via,
 };
-use crate::instalacao::Instalacao;
+use crate::pagina_do_controle::codificacao_da_tela;
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::EnvioDoControle;
 
@@ -57,16 +59,15 @@ pub(super) fn conferir_indice_da_pagina(
 
 /// Abre apenas a segunda página a partir dos controles publicados na primeira.
 pub(super) fn ler_pagina_dois<V: EnvioDoControle>(
-    lista: &ListaComLinks,
-    html: &crate::tela_html::HtmlServido,
-    url_lista: &str,
-    codificacao: Option<CodificacaoDaTela>,
-    instalacao: &Instalacao,
+    aberta: &ListaAberta,
+    unidade: &str,
     sessao: &ReferenciasDaSessao,
     envio: &mut V,
 ) -> Result<ListaComLinks, FalhaLeitura> {
     // GO: a segunda página é obtida por um único POST ao formulário da
     // lista, sem navegar por páginas intermediárias ou restaurar a tela.
+    let tela = &aberta.tela;
+    let lista = &aberta.lista;
     let primeira = lista
         .lista
         .faixa_observada
@@ -77,20 +78,20 @@ pub(super) fn ler_pagina_dois<V: EnvioDoControle>(
     if primeira.inicio != 1 || primeira.fim == total {
         return Err(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente));
     }
-    conferir_indice_da_pagina(html, "1")?;
-    let codificacao = codificacao.ok_or(FalhaLeitura::Bloco(
+    conferir_indice_da_pagina(&tela.html, "1")?;
+    let codificacao = codificacao_da_tela(&tela.mime).ok_or(FalhaLeitura::Bloco(
         ErroBloco::PaginaDeBlocosNaoImplementada,
     ))?;
     let indice = "1";
-    let tela = TelaServida {
-        url: url_lista,
-        html,
+    let servida = TelaServida {
+        url: &tela.url,
+        html: &tela.html,
         codificacao,
     };
     let submissao = derivar_submissao(
         &PAGINAR_BLOCOS,
-        instalacao,
-        &tela,
+        &tela.instalacao,
+        &servida,
         None,
         &[
             ("hdnInfraPaginaAtual", indice),
@@ -104,6 +105,9 @@ pub(super) fn ler_pagina_dois<V: EnvioDoControle>(
     let RespostaDoEnvio::Html(html) = resposta else {
         return Err(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente));
     };
+    if aberta.guardada && conferir_escopo(tela, &html, TipoBloco::Interno, unidade).is_none() {
+        return Err(FalhaLeitura::HtmlDeBlocosInvalido);
+    }
     let lista_segunda = bloco::ler_lista(&html, TipoBloco::Interno)?;
     let faixa = lista_segunda
         .lista

@@ -170,7 +170,7 @@ pub(crate) fn executar(cli: &Cli) -> anyhow::Result<()> {
             |html, unidade| {
                 let instalacao = Instalacao::interpretar(referencias.origem())?;
                 let id = id_da_unidade(referencias.url_do_controle()).ok()?;
-                ler(&instalacao, html, id, unidade).ok()
+                ler(&instalacao, &html, id, unidade).ok()
             },
         )?;
         let (unidade, itens) = match guardada {

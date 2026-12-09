@@ -1,19 +1,18 @@
-//! CLI Web de blocos: GET Controle, GET lista e, para bloco N, GET detalhe.
+//! CLI Web de blocos: GET da lista publicada e, para bloco N, GET detalhe.
 //! Paginação interna com um POST de formulário observado, sem JS, retry ou restauração.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, ErroBloco, TipoBloco};
 use crate::bloco_detalhe::{self};
+use crate::colheita_do_controle::Colheita;
 use crate::configuracao;
-use crate::controle_reconhecido;
 use crate::erro_web::ErroCaixa;
 use crate::formulario_web::ErroSubmissaoFormulario;
-use crate::pagina_do_controle::codificacao_da_tela;
-use crate::transporte::envio_post::ler_tela_via;
+use crate::transporte::FalhaTransporte;
 use crate::transporte::sessao::ReferenciasDaSessao;
-use crate::transporte::{self, FalhaTransporte};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Bloco, BlocoAcao, Cli};
 use serde_json::{Value, json};
+mod abertura;
 mod anotar;
 mod cancelar_disponibilizacao;
 mod concluir;
@@ -59,19 +58,18 @@ pub(crate) struct Lido {
 
 /// Transporte injetável, mesmo caminho da produção; cada chamada faz um GET.
 fn ler_via<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
+    abertura: abertura::Abertura<'_, '_, V>,
     unidade_esperada: Option<&str>,
     tipo: TipoBloco,
     numero: Option<&str>,
     pagina: Option<u32>,
-    envio: &mut V,
 ) -> Result<Value, FalhaLeitura> {
     let Lido {
         unidade,
         requisicoes,
         leitura,
         ..
-    } = ler_tipado_via(sessao, unidade_esperada, tipo, numero, pagina, envio)?;
+    } = ler_tipado(abertura, unidade_esperada, tipo, numero, pagina)?;
     Ok(match leitura {
         Leitura::Detalhe(detalhe) => {
             json!({"unidade":unidade,"origem":"web","requisicoes":requisicoes,"bloco":detalhe})
@@ -91,42 +89,42 @@ pub(crate) fn ler_tipado_via<V: EnvioDoControle>(
     pagina: Option<u32>,
     envio: &mut V,
 ) -> Result<Lido, FalhaLeitura> {
-    let mut requisicoes = 0usize;
-    let controle = ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| {
-            requisicoes += 1;
-            envio.get(url, cookie)
-        },
-    )?;
-    let unidade = controle_reconhecido::unidade_do_controle(&controle.html)?;
-    if unidade_esperada
-        .is_some_and(|v| v.split_whitespace().collect::<Vec<_>>().join(" ") != unidade)
-    {
-        return Err(FalhaLeitura::UnidadeInesperada);
-    }
-    let url_lista = bloco::link_do_menu(&controle.instalacao, &controle.url, &controle.html, tipo)?;
-    let cookie = sessao.cookie().valor()?;
-    requisicoes += 1;
-    let resposta = envio.get(&url_lista, cookie)?;
-    let codificacao = codificacao_da_tela(&resposta.mime);
-    let html = transporte::decodificar_resposta(resposta)?;
-    let escopo_criacao = tipo == TipoBloco::Assinatura && bloco::escopo_criacao(&html);
-    let mut lista = bloco::ler_lista(&html, tipo)?;
-    if pagina == Some(2) && tipo == TipoBloco::Interno {
-        lista = paginacao::ler_pagina_dois(
-            &lista,
-            &html,
-            &url_lista,
-            codificacao,
-            &controle.instalacao,
-            sessao,
-            envio,
-        )?;
-        requisicoes += 1;
-    }
+    ler_tipado(
+        abertura::Abertura::nova(sessao, &Colheita::nenhuma(), envio),
+        unidade_esperada,
+        tipo,
+        numero,
+        pagina,
+    )
+}
+
+fn ler_tipado<V: EnvioDoControle>(
+    mut abertura: abertura::Abertura<'_, '_, V>,
+    unidade_esperada: Option<&str>,
+    tipo: TipoBloco,
+    numero: Option<&str>,
+    pagina: Option<u32>,
+) -> Result<Lido, FalhaLeitura> {
+    let esperada = unidade_esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
+    let esperada = esperada.as_deref();
+    let (unidade, lista) = if let Some(guardada) = abertura.guardada(tipo, esperada)? {
+        guardada
+    } else {
+        let (controle, unidade) = abertura.controle(esperada)?;
+        let url = bloco::link_do_menu(&controle.instalacao, &controle.url, &controle.html, tipo)?;
+        (
+            unidade,
+            abertura.publicada(&controle.instalacao, &url, tipo)?,
+        )
+    };
+    let escopo_criacao = tipo == TipoBloco::Assinatura && bloco::escopo_criacao(&lista.tela.html);
+    let tela = &lista.tela;
+    let lista = if pagina == Some(2) && tipo == TipoBloco::Interno {
+        abertura.requisicoes += 1;
+        paginacao::ler_pagina_dois(&lista, &unidade, abertura.sessao, abertura.envio)?
+    } else {
+        lista.lista
+    };
     if pagina == Some(1)
         && lista
             .lista
@@ -141,15 +139,13 @@ pub(crate) fn ler_tipado_via<V: EnvioDoControle>(
     if let Some(numero) = numero {
         let href = lista.href_do_bloco(numero)?;
         let url = bloco::resolver_link(
-            &controle.instalacao,
-            &url_lista,
+            &tela.instalacao,
+            &tela.url,
             href,
             AcaoDoSei::RelBlocoProtocoloListar,
             Some(numero),
         )?;
-        requisicoes += 1;
-        let resposta = envio.get(&url, cookie)?;
-        let html = transporte::decodificar_resposta(resposta)?;
+        let (html, _) = abertura.get(&tela.instalacao, &url)?;
         let estado = lista
             .lista
             .itens
@@ -161,14 +157,14 @@ pub(crate) fn ler_tipado_via<V: EnvioDoControle>(
             .map_err(crate::bloco_cli::FalhaLeitura::Detalhe)?;
         return Ok(Lido {
             unidade,
-            requisicoes,
+            requisicoes: abertura.requisicoes,
             leitura: Leitura::Detalhe(detalhe),
             escopo_criacao: false,
         });
     }
     Ok(Lido {
         unidade,
-        requisicoes,
+        requisicoes: abertura.requisicoes,
         leitura: Leitura::Lista(lista.lista),
         escopo_criacao,
     })
@@ -189,14 +185,16 @@ fn executar_leitura(
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
+    let mut envio = EnvioHttps;
+    let abertura = abertura::Abertura::nova(&sessao, &colheita, &mut envio);
     let valor = if let Some(numero) = numero {
-        let lido =
-            ler_bloco_por_numero_via(&sessao, cli.unidade.as_deref(), numero, &mut EnvioHttps)?;
+        let lido = resolucao::ler_bloco_por_numero(abertura, cli.unidade.as_deref(), numero)?;
         let Leitura::Detalhe(mut detalhe) = lido.leitura else {
             return Err(FalhaLeitura::HtmlDeBlocosInvalido.into());
         };
         if let Some(instalacao) = crate::instalacao::Instalacao::interpretar(sessao.origem()) {
-            let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
             let links = crate::indice_local::LinksPublicos::novos(&indice, &instalacao);
             for item in &mut detalhe.itens {
                 if let Some(processo) = &item.id_procedimento
@@ -208,14 +206,7 @@ fn executar_leitura(
         }
         json!({"unidade":lido.unidade,"origem":"web","requisicoes":lido.requisicoes,"bloco":detalhe})
     } else {
-        ler_via(
-            &sessao,
-            cli.unidade.as_deref(),
-            tipo,
-            numero,
-            pagina,
-            &mut EnvioHttps,
-        )?
+        ler_via(abertura, cli.unidade.as_deref(), tipo, numero, pagina)?
     };
     if cli.json {
         println!("{}", serde_json::to_string_pretty(&valor)?);

@@ -142,19 +142,19 @@ impl<'i> Colheita<'i> {
     }
 
     /// Um GET da oferta anterior, seguido da prova de unidade na tela nova.
-    pub(crate) fn tentar_lista<T>(
+    pub(crate) fn tentar_lista<S, T>(
         &self,
         acao: AcaoDoSei,
         esperada: Option<&str>,
-        consultar: impl FnOnce(&str) -> Result<HtmlServido, FalhaTransporte>,
-        ler: impl FnOnce(&HtmlServido, &str) -> Option<T>,
+        consultar: impl FnOnce(&str) -> Result<S, FalhaTransporte>,
+        ler: impl FnOnce(S, &str) -> Option<T>,
     ) -> Result<Option<(String, T)>, FalhaTransporte> {
         let Some((url, unidade)) = self.link_da_unidade(acao, esperada) else {
             return Ok(None);
         };
         match consultar(&url) {
-            Ok(html) => {
-                if let Some(lista) = ler(&html, &unidade) {
+            Ok(tela) => {
+                if let Some(lista) = ler(tela, &unidade) {
                     return Ok(Some((unidade, lista)));
                 }
             }
@@ -214,9 +214,17 @@ impl<'i> Colheita<'i> {
                 ),
             ];
             if let Ok(sistema) = id_decimal(&alvo.url_do_controle, "infra_sistema") {
-                for (acao, url) in menus {
+                let blocos = crate::bloco::TipoBloco::TODOS.map(|tipo| {
+                    (
+                        tipo.acao(),
+                        crate::bloco::link_do_menu(instalacao, &alvo.url_do_controle, html, tipo)
+                            .ok(),
+                    )
+                });
+                for (acao, url) in menus.into_iter().chain(blocos) {
                     if let Some(url) = url
                         && id_decimal(&url, "infra_sistema") == Ok(sistema)
+                        && id_decimal(&url, "infra_unidade_atual") == Ok(unidade.as_str())
                     {
                         // Uma sigla fora dos limites da chave só impede o atalho.
                         let _ = indice.registrar_link(

@@ -19,6 +19,8 @@ pub(crate) enum TipoBloco {
     Reuniao,
 }
 impl TipoBloco {
+    pub(crate) const TODOS: [Self; 3] = [Self::Assinatura, Self::Interno, Self::Reuniao];
+
     pub(crate) const fn acao(self) -> AcaoDoSei {
         match self {
             Self::Assinatura => AcaoDoSei::BlocoAssinaturaListar,

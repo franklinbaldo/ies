@@ -8,6 +8,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[path = "tests_reuso.rs"]
+mod tests_reuso;
+
 const HASH: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const ORIGEM: &str = "https://sei.exemplo.gov.br/sei";
 struct Arquivos {
@@ -16,6 +19,10 @@ struct Arquivos {
 }
 impl Arquivos {
     fn criar() -> Self {
+        Self::criar_com_escopo("")
+    }
+
+    fn criar_com_escopo(escopo: &str) -> Self {
         static SEQUENCIA: AtomicU64 = AtomicU64::new(0);
         let pasta = std::env::temp_dir().join(format!(
             "ies-bloco-teste-{}-{}-{}",
@@ -30,7 +37,9 @@ impl Arquivos {
         let arquivos = [
             (
                 "controle",
-                format!("{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_hash={HASH}"),
+                format!(
+                    "{ORIGEM}/controlador.php?acao=procedimento_controlar{escopo}&infra_hash={HASH}"
+                ),
             ),
             ("origem", ORIGEM.to_owned()),
             ("cookie", "PHPSESSID=SINTETICO".to_owned()),
@@ -170,12 +179,11 @@ fn lista_sao_exatamente_dois_get_sem_post() {
     let arquivos = Arquivos::criar();
     let mut envio = envio(false);
     let valor = ler_via(
-        &arquivos.sessao,
+        abertura::Abertura::nova(&arquivos.sessao, &Colheita::nenhuma(), &mut envio),
         Some("PPI"),
         TipoBloco::Assinatura,
         None,
         None,
-        &mut envio,
     )
     .unwrap();
     assert_eq!(envio.urls.len(), 2);
@@ -191,12 +199,11 @@ fn detalhe_sao_tres_get_sem_post_e_so_numero_da_linha() {
     let arquivos = Arquivos::criar();
     let mut envio = envio(true);
     let valor = ler_via(
-        &arquivos.sessao,
+        abertura::Abertura::nova(&arquivos.sessao, &Colheita::nenhuma(), &mut envio),
         Some("PPI"),
         TipoBloco::Assinatura,
         Some("2195"),
         None,
-        &mut envio,
     )
     .unwrap();
     assert_eq!(envio.urls.len(), 3);
@@ -306,12 +313,11 @@ fn unidade_diferente_interrompe_antes_do_link_de_bloco() {
     let arquivos = Arquivos::criar();
     let mut envio = envio(false);
     let erro = ler_via(
-        &arquivos.sessao,
+        abertura::Abertura::nova(&arquivos.sessao, &Colheita::nenhuma(), &mut envio),
         Some("ERRADA"),
         TipoBloco::Assinatura,
         None,
         None,
-        &mut envio,
     )
     .err()
     .unwrap();
