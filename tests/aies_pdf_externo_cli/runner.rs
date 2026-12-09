@@ -79,11 +79,7 @@ pub(super) fn executar_bancada(
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
     let aquecer = matches!(leitura, Leitura::MedirJuntada { aquecida: true });
-    let indice = aquecer
-        || matches!(
-            leitura,
-            Leitura::ZipComIndice | Leitura::ZipComIndiceUnidade | Leitura::PdfComIndiceUnidade
-        );
+    let indice = aquecer || leitura.usa_indice();
     let origem = pasta.privado("origem", ORIGEM);
     let chave = ["infra", "hash"].join("_");
     let escopo = if indice {
@@ -360,12 +356,10 @@ pub(super) fn executar_bancada(
         NUP,
         "--sem-cache",
     ];
-    let (formato, nome) = match leitura {
-        Leitura::PdfProcesso
-        | Leitura::PdfComIndiceUnidade
-        | Leitura::PdfIntegralObservado(_)
-        | Leitura::PdfSelecao(_) => ("pdf", "processo.pdf"),
-        _ => ("zip", "processo.zip"),
+    let (formato, nome) = if leitura.exporta_pdf() {
+        ("pdf", "processo.pdf")
+    } else {
+        ("zip", "processo.zip")
     };
     let exportado = destino_arquivo.join(nome);
     let mut exportar = [
@@ -379,10 +373,7 @@ pub(super) fn executar_bancada(
         exportado.to_str().unwrap(),
     ]
     .to_vec();
-    if matches!(
-        leitura,
-        Leitura::ZipComIndiceUnidade | Leitura::PdfComIndiceUnidade
-    ) {
+    if leitura.exporta_unidade() {
         exportar.extend(["--unidade", "TESTE"]);
     }
     let mut exportar_selecao = exportar.to_vec();
@@ -413,15 +404,10 @@ pub(super) fn executar_bancada(
     }
     comandos.push(&consultar);
     comandos.extend(leituras.iter().map(<[&str; 8]>::as_slice));
-    match leitura {
-        Leitura::Zip
-        | Leitura::ZipComIndice
-        | Leitura::ZipComIndiceUnidade
-        | Leitura::PdfProcesso
-        | Leitura::PdfComIndiceUnidade
-        | Leitura::PdfIntegralObservado(_) => comandos.push(&exportar),
-        Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_) => comandos.push(&exportar_selecao),
-        _ => {}
+    if leitura.exporta_processo() {
+        comandos.push(&exportar);
+    } else if matches!(leitura, Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_)) {
+        comandos.push(&exportar_selecao);
     }
     if pdf_de_teor.is_some() {
         comandos.extend([ler_teor_sem_cache.as_slice(), ler_teor_cache.as_slice()]);
@@ -474,7 +460,7 @@ pub(super) fn executar_bancada(
             if matches!(leitura, Leitura::MedirJuntada { aquecida: false }) {
                 comando.env("IES_SEM_INDICE", "1");
             }
-            if matches!(leitura, Leitura::Zip | Leitura::PdfProcesso) {
+            if leitura.desliga_indice() {
                 comando
                     .env("IES_SEM_INDICE", "1")
                     .env_remove("IES_INDICE_FILE");
@@ -517,21 +503,13 @@ pub(super) fn executar_bancada(
     {
         assert_eq!(fs::read_dir(&destino_arquivo).unwrap().count(), 0);
     }
-    let arquivos = match leitura {
-        Leitura::Zip
-        | Leitura::ZipComIndice
-        | Leitura::ZipComIndiceUnidade
-        | Leitura::PdfProcesso
-        | Leitura::PdfComIndiceUnidade
-        | Leitura::PdfIntegralObservado(_)
-        | Leitura::ZipSelecao(_)
-        | Leitura::PdfSelecao(_) => {
-            vec![fs::read(exportado).ok()]
-        }
-        _ => numeros
+    let arquivos = if leitura.guarda_exportacao() {
+        vec![fs::read(exportado).ok()]
+    } else {
+        numeros
             .iter()
             .map(|numero| fs::read(destino_arquivo.join(format!("{numero}.pdf"))).ok())
-            .collect(),
+            .collect()
     };
     (saidas, eventos, total, arquivos)
 }

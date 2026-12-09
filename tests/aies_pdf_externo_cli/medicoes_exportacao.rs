@@ -52,19 +52,22 @@ fn etapas_exportacao(
 
 #[test]
 fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado() {
-    // `executar` cria o documento sintético antes das duas etapas medidas.
-    // Essa criação fica fora do total e semeia o índice nos cenários de reúso.
-    // Neles, a exportação passa `--unidade TESTE`.
+    // `executar` cria o documento sintético antes das etapas medidas; esse
+    // preparo fica fora do total e semeia o índice nos cenários indexados.
     let cenarios = [
-        ("sem índice", "zip", Leitura::Zip),
+        ("sem índice; sem unidade", "zip", Leitura::Zip),
+        ("índice; sem unidade", "zip", Leitura::ZipComIndice),
+        ("sem índice; --unidade TESTE", "zip", Leitura::ZipUnidade),
         (
-            "índice semeado pela criação",
+            "índice; --unidade TESTE",
             "zip",
             Leitura::ZipComIndiceUnidade,
         ),
-        ("sem índice", "pdf", Leitura::PdfProcesso),
+        ("sem índice; sem unidade", "pdf", Leitura::PdfProcesso),
+        ("índice; sem unidade", "pdf", Leitura::PdfComIndice),
+        ("sem índice; --unidade TESTE", "pdf", Leitura::PdfUnidade),
         (
-            "índice semeado pela criação",
+            "índice; --unidade TESTE",
             "pdf",
             Leitura::PdfComIndiceUnidade,
         ),
@@ -83,31 +86,25 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
     assert_eq!(
         medicoes
             .iter()
-            .map(|etapa| (etapa.modo, etapa.formato, etapa.abertura))
+            .map(|etapa| (
+                etapa.modo,
+                etapa.formato,
+                etapa.abertura,
+                etapa.exportacao,
+                etapa.jornada,
+            ))
             .collect::<Vec<_>>(),
         [
-            ("sem índice", "zip", 4),
-            ("índice semeado pela criação", "zip", 1),
-            ("sem índice", "pdf", 4),
-            ("índice semeado pela criação", "pdf", 1),
+            ("sem índice; sem unidade", "zip", 4, 7, 11),
+            ("índice; sem unidade", "zip", 1, 4, 5),
+            ("sem índice; --unidade TESTE", "zip", 4, 7, 11),
+            ("índice; --unidade TESTE", "zip", 1, 5, 6),
+            ("sem índice; sem unidade", "pdf", 4, 7, 11),
+            ("índice; sem unidade", "pdf", 1, 4, 5),
+            ("sem índice; --unidade TESTE", "pdf", 4, 7, 11),
+            ("índice; --unidade TESTE", "pdf", 1, 5, 6),
         ],
-        "contagens e trilhas da abertura: {medicoes:#?}"
-    );
-    assert_eq!(
-        medicoes
-            .iter()
-            .map(|etapa| (etapa.formato, etapa.exportacao))
-            .collect::<Vec<_>>(),
-        [("zip", 7), ("zip", 5), ("pdf", 7), ("pdf", 5)],
-        "as trilhas completas foram coletadas antes da comparação: {medicoes:#?}"
-    );
-    assert_eq!(
-        medicoes
-            .iter()
-            .map(|etapa| (etapa.formato, etapa.jornada))
-            .collect::<Vec<_>>(),
-        [("zip", 11), ("zip", 6), ("pdf", 11), ("pdf", 6)],
-        "totais da jornada: {medicoes:#?}"
+        "abertura, exportação e totais coletados antes da comparação: {medicoes:#?}"
     );
     assert_eq!(
         medicoes
@@ -117,6 +114,10 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
         [
             ("zip", "zip"),
             ("zip", "zip"),
+            ("zip", "zip"),
+            ("zip", "zip"),
+            ("pdf", "pdf"),
+            ("pdf", "pdf"),
             ("pdf", "pdf"),
             ("pdf", "pdf")
         ],
@@ -128,6 +129,59 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
             etapa.exportacao,
             etapa.trilha_exportacao.len(),
             "{medicoes:#?}"
+        );
+        let fria = etapa.modo.starts_with("sem índice");
+        let unidade = etapa.modo.contains("--unidade TESTE");
+        let esperado_abertura = if fria {
+            vec![
+                "GET procedimento_controlar 200".to_owned(),
+                "POST protocolo_pesquisa_rapida 302".to_owned(),
+                "GET procedimento_trabalhar 200".to_owned(),
+                "GET procedimento_visualizar 200".to_owned(),
+            ]
+        } else {
+            vec!["GET procedimento_visualizar 200".to_owned()]
+        };
+        let acao = if etapa.formato == "pdf" {
+            "procedimento_gerar_pdf"
+        } else {
+            "procedimento_gerar_zip"
+        };
+        let get_formulario = format!("GET {acao} 200");
+        let post_formulario = format!("POST {acao} 200");
+        let esperado_exportacao = if fria {
+            vec![
+                "GET procedimento_controlar 200".to_owned(),
+                "POST protocolo_pesquisa_rapida 302".to_owned(),
+                "GET procedimento_trabalhar 200".to_owned(),
+                "GET procedimento_visualizar 200".to_owned(),
+                get_formulario,
+                post_formulario,
+                "GET exibir_arquivo 200".to_owned(),
+            ]
+        } else if unidade {
+            vec![
+                "GET procedimento_trabalhar 200".to_owned(),
+                "GET procedimento_visualizar 200".to_owned(),
+                get_formulario,
+                post_formulario,
+                "GET exibir_arquivo 200".to_owned(),
+            ]
+        } else {
+            vec![
+                "GET procedimento_visualizar 200".to_owned(),
+                get_formulario,
+                post_formulario,
+                "GET exibir_arquivo 200".to_owned(),
+            ]
+        };
+        assert_eq!(
+            etapa.trilha_abertura, esperado_abertura,
+            "abertura: {medicoes:#?}"
+        );
+        assert_eq!(
+            etapa.trilha_exportacao, esperado_exportacao,
+            "exportação: {medicoes:#?}"
         );
     }
 }
