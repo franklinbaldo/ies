@@ -418,7 +418,8 @@ fn executar_com_sessao_e_assinaturas(
             canal.flush().unwrap();
         }
     });
-    let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"))
+    let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+    comando
         .current_dir(&pasta.0)
         .args(&argumentos)
         .env("IES_URL_CONTROLE_FILE", url)
