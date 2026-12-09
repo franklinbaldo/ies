@@ -31,6 +31,7 @@ pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
     rede: &mut Rede<'_, V>,
     numero: &str,
     leitura: F,
+    unidade_exigida: bool,
 ) -> Result<Option<F::Lido>, ErroDocumentoObter> {
     let (indice, instalacao) = (contexto.indice, &contexto.instalacao);
     let Some(guardado) = indice.documento_por_numero(instalacao, numero) else {
@@ -40,7 +41,12 @@ pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
         return Ok(None);
     };
     let processo = contexto.com_nup(&nup);
-    let aberto = match link_da_arvore(&processo, rede)? {
+    let arvore_guardada = if unidade_exigida {
+        None
+    } else {
+        link_da_arvore(&processo, rede)?
+    };
+    let aberto = match arvore_guardada {
         Some(aberto) => Some(aberto),
         None => match link_de_trabalho(&processo, rede)? {
             Some(aberto) => Some(aberto),
@@ -76,8 +82,9 @@ pub(super) fn pelo_processo<V: EnvioDoProcesso, F: FimDaLeitura>(
     rede: &mut Rede<'_, V>,
     numero: &str,
     leitura: F,
+    unidade_exigida: bool,
 ) -> Result<F::Lido, ErroDocumentoObter> {
-    let (aberta, unidade, resolvido_por) = abrir_processo(contexto, sessao, rede, false)?;
+    let (aberta, unidade, resolvido_por) = abrir_processo(contexto, sessao, rede, unidade_exigida)?;
     let no = localizar(&aberta.arvore.documentos, numero)?
         .ok_or(ErroDocumentoObter::NumeroSeiAusenteDaArvoreDoProcesso)?;
     let lido = NoLido {

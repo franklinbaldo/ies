@@ -18,7 +18,7 @@ use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, ErroDocumentoObter, ErroProcessoObter, PedidoDoAnexo, PedidoDoDocumento,
-    SessaoDoProcesso, abrir_documento_na_arvore,
+    SessaoDoProcesso, abrir_documento_com_unidade, abrir_documento_na_arvore,
 };
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioDoControle as _;
@@ -97,7 +97,7 @@ pub(crate) fn cancelar_documento<V: EnvioDoProcesso>(
         unidade: pedido.unidade,
         anexo: PedidoDoAnexo::default(),
     };
-    let aberto = abrir_documento_na_arvore(sessao, &leitura, indice, &mut rede)
+    let aberto = abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)
         .map_err(ErroCancelar::Abertura)?;
     if aberto.natureza.cancelamento.cancelado() {
         return Err(ErroCancelar::DocumentoJaCancelado);

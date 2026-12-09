@@ -203,3 +203,45 @@ fn bdd_273_02_motivo_opaco_sobrevive_previa_post_e_sqlite() {
         })
     );
 }
+
+#[test]
+fn cli_cancela_documento_com_unidade_conferida_e_arvore_guardada() {
+    let pasta = Pasta::nova();
+    let args = [
+        "--json",
+        "documento",
+        "cancelar",
+        DOC,
+        "--motivo",
+        "Teste ficticio",
+    ];
+    let mut aquecer = args.to_vec();
+    aquecer.extend(["__indice", "__medir"]);
+    let previa_fria = json(&executar(&pasta, &aquecer, 16));
+    assert_eq!(previa_fria["confirmado"], false);
+    assert_eq!(previa_fria["requisicoes"], 5);
+
+    let previa_quente = json(&executar(&pasta, &aquecer, 16));
+    assert_eq!(previa_quente["confirmado"], false);
+    assert_eq!(previa_quente["requisicoes"], 3);
+
+    let mut confirmar = args.to_vec();
+    confirmar.extend(["--confirmar", "__indice", "__eventos", "__medir"]);
+    let feito = json(&executar(&pasta, &confirmar, 16));
+    assert_eq!(feito["confirmado"], true);
+    assert_eq!(feito["alterado"], true);
+    assert_eq!(feito["reconciliado_por_leitura"], true);
+    assert_eq!(feito["motivo"], previa_fria["motivo"]);
+    assert_eq!(feito["requisicoes"], 5);
+    let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(
+        eventos.lines().collect::<Vec<_>>(),
+        [
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_cancelar",
+            "POST documento_cancelar",
+            "GET procedimento_visualizar",
+        ]
+    );
+}
