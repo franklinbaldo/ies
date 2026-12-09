@@ -134,7 +134,7 @@ pub(crate) fn obter_documento_com_propriedades<V: EnvioDoProcesso>(
         versoes,
         propriedades,
     };
-    abrir(sessao, pedido, leitura, false, indice, envio)
+    abrir(sessao, pedido, leitura, indice, envio)
 }
 
 /// O documento aberto até a árvore conferida, sem o GET do conteúdo: o
@@ -145,7 +145,7 @@ pub(crate) fn abrir_documento_na_arvore<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<DocumentoNaArvoreAberto, ErroDocumentoObter> {
-    abrir(sessao, pedido, SoArvore, false, indice, envio)
+    abrir(sessao, pedido, SoArvore(false), indice, envio)
 }
 
 /// Carrega a tela que publica a unidade antes de abrir a árvore.
@@ -155,7 +155,7 @@ pub(crate) fn abrir_documento_com_unidade<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<DocumentoNaArvoreAberto, ErroDocumentoObter> {
-    abrir(sessao, pedido, SoArvore, true, indice, envio)
+    abrir(sessao, pedido, SoArvore(true), indice, envio)
 }
 
 mod aberto;
@@ -164,6 +164,9 @@ pub(crate) use aberto::DocumentoNaArvoreAberto;
 /// O fim da leitura depois da árvore conferida, comum aos três caminhos.
 pub(super) trait FimDaLeitura: Copy {
     type Lido;
+    fn unidade_exigida(self) -> bool {
+        false
+    }
     fn concluir<V: EnvioDoProcesso>(
         self,
         instalacao: &Instalacao,
@@ -188,10 +191,13 @@ impl FimDaLeitura for LeituraDoNo<'_> {
 
 /// Só a árvore: nenhum GET do conteúdo.
 #[derive(Clone, Copy)]
-pub(super) struct SoArvore;
+pub(super) struct SoArvore(bool);
 
 impl FimDaLeitura for SoArvore {
     type Lido = DocumentoNaArvoreAberto;
+    fn unidade_exigida(self) -> bool {
+        self.0
+    }
     fn concluir<V: EnvioDoProcesso>(
         self,
         _: &Instalacao,
@@ -219,7 +225,6 @@ fn abrir<V: EnvioDoProcesso, F: FimDaLeitura>(
     sessao: &SessaoDoProcesso<'_>,
     pedido: &PedidoDoDocumento<'_>,
     leitura: F,
-    unidade_exigida: bool,
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<F::Lido, ErroDocumentoObter> {
@@ -230,6 +235,7 @@ fn abrir<V: EnvioDoProcesso, F: FimDaLeitura>(
         .cookie
         .lido()
         .map_err(|f| ErroDocumentoObter::Processo(ErroProcessoObter::Transporte(f)))?;
+    let unidade_exigida = leitura.unidade_exigida();
     let numero = pedido.numero.as_str();
     let contexto = Contexto {
         instalacao,
