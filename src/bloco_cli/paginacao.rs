@@ -92,7 +92,7 @@ pub(super) fn ler_pagina_dois<V: EnvioDoControle>(
         &PAGINAR_BLOCOS,
         &tela.instalacao,
         &servida,
-        None,
+        Some(unidade),
         &[
             ("hdnInfraPaginaAtual", indice),
             ("selInfraPaginacaoSuperior", indice),
