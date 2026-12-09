@@ -86,6 +86,61 @@ fn cli_reusa_oferta_publicada_do_catalogo_na_mesma_sessao_e_unidade() {
     assert!(pedidos.iter().all(|pedido| pedido.starts_with("GET ")));
 }
 
+#[test]
+fn cli_altera_grupo_com_oferta_publicada_na_mesma_sessao_e_unidade() {
+    let pedidos = conferir_bancada(
+        9,
+        7,
+        vec![grupo("007", "Grupo inicial"), grupo("090", "Outro grupo")],
+        vec![],
+        |executar| {
+            assert_eq!(
+                executar(&["unidade", "listar-grupos-bloco"])["requisicoes"],
+                3
+            );
+            let previa = executar(&["grupo-bloco", "alterar", "007", "--nome", NOME]);
+            assert_eq!(previa["requisicoes"], 2);
+            let alterado = executar(&[
+                "grupo-bloco",
+                "alterar",
+                "007",
+                "--nome",
+                NOME,
+                "--confirmar",
+            ]);
+            assert_eq!(alterado["requisicoes"], 4);
+        },
+        |observado| {
+            assert_eq!(observado.len(), 2);
+            assert!(observado.contains(&grupo("007", NOME)));
+            assert!(observado.contains(&grupo("090", "Outro grupo")));
+        },
+    );
+    conferir_post_unico(&pedidos, 7, "grupo_bloco_alterar");
+}
+
+#[test]
+fn cli_exclui_grupo_com_oferta_publicada_na_mesma_sessao_e_unidade() {
+    let pedidos = conferir_bancada(
+        7,
+        5,
+        vec![grupo("007", "Grupo removido"), grupo("090", "Outro grupo")],
+        vec![],
+        |executar| {
+            assert_eq!(
+                executar(&["unidade", "listar-grupos-bloco"])["requisicoes"],
+                3
+            );
+            let previa = executar(&["grupo-bloco", "excluir", "007"]);
+            assert_eq!(previa["requisicoes"], 1);
+            let excluido = executar(&["grupo-bloco", "excluir", "007", "--confirmar"]);
+            assert_eq!(excluido["requisicoes"], 3);
+        },
+        |observado| assert_eq!(observado, [grupo("090", "Outro grupo")].as_slice()),
+    );
+    conferir_post_unico(&pedidos, 5, "grupo_bloco_excluir");
+}
+
 fn conferir_criacao(grupo_inicial: bool) {
     let iniciais = grupo_inicial.then(|| grupo("007", "Grupo inicial"));
     let pedidos = conferir_bancada(
