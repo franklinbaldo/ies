@@ -11,11 +11,26 @@ VERIFICADOR = RAIZ / "scripts" / "verificar_release_uvx.py"
 
 
 class ReleaseUvxTest(unittest.TestCase):
-    def validar(self, tag, cargo="0.1.0", python="0.1.0", lock="0.1.0"):
+    def validar(
+        self,
+        tag,
+        cargo="0.1.0",
+        python="0.1.0",
+        lock="0.1.0",
+        iesei=None,
+        dep_iesei=None,
+        lock_iesei=None,
+    ):
         with tempfile.TemporaryDirectory() as pasta:
             raiz = Path(pasta)
+            (raiz / "crates" / "iesei").mkdir(parents=True)
             (raiz / "Cargo.toml").write_text(
-                f'[package]\nname = "ies"\nversion = "{cargo}"\n',
+                f'[package]\nname = "ies-sei"\nversion = "{cargo}"\n'
+                f'[dependencies]\niesei = {{ version = "{dep_iesei or cargo}", path = "crates/iesei" }}\n',
+                encoding="utf-8",
+            )
+            (raiz / "crates" / "iesei" / "Cargo.toml").write_text(
+                f'[package]\nname = "iesei"\nversion = "{iesei or cargo}"\n',
                 encoding="utf-8",
             )
             (raiz / "pyproject.toml").write_text(
@@ -23,7 +38,8 @@ class ReleaseUvxTest(unittest.TestCase):
                 encoding="utf-8",
             )
             (raiz / "Cargo.lock").write_text(
-                f'version = 4\n\n[[package]]\nname = "ies"\nversion = "{lock}"\n',
+                f'version = 4\n\n[[package]]\nname = "ies-sei"\nversion = "{lock}"\n'
+                f'\n[[package]]\nname = "iesei"\nversion = "{lock_iesei or lock}"\n',
                 encoding="utf-8",
             )
             return subprocess.run(
@@ -39,6 +55,14 @@ class ReleaseUvxTest(unittest.TestCase):
 
     def test_rejeita_divergencia_versoes(self):
         resultado = self.validar("v0.1.0", python="0.2.0")
+        self.assertNotEqual(resultado.returncode, 0)
+
+    def test_rejeita_divergencia_crate_iesei(self):
+        resultado = self.validar("v0.1.0", iesei="0.2.0")
+        self.assertNotEqual(resultado.returncode, 0)
+
+    def test_rejeita_divergencia_dependencia_iesei(self):
+        resultado = self.validar("v0.1.0", dep_iesei="0.2.0")
         self.assertNotEqual(resultado.returncode, 0)
 
     def test_rejeita_tag_nao_semver(self):

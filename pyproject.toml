@@ -8,6 +8,7 @@ build-backend = "maturin"
 name = "ies-sei"
 version = "0.1.0"
 description = "CLI Rust para operar o SEI pela interface Web"
+readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
 

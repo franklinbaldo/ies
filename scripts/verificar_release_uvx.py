@@ -12,21 +12,39 @@ def conferir_tag(tag: str, raiz: Path) -> str:
 
     with (raiz / "Cargo.toml").open("rb") as arquivo:
         cargo = tomllib.load(arquivo)
+    with (raiz / "crates" / "iesei" / "Cargo.toml").open("rb") as arquivo:
+        iesei = tomllib.load(arquivo)
     with (raiz / "pyproject.toml").open("rb") as arquivo:
         projeto = tomllib.load(arquivo)
-
     with (raiz / "Cargo.lock").open("rb") as arquivo:
         lock = tomllib.load(arquivo)
 
-    versao_rust = cargo["package"]["version"]
-    versao_python = projeto["project"]["version"]
-    raiz_ies = [p["version"] for p in lock["package"] if p["name"] == "ies"]
-    if len(raiz_ies) != 1:
-        raise ValueError("Cargo.lock deve conter um pacote ies")
-    if raiz_ies[0] != versao_rust:
-        raise ValueError("Cargo.lock diverge da versao do IES")
+    if cargo["package"]["name"] != "ies-sei":
+        raise ValueError("nome do pacote raiz Cargo diferente de ies-sei")
+    if iesei["package"]["name"] != "iesei":
+        raise ValueError("nome do pacote crates/iesei diferente de iesei")
     if projeto["project"]["name"] != "ies-sei":
         raise ValueError("nome de distribuicao Python diferente de ies-sei")
+
+    versao_rust = cargo["package"]["version"]
+    versao_iesei = iesei["package"]["version"]
+    dep_iesei = cargo.get("dependencies", {}).get("iesei")
+    if not isinstance(dep_iesei, dict) or "version" not in dep_iesei:
+        raise ValueError("dependencia iesei em Cargo.toml sem versao declarada")
+    versao_dep_iesei = dep_iesei["version"]
+    versao_python = projeto["project"]["version"]
+
+    raiz_ies = [p["version"] for p in lock["package"] if p["name"] == "ies-sei"]
+    if len(raiz_ies) != 1:
+        raise ValueError("Cargo.lock deve conter um pacote ies-sei")
+    lock_iesei = [p["version"] for p in lock["package"] if p["name"] == "iesei"]
+    if len(lock_iesei) != 1:
+        raise ValueError("Cargo.lock deve conter um pacote iesei")
+
+    if raiz_ies[0] != versao_rust or lock_iesei[0] != versao_rust:
+        raise ValueError("Cargo.lock diverge da versao do IES")
+    if versao_iesei != versao_rust or versao_dep_iesei != versao_rust:
+        raise ValueError("versao de iesei diverge da versao do pacote raiz ies-sei")
     if versao_rust != versao_python or tag != f"v{versao_rust}":
         raise ValueError(
             f"tag {tag!r} difere das versoes Cargo ({versao_rust}) "
