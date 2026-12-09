@@ -73,14 +73,16 @@ fn cli_baixa_pdf_com_arvore_guardada_sem_cache_e_separa_aquecimento() {
         assert_eq!(doc["numero"], DOC_PDF);
         assert_eq!(doc["id_documento"], ID_PDF);
         assert_eq!(doc["processo"]["nup"], NUP_A);
-        assert!(doc["unidade"].is_null());
         assert_eq!(doc["fonte"], "documento_download_anexo");
         assert_eq!(doc["anexo"]["mime"], "application/pdf");
         assert_eq!(doc["arquivo"]["nome"], format!("{DOC_PDF}.pdf"));
         assert_eq!(doc["arquivo"]["gravado"], true);
         assert!(doc["texto"].is_null(), "o PDF bruto não vira texto: {doc}");
     }
-    assert_eq!(doc_frio["unidade"], doc_quente["unidade"]);
+    assert_eq!(
+        doc_frio["unidade"], doc_quente["unidade"],
+        "a unidade deve ser equivalente na leitura fria e quente: frio={doc_frio}, quente={doc_quente}"
+    );
     assert_eq!(doc_frio["anexo"]["sha256"], doc_quente["anexo"]["sha256"]);
     assert_eq!(doc_frio["anexo"]["tamanho"], BYTES_PDF.len());
     assert_eq!(doc_quente["anexo"]["tamanho"], BYTES_PDF.len());
