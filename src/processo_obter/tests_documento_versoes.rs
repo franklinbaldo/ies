@@ -14,6 +14,7 @@ use crate::arvore_processo::tests_conteudo::{
 use crate::arvore_processo::tests_tela::tela_do_processo;
 use crate::documento::NumeroDocumento;
 use crate::documento_versoes::{ErroVersao, VersaoDocumento};
+use crate::indice_local::IndiceLocal;
 use crate::rodape_do_documento::testes::rodape;
 use crate::transporte::sessao::CookieDaSessao;
 
