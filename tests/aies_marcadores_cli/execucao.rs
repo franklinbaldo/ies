@@ -5,7 +5,7 @@ pub(super) fn executar_com_opcoes(
     preaquecer: bool,
     sem_indice: bool,
     previa_humana: bool,
-) -> (u64, usize, Vec<String>) {
+) -> (u64, usize, Vec<String>, serde_json::Value) {
     let (sem_marcadores, com_catalogo, nao_confirmado) = propriedades_do_caso(caso);
     let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
     let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -116,11 +116,11 @@ pub(super) fn executar_com_opcoes(
         !sem_marcadores || matches!(caso, Caso::AtribuirConfirmado | Caso::AtribuirNaoConfirmado);
     conferir_controles(&controles, !gerenciador_servido);
     conferir(&saida, &releitura, &persistido, &pedidos, caso);
-    let requisicoes = if saida.status.success() {
+    let (requisicoes, resultado) = if saida.status.success() {
         let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
-        json["requisicoes"].as_u64().unwrap()
+        (json["requisicoes"].as_u64().unwrap(), json)
     } else {
-        0
+        (0, serde_json::Value::Null)
     };
-    (requisicoes, requisicoes_de_aquecimento, pedidos)
+    (requisicoes, requisicoes_de_aquecimento, pedidos, resultado)
 }

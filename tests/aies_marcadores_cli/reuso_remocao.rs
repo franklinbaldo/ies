@@ -1,7 +1,7 @@
 use super::{Caso, execucao::executar_com_opcoes};
 
 fn trecho(caso: Caso, aquecida: bool, confirmar: bool) -> (u64, Vec<String>) {
-    let (requisicoes, prefixo, eventos) = executar_com_opcoes(caso, aquecida, !aquecida, false);
+    let (requisicoes, prefixo, eventos, _) = executar_com_opcoes(caso, aquecida, !aquecida, false);
     let inicio = prefixo;
     let fim = inicio + usize::try_from(requisicoes).unwrap();
     let eventos = eventos[inicio..fim].to_vec();
