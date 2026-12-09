@@ -1,7 +1,13 @@
 //! Lista de controles de prazo publicada pelo SEI para a unidade ativa.
+use crate::acao_do_sei::AcaoDoSei;
+use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
+use crate::colheita_do_controle::Colheita;
+use crate::consulta_do_controlador::id_decimal;
+use crate::instalacao::Instalacao;
 use crate::legenda::{Faixa, Legenda, ler_legenda};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
-use crate::transporte::envio_post::ler_tela_via;
+use crate::transporte::contagem::ContagemDeRequisicoes;
+use crate::transporte::envio_post::{decodificar_tela_get, ler_tela_via};
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
 use crate::unidade_retornos::DataCivil;
@@ -24,11 +30,15 @@ struct Prazo {
 #[derive(Serialize)]
 struct Lista {
     unidade: String,
+    requisicoes: usize,
     total_declarado: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     faixa_observada: Option<Faixa>,
     itens: Vec<Prazo>,
 }
+
+const LISTAR: AcaoDoSei = AcaoDoSei::ControlePrazoListar;
+const FORMULARIO: &str = "frmControlePrazoLista";
 
 fn texto(no: Elemento<'_>) -> String {
     no.texto().split_whitespace().collect::<Vec<_>>().join(" ")
@@ -36,7 +46,7 @@ fn texto(no: Elemento<'_>) -> String {
 
 fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Prazo>)> {
     let dom = arvore(html);
-    let form = crate::formulario_web::localizar_formulario(&dom, "frmControlePrazoLista")?;
+    let form = crate::formulario_web::localizar_formulario(&dom, FORMULARIO)?;
     let mut tabelas = form.elementos("table").filter(|tabela| {
         tabela
             .elementos("caption")
@@ -142,28 +152,73 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Prazo>)> {
     Ok((legenda, itens))
 }
 
+fn ler_guardada(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    url: &str,
+    esperada: &str,
+) -> Option<(Legenda, Vec<Prazo>)> {
+    let dom = arvore(html);
+    if crate::controle_contexto::unidade_html(&dom).ok()?? != esperada {
+        return None;
+    }
+    let form = crate::formulario_web::localizar_formulario(&dom, FORMULARIO).ok()?;
+    let action = form.atributo("action")?;
+    let unidade = id_decimal(url, "infra_unidade_atual").ok()?;
+    let sistema = id_decimal(url, "infra_sistema").ok()?;
+    let endereco =
+        conferir_endereco_relativo_por(instalacao, action, LISTAR, "infra_unidade_atual", unidade)
+            .ok()?;
+    if id_decimal(&endereco, "infra_sistema") != Ok(sistema) {
+        return None;
+    }
+    ler_pagina(html).ok()
+}
+
 fn ler_via<R: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Lista> {
-    let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
-    let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
-    ensure!(
-        unidade_pedida.is_none_or(|u| u == unidade),
-        "Unidade inesperada"
-    );
-    let url = crate::processo_prazo_cli::link_da_lista(&controle.html, origem)?;
-    let html = transporte::decodificar_resposta(get(&url, cookie.valor()?)?)?;
-    ensure!(
-        crate::controle_contexto::unidade_publicada_compativel(&arvore(&html), &unidade)?,
-        "Unidade inesperada na lista de prazos"
-    );
-    let (legenda, itens) = ler_pagina(&html)?;
+    let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let mut requisicoes = ContagemDeRequisicoes::default();
+    let mut get = |url: &str, cookie: &str| {
+        requisicoes.registrar();
+        get(url, cookie)
+    };
+    let guardada = colheita.tentar_lista(
+        LISTAR,
+        unidade_pedida,
+        |url| {
+            let (html, _) = decodificar_tela_get(&instalacao, url, get(url, cookie.valor()?)?)?;
+            Ok((url.to_owned(), html))
+        },
+        |(url, html), unidade| ler_guardada(&instalacao, &html, &url, unidade),
+    )?;
+    let (unidade, (legenda, itens)) = if let Some(guardada) = guardada {
+        guardada
+    } else {
+        let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
+        let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
+        ensure!(
+            unidade_pedida.is_none_or(|u| u == unidade),
+            "Unidade inesperada"
+        );
+        colheita.colher(&controle.html, Some(&controle.mime));
+        let url = crate::processo_prazo_cli::link_da_lista(&controle.html, origem)?;
+        let (html, _) = decodificar_tela_get(&instalacao, &url, get(&url, cookie.valor()?)?)?;
+        ensure!(
+            crate::controle_contexto::unidade_publicada_compativel(&arvore(&html), &unidade)?,
+            "Unidade inesperada na lista de prazos"
+        );
+        (unidade, ler_pagina(&html)?)
+    };
     Ok(Lista {
         unidade,
+        requisicoes: requisicoes.total(),
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
         itens,
@@ -174,21 +229,25 @@ pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> 
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let lista = ler_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
+        &colheita,
         transporte::get_https,
     )?;
     if json {
         println!("{}", serde_json::to_string(&lista)?);
     } else {
         println!(
-            "Prazos em {}: {} na página de {} declarados.",
+            "Prazos em {}: {} na página de {} declarados. {} requisição(ões).",
             lista.unidade,
             lista.itens.len(),
-            lista.total_declarado
+            lista.total_declarado,
+            lista.requisicoes,
         );
         for prazo in lista.itens {
             let conclusao = prazo.data_conclusao.as_deref().unwrap_or("—");
