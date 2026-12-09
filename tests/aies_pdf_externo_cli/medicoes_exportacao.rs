@@ -15,12 +15,13 @@ fn exportacao_integral_sem_indice_mede_zip_e_pdf_completos() {
                 String::from_utf8_lossy(&saida.stderr)
             );
         }
-        assert_eq!(json(saidas.last().unwrap())["requisicoes"], 6, "{formato}");
+        assert_eq!(json(saidas.last().unwrap())["requisicoes"], 7, "{formato}");
         assert_eq!(json(saidas.last().unwrap())["formato"], formato);
         let get = format!("GET {acao} 200");
         let post = format!("POST {acao} 200");
         let acao_esperada = [
             "GET procedimento_controlar 200",
+            "POST protocolo_pesquisa_rapida 302",
             "GET procedimento_trabalhar 200",
             "GET procedimento_visualizar 200",
             get.as_str(),
@@ -30,7 +31,7 @@ fn exportacao_integral_sem_indice_mede_zip_e_pdf_completos() {
         assert_eq!(
             &eventos[eventos.len() - acao_esperada.len()..],
             acao_esperada,
-            "{formato}"
+            "{formato}: {eventos:?}"
         );
         let bytes = arquivos
             .into_iter()
