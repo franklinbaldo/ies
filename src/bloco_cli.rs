@@ -7,7 +7,9 @@ use crate::colheita_do_controle::Colheita;
 use crate::configuracao;
 use crate::erro_web::ErroCaixa;
 use crate::formulario_web::ErroSubmissaoFormulario;
+use crate::pagina_do_controle::codificacao_da_tela;
 use crate::transporte::FalhaTransporte;
+use crate::transporte::envio_post::ler_tela_via;
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Bloco, BlocoAcao, Cli};
@@ -56,7 +58,7 @@ pub(crate) struct Lido {
     escopo_criacao: bool,
 }
 
-/// Transporte injetável, mesmo caminho da produção; cada chamada faz um GET.
+/// Saída JSON da leitura com transporte injetável.
 fn ler_via<V: EnvioDoControle>(
     abertura: abertura::Abertura<'_, '_, V>,
     unidade_esperada: Option<&str>,
