@@ -57,12 +57,8 @@ fn resolve_o_mesmo_bloco_com_quatro_gets_quando_as_tres_listas_foram_colhidas() 
     let indice = IndiceLocal::em(arquivos.pasta.join("indice").join("ies.sqlite3"));
     let colheita = Colheita::das_referencias(&indice, &arquivos.sessao);
     let ler = |rede: &mut EnvioFalso| {
-        resolucao::ler_bloco_por_numero(
-            abertura::Abertura::nova(&arquivos.sessao, &colheita, rede),
-            Some("PPI"),
-            "2195",
-        )
-        .unwrap()
+        resolucao::ler_bloco_por_numero_via(&arquivos.sessao, Some("PPI"), "2195", &colheita, rede)
+            .unwrap()
     };
     let mut fria = cenario(&arquivos);
     let antes = ler(&mut fria);
