@@ -8,7 +8,9 @@ e falhas. Separe login, prévia e confirmação quando os caminhos diferirem.
 - Os totais correspondem ao cenário da linha. `A → B` compara o caminho
   sem reuso com o caminho que teve a informação necessária no índice.
 - Nas bancadas de reúso, isole o índice por cenário. Para aquecê-lo,
-  use uma leitura que colha a oferta e verifique a sequência HTTP.
+  use uma leitura que colha a oferta e verifique a sequência HTTP. Aponte a
+  SQLite para um subdiretório inicialmente ausente para o IES criá-lo com
+  as permissões privadas.
 - Treinamento, testes da CLI, replay e contrato são fontes distintas.
   Uma contagem do código precisa de ensaio antes de comprovar a economia.
 - Nas fórmulas, [abertura](matriz-requisicoes-processos-documentos.md)

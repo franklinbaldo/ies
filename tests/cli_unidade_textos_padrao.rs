@@ -95,7 +95,7 @@ fn executar_fluxo(
                 .env("IES_COOKIE_FILE", &cookie)
                 .env("IES_ORIGEM_FILE", &origem)
                 .env("SSL_CERT_FILE", &certificado)
-                .env("IES_INDICE_FILE", pasta.0.join("indice.sqlite3"))
+                .env("IES_INDICE_FILE", pasta.0.join("indice/textos.sqlite3"))
                 .env_remove("IES_SEM_INDICE")
                 .env("https_proxy", format!("http://{endereco}"))
                 .env("HOME", &pasta.0)
