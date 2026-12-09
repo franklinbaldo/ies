@@ -158,7 +158,6 @@ fn releitura_indexada_recusada_reabre_catalogo_sem_repetir_cadastro() {
             "GET grupo_acompanhamento_cadastrar",
             POST,
             LISTAR,
-            DESCOBRIR[0],
             DESCOBRIR[1],
             DESCOBRIR[2],
         ]

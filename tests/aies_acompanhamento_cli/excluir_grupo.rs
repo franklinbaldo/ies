@@ -37,11 +37,7 @@ fn cli_exclui_grupo_sem_vinculo_e_preserva_outro_grupo() {
         );
         let mut esperados = GETS.to_vec();
         if confirmado {
-            esperados.extend([
-                POST,
-                "GET acompanhamento_listar",
-                "GET grupo_acompanhamento_listar",
-            ]);
+            esperados.extend([POST, "GET grupo_acompanhamento_listar"]);
         }
         assert_eq!(eventos, esperados);
         assert_eq!(
@@ -66,10 +62,7 @@ fn bancada_recusa_exclusao_de_grupo_vinculado_sem_remover_clientes() {
     );
     assert!(!saida.status.success());
     assert!(saida.stdout.is_empty());
-    assert_eq!(
-        eventos,
-        [GETS[0], GETS[1], GETS[2], POST, GETS[0], GETS[1], GETS[2]]
-    );
+    assert_eq!(eventos, [GETS[0], GETS[1], GETS[2], POST, GETS[2]]);
     let previa = previa.unwrap();
     assert!(
         previa.status.success(),

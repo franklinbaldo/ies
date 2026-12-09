@@ -46,11 +46,7 @@ fn cli_renomeia_grupo_por_nome_e_preserva_id_e_referencias() {
             "GET grupo_acompanhamento_alterar",
         ];
         if confirmado {
-            esperados.extend([
-                POST,
-                "GET acompanhamento_listar",
-                "GET grupo_acompanhamento_listar",
-            ]);
+            esperados.extend([POST, "GET grupo_acompanhamento_listar"]);
             assert_eq!(lido["id"], "19");
         } else {
             assert!(lido.get("id").is_none());
