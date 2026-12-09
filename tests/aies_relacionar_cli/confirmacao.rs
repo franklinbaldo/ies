@@ -89,3 +89,83 @@ fn bdd_258_04_post_aceite_inconclusivo_nao_gera_sucesso_nem_retry() {
             .any(|e| e == "POST procedimento_relacionar")
     );
 }
+
+#[test]
+fn cli_mede_adicao_e_remocao_com_link_de_trabalho_guardado() {
+    let casos = [
+        (Modo::Previa, false, 6, 4, None),
+        (
+            Modo::ConfirmarAdicao,
+            false,
+            8,
+            6,
+            Some("POST procedimento_relacionar"),
+        ),
+        (
+            Modo::ConfirmarRemocao,
+            true,
+            7,
+            5,
+            Some("POST procedimento_excluir_relacionamento"),
+        ),
+    ];
+    for (modo, inicial, custo_frio, custo_quente, post) in casos {
+        let (frio, eventos_frios, vinculos_frios) =
+            executar_com_indice(inicial, false, false, modo, false);
+        let (quente, eventos_quentes, vinculos_quentes) =
+            executar_com_indice(inicial, false, false, modo, true);
+        for saida in [&frio, &quente] {
+            assert!(
+                saida.status.success(),
+                "{}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+        }
+        assert_eq!(
+            vinculos_frios,
+            usize::from(matches!(modo, Modo::ConfirmarAdicao))
+        );
+        assert_eq!(vinculos_quentes, vinculos_frios);
+        let mut valor_frio = saida_json(&frio);
+        let mut valor_quente = saida_json(&quente);
+        assert_eq!(eventos_frios.len(), custo_frio, "{eventos_frios:?}");
+        assert_eq!(eventos_quentes.len(), custo_quente, "{eventos_quentes:?}");
+        assert_eq!(
+            valor_frio
+                .as_object_mut()
+                .unwrap()
+                .remove("requisicoes")
+                .unwrap(),
+            custo_frio
+        );
+        assert_eq!(
+            valor_quente
+                .as_object_mut()
+                .unwrap()
+                .remove("requisicoes")
+                .unwrap(),
+            custo_quente
+        );
+        assert_eq!(valor_quente, valor_frio);
+        assert_eq!(
+            &eventos_frios[..2],
+            [
+                "GET procedimento_controlar",
+                "POST protocolo_pesquisa_rapida"
+            ]
+        );
+        assert_eq!(eventos_quentes, eventos_frios[2..]);
+        if let Some(post) = post {
+            let gravacoes = eventos_quentes
+                .iter()
+                .enumerate()
+                .filter(|(_, evento)| *evento == post)
+                .map(|(i, _)| i)
+                .collect::<Vec<_>>();
+            let [posicao] = gravacoes.as_slice() else {
+                panic!("esperado um POST de confirmação: {eventos_quentes:?}");
+            };
+            assert_eq!(eventos_quentes[*posicao + 1], "GET procedimento_relacionar");
+        }
+    }
+}
