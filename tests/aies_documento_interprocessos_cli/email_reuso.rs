@@ -57,14 +57,15 @@ fn processo_email_com_unidade_reusa_trabalho_e_arvore_sem_mudar_confirmacao() {
     assert!(previa_fria["correspondencia"].is_null());
     assert_eq!(confirmacao_fria["estado"], "confirmado");
     assert_eq!(confirmacao_fria["correspondencia"], "2");
-    assert_eq!(previa_fria["requisicoes"], 5);
+    assert_eq!(previa_fria["requisicoes"], 6, "{eventos_prev_frios:?}");
     assert_eq!(previa_quente["requisicoes"], 4);
-    assert_eq!(confirmacao_fria["requisicoes"], 8);
+    assert_eq!(confirmacao_fria["requisicoes"], 9, "{eventos_conf_frios:?}");
     assert_eq!(confirmacao_quente["requisicoes"], 7);
     assert_eq!(
         eventos_prev_frios,
         [
             "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET procedimento_enviar_email",
@@ -84,6 +85,7 @@ fn processo_email_com_unidade_reusa_trabalho_e_arvore_sem_mudar_confirmacao() {
         eventos_conf_frios,
         [
             "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET procedimento_enviar_email",
