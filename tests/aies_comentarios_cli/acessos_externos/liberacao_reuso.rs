@@ -24,6 +24,15 @@ const LIBERAR: &[&str] = &[
     "--motivo",
     "Ensaio de bancada",
 ];
+const REVOGAR: &[&str] = &[
+    "--json",
+    "processo",
+    "cancelar-acesso-externo",
+    NUP,
+    "--motivo",
+    "Fim do ensaio",
+    "--acesso",
+];
 
 fn preparar() -> (rusqlite::Connection, iesei::instalacao::Instalacao) {
     let (mut banco, origem) = estado(Modo::Desconhecida);
@@ -171,4 +180,86 @@ fn trabalho_guardado_reduz_abertura_sem_unidade_sem_reusar_consultas_de_contato(
         eventos_quentes[indice_post + 1],
         "GET acesso_externo_gerenciar"
     );
+}
+
+#[test]
+fn listar_liberar_e_revogar_o_mesmo_acesso_reusa_a_arvore() {
+    let ensaiar = |opcao_indice| {
+        com_bancada(Modo::Completa, preparar, |chamar| {
+            let inicial = json(&chamar(&[LISTAR, &[opcao_indice]].concat()));
+            let previa_liberacao = json(&chamar(&[LIBERAR, &[opcao_indice]].concat()));
+            let liberado = json(&chamar(&[LIBERAR, &["--confirmar", opcao_indice]].concat()));
+            let id = liberado["id_acesso_externo"].as_str().unwrap();
+            let previa_revogacao = json(&chamar(&[REVOGAR, &[id, opcao_indice]].concat()));
+            let revogado = json(&chamar(
+                &[REVOGAR, &[id, "--confirmar", opcao_indice]].concat(),
+            ));
+            let final_ = json(&chamar(&[LISTAR, &[opcao_indice]].concat()));
+            [
+                inicial,
+                previa_liberacao,
+                liberado,
+                previa_revogacao,
+                revogado,
+                final_,
+            ]
+        })
+    };
+
+    let (sem_indice, trilha_fria) = ensaiar("__sem_indice");
+    let (com_indice, trilha_quente) = ensaiar("__indice");
+    for (etapas, trilha, esperadas) in [
+        (sem_indice, trilha_fria, [4, 6, 8, 5, 7, 4]),
+        (com_indice, trilha_quente, [4, 5, 7, 3, 5, 3]),
+    ] {
+        let [
+            inicial,
+            previa_liberacao,
+            liberado,
+            previa_revogacao,
+            revogado,
+            final_,
+        ] = &etapas;
+        let contagens = etapas
+            .each_ref()
+            .map(|etapa| usize::try_from(etapa["requisicoes"].as_u64().unwrap()).unwrap());
+        assert_eq!(contagens, esperadas, "{trilha:?}");
+        assert_eq!(trilha.len(), contagens.iter().sum::<usize>());
+        assert_eq!(inicial["total"], 1);
+        assert_eq!(previa_liberacao["estado"], "previa");
+        assert_eq!(liberado["estado"], "liberado");
+        assert_eq!(previa_revogacao["estado"], "previa");
+        assert_eq!(revogado["estado"], "cancelado");
+        let itens = final_["itens"].as_array().unwrap();
+        assert_eq!(itens.len(), 2);
+        assert!(itens.contains(&inicial["itens"][0]));
+        let cancelado = itens
+            .iter()
+            .find(|item| item["id"] == liberado["id_acesso_externo"])
+            .unwrap();
+        assert_eq!(cancelado["email"], "nova@example.test");
+        assert_eq!(cancelado["cancelada_em"], revogado["cancelada_em"]);
+        assert!(!cancelado["cancelada_em"].as_str().unwrap().is_empty());
+        let mut confirmacoes = trilha.windows(2).filter(|par| {
+            matches!(
+                par[0].as_str(),
+                "POST acesso_externo_disponibilizar" | "POST acesso_externo_cancelar"
+            )
+        });
+        assert_eq!(
+            confirmacoes.next().unwrap(),
+            [
+                "POST acesso_externo_disponibilizar",
+                "GET acesso_externo_gerenciar"
+            ]
+        );
+        assert_eq!(
+            confirmacoes.next().unwrap(),
+            [
+                "POST acesso_externo_cancelar",
+                "GET acesso_externo_gerenciar"
+            ]
+        );
+        assert!(confirmacoes.next().is_none());
+    }
 }
