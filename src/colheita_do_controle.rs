@@ -10,7 +10,7 @@
 //! Nada aqui falha o comando: linha, página ou banco ruins só não gravam.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::caixa::LinhaDoControle;
-use crate::consulta_do_controlador::id_decimal;
+use crate::consulta_do_controlador::{ConsultaDoControlador, id_decimal};
 use crate::controle_contexto::contexto_da_pagina;
 use crate::controle_reconhecido::publica_visao_detalhada;
 use crate::formulario_web::{TelaServida, decodificar_atributo, derivar_submissao};
@@ -120,6 +120,66 @@ impl<'i> Colheita<'i> {
         {
             alvo.indice
                 .esquecer_link(&alvo.instalacao, alvo.chave(&unidade, acao, objeto));
+        }
+    }
+
+    /// Guarda a oferta da linha validada de uma pesquisa em processos.
+    /// A abertura posterior ainda confere o NUP na árvore.
+    pub(crate) fn colher_trabalho_da_pesquisa(
+        &self,
+        url_da_pesquisa: &str,
+        linha: &crate::pesquisa_web::ResultadoPesquisa,
+    ) {
+        let Some(alvo) = &self.alvo else {
+            return;
+        };
+        let Ok(unidade) = unidade_dos_links(&alvo.url_do_controle) else {
+            return;
+        };
+        let Ok(sistema) = id_decimal(&alvo.url_do_controle, "infra_sistema") else {
+            return;
+        };
+        if id_decimal(url_da_pesquisa, "infra_unidade_atual") != Ok(unidade.as_str())
+            || id_decimal(url_da_pesquisa, "infra_sistema") != Ok(sistema)
+        {
+            return;
+        }
+        let href = linha.href();
+        let Some(consulta) = href.strip_prefix("controlador.php?") else {
+            return;
+        };
+        let Ok(consulta) = ConsultaDoControlador::ler(consulta) else {
+            return;
+        };
+        // Uma ocorrência em documento pode abrir esse documento no SEI.
+        // Só a oferta do próprio processo substitui a pesquisa rápida por NUP.
+        if !matches!(
+            consulta
+                .valores("id_documento")
+                .collect::<Vec<_>>()
+                .as_slice(),
+            [] | [""]
+        ) {
+            return;
+        }
+        let Ok(conferido) = conferir_trabalho(
+            Some(href),
+            url_da_pesquisa,
+            &alvo.instalacao,
+            OrigemDoTrabalho::Pesquisa,
+        ) else {
+            return;
+        };
+        let id = conferido.id.as_str();
+        if registrar(
+            alvo,
+            &unidade,
+            AcaoDoSei::ProcedimentoTrabalhar,
+            id,
+            conferido.trabalho.as_str(),
+        ) {
+            alvo.indice
+                .registrar_processo(&alvo.instalacao, linha.numero.as_str(), id);
         }
     }
 

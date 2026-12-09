@@ -239,7 +239,15 @@ pub(crate) fn buscar_colhendo_contado_filtrado<A: AlvoDaPesquisa, V: EnvioDoCont
     envio: &mut V,
 ) -> Result<BuscaRealizada<A::Resposta>, ErroBuscaDeProcesso> {
     let aberta = abrir_pesquisa(sessao, pedido.unidade, colheita, requisicoes, envio)?;
-    pesquisar_na_tela::<A, V>(&aberta, sessao.cookie, pedido, filtros, requisicoes, envio)
+    pesquisar_na_tela::<A, V>(
+        &aberta,
+        sessao.cookie,
+        pedido,
+        filtros,
+        colheita,
+        requisicoes,
+        envio,
+    )
 }
 
 fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
@@ -247,6 +255,7 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
     cookie: &CookieDaSessao,
     pedido: &PedidoDeBusca<'_>,
     filtros: FiltrosDaPesquisa<'_>,
+    colheita: &Colheita<'_>,
     requisicoes: &mut ContagemDeRequisicoes,
     envio: &mut V,
 ) -> Result<BuscaRealizada<A::Resposta>, ErroBuscaDeProcesso> {
@@ -323,7 +332,9 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
         .and_then(|_| super::selecoes::contato_selecionado(&selecoes, filtros.avancados));
     let solicitada = pedido.pagina.unwrap_or(1);
     let contagem = A::contagem(&resposta);
-    let Some(pagina) = planejar_pagina_por(contagem, html.as_ref(), solicitada)? else {
+    let pagina = planejar_pagina_por(contagem, html.as_ref(), solicitada)?;
+    A::colher(&resposta, colheita, &resultado.url);
+    let Some(pagina) = pagina else {
         let proxima_pagina = proxima_pagina_oferecida(contagem, html.as_ref(), solicitada);
         return Ok(BuscaRealizada {
             unidade: unidade.clone(),
@@ -353,7 +364,8 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
         pagina.inicio,
         filtros,
     )?;
-    let (resposta, proxima_pagina) = match enviar(cookie, envio, requisicoes, submissao)?.0 {
+    let (enviada, resultado) = enviar(cookie, envio, requisicoes, submissao)?;
+    let (resposta, proxima_pagina) = match enviada {
         RespostaDoEnvio::Redirecionamento(_) => {
             return Err(ErroBuscaDeProcesso::Paginacao(
                 ErroPaginacaoDaPesquisa::RedirecionamentoAoPaginarAPesquisa,
@@ -377,6 +389,7 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
             (resposta, proxima_pagina)
         }
     };
+    A::colher(&resposta, colheita, &resultado.url);
     Ok(BuscaRealizada {
         unidade: unidade.clone(),
         resposta,
@@ -455,3 +468,7 @@ pub(crate) mod tests;
 #[cfg(test)]
 #[path = "tests_fluxo_contato.rs"]
 mod tests_contato;
+
+#[cfg(test)]
+#[path = "tests_colheita_resultados.rs"]
+mod tests_colheita_resultados;

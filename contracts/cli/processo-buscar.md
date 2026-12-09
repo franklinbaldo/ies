@@ -68,6 +68,12 @@ Sem filtros que usam autocomplete, a primeira página custa 2 requisições
 com o índice ou 3 se precisar ler o Controle. A paginação acrescenta
 um POST. A saída conta todas as tentativas.
 
+As linhas das páginas lidas podem alimentar o índice privado com o
+NUP, o ID interno e o link assinado do próprio processo. O IES confere
+a instalação e a unidade antes de guardar a oferta. Na mesma sessão,
+`ies processo NUP` pode abrir esse link e confirmar o NUP na árvore,
+sem repetir a pesquisa. O link permanece no índice privado.
+
 ## Saídas (JSON, saída 0)
 
 Todas têm `resultado`, `termo` (como digitado, aparado), `unidade` (do
