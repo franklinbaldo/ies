@@ -19,7 +19,7 @@ mod tests_lista;
 mod tests_visao;
 use crate::historico::ErroHistorico;
 use crate::processo::Andamento;
-pub(crate) use link::{EnderecoDoHistorico, ler_link_do_historico};
+pub(crate) use link::{EnderecoDoHistorico, conferir_link_guardado, ler_link_do_historico};
 pub(crate) use lista::ler_andamentos;
 pub(crate) use visao::{CAMPO_TIPO, VER_HISTORICO_COMPLETO, conferir_regra_de_ver_historico};
 

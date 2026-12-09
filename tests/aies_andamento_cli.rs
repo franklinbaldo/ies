@@ -20,6 +20,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+#[path = "aies_andamento_cli/reuso.rs"]
+mod reuso;
+
 #[path = "aies_documento_criar_cli/fixture_tls.rs"]
 mod fixture_tls;
 use fixture_tls::{Pasta, identidade};
@@ -345,6 +348,7 @@ fn verificar(
     assert_eq!(json["confirmado"], confirmar);
     assert_eq!(json["alterado"], confirmar);
     assert_eq!(json["total_antes"], 1);
+    assert_eq!(json["requisicoes"], if confirmar { 9 } else { 5 });
     // Prévia: sem releitura não há total_depois; a chave é omitida, sem null.
     assert_eq!(
         json.get("total_depois").cloned(),
