@@ -182,6 +182,14 @@ fn estado(caminho: &std::path::Path) -> (Connection, Instalacao) {
     assinaturas_externas::liberar(&banco, &escopo, "9", 15)
         .unwrap()
         .expect("a oferta precisa resultar em uma liberação publicada");
+    // As três execuções recriam o mesmo cenário e comparam a resposta inteira.
+    let linhas = banco
+        .execute(
+            "UPDATE sim_assinatura_externa_liberacao SET liberacao=?1, validade=?2 WHERE cenario=?3",
+            ("09/12/2026 12:00", "24/12/2026 12:00", CENARIO),
+        )
+        .unwrap();
+    assert_eq!(linhas, 1);
     (banco, instalacao)
 }
 
