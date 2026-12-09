@@ -526,3 +526,6 @@ fn caixa_por_marcador_restaura_da_primeira_pagina_se_campo_recente_diverge() {
         );
     }
 }
+
+#[path = "caixa_reuso_filtro.rs"]
+mod reuso_filtro;

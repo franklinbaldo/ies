@@ -7,7 +7,6 @@
 use super::alvo::AlvoDaPesquisa;
 #[cfg(test)]
 use super::alvo::EmProcessos;
-use super::documentos::EmDocumentos;
 use super::erro_busca::ErroBuscaDeProcesso;
 use super::filtros::{ContatoResolvido, FiltrosDaPesquisa};
 use super::formulario_pesquisa::{
@@ -37,9 +36,9 @@ use crate::visao_do_controle::{EnvioDoControle, TelaAtual};
 pub(crate) use inicio::tentar_link_guardado;
 use inicio::{PesquisaAberta, abrir_pesquisa};
 use std::cell::RefCell;
-#[path = "fluxo/continuacao_documentos.rs"]
-mod continuacao_documentos;
-pub(crate) use continuacao_documentos::buscar_documentos_com_oferta;
+#[path = "fluxo/continuacao.rs"]
+mod continuacao;
+pub(crate) use continuacao::buscar_continuando;
 
 #[path = "fluxo/inicio.rs"]
 mod inicio;
@@ -345,7 +344,7 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
     let Some(pagina) = pagina else {
         let proxima_pagina = proxima_pagina_oferecida(contagem, html.as_ref(), solicitada);
         let oferta_paginacao = proxima_pagina.and_then(|seguinte| {
-            continuacao_documentos::oferta_paginacao_documentos(
+            continuacao::oferta_paginacao(
                 A::EM,
                 instalacao,
                 &resultado.url,
@@ -357,8 +356,6 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
                 seguinte,
                 contagem,
                 filtros,
-                &selecoes,
-                orgaos_resolvidos.as_deref(),
             )
         });
         return Ok(BuscaRealizada {
@@ -413,7 +410,7 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
             conferir_contagem(&pagina, contagem)?;
             let proxima_pagina = proxima_pagina_oferecida(contagem, Some(&html), solicitada);
             let oferta_paginacao = proxima_pagina.and_then(|seguinte| {
-                continuacao_documentos::oferta_paginacao_documentos(
+                continuacao::oferta_paginacao(
                     A::EM,
                     instalacao,
                     &resultado.url,
@@ -425,8 +422,6 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
                     seguinte,
                     contagem,
                     filtros,
-                    &selecoes,
-                    orgaos_resolvidos.as_deref(),
                 )
             });
             (resposta, proxima_pagina, oferta_paginacao)

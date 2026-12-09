@@ -84,6 +84,17 @@ pub(crate) fn executar(
         "Visao por marcadores alterou o filtro inicial; confira o filtro na interface"
     );
     let m = marcador(&visao, id)?;
+    if pagina.is_none()
+        && f.anterior == id
+        && let Ok(leitura) = ler_filtrada(&controle.html, &atual, &f.campo, &m)
+        && [leitura.recebidos.faixa, leitura.gerados.faixa]
+            .into_iter()
+            .flatten()
+            .all(|(inicio, _)| inicio == 1)
+    {
+        apresentar(json, &atual, &m, &leitura, pagina);
+        return Ok(());
+    }
     let tela = TelaServida {
         url: &url,
         html: &visao,
@@ -196,7 +207,17 @@ pub(crate) fn executar(
     })();
     restaurada
         .context("Restauracao do filtro nao confirmada; confira na interface antes de repetir")?;
-    let leitura = leitura?;
+    apresentar(json, &atual, &m, &leitura?, pagina);
+    Ok(())
+}
+
+fn apresentar(
+    json: bool,
+    atual: &str,
+    m: &Marcador,
+    leitura: &Leitura,
+    pagina: Option<(Categoria, usize)>,
+) {
     if json {
         let mut resultado = serde_json::json!({
             "unidade": atual, "marcador": m, "filtro_restaurado": true,
@@ -224,8 +245,8 @@ pub(crate) fn executar(
             }
         );
         for (rotulo, g) in [
-            ("Recebidos", leitura.recebidos),
-            ("Gerados", leitura.gerados),
+            ("Recebidos", &leitura.recebidos),
+            ("Gerados", &leitura.gerados),
         ] {
             println!(
                 "{rotulo}: {} de {} | faixa {:?}",
@@ -233,10 +254,9 @@ pub(crate) fn executar(
                 g.total_declarado,
                 g.faixa
             );
-            for p in g.processos {
+            for p in &g.processos {
                 println!("{}", p.numero);
             }
         }
     }
-    Ok(())
 }

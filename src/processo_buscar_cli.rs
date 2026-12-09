@@ -8,7 +8,7 @@ use crate::pesquisa_web::continuacao::Opcoes as OpcoesDeContinuacao;
 use crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso;
 use crate::pesquisa_web::filtros::FiltrosDaPesquisa;
 use crate::pesquisa_web::fluxo::{
-    BuscaRealizada, PedidoDeBusca, SessaoDaBusca, buscar_colhendo_filtrado,
+    BuscaRealizada, PedidoDeBusca, SessaoDaBusca, buscar_continuando,
 };
 use crate::pesquisa_web::resposta::RespostaDaPesquisa;
 use crate::processo::NumeroProcesso;
@@ -166,7 +166,7 @@ fn buscar(
     let (pedido, filtros) = continuacao.parametros(pedido, filtros)?;
     let termo = pedido.termo;
     // Cada tentativa relê a sessão: depois do relogin, a nova.
-    let ((mut busca, origem, geracao), nota) = relogin_cli::ler(
+    let ((mut busca, origem, geracao, unidade_id), nota) = relogin_cli::ler(
         &arquivos,
         &indice,
         pedido.unidade,
@@ -191,19 +191,28 @@ fn buscar(
                 cookie: referencias.cookie(),
             };
             let colheita = Colheita::das_referencias(&indice, &referencias);
-            let busca = buscar_colhendo_filtrado::<EmProcessos, _>(
+            let busca = buscar_continuando::<EmProcessos, _>(
                 &sessao,
                 &pedido,
                 filtros,
+                &continuacao,
+                &geracao,
                 &colheita,
                 &mut EnvioHttps,
             )?;
-            Ok((busca, referencias.origem().to_owned(), geracao))
+            let unidade_id = indice_local::unidade_dos_links(sessao.url_do_controle).ok();
+            Ok((busca, referencias.origem().to_owned(), geracao, unidade_id))
         },
     )
     .map_err(relogin_cli::subir)?;
     busca.requisicoes = relogin_cli::somar(busca.requisicoes, nota.as_ref());
-    let proxima = continuacao.publicar(&indice, &origem, &geracao, &busca, termo, filtros)?;
+    let proxima = continuacao.publicar(
+        &indice,
+        (&origem, &geracao, unidade_id.as_deref()),
+        &busca,
+        termo,
+        filtros,
+    )?;
     if cli.json {
         let mut valor = json_da_busca(termo, &busca);
         if let Some(proxima) = &proxima {

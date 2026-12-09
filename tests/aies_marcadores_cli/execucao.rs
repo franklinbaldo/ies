@@ -4,6 +4,7 @@ pub(super) fn executar_com_opcoes(
     caso: Caso,
     preaquecer: bool,
     sem_indice: bool,
+    previa_humana: bool,
 ) -> (u64, usize, Vec<String>, serde_json::Value) {
     let (sem_marcadores, com_catalogo, nao_confirmado) = propriedades_do_caso(caso);
     let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
@@ -66,7 +67,7 @@ pub(super) fn executar_com_opcoes(
         origem.as_path(),
         cert.as_path(),
     ];
-    let requisicoes_aquecimento = if preaquecer {
+    let requisicoes_de_aquecimento = if preaquecer {
         let aquecimento = executar_cli(
             &pasta,
             arquivos,
@@ -88,7 +89,7 @@ pub(super) fn executar_com_opcoes(
         0
     };
     let saida = executar_caso_cli(&pasta, arquivos, porta_proxy, caso, sem_indice);
-    if matches!(caso, Caso::RetirarPresente) {
+    if matches!(caso, Caso::RetirarPresente) && previa_humana {
         conferir_previa_humana(&pasta, arquivos, porta_proxy);
     }
     // Segunda execução independente: identidade e ausência de alteração persistidas.
@@ -121,5 +122,5 @@ pub(super) fn executar_com_opcoes(
     } else {
         (0, serde_json::Value::Null)
     };
-    (requisicoes, requisicoes_aquecimento, pedidos, resultado)
+    (requisicoes, requisicoes_de_aquecimento, pedidos, resultado)
 }

@@ -175,6 +175,23 @@ pub(super) fn executar_email(confirmar: bool, args: &[&str]) -> (Output, Vec<Str
     executar_com_estado(false, EstadoExtra::Email(confirmar), args)
 }
 
+pub(super) fn executar_email_indice_frio(confirmar: bool, args: &[&str]) -> (Output, Vec<String>) {
+    executar_com_falha_de_releitura(
+        false,
+        EstadoExtra::Email(confirmar),
+        false,
+        false,
+        &[args, &["__indice_frio"]].concat(),
+    )
+}
+
+pub(super) fn executar_email_indice_quente(
+    confirmar: bool,
+    args: &[&str],
+) -> (Output, Vec<String>) {
+    executar_com_falha_de_releitura(false, EstadoExtra::Email(confirmar), false, true, args)
+}
+
 pub(super) fn executar_movimento(confirmar: bool, args: &[&str]) -> (Output, Vec<String>) {
     executar_com_estado(true, EstadoExtra::Movimento(confirmar), args)
 }
@@ -398,7 +415,11 @@ fn executar_com_falha_de_releitura(
         cli
     };
     if com_indice {
-        indice::aquecer(comando);
+        if matches!(modo, EstadoExtra::Email(_)) {
+            indice::aquecer_nup(comando, NUP_A);
+        } else {
+            indice::aquecer(comando);
+        }
         pedidos.lock().unwrap().clear();
     }
     if matches!(modo, EstadoExtra::PastaPendente) {

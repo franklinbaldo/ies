@@ -32,6 +32,8 @@ mod listagem_indices;
 mod posicao;
 #[path = "aies_marcadores_cli/reuso_aplicar.rs"]
 mod reuso_aplicar;
+#[path = "aies_marcadores_cli/reuso_remocao.rs"]
+mod reuso_remocao;
 
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-255-marcador-idempotente";
@@ -310,7 +312,7 @@ fn propriedades_do_caso(caso: Caso) -> (bool, bool, bool) {
 }
 
 fn executar(caso: Caso) {
-    let _ = execucao::executar_com_opcoes(caso, false, false);
+    execucao::executar_com_opcoes(caso, false, false, true);
 }
 
 #[path = "support/falha.rs"]

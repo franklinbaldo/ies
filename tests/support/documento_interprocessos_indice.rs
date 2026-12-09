@@ -3,24 +3,28 @@ use std::process::Command;
 
 pub(super) fn aquecer(comando: impl Fn() -> Command) {
     for nup in [NUP_A, NUP_B] {
-        let saida = comando()
-            .args([
-                "--json",
-                "processo",
-                nup,
-                "--sem-andamentos",
-                "--sem-propriedades",
-                "--sem-marcadores",
-            ])
-            .output()
-            .expect("leitura anterior à movimentação");
-        assert!(
-            saida.status.success(),
-            "{}",
-            String::from_utf8_lossy(&saida.stderr)
-        );
-        assert_eq!(json(&saida)["numero"], nup);
+        aquecer_nup(&comando, nup);
     }
+}
+
+pub(super) fn aquecer_nup(comando: impl Fn() -> Command, nup: &str) {
+    let saida = comando()
+        .args([
+            "--json",
+            "processo",
+            nup,
+            "--sem-andamentos",
+            "--sem-propriedades",
+            "--sem-marcadores",
+        ])
+        .output()
+        .expect("leitura anterior para aquecer o índice");
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    assert_eq!(json(&saida)["numero"], nup);
 }
 
 pub(super) fn conferir_consulta_informativa(mut comando: Command) {

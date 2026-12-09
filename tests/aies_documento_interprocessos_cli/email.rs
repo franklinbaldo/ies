@@ -1,6 +1,9 @@
 //! CLI real com HTTPS local, sem SMTP.
 use super::*;
 
+#[path = "email_documento_reuso.rs"]
+mod documento_reuso;
+
 #[test]
 fn cli_envia_documento_uma_vez_e_rele_correspondencia_no_historico() {
     for confirmar in [false, true] {

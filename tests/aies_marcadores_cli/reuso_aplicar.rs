@@ -2,7 +2,7 @@ use super::{Caso, execucao::executar_com_opcoes};
 
 fn medir(caso: Caso, aquecida: bool, confirmar: bool) -> (u64, Vec<String>, serde_json::Value) {
     let (requisicoes, prefixo, eventos, mut resultado) =
-        executar_com_opcoes(caso, aquecida, !aquecida);
+        executar_com_opcoes(caso, aquecida, !aquecida, false);
     let inicio = prefixo;
     let fim = inicio + usize::try_from(requisicoes).unwrap();
     let eventos = eventos[inicio..fim].to_vec();

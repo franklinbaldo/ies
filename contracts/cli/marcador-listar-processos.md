@@ -24,9 +24,13 @@ pertencimento à coorte. Escopo ausente não equivale a catálogo observado
 vazio; a coorte não implica sincronização automática com a gestão.
 A contagem sintética exige fonte R completa; não extrapola páginas ausentes.
 
-O filtro é estado de sessão. A consulta lê o valor anterior, usa as ações
-publicadas para aplicar e restaurar o filtro e confere a unidade, o ID e o
-nome filtrado. A CLI deriva a restauração do formulário filtrado mais recente
+Se a caixa já estiver filtrada pelo mesmo marcador, a consulta sem
+página explícita usa a primeira página servida depois de conferir a identidade
+do filtro no catálogo. Nesse caso, o filtro permanece como estava.
+
+O filtro é estado de sessão. Nos demais casos, a consulta lê o valor anterior
+e usa as ações publicadas para aplicar e restaurar o filtro. Ela confere
+a unidade, o ID e o nome filtrado. A CLI deriva a restauração do formulário filtrado mais recente
 aproveitável, mesmo quando a leitura da tabela falha, e confere novamente o
 valor anterior em um GET da visão M. Uma página recebida e recusada pela
 conferência também pode fornecer o formulário, sem publicar seus processos.
