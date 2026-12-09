@@ -16,6 +16,7 @@ pub(crate) struct DocumentoNaArvoreAberto {
     /// O cookie que a abertura leu e conferiu: a escrita não o relê.
     pub(crate) cookie: crate::transporte::sessao::CookieLido,
     pub(crate) trabalho: Option<crate::pesquisa_web::redirecionamento::UrlDeTrabalho>,
+    pub(crate) trabalho_processual: Option<String>,
 }
 
 impl std::fmt::Debug for DocumentoNaArvoreAberto {

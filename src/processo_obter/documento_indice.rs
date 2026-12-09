@@ -71,6 +71,7 @@ pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
         unidade,
         resolvido_por,
         trabalho: None,
+        trabalho_processual: None,
     };
     leitura.concluir(instalacao, rede, lido, numero).map(Some)
 }
@@ -95,6 +96,7 @@ pub(super) fn pelo_processo<V: EnvioDoProcesso, F: FimDaLeitura>(
         unidade,
         resolvido_por,
         trabalho: None,
+        trabalho_processual: aberta.trabalho_observado.as_deref(),
     };
     leitura.concluir(&contexto.instalacao, rede, lido, numero)
 }

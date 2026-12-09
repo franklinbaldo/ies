@@ -1,6 +1,27 @@
 //! Confirmação e releitura da exclusão com o binário real e HTTP de bancada.
 use super::{FalhaEdicao, NUP, Pasta, criar, executar_em_com_estado, executar_jornada, json};
 
+pub(super) fn escopo_da_rota(acao: &str, rota: &str) -> String {
+    if !matches!(acao, "procedimento_visualizar" | "procedimento_trabalhar") {
+        return String::new();
+    }
+    let consulta = rota.split_once('?').map(|(_, q)| q).unwrap_or_default();
+    let tem = |campo: &str| {
+        consulta
+            .split('&')
+            .any(|par| par.split_once('=').is_some_and(|(chave, _)| chave == campo))
+    };
+    let processo_alvo = consulta.split('&').any(|par| par == "id_procedimento=10");
+    let protocolo_alvo = consulta.split('&').any(|par| par == "id_protocolo=10");
+    format!(
+        " escopo[processo_alvo={processo_alvo},protocolo_alvo={protocolo_alvo},id_documento={},id_protocolo={},infra_sistema={},infra_unidade_atual={}]",
+        tem("id_documento"),
+        tem("id_protocolo"),
+        tem("infra_sistema"),
+        tem("infra_unidade_atual")
+    )
+}
+
 #[test]
 fn cli_exclui_so_o_documento_ofertado_e_rele_uma_arvore_nova() {
     let pasta = Pasta::nova();
@@ -53,18 +74,58 @@ fn cli_exclui_so_o_documento_ofertado_e_rele_uma_arvore_nova() {
     };
     assert!(registro.starts_with("GET documento_excluir: 200"));
     assert!(trilha[*indice - 1].starts_with("GET arvore_visualizar: 200"));
-    assert!(trilha[*indice + 1].starts_with("GET procedimento_controlar: 200"));
-    assert!(
-        trilha[*indice + 2..]
-            .iter()
-            .any(|pedido| pedido.starts_with("GET procedimento_visualizar: 200"))
-    );
+    assert!(trilha[*indice + 1].starts_with("GET procedimento_trabalhar: 200"));
+    assert!(trilha[*indice + 1].contains(
+        "escopo[processo_alvo=false,protocolo_alvo=true,id_documento=false,id_protocolo=true,infra_sistema=true,infra_unidade_atual=true]"
+    ));
+    assert!(trilha[*indice + 2].starts_with("GET procedimento_visualizar: 200"));
+    assert_eq!(json(excluido)["requisicoes"], 8, "trilha={trilha:?}");
     assert_eq!(
         documentos
             .iter()
             .map(|doc| (doc.id, doc.descricao.as_str()))
             .collect::<Vec<_>>(),
         [(1, "Anterior"), (3, "Manter"), (4, "Depois da exclusão")]
+    );
+}
+
+#[test]
+fn cli_exclusao_com_unidade_explicita_reabre_trabalho_e_arvore() {
+    let pasta = Pasta::nova();
+    let criar = criar(true);
+    let excluir = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "--unidade",
+        "TESTE",
+        "excluir",
+        "1000002",
+        "--confirmar",
+    ];
+    let (saidas, trilha, _) = executar_em_com_estado(&pasta, &[&criar, &excluir], false, false);
+    for saida in &saidas {
+        assert!(
+            saida.status.success(),
+            "{}; trilha={trilha:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+    }
+    let mutador = trilha
+        .iter()
+        .position(|linha| linha.starts_with("GET documento_excluir: 200"))
+        .expect("GET mutador único");
+    let posterior = &trilha[mutador + 1..];
+    assert!(
+        posterior
+            .iter()
+            .any(|p| p.starts_with("GET procedimento_trabalhar: 200"))
+    );
+    assert!(
+        posterior
+            .iter()
+            .any(|p| p.starts_with("GET procedimento_visualizar: 200"))
     );
 }
 
@@ -182,28 +243,13 @@ fn cli_nao_oferece_exclusao_de_documento_com_ciencia_registrada() {
 }
 
 #[test]
-fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
+fn cli_rele_exclusao_com_busca_rapida_e_link_guardado() {
     let mut contagens_ab = Vec::new();
     let mut trilhas_ab = Vec::new();
     for com_indice in [false, true] {
         let pasta = Pasta::nova();
-        let excluir = [
-            "--json",
-            "documento",
-            "--processo",
-            NUP,
-            "excluir",
-            "1000002",
-            "--confirmar",
-        ];
-        let previa = [
-            "--json",
-            "documento",
-            "--processo",
-            NUP,
-            "excluir",
-            "1000002",
-        ];
+        let excluir = ["--json", "documento", "excluir", "1000002", "--confirmar"];
+        let previa = ["--json", "documento", "excluir", "1000002"];
         let (saidas, trilha, estado) = executar_jornada(
             &pasta,
             false,
