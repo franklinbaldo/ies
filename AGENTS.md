@@ -19,6 +19,7 @@ description: Desenvolvimento, validação e operação da CLI para o SEI
 - Se mudar a navegação, meça o efeito e atualize a [matriz de requisições](docs/performance/matriz-requisicoes.md).
 - Na matriz, diferencie o subtotal do transporte da jornada completa da CLI; fixe a contagem pela trilha HTTP observada, incluindo abertura, escrita e releitura.
 - Em testes de reúso pela CLI, configure explicitamente o índice em cada subprocesso. Use uma URL fictícia do Controle com a unidade numérica das ofertas e compare a sequência HTTP sem índice e com o índice aquecido.
+- Nos testes anti-IES, ponha `IES_INDICE_FILE` em um subdiretório inicialmente ausente da pasta privada temporária (por exemplo `indice/ies.sqlite3`); o IES não habilita o índice se a pasta existente não for privada.
 - Em trilhas HTTP, identifique o POST mutador pela ação; busca e filtro também podem usar POST.
 
 ## Ensaios no SEI

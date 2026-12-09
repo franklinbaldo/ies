@@ -263,10 +263,13 @@ fn executar_sequencia_com_indice(
         if let Some(usar) = usar_indice {
             comando
                 .env("IES_SEM_INDICE", if usar { "0" } else { "1" })
-                .env("IES_INDICE_FILE", pasta.0.join("indice-prazo.sqlite3"));
+                .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"));
         }
         let saida = comando.output().unwrap();
         saidas.push(saida);
+    }
+    if usar_indice == Some(true) {
+        assert!(pasta.0.join("indice/ies.sqlite3").is_file());
     }
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
