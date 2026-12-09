@@ -344,9 +344,9 @@ fn executar_comando_na_pasta(
     if modo_humano {
         args.remove(0); // --json: exercitar a saída humana do mesmo BDD.
     }
-    let saida = executar_cli(&pasta, porta, &certificado, &args);
+    let saida = executar_cli(pasta, porta, &certificado, &args);
     let verificacao =
-        confirmar.then(|| executar_cli(&pasta, porta, &certificado, &args[..args.len() - 1]));
+        confirmar.then(|| executar_cli(pasta, porta, &certificado, &args[..args.len() - 1]));
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     let resultado = servidor.join().unwrap();
