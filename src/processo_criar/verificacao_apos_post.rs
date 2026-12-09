@@ -2,8 +2,13 @@
 //! ID/NUP na árvore não bastam para confirmar tipo e especificação.
 use super::erro_fluxo::ProvaDaCriacao;
 use super::{Criacao, ErroCriar, PedidoCriar, get};
-use crate::instalacao::Instalacao;
 use crate::visao_do_controle::EnvioDoControle;
+use crate::{arvore_processo::EnderecoDaArvore, instalacao::Instalacao};
+
+pub(super) struct CriacaoConferida {
+    pub(super) nup: String,
+    pub(super) arvore: EnderecoDaArvore,
+}
 
 #[allow(clippy::too_many_arguments)] // cada parâmetro representa um fato da operação.
 pub(super) fn verificar<V: EnvioDoControle>(
@@ -15,7 +20,7 @@ pub(super) fn verificar<V: EnvioDoControle>(
     feito: &Criacao,
     pedido: &PedidoCriar<'_>,
     requisicoes: &mut u32,
-) -> Result<String, ErroCriar> {
+) -> Result<CriacaoConferida, ErroCriar> {
     let tela_do_processo = get(envio, url, cookie, requisicoes)?;
     let tela_lida = crate::arvore_processo::ler_tela_do_processo(
         instalacao,
@@ -53,5 +58,8 @@ pub(super) fn verificar<V: EnvioDoControle>(
             ProvaDaCriacao::PropriedadesDivergentes,
         ));
     }
-    Ok(nup)
+    Ok(CriacaoConferida {
+        nup,
+        arvore: tela_lida.arvore,
+    })
 }

@@ -1,7 +1,8 @@
 use super::{AcaoDoSei, Colheita, contexto_menu, id_decimal, registrar, unidade_dos_links};
 
 impl Colheita<'_> {
-    /// Guarda ofertas literais depois da releitura que confirmou o NUP e o ID.
+    /// Guarda ofertas literais após conferir o NUP, o ID e a unidade ao reler
+    /// a tela de trabalho e a árvore na sessão que recebeu as ofertas.
     pub(crate) fn colher_processo_conferido(
         &self,
         nup: &str,
@@ -20,7 +21,7 @@ impl Colheita<'_> {
             return;
         };
         let acao = AcaoDoSei::ProcedimentoTrabalhar;
-        if contexto_menu::serve_a_unidade(trabalho, sistema, &unidade, acao)
+        if contexto_menu::compativel_com_unidade(trabalho, sistema, &unidade)
             && id_decimal(trabalho, "id_procedimento") == Ok(id)
             && registrar(alvo, &unidade, acao, id, trabalho)
             && contexto_menu::compativel_com_unidade(arvore, sistema, &unidade)

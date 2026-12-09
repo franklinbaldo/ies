@@ -240,3 +240,76 @@ fn cria_exclui_e_recria_sem_reutilizar_identidade_nem_link_local() {
         1
     );
 }
+
+#[test]
+fn criacao_guarda_a_arvore_para_a_consulta_do_novo_processo() {
+    let mut resultados = Vec::new();
+    for reusar in [false, true] {
+        let mut args = CRIAR.to_vec();
+        if !reusar {
+            args.push("__sem_indice");
+        }
+        let (criacao, leitura, (pedidos_criacao, pedidos_leitura), antes, depois) =
+            executar_em_bancada_com_jornada(
+                &args,
+                false,
+                banco,
+                observar,
+                |_, _| {},
+                OrigemNaBancada {
+                    url: ORIGEM,
+                    corpo_post: None,
+                },
+                |executar, criacao, indice, _| {
+                    let resultado = json(criacao);
+                    assert_eq!(resultado["confirmado"], true);
+                    let nup = resultado["nup"].as_str().unwrap();
+                    if reusar {
+                        assert!(id_no_indice(indice, nup).is_some());
+                    }
+                    let mut ler = vec![
+                        "--json",
+                        "processo",
+                        nup,
+                        "--sem-documentos",
+                        "--sem-andamentos",
+                        "--sem-marcadores",
+                        "--sem-propriedades",
+                    ];
+                    if !reusar {
+                        ler.push("__sem_indice");
+                    }
+                    Some(executar(&ler))
+                },
+            );
+        let criado = json(&criacao);
+        let lido = json(&leitura.unwrap());
+        assert_eq!(lido["numero"], criado["nup"]);
+        assert_eq!(lido["requisicoes"], pedidos_leitura.len());
+        assert_eq!(criado["requisicoes"], pedidos_criacao.len());
+        assert_eq!(pedidos_criacao.len(), 7, "{pedidos_criacao:?}");
+        assert_eq!(
+            pedidos_criacao
+                .iter()
+                .filter(|p| *p == "POST procedimento_gerar 302")
+                .count(),
+            1
+        );
+        assert!(pedidos_criacao.ends_with(&[
+            "GET procedimento_trabalhar 200".to_owned(),
+            "GET procedimento_visualizar 200".to_owned(),
+            "GET procedimento_alterar 200".to_owned(),
+        ]));
+        if reusar {
+            assert_eq!(pedidos_leitura, ["GET procedimento_visualizar 200"]);
+        } else {
+            assert!(pedidos_leitura.len() > 1, "{pedidos_leitura:?}");
+        }
+        assert!(antes.0.is_empty());
+        assert_eq!(depois.0.len(), 1);
+        assert_eq!(depois.0[0].0, lido["id_procedimento"]);
+        assert_eq!(depois.0[0].1, lido["numero"]);
+        resultados.push((criado, depois));
+    }
+    assert_eq!(resultados[0], resultados[1]);
+}
