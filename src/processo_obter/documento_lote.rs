@@ -98,6 +98,7 @@ pub(super) fn concluir_na_arvore_do_lote<V: EnvioDoProcesso, F: FimDaLeitura>(
         processo: &aberta.arvore.processo,
         unidade: arvore.unidade.clone(),
         resolvido_por: arvore.resolvido_por,
+        trabalho: None,
     };
     leitura.concluir(
         &contexto.instalacao,

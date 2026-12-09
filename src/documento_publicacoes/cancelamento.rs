@@ -201,7 +201,9 @@ pub(super) fn tentar_cancelar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
     use crate::formulario_web::{RespostaDoEnvio, enviar_submissao_via};
     use crate::processo_concluir::escrita::{Contador, obter_tela};
     use crate::processo_concluir_cli::com_sessao;
-    use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_com_unidade};
+    use crate::processo_obter::{
+        PedidoDoAnexo, PedidoDoDocumento, abrir_documento_com_unidade, reler_documento_com_unidade,
+    };
     use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
     use crate::{Documento, DocumentoAcao, Domain};
 
@@ -261,7 +263,8 @@ pub(super) fn tentar_cancelar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
                     resposta.url_do_envio(),
                     alvo,
                 )?;
-                let depois = abrir_documento_com_unidade(sessao, &pedido, indice, &mut rede)?;
+                let depois =
+                    reler_documento_com_unidade(sessao, &pedido, indice, &mut rede, &aberto)?;
                 ensure!(
                     depois.id_documento == alvo.documento
                         && depois.processo.id == alvo.processo

@@ -115,6 +115,7 @@ fn alvo_classico() -> DocumentoNaArvoreAberto {
     use crate::transporte::sessao::CookieLido;
 
     DocumentoNaArvoreAberto {
+        trabalho: None,
         numero: "0000101".into(),
         id_documento: "21".into(),
         rotulo: "Despacho 0000101".into(),
