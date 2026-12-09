@@ -263,7 +263,7 @@ fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
     }
     assert_eq!(
         contagens_ab,
-        [[4, 10], [1, 5]],
+        [[4, 9], [1, 4]],
         "contagens CLI A/B [prévia, confirmação] divergentes; trilhas completas={trilhas_ab:?}"
     );
 }

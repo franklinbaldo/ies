@@ -8,7 +8,7 @@ use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::FalhaDoEnvio;
-use crate::processo_concluir::escrita::{Contador, leitura, obter_tela, pela_funcao};
+use crate::processo_concluir::escrita::{Contador, leitura, pela_funcao};
 use crate::processo_obter::{
     DocumentoNaArvoreAberto, EnvioDoProcesso, SessaoDoProcesso, reler_arvore_apos_escrita,
 };
@@ -60,8 +60,9 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
     let processo = &aberto.processo.id;
     let documento = &aberto.id_documento;
     let tela_do_no = tela_do_no_do_documento(&instalacao, &aberto.html, processo, documento)?;
-    let (html, _) = obter_tela(rede, &aberto.cookie, &tela_do_no)?;
-    let url = destino(&instalacao, &tela_do_no, &html, processo, documento)?;
+    // A árvore recém-lida já publicou a função e a oferta exata do
+    // documento. O GET da tela do nó repetiria esse HTML antes da escrita.
+    let url = destino(&instalacao, &tela_do_no, &aberto.html, processo, documento)?;
     let envio = pela_funcao(
         rede,
         &aberto.cookie,
