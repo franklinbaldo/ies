@@ -10,6 +10,7 @@
 //! Nada aqui falha o comando: linha, página ou banco ruins só não gravam.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::caixa::LinhaDoControle;
+use crate::consulta_do_controlador::id_decimal;
 use crate::controle_contexto::contexto_da_pagina;
 use crate::controle_reconhecido::publica_visao_detalhada;
 use crate::formulario_web::{TelaServida, decodificar_atributo, derivar_submissao};
@@ -19,6 +20,8 @@ use crate::pagina_do_controle::codificacao_da_tela;
 use crate::pesquisa_web::link_da_pesquisa::link_da_pesquisa;
 use crate::pesquisa_web::redirecionamento::{OrigemDoTrabalho, conferir_trabalho};
 use crate::processo_obter::{CAMPO_DA_PESQUISA_RAPIDA, PESQUISA_RAPIDA};
+use crate::tela_html::HtmlServido;
+use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use std::collections::HashMap;
 
@@ -28,6 +31,9 @@ mod tests;
 #[cfg(test)]
 #[path = "colheita_do_controle/tests_avisos.rs"]
 mod tests_avisos;
+#[cfg(test)]
+#[path = "colheita_do_controle/tests_listas.rs"]
+mod tests_listas;
 
 /// Para onde e com que chave colher: índice, instalação, geração da sessão
 /// (SHA-256 do cookie) e a URL privada do Controle, de onde vêm a unidade
@@ -135,6 +141,37 @@ impl<'i> Colheita<'i> {
         Some((self.link(acao, &nome)?, nome))
     }
 
+    /// Um GET da oferta anterior, seguido da prova de unidade na tela nova.
+    pub(crate) fn tentar_lista<T>(
+        &self,
+        acao: AcaoDoSei,
+        esperada: Option<&str>,
+        consultar: impl FnOnce(&str) -> Result<HtmlServido, FalhaTransporte>,
+        ler: impl FnOnce(&HtmlServido, &str) -> Option<T>,
+    ) -> Result<Option<(String, T)>, FalhaTransporte> {
+        let Some((url, unidade)) = self.link_da_unidade(acao, esperada) else {
+            return Ok(None);
+        };
+        match consultar(&url) {
+            Ok(html) => {
+                if let Some(lista) = ler(&html, &unidade) {
+                    return Ok(Some((unidade, lista)));
+                }
+            }
+            Err(erro) => {
+                let status = erro.status_http().map(|recusa| recusa.status);
+                if !matches!(status, Some(404 | 410)) {
+                    if erro.sessao_encerrada() || status == Some(302) {
+                        self.esquecer_link(acao, &unidade);
+                    }
+                    return Err(erro);
+                }
+            }
+        }
+        self.esquecer_link(acao, &unidade);
+        Ok(None)
+    }
+
     /// Colhe uma página do Controle já lida. `mime` é o `Content-Type` da
     /// resposta (o charset do `action` da pesquisa rápida); sem ele, a
     /// pesquisa rápida não é colhida.
@@ -158,10 +195,37 @@ impl<'i> Colheita<'i> {
                 iesei::observacao::VisaoDoControle::Resumida
             };
             indice.registrar_unidade_observada(instalacao, &alvo.geracao, &observada, visao);
-            if let Ok(url) = crate::unidade_painel::link(instalacao, &alvo.url_do_controle, html) {
-                // Uma sigla fora dos limites da chave só impede o atalho.
-                let chave = alvo.chave(&unidade, AcaoDoSei::PainelControleVisualizar, &nome);
-                let _ = indice.registrar_link(instalacao, chave, &url);
+            let menus = [
+                (
+                    AcaoDoSei::PainelControleVisualizar,
+                    crate::unidade_painel::link(instalacao, &alvo.url_do_controle, html).ok(),
+                ),
+                (
+                    AcaoDoSei::LixeiraListar,
+                    crate::unidade_lixeira::link(instalacao, html, &unidade).ok(),
+                ),
+                (
+                    AcaoDoSei::ProcedimentoSobrestadoListar,
+                    crate::unidade_sobrestados::link_para_indice(
+                        instalacao,
+                        &alvo.url_do_controle,
+                        html,
+                    ),
+                ),
+            ];
+            if let Ok(sistema) = id_decimal(&alvo.url_do_controle, "infra_sistema") {
+                for (acao, url) in menus {
+                    if let Some(url) = url
+                        && id_decimal(&url, "infra_sistema") == Ok(sistema)
+                    {
+                        // Uma sigla fora dos limites da chave só impede o atalho.
+                        let _ = indice.registrar_link(
+                            instalacao,
+                            alvo.chave(&unidade, acao, &nome),
+                            &url,
+                        );
+                    }
+                }
             }
         }
         for (linha, url) in linhas_conferidas(alvo, html) {

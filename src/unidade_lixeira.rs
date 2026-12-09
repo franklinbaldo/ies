@@ -1,10 +1,12 @@
 use crate::Cli;
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::instalacao::Instalacao;
 use crate::processo_concluir_cli::com_sessao_referencias;
 use crate::tela_html::{HtmlServido, arvore};
+use crate::transporte::{contagem::ContagemDeRequisicoes, envio_post::ler_tela_contada};
 use anyhow::{Context, ensure};
 use serde::Serialize;
 
@@ -39,7 +41,11 @@ fn conferir_url(instalacao: &Instalacao, href: &str, id: &str) -> anyhow::Result
     )?)
 }
 
-fn link(instalacao: &Instalacao, html: &HtmlServido, id: &str) -> anyhow::Result<String> {
+pub(crate) fn link(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    id: &str,
+) -> anyhow::Result<String> {
     let dom = arvore(html);
     let mut links = dom
         .elementos("a")
@@ -73,12 +79,26 @@ fn ler(
         id,
     )?;
     let mut totais = form.com_id("hdnInfraNroItens");
-    let total: usize = totais
+    let campo_total = totais
         .next()
-        .and_then(|no| no.atributo("value"))
+        .filter(|no| no.nome() == "input")
+        .context("TotalDaLixeiraAusente")?;
+    let total: usize = campo_total
+        .atributo("value")
         .context("TotalDaLixeiraAusente")?
         .parse()?;
     ensure!(totais.next().is_none(), "TotalDaLixeiraAmbiguo");
+    let mut areas = form.com_id("divInfraAreaTabela");
+    if total == 0
+        && campo_total.atributo("type") == Some("hidden")
+        && areas.next().is_some_and(|area| {
+            area.nome() == "div" && area.filhos().next().is_none() && area.texto().trim().is_empty()
+        })
+        && areas.next().is_none()
+        && form.elementos("table").next().is_none()
+    {
+        return Ok(Vec::new());
+    }
     let palavra = if total == 1 { "registro" } else { "registros" };
     let legenda = format!("Lista de Lixeira ({total} {palavra}):");
     let mut tabelas = form.elementos("table").filter(|t| {
@@ -141,22 +161,41 @@ fn ler(
 
 pub(crate) fn executar(cli: &Cli) -> anyhow::Result<()> {
     com_sessao_referencias(cli, |_, indice, referencias| {
-        let controle = crate::transporte::envio_post::ler_tela_do_controle(referencias)?;
-        let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
-        ensure!(
-            cli.unidade
-                .as_ref()
-                .is_none_or(|esperada| esperada == &unidade),
-            "UnidadeDoControleDivergente"
-        );
-        let id = id_da_unidade(&controle.url)?;
-        let url = link(&controle.instalacao, &controle.html, id)?;
-        let resposta = crate::transporte::get_https(&url, referencias.cookie().valor()?)?;
-        let html = crate::transporte::decodificar_resposta(resposta)?;
-        let itens = ler(&controle.instalacao, &html, id, &unidade)?;
+        let colheita = Colheita::das_referencias(indice, referencias);
+        let mut contagem = ContagemDeRequisicoes::default();
+        let guardada = colheita.tentar_lista(
+            AcaoDoSei::LixeiraListar,
+            cli.unidade.as_deref(),
+            |url| ler_tela_contada(referencias, url, &mut contagem).map(|tela| tela.html),
+            |html, unidade| {
+                let instalacao = Instalacao::interpretar(referencias.origem())?;
+                let id = id_da_unidade(referencias.url_do_controle()).ok()?;
+                ler(&instalacao, html, id, unidade).ok()
+            },
+        )?;
+        let (unidade, itens) = match guardada {
+            Some(lida) => lida,
+            None => {
+                let controle =
+                    ler_tela_contada(referencias, referencias.url_do_controle(), &mut contagem)?;
+                let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
+                ensure!(
+                    cli.unidade
+                        .as_deref()
+                        .is_none_or(|esperada| esperada == unidade),
+                    "UnidadeDoControleDivergente"
+                );
+                let id = id_da_unidade(&controle.url)?;
+                let url = link(&controle.instalacao, &controle.html, id)?;
+                let tela = ler_tela_contada(referencias, &url, &mut contagem)?;
+                let itens = ler(&controle.instalacao, &tela.html, id, &unidade)?;
+                colheita.colher(&controle.html, Some(&controle.mime));
+                (unidade, itens)
+            }
+        };
         if cli.json {
             let mut valor = serde_json::json!({
-                "unidade": unidade, "itens": itens, "total": itens.len(), "origem": "web", "requisicoes": 2,
+                "unidade": unidade, "itens": itens, "total": itens.len(), "origem": "web", "requisicoes": contagem.total(),
             });
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{valor}");
@@ -180,3 +219,6 @@ pub(crate) fn executar(cli: &Cli) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod acervo;
+
+#[cfg(test)]
+mod tests;

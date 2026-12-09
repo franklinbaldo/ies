@@ -45,6 +45,15 @@ where
     validar_origem(url, origem_autorizada)?;
     let instalacao =
         Instalacao::interpretar(origem_autorizada).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    requisitar_tela(url, cookie, instalacao, requisitar)
+}
+
+fn requisitar_tela<R: Read>(
+    url: &str,
+    cookie: &CookieDaSessao,
+    instalacao: Instalacao,
+    requisitar: impl FnOnce(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> Result<TelaDoControle, FalhaTransporte> {
     let resposta = requisitar(url, cookie.valor()?)?;
     let (html, mime) = decodificar_tela_get(&instalacao, url, resposta)?;
     Ok(TelaDoControle {
@@ -86,6 +95,39 @@ pub(crate) fn ler_tela_do_controle(
         referencias.origem(),
         get_https,
     )
+}
+
+/// GET de uma tela publicada na mesma sessão, já conferida pelo leitor da
+/// operação. Inclui a tentativa no orçamento.
+pub(crate) fn ler_tela_contada(
+    referencias: &ReferenciasDaSessao,
+    url: &str,
+    contagem: &mut super::contagem::ContagemDeRequisicoes,
+) -> Result<TelaDoControle, FalhaTransporte> {
+    ler_tela_publicada_via(
+        url,
+        referencias.cookie(),
+        referencias.origem(),
+        |url, cookie| {
+            contagem.registrar();
+            get_https(url, cookie)
+        },
+    )
+}
+
+fn ler_tela_publicada_via<R: Read>(
+    url: &str,
+    cookie: &CookieDaSessao,
+    origem: &str,
+    requisitar: impl FnOnce(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> Result<TelaDoControle, FalhaTransporte> {
+    let endereco =
+        crate::url_observada::UrlHttps::interpretar(url).ok_or(FalhaTransporte::UrlInvalida)?;
+    let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    if !instalacao.autoriza_controlador(endereco.host, endereco.caminho) {
+        return Err(FalhaTransporte::OrigemNaoAutorizada);
+    }
+    requisitar_tela(url, cookie, instalacao, requisitar)
 }
 
 /// POST HTTPS único pelo cliente HTTPS (com o proxy do ambiente), sem
@@ -202,5 +244,40 @@ mod tests {
         .map(|_| ());
         assert_eq!(recusada, Err(FalhaTransporte::OrigemNaoAutorizada));
         std::fs::remove_file(arquivo).unwrap();
+    }
+
+    #[test]
+    fn get_de_tela_publicada_aceita_as_acoes_de_lista_na_origem() {
+        const ORIGEM: &str = "https://sei.exemplo.gov.br/sei";
+        let cookie = CookieDaSessao::sintetico("PHPSESSID=SINTETICO");
+        for acao in ["lixeira_listar", "procedimento_sobrestado_listar"] {
+            let url = URL.replace("procedimento_controlar", acao);
+            let tela = ler_tela_publicada_via(&url, &cookie, ORIGEM, |alvo, valor| {
+                assert_eq!(alvo, url);
+                assert_eq!(valor, "PHPSESSID=SINTETICO");
+                Ok(RespostaWeb {
+                    status_code: 200,
+                    mime: "text/html; charset=utf-8".to_owned(),
+                    content_length: None,
+                    localizacao: None,
+                    corpo: Cursor::new(b"<html>lista</html>"),
+                })
+            })
+            .unwrap();
+            assert_eq!(tela.url, url);
+            assert_eq!(tela.html.as_str(), "<html>lista</html>");
+            assert_eq!(
+                ler_tela_publicada_via(
+                    &url,
+                    &cookie,
+                    "https://outra.test/sei",
+                    |_, _| -> Result<RespostaWeb<Cursor<&[u8]>>, FalhaTransporte> {
+                        panic!("o transporte não deve receber o cookie em outra origem")
+                    }
+                )
+                .map(|_| ()),
+                Err(FalhaTransporte::OrigemNaoAutorizada)
+            );
+        }
     }
 }

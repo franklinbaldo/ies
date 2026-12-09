@@ -12,7 +12,11 @@ source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 
 Para consultar os processos sobrestados na unidade ativa, execute `ies unidade sobrestados`. O comando também aceita `listar-sobrestados`. Para conferir a unidade antes da consulta, use `ies --unidade SIGLA unidade sobrestados`.
 
-Com sessão válida, o comando faz dois GETs. Ele abre o Controle, segue o link de **Processos Sobrestados** publicado no menu e confirma a unidade na lista. Se a sessão vencer, a leitura segue a política de relogin. [Sessão e relogin](sessao-login.md#relogin-único-nas-leituras).
+Com sessão válida, o comando segue em um GET o link de **Processos
+Sobrestados** guardado para a instalação, sessão e unidade. Sem o link,
+abre o Controle e lê a oferta atual, em dois GETs. A lista confirma a
+unidade nos dois caminhos. Se a sessão vencer, a leitura segue a política
+de relogin. [Sessão e relogin](sessao-login.md#relogin-único-nas-leituras)
 
 Com `--json`, a resposta inclui `unidade`, `origem`, `requisicoes`, `total_declarado`, `total_observado` e `sobrestados`. Cada processo traz `id`, `numero`, `usuario`, `data_sobrestamento`, `motivo` e `vinculacao`. A data mantém a forma publicada pelo SEI. Uma vinculação identificada contém `id` e `numero`. Uma célula sem vínculo identificado resulta em `null`.
 

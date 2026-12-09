@@ -5,7 +5,10 @@ use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::indice_local::{self, IndiceLocal};
 use crate::instalacao::Instalacao;
 use crate::tela_html::{HtmlServido, arvore};
-use crate::transporte::{self, FalhaTransporte, sessao::ReferenciasDaSessao};
+use crate::transporte::{
+    FalhaTransporte, contagem::ContagemDeRequisicoes, envio_post::ler_tela_contada,
+    sessao::ReferenciasDaSessao,
+};
 use crate::url_observada::UrlHttps;
 use crate::{configuracao, controle_reconhecido, relogin_cli};
 
@@ -71,6 +74,14 @@ fn link_do_menu(
     consultar().ok_or(ErroLeitura::LinkNaoReconhecido)
 }
 
+pub(crate) fn link_para_indice(
+    instalacao: &Instalacao,
+    url_controle: &str,
+    controle: &HtmlServido,
+) -> Option<String> {
+    link_do_menu(instalacao, url_controle, controle).ok()
+}
+
 pub(super) fn ler_com(
     instalacao: &Instalacao,
     url_controle: &str,
@@ -91,7 +102,7 @@ pub(super) fn ler_com(
 pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
-    let ((atual, lista), nota) = relogin_cli::ler(
+    let (((atual, lista), requisicoes), nota) = relogin_cli::ler(
         &arquivos,
         &indice,
         unidade,
@@ -102,23 +113,30 @@ pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<(
                 &arquivos.origem,
                 &arquivos.cookie,
             )?;
-            let controle = transporte::envio_post::ler_tela_do_controle(&sessao)?;
-            Colheita::das_referencias(&indice, &sessao)
-                .colher(&controle.html, Some(&controle.mime));
-            ler_com(
+            let colheita = Colheita::das_referencias(&indice, &sessao);
+            let mut contagem = ContagemDeRequisicoes::default();
+            if let Some(lida) = colheita.tentar_lista(
+                ACAO,
+                unidade,
+                |url| ler_tela_contada(&sessao, url, &mut contagem).map(|tela| tela.html),
+                |html, nome| ler(html, nome).ok(),
+            )? {
+                return Ok((lida, contagem.total_u8()));
+            }
+            let controle = ler_tela_contada(&sessao, sessao.url_do_controle(), &mut contagem)?;
+            let lida = ler_com(
                 &controle.instalacao,
                 &controle.url,
                 &controle.html,
                 unidade,
-                |url| {
-                    let resposta = transporte::get_https(url, sessao.cookie().valor()?)?;
-                    transporte::decodificar_resposta(resposta)
-                },
-            )
+                |url| ler_tela_contada(&sessao, url, &mut contagem).map(|tela| tela.html),
+            )?;
+            colheita.colher(&controle.html, Some(&controle.mime));
+            Ok((lida, contagem.total_u8()))
         },
     )
     .map_err(relogin_cli::subir)?;
-    let requisicoes = relogin_cli::somar(2, nota.as_ref());
+    let requisicoes = relogin_cli::somar(requisicoes, nota.as_ref());
     if json_mode {
         #[derive(serde::Serialize)]
         struct Saida<'a> {
