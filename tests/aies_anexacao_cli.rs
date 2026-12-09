@@ -20,7 +20,7 @@ use falha_por_cli::falha_por;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::num::NonZeroU32;
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -141,27 +141,6 @@ fn estado() -> (Connection, Instalacao) {
         .unwrap();
     }
     (banco, origem)
-}
-
-fn cli(pasta: &Pasta, arquivos: [&std::path::Path; 4], proxy: u16, args: &[&str]) -> Output {
-    let [controle, cookie, origem, certificado] = arquivos;
-    Command::new(env!("CARGO_BIN_EXE_ies"))
-        .args(args)
-        .env("IES_URL_CONTROLE_FILE", controle)
-        .env("IES_COOKIE_FILE", cookie)
-        .env("IES_ORIGEM_FILE", origem)
-        .env("SSL_CERT_FILE", certificado)
-        .env("https_proxy", format!("http://127.0.0.1:{proxy}"))
-        .env("HOME", &pasta.0)
-        .env_remove("HTTPS_PROXY")
-        .env_remove("all_proxy")
-        .env_remove("ALL_PROXY")
-        .env_remove("NO_PROXY")
-        .env_remove("no_proxy")
-        .env_remove("IES_CONFIG_FILE")
-        .env_remove("IES_CREDENCIAIS_FILE")
-        .output()
-        .unwrap()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -286,7 +265,15 @@ fn comando_anexacao(modo: Modo) -> &'static [&'static str] {
     }
 }
 
+#[path = "aies_anexacao_cli/reuso.rs"]
+mod reuso;
+use reuso::cli;
+
 fn executar(modo: Modo) {
+    executar_com_indice(modo, None);
+}
+
+fn executar_com_indice(modo: Modo, reusar: Option<bool>) {
     let pasta = Pasta::nova();
     let (cert, tls_id) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -362,8 +349,7 @@ fn executar(modo: Modo) {
     if matches!(modo, Modo::PdfAposAnexacao) {
         pdf_apos_anexacao::recusar_nup_alheio(&pasta, arquivos, porta, "antes");
     }
-    let comando = comando_anexacao(modo);
-    let saida = cli(&pasta, arquivos, porta, comando);
+    let (saida, janela) = reuso::anexar(&pasta, arquivos, porta, modo, reusar, &eventos);
     conferir_aviso_pendencia(modo, &pasta, arquivos, porta);
     let posterior = ler_processo(&pasta, arquivos, porta);
     if let Some(bytes_antes) = pdf_antes {
@@ -381,6 +367,9 @@ fn executar(modo: Modo) {
     let total = servidor.join().unwrap();
     let pedidos = eventos.lock().unwrap().clone();
     conferir_resultados(modo, &saida, &posterior, total, &pedidos);
+    if let Some(reusar) = reusar {
+        reuso::conferir(modo, reusar, &saida, &pedidos[janela]);
+    }
 }
 
 fn ler_processo(pasta: &Pasta, arquivos: [&std::path::Path; 4], porta: u16) -> Output {
