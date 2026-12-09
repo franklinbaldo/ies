@@ -44,8 +44,11 @@ fn bdd_273_02_cli_um_cancelamento_com_releitura_e_sem_retry() {
             "--motivo",
             "Teste ficticio",
             "--confirmar",
+            "__sem_indice",
+            "__eventos",
+            "__medir",
         ],
-        10, // consulta inicial, formulário, POST único e nova abertura independente.
+        8,
     );
     assert_eq!(
         confirmacao.status.code(),
@@ -60,8 +63,22 @@ fn bdd_273_02_cli_um_cancelamento_com_releitura_e_sem_retry() {
     assert_eq!(feito["confirmado"], true);
     assert_eq!(feito["alterado"], true);
     assert_eq!(feito["reconciliado_por_leitura"], true);
-    assert_eq!(feito["requisicoes"], 10);
+    assert_eq!(feito["requisicoes"], 8);
     assert!(feito.get("falha_do_envio").is_none());
+    let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(
+        eventos.lines().collect::<Vec<_>>(),
+        [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_cancelar",
+            "POST documento_cancelar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+        ]
+    );
 }
 
 /// A confirmação da CLI altera o mesmo SQLite usado pelas rotas do anti-IES.
@@ -83,8 +100,10 @@ fn bdd_273_02_estado_cancelado_persiste_entre_cli_arvore_e_formulario() {
             "--motivo",
             motivo,
             "--confirmar",
+            "__sem_indice",
+            "__medir",
         ],
-        10,
+        8,
     );
     assert_eq!(
         saida.status.code(),
@@ -180,8 +199,10 @@ fn bdd_273_02_motivo_opaco_sobrevive_previa_post_e_sqlite() {
             "--motivo",
             motivo,
             "--confirmar",
+            "__sem_indice",
+            "__medir",
         ],
-        10,
+        8,
     );
     assert_eq!(
         confirmado.status.code(),
@@ -193,7 +214,7 @@ fn bdd_273_02_motivo_opaco_sobrevive_previa_post_e_sqlite() {
     assert_eq!(resultado["motivo"], motivo);
     assert_eq!(resultado["alterado"], true);
     assert_eq!(resultado["reconciliado_por_leitura"], true);
-    assert_eq!(resultado["requisicoes"], 10);
+    assert_eq!(resultado["requisicoes"], 8);
 
     let banco = Connection::open(&caminho).unwrap();
     assert_eq!(
