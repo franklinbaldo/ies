@@ -173,6 +173,7 @@ struct PaginaDaLista {
     url: String,
     html: HtmlServido,
     codificacao: Option<crate::formulario_web::CodificacaoDaTela>,
+    escopo_conferido: bool,
 }
 
 fn abrir_lista_via<R: Read>(
@@ -201,6 +202,7 @@ fn abrir_lista_via<R: Read>(
             url: tela.url,
             html: tela.html,
             codificacao,
+            escopo_conferido: true,
         });
     }
     let guardada = colheita.tentar_lista(
@@ -237,15 +239,8 @@ fn abrir_lista_via<R: Read>(
     let tela = reuso::ler_tela(&instalacao, &url, get(&url, cookie.valor()?)?)?;
     conferir_unidade(&tela.html, &unidade)?;
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime);
-    if crate::bloco_cli::conferir_escopo_da_lista(
-        &tela,
-        &tela.html,
-        "frmGrupoBlocoLista",
-        reuso::LISTAR_GRUPOS,
-        &unidade,
-    )
-    .is_some()
-    {
+    let escopo_conferido = reuso::ler_grupos_guardados(&tela, &unidade).is_some();
+    if escopo_conferido {
         colheita.guardar_menu_contextual(reuso::LISTAR_GRUPOS, &url, &unidade);
     }
     Ok(PaginaDaLista {
@@ -254,6 +249,7 @@ fn abrir_lista_via<R: Read>(
         url,
         html: tela.html,
         codificacao,
+        escopo_conferido,
     })
 }
 

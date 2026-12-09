@@ -62,6 +62,7 @@ fn replay_grupo_bloco_criar_unb_go_ufrj() {
             unidade: unidade.clone(),
             url: url(passo(antes)).into(),
             html: lista_antes,
+            escopo_conferido: false,
             codificacao: codificacao_da_tela(&gravacao::mime(passo(antes).interacao)),
         };
         let url_cadastro = url_novo(&lista).expect("oferta de cadastro original");
@@ -96,6 +97,7 @@ fn replay_grupo_bloco_criar_unb_go_ufrj() {
             unidade,
             url: url(passo(relido)).into(),
             html: html(passo(relido)),
+            escopo_conferido: false,
             codificacao: codificacao_da_tela(&gravacao::mime(passo(relido).interacao)),
         };
         assert_eq!(
@@ -155,6 +157,7 @@ fn replay_grupo_bloco_alterar_unb_go_ufrj() {
                 unidade,
                 url: url(passo(i)).into(),
                 html,
+                escopo_conferido: false,
                 codificacao: codificacao_da_tela(&gravacao::mime(passo(i).interacao)),
             }
         };
@@ -266,6 +269,7 @@ fn replay_grupo_bloco_excluir_unb_go_ufrj() {
                 unidade,
                 url: url(passo(i)).into(),
                 html,
+                escopo_conferido: false,
                 codificacao: codificacao_da_tela(&gravacao::mime(passo(i).interacao)),
             }
         };

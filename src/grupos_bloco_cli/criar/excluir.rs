@@ -1,7 +1,7 @@
 //! Exclusão de um grupo de blocos a partir da oferta individual da lista.
 use super::{
     Grupo, LISTA, ORIGEM, PaginaDaLista, abrir, consulta, contexto, controle, integral,
-    linha_do_grupo,
+    linha_do_grupo, reler,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::formulario_web::{
@@ -186,7 +186,7 @@ fn excluir_via<'a>(
     if confirmar {
         let aviso = "Exclusão do grupo não confirmada. Consulte a lista antes de repetir";
         let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let releitura = abrir(sessao, Some(&lista.unidade), colheita, envio).context(aviso)?;
+        let releitura = reler(sessao, &lista, colheita, envio).context(aviso)?;
         let RespostaDoEnvio::Redirecionamento(retorno) = resposta.context(aviso)? else {
             anyhow::bail!(aviso);
         };

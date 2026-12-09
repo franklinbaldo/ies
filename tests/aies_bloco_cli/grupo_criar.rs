@@ -165,7 +165,7 @@ fn cli_exclui_grupo_com_oferta_publicada_na_mesma_sessao_e_unidade() {
 fn conferir_criacao(grupo_inicial: bool) {
     let iniciais = grupo_inicial.then(|| grupo("007", "Grupo inicial"));
     let pedidos = conferir_bancada(
-        15,
+        13,
         8,
         iniciais.into_iter().collect(),
         vec![grupo("41", "Grupo de outra unidade")],
@@ -178,7 +178,7 @@ fn conferir_criacao(grupo_inicial: bool) {
             let criado = executar(&["grupo-bloco", "criar", "--nome", NOME, "--confirmar"]);
             assert_eq!(
                 criado,
-                valor!({"unidade": UNIDADE, "nome": NOME, "id_grupo": "42", "confirmado": true, "requisicoes": 8})
+                valor!({"unidade": UNIDADE, "nome": NOME, "id_grupo": "42", "confirmado": true, "requisicoes": 6})
             );
             let mut previstos = vec![valor!({"id":"42","nome":"Revisão & Jurídico"})];
             if grupo_inicial {
@@ -196,6 +196,7 @@ fn conferir_criacao(grupo_inicial: bool) {
         },
     );
     conferir_post_unico(&pedidos, 8, "grupo_bloco_cadastrar");
+    assert!(pedidos[9].starts_with("GET ") && pedidos[9].contains("acao=grupo_bloco_listar"));
     assert!(
         pedidos
             .iter()
@@ -206,7 +207,7 @@ fn conferir_criacao(grupo_inicial: bool) {
 #[test]
 fn cli_altera_nome_preservando_id_e_os_demais_grupos() {
     let pedidos = conferir_bancada(
-        15,
+        13,
         8,
         vec![grupo("007", "Grupo inicial"), grupo("090", "Outro grupo")],
         vec![grupo("007", "Grupo de outra unidade")],
@@ -226,7 +227,7 @@ fn cli_altera_nome_preservando_id_e_os_demais_grupos() {
             ]);
             assert_eq!(
                 alterado,
-                valor!({"unidade": UNIDADE, "nome_anterior": "Grupo inicial", "nome": NOME, "id_grupo": "007", "confirmado": true, "requisicoes": 8})
+                valor!({"unidade": UNIDADE, "nome_anterior": "Grupo inicial", "nome": NOME, "id_grupo": "007", "confirmado": true, "requisicoes": 6})
             );
             conferir_itens(
                 executar,
@@ -243,6 +244,7 @@ fn cli_altera_nome_preservando_id_e_os_demais_grupos() {
         },
     );
     conferir_post_unico(&pedidos, 8, "grupo_bloco_alterar");
+    assert!(pedidos[9].starts_with("GET ") && pedidos[9].contains("acao=grupo_bloco_listar"));
     assert_eq!(
         pedidos
             .iter()
@@ -277,7 +279,7 @@ fn conferir_exclusao(outro_grupo: bool) {
         iniciais.push(grupo("07", "Outro grupo lexical"));
     }
     let pedidos = conferir_bancada(
-        13,
+        11,
         6,
         iniciais,
         vec![grupo("007", "Grupo de outra unidade")],
@@ -290,7 +292,7 @@ fn conferir_exclusao(outro_grupo: bool) {
             let excluido = executar(&["grupo-bloco", "excluir", "007", "--confirmar"]);
             assert_eq!(
                 excluido,
-                valor!({"unidade":UNIDADE, "id_grupo":"007", "nome":"Grupo removido", "confirmado":true, "requisicoes":7})
+                valor!({"unidade":UNIDADE, "id_grupo":"007", "nome":"Grupo removido", "confirmado":true, "requisicoes":5})
             );
             let previstos = outro_grupo.then(|| valor!({"id":"07", "nome":"Outro grupo lexical"}));
             conferir_itens(executar, previstos.as_slice());
@@ -301,6 +303,7 @@ fn conferir_exclusao(outro_grupo: bool) {
         },
     );
     conferir_post_unico(&pedidos, 6, "grupo_bloco_excluir");
+    assert!(pedidos[7].starts_with("GET ") && pedidos[7].contains("acao=grupo_bloco_listar"));
     assert!(
         pedidos
             .iter()

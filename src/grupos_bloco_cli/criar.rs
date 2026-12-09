@@ -301,6 +301,41 @@ fn abrir(
     )
 }
 
+fn reler(
+    sessao: &ReferenciasDaSessao,
+    anterior: &PaginaDaLista,
+    colheita: &super::Colheita<'_>,
+    envio: &mut impl EnvioDoControle,
+) -> anyhow::Result<PaginaDaLista> {
+    if anterior.escopo_conferido {
+        let url = &anterior.url;
+        let cookie = sessao.cookie().valor()?;
+        let nova = super::reuso::ler_tela(&anterior.instalacao, url, envio.get(url, cookie)?);
+        match nova {
+            Ok(tela) if super::reuso::ler_grupos_guardados(&tela, &anterior.unidade).is_some() => {
+                return Ok(PaginaDaLista {
+                    instalacao: tela.instalacao,
+                    unidade: anterior.unidade.clone(),
+                    url: tela.url,
+                    html: tela.html,
+                    codificacao: crate::pagina_do_controle::codificacao_da_tela(&tela.mime),
+                    escopo_conferido: true,
+                });
+            }
+            Err(erro)
+                if !matches!(
+                    erro.status_http().map(|recusa| recusa.status),
+                    Some(404 | 410)
+                ) =>
+            {
+                return Err(erro.into());
+            }
+            Ok(_) | Err(_) => colheita.esquecer_link(LISTA, &anterior.unidade),
+        }
+    }
+    abrir(sessao, Some(&anterior.unidade), colheita, envio)
+}
+
 #[derive(Serialize)]
 struct Resultado<'a> {
     unidade: String,
@@ -341,7 +376,7 @@ fn criar_via<'a, V: EnvioDoControle>(
     let id_grupo = if confirmar {
         let aviso = "Criação de grupo não confirmada. Consulte a lista antes de repetir";
         let retorno = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let releitura = abrir(sessao, Some(&lista.unidade), colheita, envio).context(aviso)?;
+        let releitura = reler(sessao, &lista, colheita, envio).context(aviso)?;
         let RespostaDoEnvio::Redirecionamento(retorno) = retorno.context(aviso)? else {
             anyhow::bail!(aviso);
         };
