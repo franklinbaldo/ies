@@ -21,7 +21,7 @@ NUP e texto são validados antes de consultar a sessão. Texto sem conteúdo ou 
 
 ## Orçamento
 
-Abertura do processo e histórico (variável conforme índice), mais 1 GET do formulário; com --confirmar soma 1 POST e nova leitura do histórico, direta pelo link publicado e validado quando elegível. A/B sintético da CLI: frio 5/9; link de trabalho aquecido 4/8; com link de histórico aquecido 4/6. Sem consulta a marcadores ou propriedades. O comando informa as requisições realizadas na prévia e no sucesso. No JSON, `total_depois` só existe depois da releitura confirmada e `resposta_inesperada` só quando o POST não devolveu o 302 esperado e a releitura comprovou o registro; a prévia omite as duas chaves, sem `null`.
+Abertura do processo e histórico (variável conforme índice), mais 1 GET do formulário; com --confirmar soma 1 POST e 1 GET direto ao histórico publicado e validado. Contagens comprovadas: fluxo frio 5/7 (prévia/confirmação); com link de trabalho e histórico aquecidos, 4/6 na A/B da CLI. Sem consulta a marcadores ou propriedades. O comando informa as requisições realizadas na prévia e no sucesso. No JSON, `total_depois` só existe depois da releitura confirmada e `resposta_inesperada` só quando o POST não devolveu o 302 esperado e a releitura comprovou o registro; a prévia omite as duas chaves, sem `null`.
 
 ## Evidência
 

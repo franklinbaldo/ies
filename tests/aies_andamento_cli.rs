@@ -348,7 +348,7 @@ fn verificar(
     assert_eq!(json["confirmado"], confirmar);
     assert_eq!(json["alterado"], confirmar);
     assert_eq!(json["total_antes"], 1);
-    assert_eq!(json["requisicoes"], if confirmar { 9 } else { 5 });
+    assert_eq!(json["requisicoes"], if confirmar { 7 } else { 5 });
     // Prévia: sem releitura não há total_depois; a chave é omitida, sem null.
     assert_eq!(
         json.get("total_depois").cloned(),
