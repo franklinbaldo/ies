@@ -95,12 +95,12 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `unidade.listar_grupos_contatos` | Lista da unidade | 2 | [Código](../../src/unidade_grupos_contatos/web.rs) |
 | `unidade.listar_grupos_email` | Catálogo, inclusive vazio explícito | 2 | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L108) |
 | `unidade.listar_grupos_envio` | — | — | Pendente |
-| `unidade.listar_lixeira` | Lista da unidade | 2 | [Código](../../src/unidade_lixeira.rs) |
+| `unidade.listar_lixeira` | Lista da unidade, com link guardado pelo Controle | 2 → 1 | [Contrato](../../contracts/cli/unidade-listar-lixeira.md) |
 | `unidade.listar_marcadores` | Vista já adequada, ou troca e restauração | 2 ou 6 | [Contrato](../../contracts/cli/marcador-listar.md) |
 | `unidade.listar_prazos` | Primeira lista da unidade | 2 | [Bancada](../../tests/aies_unidade_cli.rs) |
 | `unidade.listar_processos` | Visão e página atuais, com POST se precisar navegar | 1 ou 2 | [Contrato](../../contracts/cli/unidade-listar-processos-paginas.md) |
 | `unidade.listar_retornos` | Mês mostrado | 3 | [Contrato](../../contracts/cli/unidade-listar-retornos.md) |
-| `unidade.listar_sobrestados` | Lista da unidade | 2 | [Contrato](../../contracts/cli/unidade-sobrestados.md) |
+| `unidade.listar_sobrestados` | Lista da unidade, com link guardado pelo Controle | 2 → 1 | [Contrato](../../contracts/cli/unidade-sobrestados.md) |
 | `unidade.listar_textos_padrao` | — | — | Pendente |
 | `unidade.painel` | Quadros da unidade ativa, com link guardado pelo Controle | 2 → 1 | [PEN3](../../contracts/cli/unidade-painel.md#teste-no-pen3) · [Bancada](../../tests/aies_comentarios_cli/unidade_painel.rs) |
 | `unidade.pesquisar` | Consulta local após snapshot integral | 0 | [Treinamento](../validacao-live/2026-11-05-unidades-falhas-contadas.md) |
@@ -137,7 +137,6 @@ o mesmo resultado.
 
 | Fluxo | Meta | Método |
 | --- | --- | --- |
-| Lixeira e sobrestados | 2 → 1 em cada consulta | Reaproveitar o link do menu e conferir a unidade na tela atual. |
 | Blocos tipados | 2 → 1 na listagem e 3 → 2 no detalhe | Reaproveitar o menu da lista e ler o bloco publicado na sessão. |
 | Buscar e abrir processo | 1 a 2 requisições a menos na abertura | Colher o ID e o link das linhas verificadas da pesquisa. |
 | Ler dois documentos do mesmo processo | 4 → 3 no caso medido na UnB | Compartilhar a árvore conferida dentro do lote. |

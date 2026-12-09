@@ -88,6 +88,23 @@ pub(crate) fn ler_tela_do_controle(
     )
 }
 
+/// GET de uma tela da mesma sessão com a tentativa incluída no orçamento.
+pub(crate) fn ler_tela_contada(
+    referencias: &ReferenciasDaSessao,
+    url: &str,
+    contagem: &mut super::contagem::ContagemDeRequisicoes,
+) -> Result<TelaDoControle, FalhaTransporte> {
+    ler_tela_via(
+        url,
+        referencias.cookie(),
+        referencias.origem(),
+        |url, cookie| {
+            contagem.registrar();
+            get_https(url, cookie)
+        },
+    )
+}
+
 /// POST HTTPS único pelo cliente HTTPS (com o proxy do ambiente), sem
 /// seguir redirects. A URL, a instalação e o corpo vêm da derivação;
 /// `Origin` e `Referer` são os da tela servida. O `Content-Type` é o do

@@ -13,7 +13,7 @@ mod acervo;
 #[cfg(test)]
 mod tests;
 mod web;
-pub(crate) use web::listar;
+pub(crate) use web::{link_do_menu, listar};
 
 const ACAO: AcaoDoSei = AcaoDoSei::ProcedimentoSobrestadoListar;
 const TITULO: &str = "Processos Sobrestados";
