@@ -11,19 +11,18 @@ use sha2::{Digest as _, Sha256};
 
 #[derive(clap::Args, Debug)]
 pub(crate) struct Opcoes {
-    /// Publica um token local caso a pesquisa tenha outra página
-    #[arg(long, conflicts_with = "continuar")]
-    com_continuacao: bool,
-    /// Avança com um token da pesquisa no mesmo perfil
-    #[arg(long, value_name = "TOKEN", conflicts_with_all = ["termo", "pagina"], value_parser = token)]
+    #[arg(long = "com-continuacao", hide = true, conflicts_with = "continuar")]
+    _com_continuacao: bool,
+    /// Recupera os filtros pelo ID da busca. Use --pagina para indicar o destino
+    #[arg(long, value_name = "ID", conflicts_with = "termo", value_parser = id_da_busca)]
     continuar: Option<String>,
 }
 
-fn token(texto: &str) -> Result<String, &'static str> {
+fn id_da_busca(texto: &str) -> Result<String, &'static str> {
     if texto.len() == 32 && texto.bytes().all(|b| b.is_ascii_hexdigit()) {
         Ok(texto.to_ascii_lowercase())
     } else {
-        Err("Use o token de 32 dígitos hexadecimais devolvido pela pesquisa")
+        Err("Use o ID de 32 dígitos hexadecimais devolvido pela pesquisa")
     }
 }
 
@@ -31,11 +30,11 @@ fn token(texto: &str) -> Result<String, &'static str> {
 pub(crate) enum ErroContinuacao {
     #[error("O índice local está indisponível para continuar a pesquisa")]
     IndiceIndisponivel,
-    #[error("Token ausente, expirado ou de outro perfil. Inicie a pesquisa novamente")]
+    #[error("ID ausente, expirado ou de outro perfil. Inicie a pesquisa novamente")]
     TokenNaoEncontrado,
     #[error("A consulta guardada é inválida. Inicie a pesquisa novamente")]
     ConsultaInvalida,
-    #[error("O token pertence a outra unidade. Use a unidade da pesquisa original")]
+    #[error("O ID pertence a outra unidade. Use a unidade da pesquisa original")]
     UnidadeDivergente,
 }
 
@@ -105,13 +104,40 @@ impl Criterios {
 struct Guardada {
     unidade: String,
     origem: String,
-    pagina: u32,
+    #[serde(rename = "pagina")]
+    primeira_pagina_seguinte: u32,
     criterios: Criterios,
 }
 
+struct Retomada {
+    id: String,
+    guardada: Guardada,
+}
+
 pub(crate) struct Continuacao {
-    escopo: Option<String>,
-    guardada: Option<Guardada>,
+    escopo: String,
+    retomada: Option<Retomada>,
+}
+
+pub(crate) struct ProximaPagina {
+    id: String,
+    pagina: u32,
+}
+
+impl ProximaPagina {
+    pub(crate) fn anexar_json(&self, valor: &mut serde_json::Value) {
+        if let Some(objeto) = valor.as_object_mut() {
+            objeto.insert("continuacao".to_owned(), serde_json::json!(self.id));
+            objeto.insert("proxima_pagina".to_owned(), serde_json::json!(self.pagina));
+        }
+    }
+
+    pub(crate) fn mostrar(&self, dominio: &str) {
+        println!(
+            "➡ Próxima página\n  ies {dominio} buscar --continuar {} --pagina {}",
+            self.id, self.pagina
+        );
+    }
 }
 
 impl Opcoes {
@@ -138,23 +164,26 @@ impl Opcoes {
         indice: &IndiceLocal,
         em: PesquisarEm,
     ) -> Result<Continuacao, ErroContinuacao> {
-        let escopo = (self.com_continuacao || self.retomando()).then(|| escopo(arquivos, em));
-        let guardada = if let (Some(escopo), Some(token)) = (&escopo, &self.continuar) {
-            let consulta = indice.ler_continuacao(escopo, token);
+        let escopo = escopo(arquivos, em);
+        let retomada = if let Some(id) = &self.continuar {
+            let consulta = indice.ler_continuacao(&escopo, id);
             if !indice.ligado() {
                 return Err(ErroContinuacao::IndiceIndisponivel);
             }
             let consulta = consulta.ok_or(ErroContinuacao::TokenNaoEncontrado)?;
             let guardada: Guardada =
                 serde_json::from_str(&consulta).map_err(|_| ErroContinuacao::ConsultaInvalida)?;
-            if guardada.pagina < 2 {
+            if guardada.primeira_pagina_seguinte < 2 {
                 return Err(ErroContinuacao::ConsultaInvalida);
             }
-            Some(guardada)
+            Some(Retomada {
+                id: id.clone(),
+                guardada,
+            })
         } else {
             None
         };
-        Ok(Continuacao { escopo, guardada })
+        Ok(Continuacao { escopo, retomada })
     }
 }
 
@@ -164,7 +193,7 @@ impl Continuacao {
         pedido: super::fluxo::PedidoDeBusca<'a>,
         filtros: FiltrosDaPesquisa<'a>,
     ) -> Result<(super::fluxo::PedidoDeBusca<'a>, FiltrosDaPesquisa<'a>), ErroContinuacao> {
-        let Some(guardada) = &self.guardada else {
+        let Some(Retomada { guardada, .. }) = &self.retomada else {
             return Ok((pedido, filtros));
         };
         if pedido.unidade.is_some_and(|unidade| {
@@ -175,7 +204,7 @@ impl Continuacao {
         Ok((
             super::fluxo::PedidoDeBusca {
                 termo: &guardada.criterios.termo,
-                pagina: Some(guardada.pagina),
+                pagina: pedido.pagina.or(Some(guardada.primeira_pagina_seguinte)),
                 unidade: Some(&guardada.unidade),
             },
             guardada.criterios.filtros()?,
@@ -183,7 +212,7 @@ impl Continuacao {
     }
 
     pub(crate) fn conferir_origem(&self, origem: &str) -> Result<(), ErroBuscaDeProcesso> {
-        if let Some(guardada) = &self.guardada
+        if let Some(Retomada { guardada, .. }) = &self.retomada
             && Instalacao::interpretar(origem)
                 .is_none_or(|instalacao| instalacao.url_base() != guardada.origem)
         {
@@ -199,19 +228,27 @@ impl Continuacao {
         busca: &super::fluxo::BuscaRealizada<R>,
         termo: &str,
         filtros: FiltrosDaPesquisa<'_>,
-    ) -> Result<Option<String>, serde_json::Error> {
-        let (Some(escopo), Some(pagina)) = (&self.escopo, busca.proxima_pagina) else {
+    ) -> Result<Option<ProximaPagina>, serde_json::Error> {
+        let Some(pagina) = busca.proxima_pagina else {
             return Ok(None);
         };
+        if let Some(retomada) = &self.retomada {
+            return Ok(Some(ProximaPagina {
+                id: retomada.id.clone(),
+                pagina,
+            }));
+        }
         let guardada = Guardada {
             unidade: busca.unidade.clone(),
             origem: Instalacao::interpretar(origem)
                 .map_or_else(|| origem.to_owned(), |instalacao| instalacao.url_base()),
-            pagina,
+            primeira_pagina_seguinte: pagina,
             criterios: Criterios::novos(termo, filtros),
         };
         let guardada = serde_json::to_string(&guardada)?;
-        Ok(indice.guardar_continuacao(escopo, &guardada))
+        Ok(indice
+            .guardar_continuacao(&self.escopo, &guardada)
+            .map(|id| ProximaPagina { id, pagina }))
     }
 }
 
