@@ -223,6 +223,31 @@ fn executar_cenario_com_resposta(
     confirmar: bool,
     resposta_post: RespostaPost,
 ) -> (Output, Option<Output>, Vec<String>, usize, String) {
+    executar_cenario_com_indice(
+        json,
+        remover,
+        escolha_previa,
+        confirmar,
+        resposta_post,
+        ModoDoIndice::Desligado,
+    )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ModoDoIndice {
+    Desligado,
+    Vazio,
+    Aquecido,
+}
+
+fn executar_cenario_com_indice(
+    json: bool,
+    remover: bool,
+    escolha_previa: Option<&str>,
+    confirmar: bool,
+    resposta_post: RespostaPost,
+    indice: ModoDoIndice,
+) -> (Output, Option<Output>, Vec<String>, usize, String) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.treinamento.unb.br");
     let origem = pasta.privado("origem", ORIGEM);
@@ -230,7 +255,7 @@ fn executar_cenario_com_resposta(
     let url = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{hash_chave}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&{hash_chave}={}",
             "a".repeat(64),
         ),
     );
@@ -301,23 +326,25 @@ fn executar_cenario_com_resposta(
         origem.as_path(),
         cert.as_path(),
     ];
-    let saida = executar_cli(arquivos, &pasta, porta, &argumentos);
-    let releitura = confirmar.then(|| {
-        executar_cli(
-            arquivos,
-            &pasta,
-            porta,
-            &[
-                "--json",
-                "processo",
-                NUP,
-                "--sem-andamentos",
-                "--sem-propriedades",
-                "--sem-marcadores",
-                "--sem-documentos",
-            ],
-        )
-    });
+    let leitura = [
+        "--json",
+        "processo",
+        NUP,
+        "--sem-andamentos",
+        "--sem-propriedades",
+        "--sem-marcadores",
+        "--sem-documentos",
+    ];
+    if indice == ModoDoIndice::Aquecido {
+        let inicial = executar_cli(arquivos, &pasta, porta, &leitura, indice);
+        assert!(
+            inicial.status.success(),
+            "a preparação do índice deve ler o processo"
+        );
+        eventos.lock().unwrap().clear();
+    }
+    let saida = executar_cli(arquivos, &pasta, porta, &argumentos, indice);
+    let releitura = confirmar.then(|| executar_cli(arquivos, &pasta, porta, &leitura, indice));
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     let (total, atribuicao_final) = servidor.join().unwrap();
@@ -326,9 +353,16 @@ fn executar_cenario_com_resposta(
 }
 
 // A mesma sessão privada serve às duas invocações independentes da CLI.
-fn executar_cli(arquivos: [&Path; 4], pasta: &Pasta, porta: u16, argumentos: &[&str]) -> Output {
+fn executar_cli(
+    arquivos: [&Path; 4],
+    pasta: &Pasta,
+    porta: u16,
+    argumentos: &[&str],
+    indice: ModoDoIndice,
+) -> Output {
     let [url, cookie, origem, cert] = arquivos;
-    Command::new(env!("CARGO_BIN_EXE_ies"))
+    let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+    comando
         .args(argumentos)
         .env("IES_URL_CONTROLE_FILE", url)
         .env("IES_COOKIE_FILE", cookie)
@@ -342,9 +376,15 @@ fn executar_cli(arquivos: [&Path; 4], pasta: &Pasta, porta: u16, argumentos: &[&
         .env_remove("NO_PROXY")
         .env_remove("no_proxy")
         .env_remove("IES_CONFIG_FILE")
-        .env_remove("IES_CREDENCIAIS_FILE")
-        .output()
-        .unwrap()
+        .env_remove("IES_CREDENCIAIS_FILE");
+    if indice == ModoDoIndice::Desligado {
+        comando.env("IES_SEM_INDICE", "1");
+    } else {
+        comando
+            .env_remove("IES_SEM_INDICE")
+            .env("IES_INDICE_FILE", pasta.0.join("indice/atribuicao.sqlite3"));
+    }
+    comando.output().unwrap()
 }
 
 #[path = "aies_atribuicao_cli/previas.rs"]
