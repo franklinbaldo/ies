@@ -33,7 +33,8 @@ use crate::transporte::decodificar_resposta;
 use crate::transporte::sessao::CookieDaSessao;
 use retorno::url_do_salto;
 use std::io::Read;
-use tela::{TROCAR_UNIDADE, campos_do_envio, escolher, ler_tela_de_troca, link_da_troca};
+pub(crate) use tela::link_da_troca;
+use tela::{TROCAR_UNIDADE, campos_do_envio, escolher, ler_tela_de_troca};
 
 /// Uma requisição por chamada, sem redirect nem retry; o `Location` volta
 /// como dado. Os testes roteirizam e conferem a sequência.
