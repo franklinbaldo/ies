@@ -157,6 +157,15 @@ fn medir_jornada(reusar: bool) -> Medicao {
         .collect();
     assert_eq!(acoes, esperados);
     assert_eq!(pedidos.iter().filter(|p| p.starts_with("POST ")).count(), 1);
+    if reusar {
+        assert!(
+            pedidos
+                .iter()
+                .filter(|p| p.contains("acao=bloco_assinatura_listar"))
+                .all(|p| p.contains("infra_sistema=100000100")
+                    && p.contains("infra_unidade_atual=110000001"))
+        );
+    }
 
     Medicao {
         saidas: saidas.iter().map(json).collect(),
