@@ -484,13 +484,16 @@ fn prever<V: EnvioDoProcesso>(
             texto.clone_into(&mut esperado.especificacao);
         }
         reconciliado_por_leitura = releitura::enviar_e_reler(
-            sessao,
-            numero,
-            unidade,
-            indice,
-            &mut rede,
+            releitura::ContextoDaLeitura {
+                sessao,
+                numero,
+                unidade,
+                id: &id,
+                indice,
+                rede: &mut rede,
+            },
             submissao,
-            (&id, &esperado),
+            &esperado,
             acoes.trabalho_observado.as_deref(),
             &acoes.cookie,
         )?;

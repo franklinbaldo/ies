@@ -1,21 +1,26 @@
 use super::*;
 use crate::processo_obter::abrir_arvore_pelo_trabalho_com_html;
 
+pub(super) struct ContextoDaLeitura<'a, 's, 'v, V> {
+    sessao: &'a SessaoDoProcesso<'s>,
+    numero: &'a NumeroProcesso,
+    unidade: Option<&'a str>,
+    id: &'a str,
+    indice: &'a IndiceLocal,
+    rede: &'a mut Contador<'v, V>,
+}
+
 pub(super) fn enviar_e_reler<V: EnvioDoProcesso>(
-    sessao: &SessaoDoProcesso<'_>,
-    numero: &NumeroProcesso,
-    unidade: Option<&str>,
-    indice: &IndiceLocal,
-    rede: &mut Contador<'_, V>,
+    mut contexto: ContextoDaLeitura<'_, '_, '_, V>,
     submissao: SubmissaoDerivada,
-    (id, esperado): (&str, &PropriedadesLidas),
+    esperado: &PropriedadesLidas,
     trabalho: Option<&str>,
     cookie: &crate::transporte::sessao::CookieLido,
 ) -> Result<bool, ErroAlterar> {
     let mut tentou = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |s, c| {
+    let resposta = enviar_submissao_via(submissao, contexto.sessao.cookie, |s, c| {
         tentou = true;
-        rede.post(s, c)
+        contexto.rede.post(s, c)
     });
     let falha = match resposta {
         Err(erro) if !tentou => return Err(ErroAlterar::Formulario(erro)),
@@ -23,26 +28,25 @@ pub(super) fn enviar_e_reler<V: EnvioDoProcesso>(
         Ok(_) => None,
     };
     let lidas = match trabalho {
-        Some(trabalho) => {
-            match por_trabalho(sessao, numero, unidade, id, indice, rede, trabalho, cookie) {
-                Ok(lidas) => lidas,
-                Err(ErroAlterar::Abertura(leitura)) => {
-                    return Err(ErroAlterar::NaoConfirmadoPorFalhaDeLeitura {
-                        envio: falha,
-                        leitura: Box::new(leitura),
-                    });
-                }
-                Err(erro) => return Err(erro),
+        Some(trabalho) => match por_trabalho(&mut contexto, trabalho, cookie) {
+            Ok(lidas) => lidas,
+            Err(ErroAlterar::Abertura(leitura)) => {
+                return Err(ErroAlterar::NaoConfirmadoPorFalhaDeLeitura {
+                    envio: falha,
+                    leitura: Box::new(leitura),
+                });
             }
-        }
+            Err(erro) => return Err(erro),
+        },
         None => None,
     };
     let lidas = if let Some(lidas) = lidas {
         lidas
     } else {
-        let mut pedido = leitura(numero, unidade, true);
+        let mut pedido = leitura(contexto.numero, contexto.unidade, true);
         pedido.propriedades = true;
-        let relido = match obter_processo(sessao, &pedido, indice, rede) {
+        let relido = match obter_processo(contexto.sessao, &pedido, contexto.indice, contexto.rede)
+        {
             Ok(relido) => relido,
             Err(leitura) => {
                 return Err(ErroAlterar::NaoConfirmadoPorFalhaDeLeitura {
@@ -51,7 +55,7 @@ pub(super) fn enviar_e_reler<V: EnvioDoProcesso>(
                 });
             }
         };
-        if relido.arvore.processo.id != id {
+        if relido.arvore.processo.id != contexto.id {
             return Err(ErroAlterar::NaoConfirmadoPorDivergencia(falha));
         }
         match relido.propriedades {
@@ -59,19 +63,14 @@ pub(super) fn enviar_e_reler<V: EnvioDoProcesso>(
             _ => return Err(ErroAlterar::NaoConfirmadoPorDivergencia(falha)),
         }
     };
-    if lidas != *esperado {
+    if &lidas != esperado {
         return Err(ErroAlterar::NaoConfirmadoPorDivergencia(falha));
     }
     Ok(falha.is_some())
 }
 
 pub(super) fn por_trabalho<V: EnvioDoProcesso>(
-    sessao: &SessaoDoProcesso<'_>,
-    numero: &NumeroProcesso,
-    unidade: Option<&str>,
-    id: &str,
-    indice: &IndiceLocal,
-    rede: &mut Contador<'_, V>,
+    contexto: &mut ContextoDaLeitura<'_, '_, '_, V>,
     trabalho: &str,
     cookie: &str,
 ) -> Result<Option<PropriedadesLidas>, ErroAlterar> {
@@ -87,7 +86,7 @@ pub(super) fn por_trabalho<V: EnvioDoProcesso>(
     let protocolo = crate::consulta_do_controlador::id_decimal(trabalho, "id_protocolo").ok();
     let procedimento = crate::consulta_do_controlador::id_decimal(trabalho, "id_procedimento").ok();
     let alvo_valido = match (protocolo, procedimento) {
-        (Some(alvo), None) | (None, Some(alvo)) => alvo == id,
+        (Some(alvo), None) | (None, Some(alvo)) => alvo == contexto.id,
         _ => false,
     };
     if consulta.acao() != Ok("procedimento_trabalhar")
@@ -97,25 +96,31 @@ pub(super) fn por_trabalho<V: EnvioDoProcesso>(
     {
         return Ok(None);
     }
-    let pedido = leitura(numero, unidade, true);
-    let Some((arvore, html)) =
-        abrir_arvore_pelo_trabalho_com_html(sessao, &pedido, indice, rede, trabalho, id)?
+    let pedido = leitura(contexto.numero, contexto.unidade, true);
+    let Some((arvore, html)) = abrir_arvore_pelo_trabalho_com_html(
+        contexto.sessao,
+        &pedido,
+        contexto.indice,
+        contexto.rede,
+        trabalho,
+        contexto.id,
+    )?
     else {
         return Ok(None);
     };
-    if arvore.processo.id != id {
+    if arvore.processo.id != contexto.id {
         return Ok(None);
     }
     let instalacao =
-        Instalacao::interpretar(sessao.origem).ok_or(ErroAlterar::OrigemNaoAutorizada)?;
-    let link = ler_link_das_propriedades(&instalacao, &html, id)?
+        Instalacao::interpretar(contexto.sessao.origem).ok_or(ErroAlterar::OrigemNaoAutorizada)?;
+    let link = ler_link_das_propriedades(&instalacao, &html, contexto.id)?
         .filter(|link| link.fonte == FonteDasPropriedades::Alterar)
         .ok_or(ErroAlterar::AlteracaoNaoOferecida)?;
-    let (html, _mime) = obter_tela(rede, cookie, link.as_str())?;
+    let (html, _mime) = obter_tela(contexto.rede, cookie, link.as_str())?;
     Ok(Some(ler_propriedades(
         &html,
-        numero.as_str(),
-        id,
+        contexto.numero.as_str(),
+        contexto.id,
         FonteDasPropriedades::Alterar,
     )?))
 }
