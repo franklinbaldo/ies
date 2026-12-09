@@ -10,7 +10,8 @@ pub(crate) fn buscar_documentos_com_oferta<V: EnvioDoControle>(
     oferta: &OfertaDePaginacao,
     colheita: &Colheita<'_>,
     envio: &mut V,
-) -> Result<BuscaRealizada<super::documentos::RespostaDeDocumentos>, (ErroBuscaDeProcesso, u8)> {
+) -> Result<BuscaRealizada<super::super::documentos::RespostaDeDocumentos>, (ErroBuscaDeProcesso, u8)>
+{
     let instalacao = Instalacao::interpretar(sessao.origem)
         .ok_or((ErroBuscaDeProcesso::ContinuacaoDeOutraInstalacao, 0))?;
     if !oferta.cursor_coerente()
@@ -29,7 +30,7 @@ pub(crate) fn buscar_documentos_com_oferta<V: EnvioDoControle>(
     let submissao = oferta
         .submissao
         .restaurar_paginacao(
-            &super::paginacao::PAGINAR_PESQUISA_DE_PROTOCOLO,
+            &super::super::paginacao::PAGINAR_PESQUISA_DE_PROTOCOLO,
             &instalacao,
             oferta.inicio,
         )
@@ -73,10 +74,10 @@ pub(crate) fn buscar_documentos_com_oferta<V: EnvioDoControle>(
                 ));
             }
         };
-        super::selecoes::conferir_eco(&html, filtros)?;
+        super::super::selecoes::conferir_eco(&html, filtros)?;
         conferir_protocolo_servido(&html, pedido.termo).map_err(ErroBuscaDeProcesso::Paginacao)?;
         if let Some(esperados) = filtros.orgaos_resolvidos {
-            super::formulario_pesquisa::conferir_orgaos(&html, esperados)?;
+            super::super::formulario_pesquisa::conferir_orgaos(&html, esperados)?;
         }
         let resposta = EmDocumentos::ler_pagina(&html, (pagina.esperada, pagina.numero))
             .map_err(|erro| ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Resposta(erro)))?;
@@ -86,7 +87,7 @@ pub(crate) fn buscar_documentos_com_oferta<V: EnvioDoControle>(
             proxima_pagina_oferecida(contagem, Some(&html), oferta.pagina_seguinte);
         let oferta_paginacao = pagina_seguinte.and_then(|seguinte| {
             oferta_paginacao_documentos(
-                super::regras_formulario::PesquisarEm::Documentos,
+                super::super::regras_formulario::PesquisarEm::Documentos,
                 &instalacao,
                 &resultado.url,
                 &resultado.mime,
@@ -101,7 +102,8 @@ pub(crate) fn buscar_documentos_com_oferta<V: EnvioDoControle>(
                 filtros.orgaos_resolvidos,
             )
         });
-        let contato_avancado = super::selecoes::contato_selecionado(&selecoes, filtros.avancados);
+        let contato_avancado =
+            super::super::selecoes::contato_selecionado(&selecoes, filtros.avancados);
         EmDocumentos::colher(&resposta, colheita, &resultado.url);
         Ok(BuscaRealizada {
             unidade: oferta.unidade.clone(),
@@ -119,7 +121,7 @@ pub(crate) fn buscar_documentos_com_oferta<V: EnvioDoControle>(
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn oferta_paginacao_documentos(
-    em: super::regras_formulario::PesquisarEm,
+    em: super::super::regras_formulario::PesquisarEm,
     instalacao: &Instalacao,
     url: &str,
     mime: &str,
@@ -128,12 +130,12 @@ pub(super) fn oferta_paginacao_documentos(
     termo: &str,
     pagina_emitida: u32,
     pagina_seguinte: u32,
-    contagem: super::paginacao::Contagem,
+    contagem: super::super::paginacao::Contagem,
     filtros: FiltrosDaPesquisa<'_>,
-    selecoes: &[super::selecoes::Selecao],
+    selecoes: &[super::super::selecoes::Selecao],
     orgaos_resolvidos: Option<&[String]>,
 ) -> Option<OfertaDePaginacao> {
-    if em != super::regras_formulario::PesquisarEm::Documentos {
+    if em != super::super::regras_formulario::PesquisarEm::Documentos {
         return None;
     }
     let pedido =
@@ -164,7 +166,7 @@ pub(super) fn oferta_paginacao_documentos(
         submissao,
         selecoes: selecoes
             .iter()
-            .map(super::selecoes::Selecao::guardar)
+            .map(super::super::selecoes::Selecao::guardar)
             .collect(),
         orgaos_resolvidos: orgaos_resolvidos.map(<[String]>::to_vec),
     })
