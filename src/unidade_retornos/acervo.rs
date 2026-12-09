@@ -1,10 +1,11 @@
 //! Replay manual das sete cassettes publicas de Retorno Programado (#253).
 //! So usa GETs registrados e o mesmo extrator estrutural da CLI.
 //! Os ZIPs e membros JSON sao conferidos por SHA-1/SHA-256 antes da leitura.
-use super::extrair_retornos;
+use super::{MesAno, Retorno, extrair_retornos};
 use crate::cassette::acervo::gravacao;
 use crate::cassette::{ZipDoAcervo, conferir_cassette_ate, html_da_resposta};
 use crate::tela_html::HtmlServido;
+use crate::unidade_retornos_web::{data_da_consulta, itens_do_mes_exibido};
 use std::path::{Path, PathBuf};
 
 const CARDS: [(&str, &str); 7] = [
@@ -91,7 +92,7 @@ fn conferir_calendario_real(
     resposta: &gravacao::Resposta<'_>,
     origem: &crate::instalacao::Instalacao,
     nome: &str,
-) -> (bool, bool) {
+) -> (MesAno, bool, bool) {
     let url_servida = resposta.interacao["response"]["url"]
         .as_str()
         .expect("URL original da resposta gravada");
@@ -116,12 +117,19 @@ fn conferir_calendario_real(
         })
 }
 
+struct CalendarioVerificado {
+    mes: MesAno,
+    hoje: bool,
+    vizinho: bool,
+    itens_do_mes: Option<Vec<Retorno>>,
+}
+
 /// Somente GET do calendario: nao reexecuta a operacao gravada.
 fn verificar_resposta_de_calendario(
     resposta: &gravacao::Resposta<'_>,
     nome: &str,
     origem: &crate::instalacao::Instalacao,
-) -> Option<(bool, bool)> {
+) -> Option<CalendarioVerificado> {
     if resposta.operacao != "retorno_programado_listar"
         || resposta.metodo != "GET"
         || resposta.status != 200
@@ -131,7 +139,13 @@ fn verificar_resposta_de_calendario(
     }
     let html = html_da_resposta(resposta.interacao).expect("HTML do calendario gravado");
     diagnosticar_calendario(&html, nome, resposta.passo);
-    Some(conferir_calendario_real(&html, resposta, origem, nome))
+    let (mes, hoje, vizinho) = conferir_calendario_real(&html, resposta, origem, nome);
+    Some(CalendarioVerificado {
+        mes,
+        hoje,
+        vizinho,
+        itens_do_mes: itens_do_mes_exibido(&HtmlServido::de_teste(&html), mes),
+    })
 }
 
 /// Sem acesso ao SEI; usa exclusivamente o acervo original em cache.
@@ -162,13 +176,18 @@ fn replay_retornos_no_acervo() {
         let mut calendarios_com_vizinho = 0usize;
         let origem =
             gravacao::instalacao(&conferida.json).expect("instalacao verificada no acervo");
+        let mut meses_exibidos = Vec::new();
+        let mut listas_mensais = Vec::new();
         for resposta in gravacao::respostas(&conferida.json) {
-            if let Some((hoje, vizinho)) =
+            if let Some(calendario) =
                 verificar_resposta_de_calendario(&resposta, instalacao, &origem)
             {
                 calendarios += 1;
-                calendarios_com_hoje += usize::from(hoje);
-                calendarios_com_vizinho += usize::from(vizinho);
+                calendarios_com_hoje += usize::from(calendario.hoje);
+                calendarios_com_vizinho += usize::from(calendario.vizinho);
+                if let Some(itens) = calendario.itens_do_mes {
+                    meses_exibidos.push((calendario.mes, itens));
+                }
                 continue;
             }
             if resposta.operacao != "retorno_programado_listar"
@@ -187,6 +206,14 @@ fn replay_retornos_no_acervo() {
             match extrair_retornos(&HtmlServido::de_teste(&html)) {
                 Ok(itens) => {
                     lidos += 1;
+                    let inicios = gravacao::parametro(resposta.interacao, "data_inicial");
+                    let [inicio] = inicios.as_slice() else {
+                        panic!("intervalo mensal ambíguo")
+                    };
+                    let mes = data_da_consulta(inicio)
+                        .expect("início do mês capturado")
+                        .mes_ano();
+                    listas_mensais.push((mes, itens.clone()));
                     println!(
                         "{instalacao}: mes gravado lido ({} retorno(s))",
                         itens.len()
@@ -212,6 +239,17 @@ fn replay_retornos_no_acervo() {
         assert!(
             calendarios_com_vizinho >= 1,
             "{instalacao}: nenhuma navegacao vizinha observada"
+        );
+        assert_eq!(
+            meses_exibidos.len(),
+            1,
+            "{instalacao}: cobertura do calendário com mês inteiro"
+        );
+        assert!(
+            meses_exibidos
+                .iter()
+                .all(|exibido| listas_mensais.contains(exibido)),
+            "{instalacao}: resultados do calendário e da lista mensal divergem"
         );
         total_calendarios += calendarios;
         // As sete capturas imutaveis continham exatamente dois GETs
