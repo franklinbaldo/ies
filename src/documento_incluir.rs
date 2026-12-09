@@ -161,7 +161,7 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
     use crate::formulario_web::{RespostaDoEnvio, enviar_submissao_via};
     use crate::processo_concluir::escrita::{Contador, leitura};
     use crate::processo_concluir_cli::com_sessao;
-    use crate::processo_obter::obter_processo;
+    use crate::processo_obter::{abrir_arvore_pelo_trabalho, obter_processo};
     use crate::transporte::envio_post::ler_tela_via;
     use crate::visao_do_controle::{EnvioDoControle as _, EnvioHttps};
     use crate::{Documento, DocumentoAcao, Domain};
@@ -212,17 +212,29 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                 &controle.url,
             );
             colheita.colher(&controle.html, Some(&controle.mime));
+            let ler_arvore = |alvo: &caixa::Alvo, rede: &mut Contador<'_, EnvioHttps>| {
+                let pedido = leitura(&alvo.nup, Some(&unidade), true);
+                if !indice.ligado()
+                    && let Some(trabalho) = &alvo.trabalho
+                    && let Some(arvore) = abrir_arvore_pelo_trabalho(
+                        sessao,
+                        &pedido,
+                        indice,
+                        rede,
+                        trabalho.as_str(),
+                        &alvo.id,
+                    )?
+                {
+                    return Ok(arvore);
+                }
+                obter_processo(sessao, &pedido, indice, rede).map(|aberto| aberto.arvore)
+            };
             let mut originais = Vec::new();
             if *confirmar {
                 for alvo in &alvos {
-                    let aberta = obter_processo(
-                        sessao,
-                        &leitura(&alvo.nup, Some(&unidade), true),
-                        indice,
-                        &mut rede,
-                    )?;
-                    conferir_arvore(alvo, &aberta.arvore)?;
-                    originais.push(aberta.arvore);
+                    let arvore = ler_arvore(alvo, &mut rede)?;
+                    conferir_arvore(alvo, &arvore)?;
+                    originais.push(arvore);
                 }
             }
             let url_selecao = selecao.url().to_owned();
@@ -252,13 +264,8 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                     .iter()
                     .zip(&originais)
                     .map(|(alvo, antes)| {
-                        let aberta = obter_processo(
-                            sessao,
-                            &leitura(&alvo.nup, Some(&unidade), true),
-                            indice,
-                            &mut rede,
-                        )?;
-                        ocorrido(alvo, antes, &aberta.arvore, tipo)
+                        let arvore = ler_arvore(alvo, &mut rede)?;
+                        ocorrido(alvo, antes, &arvore, tipo)
                     })
                     .collect();
                 let RespostaDoEnvio::Redirecionamento(r) = retorno.context(INCERTO)? else {

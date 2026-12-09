@@ -3,10 +3,11 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::menciona_acao;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDeSessao, OperacaoDeFormulario,
-    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao_com_action,
-    localizar_formulario,
+    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, decodificar_atributo,
+    derivar_submissao_com_action, localizar_formulario,
 };
 use crate::instalacao::Instalacao;
+use crate::pesquisa_web::redirecionamento::{OrigemDoTrabalho, UrlDeTrabalho, conferir_trabalho};
 use crate::processo::NumeroProcesso;
 use crate::tela_html::{Elemento, arvore};
 use anyhow::{Context, Result, ensure};
@@ -48,6 +49,7 @@ const SELECIONAR: OperacaoDeFormulario = OperacaoDeFormulario {
 pub(super) struct Alvo {
     pub(super) nup: NumeroProcesso,
     pub(super) id: String,
+    pub(super) trabalho: Option<UrlDeTrabalho>,
 }
 
 fn oferta(dom: &crate::tela_html::Documento) -> Result<String> {
@@ -124,9 +126,21 @@ pub(super) fn selecionar(
         let indice = usize::from(grupo == LISTAS[1].1);
         grupos[indice].push(linha.id.clone());
         campos.push((nome.to_owned(), linha.id.clone()));
+        let trabalho = linha.href.as_deref().and_then(|href| {
+            let href = decodificar_atributo(href);
+            conferir_trabalho(
+                Some(&href),
+                tela.url,
+                instalacao,
+                OrigemDoTrabalho::Controle { id: &linha.id },
+            )
+            .ok()
+            .map(|conferido| conferido.trabalho)
+        });
         alvos.push(Alvo {
             nup: nup.clone(),
             id: linha.id.clone(),
+            trabalho,
         });
     }
     for ((_, campo), ids) in LISTAS.iter().zip(grupos) {
