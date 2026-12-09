@@ -55,7 +55,7 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `grupo_envio.alterar` | — | — | Pendente |
 | `grupo_envio.criar` | — | — | Pendente |
 | `grupo_envio.excluir` | — | — | Pendente |
-| `grupo_envio.obter` | — | — | Pendente |
+| `grupo_envio.obter` | Grupo na página já exibida | 3 | [Bancada](../../tests/grupo_envio_paginacao_cli.rs#L280) |
 | `indice.caminho` | Descoberta do caminho do banco | 0 | [Contrato](../../contracts/cli/indice-caminho.md) |
 | `indice.consultar` | Referência do Todos | — | [Evidência](../../contracts/evidencias/indice-consultar.md) · sem comando equivalente |
 | `indice.resumo` | Referência do Todos | — | [Evidência](../../contracts/evidencias/indice-resumo.md) · sem comando equivalente |
@@ -77,13 +77,13 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `repo.sincronizar` | Operação de repositório | — | Fora do tráfego SEI |
 | `repo.ver` | Operação de repositório | — | Fora do tráfego SEI |
 | `sessao.login` | Sessão gravada e válida | 1 | [Contrato](../../contracts/cli/sessao-login.md) |
-| `texto_padrao.alterar` | — | — | Pendente |
-| `texto_padrao.criar` | — | — | Pendente |
-| `texto_padrao.excluir` | — | — | Pendente |
-| `texto_padrao.obter` | — | — | Pendente |
+| `texto_padrao.alterar` | Prévia e alteração com releitura | 3 na prévia e 6 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
+| `texto_padrao.criar` | Prévia e criação com releitura | 3 na prévia e 6 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
+| `texto_padrao.excluir` | Prévia e exclusão com releitura | 2 na prévia e 4 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
+| `texto_padrao.obter` | Conteúdo do texto selecionado | 3 | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
 | `unidade.acervo` | Quadro vazio ou quadro com duas páginas | 3 ou 5 | [Bancada](../../tests/unidade_acervo_https.rs#L278) |
 | `unidade.atual` | Unidade exibida no Controle | 1 | [Contrato](../../contracts/cli/unidade-atual.md) |
-| `unidade.definir_colunas` | — | — | Pendente |
+| `unidade.definir_colunas` | Sessão em visão detalhada (D) ou resumida (R) | 2 em D ou 3 em R na prévia, 4 em D ou 5 em R na confirmação | [Contrato](../../contracts/cli/unidade-definir-colunas.md#sequência-e-orçamento) |
 | `unidade.desempenho` | Período informado, relatório sem detalhamento | 3 | [Bancada](../../tests/unidade_desempenho_https.rs#L177) |
 | `unidade.estatisticas` | Totais do período sem detalhamento | 3 | [Bancada](../../tests/unidade_acervo_https/estatisticas.rs#L52) |
 | `unidade.listar` | Coleta completa de Goiás com 274 páginas, ou leitura local do mesmo snapshot | 278 → 0 | [Treinamento](../validacao-live/2026-11-05-unidades-falhas-contadas.md) |
@@ -94,18 +94,18 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `unidade.listar_grupos_bloco` | Controle, lista de blocos e lista de grupos | 3 | [Bancada](../../tests/aies_unidade_cli.rs) |
 | `unidade.listar_grupos_contatos` | Lista da unidade | 2 | [Código](../../src/unidade_grupos_contatos/web.rs) |
 | `unidade.listar_grupos_email` | Catálogo, inclusive vazio explícito | 2 | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L108) |
-| `unidade.listar_grupos_envio` | — | — | Pendente |
+| `unidade.listar_grupos_envio` | Página exibida ou mudança de página oferecida | 2 ou 3 | [Bancada](../../tests/grupo_envio_paginacao_cli.rs#L280) |
 | `unidade.listar_lixeira` | Lista da unidade, com link guardado pelo Controle | 2 → 1 | [Contrato](../../contracts/cli/unidade-listar-lixeira.md) |
 | `unidade.listar_marcadores` | Vista já adequada, ou troca e restauração | 2 ou 6 | [Contrato](../../contracts/cli/marcador-listar.md) |
 | `unidade.listar_prazos` | Primeira lista da unidade | 2 | [Bancada](../../tests/aies_unidade_cli.rs) |
 | `unidade.listar_processos` | Visão e página atuais, com POST se precisar navegar | 1 ou 2 | [Contrato](../../contracts/cli/unidade-listar-processos-paginas.md) |
 | `unidade.listar_retornos` | Mês mostrado | 3 | [Contrato](../../contracts/cli/unidade-listar-retornos.md) |
 | `unidade.listar_sobrestados` | Lista da unidade, com link guardado pelo Controle | 2 → 1 | [Contrato](../../contracts/cli/unidade-sobrestados.md) |
-| `unidade.listar_textos_padrao` | — | — | Pendente |
+| `unidade.listar_textos_padrao` | Lista da unidade | 2 | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
 | `unidade.painel` | Quadros da unidade ativa, com link guardado pelo Controle | 2 → 1 | [PEN3](../../contracts/cli/unidade-painel.md#teste-no-pen3) · [Bancada](../../tests/aies_comentarios_cli/unidade_painel.rs) |
 | `unidade.pesquisar` | Consulta local após snapshot integral | 0 | [Treinamento](../validacao-live/2026-11-05-unidades-falhas-contadas.md) |
 | `unidade.trocar` | Prévia e troca na UFRJ | 2 na prévia e 5 na confirmação | [Treinamento](../validacao-live/2026-11-05-unidade-trocar.md) |
-| `usuario.listar_acessos` | — | — | Pendente |
+| `usuario.listar_acessos` | Histórico com 10 acessos | 2 | [Replay UnB e Goiás](../../src/usuario_acessos/acervo.rs#L24) |
 | `usuario.listar_pesquisas_salvas` | Lista da conta, com sessão válida | 3 → 2 | [PEN3](https://github.com/franklinbaldo/ies/pull/1255) · [Bancada](../../tests/aies_unidade_cli/pesquisas_salvas.rs) |
 | `usuario.listar_unidades` | Unidades oferecidas à conta | 2 | [Bancada](../../tests/aies_unidade_cli/unidades_permitidas.rs) |
 
