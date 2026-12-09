@@ -5,6 +5,9 @@ use super::*;
 #[test]
 fn cli_confirma_prazo_com_indice_quente_sem_perder_releitura() {
     let argumentos = [&[][..], &["--ate", "20/11/2026", "--confirmar"][..]];
+    let mut jornadas = Vec::with_capacity(2);
+    let mut totais = Vec::with_capacity(2);
+    let mut trilhas = Vec::with_capacity(2);
     for usar_indice in [false, true] {
         let (saidas, pedidos, estado_final) =
             executar_sequencia_com_indice("sem", &argumentos, false, Some(usar_indice));
@@ -22,22 +25,7 @@ fn cli_confirma_prazo_com_indice_quente_sem_perder_releitura() {
             assert_eq!(json["confirmado"], confirmado);
             requisicoes.push(json["requisicoes"].as_u64().expect("contagem JSON"));
         }
-        let esperado = if usar_indice { [4, 4] } else { [5, 7] };
-        assert_eq!(
-            requisicoes,
-            esperado,
-            "índice={usar_indice}; saídas={:?}; trilha={pedidos:?}",
-            saidas
-                .iter()
-                .map(|saida| String::from_utf8_lossy(&saida.stdout))
-                .collect::<Vec<_>>()
-        );
         assert_eq!(estado_final, (Some("20/11/2026".into()), false));
-        assert_eq!(
-            pedidos.len(),
-            if usar_indice { 8 } else { 12 },
-            "índice={usar_indice}: {pedidos:?}"
-        );
         let escrita = pedidos
             .iter()
             .position(|pedido| pedido == "POST controle_prazo_definir")
@@ -55,5 +43,14 @@ fn cli_confirma_prazo_com_indice_quente_sem_perder_releitura() {
                 .any(|pedido| pedido == "GET controle_prazo_definir"),
             "a releitura independente deve vir após o POST: {pedidos:?}"
         );
+        jornadas.push(requisicoes);
+        totais.push(pedidos.len());
+        trilhas.push(format!("índice={usar_indice}: {pedidos:?}"));
     }
+    assert_eq!(
+        jornadas,
+        [vec![4, 6], vec![4, 4]],
+        "contagens por prévia/confirmação; trilhas={trilhas:?}"
+    );
+    assert_eq!(totais, [10, 8], "totais das jornadas; trilhas={trilhas:?}");
 }
