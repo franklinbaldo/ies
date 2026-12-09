@@ -120,25 +120,7 @@ fn observar<V: EnvioDoControle>(
     envio: &mut V,
 ) -> anyhow::Result<Observado> {
     let mut abertura = Abertura::nova(sessao, colheita, envio);
-    let (unidade, lista_aberta) =
-        if let Some((unidade, lista)) = abertura.guardada(TipoBloco::Assinatura, esperada)? {
-            (unidade, lista)
-        } else {
-            let (controle, unidade) = abertura.controle(esperada)?;
-            let url_lista = bloco::link_do_menu(
-                &controle.instalacao,
-                &controle.url,
-                &controle.html,
-                TipoBloco::Assinatura,
-            )?;
-            let lista = abertura.publicada(
-                &controle.instalacao,
-                &url_lista,
-                TipoBloco::Assinatura,
-                &unidade,
-            )?;
-            (unidade, lista)
-        };
+    let (unidade, lista_aberta) = abertura.lista(TipoBloco::Assinatura, esperada)?;
     let url_lista = lista_aberta.tela.url.clone();
     let lista = lista_aberta.lista;
     let instalacao = lista_aberta.tela.instalacao;
