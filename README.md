@@ -114,6 +114,10 @@ instalações de treinamento.
 [Catálogo de cassettes](docs/cassettes.md) ·
 [Índice de evidências](docs/evidencias.md)
 
+Para comparar o tráfego HTTP por comando ou por sequência de comandos,
+consulte a [matriz de requisições](docs/performance/matriz-requisicoes.md)
+e as [medições de jornadas](docs/performance/matriz-requisicoes-jornadas.md).
+
 ```sh
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings

@@ -20,6 +20,7 @@ description: Desenvolvimento, validação e operação da CLI para o SEI
 - Na matriz, diferencie o subtotal do transporte da jornada completa da CLI. Conte abertura, escrita e releitura pela trilha observada. Ao testar uma jornada, colete as trilhas de todas as etapas antes de comparar os totais. Em caso de divergência, mostre as contagens e ações HTTP de cada etapa.
 - Em testes de reúso pela CLI, configure explicitamente o índice em cada subprocesso. Use uma URL fictícia do Controle com a unidade numérica das ofertas e compare a sequência HTTP sem índice e com o índice aquecido.
 - Em trilhas HTTP, identifique o POST mutador pela ação; busca e filtro também podem usar POST.
+- Antes de eliminar o GET de uma tela, confirme na cassette em qual resposta o SEI publicou o link ou formulário necessário. Se a oferta só aparece na tela que você queria pular, mantenha essa leitura. Cubra as duas formas quando a bancada e a gravação original divergem.
 
 ## Ensaios no SEI
 
