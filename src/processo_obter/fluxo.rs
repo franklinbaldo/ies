@@ -44,7 +44,7 @@ pub(crate) fn obter_processo<V: EnvioDoProcesso>(
     abrir_para_escrever(sessao, pedido, indice, envio).map(|(aberto, _)| aberto)
 }
 
-fn preparar_abertura<'a, 'v, V>(
+pub(super) fn preparar_abertura<'a, 'v, V>(
     sessao: &SessaoDoProcesso<'a>,
     pedido: &PedidoDoProcesso<'a>,
     indice: &'a IndiceLocal,

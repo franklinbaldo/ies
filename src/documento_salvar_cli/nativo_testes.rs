@@ -250,6 +250,7 @@ fn abrir_editor_exige_barra_e_consulta_sem_assinatura() {
             arvore_assinavel("10", "21", "0000101", &barra("10", "21", sinal_barra), &[])
         };
         let alvo = DocumentoNaArvoreAberto {
+            trabalho: None,
             numero: "0000101".into(),
             id_documento: "21".into(),
             rotulo: "Despacho 0000101".into(),

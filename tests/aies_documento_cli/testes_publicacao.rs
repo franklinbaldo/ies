@@ -51,9 +51,10 @@ fn cancelar_publicacao_cli_preserva_documento_e_agendamento_vizinho() {
     assert!(!json(&previa)["cancelado"].as_bool().unwrap());
     assert_eq!(ler("42").as_deref(), Some("007"));
     assert_eq!(ler("43").as_deref(), Some("7"));
-    args.push("--confirmar");
-    let confirmado = executar(&pasta, &args, 10);
+    args.extend(["--confirmar", "__sem_indice", "__medir"]);
+    let confirmado = executar(&pasta, &args, 16);
     let efeito = json(&confirmado);
+    assert_eq!(efeito["requisicoes"], 8);
     assert_eq!(efeito["cancelado"], true);
     assert_eq!(efeito["publicacao"], "007");
     assert_eq!(efeito["numero"], DOC);
@@ -124,10 +125,8 @@ fn agendar_e_cancelar_publicacao(com_indice: bool) {
     args.push("--confirmar");
     let confirmado = executar(&pasta, &args, 16);
     let efeito = json(&confirmado);
-    assert_eq!(efeito["requisicoes"], if com_indice { 7 } else { 11 });
-    if com_indice {
-        conferir_trabalho_e_releitura(&pasta, "POST publicacao_agendar");
-    }
+    assert_eq!(efeito["requisicoes"], if com_indice { 7 } else { 9 });
+    conferir_trabalho_e_releitura(&pasta, "POST publicacao_agendar", com_indice);
     assert_eq!(efeito["agendado"], true);
     assert_eq!(efeito["data"], "02/01/2027");
     assert_eq!(efeito["veiculo"], "Boletim sintético");
@@ -152,21 +151,21 @@ fn agendar_e_cancelar_publicacao(com_indice: bool) {
     );
     let cancelado = json(&cancelado);
     assert_eq!(cancelado["cancelado"], true);
-    assert_eq!(cancelado["requisicoes"], if com_indice { 6 } else { 10 });
-    if com_indice {
-        conferir_trabalho_e_releitura(&pasta, "POST publicacao_cancelar_agendamento");
-    }
+    assert_eq!(cancelado["requisicoes"], if com_indice { 6 } else { 8 });
+    conferir_trabalho_e_releitura(&pasta, "POST publicacao_cancelar_agendamento", com_indice);
     assert!(ler().agendamento.is_none());
     let novamente = executar(&pasta, &args, 16);
     assert_eq!(json(&novamente)["agendado"], true);
     assert!(ler().agendamento.is_some_and(|novo| novo != id));
 }
 
-fn conferir_trabalho_e_releitura(pasta: &Pasta, post: &str) {
+fn conferir_trabalho_e_releitura(pasta: &Pasta, post: &str, com_indice: bool) {
     let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
     let trilha: Vec<_> = eventos.lines().collect();
     let trabalho_e_arvore = ["GET procedimento_trabalhar", "GET procedimento_visualizar"];
-    assert!(trilha.starts_with(&trabalho_e_arvore), "{trilha:?}");
+    if com_indice {
+        assert!(trilha.starts_with(&trabalho_e_arvore), "{trilha:?}");
+    }
     let envios: Vec<_> = trilha
         .iter()
         .enumerate()

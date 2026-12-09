@@ -160,6 +160,8 @@ pub(crate) fn abrir_documento_com_unidade<V: EnvioDoProcesso>(
 
 mod aberto;
 pub(crate) use aberto::DocumentoNaArvoreAberto;
+mod releitura;
+pub(crate) use releitura::reler_documento_com_unidade;
 
 /// O fim da leitura depois da árvore conferida, comum aos três caminhos.
 pub(super) trait FimDaLeitura: Copy {
@@ -216,6 +218,7 @@ impl FimDaLeitura for SoArvore {
             html: lido.html.to_owned(),
             requisicoes: rede.requisicoes.total_u8(),
             cookie: rede.cookie.clone(),
+            trabalho: lido.trabalho,
         })
     }
 }
@@ -350,6 +353,7 @@ fn pela_pesquisa<V: EnvioDoProcesso, F: FimDaLeitura>(
         processo: &aberta.arvore.processo,
         unidade: Some(tela.unidade),
         resolvido_por: ResolvidoPor::PesquisaRapida,
+        trabalho: Some(redirecionado.trabalho),
     };
     leitura.concluir(&contexto.instalacao, rede, lido, numero)
 }
@@ -376,6 +380,7 @@ pub(super) struct NoLido<'a> {
     pub(super) processo: &'a ProcessoNaArvore,
     pub(super) unidade: Option<String>,
     pub(super) resolvido_por: ResolvidoPor,
+    pub(super) trabalho: Option<crate::pesquisa_web::redirecionamento::UrlDeTrabalho>,
 }
 
 /// O `.src` do nó e o GET do conteúdo (a versão N, se pedida, no lugar
