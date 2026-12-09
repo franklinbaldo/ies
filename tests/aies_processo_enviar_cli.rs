@@ -115,8 +115,13 @@ struct BancadaCli<'a> {
 }
 
 impl BancadaCli<'_> {
-    fn executar(&self, args: &[&str]) -> Output {
+    fn executar(&self, args: &[&str], sem_indice: bool) -> Output {
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+        if sem_indice {
+            comando.env("IES_SEM_INDICE", "1");
+        } else {
+            comando.env_remove("IES_SEM_INDICE");
+        }
         if self.ensaio_local {
             comando.env("IES_ANTI_IES_TESTE", "1");
         } else {
@@ -235,6 +240,22 @@ fn executar_com_ensaio_local(
         ensaio_local,
         ensaio,
         None,
+        false,
+    )
+}
+
+fn executar_com_indice(
+    comandos: &[&[&str]],
+    sem_indice: bool,
+) -> (Vec<Output>, Vec<String>, ProcessoSimulado) {
+    executar_com_troca_de_unidade(
+        comandos,
+        false,
+        None,
+        false,
+        EnsaioRemocao::Normal,
+        None,
+        sem_indice,
     )
 }
 
@@ -258,6 +279,7 @@ fn executar_com_troca_de_unidade(
     ensaio_local: bool,
     ensaio: EnsaioRemocao,
     trocar_apos_primeiro: Option<&'static str>,
+    sem_indice: bool,
 ) -> (Vec<Output>, Vec<String>, ProcessoSimulado) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0);
@@ -352,7 +374,7 @@ fn executar_com_troca_de_unidade(
             if trocar_apos_primeiro.is_some() && indice == 1 {
                 trocar.store(true, Ordering::SeqCst);
             }
-            cli.executar(args)
+            cli.executar(args, sem_indice)
         })
         .collect();
     parar.store(true, Ordering::SeqCst);
@@ -430,6 +452,51 @@ fn bdd_333_01_02_previa_nao_muta_e_confirmacao_unica_atualiza_sqlite() {
             .rposition(|p| p == "GET procedimento_visualizar")
             > pedidos.iter().position(|p| p == "POST procedimento_enviar"),
         "a confirmação depende de uma leitura posterior ao POST: {pedidos:?}"
+    );
+}
+
+#[test]
+fn bdd_333_custo_compara_indice_desligado_e_aquecido() {
+    let previa = args(false);
+    let confirmacao = args(true);
+
+    let (sem_indice, pedidos_sem_indice, depois_sem_indice) =
+        executar_com_indice(&[&previa, &confirmacao], true);
+    assert!(sem_indice.iter().all(|saida| saida.status.success()));
+    assert_eq!(json(&sem_indice[0])["requisicoes"], 5);
+    assert_eq!(json(&sem_indice[1])["requisicoes"], 7);
+    assert_eq!(depois_sem_indice.aberto_em, ["ORIGEM", "DESTINO"]);
+    assert_eq!(
+        pedidos_sem_indice
+            .iter()
+            .filter(|pedido| *pedido == "POST unidade_auto_completar_envio_processo")
+            .count(),
+        2,
+        "cada chamada deve validar o destino no autocomplete: {pedidos_sem_indice:?}"
+    );
+
+    let (aquecido, pedidos_aquecidos, depois_aquecido) =
+        executar_com_indice(&[&previa, &confirmacao], false);
+    assert!(aquecido.iter().all(|saida| saida.status.success()));
+    assert_eq!(json(&aquecido[0])["requisicoes"], 5);
+    assert_eq!(json(&aquecido[1])["requisicoes"], 6);
+    assert_eq!(depois_aquecido.aberto_em, ["ORIGEM", "DESTINO"]);
+    assert_eq!(
+        pedidos_aquecidos
+            .iter()
+            .filter(|pedido| *pedido == "POST unidade_auto_completar_envio_processo")
+            .count(),
+        2,
+        "o índice não substitui a validação independente do destino: {pedidos_aquecidos:?}"
+    );
+    assert!(
+        pedidos_aquecidos
+            .iter()
+            .rposition(|pedido| pedido == "GET procedimento_visualizar")
+            > pedidos_aquecidos
+                .iter()
+                .position(|pedido| pedido == "POST procedimento_enviar"),
+        "a confirmação ainda exige árvore nova após a escrita: {pedidos_aquecidos:?}"
     );
 }
 
