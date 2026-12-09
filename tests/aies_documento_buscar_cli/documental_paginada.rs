@@ -359,7 +359,7 @@ fn token_reutiliza_os_filtros_gravados_de_goias_em_outra_invocacao() {
     let gravacao = origem.gravacao();
     let args = argumentos(&gravacao);
     let estado = EstadoDeBusca::DocumentalGravada(origem);
-    let primeira = executar_com_estado(&pasta, &args, estado);
+    let primeira = executar_requisicoes(&pasta, &args, estado, 3, Abertura::DoControle);
     assert!(primeira.status.success(), "{:?}", primeira.stderr);
     let primeira: Value = serde_json::from_slice(&primeira.stdout).unwrap();
     let token = primeira["continuacao"]
@@ -367,8 +367,15 @@ fn token_reutiliza_os_filtros_gravados_de_goias_em_outra_invocacao() {
         .unwrap_or_else(|| panic!("Token ausente na primeira página: {primeira}"));
     assert_eq!(token.len(), 32);
     assert_eq!(primeira["proxima_pagina"], 2);
+    assert_eq!(primeira["requisicoes"], 3);
 
-    let segunda = executar_com_estado(
+    let nova = executar_requisicoes(&pasta, &args, estado, 2, Abertura::DoIndice);
+    assert!(nova.status.success(), "{:?}", nova.stderr);
+    let nova: Value = serde_json::from_slice(&nova.stdout).unwrap();
+    assert_eq!(nova["documentos"], primeira["documentos"]);
+    assert_eq!(nova["requisicoes"], 2);
+
+    let segunda = executar_requisicoes(
         &pasta,
         &[
             "--json",
@@ -380,6 +387,8 @@ fn token_reutiliza_os_filtros_gravados_de_goias_em_outra_invocacao() {
             "2",
         ],
         estado,
+        3,
+        Abertura::DoIndice,
     );
     assert!(segunda.status.success(), "{:?}", segunda.stderr);
     let segunda: Value = serde_json::from_slice(&segunda.stdout).unwrap();
@@ -388,14 +397,16 @@ fn token_reutiliza_os_filtros_gravados_de_goias_em_outra_invocacao() {
         segunda["faixa_observada"],
         serde_json::json!({"inicio": inicio, "fim": fim})
     );
-    assert_eq!(segunda["requisicoes"], 4);
+    assert_eq!(segunda["requisicoes"], 3);
     assert_eq!(segunda["continuacao"], token);
     assert_eq!(segunda["proxima_pagina"], 3);
 
-    let repetida = executar_com_estado(
+    let repetida = executar_requisicoes(
         &pasta,
         &["documento", "buscar", "--continuar", token, "--pagina", "2"],
         estado,
+        3,
+        Abertura::DoIndice,
     );
     assert!(repetida.status.success(), "{:?}", repetida.stderr);
     let texto = String::from_utf8(repetida.stdout).unwrap();

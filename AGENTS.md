@@ -68,5 +68,9 @@ para coleta, replay e verificação de estado.
   prévia, `--confirmar`, uma única execução e verificação independente por
   releitura. Preserve a incerteza quando a releitura falhar e evite
   repetir automaticamente a escrita.
-- Reuse a sessão e os componentes de transporte. Preserve erros relevantes,
-  identidades opacas e campos opcionais conforme o contrato de cada comando.
+- Em cada capacidade, reduza as requisições reaproveitando a sessão e os
+  links já publicados pelo SEI na mesma instalação, geração e unidade.
+  Colha links de telas que a operação já precisa ler e consulte o índice
+  automaticamente. Confira no SEI a tela e o estado exigidos pela operação.
+  Ao otimizar um fluxo, compare a contagem de requisições com e sem índice.
+  Preserve erros relevantes, identidades opacas e campos opcionais.

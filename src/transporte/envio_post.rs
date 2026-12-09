@@ -46,11 +46,26 @@ where
     let instalacao =
         Instalacao::interpretar(origem_autorizada).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
     let resposta = requisitar(url, cookie.valor()?)?;
+    let (html, mime) = decodificar_tela_get(&instalacao, url, resposta)?;
+    Ok(TelaDoControle {
+        url: url.to_owned(),
+        html,
+        mime,
+        instalacao,
+    })
+}
+
+/// Decodifica a resposta de um GET para uma URL já autorizada.
+pub(crate) fn decodificar_tela_get<R: Read>(
+    instalacao: &Instalacao,
+    url: &str,
+    resposta: RespostaWeb<R>,
+) -> Result<(crate::tela_html::HtmlServido, String), FalhaTransporte> {
     // O 302 é dado, nunca seguido: só a entrada do login da instalação
     // vira sessão encerrada; qualquer outro 3xx continua recusado.
     if resposta.status_code == 302
         && resposta.localizacao.as_deref().is_some_and(|local| {
-            crate::sessao_login::entrada_do_login::aponta_para_o_login(&instalacao, url, local)
+            crate::sessao_login::entrada_do_login::aponta_para_o_login(instalacao, url, local)
         })
     {
         return Err(FalhaTransporte::ControleRedirecionadoParaOLogin(
@@ -58,13 +73,7 @@ where
         ));
     }
     let mime = resposta.mime.clone();
-    let html = decodificar_resposta(resposta)?;
-    Ok(TelaDoControle {
-        url: url.to_owned(),
-        html,
-        mime,
-        instalacao,
-    })
+    Ok((decodificar_resposta(resposta)?, mime))
 }
 
 /// GET único do Controle com o retrato coerente da sessão (#222).

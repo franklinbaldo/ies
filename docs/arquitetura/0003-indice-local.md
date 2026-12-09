@@ -219,8 +219,11 @@ nenhuma mudança na saída ou no código de saída do comando.
   passo 4 de `ies processo NUP` e o de `ies processo buscar`.
 - **Uso.** O link `procedimento_trabalhar` colhido abre o passo 1b de
   `ies processo NUP` (2 GET até a árvore,
-  [contrato](../../contracts/cli/processo-obter-arvore.md)). O link da
-  pesquisa avançada fica guardado; nenhum comando o usa ainda.
+  [contrato](../../contracts/cli/processo-obter-arvore.md)). As buscas de
+  processos, documentos e catálogos consultam o link da pesquisa
+  avançada no índice. Com o link e a unidade conferidos, abrem direto
+  o formulário e economizam o GET do Controle. Sem entrada utilizável,
+  leem o Controle e registram o link que ele publicar.
 
 ## Alternativas
 

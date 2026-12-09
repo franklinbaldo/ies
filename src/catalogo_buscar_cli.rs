@@ -1,4 +1,6 @@
 //! Consulta o autocomplete da pesquisa com a sessão configurada.
+use crate::colheita_do_controle::Colheita;
+use crate::indice_local::IndiceLocal;
 use crate::pesquisa_web::fluxo::{CatalogoDaPesquisa, SessaoDaBusca, buscar_sugestoes};
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::EnvioHttps;
@@ -28,6 +30,7 @@ pub(crate) fn executar(
     let arquivos = configuracao::arquivos_de_acesso()?;
     let referencias =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
     let resultado = buscar_sugestoes(
         &SessaoDaBusca {
             url_do_controle: referencias.url_do_controle(),
@@ -37,6 +40,7 @@ pub(crate) fn executar(
         cli.unidade.as_deref(),
         catalogo,
         termo,
+        &Colheita::das_referencias(&indice, &referencias),
         &mut EnvioHttps,
     )?;
     if cli.json {

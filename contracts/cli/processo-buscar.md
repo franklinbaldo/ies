@@ -49,34 +49,29 @@ termo, o formulário e a chave JSON `termo` usam texto vazio.
 `--pagina N` é inteiro ≥ 1. Opções de leitura de
 `ies processo NUP` (`--sem-documentos`, `--andamentos-completos`…) junto com
 `buscar` são `opcoes_incompativeis_com_busca` (saída 2). `--unidade` é
-pré-condição conferida na tela do Controle, não rótulo ecoado.
+pré-condição conferida em uma tela servida pelo SEI.
 
 ## Fluxo e orçamento
 
-1. **GET** do Controle (URL assinada do arquivo, origem conferida antes do
-   cookie); o Controle precisa ser reconhecido em qualquer visão (R ou D).
-2. Seguir **somente** o link do menu que o Controle publicou com
-   `acao=protocolo_pesquisar` (relativo `controlador.php?`, exatamente um
-   `infra_hash` de 64 hex, mesma instalação, mesma resposta e geração).
-   Ausente, repetido, absoluto ou fora da forma é recusa tipada sem rede.
-3. **GET** da tela de pesquisa (`frmPesquisaProtocolo`, unidade igual à do
-   Controle).
-4. **POST** derivado como na [decisão](../../docs/decisoes/processo-buscar.md):
+1. Use o link `protocolo_pesquisar` do índice privado na mesma instalação,
+   sessão e unidade. Se a entrada não servir, leia o Controle e siga o link
+   que o menu publicar.
+2. Faça o **GET** da tela de pesquisa e confira o formulário e a unidade.
+3. **POST** derivado como na [decisão](../../docs/decisoes/processo-buscar.md):
    ocultos como servidos, `rdoPesquisarEm` = valor de `#optProcessos`,
    `selOrgaoPesquisa[]` = opções servidas selecionadas, `sbmPesquisar` com
    o valor servido e `txtProtocoloPesquisa=TERMO`.
-5. Com `--pagina N` (N > 1) numa lista: **um POST** de `navegar(inicio)`
+4. Com `--pagina N` (N > 1) numa lista: **um POST** de `navegar(inicio)`
    derivado da tela de resultado (ver Paginação).
 
-Orçamento: página 1 = **GET + GET + POST** (3); página N = **GET + GET +
-POST + POST** (4). Sem retry, sem redirect seguido, sem restaurar página ou
-filtro (AGENTS.md, "Não restaurar a tela"). Efeito:
-`AlteraEstadoDaSessao::PaginaOuFiltroLembrado`.
+Sem filtros que usam autocomplete, a primeira página custa 2 requisições
+com o índice ou 3 se precisar ler o Controle. A paginação acrescenta
+um POST. A saída conta todas as tentativas.
 
 ## Saídas (JSON, saída 0)
 
 Todas têm `resultado`, `termo` (como digitado, aparado), `unidade` (do
-Controle), `origem: "web"` e `requisicoes`.
+SEI), `origem: "web"` e `requisicoes`.
 
 - **302** com `Location` para `procedimento_trabalhar` (interpretado,
   nunca seguido): `{"resultado":"processo_unico","processo":{"id":"…"}}`.
@@ -223,8 +218,8 @@ Web anterior. `--tipo` procura o texto **exato** de uma opção de
 `selTipoProcedimentoPesquisa`, usando o seu `value` servido no mesmo
 POST. `--de` e `--ate` usam `txtDataInicio` e `txtDataFim`, somente
 quando presentes na tela. Datas inválidas e período invertido são entrada
-inválida antes da rede. Os filtros acima, exceto `--interessado`, não acrescentam GET nem POST (3
-requisições na primeira página; 4 na página N).
+inválida antes da rede. O preenchimento do formulário mantém o
+[orçamento da busca](#fluxo-e-orçamento).
 
 A CLI resolve `--assunto` pelo autocomplete publicado, com uma
 requisição adicional, e envia o rótulo e o ID retornados.
@@ -305,8 +300,7 @@ ambiguidade e ausência de sugestões são erros (saída 1), não pesquisa vazia
 O ID é textual, preservando zeros à esquerda. O candidato seleciona somente
 o papel interessado, não remetente nem destinatário.
 
-Orçamento nominal sem relogin: 4 requisições para a primeira página,
-5 para página posterior, 3 se a resolução AJAX falhar após sua submissão.
+A resolução por AJAX acrescenta uma requisição à busca.
 O POST de busca e o de paginação carregam o mesmo ID, rótulo e papel.
 Toda resposta HTML precisa ecoar essa identidade antes de publicar resultados;
 302 sem eco é recusado para esse filtro (o comportamento sem filtro não muda).

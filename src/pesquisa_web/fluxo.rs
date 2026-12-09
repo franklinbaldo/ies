@@ -1,6 +1,6 @@
 //! `ies processo buscar TERMO [--pagina N]` (contracts/cli/processo-buscar.md)
 //! e `ies documento buscar TERMO [--pagina N]` (contracts/cli/documento-buscar.md):
-//! GET do Controle → link do menu `protocolo_pesquisar` → GET da tela →
+//! Link guardado de `protocolo_pesquisar` ou GET do Controle → GET da tela →
 //! POST da pesquisa → (N > 1) POST de `navegar(inicio)`. Cada chamada do
 //! envio é uma requisição real única, sem retry nem redirect seguido; a
 //! sessão fica na página/filtro em que a pesquisa a deixou.
@@ -13,7 +13,6 @@ use super::formulario_pesquisa::{
     ErroPesquisaProtocolo, conferir_orgaos, derivar_pagina_em_filtrada,
     derivar_pesquisa_em_filtrada, falha_do_envio, ids_orgaos_da_tela,
 };
-use super::link_da_pesquisa::link_da_pesquisa;
 use super::paginacao::{
     ErroPaginacaoDaPesquisa, conferir_contagem, conferir_protocolo_servido, planejar_pagina_por,
     proxima_pagina_oferecida,
@@ -25,13 +24,18 @@ use crate::controle_reconhecido::unidade_do_controle;
 use crate::formulario_web::{
     RespostaDoEnvio, SubmissaoDerivada, TelaServida, enviar_submissao_via,
 };
+use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
+use crate::transporte::FalhaTransporte;
 use crate::transporte::contagem::ContagemDeRequisicoes;
-use crate::transporte::decodificar_resposta;
-use crate::transporte::envio_post::{TelaDoControle, ler_tela_via};
+use crate::transporte::envio_post::{TelaDoControle, decodificar_tela_get, ler_tela_via};
 use crate::transporte::sessao::CookieDaSessao;
 use crate::visao_do_controle::{EnvioDoControle, TelaAtual};
+use inicio::{PesquisaAberta, abrir_pesquisa};
 use std::cell::RefCell;
+
+#[path = "fluxo/inicio.rs"]
+mod inicio;
 
 /// Arquivos privados da sessão já lidos: URL assinada do Controle e origem.
 pub(crate) struct SessaoDaBusca<'a> {
@@ -138,24 +142,22 @@ pub(crate) fn buscar_sugestoes<V: EnvioDoControle>(
     unidade_pedida: Option<&str>,
     catalogo: CatalogoDaPesquisa,
     termo: &str,
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> Result<SugestoesDaPesquisa, ErroBuscaDeProcesso> {
     let mut requisicoes = ContagemDeRequisicoes::default();
-    let controle = ler_controle_com_contagem(sessao, unidade_pedida, &mut requisicoes, envio)?;
-    let instalacao = &controle.tela.instalacao;
-    let url = link_da_pesquisa(instalacao, &controle.tela.url, &controle.tela.html)?;
-    let tela = obter_tela(sessao.cookie, &url, &mut requisicoes, envio)?;
+    let aberta = abrir_pesquisa(sessao, unidade_pedida, colheita, &mut requisicoes, envio)?;
     let sugestoes = super::selecoes::sugerir(
         envio,
-        instalacao,
-        &servida(&tela)?,
+        &aberta.instalacao,
+        &servida(&aberta.tela)?,
         sessao.cookie,
         catalogo,
         termo,
         &mut requisicoes,
     )?;
     Ok(SugestoesDaPesquisa {
-        unidade: controle.unidade,
+        unidade: aberta.unidade,
         requisicoes: requisicoes.total_u8(),
         sugestoes,
     })
@@ -235,34 +237,21 @@ pub(crate) fn buscar_colhendo_contado_filtrado<A: AlvoDaPesquisa, V: EnvioDoCont
     requisicoes: &mut ContagemDeRequisicoes,
     envio: &mut V,
 ) -> Result<BuscaRealizada<A::Resposta>, ErroBuscaDeProcesso> {
-    let controle = ler_controle_com_contagem(sessao, pedido.unidade, requisicoes, envio)?;
-    colheita.colher(&controle.tela.html, Some(&controle.tela.mime));
-    pesquisar_a_partir_do_controle_filtrado::<A, V>(
-        &controle,
-        sessao.cookie,
-        pedido,
-        filtros,
-        requisicoes,
-        envio,
-    )
+    let aberta = abrir_pesquisa(sessao, pedido.unidade, colheita, requisicoes, envio)?;
+    pesquisar_na_tela::<A, V>(&aberta, sessao.cookie, pedido, filtros, requisicoes, envio)
 }
 
-/// Requisições 2 em diante, a partir do Controle já lido (que conta como 1).
-pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: EnvioDoControle>(
-    controle: &ControleLido,
+fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
+    aberta: &PesquisaAberta,
     cookie: &CookieDaSessao,
     pedido: &PedidoDeBusca<'_>,
     filtros: FiltrosDaPesquisa<'_>,
     requisicoes: &mut ContagemDeRequisicoes,
     envio: &mut V,
 ) -> Result<BuscaRealizada<A::Resposta>, ErroBuscaDeProcesso> {
-    let unidade = &controle.unidade;
-    let controle = &controle.tela;
-    let instalacao = &controle.instalacao;
-    let url_da_tela = link_da_pesquisa(instalacao, &controle.url, &controle.html)?;
-    // 2. GET da tela de pesquisa pelo link publicado.
-    let tela = obter_tela(cookie, &url_da_tela, requisicoes, envio)?;
-    let servida_inicial = servida(&tela)?;
+    let unidade = &aberta.unidade;
+    let instalacao = &aberta.instalacao;
+    let servida_inicial = servida(&aberta.tela)?;
     let selecoes = super::selecoes::resolver(
         envio,
         instalacao,
@@ -416,16 +405,16 @@ fn servida(tela: &TelaAtual) -> Result<TelaServida<'_>, ErroBuscaDeProcesso> {
 
 /// Um GET de URL já autorizada (link publicado pelo Controle).
 fn obter_tela<V: EnvioDoControle>(
+    instalacao: &Instalacao,
     cookie: &CookieDaSessao,
     url: &str,
     requisicoes: &mut ContagemDeRequisicoes,
     envio: &mut V,
-) -> Result<TelaAtual, ErroBuscaDeProcesso> {
+) -> Result<TelaAtual, FalhaTransporte> {
     let cookie = cookie.valor()?;
     requisicoes.registrar();
     let resposta = envio.get(url, cookie)?;
-    let mime = resposta.mime.clone();
-    let html = decodificar_resposta(resposta)?;
+    let (html, mime) = decodificar_tela_get(instalacao, url, resposta)?;
     Ok(TelaAtual {
         url: url.to_owned(),
         html,
