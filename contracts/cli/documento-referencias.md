@@ -2,6 +2,7 @@
 type: Contract
 title: Inventário offline de referências documentais e processuais
 description: Proposta experimental de identificação lexical de candidatos no HTML editorial local
+operation: documento.referencias
 ---
 
 # documento referencias (proposta R320)

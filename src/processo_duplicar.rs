@@ -218,16 +218,32 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 .context("DuplicacaoIncerta")?;
                 let (arvore, _) = obter_tela(&mut rede, &acoes.cookie, tela.arvore.as_str())
                     .context("DuplicacaoIncerta")?;
-                Some(
-                    confirmacao::conferir_copia(
-                        &arvore,
-                        &destino.id,
-                        numero.as_str(),
-                        &oferta,
-                        escolhido,
-                    )
-                    .context("DuplicacaoIncerta")?,
+                let novo = confirmacao::conferir_copia(
+                    &arvore,
+                    &destino.id,
+                    numero.as_str(),
+                    &oferta,
+                    escolhido,
                 )
+                .context("DuplicacaoIncerta")?;
+                let colheita = crate::colheita_do_controle::Colheita::do_cookie(
+                    indice,
+                    &instalacao,
+                    &acoes.cookie,
+                    sessao.url_do_controle,
+                );
+                colheita.colher_processo_conferido(
+                    &novo.nup,
+                    &novo.id,
+                    &destino.url,
+                    tela.arvore.as_str(),
+                );
+                indice.registrar_documentos(
+                    &instalacao,
+                    &novo.id,
+                    &[(&novo.numero_da_copia, &novo.id_da_copia)],
+                );
+                Some(novo)
             } else {
                 None
             };

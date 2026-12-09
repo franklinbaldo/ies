@@ -82,21 +82,20 @@ fn ler_via<V: EnvioDoControle>(
     })
 }
 
-/// A mesma leitura, tipada: o `bloco incluir` reaproveita o detalhe.
-pub(crate) fn ler_tipado_via<V: EnvioDoControle>(
+pub(crate) fn ler_detalhe_tipado_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
     tipo: TipoBloco,
-    numero: Option<&str>,
-    pagina: Option<u32>,
+    numero: &str,
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> Result<Lido, FalhaLeitura> {
     ler_tipado(
-        abertura::Abertura::nova(sessao, &Colheita::nenhuma(), envio),
+        abertura::Abertura::nova(sessao, colheita, envio),
         unidade_esperada,
         tipo,
-        numero,
-        pagina,
+        Some(numero),
+        None,
     )
 }
 
@@ -107,18 +106,7 @@ fn ler_tipado<V: EnvioDoControle>(
     numero: Option<&str>,
     pagina: Option<u32>,
 ) -> Result<Lido, FalhaLeitura> {
-    let esperada = unidade_esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
-    let esperada = esperada.as_deref();
-    let (unidade, lista) = if let Some(guardada) = abertura.guardada(tipo, esperada)? {
-        guardada
-    } else {
-        let (controle, unidade) = abertura.controle(esperada)?;
-        let url = bloco::link_do_menu(&controle.instalacao, &controle.url, &controle.html, tipo)?;
-        (
-            unidade.clone(),
-            abertura.publicada(&controle.instalacao, &url, tipo, &unidade)?,
-        )
-    };
+    let (unidade, lista) = abertura.lista(tipo, unidade_esperada)?;
     let escopo_criacao = tipo == TipoBloco::Assinatura && bloco::escopo_criacao(&lista.tela.html);
     let tela = &lista.tela;
     let lista = if pagina == Some(2) && tipo == TipoBloco::Interno {

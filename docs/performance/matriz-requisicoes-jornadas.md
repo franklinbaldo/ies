@@ -1,0 +1,39 @@
+# Jornadas e entradas por ID
+
+Consulte os totais por operação na [matriz de requisições](matriz-requisicoes.md).
+
+## Reúso entre comandos
+
+Conte as requisições de cada etapa na ordem em que a pessoa usa os comandos e some o total. A etapa anterior pode guardar uma oferta que a seguinte usa na mesma sessão e unidade. Se uma consulta extra servir apenas para aquecer o índice, inclua seu custo na jornada.
+
+| Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
+| --- | --- | --- | --- | --- |
+| Listar um catálogo completo de tipos de processo e abrir a prévia de criação | 2 GETs | 3 → 2 ao reusar a oferta do catálogo | 5 → 4 | [Bancada CLI](../../tests/aies_processo_criar_cli/catalogo.rs) |
+| Fazer a prévia e confirmar a criação de documento relacionado a uma publicação | 5 requisições | 10 → 5 ao reusar os links de trabalho e árvore da prévia | 15 → 10 | [Bancada CLI](../../tests/aies_documento_criar_cli/relacionada.rs) |
+| Buscar processos na página 2 com autocomplete e abrir um resultado até a árvore | 5 requisições | 3 → 2 ao usar o link de trabalho publicado no resultado | 8 → 7 | [PEN3](../validacao-live/2026-12-09-pen3-busca-abrir-processo.md) |
+| Listar blocos de assinatura e devolver um bloco recebido | 2 GETs | 7 → 5 ao usar a oferta da lista antes e depois do POST | 9 → 7 | [Bancada CLI](../../tests/aies_bloco_cli/devolver.rs) |
+| Listar blocos de assinatura, fazer prévia e confirmar a disponibilização | 2 GETs | 15 → 12 ao reutilizar a lista (prévia 5 → 4; confirmação 10 → 8) | 17 → 14 | [Bancada CLI](../../tests/aies_bloco_cli/cadeia/disponibilizar_reuso.rs) |
+| Listar blocos, fazer prévia e confirmar a conclusão, depois fazer prévia e confirmar a reabertura | 2 GETs | 17 → 11 ao reusar a oferta da lista, com filtro nas etapas que consultam o bloco concluído | 19 → 13 | [Bancada CLI](../../tests/aies_bloco_cli/cadeia/ciclo_reuso.rs) |
+| Listar blocos de assinatura, fazer a prévia e confirmar a exclusão de um bloco vazio | 2 GETs | 10 → 7 ao reusar a oferta da lista. A releitura mantém o filtro de todos os estados | 12 → 9 | [Bancada CLI](../../tests/aies_bloco_cli/excluir_cadeia.rs) |
+| Listar blocos de assinatura, fazer a prévia e confirmar o cancelamento da disponibilização | 2 GETs | 13 → 10 ao reusar a oferta da lista, com releitura de lista, cadastro e documentos | 15 → 12 | [Bancada CLI](../../tests/aies_bloco_cli/cancelar_disponibilizacao_cadeia.rs) |
+| Fazer a prévia e confirmar a exclusão de um processo vazio | 3 GETs | 7 → 6 ao reusar o link de trabalho. A confirmação relê o Controle e pesquisa o NUP após a escrita | 10 → 9 | [Bancada CLI](../../tests/aies_processo_criar_cli/exclusao.rs) |
+
+## Entradas por ID sem `infra_hash`
+
+Com a sessão ativa e os IDs internos conhecidos, o IES usa a entrada direta
+quando precisa descobrir o link assinado. Conte o GET da entrada e o GET
+ao destino do `302` separadamente. As duas formas usam
+`procedimento_trabalhar`. [Decisão e ensaios](../arquitetura/0003-indice-local.md)
+
+| Destino | IDs na entrada | Até o resultado | Evidência do aceite |
+| --- | --- | --- | --- |
+| Árvore do processo | `id_procedimento` | 3 GETs, incluindo a árvore | [UnB, Goiás e PEN1](../validacao-live/2026-11-03-processo-obter-arvore.md#resultado) |
+| Conteúdo do documento interno | `id_procedimento` e `id_documento` | 4 GETs, incluindo árvore e conteúdo | [Aceite na UnB](../arquitetura/0003-indice-local.md) · [Fluxo de 4 GETs em bancada](../../src/processo_obter/tests_documento_indice.rs) |
+
+Um link assinado da árvore já guardado na mesma sessão leva ao processo
+com 1 GET e ao documento com 2. Com apenas o link de trabalho guardado,
+os totais são 2 e 3. O caminho por ID dispensa o GET do Controle e o POST
+da busca quando o IES já sabe os IDs. Se a ação de pesquisa rápida já
+estiver guardada, os totais empatam. As rotas `documento_visualizar` e
+`procedimento_visualizar` sem assinatura foram recusadas nas formas
+testadas. [Decisão e ensaios](../arquitetura/0003-indice-local.md)

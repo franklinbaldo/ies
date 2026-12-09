@@ -193,6 +193,7 @@ fn incluir_processo(
             }
             processo_sintetico::confirmar(
                 &referencias,
+                &colheita,
                 &processo_sintetico::Destino {
                     bloco: &detalhe,
                     unidade: &lido.unidade,

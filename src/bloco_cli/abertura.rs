@@ -24,6 +24,22 @@ pub(super) struct Abertura<'a, 'i, V> {
 }
 
 impl<V: EnvioDoControle> Abertura<'_, '_, V> {
+    pub(super) fn lista(
+        &mut self,
+        tipo: TipoBloco,
+        esperada: Option<&str>,
+    ) -> Result<(String, ListaAberta), FalhaLeitura> {
+        let esperada = esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
+        let esperada = esperada.as_deref();
+        if let Some(guardada) = self.guardada(tipo, esperada)? {
+            return Ok(guardada);
+        }
+        let (controle, unidade) = self.controle(esperada)?;
+        let url = bloco::link_do_menu(&controle.instalacao, &controle.url, &controle.html, tipo)?;
+        let lista = self.publicada(&controle.instalacao, &url, tipo, &unidade)?;
+        Ok((unidade, lista))
+    }
+
     pub(super) fn controle(
         &mut self,
         esperada: Option<&str>,

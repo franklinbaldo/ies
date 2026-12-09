@@ -288,6 +288,7 @@ fn normalizar_nome(nome: &str) -> String {
 fn abrir(
     sessao: &ReferenciasDaSessao,
     unidade: Option<&str>,
+    colheita: &super::Colheita<'_>,
     envio: &mut impl EnvioDoControle,
 ) -> anyhow::Result<PaginaDaLista> {
     abrir_lista_via(
@@ -295,7 +296,7 @@ fn abrir(
         sessao.origem(),
         sessao.cookie(),
         unidade,
-        &super::Colheita::nenhuma(),
+        colheita,
         |url, cookie| envio.get(url, cookie),
     )
 }
@@ -312,6 +313,7 @@ struct Resultado<'a> {
 fn criar_via<'a, V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade: Option<&str>,
+    colheita: &super::Colheita<'_>,
     nome: &'a str,
     confirmar: bool,
     envio: &mut V,
@@ -320,7 +322,7 @@ fn criar_via<'a, V: EnvioDoControle>(
         !confirmar || sessao.origem() == ORIGEM,
         "ConfirmacaoDeGrupoBlocoRestritaABancada"
     );
-    let lista = abrir(sessao, unidade, envio)?;
+    let lista = abrir(sessao, unidade, colheita, envio)?;
     let antes = integral(&lista)?;
     let url = url_novo(&lista)?;
     let resposta = envio.get(&url, sessao.cookie().valor()?)?;
@@ -339,7 +341,7 @@ fn criar_via<'a, V: EnvioDoControle>(
     let id_grupo = if confirmar {
         let aviso = "Criação de grupo não confirmada. Consulte a lista antes de repetir";
         let retorno = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let releitura = abrir(sessao, Some(&lista.unidade), envio).context(aviso)?;
+        let releitura = abrir(sessao, Some(&lista.unidade), colheita, envio).context(aviso)?;
         let RespostaDoEnvio::Redirecionamento(retorno) = retorno.context(aviso)? else {
             anyhow::bail!(aviso);
         };
@@ -365,6 +367,9 @@ pub(crate) fn executar(cli: &crate::Cli, grupo: &GrupoBloco) -> anyhow::Result<(
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = super::Colheita::das_referencias(&indice, &sessao);
+    let mut envio = crate::visao_do_controle::EnvioContado::novo(EnvioHttps);
     let (nome, confirmar) = match &grupo.acao {
         GrupoBlocoAcao::Criar { nome, confirmar } => (nome, confirmar),
         GrupoBlocoAcao::Alterar {
@@ -372,19 +377,22 @@ pub(crate) fn executar(cli: &crate::Cli, grupo: &GrupoBloco) -> anyhow::Result<(
             nome,
             confirmar,
         } => {
-            return alterar::executar(cli, &sessao, id, nome, *confirmar);
+            return alterar::executar(cli, &sessao, &colheita, id, nome, *confirmar, &mut envio);
         }
         GrupoBlocoAcao::Excluir { id, confirmar } => {
-            return excluir::executar(cli, &sessao, id, *confirmar);
+            return excluir::executar(cli, &sessao, &colheita, id, *confirmar, &mut envio);
         }
     };
     let resultado = criar_via(
         &sessao,
         cli.unidade.as_deref(),
+        &colheita,
         nome,
         *confirmar,
-        &mut EnvioHttps,
+        &mut envio,
     )?;
+    let mut resultado = resultado;
+    resultado.requisicoes = envio.pedidos.total();
     if cli.json {
         println!("{}", serde_json::to_string(&resultado)?);
     } else if let Some(id) = resultado.id_grupo {

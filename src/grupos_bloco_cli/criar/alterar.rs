@@ -11,7 +11,7 @@ use crate::formulario_web::{
 };
 use crate::tela_html::arvore;
 use crate::transporte::sessao::ReferenciasDaSessao;
-use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
+use crate::visao_do_controle::EnvioDoControle;
 use anyhow::{Context, ensure};
 use serde::Serialize;
 
@@ -138,6 +138,7 @@ struct Resultado<'a> {
 fn alterar_via<'a>(
     sessao: &ReferenciasDaSessao,
     unidade: Option<&str>,
+    colheita: &super::super::Colheita<'_>,
     id: &'a str,
     nome: &'a str,
     confirmar: bool,
@@ -147,7 +148,7 @@ fn alterar_via<'a>(
         !confirmar || sessao.origem() == ORIGEM,
         "ConfirmacaoDeGrupoBlocoRestritaABancada"
     );
-    let lista = abrir(sessao, unidade, envio)?;
+    let lista = abrir(sessao, unidade, colheita, envio)?;
     let antes = integral(&lista)?;
     let grupo = antes
         .iter()
@@ -175,7 +176,7 @@ fn alterar_via<'a>(
     if confirmar {
         let aviso = "Alteração do grupo não confirmada. Consulte a lista antes de repetir";
         let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let releitura = abrir(sessao, Some(&lista.unidade), envio).context(aviso)?;
+        let releitura = abrir(sessao, Some(&lista.unidade), colheita, envio).context(aviso)?;
         let RespostaDoEnvio::Redirecionamento(retorno) = resposta.context(aviso)? else {
             anyhow::bail!(aviso);
         };
@@ -199,18 +200,23 @@ fn alterar_via<'a>(
 pub(super) fn executar(
     cli: &crate::Cli,
     sessao: &ReferenciasDaSessao,
+    colheita: &super::super::Colheita<'_>,
     id: &str,
     nome: &str,
     confirmar: bool,
+    envio: &mut crate::visao_do_controle::EnvioContado<impl EnvioDoControle>,
 ) -> anyhow::Result<()> {
     let resultado = alterar_via(
         sessao,
         cli.unidade.as_deref(),
+        colheita,
         id,
         nome,
         confirmar,
-        &mut EnvioHttps,
+        envio,
     )?;
+    let mut resultado = resultado;
+    resultado.requisicoes = envio.pedidos.total();
     if cli.json {
         println!("{}", serde_json::to_string(&resultado)?);
     } else if resultado.confirmado {

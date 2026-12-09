@@ -1,11 +1,13 @@
 //! Exclusão singular de bloco de assinatura vazio, exclusivamente na bancada.
-use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao};
+use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, BlocoLido, TipoBloco};
 use crate::bloco_estado::EstadoDoBloco;
+use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::{RespostaDoEnvio, TelaServida, enviar_submissao_via};
+use crate::indice_local::IndiceLocal;
 use crate::tela_html::arvore;
-use crate::{Cli, configuracao, controle_contexto, controle_reconhecido, transporte};
+use crate::{Cli, configuracao, controle_contexto};
 
 mod derivacao;
 
@@ -41,48 +43,33 @@ fn ausencia_integral(html: &crate::tela_html::HtmlServido, numero: &str) -> anyh
 }
 
 fn reler<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
+    abertura: &mut Abertura<'_, '_, V>,
     unidade: &str,
     numero: &str,
-    envio: &mut V,
 ) -> anyhow::Result<()> {
-    let controle = super::ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| envio.get(url, cookie),
-    )?;
-    anyhow::ensure!(
-        controle_reconhecido::unidade_do_controle(&controle.html)? == unidade,
-        FalhaLeitura::UnidadeInesperada
-    );
-    let url = bloco::link_do_menu(
-        &controle.instalacao,
-        &controle.url,
-        &controle.html,
-        TipoBloco::Assinatura,
-    )?;
-    let resposta = envio.get(&url, sessao.cookie().valor()?)?;
-    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+    let (_, aberta) = abertura.lista(TipoBloco::Assinatura, Some(unidade))?;
+    let tela = aberta.tela;
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
         .ok_or(FalhaLeitura::NaoConfirmado)?;
-    let html = transporte::decodificar_resposta(resposta)?;
-    conferir_unidade(&html, unidade)?;
-    let lista = bloco::ler_lista(&html, TipoBloco::Assinatura)?;
+    conferir_unidade(&tela.html, unidade)?;
+    let lista = aberta.lista;
     anyhow::ensure!(
         !lista.lista.itens.iter().any(|b| b.numero == numero),
         FalhaLeitura::NaoConfirmado
     );
     // O GET padrão omite Concluído: nunca certifica exclusão por si só.
     let filtro = super::concluir::filtro::derivar_filtro(
-        &controle.instalacao,
+        &tela.instalacao,
         &TelaServida {
-            url: &url,
-            html: &html,
+            url: &tela.url,
+            html: &tela.html,
             codificacao,
         },
         unidade,
     )?;
-    let resposta = enviar_submissao_via(filtro, sessao.cookie(), |s, c| envio.post(s, c))?;
+    let resposta = enviar_submissao_via(filtro, abertura.sessao.cookie(), |s, c| {
+        abertura.envio.post(s, c)
+    })?;
     let RespostaDoEnvio::Html(filtrada) = resposta else {
         return Err(FalhaLeitura::NaoConfirmado.into());
     };
@@ -91,40 +78,23 @@ fn reler<V: EnvioDoControle>(
 }
 
 fn executar_via<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
+    mut abertura: Abertura<'_, '_, V>,
     esperada: Option<&str>,
     numero: &str,
     confirmar: bool,
-    envio: &mut V,
 ) -> anyhow::Result<Recibo> {
+    let sessao = abertura.sessao;
     anyhow::ensure!(
         sessao.origem() == "https://sei.test/sei",
         FalhaLeitura::NaoConfirmado
     );
-    let controle = super::ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| envio.get(url, cookie),
-    )?;
-    let unidade = controle_reconhecido::unidade_do_controle(&controle.html)?;
-    anyhow::ensure!(
-        esperada.is_none_or(|v| v.split_whitespace().collect::<Vec<_>>().join(" ") == unidade),
-        FalhaLeitura::UnidadeInesperada
-    );
-    let url = bloco::link_do_menu(
-        &controle.instalacao,
-        &controle.url,
-        &controle.html,
-        TipoBloco::Assinatura,
-    )?;
+    let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, esperada)?;
+    let tela = aberta.tela;
     let cookie = sessao.cookie().valor()?;
-    let resposta = envio.get(&url, cookie)?;
-    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
         .ok_or(FalhaLeitura::NaoConfirmado)?;
-    let html = transporte::decodificar_resposta(resposta)?;
-    conferir_unidade(&html, &unidade)?;
-    let lista = bloco::ler_lista(&html, TipoBloco::Assinatura)?;
+    conferir_unidade(&tela.html, &unidade)?;
+    let lista = aberta.lista;
     let item = lista
         .lista
         .itens
@@ -136,7 +106,7 @@ fn executar_via<V: EnvioDoControle>(
         FalhaLeitura::NaoConfirmado
     );
     let href = lista.href_do_bloco(numero)?;
-    let dom = arvore(&html);
+    let dom = arvore(&tela.html);
     let tabela = dom
         .com_id("tblBlocos")
         .next()
@@ -159,12 +129,12 @@ fn executar_via<V: EnvioDoControle>(
         FalhaLeitura::NaoConfirmado
     );
     let action = oferta.atributo("href").ok_or(FalhaLeitura::NaoConfirmado)?;
-    bloco::resolver_link(&controle.instalacao, &url, action, ACAO, None)?;
+    bloco::resolver_link(&tela.instalacao, &tela.url, action, ACAO, None)?;
     let submissao = derivacao::derivar(
-        &controle.instalacao,
+        &tela.instalacao,
         &TelaServida {
-            url: &url,
-            html: &html,
+            url: &tela.url,
+            html: &tela.html,
             codificacao,
         },
         &unidade,
@@ -172,25 +142,26 @@ fn executar_via<V: EnvioDoControle>(
         action,
     )?;
     let detalhe = super::destinos::confirmacao::ler_detalhe(
-        &controle.instalacao,
-        &url,
+        &tela.instalacao,
+        &tela.url,
         &lista,
         numero,
         cookie,
-        envio,
+        abertura.envio,
     )?;
     anyhow::ensure!(
         detalhe.total_declarado == 0 && detalhe.itens.is_empty(),
         FalhaLeitura::NaoConfirmado
     );
     if confirmar {
-        let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
+        let resposta =
+            enviar_submissao_via(submissao, sessao.cookie(), |s, c| abertura.envio.post(s, c));
         let aceite = matches!(
             resposta,
             Ok(RespostaDoEnvio::Redirecionamento(r))
                 if r.localizacao() == Some("controlador.php?acao=bloco_assinatura_listar&acao_origem=bloco_assinatura_excluir_sintetico")
         );
-        reler(sessao, &unidade, numero, envio).map_err(|e| e.context(AVISO))?;
+        reler(&mut abertura, &unidade, numero).map_err(|e| e.context(AVISO))?;
         anyhow::ensure!(
             aceite,
             anyhow::Error::new(FalhaLeitura::NaoConfirmado).context(AVISO)
@@ -206,12 +177,13 @@ fn executar_via<V: EnvioDoControle>(
 pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Result<()> {
     let a = configuracao::arquivos_de_acesso()?;
     let sessao = ReferenciasDaSessao::ler(&a.url_controle, &a.origem, &a.cookie)?;
+    let indice = IndiceLocal::da_configuracao(&a);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let recibo = executar_via(
-        &sessao,
+        Abertura::nova(&sessao, &colheita, &mut EnvioHttps),
         cli.unidade.as_deref(),
         numero,
         confirmar,
-        &mut EnvioHttps,
     )?;
     if cli.json {
         println!("{}", serde_json::to_string_pretty(&recibo)?);

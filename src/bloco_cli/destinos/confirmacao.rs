@@ -1,6 +1,6 @@
 //! Consumidor GREEN candidato #876. Somente após RED causal e autorização.
 use super::cadastro::{self, CadastroConfirmacao};
-use super::{EnvioDoControle, ErroDestino, FalhaLeitura, ReferenciasDaSessao};
+use super::{Abertura, EnvioDoControle, ErroDestino, FalhaLeitura};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, ErroBloco, ListaComLinks, TipoBloco};
 use crate::bloco_detalhe::{BlocoDetalhado, ler_detalhe_anotacoes_literais};
@@ -10,7 +10,7 @@ use crate::formulario_web::{
     enviar_submissao_via,
 };
 use crate::instalacao::Instalacao;
-use crate::{controle_reconhecido, transporte};
+use crate::transporte;
 
 pub(in crate::bloco_cli) fn ler_detalhe<V: EnvioDoControle>(
     instalacao: &Instalacao,
@@ -43,7 +43,7 @@ pub(in crate::bloco_cli) fn ler_detalhe<V: EnvioDoControle>(
     Ok(detalhe)
 }
 
-// O Location sintético não é navegado. A lista é encontrada novamente no Controle.
+// O Location sintético é conferido como dado antes de emitir o recibo.
 fn aceite(r: &Redirecionamento302) -> bool {
     r.localizacao()
         .and_then(|l| consulta_do_controlador(l, r.url_do_envio()))
@@ -70,69 +70,52 @@ fn reler_cadastro<V: EnvioDoControle>(
 }
 
 fn reler<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
+    abertura: &mut Abertura<'_, '_, V>,
     unidade: &str,
     numero: &str,
-    envio: &mut V,
 ) -> Result<(CadastroConfirmacao, BlocoDetalhado), ErroDestino> {
-    let controle = super::super::ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| envio.get(url, cookie),
-    )?;
-    if controle_reconhecido::unidade_do_controle(&controle.html).map_err(FalhaLeitura::from)?
-        != unidade
-    {
-        return Err(FalhaLeitura::UnidadeInesperada.into());
-    }
-    let url_lista = bloco::link_do_menu(
-        &controle.instalacao,
-        &controle.url,
-        &controle.html,
-        TipoBloco::Assinatura,
-    )
-    .map_err(FalhaLeitura::from)?;
-    let cookie = sessao.cookie().valor()?;
-    let html = transporte::decodificar_resposta(envio.get(&url_lista, cookie)?)?;
-    let lista = bloco::ler_lista(&html, TipoBloco::Assinatura).map_err(FalhaLeitura::from)?;
+    let (_, aberta) = abertura.lista(TipoBloco::Assinatura, Some(unidade))?;
+    let tela = aberta.tela;
+    let lista = aberta.lista;
+    let cookie = abertura.sessao.cookie().valor()?;
     // Obter ambos os resultados antes de propagar erro cadastral:
     // o negativo SemEfeito também precisa de releitura independente do detalhe.
     let cadastro = reler_cadastro(
-        &controle.instalacao,
-        &url_lista,
+        &tela.instalacao,
+        &tela.url,
         &lista,
         numero,
         cookie,
-        envio,
+        abertura.envio,
     );
     let detalhe = ler_detalhe(
-        &controle.instalacao,
-        &url_lista,
+        &tela.instalacao,
+        &tela.url,
         &lista,
         numero,
         cookie,
-        envio,
+        abertura.envio,
     );
     Ok((cadastro?, detalhe?))
 }
 
 pub(super) fn enviar_e_conferir<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
+    mut abertura: Abertura<'_, '_, V>,
     unidade: &str,
     numero: &str,
     submissao: SubmissaoDerivada,
     esperado: &CadastroConfirmacao,
     antes: &BlocoDetalhado,
-    envio: &mut V,
 ) -> Result<(), ErroDestino> {
     // A submissão não é Clone e o envio a consome. Não seguir 302 nem repetir POST.
-    let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
+    let resposta = enviar_submissao_via(submissao, abertura.sessao.cookie(), |s, c| {
+        abertura.envio.post(s, c)
+    });
     let Ok(RespostaDoEnvio::Redirecionamento(r)) = resposta else {
         return Err(FalhaLeitura::NaoConfirmado.into());
     };
     let (cadastro, detalhe) =
-        reler(sessao, unidade, numero, envio).map_err(|_| FalhaLeitura::NaoConfirmado)?;
+        reler(&mut abertura, unidade, numero).map_err(|_| FalhaLeitura::NaoConfirmado)?;
     if !aceite(&r) || &cadastro != esperado || &detalhe != antes {
         return Err(FalhaLeitura::NaoConfirmado.into());
     }

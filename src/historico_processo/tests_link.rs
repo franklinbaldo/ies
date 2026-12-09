@@ -143,3 +143,37 @@ fn link_de_outro_processo_e_recusa() {
         Err(super::ErroLinkDoHistorico::EnderecoDoHistoricoDeOutroProcesso)
     );
 }
+
+#[test]
+fn link_guardado_revalida_instalacao_acao_e_processo() {
+    let url = esperado();
+    assert_eq!(
+        conferir_link_guardado(&instalacao(), &url, ID)
+            .unwrap()
+            .as_str(),
+        url
+    );
+    assert_eq!(
+        conferir_link_guardado(&instalacao(), &url, "11"),
+        Err(super::ErroLinkDoHistorico::EnderecoDoHistoricoDeOutroProcesso)
+    );
+    assert_eq!(
+        conferir_link_guardado(
+            &instalacao(),
+            &url.replace(
+                "procedimento_consultar_historico",
+                "procedimento_atualizar_andamento"
+            ),
+            ID
+        ),
+        Err(super::ErroLinkDoHistorico::EnderecoDoHistoricoNaoReconhecido)
+    );
+    assert_eq!(
+        conferir_link_guardado(
+            &Instalacao::interpretar("https://outro.exemplo.gov.br/sei").unwrap(),
+            &url,
+            ID
+        ),
+        Err(super::ErroLinkDoHistorico::EnderecoDoHistoricoNaoReconhecido)
+    );
+}

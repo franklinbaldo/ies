@@ -34,27 +34,29 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | --- | --- | --- | --- |
 | `assunto.buscar` | Autocomplete independente | 3 → 2 | [PEN3](https://github.com/franklinbaldo/ies/pull/1254) |
 | `base_conhecimento.buscar` | Pesquisa ou abertura de artigo, com ou sem a oferta do menu na mesma sessão e unidade | 3 → 2 na pesquisa; 4 → 3 ao abrir o artigo | [Bancada CLI](../../tests/aies_documento_cli/testes_base_conhecimento.rs) · [Código](../../src/base_conhecimento_cli.rs) |
-| `bloco.alterar` | Adicionar unidade de destino, com autocomplete e releitura | 4 na prévia e 10 na confirmação | [Código](../../src/bloco_cli/destinos.rs#L126) · [Releitura](../../src/bloco_cli/destinos/confirmacao.rs#L72) |
+| `bloco.alterar` | Adicionar unidade de destino, com autocomplete e oferta da lista na mesma sessão e unidade | 4 → 3 na prévia e 10 → 8 na confirmação, com releitura da lista, do cadastro e dos documentos depois do POST mutador | [Bancada CLI](../../tests/bloco_destino_https/executar_caso.rs) · [Releitura](../../src/bloco_cli/destinos/confirmacao.rs) |
 | `bloco.anotar` | Anotação em bloco de assinatura, com oferta da lista na mesma sessão e unidade | 4 → 3 na prévia e 8 → 6 na confirmação com alteração e releitura | [Bancada CLI](../../tests/aies_bloco_cli/retirar.rs) |
-| `bloco.concluir` | Bloco de assinatura com releitura padrão ou pelo filtro | 2 na prévia e 5 ou 6 na confirmação | [Código](../../src/bloco_cli/concluir.rs#L103) · [Releitura](../../src/bloco_cli/concluir/confirmacao.rs#L50) |
+| `bloco.cancelar_disponibilizacao` | Cancelamento na geradora, com oferta da lista na mesma sessão e unidade | 4 → 3 na prévia e 9 → 7 na confirmação, com um POST mutador e releitura da lista, cadastro e documentos | [Bancada CLI](../../tests/aies_bloco_cli/cancelar_disponibilizacao_cadeia.rs) · [Contrato](../../contracts/cli/bloco-cancelar-disponibilizacao.md) |
+| `bloco.concluir` | Bloco de assinatura com releitura padrão ou pelo filtro | 2 → 1 na prévia e 6 → 4 na confirmação com filtro, quando a lista está no índice da sessão e unidade. Sem filtro e sem índice, a confirmação faz 5 | [Bancada CLI](../../tests/aies_bloco_cli/cadeia/ciclo_reuso.rs) · [Releitura](../../src/bloco_cli/concluir/confirmacao.rs) |
 | `bloco.criar` | Bloco de assinatura na prévia e confirmação | 3 → 2 na prévia e 6 → 4 na confirmação | [Teste de reúso](../../src/bloco_cli/tests_reuso.rs) · [Bancada](../../tests/aies_bloco_cli/fluxo.rs#L63) |
 | `bloco.devolver` | Bloco recebido, com oferta da lista da mesma sessão e unidade | 2 → 1 na prévia e 7 → 5 na confirmação, com releitura depois do POST | [Bancada CLI](../../tests/aies_bloco_cli/devolver.rs) |
-| `bloco.disponibilizar` | Bloco gerado com documentos e destinos | 5 na prévia; 10 na confirmação sem oferta escopada, 9 quando Controle e lista publicam escopo de sessão/unidade e a leitura após POST reutiliza a lista | [Código](../../src/bloco_cli/disponibilizar.rs#L112) · [Bancada escopada](../../tests/aies_bloco_cli/cadeia/disponibilizar_reuso.rs) |
-| `bloco.excluir` | Bloco de assinatura vazio, com filtro na verificação | 3 na prévia e 7 na confirmação | [Código](../../src/bloco_cli/excluir.rs#L93) · [Releitura](../../src/bloco_cli/excluir.rs#L44) |
-| `bloco.incluir` | Documento ausente em bloco de assinatura, ou processo ausente em bloco interno ou de reunião | Documento: abertura + 4 na prévia e + 8 na confirmação. Processo: resolução do bloco + abertura na prévia e mais 6 na confirmação. Com as três ofertas guardadas, a resolução passa de 5 para 4 GETs | [Reúso do catálogo](../../src/bloco_cli/tests_reuso.rs) · [Documento](../../src/bloco_incluir.rs#L219) · [Processo](../../src/bloco_incluir_cli.rs#L125) · [Confirmação](../../src/bloco_incluir/processo_sintetico.rs#L187) |
+| `bloco.disponibilizar` | Bloco gerado com documentos e destinos | 5 na prévia e 10 na confirmação a frio; 9 na execução isolada quando a própria confirmação publica oferta escopada; 4 na prévia e 8 na confirmação com a lista previamente indexada na mesma sessão/unidade | [Código](../../src/bloco_cli/disponibilizar.rs#L112) · [Bancada CLI](../../tests/aies_bloco_cli/cadeia/disponibilizar_reuso.rs) |
+| `bloco.excluir` | Bloco de assinatura vazio, com oferta da lista na mesma sessão e unidade | 3 → 2 na prévia e 7 → 5 na confirmação. Mantém o filtro de todos os estados na releitura | [Bancada CLI](../../tests/aies_bloco_cli/excluir_cadeia.rs) · [Releitura](../../src/bloco_cli/excluir.rs) |
+| `bloco.incluir` | Documento ausente em bloco de assinatura ou processo ausente em bloco interno ou de reunião | Documento sem índice: 8 na prévia e 12 na confirmação. A lista indexada reduz a releitura pós-POST de 3 para 2 GETs nos dois fluxos. Processo: resolução do bloco + abertura na prévia, mais 6 na confirmação sem índice e mais 5 quando a releitura usa a lista. Com as três ofertas guardadas, a resolução do bloco passa de 5 para 4 GETs | [Documento](../../tests/aies_documento_cli/testes_bloco_incluir_reuso.rs) · [Processo](../../tests/aies_documento_cli/testes_bloco_incluir_processo/ausente.rs) · [Resolução](../../src/bloco_cli/tests_reuso.rs) |
 | `bloco.listar` | Primeira página ou página interna 2 | 2 → 1 GET na primeira página; 3 → 2 na página 2, incluindo 1 POST | [Teste de reuso](../../src/bloco_cli/tests_reuso.rs) · [Contrato](../../contracts/cli/bloco-listar.md) |
 | `bloco.obter` | Número identificado em uma das listas oferecidas, detalhe publicado | 5 → 4 GETs com os três menus no índice; 3 GETs quando o Controle oferece um só tipo | [Teste de reuso](../../src/bloco_cli/tests_reuso.rs) · [Bancada](../../tests/aies_bloco_cli.rs) |
-| `bloco.reabrir` | Bloco concluído visível na lista ou localizado pelo filtro | 2 ou 3 na prévia e 5 ou 6 na confirmação | [Código](../../src/bloco_cli/reabrir.rs#L135) |
+| `bloco.reabrir` | Bloco concluído visível na lista ou localizado pelo filtro | Com filtro, 3 → 2 na prévia e 6 → 4 na confirmação quando a lista está no índice da sessão e unidade. Sem filtro e sem índice, a prévia faz 2 e a confirmação faz 5 | [Bancada CLI](../../tests/aies_bloco_cli/cadeia/ciclo_reuso.rs) · [Código](../../src/bloco_cli/reabrir.rs) |
 | `bloco.retirar` | Retirada de documento, com oferta da lista na mesma sessão e unidade | 3 → 2 na prévia e 7 → 5 na confirmação com releitura | [Bancada CLI](../../tests/aies_bloco_cli/retirar.rs) |
 | `cadastro.listar` | Catálogo de tipos completo ou com filtro Todos | 2 → 1 com a oferta da mesma sessão e unidade. Se a página inicial for parcial, some 1 POST para o filtro | [Bancada CLI](../../tests/aies_processo_criar_cli/catalogo.rs) · [Replay de Goiás](../../src/processo_criar/catalogo/acervo.rs) |
+| `cli.esquema` | Lista os comandos de primeiro nível | 0 | [Contrato](../../contracts/cli/esquema.md) · [Bancada CLI](../../tests/cli_contract.rs) |
 | `contato.buscar` | Autocomplete independente | 3 → 2 pelo caminho compartilhado | [PEN3](../validacao-live/2026-12-09-pen3-reuso-contato.md) · [Código](../../src/catalogo_buscar_cli.rs) |
 | `credenciais.cofre` | Salvar, consultar ou excluir no cofre | 0 | [Contrato](../../contracts/cli/credenciais.md) |
 | `grupo_acompanhamento.alterar` | Renomear grupo | 4 → 2 na prévia e 7 → 4 na confirmação com catálogo indexado | [Bancada](../../tests/aies_acompanhamento_cli/reuso_grupos.rs) |
 | `grupo_acompanhamento.criar` | Cadastrar grupo | 4 → 2 na prévia e 7 → 4 na confirmação com catálogo indexado | [Bancada](../../tests/aies_acompanhamento_cli/reuso_grupos.rs) |
 | `grupo_acompanhamento.excluir` | Grupo sem vínculos | 3 → 1 na prévia e 6 → 3 na confirmação com catálogo indexado | [Bancada](../../tests/aies_acompanhamento_cli/reuso_grupos.rs) |
-| `grupo_bloco.alterar` | Alteração de nome com releitura do catálogo | 4 na prévia e 8 na confirmação | [Bancada](../../tests/aies_bloco_cli/grupo_criar.rs#L109) |
-| `grupo_bloco.criar` | Catálogo de grupos com releitura após criar | 4 na prévia e 8 na confirmação | [Bancada](../../tests/aies_bloco_cli/grupo_criar.rs#L67) |
-| `grupo_bloco.excluir` | Exclusão por ID com releitura do catálogo | 3 na prévia e 7 na confirmação | [Bancada](../../tests/aies_bloco_cli/grupo_criar.rs#L176) |
+| `grupo_bloco.alterar` | Alteração de nome com releitura do catálogo; frio ou usando oferta publicada e validada da mesma sessão/unidade | 4 na prévia e 8 na confirmação a frio; 2/4 com a lista de grupos guardada. | [Bancada CLI](../../tests/aies_bloco_cli/grupo_criar.rs#L109) · [Reúso da lista](../../src/grupos_bloco_cli/reuso.rs) |
+| `grupo_bloco.criar` | Catálogo de grupos com releitura após criar; frio ou usando oferta publicada e validada da mesma sessão/unidade | 4 na prévia e 8 na confirmação a frio; 2/4 com a lista de grupos guardada. | [Bancada CLI](../../tests/aies_bloco_cli/grupo_criar.rs#L67) · [Reúso quente](../../tests/aies_bloco_cli/grupo_criar.rs) |
+| `grupo_bloco.excluir` | Exclusão por ID com releitura do catálogo; frio ou usando oferta publicada e validada da mesma sessão/unidade | 3 na prévia e 7 na confirmação a frio; 1/3 com a lista de grupos guardada. | [Bancada CLI](../../tests/aies_bloco_cli/grupo_criar.rs#L176) · [Reúso da lista](../../src/grupos_bloco_cli/reuso.rs) |
 | `grupo_contato.alterar` | Troca de membro e descrição | 5 → 4 na prévia e 9 → 7 na confirmação | [Bancada](../../tests/aies_grupo_contato_cli/alteracao.rs) |
 | `grupo_contato.criar` | Criação com resolução do membro e releitura por ID | 4 → 3 na prévia e 8 → 6 na confirmação | [Bancada](../../tests/aies_grupo_contato_cli/alteracao.rs) |
 | `grupo_contato.excluir` | Prévia e confirmação do catálogo observado | 2 → 1 na prévia e 5 → 3 na confirmação | [Bancada](../../tests/aies_grupo_contato_cli/alteracao.rs) |
@@ -88,6 +90,8 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | `repo.sincronizar` | Operação de repositório | — | Fora do tráfego SEI |
 | `repo.ver` | Operação de repositório | — | Fora do tráfego SEI |
 | `sessao.login` | Sessão gravada e válida | 1 | [Contrato](../../contracts/cli/sessao-login.md) |
+| `sessao.setup` | Grava configuração local a partir de caminhos absolutos | 0 | [Contrato](../../contracts/cli/setup.md) · [Bancada CLI](../../tests/setup_local.rs) |
+| `sessao.status` | Diagnóstico local padrão, verificação local de arquivos ou consulta Web explícita | 0 nos caminhos locais. 1 GET com `--verificar-controle-web` | [Contrato](../../contracts/cli/diagnostico-controle.md) · [Código](../../src/status_web.rs) |
 | `texto_padrao.alterar` | Prévia e alteração com releitura | 3 → 2 na prévia e 6 → 5 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs) |
 | `texto_padrao.criar` | Prévia e criação com releitura | 3 → 2 na prévia e 6 → 5 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs) |
 | `texto_padrao.excluir` | Prévia e exclusão com releitura | 2 → 1 na prévia e 4 → 3 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs) |
@@ -98,40 +102,11 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 
 ## Reúso entre comandos
 
-Conte as requisições de cada etapa na ordem em que a pessoa usa os comandos e some o total. A etapa anterior pode guardar uma oferta que a seguinte usa na mesma sessão e unidade. Se uma consulta extra servir apenas para aquecer o índice, inclua seu custo na jornada.
-
-| Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
-| --- | --- | --- | --- | --- |
-| Listar um catálogo completo de tipos de processo e abrir a prévia de criação | 2 GETs | 3 → 2 ao reusar a oferta do catálogo | 5 → 4 | [Bancada CLI](../../tests/aies_processo_criar_cli/catalogo.rs) |
-| Buscar processos na página 2 com autocomplete e abrir um resultado até a árvore | 5 requisições | 3 → 2 ao usar o link de trabalho publicado no resultado | 8 → 7 | [PEN3](../validacao-live/2026-12-09-pen3-busca-abrir-processo.md) |
-
-## Reúso entre comandos
-
-Conte as requisições de cada etapa na ordem em que a pessoa usa os comandos e some o total. A etapa anterior pode guardar uma oferta que a seguinte usa na mesma sessão e unidade. Se uma consulta extra servir apenas para aquecer o índice, inclua seu custo na jornada.
-
-| Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
-| --- | --- | --- | --- | --- |
-| Listar blocos de assinatura e devolver um bloco recebido | 2 GETs | 7 → 5 ao usar a oferta da lista antes e depois do POST | 9 → 7 | [Bancada CLI](../../tests/aies_bloco_cli/devolver.rs) |
+Compare os totais em [jornadas com reúso](matriz-requisicoes-jornadas.md#reúso-entre-comandos).
 
 ## Entradas por ID sem `infra_hash`
 
-Com a sessão ativa e os IDs internos conhecidos, o IES usa a entrada direta
-quando precisa descobrir o link assinado. Conte o GET da entrada e o GET
-ao destino do `302` separadamente. As duas formas usam
-`procedimento_trabalhar`. [Decisão e ensaios](../arquitetura/0003-indice-local.md)
-
-| Destino | IDs na entrada | Até o resultado | Evidência do aceite |
-| --- | --- | --- | --- |
-| Árvore do processo | `id_procedimento` | 3 GETs, incluindo a árvore | [UnB, Goiás e PEN1](../validacao-live/2026-11-03-processo-obter-arvore.md#resultado) |
-| Conteúdo do documento interno | `id_procedimento` e `id_documento` | 4 GETs, incluindo árvore e conteúdo | [Aceite na UnB](../arquitetura/0003-indice-local.md) · [Fluxo de 4 GETs em bancada](../../src/processo_obter/tests_documento_indice.rs) |
-
-Um link assinado da árvore já guardado na mesma sessão leva ao processo
-com 1 GET e ao documento com 2. Com apenas o link de trabalho guardado,
-os totais são 2 e 3. O caminho por ID dispensa o GET do Controle e o POST
-da busca quando o IES já sabe os IDs. Se a ação de pesquisa rápida já
-estiver guardada, os totais empatam. As rotas `documento_visualizar` e
-`procedimento_visualizar` sem assinatura foram recusadas nas formas
-testadas. [Decisão e ensaios](../arquitetura/0003-indice-local.md)
+Consulte as [entradas por ID e seus totais](matriz-requisicoes-jornadas.md#entradas-por-id-sem-infra_hash).
 
 ## Outros comandos
 
