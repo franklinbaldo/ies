@@ -97,7 +97,7 @@ pub(super) fn ler_bloco_por_numero<V: EnvioDoControle>(
                 Err(erro) => return Err(erro.into()),
             };
         let aberta = abertura.publicada(&controle.instalacao, &url_lista, tipo, &unidade)?;
-        observar(&mut identidade, aberta, tipo, numero)?;
+        observar(&mut identidade, aberta, tipo, numero, &unidade)?;
     }
     let identidade = identidade.ok_or(ErroBloco::BlocoNaoEncontradoNaPagina)?;
     concluir(abertura, unidade, identidade, numero)
@@ -137,7 +137,7 @@ fn resolver_no_indice<V: EnvioDoControle>(
         let Some((_, aberta)) = abertura.guardada(tipo, Some(&unidade))? else {
             return Ok(None);
         };
-        observar(&mut identidade, aberta, tipo, numero)?;
+        observar(&mut identidade, aberta, tipo, numero, &unidade)?;
     }
     let identidade = identidade.ok_or(ErroBloco::BlocoNaoEncontradoNaPagina)?;
     Ok(Some((unidade, identidade)))
@@ -148,6 +148,7 @@ fn observar(
     aberta: ListaAberta,
     tipo: TipoBloco,
     numero: &str,
+    unidade: &str,
 ) -> Result<(), FalhaLeitura> {
     let lista = aberta.lista;
     let Some(item) = lista.lista.itens.iter().find(|item| item.numero == numero) else {
