@@ -237,7 +237,7 @@ fn processo_textual_persistido_preserva_chave_na_paginacao() {
 fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
     let pasta = Pasta::nova_com_indice();
     let estado = EstadoDeBusca::PaginasProcessuais;
-    let primeira = executar_com_estado(
+    let primeira = executar_requisicoes(
         &pasta,
         &[
             "--json",
@@ -255,6 +255,8 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
             "Nota",
         ],
         estado,
+        3,
+        Abertura::DoControle,
     );
     assert!(primeira.status.success(), "{:?}", primeira.stderr);
     let dados: Value = serde_json::from_slice(&primeira.stdout).unwrap();
@@ -262,10 +264,12 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
         .as_str()
         .unwrap_or_else(|| panic!("Token ausente na primeira página: {dados}"));
     assert_eq!(dados["proxima_pagina"], 2);
-    let segunda = executar_com_estado(
+    let segunda = executar_requisicoes(
         &pasta,
         &["--json", "processo", "buscar", "--continuar", token],
         estado,
+        3,
+        Abertura::DoIndice,
     );
     assert!(segunda.status.success(), "{:?}", segunda.stderr);
     let dados: Value = serde_json::from_slice(&segunda.stdout).unwrap();
@@ -273,8 +277,9 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
     assert_eq!(dados["processos"][0]["numero"], "00002.000003/2026-00");
     assert_eq!(dados["continuacao"], token);
     assert_eq!(dados["proxima_pagina"], 3);
+    assert_eq!(dados["requisicoes"], 3);
 
-    let terceira = executar_com_estado(
+    let terceira = executar_requisicoes(
         &pasta,
         &[
             "--json",
@@ -286,6 +291,8 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
             "3",
         ],
         estado,
+        3,
+        Abertura::DoIndice,
     );
     assert!(terceira.status.success(), "{:?}", terceira.stderr);
     let dados: Value = serde_json::from_slice(&terceira.stdout).unwrap();

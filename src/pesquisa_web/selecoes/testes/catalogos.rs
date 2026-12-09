@@ -102,7 +102,15 @@ fn replay_pen3_catalogos_autonomos() {
             respostas: [controle, form, resposta].into(),
             multiplo,
         };
-        let obtido = buscar_sugestoes(&sessao, None, catalogo, TERMO, &mut roteiro).unwrap();
+        let obtido = buscar_sugestoes(
+            &sessao,
+            None,
+            catalogo,
+            TERMO,
+            &crate::colheita_do_controle::Colheita::nenhuma(),
+            &mut roteiro,
+        )
+        .unwrap();
         assert!(roteiro.respostas.is_empty());
         assert_eq!(obtido.requisicoes, 3);
         assert_eq!(obtido.sugestoes.len(), quantidade);

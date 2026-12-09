@@ -289,8 +289,9 @@ As flags `--tipo TIPO`, `--assunto TEXTO`, `--de DD/MM/AAAA` e
 é o nome **exato** da série na lista `selSeriePesquisa` da própria tela;
 período deriva de `txtDataInicio` e `txtDataFim`. A ausência de controle
 é `CriterioNaoOferecidoPelaTela` sem POST; nome sem opção exata é
-`TipoNaoOferecidoPelaTela`. A busca continua com 3 requisições (4 com
-página maior que 1), sem retries.
+`TipoNaoOferecidoPelaTela`. A primeira página custa 2 requisições quando
+o link da pesquisa já está no índice ou 3 quando a CLI lê o Controle.
+Paginar ou consultar um autocomplete acrescenta uma requisição.
 
 `--assunto` resolve e envia o ID publicado pelo autocomplete. A pesquisa
 em documentos também aceita `--descricao`, `--observacao`, órgão e

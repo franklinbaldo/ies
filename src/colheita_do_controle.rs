@@ -100,6 +100,24 @@ impl<'i> Colheita<'i> {
         Self::do_cookie(indice, &instalacao, cookie, sessao.url_do_controle())
     }
 
+    /// Reusa a URL publicada para a mesma sessão, unidade, ação e objeto.
+    pub(crate) fn link(&self, acao: AcaoDoSei, objeto: &str) -> Option<String> {
+        let alvo = self.alvo.as_ref()?;
+        let unidade = unidade_dos_links(&alvo.url_do_controle).ok()?;
+        alvo.indice
+            .link(&alvo.instalacao, alvo.chave(&unidade, acao, objeto))
+            .map(|link| link.url().to_owned())
+    }
+
+    pub(crate) fn esquecer_link(&self, acao: AcaoDoSei, objeto: &str) {
+        if let Some(alvo) = &self.alvo
+            && let Ok(unidade) = unidade_dos_links(&alvo.url_do_controle)
+        {
+            alvo.indice
+                .esquecer_link(&alvo.instalacao, alvo.chave(&unidade, acao, objeto));
+        }
+    }
+
     /// Colhe uma página do Controle já lida. `mime` é o `Content-Type` da
     /// resposta (o charset do `action` da pesquisa rápida); sem ele, a
     /// pesquisa rápida não é colhida.
@@ -145,16 +163,22 @@ impl<'i> Colheita<'i> {
     }
 }
 
+impl Alvo<'_> {
+    fn chave<'a>(&'a self, unidade: &'a str, acao: AcaoDoSei, objeto: &'a str) -> ChaveDoLink<'a> {
+        ChaveDoLink {
+            geracao_sessao: &self.geracao,
+            unidade,
+            acao,
+            alvo: objeto,
+        }
+    }
+}
+
 /// Guarda o link sem editar; a recusa da conferência fica nos avisos do
 /// índice. `true` se a entrada passou.
 fn registrar(alvo: &Alvo<'_>, unidade: &str, acao: AcaoDoSei, id_alvo: &str, url: &str) -> bool {
-    let chave = ChaveDoLink {
-        geracao_sessao: &alvo.geracao,
-        unidade,
-        acao,
-        alvo: id_alvo,
-    };
-    alvo.indice.guardar_link(&alvo.instalacao, chave, url)
+    alvo.indice
+        .guardar_link(&alvo.instalacao, alvo.chave(unidade, acao, id_alvo), url)
 }
 
 /// As linhas da página pelo leitor da visão que ela publica (D se houver

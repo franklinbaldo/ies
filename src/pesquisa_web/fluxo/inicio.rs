@@ -1,0 +1,160 @@
+use super::{
+    Colheita, ContagemDeRequisicoes, EnvioDoControle, ErroBuscaDeProcesso, SessaoDaBusca,
+    TelaAtual, ler_controle_com_contagem, obter_tela,
+};
+use crate::acao_do_sei::AcaoDoSei;
+use crate::controle_contexto::unidade_html;
+use crate::formulario_web::localizar_formulario;
+use crate::indice_local::unidade_dos_links;
+use crate::instalacao::Instalacao;
+use crate::transporte::envio_post::ler_tela_via;
+
+pub(super) struct PesquisaAberta {
+    pub(super) instalacao: Instalacao,
+    pub(super) tela: TelaAtual,
+    pub(super) unidade: String,
+}
+
+pub(super) fn abrir_pesquisa<V: EnvioDoControle>(
+    sessao: &SessaoDaBusca<'_>,
+    unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
+    requisicoes: &mut ContagemDeRequisicoes,
+    envio: &mut V,
+) -> Result<PesquisaAberta, ErroBuscaDeProcesso> {
+    if let Some(aberta) =
+        tentar_link_guardado(sessao, unidade_pedida, colheita, requisicoes, envio)?
+    {
+        return Ok(aberta);
+    }
+    let controle = ler_controle_com_contagem(sessao, unidade_pedida, requisicoes, envio)?;
+    colheita.colher(&controle.tela.html, Some(&controle.tela.mime));
+    let instalacao = controle.tela.instalacao;
+    let url = super::super::link_da_pesquisa::link_da_pesquisa(
+        &instalacao,
+        &controle.tela.url,
+        &controle.tela.html,
+    )?;
+    let tela = obter_tela(sessao.cookie, &url, requisicoes, envio)?;
+    Ok(PesquisaAberta {
+        instalacao,
+        tela,
+        unidade: controle.unidade,
+    })
+}
+
+fn tentar_link_guardado<V: EnvioDoControle>(
+    sessao: &SessaoDaBusca<'_>,
+    unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
+    requisicoes: &mut ContagemDeRequisicoes,
+    envio: &mut V,
+) -> Result<Option<PesquisaAberta>, ErroBuscaDeProcesso> {
+    let acao = AcaoDoSei::ProtocoloPesquisar;
+    let Some(url) = colheita.link(acao, "") else {
+        return Ok(None);
+    };
+    let (Ok(unidade_do_link), Ok(unidade_da_sessao)) = (
+        unidade_dos_links(&url),
+        unidade_dos_links(sessao.url_do_controle),
+    ) else {
+        return Ok(None);
+    };
+    if unidade_do_link != unidade_da_sessao {
+        return Ok(None);
+    }
+    let tela = match ler_tela_via(&url, sessao.cookie, sessao.origem, |url, cookie| {
+        requisicoes.registrar();
+        envio.get(url, cookie)
+    }) {
+        Ok(tela) => tela,
+        Err(erro) => {
+            let status = erro.status_http().map(|recusa| recusa.status);
+            if matches!(status, Some(404 | 410)) {
+                colheita.esquecer_link(acao, "");
+                return Ok(None);
+            }
+            if erro.sessao_encerrada() || status == Some(302) {
+                colheita.esquecer_link(acao, "");
+            }
+            return Err(erro.into());
+        }
+    };
+    let unidade = {
+        let dom = crate::tela_html::arvore(&tela.html);
+        let solicitada =
+            unidade_pedida.map(|pedida| pedida.split_whitespace().collect::<Vec<_>>().join(" "));
+        unidade_html(&dom)
+            .ok()
+            .flatten()
+            .filter(|unidade| solicitada.as_ref().is_none_or(|pedida| pedida == unidade))
+            .filter(|_| localizar_formulario(&dom, "frmPesquisaProtocolo").is_ok())
+    };
+    let Some(unidade) = unidade else {
+        colheita.esquecer_link(acao, "");
+        return Ok(None);
+    };
+    Ok(Some(PesquisaAberta {
+        instalacao: tela.instalacao,
+        tela: TelaAtual {
+            url: tela.url,
+            html: tela.html,
+            mime: tela.mime,
+        },
+        unidade,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::indice_local::IndiceLocal;
+    use crate::pesquisa_web::fluxo::tests::{Roteiro, controle_com_menu, cookie, get, ok};
+    use crate::pesquisa_web::tests_fixtures::{
+        ORIGEM, UNIDADE, tela_de_pesquisa, url_controle, url_da_tela,
+    };
+    use crate::tela_html::HtmlServido;
+    use crate::transporte::sessao::CookieDaSessao;
+
+    #[test]
+    fn link_que_perdeu_a_tela_volta_ao_controle_antes_de_enviar_formulario() {
+        let (_pasta, arquivo) = cookie();
+        let indice = IndiceLocal::em(arquivo.with_file_name("indice").join("ies.sqlite3"));
+        let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
+        let url = url_controle();
+        let sessao = SessaoDaBusca {
+            url_do_controle: &url,
+            origem: ORIGEM,
+            cookie: &CookieDaSessao::ler(&arquivo),
+        };
+        let colheita =
+            Colheita::do_cookie(&indice, &instalacao, sessao.cookie.valor().unwrap(), &url);
+        let controle = controle_com_menu();
+        for desatualizada in [
+            (404, String::new(), None),
+            ok(tela_de_pesquisa().replace(UNIDADE, "OUTRA UNIDADE")),
+        ] {
+            colheita.colher(&HtmlServido::de_teste(&controle), None);
+            let mut rede = Roteiro::novo(vec![
+                desatualizada,
+                ok(controle.clone()),
+                ok(tela_de_pesquisa()),
+            ]);
+            let mut requisicoes = ContagemDeRequisicoes::default();
+            let aberta = abrir_pesquisa(
+                &sessao,
+                Some(UNIDADE),
+                &colheita,
+                &mut requisicoes,
+                &mut rede,
+            )
+            .unwrap();
+            assert_eq!(aberta.unidade, UNIDADE);
+            assert_eq!(requisicoes.total_u8(), 3);
+            assert_eq!(
+                rede.pedidos,
+                [get(url_da_tela()), get(url_controle()), get(url_da_tela())]
+            );
+        }
+    }
+}

@@ -259,12 +259,34 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
     } else {
         3
     };
+    executar_requisicoes(pasta, args, estado, requisicoes, Abertura::SemIndice)
+}
+
+#[derive(Clone, Copy)]
+enum Abertura {
+    SemIndice,
+    DoControle,
+    DoIndice,
+}
+
+fn executar_requisicoes(
+    pasta: &Pasta,
+    args: &[&str],
+    estado: EstadoDeBusca,
+    requisicoes: u32,
+    abertura: Abertura,
+) -> Output {
+    let primeira = u32::from(matches!(abertura, Abertura::DoIndice));
+    let unidade = match abertura {
+        Abertura::SemIndice => "",
+        Abertura::DoControle | Abertura::DoIndice => "&infra_unidade_atual=110000001",
+    };
     let (cert, identity) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
     let url = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_hash={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar{unidade}&infra_hash={}",
             "a".repeat(64)
         ),
     );
@@ -276,7 +298,7 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
         banco_cassettes::iniciar(&banco).unwrap();
         let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
         preparar_estado(&mut banco, &instalacao, estado);
-        for indice in 0..requisicoes {
+        for indice in primeira..primeira + requisicoes {
             let mut tcp = aceitar(&servidor);
             if let EstadoDeBusca::TextoProcessual(descricao, observacao, id) = estado
                 && indice == 2
@@ -291,7 +313,7 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
     let porta = proxy.local_addr().unwrap().port();
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(identity).unwrap();
-        for indice in 0..requisicoes {
+        for indice in primeira..primeira + requisicoes {
             let mut tcp = aceitar(&proxy);
             assert!(cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
