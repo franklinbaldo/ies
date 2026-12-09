@@ -50,8 +50,8 @@ fn cli_confirma_prazo_com_indice_quente_sem_perder_releitura() {
             let abertura = usize::try_from(requisicoes[0]).expect("contagem cabe em usize");
             assert_eq!(
                 pedidos.get(abertura).map(String::as_str),
-                Some("GET procedimento_visualizar"),
-                "primeira ação da confirmação usa a árvore guardada: {pedidos:?}"
+                Some("GET procedimento_trabalhar"),
+                "primeira ação da confirmação valida a unidade pelo trabalho guardado: {pedidos:?}"
             );
         }
         jornadas.push(requisicoes);
@@ -60,8 +60,8 @@ fn cli_confirma_prazo_com_indice_quente_sem_perder_releitura() {
     }
     assert_eq!(
         jornadas,
-        [vec![4, 6], vec![4, 4]],
+        [vec![4, 6], vec![4, 5]],
         "contagens por prévia/confirmação; trilhas={trilhas:?}"
     );
-    assert_eq!(totais, [10, 8], "totais das jornadas; trilhas={trilhas:?}");
+    assert_eq!(totais, [10, 9], "totais das jornadas; trilhas={trilhas:?}");
 }
