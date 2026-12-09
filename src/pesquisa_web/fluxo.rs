@@ -16,6 +16,7 @@ use super::formulario_pesquisa::{
 use super::link_da_pesquisa::link_da_pesquisa;
 use super::paginacao::{
     ErroPaginacaoDaPesquisa, conferir_contagem, conferir_protocolo_servido, planejar_pagina_por,
+    proxima_pagina_oferecida,
 };
 use super::redirecionamento::UrlDeTrabalho;
 use super::resposta::RespostaDaPesquisa;
@@ -333,10 +334,7 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
     let solicitada = pedido.pagina.unwrap_or(1);
     let contagem = A::contagem(&resposta);
     let Some(pagina) = planejar_pagina_por(contagem, html.as_ref(), solicitada)? else {
-        let proxima_pagina = match planejar_pagina_por(contagem, html.as_ref(), 2) {
-            Ok(Some(_)) => Some(2),
-            _ => None,
-        };
+        let proxima_pagina = proxima_pagina_oferecida(contagem, html.as_ref(), solicitada);
         return Ok(BuscaRealizada {
             unidade: unidade.clone(),
             resposta,
@@ -365,7 +363,7 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
         pagina.inicio,
         filtros,
     )?;
-    let resposta = match enviar(cookie, envio, requisicoes, submissao)?.0 {
+    let (resposta, proxima_pagina) = match enviar(cookie, envio, requisicoes, submissao)?.0 {
         RespostaDoEnvio::Redirecionamento(_) => {
             return Err(ErroBuscaDeProcesso::Paginacao(
                 ErroPaginacaoDaPesquisa::RedirecionamentoAoPaginarAPesquisa,
@@ -379,16 +377,15 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
             if let Some(esperados) = filtros.orgaos_resolvidos {
                 conferir_orgaos(&html, esperados)?;
             }
-            A::ler_pagina(&html, (pagina.esperada, pagina.numero)).map_err(|erro| {
-                ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Resposta(erro))
-            })?
+            let resposta =
+                A::ler_pagina(&html, (pagina.esperada, pagina.numero)).map_err(|erro| {
+                    ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Resposta(erro))
+                })?;
+            let contagem = A::contagem(&resposta);
+            conferir_contagem(&pagina, contagem)?;
+            let proxima_pagina = proxima_pagina_oferecida(contagem, Some(&html), solicitada);
+            (resposta, proxima_pagina)
         }
-    };
-    conferir_contagem(&pagina, A::contagem(&resposta))?;
-    let proxima_pagina = if pagina.esperada.fim < pagina.total {
-        solicitada.checked_add(1)
-    } else {
-        None
     };
     Ok(BuscaRealizada {
         unidade: unidade.clone(),

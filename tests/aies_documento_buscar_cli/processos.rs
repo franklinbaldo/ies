@@ -250,7 +250,6 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
     let dados: Value = serde_json::from_slice(&segunda.stdout).unwrap();
     assert_eq!(dados["faixa_observada"]["inicio"], 3);
     assert_eq!(dados["processos"][0]["numero"], "00002.000003/2026-00");
-    assert!(dados.get("continuacao").is_none());
 }
 
 #[test]

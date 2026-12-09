@@ -156,6 +156,30 @@ const REGRA_DE_NAVEGAR: [&str; 3] = [
     "document.getElementById('frmPesquisaProtocolo').submit();",
 ];
 
+pub(super) fn proxima_pagina_oferecida(
+    contagem: Contagem,
+    html: Option<&crate::tela_html::HtmlServido>,
+    atual: u32,
+) -> Option<u32> {
+    let Contagem::Lista { faixa, total } = contagem else {
+        return None;
+    };
+    let html = html?;
+    if faixa.fim >= total || !REGRA_DE_NAVEGAR.iter().all(|linha| html.contains(linha)) {
+        return None;
+    }
+    let proximo_link = format!("javascript:navegar('{}')", faixa.fim);
+    let dom = crate::tela_html::arvore(html);
+    if dom
+        .elementos("a")
+        .any(|a| a.atributo("href") == Some(proximo_link.as_str()))
+    {
+        atual.checked_add(1)
+    } else {
+        None
+    }
+}
+
 /// Todo `javascript:navegar(…)` publicado tem a forma `navegar('K')`, K
 /// decimal, múltiplo do tamanho e menor que o total; pelo menos um existe.
 fn conferir_links_de_navegar(
