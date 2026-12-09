@@ -26,6 +26,9 @@ use fixture_tls::{Pasta, identidade};
 #[path = "aies_comentarios_cli/documento.rs"]
 mod documento;
 
+#[path = "aies_comentarios_cli/documento_comentar_indexado.rs"]
+mod documento_comentar_indexado;
+
 #[path = "aies_comentarios_cli/unidade_painel.rs"]
 mod unidade_painel;
 
