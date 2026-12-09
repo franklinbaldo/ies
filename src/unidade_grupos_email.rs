@@ -215,23 +215,44 @@ fn catalogo_via<R: Read>(
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Catalogo> {
+    let instalacao = crate::instalacao::Instalacao::interpretar(origem)
+        .context("Origem da instalação não reconhecida")?;
+    if let Some((_, catalogo)) = colheita.tentar_lista(
+        AcaoDoSei::GrupoEmailListar,
+        unidade_pedida,
+        |url| {
+            decodificar_tela_get(&instalacao, url, get(url, cookie.valor()?)?)
+                .map(|(html, mime)| (url.to_owned(), html, mime))
+        },
+        |(url, html, mime), unidade| {
+            let lista = lista_na_unidade(&html, unidade.to_owned()).ok()?;
+            Some(Catalogo {
+                lista,
+                url,
+                html,
+                mime,
+            })
+        },
+    )? {
+        return Ok(catalogo);
+    }
     let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
     let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
     ensure!(
         unidade_pedida.is_none_or(|u| u == unidade),
         "Unidade inesperada"
     );
+    colheita.colher(&controle.html, Some(&controle.mime));
     let url = crate::unidade_lupa::destino(
         &controle.html,
         &controle.url,
         origem,
         AcaoDoSei::GrupoEmailListar,
     )?;
-    let resposta = get(&url, cookie.valor()?)?;
-    let mime = resposta.mime.clone();
-    let html = transporte::decodificar_resposta(resposta)?;
+    let (html, mime) = decodificar_tela_get(&instalacao, &url, get(&url, cookie.valor()?)?)?;
     let lista = lista_na_unidade(&html, unidade)?;
     Ok(Catalogo {
         lista,
@@ -265,11 +286,18 @@ fn ler_via<R: Read>(
     unidade_pedida: Option<&str>,
     get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Lista> {
-    Ok(catalogo_via(url_controle, origem, cookie, unidade_pedida, get)?.lista)
+    Ok(catalogo_via(
+        url_controle,
+        origem,
+        cookie,
+        unidade_pedida,
+        &Colheita::nenhuma(),
+        get,
+    )?
+    .lista)
 }
 
-fn sessao() -> anyhow::Result<ReferenciasDaSessao> {
-    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+fn sessao(arquivos: &crate::configuracao::ArquivosDeAcesso) -> anyhow::Result<ReferenciasDaSessao> {
     Ok(ReferenciasDaSessao::ler(
         &arquivos.url_controle,
         &arquivos.origem,
@@ -285,49 +313,26 @@ fn ler_listagem_via<R: Read>(
     colheita: &Colheita<'_>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Lista> {
-    let instalacao = crate::instalacao::Instalacao::interpretar(origem)
-        .context("Origem da instalação não reconhecida")?;
     let mut requisicoes = ContagemDeRequisicoes::default();
-    let mut requisitar = |url: &str, valor_cookie: &str| {
-        requisicoes.registrar();
-        get(url, valor_cookie)
-    };
-    if let Some((_unidade, lista)) = colheita.tentar_lista(
-        AcaoDoSei::GrupoEmailListar,
-        unidade_pedida,
-        |url| {
-            decodificar_tela_get(&instalacao, url, requisitar(url, cookie.valor()?)?)
-                .map(|(html, _)| html)
-        },
-        |html, unidade| lista_na_unidade(&html, unidade.to_owned()).ok(),
-    )? {
-        return Ok(Lista {
-            requisicoes: requisicoes.total_u8(),
-            ..lista
-        });
-    }
-    let controle = ler_tela_via(url_controle, cookie, origem, &mut requisitar)?;
-    let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
-    ensure!(
-        unidade_pedida.is_none_or(|esperada| esperada == unidade),
-        "Unidade inesperada"
-    );
-    colheita.colher(&controle.html, Some(&controle.mime));
-    let url = crate::unidade_lupa::destino(
-        &controle.html,
-        &controle.url,
+    let mut lista = catalogo_via(
+        url_controle,
         origem,
-        AcaoDoSei::GrupoEmailListar,
-    )?;
-    let (html, _) = decodificar_tela_get(&instalacao, &url, requisitar(&url, cookie.valor()?)?)?;
-    let mut lista = lista_na_unidade(&html, unidade)?;
+        cookie,
+        unidade_pedida,
+        colheita,
+        |url, valor_cookie| {
+            requisicoes.registrar();
+            get(url, valor_cookie)
+        },
+    )?
+    .lista;
     lista.requisicoes = requisicoes.total_u8();
     Ok(lista)
 }
 
 pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
-    let sessao = sessao()?;
+    let sessao = sessao(&arquivos)?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
     let lista = ler_listagem_via(

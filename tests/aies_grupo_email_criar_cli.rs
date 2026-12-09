@@ -74,27 +74,30 @@ fn aceitar(escuta: &TcpListener) -> TcpStream {
 
 #[test]
 fn cli_cria_grupo_email_preserva_membros_e_rele_por_id() {
-    exercitar(false, false);
+    exercitar(false, false, false);
+    exercitar(false, false, true);
 }
 
 #[test]
 fn cli_altera_grupo_email_preservando_o_id_e_substituindo_membros() {
-    exercitar(true, false);
+    exercitar(true, false, false);
+    exercitar(true, false, true);
 }
 
 #[test]
 fn cli_exclui_grupo_email_e_remove_os_membros_da_bancada() {
-    exercitar(false, true);
+    exercitar(false, true, false);
+    exercitar(false, true, true);
 }
 
-fn exercitar(alterar: bool, excluir: bool) {
+fn exercitar(alterar: bool, excluir: bool, reusar: bool) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
     let url = pasta.privado(
         "controle",
         &format!(
-            "{ORIGEM}/controlador.php?acao={CONTROLE}&infra_unidade_atual=110000001&infra_hash={}",
+            "{ORIGEM}/controlador.php?acao={CONTROLE}&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}",
             "a".repeat(64)
         ),
     );
@@ -105,43 +108,45 @@ fn exercitar(alterar: bool, excluir: bool) {
     let backend = TcpListener::bind("127.0.0.1:0").unwrap();
     let escuta = backend.try_clone().unwrap();
     escuta.set_nonblocking(true).unwrap();
-    let lista = [("GET", CONTROLE), ("GET", LISTAR)];
-    let roteiro = lista
+    const LISTA_FRIA: [(&str, &str); 2] = [("GET", CONTROLE), ("GET", LISTAR)];
+    let lista = || LISTA_FRIA[usize::from(reusar)..].iter().copied();
+    let roteiro = reusar
+        .then_some(LISTA_FRIA)
         .into_iter()
+        .flatten()
+        .chain(lista())
         .chain([("GET", CADASTRAR)])
-        .chain(lista)
-        .chain(lista)
+        .chain(lista())
+        .chain(lista())
         .chain([
             ("GET", CADASTRAR),
             ("POST", CADASTRAR),
             ("GET", LISTAR),
             ("GET", CONSULTAR),
         ])
-        .chain(lista)
+        .chain(lista())
         .chain([("GET", CONSULTAR)]);
-    let roteiro_alteracao = lista
-        .into_iter()
+    let roteiro_alteracao = lista()
         .chain([("GET", ALTERAR)])
-        .chain(lista)
+        .chain(lista())
         .chain([("GET", CONSULTAR)])
-        .chain(lista)
+        .chain(lista())
         .chain([
             ("GET", ALTERAR),
             ("POST", ALTERAR),
             ("GET", LISTAR),
             ("GET", CONSULTAR),
         ])
-        .chain(lista)
+        .chain(lista())
         .chain([("GET", CONSULTAR)]);
     let roteiro = roteiro.chain(alterar.then_some(roteiro_alteracao).into_iter().flatten());
-    let roteiro_exclusao = lista
-        .into_iter()
-        .chain(lista)
+    let roteiro_exclusao = lista()
+        .chain(lista())
         .chain([("GET", CONSULTAR)])
-        .chain(lista)
+        .chain(lista())
         .chain([("POST", EXCLUIR), ("GET", LISTAR)])
-        .chain(lista)
-        .chain(lista);
+        .chain(lista())
+        .chain(lista());
     let roteiro = roteiro.chain(excluir.then_some(roteiro_exclusao).into_iter().flatten());
     let total = roteiro.clone().count();
     let servidor = std::thread::spawn(move || {
@@ -180,7 +185,8 @@ fn exercitar(alterar: bool, excluir: bool) {
         }
     });
     let invocar = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_ies"))
+        let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+        comando
             .current_dir(&pasta.0)
             .args(args)
             .args(["--json", "--unidade", "TESTE"])
@@ -196,8 +202,12 @@ fn exercitar(alterar: bool, excluir: bool) {
             .env_remove("NO_PROXY")
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
-            .output()
-            .unwrap()
+            .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
+            .env_remove("IES_SEM_INDICE");
+        if !reusar {
+            comando.env("IES_SEM_INDICE", "1");
+        }
+        comando.output().unwrap()
     };
     let executar = |args: &[&str]| {
         let saida = invocar(args);
@@ -208,6 +218,10 @@ fn exercitar(alterar: bool, excluir: bool) {
         );
         serde_json::from_slice::<Value>(&saida.stdout).unwrap()
     };
+    if reusar {
+        let aquecimento = executar(&["unidade", "listar-grupos-email"]);
+        assert_eq!(aquecimento["requisicoes"], 2);
+    }
     let mut args = vec![
         "grupo-email",
         "criar",
