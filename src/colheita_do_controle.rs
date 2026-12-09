@@ -292,6 +292,16 @@ impl<'i> Colheita<'i> {
                     ),
                 ),
                 (
+                    AcaoDoSei::GrupoEmailListar,
+                    crate::unidade_lupa::destino(
+                        html,
+                        &alvo.url_do_controle,
+                        &instalacao.url_base(),
+                        AcaoDoSei::GrupoEmailListar,
+                    )
+                    .ok(),
+                ),
+                (
                     AcaoDoSei::PainelControleVisualizar,
                     crate::unidade_painel::link(instalacao, &alvo.url_do_controle, html).ok(),
                 ),

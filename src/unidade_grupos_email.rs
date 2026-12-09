@@ -1,8 +1,11 @@
 //! Leitura da página de grupos de e-mail publicada para a unidade ativa.
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
+use crate::indice_local::{self, IndiceLocal};
 use crate::legenda::{Faixa, Legenda, ler_legenda};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
-use crate::transporte::envio_post::ler_tela_via;
+use crate::transporte::contagem::ContagemDeRequisicoes;
+use crate::transporte::envio_post::{decodificar_tela_get, ler_tela_via};
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
 use anyhow::{Context, ensure};
@@ -34,6 +37,8 @@ struct Grupo {
 #[derive(Serialize)]
 struct Lista {
     unidade: String,
+    #[serde(skip)]
+    requisicoes: u8,
     total_declarado: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     faixa_observada: Option<Faixa>,
@@ -244,6 +249,7 @@ fn lista_na_unidade(html: &HtmlServido, unidade: String) -> anyhow::Result<Lista
     let (legenda, itens) = ler_pagina(html)?;
     Ok(Lista {
         unidade,
+        requisicoes: 0,
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
         itens,
@@ -261,32 +267,85 @@ fn ler_via<R: Read>(
     Ok(catalogo_via(url_controle, origem, cookie, unidade_pedida, get)?.lista)
 }
 
-fn sessao() -> anyhow::Result<ReferenciasDaSessao> {
-    let arquivos = crate::configuracao::arquivos_de_acesso()?;
-    Ok(ReferenciasDaSessao::ler(
-        &arquivos.url_controle,
-        &arquivos.origem,
-        &arquivos.cookie,
-    )?)
+fn ler_listagem_via<R: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Lista> {
+    let instalacao = crate::instalacao::Instalacao::interpretar(origem)
+        .context("Origem da instalação não reconhecida")?;
+    let mut requisicoes = ContagemDeRequisicoes::default();
+    let mut requisitar = |url: &str, valor_cookie: &str| {
+        requisicoes.registrar();
+        get(url, valor_cookie)
+    };
+    if let Some((unidade, lista)) = colheita.tentar_lista(
+        AcaoDoSei::GrupoEmailListar,
+        unidade_pedida,
+        |url| {
+            decodificar_tela_get(&instalacao, url, requisitar(url, cookie.valor()?)?)
+                .map(|(html, _)| html)
+        },
+        |html, unidade| lista_na_unidade(&html, unidade.to_owned()).ok(),
+    )? {
+        return Ok(Lista {
+            requisicoes: requisicoes.total_u8(),
+            ..lista
+        });
+    }
+    let controle = ler_tela_via(url_controle, cookie, origem, &mut requisitar)?;
+    let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
+    ensure!(
+        unidade_pedida.is_none_or(|esperada| esperada == unidade),
+        "Unidade inesperada"
+    );
+    colheita.colher(&controle.html, Some(&controle.mime));
+    let url = crate::unidade_lupa::destino(
+        &controle.html,
+        &controle.url,
+        origem,
+        AcaoDoSei::GrupoEmailListar,
+    )?;
+    let (html, _) = decodificar_tela_get(&instalacao, &url, requisitar(&url, cookie.valor()?)?)?;
+    let mut lista = lista_na_unidade(&html, unidade)?;
+    lista.requisicoes = requisicoes.total_u8();
+    Ok(lista)
 }
 
 pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
-    let sessao = sessao()?;
-    let lista = ler_via(
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
+    let lista = ler_listagem_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
+        &colheita,
         transporte::get_https,
     )?;
     if json {
-        println!("{}", serde_json::to_string(&lista)?);
+        let mut valor = serde_json::to_value(&lista)?;
+        if let Some(obj) = valor.as_object_mut() {
+            obj.insert(
+                "requisicoes".to_owned(),
+                serde_json::json!(lista.requisicoes),
+            );
+        }
+        indice_local::anexar_avisos(&mut valor, &indice);
+        println!("{valor}");
     } else {
         println!(
-            "Grupos de e-mail em {}: {} na página de {} declarados.",
+            "Grupos de e-mail em {}: {} na página de {} declarados. {} requisição(ões).",
             lista.unidade,
             lista.itens.len(),
-            lista.total_declarado
+            lista.total_declarado,
+            lista.requisicoes
         );
         for item in lista.itens {
             println!("{} {}", item.id, item.nome);
@@ -298,3 +357,6 @@ pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> 
 #[cfg(test)]
 #[path = "unidade_grupos_email/acervo.rs"]
 mod acervo;
+#[cfg(test)]
+#[path = "unidade_grupos_email/tests_lista.rs"]
+mod tests_lista;
