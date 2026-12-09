@@ -168,6 +168,132 @@ fn outro_documento_do_mesmo_processo_pelo_link_da_arvore_em_duas() {
 }
 
 #[test]
+fn lote_com_processo_compartilha_arvore_quente_sem_repetir_get() {
+    let amb = ambiente();
+    guardar_arvore(&amb);
+    let (primeiro, pedidos) = rodar_doc(
+        &amb,
+        DOC,
+        Some(NUP),
+        vec![ok(arvore_dos_dois()), ok(conteudo(DOC))],
+    );
+    let primeiro = primeiro.unwrap();
+    assert_eq!(primeiro.requisicoes, 2);
+    assert_eq!(pedidos, [get(&url_arvore(ID)), get(&url_conteudo(ID_DOC))]);
+    let arvore = primeiro.arvore_do_lote.as_ref().unwrap();
+
+    let url = url_controle();
+    let cookie = CookieDaSessao::ler(&amb.cookie);
+    let sessao = SessaoDoProcesso {
+        url_do_controle: &url,
+        origem: ORIGEM,
+        cookie: &cookie,
+    };
+    let numero = NumeroDocumento::novo(DOC2).unwrap();
+    let nup = NumeroProcesso::novo(NUP).unwrap();
+    let pedido = PedidoDoDocumento {
+        numero: &numero,
+        unidade: None,
+        processo: Some(&nup),
+        anexo: PedidoDoAnexo::default(),
+    };
+    let mut envio = Roteiro::novo(vec![ok(conteudo(DOC2))]);
+    let segundo = obter_documento_na_arvore_do_lote(
+        &sessao,
+        &pedido,
+        PedidoDeVersoes::default(),
+        &amb.indice,
+        &mut envio,
+        false,
+        arvore,
+    )
+    .unwrap();
+    assert_eq!(segundo.requisicoes, 1);
+    assert_eq!(envio.pedidos, [get(&url_conteudo(ID_DOC2))]);
+    assert_eq!(segundo.id_documento, ID_DOC2);
+    assert_eq!(segundo.processo.nup, NUP);
+    assert_eq!(primeiro.requisicoes + segundo.requisicoes, 3);
+
+    let outro_nup = NumeroProcesso::novo("00001.000099/2026-99").unwrap();
+    let pedido_divergente = PedidoDoDocumento {
+        numero: &numero,
+        unidade: None,
+        processo: Some(&outro_nup),
+        anexo: PedidoDoAnexo::default(),
+    };
+    let mut envio = Roteiro::novo(vec![]);
+    assert!(matches!(
+        obter_documento_na_arvore_do_lote(
+            &sessao,
+            &pedido_divergente,
+            PedidoDeVersoes::default(),
+            &amb.indice,
+            &mut envio,
+            false,
+            arvore,
+        ),
+        Err(ErroDocumentoObter::Processo(ErroProcessoObter::Arvore(
+            crate::arvore_processo::ErroArvore::IdentidadeDoProcessoDiferenteDaPedida
+        )))
+    ));
+    assert!(envio.pedidos.is_empty());
+}
+
+#[test]
+fn primeiro_documento_frio_cria_arvore_reutilizavel_para_o_lote() {
+    let amb = ambiente();
+    let (primeiro, pedidos) = rodar_doc(
+        &amb,
+        DOC,
+        Some(NUP),
+        vec![
+            ok(controle(&[(ID, NUP)])),
+            ok(trabalhar(ID)),
+            ok(arvore_dos_dois()),
+            ok(conteudo(DOC)),
+        ],
+    );
+    let primeiro = primeiro.unwrap();
+    assert_eq!(primeiro.requisicoes, 4);
+    assert_eq!(pedidos.len(), 4);
+    let arvore = primeiro.arvore_do_lote.as_ref().unwrap();
+    assert_eq!(
+        (arvore.nup.as_str(), arvore.id_procedimento.as_str()),
+        (NUP, ID)
+    );
+    assert!(arvore.html.as_str().contains("0000102"));
+    let url = url_controle();
+    let cookie = CookieDaSessao::ler(&amb.cookie);
+    let sessao = SessaoDoProcesso {
+        url_do_controle: &url,
+        origem: ORIGEM,
+        cookie: &cookie,
+    };
+    let numero = NumeroDocumento::novo(DOC2).unwrap();
+    let nup = NumeroProcesso::novo(NUP).unwrap();
+    let pedido = PedidoDoDocumento {
+        numero: &numero,
+        unidade: None,
+        processo: Some(&nup),
+        anexo: PedidoDoAnexo::default(),
+    };
+    let mut envio = Roteiro::novo(vec![ok(conteudo(DOC2))]);
+    let segundo = obter_documento_na_arvore_do_lote(
+        &sessao,
+        &pedido,
+        PedidoDeVersoes::default(),
+        &amb.indice,
+        &mut envio,
+        false,
+        arvore,
+    )
+    .unwrap();
+    assert_eq!(segundo.requisicoes, 1);
+    assert_eq!(envio.pedidos, [get(&url_conteudo(ID_DOC2))]);
+    assert_eq!(primeiro.requisicoes + segundo.requisicoes, 5);
+}
+
+#[test]
 fn link_de_trabalho_guardado_em_tres() {
     let amb = ambiente();
     semear(&amb, &[(DOC, ID_DOC)]);

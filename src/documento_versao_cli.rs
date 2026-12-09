@@ -146,6 +146,7 @@ pub(crate) mod testes {
             versoes,
             propriedades: crate::propriedades_documento::PropriedadesDocumento::NaoPedidas,
             cookie: crate::transporte::sessao::CookieLido::sintetico("PHPSESSID=SINTETICO"),
+            arvore_do_lote: None,
         }
     }
 
