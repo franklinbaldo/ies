@@ -1,5 +1,6 @@
 use super::tests::{COOKIE, ORIGEM, UNIDADE_ID, hash, indice, instalacao, pagina_r, url_controle};
 use super::*;
+use crate::tela_html::HtmlServido;
 
 #[test]
 fn listas_reusam_oferta_da_mesma_unidade_e_descartam_link_desmentido() {

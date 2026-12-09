@@ -20,7 +20,6 @@ use crate::pagina_do_controle::codificacao_da_tela;
 use crate::pesquisa_web::link_da_pesquisa::link_da_pesquisa;
 use crate::pesquisa_web::redirecionamento::{OrigemDoTrabalho, conferir_trabalho};
 use crate::processo_obter::{CAMPO_DA_PESQUISA_RAPIDA, PESQUISA_RAPIDA};
-use crate::tela_html::HtmlServido;
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use std::collections::HashMap;
