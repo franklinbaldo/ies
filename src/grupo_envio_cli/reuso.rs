@@ -1,0 +1,70 @@
+use super::{ErroGrupo, ler_pagina};
+use crate::acao_do_sei::AcaoDoSei;
+use crate::bloco_cli::conferir_escopo_da_lista;
+use crate::colheita_do_controle::Colheita;
+use crate::instalacao::Instalacao;
+use crate::transporte::FalhaTransporte;
+use crate::transporte::envio_post::{TelaDoControle, decodificar_tela_get, ler_tela_via};
+use crate::transporte::sessao::ReferenciasDaSessao;
+use crate::visao_do_controle::{EnvioDoControle, TelaAtual};
+use crate::{controle_reconhecido, unidade_lupa};
+
+const LISTAR: AcaoDoSei = AcaoDoSei::GrupoUnidadeListar;
+
+pub(super) fn abrir_lista_via<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    unidade_esperada: Option<&str>,
+    envio: &mut V,
+) -> anyhow::Result<(String, Instalacao, TelaAtual)> {
+    abrir_lista_com_colheita(sessao, unidade_esperada, &Colheita::nenhuma(), envio)
+}
+
+pub(super) fn abrir_lista_com_colheita<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    unidade_esperada: Option<&str>,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+) -> anyhow::Result<(String, Instalacao, TelaAtual)> {
+    let instalacao =
+        Instalacao::interpretar(sessao.origem()).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let cookie = sessao.cookie().valor()?;
+    let guardada = colheita.tentar_lista(
+        LISTAR,
+        unidade_esperada,
+        |url| {
+            let (html, mime) = decodificar_tela_get(&instalacao, url, envio.get(url, cookie)?)?;
+            Ok(TelaDoControle {
+                url: url.to_owned(),
+                html,
+                mime,
+                instalacao: instalacao.clone(),
+            })
+        },
+        |tela, unidade| {
+            conferir_escopo_da_lista(&tela, &tela.html, "frmGrupoUnidadeLista", LISTAR, unidade)?;
+            ler_pagina(&tela.html).ok()?;
+            Some(TelaAtual {
+                url: tela.url,
+                html: tela.html,
+                mime: tela.mime,
+            })
+        },
+    )?;
+    if let Some((unidade, tela)) = guardada {
+        return Ok((unidade, instalacao, tela));
+    }
+    let controle = ler_tela_via(
+        sessao.url_do_controle(),
+        sessao.cookie(),
+        sessao.origem(),
+        |url, cookie| envio.get(url, cookie),
+    )?;
+    let unidade = controle_reconhecido::unidade_do_controle(&controle.html)?;
+    if unidade_esperada.is_some_and(|v| v != unidade) {
+        return Err(ErroGrupo::UnidadeInesperada.into());
+    }
+    colheita.colher(&controle.html, Some(&controle.mime));
+    let url = unidade_lupa::destino(&controle.html, &controle.url, sessao.origem(), LISTAR)?;
+    let (html, mime) = decodificar_tela_get(&instalacao, &url, envio.get(&url, cookie)?)?;
+    Ok((unidade, instalacao, TelaAtual { url, html, mime }))
+}
