@@ -92,7 +92,7 @@ fn cli_marcadores_conta_frio_quente_e_fallback_sem_perder_unidade() {
         origem.as_path(),
         cert.as_path(),
     ];
-    let caminho_indice = pasta.0.join("marcadores.sqlite3");
+    let caminho_indice = pasta.0.join("indice").join("marcadores.sqlite3");
     let frio = executar_com_indice(
         &pasta,
         arquivos,
