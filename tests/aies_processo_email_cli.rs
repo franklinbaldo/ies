@@ -358,7 +358,7 @@ fn url_do_formulario_quente_reduz_um_get_e_fallback_nao_duplica_envio() {
             .filter(|evento| *evento == "GET arvore_visualizar")
             .count(),
         1,
-        "só a primeira leitura fria abre a janela; as seguintes usam URL indexada"
+        "leitura da janela: {eventos_quentes:?}"
     );
     let posts: Vec<_> = eventos_quentes
         .iter()
