@@ -265,7 +265,10 @@ fn url_do_formulario_quente_reduz_um_get_e_fallback_nao_duplica_envio() {
     assert_eq!(previa_inicial["requisicoes"], 6);
     assert_eq!(previa_trabalho["requisicoes"], 6);
     assert_eq!(previa_trabalho_quente["requisicoes"], 4);
-    assert_eq!(quentes["requisicoes"], 3);
+    assert_eq!(
+        quentes["requisicoes"], 3,
+        "trilha do formulário indexado: {eventos_quentes:?}"
+    );
     assert_eq!(confirmar_sem_indice["requisicoes"], 9);
     assert_eq!(confirmar_trabalho["requisicoes"], 7);
     assert_eq!(confirmado["estado"], "confirmado");
