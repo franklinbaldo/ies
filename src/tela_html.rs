@@ -3,7 +3,9 @@
 
 use crate::transporte::corpo::{ErroCorpoHttp, legivel};
 
+mod catalogo;
 mod documento;
+pub(crate) use catalogo::lista_vazia_sem_tabela;
 pub(crate) mod javascript;
 #[cfg(test)]
 pub(crate) mod teste;

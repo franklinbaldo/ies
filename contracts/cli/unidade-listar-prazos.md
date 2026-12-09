@@ -23,4 +23,8 @@ O comando lê a página observada e recusa tabela, colunas, datas ou
 contagens incoerentes. O replay das gravações cobre as listas de Goiás
 (37 registros) e da UnB (10 registros), com e sem data de conclusão.
 
+Quando o formulário publicado traz área de resultados vazia, contador
+zero e os campos de seleção vazios, a saída traz `total_declarado: 0`
+e `itens: []`. [Observação no PEN3](../../docs/validacao-live/2026-12-09-pen3-lista-prazos-vazia.md)
+
 [Evidências por instalação](../evidencias/unidade-listar_prazos.md)

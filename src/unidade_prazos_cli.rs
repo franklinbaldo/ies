@@ -5,7 +5,7 @@ use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::id_decimal;
 use crate::instalacao::Instalacao;
 use crate::legenda::{Faixa, Legenda, ler_legenda};
-use crate::tela_html::{Elemento, HtmlServido, arvore};
+use crate::tela_html::{Elemento, HtmlServido, arvore, lista_vazia_sem_tabela};
 use crate::transporte::contagem::ContagemDeRequisicoes;
 use crate::transporte::envio_post::{decodificar_tela_get, ler_tela_via};
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
@@ -52,7 +52,19 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Prazo>)> {
             .elementos("caption")
             .any(|c| texto(c).starts_with("Lista de Controles de Prazos ("))
     });
-    let tabela = tabelas.next().context("Tabela de prazos ausente")?;
+    let tabela = match tabelas.next() {
+        Some(tabela) => tabela,
+        None if lista_vazia_sem_tabela(form) => {
+            return Ok((
+                Legenda {
+                    total: 0,
+                    faixa: None,
+                },
+                Vec::new(),
+            ));
+        }
+        None => anyhow::bail!("Tabela de prazos ausente"),
+    };
     ensure!(tabelas.next().is_none(), "Tabela de prazos ambígua");
     let mut captions = tabela.elementos("caption");
     let legenda = ler_legenda(&texto(
