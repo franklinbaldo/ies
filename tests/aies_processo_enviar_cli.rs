@@ -132,6 +132,7 @@ impl BancadaCli<'_> {
             .env("IES_URL_CONTROLE_FILE", self.controle)
             .env("IES_COOKIE_FILE", self.cookie)
             .env("IES_ORIGEM_FILE", self.origem)
+            .env("IES_INDICE_FILE", self.pasta.0.join("indice/ies.sqlite3"))
             .env("SSL_CERT_FILE", self.cert)
             .env("https_proxy", format!("http://127.0.0.1:{}", self.porta))
             .env("HOME", &self.pasta.0)
@@ -264,7 +265,7 @@ fn url_controle(pasta: &Pasta) -> PathBuf {
     pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&{nome_hash}={}",
             "a".repeat(64)
         ),
     )
@@ -455,50 +456,8 @@ fn bdd_333_01_02_previa_nao_muta_e_confirmacao_unica_atualiza_sqlite() {
     );
 }
 
-#[test]
-fn bdd_333_custo_compara_indice_desligado_e_aquecido() {
-    let previa = args(false);
-    let confirmacao = args(true);
-
-    let (sem_indice, pedidos_sem_indice, depois_sem_indice) =
-        executar_com_indice(&[&previa, &confirmacao], true);
-    assert!(sem_indice.iter().all(|saida| saida.status.success()));
-    assert_eq!(json(&sem_indice[0])["requisicoes"], 5);
-    assert_eq!(json(&sem_indice[1])["requisicoes"], 7);
-    assert_eq!(depois_sem_indice.aberto_em, ["ORIGEM", "DESTINO"]);
-    assert_eq!(
-        pedidos_sem_indice
-            .iter()
-            .filter(|pedido| *pedido == "POST unidade_auto_completar_envio_processo")
-            .count(),
-        2,
-        "cada chamada deve validar o destino no autocomplete: {pedidos_sem_indice:?}"
-    );
-
-    let (aquecido, pedidos_aquecidos, depois_aquecido) =
-        executar_com_indice(&[&previa, &confirmacao], false);
-    assert!(aquecido.iter().all(|saida| saida.status.success()));
-    assert_eq!(json(&aquecido[0])["requisicoes"], 5);
-    assert_eq!(json(&aquecido[1])["requisicoes"], 6);
-    assert_eq!(depois_aquecido.aberto_em, ["ORIGEM", "DESTINO"]);
-    assert_eq!(
-        pedidos_aquecidos
-            .iter()
-            .filter(|pedido| *pedido == "POST unidade_auto_completar_envio_processo")
-            .count(),
-        2,
-        "o índice não substitui a validação independente do destino: {pedidos_aquecidos:?}"
-    );
-    assert!(
-        pedidos_aquecidos
-            .iter()
-            .rposition(|pedido| pedido == "GET procedimento_visualizar")
-            > pedidos_aquecidos
-                .iter()
-                .position(|pedido| pedido == "POST procedimento_enviar"),
-        "a confirmação ainda exige árvore nova após a escrita: {pedidos_aquecidos:?}"
-    );
-}
+#[path = "aies_processo_enviar_cli/reuso.rs"]
+mod reuso;
 
 #[test]
 fn bdd_333_02_nao_confirmado_depois_do_post_nao_repete_escrita() {

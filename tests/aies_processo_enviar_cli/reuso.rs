@@ -1,0 +1,64 @@
+use super::{args, executar_com_indice, json};
+
+const ABERTURA_FRIA: &[&str] = &[
+    "GET procedimento_controlar",
+    "POST protocolo_pesquisa_rapida",
+    "GET procedimento_trabalhar",
+    "GET procedimento_visualizar",
+];
+const ABERTURA_QUENTE: &[&str] = &["GET procedimento_trabalhar", "GET procedimento_visualizar"];
+const FORMULARIO: &[&str] = &[
+    "GET procedimento_enviar",
+    "POST unidade_auto_completar_envio_processo",
+];
+const ENVIO: &[&str] = &["POST procedimento_enviar"];
+
+#[test]
+fn bdd_333_custo_compara_indice_desligado_e_aquecido() {
+    let previa = args(false);
+    let confirmacao = args(true);
+    let (sem_indice, pedidos, depois) = executar_com_indice(&[&previa, &confirmacao], true);
+    assert!(
+        sem_indice.iter().all(|saida| saida.status.success()),
+        "{pedidos:?}"
+    );
+    assert_eq!(json(&sem_indice[0])["requisicoes"], 6, "{pedidos:?}");
+    assert_eq!(json(&sem_indice[1])["requisicoes"], 11, "{pedidos:?}");
+    assert_eq!(depois.aberto_em, ["ORIGEM", "DESTINO"]);
+    assert_eq!(
+        pedidos,
+        [
+            ABERTURA_FRIA,
+            FORMULARIO,
+            ABERTURA_FRIA,
+            FORMULARIO,
+            ENVIO,
+            ABERTURA_FRIA
+        ]
+        .concat()
+    );
+
+    let (aquecido, pedidos, depois) = executar_com_indice(&[&previa, &previa, &confirmacao], false);
+    assert!(
+        aquecido.iter().all(|saida| saida.status.success()),
+        "{pedidos:?}"
+    );
+    assert_eq!(json(&aquecido[0])["requisicoes"], 6, "{pedidos:?}");
+    assert_eq!(json(&aquecido[1])["requisicoes"], 4, "{pedidos:?}");
+    assert_eq!(json(&aquecido[2])["requisicoes"], 6, "{pedidos:?}");
+    assert_eq!(depois.aberto_em, ["ORIGEM", "DESTINO"]);
+    assert_eq!(
+        pedidos,
+        [
+            ABERTURA_FRIA,
+            FORMULARIO,
+            ABERTURA_QUENTE,
+            FORMULARIO,
+            ABERTURA_QUENTE,
+            FORMULARIO,
+            ENVIO,
+            &["GET procedimento_visualizar"]
+        ]
+        .concat()
+    );
+}
