@@ -418,6 +418,8 @@ fn executar_com_falha_de_releitura(
         if com_indice {
             cli.env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
                 .env_remove("IES_SEM_INDICE");
+        } else if matches!(modo, EstadoExtra::Movimento(_)) {
+            cli.env("IES_SEM_INDICE", "1");
         }
         cli
     };
