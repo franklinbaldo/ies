@@ -29,7 +29,9 @@ mod links_guardados;
 mod releitura_destino;
 mod releitura_publicada;
 pub(super) use links_guardados::{link_da_arvore, link_de_trabalho};
-pub(crate) use releitura_destino::{abrir_arvore_pelo_trabalho, reler_arvore_do_destino};
+pub(crate) use releitura_destino::{
+    abrir_arvore_pelo_trabalho, abrir_arvore_pelo_trabalho_com_html, reler_arvore_do_destino,
+};
 pub(crate) use releitura_publicada::reler_arvore_publicada;
 
 /// Resultado de um passo: aberto, ou "não se aplica / palpite esquecido".
@@ -196,6 +198,7 @@ fn abrir_para_escrever_interno<V: EnvioDoProcesso>(
         exportacao: arvore_lida.exportacao,
         html_da_arvore: arvore_lida.html,
         endereco_da_arvore: arvore_lida.endereco,
+        trabalho_observado: arvore_lida.trabalho_observado,
         atribuir: arvore_lida.atribuir,
         andamento: arvore_lida.andamento,
         historico: arvore_lida.historico.ok(),
