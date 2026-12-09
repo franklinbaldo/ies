@@ -33,7 +33,7 @@ fn conferir_criacao_relacionada(com_indice: bool) {
         "1000001",
         "--confirmar",
     ];
-    let ((saidas, fim_da_criacao), trilha, estado) = executar_jornada(
+    let ((saidas, fim_da_previa, fim_da_criacao), trilha, estado) = executar_jornada(
         &pasta,
         false,
         FalhaEdicao::Nenhuma,
@@ -80,11 +80,16 @@ fn conferir_criacao_relacionada(com_indice: bool) {
         },
         |comando, trilha| {
             let previa = comando(&args);
-            let recusa = comando(&recusa);
+            let fim_da_previa = trilha.lock().unwrap().len();
             let criacao = comando(&gravacao);
-            let fim = trilha.lock().unwrap().len();
+            let fim_da_criacao = trilha.lock().unwrap().len();
+            let recusa = comando(&recusa);
             let exclusao = comando(&excluir_publicado);
-            ([previa, recusa, criacao, exclusao], fim)
+            (
+                [previa, criacao, recusa, exclusao],
+                fim_da_previa,
+                fim_da_criacao,
+            )
         },
     );
     let documentos = estado.documentos;
@@ -93,9 +98,40 @@ fn conferir_criacao_relacionada(com_indice: bool) {
     assert_eq!(previa["tipo"], "Retificação");
     assert_eq!(previa["numero_documento_origem"], "1000001");
     assert!(previa["numero_sei"].is_null());
-    assert!(!saidas[1].status.success());
-    assert!(String::from_utf8_lossy(&saidas[1].stderr).contains("não oferece criação relacionada"));
-    let criado = json(&saidas[2]);
+    assert!(!saidas[2].status.success());
+    assert!(String::from_utf8_lossy(&saidas[2].stderr).contains("não oferece criação relacionada"));
+    let criado = json(&saidas[1]);
+    assert_eq!(previa["requisicoes"], fim_da_previa);
+    assert_eq!(criado["requisicoes"], fim_da_criacao - fim_da_previa);
+
+    let abertura = [
+        "GET procedimento_controlar: 200",
+        "POST protocolo_pesquisa_rapida: 302",
+        "GET procedimento_trabalhar: 200",
+        "GET procedimento_visualizar: 200",
+    ];
+    let formulario = "GET publicacao_gerar_relacionada: 200";
+    let criar = "POST publicacao_gerar_relacionada: 302";
+    let pedidos: Vec<_> = trilha[..fim_da_criacao]
+        .iter()
+        .map(|pedido| pedido.split_once(" [").unwrap().0)
+        .collect();
+    assert_eq!(
+        &pedidos[..fim_da_previa],
+        [abertura.as_slice(), &[formulario]].concat()
+    );
+    let confirmacao = if com_indice {
+        [&abertura[2..], &[formulario, criar], &abertura[3..]].concat()
+    } else {
+        [
+            abertura.as_slice(),
+            &[formulario, criar],
+            abertura.as_slice(),
+        ]
+        .concat()
+    };
+    assert_eq!(&pedidos[fim_da_previa..], confirmacao);
+    assert_eq!(fim_da_criacao, if com_indice { 10 } else { 15 });
     assert_eq!(criado["confirmado"], true);
     assert_eq!(criado["numero_sei"], "1000003");
     assert_eq!(documentos.len(), 3);

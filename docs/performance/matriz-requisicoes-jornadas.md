@@ -14,6 +14,7 @@ Conte as requisições de cada etapa na ordem em que a pessoa usa os comandos e 
 | Listar blocos, fazer prévia e confirmar a conclusão, depois fazer prévia e confirmar a reabertura | 2 GETs | 17 → 11 ao reusar a oferta da lista, com filtro nas etapas que consultam o bloco concluído | 19 → 13 | [Bancada CLI](../../tests/aies_bloco_cli/cadeia/ciclo_reuso.rs) |
 | Listar blocos de assinatura, fazer a prévia e confirmar a exclusão de um bloco vazio | 2 GETs | 10 → 7 ao reusar a oferta da lista. A releitura mantém o filtro de todos os estados | 12 → 9 | [Bancada CLI](../../tests/aies_bloco_cli/excluir_cadeia.rs) |
 | Listar blocos de assinatura, fazer a prévia e confirmar o cancelamento da disponibilização | 2 GETs | 13 → 10 ao reusar a oferta da lista, com releitura de lista, cadastro e documentos | 15 → 12 | [Bancada CLI](../../tests/aies_bloco_cli/cancelar_disponibilizacao_cadeia.rs) |
+| Fazer a prévia e confirmar a criação de documento relacionado a uma publicação | 5 requisições | 10 → 5 ao reusar os links de trabalho e árvore da prévia | 15 → 10 | [Bancada CLI](../../tests/aies_documento_criar_cli/relacionada.rs) |
 
 ## Entradas por ID sem `infra_hash`
 
