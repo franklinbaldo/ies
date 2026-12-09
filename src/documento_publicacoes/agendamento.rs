@@ -11,7 +11,7 @@ use crate::formulario_web::{
 use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore};
+use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_com_unidade};
 use crate::tela_html::{Elemento, arvore};
 use crate::unidade_retornos::DataCivil;
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
@@ -333,7 +333,7 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let aberto = abrir_documento_na_arvore(sessao, &leitura, indice, &mut rede)?;
+        let aberto = abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?;
         let doc = Documento {
             processo: &aberto.processo.id,
             id: &aberto.id_documento,
@@ -367,7 +367,7 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
                     resposta.url_do_envio(),
                     doc,
                 )?;
-                let depois = abrir_documento_na_arvore(sessao, &leitura, indice, &mut rede)?;
+                let depois = abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?;
                 ensure!(
                     depois.id_documento == doc.id
                         && depois.processo.id == doc.processo
