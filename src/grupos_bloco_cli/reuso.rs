@@ -58,7 +58,7 @@ pub(super) fn ler_grupos_guardados(
     unidade: &str,
 ) -> Option<(super::Legenda, Vec<super::Grupo>)> {
     conferir_escopo_da_lista(
-        &tela,
+        tela,
         &tela.html,
         "frmGrupoBlocoLista",
         LISTAR_GRUPOS,
