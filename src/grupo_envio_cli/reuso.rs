@@ -11,14 +11,6 @@ use crate::{controle_reconhecido, unidade_lupa};
 
 const LISTAR: AcaoDoSei = AcaoDoSei::GrupoUnidadeListar;
 
-pub(super) fn abrir_lista_via<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
-    unidade_esperada: Option<&str>,
-    envio: &mut V,
-) -> anyhow::Result<(String, Instalacao, TelaAtual)> {
-    abrir_lista_com_colheita(sessao, unidade_esperada, &Colheita::nenhuma(), envio)
-}
-
 pub(super) fn abrir_lista_com_colheita<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
@@ -66,5 +58,25 @@ pub(super) fn abrir_lista_com_colheita<V: EnvioDoControle>(
     colheita.colher(&controle.html, Some(&controle.mime));
     let url = unidade_lupa::destino(&controle.html, &controle.url, sessao.origem(), LISTAR)?;
     let (html, mime) = decodificar_tela_get(&instalacao, &url, envio.get(&url, cookie)?)?;
-    Ok((unidade, instalacao, TelaAtual { url, html, mime }))
+    let tela = TelaDoControle {
+        url: url.clone(),
+        html,
+        mime,
+        instalacao: instalacao.clone(),
+    };
+    if conferir_escopo_da_lista(&tela, &tela.html, "frmGrupoUnidadeLista", LISTAR, &unidade)
+        .is_some()
+        && ler_pagina(&tela.html).is_ok()
+    {
+        colheita.guardar_menu_contextual(LISTAR, &url, &unidade);
+    }
+    Ok((
+        unidade,
+        instalacao,
+        TelaAtual {
+            url,
+            html: tela.html,
+            mime: tela.mime,
+        },
+    ))
 }

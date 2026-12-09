@@ -1,8 +1,9 @@
 //! Exclusão de grupo apenas na bancada sintética.
 use super::{
-    Grupo, Linha, abrir_lista_via, alterar_leitura, conferir_unidade_publicada, ler_pagina,
+    Grupo, Linha, abrir_lista_com_colheita, alterar_leitura, conferir_unidade_publicada, ler_pagina,
 };
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
@@ -158,6 +159,7 @@ pub(super) enum Resultado {
 pub(super) fn excluir_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
+    colheita: &Colheita<'_>,
     id: &str,
     aprovado: Option<&Plano>,
     envio: &mut V,
@@ -166,7 +168,8 @@ pub(super) fn excluir_via<V: EnvioDoControle>(
         sessao.origem() == "https://sei.test/sei",
         "Exclusão restrita à bancada sintética"
     );
-    let (unidade, instalacao, lista) = abrir_lista_via(sessao, unidade_esperada, envio)?;
+    let (unidade, instalacao, lista) =
+        abrir_lista_com_colheita(sessao, unidade_esperada, colheita, envio)?;
     conferir_unidade_publicada(&lista.html, &unidade)?;
     let (ids, linhas) = ids_integrais(&lista.html)?;
     let linha = linhas
@@ -242,7 +245,7 @@ pub(super) fn excluir_via<V: EnvioDoControle>(
     );
     // Não seguir Location; voltar ao Controle e abrir lista publicada na unidade original.
     let (unidade, _, nova) =
-        abrir_lista_via(sessao, Some(&plano.unidade), envio).context(incerto)?;
+        abrir_lista_com_colheita(sessao, Some(&plano.unidade), colheita, envio).context(incerto)?;
     conferir_unidade_publicada(&nova.html, &unidade).context(incerto)?;
     let (atuais, _) = ids_integrais(&nova.html).context(incerto)?;
     let esperados: Vec<_> = plano

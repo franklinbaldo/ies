@@ -10,6 +10,7 @@ use std::fmt::Write as _;
 mod excluir;
 
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
+const CONTEXTO: &str = "infra_sistema=100000100&amp;infra_unidade_atual=7";
 
 pub(crate) fn acrescentar_menu(
     mut resposta: Resposta,
@@ -28,7 +29,7 @@ pub(crate) fn acrescentar_menu(
         };
         if matches!(grupos_envio::unidades(banco, escopo), Ok(Some(_))) {
             let link = format!(
-                "<a href='controlador.php?acao=grupo_unidade_listar&amp;infra_hash={HASH}'>Grupos de Envio</a>"
+                "<a href='controlador.php?acao=grupo_unidade_listar&amp;{CONTEXTO}&amp;infra_hash={HASH}'>Grupos de Envio</a>"
             );
             resposta.corpo = resposta
                 .corpo
@@ -38,10 +39,11 @@ pub(crate) fn acrescentar_menu(
     resposta
 }
 
-fn lista(grupos: &[Grupo]) -> Resposta {
+fn lista(grupos: &[Grupo], unidade: &str) -> Resposta {
     let mut html = format!(
-        "<html><body><button id='btnNovo' onclick=\"location.href='controlador.php?acao=grupo_unidade_cadastrar&amp;infra_hash={HASH}'\">Novo</button>\
-         <form id='frmGrupoUnidadeLista'>"
+        "<html><body><a id='lnkInfraUnidade'>{}</a><button id='btnNovo' onclick=\"location.href='controlador.php?acao=grupo_unidade_cadastrar&amp;{CONTEXTO}&amp;infra_hash={HASH}'\">Novo</button>\
+         <form id='frmGrupoUnidadeLista' action='controlador.php?acao=grupo_unidade_listar&amp;{CONTEXTO}&amp;infra_hash={HASH}'>",
+        escapar(unidade)
     );
     if grupos.is_empty() {
         html.push_str("<div id='divInfraAreaTabela'>Nenhum registro encontrado.</div>");
@@ -61,7 +63,7 @@ fn lista(grupos: &[Grupo]) -> Resposta {
             let id = escapar(&grupo.id);
             write!(
                 html,
-                "<tr><td><input type='checkbox' value='{id}'></td><td>{}</td><td>{}</td><td><a href='controlador.php?acao=grupo_unidade_consultar&amp;id_grupo_unidade={id}&amp;infra_hash={HASH}'>Consultar</a> <a href='controlador.php?acao=grupo_unidade_alterar&amp;id_grupo_unidade={id}&amp;infra_hash={HASH}'>Alterar</a> <a href='controlador.php?acao=grupo_unidade_excluir&amp;id_grupo_unidade={id}&amp;infra_hash={HASH}'>Excluir</a></td></tr>",
+                "<tr><td><input type='checkbox' value='{id}'></td><td>{}</td><td>{}</td><td><a href='controlador.php?acao=grupo_unidade_consultar&amp;id_grupo_unidade={id}&amp;{CONTEXTO}&amp;infra_hash={HASH}'>Consultar</a> <a href='controlador.php?acao=grupo_unidade_alterar&amp;id_grupo_unidade={id}&amp;{CONTEXTO}&amp;infra_hash={HASH}'>Alterar</a> <a href='controlador.php?acao=grupo_unidade_excluir&amp;id_grupo_unidade={id}&amp;{CONTEXTO}&amp;infra_hash={HASH}'>Excluir</a></td></tr>",
                 escapar(&grupo.nome),
                 escapar(&grupo.descricao)
             )
@@ -245,7 +247,7 @@ pub(crate) fn responder(
     };
     match (metodo, parametro_unico(alvo, "acao")) {
         ("GET", Some("grupo_unidade_listar")) => match grupos_envio::listar(banco, escopo) {
-            Ok(Some(grupos)) => lista(&grupos),
+            Ok(Some(grupos)) => lista(&grupos, escopo.unidade),
             _ => Resposta::nova(Estado::DadosInsuficientes),
         },
         ("GET", Some("grupo_unidade_cadastrar")) => match grupos_envio::unidades(banco, escopo) {

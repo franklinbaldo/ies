@@ -1,5 +1,6 @@
 //! Transporte injetado sintético: não é replay de cassette nem anti-IES.
 use super::*;
+use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::{RespostaDoPost, SubmissaoDerivada};
 use crate::transporte::{FalhaTransporte, RespostaWeb, testes_http};
 use std::collections::VecDeque;
@@ -26,6 +27,14 @@ fn lista(id: &str) -> String {
          <td><a href='controlador.php?acao=grupo_unidade_consultar&amp;id_grupo_unidade={id}&amp;infra_hash={HASH}'>Consultar</a></td></tr>\
          </table></form></body></html>"
     )
+}
+
+fn criar_via_sem_indice<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    pedido: &Pedido<'_>,
+    envio: &mut V,
+) -> anyhow::Result<Criacao> {
+    super::criar_via(sessao, None, &Colheita::nenhuma(), pedido, envio)
 }
 
 fn cadastro() -> String {
@@ -148,7 +157,7 @@ fn previa_e_confirmacao_distinguem_ajax_de_mutacao() {
         consultas: 0,
         location: "controlador.php?acao=grupo_unidade_listar&id_grupo=001",
     };
-    let previa = criar_via(&sessao, None, &pedido, &mut envio).unwrap();
+    let previa = criar_via_sem_indice(&sessao, &pedido, &mut envio).unwrap();
     assert!(matches!(previa, Criacao::Previa { .. }));
     assert_eq!((envio.consultas, envio.mutacoes), (1, 0));
     assert!(envio.telas.is_empty());
@@ -164,7 +173,7 @@ fn previa_e_confirmacao_distinguem_ajax_de_mutacao() {
     ]
     .into();
     envio.consultas = 0;
-    let criado = criar_via(&sessao, None, &pedido, &mut envio).unwrap();
+    let criado = criar_via_sem_indice(&sessao, &pedido, &mut envio).unwrap();
     assert!(matches!(criado, Criacao::Criado { grupo, .. } if grupo.id == "001"));
     assert_eq!((envio.consultas, envio.mutacoes), (1, 1));
     assert!(envio.telas.is_empty());
@@ -207,7 +216,7 @@ fn identidade_preexistente_ou_releitura_diferente_nao_confirma_nem_repete() {
             consultas: 0,
             location,
         };
-        let Err(erro) = criar_via(&sessao, None, &pedido, &mut envio) else {
+        let Err(erro) = criar_via_sem_indice(&sessao, &pedido, &mut envio) else {
             panic!("criação não deveria ser confirmada");
         };
         assert!(matches!(
@@ -250,7 +259,7 @@ fn catalogo_parcial_permite_previa_mas_recusa_confirmacao_antes_de_post() {
                 consultas: 0,
                 location: "controlador.php?acao=grupo_unidade_listar&id_grupo=001",
             };
-            let resultado = criar_via(&sessao, None, &pedido, &mut envio);
+            let resultado = criar_via_sem_indice(&sessao, &pedido, &mut envio);
             if confirmar {
                 let Err(erro) = resultado else {
                     panic!("catálogo parcial não autoriza criação");

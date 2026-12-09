@@ -4,11 +4,10 @@
 
 use serde_json::Value;
 use std::process::Output;
-use std::sync::Mutex;
 
 #[path = "aies_grupo_envio_criar_cli/bancada.rs"]
 mod bancada;
-use bancada::{BancadaCli, EstadoSql, NUP, conferir_persistencia, executar_com, executar_com_fase};
+use bancada::{EstadoSql, conferir_persistencia, executar_com};
 
 fn args_criar(confirmar: bool) -> Vec<&'static str> {
     let mut args = vec![
@@ -67,6 +66,9 @@ fn previa_resolve_membros_sem_gravar() {
     assert_eq!(estado, (vec![], vec![], 1));
 }
 
+#[path = "aies_grupo_envio_criar_cli/reuso.rs"]
+mod reuso;
+
 #[test]
 fn confirmacao_unica_rele_identidade_e_membros() {
     let (saida, pedidos, estado) = executar(true, None);
@@ -121,191 +123,8 @@ fn falha_de_releitura_nao_repete_post() {
     }
 }
 
-fn conferir_leituras_previa(leituras: &[String]) {
-    let permitidos = [
-        "GET procedimento_controlar",
-        "GET grupo_unidade_listar",
-        "GET grupo_unidade_consultar",
-        "GET procedimento_trabalhar",
-        "GET procedimento_visualizar",
-        "GET arvore_visualizar",
-        "GET procedimento_enviar",
-        "GET anotacao_registrar",
-        "POST protocolo_pesquisa_rapida",
-        "POST unidade_auto_completar_envio_processo",
-    ];
-    assert!(
-        leituras.iter().all(|p| permitidos.contains(&p.as_str())),
-        "{leituras:?}"
-    );
-    for acao in ["GET grupo_unidade_listar", "GET grupo_unidade_consultar"] {
-        assert_eq!(leituras.iter().filter(|p| p.as_str() == acao).count(), 1);
-    }
-    // X, Y, Z, X: o fluxo consulta cada sigla, antes de deduplicar por ID.
-    // Siglas sem "/" não têm fallback alargado nem órgão alternativo.
-    assert_eq!(
-        leituras
-            .iter()
-            .filter(|p| p.as_str() == "POST unidade_auto_completar_envio_processo")
-            .count(),
-        4,
-        "{leituras:?}"
-    );
-}
-
-fn criar_e_enviar(
-    cli: &BancadaCli<'_>,
-    trilha: &Mutex<Vec<String>>,
-    confirmar: bool,
-) -> Result<(Output, usize, String), String> {
-    // Não fazer panic antes de desligar e juntar os threads da bancada.
-    let criacao = cli.executar(&args_criar(true));
-    if !criacao.status.success() {
-        return Err(format!("criação: {criacao:?}"));
-    }
-    let criado: Value = serde_json::from_slice(&criacao.stdout)
-        .map_err(|e| format!("JSON da criação: {e}; {criacao:?}"))?;
-    if criado["estado"] != "criado"
-        || criado["grupo"]["unidades"][0]["id"] != "001"
-        || criado["grupo"]["unidades"][1]["id"] != "1"
-    {
-        return Err(format!("identidade da criação: {criado}"));
-    }
-    let id = criado["grupo"]["id"]
-        .as_str()
-        .ok_or_else(|| format!("ID ausente: {criado}"))?
-        .to_owned();
-    let corte = trilha.lock().unwrap().len();
-    let mut args = vec![
-        "--json",
-        "processo",
-        "enviar",
-        NUP,
-        "--grupo",
-        &id,
-        "--para",
-        "Z",
-        "--para",
-        "X",
-        "--remover-anotacoes",
-    ];
-    if confirmar {
-        args.push("--confirmar");
-    }
-    Ok((cli.executar(&args), corte, id))
-}
-
-#[test]
-fn grupo_criado_alimenta_previa_com_ofertas_independentes() {
-    for divergente in [false, true] {
-        let (resultado, pedidos, estado) = executar_com(None, Some(divergente), |cli, trilha| {
-            criar_e_enviar(cli, trilha, false)
-        });
-        let (previa, corte, id) = resultado.unwrap_or_else(|e| panic!("{e}; {pedidos:?}"));
-        conferir_persistencia(&estado.catalogo);
-        assert_eq!(estado.processo.0, ["ORIGEM", "A"]);
-        assert_eq!(estado.processo.1.as_deref(), Some("Nota da origem"));
-        assert_eq!(post_mutador(&pedidos), 1);
-        let leituras = &pedidos[corte..];
-        conferir_leituras_previa(leituras);
-        if divergente {
-            assert_eq!(previa.status.code(), Some(1), "{previa:?} {leituras:?}");
-            assert_eq!(previa.stdout, [] as [u8; 0]);
-            assert!(
-                String::from_utf8_lossy(&previa.stderr)
-                    .contains("IdentidadeDoMembroDivergente { id: \"1\" }")
-            );
-            // A identidade é comparada antes de qualquer escrita.
-            // A abertura/leitura do processo pode ocorrer antes da recusa.
-            assert!(
-                leituras
-                    .iter()
-                    .any(|p| p == "POST unidade_auto_completar_envio_processo")
-            );
-        } else {
-            assert!(previa.status.success(), "{previa:?} {leituras:?}");
-            let p = json(&previa);
-            assert_eq!(p["grupo_id"], id);
-            assert_eq!(p["confirmado"], false);
-            assert_eq!(p["alterado"], false);
-            assert_eq!(p["destinos"].as_array().unwrap().len(), 3);
-            assert_eq!(p["destinos"][0]["id_unidade"], "001");
-            assert_eq!(p["destinos"][1]["id_unidade"], "1");
-            assert_eq!(p["destinos"][2]["id_unidade"], "003");
-            assert_eq!(
-                p["depois_esperado"],
-                serde_json::json!(["A", "X", "Y", "Z"])
-            );
-            assert_eq!(p["aberto_em"], serde_json::json!(["ORIGEM", "A"]));
-            assert_eq!(p["remover_anotacoes"], true);
-            assert_eq!(p["anotacao_antes"], true);
-            assert_eq!(p["metodo_remocao"], "checkbox_no_envio");
-            assert!(p.get("anotacao_depois").is_none());
-            assert!(p.get("destino").is_none());
-            assert!(p.get("depois").is_none());
-            assert_eq!(p["requisicoes"].as_u64(), Some(leituras.len() as u64));
-        }
-    }
-}
-
-#[test]
-fn grupo_criado_confirma_envio_plural_sem_repetir_escrita() {
-    for falhar in [None, Some("procedimento_visualizar")] {
-        let (resultado, pedidos, estado) =
-            executar_com_fase(falhar, Some(false), true, |cli, trilha| {
-                criar_e_enviar(cli, trilha, true)
-            });
-        let (saida, corte, id) = resultado.unwrap_or_else(|e| panic!("{e}; {pedidos:?}"));
-        conferir_persistencia(&estado.catalogo);
-        assert_eq!(estado.processo.0, ["A", "X", "Y", "Z"]);
-        assert_eq!(estado.processo.1.as_deref(), Some(""));
-        assert_eq!(post_mutador(&pedidos), 1);
-
-        let envio = &pedidos[corte..];
-        let post = envio
-            .iter()
-            .position(|p| p == "POST procedimento_enviar")
-            .unwrap();
-        conferir_leituras_previa(&envio[..post]);
-        let depois = &envio[post + 1..];
-        // A pesquisa rápida é um POST de consulta, não de tramitação.
-        // Nesta bancada a árvore chega por procedimento_visualizar.
-        assert_eq!(
-            depois,
-            [
-                "GET procedimento_controlar",
-                "POST protocolo_pesquisa_rapida",
-                "GET procedimento_trabalhar",
-                "GET procedimento_visualizar",
-                "GET anotacao_registrar",
-            ]
-        );
-
-        if falhar.is_some() {
-            assert_eq!(saida.status.code(), Some(1), "{saida:?} {envio:?}");
-            assert_eq!(saida.stdout, [] as [u8; 0]);
-            let erro = String::from_utf8_lossy(&saida.stderr);
-            assert!(erro.contains("NaoConfirmadoNoEnvio"), "{erro}");
-            assert!(erro.contains("anotacao_depois: Some(false)"), "{erro}");
-        } else {
-            assert!(saida.status.success(), "{saida:?} {envio:?}");
-            let p = json(&saida);
-            assert_eq!(p["grupo_id"], id);
-            assert_eq!(p["confirmado"], true);
-            assert_eq!(p["alterado"], true);
-            assert_eq!(p["destinos"].as_array().unwrap().len(), 3);
-            assert_eq!(p["destinos"][0]["id_unidade"], "001");
-            assert_eq!(p["destinos"][1]["id_unidade"], "1");
-            assert_eq!(p["destinos"][2]["id_unidade"], "003");
-            assert_eq!(p["depois"], serde_json::json!(["A", "X", "Y", "Z"]));
-            assert_eq!(p["depois_esperado"], p["depois"]);
-            assert_eq!(p["anotacao_antes"], true);
-            assert_eq!(p["anotacao_depois"], false);
-            assert_eq!(p["metodo_remocao"], "checkbox_no_envio");
-            assert_eq!(p["requisicoes"].as_u64(), Some(envio.len() as u64));
-        }
-    }
-}
+#[path = "aies_grupo_envio_criar_cli/criar_envio.rs"]
+mod criar_envio;
 
 // R437: adicionar ao teste existente tests/aies_grupo_envio_criar_cli.rs.
 // Executa a CLI real contra o mesmo proxy TLS/anti-IES/SQLite da criação.

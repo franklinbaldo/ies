@@ -1,5 +1,9 @@
 //! Criação de grupo por formulário servido e releitura independente.
-use super::{Grupo, Membro, abrir_lista_via, conferir_unidade_publicada, ler_pagina, obter_via};
+use super::{
+    Grupo, Membro, abrir_lista_com_colheita, conferir_unidade_publicada, ler_pagina,
+    obter_com_colheita,
+};
+use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::{RespostaDoEnvio, TelaServida, enviar_submissao_via};
 use crate::transporte::{decodificar_resposta, sessao::ReferenciasDaSessao};
 use crate::visao_do_controle::EnvioDoControle;
@@ -56,6 +60,7 @@ fn limpo(texto: &str) -> String {
 pub(super) fn criar_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
+    colheita: &Colheita<'_>,
     pedido: &Pedido<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Criacao> {
@@ -68,7 +73,8 @@ pub(super) fn criar_via<V: EnvioDoControle>(
     let nome = limpo(pedido.nome);
     anyhow::ensure!(!nome.is_empty(), "Nome de grupo vazio");
     let descricao = limpo(pedido.descricao);
-    let (unidade, instalacao, lista) = abrir_lista_via(sessao, unidade_esperada, envio)?;
+    let (unidade, instalacao, lista) =
+        abrir_lista_com_colheita(sessao, unidade_esperada, colheita, envio)?;
     conferir_unidade_publicada(&lista.html, &unidade)?;
     let (legenda, antes) = ler_pagina(&lista.html)?;
     // ler_pagina já valida faixa, contagem e unicidade dos IDs.
@@ -110,7 +116,7 @@ pub(super) fn criar_via<V: EnvioDoControle>(
     }
     // Obter reabre Controle e lista: consulta independente do Location.
     // Se a página observada não contiver o ID, a criação é inconclusiva.
-    let (unidade, grupo) = obter_via(sessao, Some(&unidade), id, envio)
+    let (unidade, grupo) = obter_com_colheita(sessao, Some(&unidade), id, colheita, envio)
         .context("Criação não confirmada por releitura; confira antes de repetir")?;
     let esperados: HashSet<_> = membros.iter().map(|m| m.id.as_str()).collect();
     let relidos: HashSet<_> = grupo.unidades.iter().map(|m| m.id.as_str()).collect();
