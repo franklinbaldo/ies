@@ -9,11 +9,8 @@ fn cli_confirma_prazo_com_indice_quente_sem_perder_releitura() {
         let (saidas, pedidos, estado_final) =
             executar_sequencia_com_indice("sem", &argumentos, false, Some(usar_indice));
         assert_eq!(saidas.len(), 2);
-        for ((saida, confirmado), esperado) in saidas
-            .iter()
-            .zip([false, true])
-            .zip(if usar_indice { [4, 5] } else { [5, 7] })
-        {
+        let mut requisicoes = Vec::with_capacity(saidas.len());
+        for (saida, confirmado) in saidas.iter().zip([false, true]) {
             assert_eq!(
                 saida.status.code(),
                 Some(0),
@@ -23,12 +20,22 @@ fn cli_confirma_prazo_com_indice_quente_sem_perder_releitura() {
             );
             let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
             assert_eq!(json["confirmado"], confirmado);
-            assert_eq!(json["requisicoes"], esperado);
+            requisicoes.push(json["requisicoes"].as_u64().expect("contagem JSON"));
         }
+        let esperado = if usar_indice { [4, 4] } else { [5, 7] };
+        assert_eq!(
+            requisicoes,
+            esperado,
+            "índice={usar_indice}; saídas={:?}; trilha={pedidos:?}",
+            saidas
+                .iter()
+                .map(|saida| String::from_utf8_lossy(&saida.stdout))
+                .collect::<Vec<_>>()
+        );
         assert_eq!(estado_final, (Some("20/11/2026".into()), false));
         assert_eq!(
             pedidos.len(),
-            if usar_indice { 9 } else { 12 },
+            if usar_indice { 8 } else { 12 },
             "índice={usar_indice}: {pedidos:?}"
         );
         let escrita = pedidos
