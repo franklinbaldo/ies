@@ -4,6 +4,7 @@ use iesei::banco_cassettes::{self, ControleResumido, Linha};
 use iesei::documento_versoes::{self, DocumentoSimulado, Revisao};
 use iesei::instalacao::Instalacao;
 use iesei::observacao::{TabelaObservada, UnidadeExibida};
+use iesei::processos::{self, ProcessoSimulado};
 use native_tls::TlsAcceptor;
 use rusqlite::Connection;
 use serde_json::Value;
@@ -121,6 +122,20 @@ fn estado(caminho: &std::path::Path) -> (Connection, Instalacao) {
             unidade: UnidadeExibida::nova("TESTE").unwrap(),
             recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
             gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
+        },
+    )
+    .unwrap();
+    processos::guardar(
+        &mut banco,
+        &instalacao,
+        CENARIO,
+        &ProcessoSimulado {
+            id: "7".into(),
+            numero: NUP.into(),
+            unidade_origem: "TESTE".into(),
+            aberto_em: vec!["TESTE".into()],
+            anotacao_origem: None,
+            destinos: vec![],
         },
     )
     .unwrap();
