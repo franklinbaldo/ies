@@ -81,7 +81,12 @@ impl EnvioDoControle for EnvioFalso {
         cookie: &str,
     ) -> Result<RespostaDoPost<Self::Corpo>, FalhaTransporte> {
         let (status_code, localizacao) = self.aceite.take().expect("POST não previsto ou repetido");
-        assert_eq!(self.urls.len(), 3, "POST antes da prévia completa");
+        let com_controle = self.urls[0].contains("acao=procedimento_controlar");
+        assert_eq!(
+            self.urls.len(),
+            2 + usize::from(com_controle),
+            "POST antes da prévia completa"
+        );
         assert_eq!(cookie, "PHPSESSID=SINTETICO");
         assert_eq!(
             submissao.url(),
@@ -289,6 +294,7 @@ fn cadastro_post_unico_e_releitura_independente() {
             Some("PPI"),
             "Treinamento",
             true,
+            &Colheita::nenhuma(),
             &mut envio,
         );
         assert_eq!(envio.posts, usize::from(!recusado_antes));

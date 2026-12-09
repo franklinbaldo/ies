@@ -38,7 +38,7 @@ da matriz. A tabela abaixo cobre as demais operações.
 | `bloco.alterar` | Adicionar unidade de destino, com autocomplete e releitura | 4 na prévia e 10 na confirmação | [Código](../../src/bloco_cli/destinos.rs#L126) · [Releitura](../../src/bloco_cli/destinos/confirmacao.rs#L72) |
 | `bloco.anotar` | Anotação de documento em bloco, prévia e confirmação | 4 na prévia e 8 na confirmação | [Bancada](../../tests/aies_bloco_cli/retirar.rs#L138) |
 | `bloco.concluir` | Bloco de assinatura com releitura padrão ou pelo filtro | 2 na prévia e 5 ou 6 na confirmação | [Código](../../src/bloco_cli/concluir.rs#L103) · [Releitura](../../src/bloco_cli/concluir/confirmacao.rs#L50) |
-| `bloco.criar` | Bloco de assinatura na prévia e confirmação | 3 na prévia e 6 na confirmação | [Bancada](../../tests/aies_bloco_cli/fluxo.rs#L63) |
+| `bloco.criar` | Bloco de assinatura na prévia e confirmação | 3 → 2 na prévia e 6 → 4 na confirmação | [Teste de reúso](../../src/bloco_cli/tests_reuso.rs) · [Bancada](../../tests/aies_bloco_cli/fluxo.rs#L63) |
 | `bloco.devolver` | Bloco recebido, com devolução verificada | 2 na prévia e 7 na confirmação | [Bancada](../../tests/aies_bloco_cli/fluxo.rs#L63) |
 | `bloco.disponibilizar` | Bloco gerado com documentos e destinos | 5 na prévia e 10 na confirmação | [Código](../../src/bloco_cli/disponibilizar.rs#L112) |
 | `bloco.excluir` | Bloco de assinatura vazio, com filtro na verificação | 3 na prévia e 7 na confirmação | [Código](../../src/bloco_cli/excluir.rs#L93) · [Releitura](../../src/bloco_cli/excluir.rs#L44) |
