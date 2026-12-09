@@ -16,9 +16,11 @@ ies --json unidade estatisticas --de 2026-10-12 --ate 2026-10-12
 Informe os dois dias do intervalo. Use `--unidade SIGLA` para conferir a
 unidade ativa antes da consulta.
 
-A CLI abre **Estatísticas** no menu do Controle, envia o formulário com
-todos os órgãos e confere o intervalo publicado no relatório. A consulta
-usa um POST e termina na página dos totais.
+A CLI abre **Estatísticas** a partir do link publicado no Controle, envia
+o formulário com todos os órgãos e confere o intervalo no relatório. A
+consulta usa três requisições, ou duas quando o link válido já está no
+índice da sessão para a mesma unidade. Em ambos os casos, o formulário
+é lido antes do POST, e a consulta termina na página dos totais.
 
 O JSON contém `unidade`, `de`, `ate`, `totais` e `requisicoes`. As datas
 publicadas usam `DD/MM/AAAA`. Os totais de documentos são `null` quando a

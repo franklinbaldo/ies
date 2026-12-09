@@ -138,7 +138,7 @@ fn data_iso_reusa_calendario_civil() {
 }
 
 mod web;
-pub(crate) use web::{consultar_via, listar};
+pub(crate) use web::{consultar_via, link_para_indice, listar};
 
 fn publicar(
     unidade: &str,

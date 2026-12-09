@@ -50,18 +50,17 @@ fn preparar() -> (Connection, Instalacao, Resumo) {
 
 #[test]
 fn estatisticas_unidade_cli_publica_agregados_do_periodo_sem_detalhar() {
-    let (saida, total) = executar_com_tls(
-        &[
-            "--json",
-            "unidade",
-            "estatisticas",
-            "--de",
-            "2024-02-28",
-            "--ate",
-            "2024-02-29",
-        ],
-        None,
-        |escuta, parar, tls| {
+    let argumentos = [
+        "--json",
+        "unidade",
+        "estatisticas",
+        "--de",
+        "2024-02-28",
+        "--ate",
+        "2024-02-29",
+    ];
+    let (saidas, total) =
+        executar_varios_com_tls(&[&argumentos, &argumentos], None, |escuta, parar, tls| {
             let (db, instalacao, esperado) = preparar();
             let original = db.total_changes();
             let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -71,6 +70,8 @@ fn estatisticas_unidade_cli_publica_agregados_do_periodo_sem_detalhar() {
                     (metodo, acao),
                     [
                         ("GET", "procedimento_controlar"),
+                        ("GET", "gerar_estatisticas_unidade"),
+                        ("POST", "gerar_estatisticas_unidade"),
                         ("GET", "gerar_estatisticas_unidade"),
                         ("POST", "gerar_estatisticas_unidade"),
                     ][indice]
@@ -102,15 +103,20 @@ fn estatisticas_unidade_cli_publica_agregados_do_periodo_sem_detalhar() {
                 Some(esperado)
             );
             pedidos
-        },
-    );
-    assert!(
-        saida.status.success(),
-        "{}",
-        String::from_utf8_lossy(&saida.stderr)
-    );
-    let relatorio: Value = serde_json::from_slice(&saida.stdout).unwrap();
-    assert_eq!(total, 3);
+        });
+    assert_eq!(total, 5);
+    for saida in &saidas {
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+    }
+    let relatorio: Value = serde_json::from_slice(&saidas[0].stdout).unwrap();
+    let quente: Value = serde_json::from_slice(&saidas[1].stdout).unwrap();
+    let mut esperado_quente = relatorio.clone();
+    esperado_quente["requisicoes"] = 2.into();
+    assert_eq!(quente, esperado_quente);
     assert_eq!(
         relatorio,
         serde_json::json!({

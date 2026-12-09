@@ -12,7 +12,7 @@ const ACAO: &str = "gerar_estatisticas_unidade";
 
 fn endereco() -> String {
     format!(
-        "controlador.php?acao={ACAO}&infra_hash={}",
+        "controlador.php?acao={ACAO}&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}",
         crate::protocolo_sintetico::INFRA_HASH,
     )
 }

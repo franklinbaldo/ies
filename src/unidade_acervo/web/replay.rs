@@ -216,8 +216,8 @@ fn acervo_detalhe_original_fluxo() {
         let mut envio = EnvioContado::novo(gravado);
 
         let data = DataCivil::new(2024, 2, 29).unwrap();
-        let resultado = com_sessao_replay(&inst, nome, |sessao| {
-            ler_via(sessao, None, data, &mut envio)
+        let resultado = com_sessao_replay(&inst, nome, None, |sessao, _| {
+            ler_via(sessao, None, data, &Colheita::nenhuma(), &mut envio)
         });
 
         let (_, processos) = resultado.unwrap_or_else(|_| panic!("{nome}: fluxo recusado"));
@@ -242,7 +242,8 @@ fn acervo_detalhe_original_fluxo() {
 fn com_sessao_replay<T>(
     inst: &Instalacao,
     nome: &str,
-    executar: impl FnOnce(&ReferenciasDaSessao) -> T,
+    controle_original: Option<&str>,
+    executar: impl FnOnce(&ReferenciasDaSessao, &Colheita<'_>) -> T,
 ) -> T {
     use crate::arquivo_privado::{Politica, gravar};
     // URL inicial e cookie sintéticos, nunca enviados à rede.
@@ -261,7 +262,7 @@ fn com_sessao_replay<T>(
     ));
     std::fs::create_dir(&pasta).unwrap();
     for (arquivo, valor) in [
-        ("url", url.as_str()),
+        ("url", controle_original.unwrap_or(&url)),
         ("origem", origem.as_str()),
         ("cookie", "PHPSESSID=SINTETICO"),
     ] {
@@ -278,7 +279,9 @@ fn com_sessao_replay<T>(
         &pasta.join("cookie"),
     )
     .unwrap();
-    let resultado = executar(&sessao);
+    let indice = crate::indice_local::IndiceLocal::em(pasta.join("indice/acervo.sqlite3"));
+    let colheita = Colheita::das_referencias(&indice, &sessao);
+    let resultado = executar(&sessao, &colheita);
     std::fs::remove_dir_all(pasta).unwrap();
     resultado
 }
@@ -332,17 +335,33 @@ fn replay_unidade_estatisticas_agregadas() {
             );
             roteiro.push_back(resposta);
         }
+        let url_controle = roteiro.front().unwrap().interacao["response"]["url"]
+            .as_str()
+            .expect("URL original do Controle");
         let mut envio = Gravado {
             json: &captura.json,
             passos: roteiro,
             pagina: 0,
             periodo: (data, data),
         };
-        let (_, _, tela) = com_sessao_replay(&instalacao, nome, |sessao| {
-            consultar_via(sessao, None, (data, data), &mut envio)
-        })
-        .unwrap_or_else(|_| panic!("{nome}: consulta recusada"));
-        assert!(envio.passos.is_empty());
+        let tela = com_sessao_replay(&instalacao, nome, Some(url_controle), |sessao, colheita| {
+            let (_, _, tela) = consultar_via(sessao, None, (data, data), colheita, &mut envio)
+                .unwrap_or_else(|_| panic!("{nome}: consulta fria recusada"));
+            assert!(envio.passos.is_empty());
+            envio.passos = fonte::respostas(&captura.json)
+                .into_iter()
+                .skip(1)
+                .take(2)
+                .collect();
+            let (_, _, quente) = consultar_via(sessao, None, (data, data), colheita, &mut envio)
+                .unwrap_or_else(|_| panic!("{nome}: consulta indexada recusada"));
+            assert!(envio.passos.is_empty());
+            assert!(
+                tela.html.as_str() == quente.html.as_str(),
+                "{nome}: relatório divergente"
+            );
+            tela
+        });
         let resumo = crate::unidade_estatisticas::ler(&tela.html, (data, data))
             .unwrap_or_else(|e| panic!("{nome}: {e}"));
         assert_eq!(
