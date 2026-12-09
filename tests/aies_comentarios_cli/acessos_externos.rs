@@ -2,6 +2,9 @@ use super::{CENARIO, Modo, NUP, com_bancada, estado, falha};
 use iesei::processo_acessos_externos::{Item, guardar};
 use serde_json::Value;
 
+#[path = "acessos_externos/liberacao_reuso.rs"]
+mod liberacao_reuso;
+
 #[path = "acessos_externos/cancelamento_arvore.rs"]
 mod cancelamento_arvore;
 
