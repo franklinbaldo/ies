@@ -228,3 +228,61 @@ fn inclusao_efetiva_tem_testemunho_textual_distinto_do_noop() {
         assert!(!texto.contains("incluído e conferido"), "{texto}");
     }
 }
+
+#[test]
+fn confirmacao_processual_rele_o_bloco_pela_lista_indexada() {
+    let args = [
+        "--json",
+        "bloco",
+        "incluir",
+        BLOCO_INTERNO,
+        "--processo",
+        NUP_INTERNO,
+        "--confirmar",
+    ];
+    let lista = "GET bloco_interno_listar";
+    let detalhe = "GET rel_bloco_protocolo_listar 3102";
+    let controle = "GET procedimento_controlar";
+    let post = "POST rel_bloco_protocolo_cadastrar";
+    let mut totais = Vec::new();
+    for reusar in [false, true] {
+        let pasta = Pasta::nova();
+        let (antes, vizinho) = preparar_vizinho(&pasta, Tipo::Interno);
+        let (saida, pedidos) = super::super::testes_ciencia_processo::executar_rastreando(
+            &pasta,
+            &args,
+            None,
+            Some(reusar),
+        );
+        assert!(saida.status.success(), "{saida:?}; {pedidos:?}");
+        let recibo = json(&saida);
+        assert_eq!(recibo["alterado"], true);
+        assert_eq!(recibo["requisicoes"], pedidos.len());
+        assert_eq!(pedidos.iter().filter(|pedido| *pedido == post).count(), 1);
+        let releitura = if reusar {
+            vec![post, lista, detalhe]
+        } else {
+            vec![post, controle, lista, detalhe]
+        };
+        assert_eq!(
+            pedidos[pedidos.len() - releitura.len()..]
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            releitura
+        );
+        let [depois, outro] = observar_blocos(&pasta, Tipo::Interno);
+        assert_eq!(outro, vizinho);
+        assert_eq!(depois.total, antes.total + 1);
+        assert_eq!(
+            depois
+                .itens
+                .iter()
+                .filter(|item| item.processo == NUP_INTERNO)
+                .count(),
+            1
+        );
+        totais.push(pedidos.len());
+    }
+    assert!(totais[1] < totais[0], "{totais:?}");
+}

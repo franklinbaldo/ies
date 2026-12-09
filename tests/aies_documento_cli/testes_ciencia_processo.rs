@@ -132,7 +132,7 @@ pub(super) fn executar_com_falha_de_inclusao(
     executar_rastreando(pasta, args, falha, None)
 }
 
-fn executar_rastreando(
+pub(super) fn executar_rastreando(
     pasta: &Pasta,
     args: &[&str],
     falha: Option<FalhaDeInclusao>,

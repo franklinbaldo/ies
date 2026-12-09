@@ -3,8 +3,9 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{conferir_endereco_relativo, tela_do_no_da_raiz};
 use crate::bloco::TipoBloco;
-use crate::bloco_cli::{Leitura, ler_tipado_via};
+use crate::bloco_cli::{Leitura, ler_detalhe_tipado_via};
 use crate::bloco_detalhe::BlocoDetalhado;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
@@ -186,6 +187,7 @@ pub(super) struct Destino<'a> {
 /// transporte falhar, a releitura não transforma uma aceitação ausente em sucesso.
 pub(super) fn confirmar<V: EnvioDoProcesso>(
     referencias: &ReferenciasDaSessao,
+    colheita: &Colheita<'_>,
     destino: &Destino<'_>,
     id: &str,
     arvore: &HtmlServido,
@@ -230,12 +232,12 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
         Ok(RespostaDoEnvio::Redirecionamento(r))
             if aceite_302(r.localizacao(), r.url_do_envio(), id, numero)
     );
-    let relido = ler_tipado_via(
+    let relido = ler_detalhe_tipado_via(
         referencias,
         Some(destino.unidade),
         destino.bloco.tipo,
-        Some(numero),
-        None,
+        numero,
+        colheita,
         rede,
     );
     let conferido = matches!(

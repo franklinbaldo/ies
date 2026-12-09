@@ -7,7 +7,8 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{ErroBlocoNaBarra, ler_bloco_escolher_da_barra};
 use crate::bloco::TipoBloco;
-use crate::bloco_cli::{FalhaLeitura, Leitura, ler_tipado_via};
+use crate::bloco_cli::{FalhaLeitura, Leitura, ler_detalhe_tipado_via};
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::documento::NumeroDocumento;
 use crate::formulario_web::{
@@ -236,12 +237,13 @@ pub(crate) fn prever_documento<V: EnvioDoProcesso>(
     // A leitura independente do detalhe precede a exigência de uma ação
     // oferecida. Um documento já comprovado no bloco não requer formulário,
     // nem GET da tela de inclusão, nem POST de escrita.
-    let lido = ler_tipado_via(
+    let colheita = Colheita::das_referencias(indice, referencias);
+    let lido = ler_detalhe_tipado_via(
         referencias,
         unidade,
         TipoBloco::Assinatura,
-        Some(bloco),
-        None,
+        bloco,
+        &colheita,
         &mut rede,
     )?;
     let Leitura::Detalhe(detalhe) = lido.leitura else {
@@ -281,9 +283,9 @@ pub(crate) fn prever_documento<V: EnvioDoProcesso>(
     let caixa = caixa_do_documento(&tela, bloco, &aberto)?;
     let desfecho = if confirmar {
         confirmar_documento(
-            sessao,
             referencias,
-            unidade,
+            &colheita,
+            &lido.unidade,
             bloco,
             &aberto,
             &TelaDaInclusao {
@@ -337,16 +339,16 @@ struct TelaDaInclusao<'a> {
 /// Envio causal único e uma leitura independente. Ambos são necessários
 /// para declarar alteração, mesmo se a resposta 302 foi observada.
 fn confirmar_documento<V: EnvioDoProcesso>(
-    sessao: &SessaoDoProcesso<'_>,
     referencias: &ReferenciasDaSessao,
-    unidade: Option<&str>,
+    colheita: &Colheita<'_>,
+    unidade: &str,
     bloco: &str,
     aberto: &DocumentoNaArvoreAberto,
     tela: &TelaDaInclusao<'_>,
     rede: &mut Contador<'_, V>,
 ) -> Result<(), ErroIncluir> {
-    let instalacao =
-        Instalacao::interpretar(sessao.origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let instalacao = Instalacao::interpretar(referencias.origem())
+        .ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
     let codificacao = codificacao_da_tela(tela.mime).ok_or(ErroIncluir::CharsetNaoSuportado)?;
     let servida = TelaServida {
         url: tela.url,
@@ -365,7 +367,7 @@ fn confirmar_documento<V: EnvioDoProcesso>(
         ],
     )?;
     // Submissão consumida, sem possibilidade de segundo POST.
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |sub, cookie| {
+    let resposta = enviar_submissao_via(submissao, referencias.cookie(), |sub, cookie| {
         rede.post(sub, cookie)
     });
     let aceita = match resposta {
@@ -377,12 +379,12 @@ fn confirmar_documento<V: EnvioDoProcesso>(
         ),
         _ => false,
     };
-    let relido = ler_tipado_via(
+    let relido = ler_detalhe_tipado_via(
         referencias,
-        unidade,
+        Some(unidade),
         TipoBloco::Assinatura,
-        Some(bloco),
-        None,
+        bloco,
+        colheita,
         rede,
     );
     let conferido = matches!(
