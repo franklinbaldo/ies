@@ -36,6 +36,33 @@ fn lupa_go_pagina_antes_de_gravar_indice_e_pesquisa_sem_http() {
 }
 
 #[test]
+fn destinos_na_primeira_pagina_reusam_o_resultado_ja_publicado() {
+    let ((fria, quente), pedidos, estado) = executar_lupa_go(|cli, _| {
+        let args = ["--json", "unidade", "listar-destinos"];
+        (cli.executar_lupa(&args), cli.executar_lupa(&args))
+    });
+    let mut fria = json(&fria);
+    let mut quente = json(&quente);
+    assert_eq!(fria["requisicoes"], 4);
+    assert_eq!(quente["requisicoes"], 1);
+    assert_eq!(quente["total"], 51);
+    fria.as_object_mut().unwrap().remove("requisicoes");
+    quente.as_object_mut().unwrap().remove("requisicoes");
+    assert_eq!(fria, quente);
+    assert_eq!(estado.catalogo, (vec![], vec![], 1));
+    assert_eq!(
+        pedidos,
+        [
+            "GET procedimento_controlar",
+            "GET grupo_unidade_listar",
+            "GET grupo_unidade_cadastrar",
+            "GET unidade_selecionar_envio_processo",
+            "GET unidade_selecionar_envio_processo",
+        ]
+    );
+}
+
+#[test]
 fn destinos_filtrados_e_paginados_na_cli_preservam_a_bancada() {
     let ((segunda, filtrada, vazia), pedidos, estado) = executar_lupa_go(|cli, _| {
         let segunda = cli.executar_lupa(&["--json", "unidade", "listar-destinos", "--pagina", "2"]);
@@ -80,13 +107,19 @@ fn destinos_filtrados_e_paginados_na_cli_preservam_a_bancada() {
         "GET unidade_selecionar_envio_processo",
         "POST unidade_selecionar_envio_processo",
     ];
-    assert_eq!(pedidos.len(), 15);
-    assert!(
-        pedidos
-            .as_chunks::<5>()
-            .0
-            .iter()
-            .all(|pedidos| pedidos == &fluxo)
+    assert_eq!(segunda["requisicoes"], 5);
+    assert_eq!(filtrada["requisicoes"], 2);
+    assert_eq!(vazia["requisicoes"], 2);
+    assert_eq!(pedidos.len(), 9);
+    assert_eq!(pedidos[..5], fluxo);
+    assert_eq!(
+        pedidos[5..],
+        [
+            "GET unidade_selecionar_envio_processo",
+            "POST unidade_selecionar_envio_processo",
+            "GET unidade_selecionar_envio_processo",
+            "POST unidade_selecionar_envio_processo",
+        ]
     );
     assert_eq!(estado.catalogo, (vec![], vec![], 1));
 }

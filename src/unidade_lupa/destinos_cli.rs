@@ -8,6 +8,8 @@ pub(crate) fn executar_destinos(cli: &crate::Cli, opcoes: &OpcoesDeDestino) -> a
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = crate::colheita_do_controle::Colheita::das_referencias(&indice, &sessao);
     let busca = BuscaDeDestinos {
         para: opcoes.para,
         orgao: &opcoes.orgao,
@@ -22,6 +24,7 @@ pub(crate) fn executar_destinos(cli: &crate::Cli, opcoes: &OpcoesDeDestino) -> a
         sessao.origem(),
         sessao.cookie().valor()?,
         &busca,
+        &colheita,
     )?;
     mostrar(lista, cli.json);
     Ok(())
