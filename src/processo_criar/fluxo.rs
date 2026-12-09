@@ -474,7 +474,7 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
     }
     // O Location legítimo não prova o efeito da criação. Preservar a
     // causa da verificação, inclusive status HTTP, sem fazer novo POST.
-    let nup = verificacao_apos_post::verificar(
+    let conferida = verificacao_apos_post::verificar(
         envio,
         &instalacao,
         &url,
@@ -485,8 +485,9 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
         requisicoes,
     )
     .map_err(|erro| ErroCriar::VerificacaoAposPost(Box::new(erro)))?;
+    colheita.colher_processo_conferido(&conferida.nup, &id, &url, conferida.arvore.as_str());
     feito.confirmado = true;
-    feito.nup = Some(nup);
+    feito.nup = Some(conferida.nup);
     feito.requisicoes = *requisicoes;
     Ok(feito)
 }
