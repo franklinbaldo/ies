@@ -86,7 +86,11 @@ fn copia_editavel_confirmada_compara_indice_desligado_e_ligado() {
         assert_eq!(resultado["numero_sei"], "1000002");
         assert_eq!(resultado["copia_editavel"]["arquivo"], "1000002.v2.html");
         assert_eq!(resultado["requisicoes"].as_u64(), Some(trilha.len() as u64));
-        assert_eq!(estado.documentos.len(), 2, "original preservado e uma criação");
+        assert_eq!(
+            estado.documentos.len(),
+            2,
+            "original preservado e uma criação"
+        );
         assert_eq!(
             trilha
                 .iter()
