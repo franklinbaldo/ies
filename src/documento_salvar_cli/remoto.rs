@@ -406,9 +406,13 @@ pub(super) fn executar_com_sessao(
     opcoes: Opcoes,
 ) -> anyhow::Result<()> {
     com_sessao(cli, |sessao, indice| {
-        match executar(cli, sessao, indice, numero, previa, opcoes) {
+        use crate::transporte::cliente_https::pedidos_do_processo;
+        let antes = pedidos_do_processo();
+        let resultado = executar(cli, sessao, indice, numero, previa, opcoes);
+        let requisicoes = pedidos_do_processo().saturating_sub(antes);
+        match resultado {
             Resultado::Previa(referencias) => {
-                referencias::mostrar_previa(cli.json, previa, referencias, indice);
+                referencias::mostrar_previa(cli.json, previa, referencias, indice, requisicoes);
                 Ok(())
             }
             Resultado::Confirmado(versao, referencias) => {
@@ -419,7 +423,8 @@ pub(super) fn executar_com_sessao(
                         "versao_criada": versao,
                         "releitura_confirmada": true,
                         "quebras_lf_canonicas_no_envio": true,
-                        "assinaturas_apos": 0
+                        "assinaturas_apos": 0,
+                        "requisicoes": requisicoes
                     });
                     if let (Some(objeto), Some(referencias)) = (valor.as_object_mut(), &referencias)
                     {
@@ -435,6 +440,7 @@ pub(super) fn executar_com_sessao(
                     for referencia in referencias.iter().flatten() {
                         referencia.mostrar();
                     }
+                    println!("Requisições: {requisicoes}");
                 }
                 Ok(())
             }

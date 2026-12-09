@@ -56,6 +56,7 @@ pub(super) fn mostrar_previa(
     previa: &PreviaCopia,
     mut referencias: Option<Vec<Referencia>>,
     indice: &IndiceLocal,
+    requisicoes: usize,
 ) {
     for referencia in referencias.iter_mut().flatten() {
         if referencia.estado == "vinculada" {
@@ -69,6 +70,7 @@ pub(super) fn mostrar_previa(
             "previa": previa,
             "confirmado": false,
             "referencias": referencias,
+            "requisicoes": requisicoes,
         });
         crate::indice_local::anexar_avisos(&mut valor, indice);
         println!("{valor}");
@@ -80,6 +82,7 @@ pub(super) fn mostrar_previa(
         for referencia in referencias.iter().flatten() {
             referencia.mostrar();
         }
+        println!("Requisições: {requisicoes}");
     }
 }
 

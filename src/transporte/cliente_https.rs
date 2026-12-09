@@ -121,7 +121,7 @@ fn resposta(
 }
 
 /// Pedidos reais tentados por este processo (todos os comandos e o
-/// login), registrados ANTES do envio: só o relogin das leituras os lê.
+/// login), registrados antes do envio para compor os totais publicados pela CLI.
 static PEDIDOS_DO_PROCESSO: AtomicUsize = AtomicUsize::new(0);
 
 /// Total de pedidos reais tentados até agora pelo processo.

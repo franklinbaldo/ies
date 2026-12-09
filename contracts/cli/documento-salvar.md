@@ -92,6 +92,9 @@ disponível. A opção reusa o formato documentado pelo
 [Todos](https://github.com/franklinbaldo/todos/issues/1251). O teste
 sintético passa pelo binário do IES e o armazenamento do anti-IES.
 O JSON confirmado informa `assinaturas_apos: 0` somente quando observado.
+A prévia remota e a confirmação bem-sucedidas mostram o número de
+tentativas HTTP do comando no campo `requisicoes` do JSON e na saída de
+texto. A contagem inclui as consultas de referências quando solicitadas.
 Resposta inconclusiva após a tentativa de POST resulta em
 `ErroSalvarNoSei::EdicaoNaoComprovada` (saída 1), sem retry. O editor da simulação usa uma região
 `main#corpoEditavel`.

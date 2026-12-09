@@ -83,6 +83,7 @@ fn cli_vincula_documento_e_processo_e_preserva_referencia_sem_alvo() {
     assert!(!pedidos.iter().any(|p| p == "POST editor_salvar"));
     let previa = json(&previa);
     assert_eq!(previa["confirmado"], false);
+    assert_eq!(previa["requisicoes"], pedidos.len(), "{pedidos:?}");
     assert_eq!(previa["previa"]["base_verificada"], true);
     assert_eq!(previa["referencias"][0]["estado"], "pronta_para_vincular");
     assert_eq!(previa["referencias"][0]["id"], "52");
@@ -102,6 +103,7 @@ fn cli_vincula_documento_e_processo_e_preserva_referencia_sem_alvo() {
     let salvo = json(&salvo);
     assert_eq!(salvo["confirmado"], true);
     assert_eq!(salvo["releitura_confirmada"], true);
+    assert_eq!(salvo["requisicoes"], pedidos.len(), "{pedidos:?}");
     assert_eq!(salvo["referencias"][0]["estado"], "vinculada");
     assert_eq!(salvo["referencias"][1]["estado"], "vinculada");
     assert_eq!(salvo["referencias"][2]["estado"], "nao_confirmada");
@@ -170,6 +172,7 @@ fn bdd_89_02_cli_publica_uma_versao_e_confere_por_releitura() {
     assert_eq!(salvo["versao_criada"], 4);
     assert_eq!(salvo["releitura_confirmada"], true);
     assert_eq!(salvo["quebras_lf_canonicas_no_envio"], true);
+    assert_eq!(salvo["requisicoes"], 10);
     assert_eq!(
         fs::read_to_string(pasta.0.join("0011519.v3.html")).unwrap(),
         base
