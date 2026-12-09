@@ -130,6 +130,19 @@ fn executar_cli_com_escopo(
     esperados: usize,
     escopo: Option<&str>,
 ) -> (Connection, Output, Vec<String>) {
+    let (db, mut saidas, pedidos) =
+        executar_jornada(db, i, cenario, &[argumentos], esperados, escopo);
+    (db, saidas.pop().unwrap(), pedidos)
+}
+
+fn executar_jornada(
+    db: Connection,
+    i: &Instalacao,
+    cenario: &'static str,
+    comandos: &[&[&str]],
+    esperados: usize,
+    escopo: Option<&str>,
+) -> (Connection, Vec<Output>, Vec<String>) {
     let pasta = Pasta::nova();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -155,25 +168,35 @@ fn executar_cli_com_escopo(
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let porta = proxy.local_addr().unwrap().port();
     let tunel = iniciar_tunel(proxy, identidade, endereco, esperados);
-    let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
-        .args(argumentos)
-        .env("IES_URL_CONTROLE_FILE", controle)
-        .env("IES_COOKIE_FILE", cookie)
-        .env("IES_ORIGEM_FILE", origem)
-        .env("SSL_CERT_FILE", cert)
-        .env("https_proxy", format!("http://127.0.0.1:{porta}"))
-        .env("HOME", &pasta.0)
-        .env_remove("HTTPS_PROXY")
-        .env_remove("all_proxy")
-        .env_remove("ALL_PROXY")
-        .env_remove("NO_PROXY")
-        .env_remove("no_proxy")
-        .env_remove("IES_CONFIG_FILE")
-        .env_remove("IES_CREDENCIAIS_FILE")
-        .output()
-        .unwrap();
+    let saidas = comandos
+        .iter()
+        .map(|argumentos| {
+            Command::new(env!("CARGO_BIN_EXE_ies"))
+                .args(*argumentos)
+                .env("IES_URL_CONTROLE_FILE", &controle)
+                .env("IES_COOKIE_FILE", &cookie)
+                .env("IES_ORIGEM_FILE", &origem)
+                .env("SSL_CERT_FILE", &cert)
+                .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+                .env("HOME", &pasta.0)
+                .env_remove("HTTPS_PROXY")
+                .env_remove("all_proxy")
+                .env_remove("ALL_PROXY")
+                .env_remove("NO_PROXY")
+                .env_remove("no_proxy")
+                .env_remove("IES_CONFIG_FILE")
+                .env_remove("IES_CREDENCIAIS_FILE")
+                .env(
+                    "IES_INDICE_FILE",
+                    pasta.0.join("indice").join("ies.sqlite3"),
+                )
+                .env("IES_SEM_INDICE", if escopo.is_some() { "0" } else { "1" })
+                .output()
+                .unwrap()
+        })
+        .collect();
     let pedidos = tunel.join().unwrap();
-    (simulador.join().unwrap(), saida, pedidos)
+    (simulador.join().unwrap(), saidas, pedidos)
 }
 
 fn detalhe(db: &Connection, i: &Instalacao, cenario: &str) -> Option<Detalhe> {
