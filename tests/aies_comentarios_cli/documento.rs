@@ -209,27 +209,26 @@ fn cli_le_comentarios_documentais_com_arvore_guardada_sem_perder_identidade() {
             "resultado sem índice {campo}"
         );
     }
-    assert_eq!(frio["requisicoes"], 5);
-    assert_eq!(quente["requisicoes"], 3);
-    assert_eq!(sem_indice["requisicoes"], 5);
-    assert_eq!(eventos.len(), 13, "{eventos:?}");
+    assert_eq!(frio["requisicoes"], 4, "{eventos:?}");
+    assert_eq!(quente["requisicoes"], 3, "{eventos:?}");
+    assert_eq!(sem_indice["requisicoes"], 4, "{eventos:?}");
+    assert_eq!(eventos.len(), 11, "{eventos:?}");
     assert_eq!(
-        &eventos[..5],
+        &eventos[..4],
         [
             "GET procedimento_controlar",
-            "POST protocolo_pesquisa_rapida",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET comentario_listar",
         ]
     );
     assert_eq!(
-        &eventos[5..8],
+        &eventos[4..7],
         [
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET comentario_listar",
         ]
     );
-    assert_eq!(&eventos[8..], &eventos[..5]);
+    assert_eq!(&eventos[7..], &eventos[..4]);
 }
