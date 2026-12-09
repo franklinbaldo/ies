@@ -107,11 +107,11 @@ fn copia_editavel_confirmada_compara_indice_desligado_e_ligado() {
         assert_eq!(resultado["numero_sei"], "1000002");
         assert_eq!(resultado["copia_editavel"]["arquivo"], "1000002.v2.html");
         assert_eq!(resultado["requisicoes"].as_u64(), Some(trilha.len() as u64));
-        if com_indice {
-            assert_eq!(trilha.len(), 11, "confirmação com índice frio: {trilha:?}");
-        } else {
-            assert_eq!(trilha.len(), 17, "confirmação sem índice: {trilha:?}");
-        }
+        assert_eq!(
+            trilha.len(),
+            if com_indice { 10 } else { 13 },
+            "confirmação, índice ligado={com_indice}: {trilha:?}"
+        );
         assert_eq!(
             estado.documentos.len(),
             2,
@@ -129,11 +129,22 @@ fn copia_editavel_confirmada_compara_indice_desligado_e_ligado() {
             .iter()
             .position(|pedido| pedido.starts_with("POST documento_gerar:"))
             .expect("POST único");
-        assert!(
-            trilha[post + 1..]
-                .iter()
-                .any(|pedido| pedido.starts_with("GET procedimento_visualizar:")),
-            "releitura após o POST, índice={com_indice}: {trilha:?}"
+        let pos_post = post + 1;
+        assert!(trilha[pos_post].starts_with(if com_indice {
+            "GET procedimento_visualizar: 200"
+        } else {
+            "GET procedimento_controlar: 200"
+        }));
+        let ultimas: Vec<_> = trilha[pos_post..]
+            .iter()
+            .rev()
+            .take(2)
+            .map(|pedido| pedido.split_once(':').unwrap().0)
+            .collect();
+        assert_eq!(
+            ultimas,
+            ["GET documento_visualizar", "GET procedimento_visualizar"],
+            "a cópia usa a árvore recém-conferida: {trilha:?}",
         );
         let copia = fs::read_to_string(pasta.0.join("1000002.v2.html")).unwrap();
         assert!(copia.contains(CSS));
