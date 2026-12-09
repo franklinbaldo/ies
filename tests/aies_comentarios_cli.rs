@@ -308,11 +308,12 @@ fn com_bancada<T>(
         }
     });
     let chamar = |args: &[&str]| {
+        let indexado = args.contains(&"__indice");
         let sem_indice = args.contains(&"__sem_indice");
         let argumentos = args
             .iter()
             .copied()
-            .filter(|arg| *arg != "__sem_indice")
+            .filter(|arg| !["__indice", "__sem_indice"].contains(arg))
             .collect::<Vec<_>>();
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
         comando
@@ -330,7 +331,7 @@ fn com_bancada<T>(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE");
-        if matches!(modo, Modo::Completa) && !sem_indice {
+        if indexado || (matches!(modo, Modo::Completa) && !sem_indice) {
             comando
                 .env(
                     "IES_INDICE_FILE",
@@ -555,51 +556,5 @@ fn verificar(modo: Modo, saida: &Output, eventos: &[String]) {
     );
 }
 
-#[test]
-fn bdd_257_01_lista_completa_na_cli_real() {
-    executar(Modo::Completa);
-}
-
-#[test]
-fn bdd_257_01_pagina_incompleta_nao_e_lista_total() {
-    executar(Modo::Parcial);
-}
-#[test]
-fn bdd_257_01_ausencia_de_foto_nao_e_lista_vazia() {
-    executar(Modo::Desconhecida);
-}
-
-#[test]
-fn bdd_257_02_previa_observa_formulario_sem_post() {
-    executar(Modo::Previa);
-}
-
-#[test]
-fn bdd_257_02_previa_em_processo_sem_comentarios_segue_302_para_cadastro() {
-    executar(Modo::PreviaVazia);
-}
-
-#[test]
-fn bdd_257_02_confirmacao_post_unico_e_releitura_independente() {
-    executar(Modo::Confirmar);
-}
-
-#[test]
-fn bdd_257_02_confirmacao_do_primeiro_comentario_em_lista_vazia() {
-    executar(Modo::ConfirmarVazia);
-}
-
-#[test]
-fn bdd_257_03_releitura_503_apos_post_nao_repete_escrita() {
-    executar(Modo::NaoConfirmado);
-}
-
-#[test]
-fn leitura_de_comentarios_vazios_segue_cadastro_sem_post() {
-    executar(Modo::LeituraVazia);
-}
-
-#[test]
-fn foto_sem_itens_com_total_positivo_nao_e_lista_vazia() {
-    executar(Modo::ParcialSemItens);
-}
+#[path = "aies_comentarios_cli/cenarios.rs"]
+mod cenarios;
