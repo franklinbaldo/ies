@@ -387,3 +387,77 @@ fn arvore_guardada_reduz_a_previa_e_a_confirmacao_de_assinatura() {
     assert_eq!(feitos, esperados);
     assert_eq!(fria.resultado, quente.resultado);
 }
+
+#[test]
+fn assinatura_por_numero_rele_trabalho_e_arvore_sem_repetir_pesquisa() {
+    use super::{AcaoDaAssinatura, Confirmacao, PedidoDaAssinatura, assinar_documento};
+    use crate::arvore_processo::tests_conteudo::src_da_arvore_do_documento;
+    use crate::arvore_processo::tests_tela::tela_do_processo;
+    use crate::documento::NumeroDocumento;
+    use crate::indice_local::IndiceLocal;
+
+    let escopo = "infra_sistema=100000100&infra_unidade_atual=110000001";
+    let pesquisa = format!(
+        "controlador.php?acao=protocolo_pesquisa_rapida&{escopo}&infra_hash={}",
+        "b".repeat(64)
+    );
+    let trabalho = format!(
+        "controlador.php?acao=procedimento_trabalhar&acao_origem=protocolo_pesquisa_rapida&id_documento={ID_DOC}&{escopo}&infra_hash={}",
+        "c".repeat(64)
+    );
+    let formulario = format!(
+        "<form id=\"frmProtocoloPesquisaRapida\" method=\"post\" action=\"{pesquisa}\">\
+         <input type=\"text\" id=\"txtPesquisaRapida\" name=\"txtPesquisaRapida\"></form>"
+    );
+    let controle_com_pesquisa = controle().replace("</body>", &format!("{formulario}</body>"));
+    let arvore = src_da_arvore_do_documento(ID, ID_DOC);
+    let tela = tela_do_processo(UNIDADE, std::slice::from_ref(&arvore));
+    let respostas = vec![
+        ok(controle_com_pesquisa),
+        r302(&trabalho),
+        ok(tela.clone()),
+        ok(arvore_do_documento('N', &[])),
+        ok(tela_do_documento_50(ID, ID_DOC)),
+        ok(tela_padrao()),
+        ok(resposta_aceita()),
+        ok(tela),
+        ok(arvore_do_documento('S', &[caneta_da_sessao(CARGO)])),
+    ];
+    let mut ambiente = ambiente();
+    ambiente.indice = IndiceLocal::desligado();
+    let (resultado, pedidos) = rodar_com(&ambiente, respostas, |sessao, _, indice, rede| {
+        let numero = NumeroDocumento::novo(DOC).unwrap();
+        let credenciais = credenciais();
+        let pedido = PedidoDaAssinatura {
+            numero: &numero,
+            processo: None,
+            unidade: None,
+            acao: AcaoDaAssinatura::Confirmar(Confirmacao {
+                cargo: CARGO,
+                credenciais: &credenciais,
+            }),
+        };
+        assinar_documento(sessao, &pedido, indice, rede)
+    });
+    let resultado = resultado.unwrap();
+    assert_eq!(resultado.requisicoes, 9);
+    assert!(matches!(
+        resultado.resultado,
+        super::ResultadoDaAssinatura::Comprovada { assinatura_depois, .. }
+            if assinatura_depois == da_sessao(CARGO)
+    ));
+    assert_eq!(
+        pedidos,
+        [
+            get(&url_controle()),
+            post(&absoluta(&pesquisa), &format!("txtPesquisaRapida={DOC}")),
+            get(&absoluta(&trabalho)),
+            get(&absoluta(&arvore)),
+            get(&url_da_tela_do_documento()),
+            get(&url_de_assinar()),
+            post(&absoluta(&action_de_assinar()), CORPO_DA_ASSINATURA),
+            get(&absoluta(&trabalho)),
+            get(&absoluta(&arvore)),
+        ]
+    );
+}

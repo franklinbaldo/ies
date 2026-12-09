@@ -23,7 +23,7 @@ use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
     DocumentoNaArvoreAberto, EnvioDoProcesso, ErroDocumentoObter, ErroProcessoObter, PedidoDoAnexo,
-    PedidoDoDocumento, SessaoDoProcesso, abrir_documento_na_arvore,
+    PedidoDoDocumento, SessaoDoProcesso, abrir_documento_na_arvore, reler_documento_com_unidade,
 };
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioDoControle as _;
@@ -92,7 +92,8 @@ pub(crate) fn assinar_documento<V: EnvioDoProcesso>(
     };
     let submissao = derivar(&instalacao, &servida, &tela, &feito, confirmacao)?;
     let falha = enviar(&mut rede, sessao, submissao)?;
-    let (verificacao, edicao_depois) = verificar(&instalacao, sessao, &leitura, indice, &mut rede);
+    let (verificacao, edicao_depois) =
+        verificar(&instalacao, sessao, &leitura, indice, &mut rede, &aberto);
     feito.requisicoes = rede.feitas();
     conciliar(feito, falha, verificacao, edicao_depois)
 }
@@ -193,16 +194,21 @@ fn enviar<V: EnvioDoProcesso>(
     }
 }
 
-/// A leitura nova da árvore (o caminho mais barato de `documento DOC`),
-/// feita uma vez.
+/// Relê a árvore a partir da abertura observada ou pelo caminho indexado.
 fn verificar<V: EnvioDoProcesso>(
     instalacao: &Instalacao,
     sessao: &SessaoDoProcesso<'_>,
     leitura: &PedidoDoDocumento<'_>,
     indice: &IndiceLocal,
     rede: &mut Contador<'_, V>,
+    antes: &DocumentoNaArvoreAberto,
 ) -> (VerificacaoDaAssinatura, Option<EdicaoNaBarra>) {
-    match abrir_documento_na_arvore(sessao, leitura, indice, rede) {
+    let depois = if !indice.ligado() && antes.trabalho.is_some() {
+        reler_documento_com_unidade(sessao, leitura, indice, rede, antes)
+    } else {
+        abrir_documento_na_arvore(sessao, leitura, indice, rede)
+    };
+    match depois {
         Ok(aberto) => {
             let edicao = Some(edicao(instalacao, &aberto));
             match ler_assinatura_na_arvore(&aberto.html, &aberto.id_documento) {
