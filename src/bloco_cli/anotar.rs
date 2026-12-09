@@ -1,17 +1,18 @@
 //! Prévia e confirmação sintética da anotação de um documento no bloco.
-use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao};
+use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::bloco_detalhe::BlocoDetalhado;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
     OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida, derivar_submissao,
     enviar_submissao_via, localizar_formulario,
 };
-use crate::instalacao::Instalacao;
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::{Cli, configuracao, transporte};
+use crate::{indice_local::IndiceLocal, instalacao::Instalacao};
 use anyhow::{Context, ensure};
 use serde_json::json;
 
@@ -50,6 +51,7 @@ struct Foto {
     detalhe: BlocoDetalhado,
     alvo: usize,
     oferta: Oferta,
+    requisicoes: usize,
 }
 
 fn chave_decimal<'a>(
@@ -118,13 +120,12 @@ fn oferta(
 }
 
 fn observar<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
+    abertura: Abertura<'_, '_, V>,
     esperada: Option<&str>,
     bloco: &str,
     documento: &str,
-    envio: &mut V,
 ) -> anyhow::Result<Foto> {
-    let foto = super::documentos::observar(sessao, esperada, bloco, envio)?;
+    let foto = super::documentos::observar(abertura, esperada, bloco)?;
     let alvo = foto.alvo(documento)?;
     let oferta = oferta(&foto.instalacao, &foto.html, alvo, bloco)?;
     foto.conferir_contexto(&oferta.identidade.sistema, &oferta.identidade.unidade)?;
@@ -134,6 +135,7 @@ fn observar<V: EnvioDoControle>(
         detalhe: foto.detalhe,
         alvo,
         oferta,
+        requisicoes: foto.requisicoes,
     })
 }
 
@@ -206,13 +208,15 @@ pub(super) fn executar(
         "ConfirmacaoDeAnotacaoRestritaABancada"
     );
     let mut envio = EnvioHttps;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let foto = observar(
-        &sessao,
+        Abertura::nova(&sessao, &colheita, &mut envio),
         cli.unidade.as_deref(),
         bloco,
         documento,
-        &mut envio,
     )?;
+    let mut requisicoes = foto.requisicoes + 1;
     let resposta = envio.get(&foto.oferta.url, sessao.cookie().valor()?)?;
     let codificacao =
         super::codificacao_da_tela(&resposta.mime).context("CharsetDeAnotacaoNaoConfirmado")?;
@@ -278,8 +282,14 @@ pub(super) fn executar(
             sessao.cookie(),
             transporte::envio_post::enviar_post,
         );
-        let releitura =
-            observar(&sessao, Some(&foto.unidade), bloco, documento, &mut envio).context(limite)?;
+        let releitura = observar(
+            Abertura::nova(&sessao, &colheita, &mut envio),
+            Some(&foto.unidade),
+            bloco,
+            documento,
+        )
+        .context(limite)?;
+        requisicoes += 1 + releitura.requisicoes;
         let RespostaDoEnvio::Html(resposta) = resposta.context(limite)? else {
             return Err(FalhaLeitura::NaoConfirmado).context(limite);
         };
@@ -300,7 +310,7 @@ pub(super) fn executar(
             json!({
                 "unidade": foto.unidade, "bloco": bloco, "documento": documento,
                 "anotacao_anterior": anterior, "anotacao": texto,
-                "confirmado": confirmar, "alterado": alterado, "requisicoes": if alterado { 8 } else { 4 },
+                "confirmado": confirmar, "alterado": alterado, "requisicoes": requisicoes,
             })
         );
     } else if alterado {

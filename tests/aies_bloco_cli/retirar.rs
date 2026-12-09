@@ -47,16 +47,35 @@ fn estado() -> (Connection, Instalacao) {
 
 #[test]
 fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
-    // Anotação, inspeção do homônimo, prévia/retirada, releitura e segunda retirada.
-    const PEDIDOS: usize = 8 + 4 + 3 + 7 + 4 + 7 + 3;
+    conferir_associacao(false);
+}
+
+#[test]
+fn cli_reaproveita_a_oferta_para_anotar_e_retirar() {
+    conferir_associacao(true);
+}
+
+fn conferir_associacao(reusar: bool) {
+    // Anotação, inspeção do homônimo, prévia e retirada, inspeção, segunda retirada e recusa.
+    let (anotar, inspecionar, previa, retirar, listar) = if reusar {
+        (6, 3, 2, 5, 2)
+    } else {
+        (8, 4, 3, 7, 0)
+    };
+    let pedidos_totais = listar + anotar + inspecionar * 2 + previa * 2 + retirar * 2;
     let pasta = Pasta::nova();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
     let nome_hash = ["infra", "hash"].join("_");
+    let escopo = if reusar {
+        "&infra_sistema=100000100&infra_unidade_atual=110000001"
+    } else {
+        ""
+    };
     let controle = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar{escopo}&{nome_hash}={}",
             "a".repeat(64)
         ),
     );
@@ -65,7 +84,7 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
     let endereco = servidor.local_addr().unwrap();
     let simulador = thread::spawn(move || {
         let (banco, instalacao) = estado();
-        for _ in 0..PEDIDOS {
+        for _ in 0..pedidos_totais {
             let mut cliente = aceitar(&servidor);
             atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
@@ -90,7 +109,7 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
     });
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let porta = proxy.local_addr().unwrap().port();
-    let tunel = iniciar_tunel(proxy, identidade, endereco, PEDIDOS);
+    let tunel = iniciar_tunel(proxy, identidade, endereco, pedidos_totais);
     let executar_cli = |args: &[&str]| {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ies"));
         cmd.args(["--json", "--unidade", "GERA", "bloco"])
@@ -108,9 +127,27 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE")
-            .output()
-            .unwrap()
+            .env_remove("IES_SEM_INDICE")
+            .env_remove("IES_INDICE_FILE");
+        if reusar {
+            cmd.env(
+                "IES_INDICE_FILE",
+                pasta.0.join("indice").join("ies.sqlite3"),
+            );
+        } else {
+            cmd.env("IES_SEM_INDICE", "1");
+        }
+        cmd.output().unwrap()
     };
+    if reusar {
+        let resultado = executar_cli(&["listar", "--tipo", "assinatura"]);
+        assert!(
+            resultado.status.success(),
+            "{}",
+            String::from_utf8_lossy(&resultado.stderr)
+        );
+        assert_eq!(json(&resultado)["requisicoes"], listar);
+    }
     let executar = |documento, confirmar| {
         let mut args = vec!["retirar", BLOCO, "--documento", documento];
         if confirmar {
@@ -138,7 +175,7 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
     assert_eq!(anotacao["anotacao_anterior"], "Preservar");
     assert_eq!(anotacao["anotacao"], texto);
     assert_eq!(anotacao["alterado"], true);
-    assert_eq!(anotacao["requisicoes"], 8);
+    assert_eq!(anotacao["requisicoes"], anotar);
 
     // A retirada posterior apagaria a evidência de uma anotação cruzada.
     // Inspecionar 009 enquanto ambos os documentos ainda pertencem ao bloco.
@@ -162,12 +199,12 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
     assert_eq!(homonimo["anotacao"], "Não gravar no homônimo");
     assert_eq!(homonimo["confirmado"], false);
     assert_eq!(homonimo["alterado"], false);
-    assert_eq!(homonimo["requisicoes"], 4);
+    assert_eq!(homonimo["requisicoes"], inspecionar);
 
     for (documento, confirmar, total, requisicoes) in [
-        (ALVO, false, 2, 3),
-        (ALVO, true, 2, 7),
-        (VIZINHO, true, 1, 7),
+        (ALVO, false, 2, previa),
+        (ALVO, true, 2, retirar),
+        (VIZINHO, true, 1, retirar),
     ] {
         let resultado = executar(documento, confirmar);
         assert!(
@@ -203,7 +240,7 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
             assert_eq!(releitura["anotacao"], "Não gravar");
             assert_eq!(releitura["confirmado"], false);
             assert_eq!(releitura["alterado"], false);
-            assert_eq!(releitura["requisicoes"], 4);
+            assert_eq!(releitura["requisicoes"], inspecionar);
         }
     }
     falha(&executar(ALVO, true), "DocumentoAusenteNoBloco");
@@ -214,11 +251,35 @@ fn cli_retira_uma_associacao_e_rele_bloco_preservando_documentos() {
         .enumerate()
         .filter(|(_, p)| p.starts_with("POST "))
         .collect();
+    let [anotacao, primeira_retirada, segunda_retirada] = posts.as_slice() else {
+        panic!("Esperados três POSTs");
+    };
+    assert_eq!(anotacao.0, listar + anotar - previa - 1);
+    assert_eq!(
+        primeira_retirada.0,
+        listar + anotar + inspecionar + previa * 2
+    );
+    assert_eq!(
+        segunda_retirada.0,
+        primeira_retirada.0 + retirar + inspecionar
+    );
+    assert!(anotacao.1.contains("acao=rel_bloco_protocolo_alterar"));
     assert!(
-        matches!(posts.as_slice(), [(4, anotacao), (18, primeiro), (29, segundo)]
-        if anotacao.contains("acao=rel_bloco_protocolo_alterar")
-            && primeiro.contains("acao=rel_bloco_protocolo_excluir")
-            && segundo.contains("acao=rel_bloco_protocolo_excluir"))
+        primeira_retirada
+            .1
+            .contains("acao=rel_bloco_protocolo_excluir")
+    );
+    assert!(
+        segunda_retirada
+            .1
+            .contains("acao=rel_bloco_protocolo_excluir")
+    );
+    assert_eq!(
+        pedidos
+            .iter()
+            .filter(|p| p.contains("acao=procedimento_controlar"))
+            .count(),
+        if reusar { 1 } else { 10 },
     );
     assert!(
         pedidos
