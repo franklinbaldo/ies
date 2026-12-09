@@ -309,3 +309,150 @@ fn cli_altera_e_retira_ponto_com_releitura_do_historico() {
         assert_eq!(eventos[posicao + 1], "GET andamento_situacao_gerenciar");
     }
 }
+
+fn ponto_de_controle_estado() -> (rusqlite::Connection, iesei::instalacao::Instalacao) {
+    let (mut banco, origem) = estado(Modo::Completa);
+    guardar(
+        &mut banco,
+        &origem,
+        CENARIO,
+        "10",
+        "TESTE",
+        &Observacao {
+            ponto_atual: Some("01".into()),
+            opcoes: vec![
+                Ponto {
+                    id: "01".into(),
+                    rotulo: "1 - Iniciado".into(),
+                },
+                Ponto {
+                    id: "02".into(),
+                    rotulo: "2 - Em análise".into(),
+                },
+            ],
+            historico: None,
+        },
+    )
+    .unwrap();
+    (banco, origem)
+}
+
+fn medir_alteracao(
+    retirada: bool,
+    confirmar: bool,
+    aquecer_indice: bool,
+    sem_indice: bool,
+) -> (Value, Vec<String>) {
+    let (resultado, todos_eventos) =
+        com_bancada(Modo::Completa, ponto_de_controle_estado, |chamar| {
+            let prefixo = if aquecer_indice {
+                let aquecimento = chamar(COMANDO);
+                assert!(aquecimento.status.success());
+                serde_json::from_slice::<Value>(&aquecimento.stdout).unwrap()["requisicoes"]
+                    .as_u64()
+                    .unwrap() as usize
+            } else {
+                0
+            };
+            let mut args = vec![
+                "--json",
+                "--unidade",
+                "TESTE",
+                "processo",
+                "ponto-de-controle",
+                NUP,
+            ];
+            if retirada {
+                args.push("--retirar");
+            } else {
+                args.extend(["--ponto", "02"]);
+            }
+            if confirmar {
+                args.push("--confirmar");
+            }
+            if sem_indice {
+                args.push("__sem_indice");
+            }
+            let saida = chamar(&args);
+            assert!(
+                saida.status.success(),
+                "{}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+            let json = serde_json::from_slice::<Value>(&saida.stdout).unwrap();
+            (json, prefixo)
+        });
+    let (mut json, prefixo) = resultado;
+    let requisicoes = json["requisicoes"].as_u64().unwrap() as usize;
+    json.as_object_mut().unwrap().remove("requisicoes");
+    let eventos = todos_eventos[prefixo..prefixo + requisicoes].to_vec();
+    assert_eq!(requisicoes, eventos.len());
+    (json, eventos)
+}
+
+#[test]
+fn alterar_e_retirar_mede_arvore_fria_e_aquecida_sem_repetir_leitura_antes_do_post() {
+    for retirada in [false, true] {
+        for confirmar in [false, true] {
+            let fria = medir_alteracao(retirada, confirmar, false, true);
+            let aquecida = medir_alteracao(retirada, confirmar, true, false);
+            assert_eq!(fria.0, aquecida.0);
+            assert_eq!(
+                fria.1.len(),
+                if confirmar { 6 } else { 4 },
+                "contagem fria; retirada={retirada} confirmar={confirmar}: {:?}",
+                fria.1
+            );
+            assert_eq!(
+                aquecida.1.len(),
+                if confirmar { 5 } else { 3 },
+                "contagem aquecida; retirada={retirada} confirmar={confirmar}: {:?}",
+                aquecida.1
+            );
+            assert_eq!(
+                fria.1
+                    .iter()
+                    .filter(|evento| evento.as_str() == "GET andamento_situacao_gerenciar")
+                    .count(),
+                1 + usize::from(confirmar)
+            );
+            assert_eq!(
+                aquecida
+                    .1
+                    .iter()
+                    .filter(|evento| evento.as_str() == "GET andamento_situacao_gerenciar")
+                    .count(),
+                1 + usize::from(confirmar)
+            );
+            assert_eq!(
+                fria.1
+                    .iter()
+                    .filter(|evento| evento.as_str() == "POST andamento_situacao_gerenciar")
+                    .count(),
+                usize::from(confirmar)
+            );
+            assert_eq!(
+                aquecida
+                    .1
+                    .iter()
+                    .filter(|evento| evento.as_str() == "POST andamento_situacao_gerenciar")
+                    .count(),
+                usize::from(confirmar)
+            );
+            if confirmar {
+                let pos = fria
+                    .1
+                    .iter()
+                    .position(|evento| evento == "POST andamento_situacao_gerenciar")
+                    .unwrap();
+                assert_eq!(fria.1[pos + 1], "GET andamento_situacao_gerenciar");
+                let pos = aquecida
+                    .1
+                    .iter()
+                    .position(|evento| evento == "POST andamento_situacao_gerenciar")
+                    .unwrap();
+                assert_eq!(aquecida.1[pos + 1], "GET andamento_situacao_gerenciar");
+            }
+        }
+    }
+}
