@@ -258,7 +258,12 @@ pub(super) fn conferir_estado_apos_cli(
             assert_eq!(descricoes, ["Histórico inicial"]);
         }
     }
-    if let EstadoExtra::Movimento(confirmado) = modo {
+    let movimento = match modo {
+        EstadoExtra::Movimento(confirmado) => Some(confirmado),
+        EstadoExtra::MovimentoNoControle => Some(true),
+        _ => None,
+    };
+    if let Some(confirmado) = movimento {
         use iesei::pdf_externo;
         let ler_dono = |id| {
             db.query_row(
