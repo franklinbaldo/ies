@@ -1,0 +1,81 @@
+use super::{EntradaDeJuntada, Leitura, executar_bancada, json};
+
+const FRIA: &[&str] = &[
+    "GET procedimento_controlar 200",
+    "POST protocolo_pesquisa_rapida 302",
+    "GET procedimento_trabalhar 200",
+    "GET procedimento_visualizar 200",
+];
+const QUENTE: &[&str] = &[
+    "GET procedimento_trabalhar 200",
+    "GET procedimento_visualizar 200",
+];
+const PREPARO: &[&str] = &[
+    "GET documento_escolher_tipo 200",
+    "GET documento_receber 200",
+    "POST documento_receber 200",
+];
+const ESCRITA: &[&str] = &[
+    "POST documento_upload_anexo 200",
+    "POST documento_receber 302",
+];
+const ARVORE: &[&str] = &["GET procedimento_visualizar 200"];
+
+#[test]
+fn inclusao_externa_reusa_a_abertura_e_rele_a_arvore_depois_do_cadastro() {
+    for juntar in [false, true] {
+        for previa in [true, false] {
+            for aquecida in [false, true] {
+                conferir(juntar, previa, aquecida);
+            }
+        }
+    }
+}
+
+fn conferir(juntar: bool, previa: bool, aquecida: bool) {
+    let entrada = if juntar {
+        EntradaDeJuntada::Processo { previa }
+    } else {
+        EntradaDeJuntada::Documento { previa }
+    };
+    let (saidas, eventos, total, _) = executar_bancada(
+        None,
+        None,
+        entrada,
+        Leitura::MedirJuntada { aquecida },
+        &[],
+        None,
+        None,
+    );
+    assert!(
+        saidas.iter().all(|s| s.status.success()),
+        "juntar={juntar} prévia={previa} aquecida={aquecida}: {saidas:?} {eventos:?}"
+    );
+    let i = usize::from(aquecida);
+    let inicio = if aquecida {
+        assert_eq!(&eventos[..FRIA.len()], FRIA);
+        FRIA.len()
+    } else {
+        0
+    };
+    let resultado = json(&saidas[i]);
+    let leitura = json(&saidas[i + 1]);
+    assert_eq!(resultado["confirmado"], !previa);
+    assert_eq!(total, usize::from(!previa));
+    let abertura = if aquecida { QUENTE } else { FRIA };
+    let mut esperados = [abertura, PREPARO].concat();
+    if !previa {
+        let releitura = if aquecida { ARVORE } else { FRIA };
+        esperados.extend(ESCRITA);
+        esperados.extend(releitura);
+        assert_eq!(resultado["numero_sei"], "050000001");
+        assert!(
+            leitura["documentos"].to_string().contains("050000001"),
+            "o processo relido contém o documento confirmado"
+        );
+    }
+    let fim = inicio + esperados.len();
+    assert_eq!(resultado["requisicoes"], esperados.len(), "{eventos:?}");
+    assert_eq!(&eventos[inicio..fim], esperados, "{eventos:?}");
+    assert_eq!(leitura["requisicoes"], eventos.len() - fim);
+}

@@ -33,7 +33,7 @@ use bancada::pedido;
 
 #[path = "aies_pdf_externo_cli/bancada_pdf.rs"]
 mod bancada_pdf;
-use bancada_pdf::{aceitar, preparar_banco, preparar_banco_com_numero};
+use bancada_pdf::{EntradaDeJuntada, Leitura, aceitar, preparar_banco, preparar_banco_com_numero};
 
 type ResultadoBancada = (Vec<Output>, Vec<String>, usize, Vec<Option<Vec<u8>>>);
 
@@ -50,23 +50,6 @@ enum FalhaPrevia {
     ArvoreComInterno,
     ZipMembroAlheio,
     PdfSemOpcaoA,
-}
-
-#[derive(Clone, Copy)]
-enum Leitura<'a> {
-    Nenhuma,
-    Pdf,
-    Zip,
-    ZipComIndice,
-    PdfProcesso,
-    PdfIntegralObservado(&'a [u8]),
-    ZipSelecao(&'static [&'static str]),
-    PdfSelecao(&'static [&'static str]),
-}
-
-enum EntradaDeJuntada {
-    Documento { previa: bool },
-    Processo { previa: bool },
 }
 
 fn executar(
@@ -113,7 +96,8 @@ fn executar_bancada(
 ) -> ResultadoBancada {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
-    let indice = matches!(leitura, Leitura::ZipComIndice);
+    let aquecer = matches!(leitura, Leitura::MedirJuntada { aquecida: true });
+    let indice = aquecer || matches!(leitura, Leitura::ZipComIndice);
     let origem = pasta.privado("origem", ORIGEM);
     let chave = ["infra", "hash"].join("_");
     let escopo = if indice {
@@ -430,6 +414,9 @@ fn executar_bancada(
             exportar_selecao.extend(["--documentos", documento]);
         }
     }
+    if aquecer {
+        comandos.insert(0, &consultar);
+    }
     comandos.push(&consultar);
     comandos.extend(leituras.iter().map(<[&str; 8]>::as_slice));
     match leitura {
@@ -487,6 +474,9 @@ fn executar_bancada(
                 comando
                     .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
                     .env_remove("IES_SEM_INDICE");
+            }
+            if matches!(leitura, Leitura::MedirJuntada { aquecida: false }) {
+                comando.env("IES_SEM_INDICE", "1");
             }
             if pdf_de_teor.is_some() {
                 comando
@@ -564,3 +554,6 @@ mod exportacao;
 
 #[path = "aies_pdf_externo_cli/teor.rs"]
 mod teor;
+
+#[path = "aies_pdf_externo_cli/reuso_juntada.rs"]
+mod reuso_juntada;
