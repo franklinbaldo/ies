@@ -8,6 +8,7 @@ use iesei::{
 use rusqlite::Connection;
 use serde_json::Value;
 use std::num::NonZeroU32;
+use std::process::Output;
 
 const NUP: &str = envio::NUP;
 const ID_ORIGEM: &str = "10";
@@ -65,6 +66,22 @@ fn preparar() -> (Connection, Instalacao) {
 struct Foto {
     processo: ProcessoSimulado,
     documentos: Vec<DocumentoSimulado>,
+}
+
+struct JornadaDuplicacao {
+    reusar_indice: bool,
+    confirmacao: Output,
+    consulta: Option<Output>,
+    escrita: Vec<String>,
+    leitura_http: Vec<String>,
+    antes: Vec<Foto>,
+    depois: Vec<Foto>,
+    associacao_indice: Option<(String, String)>,
+}
+
+fn total(saida: Option<&Output>) -> Option<u64> {
+    let recibo = serde_json::from_slice::<Value>(&saida?.stdout).ok()?;
+    recibo["requisicoes"].as_u64()
 }
 
 fn observar(banco: &Connection, instalacao: &Instalacao) -> Vec<Foto> {
@@ -182,15 +199,15 @@ fn duplicacao_confirma_so_a_copia_escolhida_e_rele_o_novo_processo() {
 
 #[test]
 fn duplicacao_guarda_a_arvore_para_abrir_a_copia_na_mesma_sessao() {
-    let mut leituras = Vec::new();
-    let mut copias = Vec::new();
-    for reusar in [false, true] {
+    let mut jornadas = Vec::new();
+    for reusar_indice in [false, true] {
         let mut args = COMANDO.to_vec();
         args.push("--confirmar");
-        if !reusar {
+        if !reusar_indice {
             args.push("__sem_indice");
         }
-        let (confirmado, leitura, (escrita, leitura_http), antes, depois) =
+        let mut associacao_indice = None;
+        let (confirmacao, consulta, (escrita, leitura_http), antes, depois) =
             super::executar_em_bancada_com_jornada(
                 &args,
                 false,
@@ -202,64 +219,191 @@ fn duplicacao_guarda_a_arvore_para_abrir_a_copia_na_mesma_sessao() {
                     corpo_post: None,
                 },
                 |executar, saida, indice, _| {
-                    assert!(saida.status.success(), "{saida:?}");
-                    let recibo: Value = serde_json::from_slice(&saida.stdout).unwrap();
-                    let nup = recibo["novo_nup"].as_str().unwrap();
-                    if reusar {
-                        let banco = Connection::open(indice).unwrap();
-                        let associado: (String, String) = banco.query_row(
-                            "SELECT id_procedimento, id_documento FROM documento WHERE numero_sei=?1",
-                            [recibo["novo_documento"].as_str().unwrap()],
-                            |row| Ok((row.get(0)?, row.get(1)?)),
-                        ).unwrap();
-                        assert_eq!(associado.0, recibo["novo_id_procedimento"]);
-                        assert_eq!(associado.1, recibo["novo_id_documento"]);
+                    let recibo = serde_json::from_slice::<Value>(&saida.stdout).ok()?;
+                    let nup = recibo["novo_nup"].as_str()?.to_owned();
+                    if reusar_indice {
+                        associacao_indice = Connection::open(indice).ok().and_then(|banco| {
+                            banco
+                                .query_row(
+                                    "SELECT id_procedimento, id_documento FROM documento WHERE numero_sei=?1",
+                                    [recibo["novo_documento"].as_str()?],
+                                    |row| Ok((row.get(0)?, row.get(1)?)),
+                                )
+                                .ok()
+                        });
                     }
                     let mut ler = vec![
                         "--json",
                         "processo",
-                        nup,
+                        nup.as_str(),
                         "--sem-andamentos",
                         "--sem-marcadores",
                         "--sem-propriedades",
                     ];
-                    if !reusar {
+                    if !reusar_indice {
                         ler.push("__sem_indice");
                     }
                     Some(executar(&ler))
                 },
             );
-        let recibo: Value = serde_json::from_slice(&confirmado.stdout).unwrap();
-        let leitura = leitura.unwrap();
-        assert!(leitura.status.success(), "{leitura:?}; {leitura_http:?}");
-        let lido: Value = serde_json::from_slice(&leitura.stdout).unwrap();
-        assert_eq!(lido["numero"], recibo["novo_nup"]);
-        assert_eq!(lido["id_procedimento"], recibo["novo_id_procedimento"]);
-        assert_eq!(lido["requisicoes"], leitura_http.len());
+        jornadas.push(JornadaDuplicacao {
+            reusar_indice,
+            confirmacao,
+            consulta,
+            escrita,
+            leitura_http,
+            antes,
+            depois,
+            associacao_indice,
+        });
+    }
+
+    let totais: Vec<_> = jornadas
+        .iter()
+        .flat_map(|jornada| {
+            [
+                total(Some(&jornada.confirmacao)),
+                total(jornada.consulta.as_ref()),
+            ]
+        })
+        .collect();
+    let trilhas: Vec<_> = jornadas
+        .iter()
+        .map(|jornada| {
+            format!(
+                "{}: confirmação={:?} {:?}; consulta={:?} {:?}",
+                if jornada.reusar_indice {
+                    "índice"
+                } else {
+                    "sem índice"
+                },
+                total(Some(&jornada.confirmacao)),
+                jornada.escrita,
+                total(jornada.consulta.as_ref()),
+                jornada.leitura_http,
+            )
+        })
+        .collect();
+    assert_eq!(totais, [Some(7), Some(4), Some(7), Some(1)], "{trilhas:?}");
+
+    let mut leituras = Vec::new();
+    for jornada in &jornadas {
+        assert!(
+            jornada.confirmacao.status.success(),
+            "stderr={} {:?}",
+            String::from_utf8_lossy(&jornada.confirmacao.stderr),
+            jornada.escrita
+        );
+        let recibo: Value = serde_json::from_slice(&jornada.confirmacao.stdout).unwrap();
+        assert_eq!(recibo["confirmado"], true);
+        assert_eq!(recibo["nup"], NUP);
+        assert_eq!(recibo["id_procedimento"], ID_ORIGEM);
+        assert_eq!(recibo["documento"], NUMERO_B);
+        assert_eq!(recibo["id_documento"], ID_B);
+        assert_eq!(recibo["requisicoes"], jornada.escrita.len());
+        let posicao_post = jornada
+            .escrita
+            .iter()
+            .position(|pedido| pedido == "POST procedimento_duplicar 200")
+            .unwrap();
         assert_eq!(
-            escrita
+            jornada
+                .escrita
                 .iter()
-                .filter(|p| *p == "POST procedimento_duplicar 200")
+                .filter(|pedido| pedido.starts_with("POST "))
                 .count(),
             1
         );
-        assert!(escrita.ends_with(&[
-            "GET procedimento_trabalhar 200".to_owned(),
-            "GET procedimento_visualizar 200".to_owned(),
-        ]));
-        assert_eq!(antes.len(), 1);
-        assert_eq!(depois.len(), 2);
-        if reusar {
-            assert_eq!(leitura_http, ["GET procedimento_visualizar 200"]);
+        assert_eq!(
+            &jornada.escrita[..posicao_post],
+            [
+                "GET procedimento_controlar 200".to_owned(),
+                "GET procedimento_trabalhar 200".to_owned(),
+                "GET procedimento_visualizar 200".to_owned(),
+                "GET procedimento_duplicar 200".to_owned(),
+            ]
+        );
+        assert_eq!(
+            &jornada.escrita[posicao_post + 1..],
+            [
+                "GET procedimento_trabalhar 200".to_owned(),
+                "GET procedimento_visualizar 200".to_owned()
+            ]
+        );
+
+        let consulta = jornada.consulta.as_ref().unwrap();
+        assert!(
+            consulta.status.success(),
+            "stderr={} {:?}",
+            String::from_utf8_lossy(&consulta.stderr),
+            jornada.leitura_http
+        );
+        let lido: Value = serde_json::from_slice(&consulta.stdout).unwrap();
+        assert_eq!(lido["numero"], recibo["novo_nup"]);
+        assert_eq!(lido["id_procedimento"], recibo["novo_id_procedimento"]);
+        assert_eq!(lido["requisicoes"], jornada.leitura_http.len());
+        assert_eq!(
+            lido["documentos"][0]["numero_sei"],
+            recibo["novo_documento"]
+        );
+        assert_eq!(
+            lido["documentos"][0]["id_documento"],
+            recibo["novo_id_documento"]
+        );
+        if jornada.reusar_indice {
+            assert_eq!(
+                jornada.associacao_indice,
+                Some((
+                    recibo["novo_id_procedimento"].as_str().unwrap().to_owned(),
+                    recibo["novo_id_documento"].as_str().unwrap().to_owned(),
+                ))
+            );
+            assert_eq!(
+                jornada.leitura_http,
+                ["GET procedimento_visualizar 200".to_owned()]
+            );
         } else {
-            assert!(leitura_http.len() > 1, "{leitura_http:?}");
+            assert_eq!(
+                jornada.leitura_http,
+                [
+                    "GET procedimento_controlar 200".to_owned(),
+                    "POST protocolo_pesquisa_rapida 302".to_owned(),
+                    "GET procedimento_trabalhar 200".to_owned(),
+                    "GET procedimento_visualizar 200".to_owned(),
+                ]
+            );
         }
+        assert_eq!(jornada.antes.len(), 1);
+        assert_eq!(jornada.depois.len(), 2);
+        let [origem, novo] = jornada.depois.as_slice() else {
+            panic!("esperava origem e nova cópia")
+        };
+        assert_eq!(jornada.antes.as_slice(), std::slice::from_ref(origem));
+        assert_eq!(recibo["novo_nup"], novo.processo.numero);
+        assert_eq!(recibo["novo_id_procedimento"], novo.processo.id);
+        assert_ne!(novo.processo.numero, origem.processo.numero);
+        assert_ne!(novo.processo.id, origem.processo.id);
+        let [copia] = novo.documentos.as_slice() else {
+            panic!("esperava uma cópia")
+        };
+        assert_eq!(recibo["novo_documento"], copia.numero);
+        assert_eq!(recibo["novo_id_documento"], copia.id_documento);
+        assert_eq!(copia.id_procedimento, novo.processo.id);
+        assert_eq!(copia.numero_processo, novo.processo.numero);
+        assert_eq!(copia.tipo, "Despacho");
+        assert!(
+            origem
+                .documentos
+                .iter()
+                .all(|doc| doc.id_documento != copia.id_documento && doc.numero != copia.numero)
+        );
+        let [revisao] = copia.revisoes.as_slice() else {
+            panic!("esperava a revisão inicial da cópia")
+        };
+        assert_eq!(revisao.versao.get(), 1);
+        assert_eq!(revisao.html_corpo, CONTEUDO_B);
         leituras.push(lido);
-        copias.push(depois);
-    }
-    for campo in ["numero", "id_procedimento", "tipo"] {
-        assert_eq!(leituras[0][campo], leituras[1][campo]);
     }
     assert_eq!(leituras[0]["documentos"], leituras[1]["documentos"]);
-    assert_eq!(copias[0], copias[1]);
+    assert_eq!(jornadas[0].depois, jornadas[1].depois);
 }
