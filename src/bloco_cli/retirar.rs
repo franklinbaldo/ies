@@ -1,17 +1,20 @@
 //! Prévia e confirmação da retirada singular de documento em bloco gerado.
-use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, documentos};
+use super::{
+    EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura, documentos,
+};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
     OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida, consulta_do_controlador,
     decodificar_atributo, derivar_submissao_com_action, enviar_submissao_via, localizar_formulario,
 };
-use crate::instalacao::Instalacao;
 use crate::legenda::Faixa;
 use crate::tela_html::{Elemento, HtmlServido, arvore, javascript::url_de_exclusao_inline};
 use crate::{Cli, configuracao};
+use crate::{indice_local::IndiceLocal, instalacao::Instalacao};
 use anyhow::{Context, ensure};
 use serde_json::json;
 
@@ -216,7 +219,14 @@ pub(super) fn executar(
         "ConfirmacaoDeRetiradaRestritaABancada"
     );
     let mut envio = EnvioHttps;
-    let foto = documentos::observar(&sessao, cli.unidade.as_deref(), bloco, &mut envio)?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
+    let foto = documentos::observar(
+        Abertura::nova(&sessao, &colheita, &mut envio),
+        cli.unidade.as_deref(),
+        bloco,
+    )?;
+    let mut requisicoes = foto.requisicoes;
     let posicao = foto.alvo(documento)?;
     let total = foto.detalhe.total_declarado;
     let oferta = ler_oferta(
@@ -244,8 +254,13 @@ pub(super) fn executar(
     if confirmar {
         let limite = "Retirada não confirmada. Consulte o bloco antes de repetir";
         let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let releitura = documentos::observar(&sessao, Some(&foto.unidade), bloco, &mut envio)
-            .context(limite)?;
+        let releitura = documentos::observar(
+            Abertura::nova(&sessao, &colheita, &mut envio),
+            Some(&foto.unidade),
+            bloco,
+        )
+        .context(limite)?;
+        requisicoes += 1 + releitura.requisicoes;
         conferir_retorno(resposta.context(limite)?, &foto.instalacao, bloco, &oferta)
             .context(limite)?;
         let mut esperado = foto.detalhe;
@@ -262,7 +277,7 @@ pub(super) fn executar(
             "{}",
             json!({
                 "unidade": foto.unidade, "bloco": bloco, "documento": documento, "total_anterior": total,
-                "confirmado": confirmar, "retirado": confirmar, "requisicoes": if confirmar { 7 } else { 3 },
+                "confirmado": confirmar, "retirado": confirmar, "requisicoes": requisicoes,
             })
         );
     } else if confirmar {

@@ -17,13 +17,17 @@ assinatura **Gerado** e confere a identidade publicada na linha do documento.
 
 Para retirar a associação na bancada sintética, acrescente `--confirmar`. O
 documento continua no processo. O comando envia um POST e confere o retorno
-ao mesmo bloco. Em seguida, volta ao Controle e verifica pela lista de blocos
-que a associação sumiu e os demais itens foram preservados. Quando a retirada
+ao mesmo bloco. Em seguida, consulta novamente a lista e o detalhe para verificar
+que a associação sumiu e os demais itens foram preservados. A CLI usa o link da
+lista quando ele confere com a sessão e a unidade. Se precisar reencontrar o
+link, consulta o Controle. Quando a retirada
 remove o último item, a confirmação exige uma resposta de detalhe vazia.
 
 Com `--json`, o comando retorna `unidade`, `bloco`, `documento`,
-`total_anterior`, `confirmado`, `retirado` e `requisicoes`. A prévia faz três
-GETs. A confirmação faz seis GETs e um POST. Se houver falha após o envio,
+`total_anterior`, `confirmado`, `retirado` e `requisicoes`. Sem índice, a
+prévia faz três GETs e a confirmação faz seis GETs e um POST. Com o link da lista
+já disponível no índice, a prévia faz dois GETs e a confirmação faz quatro GETs
+e um POST. Se houver falha após o envio,
 consulte o detalhe antes de repetir.
 
 O replay da UnB confere a ação da linha, o 302 e a lista relida. O corpo da

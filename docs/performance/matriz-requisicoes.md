@@ -35,7 +35,7 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | `assunto.buscar` | Autocomplete independente | 3 → 2 | [PEN3](https://github.com/franklinbaldo/ies/pull/1254) |
 | `base_conhecimento.buscar` | Pesquisa ou abertura de artigo, com ou sem a oferta do menu na mesma sessão e unidade | 3 → 2 na pesquisa; 4 → 3 ao abrir o artigo | [Bancada CLI](../../tests/aies_documento_cli/testes_base_conhecimento.rs) · [Código](../../src/base_conhecimento_cli.rs) |
 | `bloco.alterar` | Adicionar unidade de destino, com autocomplete e releitura | 4 na prévia e 10 na confirmação | [Código](../../src/bloco_cli/destinos.rs#L126) · [Releitura](../../src/bloco_cli/destinos/confirmacao.rs#L72) |
-| `bloco.anotar` | Anotação de documento em bloco, prévia e confirmação | 4 na prévia e 8 na confirmação | [Bancada](../../tests/aies_bloco_cli/retirar.rs#L138) |
+| `bloco.anotar` | Anotação em bloco de assinatura, com oferta da lista na mesma sessão e unidade | 4 → 3 na prévia e 8 → 6 na confirmação com alteração e releitura | [Bancada CLI](../../tests/aies_bloco_cli/retirar.rs) |
 | `bloco.concluir` | Bloco de assinatura com releitura padrão ou pelo filtro | 2 na prévia e 5 ou 6 na confirmação | [Código](../../src/bloco_cli/concluir.rs#L103) · [Releitura](../../src/bloco_cli/concluir/confirmacao.rs#L50) |
 | `bloco.criar` | Bloco de assinatura na prévia e confirmação | 3 → 2 na prévia e 6 → 4 na confirmação | [Teste de reúso](../../src/bloco_cli/tests_reuso.rs) · [Bancada](../../tests/aies_bloco_cli/fluxo.rs#L63) |
 | `bloco.devolver` | Bloco recebido, com oferta da lista da mesma sessão e unidade | 2 → 1 na prévia e 7 → 5 na confirmação, com releitura depois do POST | [Bancada CLI](../../tests/aies_bloco_cli/devolver.rs) |
@@ -45,7 +45,7 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | `bloco.listar` | Primeira página ou página interna 2 | 2 → 1 GET na primeira página; 3 → 2 na página 2, incluindo 1 POST | [Teste de reuso](../../src/bloco_cli/tests_reuso.rs) · [Contrato](../../contracts/cli/bloco-listar.md) |
 | `bloco.obter` | Número identificado em uma das listas oferecidas, detalhe publicado | 5 → 4 GETs com os três menus no índice; 3 GETs quando o Controle oferece um só tipo | [Teste de reuso](../../src/bloco_cli/tests_reuso.rs) · [Bancada](../../tests/aies_bloco_cli.rs) |
 | `bloco.reabrir` | Bloco concluído visível na lista ou localizado pelo filtro | 2 ou 3 na prévia e 5 ou 6 na confirmação | [Código](../../src/bloco_cli/reabrir.rs#L135) |
-| `bloco.retirar` | Retirada de documento, prévia e confirmação | 3 na prévia e 7 na confirmação | [Bancada](../../tests/aies_bloco_cli/retirar.rs#L167) |
+| `bloco.retirar` | Retirada de documento, com oferta da lista na mesma sessão e unidade | 3 → 2 na prévia e 7 → 5 na confirmação com releitura | [Bancada CLI](../../tests/aies_bloco_cli/retirar.rs) |
 | `cadastro.listar` | Tipos de processo, sem abrir cadastro | 2 | [Bancada](../../tests/aies_processo_criar_cli/catalogo.rs#L4) |
 | `contato.buscar` | Autocomplete independente | 3 → 2 pelo caminho compartilhado | [PEN3](../validacao-live/2026-12-09-pen3-reuso-contato.md) · [Código](../../src/catalogo_buscar_cli.rs) |
 | `credenciais.cofre` | Salvar, consultar ou excluir no cofre | 0 | [Contrato](../../contracts/cli/credenciais.md) |

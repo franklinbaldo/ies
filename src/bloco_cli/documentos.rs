@@ -1,14 +1,14 @@
 //! Leitura independente de um bloco de assinatura gerado na unidade ativa.
-use super::{EnvioDoControle, FalhaLeitura, ReferenciasDaSessao};
+use super::{EnvioDoControle, FalhaLeitura, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, TipoBloco};
 use crate::bloco_detalhe::{BlocoDetalhado, ler_detalhe_anotacoes_literais};
 use crate::bloco_estado::EstadoDoBloco;
 use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::controle_contexto;
 use crate::formulario_web::CodificacaoDaTela;
 use crate::instalacao::Instalacao;
 use crate::tela_html::{HtmlServido, arvore};
-use crate::{controle_contexto, controle_reconhecido, transporte};
 use anyhow::{Context, ensure};
 
 pub(super) struct Foto {
@@ -19,6 +19,7 @@ pub(super) struct Foto {
     pub(super) url: String,
     pub(super) html: HtmlServido,
     pub(super) codificacao: Option<CodificacaoDaTela>,
+    pub(super) requisicoes: usize,
 }
 
 impl Foto {
@@ -50,27 +51,23 @@ impl Foto {
 }
 
 pub(super) fn observar<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
+    mut abertura: Abertura<'_, '_, V>,
     esperada: Option<&str>,
     bloco: &str,
-    envio: &mut V,
 ) -> anyhow::Result<Foto> {
-    let controle = super::ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| envio.get(url, cookie),
-    )?;
-    let unidade = controle_reconhecido::unidade_do_controle(&controle.html)?;
-    if esperada.is_some_and(|v| v.split_whitespace().collect::<Vec<_>>().join(" ") != unidade) {
-        return Err(FalhaLeitura::UnidadeInesperada.into());
-    }
-    let instalacao = controle.instalacao;
     let tipo = TipoBloco::Assinatura;
-    let url_lista = bloco::link_do_menu(&instalacao, &controle.url, &controle.html, tipo)?;
-    let cookie = sessao.cookie().valor()?;
-    let html = transporte::decodificar_resposta(envio.get(&url_lista, cookie)?)?;
-    let lista = bloco::ler_lista(&html, tipo)?;
+    let esperada = esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
+    let (unidade, aberta, controle) = if let Some((unidade, lista)) =
+        abertura.guardada(tipo, esperada.as_deref())?
+    {
+        (unidade, lista, abertura.sessao.url_do_controle().to_owned())
+    } else {
+        let (controle, unidade) = abertura.controle(esperada.as_deref())?;
+        let url = bloco::link_do_menu(&controle.instalacao, &controle.url, &controle.html, tipo)?;
+        let lista = abertura.publicada(&controle.instalacao, &url, tipo, &unidade)?;
+        (unidade, lista, controle.url)
+    };
+    let super::abertura::ListaAberta { tela, lista, .. } = aberta;
     let publicado = lista
         .lista
         .itens
@@ -79,15 +76,14 @@ pub(super) fn observar<V: EnvioDoControle>(
         .context("BlocoAusenteNaPagina")?;
     ensure!(publicado.estado == EstadoDoBloco::Gerado, "BlocoNaoGerado");
     let url = bloco::resolver_link(
-        &instalacao,
-        &url_lista,
+        &tela.instalacao,
+        &tela.url,
         lista.href_do_bloco(bloco)?,
         AcaoDoSei::RelBlocoProtocoloListar,
         Some(bloco),
     )?;
-    let resposta = envio.get(&url, cookie)?;
-    let codificacao = super::codificacao_da_tela(&resposta.mime);
-    let html = transporte::decodificar_resposta(resposta)?;
+    let (html, mime) = abertura.get(&tela.instalacao, &url)?;
+    let codificacao = super::codificacao_da_tela(&mime);
     let dom = arvore(&html);
     ensure!(
         controle_contexto::unidade_html(&dom)?.as_deref() == Some(unidade.as_str()),
@@ -100,12 +96,13 @@ pub(super) fn observar<V: EnvioDoControle>(
         "DetalheDoBlocoParcial"
     );
     Ok(Foto {
-        instalacao,
+        instalacao: tela.instalacao,
         unidade,
         detalhe,
-        controle: controle.url,
+        controle,
         url,
         html,
         codificacao,
+        requisicoes: abertura.requisicoes,
     })
 }
