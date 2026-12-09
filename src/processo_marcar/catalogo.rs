@@ -293,9 +293,7 @@ pub(crate) fn executar_atribuicao<V: EnvioDoProcesso>(
     };
     let link = acoes
         .marcadores
-        .as_ref()?
-        .as_ref()
-        .cloned()
+        .clone()?
         .ok_or_else(|| recusa(ErroMarcar::LinkDeMarcadoresNaoPublicado, rede.feitas()))?;
     let instalacao = Instalacao::interpretar(sessao.origem)
         .ok_or_else(|| recusa(ErroMarcar::OrigemNaoInterpretada, rede.feitas()))?;
