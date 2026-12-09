@@ -142,7 +142,7 @@ fn binario_real_lista_e_pesquisa_no_indice_sem_cookie_ou_http() {
     falha_por(&atualizar, "LupaSemListaIntegral", "Ausente");
 
     // A tabela documentada é consultável por um agente externo em modo
-    // somente leitura, e os comandos não mudam o snapshot nem o esquema.
+    // somente leitura após a migração, com o snapshot preservado.
     let banco =
         Connection::open_with_flags(&ambiente.banco, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     let (linhas, versao): (i64, i64) = (
@@ -153,7 +153,7 @@ fn binario_real_lista_e_pesquisa_no_indice_sem_cookie_ou_http() {
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap(),
     );
-    assert_eq!((linhas, versao), (3, 4));
+    assert_eq!((linhas, versao), (3, 5));
     for saida in [listar, pesquisar] {
         let texto = format!(
             "{}{}",
