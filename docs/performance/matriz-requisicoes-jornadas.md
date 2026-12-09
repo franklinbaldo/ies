@@ -8,6 +8,8 @@ Conte as requisições de cada etapa na ordem em que a pessoa usa os comandos e 
 
 | Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
 | --- | --- | --- | --- | --- |
+| Ler o Controle após a sessão vencer, com renovação pelo próprio comando | 1 GET detecta o vencimento | 5 para login no roteiro UnB e 1 GET para refazer a leitura | 7 | [Bancada de transporte](../../src/sessao_login/tests_relogin.rs#L189) |
+| Ler o Controle após a sessão vencer, quando outro processo já a renovou | 1 GET detecta o vencimento | 1 GET com a sessão nova, sem novo login neste comando | 2 neste comando | [Bancada de transporte](../../src/sessao_login/tests_relogin.rs#L224) |
 | Listar um catálogo completo de tipos de processo e abrir a prévia de criação | 2 GETs | 3 → 2 ao reusar a oferta do catálogo | 5 → 4 | [Bancada CLI](../../tests/aies_processo_criar_cli/catalogo.rs) |
 | Fazer a prévia e confirmar a criação de documento relacionado a uma publicação | 5 requisições | 10 → 5 ao reusar os links de trabalho e árvore da prévia | 15 → 10 | [Bancada CLI](../../tests/aies_documento_criar_cli/relacionada.rs) |
 | Criar um processo e consultar sua árvore na mesma sessão e unidade | 7 requisições na confirmação, com índice inicialmente vazio | 1 GET ao reusar o link registrado na criação | 8 | [Bancada CLI](../../tests/aies_processo_criar_cli/jornada.rs) |
