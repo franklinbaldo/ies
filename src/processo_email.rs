@@ -5,7 +5,7 @@ use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::documento_email::web::scripts;
 use crate::documento_email::web::{self, Email};
 use crate::formulario_web::TelaServida;
-use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
+use crate::indice_local::{ChaveDoLink, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_obter::EnvioDoProcesso;
@@ -143,8 +143,8 @@ pub(crate) fn tentar_enviar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
                 .map(|url| url.url().to_owned());
             let mut formulario = None;
             if let Some(url) = url_guardada {
-                if let Ok(url) = conferir_endereco(&instalacao, &url, alvo) {
-                    if let Ok(post) = ler_formulario(
+                if let Ok(url) = conferir_endereco(&instalacao, &url, alvo)
+                    && let Ok(post) = ler_formulario(
                         &mut rede,
                         &acoes.cookie,
                         &instalacao,
@@ -152,9 +152,9 @@ pub(crate) fn tentar_enviar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
                         alvo,
                         aberto.unidade.as_deref(),
                         &email,
-                    ) {
-                        formulario = Some(post);
-                    }
+                    )
+                {
+                    formulario = Some(post);
                 }
                 if formulario.is_none()
                     && let Some(chave) = chave

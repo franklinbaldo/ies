@@ -3,9 +3,10 @@
 
 use anti_ies::atender_http;
 use iesei::andamentos::{self, Historico, Linha as Andamento};
-use iesei::banco_cassettes::{self, ControleResumido, Linha, TabelaObservada, UnidadeExibida};
+use iesei::banco_cassettes::{self, ControleResumido, Linha};
 use iesei::documentos_simulados::{self, Processo};
 use iesei::instalacao::Instalacao;
+use iesei::observacao::{TabelaObservada, UnidadeExibida};
 use iesei::processos::{self, Destino, ProcessoSimulado};
 use native_tls::{Identity, TlsAcceptor};
 use rusqlite::Connection;
@@ -15,7 +16,7 @@ use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
