@@ -274,7 +274,7 @@ fn executar_com_estado(
     executar_com_falha_de_releitura(com_segundo, modo, false, false, args)
 }
 
-pub(super) fn executar_com_falha_de_releitura_com_aquecimento(
+fn executar_com_falha_de_releitura_com_aquecimento(
     com_segundo: bool,
     modo: EstadoExtra,
     falhar_destino: bool,
