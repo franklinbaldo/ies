@@ -8,7 +8,7 @@ description: Desenvolvimento, validação e operação da CLI para o SEI
 
 - Limite cada arquivo de texto a 20.000 bytes, exceto arquivos `.lock`. Divida por responsabilidade.
 - Se mudar a interface pública, atualize o [contrato da CLI](contracts/cli.md).
-- Integre quando passarem os checks aplicáveis. Consulte a [política de CI](docs/ci.md).
+- Integre quando passarem os checks aplicáveis da [política de CI](docs/ci.md). Ao alterar Rust, rode `cargo clippy --locked --workspace --all-targets -- -D warnings` se o ambiente local permitir. Use um tipo nomeado quando funções compartilham um retorno com tuplas aninhadas.
 
 ## Capacidades Web
 
