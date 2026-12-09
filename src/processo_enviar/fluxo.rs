@@ -142,7 +142,12 @@ pub(crate) fn enviar_processo_com_membros<V: EnvioDoProcesso>(
         feito,
     )?;
     let falha = submeter_envio(&mut rede, sessao, &instalacao, &tela, pedido, &feito)?;
-    let verificacao = verificar(sessao, &leitura(false), indice, &mut rede, None);
+    let publicada = acoes
+        .endereco_da_arvore
+        .as_ref()
+        .filter(|_| pedido.manter_aberto)
+        .map(|arvore| (arvore, feito.id_procedimento.as_str()));
+    let verificacao = verificar(sessao, &leitura(false), indice, &mut rede, publicada);
     let feito = conciliar_efeitos(
         &mut rede,
         &cookie,
