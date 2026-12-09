@@ -162,7 +162,7 @@ fn confirmar_unico_post_releitura_e_numero_sei_com_sete_requisicoes() {
     };
     assert!(matches!(
         &confirmacao.estado,
-        EstadoCriacao::Criado { numero_sei } if numero_sei == "0000102"
+        EstadoCriacao::Criado { numero_sei, .. } if numero_sei == "0000102"
     ));
     assert_eq!(confirmacao.requisicoes, 7);
     let mut esperados = pedidos_antes_da_escrita();
@@ -190,7 +190,7 @@ fn dado_aceite_arvore_visualizar_quando_confirmo_entao_retorna_numero_sei() {
     };
     assert!(matches!(
         &criado.estado,
-        EstadoCriacao::Criado { numero_sei } if numero_sei == "0000102"
+        EstadoCriacao::Criado { numero_sei, .. } if numero_sei == "0000102"
     ));
     assert_eq!(criado.requisicoes, 7);
     let mut esperados = pedidos_antes_da_escrita();
@@ -297,7 +297,7 @@ fn botao_salvar_sem_name_conserva_post_unico_e_releitura() {
     assert!(matches!(
         resultado,
         Ok(ResultadoCriacao {
-            estado: EstadoCriacao::Criado { numero_sei },
+            estado: EstadoCriacao::Criado { numero_sei, .. },
             requisicoes: 7,
             ..
         }) if numero_sei == "0000102"

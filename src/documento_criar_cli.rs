@@ -69,14 +69,22 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
             anyhow::Error::from(erro).context(TentativaDeCriacao { requisicoes })
         })?;
         let copia = match (&resultado.estado, pasta) {
-            (EstadoCriacao::Criado { numero_sei }, Some(pasta)) => {
-                copia_editavel::preparar(&pasta, numero_sei, &pedido, sessao, indice, &mut contagem)
-                    .map(Some)
-                    .map_err(|erro| {
-                        anyhow::Error::from(erro).context(CriadoSemCopia {
-                            numero_sei: numero_sei.clone(),
-                        })
+            (EstadoCriacao::Criado { numero_sei, arvore }, Some(pasta)) => {
+                copia_editavel::preparar(
+                    &pasta,
+                    numero_sei,
+                    processo,
+                    sessao,
+                    indice,
+                    &mut contagem,
+                    arvore,
+                )
+                .map(Some)
+                .map_err(|erro| {
+                    anyhow::Error::from(erro).context(CriadoSemCopia {
+                        numero_sei: numero_sei.clone(),
                     })
+                })
             }
             _ => Ok(None),
         };
@@ -133,7 +141,7 @@ pub(crate) struct TipoDeDocumentoVazio;
 fn resultado_json(resultado: &ResultadoCriacao) -> serde_json::Value {
     let numero_sei = match &resultado.estado {
         EstadoCriacao::Previa => None,
-        EstadoCriacao::Criado { numero_sei } => Some(numero_sei.as_str()),
+        EstadoCriacao::Criado { numero_sei, .. } => Some(numero_sei.as_str()),
     };
     let mut saida = json!({
         "nup": resultado.nup,
@@ -164,7 +172,7 @@ fn publicar_resultado(
 ) {
     let numero_sei = match &resultado.estado {
         EstadoCriacao::Previa => None,
-        EstadoCriacao::Criado { numero_sei } => Some(numero_sei.as_str()),
+        EstadoCriacao::Criado { numero_sei, .. } => Some(numero_sei.as_str()),
     };
     if json_mode {
         let mut valor = resultado_json(resultado);

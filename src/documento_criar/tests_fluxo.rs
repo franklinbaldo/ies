@@ -240,8 +240,15 @@ fn resultado_tipado_distingue_previa_de_criacao_com_numero_observado() {
     assert!(matches!(EstadoCriacao::Previa, EstadoCriacao::Previa));
     let criado = EstadoCriacao::Criado {
         numero_sei: "0000102".to_owned(),
+        arvore: Box::new(ArvoreDoLote {
+            nup: "00001.000001/2026-01".into(),
+            id_procedimento: "7".into(),
+            html: crate::tela_html::HtmlServido::de_teste("<html></html>"),
+            unidade: None,
+            resolvido_por: crate::processo_obter::ResolvidoPor::IndiceLink,
+        }),
     };
-    let EstadoCriacao::Criado { numero_sei } = criado else {
+    let EstadoCriacao::Criado { numero_sei, .. } = criado else {
         panic!("uma criação confirmada exige número SEI");
     };
     assert_eq!(numero_sei, "0000102");

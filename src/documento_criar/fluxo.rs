@@ -21,7 +21,7 @@ use crate::processo_concluir::escrita::{
     Contador, FalhaDaTela, leitura, obter_tela, siglas_abertas,
 };
 use crate::processo_obter::{
-    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever, obter_processo,
+    ArvoreDoLote, EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever,
 };
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioDoControle as _;
@@ -89,7 +89,10 @@ pub(crate) struct PedidoCriacao<'a> {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum EstadoCriacao {
     Previa,
-    Criado { numero_sei: String },
+    Criado {
+        numero_sei: String,
+        arvore: Box<ArvoreDoLote>,
+    },
 }
 
 pub(crate) struct ResultadoCriacao {
@@ -355,6 +358,7 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
     // O POST é consumido exatamente uma vez. Independentemente da resposta,
     // a conferência seguinte é uma nova leitura do processo, jamais retry.
     let foto_antes = FotoDaCriacao::da_arvore(&aberto.arvore);
+    let mut arvore = None;
     let numero = postar_e_verificar(
         &mut rede,
         submissao,
@@ -363,18 +367,28 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
         pedido.tipo,
         crate::visao_do_controle::EnvioDoControle::post,
         |rede| {
-            obter_processo(
+            let (depois, acoes) = abrir_para_escrever(
                 sessao,
                 &leitura(pedido.nup, pedido.unidade, false),
                 indice,
                 rede,
-            )
-            .map(|depois| FotoDaCriacao::da_arvore(&depois.arvore))
+            )?;
+            arvore = Some(Box::new(ArvoreDoLote {
+                nup: depois.arvore.processo.nup.clone(),
+                id_procedimento: depois.arvore.processo.id.clone(),
+                html: acoes.html_da_arvore,
+                unidade: depois.unidade,
+                resolvido_por: depois.resolvido_por,
+            }));
+            Ok(FotoDaCriacao::da_arvore(&depois.arvore))
         },
     )?;
     Ok(ResultadoCriacao {
         requisicoes: rede.feitas(),
-        estado: EstadoCriacao::Criado { numero_sei: numero },
+        estado: EstadoCriacao::Criado {
+            numero_sei: numero,
+            arvore: arvore.ok_or(ErroConfirmacaoDaCriacao::NaoConfirmado)?,
+        },
         ..previa
     })
 }

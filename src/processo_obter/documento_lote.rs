@@ -1,4 +1,4 @@
-//! Reuso efêmero da árvore entre documentos do mesmo lote da CLI.
+//! Reúso efêmero de uma árvore conferida na mesma execução da CLI.
 use super::*;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -31,6 +31,28 @@ pub(crate) fn obter_documento_na_arvore_do_lote<V: EnvioDoProcesso>(
     propriedades: bool,
     arvore: &ArvoreDoLote,
 ) -> Result<DocumentoObtido, ErroDocumentoObter> {
+    concluir_na_arvore_do_lote(
+        sessao,
+        pedido,
+        indice,
+        envio,
+        arvore,
+        LeituraDoNo {
+            anexo: pedido.anexo,
+            versoes,
+            propriedades,
+        },
+    )
+}
+
+pub(super) fn concluir_na_arvore_do_lote<V: EnvioDoProcesso, F: FimDaLeitura>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    arvore: &ArvoreDoLote,
+    leitura: F,
+) -> Result<F::Lido, ErroDocumentoObter> {
     if pedido.processo.map(NumeroProcesso::as_str) != Some(arvore.nup.as_str()) {
         return Err(ErroDocumentoObter::Processo(ErroProcessoObter::Arvore(
             ErroArvore::IdentidadeDoProcessoDiferenteDaPedida,
@@ -65,11 +87,6 @@ pub(crate) fn obter_documento_na_arvore_do_lote<V: EnvioDoProcesso>(
     }
     let no = localizar(&aberta.arvore.documentos, pedido.numero.as_str())?
         .ok_or(ErroDocumentoObter::NumeroSeiAusenteDaArvoreDoProcesso)?;
-    let leitura = LeituraDoNo {
-        anexo: pedido.anexo,
-        versoes,
-        propriedades,
-    };
     let mut rede = Rede {
         envio,
         cookie,

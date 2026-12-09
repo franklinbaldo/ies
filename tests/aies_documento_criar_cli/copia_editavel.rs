@@ -38,6 +38,27 @@ fn cria_base_e_copia_editavel_e_publica_orientacao_nas_duas_saidas() {
             String::from_utf8_lossy(&saida.stderr)
         );
         assert_eq!(quantidade, 2);
+        let escrita = trilha
+            .iter()
+            .position(|pedido| pedido.starts_with("POST documento_gerar:"))
+            .unwrap();
+        assert_eq!(escrita, 7, "{trilha:?}");
+        let depois: Vec<_> = trilha
+            .iter()
+            .skip(escrita + 1)
+            .map(|pedido| pedido.split_once(':').unwrap().0)
+            .collect();
+        assert_eq!(
+            depois,
+            [
+                "GET procedimento_controlar",
+                "POST protocolo_pesquisa_rapida",
+                "GET procedimento_trabalhar",
+                "GET procedimento_visualizar",
+                "GET documento_visualizar",
+            ],
+        );
+        assert_eq!(trilha.len(), 13, "{trilha:?}");
         let nome = "1000002.v2.html";
         if modo_json {
             let resultado = json(saida);
@@ -59,6 +80,82 @@ fn cria_base_e_copia_editavel_e_publica_orientacao_nas_duas_saidas() {
         );
         fs::write(&edicao, "texto independente").unwrap();
         assert_eq!(fs::read_to_string(&base).unwrap(), original);
+    }
+}
+
+#[test]
+fn copia_editavel_confirmada_compara_indice_desligado_e_ligado() {
+    for com_indice in [false, true] {
+        let pasta = Pasta::nova();
+        let (saidas, trilha, estado) = executar_jornada(
+            &pasta,
+            false,
+            FalhaEdicao::Nenhuma,
+            false,
+            com_indice,
+            |_, _| {},
+            |comando, _| [comando(&criar(true))],
+        );
+        let saida = &saidas[0];
+        assert!(
+            saida.status.success(),
+            "índice={com_indice}: {}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let resultado = json(saida);
+        assert_eq!(resultado["confirmado"], true);
+        assert_eq!(resultado["numero_sei"], "1000002");
+        assert_eq!(resultado["copia_editavel"]["arquivo"], "1000002.v2.html");
+        assert_eq!(resultado["requisicoes"].as_u64(), Some(trilha.len() as u64));
+        assert_eq!(
+            trilha.len(),
+            if com_indice { 10 } else { 13 },
+            "confirmação, índice ligado={com_indice}: {trilha:?}"
+        );
+        assert_eq!(
+            estado.documentos.len(),
+            2,
+            "original preservado e uma criação"
+        );
+        assert_eq!(
+            trilha
+                .iter()
+                .filter(|pedido| pedido.starts_with("POST documento_gerar:"))
+                .count(),
+            1,
+            "índice={com_indice}: {trilha:?}"
+        );
+        let post = trilha
+            .iter()
+            .position(|pedido| pedido.starts_with("POST documento_gerar:"))
+            .expect("POST único");
+        let pos_post = post + 1;
+        assert!(trilha[pos_post].starts_with(if com_indice {
+            "GET procedimento_visualizar: 200"
+        } else {
+            "GET procedimento_controlar: 200"
+        }));
+        let ultimas: Vec<_> = trilha[pos_post..]
+            .iter()
+            .rev()
+            .take(2)
+            .map(|pedido| pedido.split_once(':').unwrap().0)
+            .collect();
+        assert_eq!(
+            ultimas,
+            ["GET documento_visualizar", "GET procedimento_visualizar"],
+            "a cópia usa a árvore recém-conferida: {trilha:?}",
+        );
+        let copia = fs::read_to_string(pasta.0.join("1000002.v2.html")).unwrap();
+        assert!(copia.contains(CSS));
+        assert_eq!(
+            fs::metadata(pasta.0.join("1000002.v2.html"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
     }
 }
 

@@ -4,8 +4,8 @@ use crate::documento::{NumeroDocumento, NumeroDocumentoInvalido};
 use crate::foto_documento;
 use crate::indice_local::IndiceLocal;
 use crate::processo_obter::{
-    EnvioDoProcesso, ErroDocumentoObter, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
-    obter_foto_atual,
+    ArvoreDoLote, EnvioDoProcesso, ErroDocumentoObter, PedidoDoAnexo, PedidoDoDocumento,
+    SessaoDoProcesso, obter_foto_atual_na_arvore,
 };
 use crate::tela_html::{HtmlServido, arvore};
 use serde::Serialize;
@@ -32,19 +32,20 @@ pub(super) enum ErroCopiaEditavel {
 pub(super) fn preparar(
     pasta: &Path,
     numero_sei: &str,
-    criacao: &crate::documento_criar::PedidoCriacao<'_>,
+    nup: &crate::processo::NumeroProcesso,
     sessao: &SessaoDoProcesso<'_>,
     indice: &IndiceLocal,
     envio: &mut impl EnvioDoProcesso,
+    arvore: &ArvoreDoLote,
 ) -> Result<CopiaEditavel, ErroCopiaEditavel> {
     let numero = NumeroDocumento::novo(numero_sei)?;
     let pedido = PedidoDoDocumento {
         numero: &numero,
-        processo: Some(criacao.nup),
-        unidade: criacao.unidade,
+        processo: Some(nup),
+        unidade: arvore.unidade.as_deref(),
         anexo: PedidoDoAnexo::default(),
     };
-    let foto = obter_foto_atual(sessao, &pedido, indice, envio)?;
+    let foto = obter_foto_atual_na_arvore(sessao, &pedido, indice, envio, arvore)?;
     let edicao = foto
         .versao
         .seguinte()
