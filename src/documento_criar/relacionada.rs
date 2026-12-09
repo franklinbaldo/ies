@@ -13,7 +13,9 @@ use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela, siglas_abertas};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::{abrir_para_escrever, reler_arvore_apos_escrita};
+use crate::processo_obter::{
+    abrir_para_escrever, reler_arvore_apos_escrita, reler_arvore_publicada,
+};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Documento, DocumentoAcao, Domain};
@@ -221,13 +223,21 @@ pub(crate) fn tentar_criar_relacionada(cli: &Cli) -> Option<anyhow::Result<()>> 
                 &tipo,
                 EnvioDoControle::post,
                 |rede| {
-                    reler_arvore_apos_escrita(
-                        sessao,
-                        &leitura(processo, unidade, false),
-                        indice,
-                        rede,
-                    )
-                    .map(|depois| FotoDaCriacao::da_arvore(&depois))
+                    let pedido = leitura(processo, unidade, false);
+                    if let Some(endereco) = &acoes.endereco_da_arvore
+                        && let Some(depois) = reler_arvore_publicada(
+                            sessao,
+                            &pedido,
+                            indice,
+                            rede,
+                            endereco,
+                            id_processo,
+                        )?
+                    {
+                        return Ok(FotoDaCriacao::da_arvore(&depois));
+                    }
+                    reler_arvore_apos_escrita(sessao, &pedido, indice, rede)
+                        .map(|depois| FotoDaCriacao::da_arvore(&depois))
                 },
             )?)
         } else {

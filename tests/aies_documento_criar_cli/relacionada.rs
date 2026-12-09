@@ -120,18 +120,19 @@ fn conferir_criacao_relacionada(com_indice: bool) {
         &pedidos[..fim_da_previa],
         [abertura.as_slice(), &[formulario]].concat()
     );
-    let confirmacao = if com_indice {
-        [&abertura[2..], &[formulario, criar], &abertura[3..]].concat()
+    let abertura_da_confirmacao = if com_indice {
+        &abertura[2..]
     } else {
-        [
-            abertura.as_slice(),
-            &[formulario, criar],
-            abertura.as_slice(),
-        ]
-        .concat()
+        &abertura[..]
     };
-    assert_eq!(&pedidos[fim_da_previa..], confirmacao);
-    assert_eq!(fim_da_criacao, if com_indice { 10 } else { 15 });
+    let confirmacao = [
+        abertura_da_confirmacao,
+        &[formulario, criar],
+        &abertura[3..],
+    ]
+    .concat();
+    assert_eq!(&pedidos[fim_da_previa..], confirmacao, "HTTP: {pedidos:?}");
+    assert_eq!(fim_da_criacao, if com_indice { 10 } else { 12 });
     assert_eq!(criado["confirmado"], true);
     assert_eq!(criado["numero_sei"], "1000003");
     assert_eq!(documentos.len(), 3);
@@ -161,22 +162,8 @@ fn conferir_criacao_relacionada(com_indice: bool) {
     ] {
         assert!(pedido.contains(nome), "{trilha:?}");
     }
-    let releitura = &trilha[*posicao + 1..fim_da_criacao];
-    if com_indice {
-        let [arvore] = releitura else {
-            panic!("esperava um único GET depois do POST: {releitura:?}");
-        };
-        assert!(arvore.starts_with("GET procedimento_visualizar: 200"));
-    } else {
-        assert!(releitura.len() > 1, "{releitura:?}");
-        assert!(releitura[0].starts_with("GET procedimento_controlar: 200"));
-        assert!(
-            releitura
-                .last()
-                .unwrap()
-                .starts_with("GET procedimento_visualizar: 200")
-        );
-    }
+    let releitura = &pedidos[*posicao + 1..];
+    assert_eq!(releitura, ["GET procedimento_visualizar: 200"]);
     assert!(
         !trilha
             .iter()
