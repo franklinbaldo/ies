@@ -23,6 +23,9 @@ fn cli_confirma_prazo_com_indice_quente_sem_perder_releitura() {
             );
             let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
             assert_eq!(json["confirmado"], confirmado);
+            if usar_indice {
+                assert!(json.get("avisos").is_none(), "índice={usar_indice}: {json}");
+            }
             requisicoes.push(json["requisicoes"].as_u64().expect("contagem JSON"));
         }
         assert_eq!(estado_final, (Some("20/11/2026".into()), false));
@@ -43,6 +46,14 @@ fn cli_confirma_prazo_com_indice_quente_sem_perder_releitura() {
                 .any(|pedido| pedido == "GET controle_prazo_definir"),
             "a releitura independente deve vir após o POST: {pedidos:?}"
         );
+        if usar_indice {
+            let abertura = usize::try_from(requisicoes[0]).expect("contagem cabe em usize");
+            assert_eq!(
+                pedidos.get(abertura).map(String::as_str),
+                Some("GET procedimento_visualizar"),
+                "primeira ação da confirmação usa a árvore guardada: {pedidos:?}"
+            );
+        }
         jornadas.push(requisicoes);
         totais.push(pedidos.len());
         trilhas.push(format!("índice={usar_indice}: {pedidos:?}"));
