@@ -23,6 +23,9 @@ use std::time::Duration;
 mod fixture_tls;
 use fixture_tls::{Pasta, identidade};
 
+#[path = "aies_anotacao_cli/reuso_indexado.rs"]
+mod reuso_indexado;
+
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-anot-01-previa";
 const NUP: &str = "00001.000001/2026-01";
