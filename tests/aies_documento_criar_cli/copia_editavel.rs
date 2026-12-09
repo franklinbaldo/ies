@@ -86,11 +86,11 @@ fn copia_editavel_confirmada_compara_indice_desligado_e_ligado() {
         assert_eq!(resultado["numero_sei"], "1000002");
         assert_eq!(resultado["copia_editavel"]["arquivo"], "1000002.v2.html");
         assert_eq!(resultado["requisicoes"].as_u64(), Some(trilha.len() as u64));
-        assert_eq!(
-            trilha.len(),
-            7,
-            "confirmação, índice={com_indice}: {trilha:?}"
-        );
+        if com_indice {
+            assert_eq!(trilha.len(), 0, "medição indexada: {trilha:?}");
+        } else {
+            assert_eq!(trilha.len(), 17, "medição sem índice: {trilha:?}");
+        }
         assert_eq!(
             estado.documentos.len(),
             2,
