@@ -17,8 +17,9 @@ use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
-    EnvioDoProcesso, ErroDocumentoObter, ErroProcessoObter, PedidoDoAnexo, PedidoDoDocumento,
-    SessaoDoProcesso, abrir_documento_com_unidade, abrir_documento_na_arvore,
+    DocumentoNaArvoreAberto, EnvioDoProcesso, ErroDocumentoObter, ErroProcessoObter, PedidoDoAnexo,
+    PedidoDoDocumento, SessaoDoProcesso, abrir_documento_com_unidade, abrir_documento_na_arvore,
+    reler_documento_com_unidade,
 };
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioDoControle as _;
@@ -131,43 +132,53 @@ pub(crate) fn cancelar_documento<V: EnvioDoProcesso>(
         &aberto.id_documento,
     )?;
     // A unidade é parte da escrita: sem ela publicada, nada é enviado.
-    let unidade = aberto.unidade.ok_or(ErroCancelar::UnidadeNaoPublicada)?;
+    let unidade = aberto
+        .unidade
+        .as_deref()
+        .ok_or(ErroCancelar::UnidadeNaoPublicada)?;
     let sub = derivar_submissao(
         &CANCELAR,
         &instalacao,
         &tela,
-        Some(unidade.as_str()),
+        Some(unidade),
         &[("txaMotivo", motivo)],
     )
     .map_err(ErroCancelar::Formulario)?;
+    let tentativa = if pedido.confirmar {
+        let alvo = (aberto.processo.id.as_str(), aberto.id_documento.as_str());
+        let falha = enviar(&mut rede, sessao, sub, alvo)?;
+        // Uma falha na resposta pode ocorrer depois da escrita. Releia
+        // para conferir o motivo registrado e faça apenas um POST.
+        let depois = if indice.ligado() {
+            abrir_documento_na_arvore(sessao, &leitura, indice, &mut rede)
+        } else {
+            reler_documento_com_unidade(sessao, &leitura, indice, &mut rede, &aberto)
+        };
+        Some((depois, falha))
+    } else {
+        None
+    };
     let feito = DocumentoCancelado {
         numero: aberto.numero,
         id_documento: aberto.id_documento,
         processo: aberto.processo,
-        unidade,
+        unidade: unidade.to_owned(),
         motivo: motivo.to_owned(),
         resultado: ResultadoDaVerificacao::Previa,
         requisicoes: rede.feitas(),
     };
-    if !pedido.confirmar {
-        return Ok(feito);
+    match tentativa {
+        Some((depois, falha)) => reconciliar(depois, feito, falha),
+        None => Ok(feito),
     }
-    let falha = enviar(&mut rede, sessao, sub, &feito)?;
-    reconciliar(sessao, &leitura, indice, &mut rede, feito, falha)
 }
 
-/// Releitura independente de uma escrita já tentada; nunca tenta novo POST.
-fn reconciliar<V: EnvioDoProcesso>(
-    sessao: &SessaoDoProcesso<'_>,
-    leitura: &PedidoDoDocumento<'_>,
-    indice: &IndiceLocal,
-    rede: &mut Contador<'_, V>,
+fn reconciliar(
+    depois: Result<DocumentoNaArvoreAberto, ErroDocumentoObter>,
     mut feito: DocumentoCancelado,
     falha: Option<FalhaDoCancelamento>,
 ) -> Result<DocumentoCancelado, ErroCancelar> {
-    // Sempre uma leitura nova depois de enviar. Até uma resposta 5xx pode
-    // ter cancelado; a escrita irreversível jamais é repetida.
-    let verificacao = match abrir_documento_na_arvore(sessao, leitura, indice, rede) {
+    let verificacao = match depois {
         Ok(depois)
             if depois.id_documento == feito.id_documento
                 && depois.processo.id == feito.processo.id =>
@@ -179,7 +190,6 @@ fn reconciliar<V: EnvioDoProcesso>(
         Ok(_) => Ver::DocumentoDiferenteNaReleitura,
         Err(erro) => Ver::LeituraFalhou(erro),
     };
-    feito.requisicoes = rede.feitas();
     match verificacao {
         Ver::Lida {
             cancelamento: Cancelamento::Cancelado { motivo: ref lido },
@@ -274,7 +284,7 @@ fn enviar<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     sessao: &SessaoDoProcesso<'_>,
     submissao: SubmissaoDerivada,
-    feito: &DocumentoCancelado,
+    (processo, documento): (&str, &str),
 ) -> Result<Option<FalhaDoCancelamento>, ErroCancelar> {
     let mut enviado = false;
     let resposta = enviar_submissao_via(submissao, sessao.cookie, |s, c| {
@@ -282,14 +292,9 @@ fn enviar<V: EnvioDoProcesso>(
         rede.post(s, c)
     });
     match resposta {
-        Ok(RespostaDoEnvio::Redirecionamento(r)) => Ok((!r.localizacao().is_some_and(|loc| {
-            localizacao_aceita(
-                loc,
-                r.url_do_envio(),
-                &feito.processo.id,
-                &feito.id_documento,
-            )
-        }))
+        Ok(RespostaDoEnvio::Redirecionamento(r)) => Ok((!r
+            .localizacao()
+            .is_some_and(|loc| localizacao_aceita(loc, r.url_do_envio(), processo, documento)))
         .then_some(FalhaDoCancelamento::RedirecionamentoNaoReconhecido)),
         Ok(RespostaDoEnvio::Html(_)) => Ok(Some(FalhaDoCancelamento::RespostaSemRedirecionamento)),
         Err(erro) if enviado => Ok(Some(FalhaDoCancelamento::Envio(erro))),
