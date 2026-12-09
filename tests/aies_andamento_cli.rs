@@ -373,7 +373,7 @@ fn verificar(
             .expect("POST mutador único");
         assert_eq!(
             pedidos.get(pos_post + 1).map(String::as_str),
-            Some("GET procedimento_trabalhar")
+            Some("GET procedimento_controlar")
         );
         assert_eq!(
             pedidos
