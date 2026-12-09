@@ -54,6 +54,7 @@ fn cli_exclui_so_o_documento_ofertado_e_rele_uma_arvore_nova() {
     assert!(registro.starts_with("GET documento_excluir: 200"));
     assert!(trilha[*indice - 1].starts_with("GET arvore_visualizar: 200"));
     assert!(trilha[*indice + 1].starts_with("GET procedimento_controlar: 200"));
+    assert_eq!(json(excluido)["requisicoes"], 10);
     assert!(
         trilha[*indice + 2..]
             .iter()
@@ -182,28 +183,13 @@ fn cli_nao_oferece_exclusao_de_documento_com_ciencia_registrada() {
 }
 
 #[test]
-fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
+fn cli_rele_exclusao_com_busca_rapida_e_link_guardado() {
     let mut contagens_ab = Vec::new();
     let mut trilhas_ab = Vec::new();
     for com_indice in [false, true] {
         let pasta = Pasta::nova();
-        let excluir = [
-            "--json",
-            "documento",
-            "--processo",
-            NUP,
-            "excluir",
-            "1000002",
-            "--confirmar",
-        ];
-        let previa = [
-            "--json",
-            "documento",
-            "--processo",
-            NUP,
-            "excluir",
-            "1000002",
-        ];
+        let excluir = ["--json", "documento", "excluir", "1000002", "--confirmar"];
+        let previa = ["--json", "documento", "excluir", "1000002"];
         let (saidas, trilha, estado) = executar_jornada(
             &pasta,
             false,
