@@ -71,6 +71,7 @@ fn inclusao_documental_reusa_lista_sem_reaproveitar_o_detalhe() {
     }
     assert_eq!(recibos[0], recibos[1]);
     assert_eq!(totais[0], (8, 12));
+    assert_eq!(totais[1].1, 7, "confirmação aquecida na main");
     assert!(
         totais[1].0 < totais[0].0 && totais[1].1 < totais[0].1,
         "{totais:?}"
