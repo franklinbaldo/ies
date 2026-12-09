@@ -21,7 +21,23 @@ fn url<'a>(passo: &gravacao::Resposta<'a>) -> &'a str {
 impl Roteiro<'_> {
     fn conferir(&mut self, metodo: &str, alvo: &str) -> &gravacao::Resposta<'_> {
         let i = self.cursor.next().expect("requisição fora do roteiro");
-        let passo = &self.passos[i];
+        let mut passo = &self.passos[i];
+        if metodo == "GET"
+            && passo.metodo == "GET"
+            && passo.operacao == "acompanhamento_listar"
+            && let Some(proximo_indice) = self.cursor.as_slice().first().copied()
+        {
+            let proximo = &self.passos[proximo_indice];
+            if proximo.metodo == "GET"
+                && proximo.operacao == "grupo_acompanhamento_listar"
+                && url(proximo) == alvo
+            {
+                // Só admite o degrau pulado quando a URL direta enviada é
+                // literalmente a que o cassette registrou em seguida.
+                self.cursor.next();
+                passo = proximo;
+            }
+        }
         assert_eq!(passo.metodo, metodo);
         assert!(url(passo) == alvo, "URL divergente no passo {i}");
         passo

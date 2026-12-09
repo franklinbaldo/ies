@@ -30,7 +30,8 @@ falhas. Separe login, prévia e confirmação quando os caminhos diferirem.
 
 A matriz inclui as operações de [processo](matriz-requisicoes-processos-documentos.md),
 [documento](matriz-requisicoes-documentos.md) e
-[unidade](matriz-requisicoes-unidades.md). A tabela abaixo cobre as demais operações.
+[unidade](matriz-requisicoes-unidades.md), além das operações de
+[sessão, índice e repositório](matriz-requisicoes-sessao.md).
 
 | Operação | Cenário | HTTP ao SEI | Fonte |
 | --- | --- | --- | --- |
@@ -53,9 +54,9 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | `cli.esquema` | Lista os comandos de primeiro nível | 0 | [Contrato](../../contracts/cli/esquema.md) · [Bancada CLI](../../tests/cli_contract.rs) |
 | `contato.buscar` | Autocomplete independente | 3 → 2 pelo caminho compartilhado | [PEN3](../validacao-live/2026-12-09-pen3-reuso-contato.md) · [Código](../../src/catalogo_buscar_cli.rs) |
 | `credenciais.cofre` | Salvar, consultar ou excluir no cofre | 0 | [Contrato](../../contracts/cli/credenciais.md) |
-| `grupo_acompanhamento.alterar` | Renomear grupo | 4 → 2 na prévia e 7 → 4 na confirmação com catálogo indexado | [Bancada](../../tests/aies_acompanhamento_cli/reuso_grupos.rs) |
-| `grupo_acompanhamento.criar` | Cadastrar grupo | 4 → 2 na prévia e 7 → 4 na confirmação com catálogo indexado | [Bancada](../../tests/aies_acompanhamento_cli/reuso_grupos.rs) |
-| `grupo_acompanhamento.excluir` | Grupo sem vínculos | 3 → 1 na prévia e 6 → 3 na confirmação com catálogo indexado | [Bancada](../../tests/aies_acompanhamento_cli/reuso_grupos.rs) |
+| `grupo_acompanhamento.alterar` | Renomear grupo | 4 → 2 na prévia e 6 → 4 na confirmação com catálogo indexado | [Bancada](../../tests/aies_acompanhamento_cli/reuso_grupos.rs) |
+| `grupo_acompanhamento.criar` | Cadastrar grupo | 4 → 2 na prévia e 6 → 4 na confirmação com catálogo indexado | [Bancada](../../tests/aies_acompanhamento_cli/reuso_grupos.rs) |
+| `grupo_acompanhamento.excluir` | Grupo sem vínculos | 3 → 1 na prévia e 5 → 3 na confirmação com catálogo indexado | [Bancada](../../tests/aies_acompanhamento_cli/reuso_grupos.rs) |
 | `grupo_bloco.alterar` | Renomear com releitura após o POST. A confirmação usa a lista inicial se o formulário comprovar a unidade. | Prévia 4 e confirmação 8 → 6 sem índice. Com a lista guardada na mesma sessão e unidade, 2 na prévia e 4 na confirmação. | [Bancada CLI](../../tests/aies_bloco_cli/grupo_criar.rs) |
 | `grupo_bloco.criar` | Criar com releitura após o POST, inclusive em lista vazia. A confirmação usa a lista inicial se o formulário comprovar a unidade. | Prévia 4 e confirmação 8 → 6 sem índice. Com a lista guardada na mesma sessão e unidade, 2 na prévia e 4 na confirmação. | [Bancada CLI](../../tests/aies_bloco_cli/grupo_criar.rs) |
 | `grupo_bloco.excluir` | Excluir por ID com releitura após o POST. A confirmação usa a lista inicial se o formulário comprovar a unidade. | Prévia 3 e confirmação 7 → 5 sem índice. Com a lista guardada na mesma sessão e unidade, 1 na prévia e 3 na confirmação. | [Bancada CLI](../../tests/aies_bloco_cli/grupo_criar.rs) |
@@ -67,13 +68,10 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | `grupo_email.criar` | Prévia e gravação com consulta do grupo relido | 3 → 2 na prévia e 6 → 5 na confirmação | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L108) |
 | `grupo_email.excluir` | Prévia e exclusão com releitura da lista | 2 → 1 na prévia e 4 → 3 na confirmação | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L137) |
 | `grupo_email.obter` | Catálogo e detalhe pelo ID, com oferta de lista guardada na sessão/unidade | 3 → 2 GETs; 4 se a lista guardada for desmentida e a releitura funcionar | [Bancada sintética](../../src/unidade_grupos_email/tests_lista.rs) · [Bancada CLI](../../tests/aies_grupo_email_criar_cli.rs#L132) |
-| `grupo_envio.alterar` | Renomear sem adicionar membros, frio ou após aquecer o catálogo na mesma sessão/unidade | 3/7 frio; 2 GETs para aquecer, depois 2/5 com a prévia aprovada e releitura após POST | [Bancada CLI](../../tests/aies_grupo_envio_criar_cli/reuso.rs) · [Código](../../src/grupo_envio_cli/alterar.rs#L246) |
-| `grupo_envio.criar` | Cadastro com 2 membros, caminho sem índice e sessão/unidade aquecidas pela oferta do catálogo; confirmação relida | Sem índice explícito: 5 na prévia. Com índice isolado: 2 GETs para aquecer, 4 na prévia e 7 na confirmação com POST único e releitura independente | [Bancada CLI](../../tests/aies_grupo_envio_criar_cli/reuso.rs) · [Código](../../src/grupo_envio_cli/criar.rs#L56) · [Consultas](../../src/grupo_envio_cli/criar/membros.rs#L81) |
-| `grupo_envio.excluir` | Grupo na lista integral, frio ou após aquecer o catálogo na mesma sessão/unidade | 3/6 frio; 2 GETs para aquecer, depois 2/4 com a prévia aprovada e releitura após POST | [Bancada CLI](../../tests/aies_grupo_envio_criar_cli/reuso.rs) · [Código](../../src/grupo_envio_cli/excluir.rs#L160) |
+| `grupo_envio.alterar` | Renomear sem adicionar membros, frio ou após aquecer o catálogo na mesma sessão/unidade | Sem índice: 3 na prévia e 7 → 6 na confirmação. Com índice, 2 para aquecer, 2 na prévia e 5 na confirmação. A confirmação relê catálogo e cadastro | [Bancada CLI](../../tests/aies_grupo_envio_criar_cli/reuso.rs) · [Código](../../src/grupo_envio_cli/alterar.rs#L246) · [Sem índice](../../tests/aies_grupo_envio_criar_cli.rs) |
+| `grupo_envio.criar` | Cadastro com 2 membros, caminho sem índice e sessão/unidade aquecidas pela oferta do catálogo; confirmação relida | Sem índice: 5 na prévia e 9 → 8 na confirmação. Com índice isolado: 2 para aquecer, 4 na prévia e 7 na confirmação. A confirmação mantém POST único e releitura de catálogo e cadastro | [Bancada CLI](../../tests/aies_grupo_envio_criar_cli/reuso.rs) · [Código](../../src/grupo_envio_cli/criar.rs#L56) · [Consultas](../../src/grupo_envio_cli/criar/membros.rs#L81) · [Sem índice](../../tests/aies_grupo_envio_criar_cli.rs) |
+| `grupo_envio.excluir` | Grupo na lista integral, frio ou após aquecer o catálogo na mesma sessão/unidade | Sem índice: 3 na prévia e 6 → 5 na confirmação. Com índice, 2 para aquecer, 2 na prévia e 4 na confirmação. A releitura confere o catálogo após o POST | [Bancada CLI](../../tests/aies_grupo_envio_criar_cli/reuso.rs) · [Código](../../src/grupo_envio_cli/excluir.rs#L160) · [Sem índice](../../tests/aies_grupo_envio_criar_cli.rs) |
 | `grupo_envio.obter` | Grupo na página já exibida, com oferta da lista guardada | 3 → 2 GETs | [PEN3](https://github.com/franklinbaldo/ies/pull/1275) · [Bancada](../../tests/grupo_envio_paginacao_cli.rs#L280) |
-| `indice.caminho` | Descoberta do caminho do banco | 0 | [Contrato](../../contracts/cli/indice-caminho.md) |
-| `indice.consultar` | Referência do Todos | — | [Evidência](../../contracts/evidencias/indice-consultar.md) · sem comando equivalente |
-| `indice.resumo` | Referência do Todos | — | [Evidência](../../contracts/evidencias/indice-resumo.md) · sem comando equivalente |
 | `marcador.alterar` | Alteração com releitura do catálogo e detalhe | 3 → 2 na prévia e 6 → 5 na confirmação com oferta do catálogo guardada na sessão e unidade | [Bancada CLI](../../tests/aies_marcadores_cli/reuso_mutacoes_catalogo.rs) |
 | `marcador.aplicar` | Marcador ausente, sem `--unidade`, com árvore fria ou previamente indexada; catálogo da unidade conferido e confirmação relida | 5 → 4 na prévia; 10 → 8 na confirmação, com um POST e releitura independente; reusa a mesma resposta da lista para obter o destino do formulário | [Bancada CLI](../../tests/aies_marcadores_cli/reuso_aplicar.rs) · [Código](../../src/processo_marcar/catalogo.rs#L202) · [Leitor](../../src/processo_obter/marcadores.rs#L110) |
 | `marcador.criar` | Prévia e confirmação reutilizam a oferta de `marcador_listar` da mesma sessão/unidade; após POST a releitura do catálogo é sempre fresca | 3 → 2 na prévia e 6 → 5 na confirmação; um POST em todos os casos confirmados | [Bancada A/B](../../tests/aies_marcadores_cli/reuso_criar.rs) · [Confirmação](../../tests/aies_marcadores_cli/criacao_confirmada.rs) |
@@ -82,18 +80,6 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | `marcador.listar_processos` | Primeira página sem paginação explícita, ou página posterior com restauração | 5 → 2 quando o mesmo filtro já está ativo e comprovado na primeira página. Página posterior: 6 | [Bancada](../../tests/aies_marcadores_cli/caixa_reuso_filtro.rs) · [Contrato](../../contracts/cli/marcador-listar-processos.md) |
 | `marcador.reativar` | Prévia e reativação efetiva com releitura | 2 → 1 na prévia e 5 → 4 na confirmação com oferta do catálogo guardada | [Bancada CLI](../../tests/aies_marcadores_cli/reuso_mutacoes_catalogo.rs) |
 | `marcador.remover` | Retirada de marcador presente sem `--unidade`, com índice frio ou árvore previamente indexada; confirmação relida | 4 → 3 na prévia e 9 → 7 na confirmação. Reusa a tela da lista para derivar o formulário; mantém POST único e releitura independente | [Bancada CLI](../../tests/aies_marcadores_cli/reuso_remocao.rs) · [Código](../../src/processo_marcar/escrita.rs#L212) |
-| `perfil.criar` | Assistente de perfil local | 0 | [Contrato](../../contracts/cli/wizard.md) |
-| `repo.clonar` | Operação de repositório | — | Fora do tráfego SEI |
-| `repo.criar` | Operação de repositório | — | Fora do tráfego SEI |
-| `repo.excluir` | Operação de repositório | — | Fora do tráfego SEI |
-| `repo.listar` | Operação de repositório | — | Fora do tráfego SEI |
-| `repo.publicar` | Operação de repositório | — | Fora do tráfego SEI |
-| `repo.receber` | Operação de repositório | — | Fora do tráfego SEI |
-| `repo.sincronizar` | Operação de repositório | — | Fora do tráfego SEI |
-| `repo.ver` | Operação de repositório | — | Fora do tráfego SEI |
-| `sessao.login` | Sessão válida, login novo ou sessão vencida | 1 GET para sessão válida. Login novo: 4 ou 5 nas bancadas SIP conforme os redirecionamentos. Sessão vencida: o GET que detecta o vencimento soma 1 ao login | [Bancada](../../src/sessao_login/tests_fluxo.rs) · [Contrato](../../contracts/cli/sessao-login.md#fluxo-e-orçamento) |
-| `sessao.setup` | Grava configuração local a partir de caminhos absolutos | 0 | [Contrato](../../contracts/cli/setup.md) · [Bancada CLI](../../tests/setup_local.rs) |
-| `sessao.status` | Diagnóstico local padrão, verificação local de arquivos ou consulta Web explícita | 0 nos caminhos locais. 1 GET com `--verificar-controle-web` | [Contrato](../../contracts/cli/diagnostico-controle.md) · [Código](../../src/status_web.rs) |
 | `texto_padrao.alterar` | Prévia e alteração com releitura | 3 → 2 na prévia e 6 → 5 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs) |
 | `texto_padrao.criar` | Prévia e criação com releitura | 3 → 2 na prévia e 6 → 5 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs) |
 | `texto_padrao.excluir` | Prévia e exclusão com releitura | 2 → 1 na prévia e 4 → 3 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs) |

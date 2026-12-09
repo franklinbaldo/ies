@@ -44,11 +44,7 @@ fn cli_cria_grupo_de_acompanhamento_com_um_post_e_releitura() {
             "GET grupo_acompanhamento_cadastrar",
         ];
         if confirmado {
-            esperados.extend([
-                POST,
-                "GET acompanhamento_listar",
-                "GET grupo_acompanhamento_listar",
-            ]);
+            esperados.extend([POST, "GET grupo_acompanhamento_listar"]);
             assert_eq!(lido["id"], "21");
         } else {
             assert!(lido.get("id").is_none());

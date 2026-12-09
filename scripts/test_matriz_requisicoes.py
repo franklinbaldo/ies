@@ -11,6 +11,7 @@ PARTES_DA_MATRIZ = (
     "matriz-requisicoes-processos-documentos.md",
     "matriz-requisicoes-documentos.md",
     "matriz-requisicoes-unidades.md",
+    "matriz-requisicoes-sessao.md",
 )
 OPERACAO = r"[a-z0-9_]+\.[a-z0-9_-]+"
 

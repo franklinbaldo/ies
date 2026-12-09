@@ -85,29 +85,19 @@ fn confirmacao_unica_rele_identidade_e_membros() {
         .unwrap();
     assert_eq!(
         &pedidos[post + 1..],
-        [
-            "GET procedimento_controlar",
-            "GET grupo_unidade_listar",
-            "GET grupo_unidade_consultar",
-        ]
+        ["GET grupo_unidade_listar", "GET grupo_unidade_consultar"],
+        "{pedidos:?}"
     );
+    assert_eq!(pedidos.len(), 8, "{pedidos:?}");
     conferir_persistencia(&estado);
 }
 
 #[test]
 fn falha_de_releitura_nao_repete_post() {
-    let releitura = [
-        "GET procedimento_controlar",
-        "GET grupo_unidade_listar",
-        "GET grupo_unidade_consultar",
-    ];
-    for (i, alvo) in [
-        "procedimento_controlar",
-        "grupo_unidade_listar",
-        "grupo_unidade_consultar",
-    ]
-    .into_iter()
-    .enumerate()
+    let releitura = ["GET grupo_unidade_listar", "GET grupo_unidade_consultar"];
+    for (i, alvo) in ["grupo_unidade_listar", "grupo_unidade_consultar"]
+        .into_iter()
+        .enumerate()
     {
         let (saida, pedidos, estado) = executar(true, Some(alvo));
         assert_eq!(saida.status.code(), Some(1), "{alvo}: {pedidos:?}");
@@ -228,17 +218,26 @@ fn alterar_confirma_previa_literal_uma_vez() {
             .count(),
         1
     );
-    let post = pedidos
+    let eventos_http: Vec<_> = pedidos
         .iter()
-        .position(|p| p == "POST grupo_unidade_alterar")
+        .map(String::as_str)
+        .filter(|evento| evento.starts_with("GET ") || evento.starts_with("POST "))
+        .collect();
+    let post = eventos_http
+        .iter()
+        .position(|evento| *evento == "POST grupo_unidade_alterar")
         .unwrap();
     assert_eq!(
-        &pedidos[post + 1..post + 4],
+        &eventos_http[post - 3..post + 3],
         [
             "GET procedimento_controlar",
             "GET grupo_unidade_listar",
-            "GET grupo_unidade_alterar"
-        ]
+            "GET grupo_unidade_alterar",
+            "POST grupo_unidade_alterar",
+            "GET grupo_unidade_listar",
+            "GET grupo_unidade_alterar",
+        ],
+        "{pedidos:?}"
     );
     assert_eq!(
         estado.catalogo.0,
@@ -337,6 +336,21 @@ fn excluir_grupo_previa_confirmacao_e_repeticao() {
             .filter(|p| p.as_str() == "POST grupo_unidade_excluir")
             .count(),
         1
+    );
+    let post = pedidos
+        .iter()
+        .position(|p| p == "POST grupo_unidade_excluir")
+        .unwrap();
+    assert_eq!(
+        &pedidos[corte..=post + 1],
+        [
+            "GET procedimento_controlar",
+            "GET grupo_unidade_listar",
+            "GET grupo_unidade_excluir",
+            "POST grupo_unidade_excluir",
+            "GET grupo_unidade_listar",
+        ],
+        "{pedidos:?}"
     );
     assert_eq!(
         estado.catalogo,

@@ -75,6 +75,8 @@ impl BancadaCli<'_> {
             .env("IES_URL_CONTROLE_FILE", self.controle)
             .env("IES_COOKIE_FILE", self.cookie)
             .env("IES_ORIGEM_FILE", self.origem)
+            .env("IES_SEM_INDICE", "1")
+            .env_remove("IES_INDICE_FILE")
             .env("SSL_CERT_FILE", self.cert)
             .env("https_proxy", format!("http://127.0.0.1:{}", self.porta))
             .env("HOME", &self.pasta.0)
