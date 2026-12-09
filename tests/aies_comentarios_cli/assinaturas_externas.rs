@@ -8,6 +8,8 @@ use serde_json::Value;
 
 #[path = "assinaturas_externas/cancelamento.rs"]
 mod cancelamento;
+#[path = "assinaturas_externas/cancelamento_indexado.rs"]
+mod cancelamento_indexado;
 
 pub(super) const DOCUMENTO: &str = "1000001";
 pub(super) const ID_DOCUMENTO: &str = "1";
