@@ -5,7 +5,7 @@ use super::{
     Destino, ErroAnexacaoRecusada, ErroComplementosDaAnexacao, ErroTelaDeAnexacao, decidir,
     ler_confirmacao, ler_destino, ler_tela,
 };
-use crate::arvore_processo::ErroAnexarNaBarra;
+use crate::arvore_processo::{EnderecoDaArvore, ErroAnexarNaBarra};
 use crate::formulario_web::{
     ConsultaAjax, EfeitoAvaliado, ErroSubmissaoFormulario, TelaServida, derivar_consulta_ajax,
 };
@@ -16,6 +16,7 @@ use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever, obter_processo,
+    reler_arvore_publicada,
 };
 use crate::transporte::{FalhaTransporte, decodificar_resposta_xml};
 use crate::visao_do_controle::EnvioDoControle as _;
@@ -125,6 +126,11 @@ pub(super) fn url_da_consulta(html: &str, inicio: &str) -> Result<String, ErroCo
     Ok(url.to_owned())
 }
 
+struct PrincipalNaReleitura<'a> {
+    id: &'a str,
+    arvore: Option<&'a EnderecoDaArvore>,
+}
+
 /// Um estado posterior é necessário para confirmar o efeito do único POST.
 fn comprovar_na_arvore<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
@@ -132,16 +138,24 @@ fn comprovar_na_arvore<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     anexado: &Destino,
     anteriores: &[String],
+    principal: PrincipalNaReleitura<'_>,
     rede: &mut Contador<'_, V>,
 ) -> Result<(), FalhaAnexar> {
-    let lido = obter_processo(
-        sessao,
-        &leitura(pedido.principal, pedido.unidade, false),
-        indice,
-        rede,
-    )
+    let pedido = leitura(pedido.principal, pedido.unidade, false);
+    let direta = match principal.arvore {
+        Some(arvore) => reler_arvore_publicada(sessao, &pedido, indice, rede, arvore, principal.id),
+        None => Ok(None),
+    }
     .map_err(FalhaAnexar::NaoConfirmadoNaArvoreDoPrincipal)?;
-    let depois = &lido.arvore.anexados;
+    let lida = match direta {
+        Some(arvore) => arvore,
+        None => {
+            obter_processo(sessao, &pedido, indice, rede)
+                .map_err(FalhaAnexar::NaoConfirmadoNaArvoreDoPrincipal)?
+                .arvore
+        }
+    };
+    let depois = &lida.anexados;
     if !depois
         .iter()
         .any(|p| p.id == anexado.id && p.nup == anexado.nup)
@@ -238,7 +252,18 @@ pub(crate) fn prever<V: EnvioDoProcesso>(
         )?;
         // O contrato exige a árvore da própria CLI, não somente o 302
         // nem a lista textual devolvida pelo formulário.
-        comprovar_na_arvore(sessao, pedido, indice, &anexado, &vista.anexados, &mut rede)?;
+        comprovar_na_arvore(
+            sessao,
+            pedido,
+            indice,
+            &anexado,
+            &vista.anexados,
+            PrincipalNaReleitura {
+                id: &id,
+                arvore: acoes.endereco_da_arvore.as_ref(),
+            },
+            &mut rede,
+        )?;
         ResultadoAnexacao::Confirmada
     } else {
         ResultadoAnexacao::Previa

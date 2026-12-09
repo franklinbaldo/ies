@@ -86,7 +86,7 @@ pub(super) fn conferir(modo: Modo, reusar: bool, saida: &Output, pedidos: &[Stri
     let esperado = match (confirmar, reusar) {
         (false, false) => 6,
         (false, true) => 5,
-        (true, false) => 11,
+        (true, false) => 9,
         (true, true) => 8,
     };
     assert_eq!(pedidos.len(), esperado, "{pedidos:?}");
@@ -109,6 +109,7 @@ pub(super) fn conferir(modo: Modo, reusar: bool, saida: &Output, pedidos: &[Stri
             .position(|p| p == "POST procedimento_anexar")
             .unwrap();
         assert_eq!(pedidos[post + 1], "GET procedimento_anexar");
+        assert_eq!(&pedidos[post + 2..], ["GET procedimento_visualizar"]);
         assert_eq!(pedidos.last().unwrap(), "GET procedimento_visualizar");
     }
 }
