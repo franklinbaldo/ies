@@ -317,6 +317,16 @@ fn com_bancada<T>(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE");
+        if args.ends_with(&["unidade", "painel"]) || args.ends_with(&["unidade", "atual"]) {
+            // O IES cria o diretório do índice com 0700. A pasta da
+            // identidade TLS existe antes do comando e tem o modo padrão.
+            comando
+                .env(
+                    "IES_INDICE_FILE",
+                    pasta.0.join("indice").join("ies.sqlite3"),
+                )
+                .env_remove("IES_SEM_INDICE");
+        }
         if args.contains(&"liberar-acesso-externo") || args.contains(&"liberar-assinatura-externa")
         {
             comando.env("IES_CREDENCIAIS_FILE", &credenciais);

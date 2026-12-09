@@ -84,8 +84,55 @@ fn cli_le_quadros_do_painel_da_unidade_ativa() {
         [
             "GET procedimento_controlar",
             "GET painel_controle_visualizar",
-            "GET procedimento_controlar",
             "GET painel_controle_visualizar"
+        ]
+    );
+}
+
+#[test]
+fn cli_painel_reusa_oferta_guardada_por_unidade_atual() {
+    let ((painel, outra), eventos) = com_bancada(
+        Modo::Desconhecida,
+        || {
+            let (banco, origem) = estado(Modo::Desconhecida);
+            guardar(
+                &banco,
+                &origem,
+                CENARIO,
+                "TESTE",
+                &[Quadro {
+                    titulo: "Prazos".into(),
+                    rotulo: "Tipo".into(),
+                    colunas: vec!["Processos".into()],
+                    linhas: vec![Linha {
+                        rotulo: "Em andamento".into(),
+                        valores: vec!["12".into()],
+                    }],
+                }],
+            )
+            .unwrap();
+            (banco, origem)
+        },
+        |chamar| {
+            assert!(chamar(&["--json", "unidade", "atual"]).status.success());
+            (
+                chamar(&["--json", "unidade", "painel"]),
+                chamar(&["--json", "--unidade", "OUTRA", "unidade", "painel"]),
+            )
+        },
+    );
+    assert!(painel.status.success());
+    let lida: Value = serde_json::from_slice(&painel.stdout).unwrap();
+    assert_eq!(lida["unidade"], "TESTE");
+    assert_eq!(lida["quadros"][0]["linhas"][0]["valores"], json!(["12"]));
+    assert_eq!(lida["requisicoes"], 1);
+    falha(&outra, "UnidadeDiferente");
+    assert_eq!(
+        eventos,
+        [
+            "GET procedimento_controlar",
+            "GET painel_controle_visualizar",
+            "GET procedimento_controlar"
         ]
     );
 }

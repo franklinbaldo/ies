@@ -153,7 +153,7 @@ e falhas. Separe login, prévia e confirmação quando os caminhos diferirem.
 | `unidade.listar_retornos` | Mês mostrado | 3 | [Contrato](../../contracts/cli/unidade-listar-retornos.md) |
 | `unidade.listar_sobrestados` | Lista da unidade | 2 | [Contrato](../../contracts/cli/unidade-sobrestados.md) |
 | `unidade.listar_textos_padrao` | — | — | Pendente |
-| `unidade.painel` | Quadros da unidade ativa | 2 | [Bancada](../../tests/aies_comentarios_cli/unidade_painel.rs#L8) |
+| `unidade.painel` | Quadros da unidade ativa, com link guardado pelo Controle | 2 → 1 | [PEN3](../../contracts/cli/unidade-painel.md#teste-no-pen3) · [Bancada](../../tests/aies_comentarios_cli/unidade_painel.rs) |
 | `unidade.pesquisar` | Consulta local após snapshot integral | 0 | [Treinamento](../validacao-live/2026-11-05-unidades-falhas-contadas.md) |
 | `unidade.trocar` | Prévia e troca na UFRJ | 2 na prévia e 5 na confirmação | [Treinamento](../validacao-live/2026-11-05-unidade-trocar.md) |
 | `usuario.listar_acessos` | — | — | Pendente |
@@ -188,7 +188,7 @@ o mesmo resultado.
 
 | Fluxo | Meta | Método |
 | --- | --- | --- |
-| Painel, lixeira e sobrestados | 2 → 1 em cada consulta | Reaproveitar o link do menu e conferir a unidade na tela atual. |
+| Lixeira e sobrestados | 2 → 1 em cada consulta | Reaproveitar o link do menu e conferir a unidade na tela atual. |
 | Blocos tipados | 2 → 1 na listagem e 3 → 2 no detalhe | Reaproveitar o menu da lista e ler o bloco publicado na sessão. |
 | Buscar e abrir processo | 1 a 2 requisições a menos na abertura | Colher o ID e o link das linhas verificadas da pesquisa. |
 | Ler dois documentos do mesmo processo | 4 → 3 no caso medido na UnB | Compartilhar a árvore conferida dentro do lote. |
