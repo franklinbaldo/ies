@@ -162,6 +162,7 @@ fn replay(alterar: bool) {
                 nome: &atual.nome,
                 confirmar: true,
             },
+            &crate::colheita_do_controle::Colheita::nenhuma(),
             &mut roteiro,
         )
         .unwrap_or_else(|erro| panic!("{sigla}: {erro:#}"));

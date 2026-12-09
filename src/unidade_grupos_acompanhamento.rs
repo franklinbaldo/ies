@@ -186,14 +186,57 @@ fn conferir_unidade(html: &HtmlServido, unidade: &str) -> anyhow::Result<()> {
 
 struct Catalogo {
     instalacao: Instalacao,
-    url_lista: String,
+    url_lista: Option<String>,
     url: String,
     html: HtmlServido,
     mime: String,
     lista: Lista,
 }
 
+fn montar_catalogo(
+    tela: TelaDoControle,
+    url_lista: Option<String>,
+    unidade: String,
+    colheita: &Colheita<'_>,
+) -> anyhow::Result<Catalogo> {
+    conferir_unidade(&tela.html, &unidade)?;
+    let (legenda, itens) = ler_pagina(&tela.html)?;
+    if escopo_dos_grupos(&tela, &unidade).is_some() {
+        colheita.guardar_menu_contextual(LISTAR_GRUPOS, &tela.url, &unidade);
+    }
+    let lista = Lista {
+        unidade,
+        total_declarado: legenda.total,
+        faixa_observada: legenda.faixa,
+        itens,
+    };
+    Ok(Catalogo {
+        instalacao: tela.instalacao,
+        url_lista,
+        url: tela.url,
+        html: tela.html,
+        mime: tela.mime,
+        lista,
+    })
+}
+
 fn abrir_catalogo<R: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Catalogo> {
+    if let Some(catalogo) =
+        tentar_catalogo_guardado(origem, cookie, unidade_pedida, colheita, &mut get)?
+    {
+        return Ok(catalogo);
+    }
+    abrir_catalogo_pelo_controle(url_controle, origem, cookie, unidade_pedida, colheita, get)
+}
+
+fn abrir_catalogo_pelo_controle<R: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
@@ -219,6 +262,7 @@ fn abrir_catalogo<R: Read>(
         url_lista,
         unidade,
         cookie.valor()?,
+        colheita,
         get,
     )
 }
@@ -228,6 +272,7 @@ fn catalogo_da_lista<R: Read>(
     url_lista: String,
     unidade: String,
     cookie: &str,
+    colheita: &Colheita<'_>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Catalogo> {
     let acompanhamentos = transporte::decodificar_resposta(get(&url_lista, cookie)?)?;
@@ -240,28 +285,90 @@ fn catalogo_da_lista<R: Read>(
         LISTAR_GRUPOS,
     )?;
     let resposta = get(&url, cookie)?;
-    let mime = resposta.mime.clone();
-    let grupos = transporte::decodificar_resposta(resposta)?;
-    conferir_unidade(&grupos, &unidade)?;
-    let (legenda, itens) = ler_pagina(&grupos)?;
-    let lista = Lista {
+    let (html, mime) =
+        crate::transporte::envio_post::decodificar_tela_get(&instalacao, &url, resposta)?;
+    montar_catalogo(
+        TelaDoControle {
+            instalacao,
+            url,
+            html,
+            mime,
+        },
+        Some(url_lista),
         unidade,
-        total_declarado: legenda.total,
-        faixa_observada: legenda.faixa,
-        itens,
-    };
-    Ok(Catalogo {
-        instalacao,
-        url_lista,
-        url,
-        html: grupos,
-        mime,
-        lista,
-    })
+        colheita,
+    )
+}
+
+/// A leitura pós-escrita é independente. Só pula a lista intermediária
+/// se o catálogo novo confirmar ação, unidade e escopo no formulário.
+fn reler_catalogo<R: Read>(
+    antes: &Catalogo,
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    colheita: &Colheita<'_>,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Catalogo> {
+    let unidade = &antes.lista.unidade;
+    if let Some(catalogo) =
+        tentar_catalogo_guardado(origem, cookie, Some(unidade), colheita, &mut get)?
+    {
+        return Ok(catalogo);
+    }
+    if let Some(url_lista) = &antes.url_lista {
+        return catalogo_da_lista(
+            antes.instalacao.clone(),
+            url_lista.clone(),
+            unidade.clone(),
+            cookie.valor()?,
+            colheita,
+            get,
+        );
+    }
+    abrir_catalogo_pelo_controle(url_controle, origem, cookie, Some(unidade), colheita, get)
 }
 
 fn escopo_dos_grupos(tela: &TelaDoControle, unidade: &str) -> Option<()> {
     crate::bloco_cli::conferir_escopo_da_lista(tela, &tela.html, FORMULARIO, LISTAR_GRUPOS, unidade)
+}
+
+fn tentar_catalogo_guardado<R: Read>(
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Option<Catalogo>> {
+    Ok(colheita
+        .tentar_lista(
+            LISTAR_GRUPOS,
+            unidade_pedida,
+            |url| {
+                if !crate::unidade_lupa::url_publicada_autorizada(url, origem, LISTAR_GRUPOS) {
+                    return Err(FalhaTransporte::UrlInvalida);
+                }
+                let instalacao =
+                    Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+                let resposta = get(url, cookie.valor()?)?;
+                let (html, mime) = crate::transporte::envio_post::decodificar_tela_get(
+                    &instalacao,
+                    url,
+                    resposta,
+                )?;
+                Ok(TelaDoControle {
+                    instalacao,
+                    url: url.to_owned(),
+                    html,
+                    mime,
+                })
+            },
+            |tela, unidade| {
+                escopo_dos_grupos(&tela, unidade)?;
+                montar_catalogo(tela, None, unidade.to_owned(), colheita).ok()
+            },
+        )?
+        .map(|(_, catalogo)| catalogo))
 }
 
 fn ler_via<R: Read>(
@@ -270,50 +377,9 @@ fn ler_via<R: Read>(
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
     colheita: &Colheita<'_>,
-    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+    get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Lista> {
-    if let Some((unidade, (legenda, itens))) = colheita.tentar_lista(
-        LISTAR_GRUPOS,
-        unidade_pedida,
-        |url| {
-            if !crate::unidade_lupa::url_publicada_autorizada(url, origem, LISTAR_GRUPOS) {
-                return Err(FalhaTransporte::UrlInvalida);
-            }
-            let instalacao =
-                Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
-            let resposta = get(url, cookie.valor()?)?;
-            let (html, mime) =
-                crate::transporte::envio_post::decodificar_tela_get(&instalacao, url, resposta)?;
-            Ok(TelaDoControle {
-                url: url.to_owned(),
-                html,
-                mime,
-                instalacao,
-            })
-        },
-        |tela, unidade| {
-            escopo_dos_grupos(&tela, unidade)?;
-            ler_pagina(&tela.html).ok()
-        },
-    )? {
-        return Ok(Lista {
-            unidade,
-            total_declarado: legenda.total,
-            faixa_observada: legenda.faixa,
-            itens,
-        });
-    }
-    let catalogo = abrir_catalogo(url_controle, origem, cookie, unidade_pedida, colheita, get)?;
-    let tela = TelaDoControle {
-        instalacao: catalogo.instalacao,
-        url: catalogo.url,
-        html: catalogo.html,
-        mime: catalogo.mime,
-    };
-    if escopo_dos_grupos(&tela, &catalogo.lista.unidade).is_some() {
-        colheita.guardar_menu_contextual(LISTAR_GRUPOS, &tela.url, &catalogo.lista.unidade);
-    }
-    Ok(catalogo.lista)
+    Ok(abrir_catalogo(url_controle, origem, cookie, unidade_pedida, colheita, get)?.lista)
 }
 
 pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {

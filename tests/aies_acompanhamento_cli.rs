@@ -245,11 +245,13 @@ fn executar_comando_na_pasta(
     let (certificado, identidade_tls) = identidade(&pasta.0, "sei.treinamento.unb.br");
     let _origem = pasta.privado("origem", ORIGEM);
     let hash_chave = ["infra", "hash"].join("_");
-    let contexto_da_unidade = if comando.args == ["unidade", "listar-acompanhamentos"] {
-        "&infra_sistema=100000100&infra_unidade_atual=110000001"
-    } else {
-        ""
-    };
+    let indice_grupos = comando.args.first() == Some(&"__indice_grupos");
+    let contexto_da_unidade =
+        if indice_grupos || comando.args == ["unidade", "listar-acompanhamentos"] {
+            "&infra_sistema=100000100&infra_unidade_atual=110000001"
+        } else {
+            ""
+        };
     let _url = pasta.privado(
         "url",
         &format!(
@@ -319,7 +321,13 @@ fn executar_comando_na_pasta(
         }
     });
     let mut args = vec!["--json"];
-    args.extend(comando.args);
+    args.extend(
+        comando
+            .args
+            .iter()
+            .skip(usize::from(indice_grupos))
+            .copied(),
+    );
     if confirmar {
         args.push("--confirmar");
     }
@@ -582,3 +590,6 @@ mod alterar_grupo;
 
 #[path = "aies_acompanhamento_cli/excluir_grupo.rs"]
 mod excluir_grupo;
+
+#[path = "aies_acompanhamento_cli/reuso_grupos.rs"]
+mod reuso_grupos;

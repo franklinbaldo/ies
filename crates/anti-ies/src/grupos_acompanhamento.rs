@@ -85,10 +85,15 @@ pub(crate) fn responder(
     let sufixo = if total == 1 { "registro" } else { "registros" };
     let mut html = format!(
         r#"<html><body><a id='lnkInfraUnidade'>{unidade}</a>
-          <form id='frmGrupoAcompanhamentoLista' method='post'>
+          <form id='frmGrupoAcompanhamentoLista' method='post' action='{}'>
           <button id='btnNovo' type='button' onclick="location.href='{}'">Novo</button>
           <input type='hidden' id='hdnInfraNroItens' name='hdnInfraNroItens' value='{total}'>
           <div id='divInfraAreaTabela'>"#,
+        escapar(&format!(
+            "controlador.php?acao={}&{}",
+            criacao::LISTAR,
+            criacao::contexto()
+        )),
         escapar(&criacao::novo())
     );
     if total > 0 {
