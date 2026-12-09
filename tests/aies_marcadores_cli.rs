@@ -24,10 +24,14 @@ use fixture_tls::{Pasta, identidade};
 
 #[path = "aies_marcadores_cli/criacao_confirmada.rs"]
 mod criacao_confirmada;
+#[path = "aies_marcadores_cli/execucao.rs"]
+mod execucao;
 #[path = "aies_marcadores_cli/listagem_indices.rs"]
 mod listagem_indices;
 #[path = "aies_marcadores_cli/posicao.rs"]
 mod posicao;
+#[path = "aies_marcadores_cli/reuso_aplicar.rs"]
+mod reuso_aplicar;
 
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-255-marcador-idempotente";
@@ -179,7 +183,14 @@ fn executar_cli(
     argumentos: &[&str],
 ) -> Output {
     let [controle, cookie, origem, cert] = arquivos;
-    Command::new(env!("CARGO_BIN_EXE_ies"))
+    let sem_indice = argumentos.contains(&"__sem_indice");
+    let argumentos = argumentos
+        .iter()
+        .copied()
+        .filter(|argumento| *argumento != "__sem_indice")
+        .collect::<Vec<_>>();
+    let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+    comando
         .args(argumentos)
         .env("IES_URL_CONTROLE_FILE", controle)
         .env("IES_COOKIE_FILE", cookie)
@@ -193,9 +204,20 @@ fn executar_cli(
         .env_remove("NO_PROXY")
         .env_remove("no_proxy")
         .env_remove("IES_CONFIG_FILE")
-        .env_remove("IES_CREDENCIAIS_FILE")
-        .output()
-        .unwrap()
+        .env_remove("IES_CREDENCIAIS_FILE");
+    if sem_indice {
+        comando
+            .env("IES_SEM_INDICE", "1")
+            .env_remove("IES_INDICE_FILE");
+    } else {
+        comando
+            .env(
+                "IES_INDICE_FILE",
+                pasta.0.join("indice").join("ies.sqlite3"),
+            )
+            .env_remove("IES_SEM_INDICE");
+    }
+    comando.output().unwrap()
 }
 
 /// Testa a mesma prévia na saída humana; não há POST de remoção.
@@ -288,97 +310,9 @@ fn propriedades_do_caso(caso: Caso) -> (bool, bool, bool) {
 }
 
 fn executar(caso: Caso) {
-    let (sem_marcadores, com_catalogo, nao_confirmado) = propriedades_do_caso(caso);
-    let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
-    let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    backend.set_nonblocking(true).unwrap();
-    let endereco = backend.local_addr().unwrap();
-    let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    proxy.set_nonblocking(true).unwrap();
-    let porta_proxy = proxy.local_addr().unwrap().port();
-    let parar = Arc::new(AtomicBool::new(false));
-    let sinal = Arc::clone(&parar);
-    let servidor = thread::spawn(move || {
-        let (banco, instalacao) = estado(sem_marcadores, com_catalogo);
-        while let Some(mut cliente) = aceitar(&backend, &sinal) {
-            atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
-        }
-        marcadores::ler(&banco, &instalacao, CENARIO, "10", "TESTE")
-            .unwrap()
-            .unwrap()
-    });
-    let trilha = Arc::new(Mutex::new(Vec::<String>::new()));
-    let pedidos = Arc::clone(&trilha);
-    // Inspecionar somente estrutura do GET, sem URLs ou corpos em logs.
-    let controles = Arc::new(Mutex::new(Vec::<(bool, bool, bool)>::new()));
-    let controles_no_tunel = Arc::clone(&controles);
-    let sinal = Arc::clone(&parar);
-    let tunel = thread::spawn(move || {
-        let tls = TlsAcceptor::new(tls_id).unwrap();
-        while let Some(mut tcp) = aceitar(&proxy, &sinal) {
-            let (connect, _) = pedido_http(&mut tcp);
-            assert!(connect.starts_with(b"CONNECT"));
-            tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
-                .unwrap();
-            let mut canal = tls.accept(tcp).unwrap();
-            let (req, evento) = pedido_http(&mut canal);
-            let mut destino = TcpStream::connect(endereco).unwrap();
-            destino.write_all(&req).unwrap();
-            destino.shutdown(Shutdown::Write).unwrap();
-            let mut resposta = Vec::new();
-            destino.read_to_end(&mut resposta).unwrap();
-            injetar_resposta_inconclusiva(&mut resposta, &evento, nao_confirmado);
-            if evento == "GET andamento_marcador_gerenciar"
-                && resposta.starts_with(b"HTTP/1.1 200 ")
-            {
-                let tela = String::from_utf8_lossy(&resposta);
-                controles_no_tunel.lock().unwrap().push((
-                    tela.contains("id='btnAdicionar'"),
-                    tela.contains("id='btnRemover'"),
-                    tela.contains("acaoRemover("),
-                ));
-            }
-            pedidos.lock().unwrap().push(evento);
-            canal.write_all(&resposta).unwrap();
-            canal.flush().unwrap();
-        }
-    });
-    let arquivos = [
-        controle.as_path(),
-        cookie.as_path(),
-        origem.as_path(),
-        cert.as_path(),
-    ];
-    let saida = executar_caso_cli(&pasta, arquivos, porta_proxy, caso);
-    if matches!(caso, Caso::RetirarPresente) {
-        conferir_previa_humana(&pasta, arquivos, porta_proxy);
-    }
-    // Segunda execução independente: identidade e ausência de alteração persistidas.
-    let releitura = executar_cli(
-        &pasta,
-        arquivos,
-        porta_proxy,
-        &[
-            "--json",
-            "processo",
-            NUP,
-            "--sem-andamentos",
-            "--sem-documentos",
-            "--sem-propriedades",
-        ],
-    );
-    parar.store(true, Ordering::SeqCst);
-    tunel.join().unwrap();
-    let persistido = servidor.join().unwrap();
-    let pedidos = trilha.lock().unwrap().clone();
-    let controles = controles.lock().unwrap().clone();
-    // Uma atribuição altera o estado: o GET inicial é 302, mas a releitura
-    // posterior ao POST já pode renderizar a tabela com seus controles.
-    let gerenciador_servido =
-        !sem_marcadores || matches!(caso, Caso::AtribuirConfirmado | Caso::AtribuirNaoConfirmado);
-    conferir_controles(&controles, !gerenciador_servido);
-    conferir(&saida, &releitura, &persistido, &pedidos, caso);
+    let _ = execucao::executar_com_opcoes(caso, false, false);
 }
+
 #[path = "support/falha.rs"]
 mod support;
 use support::falha;

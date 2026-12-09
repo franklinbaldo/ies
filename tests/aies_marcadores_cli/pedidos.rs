@@ -20,6 +20,7 @@ pub(super) fn executar_caso_cli(
     arquivos: [&std::path::Path; 4],
     porta_proxy: u16,
     caso: Caso,
+    sem_indice: bool,
 ) -> Output {
     let (operacao, marcador) = pedido(caso);
     let mut argumentos = vec!["--json", "processo", "marcar", NUP, operacao, marcador];
@@ -40,6 +41,9 @@ pub(super) fn executar_caso_cli(
             | Caso::AtribuirNaoConfirmado
     ) {
         argumentos.extend(["--texto", "Nova revisão"]);
+    }
+    if sem_indice {
+        argumentos.push("__sem_indice");
     }
     executar_cli(pasta, arquivos, porta_proxy, &argumentos)
 }

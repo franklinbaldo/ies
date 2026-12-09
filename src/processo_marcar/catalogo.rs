@@ -13,15 +13,16 @@ use crate::formulario_web::{
     OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
     consulta_do_controlador, derivar_submissao, enviar_submissao_via,
 };
-use crate::indice_local::IndiceLocal;
+use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
+use crate::marcadores_processo::{MarcadoresLidos, TelaDosMarcadores, ler_marcadores};
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
-    EnvioDoProcesso, Marcadores, PedidoDeAndamentos, PedidoDoProcesso, SessaoDoProcesso,
-    abrir_para_escrever,
+    EnvioDoProcesso, PedidoDeAndamentos, PedidoDoProcesso, SessaoDoProcesso, abrir_para_escrever,
 };
+use crate::sessao_login::geracao_da_sessao;
 use crate::transporte::decodificar_resposta;
 use crate::visao_do_controle::EnvioDoControle as _;
 use serde_json::json;
@@ -60,31 +61,72 @@ pub(super) fn link_de_adicionar(
         .ok_or(ErroMarcar::DestinoDoCadastroAusente)
 }
 
-fn destino_cadastro<V: EnvioDoProcesso>(
+fn destino_validado(
+    instalacao: &Instalacao,
+    destino: &str,
+    id: &str,
+) -> Result<String, ErroMarcar> {
+    conferir_endereco_relativo(instalacao, destino, ADICIONAR.acao, id).map_err(|recusado| {
+        match recusado {
+            EnderecoRecusado::NaoReconhecido => ErroMarcar::EnderecoDoCadastroNaoReconhecido,
+            EnderecoRecusado::DeOutroProcesso => ErroMarcar::EnderecoDoCadastroDeOutroProcesso,
+        }
+    })
+}
+
+/// Uma leitura da lista também fornece o destino publicado para adicionar.
+/// Para lista vazia, o 302 é a própria oferta; para lista existente, o botão
+/// vem do mesmo HTML conferido como lista do processo.
+enum FonteDoCadastro {
+    Redirecionamento(String),
+    Lista(crate::tela_html::HtmlServido),
+}
+
+fn ler_marcadores_e_fonte<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     cookie: &str,
     link: &str,
     instalacao: &Instalacao,
+    nup: &str,
     id: &str,
-) -> anyhow::Result<String> {
+) -> anyhow::Result<(MarcadoresLidos, FonteDoCadastro)> {
     let resposta = rede.get_sem_seguir(link, cookie)?;
-    let destino = if resposta.resposta.status_code == 302 {
+    if resposta.resposta.status_code == 302 {
         let redir = resposta
             .localizacao
             .ok_or_else(|| recusa(ErroMarcar::DestinoDoCadastroAusente, rede.feitas()))?;
         let prefixo = format!("{}/", instalacao.url_base());
-        redir.strip_prefix(&prefixo).unwrap_or(&redir).to_owned()
-    } else {
-        let html = decodificar_resposta(resposta.resposta)?;
-        link_de_adicionar(&html).map_err(|causa| recusa(causa, rede.feitas()))?
+        let destino = redir.strip_prefix(&prefixo).unwrap_or(&redir).to_owned();
+        let destino = destino_validado(instalacao, &destino, id)
+            .map_err(|causa| recusa(causa, rede.feitas()))?;
+        return Ok((
+            MarcadoresLidos {
+                total_declarado: 0,
+                itens: Vec::new(),
+            },
+            FonteDoCadastro::Redirecionamento(destino),
+        ));
+    }
+    let html = decodificar_resposta(resposta.resposta)?;
+    let TelaDosMarcadores::Lidos(lidos) = ler_marcadores(&html, nup, id)? else {
+        return Err(recusa(ErroMarcar::MarcadoresNaoLidos, rede.feitas()));
     };
-    conferir_endereco_relativo(instalacao, &destino, ADICIONAR.acao, id).map_err(|recusado| {
-        let causa = match recusado {
-            EnderecoRecusado::NaoReconhecido => ErroMarcar::EnderecoDoCadastroNaoReconhecido,
-            EnderecoRecusado::DeOutroProcesso => ErroMarcar::EnderecoDoCadastroDeOutroProcesso,
-        };
-        recusa(causa, rede.feitas())
-    })
+    Ok((lidos, FonteDoCadastro::Lista(html)))
+}
+
+fn destino_do_cadastro(
+    fonte: &FonteDoCadastro,
+    instalacao: &Instalacao,
+    id: &str,
+    requisicoes: u8,
+) -> anyhow::Result<String> {
+    match fonte {
+        FonteDoCadastro::Redirecionamento(destino) => Ok(destino.clone()),
+        FonteDoCadastro::Lista(html) => {
+            let destino = link_de_adicionar(html).map_err(|causa| recusa(causa, requisicoes))?;
+            destino_validado(instalacao, &destino, id).map_err(|causa| recusa(causa, requisicoes))
+        }
+    }
 }
 
 /// A identidade do catálogo vem de option[value=id] no select da unidade,
@@ -115,7 +157,7 @@ pub(super) fn rotulo_oferecido(
 fn submissao_cadastro<V: EnvioDoProcesso>(
     (origem, cookie): (&str, &str),
     rede: &mut Contador<'_, V>,
-    link: &str,
+    url_do_cadastro: &str,
     id: &str,
     unidade: &str,
     rotulo: &Rotulo,
@@ -123,7 +165,7 @@ fn submissao_cadastro<V: EnvioDoProcesso>(
 ) -> anyhow::Result<crate::formulario_web::SubmissaoDerivada> {
     let instalacao = Instalacao::interpretar(origem)
         .ok_or_else(|| recusa(ErroMarcar::OrigemNaoInterpretada, rede.feitas()))?;
-    let url = destino_cadastro(rede, cookie, link, &instalacao, id)?;
+    let url = url_do_cadastro.to_owned();
     let (html, mime) = match obter_tela(rede, cookie, &url) {
         Ok(tela) => tela,
         Err(FalhaDaTela::Transporte(erro)) => return Err(erro.into()),
@@ -197,6 +239,32 @@ fn saida_previa(
     }
 }
 
+fn guardar_link_de_marcadores(
+    indice: &IndiceLocal,
+    sessao: &SessaoDoProcesso<'_>,
+    cookie: &str,
+    id: &str,
+    url: &str,
+) {
+    let Some(instalacao) = Instalacao::interpretar(sessao.origem) else {
+        return;
+    };
+    let Ok(unidade) = unidade_dos_links(sessao.url_do_controle) else {
+        return;
+    };
+    let geracao = geracao_da_sessao(cookie);
+    indice.guardar_link(
+        &instalacao,
+        ChaveDoLink {
+            geracao_sessao: &geracao,
+            unidade: &unidade,
+            acao: AcaoDoSei::AndamentoMarcadorGerenciar,
+            alvo: id,
+        },
+        url,
+    );
+}
+
 /// Atribuição ausente só produz prévia se a opção exata estiver na tela
 /// independente de cadastro da unidade, incluindo validação do form servido.
 pub(crate) fn executar_atribuicao<V: EnvioDoProcesso>(
@@ -213,7 +281,7 @@ pub(crate) fn executar_atribuicao<V: EnvioDoProcesso>(
         unidade: cli.unidade.as_deref(),
         andamentos: PedidoDeAndamentos::Omitidos,
         propriedades: false,
-        marcadores: true,
+        marcadores: false,
         unidade_exigida: true,
         leitura_das_pastas: crate::processo_obter::LeituraDasPastas::Estrita,
     };
@@ -224,10 +292,28 @@ pub(crate) fn executar_atribuicao<V: EnvioDoProcesso>(
             rede.feitas(),
         ));
     };
-    let Marcadores::Lidos(ref lidos) = aberto.marcadores else {
-        return Err(recusa(ErroMarcar::MarcadoresNaoLidos, rede.feitas()));
-    };
-    let nada = match decidir(lidos, rotulo, Operacao::Atribuir) {
+    let link = acoes
+        .marcadores
+        .as_ref()
+        .ok_or_else(|| recusa(ErroMarcar::LinkDeMarcadoresNaoPublicado, rede.feitas()))?;
+    let instalacao = Instalacao::interpretar(sessao.origem)
+        .ok_or_else(|| recusa(ErroMarcar::OrigemNaoInterpretada, rede.feitas()))?;
+    let (lidos, fonte) = ler_marcadores_e_fonte(
+        &mut rede,
+        &acoes.cookie,
+        link.as_str(),
+        &instalacao,
+        nup.as_str(),
+        &aberto.arvore.processo.id,
+    )?;
+    guardar_link_de_marcadores(
+        indice,
+        sessao,
+        &acoes.cookie,
+        &aberto.arvore.processo.id,
+        link.as_str(),
+    );
+    let nada = match decidir(&lidos, rotulo, Operacao::Atribuir) {
         Ok(Decisao::NadaAFazer) => true,
         Ok(Decisao::PreviaDeAtribuicao) => false,
         Ok(Decisao::PreviaDeRetirada) => unreachable!(),
@@ -245,13 +331,16 @@ pub(crate) fn executar_atribuicao<V: EnvioDoProcesso>(
         );
         return Ok(());
     }
-    let link = acoes
-        .marcadores?
-        .ok_or_else(|| recusa(ErroMarcar::LinkDeMarcadoresNaoPublicado, rede.feitas()))?;
+    let cadastro = destino_do_cadastro(
+        &fonte,
+        &instalacao,
+        &aberto.arvore.processo.id,
+        rede.feitas(),
+    )?;
     let submissao = submissao_cadastro(
         (sessao.origem, &acoes.cookie),
         &mut rede,
-        link.as_str(),
+        &cadastro,
         &aberto.arvore.processo.id,
         unidade,
         rotulo,
@@ -271,7 +360,14 @@ pub(crate) fn executar_atribuicao<V: EnvioDoProcesso>(
     }
     finalizar_atribuicao(
         cli,
-        (sessao, indice, &pedido),
+        (
+            sessao,
+            indice,
+            &PedidoDoProcesso {
+                marcadores: true,
+                ..pedido
+            },
+        ),
         nup,
         (&aberto.arvore.processo.id, unidade),
         (rotulo, texto),
