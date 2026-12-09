@@ -1,21 +1,24 @@
 //! Criação Web de bloco de assinatura: prévia, POST único e releitura.
 use super::{
-    EnvioDoControle, EnvioHttps, FalhaLeitura, Leitura, ReferenciasDaSessao, ler_tipado_via,
+    EnvioDoControle, EnvioHttps, FalhaLeitura, Leitura, ReferenciasDaSessao, abertura::Abertura,
+    ler_tipado,
 };
 use crate::Cli;
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, TipoBloco};
 use crate::bloco_estado::EstadoDoBloco;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
     OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
     consulta_do_controlador, derivar_submissao, enviar_submissao_via, localizar_formulario,
 };
+use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::tela_html::{HtmlServido, arvore};
-use crate::transporte::{self, envio_post::ler_tela_via};
+use crate::transporte;
 
 pub(crate) fn link_novo(html: &HtmlServido) -> Result<String, FalhaLeitura> {
     let dom = arvore(html);
@@ -154,30 +157,26 @@ pub(super) fn criar_via<V: EnvioDoControle>(
     unidade_esperada: Option<&str>,
     descricao: &str,
     confirmar: bool,
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> Result<ResultadoCriacao, FalhaLeitura> {
-    let controle = ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| envio.get(url, cookie),
-    )?;
-    let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
-    if unidade_esperada
-        .is_some_and(|v| v.split_whitespace().collect::<Vec<_>>().join(" ") != unidade)
-    {
-        return Err(FalhaLeitura::UnidadeInesperada);
-    }
-    let url_lista = bloco::link_do_menu(
-        &controle.instalacao,
-        &controle.url,
-        &controle.html,
-        TipoBloco::Assinatura,
-    )?;
+    let esperada = unidade_esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
+    let tipo = TipoBloco::Assinatura;
+    let mut abertura = Abertura::nova(sessao, colheita, envio);
+    let (unidade, instalacao, url_lista, lista) =
+        if let Some((unidade, guardada)) = abertura.guardada(tipo, esperada.as_deref())? {
+            let tela = guardada.tela;
+            (unidade, tela.instalacao, tela.url, tela.html)
+        } else {
+            let (controle, unidade) = abertura.controle(esperada.as_deref())?;
+            let instalacao = controle.instalacao;
+            let url = bloco::link_do_menu(&instalacao, &controle.url, &controle.html, tipo)?;
+            let (lista, _) = abertura.get(&instalacao, &url)?;
+            (unidade, instalacao, url, lista)
+        };
     let cookie = sessao.cookie().valor()?;
-    let lista = transporte::decodificar_resposta(envio.get(&url_lista, cookie)?)?;
     let url = bloco::resolver_link(
-        &controle.instalacao,
+        &instalacao,
         &url_lista,
         &link_novo(&lista)?,
         AcaoDoSei::BlocoAssinaturaCadastrar,
@@ -193,7 +192,7 @@ pub(super) fn criar_via<V: EnvioDoControle>(
         html: &cadastro,
         codificacao,
     };
-    let submissao = derivar_cadastro(&controle.instalacao, &tela, &unidade, descricao, &grupo)?;
+    let submissao = derivar_cadastro(&instalacao, &tela, &unidade, descricao, &grupo)?;
     if confirmar {
         let antes = bloco::ler_lista(&lista, TipoBloco::Assinatura)?.lista;
         // Ausência numa página parcial não prova novidade. Não gravar nesse caso.
@@ -209,13 +208,12 @@ pub(super) fn criar_via<V: EnvioDoControle>(
         let id = r
             .localizacao()
             .and_then(|l| id_do_aceite(l, r.url_do_envio()));
-        let relido = ler_tipado_via(
-            sessao,
+        let relido = ler_tipado(
+            Abertura::nova(sessao, colheita, envio),
             Some(&unidade),
-            TipoBloco::Assinatura,
+            tipo,
             None,
             None,
-            envio,
         )
         .map_err(|_| FalhaLeitura::NaoConfirmado)?;
         if !relido.escopo_criacao {
@@ -251,11 +249,14 @@ pub(super) fn executar(cli: &Cli, descricao: &str, confirmar: bool) -> anyhow::R
             sessao.origem(),
         )?;
     }
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let resultado = criar_via(
         &sessao,
         cli.unidade.as_deref(),
         descricao,
         confirmar,
+        &colheita,
         &mut EnvioHttps,
     )?;
     if cli.json {

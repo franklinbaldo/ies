@@ -211,3 +211,73 @@ fn pagina_dois_usa_um_post_e_poupa_o_get_do_controle() {
         json!({"inicio": 2, "fim": 2})
     );
 }
+
+#[test]
+fn criar_bloco_reusa_a_lista_que_o_comando_listar_guardou() {
+    let arquivos = Arquivos::criar_com_escopo(ESCOPO);
+    let indice = IndiceLocal::em(arquivos.pasta.join("indice/ies.sqlite3"));
+    let colheita = Colheita::das_referencias(&indice, &arquivos.sessao);
+    ler_tipado(
+        abertura::Abertura::nova(&arquivos.sessao, &colheita, &mut cenario(&arquivos)),
+        Some("PPI"),
+        TipoBloco::Assinatura,
+        None,
+        None,
+    )
+    .unwrap();
+
+    let mut modelo = cenario(&arquivos);
+    let controle = modelo.telas.pop_front().unwrap();
+    let (url, inicial) = modelo.telas.pop_front().unwrap();
+    let depois = inicial.replace("1 registros", "2 registros").replace(
+        "</table>",
+        &format!("<tr><td><input type='checkbox'></td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco=2196&amp;infra_hash={HASH}'>2196</a></td><td>Gerado</td><td>Treinamento</td></tr></table>"),
+    );
+    let cadastro = format!("controlador.php?acao=bloco_assinatura_cadastrar&infra_hash={HASH}");
+    let inicial = format!(
+        "{inicial}<button id='btnNovo' onclick=\"location.href='{cadastro}'\">Novo</button>"
+    );
+    let formulario = format!(
+        "<form id='frmBlocoCadastro' method='post' action='{cadastro}'>\
+         <textarea name='txtDescricao'></textarea>\
+         <select name='selGrupoBloco'><option value='null'>Nenhum</option></select>\
+         <button type='submit' name='sbmCadastrarBloco' value='Salvar'>Salvar</button></form>"
+    );
+    let sem_indice = Colheita::nenhuma();
+    for confirmar in [false, true] {
+        for (quente, colheita) in [(false, &sem_indice), (true, &colheita)] {
+            let mut rede = envio(false);
+            rede.telas.clear();
+            rede.telas.extend((!quente).then(|| controle.clone()));
+            rede.telas.push_back((url.clone(), inicial.clone()));
+            rede.telas
+                .push_back((format!("{ORIGEM}/{cadastro}"), formulario.clone()));
+            if confirmar {
+                rede.aceite = Some((
+                    302,
+                    Some("controlador.php?acao=bloco_assinatura_listar&id_bloco=2196".into()),
+                ));
+                rede.telas.extend((!quente).then(|| controle.clone()));
+                rede.telas.push_back((url.clone(), depois.clone()));
+            }
+            let resultado = criar::criar_via(
+                &arquivos.sessao,
+                Some("PPI"),
+                "Treinamento",
+                confirmar,
+                colheita,
+                &mut rede,
+            )
+            .unwrap();
+            assert_eq!(
+                resultado.bloco.as_ref().map(|bloco| bloco.numero.as_str()),
+                confirmar.then_some("2196")
+            );
+            assert_eq!(rede.posts, usize::from(confirmar));
+            let sem_reuso = if confirmar { 6 } else { 3 };
+            let poupadas = usize::from(quente) * (1 + usize::from(confirmar));
+            assert_eq!(rede.urls.len() + rede.posts, sem_reuso - poupadas);
+            assert!(rede.telas.is_empty());
+        }
+    }
+}
