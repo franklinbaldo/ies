@@ -38,6 +38,8 @@ mod acessos_externos;
 mod assinaturas_externas;
 #[path = "aies_comentarios_cli/pontos_de_controle.rs"]
 mod pontos_de_controle;
+#[path = "aies_comentarios_cli/reuso_comentar.rs"]
+mod reuso_comentar;
 #[path = "aies_comentarios_cli/reuso_leituras.rs"]
 mod reuso_leituras;
 
