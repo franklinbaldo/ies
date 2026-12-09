@@ -86,6 +86,9 @@ fn replay_original_unidade_desempenho() {
         assert_eq!(passos.len(), 5);
         let url = passos[0].interacao["response"]["url"].as_str().unwrap();
         for (concluidos, passo, total) in [(false, 1, totais[0]), (true, 3, totais[1])] {
+            let (_pasta, indice) = crate::colheita_do_controle::tests::indice();
+            let cookie = CookieDaSessao::sintetico("PHPSESSID=ficticio");
+            let colheita = Colheita::do_cookie(&indice, &instalacao, cookie.valor().unwrap(), url);
             let mut roteiro = Roteiro {
                 passos: vec![&passos[0], &passos[passo], &passos[passo + 1]].into_iter(),
                 concluidos,
@@ -98,15 +101,34 @@ fn replay_original_unidade_desempenho() {
             let resultado = ler_via(
                 url,
                 &instalacao.url_base(),
-                &CookieDaSessao::sintetico("PHPSESSID=ficticio"),
+                &cookie,
                 None,
                 periodo,
+                &colheita,
                 &mut roteiro,
             )
             .unwrap_or_else(|erro| panic!("{sigla}, concluidos={concluidos}: {erro:#}"));
             assert!(roteiro.passos.next().is_none());
             assert_eq!(resultado.total, total, "{sigla}, concluidos={concluidos}");
             assert!(resultado.itens.iter().all(|item| item.quantidade > 0));
+            roteiro.passos = vec![&passos[passo], &passos[passo + 1]].into_iter();
+            let quente = ler_via(
+                url,
+                &instalacao.url_base(),
+                &cookie,
+                None,
+                periodo,
+                &colheita,
+                &mut roteiro,
+            )
+            .unwrap_or_else(|_| {
+                panic!("{sigla}, concluidos={concluidos}: consulta indexada recusada")
+            });
+            assert!(roteiro.passos.next().is_none());
+            assert!(
+                serde_json::to_value(&resultado).unwrap() == serde_json::to_value(&quente).unwrap(),
+                "{sigla}, concluidos={concluidos}: os relatórios divergem"
+            );
         }
     }
 }

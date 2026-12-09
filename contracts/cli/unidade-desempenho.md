@@ -16,9 +16,10 @@ ies --unidade SIGLA unidade desempenho --de 01/11/2026 --ate 30/11/2026 --conclu
 
 A consulta usa a unidade ativa. As datas aceitam `AAAA-MM-DD` ou
 `DD/MM/AAAA`. A opção `--concluidos` restringe aos processos concluídos.
-A CLI abre a oferta do Controle e envia o formulário publicado com a
-seleção geral de órgãos e tipos. Confere o período e o modo devolvidos
-antes de publicar a tabela.
+A CLI segue o link publicado pelo Controle e envia o formulário com a
+seleção geral de órgãos e tipos. A consulta usa três requisições, ou duas
+com o link válido no índice da mesma sessão e unidade. A CLI confere o
+período e o modo devolvidos antes de publicar a tabela.
 
 O JSON inclui `unidade`, `de`, `ate`, `concluidos`, `total` e `itens`.
 `total` é o número de tipos publicados na tabela. Cada item contém
