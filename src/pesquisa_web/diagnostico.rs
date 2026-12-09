@@ -10,7 +10,6 @@ use super::paginacao::{conferir_contagem, conferir_protocolo_servido, planejar_p
 use super::resposta::{FaixaDaPesquisa, RespostaDaPesquisa};
 use crate::colheita_do_controle::Colheita;
 use crate::configuracao;
-use crate::controle_reconhecido::unidade_do_controle;
 use crate::formulario_web::{
     RespostaDoEnvio, RespostaDoPost, SubmissaoDerivada, TelaServida, enviar_submissao_via,
     localizar_formulario,
@@ -242,9 +241,6 @@ fn pagina_direta<A: LinhasDaPesquisa>(
     let RespostaDoEnvio::Html(html_p2) = enviada else {
         return Err("post_de_pagina_redirecionou");
     };
-    if !unidade_do_controle(&html_p2).is_ok_and(|unidade| unidade == busca_p1.unidade) {
-        return Err("unidade_p2_divergente");
-    }
     if !eco_do_texto(&html_p2, texto) {
         return Err("criterio_p2_nao_ecoado");
     }
