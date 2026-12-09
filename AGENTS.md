@@ -55,6 +55,19 @@ para coleta, replay e verificação de estado.
   dessa base. Markdown comum serve para os demais textos.
 - Preserve regressões existentes ou substitua-as por testes equivalentes.
   Documente o motivo quando precisar ignorar um teste.
+- Ao mover ou reexportar tipos, funções ou imports Rust, procure os
+  consumidores nos módulos filhos e nos testes. Confira os tipos usados
+  em `derive` e os imports exclusivos de `#[cfg(test)]`. Rode a
+  formatação e o teste focal antes de publicar, quando o ambiente permitir.
+  Se o Windows estiver sem `link.exe`, faça as verificações independentes
+  do linker e use o CI para compilar e testar. Registre o que rodou em
+  cada ambiente.
+- Ao atualizar a matriz, acrescente cenários à linha existente da operação.
+  Rode `uv run --no-project python -m unittest discover -s scripts -p test_matriz_requisicoes.py`.
+- Ao testar reuso, compare o mesmo resultado com e sem a entrada no índice
+  e verifique qual requisição saiu. Cubra também a recuperação de uma
+  entrada que a resposta contradiz. Quando o formulário publicar a
+  unidade, passe a unidade já conferida ao leitor do formulário.
 
 ## Operar o SEI
 
