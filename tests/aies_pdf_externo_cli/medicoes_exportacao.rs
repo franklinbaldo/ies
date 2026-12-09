@@ -2,11 +2,32 @@ use super::{Leitura, executar, json};
 
 #[test]
 fn exportacao_integral_sem_indice_mede_zip_e_pdf_completos() {
-    for (leitura, acao, formato) in [
+    let resultados = [
         (Leitura::Zip, "procedimento_gerar_zip", "zip"),
         (Leitura::PdfProcesso, "procedimento_gerar_pdf", "pdf"),
-    ] {
-        let (saidas, eventos, documentos, arquivos) = executar(None, false, leitura, &[]);
+    ]
+    .into_iter()
+    .map(|(leitura, acao, formato)| (formato, acao, executar(None, false, leitura, &[])))
+    .collect::<Vec<_>>();
+    let medicoes: Vec<_> = resultados
+        .iter()
+        .map(|(formato, _, (saidas, eventos, _, _))| {
+            let requisicoes = json(saidas.last().unwrap())["requisicoes"]
+                .as_u64()
+                .unwrap_or_default() as usize;
+            let inicio = eventos.len().saturating_sub(requisicoes);
+            (*formato, requisicoes, eventos[inicio..].to_vec())
+        })
+        .collect();
+    assert_eq!(
+        medicoes
+            .iter()
+            .map(|(_, total, _)| *total)
+            .collect::<Vec<_>>(),
+        [7, 7],
+        "totais e trilhas de ZIP/PDF: {medicoes:?}"
+    );
+    for (formato, acao, (saidas, eventos, documentos, arquivos)) in resultados {
         assert_eq!(documentos, 1, "{formato}: {eventos:?}");
         for saida in &saidas {
             assert!(
@@ -15,7 +36,6 @@ fn exportacao_integral_sem_indice_mede_zip_e_pdf_completos() {
                 String::from_utf8_lossy(&saida.stderr)
             );
         }
-        assert_eq!(json(saidas.last().unwrap())["requisicoes"], 7, "{formato}");
         assert_eq!(json(saidas.last().unwrap())["formato"], formato);
         let get = format!("GET {acao} 200");
         let post = format!("POST {acao} 200");
