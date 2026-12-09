@@ -9,12 +9,12 @@ Conte as requisições de cada etapa na ordem em que a pessoa usa os comandos e 
 | Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
 | --- | --- | --- | --- | --- |
 | Listar um catálogo completo de tipos de processo e abrir a prévia de criação | 2 GETs | 3 → 2 ao reusar a oferta do catálogo | 5 → 4 | [Bancada CLI](../../tests/aies_processo_criar_cli/catalogo.rs) |
+| Fazer a prévia e confirmar a criação de documento relacionado a uma publicação | 5 requisições | 10 → 5 ao reusar os links de trabalho e árvore da prévia | 15 → 10 | [Bancada CLI](../../tests/aies_documento_criar_cli/relacionada.rs) |
 | Buscar processos na página 2 com autocomplete e abrir um resultado até a árvore | 5 requisições | 3 → 2 ao usar o link de trabalho publicado no resultado | 8 → 7 | [PEN3](../validacao-live/2026-12-09-pen3-busca-abrir-processo.md) |
 | Listar blocos de assinatura e devolver um bloco recebido | 2 GETs | 7 → 5 ao usar a oferta da lista antes e depois do POST | 9 → 7 | [Bancada CLI](../../tests/aies_bloco_cli/devolver.rs) |
 | Listar blocos, fazer prévia e confirmar a conclusão, depois fazer prévia e confirmar a reabertura | 2 GETs | 17 → 11 ao reusar a oferta da lista, com filtro nas etapas que consultam o bloco concluído | 19 → 13 | [Bancada CLI](../../tests/aies_bloco_cli/cadeia/ciclo_reuso.rs) |
 | Listar blocos de assinatura, fazer a prévia e confirmar a exclusão de um bloco vazio | 2 GETs | 10 → 7 ao reusar a oferta da lista. A releitura mantém o filtro de todos os estados | 12 → 9 | [Bancada CLI](../../tests/aies_bloco_cli/excluir_cadeia.rs) |
 | Listar blocos de assinatura, fazer a prévia e confirmar o cancelamento da disponibilização | 2 GETs | 13 → 10 ao reusar a oferta da lista, com releitura de lista, cadastro e documentos | 15 → 12 | [Bancada CLI](../../tests/aies_bloco_cli/cancelar_disponibilizacao_cadeia.rs) |
-| Fazer a prévia e confirmar a criação de documento relacionado a uma publicação | 5 requisições | 10 → 5 ao reusar os links de trabalho e árvore da prévia | 15 → 10 | [Bancada CLI](../../tests/aies_documento_criar_cli/relacionada.rs) |
 
 ## Entradas por ID sem `infra_hash`
 
