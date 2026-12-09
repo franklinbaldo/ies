@@ -9,6 +9,7 @@ PASTA_DA_MATRIZ = RAIZ / "docs/performance"
 PARTES_DA_MATRIZ = (
     "matriz-requisicoes.md",
     "matriz-requisicoes-processos-documentos.md",
+    "matriz-requisicoes-unidades.md",
 )
 OPERACAO = r"[a-z0-9_]+\.[a-z0-9_-]+"
 
