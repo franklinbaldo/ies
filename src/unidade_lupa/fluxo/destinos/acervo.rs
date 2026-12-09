@@ -1,5 +1,5 @@
 //! Compara a navegação e a resposta filtrada com o ciclo original da UnB.
-use super::{BuscaDeDestinos, ParaDestino, TransporteLupa, ler_destinos};
+use super::{BuscaDeDestinos, Colheita, ParaDestino, TransporteLupa, ler_destinos};
 use crate::cassette::{ZipDoAcervo, acervo::gravacao, conferir_cassette_ate, html_da_resposta};
 use crate::formulario_web::{RespostaDoPost, SubmissaoDerivada};
 use crate::transporte::{FalhaTransporte, RespostaWeb};
@@ -77,11 +77,12 @@ fn replay_listar_destinos_filtrados_e_origem_bloco_na_unb() {
         .join("cassettes/unb/unidade-listar-destinos-unb--fc00b97f5488.md");
     let gravacao = conferir_cassette_ate(&card, &zip, 120_000_000).expect("hashes do acervo");
     let respostas = gravacao::respostas(&gravacao.json);
-    let origem = "https://sei.treinamento.unb.br/sei";
-    let url = format!(
-        "{origem}/controlador.php?acao=procedimento_controlar&infra_hash={}",
-        "a".repeat(64)
-    );
+    let instalacao = gravacao::instalacao(&gravacao.json).expect("instalação verificada");
+    let origem = instalacao.url_base();
+    let url = respostas[0].interacao["response"]["url"]
+        .as_str()
+        .expect("Controle gravado");
+    let cookie = "PHPSESSID=SINTETICO";
 
     for (para, inicio, sigla, total) in [
         (ParaDestino::Envio, 1, "", 14),
@@ -89,6 +90,8 @@ fn replay_listar_destinos_filtrados_e_origem_bloco_na_unb() {
         (ParaDestino::Envio, 9, "ZZZ-INEXISTENTE-TODOS", 0),
         (ParaDestino::Bloco, 13, "", 14),
     ] {
+        let (_pasta, indice) = crate::colheita_do_controle::tests::indice();
+        let colheita = Colheita::do_cookie(&indice, &instalacao, cookie, url);
         let passos = std::iter::once(0)
             .chain(inicio..inicio + 4)
             .map(|passo| respostas.get(passo).expect("passo do roteiro"))
@@ -102,12 +105,23 @@ fn replay_listar_destinos_filtrados_e_origem_bloco_na_unb() {
             pagina: 1,
             unidade_esperada: None,
         };
-        let lida = ler_destinos(&mut replay, &url, origem, "PHPSESSID=SINTETICO", &busca)
+        let lida = ler_destinos(&mut replay, url, &origem, cookie, &busca, &colheita)
             .unwrap_or_else(|erro| panic!("sequência {inicio}: {erro}"));
         assert_eq!((lida.pagina, lida.paginas, lida.total), (1, 1, total));
         assert_eq!(lida.unidades.len(), total);
         assert_eq!(lida.orgaos, ["UnB"]);
         assert_eq!(lida.requisicoes, 5);
         assert!(replay.passos.is_empty());
+        replay.passos = respostas[inicio + 2..inicio + 4].iter().collect();
+        let quente = ler_destinos(&mut replay, url, &origem, cookie, &busca, &colheita)
+            .unwrap_or_else(|erro| panic!("sequência indexada {inicio}: {erro}"));
+        assert!(replay.passos.is_empty());
+        assert_eq!(quente.requisicoes, 2);
+        assert_eq!((quente.pagina, quente.paginas, quente.total), (1, 1, total));
+        assert_eq!(quente.orgaos, lida.orgaos);
+        assert!(
+            quente.unidades == lida.unidades,
+            "resultados gravados divergentes"
+        );
     }
 }

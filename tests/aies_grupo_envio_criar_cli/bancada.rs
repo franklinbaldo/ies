@@ -55,9 +55,10 @@ impl BancadaCli<'_> {
 
     pub(super) fn executar_lupa(&self, args: &[&str]) -> Output {
         let controle = fs::read_to_string(self.controle).unwrap();
-        let url = self
-            .pasta
-            .privado("url-lupa", &format!("{controle}&infra_unidade_atual=7"));
+        let url = self.pasta.privado(
+            "url-lupa",
+            &format!("{controle}&infra_sistema=100000100&infra_unidade_atual=7"),
+        );
         self.comando(args)
             .env("IES_URL_CONTROLE_FILE", url)
             .env("IES_INDICE_FILE", self.pasta.indice_da_lupa())

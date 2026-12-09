@@ -1,11 +1,16 @@
 //! Consulta paginada dos destinos que a lupa publica para envio e assinatura.
 use super::consulta::{Filtros, consulta_filtrada};
-use super::{FalhaDaLupa, TransporteLupa, destino, destino_do_botao, obter};
+use super::{
+    FalhaDaLupa, TransporteLupa, destino, destino_do_botao, obter, url_publicada_autorizada,
+};
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
+use crate::consulta_do_controlador::id_decimal;
 use crate::indice_local::{UnidadeGuardada, chave_da_unidade};
 use crate::instalacao::Instalacao;
 use crate::tela_html::HtmlServido;
-use crate::transporte::decodificar_resposta;
+use crate::transporte::envio_post::decodificar_tela_get;
+use crate::transporte::{FalhaTransporte, decodificar_resposta};
 use crate::unidade_lupa::{ErroLupa, PaginaDaLupa, campo_unico, ler_pagina, texto_da_tag};
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
@@ -125,12 +130,35 @@ fn conferir_pagina(pagina: &PaginaDaLupa, pedida: usize) -> Result<(), FalhaDaLu
     Ok(())
 }
 
+fn escopo_da_lupa(
+    tela: &HtmlServido,
+    url: &str,
+    instalacao: &Instalacao,
+    acao: AcaoDoSei,
+    unidade: &str,
+) -> Option<()> {
+    let dom = crate::tela_html::arvore(tela);
+    if !crate::controle_contexto::unidade_publicada_compativel(&dom, unidade).ok()? {
+        return None;
+    }
+    let form = crate::formulario_web::localizar_formulario(&dom, "frmUnidadeLista").ok()?;
+    let action = form.atributo("action")?;
+    let atual = crate::bloco::resolver_link(instalacao, url, action, acao, None).ok()?;
+    for campo in ["infra_unidade_atual", "infra_sistema"] {
+        if id_decimal(url, campo).ok()? != id_decimal(&atual, campo).ok()? {
+            return None;
+        }
+    }
+    Some(())
+}
+
 pub(crate) fn ler_destinos<T: TransporteLupa>(
     transporte: &mut T,
     controle_url: &str,
     origem: &str,
     cookie: &str,
     busca: &BuscaDeDestinos<'_>,
+    colheita: &Colheita<'_>,
 ) -> Result<DestinosDaLupa, FalhaDaLupa> {
     let pagina_pedida = busca
         .pagina
@@ -139,20 +167,53 @@ pub(crate) fn ler_destinos<T: TransporteLupa>(
     let instalacao = Instalacao::interpretar(origem).ok_or(FalhaDaLupa::LinkForaDaInstalacao)?;
     let (acao_lista, acao_novo, acao_lupa) = busca.para.acoes();
     let mut requisicoes = 0;
-    let (controle, _) = obter(transporte, controle_url, cookie, origem, &mut requisicoes)?;
-    if let Some(esperada) = busca.unidade_esperada {
-        let ativa = crate::controle_reconhecido::unidade_do_controle(&controle)
-            .map_err(|_| FalhaDaLupa::UnidadeDoControleNaoReconhecida)?;
-        if esperada != ativa {
-            return Err(FalhaDaLupa::UnidadeDoControleDiferente);
+    let guardada = colheita
+        .tentar_lista(
+            acao_lupa,
+            busca.unidade_esperada,
+            |url| {
+                if !url_publicada_autorizada(url, origem, acao_lupa) {
+                    return Err(FalhaTransporte::OrigemNaoAutorizada);
+                }
+                requisicoes += 1;
+                let resposta = transporte.get(url, cookie)?;
+                let (html, mime) = decodificar_tela_get(&instalacao, url, resposta.resposta)?;
+                Ok((url.to_owned(), html, mime))
+            },
+            |tela, unidade| {
+                escopo_da_lupa(&tela.1, &tela.0, &instalacao, acao_lupa, unidade)?;
+                Some(tela)
+            },
+        )
+        .map_err(FalhaDaLupa::Transporte)?;
+    let (unidade_indexada, (lupa, html, mime)) = if let Some((unidade, tela)) = guardada {
+        (Some(unidade), tela)
+    } else {
+        let (controle, mime_controle) =
+            obter(transporte, controle_url, cookie, origem, &mut requisicoes)?;
+        let ativa = crate::controle_reconhecido::unidade_do_controle(&controle).ok();
+        if let Some(esperada) = busca.unidade_esperada {
+            let nome = ativa
+                .as_deref()
+                .ok_or(FalhaDaLupa::UnidadeDoControleNaoReconhecida)?;
+            if esperada != nome {
+                return Err(FalhaDaLupa::UnidadeDoControleDiferente);
+            }
         }
-    }
-    let lista = destino(&controle, controle_url, origem, acao_lista)?;
-    let (listagem, _) = obter(transporte, &lista, cookie, origem, &mut requisicoes)?;
-    let novo = destino_do_botao(&listagem, &lista, origem, "btnNovo", acao_novo)?;
-    let (cadastro, _) = obter(transporte, &novo, cookie, origem, &mut requisicoes)?;
-    let lupa = destino(&cadastro, &novo, origem, acao_lupa)?;
-    let (html, mime) = obter(transporte, &lupa, cookie, origem, &mut requisicoes)?;
+        colheita.colher(&controle, Some(&mime_controle));
+        let lista = destino(&controle, controle_url, origem, acao_lista)?;
+        let (listagem, _) = obter(transporte, &lista, cookie, origem, &mut requisicoes)?;
+        let novo = destino_do_botao(&listagem, &lista, origem, "btnNovo", acao_novo)?;
+        let (cadastro, _) = obter(transporte, &novo, cookie, origem, &mut requisicoes)?;
+        let lupa = destino(&cadastro, &novo, origem, acao_lupa)?;
+        let (html, mime) = obter(transporte, &lupa, cookie, origem, &mut requisicoes)?;
+        if let Some(unidade) = ativa
+            && escopo_da_lupa(&html, &lupa, &instalacao, acao_lupa, &unidade).is_some()
+        {
+            colheita.guardar_menu_contextual(acao_lupa, &lupa, &unidade);
+        }
+        (None, (lupa, html, mime))
+    };
     let iniciais = filtros_da_tela(&html)?;
     let codigo = codigo_do_orgao(&iniciais.orgaos, busca.orgao)?;
     let post = consulta_filtrada(
@@ -173,6 +234,12 @@ pub(crate) fn ler_destinos<T: TransporteLupa>(
         .map_err(FalhaDaLupa::Transporte)?;
     requisicoes += 1;
     let html = decodificar_resposta(resposta.resposta).map_err(FalhaDaLupa::Transporte)?;
+    if let Some(unidade) = unidade_indexada
+        && escopo_da_lupa(&html, &lupa, &instalacao, acao_lupa, &unidade).is_none()
+    {
+        colheita.esquecer_link(acao_lupa, &unidade);
+        return Err(FalhaDaLupa::FormularioInesperado);
+    }
     let filtros = filtros_da_tela(&html)?;
     if filtros.orgao_selecionado != codigo
         || filtros.sigla != busca.sigla

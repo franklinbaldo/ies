@@ -80,13 +80,19 @@ fn destinos_filtrados_e_paginados_na_cli_preservam_a_bancada() {
         "GET unidade_selecionar_envio_processo",
         "POST unidade_selecionar_envio_processo",
     ];
-    assert_eq!(pedidos.len(), 15);
-    assert!(
-        pedidos
-            .as_chunks::<5>()
-            .0
-            .iter()
-            .all(|pedidos| pedidos == &fluxo)
+    assert_eq!(segunda["requisicoes"], 5);
+    assert_eq!(filtrada["requisicoes"], 2);
+    assert_eq!(vazia["requisicoes"], 2);
+    assert_eq!(pedidos.len(), 9);
+    assert_eq!(pedidos[..5], fluxo);
+    assert_eq!(
+        pedidos[5..],
+        [
+            "GET unidade_selecionar_envio_processo",
+            "POST unidade_selecionar_envio_processo",
+            "GET unidade_selecionar_envio_processo",
+            "POST unidade_selecionar_envio_processo",
+        ]
     );
     assert_eq!(estado.catalogo, (vec![], vec![], 1));
 }

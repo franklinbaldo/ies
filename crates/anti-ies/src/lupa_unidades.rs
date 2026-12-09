@@ -12,7 +12,9 @@ pub(crate) const ACAO_BLOCO: &str = "unidade_selecionar_outras";
 const TAMANHO_PAGINA_GO: usize = 50;
 
 fn destino(acao: &str) -> String {
-    format!("controlador.php?acao={acao}&infra_hash={INFRA_HASH}")
+    format!(
+        "controlador.php?acao={acao}&infra_sistema=100000100&infra_unidade_atual=7&infra_hash={INFRA_HASH}"
+    )
 }
 
 pub(crate) fn oferecer(

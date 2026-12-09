@@ -20,8 +20,10 @@ e `--sigla` para filtrar os respectivos campos. A primeira página
 oferecidos e os IDs dos itens como texto. Uma busca vazia retorna
 zero quando o SEI publica a mensagem de ausência de resultados.
 
-A CLI abre quatro telas por GET e envia o POST de pesquisa. O SEI
-pode lembrar a página ou os filtros na sessão. Para atualizar o
+Sem o link no índice, a CLI abre quatro telas por GET e envia o POST de
+pesquisa. Com a oferta indexada para a mesma sessão e unidade, faz o GET
+da lupa e confere o escopo do formulário antes do único POST. O SEI pode
+lembrar a página ou os filtros na sessão. Para atualizar o
 snapshot integral do envio usado por consultas locais, execute
 `ies unidade listar --atualizar` conforme o
 [contrato do índice local](unidade-listar.md).
