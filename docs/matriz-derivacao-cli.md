@@ -44,7 +44,7 @@ o comportamento do SEI. Um ensaio da CLI em treinamento verifica o caminho
 completo contra aquela instalação. Cada resultado cobre apenas o cenário
 executado. Use `NOT_RUN` para ensaios pendentes.
 
-A [jornada HIT no PEN3](validacao-live/2026-12-08-pen3-jornada-hit.md)
+A [jornada no terminal no PEN3](validacao-live/2026-12-08-pen3-jornada-hit.md)
 registra a leitura da caixa até o documento e a conferência dos recibos
 de inclusão, assinatura e tramitação na saída padrão.
 

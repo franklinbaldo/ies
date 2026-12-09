@@ -1,10 +1,14 @@
 ---
 type: SEIObservation
-title: Jornada HIT da caixa ao recibo no PEN3
+title: Jornada no terminal da caixa ao recibo no PEN3
 description: Leitura no terminal, anexação, assinatura e tramitação da CLI no PEN3 de treinamento
 ---
 
-# Jornada HIT no PEN3
+# Da caixa ao recibo no terminal do PEN3
+
+O ensaio usa a saída em texto do IES. Os painéis e tabelas que o Todos
+renderiza com Rich servem como referência de apresentação.
+[CLI do Todos](https://github.com/franklinbaldo/todos/blob/main/src/todos/cli.py)
 
 Em 8 de dezembro de 2026, a CLI Windows consultou o painel de controle
 na unidade `TESTE` do PEN3 de treinamento. Recebidos mostraram as faixas
