@@ -547,3 +547,6 @@ fn criar_e_incluir_documento_no_bloco_novo_mesmo_sqlite() {
     assert_eq!(vizinho.total, 1);
     assert_eq!(vizinho.itens[0].documento.as_deref(), Some("0011600"));
 }
+
+#[path = "testes_bloco_incluir_reuso.rs"]
+mod reuso;

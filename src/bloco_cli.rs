@@ -83,21 +83,20 @@ fn ler_via<V: EnvioDoControle>(
     })
 }
 
-/// A mesma leitura, tipada: o `bloco incluir` reaproveita o detalhe.
-pub(crate) fn ler_tipado_via<V: EnvioDoControle>(
+pub(crate) fn ler_detalhe_tipado_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
     tipo: TipoBloco,
-    numero: Option<&str>,
-    pagina: Option<u32>,
+    numero: &str,
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> Result<Lido, FalhaLeitura> {
     ler_tipado(
-        abertura::Abertura::nova(sessao, &Colheita::nenhuma(), envio),
+        abertura::Abertura::nova(sessao, colheita, envio),
         unidade_esperada,
         tipo,
-        numero,
-        pagina,
+        Some(numero),
+        None,
     )
 }
 
