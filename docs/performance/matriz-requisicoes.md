@@ -99,10 +99,10 @@ da matriz. A tabela abaixo cobre as demais operações.
 
 ## Entradas por ID sem `infra_hash`
 
-Com sessão ativa e IDs internos conhecidos, o IES usa a entrada direta para
-descobrir o link assinado. Conte separadamente o GET da entrada e o GET ao
-destino do `302`; ambas usam `procedimento_trabalhar`.
-[Decisão e ensaios](../arquitetura/0003-indice-local.md)
+Com a sessão ativa e os IDs internos conhecidos, o IES usa a entrada direta
+quando precisa descobrir o link assinado. Conte o GET da entrada e o GET
+ao destino do `302` separadamente. As duas formas usam
+`procedimento_trabalhar`. [Decisão e ensaios](../arquitetura/0003-indice-local.md)
 
 | Destino | IDs na entrada | Até o resultado | Evidência do aceite |
 | --- | --- | --- | --- |
@@ -116,16 +116,6 @@ da busca quando o IES já sabe os IDs. Se a ação de pesquisa rápida já
 estiver guardada, os totais empatam. As rotas `documento_visualizar` e
 `procedimento_visualizar` sem assinatura foram recusadas nas formas
 testadas. [Decisão e ensaios](../arquitetura/0003-indice-local.md)
-
-## Reduções a verificar
-
-As metas abaixo pressupõem a mesma conta e unidade. Só registre a
-economia na matriz quando o teste contar as requisições e confirmar
-o mesmo resultado.
-
-| Fluxo | Meta | Método |
-| --- | --- | --- |
-| Continuar uma pesquisa na mesma sessão | De 3 requisições para 1 POST em uma continuação com formulário ainda válido, sem autocomplete | Conferir se o formulário publicado na página anterior pode ser reaproveitado depois de outros comandos, preservando critérios, faixa e unidade. |
 
 ## Outros comandos
 
