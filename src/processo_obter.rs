@@ -94,7 +94,10 @@ pub(crate) use documento::{
 #[cfg(test)]
 pub(crate) use documento::{FotoDaVersao, SemVersaoAtual, VersoesDoDocumento, obter_documento};
 pub(crate) use erro::ErroProcessoObter;
-pub(crate) use fluxo::{abrir_para_escrever, obter_processo, reler_arvore_apos_escrita};
+pub(crate) use fluxo::{
+    abrir_para_escrever, abrir_para_escrever_com_tela_de_marcadores, obter_processo,
+    reler_arvore_apos_escrita,
+};
 
 /// GET que devolve também o `Location` (302 como dado, nunca seguido).
 pub(crate) trait EnvioDoProcesso: EnvioDoControle {

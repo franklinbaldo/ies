@@ -106,6 +106,32 @@ pub(crate) fn abrir_para_escrever<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<(ProcessoAberto, AcoesDeEstado), ErroProcessoObter> {
+    let (aberto, acoes, _) = abrir_para_escrever_interno(sessao, pedido, indice, envio, false)?;
+    Ok((aberto, acoes))
+}
+
+pub(crate) type AberturaComMarcadores = (
+    ProcessoAberto,
+    AcoesDeEstado,
+    Option<(crate::tela_html::HtmlServido, String)>,
+);
+
+pub(crate) fn abrir_para_escrever_com_tela_de_marcadores<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoProcesso<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+) -> Result<AberturaComMarcadores, ErroProcessoObter> {
+    abrir_para_escrever_interno(sessao, pedido, indice, envio, true)
+}
+
+fn abrir_para_escrever_interno<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoProcesso<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    capturar_tela_marcadores: bool,
+) -> Result<AberturaComMarcadores, ErroProcessoObter> {
     let (contexto, mut rede) = preparar_abertura(sessao, pedido, indice, envio)?;
     let (arvore_lida, unidade, resolvido_por) =
         abrir_processo(&contexto, sessao, &mut rede, pedido.unidade_exigida)?;
@@ -126,13 +152,20 @@ pub(crate) fn abrir_para_escrever<V: EnvioDoProcesso>(
         pedido.propriedades,
         resolvido_por == ResolvidoPor::IndiceLink,
     )?;
-    let marcadores = super::marcadores::ler(
-        &contexto,
-        &mut rede,
-        &arvore_lida,
-        pedido.marcadores,
-        resolvido_por == ResolvidoPor::IndiceLink,
-    )?;
+    let (marcadores, tela_marcadores) = if capturar_tela_marcadores {
+        super::marcadores::ler_com_tela(&contexto, &mut rede, &arvore_lida)?
+    } else {
+        (
+            super::marcadores::ler(
+                &contexto,
+                &mut rede,
+                &arvore_lida,
+                pedido.marcadores,
+                resolvido_por == ResolvidoPor::IndiceLink,
+            )?,
+            None,
+        )
+    };
     let aberto = ProcessoAberto {
         arvore: arvore_lida.arvore,
         unidade,
@@ -164,7 +197,7 @@ pub(crate) fn abrir_para_escrever<V: EnvioDoProcesso>(
         acompanhar: arvore_lida.acompanhar,
         cookie: rede.cookie.clone(),
     };
-    Ok((aberto, acoes))
+    Ok((aberto, acoes, tela_marcadores))
 }
 
 /// A cadeia de passos até a árvore conferida (com as pastas), e o que ela

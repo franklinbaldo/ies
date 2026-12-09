@@ -16,10 +16,10 @@ use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
-use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
+use crate::processo_concluir::escrita::Contador;
 use crate::processo_obter::{
     EnvioDoProcesso, Marcadores, PedidoDeAndamentos, PedidoDoProcesso, SessaoDoProcesso,
-    abrir_para_escrever,
+    abrir_para_escrever_com_tela_de_marcadores,
 };
 use crate::visao_do_controle::EnvioDoControle as _;
 use serde_json::json;
@@ -170,30 +170,24 @@ fn saida_confirmada(
 
 /// Prepara a única submissão a partir da tela servida, sem enviar POST.
 /// Recusas aqui preservam o orçamento observado e não geram efeito.
-fn preparar_submissao<V: EnvioDoProcesso>(
+fn preparar_submissao(
     sessao: &SessaoDoProcesso<'_>,
-    rede: &mut Contador<'_, V>,
     link: &str,
+    html: &crate::tela_html::HtmlServido,
+    mime: &str,
+    requisicoes: u8,
     unidade: &str,
     rotulo: &Rotulo,
-    cookie: &str,
 ) -> anyhow::Result<crate::formulario_web::SubmissaoDerivada> {
-    let (html, mime) = match obter_tela(rede, cookie, link) {
-        Ok(tela) => tela,
-        Err(FalhaDaTela::Transporte(erro)) => return Err(erro.into()),
-        Err(FalhaDaTela::Redirecionada | FalhaDaTela::SessaoEncerrada(_)) => {
-            return Err(recusa(ErroMarcar::TelaDaRemocaoNaoLida, rede.feitas()));
-        }
-    };
     let acao =
-        action_de_remocao(&html, &rotulo.id).map_err(|causa| recusa(causa, rede.feitas()))?;
-    let codificacao = codificacao_da_tela(&mime)
-        .ok_or_else(|| recusa(ErroMarcar::CharsetDoFormularioNaoSuportado, rede.feitas()))?;
+        action_de_remocao(html.as_str(), &rotulo.id).map_err(|causa| recusa(causa, requisicoes))?;
+    let codificacao = codificacao_da_tela(mime)
+        .ok_or_else(|| recusa(ErroMarcar::CharsetDoFormularioNaoSuportado, requisicoes))?;
     let instalacao = Instalacao::interpretar(sessao.origem)
-        .ok_or_else(|| recusa(ErroMarcar::OrigemNaoInterpretada, rede.feitas()))?;
+        .ok_or_else(|| recusa(ErroMarcar::OrigemNaoInterpretada, requisicoes))?;
     let tela = TelaServida {
         url: link,
-        html: &html,
+        html,
         codificacao,
     };
     derivar_submissao_com_action(
@@ -227,7 +221,8 @@ pub(crate) fn confirmar_retirada<V: EnvioDoProcesso>(
         unidade_exigida: true,
         leitura_das_pastas: crate::processo_obter::LeituraDasPastas::Estrita,
     };
-    let (aberto, acoes) = abrir_para_escrever(sessao, &pedido, indice, &mut rede)?;
+    let (aberto, acoes, tela_marcadores) =
+        abrir_para_escrever_com_tela_de_marcadores(sessao, &pedido, indice, &mut rede)?;
     let Some(unidade) = aberto.unidade.as_deref() else {
         return Err(recusa(
             ErroMarcar::UnidadeDaSessaoNaoPublicada,
@@ -253,13 +248,17 @@ pub(crate) fn confirmar_retirada<V: EnvioDoProcesso>(
     let link = acoes
         .marcadores?
         .ok_or_else(|| recusa(ErroMarcar::LinkDeMarcadoresNaoPublicado, rede.feitas()))?;
+    let Some((html, mime)) = tela_marcadores else {
+        return Err(recusa(ErroMarcar::TelaDaRemocaoNaoLida, rede.feitas()));
+    };
     let submissao = preparar_submissao(
         sessao,
-        &mut rede,
         link.as_str(),
+        &html,
+        &mime,
+        rede.feitas(),
         unidade,
         rotulo,
-        &acoes.cookie,
     )?;
     let mut tentativa = false;
     let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
