@@ -144,8 +144,7 @@ o mesmo resultado.
 
 | Fluxo | Meta | Método |
 | --- | --- | --- |
-| Buscar e abrir processo | 1 a 2 requisições a menos na abertura | Colher o ID e o link das linhas verificadas da pesquisa. |
-| Ler dois documentos do mesmo processo | 4 → 3 no caminho quente com `--processo` | Compartilhar e revalidar a árvore conferida dentro do lote; o replay sintético confere o NUP, o id do processo, o número SEI e os GETs de conteúdo. |
+| Continuar uma pesquisa na mesma sessão | De 3 requisições para 1 POST em uma continuação com formulário ainda válido, sem autocomplete | Conferir se o formulário publicado na página anterior pode ser reaproveitado depois de outros comandos, preservando critérios, faixa e unidade. |
 
 ## Outros comandos
 
