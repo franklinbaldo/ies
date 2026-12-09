@@ -75,6 +75,24 @@ Por documento, sem retry e sem seguir redirect, o primeiro que se aplica:
    título `SEI/… - DOC - tipo` tem de ser do número pedido. Custo: 4 com
    o `action` guardado, 5 sem ele.
 
+### Lote com processo informado
+
+Dentro de um único comando com `--processo NUP`, depois que um documento
+é lido, sua árvore conferida fica disponível em memória para os próximos
+documentos do mesmo lote. Para cada item seguinte, o IES interpreta essa
+árvore novamente, confere o mesmo NUP e `id_procedimento`, localiza o
+número SEI único e confere o `.src` do nó antes do GET do conteúdo. Não há
+GET da árvore repetido. A árvore nunca atravessa comandos ou sessões; sem
+`--processo`, cada documento continua seguindo sua resolução independente.
+Versões, propriedades e anexos usam os mesmos leitores e continuam
+acrescentando os GETs que pedem. Árvore que não identifica o processo ou
+não contém exatamente o documento pedido falha sem tentar o conteúdo.
+
+Na mesma instalação, unidade, sessão e lote de dois documentos internos
+à vista, o primeiro item frio via Controle custa 4 GETs e o segundo custa
+1; com o link da árvore já guardado, os custos são 2 e 1. Sem compartilhar
+a árvore, o segundo item custa mais 1 GET.
+
 Pasta fechada (`AGUARDE`) só é aberta se o número pedido não estiver à
 vista: um GET de "Abrir todas as Pastas" publicado na árvore, como em
 [`processo NUP`](processo-obter-pastas.md) (+1). O aceite da forma com
