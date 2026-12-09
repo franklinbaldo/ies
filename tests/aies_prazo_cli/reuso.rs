@@ -12,7 +12,7 @@ fn cli_confirma_prazo_com_indice_quente_sem_perder_releitura() {
         for ((saida, confirmado), esperado) in saidas
             .iter()
             .zip([false, true])
-            .zip(if usar_indice { [5, 4] } else { [5, 7] })
+            .zip(if usar_indice { [4, 5] } else { [5, 7] })
         {
             assert_eq!(
                 saida.status.code(),
