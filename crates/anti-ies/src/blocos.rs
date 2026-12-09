@@ -86,9 +86,9 @@ fn html(
         format!("<a id='lnkInfraUnidade'>{}</a>", escapar(&unidade))
     });
     let mut saida = format!(
-        "<html><body>{unidade_html}<form id='frmBlocoLista' method='post' action='controlador.php?acao={}{contexto}&amp;infra_hash={HASH}'>",
+        "<html><body>{unidade_html}<form id='frmBlocoLista' method='post' action='controlador.php?acao={acao}{contexto}&amp;infra_hash={HASH}'>",
+        acao = pagina.tipo.acao(),
         contexto = query,
-        pagina.tipo.acao()
     );
     write!(
         saida,
