@@ -1,12 +1,18 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::{EnderecoRecusado, conferir_endereco_relativo_por};
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::legenda::ler_legenda;
+use crate::pesquisa_web::fluxo::{SessaoDaBusca, tentar_link_guardado};
 use crate::pesquisa_web::link_da_pesquisa::{ErroLinkDaPesquisa, link_da_pesquisa};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
+use crate::transporte::contagem::ContagemDeRequisicoes;
+use crate::transporte::envio_post::ler_tela_via;
 use crate::transporte::{self, FalhaTransporte, sessao::ReferenciasDaSessao};
 use crate::url_observada::UrlHttps;
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use serde::Serialize;
 use std::collections::HashSet;
 
@@ -53,16 +59,16 @@ pub(crate) fn executar(cli: &crate::Cli) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let controle = transporte::envio_post::ler_tela_do_controle(&sessao)?;
-    let lista = listar(
-        &controle.instalacao,
-        &controle.url,
-        &controle.html,
-        cli.unidade.as_deref(),
-        |url| {
-            let resposta = transporte::get_https(url, sessao.cookie().valor()?)?;
-            transporte::decodificar_resposta(resposta).map_err(Erro::from)
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let lista = listar_na_sessao(
+        &SessaoDaBusca {
+            url_do_controle: sessao.url_do_controle(),
+            origem: sessao.origem(),
+            cookie: sessao.cookie(),
         },
+        cli.unidade.as_deref(),
+        &Colheita::das_referencias(&indice, &sessao),
+        &mut EnvioHttps,
     )?;
     if cli.json {
         println!("{}", serde_json::to_string(&lista)?);
@@ -76,32 +82,109 @@ pub(crate) fn executar(cli: &crate::Cli) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn listar_na_sessao<V: EnvioDoControle>(
+    sessao: &SessaoDaBusca<'_>,
+    unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+) -> Result<Lista, Erro> {
+    let mut requisicoes = ContagemDeRequisicoes::default();
+    let contexto = Contexto::ler(sessao.url_do_controle);
+    let guardada = if let Some(contexto) = contexto {
+        tentar_link_guardado(
+            sessao,
+            unidade_pedida,
+            colheita,
+            |url| Contexto::ler(url) == Some(contexto),
+            &mut requisicoes,
+            envio,
+        )?
+        .map(|pesquisa| (contexto, pesquisa))
+    } else {
+        None
+    };
+    let (unidade, pesquisas) = if let Some((contexto, pesquisa)) = guardada {
+        conferir_unidade(&pesquisa.unidade, unidade_pedida)?;
+        let pesquisas =
+            ler_pesquisas(&pesquisa.instalacao, contexto, &pesquisa.tela.html, |url| {
+                consultar(sessao, url, &mut requisicoes, envio)
+            })?;
+        (pesquisa.unidade, pesquisas)
+    } else {
+        let controle = ler_tela_via(
+            sessao.url_do_controle,
+            sessao.cookie,
+            sessao.origem,
+            |url, cookie| {
+                requisicoes.registrar();
+                envio.get(url, cookie)
+            },
+        )?;
+        colheita.colher(&controle.html, Some(&controle.mime));
+        listar(
+            &controle.instalacao,
+            &controle.url,
+            &controle.html,
+            unidade_pedida,
+            |url| consultar(sessao, url, &mut requisicoes, envio),
+        )?
+    };
+    Ok(Lista {
+        unidade,
+        requisicoes: requisicoes.total(),
+        total_declarado: pesquisas.len(),
+        pesquisas,
+    })
+}
+
+fn consultar<V: EnvioDoControle>(
+    sessao: &SessaoDaBusca<'_>,
+    url: &str,
+    requisicoes: &mut ContagemDeRequisicoes,
+    envio: &mut V,
+) -> Result<HtmlServido, Erro> {
+    let cookie = sessao.cookie.valor()?;
+    requisicoes.registrar();
+    Ok(transporte::decodificar_resposta(envio.get(url, cookie)?)?)
+}
+
 fn listar(
     instalacao: &Instalacao,
     url_controle: &str,
     controle: &HtmlServido,
     unidade_pedida: Option<&str>,
     mut consultar: impl FnMut(&str) -> Result<HtmlServido, Erro>,
-) -> Result<Lista, Erro> {
+) -> Result<(String, Vec<Pesquisa>), Erro> {
     let unidade = crate::controle_reconhecido::unidade_do_controle(controle)?;
-    if unidade_pedida.is_some_and(|pedida| pedida.trim() != unidade) {
-        return Err(Erro::UnidadeDivergente);
-    }
+    conferir_unidade(&unidade, unidade_pedida)?;
     let contexto = Contexto::ler(url_controle).ok_or(Erro::ContextoDaPesquisaNaoReconhecido)?;
     let url_pesquisa = link_da_pesquisa(instalacao, url_controle, controle)?;
     if Contexto::ler(&url_pesquisa) != Some(contexto) {
         return Err(Erro::ContextoDaPesquisaNaoReconhecido);
     }
     let pesquisa = consultar(&url_pesquisa)?;
-    let url_lista = link_do_seletor(instalacao, contexto, &pesquisa)?;
-    let resposta = consultar(&url_lista)?;
-    let pesquisas = ler_lista(instalacao, contexto, &resposta)?;
-    Ok(Lista {
+    Ok((
         unidade,
-        requisicoes: 3,
-        total_declarado: pesquisas.len(),
-        pesquisas,
-    })
+        ler_pesquisas(instalacao, contexto, &pesquisa, consultar)?,
+    ))
+}
+
+fn conferir_unidade(atual: &str, pedida: Option<&str>) -> Result<(), Erro> {
+    if pedida.is_some_and(|pedida| pedida.trim() != atual) {
+        return Err(Erro::UnidadeDivergente);
+    }
+    Ok(())
+}
+
+fn ler_pesquisas(
+    instalacao: &Instalacao,
+    contexto: Contexto<'_>,
+    pesquisa: &HtmlServido,
+    consultar: impl FnOnce(&str) -> Result<HtmlServido, Erro>,
+) -> Result<Vec<Pesquisa>, Erro> {
+    let url_lista = link_do_seletor(instalacao, contexto, pesquisa)?;
+    let resposta = consultar(&url_lista)?;
+    ler_lista(instalacao, contexto, &resposta)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

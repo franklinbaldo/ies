@@ -51,7 +51,7 @@ fn replay_usuario_listar_pesquisas_salvas() {
             HtmlServido::de_teste(&html_da_resposta(passo.interacao).unwrap())
         };
         let mut proximos = [pesquisa, modal].into_iter();
-        let lista = listar(
+        let (_, pesquisas) = listar(
             &instalacao,
             &url(controle),
             &html(controle),
@@ -67,8 +67,6 @@ fn replay_usuario_listar_pesquisas_salvas() {
         )
         .unwrap();
         assert!(proximos.next().is_none());
-        assert_eq!(lista.requisicoes, 3);
-        assert_eq!(lista.total_declarado, total);
-        assert_eq!(lista.pesquisas.len(), total);
+        assert_eq!(pesquisas.len(), total);
     }
 }

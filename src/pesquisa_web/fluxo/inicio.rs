@@ -9,10 +9,10 @@ use crate::indice_local::unidade_dos_links;
 use crate::instalacao::Instalacao;
 use crate::transporte::FalhaTransporte;
 
-pub(super) struct PesquisaAberta {
-    pub(super) instalacao: Instalacao,
-    pub(super) tela: TelaAtual,
-    pub(super) unidade: String,
+pub(crate) struct PesquisaAberta {
+    pub(crate) instalacao: Instalacao,
+    pub(crate) tela: TelaAtual,
+    pub(crate) unidade: String,
 }
 
 pub(super) fn abrir_pesquisa<V: EnvioDoControle>(
@@ -22,9 +22,14 @@ pub(super) fn abrir_pesquisa<V: EnvioDoControle>(
     requisicoes: &mut ContagemDeRequisicoes,
     envio: &mut V,
 ) -> Result<PesquisaAberta, ErroBuscaDeProcesso> {
-    if let Some(aberta) =
-        tentar_link_guardado(sessao, unidade_pedida, colheita, requisicoes, envio)?
-    {
+    if let Some(aberta) = tentar_link_guardado(
+        sessao,
+        unidade_pedida,
+        colheita,
+        |_| true,
+        requisicoes,
+        envio,
+    )? {
         return Ok(aberta);
     }
     let controle = ler_controle_com_contagem(sessao, unidade_pedida, requisicoes, envio)?;
@@ -43,13 +48,14 @@ pub(super) fn abrir_pesquisa<V: EnvioDoControle>(
     })
 }
 
-fn tentar_link_guardado<V: EnvioDoControle>(
+pub(crate) fn tentar_link_guardado<V: EnvioDoControle>(
     sessao: &SessaoDaBusca<'_>,
     unidade_pedida: Option<&str>,
     colheita: &Colheita<'_>,
+    conferir_contexto: impl FnOnce(&str) -> bool,
     requisicoes: &mut ContagemDeRequisicoes,
     envio: &mut V,
-) -> Result<Option<PesquisaAberta>, ErroBuscaDeProcesso> {
+) -> Result<Option<PesquisaAberta>, FalhaTransporte> {
     let acao = AcaoDoSei::ProtocoloPesquisar;
     let Some(url) = colheita.link(acao, "") else {
         return Ok(None);
@@ -60,7 +66,7 @@ fn tentar_link_guardado<V: EnvioDoControle>(
     ) else {
         return Ok(None);
     };
-    if unidade_do_link != unidade_da_sessao {
+    if unidade_do_link != unidade_da_sessao || !conferir_contexto(&url) {
         return Ok(None);
     }
     let instalacao =
@@ -76,7 +82,7 @@ fn tentar_link_guardado<V: EnvioDoControle>(
             if erro.sessao_encerrada() || status == Some(302) {
                 colheita.esquecer_link(acao, "");
             }
-            return Err(erro.into());
+            return Err(erro);
         }
     };
     let unidade = {

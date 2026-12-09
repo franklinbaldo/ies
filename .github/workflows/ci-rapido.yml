@@ -34,3 +34,4 @@ jobs:
 
       - name: Run canonical prek pre-commit gates
         run: uvx --from prek==0.5.7 prek run --hook-stage pre-commit --all-files
+      - run: uv run --no-project python -I scripts/test_matriz_requisicoes.py

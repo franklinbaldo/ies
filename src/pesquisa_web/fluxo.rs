@@ -31,6 +31,7 @@ use crate::transporte::contagem::ContagemDeRequisicoes;
 use crate::transporte::envio_post::{TelaDoControle, decodificar_tela_get, ler_tela_via};
 use crate::transporte::sessao::CookieDaSessao;
 use crate::visao_do_controle::{EnvioDoControle, TelaAtual};
+pub(crate) use inicio::tentar_link_guardado;
 use inicio::{PesquisaAberta, abrir_pesquisa};
 use std::cell::RefCell;
 
