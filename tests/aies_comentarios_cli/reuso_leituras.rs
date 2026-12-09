@@ -55,9 +55,6 @@ fn trabalho_guardado_reduz_a_segunda_leitura_de_comentarios_com_unidade_conferid
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET comentario_listar",
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
-            "GET comentario_listar",
         ]
     );
 }

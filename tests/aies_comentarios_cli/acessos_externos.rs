@@ -121,9 +121,6 @@ fn trabalho_guardado_reduz_a_segunda_leitura_com_unidade_conferida() {
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
-            "GET acesso_externo_gerenciar",
         ]
     );
 }

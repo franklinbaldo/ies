@@ -176,9 +176,6 @@ fn trabalho_guardado_reduz_leitura_de_pontos_com_unidade_conferida() {
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET andamento_situacao_gerenciar",
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
-            "GET andamento_situacao_gerenciar",
         ]
     );
 }
