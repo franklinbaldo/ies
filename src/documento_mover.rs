@@ -15,7 +15,8 @@ use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
-    abrir_documento_com_unidade, obter_processo, reler_arvore_do_destino,
+    abrir_arvore_pelo_trabalho, abrir_documento_com_unidade, obter_processo,
+    reler_arvore_do_destino,
 };
 use crate::visao_do_controle::EnvioDoControle as _;
 use anyhow::{Context, Result, ensure};
@@ -291,6 +292,11 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
             ("txaMotivo", motivo),
         ],
     )?;
+    let trabalho_da_origem = if pedido.confirmar && !indice.ligado() && pedido.unidade.is_none() {
+        aberto.trabalho_da_origem(sessao).map(str::to_owned)
+    } else {
+        None
+    };
     let mut feito = Movimentacao {
         numero: aberto.numero,
         id_documento: aberto.id_documento,
@@ -328,18 +334,33 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     };
     feito.resposta_post_reconhecida = Some(falha.is_none());
     // As duas árvores são novas observações, inclusive após erro do POST.
-    let origem = obter_processo(
-        sessao,
-        &leitura(&origem_nup, pedido.unidade, false),
-        indice,
-        &mut rede,
-    );
+    let origem = (|| {
+        if let Some(trabalho) = trabalho_da_origem.as_deref()
+            && let Some(arvore) = abrir_arvore_pelo_trabalho(
+                sessao,
+                &leitura(&origem_nup, Some(unidade), true),
+                indice,
+                &mut rede,
+                trabalho,
+                &feito.id_origem,
+            )?
+        {
+            return Ok(arvore);
+        }
+        obter_processo(
+            sessao,
+            &leitura(&origem_nup, pedido.unidade, false),
+            indice,
+            &mut rede,
+        )
+        .map(|aberto| aberto.arvore)
+    })();
     let destino = (|| {
         if !indice.ligado()
             && let Some(oferta) = origem
                 .as_ref()
                 .ok()
-                .and_then(|aberto| oferta_do_destino(&aberto.arvore, &feito))
+                .and_then(|arvore| oferta_do_destino(arvore, &feito))
             && let Some(arvore) = reler_arvore_do_destino(
                 sessao,
                 &leitura(pedido.para, Some(unidade), false),
@@ -360,9 +381,7 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     })();
     let verificacao = (|| {
         comprovar(
-            &origem
-                .context("MovimentacaoIncerta: releitura da origem falhou")?
-                .arvore,
+            &origem.context("MovimentacaoIncerta: releitura da origem falhou")?,
             &destino.context("MovimentacaoIncerta: releitura do destino falhou")?,
             &feito,
         )

@@ -1,4 +1,7 @@
 use super::{NaturezaDoDocumento, ProcessoNaArvore, ResolvidoPor};
+use crate::acao_do_sei::AcaoDoSei;
+use crate::consulta_do_controlador::{ConsultaDoControlador, id_decimal};
+use crate::processo_obter::SessaoDoProcesso;
 
 /// O documento conferido na árvore e o HTML dela (com URLs assinadas:
 /// `Debug` redigido).
@@ -17,6 +20,24 @@ pub(crate) struct DocumentoNaArvoreAberto {
     pub(crate) cookie: crate::transporte::sessao::CookieLido,
     pub(crate) trabalho: Option<crate::pesquisa_web::redirecionamento::UrlDeTrabalho>,
     pub(crate) trabalho_processual: Option<String>,
+}
+
+impl DocumentoNaArvoreAberto {
+    // Um link de trabalho associado ao documento pode deixar de abrir a
+    // origem após excluir ou mover o documento.
+    pub(crate) fn trabalho_da_origem(&self, sessao: &SessaoDoProcesso<'_>) -> Option<&str> {
+        let url = self.trabalho_processual.as_deref()?;
+        let consulta = ConsultaDoControlador::da_url(url.split_once('?').map(|(_, q)| q)).ok()?;
+        let sistema = id_decimal(sessao.url_do_controle, "infra_sistema").ok()?;
+        let unidade = id_decimal(sessao.url_do_controle, "infra_unidade_atual").ok()?;
+        (consulta.sem_chaves_repetidas()
+            && consulta.acao() == Ok(AcaoDoSei::ProcedimentoTrabalhar.como_na_url())
+            && consulta.unico("id_protocolo") == Ok(self.processo.id.as_str())
+            && consulta.valores("id_documento").next().is_none()
+            && consulta.unico("infra_sistema") == Ok(sistema)
+            && consulta.unico("infra_unidade_atual") == Ok(unidade))
+        .then_some(url)
+    }
 }
 
 impl std::fmt::Debug for DocumentoNaArvoreAberto {
