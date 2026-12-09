@@ -11,6 +11,7 @@ fn listas_reusam_oferta_da_mesma_unidade_e_descartam_link_desmentido() {
     for acao in [
         AcaoDoSei::LixeiraListar,
         AcaoDoSei::ProcedimentoSobrestadoListar,
+        AcaoDoSei::MarcadorListar,
     ] {
         let destino = |sistema: &str| {
             format!(

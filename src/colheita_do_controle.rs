@@ -314,6 +314,14 @@ impl<'i> Colheita<'i> {
                     ),
                 ),
                 (
+                    AcaoDoSei::MarcadorListar,
+                    crate::marcadores_unidade_cli::link_para_indice(
+                        html,
+                        &alvo.url_do_controle,
+                        instalacao,
+                    ),
+                ),
+                (
                     AcaoDoSei::ControlePrazoListar,
                     crate::processo_prazo_cli::link_da_lista(html, &instalacao.url_base()).ok(),
                 ),

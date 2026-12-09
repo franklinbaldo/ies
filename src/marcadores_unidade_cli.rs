@@ -5,6 +5,7 @@ mod criar_confirmado;
 pub(crate) mod estado_confirmado;
 pub(crate) mod excluir_confirmado;
 mod filtro_sn;
+mod listagem;
 
 #[cfg(test)]
 pub(crate) use filtro_sn::derivar as derivar_filtro_producao;
@@ -71,6 +72,21 @@ fn link_do_menu(
     url_publicada(href, servida, instalacao, AcaoDoSei::MarcadorListar)
 }
 
+/// Oferta do Controle, limitada ao mesmo sistema e à unidade da sessão.
+pub(crate) fn link_para_indice(
+    html: &HtmlServido,
+    controle: &str,
+    instalacao: &Instalacao,
+) -> Option<String> {
+    let sistema = crate::consulta_do_controlador::id_decimal(controle, "infra_sistema").ok()?;
+    let unidade =
+        crate::consulta_do_controlador::id_decimal(controle, "infra_unidade_atual").ok()?;
+    let url = link_do_menu(html, controle, instalacao).ok()?;
+    (crate::consulta_do_controlador::id_decimal(&url, "infra_sistema") == Ok(sistema)
+        && crate::consulta_do_controlador::id_decimal(&url, "infra_unidade_atual") == Ok(unidade))
+    .then_some(url)
+}
+
 fn url_publicada(
     href: &str,
     servida: &str,
@@ -100,102 +116,8 @@ fn url_publicada(
     Ok(url)
 }
 
-#[derive(Serialize)]
-struct Saida {
-    unidade: String,
-    origem: &'static str,
-    requisicoes: u8,
-    #[serde(flatten)]
-    selecao: marcadores_unidade::Selecao,
-}
-
 pub(super) fn listar(unidade: Option<&str>, json_mode: bool, inativos: bool) -> anyhow::Result<()> {
-    let estado = if inativos {
-        Estado::Inativo
-    } else {
-        Estado::Ativo
-    };
-    let arquivos = configuracao::arquivos_de_acesso()?;
-    let indice = IndiceLocal::da_configuracao(&arquivos);
-    let ((atual, selecao, pedidos), nota) = relogin_cli::ler(
-        &arquivos,
-        &indice,
-        unidade,
-        FalhaLeitura::sessao_encerrada,
-        || {
-            let sessao = ReferenciasDaSessao::ler(
-                &arquivos.url_controle,
-                &arquivos.origem,
-                &arquivos.cookie,
-            )?;
-            let controle = transporte::envio_post::ler_tela_do_controle(&sessao)?;
-            let atual = controle_reconhecido::unidade_do_controle(&controle.html)?;
-            if unidade.is_some_and(|esperada| esperada != atual) {
-                return Err(FalhaLeitura::UnidadeInesperada);
-            }
-            Colheita::das_referencias(&indice, &sessao)
-                .colher(&controle.html, Some(&controle.mime));
-            let url = link_do_menu(&controle.html, &controle.url, &controle.instalacao)?;
-            let resposta = transporte::get_https(&url, sessao.cookie().valor()?)?;
-            let mime = resposta.mime.clone();
-            let html = transporte::decodificar_resposta(resposta)?;
-            conferir_unidade_da_lista(&html, &atual)?;
-            if let Some(anterior) = filtro_sn::valor(&html)?
-                && anterior != estado
-            {
-                let selecao = filtro_sn::consultar(
-                    &sessao,
-                    &controle.instalacao,
-                    &atual,
-                    &url,
-                    &html,
-                    &mime,
-                    estado,
-                )
-                .map_err(FalhaLeitura::TrocaDeVista)?;
-                return Ok((atual, selecao, 6));
-            }
-            let selecao = marcadores_unidade::ler_para_listagem(&html, estado)?;
-            Ok((atual, selecao, 2))
-        },
-    )
-    .map_err(relogin_cli::subir)?;
-    let requisicoes = relogin_cli::somar(pedidos, nota.as_ref());
-    if json_mode {
-        let mut valor = serde_json::to_value(Saida {
-            unidade: atual,
-            origem: "web",
-            requisicoes,
-            selecao,
-        })?;
-        relogin_cli::anotar(&mut valor, nota.as_ref());
-        indice_local::anexar_avisos(&mut valor, &indice);
-        println!("{valor}");
-    } else {
-        relogin_cli::avisar(false, nota.as_ref());
-        indice_local::avisar_no_texto(&indice);
-        println!(
-            "Marcadores da unidade {atual}: {} selecionado(s) de {} observado(s); {} declarados na vista; {requisicoes} requisição(ões).",
-            selecao.itens.len(),
-            selecao.total_observado,
-            selecao.total_declarado
-        );
-        let estado = match selecao.estado {
-            Estado::Ativo => "ativo",
-            Estado::Inativo => "inativo",
-        };
-        println!("Estado solicitado: {estado}");
-        if selecao.escopo_total.is_some() {
-            println!("Total da vista filtrada, não do catálogo inteiro.");
-        }
-        if let Some(faixa) = &selecao.faixa_observada {
-            println!("Faixa observada: {} a {}", faixa.inicio, faixa.fim);
-        }
-        for item in selecao.itens {
-            println!("{}#{} | {}", item.id, item.nome, item.cor);
-        }
-    }
-    Ok(())
+    listagem::listar(unidade, json_mode, inativos)
 }
 
 #[derive(Debug, thiserror::Error)]

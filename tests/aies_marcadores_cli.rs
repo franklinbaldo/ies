@@ -24,6 +24,8 @@ use fixture_tls::{Pasta, identidade};
 
 #[path = "aies_marcadores_cli/criacao_confirmada.rs"]
 mod criacao_confirmada;
+#[path = "aies_marcadores_cli/listagem_indices.rs"]
+mod listagem_indices;
 #[path = "aies_marcadores_cli/posicao.rs"]
 mod posicao;
 
