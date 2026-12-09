@@ -66,7 +66,7 @@ fn cria_base_e_copia_editavel_e_publica_orientacao_nas_duas_saidas() {
 fn copia_editavel_confirmada_compara_indice_desligado_e_ligado() {
     for com_indice in [false, true] {
         let pasta = Pasta::nova();
-        let (saidas, trilha, quantidade) = executar_jornada(
+        let (saidas, trilha, estado) = executar_jornada(
             &pasta,
             false,
             FalhaEdicao::Nenhuma,
@@ -86,7 +86,7 @@ fn copia_editavel_confirmada_compara_indice_desligado_e_ligado() {
         assert_eq!(resultado["numero_sei"], "1000002");
         assert_eq!(resultado["copia_editavel"]["arquivo"], "1000002.v2.html");
         assert_eq!(resultado["requisicoes"].as_u64(), Some(trilha.len() as u64));
-        assert_eq!(quantidade, 2, "original preservado e uma criação");
+        assert_eq!(estado.documentos.len(), 2, "original preservado e uma criação");
         assert_eq!(
             trilha
                 .iter()
