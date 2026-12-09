@@ -14,7 +14,7 @@ use crate::{configuracao, controle_reconhecido, relogin_cli};
 
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
-pub(crate) enum ErroLeitura {
+pub(super) enum ErroLeitura {
     Transporte(#[from] FalhaTransporte),
     Controle(#[from] crate::erro_web::ErroCaixa),
     Lista(#[from] ErroLista),
@@ -29,7 +29,7 @@ impl ErroLeitura {
     }
 }
 
-pub(crate) fn link_do_menu(
+fn link_do_menu(
     instalacao: &Instalacao,
     url_controle: &str,
     controle: &HtmlServido,
@@ -72,6 +72,14 @@ pub(crate) fn link_do_menu(
         Some(url)
     };
     consultar().ok_or(ErroLeitura::LinkNaoReconhecido)
+}
+
+pub(crate) fn link_para_indice(
+    instalacao: &Instalacao,
+    url_controle: &str,
+    controle: &HtmlServido,
+) -> Option<String> {
+    link_do_menu(instalacao, url_controle, controle).ok()
 }
 
 pub(super) fn ler_com(

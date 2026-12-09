@@ -206,12 +206,11 @@ impl<'i> Colheita<'i> {
                 ),
                 (
                     AcaoDoSei::ProcedimentoSobrestadoListar,
-                    crate::unidade_sobrestados::link_do_menu(
+                    crate::unidade_sobrestados::link_para_indice(
                         instalacao,
                         &alvo.url_do_controle,
                         html,
-                    )
-                    .ok(),
+                    ),
                 ),
             ];
             if let Ok(sistema) = id_decimal(&alvo.url_do_controle, "infra_sistema") {
