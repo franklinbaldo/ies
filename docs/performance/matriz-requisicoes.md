@@ -89,9 +89,9 @@ da matriz. A tabela abaixo cobre as demais operações.
 | `repo.sincronizar` | Operação de repositório | — | Fora do tráfego SEI |
 | `repo.ver` | Operação de repositório | — | Fora do tráfego SEI |
 | `sessao.login` | Sessão gravada e válida | 1 | [Contrato](../../contracts/cli/sessao-login.md) |
-| `texto_padrao.alterar` | Prévia e alteração com releitura | 3 na prévia e 6 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
-| `texto_padrao.criar` | Prévia e criação com releitura | 3 na prévia e 6 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
-| `texto_padrao.excluir` | Prévia e exclusão com releitura | 2 na prévia e 4 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
+| `texto_padrao.alterar` | Prévia e alteração com releitura | 3 → 2 na prévia e 6 → 5 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs) |
+| `texto_padrao.criar` | Prévia e criação com releitura | 3 → 2 na prévia e 6 → 5 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs) |
+| `texto_padrao.excluir` | Prévia e exclusão com releitura | 2 → 1 na prévia e 4 → 3 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs) |
 | `texto_padrao.obter` | Conteúdo do texto selecionado com o link do catálogo indexado | 3 → 2 GETs | [Bancada](../../tests/cli_unidade_textos_padrao.rs) |
 | `usuario.listar_acessos` | Histórico com 10 acessos | 2 | [Replay UnB e Goiás](../../src/usuario_acessos/acervo.rs#L24) |
 | `usuario.listar_pesquisas_salvas` | Lista da conta, com sessão válida | 3 → 2 | [PEN3](https://github.com/franklinbaldo/ies/pull/1255) · [Bancada](../../tests/aies_unidade_cli/pesquisas_salvas.rs) |

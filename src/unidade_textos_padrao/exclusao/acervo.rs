@@ -112,8 +112,8 @@ fn replay_texto_padrao_excluir_pen3_oferta_e_lista_independente() {
             &instalacao.url_base(),
             &cookie,
             None,
-            id,
-            confirmar,
+            (id, confirmar),
+            &Colheita::nenhuma(),
             &mut roteiro,
         )
         .unwrap();

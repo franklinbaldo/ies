@@ -199,6 +199,7 @@ fn replay_pen3(alterar: bool) {
             &cookie,
             None,
             &pedido,
+            &Colheita::nenhuma(),
             &mut roteiro,
         )
         .unwrap();

@@ -106,18 +106,13 @@ fn excluir_via<V: EnvioDoControle>(
     origem: &str,
     cookie: &CookieDaSessao,
     unidade: Option<&str>,
-    id: &str,
-    confirmar: bool,
+    (id, confirmar): (&str, bool),
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Resultado> {
-    let catalogo = catalogo_via(
-        url_controle,
-        origem,
-        cookie,
-        unidade,
-        &Colheita::nenhuma(),
-        |url, c| envio.get(url, c),
-    )?;
+    let catalogo = catalogo_via(url_controle, origem, cookie, unidade, colheita, |url, c| {
+        envio.get(url, c)
+    })?;
     let item = catalogo
         .lista
         .itens
@@ -177,18 +172,20 @@ pub(crate) fn executar(
     confirmar: bool,
 ) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     if confirmar {
         crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
     }
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let resultado = excluir_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
-        id,
-        confirmar,
+        (id, confirmar),
+        &colheita,
         &mut EnvioHttps,
     )?;
     if json {
