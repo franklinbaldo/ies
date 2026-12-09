@@ -39,6 +39,7 @@ pub(crate) struct AcoesDeEstado {
     pub(crate) exportacao: crate::arvore_processo::LinksExportacao,
     /// A última árvore conferida, para a elegibilidade da seleção ZIP.
     pub(crate) html_da_arvore: crate::tela_html::HtmlServido,
+    pub(crate) endereco_da_arvore: Option<crate::arvore_processo::EnderecoDaArvore>,
     /// Atribuição do processo na unidade atual.
     pub(crate) atribuir: Result<Option<EnderecoDeEscrita>, ErroAtribuirNaBarra>,
     /// Ação de registrar andamento, lida da barra do processo.

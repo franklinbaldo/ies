@@ -156,6 +156,7 @@ impl Contexto<'_> {
 /// do link só pesa se os andamentos forem pedidos).
 pub(super) struct ArvoreAberta {
     pub(super) arvore: ArvoreLida,
+    pub(super) endereco: Option<crate::arvore_processo::EnderecoDaArvore>,
     /// A página lida (a de "Abrir todas as Pastas", se aberta): o `.src` de
     /// cada documento sai dela.
     pub(super) html: crate::tela_html::HtmlServido,
@@ -255,6 +256,7 @@ pub(super) fn ler_arvore_da_pagina_com_modo(
     let acompanhar = ler_acompanhar_da_barra(instalacao, html, id);
     Ok(ArvoreAberta {
         arvore,
+        endereco: None,
         html: html.to_owned(),
         historico,
         incluir,
@@ -410,7 +412,8 @@ impl<V: EnvioDoProcesso> Rede<'_, V> {
             Some(trabalho),
             tela.arvore.as_str(),
         );
-        let arvore = super::pastas::completar(contexto, self, &html, arvore)?;
+        let mut arvore = super::pastas::completar(contexto, self, &html, arvore)?;
+        arvore.endereco = Some(tela.arvore);
         Ok((arvore, tela.unidade))
     }
 }

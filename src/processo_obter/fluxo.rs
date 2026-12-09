@@ -27,8 +27,10 @@ use crate::transporte::contagem::ContagemDeRequisicoes;
 
 mod links_guardados;
 mod releitura_destino;
+mod releitura_publicada;
 pub(super) use links_guardados::{link_da_arvore, link_de_trabalho};
 pub(crate) use releitura_destino::reler_arvore_do_destino;
+pub(crate) use releitura_publicada::reler_arvore_publicada;
 
 /// Resultado de um passo: aberto, ou "não se aplica / palpite esquecido".
 type Passo = Result<Option<(ArvoreAberta, Option<String>, ResolvidoPor)>, ErroProcessoObter>;
@@ -193,6 +195,7 @@ fn abrir_para_escrever_interno<V: EnvioDoProcesso>(
         anexar: arvore_lida.anexar,
         exportacao: arvore_lida.exportacao,
         html_da_arvore: arvore_lida.html,
+        endereco_da_arvore: arvore_lida.endereco,
         atribuir: arvore_lida.atribuir,
         andamento: arvore_lida.andamento,
         relacionar: arvore_lida.relacionar,
