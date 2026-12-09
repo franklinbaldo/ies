@@ -133,6 +133,7 @@ fn conferir(vizinho: bool, falha_releitura: bool) {
     verificar_bancada(
         grupos,
         roteiro,
+        false,
         falha_releitura.then_some(6),
         |acao, corpo| {
             assert_eq!(acao, EXCLUIR);
@@ -218,6 +219,7 @@ fn cadastra_rele_membro_e_nao_reutiliza_id_de_grupo_excluido() {
     verificar_bancada(
         vec![],
         roteiro,
+        false,
         None,
         |acao, corpo| match acao {
             AUTOCOMPLETAR => {
@@ -286,6 +288,7 @@ fn cadastra_rele_membro_e_nao_reutiliza_id_de_grupo_excluido() {
 fn verificar_bancada(
     grupos: Vec<Grupo>,
     roteiro: Vec<(&'static str, &'static str)>,
+    reusar_indice: bool,
     falha_releitura: Option<usize>,
     conferir_post: impl Fn(&str, &str) + Send + 'static,
     conferir_estado: impl FnOnce(&Connection, Escopo<'_>) + Send + 'static,
@@ -356,7 +359,8 @@ fn verificar_bancada(
         }
     });
     let executar = |args: &[&str], espera_sucesso: bool| {
-        let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
+        let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+        comando
             .current_dir(&pasta.0)
             .args(["--json", "--unidade", UNIDADE])
             .args(args)
@@ -373,10 +377,12 @@ fn verificar_bancada(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE")
-            .env_remove("IES_INDICE_FILE")
-            .env_remove("IES_SEM_INDICE")
-            .output()
-            .unwrap();
+            .env("IES_INDICE_FILE", pasta.0.join("indice.sqlite3"))
+            .env_remove("IES_SEM_INDICE");
+        if !reusar_indice || args.get(1) == Some(&"obter") {
+            comando.env("IES_SEM_INDICE", "1");
+        }
+        let saida = comando.output().unwrap();
         assert!(
             saida.status.success() == espera_sucesso,
             "{}",
