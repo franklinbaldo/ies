@@ -190,7 +190,7 @@ fn abrir_lista_via<R: Read>(
         |url| reuso::ler_tela(&instalacao, url, get(url, cookie.valor()?)?),
         |tela, unidade| {
             reuso::ler_grupos_guardados(&tela, unidade)?;
-            Some((unidade.to_owned(), tela))
+            Some(tela)
         },
     )?;
     if let Some((unidade, tela)) = grupos_guardados {
