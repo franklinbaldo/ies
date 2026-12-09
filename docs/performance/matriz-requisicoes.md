@@ -1,12 +1,14 @@
 # Matriz de requisições do IES
 
-Use esta matriz para comparar o custo da mesma operação com a sessão
-ativa, primeiro sem o link ou snapshot no índice e depois com ele
-disponível. Conte cada tentativa HTTP ao SEI, inclusive redirecionamentos
-e falhas. Separe login, prévia e confirmação quando os caminhos diferirem.
+Use esta matriz para comparar o tráfego HTTP da mesma operação com a
+sessão ativa. Conte cada tentativa ao SEI, inclusive redirecionamentos e
+falhas. Separe login, prévia e confirmação quando os caminhos diferirem.
 
-- Os totais correspondem ao cenário da linha. `A → B` compara o caminho
-  sem reuso com o caminho que teve a informação necessária no índice.
+- Cada linha informa as condições de `A → B`. A comparação pode medir
+  o reúso entre comandos com o índice aquecido ou uma alteração de código
+  que economiza requisições dentro do próprio comando. Por exemplo, a
+  confirmação de envio com a origem mantida aberta passou de 11 para 8
+  com o índice desligado ao reaproveitar o link da árvore da abertura.
 - Nas bancadas de reúso, isole o índice por cenário. Para aquecê-lo,
   use uma leitura que colha a oferta e verifique a sequência HTTP. Aponte a
   SQLite para um subdiretório inicialmente ausente para o IES criá-lo com
