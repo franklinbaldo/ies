@@ -47,6 +47,117 @@ fn cli_le_duas_paginas_de_acompanhamentos_e_restaura_a_primeira() {
 }
 
 #[test]
+fn cli_reutiliza_oferta_apos_intercalar_listas_e_preserva_paginacao() {
+    let pasta = Pasta::nova();
+    let (a1, eventos_a1, _, _) = executar_comando_na_pasta(
+        &pasta,
+        LISTAR,
+        EstadoInicial::DuasPaginas,
+        false,
+        RespostaDeReleitura::Normal,
+        false,
+    );
+    assert!(
+        a1.status.success(),
+        "{}",
+        String::from_utf8_lossy(&a1.stderr)
+    );
+    assert_eq!(
+        eventos_a1,
+        [
+            "GET procedimento_controlar",
+            "GET acompanhamento_listar",
+            "POST acompanhamento_listar 1",
+            "POST acompanhamento_listar 0",
+        ]
+    );
+
+    let (b, eventos_b, _, _) = executar_comando_na_pasta(
+        &pasta,
+        LISTAR,
+        EstadoInicial::VazioObservado,
+        false,
+        RespostaDeReleitura::Normal,
+        false,
+    );
+    assert!(b.status.success(), "{}", String::from_utf8_lossy(&b.stderr));
+    assert_eq!(eventos_b, ["GET acompanhamento_listar"]);
+    let b: serde_json::Value = serde_json::from_slice(&b.stdout).unwrap();
+    assert_eq!(b["total_declarado"], 0);
+    assert_eq!(b["itens"], serde_json::json!([]));
+
+    let (a2, eventos_a2, _, _) = executar_comando_na_pasta(
+        &pasta,
+        LISTAR,
+        EstadoInicial::DuasPaginas,
+        false,
+        RespostaDeReleitura::Normal,
+        false,
+    );
+    assert!(
+        a2.status.success(),
+        "{}",
+        String::from_utf8_lossy(&a2.stderr)
+    );
+    assert_eq!(
+        eventos_a2,
+        [
+            "GET acompanhamento_listar",
+            "POST acompanhamento_listar 1",
+            "POST acompanhamento_listar 0",
+        ]
+    );
+    let a1: serde_json::Value = serde_json::from_slice(&a1.stdout).unwrap();
+    let a2: serde_json::Value = serde_json::from_slice(&a2.stdout).unwrap();
+    assert_eq!(a2, a1);
+}
+
+#[test]
+fn cli_recusa_oferta_de_acompanhamentos_e_reabre_o_controle() {
+    let pasta = Pasta::nova();
+    let (primeira, _, _, _) = executar_comando_na_pasta(
+        &pasta,
+        LISTAR,
+        EstadoInicial::DuasPaginas,
+        false,
+        RespostaDeReleitura::Normal,
+        false,
+    );
+    assert!(primeira.status.success());
+
+    let (segunda, eventos, _, _) = executar_comando_na_pasta(
+        &pasta,
+        LISTAR,
+        EstadoInicial::DuasPaginas,
+        false,
+        RespostaDeReleitura::NaoEncontrado,
+        false,
+    );
+    assert!(
+        segunda.status.success(),
+        "{}; {eventos:?}",
+        String::from_utf8_lossy(&segunda.stderr)
+    );
+    assert_eq!(
+        eventos,
+        [
+            "GET acompanhamento_listar",
+            "GET procedimento_controlar",
+            "GET acompanhamento_listar",
+            "POST acompanhamento_listar 1",
+            "POST acompanhamento_listar 0",
+        ]
+    );
+    let valor: serde_json::Value = serde_json::from_slice(&segunda.stdout).unwrap();
+    assert_eq!(valor["total_declarado"], 51);
+    assert_eq!(
+        valor["faixa_observada"],
+        serde_json::json!({"inicio": 1, "fim": 51})
+    );
+    assert_eq!(valor["itens"].as_array().unwrap().len(), 51);
+}
+
+#[test]
 fn cli_distingue_zero_observado_de_lista_sem_fotografia() {
     for (estado, observado) in [
         (EstadoInicial::VazioObservado, true),

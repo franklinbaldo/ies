@@ -34,6 +34,9 @@ mod tests_avisos;
 #[path = "colheita_do_controle/tests_listas.rs"]
 mod tests_listas;
 
+#[path = "colheita_do_controle/contexto_menu.rs"]
+mod contexto_menu;
+
 /// Para onde e com que chave colher: índice, instalação, geração da sessão
 /// (SHA-256 do cookie) e a URL privada do Controle, de onde vêm a unidade
 /// da chave e a base dos `href` relativos. Sem `Debug`: geração e URL
@@ -332,6 +335,14 @@ impl<'i> Colheita<'i> {
                     ),
                 ),
                 (
+                    AcaoDoSei::AcompanhamentoListar,
+                    crate::cli_unidade_aux::link_para_acompanhamentos(
+                        instalacao,
+                        &alvo.url_do_controle,
+                        html,
+                    ),
+                ),
+                (
                     AcaoDoSei::MarcadorListar,
                     crate::marcadores_unidade_cli::link_para_indice(
                         html,
@@ -354,8 +365,7 @@ impl<'i> Colheita<'i> {
                 });
                 for (acao, url) in menus.into_iter().chain(blocos) {
                     if let Some(url) = url
-                        && id_decimal(&url, "infra_sistema") == Ok(sistema)
-                        && id_decimal(&url, "infra_unidade_atual") == Ok(unidade.as_str())
+                        && contexto_menu::serve_a_unidade(&url, sistema, &unidade, acao)
                     {
                         // Uma sigla fora dos limites da chave só impede o atalho.
                         let _ = indice.registrar_link(

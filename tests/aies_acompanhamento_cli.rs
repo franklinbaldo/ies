@@ -1,5 +1,3 @@
-//! BDD-348-01/03 e inclusão #254: CLI real de acompanhamento, HTTPS loopback, anti-IES e SQLite.
-//! O estado é hipótese sintética; não comprova paridade com a cassette `UnB`.
 #![cfg(unix)]
 use anti_ies::atender_http;
 use iesei::acompanhamentos::{self, Acompanhamento, GrupoDeAcompanhamento, Observacao};
@@ -27,6 +25,10 @@ use fixture_tls::{Pasta, identidade};
 #[path = "aies_acompanhamento_cli/rede.rs"]
 mod rede;
 use rede::{aceitar, ler_pedido};
+
+#[path = "aies_acompanhamento_cli/execucao.rs"]
+mod execucao;
+use execucao::executar_cli;
 
 const ORIGEM: &str = "https://sei.treinamento.unb.br/sei";
 const CENARIO: &str = "bdd-348-acompanhar";
@@ -131,7 +133,6 @@ fn banco(estado: EstadoInicial) -> (Connection, Instalacao) {
     (db, origem)
 }
 
-/// Argumentos após --json e o POST mutador que a confirmação pode enviar.
 #[derive(Clone, Copy)]
 struct Comando {
     args: &'static [&'static str],
@@ -142,29 +143,6 @@ const DEIXAR_G: Comando = Comando {
     args: &["processo", "acompanhar", NUP, "--deixar", "--grupo", "G"],
     post: "POST acompanhamento_excluir",
 };
-
-fn executar_cli(pasta: &Pasta, porta: u16, cert: &std::path::Path, args: &[&str]) -> Output {
-    let origem = pasta.0.join("origem");
-    let url = pasta.0.join("url");
-    let cookie = pasta.0.join("cookie");
-    Command::new(env!("CARGO_BIN_EXE_ies"))
-        .args(args)
-        .env("IES_URL_CONTROLE_FILE", url)
-        .env("IES_COOKIE_FILE", cookie)
-        .env("IES_ORIGEM_FILE", origem)
-        .env("SSL_CERT_FILE", cert)
-        .env("https_proxy", format!("http://127.0.0.1:{porta}"))
-        .env("HOME", &pasta.0)
-        .env_remove("HTTPS_PROXY")
-        .env_remove("all_proxy")
-        .env_remove("ALL_PROXY")
-        .env_remove("NO_PROXY")
-        .env_remove("no_proxy")
-        .env_remove("IES_CONFIG_FILE")
-        .env_remove("IES_CREDENCIAIS_FILE")
-        .output()
-        .unwrap()
-}
 
 fn executar(estado: EstadoInicial) -> (Output, Vec<String>, Option<Observacao>) {
     let (saida, eventos, estado, _) = executar_com(estado, false);
@@ -191,6 +169,7 @@ enum RespostaDeReleitura {
     Normal,
     Http503,
     Redirecionamento302,
+    NaoEncontrado,
     SemTabela,
 }
 
@@ -200,6 +179,8 @@ fn resposta_injetada(resposta: RespostaDeReleitura) -> &'static [u8] {
             b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         RespostaDeReleitura::Redirecionamento302 =>
             b"HTTP/1.1 302 Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        RespostaDeReleitura::NaoEncontrado =>
+            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         RespostaDeReleitura::SemTabela =>
             b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 13\r\nConnection: close\r\n\r\n<html></html>",
         RespostaDeReleitura::Normal => unreachable!(),
@@ -243,13 +224,36 @@ fn executar_comando(
     modo_humano: bool,
 ) -> (Output, Vec<String>, Option<Observacao>, Option<Output>) {
     let pasta = Pasta::nova();
+    executar_comando_na_pasta(
+        &pasta,
+        comando,
+        estado,
+        confirmar,
+        resposta_na_releitura,
+        modo_humano,
+    )
+}
+
+fn executar_comando_na_pasta(
+    pasta: &Pasta,
+    comando: Comando,
+    estado: EstadoInicial,
+    confirmar: bool,
+    resposta_na_releitura: RespostaDeReleitura,
+    modo_humano: bool,
+) -> (Output, Vec<String>, Option<Observacao>, Option<Output>) {
     let (certificado, identidade_tls) = identidade(&pasta.0, "sei.treinamento.unb.br");
     let _origem = pasta.privado("origem", ORIGEM);
     let hash_chave = ["infra", "hash"].join("_");
+    let contexto_da_unidade = if comando.args == ["unidade", "listar-acompanhamentos"] {
+        "&infra_sistema=100000100&infra_unidade_atual=110000001"
+    } else {
+        ""
+    };
     let _url = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{hash_chave}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar{contexto_da_unidade}&{hash_chave}={}",
             "a".repeat(64)
         ),
     );
@@ -289,7 +293,9 @@ fn executar_comando(
                 && !leitura_interceptada
                 && ((post_recebido
                     && (evento == "GET acompanhamento_gerenciar" || releitura_grupo_criado))
-                    || (comando.post.is_empty() && evento == "GET grupo_acompanhamento_listar"));
+                    || (comando.post.is_empty() && evento == "GET grupo_acompanhamento_listar")
+                    || (comando.args == ["unidade", "listar-acompanhamentos"]
+                        && evento == "GET acompanhamento_listar"));
             if interceptar {
                 leitura_interceptada = true;
                 eventos_proxy.lock().unwrap().push(evento);
@@ -320,10 +326,9 @@ fn executar_comando(
     if modo_humano {
         args.remove(0); // --json: exercitar a saída humana do mesmo BDD.
     }
-    let saida = executar_cli(&pasta, porta, &certificado, &args);
-    // Outra invocação da CLI, após a escrita, deve comprovar o novo estado.
+    let saida = executar_cli(pasta, porta, &certificado, &args);
     let verificacao =
-        confirmar.then(|| executar_cli(&pasta, porta, &certificado, &args[..args.len() - 1]));
+        confirmar.then(|| executar_cli(pasta, porta, &certificado, &args[..args.len() - 1]));
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     let resultado = servidor.join().unwrap();
