@@ -1,8 +1,8 @@
 //! Consulta do grupo de contatos pela identidade publicada na lista.
 use super::{Grupo, Lista, unico, web};
-use crate::instalacao::Instalacao;
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::{self, FalhaTransporte, sessao::ReferenciasDaSessao};
+use crate::{colheita_do_controle::Colheita, indice_local::IndiceLocal, instalacao::Instalacao};
 use anyhow::{Context, ensure};
 use clap::{Args, Subcommand};
 use serde::Serialize;
@@ -155,6 +155,7 @@ pub(super) fn ler_contatos(form: Elemento<'_>) -> anyhow::Result<Vec<Contato>> {
         .collect()
 }
 
+#[cfg(test)]
 pub(super) fn obter_com(
     instalacao: &Instalacao,
     url_controle: &str,
@@ -164,14 +165,25 @@ pub(super) fn obter_com(
     mut get: impl FnMut(&str) -> Result<HtmlServido, FalhaTransporte>,
 ) -> anyhow::Result<Detalhes> {
     let (unidade, lista) = web::ler_com(instalacao, url_controle, controle, esperada, &mut get)?;
-    let grupo = escolher(&lista, pedido)?;
+    obter_detalhes(instalacao, url_controle, &unidade, &lista, pedido, get)
+}
+
+fn obter_detalhes(
+    instalacao: &Instalacao,
+    url_controle: &str,
+    unidade: &str,
+    lista: &Lista,
+    pedido: &str,
+    mut get: impl FnMut(&str) -> Result<HtmlServido, FalhaTransporte>,
+) -> anyhow::Result<Detalhes> {
+    let grupo = escolher(lista, pedido)?;
     let contexto = web::Contexto::do_controle(instalacao, url_controle);
     ensure!(
         contexto.is_some() && contexto == web::Contexto::do_controle(instalacao, &grupo.consulta),
         "Link de consulta publicado para outro contexto de unidade"
     );
     let html = get(&grupo.consulta)?;
-    ler_detalhes(&html, &unidade, grupo)
+    ler_detalhes(&html, unidade, grupo)
 }
 
 pub(crate) fn obter(cli: &crate::Cli, args: &GrupoContato) -> anyhow::Result<()> {
@@ -184,15 +196,31 @@ pub(crate) fn obter(cli: &crate::Cli, args: &GrupoContato) -> anyhow::Result<()>
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let controle = transporte::envio_post::ler_tela_do_controle(&sessao)?;
-    let detalhes = obter_com(
-        &controle.instalacao,
-        &controle.url,
-        &controle.html,
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
+    let (unidade, lista, _) = web::ler_listagem_via(
+        sessao.url_do_controle(),
+        sessao.origem(),
+        sessao.cookie(),
         cli.unidade.as_deref(),
+        &colheita,
+        transporte::get_https,
+    )?;
+    let instalacao =
+        Instalacao::interpretar(sessao.origem()).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let detalhes = obter_detalhes(
+        &instalacao,
+        sessao.url_do_controle(),
+        &unidade,
+        &lista,
         grupo,
         |url| {
-            transporte::decodificar_resposta(transporte::get_https(url, sessao.cookie().valor()?)?)
+            transporte::envio_post::decodificar_tela_get(
+                &instalacao,
+                url,
+                transporte::get_https(url, sessao.cookie().valor()?)?,
+            )
+            .map(|(html, _)| html)
         },
     )?;
     if cli.json {

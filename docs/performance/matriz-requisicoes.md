@@ -59,7 +59,7 @@ da matriz. A tabela abaixo cobre as demais operações.
 | `grupo_contato.alterar` | Troca de membro e descrição | 5 → 4 na prévia e 9 → 7 na confirmação | [Bancada](../../tests/aies_grupo_contato_cli/alteracao.rs) |
 | `grupo_contato.criar` | Criação com resolução do membro e releitura por ID | 4 → 3 na prévia e 8 → 6 na confirmação | [Bancada](../../tests/aies_grupo_contato_cli/alteracao.rs) |
 | `grupo_contato.excluir` | Prévia e confirmação do catálogo observado | 2 → 1 na prévia e 5 → 3 na confirmação | [Bancada](../../tests/aies_grupo_contato_cli/alteracao.rs) |
-| `grupo_contato.obter` | Grupo publicado pelo nome | 3 | [Bancada](../../tests/aies_unidade_cli/grupos_contatos.rs#L4) |
+| `grupo_contato.obter` | Grupo publicado pelo nome | 3 → 2 GETs, 4 se o catálogo indexado for rejeitado | [Bancada](../../tests/aies_unidade_cli/grupos_contatos.rs) |
 | `grupo_email.alterar` | Prévia e alteração com consulta do grupo relido | 3 na prévia e 6 na confirmação | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L121) |
 | `grupo_email.criar` | Prévia e gravação com consulta do grupo relido | 3 na prévia e 6 na confirmação | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L108) |
 | `grupo_email.excluir` | Prévia e exclusão com releitura da lista | 2 na prévia e 4 na confirmação | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L137) |
