@@ -20,7 +20,8 @@ ies texto-padrao obter 007 --json
 A leitura segue o link de consulta publicado na linha do catálogo da unidade
 ativa. Ao informar `--unidade SIGLA`, você exige que a sessão esteja nessa
 unidade. O comando retorna o conteúdo quando o detalhe confirma a unidade,
-o ID, o nome e a descrição da linha.
+o ID, o nome e a descrição da linha. A leitura usa três GETs quando precisa
+abrir o Controle e dois quando o link do catálogo está no índice da sessão.
 
 A saída padrão contém o fragmento HTML publicado no campo de conteúdo.
 O IES lê o valor do campo como o navegador, incluindo espaços, entidades

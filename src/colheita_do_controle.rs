@@ -276,6 +276,10 @@ impl<'i> Colheita<'i> {
             indice.registrar_unidade_observada(instalacao, &alvo.geracao, &observada, visao);
             let menus = [
                 (
+                    AcaoDoSei::TextoPadraoInternoListar,
+                    crate::unidade_textos_padrao::link(instalacao, html, &unidade).ok(),
+                ),
+                (
                     AcaoDoSei::GrupoContatoListar,
                     crate::unidade_grupos_contatos::link_para_indice(
                         instalacao,

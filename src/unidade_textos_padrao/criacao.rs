@@ -252,9 +252,14 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
     pedido: &Pedido<'a>,
     envio: &mut V,
 ) -> anyhow::Result<Resultado<'a>> {
-    let catalogo = catalogo_via(url_controle, origem, cookie, unidade, |url, c| {
-        envio.get(url, c)
-    })?;
+    let catalogo = catalogo_via(
+        url_controle,
+        origem,
+        cookie,
+        unidade,
+        &Colheita::nenhuma(),
+        |url, c| envio.get(url, c),
+    )?;
     let cookie_valor = cookie.valor()?;
     let item = pedido
         .alvo

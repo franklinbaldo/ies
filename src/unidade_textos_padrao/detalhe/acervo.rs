@@ -1,4 +1,4 @@
-use super::{ACAO, CHAVE_ID, CONSULTAR, CookieDaSessao, obter_via};
+use super::{ACAO, CHAVE_ID, CONSULTAR, Colheita, CookieDaSessao, obter_via};
 use crate::cassette::acervo::gravacao;
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate};
 use crate::transporte::testes_http::resposta;
@@ -67,21 +67,29 @@ fn replay_obter_texto_padrao_sete_instalacoes() {
                 panic!("o GET original precisa identificar exatamente um texto");
             };
             let mut roteiro = [controle, lista, detalhe].into_iter();
-            let resultado = obter_via(url_controle, &origem, &cookie, None, id, |url, _| {
-                let passo = roteiro
-                    .next()
-                    .expect("requisição além da sequência de leitura");
-                assert_eq!((passo.metodo, passo.status), ("GET", 200));
-                assert!(passo.interacao["response"]["url"].as_str() == Some(url));
-                let corpo = gravacao::corpo(passo.interacao);
-                let tamanho = corpo.len();
-                Ok(resposta(
-                    200,
-                    &gravacao::mime(passo.interacao),
-                    corpo,
-                    Some(tamanho),
-                ))
-            })
+            let resultado = obter_via(
+                url_controle,
+                &origem,
+                &cookie,
+                None,
+                id,
+                &Colheita::nenhuma(),
+                |url, _| {
+                    let passo = roteiro
+                        .next()
+                        .expect("requisição além da sequência de leitura");
+                    assert_eq!((passo.metodo, passo.status), ("GET", 200));
+                    assert!(passo.interacao["response"]["url"].as_str() == Some(url));
+                    let corpo = gravacao::corpo(passo.interacao);
+                    let tamanho = corpo.len();
+                    Ok(resposta(
+                        200,
+                        &gravacao::mime(passo.interacao),
+                        corpo,
+                        Some(tamanho),
+                    ))
+                },
+            )
             .unwrap_or_else(|erro| panic!("{inst}: {erro}"));
             assert!(roteiro.next().is_none() && resultado.id == *id, "{inst}");
             assert!(!resultado.nome.is_empty(), "{inst}");

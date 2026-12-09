@@ -42,6 +42,17 @@ fn executar(lista: String) -> Output {
 }
 
 fn executar_cli(args: &[&str], lista: String, detalhe: Option<String>) -> Output {
+    let passos = std::iter::once(("procedimento_controlar", controle()))
+        .chain(std::iter::once((ACAO, lista)))
+        .chain(detalhe.map(|html| (CONSULTAR, html)))
+        .collect();
+    executar_fluxo(&[(args, false)], passos).remove(0)
+}
+
+fn executar_fluxo(
+    comandos: &[(&[&str], bool)],
+    passos: Vec<(&'static str, String)>,
+) -> Vec<Output> {
     let pasta = Pasta::nova();
     let (certificado, identidade) = identidade(&pasta.0, HOST);
     let url = pasta.privado(
@@ -57,16 +68,7 @@ fn executar_cli(args: &[&str], lista: String, detalhe: Option<String>) -> Output
     proxy.set_nonblocking(true).unwrap();
     let tunel = std::thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
-        let controle = format!(
-            "<html><a id='lnkInfraUnidade'>TESTE</a><a href='controlador.php?acao={ACAO}&amp;{CONTEXTO}&amp;infra_hash={HASH}'>Textos Padrão</a>\
-             <table id='tblProcessosRecebidos'><caption>0 registros:</caption></table>\
-             <table id='tblProcessosGerados'><caption>0 registros:</caption></table></html>"
-        );
-        let paginas = [("procedimento_controlar", controle), (ACAO, lista)];
-        for (acao, html) in paginas
-            .into_iter()
-            .chain(detalhe.map(|html| (CONSULTAR, html)))
-        {
+        for (acao, html) in passos {
             let mut tcp = aceitar(&proxy);
             tcp.set_nonblocking(false).unwrap();
             tcp.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
@@ -81,26 +83,45 @@ fn executar_cli(args: &[&str], lista: String, detalhe: Option<String>) -> Output
             canal.flush().unwrap();
         }
     });
-    let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
-        .current_dir(&pasta.0)
-        .args(args)
-        .args(["--unidade", "TESTE"])
-        .env("IES_URL_CONTROLE_FILE", url)
-        .env("IES_COOKIE_FILE", cookie)
-        .env("IES_ORIGEM_FILE", origem)
-        .env("SSL_CERT_FILE", certificado)
-        .env("https_proxy", format!("http://{endereco}"))
-        .env("HOME", &pasta.0)
-        .env_remove("HTTPS_PROXY")
-        .env_remove("ALL_PROXY")
-        .env_remove("all_proxy")
-        .env_remove("NO_PROXY")
-        .env_remove("no_proxy")
-        .env_remove("IES_CONFIG_FILE")
-        .output()
-        .unwrap();
+    let saidas = comandos
+        .iter()
+        .map(|(args, sem_indice)| {
+            let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+            comando
+                .current_dir(&pasta.0)
+                .args(*args)
+                .args(["--unidade", "TESTE"])
+                .env("IES_URL_CONTROLE_FILE", &url)
+                .env("IES_COOKIE_FILE", &cookie)
+                .env("IES_ORIGEM_FILE", &origem)
+                .env("SSL_CERT_FILE", &certificado)
+                .env("IES_INDICE_FILE", pasta.0.join("indice/textos.sqlite3"))
+                .env_remove("IES_SEM_INDICE")
+                .env("https_proxy", format!("http://{endereco}"))
+                .env("HOME", &pasta.0)
+                .env_remove("HTTPS_PROXY")
+                .env_remove("ALL_PROXY")
+                .env_remove("all_proxy")
+                .env_remove("NO_PROXY")
+                .env_remove("no_proxy")
+                .env_remove("IES_CONFIG_FILE")
+                .env_remove("IES_CREDENCIAIS_FILE");
+            if *sem_indice {
+                comando.env("IES_SEM_INDICE", "1");
+            }
+            comando.output().unwrap()
+        })
+        .collect();
     tunel.join().unwrap();
-    saida
+    saidas
+}
+
+fn controle() -> String {
+    format!(
+        "<html><a id='lnkInfraUnidade'>TESTE</a><a href='controlador.php?acao={ACAO}&amp;{CONTEXTO}&amp;infra_hash={HASH}'>Textos Padrão</a>\
+         <table id='tblProcessosRecebidos'><caption>0 registros:</caption></table>\
+         <table id='tblProcessosGerados'><caption>0 registros:</caption></table></html>"
+    )
 }
 
 fn lista(id_selecao: &str) -> String {
@@ -186,6 +207,46 @@ fn cli_obter_texto_padrao_recusa_detalhe_de_outro_id() {
     assert_eq!(saida.status.code(), Some(1));
     assert!(saida.stdout.is_empty());
     assert!(String::from_utf8_lossy(&saida.stderr).contains("detalhe de texto padrão divergente"));
+}
+
+#[test]
+fn cli_reusa_catalogo_em_leituras_e_recupera_escopo_divergente() {
+    let listar = ["unidade", "listar-textos-padrao", "--json"];
+    let obter = ["texto-padrao", "obter", "007", "--json"];
+    let comandos = [
+        (listar.as_slice(), false),
+        (listar.as_slice(), false),
+        (obter.as_slice(), false),
+        (obter.as_slice(), true),
+        (listar.as_slice(), false),
+    ];
+    let passos = vec![
+        ("procedimento_controlar", controle()),
+        (ACAO, lista("007")),
+        (ACAO, lista("007")),
+        (ACAO, lista("007")),
+        (CONSULTAR, detalhe("007")),
+        ("procedimento_controlar", controle()),
+        (ACAO, lista("007")),
+        (CONSULTAR, detalhe("007")),
+        (
+            ACAO,
+            lista("007").replace("infra_sistema=100000100", "infra_sistema=100000101"),
+        ),
+        ("procedimento_controlar", controle()),
+        (ACAO, lista("007")),
+    ];
+    let saidas = executar_fluxo(&comandos, passos);
+    for saida in &saidas {
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+    }
+    assert_eq!(saidas[0].stdout, saidas[1].stdout);
+    assert_eq!(saidas[0].stdout, saidas[4].stdout);
+    assert_eq!(saidas[2].stdout, saidas[3].stdout);
 }
 
 #[path = "cli_unidade_textos_padrao/criacao.rs"]
