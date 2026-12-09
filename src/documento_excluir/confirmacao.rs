@@ -11,8 +11,8 @@ use crate::processo::NumeroProcesso;
 use crate::processo_concluir::FalhaDoEnvio;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela, pela_funcao};
 use crate::processo_obter::{
-    DocumentoNaArvoreAberto, EnvioDoProcesso, SessaoDoProcesso, reler_arvore_apos_escrita,
-    reler_arvore_publicada,
+    DocumentoNaArvoreAberto, EnvioDoProcesso, SessaoDoProcesso, abrir_arvore_pelo_trabalho,
+    reler_arvore_apos_escrita,
 };
 use crate::tela_html::{HtmlServido, arvore, javascript::destinos_da_confirmacao_inline};
 use anyhow::{Context, ensure};
@@ -74,14 +74,10 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
     indice.esquecer_documento_excluido(&instalacao, &aberto.numero, processo, documento);
     let pedido = leitura(&nup, aberto.unidade.as_deref(), true);
     let fresco = if !unidade_explicita
-        && let (Some(endereco), Some(unidade)) =
-            (&aberto.endereco_da_arvore, aberto.unidade.as_deref())
-        && oferta_da_arvore_processual(sessao, endereco.as_str(), processo, unidade)
+        && let Some(trabalho) = &aberto.trabalho_processual
+        && oferta_de_trabalho_processual(sessao, trabalho, processo)
     {
-        let mut pedido_publicado = pedido;
-        pedido_publicado.unidade = None;
-        pedido_publicado.unidade_exigida = false;
-        match reler_arvore_publicada(sessao, &pedido_publicado, indice, rede, endereco, processo)? {
+        match abrir_arvore_pelo_trabalho(sessao, &pedido, indice, rede, trabalho, processo)? {
             Some(arvore) => arvore,
             None => reler_arvore_apos_escrita(sessao, &pedido, indice, rede)?,
         }
@@ -98,14 +94,9 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
     Ok(())
 }
 
-/// A unidade veio da tela `procedimento_trabalhar`; a árvore só é reutilizada
-/// se a oferta literal também for do processo e da unidade desta sessão.
-fn oferta_da_arvore_processual(
-    sessao: &SessaoDoProcesso<'_>,
-    url: &str,
-    processo: &str,
-    unidade: &str,
-) -> bool {
+/// A abertura por NUP validou esta oferta de trabalho; recuse links ligados
+/// ao protocolo/documento que será excluído.
+fn oferta_de_trabalho_processual(sessao: &SessaoDoProcesso<'_>, url: &str, processo: &str) -> bool {
     let Ok(consulta) = ConsultaDoControlador::da_url(url.split_once('?').map(|(_, q)| q)) else {
         return false;
     };
@@ -116,13 +107,11 @@ fn oferta_da_arvore_processual(
         return false;
     };
     consulta.sem_chaves_repetidas()
-        && consulta.acao() == Ok(AcaoDoSei::ArvoreVisualizar.como_na_url())
-        && consulta.unico("id_procedimento") == Ok(processo)
+        && consulta.acao() == Ok(AcaoDoSei::ProcedimentoTrabalhar.como_na_url())
+        && consulta.unico("id_protocolo") == Ok(processo)
         && consulta.valores("id_documento").next().is_none()
-        && consulta.valores("id_protocolo").next().is_none()
         && consulta.unico("infra_sistema") == Ok(sistema)
         && consulta.unico("infra_unidade_atual") == Ok(unidade_id)
-        && !unidade.trim().is_empty()
 }
 
 pub(super) fn ausencia_comprovada(

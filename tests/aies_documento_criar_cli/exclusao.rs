@@ -74,14 +74,12 @@ fn cli_exclui_so_o_documento_ofertado_e_rele_uma_arvore_nova() {
     };
     assert!(registro.starts_with("GET documento_excluir: 200"));
     assert!(trilha[*indice - 1].starts_with("GET arvore_visualizar: 200"));
-    assert!(
-        trilha[*indice + 1].starts_with("GET procedimento_visualizar: 200"),
-        "releitura processual direta; trilha sanitizada={trilha:?}"
-    );
+    assert!(trilha[*indice + 1].starts_with("GET procedimento_trabalhar: 200"));
     assert!(trilha[*indice + 1].contains(
-        "escopo[processo_alvo=true,id_documento=false,id_protocolo=false,infra_sistema=true,infra_unidade_atual=true]"
+        "escopo[processo_alvo=false,protocolo_alvo=true,id_documento=false,id_protocolo=true,infra_sistema=true,infra_unidade_atual=true]"
     ));
-    assert_eq!(json(excluido)["requisicoes"], 7, "trilha={trilha:?}");
+    assert!(trilha[*indice + 2].starts_with("GET procedimento_visualizar: 200"));
+    assert_eq!(json(excluido)["requisicoes"], 8, "trilha={trilha:?}");
     assert_eq!(
         documentos
             .iter()

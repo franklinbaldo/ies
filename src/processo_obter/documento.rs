@@ -219,7 +219,7 @@ impl FimDaLeitura for SoArvore {
             requisicoes: rede.requisicoes.total_u8(),
             cookie: rede.cookie.clone(),
             trabalho: lido.trabalho,
-            endereco_da_arvore: lido.endereco_da_arvore.cloned(),
+            trabalho_processual: lido.trabalho_processual.map(str::to_owned),
         })
     }
 }
@@ -353,7 +353,7 @@ fn pela_pesquisa<V: EnvioDoProcesso, F: FimDaLeitura>(
         unidade: Some(tela.unidade),
         resolvido_por: ResolvidoPor::PesquisaRapida,
         trabalho: Some(redirecionado.trabalho),
-        endereco_da_arvore: aberta.endereco.as_ref(),
+        trabalho_processual: None,
     };
     leitura.concluir(&contexto.instalacao, rede, lido, numero)
 }
@@ -380,7 +380,7 @@ pub(super) struct NoLido<'a> {
     pub(super) unidade: Option<String>,
     pub(super) resolvido_por: ResolvidoPor,
     pub(super) trabalho: Option<crate::pesquisa_web::redirecionamento::UrlDeTrabalho>,
-    pub(super) endereco_da_arvore: Option<&'a crate::arvore_processo::EnderecoDaArvore>,
+    pub(super) trabalho_processual: Option<&'a str>,
 }
 
 /// O `.src` do nó e o GET do conteúdo (a versão N, se pedida, no lugar
