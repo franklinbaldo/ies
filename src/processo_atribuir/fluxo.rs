@@ -2,7 +2,7 @@
 //! atribuição publicada na árvore, formulário da barra e payload local.
 //! A CLI mantém --confirmar fechado até haver validação live em treinamento.
 use crate::acao_do_sei::AcaoDoSei;
-use crate::arvore_processo::{AbertoEm, ErroAtribuirNaBarra};
+use crate::arvore_processo::{AbertoEm, EnderecoDaArvore, ErroAtribuirNaBarra};
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ErroSubmissaoFormulario, Redirecionamento302, RespostaDoEnvio, consulta_do_controlador,
@@ -15,6 +15,7 @@ use crate::processo_atribuir::{Atribuicao, ErroAtribuir, preparar_submissao};
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever, obter_processo,
+    reler_arvore_publicada,
 };
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioDoControle as _;
@@ -190,7 +191,14 @@ pub(crate) fn executar_previa<V: EnvioDoProcesso>(
     };
 
     // A leitura de prova faz GET novo, nunca reutiliza o estado anterior.
-    let (atribuicao_relida, leitura) = reler_situacao(sessao, pedido, indice, &mut rede, &feito);
+    let (atribuicao_relida, leitura) = reler_situacao(
+        sessao,
+        pedido,
+        indice,
+        &mut rede,
+        &feito,
+        acoes.endereco_da_arvore.as_ref(),
+    );
     feito.requisicoes = rede.feitas();
     // A unidade precisa estar publicada: ausência da unidade NÃO significa
     // remoção da atribuição. Divergência após POST é efeito incerto (3).
@@ -217,21 +225,32 @@ fn reler_situacao<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     rede: &mut Contador<'_, V>,
     feito: &ProcessoAtribuido,
+    publicada: Option<&EnderecoDaArvore>,
 ) -> (
     Result<Option<String>, Box<ErroProcessoAtribuir>>,
     Option<ErroProcessoObter>,
 ) {
-    let verificado = obter_processo(
-        sessao,
-        &leitura(pedido.nup, pedido.unidade, false),
-        indice,
-        rede,
-    );
+    let pedido = leitura(pedido.nup, pedido.unidade, false);
+    let direta = match publicada {
+        Some(arvore) => reler_arvore_publicada(
+            sessao,
+            &pedido,
+            indice,
+            rede,
+            arvore,
+            &feito.id_procedimento,
+        ),
+        None => Ok(None),
+    };
+    let verificado = direta.and_then(|arvore| match arvore {
+        Some(arvore) => Ok(arvore),
+        None => obter_processo(sessao, &pedido, indice, rede).map(|aberto| aberto.arvore),
+    });
     // A contagem inclui o GET de prova, feito mesmo quando a releitura falha.
     let requisicoes = rede.feitas();
     match verificado {
-        Ok(lido) if lido.arvore.processo.id == feito.id_procedimento => (
-            situacao_da_unidade(&lido.arvore.aberto_em, &feito.unidade, requisicoes)
+        Ok(arvore) if arvore.processo.id == feito.id_procedimento => (
+            situacao_da_unidade(&arvore.aberto_em, &feito.unidade, requisicoes)
                 .map(|atual| atual.login().map(str::to_owned))
                 .map_err(Box::new),
             None,

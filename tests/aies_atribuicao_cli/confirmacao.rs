@@ -4,7 +4,7 @@ use super::*;
 
 fn executar_e_reler(remover: bool, esperado: Option<&str>) {
     for (indice, requisicoes_esperadas, posicao_do_post) in [
-        (ModoDoIndice::Desligado, 10, 5),
+        (ModoDoIndice::Desligado, 7, 5),
         (ModoDoIndice::Vazio, 7, 5),
         (ModoDoIndice::Aquecido, 5, 3),
     ] {
@@ -48,12 +48,11 @@ fn conferir_atribuicao_e_releitura(
         primeira_cli[posicao_do_post],
         "POST procedimento_atribuicao_cadastrar"
     );
-    if indice != ModoDoIndice::Desligado {
-        assert_eq!(
-            &primeira_cli[posicao_do_post + 1..],
-            ["GET procedimento_visualizar"]
-        );
-    }
+    assert_eq!(
+        &primeira_cli[posicao_do_post + 1..],
+        ["GET procedimento_visualizar"],
+        "{indice:?}: {eventos:?}"
+    );
 
     let post_de_atribuicao = eventos
         .iter()
