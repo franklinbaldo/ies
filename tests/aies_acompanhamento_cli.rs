@@ -163,6 +163,7 @@ fn executar_cli(pasta: &Pasta, porta: u16, cert: &std::path::Path, args: &[&str]
         .env_remove("no_proxy")
         .env_remove("IES_CONFIG_FILE")
         .env_remove("IES_CREDENCIAIS_FILE")
+        .env_remove("IES_SEM_INDICE")
         .output()
         .unwrap()
 }
