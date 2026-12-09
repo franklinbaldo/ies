@@ -118,6 +118,23 @@ impl<'i> Colheita<'i> {
         }
     }
 
+    /// A sigla observada também faz parte da chave do menu. Um controle
+    /// lido para outra unidade da sessão pode atualizar a sigla observada.
+    pub(crate) fn link_da_unidade(
+        &self,
+        acao: AcaoDoSei,
+        esperada: Option<&str>,
+    ) -> Option<(String, String)> {
+        let alvo = self.alvo.as_ref()?;
+        let nome = alvo
+            .indice
+            .unidade_observada(&alvo.instalacao, &alvo.geracao)?;
+        if esperada.is_some_and(|esperada| esperada != nome) {
+            return None;
+        }
+        Some((self.link(acao, &nome)?, nome))
+    }
+
     /// Colhe uma página do Controle já lida. `mime` é o `Content-Type` da
     /// resposta (o charset do `action` da pesquisa rápida); sem ele, a
     /// pesquisa rápida não é colhida.
@@ -141,6 +158,11 @@ impl<'i> Colheita<'i> {
                 iesei::observacao::VisaoDoControle::Resumida
             };
             indice.registrar_unidade_observada(instalacao, &alvo.geracao, &observada, visao);
+            if let Ok(url) = crate::unidade_painel::link(instalacao, &alvo.url_do_controle, html) {
+                // Uma sigla fora dos limites da chave só impede o atalho.
+                let chave = alvo.chave(&unidade, AcaoDoSei::PainelControleVisualizar, &nome);
+                let _ = indice.registrar_link(instalacao, chave, &url);
+            }
         }
         for (linha, url) in linhas_conferidas(alvo, html) {
             let gravado = registrar(

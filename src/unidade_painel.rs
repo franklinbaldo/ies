@@ -1,9 +1,10 @@
 //! Quadros publicados no Painel de Controle da unidade ativa.
 use crate::Cli;
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::instalacao::Instalacao;
-use crate::processo_concluir::escrita::{Contador, obter_tela};
+use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::url_observada::UrlHttps;
@@ -134,7 +135,11 @@ fn ler(html: &HtmlServido, unidade: &str) -> anyhow::Result<Vec<Quadro>> {
     Ok(quadros)
 }
 
-fn link(instalacao: &Instalacao, controle: &str, html: &HtmlServido) -> anyhow::Result<String> {
+pub(crate) fn link(
+    instalacao: &Instalacao,
+    controle: &str,
+    html: &HtmlServido,
+) -> anyhow::Result<String> {
     let servido = UrlHttps::interpretar(controle).context("ControleInvalido")?;
     ensure!(
         instalacao.autoriza_controlador(servido.host, servido.caminho),
@@ -188,23 +193,65 @@ fn link(instalacao: &Instalacao, controle: &str, html: &HtmlServido) -> anyhow::
     Ok(url)
 }
 
+fn ler_link_guardado(
+    colheita: &Colheita<'_>,
+    unidade_pedida: Option<&str>,
+    rede: &mut Contador<'_, EnvioHttps>,
+    cookie: &str,
+) -> Result<Option<(String, Vec<Quadro>)>, FalhaDaTela> {
+    let Some((url, unidade)) = colheita.link_da_unidade(ACAO, unidade_pedida) else {
+        return Ok(None);
+    };
+    match obter_tela(rede, cookie, &url) {
+        Ok((html, _)) => {
+            if let Ok(quadros) = ler(&html, &unidade) {
+                return Ok(Some((unidade, quadros)));
+            }
+        }
+        Err(FalhaDaTela::Transporte(ref erro))
+            if erro
+                .status_http()
+                .is_some_and(|recusa| matches!(recusa.status, 404 | 410)) => {}
+        Err(erro) => {
+            if matches!(
+                erro,
+                FalhaDaTela::Redirecionada | FalhaDaTela::SessaoEncerrada(_)
+            ) {
+                colheita.esquecer_link(ACAO, &unidade);
+            }
+            return Err(erro);
+        }
+    }
+    colheita.esquecer_link(ACAO, &unidade);
+    Ok(None)
+}
+
 pub(crate) fn executar(cli: &Cli) -> anyhow::Result<()> {
     let resultado = com_sessao(cli, |sessao, indice| {
         let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
         let cookie = sessao.cookie.lido()?;
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let (controle, _) = obter_tela(&mut rede, &cookie, sessao.url_do_controle)?;
-        let unidade = crate::controle_reconhecido::unidade_do_controle(&controle)?;
-        ensure!(
-            cli.unidade
-                .as_deref()
-                .is_none_or(|esperada| esperada == unidade),
-            "UnidadeDiferente"
-        );
-        let url = link(&instalacao, sessao.url_do_controle, &controle)?;
-        let (html, _) = obter_tela(&mut rede, &cookie, &url)?;
-        let quadros = ler(&html, &unidade)?;
+        let colheita = Colheita::do_cookie(indice, &instalacao, &cookie, sessao.url_do_controle);
+        let (unidade, quadros) =
+            match ler_link_guardado(&colheita, cli.unidade.as_deref(), &mut rede, &cookie)? {
+                Some(lido) => lido,
+                None => {
+                    let (controle, mime) = obter_tela(&mut rede, &cookie, sessao.url_do_controle)?;
+                    let unidade = crate::controle_reconhecido::unidade_do_controle(&controle)?;
+                    ensure!(
+                        cli.unidade
+                            .as_deref()
+                            .is_none_or(|esperada| esperada == unidade),
+                        "UnidadeDiferente"
+                    );
+                    let url = link(&instalacao, sessao.url_do_controle, &controle)?;
+                    colheita.colher(&controle, Some(&mime));
+                    let (html, _) = obter_tela(&mut rede, &cookie, &url)?;
+                    let quadros = ler(&html, &unidade)?;
+                    (unidade, quadros)
+                }
+            };
         if cli.json {
             let mut valor =
                 json!({"unidade": unidade, "quadros": quadros, "requisicoes": rede.feitas()});

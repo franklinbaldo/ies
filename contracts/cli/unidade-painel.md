@@ -14,10 +14,12 @@ ies --json unidade painel
 ies --unidade SIGLA unidade painel
 ```
 
-O IES abre o Controle de Processos e segue o link do cabeçalho da unidade
-ativa para o painel. A consulta devolve os quadros, as colunas e as linhas
-na ordem publicada. Os contadores saem como texto. Uma linha de aviso tem
-um rótulo e a lista de valores vazia.
+O IES abre o painel em um GET quando o índice contém o link do cabeçalho
+para a mesma instalação, sessão e unidade. Sem esse link, lê o Controle
+de Processos e segue a oferta atual em dois GETs. A consulta confere a
+unidade identificada na resposta e devolve os quadros, as colunas e as
+linhas na ordem publicada. Os contadores saem como texto. Uma linha de
+aviso tem um rótulo e a lista de valores vazia.
 
 O JSON inclui a unidade, os quadros e o número de requisições. A CLI
 recusa quando o painel pertence a outra unidade ou a página tem uma
