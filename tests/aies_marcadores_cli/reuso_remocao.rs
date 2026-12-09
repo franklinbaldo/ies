@@ -10,8 +10,8 @@ fn trecho(caso: Caso, aquecida: bool, confirmar: bool) -> (u64, Vec<String>) {
             .iter()
             .filter(|evento| evento.as_str() == "GET andamento_marcador_gerenciar")
             .count(),
-        1 + 2 * usize::from(confirmar),
-        "a prévia lê a lista uma vez; a confirmação lê lista e formulário antes do POST e relê após: {eventos:?}"
+        1 + usize::from(confirmar),
+        "a lista é lida antes; confirmação preserva a releitura independente após o POST: {eventos:?}"
     );
     assert_eq!(
         eventos
@@ -33,8 +33,8 @@ fn retirar_marcador_mede_previa_e_confirmacao_com_arvore_fria_ou_indexada() {
 
     assert_eq!(fria_previa.0, 4);
     assert_eq!(quente_previa.0, 3);
-    assert_eq!(fria_confirmacao.0, 10);
-    assert_eq!(quente_confirmacao.0, 8);
+    assert_eq!(fria_confirmacao.0, 9);
+    assert_eq!(quente_confirmacao.0, 7);
     assert!(
         fria_confirmacao
             .1
@@ -53,4 +53,23 @@ fn retirar_marcador_mede_previa_e_confirmacao_com_arvore_fria_ou_indexada() {
             .iter()
             .all(|evento| evento != "GET procedimento_controlar")
     );
+    for eventos in [&fria_confirmacao.1, &quente_confirmacao.1] {
+        let post = eventos
+            .iter()
+            .position(|evento| evento == "POST andamento_marcador_remover")
+            .unwrap();
+        assert_eq!(
+            eventos[..post]
+                .iter()
+                .filter(|evento| evento.as_str() == "GET andamento_marcador_gerenciar")
+                .count(),
+            1
+        );
+        assert!(
+            eventos[post + 1..]
+                .iter()
+                .any(|evento| evento == "GET andamento_marcador_gerenciar"),
+            "a reabertura do processo deve levar à releitura da lista: {eventos:?}"
+        );
+    }
 }

@@ -71,6 +71,51 @@ pub(super) fn ler<V: EnvioDoProcesso>(
     }
 }
 
+/// A mesma tela conferida como lista, preservada para uma escrita que deriva
+/// sua submissão do handler publicado nela. O consumidor só usa a tela quando
+/// a lista comprova que o marcador pedido existe.
+pub(super) fn ler_com_tela<V: EnvioDoProcesso>(
+    contexto: &Contexto<'_>,
+    rede: &mut Rede<'_, V>,
+    aberta: &ArvoreAberta,
+) -> Result<(Marcadores, Option<(crate::tela_html::HtmlServido, String)>), ErroProcessoObter> {
+    let endereco = match &aberta.marcadores {
+        Ok(Some(endereco)) => endereco,
+        Ok(None) => return Err(ErroProcessoObter::MarcadoresNaoPublicadosNaBarra),
+        Err(erro) => return Err(ErroProcessoObter::Marcadores(erro.clone())),
+    };
+    let id = aberta.arvore.processo.id.as_str();
+    match rede.get(endereco.as_str())? {
+        Lida::Html { html, mime } => {
+            let marcadores =
+                ler_marcadores(&html, contexto.nup, id).map_err(ErroProcessoObter::Marcadores)?;
+            contexto.aprender_link(AcaoDoSei::AndamentoMarcadorGerenciar, id, endereco.as_str());
+            match marcadores {
+                TelaDosMarcadores::Lidos(lidos) => {
+                    Ok((Marcadores::Lidos(lidos), Some((html, mime))))
+                }
+                TelaDosMarcadores::SemTabela => {
+                    Err(ErroProcessoObter::TabelaDeMarcadoresNaoPublicadaNaTela)
+                }
+            }
+        }
+        Lida::Redirecionamento(local)
+            if sem_marcadores(&contexto.instalacao, local.as_deref(), id) =>
+        {
+            contexto.aprender_link(AcaoDoSei::AndamentoMarcadorGerenciar, id, endereco.as_str());
+            match vazia() {
+                TelaDosMarcadores::Lidos(lidos) => Ok((Marcadores::Lidos(lidos), None)),
+                TelaDosMarcadores::SemTabela => unreachable!(),
+            }
+        }
+        Lida::Redirecionamento(local) => Err(fora_de_palpite(local.as_deref())),
+        Lida::Login => Err(ErroProcessoObter::SessaoEncerrada(
+            crate::erro_publico::SessaoEncerrada,
+        )),
+        Lida::Falha(falha) => Err(ErroProcessoObter::Transporte(falha)),
+    }
+}
+
 /// Link guardado nesta geração e unidade. `Ok(None)`: não havia, ou o
 /// palpite errou e foi esquecido.
 fn pelo_guardado<V: EnvioDoProcesso>(
