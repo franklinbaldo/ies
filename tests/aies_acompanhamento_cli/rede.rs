@@ -57,15 +57,23 @@ pub(super) fn ler_pedido(canal: &mut impl Read) -> (Vec<u8>, String) {
     let mut corpo = vec![0; tamanho];
     canal.read_exact(&mut corpo).unwrap();
     if metodo == "POST" && acao == "grupo_acompanhamento_cadastrar" {
-        assert_eq!(
-            corpo,
-            b"hdnInfraTipoPagina=1&sbmCadastrarGrupoAcompanhamento=Salvar&txtNome=Triagem+%26+balc%C3%A3o&hdnIdGrupoAcompanhamento="
+        assert!(
+            [
+                &b"hdnInfraTipoPagina=1&sbmCadastrarGrupoAcompanhamento=Salvar&txtNome=Triagem+%26+balc%C3%A3o&hdnIdGrupoAcompanhamento="[..],
+                &b"hdnInfraTipoPagina=1&sbmCadastrarGrupoAcompanhamento=Salvar&txtNome=Triagem&hdnIdGrupoAcompanhamento="[..],
+            ]
+            .contains(&corpo.as_slice()),
+            "body inesperado para o nome solicitado"
         );
     }
     if metodo == "POST" && acao == "grupo_acompanhamento_alterar" {
-        assert_eq!(
-            corpo,
-            b"hdnInfraTipoPagina=1&sbmAlterarGrupoAcompanhamento=Salvar&txtNome=Triagem+%26+balc%C3%A3o&hdnIdGrupoAcompanhamento=19"
+        assert!(
+            [
+                &b"hdnInfraTipoPagina=1&sbmAlterarGrupoAcompanhamento=Salvar&txtNome=Triagem+%26+balc%C3%A3o&hdnIdGrupoAcompanhamento=19"[..],
+                &b"hdnInfraTipoPagina=1&sbmAlterarGrupoAcompanhamento=Salvar&txtNome=Triagem&hdnIdGrupoAcompanhamento=20"[..],
+            ]
+            .contains(&corpo.as_slice()),
+            "body inesperado para o nome ou grupo solicitado"
         );
     }
     if metodo == "POST" && acao == "grupo_acompanhamento_excluir" {

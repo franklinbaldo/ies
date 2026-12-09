@@ -1,5 +1,5 @@
 //! Edição do catálogo de grupos com prévia, um único POST e releitura.
-use super::{Catalogo, Grupo, abrir_catalogo, catalogo_da_lista, conferir_unidade};
+use super::{Catalogo, Grupo, abrir_catalogo, conferir_unidade, reler_catalogo};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::consulta_do_controlador::ConsultaDoControlador;
@@ -290,16 +290,12 @@ fn editar_via<'a, V: EnvioDoControle>(
     cookie: &CookieDaSessao,
     unidade: Option<&str>,
     pedido: Pedido<'a>,
+    colheita: &crate::colheita_do_controle::Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Resultado<'a>> {
-    let catalogo = abrir_catalogo(
-        url_controle,
-        origem,
-        cookie,
-        unidade,
-        &crate::colheita_do_controle::Colheita::nenhuma(),
-        |url, c| envio.get(url, c),
-    )?;
+    let catalogo = abrir_catalogo(url_controle, origem, cookie, unidade, colheita, |url, c| {
+        envio.get(url, c)
+    })?;
     completo(&catalogo)?;
     let Pedido {
         grupo,
@@ -361,11 +357,12 @@ fn editar_via<'a, V: EnvioDoControle>(
             grupo,
         )?;
         let antes = escopo(&catalogo.url)?;
-        let relido = catalogo_da_lista(
-            catalogo.instalacao.clone(),
-            catalogo.url_lista.clone(),
-            catalogo.lista.unidade.clone(),
-            cookie_valor,
+        let relido = reler_catalogo(
+            &catalogo,
+            url_controle,
+            origem,
+            cookie,
+            colheita,
             |url, c| envio.get(url, c),
         )?;
         completo(&relido)?;
@@ -413,6 +410,8 @@ pub(crate) fn criar(cli: &crate::Cli, args: &GrupoAcompanhamento) -> anyhow::Res
     if *confirmar {
         crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
     }
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = crate::colheita_do_controle::Colheita::das_referencias(&indice, &sessao);
     let saida = editar_via(
         sessao.url_do_controle(),
         sessao.origem(),
@@ -423,6 +422,7 @@ pub(crate) fn criar(cli: &crate::Cli, args: &GrupoAcompanhamento) -> anyhow::Res
             nome: &nome,
             confirmar: *confirmar,
         },
+        &colheita,
         &mut EnvioHttps,
     )?;
     if cli.json {

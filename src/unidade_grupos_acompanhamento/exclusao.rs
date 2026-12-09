@@ -1,5 +1,5 @@
 //! Exclusão publicada na linha, com prévia e releitura integral do catálogo.
-use super::{Catalogo, Grupo, abrir_catalogo, catalogo_da_lista, criacao};
+use super::{Catalogo, Grupo, abrir_catalogo, criacao, reler_catalogo};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::formulario_web::{
@@ -94,12 +94,11 @@ fn preparar(catalogo: &Catalogo, grupo: &Grupo) -> anyhow::Result<SubmissaoDeriv
     )?)
 }
 
-fn verificar<V: EnvioDoControle>(
+fn verificar(
     catalogo: &Catalogo,
     id: &str,
     location: &str,
-    cookie: &str,
-    envio: &mut V,
+    reler: impl FnOnce() -> anyhow::Result<Catalogo>,
 ) -> anyhow::Result<()> {
     let contexto = criacao::escopo(&catalogo.url)?;
     conferir_endereco_relativo_por(
@@ -114,13 +113,7 @@ fn verificar<V: EnvioDoControle>(
             && criacao::consulta(location)?.unico("acao_origem")? == EXCLUIR.como_na_url(),
         "Redirecionamento fora da exclusão da unidade"
     );
-    let depois = catalogo_da_lista(
-        catalogo.instalacao.clone(),
-        catalogo.url_lista.clone(),
-        catalogo.lista.unidade.clone(),
-        cookie,
-        |alvo, c| envio.get(alvo, c),
-    )?;
+    let depois = reler()?;
     criacao::completo(&depois)?;
     let esperado: HashSet<_> = catalogo
         .lista
@@ -147,18 +140,13 @@ fn excluir_via<V: EnvioDoControle>(
     origem: &str,
     cookie: &CookieDaSessao,
     unidade: Option<&str>,
-    alvo: &str,
-    confirmar: bool,
+    (alvo, confirmar): (&str, bool),
+    colheita: &crate::colheita_do_controle::Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Resultado> {
-    let catalogo = abrir_catalogo(
-        url_controle,
-        origem,
-        cookie,
-        unidade,
-        &crate::colheita_do_controle::Colheita::nenhuma(),
-        |url, c| envio.get(url, c),
-    )?;
+    let catalogo = abrir_catalogo(url_controle, origem, cookie, unidade, colheita, |url, c| {
+        envio.get(url, c)
+    })?;
     criacao::completo(&catalogo)?;
     let grupo = criacao::escolher(&catalogo, alvo)?;
     let submissao = preparar(&catalogo, grupo)?;
@@ -172,8 +160,16 @@ fn excluir_via<V: EnvioDoControle>(
                 &catalogo,
                 &grupo.id,
                 resposta.localizacao().context("Location ausente")?,
-                cookie.valor()?,
-                envio,
+                || {
+                    reler_catalogo(
+                        &catalogo,
+                        url_controle,
+                        origem,
+                        cookie,
+                        colheita,
+                        |url, c| envio.get(url, c),
+                    )
+                },
             )
         })()
         .context("Exclusão sem confirmação por releitura. Confira o catálogo antes de repetir")?;
@@ -193,13 +189,15 @@ pub(super) fn executar(cli: &crate::Cli, alvo: &str, confirmar: bool) -> anyhow:
     if confirmar {
         crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
     }
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = crate::colheita_do_controle::Colheita::das_referencias(&indice, &sessao);
     let resultado = excluir_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         cli.unidade.as_deref(),
-        alvo,
-        confirmar,
+        (alvo, confirmar),
+        &colheita,
         &mut EnvioHttps,
     )?;
     if cli.json {

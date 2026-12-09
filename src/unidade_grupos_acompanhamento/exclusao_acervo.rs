@@ -126,8 +126,8 @@ fn replay_original_grupo_acompanhamento_excluir() {
             &instalacao.url_base(),
             &CookieDaSessao::sintetico("PHPSESSID=ficticio"),
             None,
-            &alvo,
-            true,
+            (&alvo, true),
+            &crate::colheita_do_controle::Colheita::nenhuma(),
             &mut roteiro,
         )
         .unwrap_or_else(|erro| panic!("{sigla}: {erro:#}"));
