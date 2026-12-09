@@ -9,6 +9,7 @@ fn cli_preserva_versao_concorrente_sem_post_da_base_antiga() {
         false,
         FalhaEdicao::BaseConcorrente,
         false,
+        false,
         preparar_jornada,
         |comando, registro| {
             let criado = conferir(comando(&criar(true)));

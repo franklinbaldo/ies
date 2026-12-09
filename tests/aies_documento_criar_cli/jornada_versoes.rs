@@ -281,6 +281,7 @@ fn conferir_jornada(falha_edicao: FalhaEdicao) {
         false,
         falha_edicao,
         false,
+        false,
         preparar_jornada,
         |comando, registro| exercitar_jornada(comando, &pasta, registro, falha_edicao),
     );

@@ -10,7 +10,7 @@ use crate::processo::NumeroProcesso;
 use crate::processo_concluir::FalhaDoEnvio;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela, pela_funcao};
 use crate::processo_obter::{
-    DocumentoNaArvoreAberto, EnvioDoProcesso, SessaoDoProcesso, obter_processo,
+    DocumentoNaArvoreAberto, EnvioDoProcesso, SessaoDoProcesso, reler_arvore_apos_escrita,
 };
 use crate::tela_html::{HtmlServido, arvore, javascript::destinos_da_confirmacao_inline};
 use anyhow::{Context, ensure};
@@ -69,15 +69,15 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
         FalhaDoEnvio::RedirecionamentoNaFuncao,
     );
     indice.esquecer_documento_excluido(&instalacao, &aberto.numero, processo, documento);
-    let fresco = obter_processo(
+    let fresco = reler_arvore_apos_escrita(
         sessao,
         &leitura(&nup, aberto.unidade.as_deref(), true),
-        &IndiceLocal::desligado(),
+        indice,
         rede,
     )
     .context("ExclusaoDocumentalNaoVerificada: confira antes de repetir")?;
     ensure!(
-        ausencia_comprovada(&fresco.arvore, processo, documento, &aberto.numero),
+        ausencia_comprovada(&fresco, processo, documento, &aberto.numero),
         "ExclusaoDocumentalNaoVerificada: confira antes de repetir"
     );
     if let Some(falha) = envio {

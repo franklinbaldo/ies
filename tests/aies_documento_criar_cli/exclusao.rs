@@ -1,5 +1,5 @@
 //! Confirmação e releitura da exclusão com o binário real e HTTP de bancada.
-use super::{NUP, Pasta, criar, executar_em_com_estado, json};
+use super::{FalhaEdicao, NUP, Pasta, criar, executar_em_com_estado, executar_jornada, json};
 
 #[test]
 fn cli_exclui_so_o_documento_ofertado_e_rele_uma_arvore_nova() {
@@ -179,4 +179,70 @@ fn cli_nao_oferece_exclusao_de_documento_com_ciencia_registrada() {
         documentos.iter().map(|doc| doc.id).collect::<Vec<_>>(),
         [1, 2]
     );
+}
+
+#[test]
+fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
+    for com_indice in [false, true] {
+        let pasta = Pasta::nova();
+        let excluir = [
+            "--json",
+            "documento",
+            "--processo",
+            NUP,
+            "excluir",
+            "1000002",
+            "--confirmar",
+        ];
+        let (saidas, trilha, estado) = executar_jornada(
+            &pasta,
+            false,
+            FalhaEdicao::Nenhuma,
+            false,
+            com_indice,
+            |_, _| {},
+            |comando, _| [comando(&criar(true)), comando(&excluir)],
+        );
+        for saida in &saidas {
+            assert!(
+                saida.status.success(),
+                "{}; trilha={trilha:?}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+        }
+        assert_eq!(json(&saidas[1])["confirmado"], true);
+        let escritas: Vec<_> = trilha
+            .iter()
+            .enumerate()
+            .filter(|(_, linha)| linha.starts_with("GET documento_excluir: 200 "))
+            .collect();
+        let [(escrita, _)] = escritas.as_slice() else {
+            panic!("esperava uma única exclusão; trilha={trilha:?}");
+        };
+        let releitura: Vec<_> = trilha[escrita + 1..]
+            .iter()
+            .map(|linha| linha.split(" [").next().unwrap())
+            .collect();
+        if com_indice {
+            assert_eq!(
+                releitura,
+                [
+                    "GET procedimento_trabalhar: 200",
+                    "GET procedimento_visualizar: 200"
+                ]
+            );
+        } else {
+            assert!(releitura.len() > 2, "releitura={releitura:?}");
+            assert_eq!(releitura[0], "GET procedimento_controlar: 200");
+            assert_eq!(releitura.last(), Some(&"GET procedimento_visualizar: 200"));
+        }
+        assert_eq!(
+            estado
+                .documentos
+                .iter()
+                .map(|doc| doc.id)
+                .collect::<Vec<_>>(),
+            [1]
+        );
+    }
 }
