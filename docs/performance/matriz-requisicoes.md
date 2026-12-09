@@ -41,7 +41,7 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `bloco.reabrir` | Bloco concluído visível na lista ou localizado pelo filtro | 2 ou 3 na prévia e 5 ou 6 na confirmação | [Código](../../src/bloco_cli/reabrir.rs#L135) |
 | `bloco.retirar` | Retirada de documento, prévia e confirmação | 3 na prévia e 7 na confirmação | [Bancada](../../tests/aies_bloco_cli/retirar.rs#L167) |
 | `cadastro.listar` | Tipos de processo, sem abrir cadastro | 2 | [Bancada](../../tests/aies_processo_criar_cli/catalogo.rs#L4) |
-| `contato.buscar` | Autocomplete independente | 3 → 2 pelo caminho compartilhado | [Código](../../src/catalogo_buscar_cli.rs) · comparação em treinamento pendente |
+| `contato.buscar` | Autocomplete independente | 3 → 2 pelo caminho compartilhado | [PEN3](../validacao-live/2026-12-09-pen3-reuso-contato.md) · [Código](../../src/catalogo_buscar_cli.rs) |
 | `credenciais.cofre` | Salvar, consultar ou excluir no cofre | 0 | [Contrato](../../contracts/cli/credenciais.md) |
 | `grupo_acompanhamento.alterar` | Renomear grupo | 4 na prévia e 7 na confirmação | [Bancada](../../tests/aies_acompanhamento_cli/alterar_grupo.rs#L42) |
 | `grupo_acompanhamento.criar` | Cadastrar grupo | 4 na prévia e 7 na confirmação | [Bancada](../../tests/aies_acompanhamento_cli/criar_grupo.rs#L40) |
