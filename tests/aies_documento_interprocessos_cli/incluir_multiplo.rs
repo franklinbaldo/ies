@@ -3,7 +3,7 @@ use super::*;
 
 #[test]
 fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
-    for confirmar in [false, true] {
+    for (confirmar, indice_frio) in [(false, false), (true, false), (true, true)] {
         let mut args = vec![
             "--json",
             "documento",
@@ -20,6 +20,9 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
         if confirmar {
             args.push("--confirmar");
         }
+        if indice_frio {
+            args.push("__indice_frio");
+        }
         let (saida, trilha) = apoio::executar_incluir_multiplo(confirmar, &args);
         assert_eq!(
             saida.status.code(),
@@ -28,6 +31,21 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
             String::from_utf8_lossy(&saida.stderr)
         );
         let resultado = json(&saida);
+        let (total, controles) = match (confirmar, indice_frio) {
+            (false, _) => (2, 1),
+            (true, false) => (15, 5),
+            (true, true) => (11, 1),
+        };
+        assert_eq!(resultado["requisicoes"], total);
+        assert_eq!(trilha.len(), total, "{trilha:?}");
+        assert_eq!(
+            trilha
+                .iter()
+                .filter(|linha| *linha == "GET procedimento_controlar")
+                .count(),
+            controles
+        );
+
         let etapas: Vec<_> = trilha
             .iter()
             .filter(|p| p.starts_with("POST documento_gerar_multiplo"))
