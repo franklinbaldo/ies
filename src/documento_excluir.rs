@@ -52,7 +52,7 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
             "ExclusaoDeDocumentoNaoOferecida"
         );
         if *confirmar {
-            confirmacao::confirmar(sessao, indice, &mut rede, &aberto, cli.unidade.is_some())?;
+            confirmacao::confirmar(sessao, indice, &mut rede, &aberto)?;
         }
         if cli.json {
             let mut valor = serde_json::json!({

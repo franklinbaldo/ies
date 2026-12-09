@@ -117,16 +117,10 @@ fn cli_exclusao_com_unidade_explicita_reabre_trabalho_e_arvore() {
         .position(|linha| linha.starts_with("GET documento_excluir: 200"))
         .expect("GET mutador único");
     let posterior = &trilha[mutador + 1..];
-    assert!(
-        posterior
-            .iter()
-            .any(|p| p.starts_with("GET procedimento_trabalhar: 200"))
-    );
-    assert!(
-        posterior
-            .iter()
-            .any(|p| p.starts_with("GET procedimento_visualizar: 200"))
-    );
+    assert_eq!(posterior.len(), 2, "{trilha:?}");
+    assert!(posterior[0].starts_with("GET procedimento_trabalhar: 200"));
+    assert!(posterior[1].starts_with("GET procedimento_visualizar: 200"));
+    assert_eq!(json(&saidas[1])["requisicoes"], 8, "{trilha:?}");
 }
 
 #[test]
