@@ -216,6 +216,61 @@ pub(super) fn abrir(
     ler_pagina(&instalacao, &contexto, &unidade, (url, html, mime))
 }
 
+/// Relê a lista na URL assinada que já confirmou a unidade antes da escrita.
+/// Se essa oferta não servir mais, redescobre o catálogo pelo caminho normal.
+pub(super) fn reler_publicada<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    anterior: &Pagina,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+) -> anyhow::Result<Pagina> {
+    let instalacao =
+        Instalacao::interpretar(sessao.origem()).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let contexto = web::Contexto::do_controle(&anterior.instalacao, &anterior.url)
+        .filter(|_| web::Contexto::do_controle(&instalacao, &anterior.url).is_some());
+    if let Some(contexto) = contexto {
+        let cookie = sessao.cookie().valor()?;
+        match decodificar_tela_get(
+            &instalacao,
+            &anterior.url,
+            envio.get(&anterior.url, cookie)?,
+        ) {
+            Ok((html, mime)) => {
+                if let Ok(relida) = ler_pagina(
+                    &instalacao,
+                    &contexto,
+                    &anterior.unidade,
+                    (anterior.url.clone(), html, mime),
+                ) && web::Contexto::do_controle(&relida.instalacao, &relida.url)
+                    == Some(contexto)
+                {
+                    return Ok(relida);
+                }
+                colheita.esquecer_link(ACAO, &anterior.unidade);
+            }
+            Err(erro)
+                if matches!(
+                    erro.status_http().map(|recusa| recusa.status),
+                    Some(404 | 410)
+                ) =>
+            {
+                colheita.esquecer_link(ACAO, &anterior.unidade);
+            }
+            Err(erro)
+                if erro.sessao_encerrada()
+                    || erro
+                        .status_http()
+                        .is_some_and(|recusa| recusa.status == 302) =>
+            {
+                colheita.esquecer_link(ACAO, &anterior.unidade);
+                return Err(erro.into());
+            }
+            Err(erro) => return Err(erro.into()),
+        }
+    }
+    abrir(sessao, Some(&anterior.unidade), colheita, envio)
+}
+
 fn ler_pagina(
     instalacao: &Instalacao,
     contexto: &web::Contexto<'_>,
@@ -278,7 +333,7 @@ fn excluir<'a, V: EnvioDoControle>(
         let aviso =
             "Exclusão do grupo de contatos não confirmada. Consulte o catálogo antes de repetir";
         let retorno = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let depois = abrir(sessao, Some(&pagina.unidade), colheita, envio).context(aviso)?;
+        let depois = reler_publicada(sessao, &pagina, colheita, envio).context(aviso)?;
         let RespostaDoEnvio::Redirecionamento(retorno) = retorno.context(aviso)? else {
             anyhow::bail!(aviso);
         };
