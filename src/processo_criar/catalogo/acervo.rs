@@ -1,6 +1,7 @@
-use super::{publica_todos, tipos_publicados};
+use super::{Tela, conferir_escopo, publica_todos, tipos_publicados};
 use crate::cassette::acervo::gravacao;
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate};
+use crate::consulta_do_controlador::id_decimal;
 use crate::formulario_web::{TelaServida, derivar_submissao};
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo_criar_fluxo::operacoes::FILTRO_TIPOS;
@@ -40,9 +41,24 @@ fn replay_catalogo_tipos_processo_todos_goias() {
     )
     .unwrap();
     let unidade = crate::controle_reconhecido::unidade_do_controle(&html_controle).unwrap();
+    let url_controle = controle.interacao["response"]["url"].as_str().unwrap();
+    let oferta = super::link_de_iniciar(&instalacao, url_controle, &html_controle).unwrap();
+    for chave in ["infra_sistema", "infra_unidade_atual"] {
+        assert_eq!(
+            id_decimal(&oferta, chave).ok(),
+            Some(id_decimal(url_controle, chave).unwrap()),
+        );
+    }
+    let curta = Tela {
+        url: url.to_owned(),
+        html: curta,
+        mime: mime.clone(),
+    };
+    assert!(conferir_escopo(&curta, &unidade).is_some());
+    assert!(conferir_escopo(&curta, "unidade divergente").is_none());
     let tela = TelaServida {
         url,
-        html: &curta,
+        html: &curta.html,
         codificacao: codificacao_da_tela(&mime).unwrap(),
     };
     let derivado = derivar_submissao(

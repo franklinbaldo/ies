@@ -277,11 +277,11 @@ impl<'i> Colheita<'i> {
                 iesei::observacao::VisaoDoControle::Resumida
             };
             indice.registrar_unidade_observada(instalacao, &alvo.geracao, &observada, visao);
+            let controle = &alvo.url_do_controle;
             let menus = [
                 (
                     AcaoDoSei::InfraTrocarUnidade,
-                    crate::unidade_trocar::link_da_troca(instalacao, &alvo.url_do_controle, html)
-                        .ok(),
+                    crate::unidade_trocar::link_da_troca(instalacao, controle, html).ok(),
                 ),
                 (
                     AcaoDoSei::GerarEstatisticasDesempenho,
@@ -297,17 +297,13 @@ impl<'i> Colheita<'i> {
                 ),
                 (
                     AcaoDoSei::GrupoContatoListar,
-                    crate::unidade_grupos_contatos::link_para_indice(
-                        instalacao,
-                        &alvo.url_do_controle,
-                        html,
-                    ),
+                    crate::unidade_grupos_contatos::link_para_indice(instalacao, controle, html),
                 ),
                 (
                     AcaoDoSei::GrupoEmailListar,
                     crate::unidade_lupa::destino(
                         html,
-                        &alvo.url_do_controle,
+                        controle,
                         &instalacao.url_base(),
                         AcaoDoSei::GrupoEmailListar,
                     )
@@ -315,13 +311,13 @@ impl<'i> Colheita<'i> {
                 ),
                 (
                     AcaoDoSei::PainelControleVisualizar,
-                    crate::unidade_painel::link(instalacao, &alvo.url_do_controle, html).ok(),
+                    crate::unidade_painel::link(instalacao, controle, html).ok(),
                 ),
                 (
                     AcaoDoSei::GrupoUnidadeListar,
                     crate::unidade_lupa::destino(
                         html,
-                        &alvo.url_do_controle,
+                        controle,
                         &instalacao.url_base(),
                         AcaoDoSei::GrupoUnidadeListar,
                     )
@@ -333,39 +329,30 @@ impl<'i> Colheita<'i> {
                 ),
                 (
                     AcaoDoSei::ProcedimentoSobrestadoListar,
-                    crate::unidade_sobrestados::link_para_indice(
-                        instalacao,
-                        &alvo.url_do_controle,
-                        html,
-                    ),
+                    crate::unidade_sobrestados::link_para_indice(instalacao, controle, html),
                 ),
                 (
                     AcaoDoSei::AcompanhamentoListar,
-                    crate::cli_unidade_aux::link_para_acompanhamentos(
-                        instalacao,
-                        &alvo.url_do_controle,
-                        html,
-                    ),
+                    crate::cli_unidade_aux::link_para_acompanhamentos(instalacao, controle, html),
                 ),
                 (
                     AcaoDoSei::MarcadorListar,
-                    crate::marcadores_unidade_cli::link_para_indice(
-                        html,
-                        &alvo.url_do_controle,
-                        instalacao,
-                    ),
+                    crate::marcadores_unidade_cli::link_para_indice(html, controle, instalacao),
                 ),
                 (
                     AcaoDoSei::ControlePrazoListar,
                     crate::processo_prazo_cli::link_da_lista(html, &instalacao.url_base()).ok(),
                 ),
+                (
+                    AcaoDoSei::ProcedimentoEscolherTipo,
+                    crate::processo_criar_menu::link_de_iniciar(instalacao, controle, html).ok(),
+                ),
             ];
-            if let Ok(sistema) = id_decimal(&alvo.url_do_controle, "infra_sistema") {
+            if let Ok(sistema) = id_decimal(controle, "infra_sistema") {
                 let blocos = crate::bloco::TipoBloco::TODOS.map(|tipo| {
                     (
                         tipo.acao(),
-                        crate::bloco::link_do_menu(instalacao, &alvo.url_do_controle, html, tipo)
-                            .ok(),
+                        crate::bloco::link_do_menu(instalacao, controle, html, tipo).ok(),
                     )
                 });
                 for (acao, url) in menus.into_iter().chain(blocos) {

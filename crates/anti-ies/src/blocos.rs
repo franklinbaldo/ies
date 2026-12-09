@@ -1,6 +1,8 @@
 //! Projecao HTML de uma unica pagina de blocos a partir de estado SQLite.
 //! A tela nao e um HTML gravado: faixas e linhas sao consultadas a cada GET.
-use crate::{Estado, Resposta, escapar, parametro_unico, protocolo_sintetico};
+use crate::{
+    Estado, Resposta, escapar, escopo_da_unidade as escopo, parametro_unico, protocolo_sintetico,
+};
 use iesei::blocos::{self, Pagina, Tipo};
 use iesei::instalacao::Instalacao;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
@@ -11,7 +13,6 @@ const HASH: &str = protocolo_sintetico::INFRA_HASH;
 pub(crate) mod cancelar_disponibilizacao;
 pub(crate) mod concluir;
 pub(crate) mod devolver;
-mod escopo;
 pub(crate) mod excluir;
 pub(crate) mod reabrir;
 
