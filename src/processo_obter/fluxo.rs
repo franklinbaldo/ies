@@ -72,8 +72,8 @@ fn preparar_abertura<'a, 'v, V>(
     Ok((contexto, rede))
 }
 
-/// Relê a tela de trabalho e a árvore. Na falta da oferta assinada,
-/// usa o Controle sem tentar a entrada por ID durante a verificação.
+/// Relê a árvore, passando pela tela de trabalho se precisar conferir a
+/// unidade. Sem uma oferta assinada utilizável, volta pelo Controle.
 pub(crate) fn reler_arvore_apos_escrita<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     pedido: &PedidoDoProcesso<'_>,
@@ -81,6 +81,11 @@ pub(crate) fn reler_arvore_apos_escrita<V: EnvioDoProcesso>(
     envio: &mut V,
 ) -> Result<crate::arvore_processo::ArvoreLida, ErroProcessoObter> {
     let (contexto, mut rede) = preparar_abertura(sessao, pedido, indice, envio)?;
+    if !pedido.unidade_exigida
+        && let Some((arvore, _, _)) = link_da_arvore(&contexto, &mut rede)?
+    {
+        return Ok(arvore.arvore);
+    }
     if let Some((arvore, _, _)) = link_de_trabalho(&contexto, &mut rede)? {
         return Ok(arvore.arvore);
     }
@@ -89,7 +94,7 @@ pub(crate) fn reler_arvore_apos_escrita<V: EnvioDoProcesso>(
         indice: &sem_indice,
         ..contexto
     };
-    let (arvore, _, _) = abrir_processo(&contexto, sessao, &mut rede, true)?;
+    let (arvore, _, _) = abrir_processo(&contexto, sessao, &mut rede, pedido.unidade_exigida)?;
     Ok(arvore.arvore)
 }
 

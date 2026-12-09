@@ -9,12 +9,11 @@ use crate::formulario_web::{
     ErroSubmissaoFormulario, OperacaoDeFormulario, SubmissaoDerivada, TelaServida,
     derivar_submissao, localizar_formulario,
 };
-use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela, siglas_abertas};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::{abrir_para_escrever, obter_processo};
+use crate::processo_obter::{abrir_para_escrever, reler_arvore_apos_escrita};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Documento, DocumentoAcao, Domain};
@@ -222,13 +221,13 @@ pub(crate) fn tentar_criar_relacionada(cli: &Cli) -> Option<anyhow::Result<()>> 
                 &tipo,
                 EnvioDoControle::post,
                 |rede| {
-                    obter_processo(
+                    reler_arvore_apos_escrita(
                         sessao,
                         &leitura(processo, unidade, false),
-                        &IndiceLocal::desligado(),
+                        indice,
                         rede,
                     )
-                    .map(|depois| FotoDaCriacao::da_arvore(&depois.arvore))
+                    .map(|depois| FotoDaCriacao::da_arvore(&depois))
                 },
             )?)
         } else {
