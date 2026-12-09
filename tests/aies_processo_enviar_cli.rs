@@ -115,8 +115,13 @@ struct BancadaCli<'a> {
 }
 
 impl BancadaCli<'_> {
-    fn executar(&self, args: &[&str]) -> Output {
+    fn executar(&self, args: &[&str], sem_indice: bool) -> Output {
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+        if sem_indice {
+            comando.env("IES_SEM_INDICE", "1");
+        } else {
+            comando.env_remove("IES_SEM_INDICE");
+        }
         if self.ensaio_local {
             comando.env("IES_ANTI_IES_TESTE", "1");
         } else {
@@ -127,6 +132,7 @@ impl BancadaCli<'_> {
             .env("IES_URL_CONTROLE_FILE", self.controle)
             .env("IES_COOKIE_FILE", self.cookie)
             .env("IES_ORIGEM_FILE", self.origem)
+            .env("IES_INDICE_FILE", self.pasta.0.join("indice/ies.sqlite3"))
             .env("SSL_CERT_FILE", self.cert)
             .env("https_proxy", format!("http://127.0.0.1:{}", self.porta))
             .env("HOME", &self.pasta.0)
@@ -235,6 +241,22 @@ fn executar_com_ensaio_local(
         ensaio_local,
         ensaio,
         None,
+        false,
+    )
+}
+
+fn executar_com_indice(
+    comandos: &[&[&str]],
+    sem_indice: bool,
+) -> (Vec<Output>, Vec<String>, ProcessoSimulado) {
+    executar_com_troca_de_unidade(
+        comandos,
+        false,
+        None,
+        false,
+        EnsaioRemocao::Normal,
+        None,
+        sem_indice,
     )
 }
 
@@ -243,7 +265,7 @@ fn url_controle(pasta: &Pasta) -> PathBuf {
     pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&{nome_hash}={}",
             "a".repeat(64)
         ),
     )
@@ -258,6 +280,7 @@ fn executar_com_troca_de_unidade(
     ensaio_local: bool,
     ensaio: EnsaioRemocao,
     trocar_apos_primeiro: Option<&'static str>,
+    sem_indice: bool,
 ) -> (Vec<Output>, Vec<String>, ProcessoSimulado) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0);
@@ -352,7 +375,7 @@ fn executar_com_troca_de_unidade(
             if trocar_apos_primeiro.is_some() && indice == 1 {
                 trocar.store(true, Ordering::SeqCst);
             }
-            cli.executar(args)
+            cli.executar(args, sem_indice)
         })
         .collect();
     parar.store(true, Ordering::SeqCst);
@@ -432,6 +455,9 @@ fn bdd_333_01_02_previa_nao_muta_e_confirmacao_unica_atualiza_sqlite() {
         "a confirmação depende de uma leitura posterior ao POST: {pedidos:?}"
     );
 }
+
+#[path = "aies_processo_enviar_cli/reuso.rs"]
+mod reuso;
 
 #[test]
 fn bdd_333_02_nao_confirmado_depois_do_post_nao_repete_escrita() {
