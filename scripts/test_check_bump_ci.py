@@ -18,15 +18,23 @@ class CheckBumpCiTest(unittest.TestCase):
         self.gravar("0.1.0")
 
     def gravar(self, versao, py=None, lock=None):
+        (self.raiz / "crates" / "iesei").mkdir(parents=True, exist_ok=True)
         (self.raiz / "Cargo.toml").write_text(
-            f'[package]\nname = "ies"\nversion = "{versao}"\n', encoding="utf-8"
+            f'[package]\nname = "ies-sei"\nversion = "{versao}"\n'
+            f'[dependencies]\niesei = {{ version = "{versao}", path = "crates/iesei" }}\n',
+            encoding="utf-8",
+        )
+        (self.raiz / "crates" / "iesei" / "Cargo.toml").write_text(
+            f'[package]\nname = "iesei"\nversion = "{versao}"\n',
+            encoding="utf-8",
         )
         (self.raiz / "pyproject.toml").write_text(
             f'[project]\nname = "ies-sei"\nversion = "{py or versao}"\n',
             encoding="utf-8",
         )
         (self.raiz / "Cargo.lock").write_text(
-            f'version = 4\n\n[[package]]\nname = "ies"\nversion = "{lock or versao}"\n',
+            f'version = 4\n\n[[package]]\nname = "ies-sei"\nversion = "{lock or versao}"\n'
+            f'\n[[package]]\nname = "iesei"\nversion = "{lock or versao}"\n',
             encoding="utf-8",
         )
 

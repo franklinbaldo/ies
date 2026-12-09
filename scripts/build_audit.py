@@ -9,7 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 
-COMANDO = ["cargo", "build", "--locked", "-p", "ies", "--bin", "ies", "--timings"]
+COMANDO = ["cargo", "build", "--locked", "--bin", "ies", "--timings"]
 ARQUIVO_ALTERADO = "src/processo_obter/fluxo.rs"
 
 

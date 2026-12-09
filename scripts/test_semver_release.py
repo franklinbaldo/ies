@@ -15,9 +15,15 @@ class IncrementoSemVerTest(unittest.TestCase):
         self.temporario = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporario.cleanup)
         self.raiz = Path(self.temporario.name)
+        (self.raiz / "crates" / "iesei").mkdir(parents=True)
         (self.raiz / "Cargo.toml").write_text(
-            '[package]\nname = "ies"\nversion = "0.1.0"\n'
-            '[dependencies]\nclap = { version = "4.5" }\n',
+            '[package]\nname = "ies-sei"\nversion = "0.1.0"\n'
+            '[dependencies]\nclap = { version = "4.5" }\n'
+            'iesei = { version = "0.1.0", path = "crates/iesei" }\n',
+            encoding="utf-8",
+        )
+        (self.raiz / "crates" / "iesei" / "Cargo.toml").write_text(
+            '[package]\nname = "iesei"\nversion = "0.1.0"\n',
             encoding="utf-8",
         )
         (self.raiz / "pyproject.toml").write_text(
@@ -26,8 +32,8 @@ class IncrementoSemVerTest(unittest.TestCase):
             encoding="utf-8",
         )
         (self.raiz / "Cargo.lock").write_text(
-            'version = 4\n\n[[package]]\nname = "ies"\nversion = "0.1.0"\n'
-            '\n[[package]]\nname = "ies-core"\nversion = "0.1.0"\n',
+            'version = 4\n\n[[package]]\nname = "ies-sei"\nversion = "0.1.0"\n'
+            '\n[[package]]\nname = "iesei"\nversion = "0.1.0"\n',
             encoding="utf-8",
         )
 
@@ -38,57 +44,89 @@ class IncrementoSemVerTest(unittest.TestCase):
         )
 
     def versoes(self):
-        versoes = []
-        for arquivo, chave in (
-            ("Cargo.toml", "package"),
-            ("pyproject.toml", "project"),
-            ("Cargo.lock", "packages"),
-        ):
-            with (self.raiz / arquivo).open("rb") as entrada:
-                dados = tomllib.load(entrada)
-            if chave == "packages":
-                versoes.append(next(p["version"] for p in dados["package"] if p["name"] == "ies"))
-            else:
-                versoes.append(dados[chave]["version"])
-        return versoes
+        with (self.raiz / "Cargo.toml").open("rb") as entrada:
+            cargo = tomllib.load(entrada)
+        with (self.raiz / "crates" / "iesei" / "Cargo.toml").open("rb") as entrada:
+            iesei = tomllib.load(entrada)
+        with (self.raiz / "pyproject.toml").open("rb") as entrada:
+            projeto = tomllib.load(entrada)
+        with (self.raiz / "Cargo.lock").open("rb") as entrada:
+            lock = tomllib.load(entrada)
+        return [
+            cargo["package"]["version"],
+            cargo["dependencies"]["iesei"]["version"],
+            iesei["package"]["version"],
+            projeto["project"]["version"],
+            next(p["version"] for p in lock["package"] if p["name"] == "ies-sei"),
+            next(p["version"] for p in lock["package"] if p["name"] == "iesei"),
+        ]
 
     def test_dry_run_nao_altera_arquivos(self):
         resultado = self.executar("patch")
         self.assertEqual(resultado.returncode, 0, resultado.stderr)
         self.assertIn("0.1.1", resultado.stdout)
-        self.assertEqual(self.versoes(), ["0.1.0"] * 3)
+        self.assertEqual(self.versoes(), ["0.1.0"] * 6)
 
-    def test_patch_aplica_aos_tres_manifestos(self):
+    def test_patch_aplica_aos_quatro_manifestos(self):
         resultado = self.executar("patch", "--aplicar")
         self.assertEqual(resultado.returncode, 0, resultado.stderr)
-        self.assertEqual(self.versoes(), ["0.1.1"] * 3)
+        self.assertEqual(self.versoes(), ["0.1.1"] * 6)
         self.assertIn('version = "4.5"', (self.raiz / "Cargo.toml").read_text())
 
     def test_minor_reinicia_patch(self):
         resultado = self.executar("minor", "--aplicar")
         self.assertEqual(resultado.returncode, 0, resultado.stderr)
-        self.assertEqual(self.versoes(), ["0.2.0"] * 3)
+        self.assertEqual(self.versoes(), ["0.2.0"] * 6)
 
     def test_major_rejeitado_e_manifestos_intocados(self):
         resultado = self.executar("major", "--aplicar")
         self.assertNotEqual(resultado.returncode, 0)
-        self.assertEqual(self.versoes(), ["0.1.0"] * 3)
+        self.assertEqual(self.versoes(), ["0.1.0"] * 6)
 
     def test_recusa_versao_desincronizada_sem_tocar_em_nada(self):
         arquivo = self.raiz / "pyproject.toml"
         arquivo.write_text(arquivo.read_text().replace("0.1.0", "0.2.0"))
-        antes = {p.name: p.read_bytes() for p in self.raiz.iterdir()}
+        antes = {
+            p.relative_to(self.raiz): p.read_bytes()
+            for p in self.raiz.rglob("*") if p.is_file()
+        }
         resultado = self.executar("patch", "--aplicar")
         self.assertNotEqual(resultado.returncode, 0)
-        self.assertEqual(antes, {p.name: p.read_bytes() for p in self.raiz.iterdir()})
+        depois = {
+            p.relative_to(self.raiz): p.read_bytes()
+            for p in self.raiz.rglob("*") if p.is_file()
+        }
+        self.assertEqual(antes, depois)
+
+    def test_recusa_iesei_desincronizado_sem_tocar_em_nada(self):
+        arquivo = self.raiz / "crates" / "iesei" / "Cargo.toml"
+        arquivo.write_text(arquivo.read_text().replace("0.1.0", "0.2.0"))
+        antes = {
+            p.relative_to(self.raiz): p.read_bytes()
+            for p in self.raiz.rglob("*") if p.is_file()
+        }
+        resultado = self.executar("patch", "--aplicar")
+        self.assertNotEqual(resultado.returncode, 0)
+        depois = {
+            p.relative_to(self.raiz): p.read_bytes()
+            for p in self.raiz.rglob("*") if p.is_file()
+        }
+        self.assertEqual(antes, depois)
 
     def test_recusa_lock_desincronizado(self):
         arquivo = self.raiz / "Cargo.lock"
-        arquivo.write_text(arquivo.read_text().replace('name = "ies"\nversion = "0.1.0"',
-                                                             'name = "ies"\nversion = "0.0.9"'))
+        arquivo.write_text(
+            arquivo.read_text().replace(
+                'name = "ies-sei"\nversion = "0.1.0"',
+                'name = "ies-sei"\nversion = "0.0.9"',
+            )
+        )
         resultado = self.executar("minor", "--aplicar")
         self.assertNotEqual(resultado.returncode, 0)
-        self.assertEqual(self.versoes(), ["0.1.0", "0.1.0", "0.0.9"])
+        self.assertEqual(
+            self.versoes(),
+            ["0.1.0", "0.1.0", "0.1.0", "0.1.0", "0.0.9", "0.1.0"],
+        )
 
     def test_recusa_prerelease_ate_suporte_explicito(self):
         arquivo = self.raiz / "Cargo.toml"

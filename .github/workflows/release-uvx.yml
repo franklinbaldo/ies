@@ -59,7 +59,7 @@ jobs:
     uses: ./.github/workflows/wheel-uvx.yml
 
   publicar:
-    name: Criar Release somente com 3 wheels aprovados
+    name: Criar Release somente com 4 wheels aprovados
     needs: [validar, wheels]
     runs-on: ubuntu-24.04
     permissions:
@@ -77,8 +77,8 @@ jobs:
           mkdir -p dist
           gh run download "$GITHUB_RUN_ID" --pattern 'ies-sei-wheel-*' --dir dist
           mapfile -d '' wheels < <(find dist -type f -name '*.whl' -print0)
-          if [ "${#wheels[@]}" -ne 3 ]; then
-            printf 'Esperados 3 wheels; encontrados %s\n' "${#wheels[@]}" >&2
+          if [ "${#wheels[@]}" -ne 4 ]; then
+            printf 'Esperados 4 wheels; encontrados %s\n' "${#wheels[@]}" >&2
             exit 1
           fi
           : > SHA256SUMS
@@ -110,8 +110,39 @@ jobs:
           mkdir -p artifacts dist
           gh run download "$GITHUB_RUN_ID" --pattern 'ies-sei-wheel-*' --dir artifacts
           find artifacts -type f -name '*.whl' -exec cp -t dist/ {} +
-          test "$(find dist -maxdepth 1 -type f -name '*.whl' | wc -l)" -eq 3
+          test "$(find dist -maxdepth 1 -type f -name '*.whl' | wc -l)" -eq 4
       - name: Publicar wheels no PyPI por Trusted Publishing
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/
+
+  crates_io:
+    name: Publicar iesei e ies-sei no crates.io por OIDC
+    needs: [validar, wheels, publicar]
+    runs-on: ubuntu-24.04
+    environment:
+      name: crates-io
+      url: https://crates.io/crates/ies-sei
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 20
+    steps:
+      - name: Checkout integral da tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar Rust fixado
+        shell: bash
+        run: rustup toolchain install 1.99.1 --profile minimal
+
+      - name: Obter token temporario do crates.io por Trusted Publishing
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
+      - name: Publicar iesei e ies-sei no crates.io
+        shell: bash
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --locked --workspace

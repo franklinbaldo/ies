@@ -60,33 +60,90 @@ def substituir_versao(texto: str, secao: str, anterior: str, proxima: str,
     return texto[:inicio] + substituido + texto[fim:]
 
 
+def substituir_dependencia(
+    texto: str, secao: str, dep: str, anterior: str, proxima: str
+) -> str:
+    cabecalhos = list(CABECALHO.finditer(texto))
+    encontrados = []
+    for indice, cabecalho in enumerate(cabecalhos):
+        if cabecalho.group().strip() != secao:
+            continue
+        fim = cabecalhos[indice + 1].start() if indice + 1 < len(cabecalhos) else len(texto)
+        encontrados.append((cabecalho.end(), fim, texto[cabecalho.end():fim]))
+    if len(encontrados) != 1:
+        raise ValueError(f"secao {secao} esperada uma vez; encontradas {len(encontrados)}")
+    inicio, fim, corpo = encontrados[0]
+    padrao = re.compile(
+        rf'(?m)^({re.escape(dep)}[ \t]*=[ \t]*\{{[^\n]*?\bversion[ \t]*=[ \t]*")([^"\n]+)(".*\}}[ \t]*)$'
+    )
+
+    def trocar(mo: re.Match[str]) -> str:
+        if mo.group(2) != anterior:
+            raise ValueError(f"{secao}.{dep}: versao da fonte difere da declarada")
+        return f"{mo.group(1)}{proxima}{mo.group(3)}"
+
+    substituido, quantidade = padrao.subn(trocar, corpo)
+    if quantidade != 1:
+        raise ValueError(f"{secao}.{dep}: esperado um campo version; encontrados {quantidade}")
+    return texto[:inicio] + substituido + texto[fim:]
+
+
 def preparar(raiz: Path, tipo: str) -> tuple[str, str, dict[Path, str]]:
-    fontes = {
-        nome: (raiz / nome).read_text(encoding="utf-8")
-        for nome in ("Cargo.toml", "pyproject.toml", "Cargo.lock")
+    caminhos = {
+        "Cargo.toml": raiz / "Cargo.toml",
+        "iesei": raiz / "crates" / "iesei" / "Cargo.toml",
+        "pyproject.toml": raiz / "pyproject.toml",
+        "Cargo.lock": raiz / "Cargo.lock",
     }
+    fontes = {nome: path.read_text(encoding="utf-8") for nome, path in caminhos.items()}
     cargo = tomllib.loads(fontes["Cargo.toml"])
+    iesei = tomllib.loads(fontes["iesei"])
     projeto = tomllib.loads(fontes["pyproject.toml"])
     lock = tomllib.loads(fontes["Cargo.lock"])
-    if cargo["package"]["name"] != "ies" or projeto["project"]["name"] != "ies-sei":
-        raise ValueError("manifestos nao descrevem IES / ies-sei")
-    pacotes = [p for p in lock["package"] if p["name"] == "ies"]
-    if len(pacotes) != 1:
-        raise ValueError("Cargo.lock deve conter exatamente um pacote ies")
+    if (
+        cargo["package"]["name"] != "ies-sei"
+        or iesei["package"]["name"] != "iesei"
+        or projeto["project"]["name"] != "ies-sei"
+    ):
+        raise ValueError("manifestos nao descrevem ies-sei / iesei")
+    dep_iesei = cargo.get("dependencies", {}).get("iesei")
+    if not isinstance(dep_iesei, dict) or "version" not in dep_iesei:
+        raise ValueError("dependencia iesei em Cargo.toml sem versao declarada")
+    pacotes_raiz = [p for p in lock["package"] if p["name"] == "ies-sei"]
+    if len(pacotes_raiz) != 1:
+        raise ValueError("Cargo.lock deve conter exatamente um pacote ies-sei")
+    pacotes_iesei = [p for p in lock["package"] if p["name"] == "iesei"]
+    if len(pacotes_iesei) != 1:
+        raise ValueError("Cargo.lock deve conter exatamente um pacote iesei")
     antiga = cargo["package"]["version"]
-    if projeto["project"]["version"] != antiga or pacotes[0]["version"] != antiga:
-        raise ValueError("versoes divergentes entre Cargo.toml, pyproject.toml e Cargo.lock")
+    if (
+        dep_iesei["version"] != antiga
+        or iesei["package"]["version"] != antiga
+        or projeto["project"]["version"] != antiga
+        or pacotes_raiz[0]["version"] != antiga
+        or pacotes_iesei[0]["version"] != antiga
+    ):
+        raise ValueError(
+            "versoes divergentes entre Cargo.toml, crates/iesei/Cargo.toml, pyproject.toml e Cargo.lock"
+        )
     nova = incrementar(antiga, tipo)
+    cargo_atualizado = substituir_versao(fontes["Cargo.toml"], "[package]", antiga, nova)
+    cargo_atualizado = substituir_dependencia(
+        cargo_atualizado, "[dependencies]", "iesei", antiga, nova
+    )
+    lock_atualizado = substituir_versao(
+        fontes["Cargo.lock"], "[[package]]", antiga, nova, "ies-sei"
+    )
+    lock_atualizado = substituir_versao(
+        lock_atualizado, "[[package]]", antiga, nova, "iesei"
+    )
     alterados = {
-        raiz / "Cargo.toml": substituir_versao(
-            fontes["Cargo.toml"], "[package]", antiga, nova
-        ),
-        raiz / "pyproject.toml": substituir_versao(
+        caminhos["Cargo.toml"]: cargo_atualizado,
+        caminhos["iesei"]: substituir_versao(fontes["iesei"], "[package]", antiga, nova),
+        caminhos["pyproject.toml"]: substituir_versao(
             fontes["pyproject.toml"], "[project]", antiga, nova
         ),
-        raiz / "Cargo.lock": substituir_versao(
-            fontes["Cargo.lock"], "[[package]]", antiga, nova, "ies"
-        ),
+        caminhos["Cargo.lock"]: lock_atualizado,
     }
     return antiga, nova, alterados
 
@@ -96,7 +153,7 @@ def main() -> int:
     parser.add_argument("tipo", choices=("minor", "patch"))
     parser.add_argument("raiz", nargs="?", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--aplicar", action="store_true",
-                        help="escrever os tres arquivos apos validar a proposta")
+                        help="escrever os quatro arquivos apos validar a proposta")
     args = parser.parse_args()
     try:
         anterior, proxima, alterados = preparar(args.raiz, args.tipo)
@@ -124,7 +181,7 @@ def main() -> int:
     finally:
         for temporario in temporarios:
             temporario.unlink(missing_ok=True)
-    print("APLICADO: Cargo.toml, pyproject.toml, Cargo.lock")
+    print("APLICADO: Cargo.toml, crates/iesei/Cargo.toml, pyproject.toml, Cargo.lock")
     return 0
 
 
