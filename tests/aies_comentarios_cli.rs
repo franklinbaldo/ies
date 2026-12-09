@@ -38,6 +38,8 @@ mod acessos_externos;
 mod assinaturas_externas;
 #[path = "aies_comentarios_cli/pontos_de_controle.rs"]
 mod pontos_de_controle;
+#[path = "aies_comentarios_cli/reuso_leituras.rs"]
+mod reuso_leituras;
 
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-257-comentarios";
@@ -301,9 +303,15 @@ fn com_bancada<T>(
         }
     });
     let chamar = |args: &[&str]| {
+        let sem_indice = args.contains(&"__sem_indice");
+        let argumentos = args
+            .iter()
+            .copied()
+            .filter(|arg| *arg != "__sem_indice")
+            .collect::<Vec<_>>();
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
         comando
-            .args(args)
+            .args(&argumentos)
             .env("IES_URL_CONTROLE_FILE", &controle)
             .env("IES_COOKIE_FILE", &cookie)
             .env("IES_ORIGEM_FILE", &origem)
@@ -317,7 +325,17 @@ fn com_bancada<T>(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE");
-        if args.ends_with(&["unidade", "painel"]) || args.ends_with(&["unidade", "atual"]) {
+        if matches!(modo, Modo::Completa) && !sem_indice {
+            comando
+                .env(
+                    "IES_INDICE_FILE",
+                    pasta.0.join("indice").join("ies.sqlite3"),
+                )
+                .env_remove("IES_SEM_INDICE");
+        }
+        if argumentos.ends_with(&["unidade", "painel"])
+            || argumentos.ends_with(&["unidade", "atual"])
+        {
             // O IES cria o diretório do índice com 0700. A pasta da
             // identidade TLS existe antes do comando e tem o modo padrão.
             comando
@@ -330,6 +348,11 @@ fn com_bancada<T>(
         if args.contains(&"liberar-acesso-externo") || args.contains(&"liberar-assinatura-externa")
         {
             comando.env("IES_CREDENCIAIS_FILE", &credenciais);
+        }
+        if sem_indice {
+            comando
+                .env("IES_SEM_INDICE", "1")
+                .env_remove("IES_INDICE_FILE");
         }
         comando.output().unwrap()
     };
@@ -531,6 +554,7 @@ fn verificar(modo: Modo, saida: &Output, eventos: &[String]) {
 fn bdd_257_01_lista_completa_na_cli_real() {
     executar(Modo::Completa);
 }
+
 #[test]
 fn bdd_257_01_pagina_incompleta_nao_e_lista_total() {
     executar(Modo::Parcial);

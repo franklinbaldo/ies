@@ -66,6 +66,66 @@ fn cli_lista_acessos_externos_ativos_e_cancelados_sem_post() {
 }
 
 #[test]
+fn trabalho_guardado_reduz_a_segunda_leitura_com_unidade_conferida() {
+    let ((primeira, segunda, sem_indice), eventos) = com_bancada(
+        Modo::Completa,
+        || {
+            let (mut banco, origem) = estado(Modo::Desconhecida);
+            guardar(
+                &mut banco,
+                &origem,
+                CENARIO,
+                "10",
+                "TESTE",
+                &[item("007", "")],
+            )
+            .unwrap();
+            (banco, origem)
+        },
+        |chamar| {
+            let sem_indice = [COMANDO, &["__sem_indice"]].concat();
+            (chamar(COMANDO), chamar(COMANDO), chamar(&sem_indice))
+        },
+    );
+    let json = |saida: &std::process::Output| -> Value {
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        serde_json::from_slice(&saida.stdout).unwrap()
+    };
+    let primeira = json(&primeira);
+    let segunda = json(&segunda);
+    let sem_indice = json(&sem_indice);
+    assert_eq!(primeira["itens"], segunda["itens"]);
+    assert_eq!(primeira["total"], segunda["total"]);
+    assert_eq!(primeira["processo"], segunda["processo"]);
+    assert_eq!(primeira["itens"], sem_indice["itens"]);
+    assert_eq!(primeira["total"], sem_indice["total"]);
+    assert_eq!(primeira["processo"], sem_indice["processo"]);
+    assert_eq!(primeira["requisicoes"], 4);
+    assert_eq!(segunda["requisicoes"], 3);
+    assert_eq!(sem_indice["requisicoes"], 4);
+    assert_eq!(
+        eventos,
+        [
+            "GET procedimento_controlar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET acesso_externo_gerenciar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET acesso_externo_gerenciar",
+            "GET procedimento_controlar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET acesso_externo_gerenciar",
+        ]
+    );
+}
+
+#[test]
 fn cli_recusa_acesso_externo_sem_oferta_na_unidade() {
     let (saida, eventos) = com_bancada(
         Modo::Desconhecida,
