@@ -100,6 +100,7 @@ pub(super) fn concluir_na_arvore_do_lote<V: EnvioDoProcesso, F: FimDaLeitura>(
         resolvido_por: arvore.resolvido_por,
         trabalho: None,
         trabalho_processual: None,
+        arvore_publicada: None,
     };
     leitura.concluir(
         &contexto.instalacao,

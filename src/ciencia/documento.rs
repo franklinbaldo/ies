@@ -12,8 +12,8 @@ use crate::instalacao::Instalacao;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
-    EnvioDoProcesso, ErroDocumentoObter, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
-    abrir_documento_na_arvore,
+    DocumentoNaArvoreAberto, EnvioDoProcesso, ErroDocumentoObter, PedidoDoAnexo, PedidoDoDocumento,
+    SessaoDoProcesso, abrir_documento_na_arvore, reler_html_do_documento_publicado,
 };
 use crate::transporte::validacao_da_infra::mensagem_de_validacao_da_infra;
 use crate::transporte::{FalhaTransporte, decodificar_resposta};
@@ -105,12 +105,12 @@ pub(crate) fn ciencia_no_documento<V: EnvioDoProcesso>(
         return Err(ErroCienciaDocumento::CienciaNaoOferecida);
     }
     let mut feito = CienciaDoDocumento {
-        numero: aberto.numero,
-        id_documento: aberto.id_documento,
-        rotulo: aberto.rotulo,
-        processo_nup: aberto.processo.nup,
-        id_procedimento: aberto.processo.id,
-        unidade: aberto.unidade,
+        numero: aberto.numero.clone(),
+        id_documento: aberto.id_documento.clone(),
+        rotulo: aberto.rotulo.clone(),
+        processo_nup: aberto.processo.nup.clone(),
+        id_procedimento: aberto.processo.id.clone(),
+        unidade: aberto.unidade.clone(),
         confirmado: pedido.confirmar,
         verificado: false,
         id_atividade: None,
@@ -153,13 +153,11 @@ pub(crate) fn ciencia_no_documento<V: EnvioDoProcesso>(
     let atividade = aceite.as_ref().ok().map(String::as_str);
     let prova = verificar(
         sessao,
-        pedido,
+        &abertura,
         indice,
         &instalacao,
-        &cookie,
         &mut rede,
-        &feito.id_procedimento,
-        &feito.id_documento,
+        &aberto,
         atividade,
     );
     let (atividade, falha_do_aceite) = match aceite {
@@ -211,37 +209,35 @@ fn ler_aceite<V: EnvioDoProcesso>(
     .map_err(FalhaDoAceite::Aceite)
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "A releitura usa a sessão, o pedido, o índice e a rede do aceite, e confere os ids e a atividade lidos antes do GET"
-)]
 fn verificar<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
-    pedido: &PedidoDaCienciaDocumento<'_>,
+    abertura: &PedidoDoDocumento<'_>,
     indice: &IndiceLocal,
     instalacao: &Instalacao,
-    cookie: &str,
     rede: &mut Contador<'_, V>,
-    id_procedimento: &str,
-    id_documento: &str,
+    antes: &DocumentoNaArvoreAberto,
     atividade: Option<&str>,
 ) -> Result<(bool, Option<String>), VerificacaoDaCienciaDoDocumento> {
-    let abertura = PedidoDoDocumento {
-        numero: pedido.numero,
-        processo: pedido.processo,
-        unidade: pedido.unidade,
-        anexo: PedidoDoAnexo::default(),
+    let id_procedimento = &antes.processo.id;
+    let id_documento = &antes.id_documento;
+    let html = match reler_html_do_documento_publicado(sessao, abertura, indice, rede, antes)? {
+        Some(html) => html,
+        None => {
+            let novo = abrir_documento_na_arvore(sessao, abertura, indice, rede)?;
+            if &novo.id_documento != id_documento || &novo.processo.id != id_procedimento {
+                return Err(
+                    VerificacaoDaCienciaDoDocumento::IdentidadeDoDocumentoAlteradaNaReleitura,
+                );
+            }
+            novo.html
+        }
     };
-    let novo = abrir_documento_na_arvore(sessao, &abertura, indice, rede)?;
-    if novo.id_documento != id_documento || novo.processo.id != id_procedimento {
-        return Err(VerificacaoDaCienciaDoDocumento::IdentidadeDoDocumentoAlteradaNaReleitura);
-    }
     let Some(atividade) = atividade else {
         return Err(VerificacaoDaCienciaDoDocumento::AceiteSemAtividadeDoDocumento);
     };
-    let lista = lista_do_documento(instalacao, &novo.html, id_procedimento, id_documento)?
+    let lista = lista_do_documento(instalacao, &html, id_procedimento, id_documento)?
         .ok_or(VerificacaoDaCienciaDoDocumento::ListaDeCienciasDoDocumentoAusente)?;
-    let resposta = rede.get_sem_seguir(lista.as_str(), cookie)?;
+    let resposta = rede.get_sem_seguir(lista.as_str(), &antes.cookie)?;
     let html = decodificar_resposta(resposta.resposta)?;
     let presente = atividade_na_lista(&html, atividade)?;
     let usuario = if presente {

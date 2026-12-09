@@ -25,11 +25,11 @@ fn bdd_271_02_ciencia_documental_uma_vez_com_lista_e_sqlite() {
     assert_eq!(qtde, 0, "prévia não grava ciência");
     drop(banco);
 
-    // Nova invocação: 4 abertura + 1 tela + 1 aceite + 4 releitura + 1 lista.
+    // Nova invocação: 4 abertura + 1 tela + 1 aceite + 1 árvore + 1 lista.
     let confirmado = executar(
         &pasta,
         &["--json", "documento", "ciente", DOC, "--confirmar"],
-        11,
+        8,
     );
     assert_eq!(
         confirmado.status.code(),
@@ -44,7 +44,7 @@ fn bdd_271_02_ciencia_documental_uma_vez_com_lista_e_sqlite() {
     assert_eq!(feito["numero"], DOC);
     assert_eq!(feito["id_documento"], "42");
     assert_eq!(feito["processo"]["id"], "7");
-    assert_eq!(feito["requisicoes"], 11);
+    assert_eq!(feito["requisicoes"], 8);
     assert!(
         feito["usuario"].is_null(),
         "sem identidade de sessão não se inventa nome"
@@ -121,7 +121,7 @@ fn bdd_271_02_ciencias_de_documentos_distintos_nao_se_confundem() {
     let primeira = executar(
         &pasta,
         &["--json", "documento", "ciente", DOC, "--confirmar"],
-        11,
+        8,
     );
     assert_eq!(
         primeira.status.code(),
@@ -160,7 +160,7 @@ fn bdd_271_02_ciencias_de_documentos_distintos_nao_se_confundem() {
     let segunda = executar(
         &pasta,
         &["--json", "documento", "ciente", OUTRO_DOC, "--confirmar"],
-        11,
+        8,
     );
     assert_eq!(
         segunda.status.code(),
@@ -222,7 +222,7 @@ fn bdd_271_02_ciencia_guarda_o_usuario_da_sessao_simulada() {
     let confirmado = executar(
         &pasta,
         &["--json", "documento", "ciente", DOC, "--confirmar"],
-        11,
+        8,
     );
     assert_eq!(
         confirmado.status.code(),
@@ -275,12 +275,12 @@ fn bdd_271_03_ciencia_persistida_sem_prova_na_lista_falha_sem_retry() {
         .unwrap();
     drop(banco);
 
-    // O mesmo orçamento de 11 GETs do aceite verificável: o mutador é
+    // O mesmo orçamento do aceite verificável: o GET mutador é
     // enviado uma única vez, seguido da árvore e da Lista independentes.
     let resultado = executar(
         &pasta,
         &["--json", "documento", "ciente", DOC, "--confirmar"],
-        11,
+        8,
     );
     falha(&resultado, "NaoConfirmado");
 
