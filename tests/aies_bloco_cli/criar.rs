@@ -1,5 +1,5 @@
 //! #876: hipótese sintética de prévia, não replay do POST original.
-use super::fluxo::executar_fluxo_modo;
+use super::fluxo::{executar_criar_com_escopo, executar_fluxo_modo};
 use super::{CENARIO, Cenario, Command, ORIGEM, executar_fluxo, json};
 use rusqlite::{Connection, params};
 
@@ -88,6 +88,55 @@ fn criar_bloco_confirmado_preserva_homonimo_e_persiste_novo_id() {
     assert!(pedidos[3].starts_with("POST "));
     assert!(pedidos[3].contains("acao=bloco_assinatura_cadastrar"));
     assert!(pedidos[5].contains("acao=bloco_assinatura_listar"));
+}
+
+#[test]
+fn criar_bloco_com_escopo_frio_rele_a_lista_sem_reabrir_controle() {
+    let (saida, pedidos) = executar_criar_com_escopo(false);
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let valor = json(&saida);
+    assert_eq!(valor["bloco"]["numero"], "2197");
+    assert_eq!(valor["confirmado"], true);
+    assert_eq!(pedidos.len(), 5);
+    assert!(pedidos[0].contains("acao=procedimento_controlar"));
+    assert!(pedidos[1].contains("acao=bloco_assinatura_listar"));
+    assert!(pedidos[2].contains("acao=bloco_assinatura_cadastrar"));
+    assert!(pedidos[3].starts_with("POST "));
+    assert!(pedidos[3].contains("acao=bloco_assinatura_cadastrar"));
+    assert!(pedidos[4].contains("acao=bloco_assinatura_listar"));
+    assert_eq!(pedidos.iter().filter(|p| p.starts_with("POST ")).count(), 1);
+    for indice in [0, 1, 4] {
+        assert!(pedidos[indice].contains("infra_sistema=100000100"));
+        assert!(pedidos[indice].contains("infra_unidade_atual=110000001"));
+    }
+}
+
+#[test]
+fn criar_bloco_com_indice_aquecido_rele_a_lista_independentemente() {
+    let (saida, pedidos) = executar_criar_com_escopo(true);
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let valor = json(&saida);
+    assert_eq!(valor["bloco"]["numero"], "2197");
+    assert_eq!(valor["confirmado"], true);
+    assert_eq!(pedidos.len(), 4);
+    assert!(pedidos[0].contains("acao=bloco_assinatura_listar"));
+    assert!(pedidos[1].contains("acao=bloco_assinatura_cadastrar"));
+    assert!(pedidos[2].starts_with("POST "));
+    assert!(pedidos[2].contains("acao=bloco_assinatura_cadastrar"));
+    assert!(pedidos[3].contains("acao=bloco_assinatura_listar"));
+    assert_eq!(pedidos.iter().filter(|p| p.starts_with("POST ")).count(), 1);
+    for indice in [0, 3] {
+        assert!(pedidos[indice].contains("infra_sistema=100000100"));
+        assert!(pedidos[indice].contains("infra_unidade_atual=110000001"));
+    }
 }
 
 #[test]
