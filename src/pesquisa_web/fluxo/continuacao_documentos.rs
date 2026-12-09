@@ -1,0 +1,171 @@
+use super::*;
+
+/// Tenta a próxima página a partir da submissão preservada pela resposta
+/// anterior. O chamador faz o fallback integral quando qualquer conferência
+/// falhar, incluindo recusa do servidor.
+pub(crate) fn buscar_documentos_com_oferta<V: EnvioDoControle>(
+    sessao: &SessaoDaBusca<'_>,
+    pedido: &PedidoDeBusca<'_>,
+    filtros: FiltrosDaPesquisa<'_>,
+    oferta: &OfertaDePaginacao,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+) -> Result<BuscaRealizada<super::documentos::RespostaDeDocumentos>, (ErroBuscaDeProcesso, u8)> {
+    let instalacao = Instalacao::interpretar(sessao.origem)
+        .ok_or((ErroBuscaDeProcesso::ContinuacaoDeOutraInstalacao, 0))?;
+    if !oferta.cursor_coerente()
+        || oferta.pagina_seguinte != pedido.pagina.unwrap_or(1)
+        || pedido
+            .unidade
+            .is_some_and(|u| u.split_whitespace().collect::<Vec<_>>().join(" ") != oferta.unidade)
+    {
+        return Err((
+            ErroBuscaDeProcesso::Paginacao(
+                ErroPaginacaoDaPesquisa::FaixaDaPesquisaDiferenteDaPaginaSolicitada,
+            ),
+            0,
+        ));
+    }
+    let submissao = oferta
+        .submissao
+        .restaurar_paginacao(
+            &super::paginacao::PAGINAR_PESQUISA_DE_PROTOCOLO,
+            &instalacao,
+            oferta.inicio,
+        )
+        .map_err(|erro| {
+            (
+                ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Submissao(erro)),
+                0,
+            )
+        })?;
+    let selecoes: Vec<_> = oferta
+        .selecoes
+        .iter()
+        .map(|selecao| {
+            selecao.restaurar().ok_or((
+                ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Submissao(
+                    crate::formulario_web::ErroSubmissaoFormulario::FormularioAusenteNaTela,
+                )),
+                0,
+            ))
+        })
+        .collect::<Result<_, _>>()?;
+    let filtros = FiltrosDaPesquisa {
+        selecoes: &selecoes,
+        orgaos_resolvidos: oferta.orgaos_resolvidos.as_deref(),
+        ..filtros
+    };
+    let pagina = PedidoDePaginaDaPesquisa {
+        numero: u64::from(oferta.pagina_seguinte),
+        inicio: oferta.inicio,
+        total: oferta.total,
+        esperada: oferta.faixa,
+    };
+    let mut requisicoes = ContagemDeRequisicoes::default();
+    let resultado = (|| {
+        let (enviada, resultado) = enviar(sessao.cookie, envio, &mut requisicoes, submissao)?;
+        let html = match enviada {
+            RespostaDoEnvio::Html(html) => html,
+            RespostaDoEnvio::Redirecionamento(_) => {
+                return Err(ErroBuscaDeProcesso::Paginacao(
+                    ErroPaginacaoDaPesquisa::RedirecionamentoAoPaginarAPesquisa,
+                ));
+            }
+        };
+        super::selecoes::conferir_eco(&html, filtros)?;
+        conferir_protocolo_servido(&html, pedido.termo).map_err(ErroBuscaDeProcesso::Paginacao)?;
+        if let Some(esperados) = filtros.orgaos_resolvidos {
+            super::formulario_pesquisa::conferir_orgaos(&html, esperados)?;
+        }
+        let resposta = EmDocumentos::ler_pagina(&html, (pagina.esperada, pagina.numero))
+            .map_err(|erro| ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Resposta(erro)))?;
+        let contagem = EmDocumentos::contagem(&resposta);
+        conferir_contagem(&pagina, contagem)?;
+        let pagina_seguinte =
+            proxima_pagina_oferecida(contagem, Some(&html), oferta.pagina_seguinte);
+        let oferta_paginacao = pagina_seguinte.and_then(|seguinte| {
+            oferta_paginacao_documentos(
+                super::regras_formulario::PesquisarEm::Documentos,
+                &instalacao,
+                &resultado.url,
+                &resultado.mime,
+                &html,
+                &oferta.unidade,
+                pedido.termo,
+                oferta.pagina_seguinte,
+                seguinte,
+                contagem,
+                filtros,
+                &selecoes,
+                filtros.orgaos_resolvidos,
+            )
+        });
+        let contato_avancado = super::selecoes::contato_selecionado(&selecoes, filtros.avancados);
+        EmDocumentos::colher(&resposta, colheita, &resultado.url);
+        Ok(BuscaRealizada {
+            unidade: oferta.unidade.clone(),
+            resposta,
+            proxima_pagina: pagina_seguinte,
+            contato_resolvido: None,
+            contato_avancado,
+            requisicoes: requisicoes.total_u8(),
+            trabalho: None,
+            oferta_paginacao,
+        })
+    })();
+    resultado.map_err(|erro| (erro, requisicoes.total_u8()))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn oferta_paginacao_documentos(
+    em: super::regras_formulario::PesquisarEm,
+    instalacao: &Instalacao,
+    url: &str,
+    mime: &str,
+    html: &crate::tela_html::HtmlServido,
+    unidade: &str,
+    termo: &str,
+    pagina_emitida: u32,
+    pagina_seguinte: u32,
+    contagem: super::paginacao::Contagem,
+    filtros: FiltrosDaPesquisa<'_>,
+    selecoes: &[super::selecoes::Selecao],
+    orgaos_resolvidos: Option<&[String]>,
+) -> Option<OfertaDePaginacao> {
+    if em != super::regras_formulario::PesquisarEm::Documentos {
+        return None;
+    }
+    let pedido =
+        planejar_pagina_seguinte(contagem, html, pagina_emitida, pagina_seguinte).ok()??;
+    let codificacao = codificacao_da_tela(mime)?;
+    let tela = TelaServida {
+        url,
+        html,
+        codificacao,
+    };
+    let submissao = derivar_pagina_em_filtrada(
+        em,
+        instalacao,
+        &tela,
+        (unidade, termo),
+        pedido.inicio,
+        filtros,
+    )
+    .ok()?;
+    let submissao = submissao.guardada().ok()?;
+    Some(OfertaDePaginacao {
+        pagina_emitida,
+        pagina_seguinte,
+        inicio: pedido.inicio,
+        faixa: pedido.esperada,
+        total: pedido.total,
+        unidade: unidade.to_owned(),
+        submissao,
+        selecoes: selecoes
+            .iter()
+            .map(super::selecoes::Selecao::guardar)
+            .collect(),
+        orgaos_resolvidos: orgaos_resolvidos.map(<[String]>::to_vec),
+    })
+}
