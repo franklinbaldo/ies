@@ -48,9 +48,9 @@ fn processo_unico_publica_so_o_id_e_o_termo() {
 #[test]
 fn lista_publica_total_faixa_e_numeros() {
     let lista = ListaDaPesquisa {
-        processos: vec![ResultadoPesquisa {
-            numero: NumeroProcesso::novo("00001.000011/2026-00").unwrap(),
-        }],
+        processos: vec![ResultadoPesquisa::sem_link(
+            NumeroProcesso::novo("00001.000011/2026-00").unwrap(),
+        )],
         total_declarado: 1234,
         faixa: FaixaDaPesquisa {
             inicio: 11,
