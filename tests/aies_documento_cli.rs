@@ -477,7 +477,10 @@ fn executar_com_sessao_e_assinaturas(
         .env_remove("IES_INDICE_FILE")
         .env_remove("IES_SEM_INDICE");
     if indexado {
-        comando.env("IES_INDICE_FILE", pasta.0.join("indice.sqlite3"));
+        comando.env(
+            "IES_INDICE_FILE",
+            pasta.0.join("indice").join("ies.sqlite3"),
+        );
     } else if sem_indice {
         comando.env("IES_SEM_INDICE", "1");
     }

@@ -1,7 +1,14 @@
 use super::*;
 
 fn conferir_indice_aquecido(pasta: &Pasta) {
-    let caminho = pasta.0.join("indice.sqlite3");
+    let diretorio = pasta.0.join("indice");
+    assert!(diretorio.exists(), "pasta privada do índice não foi criada");
+    assert_eq!(
+        fs::metadata(&diretorio).unwrap().permissions().mode() & 0o777,
+        0o700,
+        "pasta do índice não foi criada com permissão privada"
+    );
+    let caminho = diretorio.join("ies.sqlite3");
     assert!(caminho.exists(), "SQLite local não foi criado");
     let banco = Connection::open(caminho).unwrap();
     let (id_processo, id_documento): (String, String) = banco
