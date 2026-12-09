@@ -17,6 +17,8 @@ e a [validação externa](https://github.com/franklinbaldo/ies/issues/583).
   branch quando houver conflito ou quando mudanças na base afetarem o resultado.
 - Coordene alterações concorrentes. O autor ou um mantenedor autorizado pode
   corrigir a PR existente e executar novamente os checks aplicáveis.
+- Em uma frente paralela, comece pela `origin/main` atualizada. Faça
+  código, testes e documentação no checkout da sua branch.
 - Draft é opcional. Integre por squash quando os checks aplicáveis ao commit
   atual passarem. Use a [política de CI](docs/ci.md) para escolher a validação.
 - Use as fichas em `team/`, o Cafezinho e as memórias quando ajudarem a
