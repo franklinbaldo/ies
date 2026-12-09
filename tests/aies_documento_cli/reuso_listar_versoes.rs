@@ -14,13 +14,13 @@ fn conferir_leituras(args: &[&str], quente_esperada: usize) {
     let eventos_frios = fs::read_to_string(pasta.0.join("eventos")).unwrap();
 
     let quente = executar(&pasta, &frios, quente_esperada);
+    let eventos_quentes = fs::read_to_string(pasta.0.join("eventos")).unwrap();
     assert_eq!(
         quente.status.code(),
         Some(0),
-        "{}",
-        String::from_utf8_lossy(&quente.stderr)
+        "{}; eventos frios: {eventos_frios}; eventos quentes: {eventos_quentes}",
+        String::from_utf8_lossy(&quente.stderr),
     );
-    let eventos_quentes = fs::read_to_string(pasta.0.join("eventos")).unwrap();
 
     let mut sem_indice = args.to_vec();
     sem_indice.extend(["__sem_indice", "__eventos"]);
