@@ -2,8 +2,9 @@ use super::destinos::{
     cadastro::{self, CadastroConfirmacao},
     confirmacao::ler_detalhe,
 };
-use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao};
+use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
@@ -14,10 +15,10 @@ use crate::instalacao::Instalacao;
 use crate::tela_html::arvore;
 use crate::{
     Cli,
-    bloco::{self, ListaComLinks, ListaDeBlocos, TipoBloco},
+    bloco::{self, ListaDeBlocos, TipoBloco},
     bloco_detalhe::BlocoDetalhado,
     bloco_estado::EstadoDoBloco,
-    configuracao, controle_reconhecido, transporte,
+    configuracao, transporte,
 };
 
 const ORIGEM: &str = "https://sei.test/sei";
@@ -111,31 +112,37 @@ struct Observado {
 
 fn observar<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
+    colheita: &Colheita<'_>,
     esperada: Option<&str>,
     alvo: u64,
     lexical: Option<&str>,
     inicial: bool,
     envio: &mut V,
 ) -> anyhow::Result<Observado> {
-    let controle = super::ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| envio.get(url, cookie),
-    )?;
-    let unidade = controle_reconhecido::unidade_do_controle(&controle.html)?;
-    if esperada.is_some_and(|v| v.split_whitespace().collect::<Vec<_>>().join(" ") != unidade) {
-        return Err(FalhaLeitura::UnidadeInesperada.into());
-    }
-    let url_lista = bloco::link_do_menu(
-        &controle.instalacao,
-        &controle.url,
-        &controle.html,
-        TipoBloco::Assinatura,
-    )?;
+    let mut abertura = Abertura::nova(sessao, colheita, envio);
+    let (unidade, lista_aberta) =
+        if let Some((unidade, lista)) = abertura.guardada(TipoBloco::Assinatura, esperada)? {
+            (unidade, lista)
+        } else {
+            let (controle, unidade) = abertura.controle(esperada)?;
+            let url_lista = bloco::link_do_menu(
+                &controle.instalacao,
+                &controle.url,
+                &controle.html,
+                TipoBloco::Assinatura,
+            )?;
+            let lista = abertura.publicada(
+                &controle.instalacao,
+                &url_lista,
+                TipoBloco::Assinatura,
+                &unidade,
+            )?;
+            (unidade, lista)
+        };
+    let url_lista = lista_aberta.tela.url.clone();
+    let lista = lista_aberta.lista;
+    let instalacao = lista_aberta.tela.instalacao;
     let cookie = sessao.cookie().valor()?;
-    let html = transporte::decodificar_resposta(envio.get(&url_lista, cookie)?)?;
-    let lista: ListaComLinks = bloco::ler_lista(&html, TipoBloco::Assinatura)?;
     let numero = selecionar(&lista.lista, alvo)?;
     anyhow::ensure!(lexical.is_none_or(|n| n == numero), "IdentidadeDoBloco");
     if inicial {
@@ -149,18 +156,11 @@ fn observar<V: EnvioDoControle>(
         );
     }
     // Cadastro tem link independente de disponibilizar. Sua presença NÃO autoriza a escrita.
-    let url = lista.url_de_alteracao(&controle.instalacao, &url_lista, &numero)?;
+    let url = lista.url_de_alteracao(&instalacao, &url_lista, &numero)?;
     let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
     let cadastro = cadastro::ler_confirmacao(&html, &numero);
     // Mesmo se cadastro não for válido, tentar detalhe independente.
-    let detalhe = ler_detalhe(
-        &controle.instalacao,
-        &url_lista,
-        &lista,
-        &numero,
-        cookie,
-        envio,
-    );
+    let detalhe = ler_detalhe(&instalacao, &url_lista, &lista, &numero, cookie, envio);
     let (cadastro, detalhe) = (cadastro?, detalhe?);
     let submissao = if inicial {
         anyhow::ensure!(
@@ -169,13 +169,13 @@ fn observar<V: EnvioDoControle>(
                 && !cadastro.destinos.is_empty(),
             "BlocoNaoElegivel"
         );
-        let url = lista.url_de_disponibilizacao(&controle.instalacao, &url_lista, &numero)?;
+        let url = lista.url_de_disponibilizacao(&instalacao, &url_lista, &numero)?;
         let resposta = envio.get(&url, cookie)?;
         let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
             .ok_or(FalhaLeitura::NaoConfirmado)?;
         let html = transporte::decodificar_resposta(resposta)?;
         Some(derivar(
-            &controle.instalacao,
+            &instalacao,
             &TelaServida {
                 url: &url,
                 html: &html,
@@ -214,6 +214,7 @@ struct Recibo {
 
 fn executar_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
+    colheita: &Colheita<'_>,
     unidade: Option<&str>,
     alvo: u64,
     confirmar: bool,
@@ -223,7 +224,7 @@ fn executar_via<V: EnvioDoControle>(
     let Observado {
         foto: mut esperada,
         submissao,
-    } = observar(sessao, unidade, alvo, None, true, envio)?;
+    } = observar(sessao, colheita, unidade, alvo, None, true, envio)?;
     let numero = esperada.detalhe.numero.clone();
     if confirmar {
         let s = submissao.ok_or(FalhaLeitura::NaoConfirmado)?;
@@ -241,6 +242,7 @@ fn executar_via<V: EnvioDoControle>(
         });
         let depois = observar(
             sessao,
+            colheita,
             Some(&esperada.unidade),
             alvo,
             Some(&numero),
@@ -272,8 +274,11 @@ fn executar_via<V: EnvioDoControle>(
 pub(super) fn executar(cli: &Cli, alvo: u64, confirmar: bool) -> anyhow::Result<()> {
     let a = configuracao::arquivos_de_acesso()?;
     let sessao = ReferenciasDaSessao::ler(&a.url_controle, &a.origem, &a.cookie)?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&a);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let recibo = executar_via(
         &sessao,
+        &colheita,
         cli.unidade.as_deref(),
         alvo,
         confirmar,

@@ -11,11 +11,13 @@ const HASH: &str = protocolo_sintetico::INFRA_HASH;
 pub(crate) mod cancelar_disponibilizacao;
 pub(crate) mod concluir;
 pub(crate) mod devolver;
+mod escopo;
 pub(crate) mod excluir;
 pub(crate) mod reabrir;
 
 pub(crate) fn acrescentar_menu(
     mut resposta: Resposta,
+    alvo: &str,
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
@@ -23,15 +25,15 @@ pub(crate) fn acrescentar_menu(
     if resposta.estado != Estado::Ok || !resposta.corpo.contains("</body>") {
         return resposta;
     }
+    let contexto = escopo::do_alvo(alvo).map_or_else(String::new, escopo::Escopo::query_html);
     let mut links = String::new();
     for tipo in [Tipo::Assinatura, Tipo::Interno, Tipo::Reuniao] {
         match blocos::ler(banco, instalacao, cenario, tipo) {
             Ok(Some(_)) => {
                 write!(
                     links,
-                    "<a href='controlador.php?acao={}&amp;infra_hash={HASH}'>Blocos {}</a>",
-                    tipo.acao(),
-                    tipo.nome()
+                    "<a href='controlador.php?acao={}{contexto}&amp;infra_hash={HASH}'>Blocos {}</a>",
+                    tipo.acao(), tipo.nome()
                 )
                 .expect("escrever em String");
             }
@@ -67,6 +69,7 @@ struct PerfilLista {
     inclui_concluidos: bool,
     cancelaveis: Vec<String>,
     excluiveis: Vec<String>,
+    contexto: escopo::Html,
 }
 
 fn html(
@@ -78,9 +81,14 @@ fn html(
     devolviveis: &[String],
     perfil: PerfilLista,
 ) -> String {
+    let escopo::Html { query, unidade } = perfil.contexto;
+    let unidade_html = unidade.map_or_else(String::new, |unidade| {
+        format!("<a id='lnkInfraUnidade'>{}</a>", escapar(&unidade))
+    });
     let mut saida = format!(
-        "<html><body><form id='frmBlocoLista' method='post' action='controlador.php?acao={}&amp;infra_hash={HASH}'>",
-        pagina.tipo.acao()
+        "<html><body>{unidade_html}<form id='frmBlocoLista' method='post' action='controlador.php?acao={acao}{contexto}&amp;infra_hash={HASH}'>",
+        acao = pagina.tipo.acao(),
+        contexto = query,
     );
     write!(
         saida,
@@ -258,6 +266,15 @@ pub(crate) fn responder(
     let Some(tipo) = parametro_unico(alvo, "acao").and_then(Tipo::da_acao) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
+    let escopo = escopo::do_alvo(alvo);
+    let unidade = if escopo.is_some() {
+        match iesei::banco_cassettes::ler(banco, instalacao, cenario) {
+            Ok(Some(controle)) => Some(controle.unidade.as_str().to_owned()),
+            _ => return Resposta::nova(Estado::DadosInsuficientes),
+        }
+    } else {
+        None
+    };
     let numero_pagina = if metodo == "GET" {
         1
     } else {
@@ -396,6 +413,7 @@ pub(crate) fn responder(
                     inclui_concluidos,
                     cancelaveis,
                     excluiveis,
+                    contexto: escopo::html(escopo, unidade.as_deref()),
                 },
             );
             if tx.commit().is_err() {
