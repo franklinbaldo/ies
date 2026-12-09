@@ -13,6 +13,7 @@ pub(crate) use grupos_acompanhamento::{GrupoAcompanhamento, criar as criar_grupo
 
 #[path = "unidade_acompanhamentos.rs"]
 mod acompanhamentos;
+pub(crate) use acompanhamentos::link_para_indice as link_para_acompanhamentos;
 
 pub(crate) use grupos_email::{GrupoEmail, obter as obter_grupo_email};
 

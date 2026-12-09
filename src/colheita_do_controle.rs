@@ -333,7 +333,7 @@ impl<'i> Colheita<'i> {
                 ),
                 (
                     AcaoDoSei::AcompanhamentoListar,
-                    crate::unidade_acompanhamentos::link_para_indice(
+                    crate::cli_unidade_aux::link_para_acompanhamentos(
                         instalacao,
                         &alvo.url_do_controle,
                         html,

@@ -172,7 +172,6 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Item>)> {
 }
 
 fn ler_tela_lista(
-    instalacao: &Instalacao,
     url: String,
     html: HtmlServido,
     mime: String,
@@ -216,7 +215,7 @@ fn abrir_lista<R: Read>(
     let resposta = get(&url, cookie.valor()?)?;
     let mime = resposta.mime.clone();
     let html = transporte::decodificar_resposta(resposta)?;
-    let (lista, tela) = ler_tela_lista(&controle.instalacao, url, html, mime, &unidade)?;
+    let (lista, tela) = ler_tela_lista(url, html, mime, &unidade)?;
     Ok((controle, lista, tela))
 }
 
@@ -247,8 +246,7 @@ pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> 
         |url| crate::transporte::envio_post::ler_tela_contada(&sessao, url, &mut requisicoes),
         |tela, nome| {
             let instalacao = tela.instalacao.clone();
-            let (lista, pagina) =
-                ler_tela_lista(&instalacao, tela.url, tela.html, tela.mime, nome).ok()?;
+            let (lista, pagina) = ler_tela_lista(tela.url, tela.html, tela.mime, nome).ok()?;
             Some((instalacao, lista, pagina))
         },
     )?;
