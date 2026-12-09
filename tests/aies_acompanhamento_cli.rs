@@ -26,6 +26,10 @@ use fixture_tls::{Pasta, identidade};
 mod rede;
 use rede::{aceitar, ler_pedido};
 
+#[path = "aies_acompanhamento_cli/execucao.rs"]
+mod execucao;
+use execucao::executar_cli;
+
 const ORIGEM: &str = "https://sei.treinamento.unb.br/sei";
 const CENARIO: &str = "bdd-348-acompanhar";
 const NUP: &str = "00001.000001/2026-01";
@@ -140,34 +144,6 @@ const DEIXAR_G: Comando = Comando {
     post: "POST acompanhamento_excluir",
 };
 
-fn executar_cli(pasta: &Pasta, porta: u16, cert: &std::path::Path, args: &[&str]) -> Output {
-    let origem = pasta.0.join("origem");
-    let url = pasta.0.join("url");
-    let cookie = pasta.0.join("cookie");
-    Command::new(env!("CARGO_BIN_EXE_ies"))
-        .args(args)
-        .env("IES_URL_CONTROLE_FILE", url)
-        .env("IES_COOKIE_FILE", cookie)
-        .env("IES_ORIGEM_FILE", origem)
-        .env("SSL_CERT_FILE", cert)
-        .env("https_proxy", format!("http://127.0.0.1:{porta}"))
-        .env("HOME", &pasta.0)
-        .env(
-            "IES_INDICE_FILE",
-            pasta.0.join("perfil-indice").join("ies.sqlite3"),
-        )
-        .env_remove("HTTPS_PROXY")
-        .env_remove("all_proxy")
-        .env_remove("ALL_PROXY")
-        .env_remove("NO_PROXY")
-        .env_remove("no_proxy")
-        .env_remove("IES_CONFIG_FILE")
-        .env_remove("IES_CREDENCIAIS_FILE")
-        .env_remove("IES_SEM_INDICE")
-        .output()
-        .unwrap()
-}
-
 fn executar(estado: EstadoInicial) -> (Output, Vec<String>, Option<Observacao>) {
     let (saida, eventos, estado, _) = executar_com(estado, false);
     (saida, eventos, estado)
@@ -269,10 +245,15 @@ fn executar_comando_na_pasta(
     let (certificado, identidade_tls) = identidade(&pasta.0, "sei.treinamento.unb.br");
     let _origem = pasta.privado("origem", ORIGEM);
     let hash_chave = ["infra", "hash"].join("_");
+    let contexto_da_unidade = if comando.args == ["unidade", "listar-acompanhamentos"] {
+        "&infra_sistema=100000100&infra_unidade_atual=110000001"
+    } else {
+        ""
+    };
     let _url = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{hash_chave}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar{contexto_da_unidade}&{hash_chave}={}",
             "a".repeat(64)
         ),
     );
