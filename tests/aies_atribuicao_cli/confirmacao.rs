@@ -3,12 +3,34 @@
 use super::*;
 
 fn executar_e_reler(remover: bool, esperado: Option<&str>) {
+    for (indice, requisicoes_esperadas, posicao_do_post) in [
+        (ModoDoIndice::Desligado, 10, 5),
+        (ModoDoIndice::Vazio, 7, 5),
+        (ModoDoIndice::Aquecido, 5, 3),
+    ] {
+        conferir_atribuicao_e_releitura(
+            remover,
+            esperado,
+            indice,
+            requisicoes_esperadas,
+            posicao_do_post,
+        );
+    }
+}
+
+fn conferir_atribuicao_e_releitura(
+    remover: bool,
+    esperado: Option<&str>,
+    indice: ModoDoIndice,
+    requisicoes_esperadas: usize,
+    posicao_do_post: usize,
+) {
     let (escrita, releitura, eventos, unidades, estado) =
-        executar_cenario(true, remover, None, true);
+        executar_cenario_com_indice(true, remover, None, true, RespostaPost::Original, indice);
     assert_eq!(
         escrita.status.code(),
         Some(0),
-        "primeira CLI: {}",
+        "primeira CLI ({indice:?}): {}; ações: {eventos:?}",
         String::from_utf8_lossy(&escrita.stderr)
     );
     let resposta: serde_json::Value =
@@ -17,9 +39,21 @@ fn executar_e_reler(remover: bool, esperado: Option<&str>) {
     assert_eq!(resposta["alterado"], true);
     assert_eq!(resposta["usuario_atual"], "aluno1");
     assert_eq!(resposta["usuario_pedido"], serde_json::json!(esperado));
-    // A confirmação reabre a árvore integralmente; as dez tentativas
-    // pertencem à primeira CLI, antes da segunda consulta de prova.
-    assert_eq!(resposta["requisicoes"], 10);
+    assert_eq!(
+        resposta["requisicoes"], requisicoes_esperadas,
+        "{indice:?}: {eventos:?}"
+    );
+    let primeira_cli = &eventos[..requisicoes_esperadas];
+    assert_eq!(
+        primeira_cli[posicao_do_post],
+        "POST procedimento_atribuicao_cadastrar"
+    );
+    if indice != ModoDoIndice::Desligado {
+        assert_eq!(
+            &primeira_cli[posicao_do_post + 1..],
+            ["GET procedimento_visualizar"]
+        );
+    }
 
     let post_de_atribuicao = eventos
         .iter()
