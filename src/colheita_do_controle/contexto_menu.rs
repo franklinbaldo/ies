@@ -9,9 +9,11 @@ pub(super) fn serve_a_unidade(url: &str, sistema: &str, unidade: &str, acao: Aca
     {
         return true;
     }
-    if acao != AcaoDoSei::AcompanhamentoListar {
-        return false;
-    }
+    acao == AcaoDoSei::AcompanhamentoListar && compativel_com_unidade(url, sistema, unidade)
+}
+
+/// Uma oferta derivada de uma página escopada pode omitir o contexto da URL.
+pub(super) fn compativel_com_unidade(url: &str, sistema: &str, unidade: &str) -> bool {
     let Some(partes) = crate::url_observada::UrlHttps::interpretar(url) else {
         return false;
     };

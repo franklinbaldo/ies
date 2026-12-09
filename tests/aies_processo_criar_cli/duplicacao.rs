@@ -179,3 +179,87 @@ fn duplicacao_confirma_so_a_copia_escolhida_e_rele_o_novo_processo() {
     assert_eq!(revisao.versao.get(), 1);
     assert_eq!(revisao.html_corpo, CONTEUDO_B);
 }
+
+#[test]
+fn duplicacao_guarda_a_arvore_para_abrir_a_copia_na_mesma_sessao() {
+    let mut leituras = Vec::new();
+    let mut copias = Vec::new();
+    for reusar in [false, true] {
+        let mut args = COMANDO.to_vec();
+        args.push("--confirmar");
+        if !reusar {
+            args.push("__sem_indice");
+        }
+        let (confirmado, leitura, (escrita, leitura_http), antes, depois) =
+            super::executar_em_bancada_com_jornada(
+                &args,
+                false,
+                preparar,
+                observar,
+                |_, _| {},
+                super::OrigemNaBancada {
+                    url: super::ORIGEM,
+                    corpo_post: None,
+                },
+                |executar, saida, indice, _| {
+                    assert!(saida.status.success(), "{saida:?}");
+                    let recibo: Value = serde_json::from_slice(&saida.stdout).unwrap();
+                    let nup = recibo["novo_nup"].as_str().unwrap();
+                    if reusar {
+                        let banco = Connection::open(indice).unwrap();
+                        let associado: (String, String) = banco.query_row(
+                            "SELECT id_procedimento, id_documento FROM documento WHERE numero_sei=?1",
+                            [recibo["novo_documento"].as_str().unwrap()],
+                            |row| Ok((row.get(0)?, row.get(1)?)),
+                        ).unwrap();
+                        assert_eq!(associado.0, recibo["novo_id_procedimento"]);
+                        assert_eq!(associado.1, recibo["novo_id_documento"]);
+                    }
+                    let mut ler = vec![
+                        "--json",
+                        "processo",
+                        nup,
+                        "--sem-andamentos",
+                        "--sem-marcadores",
+                        "--sem-propriedades",
+                    ];
+                    if !reusar {
+                        ler.push("__sem_indice");
+                    }
+                    Some(executar(&ler))
+                },
+            );
+        let recibo: Value = serde_json::from_slice(&confirmado.stdout).unwrap();
+        let leitura = leitura.unwrap();
+        assert!(leitura.status.success(), "{leitura:?}; {leitura_http:?}");
+        let lido: Value = serde_json::from_slice(&leitura.stdout).unwrap();
+        assert_eq!(lido["numero"], recibo["novo_nup"]);
+        assert_eq!(lido["id_procedimento"], recibo["novo_id_procedimento"]);
+        assert_eq!(lido["requisicoes"], leitura_http.len());
+        assert_eq!(
+            escrita
+                .iter()
+                .filter(|p| *p == "POST procedimento_duplicar 200")
+                .count(),
+            1
+        );
+        assert!(escrita.ends_with(&[
+            "GET procedimento_trabalhar 200".to_owned(),
+            "GET procedimento_visualizar 200".to_owned(),
+        ]));
+        assert_eq!(antes.len(), 1);
+        assert_eq!(depois.len(), 2);
+        if reusar {
+            assert_eq!(leitura_http, ["GET procedimento_visualizar 200"]);
+        } else {
+            assert!(leitura_http.len() > 1, "{leitura_http:?}");
+        }
+        leituras.push(lido);
+        copias.push(depois);
+    }
+    for campo in ["numero", "id_procedimento", "tipo"] {
+        assert_eq!(leituras[0][campo], leituras[1][campo]);
+    }
+    assert_eq!(leituras[0]["documentos"], leituras[1]["documentos"]);
+    assert_eq!(copias[0], copias[1]);
+}
