@@ -101,6 +101,27 @@ fn cli_marcadores_conta_frio_quente_e_fallback_sem_perder_unidade() {
         &caminho_indice,
         false,
     );
+    let banco = Connection::open(&caminho_indice).unwrap();
+    let links_marcador: i64 = banco
+        .query_row(
+            "SELECT COUNT(*) FROM link_assinado WHERE acao = ?1 AND unidade = ?2 AND objeto = ?3",
+            ["marcador_listar", "110000001", "TESTE"],
+            |linha| linha.get(0),
+        )
+        .unwrap();
+    let unidades_observadas: i64 = banco
+        .query_row(
+            "SELECT COUNT(*) FROM controle_unidade WHERE unidade_exibida = ?1",
+            ["TESTE"],
+            |linha| linha.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        (links_marcador, unidades_observadas),
+        (1, 1),
+        "o Controle frio precisa semear a oferta e a unidade no SQLite privado"
+    );
+    drop(banco);
 
     let quente = executar_com_indice(
         &pasta,
