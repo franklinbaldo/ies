@@ -509,7 +509,18 @@ fn cli_move_pdf_com_links_guardados_e_rele_duas_arvores_novas() {
     }
     assert_eq!(quente["confirmado"], true);
     assert_eq!(quente["requisicoes"], 7);
-    assert!(trilha_fria.len() > trilha_quente.len(), "{trilha_fria:?}");
+    let depois = [
+        "GET procedimento_controlar",
+        "POST protocolo_pesquisa_rapida",
+        "GET procedimento_trabalhar",
+        "GET procedimento_visualizar",
+        "GET procedimento_trabalhar",
+        "GET procedimento_visualizar",
+    ];
+    assert_eq!(trilha_fria.len(), 13, "{trilha_fria:?}");
+    assert_eq!(fria["requisicoes"], trilha_fria.len());
+    assert_eq!(trilha_fria[6], "POST documento_mover");
+    assert_eq!(&trilha_fria[7..], depois);
     assert_eq!(
         &trilha_quente[..2],
         ["GET procedimento_trabalhar", "GET procedimento_visualizar"]

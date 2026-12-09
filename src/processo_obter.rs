@@ -96,7 +96,7 @@ pub(crate) use documento::{FotoDaVersao, SemVersaoAtual, VersoesDoDocumento, obt
 pub(crate) use erro::ErroProcessoObter;
 pub(crate) use fluxo::{
     abrir_para_escrever, abrir_para_escrever_com_tela_de_marcadores, obter_processo,
-    reler_arvore_apos_escrita,
+    reler_arvore_apos_escrita, reler_arvore_do_destino,
 };
 
 /// GET que devolve também o `Location` (302 como dado, nunca seguido).
