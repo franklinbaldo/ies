@@ -1,0 +1,85 @@
+use super::*;
+
+fn conferir_leituras(args: &[&str], quente_esperada: usize) {
+    let pasta = Pasta::nova();
+    let mut frios = args.to_vec();
+    frios.extend(["__indice", "__eventos"]);
+    let fria = executar(&pasta, &frios, 5);
+    assert_eq!(
+        fria.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&fria.stderr)
+    );
+    let eventos_frios = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+
+    let quente = executar(&pasta, &frios, quente_esperada);
+    assert_eq!(
+        quente.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&quente.stderr)
+    );
+    let eventos_quentes = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+
+    let mut sem_indice = args.to_vec();
+    sem_indice.extend(["__sem_indice", "__eventos"]);
+    let sem_indice = executar(&pasta, &sem_indice, 5);
+    assert_eq!(
+        sem_indice.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&sem_indice.stderr)
+    );
+    let eventos_sem_indice = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+
+    let fria = json(&fria);
+    let quente = json(&quente);
+    let sem_indice = json(&sem_indice);
+    for campo in ["numero", "processo", "versoes", "versao_atual", "total"] {
+        assert_eq!(fria[campo], quente[campo], "campo quente {campo}");
+        assert_eq!(fria[campo], sem_indice[campo], "campo sem índice {campo}");
+    }
+    assert_eq!(fria["requisicoes"], 5);
+    assert_eq!(quente["requisicoes"], quente_esperada);
+    assert_eq!(sem_indice["requisicoes"], 5);
+    assert_eq!(eventos_frios, eventos_sem_indice);
+    let eventos_quentes: Vec<_> = eventos_quentes.lines().collect();
+    assert_eq!(eventos_quentes.len(), quente_esperada);
+    assert_eq!(eventos_quentes.last(), Some(&"GET documento_versao_listar"));
+    assert_eq!(
+        eventos_quentes
+            .iter()
+            .filter(|e| **e == "GET procedimento_visualizar")
+            .count(),
+        1
+    );
+    if args.contains(&"--unidade") {
+        assert!(eventos_quentes.contains(&"GET procedimento_trabalhar"));
+    } else {
+        assert_eq!(
+            eventos_quentes,
+            ["GET procedimento_visualizar", "GET documento_versao_listar"]
+        );
+    }
+}
+
+#[test]
+fn cli_lista_versoes_em_duas_requisicoes_com_arvore_guardada() {
+    conferir_leituras(&["--json", "documento", "listar-versoes", DOC], 2);
+}
+
+#[test]
+fn cli_lista_versoes_com_unidade_e_confere_a_tela_de_trabalho() {
+    conferir_leituras(
+        &[
+            "--json",
+            "--unidade",
+            "TESTE",
+            "documento",
+            "listar-versoes",
+            DOC,
+        ],
+        4,
+    );
+}

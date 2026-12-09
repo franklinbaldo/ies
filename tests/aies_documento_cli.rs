@@ -141,9 +141,24 @@ fn cabecalho(canal: &mut impl Read) -> Vec<u8> {
     bytes
 }
 
-fn encaminhar(canal: &mut impl Read, destino: &mut impl Write) {
+fn encaminhar(
+    canal: &mut impl Read,
+    destino: &mut impl Write,
+    eventos: Option<&std::sync::Arc<std::sync::Mutex<Vec<String>>>>,
+) {
     let cab = cabecalho(canal);
     let texto = std::str::from_utf8(&cab).unwrap();
+    if let Some(eventos) = eventos {
+        let linha = texto.lines().next().unwrap_or_default();
+        let mut partes = linha.split_whitespace();
+        let metodo = partes.next().unwrap_or_default();
+        let caminho = partes.next().unwrap_or_default();
+        let acao = caminho
+            .split_once("acao=")
+            .map(|(_, restante)| restante.split('&').next().unwrap_or_default())
+            .unwrap_or("sem_acao");
+        eventos.lock().unwrap().push(format!("{metodo} {acao}"));
+    }
     let tamanho = texto
         .lines()
         .find_map(|l| {
@@ -343,6 +358,14 @@ fn executar_com_sessao_e_assinaturas(
     assinaturas: u32,
     indisponivel_em: Option<usize>,
 ) -> Output {
+    let indexado = args.contains(&"__indice");
+    let sem_indice = args.contains(&"__sem_indice");
+    let coletar_eventos = args.contains(&"__eventos");
+    let argumentos: Vec<_> = args
+        .iter()
+        .copied()
+        .filter(|arg| !["__indice", "__sem_indice", "__eventos"].contains(arg))
+        .collect();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
     let nome_hash = ["infra", "hash"].join("_");
@@ -357,6 +380,8 @@ fn executar_com_sessao_e_assinaturas(
     let servidor = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let endereco = servidor.local_addr().unwrap();
     let banco = pasta.0.join("anti-ies.sqlite3");
+    let eventos = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let eventos_tunel = std::sync::Arc::clone(&eventos);
     let simulador = thread::spawn(move || {
         let (db, instalacao) = estado(&banco, com_documento, assinaturas, versao_restrita);
         if sessao_bloqueada {
@@ -378,7 +403,11 @@ fn executar_com_sessao_e_assinaturas(
                 .unwrap();
             let mut canal = tls.accept(tcp).expect("TLS de teste");
             let mut destino = TcpStream::connect(endereco).unwrap();
-            encaminhar(&mut canal, &mut destino);
+            encaminhar(
+                &mut canal,
+                &mut destino,
+                coletar_eventos.then_some(&eventos_tunel),
+            );
             destino.shutdown(Shutdown::Write).unwrap();
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
@@ -389,9 +418,9 @@ fn executar_com_sessao_e_assinaturas(
             canal.flush().unwrap();
         }
     });
-    let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
+    let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"))
         .current_dir(&pasta.0)
-        .args(args)
+        .args(&argumentos)
         .env("IES_URL_CONTROLE_FILE", url)
         .env("IES_COOKIE_FILE", cookie)
         .env("IES_ORIGEM_FILE", origem)
@@ -405,12 +434,21 @@ fn executar_com_sessao_e_assinaturas(
         .env_remove("no_proxy")
         .env_remove("IES_CONFIG_FILE")
         .env_remove("IES_CREDENCIAIS_FILE")
-        .output()
-        .expect("binário ies");
+        .env_remove("IES_INDICE_FILE")
+        .env_remove("IES_SEM_INDICE");
+    if indexado {
+        comando.env("IES_INDICE_FILE", pasta.0.join("indice.sqlite3"));
+    } else if sem_indice {
+        comando.env("IES_SEM_INDICE", "1");
+    }
+    let saida = comando.output().expect("binário ies");
     tunel.join().expect("proxy sem requisições restantes");
     simulador
         .join()
         .expect("anti-IES sem requisições restantes");
+    if coletar_eventos {
+        pasta.privado("eventos", &eventos.lock().unwrap().join("\n"));
+    }
     saida
 }
 fn json(saida: &Output) -> Value {
@@ -491,6 +529,9 @@ mod negativos;
 
 #[path = "aies_documento_cli/positivos.rs"]
 mod positivos;
+
+#[path = "aies_documento_cli/reuso_listar_versoes.rs"]
+mod reuso_listar_versoes;
 
 #[path = "aies_documento_cli/testes_cancelamento.rs"]
 mod testes_cancelamento;
