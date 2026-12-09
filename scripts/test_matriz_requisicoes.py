@@ -5,7 +5,11 @@ from pathlib import Path
 
 
 RAIZ = Path(__file__).resolve().parents[1]
-MATRIZ = RAIZ / "docs/performance/matriz-requisicoes.md"
+PASTA_DA_MATRIZ = RAIZ / "docs/performance"
+PARTES_DA_MATRIZ = (
+    "matriz-requisicoes.md",
+    "matriz-requisicoes-processos-documentos.md",
+)
 OPERACAO = r"[a-z0-9_]+\.[a-z0-9_-]+"
 
 
@@ -19,8 +23,10 @@ class TestMatrizRequisicoes(unittest.TestCase):
                 cabecalho = texto.split("\n---", 1)[0]
                 esperadas.update(re.findall(rf"^operation: ({OPERACAO})$", cabecalho, re.MULTILINE))
 
-        texto = MATRIZ.read_text(encoding="utf-8")
-        registradas = Counter(re.findall(rf"^\| `({OPERACAO})` \|", texto, re.MULTILINE))
+        registradas = Counter()
+        for nome in PARTES_DA_MATRIZ:
+            texto = (PASTA_DA_MATRIZ / nome).read_text(encoding="utf-8")
+            registradas.update(re.findall(rf"^\| `({OPERACAO})` \|", texto, re.MULTILINE))
         self.assertTrue(esperadas, "Nenhuma operação encontrada no catálogo")
         self.assertEqual(set(registradas), esperadas)
         self.assertFalse([nome for nome, total in registradas.items() if total != 1])
