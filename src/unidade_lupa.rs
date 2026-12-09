@@ -12,6 +12,7 @@ pub(crate) use destinos_cli::executar_destinos;
 pub(crate) use fluxo::{
     BuscaDeDestinos, DestinosDaLupa, FalhaDaLupa, HttpsLupa, ParaDestino, botao_novo, destino,
     destino_de_candidatos, destino_do_botao, ler_destinos, ler_integral_com_contador,
+    url_publicada_autorizada,
 };
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]

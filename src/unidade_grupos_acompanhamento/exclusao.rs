@@ -151,9 +151,14 @@ fn excluir_via<V: EnvioDoControle>(
     confirmar: bool,
     envio: &mut V,
 ) -> anyhow::Result<Resultado> {
-    let catalogo = abrir_catalogo(url_controle, origem, cookie, unidade, |url, c| {
-        envio.get(url, c)
-    })?;
+    let catalogo = abrir_catalogo(
+        url_controle,
+        origem,
+        cookie,
+        unidade,
+        &crate::colheita_do_controle::Colheita::nenhuma(),
+        |url, c| envio.get(url, c),
+    )?;
     criacao::completo(&catalogo)?;
     let grupo = criacao::escolher(&catalogo, alvo)?;
     let submissao = preparar(&catalogo, grupo)?;

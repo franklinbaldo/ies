@@ -292,9 +292,14 @@ fn editar_via<'a, V: EnvioDoControle>(
     pedido: Pedido<'a>,
     envio: &mut V,
 ) -> anyhow::Result<Resultado<'a>> {
-    let catalogo = abrir_catalogo(url_controle, origem, cookie, unidade, |url, c| {
-        envio.get(url, c)
-    })?;
+    let catalogo = abrir_catalogo(
+        url_controle,
+        origem,
+        cookie,
+        unidade,
+        &crate::colheita_do_controle::Colheita::nenhuma(),
+        |url, c| envio.get(url, c),
+    )?;
     completo(&catalogo)?;
     let Pedido {
         grupo,
