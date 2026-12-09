@@ -31,4 +31,13 @@ de recebidos ou gerados no fim do painel.
 
 O [replay de Goiás](../../cassettes/go/unidade-painel-controle-go--501a577214db.md)
 usa a oferta e os sete quadros originais. A bancada representa quadros
-observados por unidade e cenário. Ensaio da CLI em treinamento `NOT_RUN`.
+observados por unidade e cenário.
+
+## Teste no PEN3
+
+Em 9 de dezembro de 2026, a CLI Windows leu os mesmos seis quadros em
+dois GETs com o índice vazio e em um GET depois que `ies unidade atual`
+guardou a oferta. As duas consultas confirmaram a mesma unidade e
+reaproveitaram a sessão. O executável veio do commit `b341447a5` e tinha
+SHA-256 `442a5566970febb6bb2786925a4374bf66bc9aa5de2f2304d5d8c8f588d73364`.
+[Build Windows](https://github.com/franklinbaldo/ies/actions/runs/48290133897)
