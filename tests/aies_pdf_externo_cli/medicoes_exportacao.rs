@@ -50,11 +50,22 @@ fn etapas_exportacao(
 
 #[test]
 fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado() {
+    // `executar` cria o documento sintético antes das duas etapas medidas.
+    // Essa criação fica fora do total e semeia o índice nos cenários de reúso.
+    // Neles, a exportação passa `--unidade TESTE`.
     let cenarios = [
         ("sem índice", "zip", Leitura::Zip),
-        ("reúso", "zip", Leitura::ZipComIndiceUnidade),
+        (
+            "índice semeado pela criação",
+            "zip",
+            Leitura::ZipComIndiceUnidade,
+        ),
         ("sem índice", "pdf", Leitura::PdfProcesso),
-        ("reúso", "pdf", Leitura::PdfComIndiceUnidade),
+        (
+            "índice semeado pela criação",
+            "pdf",
+            Leitura::PdfComIndiceUnidade,
+        ),
     ];
     let resultados: Vec<_> = cenarios
         .into_iter()
@@ -70,10 +81,26 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
     assert_eq!(
         medicoes
             .iter()
+            .map(|etapa| (etapa.formato, etapa.abertura))
+            .collect::<Vec<_>>(),
+        [("zip", 4), ("zip", 1), ("pdf", 4), ("pdf", 1)],
+        "contagens e trilhas da abertura: {medicoes:#?}"
+    );
+    assert_eq!(
+        medicoes
+            .iter()
             .map(|etapa| (etapa.formato, etapa.exportacao))
             .collect::<Vec<_>>(),
         [("zip", 7), ("zip", 5), ("pdf", 7), ("pdf", 5)],
         "as trilhas completas foram coletadas antes da comparação: {medicoes:#?}"
+    );
+    assert_eq!(
+        medicoes
+            .iter()
+            .map(|etapa| (etapa.formato, etapa.jornada))
+            .collect::<Vec<_>>(),
+        [("zip", 11), ("zip", 6), ("pdf", 11), ("pdf", 6)],
+        "totais da jornada: {medicoes:#?}"
     );
     assert_eq!(
         medicoes
