@@ -303,9 +303,15 @@ fn com_bancada<T>(
         }
     });
     let chamar = |args: &[&str]| {
+        let sem_indice = args.contains(&"__sem_indice");
+        let argumentos = args
+            .iter()
+            .copied()
+            .filter(|arg| *arg != "__sem_indice")
+            .collect::<Vec<_>>();
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
         comando
-            .args(args)
+            .args(&argumentos)
             .env("IES_URL_CONTROLE_FILE", &controle)
             .env("IES_COOKIE_FILE", &cookie)
             .env("IES_ORIGEM_FILE", &origem)
@@ -319,7 +325,7 @@ fn com_bancada<T>(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE");
-        if matches!(modo, Modo::Completa) {
+        if matches!(modo, Modo::Completa) && !sem_indice {
             comando
                 .env(
                     "IES_INDICE_FILE",
@@ -327,7 +333,9 @@ fn com_bancada<T>(
                 )
                 .env_remove("IES_SEM_INDICE");
         }
-        if args.ends_with(&["unidade", "painel"]) || args.ends_with(&["unidade", "atual"]) {
+        if argumentos.ends_with(&["unidade", "painel"])
+            || argumentos.ends_with(&["unidade", "atual"])
+        {
             // O IES cria o diretório do índice com 0700. A pasta da
             // identidade TLS existe antes do comando e tem o modo padrão.
             comando
@@ -340,6 +348,11 @@ fn com_bancada<T>(
         if args.contains(&"liberar-acesso-externo") || args.contains(&"liberar-assinatura-externa")
         {
             comando.env("IES_CREDENCIAIS_FILE", &credenciais);
+        }
+        if sem_indice {
+            comando
+                .env("IES_SEM_INDICE", "1")
+                .env_remove("IES_INDICE_FILE");
         }
         comando.output().unwrap()
     };

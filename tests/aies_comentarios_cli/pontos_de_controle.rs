@@ -122,7 +122,10 @@ fn trabalho_guardado_reduz_leitura_de_pontos_com_unidade_conferida() {
             .unwrap();
             (banco, origem)
         },
-        |chamar| (chamar(COMANDO), chamar(COMANDO)),
+        |chamar| {
+            let sem_indice = [COMANDO, &["__sem_indice"]].concat();
+            (chamar(COMANDO), chamar(COMANDO), chamar(&sem_indice))
+        },
     );
     let json = |saida: &std::process::Output| -> Value {
         assert!(
@@ -134,6 +137,7 @@ fn trabalho_guardado_reduz_leitura_de_pontos_com_unidade_conferida() {
     };
     let primeira = json(&saidas.0);
     let segunda = json(&saidas.1);
+    let sem_indice = json(&saidas.2);
     for chave in [
         "nup",
         "id_procedimento",
@@ -145,11 +149,29 @@ fn trabalho_guardado_reduz_leitura_de_pontos_com_unidade_conferida() {
         assert_eq!(primeira[chave], segunda[chave], "campo {chave}");
     }
     assert_eq!(primeira["unidade"], "TESTE");
+    for chave in [
+        "nup",
+        "id_procedimento",
+        "unidade",
+        "ponto_atual",
+        "opcoes",
+        "historico",
+    ] {
+        assert_eq!(primeira[chave], sem_indice[chave], "campo {chave}");
+    }
     assert_eq!(primeira["requisicoes"], 4);
     assert_eq!(segunda["requisicoes"], 3);
+    assert_eq!(sem_indice["requisicoes"], 4);
     assert_eq!(
         eventos,
         [
+            "GET procedimento_controlar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET andamento_situacao_gerenciar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET andamento_situacao_gerenciar",
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
