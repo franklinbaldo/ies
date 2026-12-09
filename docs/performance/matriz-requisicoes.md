@@ -76,7 +76,7 @@ da matriz. A tabela abaixo cobre as demais operações.
 | `marcador.criar` | Prévia do cadastro e criação com releitura | 3 na prévia e 6 na confirmação | [Bancada](../../tests/aies_marcadores_cli/catalogo_unidade.rs#L233) · [Bancada](../../tests/aies_marcadores_cli/criacao_confirmada.rs#L327) |
 | `marcador.desativar` | Prévia e desativação efetiva com releitura | 2 na prévia e 5 na confirmação | [Bancada](../../tests/aies_marcadores_cli/estado_confirmado.rs#L4) |
 | `marcador.excluir` | Prévia e exclusão com releitura do catálogo | 3 na prévia e 5 na confirmação | [Bancada](../../tests/aies_marcadores_cli/excluir_confirmado.rs#L4) |
-| `marcador.listar_processos` | Primeira página, ou página posterior com restauração | 5 ou 6 | [Contrato](../../contracts/cli/marcador-listar-processos.md) · fato derivado do fluxo |
+| `marcador.listar_processos` | Primeira página sem paginação explícita, ou página posterior com restauração | 5 → 2 quando o mesmo filtro já está ativo e comprovado na primeira página. Página posterior: 6 | [Bancada](../../tests/aies_marcadores_cli/caixa_reuso_filtro.rs) · [Contrato](../../contracts/cli/marcador-listar-processos.md) |
 | `marcador.reativar` | Prévia e reativação efetiva com releitura | 2 na prévia e 5 na confirmação | [Bancada](../../tests/aies_marcadores_cli/estado_confirmado.rs#L4) |
 | `marcador.remover` | Retirada de marcador presente | Abertura + 1 na prévia, abertura + 4 + nova abertura na confirmação | [Contrato](../../contracts/cli/processo-marcar.md) · [Código](../../src/processo_marcar/escrita.rs#L212) |
 | `perfil.criar` | Assistente de perfil local | 0 | [Contrato](../../contracts/cli/wizard.md) |
