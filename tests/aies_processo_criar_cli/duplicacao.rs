@@ -271,7 +271,7 @@ fn duplicacao_guarda_a_arvore_para_abrir_a_copia_na_mesma_sessao() {
         .iter()
         .map(|jornada| {
             format!(
-                "{}: confirmação={} {:?}; consulta={} {:?}",
+                "{}: confirmação={:?} {:?}; consulta={:?} {:?}",
                 if jornada.reusar_indice {
                     "índice"
                 } else {
