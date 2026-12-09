@@ -73,7 +73,7 @@ fn cli_baixa_pdf_com_arvore_guardada_sem_cache_e_separa_aquecimento() {
         assert_eq!(doc["numero"], DOC_PDF);
         assert_eq!(doc["id_documento"], ID_PDF);
         assert_eq!(doc["processo"]["nup"], NUP_A);
-        assert_eq!(doc["unidade"], "TESTE");
+        assert!(doc["unidade"].is_null());
         assert_eq!(doc["fonte"], "documento_download_anexo");
         assert_eq!(doc["anexo"]["mime"], "application/pdf");
         assert_eq!(doc["arquivo"]["nome"], format!("{DOC_PDF}.pdf"));
