@@ -8,7 +8,7 @@ use crate::dominio::IdProcedimento;
 use crate::transporte::texto_de_recusa::texto_visivel;
 
 /// Posições `inicio..=fim` (base 1) declaradas pela barra.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct FaixaDaPesquisa {
     pub(crate) inicio: u64,
     pub(crate) fim: u64,

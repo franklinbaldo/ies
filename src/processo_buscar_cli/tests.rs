@@ -14,6 +14,7 @@ fn busca(resposta: RespostaDaPesquisa, requisicoes: u8) -> BuscaRealizada {
         trabalho: None,
         contato_resolvido: None,
         contato_avancado: None,
+        oferta_paginacao: None,
     }
 }
 

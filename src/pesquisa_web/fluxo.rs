@@ -7,14 +7,17 @@
 use super::alvo::AlvoDaPesquisa;
 #[cfg(test)]
 use super::alvo::EmProcessos;
+use super::documentos::EmDocumentos;
 use super::erro_busca::ErroBuscaDeProcesso;
 use super::filtros::{ContatoResolvido, FiltrosDaPesquisa};
 use super::formulario_pesquisa::{
     ErroPesquisaProtocolo, conferir_orgaos, derivar_pagina_em_filtrada,
     derivar_pesquisa_em_filtrada, falha_do_envio, ids_orgaos_da_tela,
 };
+use super::oferta_continuacao::OfertaDePaginacao;
 use super::paginacao::{
-    ErroPaginacaoDaPesquisa, conferir_contagem, conferir_protocolo_servido, planejar_pagina_por,
+    ErroPaginacaoDaPesquisa, PedidoDePaginaDaPesquisa, conferir_contagem,
+    conferir_protocolo_servido, planejar_pagina_por, planejar_pagina_seguinte,
     proxima_pagina_oferecida,
 };
 use super::redirecionamento::UrlDeTrabalho;
@@ -34,6 +37,9 @@ use crate::visao_do_controle::{EnvioDoControle, TelaAtual};
 pub(crate) use inicio::tentar_link_guardado;
 use inicio::{PesquisaAberta, abrir_pesquisa};
 use std::cell::RefCell;
+#[path = "fluxo/continuacao_documentos.rs"]
+mod continuacao_documentos;
+pub(crate) use continuacao_documentos::buscar_documentos_com_oferta;
 
 #[path = "fluxo/inicio.rs"]
 mod inicio;
@@ -74,6 +80,8 @@ pub(crate) struct BuscaRealizada<R = RespostaDaPesquisa> {
     /// URL de `procedimento_trabalhar` do 302, conferida e nunca seguida
     /// aqui; `processo buscar` a descarta, `processo NUP` a abre.
     pub(crate) trabalho: Option<UrlDeTrabalho>,
+    /// Preparado em RAM para guardar a próxima página, se foi publicada.
+    pub(crate) oferta_paginacao: Option<OfertaDePaginacao>,
 }
 
 /// O GET do Controle já feito e a unidade que ele publica (conferida).
@@ -336,6 +344,23 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
     A::colher(&resposta, colheita, &resultado.url);
     let Some(pagina) = pagina else {
         let proxima_pagina = proxima_pagina_oferecida(contagem, html.as_ref(), solicitada);
+        let oferta_paginacao = proxima_pagina.and_then(|seguinte| {
+            continuacao_documentos::oferta_paginacao_documentos(
+                A::EM,
+                instalacao,
+                &resultado.url,
+                &resultado.mime,
+                html.as_ref()?,
+                unidade,
+                termo,
+                solicitada,
+                seguinte,
+                contagem,
+                filtros,
+                &selecoes,
+                orgaos_resolvidos.as_deref(),
+            )
+        });
         return Ok(BuscaRealizada {
             unidade: unidade.clone(),
             resposta,
@@ -344,6 +369,7 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
             contato_avancado,
             requisicoes: requisicoes.total_u8(),
             trabalho: interpretado.trabalho,
+            oferta_paginacao,
         });
     };
     // 4. POST de `navegar(inicio)` derivado da tela de resultado.
@@ -365,7 +391,7 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
         filtros,
     )?;
     let (enviada, resultado) = enviar(cookie, envio, requisicoes, submissao)?;
-    let (resposta, proxima_pagina) = match enviada {
+    let (resposta, proxima_pagina, oferta_paginacao) = match enviada {
         RespostaDoEnvio::Redirecionamento(_) => {
             return Err(ErroBuscaDeProcesso::Paginacao(
                 ErroPaginacaoDaPesquisa::RedirecionamentoAoPaginarAPesquisa,
@@ -386,7 +412,24 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
             let contagem = A::contagem(&resposta);
             conferir_contagem(&pagina, contagem)?;
             let proxima_pagina = proxima_pagina_oferecida(contagem, Some(&html), solicitada);
-            (resposta, proxima_pagina)
+            let oferta_paginacao = proxima_pagina.and_then(|seguinte| {
+                continuacao_documentos::oferta_paginacao_documentos(
+                    A::EM,
+                    instalacao,
+                    &resultado.url,
+                    &resultado.mime,
+                    &html,
+                    unidade,
+                    termo,
+                    solicitada,
+                    seguinte,
+                    contagem,
+                    filtros,
+                    &selecoes,
+                    orgaos_resolvidos.as_deref(),
+                )
+            });
+            (resposta, proxima_pagina, oferta_paginacao)
         }
     };
     A::colher(&resposta, colheita, &resultado.url);
@@ -398,6 +441,7 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
         contato_avancado,
         requisicoes: requisicoes.total_u8(),
         trabalho: None,
+        oferta_paginacao,
     })
 }
 

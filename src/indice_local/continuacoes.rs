@@ -32,4 +32,22 @@ impl IndiceLocal {
                 .optional()
         })
     }
+
+    /// Avança o cursor somente se ninguém já o mudou desde a leitura.
+    pub(crate) fn atualizar_continuacao(
+        &self,
+        escopo: &str,
+        token: &str,
+        consulta_anterior: &str,
+        consulta: &str,
+    ) -> bool {
+        self.executar(false, |banco, agora| {
+            let alteradas = banco.execute(
+                "UPDATE pesquisa_continuacao SET consulta = ?1
+                 WHERE token = ?2 AND escopo = ?3 AND consulta = ?4 AND expira_em > ?5",
+                params![consulta, token, escopo, consulta_anterior, agora],
+            )?;
+            Ok(alteradas == 1)
+        })
+    }
 }

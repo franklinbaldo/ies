@@ -262,6 +262,7 @@ pub(crate) mod continuacao;
 pub(crate) mod erro_busca;
 pub(crate) mod fluxo;
 pub(crate) mod link_da_pesquisa;
+pub(crate) mod oferta_continuacao;
 mod selecoes;
 
 // Critérios opcionais derivados estritamente dos controles servidos.

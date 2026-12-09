@@ -387,7 +387,7 @@ fn token_reutiliza_os_filtros_gravados_de_goias_em_outra_invocacao() {
             "2",
         ],
         estado,
-        3,
+        1,
         Abertura::DoIndice,
     );
     assert!(segunda.status.success(), "{:?}", segunda.stderr);
@@ -397,7 +397,7 @@ fn token_reutiliza_os_filtros_gravados_de_goias_em_outra_invocacao() {
         segunda["faixa_observada"],
         serde_json::json!({"inicio": inicio, "fim": fim})
     );
-    assert_eq!(segunda["requisicoes"], 3);
+    assert_eq!(segunda["requisicoes"], 1);
     assert_eq!(segunda["continuacao"], token);
     assert_eq!(segunda["proxima_pagina"], 3);
 

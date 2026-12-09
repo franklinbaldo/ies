@@ -117,16 +117,6 @@ estiver guardada, os totais empatam. As rotas `documento_visualizar` e
 `procedimento_visualizar` sem assinatura foram recusadas nas formas
 testadas. [Decisão e ensaios](../arquitetura/0003-indice-local.md)
 
-## Reduções a verificar
-
-As metas abaixo pressupõem a mesma conta e unidade. Só registre a
-economia na matriz quando o teste contar as requisições e confirmar
-o mesmo resultado.
-
-| Fluxo | Meta | Método |
-| --- | --- | --- |
-| Continuar uma pesquisa na mesma sessão | De 3 requisições para 1 POST em uma continuação com formulário ainda válido, sem autocomplete | Conferir se o formulário publicado na página anterior pode ser reaproveitado depois de outros comandos, preservando critérios, faixa e unidade. |
-
 ## Outros comandos
 
 | Comando | Cenário | HTTP ao SEI | Fonte |

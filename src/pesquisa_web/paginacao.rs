@@ -149,6 +149,48 @@ pub(crate) fn planejar_pagina_por(
     }))
 }
 
+/// Planeja a oferta publicada no fim de qualquer página já validada.
+pub(crate) fn planejar_pagina_seguinte(
+    contagem: Contagem,
+    html: &crate::tela_html::HtmlServido,
+    pagina_emitida: u32,
+    pagina_seguinte: u32,
+) -> Result<Option<PedidoDePaginaDaPesquisa>, ErroPaginacaoDaPesquisa> {
+    if pagina_emitida == 0 || pagina_emitida.checked_add(1) != Some(pagina_seguinte) {
+        return Ok(None);
+    }
+    let Contagem::Lista { faixa, total } = contagem else {
+        return Ok(None);
+    };
+    let tamanho = faixa
+        .fim
+        .checked_sub(faixa.inicio)
+        .and_then(|d| d.checked_add(1))
+        .filter(|t| *t > 0)
+        .ok_or(ErroPaginacaoDaPesquisa::FaixaDaPesquisaDiferenteDaPaginaSolicitada)?;
+    let inicio_atual = u64::from(pagina_emitida - 1)
+        .checked_mul(tamanho)
+        .and_then(|n| n.checked_add(1))
+        .ok_or(ErroPaginacaoDaPesquisa::FaixaDaPesquisaDiferenteDaPaginaSolicitada)?;
+    if faixa.inicio != inicio_atual || faixa.fim >= total {
+        return Err(ErroPaginacaoDaPesquisa::FaixaDaPesquisaDiferenteDaPaginaSolicitada);
+    }
+    if !REGRA_DE_NAVEGAR.iter().all(|linha| html.contains(linha)) {
+        return Err(ErroPaginacaoDaPesquisa::RegraDeNavegacaoAusenteNoHtml);
+    }
+    conferir_links_de_navegar(html, tamanho, total)?;
+    let inicio = faixa.fim;
+    Ok(Some(PedidoDePaginaDaPesquisa {
+        numero: u64::from(pagina_seguinte),
+        inicio,
+        total,
+        esperada: FaixaDaPesquisa {
+            inicio: inicio + 1,
+            fim: (inicio + tamanho).min(total),
+        },
+    }))
+}
+
 /// Linhas literais de `navegar(inicio)` servidas (sem interpretar JS).
 const REGRA_DE_NAVEGAR: [&str; 3] = [
     "function navegar(inicio)",

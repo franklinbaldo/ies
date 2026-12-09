@@ -166,7 +166,7 @@ fn buscar(
     let (pedido, filtros) = continuacao.parametros(pedido, filtros)?;
     let termo = pedido.termo;
     // Cada tentativa relê a sessão: depois do relogin, a nova.
-    let ((mut busca, origem), nota) = relogin_cli::ler(
+    let ((mut busca, origem, geracao), nota) = relogin_cli::ler(
         &arquivos,
         &indice,
         pedido.unidade,
@@ -179,6 +179,12 @@ fn buscar(
             )
             .map_err(ErroBuscaDeProcesso::Transporte)?;
             continuacao.conferir_origem(referencias.origem())?;
+            let geracao = crate::sessao_login::geracao_da_sessao(
+                referencias
+                    .cookie()
+                    .valor()
+                    .map_err(ErroBuscaDeProcesso::Transporte)?,
+            );
             let sessao = SessaoDaBusca {
                 url_do_controle: referencias.url_do_controle(),
                 origem: referencias.origem(),
@@ -192,12 +198,12 @@ fn buscar(
                 &colheita,
                 &mut EnvioHttps,
             )?;
-            Ok((busca, referencias.origem().to_owned()))
+            Ok((busca, referencias.origem().to_owned(), geracao))
         },
     )
     .map_err(relogin_cli::subir)?;
     busca.requisicoes = relogin_cli::somar(busca.requisicoes, nota.as_ref());
-    let proxima = continuacao.publicar(&indice, &origem, &busca, termo, filtros)?;
+    let proxima = continuacao.publicar(&indice, &origem, &geracao, &busca, termo, filtros)?;
     if cli.json {
         let mut valor = json_da_busca(termo, &busca);
         if let Some(proxima) = &proxima {
