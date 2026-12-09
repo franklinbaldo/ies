@@ -97,7 +97,7 @@ fn cli_alteracao_reusa_catalogo_na_previa_e_releitura() {
         .collect();
     let post = eventos_http
         .iter()
-        .position(|pedido| pedido == "POST grupo_unidade_alterar")
+        .position(|pedido| *pedido == "POST grupo_unidade_alterar")
         .unwrap();
     assert_eq!(
         &eventos_http[post + 1..],
