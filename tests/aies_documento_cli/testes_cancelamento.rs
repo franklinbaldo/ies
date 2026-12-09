@@ -33,23 +33,33 @@ fn bdd_273_01_cli_previa_sem_cancelar_documento() {
 
 #[test]
 fn bdd_273_02_cli_um_cancelamento_com_releitura_e_sem_retry() {
+    conferir_cancelamento_com_releitura(&[]);
+}
+
+#[test]
+fn cli_cancela_documento_e_rele_o_trabalho_do_processo_informado() {
+    conferir_cancelamento_com_releitura(&["--processo", NUP_DO_DOCUMENTO]);
+}
+
+fn conferir_cancelamento_com_releitura(processo: &[&str]) {
     let pasta = Pasta::nova();
-    let confirmacao = executar(
-        &pasta,
-        &[
-            "--json",
-            "documento",
-            "cancelar",
-            DOC,
-            "--motivo",
-            "Teste ficticio",
-            "--confirmar",
-            "__sem_indice",
-            "__eventos",
-            "__medir",
-        ],
-        8,
-    );
+    if !processo.is_empty() {
+        let (banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
+        registrar_processo_do_documento(&banco, &instalacao);
+    }
+    let mut args = vec!["--json", "documento"];
+    args.extend_from_slice(processo);
+    args.extend([
+        "cancelar",
+        DOC,
+        "--motivo",
+        "Teste ficticio",
+        "--confirmar",
+        "__sem_indice",
+        "__eventos",
+        "__medir",
+    ]);
+    let confirmacao = executar(&pasta, &args, 8);
     assert_eq!(
         confirmacao.status.code(),
         Some(0),

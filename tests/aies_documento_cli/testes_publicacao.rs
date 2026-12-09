@@ -70,14 +70,22 @@ fn cancelar_publicacao_cli_preserva_documento_e_agendamento_vizinho() {
 #[test]
 fn agendar_publicacao_cli_confere_nova_linha_e_preserva_sequencia_apos_cancelar() {
     for com_indice in [false, true] {
-        agendar_e_cancelar_publicacao(com_indice);
+        agendar_e_cancelar_publicacao(com_indice, &[]);
     }
 }
 
-fn agendar_e_cancelar_publicacao(com_indice: bool) {
+#[test]
+fn agendar_e_cancelar_publicacao_reusa_trabalho_do_processo_informado() {
+    agendar_e_cancelar_publicacao(false, &["--processo", NUP_DO_DOCUMENTO]);
+}
+
+fn agendar_e_cancelar_publicacao(com_indice: bool, processo: &[&str]) {
     let pasta = Pasta::nova();
     let caminho = pasta.0.join("anti-ies.sqlite3");
     let (banco, instalacao) = estado(&caminho, true, 1, false);
+    if !processo.is_empty() {
+        registrar_processo_do_documento(&banco, &instalacao);
+    }
     publicacao_documento::registrar(
         &banco,
         &instalacao,
@@ -100,16 +108,20 @@ fn agendar_e_cancelar_publicacao(com_indice: bool) {
             .unwrap()
             .unwrap()
     };
-    let mut args = vec![
-        "--json",
-        "documento",
-        "agendar-publicacao",
-        DOC,
-        "--data",
-        "2027-01-02",
-        "--resumo",
-        "Resumo & publicação",
-    ];
+    let base = ["--json", "documento"]
+        .into_iter()
+        .chain(processo.iter().copied());
+    let mut args: Vec<_> = base
+        .clone()
+        .chain([
+            "agendar-publicacao",
+            DOC,
+            "--data",
+            "2027-01-02",
+            "--resumo",
+            "Resumo & publicação",
+        ])
+        .collect();
     let indice = if com_indice {
         "__indice"
     } else {
@@ -135,18 +147,18 @@ fn agendar_e_cancelar_publicacao(com_indice: bool) {
     let id = item.agendamento.unwrap();
     let cancelado = executar(
         &pasta,
-        &[
-            "--json",
-            "documento",
-            "cancelar-publicacao",
-            DOC,
-            "--publicacao",
-            &id,
-            "--confirmar",
-            indice,
-            "__medir",
-            "__eventos",
-        ],
+        &base
+            .chain([
+                "cancelar-publicacao",
+                DOC,
+                "--publicacao",
+                &id,
+                "--confirmar",
+                indice,
+                "__medir",
+                "__eventos",
+            ])
+            .collect::<Vec<_>>(),
         16,
     );
     let cancelado = json(&cancelado);

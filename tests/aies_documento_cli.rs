@@ -30,6 +30,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-88-cli";
 const DOC: &str = "0011519";
+const NUP_DO_DOCUMENTO: &str = "00001.000001/2026-01";
 
 #[path = "aies_documento_cli/testes_base_conhecimento.rs"]
 mod testes_base_conhecimento;
@@ -230,7 +231,7 @@ fn estado(
                 instalacao: instalacao.clone(),
                 id_documento: "42".into(),
                 id_procedimento: "7".into(),
-                numero_processo: "00001.000001/2026-01".into(),
+                numero_processo: NUP_DO_DOCUMENTO.into(),
                 numero: DOC.into(),
                 tipo: "Despacho".into(),
                 revisoes: vec![
@@ -275,6 +276,21 @@ fn estado(
         .unwrap();
     }
     (banco, instalacao)
+}
+
+fn registrar_processo_do_documento(banco: &Connection, instalacao: &Instalacao) {
+    use iesei::documentos_simulados::{Processo, registrar_processo};
+    registrar_processo(
+        banco,
+        instalacao,
+        CENARIO,
+        &Processo {
+            id: "7".into(),
+            nup: NUP_DO_DOCUMENTO.into(),
+            unidade: "TESTE".into(),
+        },
+    )
+    .unwrap();
 }
 
 fn executar(pasta: &Pasta, args: &[&str], requisicoes: usize) -> Output {
