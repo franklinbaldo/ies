@@ -445,5 +445,17 @@ struct ComandoSemImplementacaoNoSei(String);
 /// O erro que sobe é impresso pelo próprio Rust (`Error: …`, com o `Debug`
 /// e a cadeia de causas) e sai com 1; uso inválido é do clap (saída 2).
 fn main() -> anyhow::Result<()> {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--diagnostico-continuacao")
+    {
+        return match pesquisa_web::diagnostico::executar() {
+            Ok(()) => Ok(()),
+            Err(motivo) => {
+                eprintln!("diagnostico=NOT_RUN motivo={motivo}");
+                std::process::exit(2);
+            }
+        };
+    }
     run(&Cli::parse())
 }

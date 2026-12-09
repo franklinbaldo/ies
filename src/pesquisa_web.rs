@@ -266,3 +266,7 @@ mod selecoes;
 
 // Critérios opcionais derivados estritamente dos controles servidos.
 pub(crate) mod filtros;
+
+// Probe privado, sem saída de dados, para validar a sobrevivência da oferta
+// de paginação após outra pesquisa na mesma sessão. Não integra a CLI normal.
+pub(crate) mod diagnostico;
