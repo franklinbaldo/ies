@@ -488,6 +488,8 @@ fn bdd_381_02_caixa_posterior_nao_inclui_documento_vizinho() {
 fn criar_e_incluir_documento_no_bloco_novo_mesmo_sqlite() {
     let pasta = Pasta::nova();
     preparar(&pasta);
+    // O Controle desta bancada publica ids numéricos; a lista escopada permite
+    // reler após a criação sem uma segunda descoberta pelo Controle.
     let criado = executar(
         &pasta,
         &[
@@ -498,7 +500,7 @@ fn criar_e_incluir_documento_no_bloco_novo_mesmo_sqlite() {
             "Novo bloco",
             "--confirmar",
         ],
-        6,
+        5,
     );
     assert_eq!(criado.status.code(), Some(0));
     let recibo = json(&criado);
