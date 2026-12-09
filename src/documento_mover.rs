@@ -1,7 +1,7 @@
 //! Movimentação Web: oferta do nó, consulta do destino, um POST e duas árvores.
 use crate::acao_do_sei::{AcaoAjaxDoSei, AcaoDoSei};
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
-use crate::arvore_processo::{ArvoreLida, barra_do_no};
+use crate::arvore_processo::{ArvoreLida, DestinoDoMovido, barra_do_no};
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::formulario_web::{
     ConferenciaDaUnidade, ConsultaAjax, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
@@ -15,7 +15,7 @@ use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
-    abrir_documento_com_unidade, obter_processo,
+    abrir_documento_com_unidade, obter_processo, reler_arvore_do_destino,
 };
 use crate::visao_do_controle::EnvioDoControle as _;
 use anyhow::{Context, Result, ensure};
@@ -160,6 +160,27 @@ fn aceite(localizacao: &str, enviado: &str, origem: &str, doc: &str) -> bool {
         })
 }
 
+fn oferta_do_destino<'a>(
+    origem: &'a ArvoreLida,
+    feito: &Movimentacao,
+) -> Option<&'a DestinoDoMovido> {
+    if origem.processo.id != feito.id_origem || origem.processo.nup != feito.processo_origem {
+        return None;
+    }
+    origem.documentos_movidos.iter().find_map(|movido| {
+        movido.destino.as_ref().filter(|destino| {
+            movido
+                .id
+                .split_once('-')
+                .is_some_and(|(id, _)| id == feito.id_documento)
+                && !movido.presente_entre_os_documentos
+                && movido.numero_sei.as_deref() == Some(feito.numero.as_str())
+                && destino.id_procedimento == feito.id_destino
+                && destino.numero == feito.processo_destino
+        })
+    })
+}
+
 fn comprovar(origem: &ArvoreLida, destino: &ArvoreLida, feito: &Movimentacao) -> Result<()> {
     ensure!(
         origem.processo.id == feito.id_origem
@@ -180,21 +201,8 @@ fn comprovar(origem: &ArvoreLida, destino: &ArvoreLida, feito: &Movimentacao) ->
             || d.numero_sei.as_deref() == Some(feito.numero.as_str())),
         "MovimentacaoIncerta: documento ainda presente na origem"
     );
-    let movidos: Vec<_> = origem
-        .documentos_movidos
-        .iter()
-        .filter(|m| {
-            m.id.split_once('-')
-                .is_some_and(|(id, _)| id == feito.id_documento)
-                && !m.presente_entre_os_documentos
-                && m.numero_sei.as_deref() == Some(feito.numero.as_str())
-                && m.destino.as_ref().is_some_and(|d| {
-                    d.id_procedimento == feito.id_destino && d.numero == feito.processo_destino
-                })
-        })
-        .collect();
     ensure!(
-        !movidos.is_empty(),
+        oferta_do_destino(origem, feito).is_some(),
         "MovimentacaoIncerta: vínculo de saída não comprovado"
     );
     ensure!(
@@ -326,20 +334,36 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
         indice,
         &mut rede,
     );
-    let destino = obter_processo(
-        sessao,
-        &leitura(pedido.para, pedido.unidade, false),
-        indice,
-        &mut rede,
-    );
+    let destino = (|| {
+        if !indice.ligado()
+            && let Some(oferta) = origem
+                .as_ref()
+                .ok()
+                .and_then(|aberto| oferta_do_destino(&aberto.arvore, &feito))
+            && let Some(arvore) = reler_arvore_do_destino(
+                sessao,
+                &leitura(pedido.para, Some(unidade), false),
+                indice,
+                &mut rede,
+                oferta,
+            )?
+        {
+            return Ok(arvore);
+        }
+        obter_processo(
+            sessao,
+            &leitura(pedido.para, pedido.unidade, false),
+            indice,
+            &mut rede,
+        )
+        .map(|aberto| aberto.arvore)
+    })();
     let verificacao = (|| {
         comprovar(
             &origem
                 .context("MovimentacaoIncerta: releitura da origem falhou")?
                 .arvore,
-            &destino
-                .context("MovimentacaoIncerta: releitura do destino falhou")?
-                .arvore,
+            &destino.context("MovimentacaoIncerta: releitura do destino falhou")?,
             &feito,
         )
     })();
