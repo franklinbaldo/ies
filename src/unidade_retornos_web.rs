@@ -151,7 +151,7 @@ fn links(
     Ok(saida)
 }
 
-fn menu(
+pub(crate) fn menu(
     html: &crate::tela_html::HtmlServido,
     servida: &str,
     instalacao: &Instalacao,
@@ -311,12 +311,64 @@ pub(crate) struct Leitura {
     pub(crate) requisicoes: u8,
 }
 
+pub(crate) fn confirma_calendario(
+    tela: &crate::transporte::envio_post::TelaDoControle,
+    unidade: &str,
+) -> bool {
+    let dom = crate::tela_html::arvore(&tela.html);
+    if crate::controle_contexto::unidade_html(&dom)
+        .ok()
+        .flatten()
+        .as_deref()
+        != Some(unidade)
+    {
+        return false;
+    }
+    let Ok(form) = crate::formulario_web::localizar_formulario(&dom, "frmRetornoProgramadoLista")
+    else {
+        return false;
+    };
+    let Some(action) = form.atributo("action") else {
+        return false;
+    };
+    let Ok(link) = conferir_link(action, &tela.url, &tela.instalacao) else {
+        return false;
+    };
+    for chave in ["infra_sistema", "infra_unidade_atual"] {
+        let Ok(id) = crate::consulta_do_controlador::id_decimal(&tela.url, chave) else {
+            return false;
+        };
+        if crate::consulta_do_controlador::id_decimal(&link.url, chave) != Ok(id) {
+            return false;
+        }
+    }
+    links(&tela.html, &tela.url, &tela.instalacao)
+        .and_then(|links| mes_inteiro(&links).map(|_| ()))
+        .is_ok()
+}
+
 /// Recebe Controle ja lido (GET 1) e GET injetavel para cada URL validada.
 /// Mes na tela: GET do menu + GET Ver todo o mes = 3 GET contando Controle.
 /// Mes adjacente: mais um GET por passo. Sem POST nem retry.
+#[cfg(test)]
 pub(crate) fn ler_com<F>(
     controle_url: &str,
     controle_html: &crate::tela_html::HtmlServido,
+    instalacao: &Instalacao,
+    mes: Option<MesAno>,
+    mut get: F,
+) -> Result<Leitura, ErroLeituraRetornos>
+where
+    F: FnMut(&str) -> Result<crate::tela_html::HtmlServido, ErroLeituraRetornos>,
+{
+    let servida = menu(controle_html, controle_url, instalacao)?;
+    let tela = get(&servida)?;
+    ler_calendario(servida, tela, instalacao, mes, get)
+}
+
+pub(crate) fn ler_calendario<F>(
+    servida: String,
+    tela: crate::tela_html::HtmlServido,
     instalacao: &Instalacao,
     mes: Option<MesAno>,
     get: F,
@@ -330,12 +382,13 @@ where
     } else {
         data_utc_agora().ok_or(ErroLeituraRetornos::CalendarioDosRetornosDesconhecido)?
     };
-    ler_com_data_utc(controle_url, controle_html, instalacao, mes, hoje_utc, get)
+    ler_calendario_com_data_utc(servida, tela, instalacao, mes, hoje_utc, get)
 }
 
 /// A data UTC injetavel evita dependencia do relogio nos testes. Quando
 /// diaHoje nao esta na tela aberta, procura no mes UTC e, apenas na
 /// virada do dia, no mes vizinho. Nao atribui o relogio UTC ao SEI.
+#[cfg(test)]
 fn ler_com_data_utc<F>(
     controle_url: &str,
     controle_html: &crate::tela_html::HtmlServido,
@@ -347,10 +400,23 @@ fn ler_com_data_utc<F>(
 where
     F: FnMut(&str) -> Result<crate::tela_html::HtmlServido, ErroLeituraRetornos>,
 {
-    let url = menu(controle_html, controle_url, instalacao)?;
-    let mut tela = get(&url)?;
-    let mut servida = url;
-    let mut requisicoes: u8 = 2; // Controle e tela do menu
+    let servida = menu(controle_html, controle_url, instalacao)?;
+    let tela = get(&servida)?;
+    ler_calendario_com_data_utc(servida, tela, instalacao, mes, hoje_utc, get)
+}
+
+fn ler_calendario_com_data_utc<F>(
+    mut servida: String,
+    mut tela: crate::tela_html::HtmlServido,
+    instalacao: &Instalacao,
+    mes: Option<MesAno>,
+    hoje_utc: DataCivil,
+    mut get: F,
+) -> Result<Leitura, ErroLeituraRetornos>
+where
+    F: FnMut(&str) -> Result<crate::tela_html::HtmlServido, ErroLeituraRetornos>,
+{
+    let mut requisicoes: u8 = 2; // Orçamento de navegação em relação ao caminho do Controle
     let alvo = if let Some(mes) = mes {
         mes
     } else if let Some(observado) = hoje_na_tela(&tela, &servida, instalacao)? {

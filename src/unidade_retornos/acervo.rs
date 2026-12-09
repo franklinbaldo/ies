@@ -95,6 +95,18 @@ fn conferir_calendario_real(
     let url_servida = resposta.interacao["response"]["url"]
         .as_str()
         .expect("URL original da resposta gravada");
+    let tela = crate::transporte::envio_post::TelaDoControle {
+        url: url_servida.to_owned(),
+        html: HtmlServido::de_teste(html),
+        mime: String::new(),
+        instalacao: origem.clone(),
+    };
+    let unidade = crate::controle_contexto::unidade_html(&crate::tela_html::arvore(&tela.html))
+        .expect("marcadores de unidade compatíveis")
+        .expect("unidade publicada pelo calendário");
+    assert!(crate::unidade_retornos_web::confirma_calendario(
+        &tela, &unidade
+    ));
     crate::unidade_retornos_web::conferir_calendario_gravado(html, url_servida, origem)
         .unwrap_or_else(|erro| {
             panic!(
