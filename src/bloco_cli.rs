@@ -15,6 +15,7 @@ use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Bloco, BlocoAcao, Cli};
 use serde_json::{Value, json};
 mod abertura;
+pub(crate) use abertura::conferir_escopo_da_lista;
 mod anotar;
 mod cancelar_disponibilizacao;
 mod concluir;
@@ -115,8 +116,8 @@ fn ler_tipado<V: EnvioDoControle>(
         let (controle, unidade) = abertura.controle(esperada)?;
         let url = bloco::link_do_menu(&controle.instalacao, &controle.url, &controle.html, tipo)?;
         (
-            unidade,
-            abertura.publicada(&controle.instalacao, &url, tipo)?,
+            unidade.clone(),
+            abertura.publicada(&controle.instalacao, &url, tipo, &unidade)?,
         )
     };
     let escopo_criacao = tipo == TipoBloco::Assinatura && bloco::escopo_criacao(&lista.tela.html);

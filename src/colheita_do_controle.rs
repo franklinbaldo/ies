@@ -26,7 +26,7 @@ use std::collections::HashMap;
 
 #[cfg(test)]
 #[path = "colheita_do_controle/tests.rs"]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 #[path = "colheita_do_controle/tests_avisos.rs"]
 mod tests_avisos;
@@ -198,6 +198,26 @@ impl<'i> Colheita<'i> {
             return None;
         }
         Some((self.link(acao, &nome)?, nome))
+    }
+
+    /// Guarda um menu publicado por uma tela que já confirmou a unidade.
+    pub(crate) fn guardar_menu_contextual(&self, acao: AcaoDoSei, url: &str, nome: &str) {
+        let Some(alvo) = &self.alvo else {
+            return;
+        };
+        let Ok(unidade) = unidade_dos_links(&alvo.url_do_controle) else {
+            return;
+        };
+        let Ok(sistema) = id_decimal(&alvo.url_do_controle, "infra_sistema") else {
+            return;
+        };
+        if id_decimal(url, "infra_sistema") == Ok(sistema)
+            && id_decimal(url, "infra_unidade_atual") == Ok(unidade.as_str())
+        {
+            let _ =
+                alvo.indice
+                    .registrar_link(&alvo.instalacao, alvo.chave(&unidade, acao, nome), url);
+        }
     }
 
     /// Um GET da oferta anterior, seguido da prova de unidade na tela nova.

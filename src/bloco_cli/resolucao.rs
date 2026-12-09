@@ -42,7 +42,7 @@ pub(super) fn ler_bloco_por_numero<V: EnvioDoControle>(
                 Err(ErroBloco::LinkDeBlocosAusente) => continue,
                 Err(erro) => return Err(erro.into()),
             };
-        let aberta = abertura.publicada(&controle.instalacao, &url_lista, tipo)?;
+        let aberta = abertura.publicada(&controle.instalacao, &url_lista, tipo, &unidade)?;
         observar(&mut identidade, aberta, tipo, numero)?;
     }
     let identidade = identidade.ok_or(ErroBloco::BlocoNaoEncontradoNaPagina)?;

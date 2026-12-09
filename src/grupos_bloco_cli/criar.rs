@@ -295,6 +295,7 @@ fn abrir(
         sessao.origem(),
         sessao.cookie(),
         unidade,
+        &super::Colheita::nenhuma(),
         |url, cookie| envio.get(url, cookie),
     )
 }

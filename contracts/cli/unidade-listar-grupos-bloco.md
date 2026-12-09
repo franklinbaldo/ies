@@ -11,10 +11,13 @@ para a unidade ativa. Com `--json`, a saída traz `unidade`,
 `total_declarado`, `itens` com `id` e `nome` e `faixa_observada`
 quando a legenda a publica. O ID permanece texto.
 
-A operação faz três GETs. Abre o Controle, segue o link dos blocos de
-assinatura e usa o botão **Listar Grupos**. Em Goiás a tela publica dois
-botões com o mesmo destino assinado. A CLI aceita essa repetição se todos
-os botões apontarem para a mesma URL autorizada.
+A saída informa `requisicoes`. Com índice vazio, a operação faz três
+GETs. Abre o Controle, segue o link dos blocos de assinatura e usa o
+botão **Listar Grupos**. Com a oferta da assinatura no índice, faz dois
+GETs. Com a oferta dos grupos guardada, faz um GET. O reuso exige a
+mesma instalação, geração e unidade, confirmadas pela sigla e pelo
+formulário assinado na resposta. Em Goiás, a CLI aceita dois botões
+quando os dois publicam o mesmo destino autorizado.
 
 A resposta cobre a página publicada. Se faltarem a tabela, a contagem ou
 as identidades, a CLI recusa a leitura. A gravação original de Goiás

@@ -98,7 +98,7 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `unidade.listar_blocos` | Primeira página tipada ou página interna 2 | 2 → 1 ou 3 → 2, como em `bloco.listar` | [Contrato](../../contracts/cli/bloco-listar.md) |
 | `unidade.listar_destinos` | Página filtrada na lupa de envio | 5 | [Contrato](../../contracts/cli/unidade-listar-destinos.md) |
 | `unidade.listar_grupos_acompanhamento` | Lista de grupos da unidade | 3 | [Bancada](../../tests/aies_acompanhamento_cli.rs#L440) |
-| `unidade.listar_grupos_bloco` | Controle, lista de blocos e lista de grupos | 3 | [Bancada](../../tests/aies_unidade_cli.rs) |
+| `unidade.listar_grupos_bloco` | Lista de grupos com oferta guardada na mesma sessão e unidade | 3 sem ofertas no índice, 2 com o menu de blocos de assinatura, 1 com o link dos grupos | [Replay de Goiás](../../src/grupos_bloco_cli/acervo.rs) · [Contrato](../../contracts/cli/unidade-listar-grupos-bloco.md) |
 | `unidade.listar_grupos_contatos` | Lista da unidade | 2 | [Código](../../src/unidade_grupos_contatos/web.rs) |
 | `unidade.listar_grupos_email` | Catálogo, inclusive vazio explícito | 2 | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L108) |
 | `unidade.listar_grupos_envio` | Página exibida ou mudança de página oferecida | 2 ou 3 | [Bancada](../../tests/grupo_envio_paginacao_cli.rs#L280) |
