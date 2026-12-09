@@ -44,6 +44,7 @@ pub(crate) struct AcoesDeEstado {
     pub(crate) atribuir: Result<Option<EnderecoDeEscrita>, ErroAtribuirNaBarra>,
     /// Ação de registrar andamento, lida da barra do processo.
     pub(crate) andamento: Result<Option<EnderecoDeEscrita>, ErroAndamentoNaBarra>,
+    pub(crate) historico: Option<crate::historico_processo::EnderecoDoHistorico>,
     pub(crate) relacionar: Result<Option<EnderecoDeEscrita>, ErroRelacionarNaBarra>,
     pub(crate) acompanhar: Result<Option<EnderecoDeEscrita>, ErroAcompanharNaBarra>,
     /// O cookie que a abertura leu e conferiu: a escrita não o relê.

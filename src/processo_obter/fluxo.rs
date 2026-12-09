@@ -198,6 +198,7 @@ fn abrir_para_escrever_interno<V: EnvioDoProcesso>(
         endereco_da_arvore: arvore_lida.endereco,
         atribuir: arvore_lida.atribuir,
         andamento: arvore_lida.andamento,
+        historico: arvore_lida.historico.ok(),
         relacionar: arvore_lida.relacionar,
         acompanhar: arvore_lida.acompanhar,
         cookie: rede.cookie.clone(),
