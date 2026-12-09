@@ -401,7 +401,9 @@ fn executar_com_falha_de_releitura_com_aquecimento(
         } else if indice_desligado
             || matches!(
                 modo,
-                EstadoExtra::Movimento(_) | EstadoExtra::InclusaoMultipla(_)
+                EstadoExtra::Movimento(_)
+                    | EstadoExtra::MovimentoNoControle
+                    | EstadoExtra::InclusaoMultipla(_)
             )
         {
             cli.env("IES_SEM_INDICE", "1");
@@ -454,79 +456,5 @@ pub(super) fn json(saida: &Output) -> Value {
     })
 }
 
-#[test]
-fn movimento_gravado_com_releitura_do_destino_indisponivel_nao_repete_post() {
-    let (saida, trilha) = executar_com_falha_de_releitura(
-        true,
-        EstadoExtra::Movimento(true),
-        true,
-        false,
-        &[
-            "--json",
-            "documento",
-            "--processo",
-            NUP_A,
-            "mover",
-            DOC_PDF,
-            "--para",
-            NUP_B,
-            "--motivo",
-            "Conferência do vínculo",
-            "--confirmar",
-        ],
-    );
-    assert_eq!(saida.status.code(), Some(1), "trilha={trilha:?}");
-    assert!(
-        saida.stdout.is_empty(),
-        "não publicar sucesso sem releitura"
-    );
-    let erro = String::from_utf8_lossy(&saida.stderr);
-    for esperado in [
-        "MovimentacaoIncerta",
-        "não repita a confirmação",
-        DOC_PDF,
-        NUP_A,
-        NUP_B,
-    ] {
-        assert!(erro.contains(esperado), "faltou {esperado}: {erro}");
-    }
-    assert_eq!(
-        trilha
-            .iter()
-            .filter(|p| p.as_str() == "POST documento_mover")
-            .count(),
-        1,
-        "a falha após a gravação não autoriza retry: {trilha:?}"
-    );
-    // O oráculo SQLite de Movimento(true) também exige o vínculo
-    // persistido e a preservação do documento vizinho.
-}
-
-#[test]
-fn movimento_para_a_propria_origem_recusa_antes_do_post() {
-    let (saida, trilha) = executar_movimento(
-        false,
-        &[
-            "--json",
-            "documento",
-            "--processo",
-            NUP_A,
-            "mover",
-            DOC_PDF,
-            "--para",
-            NUP_A,
-            "--motivo",
-            "Conferência do vínculo",
-            "--confirmar",
-        ],
-    );
-    assert_eq!(saida.status.code(), Some(1), "trilha={trilha:?}");
-    assert!(saida.stdout.is_empty());
-    let erro = String::from_utf8_lossy(&saida.stderr);
-    assert!(erro.contains("Destino é a própria origem"), "{erro}");
-    assert!(!erro.contains("MovimentacaoIncerta"), "{erro}");
-    assert!(
-        !trilha.iter().any(|p| p == "POST documento_mover"),
-        "{trilha:?}"
-    );
-}
+#[path = "documento_interprocessos_movimento.rs"]
+mod movimento;

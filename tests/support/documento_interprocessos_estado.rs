@@ -50,6 +50,7 @@ pub(super) enum EstadoExtra {
     PdfNumeroDuplicado,
     PastaPendente,
     Movimento(bool),
+    MovimentoNoControle,
     Email(bool),
     InclusaoMultipla(bool),
     BaixarPdf,
@@ -207,6 +208,7 @@ fn semear_segundo_processo_se_necessario(
         modo,
         EstadoExtra::NumeroIgualEmOutroProcesso
             | EstadoExtra::Movimento(_)
+            | EstadoExtra::MovimentoNoControle
             | EstadoExtra::InclusaoMultipla(_)
     ) {
         return;
@@ -294,7 +296,10 @@ pub(super) fn estado(com_segundo: bool, modo: EstadoExtra) -> (Connection, Insta
     let mut banco = Connection::open_in_memory().unwrap();
     banco_cassettes::iniciar(&banco).unwrap();
     let origem = Instalacao::interpretar(ORIGEM).unwrap();
-    let recebidos = if matches!(modo, EstadoExtra::InclusaoMultipla(_)) {
+    let recebidos = if matches!(
+        modo,
+        EstadoExtra::InclusaoMultipla(_) | EstadoExtra::MovimentoNoControle
+    ) {
         [("7", NUP_A), ("8", NUP_B)]
             .into_iter()
             .map(|(id, numero)| Linha {
@@ -357,7 +362,9 @@ pub(super) fn estado(com_segundo: bool, modo: EstadoExtra) -> (Connection, Insta
         | EstadoExtra::SemListaNaUnidade
         | EstadoExtra::CanceladoAntesDaLista
         | EstadoExtra::NumeroIgualEmOutroProcesso => {}
-        EstadoExtra::Movimento(_) => semear_movimento(&banco, &origem),
+        EstadoExtra::Movimento(_) | EstadoExtra::MovimentoNoControle => {
+            semear_movimento(&banco, &origem)
+        }
         EstadoExtra::BaixarPdf => semear_pdf_para_baixar(&banco, &origem),
         EstadoExtra::InclusaoMultipla(_) => {
             for processo in ["7", "8"] {

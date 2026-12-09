@@ -30,9 +30,13 @@ impl DocumentoNaArvoreAberto {
         let consulta = ConsultaDoControlador::da_url(url.split_once('?').map(|(_, q)| q)).ok()?;
         let sistema = id_decimal(sessao.url_do_controle, "infra_sistema").ok()?;
         let unidade = id_decimal(sessao.url_do_controle, "infra_unidade_atual").ok()?;
+        let mut ids = consulta
+            .valores("id_protocolo")
+            .chain(consulta.valores("id_procedimento"));
         (consulta.sem_chaves_repetidas()
             && consulta.acao() == Ok(AcaoDoSei::ProcedimentoTrabalhar.como_na_url())
-            && consulta.unico("id_protocolo") == Ok(self.processo.id.as_str())
+            && ids.next() == Some(self.processo.id.as_str())
+            && ids.next().is_none()
             && consulta.valores("id_documento").next().is_none()
             && consulta.unico("infra_sistema") == Ok(sistema)
             && consulta.unico("infra_unidade_atual") == Ok(unidade))
