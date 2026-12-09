@@ -308,11 +308,12 @@ fn com_bancada<T>(
         }
     });
     let chamar = |args: &[&str]| {
+        let indexado = args.contains(&"__indice");
         let sem_indice = args.contains(&"__sem_indice");
         let argumentos = args
             .iter()
             .copied()
-            .filter(|arg| *arg != "__sem_indice")
+            .filter(|arg| !["__indice", "__sem_indice"].contains(arg))
             .collect::<Vec<_>>();
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
         comando
@@ -330,7 +331,7 @@ fn com_bancada<T>(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE");
-        if matches!(modo, Modo::Completa) && !sem_indice {
+        if indexado || (matches!(modo, Modo::Completa) && !sem_indice) {
             comando
                 .env(
                     "IES_INDICE_FILE",

@@ -3,6 +3,7 @@ use super::{CENARIO, Modo, NUP, com_bancada, estado};
 use iesei::comentarios::{self, Comentario, Observacao, Visao};
 use iesei::documentos_simulados::{self, Processo, Tipo};
 use serde_json::Value;
+use std::process::Output;
 
 const PRIMARIO: &str = "1000001";
 const VIZINHO: &str = "1000002";
@@ -118,4 +119,117 @@ fn cli_comenta_no_documento_e_rele_a_mesma_relacao() {
         assert_eq!(post, "POST comentario_cadastrar");
         assert_eq!(eventos[posicao + 1], "GET comentario_listar");
     }
+}
+
+#[test]
+fn cli_le_comentarios_documentais_com_arvore_guardada_sem_perder_identidade() {
+    let ((frio, quente, sem_indice), eventos) = com_bancada(
+        Modo::Desconhecida,
+        || {
+            let (mut banco, origem) = estado(Modo::Desconhecida);
+            documentos_simulados::registrar_processo(
+                &banco,
+                &origem,
+                CENARIO,
+                &Processo {
+                    id: "10".into(),
+                    nup: NUP.into(),
+                    unidade: "TESTE".into(),
+                },
+            )
+            .unwrap();
+            documentos_simulados::registrar_tipo(
+                &banco,
+                &origem,
+                CENARIO,
+                "10",
+                &Tipo {
+                    id: "7".into(),
+                    nome: "Despacho".into(),
+                },
+            )
+            .unwrap();
+            documentos_simulados::criar(&banco, &origem, CENARIO, "10", "7", "alvo").unwrap();
+            comentarios::guardar(
+                &mut banco,
+                &origem,
+                CENARIO,
+                "10",
+                &Observacao {
+                    visao: Visao::Todos,
+                    total_declarado: 1,
+                    itens: vec![Comentario {
+                        id: "42".into(),
+                        data_hora: "10/11/2026 08:00".into(),
+                        unidade: "TESTE".into(),
+                        usuario: "operador".into(),
+                        texto: "Comentário em documento alvo".into(),
+                        protocolo: Some(PRIMARIO.into()),
+                        tipo: Some("Despacho".into()),
+                    }],
+                },
+            )
+            .unwrap();
+            (banco, origem)
+        },
+        |chamar| {
+            let args = [
+                "--json",
+                "--unidade",
+                "TESTE",
+                "documento",
+                "--processo",
+                NUP,
+                "comentarios",
+                PRIMARIO,
+            ];
+            let mut frio = args.to_vec();
+            frio.push("__indice");
+            let mut sem_indice = args.to_vec();
+            sem_indice.push("__sem_indice");
+            let ler = |saida: Output| {
+                assert!(
+                    saida.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&saida.stderr)
+                );
+                serde_json::from_slice::<Value>(&saida.stdout).unwrap()
+            };
+            (
+                ler(chamar(&frio)),
+                ler(chamar(&frio)),
+                ler(chamar(&sem_indice)),
+            )
+        },
+    );
+    for campo in ["numero", "id_documento", "processo", "total", "comentarios"] {
+        assert_eq!(frio[campo], quente[campo], "resultado quente {campo}");
+        assert_eq!(
+            frio[campo], sem_indice[campo],
+            "resultado sem índice {campo}"
+        );
+    }
+    assert_eq!(frio["requisicoes"], 5);
+    assert_eq!(quente["requisicoes"], 3);
+    assert_eq!(sem_indice["requisicoes"], 5);
+    assert_eq!(eventos.len(), 13, "{eventos:?}");
+    assert_eq!(
+        &eventos[..5],
+        [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET comentario_listar",
+        ]
+    );
+    assert_eq!(
+        &eventos[5..8],
+        [
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET comentario_listar",
+        ]
+    );
+    assert_eq!(&eventos[8..], &eventos[..5]);
 }
