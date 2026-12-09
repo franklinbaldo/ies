@@ -179,6 +179,16 @@ fn executar_com(
     remover_local: bool,
     modo: Modo,
 ) -> (Output, Vec<String>, usize) {
+    executar_com_indice(vinculo_inicial, post_local, remover_local, modo, false)
+}
+
+fn executar_com_indice(
+    vinculo_inicial: bool,
+    post_local: bool,
+    remover_local: bool,
+    modo: Modo,
+    reusar: bool,
+) -> (Output, Vec<String>, usize) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -186,7 +196,7 @@ fn executar_com(
     let url = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{hash_chave}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&{hash_chave}={}",
             "a".repeat(64),
         ),
     );
@@ -252,27 +262,52 @@ fn executar_com(
     if !matches!(modo, Modo::Previa) {
         argumentos.push("--confirmar");
     }
-    let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
-        .args(argumentos)
-        .env("IES_URL_CONTROLE_FILE", url)
-        .env("IES_COOKIE_FILE", cookie)
-        .env("IES_ORIGEM_FILE", origem)
-        .env("SSL_CERT_FILE", cert)
-        .env("https_proxy", format!("http://127.0.0.1:{porta}"))
-        .env("HOME", &pasta.0)
-        .env_remove("HTTPS_PROXY")
-        .env_remove("all_proxy")
-        .env_remove("ALL_PROXY")
-        .env_remove("NO_PROXY")
-        .env_remove("no_proxy")
-        .env_remove("IES_CONFIG_FILE")
-        .env_remove("IES_CREDENCIAIS_FILE")
-        .output()
-        .unwrap();
+    let executar = |args: &[&str]| {
+        let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+        comando
+            .args(args)
+            .env("IES_URL_CONTROLE_FILE", &url)
+            .env("IES_COOKIE_FILE", &cookie)
+            .env("IES_ORIGEM_FILE", &origem)
+            .env("SSL_CERT_FILE", &cert)
+            .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+            .env("HOME", &pasta.0)
+            .env_remove("HTTPS_PROXY")
+            .env_remove("all_proxy")
+            .env_remove("ALL_PROXY")
+            .env_remove("NO_PROXY")
+            .env_remove("no_proxy")
+            .env_remove("IES_CONFIG_FILE")
+            .env_remove("IES_CREDENCIAIS_FILE")
+            .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
+            .env_remove("IES_SEM_INDICE");
+        if !reusar {
+            comando.env("IES_SEM_INDICE", "1");
+        }
+        comando.output().unwrap()
+    };
+    if reusar {
+        let aquecimento = executar(&[
+            "--json",
+            "processo",
+            NUP,
+            "--sem-andamentos",
+            "--sem-documentos",
+            "--sem-propriedades",
+            "--sem-marcadores",
+        ]);
+        assert!(
+            aquecimento.status.success(),
+            "{}",
+            String::from_utf8_lossy(&aquecimento.stderr)
+        );
+    }
+    let inicio = eventos.lock().unwrap().len();
+    let saida = executar(&argumentos);
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     let total = servidor.join().unwrap();
-    let trilha = eventos.lock().unwrap().clone();
+    let trilha = eventos.lock().unwrap()[inicio..].to_vec();
     (saida, trilha, total)
 }
 

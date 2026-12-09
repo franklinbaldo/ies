@@ -27,9 +27,9 @@ e falhas. Separe login, prévia e confirmação quando os caminhos diferirem.
   atualize o cenário, as duas contagens e a fonte. Preserve as
   verificações de unidade, identidade, formulário e efeito.
 
-As operações de [processo e documento](matriz-requisicoes-processos-documentos.md)
-e as [operações de unidade](matriz-requisicoes-unidades.md) fazem parte
-da matriz. A tabela abaixo cobre as demais operações.
+A matriz inclui as operações de [processo](matriz-requisicoes-processos-documentos.md),
+[documento](matriz-requisicoes-documentos.md) e
+[unidade](matriz-requisicoes-unidades.md). A tabela abaixo cobre as demais operações.
 
 | Operação | Cenário | HTTP ao SEI | Fonte |
 | --- | --- | --- | --- |
