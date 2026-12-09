@@ -4,6 +4,9 @@ use super::*;
 #[path = "previa_alteracao/confirmacao.rs"]
 mod confirmacao;
 
+#[path = "previa_alteracao/reuso.rs"]
+mod reuso;
+
 #[path = "previa_alteracao/cadastro.rs"]
 mod cadastro;
 

@@ -361,6 +361,9 @@ fn executar_em_bancada_com_jornada<T: Send + 'static>(
     });
 
     let executar_cli = |argumentos: &[&str]| {
+        let (argumentos, sem_indice) = argumentos
+            .strip_suffix(&["__sem_indice"])
+            .map_or((argumentos, false), |args| (args, true));
         Command::new(env!("CARGO_BIN_EXE_ies"))
             .args(argumentos)
             .env("IES_URL_CONTROLE_FILE", &controle)
@@ -376,7 +379,7 @@ fn executar_em_bancada_com_jornada<T: Send + 'static>(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE")
-            .env_remove("IES_SEM_INDICE")
+            .env("IES_SEM_INDICE", if sem_indice { "1" } else { "0" })
             .env("IES_INDICE_FILE", &indice)
             .output()
             .unwrap()
