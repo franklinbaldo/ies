@@ -64,6 +64,32 @@ pub(crate) fn ler_link_do_historico(
     })
 }
 
+/// Valida o link absoluto guardado pelo índice com a mesma regra da oferta
+/// relativa publicada na árvore: instalação, ação e processo.
+pub(crate) fn conferir_link_guardado(
+    instalacao: &Instalacao,
+    url: &str,
+    id: &str,
+) -> Result<EnderecoDoHistorico, ErroLinkDoHistorico> {
+    let prefixo = format!("{}/", instalacao.url_base());
+    let relativo = url
+        .strip_prefix(&prefixo)
+        .ok_or(ErroLinkDoHistorico::EnderecoDoHistoricoNaoReconhecido)?;
+    conferir_endereco_relativo(
+        instalacao,
+        relativo,
+        AcaoDoSei::ProcedimentoConsultarHistorico,
+        id,
+    )
+    .map(EnderecoDoHistorico)
+    .map_err(|recusa| match recusa {
+        EnderecoRecusado::NaoReconhecido => ErroLinkDoHistorico::EnderecoDoHistoricoNaoReconhecido,
+        EnderecoRecusado::DeOutroProcesso => {
+            ErroLinkDoHistorico::EnderecoDoHistoricoDeOutroProcesso
+        }
+    })
+}
+
 /// Forma GO: URL no `onclick` de cada `a` dentro de `div#divConsultarAndamento`.
 fn do_onclick(html: &crate::tela_html::HtmlServido) -> Result<Vec<String>, ErroLinkDoHistorico> {
     let dom = crate::tela_html::arvore(html);

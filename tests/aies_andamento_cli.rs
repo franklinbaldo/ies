@@ -20,6 +20,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+#[path = "aies_andamento_cli/reuso.rs"]
+mod reuso;
+
 #[path = "aies_documento_criar_cli/fixture_tls.rs"]
 mod fixture_tls;
 use fixture_tls::{Pasta, identidade};
@@ -247,6 +250,7 @@ fn executar(confirmar: bool, falha_releitura: bool) {
         .env("IES_URL_CONTROLE_FILE", &controle)
         .env("IES_COOKIE_FILE", &cookie)
         .env("IES_ORIGEM_FILE", &origem)
+        .env("IES_SEM_INDICE", "1")
         .env("SSL_CERT_FILE", &cert)
         .env("https_proxy", format!("http://127.0.0.1:{porta_proxy}"))
         .env("HOME", &pasta.0)
@@ -345,6 +349,7 @@ fn verificar(
     assert_eq!(json["confirmado"], confirmar);
     assert_eq!(json["alterado"], confirmar);
     assert_eq!(json["total_antes"], 1);
+    assert_eq!(json["requisicoes"], if confirmar { 10 } else { 5 });
     // Prévia: sem releitura não há total_depois; a chave é omitida, sem null.
     assert_eq!(
         json.get("total_depois").cloned(),
@@ -362,6 +367,14 @@ fn verificar(
             .any(|p| p == "GET procedimento_atualizar_andamento")
     );
     if confirmar {
+        let pos_post = pedidos
+            .iter()
+            .position(|p| p == "POST procedimento_atualizar_andamento")
+            .expect("POST mutador único");
+        assert_eq!(
+            pedidos.get(pos_post + 1).map(String::as_str),
+            Some("GET procedimento_controlar")
+        );
         assert_eq!(
             pedidos
                 .iter()

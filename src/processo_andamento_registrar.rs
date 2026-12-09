@@ -9,7 +9,7 @@ use crate::formulario_web::{
     consulta_do_controlador, derivar_submissao, enviar_submissao_via, localizar_formulario,
 };
 use crate::historico_processo::AndamentosLidos;
-use crate::indice_local::IndiceLocal;
+use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
@@ -19,6 +19,39 @@ use crate::processo_obter::{
     SessaoDoProcesso, abrir_para_escrever, obter_processo,
 };
 use crate::visao_do_controle::EnvioDoControle as _;
+
+fn link_historico_guardado(
+    indice: &IndiceLocal,
+    instalacao: &Instalacao,
+    url_do_controle: &str,
+    cookie: &str,
+    id: &str,
+) -> Option<String> {
+    let unidade = unidade_dos_links(url_do_controle).ok()?;
+    let geracao = crate::sessao_login::geracao_da_sessao(cookie);
+    let chave = ChaveDoLink {
+        geracao_sessao: &geracao,
+        unidade: &unidade,
+        acao: AcaoDoSei::ProcedimentoConsultarHistorico,
+        alvo: id,
+    };
+    let url = indice.link(instalacao, chave)?.url().to_owned();
+    match crate::historico_processo::conferir_link_guardado(instalacao, &url, id) {
+        Ok(endereco) => Some(endereco.as_str().to_owned()),
+        Err(_) => {
+            indice.esquecer_link(instalacao, chave);
+            None
+        }
+    }
+}
+
+fn erro_da_releitura_guardada(erro: FalhaDaTela) -> ErroProcessoObter {
+    match erro {
+        FalhaDaTela::Transporte(erro) => ErroProcessoObter::Transporte(erro),
+        FalhaDaTela::Redirecionada => ErroProcessoObter::RedirecionamentoNaoReconhecido,
+        FalhaDaTela::SessaoEncerrada(erro) => ErroProcessoObter::SessaoEncerrada(erro),
+    }
+}
 
 const FORM: &str = "frmAtividadeListar";
 const TEXTO: &str = "txaDescricao";
@@ -229,6 +262,13 @@ pub(crate) fn registrar<V: EnvioDoProcesso>(
         .unidade
         .ok_or(ErroRegistrarAndamento::UnidadeNaoPublicada)?;
     let cookie = acoes.cookie.clone();
+    let historico_guardado = link_historico_guardado(
+        indice,
+        &instalacao,
+        sessao.url_do_controle,
+        &cookie,
+        &aberto.arvore.processo.id,
+    );
     let (html, mime) = obter_tela(&mut rede, &cookie, endereco.as_str())?;
     conferir_formulario(&html, &aberto.arvore.processo.id)?;
     let codificacao =
@@ -282,12 +322,22 @@ pub(crate) fn registrar<V: EnvioDoProcesso>(
         resposta_inesperada: resultado.resposta_inesperada,
         causa,
     };
-    let depois = match obter_processo(sessao, &pedido, indice, &mut rede) {
-        Ok(depois) => depois,
-        Err(erro) => return Err(incerto(&rede, IncertezaDoAndamento::Releitura(erro))),
-    };
-    let Andamentos::Lidos(depois) = depois.andamentos else {
-        return Err(incerto(&rede, IncertezaDoAndamento::HistoricoNaoRelido));
+    let depois = if let Some(url) = historico_guardado {
+        let (html, _) = obter_tela(&mut rede, &cookie, &url)
+            .map_err(erro_da_releitura_guardada)
+            .map_err(|erro| incerto(&rede, IncertezaDoAndamento::Releitura(erro)))?;
+        crate::historico_processo::ler_andamentos(&html, numero.as_str())
+            .map_err(ErroProcessoObter::Andamentos)
+            .map_err(|erro| incerto(&rede, IncertezaDoAndamento::Releitura(erro)))?
+    } else {
+        let depois = match obter_processo(sessao, &pedido, indice, &mut rede) {
+            Ok(depois) => depois,
+            Err(erro) => return Err(incerto(&rede, IncertezaDoAndamento::Releitura(erro))),
+        };
+        let Andamentos::Lidos(depois) = depois.andamentos else {
+            return Err(incerto(&rede, IncertezaDoAndamento::HistoricoNaoRelido));
+        };
+        depois
     };
     if !inserido_uma_vez(&antes, &depois, texto) {
         return Err(incerto(
