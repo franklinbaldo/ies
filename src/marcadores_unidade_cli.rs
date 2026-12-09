@@ -1,6 +1,7 @@
 //! Leitura e troca temporária da vista do catálogo de marcadores (#880).
 pub(crate) mod alterar_confirmado;
 mod confirmacao;
+mod criar_catalogo;
 mod criar_confirmado;
 pub(crate) mod estado_confirmado;
 pub(crate) mod excluir_confirmado;
@@ -251,15 +252,10 @@ pub(super) fn criar(
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let controle = transporte::envio_post::ler_tela_do_controle(&sessao)?;
-    let atual = controle_reconhecido::unidade_do_controle(&controle.html)?;
-    if unidade.is_some_and(|esperada| esperada != atual) {
-        return Err(FalhaLeitura::UnidadeInesperada.into());
-    }
-    let url = link_do_menu(&controle.html, &controle.url, &controle.instalacao)?;
-    let resposta = transporte::get_https(&url, sessao.cookie().valor()?)?;
-    let lista = transporte::decodificar_resposta(resposta)?;
-    conferir_unidade_da_lista(&lista, &atual)?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let catalogo = criar_catalogo::obter(&sessao, &indice, unidade)?;
+    let atual = catalogo.unidade;
+    let lista = catalogo.html;
     let observada = marcadores_unidade::ler(&lista)?;
     if observada
         .itens
@@ -268,15 +264,16 @@ pub(super) fn criar(
     {
         return Err(FalhaPrevia::NomeJaObservado.into());
     }
-    let novo = link_novo(&lista, &url, &controle.instalacao)?;
-    let resposta = transporte::get_https(&novo, sessao.cookie().valor()?)?;
-    let formulario = transporte::decodificar_resposta(resposta)?;
+    let novo = link_novo(&lista, &catalogo.url, &catalogo.instalacao)?;
+    let mut contagem_formulario = transporte::contagem::ContagemDeRequisicoes::default();
+    let tela = transporte::envio_post::ler_tela_contada(&sessao, &novo, &mut contagem_formulario)?;
+    let formulario = tela.html;
     if crate::controle_contexto::unidade_html(&arvore(&formulario))?.as_deref()
         != Some(atual.as_str())
     {
         return Err(FalhaLeitura::UnidadeInesperada.into());
     }
-    let codigo = cor_do_formulario(&formulario, &novo, &controle.instalacao, cor)?;
+    let codigo = cor_do_formulario(&formulario, &novo, &catalogo.instalacao, cor)?;
     if json_mode {
         println!(
             "{}",
@@ -288,7 +285,9 @@ pub(super) fn criar(
                 descricao,
                 previa: true,
                 criado: false,
-                requisicoes: 3,
+                requisicoes: catalogo
+                    .requisicoes
+                    .saturating_add(contagem_formulario.total_u8()),
             })?
         );
     } else {

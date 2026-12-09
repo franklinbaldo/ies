@@ -88,7 +88,8 @@ pub(super) fn controle_com_menus(
         instalacao,
         cenario,
     );
-    let resposta = crate::marcador_cadastro::acrescentar_menu(resposta, banco, instalacao, cenario);
+    let resposta =
+        crate::marcador_cadastro::acrescentar_menu(resposta, alvo, banco, instalacao, cenario);
     let resposta = crate::texto_padrao::acrescentar_menu(resposta, banco, instalacao, cenario);
     let resposta =
         crate::grupos_acompanhamento::acrescentar_menu(resposta, banco, instalacao, cenario);
