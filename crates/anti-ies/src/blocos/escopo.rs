@@ -16,6 +16,11 @@ impl Escopo<'_> {
     }
 }
 
+pub(super) struct Html {
+    pub(super) query: String,
+    pub(super) unidade: Option<String>,
+}
+
 pub(super) fn do_alvo(alvo: &str) -> Option<Escopo<'_>> {
     let decimal = |nome| {
         parametro_unico(alvo, nome).filter(|valor| {
@@ -28,6 +33,13 @@ pub(super) fn do_alvo(alvo: &str) -> Option<Escopo<'_>> {
         sistema: decimal("infra_sistema")?,
         unidade: decimal("infra_unidade_atual")?,
     })
+}
+
+pub(super) fn html(escopo: Option<Escopo<'_>>, unidade: Option<&str>) -> Html {
+    Html {
+        query: escopo.map_or_else(String::new, Escopo::query_html),
+        unidade: escopo.and_then(|_| unidade).map(str::to_owned),
+    }
 }
 
 #[cfg(test)]

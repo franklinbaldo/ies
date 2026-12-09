@@ -69,6 +69,7 @@ struct PerfilLista {
     inclui_concluidos: bool,
     cancelaveis: Vec<String>,
     excluiveis: Vec<String>,
+    contexto: escopo::Html,
 }
 
 fn html(
@@ -79,18 +80,14 @@ fn html(
     disponiveis: &[String],
     devolviveis: &[String],
     perfil: PerfilLista,
-    escopo: Option<escopo::Escopo<'_>>,
-    unidade: Option<&str>,
 ) -> String {
-    let unidade_html = match (escopo, unidade) {
-        (Some(_), Some(unidade)) => {
-            format!("<a id='lnkInfraUnidade'>{}</a>", escapar(unidade))
-        }
-        _ => String::new(),
-    };
-    let contexto = escopo.map_or_else(String::new, escopo::Escopo::query_html);
+    let escopo::Html { query, unidade } = perfil.contexto;
+    let unidade_html = unidade.map_or_else(String::new, |unidade| {
+        format!("<a id='lnkInfraUnidade'>{}</a>", escapar(&unidade))
+    });
     let mut saida = format!(
         "<html><body>{unidade_html}<form id='frmBlocoLista' method='post' action='controlador.php?acao={}{contexto}&amp;infra_hash={HASH}'>",
+        contexto = query,
         pagina.tipo.acao()
     );
     write!(
@@ -416,9 +413,8 @@ pub(crate) fn responder(
                     inclui_concluidos,
                     cancelaveis,
                     excluiveis,
+                    contexto: escopo::html(escopo, unidade.as_deref()),
                 },
-                escopo,
-                unidade.as_deref(),
             );
             if tx.commit().is_err() {
                 return Resposta::nova(Estado::DadosInsuficientes);
