@@ -1,14 +1,16 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
-use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::colheita_do_controle::Colheita;
+use crate::consulta_do_controlador::{ConsultaDoControlador, id_decimal};
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
-    ResultadoDoEnvio, TelaServida, derivar_submissao, enviar_submissao_via,
+    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
 };
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::pesquisa_web::fluxo::{SessaoDaBusca, ler_controle};
 use crate::tela_html::{HtmlServido, arvore};
+use crate::transporte::envio_post::decodificar_tela_get;
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::transporte::{RespostaWeb, decodificar_resposta, ler_limitado};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
@@ -107,11 +109,14 @@ pub(crate) fn executar(cli: &Cli, args: &Args) -> anyhow::Result<()> {
         origem: referencias.origem(),
         cookie: referencias.cookie(),
     };
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &referencias);
     let resultado = buscar(
         &sessao,
         cli.unidade.as_deref(),
         termo,
         *abrir,
+        &colheita,
         &mut EnvioHttps,
     )?;
     if cli.json {
@@ -134,41 +139,84 @@ fn buscar(
     unidade: Option<&str>,
     termo: &str,
     abrir: Option<u64>,
+    colheita: &Colheita<'_>,
     envio: &mut impl EnvioDoControle,
 ) -> anyhow::Result<Resultado> {
-    let controle = ler_controle(sessao, unidade, envio)?;
-    let instalacao = &controle.tela.instalacao;
-    let (url, unidade_id) = link_do_menu(instalacao, &controle.tela.html)?;
+    let instalacao = Instalacao::interpretar(sessao.origem).ok_or(Erro::LinkInvalido)?;
     let cookie = sessao.cookie.valor()?;
-    let formulario = envio.get(&url, cookie)?;
-    let codificacao = codificacao_da_tela(&formulario.mime).ok_or(Erro::CodificacaoInvalida)?;
-    let html = decodificar_resposta(formulario)?;
-    let submissao = derivar_submissao(
-        &CONSULTAR,
-        instalacao,
-        &TelaServida {
-            url: &url,
-            html: &html,
-            codificacao,
+    let guardada = colheita.tentar_lista(
+        CONSULTAR.acao,
+        unidade,
+        |url| {
+            let (html, mime) = decodificar_tela_get(&instalacao, url, envio.get(url, cookie)?)?;
+            Ok((url.to_owned(), html, mime))
         },
-        Some(&controle.unidade),
-        &[("q", termo)],
+        |(url, html, mime), sigla| {
+            let id = id_decimal(&url, "infra_unidade_atual").ok()?.to_owned();
+            let submissao =
+                preparar_consulta(&instalacao, &url, &html, &mime, sigla, termo).ok()?;
+            mesmo_escopo(&url, submissao.url()).then_some((submissao, id))
+        },
     )?;
+    let (unidade, (submissao, unidade_id)) = if let Some(guardada) = guardada {
+        guardada
+    } else {
+        let controle = ler_controle(sessao, unidade, envio)?;
+        colheita.colher(&controle.tela.html, Some(&controle.tela.mime));
+        let (url, id) = link_do_menu(&instalacao, &controle.tela.html)?;
+        let formulario = envio.get(&url, cookie)?;
+        let mime = formulario.mime.clone();
+        let html = decodificar_resposta(formulario)?;
+        let submissao =
+            preparar_consulta(&instalacao, &url, &html, &mime, &controle.unidade, termo)?;
+        if mesmo_escopo(&url, submissao.url()) {
+            colheita.guardar_menu_contextual(CONSULTAR.acao, &url, &controle.unidade);
+        }
+        (controle.unidade, (submissao, id))
+    };
     let RespostaDoEnvio::Html(html) =
         enviar_submissao_via(submissao, sessao.cookie, |s, c| envio.post(s, c))?
     else {
         return Err(Erro::RespostaInvalida.into());
     };
-    let (total, resultados) = ler_resultados(instalacao, &html, &unidade_id)?;
+    let (total, resultados) = ler_resultados(&instalacao, &html, &unidade_id)?;
     let artigo = abrir
         .map(|id| abrir_artigo(envio, cookie, &resultados, id))
         .transpose()?;
     Ok(Resultado {
-        unidade: controle.unidade,
+        unidade,
         total,
         resultados,
         artigo,
     })
+}
+
+fn preparar_consulta(
+    instalacao: &Instalacao,
+    url: &str,
+    html: &HtmlServido,
+    mime: &str,
+    unidade: &str,
+    termo: &str,
+) -> anyhow::Result<SubmissaoDerivada> {
+    let codificacao = codificacao_da_tela(mime).ok_or(Erro::CodificacaoInvalida)?;
+    Ok(derivar_submissao(
+        &CONSULTAR,
+        instalacao,
+        &TelaServida {
+            url,
+            html,
+            codificacao,
+        },
+        Some(unidade),
+        &[("q", termo)],
+    )?)
+}
+
+fn mesmo_escopo(origem: &str, action: &str) -> bool {
+    ["infra_sistema", "infra_unidade_atual"]
+        .iter()
+        .all(|campo| id_decimal(origem, campo).is_ok_and(|id| id_decimal(action, campo) == Ok(id)))
 }
 
 fn link_do_menu(instalacao: &Instalacao, html: &HtmlServido) -> Result<(String, String), Erro> {

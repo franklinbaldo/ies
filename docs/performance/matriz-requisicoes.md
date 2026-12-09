@@ -34,7 +34,7 @@ da matriz. A tabela abaixo cobre as demais operações.
 | Operação | Cenário | HTTP ao SEI | Fonte |
 | --- | --- | --- | --- |
 | `assunto.buscar` | Autocomplete independente | 3 → 2 | [PEN3](https://github.com/franklinbaldo/ies/pull/1254) |
-| `base_conhecimento.buscar` | Pesquisa ou pesquisa com artigo | 3 ou 4 | [Código](../../src/base_conhecimento_cli.rs) |
+| `base_conhecimento.buscar` | Pesquisa ou abertura de artigo, com ou sem a oferta do menu na mesma sessão e unidade | 3 → 2 na pesquisa; 4 → 3 ao abrir o artigo | [Bancada CLI](../../tests/aies_documento_cli/testes_base_conhecimento.rs) · [Código](../../src/base_conhecimento_cli.rs) |
 | `bloco.alterar` | Adicionar unidade de destino, com autocomplete e releitura | 4 na prévia e 10 na confirmação | [Código](../../src/bloco_cli/destinos.rs#L126) · [Releitura](../../src/bloco_cli/destinos/confirmacao.rs#L72) |
 | `bloco.anotar` | Anotação de documento em bloco, prévia e confirmação | 4 na prévia e 8 na confirmação | [Bancada](../../tests/aies_bloco_cli/retirar.rs#L138) |
 | `bloco.concluir` | Bloco de assinatura com releitura padrão ou pelo filtro | 2 na prévia e 5 ou 6 na confirmação | [Código](../../src/bloco_cli/concluir.rs#L103) · [Releitura](../../src/bloco_cli/concluir/confirmacao.rs#L50) |

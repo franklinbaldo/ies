@@ -42,14 +42,20 @@ fn cli_pesquisa_artigo_abre_conteudo_e_distingue_busca_vazia() {
             "--abrir",
             "5",
             "--json",
+            "__indice",
+            "__eventos",
+            "__medir",
         ],
-        4,
+        16,
     );
     assert!(
         aberta.status.success(),
         "{}",
         String::from_utf8_lossy(&aberta.stderr)
     );
+    let fria = std::fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(fria.lines().count(), 4, "{fria}");
+    assert_eq!(fria.lines().next(), Some("GET procedimento_controlar"));
     let aberta = json(&aberta);
     assert_eq!(aberta["total"], 1);
     assert_eq!(
@@ -63,8 +69,16 @@ fn cli_pesquisa_artigo_abre_conteudo_e_distingue_busca_vazia() {
 
     let vazia = executar(
         &pasta,
-        &["base-conhecimento", "buscar", "sem-artigo", "--json"],
-        3,
+        &[
+            "base-conhecimento",
+            "buscar",
+            "sem-artigo",
+            "--json",
+            "__indice",
+            "__eventos",
+            "__medir",
+        ],
+        16,
     );
     assert!(
         vazia.status.success(),
@@ -72,4 +86,42 @@ fn cli_pesquisa_artigo_abre_conteudo_e_distingue_busca_vazia() {
         String::from_utf8_lossy(&vazia.stderr)
     );
     assert_eq!(json(&vazia)["resultados"], json!([]));
+    let quente = std::fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(
+        quente.lines().collect::<Vec<_>>(),
+        [
+            "GET base_conhecimento_pesquisar",
+            "POST base_conhecimento_pesquisar"
+        ]
+    );
+    let novamente = executar(
+        &pasta,
+        &[
+            "base-conhecimento",
+            "buscar",
+            "licitação",
+            "--abrir",
+            "5",
+            "--json",
+            "__indice",
+            "__eventos",
+            "__medir",
+        ],
+        16,
+    );
+    assert!(
+        novamente.status.success(),
+        "{}",
+        String::from_utf8_lossy(&novamente.stderr)
+    );
+    assert_eq!(json(&novamente), aberta);
+    let quente = std::fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(
+        quente.lines().collect::<Vec<_>>(),
+        [
+            "GET base_conhecimento_pesquisar",
+            "POST base_conhecimento_pesquisar",
+            "GET base_conhecimento_visualizar",
+        ]
+    );
 }
