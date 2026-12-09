@@ -40,14 +40,12 @@ pub(crate) fn obter_processo<V: EnvioDoProcesso>(
     abrir_para_escrever(sessao, pedido, indice, envio).map(|(aberto, _)| aberto)
 }
 
-/// Como [`obter_processo`], devolvendo também as ações de concluir e de
-/// reabrir da barra da árvore lida.
-pub(crate) fn abrir_para_escrever<V: EnvioDoProcesso>(
-    sessao: &SessaoDoProcesso<'_>,
-    pedido: &PedidoDoProcesso<'_>,
-    indice: &IndiceLocal,
-    envio: &mut V,
-) -> Result<(ProcessoAberto, AcoesDeEstado), ErroProcessoObter> {
+fn preparar_abertura<'a, 'v, V>(
+    sessao: &SessaoDoProcesso<'a>,
+    pedido: &PedidoDoProcesso<'a>,
+    indice: &'a IndiceLocal,
+    envio: &'v mut V,
+) -> Result<(Contexto<'a>, Rede<'v, V>), ErroProcessoObter> {
     let instalacao = Instalacao::interpretar(sessao.origem).ok_or(
         ErroProcessoObter::Transporte(FalhaTransporte::OrigemNaoAutorizada),
     )?;
@@ -66,11 +64,44 @@ pub(crate) fn abrir_para_escrever<V: EnvioDoProcesso>(
             super::LeituraDasPastas::Informativa
         ),
     };
-    let mut rede = Rede {
+    let rede = Rede {
         envio,
         cookie,
         requisicoes: ContagemDeRequisicoes::default(),
     };
+    Ok((contexto, rede))
+}
+
+/// Relê a tela de trabalho e a árvore. Na falta da oferta assinada,
+/// usa o Controle sem tentar a entrada por ID durante a verificação.
+pub(crate) fn reler_arvore_apos_escrita<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoProcesso<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+) -> Result<crate::arvore_processo::ArvoreLida, ErroProcessoObter> {
+    let (contexto, mut rede) = preparar_abertura(sessao, pedido, indice, envio)?;
+    if let Some((arvore, _, _)) = link_de_trabalho(&contexto, &mut rede)? {
+        return Ok(arvore.arvore);
+    }
+    let sem_indice = IndiceLocal::desligado();
+    let contexto = Contexto {
+        indice: &sem_indice,
+        ..contexto
+    };
+    let (arvore, _, _) = abrir_processo(&contexto, sessao, &mut rede, true)?;
+    Ok(arvore.arvore)
+}
+
+/// Como [`obter_processo`], devolvendo também as ações de concluir e de
+/// reabrir da barra da árvore lida.
+pub(crate) fn abrir_para_escrever<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoProcesso<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+) -> Result<(ProcessoAberto, AcoesDeEstado), ErroProcessoObter> {
+    let (contexto, mut rede) = preparar_abertura(sessao, pedido, indice, envio)?;
     let (arvore_lida, unidade, resolvido_por) =
         abrir_processo(&contexto, sessao, &mut rede, pedido.unidade_exigida)?;
     let andamentos = super::andamentos::ler(

@@ -234,6 +234,7 @@ fn executar_com_preparo(
         resposta_incerta,
         FalhaEdicao::Nenhuma,
         duplicar_tipo,
+        false,
         preparar,
         |comando, _| comandos.iter().map(|args| comando(args)).collect(),
     );
@@ -255,6 +256,7 @@ fn executar_jornada<T>(
     resposta_incerta: bool,
     falha_edicao: FalhaEdicao,
     duplicar_tipo: bool,
+    com_indice: bool,
     preparar: impl FnOnce(&Connection, &Instalacao) + Send + 'static,
     exercitar: impl FnOnce(&dyn Fn(&[&str]) -> Output, &Mutex<Vec<String>>) -> T
     + std::panic::UnwindSafe,
@@ -265,7 +267,7 @@ fn executar_jornada<T>(
     let controle = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{chave}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&{chave}={}",
             "a".repeat(64)
         ),
     );
@@ -404,6 +406,8 @@ fn executar_jornada<T>(
             .env("IES_URL_CONTROLE_FILE", &controle)
             .env("IES_COOKIE_FILE", &cookie)
             .env("IES_ORIGEM_FILE", &origem)
+            .env("IES_SEM_INDICE", if com_indice { "0" } else { "1" })
+            .env("IES_INDICE_FILE", pasta.0.join("indice/jornada.sqlite3"))
             .env("SSL_CERT_FILE", &cert)
             .env("https_proxy", format!("http://127.0.0.1:{porta}"))
             .env("HOME", &pasta.0)

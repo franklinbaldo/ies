@@ -15,6 +15,7 @@ fn cli_preserva_documentos_apos_rollback_ou_formulario_trocado() {
             false,
             falha_edicao,
             false,
+            false,
             move |banco, origem| {
                 preparar_jornada(banco, origem);
                 if let Some(instrucao) = instrucao {
