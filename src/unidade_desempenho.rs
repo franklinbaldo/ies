@@ -1,14 +1,18 @@
 //! Leitura da consulta de desempenho publicada pelo SEI.
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
+use crate::consulta_do_controlador::id_decimal;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
-    ResultadoDoEnvio, TelaServida, derivar_submissao, enviar_submissao_via,
+    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
 };
+use crate::instalacao::Instalacao;
 use crate::tela_html::{Elemento, HtmlServido, arvore};
-use crate::transporte::envio_post::ler_tela_via;
+use crate::transporte::FalhaTransporte;
+use crate::transporte::envio_post::{decodificar_tela_get, ler_tela_via};
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
 use crate::unidade_retornos::DataCivil;
-use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps, TelaAtual};
 use anyhow::{Context, ensure};
 use serde::Serialize;
 
@@ -150,29 +154,10 @@ fn ler_resultado(html: &HtmlServido, periodo: Periodo) -> anyhow::Result<Vec<Ite
         .collect()
 }
 
-fn ler_via(
-    url_controle: &str,
-    origem: &str,
-    cookie: &CookieDaSessao,
-    unidade_esperada: Option<&str>,
-    periodo: Periodo,
-    envio: &mut impl EnvioDoControle,
-) -> anyhow::Result<Desempenho> {
+pub(crate) fn link_do_menu(instalacao: &Instalacao, html: &HtmlServido) -> anyhow::Result<String> {
     use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
     use crate::consulta_do_controlador::menciona_acao;
-    ensure!(
-        periodo.de <= periodo.ate,
-        "A data inicial deve anteceder ou igualar a data final"
-    );
-    let controle = ler_tela_via(url_controle, cookie, origem, |url, cookie| {
-        envio.get(url, cookie)
-    })?;
-    let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
-    ensure!(
-        unidade_esperada.is_none_or(|esperada| esperada == unidade),
-        "Unidade ativa diferente da solicitada"
-    );
-    let dom = arvore(&controle.html);
+    let dom = arvore(html);
     let mut links = dom
         .elementos("a")
         .filter_map(|a| a.atributo("href"))
@@ -181,18 +166,30 @@ fn ler_via(
         .next()
         .context("Menu de desempenho indisponível na unidade ativa")?;
     ensure!(links.next().is_none(), "Menu de desempenho ambíguo");
-    let url = conferir_endereco_relativo_por(
-        &controle.instalacao,
-        href,
-        ACAO,
-        "acao",
-        ACAO.como_na_url(),
-    )
-    .context("Endereço inválido no menu de desempenho")?;
-    // O link já passou pela conferência da instalação, da ação e do hash.
-    let resposta = envio.get(&url, cookie.valor()?)?;
-    let mime = resposta.mime.clone();
-    let html = crate::transporte::decodificar_resposta(resposta)?;
+    conferir_endereco_relativo_por(instalacao, href, ACAO, "acao", ACAO.como_na_url())
+        .context("Endereço inválido no menu de desempenho")
+}
+
+fn ler_formulario(
+    instalacao: &Instalacao,
+    url: &str,
+    cookie: &CookieDaSessao,
+    envio: &mut impl EnvioDoControle,
+) -> Result<TelaAtual, FalhaTransporte> {
+    let (html, mime) = decodificar_tela_get(instalacao, url, envio.get(url, cookie.valor()?)?)?;
+    Ok(TelaAtual {
+        url: url.to_owned(),
+        html,
+        mime,
+    })
+}
+
+fn formulario_do_desempenho(
+    instalacao: &Instalacao,
+    tela: &TelaAtual,
+    unidade: &str,
+    periodo: Periodo,
+) -> anyhow::Result<SubmissaoDerivada> {
     let de = periodo.de.to_string();
     let ate = periodo.ate.to_string();
     let mut campos = vec![
@@ -205,18 +202,68 @@ fn ler_via(
         campos.push(("chkSinConcluidos", "on"));
     }
     let tela_servida = TelaServida {
-        url: &url,
-        html: &html,
-        codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
+        url: &tela.url,
+        html: &tela.html,
+        codificacao: crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
             .context("Codificação do formulário de desempenho não suportada")?,
     };
-    let submissao = derivar_submissao(
+    Ok(derivar_submissao(
         &CONSULTA,
-        &controle.instalacao,
+        instalacao,
         &tela_servida,
-        Some(&unidade),
+        Some(unidade),
         &campos,
+    )?)
+}
+
+fn ler_via(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_esperada: Option<&str>,
+    periodo: Periodo,
+    colheita: &Colheita<'_>,
+    envio: &mut impl EnvioDoControle,
+) -> anyhow::Result<Desempenho> {
+    ensure!(
+        periodo.de <= periodo.ate,
+        "A data inicial deve anteceder ou igualar a data final"
+    );
+    let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let guardado = colheita.tentar_lista(
+        ACAO,
+        unidade_esperada,
+        |url| ler_formulario(&instalacao, url, cookie, envio),
+        |tela, unidade| {
+            if crate::controle_contexto::unidade_html(&arvore(&tela.html)).ok()?? != unidade {
+                return None;
+            }
+            let consulta = formulario_do_desempenho(&instalacao, &tela, unidade, periodo).ok()?;
+            for chave in ["infra_sistema", "infra_unidade_atual"] {
+                if id_decimal(&tela.url, chave).ok()? != id_decimal(consulta.url(), chave).ok()? {
+                    return None;
+                }
+            }
+            Some(consulta)
+        },
     )?;
+    let (unidade, submissao) = if let Some(guardado) = guardado {
+        guardado
+    } else {
+        let controle = ler_tela_via(url_controle, cookie, origem, |url, cookie| {
+            envio.get(url, cookie)
+        })?;
+        let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
+        ensure!(
+            unidade_esperada.is_none_or(|esperada| esperada == unidade),
+            "Unidade ativa diferente da solicitada"
+        );
+        colheita.colher(&controle.html, Some(&controle.mime));
+        let url = link_do_menu(&instalacao, &controle.html)?;
+        let tela = ler_formulario(&instalacao, &url, cookie, envio)?;
+        let submissao = formulario_do_desempenho(&instalacao, &tela, &unidade, periodo)?;
+        (unidade, submissao)
+    };
     let RespostaDoEnvio::Html(html) =
         enviar_submissao_via(submissao, cookie, |post, cookie| envio.post(post, cookie))?
     else {
@@ -225,8 +272,8 @@ fn ler_via(
     let itens = ler_resultado(&html, periodo)?;
     Ok(Desempenho {
         unidade,
-        de,
-        ate,
+        de: periodo.de.to_string(),
+        ate: periodo.ate.to_string(),
         concluidos: periodo.concluidos,
         total: itens.len(),
         itens,
@@ -241,12 +288,15 @@ pub(crate) fn executar(unidade: Option<&str>, json: bool, periodo: Periodo) -> a
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let resultado = ler_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
         periodo,
+        &colheita,
         &mut EnvioHttps,
     )?;
     if json {

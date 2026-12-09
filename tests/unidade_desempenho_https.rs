@@ -76,13 +76,24 @@ fn executar_com_mutacao(
     mutacao: Option<(&str, &str)>,
     json: bool,
 ) -> Output {
+    executar_rodadas(concluidos, de, ate, mutacao, json, 1).remove(0)
+}
+
+fn executar_rodadas(
+    concluidos: bool,
+    de: &str,
+    ate: &str,
+    mutacao: Option<(&str, &str)>,
+    json: bool,
+    rodadas: usize,
+) -> Vec<Output> {
     let pasta = fixture_tls::Pasta::nova();
     let (cert, identidade_tls) = fixture_tls::identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
     let controle = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_hash={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}",
             "a".repeat(64)
         ),
     );
@@ -145,48 +156,54 @@ fn executar_com_mutacao(
             }
             eventos
         });
-        let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
-        if json {
-            comando.arg("--json");
-        }
-        comando.args(["unidade", "desempenho", "--de", de, "--ate", ate]);
-        if concluidos {
-            comando.arg("--concluidos");
-        }
-        let saida = comando
-            .env("IES_URL_CONTROLE_FILE", controle)
-            .env("IES_COOKIE_FILE", cookie)
-            .env("IES_ORIGEM_FILE", origem)
-            .env("SSL_CERT_FILE", cert)
-            .env("https_proxy", format!("http://127.0.0.1:{porta}"))
-            .env("HOME", &pasta.0)
-            .env_remove("HTTPS_PROXY")
-            .env_remove("ALL_PROXY")
-            .env_remove("all_proxy")
-            .env_remove("NO_PROXY")
-            .env_remove("no_proxy")
-            .env_remove("IES_CONFIG_FILE")
-            .env_remove("IES_CREDENCIAIS_FILE")
-            .output();
+        let saidas: Vec<_> = (0..rodadas)
+            .map(|_| {
+                let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+                if json {
+                    comando.arg("--json");
+                }
+                comando.args(["unidade", "desempenho", "--de", de, "--ate", ate]);
+                if concluidos {
+                    comando.arg("--concluidos");
+                }
+                comando
+                    .env("IES_URL_CONTROLE_FILE", &controle)
+                    .env("IES_COOKIE_FILE", &cookie)
+                    .env("IES_ORIGEM_FILE", &origem)
+                    .env("SSL_CERT_FILE", &cert)
+                    .env("IES_INDICE_FILE", pasta.0.join("indice/desempenho.sqlite3"))
+                    .env_remove("IES_SEM_INDICE")
+                    .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+                    .env("HOME", &pasta.0)
+                    .env_remove("HTTPS_PROXY")
+                    .env_remove("ALL_PROXY")
+                    .env_remove("all_proxy")
+                    .env_remove("NO_PROXY")
+                    .env_remove("no_proxy")
+                    .env_remove("IES_CONFIG_FILE")
+                    .env_remove("IES_CREDENCIAIS_FILE")
+                    .output()
+                    .unwrap()
+            })
+            .collect();
         parar.store(true, Ordering::SeqCst);
         let eventos = ponte.join().unwrap();
         backend.join().unwrap();
-        assert_eq!(
-            eventos,
-            [
-                "GET procedimento_controlar".to_owned(),
-                format!("GET {ACAO}"),
-                format!("POST {ACAO}"),
-            ]
-        );
-        saida.unwrap()
+        let esperados: Vec<_> = std::iter::once("GET procedimento_controlar".to_owned())
+            .chain((0..rodadas).flat_map(|_| [format!("GET {ACAO}"), format!("POST {ACAO}")]))
+            .collect();
+        assert_eq!(eventos, esperados);
+        saidas
     })
 }
 
 #[test]
 fn desempenho_binario_confere_periodo_e_modo_no_anti_ies() {
     for (concluidos, quantidade, tempo_medio) in [(false, 1234, "1d 3h"), (true, 25, "2h 5m")] {
-        let saida = executar(concluidos, "01/02/2024", "29/02/2024");
+        let saidas = executar_rodadas(concluidos, "01/02/2024", "29/02/2024", None, true, 2);
+        let saida = &saidas[0];
+        assert!(saidas[1].status.success());
+        assert_eq!(saida.stdout, saidas[1].stdout);
         assert!(
             saida.status.success(),
             "{}",

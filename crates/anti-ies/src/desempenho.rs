@@ -25,7 +25,7 @@ pub(crate) fn acrescentar_menu(
 ) -> Resposta {
     if resposta.estado == Estado::Ok && unidade(banco, instalacao, cenario).is_some() {
         let link = format!(
-            "<a href='controlador.php?acao={ACAO}&amp;infra_hash={HASH}'>Desempenho de Processos</a>"
+            "<a href='controlador.php?acao={ACAO}&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={HASH}'>Desempenho de Processos</a>"
         );
         resposta.corpo = resposta
             .corpo
@@ -41,7 +41,7 @@ fn pagina(unidade: &str, periodo: Periodo<'_>, itens: Option<Vec<Item>>) -> Resp
     let mut html = format!(
         "<html><body><a id='lnkInfraUnidade'>{unidade}</a>
         <form id='frmEstatisticasDesempenho' method='post'
-              action='controlador.php?acao={ACAO}&amp;acao_origem={ACAO}&amp;infra_hash={HASH}'>
+              action='controlador.php?acao={ACAO}&amp;acao_origem={ACAO}&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={HASH}'>
         <input type='hidden' name='hdnInfraTipoPagina' value='1'>
         <button type='submit' name='sbmPesquisar' value='Pesquisar'>Pesquisar</button>
         <select name='selOrgao'><option value='null' selected></option></select>

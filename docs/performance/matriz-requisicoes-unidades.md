@@ -7,7 +7,7 @@ Consulte a [matriz de requisições do IES](matriz-requisicoes.md) para interpre
 | `unidade.acervo` | Quadro vazio ou quadro com duas páginas, sem e com o menu da consulta indexado | 3 → 2 se vazio, 5 → 4 com duas páginas. No PEN3, 10 → 9 | [PEN3](https://github.com/franklinbaldo/ies/pull/1286) · [Bancada](../../tests/unidade_acervo_https.rs#L278) |
 | `unidade.atual` | Unidade exibida no Controle | 1 | [Contrato](../../contracts/cli/unidade-atual.md) |
 | `unidade.definir_colunas` | Sessão em visão detalhada (D) ou resumida (R) | 2 em D ou 3 em R na prévia, 4 em D ou 5 em R na confirmação | [Contrato](../../contracts/cli/unidade-definir-colunas.md#sequência-e-orçamento) |
-| `unidade.desempenho` | Período informado, relatório sem detalhamento | 3 | [Bancada](../../tests/unidade_desempenho_https.rs#L177) |
+| `unidade.desempenho` | Período informado, relatório sem detalhamento com e sem menu indexado | 3 → 2 (GET do formulário e POST da consulta no caminho indexado) | [Bancada](../../tests/unidade_desempenho_https.rs#L177) |
 | `unidade.estatisticas` | Totais do período sem detalhamento, sem e com o menu da consulta indexado | 3 → 2 (GET do formulário e POST da consulta no caminho indexado) | [PEN3](https://github.com/franklinbaldo/ies/pull/1286) · [Bancada](../../tests/unidade_acervo_https/estatisticas.rs#L52) |
 | `unidade.listar` | Coleta completa de Goiás com 274 páginas, ou leitura local do mesmo snapshot | 278 → 0 | [Treinamento](../validacao-live/2026-11-05-unidades-falhas-contadas.md) |
 | `unidade.listar_acompanhamentos` | Lista vazia ou duas páginas com retorno à primeira | 2 ou 4 | [Bancada](../../tests/aies_acompanhamento_cli/listagem.rs) |
