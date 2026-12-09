@@ -53,29 +53,6 @@ fn parametros_de_escopo(alvo: &str) -> Option<String> {
     ))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::parametros_de_escopo;
-
-    #[test]
-    fn menu_repete_apenas_escopo_unico_positivo_e_decimal() {
-        assert_eq!(
-            parametros_de_escopo(
-                "controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001"
-            ),
-            Some("&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001".into())
-        );
-        for alvo in [
-            "controlador.php?acao=x&infra_sistema=0&infra_unidade_atual=2",
-            "controlador.php?acao=x&infra_sistema=1&infra_sistema=2&infra_unidade_atual=3",
-            "controlador.php?acao=x&infra_sistema=1&infra_unidade_atual=x",
-            "controlador.php?acao=x&infra_sistema=1",
-        ] {
-            assert_eq!(parametros_de_escopo(alvo), None);
-        }
-    }
-}
-
 fn chave(unidade: &str) -> String {
     let mut chave = String::new();
     for byte in unidade.bytes() {
@@ -394,5 +371,28 @@ pub(crate) fn responder(
             formulario(e.unidade, &cores, None)
         }
         _ => Resposta::nova(Estado::MetodoNaoPermitido),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parametros_de_escopo;
+
+    #[test]
+    fn menu_repete_apenas_escopo_unico_positivo_e_decimal() {
+        assert_eq!(
+            parametros_de_escopo(
+                "controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001"
+            ),
+            Some("&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001".into())
+        );
+        for alvo in [
+            "controlador.php?acao=x&infra_sistema=0&infra_unidade_atual=2",
+            "controlador.php?acao=x&infra_sistema=1&infra_sistema=2&infra_unidade_atual=3",
+            "controlador.php?acao=x&infra_sistema=1&infra_unidade_atual=x",
+            "controlador.php?acao=x&infra_sistema=1",
+        ] {
+            assert_eq!(parametros_de_escopo(alvo), None);
+        }
     }
 }
