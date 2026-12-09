@@ -179,7 +179,9 @@ fn estado(caminho: &std::path::Path) -> (Connection, Instalacao) {
         },
     )
     .unwrap();
-    assinaturas_externas::liberar(&banco, &escopo, "assinante@example.invalid", 15).unwrap();
+    assinaturas_externas::liberar(&banco, &escopo, "9", 15)
+        .unwrap()
+        .expect("a oferta precisa resultar em uma liberação publicada");
     (banco, instalacao)
 }
 
