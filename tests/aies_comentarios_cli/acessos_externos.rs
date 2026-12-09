@@ -68,7 +68,7 @@ fn cli_lista_acessos_externos_ativos_e_cancelados_sem_post() {
 #[test]
 fn trabalho_guardado_reduz_a_segunda_leitura_com_unidade_conferida() {
     let ((primeira, segunda), eventos) = com_bancada(
-        Modo::Desconhecida,
+        Modo::Completa,
         || {
             let (mut banco, origem) = estado(Modo::Desconhecida);
             guardar(

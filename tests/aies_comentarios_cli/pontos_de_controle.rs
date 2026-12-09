@@ -101,7 +101,7 @@ fn cli_ler_ponto_opcoes_e_historico_sem_escrita() {
 #[test]
 fn trabalho_guardado_reduz_leitura_de_pontos_com_unidade_conferida() {
     let (saidas, eventos) = com_bancada(
-        Modo::Desconhecida,
+        Modo::Completa,
         || {
             let (mut banco, origem) = estado(Modo::Desconhecida);
             guardar(
