@@ -68,8 +68,8 @@ fn inclusao_documental_reusa_lista_sem_reaproveitar_o_detalhe() {
     assert_eq!(recibos[0], recibos[1]);
     assert_eq!(totais[0], (8, 11));
     assert_eq!(
-        totais[1].1, 11,
-        "a releitura quente mantém o total observado"
+        totais[1].1, 7,
+        "a confirmação indexada mantém o total medido"
     );
     assert!(totais[1].0 < totais[0].0, "{totais:?}");
 }

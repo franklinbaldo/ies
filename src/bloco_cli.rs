@@ -109,6 +109,8 @@ fn ler_tipado<V: EnvioDoControle>(
 ) -> Result<Lido, FalhaLeitura> {
     let (unidade, lista) = abertura.lista(tipo, unidade_esperada)?;
     let escopo_criacao = tipo == TipoBloco::Assinatura && bloco::escopo_criacao(&lista.tela.html);
+    let url_lista = abertura::conferir_escopo(&lista.tela, &lista.tela.html, tipo, &unidade)
+        .map(|()| lista.tela.url.clone());
     let tela = &lista.tela;
     let lista = if pagina == Some(2) && tipo == TipoBloco::Interno {
         abertura.requisicoes += 1;
@@ -150,7 +152,7 @@ fn ler_tipado<V: EnvioDoControle>(
             unidade,
             requisicoes: abertura.requisicoes,
             leitura: Leitura::Detalhe(detalhe),
-            url_lista: Some(tela.url.clone()),
+            url_lista,
             escopo_criacao: false,
         });
     }
@@ -158,7 +160,7 @@ fn ler_tipado<V: EnvioDoControle>(
         unidade,
         requisicoes: abertura.requisicoes,
         leitura: Leitura::Lista(lista.lista),
-        url_lista: Some(tela.url.clone()),
+        url_lista,
         escopo_criacao,
     })
 }

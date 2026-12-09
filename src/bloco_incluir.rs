@@ -379,8 +379,8 @@ fn confirmar_documento<V: EnvioDoProcesso>(
         ),
         _ => false,
     };
-    let relido = match lido.url_lista.as_deref() {
-        Some(url) => ler_detalhe_da_lista_via(
+    let relido = if let Some(url) = lido.url_lista.as_deref() {
+        match ler_detalhe_da_lista_via(
             referencias,
             &lido.unidade,
             TipoBloco::Assinatura,
@@ -388,15 +388,26 @@ fn confirmar_documento<V: EnvioDoProcesso>(
             url,
             colheita,
             rede,
-        ),
-        None => ler_detalhe_tipado_via(
+        ) {
+            Err(FalhaLeitura::UnidadeInesperada) => ler_detalhe_tipado_via(
+                referencias,
+                Some(&lido.unidade),
+                TipoBloco::Assinatura,
+                bloco,
+                colheita,
+                rede,
+            ),
+            resultado => resultado,
+        }
+    } else {
+        ler_detalhe_tipado_via(
             referencias,
             Some(&lido.unidade),
             TipoBloco::Assinatura,
             bloco,
             colheita,
             rede,
-        ),
+        )
     };
     let conferido = matches!(
         relido,

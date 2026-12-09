@@ -106,7 +106,7 @@ pub(super) fn ler_bloco_por_numero<V: EnvioDoControle>(
 struct Identidade {
     tipo: TipoBloco,
     url: String,
-    url_lista: String,
+    url_lista: Option<String>,
     estado: EstadoDoBloco,
     instalacao: Instalacao,
 }
@@ -167,7 +167,14 @@ fn observar(
     *identidade = Some(Identidade {
         tipo,
         url,
-        url_lista: tela.url.clone(),
+        url_lista: super::conferir_escopo_da_lista(
+            &tela,
+            &tela.html,
+            "frmBlocoLista",
+            tipo.acao(),
+            unidade,
+        )
+        .map(|()| tela.url.clone()),
         estado: item.estado,
         instalacao: tela.instalacao,
     });
@@ -194,7 +201,7 @@ fn concluir<V: EnvioDoControle>(
         unidade,
         requisicoes: abertura.requisicoes,
         leitura: Leitura::Detalhe(detalhe),
-        url_lista: Some(url_lista),
+        url_lista,
         escopo_criacao: false,
     })
 }
