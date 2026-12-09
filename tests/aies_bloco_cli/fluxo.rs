@@ -68,6 +68,19 @@ pub(super) fn executar_devolucao_aquecida(cenario: Cenario) -> (Output, Vec<Stri
 }
 
 fn executar(cenario: Cenario, json: bool, aquecer: bool) -> (Output, Vec<String>) {
+    executar_com_escopo(cenario, json, aquecer, aquecer)
+}
+
+pub(super) fn executar_criar_com_escopo(aquecer: bool) -> (Output, Vec<String>) {
+    executar_com_escopo(Cenario::Confirmar, true, aquecer, true)
+}
+
+fn executar_com_escopo(
+    cenario: Cenario,
+    json: bool,
+    aquecer: bool,
+    escopada: bool,
+) -> (Output, Vec<String>) {
     let interno = matches!(cenario, Cenario::Interno);
     let detalhe = matches!(cenario, Cenario::Detalhe);
     let previa = cenario.previa();
@@ -79,7 +92,9 @@ fn executar(cenario: Cenario, json: bool, aquecer: bool) -> (Output, Vec<String>
         Cenario::Confirmar | Cenario::RecusarParcial | Cenario::DevolverSemVinculo
     ) || devolver_gravar;
     let gravar = matches!(cenario, Cenario::Confirmar);
-    let esperados = if devolver_gravar {
+    let esperados = if escopada && gravar {
+        if aquecer { 4 } else { 5 }
+    } else if devolver_gravar {
         7
     } else if gravar {
         6
@@ -89,16 +104,17 @@ fn executar(cenario: Cenario, json: bool, aquecer: bool) -> (Output, Vec<String>
         2
     };
     let pasta = Pasta::nova();
-    let contexto = if aquecer {
+    let contexto = if escopada {
         "&infra_sistema=100000100&infra_unidade_atual=110000001"
     } else {
         ""
     };
     let pedidos_do_aquecimento = if aquecer { 2 } else { 0 };
-    let pedidos_da_operacao = match (aquecer, devolver_gravar) {
-        (true, true) => 5,
-        (true, false) => 1,
-        (false, _) => esperados,
+    let pedidos_da_operacao = match (aquecer, devolver_gravar, escopada && gravar) {
+        (true, true, _) => 5,
+        (true, false, true) => 4,
+        (true, false, false) => 1,
+        (false, _, _) => esperados,
     };
     let pedidos_totais = pedidos_do_aquecimento + pedidos_da_operacao;
     let (cert, identidade) = certificado(&pasta.0);
@@ -195,6 +211,16 @@ fn executar(cenario: Cenario, json: bool, aquecer: bool) -> (Output, Vec<String>
         );
         pedidos = pedidos.split_off(pedidos_do_aquecimento);
         assert_eq!(pedidos.len(), pedidos_da_operacao);
+    } else if escopada && gravar {
+        assert_eq!(pedidos.len(), esperados);
+        assert_eq!(pedidos.iter().filter(|p| p.starts_with("POST ")).count(), 1);
+        assert!(pedidos[0].contains("acao=procedimento_controlar"));
+        assert!(
+            pedidos
+                .last()
+                .unwrap()
+                .contains("acao=bloco_assinatura_listar")
+        );
     } else {
         conferir_pedidos(&pedidos, cenario, esperados);
     }

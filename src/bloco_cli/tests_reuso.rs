@@ -253,7 +253,6 @@ fn criar_bloco_reusa_a_lista_que_o_comando_listar_guardou() {
                     302,
                     Some("controlador.php?acao=bloco_assinatura_listar&id_bloco=2196".into()),
                 ));
-                rede.telas.extend((!quente).then(|| controle.clone()));
                 rede.telas.push_back((url.clone(), depois.clone()));
             }
             let resultado = criar::criar_via(
@@ -270,8 +269,8 @@ fn criar_bloco_reusa_a_lista_que_o_comando_listar_guardou() {
                 confirmar.then_some("2196")
             );
             assert_eq!(rede.posts, usize::from(confirmar));
-            let sem_reuso = if confirmar { 6 } else { 3 };
-            let poupadas = usize::from(quente) * (1 + usize::from(confirmar));
+            let sem_reuso = if confirmar { 5 } else { 3 };
+            let poupadas = usize::from(quente);
             assert_eq!(rede.urls.len() + rede.posts, sem_reuso - poupadas);
             assert!(rede.telas.is_empty());
         }

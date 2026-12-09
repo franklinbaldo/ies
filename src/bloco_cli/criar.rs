@@ -19,6 +19,7 @@ use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte;
+use crate::transporte::envio_post::TelaDoControle;
 
 pub(crate) fn link_novo(html: &HtmlServido) -> Result<String, FalhaLeitura> {
     let dom = arvore(html);
@@ -163,16 +164,33 @@ pub(super) fn criar_via<V: EnvioDoControle>(
     let esperada = unidade_esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
     let tipo = TipoBloco::Assinatura;
     let mut abertura = Abertura::nova(sessao, colheita, envio);
-    let (unidade, instalacao, url_lista, lista) =
+    let (unidade, instalacao, url_lista, lista, lista_reutilizavel) =
         if let Some((unidade, guardada)) = abertura.guardada(tipo, esperada.as_deref())? {
+            let reutilizavel = super::conferir_escopo_da_lista(
+                &guardada.tela,
+                &guardada.tela.html,
+                "frmBlocoLista",
+                tipo.acao(),
+                &unidade,
+            )
+            .map(|()| guardada.tela.url.clone());
             let tela = guardada.tela;
-            (unidade, tela.instalacao, tela.url, tela.html)
+            (unidade, tela.instalacao, tela.url, tela.html, reutilizavel)
         } else {
             let (controle, unidade) = abertura.controle(esperada.as_deref())?;
             let instalacao = controle.instalacao;
             let url = bloco::link_do_menu(&instalacao, &controle.url, &controle.html, tipo)?;
-            let (lista, _) = abertura.get(&instalacao, &url)?;
-            (unidade, instalacao, url, lista)
+            let publicada = abertura.publicada(&instalacao, &url, tipo, &unidade)?;
+            let reutilizavel = super::conferir_escopo_da_lista(
+                &publicada.tela,
+                &publicada.tela.html,
+                "frmBlocoLista",
+                tipo.acao(),
+                &unidade,
+            )
+            .map(|()| publicada.tela.url.clone());
+            let tela = publicada.tela;
+            (unidade, tela.instalacao, tela.url, tela.html, reutilizavel)
         };
     let cookie = sessao.cookie().valor()?;
     let url = bloco::resolver_link(
@@ -208,20 +226,23 @@ pub(super) fn criar_via<V: EnvioDoControle>(
         let id = r
             .localizacao()
             .and_then(|l| id_do_aceite(l, r.url_do_envio()));
-        let relido = ler_tipado(
-            Abertura::nova(sessao, colheita, envio),
-            Some(&unidade),
-            tipo,
-            None,
-            None,
-        )
-        .map_err(|_| FalhaLeitura::NaoConfirmado)?;
-        if !relido.escopo_criacao {
+        let (depois, escopo) = if let Some(url) = lista_reutilizavel.as_deref() {
+            match reler_lista_publicada(sessao, colheita, envio, &instalacao, url, &unidade) {
+                Ok(relido) => relido,
+                Err(erro) if pode_recuperar_oferta(&erro) => {
+                    colheita.esquecer_link(tipo.acao(), &unidade);
+                    reler_lista_com_navegacao(sessao, colheita, envio, &unidade, tipo)
+                        .map_err(|_| FalhaLeitura::NaoConfirmado)?
+                }
+                Err(_) => return Err(FalhaLeitura::NaoConfirmado),
+            }
+        } else {
+            reler_lista_com_navegacao(sessao, colheita, envio, &unidade, tipo)
+                .map_err(|_| FalhaLeitura::NaoConfirmado)?
+        };
+        if !escopo {
             return Err(FalhaLeitura::NaoConfirmado);
         }
-        let Leitura::Lista(depois) = relido.leitura else {
-            return Err(FalhaLeitura::NaoConfirmado);
-        };
         let id = id.ok_or(FalhaLeitura::NaoConfirmado)?;
         let bloco =
             conferir_criacao(&antes, &depois, id, descricao).ok_or(FalhaLeitura::NaoConfirmado)?;
@@ -236,6 +257,68 @@ pub(super) fn criar_via<V: EnvioDoControle>(
         grupo,
         bloco: None,
     })
+}
+
+fn pode_recuperar_oferta(erro: &FalhaLeitura) -> bool {
+    matches!(erro, FalhaLeitura::UnidadeInesperada)
+        || matches!(
+            erro,
+            FalhaLeitura::Transporte(transporte)
+                if transporte.status_http().is_some_and(|r| matches!(r.status, 404 | 410))
+        )
+}
+
+fn reler_lista_publicada<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+    instalacao: &Instalacao,
+    url: &str,
+    unidade: &str,
+) -> Result<(bloco::ListaDeBlocos, bool), FalhaLeitura> {
+    let mut abertura = Abertura::nova(sessao, colheita, envio);
+    let (html, mime) = abertura.get(instalacao, url)?;
+    let tela = TelaDoControle {
+        url: url.to_owned(),
+        html,
+        mime,
+        instalacao: instalacao.clone(),
+    };
+    if super::conferir_escopo_da_lista(
+        &tela,
+        &tela.html,
+        "frmBlocoLista",
+        TipoBloco::Assinatura.acao(),
+        unidade,
+    )
+    .is_none()
+    {
+        return Err(FalhaLeitura::UnidadeInesperada);
+    }
+    let escopo = bloco::escopo_criacao(&tela.html);
+    let lista = bloco::ler_lista(&tela.html, TipoBloco::Assinatura)?.lista;
+    Ok((lista, escopo))
+}
+
+fn reler_lista_com_navegacao<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+    unidade: &str,
+    tipo: TipoBloco,
+) -> Result<(bloco::ListaDeBlocos, bool), FalhaLeitura> {
+    let relido = ler_tipado(
+        Abertura::nova(sessao, colheita, envio),
+        Some(unidade),
+        tipo,
+        None,
+        None,
+    )?;
+    let escopo = relido.escopo_criacao;
+    let Leitura::Lista(lista) = relido.leitura else {
+        return Err(FalhaLeitura::NaoConfirmado);
+    };
+    Ok((lista, escopo))
 }
 
 pub(super) fn executar(cli: &Cli, descricao: &str, confirmar: bool) -> anyhow::Result<()> {
