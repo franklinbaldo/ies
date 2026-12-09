@@ -108,10 +108,10 @@ fn exercitar(alterar: bool, excluir: bool, reusar: bool) {
     let backend = TcpListener::bind("127.0.0.1:0").unwrap();
     let escuta = backend.try_clone().unwrap();
     escuta.set_nonblocking(true).unwrap();
-    let lista_fria = [("GET", CONTROLE), ("GET", LISTAR)];
-    let lista = || lista_fria[usize::from(reusar)..].iter().copied();
+    const LISTA_FRIA: [(&str, &str); 2] = [("GET", CONTROLE), ("GET", LISTAR)];
+    let lista = || LISTA_FRIA[usize::from(reusar)..].iter().copied();
     let roteiro = reusar
-        .then_some(lista_fria)
+        .then_some(LISTA_FRIA)
         .into_iter()
         .flatten()
         .chain(lista())
