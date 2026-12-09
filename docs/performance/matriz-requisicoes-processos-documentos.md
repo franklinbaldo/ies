@@ -8,7 +8,7 @@ unidade exigem a abertura que publica essa identidade.
 | Operação | Cenário | HTTP ao SEI | Fonte |
 | --- | --- | --- | --- |
 | `documento.agendar_publicacao` | Formulário, POST e releitura da árvore e da lista na mesma unidade | Prévia fria 5; confirmação 11 sem índice → 7 com link de trabalho guardado | [Bancada](../../tests/aies_documento_cli/testes_publicacao.rs) · [Código](../../src/documento_publicacoes/agendamento.rs#L336) |
-| `documento.alterar` | Alterar a descrição e reler o cadastro | Abertura + 1 na prévia, abertura + 3 na confirmação | [Código](../../src/propriedades_documento/alterar.rs#L245) |
+| `documento.alterar` | Alterar a descrição e reler o cadastro na mesma unidade | Prévia 5 → 3; confirmação 7 → 5 com o link de trabalho guardado | [Bancada](../../tests/aies_documento_criar_cli/alterar_descricao.rs) · [Código](../../src/propriedades_documento/alterar.rs#L245) |
 | `documento.assinar` | Processo informado, antes e depois de confirmar | 5 na prévia e 7 na confirmação | [Contrato](../../contracts/cli/documento-assinar.md) · bancada |
 | `documento.assinaturas_externas` | Lista servida para o documento | Abertura + 1 | [Código](../../src/documento_assinaturas_externas.rs#L220) |
 | `documento.baixar` | PDF em `--saida` com link da árvore guardado | 2 | [UnB](../validacao-live/2026-11-09-documento-incluir-externo-unb.md#segundo-ensaio-binário-corrigido-09112026-2130-utc) |
