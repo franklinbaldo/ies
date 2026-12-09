@@ -153,14 +153,15 @@ fn aceite_da_forma_com_documento_e_contado_a_parte() {
 
 /// Um banco da versão 1 (antes da fatia 2) migra sem perder linhas.
 #[test]
-fn banco_da_versao_1_migra_para_4_sem_perder_linhas() {
+fn banco_da_versao_1_migra_sem_perder_linhas() {
     let raiz = pasta("doc-migracao");
     let caminho = raiz.join(NOME_DO_ARQUIVO);
     IndiceLocal::em(caminho.clone()).registrar_processo(&instalacao(), "N1", "10");
     let conexao = rusqlite::Connection::open(&caminho).unwrap();
     conexao
         .execute_batch(
-            "DROP TABLE controle_unidade;
+            "DROP TABLE pesquisa_continuacao;
+             DROP TABLE controle_unidade;
              DROP TABLE unidade;
              DROP TABLE lista_unidade;
              DROP TABLE documento;
@@ -178,5 +179,10 @@ fn banco_da_versao_1_migra_para_4_sem_perder_linhas() {
     );
     indice.registrar_documentos(&instalacao(), "10", &[("0000101", "21")]);
     assert_eq!(indice.documentos(), [linha("0000101", "10", "21")]);
+    let token = indice.guardar_continuacao("escopo", "consulta").unwrap();
+    assert_eq!(
+        indice.ler_continuacao("escopo", &token).as_deref(),
+        Some("consulta")
+    );
     assert!(indice.ligado());
 }
