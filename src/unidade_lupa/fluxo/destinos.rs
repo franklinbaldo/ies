@@ -144,12 +144,15 @@ fn escopo_da_lupa(
     let form = crate::formulario_web::localizar_formulario(&dom, "frmUnidadeLista").ok()?;
     let action = form.atributo("action")?;
     let atual = crate::bloco::resolver_link(instalacao, url, action, acao, None).ok()?;
-    for campo in ["infra_unidade_atual", "infra_sistema"] {
-        if id_decimal(url, campo).ok()? != id_decimal(&atual, campo).ok()? {
-            return None;
-        }
-    }
-    Some(())
+    mesmo_escopo(url, &atual).then_some(())
+}
+
+fn mesmo_escopo(url: &str, outra: &str) -> bool {
+    ["infra_unidade_atual", "infra_sistema"]
+        .into_iter()
+        .all(|campo| {
+            id_decimal(url, campo).is_ok_and(|esperado| id_decimal(outra, campo) == Ok(esperado))
+        })
 }
 
 pub(crate) fn ler_destinos<T: TransporteLupa>(
@@ -186,69 +189,83 @@ pub(crate) fn ler_destinos<T: TransporteLupa>(
             },
         )
         .map_err(FalhaDaLupa::Transporte)?;
-    let (unidade_indexada, (lupa, html, mime)) = if let Some((unidade, tela)) = guardada {
-        (Some(unidade), tela)
-    } else {
-        let (controle, mime_controle) =
-            obter(transporte, controle_url, cookie, origem, &mut requisicoes)?;
-        let ativa = crate::controle_reconhecido::unidade_do_controle(&controle).ok();
-        if let Some(esperada) = busca.unidade_esperada {
-            let nome = ativa
-                .as_deref()
-                .ok_or(FalhaDaLupa::UnidadeDoControleNaoReconhecida)?;
-            if esperada != nome {
-                return Err(FalhaDaLupa::UnidadeDoControleDiferente);
+    let (unidade_indexada, escopo_confirmado, (lupa, html, mime)) =
+        if let Some((unidade, tela)) = guardada {
+            (Some(unidade), true, tela)
+        } else {
+            let (controle, mime_controle) =
+                obter(transporte, controle_url, cookie, origem, &mut requisicoes)?;
+            let ativa = crate::controle_reconhecido::unidade_do_controle(&controle).ok();
+            if let Some(esperada) = busca.unidade_esperada {
+                let nome = ativa
+                    .as_deref()
+                    .ok_or(FalhaDaLupa::UnidadeDoControleNaoReconhecida)?;
+                if esperada != nome {
+                    return Err(FalhaDaLupa::UnidadeDoControleDiferente);
+                }
             }
-        }
-        colheita.colher(&controle, Some(&mime_controle));
-        let lista = destino(&controle, controle_url, origem, acao_lista)?;
-        let (listagem, _) = obter(transporte, &lista, cookie, origem, &mut requisicoes)?;
-        let novo = destino_do_botao(&listagem, &lista, origem, "btnNovo", acao_novo)?;
-        let (cadastro, _) = obter(transporte, &novo, cookie, origem, &mut requisicoes)?;
-        let lupa = destino(&cadastro, &novo, origem, acao_lupa)?;
-        let (html, mime) = obter(transporte, &lupa, cookie, origem, &mut requisicoes)?;
-        if let Some(unidade) = ativa
-            && escopo_da_lupa(&html, &lupa, &instalacao, acao_lupa, &unidade).is_some()
-        {
-            colheita.guardar_menu_contextual(acao_lupa, &lupa, &unidade);
-        }
-        (None, (lupa, html, mime))
-    };
+            colheita.colher(&controle, Some(&mime_controle));
+            let lista = destino(&controle, controle_url, origem, acao_lista)?;
+            let (listagem, _) = obter(transporte, &lista, cookie, origem, &mut requisicoes)?;
+            let novo = destino_do_botao(&listagem, &lista, origem, "btnNovo", acao_novo)?;
+            let (cadastro, _) = obter(transporte, &novo, cookie, origem, &mut requisicoes)?;
+            let lupa = destino(&cadastro, &novo, origem, acao_lupa)?;
+            let (html, mime) = obter(transporte, &lupa, cookie, origem, &mut requisicoes)?;
+            let escopo_confirmado = ativa.is_some_and(|unidade| {
+                let confirmado = mesmo_escopo(controle_url, &lupa)
+                    && escopo_da_lupa(&html, &lupa, &instalacao, acao_lupa, &unidade).is_some();
+                if confirmado {
+                    colheita.guardar_menu_contextual(acao_lupa, &lupa, &unidade);
+                }
+                confirmado
+            });
+            (None, escopo_confirmado, (lupa, html, mime))
+        };
     let iniciais = filtros_da_tela(&html)?;
     let codigo = codigo_do_orgao(&iniciais.orgaos, busca.orgao)?;
-    let post = consulta_filtrada(
-        &instalacao,
-        &lupa,
-        &html,
-        &mime,
-        acao_lupa,
-        Filtros {
-            orgao: codigo,
-            sigla: busca.sigla,
-            descricao: busca.descricao,
-            pagina: pagina_pedida,
-        },
-    )?;
-    let resposta = transporte
-        .post(post, cookie)
-        .map_err(FalhaDaLupa::Transporte)?;
-    requisicoes += 1;
-    let html = decodificar_resposta(resposta.resposta).map_err(FalhaDaLupa::Transporte)?;
-    if let Some(unidade) = unidade_indexada
-        && escopo_da_lupa(&html, &lupa, &instalacao, acao_lupa, &unidade).is_none()
-    {
-        colheita.esquecer_link(acao_lupa, &unidade);
-        return Err(FalhaDaLupa::FormularioInesperado);
-    }
-    let filtros = filtros_da_tela(&html)?;
-    if filtros.orgao_selecionado != codigo
-        || filtros.sigla != busca.sigla
-        || filtros.descricao != busca.descricao
-    {
-        return Err(FalhaDaLupa::FormularioInesperado);
-    }
-    let pagina = ler_pagina(&html).map_err(FalhaDaLupa::Tela)?;
-    conferir_pagina(&pagina, pagina_pedida)?;
+    let confere_filtros = |filtros: &FiltrosDaTela| {
+        filtros.orgao_selecionado == codigo
+            && filtros.sigla == busca.sigla
+            && filtros.descricao == busca.descricao
+    };
+    let publicada = (escopo_confirmado && confere_filtros(&iniciais))
+        .then(|| ler_pagina(&html).ok())
+        .flatten()
+        .filter(|pagina| conferir_pagina(pagina, pagina_pedida).is_ok());
+    let pagina = if let Some(pagina) = publicada {
+        pagina
+    } else {
+        let post = consulta_filtrada(
+            &instalacao,
+            &lupa,
+            &html,
+            &mime,
+            acao_lupa,
+            Filtros {
+                orgao: codigo,
+                sigla: busca.sigla,
+                descricao: busca.descricao,
+                pagina: pagina_pedida,
+            },
+        )?;
+        let resposta = transporte
+            .post(post, cookie)
+            .map_err(FalhaDaLupa::Transporte)?;
+        requisicoes += 1;
+        let html = decodificar_resposta(resposta.resposta).map_err(FalhaDaLupa::Transporte)?;
+        if let Some(unidade) = unidade_indexada
+            && escopo_da_lupa(&html, &lupa, &instalacao, acao_lupa, &unidade).is_none()
+        {
+            colheita.esquecer_link(acao_lupa, &unidade);
+            return Err(FalhaDaLupa::FormularioInesperado);
+        }
+        if !confere_filtros(&filtros_da_tela(&html)?) {
+            return Err(FalhaDaLupa::FormularioInesperado);
+        }
+        let pagina = ler_pagina(&html).map_err(FalhaDaLupa::Tela)?;
+        conferir_pagina(&pagina, pagina_pedida)?;
+        pagina
+    };
     Ok(DestinosDaLupa {
         unidades: pagina.unidades,
         total: pagina.total,

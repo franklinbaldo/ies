@@ -84,16 +84,16 @@ fn replay_listar_destinos_filtrados_e_origem_bloco_na_unb() {
         .expect("Controle gravado");
     let cookie = "PHPSESSID=SINTETICO";
 
-    for (para, inicio, sigla, total) in [
-        (ParaDestino::Envio, 1, "", 14),
-        (ParaDestino::Envio, 5, "Unidade", 3),
-        (ParaDestino::Envio, 9, "ZZZ-INEXISTENTE-TODOS", 0),
-        (ParaDestino::Bloco, 13, "", 14),
+    for (para, inicio, sigla, total, consultas) in [
+        (ParaDestino::Envio, 1, "", 14, 1),
+        (ParaDestino::Envio, 5, "Unidade", 3, 2),
+        (ParaDestino::Envio, 9, "ZZZ-INEXISTENTE-TODOS", 0, 2),
+        (ParaDestino::Bloco, 13, "", 14, 2),
     ] {
         let (_pasta, indice) = crate::colheita_do_controle::tests::indice();
         let colheita = Colheita::do_cookie(&indice, &instalacao, cookie, url);
         let passos = std::iter::once(0)
-            .chain(inicio..inicio + 4)
+            .chain(inicio..inicio + 2 + consultas)
             .map(|passo| respostas.get(passo).expect("passo do roteiro"))
             .collect();
         let mut replay = Replay { passos, sigla };
@@ -110,13 +110,29 @@ fn replay_listar_destinos_filtrados_e_origem_bloco_na_unb() {
         assert_eq!((lida.pagina, lida.paginas, lida.total), (1, 1, total));
         assert_eq!(lida.unidades.len(), total);
         assert_eq!(lida.orgaos, ["UnB"]);
-        assert_eq!(lida.requisicoes, 5);
+        assert_eq!(lida.requisicoes, 3 + consultas);
         assert!(replay.passos.is_empty());
-        replay.passos = respostas[inicio + 2..inicio + 4].iter().collect();
+        let post_original =
+            html_da_resposta(respostas[inicio + 3].interacao).expect("resposta do POST no acervo");
+        let original = crate::unidade_lupa::ler_pagina(&crate::tela_html::HtmlServido::de_teste(
+            &post_original,
+        ))
+        .expect("página publicada após o POST");
+        assert_eq!(
+            (original.pagina + 1, original.paginas, original.total),
+            (lida.pagina, lida.paginas, lida.total)
+        );
+        assert!(
+            original.unidades == lida.unidades,
+            "a página divergiu da resposta original do POST"
+        );
+        replay.passos = respostas[inicio + 2..inicio + 2 + consultas]
+            .iter()
+            .collect();
         let quente = ler_destinos(&mut replay, url, &origem, cookie, &busca, &colheita)
             .unwrap_or_else(|erro| panic!("sequência indexada {inicio}: {erro}"));
         assert!(replay.passos.is_empty());
-        assert_eq!(quente.requisicoes, 2);
+        assert_eq!(quente.requisicoes, consultas);
         assert_eq!((quente.pagina, quente.paginas, quente.total), (1, 1, total));
         assert_eq!(quente.orgaos, lida.orgaos);
         assert!(
