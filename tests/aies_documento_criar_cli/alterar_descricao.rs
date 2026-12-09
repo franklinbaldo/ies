@@ -3,6 +3,12 @@ use super::*;
 
 #[test]
 fn cli_altera_apenas_descricao_e_rele_em_nova_invocacao() {
+    for com_indice in [false, true] {
+        conferir_edicao(com_indice);
+    }
+}
+
+fn conferir_edicao(com_indice: bool) {
     let pasta = Pasta::nova();
     let anterior = "Descrição anterior";
     let nova = "Descrição alterada & conferida";
@@ -23,18 +29,24 @@ fn cli_altera_apenas_descricao_e_rele_em_nova_invocacao() {
     ];
     let mut confirmar = previa.to_vec();
     confirmar.push("--confirmar");
-    let (saidas, trilha, documentos) = executar_em_com_estado(
+    let (saidas, trilha, estado) = executar_jornada(
         &pasta,
-        &[
-            &cadastrar,
-            &cadastrar_vizinho,
-            &previa,
-            &confirmar,
-            &confirmar,
-        ],
         false,
+        FalhaEdicao::Nenhuma,
         false,
+        com_indice,
+        |_, _| {},
+        |comando, _| {
+            [
+                comando(&cadastrar),
+                comando(&cadastrar_vizinho),
+                comando(&previa),
+                comando(&confirmar),
+                comando(&confirmar),
+            ]
+        },
     );
+    let documentos = estado.documentos;
     for (saida, etapa) in saidas
         .iter()
         .zip(["criar", "criar vizinho", "prévia", "gravar", "reler"])
@@ -46,9 +58,12 @@ fn cli_altera_apenas_descricao_e_rele_em_nova_invocacao() {
             String::from_utf8_lossy(&saida.stderr)
         );
     }
-    assert_eq!(json(&saidas[2])["estado"], "previa");
+    let previa = json(&saidas[2]);
+    assert_eq!(previa["estado"], "previa");
+    assert_eq!(previa["requisicoes"], if com_indice { 3 } else { 5 });
     let gravacao = json(&saidas[3]);
     assert_eq!(gravacao["estado"], "confirmado");
+    assert_eq!(gravacao["requisicoes"], if com_indice { 5 } else { 7 });
     assert_eq!(gravacao["descricao_anterior"], anterior);
     assert_eq!(gravacao["descricao"], nova);
     assert_eq!(gravacao["id_documento"], "2");
@@ -56,10 +71,14 @@ fn cli_altera_apenas_descricao_e_rele_em_nova_invocacao() {
     assert_eq!(json(&saidas[4])["estado"], "sem_alteracao");
     let escritas: Vec<_> = trilha
         .iter()
-        .filter(|p| p.starts_with("POST documento_alterar:"))
+        .enumerate()
+        .filter(|(_, pedido)| pedido.starts_with("POST documento_alterar:"))
         .collect();
-    assert_eq!(escritas.len(), 1, "{trilha:?}");
-    assert!(escritas[0].starts_with("POST documento_alterar: 302"));
+    let [(posicao, escrita)] = escritas.as_slice() else {
+        panic!("esperava uma única alteração: {trilha:?}");
+    };
+    assert!(escrita.starts_with("POST documento_alterar: 302"));
+    assert!(trilha[posicao + 1].starts_with("GET documento_alterar: 200"));
     let [original, alvo, vizinho] = documentos.as_slice() else {
         panic!("os três documentos devem continuar presentes");
     };

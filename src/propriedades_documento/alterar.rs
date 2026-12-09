@@ -12,7 +12,7 @@ use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore};
+use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_com_unidade};
 use crate::tela_html::{Elemento, arvore};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Documento, DocumentoAcao, Domain};
@@ -252,7 +252,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let aberto = abrir_documento_na_arvore(sessao, &pedido, indice, &mut rede)?;
+        let aberto = abrir_documento_com_unidade(sessao, &pedido, indice, &mut rede)?;
         let alvo = (aberto.processo.id.as_str(), aberto.id_documento.as_str());
         let link = ler_link(&instalacao, &aberto.html, alvo.1, alvo.0)?
             .filter(|link| link.fonte == ACAO)
