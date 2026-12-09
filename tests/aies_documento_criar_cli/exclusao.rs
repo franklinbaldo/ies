@@ -2,7 +2,7 @@
 use super::{FalhaEdicao, NUP, Pasta, criar, executar_em_com_estado, executar_jornada, json};
 
 pub(super) fn escopo_da_rota(acao: &str, rota: &str) -> String {
-    if acao != "procedimento_visualizar" {
+    if !matches!(acao, "procedimento_visualizar" | "procedimento_trabalhar") {
         return String::new();
     }
     let consulta = rota.split_once('?').map(|(_, q)| q).unwrap_or_default();
