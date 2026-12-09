@@ -3,22 +3,24 @@ use super::destinos::{
     cadastro::{self, CadastroConfirmacao},
     confirmacao::ler_detalhe,
 };
-use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao};
+use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
     OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
     derivar_submissao_com_action, enviar_submissao_via,
 };
+use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::tela_html::arvore;
 use crate::{
     Cli,
-    bloco::{self, ListaComLinks, ListaDeBlocos, TipoBloco},
+    bloco::{self, ListaDeBlocos, TipoBloco},
     bloco_detalhe::BlocoDetalhado,
     bloco_estado::EstadoDoBloco,
-    configuracao, controle_reconhecido, transporte,
+    configuracao, transporte,
 };
 
 const ORIGEM: &str = "https://sei.test/sei";
@@ -158,35 +160,18 @@ struct Observado {
 }
 
 fn observar<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
+    abertura: &mut Abertura<'_, '_, V>,
     esperada: Option<&str>,
     alvo: &str,
     lexical: Option<&str>,
     inicial: bool,
-    envio: &mut V,
 ) -> anyhow::Result<Observado> {
-    let controle = super::ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| envio.get(url, cookie),
-    )?;
-    let unidade = controle_reconhecido::unidade_do_controle(&controle.html)?;
-    if esperada.is_some_and(|v| v.split_whitespace().collect::<Vec<_>>().join(" ") != unidade) {
-        return Err(FalhaLeitura::UnidadeInesperada.into());
-    }
-    let url_lista = bloco::link_do_menu(
-        &controle.instalacao,
-        &controle.url,
-        &controle.html,
-        TipoBloco::Assinatura,
-    )?;
-    let cookie = sessao.cookie().valor()?;
-    let resposta = envio.get(&url_lista, cookie)?;
-    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+    let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, esperada)?;
+    let tela = aberta.tela;
+    let lista = aberta.lista;
+    let cookie = abertura.sessao.cookie().valor()?;
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
         .ok_or(FalhaLeitura::NaoConfirmado)?;
-    let html_lista = transporte::decodificar_resposta(resposta)?;
-    let lista: ListaComLinks = bloco::ler_lista(&html_lista, TipoBloco::Assinatura)?;
     let numero = selecionar(&lista.lista, alvo)?;
     anyhow::ensure!(lexical.is_none_or(|n| n == numero), "IdentidadeDoBloco");
     if inicial {
@@ -200,17 +185,17 @@ fn observar<V: EnvioDoControle>(
         );
     }
     // Cadastro tem link independente de cancelar. Sua presença NÃO autoriza a escrita.
-    let url = lista.url_de_alteracao(&controle.instalacao, &url_lista, &numero)?;
-    let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
+    let url = lista.url_de_alteracao(&tela.instalacao, &tela.url, &numero)?;
+    let html = transporte::decodificar_resposta(abertura.envio.get(&url, cookie)?)?;
     let cadastro = cadastro::ler_confirmacao(&html, &numero);
     // Mesmo se cadastro não for válido, tentar detalhe independente.
     let detalhe = ler_detalhe(
-        &controle.instalacao,
-        &url_lista,
+        &tela.instalacao,
+        &tela.url,
         &lista,
         &numero,
         cookie,
-        envio,
+        abertura.envio,
     );
     let (cadastro, detalhe) = (cadastro?, detalhe?);
     let submissao = if inicial {
@@ -220,13 +205,10 @@ fn observar<V: EnvioDoControle>(
                 && !cadastro.destinos.is_empty(),
             "BlocoNaoElegivel"
         );
-        let url = lista.url_de_cancelamento_disponibilizacao(
-            &controle.instalacao,
-            &url_lista,
-            &numero,
-        )?;
+        let url =
+            lista.url_de_cancelamento_disponibilizacao(&tela.instalacao, &tela.url, &numero)?;
         let href = lista.href_do_bloco(&numero)?;
-        let dom = arvore(&html_lista);
+        let dom = arvore(&tela.html);
         let tabela = dom
             .com_id("tblBlocos")
             .next()
@@ -250,14 +232,14 @@ fn observar<V: EnvioDoControle>(
         );
         let action = oferta.atributo("href").ok_or(FalhaLeitura::NaoConfirmado)?;
         anyhow::ensure!(
-            bloco::resolver_link(&controle.instalacao, &url_lista, action, ACAO, None)? == url,
+            bloco::resolver_link(&tela.instalacao, &tela.url, action, ACAO, None)? == url,
             FalhaLeitura::NaoConfirmado
         );
         Some(derivar(
-            &controle.instalacao,
+            &tela.instalacao,
             &TelaServida {
-                url: &url_lista,
-                html: &html_lista,
+                url: &tela.url,
+                html: &tela.html,
                 codificacao,
             },
             &unidade,
@@ -271,7 +253,7 @@ fn observar<V: EnvioDoControle>(
             "AcaoAindaOferecida"
         );
         // A oferta de redistribuição deve reaparecer, sem navegar nela.
-        lista.url_de_disponibilizacao(&controle.instalacao, &url_lista, &numero)?;
+        lista.url_de_disponibilizacao(&tela.instalacao, &tela.url, &numero)?;
         None
     };
     Ok(Observado {
@@ -299,21 +281,21 @@ struct Recibo {
 }
 
 fn executar_via<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
+    mut abertura: Abertura<'_, '_, V>,
     unidade: Option<&str>,
     alvo: &str,
     confirmar: bool,
-    envio: &mut V,
 ) -> anyhow::Result<Recibo> {
+    let sessao = abertura.sessao;
     anyhow::ensure!(sessao.origem() == ORIGEM, "OrigemNaoSintetica");
     let Observado {
         foto: mut esperada,
         submissao,
-    } = observar(sessao, unidade, alvo, None, true, envio)?;
+    } = observar(&mut abertura, unidade, alvo, None, true)?;
     let numero = esperada.detalhe.numero.clone();
     if confirmar {
         let s = submissao.ok_or(FalhaLeitura::NaoConfirmado)?;
-        let resposta = enviar_submissao_via(s, sessao.cookie(), |s, c| envio.post(s, c))
+        let resposta = enviar_submissao_via(s, sessao.cookie(), |s, c| abertura.envio.post(s, c))
             .map_err(|erro| anyhow::Error::new(erro).context(AVISO_EFEITO_INCERTO))?;
         let RespostaDoEnvio::Redirecionamento(r) = resposta else {
             return Err(efeito_incerto());
@@ -326,12 +308,11 @@ fn executar_via<V: EnvioDoControle>(
             )
         });
         let depois = observar(
-            sessao,
+            &mut abertura,
             Some(&esperada.unidade),
             alvo,
             Some(&numero),
             false,
-            envio,
         )
         .map_err(|erro| erro.context(AVISO_EFEITO_INCERTO))?;
         let linha = esperada
@@ -360,12 +341,13 @@ fn executar_via<V: EnvioDoControle>(
 pub(super) fn executar(cli: &Cli, alvo: &str, confirmar: bool) -> anyhow::Result<()> {
     let a = configuracao::arquivos_de_acesso()?;
     let sessao = ReferenciasDaSessao::ler(&a.url_controle, &a.origem, &a.cookie)?;
+    let indice = IndiceLocal::da_configuracao(&a);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let recibo = executar_via(
-        &sessao,
+        Abertura::nova(&sessao, &colheita, &mut EnvioHttps),
         cli.unidade.as_deref(),
         alvo,
         confirmar,
-        &mut EnvioHttps,
     )?;
     if cli.json {
         println!("{}", serde_json::to_string_pretty(&recibo)?);

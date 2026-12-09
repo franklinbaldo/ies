@@ -127,3 +127,23 @@ pub(crate) enum BlocoAcao {
         confirmar: bool,
     },
 }
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    #[test]
+    fn a_matriz_cobre_os_subcomandos_de_bloco_da_cli() {
+        let cli = crate::Cli::command();
+        let bloco = cli.find_subcommand("bloco").unwrap();
+        let matriz = include_str!("../docs/performance/matriz-requisicoes.md");
+        for comando in bloco.get_subcommands().filter(|c| c.get_name() != "help") {
+            let operacao = comando.get_name().replace('-', "_");
+            let linha = format!("| `bloco.{operacao}` |");
+            assert!(
+                matriz.lines().any(|l| l.starts_with(&linha)),
+                "Falta a linha de bloco.{operacao} na matriz de requisições"
+            );
+        }
+    }
+}

@@ -21,8 +21,7 @@ Parte do [contrato da CLI](../cli.md).
 - `ies [--unidade ORIGEM] bloco disponibilizar BLOCO [--confirmar]`
   (prévia e confirmação exclusivamente sintéticas; [contrato](bloco-disponibilizar.md), #876).
 - `ies [--unidade GERADORA] bloco cancelar-disponibilizacao BLOCO [--confirmar]`
-  (identidade lexical, prévia sem escrita, confirmação exclusivamente sintética;
-  POST singular derivado da lista, releitura independente da geradora; #876).
+  (prévia e confirmação exclusivamente sintéticas; [contrato](bloco-cancelar-disponibilizacao.md), #876).
 - `ies [--unidade RECEPTORA] bloco devolver BLOCO [--confirmar]`
   (prévia e confirmação exclusivamente sintéticas; [contrato](bloco-devolver.md), #876).
 - `ies [--unidade GERADORA] bloco concluir BLOCO [--confirmar]`

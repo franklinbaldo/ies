@@ -16,6 +16,96 @@ fn elegivel(db: &Connection) -> bool {
 }
 
 #[test]
+fn oferta_da_lista_reduz_a_previa_e_a_confirmacao_do_cancelamento() {
+    let mut recibos = Vec::new();
+    for reusar in [false, true] {
+        let (banco, instalacao) = preparar();
+        let original = lista(&banco, &instalacao, CENARIO);
+        let membros = detalhe(&banco, &instalacao, CENARIO);
+        let banco = executar(
+            banco,
+            &instalacao,
+            CENARIO,
+            "GERADORA",
+            "disponibilizar",
+            10,
+        );
+        let listar = [
+            "--json",
+            "--unidade",
+            "GERADORA",
+            "bloco",
+            "listar",
+            "--tipo",
+            "assinatura",
+        ];
+        let cancelar = [
+            "--json",
+            "--unidade",
+            "GERADORA",
+            "bloco",
+            COMANDO,
+            ALVO,
+            "--confirmar",
+        ];
+        let escopo = reusar.then_some("&infra_sistema=100000100&infra_unidade_atual=110000001");
+        let (banco, saidas, pedidos) = executar_jornada(
+            banco,
+            &instalacao,
+            CENARIO,
+            &[&listar, &cancelar[..6], &cancelar],
+            if reusar { 12 } else { 15 },
+            escopo,
+        );
+        for saida in &saidas {
+            assert!(
+                saida.status.success(),
+                "{}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+        }
+        let pedidos: Vec<_> = pedidos
+            .iter()
+            .map(|p| {
+                let (metodo, alvo) = p.split_once(' ').unwrap();
+                let acao = alvo
+                    .split_once("?acao=")
+                    .unwrap()
+                    .1
+                    .split(['&', ' '])
+                    .next()
+                    .unwrap();
+                (metodo, acao)
+            })
+            .collect();
+        let controle = ("GET", "procedimento_controlar");
+        let lista_get = ("GET", "bloco_assinatura_listar");
+        let cadastro = ("GET", "bloco_assinatura_alterar");
+        let detalhe_get = ("GET", "rel_bloco_protocolo_listar");
+        let post = ("POST", ACAO_CANCELAR.strip_prefix("acao=").unwrap());
+        let mut leitura = vec![lista_get, cadastro, detalhe_get];
+        if !reusar {
+            leitura.insert(0, controle);
+        }
+        let mut esperados = vec![controle, lista_get];
+        esperados.extend(&leitura);
+        esperados.extend(&leitura);
+        esperados.push(post);
+        esperados.extend(&leitura);
+        assert_eq!(pedidos, esperados);
+        let previa = json(&saidas[1]);
+        let confirmado = json(&saidas[2]);
+        assert_eq!(previa["cancelado"], false);
+        assert_eq!(confirmado["cancelado"], true);
+        recibos.push((previa, confirmado));
+        assert_eq!(lista(&banco, &instalacao, CENARIO), original);
+        assert_eq!(detalhe(&banco, &instalacao, CENARIO), membros);
+        assert!(elegivel(&banco));
+    }
+    assert_eq!(recibos[0], recibos[1]);
+}
+
+#[test]
 fn disponibilizar_cancelar_redistribuir_a_b_cli_mesmo_sqlite() {
     let (mut db, i) = preparar();
     let original = lista(&db, &i, CENARIO);
