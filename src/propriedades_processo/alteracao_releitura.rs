@@ -10,6 +10,7 @@ pub(super) fn enviar_e_reler<V: EnvioDoProcesso>(
     submissao: SubmissaoDerivada,
     (id, esperado): (&str, &PropriedadesLidas),
     trabalho: Option<&str>,
+    cookie: &crate::transporte::sessao::CookieLido,
 ) -> Result<bool, ErroAlterar> {
     let mut tentou = false;
     let resposta = enviar_submissao_via(submissao, sessao.cookie, |s, c| {
@@ -22,16 +23,18 @@ pub(super) fn enviar_e_reler<V: EnvioDoProcesso>(
         Ok(_) => None,
     };
     let lidas = match trabalho {
-        Some(trabalho) => match por_trabalho(sessao, numero, unidade, id, indice, rede, trabalho) {
-            Ok(lidas) => lidas,
-            Err(ErroAlterar::Abertura(leitura)) => {
-                return Err(ErroAlterar::NaoConfirmadoPorFalhaDeLeitura {
-                    envio: falha,
-                    leitura: Box::new(leitura),
-                });
+        Some(trabalho) => {
+            match por_trabalho(sessao, numero, unidade, id, indice, rede, trabalho, cookie) {
+                Ok(lidas) => lidas,
+                Err(ErroAlterar::Abertura(leitura)) => {
+                    return Err(ErroAlterar::NaoConfirmadoPorFalhaDeLeitura {
+                        envio: falha,
+                        leitura: Box::new(leitura),
+                    });
+                }
+                Err(erro) => return Err(erro),
             }
-            Err(erro) => return Err(erro),
-        },
+        }
         None => None,
     };
     let lidas = if let Some(lidas) = lidas {
@@ -70,6 +73,7 @@ pub(super) fn por_trabalho<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     rede: &mut Contador<'_, V>,
     trabalho: &str,
+    cookie: &str,
 ) -> Result<Option<PropriedadesLidas>, ErroAlterar> {
     let Some(partes) = crate::url_observada::UrlHttps::interpretar(trabalho) else {
         return Ok(None);
@@ -101,7 +105,7 @@ pub(super) fn por_trabalho<V: EnvioDoProcesso>(
     let link = ler_link_das_propriedades(&instalacao, &html, id)?
         .filter(|link| link.fonte == FonteDasPropriedades::Alterar)
         .ok_or(ErroAlterar::AlteracaoNaoOferecida)?;
-    let (html, _mime) = obter_tela(rede, sessao.cookie, link.as_str())?;
+    let (html, _mime) = obter_tela(rede, cookie, link.as_str())?;
     Ok(Some(ler_propriedades(
         &html,
         numero.as_str(),

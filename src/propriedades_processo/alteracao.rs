@@ -9,14 +9,15 @@ use crate::arvore_processo::endereco::EnderecoRecusado;
 use crate::arvore_processo::{conferir_endereco_relativo, ler_link_das_propriedades};
 use crate::formulario_web::{
     EfeitoAvaliado, ErroSubmissaoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
-    SubmissaoDerivada, TelaServida, derivar_submissao,
+    SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{
-    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever,
+    EnvioDoProcesso, ErroProcessoObter, Propriedades, SessaoDoProcesso, abrir_para_escrever,
+    obter_processo,
 };
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 
@@ -491,6 +492,7 @@ fn prever<V: EnvioDoProcesso>(
             submissao,
             (&id, &esperado),
             acoes.trabalho_observado.as_deref(),
+            &acoes.cookie,
         )?;
     }
     Ok(Previa {
