@@ -103,7 +103,7 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `unidade.listar_grupos_email` | Catálogo, inclusive vazio explícito | 2 | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L108) |
 | `unidade.listar_grupos_envio` | Página exibida ou mudança de página oferecida | 2 ou 3 | [Bancada](../../tests/grupo_envio_paginacao_cli.rs#L280) |
 | `unidade.listar_lixeira` | Lista da unidade, com link guardado pelo Controle | 2 → 1 | [PEN3](../validacao-live/2026-12-09-pen3-reuso-listas-unidade.md) · [Contrato](../../contracts/cli/unidade-listar-lixeira.md) |
-| `unidade.listar_marcadores` | Vista já adequada, ou troca e restauração | 2 ou 6 | [Contrato](../../contracts/cli/marcador-listar.md) |
+| `unidade.listar_marcadores` | Frio, oferta quente validada, fallback após oferta desmentida; troca e restauração | 2/6 → 1/5; fallback 3/7 | [PEN3 + anti-IES](../validacao-live/2026-12-09-pen3-reuso-marcadores.md) · [Contrato](../../contracts/cli/marcador-listar.md) |
 | `unidade.listar_prazos` | Primeira lista da unidade | 2 | [Bancada](../../tests/aies_unidade_cli.rs) |
 | `unidade.listar_processos` | Visão e página atuais, com POST se precisar navegar | 1 ou 2 | [Contrato](../../contracts/cli/unidade-listar-processos-paginas.md) |
 | `unidade.listar_retornos` | Mês mostrado | 3 | [Contrato](../../contracts/cli/unidade-listar-retornos.md) |

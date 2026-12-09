@@ -211,6 +211,14 @@ impl<'i> Colheita<'i> {
                         html,
                     ),
                 ),
+                (
+                    AcaoDoSei::MarcadorListar,
+                    crate::marcadores_unidade_cli::link_para_indice(
+                        html,
+                        &alvo.url_do_controle,
+                        instalacao,
+                    ),
+                ),
             ];
             if let Ok(sistema) = id_decimal(&alvo.url_do_controle, "infra_sistema") {
                 let blocos = crate::bloco::TipoBloco::TODOS.map(|tipo| {
