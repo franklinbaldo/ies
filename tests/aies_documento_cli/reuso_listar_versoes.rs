@@ -1,10 +1,39 @@
 use super::*;
 
+fn conferir_indice_aquecido(pasta: &Pasta) {
+    let caminho = pasta.0.join("indice.sqlite3");
+    assert!(caminho.exists(), "SQLite local não foi criado");
+    let banco = Connection::open(caminho).unwrap();
+    let (id_processo, id_documento): (String, String) = banco
+        .query_row(
+            "SELECT id_procedimento, id_documento FROM documento \
+             WHERE origem=?1 AND numero_sei=?2",
+            [ORIGEM, DOC],
+            |linha| Ok((linha.get(0)?, linha.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(id_processo, "7");
+    assert_eq!(id_documento, "42");
+    let arvore_guardada: i64 = banco
+        .query_row(
+            "SELECT count(*) FROM link_assinado \
+             WHERE origem=?1 AND unidade='110000001' \
+             AND acao='procedimento_visualizar'",
+            [ORIGEM],
+            |linha| linha.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        arvore_guardada, 1,
+        "árvore não foi guardada na unidade da URL de Controle"
+    );
+}
+
 fn conferir_leituras(args: &[&str], quente_esperada: usize) {
     let pasta = Pasta::nova();
     let mut frios = args.to_vec();
-    frios.extend(["__indice", "__eventos"]);
-    let fria = executar(&pasta, &frios, 5);
+    frios.extend(["__indice", "__eventos", "__medir"]);
+    let fria = executar(&pasta, &frios, 16);
     assert_eq!(
         fria.status.code(),
         Some(0),
@@ -12,8 +41,9 @@ fn conferir_leituras(args: &[&str], quente_esperada: usize) {
         String::from_utf8_lossy(&fria.stderr)
     );
     let eventos_frios = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    conferir_indice_aquecido(&pasta);
 
-    let quente = executar(&pasta, &frios, quente_esperada);
+    let quente = executar(&pasta, &frios, 16);
     let eventos_quentes = fs::read_to_string(pasta.0.join("eventos")).unwrap();
     assert_eq!(
         quente.status.code(),
@@ -23,8 +53,8 @@ fn conferir_leituras(args: &[&str], quente_esperada: usize) {
     );
 
     let mut sem_indice = args.to_vec();
-    sem_indice.extend(["__sem_indice", "__eventos"]);
-    let sem_indice = executar(&pasta, &sem_indice, 5);
+    sem_indice.extend(["__sem_indice", "__eventos", "__medir"]);
+    let sem_indice = executar(&pasta, &sem_indice, 16);
     assert_eq!(
         sem_indice.status.code(),
         Some(0),

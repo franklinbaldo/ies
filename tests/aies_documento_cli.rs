@@ -130,6 +130,28 @@ fn aceitar(listener: &TcpListener) -> TcpStream {
     }
 }
 
+fn aceitar_ate_inatividade(listener: &TcpListener) -> Option<TcpStream> {
+    listener.set_nonblocking(true).unwrap();
+    let desde = Instant::now();
+    loop {
+        match listener.accept() {
+            Ok((tcp, peer)) => {
+                assert!(peer.ip().is_loopback());
+                tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                tcp.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
+                return Some(tcp);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                if desde.elapsed() >= Duration::from_millis(750) {
+                    return None;
+                }
+                thread::sleep(Duration::from_millis(25));
+            }
+            Err(e) => panic!("accept: {e}"),
+        }
+    }
+}
+
 fn cabecalho(canal: &mut impl Read) -> Vec<u8> {
     let mut bytes = Vec::new();
     let mut b = [0u8; 1];
@@ -361,10 +383,11 @@ fn executar_com_sessao_e_assinaturas(
     let indexado = args.contains(&"__indice");
     let sem_indice = args.contains(&"__sem_indice");
     let coletar_eventos = args.contains(&"__eventos");
+    let medir = args.contains(&"__medir");
     let argumentos: Vec<_> = args
         .iter()
         .copied()
-        .filter(|arg| !["__indice", "__sem_indice", "__eventos"].contains(arg))
+        .filter(|arg| !["__indice", "__sem_indice", "__eventos", "__medir"].contains(arg))
         .collect();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -372,7 +395,7 @@ fn executar_com_sessao_e_assinaturas(
     let url = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&{nome_hash}={}",
             "a".repeat(64)
         ),
     );
@@ -387,8 +410,16 @@ fn executar_com_sessao_e_assinaturas(
         if sessao_bloqueada {
             acesso_sessao::bloquear(&db, &instalacao, CENARIO).unwrap();
         }
-        for _ in 0..requisicoes {
-            let mut tcp = aceitar(&servidor);
+        for _ in 0..if medir { 16 } else { requisicoes } {
+            let tcp = if medir {
+                let Some(tcp) = aceitar_ate_inatividade(&servidor) else {
+                    break;
+                };
+                tcp
+            } else {
+                aceitar(&servidor)
+            };
+            let mut tcp = tcp;
             atender_http(&mut tcp, Some((&db, &instalacao, CENARIO))).unwrap();
         }
     });
@@ -396,8 +427,16 @@ fn executar_com_sessao_e_assinaturas(
     let porta = proxy.local_addr().unwrap().port();
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
-        for pedido in 0..requisicoes {
-            let mut tcp = aceitar(&proxy);
+        for pedido in 0..if medir { 16 } else { requisicoes } {
+            let tcp = if medir {
+                let Some(tcp) = aceitar_ate_inatividade(&proxy) else {
+                    break;
+                };
+                tcp
+            } else {
+                aceitar(&proxy)
+            };
+            let mut tcp = tcp;
             assert!(cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 .unwrap();
