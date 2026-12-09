@@ -1,3 +1,9 @@
+---
+type: SEIObservation
+title: Continuação de pesquisa de documentos no PEN3
+description: Ensaio autorizado de reaproveitamento da oferta de paginação, com interleaving de consultas e comparação em memória
+---
+
 # Continuação de pesquisa de documentos no PEN3
 
 Ensaio autorizado, sem login, com a sessão local do perfil de treinamento e
