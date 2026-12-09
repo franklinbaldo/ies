@@ -99,6 +99,88 @@ fn cli_ler_ponto_opcoes_e_historico_sem_escrita() {
 }
 
 #[test]
+fn trabalho_guardado_reduz_leitura_de_pontos_com_unidade_conferida() {
+    let (saidas, eventos) = com_bancada(
+        Modo::Completa,
+        || {
+            let (mut banco, origem) = estado(Modo::Desconhecida);
+            guardar(
+                &mut banco,
+                &origem,
+                CENARIO,
+                "10",
+                "TESTE",
+                &Observacao {
+                    ponto_atual: Some("01".into()),
+                    opcoes: vec![Ponto {
+                        id: "01".into(),
+                        rotulo: "1 - Iniciado".into(),
+                    }],
+                    historico: None,
+                },
+            )
+            .unwrap();
+            (banco, origem)
+        },
+        |chamar| {
+            let sem_indice = [COMANDO, &["__sem_indice"]].concat();
+            (chamar(COMANDO), chamar(COMANDO), chamar(&sem_indice))
+        },
+    );
+    let json = |saida: &std::process::Output| -> Value {
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        serde_json::from_slice(&saida.stdout).unwrap()
+    };
+    let primeira = json(&saidas.0);
+    let segunda = json(&saidas.1);
+    let sem_indice = json(&saidas.2);
+    for chave in [
+        "nup",
+        "id_procedimento",
+        "unidade",
+        "ponto_atual",
+        "opcoes",
+        "historico",
+    ] {
+        assert_eq!(primeira[chave], segunda[chave], "campo {chave}");
+    }
+    assert_eq!(primeira["unidade"], "TESTE");
+    for chave in [
+        "nup",
+        "id_procedimento",
+        "unidade",
+        "ponto_atual",
+        "opcoes",
+        "historico",
+    ] {
+        assert_eq!(primeira[chave], sem_indice[chave], "campo {chave}");
+    }
+    assert_eq!(primeira["requisicoes"], 4);
+    assert_eq!(segunda["requisicoes"], 3);
+    assert_eq!(sem_indice["requisicoes"], 4);
+    assert_eq!(
+        eventos,
+        [
+            "GET procedimento_controlar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET andamento_situacao_gerenciar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET andamento_situacao_gerenciar",
+            "GET procedimento_controlar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET andamento_situacao_gerenciar",
+        ]
+    );
+}
+
+#[test]
 fn cli_recusa_tela_publicada_apenas_em_outra_unidade() {
     let (saida, eventos) = com_bancada(
         Modo::Desconhecida,

@@ -426,6 +426,7 @@ fn cli_real_le_grupos_de_blocos_da_unidade_em_tres_gets() {
         json(&saida),
         serde_json::json!({
             "unidade": "TESTE",
+            "requisicoes": 3,
             "total_declarado": 1,
             "itens": [{"id": "007", "nome": "Grupo A"}]
         })
@@ -448,6 +449,7 @@ fn cli_real_le_prazos_da_unidade_em_dois_gets() {
         json(&saida),
         serde_json::json!({
             "unidade": "TESTE",
+            "requisicoes": 2,
             "total_declarado": 1,
             "itens": [{
                 "id": "007", "processo": "00012.000018/2026-11", "usuario": "Aluno Teste",

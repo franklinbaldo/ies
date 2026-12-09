@@ -8,8 +8,9 @@ use crate::foto_documento::{self, FotoGravada};
 use crate::indice_local::{self, IndiceLocal};
 use crate::processo::NumeroProcesso;
 use crate::processo_obter::{
-    DocumentoObtido, ErroDocumentoObter, PedidoDeVersoes, PedidoDoAnexo, PedidoDoDocumento,
-    SessaoDoProcesso, obter_documento_com_propriedades,
+    ArvoreDoLote, DocumentoObtido, ErroDocumentoObter, PedidoDeVersoes, PedidoDoAnexo,
+    PedidoDoDocumento, SessaoDoProcesso, obter_documento_com_propriedades,
+    obter_documento_na_arvore_do_lote,
 };
 use crate::propriedades_documento::PropriedadesDocumento;
 use crate::relogin_cli::{self, FalhaDaLeitura, NotaDoRelogin};
@@ -168,6 +169,7 @@ fn obter(
                 ))?
                 .host()
                 .to_owned();
+            let mut arvore_compartilhada: Option<ArvoreDoLote> = None;
             let lidos = lote::ler_lote(numeros, ocultar_inacessiveis, |numero| {
                 let pedido = PedidoDoDocumento {
                     numero,
@@ -179,14 +181,33 @@ fn obter(
                         cache_host: versoes.cache.then_some(host.as_str()),
                     },
                 };
-                obter_documento_com_propriedades(
-                    &sessao,
-                    &pedido,
-                    versoes,
-                    &indice,
-                    &mut EnvioHttps,
-                    com_propriedades,
-                )
+                let mut resultado = if let (Some(nup), Some(arvore)) =
+                    (processo, arvore_compartilhada.as_ref())
+                    && arvore.nup == nup.as_str()
+                {
+                    obter_documento_na_arvore_do_lote(
+                        &sessao,
+                        &pedido,
+                        versoes,
+                        &indice,
+                        &mut EnvioHttps,
+                        com_propriedades,
+                        arvore,
+                    )
+                } else {
+                    obter_documento_com_propriedades(
+                        &sessao,
+                        &pedido,
+                        versoes,
+                        &indice,
+                        &mut EnvioHttps,
+                        com_propriedades,
+                    )
+                };
+                if let Ok(documento) = &mut resultado {
+                    arvore_compartilhada = documento.arvore_do_lote.take();
+                }
+                resultado
             })?;
             Ok::<_, FalhaDoDocumento>((lidos, host))
         },

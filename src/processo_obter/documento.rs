@@ -25,6 +25,10 @@ use crate::processo::NumeroProcesso;
 use crate::propriedades_documento::PropriedadesDocumento;
 use crate::transporte::FalhaTransporte;
 
+#[path = "documento_lote.rs"]
+mod lote;
+pub(crate) use lote::{ArvoreDoLote, obter_documento_na_arvore_do_lote};
+
 #[path = "documento_erro.rs"]
 mod erro;
 pub(crate) use erro::ErroDocumentoObter;
@@ -89,6 +93,8 @@ pub(crate) struct DocumentoObtido {
     pub(crate) propriedades: PropriedadesDocumento,
     /// O cookie que a abertura leu e conferiu: a escrita não o relê.
     pub(crate) cookie: crate::transporte::sessao::CookieLido,
+    /// Árvore conferida, retida apenas durante o lote da CLI.
+    pub(crate) arvore_do_lote: Option<ArvoreDoLote>,
 }
 
 #[cfg(test)]
@@ -440,7 +446,7 @@ pub(super) fn ler_do_no<V: EnvioDoProcesso>(
         natureza: no.natureza.clone(),
         pasta: no.pasta.clone(),
         processo: lido.processo.clone(),
-        unidade: lido.unidade,
+        unidade: lido.unidade.clone(),
         resolvido_por: lido.resolvido_por,
         texto,
         anexo,
@@ -448,6 +454,13 @@ pub(super) fn ler_do_no<V: EnvioDoProcesso>(
         versoes,
         propriedades,
         cookie: rede.cookie.clone(),
+        arvore_do_lote: Some(ArvoreDoLote {
+            nup: lido.processo.nup.clone(),
+            id_procedimento: lido.processo.id.clone(),
+            html: lido.html.clone(),
+            unidade: lido.unidade.clone(),
+            resolvido_por: lido.resolvido_por,
+        }),
     })
 }
 

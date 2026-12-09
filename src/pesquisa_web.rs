@@ -8,9 +8,33 @@ use crate::processo::{NumeroProcesso, NumeroProcessoInvalido};
 use serde::Serialize;
 use std::collections::HashSet;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct ResultadoPesquisa {
     pub numero: NumeroProcesso,
+    #[serde(skip)]
+    href: String,
+}
+
+impl ResultadoPesquisa {
+    pub(crate) fn href(&self) -> &str {
+        &self.href
+    }
+
+    #[cfg(test)]
+    pub(crate) fn sem_link(numero: NumeroProcesso) -> Self {
+        Self {
+            numero,
+            href: String::new(),
+        }
+    }
+}
+
+impl std::fmt::Debug for ResultadoPesquisa {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ResultadoPesquisa")
+            .field("numero", &self.numero)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -160,7 +184,7 @@ pub fn ler_resultados(
             return Err(ErroResultadoPesquisa::IdentificadorDoProcessoRepetidoNaPesquisa);
         }
         arvores += contar_arvore_da_linha(linha, &href)?;
-        resultados.push(ResultadoPesquisa { numero });
+        resultados.push(ResultadoPesquisa { numero, href });
     }
     // A seleção por classe das linhas pode omitir links reais se a versão
     // do SEI mudar o HTML. Nunca devolver subconjunto silencioso como se

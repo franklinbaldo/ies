@@ -10,7 +10,7 @@
 //! Nada aqui falha o comando: linha, página ou banco ruins só não gravam.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::caixa::LinhaDoControle;
-use crate::consulta_do_controlador::id_decimal;
+use crate::consulta_do_controlador::{ConsultaDoControlador, id_decimal};
 use crate::controle_contexto::contexto_da_pagina;
 use crate::controle_reconhecido::publica_visao_detalhada;
 use crate::formulario_web::{TelaServida, decodificar_atributo, derivar_submissao};
@@ -26,7 +26,7 @@ use std::collections::HashMap;
 
 #[cfg(test)]
 #[path = "colheita_do_controle/tests.rs"]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 #[path = "colheita_do_controle/tests_avisos.rs"]
 mod tests_avisos;
@@ -123,6 +123,66 @@ impl<'i> Colheita<'i> {
         }
     }
 
+    /// Guarda a oferta da linha validada de uma pesquisa em processos.
+    /// A abertura posterior ainda confere o NUP na árvore.
+    pub(crate) fn colher_trabalho_da_pesquisa(
+        &self,
+        url_da_pesquisa: &str,
+        linha: &crate::pesquisa_web::ResultadoPesquisa,
+    ) {
+        let Some(alvo) = &self.alvo else {
+            return;
+        };
+        let Ok(unidade) = unidade_dos_links(&alvo.url_do_controle) else {
+            return;
+        };
+        let Ok(sistema) = id_decimal(&alvo.url_do_controle, "infra_sistema") else {
+            return;
+        };
+        if id_decimal(url_da_pesquisa, "infra_unidade_atual") != Ok(unidade.as_str())
+            || id_decimal(url_da_pesquisa, "infra_sistema") != Ok(sistema)
+        {
+            return;
+        }
+        let href = linha.href();
+        let Some(consulta) = href.strip_prefix("controlador.php?") else {
+            return;
+        };
+        let Ok(consulta) = ConsultaDoControlador::ler(consulta) else {
+            return;
+        };
+        // Uma ocorrência em documento pode abrir esse documento no SEI.
+        // Só a oferta do próprio processo substitui a pesquisa rápida por NUP.
+        if !matches!(
+            consulta
+                .valores("id_documento")
+                .collect::<Vec<_>>()
+                .as_slice(),
+            [] | [""]
+        ) {
+            return;
+        }
+        let Ok(conferido) = conferir_trabalho(
+            Some(href),
+            url_da_pesquisa,
+            &alvo.instalacao,
+            OrigemDoTrabalho::Pesquisa,
+        ) else {
+            return;
+        };
+        let id = conferido.id.as_str();
+        if registrar(
+            alvo,
+            &unidade,
+            AcaoDoSei::ProcedimentoTrabalhar,
+            id,
+            conferido.trabalho.as_str(),
+        ) {
+            alvo.indice
+                .registrar_processo(&alvo.instalacao, linha.numero.as_str(), id);
+        }
+    }
+
     /// A sigla observada também faz parte da chave do menu. Um controle
     /// lido para outra unidade da sessão pode atualizar a sigla observada.
     pub(crate) fn link_da_unidade(
@@ -138,6 +198,26 @@ impl<'i> Colheita<'i> {
             return None;
         }
         Some((self.link(acao, &nome)?, nome))
+    }
+
+    /// Guarda um menu publicado por uma tela que já confirmou a unidade.
+    pub(crate) fn guardar_menu_contextual(&self, acao: AcaoDoSei, url: &str, nome: &str) {
+        let Some(alvo) = &self.alvo else {
+            return;
+        };
+        let Ok(unidade) = unidade_dos_links(&alvo.url_do_controle) else {
+            return;
+        };
+        let Ok(sistema) = id_decimal(&alvo.url_do_controle, "infra_sistema") else {
+            return;
+        };
+        if id_decimal(url, "infra_sistema") == Ok(sistema)
+            && id_decimal(url, "infra_unidade_atual") == Ok(unidade.as_str())
+        {
+            let _ =
+                alvo.indice
+                    .registrar_link(&alvo.instalacao, alvo.chave(&unidade, acao, nome), url);
+        }
     }
 
     /// Um GET da oferta anterior, seguido da prova de unidade na tela nova.
@@ -218,6 +298,10 @@ impl<'i> Colheita<'i> {
                         &alvo.url_do_controle,
                         instalacao,
                     ),
+                ),
+                (
+                    AcaoDoSei::ControlePrazoListar,
+                    crate::processo_prazo_cli::link_da_lista(html, &instalacao.url_base()).ok(),
                 ),
             ];
             if let Ok(sistema) = id_decimal(&alvo.url_do_controle, "infra_sistema") {

@@ -98,13 +98,13 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `unidade.listar_blocos` | Primeira página tipada ou página interna 2 | 2 → 1 ou 3 → 2, como em `bloco.listar` | [Contrato](../../contracts/cli/bloco-listar.md) |
 | `unidade.listar_destinos` | Página filtrada na lupa de envio | 5 | [Contrato](../../contracts/cli/unidade-listar-destinos.md) |
 | `unidade.listar_grupos_acompanhamento` | Lista de grupos da unidade | 3 | [Bancada](../../tests/aies_acompanhamento_cli.rs#L440) |
-| `unidade.listar_grupos_bloco` | Controle, lista de blocos e lista de grupos | 3 | [Bancada](../../tests/aies_unidade_cli.rs) |
+| `unidade.listar_grupos_bloco` | Lista de grupos com oferta guardada na mesma sessão e unidade | 3 sem ofertas no índice, 2 com o menu de blocos de assinatura, 1 com o link dos grupos | [Replay de Goiás](../../src/grupos_bloco_cli/acervo.rs) · [Contrato](../../contracts/cli/unidade-listar-grupos-bloco.md) |
 | `unidade.listar_grupos_contatos` | Lista da unidade | 2 | [Código](../../src/unidade_grupos_contatos/web.rs) |
 | `unidade.listar_grupos_email` | Catálogo, inclusive vazio explícito | 2 | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L108) |
 | `unidade.listar_grupos_envio` | Página exibida ou mudança de página oferecida | 2 ou 3 | [Bancada](../../tests/grupo_envio_paginacao_cli.rs#L280) |
 | `unidade.listar_lixeira` | Lista da unidade, com link guardado pelo Controle | 2 → 1 | [PEN3](../validacao-live/2026-12-09-pen3-reuso-listas-unidade.md) · [Contrato](../../contracts/cli/unidade-listar-lixeira.md) |
 | `unidade.listar_marcadores` | Frio, oferta quente validada, fallback após oferta desmentida; troca e restauração | 2/6 → 1/5; fallback 3/7 | [PEN3 + anti-IES](../validacao-live/2026-12-09-pen3-reuso-marcadores.md) · [Contrato](../../contracts/cli/marcador-listar.md) |
-| `unidade.listar_prazos` | Primeira lista da unidade | 2 | [Bancada](../../tests/aies_unidade_cli.rs) |
+| `unidade.listar_prazos` | Primeira lista da unidade com link guardado pelo Controle | 2 → 1 GET; 3 se a oferta expirar e o Controle publicar o link novamente | [Replay de Goiás e UnB](../../src/unidade_prazos_cli/acervo.rs) · [Contrato](../../contracts/cli/unidade-listar-prazos.md) |
 | `unidade.listar_processos` | Visão e página atuais, com POST se precisar navegar | 1 ou 2 | [Contrato](../../contracts/cli/unidade-listar-processos-paginas.md) |
 | `unidade.listar_retornos` | Mês mostrado | 3 | [Contrato](../../contracts/cli/unidade-listar-retornos.md) |
 | `unidade.listar_sobrestados` | Lista da unidade, com link guardado pelo Controle | 2 → 1 | [PEN3](../validacao-live/2026-12-09-pen3-reuso-listas-unidade.md) · [Contrato](../../contracts/cli/unidade-sobrestados.md) |
@@ -144,8 +144,7 @@ o mesmo resultado.
 
 | Fluxo | Meta | Método |
 | --- | --- | --- |
-| Buscar e abrir processo | 1 a 2 requisições a menos na abertura | Colher o ID e o link das linhas verificadas da pesquisa. |
-| Ler dois documentos do mesmo processo | 4 → 3 no caso medido na UnB | Compartilhar a árvore conferida dentro do lote. |
+| Continuar uma pesquisa na mesma sessão | De 3 requisições para 1 POST em uma continuação com formulário ainda válido, sem autocomplete | Conferir se o formulário publicado na página anterior pode ser reaproveitado depois de outros comandos, preservando critérios, faixa e unidade. |
 
 ## Outros comandos
 
