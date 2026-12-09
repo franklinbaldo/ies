@@ -345,7 +345,7 @@ fn conferir_bancada_com_indice(
         "a".repeat(64)
     );
     let url = if com_indice {
-        format!("{url}&infra_sistema=100000100&infra_unidade_atual=7")
+        format!("{url}&infra_sistema=100000100&infra_unidade_atual=110000001")
     } else {
         url
     };
