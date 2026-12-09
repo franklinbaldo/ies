@@ -180,9 +180,10 @@ documentos:
   `selOrgaoPesquisa[]` com as opções servidas selecionadas,
   `sbmPesquisar` e `txtProtocoloPesquisa=TERMO`.
 
-Orçamento: página 1 = **GET + GET + POST** (3); página N = mais **um
-POST** de `navegar(inicio)` (4). Sem retry, sem redirect seguido, sem
-restaurar página ou filtro. Efeito: `PaginaOuFiltroLembrado`.
+Sem autocomplete, a primeira página custa **2 requisições** com o link
+guardado no índice ou **3** se a CLI precisar ler o Controle.
+A página seguinte acrescenta um POST de `navegar(inicio)`.
+O SEI pode conservar a página e os filtros na sessão.
 
 ## Saídas (JSON, saída 0)
 

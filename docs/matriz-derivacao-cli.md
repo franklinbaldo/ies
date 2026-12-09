@@ -13,6 +13,7 @@ o escopo e os resultados das auditorias anteriores.
 
 [Despacho da CLI](../src/main.rs) · [Contrato público](../contracts/cli.md) ·
 [Matriz de evidências](../contracts/evidencias/README.md) ·
+[Requisições por operação](performance/matriz-requisicoes.md) ·
 [Política de acesso](interfaces/acesso-por-instalacao.md) ·
 [Roadmap #56](https://github.com/franklinbaldo/ies/issues/56)
 

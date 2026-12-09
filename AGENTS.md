@@ -73,4 +73,5 @@ para coleta, replay e verificação de estado.
   Colha links de telas que a operação já precisa ler e consulte o índice
   automaticamente. Confira no SEI a tela e o estado exigidos pela operação.
   Ao otimizar um fluxo, compare a contagem de requisições com e sem índice.
+  Registre o cenário e a evidência na [matriz de requisições](docs/performance/matriz-requisicoes.md).
   Preserve erros relevantes, identidades opacas e campos opcionais.
