@@ -1,5 +1,5 @@
-use super::super::{CENARIO, Modo, NUP, com_bancada};
-use super::{DOCUMENTO, ID_DOCUMENTO, USUARIO, estado_assinatura, json};
+use super::super::{Modo, NUP, com_bancada};
+use super::{DOCUMENTO, USUARIO, estado_assinatura, json};
 use serde_json::Value;
 
 const LISTAR: &[&str] = &[
