@@ -4,7 +4,7 @@ use super::filtros::{FiltrosDaPesquisa, TipoDocumental};
 use super::oferta_continuacao::OfertaDePaginacao;
 pub(crate) use super::regras_formulario::PesquisarEm;
 use crate::configuracao::ArquivosDeAcesso;
-use crate::indice_local::IndiceLocal;
+use crate::indice_local::{IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::unidade_retornos::DataCivil;
 use serde::{Deserialize, Serialize};
@@ -107,6 +107,8 @@ struct Guardada {
     origem: String,
     #[serde(default)]
     geracao: String,
+    #[serde(default)]
+    unidade_id: Option<String>,
     #[serde(rename = "pagina")]
     primeira_pagina_seguinte: u32,
     criterios: Criterios,
@@ -234,6 +236,7 @@ impl Continuacao {
         &self,
         origem: &str,
         geracao: &str,
+        url_do_controle: &str,
         unidade: &str,
         pagina: u32,
     ) -> Option<OfertaDePaginacao> {
@@ -241,6 +244,7 @@ impl Continuacao {
         let instalacao = Instalacao::interpretar(origem)?;
         if instalacao.url_base() != guardada.origem
             || guardada.geracao != geracao
+            || guardada.unidade_id != unidade_dos_links(url_do_controle).ok()
             || guardada.unidade != unidade.split_whitespace().collect::<Vec<_>>().join(" ")
             || guardada.primeira_pagina_seguinte != pagina
             || guardada.pagina_emitida.saturating_add(1) != pagina
@@ -258,8 +262,7 @@ impl Continuacao {
     pub(crate) fn publicar<R>(
         &self,
         indice: &IndiceLocal,
-        origem: &str,
-        geracao: &str,
+        (origem, geracao, unidade_id): (&str, &str, Option<&str>),
         busca: &super::fluxo::BuscaRealizada<R>,
         termo: &str,
         filtros: FiltrosDaPesquisa<'_>,
@@ -272,6 +275,7 @@ impl Continuacao {
             origem: Instalacao::interpretar(origem)
                 .map_or_else(|| origem.to_owned(), |instalacao| instalacao.url_base()),
             geracao: geracao.to_owned(),
+            unidade_id: unidade_id.map(str::to_owned),
             primeira_pagina_seguinte: pagina,
             pagina_emitida: busca
                 .oferta_paginacao
@@ -313,4 +317,50 @@ fn escopo(arquivos: &ArquivosDeAcesso, em: PesquisarEm) -> String {
         hash.update(bytes);
     }
     hex::encode(hash.finalize())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recusa_oferta_quando_a_unidade_no_controle_muda_na_mesma_sessao() {
+        const ORIGEM: &str = "https://sei.test/sei";
+        let oferta = serde_json::from_value(serde_json::json!({
+            "pagina_emitida": 1,
+            "pagina_seguinte": 2,
+            "inicio": 2,
+            "faixa": { "inicio": 3, "fim": 4 },
+            "total": 5,
+            "unidade": "TESTE",
+            "submissao": { "url": "", "referer": "", "corpo": [] },
+            "selecoes": [],
+        }))
+        .unwrap();
+        let continuacao = Continuacao {
+            escopo: String::new(),
+            retomada: Some(Retomada {
+                id: String::new(),
+                consulta: String::new(),
+                guardada: Guardada {
+                    unidade: "TESTE".into(),
+                    origem: ORIGEM.into(),
+                    geracao: "sessao".into(),
+                    unidade_id: Some("100".into()),
+                    primeira_pagina_seguinte: 2,
+                    pagina_emitida: 1,
+                    criterios: Criterios::novos("", FiltrosDaPesquisa::default()),
+                    oferta: Some(oferta),
+                },
+            }),
+        };
+        let consultar = |id| {
+            let controle = format!(
+                "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_unidade_atual={id}"
+            );
+            continuacao.oferta_paginacao(ORIGEM, "sessao", &controle, "TESTE", 2)
+        };
+        assert!(consultar(100).is_some());
+        assert!(consultar(101).is_none());
+    }
 }

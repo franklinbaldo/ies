@@ -10,7 +10,7 @@ use crate::pesquisa_web::documentos::{DataObservada, EmDocumentos, RespostaDeDoc
 use crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso;
 use crate::pesquisa_web::filtros::FiltrosDaPesquisa;
 use crate::pesquisa_web::fluxo::{
-    BuscaRealizada, PedidoDeBusca, SessaoDaBusca, buscar_colhendo_filtrado,
+    BuscaRealizada, PedidoDeBusca, SessaoDaBusca, buscar_continuando,
 };
 use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Documento, DocumentoAcao, Domain, configuracao, relogin_cli, transporte};
@@ -228,35 +228,28 @@ fn buscar(
                 cookie: referencias.cookie(),
             };
             let colheita = Colheita::das_referencias(&indice, &referencias);
-            let mut envio = EnvioHttps;
-            let pagina = pedido.pagina.unwrap_or(1);
-            let unidade = pedido.unidade.unwrap_or("");
-            let busca = if let Some(oferta) =
-                continuacao.oferta_paginacao(referencias.origem(), &geracao, unidade, pagina)
-            {
-                match crate::pesquisa_web::fluxo::buscar_documentos_com_oferta(
-                    &sessao, &pedido, filtros, &oferta, &colheita, &mut envio,
-                ) {
-                    Ok(busca) => busca,
-                    Err((_, tentativas)) => {
-                        let mut busca = buscar_colhendo_filtrado::<EmDocumentos, _>(
-                            &sessao, &pedido, filtros, &colheita, &mut envio,
-                        )?;
-                        busca.requisicoes = busca.requisicoes.saturating_add(tentativas);
-                        busca
-                    }
-                }
-            } else {
-                buscar_colhendo_filtrado::<EmDocumentos, _>(
-                    &sessao, &pedido, filtros, &colheita, &mut envio,
-                )?
-            };
-            Ok((busca, referencias.origem().to_owned(), geracao))
+            let busca = buscar_continuando::<EmDocumentos, _>(
+                &sessao,
+                &pedido,
+                filtros,
+                &continuacao,
+                &geracao,
+                &colheita,
+                &mut EnvioHttps,
+            )?;
+            let unidade_id = indice_local::unidade_dos_links(sessao.url_do_controle).ok();
+            Ok((busca, referencias.origem().to_owned(), geracao, unidade_id))
         },
     );
-    let ((mut busca, origem, geracao), nota) = lido.map_err(falha_da_leitura)?;
+    let ((mut busca, origem, geracao, unidade_id), nota) = lido.map_err(falha_da_leitura)?;
     busca.requisicoes = relogin_cli::somar(busca.requisicoes, nota.as_ref());
-    let proxima = continuacao.publicar(&indice, &origem, &geracao, &busca, termo, filtros)?;
+    let proxima = continuacao.publicar(
+        &indice,
+        (&origem, &geracao, unidade_id.as_deref()),
+        &busca,
+        termo,
+        filtros,
+    )?;
     if cli.json {
         let mut valor = json_da_busca(termo, &busca);
         if let Some(proxima) = &proxima {
