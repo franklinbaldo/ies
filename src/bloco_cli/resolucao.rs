@@ -47,7 +47,7 @@ pub(crate) fn ler_detalhe_da_lista_via<V: EnvioDoControle>(
         mime,
         instalacao,
     };
-    abertura::conferir_escopo(&tela, &tela.html, tipo, unidade)
+    super::conferir_escopo_da_lista(&tela, &tela.html, "frmBlocoLista", tipo.acao(), unidade)
         .ok_or(FalhaLeitura::UnidadeInesperada)?;
     let lista = bloco::ler_lista(&tela.html, tipo)?;
     let href = lista.href_do_bloco(numero)?;
