@@ -357,8 +357,7 @@ fn token_reutiliza_os_filtros_gravados_de_goias_em_outra_invocacao() {
     let pasta = Pasta::nova_com_indice();
     let origem = InstalacaoGravada::GoiasRestrito;
     let gravacao = origem.gravacao();
-    let mut args = argumentos(&gravacao);
-    args.push("--com-continuacao");
+    let args = argumentos(&gravacao);
     let estado = EstadoDeBusca::DocumentalGravada(origem);
     let primeira = executar_com_estado(&pasta, &args, estado);
     assert!(primeira.status.success(), "{:?}", primeira.stderr);
@@ -367,10 +366,19 @@ fn token_reutiliza_os_filtros_gravados_de_goias_em_outra_invocacao() {
         .as_str()
         .unwrap_or_else(|| panic!("Token ausente na primeira página: {primeira}"));
     assert_eq!(token.len(), 32);
+    assert_eq!(primeira["proxima_pagina"], 2);
 
     let segunda = executar_com_estado(
         &pasta,
-        &["--json", "documento", "buscar", "--continuar", token],
+        &[
+            "--json",
+            "documento",
+            "buscar",
+            "--continuar",
+            token,
+            "--pagina",
+            "2",
+        ],
         estado,
     );
     assert!(segunda.status.success(), "{:?}", segunda.stderr);
@@ -381,6 +389,19 @@ fn token_reutiliza_os_filtros_gravados_de_goias_em_outra_invocacao() {
         serde_json::json!({"inicio": inicio, "fim": fim})
     );
     assert_eq!(segunda["requisicoes"], 4);
+    assert_eq!(segunda["continuacao"], token);
+    assert_eq!(segunda["proxima_pagina"], 3);
+
+    let repetida = executar_com_estado(
+        &pasta,
+        &["documento", "buscar", "--continuar", token, "--pagina", "2"],
+        estado,
+    );
+    assert!(repetida.status.success(), "{:?}", repetida.stderr);
+    let texto = String::from_utf8(repetida.stdout).unwrap();
+    assert!(texto.contains(&format!(
+        "ies documento buscar --continuar {token} --pagina 3"
+    )));
 }
 
 #[test]

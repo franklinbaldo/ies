@@ -234,11 +234,11 @@ fn buscar(
     );
     let ((mut busca, origem), nota) = lido.map_err(falha_da_leitura)?;
     busca.requisicoes = relogin_cli::somar(busca.requisicoes, nota.as_ref());
-    let token = continuacao.publicar(&indice, &origem, &busca, termo, filtros)?;
+    let proxima = continuacao.publicar(&indice, &origem, &busca, termo, filtros)?;
     if cli.json {
         let mut valor = json_da_busca(termo, &busca);
-        if let (Some(objeto), Some(token)) = (valor.as_object_mut(), token.as_ref()) {
-            objeto.insert("continuacao".to_owned(), json!(token));
+        if let Some(proxima) = &proxima {
+            proxima.anexar_json(&mut valor);
         }
         if let (Some(objeto), Some(texto)) = (valor.as_object_mut(), filtros.texto) {
             objeto.insert("texto".to_owned(), json!(texto));
@@ -271,8 +271,8 @@ fn buscar(
             println!("Tipo documental: {}", tipo.as_str());
         }
         println!("{}", humano(termo, &busca));
-        if let Some(token) = token {
-            println!("➡ Próxima página\n  ies documento buscar --continuar {token}");
+        if let Some(proxima) = &proxima {
+            proxima.mostrar("documento");
         }
     }
     Ok(())

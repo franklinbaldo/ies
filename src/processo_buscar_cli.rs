@@ -197,11 +197,11 @@ fn buscar(
     )
     .map_err(relogin_cli::subir)?;
     busca.requisicoes = relogin_cli::somar(busca.requisicoes, nota.as_ref());
-    let token = continuacao.publicar(&indice, &origem, &busca, termo, filtros)?;
+    let proxima = continuacao.publicar(&indice, &origem, &busca, termo, filtros)?;
     if cli.json {
         let mut valor = json_da_busca(termo, &busca);
-        if let (Some(objeto), Some(token)) = (valor.as_object_mut(), token.as_ref()) {
-            objeto.insert("continuacao".to_owned(), json!(token));
+        if let Some(proxima) = &proxima {
+            proxima.anexar_json(&mut valor);
         }
         relogin_cli::anotar(&mut valor, nota.as_ref());
         indice_local::anexar_avisos(&mut valor, &indice);
@@ -210,8 +210,8 @@ fn buscar(
         relogin_cli::avisar(cli.json, nota.as_ref());
         indice_local::avisar_no_texto(&indice);
         println!("{}", humano(termo, &busca));
-        if let Some(token) = token {
-            println!("➡ Próxima página\n  ies processo buscar --continuar {token}");
+        if let Some(proxima) = &proxima {
+            proxima.mostrar("processo");
         }
     }
     Ok(())

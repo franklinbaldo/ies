@@ -13,20 +13,19 @@ source_commit: fffbc5abd07d44ccef79b3c0e6872e0bdc39c18b
 ## Continuar uma pesquisa
 
 ```sh
-ies processo buscar --descricao "Revisão de contrato" --com-continuacao
-ies processo buscar --continuar TOKEN
+ies processo buscar --descricao "Revisão de contrato"
+ies processo buscar --continuar ID --pagina 2
 ```
 
-Quando houver outra página, a CLI mostra o comando para abri-la. Com
-`--json`, o token aparece em `continuacao`. A última página omite esse
-campo. O token vale por 24 horas no mesmo índice local, perfil, instalação,
-unidade e tipo de pesquisa. Use o token no lugar dos filtros e de
-`--pagina`. A CLI refaz a consulta com os critérios guardados e usa a
-sessão ativa. Os resultados podem mudar entre chamadas.
+Quando houver outra página, copie o comando mostrado. Com `--json`,
+`continuacao` contém o ID da busca e `proxima_pagina` indica o destino.
+Na última página, ambos os campos são omitidos.
 
-O índice privado guarda os critérios e a próxima página. O token é uma
-referência local. Se o índice estiver desligado ou indisponível, a busca
-devolve os resultados sem token. Nessa situação, use `--pagina`.
+O ID vale por 24 horas a partir da emissão no mesmo perfil, instalação,
+unidade e tipo de pesquisa. A CLI usa a sessão ativa e os filtros do
+índice privado. Repetir o comando pede a mesma página de uma consulta
+ao vivo. Sem `--pagina`, o ID abre a primeira página que ele anunciou.
+Se o índice estiver indisponível, repita os filtros com `--pagina`.
 
 Sem relogin automático e sem REST/SOAP, `ies processo buscar TERMO
 [--pagina N] [--json]` executa a pesquisa Web por protocolo com a sessão

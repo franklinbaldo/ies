@@ -17,7 +17,7 @@ pub(super) fn preparar_paginas(banco: &mut Connection, instalacao: &Instalacao) 
         descricao: "",
         observacao: "",
     };
-    for n in 1..=3 {
+    for n in 1..=5 {
         registrar_processo(
             banco,
             instalacao,
@@ -61,6 +61,25 @@ pub(super) fn preparar_paginas(banco: &mut Connection, instalacao: &Instalacao) 
         )
         .unwrap();
     }
+    registrar_pagina(
+        banco,
+        instalacao,
+        CENARIO,
+        &unidade,
+        Criterios {
+            descricao: "  Contrato & revisão  ",
+            observacao: "Nota",
+            ..criterios
+        },
+        &Pagina {
+            numero: 3,
+            inicio: 5,
+            fim: 6,
+            total: 6,
+            ids: vec!["4".into(), "5".into()],
+        },
+    )
+    .unwrap();
 }
 
 #[test]
@@ -234,7 +253,6 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
             "  Contrato & revisão  ",
             "--observacao",
             "Nota",
-            "--com-continuacao",
         ],
         estado,
     );
@@ -243,6 +261,7 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
     let token = dados["continuacao"]
         .as_str()
         .unwrap_or_else(|| panic!("Token ausente na primeira página: {dados}"));
+    assert_eq!(dados["proxima_pagina"], 2);
     let segunda = executar_com_estado(
         &pasta,
         &["--json", "processo", "buscar", "--continuar", token],
@@ -252,6 +271,28 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
     let dados: Value = serde_json::from_slice(&segunda.stdout).unwrap();
     assert_eq!(dados["faixa_observada"]["inicio"], 3);
     assert_eq!(dados["processos"][0]["numero"], "00002.000003/2026-00");
+    assert_eq!(dados["continuacao"], token);
+    assert_eq!(dados["proxima_pagina"], 3);
+
+    let terceira = executar_com_estado(
+        &pasta,
+        &[
+            "--json",
+            "processo",
+            "buscar",
+            "--continuar",
+            token,
+            "--pagina",
+            "3",
+        ],
+        estado,
+    );
+    assert!(terceira.status.success(), "{:?}", terceira.stderr);
+    let dados: Value = serde_json::from_slice(&terceira.stdout).unwrap();
+    assert_eq!(dados["faixa_observada"]["inicio"], 5);
+    assert_eq!(dados["processos"][0]["numero"], "00002.000004/2026-00");
+    assert!(dados.get("continuacao").is_none());
+    assert!(dados.get("proxima_pagina").is_none());
 }
 
 #[test]
