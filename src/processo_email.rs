@@ -24,6 +24,14 @@ pub(crate) fn conferir_endereco(inst: &Instalacao, url: &str, processo: &str) ->
     Ok(url)
 }
 
+fn conferir_endereco_guardado(inst: &Instalacao, url: &str, processo: &str) -> Result<String> {
+    let prefixo = format!("{}/", inst.url_base());
+    let relativo = url
+        .strip_prefix(&prefixo)
+        .context("Oferta guardada fora da instalação")?;
+    conferir_endereco(inst, relativo, processo)
+}
+
 pub(crate) fn link_do_formulario(
     inst: &Instalacao,
     tela: &HtmlServido,
@@ -143,7 +151,7 @@ pub(crate) fn tentar_enviar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
                 .map(|url| url.url().to_owned());
             let mut formulario = None;
             if let Some(url) = url_guardada {
-                if let Ok(url) = conferir_endereco(&instalacao, &url, alvo)
+                if let Ok(url) = conferir_endereco_guardado(&instalacao, &url, alvo)
                     && let Ok(post) = ler_formulario(
                         &mut rede,
                         &acoes.cookie,
