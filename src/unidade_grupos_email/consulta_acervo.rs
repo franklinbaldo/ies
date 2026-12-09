@@ -100,6 +100,7 @@ fn replay_original_grupo_email_obter() {
 fn id_tem_precedencia_e_nome_inteiro_ambiguo_exige_id() {
     let lista = Lista {
         unidade: "U".into(),
+        requisicoes: 0,
         total_declarado: 3,
         faixa_observada: None,
         paginada: false,

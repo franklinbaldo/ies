@@ -27,6 +27,7 @@ fn cli_real_le_grupos_de_email_da_unidade_em_dois_gets() {
         json(&saida),
         serde_json::json!({
             "unidade": "TESTE",
+            "requisicoes": 2,
             "total_declarado": 1,
             "itens": [{"id": "007", "nome": "Grupo A", "descricao": "Envios internos"}]
         })
