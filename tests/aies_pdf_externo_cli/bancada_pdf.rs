@@ -129,10 +129,75 @@ pub(super) enum Leitura<'a> {
     Zip,
     ZipComIndice,
     ZipComIndiceUnidade,
+    ZipUnidade,
+    PdfComIndice,
+    PdfComIndiceUnidade,
+    PdfUnidade,
     PdfProcesso,
     PdfIntegralObservado(&'a [u8]),
     ZipSelecao(&'static [&'static str]),
     PdfSelecao(&'static [&'static str]),
+}
+
+impl Leitura<'_> {
+    pub(super) fn usa_indice(self) -> bool {
+        matches!(
+            self,
+            Self::MedirJuntada { aquecida: true }
+                | Self::ZipComIndice
+                | Self::ZipComIndiceUnidade
+                | Self::PdfComIndice
+                | Self::PdfComIndiceUnidade
+        )
+    }
+
+    pub(super) fn exporta_unidade(self) -> bool {
+        matches!(
+            self,
+            Self::ZipComIndiceUnidade
+                | Self::ZipUnidade
+                | Self::PdfComIndiceUnidade
+                | Self::PdfUnidade
+        )
+    }
+
+    pub(super) fn exporta_pdf(self) -> bool {
+        matches!(
+            self,
+            Self::PdfProcesso
+                | Self::PdfComIndice
+                | Self::PdfComIndiceUnidade
+                | Self::PdfUnidade
+                | Self::PdfIntegralObservado(_)
+                | Self::PdfSelecao(_)
+        )
+    }
+
+    pub(super) fn exporta_processo(self) -> bool {
+        matches!(
+            self,
+            Self::Zip
+                | Self::ZipComIndice
+                | Self::ZipComIndiceUnidade
+                | Self::ZipUnidade
+                | Self::PdfProcesso
+                | Self::PdfComIndice
+                | Self::PdfComIndiceUnidade
+                | Self::PdfUnidade
+                | Self::PdfIntegralObservado(_)
+        )
+    }
+
+    pub(super) fn desliga_indice(self) -> bool {
+        matches!(
+            self,
+            Self::Zip | Self::ZipUnidade | Self::PdfProcesso | Self::PdfUnidade
+        )
+    }
+
+    pub(super) fn guarda_exportacao(self) -> bool {
+        self.exporta_processo() || matches!(self, Self::ZipSelecao(_) | Self::PdfSelecao(_))
+    }
 }
 
 pub(super) enum EntradaDeJuntada {

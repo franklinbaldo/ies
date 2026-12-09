@@ -1,4 +1,190 @@
 use super::{Leitura, executar, json};
+use std::process::Output;
+
+type ResultadoExportacao = (Vec<Output>, Vec<String>, usize, Vec<Option<Vec<u8>>>);
+
+#[derive(Debug)]
+struct EtapasExportacao {
+    modo: &'static str,
+    formato: &'static str,
+    abertura: usize,
+    trilha_abertura: Vec<String>,
+    exportacao: usize,
+    trilha_exportacao: Vec<String>,
+    jornada: usize,
+    sucesso: bool,
+    formato_recebido: String,
+}
+
+fn etapas_exportacao(
+    modo: &'static str,
+    formato: &'static str,
+    (saidas, eventos, _, _): &ResultadoExportacao,
+) -> EtapasExportacao {
+    let totais: Vec<_> = saidas
+        .iter()
+        .map(|saida| {
+            json(saida)["requisicoes"]
+                .as_u64()
+                .expect("total por comando") as usize
+        })
+        .collect();
+    assert_eq!(saidas.len(), 3, "saída dos comandos: {totais:?}");
+    let inicio_abertura = totais[0];
+    let inicio_exportacao = inicio_abertura + totais[1];
+    let abertura = totais[1];
+    let exportacao = totais[2];
+    EtapasExportacao {
+        modo,
+        formato,
+        abertura,
+        trilha_abertura: eventos[inicio_abertura..inicio_exportacao].to_vec(),
+        exportacao,
+        trilha_exportacao: eventos[inicio_exportacao..inicio_exportacao + exportacao].to_vec(),
+        jornada: abertura + exportacao,
+        sucesso: saidas.iter().all(|saida| saida.status.success()),
+        formato_recebido: json(saidas.last().expect("comando de exportação"))["formato"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+    }
+}
+
+#[test]
+fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado() {
+    // `executar` cria o documento sintético antes das etapas medidas; esse
+    // preparo fica fora do total e semeia o índice nos cenários indexados.
+    let cenarios = [
+        ("sem índice; sem unidade", "zip", Leitura::Zip),
+        ("índice; sem unidade", "zip", Leitura::ZipComIndice),
+        ("sem índice; --unidade TESTE", "zip", Leitura::ZipUnidade),
+        (
+            "índice; --unidade TESTE",
+            "zip",
+            Leitura::ZipComIndiceUnidade,
+        ),
+        ("sem índice; sem unidade", "pdf", Leitura::PdfProcesso),
+        ("índice; sem unidade", "pdf", Leitura::PdfComIndice),
+        ("sem índice; --unidade TESTE", "pdf", Leitura::PdfUnidade),
+        (
+            "índice; --unidade TESTE",
+            "pdf",
+            Leitura::PdfComIndiceUnidade,
+        ),
+    ];
+    let resultados: Vec<_> = cenarios
+        .into_iter()
+        .map(|(_, _, leitura)| executar(None, false, leitura, &[]))
+        .collect();
+    let medicoes: Vec<_> = cenarios
+        .into_iter()
+        .zip(resultados.iter())
+        .map(|((modo, formato, _), resultado)| etapas_exportacao(modo, formato, resultado))
+        .collect();
+    println!("Jornadas abertura + exportação: {medicoes:#?}");
+    assert!(medicoes.iter().all(|etapa| etapa.sucesso), "{medicoes:#?}");
+    assert_eq!(
+        medicoes
+            .iter()
+            .map(|etapa| (
+                etapa.modo,
+                etapa.formato,
+                etapa.abertura,
+                etapa.exportacao,
+                etapa.jornada,
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("sem índice; sem unidade", "zip", 4, 7, 11),
+            ("índice; sem unidade", "zip", 1, 4, 5),
+            ("sem índice; --unidade TESTE", "zip", 4, 7, 11),
+            ("índice; --unidade TESTE", "zip", 1, 5, 6),
+            ("sem índice; sem unidade", "pdf", 4, 7, 11),
+            ("índice; sem unidade", "pdf", 1, 4, 5),
+            ("sem índice; --unidade TESTE", "pdf", 4, 7, 11),
+            ("índice; --unidade TESTE", "pdf", 1, 5, 6),
+        ],
+        "abertura, exportação e totais coletados antes da comparação: {medicoes:#?}"
+    );
+    assert_eq!(
+        medicoes
+            .iter()
+            .map(|etapa| (etapa.formato, etapa.formato_recebido.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("zip", "zip"),
+            ("zip", "zip"),
+            ("zip", "zip"),
+            ("zip", "zip"),
+            ("pdf", "pdf"),
+            ("pdf", "pdf"),
+            ("pdf", "pdf"),
+            ("pdf", "pdf")
+        ],
+        "formato do recibo: {medicoes:#?}"
+    );
+    for etapa in &medicoes {
+        assert_eq!(etapa.abertura, etapa.trilha_abertura.len(), "{medicoes:#?}");
+        assert_eq!(
+            etapa.exportacao,
+            etapa.trilha_exportacao.len(),
+            "{medicoes:#?}"
+        );
+        let fria = etapa.modo.starts_with("sem índice");
+        let unidade = etapa.modo.contains("--unidade TESTE");
+        let esperado_abertura = if fria {
+            vec![
+                "GET procedimento_controlar 200".to_owned(),
+                "POST protocolo_pesquisa_rapida 302".to_owned(),
+                "GET procedimento_trabalhar 200".to_owned(),
+                "GET procedimento_visualizar 200".to_owned(),
+            ]
+        } else {
+            vec!["GET procedimento_visualizar 200".to_owned()]
+        };
+        let acao = if etapa.formato == "pdf" {
+            "procedimento_gerar_pdf"
+        } else {
+            "procedimento_gerar_zip"
+        };
+        let get_formulario = format!("GET {acao} 200");
+        let post_formulario = format!("POST {acao} 200");
+        let esperado_exportacao = if fria {
+            vec![
+                "GET procedimento_controlar 200".to_owned(),
+                "POST protocolo_pesquisa_rapida 302".to_owned(),
+                "GET procedimento_trabalhar 200".to_owned(),
+                "GET procedimento_visualizar 200".to_owned(),
+                get_formulario,
+                post_formulario,
+                "GET exibir_arquivo 200".to_owned(),
+            ]
+        } else if unidade {
+            vec![
+                "GET procedimento_trabalhar 200".to_owned(),
+                "GET procedimento_visualizar 200".to_owned(),
+                get_formulario,
+                post_formulario,
+                "GET exibir_arquivo 200".to_owned(),
+            ]
+        } else {
+            vec![
+                "GET procedimento_visualizar 200".to_owned(),
+                get_formulario,
+                post_formulario,
+                "GET exibir_arquivo 200".to_owned(),
+            ]
+        };
+        assert_eq!(
+            etapa.trilha_abertura, esperado_abertura,
+            "abertura: {medicoes:#?}"
+        );
+        assert_eq!(
+            etapa.trilha_exportacao, esperado_exportacao,
+            "exportação: {medicoes:#?}"
+        );
+    }
+}
 
 #[test]
 fn exportacao_integral_sem_indice_mede_zip_e_pdf_completos() {
