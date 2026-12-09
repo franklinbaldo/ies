@@ -63,8 +63,10 @@ publica o texto da celula.
 
 Com a sessão ativa, a consulta do mês mostrado custa **3 GETs** sem o
 link indexado e **2 GETs** com o link válido do calendário na mesma
-sessão e unidade. O caminho indexado consulta o calendário e a página
-**Ver todo o mês**. Se a oferta expirar ou a tela contradisser a unidade
+sessão e unidade. Quando o calendário já marca todos os dias do mês
+solicitado e exibe uma lista completa, a CLI aproveita essa resposta
+e economiza mais um GET. Nos demais casos, segue **Ver todo o mês**.
+Se a oferta expirar ou a tela contradisser a unidade
 esperada, a CLI descarta o link e retoma o caminho pelo Controle, somando
 a tentativa inicial. Cada passo para um mês vizinho acrescenta um GET.
 Sem `--mes`, uma tela deslocada pode

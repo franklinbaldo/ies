@@ -84,6 +84,40 @@ fn mes_da_tela_custa_dois_get_apos_o_controle() {
     assert!(chamados[1].contains("data_inicial=01%2F10%2F2026"));
 }
 #[test]
+fn reusa_lista_do_calendario_so_com_mes_inteiro_e_tabela_legivel() {
+    for (ultimo, tabela, esperado) in [(31, linha(), 2), (30, linha(), 3), (31, "", 3)] {
+        let dias: String = (1..=ultimo)
+            .map(|dia| format!("<td class='diaAtual'>{dia}</td>"))
+            .collect();
+        let tela =
+            calendario(2026, 10, true).replace("</table>", &format!("<tr>{dias}</tr></table>"));
+        let mut chamados = 0;
+        let resultado = ler_com(
+            CONTROLE,
+            &HtmlServido::de_teste(&controle()),
+            &instalacao(),
+            Some(m(2026, 10)),
+            |url| {
+                chamados += 1;
+                Ok(if url.contains("data_inicial=") {
+                    HtmlServido::de_teste(linha())
+                } else {
+                    HtmlServido::de_teste(&tela.replace("</html>", &format!("{tabela}</html>")))
+                })
+            },
+        )
+        .unwrap();
+        assert_eq!(resultado.mes, m(2026, 10));
+        assert_eq!(resultado.requisicoes, esperado);
+        assert_eq!(chamados + 1, esperado);
+        assert_eq!(
+            resultado.itens,
+            unidade_retornos::extrair_retornos(&HtmlServido::de_teste(linha())).unwrap()
+        );
+    }
+}
+
+#[test]
 fn proximo_mes_usa_um_get_adicional_sem_repetir_pagina() {
     // Caso Todos tests/test_unidade_listar_retornos_010.py @323eb01.
     let mut chamados = Vec::new();

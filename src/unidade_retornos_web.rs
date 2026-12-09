@@ -65,7 +65,7 @@ struct Link {
     data_atual: Option<DataCivil>,
 }
 
-fn data_da_consulta(valor: &str) -> Option<DataCivil> {
+pub(crate) fn data_da_consulta(valor: &str) -> Option<DataCivil> {
     DataCivil::ler(&valor.replace("%2F", "/").replace("%2f", "/"))
 }
 
@@ -458,14 +458,46 @@ where
         &mut get,
         &mut requisicoes,
     )?;
-    let html = get(&link_mes)?;
-    requisicoes += 1;
-    let itens = unidade_retornos::extrair_retornos(&html)?;
+    let itens = if let Some(itens) = itens_do_mes_exibido(&tela, alvo) {
+        itens
+    } else {
+        let html = get(&link_mes)?;
+        requisicoes += 1;
+        unidade_retornos::extrair_retornos(&html)?
+    };
     Ok(Leitura {
         mes: alvo,
         itens,
         requisicoes,
     })
+}
+
+/// A navegação já verificou o mês do calendário pelo link publicado.
+pub(crate) fn itens_do_mes_exibido(
+    html: &crate::tela_html::HtmlServido,
+    mes: MesAno,
+) -> Option<Vec<Retorno>> {
+    let dom = crate::tela_html::arvore(html);
+    let dias = dom.elementos("td").filter(|celula| {
+        celula.atributo("class").is_some_and(|classes| {
+            classes
+                .split_whitespace()
+                .any(|classe| classe == "diaAtual")
+        })
+    });
+    if !dias
+        .map(|celula| {
+            celula
+                .texto()
+                .split_whitespace()
+                .next()
+                .and_then(|dia| dia.parse::<u8>().ok())
+        })
+        .eq((1..=mes.ultimo_dia()).map(Some))
+    {
+        return None;
+    }
+    unidade_retornos::extrair_retornos(html).ok()
 }
 
 /// Confere, no replay offline, as telas reais do calendario com o mesmo
@@ -475,7 +507,7 @@ pub(crate) fn conferir_calendario_gravado(
     html: &str,
     url_servida: &str,
     instalacao: &Instalacao,
-) -> Result<(bool, bool), ErroLeituraRetornos> {
+) -> Result<(MesAno, bool, bool), ErroLeituraRetornos> {
     let candidatos = links(
         &crate::tela_html::HtmlServido::de_teste(html),
         url_servida,
@@ -495,7 +527,7 @@ pub(crate) fn conferir_calendario_gravado(
             data.dia() == 1 && (Some(data.mes_ano()) == anterior || Some(data.mes_ano()) == proximo)
         })
     });
-    Ok((marcado, vizinho))
+    Ok((mes, marcado, vizinho))
 }
 
 #[cfg(test)]
