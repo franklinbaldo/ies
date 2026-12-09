@@ -450,6 +450,7 @@ fn ler_via<V: EnvioDoControle>(
             Ok(serde_json::to_value(alterar::alterar_via(
                 sessao,
                 unidade_esperada,
+                colheita,
                 id,
                 &alterar::Pedido {
                     nome: nome.as_deref(),
@@ -472,6 +473,7 @@ fn ler_via<V: EnvioDoControle>(
             Ok(serde_json::to_value(excluir::excluir_via(
                 sessao,
                 unidade_esperada,
+                colheita,
                 id,
                 aprovado.as_ref(),
                 envio,
@@ -485,6 +487,7 @@ fn ler_via<V: EnvioDoControle>(
         } => Ok(serde_json::to_value(criar::criar_via(
             sessao,
             unidade_esperada,
+            colheita,
             &criar::Pedido {
                 nome,
                 descricao,

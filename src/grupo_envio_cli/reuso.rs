@@ -66,5 +66,25 @@ pub(super) fn abrir_lista_com_colheita<V: EnvioDoControle>(
     colheita.colher(&controle.html, Some(&controle.mime));
     let url = unidade_lupa::destino(&controle.html, &controle.url, sessao.origem(), LISTAR)?;
     let (html, mime) = decodificar_tela_get(&instalacao, &url, envio.get(&url, cookie)?)?;
-    Ok((unidade, instalacao, TelaAtual { url, html, mime }))
+    let tela = TelaDoControle {
+        url: url.clone(),
+        html,
+        mime,
+        instalacao: instalacao.clone(),
+    };
+    if conferir_escopo_da_lista(&tela, &tela.html, "frmGrupoUnidadeLista", LISTAR, &unidade)
+        .is_some()
+        && ler_pagina(&tela.html).is_ok()
+    {
+        colheita.guardar_menu_contextual(LISTAR, &url, &unidade);
+    }
+    Ok((
+        unidade,
+        instalacao,
+        TelaAtual {
+            url,
+            html: tela.html,
+            mime: tela.mime,
+        },
+    ))
 }

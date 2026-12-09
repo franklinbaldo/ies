@@ -2,10 +2,11 @@
 //! A confirmação recebe a prévia realmente aprovada, não uma prévia refeita.
 //! O controle de concorrência do servidor sintético não é garantia do SEI.
 use super::{
-    ErroGrupo, Grupo, Membro, abrir_lista_via, alterar_leitura, conferir_unidade_publicada,
-    ler_pagina,
+    ErroGrupo, Grupo, Membro, abrir_lista_com_colheita, alterar_leitura,
+    conferir_unidade_publicada, ler_pagina,
 };
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
@@ -212,9 +213,11 @@ fn destino_alteracao(linha: &super::Linha, url: &str, origem: &str) -> anyhow::R
 fn reler<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     plano: &Plano,
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Grupo> {
-    let (unidade, _, lista) = abrir_lista_via(sessao, Some(&plano.unidade), envio)?;
+    let (unidade, _, lista) =
+        abrir_lista_com_colheita(sessao, Some(&plano.unidade), colheita, envio)?;
     conferir_unidade_publicada(&lista.html, &unidade)?;
     let (_, linhas) = ler_pagina(&lista.html)?;
     let linha = linhas
@@ -243,6 +246,7 @@ pub(super) enum Resultado {
 pub(super) fn alterar_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
+    colheita: &Colheita<'_>,
     id: &str,
     pedido: &Pedido<'_>,
     aprovado: Option<&Plano>,
@@ -253,7 +257,8 @@ pub(super) fn alterar_via<V: EnvioDoControle>(
         sessao.origem() == "https://sei.test/sei",
         "Alteração restrita à bancada sintética"
     );
-    let (unidade, instalacao, lista) = abrir_lista_via(sessao, unidade_esperada, envio)?;
+    let (unidade, instalacao, lista) =
+        abrir_lista_com_colheita(sessao, unidade_esperada, colheita, envio)?;
     conferir_unidade_publicada(&lista.html, &unidade)?;
     let (_, linhas) = ler_pagina(&lista.html)?;
     let linha = linhas
@@ -323,7 +328,7 @@ pub(super) fn alterar_via<V: EnvioDoControle>(
         consulta.acao().ok() == Some("grupo_unidade_listar"),
         "{incerto}"
     );
-    let grupo = reler(sessao, &plano, envio).context(incerto)?;
+    let grupo = reler(sessao, &plano, colheita, envio).context(incerto)?;
     anyhow::ensure!(grupo == plano.depois, "{incerto}");
     Ok(Resultado::Alterado { plano, grupo })
 }
