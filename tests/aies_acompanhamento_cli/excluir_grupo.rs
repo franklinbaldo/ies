@@ -62,7 +62,10 @@ fn bancada_recusa_exclusao_de_grupo_vinculado_sem_remover_clientes() {
     );
     assert!(!saida.status.success());
     assert!(saida.stdout.is_empty());
-    assert_eq!(eventos, [GETS[0], GETS[1], GETS[2], POST, GETS[2]]);
+    assert_eq!(
+        eventos,
+        [GETS[0], GETS[1], GETS[2], POST, GETS[0], GETS[1], GETS[2]]
+    );
     let previa = previa.unwrap();
     assert!(
         previa.status.success(),
@@ -110,6 +113,6 @@ fn cli_exclui_ultimo_grupo_e_rele_catalogo_vazio_explicito() {
         lido,
         serde_json::json!({"unidade": "TESTE", "id": "20", "nome": "H", "excluido": true})
     );
-    assert_eq!(eventos, [GETS[0], GETS[1], GETS[2], POST, GETS[1], GETS[2]]);
+    assert_eq!(eventos, [GETS[0], GETS[1], GETS[2], POST, GETS[2]]);
     assert!(estado.unwrap().itens.is_empty());
 }
