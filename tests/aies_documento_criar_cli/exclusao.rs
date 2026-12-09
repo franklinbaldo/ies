@@ -12,8 +12,9 @@ pub(super) fn escopo_da_rota(acao: &str, rota: &str) -> String {
             .any(|par| par.split_once('=').is_some_and(|(chave, _)| chave == campo))
     };
     let processo_alvo = consulta.split('&').any(|par| par == "id_procedimento=10");
+    let protocolo_alvo = consulta.split('&').any(|par| par == "id_protocolo=10");
     format!(
-        " escopo[processo_alvo={processo_alvo},id_documento={},id_protocolo={},infra_sistema={},infra_unidade_atual={}]",
+        " escopo[processo_alvo={processo_alvo},protocolo_alvo={protocolo_alvo},id_documento={},id_protocolo={},infra_sistema={},infra_unidade_atual={}]",
         tem("id_documento"),
         tem("id_protocolo"),
         tem("infra_sistema"),
