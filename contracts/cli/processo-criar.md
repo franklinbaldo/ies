@@ -34,6 +34,11 @@ ambiguidade. A especificação é o texto fornecido, nunca um
 valor construído por script executado. Exibir o que será
 enviado e a contagem de requisições reais.
 
+Quando o catálogo confirma a sessão e unidade da oferta guardada, a prévia
+usa essa oferta. Para tipos publicados por link na primeira tela, a prévia
+passa de três para dois GETs. A confirmação consulta o Controle antes de
+enviar a criação para verificar o estado anterior se a resposta ficar incerta.
+
 A prévia e o `--confirmar` verificam o atributo `maxlength` do
 `input txtDescricao` **na tela servida**. Se o comprimento em unidades
 UTF-16 exceder o máximo publicado, recusam antes do POST criador:

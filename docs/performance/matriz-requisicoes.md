@@ -34,10 +34,10 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | --- | --- | --- | --- |
 | `assunto.buscar` | Autocomplete independente | 3 → 2 | [PEN3](https://github.com/franklinbaldo/ies/pull/1254) |
 | `base_conhecimento.buscar` | Pesquisa ou abertura de artigo, com ou sem a oferta do menu na mesma sessão e unidade | 3 → 2 na pesquisa; 4 → 3 ao abrir o artigo | [Bancada CLI](../../tests/aies_documento_cli/testes_base_conhecimento.rs) · [Código](../../src/base_conhecimento_cli.rs) |
-| `bloco.alterar` | Adicionar unidade de destino, com autocomplete e releitura | 4 na prévia e 10 na confirmação | [Código](../../src/bloco_cli/destinos.rs#L126) · [Releitura](../../src/bloco_cli/destinos/confirmacao.rs#L72) |
+| `bloco.alterar` | Adicionar unidade de destino, com autocomplete e oferta da lista na mesma sessão e unidade | 4 → 3 na prévia e 10 → 8 na confirmação, com releitura da lista, do cadastro e dos documentos depois do POST mutador | [Bancada CLI](../../tests/bloco_destino_https/executar_caso.rs) · [Releitura](../../src/bloco_cli/destinos/confirmacao.rs) |
 | `bloco.anotar` | Anotação em bloco de assinatura, com oferta da lista na mesma sessão e unidade | 4 → 3 na prévia e 8 → 6 na confirmação com alteração e releitura | [Bancada CLI](../../tests/aies_bloco_cli/retirar.rs) |
 | `bloco.cancelar_disponibilizacao` | Cancelamento na geradora, com oferta da lista na mesma sessão e unidade | 4 → 3 na prévia e 9 → 7 na confirmação, com um POST mutador e releitura da lista, cadastro e documentos | [Bancada CLI](../../tests/aies_bloco_cli/cancelar_disponibilizacao_cadeia.rs) · [Contrato](../../contracts/cli/bloco-cancelar-disponibilizacao.md) |
-| `bloco.concluir` | Bloco de assinatura com releitura padrão ou pelo filtro | 2 na prévia e 5 ou 6 na confirmação | [Código](../../src/bloco_cli/concluir.rs#L103) · [Releitura](../../src/bloco_cli/concluir/confirmacao.rs#L50) |
+| `bloco.concluir` | Bloco de assinatura com releitura padrão ou pelo filtro | 2 → 1 na prévia e 6 → 4 na confirmação com filtro, quando a lista está no índice da sessão e unidade. Sem filtro e sem índice, a confirmação faz 5 | [Bancada CLI](../../tests/aies_bloco_cli/cadeia/ciclo_reuso.rs) · [Releitura](../../src/bloco_cli/concluir/confirmacao.rs) |
 | `bloco.criar` | Bloco de assinatura na prévia e confirmação | 3 → 2 na prévia e 6 → 4 na confirmação | [Teste de reúso](../../src/bloco_cli/tests_reuso.rs) · [Bancada](../../tests/aies_bloco_cli/fluxo.rs#L63) |
 | `bloco.devolver` | Bloco recebido, com oferta da lista da mesma sessão e unidade | 2 → 1 na prévia e 7 → 5 na confirmação, com releitura depois do POST | [Bancada CLI](../../tests/aies_bloco_cli/devolver.rs) |
 | `bloco.disponibilizar` | Bloco gerado com documentos e destinos | 5 na prévia; 10 na confirmação sem oferta escopada, 9 quando Controle e lista publicam escopo de sessão/unidade e a leitura após POST reutiliza a lista | [Código](../../src/bloco_cli/disponibilizar.rs#L112) · [Bancada escopada](../../tests/aies_bloco_cli/cadeia/disponibilizar_reuso.rs) |
@@ -45,9 +45,9 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | `bloco.incluir` | Documento ausente em bloco de assinatura, ou processo ausente em bloco interno ou de reunião | Documento: abertura + 4 na prévia e + 8 na confirmação. Processo: resolução do bloco + abertura na prévia e mais 6 na confirmação. Com as três ofertas guardadas, a resolução passa de 5 para 4 GETs | [Reúso do catálogo](../../src/bloco_cli/tests_reuso.rs) · [Documento](../../src/bloco_incluir.rs#L219) · [Processo](../../src/bloco_incluir_cli.rs#L125) · [Confirmação](../../src/bloco_incluir/processo_sintetico.rs#L187) |
 | `bloco.listar` | Primeira página ou página interna 2 | 2 → 1 GET na primeira página; 3 → 2 na página 2, incluindo 1 POST | [Teste de reuso](../../src/bloco_cli/tests_reuso.rs) · [Contrato](../../contracts/cli/bloco-listar.md) |
 | `bloco.obter` | Número identificado em uma das listas oferecidas, detalhe publicado | 5 → 4 GETs com os três menus no índice; 3 GETs quando o Controle oferece um só tipo | [Teste de reuso](../../src/bloco_cli/tests_reuso.rs) · [Bancada](../../tests/aies_bloco_cli.rs) |
-| `bloco.reabrir` | Bloco concluído visível na lista ou localizado pelo filtro | 2 ou 3 na prévia e 5 ou 6 na confirmação | [Código](../../src/bloco_cli/reabrir.rs#L135) |
+| `bloco.reabrir` | Bloco concluído visível na lista ou localizado pelo filtro | Com filtro, 3 → 2 na prévia e 6 → 4 na confirmação quando a lista está no índice da sessão e unidade. Sem filtro e sem índice, a prévia faz 2 e a confirmação faz 5 | [Bancada CLI](../../tests/aies_bloco_cli/cadeia/ciclo_reuso.rs) · [Código](../../src/bloco_cli/reabrir.rs) |
 | `bloco.retirar` | Retirada de documento, com oferta da lista na mesma sessão e unidade | 3 → 2 na prévia e 7 → 5 na confirmação com releitura | [Bancada CLI](../../tests/aies_bloco_cli/retirar.rs) |
-| `cadastro.listar` | Tipos de processo, sem abrir cadastro | 2 | [Bancada](../../tests/aies_processo_criar_cli/catalogo.rs#L4) |
+| `cadastro.listar` | Catálogo de tipos completo ou com filtro Todos | 2 → 1 com a oferta da mesma sessão e unidade. Se a página inicial for parcial, some 1 POST para o filtro | [Bancada CLI](../../tests/aies_processo_criar_cli/catalogo.rs) · [Replay de Goiás](../../src/processo_criar/catalogo/acervo.rs) |
 | `contato.buscar` | Autocomplete independente | 3 → 2 pelo caminho compartilhado | [PEN3](../validacao-live/2026-12-09-pen3-reuso-contato.md) · [Código](../../src/catalogo_buscar_cli.rs) |
 | `credenciais.cofre` | Salvar, consultar ou excluir no cofre | 0 | [Contrato](../../contracts/cli/credenciais.md) |
 | `grupo_acompanhamento.alterar` | Renomear grupo | 4 → 2 na prévia e 7 → 4 na confirmação com catálogo indexado | [Bancada](../../tests/aies_acompanhamento_cli/reuso_grupos.rs) |
@@ -73,7 +73,7 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | `indice.resumo` | Referência do Todos | — | [Evidência](../../contracts/evidencias/indice-resumo.md) · sem comando equivalente |
 | `marcador.alterar` | Alteração com releitura do detalhe | 3 na prévia e 6 na confirmação | [Bancada](../../tests/aies_marcadores_cli/criacao_confirmada.rs#L371) |
 | `marcador.aplicar` | Marcador ausente, sem `--unidade`, com árvore fria ou previamente indexada; catálogo da unidade conferido e confirmação relida | 5 → 4 na prévia; 10 → 8 na confirmação, com um POST e releitura independente; reusa a mesma resposta da lista para obter o destino do formulário | [Bancada CLI](../../tests/aies_marcadores_cli/reuso_aplicar.rs) · [Código](../../src/processo_marcar/catalogo.rs#L202) · [Leitor](../../src/processo_obter/marcadores.rs#L110) |
-| `marcador.criar` | Prévia do cadastro e criação com releitura | 3 na prévia e 6 na confirmação | [Bancada](../../tests/aies_marcadores_cli/catalogo_unidade.rs#L233) · [Bancada](../../tests/aies_marcadores_cli/criacao_confirmada.rs#L327) |
+| `marcador.criar` | Prévia e confirmação reutilizam a oferta de `marcador_listar` da mesma sessão/unidade; após POST a releitura do catálogo é sempre fresca | 3 → 2 na prévia e 6 → 5 na confirmação; um POST em todos os casos confirmados | [Bancada A/B](../../tests/aies_marcadores_cli/reuso_criar.rs) · [Confirmação](../../tests/aies_marcadores_cli/criacao_confirmada.rs) |
 | `marcador.desativar` | Prévia e desativação efetiva com releitura | 2 na prévia e 5 na confirmação | [Bancada](../../tests/aies_marcadores_cli/estado_confirmado.rs#L4) |
 | `marcador.excluir` | Prévia e exclusão com releitura do catálogo | 3 na prévia e 5 na confirmação | [Bancada](../../tests/aies_marcadores_cli/excluir_confirmado.rs#L4) |
 | `marcador.listar_processos` | Primeira página sem paginação explícita, ou página posterior com restauração | 5 → 2 quando o mesmo filtro já está ativo e comprovado na primeira página. Página posterior: 6 | [Bancada](../../tests/aies_marcadores_cli/caixa_reuso_filtro.rs) · [Contrato](../../contracts/cli/marcador-listar-processos.md) |
@@ -103,15 +103,10 @@ Conte as requisições de cada etapa na ordem em que a pessoa usa os comandos e 
 
 | Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
 | --- | --- | --- | --- | --- |
+| Listar um catálogo completo de tipos de processo e abrir a prévia de criação | 2 GETs | 3 → 2 ao reusar a oferta do catálogo | 5 → 4 | [Bancada CLI](../../tests/aies_processo_criar_cli/catalogo.rs) |
 | Buscar processos na página 2 com autocomplete e abrir um resultado até a árvore | 5 requisições | 3 → 2 ao usar o link de trabalho publicado no resultado | 8 → 7 | [PEN3](../validacao-live/2026-12-09-pen3-busca-abrir-processo.md) |
-
-## Reúso entre comandos
-
-Conte as requisições de cada etapa na ordem em que a pessoa usa os comandos e some o total. A etapa anterior pode guardar uma oferta que a seguinte usa na mesma sessão e unidade. Se uma consulta extra servir apenas para aquecer o índice, inclua seu custo na jornada.
-
-| Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
-| --- | --- | --- | --- | --- |
 | Listar blocos de assinatura e devolver um bloco recebido | 2 GETs | 7 → 5 ao usar a oferta da lista antes e depois do POST | 9 → 7 | [Bancada CLI](../../tests/aies_bloco_cli/devolver.rs) |
+| Listar blocos, fazer prévia e confirmar a conclusão, depois fazer prévia e confirmar a reabertura | 2 GETs | 17 → 11 ao reusar a oferta da lista, com filtro nas etapas que consultam o bloco concluído | 19 → 13 | [Bancada CLI](../../tests/aies_bloco_cli/cadeia/ciclo_reuso.rs) |
 
 ## Entradas por ID sem `infra_hash`
 

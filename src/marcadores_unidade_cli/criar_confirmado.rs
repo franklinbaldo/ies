@@ -3,7 +3,7 @@
 //! Requer mod confirmacao (R442), `AcaoDoSei::MarcadorAlterar` e
 //! `EfeitoAvaliado::AlteraCadastroDeMarcadoresDaUnidade` (sem campo).
 //! Somente bancada; não é reprodução do wire original.
-use super::{confirmacao, cor_do_formulario, link_do_menu, link_novo, url_publicada};
+use super::{confirmacao, cor_do_formulario, link_novo, url_publicada};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::id_decimal_do_controlador;
 use crate::formulario_web::{
@@ -109,7 +109,28 @@ fn id_do_retorno(local: &str, url_post: &str, instalacao: &Instalacao) -> anyhow
     Ok(id.to_owned())
 }
 
-/// Fluxo de seis requisições, sem relogin, sem retry e sem seguir Location.
+fn ler_tela(
+    sessao: &ReferenciasDaSessao,
+    instalacao: &Instalacao,
+    url: &str,
+    acao: AcaoDoSei,
+    requisicoes: &mut u8,
+) -> anyhow::Result<(HtmlServido, String)> {
+    let href = url
+        .strip_prefix(ORIGEM)
+        .and_then(|resto| resto.strip_prefix('/'))
+        .context("OrigemNaoSintetica")?;
+    ensure!(
+        url_publicada(href, sessao.url_do_controle(), instalacao, acao)? == url,
+        "LinkInvalido"
+    );
+    *requisicoes = requisicoes.saturating_add(1);
+    let resposta = get_https(url, sessao.cookie().valor()?)?;
+    let mime = resposta.mime.clone();
+    Ok((crate::transporte::decodificar_resposta(resposta)?, mime))
+}
+
+/// Fluxo de cinco ou seis requisições, sem relogin, retry ou Location.
 /// Só emite recibo após GET independente de catálogo e detalhe por ID.
 /// Em qualquer falha após tentativa de POST, a operação fica incerta;
 /// o usuário deve conferir antes de repetir.
@@ -121,36 +142,25 @@ pub(super) fn confirmar(
     // O leitor de catálogo apara nome; não confirmar valores que ele não
     // consegue distinguir literalmente. A prévia original fica intacta.
     ensure!(pedido.nome.trim() == pedido.nome, "NomeNaoRepresentavel");
-    let controle = envio_post::ler_tela_do_controle(sessao)?;
-    let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
-    ensure!(
-        pedido.unidade.is_none_or(|u| u == unidade.as_str()),
-        "UnidadeInesperada"
-    );
-    let instalacao = &controle.instalacao;
-    let url_lista = link_do_menu(&controle.html, &controle.url, instalacao)?;
-    // A validação de ler_tela_via é exclusiva de procedimento_controlar.
-    // As outras ações exigem o link publicado, a ação esperada e a mesma instalação.
-    let ler = |url: &str, acao| -> anyhow::Result<_> {
-        let href = url
-            .strip_prefix(ORIGEM)
-            .and_then(|resto| resto.strip_prefix('/'))
-            .context("OrigemNaoSintetica")?;
-        ensure!(
-            url_publicada(href, &controle.url, instalacao, acao)? == url,
-            "LinkInvalido"
-        );
-        let resposta = get_https(url, sessao.cookie().valor()?)?;
-        let mime = resposta.mime.clone();
-        let html = crate::transporte::decodificar_resposta(resposta)?;
-        Ok((html, mime))
-    };
-    let (anterior, _) = ler(&url_lista, AcaoDoSei::MarcadorListar)?;
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let catalogo = super::criar_catalogo::obter(sessao, &indice, pedido.unidade)?;
+    let unidade = catalogo.unidade;
+    let url_lista = catalogo.url;
+    let instalacao = &catalogo.instalacao;
+    let mut requisicoes = catalogo.requisicoes;
+    let anterior = catalogo.html;
     unidade_exata(&anterior, &unidade)?;
     let antes = marcadores_unidade::ler(&anterior)?;
     confirmacao::exigir_anterior(&antes, pedido.nome)?;
     let url_novo = link_novo(&anterior, &url_lista, instalacao)?;
-    let (formulario, mime) = ler(&url_novo, AcaoDoSei::MarcadorCadastrar)?;
+    let (formulario, mime) = ler_tela(
+        sessao,
+        instalacao,
+        &url_novo,
+        AcaoDoSei::MarcadorCadastrar,
+        &mut requisicoes,
+    )?;
     unidade_exata(&formulario, &unidade)?;
     let codificacao =
         crate::pagina_do_controle::codificacao_da_tela(&mime).context("CharsetNaoSuportado")?;
@@ -160,6 +170,7 @@ pub(super) fn confirmar(
         codificacao,
     };
     let (codigo, submissao) = preparar(instalacao, &tela, &unidade, pedido)?;
+    requisicoes = requisicoes.saturating_add(1);
     let resposta = enviar_submissao_via(submissao, sessao.cookie(), envio_post::enviar_post)
         .context("CriacaoNaoConfirmada: confira antes de repetir")?;
     // A leitura do retorno só estabelece identidade candidata. Mesmo um
@@ -172,13 +183,25 @@ pub(super) fn confirmar(
             .localizacao()
             .context("RetornoSinteticoSemIdentidade")?;
         let id = id_do_retorno(local, retorno.url_do_envio(), instalacao)?;
-        let (posterior, _) = ler(&url_lista, AcaoDoSei::MarcadorListar)?;
+        let (posterior, _) = ler_tela(
+            sessao,
+            instalacao,
+            &url_lista,
+            AcaoDoSei::MarcadorListar,
+            &mut requisicoes,
+        )?;
         unidade_exata(&posterior, &unidade)?;
         let depois = marcadores_unidade::ler(&posterior)?;
         let novo = confirmacao::candidato(&antes, &depois, pedido.nome)?;
         ensure!(novo.id == id, "IdentidadeDoRetornoDivergente");
         let url_detalhe = confirmacao::link_edicao(&posterior, &url_lista, instalacao, &id)?;
-        let (detalhe, _) = ler(&url_detalhe, AcaoDoSei::MarcadorAlterar)?;
+        let (detalhe, _) = ler_tela(
+            sessao,
+            instalacao,
+            &url_detalhe,
+            AcaoDoSei::MarcadorAlterar,
+            &mut requisicoes,
+        )?;
         confirmacao::conferir_detalhe(&detalhe, &unidade, pedido.nome, &codigo, pedido.descricao)?;
         Ok(Recibo {
             unidade,
@@ -188,7 +211,7 @@ pub(super) fn confirmar(
             codigo_cor: codigo,
             descricao: pedido.descricao.to_owned(),
             criado: true,
-            requisicoes: 6,
+            requisicoes,
         })
     };
     verificar().context("CriacaoNaoConfirmada: confira antes de repetir")

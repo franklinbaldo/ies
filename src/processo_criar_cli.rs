@@ -1,6 +1,8 @@
 //! Superfície da criação de processos (#245).
 //! Nunca transforma um comando incompleto em escrita remota: a etapa Web
 //! só será habilitada depois de observar e testar o cadastro servido.
+use crate::colheita_do_controle::Colheita;
+use crate::indice_local::IndiceLocal;
 use crate::processo_criar_fluxo::{ErroCriar, PedidoCriar, criar_com_contagem};
 use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Domain, Processo, ProcessoAcao, configuracao, transporte};
@@ -115,11 +117,14 @@ fn criar(
         confirmar,
     };
     let mut requisicoes = 0;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &referencias);
     let feito = criar_com_contagem(
         referencias.origem(),
         referencias.url_do_controle(),
         referencias.cookie(),
         &pedido,
+        &colheita,
         &mut EnvioHttps,
         &mut requisicoes,
     )

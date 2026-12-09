@@ -492,6 +492,8 @@ fn concluir_unico_bloco_visivel_rele_lista_vazia_e_confirma_por_filtro() {
 
 #[path = "cancelar_disponibilizacao_cadeia.rs"]
 mod cancelar_disponibilizacao_cadeia;
+#[path = "cadeia/ciclo_reuso.rs"]
+mod ciclo_reuso;
 #[path = "excluir_cadeia.rs"]
 mod excluir_cadeia;
 #[path = "reabrir_cadeia.rs"]

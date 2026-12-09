@@ -11,6 +11,7 @@ mod catalogo_sn;
 
 pub(crate) fn acrescentar_menu(
     mut resposta: Resposta,
+    alvo: &str,
     b: &Connection,
     origem: &Instalacao,
     cenario: &str,
@@ -25,8 +26,9 @@ pub(crate) fn acrescentar_menu(
             unidade: controle.unidade.as_str(),
         };
         if matches!(cadastro::listar(b, e), Ok(Some(_))) {
+            let escopo = parametros_de_escopo(alvo).unwrap_or_default();
             let link = format!(
-                "<a href='controlador.php?acao=marcador_listar&amp;infra_hash={INFRA_HASH}'>Marcadores</a>"
+                "<a href='controlador.php?acao=marcador_listar{escopo}&amp;infra_hash={INFRA_HASH}'>Marcadores</a>"
             );
             resposta.corpo = resposta
                 .corpo
@@ -34,6 +36,21 @@ pub(crate) fn acrescentar_menu(
         }
     }
     resposta
+}
+
+fn parametros_de_escopo(alvo: &str) -> Option<String> {
+    let decimal = |nome| {
+        parametro_unico(alvo, nome).filter(|valor| {
+            !valor.is_empty()
+                && valor.bytes().all(|byte| byte.is_ascii_digit())
+                && valor.parse::<u64>().is_ok_and(|numero| numero > 0)
+        })
+    };
+    Some(format!(
+        "&amp;infra_sistema={}&amp;infra_unidade_atual={}",
+        decimal("infra_sistema")?,
+        decimal("infra_unidade_atual")?
+    ))
 }
 
 fn chave(unidade: &str) -> String {
@@ -354,5 +371,28 @@ pub(crate) fn responder(
             formulario(e.unidade, &cores, None)
         }
         _ => Resposta::nova(Estado::MetodoNaoPermitido),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parametros_de_escopo;
+
+    #[test]
+    fn menu_repete_apenas_escopo_unico_positivo_e_decimal() {
+        assert_eq!(
+            parametros_de_escopo(
+                "controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001"
+            ),
+            Some("&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001".into())
+        );
+        for alvo in [
+            "controlador.php?acao=x&infra_sistema=0&infra_unidade_atual=2",
+            "controlador.php?acao=x&infra_sistema=1&infra_sistema=2&infra_unidade_atual=3",
+            "controlador.php?acao=x&infra_sistema=1&infra_unidade_atual=x",
+            "controlador.php?acao=x&infra_sistema=1",
+        ] {
+            assert_eq!(parametros_de_escopo(alvo), None);
+        }
     }
 }

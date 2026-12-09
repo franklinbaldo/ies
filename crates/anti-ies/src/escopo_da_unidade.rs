@@ -1,4 +1,4 @@
-//! Contexto numérico opcional para fixture de reuso da lista.
+//! Contexto numérico opcional das listas da unidade na bancada.
 use crate::parametro_unico;
 
 #[derive(Clone, Copy)]

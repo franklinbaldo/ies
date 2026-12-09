@@ -1,6 +1,7 @@
 //! Fluxo Web de criação de processo: prévia sem POST criador; escrita única
 //! com 302 e verificação da identidade na árvore. Nunca há retry.
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::{
     OperacaoDeFormulario, RespostaDoEnvio, TelaServida, derivar_submissao, enviar_submissao_via,
     valor_da_lupa,
@@ -139,6 +140,7 @@ pub(crate) fn criar<V: EnvioDoControle>(
         url_controle,
         cookie,
         pedido,
+        &Colheita::nenhuma(),
         envio,
         &mut requisicoes,
     )
@@ -152,6 +154,7 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
     url_controle: &str,
     cookie: &CookieDaSessao,
     pedido: &PedidoCriar<'_>,
+    colheita: &Colheita<'_>,
     envio: &mut V,
     requisicoes: &mut u32,
 ) -> Result<Criacao, ErroCriar> {
@@ -165,15 +168,36 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
             return Err(ErroCriar::ControleForaDaOrigem(recusa.clone()));
         }
     };
-    let controle = get(envio, url_controle, cookie_valor, requisicoes)?;
-    let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)
-        .map_err(ErroCriar::UnidadeDoControleIlegivel)?;
-    if pedido.unidade.is_some_and(|exigida| exigida != unidade) {
-        return Err(ErroCriar::UnidadeDiferente);
-    }
-    let link =
-        link_de_iniciar(&instalacao, &controle.url, &controle.html).map_err(ErroCriar::Menu)?;
-    let mut lista = get(envio, &link, cookie_valor, requisicoes)?;
+    let guardada = if pedido.confirmar {
+        None
+    } else {
+        catalogo::abrir_guardada(
+            &instalacao,
+            pedido.unidade,
+            cookie_valor,
+            colheita,
+            envio,
+            requisicoes,
+        )
+        .map_err(ErroCriar::Transporte)?
+    };
+    let (controle, unidade, mut lista) = if let Some((unidade, lista)) = guardada {
+        (None, unidade, lista)
+    } else {
+        let controle = get(envio, url_controle, cookie_valor, requisicoes)?;
+        let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)
+            .map_err(ErroCriar::UnidadeDoControleIlegivel)?;
+        if pedido.unidade.is_some_and(|exigida| exigida != unidade) {
+            return Err(ErroCriar::UnidadeDiferente);
+        }
+        if !pedido.confirmar {
+            colheita.colher(&controle.html, Some(&controle.mime));
+        }
+        let link =
+            link_de_iniciar(&instalacao, &controle.url, &controle.html).map_err(ErroCriar::Menu)?;
+        let lista = get(envio, &link, cookie_valor, requisicoes)?;
+        (Some(controle), unidade, lista)
+    };
     let escolhido = match tipo_na_lista(&lista.html, pedido.tipo) {
         Err(ErroListaDeTipos::ListaIncompleta) => {
             let resposta = enviada(
@@ -337,6 +361,7 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
     if !pedido.confirmar {
         return Ok(feito);
     }
+    let controle = controle.ok_or(ErroCriar::SessaoLocalIlegivel)?;
     // A fotografia dos Gerados *antes* do POST só serve para reconciliar
     // uma resposta incerta. Sem cobertura integral (conta compartilhada com
     // mais de uma página, PEN1 10/11/2026), a escrita segue: o Location

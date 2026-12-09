@@ -221,6 +221,19 @@ fn trocar_unico(resposta: &mut [u8], antes: &[u8], depois: &[u8]) {
 }
 
 fn executar_cadastro(caso: CasoCadastro) {
+    executar_cadastro_com_indice(caso, false);
+}
+
+pub(super) fn executar_cadastro_aquecido() {
+    executar_cadastro_com_indice(CasoCadastro::Nominal, true);
+}
+
+#[test]
+fn cadastro_confirmado_reusa_catalogo_aquecido_e_rele_a_lista() {
+    executar_cadastro_aquecido();
+}
+
+fn executar_cadastro_com_indice(caso: CasoCadastro, aquecido: bool) {
     let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
     let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     backend.set_nonblocking(true).unwrap();
@@ -237,6 +250,20 @@ fn executar_cadastro(caso: CasoCadastro) {
         "anterior"
     } else {
         "Á&B"
+    };
+    let prefixo = if aquecido {
+        let saida = executar_cli(
+            &pasta,
+            [&controle, &cookie, &origem, &cert],
+            porta,
+            &["--json", "--unidade", "TESTE", "marcador", "listar"],
+        );
+        assert_eq!(saida.status.code(), Some(0), "{saida:?}");
+        let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(json["requisicoes"], 2);
+        2
+    } else {
+        0
     };
     let saida = executar_cli(
         &pasta,
@@ -293,9 +320,26 @@ fn executar_cadastro(caso: CasoCadastro) {
                     String::from_utf8_lossy(&saida.stderr).contains("confira antes de repetir")
                 );
             } else {
-                conferir_recibo(&saida, &pedidos);
+                assert!(saida.status.success(), "{saida:?} {pedidos:?}");
             }
-            assert_eq!(pedidos, nominal);
+            let criacao = &pedidos[prefixo..];
+            if aquecido {
+                assert_eq!(
+                    criacao,
+                    [
+                        "GET marcador_listar",
+                        "GET marcador_cadastrar",
+                        "POST marcador_cadastrar",
+                        "GET marcador_listar",
+                        "GET marcador_alterar",
+                    ]
+                );
+            } else {
+                assert_eq!(criacao, nominal);
+            }
+            if caso == CasoCadastro::Nominal {
+                conferir_recibo(&saida, criacao, if aquecido { 5 } else { 6 });
+            }
             esperado.push((
                 503,
                 "TESTE".into(),
@@ -324,7 +368,7 @@ fn executar_cadastro(caso: CasoCadastro) {
     assert_eq!(linhas, esperado);
 }
 
-fn conferir_recibo(saida: &Output, pedidos: &[String]) {
+fn conferir_recibo(saida: &Output, pedidos: &[String], requisicoes: u8) {
     assert!(saida.status.success(), "{saida:?} {pedidos:?}");
     let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
     assert_eq!(json["criado"], true);
@@ -332,7 +376,7 @@ fn conferir_recibo(saida: &Output, pedidos: &[String]) {
     assert_eq!(json["unidade"], "TESTE");
     assert_eq!(json["codigo_cor"], "0");
     assert_eq!(json["descricao"], "\nx+y");
-    assert_eq!(json["requisicoes"], 6);
+    assert_eq!(json["requisicoes"], requisicoes);
 }
 
 #[test]

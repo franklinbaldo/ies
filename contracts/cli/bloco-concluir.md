@@ -11,16 +11,21 @@ implementation: partial
 # ies bloco concluir BLOCO [--confirmar]
 
 Exclusivamente na bancada `https://sei.test/sei`; outras origens são recusadas antes de rede.
-Identidade lexical. Lê Controle e lista de assinatura; exige estado Gerado ou Retornado,
+Identidade lexical. Lê a lista de assinatura; exige estado Gerado ou Retornado,
 link de detalhe concordante e oferta individual única na mesma linha em
 perfil padrão. Deriva formulário observado, sem executar JavaScript.
 
 Sem --confirmar, prévia sem POST. Com --confirmar, um POST mutador
-único, sem retry nem seguir Location; relê Controle e lista na mesma
+único, sem retry nem seguir Location; relê a lista na mesma
 unidade. Se alvo oculto, abre Concluído por POST de filtro distinto,
 sem restaurar a tela. Ausência isolada não comprova conclusão.
 Exige alvo lexical, estado Concluído, descrição e link de detalhe
 concordantes. Não mascara estado divergente consultando outro filtro.
+
+A CLI usa a oferta da lista quando a página recém-lida confirma a sessão e a
+unidade. Se precisar reencontrar a oferta, consulta o Controle. Com o link no
+índice, a prévia faz um GET e a confirmação com filtro faz quatro requisições.
+Sem índice, esses caminhos fazem duas e seis requisições.
 
 JSON: unidade, bloco, alterado (false na prévia, true somente após
 confirmação positiva; estado Concluído após releitura). Saída 1 sem
