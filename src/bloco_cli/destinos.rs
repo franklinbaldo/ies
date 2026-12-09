@@ -4,14 +4,16 @@ pub(in crate::bloco_cli) mod cadastro;
 pub(in crate::bloco_cli) mod confirmacao;
 mod submissao;
 
-use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao};
-use crate::bloco::{self, TipoBloco};
+use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
+use crate::bloco::TipoBloco;
+use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::{
     ConsultaAjax, EfeitoAvaliado, ErroSubmissaoFormulario, TelaServida, derivar_consulta_ajax,
 };
+use crate::indice_local::IndiceLocal;
 use crate::processo_enviar::{FalhaDaConsulta, ler_resposta_da_consulta};
 use crate::transporte::FalhaTransporte;
-use crate::{Cli, configuracao, controle_reconhecido, transporte};
+use crate::{Cli, configuracao, transporte};
 use cadastro::UnidadeAtual;
 
 const CONSULTA: ConsultaAjax = ConsultaAjax {
@@ -95,38 +97,22 @@ fn projetar(
 }
 
 fn executar_via<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
+    mut abertura: Abertura<'_, '_, V>,
     unidade_esperada: Option<&str>,
     numero: &str,
     para: &str,
     confirmar: bool,
-    envio: &mut V,
 ) -> Result<Previa, ErroDestino> {
-    let controle = super::ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| envio.get(url, cookie),
-    )?;
-    let unidade =
-        controle_reconhecido::unidade_do_controle(&controle.html).map_err(FalhaLeitura::from)?;
-    if unidade_esperada
-        .is_some_and(|v| v.split_whitespace().collect::<Vec<_>>().join(" ") != unidade)
-    {
-        return Err(FalhaLeitura::UnidadeInesperada.into());
-    }
-    let url_lista = bloco::link_do_menu(
-        &controle.instalacao,
-        &controle.url,
-        &controle.html,
-        TipoBloco::Assinatura,
-    )
-    .map_err(FalhaLeitura::from)?;
+    let sessao = abertura.sessao;
+    let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, unidade_esperada)?;
+    let super::abertura::ListaAberta {
+        tela: tela_lista,
+        lista,
+        ..
+    } = aberta;
     let cookie = sessao.cookie().valor()?;
-    let html = transporte::decodificar_resposta(envio.get(&url_lista, cookie)?)?;
-    let lista = bloco::ler_lista(&html, TipoBloco::Assinatura).map_err(FalhaLeitura::from)?;
     let url = lista
-        .url_de_alteracao(&controle.instalacao, &url_lista, numero)
+        .url_de_alteracao(&tela_lista.instalacao, &tela_lista.url, numero)
         .map_err(FalhaLeitura::from)?;
     // Política da bancada, não uma regra inferida para instalações SEI.
     if sessao.origem() == "https://sei.test/sei"
@@ -136,7 +122,7 @@ fn executar_via<V: EnvioDoControle>(
     {
         return Err(ErroDestino::EstadoNaoGerado);
     }
-    let resposta = envio.get(&url, cookie)?;
+    let resposta = abertura.envio.get(&url, cookie)?;
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
         .ok_or(ErroDestino::CharsetNaoSuportado)?;
     let html = transporte::decodificar_resposta(resposta)?;
@@ -149,17 +135,17 @@ fn executar_via<V: EnvioDoControle>(
     };
     let consulta = derivar_consulta_ajax(
         &CONSULTA,
-        &controle.instalacao,
+        &tela_lista.instalacao,
         &tela,
         &declarada,
         &[("palavras_pesquisa", para)],
     )?;
-    let itens = ler_resposta_da_consulta(envio.post(consulta, cookie)?)?;
+    let itens = ler_resposta_da_consulta(abertura.envio.post(consulta, cookie)?)?;
     let mut previa = projetar(numero, unidade, atuais, escolher(para, &itens)?);
     if confirmar && previa.mudaria {
         let mut esperado = cadastro::ler_confirmacao(&html, numero)?;
         let submissao = submissao::derivar(
-            &controle.instalacao,
+            &tela_lista.instalacao,
             &tela,
             &previa.unidade,
             numero,
@@ -167,22 +153,21 @@ fn executar_via<V: EnvioDoControle>(
             &previa.destino,
         )?;
         let antes = confirmacao::ler_detalhe(
-            &controle.instalacao,
-            &url_lista,
+            &tela_lista.instalacao,
+            &tela_lista.url,
             &lista,
             numero,
             cookie,
-            envio,
+            abertura.envio,
         )?;
         esperado.destinos.push(previa.destino.clone());
         confirmacao::enviar_e_conferir(
-            sessao,
+            abertura,
             &previa.unidade,
             numero,
             submissao,
             &esperado,
             &antes,
-            envio,
         )?;
         previa.alterado = true;
     }
@@ -196,13 +181,14 @@ pub(super) fn executar(cli: &Cli, numero: &str, para: &str, confirmar: bool) -> 
     if confirmar && sessao.origem() != "https://sei.test/sei" {
         return Err(ErroDestino::OrigemNaoSintetica.into());
     }
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let previa = executar_via(
-        &sessao,
+        Abertura::nova(&sessao, &colheita, &mut EnvioHttps),
         cli.unidade.as_deref(),
         numero,
         para,
         confirmar,
-        &mut EnvioHttps,
     )?;
     if cli.json {
         println!("{}", serde_json::to_string_pretty(&previa)?);
