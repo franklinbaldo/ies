@@ -216,7 +216,7 @@ fn processo_textual_persistido_preserva_chave_na_paginacao() {
 
 #[test]
 fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
-    let pasta = Pasta::nova();
+    let pasta = Pasta::nova_com_indice();
     let estado = EstadoDeBusca::PaginasProcessuais;
     let primeira = executar_com_estado(
         &pasta,
@@ -240,7 +240,9 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
     );
     assert!(primeira.status.success(), "{:?}", primeira.stderr);
     let dados: Value = serde_json::from_slice(&primeira.stdout).unwrap();
-    let token = dados["continuacao"].as_str().unwrap();
+    let token = dados["continuacao"]
+        .as_str()
+        .unwrap_or_else(|| panic!("Token ausente na primeira página: {dados}"));
     let segunda = executar_com_estado(
         &pasta,
         &["--json", "processo", "buscar", "--continuar", token],

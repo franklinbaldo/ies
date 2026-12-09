@@ -64,6 +64,11 @@ impl Pasta {
         fs::create_dir(&pasta).unwrap();
         Self(pasta)
     }
+    fn nova_com_indice() -> Self {
+        let pasta = Self::nova();
+        fs::set_permissions(&pasta.0, fs::Permissions::from_mode(0o700)).unwrap();
+        pasta
+    }
     fn privado(&self, nome: &str, texto: &str) -> PathBuf {
         let caminho = self.0.join(nome);
         fs::write(&caminho, texto).unwrap();

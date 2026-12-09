@@ -354,7 +354,7 @@ fn conferir_cli(origem: InstalacaoGravada, indice: usize) {
 
 #[test]
 fn token_reutiliza_os_filtros_gravados_de_goias_em_outra_invocacao() {
-    let pasta = Pasta::nova();
+    let pasta = Pasta::nova_com_indice();
     let origem = InstalacaoGravada::GoiasRestrito;
     let gravacao = origem.gravacao();
     let mut args = argumentos(&gravacao);
@@ -363,7 +363,9 @@ fn token_reutiliza_os_filtros_gravados_de_goias_em_outra_invocacao() {
     let primeira = executar_com_estado(&pasta, &args, estado);
     assert!(primeira.status.success(), "{:?}", primeira.stderr);
     let primeira: Value = serde_json::from_slice(&primeira.stdout).unwrap();
-    let token = primeira["continuacao"].as_str().unwrap();
+    let token = primeira["continuacao"]
+        .as_str()
+        .unwrap_or_else(|| panic!("Token ausente na primeira página: {primeira}"));
     assert_eq!(token.len(), 32);
 
     let segunda = executar_com_estado(
