@@ -183,6 +183,8 @@ fn cli_nao_oferece_exclusao_de_documento_com_ciencia_registrada() {
 
 #[test]
 fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
+    let mut contagens_ab = Vec::new();
+    let mut trilhas_ab = Vec::new();
     for com_indice in [false, true] {
         let pasta = Pasta::nova();
         let excluir = [
@@ -194,6 +196,14 @@ fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
             "1000002",
             "--confirmar",
         ];
+        let previa = [
+            "--json",
+            "documento",
+            "--processo",
+            NUP,
+            "excluir",
+            "1000002",
+        ];
         let (saidas, trilha, estado) = executar_jornada(
             &pasta,
             false,
@@ -201,7 +211,7 @@ fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
             false,
             com_indice,
             |_, _| {},
-            |comando, _| [comando(&criar(true)), comando(&excluir)],
+            |comando, _| [comando(&criar(true)), comando(&previa), comando(&excluir)],
         );
         for saida in &saidas {
             assert!(
@@ -210,7 +220,13 @@ fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
                 String::from_utf8_lossy(&saida.stderr)
             );
         }
-        assert_eq!(json(&saidas[1])["confirmado"], true);
+        contagens_ab.push([
+            json(&saidas[1])["requisicoes"].as_u64().unwrap(),
+            json(&saidas[2])["requisicoes"].as_u64().unwrap(),
+        ]);
+        trilhas_ab.push((com_indice, trilha.clone()));
+        assert_eq!(json(&saidas[1])["confirmado"], false);
+        assert_eq!(json(&saidas[2])["confirmado"], true);
         let escritas: Vec<_> = trilha
             .iter()
             .enumerate()
@@ -245,4 +261,9 @@ fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
             [1]
         );
     }
+    assert_eq!(
+        contagens_ab,
+        [[4, 10], [1, 5]],
+        "contagens CLI A/B [prévia, confirmação] divergentes; trilhas completas={trilhas_ab:?}"
+    );
 }
