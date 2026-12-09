@@ -21,6 +21,7 @@ mod documento_mover;
 pub mod documento_versoes;
 mod documentos;
 pub mod editor_documento;
+mod escopo_da_unidade;
 mod estatisticas_unidade;
 mod grupo_contato;
 mod grupo_email;

@@ -1,7 +1,10 @@
 //! Criacao de processos em SQLite efemero: lista, cadastro, POST unico e
 //! projecoes de processo/propriedades, sem acessar SEI externo.
 //! A forma das telas e hipotese revisavel; o ID/NUP tem fonte unica no banco.
-use crate::{Estado, Resposta, controlar, escapar, parametro_unico, protocolo_sintetico};
+use crate::{
+    Estado, Resposta, controlar, escapar, escopo_da_unidade as escopo, parametro_unico,
+    protocolo_sintetico,
+};
 use iesei::criacao_processo::{self, Criado, TipoDeProcesso};
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
@@ -20,8 +23,9 @@ pub(crate) use hipotese::consultar as consultar_hipotese;
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
 
 /// Um cenario sem tipos observados nao anuncia criacao no menu.
-pub(crate) fn acrescentar_menu(
+fn acrescentar_menu(
     resposta: Resposta,
+    alvo: &str,
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
@@ -33,8 +37,10 @@ pub(crate) fn acrescentar_menu(
         Ok(Some(_)) => {
             let mut resposta = resposta;
             if resposta.corpo.contains("</body>") {
+                let contexto =
+                    escopo::do_alvo(alvo).map_or_else(String::new, escopo::Escopo::query_html);
                 let link = format!(
-                    "<a href='controlador.php?acao=procedimento_escolher_tipo&amp;infra_hash={HASH}'>Iniciar Processo</a>"
+                    "<a href='controlador.php?acao=procedimento_escolher_tipo{contexto}&amp;infra_hash={HASH}'>Iniciar Processo</a>"
                 );
                 resposta.corpo = resposta
                     .corpo
@@ -47,10 +53,14 @@ pub(crate) fn acrescentar_menu(
     }
 }
 
-fn tela_de_tipos(tipos: &[TipoDeProcesso]) -> Resposta {
+fn tela_de_tipos(tipos: &[TipoDeProcesso], contexto: escopo::Html) -> Resposta {
+    let escopo::Html { query, unidade } = contexto;
+    let unidade_html = unidade.map_or_else(String::new, |unidade| {
+        format!("<a id='lnkInfraUnidade'>{}</a>", escapar(&unidade))
+    });
     let mut html = format!(
-        "<html><body><form id='frmProcedimentoEscolherTipo' method='post' \
-         action='controlador.php?acao=procedimento_escolher_tipo&amp;infra_hash={HASH}'>\
+        "<html><body>{unidade_html}<form id='frmProcedimentoEscolherTipo' method='post' \
+         action='controlador.php?acao=procedimento_escolher_tipo{query}&amp;infra_hash={HASH}'>\
          <input type='hidden' name='hdnIdTipoProcedimento' value=''>\
          <input type='hidden' name='hdnFiltroTipoProcedimento' value='U'>\
          </form><button onclick=\"exibirTiposProcedimento('U')\">Todos</button>\
@@ -311,7 +321,21 @@ pub(crate) fn responder(
     match (metodo, parametro_unico(alvo, "acao")) {
         ("GET", Some("procedimento_escolher_tipo")) => {
             match criacao_processo::listar(banco, instalacao, cenario) {
-                Ok(Some(tipos)) => tela_de_tipos(&tipos),
+                Ok(Some(tipos)) => {
+                    let escopo = escopo::do_alvo(alvo);
+                    let unidade = if escopo.is_some() {
+                        match iesei::banco_cassettes::ler(banco, instalacao, cenario) {
+                            Ok(Some(controle)) => Some(controle.unidade),
+                            _ => return Resposta::nova(Estado::DadosInsuficientes),
+                        }
+                    } else {
+                        None
+                    };
+                    tela_de_tipos(
+                        &tipos,
+                        escopo::html(escopo, unidade.as_ref().map(|u| u.as_str())),
+                    )
+                }
                 Ok(None) | Err(_) => Resposta::nova(Estado::DadosInsuficientes),
             }
         }
@@ -346,6 +370,7 @@ pub(crate) fn controle_com_menu(
         crate::prazo_processo::acrescentar_menu(
             acrescentar_menu(
                 controlar(metodo, alvo, banco, instalacao, cenario),
+                alvo,
                 banco,
                 instalacao,
                 cenario,

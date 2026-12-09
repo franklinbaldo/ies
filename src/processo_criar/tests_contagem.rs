@@ -27,6 +27,7 @@ fn falha_do_post_com_candidato_observado_preserva_orcamento_real() {
             sessao.url_do_controle,
             sessao.cookie,
             &pedido(true),
+            &Colheita::nenhuma(),
             rede,
             &mut contador,
         )
@@ -51,6 +52,7 @@ fn recusa_antes_do_post_preserva_get_real() {
             sessao.url_do_controle,
             sessao.cookie,
             &invalido,
+            &Colheita::nenhuma(),
             rede,
             &mut contador,
         )
@@ -75,6 +77,7 @@ fn previa_sem_confirmar_expoe_a_mesma_contagem_que_o_transporte() {
             sessao.url_do_controle,
             sessao.cookie,
             &pedido(false),
+            &Colheita::nenhuma(),
             rede,
             &mut contador,
         )
@@ -112,6 +115,7 @@ fn previa_recusa_especificacao_acima_do_maxlength_observado() {
             sessao.url_do_controle,
             sessao.cookie,
             &solicitado,
+            &Colheita::nenhuma(),
             rede,
             &mut contador,
         )
@@ -140,6 +144,7 @@ fn confirmacao_recusa_especificacao_longa_antes_de_post() {
             sessao.url_do_controle,
             sessao.cookie,
             &solicitado,
+            &Colheita::nenhuma(),
             rede,
             &mut contador,
         )
@@ -230,6 +235,7 @@ fn ajax_de_interessado_preserva_http_503_e_contagem_sem_criar() {
             sessao.url_do_controle,
             sessao.cookie,
             &solicitado,
+            &Colheita::nenhuma(),
             rede,
             &mut contador,
         )
