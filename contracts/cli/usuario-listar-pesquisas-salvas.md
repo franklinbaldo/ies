@@ -21,6 +21,7 @@ seleciona nem executa uma consulta gravada.
 O replay usa as respostas originais da UnB e da UFRJ com um registro
 e a lista vazia com aviso em Goiás. O teste da CLI em TLS local confere
 os mesmos itens nos dois caminhos, contando três GETs sem o link e dois
-com o link guardado por `ies unidade atual`. O ensaio da CLI em
-treinamento fica `NOT_RUN`.
+com o link guardado por `ies unidade atual`. No PEN3 de treinamento,
+a CLI listou o mesmo registro com três e dois GETs e reaproveitou a sessão.
+[Ensaio no PEN3](https://github.com/franklinbaldo/ies/pull/1255) ·
 [Origem das gravações](../evidencias/usuario-listar_pesquisas_salvas.md)
