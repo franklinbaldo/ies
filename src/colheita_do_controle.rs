@@ -276,8 +276,26 @@ impl<'i> Colheita<'i> {
             indice.registrar_unidade_observada(instalacao, &alvo.geracao, &observada, visao);
             let menus = [
                 (
+                    AcaoDoSei::GrupoContatoListar,
+                    crate::unidade_grupos_contatos::link_para_indice(
+                        instalacao,
+                        &alvo.url_do_controle,
+                        html,
+                    ),
+                ),
+                (
                     AcaoDoSei::PainelControleVisualizar,
                     crate::unidade_painel::link(instalacao, &alvo.url_do_controle, html).ok(),
+                ),
+                (
+                    AcaoDoSei::GrupoUnidadeListar,
+                    crate::unidade_lupa::destino(
+                        html,
+                        &alvo.url_do_controle,
+                        &instalacao.url_base(),
+                        AcaoDoSei::GrupoUnidadeListar,
+                    )
+                    .ok(),
                 ),
                 (
                     AcaoDoSei::LixeiraListar,

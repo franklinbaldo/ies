@@ -19,7 +19,7 @@ mod tests;
 mod vazio;
 mod web;
 pub(crate) use consulta::{GrupoContato, obter};
-pub(crate) use web::listar;
+pub(crate) use web::{link_para_indice, listar};
 
 const ACAO: AcaoDoSei = AcaoDoSei::GrupoContatoListar;
 const TITULO: &str = "Grupos de Contatos";

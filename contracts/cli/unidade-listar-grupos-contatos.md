@@ -12,7 +12,7 @@ source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 
 Para consultar os grupos de contatos da unidade ativa, execute `ies unidade listar-grupos-contatos`. O comando também aceita `grupos-contatos`. Para exigir uma unidade específica na sessão, use `ies --unidade SIGLA unidade listar-grupos-contatos`.
 
-Em uma sessão válida, a leitura abre o Controle e segue o link de **Grupos de Contatos** em dois GETs. O IES confere a unidade na lista. Quando o menu não oferece a operação, a CLI retorna `MenuNaoOferecido` após ler o Controle. A disponibilidade depende do menu da sessão. [Evidência por instalação](../evidencias/unidade-listar_grupos_contatos.md).
+Com índice vazio, a leitura abre o Controle e segue o link de **Grupos de Contatos** em dois GETs. Com a oferta guardada na mesma instalação, sessão e unidade, faz um GET. A lista precisa confirmar a sigla da unidade e o escopo do formulário. Se a tela contradisser a oferta, o IES descarta o link e consulta o Controle. Quando o menu não oferece a operação, a CLI retorna `MenuNaoOferecido`. [Evidência por instalação](../evidencias/unidade-listar_grupos_contatos.md).
 
 Com `--json`, a resposta inclui `unidade`, `origem`, `requisicoes`, `total_declarado`, `total_observado`, `faixa_observada` e `grupos`. Cada grupo tem `id` decimal preservado como texto e `nome`. O IES confere o ID entre a seleção da linha e o link **Consultar**. A leitura termina na lista de grupos.
 

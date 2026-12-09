@@ -6,10 +6,14 @@ use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::indice_local::{self, IndiceLocal};
 use crate::instalacao::Instalacao;
 use crate::tela_html::{HtmlServido, arvore};
-use crate::transporte::{self, FalhaTransporte, sessao::ReferenciasDaSessao};
+use crate::transporte::contagem::ContagemDeRequisicoes;
+use crate::transporte::envio_post::{decodificar_tela_get, ler_tela_via};
+use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
+use crate::transporte::{self, FalhaTransporte, RespostaWeb};
 use crate::url_observada::UrlHttps;
 use crate::{configuracao, controle_reconhecido, relogin_cli};
 use serde_json::{json, to_value};
+use std::io::Read;
 
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
@@ -120,10 +124,62 @@ pub(super) fn menu<'a>(
     Ok((unidade, contexto, url))
 }
 
+pub(crate) fn link_para_indice(
+    instalacao: &Instalacao,
+    url_controle: &str,
+    html: &HtmlServido,
+) -> Option<String> {
+    menu(instalacao, url_controle, html, None)
+        .ok()
+        .map(|(_, _, url)| url)
+}
+
+pub(super) fn ler_listagem_via<R: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade: Option<&str>,
+    colheita: &Colheita<'_>,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> Result<(String, Lista, u8), ErroLeitura> {
+    let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let mut requisicoes = ContagemDeRequisicoes::default();
+    let mut requisitar = |url: &str, cookie: &str| {
+        requisicoes.registrar();
+        get(url, cookie)
+    };
+    if let Some(contexto) = Contexto::do_controle(&instalacao, url_controle)
+        && let Some((unidade, lista)) = colheita.tentar_lista(
+            ACAO,
+            unidade,
+            |url| {
+                decodificar_tela_get(&instalacao, url, requisitar(url, cookie.valor()?)?)
+                    .map(|(html, _)| html)
+            },
+            |html, unidade| ler(&instalacao, &html, unidade, &contexto).ok(),
+        )?
+    {
+        return Ok((unidade, lista, requisicoes.total_u8()));
+    }
+    let controle = ler_tela_via(url_controle, cookie, origem, &mut requisitar)?;
+    colheita.colher(&controle.html, Some(&controle.mime));
+    let (unidade, lista) = ler_com(
+        &controle.instalacao,
+        &controle.url,
+        &controle.html,
+        unidade,
+        |url| {
+            decodificar_tela_get(&instalacao, url, requisitar(url, cookie.valor()?)?)
+                .map(|(html, _)| html)
+        },
+    )?;
+    Ok((unidade, lista, requisicoes.total_u8()))
+}
+
 pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
-    let ((atual, lista), nota) = relogin_cli::ler(
+    let ((atual, lista, requisicoes), nota) = relogin_cli::ler(
         &arquivos,
         &indice,
         unidade,
@@ -134,23 +190,19 @@ pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<(
                 &arquivos.origem,
                 &arquivos.cookie,
             )?;
-            let controle = transporte::envio_post::ler_tela_do_controle(&sessao)?;
-            Colheita::das_referencias(&indice, &sessao)
-                .colher(&controle.html, Some(&controle.mime));
-            ler_com(
-                &controle.instalacao,
-                &controle.url,
-                &controle.html,
+            let colheita = Colheita::das_referencias(&indice, &sessao);
+            ler_listagem_via(
+                sessao.url_do_controle(),
+                sessao.origem(),
+                sessao.cookie(),
                 unidade,
-                |url| {
-                    let resposta = transporte::get_https(url, sessao.cookie().valor()?)?;
-                    transporte::decodificar_resposta(resposta)
-                },
+                &colheita,
+                transporte::get_https,
             )
         },
     )
     .map_err(relogin_cli::subir)?;
-    let requisicoes = relogin_cli::somar(2, nota.as_ref());
+    let requisicoes = relogin_cli::somar(requisicoes, nota.as_ref());
     if json_mode {
         let mut valor = to_value(&lista)?;
         if let Some(obj) = valor.as_object_mut() {

@@ -2,11 +2,12 @@
 //! Forma de tela: Todos @caabe699, `src/todos/grupos_envio.py`; PEN1 4.0.12.
 //! Página observada; paginação Infra ainda é hipótese para grupos.
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::sessao::ReferenciasDaSessao;
-use crate::visao_do_controle::{EnvioDoControle, EnvioHttps, TelaAtual};
-use crate::{Cli, configuracao, controle_reconhecido, transporte, unidade_lupa};
+use crate::visao_do_controle::{EnvioContado, EnvioDoControle, EnvioHttps};
+use crate::{Cli, configuracao, transporte, unidade_lupa};
 use serde::Serialize;
 use std::collections::HashSet;
 
@@ -15,6 +16,8 @@ mod alterar_leitura;
 mod criar;
 mod excluir;
 mod paginacao;
+mod reuso;
+use reuso::{abrir_lista_com_colheita, abrir_lista_via};
 
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum Acao {
@@ -370,44 +373,15 @@ fn conferir_unidade_publicada(html: &HtmlServido, unidade: &str) -> anyhow::Resu
     Ok(())
 }
 
-fn abrir_lista_via<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
-    unidade_esperada: Option<&str>,
-    envio: &mut V,
-) -> anyhow::Result<(String, crate::instalacao::Instalacao, TelaAtual)> {
-    let controle = transporte::envio_post::ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| envio.get(url, cookie),
-    )?;
-    let unidade = controle_reconhecido::unidade_do_controle(&controle.html)?;
-    if unidade_esperada.is_some_and(|v| v != unidade) {
-        return Err(ErroGrupo::UnidadeInesperada.into());
-    }
-    let url = unidade_lupa::destino(
-        &controle.html,
-        &controle.url,
-        sessao.origem(),
-        AcaoDoSei::GrupoUnidadeListar,
-    )?;
-    let cookie = sessao.cookie().valor()?;
-    let resposta = envio.get(&url, cookie)?;
-    let tela = TelaAtual {
-        url,
-        mime: resposta.mime.clone(),
-        html: transporte::decodificar_resposta(resposta)?,
-    };
-    Ok((unidade, controle.instalacao, tela))
-}
-
 fn listar_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
     pagina: Option<u32>,
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<(String, String, crate::legenda::Legenda, Vec<Linha>)> {
-    let (unidade, instalacao, tela) = abrir_lista_via(sessao, unidade_esperada, envio)?;
+    let (unidade, instalacao, tela) =
+        abrir_lista_com_colheita(sessao, unidade_esperada, colheita, envio)?;
     let (url, legenda, linhas) =
         paginacao::ler_observada(tela, sessao, &instalacao, &unidade, pagina, envio)?;
     Ok((unidade, url, legenda, linhas))
@@ -420,7 +394,17 @@ pub(crate) fn obter_via<V: EnvioDoControle>(
     id: &str,
     envio: &mut V,
 ) -> anyhow::Result<(String, Grupo)> {
-    let (unidade, url, _, linhas) = listar_via(sessao, unidade_esperada, None, envio)?;
+    obter_com_colheita(sessao, unidade_esperada, id, &Colheita::nenhuma(), envio)
+}
+
+fn obter_com_colheita<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    unidade_esperada: Option<&str>,
+    id: &str,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+) -> anyhow::Result<(String, Grupo)> {
+    let (unidade, url, _, linhas) = listar_via(sessao, unidade_esperada, None, colheita, envio)?;
     let linha = linhas
         .iter()
         .find(|l| l.item.id == id)
@@ -436,17 +420,19 @@ fn ler_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
     acao: &Acao,
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<serde_json::Value> {
     match acao {
         Acao::Listar { pagina } => {
             let (unidade, _, legenda, linhas) =
-                listar_via(sessao, unidade_esperada, *pagina, envio)?;
+                listar_via(sessao, unidade_esperada, *pagina, colheita, envio)?;
             let itens: Vec<_> = linhas.into_iter().map(|linha| linha.item).collect();
             Ok(paginacao::saida(unidade, legenda, itens))
         }
         Acao::Obter { id } => {
-            let (unidade, grupo) = obter_via(sessao, unidade_esperada, id, envio)?;
+            let (unidade, grupo) =
+                obter_com_colheita(sessao, unidade_esperada, id, colheita, envio)?;
             Ok(serde_json::json!({"unidade": unidade, "origem": "web", "grupo": grupo}))
         }
         Acao::Alterar {
@@ -514,12 +500,24 @@ pub(crate) fn executar(cli: &Cli, grupo: &GrupoEnvio) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let valor = ler_via(
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
+    let mut envio = EnvioContado::novo(EnvioHttps);
+    let mut valor = ler_via(
         &sessao,
         cli.unidade.as_deref(),
         &grupo.acao,
-        &mut EnvioHttps,
+        &colheita,
+        &mut envio,
     )?;
+    if matches!(grupo.acao, Acao::Listar { .. } | Acao::Obter { .. })
+        && let Some(objeto) = valor.as_object_mut()
+    {
+        objeto.insert(
+            "requisicoes".to_owned(),
+            serde_json::json!(envio.pedidos.total()),
+        );
+    }
     println!("{}", serde_json::to_string_pretty(&valor)?);
     Ok(())
 }

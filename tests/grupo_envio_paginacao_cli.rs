@@ -86,6 +86,11 @@ fn executar_cli(
         .env("IES_URL_CONTROLE_FILE", controle)
         .env("IES_COOKIE_FILE", cookie)
         .env("IES_ORIGEM_FILE", origem)
+        .env(
+            "IES_INDICE_FILE",
+            pasta.0.join("indice").join("ies.sqlite3"),
+        )
+        .env_remove("IES_SEM_INDICE")
         .env("SSL_CERT_FILE", cert)
         .env("https_proxy", format!("http://127.0.0.1:{porta_proxy}"))
         .env("HOME", &pasta.0)
@@ -126,7 +131,7 @@ fn controle() -> String {
          <input id='hdnTipoVisualizacao' value='R'>\
          <table id='tblProcessosRecebidos'><caption>0 registros:</caption></table>\
          <table id='tblProcessosGerados'><caption>0 registros:</caption></table>\
-         <a href='controlador.php?acao=grupo_unidade_listar&amp;infra_hash={}'>Grupos</a>\
+         <a href='controlador.php?acao=grupo_unidade_listar&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={}'>Grupos</a>\
          </body></html>",
         "a".repeat(64)
     )
@@ -141,7 +146,7 @@ fn pagina(indice: usize) -> String {
     format!(
         "<html><body><a id='lnkInfraUnidade'>TESTE</a>\
          <form id='frmGrupoUnidadeLista' method='post' \
-         action='controlador.php?acao=grupo_unidade_listar&amp;infra_hash={hash}'>\
+         action='controlador.php?acao=grupo_unidade_listar&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={hash}'>\
          <input type='hidden' name='hdnInfraPaginaAtual' value='{indice}'>\
          <select id='selInfraPaginacaoSuperior' name='selInfraPaginacaoSuperior'>\
          <option value='0'{selecionado_0}>1</option><option value='1'{selecionado_1}>2</option></select>\
@@ -164,7 +169,7 @@ fn consulta() -> &'static str {
      </select></form>"
 }
 
-fn conferir_pagina(saida: &Output, pos: usize, id: &str) {
+fn conferir_pagina(saida: &Output, pos: usize, id: &str, requisicoes: usize) {
     assert_eq!(saida.status.code(), Some(0), "{saida:?}");
     let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
     assert_eq!(
@@ -172,6 +177,7 @@ fn conferir_pagina(saida: &Output, pos: usize, id: &str) {
         serde_json::json!({
             "unidade": "TESTE",
             "origem": "web",
+            "requisicoes": requisicoes,
             "total_declarado": 2,
             "faixa_observada": {"inicio": pos, "fim": pos},
             "itens": [{"id": id, "nome": "Mesmo", "descricao": format!("Descrição {id}")}]
@@ -266,28 +272,32 @@ fn pagina_observada_opt_in_e_estado_lembrado_sem_restaurar() {
     parar.store(true, Ordering::SeqCst);
     let (pedidos, indice) = tunel.join().unwrap();
 
-    conferir_pagina(&observada, 2, "6");
-    conferir_pagina(&mesma, 2, "6");
+    conferir_pagina(&observada, 2, "6", 2);
+    conferir_pagina(&mesma, 2, "6", 1);
     falha(&fora, "PaginaNaoOferecida");
     falha(&oculto, "GrupoNaoEncontradoNaPagina");
-    conferir_pagina(&primeira, 1, "004");
-    conferir_pagina(&lembrada, 1, "004");
+    conferir_pagina(&primeira, 1, "004", 2);
+    conferir_pagina(&lembrada, 1, "004", 1);
     assert_eq!(grupo.status.code(), Some(0));
     let json: serde_json::Value = serde_json::from_slice(&grupo.stdout).unwrap();
     assert_eq!(json["grupo"]["id"], "004");
+    assert_eq!(json["requisicoes"], 2);
     assert_eq!(
         json["grupo"]["unidades"],
         serde_json::json!([{"id":"0011","nome":"Homônimo"},{"id":"12","nome":"Homônimo"}])
     );
-    let mut esperados = Vec::new();
-    for i in 0..7 {
-        esperados.extend(["GET procedimento_controlar", "GET grupo_unidade_listar"]);
-        if i == 4 {
-            esperados.push("POST grupo_unidade_listar");
-        } else if i == 6 {
-            esperados.push("GET grupo_unidade_consultar");
-        }
-    }
+    let esperados = [
+        "GET procedimento_controlar",
+        "GET grupo_unidade_listar",
+        "GET grupo_unidade_listar",
+        "GET grupo_unidade_listar",
+        "GET grupo_unidade_listar",
+        "GET grupo_unidade_listar",
+        "POST grupo_unidade_listar",
+        "GET grupo_unidade_listar",
+        "GET grupo_unidade_listar",
+        "GET grupo_unidade_consultar",
+    ];
     assert_eq!(pedidos, esperados);
     assert_eq!(indice, 0);
 }
