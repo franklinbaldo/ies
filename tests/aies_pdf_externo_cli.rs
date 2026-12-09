@@ -57,6 +57,7 @@ enum Leitura<'a> {
     Nenhuma,
     Pdf,
     Zip,
+    ZipComIndice,
     PdfProcesso,
     PdfIntegralObservado(&'a [u8]),
     ZipSelecao(&'static [&'static str]),
@@ -112,12 +113,18 @@ fn executar_bancada(
 ) -> ResultadoBancada {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
+    let indice = matches!(leitura, Leitura::ZipComIndice);
     let origem = pasta.privado("origem", ORIGEM);
     let chave = ["infra", "hash"].join("_");
+    let escopo = if indice {
+        "&infra_sistema=100000100&infra_unidade_atual=110000001"
+    } else {
+        ""
+    };
     let controle = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{chave}={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar{escopo}&{chave}={}",
             "a".repeat(64)
         ),
     );
@@ -426,9 +433,10 @@ fn executar_bancada(
     comandos.push(&consultar);
     comandos.extend(leituras.iter().map(<[&str; 8]>::as_slice));
     match leitura {
-        Leitura::Zip | Leitura::PdfProcesso | Leitura::PdfIntegralObservado(_) => {
-            comandos.push(&exportar)
-        }
+        Leitura::Zip
+        | Leitura::ZipComIndice
+        | Leitura::PdfProcesso
+        | Leitura::PdfIntegralObservado(_) => comandos.push(&exportar),
         Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_) => comandos.push(&exportar_selecao),
         _ => {}
     }
@@ -475,6 +483,11 @@ fn executar_bancada(
                 .env_remove("no_proxy")
                 .env_remove("IES_CONFIG_FILE")
                 .env_remove("IES_CREDENCIAIS_FILE");
+            if indice {
+                comando
+                    .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
+                    .env_remove("IES_SEM_INDICE");
+            }
             if pdf_de_teor.is_some() {
                 comando
                     .env("TMPDIR", &scratch_pdf)
@@ -515,6 +528,7 @@ fn executar_bancada(
     }
     let arquivos = match leitura {
         Leitura::Zip
+        | Leitura::ZipComIndice
         | Leitura::PdfProcesso
         | Leitura::PdfIntegralObservado(_)
         | Leitura::ZipSelecao(_)
