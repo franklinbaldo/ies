@@ -4,6 +4,8 @@ use super::{
     total_do_resultado,
 };
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
+use crate::consulta_do_controlador::id_decimal;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, ErroSubmissaoFormulario,
     EstadoDeSessao, OperacaoDeFormulario, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
@@ -100,6 +102,10 @@ fn link_do_menu(instalacao: &Instalacao, html: &HtmlServido) -> Result<String, E
         .map_err(|_| ErroAcervo::MenuDeEstatisticasNaoReconhecido)
 }
 
+pub(crate) fn link_para_indice(instalacao: &Instalacao, html: &HtmlServido) -> Option<String> {
+    link_do_menu(instalacao, html).ok()
+}
+
 fn tela_servida(tela: &TelaAtual) -> Result<TelaServida<'_>, ErroAcervo> {
     Ok(TelaServida {
         url: &tela.url,
@@ -136,8 +142,32 @@ pub(crate) fn consultar_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
     periodo: (DataCivil, DataCivil),
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<(String, Instalacao, TelaAtual)> {
+    let inst = Instalacao::interpretar(sessao.origem())
+        .ok_or(crate::transporte::FalhaTransporte::OrigemNaoAutorizada)?;
+    let guardada = colheita.tentar_lista(
+        AcaoDoSei::GerarEstatisticasUnidade,
+        unidade_esperada,
+        |url| get(envio, sessao, url.to_owned()),
+        |tela, unidade| {
+            if crate::controle_contexto::unidade_html(&arvore(&tela.html)).ok()?? != unidade {
+                return None;
+            }
+            let consulta =
+                formulario_do_acervo(&inst, &tela_servida(&tela).ok()?, unidade, periodo).ok()?;
+            for chave in ["infra_sistema", "infra_unidade_atual"] {
+                if id_decimal(&tela.url, chave).ok()? != id_decimal(consulta.url(), chave).ok()? {
+                    return None;
+                }
+            }
+            Some(consulta)
+        },
+    )?;
+    if let Some((unidade, consulta)) = guardada {
+        return Ok((unidade, inst, post(envio, sessao, consulta)?));
+    }
     let controle = ler_tela_via(
         sessao.url_do_controle(),
         sessao.cookie(),
@@ -148,21 +178,23 @@ pub(crate) fn consultar_via<V: EnvioDoControle>(
     if unidade_esperada.is_some_and(|esperada| esperada != unidade) {
         return Err(ErroAcervo::UnidadeDiferenteDaSolicitada.into());
     }
-    let inst = &controle.instalacao;
-    let url = link_do_menu(inst, &controle.html)?;
+    colheita.colher(&controle.html, Some(&controle.mime));
+    let url = link_do_menu(&inst, &controle.html)?;
     let tela = get(envio, sessao, url)?;
-    let consulta = formulario_do_acervo(inst, &tela_servida(&tela)?, &unidade, periodo)?;
+    let consulta = formulario_do_acervo(&inst, &tela_servida(&tela)?, &unidade, periodo)?;
     let resultado = post(envio, sessao, consulta)?;
-    Ok((unidade, inst.clone(), resultado))
+    Ok((unidade, inst, resultado))
 }
 
 fn ler_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
     data: DataCivil,
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<(String, Vec<ProcessoDoAcervo>)> {
-    let (unidade, inst, resultado) = consultar_via(sessao, unidade_esperada, (data, data), envio)?;
+    let (unidade, inst, resultado) =
+        consultar_via(sessao, unidade_esperada, (data, data), colheita, envio)?;
     let (total, url) = total_do_resultado(&resultado.html, &inst)?;
     let Some(url) = url else {
         return Ok((unidade, Vec::new()));
@@ -194,7 +226,9 @@ pub(crate) fn listar(
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let mut envio = EnvioContado::novo(EnvioHttps);
     // Não envolver em relogin que recomeçaria os POSTs de paginação.
-    let (unidade, processos) = ler_via(&sessao, unidade, data, &mut envio)?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
+    let (unidade, processos) = ler_via(&sessao, unidade, data, &colheita, &mut envio)?;
     super::publicar(
         &unidade,
         data,

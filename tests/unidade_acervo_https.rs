@@ -25,7 +25,7 @@ const B: &str = "00001.000002/2024-02";
 
 fn link(acao: &str) -> String {
     format!(
-        "controlador.php?acao={acao}&amp;infra_hash={}",
+        "controlador.php?acao={acao}&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={}",
         "a".repeat(64)
     )
 }
@@ -195,49 +195,67 @@ fn executar_com_destino(
     json: bool,
     destino: Option<&std::path::Path>,
 ) -> (Output, usize) {
+    let (mut saidas, total) = executar_roteiro(caso, json, destino, 1);
+    (saidas.remove(0), total)
+}
+
+fn executar_roteiro(
+    caso: Caso,
+    json: bool,
+    destino: Option<&std::path::Path>,
+    rodadas: usize,
+) -> (Vec<Output>, usize) {
     let mut argumentos = vec!["unidade", "acervo", "--em", "2024-02-29"];
     if json {
         argumentos.insert(0, "--json");
     }
-    executar_com_tls(&argumentos, destino, move |escuta, parar, tls| {
-        let mut passos = roteiro(caso).into_iter();
-        let total = servir(escuta, parar, tls, |bytes, metodo, acao, total| {
-            let (m, a, corpo, html) = passos.next().expect("requisição além do roteiro");
-            assert_eq!((metodo, acao), (m, a));
-            let pedido = std::str::from_utf8(bytes).unwrap();
-            let (cabecalho, recebido) = pedido.split_once("\r\n\r\n").unwrap();
-            assert_eq!(recebido, corpo);
-            if total == 3 {
-                assert!(
-                    cabecalho
-                        .lines()
-                        .next()
-                        .unwrap()
-                        .contains("tabela_estatisticas=4")
-                );
+    executar_varios_com_tls(
+        &vec![argumentos.as_slice(); rodadas],
+        destino,
+        move |escuta, parar, tls| {
+            let mut passos = roteiro(caso);
+            for _ in 1..rodadas {
+                passos.extend(roteiro(caso).into_iter().skip(1));
             }
-            format!(
+            let mut passos = passos.into_iter();
+            let total = servir(escuta, parar, tls, |bytes, metodo, acao, _| {
+                let (m, a, corpo, html) = passos.next().expect("requisição além do roteiro");
+                assert_eq!((metodo, acao), (m, a));
+                let pedido = std::str::from_utf8(bytes).unwrap();
+                let (cabecalho, recebido) = pedido.split_once("\r\n\r\n").unwrap();
+                assert_eq!(recebido, corpo);
+                if metodo == "GET" && acao == "estatisticas_detalhar_unidade" {
+                    assert!(
+                        cabecalho
+                            .lines()
+                            .next()
+                            .unwrap()
+                            .contains("tabela_estatisticas=4")
+                    );
+                }
+                format!(
             "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}",
             html.len()
         ).into_bytes()
-        });
-        assert!(passos.next().is_none(), "roteiro não consumido");
-        total
-    })
+            });
+            assert!(passos.next().is_none(), "roteiro não consumido");
+            total
+        },
+    )
 }
 
-fn executar_com_tls(
-    argumentos: &[&str],
+fn executar_varios_com_tls(
+    comandos: &[&[&str]],
     destino: Option<&std::path::Path>,
     servir_tls: impl FnOnce(&TcpListener, &AtomicBool, &TlsAcceptor) -> usize + Send + 'static,
-) -> (Output, usize) {
+) -> (Vec<Output>, usize) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
     let controle = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_hash={}",
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}",
             "a".repeat(64)
         ),
     );
@@ -250,29 +268,37 @@ fn executar_com_tls(
     let servidor = thread::spawn(move || {
         servir_tls(&escuta, &sinal, &TlsAcceptor::new(identidade_tls).unwrap())
     });
-    let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
-    comando.args(argumentos);
-    if let Some(caminho) = destino {
-        comando.arg("--saida").arg(caminho);
-    }
-    let saida = comando
-        .env("IES_URL_CONTROLE_FILE", controle)
-        .env("IES_COOKIE_FILE", cookie)
-        .env("IES_ORIGEM_FILE", origem)
-        .env("SSL_CERT_FILE", cert)
-        .env("https_proxy", format!("http://127.0.0.1:{porta}"))
-        .env("HOME", &pasta.0)
-        .env_remove("HTTPS_PROXY")
-        .env_remove("ALL_PROXY")
-        .env_remove("all_proxy")
-        .env_remove("NO_PROXY")
-        .env_remove("no_proxy")
-        .env_remove("IES_CONFIG_FILE")
-        .env_remove("IES_CREDENCIAIS_FILE")
-        .output();
+    let saidas = comandos
+        .iter()
+        .map(|argumentos| {
+            let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+            comando.args(*argumentos);
+            if let Some(caminho) = destino {
+                comando.arg("--saida").arg(caminho);
+            }
+            comando
+                .env("IES_URL_CONTROLE_FILE", &controle)
+                .env("IES_COOKIE_FILE", &cookie)
+                .env("IES_ORIGEM_FILE", &origem)
+                .env("SSL_CERT_FILE", &cert)
+                .env("IES_INDICE_FILE", pasta.0.join("indice/acervo.sqlite3"))
+                .env_remove("IES_SEM_INDICE")
+                .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+                .env("HOME", &pasta.0)
+                .env_remove("HTTPS_PROXY")
+                .env_remove("ALL_PROXY")
+                .env_remove("all_proxy")
+                .env_remove("NO_PROXY")
+                .env_remove("no_proxy")
+                .env_remove("IES_CONFIG_FILE")
+                .env_remove("IES_CREDENCIAIS_FILE")
+                .output()
+                .unwrap()
+        })
+        .collect();
     parar.store(true, Ordering::SeqCst);
     let total = servidor.join().unwrap();
-    (saida.unwrap(), total)
+    (saidas, total)
 }
 
 fn esperado_completo() -> Value {
@@ -306,6 +332,23 @@ fn acervo_historico_binario_preserva_linhas_e_conta_nups() {
     let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
     assert_eq!(total, 5);
     assert_eq!(json, esperado_completo());
+}
+
+#[test]
+fn acervo_historico_reusa_menu_e_preserva_as_duas_paginas() {
+    let (saidas, total) = executar_roteiro(Caso::Completo, true, None, 2);
+    assert_eq!(total, 9);
+    for (saida, requisicoes) in saidas.iter().zip([5, 4]) {
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let mut esperado = esperado_completo();
+        esperado["requisicoes"] = requisicoes.into();
+        let relatorio: Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(relatorio, esperado);
+    }
 }
 
 #[test]

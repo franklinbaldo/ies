@@ -92,11 +92,11 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `texto_padrao.criar` | Prévia e criação com releitura | 3 na prévia e 6 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
 | `texto_padrao.excluir` | Prévia e exclusão com releitura | 2 na prévia e 4 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs#L87) |
 | `texto_padrao.obter` | Conteúdo do texto selecionado com o link do catálogo indexado | 3 → 2 GETs | [Bancada](../../tests/cli_unidade_textos_padrao.rs) |
-| `unidade.acervo` | Quadro vazio ou quadro com duas páginas | 3 ou 5 | [Bancada](../../tests/unidade_acervo_https.rs#L278) |
+| `unidade.acervo` | Quadro vazio ou quadro com duas páginas, sem e com o menu da consulta indexado | 3 → 2 se vazio, 5 → 4 com duas páginas | [Bancada](../../tests/unidade_acervo_https.rs#L278) |
 | `unidade.atual` | Unidade exibida no Controle | 1 | [Contrato](../../contracts/cli/unidade-atual.md) |
 | `unidade.definir_colunas` | Sessão em visão detalhada (D) ou resumida (R) | 2 em D ou 3 em R na prévia, 4 em D ou 5 em R na confirmação | [Contrato](../../contracts/cli/unidade-definir-colunas.md#sequência-e-orçamento) |
 | `unidade.desempenho` | Período informado, relatório sem detalhamento | 3 | [Bancada](../../tests/unidade_desempenho_https.rs#L177) |
-| `unidade.estatisticas` | Totais do período sem detalhamento | 3 | [Bancada](../../tests/unidade_acervo_https/estatisticas.rs#L52) |
+| `unidade.estatisticas` | Totais do período sem detalhamento, sem e com o menu da consulta indexado | 3 → 2 (GET do formulário e POST da consulta no caminho indexado) | [Bancada](../../tests/unidade_acervo_https/estatisticas.rs#L52) |
 | `unidade.listar` | Coleta completa de Goiás com 274 páginas, ou leitura local do mesmo snapshot | 278 → 0 | [Treinamento](../validacao-live/2026-11-05-unidades-falhas-contadas.md) |
 | `unidade.listar_acompanhamentos` | Lista vazia ou duas páginas com retorno à primeira | 2 ou 4 | [Bancada](../../tests/aies_acompanhamento_cli/listagem.rs) |
 | `unidade.listar_blocos` | Primeira página tipada ou página interna 2 | 2 → 1 ou 3 → 2, como em `bloco.listar` | [Contrato](../../contracts/cli/bloco-listar.md) |
@@ -110,7 +110,7 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `unidade.listar_marcadores` | Vista já adequada, ou troca e restauração | 2 ou 6 | [Contrato](../../contracts/cli/marcador-listar.md) |
 | `unidade.listar_prazos` | Primeira lista da unidade com link guardado pelo Controle | 2 → 1 GET; 3 se a oferta expirar e o Controle publicar o link novamente | [PEN3](../validacao-live/2026-12-09-pen3-lista-prazos-vazia.md#medição-pela-cli) · [Replay de Goiás e UnB](../../src/unidade_prazos_cli/acervo.rs) · [Contrato](../../contracts/cli/unidade-listar-prazos.md) |
 | `unidade.listar_processos` | Visão e página atuais, com POST se precisar navegar | 1 ou 2 | [Contrato](../../contracts/cli/unidade-listar-processos-paginas.md) |
-| `unidade.listar_retornos` | Mesmo mês, sem e com o link do calendário no índice | 3 → 2 GETs em vista diária; 2 → 1 quando o calendário já exibe a lista do mês inteiro; 1 GET por mês vizinho | [Replay](../../src/unidade_retornos/acervo.rs) · [PEN3](https://github.com/franklinbaldo/ies/pull/1279) · [Bancada](../../tests/aies_retornos_cli.rs) · [Contrato](../../contracts/cli/unidade-listar-retornos.md) |
+| `unidade.listar_retornos` | Mesmo mês, sem e com o link do calendário no índice | 3 → 2 GETs em vista diária; 2 → 1 quando o calendário já exibe a lista do mês inteiro; 1 GET por mês vizinho | [Replay](../../src/unidade_retornos/acervo.rs) · [PEN3 com calendário indexado](https://github.com/franklinbaldo/ies/pull/1279) · [PEN3 com mês inteiro](https://github.com/franklinbaldo/ies/pull/1283) · [Bancada](../../tests/aies_retornos_cli.rs) · [Contrato](../../contracts/cli/unidade-listar-retornos.md) |
 | `unidade.listar_sobrestados` | Lista da unidade, com link guardado pelo Controle | 2 → 1 | [PEN3](../validacao-live/2026-12-09-pen3-reuso-listas-unidade.md) · [Contrato](../../contracts/cli/unidade-sobrestados.md) |
 | `unidade.listar_textos_padrao` | Lista da unidade com o link do catálogo indexado | 2 → 1 GET; 3 se o escopo divergir e o Controle oferecer o catálogo | [Bancada](../../tests/cli_unidade_textos_padrao.rs) |
 | `unidade.painel` | Quadros da unidade ativa, com link guardado pelo Controle | 2 → 1 | [PEN3](../../contracts/cli/unidade-painel.md#teste-no-pen3) · [Bancada](../../tests/aies_comentarios_cli/unidade_painel.rs) |

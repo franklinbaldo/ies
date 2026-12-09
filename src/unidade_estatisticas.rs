@@ -102,9 +102,16 @@ pub(crate) fn consultar(
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = crate::colheita_do_controle::Colheita::das_referencias(&indice, &sessao);
     let mut envio = EnvioContado::novo(EnvioHttps);
-    let (unidade, _, tela) =
-        crate::unidade_acervo::consultar_via(&sessao, unidade_esperada, (de, ate), &mut envio)?;
+    let (unidade, _, tela) = crate::unidade_acervo::consultar_via(
+        &sessao,
+        unidade_esperada,
+        (de, ate),
+        &colheita,
+        &mut envio,
+    )?;
     let resumo = ler(&tela.html, (de, ate))?;
     if json {
         println!(
