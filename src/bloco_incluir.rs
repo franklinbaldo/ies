@@ -7,7 +7,7 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{ErroBlocoNaBarra, ler_bloco_escolher_da_barra};
 use crate::bloco::TipoBloco;
-use crate::bloco_cli::{FalhaLeitura, Leitura, ler_detalhe_tipado_via};
+use crate::bloco_cli::{FalhaLeitura, Leitura, ler_detalhe_da_lista_via, ler_detalhe_tipado_via};
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::documento::NumeroDocumento;
@@ -286,6 +286,7 @@ pub(crate) fn prever_documento<V: EnvioDoProcesso>(
             referencias,
             &colheita,
             &lido.unidade,
+            lido.url_lista.as_deref(),
             bloco,
             &aberto,
             &TelaDaInclusao {
@@ -342,6 +343,7 @@ fn confirmar_documento<V: EnvioDoProcesso>(
     referencias: &ReferenciasDaSessao,
     colheita: &Colheita<'_>,
     unidade: &str,
+    url_lista: Option<&str>,
     bloco: &str,
     aberto: &DocumentoNaArvoreAberto,
     tela: &TelaDaInclusao<'_>,
@@ -379,14 +381,25 @@ fn confirmar_documento<V: EnvioDoProcesso>(
         ),
         _ => false,
     };
-    let relido = ler_detalhe_tipado_via(
-        referencias,
-        Some(unidade),
-        TipoBloco::Assinatura,
-        bloco,
-        colheita,
-        rede,
-    );
+    let relido = match url_lista {
+        Some(url) => ler_detalhe_da_lista_via(
+            referencias,
+            unidade,
+            TipoBloco::Assinatura,
+            bloco,
+            url,
+            colheita,
+            rede,
+        ),
+        None => ler_detalhe_tipado_via(
+            referencias,
+            Some(unidade),
+            TipoBloco::Assinatura,
+            bloco,
+            colheita,
+            rede,
+        ),
+    };
     let conferido = matches!(
         relido,
         Ok(crate::bloco_cli::Lido { leitura: Leitura::Detalhe(ref detalhe), .. })

@@ -40,11 +40,7 @@ fn inclusao_documental_reusa_lista_sem_reaproveitar_o_detalhe() {
                 .count(),
             1
         );
-        let releitura = if reusar {
-            vec![post, lista, detalhe.as_str()]
-        } else {
-            vec![post, controle, lista, detalhe.as_str()]
-        };
+        let releitura = vec![post, lista, detalhe.as_str()];
         assert!(
             trilha_confirmacao
                 .ends_with(&releitura.into_iter().map(str::to_owned).collect::<Vec<_>>()),
@@ -70,9 +66,10 @@ fn inclusao_documental_reusa_lista_sem_reaproveitar_o_detalhe() {
         }));
     }
     assert_eq!(recibos[0], recibos[1]);
-    assert_eq!(totais[0], (8, 12));
-    assert!(
-        totais[1].0 < totais[0].0 && totais[1].1 < totais[0].1,
-        "{totais:?}"
+    assert_eq!(totais[0], (8, 11));
+    assert_eq!(
+        totais[1].1, 11,
+        "a releitura quente mantém o total observado"
     );
+    assert!(totais[1].0 < totais[0].0, "{totais:?}");
 }
