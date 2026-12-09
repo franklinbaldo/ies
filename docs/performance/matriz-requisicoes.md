@@ -97,6 +97,14 @@ da matriz. A tabela abaixo cobre as demais operações.
 | `usuario.listar_pesquisas_salvas` | Lista da conta, com sessão válida | 3 → 2 | [PEN3](https://github.com/franklinbaldo/ies/pull/1255) · [Bancada](../../tests/aies_unidade_cli/pesquisas_salvas.rs) |
 | `usuario.listar_unidades` | Unidades oferecidas à conta | 2 → 1 GET; 3 se a oferta indexada for rejeitada | [Bancada](../../tests/aies_unidade_cli/unidades_permitidas.rs) |
 
+## Reúso entre comandos
+
+Conte as requisições de cada etapa na ordem em que a pessoa usa os comandos e some o total. A etapa anterior pode guardar uma oferta que a seguinte usa na mesma sessão e unidade. Se uma consulta extra servir apenas para aquecer o índice, inclua seu custo na jornada.
+
+| Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
+| --- | --- | --- | --- | --- |
+| Buscar processos na página 2 com autocomplete e abrir um resultado até a árvore | 5 requisições | 3 → 2 ao usar o link de trabalho publicado no resultado | 8 → 7 | [PEN3](../validacao-live/2026-12-09-pen3-busca-abrir-processo.md) |
+
 ## Entradas por ID sem `infra_hash`
 
 Com a sessão ativa e os IDs internos conhecidos, o IES usa a entrada direta
