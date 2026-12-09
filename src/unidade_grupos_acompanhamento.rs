@@ -1,9 +1,10 @@
 //! Grupos de Acompanhamento Especial publicados na unidade ativa.
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
 use crate::instalacao::Instalacao;
 use crate::legenda::{Faixa, Legenda, ler_legenda};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
-use crate::transporte::envio_post::ler_tela_via;
+use crate::transporte::envio_post::{TelaDoControle, ler_tela_via};
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
 use anyhow::{Context, ensure};
@@ -16,6 +17,9 @@ mod criacao;
 #[path = "unidade_grupos_acompanhamento/exclusao.rs"]
 mod exclusao;
 pub(crate) use criacao::{GrupoAcompanhamento, criar};
+
+const LISTAR_GRUPOS: AcaoDoSei = AcaoDoSei::GrupoAcompanhamentoListar;
+const FORMULARIO: &str = "frmGrupoAcompanhamentoLista";
 
 #[derive(Serialize)]
 struct Grupo {
@@ -42,7 +46,7 @@ fn texto(no: Elemento<'_>) -> String {
 
 fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Grupo>)> {
     let dom = arvore(html);
-    let form = crate::formulario_web::localizar_formulario(&dom, "frmGrupoAcompanhamentoLista")?;
+    let form = crate::formulario_web::localizar_formulario(&dom, FORMULARIO)?;
     let mut tabelas = form
         .elementos("table")
         .filter(|tabela| tabela.atributo("summary") == Some("Tabela de Grupos de Acompanhamento."));
@@ -194,6 +198,7 @@ fn abrir_catalogo<R: Read>(
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Catalogo> {
     let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
@@ -202,6 +207,7 @@ fn abrir_catalogo<R: Read>(
         unidade_pedida.is_none_or(|u| u == unidade),
         "Unidade inesperada"
     );
+    colheita.colher(&controle.html, Some(&controle.mime));
     let url_lista = crate::unidade_lupa::destino(
         &controle.html,
         &controle.url,
@@ -231,7 +237,7 @@ fn catalogo_da_lista<R: Read>(
         &url_lista,
         &instalacao.url_base(),
         "btnGrupoAcompanhamentoListar",
-        AcaoDoSei::GrupoAcompanhamentoListar,
+        LISTAR_GRUPOS,
     )?;
     let resposta = get(&url, cookie)?;
     let mime = resposta.mime.clone();
@@ -254,25 +260,59 @@ fn catalogo_da_lista<R: Read>(
     })
 }
 
+fn escopo_dos_grupos(tela: &TelaDoControle, unidade: &str) -> Option<()> {
+    crate::bloco_cli::conferir_escopo_da_lista(tela, &tela.html, FORMULARIO, LISTAR_GRUPOS, unidade)
+}
+
 fn ler_via<R: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
-    get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+    colheita: &Colheita<'_>,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Lista> {
-    Ok(abrir_catalogo(url_controle, origem, cookie, unidade_pedida, get)?.lista)
+    if let Some((unidade, (legenda, itens))) = colheita.tentar_lista(
+        LISTAR_GRUPOS,
+        unidade_pedida,
+        |url| ler_tela_via(url, cookie, origem, &mut get),
+        |tela, unidade| {
+            escopo_dos_grupos(&tela, unidade)?;
+            ler_pagina(&tela.html).ok()
+        },
+    )? {
+        return Ok(Lista {
+            unidade,
+            total_declarado: legenda.total,
+            faixa_observada: legenda.faixa,
+            itens,
+        });
+    }
+    let catalogo = abrir_catalogo(url_controle, origem, cookie, unidade_pedida, colheita, get)?;
+    let tela = TelaDoControle {
+        instalacao: catalogo.instalacao,
+        url: catalogo.url,
+        html: catalogo.html,
+        mime: catalogo.mime,
+    };
+    if escopo_dos_grupos(&tela, &catalogo.lista.unidade).is_some() {
+        colheita.guardar_menu_contextual(LISTAR_GRUPOS, &tela.url, &catalogo.lista.unidade);
+    }
+    Ok(catalogo.lista)
 }
 
 pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let lista = ler_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
+        &colheita,
         transporte::get_https,
     )?;
     if json {
