@@ -1,16 +1,17 @@
 //! A/B real da CLI: índice frio, link de trabalho aquecido e releitura direta.
 use super::*;
 
-fn cli(
-    pasta: &Pasta,
+struct CenarioCli<'a> {
+    pasta: &'a Pasta,
     porta: u16,
-    cert: &std::path::Path,
-    controle: &std::path::Path,
-    cookie: &std::path::Path,
-    origem: &std::path::Path,
-    indice: &std::path::Path,
-    confirmar: bool,
-) -> Output {
+    cert: &'a std::path::Path,
+    controle: &'a std::path::Path,
+    cookie: &'a std::path::Path,
+    origem: &'a std::path::Path,
+    indice: &'a std::path::Path,
+}
+
+fn cli(cenario: &CenarioCli<'_>, confirmar: bool) -> Output {
     let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
     comando
         .args([
@@ -23,13 +24,13 @@ fn cli(
             "--texto",
             TEXTO,
         ])
-        .env("IES_URL_CONTROLE_FILE", controle)
-        .env("IES_COOKIE_FILE", cookie)
-        .env("IES_ORIGEM_FILE", origem)
-        .env("IES_INDICE_FILE", indice)
-        .env("SSL_CERT_FILE", cert)
-        .env("https_proxy", format!("http://127.0.0.1:{porta}"))
-        .env("HOME", &pasta.0)
+        .env("IES_URL_CONTROLE_FILE", cenario.controle)
+        .env("IES_COOKIE_FILE", cenario.cookie)
+        .env("IES_ORIGEM_FILE", cenario.origem)
+        .env("IES_INDICE_FILE", cenario.indice)
+        .env("SSL_CERT_FILE", cenario.cert)
+        .env("https_proxy", format!("http://127.0.0.1:{}", cenario.porta))
+        .env("HOME", &cenario.pasta.0)
         .env_remove("IES_SEM_INDICE")
         .env_remove("HTTPS_PROXY")
         .env_remove("all_proxy")
@@ -102,17 +103,20 @@ fn cli_reusa_trabalho_e_link_do_historico_apos_post() {
         );
     });
 
-    let fria = cli(
-        &pasta, porta, &cert, &controle, &cookie, &origem, &indice, false,
-    );
+    let cenario = CenarioCli {
+        pasta: &pasta,
+        porta,
+        cert: &cert,
+        controle: &controle,
+        cookie: &cookie,
+        origem: &origem,
+        indice: &indice,
+    };
+    let fria = cli(&cenario, false);
     let apos_fria = eventos.lock().unwrap().len();
-    let previa_aquecida = cli(
-        &pasta, porta, &cert, &controle, &cookie, &origem, &indice, false,
-    );
+    let previa_aquecida = cli(&cenario, false);
     let apos_previa_aquecida = eventos.lock().unwrap().len();
-    let confirmacao = cli(
-        &pasta, porta, &cert, &controle, &cookie, &origem, &indice, true,
-    );
+    let confirmacao = cli(&cenario, true);
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     let persistido = servidor.join().unwrap();
