@@ -1,6 +1,26 @@
 //! Confirmação e releitura da exclusão com o binário real e HTTP de bancada.
 use super::{FalhaEdicao, NUP, Pasta, criar, executar_em_com_estado, executar_jornada, json};
 
+pub(super) fn escopo_da_rota(acao: &str, rota: &str) -> String {
+    if acao != "procedimento_visualizar" {
+        return String::new();
+    }
+    let consulta = rota.split_once('?').map(|(_, q)| q).unwrap_or_default();
+    let tem = |campo: &str| {
+        consulta
+            .split('&')
+            .any(|par| par.split_once('=').is_some_and(|(chave, _)| chave == campo))
+    };
+    let processo_alvo = consulta.split('&').any(|par| par == "id_procedimento=10");
+    format!(
+        " escopo[processo_alvo={processo_alvo},id_documento={},id_protocolo={},infra_sistema={},infra_unidade_atual={}]",
+        tem("id_documento"),
+        tem("id_protocolo"),
+        tem("infra_sistema"),
+        tem("infra_unidade_atual")
+    )
+}
+
 #[test]
 fn cli_exclui_so_o_documento_ofertado_e_rele_uma_arvore_nova() {
     let pasta = Pasta::nova();
@@ -53,19 +73,57 @@ fn cli_exclui_so_o_documento_ofertado_e_rele_uma_arvore_nova() {
     };
     assert!(registro.starts_with("GET documento_excluir: 200"));
     assert!(trilha[*indice - 1].starts_with("GET arvore_visualizar: 200"));
-    assert!(trilha[*indice + 1].starts_with("GET procedimento_controlar: 200"));
-    assert_eq!(json(excluido)["requisicoes"], 10);
-    assert!(
-        trilha[*indice + 2..]
-            .iter()
-            .any(|pedido| pedido.starts_with("GET procedimento_visualizar: 200"))
-    );
+    assert!(trilha[*indice + 1].starts_with("GET procedimento_visualizar: 200"));
+    assert!(trilha[*indice + 1].contains(
+        "escopo[processo_alvo=true,id_documento=false,id_protocolo=false,infra_sistema=true,infra_unidade_atual=true]"
+    ));
+    assert_eq!(json(excluido)["requisicoes"], 7, "trilha={trilha:?}");
     assert_eq!(
         documentos
             .iter()
             .map(|doc| (doc.id, doc.descricao.as_str()))
             .collect::<Vec<_>>(),
         [(1, "Anterior"), (3, "Manter"), (4, "Depois da exclusão")]
+    );
+}
+
+#[test]
+fn cli_exclusao_com_unidade_explicita_reabre_trabalho_e_arvore() {
+    let pasta = Pasta::nova();
+    let criar = criar(true);
+    let excluir = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "--unidade",
+        "TESTE",
+        "excluir",
+        "1000002",
+        "--confirmar",
+    ];
+    let (saidas, trilha, _) = executar_em_com_estado(&pasta, &[&criar, &excluir], false, false);
+    for saida in &saidas {
+        assert!(
+            saida.status.success(),
+            "{}; trilha={trilha:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+    }
+    let mutador = trilha
+        .iter()
+        .position(|linha| linha.starts_with("GET documento_excluir: 200"))
+        .expect("GET mutador único");
+    let posterior = &trilha[mutador + 1..];
+    assert!(
+        posterior
+            .iter()
+            .any(|p| p.starts_with("GET procedimento_trabalhar: 200"))
+    );
+    assert!(
+        posterior
+            .iter()
+            .any(|p| p.starts_with("GET procedimento_visualizar: 200"))
     );
 }
 

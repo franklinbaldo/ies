@@ -68,6 +68,7 @@ pub(crate) fn reler_documento_com_unidade<V: EnvioDoProcesso>(
         unidade: Some(unidade),
         resolvido_por: ResolvidoPor::PesquisaRapida,
         trabalho: None,
+        endereco_da_arvore: aberta.endereco.as_ref(),
     };
     SoArvore(true).concluir(&contexto.instalacao, &mut rede, lido, numero)
 }

@@ -219,6 +219,7 @@ impl FimDaLeitura for SoArvore {
             requisicoes: rede.requisicoes.total_u8(),
             cookie: rede.cookie.clone(),
             trabalho: lido.trabalho,
+            endereco_da_arvore: lido.endereco_da_arvore.cloned(),
         })
     }
 }
@@ -279,8 +280,6 @@ fn abrir<V: EnvioDoProcesso, F: FimDaLeitura>(
     pela_pesquisa(&contexto, sessao, &mut rede, numero, leitura)
 }
 
-/// Fatia 1: pesquisa rápida, tela, árvore (e pastas, se o documento não
-/// está à vista) e conteúdo.
 fn pela_pesquisa<V: EnvioDoProcesso, F: FimDaLeitura>(
     contexto: &Contexto<'_>,
     sessao: &SessaoDoProcesso<'_>,
@@ -354,11 +353,11 @@ fn pela_pesquisa<V: EnvioDoProcesso, F: FimDaLeitura>(
         unidade: Some(tela.unidade),
         resolvido_por: ResolvidoPor::PesquisaRapida,
         trabalho: Some(redirecionado.trabalho),
+        endereco_da_arvore: aberta.endereco.as_ref(),
     };
     leitura.concluir(&contexto.instalacao, rede, lido, numero)
 }
 
-/// O único `DOCUMENTO` da árvore com o número SEI (a15) pedido.
 pub(super) fn localizar<'a>(
     documentos: &'a [DocumentoNaArvore],
     numero: &str,
@@ -381,6 +380,7 @@ pub(super) struct NoLido<'a> {
     pub(super) unidade: Option<String>,
     pub(super) resolvido_por: ResolvidoPor,
     pub(super) trabalho: Option<crate::pesquisa_web::redirecionamento::UrlDeTrabalho>,
+    pub(super) endereco_da_arvore: Option<&'a crate::arvore_processo::EnderecoDaArvore>,
 }
 
 /// O `.src` do nó e o GET do conteúdo (a versão N, se pedida, no lugar

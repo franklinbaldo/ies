@@ -337,10 +337,10 @@ fn executar_jornada<T>(
                 .to_owned();
             // Só nomes dos campos do POST criador, jamais valores.
             let nomes = nomes_dos_campos_do_post(metodo, acao, &bytes);
-            registro
-                .lock()
-                .unwrap()
-                .push(format!("{metodo} {acao}: {status} {nomes:?}"));
+            registro.lock().unwrap().push(format!(
+                "{metodo} {acao}: {status} {nomes:?}{}",
+                exclusao::escopo_da_rota(acao, rota)
+            ));
             if resposta_incerta && metodo == "POST" && acao == "documento_gerar" && status == "302"
             {
                 resposta = falha_edicao::resposta_sem_prova_de_autoria(&resposta);

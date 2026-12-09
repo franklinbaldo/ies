@@ -116,6 +116,7 @@ fn alvo_classico() -> DocumentoNaArvoreAberto {
 
     DocumentoNaArvoreAberto {
         trabalho: None,
+        endereco_da_arvore: None,
         numero: "0000101".into(),
         id_documento: "21".into(),
         rotulo: "Despacho 0000101".into(),

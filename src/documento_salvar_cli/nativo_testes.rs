@@ -251,6 +251,7 @@ fn abrir_editor_exige_barra_e_consulta_sem_assinatura() {
         };
         let alvo = DocumentoNaArvoreAberto {
             trabalho: None,
+            endereco_da_arvore: None,
             numero: "0000101".into(),
             id_documento: "21".into(),
             rotulo: "Despacho 0000101".into(),
