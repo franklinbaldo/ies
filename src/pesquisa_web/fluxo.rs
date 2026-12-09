@@ -25,7 +25,7 @@ use super::resposta::RespostaDaPesquisa;
 use crate::colheita_do_controle::Colheita;
 use crate::controle_reconhecido::unidade_do_controle;
 use crate::formulario_web::{
-    RespostaDoEnvio, SubmissaoDerivada, SubmissaoGuardada, TelaServida, enviar_submissao_via,
+    RespostaDoEnvio, SubmissaoDerivada, TelaServida, enviar_submissao_via,
 };
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
@@ -298,14 +298,12 @@ pub(crate) fn buscar_documentos_com_oferta<V: EnvioDoControle>(
         .selecoes
         .iter()
         .map(|selecao| {
-            selecao.restaurar().ok_or_else(|| {
-                (
-                    ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Submissao(
-                        crate::formulario_web::ErroSubmissaoFormulario::FormularioAusenteNaTela,
-                    )),
-                    0,
-                )
-            })
+            selecao.restaurar().ok_or((
+                ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Submissao(
+                    crate::formulario_web::ErroSubmissaoFormulario::FormularioAusenteNaTela,
+                )),
+                0,
+            ))
         })
         .collect::<Result<_, _>>()?;
     let filtros = FiltrosDaPesquisa {
@@ -597,7 +595,7 @@ fn oferta_paginacao_documentos(
         filtros,
     )
     .ok()?;
-    let submissao = SubmissaoGuardada::guardar(&submissao).ok()?;
+    let submissao = submissao.guardada().ok()?;
     Some(OfertaDePaginacao {
         pagina_emitida,
         pagina_seguinte,
