@@ -84,8 +84,14 @@ pub(super) fn por_trabalho<V: EnvioDoProcesso>(
     let Ok(consulta) = crate::consulta_do_controlador::ConsultaDoControlador::ler(consulta) else {
         return Ok(None);
     };
+    let protocolo = crate::consulta_do_controlador::id_decimal(trabalho, "id_protocolo").ok();
+    let procedimento = crate::consulta_do_controlador::id_decimal(trabalho, "id_procedimento").ok();
+    let alvo_valido = match (protocolo, procedimento) {
+        (Some(alvo), None) | (None, Some(alvo)) => alvo == id,
+        _ => false,
+    };
     if consulta.acao() != Ok("procedimento_trabalhar")
-        || crate::consulta_do_controlador::id_decimal(trabalho, "id_protocolo") != Ok(id)
+        || !alvo_valido
         || consulta.valores("id_documento").next().is_some()
         || !consulta.sem_chaves_repetidas()
     {
