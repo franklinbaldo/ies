@@ -6,9 +6,7 @@ use super::documentos::{EmDocumentos, RespostaDeDocumentos};
 use super::filtros::FiltrosDaPesquisa;
 use super::fluxo::{BuscaRealizada, PedidoDeBusca, SessaoDaBusca, buscar_colhendo_filtrado};
 use super::formulario_pesquisa::derivar_pagina_em_filtrada;
-use super::paginacao::{
-    Contagem, conferir_contagem, conferir_protocolo_servido, planejar_pagina_por,
-};
+use super::paginacao::{conferir_contagem, conferir_protocolo_servido, planejar_pagina_por};
 use super::resposta::{FaixaDaPesquisa, RespostaDaPesquisa};
 use crate::colheita_do_controle::Colheita;
 use crate::configuracao;
@@ -19,7 +17,7 @@ use crate::formulario_web::{
 };
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
-use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
+use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::transporte::{FalhaTransporte, RespostaWeb, ler_limitado};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use std::io::{Cursor, Read};
@@ -322,13 +320,23 @@ fn executar_alvo<A: LinhasDaPesquisa>(
         .primeiro_post
         .as_ref()
         .ok_or("post_p1_nao_capturado")?;
+    let captura_p1 = Captura {
+        url: captura_p1.url.clone(),
+        mime: captura_p1.mime.clone(),
+        corpo: captura_p1.corpo.clone(),
+    };
     let resposta_p1 = crate::tela_html::HtmlServido::do_corpo(&captura_p1.corpo, &captura_p1.mime)
         .map_err(|_| "html_p1_invalido")?;
     if !eco_do_texto(&resposta_p1, texto_a) {
         return Err("criterio_p1_nao_ecoado");
     }
     let antes = pagina_direta::<A>(
-        &busca_a, captura_p1, &sessao, instalacao, texto_a, &mut envio,
+        &busca_a,
+        &captura_p1,
+        &sessao,
+        instalacao,
+        texto_a,
+        &mut envio,
     )
     .map_err(|motivo| motivo)?;
     let estatisticas_antes = A::pagina(&antes).ok_or("pagina2_antes_sem_lista")?;
@@ -354,7 +362,12 @@ fn executar_alvo<A: LinhasDaPesquisa>(
     }
 
     let depois = pagina_direta::<A>(
-        &busca_a, captura_p1, &sessao, instalacao, texto_a, &mut envio,
+        &busca_a,
+        &captura_p1,
+        &sessao,
+        instalacao,
+        texto_a,
+        &mut envio,
     )
     .map_err(|motivo| motivo)?;
     let estatisticas_depois = A::pagina(&depois).ok_or("pagina2_depois_sem_lista")?;
