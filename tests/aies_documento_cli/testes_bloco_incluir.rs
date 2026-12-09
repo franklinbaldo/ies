@@ -256,7 +256,7 @@ fn bdd_381_03_documento_em_a_pode_ser_incluido_em_b() {
             DOC,
             "--confirmar",
         ],
-        REQUISICOES_DA_PREVIA + 4,
+        REQUISICOES_DA_PREVIA + 3,
     );
     assert_eq!(
         saida.status.code(),
@@ -373,7 +373,7 @@ fn bdd_381_02_inclusao_documental_causal_e_persistente() {
             DOC,
             "--confirmar",
         ],
-        REQUISICOES_DA_PREVIA + 4, // um POST e três GETs da releitura independente
+        REQUISICOES_DA_PREVIA + 3, // um POST e dois GETs frescos da releitura
     );
     assert_eq!(
         saida.status.code(),
@@ -457,7 +457,7 @@ fn bdd_381_02_caixa_posterior_nao_inclui_documento_vizinho() {
             DOC,
             "--confirmar",
         ],
-        REQUISICOES_DA_PREVIA + 4,
+        REQUISICOES_DA_PREVIA + 3,
     );
     assert_eq!(
         saida.status.code(),
@@ -521,7 +521,7 @@ fn criar_e_incluir_documento_no_bloco_novo_mesmo_sqlite() {
             DOC,
             "--confirmar",
         ],
-        REQUISICOES_DA_PREVIA + 4,
+        REQUISICOES_DA_PREVIA + 3,
     );
     assert_eq!(incluido.status.code(), Some(0));
     let resultado = json(&incluido);
