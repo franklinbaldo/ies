@@ -4,6 +4,12 @@ use iesei::publicacao_documento::{self, Publicacao, relacionada};
 
 #[test]
 fn cli_cria_relacionada_so_do_documento_publicado() {
+    for com_indice in [false, true] {
+        conferir_criacao_relacionada(com_indice);
+    }
+}
+
+fn conferir_criacao_relacionada(com_indice: bool) {
     let pasta = Pasta::nova();
     let args = [
         "--json",
@@ -27,11 +33,12 @@ fn cli_cria_relacionada_so_do_documento_publicado() {
         "1000001",
         "--confirmar",
     ];
-    let (saidas, trilha, documentos) = executar_com_preparo(
+    let ((saidas, fim_da_criacao), trilha, estado) = executar_jornada(
         &pasta,
-        &[&args, &recusa, &gravacao, &excluir_publicado],
         false,
+        FalhaEdicao::Nenhuma,
         false,
+        com_indice,
         |banco, origem| {
             documentos::registrar_tipo(
                 banco,
@@ -71,7 +78,16 @@ fn cli_cria_relacionada_so_do_documento_publicado() {
                 relacionada::registrar_oferta(banco, origem, CENARIO, "10", "1", "292").unwrap()
             );
         },
+        |comando, trilha| {
+            let previa = comando(&args);
+            let recusa = comando(&recusa);
+            let criacao = comando(&gravacao);
+            let fim = trilha.lock().unwrap().len();
+            let exclusao = comando(&excluir_publicado);
+            ([previa, recusa, criacao, exclusao], fim)
+        },
     );
+    let documentos = estado.documentos;
     let previa = json(&saidas[0]);
     assert_eq!(previa["confirmado"], false);
     assert_eq!(previa["tipo"], "Retificação");
@@ -109,12 +125,22 @@ fn cli_cria_relacionada_so_do_documento_publicado() {
     ] {
         assert!(pedido.contains(nome), "{trilha:?}");
     }
-    assert!(
-        trilha[*posicao + 1..]
-            .iter()
-            .any(|pedido| { pedido.starts_with("GET procedimento_visualizar: 200") }),
-        "{trilha:?}"
-    );
+    let releitura = &trilha[*posicao + 1..fim_da_criacao];
+    if com_indice {
+        let [arvore] = releitura else {
+            panic!("esperava um único GET depois do POST: {releitura:?}");
+        };
+        assert!(arvore.starts_with("GET procedimento_visualizar: 200"));
+    } else {
+        assert!(releitura.len() > 1, "{releitura:?}");
+        assert!(releitura[0].starts_with("GET procedimento_controlar: 200"));
+        assert!(
+            releitura
+                .last()
+                .unwrap()
+                .starts_with("GET procedimento_visualizar: 200")
+        );
+    }
     assert!(
         !trilha
             .iter()
