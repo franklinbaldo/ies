@@ -83,7 +83,7 @@ fn cli_reusa_oferta_publicada_do_catalogo_na_mesma_sessao_e_unidade() {
             conferir_itens(
                 executar,
                 &[
-                    valor!({"id":"42","nome":"Revisão & Jurídico"}),
+                    valor!({"id":"8","nome":"Revisão & Jurídico"}),
                     valor!({"id":"007","nome":"Grupo inicial"}),
                 ],
             );
@@ -91,7 +91,7 @@ fn cli_reusa_oferta_publicada_do_catalogo_na_mesma_sessao_e_unidade() {
         |observado| {
             assert_eq!(observado.len(), 2);
             assert!(observado.contains(&grupo("007", "Grupo inicial")));
-            assert!(observado.contains(&grupo("42", NOME)));
+            assert!(observado.contains(&grupo("8", NOME)));
         },
     );
     conferir_post_unico(&pedidos, 7, "grupo_bloco_cadastrar");
