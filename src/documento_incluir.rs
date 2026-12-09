@@ -157,6 +157,7 @@ fn tela_com_mime<'a>(
 }
 
 pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
+    use crate::colheita_do_controle::Colheita;
     use crate::formulario_web::{RespostaDoEnvio, enviar_submissao_via};
     use crate::processo_concluir::escrita::{Contador, leitura};
     use crate::processo_concluir_cli::com_sessao;
@@ -204,6 +205,13 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                 &unidade,
                 processos,
             )?;
+            let colheita = Colheita::do_cookie(
+                indice,
+                &controle.instalacao,
+                sessao.cookie.valor()?,
+                &controle.url,
+            );
+            colheita.colher(&controle.html, Some(&controle.mime));
             let mut originais = Vec::new();
             if *confirmar {
                 for alvo in &alvos {

@@ -303,6 +303,7 @@ fn executar_com_falha_de_releitura(
     com_indice: bool,
     args: &[&str],
 ) -> (Output, Vec<String>) {
+    let indice_frio = args.contains(&"__indice_frio");
     let pasta = Pasta::nova();
     // O índice operacional é privado e só funciona sob HOME 0700.
     if matches!(modo, EstadoExtra::PastaPendente) {
@@ -415,10 +416,13 @@ fn executar_com_falha_de_releitura(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE");
-        if com_indice {
+        if com_indice || indice_frio {
             cli.env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
                 .env_remove("IES_SEM_INDICE");
-        } else if matches!(modo, EstadoExtra::Movimento(_)) {
+        } else if matches!(
+            modo,
+            EstadoExtra::Movimento(_) | EstadoExtra::InclusaoMultipla(_)
+        ) {
             cli.env("IES_SEM_INDICE", "1");
         }
         cli
@@ -430,7 +434,10 @@ fn executar_com_falha_de_releitura(
     if matches!(modo, EstadoExtra::PastaPendente) {
         conferir_consulta_informativa(comando());
     }
-    let saida = comando().args(args).output().expect("binário ies");
+    let saida = comando()
+        .args(args.iter().filter(|arg| **arg != "__indice_frio"))
+        .output()
+        .expect("binário ies");
     parar.store(true, Ordering::Release);
     tunel.join().expect("proxy TLS");
     let trilha = pedidos.lock().unwrap().clone();
