@@ -14,6 +14,7 @@ use crate::arvore_processo::tests_conteudo::{
 use crate::arvore_processo::tests_tela::tela_do_processo;
 use crate::documento::NumeroDocumento;
 use crate::documento_versoes::{ErroVersao, VersaoDocumento};
+use crate::indice_local::IndiceLocal;
 use crate::rodape_do_documento::testes::rodape;
 use crate::transporte::sessao::CookieDaSessao;
 
@@ -413,4 +414,36 @@ fn versao_n_pelo_link_guardado_e_pelo_processo_informado() {
     assert_eq!(pedidos[3], get(&absoluta(&href_versoes(ID, ID_DOC))));
     assert_eq!((d.requisicoes, d.resolvido_por), (5, ResolvidoPor::Caixa));
     assert_eq!(n(&d.versoes), (Some(1), Ok(2)));
+}
+
+#[test]
+fn foto_para_editar_conserva_o_alvo_sem_reabrir_a_arvore() {
+    let amb = ambiente();
+    let url = url_controle();
+    let sessao = SessaoDoProcesso {
+        url_do_controle: &url,
+        origem: ORIGEM,
+        cookie: &CookieDaSessao::ler(&amb.cookie),
+    };
+    let numero = NumeroDocumento::novo(DOC).unwrap();
+    let pedido = PedidoDoDocumento {
+        numero: &numero,
+        unidade: None,
+        processo: None,
+        anexo: PedidoDoAnexo::default(),
+    };
+    let mut respostas = ate_a_arvore(arvore_com_barra(Some('N'), true));
+    respostas.push(ok(conteudo_v(DOC, "Atual.", 3)));
+    let mut roteiro = Roteiro::novo(respostas);
+    let leitura =
+        obter_foto_para_editar(&sessao, &pedido, &IndiceLocal::desligado(), &mut roteiro).unwrap();
+    let mut esperado = primeiros();
+    esperado.push(get(&absoluta(&src_visualizar(ID_DOC))));
+    assert_eq!(roteiro.pedidos, esperado);
+    assert_eq!(leitura.alvo.requisicoes, 5);
+    assert_eq!(leitura.alvo.id_documento, ID_DOC);
+    assert_eq!(leitura.alvo.processo.nup, NUP);
+    assert!(leitura.alvo.html.contains("editarConteudo"));
+    assert_eq!(leitura.foto.versao.numero(), 3);
+    assert!(leitura.foto.html.contains("<p>Atual.</p>"));
 }

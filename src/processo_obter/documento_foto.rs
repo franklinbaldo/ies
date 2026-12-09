@@ -1,17 +1,42 @@
 //! O HTML versionado da minuta, sem extração de texto.
 use super::versao::{self, FotoDaVersao};
 use super::{
-    ArvoreDoLote, ConteudoNaArvore, EnvioDoProcesso, ErroDocumentoObter, FimDaLeitura, IndiceLocal,
-    Instalacao, NoLido, PedidoDoDocumento, Rede, SessaoDoProcesso, abrir, ler_conteudo_na_arvore,
+    ArvoreDoLote, ConteudoNaArvore, DocumentoNaArvoreAberto, EnvioDoProcesso, ErroDocumentoObter,
+    FimDaLeitura, IndiceLocal, Instalacao, NoLido, PedidoDoDocumento, Rede, SessaoDoProcesso,
+    SoArvore, abrir, ler_conteudo_na_arvore,
 };
 
-pub(crate) fn obter_foto_atual<V: EnvioDoProcesso>(
+pub(crate) struct FotoParaEditar {
+    pub(crate) foto: FotoDaVersao,
+    pub(crate) alvo: DocumentoNaArvoreAberto,
+}
+
+pub(crate) fn obter_foto_para_editar<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     pedido: &PedidoDoDocumento<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
-) -> Result<FotoDaVersao, ErroDocumentoObter> {
-    abrir(sessao, pedido, SoFotoAtual, indice, envio)
+) -> Result<FotoParaEditar, ErroDocumentoObter> {
+    abrir(sessao, pedido, FotoEAlvo, indice, envio)
+}
+
+#[derive(Clone, Copy)]
+struct FotoEAlvo;
+
+impl FimDaLeitura for FotoEAlvo {
+    type Lido = FotoParaEditar;
+
+    fn concluir<V: EnvioDoProcesso>(
+        self,
+        instalacao: &Instalacao,
+        rede: &mut Rede<'_, V>,
+        lido: NoLido<'_>,
+        numero: &str,
+    ) -> Result<Self::Lido, ErroDocumentoObter> {
+        let foto = ler_foto(instalacao, rede, &lido, numero)?;
+        let alvo = SoArvore(false).concluir(instalacao, rede, lido, numero)?;
+        Ok(FotoParaEditar { foto, alvo })
+    }
 }
 
 pub(crate) fn obter_foto_atual_na_arvore<V: EnvioDoProcesso>(
@@ -37,20 +62,29 @@ impl FimDaLeitura for SoFotoAtual {
         lido: NoLido<'_>,
         numero: &str,
     ) -> Result<Self::Lido, ErroDocumentoObter> {
-        let ConteudoNaArvore::Visualizar(conteudo) =
-            ler_conteudo_na_arvore(instalacao, lido.html, &lido.no.id)?
-        else {
-            return Err(ErroDocumentoObter::ConteudoNaoPublicadoNaArvore {
-                requisicoes: rede.requisicoes.total_u8(),
-            });
-        };
-        let conferido = versao::NoConferido {
-            instalacao,
-            numero,
-            html: lido.html,
-            id_documento: &lido.no.id,
-            id_procedimento: &lido.processo.id,
-        };
-        versao::ler_foto_atual(rede, &conferido, &conteudo)
+        ler_foto(instalacao, rede, &lido, numero)
     }
+}
+
+fn ler_foto<V: EnvioDoProcesso>(
+    instalacao: &Instalacao,
+    rede: &mut Rede<'_, V>,
+    lido: &NoLido<'_>,
+    numero: &str,
+) -> Result<FotoDaVersao, ErroDocumentoObter> {
+    let ConteudoNaArvore::Visualizar(conteudo) =
+        ler_conteudo_na_arvore(instalacao, lido.html, &lido.no.id)?
+    else {
+        return Err(ErroDocumentoObter::ConteudoNaoPublicadoNaArvore {
+            requisicoes: rede.requisicoes.total_u8(),
+        });
+    };
+    let conferido = versao::NoConferido {
+        instalacao,
+        numero,
+        html: lido.html,
+        id_documento: &lido.no.id,
+        id_procedimento: &lido.processo.id,
+    };
+    versao::ler_foto_atual(rede, &conferido, &conteudo)
 }

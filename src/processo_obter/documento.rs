@@ -47,7 +47,7 @@ pub(crate) use versao::{PedidoDeVersoes, VersoesDoDocumento, listar_versoes};
 
 #[path = "documento_foto.rs"]
 mod foto;
-pub(crate) use foto::{obter_foto_atual, obter_foto_atual_na_arvore};
+pub(crate) use foto::{obter_foto_atual_na_arvore, obter_foto_para_editar};
 
 /// O que se lê do nó além do texto: o anexo do externo e as versões.
 #[derive(Clone, Copy, Debug, Default)]

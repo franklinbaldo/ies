@@ -20,7 +20,7 @@ use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo_obter::{
     DocumentoNaArvoreAberto, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
-    abrir_documento_na_arvore, obter_foto_atual,
+    obter_foto_para_editar,
 };
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::{FalhaTransporte, decodificar_resposta, decodificar_resposta_xml};
@@ -391,16 +391,15 @@ pub(super) fn executar(
         anexo: PedidoDoAnexo::default(),
     };
     let mut envio = EnvioHttps;
-    let foto = obter_foto_atual(sessao, &pedido, indice, &mut envio)
+    let leitura = obter_foto_para_editar(sessao, &pedido, indice, &mut envio)
         .map_err(ErroSalvarNoSei::LeituraDoDocumento)?;
-    if foto.versao != versao {
+    if leitura.foto.versao != versao {
         return Err(ErroSalvarNoSei::VersaoAlterada);
     }
-    if foto.html.as_str() != base {
+    if leitura.foto.html.as_str() != base {
         return Err(ErroSalvarNoSei::BaseAlterada);
     }
-    let alvo = abrir_documento_na_arvore(sessao, &pedido, indice, &mut envio)
-        .map_err(ErroSalvarNoSei::LeituraDoDocumento)?;
+    let alvo = leitura.alvo;
     let editor = abrir_editor(&mut envio, instalacao, &alvo)?;
     let protocolo = Protocolo::ler(&editor.html)?;
     if protocolo.versao() != Some(versao) {
