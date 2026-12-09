@@ -1,4 +1,36 @@
+use super::fluxo::executar_devolucao_aquecida;
 use super::{Cenario, executar_fluxo, json};
+
+#[test]
+fn listar_reduz_pedidos_da_previa_e_da_confirmacao_de_devolucao() {
+    for (cenario, sem_controle) in [
+        (Cenario::DevolverPrevia, 1),
+        (Cenario::DevolverConfirmar, 5),
+    ] {
+        let (antes, pedidos_antes) = executar_fluxo(cenario);
+        let (depois, pedidos_depois) = executar_devolucao_aquecida(cenario);
+        for saida in [&antes, &depois] {
+            assert!(
+                saida.status.success(),
+                "{}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+        }
+        assert_eq!(json(&antes), json(&depois));
+        assert_eq!(pedidos_depois.len(), sem_controle);
+        let acoes = |pedidos: Vec<String>| {
+            pedidos
+                .into_iter()
+                .filter_map(|pedido| {
+                    let (metodo, alvo) = pedido.split_once(' ')?;
+                    let acao = alvo.split('?').nth(1)?.split('&').next()?;
+                    (acao != "acao=procedimento_controlar").then(|| format!("{metodo} {acao}"))
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(acoes(pedidos_antes), acoes(pedidos_depois));
+    }
+}
 
 #[test]
 fn devolver_previa_recebido_na_unidade_sem_escrita() {
