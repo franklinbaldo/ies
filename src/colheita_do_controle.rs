@@ -288,6 +288,16 @@ impl<'i> Colheita<'i> {
                     crate::unidade_painel::link(instalacao, &alvo.url_do_controle, html).ok(),
                 ),
                 (
+                    AcaoDoSei::GrupoUnidadeListar,
+                    crate::unidade_lupa::destino(
+                        html,
+                        &alvo.url_do_controle,
+                        &instalacao.url_base(),
+                        AcaoDoSei::GrupoUnidadeListar,
+                    )
+                    .ok(),
+                ),
+                (
                     AcaoDoSei::LixeiraListar,
                     crate::unidade_lixeira::link(instalacao, html, &unidade).ok(),
                 ),

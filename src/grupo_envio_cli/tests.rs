@@ -263,8 +263,14 @@ mod fluxo {
             respostas: [controle(), lista(B, 0)].into(),
             registro: Vec::new(),
         };
-        let erro =
-            ler_via(&sessao, None, &Acao::Listar { pagina: Some(2) }, &mut envio).unwrap_err();
+        let erro = ler_via(
+            &sessao,
+            None,
+            &Acao::Listar { pagina: Some(2) },
+            &Colheita::nenhuma(),
+            &mut envio,
+        )
+        .unwrap_err();
         assert_eq!(
             erro.downcast_ref::<ErroGrupo>(),
             Some(&ErroGrupo::UnidadeInesperada)
@@ -276,7 +282,13 @@ mod fluxo {
                 respostas: [controle(), lista(barra, 0)].into(),
                 registro: Vec::new(),
             };
-            let resultado = ler_via(&sessao, None, &Acao::Listar { pagina: None }, &mut envio);
+            let resultado = ler_via(
+                &sessao,
+                None,
+                &Acao::Listar { pagina: None },
+                &Colheita::nenhuma(),
+                &mut envio,
+            );
             assert_eq!(resultado.is_ok(), esperada, "{resultado:?}");
             assert_eq!(envio.registro, ["GET", "GET"]);
             if !esperada {
@@ -291,7 +303,13 @@ mod fluxo {
                 respostas: [controle(), lista(A, 0), lista(barra, 1)].into(),
                 registro: Vec::new(),
             };
-            let resultado = ler_via(&sessao, None, &Acao::Listar { pagina: Some(2) }, &mut envio);
+            let resultado = ler_via(
+                &sessao,
+                None,
+                &Acao::Listar { pagina: Some(2) },
+                &Colheita::nenhuma(),
+                &mut envio,
+            );
             assert_eq!(resultado.is_ok(), esperada, "{resultado:?}");
             assert_eq!(envio.registro, ["GET", "GET", "POST"]);
             if !esperada {
@@ -311,6 +329,7 @@ mod fluxo {
                 &sessao,
                 None,
                 &Acao::Obter { id: "6".to_owned() },
+                &Colheita::nenhuma(),
                 &mut envio,
             );
             assert_eq!(resultado.is_ok(), esperada, "{resultado:?}");

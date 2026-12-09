@@ -62,7 +62,7 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `grupo_envio.alterar` | Renomear sem adicionar membros | 3 na prévia e 7 na confirmação | [Código](../../src/grupo_envio_cli/alterar.rs#L243) · [Bancada](../../tests/aies_grupo_envio_criar_cli.rs#L382) |
 | `grupo_envio.criar` | Cadastro com resolução de membros e releitura | 3 na prévia e 7 na confirmação, mais as consultas de membros | [Código](../../src/grupo_envio_cli/criar.rs#L56) · [Consultas](../../src/grupo_envio_cli/criar/membros.rs#L81) |
 | `grupo_envio.excluir` | Grupo na lista integral | 3 na prévia e 6 na confirmação | [Código](../../src/grupo_envio_cli/excluir.rs#L158) |
-| `grupo_envio.obter` | Grupo na página já exibida | 3 | [Bancada](../../tests/grupo_envio_paginacao_cli.rs#L280) |
+| `grupo_envio.obter` | Grupo na página já exibida, com oferta da lista guardada | 3 → 2 GETs | [Bancada](../../tests/grupo_envio_paginacao_cli.rs#L280) |
 | `indice.caminho` | Descoberta do caminho do banco | 0 | [Contrato](../../contracts/cli/indice-caminho.md) |
 | `indice.consultar` | Referência do Todos | — | [Evidência](../../contracts/evidencias/indice-consultar.md) · sem comando equivalente |
 | `indice.resumo` | Referência do Todos | — | [Evidência](../../contracts/evidencias/indice-resumo.md) · sem comando equivalente |
@@ -101,7 +101,7 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `unidade.listar_grupos_bloco` | Lista de grupos com oferta guardada na mesma sessão e unidade | 3 sem ofertas no índice, 2 com o menu de blocos de assinatura, 1 com o link dos grupos | [Replay de Goiás](../../src/grupos_bloco_cli/acervo.rs) · [PEN3](https://github.com/franklinbaldo/ies/pull/1271) · [Contrato](../../contracts/cli/unidade-listar-grupos-bloco.md) |
 | `unidade.listar_grupos_contatos` | Lista da unidade com oferta guardada pelo Controle | 2 → 1; 3 se a oferta for desmentida e a releitura encontrar a lista | [Teste da listagem](../../src/unidade_grupos_contatos/tests.rs) · [Contrato](../../contracts/cli/unidade-listar-grupos-contatos.md) |
 | `unidade.listar_grupos_email` | Catálogo, inclusive vazio explícito | 2 | [Bancada](../../tests/aies_grupo_email_criar_cli.rs#L108) |
-| `unidade.listar_grupos_envio` | Página exibida ou mudança de página oferecida | 2 ou 3 | [Bancada](../../tests/grupo_envio_paginacao_cli.rs#L280) |
+| `unidade.listar_grupos_envio` | Página exibida ou mudança de página oferecida, com menu da lista guardado | 2 → 1 GET; 3 → 2 com um POST de página | [Bancada](../../tests/grupo_envio_paginacao_cli.rs#L280) |
 | `unidade.listar_lixeira` | Lista da unidade, com link guardado pelo Controle | 2 → 1 | [PEN3](../validacao-live/2026-12-09-pen3-reuso-listas-unidade.md) · [Contrato](../../contracts/cli/unidade-listar-lixeira.md) |
 | `unidade.listar_marcadores` | Vista já adequada, ou troca e restauração | 2 ou 6 | [Contrato](../../contracts/cli/marcador-listar.md) |
 | `unidade.listar_prazos` | Primeira lista da unidade com link guardado pelo Controle | 2 → 1 GET; 3 se a oferta expirar e o Controle publicar o link novamente | [PEN3](../validacao-live/2026-12-09-pen3-lista-prazos-vazia.md#medição-pela-cli) · [Replay de Goiás e UnB](../../src/unidade_prazos_cli/acervo.rs) · [Contrato](../../contracts/cli/unidade-listar-prazos.md) |
