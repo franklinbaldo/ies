@@ -52,6 +52,7 @@ pub(super) enum EstadoExtra {
     Movimento(bool),
     Email(bool),
     InclusaoMultipla(bool),
+    BaixarPdf,
 }
 
 fn semear_numero_repetido(banco: &mut Connection, origem: &Instalacao) {
@@ -144,6 +145,32 @@ fn semear_movimento(banco: &Connection, origem: &Instalacao) {
     }
     let upload =
         pdf_externo::receber_conteudo(banco, origem, CENARIO, "7", "movimentacao.pdf", BYTES_PDF)
+            .unwrap();
+    let pdf = pdf_externo::cadastrar(banco, origem, CENARIO, "7", "293", upload.id).unwrap();
+    assert_eq!(pdf.numero_sei, DOC_PDF);
+    assert_eq!(pdf.id_publico(), ID_PDF);
+}
+
+fn semear_pdf_para_baixar(banco: &Connection, origem: &Instalacao) {
+    use iesei::pdf_externo::{self, Processo, TipoExterno};
+    pdf_externo::semear(
+        banco,
+        origem,
+        CENARIO,
+        &Processo {
+            id: "7".into(),
+            nup: NUP_A.into(),
+            unidade: "TESTE".into(),
+        },
+        &TipoExterno {
+            id: "293".into(),
+            nome: "Anexo".into(),
+            limite_bytes: 1024,
+        },
+    )
+    .unwrap();
+    let upload =
+        pdf_externo::receber_conteudo(banco, origem, CENARIO, "7", "baixar.pdf", BYTES_PDF)
             .unwrap();
     let pdf = pdf_externo::cadastrar(banco, origem, CENARIO, "7", "293", upload.id).unwrap();
     assert_eq!(pdf.numero_sei, DOC_PDF);
@@ -331,6 +358,7 @@ pub(super) fn estado(com_segundo: bool, modo: EstadoExtra) -> (Connection, Insta
         | EstadoExtra::CanceladoAntesDaLista
         | EstadoExtra::NumeroIgualEmOutroProcesso => {}
         EstadoExtra::Movimento(_) => semear_movimento(&banco, &origem),
+        EstadoExtra::BaixarPdf => semear_pdf_para_baixar(&banco, &origem),
         EstadoExtra::InclusaoMultipla(_) => {
             for processo in ["7", "8"] {
                 iesei::documentos_simulados::registrar_tipo(
