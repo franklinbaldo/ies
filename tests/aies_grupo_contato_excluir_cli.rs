@@ -377,7 +377,7 @@ fn verificar_bancada(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE")
-            .env("IES_INDICE_FILE", pasta.0.join("indice.sqlite3"))
+            .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
             .env_remove("IES_SEM_INDICE");
         if !reusar_indice || args.get(1) == Some(&"obter") {
             comando.env("IES_SEM_INDICE", "1");

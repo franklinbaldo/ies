@@ -97,14 +97,14 @@ fn criacao_alteracao_e_exclusao_reusam_o_catalogo_da_sessao() {
 
 fn conferir_mutacoes(reusar: bool) {
     let economia = usize::from(reusar);
-    let catalogo = LISTA[economia..].iter().copied();
-    let previa_cadastro = catalogo.chain([("GET", CADASTRAR), ("POST", AUTOCOMPLETAR)]);
+    let catalogo = || LISTA[economia..].iter().copied();
+    let previa_cadastro = catalogo().chain([("GET", CADASTRAR), ("POST", AUTOCOMPLETAR)]);
     let cadastro = previa_cadastro
         .clone()
         .chain([("POST", CADASTRAR)])
-        .chain(catalogo)
+        .chain(catalogo())
         .chain([("GET", CONSULTAR)]);
-    let previa = catalogo.chain([
+    let previa = catalogo().chain([
         ("GET", CONSULTAR),
         ("GET", ALTERAR),
         ("POST", AUTOCOMPLETAR),
@@ -118,15 +118,15 @@ fn conferir_mutacoes(reusar: bool) {
         .chain(previa.clone())
         .chain(previa)
         .chain([("POST", ALTERAR)])
-        .chain(catalogo)
+        .chain(catalogo())
         .chain([("GET", CONSULTAR)])
         .chain(LISTA)
         .chain([("GET", CONSULTAR)])
-        .chain(catalogo)
-        .chain(catalogo)
+        .chain(catalogo())
+        .chain(catalogo())
         .chain([("POST", EXCLUIR)])
-        .chain(catalogo)
-        .chain(catalogo)
+        .chain(catalogo())
+        .chain(catalogo())
         .chain(cadastro)
         .collect();
     verificar_bancada(
