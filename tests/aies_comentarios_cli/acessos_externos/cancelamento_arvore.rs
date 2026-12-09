@@ -60,24 +60,23 @@ fn data_hora_publicada(valor: &Value) {
 
 #[test]
 fn arvore_guardada_reduz_cancelamento_sem_mudar_post_ou_releitura() {
-    let ((previa_com_indice, confirmado_com_indice), eventos_quentes) =
+    let ensaiar = |opcao_indice| {
         com_bancada(Modo::Completa, preparar, |chamar| {
-            assert!(chamar(LISTAR).status.success());
-            let previa = chamar(CANCELAR);
-            let confirmado = chamar(&[CANCELAR, &["--confirmar"]].concat());
-            (previa, confirmado)
-        });
-    let ((previa_sem_indice, confirmado_sem_indice), eventos_frios) =
-        com_bancada(Modo::Desconhecida, preparar, |chamar| {
-            let previa = chamar(CANCELAR);
-            let confirmado = chamar(&[CANCELAR, &["--confirmar"]].concat());
-            (previa, confirmado)
-        });
+            let lista = json(&chamar(&[LISTAR, &[opcao_indice]].concat()));
+            let previa = json(&chamar(&[CANCELAR, &[opcao_indice]].concat()));
+            let confirmado = json(&chamar(
+                &[CANCELAR, &["--confirmar", opcao_indice]].concat(),
+            ));
+            (lista, previa, confirmado)
+        })
+    };
+    let ((lista_com_indice, previa_com_indice, confirmado_com_indice), eventos_quentes) =
+        ensaiar("__indice");
+    let ((lista_sem_indice, previa_sem_indice, confirmado_sem_indice), eventos_frios) =
+        ensaiar("__sem_indice");
 
-    let previa_com_indice = json(&previa_com_indice);
-    let confirmado_com_indice = json(&confirmado_com_indice);
-    let previa_sem_indice = json(&previa_sem_indice);
-    let confirmado_sem_indice = json(&confirmado_sem_indice);
+    assert_eq!(lista_com_indice, lista_sem_indice);
+    assert_eq!(lista_com_indice["requisicoes"], 4);
     for campo in ["processo", "id_acesso_externo", "motivo", "estado"] {
         assert_eq!(previa_com_indice[campo], previa_sem_indice[campo]);
         assert_eq!(confirmado_com_indice[campo], confirmado_sem_indice[campo]);
@@ -110,6 +109,10 @@ fn arvore_guardada_reduz_cancelamento_sem_mudar_post_ou_releitura() {
     assert_eq!(
         eventos_frios,
         [
+            "GET procedimento_controlar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET acesso_externo_gerenciar",
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
