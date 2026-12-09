@@ -38,11 +38,15 @@ fn bdd_273_02_cli_um_cancelamento_com_releitura_e_sem_retry() {
 
 #[test]
 fn cli_cancela_documento_e_rele_o_trabalho_do_processo_informado() {
-    conferir_cancelamento_com_releitura(&["--processo", "00001.000001/2026-01"]);
+    conferir_cancelamento_com_releitura(&["--processo", NUP_DO_DOCUMENTO]);
 }
 
 fn conferir_cancelamento_com_releitura(processo: &[&str]) {
     let pasta = Pasta::nova();
+    if !processo.is_empty() {
+        let (banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
+        registrar_processo_do_documento(&banco, &instalacao);
+    }
     let mut args = vec!["--json", "documento"];
     args.extend_from_slice(processo);
     args.extend([

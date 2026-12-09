@@ -76,13 +76,16 @@ fn agendar_publicacao_cli_confere_nova_linha_e_preserva_sequencia_apos_cancelar(
 
 #[test]
 fn agendar_e_cancelar_publicacao_reusa_trabalho_do_processo_informado() {
-    agendar_e_cancelar_publicacao(false, &["--processo", "00001.000001/2026-01"]);
+    agendar_e_cancelar_publicacao(false, &["--processo", NUP_DO_DOCUMENTO]);
 }
 
 fn agendar_e_cancelar_publicacao(com_indice: bool, processo: &[&str]) {
     let pasta = Pasta::nova();
     let caminho = pasta.0.join("anti-ies.sqlite3");
     let (banco, instalacao) = estado(&caminho, true, 1, false);
+    if !processo.is_empty() {
+        registrar_processo_do_documento(&banco, &instalacao);
+    }
     publicacao_documento::registrar(
         &banco,
         &instalacao,
