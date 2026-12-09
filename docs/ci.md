@@ -24,6 +24,16 @@ Para uma mudança Web com teste de acervo aplicável, execute o
 filtro que identifique os testes ignorados de replay pertinentes. Vincule o
 run do commit proposto na PR. Um filtro sem testes é erro.
 
+Para diagnosticar uma bancada da CLI no Linux, informe também o alvo Cargo.
+O workflow roda o teste selecionado e mostra a saída do teste, inclusive
+contagens e trilhas que a bancada imprimir. Os checks da PR continuam
+executando a suíte completa.
+
+```sh
+gh workflow run replay-focal.yml --ref minha-branch \
+  -f alvo_cli=aies_processo_enviar_cli -f filtro=bdd_333_custo
+```
+
 Use o [CI de acervo](../.github/workflows/ci.yml) para executar a suíte
 completa e gerar o binário Linux. Use essa execução para verificação ampla, investigação ou
 preparação de release. Os jobs usam cassettes verificadas e rodam sem
