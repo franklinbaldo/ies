@@ -175,8 +175,10 @@ pelo link da árvore que a abertura guardou.
 | Prévia, já assinado, cargo fora, outro assinante | abertura + 2 GET |
 | `--confirmar` (qualquer verificação) | abertura + 2 GET + 1 POST + verificação |
 
-Os testes conferem a sequência exata (`--processo` a frio: prévia 5,
-escrita 7).
+Com `--processo` e sem unidade explícita, a prévia usa 5 requisições com
+índice frio ou 3 com a árvore guardada. A confirmação usa 9 com índice
+desligado, 7 com índice frio ou 5 com a árvore guardada. Ela relê a árvore
+para conferir a assinatura.
 
 ## Fora do escopo
 

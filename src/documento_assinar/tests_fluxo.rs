@@ -312,3 +312,78 @@ fn caneta_com_outro_cargo_e_nao_confirmado() {
     let (r, _) = rodar_assinar(Some(CARGO), true, respostas);
     let _erro = r.unwrap_err();
 }
+
+#[test]
+fn arvore_guardada_reduz_a_previa_e_a_confirmacao_de_assinatura() {
+    use super::{AcaoDaAssinatura, Confirmacao, PedidoDaAssinatura, assinar_documento};
+    use crate::documento::NumeroDocumento;
+    use crate::indice_local::IndiceLocal;
+
+    let numero = NumeroDocumento::novo(DOC).unwrap();
+    let credenciais = credenciais();
+    let executar = |ambiente: &Ambiente, acao, respostas| {
+        rodar_com(ambiente, respostas, |sessao, processo, indice, rede| {
+            let pedido = PedidoDaAssinatura {
+                numero: &numero,
+                unidade: None,
+                processo: Some(processo),
+                acao,
+            };
+            assinar_documento(sessao, &pedido, indice, rede)
+        })
+    };
+    let inicial = || arvore_do_documento('N', &[]);
+    let assinada = || arvore_do_documento('S', &[caneta_da_sessao(CARGO)]);
+    let previa = || AcaoDaAssinatura::Previa { cargo: Some(CARGO) };
+    let confirmar = || {
+        AcaoDaAssinatura::Confirmar(Confirmacao {
+            cargo: CARGO,
+            credenciais: &credenciais,
+        })
+    };
+    let formulario = || vec![ok(tela_do_documento_50(ID, ID_DOC)), ok(tela_padrao())];
+
+    let com_indice = ambiente();
+    let (primeira, feitos) = executar(&com_indice, previa(), ate_a_tela(inicial()));
+    assert_eq!(primeira.unwrap().requisicoes, 5);
+    assert_eq!(feitos, pedidos_ate_a_tela());
+
+    let (quente, feitos) = executar(
+        &com_indice,
+        previa(),
+        com(vec![ok(inicial())], formulario()),
+    );
+    let quente = quente.unwrap();
+    assert_eq!(quente.requisicoes, 3);
+    assert_eq!(feitos, pedidos_ate_a_tela()[2..]);
+
+    let (quente, feitos) = executar(
+        &com_indice,
+        confirmar(),
+        com(
+            com(vec![ok(inicial())], formulario()),
+            vec![ok(resposta_aceita()), ok(assinada())],
+        ),
+    );
+    let quente = quente.unwrap();
+    assert_eq!(quente.requisicoes, 5);
+    assert_eq!(feitos, pedidos_da_escrita()[2..]);
+
+    let mut sem_indice = ambiente();
+    sem_indice.indice = IndiceLocal::desligado();
+    let (fria, feitos) = executar(
+        &sem_indice,
+        confirmar(),
+        com(
+            com(ate_a_tela(inicial()), vec![ok(resposta_aceita())]),
+            abertura(assinada()),
+        ),
+    );
+    let fria = fria.unwrap();
+    assert_eq!(fria.requisicoes, 9);
+    let mut esperados = pedidos_da_escrita();
+    esperados.pop();
+    esperados.extend(pedidos_da_abertura());
+    assert_eq!(feitos, esperados);
+    assert_eq!(fria.resultado, quente.resultado);
+}
