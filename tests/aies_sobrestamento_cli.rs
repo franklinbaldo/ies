@@ -137,7 +137,7 @@ enum IndiceDeTeste {
 impl IndiceDeTeste {
     fn requisicoes_na_confirmacao(self) -> usize {
         match self {
-            Self::Desligado => 8,
+            Self::Desligado => 6,
             Self::Frio => 6,
             Self::Aquecido => 5,
         }
@@ -313,6 +313,8 @@ fn executar(sobrestado: bool, confirmar: bool, indice: IndiceDeTeste) {
             &pedidos[..2],
             ["GET procedimento_trabalhar", "GET procedimento_visualizar"]
         );
+    }
+    if confirmar {
         assert_eq!(pedidos[requisicoes - 1], "GET procedimento_visualizar");
     }
 }

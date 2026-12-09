@@ -55,8 +55,8 @@ código não foi exercitado em instalação de treinamento nesta PR.
 | Uso inválido (NUP/motivo) | 0 | 0 |
 | Prévia a frio pelo Controle | 3 GET | 0 |
 | Prévia com link de trabalho guardado | 2 GET | 0 |
-| Confirmação sobrestar a frio | 5 GET + 1 POST = 6 | 1 POST |
-| Confirmação retomar a frio | 6 GET = 6 | 1 GET de escrita |
+| Confirmação de sobrestamento sem índice, com árvore publicada na abertura | 5 GET + 1 POST = 6 | 1 POST |
+| Confirmação de retomada sem índice, com árvore publicada na abertura | 6 GET = 6 | 1 GET de escrita |
 | Recusa de situação/barra | só abertura | 0 |
 | Recusa de tela | abertura + 1 GET | 0 |
 | Falha após escrita | mesma contagem + leitura verificadora | 1, sem retry |

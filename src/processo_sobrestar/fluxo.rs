@@ -2,7 +2,8 @@
 //! sem retry e com uma leitura nova para verificar o estado do processo.
 //! O formulário e a função são extraídos da mesma geração da sessão.
 use super::{
-    Acao, ErroSobrestamento, EstadoDaMudanca, PedidoDaMudanca, Previa, preparar_com_acao, tela,
+    Acao, ErroSobrestamento, EstadoDaMudanca, PedidoDaMudanca, Preparada, Previa,
+    preparar_com_acao, tela,
 };
 use crate::arvore_processo::{AbertoEm, ler_endereco_de_retomar};
 use crate::formulario_web::{
@@ -13,7 +14,9 @@ use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo_concluir::FalhaDoEnvio;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela, pela_funcao};
-use crate::processo_obter::{EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, obter_processo};
+use crate::processo_obter::{
+    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, obter_processo, reler_arvore_publicada,
+};
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioDoControle as _;
 
@@ -36,8 +39,12 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
         return Err(ErroSobrestamento::MotivoVazio);
     }
     let mut rede = Contador::novo(envio);
-    let (mut previa, endereco, cookie) =
-        preparar_com_acao(sessao, nup, unidade, acao, indice, &mut rede)?;
+    let Preparada {
+        mut previa,
+        endereco,
+        cookie,
+        arvore,
+    } = preparar_com_acao(sessao, nup, unidade, acao, indice, &mut rede)?;
     if !confirmar {
         return Ok(previa);
     }
@@ -107,12 +114,29 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
             .is_none()
         }
     };
-    let verificado = obter_processo(sessao, &leitura(nup, unidade, false), indice, &mut rede);
+    let pedido = leitura(nup, unidade, false);
+    let lida = match arvore {
+        Some(arvore) => reler_arvore_publicada(
+            sessao,
+            &pedido,
+            indice,
+            &mut rede,
+            &arvore,
+            &previa.id_procedimento,
+        ),
+        None => Ok(None),
+    }
+    .map_err(ErroSobrestamento::NaoConfirmadoNaReleitura)?;
+    let depois = match lida {
+        Some(arvore) => arvore,
+        None => {
+            obter_processo(sessao, &pedido, indice, &mut rede)
+                .map_err(ErroSobrestamento::NaoConfirmadoNaReleitura)?
+                .arvore
+        }
+    }
+    .aberto_em;
     previa.requisicoes = rede.feitas();
-    let depois = verificado
-        .map_err(ErroSobrestamento::NaoConfirmadoNaReleitura)?
-        .arvore
-        .aberto_em;
     // O estado posterior pode ter mudado por outro agente; resposta de
     // escrita recusada ou perdida não prova autoria, mesmo se coincidir.
     if !resposta_de_escrita_aceita {
