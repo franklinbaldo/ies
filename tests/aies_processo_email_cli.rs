@@ -11,6 +11,7 @@ use iesei::processos::{self, Destino, ProcessoSimulado};
 use native_tls::{Identity, TlsAcceptor};
 use rusqlite::Connection;
 use serde_json::Value;
+use sha2::Digest;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -234,6 +235,41 @@ fn remover_link_formulario(pasta: &Pasta) {
     assert_eq!(banco.changes(), 1);
 }
 
+fn diagnostico_link_formulario(pasta: &Pasta) -> (usize, usize, usize) {
+    let cookie = fs::read_to_string(pasta.0.join("cookie")).unwrap();
+    let geracao = hex::encode(sha2::Sha256::digest(cookie.trim().as_bytes()));
+    let banco = Connection::open(pasta.indice()).unwrap();
+    let mut consulta = banco
+        .prepare(
+            "SELECT geracao_sessao, unidade, url FROM link_assinado \
+             WHERE acao='procedimento_enviar_email' AND objeto='10'",
+        )
+        .unwrap();
+    let linhas = consulta
+        .query_map([], |linha| {
+            Ok((
+                linha.get::<_, String>(0)?,
+                linha.get::<_, String>(1)?,
+                linha.get::<_, String>(2)?,
+            ))
+        })
+        .unwrap();
+    let mut total = 0;
+    let mut chave_atual = 0;
+    let mut url_do_processo = 0;
+    for linha in linhas {
+        let (geracao_guardada, unidade, url) = linha.unwrap();
+        total += 1;
+        chave_atual += usize::from(geracao_guardada == geracao && unidade == "110000001");
+        url_do_processo += usize::from(
+            url.starts_with(&format!("{ORIGEM}/controlador.php?"))
+                && url.contains("acao=procedimento_enviar_email")
+                && url.contains("id_procedimento=10"),
+        );
+    }
+    (total, chave_atual, url_do_processo)
+}
+
 #[test]
 fn url_do_formulario_quente_reduz_um_get_e_fallback_nao_duplica_envio() {
     let previa = args(false);
@@ -252,8 +288,13 @@ fn url_do_formulario_quente_reduz_um_get_e_fallback_nao_duplica_envio() {
             let confirmado = chamar(&confirmar, false);
             (json(&inicial), json(&trabalho), json(&confirmado))
         });
-    let ((previa_inicial, quentes, confirmado), eventos_quentes) = bancada(|chamar, _| {
+    let ((previa_inicial, quentes, confirmado), eventos_quentes) = bancada(|chamar, pasta| {
         let fria = chamar(&previa, false);
+        assert_eq!(
+            diagnostico_link_formulario(pasta),
+            (1, 1, 1),
+            "formulário publicado deveria ficar indexado para a sessão/unidade/processo atuais"
+        );
         let quente = chamar(&previa, false);
         let confirmado = chamar(&confirmar, false);
         (json(&fria), json(&quente), json(&confirmado))
