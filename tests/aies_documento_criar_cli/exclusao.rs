@@ -194,6 +194,14 @@ fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
             "1000002",
             "--confirmar",
         ];
+        let previa = [
+            "--json",
+            "documento",
+            "--processo",
+            NUP,
+            "excluir",
+            "1000002",
+        ];
         let (saidas, trilha, estado) = executar_jornada(
             &pasta,
             false,
@@ -201,7 +209,7 @@ fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
             false,
             com_indice,
             |_, _| {},
-            |comando, _| [comando(&criar(true)), comando(&excluir)],
+            |comando, _| [comando(&criar(true)), comando(&previa), comando(&excluir)],
         );
         for saida in &saidas {
             assert!(
@@ -210,7 +218,16 @@ fn cli_rele_exclusao_com_o_link_guardado_do_processo() {
                 String::from_utf8_lossy(&saida.stderr)
             );
         }
-        assert_eq!(json(&saidas[1])["confirmado"], true);
+        let contagem_esperada = if com_indice { [2, 6] } else { [4, 10] };
+        for (saida, esperado) in saidas[1..].iter().zip(contagem_esperada) {
+            assert_eq!(
+                json(saida)["requisicoes"],
+                esperado,
+                "contagem CLI divergente; trilha={trilha:?}"
+            );
+        }
+        assert_eq!(json(&saidas[1])["confirmado"], false);
+        assert_eq!(json(&saidas[2])["confirmado"], true);
         let escritas: Vec<_> = trilha
             .iter()
             .enumerate()
