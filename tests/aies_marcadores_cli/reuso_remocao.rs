@@ -10,8 +10,8 @@ fn trecho(caso: Caso, aquecida: bool, confirmar: bool) -> (u64, Vec<String>) {
             .iter()
             .filter(|evento| evento.as_str() == "GET andamento_marcador_gerenciar")
             .count(),
-        1 + usize::from(confirmar),
-        "a confirmação relê os marcadores depois do POST: {eventos:?}"
+        2 + usize::from(confirmar),
+        "a abertura consulta marcadores e ação de remoção; a confirmação também relê após o POST: {eventos:?}"
     );
     assert_eq!(
         eventos
