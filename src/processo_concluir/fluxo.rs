@@ -63,7 +63,16 @@ pub(crate) fn concluir_processo<V: EnvioDoProcesso>(
             if pedido.confirmar {
                 let cookie = acoes.cookie.clone();
                 let falha = escrever(&mut rede, sessao, &instalacao, &cookie, acao, &id, &unidade)?;
-                let verificacao = verificar(sessao, &leitura(false), indice, &mut rede);
+                let verificacao = verificar(
+                    sessao,
+                    &leitura(false),
+                    indice,
+                    &mut rede,
+                    acoes
+                        .endereco_da_arvore
+                        .as_ref()
+                        .map(|url| (url, id.as_str())),
+                );
                 conciliar(forma, &aberto_em, &unidade, falha, verificacao)?
             } else {
                 DesfechoDaConclusao::Previa { forma }

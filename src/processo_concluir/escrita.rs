@@ -4,12 +4,13 @@
 //! de `aberto_em`, o cookie, o GET de uma tela antes da escrita e o GET que
 //! é a própria escrita (a URL do corpo de uma função da tela do nó).
 use super::erro::{FalhaDoEnvio, VerificacaoPorLeitura};
-use crate::arvore_processo::{AbertoEm, MotivoAbertoEm};
+use crate::arvore_processo::{AbertoEm, EnderecoDaArvore, MotivoAbertoEm};
 use crate::formulario_web::{ErroSubmissaoFormulario, RespostaDoPost, SubmissaoDerivada};
 use crate::indice_local::IndiceLocal;
 use crate::processo::NumeroProcesso;
 use crate::processo_obter::{
     EnvioDoProcesso, PedidoDeAndamentos, PedidoDoProcesso, SessaoDoProcesso, obter_processo,
+    reler_arvore_publicada,
 };
 use crate::transporte::validacao_da_infra::mensagem_de_validacao_da_infra;
 use crate::transporte::{FalhaTransporte, RespostaWeb, decodificar_resposta};
@@ -49,9 +50,19 @@ pub(crate) fn verificar<V: EnvioDoProcesso>(
     pedido: &PedidoDoProcesso<'_>,
     indice: &IndiceLocal,
     rede: &mut Contador<'_, V>,
+    publicada: Option<(&EnderecoDaArvore, &str)>,
 ) -> VerificacaoPorLeitura {
-    match obter_processo(sessao, pedido, indice, rede) {
-        Ok(lido) => match siglas_abertas(&lido.arvore.aberto_em) {
+    let lida = match publicada {
+        Some((endereco, id)) => reler_arvore_publicada(sessao, pedido, indice, rede, endereco, id),
+        None => Ok(None),
+    };
+    let lida = match lida {
+        Ok(None) => obter_processo(sessao, pedido, indice, rede).map(|aberto| aberto.arvore),
+        Ok(Some(arvore)) => Ok(arvore),
+        Err(erro) => Err(erro),
+    };
+    match lida {
+        Ok(arvore) => match siglas_abertas(&arvore.aberto_em) {
             Ok(siglas) => VerificacaoPorLeitura::Lida(siglas),
             Err(motivo) => VerificacaoPorLeitura::SituacaoNaoLida(motivo),
         },

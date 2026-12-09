@@ -74,7 +74,16 @@ pub(crate) fn reabrir_processo<V: EnvioDoProcesso>(
                         url.as_str(),
                         FalhaDoEnvio::RedirecionamentoNaReabertura,
                     );
-                    let verificacao = verificar(sessao, &leitura(false), indice, &mut rede);
+                    let verificacao = verificar(
+                        sessao,
+                        &leitura(false),
+                        indice,
+                        &mut rede,
+                        acoes
+                            .endereco_da_arvore
+                            .as_ref()
+                            .map(|url| (url, id.as_str())),
+                    );
                     conciliar(forma, &aberto_em, &unidade, falha, verificacao)?
                 } else {
                     DesfechoDaReabertura::Previa
