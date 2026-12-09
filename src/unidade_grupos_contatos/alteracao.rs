@@ -5,6 +5,7 @@ use super::exclusao::{Pagina, abrir, id_lexical};
 use super::oculto;
 use super::{ACAO, FORM, Grupo, linha_por_id, web};
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
@@ -12,10 +13,11 @@ use crate::formulario_web::{
     SubmissaoDerivada, TelaServida, consulta_do_controlador, derivar_submissao,
     enviar_submissao_via, localizar_formulario, valor_da_lupa,
 };
+use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::{decodificar_resposta, sessao::ReferenciasDaSessao};
-use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
+use crate::visao_do_controle::{EnvioContado, EnvioDoControle, EnvioHttps};
 use anyhow::{Context, ensure};
 use clap::Args;
 use serde::Serialize;
@@ -232,11 +234,12 @@ struct Resultado<'a> {
     requisicoes: usize,
 }
 
-fn alterar<'a>(
+fn alterar<'a, V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade: Option<&str>,
     alteracao: &'a Alteracao,
-    envio: &mut impl EnvioDoControle,
+    colheita: &Colheita<'_>,
+    envio: &mut EnvioContado<V>,
 ) -> anyhow::Result<Resultado<'a>> {
     ensure!(
         !alteracao.confirmar || sessao.origem() == "https://sei.test/sei",
@@ -246,7 +249,7 @@ fn alterar<'a>(
         !alteracao.contato.trim().is_empty(),
         "Informe o nome completo do contato"
     );
-    let antes = abrir(sessao, unidade, envio)?;
+    let antes = abrir(sessao, unidade, colheita, envio)?;
     let contexto = web::Contexto::do_controle(&antes.instalacao, &antes.url)
         .context("CatalogoDeContatosSemContexto")?;
     let grupo = encontrar_grupo(&antes, &alteracao.id)?;
@@ -292,7 +295,7 @@ fn alterar<'a>(
         let aviso =
             "Alteração do grupo de contatos não confirmada. Consulte o grupo antes de repetir";
         let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let relida = abrir(sessao, Some(&antes.unidade), envio).context(aviso)?;
+        let relida = abrir(sessao, Some(&antes.unidade), colheita, envio).context(aviso)?;
         let RespostaDoEnvio::Redirecionamento(retorno) = resposta.context(aviso)? else {
             anyhow::bail!(aviso);
         };
@@ -328,15 +331,23 @@ fn alterar<'a>(
         contato_anterior,
         contato,
         confirmado: alteracao.confirmar,
-        requisicoes: if alteracao.confirmar { 9 } else { 5 },
+        requisicoes: envio.pedidos.total(),
     })
 }
 
 pub(super) fn executar(cli: &crate::Cli, alteracao: &Alteracao) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let recibo = alterar(&sessao, cli.unidade.as_deref(), alteracao, &mut EnvioHttps)?;
+    let colheita = Colheita::das_referencias(&indice, &sessao);
+    let recibo = alterar(
+        &sessao,
+        cli.unidade.as_deref(),
+        alteracao,
+        &colheita,
+        &mut EnvioContado::novo(EnvioHttps),
+    )?;
     if cli.json {
         println!("{}", serde_json::to_string(&recibo)?);
     } else {

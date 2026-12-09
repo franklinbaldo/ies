@@ -3,6 +3,7 @@ use super::consulta::{Contato, campo, ler_detalhes, limpo};
 use super::exclusao::{Pagina, abrir, id_lexical};
 use super::{ACAO, Grupo, oculto, web::Contexto};
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
@@ -10,10 +11,11 @@ use crate::formulario_web::{
     SubmissaoDerivada, TelaServida, consulta_do_controlador, derivar_submissao,
     enviar_submissao_via, localizar_formulario, valor_da_lupa,
 };
+use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::sessao::ReferenciasDaSessao;
-use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
+use crate::visao_do_controle::{EnvioContado, EnvioDoControle, EnvioHttps};
 use anyhow::{Context, ensure};
 use clap::Args;
 use serde::Serialize;
@@ -253,11 +255,12 @@ struct Resultado<'a> {
     requisicoes: usize,
 }
 
-fn criar<'a>(
+fn criar<'a, V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade: Option<&str>,
     cadastro: &'a Cadastro,
-    envio: &mut impl EnvioDoControle,
+    colheita: &Colheita<'_>,
+    envio: &mut EnvioContado<V>,
 ) -> anyhow::Result<Resultado<'a>> {
     ensure!(
         !cadastro.confirmar || sessao.origem() == "https://sei.test/sei",
@@ -267,7 +270,7 @@ fn criar<'a>(
         !cadastro.contato.trim().is_empty(),
         "Informe o nome completo do contato"
     );
-    let antes: Pagina = abrir(sessao, unidade, envio)?;
+    let antes: Pagina = abrir(sessao, unidade, colheita, envio)?;
     let url = url_novo(&antes.instalacao, &antes.url, &antes.html)?;
     let cookie = sessao.cookie().valor()?;
     let resposta = envio.get(&url, cookie)?;
@@ -285,7 +288,7 @@ fn criar<'a>(
         let aviso =
             "Cadastro do grupo de contatos não confirmado. Consulte o catálogo antes de repetir";
         let resposta = enviar_submissao_via(s, sessao.cookie(), |s, c| envio.post(s, c));
-        let relida = abrir(sessao, Some(&antes.unidade), envio).context(aviso)?;
+        let relida = abrir(sessao, Some(&antes.unidade), colheita, envio).context(aviso)?;
         let RespostaDoEnvio::Redirecionamento(retorno) = resposta.context(aviso)? else {
             anyhow::bail!(aviso);
         };
@@ -315,15 +318,23 @@ fn criar<'a>(
         descricao: &cadastro.descricao,
         contato,
         confirmado: cadastro.confirmar,
-        requisicoes: if cadastro.confirmar { 8 } else { 4 },
+        requisicoes: envio.pedidos.total(),
     })
 }
 
 pub(super) fn executar(cli: &crate::Cli, cadastro: &Cadastro) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let resultado = criar(&sessao, cli.unidade.as_deref(), cadastro, &mut EnvioHttps)?;
+    let colheita = Colheita::das_referencias(&indice, &sessao);
+    let resultado = criar(
+        &sessao,
+        cli.unidade.as_deref(),
+        cadastro,
+        &colheita,
+        &mut EnvioContado::novo(EnvioHttps),
+    )?;
     if cli.json {
         println!("{}", serde_json::to_string(&resultado)?);
     } else {

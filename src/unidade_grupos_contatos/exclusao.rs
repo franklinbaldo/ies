@@ -1,6 +1,7 @@
 //! Exclusão singular com confirmação no catálogo publicado pela unidade.
 use super::{ACAO, FORM, Grupo, linha_por_id, oculto, unico, web};
 use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     CodificacaoDaTela, ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
@@ -8,10 +9,13 @@ use crate::formulario_web::{
     SubmissaoDerivada, TelaServida, consulta_do_controlador, decodificar_atributo,
     derivar_submissao_com_action, enviar_submissao_via, localizar_formulario,
 };
+use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::tela_html::{HtmlServido, arvore};
+use crate::transporte::FalhaTransporte;
+use crate::transporte::envio_post::{decodificar_tela_get, ler_tela_via};
 use crate::transporte::sessao::ReferenciasDaSessao;
-use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
+use crate::visao_do_controle::{EnvioContado, EnvioDoControle, EnvioHttps};
 use anyhow::{Context, ensure};
 use serde::Serialize;
 
@@ -180,26 +184,51 @@ pub(super) struct Pagina {
 pub(super) fn abrir(
     sessao: &ReferenciasDaSessao,
     unidade: Option<&str>,
+    colheita: &Colheita<'_>,
     transporte: &mut impl EnvioDoControle,
 ) -> anyhow::Result<Pagina> {
-    let controle = crate::transporte::envio_post::ler_tela_via(
+    let cookie = sessao.cookie().valor()?;
+    let instalacao =
+        Instalacao::interpretar(sessao.origem()).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    if let Some(contexto) = web::Contexto::do_controle(&instalacao, sessao.url_do_controle())
+        && let Some((_, pagina)) = colheita.tentar_lista(
+            ACAO,
+            unidade,
+            |url| {
+                decodificar_tela_get(&instalacao, url, transporte.get(url, cookie)?)
+                    .map(|(html, mime)| (url.to_owned(), html, mime))
+            },
+            |tela, unidade| ler_pagina(&instalacao, &contexto, unidade, tela).ok(),
+        )?
+    {
+        return Ok(pagina);
+    }
+    let controle = ler_tela_via(
         sessao.url_do_controle(),
         sessao.cookie(),
         sessao.origem(),
         |url, cookie| transporte.get(url, cookie),
     )?;
+    colheita.colher(&controle.html, Some(&controle.mime));
     let (unidade, contexto, url) =
         web::menu(&controle.instalacao, &controle.url, &controle.html, unidade)?;
-    let resposta = transporte.get(&url, sessao.cookie().valor()?)?;
-    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime);
-    let html = crate::transporte::decodificar_resposta(resposta)?;
-    let grupos = super::ler(&controle.instalacao, &html, &unidade, &contexto)?.grupos;
+    let (html, mime) = decodificar_tela_get(&instalacao, &url, transporte.get(&url, cookie)?)?;
+    ler_pagina(&instalacao, &contexto, &unidade, (url, html, mime))
+}
+
+fn ler_pagina(
+    instalacao: &Instalacao,
+    contexto: &web::Contexto<'_>,
+    unidade: &str,
+    (url, html, mime): (String, HtmlServido, String),
+) -> anyhow::Result<Pagina> {
+    let grupos = super::ler(instalacao, &html, unidade, contexto)?.grupos;
     Ok(Pagina {
-        instalacao: controle.instalacao,
+        instalacao: instalacao.clone(),
         url,
-        unidade,
+        unidade: unidade.to_owned(),
         html,
-        codificacao,
+        codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime),
         grupos,
     })
 }
@@ -213,18 +242,19 @@ struct Resultado<'a> {
     requisicoes: usize,
 }
 
-fn excluir<'a>(
+fn excluir<'a, V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade: Option<&str>,
     id: &'a str,
     confirmar: bool,
-    envio: &mut impl EnvioDoControle,
+    colheita: &Colheita<'_>,
+    envio: &mut EnvioContado<V>,
 ) -> anyhow::Result<Resultado<'a>> {
     ensure!(
         !confirmar || sessao.origem() == "https://sei.test/sei",
         "ConfirmacaoDaExclusaoDeContatosRestritaABancada"
     );
-    let pagina = abrir(sessao, unidade, envio)?;
+    let pagina = abrir(sessao, unidade, colheita, envio)?;
     let grupo = pagina
         .grupos
         .iter()
@@ -248,7 +278,7 @@ fn excluir<'a>(
         let aviso =
             "Exclusão do grupo de contatos não confirmada. Consulte o catálogo antes de repetir";
         let retorno = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let depois = abrir(sessao, Some(&pagina.unidade), envio).context(aviso)?;
+        let depois = abrir(sessao, Some(&pagina.unidade), colheita, envio).context(aviso)?;
         let RespostaDoEnvio::Redirecionamento(retorno) = retorno.context(aviso)? else {
             anyhow::bail!(aviso);
         };
@@ -265,20 +295,23 @@ fn excluir<'a>(
         id_grupo: id,
         nome: grupo.nome.clone(),
         confirmado: confirmar,
-        requisicoes: if confirmar { 5 } else { 2 },
+        requisicoes: envio.pedidos.total(),
     })
 }
 
 pub(super) fn executar(cli: &crate::Cli, id: &str, confirmar: bool) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     let resultado = excluir(
         &sessao,
         cli.unidade.as_deref(),
         id,
         confirmar,
-        &mut EnvioHttps,
+        &colheita,
+        &mut EnvioContado::novo(EnvioHttps),
     )?;
     if cli.json {
         println!("{}", serde_json::to_string(&resultado)?);
