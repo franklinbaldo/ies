@@ -33,23 +33,29 @@ fn bdd_273_01_cli_previa_sem_cancelar_documento() {
 
 #[test]
 fn bdd_273_02_cli_um_cancelamento_com_releitura_e_sem_retry() {
+    conferir_cancelamento_com_releitura(&[]);
+}
+
+#[test]
+fn cli_cancela_documento_e_rele_o_trabalho_do_processo_informado() {
+    conferir_cancelamento_com_releitura(&["--processo", "00001.000001/2026-01"]);
+}
+
+fn conferir_cancelamento_com_releitura(processo: &[&str]) {
     let pasta = Pasta::nova();
-    let confirmacao = executar(
-        &pasta,
-        &[
-            "--json",
-            "documento",
-            "cancelar",
-            DOC,
-            "--motivo",
-            "Teste ficticio",
-            "--confirmar",
-            "__sem_indice",
-            "__eventos",
-            "__medir",
-        ],
-        8,
-    );
+    let mut args = vec!["--json", "documento"];
+    args.extend_from_slice(processo);
+    args.extend([
+        "cancelar",
+        DOC,
+        "--motivo",
+        "Teste ficticio",
+        "--confirmar",
+        "__sem_indice",
+        "__eventos",
+        "__medir",
+    ]);
+    let confirmacao = executar(&pasta, &args, 8);
     assert_eq!(
         confirmacao.status.code(),
         Some(0),

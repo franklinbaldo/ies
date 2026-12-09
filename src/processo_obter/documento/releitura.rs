@@ -21,8 +21,13 @@ pub(crate) fn reler_documento_com_unidade<V: EnvioDoProcesso>(
     envio: &mut V,
     antes: &DocumentoNaArvoreAberto,
 ) -> Result<DocumentoNaArvoreAberto, ErroDocumentoObter> {
+    let trabalho = antes
+        .trabalho
+        .as_ref()
+        .map(|url| url.as_str())
+        .or_else(|| antes.trabalho_da_origem(sessao));
     let (Some(trabalho), Some(unidade), Ok(nup), Ok(sistema), Ok(unidade_id)) = (
-        &antes.trabalho,
+        trabalho,
         antes.unidade.as_deref(),
         NumeroProcesso::novo(&antes.processo.nup),
         id_decimal(sessao.url_do_controle, "infra_sistema"),
@@ -30,14 +35,14 @@ pub(crate) fn reler_documento_com_unidade<V: EnvioDoProcesso>(
     ) else {
         return abrir_documento_com_unidade(sessao, pedido, indice, envio);
     };
-    if !compativel_com_unidade(trabalho.as_str(), sistema, unidade_id) {
+    if !compativel_com_unidade(trabalho, sistema, unidade_id) {
         return abrir_documento_com_unidade(sessao, pedido, indice, envio);
     }
     let leitura = leitura(&nup, Some(unidade), true);
     let (mut contexto, mut rede) = preparar_abertura(sessao, &leitura, indice, envio)?;
     let numero = pedido.numero.as_str();
     contexto.documento_procurado = Some(numero);
-    let (html, mime) = match rede.get(trabalho.as_str())? {
+    let (html, mime) = match rede.get(trabalho)? {
         Lida::Html { html, mime } => (html, mime),
         Lida::Login => {
             return Err(
@@ -52,7 +57,7 @@ pub(crate) fn reler_documento_com_unidade<V: EnvioDoProcesso>(
     let (aberta, unidade) = abrir_trabalho(
         &mut rede,
         &contexto,
-        trabalho.as_str(),
+        trabalho,
         &antes.processo.id,
         (&html, &mime),
     )?;
