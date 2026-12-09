@@ -105,3 +105,92 @@ fn releitura_503_apos_cadastrar_preserva_causa_sem_reenvio() {
     assert_eq!(relida["ja_estava"], true);
     assert_eq!(relida["alterado"], false);
 }
+
+#[test]
+fn abrir_processo_aquece_o_link_para_confirmar_o_acompanhamento() {
+    let pasta = Pasta::nova();
+    let estado = EstadoInicial::SomenteH;
+    let (abertura, _, _, _) = executar_comando_na_pasta(
+        &pasta,
+        Comando {
+            args: &[
+                "__indice_grupos",
+                "processo",
+                NUP,
+                "--sem-andamentos",
+                "--sem-documentos",
+                "--sem-propriedades",
+                "--sem-marcadores",
+            ],
+            post: "",
+        },
+        estado,
+        false,
+        RespostaDeReleitura::Normal,
+        false,
+    );
+    assert!(
+        abertura.status.success(),
+        "{}",
+        String::from_utf8_lossy(&abertura.stderr)
+    );
+
+    let (fria, frio, depois_frio, _) = executar_comando(
+        ACOMPANHAR_G,
+        estado,
+        true,
+        RespostaDeReleitura::Normal,
+        false,
+    );
+    let (quente, aquecido, depois_quente, _) = executar_comando_na_pasta(
+        &pasta,
+        Comando {
+            args: &[
+                "__indice_grupos",
+                "processo",
+                "acompanhar",
+                NUP,
+                "--grupo",
+                "G",
+                "--observacao",
+                OBSERVACAO,
+            ],
+            post: ACOMPANHAR_G.post,
+        },
+        estado,
+        true,
+        RespostaDeReleitura::Normal,
+        false,
+    );
+
+    let comparar = |saida: Output, eventos: &[String], total: usize| {
+        assert!(
+            saida.status.success(),
+            "{}; {eventos:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let mut json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(
+            json.as_object_mut().unwrap().remove("requisicoes").unwrap(),
+            total,
+            "{eventos:?}"
+        );
+        let escrita = eventos[..total]
+            .iter()
+            .position(|evento| evento == ACOMPANHAR_G.post)
+            .unwrap();
+        assert_eq!(eventos[escrita + 1], "GET acompanhamento_gerenciar");
+        assert_eq!(posts(eventos), 1);
+        json
+    };
+    assert_eq!(comparar(fria, &frio, 8), comparar(quente, &aquecido, 6));
+    assert_eq!(
+        frio[..2],
+        [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida"
+        ]
+    );
+    assert_eq!(frio[2..8], aquecido[..6]);
+    assert_eq!(depois_frio.unwrap().itens, depois_quente.unwrap().itens);
+}
