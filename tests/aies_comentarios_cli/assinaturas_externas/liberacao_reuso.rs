@@ -2,16 +2,6 @@ use super::super::{Modo, NUP, com_bancada};
 use super::{DOCUMENTO, USUARIO, estado_assinatura, json};
 use serde_json::Value;
 
-const LISTAR: &[&str] = &[
-    "--json",
-    "--unidade",
-    "TESTE",
-    "documento",
-    "--processo",
-    NUP,
-    "assinaturas-externas",
-    DOCUMENTO,
-];
 const LIBERAR: &[&str] = &[
     "--json",
     "--unidade",
@@ -29,19 +19,23 @@ const LIBERAR: &[&str] = &[
 
 #[test]
 fn link_de_trabalho_aquecido_reduz_abertura_sem_alterar_validacao_ou_confirmacao() {
-    let ((previa_quente, confirmado_quente), eventos_quentes) =
-        com_bancada(Modo::Completa, estado_assinatura, |chamar| {
-            assert!(chamar(LISTAR).status.success());
-            let previa = chamar(LIBERAR);
-            let confirmado = chamar(&[LIBERAR, &["--confirmar"]].concat());
-            (previa, confirmado)
+    let ((aquecimento, previa_quente, confirmado_quente), eventos_quentes) =
+        com_bancada(Modo::Desconhecida, estado_assinatura, |chamar| {
+            let args = [LIBERAR, &["__indice"]].concat();
+            let aquecimento = json(&chamar(&args));
+            assert_eq!(aquecimento["estado"], "previa");
+            let previa = chamar(&args);
+            let confirmado = chamar(&[args.as_slice(), &["--confirmar"]].concat());
+            (aquecimento, previa, confirmado)
         });
     let ((previa_fria, confirmado_frio), eventos_frios) =
         com_bancada(Modo::Desconhecida, estado_assinatura, |chamar| {
-            let previa = chamar(LIBERAR);
-            let confirmado = chamar(&[LIBERAR, &["--confirmar"]].concat());
+            let previa = chamar(&[LIBERAR, &["__sem_indice"]].concat());
+            let confirmado = chamar(&[LIBERAR, &["__sem_indice", "--confirmar"]].concat());
             (previa, confirmado)
         });
+    let inicio = usize::try_from(aquecimento["requisicoes"].as_u64().unwrap()).unwrap();
+    let eventos_quentes = &eventos_quentes[inicio..];
 
     let previa_quente = json(&previa_quente);
     let confirmado_quente = json(&confirmado_quente);
@@ -111,8 +105,8 @@ fn link_de_trabalho_aquecido_reduz_abertura_sem_alterar_validacao_ou_confirmacao
         1
     );
     assert!(eventos_frios.contains(&"GET procedimento_controlar".to_owned()));
-    assert!(!eventos_quentes[4..].contains(&"GET procedimento_controlar".to_owned()));
-    for eventos in [&eventos_quentes[4..], &eventos_frios[..]] {
+    assert!(!eventos_quentes.contains(&"GET procedimento_controlar".to_owned()));
+    for eventos in [eventos_quentes, eventos_frios.as_slice()] {
         assert_eq!(
             eventos
                 .iter()
