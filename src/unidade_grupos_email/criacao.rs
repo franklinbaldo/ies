@@ -351,10 +351,11 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
     cookie: &CookieDaSessao,
     unidade: Option<&str>,
     pedido: &Pedido<'a>,
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Resultado<'a>> {
     let instalacao = Instalacao::interpretar(origem).context("Origem do SEI não reconhecida")?;
-    let catalogo = catalogo_via(url_controle, origem, cookie, unidade, |u, c| {
+    let catalogo = catalogo_via(url_controle, origem, cookie, unidade, colheita, |u, c| {
         envio.get(u, c)
     })?;
     conferir_lista_completa(&catalogo.lista)?;
@@ -484,7 +485,10 @@ fn executar_operacao(cli: &crate::Cli, args: &CriarArgs, alvo: Option<&str>) -> 
         .trim()
         .replace("\r\n", "\n")
         .replace('\r', "\n");
-    let sessao = sessao()?;
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let sessao = sessao(&arquivos)?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     if args.confirmar {
         crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
     }
@@ -501,6 +505,7 @@ fn executar_operacao(cli: &crate::Cli, args: &CriarArgs, alvo: Option<&str>) -> 
         sessao.cookie(),
         cli.unidade.as_deref(),
         &pedido,
+        &colheita,
         &mut EnvioHttps,
     )?;
     if cli.json {

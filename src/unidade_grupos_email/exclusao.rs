@@ -113,8 +113,8 @@ fn excluir_via<V: EnvioDoControle>(
     origem: &str,
     cookie: &CookieDaSessao,
     unidade: Option<&str>,
-    id: &str,
-    confirmar: bool,
+    (id, confirmar): (&str, bool),
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Resultado> {
     let instalacao = Instalacao::interpretar(origem).context("Origem do SEI não reconhecida")?;
@@ -126,7 +126,7 @@ fn excluir_via<V: EnvioDoControle>(
         !unidade_id.is_empty() && unidade_id.bytes().all(|b| b.is_ascii_digit()),
         "Identidade da unidade inválida"
     );
-    let catalogo = catalogo_via(url_controle, origem, cookie, unidade, |url, c| {
+    let catalogo = catalogo_via(url_controle, origem, cookie, unidade, colheita, |url, c| {
         envio.get(url, c)
     })?;
     conferir_lista_completa(&catalogo.lista)?;
@@ -174,7 +174,10 @@ fn excluir_via<V: EnvioDoControle>(
 }
 
 pub(super) fn executar(cli: &crate::Cli, id: &str, confirmar: bool) -> anyhow::Result<()> {
-    let sessao = sessao()?;
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let sessao = sessao(&arquivos)?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &sessao);
     if confirmar {
         crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
     }
@@ -183,8 +186,8 @@ pub(super) fn executar(cli: &crate::Cli, id: &str, confirmar: bool) -> anyhow::R
         sessao.origem(),
         sessao.cookie(),
         cli.unidade.as_deref(),
-        id,
-        confirmar,
+        (id, confirmar),
+        &colheita,
         &mut EnvioHttps,
     )?;
     if cli.json {

@@ -193,6 +193,7 @@ fn ciclo(alterar: bool) {
             &cookie,
             None,
             &pedido,
+            &Colheita::nenhuma(),
             &mut roteiro,
         )
         .unwrap();
