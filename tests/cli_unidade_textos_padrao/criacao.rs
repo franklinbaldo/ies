@@ -49,20 +49,23 @@ fn servir(backend: &TcpListener, fluxo: &mut (impl Read + Write), esperado: (&st
 
 #[test]
 fn cli_cria_texto_padrao_com_um_post_e_releitura_independente() {
-    exercitar(CADASTRAR);
+    exercitar(CADASTRAR, false);
+    exercitar(CADASTRAR, true);
 }
 
 #[test]
 fn cli_altera_texto_padrao_com_um_post_preservando_o_id() {
-    exercitar(ALTERAR);
+    exercitar(ALTERAR, false);
+    exercitar(ALTERAR, true);
 }
 
 #[test]
 fn cli_exclui_texto_padrao_com_um_post_sem_afetar_outro_id() {
-    exercitar(EXCLUIR);
+    exercitar(EXCLUIR, false);
+    exercitar(EXCLUIR, true);
 }
 
-fn exercitar(acao: &'static str) {
+fn exercitar(acao: &'static str, reusar: bool) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0, HOST);
     let origem = pasta.privado("origem", ORIGEM);
@@ -80,14 +83,19 @@ fn exercitar(acao: &'static str) {
     let backend = TcpListener::bind("127.0.0.1:0").unwrap();
     let escuta = backend.try_clone().unwrap();
     escuta.set_nonblocking(true).unwrap();
-    let lista = [("GET", "procedimento_controlar"), ("GET", ACAO)];
-    let detalhe = lista.into_iter().chain([("GET", CONSULTAR)]);
-    let mut roteiro = lista.to_vec();
+    let fria = [("GET", "procedimento_controlar"), ("GET", ACAO)];
+    let lista = &fria[usize::from(reusar)..];
+    let detalhe = lista.iter().copied().chain([("GET", CONSULTAR)]);
+    let mut roteiro = Vec::new();
+    if reusar {
+        roteiro.extend(fria);
+    }
+    roteiro.extend_from_slice(lista);
     if acao != EXCLUIR {
         roteiro.push(("GET", acao));
     }
     roteiro.extend(detalhe.clone());
-    roteiro.extend(lista);
+    roteiro.extend_from_slice(lista);
     if acao != EXCLUIR {
         roteiro.push(("GET", acao));
     }
@@ -96,7 +104,7 @@ fn exercitar(acao: &'static str) {
         roteiro.push(("GET", CONSULTAR));
         roteiro.extend(detalhe);
     } else {
-        roteiro.extend(lista);
+        roteiro.extend_from_slice(lista);
     }
     let total = roteiro.len();
     let servidor = std::thread::spawn(move || {
@@ -138,7 +146,8 @@ fn exercitar(acao: &'static str) {
         }
     });
     let executar = |args: &[&str]| {
-        let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
+        let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+        comando
             .current_dir(&pasta.0)
             .args(args)
             .args(["--unidade", "TESTE", "--json"])
@@ -154,8 +163,12 @@ fn exercitar(acao: &'static str) {
             .env_remove("NO_PROXY")
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
-            .output()
-            .unwrap();
+            .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
+            .env_remove("IES_SEM_INDICE");
+        if !reusar {
+            comando.env("IES_SEM_INDICE", "1");
+        }
+        let saida = comando.output().unwrap();
         assert!(
             saida.status.success(),
             "{}",
@@ -173,6 +186,10 @@ fn exercitar(acao: &'static str) {
         "Prévio".to_owned(),
         "<p>anterior</p>".to_owned(),
     );
+    if reusar {
+        let catalogo = executar(&["unidade", "listar-textos-padrao"]);
+        assert_eq!(catalogo["total_declarado"], 2);
+    }
     let esperado = if acao == EXCLUIR {
         let args = ["texto-padrao", "excluir", "007"];
         let previa = executar(&args);
