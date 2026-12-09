@@ -268,7 +268,7 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
         &pasta,
         &["--json", "processo", "buscar", "--continuar", token],
         estado,
-        3,
+        1,
         Abertura::DoIndice,
     );
     assert!(segunda.status.success(), "{:?}", segunda.stderr);
@@ -277,7 +277,7 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
     assert_eq!(dados["processos"][0]["numero"], "00002.000003/2026-00");
     assert_eq!(dados["continuacao"], token);
     assert_eq!(dados["proxima_pagina"], 3);
-    assert_eq!(dados["requisicoes"], 3);
+    assert_eq!(dados["requisicoes"], 1);
 
     let terceira = executar_requisicoes(
         &pasta,
@@ -291,11 +291,12 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
             "3",
         ],
         estado,
-        3,
+        1,
         Abertura::DoIndice,
     );
     assert!(terceira.status.success(), "{:?}", terceira.stderr);
     let dados: Value = serde_json::from_slice(&terceira.stdout).unwrap();
+    assert_eq!(dados["requisicoes"], 1);
     assert_eq!(dados["faixa_observada"]["inicio"], 5);
     assert_eq!(dados["processos"][0]["numero"], "00002.000004/2026-00");
     assert!(dados.get("continuacao").is_none());

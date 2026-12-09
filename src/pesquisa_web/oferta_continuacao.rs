@@ -16,6 +16,8 @@ pub(crate) struct OfertaDePaginacao {
     pub(crate) submissao: SubmissaoGuardada,
     pub(crate) selecoes: Vec<SelecaoGuardada>,
     pub(crate) orgaos_resolvidos: Option<Vec<String>>,
+    #[serde(default)]
+    pub(crate) contato_resolvido: Option<(String, String)>,
 }
 
 impl std::fmt::Debug for OfertaDePaginacao {

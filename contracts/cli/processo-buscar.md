@@ -65,8 +65,10 @@ pré-condição conferida em uma tela servida pelo SEI.
    derivado da tela de resultado (ver Paginação).
 
 Sem filtros que usam autocomplete, a primeira página custa 2 requisições
-com o índice ou 3 se precisar ler o Controle. A paginação acrescenta
-um POST. A saída conta todas as tentativas.
+com o índice ou 3 se precisar ler o Controle. Em uma nova busca, a
+paginação acrescenta um POST. Com --continuar, a próxima página custa
+um POST quando a sessão, a unidade e a oferta guardada ainda conferem.
+Se a oferta falhar, a CLI refaz a busca e conta todas as tentativas.
 
 As linhas das páginas lidas podem alimentar o índice privado com o
 NUP, o ID interno e o link assinado do próprio processo. O IES confere
