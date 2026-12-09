@@ -42,7 +42,7 @@ fn executar_estado(caso: CasoCadastro, ciclo: bool) {
     let falha = caso != CasoCadastro::Nominal;
     let passos = if ciclo { &passos[..] } else { &passos[1..2] };
     for &(verbo, confirmar, alterado, anterior) in passos {
-        let mut args = vec!["--json", "marcador", verbo, "--id", "501"];
+        let mut args = vec!["__sem_indice", "--json", "marcador", verbo, "--id", "501"];
         if confirmar {
             args.push("--confirmar");
         }

@@ -1,5 +1,5 @@
 //! #880: exclusão definitiva do catálogo exclusivamente sintético.
-use super::{confirmacao, link_do_menu, url_publicada};
+use super::{confirmacao, url_publicada};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::id_decimal_do_controlador;
 use crate::formulario_web::{
@@ -59,6 +59,7 @@ struct Resultado {
 
 fn operar(
     sessao: &ReferenciasDaSessao,
+    indice: &crate::indice_local::IndiceLocal,
     unidade: Option<&str>,
     id: &str,
     confirmar: bool,
@@ -72,11 +73,11 @@ fn operar(
             .is_ok_and(|n| n > 0 && n.to_string() == id),
         "IdInvalido"
     );
-    let controle = envio_post::ler_tela_do_controle(sessao)?;
-    let atual = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
-    ensure!(unidade.is_none_or(|u| u == atual), "UnidadeInesperada");
-    let instalacao = &controle.instalacao;
-    let url_lista = link_do_menu(&controle.html, &controle.url, instalacao)?;
+    let catalogo = super::catalogo::obter(sessao, indice, unidade)?;
+    let atual = catalogo.unidade;
+    let instalacao = &catalogo.instalacao;
+    let url_lista = catalogo.url;
+    unidade_exata(&catalogo.html, &atual)?;
     let ler = |url: &str| -> anyhow::Result<_> {
         let r = transporte::get_https(url, sessao.cookie().valor()?)?;
         let mime = r.mime.clone();
@@ -84,7 +85,7 @@ fn operar(
         unidade_exata(&html, &atual)?;
         Ok((html, mime))
     };
-    let (html, _) = ler(&url_lista)?;
+    let html = catalogo.html;
     let antes = marcadores_unidade::ler(&html)?;
     let anterior = alvo(&antes, id)?;
     let acao = AcaoDoSei::MarcadorExcluir;
@@ -169,7 +170,9 @@ fn operar(
         estado_anterior: anterior.estado,
         previa: !confirmar,
         excluido: confirmar,
-        requisicoes: if confirmar { 5 } else { 3 },
+        requisicoes: catalogo
+            .requisicoes
+            .saturating_add(if confirmar { 3 } else { 1 }),
     })
 }
 
@@ -182,7 +185,8 @@ pub(crate) fn executar(
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let r = operar(&sessao, unidade, id, confirmar)?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let r = operar(&sessao, &indice, unidade, id, confirmar)?;
     if json {
         println!("{}", serde_json::to_string(&r)?);
     } else if r.excluido {

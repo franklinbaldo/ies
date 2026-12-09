@@ -1,5 +1,5 @@
 //! #880: hipótese sintética de alteração de marcador.
-use super::{confirmacao, link_do_menu, url_publicada};
+use super::{confirmacao, url_publicada};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::id_decimal_do_controlador;
 use crate::formulario_web::{
@@ -249,32 +249,35 @@ fn submeter(
     Ok(())
 }
 
-fn operar(sessao: &ReferenciasDaSessao, p: &Pedido<'_>) -> anyhow::Result<Resultado> {
+fn operar(
+    sessao: &ReferenciasDaSessao,
+    indice: &crate::indice_local::IndiceLocal,
+    p: &Pedido<'_>,
+) -> anyhow::Result<Resultado> {
     ensure!(sessao.origem() == ORIGEM, "OrigemNaoSintetica");
     ensure!(
         p.id.parse::<i64>()
             .is_ok_and(|id| id > 0 && id.to_string() == p.id),
         "IdInvalido"
     );
-    let controle = envio_post::ler_tela_do_controle(sessao)?;
-    let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
-    ensure!(p.unidade.is_none_or(|u| u == unidade), "UnidadeInesperada");
-    let instalacao = &controle.instalacao;
-    let url_lista = link_do_menu(&controle.html, &controle.url, instalacao)?;
+    let catalogo = super::catalogo::obter(sessao, indice, p.unidade)?;
+    let unidade = catalogo.unidade;
+    let instalacao = &catalogo.instalacao;
+    let url_lista = catalogo.url;
     let ler = |url: &str, acao| -> anyhow::Result<_> {
         let href = url
             .strip_prefix(ORIGEM)
             .and_then(|s| s.strip_prefix('/'))
             .context("OrigemNaoSintetica")?;
         ensure!(
-            url_publicada(href, &controle.url, instalacao, acao)? == url,
+            url_publicada(href, sessao.url_do_controle(), instalacao, acao)? == url,
             "LinkInvalido"
         );
         let resposta = get_https(url, sessao.cookie().valor()?)?;
         let mime = resposta.mime.clone();
         Ok((crate::transporte::decodificar_resposta(resposta)?, mime))
     };
-    let (anterior, _) = ler(&url_lista, AcaoDoSei::MarcadorListar)?;
+    let anterior = catalogo.html;
     unidade_exata(&anterior, &unidade)?;
     let antes = marcadores_unidade::ler(&anterior)?;
     let m = alvo(&antes, p.id)?;
@@ -326,7 +329,9 @@ fn operar(sessao: &ReferenciasDaSessao, p: &Pedido<'_>) -> anyhow::Result<Result
         valores: v,
         previa: !p.confirmar,
         alterado,
-        requisicoes: if alterado { 6 } else { 3 },
+        requisicoes: catalogo
+            .requisicoes
+            .saturating_add(if alterado { 4 } else { 1 }),
     })
 }
 
@@ -334,7 +339,8 @@ pub(crate) fn executar(p: &Pedido<'_>, json: bool) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    let r = operar(&sessao, p)?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let r = operar(&sessao, &indice, p)?;
     if json {
         println!("{}", serde_json::to_string(&r)?);
     } else if r.alterado {

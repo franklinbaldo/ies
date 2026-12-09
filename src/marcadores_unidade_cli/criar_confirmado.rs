@@ -144,7 +144,7 @@ pub(super) fn confirmar(
     ensure!(pedido.nome.trim() == pedido.nome, "NomeNaoRepresentavel");
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
-    let catalogo = super::criar_catalogo::obter(sessao, &indice, pedido.unidade)?;
+    let catalogo = super::catalogo::obter(sessao, &indice, pedido.unidade)?;
     let unidade = catalogo.unidade;
     let url_lista = catalogo.url;
     let instalacao = &catalogo.instalacao;

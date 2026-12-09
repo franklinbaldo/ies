@@ -1,7 +1,7 @@
 //! Leitura e troca temporária da vista do catálogo de marcadores (#880).
 pub(crate) mod alterar_confirmado;
+mod catalogo;
 mod confirmacao;
-mod criar_catalogo;
 mod criar_confirmado;
 pub(crate) mod estado_confirmado;
 pub(crate) mod excluir_confirmado;
@@ -253,7 +253,7 @@ pub(super) fn criar(
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
-    let catalogo = criar_catalogo::obter(&sessao, &indice, unidade)?;
+    let catalogo = catalogo::obter(&sessao, &indice, unidade)?;
     let atual = catalogo.unidade;
     let lista = catalogo.html;
     let observada = marcadores_unidade::ler(&lista)?;
