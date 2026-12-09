@@ -170,6 +170,19 @@ processo e 2 para o documento. Use as contagens detalhadas dos
 [contratos de processo](../../contracts/cli/processo-obter-arvore.md#orçamento-por-caminho)
 e [documento](../../contracts/cli/documento-obter-web.md).
 
+## Reduções a verificar
+
+As metas abaixo pressupõem a mesma conta e unidade. Só registre a
+economia na matriz quando o teste contar as requisições e confirmar
+o mesmo resultado.
+
+| Fluxo | Meta | Método |
+| --- | --- | --- |
+| Painel, lixeira e sobrestados | 2 → 1 em cada consulta | Reaproveitar o link do menu e conferir a unidade na tela atual. |
+| Blocos tipados | 2 → 1 na listagem e 3 → 2 no detalhe | Reaproveitar o menu da lista e ler o bloco publicado na sessão. |
+| Buscar e abrir processo | 1 a 2 requisições a menos na abertura | Colher o ID e o link das linhas verificadas da pesquisa. |
+| Ler dois documentos do mesmo processo | 4 → 3 no caso medido na UnB | Compartilhar a árvore conferida dentro do lote. |
+
 ## Outros comandos
 
 | Comando | Cenário | HTTP ao SEI | Fonte |
