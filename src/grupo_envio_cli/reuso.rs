@@ -24,10 +24,24 @@ pub(super) fn reler_lista_publicada<V: EnvioDoControle>(
         Instalacao::interpretar(sessao.origem()).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
     let controle = sessao.url_do_controle();
     let url = &anterior.url;
+    let oferta = TelaDoControle {
+        url: url.clone(),
+        html: anterior.html.clone(),
+        mime: anterior.mime.clone(),
+        instalacao: instalacao.clone(),
+    };
     if let (Ok(sistema), Ok(id_unidade)) = (
         id_decimal(url, "infra_sistema"),
         id_decimal(url, "infra_unidade_atual"),
     ) && compativel_com_unidade(controle, sistema, id_unidade)
+        && conferir_escopo_da_lista(
+            &oferta,
+            &oferta.html,
+            "frmGrupoUnidadeLista",
+            LISTAR,
+            unidade,
+        )
+        .is_some()
     {
         let cookie = sessao.cookie().valor()?;
         let (html, mime) = decodificar_tela_get(&instalacao, url, envio.get(url, cookie)?)?;
