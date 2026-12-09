@@ -10,8 +10,8 @@ fn trecho(caso: Caso, aquecida: bool, confirmar: bool) -> (u64, Vec<String>) {
             .iter()
             .filter(|evento| evento.as_str() == "GET andamento_marcador_gerenciar")
             .count(),
-        2 + usize::from(confirmar),
-        "a abertura consulta marcadores e ação de remoção; a confirmação também relê após o POST: {eventos:?}"
+        1 + 2 * usize::from(confirmar),
+        "a prévia lê a lista uma vez; a confirmação lê lista e formulário antes do POST e relê após: {eventos:?}"
     );
     assert_eq!(
         eventos
@@ -31,8 +31,8 @@ fn retirar_marcador_mede_previa_e_confirmacao_com_arvore_fria_ou_indexada() {
     let fria_confirmacao = trecho(Caso::RetirarConfirmado, false, true);
     let quente_confirmacao = trecho(Caso::RetirarConfirmado, true, true);
 
-    assert_eq!(fria_previa.0, 5);
-    assert_eq!(quente_previa.0, 4);
+    assert_eq!(fria_previa.0, 4);
+    assert_eq!(quente_previa.0, 3);
     assert_eq!(fria_confirmacao.0, 10);
     assert_eq!(quente_confirmacao.0, 8);
     assert!(
