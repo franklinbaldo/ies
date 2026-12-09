@@ -63,6 +63,57 @@ fn lista_em_um_get_preserva_id_lexical_e_nome() {
 }
 
 #[test]
+fn lista_reaproveita_o_menu_e_recupera_oferta_de_unidade_divergente() {
+    use crate::colheita_do_controle::Colheita;
+    use crate::indice_local::IndiceLocal;
+    use crate::transporte::{RespostaWeb, sessao::CookieDaSessao};
+    use std::io::Cursor;
+
+    let origem = "https://sei.test/sei";
+    let instalacao = Instalacao::interpretar(origem).unwrap();
+    let url = format!("{CONTROLE}&infra_hash={}", "b".repeat(64));
+    let cookie = CookieDaSessao::sintetico("PHPSESSID=SINTETICO");
+    let (_pasta, arquivo) = crate::pesquisa_web::fluxo::tests::cookie();
+    let indice = IndiceLocal::em(arquivo.with_file_name("indice").join("ies.sqlite3"));
+    let colheita = Colheita::do_cookie(&indice, &instalacao, cookie.valor().unwrap(), &url);
+    let ctrl = controle(&menu());
+    let catalogo = lista(&tabela("Lista de Grupos de Contatos (1 registro):", "007"));
+    let outro = HtmlServido::de_teste(&catalogo.as_str().replace("TESTE", "OUTRA"));
+    let lista_url = format!("{origem}/{}", menu().replace("&amp;", "&"));
+    let comparar = |roteiro: &[(&str, &HtmlServido)]| {
+        let mut passos = roteiro.iter();
+        let (unidade, lista, requisicoes) = web::ler_listagem_via(
+            &url,
+            origem,
+            &cookie,
+            Some("TESTE"),
+            &colheita,
+            |alvo, _| {
+                let &(prevista, tela) = passos.next().expect("GET fora do orçamento");
+                assert_eq!(alvo, prevista);
+                Ok(RespostaWeb {
+                    status_code: 200,
+                    mime: "text/html; charset=utf-8".to_owned(),
+                    content_length: None,
+                    localizacao: None,
+                    corpo: Cursor::new(tela.as_str().as_bytes().to_vec()),
+                })
+            },
+        )
+        .unwrap();
+        assert!(passos.next().is_none());
+        assert_eq!(usize::from(requisicoes), roteiro.len());
+        (unidade, serde_json::to_value(lista).unwrap())
+    };
+    let fria = comparar(&[(&url, &ctrl), (&lista_url, &catalogo)]);
+    assert_eq!(fria, comparar(&[(&lista_url, &catalogo)]));
+    assert_eq!(
+        fria,
+        comparar(&[(&lista_url, &outro), (&url, &ctrl), (&lista_url, &catalogo)])
+    );
+}
+
+#[test]
 fn area_vazia_paginacao_e_id_divergente_sao_recusados() {
     let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
     let contexto = web::Contexto::do_controle(&instalacao, CONTROLE).unwrap();
