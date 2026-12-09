@@ -1,59 +1,6 @@
 use super::*;
 use serde_json::Value;
 use std::net::Shutdown;
-use std::path::Path;
-use std::process::Output;
-
-fn comando(
-    pasta: &Pasta,
-    sem_indice: bool,
-    controle: &Path,
-    cookie: &Path,
-    origem: &Path,
-    cert: &Path,
-    porta: u16,
-    confirmar: bool,
-) -> Output {
-    let mut args = vec![
-        "--json",
-        "processo",
-        "anotar",
-        NUP,
-        "--texto",
-        "Revisar minuta",
-    ];
-    if confirmar {
-        args.push("--confirmar");
-    }
-    let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
-    comando
-        .current_dir(&pasta.0)
-        .args(args)
-        .env("IES_URL_CONTROLE_FILE", controle)
-        .env("IES_COOKIE_FILE", cookie)
-        .env("IES_ORIGEM_FILE", origem)
-        .env("SSL_CERT_FILE", cert)
-        .env("https_proxy", format!("http://127.0.0.1:{porta}"))
-        .env("HOME", &pasta.0)
-        .env_remove("HTTPS_PROXY")
-        .env_remove("all_proxy")
-        .env_remove("ALL_PROXY")
-        .env_remove("NO_PROXY")
-        .env_remove("no_proxy")
-        .env_remove("IES_CONFIG_FILE")
-        .env_remove("IES_CREDENCIAIS_FILE")
-        .env_remove("IES_INDICE_FILE")
-        .env_remove("IES_SEM_INDICE");
-    if sem_indice {
-        comando.env("IES_SEM_INDICE", "1");
-    } else {
-        comando.env(
-            "IES_INDICE_FILE",
-            pasta.0.join("indice").join("ies.sqlite3"),
-        );
-    }
-    comando.output().unwrap()
-}
 
 fn executar_jornada(
     sem_indice: bool,
@@ -78,7 +25,7 @@ fn executar_jornada(
     let parar = Arc::new(AtomicBool::new(false));
     let sinal_backend = Arc::clone(&parar);
     let servidor = thread::spawn(move || {
-        let (banco, instalacao) = estado("Rascunho");
+        let (banco, instalacao) = estado("");
         while let Some(mut cliente) = aceitar(&backend, &sinal_backend) {
             atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
@@ -110,12 +57,49 @@ fn executar_jornada(
         }
     });
 
-    let previa = comando(
-        &pasta, sem_indice, &controle, &cookie, &origem, &cert, porta, false,
-    );
-    let confirmacao = comando(
-        &pasta, sem_indice, &controle, &cookie, &origem, &cert, porta, true,
-    );
+    let comando = |confirmar| {
+        let mut args = vec![
+            "--json",
+            "processo",
+            "anotar",
+            NUP,
+            "--texto",
+            "Revisar minuta",
+        ];
+        if confirmar {
+            args.push("--confirmar");
+        }
+        let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+        comando
+            .current_dir(&pasta.0)
+            .args(args)
+            .env("IES_URL_CONTROLE_FILE", &controle)
+            .env("IES_COOKIE_FILE", &cookie)
+            .env("IES_ORIGEM_FILE", &origem)
+            .env("SSL_CERT_FILE", &cert)
+            .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+            .env("HOME", &pasta.0)
+            .env_remove("HTTPS_PROXY")
+            .env_remove("all_proxy")
+            .env_remove("ALL_PROXY")
+            .env_remove("NO_PROXY")
+            .env_remove("no_proxy")
+            .env_remove("IES_CONFIG_FILE")
+            .env_remove("IES_CREDENCIAIS_FILE")
+            .env_remove("IES_INDICE_FILE")
+            .env_remove("IES_SEM_INDICE");
+        if sem_indice {
+            comando.env("IES_SEM_INDICE", "1");
+        } else {
+            comando.env(
+                "IES_INDICE_FILE",
+                pasta.0.join("indice").join("ies.sqlite3"),
+            );
+        }
+        comando.output().unwrap()
+    };
+    let previa = comando(false);
+    let confirmacao = comando(true);
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     let anotacao_final = servidor.join().unwrap();
