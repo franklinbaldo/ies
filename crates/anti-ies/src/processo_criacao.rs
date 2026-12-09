@@ -354,6 +354,7 @@ pub(crate) fn controle_com_menu(
             instalacao,
             cenario,
         ),
+        alvo,
         banco,
         instalacao,
         cenario,

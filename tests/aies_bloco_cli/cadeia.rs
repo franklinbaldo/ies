@@ -1,6 +1,9 @@
 //! Cadeias sintéticas de disponibilização, devolução e conclusão de blocos.
 use super::*;
 
+#[path = "cadeia/disponibilizar_reuso.rs"]
+mod disponibilizar_reuso;
+
 const ALVO: &str = "2195";
 const TIPO: Tipo = Tipo::Assinatura;
 
@@ -116,6 +119,17 @@ fn executar_cli(
     argumentos: &[&str],
     esperados: usize,
 ) -> (Connection, Output, Vec<String>) {
+    executar_cli_com_escopo(db, i, cenario, argumentos, esperados, None)
+}
+
+fn executar_cli_com_escopo(
+    db: Connection,
+    i: &Instalacao,
+    cenario: &'static str,
+    argumentos: &[&str],
+    esperados: usize,
+    escopo: Option<&str>,
+) -> (Connection, Output, Vec<String>) {
     let pasta = Pasta::nova();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -123,8 +137,9 @@ fn executar_cli(
     let controle = pasta.privado(
         "url",
         &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&{nome_hash}={}",
-            "a".repeat(64)
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar{}{nome_hash}={}",
+            escopo.unwrap_or_default(),
+            "a".repeat(64),
         ),
     );
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
