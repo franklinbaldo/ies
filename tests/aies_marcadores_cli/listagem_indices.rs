@@ -97,7 +97,7 @@ fn cli_marcadores_conta_frio_quente_e_fallback_sem_perder_unidade() {
         &pasta,
         arquivos,
         porta,
-        &["--json", "marcador", "listar"],
+        &["--json", "--unidade", "TESTE", "marcador", "listar"],
         &caminho_indice,
         true,
     );
@@ -105,7 +105,7 @@ fn cli_marcadores_conta_frio_quente_e_fallback_sem_perder_unidade() {
         &pasta,
         arquivos,
         porta,
-        &["--json", "unidade", "atual"],
+        &["--json", "--unidade", "TESTE", "unidade", "atual"],
         &caminho_indice,
         false,
     );
@@ -113,7 +113,7 @@ fn cli_marcadores_conta_frio_quente_e_fallback_sem_perder_unidade() {
         &pasta,
         arquivos,
         porta,
-        &["--json", "marcador", "listar"],
+        &["--json", "--unidade", "TESTE", "marcador", "listar"],
         &caminho_indice,
         false,
     );
@@ -121,7 +121,7 @@ fn cli_marcadores_conta_frio_quente_e_fallback_sem_perder_unidade() {
         &pasta,
         arquivos,
         porta,
-        &["--json", "marcador", "listar"],
+        &["--json", "--unidade", "TESTE", "marcador", "listar"],
         &caminho_indice,
         false,
     );
