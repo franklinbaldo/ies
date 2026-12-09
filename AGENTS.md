@@ -14,6 +14,7 @@ description: Desenvolvimento, validação e operação da CLI para o SEI
 
 - Para uma capacidade nova, comece com uma cassette verificada de treinamento. Valide o IES e o anti-IES pela CLI conforme o [ciclo de cassettes](docs/anti-ies/ciclo-cassettes.md).
 - Reuse a sessão e os links oferecidos pelo SEI. Valide instalação, sessão, unidade e alvo antes de usar um link do índice. Se ele falhar nessa validação, descarte-o e retome a navegação normal.
+- Reserve `ler_tela_via` para o Controle. Para um destino publicado, confira a ação e o escopo e use `ler_tela_contada` ou, com transporte injetado, `decodificar_tela_get`.
 - Se mudar a navegação, meça o efeito e atualize a [matriz de requisições](docs/performance/matriz-requisicoes.md).
 
 ## Ensaios no SEI
