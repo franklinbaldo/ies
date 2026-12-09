@@ -16,6 +16,7 @@ use super::formulario_pesquisa::{
 use super::link_da_pesquisa::link_da_pesquisa;
 use super::paginacao::{
     ErroPaginacaoDaPesquisa, conferir_contagem, conferir_protocolo_servido, planejar_pagina_por,
+    proxima_pagina_oferecida,
 };
 use super::redirecionamento::UrlDeTrabalho;
 use super::resposta::RespostaDaPesquisa;
@@ -60,6 +61,7 @@ pub(crate) struct ContatoSelecionado {
 pub(crate) struct BuscaRealizada<R = RespostaDaPesquisa> {
     pub(crate) unidade: String,
     pub(crate) resposta: R,
+    pub(crate) proxima_pagina: Option<u32>,
     /// Identidade resolvida pelo AJAX da tela; ausente no fluxo legado.
     pub(crate) contato_resolvido: Option<(String, String)>,
     pub(crate) contato_avancado: Option<ContatoSelecionado>,
@@ -329,21 +331,14 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
     let contato_avancado = html
         .as_ref()
         .and_then(|_| super::selecoes::contato_selecionado(&selecoes, filtros.avancados));
-    let Some(solicitada) = pedido.pagina else {
-        return Ok(BuscaRealizada {
-            unidade: unidade.clone(),
-            resposta,
-            contato_resolvido,
-            contato_avancado,
-            requisicoes: requisicoes.total_u8(),
-            trabalho: interpretado.trabalho,
-        });
-    };
+    let solicitada = pedido.pagina.unwrap_or(1);
     let contagem = A::contagem(&resposta);
     let Some(pagina) = planejar_pagina_por(contagem, html.as_ref(), solicitada)? else {
+        let proxima_pagina = proxima_pagina_oferecida(contagem, html.as_ref(), solicitada);
         return Ok(BuscaRealizada {
             unidade: unidade.clone(),
             resposta,
+            proxima_pagina,
             contato_resolvido,
             contato_avancado,
             requisicoes: requisicoes.total_u8(),
@@ -368,7 +363,7 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
         pagina.inicio,
         filtros,
     )?;
-    let resposta = match enviar(cookie, envio, requisicoes, submissao)?.0 {
+    let (resposta, proxima_pagina) = match enviar(cookie, envio, requisicoes, submissao)?.0 {
         RespostaDoEnvio::Redirecionamento(_) => {
             return Err(ErroBuscaDeProcesso::Paginacao(
                 ErroPaginacaoDaPesquisa::RedirecionamentoAoPaginarAPesquisa,
@@ -382,15 +377,20 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
             if let Some(esperados) = filtros.orgaos_resolvidos {
                 conferir_orgaos(&html, esperados)?;
             }
-            A::ler_pagina(&html, (pagina.esperada, pagina.numero)).map_err(|erro| {
-                ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Resposta(erro))
-            })?
+            let resposta =
+                A::ler_pagina(&html, (pagina.esperada, pagina.numero)).map_err(|erro| {
+                    ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Resposta(erro))
+                })?;
+            let contagem = A::contagem(&resposta);
+            conferir_contagem(&pagina, contagem)?;
+            let proxima_pagina = proxima_pagina_oferecida(contagem, Some(&html), solicitada);
+            (resposta, proxima_pagina)
         }
     };
-    conferir_contagem(&pagina, A::contagem(&resposta))?;
     Ok(BuscaRealizada {
         unidade: unidade.clone(),
         resposta,
+        proxima_pagina,
         contato_resolvido,
         contato_avancado,
         requisicoes: requisicoes.total_u8(),

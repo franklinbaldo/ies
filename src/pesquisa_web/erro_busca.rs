@@ -14,6 +14,8 @@ pub(crate) enum ErroBuscaDeProcesso {
     /// O Controle não foi reconhecido em nenhuma visão.
     Controle(#[from] ErroCaixa),
     UnidadeDoControleDiferenteDaSolicitada,
+    #[error("ContinuacaoDeOutraInstalacao: inicie a pesquisa novamente no perfil ativo")]
+    ContinuacaoDeOutraInstalacao,
     CharsetDaTelaNaoSuportado,
     ContatoNaoDeclarado,
     ContatoConsultaRecusada,
@@ -41,6 +43,7 @@ impl ErroBuscaDeProcesso {
             Self::Pesquisa(erro) => erro.sessao_encerrada(),
             Self::Controle(_)
             | Self::UnidadeDoControleDiferenteDaSolicitada
+            | Self::ContinuacaoDeOutraInstalacao
             | Self::CharsetDaTelaNaoSuportado
             | Self::ContatoNaoDeclarado
             | Self::ContatoConsultaRecusada

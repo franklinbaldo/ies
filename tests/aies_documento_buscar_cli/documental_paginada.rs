@@ -267,9 +267,7 @@ pub(super) fn verificar_wire(
     assert_eq!(avancada::filtro_efetivo(corpo), filtros);
 }
 
-fn conferir_cli(origem: InstalacaoGravada, indice: usize) {
-    let pasta = Pasta::nova();
-    let gravacao = origem.gravacao();
+fn argumentos(gravacao: &Gravacao) -> Vec<&str> {
     let mut args = vec![
         "--json",
         "documento",
@@ -297,6 +295,13 @@ fn conferir_cli(origem: InstalacaoGravada, indice: usize) {
     if gravacao.restringe {
         args.push("--restringir-orgao");
     }
+    args
+}
+
+fn conferir_cli(origem: InstalacaoGravada, indice: usize) {
+    let pasta = Pasta::nova();
+    let gravacao = origem.gravacao();
+    let mut args = argumentos(&gravacao);
     if indice == 1 {
         args.extend(["--pagina", "2"]);
     }
@@ -345,6 +350,37 @@ fn conferir_cli(origem: InstalacaoGravada, indice: usize) {
         assert_eq!(documento[campo], "07/12/2026");
         assert!(documento.get(outro).is_none());
     }
+}
+
+#[test]
+fn token_reutiliza_os_filtros_gravados_de_goias_em_outra_invocacao() {
+    let pasta = Pasta::nova_com_indice();
+    let origem = InstalacaoGravada::GoiasRestrito;
+    let gravacao = origem.gravacao();
+    let mut args = argumentos(&gravacao);
+    args.push("--com-continuacao");
+    let estado = EstadoDeBusca::DocumentalGravada(origem);
+    let primeira = executar_com_estado(&pasta, &args, estado);
+    assert!(primeira.status.success(), "{:?}", primeira.stderr);
+    let primeira: Value = serde_json::from_slice(&primeira.stdout).unwrap();
+    let token = primeira["continuacao"]
+        .as_str()
+        .unwrap_or_else(|| panic!("Token ausente na primeira página: {primeira}"));
+    assert_eq!(token.len(), 32);
+
+    let segunda = executar_com_estado(
+        &pasta,
+        &["--json", "documento", "buscar", "--continuar", token],
+        estado,
+    );
+    assert!(segunda.status.success(), "{:?}", segunda.stderr);
+    let segunda: Value = serde_json::from_slice(&segunda.stdout).unwrap();
+    let (inicio, fim) = gravacao.faixas[1];
+    assert_eq!(
+        segunda["faixa_observada"],
+        serde_json::json!({"inicio": inicio, "fim": fim})
+    );
+    assert_eq!(segunda["requisicoes"], 4);
 }
 
 #[test]

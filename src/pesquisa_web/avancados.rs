@@ -2,13 +2,13 @@
 use super::filtros::{ErroFiltro, texto_da_cli};
 use clap::{Args, ValueEnum};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum, serde::Serialize, serde::Deserialize)]
 pub(crate) enum TipoDeData {
     Inclusao,
     Geracao,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum, serde::Serialize, serde::Deserialize)]
 pub(crate) enum PapelDoContato {
     Interessado,
     Remetente,
@@ -27,7 +27,7 @@ impl PapelDoContato {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct ValorDaPesquisa {
     pub(super) exibido: String,
     centavos: u64,
@@ -61,7 +61,7 @@ fn valor_da_cli(valor: &str) -> Result<ValorDaPesquisa, &'static str> {
     })
 }
 
-#[derive(Args, Debug, Default, PartialEq, Eq)]
+#[derive(Args, Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct OpcoesAvancadas {
     /// Nome exato ou ID oferecido na lista de órgãos geradores (repetível).
     #[arg(long, value_name = "ORGAO", value_parser = texto_da_cli)]

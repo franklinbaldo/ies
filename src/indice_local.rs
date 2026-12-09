@@ -14,6 +14,7 @@
 //! Nenhuma requisição é feita para alimentá-lo e nenhuma transação atravessa
 //! HTTP: cada chamada abre, roda uma transação minúscula e fecha.
 mod abertura;
+mod continuacoes;
 mod documentos;
 mod entrada_por_id;
 mod falhas;

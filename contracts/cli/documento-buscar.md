@@ -10,6 +10,11 @@ source_commit: db34008
 
 # Busca de documento pela pesquisa Web (Refs #61, #56)
 
+Use `--com-continuacao` na primeira chamada para obter um token quando
+houver outra página. Prossiga com `ies documento buscar --continuar TOKEN`.
+O token recupera os critérios da consulta, inclusive o escopo documental.
+[Contrato de continuação de pesquisa](processo-buscar.md#continuar-uma-pesquisa)
+
 `ies documento buscar [TERMO] [--texto TEXTO] [--numero-documento NUMERO] [--nome-na-arvore TEXTO] [--tipo-documental GERADOS|EXTERNOS|AMBOS] [--pagina N] [--json]` executa a mesma
 pesquisa Web de [`ies processo buscar`](processo-buscar.md) (tela
 `frmPesquisaProtocolo`, sessão de [`ies login`](sessao-login.md), sem

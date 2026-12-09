@@ -10,6 +10,7 @@ fn busca(resposta: RespostaDeDocumentos, requisicoes: u8) -> BuscaRealizada<Resp
     BuscaRealizada {
         unidade: "UNIDADE TESTE".to_owned(),
         resposta,
+        proxima_pagina: None,
         requisicoes,
         trabalho: None,
         contato_resolvido: None,

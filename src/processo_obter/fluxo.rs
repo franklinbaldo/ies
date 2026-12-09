@@ -363,6 +363,7 @@ pub(super) fn ler_controle_colhido<V: EnvioDoProcesso>(
             outro @ (ErroBuscaDeProcesso::Transporte(_)
             | ErroBuscaDeProcesso::Controle(_)
             | ErroBuscaDeProcesso::UnidadeDoControleDiferenteDaSolicitada
+            | ErroBuscaDeProcesso::ContinuacaoDeOutraInstalacao
             | ErroBuscaDeProcesso::CharsetDaTelaNaoSuportado
             | ErroBuscaDeProcesso::ContatoNaoDeclarado
             | ErroBuscaDeProcesso::ContatoConsultaRecusada

@@ -215,6 +215,46 @@ fn processo_textual_persistido_preserva_chave_na_paginacao() {
 }
 
 #[test]
+fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
+    let pasta = Pasta::nova_com_indice();
+    let estado = EstadoDeBusca::PaginasProcessuais;
+    let primeira = executar_com_estado(
+        &pasta,
+        &[
+            "--json",
+            "processo",
+            "buscar",
+            "--tipo",
+            "Administrativo",
+            "--de",
+            "01/01/2026",
+            "--ate",
+            "31/01/2026",
+            "--descricao",
+            "  Contrato & revisão  ",
+            "--observacao",
+            "Nota",
+            "--com-continuacao",
+        ],
+        estado,
+    );
+    assert!(primeira.status.success(), "{:?}", primeira.stderr);
+    let dados: Value = serde_json::from_slice(&primeira.stdout).unwrap();
+    let token = dados["continuacao"]
+        .as_str()
+        .unwrap_or_else(|| panic!("Token ausente na primeira página: {dados}"));
+    let segunda = executar_com_estado(
+        &pasta,
+        &["--json", "processo", "buscar", "--continuar", token],
+        estado,
+    );
+    assert!(segunda.status.success(), "{:?}", segunda.stderr);
+    let dados: Value = serde_json::from_slice(&segunda.stdout).unwrap();
+    assert_eq!(dados["faixa_observada"]["inicio"], 3);
+    assert_eq!(dados["processos"][0]["numero"], "00002.000003/2026-00");
+}
+
+#[test]
 fn processo_textual_persistido_nao_herda_coorte_vizinha() {
     let pasta = Pasta::nova();
     let saida = executar_com_estado(
