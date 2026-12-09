@@ -23,45 +23,71 @@ fn replay_original_unidade_prazos() {
         let instalacao = gravacao::instalacao(&verificada.json).unwrap();
         let respostas = gravacao::respostas(&verificada.json);
         let controle = respostas.iter().find(|r| r.passo == 0).unwrap();
+        let parametro = |chave| {
+            let mut valores = gravacao::parametro(controle.interacao, chave).into_iter();
+            let valor = valores.next().expect("contexto do Controle");
+            assert!(valores.next().is_none());
+            assert!(valor.bytes().all(|c| c.is_ascii_digit()));
+            valor
+        };
         let url = format!(
-            "{}?acao=procedimento_controlar&infra_hash={}",
+            "{}?acao=procedimento_controlar&infra_sistema={}&infra_unidade_atual={}&infra_hash={}",
             gravacao::url_sem_consulta(&verificada.json, controle.interacao),
+            parametro("infra_sistema"),
+            parametro("infra_unidade_atual"),
             "a".repeat(64)
         );
-        let mut roteiro = [0, passo_lista]
-            .into_iter()
-            .zip(["procedimento_controlar", "controle_prazo_listar"]);
-        let lista = ler_via(
-            &url,
-            &instalacao.url_base(),
-            &CookieDaSessao::sintetico("PHPSESSID=ficticio"),
-            None,
-            |alvo, _| {
-                let (indice, acao) = roteiro.next().expect("dois GETs");
-                let passo = respostas.iter().find(|r| r.passo == indice).unwrap();
-                assert_eq!(
-                    (passo.operacao, passo.metodo, passo.status),
-                    (acao, "GET", 200)
-                );
-                let (caminho, query) = alvo.split_once('?').unwrap();
-                assert_eq!(
-                    caminho,
-                    gravacao::url_sem_consulta(&verificada.json, passo.interacao)
-                );
-                let parametros =
-                    crate::consulta_do_controlador::ConsultaDoControlador::ler(query).unwrap();
-                assert_eq!(parametros.acao().unwrap(), acao);
-                Ok(RespostaWeb {
-                    status_code: i32::try_from(passo.status).unwrap(),
-                    mime: gravacao::mime(passo.interacao),
-                    content_length: None,
-                    localizacao: None,
-                    corpo: Cursor::new(gravacao::corpo(passo.interacao)),
-                })
-            },
-        )
-        .unwrap();
-        assert!(roteiro.next().is_none());
+        let (_pasta, arquivo) = crate::pesquisa_web::fluxo::tests::cookie();
+        let indice = crate::indice_local::IndiceLocal::em(
+            arquivo.with_file_name("indice").join("ies.sqlite3"),
+        );
+        let cookie = CookieDaSessao::sintetico("PHPSESSID=ficticio");
+        let colheita = Colheita::do_cookie(&indice, &instalacao, cookie.valor().unwrap(), &url);
+        let ler = |passos: &[(usize, u64)]| {
+            let mut roteiro = passos.iter();
+            let lista = ler_via(
+                &url,
+                &instalacao.url_base(),
+                &cookie,
+                None,
+                &colheita,
+                |alvo, _| {
+                    let &(indice, status) = roteiro.next().expect("GET fora do orçamento");
+                    let passo = respostas.iter().find(|r| r.passo == indice).unwrap();
+                    assert_eq!((passo.metodo, passo.status), ("GET", 200));
+                    let (caminho, query) = alvo.split_once('?').unwrap();
+                    assert_eq!(
+                        caminho,
+                        gravacao::url_sem_consulta(&verificada.json, passo.interacao)
+                    );
+                    let parametros =
+                        crate::consulta_do_controlador::ConsultaDoControlador::ler(query).unwrap();
+                    assert_eq!(parametros.acao().unwrap(), passo.operacao);
+                    Ok(RespostaWeb {
+                        status_code: i32::try_from(status).unwrap(),
+                        mime: gravacao::mime(passo.interacao),
+                        content_length: None,
+                        localizacao: None,
+                        corpo: Cursor::new(gravacao::corpo(passo.interacao)),
+                    })
+                },
+            )
+            .unwrap();
+            assert!(roteiro.next().is_none());
+            assert_eq!(lista.requisicoes, passos.len());
+            lista
+        };
+        let lista = ler(&[(0, 200), (passo_lista, 200)]);
+        for passos in [
+            &[(passo_lista, 200)][..],
+            &[(passo_lista, 410), (0, 200), (passo_lista, 200)][..],
+        ] {
+            let reaproveitada = ler(passos);
+            assert!(reaproveitada.unidade == lista.unidade);
+            assert!(reaproveitada.itens == lista.itens);
+            assert_eq!(reaproveitada.total_declarado, lista.total_declarado);
+            assert_eq!(reaproveitada.faixa_observada, lista.faixa_observada);
+        }
         assert!(!lista.unidade.is_empty());
         assert_eq!((lista.total_declarado, lista.itens.len()), (total, total));
         assert_eq!(lista.faixa_observada, None);

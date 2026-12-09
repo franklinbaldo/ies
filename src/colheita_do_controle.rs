@@ -271,6 +271,10 @@ impl<'i> Colheita<'i> {
                         html,
                     ),
                 ),
+                (
+                    AcaoDoSei::ControlePrazoListar,
+                    crate::processo_prazo_cli::link_da_lista(html, &instalacao.url_base()).ok(),
+                ),
             ];
             if let Ok(sistema) = id_decimal(&alvo.url_do_controle, "infra_sistema") {
                 let blocos = crate::bloco::TipoBloco::TODOS.map(|tipo| {
