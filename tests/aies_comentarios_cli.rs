@@ -38,6 +38,8 @@ mod acessos_externos;
 mod assinaturas_externas;
 #[path = "aies_comentarios_cli/pontos_de_controle.rs"]
 mod pontos_de_controle;
+#[path = "aies_comentarios_cli/reuso_leituras.rs"]
+mod reuso_leituras;
 
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-257-comentarios";
@@ -532,55 +534,6 @@ fn bdd_257_01_lista_completa_na_cli_real() {
     executar(Modo::Completa);
 }
 
-#[test]
-fn trabalho_guardado_reduz_a_segunda_leitura_de_comentarios_com_unidade_conferida() {
-    let (primeiras, eventos) = com_bancada(
-        Modo::Completa,
-        || estado(Modo::Completa),
-        |chamar| {
-            let comando = [
-                "--json",
-                "--unidade",
-                "TESTE",
-                "processo",
-                "comentarios",
-                NUP,
-            ];
-            let primeira = chamar(&comando);
-            let segunda = chamar(&comando);
-            (primeira, segunda)
-        },
-    );
-    let json = |saida: &Output| -> serde_json::Value {
-        assert_eq!(
-            saida.status.code(),
-            Some(0),
-            "stdout={} stderr={}",
-            String::from_utf8_lossy(&saida.stdout),
-            String::from_utf8_lossy(&saida.stderr)
-        );
-        serde_json::from_slice(&saida.stdout).unwrap()
-    };
-    let primeira = json(&primeiras.0);
-    let segunda = json(&primeiras.1);
-    assert_eq!(primeira["comentarios"], segunda["comentarios"]);
-    assert_eq!(primeira["total"], segunda["total"]);
-    assert_eq!(primeira["id_procedimento"], segunda["id_procedimento"]);
-    assert_eq!(primeira["requisicoes"], 4);
-    assert_eq!(segunda["requisicoes"], 3);
-    assert_eq!(
-        eventos,
-        [
-            "GET procedimento_controlar",
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
-            "GET comentario_listar",
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
-            "GET comentario_listar",
-        ]
-    );
-}
 #[test]
 fn bdd_257_01_pagina_incompleta_nao_e_lista_total() {
     executar(Modo::Parcial);
