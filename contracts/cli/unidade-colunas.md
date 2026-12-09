@@ -2,6 +2,7 @@
 type: Contract
 title: Colunas do Nível de detalhe da unidade
 description: ies unidade colunas lê, sem salvar, as opções do Nível de detalhe da visão detalhada, quais a instalação publica e quais estão marcadas
+operation: unidade.colunas
 ---
 
 # `ies unidade colunas` (Refs #57)

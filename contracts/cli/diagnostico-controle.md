@@ -2,6 +2,7 @@
 type: Contract
 title: Diagnóstico do Controle
 description: Diagnóstico opt-in do Controle de Processos Web e unidade esperada, parte do contrato da CLI
+operation: sessao.status
 ---
 
 # Diagnóstico do Controle
