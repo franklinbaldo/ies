@@ -3,7 +3,7 @@
 //! O controle de concorrência do servidor sintético não é garantia do SEI.
 use super::{
     ErroGrupo, Grupo, Membro, abrir_lista_com_colheita, alterar_leitura,
-    conferir_unidade_publicada, ler_pagina,
+    conferir_unidade_publicada, ler_pagina, reuso::reler_lista_publicada,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
@@ -14,7 +14,7 @@ use crate::formulario_web::{
     consulta_do_controlador, derivar_submissao, enviar_submissao_via, valor_da_lupa,
 };
 use crate::transporte::{decodificar_resposta, sessao::ReferenciasDaSessao};
-use crate::visao_do_controle::EnvioDoControle;
+use crate::visao_do_controle::{EnvioDoControle, TelaAtual};
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -213,12 +213,13 @@ fn destino_alteracao(linha: &super::Linha, url: &str, origem: &str) -> anyhow::R
 fn reler<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     plano: &Plano,
+    anterior: &TelaAtual,
     colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Grupo> {
-    let (unidade, _, lista) =
-        abrir_lista_com_colheita(sessao, Some(&plano.unidade), colheita, envio)?;
-    conferir_unidade_publicada(&lista.html, &unidade)?;
+    let unidade = &plano.unidade;
+    let lista = reler_lista_publicada(sessao, colheita, anterior, unidade, envio)?;
+    conferir_unidade_publicada(&lista.html, unidade)?;
     let (_, linhas) = ler_pagina(&lista.html)?;
     let linha = linhas
         .iter()
@@ -227,7 +228,7 @@ fn reler<V: EnvioDoControle>(
     // Novo GET pelo link publicado: a consulta geral não promete preservar LF.
     let consulta = destino_alteracao(linha, &lista.url, sessao.origem())?;
     let html = decodificar_resposta(envio.get(&consulta, sessao.cookie().valor()?)?)?;
-    conferir_unidade_publicada(&html, &unidade)?;
+    conferir_unidade_publicada(&html, unidade)?;
     Ok(alterar_leitura::ler_literal(&html, &plano.antes.id)?)
 }
 
@@ -328,7 +329,7 @@ pub(super) fn alterar_via<V: EnvioDoControle>(
         consulta.acao().ok() == Some("grupo_unidade_listar"),
         "{incerto}"
     );
-    let grupo = reler(sessao, &plano, colheita, envio).context(incerto)?;
+    let grupo = reler(sessao, &plano, &lista, colheita, envio).context(incerto)?;
     anyhow::ensure!(grupo == plano.depois, "{incerto}");
     Ok(Resultado::Alterado { plano, grupo })
 }
