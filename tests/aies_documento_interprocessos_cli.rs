@@ -479,6 +479,56 @@ fn cli_move_pdf_externo_e_rele_ambas_as_arvores() {
 }
 
 #[test]
+fn cli_move_pdf_com_links_guardados_e_rele_duas_arvores_novas() {
+    let args = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP_A,
+        "mover",
+        apoio::DOC_PDF,
+        "--para",
+        NUP_B,
+        "--motivo",
+        "Conferência do vínculo",
+        "--confirmar",
+    ];
+    let (fria, trilha_fria) = apoio::executar_movimento(true, &args);
+    let (quente, trilha_quente) = apoio::mover_com_indice(&args);
+    let fria = json(&fria);
+    let quente = json(&quente);
+    for campo in [
+        "numero",
+        "id_documento",
+        "id_origem",
+        "id_destino",
+        "confirmado",
+        "alterado",
+    ] {
+        assert_eq!(fria[campo], quente[campo], "{campo}");
+    }
+    assert_eq!(quente["confirmado"], true);
+    assert_eq!(quente["requisicoes"], 7);
+    assert!(trilha_fria.len() > trilha_quente.len(), "{trilha_fria:?}");
+    assert_eq!(
+        &trilha_quente[..2],
+        ["GET procedimento_trabalhar", "GET procedimento_visualizar"]
+    );
+    let post: Vec<_> = trilha_quente
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| *p == "POST documento_mover")
+        .collect();
+    let [(posicao, _)] = post.as_slice() else {
+        panic!("esperava um POST mutador: {trilha_quente:?}");
+    };
+    assert_eq!(
+        &trilha_quente[posicao + 1..],
+        ["GET procedimento_visualizar", "GET procedimento_visualizar"]
+    );
+}
+
+#[test]
 fn cli_recusa_movimentacao_de_documento_nativo_sem_post() {
     let (saida, trilha) = apoio::executar_movimento(
         false,
