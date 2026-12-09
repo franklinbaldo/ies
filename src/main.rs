@@ -82,6 +82,8 @@ mod legenda;
 mod marcadores_processo;
 mod marcadores_unidade;
 mod marcadores_unidade_cli;
+#[cfg(test)]
+mod matriz_requisicoes_tests;
 mod mime_web;
 mod nivel_de_detalhe;
 mod origem_de_treinamento;

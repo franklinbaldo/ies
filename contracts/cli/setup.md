@@ -2,6 +2,7 @@
 type: Contract
 title: Configuração local da CLI
 description: Caminhos de sessão aceitos por ies setup e erros de configuração
+operation: sessao.setup
 ---
 
 # Configuração local da CLI

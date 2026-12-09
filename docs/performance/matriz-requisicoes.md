@@ -47,6 +47,7 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | `bloco.reabrir` | Bloco concluído visível na lista ou localizado pelo filtro | Com filtro, 3 → 2 na prévia e 6 → 4 na confirmação quando a lista está no índice da sessão e unidade. Sem filtro e sem índice, a prévia faz 2 e a confirmação faz 5 | [Bancada CLI](../../tests/aies_bloco_cli/cadeia/ciclo_reuso.rs) · [Código](../../src/bloco_cli/reabrir.rs) |
 | `bloco.retirar` | Retirada de documento, com oferta da lista na mesma sessão e unidade | 3 → 2 na prévia e 7 → 5 na confirmação com releitura | [Bancada CLI](../../tests/aies_bloco_cli/retirar.rs) |
 | `cadastro.listar` | Catálogo de tipos completo ou com filtro Todos | 2 → 1 com a oferta da mesma sessão e unidade. Se a página inicial for parcial, some 1 POST para o filtro | [Bancada CLI](../../tests/aies_processo_criar_cli/catalogo.rs) · [Replay de Goiás](../../src/processo_criar/catalogo/acervo.rs) |
+| `cli.esquema` | Lista os comandos de primeiro nível | 0 | [Contrato](../../contracts/cli/esquema.md) · [Bancada CLI](../../tests/cli_contract.rs) |
 | `contato.buscar` | Autocomplete independente | 3 → 2 pelo caminho compartilhado | [PEN3](../validacao-live/2026-12-09-pen3-reuso-contato.md) · [Código](../../src/catalogo_buscar_cli.rs) |
 | `credenciais.cofre` | Salvar, consultar ou excluir no cofre | 0 | [Contrato](../../contracts/cli/credenciais.md) |
 | `grupo_acompanhamento.alterar` | Renomear grupo | 4 → 2 na prévia e 7 → 4 na confirmação com catálogo indexado | [Bancada](../../tests/aies_acompanhamento_cli/reuso_grupos.rs) |
@@ -88,6 +89,8 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | `repo.sincronizar` | Operação de repositório | — | Fora do tráfego SEI |
 | `repo.ver` | Operação de repositório | — | Fora do tráfego SEI |
 | `sessao.login` | Sessão gravada e válida | 1 | [Contrato](../../contracts/cli/sessao-login.md) |
+| `sessao.setup` | Grava configuração local a partir de caminhos absolutos | 0 | [Contrato](../../contracts/cli/setup.md) · [Bancada CLI](../../tests/setup_local.rs) |
+| `sessao.status` | Diagnóstico local padrão, verificação local de arquivos ou consulta Web explícita | 0 nos caminhos locais. 1 GET com `--verificar-controle-web` | [Contrato](../../contracts/cli/diagnostico-controle.md) · [Código](../../src/status_web.rs) |
 | `texto_padrao.alterar` | Prévia e alteração com releitura | 3 → 2 na prévia e 6 → 5 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs) |
 | `texto_padrao.criar` | Prévia e criação com releitura | 3 → 2 na prévia e 6 → 5 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs) |
 | `texto_padrao.excluir` | Prévia e exclusão com releitura | 2 → 1 na prévia e 4 → 3 na confirmação | [Bancada](../../tests/cli_unidade_textos_padrao/criacao.rs) |

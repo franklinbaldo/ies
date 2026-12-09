@@ -159,7 +159,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies wizard [--perfil NOME]` (assistente que cria um perfil local em
   `~/.ies/<perfil>`, sem rede, com a senha no cofre;
   [contrato](cli/wizard.md))
-- `ies esquema`
+- [`ies esquema`](cli/esquema.md) lista os comandos disponíveis e a versão em JSON.
 
 ## Configurar caminhos locais
 
