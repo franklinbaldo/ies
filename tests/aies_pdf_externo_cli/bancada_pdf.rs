@@ -128,6 +128,7 @@ pub(super) enum Leitura<'a> {
     Pdf,
     Zip,
     ZipComIndice,
+    ZipComIndiceUnidade,
     PdfProcesso,
     PdfIntegralObservado(&'a [u8]),
     ZipSelecao(&'static [&'static str]),

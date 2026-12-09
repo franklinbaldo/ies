@@ -1,7 +1,8 @@
 //! Prévia e confirmação única de sobrestar/retomar (#269).
 //! A confirmação deriva a escrita da tela e exige leitura verificadora.
 use crate::arvore_processo::{
-    AbertoEm, EnderecoDeEscrita, ErroAcaoSobrestar, ErroEnderecoDeRetomar, MotivoAbertoEm,
+    AbertoEm, EnderecoDaArvore, EnderecoDeEscrita, ErroAcaoSobrestar, ErroEnderecoDeRetomar,
+    MotivoAbertoEm,
 };
 use crate::formulario_web::ErroSubmissaoFormulario;
 use crate::transporte::FalhaTransporte;
@@ -112,24 +113,24 @@ pub(crate) fn preparar<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<Previa, ErroSobrestamento> {
-    preparar_com_acao(sessao, nup, unidade, acao, indice, envio).map(|(previa, _, _)| previa)
+    preparar_com_acao(sessao, nup, unidade, acao, indice, envio).map(|preparada| preparada.previa)
 }
 
-pub(super) fn preparar_com_acao<V: EnvioDoProcesso>(
+struct Preparada {
+    previa: Previa,
+    endereco: EnderecoDeEscrita,
+    cookie: crate::transporte::sessao::CookieLido,
+    arvore: Option<EnderecoDaArvore>,
+}
+
+fn preparar_com_acao<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     nup: &NumeroProcesso,
     unidade: Option<&str>,
     acao: Acao,
     indice: &IndiceLocal,
     envio: &mut V,
-) -> Result<
-    (
-        Previa,
-        EnderecoDeEscrita,
-        crate::transporte::sessao::CookieLido,
-    ),
-    ErroSobrestamento,
-> {
+) -> Result<Preparada, ErroSobrestamento> {
     let pedido = leitura(nup, unidade, true);
     let (aberto, acoes) = abrir_para_escrever(sessao, &pedido, indice, envio)?;
     let atual = aberto
@@ -161,8 +162,8 @@ pub(super) fn preparar_com_acao<V: EnvioDoProcesso>(
         Acao::Retomar => acoes.retomar,
     }?;
     let endereco = oferecida.ok_or(ErroSobrestamento::AcaoNaoOferecida)?;
-    Ok((
-        Previa {
+    Ok(Preparada {
+        previa: Previa {
             nup: nup.as_str().to_owned(),
             id_procedimento: aberto.arvore.processo.id,
             unidade: atual,
@@ -171,8 +172,9 @@ pub(super) fn preparar_com_acao<V: EnvioDoProcesso>(
             estado: EstadoDaMudanca::Previa,
         },
         endereco,
-        acoes.cookie,
-    ))
+        cookie: acoes.cookie,
+        arvore: acoes.endereco_da_arvore,
+    })
 }
 
 #[cfg(test)]
