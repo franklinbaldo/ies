@@ -17,8 +17,7 @@ e falhas. Separe login, prévia e confirmação quando os caminhos diferirem.
   é a navegação até a árvore do processo ou documento. Resolver um bloco
   pelo número requer uma leitura por lista tipada oferecida e o detalhe
   do bloco identificado. Some o Controle quando as três ofertas não
-  estiverem confirmadas na mesma sessão e unidade. A inclusão em bloco
-  sempre consulta o Controle.
+  estiverem confirmadas na mesma sessão e unidade. A inclusão de documentos consulta o Controle.
 - `—` identifica referências sem comando equivalente, agregados e
   operações fora do tráfego SEI. Os comandos de repositório podem usar
   sua própria rede.
@@ -42,7 +41,7 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 | `bloco.devolver` | Bloco recebido, com devolução verificada | 2 na prévia e 7 na confirmação | [Bancada](../../tests/aies_bloco_cli/fluxo.rs#L63) |
 | `bloco.disponibilizar` | Bloco gerado com documentos e destinos | 5 na prévia e 10 na confirmação | [Código](../../src/bloco_cli/disponibilizar.rs#L112) |
 | `bloco.excluir` | Bloco de assinatura vazio, com filtro na verificação | 3 na prévia e 7 na confirmação | [Código](../../src/bloco_cli/excluir.rs#L93) · [Releitura](../../src/bloco_cli/excluir.rs#L44) |
-| `bloco.incluir` | Documento ausente em bloco de assinatura, ou processo ausente em bloco interno ou de reunião | Documento: abertura + 4 na prévia e + 8 na confirmação. Processo: resolução do bloco + abertura na prévia e mais 6 na confirmação | [Documento](../../src/bloco_incluir.rs#L219) · [Processo](../../src/bloco_incluir_cli.rs#L125) · [Confirmação](../../src/bloco_incluir/processo_sintetico.rs#L187) |
+| `bloco.incluir` | Documento ausente em bloco de assinatura, ou processo ausente em bloco interno ou de reunião | Documento: abertura + 4 na prévia e + 8 na confirmação. Processo: resolução do bloco + abertura na prévia e mais 6 na confirmação. Com as três ofertas guardadas, a resolução passa de 5 para 4 GETs | [Reúso do catálogo](../../src/bloco_cli/tests_reuso.rs) · [Documento](../../src/bloco_incluir.rs#L219) · [Processo](../../src/bloco_incluir_cli.rs#L125) · [Confirmação](../../src/bloco_incluir/processo_sintetico.rs#L187) |
 | `bloco.listar` | Primeira página ou página interna 2 | 2 → 1 GET na primeira página; 3 → 2 na página 2, incluindo 1 POST | [Teste de reuso](../../src/bloco_cli/tests_reuso.rs) · [Contrato](../../contracts/cli/bloco-listar.md) |
 | `bloco.obter` | Número identificado em uma das listas oferecidas, detalhe publicado | 5 → 4 GETs com os três menus no índice; 3 GETs quando o Controle oferece um só tipo | [Teste de reuso](../../src/bloco_cli/tests_reuso.rs) · [Bancada](../../tests/aies_bloco_cli.rs) |
 | `bloco.reabrir` | Bloco concluído visível na lista ou localizado pelo filtro | 2 ou 3 na prévia e 5 ou 6 na confirmação | [Código](../../src/bloco_cli/reabrir.rs#L135) |

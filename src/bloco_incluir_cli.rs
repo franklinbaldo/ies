@@ -7,6 +7,7 @@ use crate::bloco_cli::{Leitura, ler_bloco_por_numero_via};
 use crate::bloco_incluir::{
     DesfechoDaInclusao, PedidoDaInclusao, PreviaDocumental, prever_documento,
 };
+use crate::colheita_do_controle::Colheita;
 use crate::documento::NumeroDocumento;
 use crate::indice_local::{self, IndiceLocal};
 use crate::processo::NumeroProcesso;
@@ -139,7 +140,15 @@ fn incluir_processo(
     };
     let mut envio = EnvioHttps;
     let mut rede = Contador::novo(&mut envio);
-    let lido = ler_bloco_por_numero_via(&referencias, cli.unidade.as_deref(), bloco, &mut rede)?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = Colheita::das_referencias(&indice, &referencias);
+    let lido = ler_bloco_por_numero_via(
+        &referencias,
+        cli.unidade.as_deref(),
+        bloco,
+        &colheita,
+        &mut rede,
+    )?;
     let Leitura::Detalhe(detalhe) = lido.leitura else {
         return Err(crate::bloco_cli::FalhaLeitura::HtmlDeBlocosInvalido.into());
     };
@@ -157,7 +166,6 @@ fn incluir_processo(
             return Err(ErroInclusaoProcessual::BlocoNaoGerado.into());
         }
     }
-    let indice = IndiceLocal::da_configuracao(&arquivos);
     if !desfecho.presente_antes() {
         let (aberto, acoes) = abrir_para_escrever(
             &sessao,
