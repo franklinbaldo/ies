@@ -11,18 +11,20 @@ description: Contrato inicial de ies bloco listar por tipo e página observada
 Comando: `ies bloco listar [--tipo assinatura|interno|reuniao] [--pagina N] [--json]`.
 `--tipo` omitido usa `assinatura`. `--unidade` e `--json` são globais.
 
-A origem é estritamente o SEI Web: GET do Controle com origem e cookie
-validados, GET do link exato `bloco_assinatura_listar`,
-`bloco_interno_listar` ou `bloco_reuniao_listar` publicado no mesmo
-Controle. Não há fallback REST/SOAP nem URL de ação presumida.
+O IES abre o link exato `bloco_assinatura_listar`, `bloco_interno_listar`
+ou `bloco_reuniao_listar` publicado pelo Controle. Quando a oferta está
+no índice para a mesma sessão e unidade, o comando abre a lista e
+confere a sigla da unidade e o escopo do formulário assinado. Se a tela
+contradiz a oferta guardada, o IES descarta o link e consulta o Controle.
 
-Orçamento sem `--pagina` ou `--pagina 1`: **2 GET, zero POST**.
-Para `--tipo interno --pagina 2`, a tela inicial autoriza **2 GET e um POST**
+Sem `--pagina` ou com `--pagina 1`, o comando faz **2 GETs** sem a oferta
+no índice ou **1 GET** com reuso. Para `--tipo interno --pagina 2`,
+acrescente **um POST**
 único do `frmBlocoLista` usando a opção `1` zero-based publicada. A resposta
 precisa demonstrar a faixa contígua da segunda página e o mesmo total.
-Sem retry, sem seguir redirect, sem restaurar página/filtro ou executar JS. Falhas anteriores
-ao primeiro GET consomem zero pedidos. A saída declara o número de GETs
-realmente feitos apenas nos sucessos. Sessão ativa é pré-requisito.
+O POST ocorre uma vez, sem seguir redirecionamento, restaurar
+página/filtro ou executar JS. A saída declara o total de requisições
+nos sucessos. Sessão ativa é pré-requisito.
 
 O modelo da lista publica `tipo`, `total_declarado`,
 `faixa_observada` (`{"inicio", "fim"}`, omitida com zero linhas) e `itens`. Cada item contém `numero`, `tipo`,

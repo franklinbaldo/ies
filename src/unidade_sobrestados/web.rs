@@ -119,7 +119,7 @@ pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<(
                 ACAO,
                 unidade,
                 |url| ler_tela_contada(&sessao, url, &mut contagem).map(|tela| tela.html),
-                |html, nome| ler(html, nome).ok(),
+                |html, nome| ler(&html, nome).ok(),
             )? {
                 return Ok((lida, contagem.total_u8()));
             }

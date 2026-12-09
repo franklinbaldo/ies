@@ -1,0 +1,213 @@
+use super::*;
+use crate::indice_local::IndiceLocal;
+
+const ESCOPO: &str = "&infra_sistema=100000100&infra_unidade_atual=110000001";
+
+fn href(tipo: TipoBloco) -> String {
+    format!(
+        "controlador.php?acao={}{ESCOPO}&infra_hash={HASH}",
+        tipo.acao().como_na_url()
+    )
+}
+
+fn lista(tipo: TipoBloco, unidade: &str, tabela: &str) -> (String, String) {
+    let href = href(tipo);
+    let html = format!(
+        "<div id='divInfraBarraSistemaMovel'><a id='lnkInfraUnidade' href='#'>{unidade}</a></div>\
+         <div id='divInfraBarraSistemaPadrao'><a id='lnkInfraUnidade' href='#'>{unidade}</a></div>\
+         <form id='frmBlocoLista' method='post' action='{}'>{tabela}</form>",
+        href.replace('&', "&amp;")
+    );
+    (format!("{ORIGEM}/{href}"), html)
+}
+
+fn cenario(arquivos: &Arquivos) -> EnvioFalso {
+    let mut rede = envio(true);
+    let (_, mut controle) = rede.telas.pop_front().unwrap();
+    for tipo in TipoBloco::TODOS {
+        let tag = format!("<a href='{}'>Lista</a>", href(tipo).replace('&', "&amp;"));
+        controle = controle.replace("</html>", &format!("{tag}</html>"));
+    }
+    controle = controle.replace(
+        &format!("<a href='controlador.php?acao=bloco_assinatura_listar&amp;infra_hash={HASH}'>Blocos</a>"),
+        "",
+    );
+    let (_, assinatura) = rede.telas.pop_front().unwrap();
+    let tabela = assinatura
+        .split_once('>')
+        .unwrap()
+        .1
+        .strip_suffix("</form>")
+        .unwrap();
+    let vazio = "<div id='divInfraAreaTabela'><label>Nenhum registro encontrado.</label></div>";
+    rede.telas
+        .push_front(lista(TipoBloco::Reuniao, "PPI", vazio));
+    rede.telas
+        .push_front(lista(TipoBloco::Interno, "PPI", vazio));
+    rede.telas
+        .push_front(lista(TipoBloco::Assinatura, "PPI", tabela));
+    rede.telas
+        .push_front((arquivos.sessao.url_do_controle().to_owned(), controle));
+    rede
+}
+
+#[test]
+fn resolve_o_mesmo_bloco_com_quatro_gets_quando_as_tres_listas_foram_colhidas() {
+    let arquivos = Arquivos::criar_com_escopo(ESCOPO);
+    let indice = IndiceLocal::em(arquivos.pasta.join("indice").join("ies.sqlite3"));
+    let colheita = Colheita::das_referencias(&indice, &arquivos.sessao);
+    let ler = |rede: &mut EnvioFalso| {
+        resolucao::ler_bloco_por_numero(
+            abertura::Abertura::nova(&arquivos.sessao, &colheita, rede),
+            Some("PPI"),
+            "2195",
+        )
+        .unwrap()
+    };
+    let mut fria = cenario(&arquivos);
+    let antes = ler(&mut fria);
+    assert_eq!(antes.requisicoes, 5);
+    assert!(fria.telas.is_empty());
+    let mut aquecida = cenario(&arquivos);
+    aquecida.telas.pop_front().unwrap();
+    let depois = ler(&mut aquecida);
+    assert_eq!(depois.requisicoes, 4);
+    assert!(aquecida.telas.is_empty());
+    let (Leitura::Detalhe(antes), Leitura::Detalhe(depois)) = (antes.leitura, depois.leitura)
+    else {
+        panic!("detalhe esperado");
+    };
+    assert_eq!(json!(antes), json!(depois));
+}
+
+#[test]
+fn lista_reusa_o_menu_e_recua_quando_a_tela_desmente_a_unidade() {
+    let arquivos = Arquivos::criar_com_escopo(ESCOPO);
+    let indice = IndiceLocal::em(arquivos.pasta.join("indice").join("ies.sqlite3"));
+    let colheita = Colheita::das_referencias(&indice, &arquivos.sessao);
+    let ler = |rede: &mut EnvioFalso| {
+        ler_via(
+            abertura::Abertura::nova(&arquivos.sessao, &colheita, rede),
+            Some("PPI"),
+            TipoBloco::Assinatura,
+            None,
+            None,
+        )
+        .unwrap()
+    };
+    let antes = ler(&mut cenario(&arquivos));
+    assert_eq!(antes["requisicoes"], 2);
+    let mut aquecida = cenario(&arquivos);
+    aquecida.telas.pop_front().unwrap();
+    let depois = ler(&mut aquecida);
+    assert_eq!(depois["requisicoes"], 1);
+    assert_eq!(antes["lista"], depois["lista"]);
+
+    let mut divergente = cenario(&arquivos);
+    let outro = lista(TipoBloco::Assinatura, "OUTRA", "");
+    divergente.telas.push_front(outro);
+    let apos_recuperacao = ler(&mut divergente);
+    assert_eq!(apos_recuperacao["requisicoes"], 3);
+    assert_eq!(antes["lista"], apos_recuperacao["lista"]);
+}
+
+struct Paginacao {
+    rede: EnvioFalso,
+    segunda_pagina: Option<(String, String)>,
+}
+
+impl EnvioDoControle for Paginacao {
+    type Corpo = Cursor<Vec<u8>>;
+
+    fn get(
+        &mut self,
+        url: &str,
+        cookie: &str,
+    ) -> Result<RespostaWeb<Self::Corpo>, FalhaTransporte> {
+        self.rede.get(url, cookie)
+    }
+
+    fn post(
+        &mut self,
+        submissao: SubmissaoDerivada,
+        cookie: &str,
+    ) -> Result<RespostaDoPost<Self::Corpo>, FalhaTransporte> {
+        let (url, html) = self.segunda_pagina.take().expect("um POST de paginação");
+        assert_eq!(cookie, "PHPSESSID=SINTETICO");
+        assert_eq!(submissao.url(), url);
+        let corpo = std::str::from_utf8(submissao.corpo()).unwrap();
+        for campo in [
+            "hdnInfraPaginaAtual=1",
+            "selInfraPaginacaoSuperior=1",
+            "selInfraPaginacaoInferior=1",
+        ] {
+            assert!(corpo.split('&').any(|par| par == campo));
+        }
+        Ok(RespostaDoPost {
+            resposta: RespostaWeb {
+                status_code: 200,
+                mime: "text/html; charset=utf-8".to_owned(),
+                content_length: None,
+                localizacao: None,
+                corpo: Cursor::new(html.into_bytes()),
+            },
+            localizacao: None,
+        })
+    }
+}
+
+fn pagina_interna(numero: u8) -> (String, String) {
+    lista(
+        TipoBloco::Interno,
+        "PPI",
+        &format!(
+            "<input type='hidden' name='hdnInfraPaginaAtual' value='0'>\
+             <input type='hidden' name='hdnInfraTipoPagina' value='1'>\
+             <select name='selInfraPaginacaoSuperior'><option value='0' selected>1</option><option value='1'>2</option></select>\
+             <select name='selInfraPaginacaoInferior'><option value='0' selected>1</option><option value='1'>2</option></select>\
+             <table id='tblBlocos'><caption>Lista (2 registros - {numero} a {numero}):</caption>\
+             <tr><th></th><th>Número</th><th>Estado</th><th>Descrição</th></tr>\
+             <tr><td></td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>{numero}</a></td>\
+             <td>Gerado</td><td>Treinamento</td></tr></table>"
+        ),
+    )
+}
+
+#[test]
+fn pagina_dois_usa_um_post_e_poupa_o_get_do_controle() {
+    let arquivos = Arquivos::criar_com_escopo(ESCOPO);
+    let indice = IndiceLocal::em(arquivos.pasta.join("indice").join("ies.sqlite3"));
+    let colheita = Colheita::das_referencias(&indice, &arquivos.sessao);
+    let ler = |fria: bool| {
+        let mut rede = cenario(&arquivos);
+        let controle = rede.telas.pop_front().unwrap();
+        rede.telas = VecDeque::from([pagina_interna(1)]);
+        if fria {
+            rede.telas.push_front(controle);
+        }
+        let mut paginacao = Paginacao {
+            rede,
+            segunda_pagina: Some(pagina_interna(2)),
+        };
+        let valor = ler_via(
+            abertura::Abertura::nova(&arquivos.sessao, &colheita, &mut paginacao),
+            Some("PPI"),
+            TipoBloco::Interno,
+            None,
+            Some(2),
+        )
+        .unwrap();
+        assert!(paginacao.segunda_pagina.is_none());
+        assert!(paginacao.rede.telas.is_empty());
+        valor
+    };
+    let antes = ler(true);
+    let depois = ler(false);
+    assert_eq!(antes["requisicoes"], 3);
+    assert_eq!(depois["requisicoes"], 2);
+    assert_eq!(antes["lista"], depois["lista"]);
+    assert_eq!(
+        depois["lista"]["faixa_observada"],
+        json!({"inicio": 2, "fim": 2})
+    );
+}

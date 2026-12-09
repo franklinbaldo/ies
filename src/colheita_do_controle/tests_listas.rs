@@ -1,5 +1,6 @@
 use super::tests::{COOKIE, ORIGEM, UNIDADE_ID, hash, indice, instalacao, pagina_r, url_controle};
 use super::*;
+use crate::tela_html::HtmlServido;
 
 #[test]
 fn listas_reusam_oferta_da_mesma_unidade_e_descartam_link_desmentido() {
@@ -49,7 +50,7 @@ fn listas_reusam_oferta_da_mesma_unidade_e_descartam_link_desmentido() {
                     ))
                 },
                 |html, nome| {
-                    let dom = crate::tela_html::arvore(html);
+                    let dom = crate::tela_html::arvore(&html);
                     (crate::controle_contexto::unidade_html(&dom)
                         .unwrap()
                         .as_deref()
@@ -61,7 +62,7 @@ fn listas_reusam_oferta_da_mesma_unidade_e_descartam_link_desmentido() {
         assert_eq!(gets, 1);
         assert_eq!(atendida, Some(("UNIDADE TESTE".to_owned(), 0)));
         let desmentida = colheita
-            .tentar_lista::<()>(acao, None, |_| Ok(HtmlServido::de_teste("")), |_, _| None)
+            .tentar_lista::<_, ()>(acao, None, |_| Ok(HtmlServido::de_teste("")), |_, _| None)
             .unwrap();
         assert!(desmentida.is_none());
         assert!(colheita.link_da_unidade(acao, None).is_none());

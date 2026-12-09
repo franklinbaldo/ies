@@ -11,8 +11,10 @@ e falhas. Separe login, prévia e confirmação quando os caminhos diferirem.
   Uma contagem do código precisa de ensaio antes de comprovar a economia.
 - Nas fórmulas, [abertura](matriz-requisicoes-processos-documentos.md)
   é a navegação até a árvore do processo ou documento. Resolver um bloco
-  pelo número requer o Controle, uma leitura por lista tipada oferecida
-  e o detalhe do bloco identificado.
+  pelo número requer uma leitura por lista tipada oferecida e o detalhe
+  do bloco identificado. Some o Controle quando as três ofertas não
+  estiverem confirmadas na mesma sessão e unidade. A inclusão em bloco
+  sempre consulta o Controle.
 - `—` identifica referências sem comando equivalente, agregados e
   operações fora do tráfego SEI. Os comandos de repositório podem usar
   sua própria rede.
@@ -36,8 +38,8 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `bloco.disponibilizar` | Bloco gerado com documentos e destinos | 5 na prévia e 10 na confirmação | [Código](../../src/bloco_cli/disponibilizar.rs#L112) |
 | `bloco.excluir` | Bloco de assinatura vazio, com filtro na verificação | 3 na prévia e 7 na confirmação | [Código](../../src/bloco_cli/excluir.rs#L93) · [Releitura](../../src/bloco_cli/excluir.rs#L44) |
 | `bloco.incluir` | Documento ausente em bloco de assinatura, ou processo ausente em bloco interno ou de reunião | Documento: abertura + 4 na prévia e + 8 na confirmação. Processo: resolução do bloco + abertura na prévia e mais 6 na confirmação | [Documento](../../src/bloco_incluir.rs#L219) · [Processo](../../src/bloco_incluir_cli.rs#L125) · [Confirmação](../../src/bloco_incluir/processo_sintetico.rs#L187) |
-| `bloco.listar` | Primeira página ou página interna 2 | 2 ou 3 | [Bancada](../../tests/aies_bloco_cli.rs) |
-| `bloco.obter` | Tipo e número informados, detalhe publicado | 3 | [Bancada](../../tests/aies_bloco_cli.rs) |
+| `bloco.listar` | Primeira página ou página interna 2 | 2 → 1 GET na primeira página; 3 → 2 na página 2, incluindo 1 POST | [Teste de reuso](../../src/bloco_cli/tests_reuso.rs) · [Contrato](../../contracts/cli/bloco-listar.md) |
+| `bloco.obter` | Número identificado em uma das listas oferecidas, detalhe publicado | 5 → 4 GETs com os três menus no índice; 3 GETs quando o Controle oferece um só tipo | [Teste de reuso](../../src/bloco_cli/tests_reuso.rs) · [Bancada](../../tests/aies_bloco_cli.rs) |
 | `bloco.reabrir` | Bloco concluído visível na lista ou localizado pelo filtro | 2 ou 3 na prévia e 5 ou 6 na confirmação | [Código](../../src/bloco_cli/reabrir.rs#L135) |
 | `bloco.retirar` | Retirada de documento, prévia e confirmação | 3 na prévia e 7 na confirmação | [Bancada](../../tests/aies_bloco_cli/retirar.rs#L167) |
 | `cadastro.listar` | Tipos de processo, sem abrir cadastro | 2 | [Bancada](../../tests/aies_processo_criar_cli/catalogo.rs#L4) |
@@ -93,7 +95,7 @@ fazem parte da matriz. A tabela abaixo cobre as demais operações.
 | `unidade.estatisticas` | Totais do período sem detalhamento | 3 | [Bancada](../../tests/unidade_acervo_https/estatisticas.rs#L52) |
 | `unidade.listar` | Coleta completa de Goiás com 274 páginas, ou leitura local do mesmo snapshot | 278 → 0 | [Treinamento](../validacao-live/2026-11-05-unidades-falhas-contadas.md) |
 | `unidade.listar_acompanhamentos` | Lista vazia ou duas páginas com retorno à primeira | 2 ou 4 | [Bancada](../../tests/aies_acompanhamento_cli/listagem.rs) |
-| `unidade.listar_blocos` | Primeira página tipada ou página interna 2 | 2 ou 3 | [Contrato](../../contracts/cli/bloco-listar.md) |
+| `unidade.listar_blocos` | Primeira página tipada ou página interna 2 | 2 → 1 ou 3 → 2, como em `bloco.listar` | [Contrato](../../contracts/cli/bloco-listar.md) |
 | `unidade.listar_destinos` | Página filtrada na lupa de envio | 5 | [Contrato](../../contracts/cli/unidade-listar-destinos.md) |
 | `unidade.listar_grupos_acompanhamento` | Lista de grupos da unidade | 3 | [Bancada](../../tests/aies_acompanhamento_cli.rs#L440) |
 | `unidade.listar_grupos_bloco` | Controle, lista de blocos e lista de grupos | 3 | [Bancada](../../tests/aies_unidade_cli.rs) |
@@ -142,7 +144,6 @@ o mesmo resultado.
 
 | Fluxo | Meta | Método |
 | --- | --- | --- |
-| Blocos tipados | 2 → 1 na listagem e 3 → 2 no detalhe | Reaproveitar o menu da lista e ler o bloco publicado na sessão. |
 | Buscar e abrir processo | 1 a 2 requisições a menos na abertura | Colher o ID e o link das linhas verificadas da pesquisa. |
 | Ler dois documentos do mesmo processo | 4 → 3 no caso medido na UnB | Compartilhar a árvore conferida dentro do lote. |
 

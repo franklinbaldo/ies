@@ -1,78 +1,141 @@
 //! Resolução de um número pelas listas de blocos publicadas.
 use super::{
-    EnvioDoControle, ErroBloco, FalhaLeitura, Leitura, Lido, ReferenciasDaSessao, TipoBloco, bloco,
-    bloco_detalhe, controle_reconhecido, ler_tela_via, transporte,
+    Colheita, EnvioDoControle, ErroBloco, FalhaLeitura, Leitura, Lido, ReferenciasDaSessao,
+    TipoBloco,
+    abertura::{Abertura, ListaAberta},
+    bloco, bloco_detalhe,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco_estado::EstadoDoBloco;
+use crate::instalacao::Instalacao;
 
-/// Resolve um número pelas listas tipadas efetivamente publicadas, sem
-/// escolher assinatura por padrão. O número do bloco é uma sequência única
-/// da instalação (`UnB`: 2503 assinatura, 2502 interno), então a página de
-/// outro tipo não lida não esconde colisão.
+/// Na preparação de uma escrita, consulta o menu atual do Controle.
 pub(crate) fn ler_bloco_por_numero_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
     numero: &str,
     envio: &mut V,
 ) -> Result<Lido, FalhaLeitura> {
-    let mut requisicoes = 1usize;
-    let controle = ler_tela_via(
-        sessao.url_do_controle(),
-        sessao.cookie(),
-        sessao.origem(),
-        |url, cookie| envio.get(url, cookie),
-    )?;
-    let unidade = controle_reconhecido::unidade_do_controle(&controle.html)?;
-    if unidade_esperada
-        .is_some_and(|v| v.split_whitespace().collect::<Vec<_>>().join(" ") != unidade)
-    {
-        return Err(FalhaLeitura::UnidadeInesperada);
+    ler_bloco_por_numero(
+        Abertura::nova(sessao, &Colheita::nenhuma(), envio),
+        unidade_esperada,
+        numero,
+    )
+}
+
+pub(super) fn ler_bloco_por_numero<V: EnvioDoControle>(
+    mut abertura: Abertura<'_, '_, V>,
+    unidade_esperada: Option<&str>,
+    numero: &str,
+) -> Result<Lido, FalhaLeitura> {
+    let esperada = unidade_esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
+    let esperada = esperada.as_deref();
+    if let Some((unidade, identidade)) = resolver_no_indice(&mut abertura, esperada, numero)? {
+        return concluir(abertura, unidade, identidade, numero);
     }
-    let cookie = sessao.cookie().valor()?;
-    let mut identidade: Option<(TipoBloco, String, EstadoDoBloco)> = None;
-    for tipo in [
-        TipoBloco::Assinatura,
-        TipoBloco::Interno,
-        TipoBloco::Reuniao,
-    ] {
+    let (controle, unidade) = abertura.controle(esperada)?;
+    let mut identidade = None;
+    for tipo in TipoBloco::TODOS {
         let url_lista =
             match bloco::link_do_menu(&controle.instalacao, &controle.url, &controle.html, tipo) {
                 Ok(link) => link,
                 Err(ErroBloco::LinkDeBlocosAusente) => continue,
                 Err(erro) => return Err(erro.into()),
             };
-        requisicoes += 1;
-        let resposta = envio.get(&url_lista, cookie)?;
-        let html = transporte::decodificar_resposta(resposta)?;
-        let lista = bloco::ler_lista(&html, tipo)?;
-        if let Some(item) = lista.lista.itens.iter().find(|item| item.numero == numero) {
-            if identidade.is_some() {
-                return Err(FalhaLeitura::IdentidadeDoBlocoAmbigua);
-            }
-            let href = lista.href_do_bloco(numero)?;
-            let url = bloco::resolver_link(
-                &controle.instalacao,
-                &url_lista,
-                href,
-                AcaoDoSei::RelBlocoProtocoloListar,
-                Some(numero),
-            )?;
-            identidade = Some((tipo, url, item.estado));
-        }
+        let aberta = abertura.publicada(&controle.instalacao, &url_lista, tipo)?;
+        observar(&mut identidade, aberta, tipo, numero)?;
     }
-    let Some((tipo, url, estado)) = identidade else {
-        // Respeita o contrato antigo: o número não foi observado na página.
-        return Err(ErroBloco::BlocoNaoEncontradoNaPagina.into());
+    let identidade = identidade.ok_or(ErroBloco::BlocoNaoEncontradoNaPagina)?;
+    concluir(abertura, unidade, identidade, numero)
+}
+
+struct Identidade {
+    tipo: TipoBloco,
+    url: String,
+    estado: EstadoDoBloco,
+    instalacao: Instalacao,
+}
+
+/// Um índice parcial não prova quais menus estão disponíveis. Mesmo com as
+/// três ofertas, lê as listas atuais para detectar números ambíguos.
+fn resolver_no_indice<V: EnvioDoControle>(
+    abertura: &mut Abertura<'_, '_, V>,
+    esperada: Option<&str>,
+    numero: &str,
+) -> Result<Option<(String, Identidade)>, FalhaLeitura> {
+    let Some((_, unidade)) = abertura
+        .colheita
+        .link_da_unidade(TipoBloco::Assinatura.acao(), esperada)
+    else {
+        return Ok(None);
     };
-    requisicoes += 1;
-    let resposta = envio.get(&url, cookie)?;
-    let html = transporte::decodificar_resposta(resposta)?;
+    if !TipoBloco::TODOS.into_iter().all(|tipo| {
+        abertura
+            .colheita
+            .link_da_unidade(tipo.acao(), Some(&unidade))
+            .is_some()
+    }) {
+        return Ok(None);
+    }
+    let mut identidade = None;
+    for tipo in TipoBloco::TODOS {
+        let Some((_, aberta)) = abertura.guardada(tipo, Some(&unidade))? else {
+            return Ok(None);
+        };
+        observar(&mut identidade, aberta, tipo, numero)?;
+    }
+    let identidade = identidade.ok_or(ErroBloco::BlocoNaoEncontradoNaPagina)?;
+    Ok(Some((unidade, identidade)))
+}
+
+fn observar(
+    identidade: &mut Option<Identidade>,
+    aberta: ListaAberta,
+    tipo: TipoBloco,
+    numero: &str,
+) -> Result<(), FalhaLeitura> {
+    let lista = aberta.lista;
+    let Some(item) = lista.lista.itens.iter().find(|item| item.numero == numero) else {
+        return Ok(());
+    };
+    if identidade.is_some() {
+        return Err(FalhaLeitura::IdentidadeDoBlocoAmbigua);
+    }
+    let tela = aberta.tela;
+    let url = bloco::resolver_link(
+        &tela.instalacao,
+        &tela.url,
+        lista.href_do_bloco(numero)?,
+        AcaoDoSei::RelBlocoProtocoloListar,
+        Some(numero),
+    )?;
+    *identidade = Some(Identidade {
+        tipo,
+        url,
+        estado: item.estado,
+        instalacao: tela.instalacao,
+    });
+    Ok(())
+}
+
+fn concluir<V: EnvioDoControle>(
+    mut abertura: Abertura<'_, '_, V>,
+    unidade: String,
+    identidade: Identidade,
+    numero: &str,
+) -> Result<Lido, FalhaLeitura> {
+    let Identidade {
+        tipo,
+        url,
+        estado,
+        instalacao,
+    } = identidade;
+    let (html, _) = abertura.get(&instalacao, &url)?;
     let detalhe =
         bloco_detalhe::ler_detalhe(&html, numero, tipo, estado).map_err(FalhaLeitura::Detalhe)?;
     Ok(Lido {
         unidade,
-        requisicoes,
+        requisicoes: abertura.requisicoes,
         leitura: Leitura::Detalhe(detalhe),
         escopo_criacao: false,
     })

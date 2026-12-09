@@ -7,9 +7,10 @@ description: Contrato inicial de ies bloco N e tabela de documentos e processos
 # ies bloco N
 
 `ies bloco N [--json]`, N decimal positivo, consulta o bloco de
-**assinatura, interno ou reunião**. O comando observa o Controle e visita
-as listas tipadas que ele efetivamente publica, sem escolher assinatura
-por padrão. Resolve o número somente quando uma linha o identifica e
+**assinatura, interno ou reunião**. O comando visita as listas publicadas
+pelo Controle. Pode dispensar o GET do Controle quando as três ofertas
+estão no índice da mesma sessão e unidade e as telas confirmam esse escopo.
+Resolve o número somente quando uma linha o identifica e
 as demais listas permitem excluir colisões: se aparecer em mais de um
 tipo, ou se uma lista sem a linha estiver incompleta, a identidade não
 está comprovada e a CLI recusa (saída 1). A ação
@@ -18,8 +19,8 @@ no link da linha encontrada; URL resolvida na instalação, `infra_hash`
 hexadecimal único, sem outro host, fragmento ou JS.
 
 Orçamento de leitura com identidade inequívoca: **1 GET de Controle +
-1 GET por lista tipada oferecida + 1 GET de detalhe, zero POST**, sem
-retry ou redirect seguido. A ausência numa página parcial não prova
+1 GET por lista tipada oferecida + 1 GET de detalhe, zero POST**.
+Com as três ofertas reaproveitadas, são **4 GETs**. A ausência numa página parcial não prova
 ausência do bloco em todo o acervo.
 O estado em `bloco.estado` provém da linha exata da lista que ofereceu o link,
 não é inferido a partir dos itens do detalhe. O detalhe apresenta
