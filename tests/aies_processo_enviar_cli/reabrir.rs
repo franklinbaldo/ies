@@ -37,6 +37,25 @@ pub(super) fn conferir_atribuicao(banco: &Connection, instalacao: &Instalacao) {
 
 #[test]
 fn concluir_reabrir_e_reler_com_uma_unica_escrita_de_reabertura() {
+    let (sem_indice, trilha_sem_indice) = executar_ciclo(true);
+    let (com_indice, trilha_com_indice) = executar_ciclo(false);
+    let total_sem_indice = sem_indice.iter().sum::<u64>();
+    let total_com_indice = com_indice.iter().sum::<u64>();
+    assert_eq!(
+        (total_sem_indice, total_com_indice),
+        (
+            trilha_sem_indice.len() as u64,
+            trilha_com_indice.len() as u64
+        ),
+        "sem índice {sem_indice:?}: {trilha_sem_indice:?}; com índice {com_indice:?}: {trilha_com_indice:?}"
+    );
+    assert!(
+        total_com_indice < total_sem_indice,
+        "sem índice {sem_indice:?}: {trilha_sem_indice:?}; com índice {com_indice:?}: {trilha_com_indice:?}"
+    );
+}
+
+fn executar_ciclo(sem_indice: bool) -> (Vec<u64>, Vec<String>) {
     let concluir = ["--json", "processo", "concluir", NUP, "--confirmar"];
     let previa = ["--json", "processo", "reabrir", NUP];
     let confirmar = ["--json", "processo", "reabrir", NUP, "--confirmar"];
@@ -48,10 +67,9 @@ fn concluir_reabrir_e_reler_com_uma_unica_escrita_de_reabertura() {
         "--sem-propriedades",
         "--sem-marcadores",
     ];
-    let (saidas, pedidos, estado) = executar(
+    let (saidas, pedidos, estado) = executar_com_indice(
         &[&concluir, &previa, &confirmar, &consulta, &confirmar],
-        false,
-        None,
+        sem_indice,
     );
     for saida in &saidas {
         assert!(saida.status.success(), "{saida:?}; pedidos {pedidos:?}");
@@ -94,4 +112,9 @@ fn concluir_reabrir_e_reler_com_uma_unica_escrita_de_reabertura() {
             > pedidos.iter().position(|p| p == "GET procedimento_reabrir"),
         "{pedidos:?}"
     );
+    let contagens = saidas
+        .iter()
+        .map(|saida| json(saida)["requisicoes"].as_u64().expect("contagem CLI"))
+        .collect();
+    (contagens, pedidos)
 }
