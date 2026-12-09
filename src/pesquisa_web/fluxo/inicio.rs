@@ -151,7 +151,7 @@ mod tests {
                 [get(url_da_tela()), get(url_controle()), get(url_da_tela())]
             );
         }
-        let mut rede = Roteiro::novo(vec![(302, String::new(), Some("/sei/login.php".into()))]);
+        let mut rede = Roteiro::novo(vec![(302, String::new(), Some("/sip/login.php".into()))]);
         let mut requisicoes = ContagemDeRequisicoes::default();
         let encerrada = abrir_pesquisa(
             &sessao,
