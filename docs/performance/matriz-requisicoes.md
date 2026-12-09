@@ -157,7 +157,7 @@ e falhas. Separe login, prévia e confirmação quando os caminhos diferirem.
 | `unidade.pesquisar` | Consulta local após snapshot integral | 0 | [Treinamento](../validacao-live/2026-11-05-unidades-falhas-contadas.md) |
 | `unidade.trocar` | Prévia e troca na UFRJ | 2 na prévia e 5 na confirmação | [Treinamento](../validacao-live/2026-11-05-unidade-trocar.md) |
 | `usuario.listar_acessos` | — | — | Pendente |
-| `usuario.listar_pesquisas_salvas` | Lista da conta, com sessão válida | 3 → 2 | [Bancada](../../tests/aies_unidade_cli/pesquisas_salvas.rs) · [Contrato](../../contracts/cli/usuario-listar-pesquisas-salvas.md) |
+| `usuario.listar_pesquisas_salvas` | Lista da conta, com sessão válida | 3 → 2 | [PEN3](https://github.com/franklinbaldo/ies/pull/1255) · [Bancada](../../tests/aies_unidade_cli/pesquisas_salvas.rs) |
 | `usuario.listar_unidades` | Unidades oferecidas à conta | 2 | [Bancada](../../tests/aies_unidade_cli/unidades_permitidas.rs) |
 
 ## Rotas de abertura
