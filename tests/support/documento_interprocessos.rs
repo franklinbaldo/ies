@@ -179,6 +179,13 @@ pub(super) fn executar_movimento(confirmar: bool, args: &[&str]) -> (Output, Vec
     executar_com_estado(true, EstadoExtra::Movimento(confirmar), args)
 }
 
+pub(super) fn mover_com_indice(args: &[&str]) -> (Output, Vec<String>) {
+    executar_com_falha_de_releitura(true, EstadoExtra::Movimento(true), false, true, args)
+}
+
+#[path = "documento_interprocessos_indice.rs"]
+mod indice;
+
 pub(super) fn executar_sem_src(args: &[&str]) -> (Output, Vec<String>) {
     executar_com_estado(true, EstadoExtra::SemSrc, args)
 }
@@ -286,13 +293,14 @@ fn executar_com_estado(
     modo: EstadoExtra,
     args: &[&str],
 ) -> (Output, Vec<String>) {
-    executar_com_falha_de_releitura(com_segundo, modo, false, args)
+    executar_com_falha_de_releitura(com_segundo, modo, false, false, args)
 }
 
 fn executar_com_falha_de_releitura(
     com_segundo: bool,
     modo: EstadoExtra,
     falhar_destino: bool,
+    com_indice: bool,
     args: &[&str],
 ) -> (Output, Vec<String>) {
     let pasta = Pasta::nova();
@@ -407,8 +415,16 @@ fn executar_com_falha_de_releitura(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE");
+        if com_indice {
+            cli.env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
+                .env_remove("IES_SEM_INDICE");
+        }
         cli
     };
+    if com_indice {
+        indice::aquecer(comando);
+        pedidos.lock().unwrap().clear();
+    }
     if matches!(modo, EstadoExtra::PastaPendente) {
         conferir_consulta_informativa(comando());
     }
@@ -442,6 +458,7 @@ fn movimento_gravado_com_releitura_do_destino_indisponivel_nao_repete_post() {
         true,
         EstadoExtra::Movimento(true),
         true,
+        false,
         &[
             "--json",
             "documento",

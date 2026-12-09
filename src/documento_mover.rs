@@ -14,8 +14,8 @@ use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
 use crate::processo_obter::{
-    EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso, abrir_documento_na_arvore,
-    obter_processo,
+    EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
+    abrir_documento_com_unidade, obter_processo,
 };
 use crate::visao_do_controle::EnvioDoControle as _;
 use anyhow::{Context, Result, ensure};
@@ -218,7 +218,7 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     ensure!(!motivo.is_empty(), "Motivo obrigatório");
     let instalacao = Instalacao::interpretar(sessao.origem).context("Instalação inválida")?;
     let mut rede = Contador::novo(envio);
-    let aberto = abrir_documento_na_arvore(
+    let aberto = abrir_documento_com_unidade(
         sessao,
         &PedidoDoDocumento {
             numero: pedido.numero,
