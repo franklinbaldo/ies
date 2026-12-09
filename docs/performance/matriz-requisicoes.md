@@ -57,7 +57,7 @@ e falhas. Separe login, prévia e confirmação quando os caminhos diferirem.
 | `documento.listar_publicacoes` | — | — | Pendente |
 | `documento.listar_versoes` | Histórico publicado, sem baixar o conteúdo | 5 | [Bancada](../../tests/aies_documento_cli/positivos.rs#L4) |
 | `documento.mover` | — | — | Pendente |
-| `documento.obter` | Dois documentos internos do mesmo processo | 8 → 4 | [Treinamento](../validacao-live/2026-11-04-documento-obter.md) |
+| `documento.obter` | Documento interno, sem pastas fechadas, versões ou propriedades | 5 pela pesquisa rápida via Controle, 4 por ID, 3 pelo link de trabalho, 2 pelo link da árvore. No lote de dois: 8 → 4 | [Contrato](../../contracts/cli/documento-obter-web.md#caminho-e-requisições) · [Treinamento](../validacao-live/2026-11-04-documento-obter.md) |
 | `documento.salvar` | — | — | Pendente |
 | `grupo_acompanhamento.alterar` | — | — | Pendente |
 | `grupo_acompanhamento.criar` | — | — | Pendente |
@@ -160,15 +160,25 @@ e falhas. Separe login, prévia e confirmação quando os caminhos diferirem.
 | `usuario.listar_pesquisas_salvas` | Lista da conta, com sessão válida | 3 → 2 | [PEN3](https://github.com/franklinbaldo/ies/pull/1255) · [Bancada](../../tests/aies_unidade_cli/pesquisas_salvas.rs) |
 | `usuario.listar_unidades` | Unidades oferecidas à conta | 2 | [Bancada](../../tests/aies_unidade_cli/unidades_permitidas.rs) |
 
-## Rotas de abertura
+## Entradas por ID sem `infra_hash`
 
-As entradas autenticadas por ID interno custam 3 GETs até a árvore do
-processo ou 4 requisições até o conteúdo do documento interno. O SEI
-fornece o link assinado após a entrada. Se a árvore já tiver um endereço
-válido no índice da sessão, os mesmos caminhos começam em 1 GET para o
-processo e 2 para o documento. Use as contagens detalhadas dos
-[contratos de processo](../../contracts/cli/processo-obter-arvore.md#orçamento-por-caminho)
-e [documento](../../contracts/cli/documento-obter-web.md).
+Com a sessão ativa e os IDs internos conhecidos, o IES usa a entrada direta
+quando precisa descobrir o link assinado. Conte o GET da entrada e o GET
+ao destino do `302` separadamente. As duas formas usam
+`procedimento_trabalhar`. [Decisão e ensaios](../arquitetura/0003-indice-local.md)
+
+| Destino | IDs na entrada | Até o resultado | Evidência do aceite |
+| --- | --- | --- | --- |
+| Árvore do processo | `id_procedimento` | 3 GETs, incluindo a árvore | [UnB, Goiás e PEN1](../validacao-live/2026-11-03-processo-obter-arvore.md#resultado) |
+| Conteúdo do documento interno | `id_procedimento` e `id_documento` | 4 GETs, incluindo árvore e conteúdo | [Aceite na UnB](../arquitetura/0003-indice-local.md) · [Fluxo de 4 GETs em bancada](../../src/processo_obter/tests_documento_indice.rs) |
+
+Um link assinado da árvore já guardado na mesma sessão leva ao processo
+com 1 GET e ao documento com 2. Com apenas o link de trabalho guardado,
+os totais são 2 e 3. O caminho por ID dispensa o GET do Controle e o POST
+da busca quando o IES já sabe os IDs. Se a ação de pesquisa rápida já
+estiver guardada, os totais empatam. As rotas `documento_visualizar` e
+`procedimento_visualizar` sem assinatura foram recusadas nas formas
+testadas. [Decisão e ensaios](../arquitetura/0003-indice-local.md)
 
 ## Reduções a verificar
 
