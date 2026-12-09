@@ -120,3 +120,21 @@ pub(super) fn trocar_membro_zip(resposta: &mut [u8]) {
         assert_eq!(bytes, esperado);
     }
 }
+
+#[derive(Clone, Copy)]
+pub(super) enum Leitura<'a> {
+    Nenhuma,
+    MedirJuntada { aquecida: bool },
+    Pdf,
+    Zip,
+    ZipComIndice,
+    PdfProcesso,
+    PdfIntegralObservado(&'a [u8]),
+    ZipSelecao(&'static [&'static str]),
+    PdfSelecao(&'static [&'static str]),
+}
+
+pub(super) enum EntradaDeJuntada {
+    Documento { previa: bool },
+    Processo { previa: bool },
+}
