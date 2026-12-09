@@ -2,12 +2,12 @@ use super::*;
 use crate::processo_obter::abrir_arvore_pelo_trabalho_com_html;
 
 pub(super) struct ContextoDaLeitura<'a, 's, 'v, V> {
-    sessao: &'a SessaoDoProcesso<'s>,
-    numero: &'a NumeroProcesso,
-    unidade: Option<&'a str>,
-    id: &'a str,
-    indice: &'a IndiceLocal,
-    rede: &'a mut Contador<'v, V>,
+    pub(super) sessao: &'a SessaoDoProcesso<'s>,
+    pub(super) numero: &'a NumeroProcesso,
+    pub(super) unidade: Option<&'a str>,
+    pub(super) id: &'a str,
+    pub(super) indice: &'a IndiceLocal,
+    pub(super) rede: &'a mut Contador<'v, V>,
 }
 
 pub(super) fn enviar_e_reler<V: EnvioDoProcesso>(
