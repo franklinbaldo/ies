@@ -14,7 +14,14 @@ fn executar_exclusao(caso: CasoCadastro) {
     let servidor = thread::spawn(move || servidor_cadastro(&backend, &sinal, caso));
     let sinal = Arc::clone(&parar);
     let tunel = thread::spawn(move || proxy_cadastro(&proxy, &sinal, tls_id, endereco, caso));
-    let mut args = vec!["--json", "marcador", "excluir", "--id", "501"];
+    let mut args = vec![
+        "__sem_indice",
+        "--json",
+        "marcador",
+        "excluir",
+        "--id",
+        "501",
+    ];
     let previa = executar_cli(&pasta, [&controle, &cookie, &origem, &cert], porta, &args);
     assert!(previa.status.success(), "{previa:?}");
     let r: serde_json::Value = serde_json::from_slice(&previa.stdout).unwrap();

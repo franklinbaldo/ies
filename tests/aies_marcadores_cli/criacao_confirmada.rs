@@ -567,3 +567,6 @@ mod excluir_confirmado;
 
 #[path = "catalogo_troca_sn.rs"]
 mod catalogo_troca_sn;
+
+#[path = "reuso_mutacoes_catalogo.rs"]
+mod reuso_mutacoes_catalogo;

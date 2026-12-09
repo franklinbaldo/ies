@@ -1,4 +1,4 @@
-//! Catalogo fresh read for marker creation, using the Control's scoped offer.
+//! Abre o catálogo fresco com a oferta da unidade atual.
 use super::*;
 use crate::transporte::contagem::ContagemDeRequisicoes;
 use crate::transporte::envio_post::ler_tela_contada;
