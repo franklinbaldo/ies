@@ -180,3 +180,80 @@ fn conferir_trabalho_e_releitura(pasta: &Pasta, post: &str) {
         "{trilha:?}"
     );
 }
+
+#[test]
+fn cli_lista_publicacoes_com_arvore_guardada_e_unidade_opcional() {
+    let pasta = Pasta::nova();
+    let (banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 1, false);
+    publicacao_documento::registrar(
+        &banco,
+        &instalacao,
+        CENARIO,
+        "7",
+        "42",
+        &Publicacao {
+            numero: DOC.into(),
+            agendamento: Some("007".into()),
+            tipo: "Despacho".into(),
+            veiculo: "Boletim sintético".into(),
+            data: "31/12/2026".into(),
+            motivo: "Publicação".into(),
+            resumo: "Ensaio sintético".into(),
+        },
+    )
+    .unwrap();
+
+    let consultar = |indice, unidade: Option<&str>| {
+        let mut args = vec![
+            "--json",
+            "documento",
+            "listar-publicacoes",
+            DOC,
+            indice,
+            "__eventos",
+            "__medir",
+        ];
+        if let Some(unidade) = unidade {
+            args.extend(["--unidade", unidade]);
+        }
+        let saida = executar(&pasta, &args, 16);
+        let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+        assert!(
+            saida.status.success(),
+            "{}; {eventos}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        (json(&saida), eventos)
+    };
+
+    let (fria, trilha_fria) = consultar("__sem_indice", None);
+    assert_eq!(fria["total"], 1);
+    assert_eq!(fria["requisicoes"], 5, "{trilha_fria}");
+    assert_eq!(
+        trilha_fria.lines().next(),
+        Some("GET procedimento_controlar")
+    );
+    let (primeira_indexada, _) = consultar("__indice", None);
+    assert_eq!(primeira_indexada["publicacoes"], fria["publicacoes"]);
+    let (quente, trilha_quente) = consultar("__indice", None);
+    let (com_unidade, trilha_com_unidade) = consultar("__indice", Some("TESTE"));
+    for resposta in [&quente, &com_unidade] {
+        for campo in ["numero", "processo", "publicacoes", "total"] {
+            assert_eq!(resposta[campo], fria[campo], "{campo}");
+        }
+    }
+    assert_eq!(quente["requisicoes"], 2);
+    assert_eq!(
+        trilha_quente.lines().collect::<Vec<_>>(),
+        ["GET procedimento_visualizar", "GET publicacao_listar"]
+    );
+    assert_eq!(com_unidade["requisicoes"], 3);
+    assert_eq!(
+        trilha_com_unidade.lines().collect::<Vec<_>>(),
+        [
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET publicacao_listar"
+        ]
+    );
+}
