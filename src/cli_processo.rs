@@ -236,6 +236,8 @@ pub(crate) enum ProcessoAcao {
     },
     /// Pesquisa processo na Web (GET, GET e POST); com --pagina N, mais um POST
     Buscar {
+        #[command(flatten)]
+        continuacao: crate::pesquisa_web::continuacao::Opcoes,
         /// NUP inteiro ou parte do número; opcional com outro critério
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         termo: Option<crate::processo::NumeroProcesso>,

@@ -167,6 +167,13 @@ const MIGRACOES: &[&str] = &[
         ON unidade(instalacao, unidade_ativa, sigla);",
     // 3 → 4: projeção tipada do Controle; sem dados de URL/cookie.
     iesei::sqlite::MIGRACAO_CONTROLE,
+    "CREATE TABLE pesquisa_continuacao (
+        token TEXT PRIMARY KEY NOT NULL,
+        escopo TEXT NOT NULL,
+        consulta TEXT NOT NULL,
+        expira_em REAL NOT NULL
+    ) STRICT;
+    CREATE INDEX pesquisa_continuacao_expira_em ON pesquisa_continuacao(expira_em);",
 ];
 
 pub(super) fn versao_do_esquema() -> i64 {

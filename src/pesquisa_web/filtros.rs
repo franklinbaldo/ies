@@ -12,7 +12,9 @@ pub(crate) struct ContatoResolvido<'a> {
 }
 
 /// Escopo explícito da busca documental; não constitui critério sozinho.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum, serde::Serialize, serde::Deserialize,
+)]
 pub(crate) enum TipoDocumental {
     Gerados,
     Externos,

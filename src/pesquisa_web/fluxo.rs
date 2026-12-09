@@ -60,6 +60,7 @@ pub(crate) struct ContatoSelecionado {
 pub(crate) struct BuscaRealizada<R = RespostaDaPesquisa> {
     pub(crate) unidade: String,
     pub(crate) resposta: R,
+    pub(crate) proxima_pagina: Option<u32>,
     /// Identidade resolvida pelo AJAX da tela; ausente no fluxo legado.
     pub(crate) contato_resolvido: Option<(String, String)>,
     pub(crate) contato_avancado: Option<ContatoSelecionado>,
@@ -329,21 +330,17 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
     let contato_avancado = html
         .as_ref()
         .and_then(|_| super::selecoes::contato_selecionado(&selecoes, filtros.avancados));
-    let Some(solicitada) = pedido.pagina else {
-        return Ok(BuscaRealizada {
-            unidade: unidade.clone(),
-            resposta,
-            contato_resolvido,
-            contato_avancado,
-            requisicoes: requisicoes.total_u8(),
-            trabalho: interpretado.trabalho,
-        });
-    };
+    let solicitada = pedido.pagina.unwrap_or(1);
     let contagem = A::contagem(&resposta);
     let Some(pagina) = planejar_pagina_por(contagem, html.as_ref(), solicitada)? else {
+        let proxima_pagina = match planejar_pagina_por(contagem, html.as_ref(), 2) {
+            Ok(Some(_)) => Some(2),
+            _ => None,
+        };
         return Ok(BuscaRealizada {
             unidade: unidade.clone(),
             resposta,
+            proxima_pagina,
             contato_resolvido,
             contato_avancado,
             requisicoes: requisicoes.total_u8(),
@@ -388,9 +385,15 @@ pub(crate) fn pesquisar_a_partir_do_controle_filtrado<A: AlvoDaPesquisa, V: Envi
         }
     };
     conferir_contagem(&pagina, A::contagem(&resposta))?;
+    let proxima_pagina = if pagina.esperada.fim < pagina.total {
+        solicitada.checked_add(1)
+    } else {
+        None
+    };
     Ok(BuscaRealizada {
         unidade: unidade.clone(),
         resposta,
+        proxima_pagina,
         contato_resolvido,
         contato_avancado,
         requisicoes: requisicoes.total_u8(),

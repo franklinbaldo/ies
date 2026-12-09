@@ -4,6 +4,7 @@
 use crate::colheita_do_controle::Colheita;
 use crate::indice_local::{self, IndiceLocal};
 use crate::pesquisa_web::alvo::EmProcessos;
+use crate::pesquisa_web::continuacao::Opcoes as OpcoesDeContinuacao;
 use crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso;
 use crate::pesquisa_web::filtros::FiltrosDaPesquisa;
 use crate::pesquisa_web::fluxo::{
@@ -135,7 +136,9 @@ fn buscar(
     termo: &str,
     pagina: Option<u32>,
     filtros: FiltrosDaPesquisa<'_>,
+    opcoes: &OpcoesDeContinuacao,
 ) -> anyhow::Result<()> {
+    opcoes.conferir(filtros);
     filtros.conferir_avancados(false);
     if let (Some(de), Some(ate)) = (filtros.de, filtros.ate)
         && de > ate
@@ -145,7 +148,7 @@ fn buscar(
     if opcoes_de_leitura_presentes(comando) {
         crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::OpcoesDeLeituraComBuscar);
     }
-    if termo.is_empty() && !filtros.tem_criterio_efetivo() {
+    if !opcoes.retomando() && termo.is_empty() && !filtros.tem_criterio_efetivo() {
         crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::PesquisaSemCriterio);
     }
     let arquivos = configuracao::arquivos_de_acesso()?;
@@ -155,11 +158,18 @@ fn buscar(
         unidade: cli.unidade.as_deref(),
     };
     let indice = IndiceLocal::da_configuracao(&arquivos);
-    // Cada tentativa relê a sessão: depois do relogin, a nova.
-    let (mut busca, nota) = relogin_cli::ler(
+    let continuacao = opcoes.preparar(
         &arquivos,
         &indice,
-        cli.unidade.as_deref(),
+        crate::pesquisa_web::continuacao::PesquisarEm::Processos,
+    )?;
+    let (pedido, filtros) = continuacao.parametros(pedido, filtros)?;
+    let termo = pedido.termo;
+    // Cada tentativa relê a sessão: depois do relogin, a nova.
+    let ((mut busca, origem), nota) = relogin_cli::ler(
+        &arquivos,
+        &indice,
+        pedido.unidade,
         ErroBuscaDeProcesso::sessao_encerrada,
         || {
             let referencias = transporte::sessao::ReferenciasDaSessao::ler(
@@ -168,25 +178,31 @@ fn buscar(
                 &arquivos.cookie,
             )
             .map_err(ErroBuscaDeProcesso::Transporte)?;
+            continuacao.conferir_origem(referencias.origem())?;
             let sessao = SessaoDaBusca {
                 url_do_controle: referencias.url_do_controle(),
                 origem: referencias.origem(),
                 cookie: referencias.cookie(),
             };
             let colheita = Colheita::das_referencias(&indice, &referencias);
-            buscar_colhendo_filtrado::<EmProcessos, _>(
+            let busca = buscar_colhendo_filtrado::<EmProcessos, _>(
                 &sessao,
                 &pedido,
                 filtros,
                 &colheita,
                 &mut EnvioHttps,
-            )
+            )?;
+            Ok((busca, referencias.origem().to_owned()))
         },
     )
     .map_err(relogin_cli::subir)?;
     busca.requisicoes = relogin_cli::somar(busca.requisicoes, nota.as_ref());
+    let token = continuacao.publicar(&indice, &origem, &busca, termo, filtros)?;
     if cli.json {
         let mut valor = json_da_busca(termo, &busca);
+        if let (Some(objeto), Some(token)) = (valor.as_object_mut(), token.as_ref()) {
+            objeto.insert("continuacao".to_owned(), json!(token));
+        }
         relogin_cli::anotar(&mut valor, nota.as_ref());
         indice_local::anexar_avisos(&mut valor, &indice);
         println!("{}", serde_json::to_string_pretty(&valor)?);
@@ -194,6 +210,9 @@ fn buscar(
         relogin_cli::avisar(cli.json, nota.as_ref());
         indice_local::avisar_no_texto(&indice);
         println!("{}", humano(termo, &busca));
+        if let Some(token) = token {
+            println!("➡ Próxima página\n  ies processo buscar --continuar {token}");
+        }
     }
     Ok(())
 }
@@ -204,6 +223,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
         return None;
     };
     let Some(ProcessoAcao::Buscar {
+        continuacao,
         termo,
         pagina,
         tipo,
@@ -244,6 +264,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
             ate: *ate,
             ..Default::default()
         },
+        continuacao,
     ))
 }
 

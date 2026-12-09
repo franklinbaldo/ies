@@ -216,6 +216,8 @@ pub(crate) enum DocumentoAcao {
     },
     /// Pesquisa documento na Web (GET, GET e POST); com --pagina N, mais um POST
     Buscar {
+        #[command(flatten)]
+        continuacao: crate::pesquisa_web::continuacao::Opcoes,
         /// Número SEI exato ou parcial, como digitado no campo Protocolo
         #[arg(value_parser = crate::documento_buscar_cli::termo_de_documento)]
         termo: Option<String>,

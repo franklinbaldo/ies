@@ -248,7 +248,7 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
             | EstadoDeBusca::NomeDocumental(..)
             | EstadoDeBusca::TipoDocumental(..)
             | EstadoDeBusca::DocumentalGravada(_)
-    ) && args.contains(&"--pagina")
+    ) && (args.contains(&"--pagina") || args.contains(&"--continuar"))
     {
         4
     } else {
@@ -337,6 +337,8 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
         .env_remove("no_proxy")
         .env_remove("IES_CONFIG_FILE")
         .env_remove("IES_CREDENCIAIS_FILE")
+        .env_remove("IES_SEM_INDICE")
+        .env_remove("IES_INDICE_FILE")
         .output()
         .unwrap();
     tunel.join().unwrap();

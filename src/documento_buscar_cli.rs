@@ -5,6 +5,7 @@
 use crate::colheita_do_controle::Colheita;
 use crate::documento_obter_cli::falha_da_leitura;
 use crate::indice_local::{self, IndiceLocal};
+use crate::pesquisa_web::continuacao::Opcoes as OpcoesDeContinuacao;
 use crate::pesquisa_web::documentos::{DataObservada, EmDocumentos, RespostaDeDocumentos};
 use crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso;
 use crate::pesquisa_web::filtros::FiltrosDaPesquisa;
@@ -172,9 +173,11 @@ fn buscar(
     termo: &str,
     pagina: Option<u32>,
     filtros: FiltrosDaPesquisa<'_>,
+    opcoes: &OpcoesDeContinuacao,
 ) -> anyhow::Result<()> {
+    opcoes.conferir(filtros);
     filtros.conferir_avancados(true);
-    if termo.is_empty() && !filtros.tem_criterio_efetivo() {
+    if !opcoes.retomando() && termo.is_empty() && !filtros.tem_criterio_efetivo() {
         crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::BuscaDeDocumentoSemCriterio);
     }
     if let (Some(de), Some(ate)) = (filtros.de, filtros.ate)
@@ -192,11 +195,18 @@ fn buscar(
         unidade: cli.unidade.as_deref(),
     };
     let indice = IndiceLocal::da_configuracao(&arquivos);
+    let continuacao = opcoes.preparar(
+        &arquivos,
+        &indice,
+        crate::pesquisa_web::continuacao::PesquisarEm::Documentos,
+    )?;
+    let (pedido, filtros) = continuacao.parametros(pedido, filtros)?;
+    let termo = pedido.termo;
     // Cada tentativa relê a sessão: depois do relogin, a nova.
     let lido = relogin_cli::ler(
         &arquivos,
         &indice,
-        cli.unidade.as_deref(),
+        pedido.unidade,
         ErroBuscaDeProcesso::sessao_encerrada,
         || {
             let referencias = transporte::sessao::ReferenciasDaSessao::ler(
@@ -205,25 +215,31 @@ fn buscar(
                 &arquivos.cookie,
             )
             .map_err(ErroBuscaDeProcesso::Transporte)?;
+            continuacao.conferir_origem(referencias.origem())?;
             let sessao = SessaoDaBusca {
                 url_do_controle: referencias.url_do_controle(),
                 origem: referencias.origem(),
                 cookie: referencias.cookie(),
             };
             let colheita = Colheita::das_referencias(&indice, &referencias);
-            buscar_colhendo_filtrado::<EmDocumentos, _>(
+            let busca = buscar_colhendo_filtrado::<EmDocumentos, _>(
                 &sessao,
                 &pedido,
                 filtros,
                 &colheita,
                 &mut EnvioHttps,
-            )
+            )?;
+            Ok((busca, referencias.origem().to_owned()))
         },
     );
-    let (mut busca, nota) = lido.map_err(falha_da_leitura)?;
+    let ((mut busca, origem), nota) = lido.map_err(falha_da_leitura)?;
     busca.requisicoes = relogin_cli::somar(busca.requisicoes, nota.as_ref());
+    let token = continuacao.publicar(&indice, &origem, &busca, termo, filtros)?;
     if cli.json {
         let mut valor = json_da_busca(termo, &busca);
+        if let (Some(objeto), Some(token)) = (valor.as_object_mut(), token.as_ref()) {
+            objeto.insert("continuacao".to_owned(), json!(token));
+        }
         if let (Some(objeto), Some(texto)) = (valor.as_object_mut(), filtros.texto) {
             objeto.insert("texto".to_owned(), json!(texto));
         }
@@ -255,6 +271,9 @@ fn buscar(
             println!("Tipo documental: {}", tipo.as_str());
         }
         println!("{}", humano(termo, &busca));
+        if let Some(token) = token {
+            println!("➡ Próxima página\n  ies documento buscar --continuar {token}");
+        }
     }
     Ok(())
 }
@@ -265,6 +284,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
         return None;
     };
     let Some(DocumentoAcao::Buscar {
+        continuacao,
         termo,
         texto,
         numero_documento,
@@ -301,6 +321,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
             ate: *ate,
             ..Default::default()
         },
+        continuacao,
     ))
 }
 

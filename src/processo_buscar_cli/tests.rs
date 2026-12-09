@@ -9,6 +9,7 @@ fn busca(resposta: RespostaDaPesquisa, requisicoes: u8) -> BuscaRealizada {
     BuscaRealizada {
         unidade: "UNIDADE TESTE".to_owned(),
         resposta,
+        proxima_pagina: None,
         requisicoes,
         trabalho: None,
         contato_resolvido: None,

@@ -224,9 +224,26 @@ fn esquema_versionado_em_wal() {
     let modo: String = conexao
         .pragma_query_value(None, "journal_mode", |l| l.get(0))
         .unwrap();
-    assert_eq!((versao, modo.as_str()), (4, "wal"));
+    assert_eq!((versao, modo.as_str()), (5, "wal"));
 }
 
+#[test]
+fn continuacao_fica_no_escopo_e_expira() {
+    let caminho = pasta("continuacao").join(NOME_DO_ARQUIVO);
+    let inicial = IndiceLocal::em(caminho.clone()).com_relogio(|| 100.0);
+    let id = inicial
+        .guardar_continuacao("processos-a", "consulta")
+        .unwrap();
+    let outra = IndiceLocal::em(caminho.clone()).com_relogio(|| 101.0);
+    assert_eq!(
+        outra.ler_continuacao("processos-a", &id).as_deref(),
+        Some("consulta")
+    );
+    assert_eq!(outra.ler_continuacao("documentos-a", &id), None);
+    assert_eq!(outra.ler_continuacao("processos-b", &id), None);
+    let futuro = IndiceLocal::em(caminho).com_relogio(|| 86_500.0);
+    assert_eq!(futuro.ler_continuacao("processos-a", &id), None);
+}
 /// A corrida está na criação: duas conexões preparando o mesmo arquivo novo
 /// (troca para WAL e migração). Repetida para não depender da sorte.
 #[test]

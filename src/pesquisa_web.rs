@@ -234,6 +234,7 @@ pub(crate) mod resposta;
 pub(crate) mod alvo;
 pub(crate) mod avancados;
 mod contato;
+pub(crate) mod continuacao;
 pub(crate) mod erro_busca;
 pub(crate) mod fluxo;
 pub(crate) mod link_da_pesquisa;

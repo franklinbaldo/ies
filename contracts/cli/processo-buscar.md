@@ -10,6 +10,24 @@ source_commit: fffbc5abd07d44ccef79b3c0e6872e0bdc39c18b
 
 # Busca de processo pela pesquisa Web (Refs #58, #56)
 
+## Continuar uma pesquisa
+
+```sh
+ies processo buscar --descricao "Revisão de contrato" --com-continuacao
+ies processo buscar --continuar TOKEN
+```
+
+Quando houver outra página, a CLI mostra o comando para abri-la. Com
+`--json`, o token aparece em `continuacao`. A última página omite esse
+campo. O token vale por 24 horas no mesmo índice local, perfil, instalação,
+unidade e tipo de pesquisa. Use o token no lugar dos filtros e de
+`--pagina`. A CLI refaz a consulta com os critérios guardados e usa a
+sessão ativa. Os resultados podem mudar entre chamadas.
+
+O índice privado guarda os critérios e a próxima página. O token é uma
+referência local. Se o índice estiver desligado ou indisponível, a busca
+devolve os resultados sem token. Nessa situação, use `--pagina`.
+
 Sem relogin automático e sem REST/SOAP, `ies processo buscar TERMO
 [--pagina N] [--json]` executa a pesquisa Web por protocolo com a sessão
 dos arquivos privados gravados por [`ies login`](sessao-login.md)

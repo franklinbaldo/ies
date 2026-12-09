@@ -11,6 +11,7 @@ pub(crate) enum UsoInvalido {
     PesquisaSemCriterio,
     /// Pesquisa documental sem protocolo, texto ou filtro efetivo.
     BuscaDeDocumentoSemCriterio,
+    ContinuacaoComCriterios,
     MaisDeTresGeradoresNaPesquisa,
     FaixaDeValoresDaPesquisaInvertida,
     FiltroDocumentalSemConsiderarDocumentos,
