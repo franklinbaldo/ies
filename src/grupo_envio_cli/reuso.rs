@@ -25,9 +25,9 @@ pub(super) fn reler_lista_publicada<V: EnvioDoControle>(
     let controle = sessao.url_do_controle();
     let url = &anterior.url;
     if let (Ok(sistema), Ok(id_unidade)) = (
-        id_decimal(controle, "infra_sistema"),
-        id_decimal(controle, "infra_unidade_atual"),
-    ) && compativel_com_unidade(url, sistema, id_unidade)
+        id_decimal(url, "infra_sistema"),
+        id_decimal(url, "infra_unidade_atual"),
+    ) && compativel_com_unidade(controle, sistema, id_unidade)
     {
         let cookie = sessao.cookie().valor()?;
         let (html, mime) = decodificar_tela_get(&instalacao, url, envio.get(url, cookie)?)?;
