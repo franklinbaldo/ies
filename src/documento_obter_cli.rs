@@ -8,8 +8,9 @@ use crate::foto_documento::{self, FotoGravada};
 use crate::indice_local::{self, IndiceLocal};
 use crate::processo::NumeroProcesso;
 use crate::processo_obter::{
-    DocumentoObtido, ErroDocumentoObter, PedidoDeVersoes, PedidoDoAnexo, PedidoDoDocumento,
-    SessaoDoProcesso, obter_documento_com_propriedades, obter_documento_na_arvore_do_lote,
+    ArvoreDoLote, DocumentoObtido, ErroDocumentoObter, PedidoDeVersoes, PedidoDoAnexo,
+    PedidoDoDocumento, SessaoDoProcesso, obter_documento_com_propriedades,
+    obter_documento_na_arvore_do_lote,
 };
 use crate::propriedades_documento::PropriedadesDocumento;
 use crate::relogin_cli::{self, FalhaDaLeitura, NotaDoRelogin};
@@ -168,7 +169,7 @@ fn obter(
                 ))?
                 .host()
                 .to_owned();
-            let mut arvore_compartilhada = None;
+            let mut arvore_compartilhada: Option<ArvoreDoLote> = None;
             let lidos = lote::ler_lote(numeros, ocultar_inacessiveis, |numero| {
                 let pedido = PedidoDoDocumento {
                     numero,

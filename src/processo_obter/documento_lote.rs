@@ -1,7 +1,7 @@
 //! Reuso efêmero da árvore entre documentos do mesmo lote da CLI.
 use super::*;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct ArvoreDoLote {
     pub(crate) nup: String,
     pub(crate) id_procedimento: String,
