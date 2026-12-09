@@ -23,6 +23,14 @@ sem elementos ou texto, e a resposta não continha tabela.
 A versão 1da2a6df da CLI recusou a tela com o erro
 **Tabela de prazos ausente**. O teste do leitor reproduz a estrutura
 acima e verifica que uma área preenchida ou um contador ausente ou
-divergente continua sendo recusado. A medição da economia na CLI para
-essa forma fica NOT_RUN até a comparação com um binário que reconheça o
-catálogo vazio.
+divergente continua sendo recusado.
+
+## Medição pela CLI
+
+No PEN3 de treinamento, o comando `ies unidade listar-prazos`
+retornou o mesmo catálogo vazio na mesma sessão com o wheel Windows do
+commit `a9855c65d4cd8293d162446d647a743d1484bbec`. A CLI fez dois GETs
+sem a oferta no índice e um GET com a oferta já guardada. O JSON coincidiu
+nos dois casos, descontado o campo `requisicoes`.
+[Artefato Windows 16292398451](https://github.com/franklinbaldo/ies/actions/runs/48317070671/artifacts/16292398451)
+· [Replay focal](https://github.com/franklinbaldo/ies/actions/runs/48317071017)
