@@ -24,10 +24,11 @@ use crate::controle_reconhecido::unidade_do_controle;
 use crate::formulario_web::{
     RespostaDoEnvio, SubmissaoDerivada, TelaServida, enviar_submissao_via,
 };
+use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
+use crate::transporte::FalhaTransporte;
 use crate::transporte::contagem::ContagemDeRequisicoes;
-use crate::transporte::decodificar_resposta;
-use crate::transporte::envio_post::{TelaDoControle, ler_tela_via};
+use crate::transporte::envio_post::{TelaDoControle, decodificar_tela_get, ler_tela_via};
 use crate::transporte::sessao::CookieDaSessao;
 use crate::visao_do_controle::{EnvioDoControle, TelaAtual};
 use inicio::{PesquisaAberta, abrir_pesquisa};
@@ -404,16 +405,16 @@ fn servida(tela: &TelaAtual) -> Result<TelaServida<'_>, ErroBuscaDeProcesso> {
 
 /// Um GET de URL já autorizada (link publicado pelo Controle).
 fn obter_tela<V: EnvioDoControle>(
+    instalacao: &Instalacao,
     cookie: &CookieDaSessao,
     url: &str,
     requisicoes: &mut ContagemDeRequisicoes,
     envio: &mut V,
-) -> Result<TelaAtual, ErroBuscaDeProcesso> {
+) -> Result<TelaAtual, FalhaTransporte> {
     let cookie = cookie.valor()?;
     requisicoes.registrar();
     let resposta = envio.get(url, cookie)?;
-    let mime = resposta.mime.clone();
-    let html = decodificar_resposta(resposta)?;
+    let (html, mime) = decodificar_tela_get(instalacao, url, resposta)?;
     Ok(TelaAtual {
         url: url.to_owned(),
         html,

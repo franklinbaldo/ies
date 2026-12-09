@@ -112,7 +112,9 @@ impl EnvioDoControle for Roteiro {
             corpo: None,
         });
         self.falha_se_programada()?;
-        Ok(self.proxima().0)
+        let (mut resposta, localizacao) = self.proxima();
+        resposta.localizacao = localizacao;
+        Ok(resposta)
     }
 }
 

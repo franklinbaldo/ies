@@ -7,7 +7,7 @@ use crate::controle_contexto::unidade_html;
 use crate::formulario_web::localizar_formulario;
 use crate::indice_local::unidade_dos_links;
 use crate::instalacao::Instalacao;
-use crate::transporte::envio_post::ler_tela_via;
+use crate::transporte::FalhaTransporte;
 
 pub(super) struct PesquisaAberta {
     pub(super) instalacao: Instalacao,
@@ -35,7 +35,7 @@ pub(super) fn abrir_pesquisa<V: EnvioDoControle>(
         &controle.tela.url,
         &controle.tela.html,
     )?;
-    let tela = obter_tela(sessao.cookie, &url, requisicoes, envio)?;
+    let tela = obter_tela(&instalacao, sessao.cookie, &url, requisicoes, envio)?;
     Ok(PesquisaAberta {
         instalacao,
         tela,
@@ -63,10 +63,9 @@ fn tentar_link_guardado<V: EnvioDoControle>(
     if unidade_do_link != unidade_da_sessao {
         return Ok(None);
     }
-    let tela = match ler_tela_via(&url, sessao.cookie, sessao.origem, |url, cookie| {
-        requisicoes.registrar();
-        envio.get(url, cookie)
-    }) {
+    let instalacao =
+        Instalacao::interpretar(sessao.origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let tela = match obter_tela(&instalacao, sessao.cookie, &url, requisicoes, envio) {
         Ok(tela) => tela,
         Err(erro) => {
             let status = erro.status_http().map(|recusa| recusa.status);
@@ -95,12 +94,8 @@ fn tentar_link_guardado<V: EnvioDoControle>(
         return Ok(None);
     };
     Ok(Some(PesquisaAberta {
-        instalacao: tela.instalacao,
-        tela: TelaAtual {
-            url: tela.url,
-            html: tela.html,
-            mime: tela.mime,
-        },
+        instalacao,
+        tela,
         unidade,
     }))
 }
@@ -117,7 +112,7 @@ mod tests {
     use crate::transporte::sessao::CookieDaSessao;
 
     #[test]
-    fn link_que_perdeu_a_tela_volta_ao_controle_antes_de_enviar_formulario() {
+    fn link_guardado_confere_tela_e_reconhece_sessao_encerrada() {
         let (_pasta, arquivo) = cookie();
         let indice = IndiceLocal::em(arquivo.with_file_name("indice").join("ies.sqlite3"));
         let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
@@ -156,5 +151,17 @@ mod tests {
                 [get(url_da_tela()), get(url_controle()), get(url_da_tela())]
             );
         }
+        let mut rede = Roteiro::novo(vec![(302, String::new(), Some("/sei/login.php".into()))]);
+        let mut requisicoes = ContagemDeRequisicoes::default();
+        let encerrada = abrir_pesquisa(
+            &sessao,
+            Some(UNIDADE),
+            &colheita,
+            &mut requisicoes,
+            &mut rede,
+        );
+        assert!(encerrada.is_err_and(|erro| erro.sessao_encerrada()));
+        assert_eq!(requisicoes.total_u8(), 1);
+        assert!(colheita.link(AcaoDoSei::ProtocoloPesquisar, "").is_none());
     }
 }
