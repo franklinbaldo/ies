@@ -1,4 +1,3 @@
-use super::super::abertura::concluir;
 use super::{
     EnvioDoProcesso, ErroProcessoObter, PedidoDoProcesso, SessaoDoProcesso, preparar_abertura,
 };
@@ -25,34 +24,14 @@ pub(crate) fn reler_arvore_do_destino<V: EnvioDoProcesso>(
     if destino.numero != pedido.nup.as_str() {
         return Ok(None);
     }
-    // `procedimento_trabalhar` veio do nó do documento movido. Abra a oferta
-    // sem persistir esse link como trabalho genérico; só a árvore neutra pode
-    // ser aprendida depois da conferência de processo e unidade.
-    let indice_temporario = IndiceLocal::desligado();
-    let Some(lida) = abrir_arvore_pelo_trabalho_com_html(
+    abrir_arvore_pelo_trabalho(
         sessao,
         pedido,
-        &indice_temporario,
+        indice,
         envio,
         destino.trabalhar.as_str(),
         &destino.id_procedimento,
-    )?
-    else {
-        return Ok(None);
-    };
-    let Some(endereco) = lida.endereco.as_ref().filter(|endereco| {
-        crate::documento_mover::url_de_arvore_processual(
-            endereco.as_str(),
-            &destino.id_procedimento,
-        )
-    }) else {
-        // Sem prova de árvore processual neutra, deixa a resolução normal
-        // descobrir o destino pelo Controle.
-        return Ok(None);
-    };
-    let (contexto, _rede) = preparar_abertura(sessao, pedido, indice, envio)?;
-    concluir(&contexto, &lida.arvore, None, endereco.as_str());
-    Ok(Some(lida.arvore))
+    )
 }
 
 /// Abre trabalho e árvore a partir de uma oferta já conferida da sessão.
