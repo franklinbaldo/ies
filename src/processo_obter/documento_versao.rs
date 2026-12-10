@@ -5,7 +5,7 @@
 //! `documento_visualizar` assinado da versão. Nenhum link montado, nenhum
 //! editor. `versao_atual` só do rodapé servido ou da lista lida (decisão
 //! de custo: nenhum GET só para ela).
-use super::super::abertura::{Lida, Rede};
+use super::super::abertura::{Contexto, Lida, Rede};
 use super::super::{EnvioDoProcesso, SessaoDoProcesso};
 use super::{ErroDocumentoObter, FimDaLeitura, NoLido, PedidoDoDocumento, abrir, fora_do_html};
 use crate::acao_do_sei::AcaoDoSei;
@@ -110,6 +110,81 @@ struct SoHistorico;
 impl FimDaLeitura for SoHistorico {
     type Lido = ListaDeVersoes;
 
+    fn pela_lista_guardada<V: EnvioDoProcesso>(
+        self,
+        contexto: &Contexto<'_>,
+        rede: &mut Rede<'_, V>,
+        id_procedimento: &str,
+        id_documento: &str,
+        numero: &str,
+        nup: &str,
+    ) -> Result<Option<ListaDeVersoes>, ErroDocumentoObter> {
+        if contexto.unidade_pedida.is_some() {
+            return Ok(None);
+        }
+        let (Some(sistema), Some(unidade)) = (
+            contexto.sistema_id.as_deref(),
+            contexto.unidade_id.as_deref(),
+        ) else {
+            return Ok(None);
+        };
+        let alvo = format!("versoes:{id_procedimento}:{id_documento}");
+        let Some(chave) = contexto.chave(AcaoDoSei::DocumentoVersaoListar, &alvo) else {
+            return Ok(None);
+        };
+        let Some(url) = contexto.indice.link(&contexto.instalacao, chave) else {
+            return Ok(None);
+        };
+        let url = url.url();
+        if !oferta_de_lista_valida(url, id_procedimento, id_documento, sistema, unidade) {
+            contexto.esquecer_link_lido(AcaoDoSei::DocumentoVersaoListar, &alvo, url);
+            return Ok(None);
+        }
+        let html = match rede.get(url).map_err(ErroDocumentoObter::Processo)? {
+            Lida::Html { html, .. } => html,
+            Lida::Redirecionamento(local)
+                if super::super::login::destino(local.as_deref())
+                    == super::super::login::DestinoDoRedirecionamento::Login =>
+            {
+                return Err(ErroDocumentoObter::Processo(
+                    super::super::ErroProcessoObter::SessaoEncerrada(
+                        crate::erro_publico::SessaoEncerrada,
+                    ),
+                ));
+            }
+            Lida::Login => {
+                return Err(ErroDocumentoObter::Processo(
+                    super::super::ErroProcessoObter::SessaoEncerrada(
+                        crate::erro_publico::SessaoEncerrada,
+                    ),
+                ));
+            }
+            Lida::Falha(falha) if falha.status_http().is_some_and(|http| http.status == 404) => {
+                contexto.esquecer_link_lido(AcaoDoSei::DocumentoVersaoListar, &alvo, url);
+                return Ok(None);
+            }
+            Lida::Redirecionamento(_) => {
+                contexto.esquecer_link_lido(AcaoDoSei::DocumentoVersaoListar, &alvo, url);
+                return Ok(None);
+            }
+            Lida::Falha(falha) => {
+                return Err(ErroDocumentoObter::Processo(
+                    super::super::ErroProcessoObter::Transporte(falha),
+                ));
+            }
+        };
+        let Ok(historico) = interpretar_historico(&html, id_documento, None) else {
+            contexto.esquecer_link_lido(AcaoDoSei::DocumentoVersaoListar, &alvo, url);
+            return Ok(None);
+        };
+        Ok(Some(ListaDeVersoes {
+            numero: numero.to_owned(),
+            processo: nup.to_owned(),
+            historico,
+            requisicoes: rede.requisicoes.total_u8(),
+        }))
+    }
+
     fn aceita_arvore_documental(self) -> bool {
         true
     }
@@ -136,6 +211,29 @@ impl FimDaLeitura for SoHistorico {
             requisicoes: rede.requisicoes.total_u8(),
         })
     }
+}
+
+fn oferta_de_lista_valida(
+    url: &str,
+    processo: &str,
+    documento: &str,
+    sistema: &str,
+    unidade: &str,
+) -> bool {
+    let Ok(consulta) = crate::consulta_do_controlador::ConsultaDoControlador::da_url(
+        url.split_once('?').map(|(_, consulta)| consulta),
+    ) else {
+        return false;
+    };
+    consulta.sem_chaves_repetidas()
+        && consulta.acao() == Ok(AcaoDoSei::DocumentoVersaoListar.como_na_url())
+        && consulta.unico("id_procedimento") == Ok(processo)
+        && consulta.unico("id_documento") == Ok(documento)
+        && consulta.unico("infra_sistema") == Ok(sistema)
+        && consulta.unico("infra_unidade_atual") == Ok(unidade)
+        && consulta
+            .unico("infra_hash")
+            .is_ok_and(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 /// Lê o histórico ofertado pelo nó sem requisitar o conteúdo de uma versão.

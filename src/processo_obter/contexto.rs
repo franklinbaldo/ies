@@ -15,6 +15,8 @@ pub(super) struct Contexto<'a> {
     pub(super) geracao: String,
     /// `infra_unidade_atual` da URL do Controle: a unidade dos links.
     pub(super) unidade_id: Option<String>,
+    /// `infra_sistema` da URL do Controle: sistema dos links assinados.
+    pub(super) sistema_id: Option<String>,
     pub(super) indice: &'a IndiceLocal,
     pub(super) cookie: &'a CookieDaSessao,
     /// `documento DOC`: o número SEI procurado. Visível na árvore, as pastas
@@ -33,6 +35,7 @@ impl Contexto<'_> {
             unidade_pedida: self.unidade_pedida,
             geracao: self.geracao.clone(),
             unidade_id: self.unidade_id.clone(),
+            sistema_id: self.sistema_id.clone(),
             indice: self.indice,
             cookie: self.cookie,
             documento_procurado: self.documento_procurado,
@@ -65,7 +68,7 @@ impl Contexto<'_> {
 
     /// Cada `DOCUMENTO` da árvore conferida com número SEI: o índice aprende
     /// número ↔ (processo, documento), sem requisição (Refs #60, fatia 2).
-    pub(super) fn aprender_documentos(&self, arvore: &ArvoreLida) {
+    pub(super) fn aprender_documentos(&self, arvore: &ArvoreLida, html: &str) {
         if !arvore.documentos_incluidos {
             return;
         }
@@ -76,6 +79,30 @@ impl Contexto<'_> {
             .collect();
         self.indice
             .registrar_documentos(&self.instalacao, &arvore.processo.id, &documentos);
+        let (Some(sistema), Some(unidade)) = (&self.sistema_id, &self.unidade_id) else {
+            return;
+        };
+        for documento in &arvore.documentos {
+            if documento.numero_sei.is_none() {
+                continue;
+            }
+            let Ok(barra) = crate::arvore_processo::ler_barra_do_documento(
+                &self.instalacao,
+                html,
+                &documento.id,
+                &arvore.processo.id,
+            ) else {
+                continue;
+            };
+            let Some(endereco) = barra.versoes else {
+                continue;
+            };
+            let url = endereco.as_str();
+            if oferta_de_versoes_valida(url, &arvore.processo.id, &documento.id, sistema, unidade) {
+                let alvo = format!("versoes:{}:{}", arvore.processo.id, documento.id);
+                self.aprender_link(AcaoDoSei::DocumentoVersaoListar, &alvo, url);
+            }
+        }
     }
 
     /// O `action` da pesquisa rápida publicado nesta tela, se houver.
@@ -104,4 +131,27 @@ impl Contexto<'_> {
             self.aprender_link(PESQUISA_RAPIDA.acao, "", submissao.url());
         }
     }
+}
+
+fn oferta_de_versoes_valida(
+    url: &str,
+    processo: &str,
+    documento: &str,
+    sistema: &str,
+    unidade: &str,
+) -> bool {
+    let Ok(consulta) = crate::consulta_do_controlador::ConsultaDoControlador::da_url(
+        url.split_once('?').map(|(_, consulta)| consulta),
+    ) else {
+        return false;
+    };
+    consulta.sem_chaves_repetidas()
+        && consulta.acao() == Ok(crate::acao_do_sei::AcaoDoSei::DocumentoVersaoListar.como_na_url())
+        && consulta.unico("id_procedimento") == Ok(processo)
+        && consulta.unico("id_documento") == Ok(documento)
+        && consulta.unico("infra_sistema") == Ok(sistema)
+        && consulta.unico("infra_unidade_atual") == Ok(unidade)
+        && consulta
+            .unico("infra_hash")
+            .is_ok_and(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
 }

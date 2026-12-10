@@ -133,7 +133,7 @@ pub(super) fn ler_pelo_trabalho<V: EnvioDoProcesso, F: FimDaLeitura>(
     let aberta = crate::processo_obter::pastas::completar(&contexto, rede, &html, aberta)
         .map_err(processo)?;
     if processo_esperado.is_none() {
-        contexto.aprender_documentos(&aberta.arvore);
+        contexto.aprender_documentos(&aberta.arvore, &aberta.html);
     }
     let Some(no) = aberta
         .arvore
@@ -151,7 +151,7 @@ pub(super) fn ler_pelo_trabalho<V: EnvioDoProcesso, F: FimDaLeitura>(
         // A oferta da busca referencia o documento. Só a árvore conferida
         // entra no índice de processo, depois de comprovar o número SEI.
         concluir(&contexto, &aberta.arvore, None, tela.arvore.as_str());
-        contexto.aprender_documentos(&aberta.arvore);
+        contexto.aprender_documentos(&aberta.arvore, &aberta.html);
     }
     let lido = NoLido {
         html: &aberta.html,

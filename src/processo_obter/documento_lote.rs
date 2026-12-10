@@ -73,6 +73,12 @@ pub(super) fn concluir_na_arvore_do_lote<V: EnvioDoProcesso, F: FimDaLeitura>(
         unidade_pedida: pedido.unidade,
         geracao: crate::sessao_login::geracao_da_sessao(&cookie),
         unidade_id: unidade_dos_links(sessao.url_do_controle).ok(),
+        sistema_id: crate::consulta_do_controlador::id_decimal(
+            sessao.url_do_controle,
+            "infra_sistema",
+        )
+        .ok()
+        .map(str::to_owned),
         indice,
         cookie: sessao.cookie,
         documento_procurado: Some(pedido.numero.as_str()),
