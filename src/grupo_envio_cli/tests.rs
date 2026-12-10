@@ -127,6 +127,30 @@ fn cassette_pen1_grupos_envio_preservam_ids() {
         assert!(id_decimal(&oferta, campo).is_ok_and(|n| n == esperado));
         assert!(id_decimal(url_lista, campo).is_ok_and(|n| n == esperado));
     }
+    let consultas = respostas
+        .iter()
+        .filter(|r| r.operacao == "grupo_unidade_consultar" && r.metodo == "GET" && r.status == 200)
+        .collect::<Vec<_>>();
+    assert_eq!(consultas.len(), 4);
+    for consulta in consultas {
+        let url = consulta.interacao["response"]["url"]
+            .as_str()
+            .expect("URL da resposta");
+        let id = ConsultaDoControlador::ler(url.split_once('?').unwrap().1)
+            .unwrap()
+            .unico("id_grupo_unidade")
+            .unwrap();
+        let html = HtmlServido::de_teste(&html_da_resposta(consulta.interacao).unwrap());
+        assert!(super::consulta_direta::mesmo_escopo(url, url_controle));
+        assert!(super::consulta_direta::unidade_publicada(&html, &unidade));
+        assert!(super::consulta_direta::formulario_no_escopo(
+            &html,
+            url,
+            &instalacao.url_base(),
+            url_controle
+        ));
+        assert!(ler_grupo(&html, id).is_ok());
+    }
     let tela_publicada = crate::transporte::envio_post::TelaDoControle {
         url: oferta,
         html: HtmlServido::de_teste(&html_da_resposta(lista).unwrap()),
