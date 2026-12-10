@@ -196,6 +196,7 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         ) {
             Ok(url) => url,
             Err(_) => {
+                anotar("redirecionamento_cadastro_recusado");
                 indice.esquecer_link_lido(instalacao, chave, url);
                 return Ok(None);
             }
@@ -218,6 +219,7 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
             &id,
             &unidade_id,
         ) {
+            anotar("formulario_cadastro_recusado");
             indice.esquecer_link_lido(instalacao, chave, url);
             return Ok(None);
         }
@@ -227,6 +229,7 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         ) {
             return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
         }
+        anotar("cadastro_vazio_aceito");
         return Ok(Some(Resultado {
             numero: nup.as_str().to_owned(),
             id_procedimento: id,

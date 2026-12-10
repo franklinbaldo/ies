@@ -145,7 +145,12 @@ fn oferta_direta_de_lista_vazia_acrescenta_get_do_cadastro() {
     assert_eq!(fria["total"], 0);
     assert_eq!(direta["total"], 0);
     assert_eq!(fria["requisicoes"], 5);
-    assert_eq!(direta["requisicoes"], 2);
+    assert_eq!(
+        direta["requisicoes"],
+        2,
+        "stderr={}; eventos={eventos:?}",
+        String::from_utf8_lossy(&resultados.1.stderr)
+    );
     assert_eq!(
         eventos,
         [
