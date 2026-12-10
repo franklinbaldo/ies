@@ -15,6 +15,7 @@ use crate::processo_concluir::escrita::{Contador, leitura, obter_tela, siglas_ab
 use crate::processo_concluir_cli::com_sessao;
 use crate::processo_obter::{
     abrir_para_escrever, reler_arvore_apos_escrita, reler_arvore_publicada,
+    reler_arvore_publicada_com_unidade,
 };
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
@@ -224,15 +225,14 @@ pub(crate) fn tentar_criar_relacionada(cli: &Cli) -> Option<anyhow::Result<()>> 
                 EnvioDoControle::post,
                 |rede| {
                     let pedido = leitura(processo, unidade, false);
+                    let reler = if pedido.unidade.is_some() {
+                        reler_arvore_publicada_com_unidade
+                    } else {
+                        reler_arvore_publicada
+                    };
                     if let Some(endereco) = &acoes.endereco_da_arvore
-                        && let Some(depois) = reler_arvore_publicada(
-                            sessao,
-                            &pedido,
-                            indice,
-                            rede,
-                            endereco,
-                            id_processo,
-                        )?
+                        && let Some(depois) =
+                            reler(sessao, &pedido, indice, rede, endereco, id_processo)?
                     {
                         return Ok(FotoDaCriacao::da_arvore(&depois));
                     }

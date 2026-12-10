@@ -150,8 +150,8 @@ fn conferir_criacao_relacionada(com_indice: bool, unidade_explicita: bool) {
     let confirmacao_esperada = match (unidade_explicita, com_indice) {
         (false, false) => 7,
         (false, true) => 5,
-        (true, false) => 10,
-        (true, true) => 6,
+        (true, false) => 7,
+        (true, true) => 5,
     };
     assert_eq!(
         fim_da_criacao - fim_da_previa,
@@ -187,14 +187,7 @@ fn conferir_criacao_relacionada(com_indice: bool, unidade_explicita: bool) {
     ] {
         assert!(pedido.contains(nome), "{trilha:?}");
     }
-    let releitura_esperada = match (unidade_explicita, com_indice) {
-        (false, _) => &["GET procedimento_visualizar: 200"][..],
-        (true, true) => &[
-            "GET procedimento_trabalhar: 200",
-            "GET procedimento_visualizar: 200",
-        ][..],
-        (true, false) => &abertura[..],
-    };
+    let releitura_esperada = &["GET procedimento_visualizar: 200"][..];
     let releitura = &pedidos[*posicao + 1..];
     assert_eq!(releitura, releitura_esperada);
     assert!(
