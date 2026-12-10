@@ -1,4 +1,7 @@
 use super::*;
+
+#[path = "relogin_leitura_documental.rs"]
+mod relogin_leitura_documental;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -84,7 +87,10 @@ fn comando_com_relogin(
     let (cert, identity) = certificado(&pasta.0);
     let diretorio = pasta.0.clone();
     let oferece_pesquisa = args.contains(&"buscar");
-    let oferece_pesquisa_rapida = args.contains(&"processo") && !oferece_pesquisa;
+    let le_documento = args
+        .windows(2)
+        .any(|dupla| dupla == ["documento", TERMO_EXATO]);
+    let oferece_pesquisa_rapida = le_documento || (args.contains(&"processo") && !oferece_pesquisa);
     let args = args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
     let indice = pasta.0.join("perfil-indice").join("ies.sqlite3");
     let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
