@@ -42,6 +42,16 @@ pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
         return pela_oferta_da_busca(contexto, sessao, rede, numero, leitura);
     };
     let processo = contexto.com_nup(&nup);
+    if let Some(lido) = leitura.pela_lista_guardada(
+        &processo,
+        rede,
+        &guardado.id_procedimento,
+        &guardado.id_documento,
+        numero,
+        &nup,
+    )? {
+        return Ok(Some(lido));
+    }
     let arvore_guardada = if unidade_exigida {
         None
     } else {

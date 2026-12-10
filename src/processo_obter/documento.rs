@@ -180,6 +180,17 @@ pub(super) trait FimDaLeitura: Copy {
     fn aceita_arvore_documental(self) -> bool {
         false
     }
+    fn pela_lista_guardada<V: EnvioDoProcesso>(
+        self,
+        _contexto: &Contexto<'_>,
+        _rede: &mut Rede<'_, V>,
+        _id_procedimento: &str,
+        _id_documento: &str,
+        _numero: &str,
+        _nup: &str,
+    ) -> Result<Option<Self::Lido>, ErroDocumentoObter> {
+        Ok(None)
+    }
     fn concluir<V: EnvioDoProcesso>(
         self,
         instalacao: &Instalacao,
@@ -230,6 +241,12 @@ fn abrir<V: EnvioDoProcesso, F: FimDaLeitura>(
         unidade_pedida: pedido.unidade,
         geracao: crate::sessao_login::geracao_da_sessao(&cookie),
         unidade_id: unidade_dos_links(sessao.url_do_controle).ok(),
+        sistema_id: crate::consulta_do_controlador::id_decimal(
+            sessao.url_do_controle,
+            "infra_sistema",
+        )
+        .ok()
+        .map(str::to_owned),
         indice,
         cookie: sessao.cookie,
         documento_procurado: Some(numero),

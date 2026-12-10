@@ -34,6 +34,19 @@ fn conferir_indice_aquecido(pasta: &Pasta) {
         arvore_guardada, 1,
         "árvore não foi guardada na unidade da URL de Controle"
     );
+    let oferta_historico: i64 = banco
+        .query_row(
+            "SELECT count(*) FROM link_assinado \
+             WHERE origem=?1 AND unidade='110000001' \
+             AND acao='documento_versao_listar'",
+            [ORIGEM],
+            |linha| linha.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        oferta_historico, 0,
+        "esta fixture aquece apenas a árvore, não publica o link do histórico"
+    );
     let trabalho: String = banco
         .query_row(
             "SELECT url FROM link_assinado \
@@ -95,14 +108,14 @@ fn conferir_leituras(args: &[&str], quente_esperada: usize) {
     let eventos_quentes: Vec<_> = eventos_quentes.lines().collect();
     assert_eq!(eventos_quentes.len(), quente_esperada);
     assert_eq!(eventos_quentes.last(), Some(&"GET documento_versao_listar"));
-    assert_eq!(
-        eventos_quentes
-            .iter()
-            .filter(|e| **e == "GET procedimento_visualizar")
-            .count(),
-        1
-    );
     if args.contains(&"--unidade") {
+        assert_eq!(
+            eventos_quentes
+                .iter()
+                .filter(|e| **e == "GET procedimento_visualizar")
+                .count(),
+            1
+        );
         assert!(eventos_quentes.contains(&"GET procedimento_trabalhar"));
     } else {
         assert_eq!(
@@ -129,5 +142,138 @@ fn cli_lista_versoes_com_unidade_e_confere_a_tela_de_trabalho() {
             DOC,
         ],
         3,
+    );
+}
+
+#[test]
+fn jornada_processo_aberto_reusa_oferta_fresca_da_barra_documental() {
+    fn medir(com_indice: bool) -> (Vec<String>, Vec<String>, Value) {
+        let pasta = Pasta::nova();
+        let (mut banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
+        registrar_processo_do_documento(&banco, &instalacao);
+        iesei::processos::guardar(
+            &mut banco,
+            &instalacao,
+            CENARIO,
+            &iesei::processos::ProcessoSimulado {
+                id: "7".into(),
+                numero: NUP_DO_DOCUMENTO.into(),
+                unidade_origem: "TESTE".into(),
+                aberto_em: vec!["TESTE".into()],
+                anotacao_origem: None,
+                destinos: vec![],
+            },
+        )
+        .unwrap();
+        drop(banco);
+        let mut abrir = vec![
+            "--json",
+            "processo",
+            NUP_DO_DOCUMENTO,
+            "--sem-andamentos",
+            "--sem-propriedades",
+            "--sem-marcadores",
+            "__eventos",
+            "__medir",
+        ];
+        abrir.push(if com_indice {
+            "__indice"
+        } else {
+            "__sem_indice"
+        });
+        let abertura = executar(&pasta, &abrir, 16);
+        assert_eq!(
+            abertura.status.code(),
+            Some(0),
+            "abertura do processo: {}",
+            String::from_utf8_lossy(&abertura.stderr)
+        );
+        let eventos_abertura: Vec<String> = fs::read_to_string(pasta.0.join("eventos"))
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        if com_indice {
+            let banco = Connection::open(pasta.0.join("indice").join("ies.sqlite3")).unwrap();
+            let documentos: i64 = banco
+                .query_row(
+                    "SELECT count(*) FROM documento WHERE origem=?1",
+                    [ORIGEM],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            let ofertas: i64 = banco
+                .query_row(
+                    "SELECT count(*) FROM link_assinado WHERE origem=?1 AND acao='documento_versao_listar'",
+                    [ORIGEM],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(
+                (documentos, ofertas),
+                (1, 1),
+                "preparação={} eventos da abertura={eventos_abertura:?}",
+                eventos_abertura.len()
+            );
+            let url: String = banco
+                .query_row(
+                    "SELECT url FROM link_assinado WHERE origem=?1 AND unidade='110000001' \
+                     AND acao='documento_versao_listar' AND objeto='versoes:7:42'",
+                    [ORIGEM],
+                    |linha| linha.get(0),
+                )
+                .unwrap();
+            assert!(url.contains("id_procedimento=7"));
+            assert!(url.contains("id_documento=42"));
+            assert!(url.contains("infra_sistema=100000100"));
+            assert!(url.contains("infra_unidade_atual=110000001"));
+        }
+
+        let mut listar = vec![
+            "--json",
+            "documento",
+            "listar-versoes",
+            DOC,
+            "__eventos",
+            "__medir",
+        ];
+        listar.push(if com_indice {
+            "__indice"
+        } else {
+            "__sem_indice"
+        });
+        let lista = executar(&pasta, &listar, 16);
+        assert_eq!(
+            lista.status.code(),
+            Some(0),
+            "histórico: {}",
+            String::from_utf8_lossy(&lista.stderr)
+        );
+        let eventos_lista: Vec<String> = fs::read_to_string(pasta.0.join("eventos"))
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        let lista_json = json(&lista);
+        assert_eq!(lista_json["numero"], DOC);
+        assert_eq!(lista_json["processo"], NUP_DO_DOCUMENTO);
+        assert_eq!(lista_json["total"], 2);
+        (eventos_abertura, eventos_lista, lista_json)
+    }
+
+    let frio = medir(false);
+    let quente = medir(true);
+    assert_eq!(frio.0, quente.0, "a preparação deve ser equivalente");
+    assert_eq!(frio.1.len(), 5, "sem índice: histórico frio");
+    assert_eq!(quente.1.len(), 1, "índice: só o GET fresco do histórico");
+    assert_eq!(quente.1, vec!["GET documento_versao_listar".to_owned()]);
+    for campo in ["numero", "processo", "versoes", "versao_atual", "total"] {
+        assert_eq!(frio.2[campo], quente.2[campo], "resultado {campo}");
+    }
+    eprintln!(
+        "A/B documento listar-versoes: preparação={} GETs nos dois cenários; leitura posterior {} → {} GETs",
+        frio.0.len(),
+        frio.1.len(),
+        quente.1.len()
     );
 }

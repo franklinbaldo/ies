@@ -15,6 +15,8 @@ pub(super) struct Contexto<'a> {
     pub(super) geracao: String,
     /// `infra_unidade_atual` da URL do Controle: a unidade dos links.
     pub(super) unidade_id: Option<String>,
+    /// `infra_sistema` da URL do Controle: sistema dos links assinados.
+    pub(super) sistema_id: Option<String>,
     pub(super) indice: &'a IndiceLocal,
     pub(super) cookie: &'a CookieDaSessao,
     /// `documento DOC`: o número SEI procurado. Visível na árvore, as pastas
@@ -33,6 +35,7 @@ impl Contexto<'_> {
             unidade_pedida: self.unidade_pedida,
             geracao: self.geracao.clone(),
             unidade_id: self.unidade_id.clone(),
+            sistema_id: self.sistema_id.clone(),
             indice: self.indice,
             cookie: self.cookie,
             documento_procurado: self.documento_procurado,
