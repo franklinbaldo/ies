@@ -225,7 +225,7 @@ fn busca_de_assunto_e_lista_pesquisas_salvas_compartilham_a_sessao() {
     assert_eq!(busca["requisicoes"], 3);
     assert_eq!(
         busca["sugestoes"],
-        serde_json::json!([{"id":"054","rotulo":"930.a - ENSAIO","complemento":null}])
+        serde_json::json!([{"id":"054","rotulo":"930.a - ENSAIO"}])
     );
 
     let banco = Connection::open(pasta.0.join("ies.sqlite3")).unwrap();
