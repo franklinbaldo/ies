@@ -321,7 +321,7 @@ fn busca_documental_ler_documento_e_abrir_o_processo_pelo_nup() {
         assert_eq!(processo["numero"], nup);
         assert_eq!(processo["id_procedimento"], "2011");
         if indice {
-            assert_eq!(processo["resolvido_por"], "indice_trabalhar");
+            assert_eq!(processo["resolvido_por"], "indice_link");
         }
         4 + custo_documento + custo_processo
     });
