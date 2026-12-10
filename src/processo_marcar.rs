@@ -1,14 +1,20 @@
 //! Decisão tipada de `ies processo marcar` (#255).
 //! O módulo trabalha apenas com os marcadores que a tela Web efetivamente publicou.
 //! Não executa escrita remota nem presume catálogo ausente na tela.
+use crate::acao_do_sei::AcaoDoSei;
+use crate::arvore_processo::endereco::conferir_endereco_relativo;
+use crate::colheita_do_controle::compativel_com_unidade;
+use crate::consulta_do_controlador::id_decimal;
 use crate::formulario_web::CampoDeTexto;
 use crate::indice_local::IndiceLocal;
-use crate::marcadores_processo::MarcadoresLidos;
+use crate::instalacao::Instalacao;
+use crate::marcadores_processo::{EnderecoDosMarcadores, MarcadoresLidos, TelaDosMarcadores};
 use crate::processo_concluir::escrita::Contador;
 use crate::processo_obter::{
     EnvioDoProcesso, ErroProcessoObter, Marcadores, PedidoDoProcesso, SessaoDoProcesso,
     obter_processo,
 };
+use crate::transporte::decodificar_resposta;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Rotulo {
@@ -180,8 +186,14 @@ pub(crate) fn releitura_de_marcadores<V: EnvioDoProcesso>(
     pedido: &PedidoDoProcesso<'_>,
     rede: &mut Contador<'_, V>,
     processo: (&str, &str),
+    oferta: Option<&EnderecoDosMarcadores>,
 ) -> Result<MarcadoresLidos, ErroDaReleitura> {
     let (id, unidade) = processo;
+    if let Some(oferta) = oferta
+        && let Some(lidos) = ler_lista_publicada(sessao, pedido, rede, oferta, id)
+    {
+        return Ok(lidos);
+    }
     let novo = obter_processo(sessao, pedido, indice, rede).map_err(ErroDaReleitura::Processo)?;
     if novo.arvore.processo.id != id || novo.unidade.as_deref() != Some(unidade) {
         return Err(ErroDaReleitura::Marcadores(
@@ -195,6 +207,70 @@ pub(crate) fn releitura_de_marcadores<V: EnvioDoProcesso>(
         )),
         Marcadores::Omitidos => Err(ErroDaReleitura::Marcadores(ErroMarcar::MarcadoresNaoLidos)),
     }
+}
+
+/// A mesma tela assinada que publicou a lista pode dar a releitura apenas
+/// quando identifica, sem `--unidade`, a instalação e unidade atuais.
+/// Toda incerteza retorna `None` para a abertura independente de fallback.
+fn ler_lista_publicada<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoProcesso<'_>,
+    rede: &mut Contador<'_, V>,
+    oferta: &EnderecoDosMarcadores,
+    id: &str,
+) -> Option<MarcadoresLidos> {
+    if pedido.unidade.is_some() {
+        return None;
+    }
+    let instalacao = Instalacao::interpretar(sessao.origem)?;
+    let prefixo = format!("{}/", instalacao.url_base());
+    let relativo = oferta.as_str().strip_prefix(&prefixo)?;
+    let url = conferir_endereco_relativo(
+        &instalacao,
+        relativo,
+        AcaoDoSei::AndamentoMarcadorGerenciar,
+        id,
+    )
+    .ok()?;
+    let sistema = id_decimal(sessao.url_do_controle, "infra_sistema").ok()?;
+    let unidade = id_decimal(sessao.url_do_controle, "infra_unidade_atual").ok()?;
+    if id_decimal(&url, "infra_sistema").ok()? != sistema
+        || id_decimal(&url, "infra_unidade_atual").ok()? != unidade
+        || !compativel_com_unidade(&url, sistema, unidade)
+    {
+        return None;
+    }
+    let resposta = rede
+        .get_sem_seguir(&url, sessao.cookie.valor().ok()?)
+        .ok()?;
+    if resposta.resposta.status_code == 302 {
+        let local = resposta.localizacao.as_deref()?;
+        let prefixo = format!("{}/", instalacao.url_base());
+        let relativo = local.strip_prefix(&prefixo).unwrap_or(local);
+        let destino = conferir_endereco_relativo(
+            &instalacao,
+            relativo,
+            AcaoDoSei::AndamentoMarcadorCadastrar,
+            id,
+        )
+        .ok()?;
+        if id_decimal(&destino, "infra_sistema").ok()? != sistema
+            || id_decimal(&destino, "infra_unidade_atual").ok()? != unidade
+        {
+            return None;
+        }
+        return Some(MarcadoresLidos {
+            total_declarado: 0,
+            itens: Vec::new(),
+        });
+    }
+    let html = decodificar_resposta(resposta.resposta).ok()?;
+    let TelaDosMarcadores::Lidos(lidos) =
+        crate::marcadores_processo::ler_marcadores(&html, pedido.nup.as_str(), id).ok()?
+    else {
+        return None;
+    };
+    (lidos.itens.len() == lidos.total_declarado).then_some(lidos)
 }
 
 mod catalogo;

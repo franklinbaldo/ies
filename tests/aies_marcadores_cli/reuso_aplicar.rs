@@ -2,7 +2,7 @@ use super::{Caso, execucao::executar_com_opcoes};
 
 fn medir(caso: Caso, aquecida: bool, confirmar: bool) -> (u64, Vec<String>, serde_json::Value) {
     let (requisicoes, prefixo, eventos, mut resultado) =
-        executar_com_opcoes(caso, aquecida, !aquecida, false);
+        executar_com_opcoes(caso, aquecida, !aquecida, false, None);
     let inicio = prefixo;
     let fim = inicio + usize::try_from(requisicoes).unwrap();
     let eventos = eventos[inicio..fim].to_vec();
@@ -44,9 +44,13 @@ fn aplicar_marcador_mede_catalogo_escrita_e_releitura_com_e_sem_indice() {
     assert_eq!(fria_previa.0, 5);
     assert_eq!(quente_previa.0, 4);
     assert_eq!(fria_previa.2, quente_previa.2);
-    assert_eq!(fria_confirmacao.0, 10);
-    assert_eq!(quente_confirmacao.0, 8);
+    assert_eq!(fria_confirmacao.0, 7);
+    assert_eq!(quente_confirmacao.0, 6);
     assert_eq!(fria_confirmacao.2, quente_confirmacao.2);
+    eprintln!(
+        "Aplicar marcador: confirmação fria={} {:#?}; índice inicialmente vazio={} {:#?}",
+        fria_confirmacao.0, fria_confirmacao.1, quente_confirmacao.0, quente_confirmacao.1
+    );
     assert!(
         fria_confirmacao
             .1
@@ -64,5 +68,33 @@ fn aplicar_marcador_mede_catalogo_escrita_e_releitura_com_e_sem_indice() {
             .1
             .iter()
             .all(|evento| evento != "GET procedimento_controlar")
+    );
+    let post = fria_confirmacao
+        .1
+        .iter()
+        .position(|evento| evento == "POST andamento_marcador_cadastrar")
+        .unwrap();
+    assert_eq!(
+        fria_confirmacao.1[post + 1],
+        "GET andamento_marcador_gerenciar"
+    );
+}
+
+#[test]
+fn aplicar_com_unidade_explicita_preserva_reabertura_depois_do_post() {
+    let (requisicoes, _, eventos, _) =
+        executar_com_opcoes(Caso::AtribuirConfirmado, false, true, false, Some("TESTE"));
+    let post = eventos
+        .iter()
+        .position(|evento| evento == "POST andamento_marcador_cadastrar")
+        .unwrap();
+    assert_eq!(requisicoes, 10);
+    assert!(eventos[post + 1..].contains(&"GET procedimento_controlar".into()));
+    assert_eq!(
+        eventos
+            .iter()
+            .filter(|evento| evento.as_str() == "POST andamento_marcador_cadastrar")
+            .count(),
+        1
     );
 }

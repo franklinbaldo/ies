@@ -5,6 +5,7 @@ pub(super) fn executar_com_opcoes(
     preaquecer: bool,
     sem_indice: bool,
     previa_humana: bool,
+    unidade: Option<&str>,
 ) -> (u64, usize, Vec<String>, serde_json::Value) {
     let (sem_marcadores, com_catalogo, nao_confirmado) = propriedades_do_caso(caso);
     let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
@@ -17,7 +18,11 @@ pub(super) fn executar_com_opcoes(
     let parar = Arc::new(AtomicBool::new(false));
     let sinal = Arc::clone(&parar);
     let servidor = thread::spawn(move || {
-        let (banco, instalacao) = estado(sem_marcadores, com_catalogo);
+        let (banco, instalacao) = if matches!(caso, Caso::RetirarConfirmado) {
+            estado_com_marcador_restante()
+        } else {
+            estado(sem_marcadores, com_catalogo)
+        };
         while let Some(mut cliente) = aceitar(&backend, &sinal) {
             atender_http(&mut cliente, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
@@ -68,27 +73,26 @@ pub(super) fn executar_com_opcoes(
         cert.as_path(),
     ];
     let requisicoes_de_aquecimento = if preaquecer {
-        let aquecimento = executar_cli(
-            &pasta,
-            arquivos,
-            porta_proxy,
-            &[
-                "--json",
-                "processo",
-                NUP,
-                "--sem-andamentos",
-                "--sem-documentos",
-                "--sem-propriedades",
-                "--sem-marcadores",
-            ],
-        );
+        let mut argumentos = vec![
+            "--json",
+            "processo",
+            NUP,
+            "--sem-andamentos",
+            "--sem-documentos",
+            "--sem-propriedades",
+            "--sem-marcadores",
+        ];
+        if let Some(unidade) = unidade {
+            argumentos.extend(["--unidade", unidade]);
+        }
+        let aquecimento = executar_cli(&pasta, arquivos, porta_proxy, &argumentos);
         assert_eq!(aquecimento.status.code(), Some(0));
         let json: serde_json::Value = serde_json::from_slice(&aquecimento.stdout).unwrap();
         usize::try_from(json["requisicoes"].as_u64().unwrap()).unwrap()
     } else {
         0
     };
-    let saida = executar_caso_cli(&pasta, arquivos, porta_proxy, caso, sem_indice);
+    let saida = executar_caso_cli(&pasta, arquivos, porta_proxy, caso, sem_indice, unidade);
     if matches!(caso, Caso::RetirarPresente) && previa_humana {
         conferir_previa_humana(&pasta, arquivos, porta_proxy);
     }
@@ -123,4 +127,40 @@ pub(super) fn executar_com_opcoes(
         (0, serde_json::Value::Null)
     };
     (requisicoes, requisicoes_de_aquecimento, pedidos, resultado)
+}
+
+/// Retirar o marcador procurado sem esvaziar a tabela comprova que a lista
+/// assinada continua legível depois da escrita e admite a releitura direta.
+fn estado_com_marcador_restante() -> (Connection, Instalacao) {
+    let (mut banco, instalacao) = estado(false, false);
+    marcadores::registrar(
+        &mut banco,
+        &instalacao,
+        CENARIO,
+        "10",
+        "TESTE",
+        &Observacao {
+            total_declarado: 2,
+            itens: vec![
+                Marcador {
+                    id: "501".into(),
+                    nome: "Revisão".into(),
+                    cor: "azul".into(),
+                    texto: Some("Conferir".into()),
+                    usuario: Some("aluno1".into()),
+                    data_hora: "04/11/2026 09:00".into(),
+                },
+                Marcador {
+                    id: "502".into(),
+                    nome: "Acompanhar".into(),
+                    cor: "verde".into(),
+                    texto: None,
+                    usuario: Some("aluno2".into()),
+                    data_hora: "04/11/2026 09:01".into(),
+                },
+            ],
+        },
+    )
+    .unwrap();
+    (banco, instalacao)
 }

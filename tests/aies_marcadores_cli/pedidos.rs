@@ -21,6 +21,7 @@ pub(super) fn executar_caso_cli(
     porta_proxy: u16,
     caso: Caso,
     sem_indice: bool,
+    unidade: Option<&str>,
 ) -> Output {
     let (operacao, marcador) = pedido(caso);
     let mut argumentos = vec!["--json", "processo", "marcar", NUP, operacao, marcador];
@@ -41,6 +42,9 @@ pub(super) fn executar_caso_cli(
             | Caso::AtribuirNaoConfirmado
     ) {
         argumentos.extend(["--texto", "Nova revisão"]);
+    }
+    if let Some(unidade) = unidade {
+        argumentos.extend(["--unidade", unidade]);
     }
     if sem_indice {
         argumentos.push("__sem_indice");

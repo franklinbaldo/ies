@@ -366,11 +366,10 @@ pub(crate) fn executar_atribuicao<V: EnvioDoProcesso>(
                 ..pedido
             },
         ),
-        nup,
-        (&aberto.arvore.processo.id, unidade),
-        (rotulo, texto),
+        (nup, (&aberto.arvore.processo.id, unidade), (rotulo, texto)),
         &mut rede,
         submissao,
+        &link,
     )
 }
 
@@ -378,15 +377,13 @@ pub(crate) fn executar_atribuicao<V: EnvioDoProcesso>(
 fn finalizar_atribuicao<V: EnvioDoProcesso>(
     cli: &Cli,
     contexto: (&SessaoDoProcesso<'_>, &IndiceLocal, &PedidoDoProcesso<'_>),
-    nup: &NumeroProcesso,
-    destino: (&str, &str),
-    marcador: (&Rotulo, Option<&str>),
+    efeito: (&NumeroProcesso, (&str, &str), (&Rotulo, Option<&str>)),
     rede: &mut Contador<'_, V>,
     submissao: crate::formulario_web::SubmissaoDerivada,
+    oferta: &crate::marcadores_processo::EnderecoDosMarcadores,
 ) -> anyhow::Result<()> {
     let (sessao, indice, pedido) = contexto;
-    let (id, unidade) = destino;
-    let (rotulo, texto) = marcador;
+    let (nup, (id, unidade), (rotulo, texto)) = efeito;
     let mut tentativa = false;
     let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
         tentativa = true;
@@ -405,13 +402,15 @@ fn finalizar_atribuicao<V: EnvioDoProcesso>(
     );
     // Segunda leitura independente: não confiar no próprio POST nem repetir.
     let presente =
-        releitura_de_marcadores(sessao, indice, pedido, rede, (id, unidade)).map(|lidos| {
-            lidos.itens.iter().any(|m| {
-                m.id == rotulo.id
-                    && m.nome == rotulo.nome
-                    && texto_relido(m.texto.as_deref(), CampoDeTexto::de(texto))
-            })
-        });
+        releitura_de_marcadores(sessao, indice, pedido, rede, (id, unidade), Some(oferta)).map(
+            |lidos| {
+                lidos.itens.iter().any(|m| {
+                    m.id == rotulo.id
+                        && m.nome == rotulo.nome
+                        && texto_relido(m.texto.as_deref(), CampoDeTexto::de(texto))
+                })
+            },
+        );
     if !aceito || !matches!(presente, Ok(true)) {
         return Err(FalhaDaMarcacao::AtribuicaoNaoConfirmada {
             requisicoes: rede.feitas(),

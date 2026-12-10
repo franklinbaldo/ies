@@ -283,6 +283,7 @@ pub(crate) fn confirmar_retirada<V: EnvioDoProcesso>(
         &pedido,
         &mut rede,
         (&aberto.arvore.processo.id, unidade),
+        Some(&link),
     )
     .map(|lidos| !lidos.itens.iter().any(|m| m.id == rotulo.id));
     if !aceito || !matches!(relida, Ok(true)) {
