@@ -37,6 +37,7 @@ mod tests_listas;
 #[path = "colheita_do_controle/contexto_menu.rs"]
 mod contexto_menu;
 pub(crate) use contexto_menu::compativel_com_unidade;
+mod oferta_documental;
 mod processo_conferido;
 
 /// Para onde e com que chave colher: índice, instalação, geração da sessão
@@ -186,56 +187,6 @@ impl<'i> Colheita<'i> {
             alvo.indice
                 .registrar_processo(&alvo.instalacao, linha.numero.as_str(), id);
         }
-    }
-
-    /// Guarda a URL publicada na linha documental, em namespace separado do
-    /// `id_procedimento`; a árvore será conferida pelo consumidor.
-    pub(crate) fn colher_trabalho_documental(
-        &self,
-        url_da_pesquisa: &str,
-        numero: &str,
-        id_documento: &str,
-        href: &str,
-    ) {
-        let Some(alvo) = &self.alvo else {
-            return;
-        };
-        if crate::indice_local::conferir_numero_sei(numero).is_err() {
-            return;
-        }
-        let Ok(unidade) = unidade_dos_links(&alvo.url_do_controle) else {
-            return;
-        };
-        let Ok(sistema) = id_decimal(&alvo.url_do_controle, "infra_sistema") else {
-            return;
-        };
-        if id_decimal(url_da_pesquisa, "infra_unidade_atual") != Ok(unidade.as_str())
-            || id_decimal(url_da_pesquisa, "infra_sistema") != Ok(sistema)
-        {
-            return;
-        }
-        let Ok(conferido) = conferir_trabalho(
-            Some(href),
-            url_da_pesquisa,
-            &alvo.instalacao,
-            OrigemDoTrabalho::Pesquisa,
-        ) else {
-            return;
-        };
-        if crate::pesquisa_web::redirecionamento::documento_do_trabalho(&conferido.trabalho)
-            .as_deref()
-            != Ok(id_documento)
-        {
-            return;
-        }
-        let chave = crate::pesquisa_web::documentos::alvo_do_trabalho_documental(numero);
-        registrar(
-            alvo,
-            &unidade,
-            AcaoDoSei::ProcedimentoTrabalhar,
-            &chave,
-            conferido.trabalho.as_str(),
-        );
     }
 
     /// A sigla observada também faz parte da chave do menu. Um controle
