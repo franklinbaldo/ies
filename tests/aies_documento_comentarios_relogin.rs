@@ -208,10 +208,8 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
             .env("IES_COOKIE_FILE", &cookie)
             .env("IES_ORIGEM_FILE", &origem)
             .env("IES_CREDENCIAIS_FILE", &credenciais)
-            .env(
-                "IES_INDICE_FILE",
-                pasta.0.join("indice").join("ies.sqlite3"),
-            )
+            .env("IES_SEM_INDICE", "1")
+            .env_remove("IES_INDICE_FILE")
             .env("https_proxy", format!("http://127.0.0.1:{port}"))
             .env("SSL_CERT_FILE", cert)
             .env("HOME", &pasta.0)
