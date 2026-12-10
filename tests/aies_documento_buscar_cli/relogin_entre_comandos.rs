@@ -165,7 +165,7 @@ fn comando_com_relogin(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> (
                         2
                     };
                     trilha.pedidos_por_etapa[etapa] += 1;
-                    let cookie = campo(&cab, "cookie").unwrap_or_default();
+                    let cookie = campo(cab, "cookie").unwrap_or_default();
                     trilha
                         .cookies_apos_login
                         .push(if cookie.contains("COOKIE_B") {
