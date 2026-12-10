@@ -8,7 +8,7 @@ description: Desenvolvimento, validação e operação da CLI para o SEI
 
 - Limite cada arquivo de texto a 20.000 bytes, exceto arquivos `.lock`. Divida por responsabilidade. Quando PRs em paralelo alterarem o mesmo arquivo, confira o tamanho na árvore resultante da integração.
 - Se mudar a interface pública, atualize o [contrato da CLI](contracts/cli.md).
-- Integre quando passarem os checks aplicáveis da [política de CI](docs/ci.md). Ao alterar Rust, rode `cargo clippy --locked --workspace --all-targets -- -D warnings` se o ambiente local permitir. Use um tipo nomeado quando funções compartilham um retorno com tuplas aninhadas.
+- Integre quando passarem os checks aplicáveis da [política de CI](docs/ci.md). Ao alterar Rust, rode `cargo clippy --locked --workspace --all-targets -- -D warnings` se o ambiente local permitir. O replay focal executa os testes selecionados. O job Rust também roda o Clippy sobre o código de produção e os testes. Use um tipo nomeado quando funções compartilham um retorno com tuplas aninhadas.
 
 ## Capacidades Web
 
@@ -23,6 +23,7 @@ description: Desenvolvimento, validação e operação da CLI para o SEI
 - Se uma mudança ampliar o reúso, compare a mesma jornada antes e depois com a mesma configuração e o mesmo estado inicial do índice. Registre à parte o efeito de ligar o índice. Atribua a economia à etapa em que a requisição deixa de ocorrer.
 - Em testes de reúso pela CLI, configure explicitamente o índice em cada subprocesso. Use uma URL fictícia do Controle com a unidade numérica das ofertas e compare a sequência HTTP sem índice e com o índice aquecido. Ao estender uma bancada, confira o estado que ela já prepara e leia no código da CLI se o recibo JSON é um objeto direto ou um item da lista.
 - Nos testes anti-IES, ponha `IES_INDICE_FILE` em um subdiretório inicialmente ausente da pasta privada temporária (por exemplo `indice/ies.sqlite3`); o IES não habilita o índice se a pasta existente não for privada.
+- Se a bancada anti-IES abre um processo pelo NUP, registre o processo com o mesmo ID e unidade da árvore esperada. Registre também os documentos que a CLI deve ler. Os dados da pesquisa documental podem existir sem o cadastro do processo.
 - Em trilhas HTTP, identifique o POST mutador pela ação; busca e filtro também podem usar POST.
 - Antes de eliminar o GET de uma tela, confirme na cassette em qual resposta o SEI publicou o link ou formulário necessário. Se a oferta só aparece na tela que você queria pular, mantenha essa leitura. Cubra as duas formas quando a bancada e a gravação original divergem.
 
