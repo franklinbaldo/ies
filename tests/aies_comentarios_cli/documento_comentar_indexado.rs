@@ -331,6 +331,20 @@ fn unidade_explicita_mantem_abertura_da_arvore_antes_de_comentar() {
     let (etapas, eventos) = cadeia_lista_comentario(false, true);
     let inicial = etapas[0]["requisicoes"].as_u64().unwrap() as usize;
     let previa = etapas[1]["requisicoes"].as_u64().unwrap() as usize;
+    let confirmacao = etapas[2]["requisicoes"].as_u64().unwrap() as usize;
+    assert_eq!([inicial, previa, confirmacao], [5, 4, 6], "{eventos:?}");
+    assert_eq!(eventos.len(), inicial + previa + confirmacao);
+    assert_eq!(
+        &eventos[eventos.len() - 2..],
+        ["POST comentario_cadastrar", "GET comentario_listar"]
+    );
+    assert_eq!(
+        eventos
+            .iter()
+            .filter(|evento| evento.starts_with("POST "))
+            .count(),
+        1
+    );
     let trilha_previa = &eventos[inicial..inicial + previa];
     assert!(
         trilha_previa.contains(&"GET procedimento_visualizar".to_owned()),
