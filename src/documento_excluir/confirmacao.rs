@@ -123,11 +123,17 @@ fn escopo_de_arvore_processual(url: &str, processo: &str) -> bool {
         return false;
     };
     let mut ids = consulta.valores("id_procedimento");
+    let mut documentos = consulta.valores("id_documento");
+    // A tela de processo pode publicar `id_documento=` como sentinela vazia.
+    let documento_de_processo = match (documentos.next(), documentos.next()) {
+        (None, None) | (Some(""), None) => true,
+        _ => false,
+    };
     consulta.sem_chaves_repetidas()
         && consulta.acao() == Ok(AcaoDoSei::ProcedimentoVisualizar.como_na_url())
         && ids.next() == Some(processo)
         && ids.next().is_none()
-        && consulta.valores("id_documento").next().is_none()
+        && documento_de_processo
         && consulta.valores("id_protocolo").next().is_none()
 }
 
@@ -164,6 +170,14 @@ mod testes_arvore_processual {
         assert!(!escopo_de_arvore_processual(BASE, "11"));
         assert!(!escopo_de_arvore_processual(
             &format!("{BASE}&id_documento=20"),
+            "10"
+        ));
+        assert!(escopo_de_arvore_processual(
+            &format!("{BASE}&id_documento="),
+            "10"
+        ));
+        assert!(!escopo_de_arvore_processual(
+            &format!("{BASE}&id_documento=&id_documento="),
             "10"
         ));
         assert!(!escopo_de_arvore_processual(

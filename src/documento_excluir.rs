@@ -237,6 +237,13 @@ mod acervo {
             .filter(da_arvore)
             .find(|r| r.passo > exclusao.passo)
             .expect("Releitura independente posterior ausente");
+        assert!(
+            anterior.interacao["response"]["url"]
+                .as_str()
+                .zip(posterior.interacao["response"]["url"].as_str())
+                .is_some_and(|(antes, depois)| antes == depois),
+            "a releitura posterior deve usar o mesmo endpoint da árvore"
+        );
         let depois = ler_arvore(html(posterior).as_str(), &nup, &processo).unwrap();
         assert!(ausencia_comprovada(&depois, &processo, documento, numero));
     }
