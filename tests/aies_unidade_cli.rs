@@ -328,6 +328,9 @@ fn aies_02_cli_real_unidade_na_detalhada_pagina_posterior() {
 #[path = "aies_unidade_cli/colunas.rs"]
 mod colunas;
 
+#[path = "aies_unidade_cli/relogin.rs"]
+mod relogin;
+
 fn executar_listagem_web<const N: usize>(
     argumentos: &[&str],
     contexto: &str,

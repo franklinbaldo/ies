@@ -152,12 +152,25 @@ fn consultar_categoria(
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     // Cada tentativa relê a sessão e colhe na geração gravada agora.
-    let ((html, instalacao), nota) = relogin_cli::ler(
+    let ((html, instalacao), nota) = relogin_cli::ler_reusando_controle(
         &arquivos,
         &indice,
         unidade,
         pagina_web::ErroPaginaWeb::sessao_encerrada,
         || pagina_web::obter(&arquivos, &indice, unidade, categoria.categoria(), pagina),
+        |relogado| match relogado {
+            crate::sessao_login::Relogado::LoginRealizado { controle, .. } => {
+                Some(pagina_web::obter_com_controle(
+                    &arquivos,
+                    &indice,
+                    unidade,
+                    categoria.categoria(),
+                    pagina,
+                    Some(&controle),
+                ))
+            }
+            crate::sessao_login::Relogado::GeracaoJaTrocada => None,
+        },
     )
     .map_err(relogin_cli::subir)?;
     let rodape = (nota.as_ref(), &indice);
