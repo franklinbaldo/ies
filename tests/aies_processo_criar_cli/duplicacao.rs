@@ -1,4 +1,7 @@
 //! Executa a duplicação seletiva no binário real e confere o efeito SQLite.
+#[path = "duplicacao_arvore.rs"]
+mod arvore;
+
 use super::{CENARIO, envio, executar_em_bancada};
 use iesei::{
     documento_versoes::{self, DocumentoSimulado, Revisao},
@@ -198,7 +201,7 @@ fn duplicacao_confirma_so_a_copia_escolhida_e_rele_o_novo_processo() {
 }
 
 #[test]
-fn duplicacao_guarda_a_arvore_para_abrir_a_copia_na_mesma_sessao() {
+fn duplicacao_guarda_a_arvore_para_ler_o_corpo_da_copia_na_mesma_sessao() {
     let mut jornadas = Vec::new();
     for reusar_indice in [false, true] {
         let mut args = COMANDO.to_vec();
@@ -220,7 +223,7 @@ fn duplicacao_guarda_a_arvore_para_abrir_a_copia_na_mesma_sessao() {
                 },
                 |executar, saida, indice, _| {
                     let recibo = serde_json::from_slice::<Value>(&saida.stdout).ok()?;
-                    let nup = recibo["novo_nup"].as_str()?.to_owned();
+                    let numero = recibo["novo_documento"].as_str()?.to_owned();
                     if reusar_indice {
                         associacao_indice = Connection::open(indice).ok().and_then(|banco| {
                             banco
@@ -232,18 +235,13 @@ fn duplicacao_guarda_a_arvore_para_abrir_a_copia_na_mesma_sessao() {
                                 .ok()
                         });
                     }
-                    let mut ler = vec![
-                        "--json",
-                        "processo",
-                        nup.as_str(),
-                        "--sem-andamentos",
-                        "--sem-marcadores",
-                        "--sem-propriedades",
-                    ];
+                    let mut ler = vec!["--json".to_owned(), "documento".to_owned(), numero];
                     if !reusar_indice {
-                        ler.push("__sem_indice");
+                        ler.push("__sem_indice".to_owned());
                     }
-                    Some(executar(&ler))
+                    Some(executar(
+                        &ler.iter().map(String::as_str).collect::<Vec<_>>(),
+                    ))
                 },
             );
         jornadas.push(JornadaDuplicacao {
@@ -284,7 +282,7 @@ fn duplicacao_guarda_a_arvore_para_abrir_a_copia_na_mesma_sessao() {
             )
         })
         .collect();
-    assert_eq!(totais, [Some(7), Some(4), Some(7), Some(1)], "{trilhas:?}");
+    assert_eq!(totais, [Some(7), Some(5), Some(7), Some(2)], "{trilhas:?}");
 
     let mut leituras = Vec::new();
     for jornada in &jornadas {
@@ -339,16 +337,18 @@ fn duplicacao_guarda_a_arvore_para_abrir_a_copia_na_mesma_sessao() {
             jornada.leitura_http
         );
         let lido: Value = serde_json::from_slice(&consulta.stdout).unwrap();
-        assert_eq!(lido["numero"], recibo["novo_nup"]);
-        assert_eq!(lido["id_procedimento"], recibo["novo_id_procedimento"]);
         assert_eq!(lido["requisicoes"], jornada.leitura_http.len());
-        assert_eq!(
-            lido["documentos"][0]["numero_sei"],
-            recibo["novo_documento"]
-        );
-        assert_eq!(
-            lido["documentos"][0]["id_documento"],
-            recibo["novo_id_documento"]
+        assert_eq!(lido["documentos"].as_array().unwrap().len(), 1);
+        let documento = &lido["documentos"][0];
+        assert_eq!(documento["numero"], recibo["novo_documento"]);
+        assert_eq!(documento["id_documento"], recibo["novo_id_documento"]);
+        assert_eq!(documento["processo"]["nup"], recibo["novo_nup"]);
+        assert_eq!(documento["processo"]["id"], recibo["novo_id_procedimento"]);
+        assert!(
+            documento["texto"]
+                .as_str()
+                .unwrap()
+                .starts_with("Texto atualizado do segundo despacho")
         );
         if jornada.reusar_indice {
             assert_eq!(
@@ -360,7 +360,10 @@ fn duplicacao_guarda_a_arvore_para_abrir_a_copia_na_mesma_sessao() {
             );
             assert_eq!(
                 jornada.leitura_http,
-                ["GET procedimento_visualizar 200".to_owned()]
+                [
+                    "GET procedimento_visualizar 200".to_owned(),
+                    "GET documento_visualizar 200".to_owned(),
+                ]
             );
         } else {
             assert_eq!(
@@ -370,6 +373,7 @@ fn duplicacao_guarda_a_arvore_para_abrir_a_copia_na_mesma_sessao() {
                     "POST protocolo_pesquisa_rapida 302".to_owned(),
                     "GET procedimento_trabalhar 200".to_owned(),
                     "GET procedimento_visualizar 200".to_owned(),
+                    "GET documento_visualizar 200".to_owned(),
                 ]
             );
         }
@@ -404,6 +408,13 @@ fn duplicacao_guarda_a_arvore_para_abrir_a_copia_na_mesma_sessao() {
         assert_eq!(revisao.html_corpo, CONTEUDO_B);
         leituras.push(lido);
     }
-    assert_eq!(leituras[0]["documentos"], leituras[1]["documentos"]);
+    let documento_sem_indice = &leituras[0]["documentos"][0];
+    let documento_com_indice = &leituras[1]["documentos"][0];
+    for campo in ["numero", "id_documento", "processo", "texto", "tipo"] {
+        assert_eq!(
+            documento_sem_indice[campo], documento_com_indice[campo],
+            "conteúdo e identidade iguais entre os braços no campo {campo}"
+        );
+    }
     assert_eq!(jornadas[0].depois, jornadas[1].depois);
 }
