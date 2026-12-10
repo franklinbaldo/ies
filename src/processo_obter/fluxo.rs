@@ -28,7 +28,7 @@ use crate::transporte::contagem::ContagemDeRequisicoes;
 mod links_guardados;
 mod releitura_destino;
 mod releitura_publicada;
-pub(super) use links_guardados::{aprender_acompanhamento, link_da_arvore, link_de_trabalho};
+pub(super) use links_guardados::{link_da_arvore, link_de_trabalho};
 pub(crate) use releitura_destino::{
     abrir_arvore_pelo_trabalho, abrir_arvore_pelo_trabalho_com_html,
 };
@@ -274,7 +274,7 @@ pub(super) fn abrir_processo<V: EnvioDoProcesso>(
         );
     }
     if let Ok(Some(link)) = &arvore_lida.acompanhar {
-        aprender_acompanhamento(contexto, &arvore_lida.arvore.processo.id, link);
+        links_guardados::aprender_acompanhamento(contexto, &arvore_lida.arvore.processo.id, link);
     }
     contexto.aprender_documentos(&arvore_lida.arvore);
     Ok((arvore_lida, unidade, resolvido_por))
