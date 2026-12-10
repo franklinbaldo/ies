@@ -177,13 +177,13 @@ fn confirma_relacao_apos_previa_na_mesma_sessao() {
             (
                 Modo::ConfirmarAdicao,
                 false,
-                6,
+                4,
                 "POST procedimento_relacionar",
             ),
             (
                 Modo::ConfirmarRemocao,
                 true,
-                5,
+                3,
                 "POST procedimento_excluir_relacionamento",
             ),
         ] {
@@ -200,6 +200,10 @@ fn confirma_relacao_apos_previa_na_mesma_sessao() {
             assert_eq!(recibo["alterado"], true);
             assert_eq!(recibo["requisicoes"], trilha.len());
             assert_eq!(trilha.len(), contagem, "{unidade:?}: {trilha:?}");
+            assert_eq!(
+                trilha.first().map(String::as_str),
+                Some("GET procedimento_relacionar")
+            );
             assert_eq!(vinculos, usize::from(!vinculo));
             assert_eq!(trilha.iter().filter(|p| *p == mutacao).count(), 1);
             assert!(

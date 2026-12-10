@@ -5,8 +5,10 @@ pub(super) fn trabalho_do_processo(
     processo: &ProcessoSimulado,
     unidade_atual: &str,
     validacao: Option<iesei::validacao_acesso::Validacao>,
+    escopo: Option<crate::escopo_da_unidade::Escopo<'_>>,
 ) -> String {
     let id = &processo.id;
+    let escopo = escopo.map_or_else(String::new, |escopo| escopo.query_html());
     let exige_senha = matches!(
         validacao,
         Some(
@@ -20,7 +22,7 @@ pub(super) fn trabalho_do_processo(
         String::new()
     } else {
         format!(
-            "controlador.php?acao=procedimento_visualizar&amp;id_procedimento={id}&amp;infra_hash={}",
+            "controlador.php?acao=procedimento_visualizar&amp;id_procedimento={id}{escopo}&amp;infra_hash={}",
             crate::protocolo_sintetico::INFRA_HASH
         )
     };
