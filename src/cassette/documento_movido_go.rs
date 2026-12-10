@@ -181,7 +181,25 @@ fn replay_documento_movido_go_confere_origem_e_destino() {
         .as_ref()
         .expect("destino publicado pelo nó movido");
 
+    let url_destino = destino["response"]["url"].as_str().unwrap_or("");
+    let consulta_destino = consulta(url_destino);
+    let documentos_na_url = consulta_destino.valores("id_documento").count();
+    let ids_processo = consulta_destino
+        .valores("id_procedimento")
+        .collect::<Vec<_>>();
     let destino = arvore_lida(destino, &html(destino));
+    let arvore_completa = destino.documentos_incluidos && !destino.pastas_nao_carregadas;
+    eprintln!(
+        "Goiás destino: ação árvore={}, processo único confere={}, parâmetros id_documento={}, árvore documental completa={}, documento movido presente={}",
+        consulta_destino.acao() == Ok("procedimento_visualizar"),
+        ids_processo.as_slice() == [vinculo.id_procedimento.as_str()],
+        documentos_na_url,
+        arvore_completa,
+        destino
+            .documentos
+            .iter()
+            .any(|d| d.id == documento && d.numero_sei == original.numero_sei),
+    );
     assert!(vinculo.id_procedimento == consultado.id && consultado.id == destino.processo.id);
     assert!(vinculo.numero == consultado.nup && consultado.nup == destino.processo.nup);
     let recebido = destino

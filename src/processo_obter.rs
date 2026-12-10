@@ -98,8 +98,7 @@ pub(crate) use erro::ErroProcessoObter;
 pub(crate) use fluxo::{
     abrir_arvore_pelo_trabalho, abrir_arvore_pelo_trabalho_com_html, abrir_para_escrever,
     abrir_para_escrever_com_tela_de_marcadores, obter_processo, reler_arvore_apos_escrita,
-    reler_arvore_do_destino, reler_arvore_publicada, reler_arvore_publicada_com_unidade,
-    reler_html_da_arvore_publicada,
+    reler_arvore_publicada, reler_arvore_publicada_com_unidade, reler_html_da_arvore_publicada,
 };
 
 /// GET que devolve também o `Location` (302 como dado, nunca seguido).
