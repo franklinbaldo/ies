@@ -20,7 +20,7 @@ fn formulario(hash: &str) -> String {
          <input type='checkbox' id='chkSinConsiderarDocumentos' name='chkSinConsiderarDocumentos' value='S'>\
          <input type='checkbox' id='chkSinDocumentosGerados' name='chkSinDocumentosGerados' value='S' checked='checked'>\
          <input type='checkbox' id='chkSinDocumentosRecebidos' name='chkSinDocumentosRecebidos' value='S' checked='checked'>\
-         <input type='text' id='txtProtocoloPesquisa' name='txtProtocoloPesquisa' value=''>\
+         <input type='text' id='txtProtocoloPesquisa' name='txtProtocoloPesquisa' maxlength='50' value=''>\
          <select id='selOrgaoPesquisa' name='selOrgaoPesquisa[]' multiple><option value='0' selected='selected'>ORGAO</option></select>\
          <input type='hidden' id='hdnIdUnidade' name='hdnIdUnidade' value=''>\
          <input type='hidden' id='hdnIdAssunto' name='hdnIdAssunto' value=''>\
