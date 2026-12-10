@@ -64,7 +64,9 @@ pub(in crate::processo_obter) fn pela_oferta_da_busca<V: EnvioDoProcesso, F: Fim
                 ErroProcessoObter::RedirecionamentoNaoReconhecido
                 | ErroProcessoObter::Tela(
                     ErroTelaDoProcesso::EnderecoDaArvoreDeOutroProcesso
-                    | ErroTelaDoProcesso::EnderecoDaArvoreDeOutroDocumento,
+                    | ErroTelaDoProcesso::EnderecoDaArvoreDeOutroDocumento
+                    | ErroTelaDoProcesso::ArvoreAusenteNaTelaDoProcesso
+                    | ErroTelaDoProcesso::IdentificacaoDaUnidadeAusenteNaTelaDoProcesso,
                 )
                 | ErroProcessoObter::Arvore(
                     ErroArvore::NoDoProcessoAusenteNaArvore

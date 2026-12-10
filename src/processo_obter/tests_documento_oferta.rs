@@ -54,37 +54,43 @@ fn oferta_da_busca_documental_dispensa_pesquisa_rapida_e_confere_a_arvore() {
 }
 
 #[test]
-fn oferta_da_busca_documental_divergente_cai_na_pesquisa_rapida() {
-    let amb = ambiente();
-    let url = guardar_oferta(&amb, "99");
-    let (resultado, trilha) = rodar_doc(
-        &amb,
-        DOC,
-        None,
-        vec![
-            ok(tela_do_documento(ID_DOC)),
-            ok(controle(&[(ID, "OUTRO-1")])),
-            r302(&trabalhar_rapida_documento(ID_DOC)),
-            ok(tela_do_documento(ID_DOC)),
-            ok(arvore_dos_dois()),
-            ok(conteudo(DOC)),
-        ],
-    );
-    let lido = resultado.unwrap();
-    assert_eq!(lido.requisicoes, 6);
-    assert_eq!(lido.processo.id, ID);
-    assert_eq!(trilha[0], get(&url));
-    assert_eq!(trilha[1], get(&url_controle()));
-    assert!(
-        amb.indice
-            .link(
-                &instalacao(),
-                chave(
-                    &geracao(),
-                    AcaoDoSei::ProcedimentoTrabalhar,
-                    &format!("documento-numero:{DOC}"),
-                ),
-            )
-            .is_none()
-    );
+fn oferta_da_busca_documental_sem_tela_conferivel_cai_na_pesquisa_rapida() {
+    for (processo, tela) in [
+        ("99", tela_do_documento(ID_DOC)),
+        (ID, tela_do_processo(UNIDADE, &[])),
+        (ID, "<html><body>Tela indisponível</body></html>".into()),
+    ] {
+        let amb = ambiente();
+        let url = guardar_oferta(&amb, processo);
+        let (resultado, trilha) = rodar_doc(
+            &amb,
+            DOC,
+            None,
+            vec![
+                ok(tela),
+                ok(controle(&[(ID, "OUTRO-1")])),
+                r302(&trabalhar_rapida_documento(ID_DOC)),
+                ok(tela_do_documento(ID_DOC)),
+                ok(arvore_dos_dois()),
+                ok(conteudo(DOC)),
+            ],
+        );
+        let lido = resultado.unwrap();
+        assert_eq!(lido.requisicoes, 6);
+        assert_eq!(lido.processo.id, ID);
+        assert_eq!(trilha[0], get(&url));
+        assert_eq!(trilha[1], get(&url_controle()));
+        assert!(
+            amb.indice
+                .link(
+                    &instalacao(),
+                    chave(
+                        &geracao(),
+                        AcaoDoSei::ProcedimentoTrabalhar,
+                        &format!("documento-numero:{DOC}"),
+                    ),
+                )
+                .is_none()
+        );
+    }
 }
