@@ -103,4 +103,3 @@ Consulte as [entradas por ID e seus totais](matriz-requisicoes-jornadas.md#entra
 | `ies esquema` | Saída dos comandos locais | 0 | [Código](../../src/esquema_cli.rs) |
 | `ies setup` | Configuração de arquivos de acesso | 0 | [Código](../../src/configuracao.rs) |
 | `ies status` | Diagnóstico local ou verificação explícita do Controle | 0 ou 1 | [Matriz de capacidades](../matriz-derivacao-cli.md) |
-| `ies unidade recebidos` e `gerados` | Visão e página já abertas | 1 | [Contrato](../../contracts/cli/unidade-recebidos-gerados.md) |
