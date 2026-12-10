@@ -102,9 +102,28 @@ fn replay_documento_movido_go_confere_origem_e_destino() {
         panic!("documento único no POST");
     };
     let documento = *documento;
+    let url_antes = antes["response"]["url"].as_str().unwrap_or("");
+    let url_releitura = origem["response"]["url"].as_str().unwrap_or("");
     let antes_html = html(antes);
     let antes = arvore_lida(antes, &antes_html);
     let origem_id = antes.processo.id.as_str();
+    let escopo_aceito = crate::documento_mover::url_de_arvore_processual(url_antes, origem_id);
+    let consulta_antes = consulta(url_antes);
+    let ids_documentais = consulta_antes.valores("id_documento").collect::<Vec<_>>();
+    let mesma_arvore_processual = url_antes == url_releitura
+        && escopo_aceito
+        && consulta_antes.acao() == Ok("procedimento_visualizar")
+        && consulta_antes.unico("id_procedimento") == Ok(origem_id)
+        && (ids_documentais.is_empty() || ids_documentais == [""]);
+    assert!(
+        mesma_arvore_processual,
+        "escopo da árvore original: mesma URL={}, escopo reutilizável={}, ação processual={}, mesmo processo={}, sem vínculo documental={}",
+        url_antes == url_releitura,
+        escopo_aceito,
+        consulta_antes.acao() == Ok("procedimento_visualizar"),
+        consulta_antes.unico("id_procedimento") == Ok(origem_id),
+        ids_documentais.is_empty() || ids_documentais == [""]
+    );
     assert!(gravacao::id_procedimento(post).as_deref() == Some(origem_id));
     conferir_oferta(&antes_html, tela, origem_id, documento);
     let original = antes

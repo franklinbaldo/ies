@@ -183,6 +183,11 @@ pub(super) fn mover_com_indice(args: &[&str]) -> (Output, Vec<String>) {
     executar_com_falha_de_releitura(true, EstadoExtra::Movimento(true), false, true, args)
 }
 
+pub(super) fn mover_com_arvore_da_origem_expirada(args: &[&str]) -> (Output, Vec<String>) {
+    let args = [args, &["__arvore_origem_expirada"]].concat();
+    executar_com_falha_de_releitura(true, EstadoExtra::Movimento(true), false, false, &args)
+}
+
 #[path = "documento_interprocessos_indice.rs"]
 mod indice;
 
@@ -283,6 +288,7 @@ fn executar_com_falha_de_releitura_com_aquecimento(
 ) -> (Output, Vec<String>, Vec<String>) {
     let indice_frio = args.contains(&"__indice_frio");
     let indice_desligado = args.contains(&"__indice_desligado");
+    let expirar_arvore_da_origem = args.contains(&"__arvore_origem_expirada");
     let pasta = Pasta::nova();
     // O índice operacional é privado e só funciona sob HOME 0700.
     if matches!(modo, EstadoExtra::PastaPendente) {
@@ -324,6 +330,7 @@ fn executar_com_falha_de_releitura_com_aquecimento(
         let mut post_movimento = false;
         let mut releu_origem = false;
         let mut falhou_destino = false;
+        let mut falhou_arvore_da_origem = false;
         while let Some(mut tcp) = aceitar_ate(&proxy, &parar_proxy) {
             assert!(cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
@@ -341,6 +348,10 @@ fn executar_com_falha_de_releitura_com_aquecimento(
             let releitura = post_movimento && acao == "GET procedimento_visualizar";
             releu_origem |= releitura && parametro("id_procedimento=7");
             let recusar = falhar_destino && releitura && parametro("id_procedimento=8");
+            let expirar_origem = expirar_arvore_da_origem
+                && !falhou_arvore_da_origem
+                && releitura
+                && parametro("id_procedimento=7");
             post_movimento |= acao == "POST documento_mover";
             pedidos_proxy.lock().unwrap().push(acao);
             let tamanho = texto
@@ -360,7 +371,12 @@ fn executar_com_falha_de_releitura_com_aquecimento(
             destino.shutdown(Shutdown::Write).unwrap();
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
-            if recusar {
+            if expirar_origem {
+                falhou_arvore_da_origem = true;
+                canal
+                    .write_all(b"HTTP/1.1 302 Found\r\nLocation: /sei/controlador.php?acao=procedimento_trabalhar&id_procedimento=7&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash=ASSINADO\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    .unwrap();
+            } else if recusar {
                 // O servidor já gravou; só o cliente perde a observação
                 // independente da árvore de destino.
                 falhou_destino = true;
@@ -377,6 +393,12 @@ fn executar_com_falha_de_releitura_com_aquecimento(
             assert!(
                 falhou_destino,
                 "a falha da releitura do destino não foi exercitada"
+            );
+        }
+        if expirar_arvore_da_origem {
+            assert!(
+                falhou_arvore_da_origem,
+                "a expiração da árvore da origem não foi exercitada"
             );
         }
     });
@@ -427,10 +449,11 @@ fn executar_com_falha_de_releitura_com_aquecimento(
         indice::conferir_consulta_informativa(comando());
     }
     let saida = comando()
-        .args(
-            args.iter()
-                .filter(|arg| **arg != "__indice_frio" && **arg != "__indice_desligado"),
-        )
+        .args(args.iter().filter(|arg| {
+            **arg != "__indice_frio"
+                && **arg != "__indice_desligado"
+                && **arg != "__arvore_origem_expirada"
+        }))
         .output()
         .expect("binário ies");
     parar.store(true, Ordering::Release);

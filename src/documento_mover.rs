@@ -1,7 +1,7 @@
 //! Movimentação Web: oferta do nó, consulta do destino, um POST e duas árvores.
 use crate::acao_do_sei::{AcaoAjaxDoSei, AcaoDoSei};
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
-use crate::arvore_processo::{ArvoreLida, DestinoDoMovido, barra_do_no};
+use crate::arvore_processo::{ArvoreLida, DestinoDoMovido, EnderecoDaArvore, barra_do_no};
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::formulario_web::{
     ConferenciaDaUnidade, ConsultaAjax, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
@@ -16,7 +16,7 @@ use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
     abrir_arvore_pelo_trabalho, abrir_documento_com_unidade, obter_processo,
-    reler_arvore_do_destino,
+    reler_arvore_do_destino, reler_arvore_publicada,
 };
 use crate::visao_do_controle::EnvioDoControle as _;
 use anyhow::{Context, Result, ensure};
@@ -182,6 +182,33 @@ fn oferta_do_destino<'a>(
     })
 }
 
+fn arvore_processual_da_origem(
+    aberto: &crate::processo_obter::DocumentoNaArvoreAberto,
+) -> Option<&EnderecoDaArvore> {
+    let endereco = aberto.arvore_publicada.as_ref()?;
+    url_de_arvore_processual(endereco.as_str(), &aberto.processo.id).then_some(endereco)
+}
+
+pub(crate) fn url_de_arvore_processual(url: &str, processo: &str) -> bool {
+    let Ok(consulta) =
+        ConsultaDoControlador::da_url(url.split_once('?').map(|(_, consulta)| consulta))
+    else {
+        return false;
+    };
+    let mut processos = consulta.valores("id_procedimento");
+    let mut documentos = consulta.valores("id_documento");
+    let sem_vinculo_documental = matches!(
+        (documentos.next(), documentos.next()),
+        (None, None) | (Some(""), None)
+    );
+    consulta.sem_chaves_repetidas()
+        && consulta.acao() == Ok(AcaoDoSei::ProcedimentoVisualizar.como_na_url())
+        && processos.next() == Some(processo)
+        && processos.next().is_none()
+        && sem_vinculo_documental
+        && consulta.valores("id_protocolo").next().is_none()
+}
+
 fn comprovar(origem: &ArvoreLida, destino: &ArvoreLida, feito: &Movimentacao) -> Result<()> {
     ensure!(
         origem.processo.id == feito.id_origem
@@ -297,6 +324,11 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     } else {
         None
     };
+    let arvore_da_abertura = if pedido.unidade.is_none() {
+        arvore_processual_da_origem(&aberto).cloned()
+    } else {
+        None
+    };
     let mut feito = Movimentacao {
         numero: aberto.numero,
         id_documento: aberto.id_documento,
@@ -335,6 +367,18 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     feito.resposta_post_reconhecida = Some(falha.is_none());
     // As duas árvores são novas observações, inclusive após erro do POST.
     let origem = (|| {
+        if let Some(endereco) = arvore_da_abertura.as_ref()
+            && let Some(arvore) = reler_arvore_publicada(
+                sessao,
+                &leitura(&origem_nup, None, false),
+                indice,
+                &mut rede,
+                endereco,
+                &feito.id_origem,
+            )?
+        {
+            return Ok(arvore);
+        }
         if let Some(trabalho) = trabalho_da_origem.as_deref()
             && let Some(arvore) = abrir_arvore_pelo_trabalho(
                 sessao,
@@ -409,6 +453,26 @@ mod acervo;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn somente_arvore_neutra_e_inequivoca_do_processo_pode_ser_reusada() {
+        let base = "https://sei.test/sei/controlador.php?acao=procedimento_visualizar&id_procedimento=10&infra_sistema=1&infra_unidade_atual=2&infra_hash=ASSINADO";
+        assert!(url_de_arvore_processual(base, "10"));
+        assert!(url_de_arvore_processual(
+            &format!("{base}&id_documento="),
+            "10"
+        ));
+        for url in [
+            format!("{base}&id_documento=20"),
+            format!("{base}&id_documento=&id_documento="),
+            format!("{base}&id_protocolo=20"),
+            format!("{base}&id_procedimento=10"),
+            base.replace("procedimento_visualizar", "documento_visualizar"),
+        ] {
+            assert!(!url_de_arvore_processual(&url, "10"));
+        }
+        assert!(!url_de_arvore_processual(base, "11"));
+    }
 
     #[test]
     fn link_serve_apenas_a_identidade_pedida() {

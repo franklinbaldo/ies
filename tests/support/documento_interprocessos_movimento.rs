@@ -22,8 +22,8 @@ fn movimento_rele_origem_pelo_link_ja_publicado_no_controle() {
     assert_eq!(saida.status.code(), Some(0), "trilha={trilha:?}");
     let resultado = json(&saida);
     assert_eq!(resultado["confirmado"], true);
-    assert_eq!(resultado["requisicoes"], 10, "trilha={trilha:?}");
-    assert_eq!(trilha.len(), 10, "trilha={trilha:?}");
+    assert_eq!(resultado["requisicoes"], 9, "trilha={trilha:?}");
+    assert_eq!(trilha.len(), 9, "trilha={trilha:?}");
     assert_eq!(
         trilha[..3],
         [
@@ -36,6 +36,43 @@ fn movimento_rele_origem_pelo_link_ja_publicado_no_controle() {
         trilha[5..],
         [
             "POST documento_mover",
+            "GET procedimento_visualizar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+        ]
+    );
+    assert_eq!(
+        trilha
+            .iter()
+            .filter(|acao| *acao == "POST documento_mover")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn movimento_volta_ao_trabalho_quando_a_arvore_processual_expira() {
+    let (saida, trilha) = mover_com_arvore_da_origem_expirada(&[
+        "--json",
+        "documento",
+        "--processo",
+        NUP_A,
+        "mover",
+        DOC_PDF,
+        "--para",
+        NUP_B,
+        "--motivo",
+        "Conferência do vínculo",
+        "--confirmar",
+    ]);
+    assert_eq!(saida.status.code(), Some(0), "trilha={trilha:?}");
+    assert_eq!(json(&saida)["confirmado"], true);
+    assert_eq!(trilha.len(), 12, "trilha={trilha:?}");
+    assert_eq!(trilha[6], "POST documento_mover");
+    assert_eq!(
+        &trilha[7..],
+        [
+            "GET procedimento_visualizar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET procedimento_trabalhar",
