@@ -79,7 +79,11 @@ fn ler_na_arvore_do_lote<V: EnvioDoProcesso, F: FimDaLeitura>(
     ))?;
     let do_indice = match pedido.processo {
         Some(nup) if nup.as_str() == arvore.nup => None,
-        Some(_) => return Ok(None),
+        Some(_) => {
+            return Err(ErroDocumentoObter::Processo(ErroProcessoObter::Arvore(
+                ErroArvore::IdentidadeDoProcessoDiferenteDaPedida,
+            )));
+        }
         None => {
             let Some(documento) = indice.documento_por_numero(&instalacao, pedido.numero.as_str())
             else {
