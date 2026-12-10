@@ -277,6 +277,7 @@ enum Abertura {
     SemIndice,
     DoControle,
     DoIndice,
+    OfertaDocumental { indice: bool },
 }
 
 fn executar_requisicoes(
@@ -290,6 +291,9 @@ fn executar_requisicoes(
     let unidade = match abertura {
         Abertura::SemIndice => "",
         Abertura::DoControle | Abertura::DoIndice => "&infra_unidade_atual=110000001",
+        Abertura::OfertaDocumental { .. } => {
+            "&infra_sistema=100000100&infra_unidade_atual=110000001"
+        }
     };
     let (cert, identity) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -380,7 +384,8 @@ fn executar_requisicoes(
             canal.flush().unwrap();
         }
     });
-    let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
+    let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+    comando
         .current_dir(&pasta.0)
         .args(args)
         .env("IES_URL_CONTROLE_FILE", url)
@@ -397,9 +402,11 @@ fn executar_requisicoes(
         .env_remove("no_proxy")
         .env_remove("IES_CONFIG_FILE")
         .env_remove("IES_CREDENCIAIS_FILE")
-        .env_remove("IES_SEM_INDICE")
-        .output()
-        .unwrap();
+        .env_remove("IES_SEM_INDICE");
+    if matches!(abertura, Abertura::OfertaDocumental { indice: false }) {
+        comando.env("IES_SEM_INDICE", "1");
+    }
+    let saida = comando.output().unwrap();
     tunel.join().unwrap();
     servidor_thread.join().unwrap();
     saida
@@ -543,3 +550,6 @@ mod orgaos_processuais_goias;
 
 #[path = "aies_documento_buscar_cli/documental_paginada/externo_unico.rs"]
 mod externo_unico;
+
+#[path = "aies_documento_buscar_cli/abrir_resultado.rs"]
+mod abrir_resultado;

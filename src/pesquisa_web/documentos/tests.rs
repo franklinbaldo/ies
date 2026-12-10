@@ -36,6 +36,10 @@ fn le_numero_sei_rotulo_processo_unidade_inclusao_e_anexo() {
             unidade: "TESTE".to_owned(),
             data: DataObservada::Inclusao("12/10/2026".to_owned()),
             anexo: false,
+            oferta_trabalho: Some(super::OfertaDeTrabalhoDocumental {
+                href: super::tests_fixtures::href_do_processo(1),
+                id_documento: "3001".to_owned(),
+            }),
         }
     );
     assert!(documentos[2].anexo, "documento_download_anexo");

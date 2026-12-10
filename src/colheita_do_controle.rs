@@ -37,6 +37,7 @@ mod tests_listas;
 #[path = "colheita_do_controle/contexto_menu.rs"]
 mod contexto_menu;
 pub(crate) use contexto_menu::compativel_com_unidade;
+mod oferta_documental;
 mod processo_conferido;
 
 /// Para onde e com que chave colher: índice, instalação, geração da sessão

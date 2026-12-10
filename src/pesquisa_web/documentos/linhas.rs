@@ -2,7 +2,9 @@
 //! observada nas sete instalações (313 linhas do acervo público): título
 //! com o link do processo (com `id_documento`), o do documento entre
 //! parênteses e o número SEI à direita; snippet; metadados.
-use super::{DataObservada, DocumentoEncontrado, ErroDocumentoDaPesquisa};
+use super::{
+    DataObservada, DocumentoEncontrado, ErroDocumentoDaPesquisa, OfertaDeTrabalhoDocumental,
+};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::pesquisa_web::documento_da_linha::{documento_do_processo, documento_visualizado};
 use crate::pesquisa_web::{ErroResultadoPesquisa, validar_href_de_processo};
@@ -213,6 +215,7 @@ fn ler_registro(
     let processo = NumeroProcesso::novo(&texto(processo))?;
     let arvores = arvore_da_linha(titulo, &href_processo)?;
     let (unidade, data) = metadados(seguintes)?;
+    let id_documento = id_documento.to_owned();
     let encontrado = DocumentoEncontrado {
         numero_sei,
         rotulo,
@@ -220,8 +223,12 @@ fn ler_registro(
         unidade,
         data,
         anexo,
+        oferta_trabalho: Some(OfertaDeTrabalhoDocumental {
+            href: href_processo,
+            id_documento: id_documento.clone(),
+        }),
     };
-    Ok((encontrado, id_documento.to_owned(), arvores))
+    Ok((encontrado, id_documento, arvores))
 }
 
 /// Documentos observados na tabela de resultado, na ordem servida. Nunca

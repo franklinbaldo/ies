@@ -1,0 +1,90 @@
+use super::*;
+
+fn guardar_oferta(amb: &Ambiente, processo: &str) -> String {
+    let url = format!(
+        "{ORIGEM}/controlador.php?acao=procedimento_trabalhar&acao_origem=protocolo_pesquisar&id_procedimento={processo}&id_documento={ID_DOC}&{CONTEXTO_SINTETICO}&infra_hash={}",
+        hash('e')
+    );
+    amb.indice.guardar_link(
+        &instalacao(),
+        chave(
+            &geracao(),
+            AcaoDoSei::ProcedimentoTrabalhar,
+            &format!("documento-numero:{DOC}"),
+        ),
+        &url,
+    );
+    url
+}
+
+#[test]
+fn oferta_da_busca_documental_dispensa_pesquisa_rapida_e_confere_a_arvore() {
+    let amb = ambiente();
+    let url = guardar_oferta(&amb, ID);
+    let (resultado, trilha) = rodar_doc(
+        &amb,
+        DOC,
+        None,
+        vec![
+            ok(tela_do_documento(ID_DOC)),
+            ok(arvore_dos_dois()),
+            ok(conteudo(DOC)),
+        ],
+    );
+    let lido = resultado.unwrap();
+    assert_eq!(lido.requisicoes, 3);
+    assert_eq!(lido.id_documento, ID_DOC);
+    assert_eq!(lido.processo.nup, NUP);
+    assert_eq!(
+        trilha,
+        [
+            get(&url),
+            get(&absoluta(&src_da_arvore_do_documento(ID, ID_DOC))),
+            get(&url_conteudo(ID_DOC)),
+        ]
+    );
+    assert!(
+        amb.indice
+            .link(
+                &instalacao(),
+                chave(&geracao(), AcaoDoSei::ProcedimentoTrabalhar, ID),
+            )
+            .is_none()
+    );
+}
+
+#[test]
+fn oferta_da_busca_documental_divergente_cai_na_pesquisa_rapida() {
+    let amb = ambiente();
+    let url = guardar_oferta(&amb, "99");
+    let (resultado, trilha) = rodar_doc(
+        &amb,
+        DOC,
+        None,
+        vec![
+            ok(tela_do_documento(ID_DOC)),
+            ok(controle(&[(ID, "OUTRO-1")])),
+            r302(&trabalhar_rapida_documento(ID_DOC)),
+            ok(tela_do_documento(ID_DOC)),
+            ok(arvore_dos_dois()),
+            ok(conteudo(DOC)),
+        ],
+    );
+    let lido = resultado.unwrap();
+    assert_eq!(lido.requisicoes, 6);
+    assert_eq!(lido.processo.id, ID);
+    assert_eq!(trilha[0], get(&url));
+    assert_eq!(trilha[1], get(&url_controle()));
+    assert!(
+        amb.indice
+            .link(
+                &instalacao(),
+                chave(
+                    &geracao(),
+                    AcaoDoSei::ProcedimentoTrabalhar,
+                    &format!("documento-numero:{DOC}"),
+                ),
+            )
+            .is_none()
+    );
+}

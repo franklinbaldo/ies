@@ -1,5 +1,7 @@
 //! Reúso efêmero de uma árvore conferida na mesma execução da CLI.
 use super::*;
+use crate::arvore_processo::ErroArvore;
+use crate::processo_obter::abertura::ler_arvore_aberta;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct ArvoreDoLote {
