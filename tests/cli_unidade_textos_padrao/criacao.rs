@@ -104,7 +104,7 @@ fn exercitar(acao: &'static str, reusar: bool) {
     roteiro.extend([("POST", acao), ("GET", ACAO)]);
     if acao != EXCLUIR {
         roteiro.push(("GET", CONSULTAR));
-        if !reusar || acao == CADASTRAR {
+        if !reusar {
             roteiro.extend_from_slice(lista);
         }
         roteiro.push(("GET", CONSULTAR));
