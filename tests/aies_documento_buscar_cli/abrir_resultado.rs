@@ -55,6 +55,85 @@ fn busca_exata_reutiliza_redirecionamento_ao_abrir_ou_listar_versoes() {
 }
 
 #[test]
+fn busca_exata_reutiliza_oferta_para_ler_versao_historica_com_foto() {
+    use sha2::Digest as _;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    for (indice, custo_leitura, total) in [(false, 6, 9), (true, 4, 7)] {
+        let pasta = Pasta::nova_com_indice();
+        let modo = Abertura::OfertaDocumental { indice };
+        let estado = EstadoDeBusca::DocumentoExato;
+        let busca = executar_requisicoes(
+            &pasta,
+            &["--json", "documento", "buscar", TERMO_EXATO],
+            estado,
+            3,
+            modo,
+        );
+        let busca = json_da_busca(&busca, 3);
+        assert_eq!(busca["resultado"], "documento_unico");
+        assert_eq!(busca["documento"]["id"], "42");
+        assert_eq!(busca["processo"]["id"], "7");
+
+        let destino = pasta.0.join("saida");
+        fs::create_dir(&destino).unwrap();
+        fs::set_permissions(&destino, fs::Permissions::from_mode(0o700)).unwrap();
+        let argumentos = [
+            "--json",
+            "documento",
+            TERMO_EXATO,
+            "--versao",
+            "1",
+            "--saida",
+            destino.to_str().unwrap(),
+            "--sem-cache",
+        ];
+        let leitura = executar_requisicoes(&pasta, &argumentos, estado, custo_leitura, modo);
+        assert!(
+            leitura.status.success(),
+            "{}",
+            String::from_utf8_lossy(&leitura.stderr)
+        );
+        let leitura: Value = serde_json::from_slice(&leitura.stdout).unwrap();
+        let documento = &leitura["documentos"][0];
+        assert_eq!(documento["numero"], TERMO_EXATO);
+        assert_eq!(documento["id_documento"], "42");
+        assert_eq!(documento["processo"]["nup"], "00001.000001/2026-01");
+        assert_eq!(
+            documento["resolvido_por"],
+            if indice {
+                "indice_trabalhar"
+            } else {
+                "pesquisa_rapida"
+            }
+        );
+        assert_eq!(documento["versao"], 1);
+        assert_eq!(documento["versao_atual"], 1);
+        assert_eq!(leitura["requisicoes"], custo_leitura);
+        assert_eq!(3 + leitura["requisicoes"].as_u64().unwrap(), total);
+        assert!(
+            documento["texto"]
+                .as_str()
+                .unwrap()
+                .contains("Conteúdo de teste")
+        );
+        assert_eq!(documento["arquivo"]["nome"], "0011519.v1.html");
+        assert_eq!(documento["arquivo"]["gravado"], true);
+
+        let foto = destino.join("0011519.v1.html");
+        let bytes = fs::read(&foto).unwrap();
+        assert_eq!(
+            fs::metadata(&foto).unwrap().permissions().mode() & 0o777,
+            0o600,
+            "a foto histórica deve ser privada"
+        );
+        assert_eq!(documento["arquivo"]["bytes"], bytes.len() as u64);
+        let sha = hex::encode(sha2::Sha256::digest(&bytes));
+        assert_eq!(documento["arquivo"]["sha256"], sha);
+    }
+}
+
+#[test]
 fn abre_documento_da_segunda_pagina_com_a_oferta_da_busca() {
     for (indice, requisicoes) in [(false, 5), (true, 3)] {
         conferir_abertura(indice, requisicoes);
