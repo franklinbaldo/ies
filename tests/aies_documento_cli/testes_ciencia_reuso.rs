@@ -127,3 +127,62 @@ fn conferir_links_do_indice(pasta: &Pasta) {
     assert_eq!((arvores, trabalhos), (1, 1));
     assert_eq!((unidades, sessoes), (1, 1));
 }
+
+#[test]
+fn documento_ciente_com_unidade_explicita_rele_a_lista() {
+    for (indice, aquecer) in [
+        ("__sem_indice", false),
+        ("__indice", false),
+        ("__indice", true),
+    ] {
+        let pasta = Pasta::nova();
+        let mut args = vec![
+            "--json",
+            "documento",
+            "ciente",
+            DOC,
+            "--unidade",
+            "TESTE",
+            indice,
+            "__eventos",
+            "__medir",
+        ];
+        if aquecer {
+            let previa = executar(&pasta, &args, 16);
+            assert!(previa.status.success(), "{previa:?}");
+            assert_eq!(json(&previa)["confirmado"], false);
+            assert!(!eventos(&pasta).iter().any(|p| p == "GET documento_ciencia"));
+        }
+
+        args.push("--confirmar");
+        let resultado = executar(&pasta, &args, 16);
+        let resultado = conferir_efeito(&resultado);
+        let trilha = eventos(&pasta);
+        assert_eq!(resultado["unidade"], "TESTE");
+        assert_eq!(resultado["requisicoes"], trilha.len());
+        assert_eq!(trilha.len(), if aquecer { 6 } else { 8 }, "{trilha:?}");
+        assert_eq!(
+            trilha
+                .iter()
+                .filter(|p| *p == "GET documento_ciencia")
+                .count(),
+            1
+        );
+        let escrita = trilha
+            .iter()
+            .position(|p| p == "GET documento_ciencia")
+            .unwrap();
+        assert!(
+            trilha[escrita + 1..]
+                == [
+                    String::from("GET procedimento_visualizar"),
+                    String::from("GET protocolo_ciencia_listar"),
+                ],
+            "{trilha:?}"
+        );
+        eprintln!(
+            "ciência documental explícita: índice={indice}, aquecido={aquecer}, confirmação={}; HTTP {trilha:?}",
+            trilha.len()
+        );
+    }
+}
