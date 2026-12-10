@@ -78,11 +78,20 @@ pub(super) fn executar_bancada(
 ) -> ResultadoBancada {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
-    let aquecer = matches!(leitura, Leitura::MedirJuntada { aquecida: true });
+    let aquecer = matches!(leitura, Leitura::MedirJuntada { aquecida: true, .. });
     let indice = aquecer || leitura.usa_indice();
     let origem = pasta.privado("origem", ORIGEM);
     let chave = ["infra", "hash"].join("_");
-    let escopo = if indice {
+    let com_escopo = indice
+        || leitura.desliga_indice()
+        || matches!(
+            leitura,
+            Leitura::MedirJuntada {
+                com_escopo: true,
+                ..
+            }
+        );
+    let escopo = if com_escopo {
         "&infra_sistema=100000100&infra_unidade_atual=110000001"
     } else {
         ""
@@ -457,7 +466,13 @@ pub(super) fn executar_bancada(
                     .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
                     .env_remove("IES_SEM_INDICE");
             }
-            if matches!(leitura, Leitura::MedirJuntada { aquecida: false }) {
+            if matches!(
+                leitura,
+                Leitura::MedirJuntada {
+                    aquecida: false,
+                    ..
+                }
+            ) {
                 comando.env("IES_SEM_INDICE", "1");
             }
             if leitura.desliga_indice() {
