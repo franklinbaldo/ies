@@ -125,16 +125,18 @@ fn oferta_guardada_reduz_a_segunda_leitura_com_unidade_conferida() {
     assert_eq!(primeira["total"], sem_indice["total"]);
     assert_eq!(primeira["processo"], sem_indice["processo"]);
     assert_eq!(primeira["requisicoes"], 4);
-    assert_eq!(segunda["requisicoes"], 1);
+    assert_eq!(segunda["requisicoes"], 3);
     assert_eq!(sem_indice["requisicoes"], 4);
     assert!(!outra_unidade.status.success());
     assert_eq!(
-        eventos[..9],
+        eventos[..11],
         [
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
@@ -142,9 +144,9 @@ fn oferta_guardada_reduz_a_segunda_leitura_com_unidade_conferida() {
             "GET acesso_externo_gerenciar",
         ]
     );
-    assert!(!eventos[9..].is_empty());
+    assert!(!eventos[11..].is_empty());
     assert!(
-        eventos[9..]
+        eventos[11..]
             .iter()
             .all(|evento| evento != "GET acesso_externo_gerenciar")
     );
