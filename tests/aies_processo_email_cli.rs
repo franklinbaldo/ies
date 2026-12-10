@@ -496,8 +496,8 @@ fn recusa_de_transporte_na_oferta_aquecida_nao_abre_janela_nem_envia_email() {
                 .iter()
                 .filter(|evento| *evento == "GET arvore_visualizar")
                 .count(),
-            2,
-            "{status:?}: não deve reabrir a janela após a recusa: {eventos:?}"
+            1,
+            "{status:?}: o GET da árvore inicial deve ser o único; não reabra a janela: {eventos:?}"
         );
     }
 }
@@ -532,7 +532,7 @@ fn oferta_aquecida_com_404_ou_410_mantem_fallback_e_unico_post() {
                 .iter()
                 .filter(|evento| *evento == "GET arvore_visualizar")
                 .count()
-                >= 3,
+                == 2,
             "{status:?}: oferta expirada deve voltar à janela: {eventos:?}"
         );
     }
