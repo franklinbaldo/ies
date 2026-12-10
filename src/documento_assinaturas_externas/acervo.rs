@@ -1,8 +1,12 @@
 use super::{ler, link};
 use crate::arvore_processo::{ler_arvore, nup_declarado_na_arvore};
-use crate::cassette::acervo::gravacao;
+use crate::cassette::acervo::gravacao::{self, Resposta};
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate, html_da_resposta};
+use crate::indice_local::unidade_dos_links;
+use crate::instalacao::Instalacao;
 use crate::tela_html::HtmlServido;
+use crate::tela_html::arvore;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[test]
@@ -15,6 +19,7 @@ fn replay_assinaturas_externas_ufrj_no_acervo() {
     let captura = conferir_cassette_ate(&card, &zip, 120_000_000).unwrap();
     let instalacao = gravacao::instalacao(&captura.json).unwrap();
     let respostas = gravacao::respostas(&captura.json);
+    contar_releituras_diretas(&respostas, &instalacao);
     let mut documentados = Vec::new();
     let mut alvo = None;
     for (passo, publicada) in [(18, false), (28, true), (37, true)] {
@@ -59,4 +64,56 @@ fn replay_assinaturas_externas_ufrj_no_acervo() {
     assert!(!depois.cancelamento.is_empty());
     antes.cancelamento.clone_from(&depois.cancelamento);
     assert!(antes == depois);
+}
+
+fn contar_releituras_diretas(respostas: &[Resposta<'_>], instalacao: &Instalacao) {
+    let mut anteriores = BTreeMap::new();
+    let mut diretas = 0;
+    let mut com_escopo = 0;
+    for lista in respostas.iter().filter(|p| {
+        (p.metodo, p.operacao, p.status) == ("GET", "assinatura_externa_gerenciar", 200)
+    }) {
+        let Some(url) = lista.interacao["response"]["url"].as_str() else {
+            continue;
+        };
+        let Some(anterior) = anteriores.insert(url, lista.passo) else {
+            continue;
+        };
+        let intervalo = respostas
+            .get(anterior + 1..lista.passo)
+            .expect("intervalo gravado");
+        if intervalo.iter().any(|p| {
+            p.metodo == "GET"
+                && matches!(p.operacao, "arvore_visualizar" | "procedimento_visualizar")
+        }) {
+            continue;
+        }
+        diretas += 1;
+        let Some(processo) = gravacao::id_procedimento(lista.interacao) else {
+            continue;
+        };
+        let documentos = gravacao::parametro(lista.interacao, "id_documento");
+        let [documento] = documentos.as_slice() else {
+            continue;
+        };
+        let tela = HtmlServido::de_teste(&html_da_resposta(lista.interacao).unwrap());
+        let dom = arvore(&tela);
+        let acao_do_formulario = dom
+            .com_id("frmGerenciarAssinaturaExterna")
+            .next()
+            .and_then(|form| form.atributo("action"));
+        if ler(instalacao, &tela, (documento, &processo)).is_ok()
+            && unidade_dos_links(url).ok().is_some_and(|unidade| {
+                acao_do_formulario
+                    .and_then(|acao| unidade_dos_links(acao).ok())
+                    .is_some_and(|exibida| exibida == unidade)
+            })
+        {
+            com_escopo += 1;
+        }
+    }
+    println!(
+        "Assinaturas externas UFRJ: {diretas} releituras diretas, {com_escopo} com formulário e unidade conferidos"
+    );
+    assert!(diretas > 0, "nenhuma releitura direta na cassette");
 }
