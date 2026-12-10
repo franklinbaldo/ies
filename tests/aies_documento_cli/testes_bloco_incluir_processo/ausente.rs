@@ -242,7 +242,7 @@ fn inclusao_efetiva_tem_testemunho_textual_distinto_do_noop() {
 }
 
 #[test]
-fn confirmacao_processual_rele_o_bloco_pela_lista_indexada() {
+fn confirmacao_processual_rele_lista_e_detalhe_com_e_sem_indice() {
     let args = [
         "--json",
         "bloco",
@@ -254,7 +254,6 @@ fn confirmacao_processual_rele_o_bloco_pela_lista_indexada() {
     ];
     let lista = "GET bloco_interno_listar";
     let detalhe = "GET rel_bloco_protocolo_listar 3102";
-    let controle = "GET procedimento_controlar";
     let post = "POST rel_bloco_protocolo_cadastrar";
     let mut totais = Vec::new();
     for reusar in [false, true] {
@@ -271,11 +270,7 @@ fn confirmacao_processual_rele_o_bloco_pela_lista_indexada() {
         assert_eq!(recibo["alterado"], true);
         assert_eq!(recibo["requisicoes"], pedidos.len());
         assert_eq!(pedidos.iter().filter(|pedido| *pedido == post).count(), 1);
-        let releitura = if reusar {
-            vec![post, lista, detalhe]
-        } else {
-            vec![post, controle, lista, detalhe]
-        };
+        let releitura = vec![post, lista, detalhe];
         assert_eq!(
             pedidos[pedidos.len() - releitura.len()..]
                 .iter()
@@ -296,7 +291,7 @@ fn confirmacao_processual_rele_o_bloco_pela_lista_indexada() {
         );
         totais.push(pedidos.len());
     }
-    assert!(totais[1] < totais[0], "{totais:?}");
+    assert_eq!(totais, [12, 12]);
 }
 
 #[test]
@@ -325,6 +320,14 @@ fn previa_e_confirmacao_medem_reuso_na_inclusao_processual() {
             let prevista = json(&prevista);
             assert_eq!(prevista["presente_antes"], false);
             assert_eq!(prevista["requisicoes"], trilha_previa.len());
+            assert_eq!(
+                trilha_previa
+                    .iter()
+                    .filter(|acao| *acao == "GET procedimento_controlar")
+                    .count(),
+                1,
+                "o Controle autenticado da resolução também abre o processo: {trilha_previa:?}"
+            );
             assert!(
                 !trilha_previa
                     .iter()
@@ -356,6 +359,14 @@ fn previa_e_confirmacao_medem_reuso_na_inclusao_processual() {
                 confirmacao_causal(&trilha_confirmacao),
                 "{trilha_confirmacao:?}"
             );
+            assert_eq!(
+                trilha_confirmacao
+                    .iter()
+                    .filter(|acao| *acao == "GET procedimento_controlar")
+                    .count(),
+                if indice { 0 } else { 1 },
+                "a abertura e a releitura pós-POST reutilizam ofertas da mesma sessão/unidade: {trilha_confirmacao:?}"
+            );
             let [depois, outro] = observar_blocos(&pasta, tipo);
             assert_eq!(outro, vizinho);
             assert_eq!(depois.total, antes.total + 1);
@@ -375,7 +386,7 @@ fn previa_e_confirmacao_medem_reuso_na_inclusao_processual() {
             );
             (trilha_previa.len(), trilha_confirmacao.len())
         };
-        assert_eq!(medir(false), (8, 14), "{tipo:?}");
+        assert_eq!(medir(false), (7, 12), "{tipo:?}");
         assert_eq!(medir(true), (7, 10), "{tipo:?}");
     }
 }

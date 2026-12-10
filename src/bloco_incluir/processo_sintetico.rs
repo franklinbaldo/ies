@@ -181,6 +181,7 @@ pub(super) struct Destino<'a> {
     pub(super) bloco: &'a BlocoDetalhado,
     pub(super) unidade: &'a str,
     pub(super) nup: &'a NumeroProcesso,
+    pub(super) url_lista: Option<&'a str>,
 }
 
 /// Confirma apenas na bancada. O POST é consumido uma vez; mesmo se o
@@ -232,14 +233,35 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
         Ok(RespostaDoEnvio::Redirecionamento(r))
             if aceite_302(r.localizacao(), r.url_do_envio(), id, numero)
     );
-    let relido = ler_detalhe_tipado_via(
-        referencias,
-        Some(destino.unidade),
-        destino.bloco.tipo,
-        numero,
-        colheita,
-        rede,
-    );
+    let reler_tipado = |rede: &mut Contador<'_, V>| {
+        ler_detalhe_tipado_via(
+            referencias,
+            Some(destino.unidade),
+            destino.bloco.tipo,
+            numero,
+            colheita,
+            rede,
+        )
+    };
+    let relido = match destino.url_lista {
+        Some(url) => match crate::bloco_cli::ler_detalhe_da_lista_via(
+            referencias,
+            destino.unidade,
+            destino.bloco.tipo,
+            numero,
+            url,
+            colheita,
+            rede,
+        ) {
+            Ok(lido) => Ok(lido),
+            Err(erro) if lista_publicada_desmentida(&erro) => {
+                colheita.esquecer_link_lido(destino.bloco.tipo.acao(), destino.unidade, url);
+                reler_tipado(rede)
+            }
+            Err(erro) => Err(erro),
+        },
+        None => reler_tipado(rede),
+    };
     let conferido = matches!(
         relido,
         Ok(crate::bloco_cli::Lido { unidade, leitura: Leitura::Detalhe(depois), .. })
@@ -251,6 +273,19 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
         Ok(())
     } else {
         Err(Erro::NaoConfirmado)
+    }
+}
+
+fn lista_publicada_desmentida(erro: &crate::bloco_cli::FalhaLeitura) -> bool {
+    match erro {
+        crate::bloco_cli::FalhaLeitura::UnidadeInesperada
+        | crate::bloco_cli::FalhaLeitura::Bloco(
+            crate::bloco::ErroBloco::BlocoNaoEncontradoNaPagina,
+        ) => true,
+        crate::bloco_cli::FalhaLeitura::Transporte(erro) => erro
+            .status_http()
+            .is_some_and(|r| matches!(r.status, 404 | 410)),
+        _ => false,
     }
 }
 

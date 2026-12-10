@@ -76,6 +76,7 @@ pub(crate) fn ler_detalhe_da_lista_via<V: EnvioDoControle>(
         requisicoes: abertura.requisicoes,
         leitura: Leitura::Detalhe(detalhe),
         url_lista: Some(url_lista.to_owned()),
+        controle: None,
         escopo_criacao: false,
     })
 }
@@ -122,7 +123,9 @@ fn ler_bloco_por_numero_tipos<V: EnvioDoControle>(
         }
     }
     let identidade = identidade.ok_or(ErroBloco::BlocoNaoEncontradoNaPagina)?;
-    concluir(abertura, unidade, identidade, numero)
+    let mut lido = concluir(abertura, unidade, identidade, numero)?;
+    lido.controle = Some(controle);
+    Ok(lido)
 }
 
 struct Identidade {
@@ -238,6 +241,7 @@ fn concluir<V: EnvioDoControle>(
         requisicoes: abertura.requisicoes,
         leitura: Leitura::Detalhe(detalhe),
         url_lista,
+        controle: None,
         escopo_criacao: false,
     })
 }

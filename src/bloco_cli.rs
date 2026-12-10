@@ -56,6 +56,7 @@ pub(crate) struct Lido {
     pub(crate) requisicoes: usize,
     pub(crate) leitura: Leitura,
     pub(crate) url_lista: Option<String>,
+    pub(crate) controle: Option<crate::transporte::envio_post::TelaDoControle>,
     escopo_criacao: bool,
 }
 
@@ -153,6 +154,7 @@ fn ler_tipado<V: EnvioDoControle>(
             requisicoes: abertura.requisicoes,
             leitura: Leitura::Detalhe(detalhe),
             url_lista,
+            controle: None,
             escopo_criacao: false,
         });
     }
@@ -161,6 +163,7 @@ fn ler_tipado<V: EnvioDoControle>(
         requisicoes: abertura.requisicoes,
         leitura: Leitura::Lista(lista.lista),
         url_lista,
+        controle: None,
         escopo_criacao,
     })
 }
