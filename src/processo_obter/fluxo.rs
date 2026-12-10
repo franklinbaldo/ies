@@ -95,7 +95,7 @@ pub(crate) fn reler_arvore_apos_escrita<V: EnvioDoProcesso>(
     {
         return Ok(arvore.arvore);
     }
-    if let Some((arvore, _, _)) = link_de_trabalho(&contexto, &mut rede)? {
+    if let Some((arvore, _, _)) = link_de_trabalho(&contexto, sessao, &mut rede)? {
         return Ok(arvore.arvore);
     }
     let sem_indice = IndiceLocal::desligado();
@@ -230,7 +230,7 @@ pub(super) fn abrir_processo<V: EnvioDoProcesso>(
     };
     let aberto = match primeiro {
         Some(aberto) => aberto,
-        None => match link_de_trabalho(contexto, rede)? {
+        None => match link_de_trabalho(contexto, sessao, rede)? {
             Some(aberto) => aberto,
             None => match entrada_por_id(contexto, rede)? {
                 Some(aberto) => aberto,

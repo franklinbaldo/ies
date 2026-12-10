@@ -409,3 +409,23 @@ fn redirect_de_documento_na_pesquisa_rapida_nao_aceita_id_protocolo() {
         Err(ErroRedirecionamentoDaPesquisa::IdDocumentoRecusadoNoRedirecionamento(_))
     ));
 }
+
+#[test]
+fn oferta_processual_da_pesquisa_nao_seleciona_documento_e_preserva_o_escopo() {
+    let href = observado();
+    let base = url_do_envio();
+    let instalacao = instalacao();
+    let conferir = |url: &str| conferir_trabalho_processual_da_pesquisa(url, &base, &instalacao);
+
+    assert_eq!(conferir(&href).unwrap().id.as_str(), "7");
+    assert!(conferir(&href.replace("id_documento=&", "")).is_some());
+    for divergente in [
+        href.replace("id_documento=&", "id_documento=23&"),
+        href.replace("id_documento=&", "id_documento=&id_documento=&"),
+        href.replace("id_documento=&", "id_protocolo=23&"),
+        href.replace("infra_unidade_atual=5", "infra_unidade_atual=8"),
+        href.replace("infra_sistema=1", "infra_sistema=3"),
+    ] {
+        assert!(conferir(&divergente).is_none());
+    }
+}

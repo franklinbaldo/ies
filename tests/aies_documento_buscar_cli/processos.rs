@@ -390,6 +390,65 @@ fn processo_buscar_nup_exato_retorna_identidade_sem_seguir_302() {
 }
 
 #[test]
+fn busca_exata_de_processo_reusa_o_redirecionamento_ao_abrir_a_arvore() {
+    let nup = "00002.000001/2026-00";
+    let estado = EstadoDeBusca::PaginasProcessuais;
+    for (indice, custo) in [(false, 4), (true, 2)] {
+        let pasta = Pasta::nova_com_indice();
+        let modo = Abertura::OfertaDocumental { indice };
+        let busca = executar_requisicoes(
+            &pasta,
+            &["--json", "processo", "buscar", nup],
+            estado,
+            3,
+            modo,
+        );
+        let busca = json_com_requisicoes(&busca, 3);
+        assert_eq!(busca["resultado"], "processo_unico");
+        assert_eq!(busca["processo"]["id"], "1");
+        assert!(busca["processo"].get("numero").is_none());
+
+        let aberto = executar_requisicoes(
+            &pasta,
+            &[
+                "--json",
+                "processo",
+                nup,
+                "--sem-andamentos",
+                "--sem-propriedades",
+                "--sem-marcadores",
+            ],
+            estado,
+            custo,
+            modo,
+        );
+        let aberto = json_com_requisicoes(&aberto, custo);
+        assert_eq!(aberto["numero"], nup);
+        assert_eq!(aberto["id_procedimento"], "1");
+        assert_eq!(
+            aberto["resolvido_por"],
+            if indice {
+                "indice_trabalhar"
+            } else {
+                "pesquisa_rapida"
+            },
+        );
+    }
+}
+
+fn json_com_requisicoes(saida: &Output, requisicoes: u32) -> Value {
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr),
+    );
+    assert!(!String::from_utf8_lossy(&saida.stdout).contains("infra_hash"));
+    let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(json["requisicoes"], requisicoes);
+    json
+}
+
+#[test]
 fn processo_buscar_nup_nao_deduz_zero_nem_ignora_filtros() {
     for args in [
         vec!["--json", "processo", "buscar", "00002.000099/2026-00"],

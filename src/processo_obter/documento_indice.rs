@@ -49,7 +49,7 @@ pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
     };
     let aberto = match arvore_guardada {
         Some(aberto) => Some(aberto),
-        None => match link_de_trabalho(&processo, rede)? {
+        None => match link_de_trabalho(&processo, sessao, rede)? {
             Some(aberto) => Some(aberto),
             None => {
                 if let Some(lido) = pela_oferta_da_busca(contexto, sessao, rede, numero, leitura)? {

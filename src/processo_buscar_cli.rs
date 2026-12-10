@@ -200,6 +200,9 @@ fn buscar(
                 &colheita,
                 &mut EnvioHttps,
             )?;
+            if let Some(trabalho) = &busca.trabalho {
+                colheita.colher_trabalho_processual_exato(termo, trabalho);
+            }
             let unidade_id = indice_local::unidade_dos_links(sessao.url_do_controle).ok();
             Ok((busca, referencias.origem().to_owned(), geracao, unidade_id))
         },

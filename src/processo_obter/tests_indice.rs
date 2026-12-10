@@ -291,3 +291,48 @@ fn falhas_fora_de_palpite() {
         ],
     );
 }
+
+#[test]
+fn oferta_da_busca_exata_de_outro_nup_e_descartada_antes_de_aprender() {
+    let outro = "77";
+    let outro_nup = "00001.000077/2026-01";
+    let amb = ambiente();
+    let inst = instalacao();
+    let geracao = geracao();
+    let alvo = crate::colheita_do_controle::alvo_do_trabalho_processual(NUP).unwrap();
+    let chave = chave(&geracao, AcaoDoSei::ProcedimentoTrabalhar, &alvo);
+    let oferta = absoluta(&trabalhar_controle(outro).replace(
+        "acao_origem=procedimento_controlar",
+        "acao_origem=protocolo_pesquisar",
+    ));
+    amb.indice.registrar_link(&inst, chave, &oferta).unwrap();
+    assert!(amb.indice.id_por_nup(&inst, NUP).is_none());
+
+    let (resultado, pedidos) = rodar(
+        &amb,
+        None,
+        vec![
+            ok(trabalhar(outro).replace(&formulario_rapido(), "")),
+            ok(arvore_de(outro, outro_nup)),
+            ok(controle(&[(ID, NUP)])),
+            ok(trabalhar(ID)),
+            ok(arvore_de(ID, NUP)),
+        ],
+    );
+    let aberto = resultado.unwrap();
+    assert_eq!(aberto.arvore.processo.id, ID);
+    assert_eq!(aberto.arvore.processo.nup, NUP);
+    assert_eq!(
+        pedidos,
+        [
+            get(&oferta),
+            get(&url_arvore(outro)),
+            get(&url_controle()),
+            get(&absoluta(&trabalhar_controle(ID))),
+            get(&url_arvore(ID)),
+        ],
+    );
+    assert!(amb.indice.link(&inst, chave).is_none());
+    assert!(amb.indice.id_por_nup(&inst, outro_nup).is_none());
+    assert_eq!(amb.indice.id_por_nup(&inst, NUP).as_deref(), Some(ID));
+}

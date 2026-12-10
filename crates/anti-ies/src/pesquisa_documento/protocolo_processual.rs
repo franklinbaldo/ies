@@ -3,17 +3,8 @@
 use super::{avancada, campo_opcional, orgaos};
 use crate::{Estado, Resposta};
 use iesei::pesquisa_avancada::Escopo;
+use iesei::processos::nup_formatado;
 use rusqlite::Connection;
-
-fn nup_formatado(termo: &str) -> bool {
-    termo.len() == 20
-        && termo.bytes().enumerate().all(|(i, b)| match i {
-            5 => b == b'.',
-            17 => b == b'-',
-            12 => b == b'/',
-            _ => b.is_ascii_digit(),
-        })
-}
 
 fn neutro(nome: &str, valor: &str, termo: &str) -> bool {
     match nome {
