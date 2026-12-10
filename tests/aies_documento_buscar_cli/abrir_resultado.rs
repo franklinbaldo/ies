@@ -249,7 +249,7 @@ fn busca_documental_ler_documento_e_abrir_o_processo_pelo_nup() {
     let [frio, quente] = [false, true].map(|indice| {
         let pasta = Pasta::nova_com_indice();
         let modo = Abertura::OfertaDocumental { indice };
-        let estado = EstadoDeBusca::Paginas;
+        let estado = EstadoDeBusca::PaginasComProcessoDocumental;
         let busca = executar_requisicoes(
             &pasta,
             &[
