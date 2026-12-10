@@ -11,6 +11,7 @@ use crate::processo_obter::{EnvioDoProcesso, SessaoDoProcesso, abrir_para_escrev
 use crate::tela_html::{Elemento, HtmlServido, No, arvore};
 use crate::transporte::FalhaTransporte;
 use crate::transporte::envio_post::decodificar_tela_get;
+use crate::transporte::sessao::CookieLido;
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Domain, Processo, ProcessoAcao};
 use anyhow::{Context, ensure};
@@ -262,16 +263,26 @@ fn ler_lista(instalacao: &Instalacao, html: &HtmlServido, processo: &str) -> any
     })
 }
 
-fn consultar<V: EnvioDoProcesso>(
+struct ListaAberta {
+    id_processo: String,
+    url: String,
+    html: HtmlServido,
+    itens: Vec<AcessoExterno>,
+    cookie: CookieLido,
+    de_oferta_guardada: bool,
+}
+
+fn abrir_lista<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     numero: &NumeroProcesso,
     unidade: Option<&str>,
     indice: &IndiceLocal,
     rede: &mut Contador<'_, V>,
-) -> anyhow::Result<Vec<AcessoExterno>> {
+    exigir_sigla_no_reuso: bool,
+) -> anyhow::Result<ListaAberta> {
     let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
-    let cookie = sessao.cookie.valor()?;
-    let geracao = crate::sessao_login::geracao_da_sessao(cookie);
+    let cookie = sessao.cookie.lido()?;
+    let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
     let unidade_id = unidade_dos_links(sessao.url_do_controle).ok();
     let escopo = unidade_id.as_deref().map(|unidade| ChaveDoLink {
         geracao_sessao: &geracao,
@@ -280,10 +291,12 @@ fn consultar<V: EnvioDoProcesso>(
         alvo: "",
     });
     let sistema = id_decimal(sessao.url_do_controle, "infra_sistema").ok();
-    let unidade_confirmada = unidade.is_none_or(|sigla| {
-        sistema.is_some()
-            && indice.unidade_observada(&instalacao, &geracao).as_deref() == Some(sigla)
-    });
+    let conferir_escopo = exigir_sigla_no_reuso || unidade.is_some();
+    let unidade_confirmada = !conferir_escopo
+        || sistema.is_some()
+            && indice
+                .unidade_observada(&instalacao, &geracao)
+                .is_some_and(|observada| unidade.is_none_or(|sigla| sigla == observada));
     if unidade_confirmada
         && let Some(id) = indice.id_por_nup(&instalacao, numero.as_str())
         && let Some((chave, link)) = escopo.and_then(|escopo| {
@@ -299,17 +312,24 @@ fn consultar<V: EnvioDoProcesso>(
             .url()
             .strip_prefix(&prefixo)
             .filter(|_| unidade_dos_links(link.url()).is_ok_and(|id| id == chave.unidade))
-            .filter(|href| unidade.is_none() || id_decimal(href, "infra_sistema").ok() == sistema)
+            .filter(|href| !conferir_escopo || id_decimal(href, "infra_sistema").ok() == sistema)
             .and_then(|href| conferir_endereco_relativo(&instalacao, href, ACAO, &id).ok());
         if let Some(url) = conferido {
-            let resposta = rede.get(&url, cookie)?;
+            let resposta = rede.get(&url, &cookie)?;
             match decodificar_tela_get(&instalacao, &url, resposta) {
                 Ok((html, _)) => {
                     if let Ok(lista) = ler_lista(&instalacao, &html, &id)
                         && lista.unidade.as_deref() == Some(chave.unidade)
-                        && (unidade.is_none() || lista.sistema.as_deref() == sistema)
+                        && (!conferir_escopo || lista.sistema.as_deref() == sistema)
                     {
-                        return Ok(lista.itens);
+                        return Ok(ListaAberta {
+                            id_processo: id,
+                            url,
+                            html,
+                            itens: lista.itens,
+                            cookie,
+                            de_oferta_guardada: true,
+                        });
                     }
                 }
                 Err(FalhaTransporte::Status(recusa)) if matches!(recusa.status, 302 | 404) => {}
@@ -341,7 +361,14 @@ fn consultar<V: EnvioDoProcesso>(
             &url,
         );
     }
-    Ok(lista.itens)
+    Ok(ListaAberta {
+        id_processo: id,
+        url,
+        html,
+        itens: lista.itens,
+        cookie: acoes.cookie,
+        de_oferta_guardada: false,
+    })
 }
 
 pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
@@ -355,7 +382,15 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
     Some(com_sessao(cli, |sessao, indice| {
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let itens = consultar(sessao, numero, cli.unidade.as_deref(), indice, &mut rede)?;
+        let itens = abrir_lista(
+            sessao,
+            numero,
+            cli.unidade.as_deref(),
+            indice,
+            &mut rede,
+            false,
+        )?
+        .itens;
         if cli.json {
             let mut valor = serde_json::json!({
                 "processo": numero.as_str(), "itens": itens, "total": itens.len(),
