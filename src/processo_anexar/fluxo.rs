@@ -155,7 +155,7 @@ fn comprovar_na_arvore<V: EnvioDoProcesso>(
     }
     .map_err(FalhaAnexar::NaoConfirmadoNaArvoreDoPrincipal)?;
     let direta = match arvore_publicada {
-        Some(arvore) => arvore,
+        Some(arvore) => Some(arvore),
         None if pedido.unidade.is_some() => match principal.trabalho {
             Some(trabalho) => {
                 abrir_arvore_pelo_trabalho(sessao, &pedido, indice, rede, trabalho, principal.id)
