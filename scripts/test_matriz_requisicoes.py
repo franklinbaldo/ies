@@ -2,6 +2,7 @@ import re
 import unittest
 from collections import Counter
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -14,6 +15,8 @@ PARTES_DA_MATRIZ = (
     "matriz-requisicoes-sessao.md",
 )
 OPERACAO = r"[a-z0-9_]+\.[a-z0-9_-]+"
+LINK = r"\]\(<?([^<>\s)]+)>?\)"
+LINHAS_DO_ARQUIVO = r"L([0-9]+)(?:-L([0-9]+))?"
 
 
 class TestMatrizRequisicoes(unittest.TestCase):
@@ -42,9 +45,33 @@ class TestMatrizRequisicoes(unittest.TestCase):
                         "Informe a contagem HTTP ou marque a operação fora do tráfego SEI",
                     )
                     self.assertTrue(colunas[2].strip(), "Fonte da contagem ausente")
+                    if colunas[1].strip() != "—":
+                        self.assertRegex(colunas[2], LINK, "Vincule a fonte da contagem")
         self.assertTrue(esperadas, "Nenhuma operação encontrada no catálogo")
         self.assertEqual(set(registradas), esperadas)
         self.assertFalse([nome for nome, total in registradas.items() if total != 1])
+
+
+    def test_links_locais_da_matriz_apontam_para_fontes_existentes(self) -> None:
+        for nome in (*PARTES_DA_MATRIZ, "matriz-requisicoes-jornadas.md"):
+            arquivo = PASTA_DA_MATRIZ / nome
+            for numero, linha in enumerate(arquivo.read_text(encoding="utf-8").splitlines(), 1):
+                for destino in re.findall(LINK, linha):
+                    referencia = urlsplit(destino)
+                    if referencia.scheme or referencia.netloc or not referencia.path:
+                        continue
+
+                    with self.subTest(arquivo=nome, linha=numero, destino=destino):
+                        caminho = (arquivo.parent / unquote(referencia.path)).resolve()
+                        self.assertTrue(caminho.is_relative_to(RAIZ), "Fonte fora do repositório")
+                        self.assertTrue(caminho.exists(), "Fonte local ausente")
+                        ancora = re.fullmatch(LINHAS_DO_ARQUIVO, referencia.fragment)
+                        if ancora:
+                            self.assertTrue(caminho.is_file(), "A âncora deve apontar para um arquivo")
+                            inicio = int(ancora[1])
+                            fim = int(ancora[2] or ancora[1])
+                            total = len(caminho.read_bytes().splitlines())
+                            self.assertTrue(1 <= inicio <= fim <= total, "Âncora fora do arquivo")
 
 
 if __name__ == "__main__":
