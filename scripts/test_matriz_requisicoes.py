@@ -29,7 +29,19 @@ class TestMatrizRequisicoes(unittest.TestCase):
         registradas = Counter()
         for nome in PARTES_DA_MATRIZ:
             texto = (PASTA_DA_MATRIZ / nome).read_text(encoding="utf-8")
-            registradas.update(re.findall(rf"^\| `({OPERACAO})` \|", texto, re.MULTILINE))
+            linhas = re.findall(rf"^\| `({OPERACAO})` \|([^\n]*)$", texto, re.MULTILINE)
+            for operacao, linha in linhas:
+                registradas[operacao] += 1
+                with self.subTest(arquivo=nome, operacao=operacao):
+                    colunas = re.split(r"(?<!\\)\|", linha)
+                    self.assertEqual(len(colunas), 4, "Linha de operação incompleta")
+                    self.assertTrue(colunas[0].strip(), "Cenário da contagem ausente")
+                    self.assertRegex(
+                        colunas[1].strip(),
+                        r"^(?:—|.*[0-9].*)$",
+                        "Informe a contagem HTTP ou marque a operação fora do tráfego SEI",
+                    )
+                    self.assertTrue(colunas[2].strip(), "Fonte da contagem ausente")
         self.assertTrue(esperadas, "Nenhuma operação encontrada no catálogo")
         self.assertEqual(set(registradas), esperadas)
         self.assertFalse([nome for nome, total in registradas.items() if total != 1])
