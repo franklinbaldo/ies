@@ -216,6 +216,8 @@ enum FalhaDaLeituraDosComentarios {
     Transporte(#[from] FalhaTransporte),
     #[error(transparent)]
     Documento(#[from] ErroDocumentoObter),
+    #[error(transparent)]
+    SessaoEncerrada(#[from] crate::erro_publico::SessaoEncerrada),
     #[error("{0}")]
     Outra(String),
 }
@@ -225,8 +227,9 @@ fn ler_documento(
     pedido: &PedidoDoDocumento<'_>,
     indice: &crate::indice_local::IndiceLocal,
 ) -> Result<LeituraDosComentarios, FalhaDaLeituraDosComentarios> {
-    let instalacao = Instalacao::interpretar(sessao.origem)
-        .map_err(|erro| FalhaDaLeituraDosComentarios::Outra(erro.to_string()))?;
+    let instalacao = Instalacao::interpretar(sessao.origem).ok_or_else(|| {
+        FalhaDaLeituraDosComentarios::Outra("InstalacaoInvalida".to_owned())
+    })?;
     let mut envio = EnvioHttps;
     let mut rede = Contador::novo(&mut envio);
     let aberto = abrir_documento_na_arvore(sessao, pedido, indice, &mut rede)?;
@@ -244,7 +247,18 @@ fn ler_documento(
         &url,
         &aberto.cookie,
     )
-    .map_err(|erro| FalhaDaLeituraDosComentarios::Outra(erro.to_string()))?;
+    .map_err(|erro| {
+        if erro
+            .chain()
+            .any(|causa| causa.is::<crate::erro_publico::SessaoEncerrada>())
+        {
+            FalhaDaLeituraDosComentarios::SessaoEncerrada(
+                crate::erro_publico::SessaoEncerrada,
+            )
+        } else {
+            FalhaDaLeituraDosComentarios::Outra(erro.to_string())
+        }
+    })?;
     Ok(LeituraDosComentarios {
         numero: aberto.numero,
         id_documento: aberto.id_documento,
@@ -259,6 +273,7 @@ fn sessao_encerrada(erro: &FalhaDaLeituraDosComentarios) -> bool {
     match erro {
         FalhaDaLeituraDosComentarios::Documento(erro) => erro.sessao_encerrada(),
         FalhaDaLeituraDosComentarios::Transporte(erro) => erro.sessao_encerrada(),
+        FalhaDaLeituraDosComentarios::SessaoEncerrada(_) => true,
         FalhaDaLeituraDosComentarios::Outra(_) => false,
     }
 }
