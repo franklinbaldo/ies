@@ -117,13 +117,13 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
             .collect::<Vec<_>>(),
         [
             ("sem índice; sem unidade", "zip", 10, 4, 7, 11, 21),
-            ("índice; sem unidade", "zip", 10, 1, 4, 5, 15),
+            ("índice; sem unidade", "zip", 10, 1, 3, 4, 14),
             ("sem índice; --unidade TESTE", "zip", 10, 4, 7, 11, 21),
-            ("índice; --unidade TESTE", "zip", 10, 1, 5, 6, 16),
+            ("índice; --unidade TESTE", "zip", 10, 1, 3, 4, 14),
             ("sem índice; sem unidade", "pdf", 10, 4, 7, 11, 21),
-            ("índice; sem unidade", "pdf", 10, 1, 4, 5, 15),
+            ("índice; sem unidade", "pdf", 10, 1, 3, 4, 14),
             ("sem índice; --unidade TESTE", "pdf", 10, 4, 7, 11, 21),
-            ("índice; --unidade TESTE", "pdf", 10, 1, 5, 6, 16),
+            ("índice; --unidade TESTE", "pdf", 10, 1, 3, 4, 14),
         ],
         "inclusão, abertura, exportação e totais coletados antes da comparação: {medicoes:#?}"
     );
@@ -152,7 +152,6 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
             "{medicoes:#?}"
         );
         let fria = etapa.modo.starts_with("sem índice");
-        let unidade = etapa.modo.contains("--unidade TESTE");
         let esperado_abertura = if fria {
             vec![
                 "GET procedimento_controlar 200".to_owned(),
@@ -180,17 +179,8 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
                 post_formulario,
                 "GET exibir_arquivo 200".to_owned(),
             ]
-        } else if unidade {
-            vec![
-                "GET procedimento_trabalhar 200".to_owned(),
-                "GET procedimento_visualizar 200".to_owned(),
-                get_formulario,
-                post_formulario,
-                "GET exibir_arquivo 200".to_owned(),
-            ]
         } else {
             vec![
-                "GET procedimento_visualizar 200".to_owned(),
                 get_formulario,
                 post_formulario,
                 "GET exibir_arquivo 200".to_owned(),
@@ -279,7 +269,7 @@ fn exportacao_integral_sem_indice_mede_zip_e_pdf_completos() {
 }
 
 #[test]
-fn exportacao_zip_com_unidade_e_trabalho_aquecido_mantem_releitura_atual() {
+fn exportacao_zip_com_unidade_reusa_oferta_integral_guardada() {
     let (saidas, eventos, documentos, arquivos) =
         executar(None, false, Leitura::ZipComIndiceUnidade, &[]);
     assert_eq!(documentos, 1);
@@ -290,12 +280,10 @@ fn exportacao_zip_com_unidade_e_trabalho_aquecido_mantem_releitura_atual() {
             String::from_utf8_lossy(&saida.stderr)
         );
     }
-    assert_eq!(json(saidas.last().unwrap())["requisicoes"], 5);
+    assert_eq!(json(saidas.last().unwrap())["requisicoes"], 3);
     assert_eq!(
-        &eventos[eventos.len() - 5..],
+        &eventos[eventos.len() - 3..],
         [
-            "GET procedimento_trabalhar 200",
-            "GET procedimento_visualizar 200",
             "GET procedimento_gerar_zip 200",
             "POST procedimento_gerar_zip 200",
             "GET exibir_arquivo 200",

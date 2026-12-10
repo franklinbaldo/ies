@@ -15,7 +15,7 @@ pub use integral_observado::registrar_pdf_integral_observado;
 
 fn url(acao: &str, id: &str) -> String {
     format!(
-        "controlador.php?acao={acao}&id_procedimento={id}&infra_hash={}",
+        "controlador.php?acao={acao}&id_procedimento={id}&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}",
         crate::protocolo_sintetico::INFRA_HASH
     )
 }

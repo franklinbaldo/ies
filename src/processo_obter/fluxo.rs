@@ -262,6 +262,7 @@ pub(super) fn abrir_processo<V: EnvioDoProcesso>(
         .and_then(Option::as_ref)
         .map(|link| link.as_str());
     contexto.aprender_arvore(&arvore_lida.arvore, acompanhar);
+    contexto.aprender_exportacao(&arvore_lida.exportacao, &arvore_lida.arvore.processo.id);
     Ok((arvore_lida, unidade, resolvido_por))
 }
 

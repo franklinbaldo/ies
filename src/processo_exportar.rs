@@ -9,10 +9,10 @@ use crate::formulario_web::{
     ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
     localizar_formulario, valor_da_lupa,
 };
-use crate::indice_local::IndiceLocal;
+use crate::indice_local::{ChaveDoLink, IndiceLocal, UrlAssinada, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::processo::NumeroProcesso;
-use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
+use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{EnvioDoProcesso, SessaoDoProcesso, abrir_para_escrever};
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::resposta_binaria::RespostaBinaria;
@@ -24,6 +24,75 @@ use std::io::Read;
 use std::path::Path;
 
 mod selecao_zip;
+
+struct OfertaIntegral {
+    instalacao: Instalacao,
+    geracao: String,
+    unidade: String,
+    id: String,
+    acao: AcaoDoSei,
+    url: UrlAssinada,
+}
+
+impl OfertaIntegral {
+    fn esquecer(&self, indice: &IndiceLocal) {
+        indice.esquecer_link_lido(
+            &self.instalacao,
+            ChaveDoLink {
+                geracao_sessao: &self.geracao,
+                unidade: &self.unidade,
+                acao: self.acao,
+                alvo: &self.id,
+            },
+            self.url.url(),
+        );
+    }
+}
+
+fn oferta_integral_guardada(
+    sessao: &SessaoDoProcesso<'_>,
+    numero: &NumeroProcesso,
+    formato: Formato,
+    indice: &IndiceLocal,
+) -> Option<OfertaIntegral> {
+    let instalacao = Instalacao::interpretar(sessao.origem)?;
+    let cookie = sessao.cookie.lido().ok()?;
+    let unidade = unidade_dos_links(sessao.url_do_controle).ok()?;
+    let sistema =
+        crate::consulta_do_controlador::id_decimal(sessao.url_do_controle, "infra_sistema").ok()?;
+    let _sistema_numerico = sistema.parse::<u64>().ok().filter(|id| *id > 0)?;
+    let id = indice.id_por_nup(&instalacao, numero.as_str())?;
+    let acao = match formato {
+        Formato::Pdf => AcaoDoSei::ProcedimentoGerarPdf,
+        Formato::Zip => AcaoDoSei::ProcedimentoGerarZip,
+    };
+    let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
+    let chave = ChaveDoLink {
+        geracao_sessao: &geracao,
+        unidade: &unidade,
+        acao,
+        alvo: &id,
+    };
+    let link = indice.link(&instalacao, chave)?;
+    if crate::consulta_do_controlador::id_decimal(link.url(), "id_procedimento").ok()
+        != Some(id.as_str())
+        || crate::consulta_do_controlador::id_decimal(link.url(), "infra_sistema").ok()
+            != Some(sistema)
+        || crate::consulta_do_controlador::id_decimal(link.url(), "infra_unidade_atual").ok()
+            != Some(unidade.as_str())
+    {
+        indice.esquecer_link_lido(&instalacao, chave, link.url());
+        return None;
+    }
+    Some(OfertaIntegral {
+        instalacao,
+        geracao,
+        unidade,
+        id,
+        acao,
+        url: link,
+    })
+}
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -280,45 +349,93 @@ fn exportar<V: EnvioDoProcesso>(
 ) -> anyhow::Result<(Arquivo, u8)> {
     let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
     let mut rede = Contador::novo(envio);
-    let (aberto, acoes) = abrir_para_escrever(
-        sessao,
-        &leitura(pedido.numero, pedido.unidade, pedido.unidade.is_some()),
-        indice,
-        &mut rede,
-    )?;
-    let selecao = if pedido.documentos.is_empty() {
-        None
+    let cookie = sessao.cookie.lido()?;
+    let direto = if pedido.documentos.is_empty() {
+        oferta_integral_guardada(sessao, pedido.numero, pedido.formato, indice)
     } else {
-        Some(selecao_da_arvore(
-            &aberto.arvore.documentos,
-            pedido.documentos,
-            &acoes.html_da_arvore,
+        None
+    };
+    let post_direto = if let Some(oferta) = direto {
+        match obter_tela(&mut rede, &cookie, oferta.url.url()) {
+            Ok((html, mime)) => {
+                let codificacao = crate::pagina_do_controle::codificacao_da_tela(&mime)
+                    .context("CharsetNaoReconhecido")?;
+                let tela = TelaServida {
+                    url: oferta.url.url(),
+                    html: &html,
+                    codificacao,
+                };
+                match submissao(
+                    &instalacao,
+                    &tela,
+                    &oferta.id,
+                    pedido.formato,
+                    pedido.unidade,
+                    None,
+                ) {
+                    Ok(post) => Some((oferta.id, post)),
+                    Err(_) => {
+                        oferta.esquecer(indice);
+                        None
+                    }
+                }
+            }
+            Err(FalhaDaTela::Transporte(falha))
+                if falha
+                    .status_http()
+                    .is_some_and(|status| matches!(status.status, 404 | 410)) =>
+            {
+                oferta.esquecer(indice);
+                None
+            }
+            Err(falha) => return Err(falha.into()),
+        }
+    } else {
+        None
+    };
+    let (id, post) = if let Some(post) = post_direto {
+        post
+    } else {
+        let (aberto, acoes) = abrir_para_escrever(
+            sessao,
+            &leitura(pedido.numero, pedido.unidade, pedido.unidade.is_some()),
+            indice,
+            &mut rede,
+        )?;
+        let selecao = if pedido.documentos.is_empty() {
+            None
+        } else {
+            Some(selecao_da_arvore(
+                &aberto.arvore.documentos,
+                pedido.documentos,
+                &acoes.html_da_arvore,
+                &instalacao,
+            )?)
+        };
+        let id = aberto.arvore.processo.id;
+        let link = match pedido.formato {
+            Formato::Pdf => acoes.exportacao.pdf,
+            Formato::Zip => acoes.exportacao.zip,
+        }?
+        .context("ExportacaoNaoOferecida")?;
+        let (html, mime) = obter_tela(&mut rede, &cookie, link.as_str())?;
+        let codificacao = crate::pagina_do_controle::codificacao_da_tela(&mime)
+            .context("CharsetNaoReconhecido")?;
+        let tela = TelaServida {
+            url: link.as_str(),
+            html: &html,
+            codificacao,
+        };
+        let post = submissao(
             &instalacao,
-        )?)
+            &tela,
+            &id,
+            pedido.formato,
+            pedido.unidade,
+            selecao.as_deref(),
+        )?;
+        (id, post)
     };
-    let id = aberto.arvore.processo.id;
-    let link = match pedido.formato {
-        Formato::Pdf => acoes.exportacao.pdf,
-        Formato::Zip => acoes.exportacao.zip,
-    }?
-    .context("ExportacaoNaoOferecida")?;
-    let cookie = acoes.cookie;
-    let (html, mime) = obter_tela(&mut rede, &cookie, link.as_str())?;
-    let codificacao =
-        crate::pagina_do_controle::codificacao_da_tela(&mime).context("CharsetNaoReconhecido")?;
-    let tela = TelaServida {
-        url: link.as_str(),
-        html: &html,
-        codificacao,
-    };
-    let post = submissao(
-        &instalacao,
-        &tela,
-        &id,
-        pedido.formato,
-        pedido.unidade,
-        selecao.as_deref(),
-    )?;
     let RespostaDoEnvio::Html(resposta) =
         enviar_submissao_via(post, sessao.cookie, |submissao, cookie| {
             rede.post_exportacao(submissao, cookie)
