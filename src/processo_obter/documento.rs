@@ -197,10 +197,8 @@ pub(super) trait FimDaLeitura: Copy {
         self,
         _contexto: &Contexto<'_>,
         _rede: &mut Rede<'_, V>,
-        _id_procedimento: &str,
-        _id_documento: &str,
+        _guardado: Option<&crate::indice_local::DocumentoGuardado>,
         _numero: &str,
-        _nup: &str,
     ) -> Result<Option<Self::Lido>, ErroDocumentoObter> {
         Ok(None)
     }

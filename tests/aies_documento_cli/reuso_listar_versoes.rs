@@ -57,8 +57,31 @@ fn conferir_indice_aquecido(pasta: &Pasta, oferta_historico_esperada: bool) {
     assert!(trabalho.contains("infra_unidade_atual=110000001"));
 }
 
+fn preparar_processo(pasta: &Pasta) {
+    let (mut banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
+    registrar_processo_do_documento(&banco, &instalacao);
+    iesei::processos::guardar(
+        &mut banco,
+        &instalacao,
+        CENARIO,
+        &iesei::processos::ProcessoSimulado {
+            id: "7".into(),
+            numero: NUP_DO_DOCUMENTO.into(),
+            unidade_origem: "TESTE".into(),
+            aberto_em: vec!["TESTE".into()],
+            anotacao_origem: None,
+            destinos: vec![],
+        },
+    )
+    .unwrap();
+    drop(banco);
+}
+
 fn conferir_leituras(args: &[&str], quente_esperada: usize, remover_oferta: bool) {
     let pasta = Pasta::nova();
+    if args.contains(&"--processo") {
+        preparar_processo(&pasta);
+    }
     let mut frios = args.to_vec();
     frios.extend(["__indice", "__eventos", "__medir"]);
     let fria = executar(&pasta, &frios, 16);
@@ -69,7 +92,7 @@ fn conferir_leituras(args: &[&str], quente_esperada: usize, remover_oferta: bool
         String::from_utf8_lossy(&fria.stderr)
     );
     let eventos_frios = fs::read_to_string(pasta.0.join("eventos")).unwrap();
-    conferir_indice_aquecido(&pasta, !args.contains(&"--unidade"));
+    conferir_indice_aquecido(&pasta, true);
     if remover_oferta {
         let banco = Connection::open(pasta.0.join("indice").join("ies.sqlite3")).unwrap();
         banco
@@ -115,7 +138,7 @@ fn conferir_leituras(args: &[&str], quente_esperada: usize, remover_oferta: bool
     let eventos_quentes: Vec<_> = eventos_quentes.lines().collect();
     assert_eq!(eventos_quentes.len(), quente_esperada);
     assert_eq!(eventos_quentes.last(), Some(&"GET documento_versao_listar"));
-    if args.contains(&"--unidade") {
+    if args.contains(&"--unidade") && remover_oferta {
         assert_eq!(
             eventos_quentes
                 .iter()
@@ -132,6 +155,13 @@ fn conferir_leituras(args: &[&str], quente_esperada: usize, remover_oferta: bool
     } else {
         assert_eq!(eventos_quentes, ["GET documento_versao_listar"]);
     }
+    if let Some(posicao) = frios.iter().position(|arg| *arg == "--unidade") {
+        frios[posicao + 1] = "OUTRA";
+        let recusada = executar(&pasta, &frios, 16);
+        let trilha = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+        assert!(!recusada.status.success(), "{trilha}");
+        assert!(!trilha.contains("GET documento_versao_listar"), "{trilha}");
+    }
 }
 
 #[test]
@@ -145,7 +175,7 @@ fn cli_repeticao_lista_versoes_reusa_oferta_confirmada() {
 }
 
 #[test]
-fn cli_lista_versoes_com_unidade_e_confere_a_tela_de_trabalho() {
+fn cli_lista_versoes_com_unidade_e_reusa_a_lista_confirmada() {
     conferir_leituras(
         &[
             "--json",
@@ -155,7 +185,25 @@ fn cli_lista_versoes_com_unidade_e_confere_a_tela_de_trabalho() {
             "listar-versoes",
             DOC,
         ],
-        3,
+        1,
+        false,
+    );
+}
+
+#[test]
+fn cli_lista_versoes_com_unidade_e_processo_explicitos() {
+    conferir_leituras(
+        &[
+            "--json",
+            "--unidade",
+            "TESTE",
+            "documento",
+            "--processo",
+            NUP_DO_DOCUMENTO,
+            "listar-versoes",
+            DOC,
+        ],
+        1,
         false,
     );
 }
@@ -164,23 +212,7 @@ fn cli_lista_versoes_com_unidade_e_confere_a_tela_de_trabalho() {
 fn jornada_processo_aberto_reusa_oferta_fresca_da_barra_documental() {
     fn medir(com_indice: bool) -> (Vec<String>, Vec<String>, Value) {
         let pasta = Pasta::nova();
-        let (mut banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
-        registrar_processo_do_documento(&banco, &instalacao);
-        iesei::processos::guardar(
-            &mut banco,
-            &instalacao,
-            CENARIO,
-            &iesei::processos::ProcessoSimulado {
-                id: "7".into(),
-                numero: NUP_DO_DOCUMENTO.into(),
-                unidade_origem: "TESTE".into(),
-                aberto_em: vec!["TESTE".into()],
-                anotacao_origem: None,
-                destinos: vec![],
-            },
-        )
-        .unwrap();
-        drop(banco);
+        preparar_processo(&pasta);
         let mut abrir = vec![
             "--json",
             "processo",
