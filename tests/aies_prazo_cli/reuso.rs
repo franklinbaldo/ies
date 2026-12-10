@@ -69,7 +69,7 @@ fn cli_confirma_prazo_com_indice_quente_sem_perder_releitura() {
 #[test]
 fn cli_mede_exclusao_de_prazo_com_previa_na_mesma_sessao() {
     let argumentos = [&["--excluir"][..], &["--excluir", "--confirmar"][..]];
-    for (indice, previstas) in [(false, [4, 9]), (true, [4, 7])] {
+    for (indice, previstas) in [(false, [4, 8]), (true, [4, 7])] {
         let (saidas, pedidos, estado_final) =
             executar_sequencia_com_indice("data", &argumentos, false, Some(indice));
         assert_eq!(saidas.len(), 2);

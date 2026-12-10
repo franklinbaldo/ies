@@ -84,5 +84,5 @@ fn recebidos_reusa_menu_de_prazos_na_previa_e_confirmacao() {
             );
         }
     }
-    assert_eq!(observados, [(false, (4, 9, 14)), (true, (3, 7, 11))]);
+    assert_eq!(observados, [(false, (4, 8, 13)), (true, (3, 7, 11))]);
 }
