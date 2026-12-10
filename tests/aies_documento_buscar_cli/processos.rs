@@ -414,3 +414,49 @@ fn processo_buscar_nup_nao_deduz_zero_nem_ignora_filtros() {
         assert!(saida.stdout.is_empty());
     }
 }
+
+#[test]
+fn busca_e_abertura_antes_da_colheita_do_redirecionamento() {
+    let nup = "00002.000001/2026-00";
+    let pasta = Pasta::nova_com_indice();
+    let estado = EstadoDeBusca::PaginasProcessuais;
+    let modo = Abertura::OfertaDocumental { indice: true };
+    let conferir = |saida: Output| {
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr),
+        );
+        serde_json::from_slice::<Value>(&saida.stdout).unwrap()
+    };
+    let busca = conferir(executar_requisicoes(
+        &pasta,
+        &["--json", "processo", "buscar", nup],
+        estado,
+        3,
+        modo,
+    ));
+    assert_eq!(busca["resultado"], "processo_unico");
+    assert_eq!(busca["processo"]["id"], "1");
+    assert_eq!(busca["requisicoes"], 3);
+
+    let abertura = conferir(executar_requisicoes(
+        &pasta,
+        &[
+            "--json",
+            "processo",
+            nup,
+            "--sem-andamentos",
+            "--sem-propriedades",
+            "--sem-marcadores",
+        ],
+        estado,
+        3,
+        modo,
+    ));
+    assert_eq!(abertura["numero"], nup);
+    assert_eq!(abertura["id_procedimento"], "1");
+    assert_eq!(abertura["resolvido_por"], "pesquisa_rapida");
+    assert_eq!(abertura["requisicoes"], 3);
+    eprintln!("Índice ligado antes da colheita do 302: busca=3, abertura=3, total=6.");
+}
