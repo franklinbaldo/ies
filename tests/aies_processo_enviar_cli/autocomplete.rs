@@ -33,3 +33,26 @@ fn autocomplete_com_id_repetido_preserva_causa_e_nao_envia_processo() {
     );
     assert_eq!(depois.aberto_em, ["ORIGEM"]);
 }
+
+#[test]
+fn envio_com_destino_explicito_repetido_faz_as_mesmas_consultas() {
+    let previa = args(false);
+    let mut repetido = previa.clone();
+    repetido.extend(["--para", "DESTINO"]);
+    let (unico, pedidos_unico, estado_unico) = executar(&[&previa], false, None);
+    let (duplo, pedidos_duplo, estado_duplo) = executar(&[&repetido], false, None);
+
+    assert!(unico[0].status.success(), "{unico:?}; {pedidos_unico:?}");
+    assert!(duplo[0].status.success(), "{duplo:?}; {pedidos_duplo:?}");
+    assert_eq!(json(&unico[0]), json(&duplo[0]));
+    assert_eq!(pedidos_unico, pedidos_duplo);
+    assert_eq!(
+        pedidos_duplo
+            .iter()
+            .filter(|p| *p == "POST unidade_auto_completar_envio_processo")
+            .count(),
+        1
+    );
+    assert_eq!(estado_unico.aberto_em, ["ORIGEM"]);
+    assert_eq!(estado_duplo.aberto_em, estado_unico.aberto_em);
+}
