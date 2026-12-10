@@ -53,8 +53,12 @@ fn conferir_oferta(
     url: &str,
     id: &str,
 ) -> anyhow::Result<()> {
-    conferir_endereco_relativo_por(instalacao, url, CONSULTAR, CHAVE_ID, id)?;
-    let (_, consulta) = url.split_once('?').context("Oferta sem parâmetros")?;
+    let prefixo = format!("{}/", instalacao.url_base());
+    let relativo = url
+        .strip_prefix(&prefixo)
+        .context("Oferta guardada fora da instalação")?;
+    conferir_endereco_relativo_por(instalacao, relativo, CONSULTAR, CHAVE_ID, id)?;
+    let (_, consulta) = relativo.split_once('?').context("Oferta sem parâmetros")?;
     let consulta = ConsultaDoControlador::ler(consulta)?;
     let (_, contexto) = controle
         .split_once('?')
@@ -92,16 +96,24 @@ fn detalhe_direto(
     let (_, consulta) = acao.split_once('?').context("Ação sem parâmetros")?;
     let consulta = ConsultaDoControlador::ler(consulta)?;
     ensure!(
-        consulta.sem_chaves_repetidas() && consulta.unico("infra_sistema")? == sistema_id,
+        consulta.sem_chaves_repetidas()
+            && consulta
+                .valores("infra_sistema")
+                .next()
+                .is_none_or(|sistema| sistema == sistema_id),
         "Sistema do detalhe de texto padrão divergente"
     );
     let campos = campos(form)?;
     ensure!(campos.id == id, "ID do texto padrão divergente da oferta");
+    ensure!(
+        !campos.nome.trim().is_empty(),
+        "Nome do texto padrão ausente"
+    );
     Ok(Detalhe {
         unidade: unidade.to_owned(),
         id: campos.id,
-        nome: campos.nome,
-        descricao: campos.descricao,
+        nome: campos.nome.trim().to_owned(),
+        descricao: campos.descricao.trim().to_owned(),
         conteudo_html: campos.conteudo,
     })
 }
@@ -142,10 +154,15 @@ fn tentar_oferta<R: Read>(
     };
     let html = match decodificar_tela_get(instalacao, &url, resposta) {
         Ok((html, _)) => html,
-        Err(_) => {
+        Err(erro)
+            if erro
+                .status_http()
+                .is_some_and(|r| matches!(r.status, 404 | 410)) =>
+        {
             colheita.esquecer_link_lido(CONSULTAR, id, &url);
             return Ok(None);
         }
+        Err(erro) => return Err(erro.into()),
     };
     let unidade_id = id_decimal(controle, CHAVE_UNIDADE)?;
     let sistema_id = id_decimal(controle, "infra_sistema")?;

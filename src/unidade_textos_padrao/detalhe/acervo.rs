@@ -1,6 +1,8 @@
 use super::{ACAO, CHAVE_ID, CONSULTAR, Colheita, CookieDaSessao, obter_via};
 use crate::cassette::acervo::gravacao;
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate};
+use crate::indice_local::IndiceLocal;
+use crate::instalacao::Instalacao;
 use crate::transporte::testes_http::resposta;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -99,5 +101,101 @@ fn replay_obter_texto_padrao_sete_instalacoes() {
                 "{inst}"
             );
         }
+
+        let pasta = std::env::temp_dir().join(format!(
+            "ies-texto-padrao-replay-{}-{inst}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&pasta);
+        std::fs::create_dir_all(&pasta).unwrap();
+        let indice = IndiceLocal::em(pasta.join("indice/links.sqlite3"));
+        let instalacao = Instalacao::interpretar(&origem).unwrap();
+        let colheita =
+            Colheita::do_cookie(&indice, &instalacao, "PHPSESSID=ficticio", url_controle);
+        let ids = gravacao::parametro(detalhe.interacao, CHAVE_ID);
+        let [id] = ids.as_slice() else {
+            panic!("{inst}: detalhe sem ID único");
+        };
+        let tela_detalhe = crate::tela_html::HtmlServido::do_corpo(
+            &gravacao::corpo(detalhe.interacao),
+            &gravacao::mime(detalhe.interacao),
+        )
+        .unwrap();
+        let formulario = crate::formulario_web::localizar_formulario(
+            &crate::tela_html::arvore(&tela_detalhe),
+            "frmTextoPadraoInternoCadastro",
+        )
+        .unwrap();
+        let (_, action_query) = formulario
+            .atributo("action")
+            .unwrap()
+            .split_once('?')
+            .unwrap();
+        let action =
+            crate::consulta_do_controlador::ConsultaDoControlador::ler(action_query).unwrap();
+        let sistema_no_action = action.valores("infra_sistema").next().is_some();
+        let id_no_action = action.valores(CHAVE_ID).next().is_some();
+        let mut frio = [controle, lista, detalhe].into_iter();
+        let mut gets_frios = 0;
+        let anterior = obter_via(
+            url_controle,
+            &origem,
+            &cookie,
+            None,
+            id,
+            &colheita,
+            |url, _| {
+                let passo = frio.next().expect("GET extra na leitura fria");
+                assert!(passo.interacao["response"]["url"].as_str() == Some(url));
+                gets_frios += 1;
+                Ok(resposta(
+                    200,
+                    &gravacao::mime(passo.interacao),
+                    gravacao::corpo(passo.interacao),
+                    None,
+                ))
+            },
+        )
+        .unwrap_or_else(|erro| panic!("{inst}, leitura fria: {erro}"));
+        assert!(frio.next().is_none());
+        let mut quente = [detalhe].into_iter();
+        let mut gets_quentes = 0;
+        let atual = obter_via(
+            url_controle,
+            &origem,
+            &cookie,
+            None,
+            id,
+            &colheita,
+            |url, _| {
+                let passo = quente.next().expect("GET extra na leitura quente");
+                assert!(passo.interacao["response"]["url"].as_str() == Some(url));
+                gets_quentes += 1;
+                Ok(resposta(
+                    200,
+                    &gravacao::mime(passo.interacao),
+                    gravacao::corpo(passo.interacao),
+                    None,
+                ))
+            },
+        )
+        .unwrap_or_else(|erro| panic!("{inst}, leitura quente: {erro}"));
+        assert!(quente.next().is_none());
+        assert_eq!(gets_frios, 3, "{inst}: Controle, lista e detalhe");
+        assert_eq!(gets_quentes, 1, "{inst}: detalhe oferecido");
+        assert_eq!(
+            (atual.id, atual.unidade, atual.nome, atual.descricao),
+            (
+                anterior.id,
+                anterior.unidade,
+                anterior.nome,
+                anterior.descricao
+            )
+        );
+        assert_eq!(atual.conteudo_html, anterior.conteudo_html);
+        eprintln!(
+            "{inst}: detalhe por ID com oferta validada, 3→1 GETs; action tem sistema={sistema_no_action}, ID={id_no_action}; conteúdo idêntico"
+        );
+        let _ = std::fs::remove_dir_all(pasta);
     }
 }
