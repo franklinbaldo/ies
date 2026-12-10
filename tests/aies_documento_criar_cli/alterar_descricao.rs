@@ -227,7 +227,10 @@ fn cadastro_lido_por_documento_obter_antecipa_previa_de_edicao() {
         );
     }
     let leitura = json(&saidas[1]);
-    assert_eq!(leitura["propriedades"]["descricao"], "Descrição existente");
+    assert_eq!(
+        leitura["documentos"][0]["propriedades"]["descricao"],
+        "Descrição existente"
+    );
     let previa = json(&saidas[2]);
     assert_eq!(previa["descricao_anterior"], "Descrição existente");
     assert_eq!(previa["id_documento"], "2");
