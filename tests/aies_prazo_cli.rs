@@ -179,6 +179,16 @@ fn executar_sequencia_com_indice(
     negar_aceite: bool,
     usar_indice: Option<bool>,
 ) -> (Vec<Output>, Vec<String>, (Option<String>, bool)) {
+    executar_sequencia_com_recebidos(caso, comandos, negar_aceite, usar_indice, false)
+}
+
+fn executar_sequencia_com_recebidos(
+    caso: &str,
+    comandos: &[&[&str]],
+    negar_aceite: bool,
+    usar_indice: Option<bool>,
+    listar_recebidos: bool,
+) -> (Vec<Output>, Vec<String>, (Option<String>, bool)) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -241,7 +251,31 @@ fn executar_sequencia_com_indice(
             canal.flush().unwrap();
         }
     });
-    let mut saidas = Vec::with_capacity(comandos.len());
+    let mut saidas = Vec::with_capacity(comandos.len() + usize::from(listar_recebidos));
+    if listar_recebidos {
+        let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+        comando
+            .args(["--json", "unidade", "recebidos"])
+            .env("IES_URL_CONTROLE_FILE", &controle)
+            .env("IES_COOKIE_FILE", &cookie)
+            .env("IES_ORIGEM_FILE", &origem)
+            .env("SSL_CERT_FILE", &cert)
+            .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+            .env("HOME", &pasta.0)
+            .env_remove("HTTPS_PROXY")
+            .env_remove("all_proxy")
+            .env_remove("ALL_PROXY")
+            .env_remove("NO_PROXY")
+            .env_remove("no_proxy")
+            .env_remove("IES_CONFIG_FILE")
+            .env_remove("IES_CREDENCIAIS_FILE");
+        if let Some(usar) = usar_indice {
+            comando
+                .env("IES_SEM_INDICE", if usar { "0" } else { "1" })
+                .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"));
+        }
+        saidas.push(comando.output().unwrap());
+    }
     for extras in comandos {
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
         comando
@@ -280,6 +314,8 @@ fn executar_sequencia_com_indice(
 
 #[path = "aies_prazo_cli/cenarios.rs"]
 mod cenarios;
+#[path = "aies_prazo_cli/recebidos_reuso.rs"]
+mod recebidos_reuso;
 #[path = "aies_prazo_cli/reuso.rs"]
 mod reuso;
 #[path = "support/falha.rs"]
