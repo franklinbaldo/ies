@@ -9,7 +9,6 @@ use iesei::observacao::{TabelaObservada, UnidadeExibida};
 use iesei::processos::{self, ProcessoSimulado};
 use native_tls::{Identity, TlsAcceptor};
 use rusqlite::Connection;
-use serde_json::Value;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -141,24 +140,9 @@ fn aceitar_ate(escuta: &TcpListener, parar: &AtomicBool) -> Option<TcpStream> {
 mod estado_simulado;
 use estado_simulado::{EstadoExtra, estado};
 
-fn acao_do_pedido(cab: &[u8]) -> String {
-    let primeira = std::str::from_utf8(cab).unwrap().lines().next().unwrap();
-    let metodo = primeira.split_whitespace().next().unwrap();
-    let acao = primeira
-        .split("acao=")
-        .nth(1)
-        .and_then(|s| s.split(&['&', ' '][..]).next())
-        .unwrap_or("sem_acao");
-    if acao == "documento_gerar_multiplo" {
-        let etapa = if primeira.contains("acao_origem=documento_gerar_multiplo") {
-            "geração"
-        } else {
-            "seleção"
-        };
-        return format!("{metodo} {acao} {etapa}");
-    }
-    format!("{metodo} {acao}")
-}
+#[path = "documento_interprocessos_acao.rs"]
+mod acao;
+use acao::acao_do_pedido;
 
 /// TCP e TLS exclusivamente no loopback, sem mudanças no transporte de produção.
 /// A saída do subprocesso encerra os dois ouvintes sem assumir número fixo
@@ -279,13 +263,20 @@ fn executar_com_estado(
     executar_com_falha_de_releitura(com_segundo, modo, false, false, args)
 }
 
-fn executar_com_falha_de_releitura_com_aquecimento(
+fn executar_com_etapa_seguinte(
     com_segundo: bool,
     modo: EstadoExtra,
     falhar_destino: bool,
     com_indice: bool,
     args: &[&str],
-) -> (Output, Vec<String>, Vec<String>) {
+    args_segunda: Option<&[&str]>,
+) -> (
+    Output,
+    Option<Output>,
+    Vec<String>,
+    Vec<String>,
+    Vec<String>,
+) {
     let indice_frio = args.contains(&"__indice_frio");
     let indice_desligado = args.contains(&"__indice_desligado");
     let expirar_arvore_da_origem = args.contains(&"__arvore_origem_expirada");
@@ -459,28 +450,44 @@ fn executar_com_falha_de_releitura_com_aquecimento(
         }))
         .output()
         .expect("binário ies");
+    let trilha_primeira = {
+        let mut pedidos = pedidos.lock().unwrap();
+        let trilha = pedidos.clone();
+        pedidos.clear();
+        trilha
+    };
+    let saida_segunda = args_segunda.map(|args| {
+        comando()
+            .args(args)
+            .output()
+            .expect("binário ies da segunda etapa")
+    });
     parar.store(true, Ordering::Release);
     tunel.join().expect("proxy TLS");
-    let trilha = pedidos.lock().unwrap().clone();
+    let trilha_segunda = pedidos.lock().unwrap().clone();
     simulador.join().unwrap_or_else(|_| {
         panic!(
-            "anti-IES SQLite: exit={:?} stderr={} trilha={trilha:?}",
+            "anti-IES SQLite: exit={:?} stderr={} trilha={trilha_primeira:?}",
             saida.status.code(),
             String::from_utf8_lossy(&saida.stderr)
         );
     });
-    (saida, trilha, aquecimento)
+    (
+        saida,
+        saida_segunda,
+        trilha_primeira,
+        trilha_segunda,
+        aquecimento,
+    )
 }
 
-pub(super) fn json(saida: &Output) -> Value {
-    serde_json::from_slice(&saida.stdout).unwrap_or_else(|e| {
-        panic!(
-            "JSON inválido: {e}; exit={:?}; stderr={}",
-            saida.status.code(),
-            String::from_utf8_lossy(&saida.stderr)
-        )
-    })
-}
+#[path = "documento_interprocessos_mover_baixar.rs"]
+mod mover_baixar;
+pub(super) use mover_baixar::executar as mover_e_baixar;
+
+#[path = "documento_interprocessos_json.rs"]
+mod json_support;
+pub(super) use json_support::json;
 
 #[path = "documento_interprocessos_movimento.rs"]
 mod movimento;
