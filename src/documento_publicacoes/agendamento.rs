@@ -257,21 +257,25 @@ fn preparar(
     })
 }
 
-fn escopo_confere(origem: &str, destino: &str) -> bool {
-    for chave in ["infra_sistema", "infra_unidade_atual"] {
-        let (Ok(publicado), Ok(destino)) =
-            (id_decimal(origem, chave), id_decimal(destino, chave))
-        else {
-            return false;
-        };
-        if publicado != destino {
-            return false;
-        }
+fn oferta_no_escopo(
+    instalacao: &Instalacao,
+    controle: &str,
+    url_arvore: &str,
+    url: &str,
+    html: &str,
+    doc: Documento<'_>,
+) -> bool {
+    let (Ok(sistema), Ok(unidade)) = (
+        id_decimal(controle, "infra_sistema"),
+        id_decimal(controle, "infra_unidade_atual"),
+    ) else {
+        return false;
+    };
+    if id_decimal(url_arvore, "infra_sistema") != Ok(sistema)
+        || id_decimal(url_arvore, "infra_unidade_atual") != Ok(unidade)
+    {
+        return false;
     }
-    true
-}
-
-fn oferta_no_escopo(controle: &str, url_arvore: &str, url: &str, html: &str) -> bool {
     let dom = arvore(html);
     let mut forms = dom.com_id(FORM);
     let Some(form) = forms.next() else {
@@ -280,11 +284,13 @@ fn oferta_no_escopo(controle: &str, url_arvore: &str, url: &str, html: &str) -> 
     let Some(action) = form.atributo("action") else {
         return false;
     };
+    let Ok(action) = url_da_tela(instalacao, action, doc) else {
+        return false;
+    };
     forms.next().is_none()
         && form.nome() == "form"
-        && escopo_confere(controle, url_arvore)
-        && escopo_confere(url_arvore, url)
-        && escopo_confere(url, action)
+        && crate::colheita_do_controle::compativel_com_unidade(url, sistema, unidade)
+        && crate::colheita_do_controle::compativel_com_unidade(&action, sistema, unidade)
 }
 
 fn aceite(loc: &str, post: &str, doc: Documento<'_>) -> anyhow::Result<()> {
@@ -385,10 +391,12 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         let (mut html, mut mime) = obter_tela(&mut rede, &aberto.cookie, &url)?;
         let escopo_valido = aberto.arvore_publicada.as_ref().is_some_and(|arvore| {
             oferta_no_escopo(
+                &instalacao,
                 sessao.url_do_controle,
                 arvore.as_str(),
                 &url,
                 &html,
+                documento(&aberto),
             )
         });
         if tentou_arvore_indexada && !escopo_valido {
