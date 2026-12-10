@@ -291,7 +291,10 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 let (nova, _) =
                     obter_tela(&mut rede, &aberto.cookie, &aberto.url).context(INCERTO)?;
                 let depois = ler_formulario(&nova, alvo.1, alvo.0).context(INCERTO)?;
-                ensure!(aberto.releitura_confere_unidade(&nova), INCERTO);
+                ensure!(
+                    aberto.releitura_confere_unidade(&instalacao, &nova),
+                    INCERTO
+                );
                 conferir_releitura(aberto.propriedades, depois, descricao)?;
                 "confirmado"
             } else {
@@ -309,7 +312,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         } else {
             println!(
                 "Descrição do documento {} ({estado}): {descricao}",
-                aberto.numero
+                numero.as_str()
             );
         }
         Ok(())

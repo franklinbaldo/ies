@@ -34,13 +34,27 @@ fn unidade_do_formulario(
     cadastro_do_documento(&dom, documento, processo)
         .ok()
         .and_then(|form| form.atributo("action"))
-        .is_some_and(|action| id_decimal(action, "infra_unidade_atual") == Ok(unidade))
+        .is_some_and(|action| {
+            id_decimal(action, "infra_unidade_atual") == Ok(unidade)
+                && conferir_endereco_relativo_por(
+                    instalacao,
+                    action,
+                    ACAO,
+                    "id_procedimento",
+                    processo,
+                )
+                .is_ok()
+        })
 }
 
 impl CadastroAberto {
-    pub(super) fn releitura_confere_unidade(&self, html: &HtmlServido) -> bool {
+    pub(super) fn releitura_confere_unidade(
+        &self,
+        instalacao: &Instalacao,
+        html: &HtmlServido,
+    ) -> bool {
         self.unidade_da_oferta.as_ref().is_none_or(|unidade| {
-            unidade_do_formulario(html, &self.processo, &self.documento, unidade)
+            unidade_do_formulario(instalacao, html, &self.processo, &self.documento, unidade)
         })
     }
 }
@@ -108,7 +122,7 @@ fn pelo_indice<V: EnvioDoProcesso>(
         Ok((html, mime)) => {
             let processo = &documento.id_procedimento;
             let alvo = &documento.id_documento;
-            if unidade_do_formulario(&html, processo, alvo, &unidade)
+            if unidade_do_formulario(instalacao, &html, processo, alvo, &unidade)
                 && matches!(
                     crate::controle_contexto::unidade_html(&arvore(&html)),
                     Ok(None)
@@ -155,7 +169,7 @@ pub(super) fn abrir<V: EnvioDoProcesso>(
     let propriedades = ler_formulario(&html, &documento, &processo)?;
     if let Ok(unidade) = unidade_dos_links(sessao.url_do_controle)
         && unidade_dos_links(&link.url).as_ref() == Ok(&unidade)
-        && unidade_do_formulario(&html, &processo, &documento, &unidade)
+        && unidade_do_formulario(instalacao, &html, &processo, &documento, &unidade)
     {
         let geracao = crate::sessao_login::geracao_da_sessao(&aberto.cookie);
         indice.guardar_link(
