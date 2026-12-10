@@ -25,7 +25,7 @@ pub(super) fn mostrar_unidade_atual(
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     // Cada tentativa relê a sessão num retrato coerente (#222).
-    let ((sessao, tela), nota) = relogin_cli::ler(
+    let (unidade, nota) = relogin_cli::ler_reusando_unidade(
         &arquivos,
         &indice,
         unidade_esperada,
@@ -36,14 +36,15 @@ pub(super) fn mostrar_unidade_atual(
                 &arquivos.origem,
                 &arquivos.cookie,
             )?;
-            transporte::envio_post::ler_tela_do_controle(&sessao).map(|tela| (sessao, tela))
+            let tela = transporte::envio_post::ler_tela_do_controle(&sessao)?;
+            crate::colheita_do_controle::Colheita::das_referencias(&indice, &sessao)
+                .colher(&tela.html, Some(&tela.mime));
+            Ok(unidade_validada(&tela.html))
         },
+        |unidade| Some(Ok(unidade)),
     )
     .map_err(relogin_cli::subir)?;
-    // A colheita usa a geração do cookie que obteve a tela.
-    crate::colheita_do_controle::Colheita::das_referencias(&indice, &sessao)
-        .colher(&tela.html, Some(&tela.mime));
-    let unidade = unidade_validada(&tela.html)?;
+    let unidade = unidade?;
     if unidade_esperada.is_some_and(|esperada| esperada != unidade) {
         return Err(UnidadeExibidaDiferenteDaSolicitada.into());
     }
@@ -53,7 +54,14 @@ pub(super) fn mostrar_unidade_atual(
         indice_local::anexar_avisos(&mut valor, &indice);
         println!("{valor}");
     } else {
-        relogin_cli::avisar(json_mode, nota.as_ref());
+        if let Some(nota) = nota.filter(|nota| nota.relogin && nota.releitura == 0) {
+            eprintln!(
+                "IES: a sessão foi renovada e o Controle do login confirmou a unidade ({} requisições no total).",
+                nota.total()
+            );
+        } else {
+            relogin_cli::avisar(false, nota.as_ref());
+        }
         indice_local::avisar_no_texto(&indice);
         println!("Unidade exibida na sessão SEI: {unidade}");
     }

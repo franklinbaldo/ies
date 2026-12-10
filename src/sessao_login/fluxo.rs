@@ -393,9 +393,8 @@ fn logar_e_gravar<T: TransporteDeLogin>(
 }
 
 /// Desfecho do relogin de uma leitura.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Relogado {
-    LoginRealizado,
+    LoginRealizado(String),
     /// Outro processo já gravou outra geração: nenhum login.
     GeracaoJaTrocada,
 }
@@ -418,8 +417,8 @@ pub(super) fn relogar<T: TransporteDeLogin>(
     if gravacao::geracao_gravada(pedido.arquivos).as_deref() != inicial {
         return Ok(Relogado::GeracaoJaTrocada);
     }
-    logar_e_gravar(pedido, &instalacao, origem, indice, transporte)?;
-    Ok(Relogado::LoginRealizado)
+    let unidade = logar_e_gravar(pedido, &instalacao, origem, indice, transporte)?;
+    Ok(Relogado::LoginRealizado(unidade))
 }
 
 /// Colheita do Controle já lido (nenhum pedido); nunca falha o login.
