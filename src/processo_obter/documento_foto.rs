@@ -28,13 +28,13 @@ impl FimDaLeitura for FotoEAlvo {
 
     fn concluir<V: EnvioDoProcesso>(
         self,
-        instalacao: &Instalacao,
+        contexto: &super::abertura::Contexto<'_>,
         rede: &mut Rede<'_, V>,
         lido: NoLido<'_>,
         numero: &str,
     ) -> Result<Self::Lido, ErroDocumentoObter> {
-        let foto = ler_foto(instalacao, rede, &lido, numero)?;
-        let alvo = SoArvore(false).concluir(instalacao, rede, lido, numero)?;
+        let foto = ler_foto(&contexto.instalacao, rede, &lido, numero)?;
+        let alvo = SoArvore(false).concluir(contexto, rede, lido, numero)?;
         Ok(FotoParaEditar { foto, alvo })
     }
 }
@@ -57,12 +57,12 @@ impl FimDaLeitura for SoFotoAtual {
 
     fn concluir<V: EnvioDoProcesso>(
         self,
-        instalacao: &Instalacao,
+        contexto: &super::abertura::Contexto<'_>,
         rede: &mut Rede<'_, V>,
         lido: NoLido<'_>,
         numero: &str,
     ) -> Result<Self::Lido, ErroDocumentoObter> {
-        ler_foto(instalacao, rede, &lido, numero)
+        ler_foto(&contexto.instalacao, rede, &lido, numero)
     }
 }
 

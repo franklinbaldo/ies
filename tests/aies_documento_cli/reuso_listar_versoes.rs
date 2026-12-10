@@ -1,6 +1,6 @@
 use super::*;
 
-fn conferir_indice_aquecido(pasta: &Pasta) {
+fn conferir_indice_aquecido(pasta: &Pasta, oferta_historico_esperada: bool) {
     let diretorio = pasta.0.join("indice");
     assert!(diretorio.exists(), "pasta privada do índice não foi criada");
     assert_eq!(
@@ -43,10 +43,7 @@ fn conferir_indice_aquecido(pasta: &Pasta) {
             |linha| linha.get(0),
         )
         .unwrap();
-    assert_eq!(
-        oferta_historico, 0,
-        "esta fixture aquece apenas a árvore, não publica o link do histórico"
-    );
+    assert_eq!(oferta_historico, i64::from(oferta_historico_esperada));
     let trabalho: String = banco
         .query_row(
             "SELECT url FROM link_assinado \
@@ -60,7 +57,7 @@ fn conferir_indice_aquecido(pasta: &Pasta) {
     assert!(trabalho.contains("infra_unidade_atual=110000001"));
 }
 
-fn conferir_leituras(args: &[&str], quente_esperada: usize) {
+fn conferir_leituras(args: &[&str], quente_esperada: usize, remover_oferta: bool) {
     let pasta = Pasta::nova();
     let mut frios = args.to_vec();
     frios.extend(["__indice", "__eventos", "__medir"]);
@@ -72,7 +69,17 @@ fn conferir_leituras(args: &[&str], quente_esperada: usize) {
         String::from_utf8_lossy(&fria.stderr)
     );
     let eventos_frios = fs::read_to_string(pasta.0.join("eventos")).unwrap();
-    conferir_indice_aquecido(&pasta);
+    conferir_indice_aquecido(&pasta, !args.contains(&"--unidade"));
+    if remover_oferta {
+        let banco = Connection::open(pasta.0.join("indice").join("ies.sqlite3")).unwrap();
+        banco
+            .execute(
+                "DELETE FROM link_assinado WHERE origem=?1 \
+                 AND unidade='110000001' AND acao='documento_versao_listar'",
+                [ORIGEM],
+            )
+            .unwrap();
+    }
 
     let quente = executar(&pasta, &frios, 16);
     let eventos_quentes = fs::read_to_string(pasta.0.join("eventos")).unwrap();
@@ -127,7 +134,12 @@ fn conferir_leituras(args: &[&str], quente_esperada: usize) {
 
 #[test]
 fn cli_lista_versoes_em_duas_requisicoes_com_arvore_guardada() {
-    conferir_leituras(&["--json", "documento", "listar-versoes", DOC], 2);
+    conferir_leituras(&["--json", "documento", "listar-versoes", DOC], 2, true);
+}
+
+#[test]
+fn cli_repeticao_lista_versoes_reusa_oferta_confirmada() {
+    conferir_leituras(&["--json", "documento", "listar-versoes", DOC], 1, false);
 }
 
 #[test]
@@ -142,6 +154,7 @@ fn cli_lista_versoes_com_unidade_e_confere_a_tela_de_trabalho() {
             DOC,
         ],
         3,
+        false,
     );
 }
 

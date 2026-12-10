@@ -38,7 +38,7 @@ impl FimDaLeitura for SoArvore {
     }
     fn concluir<V: EnvioDoProcesso>(
         self,
-        _: &Instalacao,
+        _: &super::Contexto<'_>,
         rede: &mut Rede<'_, V>,
         lido: NoLido<'_>,
         numero: &str,

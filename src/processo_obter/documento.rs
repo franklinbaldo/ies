@@ -193,7 +193,7 @@ pub(super) trait FimDaLeitura: Copy {
     }
     fn concluir<V: EnvioDoProcesso>(
         self,
-        instalacao: &Instalacao,
+        contexto: &Contexto<'_>,
         rede: &mut Rede<'_, V>,
         lido: NoLido<'_>,
         numero: &str,
@@ -209,12 +209,12 @@ impl FimDaLeitura for LeituraDoNo<'_> {
 
     fn concluir<V: EnvioDoProcesso>(
         self,
-        instalacao: &Instalacao,
+        contexto: &Contexto<'_>,
         rede: &mut Rede<'_, V>,
         lido: NoLido<'_>,
         numero: &str,
     ) -> Result<DocumentoObtido, ErroDocumentoObter> {
-        ler_do_no(instalacao, rede, lido, self, numero)
+        ler_do_no(&contexto.instalacao, rede, lido, self, numero)
     }
 }
 

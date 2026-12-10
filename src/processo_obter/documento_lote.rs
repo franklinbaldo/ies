@@ -112,10 +112,5 @@ pub(super) fn concluir_na_arvore_do_lote<V: EnvioDoProcesso, F: FimDaLeitura>(
         trabalho_processual: None,
         arvore_publicada: None,
     };
-    leitura.concluir(
-        &contexto.instalacao,
-        &mut rede,
-        lido,
-        pedido.numero.as_str(),
-    )
+    leitura.concluir(&contexto, &mut rede, lido, pedido.numero.as_str())
 }

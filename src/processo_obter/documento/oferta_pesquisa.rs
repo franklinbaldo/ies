@@ -167,5 +167,5 @@ pub(super) fn ler_pelo_trabalho<V: EnvioDoProcesso, F: FimDaLeitura>(
         trabalho_processual: None,
         arvore_publicada: Some(&tela.arvore),
     };
-    leitura.concluir(&contexto.instalacao, rede, lido, numero)
+    leitura.concluir(&contexto, rede, lido, numero)
 }
