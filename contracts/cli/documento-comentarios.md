@@ -13,6 +13,13 @@ O formulário retornado deve confirmar o processo e a relação
 `id_rel_protocolo_protocolo` publicados pelo link, além da visão de
 protocolo `A`.
 
+Sem `--unidade`, uma leitura prévia pode guardar o link na mesma sessão e
+unidade numérica. A CLI confere o vínculo do número SEI ao documento e ao
+processo e lê a lista atual. Ela confere processo, relação e unidade no
+formulário retornado. Se a lista estiver vazia, confere essas identidades
+também no redirecionamento para o cadastro. Se o escopo divergir, volta
+pela árvore. Com `--unidade`, a CLI abre a tela que publica a sigla.
+
 A lista de `ies processo comentarios NUP` vem da raiz do processo.
 A CLI recusa uma lista processual ao consultar o documento. A saída
 `--json` informa documento, processo, total, requisições e comentários.

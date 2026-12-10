@@ -17,6 +17,22 @@ use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Documento, DocumentoAcao, Domain, configuracao, relogin_cli};
 use anyhow::{Context, ensure};
 
+mod reuso;
+
+struct ConsultaDocumental {
+    lista: ComentariosLidos,
+    unidade: Option<String>,
+}
+
+fn unidade_do_formulario(html: &HtmlServido, formulario: &str) -> Option<String> {
+    let dom = arvore(html);
+    let form = crate::formulario_web::localizar_formulario(&dom, formulario).ok()?;
+    let action = form.atributo("action")?;
+    crate::consulta_do_controlador::id_decimal(action, "infra_unidade_atual")
+        .ok()
+        .map(str::to_owned)
+}
+
 const RELACAO: &str = "id_rel_protocolo_protocolo";
 const ACAO: AcaoDoSei = AcaoDoSei::ComentarioListar;
 
@@ -157,7 +173,7 @@ fn consultar<V: EnvioDoProcesso>(
     (processo, relacao): (&str, &str),
     url: &str,
     cookie: &str,
-) -> anyhow::Result<ComentariosLidos> {
+) -> anyhow::Result<ConsultaDocumental> {
     let resposta = rede.get_sem_seguir(url, cookie)?;
     if resposta.resposta.status_code == 302 {
         let cadastro = url_do_cadastro(
@@ -174,7 +190,12 @@ fn consultar<V: EnvioDoProcesso>(
                 anyhow::anyhow!("RedirecionamentoDeComentariosNaoComprovado")
             }
         })?;
-        return ler_cadastro_vazio(instalacao, &html, processo, relacao);
+        let lista = ler_cadastro_vazio(instalacao, &html, processo, relacao)?;
+        let unidade = unidade_do_formulario(&html, "frmComentarioCadastro").filter(|unidade| {
+            crate::consulta_do_controlador::id_decimal(&cadastro, "infra_unidade_atual")
+                == Ok(unidade.as_str())
+        });
+        return Ok(ConsultaDocumental { lista, unidade });
     }
     let html = crate::transporte::decodificar_resposta(resposta.resposta).map_err(|falha| {
         if matches!(
@@ -186,7 +207,9 @@ fn consultar<V: EnvioDoProcesso>(
             anyhow::Error::new(falha)
         }
     })?;
-    ler(instalacao, &html, processo, relacao)
+    let lista = ler(instalacao, &html, processo, relacao)?;
+    let unidade = unidade_do_formulario(&html, "frmComentarioLista");
+    Ok(ConsultaDocumental { lista, unidade })
 }
 
 pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
@@ -231,6 +254,9 @@ fn ler_documento(
         .ok_or_else(|| FalhaDaLeituraDosComentarios::Outra("InstalacaoInvalida".to_owned()))?;
     let mut envio = EnvioHttps;
     let mut rede = Contador::novo(&mut envio);
+    if let Some(leitura) = reuso::tentar(sessao, pedido, indice, &instalacao, &mut rede)? {
+        return Ok(leitura);
+    }
     let aberto = abrir_documento_na_arvore(sessao, pedido, indice, &mut rede)?;
     let (url, relacao) = link(
         &instalacao,
@@ -239,7 +265,7 @@ fn ler_documento(
         &aberto.processo.id,
     )
     .map_err(|erro| FalhaDaLeituraDosComentarios::Outra(erro.to_string()))?;
-    let lista = consultar(
+    let consulta = consultar(
         &mut rede,
         &instalacao,
         (&aberto.processo.id, &relacao),
@@ -256,12 +282,15 @@ fn ler_documento(
             FalhaDaLeituraDosComentarios::Outra(erro.to_string())
         }
     })?;
+    if let Some(unidade) = consulta.unidade.as_deref() {
+        reuso::guardar(sessao, indice, &instalacao, &aberto, &url, unidade);
+    }
     Ok(LeituraDosComentarios {
         numero: aberto.numero,
         id_documento: aberto.id_documento,
         processo_nup: aberto.processo.nup,
         id_procedimento: aberto.processo.id,
-        lista,
+        lista: consulta.lista,
         requisicoes: rede.feitas(),
     })
 }

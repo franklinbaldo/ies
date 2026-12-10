@@ -128,3 +128,101 @@ fn replay_comentarios_documentais_vazios_ufrj_no_acervo() {
         .is_err()
     );
 }
+
+#[derive(Default)]
+struct EscopoDocumental {
+    listas: usize,
+    redirecionamentos: usize,
+    cadastros: usize,
+    url_com_unidade: usize,
+    formulario_confere: usize,
+    redirecionamento_confere: usize,
+}
+
+#[test]
+#[ignore = "requer o acervo original em IES_ACERVO_CACHE"]
+fn replay_escopo_de_comentarios_documentais() {
+    use crate::consulta_do_controlador::id_decimal;
+    use std::collections::BTreeMap;
+
+    let mut contagens = BTreeMap::<String, EscopoDocumental>::new();
+    let lidos = crate::cassette::acervo::percorrer(
+        &["comentario_listar", "comentario_cadastrar"],
+        |_, nome, json| {
+            let instalacao = gravacao::instalacao(json).expect("instalação do acervo");
+            for r in gravacao::respostas(json) {
+                let formulario = match (r.metodo, r.operacao, r.status) {
+                    ("GET", "comentario_listar", 200) => Some("frmComentarioLista"),
+                    ("GET", "comentario_listar", 302) => None,
+                    ("GET", "comentario_cadastrar", 200) => Some("frmComentarioCadastro"),
+                    _ => continue,
+                };
+                let url = r.interacao["response"]["url"]
+                    .as_str()
+                    .expect("URL observada");
+                let Ok(relacao) = id_decimal(url, RELACAO) else {
+                    continue;
+                };
+                let processo = id_decimal(url, "id_procedimento").expect("processo da consulta");
+                let contagem = contagens.entry(nome.to_owned()).or_default();
+                match formulario {
+                    Some("frmComentarioLista") => contagem.listas += 1,
+                    Some(_) => contagem.cadastros += 1,
+                    None => contagem.redirecionamentos += 1,
+                }
+                let Ok(unidade) = id_decimal(url, "infra_unidade_atual") else {
+                    continue;
+                };
+                contagem.url_com_unidade += 1;
+                if let Some(formulario) = formulario {
+                    let html = HtmlServido::de_teste(
+                        &html_da_resposta(r.interacao).expect("HTML do comentário"),
+                    );
+                    let dom = crate::tela_html::arvore(&html);
+                    let mut forms = dom.com_id(formulario);
+                    let action = forms.next().and_then(|form| form.atributo("action"));
+                    if forms.next().is_none()
+                        && action.is_some_and(|action| {
+                            id_decimal(action, "id_procedimento") == Ok(processo)
+                                && id_decimal(action, RELACAO) == Ok(relacao)
+                                && id_decimal(action, "infra_unidade_atual") == Ok(unidade)
+                        })
+                    {
+                        contagem.formulario_confere += 1;
+                    }
+                } else if gravacao::corpo(r.interacao).is_empty()
+                    && url_do_cadastro(
+                        &instalacao,
+                        gravacao::localizacao(r.interacao),
+                        url,
+                        processo,
+                        relacao,
+                    )
+                    .is_ok_and(|destino| id_decimal(&destino, "infra_unidade_atual") == Ok(unidade))
+                {
+                    contagem.redirecionamento_confere += 1;
+                }
+            }
+        },
+    );
+
+    assert!(
+        lidos > 0 && !contagens.is_empty(),
+        "nenhuma gravação documental verificada"
+    );
+    println!("{lidos} cassettes conferidas");
+    println!(
+        "instalação | listas 200 | listas 302 | cadastros 200 | URL com unidade | formulário confere processo/relação/unidade | 302 confere processo/relação/unidade"
+    );
+    for (instalacao, c) in contagens {
+        println!(
+            "{instalacao} | {} | {} | {} | {} | {} | {}",
+            c.listas,
+            c.redirecionamentos,
+            c.cadastros,
+            c.url_com_unidade,
+            c.formulario_confere,
+            c.redirecionamento_confere,
+        );
+    }
+}
