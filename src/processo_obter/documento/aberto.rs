@@ -1,5 +1,5 @@
 use super::{
-    EnvioDoProcesso, ErroDocumentoObter, FimDaLeitura, Instalacao, NaturezaDoDocumento, NoLido,
+    EnvioDoProcesso, ErroDocumentoObter, FimDaLeitura, NaturezaDoDocumento, NoLido,
     ProcessoNaArvore, Rede, ResolvidoPor,
 };
 use crate::acao_do_sei::AcaoDoSei;
@@ -38,7 +38,7 @@ impl FimDaLeitura for SoArvore {
     }
     fn concluir<V: EnvioDoProcesso>(
         self,
-        _: &Instalacao,
+        _: &super::Contexto<'_>,
         rede: &mut Rede<'_, V>,
         lido: NoLido<'_>,
         numero: &str,

@@ -111,7 +111,7 @@ pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
         trabalho_processual: None,
         arvore_publicada: arvore_aberta.endereco.as_ref(),
     };
-    leitura.concluir(instalacao, rede, lido, numero).map(Some)
+    leitura.concluir(contexto, rede, lido, numero).map(Some)
 }
 
 /// `--processo NUP`: o processo pelo caminho mais barato de `processo NUP`
@@ -144,7 +144,7 @@ pub(super) fn pelo_processo<V: EnvioDoProcesso, F: FimDaLeitura>(
         trabalho_processual: aberta.trabalho_observado.as_deref(),
         arvore_publicada: aberta.endereco.as_ref(),
     };
-    leitura.concluir(&contexto.instalacao, rede, lido, numero)
+    leitura.concluir(contexto, rede, lido, numero)
 }
 
 enum ResultadoDoLinkDocumental<T> {
@@ -270,7 +270,7 @@ fn pelo_link_documental<V: EnvioDoProcesso, F: FimDaLeitura>(
         arvore_publicada: None,
     };
     leitura
-        .concluir(instalacao, rede, lido, numero)
+        .concluir(contexto, rede, lido, numero)
         .map(ResultadoDoLinkDocumental::Lido)
 }
 

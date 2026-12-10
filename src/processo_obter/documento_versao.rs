@@ -191,19 +191,29 @@ impl FimDaLeitura for SoHistorico {
 
     fn concluir<V: EnvioDoProcesso>(
         self,
-        instalacao: &Instalacao,
+        contexto: &Contexto<'_>,
         rede: &mut Rede<'_, V>,
         lido: NoLido<'_>,
         numero: &str,
     ) -> Result<ListaDeVersoes, ErroDocumentoObter> {
         let no = NoConferido {
-            instalacao,
+            instalacao: &contexto.instalacao,
             numero,
             html: lido.html,
             id_documento: &lido.no.id,
             id_procedimento: &lido.processo.id,
         };
-        let historico = historico_publicado(rede, &no)?;
+        let (historico, url) = ler_historico_publicado(rede, &no)?;
+        if contexto.unidade_pedida.is_none()
+            && let (Some(sistema), Some(unidade)) = (
+                contexto.sistema_id.as_deref(),
+                contexto.unidade_id.as_deref(),
+            )
+            && oferta_de_lista_valida(&url, &lido.processo.id, &lido.no.id, sistema, unidade)
+        {
+            let alvo = format!("versoes:{}:{}", lido.processo.id, lido.no.id);
+            contexto.aprender_link(AcaoDoSei::DocumentoVersaoListar, &alvo, &url);
+        }
         Ok(ListaDeVersoes {
             numero: numero.to_owned(),
             processo: lido.processo.nup.clone(),
@@ -403,20 +413,27 @@ fn historico_publicado<V: EnvioDoProcesso>(
     rede: &mut Rede<'_, V>,
     no: &NoConferido<'_>,
 ) -> Result<HistoricoDocumento, ErroDocumentoObter> {
+    ler_historico_publicado(rede, no).map(|(historico, _)| historico)
+}
+
+fn ler_historico_publicado<V: EnvioDoProcesso>(
+    rede: &mut Rede<'_, V>,
+    no: &NoConferido<'_>,
+) -> Result<(HistoricoDocumento, String), ErroDocumentoObter> {
     let lista = no
         .barra()?
         .versoes
         .ok_or(ErroDocumentoObter::ListaDeVersoesNaoPublicadaNaArvore)?;
-    let html = match rede
-        .get(lista.as_str())
-        .map_err(ErroDocumentoObter::Processo)?
-    {
+    let url = lista.as_str().to_owned();
+    let html = match rede.get(&url).map_err(ErroDocumentoObter::Processo)? {
         Lida::Html { html, .. } => html,
         outra @ (Lida::Redirecionamento(_) | Lida::Login | Lida::Falha(_)) => {
             return Err(ErroDocumentoObter::Processo(fora_do_html(outra)));
         }
     };
-    interpretar_historico(&html, no.id_documento, None).map_err(ErroDocumentoObter::Versoes)
+    let historico =
+        interpretar_historico(&html, no.id_documento, None).map_err(ErroDocumentoObter::Versoes)?;
+    Ok((historico, url))
 }
 
 /// GET de um `documento_visualizar` assinado: tipo, texto e o HTML servido;

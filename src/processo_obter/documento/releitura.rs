@@ -138,5 +138,5 @@ pub(crate) fn reler_documento_com_unidade<V: EnvioDoProcesso>(
         trabalho_processual: None,
         arvore_publicada: aberta.endereco.as_ref(),
     };
-    SoArvore(true).concluir(&contexto.instalacao, &mut rede, lido, numero)
+    SoArvore(true).concluir(&contexto, &mut rede, lido, numero)
 }

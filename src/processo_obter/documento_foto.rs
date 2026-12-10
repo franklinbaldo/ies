@@ -1,9 +1,9 @@
 //! O HTML versionado da minuta, sem extração de texto.
 use super::versao::{self, FotoDaVersao};
 use super::{
-    ArvoreDoLote, ConteudoNaArvore, DocumentoNaArvoreAberto, EnvioDoProcesso, ErroDocumentoObter,
-    FimDaLeitura, IndiceLocal, Instalacao, NoLido, PedidoDoDocumento, Rede, SessaoDoProcesso,
-    SoArvore, abrir, ler_conteudo_na_arvore,
+    ArvoreDoLote, ConteudoNaArvore, Contexto, DocumentoNaArvoreAberto, EnvioDoProcesso,
+    ErroDocumentoObter, FimDaLeitura, IndiceLocal, Instalacao, NoLido, PedidoDoDocumento, Rede,
+    SessaoDoProcesso, SoArvore, abrir, ler_conteudo_na_arvore,
 };
 
 pub(crate) struct FotoParaEditar {
@@ -28,13 +28,13 @@ impl FimDaLeitura for FotoEAlvo {
 
     fn concluir<V: EnvioDoProcesso>(
         self,
-        instalacao: &Instalacao,
+        contexto: &Contexto<'_>,
         rede: &mut Rede<'_, V>,
         lido: NoLido<'_>,
         numero: &str,
     ) -> Result<Self::Lido, ErroDocumentoObter> {
-        let foto = ler_foto(instalacao, rede, &lido, numero)?;
-        let alvo = SoArvore(false).concluir(instalacao, rede, lido, numero)?;
+        let foto = ler_foto(&contexto.instalacao, rede, &lido, numero)?;
+        let alvo = SoArvore(false).concluir(contexto, rede, lido, numero)?;
         Ok(FotoParaEditar { foto, alvo })
     }
 }
@@ -57,12 +57,12 @@ impl FimDaLeitura for SoFotoAtual {
 
     fn concluir<V: EnvioDoProcesso>(
         self,
-        instalacao: &Instalacao,
+        contexto: &Contexto<'_>,
         rede: &mut Rede<'_, V>,
         lido: NoLido<'_>,
         numero: &str,
     ) -> Result<Self::Lido, ErroDocumentoObter> {
-        ler_foto(instalacao, rede, &lido, numero)
+        ler_foto(&contexto.instalacao, rede, &lido, numero)
     }
 }
 
