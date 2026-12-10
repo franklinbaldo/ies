@@ -77,6 +77,62 @@ fn resolve_o_mesmo_bloco_com_quatro_gets_quando_as_tres_listas_foram_colhidas() 
 }
 
 #[test]
+fn bloco_obter_preserva_listas_ja_conferidas_quando_reconsulta_controle() {
+    for renovar_assinatura in [false, true] {
+        let arquivos = Arquivos::criar_com_escopo(ESCOPO);
+        let indice = IndiceLocal::em(arquivos.pasta.join("indice").join("ies.sqlite3"));
+        let colheita = Colheita::das_referencias(&indice, &arquivos.sessao);
+        let ler = |rede: &mut EnvioFalso| {
+            resolucao::ler_bloco_por_numero_via(
+                &arquivos.sessao,
+                Some("PPI"),
+                "2195",
+                &colheita,
+                rede,
+            )
+            .unwrap()
+        };
+        let original = ler(&mut cenario(&arquivos));
+        let mut rede = cenario(&arquivos);
+        let (url_controle, mut controle) = rede.telas.pop_front().unwrap();
+        let assinatura = rede.telas.pop_front().unwrap();
+        let interno = rede.telas.pop_front().unwrap();
+        let reuniao = rede.telas.pop_front().unwrap();
+        let detalhe = rede.telas.pop_front().unwrap();
+        let recusada = (reuniao.0.clone(), reuniao.1.replace(">PPI<", ">OUTRA<"));
+        let mut renovada = None;
+        if renovar_assinatura {
+            let novo_hash = "b".repeat(64);
+            let href_antigo = href(TipoBloco::Assinatura);
+            let href_novo = href_antigo.replace(HASH, &novo_hash);
+            controle = controle.replace(
+                &href_antigo.replace('&', "&amp;"),
+                &href_novo.replace('&', "&amp;"),
+            );
+            let formulario = assinatura.1.replace(
+                &href_antigo.replace('&', "&amp;"),
+                &href_novo.replace('&', "&amp;"),
+            );
+            renovada = Some((format!("{ORIGEM}/{href_novo}"), formulario));
+        }
+        rede.telas
+            .extend([assinatura, interno, recusada, (url_controle, controle)]);
+        rede.telas.extend(renovada);
+        rede.telas.extend([reuniao, detalhe]);
+
+        let atual = ler(&mut rede);
+        assert_eq!(atual.requisicoes, 6 + usize::from(renovar_assinatura));
+        assert!(rede.telas.is_empty());
+        let (Leitura::Detalhe(original), Leitura::Detalhe(atual)) =
+            (original.leitura, atual.leitura)
+        else {
+            panic!("detalhe esperado");
+        };
+        assert_eq!(json!(original), json!(atual));
+    }
+}
+
+#[test]
 fn lista_reusa_o_menu_e_recua_quando_a_tela_desmente_a_unidade() {
     let arquivos = Arquivos::criar_com_escopo(ESCOPO);
     let indice = IndiceLocal::em(arquivos.pasta.join("indice").join("ies.sqlite3"));
