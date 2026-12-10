@@ -286,3 +286,89 @@ fn confirmacao_processual_rele_o_bloco_pela_lista_indexada() {
     }
     assert!(totais[1] < totais[0], "{totais:?}");
 }
+
+#[test]
+fn previa_e_confirmacao_medem_reuso_na_inclusao_processual() {
+    let previa = [
+        "--json",
+        "bloco",
+        "incluir",
+        BLOCO_INTERNO,
+        "--processo",
+        NUP_INTERNO,
+    ];
+    let confirmar = [previa.as_slice(), &["--confirmar"]].concat();
+    for tipo in [Tipo::Interno, Tipo::Reuniao] {
+        let medir = |indice| {
+            let pasta = Pasta::nova();
+            let (antes, vizinho) = preparar_vizinho(&pasta, tipo);
+            let (prevista, trilha_previa) =
+                super::super::testes_ciencia_processo::executar_rastreando(
+                    &pasta,
+                    &previa,
+                    None,
+                    Some(indice),
+                );
+            assert!(prevista.status.success(), "{prevista:?}; {trilha_previa:?}");
+            let prevista = json(&prevista);
+            assert_eq!(prevista["presente_antes"], false);
+            assert_eq!(prevista["requisicoes"], trilha_previa.len());
+            assert!(
+                !trilha_previa
+                    .iter()
+                    .any(|acao| acao == "POST rel_bloco_protocolo_cadastrar")
+            );
+            assert_eq!(
+                observar_blocos(&pasta, tipo),
+                [antes.clone(), vizinho.clone()]
+            );
+
+            let (incluida, trilha_confirmacao) =
+                super::super::testes_ciencia_processo::executar_rastreando(
+                    &pasta,
+                    &confirmar,
+                    None,
+                    Some(indice),
+                );
+            assert!(
+                incluida.status.success(),
+                "{incluida:?}; {trilha_confirmacao:?}"
+            );
+            let incluida = json(&incluida);
+            assert_eq!(incluida["requisicoes"], trilha_confirmacao.len());
+            assert_eq!(incluida["confirmado"], true);
+            assert_eq!(incluida["alterado"], true);
+            assert_eq!(incluida["presente_antes"], false);
+            assert_eq!(incluida["presente_depois"], true);
+            assert!(
+                confirmacao_causal(&trilha_confirmacao),
+                "{trilha_confirmacao:?}"
+            );
+            let [depois, outro] = observar_blocos(&pasta, tipo);
+            assert_eq!(outro, vizinho);
+            assert_eq!(depois.total, antes.total + 1);
+            assert_eq!(
+                depois
+                    .itens
+                    .iter()
+                    .filter(|item| item.processo == NUP_INTERNO)
+                    .count(),
+                1
+            );
+            eprintln!(
+                "tipo={} indice={indice} previa={} confirmacao={} GETs/POSTs: {trilha_previa:?} {trilha_confirmacao:?}",
+                tipo.nome(),
+                trilha_previa.len(),
+                trilha_confirmacao.len()
+            );
+            (trilha_previa.len(), trilha_confirmacao.len())
+        };
+        let desligado = medir(false);
+        let inicialmente_vazio = medir(true);
+        assert!(inicialmente_vazio.0 <= desligado.0);
+        assert!(
+            inicialmente_vazio.1 < desligado.1,
+            "{tipo:?}: desligado={desligado:?}; índice inicialmente vazio={inicialmente_vazio:?}"
+        );
+    }
+}
