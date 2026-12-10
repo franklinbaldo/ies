@@ -42,7 +42,6 @@ impl EnvioDoControle for RespostaLogin {
 }
 
 #[test]
-#[ignore = "focal local da oferta aquecida com login HTTP 200"]
 fn oferta_aquecida_classifica_login_http_200_sem_fallback() {
     let (_pasta, arquivo) = crate::pesquisa_web::fluxo::tests::cookie();
     let cookie = CookieDaSessao::ler(&arquivo);
