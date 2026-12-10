@@ -11,7 +11,7 @@ use crate::processo_concluir::FalhaDoEnvio;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela, pela_funcao};
 use crate::processo_obter::{
     DocumentoNaArvoreAberto, EnvioDoProcesso, SessaoDoProcesso, abrir_arvore_pelo_trabalho,
-    reler_arvore_apos_escrita, reler_arvore_publicada,
+    reler_arvore_apos_escrita, reler_arvore_publicada, reler_arvore_publicada_com_unidade,
 };
 use crate::tela_html::{HtmlServido, arvore, javascript::destinos_da_confirmacao_inline};
 use anyhow::{Context, ensure};
@@ -71,20 +71,24 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
         FalhaDoEnvio::RedirecionamentoNaFuncao,
     );
     indice.esquecer_associacao_documental(&instalacao, &aberto.numero, processo, documento);
-    let publicado =
-        if !unidade_explicita && let Some(endereco) = arvore_do_processo(aberto, processo) {
-            let sem_unidade_pedida = leitura(&nup, None, false);
-            reler_arvore_publicada(
-                sessao,
-                &sem_unidade_pedida,
-                indice,
-                rede,
-                endereco,
-                processo,
-            )?
+    let publicado = if let Some(endereco) = arvore_do_processo(aberto, processo) {
+        let reler = if unidade_explicita {
+            reler_arvore_publicada_com_unidade
         } else {
-            None
+            reler_arvore_publicada
         };
+        let unidade = aberto.unidade.as_deref().filter(|_| unidade_explicita);
+        reler(
+            sessao,
+            &leitura(&nup, unidade, false),
+            indice,
+            rede,
+            endereco,
+            processo,
+        )?
+    } else {
+        None
+    };
     let pedido = leitura(&nup, aberto.unidade.as_deref(), true);
     let fresco = match publicado {
         Some(arvore) => arvore,
