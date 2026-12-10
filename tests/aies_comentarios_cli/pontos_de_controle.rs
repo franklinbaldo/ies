@@ -3,6 +3,9 @@ use super::{CENARIO, Modo, NUP, com_bancada, estado, falha};
 use iesei::pontos_de_controle::{Observacao, Ponto, Registro, guardar};
 use serde_json::{Value, json};
 
+#[path = "pontos_de_controle/leituras_compostas.rs"]
+mod leituras_compostas;
+
 const COMANDO: &[&str] = &[
     "--json",
     "--unidade",
@@ -181,7 +184,7 @@ fn trabalho_guardado_reduz_leitura_de_pontos_com_unidade_conferida() {
 }
 
 #[test]
-fn url_guardada_dispensa_a_arvore_dos_pontos_sem_unidade_explicita() {
+fn abertura_do_processo_antecipa_a_oferta_de_pontos() {
     let (saidas, eventos) = com_bancada(
         Modo::Completa,
         || {
@@ -241,7 +244,7 @@ fn url_guardada_dispensa_a_arvore_dos_pontos_sem_unidade_explicita() {
         assert_eq!(primeira[chave], segunda[chave], "{chave}");
         assert_eq!(primeira[chave], sem_indice[chave], "{chave}");
     }
-    assert_eq!(primeira["requisicoes"], 2);
+    assert_eq!(primeira["requisicoes"], 1);
     assert_eq!(segunda["requisicoes"], 1);
     assert_eq!(sem_indice["requisicoes"], 4);
     assert!(segunda["unidade"].is_null());
@@ -250,7 +253,6 @@ fn url_guardada_dispensa_a_arvore_dos_pontos_sem_unidade_explicita() {
         [
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
             "GET procedimento_visualizar",
             "GET andamento_situacao_gerenciar",
             "GET andamento_situacao_gerenciar",

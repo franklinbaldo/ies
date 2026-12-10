@@ -23,7 +23,7 @@ fn replay_acessos_externos_de_go_antes_de_liberar_e_apos_cancelar() {
         .as_str()
         .expect("URL gravada");
     let html = html_da_resposta(passo_da_arvore.interacao).expect("árvore da gravação");
-    let url = link(&instalacao, &html, id).expect("ação publicada na árvore");
+    let url = link_dos_acessos_externos(&instalacao, &html, id).expect("ação publicada na árvore");
     assert!(url == original, "a barra deve publicar a URL gravada");
     let [apos_liberar, apos_cancelar] = [15, 21].map(|numero| {
         let passo = respostas.get(numero).expect("releitura gravada");

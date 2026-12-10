@@ -133,7 +133,7 @@ fn trabalho_guardado_reduz_a_segunda_leitura_com_unidade_conferida() {
 }
 
 #[test]
-fn oferta_guardada_reduz_leitura_sem_unidade_explicita() {
+fn abertura_do_processo_antecipa_a_oferta_de_acessos() {
     let ((primeira, segunda, sem_indice), eventos) = com_bancada(
         Modo::Completa,
         || {
@@ -187,7 +187,7 @@ fn oferta_guardada_reduz_leitura_sem_unidade_explicita() {
         assert_eq!(primeira[campo], segunda[campo]);
         assert_eq!(primeira[campo], sem_indice[campo]);
     }
-    assert_eq!(primeira["requisicoes"], 2);
+    assert_eq!(primeira["requisicoes"], 1);
     assert_eq!(segunda["requisicoes"], 1);
     assert_eq!(sem_indice["requisicoes"], 4);
     assert_eq!(
@@ -195,7 +195,6 @@ fn oferta_guardada_reduz_leitura_sem_unidade_explicita() {
         [
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
             "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
             "GET acesso_externo_gerenciar",
