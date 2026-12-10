@@ -187,7 +187,7 @@ fn relogin_reutiliza_controle_e_preserva_post_r_para_d_na_caixa_detalhada() {
     );
     let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
     assert_eq!(valor[0]["unidade"], "TESTE");
-    assert_eq!(valor[0]["requisicoes"], 6);
+    assert_eq!(valor[0]["requisicoes"], 7);
     assert_eq!(
         eventos,
         [
@@ -195,6 +195,7 @@ fn relogin_reutiliza_controle_e_preserva_post_r_para_d_na_caixa_detalhada() {
             "GET raiz",
             "POST login",
             "GET inicializar",
+            "GET procedimento_controlar",
             "GET procedimento_controlar",
             "POST procedimento_controlar"
         ]
