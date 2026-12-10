@@ -117,8 +117,13 @@ fn opera_no_mesmo_catalogo_da_previa_ate_a_exclusao() {
         assert_eq!(trilha.len(), requisicoes_totais);
         assert_eq!(
             requisicoes_ciclo,
-            if reusar { 23 } else { 31 },
-            "o aquecimento é contabilizado à parte do ciclo"
+            match (reusar, catalogo_aquecido) {
+                (false, false) => 31,
+                (true, false) => 24,
+                (true, true) => 23,
+                (false, true) => unreachable!(),
+            },
+            "o aquecimento explícito fica fora do subtotal do ciclo"
         );
         assert_eq!(seq, 502);
         assert_eq!(
