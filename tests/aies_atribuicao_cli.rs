@@ -240,6 +240,13 @@ enum ModoDoIndice {
     Aquecido,
 }
 
+#[derive(Clone, Copy)]
+enum FluxoDeExecucao {
+    Confirmacao,
+    PreviaEConfirmacao,
+    BuscaNupPreviaEConfirmacao,
+}
+
 fn executar_cenario_com_indice(
     json: bool,
     remover: bool,
@@ -248,38 +255,77 @@ fn executar_cenario_com_indice(
     resposta_post: RespostaPost,
     indice: ModoDoIndice,
 ) -> (Output, Option<Output>, Vec<String>, usize, String) {
-    let (_, saida, releitura, eventos, unidades, estado) = executar_com_previa(
+    let execucao = executar_com_previa(
         json,
         remover,
         escolha_previa,
         confirmar,
         resposta_post,
         indice,
-        false,
+        FluxoDeExecucao::Confirmacao,
     );
-    (saida, releitura, eventos, unidades, estado)
+    (
+        execucao.confirmacao,
+        execucao.releitura,
+        execucao.eventos,
+        execucao.unidades,
+        execucao.estado,
+    )
 }
 
 fn executar_jornada_com_indice(
     remover: bool,
     indice: ModoDoIndice,
 ) -> (Output, Output, Vec<String>, usize, String) {
-    let (previa, confirmacao, _, eventos, unidades, estado) = executar_com_previa(
+    let execucao = executar_com_previa(
         true,
         remover,
         None,
         true,
         RespostaPost::Original,
         indice,
+        FluxoDeExecucao::PreviaEConfirmacao,
+    );
+    assert!(execucao.busca.is_none());
+    (
+        execucao.previa.expect("prévia anterior à confirmação"),
+        execucao.confirmacao,
+        execucao.eventos,
+        execucao.unidades,
+        execucao.estado,
+    )
+}
+
+fn executar_jornada_com_busca_nup(
+    indice: ModoDoIndice,
+) -> (Output, Output, Output, Vec<String>, usize, String) {
+    let execucao = executar_com_previa(
         true,
+        false,
+        None,
+        true,
+        RespostaPost::Original,
+        indice,
+        FluxoDeExecucao::BuscaNupPreviaEConfirmacao,
     );
     (
-        previa.expect("prévia anterior à confirmação"),
-        confirmacao,
-        eventos,
-        unidades,
-        estado,
+        execucao.busca.expect("busca exata antes da prévia"),
+        execucao.previa.expect("prévia anterior à confirmação"),
+        execucao.confirmacao,
+        execucao.eventos,
+        execucao.unidades,
+        execucao.estado,
     )
+}
+
+struct ExecucaoAtribuicao {
+    busca: Option<Output>,
+    previa: Option<Output>,
+    confirmacao: Output,
+    releitura: Option<Output>,
+    eventos: Vec<String>,
+    unidades: usize,
+    estado: String,
 }
 
 fn executar_com_previa(
@@ -289,15 +335,10 @@ fn executar_com_previa(
     confirmar: bool,
     resposta_post: RespostaPost,
     indice: ModoDoIndice,
-    previa_antes: bool,
-) -> (
-    Option<Output>,
-    Output,
-    Option<Output>,
-    Vec<String>,
-    usize,
-    String,
-) {
+    fluxo: FluxoDeExecucao,
+) -> ExecucaoAtribuicao {
+    let previa_antes = !matches!(fluxo, FluxoDeExecucao::Confirmacao);
+    let buscar_antes = matches!(fluxo, FluxoDeExecucao::BuscaNupPreviaEConfirmacao);
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.treinamento.unb.br");
     let origem = pasta.privado("origem", ORIGEM);
@@ -320,7 +361,32 @@ fn executar_com_previa(
     let parar = Arc::new(AtomicBool::new(false));
     let parar_servidor = Arc::clone(&parar);
     let servidor = thread::spawn(move || {
-        let (db, origem) = banco();
+        let (mut db, origem) = banco();
+        if buscar_antes {
+            iesei::documentos_simulados::registrar_processo(
+                &db,
+                &origem,
+                CENARIO,
+                &iesei::documentos_simulados::Processo {
+                    id: "10".into(),
+                    nup: NUP.into(),
+                    unidade: "TESTE".into(),
+                },
+            )
+            .unwrap();
+            iesei::pesquisa_processo::registrar_orgaos(
+                &mut db,
+                &origem,
+                CENARIO,
+                &UnidadeExibida::nova("TESTE").unwrap(),
+                &[iesei::pesquisa_processo::Orgao {
+                    id: "0".into(),
+                    nome: "Padrão".into(),
+                    selecionado: true,
+                }],
+            )
+            .unwrap();
+        }
         while let Some(mut canal) = aceitar(&escuta, &parar_servidor) {
             atender_http(&mut canal, Some((&db, &origem, CENARIO))).unwrap();
         }
@@ -385,6 +451,15 @@ fn executar_com_previa(
         "--sem-marcadores",
         "--sem-documentos",
     ];
+    let busca = buscar_antes.then(|| {
+        executar_cli(
+            arquivos,
+            &pasta,
+            porta,
+            &["--json", "processo", "buscar", NUP],
+            indice,
+        )
+    });
     if indice == ModoDoIndice::Aquecido {
         let inicial = executar_cli(arquivos, &pasta, porta, &leitura, indice);
         assert!(
@@ -416,7 +491,15 @@ fn executar_com_previa(
     tunel.join().unwrap();
     let (total, atribuicao_final) = servidor.join().unwrap();
     let trilha = eventos.lock().unwrap().clone();
-    (previa, saida, releitura, trilha, total, atribuicao_final)
+    ExecucaoAtribuicao {
+        busca,
+        previa,
+        confirmacao: saida,
+        releitura,
+        eventos: trilha,
+        unidades: total,
+        estado: atribuicao_final,
+    }
 }
 
 // A mesma sessão privada serve às duas invocações independentes da CLI.
@@ -465,6 +548,9 @@ mod confirmacao;
 
 #[path = "aies_atribuicao_cli/jornada.rs"]
 mod jornada;
+
+#[path = "aies_atribuicao_cli/busca_nup_jornada.rs"]
+mod busca_nup_jornada;
 
 #[path = "aies_atribuicao_cli/listagem_reuso.rs"]
 mod listagem_reuso;
