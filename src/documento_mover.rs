@@ -16,7 +16,7 @@ use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
     abrir_arvore_pelo_trabalho, abrir_arvore_pelo_trabalho_com_html, abrir_documento_com_unidade,
-    obter_processo, reler_arvore_publicada,
+    obter_processo, reler_arvore_publicada, reler_arvore_publicada_com_unidade,
 };
 use crate::visao_do_controle::EnvioDoControle as _;
 use anyhow::{Context, Result, ensure};
@@ -310,11 +310,7 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     } else {
         None
     };
-    let arvore_da_abertura = if pedido.unidade.is_none() {
-        arvore_processual_da_origem(&aberto).cloned()
-    } else {
-        None
-    };
+    let arvore_da_abertura = arvore_processual_da_origem(&aberto).cloned();
     let mut feito = Movimentacao {
         numero: aberto.numero,
         id_documento: aberto.id_documento,
@@ -353,10 +349,15 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     feito.resposta_post_reconhecida = Some(falha.is_none());
     // As duas árvores são novas observações, inclusive após erro do POST.
     let origem = (|| {
+        let reler = if pedido.unidade.is_some() {
+            reler_arvore_publicada_com_unidade
+        } else {
+            reler_arvore_publicada
+        };
         if let Some(endereco) = arvore_da_abertura.as_ref()
-            && let Some(arvore) = reler_arvore_publicada(
+            && let Some(arvore) = reler(
                 sessao,
-                &leitura(&origem_nup, None, false),
+                &leitura(&origem_nup, pedido.unidade, false),
                 indice,
                 &mut rede,
                 endereco,

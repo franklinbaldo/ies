@@ -52,7 +52,13 @@ fn movimento_rele_origem_pelo_link_ja_publicado_no_controle() {
 
 #[test]
 fn movimento_volta_ao_trabalho_quando_a_arvore_processual_expira() {
-    let (saida, trilha) = mover_com_arvore_da_origem_expirada(&[
+    for unidade in [None, Some("TESTE")] {
+        conferir_expiracao_da_arvore(unidade);
+    }
+}
+
+fn conferir_expiracao_da_arvore(unidade: Option<&str>) {
+    let mut args = vec![
         "--json",
         "documento",
         "--processo",
@@ -64,7 +70,11 @@ fn movimento_volta_ao_trabalho_quando_a_arvore_processual_expira() {
         "--motivo",
         "Conferência do vínculo",
         "--confirmar",
-    ]);
+    ];
+    if let Some(unidade) = unidade {
+        args.extend(["--unidade", unidade]);
+    }
+    let (saida, trilha) = mover_com_arvore_da_origem_expirada(&args);
     assert_eq!(saida.status.code(), Some(0), "trilha={trilha:?}");
     assert_eq!(json(&saida)["confirmado"], true);
     assert_eq!(trilha.len(), 12, "trilha={trilha:?}");
