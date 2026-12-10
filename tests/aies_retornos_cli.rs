@@ -23,6 +23,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 mod falha_cli;
 use falha_cli::falha;
 
+#[path = "aies_retornos_cli/relogin.rs"]
+mod relogin;
+
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "aies-05-retornos";
 

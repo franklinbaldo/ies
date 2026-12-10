@@ -2,12 +2,72 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::indice_local::{self, IndiceLocal};
+use crate::sessao_login::{ControleDoRelogin, Relogado};
 use crate::transporte::{
     contagem::ContagemDeRequisicoes, envio_post::ler_tela_contada, sessao::ReferenciasDaSessao,
 };
 use crate::unidade_retornos_web::{self, ErroLeituraRetornos};
 use crate::{configuracao, controle_reconhecido, relogin_cli};
 use serde_json::json;
+
+fn ler_web(
+    arquivos: &configuracao::ArquivosDeAcesso,
+    indice: &IndiceLocal,
+    unidade: Option<&str>,
+    alvo: Option<crate::unidade_retornos::MesAno>,
+    controle_login: Option<&ControleDoRelogin>,
+) -> Result<(String, unidade_retornos_web::Leitura), ErroLeituraRetornos> {
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)
+            .map_err(ErroLeituraRetornos::Transporte)?;
+    let colheita = Colheita::das_referencias(indice, &sessao);
+    let mut contagem = ContagemDeRequisicoes::default();
+    let acao = AcaoDoSei::RetornoProgramadoListar;
+    let guardada = colheita.tentar_lista(
+        acao,
+        unidade,
+        |url| ler_tela_contada(&sessao, url, &mut contagem),
+        |tela, nome| unidade_retornos_web::confirma_calendario(&tela, nome).then_some(tela),
+    )?;
+    let (unidade_atual, calendario) = match guardada {
+        Some(par) => par,
+        None => {
+            // Uma oferta recusada exige Controle fresco; o Controle do login
+            // só substitui a descoberta quando nenhum GET indexado foi feito.
+            let controle_login = controle_login.filter(|_| contagem.total_u8() == 0);
+            let controle = relogin_cli::tela_do_controle_via(&sessao, controle_login, || {
+                ler_tela_contada(&sessao, sessao.url_do_controle(), &mut contagem)
+            })?;
+            let nome = controle_reconhecido::unidade_do_controle(&controle.html)?;
+            if unidade.is_some_and(|esperada| esperada != nome) {
+                return Err(ErroLeituraRetornos::UnidadeDiferenteDaSolicitada);
+            }
+            colheita.colher(&controle.html, Some(&controle.mime));
+            let url =
+                unidade_retornos_web::menu(&controle.html, &controle.url, &controle.instalacao)?;
+            let tela = ler_tela_contada(&sessao, &url, &mut contagem)?;
+            let dom = crate::tela_html::arvore(&tela.html);
+            if !crate::controle_contexto::unidade_publicada_compativel(&dom, &nome)? {
+                return Err(ErroLeituraRetornos::UnidadeDiferenteDaSolicitada);
+            }
+            // Persistência do menu segue condicionada à prova existente do
+            // calendário e da unidade, sem antecipar a oferta no relogin.
+            if unidade_retornos_web::confirma_calendario(&tela, &nome) {
+                colheita.guardar_menu_contextual(acao, &url, &nome);
+            }
+            (nome, tela)
+        }
+    };
+    let mut resultado = unidade_retornos_web::ler_calendario(
+        calendario.url,
+        calendario.html,
+        &calendario.instalacao,
+        alvo,
+        |url| Ok(ler_tela_contada(&sessao, url, &mut contagem)?.html),
+    )?;
+    resultado.requisicoes = contagem.total_u8();
+    Ok((unidade_atual, resultado))
+}
 
 /// `alvo`: o mês já conferido pelo clap (`--mes`).
 pub(super) fn listar(
@@ -17,62 +77,17 @@ pub(super) fn listar(
 ) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
-    let ((atual, resultado), nota) = relogin_cli::ler(
+    let ((atual, resultado), nota) = relogin_cli::ler_reusando_controle(
         &arquivos,
         &indice,
         unidade,
         ErroLeituraRetornos::sessao_encerrada,
-        || {
-            let sessao = ReferenciasDaSessao::ler(
-                &arquivos.url_controle,
-                &arquivos.origem,
-                &arquivos.cookie,
-            )
-            .map_err(ErroLeituraRetornos::Transporte)?;
-            let colheita = Colheita::das_referencias(&indice, &sessao);
-            let mut contagem = ContagemDeRequisicoes::default();
-            let acao = AcaoDoSei::RetornoProgramadoListar;
-            let guardada = colheita.tentar_lista(
-                acao,
-                unidade,
-                |url| ler_tela_contada(&sessao, url, &mut contagem),
-                |tela, nome| unidade_retornos_web::confirma_calendario(&tela, nome).then_some(tela),
-            )?;
-            let (unidade_atual, calendario) = match guardada {
-                Some(par) => par,
-                None => {
-                    let controle =
-                        ler_tela_contada(&sessao, sessao.url_do_controle(), &mut contagem)?;
-                    let nome = controle_reconhecido::unidade_do_controle(&controle.html)?;
-                    if unidade.is_some_and(|esperada| esperada != nome) {
-                        return Err(ErroLeituraRetornos::UnidadeDiferenteDaSolicitada);
-                    }
-                    colheita.colher(&controle.html, Some(&controle.mime));
-                    let url = unidade_retornos_web::menu(
-                        &controle.html,
-                        &controle.url,
-                        &controle.instalacao,
-                    )?;
-                    let tela = ler_tela_contada(&sessao, &url, &mut contagem)?;
-                    let dom = crate::tela_html::arvore(&tela.html);
-                    if !crate::controle_contexto::unidade_publicada_compativel(&dom, &nome)? {
-                        return Err(ErroLeituraRetornos::UnidadeDiferenteDaSolicitada);
-                    }
-                    if unidade_retornos_web::confirma_calendario(&tela, &nome) {
-                        colheita.guardar_menu_contextual(acao, &url, &nome);
-                    }
-                    (nome, tela)
-                }
-            };
-            let mut resultado = unidade_retornos_web::ler_calendario(
-                calendario.url,
-                calendario.html,
-                &calendario.instalacao,
-                alvo,
-                |url| Ok(ler_tela_contada(&sessao, url, &mut contagem)?.html),
-            )?;
-            resultado.requisicoes = contagem.total_u8();
-            Ok((unidade_atual, resultado))
+        || ler_web(&arquivos, &indice, unidade, alvo, None),
+        |relogado| match relogado {
+            Relogado::LoginRealizado { controle, .. } => {
+                Some(ler_web(&arquivos, &indice, unidade, alvo, Some(&controle)))
+            }
+            Relogado::GeracaoJaTrocada => None,
         },
     )
     .map_err(relogin_cli::subir)?;
