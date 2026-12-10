@@ -44,9 +44,10 @@ fn replay_original_unidade_grupos_acompanhamento() {
             &html_lista,
             &unidade,
         );
-        assert_eq!(
-            link_publicado.as_deref(),
-            respostas[2].interacao["response"]["url"].as_str(),
+        assert!(
+            link_publicado.as_deref().is_ok_and(|url| {
+                Some(url) == respostas[2].interacao["response"]["url"].as_str()
+            }),
             "{sigla}: botão de grupos da lista inicial não corresponde ao GET original"
         );
         let (_pasta, indice) = crate::colheita_do_controle::tests::indice();
