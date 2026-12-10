@@ -422,8 +422,7 @@ fn duplicacao_guarda_a_arvore_para_ler_o_corpo_da_copia_na_mesma_sessao() {
 #[test]
 fn previa_aquecida_antes_de_duplicar_mantem_confirmacao_e_releitura() {
     let mut confirmacao = None;
-    let mut escrita_antes_da_leitura = Vec::new();
-    let (previa, leitura, (oferta, jornada), antes, depois) =
+    let (_previa_saida, leitura, (oferta, jornada), antes, depois) =
         super::executar_em_bancada_com_jornada(
             COMANDO,
             false,
@@ -434,13 +433,12 @@ fn previa_aquecida_antes_de_duplicar_mantem_confirmacao_e_releitura() {
                 url: super::ORIGEM,
                 corpo_post: None,
             },
-            |executar, saida, _indice, trilha| {
+            |executar, saida, _indice, _trilha| {
                 assert!(saida.status.success());
                 let previa: Value = serde_json::from_slice(&saida.stdout).ok()?;
                 let mut args = COMANDO.to_vec();
                 args.push("--confirmar");
                 let confirmada = executar(&args);
-                escrita_antes_da_leitura = trilha.lock().ok()?.clone();
                 let recibo: Value = serde_json::from_slice(&confirmada.stdout).ok()?;
                 let ler = vec!["--json", "documento", recibo["novo_documento"].as_str()?];
                 let leitura = executar(&ler);
@@ -449,7 +447,7 @@ fn previa_aquecida_antes_de_duplicar_mantem_confirmacao_e_releitura() {
             },
         );
 
-    let (confirmada, recibo, previa) = confirmacao.expect("confirmação após a prévia");
+    let (confirmada, recibo, _previa_recibo) = confirmacao.expect("confirmação após a prévia");
     assert!(confirmada.status.success());
     assert_eq!(recibo["confirmado"], true);
     assert!(leitura.as_ref().is_some_and(|o| o.status.success()));
@@ -462,19 +460,35 @@ fn previa_aquecida_antes_de_duplicar_mantem_confirmacao_e_releitura() {
     let confirmadas: u64 = recibo["requisicoes"].as_u64().unwrap();
     let requisicoes_leitura = lido["requisicoes"].as_u64().unwrap();
     assert_eq!(recibo_leitura(&confirmada), confirmadas);
-    let previa_requisicoes = previa["requisicoes"].as_u64().unwrap() as usize;
-    assert_eq!(
-        escrita_antes_da_leitura.len(),
-        previa_requisicoes + confirmadas as usize
-    );
     let (escrita, leitura_http) = jornada.split_at(confirmadas as usize);
     assert_eq!(leitura_http.len(), requisicoes_leitura as usize);
+    assert_eq!((oferta.len(), escrita.len(), leitura_http.len()), (4, 6, 2));
     assert_eq!(
-        escrita
-            .iter()
-            .filter(|pedido| pedido.starts_with("POST "))
-            .count(),
-        1
+        oferta,
+        [
+            "GET procedimento_controlar 200",
+            "GET procedimento_trabalhar 200",
+            "GET procedimento_visualizar 200",
+            "GET procedimento_duplicar 200",
+        ]
+    );
+    assert_eq!(
+        escrita,
+        [
+            "GET procedimento_trabalhar 200",
+            "GET procedimento_visualizar 200",
+            "GET procedimento_duplicar 200",
+            "POST procedimento_duplicar 200",
+            "GET procedimento_trabalhar 200",
+            "GET procedimento_visualizar 200",
+        ]
+    );
+    assert_eq!(
+        leitura_http,
+        [
+            "GET procedimento_visualizar 200",
+            "GET documento_visualizar 200",
+        ]
     );
     assert_eq!(lido["documentos"].as_array().unwrap().len(), 1);
     let documento = &lido["documentos"][0];
@@ -506,7 +520,7 @@ fn previa_aquecida_antes_de_duplicar_mantem_confirmacao_e_releitura() {
     assert_eq!(copia.numero_processo, novo.processo.numero);
     assert_eq!(copia.revisoes[0].html_corpo, CONTEUDO_B);
     println!(
-        "prévia={} confirmação={} leitura={} pedidos_jornada={:?}",
-        previa["requisicoes"], confirmadas, requisicoes_leitura, oferta
+        "prévia={:?} confirmação={:?} leitura={:?}",
+        oferta, escrita, leitura_http
     );
 }
