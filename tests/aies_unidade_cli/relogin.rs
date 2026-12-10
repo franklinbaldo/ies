@@ -22,7 +22,7 @@ fn responder_tls(canal: &mut impl Write, status: &str, cabecalhos: &[&str], corp
     .unwrap();
 }
 
-fn executar_lista(categoria: &str) -> (Output, Vec<String>, bool) {
+fn executar_lista(categoria: &str, detalhada: bool) -> (Output, Vec<String>, bool) {
     let pasta = Pasta::com_modo(0o700);
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -112,11 +112,17 @@ fn executar_lista(categoria: &str) -> (Output, Vec<String>, bool) {
                     )],
                     "",
                 ),
+                _ if detalhada && metodo == "GET" => responder_tls(
+                    &mut canal,
+                    "200 OK",
+                    &["Content-Type: text/html; charset=UTF-8"],
+                    &controle_detalhado(),
+                ),
                 _ => responder_tls(
                     &mut canal,
                     "200 OK",
                     &["Content-Type: text/html; charset=UTF-8"],
-                    &controle_com_link("procedimento_trabalhar", &"b".repeat(64)),
+                    &controle_resumido(),
                 ),
             }
             canal.flush().unwrap();
@@ -125,7 +131,7 @@ fn executar_lista(categoria: &str) -> (Output, Vec<String>, bool) {
         (eventos, indice_ausente)
     });
     let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
-        .args(["--json", "unidade", categoria])
+        .args(["--json", "--unidade", "TESTE", "unidade", categoria])
         .env("IES_URL_CONTROLE_FILE", url)
         .env("IES_COOKIE_FILE", cookie)
         .env("IES_ORIGEM_FILE", origem)
@@ -149,29 +155,46 @@ fn executar_lista(categoria: &str) -> (Output, Vec<String>, bool) {
     (saida, eventos, pasta_indice.join("ies.sqlite3").exists())
 }
 
+fn controle_detalhado() -> String {
+    format!(
+        "<html><body><a id='lnkInfraUnidade'>TESTE</a><form id='frmProcedimentoControlar' method='post' action='controlador.php?acao=procedimento_controlar&amp;acao_origem=procedimento_controlar&amp;infra_hash={}'><input type='hidden' id='hdnTipoVisualizacao' name='hdnTipoVisualizacao' value='D'><input type='hidden' id='hdnDetalhadoPaginaAtual' name='hdnDetalhadoPaginaAtual' value='0'><input type='hidden' id='hdnDetalhadoHashCriterios' name='hdnDetalhadoHashCriterios' value='criterio'><table id='tblProcessosDetalhado' class='tabelaControle'><caption>Processos (0 registros):</caption></table></form></body></html>",
+        "b".repeat(64)
+    )
+}
+
+fn controle_resumido() -> String {
+    format!(
+        "<html><body><a id='lnkInfraUnidade'>TESTE</a><form id='frmProcedimentoControlar' method='post' action='controlador.php?acao=procedimento_controlar&amp;acao_origem=procedimento_controlar&amp;infra_hash={}'><input type='hidden' id='hdnTipoVisualizacao' name='hdnTipoVisualizacao' value='R'><table id='tblProcessosRecebidos' class='tabelaControle'><caption>0 registros:</caption></table><table id='tblProcessosGerados' class='tabelaControle'><caption>0 registros:</caption></table></form></body></html>",
+        "b".repeat(64)
+    )
+}
+
 #[test]
 fn relogin_reutiliza_controle_para_recebidos_e_gerados() {
     for categoria in ["recebidos", "gerados"] {
-        let (saida, eventos, indice_criado) = executar_lista(categoria);
-        assert!(
-            saida.status.success(),
-            "{}; trilha {eventos:?}",
-            String::from_utf8_lossy(&saida.stderr)
-        );
-        let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
-        assert_eq!(valor["categoria"], categoria);
-        assert_eq!(valor["unidade"], "TESTE");
-        assert_eq!(valor["requisicoes"], 5);
-        assert_eq!(
-            eventos,
-            [
+        for detalhada in [false, true] {
+            let (saida, eventos, indice_criado) = executar_lista(categoria, detalhada);
+            assert!(
+                saida.status.success(),
+                "{}; trilha {eventos:?}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+            let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(valor["categoria"], categoria);
+            assert_eq!(valor["unidade"], "TESTE");
+            assert_eq!(valor["requisicoes"], if detalhada { 6 } else { 5 });
+            let mut esperado = vec![
                 "GET procedimento_controlar",
                 "GET raiz",
                 "POST login",
                 "GET inicializar",
-                "GET procedimento_controlar"
-            ]
-        );
-        assert!(indice_criado);
+                "GET procedimento_controlar",
+            ];
+            if detalhada {
+                esperado.push("POST procedimento_controlar");
+            }
+            assert_eq!(eventos, esperado);
+            assert!(indice_criado);
+        }
     }
 }
