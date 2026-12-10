@@ -17,6 +17,7 @@ use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_te
 use crate::processo_obter::{
     EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_arvore_pelo_trabalho,
     abrir_para_escrever, obter_processo, reler_arvore_publicada,
+    reler_arvore_publicada_com_unidade,
 };
 use crate::transporte::{FalhaTransporte, decodificar_resposta_xml};
 use crate::visao_do_controle::EnvioDoControle as _;
