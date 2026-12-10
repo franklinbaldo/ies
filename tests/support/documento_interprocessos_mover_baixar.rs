@@ -45,6 +45,29 @@ pub fn executar(
     )
 }
 
+pub fn executar_com_destino_aquecido(
+    args_mover: &[&str],
+    args_baixar: &[&str],
+) -> (Output, Output, Vec<String>, Vec<String>, Vec<String>) {
+    let args_mover = [args_mover, &["__destino_aquecido"]].concat();
+    let (mover, baixar, trilha_mover, trilha_baixar, aquecimento) =
+        super::executar_com_etapa_seguinte(
+            true,
+            EstadoExtra::Movimento(true),
+            false,
+            true,
+            &args_mover,
+            Some(args_baixar),
+        );
+    (
+        mover,
+        baixar.expect("segunda etapa executada"),
+        trilha_mover,
+        trilha_baixar,
+        aquecimento,
+    )
+}
+
 pub fn previa_apos_abrir_processo(
     indice_vazio: bool,
     args_abertura: &[&str],
