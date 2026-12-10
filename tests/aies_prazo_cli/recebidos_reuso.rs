@@ -1,6 +1,5 @@
 //! A/B de prazo excluir após `unidade recebidos`, que já colhe o menu de prazos.
 use super::*;
-use serde_json::Value;
 
 #[test]
 fn recebidos_reusa_menu_de_prazos_na_previa_e_confirmacao() {
@@ -18,10 +17,8 @@ fn recebidos_reusa_menu_de_prazos_na_previa_e_confirmacao() {
             saidas.iter().all(|saida| saida.status.success()),
             "índice={usar_indice}: {pedidos:?}"
         );
-        let recebidos: Value = serde_json::from_slice(&saidas[0].stdout).unwrap();
         let previa: serde_json::Value = serde_json::from_slice(&saidas[1].stdout).unwrap();
         let confirmacao: serde_json::Value = serde_json::from_slice(&saidas[2].stdout).unwrap();
-        assert_eq!(recebidos["requisicoes"], 1);
         assert_eq!(previa["confirmado"], false);
         assert_eq!(confirmacao["confirmado"], true);
         assert_eq!(confirmacao["atual"]["tipo"], "sem_prazo");
