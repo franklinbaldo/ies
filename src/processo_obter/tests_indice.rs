@@ -312,7 +312,7 @@ fn oferta_da_busca_exata_de_outro_nup_e_descartada_antes_de_aprender() {
         &amb,
         None,
         vec![
-            ok(trabalhar(outro).replace(&formulario_rapida(), "")),
+            ok(trabalhar(outro).replace(&formulario_rapido(), "")),
             ok(arvore_de(outro, outro_nup)),
             ok(controle(&[(ID, NUP)])),
             ok(trabalhar(ID)),
