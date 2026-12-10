@@ -240,7 +240,11 @@ fn conferir_leitura_e_previa(com_propriedades: bool) {
     assert_eq!(previa["descricao_anterior"], "Descrição existente");
     assert_eq!(previa["id_documento"], "2");
     assert_eq!(previa["estado"], "previa");
-    assert_eq!(previa["requisicoes"], 1, "{trilha:?}");
+    assert_eq!(
+        previa["requisicoes"],
+        if com_propriedades { 1 } else { 3 },
+        "{trilha:?}"
+    );
     assert!(
         trilha
             .last()

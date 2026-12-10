@@ -179,7 +179,7 @@ pub(super) fn abrir<V: EnvioDoProcesso>(
         &aberto.cookie,
         (&processo, &documento),
         &link,
-        Some(&html),
+        &html,
     );
     Ok(CadastroAberto {
         processo,
@@ -201,14 +201,12 @@ pub(crate) fn guardar_oferta(
     cookie: &CookieLido,
     (processo, documento): (&str, &str),
     link: &crate::propriedades_documento::LinkDoCadastro,
-    cadastro: Option<&HtmlServido>,
+    html: &HtmlServido,
 ) {
     if link.fonte == ACAO
         && let Ok(unidade) = unidade_dos_links(url_do_controle)
         && unidade_dos_links(&link.url).as_ref() == Ok(&unidade)
-        && cadastro.is_none_or(|html| {
-            unidade_do_formulario(instalacao, html, processo, documento, &unidade)
-        })
+        && unidade_do_formulario(instalacao, html, processo, documento, &unidade)
     {
         let geracao = crate::sessao_login::geracao_da_sessao(cookie);
         indice.guardar_link(
