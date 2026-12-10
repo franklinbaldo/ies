@@ -183,6 +183,11 @@ impl ReferenciasDaSessao {
         &self.cookie
     }
 
+    /// O Controle em memória só pertence a este retrato exato da sessão.
+    pub(crate) fn confere_geracao(&self, url: &str, cookie: &str) -> bool {
+        self.url_do_controle == url && self.cookie.valor().is_ok_and(|atual| atual == cookie)
+    }
+
     /// A URL do Controle é da origem autorizada (o que guarda o cookie).
     pub(crate) fn conferir_controle(&self) -> Result<(), FalhaTransporte> {
         validar_origem(&self.url_do_controle, &self.origem)
@@ -282,6 +287,16 @@ mod tests {
         assert!(!format!("{sessao:?}").contains("infra_hash"));
         assert!(!format!("{sessao:?}").contains("sei.exemplo.gov.br"));
         assert!(!format!("{sessao:?}").contains("SINTETICO"));
+    }
+
+    #[test]
+    fn oferta_do_controle_exige_url_e_cookie_da_mesma_geracao() {
+        let arquivos = ArquivosTeste::novos(ORIGEM, Some("PHPSESSID=SINTETICO\n"));
+        let sessao =
+            ReferenciasDaSessao::ler(&arquivos.url, &arquivos.origem, &arquivos.cookie).unwrap();
+        assert!(sessao.confere_geracao(URL, "PHPSESSID=SINTETICO"));
+        assert!(!sessao.confere_geracao("https://outro.exemplo.gov.br/", "PHPSESSID=SINTETICO"));
+        assert!(!sessao.confere_geracao(URL, "PHPSESSID=OUTRO"));
     }
 
     #[test]
