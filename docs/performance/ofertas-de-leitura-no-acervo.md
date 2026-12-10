@@ -88,3 +88,18 @@ valores na tela fresca antes de aproveitar o link guardado na prévia.
 
 [Criação de processo relacionado](../../cassettes/pen1/processo-criar-relacionado-pen1--c8d663fd7a0c.md) ·
 [Remoção de relacionamento](../../cassettes/pen1/processo-relacionar-remover-pen1--3ed1bd40300e.md)
+
+## Autocomplete de contato e assunto
+
+As sete cassettes `cadastro-busca` registram um POST de consulta de assunto
+e dois de contato cada. A URL de cada consulta tem assinatura e o mesmo
+sistema e unidade numérica do Controle. O formulário de pesquisa publica
+a URL usada no POST. As duas consultas de contato usam a mesma URL em cada
+cassette, inclusive quando a resposta vem vazia.
+
+As gravações mostram um GET do formulário antes de cada consulta. Para
+medir uma chamada direta, a bancada precisa reaproveitar o escopo e os
+parâmetros publicados pelo formulário e comparar a resposta do POST
+com a da navegação atual.
+
+[Replay dos sete catálogos](https://github.com/franklinbaldo/ies/actions/runs/48556761691) · [Código da auditoria](../../src/pesquisa_web/selecoes/testes/catalogos.rs)
