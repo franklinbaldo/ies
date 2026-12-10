@@ -289,6 +289,14 @@ pub(super) fn consultar_sugestoes_com_origem<V: EnvioDoControle>(
         resposta.mime.split(';').next().unwrap_or_default().trim(),
         "application/xml" | "text/xml"
     ) {
+        if crate::mime_web::e_html(&resposta.mime) {
+            return match crate::transporte::decodificar_resposta(resposta) {
+                Err(crate::transporte::FalhaTransporte::PaginaDeLoginRecebidaNoControle) => {
+                    Err(crate::transporte::FalhaTransporte::PaginaDeLoginRecebidaNoControle.into())
+                }
+                _ => Err(ErroBuscaDeProcesso::ContatoRespostaNaoReconhecida),
+            };
+        }
         return Err(ErroBuscaDeProcesso::ContatoRespostaNaoReconhecida);
     }
     let mime = resposta.mime.clone();
