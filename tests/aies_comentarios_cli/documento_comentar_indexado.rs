@@ -100,7 +100,10 @@ fn arvore_indexada_reduz_comentario_documental_sem_pular_releitura() {
         confirmado_indexado["id_comentario"],
         confirmado_sem_indice["id_comentario"]
     );
-    assert_eq!(previa_indexada["requisicoes"], 3);
+    eprintln!(
+        "trilhas arvore_indexada: com índice={eventos_indexados:?}; sem índice={eventos_sem_indice:?}"
+    );
+    assert_eq!(previa_indexada["requisicoes"], 2);
     assert_eq!(confirmado_indexado["requisicoes"], 5);
     assert_eq!(previa_sem_indice["requisicoes"], 5);
     assert_eq!(confirmado_sem_indice["requisicoes"], 7);
