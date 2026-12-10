@@ -22,33 +22,42 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
     Some((|| {
         let arquivos = configuracao::arquivos_de_acesso()?;
         let indice = IndiceLocal::da_configuracao(&arquivos);
-        let (mut resultado, nota) = relogin_cli::ler(
+        let buscar = |controle_login: Option<&crate::sessao_login::ControleDoRelogin>| {
+            let referencias = transporte::sessao::ReferenciasDaSessao::ler(
+                &arquivos.url_controle,
+                &arquivos.origem,
+                &arquivos.cookie,
+            )
+            .map_err(|erro| {
+                crate::processo_comentarios_web::ErroProcessoComentarios::Transporte(erro)
+            })?;
+            let controle_do_relogin =
+                relogin_cli::tela_do_proprio_relogin(&referencias, controle_login);
+            let sessao = SessaoDoProcesso {
+                url_do_controle: referencias.url_do_controle(),
+                origem: referencias.origem(),
+                cookie: referencias.cookie(),
+            };
+            processo_comentarios_web::ler(
+                &sessao,
+                &nup,
+                cli.unidade.as_deref(),
+                &indice,
+                &mut EnvioHttps,
+                controle_do_relogin,
+            )
+        };
+        let (mut resultado, nota) = relogin_cli::ler_reusando_controle(
             &arquivos,
             &indice,
             cli.unidade.as_deref(),
             crate::processo_comentarios_web::ErroProcessoComentarios::sessao_encerrada,
-            || {
-                let referencias = transporte::sessao::ReferenciasDaSessao::ler(
-                    &arquivos.url_controle,
-                    &arquivos.origem,
-                    &arquivos.cookie,
-                )
-                .map_err(|erro| {
-                    crate::processo_comentarios_web::ErroProcessoComentarios::Transporte(erro)
-                })?;
-                let sessao = SessaoDoProcesso {
-                    url_do_controle: referencias.url_do_controle(),
-                    origem: referencias.origem(),
-                    cookie: referencias.cookie(),
-                };
-                let resultado = processo_comentarios_web::ler(
-                    &sessao,
-                    &nup,
-                    cli.unidade.as_deref(),
-                    &indice,
-                    &mut EnvioHttps,
-                )?;
-                Ok(resultado)
+            || buscar(None),
+            |relogado| match relogado {
+                crate::sessao_login::Relogado::LoginRealizado { controle, .. } => {
+                    Some(buscar(Some(&controle)))
+                }
+                crate::sessao_login::Relogado::GeracaoJaTrocada => None,
             },
         )
         .map_err(relogin_cli::subir)?;

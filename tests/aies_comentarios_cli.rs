@@ -259,6 +259,8 @@ fn com_bancada<T>(
     let expirar_no_tunel = Arc::clone(&expirar_sessao);
     let recusar_oferta = Arc::new(AtomicBool::new(false));
     let recusar_no_tunel = Arc::clone(&recusar_oferta);
+    let oferecer_processo_no_controle = Arc::new(AtomicBool::new(false));
+    let oferta_no_tunel = Arc::clone(&oferecer_processo_no_controle);
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(tls_id).unwrap();
         let mut estado = relogin_support::TunelEstado {
@@ -269,6 +271,7 @@ fn com_bancada<T>(
         let sinais = relogin_support::SinaisDoTunel {
             expirar_sessao: &expirar_no_tunel,
             recusar_oferta: &recusar_no_tunel,
+            oferecer_processo_no_controle: &oferta_no_tunel,
         };
         while let Some(tcp) = aceitar(&proxy, &stopped) {
             relogin_support::atender_conexao_tunel(
@@ -290,8 +293,12 @@ fn com_bancada<T>(
         if args.contains(&"__recusar_oferta") {
             recusar_oferta.store(true, Ordering::SeqCst);
         }
+        let oferecer_processo = args.contains(&"__controle_util");
         if forcar_relogin {
             expirar_sessao.store(true, Ordering::SeqCst);
+        }
+        if oferecer_processo {
+            oferecer_processo_no_controle.store(true, Ordering::SeqCst);
         }
         let argumentos = args
             .iter()
@@ -301,6 +308,7 @@ fn com_bancada<T>(
                     "__indice",
                     "__sem_indice",
                     "__expirar",
+                    "__controle_util",
                     "__remover_link_comentarios",
                     "__recusar_oferta",
                 ]

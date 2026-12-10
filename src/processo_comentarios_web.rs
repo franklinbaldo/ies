@@ -1,5 +1,6 @@
 //! Leitura somente GET da lista de comentários com identidade do processo.
 //! A fonte da URL é a barra da árvore validada, nunca um endereço sintetizado.
+mod validacao;
 use crate::indice_local::IndiceLocal;
 use crate::processo::NumeroProcesso;
 use crate::processo_comentarios::{
@@ -8,9 +9,11 @@ use crate::processo_comentarios::{
 };
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{
-    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever,
+    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso,
+    abrir_para_escrever_com_controle_do_relogin,
 };
 use crate::transporte::FalhaTransporte;
+pub(crate) use validacao::{endereco_do_cadastro_vazio, formulario_confirma_escopo};
 
 pub(crate) struct Resultado {
     pub(crate) numero: String,
@@ -45,71 +48,6 @@ impl ErroProcessoComentarios {
             | Self::RedirecionamentoNaoComprovado => false,
         }
     }
-}
-
-pub(crate) fn endereco_do_cadastro_vazio(
-    instalacao: &crate::instalacao::Instalacao,
-    localizacao: Option<&str>,
-    lista: &str,
-    id: &str,
-    unidade: Option<&str>,
-) -> Result<String, ErroProcessoComentarios> {
-    let consulta = localizacao
-        .and_then(|loc| crate::formulario_web::consulta_do_controlador(loc, lista))
-        .ok_or(ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
-    let url = crate::arvore_processo::conferir_endereco_relativo(
-        instalacao,
-        &format!("controlador.php?{consulta}"),
-        crate::acao_do_sei::AcaoDoSei::ComentarioCadastrar,
-        id,
-    )
-    .map_err(|_| ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
-    if let Some(unidade) = unidade {
-        conferir_unidade_da_consulta(&format!("controlador.php?{consulta}"), unidade)?;
-    }
-    Ok(url)
-}
-
-fn conferir_unidade_da_consulta(url: &str, unidade: &str) -> Result<(), ErroProcessoComentarios> {
-    let consulta = url
-        .split_once('?')
-        .map(|(_, consulta)| consulta)
-        .ok_or(ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
-    let consulta = crate::consulta_do_controlador::ConsultaDoControlador::ler(consulta)
-        .map_err(|_| ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
-    if consulta.unico("infra_unidade_atual").ok() != Some(unidade)
-        || unidade.is_empty()
-        || !unidade.bytes().all(|byte| byte.is_ascii_digit())
-    {
-        return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
-    }
-    Ok(())
-}
-
-fn acao_do_formulario(html: &crate::tela_html::HtmlServido, formulario: &str) -> Option<String> {
-    let dom = crate::tela_html::arvore(html);
-    let forms = dom.com_id(formulario).collect::<Vec<_>>();
-    let [form] = forms.as_slice() else {
-        return None;
-    };
-    (form.nome() == "form")
-        .then(|| form.atributo("action").map(str::to_owned))
-        .flatten()
-}
-
-pub(crate) fn formulario_confirma_escopo(
-    instalacao: &crate::instalacao::Instalacao,
-    html: &crate::tela_html::HtmlServido,
-    formulario: &str,
-    acao: crate::acao_do_sei::AcaoDoSei,
-    id: &str,
-    unidade: &str,
-) -> bool {
-    let Some(action) = acao_do_formulario(html, formulario) else {
-        return false;
-    };
-    crate::arvore_processo::conferir_endereco_relativo(instalacao, &action, acao, id).is_ok()
-        && conferir_unidade_da_consulta(&action, unidade).is_ok()
 }
 
 /// Uma oferta literal de `comentario_listar`, já conferida contra a sessão,
@@ -164,7 +102,7 @@ pub(crate) fn link_guardado(
             .ok()
         })
         .is_none()
-        || conferir_unidade_da_consulta(&url, &unidade_id).is_err()
+        || validacao::conferir_unidade_da_consulta(&url, &unidade_id).is_err()
     {
         indice.esquecer_link_lido(instalacao, chave, &url);
         return Ok(None);
@@ -315,6 +253,7 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
     unidade: Option<&str>,
     indice: &IndiceLocal,
     envio: &mut V,
+    controle: Option<crate::transporte::envio_post::TelaDoControle>,
 ) -> Result<Resultado, ErroProcessoComentarios> {
     let instalacao = crate::instalacao::Instalacao::interpretar(sessao.origem).ok_or(
         ErroProcessoComentarios::Transporte(FalhaTransporte::OrigemNaoAutorizada),
@@ -325,8 +264,13 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
     {
         return Ok(resultado);
     }
-    let (aberto, acoes) =
-        abrir_para_escrever(sessao, &leitura(nup, unidade, false), indice, &mut rede)?;
+    let (aberto, acoes) = abrir_para_escrever_com_controle_do_relogin(
+        sessao,
+        &leitura(nup, unidade, false),
+        indice,
+        &mut rede,
+        controle,
+    )?;
     let endereco = acoes
         .comentarios
         .as_ref()

@@ -9,6 +9,7 @@ pub(super) struct TunelEstado {
 pub(super) struct SinaisDoTunel<'a> {
     pub(super) expirar_sessao: &'a AtomicBool,
     pub(super) recusar_oferta: &'a AtomicBool,
+    pub(super) oferecer_processo_no_controle: &'a AtomicBool,
 }
 
 const TELA_LOGIN: &str = "<!doctype html><html><head><script>document.getElementById('hdnAcao').value = acao;</script></head><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post' onsubmit='return acaoLogin(2);'><input name='txtUsuario'><input name='pwdSenha'><select name='selOrgao'><option value='TESTE'>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'><button type='submit' name='Acessar'>Acessar</button></form></body></html>";
@@ -73,8 +74,17 @@ pub(super) fn atender_conexao_tunel(
         && path.starts_with("/sei/controlador.php?acao=procedimento_controlar")
         && cookie_b
     {
-        let controle = "<html><body><a id='lnkInfraUnidade' href='#'>TESTE</a><a id='lnkControleProcessos' onclick=\"location.href='/sei/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'\"></a><table id='tblProcessosRecebidos'><caption>0 registros:</caption></table><table id='tblProcessosGerados'><caption>0 registros:</caption></table></body></html>";
-        responder_html(&mut canal, controle);
+        let linha = if sinais.oferecer_processo_no_controle.load(Ordering::SeqCst) {
+            "<tr id='P10'><td><a class='processoNaoVisualizado' href='controlador.php?acao=procedimento_trabalhar&amp;acao_origem=procedimento_controlar&amp;acao_retorno=procedimento_controlar&amp;id_procedimento=10&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'>00001.000001/2026-01</a></td></tr>"
+        } else {
+            ""
+        };
+        let total = if linha.is_empty() { "0" } else { "1" };
+        let controle = format!(
+            "<html><body><a id='lnkInfraUnidade' href='#'>TESTE</a><a id='lnkControleProcessos' onclick=\"location.href='/sei/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}'\"></a><table id='tblProcessosRecebidos'><caption>{total} registros:</caption>{linha}</table><table id='tblProcessosGerados'><caption>0 registros:</caption></table></body></html>",
+            "b".repeat(64)
+        );
+        responder_html(&mut canal, &controle);
         estado.relogin_fase = 5;
     } else if estado.relogin_fase == 5 && !cookie_b {
         canal

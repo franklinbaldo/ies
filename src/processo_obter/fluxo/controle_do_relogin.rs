@@ -2,6 +2,22 @@ use super::{Contexto, ControleLido, OrigemDoTrabalho, Rede, conferir_trabalho};
 use super::{link_do_processo_no_controle, submissao_no_controle};
 use crate::pesquisa_web::fluxo::conferir_unidade_do_controle;
 
+/// Como `abrir_para_escrever`, usando o Controle do relogin somente quando
+/// sua sessão e a oferta do processo passam pelas mesmas conferências.
+pub(crate) fn abrir_para_escrever_com_controle_do_relogin<V: super::EnvioDoProcesso>(
+    sessao: &super::SessaoDoProcesso<'_>,
+    pedido: &super::PedidoDoProcesso<'_>,
+    indice: &crate::indice_local::IndiceLocal,
+    envio: &mut V,
+    controle: Option<crate::transporte::envio_post::TelaDoControle>,
+) -> Result<(super::ProcessoAberto, super::AcoesDeEstado), super::ErroProcessoObter> {
+    let (aberto, acoes, _) =
+        super::abrir_para_escrever_interno(sessao, pedido, indice, envio, false, controle)?;
+    Ok((aberto, acoes))
+}
+
+/// Após uma tentativa anterior, o Controle fresco pode publicar uma oferta
+/// diferente da que o login acabou de guardar.
 pub(super) fn para_abertura<V>(
     contexto: &Contexto<'_>,
     rede: &mut Rede<'_, V>,

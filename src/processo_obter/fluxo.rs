@@ -25,6 +25,7 @@ use crate::transporte::FalhaTransporte;
 use crate::transporte::contagem::ContagemDeRequisicoes;
 
 pub(super) mod controle_do_relogin;
+pub(crate) use controle_do_relogin::abrir_para_escrever_com_controle_do_relogin;
 mod links_guardados;
 mod releitura_destino;
 mod releitura_publicada;
