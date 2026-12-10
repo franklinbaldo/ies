@@ -85,6 +85,46 @@ fn replay_pontos_de_controle_da_ufrj() {
 
 #[test]
 #[ignore = "ZIP original verificado em IES_ACERVO_CACHE, somente offline"]
+fn replay_reuso_do_link_de_pontos_de_controle_na_ufrj() {
+    let json = carregar("ufrj/processo-ponto-de-controle-ufrj--5fb44c4e6a8b.md");
+    let instalacao = gravacao::instalacao(&json).expect("instalação gravada");
+    let respostas = gravacao::respostas(&json);
+    let mut iguais = 0;
+    for (antes, depois) in [(17, 19), (24, 26)] {
+        let primeira = &respostas[antes - 1];
+        let segunda = &respostas[depois - 1];
+        let id = gravacao::id_procedimento(primeira.interacao).expect("processo gravado");
+        assert_eq!(
+            gravacao::id_procedimento(segunda.interacao).as_deref(),
+            Some(id.as_str())
+        );
+        for resposta in [primeira, segunda] {
+            assert_eq!(resposta.operacao, "andamento_situacao_gerenciar");
+        }
+        let url = |resposta: &Resposta<'_>| {
+            resposta.interacao["response"]["url"]
+                .as_str()
+                .expect("URL servida")
+                .to_owned()
+        };
+        let primeira_url = url(primeira);
+        let segunda_url = url(segunda);
+        assert_ne!(
+            ler_tela(&html(primeira), &instalacao, &id, &primeira_url)
+                .expect("tela antes")
+                .ponto_atual,
+            ler_tela(&html(segunda), &instalacao, &id, &segunda_url)
+                .expect("tela depois")
+                .ponto_atual
+        );
+        iguais += usize::from(primeira_url == segunda_url);
+    }
+    println!("Releituras de pontos de controle pela mesma URL assinada: {iguais}/2");
+    assert!(iguais > 0, "nenhuma releitura pelo link anterior");
+}
+
+#[test]
+#[ignore = "ZIP original verificado em IES_ACERVO_CACHE, somente offline"]
 fn replay_pontos_de_controle_nao_oferecidos_em_seis_instalacoes() {
     for (card, passos) in [
         (
