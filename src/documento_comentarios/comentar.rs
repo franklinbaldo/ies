@@ -187,7 +187,7 @@ pub(crate) fn tentar_comentar(cli: &Cli) -> Option<anyhow::Result<()>> {
             )?;
             let depois =
                 consultar(&mut rede, &instalacao, alvo, &url, &aberto.cookie).context(INCERTO)?;
-            conferir_comentarios(&antes, &depois.lista, aceito, texto)?;
+            conferir_comentarios(&antes, &depois, aceito, texto)?;
             id = Some(aceito.to_owned());
         }
         if cli.json {

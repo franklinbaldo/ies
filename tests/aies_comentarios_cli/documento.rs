@@ -215,8 +215,8 @@ fn cli_le_comentarios_documentais_com_arvore_guardada_sem_perder_identidade() {
     assert_eq!(frio["requisicoes"], 4, "{eventos:?}");
     assert_eq!(quente["requisicoes"], 3, "{eventos:?}");
     assert_eq!(sem_indice["requisicoes"], 4, "{eventos:?}");
-    assert_eq!(direto["requisicoes"], 1, "{eventos:?}");
-    assert_eq!(eventos.len(), 12, "{eventos:?}");
+    assert_eq!(direto["requisicoes"], 2, "{eventos:?}");
+    assert_eq!(eventos.len(), 13, "{eventos:?}");
     assert_eq!(
         &eventos[..4],
         [
@@ -235,5 +235,8 @@ fn cli_le_comentarios_documentais_com_arvore_guardada_sem_perder_identidade() {
         ]
     );
     assert_eq!(&eventos[7..11], &eventos[..4]);
-    assert_eq!(&eventos[11..], ["GET comentario_listar"]);
+    assert_eq!(
+        &eventos[11..],
+        ["GET procedimento_visualizar", "GET comentario_listar"]
+    );
 }
