@@ -214,7 +214,7 @@ fn replay_audita_escopo_e_repeticao_de_acompanhamento() {
     );
     for (instalacao, m) in totais {
         println!(
-            "{instalacao} | {} | {} | {} | {} | {} | {} | {} | {} | {}",
+            "{instalacao} | {} | {} | {} | {} | {} | {} | {} | {}",
             m.gerenciar_200,
             m.gerenciar_302,
             m.url_assinada,
