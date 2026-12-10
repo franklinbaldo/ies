@@ -11,6 +11,7 @@ use crate::processo_obter::{
     abrir_documento_na_arvore,
 };
 use crate::tela_html::{HtmlServido, arvore};
+use crate::transporte::FalhaTransporte;
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Documento, DocumentoAcao, Domain, configuracao, relogin_cli};
@@ -209,12 +210,23 @@ struct LeituraDosComentarios {
     requisicoes: u8,
 }
 
+#[derive(Debug, thiserror::Error)]
+enum FalhaDaLeituraDosComentarios {
+    #[error(transparent)]
+    Transporte(#[from] FalhaTransporte),
+    #[error(transparent)]
+    Documento(#[from] ErroDocumentoObter),
+    #[error("{0}")]
+    Outra(String),
+}
+
 fn ler_documento(
     sessao: &SessaoDoProcesso<'_>,
     pedido: &PedidoDoDocumento<'_>,
     indice: &crate::indice_local::IndiceLocal,
-) -> anyhow::Result<LeituraDosComentarios> {
-    let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
+) -> Result<LeituraDosComentarios, FalhaDaLeituraDosComentarios> {
+    let instalacao = Instalacao::interpretar(sessao.origem)
+        .map_err(|erro| FalhaDaLeituraDosComentarios::Outra(erro.to_string()))?;
     let mut envio = EnvioHttps;
     let mut rede = Contador::novo(&mut envio);
     let aberto = abrir_documento_na_arvore(sessao, pedido, indice, &mut rede)?;
@@ -223,14 +235,16 @@ fn ler_documento(
         &aberto.html,
         &aberto.id_documento,
         &aberto.processo.id,
-    )?;
+    )
+    .map_err(|erro| FalhaDaLeituraDosComentarios::Outra(erro.to_string()))?;
     let lista = consultar(
         &mut rede,
         &instalacao,
         (&aberto.processo.id, &relacao),
         &url,
         &aberto.cookie,
-    )?;
+    )
+    .map_err(|erro| FalhaDaLeituraDosComentarios::Outra(erro.to_string()))?;
     Ok(LeituraDosComentarios {
         numero: aberto.numero,
         id_documento: aberto.id_documento,
@@ -241,15 +255,12 @@ fn ler_documento(
     })
 }
 
-fn sessao_encerrada(erro: &anyhow::Error) -> bool {
-    erro.chain().any(|causa| {
-        causa
-            .downcast_ref::<ErroDocumentoObter>()
-            .is_some_and(ErroDocumentoObter::sessao_encerrada)
-            || causa
-                .downcast_ref::<crate::erro_publico::SessaoEncerrada>()
-                .is_some()
-    })
+fn sessao_encerrada(erro: &FalhaDaLeituraDosComentarios) -> bool {
+    match erro {
+        FalhaDaLeituraDosComentarios::Documento(erro) => erro.sessao_encerrada(),
+        FalhaDaLeituraDosComentarios::Transporte(erro) => erro.sessao_encerrada(),
+        FalhaDaLeituraDosComentarios::Outra(_) => false,
+    }
 }
 
 fn listar(
@@ -277,8 +288,7 @@ fn listar(
                 &arquivos.url_controle,
                 &arquivos.origem,
                 &arquivos.cookie,
-            )
-            .map_err(anyhow::Error::new)?;
+            )?;
             let sessao = SessaoDoProcesso {
                 url_do_controle: referencias.url_do_controle(),
                 origem: referencias.origem(),
