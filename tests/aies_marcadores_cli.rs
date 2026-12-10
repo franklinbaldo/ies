@@ -312,7 +312,7 @@ fn propriedades_do_caso(caso: Caso) -> (bool, bool, bool) {
 }
 
 fn executar(caso: Caso) {
-    execucao::executar_com_opcoes(caso, false, false, true);
+    execucao::executar_com_opcoes(caso, false, false, true, None);
 }
 
 #[path = "support/falha.rs"]

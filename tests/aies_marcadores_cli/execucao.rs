@@ -5,6 +5,7 @@ pub(super) fn executar_com_opcoes(
     preaquecer: bool,
     sem_indice: bool,
     previa_humana: bool,
+    unidade: Option<&str>,
 ) -> (u64, usize, Vec<String>, serde_json::Value) {
     let (sem_marcadores, com_catalogo, nao_confirmado) = propriedades_do_caso(caso);
     let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
@@ -68,27 +69,26 @@ pub(super) fn executar_com_opcoes(
         cert.as_path(),
     ];
     let requisicoes_de_aquecimento = if preaquecer {
-        let aquecimento = executar_cli(
-            &pasta,
-            arquivos,
-            porta_proxy,
-            &[
-                "--json",
-                "processo",
-                NUP,
-                "--sem-andamentos",
-                "--sem-documentos",
-                "--sem-propriedades",
-                "--sem-marcadores",
-            ],
-        );
+        let mut argumentos = vec![
+            "--json",
+            "processo",
+            NUP,
+            "--sem-andamentos",
+            "--sem-documentos",
+            "--sem-propriedades",
+            "--sem-marcadores",
+        ];
+        if let Some(unidade) = unidade {
+            argumentos.extend(["--unidade", unidade]);
+        }
+        let aquecimento = executar_cli(&pasta, arquivos, porta_proxy, &argumentos);
         assert_eq!(aquecimento.status.code(), Some(0));
         let json: serde_json::Value = serde_json::from_slice(&aquecimento.stdout).unwrap();
         usize::try_from(json["requisicoes"].as_u64().unwrap()).unwrap()
     } else {
         0
     };
-    let saida = executar_caso_cli(&pasta, arquivos, porta_proxy, caso, sem_indice);
+    let saida = executar_caso_cli(&pasta, arquivos, porta_proxy, caso, sem_indice, unidade);
     if matches!(caso, Caso::RetirarPresente) && previa_humana {
         conferir_previa_humana(&pasta, arquivos, porta_proxy);
     }

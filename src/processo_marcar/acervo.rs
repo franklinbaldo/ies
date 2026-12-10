@@ -52,6 +52,8 @@ struct Estado {
     nups: HashMap<String, String>,
     /// Um 302 de escrita foi aceito e a próxima tela de gerenciamento é a releitura.
     aceito_pendente: bool,
+    /// A última URL publicada para a lista, mantida só para comparar sem exibi-la.
+    url_da_lista: Option<String>,
 }
 
 /// As opções do `select#selMarcador` servido, como `Rotulo` (id e texto).
@@ -91,6 +93,16 @@ impl Estado {
         interacao: &serde_json::Value,
         id: &str,
     ) -> Vec<(&'static str, String)> {
+        let url = interacao["response"]["url"].as_str();
+        let relida_apos_escrita = std::mem::take(&mut self.aceito_pendente);
+        let url_igual = self
+            .url_da_lista
+            .as_deref()
+            .zip(url)
+            .map(|(antes, depois)| antes == depois);
+        if let Some(url) = url {
+            self.url_da_lista = Some(url.to_owned());
+        }
         let html = match html_servido(interacao) {
             Ok(html) => html,
             Err(erro) => return vec![(TELA, erro)],
@@ -117,12 +129,23 @@ impl Estado {
             CADASTRO,
             resultado(link_de_adicionar(&HtmlServido::de_teste(&html)), "lido"),
         ));
-        if std::mem::take(&mut self.aceito_pendente) {
+        if relida_apos_escrita {
             let classe = match tela {
                 Ok(TelaDosMarcadores::Lidos(lidos)) => {
-                    format!("lida ({} marcador(es))", lidos.itens.len())
+                    format!(
+                        "lida ({} marcador(es)); URL igual={}",
+                        lidos.itens.len(),
+                        url_igual.map_or("indisponível", |igual| if igual {
+                            "sim"
+                        } else {
+                            "não"
+                        })
+                    )
                 }
-                Ok(TelaDosMarcadores::SemTabela) => "sem tabela".to_owned(),
+                Ok(TelaDosMarcadores::SemTabela) => format!(
+                    "sem tabela; URL igual={}",
+                    url_igual.map_or("indisponível", |igual| if igual { "sim" } else { "não" })
+                ),
                 Err(erro) => format!("`{erro:?}`"),
             };
             leituras.push((LISTA, classe));
@@ -139,18 +162,36 @@ impl Estado {
         interacao: &serde_json::Value,
         id: &str,
     ) -> Option<(&'static str, String)> {
+        let url = interacao["response"]["url"].as_str();
         if !self.aceito_pendente {
+            if let Some(url) = url {
+                self.url_da_lista = Some(url.to_owned());
+            }
             return None;
         }
         let instalacao = gravacao::instalacao(json)?;
+        let url_igual = self
+            .url_da_lista
+            .as_deref()
+            .zip(url)
+            .map(|(antes, depois)| antes == depois);
         let conferida = sem_marcadores(&instalacao, gravacao::localizacao(interacao), id);
         self.aceito_pendente = false;
+        if let Some(url) = url {
+            self.url_da_lista = Some(url.to_owned());
+        }
         let classe = if conferida {
-            "lida (0 marcador(es))"
+            format!(
+                "lida (0 marcador(es)); URL igual={}",
+                url_igual.map_or("indisponível", |igual| if igual { "sim" } else { "não" })
+            )
         } else {
-            "302 fora da forma"
+            format!(
+                "302 fora da forma; URL igual={}",
+                url_igual.map_or("indisponível", |igual| if igual { "sim" } else { "não" })
+            )
         };
-        Some((LISTA, classe.to_owned()))
+        Some((LISTA, classe))
     }
 
     fn destino(
