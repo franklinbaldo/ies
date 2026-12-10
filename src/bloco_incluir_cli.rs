@@ -15,7 +15,7 @@ use crate::indice_local::{self, IndiceLocal};
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, leitura};
 use crate::processo_obter::SessaoDoProcesso;
-use crate::processo_obter::abrir_para_escrever;
+use crate::processo_obter::abrir_para_escrever_com_controle;
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, configuracao};
@@ -193,7 +193,7 @@ fn incluir_processo(
         }
     }
     if !desfecho.presente_antes() {
-        let (aberto, acoes) = abrir_para_escrever(
+        let (aberto, acoes) = abrir_para_escrever_com_controle(
             &sessao,
             &leitura(
                 &nup,
@@ -206,6 +206,7 @@ fn incluir_processo(
             ),
             &indice,
             &mut rede,
+            lido.controle,
         )?;
         if aberto.arvore.processo.nup != nup.as_str() {
             return Err(ErroInclusaoProcessual::IdentidadeDoProcessoDivergente.into());
@@ -224,6 +225,7 @@ fn incluir_processo(
                     bloco: &detalhe,
                     unidade: &lido.unidade,
                     nup: &nup,
+                    url_lista: lido.url_lista.as_deref(),
                 },
                 &aberto.arvore.processo.id,
                 &acoes.html_da_arvore,
