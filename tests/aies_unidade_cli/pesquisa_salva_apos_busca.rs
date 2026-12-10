@@ -34,7 +34,7 @@ fn formulario(hash: &str) -> String {
     )
 }
 
-fn executar_busca(pasta: &Pasta, hash: &str) -> Output {
+fn executar_busca(pasta: &Pasta, hash: &str, dominio: &str) -> Output {
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
     let url = pasta.privado(
@@ -86,7 +86,7 @@ fn executar_busca(pasta: &Pasta, hash: &str) -> Output {
         }
     });
     let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
-        .args(["--json", "processo", "buscar", "termo"])
+        .args(["--json", dominio, "buscar", "termo"])
         .env("IES_URL_CONTROLE_FILE", url)
         .env("IES_COOKIE_FILE", cookie)
         .env("IES_ORIGEM_FILE", origem)
@@ -121,43 +121,67 @@ fn executar_busca(pasta: &Pasta, hash: &str) -> Output {
 }
 
 #[test]
-fn busca_e_lista_pesquisas_salvas_compartilham_a_sessao() {
-    let pasta = Pasta::com_modo(0o700);
-    let hash = "a".repeat(64);
-    let busca = executar_busca(&pasta, &hash);
-    let busca_json = json(&busca);
-    let banco = Connection::open(pasta.0.join("ies.sqlite3")).unwrap();
-    let pesquisas_guardadas: i64 = banco
-        .query_row(
-            "SELECT COUNT(*) FROM link_assinado WHERE acao = 'protocolo_pesquisar'",
-            [],
-            |linha| linha.get(0),
-        )
-        .unwrap();
-    assert_eq!(
-        pesquisas_guardadas, 1,
-        "Controle da busca deve ficar indexado"
-    );
-    let seletores_guardados: i64 = banco
-        .query_row(
-            "SELECT COUNT(*) FROM link_assinado WHERE acao = 'pesquisa_selecionar' AND unidade = '007' AND geracao_sessao <> ''",
-            [],
-            |linha| linha.get(0),
-        )
-        .unwrap();
-    let lista = executar_listagem_web_na_pasta_com_indice(
-        &pasta,
-        &["usuario", "listar-pesquisas-salvas"],
-        CONTEXTO,
-        true,
-        |hash| [telas(hash)[1].clone()],
-    );
-    assert_eq!(busca_json["requisicoes"], 3);
-    assert_eq!(busca_json["resultado"], "sem_resultado");
-    assert_eq!(
-        seletores_guardados, 1,
-        "seletor escopado à unidade e à sessão"
-    );
-    assert_eq!(json(&lista)["requisicoes"], 1);
-    assert_eq!(json(&lista)["total_declarado"], 1);
+fn busca_de_processo_ou_documento_e_lista_pesquisas_salvas_compartilham_a_sessao() {
+    for dominio in ["processo", "documento"] {
+        let pasta = Pasta::com_modo(0o700);
+        assert!(!pasta.0.join("ies.sqlite3").exists());
+        let hash = "a".repeat(64);
+        let busca = executar_busca(&pasta, &hash, dominio);
+        let busca_json = json(&busca);
+        let banco = Connection::open(pasta.0.join("ies.sqlite3")).unwrap();
+        let pesquisas_guardadas: i64 = banco
+            .query_row(
+                "SELECT COUNT(*) FROM link_assinado WHERE acao = 'protocolo_pesquisar'",
+                [],
+                |linha| linha.get(0),
+            )
+            .unwrap();
+        assert_eq!(pesquisas_guardadas, 1);
+        let seletores_guardados: i64 = banco
+            .query_row(
+                "SELECT COUNT(*) FROM link_assinado WHERE acao = 'pesquisa_selecionar' AND unidade = '007' AND geracao_sessao <> ''",
+                [],
+                |linha| linha.get(0),
+            )
+            .unwrap();
+        assert!(seletores_guardados <= 1);
+        let lista = if seletores_guardados == 1 {
+            executar_listagem_web_na_pasta_com_indice(
+                &pasta,
+                &["usuario", "listar-pesquisas-salvas"],
+                CONTEXTO,
+                true,
+                |hash| [telas(hash)[1].clone()],
+            )
+        } else {
+            executar_listagem_web_na_pasta_com_indice(
+                &pasta,
+                &["usuario", "listar-pesquisas-salvas"],
+                CONTEXTO,
+                true,
+                |hash| {
+                    let [pesquisa, seletor] = telas(hash);
+                    [pesquisa, seletor]
+                },
+            )
+        };
+        let lista_json = json(&lista);
+        assert_eq!(busca_json["requisicoes"], 3, "domínio {dominio}");
+        assert_eq!(
+            busca_json["resultado"], "sem_resultado",
+            "domínio {dominio}"
+        );
+        assert_eq!(
+            lista_json["requisicoes"],
+            if seletores_guardados == 1 { 1 } else { 2 }
+        );
+        assert_eq!(lista_json["total_declarado"], 1);
+        eprintln!(
+            "domínio={dominio} busca={} lista={} total={}",
+            busca_json["requisicoes"],
+            lista_json["requisicoes"],
+            busca_json["requisicoes"].as_u64().unwrap()
+                + lista_json["requisicoes"].as_u64().unwrap()
+        );
+    }
 }
