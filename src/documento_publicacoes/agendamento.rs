@@ -2,7 +2,7 @@
 use super::{ler, link};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{barra_do_no, endereco::conferir_endereco_relativo_por};
-use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
+use crate::consulta_do_controlador::{ConsultaDoControlador, id_decimal, menciona_acao};
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
     OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
@@ -183,6 +183,7 @@ fn escolher_veiculo<'a>(
 fn preparar(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
+    controle: &str,
     doc: Documento<'_>,
     unidade: Option<&str>,
     pedido: &Pedido<'_>,
@@ -193,6 +194,8 @@ fn preparar(
         .atributo("action")
         .context("Ação do cadastro ausente")?;
     url_da_tela(instalacao, action, doc)?;
+    conferir_escopo(controle, tela.url)?;
+    conferir_escopo(tela.url, action)?;
     let (_, consulta) = action.split_once('?').context("Ação sem consulta")?;
     ensure!(
         ConsultaDoControlador::ler(consulta)?.acao_de_origem() == Ok(AGENDAR.como_na_url()),
@@ -245,6 +248,17 @@ fn preparar(
         veiculo,
         motivo,
     })
+}
+
+fn conferir_escopo(origem: &str, destino: &str) -> anyhow::Result<()> {
+    for chave in ["infra_sistema", "infra_unidade_atual"] {
+        let publicado = id_decimal(origem, chave).context("Escopo da unidade ausente")?;
+        ensure!(
+            id_decimal(destino, chave).context("Escopo do formulário ausente")? == publicado,
+            "O formulário de agendamento mudou o escopo da unidade"
+        );
+    }
+    Ok(())
 }
 
 fn aceite(loc: &str, post: &str, doc: Documento<'_>) -> anyhow::Result<()> {
@@ -333,7 +347,7 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let aberto = if leitura.unidade.is_some() {
+        let aberto = if leitura.unidade.is_some() || !indice.ligado() {
             abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?
         } else {
             crate::processo_obter::abrir_documento_na_arvore(
@@ -353,7 +367,14 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
             codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
                 .context("Codificação do formulário de agendamento desconhecida")?,
         };
-        let plano = preparar(&instalacao, &tela, doc, aberto.unidade.as_deref(), &pedido)?;
+        let plano = preparar(
+            &instalacao,
+            &tela,
+            sessao.url_do_controle,
+            doc,
+            aberto.unidade.as_deref(),
+            &pedido,
+        )?;
         let Plano {
             submissao,
             veiculo,
