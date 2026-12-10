@@ -1,0 +1,36 @@
+---
+type: Guide
+title: Estados da bancada do IES
+description: Evidência observada e efeitos reproduzidos pelo anti-IES e pelo iesei
+---
+
+# Estados da bancada do IES
+
+O anti-IES recebe a requisição e o iesei guarda o estado em SQLite por
+instalação e cenário. Use este mapa para escolher quais dados semear e
+quais mudanças verificar no ensaio. A [matriz de
+capacidades](../matriz-derivacao-cli.md) registra a evidência de
+treinamento e replay de cada operação.
+
+| Fluxo | Mudança ou decisão sobre o estado | Evidência |
+| --- | --- | --- |
+| Acesso à sessão | O cenário pode registrar identidade e recusa de sessão. Uma recusa explícita impede o despacho das rotas protegidas. O acesso à versão do documento tem controle próprio. | [Sessão](../../crates/iesei/src/acesso_sessao.rs) · [Despacho](../../crates/anti-ies/src/rotas/sessao.rs) · [Acesso à versão](../../crates/iesei/src/acesso_versao.rs) |
+| Cobertura do Controle | A visão resumida separa recebidos de gerados. Cada tabela pode estar sem observação ou ter dados observados, inclusive uma página vazia. A coerência da faixa decide se a observação pode ser servida. | [Observação e cobertura](../../crates/iesei/src/observacao.rs) · [Persistência do Controle](../../crates/iesei/src/banco_cassettes.rs) |
+| Pesquisa avançada | O escopo identifica a observação e os filtros oferecidos. Sugestões e páginas são observações consultadas separadamente. A bancada precisa ter a combinação pedida para servir a página observada. | [Pesquisa avançada](../../crates/iesei/src/pesquisa_avancada.rs) |
+| Tramitação | O processo tem uma unidade de origem e um conjunto de unidades nas quais está aberto. Uma tramitação bem-sucedida registra o destino e pode encerrar a abertura na origem ou limpar a anotação. | [Processo simulado e envio](../../crates/iesei/src/processos.rs) |
+| Conclusão, reabertura e sobrestamento | Concluir e reabrir operam sobre a abertura na unidade. A retomada do sobrestamento consulta e modifica o registro correspondente ao processo e à unidade. | [Conclusão e reabertura](../../crates/iesei/src/conclusoes.rs) · [Sobrestamento](../../crates/iesei/src/sobrestamentos.rs) |
+| Exclusão de processo | O despacho consulta se o identificador corresponde a um processo excluído antes de servir a rota. Uma consulta posterior pode provar a exclusão mesmo após a remoção dos dados ativos. | [Registro de exclusão](../../crates/iesei/src/processo_excluido.rs) · [Despacho](../../crates/anti-ies/src/rotas.rs) |
+| Relacionamento e anexação | A lista de relações depende de uma observação do contexto. A mudança pode criar ou retirar um vínculo. A anexação tem seu próprio registro e sua própria lista do processo principal. | [Relacionamento](../../crates/iesei/src/relacionamentos.rs) · [Anexação](../../crates/iesei/src/anexacoes.rs) |
+| Upload e cadastro externo | O recibo temporário identifica o PDF recebido. O cadastro exige conteúdo recuperável e tamanho compatível com o tipo oferecido. A criação definitiva reserva a identidade na transação que registra o documento. | [PDF externo](../../crates/iesei/src/pdf_externo.rs) |
+| Editor e versões | A oferta indica se o documento é editável. A publicação compara a versão base, o conteúdo anterior, as seções e a confirmação das assinaturas. Uma revisão aceita fica disponível para a releitura. | [Editor](../../crates/iesei/src/editor_documento.rs) · [Histórico de versões](../../crates/iesei/src/documento_versoes.rs) |
+| Movimentação de documento | A aparição do documento no destino e a indicação de saída da origem têm a mesma identidade documental. A releitura consulta a projeção de cada processo. | [Movimento](../../crates/iesei/src/documento_movimento.rs) · [Resposta do anti-IES](../../crates/anti-ies/src/documento_mover.rs) |
+| Publicação e acesso externo | O agendamento cria uma publicação com estado próprio, e o cancelamento opera sobre aquela linha. A autorização de acesso tem outra identidade, ciclo e consulta de cancelamento. | [Publicação](../../crates/iesei/src/publicacao_documento.rs) · [Acesso externo](../../crates/iesei/src/processo_acessos_externos.rs) |
+| Blocos | O estado mostrado da lista e os vínculos com unidades destinatárias são persistidos separadamente. As rotas projetam a fila e as ações disponíveis a partir desses registros. | [Listas](../../crates/iesei/src/blocos.rs) · [Vínculos e destinos](../../crates/iesei/src/blocos/vinculo.rs) |
+| Preferências e organização | A configuração de colunas, o catálogo de marcadores e o ponto de controle têm registros próprios. A projeção usa os registros correspondentes ao cenário e à operação. | [Colunas](../../crates/iesei/src/colunas_detalhe.rs) · [Catálogo de marcadores](../../crates/iesei/src/catalogo_marcadores.rs) · [Pontos de controle](../../crates/iesei/src/pontos_de_controle.rs) |
+
+O código HTTP do anti-IES carrega um estado de resposta, que pode indicar
+dados insuficientes, ação indisponível ou recusa. Em uma escrita, o
+roteiro da CLI confere separadamente o aceite e a evidência que a
+releitura deve mostrar. Consulte o contrato da operação para comparar
+esse roteiro com o SEI observado. [Estados HTTP](../../crates/anti-ies/src/lib.rs)
+· [Escritas e efeito incerto](../erros-tipados/escritas.md)
