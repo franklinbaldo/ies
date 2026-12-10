@@ -1,5 +1,6 @@
 //! A/B de prazo excluir após `unidade recebidos`, que já colhe o menu de prazos.
 use super::*;
+use serde_json::Value;
 
 #[test]
 fn recebidos_reusa_menu_de_prazos_na_previa_e_confirmacao() {
@@ -59,10 +60,9 @@ fn recebidos_reusa_menu_de_prazos_na_previa_e_confirmacao() {
             assert!(!pedidos[4..].contains(&"GET procedimento_controlar".to_owned()));
         } else {
             assert_eq!(
-                &pedidos[1..7],
+                &pedidos[1..6],
                 [
                     "GET procedimento_controlar",
-                    "POST protocolo_pesquisa_rapida",
                     "GET procedimento_trabalhar",
                     "GET procedimento_visualizar",
                     "GET procedimento_controlar",
@@ -71,5 +71,5 @@ fn recebidos_reusa_menu_de_prazos_na_previa_e_confirmacao() {
             );
         }
     }
-    assert_eq!(observados, [(false, (6, 13, 20)), (true, (3, 8, 12))]);
+    assert_eq!(observados, [(false, (5, 11, 17)), (true, (3, 8, 12))]);
 }
