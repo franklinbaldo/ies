@@ -115,5 +115,5 @@ fn contar_releituras_diretas(respostas: &[Resposta<'_>], instalacao: &Instalacao
     println!(
         "Assinaturas externas UFRJ: {diretas} releituras diretas, {com_escopo} com formulário e unidade conferidos"
     );
-    assert!(diretas > 0, "nenhuma releitura direta na cassette");
+    assert_eq!((diretas, com_escopo), (2, 2));
 }

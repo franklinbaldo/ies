@@ -1,12 +1,17 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{barra_do_no, endereco::conferir_endereco_relativo_por};
 use crate::consulta_do_controlador::menciona_acao;
+use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore};
+use crate::processo_obter::{
+    EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso, abrir_documento_na_arvore,
+};
 use crate::tela_html::{Documento as Dom, Elemento, HtmlServido, arvore};
-use crate::visao_do_controle::EnvioHttps;
+use crate::transporte::FalhaTransporte;
+use crate::transporte::envio_post::decodificar_tela_get;
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Documento, DocumentoAcao, Domain};
 use anyhow::{Context, ensure};
 use serde::Serialize;
@@ -61,11 +66,16 @@ fn link(instalacao: &Instalacao, html: &str, identidade: (&str, &str)) -> anyhow
     conferir_url(instalacao, href, identidade)
 }
 
+struct LinhasPublicadas<'a> {
+    linhas: Vec<Elemento<'a>>,
+    unidade: Option<String>,
+}
+
 fn linhas_publicadas<'d>(
     instalacao: &Instalacao,
     dom: &'d Dom,
     identidade: (&str, &str),
-) -> anyhow::Result<Vec<Elemento<'d>>> {
+) -> anyhow::Result<LinhasPublicadas<'d>> {
     let mut forms = dom.com_id("frmGerenciarAssinaturaExterna");
     let form = forms
         .next()
@@ -74,12 +84,13 @@ fn linhas_publicadas<'d>(
         form.nome() == "form" && forms.next().is_none(),
         "FormularioDeAssinaturasExternasInvalido"
     );
-    conferir_url(
+    let acao = conferir_url(
         instalacao,
         form.atributo("action")
             .context("AcaoDeAssinaturasExternasAusente")?,
         identidade,
     )?;
+    let unidade = unidade_dos_links(&acao).ok();
     let mut totais = form.com_id("hdnInfraNroItens");
     let total: usize = totais
         .next()
@@ -128,7 +139,7 @@ fn linhas_publicadas<'d>(
         linhas.len() == total,
         "TotalDeAssinaturasExternasDivergente"
     );
-    Ok(linhas)
+    Ok(LinhasPublicadas { linhas, unidade })
 }
 
 fn id_da_linha(celula: Elemento<'_>) -> anyhow::Result<Option<&str>> {
@@ -156,10 +167,24 @@ fn ler(
     html: &HtmlServido,
     identidade: (&str, &str),
 ) -> anyhow::Result<Vec<Liberacao>> {
+    Ok(ler_lista(instalacao, html, identidade)?.itens)
+}
+
+struct Lista {
+    itens: Vec<Liberacao>,
+    unidade: Option<String>,
+}
+
+fn ler_lista(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    identidade: (&str, &str),
+) -> anyhow::Result<Lista> {
     let dom = arvore(html);
+    let LinhasPublicadas { linhas, unidade } = linhas_publicadas(instalacao, &dom, identidade)?;
     let mut itens = Vec::new();
     let mut ids = HashSet::new();
-    for linha in linhas_publicadas(instalacao, &dom, identidade)? {
+    for linha in linhas {
         let celulas: Vec<_> = linha.elementos("td").collect();
         let textos: Vec<_> = celulas
             .iter()
@@ -195,7 +220,96 @@ fn ler(
             cancelamento: cancelamento.clone(),
         });
     }
-    Ok(itens)
+    Ok(Lista { itens, unidade })
+}
+
+struct Consulta {
+    nup: String,
+    itens: Vec<Liberacao>,
+}
+
+fn consultar<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    rede: &mut Contador<'_, V>,
+) -> anyhow::Result<Consulta> {
+    let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
+    let cookie = sessao.cookie.valor()?;
+    let geracao = crate::sessao_login::geracao_da_sessao(cookie);
+    let unidade_id = unidade_dos_links(sessao.url_do_controle).ok();
+    let escopo = unidade_id.as_deref().map(|unidade| ChaveDoLink {
+        geracao_sessao: &geracao,
+        unidade,
+        acao: ACAO,
+        alvo: "",
+    });
+    if pedido.unidade.is_none()
+        && let Some(doc) = indice.documento_por_numero(&instalacao, pedido.numero.as_str())
+        && let Some(nup) = indice.nup_por_id(&instalacao, &doc.id_procedimento)
+        && pedido
+            .processo
+            .is_none_or(|processo| processo.as_str() == nup)
+        && let Some((chave, link)) = escopo.and_then(|escopo| {
+            let chave = ChaveDoLink {
+                alvo: &doc.id_documento,
+                ..escopo
+            };
+            indice.link(&instalacao, chave).map(|link| (chave, link))
+        })
+    {
+        let identidade = (doc.id_documento.as_str(), doc.id_procedimento.as_str());
+        let prefixo = format!("{}/", instalacao.url_base());
+        let conferido = link
+            .url()
+            .strip_prefix(&prefixo)
+            .filter(|_| unidade_dos_links(link.url()).is_ok_and(|id| id == chave.unidade))
+            .and_then(|href| conferir_url(&instalacao, href, identidade).ok());
+        if let Some(url) = conferido {
+            let resposta = rede.get(&url, cookie)?;
+            match decodificar_tela_get(&instalacao, &url, resposta) {
+                Ok((html, _)) => {
+                    if let Ok(lista) = ler_lista(&instalacao, &html, identidade)
+                        && lista.unidade.as_deref() == Some(chave.unidade)
+                    {
+                        return Ok(Consulta {
+                            nup,
+                            itens: lista.itens,
+                        });
+                    }
+                }
+                Err(FalhaTransporte::Status(recusa)) if matches!(recusa.status, 302 | 404) => {}
+                Err(erro) => return Err(erro.into()),
+            }
+        }
+        indice.esquecer_link(&instalacao, chave);
+    }
+    let aberto = abrir_documento_na_arvore(sessao, pedido, indice, rede)?;
+    let identidade = (aberto.id_documento.as_str(), aberto.processo.id.as_str());
+    let url = link(&instalacao, &aberto.html, identidade)?;
+    let (html, _) = obter_tela(rede, &aberto.cookie, &url).map_err(|falha| match falha {
+        FalhaDaTela::Transporte(erro) => anyhow::Error::new(erro),
+        FalhaDaTela::SessaoEncerrada(erro) => anyhow::Error::new(erro),
+        FalhaDaTela::Redirecionada => anyhow::anyhow!("ListaDeAssinaturasExternasRedirecionada"),
+    })?;
+    let lista = ler_lista(&instalacao, &html, identidade)?;
+    if let Some(escopo) = escopo
+        && lista.unidade.as_deref() == Some(escopo.unidade)
+        && unidade_dos_links(&url).is_ok_and(|id| id == escopo.unidade)
+    {
+        indice.guardar_link(
+            &instalacao,
+            ChaveDoLink {
+                alvo: &aberto.id_documento,
+                ..escopo
+            },
+            &url,
+        );
+    }
+    Ok(Consulta {
+        nup: aberto.processo.nup,
+        itens: lista.itens,
+    })
 }
 
 pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
@@ -208,7 +322,6 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
         return None;
     };
     Some(com_sessao(cli, |sessao, indice| {
-        let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
         let pedido = PedidoDoDocumento {
             numero,
             processo: processo.as_ref(),
@@ -217,21 +330,10 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let aberto = abrir_documento_na_arvore(sessao, &pedido, indice, &mut rede)?;
-        let identidade = (aberto.id_documento.as_str(), aberto.processo.id.as_str());
-        let url = link(&instalacao, &aberto.html, identidade)?;
-        let (html, _) =
-            obter_tela(&mut rede, &aberto.cookie, &url).map_err(|falha| match falha {
-                FalhaDaTela::Transporte(erro) => anyhow::Error::new(erro),
-                FalhaDaTela::SessaoEncerrada(erro) => anyhow::Error::new(erro),
-                FalhaDaTela::Redirecionada => {
-                    anyhow::anyhow!("ListaDeAssinaturasExternasRedirecionada")
-                }
-            })?;
-        let itens = ler(&instalacao, &html, identidade)?;
+        let Consulta { nup, itens } = consultar(sessao, &pedido, indice, &mut rede)?;
         if cli.json {
             let mut valor = serde_json::json!({
-                "numero": aberto.numero, "processo": aberto.processo.nup, "liberacoes": itens,
+                "numero": numero.as_str(), "processo": nup, "liberacoes": itens,
                 "total": itens.len(), "requisicoes": rede.feitas(), "origem": "web",
             });
             crate::indice_local::anexar_avisos(&mut valor, indice);
@@ -240,7 +342,7 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
             println!(
                 "{} liberações de assinatura externa do documento {}",
                 itens.len(),
-                aberto.numero
+                numero.as_str()
             );
             for item in &itens {
                 if let Some(id) = &item.id {

@@ -312,7 +312,7 @@ fn json(saida: &Output) -> Value {
 }
 
 #[test]
-fn cli_lista_assinaturas_externas_reusa_arvore_assinada_sem_unidade() {
+fn cli_lista_assinaturas_externas_reusa_a_oferta_sem_unidade() {
     let args = ["--json", "documento", "assinaturas-externas", DOC];
     let pasta_sem_indice = Pasta::nova();
     let mut sem_indice = args.to_vec();
@@ -352,6 +352,18 @@ fn cli_lista_assinaturas_externas_reusa_arvore_assinada_sem_unidade() {
         .unwrap();
     assert_eq!(arvore_guardada, 1, "árvore assinada precisa estar indexada");
 
+    let retirada = banco
+        .execute(
+            "DELETE FROM link_assinado WHERE origem=?1 AND unidade='110000001'
+             AND acao='assinatura_externa_gerenciar' AND objeto='42'",
+            [ORIGEM],
+        )
+        .unwrap();
+    assert_eq!(
+        retirada, 1,
+        "a primeira leitura deve guardar a oferta direta"
+    );
+
     let quente = json(&executar(&pasta, &indexada));
     let eventos_quentes = eventos(&pasta);
     assert_eq!(
@@ -371,6 +383,28 @@ fn cli_lista_assinaturas_externas_reusa_arvore_assinada_sem_unidade() {
     assert_eq!(
         eventos_quentes,
         [
+            "GET procedimento_visualizar",
+            "GET assinatura_externa_gerenciar"
+        ]
+    );
+
+    let direto = json(&executar(&pasta, &indexada));
+    for campo in ["numero", "processo", "liberacoes"] {
+        assert_eq!(direto[campo], quente[campo], "{campo}");
+    }
+    assert_eq!(direto["requisicoes"], 1);
+    assert_eq!(eventos(&pasta), ["GET assinatura_externa_gerenciar"]);
+
+    let explicita = [&["--unidade", "TESTE"][..], &indexada].concat();
+    let com_unidade = json(&executar(&pasta, &explicita));
+    for campo in ["numero", "processo", "liberacoes"] {
+        assert_eq!(com_unidade[campo], direto[campo], "{campo}");
+    }
+    assert_eq!(com_unidade["requisicoes"], 3);
+    assert_eq!(
+        eventos(&pasta),
+        [
+            "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET assinatura_externa_gerenciar"
         ]
