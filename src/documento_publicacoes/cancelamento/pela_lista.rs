@@ -11,12 +11,12 @@ use crate::visao_do_controle::EnvioDoControle as _;
 use anyhow::{Context, ensure};
 
 pub(super) struct Contexto<'a, 's, 'p> {
-    sessao: &'a SessaoDoProcesso<'s>,
-    indice: &'a IndiceLocal,
-    instalacao: &'a Instalacao,
-    pedido: &'a PedidoDoDocumento<'p>,
-    publicacao: &'a str,
-    confirmar: bool,
+    pub(super) sessao: &'a SessaoDoProcesso<'s>,
+    pub(super) indice: &'a IndiceLocal,
+    pub(super) instalacao: &'a Instalacao,
+    pub(super) pedido: &'a PedidoDoDocumento<'p>,
+    pub(super) publicacao: &'a str,
+    pub(super) confirmar: bool,
 }
 
 pub(super) fn tentar<V: EnvioDoProcesso>(
