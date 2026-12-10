@@ -9,8 +9,10 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 mod no_documental;
 mod ofertas;
+mod selecao;
 use no_documental::no_de_documento;
 use ofertas::ofertas_documento;
+use selecao::{processo_cadastrado, trabalhar};
 
 fn html(corpo: String) -> Resposta {
     Resposta::html(corpo)
@@ -145,21 +147,6 @@ Nos[1].html = '';
     )
 }
 
-fn trabalhar(p: &str, id: &str, unidade: &str) -> String {
-    let unidade = unidade
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;");
-    let hash = "e".repeat(64);
-    format!(
-        r##"<html><head><title>SEI - Processo</title></head><body>
-<a id="lnkInfraUnidade" href="#">{unidade}</a>
-<iframe id="ifrArvore" name="ifrArvore" src="controlador.php?acao=procedimento_visualizar&acao_origem=procedimento_trabalhar&acao_retorno=principal&id_procedimento={p}&id_documento={id}&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={hash}"></iframe>
-<iframe id="ifrVisualizacao" src="about:blank"></iframe></body></html>"##
-    )
-}
-
 /// Diferencia `id_documento` ausente de identidade explícita repetida ou vazia.
 /// A árvore exclusivamente documental e a árvore mista aplicam a mesma regra.
 pub(crate) fn identidade_documental(
@@ -228,7 +215,7 @@ pub fn responder(
     let Some(id) = id.filter(|s| s.bytes().all(|b| b.is_ascii_digit())) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    let Ok(interno) = ler(banco, instalacao, cenario, id) else {
+    let Ok(interno) = versoes::processo_do_documento(banco, instalacao, cenario, id) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
     // Ausência de processo é permitida no link observado; repetição,
@@ -256,12 +243,18 @@ pub fn responder(
             };
         }
     }
-    let Some(documento) = interno else {
+    let Some(dono) = interno else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
-    if processo.is_some_and(|id| id != documento.id_procedimento) {
+    if processo.is_some_and(|id| id != dono) {
         return Resposta::nova(Estado::NaoEncontrado);
     }
+    if let Some(resposta) = processo_cadastrado(banco, instalacao, cenario, &dono, id, acao) {
+        return resposta;
+    }
+    let Ok(Some(documento)) = ler(banco, instalacao, cenario, id) else {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    };
     match acao {
         Some("procedimento_visualizar") => {
             let situacao = match crate::documento_cancelar::estado(

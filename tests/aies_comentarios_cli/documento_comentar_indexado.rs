@@ -152,3 +152,81 @@ fn arvore_indexada_reduz_comentario_documental_sem_pular_releitura() {
         .unwrap();
     assert_eq!(eventos_indexados[pos_post + 1], "GET comentario_listar");
 }
+
+#[test]
+fn busca_exata_reduz_previa_e_confirmacao_de_comentario() {
+    let [
+        [sem_busca, sem_previa, sem_confirmacao],
+        [busca, previa, confirmacao],
+    ] = ["__sem_indice", "__indice"].map(|indice| {
+        let ([busca, previa, confirmacao], eventos) =
+            com_bancada(Modo::Desconhecida, preparar, |chamar| {
+                let busca = json(&chamar(&[
+                    "--json",
+                    "documento",
+                    "buscar",
+                    DOCUMENTO,
+                    indice,
+                ]));
+                let args = [
+                    "--json",
+                    "documento",
+                    "comentar",
+                    DOCUMENTO,
+                    "--texto",
+                    TEXTO,
+                    indice,
+                ];
+                let previa = json(&chamar(&args));
+                let confirmacao = json(&chamar(&[args.as_slice(), &["--confirmar"]].concat()));
+                [busca, previa, confirmacao]
+            });
+
+        let [busca_n, previa_n, confirmacao_n] =
+            [&busca, &previa, &confirmacao].map(|saida| saida["requisicoes"].as_u64().unwrap());
+        eprintln!("{indice}: {busca_n} + {previa_n} + {confirmacao_n}; {eventos:?}");
+        assert_eq!(eventos.len() as u64, busca_n + previa_n + confirmacao_n);
+        assert_eq!(
+            &eventos[..3],
+            [
+                "GET procedimento_controlar",
+                "GET protocolo_pesquisar",
+                "POST protocolo_pesquisar",
+            ]
+        );
+        assert_eq!(
+            eventos
+                .iter()
+                .filter(|evento| *evento == "POST comentario_cadastrar")
+                .count(),
+            1
+        );
+        assert_eq!(
+            &eventos[eventos.len() - 2..],
+            ["POST comentario_cadastrar", "GET comentario_listar"],
+        );
+        [busca, previa, confirmacao]
+    });
+
+    assert_eq!(busca, sem_busca);
+    assert_eq!(busca["resultado"], "documento_unico");
+    assert_eq!(busca["processo"]["id"], "10");
+    assert_eq!(busca["requisicoes"], 3);
+    assert_eq!(previa["requisicoes"], 4);
+    assert_eq!(confirmacao["requisicoes"], 5);
+    assert_eq!(sem_previa["requisicoes"], 6);
+    assert_eq!(sem_confirmacao["requisicoes"], 8);
+    assert_eq!(previa["confirmado"], false);
+    assert_eq!(confirmacao["confirmado"], true);
+    for campo in [
+        "numero",
+        "id_documento",
+        "id_procedimento",
+        "texto",
+        "confirmado",
+        "id_comentario",
+    ] {
+        assert_eq!(previa[campo], sem_previa[campo]);
+        assert_eq!(confirmacao[campo], sem_confirmacao[campo]);
+    }
+}

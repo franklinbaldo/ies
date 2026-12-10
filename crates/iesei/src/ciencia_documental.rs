@@ -49,26 +49,7 @@ pub fn consultar(
     })))
 }
 
-/// Consulta a identidade proprietária de um documento antes de um GET de ciência.
-/// O SEI 4.0 pode publicar a URL da ciência sem `id_procedimento`.
-///
-/// # Errors
-/// Propaga falhas de SQLite.
-pub fn processo_do_documento(
-    banco: &Connection,
-    origem: &Instalacao,
-    cenario: &str,
-    documento: &str,
-) -> rusqlite::Result<Option<String>> {
-    banco
-        .query_row(
-            "SELECT id_procedimento FROM documento_simulado
-         WHERE origem=?1 AND cenario=?2 AND id_documento=?3",
-            params![origem.url_base(), cenario, documento],
-            |row| row.get(0),
-        )
-        .optional()
-}
+pub use crate::documento_versoes::processo_do_documento;
 
 /// A autoria só é conhecida quando o cenário recebeu uma identidade de sessão
 /// explícita. Nunca é deduzida da revisão do documento.
