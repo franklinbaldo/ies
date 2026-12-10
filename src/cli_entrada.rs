@@ -54,9 +54,9 @@ pub(crate) enum Domain {
     GrupoAcompanhamento(cli_unidade_aux::GrupoAcompanhamento),
     /// Consulta o catálogo de marcadores da unidade
     Marcador(MarcadorArgs),
-    /// Diagnóstico da conexão (ainda não implementado)
+    /// Diagnostica os arquivos locais ou consulta o Controle do SEI
     Status(StatusArgs),
-    /// Configura a conexão (ainda não implementado)
+    /// Grava os caminhos de acesso ao SEI no perfil local
     Setup(SetupArgs),
     /// Autentica na instalação configurada e grava a sessão nos arquivos privados
     ///
@@ -76,7 +76,7 @@ pub(crate) enum Domain {
     /// Grava origem, sessão vazia, credenciais sem senha e a configuração do
     /// `ies setup`; a senha vai para o cofre do sistema operacional.
     Wizard(wizard_cli::WizardArgs),
-    /// Mostra o contrato de saída (ainda não implementado)
+    /// Lista os comandos disponíveis e a versão da CLI
     Esquema,
 }
 

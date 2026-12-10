@@ -41,25 +41,25 @@ sem começar por `.`. Fora disso, recusa (saída 2 pelo clap com
 2. O cofre é consultado pela chave canônica `(ies:<host>, usuário)`,
    **independente do nome do perfil**. Se a entrada já existe com outra
    senha, recusa `CredencialCompartilhada` antes de escrever; se existe
-   com a mesma senha, reutiliza-a sem substituição. Se está ausente,
-   salva a senha no cofre. Falhas de acesso ao cofre impedem a escrita no
-   disco.
-3. Na pasta do perfil (`0700`, criada se faltar, como `~/.ies`),
+   com a mesma senha, reutiliza-a sem substituição.
+3. O wizard reserva a pasta do perfil com criação exclusiva (`0700`).
+   Se outra execução já a reservou, retorna `PerfilJaExiste`. Com a
+   pasta reservada, salva a senha no cofre se a entrada estava ausente.
+4. Na pasta reservada,
    cada arquivo é criado exclusivamente com `0600`: `origem`, `cookie`
    e `url-controle` vazios, `credenciais` sem senha e `ies-config.json`.
-4. Se qualquer gravação de perfil falhar **depois da criação de uma nova
-   entrada do cofre**, o wizard tenta excluir somente essa entrada nova
-   e remover a pasta do perfil criado. Uma credencial anteriormente
+5. Se uma gravação falhar, o wizard tenta remover a pasta que reservou
+   e excluir a entrada do cofre que conseguiu criar. Uma credencial anteriormente
    existente nunca é excluída nem reescrita. Falha de compensação é
    `RecuperacaoIncompleta`, que conserva o erro original e o motivo do
    cofre/diretório, sem imprimir senhas. Uma pasta que apareça como link
    ou arquivo no momento da compensação não é apagada.
 
-A compensação protege a execução sequencial local, **não é uma
-transação distribuída ou trava interprocessos**: alterações concorrentes
-no mesmo cofre e pasta permanecem fora desta garantia. Em
-`RecuperacaoIncompleta`, inspecionar o estado local antes de repetir;
-não repetir automaticamente a criação de perfil.
+A criação exclusiva impede que duas execuções instalem o mesmo perfil.
+Perfis diferentes podem compartilhar a mesma chave no cofre. A reserva
+da pasta só coordena o perfil, então operações concorrentes nessa
+chave compartilhada ainda podem interferir umas nas outras. Se receber
+`RecuperacaoIncompleta`, inspecione o estado local antes de repetir.
 
 ## Saída
 
@@ -88,5 +88,5 @@ Saída 1 com `Error: ErroWizard::…` em stderr: `PastaPessoalDesconhecida`,
 `Cofre(ErroCofre)` ([cofre](credenciais.md#falhas-tipadas)),
 `Gravacao(FalhaDaGravacao)` e
 `Configuracao(ErroGravacaoDaConfiguracao)`. Sem cofre utilizável
-(servidor, CI), o assistente falha sem gravar nada; o perfil se monta à
+(servidor, CI), o assistente falha sem instalar um perfil. Monte o perfil à
 mão com `senha=` no arquivo `0600` e `ies setup`.

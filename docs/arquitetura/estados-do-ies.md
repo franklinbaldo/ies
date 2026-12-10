@@ -27,6 +27,8 @@ cobrem consultas auxiliares e a verificação das fontes de replay.
 | Fluxo | Onde a transição acontece | Invariante a preservar |
 | --- | --- | --- |
 | Configuração e perfil | A configuração resolve os caminhos de origem, Controle, cookies, credenciais e índice antes de abrir a sessão. [Configuração](../../src/configuracao.rs) | Erro de configuração ocorre antes da operação. Um perfil tem arquivos próprios. |
+| Criação de perfil e cofre | O assistente consulta a chave do cofre, reserva a pasta do perfil, reutiliza ou grava a senha e instala a configuração. Em caso de erro, compensa as gravações feitas e relata falhas de recuperação. [Implementação](../../src/wizard_cli.rs) · [Contrato](../../contracts/cli/wizard.md) | A pasta pertence à execução que conseguiu reservá-la. A credencial preexistente com a mesma senha é preservada. |
+| Diagnóstico local e remoto | `status` informa se os caminhos estão configurados, verifica metadados ou confere os arquivos de sessão. A consulta ao Controle é uma opção explícita. [Diagnóstico local](../../src/status_cli.rs) · [Diagnóstico Web](../../src/status_web.rs) | Um diagnóstico local publica conexão não verificada. |
 | Login e renovação | A primeira leitura autentica ou retorna sessão encerrada. Sob o lock, a renovação distingue login desta invocação de geração já atualizada por outra. A leitura recomeça uma vez. [Renovação](../../src/sessao_login/relogin.rs) · [Contrato de sessão](../../contracts/cli/sessao-login.md) | Apenas sessão encerrada dispara renovação. Escritas e prévias de escrita ficam fora desse fluxo. |
 | Leitura da geração local | A gravação entrega cookie, URL do Controle e marcador. A leitura confere o marcador antes e depois de obter o par e tenta de novo se ele mudou. Uma sessão preparada externamente pode chegar sem marcador. [Gravação](../../src/sessao_login/gravacao.rs) · [Bancada de concorrência](../../src/sessao_login/tests_snapshot.rs) | Uma geração registrada precisa corresponder à URL e ao cookie lidos. O leitor preserva a compatibilidade com sessões externas. |
 | Troca de unidade | A troca valida a unidade oferecida e a unidade da resposta antes de gravar o Controle. As ofertas da unidade anterior continuam vinculadas ao escopo antigo. [Troca](../../src/unidade_trocar.rs) · [Escopo do índice](0003-indice-local-unidades.md) | A sigla e o identificador numérico precisam corresponder à ação solicitada. |
@@ -51,9 +53,16 @@ cobrem consultas auxiliares e a verificação das fontes de replay.
 
 ### Evidência que fecha a transição
 
+A derivação do formulário pode falhar antes do POST. Depois da tentativa,
+o transporte entrega o 302 à operação sem seguir o destino. Em HTML, o
+envio interpreta a recusa da Infra antes de conferir o marcador de
+resposta. Cada operação estabelece a evidência posterior que confirma
+o efeito. [Envio do formulário](../../src/formulario_web.rs) ·
+[Submissão observada](0002-submeter-formulario-observado.md)
+
 | Jornada | Estado antes da ação e evidência posterior | Onde conferir |
 | --- | --- | --- |
-| Criar processo e reconciliar | A escrita pode terminar sem a identidade do novo processo. A reconciliação usa a fotografia da prévia e consultas de leitura para procurar candidatos; o resultado depende do conjunto de evidências que chegou. | [Reconciliação](../../contracts/cli/processo-criar/reconciliacao.md) |
+| Criar processo e reconciliar | Recusa explícita da Infra ou HTTP 4xx encerra a tentativa. Quando o efeito fica incerto, uma fotografia completa da lista de Gerados anterior ao POST permite procurar candidatos por leitura. | [Envio e causas posteriores](../../src/processo_criar/fluxo.rs) · [Reconciliação](../../contracts/cli/processo-criar/reconciliacao.md) |
 | Duplicar e excluir processo | A duplicação confere a identidade e os dados da cópia. A exclusão exige a prova de ausência do processo na leitura posterior. | [Cópia](../../src/processo_duplicar/confirmacao.rs) · [Exclusão](../../src/processo_excluir/confirmacao.rs) |
 | Concluir e reabrir processo | A oferta depende da situação do processo na unidade. Cada confirmação verifica a transição esperada na leitura independente da unidade de origem. | [Concluir](../../contracts/cli/processo-concluir.md#resposta-e-escrita-não-confirmada) · [Reabrir](../../contracts/cli/processo-reabrir.md#resposta-e-escrita-não-confirmada) |
 | Enviar processo e limpar anotação | O envio precisa comprovar os destinos. No fluxo alternativo que limpa a anotação antes, a limpeza pode estar confirmada enquanto o envio ainda está incerto. | [Efeito parcial no envio](../../contracts/cli/processo-enviar.md#resposta-e-escrita-não-confirmada) |
