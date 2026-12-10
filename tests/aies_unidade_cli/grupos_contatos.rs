@@ -71,3 +71,83 @@ fn cli_consulta_grupo_de_contatos_reusando_o_catalogo_da_sessao() {
         })
     );
 }
+
+#[test]
+fn cli_obter_por_id_reusa_oferta_de_detalhe_da_listagem_anterior() {
+    let pasta = Pasta::com_modo(0o700);
+    let listar = executar_listagem_web_na_pasta(
+        &pasta,
+        &["--unidade", "TESTE", "unidade", "listar-grupos-contatos"],
+        CONTEXTO,
+        |hash| {
+            let [controle, lista, _] = telas(hash);
+            [controle, lista]
+        },
+    );
+    assert_eq!(json(&listar)["requisicoes"], 2);
+
+    let obter = executar_listagem_web_na_pasta(
+        &pasta,
+        &["--unidade", "TESTE", "grupo-contato", "obter", "007"],
+        CONTEXTO,
+        |hash| {
+            let [_, _, (_, detalhe)] = telas(hash);
+            [("grupo_contato_consultar", detalhe)]
+        },
+    );
+    assert_eq!(
+        json(&obter),
+        serde_json::json!({
+            "id": "007",
+            "nome": "Gestão & Cadastro",
+            "descricao": "Responsáveis",
+            "contatos": [
+                {"id": "010", "nome": "Equipe A"},
+                {"id": "020", "nome": "Equipe B & C"}
+            ]
+        })
+    );
+}
+
+#[test]
+fn cli_obter_por_id_descarta_so_a_oferta_de_detalhe_recusada() {
+    let pasta = Pasta::com_modo(0o700);
+    executar_listagem_web_na_pasta(
+        &pasta,
+        &["--unidade", "TESTE", "unidade", "listar-grupos-contatos"],
+        CONTEXTO,
+        |hash| {
+            let [controle, lista, _] = telas(hash);
+            [controle, lista]
+        },
+    );
+
+    let obter = executar_listagem_web_na_pasta(
+        &pasta,
+        &["--unidade", "TESTE", "grupo-contato", "obter", "007"],
+        CONTEXTO,
+        |hash| {
+            let [(_, _controle), (_, lista), (_, detalhe)] = telas(hash);
+            [
+                (
+                    "grupo_contato_consultar",
+                    "<div>tela incompatível</div>".to_owned(),
+                ),
+                ("grupo_contato_listar", lista),
+                ("grupo_contato_consultar", detalhe),
+            ]
+        },
+    );
+    assert_eq!(
+        json(&obter),
+        serde_json::json!({
+            "id": "007",
+            "nome": "Gestão & Cadastro",
+            "descricao": "Responsáveis",
+            "contatos": [
+                {"id": "010", "nome": "Equipe A"},
+                {"id": "020", "nome": "Equipe B & C"}
+            ]
+        })
+    );
+}

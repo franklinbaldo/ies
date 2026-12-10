@@ -1,5 +1,6 @@
 //! Consulta do grupo de contatos pela identidade publicada na lista.
 use super::{Grupo, Lista, unico, web};
+use crate::acao_do_sei::AcaoDoSei;
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::{self, FalhaTransporte, sessao::ReferenciasDaSessao};
 use crate::{colheita_do_controle::Colheita, indice_local::IndiceLocal, instalacao::Instalacao};
@@ -95,6 +96,15 @@ pub(super) fn ler_detalhes(
     unidade: &str,
     grupo: &Grupo,
 ) -> anyhow::Result<Detalhes> {
+    ler_detalhes_pelo_id(html, unidade, &grupo.id, Some(&grupo.nome))
+}
+
+fn ler_detalhes_pelo_id(
+    html: &HtmlServido,
+    unidade: &str,
+    grupo_id: &str,
+    nome_esperado: Option<&str>,
+) -> anyhow::Result<Detalhes> {
     let dom = arvore(html);
     ensure!(
         crate::controle_contexto::unidade_publicada_compativel(&dom, unidade)?,
@@ -108,7 +118,7 @@ pub(super) fn ler_detalhes(
     let form = crate::formulario_web::localizar_formulario(&dom, "frmGrupoContatoCadastro")?;
     let id = campo(form, "input", "hdnIdGrupoContato")?;
     ensure!(
-        id.atributo("type") == Some("hidden") && id.atributo("value") == Some(grupo.id.as_str()),
+        id.atributo("type") == Some("hidden") && id.atributo("value") == Some(grupo_id),
         "Grupo de contatos diferente do escolhido"
     );
     let nome = campo(form, "input", "txtNome")?;
@@ -117,14 +127,16 @@ pub(super) fn ler_detalhes(
         "Campo de nome do grupo inesperado"
     );
     let nome = limpo(nome.atributo("value").context("Nome do grupo ausente")?);
-    ensure!(
-        nome == limpo(&grupo.nome),
-        "Nome do grupo diferente do publicado na lista"
-    );
+    if let Some(nome_esperado) = nome_esperado {
+        ensure!(
+            nome == limpo(nome_esperado),
+            "Nome do grupo diferente do publicado na lista"
+        );
+    }
     let descricao = limpo(&campo(form, "textarea", "txaDescricao")?.texto());
     let contatos = ler_contatos(form)?;
     Ok(Detalhes {
-        id: grupo.id.clone(),
+        id: grupo_id.to_owned(),
         nome,
         descricao,
         contatos,
@@ -186,6 +198,50 @@ fn obter_detalhes(
     ler_detalhes(&html, unidade, grupo)
 }
 
+fn obter_pela_oferta(
+    instalacao: &Instalacao,
+    sessao: &ReferenciasDaSessao,
+    colheita: &Colheita<'_>,
+    unidade_esperada: Option<&str>,
+    id: &str,
+) -> anyhow::Result<Option<(String, Detalhes)>> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(None);
+    }
+    let Some((_, unidade)) =
+        colheita.link_da_unidade(AcaoDoSei::GrupoContatoListar, unidade_esperada)
+    else {
+        return Ok(None);
+    };
+    let Some(url) = colheita.link(AcaoDoSei::GrupoContatoConsultar, id) else {
+        return Ok(None);
+    };
+    if !super::ofertas::conferir(instalacao, sessao.url_do_controle(), &url, id) {
+        colheita.esquecer_link_lido(AcaoDoSei::GrupoContatoConsultar, id, &url);
+        return Ok(None);
+    }
+    let resposta = match transporte::get_https(&url, sessao.cookie().valor()?) {
+        Ok(resposta) => resposta,
+        Err(erro)
+            if erro
+                .status_http()
+                .is_some_and(|r| matches!(r.status, 404 | 410)) =>
+        {
+            colheita.esquecer_link_lido(AcaoDoSei::GrupoContatoConsultar, id, &url);
+            return Ok(None);
+        }
+        Err(erro) => return Err(erro.into()),
+    };
+    let (html, _) = transporte::envio_post::decodificar_tela_get(instalacao, &url, resposta)?;
+    match ler_detalhes_pelo_id(&html, &unidade, id, None) {
+        Ok(detalhes) => Ok(Some((unidade, detalhes))),
+        Err(_) => {
+            colheita.esquecer_link_lido(AcaoDoSei::GrupoContatoConsultar, id, &url);
+            Ok(None)
+        }
+    }
+}
+
 pub(crate) fn obter(cli: &crate::Cli, args: &GrupoContato) -> anyhow::Result<()> {
     let grupo = match &args.acao {
         Acao::Obter { grupo } => grupo,
@@ -198,31 +254,43 @@ pub(crate) fn obter(cli: &crate::Cli, args: &GrupoContato) -> anyhow::Result<()>
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let (unidade, lista, _) = web::ler_listagem_via(
-        sessao.url_do_controle(),
-        sessao.origem(),
-        sessao.cookie(),
-        cli.unidade.as_deref(),
-        &colheita,
-        transporte::get_https,
-    )?;
     let instalacao =
         Instalacao::interpretar(sessao.origem()).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
-    let detalhes = obter_detalhes(
+    let detalhes = obter_pela_oferta(
         &instalacao,
-        sessao.url_do_controle(),
-        &unidade,
-        &lista,
+        &sessao,
+        &colheita,
+        cli.unidade.as_deref(),
         grupo,
-        |url| {
-            transporte::envio_post::decodificar_tela_get(
-                &instalacao,
-                url,
-                transporte::get_https(url, sessao.cookie().valor()?)?,
-            )
-            .map(|(html, _)| html)
-        },
     )?;
+    let detalhes = if let Some((_, detalhes)) = detalhes {
+        detalhes
+    } else {
+        let (unidade, lista, _) = web::ler_listagem_via(
+            sessao.url_do_controle(),
+            sessao.origem(),
+            sessao.cookie(),
+            cli.unidade.as_deref(),
+            &colheita,
+            transporte::get_https,
+        )?;
+        super::ofertas::guardar(&indice, &sessao, &unidade, &lista.grupos);
+        obter_detalhes(
+            &instalacao,
+            sessao.url_do_controle(),
+            &unidade,
+            &lista,
+            grupo,
+            |url| {
+                transporte::envio_post::decodificar_tela_get(
+                    &instalacao,
+                    url,
+                    transporte::get_https(url, sessao.cookie().valor()?)?,
+                )
+                .map(|(html, _)| html)
+            },
+        )?
+    };
     if cli.json {
         println!("{}", serde_json::to_string(&detalhes)?);
     } else {
