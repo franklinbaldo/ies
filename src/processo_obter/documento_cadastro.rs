@@ -23,6 +23,22 @@ pub(super) fn ler<V: EnvioDoProcesso>(
     buscar_anexo: bool,
 ) -> Result<Cadastro, ErroDocumentoObter> {
     if !pedido.propriedades && !buscar_anexo {
+        // A consulta de conteúdo já conferiu o documento na árvore. Guarde
+        // a oferta publicada; a edição ainda vai conferir o cadastro fresco.
+        if pedido.indice.ligado()
+            && let Ok(Some(link)) =
+                propriedades_documento::ler_link(instalacao, arvore, documento, processo)
+        {
+            propriedades_documento::alterar::guardar_oferta(
+                instalacao,
+                pedido.indice,
+                pedido.url_do_controle,
+                &rede.cookie,
+                (processo, documento),
+                &link,
+                None,
+            );
+        }
         return Ok(Cadastro {
             propriedades: PropriedadesDocumento::NaoPedidas,
             anexo: None,
@@ -77,7 +93,7 @@ pub(super) fn ler<V: EnvioDoProcesso>(
         &rede.cookie,
         (processo, documento),
         &link,
-        &html,
+        Some(&html),
     );
     lidas.fonte = link.fonte;
     let anexo = if buscar_anexo {
