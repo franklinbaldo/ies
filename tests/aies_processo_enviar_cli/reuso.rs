@@ -153,18 +153,13 @@ fn envio_com_unidade_explicita_rele_a_situacao_apos_post() {
             let custo_do_envio = json(&saidas[1])["requisicoes"].as_u64().unwrap() as usize;
             let (_, trilha_envio) = trilha.split_at(custo_da_previa);
             assert_eq!(custo_do_envio, trilha_envio.len(), "{trilha:?}");
-            let [escrita] = trilha_envio
+            let posicao_do_envio = trilha_envio
                 .iter()
-                .enumerate()
-                .filter_map(|(i, pedido)| (pedido == "POST procedimento_enviar").then_some(i))
-                .collect::<Vec<_>>()[..]
-            else {
-                panic!("Esperava um único envio: {trilha:?}");
-            };
-            assert!(
-                trilha_envio[escrita + 1..]
-                    .iter()
-                    .any(|pedido| pedido == "GET procedimento_visualizar"),
+                .position(|pedido| pedido == "POST procedimento_enviar")
+                .expect("a confirmação envia um POST");
+            assert_eq!(
+                &trilha_envio[posicao_do_envio + 1..],
+                ["GET procedimento_visualizar"],
                 "{trilha:?}"
             );
             let unidades: &[&str] = if manter {
