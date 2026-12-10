@@ -162,7 +162,7 @@ pub(super) fn preparar<V: EnvioDoProcesso>(
                 unidade_exigida: unidade.is_some(),
                 leitura_das_pastas: LeituraDasPastas::Informativa,
             };
-            match obter_processo_informativo(sessao, &pedido, indice, envio) {
+            match obter_processo_informativo(sessao, &pedido, indice, envio, None) {
                 Err(erro)
                     if erro.sessao_encerrada()
                         || matches!(erro, ErroProcessoObter::EntradaPorIdRecusada) =>
