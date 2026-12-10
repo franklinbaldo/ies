@@ -392,19 +392,26 @@ fn processo_buscar_nup_exato_retorna_identidade_sem_seguir_302() {
 #[test]
 fn busca_exata_de_processo_reusa_o_redirecionamento_ao_abrir_a_arvore() {
     let nup = "00002.000001/2026-00";
+    for termo in [nup, "00002000001202600"] {
+        conferir_busca_exata_seguida_de_abertura(termo, nup);
+    }
+}
+
+fn conferir_busca_exata_seguida_de_abertura(termo: &str, nup: &str) {
     let estado = EstadoDeBusca::PaginasProcessuais;
     for (indice, custo) in [(false, 4), (true, 2)] {
         let pasta = Pasta::nova_com_indice();
         let modo = Abertura::OfertaDocumental { indice };
         let busca = executar_requisicoes(
             &pasta,
-            &["--json", "processo", "buscar", nup],
+            &["--json", "processo", "buscar", termo],
             estado,
             3,
             modo,
         );
         let busca = json_com_requisicoes(&busca, 3);
         assert_eq!(busca["resultado"], "processo_unico");
+        assert_eq!(busca["termo"], termo);
         assert_eq!(busca["processo"]["id"], "1");
         assert!(busca["processo"].get("numero").is_none());
 

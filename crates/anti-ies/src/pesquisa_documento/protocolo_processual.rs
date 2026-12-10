@@ -1,9 +1,9 @@
-//! Hipótese sintética focal do 302 de NUP exato observado na UnB.
+//! Resposta sintética para o NUP exato observado na UnB e os 17 dígitos do PEN3.
 //! Não deduz ausência, pesquisa parcial, permissões ou combinações de filtros.
 use super::{avancada, campo_opcional, orgaos};
 use crate::{Estado, Resposta};
 use iesei::pesquisa_avancada::Escopo;
-use iesei::processos::nup_formatado;
+use iesei::processos::nup_da_pesquisa;
 use rusqlite::Connection;
 
 fn neutro(nome: &str, valor: &str, termo: &str) -> bool {
@@ -43,8 +43,8 @@ fn buscar(
     let inicio = avancada::valor(&campos, "hdnInicio")
         .parse::<u64>()
         .map_err(|_| Estado::RequisicaoInvalida)?;
-    if !nup_formatado(termo)
-        || inicio != 0
+    let nup = nup_da_pesquisa(termo).ok_or(Estado::DadosInsuficientes)?;
+    if inicio != 0
         || avancada::valor(&campos, "sbmPesquisar") != "Pesquisar"
         || !campos
             .iter()
@@ -67,7 +67,7 @@ fn buscar(
     // O estado sintético contém processos, mas não o índice real da instalação.
     // Só modelamos um NUP lexical único pertencente à unidade da sessão.
     let processos =
-        iesei::documentos_simulados::ids_por_nup(banco, escopo.instalacao, escopo.cenario, termo)
+        iesei::documentos_simulados::ids_por_nup(banco, escopo.instalacao, escopo.cenario, &nup)
             .map_err(|_| Estado::DadosInsuficientes)?;
     let [id] = processos.as_slice() else {
         return Err(Estado::DadosInsuficientes);
