@@ -242,41 +242,13 @@ pub(super) fn abrir_processo<V: EnvioDoProcesso>(
         },
     };
     let (arvore_lida, unidade, resolvido_por) = aberto;
-    // Cada anexado da árvore conferida: par NUP ↔ id aprendido sem requisição.
-    for anexado in &arvore_lida.arvore.anexados {
-        contexto
-            .indice
-            .registrar_processo(&contexto.instalacao, &anexado.nup, &anexado.id);
-    }
-    // Aberto um anexado: o pai e o link dele, para o passo 1b.
-    if let Some(pai) = &arvore_lida.arvore.anexado_a {
-        contexto
-            .indice
-            .registrar_processo(&contexto.instalacao, &pai.numero, &pai.id_procedimento);
-        contexto.aprender_link(
-            AcaoDoSei::ProcedimentoTrabalhar,
-            &pai.id_procedimento,
-            pai.trabalhar.as_str(),
-        );
-    }
-    // Cada movido com destino conferido: o par e o link assinado do destino.
-    let destinos = arvore_lida.arvore.documentos_movidos.iter();
-    for destino in destinos.filter_map(|m| m.destino.as_ref()) {
-        contexto.indice.registrar_processo(
-            &contexto.instalacao,
-            &destino.numero,
-            &destino.id_procedimento,
-        );
-        contexto.aprender_link(
-            AcaoDoSei::ProcedimentoTrabalhar,
-            &destino.id_procedimento,
-            destino.trabalhar.as_str(),
-        );
-    }
-    if let Ok(Some(link)) = &arvore_lida.acompanhar {
-        links_guardados::aprender_acompanhamento(contexto, &arvore_lida.arvore.processo.id, link);
-    }
-    contexto.aprender_documentos(&arvore_lida.arvore);
+    let acompanhar = arvore_lida
+        .acompanhar
+        .as_ref()
+        .ok()
+        .and_then(Option::as_ref)
+        .map(|link| link.as_str());
+    contexto.aprender_arvore(&arvore_lida.arvore, acompanhar);
     Ok((arvore_lida, unidade, resolvido_por))
 }
 
