@@ -2,8 +2,10 @@
 use super::{Grupo, Lista, limpo};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
+use crate::consulta_do_controlador::id_decimal;
 use crate::instalacao::Instalacao;
-use crate::tela_html::{Elemento, HtmlServido, arvore};
+use crate::tela_html::{Documento, Elemento, HtmlServido, arvore};
+use crate::transporte::envio_post::decodificar_tela_get;
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
 use crate::{colheita_do_controle::Colheita, indice_local::IndiceLocal};
@@ -80,6 +82,17 @@ fn escolher<'a>(lista: &'a Lista, pedido: &str) -> anyhow::Result<&'a Grupo> {
     Ok(grupo)
 }
 
+pub(super) fn colher_ofertas(lista: &Lista, instalacao: &Instalacao, colheita: &Colheita<'_>) {
+    if lista.paginada || lista.itens.len() != lista.total_declarado {
+        return;
+    }
+    for grupo in &lista.itens {
+        if let Ok(url) = url_da_linha(instalacao, grupo) {
+            colheita.guardar_menu_contextual(ACAO, &url, &grupo.id);
+        }
+    }
+}
+
 pub(super) fn campo<'d>(
     form: Elemento<'d>,
     tag: &str,
@@ -128,8 +141,12 @@ pub(super) fn ler_detalhes(
     grupo: &Grupo,
 ) -> anyhow::Result<Detalhes> {
     let dom = arvore(html);
+    ler_campos(formulario_dos_detalhes(&dom, unidade)?, grupo)
+}
+
+fn formulario_dos_detalhes<'a>(dom: &'a Documento, unidade: &str) -> anyhow::Result<Elemento<'a>> {
     ensure!(
-        crate::controle_contexto::unidade_publicada_compativel(&dom, unidade)?,
+        crate::controle_contexto::unidade_publicada_compativel(dom, unidade)?,
         "Unidade inesperada na consulta de grupo de e-mail"
     );
     let mut titulos = dom.com_id("divInfraBarraLocalizacao");
@@ -140,14 +157,24 @@ pub(super) fn ler_detalhes(
             && titulos.next().is_none(),
         "Tela de consulta de grupo de e-mail inesperada"
     );
-    let form = crate::formulario_web::localizar_formulario(&dom, "frmGrupoCadastro")?;
-    ler_campos(form, grupo)
+    Ok(crate::formulario_web::localizar_formulario(
+        dom,
+        "frmGrupoCadastro",
+    )?)
 }
 
 pub(super) fn ler_campos(form: Elemento<'_>, grupo: &Grupo) -> anyhow::Result<Detalhes> {
+    ler_campos_do_id(form, &grupo.id, Some(&grupo.nome))
+}
+
+fn ler_campos_do_id(
+    form: Elemento<'_>,
+    grupo_id: &str,
+    nome_da_lista: Option<&str>,
+) -> anyhow::Result<Detalhes> {
     let id = campo(form, "input", "hdnIdGrupoEmail", Some("hidden"))?.atributo("value");
     ensure!(
-        id == Some(grupo.id.as_str()),
+        id == Some(grupo_id),
         "Grupo de e-mail diferente do escolhido"
     );
     let nome = limpo(
@@ -156,7 +183,7 @@ pub(super) fn ler_campos(form: Elemento<'_>, grupo: &Grupo) -> anyhow::Result<De
             .context("Nome de grupo de e-mail ausente")?,
     );
     ensure!(
-        nome == grupo.nome,
+        nome_da_lista.is_none_or(|esperado| nome == esperado),
         "Nome de grupo de e-mail diferente do publicado na lista"
     );
     let descricao = super::texto(campo(form, "textarea", "txaDescricao", None)?);
@@ -166,7 +193,7 @@ pub(super) fn ler_campos(form: Elemento<'_>, grupo: &Grupo) -> anyhow::Result<De
             .context("Endereços de grupo de e-mail ausentes")?,
     )?;
     Ok(Detalhes {
-        id: grupo.id.clone(),
+        id: grupo_id.to_owned(),
         nome,
         descricao,
         emails,
@@ -183,6 +210,17 @@ pub(super) fn obter_via<R: Read>(
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Detalhes> {
     let instalacao = Instalacao::interpretar(origem).context("Origem do SEI não reconhecida")?;
+    if let Some(detalhes) = oferta_por_id(
+        &instalacao,
+        url_controle,
+        cookie,
+        unidade_pedida,
+        pedido.trim(),
+        colheita,
+        &mut get,
+    )? {
+        return Ok(detalhes);
+    }
     let lista = super::ler_listagem_via(
         url_controle,
         origem,
@@ -195,6 +233,60 @@ pub(super) fn obter_via<R: Read>(
     consultar_linha(&instalacao, &lista.unidade, grupo, cookie, get)
 }
 
+fn mesmo_escopo(url: &str, controle: &str) -> bool {
+    ["infra_sistema", "infra_unidade_atual"]
+        .into_iter()
+        .all(|chave| id_decimal(url, chave).is_ok_and(|id| id_decimal(controle, chave) == Ok(id)))
+}
+
+fn oferta_por_id<R: Read>(
+    instalacao: &Instalacao,
+    controle: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    id: &str,
+    colheita: &Colheita<'_>,
+    get: impl FnOnce(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Option<Detalhes>> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(None);
+    }
+    let Some((_, unidade)) = colheita.link_da_unidade(AcaoDoSei::GrupoEmailListar, unidade_pedida)
+    else {
+        return Ok(None);
+    };
+    let Some(url) = colheita.link(ACAO, id) else {
+        return Ok(None);
+    };
+    if id_decimal(&url, CHAVE) == Ok(id) && mesmo_escopo(&url, controle) {
+        match decodificar_tela_get(instalacao, &url, get(&url, cookie.valor()?)?) {
+            Ok((html, _)) => {
+                let dom = arvore(&html);
+                if crate::controle_contexto::unidade_html(&dom)
+                    .ok()
+                    .flatten()
+                    .as_deref()
+                    == Some(unidade.as_str())
+                    && let Ok(form) = formulario_dos_detalhes(&dom, &unidade)
+                    && form
+                        .atributo("action")
+                        .is_some_and(|action| mesmo_escopo(action, controle))
+                    && let Ok(detalhes) = ler_campos_do_id(form, id, None)
+                {
+                    return Ok(Some(detalhes));
+                }
+            }
+            Err(erro)
+                if erro
+                    .status_http()
+                    .is_some_and(|r| matches!(r.status, 404 | 410)) => {}
+            Err(erro) => return Err(erro.into()),
+        }
+    }
+    colheita.esquecer_link_lido(ACAO, id, &url);
+    Ok(None)
+}
+
 pub(super) fn consultar_linha<R: Read>(
     instalacao: &Instalacao,
     unidade: &str,
@@ -202,12 +294,18 @@ pub(super) fn consultar_linha<R: Read>(
     cookie: &CookieDaSessao,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Detalhes> {
+    let url = url_da_linha(instalacao, grupo)?;
+    let html = transporte::decodificar_resposta(get(&url, cookie.valor()?)?)?;
+    ler_detalhes(&html, unidade, grupo)
+}
+
+fn url_da_linha(instalacao: &Instalacao, grupo: &Grupo) -> anyhow::Result<String> {
     let [href] = grupo.links_de_consulta.as_slice() else {
         anyhow::bail!("A linha do grupo de e-mail precisa oferecer um único link de consulta");
     };
-    let url = conferir_endereco_relativo_por(instalacao, href, ACAO, CHAVE, &grupo.id)?;
-    let html = transporte::decodificar_resposta(get(&url, cookie.valor()?)?)?;
-    ler_detalhes(&html, unidade, grupo)
+    Ok(conferir_endereco_relativo_por(
+        instalacao, href, ACAO, CHAVE, &grupo.id,
+    )?)
 }
 
 pub(crate) fn executar(cli: &crate::Cli, args: &GrupoEmail) -> anyhow::Result<()> {

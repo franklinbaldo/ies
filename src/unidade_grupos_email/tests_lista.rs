@@ -32,9 +32,68 @@ fn pagina(unidade: &str) -> String {
 
 fn detalhe() -> String {
     "<a id='lnkInfraUnidade'>TESTE</a><div id='divInfraBarraLocalizacao'>Consultar Grupo de E-mail</div>\
-     <form id='frmGrupoCadastro'><input type='hidden' name='hdnIdGrupoEmail' value='007'>\
+     <form id='frmGrupoCadastro' action='controlador.php?acao=grupo_email_consultar&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001'><input type='hidden' name='hdnIdGrupoEmail' value='007'>\
      <input type='text' name='txtNome' value='Grupo A'><textarea name='txaDescricao'>Envios internos</textarea>\
      <input type='hidden' name='hdnEnderecosEletronicos' value='1±a@b.test±Equipe'></form>".into()
+}
+
+#[test]
+fn consulta_por_id_reusa_a_oferta_de_listagem_e_rejeita_detalhe_de_outra_unidade() {
+    let (pasta, indice, controle_url) = preparar_indice();
+    let instalacao = crate::instalacao::Instalacao::interpretar(ORIGEM).unwrap();
+    let colheita = Colheita::do_cookie(&indice, &instalacao, COOKIE, &controle_url);
+    let lista = comando(&indice, &controle_url, vec![controle(), pagina("TESTE")]);
+    assert_eq!(lista.requisicoes, 2);
+    let consultar = |telas: Vec<String>| {
+        let mut telas = telas.into_iter();
+        let mut acoes = Vec::new();
+        let detalhes = super::consulta::obter_via(
+            &controle_url,
+            ORIGEM,
+            &CookieDaSessao::sintetico(COOKIE),
+            Some("TESTE"),
+            "007",
+            &colheita,
+            |url, _| {
+                let consulta = url.split_once('?').unwrap().1;
+                let consulta =
+                    crate::consulta_do_controlador::ConsultaDoControlador::ler(consulta).unwrap();
+                acoes.push(consulta.acao().unwrap().to_owned());
+                Ok(resposta(telas.next().expect("tela prevista")))
+            },
+        )
+        .unwrap();
+        assert!(telas.next().is_none());
+        (serde_json::to_value(detalhes).unwrap(), acoes)
+    };
+    let (antes, acoes) = consultar(vec![pagina("TESTE"), detalhe()]);
+    assert_eq!(acoes, ["grupo_email_listar", "grupo_email_consultar"]);
+
+    super::consulta::colher_ofertas(&lista, &instalacao, &colheita);
+    let (depois, acoes) = consultar(vec![detalhe()]);
+    assert_eq!(depois, antes);
+    assert_eq!(acoes, ["grupo_email_consultar"]);
+
+    let divergente = detalhe().replace(
+        "infra_unidade_atual=110000001",
+        "infra_unidade_atual=110000002",
+    );
+    let (fallback, acoes) = consultar(vec![divergente, pagina("TESTE"), detalhe()]);
+    assert_eq!(fallback, antes);
+    assert_eq!(
+        acoes,
+        [
+            "grupo_email_consultar",
+            "grupo_email_listar",
+            "grupo_email_consultar"
+        ]
+    );
+    assert!(
+        colheita
+            .link(AcaoDoSei::GrupoEmailConsultar, "007")
+            .is_none()
+    );
+    let _ = std::fs::remove_dir_all(pasta);
 }
 
 fn obter_sintetico(
