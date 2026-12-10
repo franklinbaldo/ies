@@ -9,7 +9,9 @@ Conte as requisições de cada etapa na ordem em que a pessoa usa os comandos e 
 Para medir o ganho de uma mudança, compare as duas versões com o mesmo estado
 inicial do índice e some os pedidos da mesma sequência. Para medir o efeito de
 ligar o índice, compare os modos na mesma versão. Registre em qual etapa cada
-pedido é economizado.
+pedido é economizado. Se uma etapa usa a resposta que outra já recebeu, conte
+essa requisição na etapa que a fez. Por exemplo, conte o GET do Controle no
+login quando o comando continua com a tela autenticada.
 
 | Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
 | --- | --- | --- | --- | --- |
@@ -41,6 +43,7 @@ pedido é economizado.
 | Fazer a prévia e confirmar o envio de um processo a uma unidade | 6 requisições com índice desligado ou inicialmente vazio | 8 sem índice e 6 ao reusar o trabalho guardado pela prévia, com ou sem `--manter-aberto`. Ambos consultam o autocomplete, enviam um POST mutador e releem a árvore. | 14 → 12 | [Bancada CLI](../../tests/aies_processo_enviar_cli/reuso.rs) |
 | Listar os acessos externos, fazer a prévia e confirmar a revogação de um acesso | 4 para listar nos dois cenários | Sem índice, 5 na prévia e 7 na confirmação. Com índice inicialmente vazio, 3 na prévia e 5 na confirmação ao reusar a árvore publicada na listagem. O POST é seguido pela releitura da lista. | 16 → 12 | [Bancada CLI](../../tests/aies_comentarios_cli/acessos_externos/cancelamento_arvore.rs) |
 | Fazer a prévia e confirmar ciência em um documento | 4 na prévia com índice inicialmente vazio | 5 na confirmação com a árvore guardada na prévia | 9 | [Bancada CLI](../../tests/aies_documento_cli/testes_ciencia_reuso.rs) |
+| Abrir o processo e incluí-lo em um grupo de acompanhamento ou retirá-lo | A abertura custa 4 requisições e pode guardar a oferta do gerenciador. | Com a oferta, a inclusão cai de 8 para 4 e a retirada de 7 para 3. Cada confirmação faz um POST e relê o cadastro. | Inclusão 12 → 8. Retirada 11 → 7. | [Inclusão](../../tests/aies_acompanhamento_cli/inclusao.rs) · [Retirada](../../tests/aies_acompanhamento_cli/confirmacao.rs) · [A/B CLI](https://github.com/franklinbaldo/ies/actions/runs/48487057340) |
 | Fazer a prévia e confirmar ciência em um processo na mesma sessão e unidade | 4 requisições com índice desligado ou inicialmente vazio | 8 com índice desligado e 6 ao reusar o link de trabalho guardado pela prévia. A confirmação mantém um GET mutador e relê a lista de ciências. | 12 → 10 | [Bancada CLI](../../tests/aies_documento_cli/testes_ciencia_processo.rs) |
 | Listar `unidade recebidos` e atribuir o processo exibido na mesma sessão | 1 GET da lista, que oferece o link assinado e a associação NUP↔ID | Sem índice, a confirmação custa 6 (Controle, trabalho, árvore, formulário, POST e releitura). Com SQLite inicialmente vazio, custa 5 ao usar a oferta da linha; a releitura fresca da árvore é mantida | 7 → 6 no total, um POST e estado final conferido | [Bancada CLI anti-IES](../../tests/aies_atribuicao_cli/listagem_reuso.rs) · [Colheita do Controle](../../src/colheita_do_controle.rs) |
 | Fazer a prévia e confirmar uma assinatura com `--processo`, quando o Controle publica o trabalho | 5 na prévia, com índice inicialmente vazio ou desligado | 7 sem índice e 5 com a árvore guardada pela prévia | 12 → 10 | [Bancada de transporte](../../src/documento_assinar/tests_fluxo.rs) |
