@@ -16,7 +16,10 @@ Com sessão válida, o comando segue em um GET o link de **Processos
 Sobrestados** guardado para a instalação, sessão e unidade. Sem o link,
 abre o Controle e lê a oferta atual, em dois GETs. A lista confirma a
 unidade nos dois caminhos. Se a sessão vencer, a leitura segue a política
-de relogin. [Sessão e relogin](sessao-login.md#relogin-único-nas-leituras)
+de relogin. Se a própria CLI renovar a sessão e a lista ainda não estiver
+no índice, ela usa a tela do Controle carregada pelo login. Quando a lista
+indexada for recusada e houver recuperação, a CLI consulta o Controle novamente.
+[Sessão e relogin](sessao-login.md#relogin-único-nas-leituras)
 
 Com `--json`, a resposta inclui `unidade`, `origem`, `requisicoes`, `total_declarado`, `total_observado` e `sobrestados`. Cada processo traz `id`, `numero`, `usuario`, `data_sobrestamento`, `motivo` e `vinculacao`. A data mantém a forma publicada pelo SEI. Uma vinculação identificada contém `id` e `numero`. Uma célula sem vínculo identificado resulta em `null`.
 

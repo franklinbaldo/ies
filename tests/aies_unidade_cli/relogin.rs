@@ -12,6 +12,15 @@ const CABECALHO_D: &str = "<tr><th class='infraTh'><a id='lnkInfraCheck'><img ti
 
 const NIVEL_DE_DETALHE: &str = "<form id='frmAcessoExternoCancelar' action='controlador.php?acao=procedimento_configurar_detalhe'><input type='checkbox' name='chkSinInteressados' id='chkSinInteressados' checked><label for='chkSinInteressados'>Interessados</label></form>";
 
+const SOBRESTADOS_VAZIOS: &str = "<a id='lnkInfraUnidade'>TESTE</a>
+<div id='divInfraBarraLocalizacao'><h1>Processos Sobrestados</h1></div>
+<form id='frmProcedimentoSobrestar'>
+<input id='hdnInfraPaginaAtual' value='0'>
+<input id='hdnInfraNroItens' value='0'>
+<div id='divInfraAreaPaginacaoSuperior'></div>
+<div id='divInfraAreaTabela'><label>Nenhum registro encontrado.</label></div>
+<div id='divInfraAreaPaginacaoInferior'></div></form>";
+
 fn responder_tls(canal: &mut impl Write, status: &str, cabecalhos: &[&str], corpo: &str) {
     write!(canal, "HTTP/1.1 {status}\r\n").unwrap();
     for cabecalho in cabecalhos {
@@ -25,7 +34,18 @@ fn responder_tls(canal: &mut impl Write, status: &str, cabecalhos: &[&str], corp
     .unwrap();
 }
 
-fn executar_unidade(categoria: &str, detalhada: bool) -> (Output, Vec<String>, bool) {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum IndiceNoRelogin {
+    Ativo,
+    Desligado,
+    OfertaRecusada,
+}
+
+fn executar_unidade(
+    categoria: &str,
+    detalhada: bool,
+    cenario: IndiceNoRelogin,
+) -> (Output, Vec<String>, bool) {
     let pasta = Pasta::com_modo(0o700);
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -42,10 +62,13 @@ fn executar_unidade(categoria: &str, detalhada: bool) -> (Output, Vec<String>, b
     let parar = Arc::new(AtomicBool::new(false));
     let parar_proxy = Arc::clone(&parar);
     let abre_visao_detalhada = matches!(categoria, "listar-processos" | "colunas");
+    let sobrestados = categoria == "sobrestados";
+    let sem_indice = cenario == IndiceNoRelogin::Desligado;
     let proxy_thread = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
         let mut eventos = Vec::new();
         let mut fase = 0;
+        let mut oferta_recusada = false;
         proxy.set_nonblocking(true).unwrap();
         while !parar_proxy.load(Ordering::Relaxed) {
             let mut tcp = match proxy.accept() {
@@ -124,6 +147,30 @@ fn executar_unidade(categoria: &str, detalhada: bool) -> (Output, Vec<String>, b
                     )],
                     "",
                 ),
+                _ if acao == "procedimento_sobrestado_listar"
+                    && cenario == IndiceNoRelogin::OfertaRecusada
+                    && !oferta_recusada =>
+                {
+                    assert!(path.ends_with(&"c".repeat(64)));
+                    oferta_recusada = true;
+                    responder_tls(&mut canal, "404 Not Found", &[], "");
+                }
+                _ if acao == "procedimento_sobrestado_listar" => {
+                    let esperado = if oferta_recusada { "d" } else { "c" };
+                    assert!(path.ends_with(&esperado.repeat(64)));
+                    responder_tls(
+                        &mut canal,
+                        "200 OK",
+                        &["Content-Type: text/html; charset=UTF-8"],
+                        SOBRESTADOS_VAZIOS,
+                    );
+                }
+                _ if sobrestados => responder_tls(
+                    &mut canal,
+                    "200 OK",
+                    &["Content-Type: text/html; charset=UTF-8"],
+                    &controle_com_sobrestados(oferta_recusada),
+                ),
                 _ if acao == "procedimento_configurar_detalhe" => responder_tls(
                     &mut canal,
                     "200 OK",
@@ -161,6 +208,7 @@ fn executar_unidade(categoria: &str, detalhada: bool) -> (Output, Vec<String>, b
         .env("IES_ORIGEM_FILE", origem)
         .env("IES_CREDENCIAIS_FILE", credenciais)
         .env("IES_INDICE_FILE", indice)
+        .env("IES_SEM_INDICE", if sem_indice { "1" } else { "0" })
         .env("https_proxy", format!("http://127.0.0.1:{porta}"))
         .env("SSL_CERT_FILE", cert)
         .env("HOME", &pasta.0)
@@ -195,7 +243,8 @@ fn controle_resumido() -> String {
 
 #[test]
 fn relogin_reutiliza_controle_e_preserva_post_r_para_d_na_caixa_detalhada() {
-    let (saida, eventos, indice_criado) = executar_unidade("listar-processos", false);
+    let (saida, eventos, indice_criado) =
+        executar_unidade("listar-processos", false, IndiceNoRelogin::Ativo);
     assert!(
         saida.status.success(),
         "{}; trilha {eventos:?}",
@@ -222,7 +271,8 @@ fn relogin_reutiliza_controle_e_preserva_post_r_para_d_na_caixa_detalhada() {
 fn relogin_reutiliza_controle_para_recebidos_e_gerados() {
     for categoria in ["recebidos", "gerados"] {
         for detalhada in [false, true] {
-            let (saida, eventos, indice_criado) = executar_unidade(categoria, detalhada);
+            let (saida, eventos, indice_criado) =
+                executar_unidade(categoria, detalhada, IndiceNoRelogin::Ativo);
             assert!(
                 saida.status.success(),
                 "{}; trilha {eventos:?}",
@@ -251,7 +301,7 @@ fn relogin_reutiliza_controle_para_recebidos_e_gerados() {
 #[test]
 fn relogin_reutiliza_controle_para_colunas() {
     for detalhada in [true, false] {
-        let (saida, eventos, _) = executar_unidade("colunas", detalhada);
+        let (saida, eventos, _) = executar_unidade("colunas", detalhada, IndiceNoRelogin::Ativo);
         assert!(
             saida.status.success(),
             "{}; trilha {eventos:?}",
@@ -281,5 +331,51 @@ fn relogin_reutiliza_controle_para_colunas() {
         }
         esperado.push("GET procedimento_configurar_detalhe");
         assert_eq!(eventos, esperado);
+    }
+}
+
+fn controle_com_sobrestados(oferta_recusada: bool) -> String {
+    let link = format!(
+        "<a href='controlador.php?acao=procedimento_sobrestado_listar&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={}'>Processos Sobrestados</a></body>",
+        (if oferta_recusada { "d" } else { "c" }).repeat(64)
+    );
+    controle_resumido().replace("</body>", &link)
+}
+
+#[test]
+fn relogin_consulta_sobrestados_com_e_sem_indice() {
+    for cenario in [
+        IndiceNoRelogin::Ativo,
+        IndiceNoRelogin::Desligado,
+        IndiceNoRelogin::OfertaRecusada,
+    ] {
+        let (saida, eventos, indice_criado) = executar_unidade("sobrestados", false, cenario);
+        assert!(
+            saida.status.success(),
+            "{}; {cenario:?}; trilha {eventos:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(valor["unidade"], "TESTE");
+        assert_eq!(valor["relogin"], true);
+        assert_eq!(valor["total_observado"], 0);
+        assert_eq!(valor["sobrestados"], serde_json::json!([]));
+        let mut esperado = vec![
+            "GET procedimento_controlar",
+            "GET raiz",
+            "POST login",
+            "GET inicializar",
+            "GET procedimento_controlar",
+        ];
+        if cenario == IndiceNoRelogin::OfertaRecusada {
+            esperado.extend([
+                "GET procedimento_sobrestado_listar",
+                "GET procedimento_controlar",
+            ]);
+        }
+        esperado.push("GET procedimento_sobrestado_listar");
+        assert_eq!(valor["requisicoes"], esperado.len(), "{cenario:?}");
+        assert_eq!(eventos, esperado, "{cenario:?}");
+        assert_eq!(indice_criado, cenario != IndiceNoRelogin::Desligado);
     }
 }
