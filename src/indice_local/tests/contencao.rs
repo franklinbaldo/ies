@@ -92,3 +92,17 @@ fn busy_com_escritor_wal_distingue_preparacao_de_operacao() {
     assert_eq!(recuperado.id_por_nup(&instalacao(), "N2"), None);
     assert!(recuperado.ligado());
 }
+
+#[test]
+#[ignore = "repete a mesma operação concorrente para localizar o primeiro SQLITE_BUSY"]
+fn diagnostico_concorrente_localiza_a_etapa_sqlite() {
+    std::thread::scope(|fios| {
+        for fio in 0..4 {
+            fios.spawn(move || {
+                for rodada in 0..80 {
+                    concorrencia_numa_pasta_nova(&format!("diagnostico-{fio}-{rodada}"));
+                }
+            });
+        }
+    });
+}

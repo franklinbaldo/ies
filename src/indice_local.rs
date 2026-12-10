@@ -205,10 +205,14 @@ impl IndiceLocal {
         };
         let resultado = abertura::conectar(caminho, !self.pronto.get()).and_then(|mut conexao| {
             self.pronto.set(true);
-            let transacao =
-                conexao.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-            let valor = operacao(&transacao, (self.relogio)())?;
-            transacao.commit()?;
+            let transacao = conexao
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(abertura::sqlite_na_etapa("iniciar-operacao"))?;
+            let valor = operacao(&transacao, (self.relogio)())
+                .map_err(abertura::sqlite_na_etapa("executar-operacao"))?;
+            transacao
+                .commit()
+                .map_err(abertura::sqlite_na_etapa("confirmar-operacao"))?;
             Ok(valor)
         });
         // O índice é cache: a falha desliga-o e o comando segue com `padrao`;

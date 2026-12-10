@@ -270,6 +270,21 @@ fn conferir_arquivos(caminho: &Path) -> Result<(), ErroAberturaDoIndice> {
     Ok(())
 }
 
+pub(super) fn sqlite_na_etapa(
+    _etapa: &'static str,
+) -> impl FnOnce(rusqlite::Error) -> ErroAberturaDoIndice {
+    move |erro| {
+        #[cfg(test)]
+        if let Some(falha) = erro.sqlite_error() {
+            eprintln!(
+                "índice SQLite: etapa={_etapa} código={}",
+                falha.extended_code
+            );
+        }
+        ErroAberturaDoIndice::Sqlite(erro)
+    }
+}
+
 /// Abre o banco já conferido; `preparar` aplica WAL e o esquema (uma vez
 /// por `IndiceLocal`).
 pub(super) fn conectar(caminho: &Path, preparar: bool) -> Result<Connection, ErroAberturaDoIndice> {
@@ -290,15 +305,19 @@ pub(super) fn conectar(caminho: &Path, preparar: bool) -> Result<Connection, Err
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
         | OpenFlags::SQLITE_OPEN_NOFOLLOW
         | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let mut conexao = Connection::open_with_flags(caminho, flags)?;
-    conexao.busy_timeout(ESPERA_DO_LOCK)?;
+    let mut conexao =
+        Connection::open_with_flags(caminho, flags).map_err(sqlite_na_etapa("abrir"))?;
+    conexao
+        .busy_timeout(ESPERA_DO_LOCK)
+        .map_err(sqlite_na_etapa("tempo-de-espera"))?;
     if preparar {
         // Trocar para WAL exige lock exclusivo: com outra conexão aberta no
         // modo antigo, o SQLite devolve o modo anterior sem erro. A preparação
         // é serializada entre processos por um lock lateral.
         let _trava = travar_a_preparacao(caminho)?;
-        let modo: String =
-            conexao.pragma_update_and_check(None, "journal_mode", "WAL", |l| l.get(0))?;
+        let modo: String = conexao
+            .pragma_update_and_check(None, "journal_mode", "WAL", |l| l.get(0))
+            .map_err(sqlite_na_etapa("ativar-wal"))?;
         if !modo.eq_ignore_ascii_case("wal") {
             return Err(ErroAberturaDoIndice::ModoWalRecusado);
         }
@@ -320,19 +339,27 @@ fn travar_a_preparacao(banco: &Path) -> Result<TravaDeArquivo, ErroAberturaDoInd
 /// O esquema e as migrações numa transação só: o que falhar no meio desfaz
 /// tudo, e a próxima abertura recomeça do banco como estava.
 fn migrar(conexao: &mut Connection) -> Result<(), ErroAberturaDoIndice> {
-    let transacao = conexao.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    let versao: i64 = transacao.pragma_query_value(None, "user_version", |l| l.get(0))?;
+    let transacao = conexao
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(sqlite_na_etapa("iniciar-migracao"))?;
+    let versao: i64 = transacao
+        .pragma_query_value(None, "user_version", |l| l.get(0))
+        .map_err(sqlite_na_etapa("ler-versao"))?;
     let inicio = usize::try_from(versao)
         .map_err(|erro| ErroAberturaDoIndice::VersaoDoEsquemaNegativa(versao, erro))?;
     let pendentes = MIGRACOES
         .get(inicio..)
         .ok_or(ErroAberturaDoIndice::EsquemaDeBinarioMaisNovo)?;
     for migracao in pendentes {
-        transacao.execute_batch(migracao)?;
+        transacao
+            .execute_batch(migracao)
+            .map_err(sqlite_na_etapa("migrar-esquema"))?;
     }
     if inicio < MIGRACOES.len() {
         transacao.pragma_update(None, "user_version", versao_do_esquema())?;
     }
-    transacao.commit()?;
+    transacao
+        .commit()
+        .map_err(sqlite_na_etapa("confirmar-migracao"))?;
     Ok(())
 }
