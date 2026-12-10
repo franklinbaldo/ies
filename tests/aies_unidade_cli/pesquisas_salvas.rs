@@ -31,7 +31,7 @@ fn cli_lista_pesquisas_salvas_reusa_link_da_unidade_em_dois_gets() {
 #[test]
 fn cli_reusa_seletor_publicado_em_jornada_com_indice_inicialmente_vazio() {
     let argumentos = &["usuario", "listar-pesquisas-salvas"];
-    let jornada = |indice_ligado, guardar_seletor| {
+    let jornada = |indice_ligado: bool, guardar_seletor: bool| {
         let pasta = Pasta::com_modo(0o700);
         let primeira = executar_listagem_web_na_pasta_com_indice(
             &pasta,
