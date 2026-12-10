@@ -176,7 +176,7 @@ fn medir_comentarios_documentais(lista_vazia: bool) {
                 "10",
                 &Observacao {
                     visao: Visao::Todos,
-                    total_declarado: itens.len() as u64,
+                    total_declarado: itens.len(),
                     itens,
                 },
             )
