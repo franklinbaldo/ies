@@ -120,6 +120,26 @@ fn cadastro(grupo: Option<(&Grupo, &[Membro])>, alteracao: bool) -> Resposta {
     Resposta::html(html)
 }
 
+fn consulta(grupo: &Grupo, membros: &[Membro], unidade: &str) -> Resposta {
+    let mut resposta = cadastro(Some((grupo, membros)), false);
+    resposta.corpo = resposta
+        .corpo
+        .replacen(
+            "<html><body>",
+            &format!(
+                "<html><body><a id='lnkInfraUnidade'>{}</a>",
+                escapar(unidade)
+            ),
+            1,
+        )
+        .replacen(
+            "acao=grupo_unidade_cadastrar&amp;infra_hash",
+            &format!("acao=grupo_unidade_consultar&amp;{CONTEXTO}&amp;infra_hash"),
+            1,
+        );
+    resposta
+}
+
 struct Cadastro {
     nome: String,
     descricao: String,
@@ -305,7 +325,7 @@ pub(crate) fn responder(
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
             match grupos_envio::obter(banco, escopo, id) {
-                Ok(Some((grupo, membros))) => cadastro(Some((&grupo, &membros)), false),
+                Ok(Some((grupo, membros))) => consulta(&grupo, &membros, escopo.unidade),
                 Ok(None) => Resposta::nova(Estado::NaoEncontrado),
                 Err(_) => Resposta::nova(Estado::DadosInsuficientes),
             }
