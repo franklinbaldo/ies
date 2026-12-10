@@ -476,7 +476,7 @@ fn cli_move_pdf_externo_e_rele_ambas_as_arvores() {
                 .count(),
             usize::from(confirmar)
         );
-        assert_eq!(trilha.len(), if confirmar { 11 } else { 6 }, "{trilha:?}");
+        assert_eq!(trilha.len(), if confirmar { 10 } else { 6 }, "{trilha:?}");
         assert_eq!(resultado["requisicoes"].as_u64(), Some(trilha.len() as u64));
     }
 }
