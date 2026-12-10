@@ -238,7 +238,7 @@ impl<'a> Alvo<'a> {
 #[error("CancelamentoDeAssinaturaExternaIncerto")]
 struct CancelamentoIncerto(#[source] anyhow::Error);
 
-fn mesmo_escopo(lista: &str, destino: &str) -> bool {
+pub(super) fn mesmo_escopo(lista: &str, destino: &str) -> bool {
     ["infra_sistema", "infra_unidade_atual"]
         .into_iter()
         .all(|campo| {

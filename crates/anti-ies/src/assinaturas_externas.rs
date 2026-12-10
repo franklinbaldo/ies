@@ -29,7 +29,7 @@ pub(crate) fn url_gerenciar(processo: &str, documento: &str) -> String {
 
 fn url_liberar(processo: &str, documento: &str) -> String {
     format!(
-        "{}&acao_retorno={GERENCIAR}",
+        "{}&acao_retorno={GERENCIAR}&infra_sistema=100000100&infra_unidade_atual=110000001",
         url(LIBERAR, GERENCIAR, processo, documento)
     )
 }

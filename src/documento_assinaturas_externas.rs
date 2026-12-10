@@ -177,8 +177,8 @@ fn ler(
     Ok(ler_lista(instalacao, html, identidade)?.itens)
 }
 
-struct Lista {
-    itens: Vec<Liberacao>,
+struct Lista<T = Vec<Liberacao>> {
+    itens: T,
     unidade: Option<String>,
     sistema: Option<String>,
 }
@@ -239,13 +239,15 @@ fn ler_lista(
     })
 }
 
-struct Consulta {
+struct Consulta<T = Vec<Liberacao>> {
     nup: String,
     id_documento: String,
     id_processo: String,
     url: String,
     html: HtmlServido,
-    itens: Vec<Liberacao>,
+    mime: String,
+    sigla: Option<String>,
+    itens: T,
     cookie: CookieLido,
     oferta_guardada: bool,
 }
@@ -257,6 +259,24 @@ fn consultar<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     exigir_sigla_no_reuso: bool,
 ) -> anyhow::Result<Consulta> {
+    consultar_com(
+        sessao,
+        pedido,
+        indice,
+        rede,
+        exigir_sigla_no_reuso,
+        |instalacao, html, identidade, _| ler_lista(instalacao, html, identidade),
+    )
+}
+
+fn consultar_com<V: EnvioDoProcesso, T>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    rede: &mut Contador<'_, V>,
+    exigir_sigla_no_reuso: bool,
+    ler: impl Fn(&Instalacao, &HtmlServido, (&str, &str), Option<&str>) -> anyhow::Result<Lista<T>>,
+) -> anyhow::Result<Consulta<T>> {
     let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
     let cookie = sessao.cookie.lido()?;
     let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
@@ -269,11 +289,14 @@ fn consultar<V: EnvioDoProcesso>(
     });
     let sistema = id_da_url(sessao.url_do_controle, "infra_sistema").ok();
     let conferir_escopo = exigir_sigla_no_reuso || pedido.unidade.is_some();
+    let sigla = conferir_escopo
+        .then(|| indice.unidade_observada(&instalacao, &geracao))
+        .flatten();
     let unidade_confirmada = !conferir_escopo
         || sistema.is_some()
-            && indice
-                .unidade_observada(&instalacao, &geracao)
-                .is_some_and(|sigla| pedido.unidade.is_none_or(|pedida| pedida == sigla));
+            && sigla
+                .as_deref()
+                .is_some_and(|observada| pedido.unidade.is_none_or(|pedida| pedida == observada));
     if unidade_confirmada
         && let Some(doc) = indice.documento_por_numero(&instalacao, pedido.numero.as_str())
         && let Some(nup) = indice.nup_por_id(&instalacao, &doc.id_procedimento)
@@ -299,8 +322,8 @@ fn consultar<V: EnvioDoProcesso>(
         if let Some(url) = conferido {
             let resposta = rede.get(&url, &cookie)?;
             match decodificar_tela_get(&instalacao, &url, resposta) {
-                Ok((html, _)) => {
-                    if let Ok(lista) = ler_lista(&instalacao, &html, identidade)
+                Ok((html, mime)) => {
+                    if let Ok(lista) = ler(&instalacao, &html, identidade, Some(&url))
                         && lista.unidade.as_deref() == Some(chave.unidade)
                         && (!conferir_escopo || lista.sistema.as_deref() == sistema)
                     {
@@ -310,6 +333,8 @@ fn consultar<V: EnvioDoProcesso>(
                             id_processo: doc.id_procedimento,
                             url,
                             html,
+                            mime,
+                            sigla,
                             itens: lista.itens,
                             cookie,
                             oferta_guardada: true,
@@ -325,12 +350,12 @@ fn consultar<V: EnvioDoProcesso>(
     let aberto = abrir_documento_na_arvore(sessao, pedido, indice, rede)?;
     let identidade = (aberto.id_documento.as_str(), aberto.processo.id.as_str());
     let url = link(&instalacao, &aberto.html, identidade)?;
-    let (html, _) = obter_tela(rede, &aberto.cookie, &url).map_err(|falha| match falha {
+    let (html, mime) = obter_tela(rede, &aberto.cookie, &url).map_err(|falha| match falha {
         FalhaDaTela::Transporte(erro) => anyhow::Error::new(erro),
         FalhaDaTela::SessaoEncerrada(erro) => anyhow::Error::new(erro),
         FalhaDaTela::Redirecionada => anyhow::anyhow!("ListaDeAssinaturasExternasRedirecionada"),
     })?;
-    let lista = ler_lista(&instalacao, &html, identidade)?;
+    let lista = ler(&instalacao, &html, identidade, None)?;
     if let Some(escopo) = escopo
         && lista.unidade.as_deref() == Some(escopo.unidade)
         && unidade_dos_links(&url).is_ok_and(|id| id == escopo.unidade)
@@ -350,6 +375,8 @@ fn consultar<V: EnvioDoProcesso>(
         id_processo: aberto.processo.id,
         url,
         html,
+        mime,
+        sigla: aberto.unidade,
         itens: lista.itens,
         cookie: aberto.cookie,
         oferta_guardada: false,

@@ -188,6 +188,15 @@ fn replay_liberar_assinatura_externa_ufrj() {
         derivar_submissao_com_action(&OPERACAO, &inst, &tela, None, &campos, Some(&action))
             .unwrap();
     assert!(derivado.url() == post.interacao["response"]["url"].as_str().unwrap());
+    let acao_lista = form.atributo("action").unwrap();
+    for campo in ["infra_sistema", "infra_unidade_atual"] {
+        let esperado = super::id_da_url(tela.url, campo).expect("escopo da oferta de lista");
+        assert!(
+            super::id_da_url(acao_lista, campo) == Ok(esperado)
+                && super::id_da_url(derivado.url(), campo) == Ok(esperado),
+            "{campo} diverge entre o gerenciador vazio e a submissão de liberação"
+        );
+    }
     assert_eq!(
         derivado.nomes_dos_campos(),
         [
@@ -220,6 +229,11 @@ fn replay_liberar_assinatura_externa_ufrj() {
     assert!(id == acesso);
 
     let mut publicadas = Vec::new();
+    let url_releitura = retorno.interacao["response"]["url"].as_str().unwrap();
+    assert!(
+        url_releitura == tela.url,
+        "a releitura usa a oferta inicial"
+    );
     for passo in [retorno, apos] {
         let html = HtmlServido::de_teste(&html_da_resposta(passo.interacao).unwrap());
         conferir_releitura(&inst, &html, identidade, &id, endereco).unwrap();
