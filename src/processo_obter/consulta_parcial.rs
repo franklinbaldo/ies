@@ -5,8 +5,8 @@ use super::{
     abrir_para_escrever,
 };
 use crate::acao_do_sei::AcaoDoSei;
-use crate::arvore_processo::link_dos_pontos_de_controle;
 use crate::arvore_processo::ler_barra_do_documento;
+use crate::arvore_processo::link_dos_pontos_de_controle;
 use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::processo_acessos_externos::link_dos_acessos_externos;
@@ -67,12 +67,8 @@ pub(crate) fn obter_processo_informativo<V: EnvioDoProcesso>(
                 if documento.numero_sei.is_none() {
                     continue;
                 }
-                let Ok(barra) = ler_barra_do_documento(
-                    &instalacao,
-                    arvore,
-                    &documento.id,
-                    alvo,
-                ) else {
+                let Ok(barra) = ler_barra_do_documento(&instalacao, arvore, &documento.id, alvo)
+                else {
                     continue;
                 };
                 let Some(url) = barra.versoes.map(|endereco| endereco.as_str().to_owned()) else {
