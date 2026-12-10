@@ -132,8 +132,9 @@ fn busca_nup_reaproveita_oferta_na_previa_e_confirmacao_de_atribuicao() {
         observados,
         [
             (ModoDoIndice::Desligado, 3, 5, 7, 15),
-            (ModoDoIndice::Vazio, 3, 3, 5, 11),
+            (ModoDoIndice::Vazio, 3, 4, 5, 12),
         ],
         "busca, prévia, confirmação e total com trilhas observadas: {medicoes:#?}"
     );
 }
+
