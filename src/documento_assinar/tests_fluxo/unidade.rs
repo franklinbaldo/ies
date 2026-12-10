@@ -74,7 +74,7 @@ fn releitura_de_unidade_explicita_recusada_refaz_abertura_pelo_trabalho() {
         ate_a_tela(inicial),
         vec![
             ok(resposta_aceita()),
-            ok(sem_raiz),
+            r302(&trabalhar_controle(ID)),
             ok(trabalhar()),
             ok(assinada),
         ],
