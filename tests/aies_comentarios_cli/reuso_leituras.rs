@@ -2,12 +2,12 @@ use super::{Modo, NUP, com_bancada, estado};
 use std::process::Output;
 
 #[test]
-fn trabalho_guardado_reduz_a_segunda_leitura_de_comentarios_com_unidade_conferida() {
+fn lista_guardada_reduz_a_segunda_leitura_de_comentarios_com_unidade_conferida() {
     let (primeiras, eventos) = com_bancada(
         Modo::Completa,
         || estado(Modo::Completa),
         |chamar| {
-            let comando = [
+            let mut comando = [
                 "--json",
                 "--unidade",
                 "TESTE",
@@ -16,7 +16,10 @@ fn trabalho_guardado_reduz_a_segunda_leitura_de_comentarios_com_unidade_conferid
                 NUP,
             ];
             let sem_indice = [&comando[..], &["__sem_indice"][..]].concat();
-            (chamar(&comando), chamar(&comando), chamar(&sem_indice))
+            let medidas = (chamar(&comando), chamar(&comando), chamar(&sem_indice));
+            comando[2] = "OUTRA";
+            assert!(!chamar(&comando).status.success());
+            medidas
         },
     );
     let json = |saida: &Output| -> serde_json::Value {
@@ -39,23 +42,29 @@ fn trabalho_guardado_reduz_a_segunda_leitura_de_comentarios_com_unidade_conferid
     assert_eq!(primeira["total"], sem_indice["total"]);
     assert_eq!(primeira["id_procedimento"], sem_indice["id_procedimento"]);
     assert_eq!(primeira["requisicoes"], 4);
-    assert_eq!(segunda["requisicoes"], 3);
+    assert_eq!(segunda["requisicoes"], 1, "{eventos:?}");
     assert_eq!(sem_indice["requisicoes"], 4);
+    let (consultas, unidade_divergente) = eventos.split_at(9);
     assert_eq!(
-        eventos,
+        consultas,
         [
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET comentario_listar",
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
             "GET comentario_listar",
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET comentario_listar",
         ]
+    );
+    assert!(!unidade_divergente.is_empty(), "{eventos:?}");
+    assert!(
+        unidade_divergente
+            .iter()
+            .all(|evento| !evento.contains("comentario_")),
+        "{eventos:?}"
     );
 }
 

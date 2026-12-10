@@ -132,25 +132,29 @@ struct Cadeia {
     trecho_comentario: Range<usize>,
 }
 
-fn cadeia_apos_listar(remover_oferta: bool, confirmar: bool) -> Cadeia {
+fn cadeia_apos_listar(remover_oferta: bool, confirmar: bool, unidade: bool) -> Cadeia {
     let (resultado, eventos) = com_bancada(
         Modo::Completa,
         || estado(Modo::Completa),
         |chamar| {
-            let leitura = json(&chamar(&["--json", "processo", "comentarios", NUP]));
+            let mut prefixo = vec!["--json"];
+            if unidade {
+                prefixo.extend(["--unidade", "TESTE"]);
+            }
+            prefixo.push("processo");
+            let leitura = json(&chamar(
+                &[prefixo.as_slice(), &["comentarios", NUP]].concat(),
+            ));
             let fim_leitura = usize::try_from(leitura["requisicoes"].as_u64().unwrap()).unwrap();
             if remover_oferta {
                 let saida = chamar(&["__remover_link_comentarios"]);
                 assert_eq!(saida.status.code(), Some(0));
             }
-            let mut argumentos = vec![
-                "--json",
-                "processo",
-                "comentar",
-                NUP,
-                "--texto",
-                " Comentário encadeado ",
-            ];
+            let mut argumentos = [
+                prefixo.as_slice(),
+                &["comentar", NUP, "--texto", " Comentário encadeado "],
+            ]
+            .concat();
             if confirmar {
                 argumentos.push("--confirmar");
             }
@@ -172,10 +176,10 @@ fn cadeia_apos_listar(remover_oferta: bool, confirmar: bool) -> Cadeia {
 
 #[test]
 fn processo_comentarios_publica_lista_para_comentar_com_indice_inicialmente_vazio() {
-    let baseline_previa = cadeia_apos_listar(true, false);
-    let reutilizada_previa = cadeia_apos_listar(false, false);
-    let baseline_confirmada = cadeia_apos_listar(true, true);
-    let reutilizada_confirmada = cadeia_apos_listar(false, true);
+    let baseline_previa = cadeia_apos_listar(true, false, false);
+    let reutilizada_previa = cadeia_apos_listar(false, false, false);
+    let baseline_confirmada = cadeia_apos_listar(true, true, false);
+    let reutilizada_confirmada = cadeia_apos_listar(false, true, false);
 
     for cadeia in [
         &baseline_previa,
@@ -247,6 +251,38 @@ fn processo_comentarios_publica_lista_para_comentar_com_indice_inicialmente_vazi
     assert_eq!(reutilizada_confirmada.trecho_comentario.len(), 4);
     assert_eq!(baseline_confirmada.eventos.len(), 9);
     assert_eq!(reutilizada_confirmada.eventos.len(), 8);
+}
+
+#[test]
+fn comentar_reusa_lista_de_processo_com_unidade_conferida() {
+    for confirmar in [false, true] {
+        let baseline = cadeia_apos_listar(true, confirmar, true);
+        let reutilizado = cadeia_apos_listar(false, confirmar, true);
+        assert_eq!(baseline.leitura, reutilizado.leitura);
+        for campo in ["numero", "id_procedimento", "texto", "confirmado"] {
+            assert_eq!(baseline.comentario[campo], reutilizado.comentario[campo]);
+        }
+        assert_eq!(reutilizado.comentario["confirmado"], confirmar);
+        let trilha = &reutilizado.eventos[reutilizado.trecho_comentario.clone()];
+        let esperada = if confirmar {
+            &[
+                "GET comentario_listar",
+                "GET comentario_cadastrar",
+                "POST comentario_cadastrar",
+                "GET comentario_listar",
+            ][..]
+        } else {
+            &["GET comentario_listar", "GET comentario_cadastrar"][..]
+        };
+        assert_eq!(trilha, esperada);
+        let antes = &baseline.eventos[baseline.trecho_comentario.clone()];
+        assert_eq!(antes.len(), esperada.len() + 2, "{antes:?}");
+        assert_eq!(
+            &antes[..2],
+            ["GET procedimento_trabalhar", "GET procedimento_visualizar"]
+        );
+        assert_eq!(&antes[2..], trilha);
+    }
 }
 
 #[test]
