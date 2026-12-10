@@ -116,8 +116,8 @@ impl IndiceLocal {
         });
     }
 
-    /// Esquece a identidade alvo da escrita, preservando associações reobservadas.
-    pub(crate) fn esquecer_documento_excluido(
+    /// Esquece o par indicado, preservando associações reobservadas.
+    pub(crate) fn esquecer_associacao_documental(
         &self,
         instalacao: &Instalacao,
         numero: &str,

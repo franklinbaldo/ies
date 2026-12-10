@@ -49,15 +49,31 @@ pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
     };
     let aberto = match arvore_guardada {
         Some(aberto) => Some(aberto),
-        None => match link_de_trabalho(&processo, sessao, rede)? {
-            Some(aberto) => Some(aberto),
-            None => {
-                if let Some(lido) = pela_oferta_da_busca(contexto, sessao, rede, numero, leitura)? {
-                    return Ok(Some(lido));
+        None => {
+            if leitura.aceita_arvore_documental()
+                && !unidade_exigida
+                && contexto.unidade_pedida.is_none()
+            {
+                match pelo_link_documental(&processo, sessao, rede, numero, leitura)? {
+                    ResultadoDoLinkDocumental::Lido(lido) => return Ok(Some(lido)),
+                    ResultadoDoLinkDocumental::AssociacaoDesmentida => {
+                        return pela_oferta_da_busca(contexto, sessao, rede, numero, leitura);
+                    }
+                    ResultadoDoLinkDocumental::SemOferta => {}
                 }
-                entrada_com_documento(&processo, rede, &guardado, numero)?
             }
-        },
+            match link_de_trabalho(&processo, sessao, rede)? {
+                Some(aberto) => Some(aberto),
+                None => {
+                    if let Some(lido) =
+                        pela_oferta_da_busca(contexto, sessao, rede, numero, leitura)?
+                    {
+                        return Ok(Some(lido));
+                    }
+                    entrada_com_documento(&processo, rede, &guardado, numero)?
+                }
+            }
+        }
     };
     let Some((arvore_aberta, unidade, resolvido_por)) = aberto else {
         return Ok(None);
@@ -95,7 +111,8 @@ pub(super) fn pelo_processo<V: EnvioDoProcesso, F: FimDaLeitura>(
 ) -> Result<F::Lido, ErroDocumentoObter> {
     if !unidade_exigida
         && contexto.unidade_pedida.is_none()
-        && let Some(lido) = pelo_link_documental(contexto, sessao, rede, numero, leitura)?
+        && let ResultadoDoLinkDocumental::Lido(lido) =
+            pelo_link_documental(contexto, sessao, rede, numero, leitura)?
     {
         return Ok(lido);
     }
@@ -115,21 +132,27 @@ pub(super) fn pelo_processo<V: EnvioDoProcesso, F: FimDaLeitura>(
     leitura.concluir(&contexto.instalacao, rede, lido, numero)
 }
 
+enum ResultadoDoLinkDocumental<T> {
+    SemOferta,
+    AssociacaoDesmentida,
+    Lido(T),
+}
+
 fn pelo_link_documental<V: EnvioDoProcesso, F: FimDaLeitura>(
     contexto: &Contexto<'_>,
     sessao: &SessaoDoProcesso<'_>,
     rede: &mut Rede<'_, V>,
     numero: &str,
     leitura: F,
-) -> Result<Option<F::Lido>, ErroDocumentoObter> {
+) -> Result<ResultadoDoLinkDocumental<F::Lido>, ErroDocumentoObter> {
     let (indice, instalacao) = (contexto.indice, &contexto.instalacao);
     let Some(documento) = indice.documento_por_numero(instalacao, numero) else {
-        return Ok(None);
+        return Ok(ResultadoDoLinkDocumental::SemOferta);
     };
     if indice.id_por_nup(instalacao, contexto.nup).as_deref()
         != Some(documento.id_procedimento.as_str())
     {
-        return Ok(None);
+        return Ok(ResultadoDoLinkDocumental::SemOferta);
     }
     let alvo = crate::documento_mover::alvo_documental(
         &documento.id_procedimento,
@@ -137,10 +160,10 @@ fn pelo_link_documental<V: EnvioDoProcesso, F: FimDaLeitura>(
     );
     let Some(chave) = contexto.chave(crate::acao_do_sei::AcaoDoSei::ProcedimentoVisualizar, &alvo)
     else {
-        return Ok(None);
+        return Ok(ResultadoDoLinkDocumental::SemOferta);
     };
     let Some(url) = indice.link(instalacao, chave) else {
-        return Ok(None);
+        return Ok(ResultadoDoLinkDocumental::SemOferta);
     };
     let url = url.url();
     let sistema =
@@ -158,7 +181,7 @@ fn pelo_link_documental<V: EnvioDoProcesso, F: FimDaLeitura>(
         })
     }) {
         indice.esquecer_link(instalacao, chave);
-        return Ok(None);
+        return Ok(ResultadoDoLinkDocumental::SemOferta);
     }
     let html = match rede.get(url)? {
         Lida::Html { html, .. } => html,
@@ -171,12 +194,16 @@ fn pelo_link_documental<V: EnvioDoProcesso, F: FimDaLeitura>(
         }
         Lida::Redirecionamento(_) => {
             indice.esquecer_link(instalacao, chave);
-            return Ok(None);
+            return Ok(ResultadoDoLinkDocumental::SemOferta);
         }
         Lida::Login => {
             return Err(ErroDocumentoObter::Processo(
                 ErroProcessoObter::SessaoEncerrada(crate::erro_publico::SessaoEncerrada),
             ));
+        }
+        Lida::Falha(falha) if falha.status_http().is_some_and(|http| http.status == 404) => {
+            indice.esquecer_link(instalacao, chave);
+            return Ok(ResultadoDoLinkDocumental::SemOferta);
         }
         Lida::Falha(falha) => {
             return Err(ErroDocumentoObter::Processo(ErroProcessoObter::Transporte(
@@ -191,30 +218,31 @@ fn pelo_link_documental<V: EnvioDoProcesso, F: FimDaLeitura>(
         &documento.id_procedimento,
     ) else {
         indice.esquecer_link(instalacao, chave);
-        return Ok(None);
+        return Ok(ResultadoDoLinkDocumental::SemOferta);
     };
-    let documentos = &aberta.arvore.documentos;
-    let corresponde = aberta.arvore.processo.id == documento.id_procedimento
-        && aberta.arvore.processo.nup == contexto.nup
-        && aberta.arvore.documentos_incluidos
-        && !aberta.arvore.pastas_nao_carregadas
-        && documentos
-            .iter()
-            .filter(|d| d.id == documento.id_documento)
-            .count()
-            == 1
-        && documentos
-            .iter()
-            .any(|d| d.id == documento.id_documento && d.numero_sei.as_deref() == Some(numero));
-    if !corresponde {
+    if !aberta.arvore.documentos_incluidos || aberta.arvore.pastas_nao_carregadas {
         indice.esquecer_link(instalacao, chave);
-        indice.esquecer_documento(instalacao, numero);
-        return Ok(None);
+        return Ok(ResultadoDoLinkDocumental::SemOferta);
     }
-    let Some(no) = localizar(documentos, numero)? else {
+    let documentos = &aberta.arvore.documentos;
+    let no = localizar(documentos, numero)?;
+    let selecionado = no.filter(|no| {
+        no.id == documento.id_documento
+            && documentos
+                .iter()
+                .filter(|d| d.id == documento.id_documento)
+                .count()
+                == 1
+    });
+    let Some(no) = selecionado else {
         indice.esquecer_link(instalacao, chave);
-        indice.esquecer_documento(instalacao, numero);
-        return Ok(None);
+        indice.esquecer_associacao_documental(
+            instalacao,
+            numero,
+            &documento.id_procedimento,
+            &documento.id_documento,
+        );
+        return Ok(ResultadoDoLinkDocumental::AssociacaoDesmentida);
     };
     let lido = NoLido {
         html: &html,
@@ -226,7 +254,9 @@ fn pelo_link_documental<V: EnvioDoProcesso, F: FimDaLeitura>(
         trabalho_processual: None,
         arvore_publicada: None,
     };
-    leitura.concluir(instalacao, rede, lido, numero).map(Some)
+    leitura
+        .concluir(instalacao, rede, lido, numero)
+        .map(ResultadoDoLinkDocumental::Lido)
 }
 
 /// A entrada sem assinatura com documento (ADR 0003, lista branca): 302

@@ -70,7 +70,7 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
         &url,
         FalhaDoEnvio::RedirecionamentoNaFuncao,
     );
-    indice.esquecer_documento_excluido(&instalacao, &aberto.numero, processo, documento);
+    indice.esquecer_associacao_documental(&instalacao, &aberto.numero, processo, documento);
     let publicado =
         if !unidade_explicita && let Some(endereco) = arvore_do_processo(aberto, processo) {
             let sem_unidade_pedida = leitura(&nup, None, false);
