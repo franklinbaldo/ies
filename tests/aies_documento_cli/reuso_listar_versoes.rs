@@ -161,6 +161,24 @@ fn cli_lista_versoes_com_unidade_e_confere_a_tela_de_trabalho() {
 }
 
 #[test]
+fn cli_lista_versoes_com_unidade_e_processo_explicitos() {
+    conferir_leituras(
+        &[
+            "--json",
+            "--unidade",
+            "TESTE",
+            "documento",
+            "--processo",
+            NUP_DO_DOCUMENTO,
+            "listar-versoes",
+            DOC,
+        ],
+        3,
+        false,
+    );
+}
+
+#[test]
 fn jornada_processo_aberto_reusa_oferta_fresca_da_barra_documental() {
     fn medir(com_indice: bool) -> (Vec<String>, Vec<String>, Value) {
         let pasta = Pasta::nova();
