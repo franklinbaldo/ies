@@ -185,9 +185,19 @@ fn cli_altera_descricao_recusando_oferta_de_outro_documento_no_indice() {
 
 #[test]
 fn cadastro_lido_por_documento_obter_antecipa_previa_de_edicao() {
+    for com_propriedades in [false, true] {
+        conferir_leitura_e_previa(com_propriedades);
+    }
+}
+
+fn conferir_leitura_e_previa(com_propriedades: bool) {
     let pasta = Pasta::nova();
     let mut criar_documento = criar(true);
     criar_documento.extend(["--descricao", "Descrição existente"]);
+    let mut leitura = vec!["--json", "documento", "--processo", NUP, "1000002"];
+    if com_propriedades {
+        leitura.push("--com-propriedades");
+    }
     let (saidas, trilha, estado) = executar_jornada(
         &pasta,
         false,
@@ -198,14 +208,7 @@ fn cadastro_lido_por_documento_obter_antecipa_previa_de_edicao() {
         |comando, _| {
             [
                 comando(&criar_documento),
-                comando(&[
-                    "--json",
-                    "documento",
-                    "--processo",
-                    NUP,
-                    "1000002",
-                    "--com-propriedades",
-                ]),
+                comando(&leitura),
                 comando(&[
                     "--json",
                     "documento",
@@ -227,10 +230,12 @@ fn cadastro_lido_por_documento_obter_antecipa_previa_de_edicao() {
         );
     }
     let leitura = json(&saidas[1]);
-    assert_eq!(
-        leitura["documentos"][0]["propriedades"]["descricao"],
-        "Descrição existente"
-    );
+    let propriedades = &leitura["documentos"][0]["propriedades"];
+    if com_propriedades {
+        assert_eq!(propriedades["descricao"], "Descrição existente");
+    } else {
+        assert!(propriedades.is_null());
+    }
     let previa = json(&saidas[2]);
     assert_eq!(previa["descricao_anterior"], "Descrição existente");
     assert_eq!(previa["id_documento"], "2");
@@ -248,5 +253,9 @@ fn cadastro_lido_por_documento_obter_antecipa_previa_de_edicao() {
             .all(|pedido| !pedido.starts_with("POST documento_alterar:"))
     );
     assert_eq!(estado.documentos[1].descricao, "Descrição existente");
-    assert_eq!(leitura["requisicoes"], 3, "{trilha:?}");
+    assert_eq!(
+        leitura["requisicoes"],
+        2 + u64::from(com_propriedades),
+        "{trilha:?}"
+    );
 }
