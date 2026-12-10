@@ -72,14 +72,12 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
     );
     indice.esquecer_associacao_documental(&instalacao, &aberto.numero, processo, documento);
     let publicado = if let Some(endereco) = arvore_do_processo(aberto, processo) {
-        let (reler, unidade) = if unidade_explicita {
-            (
-                reler_arvore_publicada_com_unidade,
-                aberto.unidade.as_deref(),
-            )
+        let reler = if unidade_explicita {
+            reler_arvore_publicada_com_unidade
         } else {
-            (reler_arvore_publicada, None)
+            reler_arvore_publicada
         };
+        let unidade = aberto.unidade.as_deref().filter(|_| unidade_explicita);
         reler(
             sessao,
             &leitura(&nup, unidade, false),
