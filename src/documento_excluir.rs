@@ -195,7 +195,19 @@ mod acervo {
             .rev()
             .find(|r| oferta(html(r).as_str(), documento).unwrap())
             .expect("Árvore anterior com oferta");
-        assert!(gravacao::parametro(anterior.interacao, "id_documento").is_empty());
+        let processo_na_arvore = gravacao::parametro(anterior.interacao, "id_procedimento");
+        let documento_na_arvore = gravacao::parametro(anterior.interacao, "id_documento");
+        let sistema_na_arvore = gravacao::parametro(anterior.interacao, "infra_sistema");
+        let unidade_na_arvore = gravacao::parametro(anterior.interacao, "infra_unidade_atual");
+        println!(
+            "Árvore prévia: id_procedimento={}, id_documento={}, infra_sistema={}, infra_unidade_atual={}",
+            processo_na_arvore.as_slice() == [processo.as_str()],
+            !documento_na_arvore.is_empty(),
+            sistema_na_arvore.len(),
+            unidade_na_arvore.len()
+        );
+        assert_eq!(processo_na_arvore.as_slice(), [processo.as_str()]);
+        assert!(documento_na_arvore.is_empty());
         let antes = html(anterior);
         let nup = nup_declarado_na_arvore(antes.as_str()).expect("NUP anterior");
         let arvore = ler_arvore(antes.as_str(), &nup, &processo).unwrap();
