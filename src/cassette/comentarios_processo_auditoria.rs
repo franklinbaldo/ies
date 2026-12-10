@@ -126,9 +126,8 @@ fn contar(json: &serde_json::Value, c: &mut Contagem) {
             let html = gravacao::corpo(passo.interacao);
             let mime = gravacao::mime(passo.interacao);
             if let Ok(html) = HtmlServido::do_corpo(&html, &mime) {
-                let forms = crate::tela_html::arvore(&html)
-                    .com_id("frmComentarioCadastro")
-                    .collect::<Vec<_>>();
+                let dom = crate::tela_html::arvore(&html);
+                let forms = dom.com_id("frmComentarioCadastro").collect::<Vec<_>>();
                 if forms.len() == 1 && forms[0].nome() == "form" {
                     c.cadastro_forms += 1;
                 }
