@@ -172,6 +172,9 @@ fn mover_e_baixar_reutiliza_destino_sem_informar_nup() {
     conferir_mover_e_baixar(false);
 }
 
+#[path = "destino_aquecido.rs"]
+mod destino_aquecido;
+
 fn conferir_mover_e_baixar(processo_explicito: bool) {
     let executar = |sufixo: &str, indice_vazio: bool| {
         let destino = PastaDeSaida::nova(sufixo);

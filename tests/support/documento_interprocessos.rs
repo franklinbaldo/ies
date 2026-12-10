@@ -144,9 +144,6 @@ use estado_simulado::{EstadoExtra, estado};
 mod acao;
 use acao::acao_do_pedido;
 
-/// TCP e TLS exclusivamente no loopback, sem mudanças no transporte de produção.
-/// A saída do subprocesso encerra os dois ouvintes sem assumir número fixo
-/// de leituras: um segundo DOC pode ou não reutilizar ação de pesquisa.
 pub(super) fn executar_mesmo_processo(args: &[&str]) -> (Output, Vec<String>) {
     executar_com_estado(true, EstadoExtra::MesmoProcesso, args)
 }
@@ -454,6 +451,8 @@ fn executar_com_etapa_seguinte(
     let aquecimento = if com_indice {
         if matches!(modo, EstadoExtra::Email(_) | EstadoExtra::BaixarPdf) {
             indice::aquecer_nup(comando, NUP_A);
+        } else if args.contains(&"__destino_aquecido") {
+            indice::aquecer_nup(comando, NUP_B);
         } else {
             indice::aquecer(comando);
         }
@@ -472,6 +471,7 @@ fn executar_com_etapa_seguinte(
             **arg != "__indice_frio"
                 && **arg != "__indice_desligado"
                 && **arg != "__arvore_origem_expirada"
+                && **arg != "__destino_aquecido"
         }))
         .output()
         .expect("binário ies");
@@ -508,8 +508,10 @@ fn executar_com_etapa_seguinte(
 
 #[path = "documento_interprocessos_mover_baixar.rs"]
 mod mover_baixar;
-pub(super) use mover_baixar::executar as mover_e_baixar;
 pub(super) use mover_baixar::previa_apos_abrir_processo;
+pub(super) use mover_baixar::{
+    executar as mover_e_baixar, executar_com_destino_aquecido as mover_e_baixar_destino_aquecido,
+};
 
 #[path = "documento_interprocessos_json.rs"]
 mod json_support;
