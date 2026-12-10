@@ -9,18 +9,21 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco_estado::EstadoDoBloco;
 use crate::instalacao::Instalacao;
 
-/// Resolve o bloco em listas novas. Um catálogo incompleto volta pelo Controle.
-pub(crate) fn ler_bloco_por_numero_via<V: EnvioDoControle>(
+/// Resolve somente entre categorias que aceitam o alvo do chamador. A lista
+/// tipada ainda é lida fresca para comprovar ausência e colisões.
+pub(crate) fn ler_bloco_por_numero_via_tipos<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
     numero: &str,
+    tipos: &[TipoBloco],
     colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> Result<Lido, FalhaLeitura> {
-    ler_bloco_por_numero(
+    ler_bloco_por_numero_tipos(
         Abertura::nova(sessao, colheita, envio),
         unidade_esperada,
         numero,
+        tipos,
     )
 }
 
@@ -78,21 +81,30 @@ pub(crate) fn ler_detalhe_da_lista_via<V: EnvioDoControle>(
 }
 
 pub(super) fn ler_bloco_por_numero<V: EnvioDoControle>(
+    abertura: Abertura<'_, '_, V>,
+    unidade_esperada: Option<&str>,
+    numero: &str,
+) -> Result<Lido, FalhaLeitura> {
+    ler_bloco_por_numero_tipos(abertura, unidade_esperada, numero, &TipoBloco::TODOS)
+}
+
+fn ler_bloco_por_numero_tipos<V: EnvioDoControle>(
     mut abertura: Abertura<'_, '_, V>,
     unidade_esperada: Option<&str>,
     numero: &str,
+    tipos: &[TipoBloco],
 ) -> Result<Lido, FalhaLeitura> {
     let esperada = unidade_esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
     let esperada = esperada.as_deref();
     let mut listas_lidas = Vec::new();
     if let Some((unidade, identidade)) =
-        resolver_no_indice(&mut abertura, esperada, numero, &mut listas_lidas)?
+        resolver_no_indice(&mut abertura, esperada, numero, tipos, &mut listas_lidas)?
     {
         return concluir(abertura, unidade, identidade, numero);
     }
     let (controle, unidade) = abertura.controle(esperada)?;
     let mut identidade = None;
-    for tipo in TipoBloco::TODOS {
+    for tipo in tipos.iter().copied() {
         let url_lista =
             match bloco::link_do_menu(&controle.instalacao, &controle.url, &controle.html, tipo) {
                 Ok(link) => link,
@@ -133,15 +145,16 @@ fn resolver_no_indice<V: EnvioDoControle>(
     abertura: &mut Abertura<'_, '_, V>,
     esperada: Option<&str>,
     numero: &str,
+    tipos: &[TipoBloco],
     listas_lidas: &mut Vec<ListaLida>,
 ) -> Result<Option<(String, Identidade)>, FalhaLeitura> {
-    let Some((_, unidade)) = abertura
-        .colheita
-        .link_da_unidade(TipoBloco::Assinatura.acao(), esperada)
+    let Some((_, unidade)) = tipos
+        .first()
+        .and_then(|tipo| abertura.colheita.link_da_unidade(tipo.acao(), esperada))
     else {
         return Ok(None);
     };
-    if !TipoBloco::TODOS.into_iter().all(|tipo| {
+    if !tipos.iter().copied().all(|tipo| {
         abertura
             .colheita
             .link_da_unidade(tipo.acao(), Some(&unidade))
@@ -150,7 +163,7 @@ fn resolver_no_indice<V: EnvioDoControle>(
         return Ok(None);
     }
     let mut identidade = None;
-    for tipo in TipoBloco::TODOS {
+    for tipo in tipos.iter().copied() {
         let Some((_, aberta)) = abertura.guardada(tipo, Some(&unidade))? else {
             return Ok(None);
         };

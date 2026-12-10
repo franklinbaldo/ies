@@ -415,6 +415,46 @@ fn bdd_381_04_colisao_entre_tipos_nao_escolhe_o_primeiro() {
 }
 
 #[test]
+fn inclusao_processual_recusa_colisao_interno_reuniao() {
+    let pasta = Pasta::nova();
+    preparar(&pasta);
+    let (mut banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
+    blocos::guardar(
+        &mut banco,
+        &instalacao,
+        CENARIO,
+        &Pagina {
+            tipo: Tipo::Reuniao,
+            total: 1,
+            faixa: Some((1, 1)),
+            linhas: vec![LinhaBloco {
+                numero: BLOCO_INTERNO.into(),
+                estado: "Gerado".into(),
+                descricao: "Colisão entre tipos aceitos".into(),
+            }],
+        },
+    )
+    .unwrap();
+    let (saida, _) = executar_sem_mutacao(
+        &pasta,
+        &[
+            "--json",
+            "bloco",
+            "incluir",
+            BLOCO_INTERNO,
+            "--processo",
+            NUP_INTERNO,
+        ],
+        false,
+    );
+    assert_eq!(saida.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&saida.stderr).contains("IdentidadeDoBlocoAmbigua"),
+        "colisão interno/reunião deve continuar recusada: {saida:?}"
+    );
+}
+
+#[test]
 // Número de bloco é sequência única da instalação (UnB, 20/11/2026):
 // página não lida de outro tipo não pode esconder o mesmo número.
 fn lista_parcial_de_outro_tipo_nao_impede_a_previa() {

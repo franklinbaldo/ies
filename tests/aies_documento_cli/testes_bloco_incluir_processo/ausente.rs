@@ -74,9 +74,15 @@ fn confirmar_ausente_persiste(tipo: Tipo) {
         "--processo",
         NUP_INTERNO,
     ];
-    let (previa, _) = executar_sem_mutacao(&pasta, &args, true);
+    let (previa, pedidos_previa) = executar_sem_mutacao(&pasta, &args, true);
     assert_eq!(previa.status.code(), Some(0), "{previa:?}");
     assert_eq!(json(&previa)["presente_antes"], false);
+    assert!(
+        !pedidos_previa
+            .iter()
+            .any(|pedido| pedido == "GET bloco_assinatura_listar"),
+        "a prévia processual não precisa ler assinatura: {pedidos_previa:?}"
+    );
     assert_eq!(
         observar_blocos(&pasta, tipo),
         [antes.clone(), vizinho.clone()]
@@ -105,6 +111,12 @@ fn confirmar_ausente_persiste(tipo: Tipo) {
     assert_eq!(valor["confirmado"], true);
     assert_eq!(valor["alterado"], true);
     assert!(confirmacao_causal(&pedidos), "{pedidos:?}");
+    assert!(
+        !pedidos
+            .iter()
+            .any(|pedido| pedido == "GET bloco_assinatura_listar"),
+        "a confirmação processual não precisa ler assinatura: {pedidos:?}"
+    );
 
     let [depois, outro] = estado_pos;
     assert_eq!(outro, vizinho);
@@ -364,6 +376,6 @@ fn previa_e_confirmacao_medem_reuso_na_inclusao_processual() {
             (trilha_previa.len(), trilha_confirmacao.len())
         };
         assert_eq!(medir(false), (8, 14), "{tipo:?}");
-        assert_eq!(medir(true), (7, 11), "{tipo:?}");
+        assert_eq!(medir(true), (7, 10), "{tipo:?}");
     }
 }

@@ -3,7 +3,9 @@
 //! prévia processual, confirmação idempotente e inclusão exclusivamente sintética.
 //! Erros sobem até o `main` (#695).
 use crate::bloco::TipoBloco;
-use crate::bloco_cli::{Leitura, ler_bloco_por_numero_via};
+use crate::bloco_cli::{
+    FalhaLeitura, Leitura, ler_bloco_por_numero_via_tipos, ler_detalhe_tipado_via,
+};
 use crate::bloco_incluir::{
     DesfechoDaInclusao, PedidoDaInclusao, PreviaDocumental, prever_documento,
 };
@@ -142,13 +144,37 @@ fn incluir_processo(
     let mut rede = Contador::novo(&mut envio);
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &referencias);
-    let lido = ler_bloco_por_numero_via(
+    let tipos_de_processo = [TipoBloco::Interno, TipoBloco::Reuniao];
+    let lido = ler_bloco_por_numero_via_tipos(
         &referencias,
         cli.unidade.as_deref(),
         bloco,
+        &tipos_de_processo,
         &colheita,
         &mut rede,
-    )?;
+    );
+    let lido = match lido {
+        Ok(lido) => lido,
+        Err(FalhaLeitura::Bloco(crate::bloco::ErroBloco::BlocoNaoEncontradoNaPagina)) => {
+            match ler_detalhe_tipado_via(
+                &referencias,
+                cli.unidade.as_deref(),
+                TipoBloco::Assinatura,
+                bloco,
+                &colheita,
+                &mut rede,
+            ) {
+                Ok(_) => return Err(ErroInclusaoProcessual::TipoInadequado.into()),
+                Err(FalhaLeitura::Bloco(
+                    crate::bloco::ErroBloco::BlocoNaoEncontradoNaPagina
+                    | crate::bloco::ErroBloco::LinkDeBlocosAusente,
+                )) => {}
+                Err(erro) => return Err(erro.into()),
+            }
+            return Err(crate::bloco::ErroBloco::BlocoNaoEncontradoNaPagina.into());
+        }
+        Err(erro) => return Err(erro.into()),
+    };
     let Leitura::Detalhe(detalhe) = lido.leitura else {
         return Err(crate::bloco_cli::FalhaLeitura::HtmlDeBlocosInvalido.into());
     };
