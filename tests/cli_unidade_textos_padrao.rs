@@ -249,5 +249,45 @@ fn cli_reusa_catalogo_em_leituras_e_recupera_escopo_divergente() {
     assert_eq!(saidas[2].stdout, saidas[3].stdout);
 }
 
+#[test]
+fn jornada_listar_e_obter_texto_padrao_reusa_catalogo_publicado() {
+    let listar = ["unidade", "listar-textos-padrao", "--json"];
+    let obter = ["texto-padrao", "obter", "007", "--json"];
+
+    // Sem índice: a segunda CLI precisa abrir Controle antes do catálogo.
+    let baseline = executar_fluxo(
+        &[(listar.as_slice(), true), (obter.as_slice(), true)],
+        vec![
+            ("procedimento_controlar", controle()),
+            (ACAO, lista("007")),
+            ("procedimento_controlar", controle()),
+            (ACAO, lista("007")),
+            (CONSULTAR, detalhe("007")),
+        ],
+    );
+    assert!(baseline.iter().all(|saida| saida.status.success()));
+    let lista_baseline: Value = serde_json::from_slice(&baseline[0].stdout).unwrap();
+    assert_eq!(lista_baseline["itens"][0]["id"], "007");
+    let detalhe_baseline: Value = serde_json::from_slice(&baseline[1].stdout).unwrap();
+    assert_eq!(detalhe_baseline["id"], "007");
+
+    // Índice ausente no início: a primeira CLI publica o link do catálogo.
+    let aquecida = executar_fluxo(
+        &[(listar.as_slice(), false), (obter.as_slice(), false)],
+        vec![
+            ("procedimento_controlar", controle()),
+            (ACAO, lista("007")),
+            (ACAO, lista("007")),
+            (CONSULTAR, detalhe("007")),
+        ],
+    );
+    assert!(aquecida.iter().all(|saida| saida.status.success()));
+    let lista_aquecida: Value = serde_json::from_slice(&aquecida[0].stdout).unwrap();
+    assert_eq!(lista_aquecida["itens"][0]["id"], "007");
+    let detalhe_aquecido: Value = serde_json::from_slice(&aquecida[1].stdout).unwrap();
+    assert_eq!(detalhe_aquecido["id"], "007");
+    assert_eq!(detalhe_baseline, detalhe_aquecido);
+}
+
 #[path = "cli_unidade_textos_padrao/criacao.rs"]
 mod criacao;
