@@ -52,6 +52,13 @@ Conte as requisições de cada etapa na ordem em que a pessoa usa os comandos e 
 | Fazer a prévia e confirmar a desativação, reativação, alteração e exclusão do mesmo marcador | 2 GETs na primeira prévia | 29 → 22 ao reusar o catálogo, com um POST por confirmação e releitura fresca | 31 → 24 | [Bancada CLI](../../tests/aies_marcadores_cli/reuso_mutacoes_catalogo.rs) |
 | Listar os acessos externos, liberar um acesso, revogar o mesmo acesso e listar de novo | 4 na listagem inicial nos dois cenários | Com índice inicialmente vazio: liberação 5 + 7, revogação 3 + 5 e listagem final 3. Sem índice: liberação 6 + 8, revogação 5 + 7 e listagem final 4. Cada confirmação faz um POST e relê a lista. | 34 → 27 | [Bancada CLI](../../tests/aies_comentarios_cli/acessos_externos/liberacao_reuso.rs) |
 
+Na jornada de busca por NUP seguida da abertura da árvore, a versão anterior
+já guardava o formulário de pesquisa rápida. Com o índice ligado, a jornada
+custava 6 requisições (3 na busca e 3 na abertura). Guardar o destino do
+`302` reduz a abertura para 2 e a jornada para 5.
+[Controle no código anterior](https://github.com/franklinbaldo/ies/actions/runs/48465693961)
+· [Bancada com o reúso do 302](https://github.com/franklinbaldo/ies/actions/runs/48462274438)
+
 ## Entradas por ID sem `infra_hash`
 
 Com a sessão ativa e os IDs internos conhecidos, o IES usa a entrada direta
