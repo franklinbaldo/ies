@@ -4,11 +4,18 @@ use super::*;
 #[test]
 fn cli_altera_apenas_descricao_e_rele_em_nova_invocacao() {
     for com_indice in [false, true] {
-        conferir_edicao(com_indice);
+        conferir_edicao(com_indice, false);
     }
 }
 
-fn conferir_edicao(com_indice: bool) {
+#[test]
+fn cli_altera_descricao_com_unidade_explicita() {
+    for com_indice in [false, true] {
+        conferir_edicao(com_indice, true);
+    }
+}
+
+fn conferir_edicao(com_indice: bool, unidade: bool) {
     let pasta = Pasta::nova();
     let anterior = "Descrição anterior";
     let nova = "Descrição alterada & conferida";
@@ -27,7 +34,11 @@ fn conferir_edicao(com_indice: bool) {
         "--descricao",
         nova,
     ];
-    let mut confirmar = previa.to_vec();
+    let mut previa = previa.to_vec();
+    if unidade {
+        previa.extend(["--unidade", "TESTE"]);
+    }
+    let mut confirmar = previa.clone();
     confirmar.push("--confirmar");
     let (saidas, trilha, estado) = executar_jornada(
         &pasta,
@@ -63,14 +74,34 @@ fn conferir_edicao(com_indice: bool) {
     assert_eq!(previa["requisicoes"], if com_indice { 3 } else { 5 });
     let gravacao = json(&saidas[3]);
     assert_eq!(gravacao["estado"], "confirmado");
-    assert_eq!(gravacao["requisicoes"], if com_indice { 3 } else { 7 });
+    assert_eq!(
+        gravacao["requisicoes"],
+        if com_indice && unidade {
+            5
+        } else if com_indice {
+            3
+        } else {
+            7
+        },
+        "{trilha:?}"
+    );
     assert_eq!(gravacao["descricao_anterior"], anterior);
     assert_eq!(gravacao["descricao"], nova);
     assert_eq!(gravacao["id_documento"], "2");
     assert_eq!(gravacao["id_procedimento"], "10");
     let repeticao = json(&saidas[4]);
     assert_eq!(repeticao["estado"], "sem_alteracao");
-    assert_eq!(repeticao["requisicoes"], if com_indice { 1 } else { 5 });
+    assert_eq!(
+        repeticao["requisicoes"],
+        if com_indice && unidade {
+            3
+        } else if com_indice {
+            1
+        } else {
+            5
+        },
+        "{trilha:?}"
+    );
     let escritas: Vec<_> = trilha
         .iter()
         .enumerate()
