@@ -293,6 +293,8 @@ fn listar_comentarios_prepara_previa_e_confirmacao_com_indice() {
             etapas[2]["requisicoes"].as_u64().unwrap(),
         ]
     });
+    assert_eq!(contagens[0], [5, 2, 4]);
+    assert_eq!(contagens[1], [5, 5, 7]);
     eprintln!(
         "A/B documento comentarios→comentar: índice {}+{}+{}; sem índice {}+{}+{}; eventos com índice={eventos_indexados:?}; sem índice={eventos_sem_indice:?}",
         contagens[0][0],
