@@ -118,7 +118,8 @@ fn medir(indice: ModoDoIndice) -> Medicao {
                 .unwrap();
             let mut canal = tls.accept(tcp).unwrap();
             let (bytes, evento) = pedido(&mut canal);
-            let resposta = responder_local(endereco, &bytes, &evento, RespostaPost::Original);
+            let resposta =
+                responder_local(endereco, &bytes, &evento, RespostaPost::Original, false);
             eventos_proxy.lock().unwrap().push(evento);
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
