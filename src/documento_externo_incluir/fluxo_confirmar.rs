@@ -15,7 +15,9 @@ use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::leitura;
-use crate::processo_obter::{EnvioDoProcesso, SessaoDoProcesso, obter_processo};
+use crate::processo_obter::{
+    EnvioDoProcesso, SessaoDoProcesso, obter_processo, reler_arvore_publicada,
+};
 
 pub(crate) struct InclusaoComprovada {
     pub(crate) numero_sei: String,
@@ -202,7 +204,20 @@ where
         },
         |rede, submissao| enviar_submissao_via(submissao, sessao.cookie, |s, c| rede.post(s, c)),
         |rede| {
-            obter_processo(sessao, &leitura(nup, unidade_pedida, false), indice, rede)
+            let pedido = leitura(nup, unidade_pedida, false);
+            if let Some(endereco) = &preparado.endereco_da_arvore
+                && let Some(arvore) = reler_arvore_publicada(
+                    sessao,
+                    &pedido,
+                    indice,
+                    rede,
+                    endereco,
+                    &preparado.foto_antes.id,
+                )?
+            {
+                return Ok(FotoProcesso::da_arvore(&arvore));
+            }
+            obter_processo(sessao, &pedido, indice, rede)
                 .map(|depois| FotoProcesso::da_arvore(&depois.arvore))
         },
     )?;

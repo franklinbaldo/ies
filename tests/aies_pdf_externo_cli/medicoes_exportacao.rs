@@ -116,13 +116,13 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
             ))
             .collect::<Vec<_>>(),
         [
-            ("sem índice; sem unidade", "zip", 13, 4, 7, 11, 24),
+            ("sem índice; sem unidade", "zip", 10, 4, 7, 11, 21),
             ("índice; sem unidade", "zip", 10, 1, 4, 5, 15),
-            ("sem índice; --unidade TESTE", "zip", 13, 4, 7, 11, 24),
+            ("sem índice; --unidade TESTE", "zip", 10, 4, 7, 11, 21),
             ("índice; --unidade TESTE", "zip", 10, 1, 5, 6, 16),
-            ("sem índice; sem unidade", "pdf", 13, 4, 7, 11, 24),
+            ("sem índice; sem unidade", "pdf", 10, 4, 7, 11, 21),
             ("índice; sem unidade", "pdf", 10, 1, 4, 5, 15),
-            ("sem índice; --unidade TESTE", "pdf", 13, 4, 7, 11, 24),
+            ("sem índice; --unidade TESTE", "pdf", 10, 4, 7, 11, 21),
             ("índice; --unidade TESTE", "pdf", 10, 1, 5, 6, 16),
         ],
         "inclusão, abertura, exportação e totais coletados antes da comparação: {medicoes:#?}"

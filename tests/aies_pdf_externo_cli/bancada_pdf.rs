@@ -124,7 +124,7 @@ pub(super) fn trocar_membro_zip(resposta: &mut [u8]) {
 #[derive(Clone, Copy)]
 pub(super) enum Leitura<'a> {
     Nenhuma,
-    MedirJuntada { aquecida: bool },
+    MedirJuntada { aquecida: bool, com_escopo: bool },
     Pdf,
     Zip,
     ZipComIndice,
@@ -143,7 +143,7 @@ impl Leitura<'_> {
     pub(super) fn usa_indice(self) -> bool {
         matches!(
             self,
-            Self::MedirJuntada { aquecida: true }
+            Self::MedirJuntada { aquecida: true, .. }
                 | Self::ZipComIndice
                 | Self::ZipComIndiceUnidade
                 | Self::PdfComIndice

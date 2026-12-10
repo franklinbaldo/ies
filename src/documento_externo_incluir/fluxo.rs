@@ -78,6 +78,7 @@ pub(crate) struct CadastroPreparado {
     pub(crate) html_cadastro: crate::tela_html::HtmlServido,
     pub(crate) codificacao: CodificacaoDaTela,
     pub(crate) foto_antes: FotoProcesso,
+    pub(crate) endereco_da_arvore: Option<crate::arvore_processo::EnderecoDaArvore>,
 }
 
 /// Erro de `ies documento incluir-externo`: cada variante é o fato que a
@@ -268,6 +269,7 @@ pub(crate) fn preparar_previa<V: EnvioDoProcesso>(
         html_cadastro: recarregado,
         codificacao,
         foto_antes,
+        endereco_da_arvore: acoes.endereco_da_arvore,
     })
 }
 

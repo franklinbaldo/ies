@@ -25,14 +25,14 @@ const ARVORE: &[&str] = &["GET procedimento_visualizar 200"];
 fn inclusao_externa_reusa_a_abertura_e_rele_a_arvore_depois_do_cadastro() {
     for juntar in [false, true] {
         for previa in [true, false] {
-            for aquecida in [false, true] {
-                conferir(juntar, previa, aquecida);
+            for (aquecida, com_escopo) in [(false, false), (false, true), (true, true)] {
+                conferir(juntar, previa, aquecida, com_escopo);
             }
         }
     }
 }
 
-fn conferir(juntar: bool, previa: bool, aquecida: bool) {
+fn conferir(juntar: bool, previa: bool, aquecida: bool, com_escopo: bool) {
     let entrada = if juntar {
         EntradaDeJuntada::Processo { previa }
     } else {
@@ -42,14 +42,17 @@ fn conferir(juntar: bool, previa: bool, aquecida: bool) {
         None,
         None,
         entrada,
-        Leitura::MedirJuntada { aquecida },
+        Leitura::MedirJuntada {
+            aquecida,
+            com_escopo,
+        },
         &[],
         None,
         None,
     );
     assert!(
         saidas.iter().all(|s| s.status.success()),
-        "juntar={juntar} prévia={previa} aquecida={aquecida}: {saidas:?} {eventos:?}"
+        "juntar={juntar} prévia={previa} aquecida={aquecida} com_escopo={com_escopo}: {saidas:?} {eventos:?}"
     );
     let i = usize::from(aquecida);
     let inicio = if aquecida {
@@ -65,9 +68,8 @@ fn conferir(juntar: bool, previa: bool, aquecida: bool) {
     let abertura = if aquecida { QUENTE } else { FRIA };
     let mut esperados = [abertura, PREPARO].concat();
     if !previa {
-        let releitura = if aquecida { ARVORE } else { FRIA };
         esperados.extend(ESCRITA);
-        esperados.extend(releitura);
+        esperados.extend(if com_escopo { ARVORE } else { FRIA });
         assert_eq!(resultado["numero_sei"], "050000001");
         assert!(
             leitura["documentos"].to_string().contains("050000001"),
