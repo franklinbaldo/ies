@@ -191,14 +191,6 @@ fn mover_e_baixar_reutiliza_destino_sem_confundir_arvore_da_origem() {
         ];
         let (movido, baixado, trilha_mover, trilha_baixar) =
             apoio::mover_e_baixar(indice_vazio, &mover, &baixar);
-        eprintln!(
-            "diagnóstico interno do mover: {}",
-            String::from_utf8_lossy(&movido.stderr)
-                .lines()
-                .filter(|linha| linha.contains("diagnóstico destino:"))
-                .collect::<Vec<_>>()
-                .join(" | ")
-        );
         assert!(movido.status.success(), "{trilha_mover:?}");
         assert!(baixado.status.success(), "{trilha_baixar:?}");
         let movimento = json(&movido);
