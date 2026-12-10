@@ -319,7 +319,7 @@ fn alterar_tipo(
         recarregado.tipo = tipo.nome;
         let contexto = super::escopo::do_alvo(alvo_url)
             .map_or_else(String::new, super::escopo::Escopo::query_html);
-        return super::propriedades_html(&recarregado, &tipos, &contexto);
+        return super::propriedades_html_com_contexto(&recarregado, &tipos, &contexto);
     }
     let alterado = if especificacao == criado.especificacao {
         banco.execute(

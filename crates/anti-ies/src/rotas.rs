@@ -293,24 +293,22 @@ pub(crate) fn responder(
             crate::documento_excluir::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("arvore_visualizar") if eh_controlador_sei(alvo) => {
-            let redirecionada_da_alteracao =
-                parametro_unico(alvo, "acao_origem") == Some("procedimento_alterar");
-            let resposta = redirecionada_da_alteracao
-                .then(|| processo_envio::navegacao(metodo, alvo, banco, instalacao, cenario))
-                .flatten()
-                .or_else(|| processo_sobrestamento::tela(metodo, alvo, banco, instalacao, cenario))
-                .or_else(|| processo_ciencia::tela(metodo, alvo, banco, instalacao, cenario))
-                .or_else(|| documento_ciencia::tela(metodo, alvo, banco, instalacao, cenario))
-                .or_else(|| processo_envio::navegacao(metodo, alvo, banco, instalacao, cenario))
-                .unwrap_or_else(|| {
-                    pdf_externo::complementar_arvore(
-                        documentos::atender(metodo, alvo, corpo, banco, instalacao, cenario),
-                        alvo,
-                        banco,
-                        instalacao,
-                        cenario,
-                    )
-                });
+            let resposta =
+                navegacao::arvore_depois_alteracao(metodo, alvo, banco, instalacao, cenario)
+                    .or_else(|| {
+                        processo_sobrestamento::tela(metodo, alvo, banco, instalacao, cenario)
+                    })
+                    .or_else(|| processo_ciencia::tela(metodo, alvo, banco, instalacao, cenario))
+                    .or_else(|| documento_ciencia::tela(metodo, alvo, banco, instalacao, cenario))
+                    .unwrap_or_else(|| {
+                        pdf_externo::complementar_arvore(
+                            documentos::atender(metodo, alvo, corpo, banco, instalacao, cenario),
+                            alvo,
+                            banco,
+                            instalacao,
+                            cenario,
+                        )
+                    });
             let resposta = crate::bloco_detalhe::complementar_tela_processual(
                 resposta, metodo, alvo, banco, instalacao, cenario,
             );

@@ -183,7 +183,15 @@ fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: 
 
 /// Projeta propriedades somente de um processo realmente criado no SQLite.
 /// A leitura do IES confere NUP, tipo, descricao e nivel nesta mesma identidade.
-fn propriedades_html(criado: &Criado, tipos: &[TipoDeProcesso], contexto: &str) -> Resposta {
+fn propriedades_html(criado: &Criado, tipos: &[TipoDeProcesso]) -> Resposta {
+    propriedades_html_com_contexto(criado, tipos, "")
+}
+
+fn propriedades_html_com_contexto(
+    criado: &Criado,
+    tipos: &[TipoDeProcesso],
+    contexto: &str,
+) -> Resposta {
     let p = escapar(&criado.id_procedimento);
     let nup = escapar(&criado.nup);
     let tipo_id = escapar(&criado.id_tipo);
@@ -302,9 +310,11 @@ pub(crate) fn propriedades(
             assuntos_pen3::formulario(&criado, &contexto)
         }
         Ok(Some(criado)) => match criacao_processo::listar(banco, instalacao, cenario) {
-            Ok(tipos) => {
-                propriedades_html(&criado, tipos.as_deref().unwrap_or_default(), &contexto)
-            }
+            Ok(tipos) => propriedades_html_com_contexto(
+                &criado,
+                tipos.as_deref().unwrap_or_default(),
+                &contexto,
+            ),
             Err(_) => Resposta::nova(Estado::DadosInsuficientes),
         },
         Ok(None) => Resposta::nova(Estado::NaoEncontrado),

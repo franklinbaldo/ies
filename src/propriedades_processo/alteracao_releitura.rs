@@ -1,6 +1,7 @@
 use super::*;
 use crate::formulario_web::Redirecionamento302;
 use crate::processo_obter::abrir_arvore_pelo_trabalho_com_html;
+use crate::transporte::FalhaTransporte;
 
 pub(super) struct ContextoDaLeitura<'a, 's, 'v, V> {
     pub(super) sessao: &'a SessaoDoProcesso<'s>,
@@ -134,14 +135,12 @@ fn por_redirecionamento<V: EnvioDoProcesso>(
     let Some(instalacao) = Instalacao::interpretar(contexto.sessao.origem) else {
         return Err(ErroAlterar::OrigemNaoAutorizada);
     };
-    let Ok(resposta) = contexto.rede.get(&url, cookie) else {
-        return Ok(None);
-    };
-    if resposta.status_code != 200 {
-        return Ok(None);
-    }
-    let Ok(html) = crate::transporte::decodificar_resposta(resposta) else {
-        return Ok(None);
+    let html = match ler_pagina_atual(contexto, &url, cookie) {
+        Ok(html) => html,
+        Err(falha) if falha_terminal(&falha) => {
+            return Err(ErroAlterar::Abertura(ErroProcessoObter::Transporte(falha)));
+        }
+        Err(_) => return Ok(None),
     };
     if crate::arvore_processo::ler_arvore(&html, contexto.numero.as_str(), contexto.id).is_err() {
         return Ok(None);
@@ -152,8 +151,12 @@ fn por_redirecionamento<V: EnvioDoProcesso>(
     if link.fonte != FonteDasPropriedades::Alterar {
         return Ok(None);
     }
-    let Ok((html, _)) = obter_tela(contexto.rede, cookie, link.as_str()) else {
-        return Ok(None);
+    let html = match ler_pagina_atual(contexto, link.as_str(), cookie) {
+        Ok(html) => html,
+        Err(falha) if falha_terminal(&falha) => {
+            return Err(ErroAlterar::Abertura(ErroProcessoObter::Transporte(falha)));
+        }
+        Err(_) => return Ok(None),
     };
     let Ok(propriedades) = ler_propriedades(
         &html,
@@ -164,6 +167,27 @@ fn por_redirecionamento<V: EnvioDoProcesso>(
         return Ok(None);
     };
     Ok(Some(propriedades))
+}
+
+fn ler_pagina_atual<V: EnvioDoProcesso>(
+    contexto: &mut ContextoDaLeitura<'_, '_, '_, V>,
+    url: &str,
+    cookie: &str,
+) -> Result<crate::tela_html::HtmlServido, FalhaTransporte> {
+    let instalacao = Instalacao::interpretar(contexto.sessao.origem)
+        .ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let resposta = contexto.rede.get_sem_seguir(url, cookie)?;
+    crate::transporte::envio_post::decodificar_tela_get(&instalacao, url, resposta.resposta)
+        .map(|(html, _)| html)
+}
+
+fn falha_terminal(falha: &FalhaTransporte) -> bool {
+    matches!(
+        falha,
+        FalhaTransporte::BloqueioDeSegurancaDaInstalacao(_)
+            | FalhaTransporte::ControleRedirecionadoParaOLogin(_)
+            | FalhaTransporte::PaginaDeLoginRecebidaNoControle
+    )
 }
 
 pub(super) fn por_trabalho<V: EnvioDoProcesso>(
