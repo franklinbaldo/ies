@@ -211,6 +211,9 @@ fn pagina_observada_opt_in_e_estado_lembrado_sem_restaurar() {
         let tls = TlsAcceptor::new(tls_id).unwrap();
         let mut pedidos = Vec::new();
         let mut indice = 1;
+        let mut consultas = 0;
+        let anterior = "a".repeat(64);
+        let renovado = "b".repeat(64);
         while let Some(mut tcp) = aceitar(&proxy, &sinal) {
             let (connect, _) = pedido_http(&mut tcp);
             assert!(connect.starts_with(b"CONNECT sei.test:443 "));
@@ -219,8 +222,13 @@ fn pagina_observada_opt_in_e_estado_lembrado_sem_restaurar() {
             let mut canal = tls.accept(tcp).unwrap();
             let (req, evento) = pedido_http(&mut canal);
             let texto = std::str::from_utf8(&req).unwrap();
+            let mut status = "200 OK";
             let html = match evento.as_str() {
                 "GET procedimento_controlar" => controle(),
+                "GET grupo_unidade_listar" if consultas >= 2 => pagina(indice).replace(
+                    &format!("infra_hash={anterior}'>Consultar"),
+                    &format!("infra_hash={renovado}'>Consultar"),
+                ),
                 "GET grupo_unidade_listar" => pagina(indice),
                 "POST grupo_unidade_listar" => {
                     conferir_post_paginacao(texto);
@@ -236,14 +244,36 @@ fn pagina_observada_opt_in_e_estado_lembrado_sem_restaurar() {
                             .unwrap()
                             .contains("id_grupo_unidade=004")
                     );
-                    consulta().to_owned()
+                    consultas += 1;
+                    let destino = texto.lines().next().unwrap();
+                    match consultas {
+                        1 => {
+                            assert!(destino.contains(&anterior));
+                            consulta().to_owned()
+                        }
+                        2 => {
+                            assert!(destino.contains(&anterior));
+                            status = "404 Not Found";
+                            String::new()
+                        }
+                        3 | 4 => {
+                            assert!(destino.contains(&renovado));
+                            consulta().replace(&anterior, &renovado)
+                        }
+                        5 => {
+                            assert!(destino.contains(&renovado));
+                            status = "403 Forbidden";
+                            String::new()
+                        }
+                        _ => panic!("a consulta recusada não deve ser repetida"),
+                    }
                 }
                 _ => panic!("pedido inesperado: {evento}"),
             };
             pedidos.push(evento);
             write!(
                 canal,
-                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}",
+                "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}",
                 html.len()
             )
             .unwrap();
@@ -269,6 +299,9 @@ fn pagina_observada_opt_in_e_estado_lembrado_sem_restaurar() {
     let primeira = executar(&["listar", "--pagina", "1"]);
     let lembrada = executar(&["listar"]);
     let grupo = executar(&["obter", "004"]);
+    let recuperado = executar(&["obter", "004"]);
+    let direto_novo = executar(&["obter", "004"]);
+    let negado = executar(&["obter", "004"]);
     parar.store(true, Ordering::SeqCst);
     let (pedidos, indice) = tunel.join().unwrap();
 
@@ -282,6 +315,13 @@ fn pagina_observada_opt_in_e_estado_lembrado_sem_restaurar() {
     let json: serde_json::Value = serde_json::from_slice(&grupo.stdout).unwrap();
     assert_eq!(json["grupo"]["id"], "004");
     assert_eq!(json["requisicoes"], 1);
+    for (saida, requisicoes) in [(recuperado, 3), (direto_novo, 1)] {
+        assert!(saida.status.success(), "{saida:?}");
+        let detalhe: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(detalhe["grupo"], json["grupo"]);
+        assert_eq!(detalhe["requisicoes"], requisicoes);
+    }
+    falha(&negado, "403");
     assert_eq!(
         json["grupo"]["unidades"],
         serde_json::json!([{"id":"0011","nome":"Homônimo"},{"id":"12","nome":"Homônimo"}])
@@ -295,6 +335,11 @@ fn pagina_observada_opt_in_e_estado_lembrado_sem_restaurar() {
         "GET grupo_unidade_listar",
         "POST grupo_unidade_listar",
         "GET grupo_unidade_listar",
+        "GET grupo_unidade_consultar",
+        "GET grupo_unidade_consultar",
+        "GET grupo_unidade_listar",
+        "GET grupo_unidade_consultar",
+        "GET grupo_unidade_consultar",
         "GET grupo_unidade_consultar",
     ];
     assert_eq!(pedidos, esperados);
