@@ -238,7 +238,7 @@ fn troca_publica_o_link_da_nova_unidade_para_a_abertura_seguinte() {
                 COOKIE,
                 &controle_novo
             ),
-            usa_indice.then_some(1).map_or(Ok(None), |n| Ok(Some(n))),
+            Ok(usa_indice.then_some(1)),
         );
         assert_eq!(
             std::fs::read_to_string(&arquivos.url_controle)
