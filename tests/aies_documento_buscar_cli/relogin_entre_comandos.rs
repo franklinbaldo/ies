@@ -84,6 +84,7 @@ fn comando_com_relogin(
     let (cert, identity) = certificado(&pasta.0);
     let diretorio = pasta.0.clone();
     let oferece_pesquisa = args.contains(&"buscar");
+    let oferece_pesquisa_rapida = args.contains(&"processo") && !oferece_pesquisa;
     let args = args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
     let indice = pasta.0.join("perfil-indice").join("ies.sqlite3");
     let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -230,6 +231,11 @@ fn comando_com_relogin(
                             let menu = if oferece_pesquisa {
                                 format!(
                                     "<a href='controlador.php?acao=protocolo_pesquisar&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={}'>Pesquisa</a>",
+                                    "4".repeat(64)
+                                )
+                            } else if oferece_pesquisa_rapida {
+                                format!(
+                                    "<form id='frmProtocoloPesquisaRapida' method='post' action='controlador.php?acao=protocolo_pesquisa_rapida&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={}'><input name='txtPesquisaRapida'></form>",
                                     "4".repeat(64)
                                 )
                             } else {
@@ -431,5 +437,48 @@ fn relogin_reusa_controle_para_busca_documental_e_processual() {
             assert!(trilha.relogin_completado && trilha.unidade_b_conferida);
             assert!(!trilha.a_pos_login);
         }
+    }
+}
+
+#[test]
+fn relogin_reusa_controle_para_abrir_processo_por_nup() {
+    let nup = "00002.000001/2026-00";
+    for sem_indice in [false, true] {
+        let pasta = Pasta::nova_com_indice();
+        let (saida, trilha) = comando_com_relogin(
+            &pasta,
+            &[
+                "--json",
+                "--unidade",
+                "TESTE",
+                "processo",
+                nup,
+                "--sem-andamentos",
+                "--sem-propriedades",
+                "--sem-marcadores",
+            ],
+            EstadoDeBusca::PaginasProcessuais,
+            sem_indice,
+        );
+        assert!(
+            saida.status.success(),
+            "{}; trilha={trilha:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(valor["numero"], nup);
+        assert_eq!(valor["id_procedimento"], "1");
+        assert_eq!(valor["relogin"], true);
+        assert_eq!(valor["requisicoes"], 8, "{trilha:?}");
+        assert_eq!(trilha.pedidos_por_etapa, [1, 4, 3]);
+        assert_eq!(
+            &trilha.acoes[5..],
+            [
+                "protocolo_pesquisa_rapida",
+                "procedimento_trabalhar",
+                "procedimento_visualizar"
+            ]
+        );
+        assert!(!trilha.a_pos_login);
     }
 }

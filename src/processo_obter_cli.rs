@@ -278,35 +278,43 @@ fn obter(cli: &Cli, comando: &Processo, nup: &NumeroProcesso) -> anyhow::Result<
     };
     let indice = IndiceLocal::da_configuracao(&arquivos);
     // Cada tentativa relê a sessão: depois do relogin, a nova.
-    let ((mut aberto, url), nota) = relogin_cli::ler(
+    let abrir_com_controle = |controle_login: Option<&crate::sessao_login::ControleDoRelogin>| {
+        let referencias = transporte::sessao::ReferenciasDaSessao::ler(
+            &arquivos.url_controle,
+            &arquivos.origem,
+            &arquivos.cookie,
+        )
+        .map_err(ErroProcessoObter::Transporte)?;
+        let sessao = SessaoDoProcesso {
+            url_do_controle: referencias.url_do_controle(),
+            origem: referencias.origem(),
+            cookie: referencias.cookie(),
+        };
+        let aberto = crate::processo_obter::consulta_parcial::obter_processo_informativo(
+            &sessao,
+            &pedido,
+            &indice,
+            &mut EnvioHttps,
+            relogin_cli::tela_do_proprio_relogin(&referencias, controle_login),
+        )?;
+        let url =
+            crate::instalacao::Instalacao::interpretar(sessao.origem).and_then(|instalacao| {
+                indice_local::LinksPublicos::novos(&indice, &instalacao)
+                    .url(&aberto.arvore.processo.id, None)
+            });
+        Ok((aberto, url))
+    };
+    let ((mut aberto, url), nota) = relogin_cli::ler_reusando_controle(
         &arquivos,
         &indice,
         cli.unidade.as_deref(),
         ErroProcessoObter::sessao_encerrada,
-        || {
-            let referencias = transporte::sessao::ReferenciasDaSessao::ler(
-                &arquivos.url_controle,
-                &arquivos.origem,
-                &arquivos.cookie,
-            )
-            .map_err(ErroProcessoObter::Transporte)?;
-            let sessao = SessaoDoProcesso {
-                url_do_controle: referencias.url_do_controle(),
-                origem: referencias.origem(),
-                cookie: referencias.cookie(),
-            };
-            let aberto = crate::processo_obter::consulta_parcial::obter_processo_informativo(
-                &sessao,
-                &pedido,
-                &indice,
-                &mut EnvioHttps,
-            )?;
-            let url =
-                crate::instalacao::Instalacao::interpretar(sessao.origem).and_then(|instalacao| {
-                    indice_local::LinksPublicos::novos(&indice, &instalacao)
-                        .url(&aberto.arvore.processo.id, None)
-                });
-            Ok((aberto, url))
+        || abrir_com_controle(None),
+        |relogado| match relogado {
+            crate::sessao_login::Relogado::LoginRealizado { controle, .. } => {
+                Some(abrir_com_controle(Some(&controle)))
+            }
+            crate::sessao_login::Relogado::GeracaoJaTrocada => None,
         },
     )
     .map_err(validacao_sem_credenciais)?;
