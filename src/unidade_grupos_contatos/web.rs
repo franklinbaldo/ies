@@ -13,6 +13,7 @@ use crate::transporte::{self, FalhaTransporte, RespostaWeb};
 use crate::url_observada::UrlHttps;
 use crate::{configuracao, controle_reconhecido, relogin_cli};
 use serde_json::{json, to_value};
+use std::cell::Cell;
 use std::io::Read;
 
 #[derive(Debug, thiserror::Error)]
@@ -140,11 +141,25 @@ pub(super) fn ler_listagem_via<R: Read>(
     cookie: &CookieDaSessao,
     unidade: Option<&str>,
     colheita: &Colheita<'_>,
+    get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> Result<(String, Lista, u8), ErroLeitura> {
+    ler_listagem_via_controle(url_controle, origem, cookie, unidade, colheita, None, get)
+}
+
+fn ler_listagem_via_controle<R: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade: Option<&str>,
+    colheita: &Colheita<'_>,
+    controle_login: Option<crate::transporte::envio_post::TelaDoControle>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> Result<(String, Lista, u8), ErroLeitura> {
     let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
     let mut requisicoes = ContagemDeRequisicoes::default();
+    let tentou_oferta = Cell::new(false);
     let mut requisitar = |url: &str, cookie: &str| {
+        tentou_oferta.set(true);
         requisicoes.registrar();
         get(url, cookie)
     };
@@ -161,7 +176,16 @@ pub(super) fn ler_listagem_via<R: Read>(
     {
         return Ok((unidade, lista, requisicoes.total_u8()));
     }
-    let controle = ler_tela_via(url_controle, cookie, origem, &mut requisitar)?;
+    let controle_login = (!tentou_oferta.get())
+        .then_some(controle_login)
+        .flatten()
+        .filter(|controle| {
+            menu(&controle.instalacao, &controle.url, &controle.html, unidade).is_ok()
+        });
+    let controle = match controle_login {
+        Some(controle) => controle,
+        None => ler_tela_via(url_controle, cookie, origem, &mut requisitar)?,
+    };
     colheita.colher(&controle.html, Some(&controle.mime));
     let (unidade, lista) = ler_com(
         &controle.instalacao,
@@ -179,29 +203,21 @@ pub(super) fn ler_listagem_via<R: Read>(
 pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
-    let ((atual, lista, requisicoes), nota) = relogin_cli::ler(
+    let (resultado, nota) = relogin_cli::ler_reusando_controle(
         &arquivos,
         &indice,
         unidade,
         ErroLeitura::sessao_encerrada,
-        || {
-            let sessao = ReferenciasDaSessao::ler(
-                &arquivos.url_controle,
-                &arquivos.origem,
-                &arquivos.cookie,
-            )?;
-            let colheita = Colheita::das_referencias(&indice, &sessao);
-            ler_listagem_via(
-                sessao.url_do_controle(),
-                sessao.origem(),
-                sessao.cookie(),
-                unidade,
-                &colheita,
-                transporte::get_https,
-            )
+        || listar_na_sessao(&arquivos, &indice, unidade, None),
+        |relogado| match relogado {
+            crate::sessao_login::Relogado::LoginRealizado { controle, .. } => Some(
+                listar_na_sessao(&arquivos, &indice, unidade, Some(&controle)),
+            ),
+            crate::sessao_login::Relogado::GeracaoJaTrocada => None,
         },
     )
     .map_err(relogin_cli::subir)?;
+    let (atual, lista, requisicoes) = resultado;
     let requisicoes = relogin_cli::somar(requisicoes, nota.as_ref());
     if json_mode {
         let mut valor = to_value(&lista)?;
@@ -222,4 +238,31 @@ pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<(
         }
     }
     Ok(())
+}
+
+fn listar_na_sessao(
+    arquivos: &configuracao::ArquivosDeAcesso,
+    indice: &IndiceLocal,
+    unidade: Option<&str>,
+    controle_login: Option<&crate::sessao_login::ControleDoRelogin>,
+) -> Result<(String, Lista, u8), ErroLeitura> {
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let colheita = Colheita::das_referencias(indice, &sessao);
+    let controle = controle_login
+        .filter(|controle| {
+            sessao.confere_geracao(&controle.url, &controle.cookie)
+                && Instalacao::interpretar(sessao.origem()).is_some()
+        })
+        .map(|_| relogin_cli::tela_do_controle(&sessao, controle_login))
+        .transpose()?;
+    ler_listagem_via_controle(
+        sessao.url_do_controle(),
+        sessao.origem(),
+        sessao.cookie(),
+        unidade,
+        &colheita,
+        controle,
+        transporte::get_https,
+    )
 }
