@@ -394,7 +394,7 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         let atalho_verificado = tentou_arvore_indexada
             && aberto.resolvido_por == ResolvidoPor::IndiceLink
             && formulario_no_escopo;
-        if tentou_arvore_indexada && !formulario_no_escopo && aberto.unidade.is_none() {
+        if tentou_arvore_indexada && !atalho_verificado && aberto.unidade.is_none() {
             aberto = abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?;
             url = oferta(&instalacao, &aberto.html, documento(&aberto))?;
             (html, mime) = obter_tela(&mut rede, &aberto.cookie, &url)?;
