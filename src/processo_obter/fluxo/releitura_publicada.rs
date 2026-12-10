@@ -24,6 +24,25 @@ pub(crate) fn reler_arvore_publicada<V: EnvioDoProcesso>(
     )
 }
 
+/// Releitura direta de uma árvore após escrita quando a unidade foi explícita
+/// e já conferida na tela de trabalho que publicou o endereço.
+pub(crate) fn reler_arvore_publicada_com_unidade<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoProcesso<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    endereco: &EnderecoDaArvore,
+    id: &str,
+) -> Result<Option<ArvoreLida>, ErroProcessoObter> {
+    if pedido.unidade.is_none() {
+        return Ok(None);
+    }
+    Ok(
+        reler_arvore_publicada_impl(sessao, pedido, indice, envio, endereco, id, true)?
+            .map(|aberta| aberta.arvore),
+    )
+}
+
 /// Relê a árvore e entrega o HTML conferido a quem ainda precisa ler uma ação.
 pub(crate) fn reler_html_da_arvore_publicada<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
@@ -47,6 +66,18 @@ pub(in crate::processo_obter) fn reler_arvore_publicada_com_html<V: EnvioDoProce
     endereco: &EnderecoDaArvore,
     id: &str,
 ) -> Result<Option<ArvoreAberta>, ErroProcessoObter> {
+    reler_arvore_publicada_impl(sessao, pedido, indice, envio, endereco, id, false)
+}
+
+fn reler_arvore_publicada_impl<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoProcesso<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    endereco: &EnderecoDaArvore,
+    id: &str,
+    unidade_ja_conferida: bool,
+) -> Result<Option<ArvoreAberta>, ErroProcessoObter> {
     let (Ok(sistema), Ok(unidade)) = (
         id_decimal(sessao.url_do_controle, "infra_sistema"),
         id_decimal(sessao.url_do_controle, "infra_unidade_atual"),
@@ -54,7 +85,13 @@ pub(in crate::processo_obter) fn reler_arvore_publicada_com_html<V: EnvioDoProce
         return Ok(None);
     };
     let url = endereco.as_str();
-    if pedido.unidade.is_some() || !compativel_com_unidade(url, sistema, unidade) {
+    // A oferta vem da tela de trabalho já conferida na abertura. Um endereço
+    // sem parâmetros de escopo herda a sessão; valores presentes não podem
+    // contradizer a unidade/sistema ativos. Chamadores sem prova inicial
+    // continuam no helper público mais restritivo.
+    if (pedido.unidade.is_some() && !unidade_ja_conferida)
+        || !compativel_com_unidade(url, sistema, unidade)
+    {
         return Ok(None);
     }
     let (contexto, mut rede) = preparar_abertura(sessao, pedido, indice, envio)?;

@@ -100,8 +100,8 @@ pub(super) fn conferir(
         (true, true, false) => 8,
         (false, false, true) => 6,
         (false, true, true) => 5,
-        (true, false, true) => 10,
-        (true, true, true) => 9,
+        (true, false, true) => 9,
+        (true, true, true) => 8,
     };
     assert_eq!(pedidos.len(), esperado, "{pedidos:?}");
     assert_eq!(valor["requisicoes"], pedidos.len(), "{pedidos:?}");
@@ -126,9 +126,12 @@ pub(super) fn conferir(
         let releitura = &pedidos[post + 2..];
         assert_eq!(releitura.last().unwrap(), "GET procedimento_visualizar");
         if unidade_explicita {
-            assert_eq!(
-                releitura,
-                ["GET procedimento_trabalhar", "GET procedimento_visualizar"]
+            assert_eq!(releitura, ["GET procedimento_visualizar"]);
+            assert!(
+                pedidos[..post]
+                    .iter()
+                    .any(|p| p == "GET procedimento_trabalhar"),
+                "unidade é conferida na abertura anterior ao POST: {pedidos:?}"
             );
             assert_eq!(
                 pedidos

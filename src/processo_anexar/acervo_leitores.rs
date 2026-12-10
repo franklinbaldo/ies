@@ -210,12 +210,69 @@ fn replay(json: &serde_json::Value) -> Vec<(&'static str, String)> {
     leituras
 }
 
+/// Resume apenas o que o acervo mostra sobre uma árvore após escrita. Não
+/// imprime endereço assinado, hash, cookie ou corpo.
+fn arvores_apos_anexacao(json: &serde_json::Value) -> (usize, usize, usize) {
+    let respostas = gravacao::respostas(json);
+    let mut pares = 0;
+    let mut mesmas_urls = 0;
+    let mut identidades_lidas = 0;
+    for (i, post) in respostas.iter().enumerate().filter(|(_, resposta)| {
+        resposta.operacao == "procedimento_anexar"
+            && resposta.metodo == "POST"
+            && resposta.status == 302
+    }) {
+        let Some(id) = gravacao::id_procedimento(post.interacao) else {
+            continue;
+        };
+        let url_post = gravacao::url_sem_consulta(json, post.interacao);
+        if !gravacao::localizacao(post.interacao).is_some_and(|local| aceite(local, &url_post, &id))
+        {
+            continue;
+        }
+        let arvore_antes = respostas[..i].iter().rev().find(|resposta| {
+            resposta.operacao == "procedimento_visualizar"
+                && resposta.metodo == "GET"
+                && resposta.status == 200
+                && gravacao::id_procedimento(resposta.interacao).as_deref() == Some(id.as_str())
+        });
+        let arvore_depois = respostas[i + 1..].iter().find(|resposta| {
+            resposta.operacao == "procedimento_visualizar"
+                && resposta.metodo == "GET"
+                && resposta.status == 200
+                && gravacao::id_procedimento(resposta.interacao).as_deref() == Some(id.as_str())
+        });
+        let (Some(antes), Some(depois)) = (arvore_antes, arvore_depois) else {
+            continue;
+        };
+        pares += 1;
+        let url_antes = antes.interacao["response"]["url"].as_str();
+        let url_depois = depois.interacao["response"]["url"].as_str();
+        if url_antes.is_some() && url_antes == url_depois {
+            mesmas_urls += 1;
+        }
+        let identidade_lida = html_da_resposta(depois.interacao)
+            .ok()
+            .and_then(|html| nup_declarado_na_arvore(&html).map(|nup| (html, nup)))
+            .is_some_and(|(html, nup)| {
+                crate::arvore_processo::ler_arvore(&html, &nup, &id).is_ok()
+            });
+        identidades_lidas += usize::from(identidade_lida);
+    }
+    (pares, mesmas_urls, identidades_lidas)
+}
+
 #[test]
 #[ignore = "lê os ZIPs do acervo em IES_ACERVO_CACHE (padrão ~/.cache/ies); sem rede"]
 fn replay_de_processo_anexar_no_acervo() {
     let mut contagem = Contagem::new();
+    let mut arvores = (0, 0, 0);
     let operacoes = ["procedimento_anexar", "procedimento_anexacao_verificar"];
     let lidos = percorrer(&operacoes, |_, nome, json| {
+        let observadas = arvores_apos_anexacao(json);
+        arvores.0 += observadas.0;
+        arvores.1 += observadas.1;
+        arvores.2 += observadas.2;
         for (leitor, classe) in replay(json) {
             *contagem
                 .entry((leitor, classe))
@@ -260,4 +317,8 @@ fn replay_de_processo_anexar_no_acervo() {
     assert!(lidos > 0 && total(TELA) > 0 && total(DESTINO) > 0 && total(CONFIRMACAO) > 0);
     assert!(aceitos > 0, "nenhum 302 pós-POST gravado foi lido");
     assert_eq!(total(LISTA), aceitos, "toda anexação aceita é relida");
+    eprintln!(
+        "árvore original após POST: pares={}, URL anterior igual={}, identidade-alvo lida={}",
+        arvores.0, arvores.1, arvores.2
+    );
 }
