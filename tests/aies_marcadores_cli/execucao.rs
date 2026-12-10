@@ -79,7 +79,7 @@ fn executar_interno(
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
             injetar_resposta_inconclusiva(&mut resposta, &evento, nao_confirmado);
-            if releitura_rotativa.is_some() {
+            if let Some(releitura) = releitura_rotativa {
                 if evento == "POST andamento_marcador_cadastrar" {
                     post_visto = true;
                 } else if post_visto
@@ -94,7 +94,7 @@ fn executar_interno(
                     && evento == "GET procedimento_visualizar"
                 {
                     arvore_pos_post = true;
-                    match releitura_rotativa.unwrap() {
+                    match releitura {
                         ReleituraArvoreAposPost::UrlRenovada => {
                             let texto = std::str::from_utf8(&resposta).unwrap();
                             let hash_antigo = "4".repeat(64);
