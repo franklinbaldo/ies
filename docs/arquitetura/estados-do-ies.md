@@ -12,6 +12,10 @@ ou de uma sequência de respostas HTTP na mesma invocação. A [matriz de
 capacidades](../matriz-derivacao-cli.md) indica quais operações têm bancada,
 replay ou ensaio em treinamento.
 
+O [mapa de estados das leituras](estados-das-leituras.md) detalha as
+evidências de completude, as transições de paginação e a reutilização de
+documentos locais.
+
 ## Fluxos compartilhados
 
 | Fluxo | Onde a transição acontece | Invariante a preservar |
