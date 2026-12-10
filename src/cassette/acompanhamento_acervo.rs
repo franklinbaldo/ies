@@ -152,7 +152,6 @@ fn auditar(json: &serde_json::Value, medicao: &mut Medicao) {
                 && unidade == unidade_url
             {
                 medicao.id_unidade_no_302 += 1;
-                }
             }
         }
     }
