@@ -32,9 +32,6 @@ pub(super) fn tentar<V: EnvioDoProcesso>(
         publicacao,
         confirmar,
     } = contexto;
-    if pedido.unidade.is_some() {
-        return Ok(false);
-    }
     let Some(oferta) = reuso::buscar(instalacao, sessao, pedido, indice) else {
         return Ok(false);
     };
@@ -66,13 +63,27 @@ pub(super) fn tentar<V: EnvioDoProcesso>(
         codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
             .context("Codificação da lista de publicações desconhecida")?,
     };
-    let submissao = match preparar(instalacao, &tela, None, alvo) {
+    let submissao = match preparar(instalacao, &tela, pedido.unidade, alvo) {
         Ok(submissao) => submissao,
         Err(_) => {
             reuso::esquecer(indice, instalacao, &oferta);
             return Ok(false);
         }
     };
+    if pedido.unidade.is_some()
+        && !crate::consulta_do_controlador::id_decimal(&oferta.url, "infra_sistema").is_ok_and(
+            |sistema| {
+                crate::colheita_do_controle::compativel_com_unidade(
+                    submissao.url(),
+                    sistema,
+                    &oferta.unidade,
+                )
+            },
+        )
+    {
+        reuso::esquecer(indice, instalacao, &oferta);
+        return Ok(false);
+    }
     if confirmar {
         let resposta =
             crate::formulario_web::enviar_submissao_via(submissao, sessao.cookie, |s, c| {
@@ -92,7 +103,7 @@ pub(super) fn tentar<V: EnvioDoProcesso>(
         let pedido_fresco = PedidoDoDocumento {
             numero: pedido.numero,
             processo: Some(&nup),
-            unidade: None,
+            unidade: pedido.unidade,
             anexo: pedido.anexo,
         };
         let arvore = abrir_documento_na_arvore(sessao, &pedido_fresco, indice, rede).context(

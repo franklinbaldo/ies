@@ -73,7 +73,7 @@ fn lista_publicacoes_aquece_cancelamento_na_mesma_sessao() {
 
 #[test]
 fn lista_publicacoes_aquece_cancelamento_com_unidade_explicita() {
-    medir_jornada(Some("TESTE"), [5, 3, 6]);
+    medir_jornada(Some("TESTE"), [5, 1, 4]);
 }
 
 fn medir_jornada(unidade: Option<&str>, esperadas: [u64; 3]) {
@@ -142,7 +142,7 @@ fn medir_jornada(unidade: Option<&str>, esperadas: [u64; 3]) {
 }
 
 #[test]
-fn oferta_recusada_e_unidade_explicita_preservam_a_navegacao() {
+fn oferta_recusada_ou_unidade_divergente_retoma_a_navegacao() {
     let (pasta, _, _) = preparar_pasta();
     let listagem = executar(
         &pasta,
@@ -195,19 +195,21 @@ fn oferta_recusada_e_unidade_explicita_preservam_a_navegacao() {
             "--publicacao",
             "007",
             "--unidade",
-            "TESTE",
+            "OUTRA",
             "__indice",
             "__eventos",
             "__medir",
         ],
         16,
     );
-    assert!(unidade.status.success());
+    assert!(!unidade.status.success());
     let trilha_unidade = fs::read_to_string(pasta.0.join("eventos")).unwrap();
-    assert_eq!(
-        trilha_unidade.lines().next(),
-        Some("GET procedimento_trabalhar"),
-        "--unidade explícita precisa reconferir a sigla antes da lista: {trilha_unidade}"
+    assert!(!trilha_unidade.is_empty());
+    assert!(
+        trilha_unidade
+            .lines()
+            .all(|pedido| !pedido.contains("publicacao_")),
+        "a unidade divergente foi recusada antes de consultar a lista: {trilha_unidade}"
     );
 }
 
