@@ -266,6 +266,18 @@ pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> 
         colheita.colher(&controle.html, Some(&controle.mime));
         (controle.instalacao, lista, tela)
     };
+    if let Ok(url) = crate::unidade_grupos_acompanhamento::link_de_grupos_na_lista(
+        &instalacao,
+        &tela.url,
+        &tela.html,
+        &lista.unidade,
+    ) {
+        colheita.guardar_menu_contextual(
+            AcaoDoSei::GrupoAcompanhamentoListar,
+            &url,
+            &lista.unidade,
+        );
+    }
     let lista = paginacao::ler_todas(
         &instalacao,
         sessao.cookie(),

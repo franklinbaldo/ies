@@ -29,6 +29,73 @@ fn chamar(pasta: &Pasta, comando: Comando) -> (serde_json::Value, Vec<String>) {
     (serde_json::from_slice(&saida.stdout).unwrap(), eventos)
 }
 
+#[test]
+fn listar_acompanhamentos_publica_grupos_para_o_comando_seguinte() {
+    const LISTA: &[&str] = &["unidade", "listar-acompanhamentos"];
+    const GRUPOS: &[&str] = &["__indice_grupos", "unidade", "listar-grupos-acompanhamento"];
+    let mut medidas = Vec::new();
+    for indice_ligado in [false, true] {
+        let pasta = Pasta::nova();
+        let db = pasta.0.join("perfil-indice").join("ies.sqlite3");
+        assert!(!db.exists(), "a comparação começa sem banco de índice");
+        let (lista, eventos_lista, _, _) = executar_comando_na_pasta_com_indice(
+            &pasta,
+            Comando {
+                args: LISTA,
+                post: "",
+            },
+            EstadoInicial::SomenteG,
+            false,
+            RespostaDeReleitura::Normal,
+            false,
+            indice_ligado,
+        );
+        assert!(
+            lista.status.success(),
+            "{}; {eventos_lista:?}",
+            String::from_utf8_lossy(&lista.stderr)
+        );
+        assert_eq!(
+            eventos_lista,
+            ["GET procedimento_controlar", "GET acompanhamento_listar"]
+        );
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&lista.stdout).unwrap()["unidade"],
+            "TESTE"
+        );
+        let (grupos, eventos_grupos, _, _) = executar_comando_na_pasta_com_indice(
+            &pasta,
+            Comando {
+                args: GRUPOS,
+                post: "",
+            },
+            EstadoInicial::SomenteG,
+            false,
+            RespostaDeReleitura::Normal,
+            false,
+            indice_ligado,
+        );
+        assert!(
+            grupos.status.success(),
+            "{}; {eventos_grupos:?}",
+            String::from_utf8_lossy(&grupos.stderr)
+        );
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&grupos.stdout).unwrap()["unidade"],
+            "TESTE"
+        );
+        medidas.push((eventos_lista, eventos_grupos));
+    }
+    assert_eq!(medidas[0].0.len(), 2);
+    assert_eq!(medidas[0].1, DESCOBRIR);
+    assert_eq!(medidas[1].0.len(), 2);
+    assert_eq!(medidas[1].1, [LISTAR]);
+    eprintln!(
+        "Jornada listar-acompanhamentos → listar-grupos: sem índice 2+3 GETs={:?}; índice inicialmente vazio 2+1 GETs={:?}",
+        medidas[0], medidas[1]
+    );
+}
+
 fn jornada_criar_com_indice(indice_ligado: bool) -> (serde_json::Value, Vec<String>, Vec<String>) {
     let pasta = Pasta::nova();
     let previa = Comando {

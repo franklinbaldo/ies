@@ -184,6 +184,22 @@ fn conferir_unidade(html: &HtmlServido, unidade: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+pub(crate) fn link_de_grupos_na_lista(
+    instalacao: &Instalacao,
+    url_lista: &str,
+    html: &HtmlServido,
+    unidade: &str,
+) -> anyhow::Result<String> {
+    conferir_unidade(html, unidade)?;
+    crate::unidade_lupa::destino_do_botao(
+        html,
+        url_lista,
+        &instalacao.url_base(),
+        "btnGrupoAcompanhamentoListar",
+        LISTAR_GRUPOS,
+    )
+}
+
 struct Catalogo {
     instalacao: Instalacao,
     url_lista: Option<String>,
@@ -276,14 +292,7 @@ fn catalogo_da_lista<R: Read>(
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
 ) -> anyhow::Result<Catalogo> {
     let acompanhamentos = transporte::decodificar_resposta(get(&url_lista, cookie)?)?;
-    conferir_unidade(&acompanhamentos, &unidade)?;
-    let url = crate::unidade_lupa::destino_do_botao(
-        &acompanhamentos,
-        &url_lista,
-        &instalacao.url_base(),
-        "btnGrupoAcompanhamentoListar",
-        LISTAR_GRUPOS,
-    )?;
+    let url = link_de_grupos_na_lista(&instalacao, &url_lista, &acompanhamentos, &unidade)?;
     let resposta = get(&url, cookie)?;
     let (html, mime) =
         crate::transporte::envio_post::decodificar_tela_get(&instalacao, &url, resposta)?;

@@ -26,6 +26,29 @@ fn replay_original_unidade_grupos_acompanhamento() {
         let instalacao = gravacao::instalacao(&original.json).unwrap();
         let respostas = gravacao::respostas(&original.json);
         let url_controle = respostas[0].interacao["response"]["url"].as_str().unwrap();
+        let url_lista = respostas[1].interacao["response"]["url"].as_str().unwrap();
+        let html_lista = crate::tela_html::HtmlServido::do_corpo(
+            &gravacao::corpo(respostas[1].interacao),
+            &gravacao::mime(respostas[1].interacao),
+        )
+        .unwrap();
+        let html_controle = crate::tela_html::HtmlServido::do_corpo(
+            &gravacao::corpo(respostas[0].interacao),
+            &gravacao::mime(respostas[0].interacao),
+        )
+        .unwrap();
+        let unidade = crate::controle_reconhecido::unidade_do_controle(&html_controle).unwrap();
+        let link_publicado = crate::unidade_grupos_acompanhamento::link_de_grupos_na_lista(
+            &instalacao,
+            url_lista,
+            &html_lista,
+            &unidade,
+        );
+        assert_eq!(
+            link_publicado.as_deref(),
+            respostas[2].interacao["response"]["url"].as_str(),
+            "{sigla}: botão de grupos da lista inicial não corresponde ao GET original"
+        );
         let (_pasta, indice) = crate::colheita_do_controle::tests::indice();
         let cookie_valor = "PHPSESSID=ficticio";
         let cookie = CookieDaSessao::sintetico(cookie_valor);
