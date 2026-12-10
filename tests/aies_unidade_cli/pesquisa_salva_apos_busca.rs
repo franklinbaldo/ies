@@ -176,6 +176,10 @@ fn busca_de_processo_ou_documento_e_lista_pesquisas_salvas_compartilham_a_sessao
             if seletores_guardados == 1 { 1 } else { 2 }
         );
         assert_eq!(lista_json["total_declarado"], 1);
+        assert_eq!(
+            lista_json["pesquisas"],
+            serde_json::json!([{"id": "0042", "nome": "Minha pesquisa"}])
+        );
         eprintln!(
             "domínio={dominio} busca={} lista={} total={}",
             busca_json["requisicoes"],
