@@ -51,8 +51,8 @@ Contrato: [relogin único nas leituras](../../../contracts/cli/sessao-login.md#r
 | Código novo | 0 | um orquestrador e a borda | menor | maior | igual |
 
 A comparação de geração reaproveita o que já existia: o lock exclusivo
-do `ies login` (`<url-controle>.lock`) e a gravação atômica com o
-marcador por último. A "geração" comparada são os SHA-256 do cookie e da
+do `ies login` (`<url-controle>.lock`) e a publicação do marcador da
+nova geração por último. A "geração" comparada são os SHA-256 do cookie e da
 URL do Controle lidos dos arquivos (os mesmos campos do marcador), e não
 o contador do marcador: assim vale também para sessão preparada à mão,
 sem marcador.

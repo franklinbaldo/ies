@@ -87,10 +87,10 @@ O mapa cobre os fluxos compartilhados e as transições detalhadas acima.
 As demais linhas de domínio são pontos de partida para conferir as
 variantes por comando e por instalação.
 
-A leitura de sessão sem marcador tem uma lacuna de concorrência
-documentada. Falta cobrir a primeira gravação do marcador sobre uma
-sessão preparada externamente. O escritor publica os três arquivos em
-sequência e o leitor aceita a ausência do marcador nas duas leituras
-para manter a compatibilidade com sessões externas. [Decisão de leitura
+A leitura de sessão sem marcador mantém compatibilidade com sessões
+externas. Quando o IES publica a primeira geração, instala um marcador
+inicial antes de substituir o par anterior. A leitura aceita o par
+anterior enquanto corresponde ao marcador, recusa o par misto e aceita
+o novo par assim que a publicação termina. [Decisão de leitura
 coerente](../decisoes/sessao-login/leitura-coerente-da-sessao.md#lacuna-sessão-sem-marcador)
 · [Publicação da sessão](../../src/sessao_login/gravacao.rs)

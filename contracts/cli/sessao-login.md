@@ -147,7 +147,9 @@ credencial, cookie, URL assinada ou HTML.
 Cookie e URL são gravados por arquivo temporário `0600` no mesmo
 diretório, `fsync` e `rename`. O marcador `<url-controle>.geracao`
 (`0600`, JSON com `geracao`, `instalacao` e o SHA-256 do cookie e da URL)
-é renomeado **por último**: arquivos que não batem com o marcador são de
+da nova geração é renomeado **por último**. Na primeira gravação sem
+marcador, o IES instala um marcador inicial antes de trocar o cookie ou
+a URL e preserva o par anterior enquanto ele conferir. Arquivos que não batem com o marcador são de
 gerações misturadas e não são conferidos (vão direto ao login). Sem
 marcador (sessão preparada à mão), vale a conferência por GET. Marcador
 existente e ilegível falha a gravação (`MarcadorDaSessaoIlegivel`): a
