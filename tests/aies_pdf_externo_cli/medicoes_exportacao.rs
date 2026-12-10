@@ -7,11 +7,13 @@ type ResultadoExportacao = (Vec<Output>, Vec<String>, usize, Vec<Option<Vec<u8>>
 struct EtapasExportacao {
     modo: &'static str,
     formato: &'static str,
+    criacao: usize,
     abertura: usize,
     trilha_abertura: Vec<String>,
     exportacao: usize,
     trilha_exportacao: Vec<String>,
     jornada: usize,
+    jornada_com_criacao: usize,
     sucesso: bool,
     formato_recebido: String,
 }
@@ -34,14 +36,22 @@ fn etapas_exportacao(
     let inicio_exportacao = inicio_abertura + totais[1];
     let abertura = totais[1];
     let exportacao = totais[2];
+    let jornada_com_criacao = inicio_exportacao + exportacao;
+    assert_eq!(
+        jornada_com_criacao,
+        eventos.len(),
+        "{totais:?}; HTTP {eventos:?}"
+    );
     EtapasExportacao {
         modo,
         formato,
+        criacao: inicio_abertura,
         abertura,
         trilha_abertura: eventos[inicio_abertura..inicio_exportacao].to_vec(),
         exportacao,
         trilha_exportacao: eventos[inicio_exportacao..inicio_exportacao + exportacao].to_vec(),
         jornada: abertura + exportacao,
+        jornada_com_criacao,
         sucesso: saidas.iter().all(|saida| saida.status.success()),
         formato_recebido: json(saidas.last().expect("comando de exportação"))["formato"]
             .as_str()
@@ -52,8 +62,7 @@ fn etapas_exportacao(
 
 #[test]
 fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado() {
-    // `executar` cria o documento sintético antes das etapas medidas; esse
-    // preparo fica fora do total e semeia o índice nos cenários indexados.
+    // A criação prepara o índice nos casos com reúso e entra no total completo.
     let cenarios = [
         ("sem índice; sem unidade", "zip", Leitura::Zip),
         ("índice; sem unidade", "zip", Leitura::ZipComIndice),
@@ -81,7 +90,17 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
         .zip(resultados.iter())
         .map(|((modo, formato, _), resultado)| etapas_exportacao(modo, formato, resultado))
         .collect();
-    println!("Jornadas abertura + exportação: {medicoes:#?}");
+    for etapa in &medicoes {
+        println!(
+            "{}; {}: criação={}, abertura={}, exportação={}, total completo={}",
+            etapa.modo,
+            etapa.formato,
+            etapa.criacao,
+            etapa.abertura,
+            etapa.exportacao,
+            etapa.jornada_com_criacao
+        );
+    }
     assert!(medicoes.iter().all(|etapa| etapa.sucesso), "{medicoes:#?}");
     assert_eq!(
         medicoes
