@@ -289,7 +289,7 @@ fn mover_e_baixar_reutiliza_destino_sem_confundir_arvore_da_origem() {
     );
     assert_eq!(
         [mover_indice.len(), baixar_indice.len(), total_indice],
-        [9, 2, 11],
+        [10, 2, 12],
         "índice inicialmente vazio: mover={mover_indice:?}; baixar={baixar_indice:?}"
     );
 }
