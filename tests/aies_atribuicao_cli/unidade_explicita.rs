@@ -1,10 +1,26 @@
-//! A/B de `processo atribuir --unidade`: a abertura do próprio comando oferece
-//! árvore fresca depois de conferir a tela de trabalho.
+//! Baseline de `processo atribuir --unidade`: a abertura do comando já lê
+//! Controle, trabalho e árvore antes de abrir o formulário.
 use super::*;
 
 #[test]
-fn baseline_unidade_explicita_reabre_trabalho_depois_do_post() {
-    for indice in [ModoDoIndice::Desligado, ModoDoIndice::Vazio] {
+fn baseline_unidade_explicita_releitura_pos_post() {
+    for (indice, total, apos_post) in [
+        (
+            ModoDoIndice::Desligado,
+            10,
+            &[
+                "GET procedimento_controlar",
+                "POST protocolo_pesquisa_rapida",
+                "GET procedimento_trabalhar",
+                "GET procedimento_visualizar",
+            ][..],
+        ),
+        (
+            ModoDoIndice::Vazio,
+            8,
+            &["GET procedimento_trabalhar", "GET procedimento_visualizar"][..],
+        ),
+    ] {
         let execucao = executar_com_previa(
             true,
             false,
@@ -24,27 +40,18 @@ fn baseline_unidade_explicita_reabre_trabalho_depois_do_post() {
         let resposta: serde_json::Value =
             serde_json::from_slice(&execucao.confirmacao.stdout).unwrap();
         assert_eq!(resposta["confirmado"], true);
+        assert_eq!(resposta["unidade"], "TESTE");
         assert_eq!(
-            resposta["requisicoes"], 10,
+            resposta["requisicoes"], total,
             "{indice:?}: {:?}",
             execucao.eventos
         );
-        let trilha_da_operacao = &execucao.eventos[..10];
-        let post = trilha_da_operacao
+        let trilha = &execucao.eventos[..total];
+        let post = trilha
             .iter()
             .position(|evento| evento == "POST procedimento_atribuicao_cadastrar")
             .unwrap();
-        assert_eq!(
-            &trilha_da_operacao[post + 1..],
-            [
-                "GET procedimento_controlar",
-                "POST protocolo_pesquisa_rapida",
-                "GET procedimento_trabalhar",
-                "GET procedimento_visualizar"
-            ],
-            "{indice:?}: {:?}",
-            execucao.eventos
-        );
+        assert_eq!(&trilha[post + 1..], apos_post, "{indice:?}: {trilha:?}");
         assert_eq!(
             execucao
                 .eventos
