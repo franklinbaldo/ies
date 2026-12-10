@@ -2,6 +2,8 @@
 
 Conte as requisições pelos [critérios da matriz](matriz-requisicoes.md).
 
+Nas confirmações de anotação e retirada, a lista fresca confirma que o bloco segue `Gerado`. A tela de detalhe confirma os documentos e as anotações e omite o estado do bloco. [Bancada sem índice](https://github.com/franklinbaldo/ies/actions/runs/48596917390) · [Bancada com índice aquecido](https://github.com/franklinbaldo/ies/actions/runs/48596927198)
+
 | Operação | Cenário | HTTP ao SEI | Fonte |
 | --- | --- | --- | --- |
 | `bloco.alterar` | Adicionar unidade de destino, com autocomplete e oferta da lista na mesma sessão e unidade | 4 → 3 na prévia e 10 → 8 na confirmação, com releitura da lista, do cadastro e dos documentos depois do POST mutador | [Bancada CLI](../../tests/bloco_destino_https/executar_caso.rs) · [Releitura](../../src/bloco_cli/destinos/confirmacao.rs) |
