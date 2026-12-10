@@ -4,8 +4,6 @@ use crate::caixa_detalhada::LeituraDetalhada;
 use crate::colheita_do_controle::{Colheita, EnvioColhendo};
 use crate::indice_local::{self, IndiceLocal};
 use crate::relogin_cli::{self, NotaDoRelogin};
-use crate::transporte::envio_post::TelaDoControle;
-use crate::transporte::envio_post::ler_tela_do_controle;
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::{self, AlcanceDaDetalhada, ErroVisaoDoControle, TelaAtual};
 use crate::{arquivo_caixa, configuracao, dominio, saida};
@@ -52,22 +50,8 @@ fn ler_caixa_detalhada(
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)
             .map_err(ErroVisaoDoControle::Transporte)?;
     let colheita = Colheita::das_referencias(indice, &sessao);
-    let tela = controle_login
-        .filter(|controle| sessao.confere_geracao(&controle.url, &controle.cookie))
-        .and_then(|controle| {
-            crate::instalacao::Instalacao::interpretar(sessao.origem()).map(|instalacao| {
-                TelaDoControle {
-                    url: controle.url.clone(),
-                    html: controle.html.clone(),
-                    mime: controle.mime.clone(),
-                    instalacao,
-                }
-            })
-        });
-    let tela = match tela {
-        Some(tela) => tela,
-        None => ler_tela_do_controle(&sessao).map_err(ErroVisaoDoControle::Transporte)?,
-    };
+    let tela = relogin_cli::tela_do_controle(&sessao, controle_login)
+        .map_err(ErroVisaoDoControle::Transporte)?;
     colheita.colher(&tela.html, Some(&tela.mime));
     let atual = TelaAtual {
         url: tela.url,

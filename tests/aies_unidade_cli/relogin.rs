@@ -10,6 +10,8 @@ use std::time::Duration;
 const LOGIN: &str = "<!doctype html><html><head><script>document.getElementById('hdnAcao').value = acao;</script></head><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post' onsubmit='return acaoLogin(2);'><input name='txtUsuario'><input name='pwdSenha'><select name='selOrgao'><option value='TESTE'>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'><button type='submit' name='Acessar'>Acessar</button></form></body></html>";
 const CABECALHO_D: &str = "<tr><th class='infraTh'><a id='lnkInfraCheck'><img title='Selecionar Tudo' class='infraImg'></a></th><th class='infraTh'>&nbsp;</th><th class='infraTh'><div class='infraDivOrdenacao'><div class='infraDivRotuloOrdenacao'>Processo</div><div class='infraDivSetaOrdenacao'><a><img title='Ordenar Processo' class='infraImgOrdenacao'></a></div></div></th><th class='infraTh'><div class='infraDivOrdenacao'><div class='infraDivRotuloOrdenacao'>Atribuição</div></div></th><th class='infraTh'><div class='infraDivOrdenacao'><div class='infraDivRotuloOrdenacao'>Tipo</div></div></th><th class='infraTh'>Interessados</th><th class='infraTh'><div class='infraDivOrdenacao'><div class='infraDivRotuloOrdenacao'><img aria-label='Controle de Prazo' onmouseover=\"return infraTooltipMostrar('Controle de Prazo');\" class='infraImg'></div></div></th><th class='infraTh'><div class='infraDivOrdenacao'><div class='infraDivRotuloOrdenacao'>Última&nbsp;Mov.</div></div></th><th class='infraTh'>Marcadores</th><th class='infraTh'>&nbsp;</th></tr>";
 
+const NIVEL_DE_DETALHE: &str = "<form id='frmAcessoExternoCancelar' action='controlador.php?acao=procedimento_configurar_detalhe'><input type='checkbox' name='chkSinInteressados' id='chkSinInteressados' checked><label for='chkSinInteressados'>Interessados</label></form>";
+
 fn responder_tls(canal: &mut impl Write, status: &str, cabecalhos: &[&str], corpo: &str) {
     write!(canal, "HTTP/1.1 {status}\r\n").unwrap();
     for cabecalho in cabecalhos {
@@ -23,7 +25,7 @@ fn responder_tls(canal: &mut impl Write, status: &str, cabecalhos: &[&str], corp
     .unwrap();
 }
 
-fn executar_lista(categoria: &str, detalhada: bool) -> (Output, Vec<String>, bool) {
+fn executar_unidade(categoria: &str, detalhada: bool) -> (Output, Vec<String>, bool) {
     let pasta = Pasta::com_modo(0o700);
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -39,7 +41,7 @@ fn executar_lista(categoria: &str, detalhada: bool) -> (Output, Vec<String>, boo
     let indice_ausente = indice.parent().unwrap().to_owned();
     let parar = Arc::new(AtomicBool::new(false));
     let parar_proxy = Arc::clone(&parar);
-    let listar_processos = categoria == "listar-processos";
+    let abre_visao_detalhada = matches!(categoria, "listar-processos" | "colunas");
     let proxy_thread = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
         let mut eventos = Vec::new();
@@ -77,6 +79,14 @@ fn executar_lista(categoria: &str, detalhada: bool) -> (Output, Vec<String>, boo
                     .unwrap_or(0);
                 let mut corpo = vec![0; tamanho];
                 canal.read_exact(&mut corpo).unwrap();
+                if fase >= 4 && abre_visao_detalhada {
+                    let corpo = std::str::from_utf8(&corpo).unwrap();
+                    assert!(
+                        corpo
+                            .split('&')
+                            .any(|campo| campo == "hdnTipoVisualizacao=D")
+                    );
+                }
             }
             let acao = if path.contains("login.php") {
                 "login"
@@ -114,7 +124,13 @@ fn executar_lista(categoria: &str, detalhada: bool) -> (Output, Vec<String>, boo
                     )],
                     "",
                 ),
-                _ if listar_processos && metodo == "POST" => responder_tls(
+                _ if acao == "procedimento_configurar_detalhe" => responder_tls(
+                    &mut canal,
+                    "200 OK",
+                    &["Content-Type: text/html; charset=UTF-8"],
+                    NIVEL_DE_DETALHE,
+                ),
+                _ if abre_visao_detalhada && metodo == "POST" => responder_tls(
                     &mut canal,
                     "200 OK",
                     &["Content-Type: text/html; charset=UTF-8"],
@@ -165,7 +181,7 @@ fn executar_lista(categoria: &str, detalhada: bool) -> (Output, Vec<String>, boo
 
 fn controle_detalhado() -> String {
     format!(
-        "<html><body><a id='lnkInfraUnidade'>TESTE</a><form id='frmProcedimentoControlar' method='post' action='controlador.php?acao=procedimento_controlar&amp;acao_origem=procedimento_controlar&amp;infra_hash={}'><input type='hidden' id='hdnTipoVisualizacao' name='hdnTipoVisualizacao' value='D'><input type='hidden' id='hdnDetalhadoPaginaAtual' name='hdnDetalhadoPaginaAtual' value='0'><input type='hidden' id='hdnDetalhadoHashCriterios' name='hdnDetalhadoHashCriterios' value='criterio'><input type='text' id='txtBloco' name='txtBloco' value=''><table id='tblProcessosDetalhado' class='infraTableResponsiva infraTable tabelaControle'><caption class='infraCaption'>Processos (0 registros):</caption>{CABECALHO_D}</table></form></body></html>",
+        "<html><body><a id='lnkInfraUnidade'>TESTE</a><form id='frmProcedimentoControlar' method='post' action='controlador.php?acao=procedimento_controlar&amp;acao_origem=procedimento_controlar&amp;infra_hash={0}'><input type='hidden' id='hdnTipoVisualizacao' name='hdnTipoVisualizacao' value='D'><input type='hidden' id='hdnDetalhadoPaginaAtual' name='hdnDetalhadoPaginaAtual' value='0'><input type='hidden' id='hdnDetalhadoHashCriterios' name='hdnDetalhadoHashCriterios' value='criterio'><input type='text' id='txtBloco' name='txtBloco' value=''><a id='ancNivelDetalhe' onclick=\"acaoConfigurarDetalhe('controlador.php?acao=procedimento_configurar_detalhe&amp;infra_hash={0}')\"></a><table id='tblProcessosDetalhado' class='infraTableResponsiva infraTable tabelaControle'><caption class='infraCaption'>Processos (0 registros):</caption>{CABECALHO_D}</table></form></body></html>",
         "b".repeat(64)
     )
 }
@@ -179,7 +195,7 @@ fn controle_resumido() -> String {
 
 #[test]
 fn relogin_reutiliza_controle_e_preserva_post_r_para_d_na_caixa_detalhada() {
-    let (saida, eventos, indice_criado) = executar_lista("listar-processos", false);
+    let (saida, eventos, indice_criado) = executar_unidade("listar-processos", false);
     assert!(
         saida.status.success(),
         "{}; trilha {eventos:?}",
@@ -206,7 +222,7 @@ fn relogin_reutiliza_controle_e_preserva_post_r_para_d_na_caixa_detalhada() {
 fn relogin_reutiliza_controle_para_recebidos_e_gerados() {
     for categoria in ["recebidos", "gerados"] {
         for detalhada in [false, true] {
-            let (saida, eventos, indice_criado) = executar_lista(categoria, detalhada);
+            let (saida, eventos, indice_criado) = executar_unidade(categoria, detalhada);
             assert!(
                 saida.status.success(),
                 "{}; trilha {eventos:?}",
@@ -229,5 +245,41 @@ fn relogin_reutiliza_controle_para_recebidos_e_gerados() {
             assert_eq!(eventos, esperado);
             assert!(indice_criado);
         }
+    }
+}
+
+#[test]
+fn relogin_reutiliza_controle_para_colunas() {
+    for detalhada in [true, false] {
+        let (saida, eventos, _) = executar_unidade("colunas", detalhada);
+        assert!(
+            saida.status.success(),
+            "{}; trilha {eventos:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(valor["unidade"], "TESTE");
+        assert_eq!(valor["relogin"], true);
+        assert_eq!(valor["requisicoes"], if detalhada { 6 } else { 7 });
+        let opcoes = valor["opcoes"].as_array().unwrap();
+        assert_eq!(opcoes.len(), 12);
+        let interessados = opcoes
+            .iter()
+            .find(|opcao| opcao["campo"] == "chkSinInteressados")
+            .unwrap();
+        assert_eq!(interessados["disponivel"], true);
+        assert_eq!(interessados["marcada"], true);
+        let mut esperado = vec![
+            "GET procedimento_controlar",
+            "GET raiz",
+            "POST login",
+            "GET inicializar",
+            "GET procedimento_controlar",
+        ];
+        if !detalhada {
+            esperado.push("POST procedimento_controlar");
+        }
+        esperado.push("GET procedimento_configurar_detalhe");
+        assert_eq!(eventos, esperado);
     }
 }
