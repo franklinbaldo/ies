@@ -219,18 +219,19 @@ fn relogin_reusa_controle_publicado_na_lista_de_grupos() {
         assert_eq!(saida["relogin"], true);
         assert_eq!(saida["total_observado"], 1);
         assert_eq!(saida["grupos"][0]["id"], "007");
-        assert_eq!(saida["requisicoes"], 6);
-        assert_eq!(
-            eventos,
-            [
-                "GET procedimento_controlar",
-                "GET raiz",
-                "POST login",
-                "GET inicializar",
-                "GET procedimento_controlar",
-                "GET grupo_contato_listar"
-            ]
-        );
+        assert_eq!(saida["requisicoes"], if sem_indice { 7 } else { 6 });
+        let mut esperado = vec![
+            "GET procedimento_controlar",
+            "GET raiz",
+            "POST login",
+            "GET inicializar",
+            "GET procedimento_controlar",
+        ];
+        if sem_indice {
+            esperado.push("GET procedimento_controlar");
+        }
+        esperado.push("GET grupo_contato_listar");
+        assert_eq!(eventos, esperado);
         assert_eq!(indice_criado, !sem_indice);
     }
 }
