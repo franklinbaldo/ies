@@ -156,10 +156,11 @@ fn medir(indice: ModoDoIndice) -> Medicao {
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     let atribuicao_final = servidor.join().unwrap();
+    let eventos = eventos.lock().unwrap().clone();
     Medicao {
         lista,
-        atribuicao: eventos.lock().unwrap().len() - lista,
-        eventos: eventos.lock().unwrap().clone(),
+        atribuicao: eventos.len() - lista,
+        eventos,
         saida_lista,
         saida_atribuicao,
         atribuicao_final,
