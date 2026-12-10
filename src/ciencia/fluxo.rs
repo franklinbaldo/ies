@@ -1,13 +1,16 @@
 //! Fluxo de ciência no processo: prévia, único GET de escrita e prova
 //! mediante nova leitura da árvore e da Lista de Ciências. Sem retry.
 use super::{AlvoDaCiencia, atividade_do_aceite, atividade_na_lista};
-use crate::arvore_processo::{ErroCienciaNaArvore, url_da_ciencia};
+use crate::arvore_processo::{
+    EnderecoDaArvore, ErroCienciaNaArvore, lista_do_processo, url_da_ciencia,
+};
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever,
+    reler_html_da_arvore_publicada,
 };
 use crate::transporte::validacao_da_infra::mensagem_de_validacao_da_infra;
 use crate::transporte::{FalhaTransporte, decodificar_resposta};
@@ -131,7 +134,11 @@ pub(crate) fn ciencia_no_processo<V: EnvioDoProcesso>(
         indice,
         &cookie,
         &mut rede,
-        &resultado.id_procedimento,
+        ProcessoNaVerificacao {
+            instalacao: &instalacao,
+            id: &resultado.id_procedimento,
+            arvore: acoes.endereco_da_arvore.as_ref(),
+        },
         atividade,
     );
     resultado.requisicoes = rede.feitas();
@@ -176,32 +183,41 @@ fn ler_aceite<V: EnvioDoProcesso>(
         .map_err(FalhaDoAceiteProcesso::Aceite)
 }
 
-/// Mesmo se o GET mutador falhou, reabre UMA vez o processo. Só consulta a
-/// lista se o aceite publicou atividade única e o novo link foi observado.
+struct ProcessoNaVerificacao<'a> {
+    instalacao: &'a Instalacao,
+    id: &'a str,
+    arvore: Option<&'a EnderecoDaArvore>,
+}
+
+/// Reabre o processo uma vez. Só consulta a lista nova se o aceite publicou
+/// uma atividade única.
 fn verificar<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     pedido: &PedidoDaCiencia<'_>,
     indice: &IndiceLocal,
     cookie: &str,
     rede: &mut Contador<'_, V>,
-    id_original: &str,
+    original: ProcessoNaVerificacao<'_>,
     atividade: Option<&str>,
 ) -> Result<(bool, Option<String>), VerificacaoDaCiencia> {
-    let (novo, acoes) = abrir_para_escrever(
-        sessao,
-        &leitura(pedido.nup, pedido.unidade, false),
-        indice,
-        rede,
-    )?;
-    if novo.arvore.processo.id != id_original {
-        return Err(VerificacaoDaCiencia::IdentidadeDoProcessoAlteradaNaReleitura);
-    }
+    let leitura = leitura(pedido.nup, pedido.unidade, false);
+    let lista = if !indice.ligado()
+        && let Some(endereco) = original.arvore
+        && let Some(html) =
+            reler_html_da_arvore_publicada(sessao, &leitura, indice, rede, endereco, original.id)?
+    {
+        lista_do_processo(original.instalacao, &html, original.id)
+    } else {
+        let (novo, acoes) = abrir_para_escrever(sessao, &leitura, indice, rede)?;
+        if novo.arvore.processo.id != original.id {
+            return Err(VerificacaoDaCiencia::IdentidadeDoProcessoAlteradaNaReleitura);
+        }
+        acoes.lista_ciencias
+    };
     let Some(atividade) = atividade else {
         return Err(VerificacaoDaCiencia::AceiteSemIdDeAtividade);
     };
-    let lista = acoes
-        .lista_ciencias?
-        .ok_or(VerificacaoDaCiencia::ListaDeCienciasNaoPublicadaNaArvoreRelida)?;
+    let lista = lista?.ok_or(VerificacaoDaCiencia::ListaDeCienciasNaoPublicadaNaArvoreRelida)?;
     let resposta = rede.get_sem_seguir(lista.as_str(), cookie)?;
     let html = decodificar_resposta(resposta.resposta)?;
     let presente = atividade_na_lista(&html, atividade)?;
