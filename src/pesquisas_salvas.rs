@@ -2,6 +2,7 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::{EnderecoRecusado, conferir_endereco_relativo_por};
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::formulario_web::localizar_formulario;
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::legenda::ler_legenda;
@@ -36,6 +37,9 @@ pub(crate) fn colher_seletor_da_pesquisa(
     let Some(contexto) = Contexto::ler(url) else {
         return;
     };
+    if localizar_formulario(&arvore(html), "frmPesquisaProtocolo").is_err() {
+        return;
+    }
     if let Ok(url) = link_do_seletor(instalacao, contexto, html) {
         colheita.guardar_menu_contextual(ACAO, &url, unidade);
     }
