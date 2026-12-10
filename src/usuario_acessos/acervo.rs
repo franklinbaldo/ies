@@ -86,8 +86,8 @@ fn replay_original_usuario_acessos() {
             "{sigla}: índice inicial não vazio"
         );
         let controle_html = HtmlServido::do_corpo(
-            &gravacao::corpo(&respostas[0].interacao),
-            &gravacao::mime(&respostas[0].interacao),
+            &gravacao::corpo(respostas[0].interacao),
+            &gravacao::mime(respostas[0].interacao),
         )
         .unwrap();
         colheita_comum.colher(&controle_html, None);
@@ -109,10 +109,10 @@ fn replay_original_usuario_acessos() {
                 assert!(alvo == acesso_original);
                 Ok(RespostaWeb {
                     status_code: i32::try_from(respostas[1].status).unwrap(),
-                    mime: gravacao::mime(&respostas[1].interacao),
+                    mime: gravacao::mime(respostas[1].interacao),
                     content_length: None,
                     localizacao: None,
-                    corpo: Cursor::new(gravacao::corpo(&respostas[1].interacao)),
+                    corpo: Cursor::new(gravacao::corpo(respostas[1].interacao)),
                 })
             },
         )
