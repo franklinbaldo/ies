@@ -371,7 +371,16 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
                     super::reler_arvore(sessao, &leitura, indice, &mut rede, &aberto)?;
                 let url_lista = link(&instalacao, &arvore_fresca, doc.id, doc.processo)?;
                 let (lista, _) = obter_tela(&mut rede, &aberto.cookie, &url_lista)?;
-                conferir_lista(&instalacao, &lista, doc, &veiculo, &motivo, &pedido)
+                conferir_lista(&instalacao, &lista, doc, &veiculo, &motivo, &pedido)?;
+                super::reuso::guardar(
+                    &instalacao,
+                    sessao,
+                    &aberto.cookie,
+                    indice,
+                    doc.id,
+                    &url_lista,
+                );
+                Ok(())
             })()
             .context(
                 "Agendamento sem confirmação por releitura. Confira a lista antes de repetir",

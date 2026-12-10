@@ -168,18 +168,22 @@ fn agendar_e_cancelar_publicacao(com_indice: bool, processo: &[&str]) {
     );
     let cancelado = json(&cancelado);
     assert_eq!(cancelado["cancelado"], true);
-    assert_eq!(cancelado["requisicoes"], if com_indice { 5 } else { 7 });
+    assert_eq!(cancelado["requisicoes"], if com_indice { 3 } else { 7 });
     conferir_releitura(
         &pasta,
         "POST publicacao_cancelar_agendamento",
-        com_indice,
+        false,
         &["GET procedimento_visualizar"],
     );
+    if com_indice {
+        let trilha = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+        assert_eq!(trilha.lines().next(), Some("GET publicacao_listar"));
+    }
     let total: u64 = [&proposta, &efeito, &cancelado]
         .iter()
         .map(|saida| saida["requisicoes"].as_u64().unwrap())
         .sum();
-    assert_eq!(total, if com_indice { 16 } else { 20 });
+    assert_eq!(total, if com_indice { 14 } else { 20 });
     assert!(ler().agendamento.is_none());
     let novamente = executar(&pasta, &args, 16);
     assert_eq!(json(&novamente)["agendado"], true);
@@ -280,10 +284,10 @@ fn agendar_e_listar_publicacao_reusam_oferta_confirmada() {
     assert_eq!(relido["publicacoes"][0]["resumo"], confirmado["resumo"]);
     assert_eq!(relido["publicacoes"][0]["data"], confirmado["data"]);
     let trilha = fs::read_to_string(pasta.0.join("eventos")).unwrap();
-    assert_eq!(relido["requisicoes"], 2, "{trilha}");
+    assert_eq!(relido["requisicoes"], 1, "{trilha}");
     assert_eq!(
         trilha.lines().collect::<Vec<_>>(),
-        ["GET procedimento_visualizar", "GET publicacao_listar"]
+        ["GET publicacao_listar"]
     );
     eprintln!(
         "Agendamento e lista posterior: confirmação={}, lista={}",
