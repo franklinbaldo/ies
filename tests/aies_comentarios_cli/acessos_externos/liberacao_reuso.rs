@@ -180,8 +180,10 @@ fn lista_guardada_reduz_abertura_sem_reusar_consultas_de_contato() {
 
 #[test]
 fn listar_liberar_e_revogar_o_mesmo_acesso_reusa_a_arvore() {
-    let ensaiar = |opcao_indice| {
+    let ensaiar = |opcao_indice: &str, preaquecer: bool| {
         com_bancada(Modo::Completa, preparar, |chamar| {
+            let aquecimento =
+                preaquecer.then(|| json(&chamar(&[LISTAR, &[opcao_indice]].concat())));
             let inicial = json(&chamar(&[LISTAR, &[opcao_indice]].concat()));
             let previa_liberacao = json(&chamar(&[LIBERAR, &[opcao_indice]].concat()));
             let liberado = json(&chamar(&[LIBERAR, &["--confirmar", opcao_indice]].concat()));
@@ -191,22 +193,27 @@ fn listar_liberar_e_revogar_o_mesmo_acesso_reusa_a_arvore() {
                 &[REVOGAR, &[id, "--confirmar", opcao_indice]].concat(),
             ));
             let final_ = json(&chamar(&[LISTAR, &[opcao_indice]].concat()));
-            [
-                inicial,
-                previa_liberacao,
-                liberado,
-                previa_revogacao,
-                revogado,
-                final_,
-            ]
+            (
+                aquecimento,
+                [
+                    inicial,
+                    previa_liberacao,
+                    liberado,
+                    previa_revogacao,
+                    revogado,
+                    final_,
+                ],
+            )
         })
     };
 
-    let (sem_indice, trilha_fria) = ensaiar("__sem_indice");
-    let (com_indice, trilha_quente) = ensaiar("__indice");
-    for (etapas, trilha, esperadas) in [
-        (sem_indice, trilha_fria, [4, 6, 8, 5, 7, 4]),
-        (com_indice, trilha_quente, [4, 3, 5, 2, 4, 1]),
+    let sem_indice = ensaiar("__sem_indice", false);
+    let indice_vazio = ensaiar("__indice", false);
+    let indice_aquecido = ensaiar("__indice", true);
+    for (((aquecimento, etapas), trilha), esperadas, total) in [
+        (sem_indice, [4, 6, 8, 5, 7, 4], 34),
+        (indice_vazio, [4, 3, 5, 2, 4, 1], 19),
+        (indice_aquecido, [1, 3, 5, 2, 4, 1], 20),
     ] {
         let [
             inicial,
@@ -220,7 +227,17 @@ fn listar_liberar_e_revogar_o_mesmo_acesso_reusa_a_arvore() {
             .each_ref()
             .map(|etapa| usize::try_from(etapa["requisicoes"].as_u64().unwrap()).unwrap());
         assert_eq!(contagens, esperadas, "{trilha:?}");
-        assert_eq!(trilha.len(), contagens.iter().sum::<usize>());
+        let custo_aquecimento = aquecimento.as_ref().map_or(0, |lista| {
+            assert_eq!(lista["requisicoes"], 4);
+            assert_eq!(lista["total"], 1);
+            assert_eq!(lista["itens"], inicial["itens"]);
+            4
+        });
+        assert_eq!(
+            trilha.len(),
+            custo_aquecimento + contagens.iter().sum::<usize>()
+        );
+        assert_eq!(trilha.len(), total);
         assert_eq!(inicial["total"], 1);
         assert_eq!(previa_liberacao["estado"], "previa");
         assert_eq!(liberado["estado"], "liberado");

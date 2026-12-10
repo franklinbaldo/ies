@@ -49,6 +49,11 @@ Para atribuição, conclusão, reabertura e envio, consulte as [jornadas de tram
 | Fazer prévia e confirmar desativação, reativação, alteração e exclusão do mesmo marcador | 2 GETs na primeira prévia; depois, a oferta do catálogo é reutilizada na mesma sessão/unidade. Cada confirmação mantém releitura fresca da lista e formulário por ID, POST único e verificação do estado. | As oito etapas produzem recibos iguais nos três cenários. Com catálogo já guardado, o ciclo custa 23; o `marcador listar` usado para aquecer custa 2 GETs. | 31 → 24 com índice inicialmente vazio; 31 → 25 incluindo aquecimento. Anti-IES sintético. | [Bancada CLI](../../tests/aies_marcadores_cli/reuso_mutacoes_catalogo.rs) · [Estado](../../src/marcadores_unidade_cli/estado_confirmado.rs) · [Exclusão](../../src/marcadores_unidade_cli/excluir_confirmado.rs) · [Alteração](../../src/marcadores_unidade_cli/alterar_confirmado.rs) |
 | Listar os acessos externos, liberar um acesso, revogar o mesmo acesso e listar de novo | 4 na listagem inicial nos dois cenários | Com índice inicialmente vazio: liberação 3 + 5, revogação 2 + 4 e listagem final 1, que reutiliza a lista já validada na mesma unidade. Sem índice: liberação 6 + 8, revogação 5 + 7 e listagem final 4. Cada confirmação faz um POST e relê a lista. | 34 sem índice. Com índice ativo, 27 → 25 ao reusar a lista final e 25 → 23 ao reusá-la na revogação e 23 → 19 na liberação. | [Bancada CLI](../../tests/aies_comentarios_cli/acessos_externos/liberacao_reuso.rs) |
 
+Com lista anterior guardada na mesma sessão/unidade, a jornada custa 16
+(1 + 3 + 5 + 2 + 4 + 1), além dos 4 de aquecimento (20 no total). As leituras
+do formulário/modal e os GETs pós-POST preservam ofertas e conferem o estado.
+[Bancada CLI](../../tests/aies_comentarios_cli/acessos_externos/liberacao_reuso.rs)
+
 Na jornada de busca por NUP seguida da abertura da árvore, a versão anterior
 já guardava o formulário de pesquisa rápida. Com o índice ligado, a jornada
 custava 6 requisições (3 na busca e 3 na abertura). Guardar o destino do
