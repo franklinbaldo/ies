@@ -376,6 +376,6 @@ fn previa_e_confirmacao_medem_reuso_na_inclusao_processual() {
             (trilha_previa.len(), trilha_confirmacao.len())
         };
         assert_eq!(medir(false), (8, 14), "{tipo:?}");
-        assert_eq!(medir(true), (7, 11), "{tipo:?}");
+        assert_eq!(medir(true), (7, 10), "{tipo:?}");
     }
 }

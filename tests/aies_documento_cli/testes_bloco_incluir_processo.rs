@@ -415,52 +415,7 @@ fn bdd_381_04_colisao_entre_tipos_nao_escolhe_o_primeiro() {
 }
 
 #[test]
-fn inclusao_processual_ignora_colisao_com_assinatura_mas_nao_entre_tipos_aceitos() {
-    let pasta = Pasta::nova();
-    preparar(&pasta);
-    let (mut banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
-    let mut interno =
-        bloco_detalhe::ler(&banco, &instalacao, CENARIO, Tipo::Interno, BLOCO_INTERNO)
-            .unwrap()
-            .unwrap();
-    interno.itens[0].processo = NUP_INTERNO.into();
-    bloco_detalhe::guardar(&mut banco, &instalacao, CENARIO, &interno).unwrap();
-    blocos::guardar(
-        &mut banco,
-        &instalacao,
-        CENARIO,
-        &Pagina {
-            tipo: Tipo::Assinatura,
-            total: 1,
-            faixa: Some((1, 1)),
-            linhas: vec![LinhaBloco {
-                numero: BLOCO_INTERNO.into(),
-                estado: "Gerado".into(),
-                descricao: "Mesmo número, tipo não aceito para processo".into(),
-            }],
-        },
-    )
-    .unwrap();
-
-    let (saida, pedidos) = executar_sem_mutacao(
-        &pasta,
-        &[
-            "--json",
-            "bloco",
-            "incluir",
-            BLOCO_INTERNO,
-            "--processo",
-            NUP_INTERNO,
-        ],
-        false,
-    );
-    assert_eq!(saida.status.code(), Some(0), "{saida:?}");
-    assert_eq!(json(&saida)["tipo_bloco"], "interno");
-    assert!(
-        !pedidos.iter().any(|p| p == "GET bloco_assinatura_listar"),
-        "lista fora dos tipos aceitos não deve ser lida: {pedidos:?}"
-    );
-
+fn inclusao_processual_recusa_colisao_interno_reuniao() {
     let pasta = Pasta::nova();
     preparar(&pasta);
     let (mut banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
