@@ -555,3 +555,5 @@ mod reuso;
 
 #[path = "testes_bloco_incluir_jornada.rs"]
 mod jornada;
+#[path = "testes_bloco_disponibilizar_jornada.rs"]
+mod jornada_disponibilizar;
