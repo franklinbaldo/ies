@@ -11,7 +11,9 @@ use crate::formulario_web::{
 use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_com_unidade};
+use crate::processo_obter::{
+    DocumentoNaArvoreAberto, PedidoDoAnexo, PedidoDoDocumento, abrir_documento_com_unidade,
+};
 use crate::tela_html::{Elemento, arvore};
 use crate::unidade_retornos::DataCivil;
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
@@ -59,6 +61,14 @@ struct Documento<'a> {
     processo: &'a str,
     id: &'a str,
     numero: &'a str,
+}
+
+fn documento(aberto: &DocumentoNaArvoreAberto) -> Documento<'_> {
+    Documento {
+        processo: &aberto.processo.id,
+        id: &aberto.id_documento,
+        numero: &aberto.numero,
+    }
 }
 
 struct Pedido<'a> {
@@ -261,7 +271,7 @@ fn escopo_confere(origem: &str, destino: &str) -> bool {
     true
 }
 
-fn oferta_no_escopo(controle: &str, arvore: &str, url: &str, html: &str) -> bool {
+fn oferta_no_escopo(controle: &str, url_arvore: &str, url: &str, html: &str) -> bool {
     let dom = arvore(html);
     let mut forms = dom.com_id(FORM);
     let Some(form) = forms.next() else {
@@ -272,8 +282,8 @@ fn oferta_no_escopo(controle: &str, arvore: &str, url: &str, html: &str) -> bool
     };
     forms.next().is_none()
         && form.nome() == "form"
-        && escopo_confere(controle, arvore)
-        && escopo_confere(arvore, url)
+        && escopo_confere(controle, url_arvore)
+        && escopo_confere(url_arvore, url)
         && escopo_confere(url, action)
 }
 
@@ -371,12 +381,7 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         } else {
             abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?
         };
-        let doc = Documento {
-            processo: &aberto.processo.id,
-            id: &aberto.id_documento,
-            numero: &aberto.numero,
-        };
-        let mut url = oferta(&instalacao, &aberto.html, doc)?;
+        let mut url = oferta(&instalacao, &aberto.html, documento(&aberto))?;
         let (mut html, mut mime) = obter_tela(&mut rede, &aberto.cookie, &url)?;
         let escopo_valido = aberto.arvore_publicada.as_ref().is_some_and(|arvore| {
             oferta_no_escopo(
@@ -388,9 +393,10 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         });
         if tentou_arvore_indexada && !escopo_valido {
             aberto = abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?;
-            url = oferta(&instalacao, &aberto.html, doc)?;
+            url = oferta(&instalacao, &aberto.html, documento(&aberto))?;
             (html, mime) = obter_tela(&mut rede, &aberto.cookie, &url)?;
         }
+        let doc = documento(&aberto);
         let tela = TelaServida {
             url: &url,
             html: &html,
