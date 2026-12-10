@@ -7,6 +7,7 @@ use super::{
     ErroTroca, EtapaDaTroca as Etapa, FalhaDepoisDoEnvio, PedidoDeTroca, SessaoDaTroca, Troca,
     trocar_unidade,
 };
+use crate::colheita_do_controle::Colheita;
 use crate::instalacao::Instalacao;
 use crate::tela_html::HtmlServido;
 use crate::transporte::FalhaTransporte;
@@ -32,7 +33,7 @@ fn executar(
         unidade_esperada: esperada,
     };
     let mut roteiro = Roteiro::novo(respostas);
-    let resultado = trocar_unidade(&sessao, &pedido, &mut roteiro);
+    let resultado = trocar_unidade(&sessao, &pedido, &Colheita::nenhuma(), &mut roteiro);
     std::fs::remove_dir_all(cookie.parent().unwrap()).unwrap();
     (resultado, roteiro.pedidos)
 }

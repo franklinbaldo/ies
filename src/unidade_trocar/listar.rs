@@ -38,7 +38,11 @@ fn listar(
     ler_lista(&html, &ativa, &url).map(|tela| resultado(tela, 2))
 }
 
-fn ler_lista(html: &HtmlServido, ativa: &str, url: &str) -> Result<TelaDeTroca, ErroTroca> {
+pub(super) fn ler_lista(
+    html: &HtmlServido,
+    ativa: &str,
+    url: &str,
+) -> Result<TelaDeTroca, ErroTroca> {
     let tela = ler_tela_de_troca(html)?;
     if tela.filtros.iter().any(|(_, valor)| !valor.is_empty()) {
         return Err(ErroTroca::ListaDeUnidadesIncompleta);

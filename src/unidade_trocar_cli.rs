@@ -116,8 +116,9 @@ pub(crate) fn trocar(
         envio: EnvioHttpsDaTroca,
         pedidos: ContagemDeRequisicoes::default(),
     };
-    let resultado = trocar_unidade(&sessao, &pedido, &mut envio);
     let indice = IndiceLocal::da_configuracao(&arquivos);
+    let colheita = crate::colheita_do_controle::Colheita::das_referencias(&indice, &referencias);
+    let resultado = trocar_unidade(&sessao, &pedido, &colheita, &mut envio);
     // A saída histórica é u32; a contagem real satura em vez de transbordar.
     let pedidos = u32::try_from(envio.pedidos.total()).unwrap_or(u32::MAX);
     let troca = resultado.map_err(|erro| {
@@ -176,9 +177,10 @@ fn concluir(
             }
         })?
     } else {
-        let inicial = &troca.controle_inicial;
-        crate::colheita_do_controle::Colheita::das_referencias(indice, sessao)
-            .colher(&inicial.html, Some(&inicial.mime));
+        if let Some(inicial) = &troca.controle_inicial {
+            crate::colheita_do_controle::Colheita::das_referencias(indice, sessao)
+                .colher(&inicial.html, Some(&inicial.mime));
+        }
         None
     };
     if json_mode {
