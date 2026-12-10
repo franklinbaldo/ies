@@ -209,8 +209,7 @@ fn comando_com_relogin(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> (
                         3 if path
                             .starts_with("/sei/controlador.php?acao=procedimento_controlar") =>
                         {
-                            let html =
-                                b"<html><body><a id='lnkInfraUnidade'>TESTE</a></body></html>";
+                            let html = b"<html><body><a id='lnkInfraUnidade' href='#'>TESTE</a><table id='tblProcessosRecebidos'><caption>0 registros:</caption></table><table id='tblProcessosGerados'><caption>0 registros:</caption></table></body></html>";
                             resposta(
                                 &mut tls_stream,
                                 "200 OK",
