@@ -23,17 +23,14 @@ pub(super) fn enviar_e_reler<V: EnvioDoProcesso>(
         tentou = true;
         contexto.rede.post(s, c)
     });
-    let redirecionamento = match &resposta {
-        Ok(RespostaDoEnvio::Redirecionamento(redirecionamento)) => Some(redirecionamento),
-        _ => None,
-    };
-    let falha = match resposta {
+    let (redirecionamento, falha) = match resposta {
         Err(erro) if !tentou => return Err(ErroAlterar::Formulario(erro)),
-        Err(erro) => Some(erro),
-        Ok(_) => None,
+        Err(erro) => (None, Some(erro)),
+        Ok(RespostaDoEnvio::Redirecionamento(redirecionamento)) => (Some(redirecionamento), None),
+        Ok(_) => (None, None),
     };
     let lidas = if let Some(redirecionamento) = redirecionamento {
-        por_redirecionamento(&mut contexto, redirecionamento, cookie)?
+        por_redirecionamento(&mut contexto, &redirecionamento, cookie)?
     } else {
         None
     };
