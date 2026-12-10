@@ -362,6 +362,15 @@ fn conferir_previa_plural_com_anotacao(sem_indice: bool) {
     );
     // A trilha da única CLI é um oráculo independente do contador aninhado.
     assert_eq!(valor["requisicoes"].as_u64(), Some(pedidos.len() as u64));
+    assert_eq!(pedidos.len(), 10, "{pedidos:?}");
+    assert_eq!(
+        pedidos
+            .iter()
+            .filter(|p| p.as_str() == "GET procedimento_controlar")
+            .count(),
+        1,
+        "{pedidos:?}"
+    );
     for acao in [
         "GET grupo_unidade_listar",
         "GET grupo_unidade_consultar",
