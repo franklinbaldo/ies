@@ -3,7 +3,8 @@
 //! Controle de Processos que um comando **já** leu alimenta o índice com o
 //! que ela mostra, sem nenhuma requisição. Por linha válida, NUP ↔ id e o
 //! `href` assinado de `procedimento_trabalhar`; da página, o link do menu
-//! `protocolo_pesquisar` e o `action` de `frmProtocoloPesquisaRapida`.
+//! `protocolo_pesquisar`, `base_conhecimento_pesquisar` e o `action` de
+//! `frmProtocoloPesquisaRapida`.
 //!
 //! As linhas vêm dos leitores da caixa (R: `caixa::linhas_com_link`; D:
 //! `caixa_detalhada::linhas_com_link`); não há segundo leitor de linhas.

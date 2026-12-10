@@ -195,7 +195,6 @@ fn controle_anterior_a_busca_pesquisa_base_conhecimento() {
     assert_eq!(
         eventos_busca,
         [
-            "GET procedimento_controlar",
             "GET base_conhecimento_pesquisar",
             "POST base_conhecimento_pesquisar",
         ]
@@ -203,7 +202,7 @@ fn controle_anterior_a_busca_pesquisa_base_conhecimento() {
     );
     assert_eq!(
         eventos_controle.lines().count() + eventos_busca.lines().count(),
-        4,
-        "trilha fria total da jornada"
+        3,
+        "trilha com o link colhido na primeira leitura do Controle"
     );
 }

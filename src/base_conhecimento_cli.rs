@@ -242,6 +242,10 @@ fn link_do_menu(instalacao: &Instalacao, html: &HtmlServido) -> Result<(String, 
     Ok((url, unidade.to_owned()))
 }
 
+pub(crate) fn link_para_colheita(instalacao: &Instalacao, html: &HtmlServido) -> Option<String> {
+    link_do_menu(instalacao, html).ok().map(|(url, _)| url)
+}
+
 fn ler_resultados(
     instalacao: &Instalacao,
     html: &HtmlServido,
