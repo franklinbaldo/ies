@@ -352,7 +352,7 @@ pub(crate) fn entrar_colhendo<T: TransporteDeLogin>(
             requisicoes: contador.pedidos.total(),
         });
     }
-    let (unidade, _) = logar_e_gravar(pedido, &instalacao, origem, indice, &mut contador)?;
+    let unidade = logar_e_gravar(pedido, &instalacao, origem, indice, &mut contador)?;
     Ok(ResultadoDoLogin {
         instalacao: instalacao.url_base(),
         unidade_exibida: unidade,
@@ -369,7 +369,7 @@ fn logar_e_gravar<T: TransporteDeLogin>(
     origem: &str,
     indice: &IndiceLocal,
     transporte: &mut T,
-) -> Result<(String, ControleDoRelogin), ErroLogin> {
+) -> Result<String, ErroLogin> {
     let caminho = pedido
         .credenciais
         .ok_or(ErroLogin::CaminhoDasCredenciaisNaoInformado)?;
@@ -389,34 +389,14 @@ fn logar_e_gravar<T: TransporteDeLogin>(
         (&obtida.cookie, &obtida.url),
         &obtida.controle,
     );
-    Ok((
-        obtida.unidade,
-        ControleDoRelogin {
-            url: obtida.url,
-            cookie: obtida.cookie,
-            html: obtida.controle.html,
-            mime: obtida.controle.mime,
-        },
-    ))
+    Ok(obtida.unidade)
 }
 
 /// Desfecho do relogin de uma leitura.
-pub(crate) enum Relogado {
-    LoginRealizado {
-        unidade: String,
-        controle: ControleDoRelogin,
-    },
+pub(super) enum Relogado {
+    LoginRealizado(String),
     /// Outro processo já gravou outra geração: nenhum login.
     GeracaoJaTrocada,
-}
-
-/// Controle autenticado nesta mesma geração, disponível à leitura que
-/// disparou o relogin. Segredos e URL assinada nunca aparecem no Debug.
-pub(crate) struct ControleDoRelogin {
-    pub(crate) url: String,
-    pub(crate) cookie: String,
-    pub(crate) html: crate::tela_html::HtmlServido,
-    pub(crate) mime: String,
 }
 
 /// Relogin de uma leitura que achou a sessão encerrada: sob o lock, a
@@ -437,8 +417,8 @@ pub(super) fn relogar<T: TransporteDeLogin>(
     if gravacao::geracao_gravada(pedido.arquivos).as_deref() != inicial {
         return Ok(Relogado::GeracaoJaTrocada);
     }
-    let (unidade, controle) = logar_e_gravar(pedido, &instalacao, origem, indice, transporte)?;
-    Ok(Relogado::LoginRealizado { unidade, controle })
+    let unidade = logar_e_gravar(pedido, &instalacao, origem, indice, transporte)?;
+    Ok(Relogado::LoginRealizado(unidade))
 }
 
 /// Colheita do Controle já lido (nenhum pedido); nunca falha o login.

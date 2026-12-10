@@ -161,7 +161,7 @@ fn relogin_reutiliza_controle_para_recebidos_e_gerados() {
         let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
         assert_eq!(valor["categoria"], categoria);
         assert_eq!(valor["unidade"], "TESTE");
-        assert_eq!(valor["requisicoes"], 5);
+        assert_eq!(valor["requisicoes"], 6);
         assert_eq!(
             eventos,
             [
@@ -169,6 +169,7 @@ fn relogin_reutiliza_controle_para_recebidos_e_gerados() {
                 "GET raiz",
                 "POST login",
                 "GET inicializar",
+                "GET procedimento_controlar",
                 "GET procedimento_controlar"
             ]
         );

@@ -55,36 +55,6 @@ pub(crate) fn ler_reusando_unidade<T, E>(
     )
 }
 
-/// Leitura autorizada a aproveitar a tela exata do Controle que concluiu
-/// o relogin. Outros comandos continuam recebendo somente unidade.
-pub(crate) fn ler_reusando_controle<T, E>(
-    arquivos: &ArquivosDeAcesso,
-    indice: &IndiceLocal,
-    unidade: Option<&str>,
-    sessao_encerrada: fn(&E) -> bool,
-    ler: impl FnMut() -> Result<T, E>,
-    usar_controle_do_login: impl FnOnce(crate::sessao_login::Relogado) -> Option<Result<T, E>>,
-) -> Result<(T, Option<NotaDoRelogin>), FalhaDaLeitura<E>> {
-    let credenciais = std::env::var_os("IES_CREDENCIAIS_FILE")
-        .filter(|valor| !valor.is_empty())
-        .map(PathBuf::from);
-    let contexto = ContextoDoRelogin {
-        arquivos,
-        credenciais: credenciais.as_deref(),
-        unidade_esperada: unidade,
-        espera_do_lock: crate::sessao_login_cli::ESPERA_DO_LOCK,
-        indice,
-    };
-    crate::sessao_login::relogin::ler_com_relogin_com_oferta(
-        &contexto,
-        &mut HttpsDoLogin,
-        &cliente_https::pedidos_do_processo,
-        sessao_encerrada,
-        ler,
-        usar_controle_do_login,
-    )
-}
-
 /// A leitura falhou depois de recomeçar com a sessão nova: o fato da nota
 /// (relogin feito aqui ou por outro processo e os pedidos já feitos) sobe
 /// junto com o erro da releitura.

@@ -50,34 +50,10 @@ pub(super) fn obter(
     categoria: Categoria,
     pagina: Option<usize>,
 ) -> Result<(crate::tela_html::HtmlServido, Instalacao), ErroPaginaWeb> {
-    obter_com_controle(arquivos, indice, unidade, categoria, pagina, None)
-}
-
-pub(super) fn obter_com_controle(
-    arquivos: &ArquivosDeAcesso,
-    indice: &IndiceLocal,
-    unidade: Option<&str>,
-    categoria: Categoria,
-    pagina: Option<usize>,
-    controle_login: Option<&crate::sessao_login::ControleDoRelogin>,
-) -> Result<(crate::tela_html::HtmlServido, Instalacao), ErroPaginaWeb> {
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let colheita = Colheita::das_referencias(indice, &sessao);
-    let tela = controle_login
-        .filter(|controle| sessao.confere_geracao(&controle.url, &controle.cookie))
-        .and_then(|controle| {
-            Instalacao::interpretar(sessao.origem()).map(|instalacao| TelaDoControle {
-                url: controle.url.clone(),
-                html: controle.html.clone(),
-                mime: controle.mime.clone(),
-                instalacao,
-            })
-        });
-    let tela = match tela {
-        Some(tela) => tela,
-        None => ler_tela_do_controle(&sessao)?,
-    };
+    let tela = ler_tela_do_controle(&sessao)?;
     let instalacao = tela.instalacao.clone();
     colheita.colher(&tela.html, Some(&tela.mime));
     let detalhada = crate::controle_contexto::contexto_da_pagina(&tela.html)

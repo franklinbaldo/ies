@@ -64,31 +64,8 @@ pub(crate) fn ler_com_relogin<T, E, L: TransporteDeLogin>(
     transporte: &mut L,
     medidor: &dyn Fn() -> usize,
     sessao_encerrada: impl Fn(&E) -> bool,
-    ler: impl FnMut() -> Result<T, E>,
-    usar_unidade_do_login: impl FnOnce(String) -> Option<T>,
-) -> Result<(T, Option<NotaDoRelogin>), FalhaDaLeitura<E>> {
-    ler_com_relogin_com_oferta(
-        contexto,
-        transporte,
-        medidor,
-        sessao_encerrada,
-        ler,
-        |resultado| match resultado {
-            fluxo::Relogado::LoginRealizado { unidade, .. } => {
-                usar_unidade_do_login(unidade).map(Ok)
-            }
-            fluxo::Relogado::GeracaoJaTrocada => None,
-        },
-    )
-}
-
-pub(crate) fn ler_com_relogin_com_oferta<T, E, L: TransporteDeLogin>(
-    contexto: &ContextoDoRelogin<'_>,
-    transporte: &mut L,
-    medidor: &dyn Fn() -> usize,
-    sessao_encerrada: impl Fn(&E) -> bool,
     mut ler: impl FnMut() -> Result<T, E>,
-    usar_oferta_do_login: impl FnOnce(fluxo::Relogado) -> Option<Result<T, E>>,
+    usar_unidade_do_login: impl FnOnce(String) -> Option<T>,
 ) -> Result<(T, Option<NotaDoRelogin>), FalhaDaLeitura<E>> {
     let inicio = medidor();
     let inicial = gravacao::geracao_gravada(contexto.arquivos);
@@ -113,12 +90,15 @@ pub(crate) fn ler_com_relogin_com_oferta<T, E, L: TransporteDeLogin>(
         .map_err(FalhaDaLeitura::Relogin)?;
     let meio = medidor();
     let mut nota = NotaDoRelogin {
-        relogin: matches!(relogado, fluxo::Relogado::LoginRealizado { .. }),
+        relogin: matches!(relogado, fluxo::Relogado::LoginRealizado(_)),
         antes: meio.saturating_sub(inicio),
         releitura: 0,
     };
-    let observado = usar_oferta_do_login(relogado);
-    let segunda = observado.unwrap_or_else(ler);
+    let observado = match relogado {
+        fluxo::Relogado::LoginRealizado(unidade) => usar_unidade_do_login(unidade),
+        fluxo::Relogado::GeracaoJaTrocada => None,
+    };
+    let segunda = observado.map_or_else(ler, Ok);
     nota.releitura = medidor().saturating_sub(meio);
     match segunda {
         Ok(valor) => Ok((valor, Some(nota))),
