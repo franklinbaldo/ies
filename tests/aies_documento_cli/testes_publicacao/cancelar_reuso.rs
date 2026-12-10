@@ -251,3 +251,27 @@ fn jornada_sem_indice_permanece_independente_da_oferta() {
             + confirmacao["requisicoes"].as_u64().unwrap()
     );
 }
+
+#[test]
+fn linha_de_base_unidade_explicita_sem_indice() {
+    let (pasta, _, _) = preparar_pasta();
+    let (previa, eventos_previa) = cancelar(&pasta, false, false, Some("TESTE"));
+    let (confirmacao, eventos_confirmacao) = cancelar(&pasta, true, false, Some("TESTE"));
+    let post = eventos_confirmacao
+        .iter()
+        .position(|evento| evento == "POST publicacao_cancelar_agendamento")
+        .unwrap();
+    println!(
+        "Baseline cancelar-publicacao --unidade TESTE sem índice: prévia={} {:?}; confirmação={} {:?}",
+        previa["requisicoes"], eventos_previa, confirmacao["requisicoes"], eventos_confirmacao
+    );
+    assert!(
+        eventos_confirmacao[..post]
+            .iter()
+            .any(|evento| evento == "GET procedimento_trabalhar")
+    );
+    assert_eq!(
+        &eventos_confirmacao[post + 1..],
+        ["GET procedimento_trabalhar", "GET procedimento_visualizar"]
+    );
+}
