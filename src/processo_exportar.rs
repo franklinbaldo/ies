@@ -55,7 +55,7 @@ fn oferta_integral_guardada(
     formato: Formato,
     indice: &IndiceLocal,
 ) -> Option<OfertaIntegral> {
-    let instalacao = Instalacao::interpretar(sessao.origem).ok()?;
+    let instalacao = Instalacao::interpretar(sessao.origem)?;
     let cookie = sessao.cookie.lido().ok()?;
     let unidade = unidade_dos_links(sessao.url_do_controle).ok()?;
     let sistema =
