@@ -93,6 +93,28 @@ pub(super) fn colher_ofertas(lista: &Lista, instalacao: &Instalacao, colheita: &
     }
 }
 
+pub(super) fn colher_oferta_confirmada(
+    lista: &Lista,
+    instalacao: &Instalacao,
+    grupo: &Grupo,
+    colheita: &Colheita<'_>,
+) {
+    if lista.paginada
+        || lista.itens.len() != lista.total_declarado
+        || lista
+            .itens
+            .iter()
+            .filter(|item| item.id == grupo.id)
+            .count()
+            != 1
+    {
+        return;
+    }
+    if let Ok(url) = url_da_linha(instalacao, grupo) {
+        colheita.guardar_menu_contextual(ACAO, &url, &grupo.id);
+    }
+}
+
 pub(super) fn campo<'d>(
     form: Elemento<'d>,
     tag: &str,

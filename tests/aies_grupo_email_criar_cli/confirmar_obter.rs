@@ -57,8 +57,7 @@ fn exercitar(alterar: bool, sem_indice: bool) {
     let eventos_obter = if sem_indice {
         vec![("GET", CONTROLE), ("GET", LISTAR), ("GET", CONSULTAR)]
     } else {
-        // Baseline: menu de lista aquecido, mas sem oferta do detalhe deste ID.
-        vec![("GET", LISTAR), ("GET", CONSULTAR)]
+        vec![("GET", CONSULTAR)]
     };
     let mut eventos = eventos_gravacao.clone();
     eventos.extend(eventos_obter.clone());
@@ -96,6 +95,27 @@ fn exercitar(alterar: bool, sem_indice: bool) {
             let mut canal = tls.accept(tcp).unwrap();
             let (pedido, metodo, acao) = bancada::pedido(&mut canal);
             assert_eq!((metodo.as_str(), acao.as_str()), esperado);
+            if metodo == "GET" && acao == CONSULTAR {
+                let linha = String::from_utf8_lossy(&pedido);
+                let alvo = linha
+                    .lines()
+                    .next()
+                    .unwrap()
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap();
+                let consulta = alvo.split_once('?').unwrap().1;
+                assert_eq!(
+                    consulta
+                        .split('&')
+                        .filter(|campo| campo.starts_with("id_grupo_email="))
+                        .count(),
+                    1
+                );
+                assert!(consulta.contains("infra_sistema=100000100"));
+                assert!(consulta.contains("infra_unidade_atual=110000001"));
+                assert!(linha.contains("PHPSESSID=sintetico"));
+            }
             feitos_proxy.fetch_add(1, Ordering::SeqCst);
             let mut destino = TcpStream::connect(backend.local_addr().unwrap()).unwrap();
             destino.write_all(&pedido).unwrap();
@@ -177,7 +197,7 @@ fn exercitar(alterar: bool, sem_indice: bool) {
     assert_eq!(detalhe["nome"], "Grupo novo");
     assert_eq!(detalhe["emails"][0]["email"], "novo@example.test");
     assert_eq!(requisicoes_gravacao, 6);
-    assert_eq!(requisicoes_obter, if sem_indice { 3 } else { 2 });
+    assert_eq!(requisicoes_obter, if sem_indice { 3 } else { 1 });
     tunel.join().unwrap();
     assert_eq!(servidor.join().unwrap(), 1);
     eprintln!(
