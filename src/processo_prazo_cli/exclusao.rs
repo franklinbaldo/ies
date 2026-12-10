@@ -377,7 +377,6 @@ pub(super) fn executar(
             &cookie,
             &instalacao,
             nup.as_str(),
-            cli.unidade.as_deref(),
         )?
     } else {
         None
