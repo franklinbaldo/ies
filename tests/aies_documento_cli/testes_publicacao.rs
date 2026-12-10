@@ -318,6 +318,9 @@ fn cli_lista_publicacoes_com_arvore_guardada_e_unidade_opcional() {
     );
 }
 
+#[path = "testes_publicacao/cancelar_reuso.rs"]
+mod cancelar_reuso;
+
 fn expirar_oferta_de_lista(pasta: &Pasta) {
     use rusqlite::Connection;
 
