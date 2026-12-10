@@ -10,10 +10,12 @@ description: Consulta o ponto atual, as opções e o histórico publicados para 
 ies --json processo pontos-de-controle NUP
 ```
 
-A consulta abre o processo pela sessão atual e segue o link **Gerenciar Ponto de
-Controle** publicado na barra do processo. Se quiser conferir a unidade da sessão,
-passe `--unidade SIGLA` antes de `processo`. A consulta preserva a seleção e o
-histórico do SEI.
+A consulta abre o link **Gerenciar Ponto de Controle** publicado na barra do
+processo. Na mesma sessão e unidade, pode reutilizar o link assinado de uma
+consulta anterior. O IES confere a identidade e a unidade numérica na tela que
+recebe. Se a oferta guardada deixar de servir, o IES consulta a árvore para
+descobrir o link atual. Para conferir também a sigla exibida, passe
+`--unidade SIGLA` antes de `processo`.
 
 Com `--json`, `opcoes` contém os IDs em texto e os rótulos na ordem publicada.
 `ponto_atual` contém o ID selecionado ou `null` se o processo estiver sem ponto de
