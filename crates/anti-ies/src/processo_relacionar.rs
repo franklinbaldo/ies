@@ -108,11 +108,16 @@ pub(crate) fn responder(
             Err(_) => Resposta::nova(Estado::DadosInsuficientes),
         };
     }
-    renderizar_formulario(id, &vinculos)
+    renderizar_formulario(id, &vinculos, crate::escopo_da_unidade::do_alvo(alvo))
 }
 
 /// Projeta a lista observada no formulário PEN1; lista vazia não inventa tabela.
-fn renderizar_formulario(id: &str, vinculos: &[relacionamentos::Relacionamento]) -> Resposta {
+fn renderizar_formulario(
+    id: &str,
+    vinculos: &[relacionamentos::Relacionamento],
+    escopo: Option<crate::escopo_da_unidade::Escopo<'_>>,
+) -> Resposta {
+    let escopo = escopo.map_or_else(String::new, |escopo| escopo.query_html());
     let assinatura = "b".repeat(64);
     let tem_vinculos = !vinculos.is_empty();
     let mut linhas = String::new();
@@ -158,7 +163,7 @@ fn renderizar_formulario(id: &str, vinculos: &[relacionamentos::Relacionamento])
 objAjax = new infraAjaxComplementar('txtProtocolo','controlador_ajax.php?acao_ajax=protocolo_RI1023&infra_hash={assinatura}');
 {acao_remover}
 </script></head><body>
-<form id="frmProcedimentoListarRelacionamentos" method="post" action="controlador.php?acao=procedimento_relacionar&id_procedimento={id}&infra_hash={assinatura}">
+<form id="frmProcedimentoListarRelacionamentos" method="post" action="controlador.php?acao=procedimento_relacionar&amp;id_procedimento={id}{escopo}&amp;infra_hash={assinatura}">
 <input type="text" id="txtProtocolo" name="txtProtocolo" value=""/>
 <input type="text" id="txtIdentificacaoProtocolo" name="txtIdentificacaoProtocolo" value=""/>
 <input type="hidden" id="hdnIdProtocolo" name="hdnIdProtocolo" value=""/>

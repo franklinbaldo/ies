@@ -189,6 +189,37 @@ fn executar_com_indice(
     modo: Modo,
     reusar: bool,
 ) -> (Output, Vec<String>, usize) {
+    let aquecimento = if reusar {
+        Aquecimento::Processo
+    } else {
+        Aquecimento::Nenhum
+    };
+    executar_com_aquecimento(
+        vinculo_inicial,
+        post_local,
+        remover_local,
+        modo,
+        aquecimento,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum Aquecimento {
+    Nenhum,
+    Processo,
+    Relacionamento {
+        unidade: Option<&'static str>,
+        recusar_oferta: bool,
+    },
+}
+
+fn executar_com_aquecimento(
+    vinculo_inicial: bool,
+    post_local: bool,
+    remover_local: bool,
+    modo: Modo,
+    aquecimento: Aquecimento,
+) -> (Output, Vec<String>, usize) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -234,6 +265,7 @@ fn executar_com_indice(
     let parar_proxy = Arc::clone(&parar);
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade_tls).unwrap();
+        let mut leituras_da_relacao = 0;
         while let Some(mut tcp) = aceitar(&proxy, &parar_proxy) {
             let (connect, _) = pedido(&mut tcp);
             assert!(connect.starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
@@ -250,6 +282,25 @@ fn executar_com_indice(
             if matches!(modo, Modo::AdicaoSemAceite) && evento == "POST procedimento_relacionar" {
                 resposta = b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 7\r\nConnection: close\r\n\r\n<html/>".to_vec();
             }
+            if evento == "GET procedimento_relacionar" {
+                leituras_da_relacao += 1;
+                if leituras_da_relacao == 2
+                    && matches!(
+                        aquecimento,
+                        Aquecimento::Relacionamento {
+                            recusar_oferta: true,
+                            ..
+                        }
+                    )
+                {
+                    resposta = b"HTTP/1.1 404 Not Found
+Content-Length: 0
+Connection: close
+
+"
+                    .to_vec();
+                }
+            }
             eventos_proxy.lock().unwrap().push(evento);
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
@@ -261,6 +312,13 @@ fn executar_com_indice(
     }
     if !matches!(modo, Modo::Previa) {
         argumentos.push("--confirmar");
+    }
+    if let Aquecimento::Relacionamento {
+        unidade: Some(unidade),
+        ..
+    } = aquecimento
+    {
+        argumentos.extend(["--unidade", unidade]);
     }
     let executar = |args: &[&str]| {
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
@@ -281,13 +339,14 @@ fn executar_com_indice(
             .env_remove("IES_CREDENCIAIS_FILE")
             .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
             .env_remove("IES_SEM_INDICE");
-        if !reusar {
+        if matches!(aquecimento, Aquecimento::Nenhum) {
             comando.env("IES_SEM_INDICE", "1");
         }
         comando.output().unwrap()
     };
-    if reusar {
-        let aquecimento = executar(&[
+    let previa = match aquecimento {
+        Aquecimento::Nenhum => None,
+        Aquecimento::Processo => Some(executar(&[
             "--json",
             "processo",
             NUP,
@@ -295,12 +354,25 @@ fn executar_com_indice(
             "--sem-documentos",
             "--sem-propriedades",
             "--sem-marcadores",
-        ]);
-        assert!(
-            aquecimento.status.success(),
-            "{}",
-            String::from_utf8_lossy(&aquecimento.stderr)
-        );
+        ])),
+        Aquecimento::Relacionamento { .. } => {
+            let previa: Vec<_> = argumentos
+                .iter()
+                .copied()
+                .filter(|arg| *arg != "--confirmar")
+                .collect();
+            Some(executar(&previa))
+        }
+    };
+    if let Some(previa) = previa {
+        assert!(previa.status.success(), "aquecimento: {previa:?}");
+        if matches!(aquecimento, Aquecimento::Relacionamento { .. }) {
+            let recibo: serde_json::Value = serde_json::from_slice(&previa.stdout).unwrap();
+            assert_eq!(recibo["confirmado"], false);
+            let trilha = eventos.lock().unwrap();
+            assert_eq!(recibo["requisicoes"], trilha.len());
+            eprintln!("prévia da relação: {}; HTTP {trilha:?}", trilha.len());
+        }
     }
     let inicio = eventos.lock().unwrap().len();
     let saida = executar(&argumentos);

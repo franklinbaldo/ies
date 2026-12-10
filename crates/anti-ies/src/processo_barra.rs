@@ -13,7 +13,6 @@ pub(crate) use reabertura::{complementar_tela, reabrir};
 pub(crate) fn acoes_do_processo(
     processo: &ProcessoSimulado,
     unidade_atual: &str,
-    relacionamentos_observados: bool,
     atribuicao_observada: bool,
     prazo_observado: bool,
     ciencia: &Ciencia,
@@ -68,12 +67,7 @@ pub(crate) fn acoes_do_processo(
         )
         .expect("formatação de String");
     }
-    if relacionamentos_observados && processo.aberto_em.iter().any(|u| u == unidade_atual) {
-        write!(
-            links,
-            r#"<a href="controlador.php?acao=procedimento_relacionar&amp;id_procedimento={id}&amp;infra_hash={assinatura}">Relacionar Processos</a>"#
-        ).expect("formatação de String");
-    }
+
     if prazo_observado && processo.aberto_em.iter().any(|u| u == unidade_atual) {
         write!(
             links,

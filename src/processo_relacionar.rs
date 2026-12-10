@@ -1,4 +1,5 @@
 //! Relações entre processos: prévia, escrita única e conferência independente.
+mod abertura;
 #[cfg(test)]
 mod acervo;
 mod escrita;
@@ -24,10 +25,8 @@ use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
-use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
-use crate::processo_obter::{
-    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever,
-};
+use crate::processo_concluir::escrita::Contador;
+use crate::processo_obter::{EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso};
 use crate::transporte::{FalhaTransporte, RespostaWeb, ler_limitado, recusar_status};
 use crate::visao_do_controle::EnvioDoControle as _;
 use std::io::Read;
@@ -205,27 +204,14 @@ pub(crate) fn prever<V: EnvioDoProcesso>(
     let instalacao = Instalacao::interpretar(sessao.origem)
         .ok_or(FalhaRelacionar::Tela(FalhaTransporte::OrigemNaoAutorizada))?;
     let mut rede = Contador::novo(envio);
-    let (aberto, acoes) = abrir_para_escrever(
-        sessao,
-        &leitura(pedido.nup, pedido.unidade, true),
-        indice,
-        &mut rede,
-    )
-    .map_err(FalhaRelacionar::Abertura)?;
-    let id = aberto.arvore.processo.id;
-    let link = acoes
-        .relacionar
-        .map_err(FalhaRelacionar::Barra)?
-        .ok_or(FalhaRelacionar::LinkNaoPublicado)?;
-    let cookie = acoes.cookie.clone();
-    let (html, mime) = obter_tela(&mut rede, &cookie, link.as_str()).map_err(|e| match e {
-        FalhaDaTela::Transporte(falha) => FalhaRelacionar::Tela(falha),
-        FalhaDaTela::Redirecionada => FalhaRelacionar::TelaRedirecionada,
-        FalhaDaTela::SessaoEncerrada(crate::erro_publico::SessaoEncerrada) => {
-            FalhaRelacionar::SessaoEncerrada
-        }
-    })?;
-    let relacionados = ler_linhas(&html)?;
+    let abertura::TelaInicial {
+        id,
+        url,
+        html,
+        mime,
+        cookie,
+        relacionados,
+    } = abertura::abrir(sessao, pedido, indice, &instalacao, &mut rede)?;
     if mesmo_protocolo(pedido.nup.as_str(), pedido.com.as_str()) {
         return Err(FalhaRelacionar::RelacionamentoConsigoMesmo);
     }
@@ -262,7 +248,7 @@ pub(crate) fn prever<V: EnvioDoProcesso>(
             let codificacao = codificacao_da_tela(&mime)
                 .ok_or(FalhaRelacionar::CharsetDaTelaDeRelacionamentosNaoSuportado)?;
             let servida = TelaServida {
-                url: link.as_str(),
+                url: &url,
                 html: &html,
                 codificacao,
             };
@@ -291,7 +277,7 @@ pub(crate) fn prever<V: EnvioDoProcesso>(
     let codificacao = codificacao_da_tela(&mime)
         .ok_or(FalhaRelacionar::CharsetDaTelaDeRelacionamentosNaoSuportado)?;
     let tela = TelaServida {
-        url: link.as_str(),
+        url: &url,
         html: &html,
         codificacao,
     };

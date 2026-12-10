@@ -169,3 +169,81 @@ fn cli_mede_adicao_e_remocao_com_link_de_trabalho_guardado() {
         }
     }
 }
+
+#[test]
+fn confirma_relacao_apos_previa_na_mesma_sessao() {
+    for unidade in [None, Some("TESTE")] {
+        for (modo, vinculo, contagem, mutacao) in [
+            (
+                Modo::ConfirmarAdicao,
+                false,
+                4,
+                "POST procedimento_relacionar",
+            ),
+            (
+                Modo::ConfirmarRemocao,
+                true,
+                3,
+                "POST procedimento_excluir_relacionamento",
+            ),
+        ] {
+            let (saida, trilha, vinculos) = executar_com_aquecimento(
+                vinculo,
+                false,
+                false,
+                modo,
+                Aquecimento::Relacionamento {
+                    unidade,
+                    recusar_oferta: false,
+                },
+            );
+            assert!(saida.status.success(), "{saida:?}; {trilha:?}");
+            let recibo = saida_json(&saida);
+            assert_eq!(recibo["confirmado"], true);
+            assert_eq!(recibo["alterado"], true);
+            assert_eq!(recibo["requisicoes"], trilha.len());
+            assert_eq!(trilha.len(), contagem, "{unidade:?}: {trilha:?}");
+            assert_eq!(
+                trilha.first().map(String::as_str),
+                Some("GET procedimento_relacionar")
+            );
+            assert_eq!(vinculos, usize::from(!vinculo));
+            assert_eq!(trilha.iter().filter(|p| *p == mutacao).count(), 1);
+            assert!(
+                trilha.ends_with(&[mutacao.to_owned(), "GET procedimento_relacionar".to_owned()])
+            );
+            eprintln!(
+                "relação confirmada: unidade={unidade:?}, mutação={mutacao}, total={contagem}; HTTP {trilha:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn oferta_de_relacionamento_recusada_volta_pelo_trabalho_uma_vez() {
+    let (saida, trilha, vinculos) = executar_com_aquecimento(
+        false,
+        false,
+        false,
+        Modo::ConfirmarAdicao,
+        Aquecimento::Relacionamento {
+            unidade: Some("TESTE"),
+            recusar_oferta: true,
+        },
+    );
+    assert!(saida.status.success(), "{saida:?}; {trilha:?}");
+    assert_eq!(vinculos, 1);
+    assert_eq!(saida_json(&saida)["requisicoes"], 7);
+    assert_eq!(
+        trilha,
+        [
+            "GET procedimento_relacionar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET procedimento_relacionar",
+            "POST protocolo_RI1023",
+            "POST procedimento_relacionar",
+            "GET procedimento_relacionar",
+        ]
+    );
+}

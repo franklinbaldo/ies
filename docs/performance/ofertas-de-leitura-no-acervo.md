@@ -76,3 +76,15 @@ também tem outro GET de ciência sem uma lista registrada na sequência.
 - Goiás ([processo](../../cassettes/go/processo-ciente-go--910c91903d22.md), [documento](../../cassettes/go/documento-ciente-go--096e41dd2b77.md))
 - PEN3 ([processo](../../cassettes/pen3/processo-ciente-pen3--2f9961298d69.md), [documento](../../cassettes/pen3/documento-ciente-pen3--980ed08385f0.md))
 - UnB ([processo](../../cassettes/unb/processo-ciente-unb--b015a0ad02cc.md), [documento](../../cassettes/unb/documento-ciente-unb--814fd7b45517.md))
+
+
+## Relacionamentos entre processos
+
+Em duas gravações do PEN1, as sete respostas GET 200 de
+`procedimento_relacionar` continham um único formulário de relacionamentos.
+A ação do formulário e a URL da resposta tinham os mesmos valores
+numéricos de processo, sistema e unidade. A CLI pode conferir esses três
+valores na tela fresca antes de aproveitar o link guardado na prévia.
+
+[Criação de processo relacionado](../../cassettes/pen1/processo-criar-relacionado-pen1--c8d663fd7a0c.md) ·
+[Remoção de relacionamento](../../cassettes/pen1/processo-relacionar-remover-pen1--3ed1bd40300e.md)

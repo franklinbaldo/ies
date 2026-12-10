@@ -215,6 +215,7 @@ fn arvore_do_processo(
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
+    escopo: Option<crate::escopo_da_unidade::Escopo<'_>>,
 ) -> Result<String, Estado> {
     let (nos, _) = nos_e_proximo_indice(banco, instalacao, cenario, &processo.id)?;
     let id = &processo.id;
@@ -244,12 +245,19 @@ fn arvore_do_processo(
     let mut acoes = crate::processo_barra::acoes_do_processo(
         processo,
         unidade_atual,
-        relacionados,
         atribuicao.is_some(),
         prazo_observado,
         &ciencia,
         sobrestamento.as_ref(),
     );
+    if relacionados && processo.aberto_em.iter().any(|u| u == unidade_atual) {
+        let escopo = escopo.map_or_else(String::new, |escopo| escopo.query_html());
+        let assinatura = crate::protocolo_sintetico::INFRA_HASH;
+        write!(
+            acoes,
+            r#"<a href="controlador.php?acao=procedimento_relacionar&amp;id_procedimento={id}{escopo}&amp;infra_hash={assinatura}">Relacionar Processos</a>"#
+        ).expect("formatação de String");
+    }
     let contexto_exclusao =
         if crate::processo_excluir::oferecer(banco, instalacao, cenario, id, unidade_atual)? {
             acoes.push_str(r##"<a href="#" onclick="excluirProcesso();">Excluir Processo</a>"##);
@@ -416,6 +424,7 @@ pub fn navegacao(
             &processo,
             &unidade_atual,
             validacao,
+            crate::escopo_da_unidade::do_alvo(alvo),
         )));
     }
     // Nao se pode contornar a modal pedindo diretamente a arvore.
@@ -429,7 +438,14 @@ pub fn navegacao(
         return Some(Resposta::nova(Estado::AcessoNegado));
     }
     Some(
-        match arvore_do_processo(&processo, &unidade_atual, banco, instalacao, cenario) {
+        match arvore_do_processo(
+            &processo,
+            &unidade_atual,
+            banco,
+            instalacao,
+            cenario,
+            crate::escopo_da_unidade::do_alvo(alvo),
+        ) {
             Ok(corpo) => resposta_html(corpo),
             Err(estado) => Resposta::nova(estado),
         },
