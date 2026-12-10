@@ -13,10 +13,16 @@ use std::path::{Component, Path, PathBuf};
 pub(crate) struct Parcial {
     temporario: PathBuf,
     destino: PathBuf,
-    arquivo: Option<File>,
+    estado: Estado,
     politica: Politica,
     escritos: u64,
-    confirmado: bool,
+}
+
+enum Estado {
+    Aberto(File),
+    Sincronizado,
+    FalhouNaSincronizacao(ErrorKind),
+    SubstituiuDestino,
 }
 
 impl Parcial {
@@ -42,10 +48,9 @@ impl Parcial {
         Ok(Self {
             temporario,
             destino,
-            arquivo: Some(arquivo),
+            estado: Estado::Aberto(arquivo),
             politica,
             escritos: 0,
-            confirmado: false,
         })
     }
 
@@ -55,11 +60,7 @@ impl Parcial {
         if self.politica.limite.is_some_and(|limite| total > limite) {
             return Err(FalhaDaGravacao::AcimaDoLimite);
         }
-        let arquivo = self
-            .arquivo
-            .as_mut()
-            .ok_or(FalhaDaGravacao::EscritaFalhou)?;
-        arquivo
+        self.leitor()?
             .write_all(bytes)
             .map_err(|erro| FalhaDaGravacao::ErroDeIoNaEscrita(erro.kind()))?;
         self.escritos = total;
@@ -68,17 +69,39 @@ impl Parcial {
 
     /// Releitura pelo descritor original, sem reabrir o caminho.
     pub(crate) fn leitor(&mut self) -> Result<&mut File, FalhaDaGravacao> {
-        self.arquivo.as_mut().ok_or(FalhaDaGravacao::EscritaFalhou)
+        match &mut self.estado {
+            Estado::Aberto(arquivo) => Ok(arquivo),
+            _ => Err(FalhaDaGravacao::EscritaFalhou),
+        }
     }
 
-    /// `sync_all` e fecha o temporário; depois disso não há escrita.
+    /// Sincroniza e fecha o temporário. Uma falha impede a publicação.
     pub(crate) fn sincronizar(&mut self) -> Result<(), FalhaDaGravacao> {
-        if let Some(arquivo) = self.arquivo.take() {
-            arquivo
-                .sync_all()
-                .map_err(|erro| FalhaDaGravacao::ErroDeIoNaEscrita(erro.kind()))?;
+        self.sincronizar_com(File::sync_all)
+    }
+
+    pub(super) fn sincronizar_com(
+        &mut self,
+        sincronizar: impl FnOnce(&File) -> std::io::Result<()>,
+    ) -> Result<(), FalhaDaGravacao> {
+        let resultado = match &self.estado {
+            Estado::Aberto(arquivo) => sincronizar(arquivo),
+            Estado::Sincronizado | Estado::SubstituiuDestino => return Ok(()),
+            Estado::FalhouNaSincronizacao(motivo) => {
+                return Err(FalhaDaGravacao::ErroDeIoNaEscrita(*motivo));
+            }
+        };
+        match resultado {
+            Ok(()) => {
+                self.estado = Estado::Sincronizado;
+                Ok(())
+            }
+            Err(erro) => {
+                let motivo = erro.kind();
+                self.estado = Estado::FalhouNaSincronizacao(motivo);
+                Err(FalhaDaGravacao::ErroDeIoNaEscrita(motivo))
+            }
         }
-        Ok(())
     }
 
     pub(crate) fn temporario(&self) -> &Path {
@@ -103,7 +126,7 @@ impl Parcial {
                 conferir_destino(&self.destino, Modo::Substituir)?;
                 fs::rename(&self.temporario, &self.destino)
                     .map_err(|erro| FalhaDaGravacao::ConfirmacaoFalhou(erro.kind()))?;
-                self.confirmado = true;
+                self.estado = Estado::SubstituiuDestino;
             }
         }
         sincronizar_pasta(&self.destino);
@@ -113,8 +136,9 @@ impl Parcial {
 
 impl Drop for Parcial {
     fn drop(&mut self) {
-        drop(self.arquivo.take());
-        if !self.confirmado {
+        let estado = std::mem::replace(&mut self.estado, Estado::Sincronizado);
+        if !matches!(estado, Estado::SubstituiuDestino) {
+            drop(estado);
             let _ = fs::remove_file(&self.temporario);
         }
     }

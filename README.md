@@ -117,6 +117,8 @@ instalações de treinamento.
 Para comparar o tráfego HTTP por comando ou por sequência de comandos,
 consulte a [matriz de requisições](docs/performance/matriz-requisicoes.md)
 e as [medições de jornadas](docs/performance/matriz-requisicoes-jornadas.md).
+O [mapa de estados do IES](docs/arquitetura/estados-do-ies.md) indica onde
+cada fluxo valida uma transição, recomeça ou interrompe a operação.
 
 ```sh
 cargo fmt --all -- --check
