@@ -176,14 +176,16 @@ fn verificar<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     aberto: &DocumentoNaArvoreAberto,
 ) -> Ver {
-    match reler_documento_publicado(sessao, leitura, indice, rede, aberto) {
-        Ok(Some(depois)) => {
-            return Ver::Lida {
-                cancelamento: depois.natureza.cancelamento,
-            };
+    if !indice.ligado() {
+        match reler_documento_publicado(sessao, leitura, indice, rede, aberto) {
+            Ok(Some(depois)) => {
+                return Ver::Lida {
+                    cancelamento: depois.natureza.cancelamento,
+                };
+            }
+            Err(erro) => return Ver::LeituraFalhou(erro),
+            Ok(None) => {}
         }
-        Err(erro) => return Ver::LeituraFalhou(erro),
-        Ok(None) => {}
     }
     let depois = if indice.ligado() {
         abrir_documento_na_arvore(sessao, leitura, indice, rede)
