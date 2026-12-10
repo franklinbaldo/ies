@@ -260,7 +260,7 @@ fn relogin_reutiliza_controle_para_colunas() {
         let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
         assert_eq!(valor["unidade"], "TESTE");
         assert_eq!(valor["relogin"], true);
-        assert_eq!(valor["requisicoes"], if detalhada { 6 } else { 7 });
+        assert_eq!(valor["requisicoes"], if detalhada { 7 } else { 8 });
         let opcoes = valor["opcoes"].as_array().unwrap();
         assert_eq!(opcoes.len(), 12);
         let interessados = opcoes
@@ -276,6 +276,7 @@ fn relogin_reutiliza_controle_para_colunas() {
             "GET inicializar",
             "GET procedimento_controlar",
         ];
+        esperado.push("GET procedimento_controlar");
         if !detalhada {
             esperado.push("POST procedimento_controlar");
         }
