@@ -38,7 +38,7 @@ fn consultar_ponto_prepara_previa_e_confirmacao() {
         assert_eq!(depois["ponto_atual"], solicitado);
         assert_eq!(
             [antes, previa, recibo, depois].map(|saida| saida["requisicoes"].as_u64().unwrap()),
-            [4, 1, 3, 1],
+            [4, 2, 4, 1],
             "{eventos:?}"
         );
         assert_eq!(
@@ -48,7 +48,9 @@ fn consultar_ponto_prepara_previa_e_confirmacao() {
                 "GET procedimento_trabalhar",
                 "GET procedimento_visualizar",
                 "GET andamento_situacao_gerenciar",
+                "GET procedimento_visualizar",
                 "GET andamento_situacao_gerenciar",
+                "GET procedimento_visualizar",
                 "GET andamento_situacao_gerenciar",
                 "POST andamento_situacao_gerenciar",
                 "GET andamento_situacao_gerenciar",

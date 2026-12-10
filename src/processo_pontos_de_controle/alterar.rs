@@ -1,5 +1,5 @@
 //! Altera o ponto de controle publicado, com confirmação por releitura.
-use super::{ACAO, Consulta, Erro, PontosDeControle, TelaDoGerenciador, consultar, ler_tela};
+use super::{ACAO, Erro, PontosDeControle, ler_tela, link_dos_pontos_de_controle};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo;
 use crate::consulta_do_controlador::ConsultaDoControlador;
@@ -10,7 +10,8 @@ use crate::formulario_web::{
 };
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
-use crate::processo_concluir::escrita::{Contador, obter_tela};
+use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
+use crate::processo_obter::abrir_para_escrever;
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Domain, Processo, ProcessoAcao};
 use anyhow::{Context, ensure};
@@ -151,17 +152,18 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
             let mut envio = EnvioHttps;
             let mut rede = Contador::novo(&mut envio);
-            let Consulta {
-                id,
-                unidade,
-                pontos: antes,
-                tela:
-                    TelaDoGerenciador {
-                        url: link,
-                        html,
-                        mime,
-                    },
-            } = consultar(sessao, numero, cli.unidade.as_deref(), indice, &mut rede)?;
+            let unidade_esperada = cli.unidade.as_deref();
+            let (aberto, acoes) = abrir_para_escrever(
+                sessao,
+                &leitura(numero, unidade_esperada, unidade_esperada.is_some()),
+                indice,
+                &mut rede,
+            )?;
+            let id = aberto.arvore.processo.id;
+            let link =
+                link_dos_pontos_de_controle(&instalacao, acoes.html_da_arvore.as_str(), &id)?;
+            let (html, mime) = obter_tela(&mut rede, &acoes.cookie, &link).map_err(Erro::from)?;
+            let antes = ler_tela(&html, &instalacao, &id, &link)?;
             let pedido = if *retirar {
                 None
             } else {
@@ -195,7 +197,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                         retorno.url_do_envio(),
                         retorno.localizacao(),
                     )?;
-                    let (nova, _) = obter_tela(&mut rede, sessao.cookie.valor()?, &link)
+                    let (nova, _) = obter_tela(&mut rede, &acoes.cookie, &link)
                         .map_err(Erro::from)
                         .context(INCERTO)?;
                     let depois = ler_tela(&nova, &instalacao, &id, &link).context(INCERTO)?;
@@ -207,7 +209,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
             };
             if cli.json {
                 let mut saida = json!({
-                    "nup": numero.as_str(), "id_procedimento": id, "unidade": unidade,
+                    "nup": numero.as_str(), "id_procedimento": id, "unidade": aberto.unidade,
                     "ponto_anterior": antes.ponto_atual, "ponto_solicitado": solicitado,
                     "estado": estado, "requisicoes": rede.feitas(),
                 });
