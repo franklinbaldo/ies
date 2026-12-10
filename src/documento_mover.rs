@@ -8,13 +8,13 @@ use crate::formulario_web::{
     OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida, consulta_do_controlador,
     derivar_consulta_ajax, derivar_submissao, enviar_submissao_via, localizar_formulario,
 };
-use crate::indice_local::IndiceLocal;
+use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
 use crate::processo_obter::{
-    EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
+    EnvioDoProcesso, ErroProcessoObter, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
     abrir_arvore_pelo_trabalho, abrir_documento_com_unidade, obter_processo,
     reler_arvore_do_destino, reler_arvore_publicada,
 };
@@ -187,6 +187,32 @@ fn arvore_processual_da_origem(
 ) -> Option<&EnderecoDaArvore> {
     let endereco = aberto.arvore_publicada.as_ref()?;
     url_de_arvore_processual(endereco.as_str(), &aberto.processo.id).then_some(endereco)
+}
+
+fn arvore_do_destino_guardada(
+    sessao: &SessaoDoProcesso<'_>,
+    indice: &IndiceLocal,
+    id: &str,
+) -> bool {
+    let (Some(instalacao), Ok(unidade), Ok(cookie)) = (
+        Instalacao::interpretar(sessao.origem),
+        unidade_dos_links(sessao.url_do_controle),
+        sessao.cookie.lido(),
+    ) else {
+        return false;
+    };
+    let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
+    indice
+        .link(
+            &instalacao,
+            ChaveDoLink {
+                geracao_sessao: &geracao,
+                unidade: &unidade,
+                acao: AcaoDoSei::ProcedimentoVisualizar,
+                alvo: id,
+            },
+        )
+        .is_some()
 }
 
 pub(crate) fn url_de_arvore_processual(url: &str, processo: &str) -> bool {
@@ -400,20 +426,23 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
         .map(|aberto| aberto.arvore)
     })();
     let destino = (|| {
-        if !indice.ligado()
-            && let Some(oferta) = origem
-                .as_ref()
-                .ok()
-                .and_then(|arvore| oferta_do_destino(arvore, &feito))
-            && let Some(arvore) = reler_arvore_do_destino(
+        if let Some(oferta) = origem
+            .as_ref()
+            .ok()
+            .and_then(|arvore| oferta_do_destino(arvore, &feito))
+            && !arvore_do_destino_guardada(sessao, indice, &oferta.id_procedimento)
+        {
+            match reler_arvore_do_destino(
                 sessao,
                 &leitura(pedido.para, Some(unidade), false),
                 indice,
                 &mut rede,
                 oferta,
-            )?
-        {
-            return Ok(arvore);
+            ) {
+                Ok(Some(arvore)) => return Ok(arvore),
+                Ok(None) | Err(ErroProcessoObter::RedirecionamentoNaoReconhecido) => {}
+                Err(erro) => return Err(erro.into()),
+            }
         }
         obter_processo(
             sessao,

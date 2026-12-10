@@ -267,7 +267,6 @@ fn mover_e_baixar_reutiliza_destino_sem_confundir_arvore_da_origem() {
             "POST sem_acao",
             "POST documento_mover",
             "GET procedimento_visualizar",
-            "POST protocolo_pesquisa_rapida",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
         ],
@@ -290,7 +289,7 @@ fn mover_e_baixar_reutiliza_destino_sem_confundir_arvore_da_origem() {
     );
     assert_eq!(
         [mover_indice.len(), baixar_indice.len(), total_indice],
-        [11, 2, 13],
+        [10, 2, 12],
         "índice inicialmente vazio: mover={mover_indice:?}; baixar={baixar_indice:?}"
     );
 }
