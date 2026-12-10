@@ -64,6 +64,7 @@ class TestMatrizRequisicoes(unittest.TestCase):
         for nome in (
             *PARTES_DA_MATRIZ,
             "matriz-requisicoes-jornadas.md",
+            "matriz-requisicoes-jornadas-busca.md",
             "matriz-requisicoes-jornadas-unidades.md",
         ):
             arquivo = PASTA_DA_MATRIZ / nome
