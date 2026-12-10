@@ -6,7 +6,7 @@ use std::sync::{
 
 const LOGIN: &str = "<!doctype html><html><head><script>document.getElementById('hdnAcao').value = acao;</script></head><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post' onsubmit='return acaoLogin(2);'><input name='txtUsuario'><input name='pwdSenha'><select name='selOrgao'><option value='TESTE'>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'><button type='submit' name='Acessar'>Acessar</button></form></body></html>";
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Trilha {
     a_pos_login: bool,
     cookies_apos_login: Vec<char>,
@@ -295,8 +295,8 @@ fn oferta_de_um_comando_nao_sobrevive_ao_relogin_do_proximo() {
     );
     assert!(
         saida.status.success(),
-        "{}",
-        String::from_utf8_lossy(&saida.stderr)
+        "{}; trilha={trilha:?}",
+        String::from_utf8_lossy(&saida.stderr),
     );
     let leitura: Value = serde_json::from_slice(&saida.stdout).unwrap();
     assert_eq!(leitura["numero"], TERMO_EXATO);
