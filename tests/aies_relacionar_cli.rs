@@ -207,7 +207,10 @@ fn executar_com_indice(
 enum Aquecimento {
     Nenhum,
     Processo,
-    Relacionamento { unidade: Option<&'static str> },
+    Relacionamento {
+        unidade: Option<&'static str>,
+        recusar_oferta: bool,
+    },
 }
 
 fn executar_com_aquecimento(
@@ -262,6 +265,7 @@ fn executar_com_aquecimento(
     let parar_proxy = Arc::clone(&parar);
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade_tls).unwrap();
+        let mut leituras_da_relacao = 0;
         while let Some(mut tcp) = aceitar(&proxy, &parar_proxy) {
             let (connect, _) = pedido(&mut tcp);
             assert!(connect.starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
@@ -277,6 +281,25 @@ fn executar_com_aquecimento(
             // O backend pode ter gravado; a confirmação sem aceite não é sucesso.
             if matches!(modo, Modo::AdicaoSemAceite) && evento == "POST procedimento_relacionar" {
                 resposta = b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 7\r\nConnection: close\r\n\r\n<html/>".to_vec();
+            }
+            if evento == "GET procedimento_relacionar" {
+                leituras_da_relacao += 1;
+                if leituras_da_relacao == 2
+                    && matches!(
+                        aquecimento,
+                        Aquecimento::Relacionamento {
+                            recusar_oferta: true,
+                            ..
+                        }
+                    )
+                {
+                    resposta = b"HTTP/1.1 404 Not Found
+Content-Length: 0
+Connection: close
+
+"
+                    .to_vec();
+                }
             }
             eventos_proxy.lock().unwrap().push(evento);
             canal.write_all(&resposta).unwrap();

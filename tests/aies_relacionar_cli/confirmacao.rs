@@ -192,7 +192,10 @@ fn confirma_relacao_apos_previa_na_mesma_sessao() {
                 false,
                 false,
                 modo,
-                Aquecimento::Relacionamento { unidade },
+                Aquecimento::Relacionamento {
+                    unidade,
+                    recusar_oferta: false,
+                },
             );
             assert!(saida.status.success(), "{saida:?}; {trilha:?}");
             let recibo = saida_json(&saida);
@@ -214,4 +217,33 @@ fn confirma_relacao_apos_previa_na_mesma_sessao() {
             );
         }
     }
+}
+
+#[test]
+fn oferta_de_relacionamento_recusada_volta_pelo_trabalho_uma_vez() {
+    let (saida, trilha, vinculos) = executar_com_aquecimento(
+        false,
+        false,
+        false,
+        Modo::ConfirmarAdicao,
+        Aquecimento::Relacionamento {
+            unidade: Some("TESTE"),
+            recusar_oferta: true,
+        },
+    );
+    assert!(saida.status.success(), "{saida:?}; {trilha:?}");
+    assert_eq!(vinculos, 1);
+    assert_eq!(saida_json(&saida)["requisicoes"], 7);
+    assert_eq!(
+        trilha,
+        [
+            "GET procedimento_relacionar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET procedimento_relacionar",
+            "POST protocolo_RI1023",
+            "POST procedimento_relacionar",
+            "GET procedimento_relacionar",
+        ]
+    );
 }
