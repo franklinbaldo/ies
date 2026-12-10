@@ -207,6 +207,7 @@ fn medir_relogin_comentarios(com_oferta: bool, com_sqlite: bool) {
         let mut fase = 0u8;
         let mut assinatura_a_pos_login = false;
         let mut trabalho_com_escopo = false;
+        let mut trabalho_da_oferta_login = false;
         let mut child = Command::new(env!("CARGO_BIN_EXE_ies"));
         child
             .args([
@@ -277,8 +278,9 @@ fn medir_relogin_comentarios(com_oferta: bool, com_sqlite: bool) {
                     if acao == "procedimento_trabalhar" && cookie_b {
                         trabalho_com_escopo = path.contains("id_procedimento=10")
                             && path.contains("infra_sistema=100000100")
-                            && path.contains("infra_unidade_atual=110000001")
-                            && path.contains(&format!("infra_hash={}", "c".repeat(64)));
+                            && path.contains("infra_unidade_atual=110000001");
+                        trabalho_da_oferta_login =
+                            path.contains(&format!("infra_hash={}", "c".repeat(64)));
                     }
                     eventos.push(format!(
                         "{} {acao} {}",
@@ -365,9 +367,10 @@ fn medir_relogin_comentarios(com_oferta: bool, com_sqlite: bool) {
             eventos,
             assinatura_a_pos_login,
             trabalho_com_escopo,
+            trabalho_da_oferta_login,
         )
     });
-    let (saida, eventos, assinatura_a_pos_login, trabalho_com_escopo) =
+    let (saida, eventos, assinatura_a_pos_login, trabalho_com_escopo, trabalho_da_oferta_login) =
         proxy_thread.join().unwrap();
     parar.store(true, Ordering::Relaxed);
     backend_thread.join().unwrap();
@@ -437,5 +440,6 @@ fn medir_relogin_comentarios(com_oferta: bool, com_sqlite: bool) {
         !assinatura_a_pos_login,
         "URL assinada A reutilizada após o relogin: {eventos:?}"
     );
-    assert_eq!(trabalho_com_escopo, com_oferta);
+    assert!(trabalho_com_escopo);
+    assert_eq!(trabalho_da_oferta_login, com_oferta);
 }
