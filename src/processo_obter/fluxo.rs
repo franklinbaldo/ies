@@ -24,7 +24,7 @@ use crate::pesquisa_web::redirecionamento::{
 use crate::transporte::FalhaTransporte;
 use crate::transporte::contagem::ContagemDeRequisicoes;
 
-mod controle_do_relogin;
+pub(super) mod controle_do_relogin;
 mod links_guardados;
 mod releitura_destino;
 mod releitura_publicada;
