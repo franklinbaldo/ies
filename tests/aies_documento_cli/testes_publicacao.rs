@@ -256,8 +256,12 @@ fn cli_lista_publicacoes_com_arvore_guardada_e_unidade_opcional() {
         trilha_fria.lines().next(),
         Some("GET procedimento_controlar")
     );
-    let (primeira_indexada, _) = consultar("__indice", None);
+    let (primeira_indexada, trilha_primeira_indexada) = consultar("__indice", None);
     assert_eq!(primeira_indexada["publicacoes"], fria["publicacoes"]);
+    assert_eq!(
+        primeira_indexada["requisicoes"], 5,
+        "{trilha_primeira_indexada}"
+    );
     let (quente, trilha_quente) = consultar("__indice", None);
     let (com_unidade, trilha_com_unidade) = consultar("__indice", Some("TESTE"));
     for resposta in [&quente, &com_unidade] {
@@ -265,18 +269,63 @@ fn cli_lista_publicacoes_com_arvore_guardada_e_unidade_opcional() {
             assert_eq!(resposta[campo], fria[campo], "{campo}");
         }
     }
-    assert_eq!(quente["requisicoes"], 2);
+    assert_eq!(quente["requisicoes"], 1);
     assert_eq!(
         trilha_quente.lines().collect::<Vec<_>>(),
-        ["GET procedimento_visualizar", "GET publicacao_listar"]
+        ["GET publicacao_listar"]
     );
-    assert_eq!(com_unidade["requisicoes"], 3);
+    assert_eq!(com_unidade["requisicoes"], 1);
     assert_eq!(
         trilha_com_unidade.lines().collect::<Vec<_>>(),
+        ["GET publicacao_listar"]
+    );
+
+    expirar_oferta_de_lista(&pasta);
+    let (fallback, trilha_fallback) = consultar("__indice", None);
+    assert_eq!(fallback["publicacoes"], fria["publicacoes"]);
+    assert_eq!(fallback["requisicoes"], 3, "{trilha_fallback}");
+    assert_eq!(
+        trilha_fallback.lines().collect::<Vec<_>>(),
         [
-            "GET procedimento_trabalhar",
+            "GET publicacao_listar",
             "GET procedimento_visualizar",
             "GET publicacao_listar"
         ]
     );
+}
+
+fn expirar_oferta_de_lista(pasta: &Pasta) {
+    use rusqlite::Connection;
+
+    let caminho = pasta.0.join("indice").join("ies.sqlite3");
+    let banco = Connection::open(caminho).unwrap();
+    let url: String = banco
+        .query_row(
+            "SELECT url FROM link_assinado WHERE acao='publicacao_listar' AND objeto='42'",
+            [],
+            |linha| linha.get(0),
+        )
+        .unwrap();
+    let (alvo, consulta) = url.split_once('?').unwrap();
+    let mut hash_encontrado = false;
+    let consulta = consulta
+        .split('&')
+        .map(|par| {
+            if par.starts_with("infra_hash=") {
+                hash_encontrado = true;
+                format!("infra_hash={}", "f".repeat(64))
+            } else {
+                par.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+    assert!(hash_encontrado);
+    let alteradas = banco
+        .execute(
+            "UPDATE link_assinado SET url=?1 WHERE acao='publicacao_listar' AND objeto='42'",
+            [format!("{alvo}?{consulta}")],
+        )
+        .unwrap();
+    assert_eq!(alteradas, 1);
 }
