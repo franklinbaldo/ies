@@ -45,7 +45,7 @@ pub fn executar(
     )
 }
 
-pub(super) fn previa_apos_abrir_processo(
+pub fn previa_apos_abrir_processo(
     args_abertura: &[&str],
     args_previa: &[&str],
 ) -> (Output, Output, Vec<String>, Vec<String>) {
