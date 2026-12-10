@@ -48,7 +48,8 @@ fn replay_cancelamento_de_assinatura_externa_ufrj_no_acervo() {
         HtmlServido::de_teste(&html_da_resposta(resposta.interacao).expect("HTML do acervo"))
     };
     let anterior = html(lista);
-    let itens = ler(&instalacao, &anterior, alvo.identidade()).expect("lista inicial");
+    let itens =
+        super::super::ler(&instalacao, &anterior, alvo.identidade()).expect("lista inicial");
     assert!(alvo.selecionar(&itens).unwrap().cancelamento.is_empty());
     let url = alvo
         .oferta(&instalacao, &anterior)
@@ -65,6 +66,18 @@ fn replay_cancelamento_de_assinatura_externa_ufrj_no_acervo() {
         .derivar(&instalacao, &tela, "Correção de ensaio")
         .expect("formulário de cancelamento");
     assert!(post.interacao["response"]["url"].as_str() == Some(envio.url()));
+    let url_lista = lista.interacao["response"]["url"].as_str().unwrap();
+    assert!(releitura.interacao["response"]["url"].as_str() == Some(url_lista));
+    for campo in ["infra_sistema", "infra_unidade_atual"] {
+        let esperado = crate::consulta_do_controlador::id_decimal(url_lista, campo)
+            .expect("escopo numérico do gerenciador");
+        assert!(
+            [&url, envio.url()].iter().all(|endereco| {
+                crate::consulta_do_controlador::id_decimal(endereco, campo) == Ok(esperado)
+            }),
+            "{campo} deve coincidir no gerenciador, no modal e na submissão"
+        );
+    }
     // O acervo preservou o formulário e a resposta do POST. O corpo é derivado do formulário.
     let corpo = std::str::from_utf8(envio.corpo()).expect("formulário codificado");
     let pares: Vec<_> = corpo.split('&').collect();
@@ -74,13 +87,16 @@ fn replay_cancelamento_de_assinatura_externa_ufrj_no_acervo() {
     alvo.conferir_resposta(&instalacao, &html(post))
         .expect("janela de retorno gravada");
     let primeiro = alvo
-        .releitura(&instalacao, &itens, &html(releitura))
+        .releitura(&instalacao, &itens, &html(releitura), Some(url_lista))
         .expect("releitura gravada");
     let depois = alvo
-        .releitura(&instalacao, &itens, &html(nova_releitura))
+        .releitura(&instalacao, &itens, &html(nova_releitura), Some(url_lista))
         .expect("releitura após nova árvore");
     assert!(primeiro == depois);
-    assert!(alvo.releitura(&instalacao, &itens, &anterior).is_err());
+    assert!(
+        alvo.releitura(&instalacao, &itens, &anterior, Some(url_lista))
+            .is_err()
+    );
     assert!(
         Alvo {
             acesso: "0",

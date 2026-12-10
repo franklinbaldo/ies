@@ -89,7 +89,7 @@ fn jornada_fria() -> ((Value, Value, Value), Vec<String>) {
 }
 
 #[test]
-fn arvore_indexada_reduz_cancelamento_sem_unidade_e_preserva_releitura() {
+fn lista_indexada_reduz_cancelamento_sem_unidade_e_preserva_releitura() {
     let ((previa_quente, confirmada_quente, relida_quente), eventos_quentes) = jornada_quente();
     let ((previa_fria, confirmada_fria, relida_fria), eventos_frios) = jornada_fria();
     for campo in ["numero", "processo", "id_acesso_externo", "estado"] {
@@ -117,14 +117,14 @@ fn arvore_indexada_reduz_cancelamento_sem_unidade_e_preserva_releitura() {
         assert_eq!(relida["liberacoes"][1]["id"], "1");
         assert_eq!(relida["liberacoes"][1]["cancelamento"], "");
     }
-    assert_eq!(previa_quente["requisicoes"], 3);
-    assert_eq!(confirmada_quente["requisicoes"], 5);
+    assert_eq!(previa_quente["requisicoes"], 2);
+    assert_eq!(confirmada_quente["requisicoes"], 4);
     assert_eq!(previa_fria["requisicoes"], 5);
     assert_eq!(confirmada_fria["requisicoes"], 7);
     assert_eq!(relida_fria["requisicoes"], 4);
     assert_eq!(relida_quente["requisicoes"], 1);
     assert_eq!(eventos_frios.len(), 20);
-    assert_eq!(eventos_quentes.len(), 13);
+    assert_eq!(eventos_quentes.len(), 11);
     assert_eq!(
         eventos_quentes,
         [
@@ -132,10 +132,8 @@ fn arvore_indexada_reduz_cancelamento_sem_unidade_e_preserva_releitura() {
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET assinatura_externa_gerenciar",
-            "GET procedimento_visualizar",
             "GET assinatura_externa_gerenciar",
             "GET assinatura_externa_cancelar",
-            "GET procedimento_visualizar",
             "GET assinatura_externa_gerenciar",
             "GET assinatura_externa_cancelar",
             "POST assinatura_externa_cancelar",
