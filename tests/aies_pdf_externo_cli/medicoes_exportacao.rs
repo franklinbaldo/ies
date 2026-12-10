@@ -8,6 +8,7 @@ struct EtapasExportacao {
     modo: &'static str,
     formato: &'static str,
     inclusao: usize,
+    trilha_inclusao: Vec<String>,
     abertura: usize,
     trilha_abertura: Vec<String>,
     exportacao: usize,
@@ -46,6 +47,7 @@ fn etapas_exportacao(
         modo,
         formato,
         inclusao: inicio_abertura,
+        trilha_inclusao: eventos[..inicio_abertura].to_vec(),
         abertura,
         trilha_abertura: eventos[inicio_abertura..inicio_exportacao].to_vec(),
         exportacao,
@@ -145,6 +147,22 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
         "formato do recibo: {medicoes:#?}"
     );
     for etapa in &medicoes {
+        assert_eq!(
+            etapa.trilha_inclusao,
+            [
+                "GET procedimento_controlar 200",
+                "POST protocolo_pesquisa_rapida 302",
+                "GET procedimento_trabalhar 200",
+                "GET procedimento_visualizar 200",
+                "GET documento_escolher_tipo 200",
+                "GET documento_receber 200",
+                "POST documento_receber 200",
+                "POST documento_upload_anexo 200",
+                "POST documento_receber 302",
+                "GET procedimento_visualizar 200",
+            ],
+            "inclusão: {medicoes:#?}"
+        );
         assert_eq!(etapa.abertura, etapa.trilha_abertura.len(), "{medicoes:#?}");
         assert_eq!(
             etapa.exportacao,
