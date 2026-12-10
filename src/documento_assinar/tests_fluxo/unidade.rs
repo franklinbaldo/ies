@@ -1,0 +1,105 @@
+use super::*;
+
+#[test]
+fn unidade_explicita_reaproveita_arvore_fresca_na_releitura_com_ou_sem_indice() {
+    use crate::indice_local::IndiceLocal;
+
+    let inicial = || arvore_do_documento('N', &[]);
+    let assinada = || arvore_do_documento('S', &[caneta_da_sessao(CARGO)]);
+    let respostas = || {
+        com(
+            ate_a_tela(inicial()),
+            vec![ok(resposta_aceita()), ok(assinada())],
+        )
+    };
+    for indice_ligado in [false, true] {
+        let mut ambiente = ambiente();
+        if !indice_ligado {
+            ambiente.indice = IndiceLocal::desligado();
+        }
+        let (resultado, feitos) = rodar_assinar_com_unidade(&ambiente, true, respostas());
+        let resultado = resultado.unwrap();
+        assert_eq!(resultado.requisicoes, 7, "indice_ligado={indice_ligado}");
+        assert!(matches!(
+            resultado.resultado,
+            super::ResultadoDaAssinatura::Comprovada { assinatura_depois, .. }
+                if assinatura_depois == da_sessao(CARGO)
+        ));
+        assert_eq!(feitos, pedidos_da_escrita());
+    }
+
+    let ambiente_quente = ambiente();
+    let (previa, feitos) =
+        rodar_assinar_com_unidade(&ambiente_quente, false, ate_a_tela(inicial()));
+    assert_eq!(previa.unwrap().requisicoes, 5);
+    assert_eq!(feitos, pedidos_ate_a_tela());
+
+    let (quente, feitos) = rodar_assinar_com_unidade(
+        &ambiente_quente,
+        true,
+        vec![
+            ok(trabalhar()),
+            ok(inicial()),
+            ok(tela_do_documento_50(ID, ID_DOC)),
+            ok(tela_padrao()),
+            ok(resposta_aceita()),
+            ok(assinada()),
+        ],
+    );
+    assert_eq!(quente.unwrap().requisicoes, 6);
+    assert_eq!(
+        feitos,
+        [
+            get(&absoluta(&trabalhar_controle(ID))),
+            get(&url_arvore()),
+            get(&url_da_tela_do_documento()),
+            get(&url_de_assinar()),
+            post(&absoluta(&action_de_assinar()), CORPO_DA_ASSINATURA),
+            get(&url_arvore()),
+        ]
+    );
+}
+
+#[test]
+fn releitura_de_unidade_explicita_recusada_refaz_abertura_pelo_trabalho() {
+    let ambiente = {
+        let mut ambiente = ambiente();
+        ambiente.indice = crate::indice_local::IndiceLocal::desligado();
+        ambiente
+    };
+    let inicial = arvore_do_documento('N', &[]);
+    let sem_raiz = "<html><body>Árvore indisponível</body></html>".to_owned();
+    let assinada = arvore_do_documento('S', &[caneta_da_sessao(CARGO)]);
+    let respostas = com(
+        ate_a_tela(inicial),
+        vec![
+            ok(resposta_aceita()),
+            ok(sem_raiz),
+            ok(trabalhar()),
+            ok(assinada),
+        ],
+    );
+    let (resultado, feitos) = rodar_assinar_com_unidade(&ambiente, true, respostas);
+    let resultado = resultado.unwrap();
+    assert_eq!(resultado.requisicoes, 9);
+    assert!(matches!(
+        resultado.resultado,
+        super::ResultadoDaAssinatura::Comprovada { assinatura_depois, .. }
+            if assinatura_depois == da_sessao(CARGO)
+    ));
+    let mut esperados = pedidos_ate_a_tela();
+    esperados.push(post(&absoluta(&action_de_assinar()), CORPO_DA_ASSINATURA));
+    esperados.push(get(&url_arvore()));
+    esperados.push(get(&absoluta(&trabalhar_controle(ID))));
+    esperados.push(get(&url_arvore()));
+    assert_eq!(feitos, esperados);
+    assert_eq!(
+        feitos
+            .iter()
+            .filter(|pedido| {
+                pedido.metodo == "POST" && pedido.url.contains("acao=documento_assinar")
+            })
+            .count(),
+        1
+    );
+}
