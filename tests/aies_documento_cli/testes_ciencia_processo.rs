@@ -426,6 +426,19 @@ fn processo_ciente_reusa_trabalho_e_reabre_arvore_para_provar_a_ciencia() {
     }
     assert_eq!(com_indice["verificado"], true);
     assert_eq!(sem_indice["requisicoes"], trilha_fria.len());
+    assert_eq!(
+        trilha_fria,
+        [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET arvore_visualizar",
+            "GET procedimento_ciencia",
+            "GET procedimento_visualizar",
+            "GET protocolo_ciencia_listar",
+        ]
+    );
     assert_eq!(com_indice["requisicoes"], 6);
     assert!(trilha_fria.len() > trilha_quente.len(), "{trilha_fria:?}");
     assert_eq!(

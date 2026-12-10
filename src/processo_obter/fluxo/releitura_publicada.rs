@@ -7,6 +7,7 @@ use crate::colheita_do_controle::compativel_com_unidade;
 use crate::consulta_do_controlador::id_decimal;
 use crate::indice_local::IndiceLocal;
 use crate::processo_obter::abertura::{ArvoreAberta, ler_arvore_aberta};
+use crate::tela_html::HtmlServido;
 
 /// Relê uma árvore publicada pela tela de trabalho conferida no mesmo comando.
 pub(crate) fn reler_arvore_publicada<V: EnvioDoProcesso>(
@@ -20,6 +21,21 @@ pub(crate) fn reler_arvore_publicada<V: EnvioDoProcesso>(
     Ok(
         reler_arvore_publicada_com_html(sessao, pedido, indice, envio, endereco, id)?
             .map(|aberta| aberta.arvore),
+    )
+}
+
+/// Relê a árvore e entrega o HTML conferido a quem ainda precisa ler uma ação.
+pub(crate) fn reler_html_da_arvore_publicada<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoProcesso<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    endereco: &EnderecoDaArvore,
+    id: &str,
+) -> Result<Option<HtmlServido>, ErroProcessoObter> {
+    Ok(
+        reler_arvore_publicada_com_html(sessao, pedido, indice, envio, endereco, id)?
+            .map(|aberta| aberta.html),
     )
 }
 
