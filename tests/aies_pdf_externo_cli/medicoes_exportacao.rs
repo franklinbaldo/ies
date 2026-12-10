@@ -117,13 +117,13 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
             .collect::<Vec<_>>(),
         [
             ("sem índice; sem unidade", "zip", 10, 4, 7, 11, 21),
-            ("índice; sem unidade", "zip", 10, 1, 4, 5, 15),
+            ("índice; sem unidade", "zip", 10, 1, 3, 4, 14),
             ("sem índice; --unidade TESTE", "zip", 10, 4, 7, 11, 21),
-            ("índice; --unidade TESTE", "zip", 10, 1, 5, 6, 16),
+            ("índice; --unidade TESTE", "zip", 10, 1, 3, 4, 14),
             ("sem índice; sem unidade", "pdf", 10, 4, 7, 11, 21),
-            ("índice; sem unidade", "pdf", 10, 1, 4, 5, 15),
+            ("índice; sem unidade", "pdf", 10, 1, 3, 4, 14),
             ("sem índice; --unidade TESTE", "pdf", 10, 4, 7, 11, 21),
-            ("índice; --unidade TESTE", "pdf", 10, 1, 5, 6, 16),
+            ("índice; --unidade TESTE", "pdf", 10, 1, 3, 4, 14),
         ],
         "inclusão, abertura, exportação e totais coletados antes da comparação: {medicoes:#?}"
     );
@@ -152,7 +152,6 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
             "{medicoes:#?}"
         );
         let fria = etapa.modo.starts_with("sem índice");
-        let unidade = etapa.modo.contains("--unidade TESTE");
         let esperado_abertura = if fria {
             vec![
                 "GET procedimento_controlar 200".to_owned(),
@@ -180,17 +179,8 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
                 post_formulario,
                 "GET exibir_arquivo 200".to_owned(),
             ]
-        } else if unidade {
-            vec![
-                "GET procedimento_trabalhar 200".to_owned(),
-                "GET procedimento_visualizar 200".to_owned(),
-                get_formulario,
-                post_formulario,
-                "GET exibir_arquivo 200".to_owned(),
-            ]
         } else {
             vec![
-                "GET procedimento_visualizar 200".to_owned(),
                 get_formulario,
                 post_formulario,
                 "GET exibir_arquivo 200".to_owned(),

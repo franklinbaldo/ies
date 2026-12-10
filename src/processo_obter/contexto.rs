@@ -126,6 +126,35 @@ impl Contexto<'_> {
         self.aprender_documentos(arvore);
     }
 
+    /// Exportação integral é uma oferta tipada por formato, processo e escopo
+    /// corrente. A árvore já conferiu instalação, ação e alvo; aqui exigimos
+    /// também sistema e unidade numéricos iguais aos do Controle da sessão.
+    pub(super) fn aprender_exportacao(
+        &self,
+        ofertas: &crate::arvore_processo::LinksExportacao,
+        id: &str,
+    ) {
+        for (acao, oferta) in [
+            (AcaoDoSei::ProcedimentoGerarPdf, &ofertas.pdf),
+            (AcaoDoSei::ProcedimentoGerarZip, &ofertas.zip),
+        ] {
+            let Some(url) = oferta.as_ref().ok().and_then(Option::as_ref) else {
+                continue;
+            };
+            if crate::consulta_do_controlador::id_decimal(url.as_str(), "id_procedimento").ok()
+                != Some(id)
+                || crate::consulta_do_controlador::id_decimal(url.as_str(), "infra_sistema").ok()
+                    != self.sistema_id.as_deref()
+                || crate::consulta_do_controlador::id_decimal(url.as_str(), "infra_unidade_atual")
+                    .ok()
+                    != self.unidade_id.as_deref()
+            {
+                continue;
+            }
+            self.aprender_link(acao, id, url.as_str());
+        }
+    }
+
     /// O `action` da pesquisa rápida publicado nesta tela, se houver.
     pub(super) fn aprender_pesquisa_rapida(
         &self,
