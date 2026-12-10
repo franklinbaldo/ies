@@ -181,6 +181,7 @@ pub(super) use aberto::SoArvore;
 mod releitura;
 pub(crate) use releitura::{
     reler_documento_com_unidade, reler_documento_publicado, reler_html_do_documento_publicado,
+    reler_html_do_documento_publicado_com_unidade,
 };
 
 /// O fim da leitura depois da árvore conferida, comum aos três caminhos.
