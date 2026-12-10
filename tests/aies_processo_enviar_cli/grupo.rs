@@ -365,8 +365,17 @@ fn grupo_plural_contabiliza_leituras_e_planeja_remocao_sem_escrever() {
 
 #[test]
 fn grupo_plural_mede_previa_apos_listar_catalogo() {
+    conferir_previa_apos_listar_catalogo(&[]);
+}
+
+#[test]
+fn grupo_plural_mede_previa_apos_listar_catalogo_com_siglas_repetidas() {
+    conferir_previa_apos_listar_catalogo(&["--para", "DESTINO", "--para", "ARQUIVO"]);
+}
+
+fn conferir_previa_apos_listar_catalogo(destinos_explicitos: &[&str]) {
     let listar = ["--json", "grupo-envio", "listar"];
-    let previa = [
+    let mut previa = vec![
         "--json",
         "processo",
         "enviar",
@@ -375,6 +384,7 @@ fn grupo_plural_mede_previa_apos_listar_catalogo() {
         "004",
         "--remover-anotacoes",
     ];
+    previa.extend_from_slice(destinos_explicitos);
     let (saidas, pedidos, depois) = executar_com_ensaio_local(
         &[&listar, &previa],
         false,
