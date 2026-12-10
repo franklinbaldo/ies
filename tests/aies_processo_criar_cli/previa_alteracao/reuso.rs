@@ -39,10 +39,17 @@ fn medir_alteracao_com_link_de_trabalho_da_mesma_unidade() {
     let (fria, _, fria_trilha, fria_antes, fria_depois) =
         executar_em_bancada(&sem_indice, false, false, banco_com_processo, observar);
     let fria = json(&fria, &fria_trilha);
-    assert_eq!(fria["requisicoes"], 9, "{fria_trilha:?}");
+    assert_eq!(fria["requisicoes"], 8, "{fria_trilha:?}");
     assert_eq!(
         fria_trilha,
-        [ABERTURA_FRIA, FORMULARIO, SALVAR, ABERTURA_FRIA, FORMULARIO].concat()
+        [
+            ABERTURA_FRIA,
+            FORMULARIO,
+            SALVAR,
+            ABERTURA_QUENTE,
+            FORMULARIO
+        ]
+        .concat()
     );
 
     let (previa, quente, (trilha_previa, trilha_quente), antes, depois) =

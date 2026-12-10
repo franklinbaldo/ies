@@ -31,6 +31,9 @@ mod nivel;
 mod recarga;
 use recarga::recarregar_tipo;
 
+#[path = "alteracao_releitura.rs"]
+mod releitura;
+
 #[path = "alteracao_cli.rs"]
 mod cli;
 pub(crate) use cli::tentar_alterar;
@@ -323,46 +326,6 @@ struct Previa {
     requisicoes: u8,
 }
 
-// Uma escrita, sem retry; sucesso somente após leitura independente.
-fn enviar_e_reler<V: EnvioDoProcesso>(
-    sessao: &SessaoDoProcesso<'_>,
-    numero: &NumeroProcesso,
-    unidade: Option<&str>,
-    indice: &IndiceLocal,
-    rede: &mut Contador<'_, V>,
-    submissao: SubmissaoDerivada,
-    (id, esperado): (&str, &PropriedadesLidas),
-) -> Result<bool, ErroAlterar> {
-    // O retorno do POST é intermediário; não seguir Location nem repetir.
-    let mut tentou = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
-        tentou = true;
-        rede.post(submissao, cookie)
-    });
-    let falha = match resposta {
-        Err(erro) if !tentou => return Err(ErroAlterar::Formulario(erro)),
-        Err(erro) => Some(erro),
-        Ok(_) => None,
-    };
-    let mut requisicao = leitura(numero, unidade, true);
-    requisicao.propriedades = true;
-    let relido = match obter_processo(sessao, &requisicao, indice, rede) {
-        Ok(relido) => relido,
-        Err(leitura) => {
-            return Err(ErroAlterar::NaoConfirmadoPorFalhaDeLeitura {
-                envio: falha,
-                leitura: Box::new(leitura),
-            });
-        }
-    };
-    if relido.arvore.processo.id != id
-        || !matches!(relido.propriedades, Propriedades::Lidas(lidas) if lidas.as_ref() == esperado)
-    {
-        return Err(ErroAlterar::NaoConfirmadoPorDivergencia(falha));
-    }
-    Ok(falha.is_some())
-}
-
 fn resolver_alvo<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     instalacao: &Instalacao,
@@ -520,14 +483,19 @@ fn prever<V: EnvioDoProcesso>(
         if let Campo::TipoComEspecificacao(texto) = campo {
             texto.clone_into(&mut esperado.especificacao);
         }
-        reconciliado_por_leitura = enviar_e_reler(
-            sessao,
-            numero,
-            unidade,
-            indice,
-            &mut rede,
+        reconciliado_por_leitura = releitura::enviar_e_reler(
+            releitura::ContextoDaLeitura {
+                sessao,
+                numero,
+                unidade,
+                id: &id,
+                indice,
+                rede: &mut rede,
+            },
             submissao,
-            (&id, &esperado),
+            &esperado,
+            acoes.trabalho_observado.as_deref(),
+            &acoes.cookie,
         )?;
     }
     Ok(Previa {
