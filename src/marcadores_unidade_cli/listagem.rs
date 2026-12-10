@@ -1,5 +1,6 @@
 //! Listagem de marcadores com reuso da oferta publicada no Controle.
 use super::*;
+use crate::sessao_login::{ControleDoRelogin, Relogado};
 
 #[derive(Serialize)]
 struct Saida {
@@ -10,6 +11,106 @@ struct Saida {
     selecao: marcadores_unidade::Selecao,
 }
 
+struct LeituraWeb {
+    unidade: String,
+    selecao: marcadores_unidade::Selecao,
+    requisicoes: u8,
+}
+
+fn ler_web(
+    arquivos: &configuracao::ArquivosDeAcesso,
+    indice: &IndiceLocal,
+    unidade: Option<&str>,
+    estado: Estado,
+    controle_login: Option<&ControleDoRelogin>,
+) -> Result<LeituraWeb, FalhaLeitura> {
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let colheita = Colheita::das_referencias(indice, &sessao);
+    let mut contagem = crate::transporte::contagem::ContagemDeRequisicoes::default();
+    let mut url_guardada = None;
+    let guardada = colheita.tentar_lista(
+        AcaoDoSei::MarcadorListar,
+        unidade,
+        |url| {
+            url_guardada = Some(url.to_owned());
+            let tela = transporte::envio_post::ler_tela_contada(&sessao, url, &mut contagem)?;
+            Ok((tela.html, tela.mime))
+        },
+        |(html, mime), esperada| {
+            let dom = arvore(&html);
+            let unidade_publicada = crate::controle_contexto::unidade_html(&dom)
+                .ok()
+                .flatten()?;
+            if unidade_publicada != esperada {
+                return None;
+            }
+            let anterior = filtro_sn::valor(&html).ok().flatten()?;
+            Some((html, mime, anterior))
+        },
+    )?;
+    if let Some((atual, (html, mime, anterior))) = guardada {
+        let url = url_guardada.as_deref().ok_or(FalhaLeitura::LinkAusente)?;
+        if anterior == estado {
+            let selecao = marcadores_unidade::ler_para_listagem(&html, estado)?;
+            return Ok(LeituraWeb {
+                unidade: atual,
+                selecao,
+                requisicoes: contagem.total_u8(),
+            });
+        }
+        let instalacao =
+            Instalacao::interpretar(sessao.origem()).ok_or(FalhaLeitura::LinkInvalido)?;
+        let selecao = filtro_sn::consultar(&sessao, &instalacao, &atual, url, &html, &mime, estado)
+            .map_err(FalhaLeitura::TrocaDeVista)?;
+        return Ok(LeituraWeb {
+            unidade: atual,
+            selecao,
+            requisicoes: contagem.total_u8().saturating_add(4),
+        });
+    }
+    let controle_login = controle_login.filter(|_| contagem.total_u8() == 0);
+    let controle = relogin_cli::tela_do_controle_via(&sessao, controle_login, || {
+        transporte::envio_post::ler_tela_contada(&sessao, sessao.url_do_controle(), &mut contagem)
+    })?;
+    let atual = controle_reconhecido::unidade_do_controle(&controle.html)?;
+    if unidade.is_some_and(|esperada| esperada != atual) {
+        return Err(FalhaLeitura::UnidadeInesperada);
+    }
+    colheita.colher(&controle.html, Some(&controle.mime));
+    let url = link_do_menu(&controle.html, &controle.url, &controle.instalacao)?;
+    let resposta = transporte::get_https(&url, sessao.cookie().valor()?)?;
+    let mime = resposta.mime.clone();
+    let html = transporte::decodificar_resposta(resposta)?;
+    conferir_unidade_da_lista(&html, &atual)?;
+    let base = contagem.total_u8();
+    if let Some(anterior) = filtro_sn::valor(&html)?
+        && anterior != estado
+    {
+        let selecao = filtro_sn::consultar(
+            &sessao,
+            &controle.instalacao,
+            &atual,
+            &url,
+            &html,
+            &mime,
+            estado,
+        )
+        .map_err(FalhaLeitura::TrocaDeVista)?;
+        return Ok(LeituraWeb {
+            unidade: atual,
+            selecao,
+            requisicoes: base.saturating_add(5),
+        });
+    }
+    let selecao = marcadores_unidade::ler_para_listagem(&html, estado)?;
+    Ok(LeituraWeb {
+        unidade: atual,
+        selecao,
+        requisicoes: base.saturating_add(1),
+    })
+}
+
 pub(super) fn listar(unidade: Option<&str>, json_mode: bool, inativos: bool) -> anyhow::Result<()> {
     let estado = if inativos {
         Estado::Inativo
@@ -18,90 +119,29 @@ pub(super) fn listar(unidade: Option<&str>, json_mode: bool, inativos: bool) -> 
     };
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
-    let ((atual, selecao, pedidos), nota) = relogin_cli::ler(
+    let (leitura, nota) = relogin_cli::ler_reusando_controle(
         &arquivos,
         &indice,
         unidade,
         FalhaLeitura::sessao_encerrada,
-        || {
-            let sessao = ReferenciasDaSessao::ler(
-                &arquivos.url_controle,
-                &arquivos.origem,
-                &arquivos.cookie,
-            )?;
-            let colheita = Colheita::das_referencias(&indice, &sessao);
-            let mut tentativas_guardadas =
-                crate::transporte::contagem::ContagemDeRequisicoes::default();
-            let mut url_guardada = None;
-            let guardada = colheita.tentar_lista(
-                AcaoDoSei::MarcadorListar,
+        || ler_web(&arquivos, &indice, unidade, estado, None),
+        |relogado| match relogado {
+            Relogado::LoginRealizado { controle, .. } => Some(ler_web(
+                &arquivos,
+                &indice,
                 unidade,
-                |url| {
-                    url_guardada = Some(url.to_owned());
-                    let tela = transporte::envio_post::ler_tela_contada(
-                        &sessao,
-                        url,
-                        &mut tentativas_guardadas,
-                    )?;
-                    Ok((tela.html, tela.mime))
-                },
-                |(html, mime), esperada| {
-                    let dom = arvore(&html);
-                    let unidade_publicada = crate::controle_contexto::unidade_html(&dom)
-                        .ok()
-                        .flatten()?;
-                    if unidade_publicada != esperada {
-                        return None;
-                    }
-                    let anterior = filtro_sn::valor(&html).ok().flatten()?;
-                    Some((html, mime, anterior))
-                },
-            )?;
-            if let Some((atual, (html, mime, anterior))) = guardada {
-                let url = url_guardada.as_deref().ok_or(FalhaLeitura::LinkAusente)?;
-                if anterior == estado {
-                    let selecao = marcadores_unidade::ler_para_listagem(&html, estado)?;
-                    return Ok((atual, selecao, 1));
-                }
-                let instalacao =
-                    Instalacao::interpretar(sessao.origem()).ok_or(FalhaLeitura::LinkInvalido)?;
-                let selecao =
-                    filtro_sn::consultar(&sessao, &instalacao, &atual, url, &html, &mime, estado)
-                        .map_err(FalhaLeitura::TrocaDeVista)?;
-                return Ok((atual, selecao, 5));
-            }
-            let tentativa_anterior = tentativas_guardadas.total_u8();
-            let controle = transporte::envio_post::ler_tela_do_controle(&sessao)?;
-            let atual = controle_reconhecido::unidade_do_controle(&controle.html)?;
-            if unidade.is_some_and(|esperada| esperada != atual) {
-                return Err(FalhaLeitura::UnidadeInesperada);
-            }
-            colheita.colher(&controle.html, Some(&controle.mime));
-            let url = link_do_menu(&controle.html, &controle.url, &controle.instalacao)?;
-            let resposta = transporte::get_https(&url, sessao.cookie().valor()?)?;
-            let mime = resposta.mime.clone();
-            let html = transporte::decodificar_resposta(resposta)?;
-            conferir_unidade_da_lista(&html, &atual)?;
-            if let Some(anterior) = filtro_sn::valor(&html)?
-                && anterior != estado
-            {
-                let selecao = filtro_sn::consultar(
-                    &sessao,
-                    &controle.instalacao,
-                    &atual,
-                    &url,
-                    &html,
-                    &mime,
-                    estado,
-                )
-                .map_err(FalhaLeitura::TrocaDeVista)?;
-                return Ok((atual, selecao, tentativa_anterior.saturating_add(6)));
-            }
-            let selecao = marcadores_unidade::ler_para_listagem(&html, estado)?;
-            Ok((atual, selecao, tentativa_anterior.saturating_add(2)))
+                estado,
+                Some(&controle),
+            )),
+            Relogado::GeracaoJaTrocada => None,
         },
     )
     .map_err(relogin_cli::subir)?;
+    let LeituraWeb {
+        unidade: atual,
+        selecao,
+        requisicoes: pedidos,
+    } = leitura;
     let requisicoes = relogin_cli::somar(pedidos, nota.as_ref());
     if json_mode {
         let mut valor = serde_json::to_value(Saida {
