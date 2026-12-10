@@ -25,6 +25,7 @@ pub(super) struct CadastroAberto {
 }
 
 fn unidade_do_formulario(
+    instalacao: &Instalacao,
     html: &HtmlServido,
     processo: &str,
     documento: &str,
