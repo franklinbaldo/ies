@@ -127,6 +127,7 @@ pub(super) fn criar_via<V: EnvioDoControle>(
     {
         return Err(ErroCriar::GrupoDiferenteDoPedido.into());
     }
+    super::consulta_direta::colher_ofertas(&linhas, &nova.url, sessao.origem(), colheita);
     Ok(Criacao::Criado { unidade, grupo })
 }
 
