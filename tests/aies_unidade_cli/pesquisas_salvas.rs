@@ -31,7 +31,7 @@ fn cli_lista_pesquisas_salvas_reusa_link_da_unidade_em_dois_gets() {
 #[test]
 fn cli_reusa_seletor_publicado_em_jornada_com_indice_inicialmente_vazio() {
     let argumentos = &["usuario", "listar-pesquisas-salvas"];
-    let jornada = |indice_ligado| {
+    let jornada = |indice_ligado, guardar_seletor| {
         let pasta = Pasta::com_modo(0o700);
         let primeira = executar_listagem_web_na_pasta_com_indice(
             &pasta,
@@ -47,9 +47,24 @@ fn cli_reusa_seletor_publicado_em_jornada_com_indice_inicialmente_vazio() {
                 ]
             },
         );
-        let segunda = if indice_ligado {
+        if indice_ligado && !guardar_seletor {
+            // Recria o índice que a implementação anterior deixava após a primeira chamada.
+            let banco = Connection::open(pasta.0.join("ies.sqlite3")).unwrap();
+            banco
+                .execute(
+                    "DELETE FROM link_assinado WHERE acao = 'pesquisa_selecionar'",
+                    [],
+                )
+                .unwrap();
+        }
+        let segunda = if indice_ligado && guardar_seletor {
             executar_listagem_web_na_pasta_com_indice(&pasta, argumentos, CONTEXTO, true, |hash| {
                 [telas(hash)[1].clone()]
+            })
+        } else if indice_ligado {
+            executar_listagem_web_na_pasta_com_indice(&pasta, argumentos, CONTEXTO, true, |hash| {
+                let [pesquisa, seletor] = telas(hash);
+                [pesquisa, seletor]
             })
         } else {
             executar_listagem_web_na_pasta_com_indice(&pasta, argumentos, CONTEXTO, false, |hash| {
@@ -63,14 +78,18 @@ fn cli_reusa_seletor_publicado_em_jornada_com_indice_inicialmente_vazio() {
         };
         (json(&primeira), json(&segunda))
     };
-    let (fria_1, fria_2) = jornada(false);
-    let (indexada_1, indexada_2) = jornada(true);
+    let (fria_1, fria_2) = jornada(false, false);
+    let (baseline_1, baseline_2) = jornada(true, false);
+    let (indexada_1, indexada_2) = jornada(true, true);
     assert_eq!(fria_1["requisicoes"], 3);
     assert_eq!(fria_2["requisicoes"], 3);
+    assert_eq!(baseline_1["requisicoes"], 3);
+    assert_eq!(baseline_2["requisicoes"], 2);
     assert_eq!(indexada_1["requisicoes"], 3);
     assert_eq!(indexada_2["requisicoes"], 1);
     assert_eq!(fria_1["pesquisas"], indexada_1["pesquisas"]);
     assert_eq!(fria_2["pesquisas"], indexada_2["pesquisas"]);
+    assert_eq!(baseline_2["pesquisas"], indexada_2["pesquisas"]);
 }
 
 #[test]
