@@ -200,7 +200,11 @@ fn conferir_mover_e_baixar(processo_explicito: bool) {
         let (movido, baixado, trilha_mover, trilha_baixar) =
             apoio::mover_e_baixar(indice_vazio, &mover, &baixar);
         assert!(movido.status.success(), "{trilha_mover:?}");
-        assert!(baixado.status.success(), "{trilha_baixar:?}");
+        assert!(
+            baixado.status.success(),
+            "índice={indice_vazio}; NUP explícito={processo_explicito}; {trilha_baixar:?}; {}",
+            String::from_utf8_lossy(&baixado.stderr),
+        );
         let movimento = json(&movido);
         let download = json(&baixado);
         assert_eq!(movimento["confirmado"], true);

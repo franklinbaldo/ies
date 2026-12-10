@@ -172,6 +172,10 @@ pub(super) trait FimDaLeitura: Copy {
     fn unidade_exigida(self) -> bool {
         false
     }
+    /// A leitura usa o nó conferido mesmo sem link processual de releitura.
+    fn aceita_arvore_documental(self) -> bool {
+        false
+    }
     fn concluir<V: EnvioDoProcesso>(
         self,
         instalacao: &Instalacao,
@@ -183,6 +187,11 @@ pub(super) trait FimDaLeitura: Copy {
 
 impl FimDaLeitura for LeituraDoNo<'_> {
     type Lido = DocumentoObtido;
+
+    fn aceita_arvore_documental(self) -> bool {
+        true
+    }
+
     fn concluir<V: EnvioDoProcesso>(
         self,
         instalacao: &Instalacao,

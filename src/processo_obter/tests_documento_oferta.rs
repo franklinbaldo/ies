@@ -138,3 +138,56 @@ fn oferta_da_busca_documental_reabre_documento_ausente_do_processo_anterior() {
     );
     assert!(amb.indice.documentos().contains(&linha(DOC, ID, ID_DOC)));
 }
+
+#[test]
+fn arvore_documental_desmentida_ignora_o_trabalho_do_processo_anterior() {
+    let amb = ambiente();
+    let inst = instalacao();
+    let id_anterior = "99";
+    let nup_anterior = "00001.000099/2026-01";
+    let geracao = geracao();
+    let alvo = crate::documento_mover::alvo_documental(id_anterior, ID_DOC);
+    let chave_documental = chave(&geracao, AcaoDoSei::ProcedimentoVisualizar, &alvo);
+    let url_anterior = absoluta(&src_da_arvore_do_documento(id_anterior, ID_DOC));
+    amb.indice
+        .registrar_processo(&inst, nup_anterior, id_anterior);
+    amb.indice
+        .registrar_documentos(&inst, id_anterior, &[(DOC, ID_DOC)]);
+    assert!(
+        amb.indice
+            .guardar_link(&inst, chave_documental, &url_anterior)
+    );
+    assert!(amb.indice.guardar_link(
+        &inst,
+        chave(&geracao, AcaoDoSei::ProcedimentoTrabalhar, id_anterior),
+        &absoluta(&trabalhar_controle(id_anterior)),
+    ));
+    let oferta = guardar_oferta(&amb, ID);
+    let (resultado, trilha) = rodar_doc(
+        &amb,
+        DOC,
+        None,
+        vec![
+            ok(arvore(&[no_processo(0, id_anterior, nup_anterior)])),
+            ok(tela_do_documento(ID_DOC)),
+            ok(arvore_dos_dois()),
+            ok(conteudo(DOC)),
+        ],
+    );
+
+    let documento = resultado.unwrap();
+    assert_eq!(documento.requisicoes, 4);
+    assert_eq!(documento.processo.nup, NUP);
+    assert_eq!(documento.id_documento, ID_DOC);
+    assert_eq!(
+        trilha,
+        [
+            get(&url_anterior),
+            get(&oferta),
+            get(&absoluta(&src_da_arvore_do_documento(ID, ID_DOC))),
+            get(&url_conteudo(ID_DOC)),
+        ]
+    );
+    assert!(amb.indice.link(&inst, chave_documental).is_none());
+    assert!(amb.indice.documentos().contains(&linha(DOC, ID, ID_DOC)));
+}

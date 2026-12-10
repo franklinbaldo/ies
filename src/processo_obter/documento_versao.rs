@@ -110,6 +110,10 @@ struct SoHistorico;
 impl FimDaLeitura for SoHistorico {
     type Lido = ListaDeVersoes;
 
+    fn aceita_arvore_documental(self) -> bool {
+        true
+    }
+
     fn concluir<V: EnvioDoProcesso>(
         self,
         instalacao: &Instalacao,
