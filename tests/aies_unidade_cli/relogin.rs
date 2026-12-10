@@ -1,5 +1,6 @@
 use super::*;
 use native_tls::TlsAcceptor;
+use std::io::Read;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -62,12 +63,29 @@ fn executar_lista(categoria: &str) -> (Output, Vec<String>, bool) {
             let texto = std::str::from_utf8(&cab).unwrap();
             let linha = texto.lines().next().unwrap();
             let path = linha.split_whitespace().nth(1).unwrap();
-            let acao = path
-                .split("acao=")
-                .nth(1)
-                .and_then(|s| s.split('&').next())
-                .unwrap_or("raiz");
             let metodo = linha.split_whitespace().next().unwrap();
+            if metodo == "POST" {
+                let tamanho = texto
+                    .lines()
+                    .find_map(|h| {
+                        let (nome, valor) = h.split_once(':')?;
+                        nome.eq_ignore_ascii_case("content-length")
+                            .then(|| valor.trim().parse::<usize>().unwrap())
+                    })
+                    .unwrap_or(0);
+                let mut corpo = vec![0; tamanho];
+                canal.read_exact(&mut corpo).unwrap();
+            }
+            let acao = if path.contains("login.php") {
+                "login"
+            } else if path.contains("inicializar.php") {
+                "inicializar"
+            } else {
+                path.split("acao=")
+                    .nth(1)
+                    .and_then(|s| s.split('&').next())
+                    .unwrap_or("raiz")
+            };
             eventos.push(format!("{metodo} {acao}"));
             match fase {
                 0 | 1 => responder_tls(
