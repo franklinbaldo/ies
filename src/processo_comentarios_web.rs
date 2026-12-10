@@ -416,7 +416,13 @@ mod tests {
             "controlador.php?acao=comentario_cadastrar&id_procedimento=10&infra_unidade_atual=110000001&infra_hash={hash}"
         );
         assert_eq!(
-            endereco_do_cadastro_vazio(&instalacao, Some(&valido), &lista, "10", "110000001")
+            endereco_do_cadastro_vazio(
+                &instalacao,
+                Some(&valido),
+                &lista,
+                "10",
+                Some("110000001"),
+            )
                 .unwrap(),
             format!("{origem}/{valido}")
         );
@@ -431,15 +437,23 @@ mod tests {
                     Some(&invalido),
                     &lista,
                     "10",
-                    "110000001",
+                    Some("110000001"),
                 )
                 .is_err()
             );
         }
-        assert!(endereco_do_cadastro_vazio(&instalacao, None, &lista, "10", "110000001").is_err());
         assert!(
-            endereco_do_cadastro_vazio(&instalacao, Some(&valido), &lista, "10", "110000002")
-                .is_err()
+            endereco_do_cadastro_vazio(&instalacao, None, &lista, "10", Some("110000001")).is_err()
+        );
+        assert!(
+            endereco_do_cadastro_vazio(
+                &instalacao,
+                Some(&valido),
+                &lista,
+                "10",
+                Some("110000002"),
+            )
+            .is_err()
         );
     }
 
