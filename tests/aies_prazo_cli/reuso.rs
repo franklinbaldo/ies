@@ -69,7 +69,7 @@ fn cli_confirma_prazo_com_indice_quente_sem_perder_releitura() {
 #[test]
 fn cli_mede_exclusao_de_prazo_com_previa_na_mesma_sessao() {
     let argumentos = [&["--excluir"][..], &["--excluir", "--confirmar"][..]];
-    for (indice, previstas) in [(false, [4, 10]), (true, [4, 8])] {
+    for (indice, previstas) in [(false, [4, 9]), (true, [4, 7])] {
         let (saidas, pedidos, estado_final) =
             executar_sequencia_com_indice("data", &argumentos, false, Some(indice));
         assert_eq!(saidas.len(), 2);
@@ -99,6 +99,15 @@ fn cli_mede_exclusao_de_prazo_com_previa_na_mesma_sessao() {
         assert_eq!(pedidos.iter().filter(|p| p.starts_with("POST ")).count(), 1);
         assert_eq!(pedidos[escrita + 1], "GET controle_prazo_listar");
         assert_eq!(
+            &pedidos[escrita + 1..],
+            [
+                "GET controle_prazo_listar",
+                "GET procedimento_visualizar",
+                "GET controle_prazo_definir",
+            ],
+            "lista e árvore frescas pós-POST, sem reabrir trabalho: {pedidos:?}"
+        );
+        assert_eq!(
             pedidos.last().map(String::as_str),
             Some("GET controle_prazo_definir")
         );
@@ -112,7 +121,6 @@ fn cli_mede_exclusao_de_prazo_com_previa_na_mesma_sessao() {
                     "GET controle_prazo_listar",
                     "POST controle_prazo_excluir",
                     "GET controle_prazo_listar",
-                    "GET procedimento_trabalhar",
                     "GET procedimento_visualizar",
                     "GET controle_prazo_definir",
                 ],
