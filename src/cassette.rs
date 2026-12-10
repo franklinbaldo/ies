@@ -56,5 +56,7 @@ mod documento_movido_go;
 #[path = "cassette/tests.rs"]
 mod tests;
 
+#[cfg(test)]
+mod acompanhamento_acervo;
 mod ofertas_acervo;
 mod processo_email;
