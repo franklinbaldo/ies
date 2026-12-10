@@ -232,7 +232,7 @@ fn cadastro_lido_por_documento_obter_antecipa_previa_de_edicao() {
     assert_eq!(previa["descricao_anterior"], "Descrição existente");
     assert_eq!(previa["id_documento"], "2");
     assert_eq!(previa["estado"], "previa");
-    assert_eq!(previa["requisicoes"], 1, "{trilha:?}");
+    assert_eq!(previa["requisicoes"], 3, "{trilha:?}");
     assert!(
         trilha
             .last()

@@ -50,13 +50,11 @@ mod foto;
 pub(crate) use foto::{obter_foto_atual_na_arvore, obter_foto_para_editar};
 
 /// O que se lê do nó além do texto: o anexo do externo e as versões.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Default)]
 pub(super) struct LeituraDoNo<'a> {
     pub(super) anexo: PedidoDoAnexo<'a>,
     pub(super) versoes: PedidoDeVersoes,
     pub(super) propriedades: bool,
-    pub(super) indice: &'a IndiceLocal,
-    pub(super) url_do_controle: &'a str,
 }
 
 /// O número SEI pedido, a `--unidade` (conferida na tela), o
@@ -135,8 +133,6 @@ pub(crate) fn obter_documento_com_propriedades<V: EnvioDoProcesso>(
         anexo: pedido.anexo,
         versoes,
         propriedades,
-        indice,
-        url_do_controle: sessao.url_do_controle,
     };
     abrir(sessao, pedido, leitura, indice, envio)
 }
@@ -351,7 +347,7 @@ pub(super) fn ler_do_no<V: EnvioDoProcesso>(
                 lido.html,
                 &no.id,
                 &lido.processo.id,
-                pedido,
+                pedido.propriedades,
                 true,
             )?;
             let Some(link) = cadastro.anexo.as_ref() else {
@@ -374,7 +370,7 @@ pub(super) fn ler_do_no<V: EnvioDoProcesso>(
                 lido.html,
                 &no.id,
                 &lido.processo.id,
-                pedido,
+                pedido.propriedades,
                 false,
             )?
             .propriedades
