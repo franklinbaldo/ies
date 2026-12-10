@@ -105,3 +105,80 @@ fn conferir_edicao(com_indice: bool) {
         (3, "1000003", "Despacho", vizinha)
     );
 }
+
+#[test]
+fn cli_altera_descricao_recusando_oferta_de_outro_documento_no_indice() {
+    let pasta = Pasta::nova();
+    let indice_file = pasta.0.join("indice/jornada.sqlite3");
+    let previa = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "alterar",
+        "1000002",
+        "--descricao",
+        "Alvo conferido pelo cadastro",
+    ];
+    let confirmar = [previa.as_slice(), &["--confirmar"]].concat();
+    let ((confirmada, explicita), trilha, estado) = executar_jornada(
+        &pasta,
+        false,
+        FalhaEdicao::Nenhuma,
+        false,
+        true,
+        |_, _| {},
+        |comando, _| {
+            let criado = comando(&criar(true));
+            assert!(
+                criado.status.success(),
+                "{}",
+                String::from_utf8_lossy(&criado.stderr)
+            );
+            let entrada = comando(&previa);
+            assert!(
+                entrada.status.success(),
+                "{}",
+                String::from_utf8_lossy(&entrada.stderr)
+            );
+            let indice = Connection::open(&indice_file).unwrap();
+            assert_eq!(
+                indice.execute(
+                    "UPDATE link_assinado SET url=replace(url, 'id_documento=2&', 'id_documento=1&')
+                     WHERE acao='documento_alterar' AND objeto='2' AND instr(url, 'id_documento=2&') > 0",
+                    [],
+                ).unwrap(),
+                1
+            );
+            let confirmada = comando(&confirmar);
+            let explicita = [&["--unidade", "TESTE"][..], confirmar.as_slice()].concat();
+            (confirmada, comando(&explicita))
+        },
+    );
+    for saida in [&confirmada, &explicita] {
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+    }
+    let confirmada = json(&confirmada);
+    assert_eq!(confirmada["estado"], "confirmado");
+    assert_eq!(confirmada["requisicoes"], 5);
+    assert_eq!(confirmada["id_documento"], "2");
+    let explicita = json(&explicita);
+    assert_eq!(explicita["estado"], "sem_alteracao");
+    assert_eq!(explicita["requisicoes"], 3);
+    assert_eq!(
+        trilha
+            .iter()
+            .filter(|pedido| pedido.starts_with("POST documento_alterar:"))
+            .count(),
+        1
+    );
+    let [original, alvo] = estado.documentos.as_slice() else {
+        panic!("dois documentos na fixture");
+    };
+    assert_eq!(original.descricao, "Anterior");
+    assert_eq!(alvo.descricao, "Alvo conferido pelo cadastro");
+}
