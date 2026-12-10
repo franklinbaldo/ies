@@ -30,6 +30,8 @@ mod execucao;
 mod listagem_indices;
 #[path = "aies_marcadores_cli/posicao.rs"]
 mod posicao;
+#[path = "aies_marcadores_cli/relogin.rs"]
+mod relogin;
 #[path = "aies_marcadores_cli/reuso_aplicar.rs"]
 mod reuso_aplicar;
 #[path = "aies_marcadores_cli/reuso_remocao.rs"]

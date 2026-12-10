@@ -23,6 +23,12 @@ ou aplica marcadores.
 - A unidade é a reconhecida no Controle; se a página publicar outra unidade,
   a leitura falha. O link deve ser publicado e inequívoco, na mesma instalação.
   Uma janela sem barra própria é vinculada ao link do Controle que a abriu.
+- Se a sessão expirar, a leitura recomeça após um único relogin. O Controle
+  autenticado pelo login pode ser reutilizado na mesma geração: com índice,
+  tenta a oferta colhida; sem índice, deriva o link dessa tela. Em ambos os
+  casos faz GET da lista e confere o escopo da unidade. Se uma oferta tentada
+  for recusada com 404/410, busca Controle fresco antes do fallback. WAF,
+  bloqueio e falha de autenticação continuam terminais.
 - Na vista S/N, `S` identifica ativos e `N` identifica inativos. A CLI
   lê a vista aberta quando ela corresponde ao estado solicitado. Para `N`,
   a tabela publica o resumo `Tabela de Marcadores Inativos.` e a legenda
