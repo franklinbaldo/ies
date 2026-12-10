@@ -65,6 +65,7 @@ fn cli_cancelar_com_unidade_faz_fallback_se_a_arvore_direta_expira() {
         "Teste ficticio",
         "--confirmar",
         "__sem_indice",
+        "__expirada_410",
         "__eventos",
         "__medir",
     ];
