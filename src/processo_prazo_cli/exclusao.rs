@@ -9,6 +9,7 @@ use crate::formulario_web::derivar_submissao_com_action;
 use crate::url_observada::UrlHttps;
 
 mod oferta;
+mod releitura;
 
 const EXCLUIR_PRAZO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: AcaoDoSei::ControlePrazoExcluir,
@@ -268,39 +269,7 @@ fn escrever_e_verificar<V: EnvioDoProcesso>(
     // O link guardado leva `id_controle_prazo` do controle excluido (cassette
     // processo-prazo-excluir-unb, interacoes 11 e 19): reabrir o processo e
     // usar o link novo da barra, como a leitura de `ies processo prazo`.
-    let html_fresco = if let Some(endereco) = &dados.endereco_da_arvore {
-        crate::processo_obter::reler_html_da_arvore_publicada(
-            sessao,
-            pedido,
-            indice,
-            rede,
-            endereco,
-            &dados.id_procedimento,
-        )
-        .map_err(FalhaDoPrazo::ProcessoRelidoNaoAbriu)?
-    } else {
-        None
-    };
-    let link_publicado = if let Some(html) = html_fresco {
-        crate::arvore_processo::ler_link_do_prazo(
-            &instalacao,
-            html.as_str(),
-            &dados.id_procedimento,
-        )
-        .map_err(FalhaDoPrazo::LinkDePrazoRelidoIlegivel)?
-    } else {
-        None
-    };
-    let link_novo = match link_publicado {
-        Some(link) => link,
-        // Uma oferta ausente ou que expirou retoma a navegação normal.
-        None => abrir_para_escrever(sessao, pedido, indice, rede)
-            .map_err(FalhaDoPrazo::ProcessoRelidoNaoAbriu)?
-            .1
-            .prazo
-            .map_err(FalhaDoPrazo::LinkDePrazoRelidoIlegivel)?
-            .ok_or(FalhaDoPrazo::NaoConfirmado(None))?,
-    };
+    let link_novo = releitura::link_fresco(sessao, pedido, indice, dados, rede, &instalacao)?;
     let (formulario, _) =
         obter_tela(rede, cookie, link_novo.as_str()).map_err(FalhaDoPrazo::TelaRelidaNaoObtida)?;
     let prazo =
