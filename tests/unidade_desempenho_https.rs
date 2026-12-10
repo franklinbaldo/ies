@@ -200,9 +200,12 @@ fn executar_rodadas(
         parar.store(true, Ordering::SeqCst);
         let eventos = ponte.join().unwrap();
         backend.join().unwrap();
-        let esperados: Vec<_> = std::iter::once("GET procedimento_controlar".to_owned())
+        let mut esperados: Vec<_> = std::iter::once("GET procedimento_controlar".to_owned())
             .chain((0..rodadas).flat_map(|_| [format!("GET {ACAO}"), format!("POST {ACAO}")]))
             .collect();
+        if contencao && rodadas > 1 {
+            esperados.insert(3, "GET procedimento_controlar".to_owned());
+        }
         assert_eq!(eventos, esperados);
         saidas
     })

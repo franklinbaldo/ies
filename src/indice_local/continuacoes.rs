@@ -21,7 +21,7 @@ impl IndiceLocal {
     }
 
     pub(crate) fn ler_continuacao(&self, escopo: &str, token: &str) -> Option<String> {
-        self.consultar(None, |banco, agora| {
+        self.executar(None, |banco, agora| {
             banco
                 .query_row(
                     "SELECT consulta FROM pesquisa_continuacao

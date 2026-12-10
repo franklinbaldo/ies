@@ -2,9 +2,6 @@
 
 As contagens seguem os critérios da [matriz de requisições](matriz-requisicoes.md).
 
-Em um banco WAL já migrado, a CLI pode ler uma oferta assinada confirmada
-enquanto outra conexão mantém uma escrita pendente. [Teste de contenção do índice](../../src/indice_local/tests/contencao.rs)
-
 | Operação | Cenário | HTTP ao SEI | Fonte |
 | --- | --- | --- | --- |
 | `indice.caminho` | Descoberta do caminho do banco | 0 | [Contrato](../../contracts/cli/indice-caminho.md) |

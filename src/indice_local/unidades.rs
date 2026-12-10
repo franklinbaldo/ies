@@ -79,7 +79,7 @@ impl IndiceLocal {
         instalacao: &str,
         unidade_ativa: &str,
     ) -> Option<ListaGuardada> {
-        self.consultar(None, |banco, _| {
+        self.executar(None, |banco, _| {
             let mut cabecalho = banco.prepare(
                 "SELECT lida_em, total FROM lista_unidade
                  WHERE instalacao=?1 AND unidade_ativa=?2",

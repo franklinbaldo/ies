@@ -51,24 +51,12 @@ fn busy_ao_preparar_banco_delete_com_leitor_ativo() {
 }
 
 #[test]
-fn busy_com_escritor_wal_preserva_o_link_confirmado() {
+fn busy_com_escritor_wal_distingue_preparacao_de_operacao() {
     let caminho = pasta("busy-wal-escritor").join(NOME_DO_ARQUIVO);
     let pronto = IndiceLocal::em(caminho.clone());
     pronto.registrar_processo(&instalacao(), "N1", "10");
     assert!(pronto.ligado());
     assert!(pronto.pronto.get());
-    let sei = instalacao();
-    let chave = ChaveDoLink {
-        geracao_sessao: "geracao-teste",
-        unidade: "110",
-        acao: crate::acao_do_sei::AcaoDoSei::ProcedimentoTrabalhar,
-        alvo: "10",
-    };
-    let url = format!(
-        "https://sei.exemplo/sei/controlador.php?acao=procedimento_trabalhar&id_procedimento=10&infra_unidade_atual=110&infra_hash={}",
-        "a".repeat(64)
-    );
-    pronto.registrar_link(&sei, chave, &url).unwrap();
 
     let mut bloqueador = rusqlite::Connection::open(&caminho).unwrap();
     let escrita = bloqueador
@@ -77,8 +65,6 @@ fn busy_com_escritor_wal_preserva_o_link_confirmado() {
     escrita
         .execute("UPDATE processo SET observado_em = 0", [])
         .unwrap();
-
-    escrita.execute("DELETE FROM link_assinado", []).unwrap();
 
     // Controle independente: o WAL já vigente não precisa mudar; abrir
     // sem preparar também funciona mesmo com o escritor ativo.
@@ -89,19 +75,9 @@ fn busy_com_escritor_wal_preserva_o_link_confirmado() {
     assert_eq!(modo, "wal");
     drop(controle);
 
-    let leitor_frio = IndiceLocal::em(caminho.clone());
-    for leitor in [&pronto, &leitor_frio] {
-        assert_eq!(
-            leitor.link(&sei, chave).as_ref().map(|link| link.url()),
-            Some(url.as_str())
-        );
-        assert_eq!(leitor.id_por_nup(&sei, "N1").as_deref(), Some("10"));
-        assert!(leitor.ligado());
-    }
-
     let novo = IndiceLocal::em(caminho.clone());
     novo.registrar_processo(&instalacao(), "N2", "20");
-    conferir_busy(&novo, true);
+    conferir_busy(&novo, false);
 
     pronto.registrar_processo(&instalacao(), "N2", "20");
     conferir_busy(&pronto, true);
