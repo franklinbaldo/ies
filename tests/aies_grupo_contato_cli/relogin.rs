@@ -34,9 +34,11 @@ fn menu() -> String {
 }
 
 fn controle(oferece_menu: bool) -> String {
-    let menu = oferece_menu
-        .then(|| format!("<a href='{}'>Grupos de Contatos</a>", menu()))
-        .unwrap_or_default();
+    let menu = if oferece_menu {
+        format!("<a href='{}'>Grupos de Contatos</a>", menu())
+    } else {
+        String::new()
+    };
     format!(
         "<a id='lnkInfraUnidade'>TESTE</a><input id='hdnTipoVisualizacao' value='R'><table id='tblProcessosRecebidos'><caption>0 registros:</caption></table><table id='tblProcessosGerados'><caption>0 registros:</caption></table>{menu}"
     )
