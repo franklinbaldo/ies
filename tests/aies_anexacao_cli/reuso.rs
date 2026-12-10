@@ -46,6 +46,7 @@ pub(super) fn anexar(
     porta: u16,
     modo: Modo,
     reusar: Option<bool>,
+    unidade_explicita: bool,
     eventos: &Mutex<Vec<String>>,
 ) -> (Output, Range<usize>) {
     if reusar == Some(true) {
@@ -71,6 +72,9 @@ pub(super) fn anexar(
         );
     }
     let mut argumentos = comando_anexacao(modo).to_vec();
+    if unidade_explicita {
+        argumentos.splice(1..1, ["--unidade", "TESTE"]);
+    }
     if let Some(reusar) = reusar {
         argumentos.push(if reusar { "__indice" } else { "__sem_indice" });
     }
@@ -80,14 +84,24 @@ pub(super) fn anexar(
     (saida, inicio..fim)
 }
 
-pub(super) fn conferir(modo: Modo, reusar: bool, saida: &Output, pedidos: &[String]) {
+pub(super) fn conferir(
+    modo: Modo,
+    reusar: bool,
+    unidade_explicita: bool,
+    saida: &Output,
+    pedidos: &[String],
+) {
     let valor: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
     let confirmar = modo == Modo::Aceite;
-    let esperado = match (confirmar, reusar) {
-        (false, false) => 6,
-        (false, true) => 5,
-        (true, false) => 9,
-        (true, true) => 8,
+    let esperado = match (confirmar, reusar, unidade_explicita) {
+        (false, false, false) => 6,
+        (false, true, false) => 5,
+        (true, false, false) => 9,
+        (true, true, false) => 8,
+        (false, false, true) => 6,
+        (false, true, true) => 5,
+        (true, false, true) => 10,
+        (true, true, true) => 9,
     };
     assert_eq!(pedidos.len(), esperado, "{pedidos:?}");
     assert_eq!(valor["requisicoes"], pedidos.len(), "{pedidos:?}");
@@ -109,7 +123,24 @@ pub(super) fn conferir(modo: Modo, reusar: bool, saida: &Output, pedidos: &[Stri
             .position(|p| p == "POST procedimento_anexar")
             .unwrap();
         assert_eq!(pedidos[post + 1], "GET procedimento_anexar");
-        assert_eq!(&pedidos[post + 2..], ["GET procedimento_visualizar"]);
+        let releitura = &pedidos[post + 2..];
+        assert_eq!(releitura.last().unwrap(), "GET procedimento_visualizar");
+        if unidade_explicita {
+            assert_eq!(
+                releitura,
+                ["GET procedimento_trabalhar", "GET procedimento_visualizar"]
+            );
+            assert_eq!(
+                pedidos
+                    .iter()
+                    .filter(|p| *p == "GET procedimento_controlar")
+                    .count(),
+                usize::from(!reusar),
+                "a releitura pelo trabalho não repete o Controle: {pedidos:?}"
+            );
+        } else {
+            assert_eq!(releitura, ["GET procedimento_visualizar"]);
+        }
         assert_eq!(pedidos.last().unwrap(), "GET procedimento_visualizar");
     }
 }
@@ -119,5 +150,12 @@ fn cli_mede_anexacao_com_e_sem_o_indice_da_sessao() {
     for reusar in [false, true] {
         executar_com_indice(Modo::Previa, Some(reusar));
         executar_com_indice(Modo::Aceite, Some(reusar));
+    }
+}
+
+#[test]
+fn cli_mede_anexacao_com_unidade_e_reusa_trabalho_na_releitura() {
+    for reusar in [false, true] {
+        super::executar_com_indice_e_unidade(Modo::Aceite, Some(reusar));
     }
 }
