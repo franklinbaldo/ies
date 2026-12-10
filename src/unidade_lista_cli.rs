@@ -4,6 +4,7 @@ use crate::caixa_detalhada::LeituraDetalhada;
 use crate::colheita_do_controle::{Colheita, EnvioColhendo};
 use crate::indice_local::{self, IndiceLocal};
 use crate::relogin_cli::{self, NotaDoRelogin};
+use crate::transporte::envio_post::TelaDoControle;
 use crate::transporte::envio_post::ler_tela_do_controle;
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::{self, AlcanceDaDetalhada, ErroVisaoDoControle, TelaAtual};
@@ -21,47 +22,73 @@ pub(super) fn listar_processos_da_unidade(
     let indice = IndiceLocal::da_configuracao(&arquivos);
     // Cada tentativa relê a sessão num retrato coerente (#222) e colhe na
     // geração dele.
-    let (leitura, nota) = relogin_cli::ler(
+    let (leitura, nota) = relogin_cli::ler_reusando_controle(
         &arquivos,
         &indice,
         unidade,
         ErroVisaoDoControle::sessao_encerrada,
-        || {
-            let sessao = ReferenciasDaSessao::ler(
-                &arquivos.url_controle,
-                &arquivos.origem,
-                &arquivos.cookie,
-            )
-            .map_err(ErroVisaoDoControle::Transporte)?;
-            let colheita = Colheita::das_referencias(&indice, &sessao);
-            let tela = ler_tela_do_controle(&sessao).map_err(ErroVisaoDoControle::Transporte)?;
-            colheita.colher(&tela.html, Some(&tela.mime));
-            let atual = TelaAtual {
-                url: tela.url,
-                html: tela.html,
-                mime: tela.mime,
-            };
-            let mut leitura = visao_do_controle::listar_na_visao_detalhada(
-                &tela.instalacao,
-                &atual,
-                unidade,
-                alcance,
-                sessao.cookie(),
-                &mut visao_do_controle::EnvioContado::novo(EnvioColhendo {
-                    colheita: &colheita,
-                }),
-            )?;
-            let links = indice_local::LinksPublicos::novos(&indice, &tela.instalacao);
-            for processo in &mut leitura.processos {
-                processo.url = links.url(processo.id.as_str(), None);
-            }
-            Ok(leitura)
+        || ler_caixa_detalhada(&arquivos, &indice, unidade, alcance, None),
+        |relogado| match relogado {
+            crate::sessao_login::Relogado::LoginRealizado { controle, .. } => Some(
+                ler_caixa_detalhada(&arquivos, &indice, unidade, alcance, Some(&controle)),
+            ),
+            crate::sessao_login::Relogado::GeracaoJaTrocada => None,
         },
     )
     .map_err(relogin_cli::subir)?;
     let rodape = (nota.as_ref(), &indice);
     mostrar_caixa_detalhada(&leitura, "web", json_mode, destino, rodape)?;
     Ok(())
+}
+
+fn ler_caixa_detalhada(
+    arquivos: &crate::configuracao::ArquivosDeAcesso,
+    indice: &IndiceLocal,
+    unidade: Option<&str>,
+    alcance: AlcanceDaDetalhada,
+    controle_login: Option<&crate::sessao_login::ControleDoRelogin>,
+) -> Result<LeituraDetalhada, ErroVisaoDoControle> {
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)
+            .map_err(ErroVisaoDoControle::Transporte)?;
+    let colheita = Colheita::das_referencias(indice, &sessao);
+    let tela = controle_login
+        .filter(|controle| sessao.confere_geracao(&controle.url, &controle.cookie))
+        .and_then(|controle| {
+            crate::instalacao::Instalacao::interpretar(sessao.origem()).map(|instalacao| {
+                TelaDoControle {
+                    url: controle.url.clone(),
+                    html: controle.html.clone(),
+                    mime: controle.mime.clone(),
+                    instalacao,
+                }
+            })
+        });
+    let tela = match tela {
+        Some(tela) => tela,
+        None => ler_tela_do_controle(&sessao).map_err(ErroVisaoDoControle::Transporte)?,
+    };
+    colheita.colher(&tela.html, Some(&tela.mime));
+    let atual = TelaAtual {
+        url: tela.url,
+        html: tela.html,
+        mime: tela.mime,
+    };
+    let mut leitura = visao_do_controle::listar_na_visao_detalhada(
+        &tela.instalacao,
+        &atual,
+        unidade,
+        alcance,
+        sessao.cookie(),
+        &mut visao_do_controle::EnvioContado::novo(EnvioColhendo {
+            colheita: &colheita,
+        }),
+    )?;
+    let links = indice_local::LinksPublicos::novos(indice, &tela.instalacao);
+    for processo in &mut leitura.processos {
+        processo.url = links.url(processo.id.as_str(), None);
+    }
+    Ok(leitura)
 }
 
 /// A lista D: um array com **uma** lista sem `categoria` e com `colunas_ausentes`.
