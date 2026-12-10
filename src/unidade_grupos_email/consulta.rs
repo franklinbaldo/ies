@@ -87,9 +87,13 @@ pub(super) fn colher_ofertas(lista: &Lista, instalacao: &Instalacao, colheita: &
         return;
     }
     for grupo in &lista.itens {
-        if let Ok(url) = url_da_linha(instalacao, grupo) {
-            colheita.guardar_menu_contextual(ACAO, &url, &grupo.id);
-        }
+        colher_oferta(instalacao, grupo, colheita);
+    }
+}
+
+pub(super) fn colher_oferta(instalacao: &Instalacao, grupo: &Grupo, colheita: &Colheita<'_>) {
+    if let Ok(url) = url_da_linha(instalacao, grupo) {
+        colheita.guardar_menu_contextual(ACAO, &url, &grupo.id);
     }
 }
 

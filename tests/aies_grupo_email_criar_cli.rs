@@ -316,5 +316,7 @@ fn exercitar(alterar: bool, excluir: bool, reusar: bool) {
     assert_eq!(servidor.join().unwrap(), (i64::from(!excluir), membros));
 }
 
+#[path = "aies_grupo_email_criar_cli/confirmar_obter.rs"]
+mod confirmar_obter;
 #[path = "aies_grupo_email_criar_cli/jornadas.rs"]
 mod jornadas;
