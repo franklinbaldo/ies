@@ -134,7 +134,13 @@ fn cli_reusa_trabalho_e_link_do_historico_apos_post() {
         )
     })
     .into();
-    assert_eq!(contagens[3].1, 1, "ofertas guardadas={contagens:?}");
+    let json_fria = json(&fria);
+    assert_eq!(
+        contagens[3].1,
+        1,
+        "ofertas guardadas={contagens:?}; avisos de índice={:?}",
+        json_fria.get("avisos")
+    );
     let previa_aquecida = cli(&cenario, false);
     let apos_previa_aquecida = eventos.lock().unwrap().len();
     let confirmacao = cli(&cenario, true);
@@ -143,7 +149,7 @@ fn cli_reusa_trabalho_e_link_do_historico_apos_post() {
     let persistido = servidor.join().unwrap();
     let eventos = eventos.lock().unwrap().clone();
 
-    let frio = json(&fria);
+    let frio = json_fria;
     let previa_quente = json(&previa_aquecida);
     let confirmado = json(&confirmacao);
     assert_eq!(frio["requisicoes"], 5);
