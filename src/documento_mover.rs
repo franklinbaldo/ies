@@ -189,7 +189,7 @@ fn arvore_processual_da_origem<'a>(
     url_de_arvore_processual(endereco.as_str(), &aberto.processo.id).then_some(endereco)
 }
 
-fn url_de_arvore_processual(url: &str, processo: &str) -> bool {
+pub(crate) fn url_de_arvore_processual(url: &str, processo: &str) -> bool {
     let Ok(consulta) =
         ConsultaDoControlador::da_url(url.split_once('?').map(|(_, consulta)| consulta))
     else {
@@ -324,6 +324,11 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     } else {
         None
     };
+    let arvore_da_abertura = if pedido.unidade.is_none() {
+        arvore_processual_da_origem(&aberto)
+    } else {
+        None
+    };
     let mut feito = Movimentacao {
         numero: aberto.numero,
         id_documento: aberto.id_documento,
@@ -342,11 +347,6 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     }
     // Um único envio, mesmo quando a resposta se perde. Nenhum retry.
     let origem_nup = NumeroProcesso::novo(&feito.processo_origem)?;
-    let arvore_da_abertura = if pedido.unidade.is_none() {
-        arvore_processual_da_origem(&aberto)
-    } else {
-        None
-    };
     let mut enviou = false;
     let resposta = enviar_submissao_via(submissao, sessao.cookie, |post, c| {
         enviou = true;
