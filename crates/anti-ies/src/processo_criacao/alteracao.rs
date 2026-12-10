@@ -7,7 +7,7 @@ use rusqlite::Connection;
 /// Hipótese sintética: valida o corpo contra o cadastro persistido e altera
 /// apenas um campo ou os dois textos juntos. Não substitui outras associações.
 pub(super) fn alterar_cadastro(
-    alvo: &str,
+    alvo_url: &str,
     corpo: &str,
     banco: &Connection,
     instalacao: &Instalacao,
@@ -114,7 +114,7 @@ pub(super) fn alterar_cadastro(
             return Resposta::nova(Estado::RequisicaoInvalida);
         }
         return alterar_tipo(
-            alvo,
+            alvo_url,
             banco,
             instalacao,
             cenario,
@@ -164,7 +164,14 @@ pub(super) fn alterar_cadastro(
         {
             return super::interessados::incluir(banco, instalacao, cenario, criado, id, nome);
         }
-        return retirar_interessado(banco, instalacao, cenario, criado, interessados_pedidos);
+        return retirar_interessado(
+            alvo_url,
+            banco,
+            instalacao,
+            cenario,
+            criado,
+            interessados_pedidos,
+        );
     }
     let (sql, valor) = match (mudou_especificacao, mudou_observacao) {
         (true, false) => (
@@ -220,9 +227,9 @@ pub(super) fn alterar_cadastro(
     };
     match banco.execute(sql, parametros) {
         Ok(1) if especificacao == "Forçar fallback da releitura" => {
-            redirecionar_para_arvore(alvo, "999")
+            redirecionar_para_arvore(alvo_url, "999")
         }
-        Ok(1) => redirecionar_para_arvore(alvo, &criado.id_procedimento),
+        Ok(1) => redirecionar_para_arvore(alvo_url, &criado.id_procedimento),
         Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
@@ -231,6 +238,7 @@ pub(super) fn alterar_cadastro(
 /// Hipótese: o novo wire é a lista anterior sem todas as ocorrências de um ID.
 /// Não aceita inclusão, reordenação, alteração de rótulo ou dois IDs distintos.
 fn retirar_interessado(
+    alvo_url: &str,
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
@@ -280,7 +288,7 @@ fn retirar_interessado(
             quantidade as i64
         ],
     ) {
-        Ok(n) if n == quantidade => redirecionar_para_arvore(alvo, &criado.id_procedimento),
+        Ok(n) if n == quantidade => redirecionar_para_arvore(alvo_url, &criado.id_procedimento),
         Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
@@ -288,7 +296,7 @@ fn retirar_interessado(
 
 /// Recarga sintética sem mutação; salvar altera tipo e especificação juntos.
 fn alterar_tipo(
-    alvo: &str,
+    alvo_url: &str,
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
@@ -309,7 +317,9 @@ fn alterar_tipo(
         let mut recarregado = criado.clone();
         recarregado.id_tipo = tipo.id;
         recarregado.tipo = tipo.nome;
-        return super::propriedades_html(&recarregado, &tipos);
+        let contexto = super::escopo::do_alvo(alvo_url)
+            .map_or_else(String::new, super::escopo::Escopo::query_html);
+        return super::propriedades_html(&recarregado, &tipos, &contexto);
     }
     let alterado = if especificacao == criado.especificacao {
         banco.execute(
@@ -349,16 +359,16 @@ fn alterar_tipo(
         )
     };
     match alterado {
-        Ok(1) => redirecionar_para_arvore(alvo, &criado.id_procedimento),
+        Ok(1) => redirecionar_para_arvore(alvo_url, &criado.id_procedimento),
         Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
 
-fn redirecionar_para_arvore(alvo: &str, id: &str) -> Resposta {
+fn redirecionar_para_arvore(alvo_url: &str, id: &str) -> Resposta {
     let contexto = match (
-        crate::parametro_unico(alvo, "infra_sistema"),
-        crate::parametro_unico(alvo, "infra_unidade_atual"),
+        crate::parametro_unico(alvo_url, "infra_sistema"),
+        crate::parametro_unico(alvo_url, "infra_unidade_atual"),
     ) {
         (Some(sistema), Some(unidade))
             if [sistema, unidade].into_iter().all(|valor| {
@@ -416,10 +426,10 @@ mod tests {
             )
             .unwrap();
         let antes = ler();
-        let resposta = retirar_interessado(&banco, &instalacao, cenario, &foto, "");
+        let resposta = retirar_interessado("", &banco, &instalacao, cenario, &foto, "");
         assert_eq!(resposta.estado, Estado::RequisicaoInvalida);
         assert_eq!(ler(), antes);
-        let resposta = retirar_interessado(&banco, &instalacao, cenario, &antes, "");
+        let resposta = retirar_interessado("", &banco, &instalacao, cenario, &antes, "");
         assert_eq!(resposta.estado, Estado::Redirecionamento);
         let mut esperado = antes;
         esperado.interessados.clear();
