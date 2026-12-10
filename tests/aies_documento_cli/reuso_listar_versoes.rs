@@ -165,6 +165,26 @@ fn jornada_processo_aberto_reusa_oferta_fresca_da_barra_documental() {
             .collect();
         if com_indice {
             let banco = Connection::open(pasta.0.join("indice").join("ies.sqlite3")).unwrap();
+            let documentos: i64 = banco
+                .query_row(
+                    "SELECT count(*) FROM documento WHERE origem=?1",
+                    [ORIGEM],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            let ofertas: i64 = banco
+                .query_row(
+                    "SELECT count(*) FROM link_assinado WHERE origem=?1 AND acao='documento_versao_listar'",
+                    [ORIGEM],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(
+                (documentos, ofertas),
+                (1, 1),
+                "preparação={} eventos da abertura={eventos_abertura:?}",
+                eventos_abertura.len()
+            );
             let url: String = banco
                 .query_row(
                     "SELECT url FROM link_assinado WHERE origem=?1 AND unidade='110000001' \
