@@ -189,4 +189,7 @@ fn conferir_criacao_relacionada(com_indice: bool, unidade_explicita: bool) {
             .iter()
             .any(|pedido| pedido.starts_with("GET documento_excluir:"))
     );
+    eprintln!(
+        "Criação relacionada: índice={com_indice}; unidade explícita={unidade_explicita}; prévia={fim_da_previa}; confirmação={confirmacao_esperada}; HTTP={pedidos:?}"
+    );
 }
