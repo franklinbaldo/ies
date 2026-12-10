@@ -101,7 +101,6 @@ pub(super) fn concluir_na_arvore_do_lote<V: EnvioDoProcesso, F: FimDaLeitura>(
         envio,
         cookie,
         requisicoes: crate::transporte::contagem::ContagemDeRequisicoes::default(),
-        controle_do_relogin: None,
     };
     let lido = NoLido {
         html: &arvore.html,

@@ -469,16 +469,18 @@ fn relogin_reusa_controle_para_abrir_processo_por_nup() {
         assert_eq!(valor["numero"], nup);
         assert_eq!(valor["id_procedimento"], "1");
         assert_eq!(valor["relogin"], true);
-        assert_eq!(valor["requisicoes"], 8, "{trilha:?}");
-        assert_eq!(trilha.pedidos_por_etapa, [1, 4, 3]);
-        assert_eq!(
-            &trilha.acoes[5..],
-            [
-                "protocolo_pesquisa_rapida",
-                "procedimento_trabalhar",
-                "procedimento_visualizar"
-            ]
-        );
+        let mut esperadas = Vec::new();
+        if sem_indice {
+            esperadas.push("procedimento_controlar");
+        }
+        esperadas.extend([
+            "protocolo_pesquisa_rapida",
+            "procedimento_trabalhar",
+            "procedimento_visualizar",
+        ]);
+        assert_eq!(valor["requisicoes"], 5 + esperadas.len(), "{trilha:?}");
+        assert_eq!(trilha.pedidos_por_etapa, [1, 4, esperadas.len()]);
+        assert_eq!(&trilha.acoes[5..], esperadas);
         assert!(!trilha.a_pos_login);
     }
 }

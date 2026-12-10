@@ -24,7 +24,6 @@ use crate::pesquisa_web::redirecionamento::{
 use crate::transporte::FalhaTransporte;
 use crate::transporte::contagem::ContagemDeRequisicoes;
 
-mod controle_do_relogin;
 mod links_guardados;
 mod releitura_destino;
 mod releitura_publicada;
@@ -83,7 +82,6 @@ pub(super) fn preparar_abertura<'a, 'v, V>(
         envio,
         cookie,
         requisicoes: ContagemDeRequisicoes::default(),
-        controle_do_relogin: None,
     };
     Ok((contexto, rede))
 }
@@ -122,8 +120,7 @@ pub(crate) fn abrir_para_escrever<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<(ProcessoAberto, AcoesDeEstado), ErroProcessoObter> {
-    let (aberto, acoes, _) =
-        abrir_para_escrever_interno(sessao, pedido, indice, envio, false, None)?;
+    let (aberto, acoes, _) = abrir_para_escrever_interno(sessao, pedido, indice, envio, false)?;
     Ok((aberto, acoes))
 }
 
@@ -139,19 +136,17 @@ pub(crate) fn abrir_para_escrever_com_tela_de_marcadores<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<AberturaComMarcadores, ErroProcessoObter> {
-    abrir_para_escrever_interno(sessao, pedido, indice, envio, true, None)
+    abrir_para_escrever_interno(sessao, pedido, indice, envio, true)
 }
 
-pub(super) fn abrir_para_escrever_interno<V: EnvioDoProcesso>(
+fn abrir_para_escrever_interno<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     pedido: &PedidoDoProcesso<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
     capturar_tela_marcadores: bool,
-    controle_do_relogin: Option<crate::transporte::envio_post::TelaDoControle>,
 ) -> Result<AberturaComMarcadores, ErroProcessoObter> {
     let (contexto, mut rede) = preparar_abertura(sessao, pedido, indice, envio)?;
-    rede.controle_do_relogin = controle_do_relogin;
     let (arvore_lida, unidade, resolvido_por) =
         abrir_processo(&contexto, sessao, &mut rede, pedido.unidade_exigida)?;
     let andamentos = super::andamentos::ler(
@@ -385,10 +380,7 @@ fn pelo_controle<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     rede: &mut Rede<'_, V>,
 ) -> Result<(ArvoreAberta, Option<String>, ResolvidoPor), ErroProcessoObter> {
-    let controle = match controle_do_relogin::para_abertura(contexto, rede) {
-        Some(controle) => controle,
-        None => ler_controle_colhido(contexto, sessao, rede)?,
-    };
+    let controle = ler_controle_colhido(contexto, sessao, rede)?;
     let tela = &controle.tela;
     if let Some((id, href)) = link_do_processo_no_controle(&tela.html, contexto.nup)? {
         let origem = OrigemDoTrabalho::Controle { id: &id };
@@ -468,18 +460,6 @@ pub(super) fn pesquisar_no_controle<V: EnvioDoProcesso>(
     rede: &mut Rede<'_, V>,
     valor: &str,
 ) -> Result<ProcessoRedirecionado, ErroProcessoObter> {
-    let submissao = submissao_no_controle(contexto, controle, valor)?;
-    rede.pesquisar(contexto, submissao, valor)?
-        .ok_or(ErroProcessoObter::SessaoEncerrada(
-            crate::erro_publico::SessaoEncerrada,
-        ))
-}
-
-fn submissao_no_controle(
-    contexto: &Contexto<'_>,
-    controle: &ControleLido,
-    valor: &str,
-) -> Result<crate::formulario_web::SubmissaoDerivada, ErroProcessoObter> {
     let tela = &controle.tela;
     let codificacao =
         codificacao_da_tela(&tela.mime).ok_or(ErroProcessoObter::CharsetDoControleNaoSuportado)?;
@@ -488,11 +468,15 @@ fn submissao_no_controle(
         html: &tela.html,
         codificacao,
     };
-    Ok(derivar_submissao(
+    let submissao = derivar_submissao(
         &PESQUISA_RAPIDA,
         &contexto.instalacao,
         &servida,
         Some(controle.unidade.as_str()),
         &[(CAMPO, valor)],
-    )?)
+    )?;
+    rede.pesquisar(contexto, submissao, valor)?
+        .ok_or(ErroProcessoObter::SessaoEncerrada(
+            crate::erro_publico::SessaoEncerrada,
+        ))
 }

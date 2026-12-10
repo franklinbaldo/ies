@@ -54,7 +54,7 @@ fn rodar_informativo(
         leitura_das_pastas: crate::processo_obter::LeituraDasPastas::Informativa,
     };
     let mut roteiro = Roteiro::novo(respostas);
-    let r = obter_processo_informativo(&sessao, &pedido, &amb.indice, &mut roteiro, None);
+    let r = obter_processo_informativo(&sessao, &pedido, &amb.indice, &mut roteiro);
     assert_eq!(roteiro.respostas_restantes(), 0, "respostas não consumidas");
     r
 }

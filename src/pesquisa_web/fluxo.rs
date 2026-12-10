@@ -131,7 +131,7 @@ fn ler_controle_interno<V: EnvioDoControle>(
     Ok(ControleLido { tela, unidade })
 }
 
-pub(crate) fn conferir_unidade_do_controle(
+fn conferir_unidade_do_controle(
     tela: &TelaDoControle,
     unidade_pedida: Option<&str>,
 ) -> Result<String, ErroBuscaDeProcesso> {

@@ -256,7 +256,6 @@ fn abrir<V: EnvioDoProcesso, F: FimDaLeitura>(
         envio,
         cookie,
         requisicoes: crate::transporte::contagem::ContagemDeRequisicoes::default(),
-        controle_do_relogin: None,
     };
     if let Some(nup) = pedido.processo {
         let contexto = contexto.com_nup(nup.as_str());
