@@ -1,10 +1,14 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{barra_do_no, endereco::conferir_endereco_relativo_por};
 use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore};
+use crate::processo_obter::{
+    DocumentoNaArvoreAberto, EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
+    abrir_documento_na_arvore, reler_documento_com_unidade, reler_documento_publicado,
+};
 use crate::tela_html::{HtmlServido, arvore};
 use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Documento, DocumentoAcao, Domain};
@@ -24,6 +28,26 @@ struct Publicacao {
     motivo: String,
     imprensa_nacional: String,
     resumo: String,
+}
+
+fn reler_arvore<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    rede: &mut Contador<'_, V>,
+    aberto: &DocumentoNaArvoreAberto,
+) -> anyhow::Result<HtmlServido> {
+    if let Some(depois) = reler_documento_publicado(sessao, pedido, indice, rede, aberto)? {
+        return Ok(depois.html);
+    }
+    let depois = reler_documento_com_unidade(sessao, pedido, indice, rede, aberto)?;
+    ensure!(
+        depois.id_documento == aberto.id_documento
+            && depois.processo.id == aberto.processo.id
+            && depois.unidade == aberto.unidade,
+        "Documento, processo ou unidade divergente na releitura"
+    );
+    Ok(depois.html)
 }
 
 fn conferir_url(

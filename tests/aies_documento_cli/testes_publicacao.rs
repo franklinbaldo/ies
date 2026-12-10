@@ -54,7 +54,7 @@ fn cancelar_publicacao_cli_preserva_documento_e_agendamento_vizinho() {
     args.extend(["--confirmar", "__sem_indice", "__medir"]);
     let confirmado = executar(&pasta, &args, 16);
     let efeito = json(&confirmado);
-    assert_eq!(efeito["requisicoes"], 8);
+    assert_eq!(efeito["requisicoes"], 7);
     assert_eq!(efeito["cancelado"], true);
     assert_eq!(efeito["publicacao"], "007");
     assert_eq!(efeito["numero"], DOC);
@@ -75,7 +75,7 @@ fn agendar_publicacao_cli_confere_nova_linha_e_preserva_sequencia_apos_cancelar(
 }
 
 #[test]
-fn agendar_e_cancelar_publicacao_reusa_trabalho_do_processo_informado() {
+fn agendar_e_cancelar_publicacao_reusa_arvore_do_processo_informado() {
     agendar_e_cancelar_publicacao(false, &["--processo", NUP_DO_DOCUMENTO]);
 }
 
@@ -137,8 +137,13 @@ fn agendar_e_cancelar_publicacao(com_indice: bool, processo: &[&str]) {
     args.push("--confirmar");
     let confirmado = executar(&pasta, &args, 16);
     let efeito = json(&confirmado);
-    assert_eq!(efeito["requisicoes"], if com_indice { 7 } else { 9 });
-    conferir_trabalho_e_releitura(&pasta, "POST publicacao_agendar", com_indice);
+    assert_eq!(efeito["requisicoes"], if com_indice { 6 } else { 8 });
+    conferir_releitura(
+        &pasta,
+        "POST publicacao_agendar",
+        com_indice,
+        &["GET procedimento_visualizar", "GET publicacao_listar"],
+    );
     assert_eq!(efeito["agendado"], true);
     assert_eq!(efeito["data"], "02/01/2027");
     assert_eq!(efeito["veiculo"], "Boletim sintético");
@@ -163,15 +168,25 @@ fn agendar_e_cancelar_publicacao(com_indice: bool, processo: &[&str]) {
     );
     let cancelado = json(&cancelado);
     assert_eq!(cancelado["cancelado"], true);
-    assert_eq!(cancelado["requisicoes"], if com_indice { 6 } else { 8 });
-    conferir_trabalho_e_releitura(&pasta, "POST publicacao_cancelar_agendamento", com_indice);
+    assert_eq!(cancelado["requisicoes"], if com_indice { 5 } else { 7 });
+    conferir_releitura(
+        &pasta,
+        "POST publicacao_cancelar_agendamento",
+        com_indice,
+        &["GET procedimento_visualizar"],
+    );
+    let total: u64 = [&proposta, &efeito, &cancelado]
+        .iter()
+        .map(|saida| saida["requisicoes"].as_u64().unwrap())
+        .sum();
+    assert_eq!(total, if com_indice { 16 } else { 20 });
     assert!(ler().agendamento.is_none());
     let novamente = executar(&pasta, &args, 16);
     assert_eq!(json(&novamente)["agendado"], true);
     assert!(ler().agendamento.is_some_and(|novo| novo != id));
 }
 
-fn conferir_trabalho_e_releitura(pasta: &Pasta, post: &str, com_indice: bool) {
+fn conferir_releitura(pasta: &Pasta, post: &str, com_indice: bool, depois: &[&str]) {
     let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
     let trilha: Vec<_> = eventos.lines().collect();
     let trabalho_e_arvore = ["GET procedimento_trabalhar", "GET procedimento_visualizar"];
@@ -186,10 +201,7 @@ fn conferir_trabalho_e_releitura(pasta: &Pasta, post: &str, com_indice: bool) {
     let [(envio, _)] = envios.as_slice() else {
         panic!("esperava um POST mutador: {trilha:?}");
     };
-    assert!(
-        trilha[envio + 1..].starts_with(&trabalho_e_arvore),
-        "{trilha:?}"
-    );
+    assert_eq!(&trilha[envio + 1..], depois, "{trilha:?}");
 }
 
 #[test]

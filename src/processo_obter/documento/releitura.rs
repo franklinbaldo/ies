@@ -22,6 +22,9 @@ pub(crate) fn reler_html_do_documento_publicado<V: EnvioDoProcesso>(
     envio: &mut V,
     antes: &DocumentoNaArvoreAberto,
 ) -> Result<Option<HtmlServido>, ErroDocumentoObter> {
+    if indice.ligado() {
+        return Ok(None);
+    }
     Ok(reler_documento_publicado(sessao, pedido, indice, envio, antes)?.map(|lido| lido.html))
 }
 
@@ -44,9 +47,6 @@ pub(crate) fn reler_documento_publicado<V: EnvioDoProcesso>(
     ) else {
         return Ok(None);
     };
-    if indice.ligado() {
-        return Ok(None);
-    }
     let leitura = leitura(&nup, pedido.unidade, false);
     let Some(aberta) = reler_arvore_publicada_com_html(
         sessao,

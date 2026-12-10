@@ -11,9 +11,7 @@ use crate::formulario_web::{
 use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::{
-    PedidoDoAnexo, PedidoDoDocumento, abrir_documento_com_unidade, reler_documento_com_unidade,
-};
+use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_com_unidade};
 use crate::tela_html::{Elemento, arvore};
 use crate::unidade_retornos::DataCivil;
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
@@ -369,16 +367,10 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
                     resposta.url_do_envio(),
                     doc,
                 )?;
-                let depois =
-                    reler_documento_com_unidade(sessao, &leitura, indice, &mut rede, &aberto)?;
-                ensure!(
-                    depois.id_documento == doc.id
-                        && depois.processo.id == doc.processo
-                        && depois.unidade == aberto.unidade,
-                    "Documento, processo ou unidade divergente na releitura"
-                );
-                let url_lista = link(&instalacao, &depois.html, doc.id, doc.processo)?;
-                let (lista, _) = obter_tela(&mut rede, &depois.cookie, &url_lista)?;
+                let arvore_fresca =
+                    super::reler_arvore(sessao, &leitura, indice, &mut rede, &aberto)?;
+                let url_lista = link(&instalacao, &arvore_fresca, doc.id, doc.processo)?;
+                let (lista, _) = obter_tela(&mut rede, &aberto.cookie, &url_lista)?;
                 conferir_lista(&instalacao, &lista, doc, &veiculo, &motivo, &pedido)
             })()
             .context(
