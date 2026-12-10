@@ -33,20 +33,109 @@ fn bdd_273_01_cli_previa_sem_cancelar_documento() {
 
 #[test]
 fn bdd_273_02_cli_um_cancelamento_com_releitura_e_sem_retry() {
-    conferir_cancelamento_com_releitura(&[], false);
+    conferir_cancelamento_com_releitura(&[], false, false);
 }
 
 #[test]
 fn cli_cancela_documento_e_rele_a_arvore_do_processo_informado() {
-    conferir_cancelamento_com_releitura(&["--processo", NUP_DO_DOCUMENTO], false);
+    conferir_cancelamento_com_releitura(&["--processo", NUP_DO_DOCUMENTO], false, false);
 }
 
 #[test]
-fn cli_cancelar_com_unidade_explicita_rele_trabalho_e_arvore() {
-    conferir_cancelamento_com_releitura(&[], true);
+fn cli_cancelar_com_unidade_explicitamente_conferida_rele_arvore_publicada() {
+    conferir_cancelamento_com_releitura(&[], true, false);
 }
 
-fn conferir_cancelamento_com_releitura(processo: &[&str], unidade_explicita: bool) {
+#[test]
+fn cli_cancelar_com_unidade_explicita_e_indice_vazio_rele_arvore_publicada() {
+    conferir_cancelamento_com_releitura(&[], true, true);
+}
+
+#[test]
+fn cli_cancelar_com_unidade_faz_fallback_se_a_arvore_direta_expira() {
+    let pasta = Pasta::nova();
+    let args = [
+        "--json",
+        "documento",
+        "--unidade",
+        "TESTE",
+        "cancelar",
+        DOC,
+        "--motivo",
+        "Teste ficticio",
+        "--confirmar",
+        "__sem_indice",
+        "__expirada_410",
+        "__eventos",
+        "__medir",
+    ];
+    let saida = executar_com_indisponivel(&pasta, &args, 9, 6);
+    assert!(
+        saida.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let feito = json(&saida);
+    assert_eq!(feito["confirmado"], true);
+    assert_eq!(feito["unidade"], "TESTE");
+    assert_eq!(feito["requisicoes"], 9);
+    let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(
+        eventos.lines().collect::<Vec<_>>(),
+        [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_cancelar",
+            "POST documento_cancelar",
+            "GET procedimento_visualizar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+        ]
+    );
+}
+
+#[test]
+fn cli_cancelar_com_unidade_nao_reabre_se_a_arvore_responde_503() {
+    let pasta = Pasta::nova();
+    let args = [
+        "--json",
+        "documento",
+        "--unidade",
+        "TESTE",
+        "cancelar",
+        DOC,
+        "--motivo",
+        "Teste ficticio",
+        "--confirmar",
+        "__sem_indice",
+        "__eventos",
+        "__medir",
+    ];
+    let saida = executar_com_indisponivel(&pasta, &args, 7, 6);
+    assert_eq!(saida.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&saida.stderr).contains("status: 503"));
+    let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(
+        eventos.lines().collect::<Vec<_>>(),
+        [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_cancelar",
+            "POST documento_cancelar",
+            "GET procedimento_visualizar",
+        ]
+    );
+}
+
+fn conferir_cancelamento_com_releitura(
+    processo: &[&str],
+    unidade_explicita: bool,
+    indice_vazio: bool,
+) {
     let pasta = Pasta::nova();
     if !processo.is_empty() {
         let (banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
@@ -57,17 +146,14 @@ fn conferir_cancelamento_com_releitura(processo: &[&str], unidade_explicita: boo
     if unidade_explicita {
         args.extend(["--unidade", "TESTE"]);
     }
-    args.extend([
-        "cancelar",
-        DOC,
-        "--motivo",
-        "Teste ficticio",
-        "--confirmar",
-        "__sem_indice",
-        "__eventos",
-        "__medir",
-    ]);
-    let requisicoes = if unidade_explicita { 8 } else { 7 };
+    args.extend(["cancelar", DOC, "--motivo", "Teste ficticio", "--confirmar"]);
+    args.push(if indice_vazio {
+        "__indice"
+    } else {
+        "__sem_indice"
+    });
+    args.extend(["__eventos", "__medir"]);
+    let requisicoes = 7;
     let confirmacao = executar(&pasta, &args, requisicoes);
     assert_eq!(
         confirmacao.status.code(),
@@ -79,6 +165,9 @@ fn conferir_cancelamento_com_releitura(processo: &[&str], unidade_explicita: boo
     let feito = json(&confirmacao);
     assert_eq!(feito["numero"], DOC);
     assert_eq!(feito["motivo"], "Teste ficticio");
+    if unidade_explicita {
+        assert_eq!(feito["unidade"], "TESTE");
+    }
     assert_eq!(feito["confirmado"], true);
     assert_eq!(feito["alterado"], true);
     assert_eq!(feito["reconciliado_por_leitura"], true);
@@ -93,9 +182,6 @@ fn conferir_cancelamento_com_releitura(processo: &[&str], unidade_explicita: boo
         "GET documento_cancelar",
         "POST documento_cancelar",
     ];
-    if unidade_explicita {
-        esperados.push("GET procedimento_trabalhar");
-    }
     esperados.push("GET procedimento_visualizar");
     assert_eq!(eventos.lines().collect::<Vec<_>>(), esperados);
 }

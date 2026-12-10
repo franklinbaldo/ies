@@ -8,6 +8,7 @@ use crate::consulta_do_controlador::id_decimal;
 use crate::indice_local::IndiceLocal;
 use crate::processo_obter::abertura::{ArvoreAberta, ler_arvore_aberta};
 use crate::tela_html::HtmlServido;
+use crate::transporte::FalhaTransporte;
 
 /// Relê uma árvore publicada pela tela de trabalho conferida no mesmo comando.
 pub(crate) fn reler_arvore_publicada<V: EnvioDoProcesso>(
@@ -110,7 +111,17 @@ fn reler_arvore_publicada_impl<V: EnvioDoProcesso>(
         return Ok(None);
     }
     let (contexto, mut rede) = preparar_abertura(sessao, pedido, indice, envio)?;
-    match rede.get(url)? {
+    let resposta = match rede.get(url) {
+        Ok(resposta) => resposta,
+        Err(ErroProcessoObter::Transporte(FalhaTransporte::Status(status)))
+            if matches!(status.status, 404 | 410) =>
+        {
+            contexto.esquecer_link_lido(AcaoDoSei::ProcedimentoVisualizar, id, url);
+            return Ok(None);
+        }
+        Err(erro) => return Err(erro),
+    };
+    match resposta {
         Lida::Html { html, .. } => match ler_arvore_aberta(&contexto, &html, id) {
             Ok(aberta) => {
                 let aberta =

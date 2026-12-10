@@ -36,6 +36,7 @@ const NUP_DO_DOCUMENTO: &str = "00001.000001/2026-01";
 mod testes_base_conhecimento;
 const INDISPONIVEL: &[u8] =
     b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+const LINK_EXPIRADO: &[u8] = b"HTTP/1.1 410 Gone\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 
 struct Pasta(PathBuf);
 impl Pasta {
@@ -400,10 +401,11 @@ fn executar_com_sessao_e_assinaturas(
     let sem_indice = args.contains(&"__sem_indice");
     let coletar_eventos = args.contains(&"__eventos");
     let medir = args.contains(&"__medir");
+    let link_expirado = args.contains(&"__expirada_410");
     let argumentos: Vec<_> = args
         .iter()
         .copied()
-        .filter(|arg| !["__indice", "__sem_indice", "__eventos", "__medir"].contains(arg))
+        .filter(|arg| !arg.starts_with("__"))
         .collect();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -467,7 +469,11 @@ fn executar_com_sessao_e_assinaturas(
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
             if indisponivel_em == Some(pedido) {
-                resposta = INDISPONIVEL.to_vec();
+                resposta = if link_expirado {
+                    LINK_EXPIRADO.to_vec()
+                } else {
+                    INDISPONIVEL.to_vec()
+                };
             }
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
