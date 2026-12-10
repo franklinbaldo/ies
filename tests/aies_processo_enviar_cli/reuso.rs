@@ -62,3 +62,23 @@ fn bdd_333_custo_compara_indice_desligado_e_aquecido() {
         .concat()
     );
 }
+
+#[test]
+fn envio_sem_manter_aberto_rele_arvore_da_abertura_apos_post() {
+    let mut confirmacao = args(true);
+    confirmacao.retain(|arg| *arg != "--manter-aberto");
+    let (saidas, pedidos, depois) = executar_com_indice(&[&confirmacao], true);
+    assert!(saidas[0].status.success(), "{pedidos:?}");
+    assert_eq!(json(&saidas[0])["requisicoes"], 8, "{pedidos:?}");
+    assert_eq!(depois.aberto_em, ["DESTINO"]);
+    assert_eq!(
+        pedidos,
+        [
+            ABERTURA_FRIA,
+            FORMULARIO,
+            ENVIO,
+            &["GET procedimento_visualizar"]
+        ]
+        .concat()
+    );
+}
