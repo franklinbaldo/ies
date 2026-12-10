@@ -121,8 +121,9 @@ fn replay_obter_texto_padrao_sete_instalacoes() {
             &gravacao::mime(detalhe.interacao),
         )
         .unwrap();
+        let dom_detalhe = crate::tela_html::arvore(&tela_detalhe);
         let formulario = crate::formulario_web::localizar_formulario(
-            &crate::tela_html::arvore(&tela_detalhe),
+            &dom_detalhe,
             "frmTextoPadraoInternoCadastro",
         )
         .unwrap();
