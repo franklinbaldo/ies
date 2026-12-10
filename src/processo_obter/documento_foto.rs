@@ -17,7 +17,7 @@ pub(crate) fn obter_foto_para_editar<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<FotoParaEditar, ErroDocumentoObter> {
-    abrir(sessao, pedido, FotoEAlvo, indice, envio)
+    abrir(sessao, pedido, FotoEAlvo, indice, envio, None)
 }
 
 #[derive(Clone, Copy)]
