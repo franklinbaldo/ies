@@ -277,6 +277,7 @@ enum Abertura {
     SemIndice,
     DoControle,
     DoIndice,
+    OfertaDocumental,
 }
 
 fn executar_requisicoes(
@@ -290,6 +291,7 @@ fn executar_requisicoes(
     let unidade = match abertura {
         Abertura::SemIndice => "",
         Abertura::DoControle | Abertura::DoIndice => "&infra_unidade_atual=110000001",
+        Abertura::OfertaDocumental => "&infra_sistema=100000100&infra_unidade_atual=110000001",
     };
     let (cert, identity) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -543,3 +545,6 @@ mod orgaos_processuais_goias;
 
 #[path = "aies_documento_buscar_cli/documental_paginada/externo_unico.rs"]
 mod externo_unico;
+
+#[path = "aies_documento_buscar_cli/abrir_resultado.rs"]
+mod abrir_resultado;

@@ -27,7 +27,7 @@ pub(in crate::processo_obter) fn pela_oferta_da_busca<V: EnvioDoProcesso, F: Fim
     };
     let conferir = || {
         let oferta = conferir_trabalho(
-            Some(url.as_str()),
+            Some(url.url()),
             sessao.url_do_controle,
             &contexto.instalacao,
             OrigemDoTrabalho::Pesquisa,
