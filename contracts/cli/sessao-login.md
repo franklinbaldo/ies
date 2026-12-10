@@ -216,7 +216,7 @@ em `CampoDasCredenciaisAusente(Senha)`.
 
 Refs #200; [decisão](../../docs/decisoes/sessao-login/relogin-de-leitura.md).
 Vale para `ies processo NUP`, `processo buscar`, `documento DOC`,
-`documento buscar`, `unidade listar-processos`, `recebidos`, `gerados`,
+`documento buscar`, `documento listar-versões`, `unidade listar-processos`, `recebidos`, `gerados`,
 `atual` e `colunas` sem `--definir`. **Escrita nunca reloga**:
 `concluir`, `reabrir`, `enviar`, `assinar` e `colunas --definir`, com ou
 sem `--confirmar` (a prévia também não, para não misturar sessões entre a
@@ -255,7 +255,8 @@ N₁ + N₂. Sem retry de outra natureza.
 
 **Saída.** Sem recomeço, nada muda. Com recomeço:
 
-- `processo NUP`, `processo buscar`, `documento DOC` e `documento buscar`
+- `processo NUP`, `processo buscar`, `documento DOC`, `documento buscar` e
+  `documento listar-versões`
   já publicam `requisicoes`: o valor passa a ser N₁ + login + N₂ (também
   no texto humano).
 - `unidade atual`, `colunas`, `listar-processos` (em cada lista do array),
