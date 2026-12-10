@@ -345,7 +345,8 @@ fn arvore_guardada_reduz_a_previa_e_a_confirmacao_de_assinatura() {
 
     let com_indice = ambiente();
     let (primeira, feitos) = executar(&com_indice, previa(), ate_a_tela(inicial()));
-    assert_eq!(primeira.unwrap().requisicoes, 5);
+    let primeira = primeira.unwrap();
+    assert_eq!(primeira.requisicoes, 5);
     assert_eq!(feitos, pedidos_ate_a_tela());
 
     let (quente, feitos) = executar(
@@ -371,6 +372,10 @@ fn arvore_guardada_reduz_a_previa_e_a_confirmacao_de_assinatura() {
 
     let mut sem_indice = ambiente();
     sem_indice.indice = IndiceLocal::desligado();
+    let (previa_sem_indice, feitos) = executar(&sem_indice, previa(), ate_a_tela(inicial()));
+    let previa_sem_indice = previa_sem_indice.unwrap();
+    assert_eq!(previa_sem_indice.requisicoes, 5);
+    assert_eq!(feitos, pedidos_ate_a_tela());
     let (fria, feitos) = executar(
         &sem_indice,
         confirmar(),
@@ -383,6 +388,8 @@ fn arvore_guardada_reduz_a_previa_e_a_confirmacao_de_assinatura() {
     assert_eq!(fria.requisicoes, 7);
     assert_eq!(feitos, pedidos_da_escrita());
     assert_eq!(fria.resultado, quente.resultado);
+    assert_eq!(previa_sem_indice.requisicoes + fria.requisicoes, 12);
+    assert_eq!(primeira.requisicoes + quente.requisicoes, 10);
 }
 
 #[test]
