@@ -65,6 +65,18 @@ fn replay_cancelamento_de_assinatura_externa_ufrj_no_acervo() {
         .derivar(&instalacao, &tela, "Correção de ensaio")
         .expect("formulário de cancelamento");
     assert!(post.interacao["response"]["url"].as_str() == Some(envio.url()));
+    let url_lista = lista.interacao["response"]["url"].as_str().unwrap();
+    assert!(releitura.interacao["response"]["url"].as_str() == Some(url_lista));
+    for campo in ["infra_sistema", "infra_unidade_atual"] {
+        let esperado = crate::consulta_do_controlador::id_decimal(url_lista, campo)
+            .expect("escopo numérico do gerenciador");
+        assert!(
+            [&url, envio.url()].iter().all(|endereco| {
+                crate::consulta_do_controlador::id_decimal(endereco, campo) == Ok(esperado)
+            }),
+            "{campo} deve coincidir no gerenciador, no modal e na submissão"
+        );
+    }
     // O acervo preservou o formulário e a resposta do POST. O corpo é derivado do formulário.
     let corpo = std::str::from_utf8(envio.corpo()).expect("formulário codificado");
     let pares: Vec<_> = corpo.split('&').collect();
