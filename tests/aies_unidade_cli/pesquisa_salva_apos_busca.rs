@@ -35,6 +35,15 @@ fn formulario(hash: &str) -> String {
 }
 
 fn executar_busca(pasta: &Pasta, hash: &str, dominio: &str) -> Output {
+    executar_busca_com_indice(pasta, hash, dominio, false)
+}
+
+fn executar_busca_com_indice(
+    pasta: &Pasta,
+    hash: &str,
+    dominio: &str,
+    formulario_guardado: bool,
+) -> Output {
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
     let url = pasta.privado(
@@ -51,15 +60,19 @@ fn executar_busca(pasta: &Pasta, hash: &str, dominio: &str) -> Output {
         let tls = TlsAcceptor::new(identidade).unwrap();
         let form = formulario(&hash);
         let menu = controle(&hash);
-        for (metodo, acao, html) in [
-            ("GET", "procedimento_controlar", menu),
-            ("GET", "protocolo_pesquisar", form),
-            (
-                "POST",
-                "protocolo_pesquisar",
-                "<div class='pesquisaSemResultado'>Nenhum registro encontrado.</div>".into(),
-            ),
-        ] {
+        let respostas = if formulario_guardado {
+            vec![("GET", "protocolo_pesquisar", form)]
+        } else {
+            vec![
+                ("GET", "procedimento_controlar", menu),
+                ("GET", "protocolo_pesquisar", form),
+            ]
+        };
+        for (metodo, acao, html) in respostas.into_iter().chain([(
+            "POST",
+            "protocolo_pesquisar",
+            "<div class='pesquisaSemResultado'>Nenhum registro encontrado.</div>".into(),
+        )]) {
             let mut tcp = aceitar(&proxy);
             assert!(cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
@@ -100,7 +113,7 @@ fn executar_busca(pasta: &Pasta, hash: &str, dominio: &str) -> Output {
         .env_remove("no_proxy")
         .env_remove("IES_CONFIG_FILE")
         .env_remove("IES_CREDENCIAIS_FILE")
-        .env_remove("IES_INDICE_FILE")
+        .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
         .env("IES_SEM_INDICE", "0")
         .output()
         .unwrap();
@@ -124,11 +137,12 @@ fn executar_busca(pasta: &Pasta, hash: &str, dominio: &str) -> Output {
 fn busca_de_processo_ou_documento_e_lista_pesquisas_salvas_compartilham_a_sessao() {
     for dominio in ["processo", "documento"] {
         let pasta = Pasta::com_modo(0o700);
-        assert!(!pasta.0.join("ies.sqlite3").exists());
+        let indice = pasta.0.join("indice/ies.sqlite3");
+        assert!(!indice.parent().unwrap().exists());
         let hash = "a".repeat(64);
         let busca = executar_busca(&pasta, &hash, dominio);
         let busca_json = json(&busca);
-        let banco = Connection::open(pasta.0.join("ies.sqlite3")).unwrap();
+        let banco = Connection::open(&indice).unwrap();
         let pesquisas_guardadas: i64 = banco
             .query_row(
                 "SELECT COUNT(*) FROM link_assinado WHERE acao = 'protocolo_pesquisar'",
@@ -144,37 +158,22 @@ fn busca_de_processo_ou_documento_e_lista_pesquisas_salvas_compartilham_a_sessao
                 |linha| linha.get(0),
             )
             .unwrap();
-        assert!(seletores_guardados <= 1);
-        let lista = if seletores_guardados == 1 {
-            executar_listagem_web_na_pasta_com_indice(
-                &pasta,
-                &["usuario", "listar-pesquisas-salvas"],
-                CONTEXTO,
-                true,
-                |hash| [telas(hash)[1].clone()],
-            )
-        } else {
-            executar_listagem_web_na_pasta_com_indice(
-                &pasta,
-                &["usuario", "listar-pesquisas-salvas"],
-                CONTEXTO,
-                true,
-                |hash| {
-                    let [pesquisa, seletor] = telas(hash);
-                    [pesquisa, seletor]
-                },
-            )
-        };
+        assert_eq!(seletores_guardados, 1, "domínio {dominio}");
+        let lista = executar_listagem_web_na_pasta_com_indice_em(
+            &pasta,
+            Some(&indice),
+            &["usuario", "listar-pesquisas-salvas"],
+            CONTEXTO,
+            true,
+            |hash| [telas(hash)[1].clone()],
+        );
         let lista_json = json(&lista);
         assert_eq!(busca_json["requisicoes"], 3, "domínio {dominio}");
         assert_eq!(
             busca_json["resultado"], "sem_resultado",
             "domínio {dominio}"
         );
-        assert_eq!(
-            lista_json["requisicoes"],
-            if seletores_guardados == 1 { 1 } else { 2 }
-        );
+        assert_eq!(lista_json["requisicoes"], 1);
         assert_eq!(lista_json["total_declarado"], 1);
         assert_eq!(
             lista_json["pesquisas"],
@@ -182,6 +181,78 @@ fn busca_de_processo_ou_documento_e_lista_pesquisas_salvas_compartilham_a_sessao
         );
         eprintln!(
             "domínio={dominio} busca={} lista={} total={}",
+            busca_json["requisicoes"],
+            lista_json["requisicoes"],
+            busca_json["requisicoes"].as_u64().unwrap()
+                + lista_json["requisicoes"].as_u64().unwrap()
+        );
+    }
+}
+
+#[test]
+fn busca_reusa_ofertas_da_mesma_sessao_e_lista_pesquisas_salvas_em_um_get() {
+    let pasta = Pasta::com_modo(0o700);
+    let indice = pasta.0.join("indice/ies.sqlite3");
+    assert!(!indice.parent().unwrap().exists());
+    let aquecimento = executar_listagem_web_na_pasta_com_indice_em(
+        &pasta,
+        Some(&indice),
+        &["usuario", "listar-pesquisas-salvas"],
+        CONTEXTO,
+        true,
+        |hash| {
+            let [pesquisa, seletor] = telas(hash);
+            [
+                ("procedimento_controlar", controle(hash)),
+                pesquisa,
+                seletor,
+            ]
+        },
+    );
+    assert_eq!(json(&aquecimento)["requisicoes"], 3);
+    assert_eq!(
+        json(&aquecimento)["pesquisas"],
+        serde_json::json!([{"id": "0042", "nome": "Minha pesquisa"}])
+    );
+
+    let banco = Connection::open(&indice).unwrap();
+    for acao in ["protocolo_pesquisar", "pesquisa_selecionar"] {
+        let contagem: i64 = banco
+            .query_row(
+                "SELECT COUNT(*) FROM link_assinado WHERE acao = ?1 AND unidade = '007' AND geracao_sessao <> ''",
+                [acao],
+                |linha| linha.get(0),
+            )
+            .unwrap();
+        assert_eq!(contagem, 1, "oferta {acao}");
+    }
+
+    for dominio in ["processo", "documento"] {
+        let busca = executar_busca_com_indice(&pasta, &"a".repeat(64), dominio, true);
+        let busca_json = json(&busca);
+        assert_eq!(busca_json["requisicoes"], 2, "domínio {dominio}");
+        assert_eq!(
+            busca_json["resultado"], "sem_resultado",
+            "domínio {dominio}"
+        );
+        let lista = executar_listagem_web_na_pasta_com_indice_em(
+            &pasta,
+            Some(&indice),
+            &["usuario", "listar-pesquisas-salvas"],
+            CONTEXTO,
+            true,
+            |hash| [telas(hash)[1].clone()],
+        );
+        let lista_json = json(&lista);
+        assert_eq!(lista_json["requisicoes"], 1, "domínio {dominio}");
+        assert_eq!(lista_json["total_declarado"], 1, "domínio {dominio}");
+        assert_eq!(
+            lista_json["pesquisas"],
+            serde_json::json!([{"id": "0042", "nome": "Minha pesquisa"}]),
+            "recibo preservado no domínio {dominio}"
+        );
+        eprintln!(
+            "ofertas quentes; domínio={dominio} busca={} lista={} total={}",
             busca_json["requisicoes"],
             lista_json["requisicoes"],
             busca_json["requisicoes"].as_u64().unwrap()
