@@ -349,6 +349,9 @@ pub(super) fn executar(
 ) -> anyhow::Result<()> {
     let mut envio = EnvioHttps;
     let mut rede = Contador::novo(&mut envio);
+    let oferta_previa = Instalacao::interpretar(sessao.origem).and_then(|instalacao| {
+        oferta::capturar(sessao, indice, &instalacao, cli.unidade.as_deref())
+    });
     let leitura = leitura(nup, cli.unidade.as_deref(), true);
     let (aberto, acoes) = abrir_para_escrever(sessao, &leitura, indice, &mut rede)?;
     if acoes.prazo?.is_none() {
@@ -367,6 +370,7 @@ pub(super) fn executar(
         let instalacao = Instalacao::interpretar(sessao.origem)
             .ok_or(FalhaDoPrazo::ConfirmacaoSemFormularioSeguro)?;
         oferta::tentar_reusar(
+            oferta_previa.as_ref(),
             sessao,
             indice,
             &mut rede,
