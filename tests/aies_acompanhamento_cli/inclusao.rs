@@ -237,7 +237,7 @@ fn abrir_processo_aquece_o_link_para_confirmar_o_acompanhamento() {
     let total_sem_indice = custo_abertura_sem_indice + 8;
     let total_com_indice = custo_abertura_com_indice + 4;
     assert_eq!(total_sem_indice, 12);
-    assert_eq!(total_com_indice, 10);
+    assert_eq!(total_com_indice, 8);
     assert_eq!(total_com_indice, total_sem_indice - 4);
     assert_eq!(
         total_com_indice, 8,
