@@ -14,6 +14,7 @@ use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
     DocumentoNaArvoreAberto, EnvioDoProcesso, ErroDocumentoObter, PedidoDoAnexo, PedidoDoDocumento,
     SessaoDoProcesso, abrir_documento_na_arvore, reler_html_do_documento_publicado,
+    reler_html_do_documento_publicado_com_unidade,
 };
 use crate::transporte::validacao_da_infra::mensagem_de_validacao_da_infra;
 use crate::transporte::{FalhaTransporte, decodificar_resposta};
@@ -220,7 +221,12 @@ fn verificar<V: EnvioDoProcesso>(
 ) -> Result<(bool, Option<String>), VerificacaoDaCienciaDoDocumento> {
     let id_procedimento = &antes.processo.id;
     let id_documento = &antes.id_documento;
-    let html = match reler_html_do_documento_publicado(sessao, abertura, indice, rede, antes)? {
+    let publicado = if abertura.unidade.is_some() {
+        reler_html_do_documento_publicado_com_unidade(sessao, abertura, indice, rede, antes)?
+    } else {
+        reler_html_do_documento_publicado(sessao, abertura, indice, rede, antes)?
+    };
+    let html = match publicado {
         Some(html) => html,
         None => {
             let novo = abrir_documento_na_arvore(sessao, abertura, indice, rede)?;

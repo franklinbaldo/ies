@@ -160,6 +160,7 @@ fn documento_ciente_com_unidade_explicita_rele_a_lista() {
         let trilha = eventos(&pasta);
         assert_eq!(resultado["unidade"], "TESTE");
         assert_eq!(resultado["requisicoes"], trilha.len());
+        assert_eq!(trilha.len(), if aquecer { 6 } else { 8 }, "{trilha:?}");
         assert_eq!(
             trilha
                 .iter()
@@ -172,10 +173,11 @@ fn documento_ciente_com_unidade_explicita_rele_a_lista() {
             .position(|p| p == "GET documento_ciencia")
             .unwrap();
         assert!(
-            trilha[escrita + 1..].ends_with(&[
-                String::from("GET procedimento_visualizar"),
-                String::from("GET protocolo_ciencia_listar"),
-            ]),
+            trilha[escrita + 1..]
+                == [
+                    String::from("GET procedimento_visualizar"),
+                    String::from("GET protocolo_ciencia_listar"),
+                ],
             "{trilha:?}"
         );
         eprintln!(
