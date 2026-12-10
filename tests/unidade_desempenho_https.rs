@@ -76,7 +76,7 @@ fn executar_com_mutacao(
     mutacao: Option<(&str, &str)>,
     json: bool,
 ) -> Output {
-    executar_rodadas(concluidos, de, ate, mutacao, json, 1).remove(0)
+    executar_rodadas(concluidos, de, ate, mutacao, json, 1, false).remove(0)
 }
 
 fn executar_rodadas(
@@ -86,6 +86,7 @@ fn executar_rodadas(
     mutacao: Option<(&str, &str)>,
     json: bool,
     rodadas: usize,
+    contencao: bool,
 ) -> Vec<Output> {
     let pasta = fixture_tls::Pasta::nova();
     let (cert, identidade_tls) = fixture_tls::identidade(&pasta.0, "sei.test");
@@ -97,6 +98,7 @@ fn executar_rodadas(
             "a".repeat(64)
         ),
     );
+    let indice = pasta.0.join("indice/desempenho.sqlite3");
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
     let servidor = escuta();
     let endereco = servidor.local_addr().unwrap();
@@ -157,7 +159,16 @@ fn executar_rodadas(
             eventos
         });
         let saidas: Vec<_> = (0..rodadas)
-            .map(|_| {
+            .map(|rodada| {
+                let mut gravador =
+                    (contencao && rodada > 0).then(|| Connection::open(&indice).unwrap());
+                let _reserva = gravador.as_mut().map(|banco| {
+                    let reserva = banco
+                        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                        .unwrap();
+                    reserva.execute("DELETE FROM link_assinado", []).unwrap();
+                    reserva
+                });
                 let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
                 if json {
                     comando.arg("--json");
@@ -171,7 +182,7 @@ fn executar_rodadas(
                     .env("IES_COOKIE_FILE", &cookie)
                     .env("IES_ORIGEM_FILE", &origem)
                     .env("SSL_CERT_FILE", &cert)
-                    .env("IES_INDICE_FILE", pasta.0.join("indice/desempenho.sqlite3"))
+                    .env("IES_INDICE_FILE", &indice)
                     .env_remove("IES_SEM_INDICE")
                     .env("https_proxy", format!("http://127.0.0.1:{porta}"))
                     .env("HOME", &pasta.0)
@@ -200,7 +211,7 @@ fn executar_rodadas(
 #[test]
 fn desempenho_binario_confere_periodo_e_modo_no_anti_ies() {
     for (concluidos, quantidade, tempo_medio) in [(false, 1234, "1d 3h"), (true, 25, "2h 5m")] {
-        let saidas = executar_rodadas(concluidos, "01/02/2024", "29/02/2024", None, true, 2);
+        let saidas = executar_rodadas(concluidos, "01/02/2024", "29/02/2024", None, true, 2, false);
         let saida = &saidas[0];
         assert!(saidas[1].status.success());
         assert_eq!(saida.stdout, saidas[1].stdout);
@@ -301,4 +312,17 @@ fn desempenho_binario_exibe_modo_e_total_de_tipos() {
             )
         );
     }
+}
+
+#[test]
+fn desempenho_binario_reutiliza_oferta_durante_escrita_no_indice() {
+    let saidas = executar_rodadas(false, "01/02/2024", "29/02/2024", None, true, 2, true);
+    for saida in &saidas {
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+    }
+    assert_eq!(saidas[0].stdout, saidas[1].stdout);
 }
