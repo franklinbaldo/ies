@@ -76,13 +76,7 @@ fn conferir_edicao(com_indice: bool, unidade: bool) {
     assert_eq!(gravacao["estado"], "confirmado");
     assert_eq!(
         gravacao["requisicoes"],
-        if com_indice && unidade {
-            5
-        } else if com_indice {
-            3
-        } else {
-            7
-        },
+        if com_indice { 3 } else { 7 },
         "{trilha:?}"
     );
     assert_eq!(gravacao["descricao_anterior"], anterior);
@@ -93,13 +87,7 @@ fn conferir_edicao(com_indice: bool, unidade: bool) {
     assert_eq!(repeticao["estado"], "sem_alteracao");
     assert_eq!(
         repeticao["requisicoes"],
-        if com_indice && unidade {
-            3
-        } else if com_indice {
-            1
-        } else {
-            5
-        },
+        if com_indice { 1 } else { 5 },
         "{trilha:?}"
     );
     let escritas: Vec<_> = trilha
@@ -199,7 +187,7 @@ fn cli_altera_descricao_recusando_oferta_de_outro_documento_no_indice() {
     assert_eq!(confirmada["id_documento"], "2");
     let explicita = json(&explicita);
     assert_eq!(explicita["estado"], "sem_alteracao");
-    assert_eq!(explicita["requisicoes"], 3);
+    assert_eq!(explicita["requisicoes"], 1, "{trilha:?}");
     assert_eq!(
         trilha
             .iter()
