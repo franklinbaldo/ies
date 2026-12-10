@@ -36,6 +36,8 @@ pub(super) fn buscar(
     let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
     let unidade = unidade_dos_links(sessao.url_do_controle).ok()?;
     let sistema = id_decimal(sessao.url_do_controle, "infra_sistema").ok()?;
+    // `--unidade` é sigla; a observação da mesma geração a liga ao id numérico
+    // da URL de Controle usada como chave da oferta.
     if pedido.unidade.is_some_and(|unidade| {
         indice.unidade_observada(instalacao, &geracao).as_deref() != Some(unidade)
     }) {

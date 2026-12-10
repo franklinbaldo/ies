@@ -280,6 +280,30 @@ fn cli_lista_publicacoes_com_arvore_guardada_e_unidade_opcional() {
         ["GET publicacao_listar"]
     );
 
+    let argumentos_unidade_divergente = [
+        "--json",
+        "documento",
+        "listar-publicacoes",
+        DOC,
+        "--unidade",
+        "OUTRA",
+        "__indice",
+        "__eventos",
+        "__medir",
+    ];
+    let recusada = executar(&pasta, &argumentos_unidade_divergente, 16);
+    let trilha_unidade_divergente = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert!(!recusada.status.success(), "{trilha_unidade_divergente}");
+    assert_eq!(
+        trilha_unidade_divergente.lines().next(),
+        Some("GET procedimento_trabalhar")
+    );
+    assert!(
+        !trilha_unidade_divergente
+            .lines()
+            .any(|evento| evento == "GET publicacao_listar")
+    );
+
     expirar_oferta_de_lista(&pasta);
     let (fallback, trilha_fallback) = consultar("__indice", None);
     assert_eq!(fallback["publicacoes"], fria["publicacoes"]);
