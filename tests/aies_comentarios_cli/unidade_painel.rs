@@ -89,38 +89,85 @@ fn cli_le_quadros_do_painel_da_unidade_ativa() {
     );
 }
 
+fn estado_com_painel() -> (rusqlite::Connection, iesei::instalacao::Instalacao) {
+    let (banco, origem) = estado(Modo::Desconhecida);
+    guardar(
+        &banco,
+        &origem,
+        CENARIO,
+        "TESTE",
+        &[Quadro {
+            titulo: "Prazos".into(),
+            rotulo: "Tipo".into(),
+            colunas: vec!["Processos".into()],
+            linhas: vec![Linha {
+                rotulo: "Em andamento".into(),
+                valores: vec!["12".into()],
+            }],
+        }],
+    )
+    .unwrap();
+    (banco, origem)
+}
+
+#[test]
+fn cli_status_web_guarda_oferta_para_painel() {
+    for (indice, custo_painel, trilha) in [
+        (
+            "__sem_indice",
+            2,
+            vec![
+                "GET procedimento_controlar",
+                "GET procedimento_controlar",
+                "GET painel_controle_visualizar",
+            ],
+        ),
+        (
+            "__indice",
+            1,
+            vec![
+                "GET procedimento_controlar",
+                "GET painel_controle_visualizar",
+            ],
+        ),
+    ] {
+        let ((local, web, painel), eventos) =
+            com_bancada(Modo::Desconhecida, estado_com_painel, |chamar| {
+                (
+                    chamar(&["--json", "status", indice]),
+                    chamar(&["--json", "status", "--verificar-controle-web", indice]),
+                    chamar(&["--json", "unidade", "painel", indice]),
+                )
+            });
+        for saida in [&local, &web, &painel] {
+            assert!(
+                saida.status.success(),
+                "{}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+        }
+        let local: Value = serde_json::from_slice(&local.stdout).unwrap();
+        assert_eq!(local["acesso_remoto"], false);
+        let web: Value = serde_json::from_slice(&web.stdout).unwrap();
+        assert_eq!(web["controle_web"], "observado");
+        assert_eq!(web["unidade_exibida"], "TESTE");
+        let painel: Value = serde_json::from_slice(&painel.stdout).unwrap();
+        assert_eq!(painel["unidade"], "TESTE");
+        assert_eq!(painel["quadros"][0]["linhas"][0]["valores"], json!(["12"]));
+        assert_eq!(painel["requisicoes"], custo_painel);
+        assert_eq!(eventos, trilha);
+    }
+}
+
 #[test]
 fn cli_painel_reusa_oferta_guardada_por_unidade_atual() {
-    let ((painel, outra), eventos) = com_bancada(
-        Modo::Desconhecida,
-        || {
-            let (banco, origem) = estado(Modo::Desconhecida);
-            guardar(
-                &banco,
-                &origem,
-                CENARIO,
-                "TESTE",
-                &[Quadro {
-                    titulo: "Prazos".into(),
-                    rotulo: "Tipo".into(),
-                    colunas: vec!["Processos".into()],
-                    linhas: vec![Linha {
-                        rotulo: "Em andamento".into(),
-                        valores: vec!["12".into()],
-                    }],
-                }],
-            )
-            .unwrap();
-            (banco, origem)
-        },
-        |chamar| {
-            assert!(chamar(&["--json", "unidade", "atual"]).status.success());
-            (
-                chamar(&["--json", "unidade", "painel"]),
-                chamar(&["--json", "--unidade", "OUTRA", "unidade", "painel"]),
-            )
-        },
-    );
+    let ((painel, outra), eventos) = com_bancada(Modo::Desconhecida, estado_com_painel, |chamar| {
+        assert!(chamar(&["--json", "unidade", "atual"]).status.success());
+        (
+            chamar(&["--json", "unidade", "painel"]),
+            chamar(&["--json", "--unidade", "OUTRA", "unidade", "painel"]),
+        )
+    });
     assert!(painel.status.success());
     let lida: Value = serde_json::from_slice(&painel.stdout).unwrap();
     assert_eq!(lida["unidade"], "TESTE");

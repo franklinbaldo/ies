@@ -13,6 +13,7 @@ pedido é economizado.
 
 | Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
 | --- | --- | --- | --- | --- |
+| Diagnosticar a sessão e abrir o painel da unidade ativa | `status` local faz 0 requisições. `status --verificar-controle-web` faz 1 GET nos dois cenários. | O painel faz 2 GETs sem índice ou 1 ao reutilizar a oferta do Controle consultado pelo diagnóstico Web. | 3 → 2 | [Bancada CLI](../../tests/aies_comentarios_cli/unidade_painel.rs) |
 | Ler o Controle após a sessão vencer, com renovação pelo próprio comando | 1 GET detecta o vencimento | 5 para login no roteiro UnB e 1 GET para refazer a leitura | 7 | [Bancada de transporte](../../src/sessao_login/tests_relogin.rs#L189) |
 | Ler o Controle após a sessão vencer, quando outro processo já a renovou | 1 GET detecta o vencimento | 1 GET com a sessão nova, sem novo login neste comando | 2 neste comando | [Bancada de transporte](../../src/sessao_login/tests_relogin.rs#L224) |
 | Listar um catálogo completo de tipos de processo e abrir a prévia de criação | 2 GETs | 3 → 2 ao reusar a oferta do catálogo | 5 → 4 | [Bancada CLI](../../tests/aies_processo_criar_cli/catalogo.rs) |
