@@ -11,7 +11,7 @@
 //!   árvore pelo número (a15), com as pastas abertas só se ele não estiver
 //!   à vista.
 use super::abertura::{ArvoreAberta, Contexto, Lida, Rede, fora_de_palpite};
-use super::documento::{ErroDocumentoObter, FimDaLeitura, NoLido, localizar};
+use super::documento::{ErroDocumentoObter, FimDaLeitura, NoLido, localizar, pela_oferta_da_busca};
 use super::fluxo::{abrir_processo, link_da_arvore, link_de_trabalho};
 use super::login::{DestinoDoRedirecionamento, destino};
 use super::{EnvioDoProcesso, ErroProcessoObter, ResolvidoPor, SessaoDoProcesso};
@@ -28,6 +28,7 @@ type Aberto = (ArvoreAberta, Option<String>, ResolvidoPor);
 /// `Ok(None)`: sem palpite no índice, ou palpite desmentido (esquecido).
 pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
     contexto: &Contexto<'_>,
+    sessao: &SessaoDoProcesso<'_>,
     rede: &mut Rede<'_, V>,
     numero: &str,
     leitura: F,
@@ -35,10 +36,10 @@ pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
 ) -> Result<Option<F::Lido>, ErroDocumentoObter> {
     let (indice, instalacao) = (contexto.indice, &contexto.instalacao);
     let Some(guardado) = indice.documento_por_numero(instalacao, numero) else {
-        return Ok(None);
+        return pela_oferta_da_busca(contexto, sessao, rede, numero, leitura);
     };
     let Some(nup) = indice.nup_por_id(instalacao, &guardado.id_procedimento) else {
-        return Ok(None);
+        return pela_oferta_da_busca(contexto, sessao, rede, numero, leitura);
     };
     let processo = contexto.com_nup(&nup);
     let arvore_guardada = if unidade_exigida {
@@ -50,7 +51,12 @@ pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
         Some(aberto) => Some(aberto),
         None => match link_de_trabalho(&processo, rede)? {
             Some(aberto) => Some(aberto),
-            None => entrada_com_documento(&processo, rede, &guardado, numero)?,
+            None => {
+                if let Some(lido) = pela_oferta_da_busca(contexto, sessao, rede, numero, leitura)? {
+                    return Ok(Some(lido));
+                }
+                entrada_com_documento(&processo, rede, &guardado, numero)?
+            }
         },
     };
     let Some((arvore_aberta, unidade, resolvido_por)) = aberto else {

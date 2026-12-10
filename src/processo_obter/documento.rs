@@ -11,17 +11,16 @@
 //! assinatura da lista branca é montada (ADR 0003); sem retry nem redirect.
 //! `--versao N` e a cópia de trabalho (#88) partem da árvore que o caminho
 //! abriu (contracts/cli/documento-obter-versoes.md).
-use super::abertura::{Contexto, Lida, Rede, concluir, fora_de_palpite, ler_arvore_aberta};
+use super::abertura::{Contexto, Lida, Rede, fora_de_palpite};
 use super::fluxo::{ler_controle_colhido, pesquisar_no_controle, pesquisar_pela_guardada};
 use super::{EnvioDoProcesso, ErroProcessoObter, ResolvidoPor, SessaoDoProcesso};
 use crate::arvore_processo::{
-    ConteudoNaArvore, DocumentoNaArvore, ErroArvore, NaturezaDoDocumento, ProcessoNaArvore,
-    ler_conteudo_na_arvore, ler_tela_do_documento, nup_declarado_na_arvore,
+    ConteudoNaArvore, DocumentoNaArvore, NaturezaDoDocumento, ProcessoNaArvore,
+    ler_conteudo_na_arvore,
 };
 use crate::documento::NumeroDocumento;
 use crate::indice_local::{IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
-use crate::pesquisa_web::redirecionamento::UrlDeTrabalho;
 use crate::processo::NumeroProcesso;
 use crate::propriedades_documento::PropriedadesDocumento;
 use crate::transporte::FalhaTransporte;
@@ -241,6 +240,7 @@ fn abrir<V: EnvioDoProcesso, F: FimDaLeitura>(
     }
     if let Some(obtido) = super::documento_indice::pelo_indice(
         &contexto,
+        sessao,
         &mut rede,
         numero,
         leitura,
@@ -250,6 +250,9 @@ fn abrir<V: EnvioDoProcesso, F: FimDaLeitura>(
     }
     pela_pesquisa(&contexto, sessao, &mut rede, numero, leitura)
 }
+
+mod oferta_pesquisa;
+pub(super) use oferta_pesquisa::pela_oferta_da_busca;
 
 fn pela_pesquisa<V: EnvioDoProcesso, F: FimDaLeitura>(
     contexto: &Contexto<'_>,
@@ -267,85 +270,7 @@ fn pela_pesquisa<V: EnvioDoProcesso, F: FimDaLeitura>(
         }
         Err(erro) => return Err(sem_trabalho(erro)),
     };
-    ler_pelo_trabalho(
-        contexto,
-        rede,
-        numero,
-        leitura,
-        redirecionado.id.as_str(),
-        redirecionado.trabalho,
-    )
-}
-
-fn ler_pelo_trabalho<V: EnvioDoProcesso, F: FimDaLeitura>(
-    contexto: &Contexto<'_>,
-    rede: &mut Rede<'_, V>,
-    numero: &str,
-    leitura: F,
-    id_documento: &str,
-    oferta: UrlDeTrabalho,
-) -> Result<F::Lido, ErroDocumentoObter> {
-    let processo = |erro| ErroDocumentoObter::Processo(erro);
-    let trabalho = oferta.as_str();
-    let (html, mime) = match rede.get(trabalho).map_err(processo)? {
-        Lida::Html { html, mime } => (html, mime),
-        outra @ (Lida::Redirecionamento(_) | Lida::Login | Lida::Falha(_)) => {
-            return Err(ErroDocumentoObter::Processo(fora_do_html(outra)));
-        }
-    };
-    let (tela, id_procedimento) = ler_tela_do_documento(
-        &contexto.instalacao,
-        &html,
-        id_documento,
-        contexto.unidade_pedida,
-    )
-    .map_err(|e| ErroDocumentoObter::Processo(ErroProcessoObter::Tela(e)))?;
-    contexto.aprender_pesquisa_rapida(trabalho, &html, &mime, &tela.unidade);
-    let html = match rede.get(tela.arvore.as_str()).map_err(processo)? {
-        Lida::Html { html, .. } => html,
-        outra @ (Lida::Redirecionamento(_) | Lida::Login | Lida::Falha(_)) => {
-            return Err(ErroDocumentoObter::Processo(fora_do_html(outra)));
-        }
-    };
-    let arvore_erro = |e| ErroDocumentoObter::Processo(ErroProcessoObter::Arvore(e));
-    let nup = nup_declarado_na_arvore(&html)
-        .ok_or(arvore_erro(ErroArvore::NoDoProcessoAusenteNaArvore))?;
-    let contexto = contexto.com_nup(&nup);
-    let aberta = ler_arvore_aberta(&contexto, &html, &id_procedimento).map_err(arvore_erro)?;
-    // A tela de trabalho veio do redirecionamento conferido da pesquisa e
-    // já validou processo e unidade; guardar esse link permite reabertura
-    // indexada sem repetir Controle e pesquisa.
-    concluir(
-        &contexto,
-        &aberta.arvore,
-        Some(trabalho),
-        tela.arvore.as_str(),
-    );
-    let aberta = super::pastas::completar(&contexto, rede, &html, aberta).map_err(processo)?;
-    contexto.aprender_documentos(&aberta.arvore);
-    let Some(no) = aberta
-        .arvore
-        .documentos
-        .iter()
-        .find(|d| d.id == id_documento)
-    else {
-        return Err(ErroDocumentoObter::DocumentoAusenteDaArvore);
-    };
-    if no.numero_sei.as_deref() != Some(numero) {
-        return Err(ErroDocumentoObter::NumeroSeiDaArvoreDiferenteDoPedido);
-    }
-    localizar(&aberta.arvore.documentos, numero)?;
-    let lido = NoLido {
-        html: &aberta.html,
-        no,
-        processo: &aberta.arvore.processo,
-        unidade: Some(tela.unidade),
-        resolvido_por: ResolvidoPor::PesquisaRapida,
-        trabalho: Some(oferta),
-        trabalho_processual: None,
-        arvore_publicada: Some(&tela.arvore),
-    };
-    leitura.concluir(&contexto.instalacao, rede, lido, numero)
+    oferta_pesquisa::ler_pelo_trabalho(contexto, rede, numero, leitura, redirecionado, None)
 }
 
 pub(super) fn localizar<'a>(
