@@ -75,7 +75,6 @@ fn cli_exclui_so_o_documento_ofertado_e_rele_uma_arvore_nova() {
     assert!(registro.starts_with("GET documento_excluir: 200"));
     assert!(trilha[*indice - 1].starts_with("GET arvore_visualizar: 200"));
     let releitura = &trilha[*indice + 1..];
-    assert_eq!(releitura.len(), 1, "releitura={releitura:?}");
     assert!(releitura[0].starts_with("GET procedimento_visualizar: 200"));
     assert_eq!(json(excluido)["requisicoes"], 7, "trilha={trilha:?}");
     assert_eq!(

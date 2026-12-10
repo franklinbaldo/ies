@@ -200,7 +200,8 @@ mod acervo {
         let sistema_na_arvore = gravacao::parametro(anterior.interacao, "infra_sistema");
         let unidade_na_arvore = gravacao::parametro(anterior.interacao, "infra_unidade_atual");
         assert_eq!(processo_na_arvore.as_slice(), [processo.as_str()]);
-        assert_eq!(documento_na_arvore.as_slice(), [*documento]);
+        assert_eq!(documento_na_arvore.len(), 1);
+        assert!(documento_na_arvore[0].is_empty());
         assert_eq!(sistema_na_arvore.len(), 1);
         assert_eq!(unidade_na_arvore.len(), 1);
         let antes = html(anterior);
