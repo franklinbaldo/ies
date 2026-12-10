@@ -182,9 +182,9 @@ fn oferta_do_destino<'a>(
     })
 }
 
-fn arvore_processual_da_origem<'a>(
-    aberto: &'a crate::processo_obter::DocumentoNaArvoreAberto,
-) -> Option<&'a EnderecoDaArvore> {
+fn arvore_processual_da_origem(
+    aberto: &crate::processo_obter::DocumentoNaArvoreAberto,
+) -> Option<&EnderecoDaArvore> {
     let endereco = aberto.arvore_publicada.as_ref()?;
     url_de_arvore_processual(endereco.as_str(), &aberto.processo.id).then_some(endereco)
 }
