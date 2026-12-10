@@ -1,5 +1,6 @@
 //! Mede criação, preparação do destino, inclusão e disponibilização no mesmo banco.
 use super::*;
+use crate::testes_ciencia_processo::executar_rastreando;
 use iesei::grupos_envio::{self, Escopo, Membro};
 
 struct Medicao {
@@ -156,12 +157,13 @@ fn medir(indice: bool) -> Medicao {
 
     let banco = Connection::open(caminho).unwrap();
     let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
-    let estado_bloco = iesei::blocos::listar(&banco, &instalacao, CENARIO, Tipo::Assinatura)
-        .unwrap()
-        .unwrap()
-        .linhas[0]
-        .estado
-        .clone();
+    let estado_bloco: String = banco
+        .query_row(
+            "SELECT estado FROM sim_bloco_linha WHERE origem=?1 AND cenario=?2 AND tipo='assinatura' AND numero=?3",
+            rusqlite::params![ORIGEM, CENARIO, novo],
+            |row| row.get(0),
+        )
+        .unwrap();
     let destinos = iesei::bloco_destino_sintetico::ler(&banco, &instalacao, CENARIO, novo)
         .unwrap()
         .unwrap()
