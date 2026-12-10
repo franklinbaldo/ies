@@ -335,11 +335,11 @@ pub(super) fn fora_de_palpite(localizacao: Option<&str>) -> ErroProcessoObter {
 /// A árvore confirmou a identidade: o índice aprende o par e o link dela.
 pub(super) fn concluir(
     contexto: &Contexto<'_>,
-    aberta: &ArvoreAberta,
+    arvore: &ArvoreLida,
     trabalho: Option<&str>,
     url_da_arvore: &str,
 ) {
-    let id = &aberta.arvore.processo.id;
+    let id = &arvore.processo.id;
     contexto
         .indice
         .registrar_processo(&contexto.instalacao, contexto.nup, id);
@@ -347,7 +347,4 @@ pub(super) fn concluir(
         contexto.aprender_link(AcaoDoSei::ProcedimentoTrabalhar, id, trabalho);
     }
     contexto.aprender_link(AcaoDoSei::ProcedimentoVisualizar, id, url_da_arvore);
-    if let Ok(Some(comentarios)) = &aberta.comentarios {
-        contexto.aprender_link(AcaoDoSei::ComentarioListar, id, comentarios.as_str());
-    }
 }

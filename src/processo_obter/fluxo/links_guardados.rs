@@ -38,7 +38,7 @@ pub(in crate::processo_obter) fn link_da_arvore<V: EnvioDoProcesso>(
     if let Lida::Html { html, .. } = rede.get(link.url())? {
         match ler_arvore_aberta(contexto, &html, &id) {
             Ok(aberta) => {
-                concluir(contexto, &aberta, None, link.url());
+                concluir(contexto, &aberta.arvore, None, link.url());
                 let aberta = pastas::completar(contexto, rede, &html, aberta)?;
                 return Ok(Some((aberta, None, ResolvidoPor::IndiceLink)));
             }

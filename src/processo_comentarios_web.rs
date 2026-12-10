@@ -278,6 +278,19 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
     let id = aberto.arvore.processo.id;
     let unidade_id = crate::indice_local::unidade_dos_links(sessao.url_do_controle)
         .map_err(|_| ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
+    if let Ok(Some(oferta)) = &acoes.comentarios {
+        let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
+        indice.guardar_link(
+            &instalacao,
+            crate::indice_local::ChaveDoLink {
+                geracao_sessao: &geracao,
+                unidade: &unidade_id,
+                acao: crate::acao_do_sei::AcaoDoSei::ComentarioListar,
+                alvo: &id,
+            },
+            oferta.as_str(),
+        );
+    }
     let resposta = rede.get_sem_seguir(endereco.as_str(), &cookie)?;
     if resposta.resposta.status_code == 302 {
         let cadastro_url = endereco_do_cadastro_vazio(
@@ -427,5 +440,38 @@ mod tests {
             endereco_do_cadastro_vazio(&instalacao, Some(&valido), &lista, "10", "110000002")
                 .is_err()
         );
+    }
+
+    #[test]
+    fn formulario_de_lista_exige_id_e_unidade_numerica_iguais() {
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let html = crate::tela_html::HtmlServido::de_teste(&format!(
+            "<form id='frmComentarioLista' action='controlador.php?acao=comentario_listar&id_procedimento=10&infra_unidade_atual=110000001&infra_hash={}'></form>",
+            "a".repeat(64)
+        ));
+        assert!(super::formulario_confirma_escopo(
+            &instalacao,
+            &html,
+            "frmComentarioLista",
+            crate::acao_do_sei::AcaoDoSei::ComentarioListar,
+            "10",
+            "110000001",
+        ));
+        assert!(!super::formulario_confirma_escopo(
+            &instalacao,
+            &html,
+            "frmComentarioLista",
+            crate::acao_do_sei::AcaoDoSei::ComentarioListar,
+            "11",
+            "110000001",
+        ));
+        assert!(!super::formulario_confirma_escopo(
+            &instalacao,
+            &html,
+            "frmComentarioLista",
+            crate::acao_do_sei::AcaoDoSei::ComentarioListar,
+            "10",
+            "110000002",
+        ));
     }
 }

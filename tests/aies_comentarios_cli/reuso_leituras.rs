@@ -151,7 +151,7 @@ fn arvore_aquecida_sem_oferta_de_lista_custa_dois_gets() {
         Modo::Completa,
         || estado(Modo::Completa),
         |chamar| {
-            let abertura = chamar(&["--json", "processo", NUP, "__limpar_comentarios"]);
+            let abertura = chamar(&["--json", "processo", NUP]);
             let leitura = chamar(&["--json", "processo", "comentarios", NUP]);
             let fria = chamar(&["--json", "processo", "comentarios", NUP, "__sem_indice"]);
             (abertura, leitura, fria)
@@ -193,13 +193,7 @@ fn cadastro_vazio_acrescenta_um_get_apos_arvore_aquecida() {
         Modo::LeituraVazia,
         || estado(Modo::LeituraVazia),
         |chamar| {
-            let abertura = chamar(&[
-                "--json",
-                "processo",
-                NUP,
-                "__indice",
-                "__limpar_comentarios",
-            ]);
+            let abertura = chamar(&["--json", "processo", NUP, "__indice"]);
             let aquecida = chamar(&["--json", "processo", "comentarios", NUP, "__indice"]);
             let fria = chamar(&["--json", "processo", "comentarios", NUP, "__sem_indice"]);
             (abertura, aquecida, fria)
