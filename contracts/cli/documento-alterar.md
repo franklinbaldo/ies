@@ -23,6 +23,12 @@ documento e processo, preserva os outros controles e relê o cadastro.
 A CLI confirma a nova descrição e compara tipo, acesso, nome na árvore
 e observações com os valores anteriores.
 
+Na mesma sessão e unidade, a prévia pode guardar a URL assinada do
+cadastro. Sem `--unidade`, a confirmação lê o formulário por essa URL,
+confere o documento, o processo e a unidade numérica, envia um POST e
+relê o cadastro. Se a oferta divergir, a CLI volta pela árvore antes de
+enviar. Consulte as [contagens de requisições](../../docs/performance/matriz-requisicoes-documentos.md).
+
 O [replay de Goiás](../../cassettes/go/documento-escritas-go--16f83179ecaa.md)
 cobre a oferta, o retorno `302` e o cadastro relido. O corpo do POST
 original está ausente. Ensaio da CLI em treinamento `NOT_RUN`.

@@ -13,6 +13,7 @@ pedido é economizado.
 
 | Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
 | --- | --- | --- | --- | --- |
+| Fazer a prévia e confirmar a alteração da descrição do mesmo documento | 3 na prévia com índice inicialmente vazio. Sem índice, 5. | Com o mesmo índice, a confirmação cai de 5 para 3. O formulário atual e a releitura continuam na trilha, com um único POST. Sem índice, a confirmação faz 7. | 8 → 6 com índice. Sem índice, 12. | [Antes da mudança](https://github.com/franklinbaldo/ies/actions/runs/48480011489) · [Com a oferta da prévia](https://github.com/franklinbaldo/ies/actions/runs/48479690987) · [Bancada CLI](../../tests/aies_documento_criar_cli/alterar_descricao.rs) |
 | Diagnosticar a sessão e abrir o painel da unidade ativa | `status` local faz 0 requisições. `status --verificar-controle-web` faz 1 GET nos dois cenários. | O painel faz 2 GETs sem índice ou 1 ao reutilizar a oferta do Controle consultado pelo diagnóstico Web. | 3 → 2 | [Bancada CLI](../../tests/aies_comentarios_cli/unidade_painel.rs) |
 | Ler o Controle após a sessão vencer, com renovação pelo próprio comando | 1 GET detecta o vencimento | 5 para login no roteiro UnB e 1 GET para refazer a leitura | 7 | [Bancada de transporte](../../src/sessao_login/tests_relogin.rs#L189) |
 | Ler o Controle após a sessão vencer, quando outro processo já a renovou | 1 GET detecta o vencimento | 1 GET com a sessão nova, sem novo login neste comando | 2 neste comando | [Bancada de transporte](../../src/sessao_login/tests_relogin.rs#L224) |

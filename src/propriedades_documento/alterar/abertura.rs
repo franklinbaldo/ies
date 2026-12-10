@@ -1,0 +1,202 @@
+//! O cadastro continua fresco quando a oferta da prévia já está no índice.
+use super::{ACAO, PropriedadesLidas, cadastro_do_documento, ler_formulario, ler_link};
+use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
+use crate::consulta_do_controlador::id_decimal;
+use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
+use crate::instalacao::Instalacao;
+use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
+use crate::processo_obter::{
+    EnvioDoProcesso, PedidoDoDocumento, SessaoDoProcesso, abrir_documento_com_unidade,
+};
+use crate::tela_html::{HtmlServido, arvore};
+use crate::transporte::{FalhaTransporte, envio_post::decodificar_tela_get, sessao::CookieLido};
+use anyhow::Context;
+
+pub(super) struct CadastroAberto {
+    pub(super) processo: String,
+    pub(super) documento: String,
+    pub(super) unidade: Option<String>,
+    pub(super) url: String,
+    pub(super) html: HtmlServido,
+    pub(super) mime: String,
+    pub(super) cookie: CookieLido,
+    pub(super) propriedades: PropriedadesLidas,
+    pub(super) unidade_da_oferta: Option<String>,
+}
+
+fn unidade_do_formulario(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    processo: &str,
+    documento: &str,
+    unidade: &str,
+) -> bool {
+    let dom = arvore(html);
+    cadastro_do_documento(&dom, documento, processo)
+        .ok()
+        .and_then(|form| form.atributo("action"))
+        .is_some_and(|action| {
+            id_decimal(action, "infra_unidade_atual") == Ok(unidade)
+                && conferir_endereco_relativo_por(
+                    instalacao,
+                    action,
+                    ACAO,
+                    "id_procedimento",
+                    processo,
+                )
+                .is_ok()
+        })
+}
+
+impl CadastroAberto {
+    pub(super) fn releitura_confere_unidade(
+        &self,
+        instalacao: &Instalacao,
+        html: &HtmlServido,
+    ) -> bool {
+        self.unidade_da_oferta.as_ref().is_none_or(|unidade| {
+            unidade_do_formulario(instalacao, html, &self.processo, &self.documento, unidade)
+        })
+    }
+}
+
+fn pelo_indice<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    instalacao: &Instalacao,
+    rede: &mut Contador<'_, V>,
+) -> anyhow::Result<Option<CadastroAberto>> {
+    if pedido.unidade.is_some() {
+        return Ok(None);
+    }
+    let Some(documento) = indice.documento_por_numero(instalacao, pedido.numero.as_str()) else {
+        return Ok(None);
+    };
+    if let Some(nup) = pedido.processo
+        && indice.id_por_nup(instalacao, nup.as_str()).as_ref() != Some(&documento.id_procedimento)
+    {
+        return Ok(None);
+    }
+    let Ok(unidade) = unidade_dos_links(sessao.url_do_controle) else {
+        return Ok(None);
+    };
+    let cookie = sessao.cookie.lido()?;
+    let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
+    let chave = ChaveDoLink {
+        geracao_sessao: &geracao,
+        unidade: &unidade,
+        acao: ACAO,
+        alvo: &documento.id_documento,
+    };
+    let Some(oferta) = indice.link(instalacao, chave) else {
+        return Ok(None);
+    };
+    let url = oferta.url();
+    let base = format!("{}/", instalacao.url_base());
+    let href = url.strip_prefix(&base);
+    if unidade_dos_links(url).as_ref() != Ok(&unidade)
+        || !href.is_some_and(|href| {
+            conferir_endereco_relativo_por(
+                instalacao,
+                href,
+                ACAO,
+                "id_procedimento",
+                &documento.id_procedimento,
+            )
+            .is_ok()
+                && conferir_endereco_relativo_por(
+                    instalacao,
+                    href,
+                    ACAO,
+                    "id_documento",
+                    &documento.id_documento,
+                )
+                .is_ok()
+        })
+    {
+        indice.esquecer_link_lido(instalacao, chave, url);
+        return Ok(None);
+    }
+    let resposta = rede.get_sem_seguir(url, &cookie)?;
+    match decodificar_tela_get(instalacao, url, resposta.resposta) {
+        Ok((html, mime)) => {
+            let processo = &documento.id_procedimento;
+            let alvo = &documento.id_documento;
+            if unidade_do_formulario(instalacao, &html, processo, alvo, &unidade)
+                && matches!(
+                    crate::controle_contexto::unidade_html(&arvore(&html)),
+                    Ok(None)
+                )
+                && let Ok(propriedades) = ler_formulario(&html, alvo, processo)
+            {
+                return Ok(Some(CadastroAberto {
+                    processo: documento.id_procedimento,
+                    documento: documento.id_documento,
+                    unidade: None,
+                    url: url.to_owned(),
+                    html,
+                    mime,
+                    cookie,
+                    propriedades,
+                    unidade_da_oferta: Some(unidade),
+                }));
+            }
+        }
+        Err(FalhaTransporte::Status(falha)) if matches!(falha.status, 302 | 404) => {}
+        Err(
+            FalhaTransporte::ControleRedirecionadoParaOLogin(_)
+            | FalhaTransporte::PaginaDeLoginRecebidaNoControle,
+        ) => return Err(FalhaDaTela::SessaoEncerrada(crate::erro_publico::SessaoEncerrada).into()),
+        Err(erro) => return Err(erro.into()),
+    }
+    indice.esquecer_link_lido(instalacao, chave, url);
+    Ok(None)
+}
+
+pub(super) fn abrir<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    instalacao: &Instalacao,
+    rede: &mut Contador<'_, V>,
+) -> anyhow::Result<CadastroAberto> {
+    if let Some(cadastro) = pelo_indice(sessao, pedido, indice, instalacao, rede)? {
+        return Ok(cadastro);
+    }
+    let aberto = abrir_documento_com_unidade(sessao, pedido, indice, rede)?;
+    let processo = aberto.processo.id;
+    let documento = aberto.id_documento;
+    let link = ler_link(instalacao, &aberto.html, &documento, &processo)?
+        .filter(|link| link.fonte == ACAO)
+        .context("AlteracaoDeDocumentoNaoOferecida")?;
+    let (html, mime) = obter_tela(rede, &aberto.cookie, &link.url)?;
+    let propriedades = ler_formulario(&html, &documento, &processo)?;
+    if let Ok(unidade) = unidade_dos_links(sessao.url_do_controle)
+        && unidade_dos_links(&link.url).as_ref() == Ok(&unidade)
+        && unidade_do_formulario(instalacao, &html, &processo, &documento, &unidade)
+    {
+        let geracao = crate::sessao_login::geracao_da_sessao(&aberto.cookie);
+        indice.guardar_link(
+            instalacao,
+            ChaveDoLink {
+                geracao_sessao: &geracao,
+                unidade: &unidade,
+                acao: ACAO,
+                alvo: &documento,
+            },
+            &link.url,
+        );
+    }
+    Ok(CadastroAberto {
+        processo,
+        documento,
+        unidade: aberto.unidade,
+        url: link.url,
+        html,
+        mime,
+        cookie: aberto.cookie,
+        propriedades,
+        unidade_da_oferta: None,
+    })
+}
