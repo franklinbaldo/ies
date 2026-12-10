@@ -336,7 +336,32 @@ fn troca_de_unidade_apaga_todos_os_links_da_instalacao() {
     indice
         .registrar_link(&outra, chave(G1), &url_outra)
         .unwrap();
-    assert_eq!(indice.esquecer_links_da_instalacao(&sei), Some(2));
+    let chave_autocomplete = |origem, geracao| crate::indice_local::ChaveDoAutocomplete {
+        origem,
+        geracao,
+        unidade: "110000001",
+        acao: crate::acao_do_sei::AcaoAjaxDoSei::ContatoAutoCompletarPesquisa,
+    };
+    let origem_sei = sei.url_base();
+    let origem_outra = outra.url_base();
+    let oferta = crate::indice_local::OfertaDeAutocomplete {
+        sigla: "TESTE".to_owned(),
+        referer: format!("{origem_sei}/controlador.php?acao=protocolo_pesquisar"),
+        url_relativa: "controlador_ajax.php?acao_ajax=contato_auto_completar_pesquisa".to_owned(),
+        codificacao: crate::formulario_web::CodificacaoDaTela::Utf8,
+        multiplo: true,
+    };
+    let primeira = chave_autocomplete(&origem_sei, G1);
+    let segunda = chave_autocomplete(&origem_sei, G2);
+    let fora = chave_autocomplete(&origem_outra, G1);
+    for chave in [&primeira, &segunda, &fora] {
+        indice.guardar_autocomplete(chave, &oferta);
+        assert!(indice.oferta_autocomplete(chave).is_some());
+    }
+    assert_eq!(indice.esquecer_links_da_instalacao(&sei), Some(4));
+    assert!(indice.oferta_autocomplete(&primeira).is_none());
+    assert!(indice.oferta_autocomplete(&segunda).is_none());
+    assert!(indice.oferta_autocomplete(&fora).is_some());
     assert_eq!(indice.link(&sei, chave(G1)), None);
     assert_eq!(indice.link(&sei, chave(G2)), None);
     assert!(indice.link(&outra, chave(G1)).is_some());

@@ -8,6 +8,9 @@ use crate::visao_do_controle::EnvioDoControle;
 use std::collections::VecDeque;
 use std::io::Cursor;
 
+#[path = "catalogos_reuso.rs"]
+mod reuso;
+
 const TERMO: &str = "Consulta de ensaio";
 
 struct Roteiro<'a> {

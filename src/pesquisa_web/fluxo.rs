@@ -163,16 +163,55 @@ pub(crate) fn buscar_sugestoes<V: EnvioDoControle>(
     envio: &mut V,
 ) -> Result<SugestoesDaPesquisa, ErroBuscaDeProcesso> {
     let mut requisicoes = ContagemDeRequisicoes::default();
+    let acao = catalogo.acao();
+    if let Some(oferta) = colheita.oferta_autocomplete(acao, unidade_pedida) {
+        let instalacao =
+            Instalacao::interpretar(sessao.origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+        match super::selecoes::sugerir(
+            envio,
+            &instalacao,
+            &oferta,
+            sessao.cookie,
+            catalogo,
+            termo,
+            &mut requisicoes,
+        ) {
+            Ok(sugestoes) => {
+                return Ok(SugestoesDaPesquisa {
+                    unidade: oferta.sigla,
+                    requisicoes: requisicoes.total_u8(),
+                    sugestoes,
+                });
+            }
+            Err(ErroBuscaDeProcesso::ContatoConsultaRecusada) => {}
+            Err(ErroBuscaDeProcesso::Transporte(erro))
+                if erro
+                    .status_http()
+                    .is_some_and(|recusa| matches!(recusa.status, 404 | 410)) => {}
+            Err(erro) => return Err(erro),
+        }
+        colheita.esquecer_autocomplete_lido(acao, &oferta);
+    }
     let aberta = abrir_pesquisa(sessao, unidade_pedida, colheita, &mut requisicoes, envio)?;
+    let tela = servida(&aberta.tela)?;
+    let oferta = super::selecoes::oferta_de_catalogo(&tela, &aberta.unidade, catalogo)?;
     let sugestoes = super::selecoes::sugerir(
         envio,
         &aberta.instalacao,
-        &servida(&aberta.tela)?,
+        &oferta,
         sessao.cookie,
         catalogo,
         termo,
         &mut requisicoes,
     )?;
+    colheita.guardar_autocomplete(acao, &oferta);
+    for outro in CatalogoDaPesquisa::TODOS {
+        if outro.acao() != acao
+            && let Ok(oferta) = super::selecoes::oferta_de_catalogo(&tela, &aberta.unidade, outro)
+        {
+            colheita.guardar_autocomplete(outro.acao(), &oferta);
+        }
+    }
     Ok(SugestoesDaPesquisa {
         unidade: aberta.unidade,
         requisicoes: requisicoes.total_u8(),

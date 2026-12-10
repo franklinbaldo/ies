@@ -6,8 +6,8 @@
 //! com efeito avaliado (`ConsultaSemEfeitoObservado`).
 use super::leitura::UrlHttps;
 use super::{
-    EfeitoAvaliado, ErroSubmissaoFormulario, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
-    codificar_corpo,
+    CodificacaoDaTela, EfeitoAvaliado, ErroSubmissaoFormulario, ResultadoDoEnvio,
+    SubmissaoDerivada, TelaServida, codificar_corpo,
 };
 use crate::acao_do_sei::{AcaoAjaxDoSei, AcaoDaSubmissao};
 use crate::consulta_do_controlador::ConsultaDoControlador;
@@ -28,6 +28,30 @@ pub(crate) fn derivar_consulta_ajax(
     consulta: &ConsultaAjax,
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
+    url_declarada: &str,
+    campos: &[(&str, &str)],
+) -> Result<SubmissaoDerivada, ErroSubmissaoFormulario> {
+    derivar_consulta_ajax_com_origem(consulta, instalacao, tela.into(), url_declarada, campos)
+}
+
+pub(crate) struct OrigemDaConsultaAjax<'a> {
+    pub(crate) url: &'a str,
+    pub(crate) codificacao: CodificacaoDaTela,
+}
+
+impl<'a> From<&TelaServida<'a>> for OrigemDaConsultaAjax<'a> {
+    fn from(tela: &TelaServida<'a>) -> Self {
+        Self {
+            url: tela.url,
+            codificacao: tela.codificacao,
+        }
+    }
+}
+
+pub(crate) fn derivar_consulta_ajax_com_origem(
+    consulta: &ConsultaAjax,
+    instalacao: &Instalacao,
+    tela: OrigemDaConsultaAjax<'_>,
     url_declarada: &str,
     campos: &[(&str, &str)],
 ) -> Result<SubmissaoDerivada, ErroSubmissaoFormulario> {

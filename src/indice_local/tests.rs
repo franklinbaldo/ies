@@ -224,7 +224,7 @@ fn esquema_versionado_em_wal() {
     let modo: String = conexao
         .pragma_query_value(None, "journal_mode", |l| l.get(0))
         .unwrap();
-    assert_eq!((versao, modo.as_str()), (5, "wal"));
+    assert_eq!((versao, modo.as_str()), (6, "wal"));
 }
 
 #[test]
