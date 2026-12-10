@@ -136,7 +136,7 @@ fn buscar_com_oferta<A: AlvoDaPesquisa, V: EnvioDoControle>(
         });
         let contato_avancado =
             super::super::selecoes::contato_selecionado(&selecoes, filtros.avancados);
-        A::colher(&resposta, colheita, &resultado.url);
+        A::colher(&resposta, colheita, &resultado.url, pedido.termo);
         Ok(BuscaRealizada {
             unidade: oferta.unidade.clone(),
             resposta,

@@ -228,13 +228,17 @@ fn interpretar(localizacao: &str) -> Result<RespostaDeDocumentos, ErroPesquisaPr
 #[test]
 fn redirecionamento_com_id_documento_vira_documento_unico() {
     let resposta = interpretar(&localizacao_de_documento("4321", "8765")).unwrap();
-    assert_eq!(
-        resposta,
-        RespostaDeDocumentos::DocumentoUnico {
-            documento: "8765".to_owned(),
-            processo: IdProcedimento::novo("4321").unwrap(),
-        }
-    );
+    assert!(!format!("{resposta:?}").contains("infra_hash"));
+    let RespostaDeDocumentos::DocumentoUnico {
+        documento,
+        processo,
+        ..
+    } = resposta
+    else {
+        panic!("esperado documento único");
+    };
+    assert_eq!(documento, "8765");
+    assert_eq!(processo, IdProcedimento::novo("4321").unwrap());
 }
 
 #[test]

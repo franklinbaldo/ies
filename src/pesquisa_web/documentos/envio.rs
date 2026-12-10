@@ -60,11 +60,11 @@ impl AlvoDaPesquisa for EmDocumentos {
             RespostaDoEnvio::Redirecionamento(redirecionamento) => {
                 let p = interpretar_redirecionamento(redirecionamento, instalacao)?;
                 let documento = documento_do_trabalho(&p.trabalho)?;
-                // A URL de trabalho é descartada: abrir a árvore não é buscar.
                 Ok(EnvioInterpretado {
                     resposta: RespostaDeDocumentos::DocumentoUnico {
                         documento,
                         processo: p.id,
+                        oferta: p.trabalho,
                     },
                     html: None,
                     trabalho: None,
@@ -89,18 +89,36 @@ impl AlvoDaPesquisa for EmDocumentos {
         }
     }
 
-    fn colher(resposta: &RespostaDeDocumentos, colheita: &Colheita<'_>, url_do_envio: &str) {
-        if let RespostaDeDocumentos::Lista(lista) = resposta {
-            for documento in &lista.documentos {
-                if let Some(oferta) = &documento.oferta_trabalho {
-                    colheita.colher_trabalho_documental(
-                        url_do_envio,
-                        &documento.numero_sei,
-                        &oferta.id_documento,
-                        &oferta.href,
-                    );
+    fn colher(
+        resposta: &RespostaDeDocumentos,
+        colheita: &Colheita<'_>,
+        url_do_envio: &str,
+        termo: &str,
+    ) {
+        match resposta {
+            RespostaDeDocumentos::Lista(lista) => {
+                for documento in &lista.documentos {
+                    if let Some(oferta) = &documento.oferta_trabalho {
+                        colheita.colher_trabalho_documental(
+                            url_do_envio,
+                            &documento.numero_sei,
+                            &oferta.id_documento,
+                            &oferta.href,
+                        );
+                    }
                 }
             }
+            RespostaDeDocumentos::DocumentoUnico {
+                documento, oferta, ..
+            } if !termo.is_empty() && termo.bytes().all(|byte| byte.is_ascii_digit()) => {
+                colheita.colher_trabalho_documental(
+                    url_do_envio,
+                    termo,
+                    documento,
+                    oferta.as_str(),
+                );
+            }
+            _ => {}
         }
     }
 }
