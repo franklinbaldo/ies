@@ -1,6 +1,6 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{barra_do_no, endereco::conferir_endereco_relativo_por};
-use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::consulta_do_controlador::{ConsultaDoControlador, id_decimal};
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
@@ -74,7 +74,7 @@ fn conferir_url(
     )?)
 }
 
-fn link(
+pub(crate) fn link(
     instalacao: &Instalacao,
     html: &str,
     documento: &str,
@@ -98,8 +98,18 @@ fn link(
 fn ler(
     instalacao: &Instalacao,
     html: &HtmlServido,
+    alvo: (&str, &str),
+    numero: &str,
+) -> anyhow::Result<Vec<Publicacao>> {
+    ler_com_escopo(instalacao, html, alvo, numero, None)
+}
+
+fn ler_com_escopo(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
     (documento, processo): (&str, &str),
     numero: &str,
+    oferta: Option<&str>,
 ) -> anyhow::Result<Vec<Publicacao>> {
     let dom = arvore(html);
     let mut forms = dom.com_id("frmPublicacaoLista");
@@ -112,6 +122,15 @@ fn ler(
         .atributo("action")
         .context("AcaoDePublicacoesAusente")?;
     conferir_url(instalacao, action, documento, processo)?;
+    if let Some(oferta) = oferta {
+        for campo in ["infra_sistema", "infra_unidade_atual"] {
+            let valor = id_decimal(oferta, campo)?;
+            ensure!(
+                id_decimal(action, campo) == Ok(valor),
+                "Escopo de publicações divergente no formulário"
+            );
+        }
+    }
     let mut totais = form.com_id("hdnInfraNroItens");
     let total: usize = totais
         .next()
@@ -209,11 +228,12 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
         let mut rede = Contador::novo(&mut envio);
         if let Some(oferta) = reuso::buscar(&instalacao, sessao, &pedido, indice) {
             match obter_tela(&mut rede, &oferta.cookie, &oferta.url) {
-                Ok((html, _)) => match ler(
+                Ok((html, _)) => match ler_com_escopo(
                     &instalacao,
                     &html,
                     (&oferta.documento, &oferta.processo),
                     &oferta.numero,
+                    Some(&oferta.url),
                 ) {
                     Ok(publicacoes) => {
                         imprimir(
