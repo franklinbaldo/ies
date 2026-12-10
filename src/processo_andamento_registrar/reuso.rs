@@ -54,13 +54,7 @@ pub(super) fn guardar_apos_previa(
             sistema_id,
             unidade_id,
         ),
-        escopo(
-            arvore,
-            AcaoDoSei::ProcedimentoVisualizar,
-            oferta.id,
-            sistema_id,
-            unidade_id,
-        ),
+        escopo_da_arvore(arvore, oferta.id, sistema_id, unidade_id),
         escopo(
             historico.as_str(),
             AcaoDoSei::ProcedimentoConsultarHistorico,
@@ -169,25 +163,22 @@ pub(super) fn abrir<V: EnvioDoProcesso>(
         &id,
         sistema,
         unidade,
-    ) || !escopo(
-        arvore.url(),
-        AcaoDoSei::ProcedimentoVisualizar,
-        &id,
-        sistema,
-        unidade,
-    ) || !escopo(
-        historico.url(),
-        AcaoDoSei::ProcedimentoConsultarHistorico,
-        &id,
-        sistema,
-        unidade,
-    ) || !escopo(
-        acao.url(),
-        AcaoDoSei::ProcedimentoAtualizarAndamento,
-        &id,
-        sistema,
-        unidade,
-    ) {
+    ) || !escopo_da_arvore(arvore.url(), &id, sistema, unidade)
+        || !escopo(
+            historico.url(),
+            AcaoDoSei::ProcedimentoConsultarHistorico,
+            &id,
+            sistema,
+            unidade,
+        )
+        || !escopo(
+            acao.url(),
+            AcaoDoSei::ProcedimentoAtualizarAndamento,
+            &id,
+            sistema,
+            unidade,
+        )
+    {
         return Ok(None);
     }
 
@@ -346,6 +337,29 @@ fn escopo(url: &str, acao: AcaoDoSei, id: &str, sistema: &str, unidade: &str) ->
         && query.unico("id_procedimento") == Ok(id)
         && id_decimal(url, "infra_sistema") == Ok(sistema)
         && id_decimal(url, "infra_unidade_atual") == Ok(unidade)
+}
+
+/// O iframe vincula a identidade e a ação; algumas telas não repetem o
+/// contexto numérico, que é provado pela unidade da tela de trabalho e pela
+/// chave do índice. Se publicado, o contexto precisa coincidir.
+fn escopo_da_arvore(url: &str, id: &str, sistema: &str, unidade: &str) -> bool {
+    let Some((_, query)) = url.split_once('?') else {
+        return false;
+    };
+    let Ok(query) = ConsultaDoControlador::ler(query) else {
+        return false;
+    };
+    let campo_compativel = |nome, esperado| {
+        let mut valores = query.valores(nome);
+        match valores.next() {
+            None => true,
+            Some(valor) => valor == esperado && valores.next().is_none(),
+        }
+    };
+    query.acao() == Ok(AcaoDoSei::ProcedimentoVisualizar.como_na_url())
+        && query.unico("id_procedimento") == Ok(id)
+        && campo_compativel("infra_sistema", sistema)
+        && campo_compativel("infra_unidade_atual", unidade)
 }
 
 fn esquecer(
