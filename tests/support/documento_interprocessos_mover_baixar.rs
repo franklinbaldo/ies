@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn executar(
+pub fn executar(
     indice_vazio: bool,
     args_mover: &[&str],
     args_baixar: &[&str],

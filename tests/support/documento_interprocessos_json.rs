@@ -2,7 +2,7 @@ use std::process::Output;
 
 use serde_json::Value;
 
-pub(super) fn json(saida: &Output) -> Value {
+pub fn json(saida: &Output) -> Value {
     serde_json::from_slice(&saida.stdout).unwrap_or_else(|e| {
         panic!(
             "JSON inválido: {e}; exit={:?}; stderr={}",
