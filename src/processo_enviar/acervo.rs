@@ -161,12 +161,14 @@ fn verificacao(
 fn replay_de_processo_enviar_no_acervo() {
     let mut contagem = Contagem::new();
     let mut observacoes_grupo = Vec::new();
+    let mut reuso_arvore = BTreeMap::<(&'static str, &'static str), u64>::new();
     let lidos = percorrer(&["procedimento_enviar"], |card, nome, json| {
         let Some(inst) = gravacao::instalacao(json) else {
             return;
         };
         let mut unidade: Option<String> = None;
         let mut aberto_em: BTreeMap<String, Option<Vec<String>>> = BTreeMap::new();
+        let mut url_arvore: BTreeMap<String, String> = BTreeMap::new();
         let mut tela: Option<Tela> = None;
         let mut itens: Vec<(String, String)> = Vec::new();
         let mut escrita: Option<Escrita> = None;
@@ -175,6 +177,38 @@ fn replay_de_processo_enviar_no_acervo() {
             let id = gravacao::id_procedimento(r.interacao)
                 .or_else(|| gravacao::id_da_pesquisa_rapida(r.interacao))
                 .unwrap_or_default();
+            if r.operacao == "procedimento_visualizar" && r.metodo == "GET" {
+                if let Some(escrita) = escrita.as_ref().filter(|escrita| escrita.id == id) {
+                    let depois = html_da_resposta(r.interacao).ok().and_then(|h| {
+                        let nup = nup_declarado_na_arvore(&h)?;
+                        let arvore = ler_arvore(&h, &nup, &id).ok()?;
+                        siglas(&arvore.aberto_em)
+                    });
+                    let origem = match (escrita.unidade.as_ref(), depois.as_ref()) {
+                        (Some(unidade), Some(siglas)) if siglas.contains(unidade) => {
+                            "origem-mantida"
+                        }
+                        (Some(_), Some(_)) => "origem-fechada",
+                        _ => "estado-depois-ilegivel",
+                    };
+                    let comparacao = match (
+                        r.status,
+                        url_arvore.get(&id),
+                        r.interacao["response"]["url"].as_str(),
+                    ) {
+                        (200, Some(antes), Some(depois)) if antes == depois => "200-url-igual",
+                        (200, Some(_), Some(_)) => "200-url-diferente",
+                        (200, _, _) => "200-url-ausente",
+                        (302, _, _) => "302",
+                        _ => "outro-status",
+                    };
+                    *reuso_arvore.entry((origem, comparacao)).or_default() += 1;
+                } else if r.status == 200
+                    && let Some(url) = r.interacao["response"]["url"].as_str()
+                {
+                    url_arvore.insert(id.clone(), url.to_owned());
+                }
+            }
             let html = || html_da_resposta(r.interacao).ok();
             match (r.operacao, r.metodo, r.status) {
                 ("procedimento_trabalhar", "GET", 200) => {
@@ -314,6 +348,9 @@ fn replay_de_processo_enviar_no_acervo() {
         ],
         "o envio múltiplo e o reenvio devem ser observados separadamente"
     );
+    for ((origem, resposta), ocorrencias) in &reuso_arvore {
+        eprintln!("Árvore após POST em cassette, {origem}, resposta={resposta}: {ocorrencias}");
+    }
     let mut s = format!("{lidos} cassettes lidas.\n\n| Leitor | Classe |");
     for i in INSTALACOES {
         let _ = write!(s, " {i} |");
