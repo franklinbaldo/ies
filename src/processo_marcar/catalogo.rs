@@ -366,9 +366,7 @@ pub(crate) fn executar_atribuicao<V: EnvioDoProcesso>(
                 ..pedido
             },
         ),
-        nup,
-        (&aberto.arvore.processo.id, unidade),
-        (rotulo, texto),
+        (nup, (&aberto.arvore.processo.id, unidade), (rotulo, texto)),
         &mut rede,
         submissao,
         &link,
@@ -379,16 +377,13 @@ pub(crate) fn executar_atribuicao<V: EnvioDoProcesso>(
 fn finalizar_atribuicao<V: EnvioDoProcesso>(
     cli: &Cli,
     contexto: (&SessaoDoProcesso<'_>, &IndiceLocal, &PedidoDoProcesso<'_>),
-    nup: &NumeroProcesso,
-    destino: (&str, &str),
-    marcador: (&Rotulo, Option<&str>),
+    efeito: (&NumeroProcesso, (&str, &str), (&Rotulo, Option<&str>)),
     rede: &mut Contador<'_, V>,
     submissao: crate::formulario_web::SubmissaoDerivada,
     oferta: &crate::marcadores_processo::EnderecoDosMarcadores,
 ) -> anyhow::Result<()> {
     let (sessao, indice, pedido) = contexto;
-    let (id, unidade) = destino;
-    let (rotulo, texto) = marcador;
+    let (nup, (id, unidade), (rotulo, texto)) = efeito;
     let mut tentativa = false;
     let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
         tentativa = true;

@@ -393,7 +393,13 @@ fn conferir(
         String::from_utf8_lossy(&releitura.stderr)
     );
     let processo: serde_json::Value = serde_json::from_slice(&releitura.stdout).unwrap();
-    let total = usize::from(!sem_marcadores && !confirmado);
+    let total = if sem_marcadores {
+        0
+    } else if confirmado {
+        usize::from(matches!(caso, Caso::RetirarConfirmado))
+    } else {
+        1
+    };
     assert_eq!(processo["marcadores_total_declarado"], total);
     assert_eq!(processo["marcadores"].as_array().unwrap().len(), total);
     assert_eq!(persistido.total_declarado, total);
@@ -402,6 +408,10 @@ fn conferir(
         assert_eq!(processo["marcadores"][0]["rotulo"], "501#Revisão");
         assert_eq!(processo["marcadores"][0]["texto"], "Conferir");
         assert_eq!(persistido.itens[0].id, "501");
+    }
+    if matches!(caso, Caso::RetirarConfirmado) {
+        assert_eq!(processo["marcadores"][0]["rotulo"], "502#Acompanhar");
+        assert_eq!(persistido.itens[0].id, "502");
     }
     assert_eq!(
         pedidos.iter().filter(|p| p.starts_with("POST ")).count(),
