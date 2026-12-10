@@ -282,7 +282,7 @@ fn consultar<V: EnvioDoProcesso>(
                 Err(erro) => return Err(erro.into()),
             }
         }
-        indice.esquecer_link(&instalacao, chave);
+        indice.esquecer_link_lido(&instalacao, chave, link.url());
     }
     let aberto = abrir_documento_na_arvore(sessao, pedido, indice, rede)?;
     let identidade = (aberto.id_documento.as_str(), aberto.processo.id.as_str());
