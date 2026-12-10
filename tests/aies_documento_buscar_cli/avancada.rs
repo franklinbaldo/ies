@@ -460,6 +460,60 @@ fn cli_catalogo_assunto_lista_sem_submeter_a_pesquisa() {
 }
 
 #[test]
+fn cli_catalogo_assunto_reusa_o_autocomplete_na_segunda_consulta() {
+    let caso = PEN3_ASSUNTO;
+    let args = [
+        "assunto",
+        "buscar",
+        caso.termo,
+        "--unidade",
+        "TESTE",
+        "--json",
+    ];
+    let medir = |indice| {
+        let pasta = Pasta::nova_com_indice();
+        let primeira = executar_requisicoes(
+            &pasta,
+            &args,
+            EstadoDeBusca::CatalogoAssunto(caso),
+            3,
+            Abertura::Catalogo {
+                indice,
+                quente: false,
+            },
+        );
+        let segunda = executar_requisicoes(
+            &pasta,
+            &args,
+            EstadoDeBusca::CatalogoAssunto(caso),
+            if indice { 1 } else { 3 },
+            Abertura::Catalogo {
+                indice,
+                quente: indice,
+            },
+        );
+        [primeira, segunda].map(|saida| {
+            assert!(
+                saida.status.success(),
+                "{}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+            serde_json::from_slice::<Value>(&saida.stdout).unwrap()
+        })
+    };
+    let desligado = medir(false);
+    let inicialmente_vazio = medir(true);
+    for (recibos, contagens) in [(&desligado, [3, 3]), (&inicialmente_vazio, [3, 1])] {
+        for (recibo, contagem) in recibos.iter().zip(contagens) {
+            assert_eq!(recibo["requisicoes"], contagem);
+            assert_eq!(recibo["unidade"], "TESTE");
+            assert_eq!(recibo["sugestoes"], desligado[0]["sugestoes"]);
+        }
+    }
+    eprintln!("assunto: 3+3 sem índice; 3+1 com SQLite inicialmente vazio");
+}
+
+#[test]
 fn pesquisa_avancada_goias_recusa_totais_contraditorios_em_ambas_as_paginas() {
     let mut banco = Connection::open_in_memory().unwrap();
     banco_cassettes::iniciar(&banco).unwrap();
