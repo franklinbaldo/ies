@@ -73,8 +73,8 @@ fn cli_lista_acessos_externos_ativos_e_cancelados_sem_post() {
 }
 
 #[test]
-fn trabalho_guardado_reduz_a_segunda_leitura_com_unidade_conferida() {
-    let ((primeira, segunda, sem_indice), eventos) = com_bancada(
+fn oferta_guardada_reduz_a_segunda_leitura_com_unidade_conferida() {
+    let ((primeira, segunda, sem_indice, outra_unidade), eventos) = com_bancada(
         Modo::Completa,
         || {
             let (mut banco, origem) = estado(Modo::Desconhecida);
@@ -91,7 +91,20 @@ fn trabalho_guardado_reduz_a_segunda_leitura_com_unidade_conferida() {
         },
         |chamar| {
             let sem_indice = [COMANDO, &["__sem_indice"]].concat();
-            (chamar(COMANDO), chamar(COMANDO), chamar(&sem_indice))
+            let outra_unidade = [
+                "--json",
+                "--unidade",
+                "OUTRA",
+                "processo",
+                "acessos-externos",
+                NUP,
+            ];
+            (
+                chamar(COMANDO),
+                chamar(COMANDO),
+                chamar(&sem_indice),
+                chamar(&outra_unidade),
+            )
         },
     );
     let json = |saida: &std::process::Output| -> Value {
@@ -112,23 +125,28 @@ fn trabalho_guardado_reduz_a_segunda_leitura_com_unidade_conferida() {
     assert_eq!(primeira["total"], sem_indice["total"]);
     assert_eq!(primeira["processo"], sem_indice["processo"]);
     assert_eq!(primeira["requisicoes"], 4);
-    assert_eq!(segunda["requisicoes"], 3);
+    assert_eq!(segunda["requisicoes"], 1);
     assert_eq!(sem_indice["requisicoes"], 4);
+    assert!(!outra_unidade.status.success());
     assert_eq!(
-        eventos,
+        eventos[..9],
         [
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
         ]
+    );
+    assert!(!eventos[9..].is_empty());
+    assert!(
+        eventos[9..]
+            .iter()
+            .all(|evento| evento != "GET acesso_externo_gerenciar")
     );
 }
 
