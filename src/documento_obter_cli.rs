@@ -178,8 +178,11 @@ fn obter(
                     cache_host: versoes.cache.then_some(host.as_str()),
                 },
             };
-            let reaproveitado = match arvore_compartilhada.as_ref() {
-                Some(arvore) => obter_documento_na_arvore_do_lote(
+            let mut resultado = if let (Some(nup), Some(arvore)) =
+                (processo, arvore_compartilhada.as_ref())
+                && arvore.nup == nup.as_str()
+            {
+                obter_documento_na_arvore_do_lote(
                     &sessao,
                     &pedido,
                     versoes,
@@ -187,11 +190,7 @@ fn obter(
                     &mut EnvioHttps,
                     com_propriedades,
                     arvore,
-                )?,
-                None => None,
-            };
-            let mut resultado = if let Some(documento) = reaproveitado {
-                Ok(documento)
+                )
             } else {
                 obter_documento_com_propriedades(
                     &sessao,

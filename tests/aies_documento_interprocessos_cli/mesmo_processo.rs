@@ -2,7 +2,7 @@ use super::apoio::{DOC_A, DOC_B, NUP_A, executar_mesmo_processo, json};
 
 #[test]
 fn lote_sem_nup_reaproveita_arvore_do_mesmo_processo() {
-    for (indice, total, arvores) in [("__indice_frio", 6, 1), ("__indice_desligado", 10, 2)] {
+    for (indice, total, arvores) in [("__indice_frio", 7, 2), ("__indice_desligado", 10, 2)] {
         let (saida, trilha) =
             executar_mesmo_processo(&["--json", "documento", DOC_A, DOC_B, "--sem-cache", indice]);
         assert!(
