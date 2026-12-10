@@ -35,10 +35,14 @@ fn relogin_reusa_controle_para_ler_documento() {
                     .unwrap()
                     .contains("Conteúdo de teste")
             );
-            assert_eq!(valor["requisicoes"], 9, "{trilha:?}");
-            assert_eq!(trilha.pedidos_por_etapa, [1, 4, 4]);
+            let controle_extra = usize::from(sem_indice);
+            assert_eq!(valor["requisicoes"], 9 + controle_extra, "{trilha:?}");
+            if sem_indice {
+                assert_eq!(trilha.acoes[5], "procedimento_controlar");
+            }
+            assert_eq!(trilha.pedidos_por_etapa, [1, 4, 4 + controle_extra]);
             assert_eq!(
-                &trilha.acoes[5..8],
+                &trilha.acoes[5 + controle_extra..8 + controle_extra],
                 [
                     "protocolo_pesquisa_rapida",
                     "procedimento_trabalhar",

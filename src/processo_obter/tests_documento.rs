@@ -281,7 +281,6 @@ fn propriedades_consulta_apenas_o_cadastro_servido_sem_escrita() {
         &amb.indice,
         &mut roteiro,
         true,
-        None,
     );
     assert_eq!(roteiro.respostas_restantes(), 0);
     let lido = r.unwrap();
@@ -348,7 +347,6 @@ fn propriedades_do_documento_fechado_consultam_formulario_publicado() {
         &amb.indice,
         &mut roteiro,
         true,
-        None,
     )
     .unwrap();
     let link = format!(
@@ -398,7 +396,6 @@ fn propriedades_sem_link_publicado_recusam_sem_cadastro() {
         &amb.indice,
         &mut roteiro,
         true,
-        None,
     )
     .unwrap_err();
     assert_eq!(erro, ErroDocumentoObter::PropriedadesNaoPublicadasNaBarra);

@@ -314,7 +314,6 @@ fn executar_sintetico(
         indice,
         &mut envio,
         false,
-        None,
     ) {
         Ok(lido) => lido,
         Err(erro) => return Resultado::Recusado(ErroSalvarNoSei::LeituraDoDocumento(erro)),

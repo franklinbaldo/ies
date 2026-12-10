@@ -12,7 +12,6 @@
 //! `--versao N` e a cópia de trabalho (#88) partem da árvore que o caminho
 //! abriu (contracts/cli/documento-obter-versoes.md).
 use super::abertura::{Contexto, Lida, Rede, fora_de_palpite};
-use super::fluxo::controle_do_relogin::para_pesquisa_de_documento;
 use super::fluxo::{ler_controle_colhido, pesquisar_no_controle, pesquisar_pela_guardada};
 use super::{EnvioDoProcesso, ErroProcessoObter, ResolvidoPor, SessaoDoProcesso};
 use crate::arvore_processo::{
@@ -120,7 +119,7 @@ pub(crate) fn obter_documento_com_versoes<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<DocumentoObtido, ErroDocumentoObter> {
-    obter_documento_com_propriedades(sessao, pedido, versoes, indice, envio, false, None)
+    obter_documento_com_propriedades(sessao, pedido, versoes, indice, envio, false)
 }
 
 /// Leitura Web com GET adicional do cadastro observado, quando solicitado.
@@ -131,7 +130,6 @@ pub(crate) fn obter_documento_com_propriedades<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
     propriedades: bool,
-    controle_do_relogin: Option<crate::transporte::envio_post::TelaDoControle>,
 ) -> Result<DocumentoObtido, ErroDocumentoObter> {
     let leitura = LeituraDoNo {
         anexo: pedido.anexo,
@@ -140,7 +138,7 @@ pub(crate) fn obter_documento_com_propriedades<V: EnvioDoProcesso>(
         indice,
         url_do_controle: sessao.url_do_controle,
     };
-    abrir(sessao, pedido, leitura, indice, envio, controle_do_relogin)
+    abrir(sessao, pedido, leitura, indice, envio)
 }
 
 /// O documento aberto até a árvore conferida, sem o GET do conteúdo: o
@@ -151,7 +149,7 @@ pub(crate) fn abrir_documento_na_arvore<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<DocumentoNaArvoreAberto, ErroDocumentoObter> {
-    abrir(sessao, pedido, SoArvore(false), indice, envio, None)
+    abrir(sessao, pedido, SoArvore(false), indice, envio)
 }
 
 /// Carrega a tela que publica a unidade antes de abrir a árvore.
@@ -161,7 +159,7 @@ pub(crate) fn abrir_documento_com_unidade<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<DocumentoNaArvoreAberto, ErroDocumentoObter> {
-    abrir(sessao, pedido, SoArvore(true), indice, envio, None)
+    abrir(sessao, pedido, SoArvore(true), indice, envio)
 }
 
 mod aberto;
@@ -227,7 +225,6 @@ fn abrir<V: EnvioDoProcesso, F: FimDaLeitura>(
     leitura: F,
     indice: &IndiceLocal,
     envio: &mut V,
-    controle_do_relogin: Option<crate::transporte::envio_post::TelaDoControle>,
 ) -> Result<F::Lido, ErroDocumentoObter> {
     let instalacao = Instalacao::interpretar(sessao.origem).ok_or(ErroDocumentoObter::Processo(
         ErroProcessoObter::Transporte(FalhaTransporte::OrigemNaoAutorizada),
@@ -259,7 +256,7 @@ fn abrir<V: EnvioDoProcesso, F: FimDaLeitura>(
         envio,
         cookie,
         requisicoes: crate::transporte::contagem::ContagemDeRequisicoes::default(),
-        controle_do_relogin,
+        controle_do_relogin: None,
     };
     if let Some(nup) = pedido.processo {
         let contexto = contexto.com_nup(nup.as_str());
@@ -299,10 +296,7 @@ fn pela_pesquisa<V: EnvioDoProcesso, F: FimDaLeitura>(
     let redirecionado = match pesquisar_pela_guardada(contexto, sessao, rede, numero) {
         Ok(Some(redirecionado)) => redirecionado,
         Ok(None) => {
-            let controle = match para_pesquisa_de_documento(contexto, rede, numero) {
-                Some(controle) => controle,
-                None => ler_controle_colhido(contexto, sessao, rede).map_err(processo)?,
-            };
+            let controle = ler_controle_colhido(contexto, sessao, rede).map_err(processo)?;
             pesquisar_no_controle(contexto, &controle, rede, numero).map_err(sem_trabalho)?
         }
         Err(erro) => return Err(sem_trabalho(erro)),
