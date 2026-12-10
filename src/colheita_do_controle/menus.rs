@@ -76,6 +76,10 @@ pub(super) fn colher(alvo: &Alvo<'_>, unidade: &str, nome: &str, html: &HtmlServ
             crate::processo_criar_menu::link_de_iniciar(instalacao, controle, html).ok(),
         ),
         (
+            AcaoDoSei::BaseConhecimentoPesquisar,
+            crate::base_conhecimento_cli::link_para_colheita(instalacao, html),
+        ),
+        (
             AcaoDoSei::InfraAcessoUsuarioListar,
             crate::unidade_lupa::destino(
                 html,
