@@ -154,6 +154,17 @@ pub(crate) fn abrir_documento_na_arvore<V: EnvioDoProcesso>(
     abrir(sessao, pedido, SoArvore(false), indice, envio, None)
 }
 
+/// Abre a árvore com o Controle autenticado pelo relogin desta leitura.
+pub(crate) fn abrir_documento_na_arvore_com_controle<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    controle: Option<crate::transporte::envio_post::TelaDoControle>,
+) -> Result<DocumentoNaArvoreAberto, ErroDocumentoObter> {
+    abrir(sessao, pedido, SoArvore(false), indice, envio, controle)
+}
+
 /// Carrega a tela que publica a unidade antes de abrir a árvore.
 pub(crate) fn abrir_documento_com_unidade<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
