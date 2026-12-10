@@ -13,6 +13,9 @@ struct Contagem {
     arvores_com_oferta: usize,
     arvores_oferta_escopada: usize,
     arvores_oferta_escopo_igual: usize,
+    ofertas_na_barra_do_processo: usize,
+    ofertas_na_barra_com_escopo: usize,
+    ofertas_na_barra_com_escopo_igual: usize,
     arvores_com_indicio_acao: usize,
     arvores_com_acao_em_script: usize,
     arvores_com_padrao_nos_acoes: usize,
@@ -158,6 +161,47 @@ fn contar(json: &serde_json::Value, c: &mut Contagem) {
                             && minusculo.contains("acoes")
                             && tem_indicio_acao_comentarios(&html),
                     );
+                    if let Some(instalacao) = gravacao::instalacao(json)
+                        && let Ok(Some(oferta)) = crate::arvore_processo::ler_link_dos_comentarios(
+                            &instalacao,
+                            html.as_str(),
+                            id,
+                        )
+                    {
+                        c.ofertas_na_barra_do_processo += 1;
+                        if let Some(query) = consulta(oferta.as_str()) {
+                            let id_oferta = query.unico("id_procedimento").ok();
+                            let unidade = numero(
+                                query
+                                    .valores("infra_unidade_atual")
+                                    .collect::<Vec<_>>()
+                                    .as_slice(),
+                            );
+                            let sistema = numero(
+                                query
+                                    .valores("infra_sistema")
+                                    .collect::<Vec<_>>()
+                                    .as_slice(),
+                            );
+                            if id_oferta == Some(id) && unidade.is_some() && sistema.is_some() {
+                                c.ofertas_na_barra_com_escopo += 1;
+                            }
+                            if id_oferta == Some(id)
+                                && unidade
+                                    == numero(&gravacao::parametro(
+                                        passo.interacao,
+                                        "infra_unidade_atual",
+                                    ))
+                                && sistema
+                                    == numero(&gravacao::parametro(
+                                        passo.interacao,
+                                        "infra_sistema",
+                                    ))
+                            {
+                                c.ofertas_na_barra_com_escopo_igual += 1;
+                            }
+                        }
+                    }
                     let links = documento
                         .elementos("a")
                         .filter_map(|no| no.atributo("href"))
@@ -288,15 +332,18 @@ fn replay_audita_identidade_e_unidade_do_gerenciador_comentarios_processo() {
     );
     println!("cassettes verificadas: {cassettes}");
     println!(
-        "cassette | instalação | árvore | árvore com oferta | oferta com escopo numérico | oferta igual à unidade do Controle | árvore com token de ação | token em script | padrão Nos[i].acoes | outra resposta com token de ação | GET 200 | lista processual | form | id igual | unidade numérica | unidade igual | vazia 302 | Location id igual | Location unidade numérica | Location unidade igual | cadastro GET | cadastro form | cadastro action ID igual | cadastro action unidade numérica | cadastro action unidade igual | URL repetida | repetida sem árvore"
+        "cassette | instalação | árvore | oferta em âncora | escopo na âncora | âncora igual ao Controle | oferta extraída de Nos[i].acoes | oferta de barra com escopo | oferta de barra igual ao Controle | árvore com token de ação | token em script | padrão Nos[i].acoes | outra resposta com token de ação | GET 200 | lista processual | form | id igual | unidade numérica | unidade igual | vazia 302 | Location id igual | Location unidade numérica | Location unidade igual | cadastro GET | cadastro form | cadastro action ID igual | cadastro action unidade numérica | cadastro action unidade igual | URL repetida | repetida sem árvore"
     );
     for ((nome, instalacao), c) in totais {
         println!(
-            "{nome} | {instalacao} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {}",
+            "{nome} | {instalacao} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {}",
             c.arvores,
             c.arvores_com_oferta,
             c.arvores_oferta_escopada,
             c.arvores_oferta_escopo_igual,
+            c.ofertas_na_barra_do_processo,
+            c.ofertas_na_barra_com_escopo,
+            c.ofertas_na_barra_com_escopo_igual,
             c.arvores_com_indicio_acao,
             c.arvores_com_acao_em_script,
             c.arvores_com_padrao_nos_acoes,
