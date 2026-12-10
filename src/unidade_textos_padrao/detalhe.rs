@@ -96,11 +96,7 @@ fn detalhe_direto(
     let (_, consulta) = acao.split_once('?').context("Ação sem parâmetros")?;
     let consulta = ConsultaDoControlador::ler(consulta)?;
     ensure!(
-        consulta.sem_chaves_repetidas()
-            && consulta
-                .valores("infra_sistema")
-                .next()
-                .is_none_or(|sistema| sistema == sistema_id),
+        consulta.sem_chaves_repetidas() && consulta.unico("infra_sistema")? == sistema_id,
         "Sistema do detalhe de texto padrão divergente"
     );
     let campos = campos(form)?;

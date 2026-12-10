@@ -345,6 +345,29 @@ fn detalhe_ofertado_incompativel_recusa_e_rele_catalogo_fresco() {
 }
 
 #[test]
+fn detalhe_ofertado_com_sistema_divergente_rele_catalogo_fresco() {
+    let listar = ["unidade", "listar-textos-padrao", "--json"];
+    let obter = ["texto-padrao", "obter", "007", "--json"];
+    let tela_incompativel =
+        detalhe("007").replace("infra_sistema=100000100", "infra_sistema=100000101");
+    let (saidas, contagens) = executar_fluxo_contado(
+        &[(listar.as_slice(), false), (obter.as_slice(), false)],
+        vec![
+            ("procedimento_controlar", 200, controle()),
+            (ACAO, 200, lista("007")),
+            (CONSULTAR, 200, tela_incompativel),
+            (ACAO, 200, lista("007")),
+            (CONSULTAR, 200, detalhe("007")),
+        ],
+    );
+    assert!(saidas.iter().all(|saida| saida.status.success()));
+    assert_eq!(contagens, [2, 3]);
+    let detalhe: Value = serde_json::from_slice(&saidas[1].stdout).unwrap();
+    assert_eq!(detalhe["id"], "007");
+    assert_eq!(detalhe["unidade"], "TESTE");
+}
+
+#[test]
 fn oferta_de_detalhe_com_http_403_permanece_terminal() {
     let listar = ["unidade", "listar-textos-padrao", "--json"];
     let obter = ["texto-padrao", "obter", "007", "--json"];
