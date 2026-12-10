@@ -136,7 +136,7 @@ mod tests {
     fn a_matriz_cobre_os_subcomandos_de_bloco_da_cli() {
         let cli = crate::Cli::command();
         let bloco = cli.find_subcommand("bloco").unwrap();
-        let matriz = include_str!("../docs/performance/matriz-requisicoes.md");
+        let matriz = include_str!("../docs/performance/matriz-requisicoes-blocos.md");
         for comando in bloco.get_subcommands().filter(|c| c.get_name() != "help") {
             let operacao = comando.get_name().replace('-', "_");
             let linha = format!("| `bloco.{operacao}` |");
