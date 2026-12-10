@@ -107,16 +107,19 @@ fn replay_documento_movido_go_confere_origem_e_destino() {
     let antes_html = html(antes);
     let antes = arvore_lida(antes, &antes_html);
     let origem_id = antes.processo.id.as_str();
+    let escopo_aceito = super::url_de_arvore_processual(url_antes, origem_id);
     let consulta_antes = consulta(url_antes);
     let ids_documentais = consulta_antes.valores("id_documento").collect::<Vec<_>>();
     let mesma_arvore_processual = url_antes == url_releitura
+        && escopo_aceito
         && consulta_antes.acao() == Ok("procedimento_visualizar")
         && consulta_antes.unico("id_procedimento") == Ok(origem_id)
         && (ids_documentais.is_empty() || ids_documentais == [""]);
     assert!(
         mesma_arvore_processual,
-        "escopo da árvore original: mesma URL={}, ação processual={}, mesmo processo={}, sem vínculo documental={}",
+        "escopo da árvore original: mesma URL={}, escopo reutilizável={}, ação processual={}, mesmo processo={}, sem vínculo documental={}",
         url_antes == url_releitura,
+        escopo_aceito,
         consulta_antes.acao() == Ok("procedimento_visualizar"),
         consulta_antes.unico("id_procedimento") == Ok(origem_id),
         ids_documentais.is_empty() || ids_documentais == [""]
