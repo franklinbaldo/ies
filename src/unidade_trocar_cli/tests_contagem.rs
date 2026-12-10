@@ -168,24 +168,44 @@ fn troca_com_menu_guardado_dispensa_o_get_do_controle() {
 }
 
 #[test]
-fn menu_guardado_recusado_volta_uma_vez_ao_controle() {
+fn menu_recusado_ou_de_outra_unidade_volta_uma_vez_ao_controle() {
     use crate::acao_do_sei::AcaoDoSei;
-    use crate::unidade_trocar::tests_apoio::url_da_troca;
+    use crate::unidade_trocar::tests_apoio::{ID_C, url_da_troca};
 
+    for recusa in [
+        Ok((404, "Não encontrado".to_owned(), None)),
+        html(tela().replace(ID_A, ID_C)),
+    ] {
+        let ambiente = crate::processo_concluir::tests_apoio::ambiente();
+        let colheita = colheita_aquecida(&ambiente.indice);
+        let mut respostas = vec![recusa];
+        respostas.extend(inicio());
+        let (resultado, pedidos, total) =
+            executar_com_colheita("PR-B", false, respostas, &colheita);
+        assert!(resultado.unwrap().controle_inicial.is_some());
+        assert_eq!(total, 3);
+        assert_eq!(
+            pedidos.iter().map(|p| p.url.as_str()).collect::<Vec<_>>(),
+            [url_da_troca(ID_A), url_controle(ID_A), url_da_troca(ID_A)]
+        );
+        assert!(pedidos.iter().all(|p| p.metodo == "GET"));
+        assert!(
+            colheita
+                .link(AcaoDoSei::InfraTrocarUnidade, "PR-A")
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn menu_guardado_com_a_unidade_solicitada_mantem_uma_requisicao() {
     let ambiente = crate::processo_concluir::tests_apoio::ambiente();
     let colheita = colheita_aquecida(&ambiente.indice);
-    let mut respostas = vec![Ok((404, "Não encontrado".to_owned(), None))];
-    respostas.extend(inicio());
-    let (resultado, pedidos, total) = executar_com_colheita("PR-B", false, respostas, &colheita);
-    assert!(resultado.unwrap().controle_inicial.is_some());
-    assert_eq!(total, 3);
-    assert_eq!(
-        pedidos.iter().map(|p| p.url.as_str()).collect::<Vec<_>>(),
-        [url_da_troca(ID_A), url_controle(ID_A), url_da_troca(ID_A)]
-    );
-    assert!(
-        colheita
-            .link(AcaoDoSei::InfraTrocarUnidade, "PR-A")
-            .is_none()
-    );
+    let (resultado, trilha, total) =
+        executar_com_colheita("PR-A", true, vec![html(tela())], &colheita);
+    let resultado = resultado.unwrap();
+    assert!(resultado.escolhida.is_none());
+    assert!(resultado.controle_novo.is_none());
+    assert_eq!(total, 1);
+    assert_eq!(trilha[0].metodo, "GET");
 }
