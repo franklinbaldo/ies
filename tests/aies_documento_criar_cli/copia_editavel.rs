@@ -160,6 +160,118 @@ fn copia_editavel_confirmada_compara_indice_desligado_e_ligado() {
 }
 
 #[test]
+fn previa_e_confirmacao_com_copia_editavel_medem_jornada() {
+    for com_indice in [false, true] {
+        let pasta = Pasta::nova();
+        let ((previa, confirmacao, fim_da_previa, total), trilha, estado) = executar_jornada(
+            &pasta,
+            false,
+            FalhaEdicao::Nenhuma,
+            false,
+            com_indice,
+            |_, _| {},
+            |comando, requisicoes| {
+                let previa = comando(&criar(false));
+                let fim_da_previa = requisicoes.lock().unwrap().len();
+                let confirmacao = comando(&criar(true));
+                let total = requisicoes.lock().unwrap().len();
+                (previa, confirmacao, fim_da_previa, total)
+            },
+        );
+
+        assert!(
+            previa.status.success(),
+            "prévia, índice={com_indice}: {}",
+            String::from_utf8_lossy(&previa.stderr)
+        );
+        assert!(
+            confirmacao.status.success(),
+            "confirmação, índice={com_indice}: {}",
+            String::from_utf8_lossy(&confirmacao.stderr)
+        );
+        let previa_json = json(&previa);
+        assert_eq!(previa_json["confirmado"], false);
+        assert!(previa_json.get("copia_editavel").is_none());
+        let confirmacao_json = json(&confirmacao);
+        assert_eq!(confirmacao_json["confirmado"], true);
+        assert_eq!(confirmacao_json["numero_sei"], "1000002");
+        assert_eq!(
+            confirmacao_json["copia_editavel"]["arquivo"],
+            "1000002.v2.html"
+        );
+        assert_eq!(
+            previa_json["requisicoes"].as_u64(),
+            Some(fim_da_previa as u64)
+        );
+        assert_eq!(
+            confirmacao_json["requisicoes"].as_u64(),
+            Some((total - fim_da_previa) as u64)
+        );
+        assert_eq!(fim_da_previa, 7, "prévia CLI: {trilha:?}");
+        assert_eq!(
+            total - fim_da_previa,
+            if com_indice { 8 } else { 13 },
+            "confirmação CLI: {trilha:?}"
+        );
+        assert_eq!(total, trilha.len());
+        assert_eq!(estado.documentos.len(), 2);
+        let processo = processos::ler(&estado.banco, &estado.instalacao, CENARIO, "10")
+            .unwrap()
+            .unwrap();
+        assert_eq!(processo.aberto_em, ["TESTE"]);
+
+        let pedidos_da_previa = &trilha[..fim_da_previa];
+        let pedidos_da_confirmacao = &trilha[fim_da_previa..];
+        assert_eq!(
+            pedidos_da_previa
+                .iter()
+                .filter(|pedido| pedido.starts_with("POST documento_gerar:"))
+                .count(),
+            0,
+            "prévia não pode enviar escrita: {pedidos_da_previa:?}"
+        );
+        assert_eq!(
+            pedidos_da_confirmacao
+                .iter()
+                .filter(|pedido| pedido.starts_with("POST documento_gerar:"))
+                .count(),
+            1,
+            "confirmação deve enviar um POST: {pedidos_da_confirmacao:?}"
+        );
+        assert!(
+            pedidos_da_confirmacao
+                .iter()
+                .any(|pedido| { pedido.starts_with("GET procedimento_trabalhar: 200") })
+        );
+        assert!(
+            pedidos_da_confirmacao
+                .iter()
+                .any(|pedido| { pedido.starts_with("GET documento_gerar: 200") })
+        );
+        assert!(
+            pedidos_da_confirmacao
+                .last()
+                .is_some_and(|pedido| pedido.starts_with("GET documento_visualizar: 200"))
+        );
+
+        let copia = fs::read_to_string(pasta.0.join("1000002.v2.html")).unwrap();
+        assert!(copia.contains(CSS));
+        assert_eq!(
+            fs::metadata(pasta.0.join("1000002.v2.html"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+        eprintln!(
+            "documento criar: índice={com_indice}, prévia={fim_da_previa}, confirmação={}, total={total}",
+            total - fim_da_previa
+        );
+    }
+}
+
+#[test]
 fn conflito_local_preserva_o_arquivo_e_o_numero_da_criacao_confirmada() {
     let pasta = Pasta::nova();
     let arquivo = pasta.privado("1000002.v2.html", "edição preexistente");
