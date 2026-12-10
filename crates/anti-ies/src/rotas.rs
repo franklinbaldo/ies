@@ -296,6 +296,7 @@ pub(crate) fn responder(
             let resposta = processo_sobrestamento::tela(metodo, alvo, banco, instalacao, cenario)
                 .or_else(|| processo_ciencia::tela(metodo, alvo, banco, instalacao, cenario))
                 .or_else(|| documento_ciencia::tela(metodo, alvo, banco, instalacao, cenario))
+                .or_else(|| processo_envio::navegacao(metodo, alvo, banco, instalacao, cenario))
                 .unwrap_or_else(|| {
                     pdf_externo::complementar_arvore(
                         documentos::atender(metodo, alvo, corpo, banco, instalacao, cenario),

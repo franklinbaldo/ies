@@ -361,7 +361,10 @@ pub fn navegacao(
         return None;
     }
     let acao = unico(alvo, "acao")?;
-    if !matches!(acao, "procedimento_trabalhar" | "procedimento_visualizar") {
+    if !matches!(
+        acao,
+        "procedimento_trabalhar" | "procedimento_visualizar" | "arvore_visualizar"
+    ) {
         return None;
     }
     // Mesmo sem PDF, uma seleção documental repetida não é a árvore sem seleção.
