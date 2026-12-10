@@ -290,6 +290,28 @@ mod acervo {
             retorno.interacao["response"]["url"].as_str() == Some(post.url()),
             "a ação servida deve coincidir com o POST gravado"
         );
+        let ler_url = |passo: &gravacao::Resposta<'_>| {
+            passo.interacao["response"]["url"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let url_lista = ler_url(lista);
+        let url_releitura = ler_url(releitura);
+        assert!(
+            url_lista == url_releitura,
+            "a releitura mantém a oferta inicial"
+        );
+        for campo in ["infra_sistema", "infra_unidade_atual"] {
+            let esperado = crate::consulta_do_controlador::id_decimal(&url_lista, campo)
+                .expect("escopo numérico da lista");
+            assert!(
+                [&url, post.url(), &url_releitura].iter().all(|endereco| {
+                    crate::consulta_do_controlador::id_decimal(endereco, campo) == Ok(esperado)
+                }),
+                "{campo} deve ser comprovado na lista, oferta do modal, POST e releitura"
+            );
+        }
         let corpo = std::str::from_utf8(post.corpo()).expect("formulário codificado");
         let pares: Vec<_> = corpo.split('&').collect();
         assert_eq!(pares.len(), 2);
