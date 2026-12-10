@@ -160,8 +160,9 @@ pub(crate) fn abrir_documento_com_unidade<V: EnvioDoProcesso>(
 
 mod aberto;
 pub(crate) use aberto::DocumentoNaArvoreAberto;
+pub(super) use aberto::SoArvore;
 mod releitura;
-pub(crate) use releitura::reler_documento_com_unidade;
+pub(crate) use releitura::{reler_documento_com_unidade, reler_html_do_documento_publicado};
 
 /// O fim da leitura depois da árvore conferida, comum aos três caminhos.
 pub(super) trait FimDaLeitura: Copy {
@@ -188,39 +189,6 @@ impl FimDaLeitura for LeituraDoNo<'_> {
         numero: &str,
     ) -> Result<DocumentoObtido, ErroDocumentoObter> {
         ler_do_no(instalacao, rede, lido, self, numero)
-    }
-}
-
-/// Só a árvore: nenhum GET do conteúdo.
-#[derive(Clone, Copy)]
-pub(super) struct SoArvore(bool);
-
-impl FimDaLeitura for SoArvore {
-    type Lido = DocumentoNaArvoreAberto;
-    fn unidade_exigida(self) -> bool {
-        self.0
-    }
-    fn concluir<V: EnvioDoProcesso>(
-        self,
-        _: &Instalacao,
-        rede: &mut Rede<'_, V>,
-        lido: NoLido<'_>,
-        numero: &str,
-    ) -> Result<DocumentoNaArvoreAberto, ErroDocumentoObter> {
-        Ok(DocumentoNaArvoreAberto {
-            numero: numero.to_owned(),
-            id_documento: lido.no.id.clone(),
-            rotulo: lido.no.rotulo.clone(),
-            natureza: lido.no.natureza.clone(),
-            processo: lido.processo.clone(),
-            unidade: lido.unidade,
-            resolvido_por: lido.resolvido_por,
-            html: lido.html.to_owned(),
-            requisicoes: rede.requisicoes.total_u8(),
-            cookie: rede.cookie.clone(),
-            trabalho: lido.trabalho,
-            trabalho_processual: lido.trabalho_processual.map(str::to_owned),
-        })
     }
 }
 
@@ -354,6 +322,7 @@ fn pela_pesquisa<V: EnvioDoProcesso, F: FimDaLeitura>(
         resolvido_por: ResolvidoPor::PesquisaRapida,
         trabalho: Some(redirecionado.trabalho),
         trabalho_processual: None,
+        arvore_publicada: Some(&tela.arvore),
     };
     leitura.concluir(&contexto.instalacao, rede, lido, numero)
 }
@@ -381,6 +350,7 @@ pub(super) struct NoLido<'a> {
     pub(super) resolvido_por: ResolvidoPor,
     pub(super) trabalho: Option<crate::pesquisa_web::redirecionamento::UrlDeTrabalho>,
     pub(super) trabalho_processual: Option<&'a str>,
+    pub(super) arvore_publicada: Option<&'a crate::arvore_processo::EnderecoDaArvore>,
 }
 
 /// O `.src` do nó e o GET do conteúdo (a versão N, se pedida, no lugar

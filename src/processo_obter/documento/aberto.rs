@@ -1,5 +1,9 @@
-use super::{NaturezaDoDocumento, ProcessoNaArvore, ResolvidoPor};
+use super::{
+    EnvioDoProcesso, ErroDocumentoObter, FimDaLeitura, Instalacao, NaturezaDoDocumento, NoLido,
+    ProcessoNaArvore, Rede, ResolvidoPor,
+};
 use crate::acao_do_sei::AcaoDoSei;
+use crate::arvore_processo::EnderecoDaArvore;
 use crate::consulta_do_controlador::{ConsultaDoControlador, id_decimal};
 use crate::processo_obter::SessaoDoProcesso;
 
@@ -20,6 +24,41 @@ pub(crate) struct DocumentoNaArvoreAberto {
     pub(crate) cookie: crate::transporte::sessao::CookieLido,
     pub(crate) trabalho: Option<crate::pesquisa_web::redirecionamento::UrlDeTrabalho>,
     pub(crate) trabalho_processual: Option<String>,
+    pub(crate) arvore_publicada: Option<EnderecoDaArvore>,
+}
+
+/// Só a árvore: nenhum GET do conteúdo.
+#[derive(Clone, Copy)]
+pub(in crate::processo_obter) struct SoArvore(pub(super) bool);
+
+impl FimDaLeitura for SoArvore {
+    type Lido = DocumentoNaArvoreAberto;
+    fn unidade_exigida(self) -> bool {
+        self.0
+    }
+    fn concluir<V: EnvioDoProcesso>(
+        self,
+        _: &Instalacao,
+        rede: &mut Rede<'_, V>,
+        lido: NoLido<'_>,
+        numero: &str,
+    ) -> Result<DocumentoNaArvoreAberto, ErroDocumentoObter> {
+        Ok(DocumentoNaArvoreAberto {
+            numero: numero.to_owned(),
+            id_documento: lido.no.id.clone(),
+            rotulo: lido.no.rotulo.clone(),
+            natureza: lido.no.natureza.clone(),
+            processo: lido.processo.clone(),
+            unidade: lido.unidade,
+            resolvido_por: lido.resolvido_por,
+            html: lido.html.to_owned(),
+            requisicoes: rede.requisicoes.total_u8(),
+            cookie: rede.cookie.clone(),
+            trabalho: lido.trabalho,
+            trabalho_processual: lido.trabalho_processual.map(str::to_owned),
+            arvore_publicada: lido.arvore_publicada.cloned(),
+        })
+    }
 }
 
 impl DocumentoNaArvoreAberto {

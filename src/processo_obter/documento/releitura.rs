@@ -9,8 +9,46 @@ use crate::consulta_do_controlador::id_decimal;
 use crate::processo_concluir::escrita::leitura;
 use crate::processo_obter::ErroProcessoObter;
 use crate::processo_obter::abertura::Lida;
-use crate::processo_obter::fluxo::preparar_abertura;
+use crate::processo_obter::fluxo::{preparar_abertura, reler_arvore_publicada_com_html};
 use crate::processo_obter::validacao_acesso::abrir_trabalho;
+use crate::tela_html::HtmlServido;
+
+/// Relê a árvore observada no mesmo comando e reconfirma o documento.
+pub(crate) fn reler_html_do_documento_publicado<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    antes: &DocumentoNaArvoreAberto,
+) -> Result<Option<HtmlServido>, ErroDocumentoObter> {
+    let (Some(endereco), Ok(nup)) = (
+        &antes.arvore_publicada,
+        NumeroProcesso::novo(&antes.processo.nup),
+    ) else {
+        return Ok(None);
+    };
+    if indice.ligado() {
+        return Ok(None);
+    }
+    let leitura = leitura(&nup, pedido.unidade, false);
+    let Some(aberta) = reler_arvore_publicada_com_html(
+        sessao,
+        &leitura,
+        indice,
+        envio,
+        endereco,
+        &antes.processo.id,
+    )?
+    else {
+        return Ok(None);
+    };
+    let no = localizar(&aberta.arvore.documentos, pedido.numero.as_str())?
+        .ok_or(ErroDocumentoObter::DocumentoAusenteDaArvore)?;
+    if no.id != antes.id_documento {
+        return Err(ErroDocumentoObter::NumeroSeiDaArvoreDiferenteDoPedido);
+    }
+    Ok(Some(aberta.html))
+}
 
 /// Conserva a conferência da unidade da tela de trabalho e relê a árvore
 /// do mesmo documento após a escrita.
@@ -74,6 +112,7 @@ pub(crate) fn reler_documento_com_unidade<V: EnvioDoProcesso>(
         resolvido_por: ResolvidoPor::PesquisaRapida,
         trabalho: None,
         trabalho_processual: None,
+        arvore_publicada: aberta.endereco.as_ref(),
     };
     SoArvore(true).concluir(&contexto.instalacao, &mut rede, lido, numero)
 }

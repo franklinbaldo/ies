@@ -6,7 +6,7 @@ use crate::arvore_processo::{ArvoreLida, EnderecoDaArvore};
 use crate::colheita_do_controle::compativel_com_unidade;
 use crate::consulta_do_controlador::id_decimal;
 use crate::indice_local::IndiceLocal;
-use crate::processo_obter::abertura::ler_arvore_aberta;
+use crate::processo_obter::abertura::{ArvoreAberta, ler_arvore_aberta};
 
 /// Relê uma árvore publicada pela tela de trabalho conferida no mesmo comando.
 pub(crate) fn reler_arvore_publicada<V: EnvioDoProcesso>(
@@ -17,6 +17,20 @@ pub(crate) fn reler_arvore_publicada<V: EnvioDoProcesso>(
     endereco: &EnderecoDaArvore,
     id: &str,
 ) -> Result<Option<ArvoreLida>, ErroProcessoObter> {
+    Ok(
+        reler_arvore_publicada_com_html(sessao, pedido, indice, envio, endereco, id)?
+            .map(|aberta| aberta.arvore),
+    )
+}
+
+pub(in crate::processo_obter) fn reler_arvore_publicada_com_html<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoProcesso<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    endereco: &EnderecoDaArvore,
+    id: &str,
+) -> Result<Option<ArvoreAberta>, ErroProcessoObter> {
     let (Ok(sistema), Ok(unidade)) = (
         id_decimal(sessao.url_do_controle, "infra_sistema"),
         id_decimal(sessao.url_do_controle, "infra_unidade_atual"),
@@ -33,7 +47,7 @@ pub(crate) fn reler_arvore_publicada<V: EnvioDoProcesso>(
             let aberta = ler_arvore_aberta(&contexto, &html, id)?;
             let aberta =
                 crate::processo_obter::pastas::completar(&contexto, &mut rede, &html, aberta)?;
-            Ok(Some(aberta.arvore))
+            Ok(Some(aberta))
         }
         Lida::Login => Err(ErroProcessoObter::SessaoEncerrada(
             crate::erro_publico::SessaoEncerrada,

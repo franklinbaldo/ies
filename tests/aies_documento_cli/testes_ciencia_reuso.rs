@@ -40,7 +40,7 @@ fn ciente_compara_indice_desligado_frio_e_quente_na_mesma_sessao() {
     let sem_indice = Pasta::nova();
     let resultado_sem = rodar_ciencia(&sem_indice, "__sem_indice", true);
     let valor_sem = conferir_efeito(&resultado_sem);
-    assert_eq!(valor_sem["requisicoes"], 11);
+    assert_eq!(valor_sem["requisicoes"], 8);
     assert_eq!(
         eventos(&sem_indice),
         [
@@ -50,9 +50,6 @@ fn ciente_compara_indice_desligado_frio_e_quente_na_mesma_sessao() {
             "GET procedimento_visualizar",
             "GET arvore_visualizar",
             "GET documento_ciencia",
-            "GET procedimento_controlar",
-            "POST protocolo_pesquisa_rapida",
-            "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET protocolo_ciencia_listar",
         ]

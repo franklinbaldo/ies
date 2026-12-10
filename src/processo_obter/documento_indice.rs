@@ -72,6 +72,7 @@ pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
         resolvido_por,
         trabalho: None,
         trabalho_processual: None,
+        arvore_publicada: arvore_aberta.endereco.as_ref(),
     };
     leitura.concluir(instalacao, rede, lido, numero).map(Some)
 }
@@ -97,6 +98,7 @@ pub(super) fn pelo_processo<V: EnvioDoProcesso, F: FimDaLeitura>(
         resolvido_por,
         trabalho: None,
         trabalho_processual: aberta.trabalho_observado.as_deref(),
+        arvore_publicada: aberta.endereco.as_ref(),
     };
     leitura.concluir(&contexto.instalacao, rede, lido, numero)
 }
