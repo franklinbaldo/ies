@@ -207,7 +207,8 @@ fn lote_com_processo_compartilha_arvore_quente_sem_repetir_get() {
         false,
         arvore,
     )
-    .unwrap();
+    .unwrap()
+    .expect("a árvore contém o segundo documento");
     assert_eq!(segundo.requisicoes, 1);
     assert_eq!(envio.pedidos, [get(&url_conteudo(ID_DOC2))]);
     assert_eq!(segundo.id_documento, ID_DOC2);
