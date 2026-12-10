@@ -103,6 +103,47 @@ fn cassette_pen1_grupos_envio_preservam_ids() {
         .join("cassettes/pen1/grupo-envio-ciclo-pen1--cf5fac874b66.md");
     let gravada = conferir_cassette_ate(&card, &zip, 120_000_000).unwrap();
 
+    let respostas = gravacao::respostas(&gravada.json);
+    let original = |acao| {
+        respostas
+            .iter()
+            .find(|r| r.operacao == acao && r.metodo == "GET" && r.status == 200)
+            .expect("GET gravado")
+            .interacao
+    };
+    let controle = original("procedimento_controlar");
+    let url_controle = controle["response"]["url"].as_str().unwrap();
+    let html_controle = HtmlServido::de_teste(&html_da_resposta(controle).unwrap());
+    let unidade = crate::controle_reconhecido::unidade_do_controle(&html_controle).unwrap();
+    let instalacao = gravacao::instalacao(&gravada.json).unwrap();
+    let acao = AcaoDoSei::GrupoUnidadeListar;
+    let oferta = unidade_lupa::destino(&html_controle, url_controle, &instalacao.url_base(), acao)
+        .expect("link do catálogo publicado no Controle");
+    let lista = original("grupo_unidade_listar");
+    let url_lista = lista["response"]["url"].as_str().unwrap();
+    for campo in ["infra_sistema", "infra_unidade_atual"] {
+        use crate::consulta_do_controlador::id_decimal;
+        let esperado = id_decimal(url_controle, campo).unwrap();
+        assert!(id_decimal(&oferta, campo).is_ok_and(|n| n == esperado));
+        assert!(id_decimal(url_lista, campo).is_ok_and(|n| n == esperado));
+    }
+    let tela_publicada = crate::transporte::envio_post::TelaDoControle {
+        url: oferta,
+        html: HtmlServido::de_teste(&html_da_resposta(lista).unwrap()),
+        mime: gravacao::mime(lista),
+        instalacao,
+    };
+    assert!(
+        crate::bloco_cli::conferir_escopo_da_lista(
+            &tela_publicada,
+            &tela_publicada.html,
+            "frmGrupoUnidadeLista",
+            acao,
+            &unidade,
+        )
+        .is_some()
+    );
+
     // Ordinais e oráculo independente: Todos @caabe699 tests/test_grupo_envio_010.py.
     let tela = |acao: &str, ordem: usize| {
         let r = gravacao::respostas(&gravada.json)
