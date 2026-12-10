@@ -4,6 +4,7 @@ use crate::arvore_processo::{
     ErroArvore, ErroTelaDoProcesso, ler_tela_do_documento, nup_declarado_na_arvore,
 };
 use crate::dominio::IdProcedimento;
+use crate::pesquisa_web::documentos::alvo_do_trabalho_documental;
 use crate::pesquisa_web::redirecionamento::{
     OrigemDoTrabalho, ProcessoRedirecionado, conferir_trabalho, documento_do_trabalho,
 };
@@ -18,7 +19,7 @@ pub(in crate::processo_obter) fn pela_oferta_da_busca<V: EnvioDoProcesso, F: Fim
     leitura: F,
 ) -> Result<Option<F::Lido>, ErroDocumentoObter> {
     let acao = AcaoDoSei::ProcedimentoTrabalhar;
-    let alvo = format!("documento-numero:{numero}");
+    let alvo = alvo_do_trabalho_documental(numero);
     let Some(url) = contexto
         .chave(acao, &alvo)
         .and_then(|chave| contexto.indice.link(&contexto.instalacao, chave))
