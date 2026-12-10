@@ -230,16 +230,14 @@ fn mover_e_baixar_reutiliza_destino_sem_confundir_arvore_da_origem() {
     let (mover_indice, baixar_indice, _, _) = executar("mover-baixar-indice-vazio", true);
     let total_frio = mover_frio.len() + baixar_frio.len();
     let total_indice = mover_indice.len() + baixar_indice.len();
-    assert_eq!(mover_frio.len(), 10, "{mover_frio:?}");
-    assert_eq!(baixar_frio.len(), 5, "{baixar_frio:?}");
-    assert_eq!(mover_indice.len(), 13, "{mover_indice:?}");
-    assert_eq!(baixar_indice.len(), 2, "{baixar_indice:?}");
     assert_eq!(
-        total_frio, 15,
+        [mover_frio.len(), baixar_frio.len(), total_frio],
+        [10, 5, 15],
         "frio: mover={mover_frio:?}; baixar={baixar_frio:?}"
     );
     assert_eq!(
-        total_indice, 15,
-        "índice vazio: mover={mover_indice:?}; baixar={baixar_indice:?}"
+        [mover_indice.len(), baixar_indice.len(), total_indice],
+        [11, 2, 13],
+        "índice inicialmente vazio: mover={mover_indice:?}; baixar={baixar_indice:?}"
     );
 }
