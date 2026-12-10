@@ -18,9 +18,11 @@ replay ou ensaio em treinamento.
 | --- | --- | --- |
 | Configuração e perfil | A configuração resolve os caminhos de origem, Controle, cookies, credenciais e índice antes de abrir a sessão. [Configuração](../../src/configuracao.rs) | Erro de configuração ocorre antes da operação. Um perfil tem arquivos próprios. |
 | Login e renovação | A primeira leitura autentica ou retorna sessão encerrada. Sob o lock, a renovação distingue login desta invocação de geração já atualizada por outra. A leitura recomeça uma vez. [Renovação](../../src/sessao_login/relogin.rs) · [Contrato de sessão](../../contracts/cli/sessao-login.md) | Apenas sessão encerrada dispara renovação. Escritas e prévias de escrita ficam fora desse fluxo. |
+| Leitura da geração local | A gravação entrega cookie, URL do Controle e marcador. A leitura confere o marcador antes e depois de obter o par e tenta de novo se ele mudou. Uma sessão preparada externamente pode chegar sem marcador. [Gravação](../../src/sessao_login/gravacao.rs) · [Bancada de concorrência](../../src/sessao_login/tests_snapshot.rs) | Uma geração registrada precisa corresponder à URL e ao cookie lidos. O leitor preserva a compatibilidade com sessões externas. |
 | Troca de unidade | A troca valida a unidade oferecida e a unidade da resposta antes de gravar o Controle. As ofertas da unidade anterior continuam vinculadas ao escopo antigo. [Troca](../../src/unidade_trocar.rs) · [Escopo do índice](0003-indice-local-unidades.md) | A sigla e o identificador numérico precisam corresponder à ação solicitada. |
 | Índice de navegação | Uma página publica um link. O índice o vincula à geração, à unidade e ao alvo. Uma resposta incompatível desmente a oferta e pode devolver a leitura à descoberta normal. [Colheita](../../src/colheita_do_controle.rs) · [Abertura](../../src/processo_obter/fluxo/links_guardados.rs) | Quando outro comando já substituiu a URL, esquecer a oferta antiga preserva a nova. |
-| Continuação de pesquisa | O ID local recupera os critérios. Um cursor da geração e da página corretas permite paginar pelo formulário oferecido. Sem cursor válido, a busca pode reconstruir a página a partir dos critérios. [Continuação](../../src/pesquisa_web/continuacao.rs) · [Envio e redescoberta](../../src/pesquisa_web/fluxo/continuacao.rs) | O ID de busca e a oferta HTTP têm vidas distintas. A próxima página publicada precisa ter número e faixa conferidos. |
+| Disponibilidade do índice | O comando abre o banco sob demanda, usa uma transação por operação e desliga o índice da invocação se o banco falhar. A causa segue para o aviso da CLI. [Transações SQLite](../../src/indice_local.rs) · [Avisos](../../src/indice_local/falhas.rs) | Nenhuma transação do índice atravessa uma requisição HTTP. Buscas e leituras conservam os caminhos alternativos previstos em contrato. |
+| Continuação de pesquisa | O ID local recupera os critérios. Um cursor da geração e da página corretas permite paginar pelo formulário oferecido. Sem cursor válido, a busca pode reconstruir a página a partir dos critérios. [Continuação](../../src/pesquisa_web/continuacao.rs) · [Envio e redescoberta](../../src/pesquisa_web/fluxo/continuacao.rs) | O ID de busca e a oferta HTTP têm vidas distintas. A próxima página publicada precisa ter número e faixa conferidos. A atualização do cursor compara o registro que leu com o atual para preservar uma mudança concorrente. |
 | Preparação e confirmação | A prévia descreve o efeito possível. A confirmação deriva um formulário fresco, envia uma vez e procura evidência independente do efeito. [Submissão observada](0002-submeter-formulario-observado.md) · [Erros de escrita](../erros-tipados/escritas.md) | Uma resposta HTTP reconhecida e o efeito comprovado são fatos separados. Quando o efeito fica incerto, o erro orienta a conferência antes de repetir. |
 | Gravação de arquivos | Um temporário aberto recebe os bytes. A sincronização fecha o descritor e fixa o resultado. A publicação move ou vincula o arquivo completo ao destino. [Arquivo parcial](../../src/arquivo_privado/parcial.rs) | Depois de falhar na sincronização, toda tentativa de publicar aquele parcial conserva o erro. O descarte remove o temporário e preserva o destino anterior. |
 | Download e extração | A leitura valida os cabeçalhos e o corpo, calcula o hash e, conforme o pedido, extrai metadados ou publica o arquivo. [Download](../../src/anexo_documento/fluxo.rs) · [Cache documental](../../src/cache_documento.rs) | O recibo descreve o artefato efetivamente lido. Um download interrompido fica sem publicação. |
@@ -37,6 +39,38 @@ replay ou ensaio em treinamento.
 | Catálogos e preferências | Catálogos de grupos e marcadores têm registros ativos, inativos, alterados ou removidos. Preferências da unidade e colunas do usuário têm escopos diferentes. | [Estado de marcador](../../src/marcadores_unidade_cli/estado_confirmado.rs), [grupos de blocos](../../src/grupos_bloco_cli/criar.rs) e [colunas](../../src/unidade_colunas_definir_cli.rs) |
 | Bancada e dados reproduzidos | O anti-IES recebe a ação e renderiza o retorno. O iesei registra o efeito em SQLite para a próxima leitura. | [Movimentação no anti-IES](../../crates/anti-ies/src/documento_mover.rs) e [publicações no iesei](../../crates/iesei/src/publicacao_documento.rs) |
 
+### Evidência que fecha a transição
+
+| Jornada | Estado antes da ação e evidência posterior | Onde conferir |
+| --- | --- | --- |
+| Criar processo e reconciliar | A escrita pode terminar sem a identidade do novo processo. A reconciliação usa a fotografia da prévia e consultas de leitura para procurar candidatos; o resultado depende do conjunto de evidências que chegou. | [Reconciliação](../../contracts/cli/processo-criar/reconciliacao.md) |
+| Duplicar e excluir processo | A duplicação confere a identidade e os dados da cópia. A exclusão exige a prova de ausência do processo na leitura posterior. | [Cópia](../../src/processo_duplicar/confirmacao.rs) · [Exclusão](../../src/processo_excluir/confirmacao.rs) |
+| Concluir e reabrir processo | A oferta depende da situação do processo na unidade. Cada confirmação verifica a transição esperada na leitura independente da unidade de origem. | [Concluir](../../contracts/cli/processo-concluir.md#resposta-e-escrita-não-confirmada) · [Reabrir](../../contracts/cli/processo-reabrir.md#resposta-e-escrita-não-confirmada) |
+| Enviar processo e limpar anotação | O envio precisa comprovar os destinos. No fluxo alternativo que limpa a anotação antes, a limpeza pode estar confirmada enquanto o envio ainda está incerto. | [Efeito parcial no envio](../../contracts/cli/processo-enviar.md#resposta-e-escrita-não-confirmada) |
+| Sobrestar e retomar | O estado observado inclui a unidade que sobrestou e a oferta para retomar. A prévia e a mudança aplicada já são variantes de `EstadoDaMudanca`. A falha após o envio tem erro próprio. | [Sobrestamento](../../src/processo_sobrestar.rs) |
+| Atribuir ou remover atribuição | A árvore pode exibir o usuário pedido depois de um POST cuja resposta não confirma a operação. O comando exige um aceite com identidade além da releitura. | [Atribuição](../../contracts/cli/processo-atribuir.md) |
+| Marcar ou retirar marcador | A presença do marcador é avaliada pelo ID. A retirada de um marcador já ausente encerra sem alteração. Quando o POST é tentado, o aceite e a ausência na releitura são conferidos separadamente. | [Decisão](../../src/processo_marcar.rs) · [Retirada](../../src/processo_marcar/escrita.rs) |
+| Relacionar ou desfazer vínculo | A prévia, o estado já atendido e a alteração conferida são variantes de `ResultadoRelacionar`. A escrita exige aceite na ação de relacionamento e uma leitura independente do vínculo esperado. | [Estados](../../src/processo_relacionar.rs) · [Confirmação](../../src/processo_relacionar/escrita.rs) |
+| Anexar processo a outro | Identificar o destino e verificar a anexação usam POSTs de leitura. A confirmação exige o vínculo na lista de anexados e a releitura do processo principal. | [Anexação](../../contracts/cli/processo-anexar.md) |
+| Acompanhar processo | A primeira leitura identifica os vínculos vigentes e o grupo. A releitura verifica a inclusão no grupo solicitado ou a remoção do vínculo selecionado. | [Acompanhamento](../../src/processo_acompanhar.rs) |
+| Definir prazo e excluir prazo | A escrita tem alvo identificado no formulário. Após excluir, a ausência do prazo corresponde ao mesmo processo e unidade. | [Prazo](../../contracts/cli/processo-prazo.md) · [Exclusão](../../src/processo_prazo_cli/exclusao.rs) |
+| Incluir documento externo | O fluxo distingue o upload aceito do cadastro comprovado. O retorno do upload fornece dados que o cadastro precisa conferir antes do envio. | [Upload e cadastro](../../src/documento_externo_incluir/fluxo_confirmar.rs) |
+| Salvar versão do documento | A edição compara a versão base. A releitura confere a versão resultante e o conteúdo exigido; o contrato do editor informa quando a comprovação de seções fica parcial. | [Editor](../../contracts/cli/documento-salvar.md) |
+| Assinar documento e liberar assinatura externa | A assinatura interna verifica o resultado na leitura do documento. A liberação externa procura a linha nova com os dados da autorização; o cancelamento segue a linha alvo. | [Assinatura](../../src/documento_assinar/fluxo.rs) · [Liberação externa](../../src/documento_assinaturas_externas/liberacao.rs) · [Cancelamento da autorização](../../src/documento_assinaturas_externas/cancelamento.rs) |
+| Mover documento | A origem deve exibir o nó movido sem manter o documento entre os próprios documentos. O destino precisa mostrar a identidade correspondente. O recibo distingue a comprovação pelas duas árvores do reconhecimento da resposta do POST. | [Movimentação](../../src/documento_mover.rs) |
+| Cancelar documento | A releitura distingue cancelamento confirmado, ausência de efeito e verificação inconclusiva. O estado inclui o identificador e o motivo do documento alvo. | [Verificação do cancelamento](../../src/documento_cancelar/fluxo.rs) |
+| Enviar e-mail | A confirmação usa o andamento novo do processo como evidência posterior ao envio. O fluxo distingue esse registro da resposta de aceite do formulário. | [Envio e andamento](../../src/documento_email/web.rs) |
+| Agendar e cancelar publicação | A primeira lista fornece as publicações já conhecidas. Agendar exige identificar o novo registro. Cancelar precisa confirmar a transição da publicação selecionada. | [Agendar](../../src/documento_publicacoes/agendamento.rs) · [Cancelar](../../src/documento_publicacoes/cancelamento.rs) |
+| Disponibilizar, devolver e cancelar disponibilização | O estado do bloco e as linhas nas filas de destino mudam em ritmos diferentes. A devolução verifica a retirada da fila recebida; a disponibilidade restante pode pertencer a outras unidades. | [Devolução](../../contracts/cli/bloco-devolver.md) · [Cancelamento](../../contracts/cli/bloco-cancelar-disponibilizacao.md) · [Projeção das rotas simuladas](../../crates/iesei/src/blocos/vinculo.rs) |
+| Concluir, reabrir e excluir bloco | Concluir e reabrir verificam o estado publicado na lista da unidade. Excluir verifica a retirada da identidade e dos destinos do bloco. | [Concluir](../../contracts/cli/bloco-concluir.md) · [Reabrir](../../contracts/cli/bloco-reabrir.md) · [Excluir](../../contracts/cli/bloco-excluir.md) |
+| Excluir grupo de envio | A confirmação usa o plano da prévia e compara a fotografia guardada com a lista atual. Mudança na lista pode invalidar o plano antes de escrever. | [Plano e conferência](../../src/grupo_envio_cli/excluir.rs) |
+
+Na bancada, a sessão sintética também tem estado próprio. O iesei guarda
+a recusa ou a identidade por instalação e cenário. O anti-IES consulta
+esse estado antes de despachar rotas protegidas. [Estado da sessão
+sintética](../../crates/iesei/src/acesso_sessao.rs) · [Despacho no
+anti-IES](../../crates/anti-ies/src/rotas/sessao.rs)
+
 ## Decisões de implementação
 
 1. Nomeie um estado em Rust quando o mesmo valor representa resultados com
@@ -49,5 +83,14 @@ replay ou ensaio em treinamento.
    provam cada transição. Use o contrato específico quando a confirmação
    depende de uma combinação diferente de respostas.
 
-Os fluxos compartilhados têm revisão inicial. As linhas de domínio são
-pontos de partida para conferir as variantes por comando e por instalação.
+O mapa cobre os fluxos compartilhados e as transições detalhadas acima.
+As demais linhas de domínio são pontos de partida para conferir as
+variantes por comando e por instalação.
+
+A leitura de sessão sem marcador tem uma lacuna de concorrência
+documentada. Falta cobrir a primeira gravação do marcador sobre uma
+sessão preparada externamente. O escritor publica os três arquivos em
+sequência e o leitor aceita a ausência do marcador nas duas leituras
+para manter a compatibilidade com sessões externas. [Decisão de leitura
+coerente](../decisoes/sessao-login/leitura-coerente-da-sessao.md#lacuna-sessão-sem-marcador)
+· [Publicação da sessão](../../src/sessao_login/gravacao.rs)
