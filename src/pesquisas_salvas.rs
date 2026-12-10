@@ -23,6 +23,24 @@ mod tests;
 
 const ACAO: AcaoDoSei = AcaoDoSei::PesquisaSelecionar;
 
+/// Colhe o seletor publicado na tela de pesquisa já lida pelo comando.
+/// A oferta só entra no índice quando instalação, sistema e unidade da URL
+/// coincidem com o Controle da sessão.
+pub(crate) fn colher_seletor_da_pesquisa(
+    instalacao: &Instalacao,
+    url: &str,
+    html: &HtmlServido,
+    unidade: &str,
+    colheita: &Colheita<'_>,
+) {
+    let Some(contexto) = Contexto::ler(url) else {
+        return;
+    };
+    if let Ok(url) = link_do_seletor(instalacao, contexto, html) {
+        colheita.guardar_menu_contextual(ACAO, &url, unidade);
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize)]
 struct Pesquisa {
     id: String,

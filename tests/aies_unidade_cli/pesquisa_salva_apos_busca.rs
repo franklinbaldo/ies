@@ -138,22 +138,26 @@ fn busca_e_lista_pesquisas_salvas_compartilham_a_sessao() {
         pesquisas_guardadas, 1,
         "Controle da busca deve ficar indexado"
     );
+    let seletores_guardados: i64 = banco
+        .query_row(
+            "SELECT COUNT(*) FROM link_assinado WHERE acao = 'pesquisa_selecionar' AND unidade = '007' AND geracao_sessao <> ''",
+            [],
+            |linha| linha.get(0),
+        )
+        .unwrap();
     let lista = executar_listagem_web_na_pasta_com_indice(
         &pasta,
         &["usuario", "listar-pesquisas-salvas"],
         CONTEXTO,
         true,
-        |hash| {
-            let [pesquisa, seletor] = telas(hash);
-            [pesquisa, seletor]
-        },
+        |hash| [telas(hash)[1].clone()],
     );
     assert_eq!(busca_json["requisicoes"], 3);
     assert_eq!(busca_json["resultado"], "sem_resultado");
     assert_eq!(
-        json(&lista)["requisicoes"],
-        2,
-        "baseline sem colheita direta"
+        seletores_guardados, 1,
+        "seletor escopado à unidade e à sessão"
     );
+    assert_eq!(json(&lista)["requisicoes"], 1);
     assert_eq!(json(&lista)["total_declarado"], 1);
 }
