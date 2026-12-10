@@ -327,14 +327,29 @@ fn listar_comentarios_prepara_previa_e_confirmacao_com_indice() {
 }
 
 #[test]
-fn unidade_explicita_mantem_abertura_da_arvore_antes_de_comentar() {
+fn unidade_explicita_reusa_a_lista_antes_de_comentar() {
     let (etapas, eventos) = cadeia_lista_comentario(false, true);
     let inicial = etapas[0]["requisicoes"].as_u64().unwrap() as usize;
     let previa = etapas[1]["requisicoes"].as_u64().unwrap() as usize;
+    let confirmacao = etapas[2]["requisicoes"].as_u64().unwrap() as usize;
+    assert_eq!([inicial, previa, confirmacao], [5, 2, 4], "{eventos:?}");
+    assert_eq!(eventos.len(), inicial + previa + confirmacao);
+    assert_eq!(
+        &eventos[eventos.len() - 2..],
+        ["POST comentario_cadastrar", "GET comentario_listar"]
+    );
+    assert_eq!(
+        eventos
+            .iter()
+            .filter(|evento| evento.starts_with("POST "))
+            .count(),
+        1
+    );
     let trilha_previa = &eventos[inicial..inicial + previa];
-    assert!(
-        trilha_previa.contains(&"GET procedimento_visualizar".to_owned()),
-        "--unidade deve preservar a abertura e conferência da árvore: {trilha_previa:?}"
+    assert_eq!(
+        trilha_previa,
+        ["GET comentario_listar", "GET comentario_cadastrar"],
+        "{eventos:?}"
     );
     assert_eq!(etapas[1]["confirmado"], false);
     assert_eq!(etapas[2]["confirmado"], true);
