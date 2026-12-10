@@ -1,5 +1,7 @@
 //! Jornadas completas de leitura e mutação a partir do mesmo catálogo inicial.
 use super::*;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
 fn listar_obter_alterar_reusa_ofertas_e_confere_o_estado() {
@@ -77,6 +79,8 @@ fn exercitar(reusar: bool, mutacao: Mutacao) {
     escuta.set_nonblocking(true).unwrap();
     let esperado = roteiro(reusar, mutacao);
     let total = esperado.len();
+    let contador = Arc::new(AtomicUsize::new(0));
+    let contador_proxy = Arc::clone(&contador);
     let servidor = std::thread::spawn(move || {
         let (banco, instalacao) = preparar();
         banco.execute(
@@ -125,6 +129,7 @@ fn exercitar(reusar: bool, mutacao: Mutacao) {
             let mut canal = tls.accept(tcp).unwrap();
             let (pedido, metodo, acao) = bancada::pedido(&mut canal);
             assert_eq!((metodo.as_str(), acao.as_str()), esperado);
+            contador_proxy.fetch_add(1, Ordering::Relaxed);
             trilha.push(format!("{metodo} {acao}"));
             let mut destino = TcpStream::connect(backend.local_addr().unwrap()).unwrap();
             destino.write_all(&pedido).unwrap();
@@ -135,6 +140,7 @@ fn exercitar(reusar: bool, mutacao: Mutacao) {
         trilha
     });
     let executar = |args: &[&str]| {
+        let antes = contador.load(Ordering::Relaxed);
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
         comando
             .current_dir(&pasta.0)
@@ -163,16 +169,21 @@ fn exercitar(reusar: bool, mutacao: Mutacao) {
             "{}",
             String::from_utf8_lossy(&saida.stderr)
         );
-        serde_json::from_slice::<Value>(&saida.stdout).unwrap()
+        (
+            serde_json::from_slice::<Value>(&saida.stdout).unwrap(),
+            (contador.load(Ordering::Relaxed) - antes) as u64,
+        )
     };
-    let lista = executar(&["unidade", "listar-grupos-email"]);
+    let (lista, requisicoes_lista) = executar(&["unidade", "listar-grupos-email"]);
     assert_eq!(lista["itens"][0]["id"], "007");
     assert_eq!(lista["requisicoes"], 2);
-    let detalhe = executar(&["grupo-email", "obter", "007"]);
+    let (detalhe, requisicoes_detalhe) = executar(&["grupo-email", "obter", "007"]);
     assert_eq!(detalhe["nome"], "Grupo original");
     assert_eq!(detalhe["emails"][0]["email"], "antes@example.test");
     let previa;
     let confirmada;
+    let requisicoes_previa;
+    let requisicoes_confirmacao;
     match mutacao {
         Mutacao::Alterar => {
             let args = [
@@ -186,20 +197,28 @@ fn exercitar(reusar: bool, mutacao: Mutacao) {
                 "--membro",
                 "novo@example.test=Novo",
             ];
-            previa = executar(&args);
+            let (recibo, contagem) = executar(&args);
+            previa = recibo;
+            requisicoes_previa = contagem;
             assert_eq!(previa["alvo"], "007");
             assert!(previa.get("id").is_none());
             let mut confirmar = args.to_vec();
             confirmar.push("--confirmar");
-            confirmada = executar(&confirmar);
+            let (recibo, contagem) = executar(&confirmar);
+            confirmada = recibo;
+            requisicoes_confirmacao = contagem;
             assert_eq!(confirmada["id"], "007");
             assert_eq!(confirmada["nome"], "Grupo novo");
         }
         Mutacao::Excluir => {
-            previa = executar(&["grupo-email", "excluir", "007"]);
+            let (recibo, contagem) = executar(&["grupo-email", "excluir", "007"]);
+            previa = recibo;
+            requisicoes_previa = contagem;
             assert_eq!(previa["id"], "007");
             assert_eq!(previa["excluido"], false);
-            confirmada = executar(&["grupo-email", "excluir", "007", "--confirmar"]);
+            let (recibo, contagem) = executar(&["grupo-email", "excluir", "007", "--confirmar"]);
+            confirmada = recibo;
+            requisicoes_confirmacao = contagem;
             assert_eq!(confirmada["id"], "007");
             assert_eq!(confirmada["excluido"], true);
         }
@@ -231,10 +250,10 @@ fn exercitar(reusar: bool, mutacao: Mutacao) {
         (Mutacao::Excluir, true) => ([2, 1, 1, 3], 7),
     };
     let contagens = [
-        lista["requisicoes"].as_u64().unwrap(),
-        detalhe["requisicoes"].as_u64().unwrap(),
-        previa["requisicoes"].as_u64().unwrap(),
-        confirmada["requisicoes"].as_u64().unwrap(),
+        requisicoes_lista,
+        requisicoes_detalhe,
+        requisicoes_previa,
+        requisicoes_confirmacao,
     ];
     assert_eq!(contagens, esperado, "HTTP {trilha:?}");
     assert_eq!(contagens.iter().sum::<u64>(), total);
