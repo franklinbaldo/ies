@@ -32,6 +32,7 @@ fn cli(cenario: &CenarioCli<'_>, confirmar: bool) -> Output {
         .env("https_proxy", format!("http://127.0.0.1:{}", cenario.porta))
         .env("HOME", &cenario.pasta.0)
         .env_remove("IES_SEM_INDICE")
+        .env("IES_TEST_ANDAMENTO_CACHE_DIAGNOSTICO", "1")
         .env_remove("HTTPS_PROXY")
         .env_remove("all_proxy")
         .env_remove("ALL_PROXY")
@@ -138,8 +139,9 @@ fn cli_reusa_trabalho_e_link_do_historico_apos_post() {
     assert_eq!(
         contagens[3].1,
         1,
-        "ofertas guardadas={contagens:?}; avisos de índice={:?}",
-        json_fria.get("avisos")
+        "ofertas guardadas={contagens:?}; avisos de índice={:?}; diagnóstico={}",
+        json_fria.get("avisos"),
+        String::from_utf8_lossy(&fria.stderr)
     );
     let previa_aquecida = cli(&cenario, false);
     let apos_previa_aquecida = eventos.lock().unwrap().len();

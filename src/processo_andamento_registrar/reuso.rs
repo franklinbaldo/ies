@@ -36,12 +36,14 @@ pub(super) fn guardar_apos_previa(
         oferta.acao,
         oferta.action_do_formulario,
     ) else {
+        diagnosticar("oferta ausente");
         return;
     };
     let (Ok(sistema_id), Ok(unidade_id)) = (
         id_decimal(sessao.url_do_controle, "infra_sistema"),
         id_decimal(sessao.url_do_controle, "infra_unidade_atual"),
     ) else {
+        diagnosticar("controle sem sistema/unidade numéricos");
         return;
     };
     if !escopo(
@@ -75,9 +77,11 @@ pub(super) fn guardar_apos_previa(
         sistema_id,
         unidade_id,
     ) {
+        diagnosticar("escopo divergente entre ofertas e formulário");
         return;
     }
     let Ok(cookie) = sessao.cookie.valor() else {
+        diagnosticar("cookie indisponível");
         return;
     };
     let geracao = crate::sessao_login::geracao_da_sessao(cookie);
@@ -87,7 +91,15 @@ pub(super) fn guardar_apos_previa(
         acao: AcaoDoSei::ProcedimentoAtualizarAndamento,
         alvo: oferta.id,
     };
-    indice.guardar_link(instalacao, chave, acao);
+    if !indice.guardar_link(instalacao, chave, acao) {
+        diagnosticar("índice recusou ação");
+    }
+}
+
+fn diagnosticar(motivo: &str) {
+    if std::env::var_os("IES_TEST_ANDAMENTO_CACHE_DIAGNOSTICO").is_some() {
+        eprintln!("diagnóstico local de cache: {motivo}");
+    }
 }
 
 /// Usa trabalho, árvore, histórico e ação publicados após a mesma prévia.
