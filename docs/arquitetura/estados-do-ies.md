@@ -16,6 +16,9 @@ O [mapa de estados das leituras](estados-das-leituras.md) detalha as
 evidências de completude, as transições de paginação e a reutilização de
 documentos locais.
 
+Os [estados da bancada](estados-da-bancada.md) mostram como o anti-IES
+e o iesei guardam e servem os efeitos que a CLI confere.
+
 ## Fluxos compartilhados
 
 | Fluxo | Onde a transição acontece | Invariante a preservar |
