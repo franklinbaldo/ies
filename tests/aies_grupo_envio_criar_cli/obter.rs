@@ -57,10 +57,12 @@ fn cli_obter_por_id_reusa_link_da_lista_e_preserva_fallback_sem_indice() {
 }
 
 #[test]
-fn grupo_criado_e_consultado_com_o_mesmo_indice() {
+fn grupo_criado_e_consultado_com_membro_repetido() {
     let ((criado, obtido, corte), eventos, estado) =
         bancada::executar_com(None, None, |cli, trilha| {
-            let criado = cli.executar_lupa(&args_criar(true));
+            let mut args = args_criar(true);
+            args.extend(["--membro", "X"]);
+            let criado = cli.executar_lupa(&args);
             let corte = requisicoes(&trilha.lock().unwrap());
             let obtido = cli.executar_lupa(&["--json", "grupo-envio", "obter", "1"]);
             (criado, obtido, corte)
