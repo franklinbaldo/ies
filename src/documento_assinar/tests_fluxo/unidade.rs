@@ -74,8 +74,7 @@ fn releitura_de_unidade_explicita_recusada_refaz_abertura_pelo_trabalho() {
         vec![
             ok(resposta_aceita()),
             r302(&url_arvore()),
-            ok(controle_com_pesquisa),
-            r302(&trabalho),
+            ok(controle()),
             ok(trabalhar()),
             ok(assinada),
         ],
