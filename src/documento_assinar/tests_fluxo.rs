@@ -2,6 +2,8 @@
 //! requisições (orçamento do contrato: prévia 5, escrita 7 a frio por
 //! `--processo`), decisão antes de escrever, um POST com a senha e a tabela
 //! de reconciliação. Telas sintéticas.
+mod unidade;
+
 use super::erro::{ErroAssinar, FalhaDoEnvio, VerificacaoDaAssinatura};
 use super::tests_apoio::*;
 use crate::arvore_processo::ErroAssinaturaNaArvore;
@@ -40,6 +42,35 @@ fn pedidos_da_escrita() -> Vec<Pedido> {
     todos.push(post(&absoluta(&action_de_assinar()), CORPO_DA_ASSINATURA));
     todos.push(get(&url_arvore()));
     todos
+}
+
+fn rodar_assinar_com_unidade(
+    ambiente: &Ambiente,
+    confirmar: bool,
+    respostas: Vec<Resposta>,
+) -> (Result<super::DocumentoAssinado, ErroAssinar>, Vec<Pedido>) {
+    use super::{AcaoDaAssinatura, Confirmacao, PedidoDaAssinatura, assinar_documento};
+    use crate::documento::NumeroDocumento;
+
+    let credenciais = credenciais();
+    rodar_com(ambiente, respostas, |sessao, processo, indice, rede| {
+        let numero = NumeroDocumento::novo(DOC).unwrap();
+        let acao = if confirmar {
+            AcaoDaAssinatura::Confirmar(Confirmacao {
+                cargo: CARGO,
+                credenciais: &credenciais,
+            })
+        } else {
+            AcaoDaAssinatura::Previa { cargo: Some(CARGO) }
+        };
+        let pedido = PedidoDaAssinatura {
+            numero: &numero,
+            unidade: Some(UNIDADE),
+            processo: Some(processo),
+            acao,
+        };
+        assinar_documento(sessao, &pedido, indice, rede)
+    })
 }
 
 fn da_sessao(cargo: &str) -> Assinante {

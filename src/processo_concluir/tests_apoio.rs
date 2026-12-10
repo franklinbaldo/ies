@@ -313,7 +313,24 @@ pub(crate) fn rodar_com<T>(
         pedidos: Vec::new(),
     };
     let r = executar(&sessao, &nup, &amb.indice, &mut roteiro);
-    assert!(roteiro.respostas.is_empty(), "respostas não consumidas");
+    let acoes: Vec<_> = roteiro
+        .pedidos
+        .iter()
+        .map(|pedido| {
+            let acao = pedido
+                .url
+                .split("acao=")
+                .nth(1)
+                .and_then(|consulta| consulta.split('&').next())
+                .unwrap_or("?");
+            format!("{} {acao}", pedido.metodo)
+        })
+        .collect();
+    assert!(
+        roteiro.respostas.is_empty(),
+        "{} respostas não consumidas; pedidos: {acoes:?}",
+        roteiro.respostas.len()
+    );
     (r, roteiro.pedidos)
 }
 

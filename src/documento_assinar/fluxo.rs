@@ -24,7 +24,7 @@ use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
     DocumentoNaArvoreAberto, EnvioDoProcesso, ErroDocumentoObter, ErroProcessoObter, PedidoDoAnexo,
     PedidoDoDocumento, SessaoDoProcesso, abrir_documento_na_arvore, reler_documento_com_unidade,
-    reler_html_do_documento_publicado,
+    reler_html_do_documento_publicado, reler_html_do_documento_publicado_com_unidade,
 };
 use crate::tela_html::HtmlServido;
 use crate::transporte::FalhaTransporte;
@@ -212,22 +212,25 @@ fn verificar<V: EnvioDoProcesso>(
 ) -> (VerificacaoDaAssinatura, Option<EdicaoNaBarra>) {
     let documento = antes.id_documento.as_str();
     let processo = antes.processo.id.as_str();
-    let html = reler_html_do_documento_publicado(sessao, leitura, indice, rede, antes).and_then(
-        |publicada| {
-            if let Some(html) = publicada {
-                return Ok(html);
-            }
-            let depois = if !indice.ligado() && antes.trabalho.is_some() {
-                reler_documento_com_unidade(sessao, leitura, indice, rede, antes)?
-            } else {
-                abrir_documento_na_arvore(sessao, leitura, indice, rede)?
-            };
-            if depois.id_documento != documento || depois.processo.id != processo {
-                return Err(ErroDocumentoObter::NumeroSeiDaArvoreDiferenteDoPedido);
-            }
-            Ok(depois.html)
-        },
-    );
+    let publicada = if leitura.unidade.is_some() && antes.unidade.is_some() {
+        reler_html_do_documento_publicado_com_unidade(sessao, leitura, indice, rede, antes)
+    } else {
+        reler_html_do_documento_publicado(sessao, leitura, indice, rede, antes)
+    };
+    let html = publicada.and_then(|publicada| {
+        if let Some(html) = publicada {
+            return Ok(html);
+        }
+        let depois = if !indice.ligado() && antes.trabalho.is_some() {
+            reler_documento_com_unidade(sessao, leitura, indice, rede, antes)?
+        } else {
+            abrir_documento_na_arvore(sessao, leitura, indice, rede)?
+        };
+        if depois.id_documento != documento || depois.processo.id != processo {
+            return Err(ErroDocumentoObter::NumeroSeiDaArvoreDiferenteDoPedido);
+        }
+        Ok(depois.html)
+    });
     match html {
         Ok(html) => {
             let edicao = Some(edicao(instalacao, &html, documento, processo));
