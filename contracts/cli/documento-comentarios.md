@@ -16,6 +16,11 @@ protocolo `A`.
 A lista de `ies processo comentarios NUP` vem da raiz do processo.
 A CLI recusa uma lista processual ao consultar o documento. A saída
 `--json` informa documento, processo, total, requisições e comentários.
+Se o Controle responder com a tela de login reconhecida, a CLI faz um único
+relogin com as credenciais configuradas e refaz a leitura desde o início.
+Nesse caso `relogin: true` e `requisicoes` inclui tentativa vencida, login e
+releitura. A ausência de credenciais preserva o erro original. O redirecionamento
+302 da lista vazia para o cadastro continua sendo seguido por GET, sem relogin.
 
 A [cassette UFRJ](../../cassettes/ufrj/comentarios-ciclo-ufrj--6a443c99186b.md)
 registra um comentário documental e um processual no mesmo processo.
