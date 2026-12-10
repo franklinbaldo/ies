@@ -5,12 +5,13 @@ use iesei::grupos_envio::{self, Escopo, Membro};
 
 struct Medicao {
     trilhas: [Vec<String>; 6],
+    aquecimento: Vec<String>,
     recibos: [Value; 6],
     estado_bloco: String,
     destinos: Vec<(String, String)>,
 }
 
-fn medir(indice: bool) -> Medicao {
+fn medir(indice: bool, aquecer_lista: bool) -> Medicao {
     let pasta = Pasta::nova();
     preparar(&pasta);
     let caminho = pasta.0.join("anti-ies.sqlite3");
@@ -28,6 +29,35 @@ fn medir(indice: bool) -> Medicao {
         }],
     )
     .unwrap();
+
+    let aquecimento = if aquecer_lista {
+        let (listado, trilha) = executar_rastreando(
+            &pasta,
+            &[
+                "--json",
+                "--unidade",
+                "TESTE",
+                "bloco",
+                "listar",
+                "--tipo",
+                "assinatura",
+            ],
+            None,
+            Some(indice),
+        );
+        assert!(
+            listado.status.success(),
+            "{}",
+            String::from_utf8_lossy(&listado.stderr)
+        );
+        assert_eq!(
+            json(&listado)["lista"]["itens"].as_array().unwrap().len(),
+            1
+        );
+        trilha
+    } else {
+        Vec::new()
+    };
 
     let (criado, criar) = executar_rastreando(
         &pasta,
@@ -198,6 +228,7 @@ fn medir(indice: bool) -> Medicao {
     });
     Medicao {
         trilhas: [criar, alterar, incluir, listar, previa_trilha, confirmar],
+        aquecimento,
         recibos,
         estado_bloco,
         destinos,
@@ -206,10 +237,15 @@ fn medir(indice: bool) -> Medicao {
 
 #[test]
 fn criar_preparar_destino_incluir_e_disponibilizar_com_indice_frio_ou_desligado() {
-    let desligado = medir(false);
-    let frio = medir(true);
+    let desligado = medir(false, false);
+    let frio = medir(true, false);
+    let lista_aquecida = medir(true, true);
     eprintln!("índice desligado: {:?}", desligado.trilhas);
     eprintln!("índice frio: {:?}", frio.trilhas);
+    eprintln!(
+        "lista aquecida: {:?}; trilha de aquecimento: {:?}",
+        lista_aquecida.trilhas, lista_aquecida.aquecimento
+    );
     let totais = |m: &Medicao| m.trilhas.iter().map(Vec::len).collect::<Vec<_>>();
     let total_desligado: usize = totais(&desligado).iter().sum();
     let total_frio: usize = totais(&frio).iter().sum();
@@ -220,7 +256,16 @@ fn criar_preparar_destino_incluir_e_disponibilizar_com_indice_frio_ou_desligado(
     );
     assert_eq!(totais(&desligado), vec![5, 10, 11, 2, 5, 10]);
     assert_eq!(totais(&frio), vec![5, 8, 9, 1, 4, 8]);
-    for medicao in [&desligado, &frio] {
+    assert_eq!(totais(&lista_aquecida), vec![4, 8, 9, 1, 4, 8]);
+    assert_eq!(lista_aquecida.aquecimento.len(), 2);
+    assert_eq!(
+        lista_aquecida.aquecimento,
+        ["GET procedimento_controlar", "GET bloco_assinatura_listar"]
+    );
+    let total_aquecida: usize = totais(&lista_aquecida).iter().sum();
+    let total_aquecimento = lista_aquecida.aquecimento.len();
+    assert_eq!(total_aquecimento + total_aquecida, 36);
+    for medicao in [&desligado, &frio, &lista_aquecida] {
         for (etapa, (trilha, acao)) in medicao
             .trilhas
             .iter()
@@ -254,13 +299,16 @@ fn criar_preparar_destino_incluir_e_disponibilizar_com_indice_frio_ou_desligado(
         }
     }
     assert_eq!(desligado.recibos, frio.recibos);
+    assert_eq!(desligado.recibos, lista_aquecida.recibos);
     assert_eq!(desligado.estado_bloco, "Disponibilizado");
     assert_eq!(desligado.recibos[5]["disponibilizado"], true);
     assert_eq!(frio.estado_bloco, desligado.estado_bloco);
+    assert_eq!(lista_aquecida.estado_bloco, desligado.estado_bloco);
     assert_eq!(
         desligado.destinos,
         [("110000002".into(), "Unidade Receptora".into())]
     );
     assert_eq!(frio.destinos, desligado.destinos);
+    assert_eq!(lista_aquecida.destinos, desligado.destinos);
     assert!(total_frio < total_desligado);
 }
