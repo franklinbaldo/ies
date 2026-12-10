@@ -14,6 +14,7 @@ use std::collections::HashSet;
 
 mod alterar;
 mod alterar_leitura;
+mod consulta_direta;
 mod criar;
 mod excluir;
 mod paginacao;
@@ -386,6 +387,7 @@ fn listar_via<V: EnvioDoControle>(
         abrir_lista_com_controle(sessao, unidade_esperada, colheita, envio, receber_controle)?;
     let (url, legenda, linhas) =
         paginacao::ler_observada(tela, sessao, &instalacao, &unidade, pagina, envio)?;
+    consulta_direta::colher_ofertas(&linhas, &url, sessao.origem(), colheita);
     Ok((unidade, url, legenda, linhas))
 }
 
@@ -398,6 +400,11 @@ pub(crate) fn obter_via<V: EnvioDoControle>(
     envio: &mut V,
     receber_controle: impl FnOnce(TelaDoControle),
 ) -> anyhow::Result<(String, Grupo)> {
+    if let Some(resultado) =
+        consulta_direta::tentar_obter(sessao, unidade_esperada, id, colheita, envio)?
+    {
+        return Ok(resultado);
+    }
     let (unidade, url, _, linhas) = listar_via(
         sessao,
         unidade_esperada,

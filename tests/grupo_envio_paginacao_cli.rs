@@ -153,7 +153,7 @@ fn pagina(indice: usize) -> String {
          <table><caption>Grupos de Envio (2 registros - {pos} a {pos}):</caption>\
          <tr><th></th><th>Nome</th><th>Descrição</th><th>Ações</th></tr>\
          <tr><td><input type='checkbox' value='{id}'></td><td>Mesmo</td>\
-         <td>Descrição {id}</td><td><a href='controlador.php?acao=grupo_unidade_consultar&amp;id_grupo_unidade={id}&amp;infra_hash={hash}'>Consultar</a></td></tr>\
+         <td>Descrição {id}</td><td><a href='controlador.php?acao=grupo_unidade_consultar&amp;id_grupo_unidade={id}&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={hash}'>Consultar</a></td></tr>\
          </table>\
          <select id='selInfraPaginacaoInferior' name='selInfraPaginacaoInferior'>\
          <option value='0'{selecionado_0}>1</option><option value='1'{selecionado_1}>2</option></select>\
@@ -162,7 +162,7 @@ fn pagina(indice: usize) -> String {
 }
 
 fn consulta() -> &'static str {
-    "<form id='frmGrupoCadastro'><input name='hdnIdGrupoUnidade' value='004'>\
+    "<a id='lnkInfraUnidade'>TESTE</a><form id='frmGrupoCadastro' action='controlador.php?acao=grupo_unidade_consultar&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'><input name='hdnIdGrupoUnidade' value='004'>\
      <input name='txtNome' value='Mesmo'><textarea name='txaDescricao'>Descrição 004</textarea>\
      <input name='hdnUnidades' value=''><select name='selUnidades'>\
      <option value='0011'>Homônimo</option><option value='12'>Homônimo</option>\
@@ -281,7 +281,7 @@ fn pagina_observada_opt_in_e_estado_lembrado_sem_restaurar() {
     assert_eq!(grupo.status.code(), Some(0));
     let json: serde_json::Value = serde_json::from_slice(&grupo.stdout).unwrap();
     assert_eq!(json["grupo"]["id"], "004");
-    assert_eq!(json["requisicoes"], 2);
+    assert_eq!(json["requisicoes"], 1);
     assert_eq!(
         json["grupo"]["unidades"],
         serde_json::json!([{"id":"0011","nome":"Homônimo"},{"id":"12","nome":"Homônimo"}])
@@ -294,7 +294,6 @@ fn pagina_observada_opt_in_e_estado_lembrado_sem_restaurar() {
         "GET grupo_unidade_listar",
         "GET grupo_unidade_listar",
         "POST grupo_unidade_listar",
-        "GET grupo_unidade_listar",
         "GET grupo_unidade_listar",
         "GET grupo_unidade_consultar",
     ];

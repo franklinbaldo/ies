@@ -52,16 +52,25 @@ pub(super) fn resposta(ensaio: EnsaioRemocao, metodo: &str, acao: &str) -> Optio
     } else {
         ("", String::new())
     };
+    let escopo = escopo_do_catalogo(ensaio);
+    let consulta = format!(
+        "controlador.php?acao=grupo_unidade_consultar&amp;id_grupo_unidade=004{escopo}&amp;infra_hash={hash}"
+    );
+    let action_detalhe = if ensaio == EnsaioRemocao::GrupoPluralComEscopo {
+        format!(" action='{consulta}'")
+    } else {
+        String::new()
+    };
     let html = match acao {
         "grupo_unidade_listar" => format!(
             "{unidade}<form id='frmGrupoUnidadeLista'{action}><table><caption>Grupos de Envio (1 registro):</caption>\
              <tr><th></th><th>Nome</th><th>Ações</th></tr>\
              <tr><td><input type='checkbox' value='004'></td><td>Grupo</td>\
-             <td><a href='controlador.php?acao=grupo_unidade_consultar&amp;id_grupo_unidade=004&amp;infra_hash={hash}'>Consultar</a></td></tr>\
+             <td><a href='{consulta}'>Consultar</a></td></tr>\
              </table></form>"
         ),
         "grupo_unidade_consultar" => format!(
-            "{barra}<form id='frmGrupoCadastro'><input name='hdnIdGrupoUnidade' value='004'>\
+            "{barra}{unidade}<form id='frmGrupoCadastro'{action_detalhe}><input name='hdnIdGrupoUnidade' value='004'>\
              <input name='txtNome' value='Grupo'><textarea name='txaDescricao'>Teste</textarea>\
              <input name='hdnUnidades' value=''><select name='selUnidades'>\
              {primeiro}{segundo}</select></form>"
@@ -77,12 +86,16 @@ pub(super) fn resposta(ensaio: EnsaioRemocao, metodo: &str, acao: &str) -> Optio
     )
 }
 
-fn url_lista(ensaio: EnsaioRemocao, hash: &str) -> String {
-    let escopo = if ensaio == EnsaioRemocao::GrupoPluralComEscopo {
+fn escopo_do_catalogo(ensaio: EnsaioRemocao) -> &'static str {
+    if ensaio == EnsaioRemocao::GrupoPluralComEscopo {
         "&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001"
     } else {
         ""
-    };
+    }
+}
+
+fn url_lista(ensaio: EnsaioRemocao, hash: &str) -> String {
+    let escopo = escopo_do_catalogo(ensaio);
     format!("controlador.php?acao=grupo_unidade_listar{escopo}&amp;infra_hash={hash}")
 }
 
@@ -429,12 +442,14 @@ fn conferir_previa_apos_listar_catalogo(destinos_explicitos: &[&str]) {
         "GET grupo_unidade_listar".to_owned(),
     ]));
     assert_eq!(lista["requisicoes"], 2);
-    assert_eq!(pedidos.len(), 11, "{pedidos:?}");
-    assert!(
-        pedidos[2..].starts_with(&[
-            "GET grupo_unidade_listar".to_owned(),
-            "GET grupo_unidade_consultar".to_owned(),
-        ]),
+    assert_eq!(pedidos.len(), 10, "{pedidos:?}");
+    assert_eq!(pedidos[2], "GET grupo_unidade_consultar", "{pedidos:?}");
+    assert_eq!(
+        pedidos
+            .iter()
+            .filter(|p| p.as_str() == "GET grupo_unidade_listar")
+            .count(),
+        1,
         "{pedidos:?}"
     );
     assert_eq!(
