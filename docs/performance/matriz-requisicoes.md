@@ -34,7 +34,9 @@ somar um segundo caminho de descoberta.
 O [levantamento de ofertas no acervo](ofertas-de-leitura-no-acervo.md) mostra quais URLs assinadas se repetem nas gravações e se houve leitura da árvore entre os acessos.
 
 A matriz inclui as operações de [processo](matriz-requisicoes-processos-documentos.md),
-[documento](matriz-requisicoes-documentos.md), [bloco](matriz-requisicoes-blocos.md) e
+[documento](matriz-requisicoes-documentos.md),
+[criação e edição de documentos](matriz-requisicoes-documentos-edicao.md),
+[bloco](matriz-requisicoes-blocos.md) e
 [unidade](matriz-requisicoes-unidades.md), além das operações de
 [sessão, índice e repositório](matriz-requisicoes-sessao.md).
 

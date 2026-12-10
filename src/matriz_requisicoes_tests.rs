@@ -1,12 +1,13 @@
 use clap::CommandFactory;
 use std::collections::BTreeSet;
 
-const PARTES: [&str; 7] = [
+const PARTES: [&str; 8] = [
     include_str!("../docs/performance/matriz-requisicoes.md"),
     include_str!("../docs/performance/matriz-requisicoes-blocos.md"),
     include_str!("../docs/performance/matriz-requisicoes-processos-documentos.md"),
     include_str!("../docs/performance/matriz-requisicoes-processos-situacao.md"),
     include_str!("../docs/performance/matriz-requisicoes-documentos.md"),
+    include_str!("../docs/performance/matriz-requisicoes-documentos-edicao.md"),
     include_str!("../docs/performance/matriz-requisicoes-unidades.md"),
     include_str!("../docs/performance/matriz-requisicoes-sessao.md"),
 ];
