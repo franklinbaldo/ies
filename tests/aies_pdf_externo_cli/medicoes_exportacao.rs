@@ -7,13 +7,13 @@ type ResultadoExportacao = (Vec<Output>, Vec<String>, usize, Vec<Option<Vec<u8>>
 struct EtapasExportacao {
     modo: &'static str,
     formato: &'static str,
-    criacao: usize,
+    inclusao: usize,
     abertura: usize,
     trilha_abertura: Vec<String>,
     exportacao: usize,
     trilha_exportacao: Vec<String>,
     jornada: usize,
-    jornada_com_criacao: usize,
+    jornada_com_inclusao: usize,
     sucesso: bool,
     formato_recebido: String,
 }
@@ -36,22 +36,22 @@ fn etapas_exportacao(
     let inicio_exportacao = inicio_abertura + totais[1];
     let abertura = totais[1];
     let exportacao = totais[2];
-    let jornada_com_criacao = inicio_exportacao + exportacao;
+    let jornada_com_inclusao = inicio_exportacao + exportacao;
     assert_eq!(
-        jornada_com_criacao,
+        jornada_com_inclusao,
         eventos.len(),
         "{totais:?}; HTTP {eventos:?}"
     );
     EtapasExportacao {
         modo,
         formato,
-        criacao: inicio_abertura,
+        inclusao: inicio_abertura,
         abertura,
         trilha_abertura: eventos[inicio_abertura..inicio_exportacao].to_vec(),
         exportacao,
         trilha_exportacao: eventos[inicio_exportacao..inicio_exportacao + exportacao].to_vec(),
         jornada: abertura + exportacao,
-        jornada_com_criacao,
+        jornada_com_inclusao,
         sucesso: saidas.iter().all(|saida| saida.status.success()),
         formato_recebido: json(saidas.last().expect("comando de exportação"))["formato"]
             .as_str()
@@ -62,7 +62,7 @@ fn etapas_exportacao(
 
 #[test]
 fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado() {
-    // A criação prepara o índice nos casos com reúso e entra no total completo.
+    // A inclusão prepara o índice nos casos com reúso e entra no total completo.
     let cenarios = [
         ("sem índice; sem unidade", "zip", Leitura::Zip),
         ("índice; sem unidade", "zip", Leitura::ZipComIndice),
@@ -92,13 +92,13 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
         .collect();
     for etapa in &medicoes {
         println!(
-            "{}; {}: criação={}, abertura={}, exportação={}, total completo={}",
+            "{}; {}: inclusão={}, abertura={}, exportação={}, total completo={}",
             etapa.modo,
             etapa.formato,
-            etapa.criacao,
+            etapa.inclusao,
             etapa.abertura,
             etapa.exportacao,
-            etapa.jornada_com_criacao
+            etapa.jornada_com_inclusao
         );
     }
     assert!(medicoes.iter().all(|etapa| etapa.sucesso), "{medicoes:#?}");
@@ -108,11 +108,11 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
             .map(|etapa| (
                 etapa.modo,
                 etapa.formato,
-                etapa.criacao,
+                etapa.inclusao,
                 etapa.abertura,
                 etapa.exportacao,
                 etapa.jornada,
-                etapa.jornada_com_criacao,
+                etapa.jornada_com_inclusao,
             ))
             .collect::<Vec<_>>(),
         [
@@ -125,7 +125,7 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
             ("sem índice; --unidade TESTE", "pdf", 13, 4, 7, 11, 24),
             ("índice; --unidade TESTE", "pdf", 10, 1, 5, 6, 16),
         ],
-        "criação, abertura, exportação e totais coletados antes da comparação: {medicoes:#?}"
+        "inclusão, abertura, exportação e totais coletados antes da comparação: {medicoes:#?}"
     );
     assert_eq!(
         medicoes
