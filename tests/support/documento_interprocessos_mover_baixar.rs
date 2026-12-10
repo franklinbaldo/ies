@@ -44,3 +44,24 @@ pub fn executar(
         trilha_baixar,
     )
 }
+
+pub(super) fn previa_apos_abrir_processo(
+    args_abertura: &[&str],
+    args_previa: &[&str],
+) -> (Output, Output, Vec<String>, Vec<String>) {
+    let args_abertura = [args_abertura, &["__indice_frio"]].concat();
+    let (abertura, previa, trilha_abertura, trilha_previa, _) = super::executar_com_etapa_seguinte(
+        true,
+        EstadoExtra::Movimento(false),
+        false,
+        false,
+        &args_abertura,
+        Some(args_previa),
+    );
+    (
+        abertura,
+        previa.expect("prévia executada após abertura"),
+        trilha_abertura,
+        trilha_previa,
+    )
+}

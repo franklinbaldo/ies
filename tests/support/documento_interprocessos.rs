@@ -509,6 +509,7 @@ fn executar_com_etapa_seguinte(
 #[path = "documento_interprocessos_mover_baixar.rs"]
 mod mover_baixar;
 pub(super) use mover_baixar::executar as mover_e_baixar;
+pub(super) use mover_baixar::previa_apos_abrir_processo;
 
 #[path = "documento_interprocessos_json.rs"]
 mod json_support;
