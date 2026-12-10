@@ -6,6 +6,11 @@ Consulte os totais por operação na [matriz de requisições](matriz-requisicoe
 
 Conte as requisições de cada etapa na ordem em que a pessoa usa os comandos e some o total. A etapa anterior pode guardar uma oferta que a seguinte usa na mesma sessão e unidade. Se uma consulta extra servir apenas para aquecer o índice, inclua seu custo na jornada.
 
+Para medir o ganho de uma mudança, compare as duas versões com o mesmo estado
+inicial do índice e some os pedidos da mesma sequência. Para medir o efeito de
+ligar o índice, compare os modos na mesma versão. Registre em qual etapa cada
+pedido é economizado.
+
 | Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
 | --- | --- | --- | --- | --- |
 | Ler o Controle após a sessão vencer, com renovação pelo próprio comando | 1 GET detecta o vencimento | 5 para login no roteiro UnB e 1 GET para refazer a leitura | 7 | [Bancada de transporte](../../src/sessao_login/tests_relogin.rs#L189) |
