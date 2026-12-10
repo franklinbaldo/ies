@@ -236,6 +236,42 @@ fn visao_r_grava_so_as_linhas_conferidas_e_os_links_do_menu() {
 }
 
 #[test]
+fn menu_do_controle_guarda_acessos_do_usuario_com_unidade_conferida() {
+    let (_pasta, indice) = indice();
+    let url = format!(
+        "controlador.php?acao=infra_acesso_usuario_listar&infra_sistema=100000100&infra_unidade_atual={UNIDADE_ID}&infra_hash={}",
+        hash('f')
+    );
+    let html = format!("{}<a href='{url}'>Acessos</a>", pagina_r(&[], &[]));
+    colher(&indice, &html, None);
+    let colheita = Colheita::do_cookie(&indice, &instalacao(), COOKIE, &url_controle());
+    let Some((guardada, nome)) =
+        colheita.link_da_unidade(AcaoDoSei::InfraAcessoUsuarioListar, None)
+    else {
+        panic!("menu de acessos não foi colhido");
+    };
+    assert_eq!(nome, "UNIDADE TESTE");
+    assert!(guardada == format!("{ORIGEM}/{url}"));
+}
+
+#[test]
+fn menu_de_acessos_de_outra_unidade_nao_e_colhido() {
+    let (_pasta, indice) = indice();
+    let url = format!(
+        "controlador.php?acao=infra_acesso_usuario_listar&infra_sistema=100000100&infra_unidade_atual=110000002&infra_hash={}",
+        hash('g')
+    );
+    let html = format!("{}<a href='{url}'>Acessos</a>", pagina_r(&[], &[]));
+    colher(&indice, &html, None);
+    let colheita = Colheita::do_cookie(&indice, &instalacao(), COOKIE, &url_controle());
+    assert!(
+        colheita
+            .link_da_unidade(AcaoDoSei::InfraAcessoUsuarioListar, None)
+            .is_none()
+    );
+}
+
+#[test]
 fn visao_d_grava_as_linhas_conferidas() {
     let (_pasta, indice) = indice();
     let visualizar =
