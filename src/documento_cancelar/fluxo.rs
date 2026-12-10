@@ -19,7 +19,7 @@ use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
     DocumentoNaArvoreAberto, EnvioDoProcesso, ErroDocumentoObter, ErroProcessoObter, PedidoDoAnexo,
     PedidoDoDocumento, SessaoDoProcesso, abrir_documento_com_unidade, abrir_documento_na_arvore,
-    reler_documento_com_unidade,
+    reler_documento_com_unidade, reler_documento_publicado,
 };
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioDoControle as _;
@@ -149,12 +149,8 @@ pub(crate) fn cancelar_documento<V: EnvioDoProcesso>(
         let falha = enviar(&mut rede, sessao, sub, alvo)?;
         // Uma falha na resposta pode ocorrer depois da escrita. Releia
         // para conferir o motivo registrado e faça apenas um POST.
-        let depois = if indice.ligado() {
-            abrir_documento_na_arvore(sessao, &leitura, indice, &mut rede)
-        } else {
-            reler_documento_com_unidade(sessao, &leitura, indice, &mut rede, &aberto)
-        };
-        Some((depois, falha))
+        let verificacao = verificar(sessao, &leitura, indice, &mut rede, &aberto);
+        Some((verificacao, falha))
     } else {
         None
     };
@@ -168,20 +164,36 @@ pub(crate) fn cancelar_documento<V: EnvioDoProcesso>(
         requisicoes: rede.feitas(),
     };
     match tentativa {
-        Some((depois, falha)) => reconciliar(depois, feito, falha),
+        Some((verificacao, falha)) => reconciliar(verificacao, feito, falha),
         None => Ok(feito),
     }
 }
 
-fn reconciliar(
-    depois: Result<DocumentoNaArvoreAberto, ErroDocumentoObter>,
-    mut feito: DocumentoCancelado,
-    falha: Option<FalhaDoCancelamento>,
-) -> Result<DocumentoCancelado, ErroCancelar> {
-    let verificacao = match depois {
+fn verificar<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    leitura: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    rede: &mut Contador<'_, V>,
+    aberto: &DocumentoNaArvoreAberto,
+) -> Ver {
+    match reler_documento_publicado(sessao, leitura, indice, rede, aberto) {
+        Ok(Some(depois)) => {
+            return Ver::Lida {
+                cancelamento: depois.natureza.cancelamento,
+            };
+        }
+        Err(erro) => return Ver::LeituraFalhou(erro),
+        Ok(None) => {}
+    }
+    let depois = if indice.ligado() {
+        abrir_documento_na_arvore(sessao, leitura, indice, rede)
+    } else {
+        reler_documento_com_unidade(sessao, leitura, indice, rede, aberto)
+    };
+    match depois {
         Ok(depois)
-            if depois.id_documento == feito.id_documento
-                && depois.processo.id == feito.processo.id =>
+            if depois.id_documento == aberto.id_documento
+                && depois.processo.id == aberto.processo.id =>
         {
             Ver::Lida {
                 cancelamento: depois.natureza.cancelamento,
@@ -189,7 +201,14 @@ fn reconciliar(
         }
         Ok(_) => Ver::DocumentoDiferenteNaReleitura,
         Err(erro) => Ver::LeituraFalhou(erro),
-    };
+    }
+}
+
+fn reconciliar(
+    verificacao: Ver,
+    mut feito: DocumentoCancelado,
+    falha: Option<FalhaDoCancelamento>,
+) -> Result<DocumentoCancelado, ErroCancelar> {
     match verificacao {
         Ver::Lida {
             cancelamento: Cancelamento::Cancelado { motivo: ref lido },

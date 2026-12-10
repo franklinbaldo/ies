@@ -29,7 +29,7 @@ Cancela irreversivelmente um documento por sua ação **publicada na barra do n�
 
 ## Contagem de requisições
 
-Abertura do documento, pelo `--processo` a frio: 3 GET. Prévia: +1 GET da tela (4). `--confirmar`: +1 POST e +1 GET para verificação (6). Caminhos aquecidos e pesquisa rápida têm custos próprios da abertura; cada tentativa é contada mesmo se falhar. **Nunca retry**.
+A prévia soma o GET do formulário à abertura. A confirmação faz um POST e relê a árvore para conferir o motivo. Sem índice, a bancada de pesquisa rápida mede 5 na prévia e 7 na confirmação quando a abertura publica o endereço da árvore. Com `--unidade` explícita, a confirmação faz 8 para reconferir também a tela de trabalho. Cada requisição conta, inclusive em falha. O IES envia o POST uma única vez.
 
 ## Saída
 
@@ -67,4 +67,4 @@ O pedido recebe `&str`. A ausência do argumento é erro de uso; o conteúdo for
 
 - Observações de referência: Todos @323eb01 `src/todos/cancelamento.py` e `tests/test_documento_mover_cancelar_010.py`; acervo de GO (SEI 5.0, 2026-10-19), UFRJ 4.1.5 e PEN3. UnB 4.0.9 não publicou a ação com o usuário de treinamento observado.
 - Testes sintéticos da barra em `src/documento_cancelar.rs` e sequências de requisição em `src/documento_cancelar/tests_fluxo.rs`.
-- Replay do acervo: **NOT_RUN**. Ensaio live prévia/POST/verificação em treinamento: **NOT_RUN**, 0 requisições reais; nenhum resíduo no SEI.
+- [Replay do acervo de Goiás e UFRJ](../../src/documento_cancelar/acervo.rs) para o formulário e o redirecionamento. Ensaio live do fluxo completo em treinamento: **NOT_RUN**.
