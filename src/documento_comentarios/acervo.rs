@@ -175,7 +175,9 @@ fn replay_escopo_de_comentarios_documentais() {
                 };
                 contagem.url_com_unidade += 1;
                 if let Some(formulario) = formulario {
-                    let html = html_da_resposta(r.interacao).expect("HTML do comentário");
+                    let html = HtmlServido::de_teste(
+                        &html_da_resposta(r.interacao).expect("HTML do comentário"),
+                    );
                     let dom = crate::tela_html::arvore(&html);
                     let mut forms = dom.com_id(formulario);
                     let action = forms.next().and_then(|form| form.atributo("action"));
