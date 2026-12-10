@@ -4,7 +4,7 @@ use super::filtros::{FiltrosDaPesquisa, TipoDocumental};
 use super::oferta_continuacao::OfertaDePaginacao;
 pub(crate) use super::regras_formulario::PesquisarEm;
 use crate::configuracao::ArquivosDeAcesso;
-use crate::indice_local::{IndiceLocal, unidade_dos_links};
+use crate::indice_local::{CursorDaContinuacao, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::unidade_retornos::DataCivil;
 use serde::{Deserialize, Serialize};
@@ -286,16 +286,21 @@ impl Continuacao {
         };
         let guardada = serde_json::to_string(&guardada)?;
         if let Some(retomada) = &self.retomada {
-            let _ = indice.atualizar_continuacao(
+            let cursor = indice.atualizar_continuacao(
                 &self.escopo,
                 &retomada.id,
                 &retomada.consulta,
                 &guardada,
             );
-            return Ok(Some(ProximaPagina {
-                id: retomada.id.clone(),
-                pagina,
-            }));
+            return Ok(match cursor {
+                CursorDaContinuacao::Atualizado | CursorDaContinuacao::AtualizadoPorOutraBusca => {
+                    Some(ProximaPagina {
+                        id: retomada.id.clone(),
+                        pagina,
+                    })
+                }
+                CursorDaContinuacao::Indisponivel => None,
+            });
         }
         Ok(indice
             .guardar_continuacao(&self.escopo, &guardada)
@@ -322,6 +327,51 @@ fn escopo(arquivos: &ArquivosDeAcesso, em: PesquisarEm) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn proxima_pagina_conserva_o_id_vigente_e_omite_o_id_expirado() {
+        const ORIGEM: &str = "https://sei.test/sei";
+        let raiz = crate::indice_local::tests::pasta("publicar-continuacao");
+        let caminho = raiz.join("indice.sqlite3");
+        let inicial = IndiceLocal::em(caminho.clone()).com_relogio(|| 100.0);
+        let nova = Continuacao {
+            escopo: "processos".into(),
+            retomada: None,
+        };
+        let sessao = (ORIGEM, "sessao", Some("100"));
+        let filtros = FiltrosDaPesquisa::default();
+        let mut busca = super::super::fluxo::BuscaRealizada {
+            unidade: "TESTE".into(),
+            resposta: (),
+            proxima_pagina: Some(2),
+            contato_resolvido: None,
+            contato_avancado: None,
+            requisicoes: 0,
+            trabalho: None,
+            oferta_paginacao: None,
+        };
+        let primeira = nova.publicar(&inicial, sessao, &busca, "termo", filtros);
+        let id = primeira.unwrap().unwrap().id;
+        let consulta = inicial.ler_continuacao(&nova.escopo, &id).unwrap();
+        let retomada = Continuacao {
+            escopo: nova.escopo,
+            retomada: Some(Retomada {
+                id: id.clone(),
+                guardada: serde_json::from_str(&consulta).unwrap(),
+                consulta,
+            }),
+        };
+        busca.proxima_pagina = Some(3);
+        let proxima = retomada.publicar(&inicial, sessao, &busca, "termo", filtros);
+        assert_eq!(proxima.unwrap().unwrap().id, id);
+        let concorrente = retomada.publicar(&inicial, sessao, &busca, "termo", filtros);
+        assert_eq!(concorrente.unwrap().unwrap().id, id);
+
+        let expirado = IndiceLocal::em(caminho).com_relogio(|| 86_500.0);
+        let proxima = retomada.publicar(&expirado, sessao, &busca, "termo", filtros);
+        assert!(proxima.unwrap().is_none());
+        std::fs::remove_dir_all(raiz).unwrap();
+    }
 
     #[test]
     fn recusa_oferta_quando_a_unidade_no_controle_muda_na_mesma_sessao() {

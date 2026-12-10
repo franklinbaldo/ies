@@ -3,6 +3,13 @@ use rusqlite::{OptionalExtension as _, params};
 
 const VALIDADE_EM_SEGUNDOS: f64 = 86_400.0;
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CursorDaContinuacao {
+    Atualizado,
+    AtualizadoPorOutraBusca,
+    Indisponivel,
+}
+
 impl IndiceLocal {
     pub(crate) fn guardar_continuacao(&self, escopo: &str, consulta: &str) -> Option<String> {
         self.executar(None, |banco, agora| {
@@ -34,20 +41,34 @@ impl IndiceLocal {
     }
 
     /// Avança o cursor somente se ninguém já o mudou desde a leitura.
+    /// Distingue a disputa pelo cursor de um ID que já não pode ser usado.
     pub(crate) fn atualizar_continuacao(
         &self,
         escopo: &str,
         token: &str,
         consulta_anterior: &str,
         consulta: &str,
-    ) -> bool {
-        self.executar(false, |banco, agora| {
+    ) -> CursorDaContinuacao {
+        self.executar(CursorDaContinuacao::Indisponivel, |banco, agora| {
             let alteradas = banco.execute(
                 "UPDATE pesquisa_continuacao SET consulta = ?1
                  WHERE token = ?2 AND escopo = ?3 AND consulta = ?4 AND expira_em > ?5",
                 params![consulta, token, escopo, consulta_anterior, agora],
             )?;
-            Ok(alteradas == 1)
+            if alteradas == 1 {
+                return Ok(CursorDaContinuacao::Atualizado);
+            }
+            let vigente = banco.query_row(
+                "SELECT EXISTS (SELECT 1 FROM pesquisa_continuacao
+                 WHERE token = ?1 AND escopo = ?2 AND expira_em > ?3)",
+                params![token, escopo, agora],
+                |linha| linha.get::<_, bool>(0),
+            )?;
+            Ok(if vigente {
+                CursorDaContinuacao::AtualizadoPorOutraBusca
+            } else {
+                CursorDaContinuacao::Indisponivel
+            })
         })
     }
 }

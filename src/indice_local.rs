@@ -25,6 +25,8 @@ mod observacoes;
 mod unidades;
 mod validacao;
 
+pub(crate) use continuacoes::CursorDaContinuacao;
+
 #[cfg(test)]
 pub(crate) mod tests;
 #[cfg(test)]
