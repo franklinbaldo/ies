@@ -10,6 +10,10 @@ const AQUECER: Comando = Comando {
     args: &["__indice_grupos", "unidade", "listar-grupos-acompanhamento"],
     post: "",
 };
+const STATUS: Comando = Comando {
+    args: &["__indice_grupos", "status", "--verificar-controle-web"],
+    post: "",
+};
 
 fn chamar(pasta: &Pasta, comando: Comando) -> (serde_json::Value, Vec<String>) {
     let (saida, eventos, processo, _) = executar_comando_na_pasta(
@@ -31,10 +35,6 @@ fn chamar(pasta: &Pasta, comando: Comando) -> (serde_json::Value, Vec<String>) {
 
 #[test]
 fn controle_publica_lista_intermediaria_para_descobrir_grupos() {
-    const STATUS: Comando = Comando {
-        args: &["__indice_grupos", "status", "--verificar-controle-web"],
-        post: "",
-    };
     let pasta = Pasta::nova();
     let (status, controle) = chamar(&pasta, STATUS);
     let (grupos, catalogo) = chamar(&pasta, AQUECER);
@@ -51,6 +51,65 @@ fn controle_publica_lista_intermediaria_para_descobrir_grupos() {
     assert_eq!(ids, ["19", "20"]);
     assert_eq!(controle, ["GET procedimento_controlar"]);
     assert_eq!(catalogo, ["GET acompanhamento_listar", LISTAR]);
+}
+
+#[test]
+fn controle_aquece_previa_e_confirmacao_do_cadastro_de_grupo() {
+    const POST: &str = "POST grupo_acompanhamento_cadastrar";
+    const FORMULARIO: &str = "GET grupo_acompanhamento_cadastrar";
+    const CADASTRO: Comando = Comando {
+        args: &[
+            "__indice_grupos",
+            "grupo-acompanhamento",
+            "criar",
+            "--nome",
+            "Triagem",
+        ],
+        post: POST,
+    };
+    let pasta = Pasta::nova();
+    let (status, trilha_controle) = chamar(&pasta, STATUS);
+    let (previa, trilha_previa) = chamar(&pasta, CADASTRO);
+    let (saida, eventos, _, verificacao) = executar_comando_na_pasta_com_indice(
+        &pasta,
+        CADASTRO,
+        EstadoInicial::SomenteG,
+        true,
+        RespostaDeReleitura::Normal,
+        false,
+        true,
+    );
+    assert!(saida.status.success(), "{saida:?}; {eventos:?}");
+    assert!(
+        !verificacao.unwrap().status.success(),
+        "a prévia posterior deve observar o grupo já cadastrado"
+    );
+    let recibo: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(status["unidade_exibida"], "TESTE");
+    assert_eq!(previa["confirmado"], false);
+    assert_eq!(previa["nome"], "Triagem");
+    assert_eq!(recibo["confirmado"], true);
+    assert_eq!(recibo["id"], "21");
+    assert_eq!(recibo["unidade"], "TESTE");
+    assert_eq!(recibo["nome"], "Triagem");
+    assert_eq!(trilha_controle, ["GET procedimento_controlar"]);
+    assert_eq!(
+        trilha_previa,
+        ["GET acompanhamento_listar", LISTAR, FORMULARIO]
+    );
+    let confirmacao = [LISTAR, FORMULARIO, POST, LISTAR];
+    assert!(eventos.starts_with(&confirmacao), "{eventos:?}");
+    assert_eq!(
+        eventos.iter().filter(|item| item.as_str() == POST).count(),
+        1
+    );
+    eprintln!(
+        "Controle + prévia + confirmação: {} requisições ({:?}, {:?}, {:?})",
+        trilha_controle.len() + trilha_previa.len() + confirmacao.len(),
+        trilha_controle,
+        trilha_previa,
+        confirmacao
+    );
 }
 
 #[test]
