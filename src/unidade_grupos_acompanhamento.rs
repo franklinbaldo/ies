@@ -1,6 +1,7 @@
 //! Grupos de Acompanhamento Especial publicados na unidade ativa.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
+use crate::consulta_do_controlador::id_decimal;
 use crate::instalacao::Instalacao;
 use crate::legenda::{Faixa, Legenda, ler_legenda};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
@@ -254,17 +255,31 @@ fn abrir_catalogo<R: Read>(
         LISTAR_ACOMPANHAMENTOS,
         unidade_pedida,
         |url| {
-            if !crate::unidade_lupa::url_publicada_autorizada(url, origem, LISTAR_ACOMPANHAMENTOS) {
-                return Err(FalhaTransporte::UrlInvalida);
+            let contexto_confere =
+                ["infra_sistema", "infra_unidade_atual"]
+                    .into_iter()
+                    .all(|chave| {
+                        id_decimal(url_controle, chave)
+                            .is_ok_and(|ativo| id_decimal(url, chave) == Ok(ativo))
+                    });
+            if !contexto_confere
+                || !crate::unidade_lupa::url_publicada_autorizada(
+                    url,
+                    origem,
+                    LISTAR_ACOMPANHAMENTOS,
+                )
+            {
+                return Ok(None);
             }
             let instalacao =
                 Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
             let resposta = get(url, cookie.valor()?)?;
             let (html, _) =
                 crate::transporte::envio_post::decodificar_tela_get(&instalacao, url, resposta)?;
-            Ok((instalacao, url.to_owned(), html))
+            Ok(Some((instalacao, url.to_owned(), html)))
         },
-        |(instalacao, url_lista, html), unidade| {
+        |oferta, unidade| {
+            let (instalacao, url_lista, html) = oferta?;
             let url = link_de_grupos_na_lista(&instalacao, &url_lista, &html, unidade).ok()?;
             Some((instalacao, url_lista, url))
         },
