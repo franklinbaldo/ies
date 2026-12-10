@@ -36,6 +36,8 @@ mod relogin;
 mod reuso_aplicar;
 #[path = "aies_marcadores_cli/reuso_remocao.rs"]
 mod reuso_remocao;
+#[path = "aies_marcadores_cli/reuso_rotativa.rs"]
+mod reuso_rotativa;
 
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-255-marcador-idempotente";
