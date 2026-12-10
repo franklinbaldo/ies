@@ -10,6 +10,8 @@ O [CI rápido](../.github/workflows/ci-rapido.yml) verifica o limite de
 20.000 bytes por arquivo texto, exceto arquivos `.lock`, e o OKF em
 abertura e atualização de PRs, incluindo drafts. O README e a documentação geral em `docs/` aceitam Markdown comum.
 Os contratos, as cassettes e os relatórios de validação continuam no OKF.
+O CI rápido também confere a cobertura da matriz de requisições,
+as fontes locais e as âncoras de linha.
 
 O [workflow Rust](../.github/workflows/ci-rust.yml) roda nas PRs que
 alteram código, testes, scripts, cassettes ou configuração relevante.
