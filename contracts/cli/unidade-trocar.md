@@ -151,10 +151,20 @@ Troca verificada mas URL da sessão não gravada:
 | Caso | Requisições |
 | --- | --- |
 | Uso inválido | 0 |
-| Já na unidade (com ou sem `--confirmar`) | 1 (Controle) |
-| Prévia, ou recusa da tela | 2 (Controle, tela) |
-| `--confirmar` observado | 5 (Controle, tela, POST, 302, Controle) |
-| `--confirmar`, primeiro salto já 200 | 4 |
+| Já na unidade (com ou sem `--confirmar`) | 1 (Controle ou tela de troca) |
+| Prévia sem oferta guardada | 2 (Controle, tela) |
+| Prévia com menu guardado | 1 (tela) |
+| Confirmação com dois redirecionamentos | 5 sem oferta guardada, 4 com o menu guardado |
+| Confirmação sem oferta guardada, primeiro salto já 200 | 4 |
+| Prévia após receber 404 no menu guardado | 3 (tentativa do menu, Controle, tela) |
+
+O índice reaproveita o link do menu na mesma instalação, sessão e unidade.
+A tela fresca confirma a sigla e o identificador da unidade ativa.
+Se a tela não confirmar o escopo ou o link não estiver mais disponível,
+o fluxo volta pelo Controle antes de preparar o POST.
+
+[Bancada com menu guardado](../../src/unidade_trocar_cli/tests_contagem.rs) ·
+[CI](https://github.com/franklinbaldo/ies/actions/runs/48531296041).
 
 Validação live: **PASS** na [UFRJ 4.1.5](../../docs/validacao-live/2026-11-05-unidade-trocar.md) (05/11/2026; PR-P → PR-A → PR-P, prévia 2 e troca 5 requisições). UnB, GO e PEN: NOT_RUN.
 Replay: [acervo](../../docs/validacao-replay/2026-11-05-unidade-trocar-acervo.md).
