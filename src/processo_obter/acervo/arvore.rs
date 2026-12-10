@@ -60,7 +60,7 @@ fn arvore(c: &Cassette<'_>, r: &Resposta<'_>, aberta: &ArvoreAberta) -> Registro
         ("pastas", pastas),
         ("anexados", anexados),
         ("movidos", movidos),
-        ("aguarde", u64::from(a.pastas_nao_carregadas)),
+        ("aguarde", u64::from(a.pastas_nao_carregadas())),
         ("anexado_a", u64::from(a.anexado_a.is_some())),
         (
             "movidos_com_destino",
@@ -94,7 +94,7 @@ fn pastas(
     registro.contagens = vec![("pastas", a.pastas.len() as u64)];
     if abrir {
         registro.formas.push("aberta_por_abrir_pastas".into());
-    } else if a.pastas_nao_carregadas {
+    } else if a.pastas_nao_carregadas() {
         match ler_acao_de_abrir_pastas(&c.instalacao, html, &a.processo.id) {
             Ok(Some(_)) => registro.formas.push("fechada_com_acao_de_abrir".into()),
             Ok(None) => {

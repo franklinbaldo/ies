@@ -84,7 +84,7 @@ fn frio_com_pasta_fechada_abre_todas_com_um_get_e_aprende_o_link() {
         pedidos_pelo_controle(&[url_arvore(ID), url_abrir_absoluta()])
     );
     assert_eq!(ids(&r), TODOS);
-    assert!(!r.arvore.pastas_nao_carregadas);
+    assert!(!r.arvore.pastas_nao_carregadas());
     assert_eq!(r.arvore.pastas.len(), 2);
     // O link da árvore simples e o de abrir pastas, em chaves distintas.
     assert_eq!(link(&amb, ID), Some(url_arvore(ID)));

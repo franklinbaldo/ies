@@ -35,7 +35,7 @@ pub(super) fn completar<V: EnvioDoProcesso>(
     html: &str,
     mut aberta: ArvoreAberta,
 ) -> Result<ArvoreAberta, ErroProcessoObter> {
-    if !aberta.arvore.documentos_incluidos {
+    if !aberta.arvore.documentos_incluidos() {
         return Ok(aberta);
     }
     let procurado_visivel = contexto.documento_procurado.is_some_and(|numero| {
@@ -45,18 +45,15 @@ pub(super) fn completar<V: EnvioDoProcesso>(
             .iter()
             .any(|d| d.numero_sei.as_deref() == Some(numero))
     });
-    if !aberta.arvore.pastas_nao_carregadas || procurado_visivel {
+    if aberta.arvore.documentos_completos() || procurado_visivel {
         return Ok(aberta);
     }
     let id = aberta.arvore.processo.id.clone();
     let Some(endereco) = ler_acao_de_abrir_pastas(&contexto.instalacao, html, &id)? else {
         if contexto.permitir_leitura_parcial {
-            aberta.arvore.documentos_incluidos = false;
-            aberta.arvore.documentos.clear();
-            aberta.arvore.documentos_movidos.clear();
-            aberta.arvore.pastas.clear();
-            aberta.arvore.aviso_leitura_parcial =
-                Some(ErroArvore::PastasNaoCarregadasSemAcaoDeAbrir);
+            aberta
+                .arvore
+                .omitir_documentos(ErroArvore::PastasNaoCarregadasSemAcaoDeAbrir);
             return Ok(aberta);
         }
         return Err(ErroProcessoObter::Arvore(
@@ -77,11 +74,7 @@ pub(super) fn completar<V: EnvioDoProcesso>(
         Ok(c) => c,
         Err(erro) => {
             if contexto.permitir_leitura_parcial && erro.admite_leitura_parcial() {
-                aberta.arvore.documentos_incluidos = false;
-                aberta.arvore.documentos.clear();
-                aberta.arvore.documentos_movidos.clear();
-                aberta.arvore.pastas.clear();
-                aberta.arvore.aviso_leitura_parcial = Some(erro);
+                aberta.arvore.omitir_documentos(erro);
                 return Ok(aberta);
             }
             return Err(ErroProcessoObter::Arvore(erro));
@@ -112,7 +105,7 @@ pub(super) fn aberta_inteira_da_pagina(
     id: &str,
 ) -> Result<ArvoreAberta, ErroArvore> {
     let completa = ler_arvore_da_pagina(instalacao, nup, html, id)?;
-    if completa.arvore.pastas_nao_carregadas {
+    if !completa.arvore.documentos_completos() {
         return Err(ErroArvore::PastasNaoCarregadasAposAbrirPastas);
     }
     Ok(completa)

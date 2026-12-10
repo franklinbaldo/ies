@@ -222,7 +222,7 @@ const POR_IDENTIDADE: Conferida = (Some(VerificacaoDaPasta::PorIdentidade), 2, 0
 #[test]
 fn arvore_aberta_le_os_documentos_de_cada_pasta_na_ordem() {
     let lida = ler_arvore(&arvore_aberta(), NUP, ID).unwrap();
-    assert!(!lida.pastas_nao_carregadas);
+    assert!(!lida.pastas_nao_carregadas());
     assert_eq!(
         lida.pastas,
         pastas_declaradas(POR_IDENTIDADE, POR_IDENTIDADE)
@@ -241,7 +241,7 @@ fn arvore_aberta_le_os_documentos_de_cada_pasta_na_ordem() {
 #[test]
 fn arvore_fechada_marca_as_pastas_nao_carregadas() {
     let lida = ler_arvore(&arvore_fechada(), NUP, ID).unwrap();
-    assert!(lida.pastas_nao_carregadas);
+    assert!(lida.pastas_nao_carregadas());
     // A fechada não foi conferida: `None`, nunca uma verificação alegada.
     assert_eq!(lida.pastas, pastas_declaradas((None, 0, 0), POR_IDENTIDADE));
     // Só os da pasta aberta: a fechada não é conferida nem publicada aqui.
@@ -274,7 +274,7 @@ fn arvore_sem_pastas_nao_le_a_barra_dos_documentos() {
     let html = super::tests::arvore(&[no_processo(0, ID, NUP), no_documento(1, "21", ID, "1")])
         .replace("Nos[1].acoes = '';", "Nos[1].acoes = x + '';");
     let lida = ler_arvore(&html, NUP, ID).unwrap();
-    assert!(lida.pastas.is_empty() && !lida.pastas_nao_carregadas);
+    assert!(lida.pastas.is_empty() && !lida.pastas_nao_carregadas());
     assert_eq!(lida.documentos[0].pasta, None);
 }
 

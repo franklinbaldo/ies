@@ -130,16 +130,14 @@ fn texto_do_aviso(causa: &ErroArvore) -> String {
 
 /// `documentos` e `documentos_movidos`, na ordem dos nós.
 pub(super) fn inserir_documentos(objeto: &mut Map<String, Value>, arvore: &ArvoreLida) {
-    if !arvore.documentos_incluidos {
+    if let Some(causa) = arvore.aviso_leitura_parcial() {
         objeto.insert("documentos_incluidos".to_owned(), json!(false));
         objeto.insert("documentos".to_owned(), Value::Array(Vec::new()));
         objeto.insert("documentos_movidos".to_owned(), Value::Array(Vec::new()));
-        if let Some(causa) = arvore.aviso_leitura_parcial.clone() {
-            objeto.insert(
-                "aviso_leitura_parcial".to_owned(),
-                json!(texto_do_aviso(&causa)),
-            );
-        }
+        objeto.insert(
+            "aviso_leitura_parcial".to_owned(),
+            json!(texto_do_aviso(causa)),
+        );
         return;
     }
     let documentos: Vec<Value> = arvore.documentos.iter().map(json_do_documento).collect();
@@ -172,11 +170,8 @@ pub(super) fn inserir_documentos(objeto: &mut Map<String, Value>, arvore: &Arvor
 
 /// Uma linha por documento, com a pasta, ou aviso de leitura parcial.
 pub(super) fn humano_dos_documentos(nup: &NumeroProcesso, arvore: &ArvoreLida, texto: &mut String) {
-    if !arvore.documentos_incluidos {
-        let aviso = arvore.aviso_leitura_parcial.as_ref().map_or_else(
-            || "leitura parcial do processo: lista de documentos incompleta".to_owned(),
-            texto_do_aviso,
-        );
+    if let Some(causa) = arvore.aviso_leitura_parcial() {
+        let aviso = texto_do_aviso(causa);
         let _ = write!(texto, "\nAviso: {aviso}.");
         return;
     }

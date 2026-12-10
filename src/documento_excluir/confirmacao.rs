@@ -148,9 +148,7 @@ pub(super) fn ausencia_comprovada(
     numero: &str,
 ) -> bool {
     arvore.processo.id == processo
-        && arvore.documentos_incluidos
-        && !arvore.pastas_nao_carregadas
-        && arvore.aviso_leitura_parcial.is_none()
+        && arvore.documentos_completos()
         && !arvore
             .documentos
             .iter()

@@ -18,6 +18,7 @@ mod bloco_escolher;
 mod ciencia;
 mod concluir;
 mod conferencia_parcial;
+pub(crate) use conferencia_parcial::CoberturaDosDocumentos;
 mod conteudo;
 pub(crate) mod endereco;
 mod enviar;
@@ -221,13 +222,7 @@ pub(crate) struct ArvoreLida {
     pub(crate) processo: ProcessoNaArvore,
     pub(crate) documentos: Vec<DocumentoNaArvore>,
     pub(crate) pastas: Vec<PastaNaArvore>,
-    /// Alguma pasta veio fechada (com o nó `AGUARDE`): os documentos dela
-    /// não estão nesta árvore.
-    pub(crate) pastas_nao_carregadas: bool,
-    /// Indica se a lista de documentos foi integralmente confirmada.
-    pub(crate) documentos_incluidos: bool,
-    /// Aviso emitido quando a leitura foi parcial por inconsistência de pastas.
-    pub(crate) aviso_leitura_parcial: Option<ErroArvore>,
+    pub(crate) cobertura_dos_documentos: CoberturaDosDocumentos,
     /// Os `PROCESSO_ANEXADO` filhos do processo, na ordem da árvore. Os
     /// documentos deles não são servidos nesta árvore.
     pub(crate) anexados: Vec<ProcessoNaArvore>,
@@ -419,15 +414,17 @@ pub(crate) fn ler_arvore_com_modo(
         &de_pasta,
         permitir_parcial,
     )?;
+    let documentos_movidos = filtrar_movidos(
+        conferencia.cobertura.documentos_incluidos(),
+        documentos_movidos,
+    );
     Ok(ArvoreLida {
         processo,
         documentos: conferencia.documentos,
         pastas: conferencia.pastas,
-        pastas_nao_carregadas: conferencia.pastas_nao_carregadas,
-        documentos_incluidos: conferencia.documentos_incluidos,
-        aviso_leitura_parcial: conferencia.aviso_leitura_parcial,
+        cobertura_dos_documentos: conferencia.cobertura,
         anexados: anexados.into_iter().map(|lido| lido.anexado).collect(),
-        documentos_movidos: filtrar_movidos(conferencia.documentos_incluidos, documentos_movidos),
+        documentos_movidos,
         anexado_a: None,
         aberto_em: situacao::ler_aberto_em(html),
     })

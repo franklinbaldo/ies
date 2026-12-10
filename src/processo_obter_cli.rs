@@ -110,7 +110,7 @@ pub(crate) fn json_do_processo(
     }
     if !sem_documentos && let Some(objeto) = valor.as_object_mut() {
         saida_da_arvore::inserir_documentos(objeto, &aberto.arvore);
-        let pastas: Vec<Value> = if aberto.arvore.documentos_incluidos {
+        let pastas: Vec<Value> = if aberto.arvore.documentos_incluidos() {
             aberto
                 .arvore
                 .pastas
@@ -142,7 +142,7 @@ pub(crate) fn json_do_processo(
             Vec::new()
         };
         objeto.insert("pastas".to_owned(), Value::Array(pastas));
-        let verificacao = if aberto.arvore.documentos_incluidos {
+        let verificacao = if aberto.arvore.documentos_incluidos() {
             verificacao_das_pastas(&aberto.arvore.pastas)
         } else {
             None
@@ -207,7 +207,7 @@ fn humano(nup: &NumeroProcesso, aberto: &ProcessoAberto, sem_documentos: bool) -
     }
     if !sem_documentos {
         let arvore = &aberto.arvore;
-        if arvore.documentos_incluidos {
+        if arvore.documentos_incluidos() {
             let _ = write!(
                 texto,
                 "\n{} documento(s) na árvore, {} pasta(s){}:",

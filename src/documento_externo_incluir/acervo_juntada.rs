@@ -88,7 +88,7 @@ fn replay_processo_juntar_unb_aceita_recibo_e_rele_documento() {
     let nup = nup_declarado_na_arvore(&antes).expect("NUP do processo");
     let antes = ler_arvore(&antes, &nup, &processo).expect("árvore inicial");
     let depois = ler_arvore(&depois, &nup, &processo).expect("árvore final");
-    assert!(antes.documentos_incluidos && depois.documentos_incluidos);
+    assert!(antes.documentos_incluidos() && depois.documentos_incluidos());
     let siglas = siglas_abertas(&antes.aberto_em).expect("unidade da árvore inicial");
     let [unidade] = siglas.as_slice() else {
         panic!("o roteiro precisa identificar uma unidade única");
