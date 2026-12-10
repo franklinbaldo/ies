@@ -1,0 +1,33 @@
+# Ofertas de leitura que se repetem no acervo
+
+O replay verificou os hashes dos 495 cartões de cassette das sete
+instalações. A tabela cobre 14 ações de leitura. Conta respostas GET 200
+cuja URL traz uma assinatura de 64 dígitos hexadecimais e uma unidade
+numérica. Uma repetição significa que a mesma URL de resposta já apareceu
+na mesma cassette. A última coluna conta repetições sem outro GET 200 de
+`procedimento_visualizar` ou `arvore_visualizar` entre os dois acessos.
+
+| Ação | GET 200 | Com unidade e assinatura | URL repetida | Repetida sem GET de árvore |
+| --- | ---: | ---: | ---: | ---: |
+| `acesso_externo_gerenciar` | 52 | 52 | 40 | 40 |
+| `acompanhamento_listar` | 84 | 84 | 70 | 70 |
+| `andamento_marcador_gerenciar` | 29 | 29 | 21 | 0 |
+| `andamento_situacao_gerenciar` | 10 | 10 | 9 | 4 |
+| `assinatura_externa_gerenciar` | 16 | 16 | 8 | 2 |
+| `comentario_listar` | 40 | 40 | 24 | 8 |
+| `documento_versao_listar` | 7 | 7 | 0 | 0 |
+| `grupo_bloco_listar` | 84 | 84 | 70 | 70 |
+| `grupo_contato_listar` | 87 | 87 | 74 | 74 |
+| `grupo_email_listar` | 104 | 104 | 88 | 88 |
+| `painel_controle_visualizar` | 11 | 11 | 0 | 0 |
+| `procedimento_consultar_historico` | 112 | 112 | 40 | 7 |
+| `protocolo_ciencia_listar` | 14 | 14 | 0 | 0 |
+| `publicacao_listar` | 11 | 11 | 6 | 0 |
+
+Para decidir se a CLI pode pular a árvore, confira na resposta do destino a
+identidade do objeto e o escopo da unidade. Em publicações, as seis
+repetições passaram por uma árvore entre as leituras. Em acessos externos,
+foram 40 repetições diretas. Para medir a economia no IES, compare as
+requisições da mesma jornada com e sem o link guardado.
+
+[Replay das 495 cassettes](https://github.com/franklinbaldo/ies/actions/runs/48472126508) · [Código da auditoria](../../src/cassette/ofertas_acervo.rs) · [Matriz de requisições](matriz-requisicoes.md)
