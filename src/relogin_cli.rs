@@ -1,8 +1,8 @@
 //! Borda do relogin único nas leituras (contracts/cli/sessao-login.md,
 //! "Relogin único nas leituras"): o transporte real do login, as
 //! credenciais de `IES_CREDENCIAIS_FILE`, a contagem de pedidos do
-//! processo e os campos `relogin` e `requisicoes` da saída. Só os
-//! comandos de leitura chamam [`ler`]; escrita e prévia nunca.
+//! processo e os campos `relogin` e `requisicoes` da saída. Os comandos de
+//! leitura usam as variantes tipadas; escrita e prévia nunca.
 use crate::configuracao::ArquivosDeAcesso;
 use crate::indice_local::IndiceLocal;
 use crate::sessao_login::ControleDoRelogin;
@@ -16,20 +16,6 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 
 pub(crate) use crate::sessao_login::relogin::{FalhaDaLeitura, NotaDoRelogin};
-
-/// A leitura com o relogin único: credenciais só de `IES_CREDENCIAIS_FILE`
-/// (ausente: comportamento sem relogin), lock do `ies login` e a contagem
-/// de todos os pedidos do processo. O relogin colhe no `indice` do comando,
-/// que publica os avisos dele na saída.
-pub(crate) fn ler<T, E>(
-    arquivos: &ArquivosDeAcesso,
-    indice: &IndiceLocal,
-    unidade: Option<&str>,
-    sessao_encerrada: fn(&E) -> bool,
-    ler: impl FnMut() -> Result<T, E>,
-) -> Result<(T, Option<NotaDoRelogin>), FalhaDaLeitura<E>> {
-    ler_reusando_unidade(arquivos, indice, unidade, sessao_encerrada, ler, |_| None)
-}
 
 pub(crate) fn ler_reusando_unidade<T, E>(
     arquivos: &ArquivosDeAcesso,

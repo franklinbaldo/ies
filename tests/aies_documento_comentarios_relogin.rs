@@ -158,6 +158,20 @@ fn banco() -> (Connection, Instalacao) {
 
 #[test]
 fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
+    medir_relogin_comentarios(false, true);
+}
+
+#[test]
+fn comentarios_documentais_reusa_oferta_do_relogin_com_sqlite() {
+    medir_relogin_comentarios(true, true);
+}
+
+#[test]
+fn comentarios_documentais_reusa_oferta_do_relogin_sem_sqlite() {
+    medir_relogin_comentarios(true, false);
+}
+
+fn medir_relogin_comentarios(com_oferta: bool, com_sqlite: bool) {
     let pasta = fixture_tls::Pasta::nova();
     let (cert, identidade) = fixture_tls::identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -192,6 +206,8 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
         let mut eventos = Vec::new();
         let mut fase = 0u8;
         let mut assinatura_a_pos_login = false;
+        let mut trabalho_com_escopo = false;
+        let mut trabalho_da_oferta_login = false;
         let mut child = Command::new(env!("CARGO_BIN_EXE_ies"));
         child
             .args([
@@ -208,10 +224,6 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
             .env("IES_COOKIE_FILE", &cookie)
             .env("IES_ORIGEM_FILE", &origem)
             .env("IES_CREDENCIAIS_FILE", &credenciais)
-            .env(
-                "IES_INDICE_FILE",
-                pasta.0.join("indice").join("ies.sqlite3"),
-            )
             .env("https_proxy", format!("http://127.0.0.1:{port}"))
             .env("SSL_CERT_FILE", cert)
             .env("HOME", &pasta.0)
@@ -223,6 +235,16 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
             .env_remove("IES_CONFIG_FILE")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        if com_sqlite {
+            child.env(
+                "IES_INDICE_FILE",
+                pasta.0.join("indice").join("ies.sqlite3"),
+            );
+        } else {
+            child
+                .env("IES_SEM_INDICE", "1")
+                .env_remove("IES_INDICE_FILE");
+        }
         let mut child = child.spawn().unwrap();
         loop {
             match proxy.accept() {
@@ -253,6 +275,13 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
                     let cookie_b = cab.lines().any(|h| {
                         h.to_ascii_lowercase().starts_with("cookie:") && h.contains("COOKIE_B")
                     });
+                    if acao == "procedimento_trabalhar" && cookie_b {
+                        trabalho_com_escopo = path.contains("id_procedimento=10")
+                            && path.contains("infra_sistema=100000100")
+                            && path.contains("infra_unidade_atual=110000001");
+                        trabalho_da_oferta_login =
+                            path.contains(&format!("infra_hash={}", "c".repeat(64)));
+                    }
                     eventos.push(format!(
                         "{} {acao} {}",
                         linha.split_whitespace().next().unwrap(),
@@ -298,7 +327,20 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
                             fase = 3;
                         }
                         3 if path.contains("acao=procedimento_controlar") => {
-                            responder(&mut canal, "200 OK", &["Content-Type: text/html"], b"<html><body><a id='lnkInfraUnidade'>TESTE</a><table id='tblProcessosRecebidos'><caption>1 registro:</caption></table><table id='tblProcessosGerados'><caption>0 registros:</caption></table></body></html>");
+                            let corpo = if com_oferta {
+                                format!(
+                                    "<html><body><a id='lnkInfraUnidade' href='#'>TESTE</a><table id='tblProcessosRecebidos'><caption>1 registros:</caption><tr id='P10'><td><a class='processoNaoVisualizado' href='controlador.php?acao=procedimento_trabalhar&amp;acao_origem=procedimento_controlar&amp;acao_retorno=procedimento_controlar&amp;id_procedimento=10&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={}'>00001.000001/2026-01</a></td></tr></table><table id='tblProcessosGerados'><caption>0 registros:</caption></table></body></html>",
+                                    "c".repeat(64)
+                                )
+                            } else {
+                                "<html><body><a id='lnkInfraUnidade'>TESTE</a><table id='tblProcessosRecebidos'><caption>1 registro:</caption></table><table id='tblProcessosGerados'><caption>0 registros:</caption></table></body></html>".to_owned()
+                            };
+                            responder(
+                                &mut canal,
+                                "200 OK",
+                                &["Content-Type: text/html"],
+                                corpo.as_bytes(),
+                            );
                             fase = 4;
                         }
                         _ => {
@@ -324,12 +366,17 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
             child.wait_with_output().unwrap(),
             eventos,
             assinatura_a_pos_login,
+            trabalho_com_escopo,
+            trabalho_da_oferta_login,
         )
     });
-    let (saida, eventos, assinatura_a_pos_login) = proxy_thread.join().unwrap();
+    let (saida, eventos, assinatura_a_pos_login, trabalho_com_escopo, trabalho_da_oferta_login) =
+        proxy_thread.join().unwrap();
     parar.store(true, Ordering::Relaxed);
     backend_thread.join().unwrap();
-    println!("Trilha da leitura com relogin: {eventos:?}");
+    println!(
+        "Trilha da leitura com relogin (oferta={com_oferta}, SQLite={com_sqlite}): {eventos:?}"
+    );
     assert!(
         saida.status.success(),
         "{}; {eventos:?}",
@@ -338,12 +385,23 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
     let json: Value = serde_json::from_slice(&saida.stdout).unwrap();
     assert_eq!(json["numero"], DOC);
     assert_eq!(json["processo"]["nup"], NUP);
+    assert_eq!(json["processo"]["id"], "10");
     assert_eq!(json["comentarios"][0]["id"], "42");
     assert_eq!(json["relogin"], true);
     assert_eq!(json["requisicoes"], eventos.len());
-    assert_eq!(json["requisicoes"], 9);
-    assert_eq!(
-        eventos.iter().map(String::as_str).collect::<Vec<_>>(),
+    let esperados = if com_oferta {
+        [
+            "GET procedimento_controlar A",
+            "GET raiz A",
+            "POST login A",
+            "GET inicializar B",
+            "GET procedimento_controlar B",
+            "GET procedimento_trabalhar B",
+            "GET procedimento_visualizar B",
+            "GET comentario_listar B",
+        ]
+        .as_slice()
+    } else {
         [
             "GET procedimento_controlar A",
             "GET raiz A",
@@ -355,6 +413,12 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
             "GET procedimento_visualizar B",
             "GET comentario_listar B",
         ]
+        .as_slice()
+    };
+    assert_eq!(json["requisicoes"], esperados.len());
+    assert_eq!(
+        eventos.iter().map(String::as_str).collect::<Vec<_>>(),
+        esperados
     );
     assert!(
         eventos
@@ -376,4 +440,6 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
         !assinatura_a_pos_login,
         "URL assinada A reutilizada após o relogin: {eventos:?}"
     );
+    assert!(trabalho_com_escopo);
+    assert_eq!(trabalho_da_oferta_login, com_oferta);
 }

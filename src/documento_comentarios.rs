@@ -8,7 +8,7 @@ use crate::processo_comentarios::{
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, ErroDocumentoObter, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
-    abrir_documento_na_arvore,
+    abrir_documento_na_arvore_com_controle,
 };
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::FalhaTransporte;
@@ -300,6 +300,7 @@ fn ler_documento(
     sessao: &SessaoDoProcesso<'_>,
     pedido: &PedidoDoDocumento<'_>,
     indice: &crate::indice_local::IndiceLocal,
+    controle: Option<crate::transporte::envio_post::TelaDoControle>,
 ) -> Result<LeituraDosComentarios, FalhaDaLeituraDosComentarios> {
     let instalacao = Instalacao::interpretar(sessao.origem)
         .ok_or_else(|| FalhaDaLeituraDosComentarios::Outra("InstalacaoInvalida".to_owned()))?;
@@ -308,7 +309,8 @@ fn ler_documento(
     if let Some(leitura) = reuso::tentar(sessao, pedido, indice, &instalacao, &mut rede)? {
         return Ok(leitura);
     }
-    let aberto = abrir_documento_na_arvore(sessao, pedido, indice, &mut rede)?;
+    let aberto =
+        abrir_documento_na_arvore_com_controle(sessao, pedido, indice, &mut rede, controle)?;
     let (url, relacao) = link(
         &instalacao,
         &aberto.html,
@@ -371,26 +373,28 @@ fn listar(
         unidade: cli.unidade.as_deref(),
         anexo: PedidoDoAnexo::default(),
     };
-    let (mut leitura, nota) = relogin_cli::ler(
+    let ler_com_controle = |controle_login: Option<&crate::sessao_login::ControleDoRelogin>| {
+        let referencias =
+            ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+        let sessao = SessaoDoProcesso {
+            url_do_controle: referencias.url_do_controle(),
+            origem: referencias.origem(),
+            cookie: referencias.cookie(),
+        };
+        let controle = relogin_cli::tela_do_proprio_relogin(&referencias, controle_login);
+        ler_documento(&sessao, &pedido, &indice, controle)
+    };
+    let (mut leitura, nota) = relogin_cli::ler_reusando_controle(
         &arquivos,
         &indice,
         cli.unidade.as_deref(),
         sessao_encerrada,
-        || {
-            // O retry deve reler a URL e o cookie: links assinados da geração
-            // anterior não pertencem à sessão renovada.
-            let referencias = ReferenciasDaSessao::ler(
-                &arquivos.url_controle,
-                &arquivos.origem,
-                &arquivos.cookie,
-            )?;
-            let sessao = SessaoDoProcesso {
-                url_do_controle: referencias.url_do_controle(),
-                origem: referencias.origem(),
-                cookie: referencias.cookie(),
-            };
-            let leitura = ler_documento(&sessao, &pedido, &indice)?;
-            Ok(leitura)
+        || ler_com_controle(None),
+        |relogado| match relogado {
+            crate::sessao_login::Relogado::LoginRealizado { controle, .. } => {
+                Some(ler_com_controle(Some(&controle)))
+            }
+            crate::sessao_login::Relogado::GeracaoJaTrocada => None,
         },
     )
     .map_err(relogin_cli::subir)?;

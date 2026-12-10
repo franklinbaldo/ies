@@ -89,9 +89,9 @@ pub(crate) use documento::obter_documento_com_versoes;
 pub(crate) use documento::{
     ArvoreDoLote, DocumentoNaArvoreAberto, DocumentoObtido, ErroDocumentoObter, PedidoDeVersoes,
     PedidoDoAnexo, PedidoDoDocumento, abrir_documento_com_unidade, abrir_documento_na_arvore,
-    listar_versoes, obter_documento_com_propriedades, obter_documento_na_arvore_do_lote,
-    obter_foto_atual_na_arvore, obter_foto_para_editar, reler_documento_com_unidade,
-    reler_documento_publicado, reler_html_do_documento_publicado,
+    abrir_documento_na_arvore_com_controle, listar_versoes, obter_documento_com_propriedades,
+    obter_documento_na_arvore_do_lote, obter_foto_atual_na_arvore, obter_foto_para_editar,
+    reler_documento_com_unidade, reler_documento_publicado, reler_html_do_documento_publicado,
 };
 #[cfg(test)]
 pub(crate) use documento::{FotoDaVersao, SemVersaoAtual, VersoesDoDocumento, obter_documento};
