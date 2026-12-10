@@ -47,6 +47,15 @@ fn replay_comentarios_documentais_ufrj_no_acervo() {
         panic!("um nó documental deve publicar a URL observada");
     };
     assert!(doc.numero_sei.is_some());
+    let url_da_arvore = arvore.interacao["response"]["url"].as_str().unwrap();
+    for campo in ["infra_sistema", "infra_unidade_atual"] {
+        use crate::consulta_do_controlador::id_decimal;
+        let esperado = id_decimal(url_da_arvore, campo).expect("escopo da árvore");
+        assert!(
+            id_decimal(destino, campo) == Ok(esperado),
+            "escopo entre árvore e oferta de comentários"
+        );
+    }
     assert!(gravacao::parametro(documental.interacao, RELACAO) == [relacao.as_str()]);
     let tela = HtmlServido::de_teste(&html_da_resposta(documental.interacao).unwrap());
     let lista = ler(&instalacao, &tela, &processo, relacao).expect("lista do documento legível");

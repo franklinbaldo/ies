@@ -90,6 +90,17 @@ fn link(
     ))
 }
 
+/// Endereço publicado pelo nó do documento e a chave usada pelo índice.
+pub(crate) fn oferta_da_arvore(
+    instalacao: &Instalacao,
+    html: &str,
+    documento: &str,
+    processo: &str,
+) -> Option<(String, String)> {
+    let (url, _) = link(instalacao, html, documento, processo).ok()?;
+    Some((reuso::alvo_documental(processo, documento), url))
+}
+
 fn ler(
     instalacao: &Instalacao,
     html: &HtmlServido,

@@ -372,6 +372,11 @@ pub(crate) fn nos_com_proximo_indice(
     let mut nos = String::new();
     let email_disponivel = iesei::andamentos::ler(banco, instalacao, cenario, processo)
         .is_ok_and(|h| h.is_some_and(|h| h.total_declarado == h.linhas.len() as u64));
+    let comentarios_disponiveis = iesei::comentarios::ler(banco, instalacao, cenario, processo)
+        .is_ok_and(|foto| {
+            foto.as_ref()
+                .is_some_and(crate::processo_comentarios::catalogo_documental)
+        });
     let mut vistos = Vec::new();
     let mut indice = 1;
     for id in ids {
@@ -399,6 +404,12 @@ pub(crate) fn nos_com_proximo_indice(
         {
             acoes.push_str(&crate::documento_alterar::link(processo, &id));
         }
+        if comentarios_disponiveis
+            && matches!(situacao, Situacao::Disponivel)
+            && internos.iter().any(|interno| interno.id.to_string() == id)
+        {
+            acoes.push_str(&crate::processo_comentarios::link_documental(processo, &id));
+        }
         acoes.push_str(&ofertas_documento(
             banco, instalacao, cenario, processo, &id, &situacao, lista,
         )?);
@@ -414,11 +425,6 @@ pub(crate) fn nos_com_proximo_indice(
         indice += 1;
         vistos.push(id);
     }
-    let comentarios_disponiveis = iesei::comentarios::ler(banco, instalacao, cenario, processo)
-        .is_ok_and(|foto| {
-            foto.as_ref()
-                .is_some_and(crate::processo_comentarios::catalogo_documental)
-        });
     for documento in internos {
         let id = documento.id.to_string();
         if vistos.contains(&id) {
