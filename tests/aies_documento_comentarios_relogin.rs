@@ -329,6 +329,7 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
     let (saida, eventos, assinatura_a_pos_login) = proxy_thread.join().unwrap();
     parar.store(true, Ordering::Relaxed);
     backend_thread.join().unwrap();
+    println!("Trilha da leitura com relogin: {eventos:?}");
     assert!(
         saida.status.success(),
         "{}; {eventos:?}",
