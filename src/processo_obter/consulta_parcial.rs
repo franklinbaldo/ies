@@ -19,6 +19,9 @@ pub(crate) fn guardar_oferta_do_gerenciador(
     arvore: &str,
     chave: ChaveDoLink<'_>,
 ) {
+    if !indice.ligado() {
+        return;
+    }
     let url = match chave.acao {
         AcaoDoSei::AcessoExternoGerenciar => {
             link_dos_acessos_externos(instalacao, arvore, chave.alvo).ok()
