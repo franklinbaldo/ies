@@ -116,9 +116,3 @@ fn busy_com_escritor_wal_preserva_o_link_confirmado() {
     assert_eq!(recuperado.id_por_nup(&instalacao(), "N2"), None);
     assert!(recuperado.ligado());
 }
-
-#[test]
-#[ignore = "replay focal da leitura do índice durante uma escrita SQLite"]
-fn replay_leitura_do_indice_durante_escrita_wal() {
-    busy_com_escritor_wal_preserva_o_link_confirmado();
-}
