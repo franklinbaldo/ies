@@ -75,6 +75,11 @@ pub(crate) fn geracao_da_sessao(cookie: &str) -> String {
 /// falta ou está vazio. Comparada antes do relogin de uma leitura, vale
 /// também para a sessão preparada fora do `ies login` (sem marcador).
 pub(crate) fn geracao_gravada(arquivos: &ArquivosDeAcesso) -> Option<String> {
+    let (cookie, url) = par_gravado(arquivos)?;
+    Some(format!("{}:{}", sha256(&cookie), sha256(&url)))
+}
+
+fn par_gravado(arquivos: &ArquivosDeAcesso) -> Option<(String, String)> {
     let ler = |caminho: &Path| {
         crate::arquivo_privado::ler(caminho, 8_192)
             .ok()
@@ -83,7 +88,7 @@ pub(crate) fn geracao_gravada(arquivos: &ArquivosDeAcesso) -> Option<String> {
     };
     let cookie = ler(&arquivos.cookie)?;
     let url = ler(&arquivos.url_controle)?;
-    Some(format!("{}:{}", sha256(&cookie), sha256(&url)))
+    Some((cookie, url))
 }
 
 fn sha256(texto: &str) -> String {
@@ -96,6 +101,11 @@ struct Marcador {
     instalacao: String,
     cookie_sha256: String,
     url_controle_sha256: String,
+}
+
+struct PublicacaoDaGeracao {
+    numero: u64,
+    parciais: Vec<(Parcial, ArquivoPrivado)>,
 }
 
 // Exceção inventariada (#183): leitura local do marcador de consistência
@@ -227,20 +237,28 @@ pub(crate) fn regravar_url_do_controle(
     publicar(parciais)
 }
 
-/// Grava cookie, URL e, por último, o marcador da nova geração. Chamado
-/// com o lock do login obtido.
+/// Publica a geração com o lock do login obtido.
 pub(crate) fn gravar(
     arquivos: &ArquivosDeAcesso,
     instalacao: &str,
     url: &str,
     cookie: &str,
 ) -> Result<u64, ErroLogin> {
+    let gravacao = preparar_geracao(arquivos, instalacao, url, cookie)?;
+    publicar(gravacao.parciais)?;
+    Ok(gravacao.numero)
+}
+
+fn preparar_geracao(
+    arquivos: &ArquivosDeAcesso,
+    instalacao: &str,
+    url: &str,
+    cookie: &str,
+) -> Result<PublicacaoDaGeracao, ErroLogin> {
     let geracao_caminho = caminho_ao_lado(&arquivos.url_controle, ".geracao");
-    let anterior = ler_marcador(arquivos)
-        .map_err(ErroLogin::MarcadorDaSessaoIlegivel)?
-        .map_or(0, |m| m.geracao);
+    let anterior = ler_marcador(arquivos).map_err(ErroLogin::MarcadorDaSessaoIlegivel)?;
     let marcador = Marcador {
-        geracao: anterior + 1,
+        geracao: anterior.as_ref().map_or(1, |m| m.geracao + 1),
         instalacao: instalacao.to_owned(),
         cookie_sha256: sha256(cookie),
         url_controle_sha256: sha256(url),
@@ -267,9 +285,81 @@ pub(crate) fn gravar(
     ];
     // Todos preparados (destinos conferidos) antes do primeiro `rename`.
     let mut parciais = Vec::new();
+    if anterior.is_none() {
+        // Fecha a janela em que o leitor ainda aceita um par sem marcador.
+        // Se o par anterior está disponível, ele continua válido até ser alterado.
+        let (cookie_sha256, url_controle_sha256) = par_gravado(arquivos).map_or_else(
+            || {
+                (
+                    marcador.cookie_sha256.clone(),
+                    marcador.url_controle_sha256.clone(),
+                )
+            },
+            |(cookie, url)| (sha256(&cookie), sha256(&url)),
+        );
+        let inicial = Marcador {
+            geracao: 0,
+            instalacao: instalacao.to_owned(),
+            cookie_sha256,
+            url_controle_sha256,
+        };
+        let papel = ArquivoPrivado::UrlControle;
+        let json = serde_json::to_string(&inicial)
+            .map_err(|erro| ErroLogin::SerializacaoDaSessaoFalhou(papel, erro.classify()))?;
+        parciais.push((
+            preparar(&geracao_caminho, &format!("{json}\n"), papel)?,
+            papel,
+        ));
+    }
     for (destino, papel, conteudo) in &destinos {
         parciais.push((preparar(destino, conteudo, *papel)?, *papel));
     }
-    publicar(parciais)?;
-    Ok(marcador.geracao)
+    Ok(PublicacaoDaGeracao {
+        numero: marcador.geracao,
+        parciais,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sessao_login::tests_apoio::{Ambiente, ORIGEM, url_do_controle};
+    use crate::transporte::FalhaTransporte;
+    use crate::transporte::sessao::ReferenciasDaSessao;
+
+    #[test]
+    fn primeira_geracao_protege_o_par_antes_de_publicar_o_cookie() {
+        let ambiente = Ambiente::novo();
+        let arquivos = &ambiente.arquivos;
+        let url_antiga = url_do_controle();
+        let url_nova = url_antiga.replace("110000849", "110000850");
+        let cookie_antigo = "PHPSESSID=ANTIGO";
+        let cookie_novo = "PHPSESSID=NOVO";
+        ambiente.gravar_sessao(&url_antiga, cookie_antigo);
+        let ler =
+            || ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie);
+
+        let publicacao = preparar_geracao(arquivos, ORIGEM, &url_nova, cookie_novo).unwrap();
+        assert_eq!(publicacao.numero, 1);
+        let mut etapas = publicacao.parciais.into_iter();
+        etapas.next().unwrap().0.confirmar().unwrap();
+        let antiga = ler().unwrap();
+        assert_eq!(antiga.url_do_controle(), url_antiga);
+        assert_eq!(antiga.cookie().valor(), Ok(cookie_antigo));
+        assert!(mesma_geracao(arquivos, &url_antiga, cookie_antigo));
+
+        etapas.next().unwrap().0.confirmar().unwrap();
+        assert!(matches!(
+            ler(),
+            Err(FalhaTransporte::SessaoTrocadaDuranteALeitura)
+        ));
+
+        for (parcial, _) in etapas {
+            parcial.confirmar().unwrap();
+        }
+        let nova = ler().unwrap();
+        assert_eq!(nova.url_do_controle(), url_nova);
+        assert_eq!(nova.cookie().valor(), Ok(cookie_novo));
+        assert!(mesma_geracao(arquivos, &url_nova, cookie_novo));
+    }
 }

@@ -33,8 +33,8 @@ por conta própria e podia registrar links sob a geração errada.
   marcador, a URL, a origem (conferida antes de abrir o cookie), o cookie
   e o marcador de novo. Coerente quando os dois marcadores são iguais e,
   havendo marcador, os SHA-256 dele conferem com a URL e o cookie lidos.
-  O marcador é renomeado por último pelo escritor; um marcador estável que
-  não confere é uma gravação no meio (ou interrompida). Incoerente: relê
+  O escritor renomeia por último o marcador da nova geração. Um marcador
+  estável que não confere indica uma gravação em andamento ou interrompida. Incoerente: relê
   os arquivos locais uma vez (disco, nenhuma requisição). Incoerente de
   novo: `sessao_trocada_durante_a_leitura`, sem rede e sem relogin.
 - **lock-compartilhado-na-leitura:** os leitores pegariam o lock do login
@@ -72,7 +72,11 @@ por conta própria e podia registrar links sob a geração errada.
 Sessão preparada fora do `ies login` (três arquivos escritos à mão, sem
 `<url-controle>.geracao`) não tem geração para comparar: a leitura é a de
 antes, sem releitura, e a mistura continua possível se alguém regravar à
-mão no meio. O primeiro `ies login` grava o marcador e fecha a lacuna.
+mão no meio. Na primeira gravação pelo IES, o escritor instala um
+marcador inicial antes de trocar o cookie ou a URL. Se houver um par
+legível, o marcador inicial descreve esse par. Durante a troca, uma
+leitura que misture arquivos falha na conferência. Por último, o escritor
+publica o marcador da nova geração.
 
 ## Verificação
 
@@ -82,7 +86,9 @@ a URL e o cookie por um gancho determinístico: relogin uma vez (relê,
 geração B inteira), troca de unidade uma vez (relê, URL nova), troca nas
 duas leituras (falha tipada, `sessao_encerrada` não dispara relogin),
 gravação interrompida (falha tipada), sem marcador (lacuna) e origem
-divergente (cookie nunca aberto). A colheita grava sob a geração A mesmo
+divergente (cookie nunca aberto). O teste de primeira publicação em
+`src/sessao_login/gravacao.rs` confere o par anterior, a recusa do par
+misto e o par da nova geração. A colheita grava sob a geração A mesmo
 com B gravada antes de colher. Em `src/processo_obter/tests_sessao.rs`,
 um relogin concorrente no meio de `processo NUP` não muda o cookie das
 requisições seguintes. Nada novo vai ao SEI; não há ensaio live (só
@@ -90,5 +96,5 @@ arquivos locais).
 
 ## Revisitar quando
 
-- a gravação deixar de renomear o marcador por último;
+- a gravação deixar de publicar o marcador da nova geração por último;
 - surgir leitor de sessão que não passe por `ReferenciasDaSessao`.
