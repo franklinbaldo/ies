@@ -269,7 +269,7 @@ fn exportacao_integral_sem_indice_mede_zip_e_pdf_completos() {
 }
 
 #[test]
-fn exportacao_zip_com_unidade_e_trabalho_aquecido_mantem_releitura_atual() {
+fn exportacao_zip_com_unidade_reusa_oferta_integral_guardada() {
     let (saidas, eventos, documentos, arquivos) =
         executar(None, false, Leitura::ZipComIndiceUnidade, &[]);
     assert_eq!(documentos, 1);
@@ -280,12 +280,10 @@ fn exportacao_zip_com_unidade_e_trabalho_aquecido_mantem_releitura_atual() {
             String::from_utf8_lossy(&saida.stderr)
         );
     }
-    assert_eq!(json(saidas.last().unwrap())["requisicoes"], 5);
+    assert_eq!(json(saidas.last().unwrap())["requisicoes"], 3);
     assert_eq!(
-        &eventos[eventos.len() - 5..],
+        &eventos[eventos.len() - 3..],
         [
-            "GET procedimento_trabalhar 200",
-            "GET procedimento_visualizar 200",
             "GET procedimento_gerar_zip 200",
             "POST procedimento_gerar_zip 200",
             "GET exibir_arquivo 200",
