@@ -180,7 +180,7 @@ fn lista_guardada_reduz_abertura_sem_reusar_consultas_de_contato() {
 
 #[test]
 fn listar_liberar_e_revogar_o_mesmo_acesso_reusa_a_arvore() {
-    let ensaiar = |opcao_indice, preaquecer| {
+    let ensaiar = |opcao_indice: &str, preaquecer: bool| {
         com_bancada(Modo::Completa, preparar, |chamar| {
             let aquecimento =
                 preaquecer.then(|| json(&chamar(&[LISTAR, &[opcao_indice]].concat())));
