@@ -61,7 +61,7 @@ fn endereco(acao: &str, id: &str, relacao: Option<&str>) -> String {
         "controlador.php?acao={acao}&id_procedimento={id}&infra_unidade_atual=110000001&infra_hash={hash}"
     );
     if let Some(relacao) = relacao {
-        consulta.push_str(&format!("&{RELACAO}={relacao}"));
+        consulta.push_str(&format!("&infra_sistema=100000100&{RELACAO}={relacao}"));
     }
     consulta
 }
