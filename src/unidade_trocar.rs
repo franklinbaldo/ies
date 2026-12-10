@@ -21,6 +21,9 @@ mod tests_tela;
 pub(crate) use erro::{ErroTroca, EtapaDaTroca, FalhaDepoisDoEnvio};
 pub(crate) use tela::UnidadeOferecida;
 
+use crate::acao_do_sei::AcaoDoSei;
+use crate::colheita_do_controle::Colheita;
+use crate::consulta_do_controlador::id_decimal;
 use crate::controle_reconhecido::unidade_do_controle;
 use crate::formulario_web::{
     RespostaDoEnvio, RespostaDoPost, SubmissaoDerivada, TelaServida, derivar_submissao,
@@ -117,7 +120,7 @@ pub(crate) struct Troca {
     pub(crate) campos_do_envio: Option<Vec<String>>,
     pub(crate) confirmado: bool,
     /// O Controle lido no início (unidade de antes), para a colheita.
-    pub(crate) controle_inicial: ControleLido,
+    pub(crate) controle_inicial: Option<ControleLido>,
     /// O Controle da unidade nova, verificado.
     pub(crate) controle_novo: Option<ControleLido>,
     /// O cookie que a troca leu e conferiu: a regravação não o relê.
@@ -128,14 +131,44 @@ pub(crate) struct Troca {
 pub(crate) fn trocar_unidade<V: EnvioDaTroca>(
     sessao: &SessaoDaTroca<'_>,
     pedido: &PedidoDeTroca<'_>,
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> Result<Troca, ErroTroca> {
     let cookie = &sessao.cookie.lido()?;
-    let inicial = ler_html(envio, sessao.url_do_controle, cookie)?;
-    let antes = unidade_do_controle(&inicial.html)?;
-    if pedido.unidade_esperada.is_some_and(|u| u != antes) {
-        return Err(ErroTroca::UnidadeExibidaDiferenteDaSolicitada);
-    }
+    let guardada = colheita.tentar_lista(
+        AcaoDoSei::InfraTrocarUnidade,
+        pedido.unidade_esperada,
+        |url| ler_html(envio, url, cookie),
+        |servida, ativa| {
+            let id_atual = id_decimal(sessao.url_do_controle, "infra_unidade_atual").ok()?;
+            let id_da_oferta = id_decimal(&servida.url, "infra_unidade_atual").ok()?;
+            let tela = listar::ler_lista(&servida.html, ativa, &servida.url).ok()?;
+            (id_atual == id_da_oferta && id_atual == tela.marcada.id_unidade)
+                .then_some((servida, tela))
+        },
+    )?;
+    let (antes, inicial, oferta) = match guardada {
+        Some((antes, oferta)) => (antes, None, Some(oferta)),
+        None => {
+            let inicial = ler_html(envio, sessao.url_do_controle, cookie)?;
+            let antes = unidade_do_controle(&inicial.html)?;
+            if pedido.unidade_esperada.is_some_and(|u| u != antes) {
+                return Err(ErroTroca::UnidadeExibidaDiferenteDaSolicitada);
+            }
+            let oferta = if pedido.sigla == antes {
+                None
+            } else {
+                let url = link_da_troca(sessao.instalacao, sessao.url_do_controle, &inicial.html)?;
+                let servida = ler_html(envio, &url, cookie)?;
+                let tela = ler_tela_de_troca(&servida.html)?;
+                if tela.marcada.sigla != antes {
+                    return Err(ErroTroca::UnidadeMarcadaDiferenteDaAtiva);
+                }
+                Some((servida, tela))
+            };
+            (antes, Some(inicial), oferta)
+        }
+    };
     let mut troca = Troca {
         antes: antes.clone(),
         pedida: pedido.sigla.to_owned(),
@@ -147,19 +180,9 @@ pub(crate) fn trocar_unidade<V: EnvioDaTroca>(
         controle_novo: None,
         cookie: cookie.clone(),
     };
-    if pedido.sigla == antes {
+    let Some((servida, tela)) = oferta.filter(|_| pedido.sigla != antes) else {
         return Ok(troca);
-    }
-    let url_da_tela = link_da_troca(
-        sessao.instalacao,
-        sessao.url_do_controle,
-        &troca.controle_inicial.html,
-    )?;
-    let servida = ler_html(envio, &url_da_tela, cookie)?;
-    let tela = ler_tela_de_troca(&servida.html)?;
-    if tela.marcada.sigla != antes {
-        return Err(ErroTroca::UnidadeMarcadaDiferenteDaAtiva);
-    }
+    };
     troca.oferecidas.clone_from(&tela.unidades);
     let escolhida = escolher(&tela, pedido.sigla)?.clone();
     let codificacao = codificacao_da_tela(&servida.mime).ok_or(ErroTroca::Transporte(

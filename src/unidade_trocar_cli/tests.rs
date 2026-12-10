@@ -157,7 +157,7 @@ fn sucesso_publica_escopo_da_sessao_e_so_nomes_dos_campos() {
         oferecidas: vec![unidade("PR-A", ID_A), unidade("PR-B", ID_B)],
         campos_do_envio: Some(vec!["hdnInfraTipoPagina".into(), "selInfraUnidades".into()]),
         confirmado: true,
-        controle_inicial: lido(url_controle(ID_A)),
+        controle_inicial: Some(lido(url_controle(ID_A))),
         controle_novo: Some(lido(url_limpa(ID_B))),
         cookie: crate::transporte::sessao::CookieLido::sintetico(COOKIE),
     };

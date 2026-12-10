@@ -2,6 +2,7 @@
 //! O Roteiro usa `testes_http::atender`: cada tentativa é registrada
 //! antes de devolver sucesso, 302, falha de rede ou recusa do POST.
 use super::*;
+use crate::colheita_do_controle::Colheita;
 use crate::instalacao::Instalacao;
 use crate::transporte::sessao::CookieDaSessao;
 use crate::unidade_trocar::tests_apoio::{
@@ -13,6 +14,15 @@ fn executar(
     sigla: &str,
     confirmar: bool,
     respostas: Vec<Resposta>,
+) -> (Result<Troca, ErroTroca>, Vec<Pedido>, u32) {
+    executar_com_colheita(sigla, confirmar, respostas, &Colheita::nenhuma())
+}
+
+fn executar_com_colheita(
+    sigla: &str,
+    confirmar: bool,
+    respostas: Vec<Resposta>,
+    colheita: &Colheita<'_>,
 ) -> (Result<Troca, ErroTroca>, Vec<Pedido>, u32) {
     let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
     let cookie = arquivo_de_cookie("contagem");
@@ -31,7 +41,7 @@ fn executar(
         envio: Roteiro::novo(respostas),
         pedidos: ContagemDeRequisicoes::default(),
     };
-    let resultado = trocar_unidade(&sessao, &pedido, &mut contador);
+    let resultado = trocar_unidade(&sessao, &pedido, colheita, &mut contador);
     let total = u32::try_from(contador.pedidos.total()).unwrap();
     let pedidos = contador.envio.pedidos;
     std::fs::remove_dir_all(cookie.parent().unwrap()).unwrap();
@@ -96,5 +106,86 @@ fn post_recusado_conta_tres_tentativas_inclusive_o_envio() {
     assert_eq!(
         pedidos.iter().map(|p| p.metodo).collect::<Vec<_>>(),
         ["GET", "GET", "POST"]
+    );
+}
+
+fn colheita_aquecida(indice: &IndiceLocal) -> Colheita<'_> {
+    use crate::acao_do_sei::AcaoDoSei;
+    use crate::tela_html::HtmlServido;
+    use crate::unidade_trocar::tests_apoio::{COOKIE, url_da_troca};
+
+    let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
+    let url = url_controle(ID_A);
+    let colheita = Colheita::do_cookie(indice, &instalacao, COOKIE, &url);
+    colheita.colher(
+        &HtmlServido::de_teste(&controle("PR-A", ID_A)),
+        Some("text/html; charset=iso-8859-1"),
+    );
+    assert_eq!(
+        colheita.link(AcaoDoSei::InfraTrocarUnidade, "PR-A"),
+        Some(url_da_troca(ID_A))
+    );
+    colheita
+}
+
+#[test]
+fn troca_com_menu_guardado_dispensa_o_get_do_controle() {
+    use crate::unidade_trocar::tests_apoio::url_da_troca;
+
+    for confirmar in [false, true] {
+        let ambiente = crate::processo_concluir::tests_apoio::ambiente();
+        let colheita = colheita_aquecida(&ambiente.indice);
+        let retorno = || {
+            [
+                redireciona(localizacao_com_aviso("https", ID_B)),
+                redireciona(localizacao_limpa("https", ID_B)),
+                html(controle("PR-B", ID_B)),
+            ]
+        };
+        let mut fria = inicio();
+        let mut quente = vec![html(tela())];
+        if confirmar {
+            fria.extend(retorno());
+            quente.extend(retorno());
+        }
+        let (resultado_frio, pedidos_frios, total_frio) = executar("PR-B", confirmar, fria);
+        let (resultado_quente, pedidos_quentes, total_quente) =
+            executar_com_colheita("PR-B", confirmar, quente, &colheita);
+        let resultado_frio = resultado_frio.unwrap();
+        let resultado_quente = resultado_quente.unwrap();
+        assert_eq!(resultado_quente.antes, "PR-A");
+        assert_eq!(resultado_quente.escolhida, resultado_frio.escolhida);
+        assert_eq!(resultado_quente.oferecidas, resultado_frio.oferecidas);
+        assert!(resultado_quente.controle_inicial.is_none());
+        assert_eq!(resultado_quente.controle_novo.is_some(), confirmar);
+        assert_eq!(pedidos_quentes[0].url, url_da_troca(ID_A));
+        assert_eq!(pedidos_quentes, pedidos_frios[1..]);
+        assert_eq!(
+            (total_frio, total_quente),
+            if confirmar { (5, 4) } else { (2, 1) }
+        );
+    }
+}
+
+#[test]
+fn menu_guardado_recusado_volta_uma_vez_ao_controle() {
+    use crate::acao_do_sei::AcaoDoSei;
+    use crate::unidade_trocar::tests_apoio::url_da_troca;
+
+    let ambiente = crate::processo_concluir::tests_apoio::ambiente();
+    let colheita = colheita_aquecida(&ambiente.indice);
+    let mut respostas = vec![Ok((404, "Não encontrado".to_owned(), None))];
+    respostas.extend(inicio());
+    let (resultado, pedidos, total) = executar_com_colheita("PR-B", false, respostas, &colheita);
+    assert!(resultado.unwrap().controle_inicial.is_some());
+    assert_eq!(total, 3);
+    assert_eq!(
+        pedidos.iter().map(|p| p.url.as_str()).collect::<Vec<_>>(),
+        [url_da_troca(ID_A), url_controle(ID_A), url_da_troca(ID_A)]
+    );
+    assert!(
+        colheita
+            .link(AcaoDoSei::InfraTrocarUnidade, "PR-A")
+            .is_none()
     );
 }
