@@ -73,7 +73,7 @@ fn releitura_de_unidade_explicita_recusada_refaz_abertura_pelo_trabalho() {
         "b".repeat(64)
     );
     let trabalho = format!(
-        "controlador.php?acao=procedimento_trabalhar&acao_origem=protocolo_pesquisa_rapida&id_documento={ID_DOC}&{escopo}&infra_hash={}",
+        "controlador.php?acao=procedimento_trabalhar&acao_origem=protocolo_pesquisa_rapida&id_procedimento={ID}&{escopo}&infra_hash={}",
         "c".repeat(64)
     );
     let formulario = format!(
@@ -108,7 +108,7 @@ fn releitura_de_unidade_explicita_recusada_refaz_abertura_pelo_trabalho() {
     esperados.push(get(&url_controle()));
     esperados.push(post(
         &absoluta(&pesquisa),
-        &format!("txtPesquisaRapida={DOC}"),
+        &format!("txtPesquisaRapida={NUP}"),
     ));
     esperados.push(get(&absoluta(&trabalho)));
     esperados.push(get(&url_arvore()));
