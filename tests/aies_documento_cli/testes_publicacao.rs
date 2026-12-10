@@ -137,13 +137,17 @@ fn agendar_e_cancelar_publicacao(com_indice: bool, processo: &[&str]) {
     args.push("--confirmar");
     let confirmado = executar(&pasta, &args, 16);
     let efeito = json(&confirmado);
-    assert_eq!(efeito["requisicoes"], if com_indice { 6 } else { 8 });
+    assert_eq!(efeito["requisicoes"], if com_indice { 5 } else { 8 });
     conferir_releitura(
         &pasta,
         "POST publicacao_agendar",
-        com_indice,
+        false,
         &["GET procedimento_visualizar", "GET publicacao_listar"],
     );
+    if com_indice {
+        let trilha = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+        assert_eq!(trilha.lines().next(), Some("GET procedimento_visualizar"));
+    }
     assert_eq!(efeito["agendado"], true);
     assert_eq!(efeito["data"], "02/01/2027");
     assert_eq!(efeito["veiculo"], "Boletim sintético");
@@ -183,7 +187,7 @@ fn agendar_e_cancelar_publicacao(com_indice: bool, processo: &[&str]) {
         .iter()
         .map(|saida| saida["requisicoes"].as_u64().unwrap())
         .sum();
-    assert_eq!(total, if com_indice { 14 } else { 20 });
+    assert_eq!(total, if com_indice { 13 } else { 20 });
     assert!(ler().agendamento.is_none());
     let novamente = executar(&pasta, &args, 16);
     assert_eq!(json(&novamente)["agendado"], true);
@@ -258,6 +262,7 @@ fn agendar_e_listar_publicacao_reusam_oferta_confirmada() {
     );
     let confirmado = json(&agendamento);
     assert_eq!(confirmado["agendado"], true);
+    assert_eq!(confirmado["requisicoes"], 8);
     conferir_releitura(
         &pasta,
         "POST publicacao_agendar",
@@ -546,6 +551,11 @@ fn agendamento_com_unidade_explicita_rele_a_lista_apos_post() {
         assert_eq!(agendado.resumo, "Resumo & publicação");
 
         let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+        assert_eq!(
+            efeito["requisicoes"],
+            if com_indice { 6 } else { 8 },
+            "{eventos}"
+        );
         assert_eq!(efeito["requisicoes"], eventos.lines().count(), "{eventos}");
         conferir_releitura(
             &pasta,
