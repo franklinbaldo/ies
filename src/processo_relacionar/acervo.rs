@@ -306,3 +306,51 @@ fn replay_de_processo_relacionar_no_acervo() {
         "toda escrita aceita é relida"
     );
 }
+
+#[test]
+#[ignore = "lê os ZIPs do acervo em IES_ACERVO_CACHE (padrão ~/.cache/ies); sem rede"]
+fn replay_de_processo_relacionar_no_acervo_confere_oferta_da_arvore() {
+    use crate::arvore_processo::ler_relacionar_da_barra;
+    use crate::consulta_do_controlador::id_decimal;
+
+    let mut arvores = 0;
+    let mut ofertas = 0;
+    percorrer(&["procedimento_relacionar"], |nome, _, json| {
+        if !nome.starts_with("processo-criar-relacionado-pen1--")
+            && !nome.starts_with("processo-relacionar-remover-pen1--")
+        {
+            return;
+        }
+        let instalacao = gravacao::instalacao(json).expect("instalação do PEN1");
+        for resposta in gravacao::respostas(json) {
+            if (resposta.operacao, resposta.metodo, resposta.status)
+                != ("procedimento_visualizar", "GET", 200)
+            {
+                continue;
+            }
+            arvores += 1;
+            let id = gravacao::id_procedimento(resposta.interacao)
+                .expect("identidade da árvore original");
+            let html = html_da_resposta(resposta.interacao).expect("HTML da árvore original");
+            let Some(link) = ler_relacionar_da_barra(&instalacao, &html, &id)
+                .expect("leitor da barra do processo")
+            else {
+                continue;
+            };
+            let url = resposta.interacao["response"]["url"]
+                .as_str()
+                .expect("URL da árvore original");
+            for parametro in ["infra_sistema", "infra_unidade_atual"] {
+                let esperado = id_decimal(url, parametro).expect("escopo da árvore original");
+                assert!(
+                    id_decimal(link.as_str(), parametro) == Ok(esperado),
+                    "escopo divergente para {parametro} no passo {}",
+                    resposta.passo
+                );
+            }
+            ofertas += 1;
+        }
+    });
+    assert_eq!((arvores, ofertas), (13, 9));
+    println!("{ofertas} ofertas de relacionamento com escopo em {arvores} árvores do PEN1");
+}
