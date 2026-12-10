@@ -46,6 +46,24 @@ fn replay_original_cancelamento_de_publicacao_unb() {
     let html = HtmlServido::de_teste(&html_da_resposta(lista.interacao).unwrap());
     let dom = arvore(&html);
     let form = localizar_formulario(&dom, FORM).unwrap();
+    let action_lista = form.atributo("action").unwrap();
+    let action_cancelamento =
+        decodificar_atributo(&url_da_acao_individual_inline(&dom, FORM, "acaoCancelar").unwrap());
+    assert!(
+        matches!(
+            (
+                gravacao::unidade_numerica_unica(
+                    antes.interacao["response"]["url"].as_str().unwrap()
+                ),
+                gravacao::unidade_numerica_unica(action_lista),
+                gravacao::unidade_numerica_unica(lista.interacao["response"]["url"].as_str().unwrap()),
+                gravacao::unidade_numerica_unica(&action_cancelamento)
+            ),
+            (Some(arvore), Some(formulario), Some(get), Some(cancelar))
+                if arvore == formulario && formulario == get && get == cancelar
+        ),
+        "unidade numérica da árvore, formulário, GET e cancelamento deve coincidir"
+    );
     let publicacao = form
         .com_id("hdnInfraItens")
         .next()

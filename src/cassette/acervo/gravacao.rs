@@ -41,6 +41,17 @@ pub(crate) fn parametro<'a>(interacao: &'a Value, nome: &str) -> Vec<&'a str> {
         .collect()
 }
 
+/// A unidade do destino é única e decimal, sem revelar o identificador em falhas.
+pub(crate) fn unidade_numerica_unica(url: &str) -> Option<&str> {
+    let consulta = url.split_once('?').map(|(_, consulta)| consulta)?;
+    let consulta = crate::consulta_do_controlador::ConsultaDoControlador::ler(consulta).ok()?;
+    let unidade = consulta.unico("infra_unidade_atual").ok()?;
+    (!unidade.is_empty()
+        && unidade.bytes().all(|byte| byte.is_ascii_digit())
+        && unidade.parse::<u64>().is_ok_and(|valor| valor > 0))
+    .then_some(unidade)
+}
+
 /// O `id_procedimento` da URL servida: um único valor decimal (repetido
 /// igual é aceito, como em `arvore_visualizar`).
 pub(crate) fn id_procedimento(interacao: &Value) -> Option<String> {
