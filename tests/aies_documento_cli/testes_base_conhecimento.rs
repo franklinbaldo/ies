@@ -125,3 +125,85 @@ fn cli_pesquisa_artigo_abre_conteudo_e_distingue_busca_vazia() {
         ]
     );
 }
+
+#[test]
+fn controle_anterior_a_busca_pesquisa_base_conhecimento() {
+    let pasta = Pasta::nova();
+    let caminho = pasta.0.join("anti-ies.sqlite3");
+    let (banco, instalacao) = estado(&caminho, false, 0, false);
+    guardar(
+        &banco,
+        &instalacao,
+        CENARIO,
+        &BaseConhecimento {
+            unidade: "TESTE".into(),
+            consultas: vec![Consulta {
+                termo: "licitação".into(),
+                total: 1,
+                resultados: vec![Artigo {
+                    id: 5,
+                    titulo: "Licitação & compras".into(),
+                    texto: None,
+                }],
+            }],
+        },
+    )
+    .unwrap();
+    drop(banco);
+
+    let controle = executar(
+        &pasta,
+        &[
+            "--json",
+            "status",
+            "--verificar-controle-web",
+            "__indice",
+            "__eventos",
+            "__medir",
+        ],
+        1,
+    );
+    assert!(
+        controle.status.success(),
+        "{}",
+        String::from_utf8_lossy(&controle.stderr)
+    );
+    assert_eq!(json(&controle)["controle_web"], "observado");
+    let eventos_controle = std::fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(eventos_controle, "GET procedimento_controlar");
+
+    let busca = executar(
+        &pasta,
+        &[
+            "--json",
+            "base-conhecimento",
+            "buscar",
+            "licitação",
+            "__indice",
+            "__eventos",
+            "__medir",
+        ],
+        3,
+    );
+    assert!(
+        busca.status.success(),
+        "{}",
+        String::from_utf8_lossy(&busca.stderr)
+    );
+    assert_eq!(json(&busca)["total"], 1);
+    let eventos_busca = std::fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(
+        eventos_busca,
+        [
+            "GET procedimento_controlar",
+            "GET base_conhecimento_pesquisar",
+            "POST base_conhecimento_pesquisar",
+        ]
+        .join("\n")
+    );
+    assert_eq!(
+        eventos_controle.lines().count() + eventos_busca.lines().count(),
+        4,
+        "trilha fria total da jornada"
+    );
+}
