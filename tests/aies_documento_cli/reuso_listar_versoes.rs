@@ -133,8 +133,22 @@ fn cli_lista_versoes_com_unidade_e_confere_a_tela_de_trabalho() {
 fn jornada_processo_aberto_reusa_oferta_fresca_da_barra_documental() {
     fn medir(com_indice: bool) -> (Vec<String>, Vec<String>, Value) {
         let pasta = Pasta::nova();
-        let (banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
+        let (mut banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
         registrar_processo_do_documento(&banco, &instalacao);
+        iesei::processos::guardar(
+            &mut banco,
+            &instalacao,
+            CENARIO,
+            &iesei::processos::ProcessoSimulado {
+                id: "7".into(),
+                numero: NUP_DO_DOCUMENTO.into(),
+                unidade_origem: "TESTE".into(),
+                aberto_em: vec!["TESTE".into()],
+                anotacao_origem: None,
+                destinos: vec![],
+            },
+        )
+        .unwrap();
         drop(banco);
         let mut abrir = vec![
             "--json",
