@@ -1,5 +1,6 @@
 use super::{Modo, NUP, com_bancada, estado};
 use serde_json::Value;
+use std::ops::Range;
 use std::process::Output;
 
 struct Resultado {
@@ -121,4 +122,189 @@ fn comentar_sem_unidade_reusa_arvore_para_previa_e_confirmacao() {
     assert_eq!(quente_previa.fim - quente_previa.inicio, 3);
     assert_eq!(fria_confirmacao.fim - fria_confirmacao.inicio, 7);
     assert_eq!(quente_confirmacao.fim - quente_confirmacao.inicio, 5);
+}
+
+struct Cadeia {
+    leitura: Value,
+    comentario: Value,
+    eventos: Vec<String>,
+    trecho_leitura: Range<usize>,
+    trecho_comentario: Range<usize>,
+}
+
+fn cadeia_apos_listar(remover_oferta: bool, confirmar: bool) -> Cadeia {
+    let (resultado, eventos) = com_bancada(
+        Modo::Completa,
+        || estado(Modo::Completa),
+        |chamar| {
+            let leitura = json(&chamar(&["--json", "processo", "comentarios", NUP]));
+            let fim_leitura = usize::try_from(leitura["requisicoes"].as_u64().unwrap()).unwrap();
+            if remover_oferta {
+                let saida = chamar(&["__remover_link_comentarios"]);
+                assert_eq!(saida.status.code(), Some(0));
+            }
+            let mut argumentos = vec![
+                "--json",
+                "processo",
+                "comentar",
+                NUP,
+                "--texto",
+                " Comentário encadeado ",
+            ];
+            if confirmar {
+                argumentos.push("--confirmar");
+            }
+            let comentario = json(&chamar(&argumentos));
+            (leitura, comentario, fim_leitura)
+        },
+    );
+    let (leitura, comentario, fim_leitura) = resultado;
+    let inicio_comentario = fim_leitura;
+    let fim_comentario = eventos.len();
+    Cadeia {
+        leitura,
+        comentario,
+        eventos,
+        trecho_leitura: 0..fim_leitura,
+        trecho_comentario: inicio_comentario..fim_comentario,
+    }
+}
+
+#[test]
+fn processo_comentarios_publica_lista_para_comentar_com_indice_inicialmente_vazio() {
+    let baseline_previa = cadeia_apos_listar(true, false);
+    let reutilizada_previa = cadeia_apos_listar(false, false);
+    let baseline_confirmada = cadeia_apos_listar(true, true);
+    let reutilizada_confirmada = cadeia_apos_listar(false, true);
+
+    for cadeia in [
+        &baseline_previa,
+        &reutilizada_previa,
+        &baseline_confirmada,
+        &reutilizada_confirmada,
+    ] {
+        assert_eq!(cadeia.leitura["lista_completa"], true);
+        assert_eq!(cadeia.leitura["total"], 1);
+        assert_eq!(cadeia.comentario["id_procedimento"], "10");
+        assert_eq!(cadeia.comentario["texto"], " Comentário encadeado ");
+    }
+    assert_eq!(baseline_previa.comentario["confirmado"], false);
+    assert_eq!(reutilizada_previa.comentario["confirmado"], false);
+    assert_eq!(baseline_confirmada.comentario["confirmado"], true);
+    assert_eq!(reutilizada_confirmada.comentario["confirmado"], true);
+
+    let (baseline_lista, baseline_comentario) = (
+        &baseline_previa.eventos[baseline_previa.trecho_leitura.clone()],
+        &baseline_previa.eventos[baseline_previa.trecho_comentario.clone()],
+    );
+    let (reutilizada_lista, reutilizada_comentario) = (
+        &reutilizada_previa.eventos[reutilizada_previa.trecho_leitura.clone()],
+        &reutilizada_previa.eventos[reutilizada_previa.trecho_comentario.clone()],
+    );
+    assert_eq!(
+        baseline_lista.len(),
+        4,
+        "etapa de leitura: {baseline_lista:?}"
+    );
+    assert_eq!(
+        reutilizada_lista.len(),
+        4,
+        "etapa de leitura: {reutilizada_lista:?}"
+    );
+    assert_eq!(
+        baseline_comentario.len(),
+        3,
+        "sem oferta: {baseline_comentario:?}"
+    );
+    assert_eq!(
+        reutilizada_comentario.len(),
+        2,
+        "com oferta: {reutilizada_comentario:?}"
+    );
+    assert_eq!(baseline_previa.eventos.len(), 7);
+    assert_eq!(reutilizada_previa.eventos.len(), 6);
+
+    for cadeia in [&baseline_confirmada, &reutilizada_confirmada] {
+        let trecho = &cadeia.eventos[cadeia.trecho_comentario.clone()];
+        assert_eq!(
+            trecho
+                .iter()
+                .filter(|e| e.as_str() == "POST comentario_cadastrar")
+                .count(),
+            1,
+            "um POST único: {trecho:?}"
+        );
+        assert_eq!(
+            trecho
+                .iter()
+                .filter(|e| e.as_str() == "GET comentario_listar")
+                .count(),
+            2,
+            "lista antes e releitura independente após POST: {trecho:?}"
+        );
+    }
+    assert_eq!(baseline_confirmada.trecho_comentario.len(), 5);
+    assert_eq!(reutilizada_confirmada.trecho_comentario.len(), 4);
+    assert_eq!(baseline_confirmada.eventos.len(), 9);
+    assert_eq!(reutilizada_confirmada.eventos.len(), 8);
+}
+
+#[test]
+fn comentar_reusa_lista_vazia_por_302_e_rele_confirmacao_com_indice_vazio() {
+    let (resultado, eventos) = com_bancada(
+        Modo::ConfirmarVazia,
+        || estado(Modo::ConfirmarVazia),
+        |chamar| {
+            let leitura = json(&chamar(&[
+                "--json",
+                "processo",
+                "comentarios",
+                NUP,
+                "__indice",
+            ]));
+            let comentar = json(&chamar(&[
+                "--json",
+                "processo",
+                "comentar",
+                NUP,
+                "--texto",
+                " Comentário encadeado vazio ",
+                "--confirmar",
+                "__indice",
+            ]));
+            (leitura, comentar)
+        },
+    );
+    let (leitura, comentar) = resultado;
+    assert_eq!(leitura["lista_completa"], true);
+    assert_eq!(leitura["total"], 0);
+    assert_eq!(comentar["id_procedimento"], "10");
+    assert_eq!(comentar["confirmado"], true);
+    assert_eq!(comentar["alterado"], true);
+    assert_eq!(comentar["texto"], " Comentário encadeado vazio ");
+    assert_eq!(
+        eventos
+            .iter()
+            .filter(|e| e.as_str() == "POST comentario_cadastrar")
+            .count(),
+        1,
+        "um POST único: {eventos:?}"
+    );
+    assert_eq!(
+        eventos
+            .iter()
+            .filter(|e| e.as_str() == "GET comentario_listar")
+            .count(),
+        3,
+        "uma listagem 302 inicial, a lista 302 reutilizada e a releitura após POST: {eventos:?}"
+    );
+    assert_eq!(
+        eventos
+            .iter()
+            .filter(|e| e.as_str() == "GET comentario_cadastrar")
+            .count(),
+        2,
+        "cadastros vazios antes e depois da consulta inicial: {eventos:?}"
+    );
+    assert_eq!(eventos.len(), 9, "trilha completa: {eventos:?}");
 }
