@@ -284,6 +284,7 @@ pub(crate) fn confirmar_retirada<V: EnvioDoProcesso>(
         &mut rede,
         (&aberto.arvore.processo.id, unidade),
         Some(&link),
+        acoes.endereco_da_arvore.as_ref(),
     )
     .map(|lidos| !lidos.itens.iter().any(|m| m.id == rotulo.id));
     if !aceito || !matches!(relida, Ok(true)) {

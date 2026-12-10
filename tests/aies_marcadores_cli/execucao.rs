@@ -7,6 +7,30 @@ pub(super) fn executar_com_opcoes(
     previa_humana: bool,
     unidade: Option<&str>,
 ) -> (u64, usize, Vec<String>, serde_json::Value) {
+    executar_interno(caso, preaquecer, sem_indice, previa_humana, unidade, None)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ReleituraArvoreAposPost {
+    UrlRenovada,
+    LinkDeOutroProcesso,
+}
+
+pub(super) fn executar_com_oferta_desmentida(
+    caso: Caso,
+    releitura: ReleituraArvoreAposPost,
+) -> (u64, usize, Vec<String>, serde_json::Value) {
+    executar_interno(caso, false, true, false, None, Some(releitura))
+}
+
+fn executar_interno(
+    caso: Caso,
+    preaquecer: bool,
+    sem_indice: bool,
+    previa_humana: bool,
+    unidade: Option<&str>,
+    releitura_rotativa: Option<ReleituraArvoreAposPost>,
+) -> (u64, usize, Vec<String>, serde_json::Value) {
     let (sem_marcadores, com_catalogo, nao_confirmado) = propriedades_do_caso(caso);
     let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
     let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -38,6 +62,10 @@ pub(super) fn executar_com_opcoes(
     let sinal = Arc::clone(&parar);
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(tls_id).unwrap();
+        let mut post_visto = false;
+        let mut oferta_desmentida = false;
+        let mut arvore_pos_post = false;
+        let mut ultima_evento = String::new();
         while let Some(mut tcp) = aceitar(&proxy, &sinal) {
             let (connect, _) = pedido_http(&mut tcp);
             assert!(connect.starts_with(b"CONNECT"));
@@ -51,6 +79,48 @@ pub(super) fn executar_com_opcoes(
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
             injetar_resposta_inconclusiva(&mut resposta, &evento, nao_confirmado);
+            if let Some(releitura) = releitura_rotativa {
+                if evento == "POST andamento_marcador_cadastrar" {
+                    post_visto = true;
+                } else if post_visto
+                    && !oferta_desmentida
+                    && evento == "GET andamento_marcador_gerenciar"
+                {
+                    resposta = resposta_404();
+                    oferta_desmentida = true;
+                } else if post_visto
+                    && oferta_desmentida
+                    && !arvore_pos_post
+                    && evento == "GET procedimento_visualizar"
+                {
+                    arvore_pos_post = true;
+                    match releitura {
+                        ReleituraArvoreAposPost::UrlRenovada => {
+                            let texto = std::str::from_utf8(&resposta).unwrap();
+                            let hash_antigo = "4".repeat(64);
+                            let hash_novo = "5".repeat(64);
+                            let rotacionada = texto.replace(&hash_antigo, &hash_novo);
+                            assert_ne!(
+                                rotacionada, texto,
+                                "a árvore deve publicar a oferta sintética"
+                            );
+                            resposta = rotacionada.into_bytes();
+                        }
+                        ReleituraArvoreAposPost::LinkDeOutroProcesso => {
+                            if ultima_evento == "GET andamento_marcador_gerenciar" {
+                                let texto = std::str::from_utf8(&resposta).unwrap();
+                                let (antes, depois) = texto
+                                    .split_once("acao=andamento_marcador_gerenciar")
+                                    .expect("link do marcador publicado na árvore");
+                                let (link, restante) = depois
+                                    .split_once("id_procedimento=10")
+                                    .expect("identidade na oferta do marcador");
+                                resposta = format!("{antes}acao=andamento_marcador_gerenciar{link}id_procedimento=99{restante}").into_bytes();
+                            }
+                        }
+                    }
+                }
+            }
             if evento == "GET andamento_marcador_gerenciar"
                 && resposta.starts_with(b"HTTP/1.1 200 ")
             {
@@ -61,7 +131,8 @@ pub(super) fn executar_com_opcoes(
                     tela.contains("acaoRemover("),
                 ));
             }
-            pedidos.lock().unwrap().push(evento);
+            pedidos.lock().unwrap().push(evento.clone());
+            ultima_evento = evento;
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
         }
@@ -127,6 +198,10 @@ pub(super) fn executar_com_opcoes(
         (0, serde_json::Value::Null)
     };
     (requisicoes, requisicoes_de_aquecimento, pedidos, resultado)
+}
+
+fn resposta_404() -> Vec<u8> {
+    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()
 }
 
 /// Retirar o marcador procurado sem esvaziar a tabela comprova que a lista
