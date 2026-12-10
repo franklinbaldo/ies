@@ -60,3 +60,4 @@ Evidências:
 - [Derivação do formulário de criação](../../src/bloco_cli/criar.rs)
 - [Formulário e releitura da disponibilização](../../src/bloco_cli/disponibilizar.rs)
 - [Baseline focal da main](https://github.com/franklinbaldo/ies/actions/runs/48623473282)
+- [Replay focal das três variantes](https://github.com/franklinbaldo/ies/actions/runs/48624686309)
