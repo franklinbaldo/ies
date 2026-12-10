@@ -256,7 +256,7 @@ pub(crate) fn ler_destinos<T: TransporteLupa>(
         if let Some(unidade) = unidade_indexada
             && escopo_da_lupa(&html, &lupa, &instalacao, acao_lupa, &unidade).is_none()
         {
-            colheita.esquecer_link(acao_lupa, &unidade);
+            colheita.esquecer_link_lido(acao_lupa, &unidade, &lupa);
             return Err(FalhaDaLupa::FormularioInesperado);
         }
         if !confere_filtros(&filtros_da_tela(&html)?) {

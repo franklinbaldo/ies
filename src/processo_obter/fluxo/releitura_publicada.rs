@@ -112,7 +112,7 @@ fn reler_arvore_publicada_impl<V: EnvioDoProcesso>(
         }
         Lida::Redirecionamento(_) | Lida::Falha(_) => {}
     }
-    contexto.esquecer_link(AcaoDoSei::ProcedimentoVisualizar, id);
+    contexto.esquecer_link_lido(AcaoDoSei::ProcedimentoVisualizar, id, url);
     Ok(None)
 }
 

@@ -101,7 +101,11 @@ pub(super) fn reler<V: EnvioDoControle>(
             {
                 return Err(erro.into());
             }
-            Ok(_) | Err(_) => abertura.colheita.esquecer_link(tipo.acao(), &antes.unidade),
+            Ok(_) | Err(_) => {
+                abertura
+                    .colheita
+                    .esquecer_link_lido(tipo.acao(), &antes.unidade, url)
+            }
         }
     }
     observar(abertura, Some(&antes.unidade), bloco)

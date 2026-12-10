@@ -57,12 +57,6 @@ impl Contexto<'_> {
         }
     }
 
-    pub(super) fn esquecer_link(&self, acao: AcaoDoSei, objeto: &str) {
-        if let Some(chave) = self.chave(acao, objeto) {
-            self.indice.esquecer_link(&self.instalacao, chave);
-        }
-    }
-
     pub(super) fn esquecer_link_lido(&self, acao: AcaoDoSei, objeto: &str, url: &str) {
         if let Some(chave) = self.chave(acao, objeto) {
             self.indice.esquecer_link_lido(&self.instalacao, chave, url);

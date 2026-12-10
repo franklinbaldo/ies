@@ -62,6 +62,27 @@ fn listas_reusam_oferta_da_mesma_unidade_e_descartam_link_desmentido() {
             .unwrap();
         assert_eq!(gets, 1);
         assert_eq!(atendida, Some(("UNIDADE TESTE".to_owned(), 0)));
+        let atualizada = link.replace(&hash('c'), &hash('d'));
+        let consulta_atrasada = colheita
+            .tentar_lista::<_, ()>(
+                acao,
+                None,
+                |url| {
+                    assert!(url == link, "a consulta partiu da oferta anterior");
+                    colheita.guardar_menu_contextual(acao, &atualizada, "UNIDADE TESTE");
+                    Ok(HtmlServido::de_teste(""))
+                },
+                |_, _| None,
+            )
+            .unwrap();
+        assert!(consulta_atrasada.is_none());
+        assert!(
+            colheita
+                .link_da_unidade(acao, None)
+                .is_some_and(|(url, _)| url == atualizada),
+            "a falha da oferta anterior deve preservar a oferta atualizada"
+        );
+
         let desmentida = colheita
             .tentar_lista::<_, ()>(acao, None, |_| Ok(HtmlServido::de_teste("")), |_, _| None)
             .unwrap();

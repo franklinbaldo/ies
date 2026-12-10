@@ -217,12 +217,12 @@ fn ler_link_guardado(
                 erro,
                 FalhaDaTela::Redirecionada | FalhaDaTela::SessaoEncerrada(_)
             ) {
-                colheita.esquecer_link(ACAO, &unidade);
+                colheita.esquecer_link_lido(ACAO, &unidade, &url);
             }
             return Err(erro);
         }
     }
-    colheita.esquecer_link(ACAO, &unidade);
+    colheita.esquecer_link_lido(ACAO, &unidade, &url);
     Ok(None)
 }
 

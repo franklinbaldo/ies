@@ -108,7 +108,11 @@ pub(crate) fn reler_documento_com_unidade<V: EnvioDoProcesso>(
             );
         }
         Lida::Redirecionamento(_) | Lida::Falha(_) => {
-            contexto.esquecer_link(AcaoDoSei::ProcedimentoTrabalhar, &antes.processo.id);
+            contexto.esquecer_link_lido(
+                AcaoDoSei::ProcedimentoTrabalhar,
+                &antes.processo.id,
+                trabalho,
+            );
             return abrir_documento_com_unidade(sessao, pedido, indice, envio);
         }
     };
