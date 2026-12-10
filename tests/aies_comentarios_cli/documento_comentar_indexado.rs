@@ -157,6 +157,7 @@ fn ler_documento_e_comentar_reusa_oferta_sem_pular_releitura() {
             "GET comentario_cadastrar",
             "POST comentario_cadastrar",
             "GET comentario_listar",
+            "GET procedimento_visualizar",
             "GET comentario_listar",
         ];
         assert_eq!(
