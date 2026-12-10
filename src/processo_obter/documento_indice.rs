@@ -141,7 +141,7 @@ fn pelo_link_documental<V: EnvioDoProcesso, F: FimDaLeitura>(
     let Some(url) = indice.link(instalacao, chave) else {
         return Ok(None);
     };
-    let url = url.as_str();
+    let url = url.url();
     let sistema =
         crate::consulta_do_controlador::id_decimal(sessao.url_do_controle, "infra_sistema");
     let unidade = contexto.unidade_id.as_deref();

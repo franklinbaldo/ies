@@ -30,7 +30,7 @@ mod releitura_destino;
 mod releitura_publicada;
 pub(super) use links_guardados::{link_da_arvore, link_de_trabalho};
 pub(crate) use releitura_destino::{
-    abrir_arvore_pelo_trabalho, abrir_arvore_pelo_trabalho_com_html, reler_arvore_do_destino,
+    abrir_arvore_pelo_trabalho, abrir_arvore_pelo_trabalho_com_html,
 };
 pub(super) use releitura_publicada::reler_arvore_publicada_com_html;
 pub(crate) use releitura_publicada::{

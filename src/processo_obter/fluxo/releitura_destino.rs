@@ -1,7 +1,7 @@
 use super::{
     EnvioDoProcesso, ErroProcessoObter, PedidoDoProcesso, SessaoDoProcesso, preparar_abertura,
 };
-use crate::arvore_processo::{ArvoreLida, DestinoDoMovido, EnderecoDaArvore};
+use crate::arvore_processo::{ArvoreLida, EnderecoDaArvore};
 use crate::colheita_do_controle::compativel_com_unidade;
 use crate::consulta_do_controlador::id_decimal;
 use crate::indice_local::IndiceLocal;
@@ -11,27 +11,6 @@ pub(crate) struct ArvoreLidaPeloTrabalho {
     pub(crate) arvore: ArvoreLida,
     pub(crate) html: HtmlServido,
     pub(crate) endereco: Option<EnderecoDaArvore>,
-}
-
-/// O link vem da árvore fresca da origem, após o POST de movimentação.
-pub(crate) fn reler_arvore_do_destino<V: EnvioDoProcesso>(
-    sessao: &SessaoDoProcesso<'_>,
-    pedido: &PedidoDoProcesso<'_>,
-    indice: &IndiceLocal,
-    envio: &mut V,
-    destino: &DestinoDoMovido,
-) -> Result<Option<ArvoreLida>, ErroProcessoObter> {
-    if destino.numero != pedido.nup.as_str() {
-        return Ok(None);
-    }
-    abrir_arvore_pelo_trabalho(
-        sessao,
-        pedido,
-        indice,
-        envio,
-        destino.trabalhar.as_str(),
-        &destino.id_procedimento,
-    )
 }
 
 /// Abre trabalho e árvore a partir de uma oferta já conferida da sessão.
