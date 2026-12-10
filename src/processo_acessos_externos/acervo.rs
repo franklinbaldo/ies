@@ -25,13 +25,16 @@ fn replay_acessos_externos_de_go_antes_de_liberar_e_apos_cancelar() {
     let html = html_da_resposta(passo_da_arvore.interacao).expect("árvore da gravação");
     let url = link(&instalacao, &html, id).expect("ação publicada na árvore");
     assert!(url == original, "a barra deve publicar a URL gravada");
-    let listar_de_novo = [15, 21].map(|numero| {
+    let [apos_liberar, apos_cancelar] = [15, 21].map(|numero| {
         let passo = respostas.get(numero).expect("releitura gravada");
         passo.interacao["response"]["url"].as_str() == Some(original)
     });
     println!(
-        "Goiás - GET da lista pela oferta inicial: após liberar={}, após cancelar={}",
-        listar_de_novo[0], listar_de_novo[1]
+        "Goiás - GET da lista pela oferta inicial: após liberar={apos_liberar}, após cancelar={apos_cancelar}"
+    );
+    assert!(
+        apos_liberar && apos_cancelar,
+        "releituras devem usar a oferta original"
     );
     let unidade = gravacao::parametro(inicial.interacao, "infra_unidade_atual");
     let tem_escopo_numerico = matches!(unidade.as_slice(), [id] if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()));
@@ -59,6 +62,7 @@ fn replay_acessos_externos_de_go_antes_de_liberar_e_apos_cancelar() {
         let html = HtmlServido::de_teste(&html_da_resposta(passo.interacao).expect("HTML do lote"));
         ler(&instalacao, &html, id).unwrap_or_else(|erro| panic!("passo {numero}: {erro}"))
     };
+    assert_eq!(escopo_nos_formularios, [true; 3]);
     assert!(ler_passo(7).is_empty());
     let vigente = ler_passo(15);
     let cancelado = ler_passo(21);

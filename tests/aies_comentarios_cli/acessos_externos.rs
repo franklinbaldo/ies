@@ -133,7 +133,7 @@ fn trabalho_guardado_reduz_a_segunda_leitura_com_unidade_conferida() {
 }
 
 #[test]
-fn arvore_guardada_reduz_leitura_sem_unidade_explicita() {
+fn oferta_guardada_reduz_leitura_sem_unidade_explicita() {
     let ((primeira, segunda, sem_indice), eventos) = com_bancada(
         Modo::Completa,
         || {
@@ -150,6 +150,20 @@ fn arvore_guardada_reduz_leitura_sem_unidade_explicita() {
             (banco, origem)
         },
         |chamar| {
+            let abertura = chamar(&[
+                "--json",
+                "processo",
+                NUP,
+                "--sem-andamentos",
+                "--sem-propriedades",
+                "--sem-marcadores",
+                "__indice",
+            ]);
+            assert!(
+                abertura.status.success(),
+                "{}",
+                String::from_utf8_lossy(&abertura.stderr)
+            );
             let sem_indice = [COMANDO_SEM_UNIDADE, &["__sem_indice"]].concat();
             (
                 chamar(COMANDO_SEM_UNIDADE),
@@ -173,8 +187,8 @@ fn arvore_guardada_reduz_leitura_sem_unidade_explicita() {
         assert_eq!(primeira[campo], segunda[campo]);
         assert_eq!(primeira[campo], sem_indice[campo]);
     }
-    assert_eq!(primeira["requisicoes"], 4);
-    assert_eq!(segunda["requisicoes"], 2);
+    assert_eq!(primeira["requisicoes"], 2);
+    assert_eq!(segunda["requisicoes"], 1);
     assert_eq!(sem_indice["requisicoes"], 4);
     assert_eq!(
         eventos,
@@ -182,8 +196,8 @@ fn arvore_guardada_reduz_leitura_sem_unidade_explicita() {
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
-            "GET acesso_externo_gerenciar",
             "GET procedimento_visualizar",
+            "GET acesso_externo_gerenciar",
             "GET acesso_externo_gerenciar",
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
