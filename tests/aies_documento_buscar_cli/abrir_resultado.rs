@@ -123,9 +123,7 @@ fn busca_documental_reutiliza_a_oferta_para_listar_versoes() {
             4,
             modo,
         );
-        assert!(busca.status.success(), "{:?}", busca.stderr);
-        let pagina: Value = serde_json::from_slice(&busca.stdout).unwrap();
-        assert_eq!(pagina["requisicoes"], 4);
+        let pagina = json_da_busca(&busca, 4);
         let numero = pagina["documentos"][0]["numero_sei"].as_str().unwrap();
         assert_eq!(numero, "0005011");
         let lista = executar_requisicoes(
