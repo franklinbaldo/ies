@@ -363,12 +363,7 @@ fn previa_e_confirmacao_medem_reuso_na_inclusao_processual() {
             );
             (trilha_previa.len(), trilha_confirmacao.len())
         };
-        let desligado = medir(false);
-        let inicialmente_vazio = medir(true);
-        assert!(inicialmente_vazio.0 <= desligado.0);
-        assert!(
-            inicialmente_vazio.1 < desligado.1,
-            "{tipo:?}: desligado={desligado:?}; índice inicialmente vazio={inicialmente_vazio:?}"
-        );
+        assert_eq!(medir(false), (8, 14), "{tipo:?}");
+        assert_eq!(medir(true), (7, 11), "{tipo:?}");
     }
 }
