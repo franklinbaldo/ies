@@ -65,3 +65,43 @@ fn cli_confirma_prazo_com_indice_quente_sem_perder_releitura() {
     );
     assert_eq!(totais, [10, 9], "totais das jornadas; trilhas={trilhas:?}");
 }
+
+#[test]
+fn cli_mede_exclusao_de_prazo_com_previa_na_mesma_sessao() {
+    let argumentos = [&["--excluir"][..], &["--excluir", "--confirmar"][..]];
+    for (indice, previstas) in [(false, [5, 11]), (true, [5, 9])] {
+        let (saidas, pedidos, estado_final) =
+            executar_sequencia_com_indice("data", &argumentos, false, Some(indice));
+        assert_eq!(saidas.len(), 2);
+        for (saida, (confirmado, requisicoes)) in
+            saidas.iter().zip([false, true].into_iter().zip(previstas))
+        {
+            assert!(
+                saida.status.success(),
+                "índice={indice}; stderr={}; trilha={pedidos:?}",
+                String::from_utf8_lossy(&saida.stderr),
+            );
+            let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(json["confirmado"], confirmado);
+            assert_eq!(
+                json["requisicoes"], requisicoes,
+                "índice={indice}; trilha={pedidos:?}"
+            );
+        }
+        assert_eq!(pedidos.len(), previstas.iter().sum::<usize>());
+        assert_eq!(estado_final, (None, false));
+        let antes = &pedidos[..previstas[0]];
+        assert!(antes.iter().all(|pedido| pedido.starts_with("GET ")));
+        let escrita = pedidos
+            .iter()
+            .position(|pedido| pedido == "POST controle_prazo_excluir")
+            .expect("POST de exclusão");
+        assert_eq!(pedidos.iter().filter(|p| p.starts_with("POST ")).count(), 1);
+        assert_eq!(pedidos[escrita + 1], "GET controle_prazo_listar");
+        assert_eq!(
+            pedidos.last().map(String::as_str),
+            Some("GET controle_prazo_definir")
+        );
+        eprintln!("Exclusão de prazo: índice={indice}; passos={previstas:?}; trilha={pedidos:?}");
+    }
+}
