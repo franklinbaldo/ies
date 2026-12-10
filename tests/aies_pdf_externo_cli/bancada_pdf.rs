@@ -124,7 +124,11 @@ pub(super) fn trocar_membro_zip(resposta: &mut [u8]) {
 #[derive(Clone, Copy)]
 pub(super) enum Leitura<'a> {
     Nenhuma,
-    MedirJuntada { aquecida: bool, com_escopo: bool },
+    MedirJuntada {
+        aquecida: bool,
+        com_escopo: bool,
+        unidade: Option<&'a str>,
+    },
     Pdf,
     Zip,
     ZipComIndice,

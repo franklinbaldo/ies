@@ -318,6 +318,13 @@ pub(super) fn executar_bancada(
     };
     let pdf_str = pdf.to_str().unwrap();
     let mut incluir = [base, &[pdf_str, "--tipo", "Anexo"], modo].concat();
+    if let Leitura::MedirJuntada {
+        unidade: Some(unidade),
+        ..
+    } = leitura
+    {
+        incluir.extend(["--unidade", unidade]);
+    }
     if !matches!(leitura, Leitura::ZipSelecao(_) | Leitura::PdfSelecao(_)) {
         for caminho in &outros {
             incluir.extend(["--arquivo", caminho.to_str().unwrap()]);
