@@ -333,7 +333,13 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let aberto = abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?;
+        let aberto = if leitura.unidade.is_some() {
+            abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?
+        } else {
+            crate::processo_obter::abrir_documento_na_arvore(
+                sessao, &leitura, indice, &mut rede,
+            )?
+        };
         let doc = Documento {
             processo: &aberto.processo.id,
             id: &aberto.id_documento,
