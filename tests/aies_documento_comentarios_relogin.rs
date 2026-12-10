@@ -341,6 +341,21 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
     assert_eq!(json["comentarios"][0]["id"], "42");
     assert_eq!(json["relogin"], true);
     assert_eq!(json["requisicoes"], eventos.len());
+    assert_eq!(json["requisicoes"], 9);
+    assert_eq!(
+        eventos.iter().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "GET procedimento_controlar A",
+            "GET raiz A",
+            "POST login A",
+            "GET inicializar B",
+            "GET procedimento_controlar B",
+            "GET procedimento_controlar B",
+            "GET procedimento_trabalhar B",
+            "GET procedimento_visualizar B",
+            "GET comentario_listar B",
+        ]
+    );
     assert!(
         eventos
             .first()
