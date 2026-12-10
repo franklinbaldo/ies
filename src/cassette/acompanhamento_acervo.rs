@@ -1,7 +1,7 @@
 //! Auditoria agregada das URLs de acompanhamento nas cassettes originais.
 //! Não imprime URLs, hashes, IDs de processo, nomes nem siglas.
 use super::acervo::gravacao;
-use super::{ZipDoAcervo, archive_filename, campo, conferir_cassette_ate, html_da_resposta};
+use super::{ZipDoAcervo, archive_filename, conferir_cassette_ate, html_da_resposta};
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
