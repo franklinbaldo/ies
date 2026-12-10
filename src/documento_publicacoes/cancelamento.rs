@@ -231,16 +231,15 @@ pub(super) fn tentar_cancelar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        if pela_lista::tentar(
-            cli,
+        let contexto = pela_lista::Contexto {
             sessao,
             indice,
-            &instalacao,
-            &pedido,
+            instalacao: &instalacao,
+            pedido: &pedido,
             publicacao,
-            *confirmar,
-            &mut rede,
-        )? {
+            confirmar: *confirmar,
+        };
+        if pela_lista::tentar(cli, contexto, &mut rede)? {
             return Ok(());
         }
         let aberto = abrir_documento_com_unidade(sessao, &pedido, indice, &mut rede)?;

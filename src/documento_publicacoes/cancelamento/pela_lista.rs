@@ -10,16 +10,28 @@ use crate::processo_obter::{
 use crate::visao_do_controle::EnvioDoControle as _;
 use anyhow::{Context, ensure};
 
+pub(super) struct Contexto<'a, 's, 'p> {
+    sessao: &'a SessaoDoProcesso<'s>,
+    indice: &'a IndiceLocal,
+    instalacao: &'a Instalacao,
+    pedido: &'a PedidoDoDocumento<'p>,
+    publicacao: &'a str,
+    confirmar: bool,
+}
+
 pub(super) fn tentar<V: EnvioDoProcesso>(
     cli: &Cli,
-    sessao: &SessaoDoProcesso<'_>,
-    indice: &IndiceLocal,
-    instalacao: &Instalacao,
-    pedido: &PedidoDoDocumento<'_>,
-    publicacao: &str,
-    confirmar: bool,
+    contexto: Contexto<'_, '_, '_>,
     rede: &mut Contador<'_, V>,
 ) -> anyhow::Result<bool> {
+    let Contexto {
+        sessao,
+        indice,
+        instalacao,
+        pedido,
+        publicacao,
+        confirmar,
+    } = contexto;
     if pedido.unidade.is_some() {
         return Ok(false);
     }
