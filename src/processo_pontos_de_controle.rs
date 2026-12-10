@@ -1,15 +1,22 @@
 //! Leitura da oferta e da tela de pontos de controle registrada na UFRJ.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::{EnderecoRecusado, conferir_endereco_relativo};
-use crate::arvore_processo::{ErroBarraDoProcesso, link_dos_pontos_de_controle};
+use crate::arvore_processo::{
+    ErroBarraDoProcesso, conferir_link_dos_pontos, link_dos_pontos_de_controle,
+};
 use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::legenda::{Legenda, ler_legenda};
+use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
-use crate::processo_obter::{ErroProcessoObter, abrir_para_escrever};
+use crate::processo_obter::{
+    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever,
+};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::FalhaTransporte;
-use crate::visao_do_controle::EnvioHttps;
+use crate::transporte::envio_post::decodificar_tela_get;
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Domain, Processo, ProcessoAcao};
 use iesei::pontos_de_controle::{Observacao as PontosDeControle, Ponto, Registro};
 use serde_json::json;
@@ -215,6 +222,91 @@ fn ler_tela(
     })
 }
 
+struct Consulta {
+    id: String,
+    unidade: Option<String>,
+    pontos: PontosDeControle,
+}
+
+fn consultar<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    numero: &NumeroProcesso,
+    unidade: Option<&str>,
+    indice: &IndiceLocal,
+    rede: &mut Contador<'_, V>,
+) -> Result<Consulta, Erro> {
+    let instalacao =
+        Instalacao::interpretar(sessao.origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let cookie = sessao.cookie.valor()?;
+    let geracao = crate::sessao_login::geracao_da_sessao(cookie);
+    let unidade_id = unidade_dos_links(sessao.url_do_controle).ok();
+    let escopo = unidade_id.as_deref().map(|unidade| ChaveDoLink {
+        geracao_sessao: &geracao,
+        unidade,
+        acao: ACAO,
+        alvo: "",
+    });
+    if unidade.is_none()
+        && let Some(id) = indice.id_por_nup(&instalacao, numero.as_str())
+        && let Some((chave, link)) = escopo.and_then(|escopo| {
+            let chave = ChaveDoLink {
+                alvo: &id,
+                ..escopo
+            };
+            indice.link(&instalacao, chave).map(|link| (chave, link))
+        })
+    {
+        let prefixo = format!("{}/", instalacao.url_base());
+        let conferido = link
+            .url()
+            .strip_prefix(&prefixo)
+            .filter(|_| unidade_dos_links(link.url()).is_ok_and(|id| id == chave.unidade))
+            .and_then(|href| conferir_link_dos_pontos(&instalacao, href, &id).ok());
+        if let Some(url) = conferido {
+            let resposta = rede.get(&url, cookie)?;
+            match decodificar_tela_get(&instalacao, &url, resposta) {
+                Ok((html, _)) => {
+                    if let Ok(pontos) = ler_tela(&html, &instalacao, &id, &url) {
+                        return Ok(Consulta {
+                            id,
+                            unidade: None,
+                            pontos,
+                        });
+                    }
+                }
+                Err(FalhaTransporte::Status(recusa)) if matches!(recusa.status, 302 | 404) => {}
+                Err(erro) => return Err(erro.into()),
+            }
+        }
+        indice.esquecer_link(&instalacao, chave);
+    }
+    let (aberto, acoes) = abrir_para_escrever(
+        sessao,
+        &leitura(numero, unidade, unidade.is_some()),
+        indice,
+        rede,
+    )?;
+    let id = aberto.arvore.processo.id;
+    let link = link_dos_pontos_de_controle(&instalacao, acoes.html_da_arvore.as_str(), &id)?;
+    let (html, _) = obter_tela(rede, &acoes.cookie, &link)?;
+    let pontos = ler_tela(&html, &instalacao, &id, &link)?;
+    if let Some(escopo) = escopo {
+        indice.guardar_link(
+            &instalacao,
+            ChaveDoLink {
+                alvo: &id,
+                ..escopo
+            },
+            &link,
+        );
+    }
+    Ok(Consulta {
+        id,
+        unidade: aberto.unidade,
+        pontos,
+    })
+}
+
 pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Processo(Processo {
         acao: Some(ProcessoAcao::PontosDeControle { numero }),
@@ -228,21 +320,11 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
         |sessao, indice| {
             let mut envio = EnvioHttps;
             let mut rede = Contador::novo(&mut envio);
-            let unidade_esperada = cli.unidade.as_deref();
-            let (aberto, acoes) = abrir_para_escrever(
-                sessao,
-                &leitura(numero, unidade_esperada, unidade_esperada.is_some()),
-                indice,
-                &mut rede,
-            )
-            .map_err(Erro::from)?;
-            let instalacao = Instalacao::interpretar(sessao.origem)
-                .ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
-            let id = aberto.arvore.processo.id;
-            let link =
-                link_dos_pontos_de_controle(&instalacao, acoes.html_da_arvore.as_str(), &id)?;
-            let (html, _) = obter_tela(&mut rede, &acoes.cookie, &link).map_err(Erro::from)?;
-            let pontos = ler_tela(&html, &instalacao, &id, &link)?;
+            let Consulta {
+                id,
+                unidade,
+                pontos,
+            } = consultar(sessao, numero, cli.unidade.as_deref(), indice, &mut rede)?;
             if cli.json {
                 let opcoes: Vec<_> = pontos
                     .opcoes
@@ -255,7 +337,7 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
                     })).collect::<Vec<_>>()
                 });
                 let mut saida = json!({
-                    "nup": numero.as_str(), "id_procedimento": id, "unidade": aberto.unidade,
+                    "nup": numero.as_str(), "id_procedimento": id, "unidade": unidade,
                     "ponto_atual": pontos.ponto_atual, "opcoes": opcoes, "historico": historico,
                     "requisicoes": rede.feitas(),
                 });
@@ -291,3 +373,5 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
 
 #[cfg(test)]
 mod acervo;
+#[cfg(test)]
+mod consulta_tests;

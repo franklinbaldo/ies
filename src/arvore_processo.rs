@@ -97,8 +97,10 @@ pub(crate) use barra_do_processo::{ErroLinkDasAnotacoes, ler_link_das_anotacoes}
 pub(crate) use barra_do_processo::{
     ErroLinkPrazo, ler_link_das_propriedades, ler_link_do_prazo, ler_link_dos_marcadores,
 };
+pub(crate) use barra_do_processo::{
+    conferir_link_dos_pontos, ler_exclusao_da_barra, link_dos_pontos_de_controle,
+};
 pub(crate) use barra_do_processo::{hrefs_da_barra, ler_link_dos_comentarios};
-pub(crate) use barra_do_processo::{ler_exclusao_da_barra, link_dos_pontos_de_controle};
 pub(crate) use bloco_escolher::{ErroBlocoNaBarra, ler_bloco_escolher_da_barra};
 pub(crate) use ciencia::niveis_js;
 pub(crate) use ciencia::{
