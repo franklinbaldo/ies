@@ -465,3 +465,6 @@ mod confirmacao;
 
 #[path = "aies_atribuicao_cli/jornada.rs"]
 mod jornada;
+
+#[path = "aies_atribuicao_cli/listagem_reuso.rs"]
+mod listagem_reuso;
