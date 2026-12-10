@@ -91,8 +91,12 @@ pub(in crate::grupo_envio_cli) fn resolver<V: EnvioDoControle>(
     let url = url_declarada(tela.html)?;
     let mut membros = Vec::new();
     let mut ids = HashSet::new();
+    let mut termos_consultados = HashSet::new();
     for pedido in pedidos {
         let termo = pedido.trim();
+        if !termos_consultados.insert(termo) {
+            continue;
+        }
         let mut consultar = |termo: &str| -> anyhow::Result<Vec<(String, String)>> {
             let post = derivar_consulta_ajax(
                 &CONSULTA,
