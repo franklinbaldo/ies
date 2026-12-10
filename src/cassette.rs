@@ -6,6 +6,8 @@ use std::path::Path;
 #[cfg(test)]
 mod aceites_acervo;
 pub(crate) mod acervo;
+#[cfg(test)]
+mod comentarios_processo_auditoria;
 mod conferencia;
 pub(crate) use conferencia::ZipDoAcervo;
 pub(crate) use conferencia::{conferir_cassette_ate, html_da_resposta};

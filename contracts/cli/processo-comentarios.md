@@ -9,11 +9,14 @@ description: Contrato da operação processo comentarios e processo comentar com
 # Comentários do processo (#257)
 
 `ies processo comentarios NUP --json` está conectado à leitura Web:
-abre a árvore pela identidade do processo, exige o link `comentario_listar`
-publicado na barra, faz um GET e só declara `lista_completa=true` quando a
-tabela e o total foram integralmente conferidos ou quando um 302 validado
-para o cadastro do mesmo processo publica o formulário vazio. A ausência de
-link não vira lista vazia. `ies processo comentar NUP --texto T` tem **prévia de leitura**
+reutiliza uma oferta `comentario_listar` somente quando o índice a associa à
+mesma instalação, sessão, unidade e identidade de processo. A resposta direta
+precisa provar ação, ID e unidade numérica; caso contrário, o comando volta à
+abertura da árvore e exige a oferta nela publicada. Só declara
+`lista_completa=true` quando a tabela e o total foram integralmente conferidos
+ou quando o caminho normal confirma um 302 para o cadastro do mesmo processo
+e lê o formulário vazio. A ausência de link não vira lista vazia.
+`ies processo comentar NUP --texto T` tem **prévia de leitura**
 para lista já publicada com comentários ou cadastro vazio: abre o link
 `Novo` servido pela lista ou segue o 302 validado,
 confere o formulário `frmComentarioCadastro` e os controles de descrição e
@@ -39,15 +42,25 @@ própria linha.
 
 ## Leitura
 
-A leitura abre o processo por um caminho autorizado já observado,
-segue exclusivamente o link publicado na árvore conferida, sem reconstruir
-assinaturas, e projeta id, data/hora, unidade, usuário e texto; protocolo
-e tipo apenas quando publicados. O leitor estrutural:
+A leitura tenta primeiro a oferta indexada quando `--unidade` está ausente;
+sem oferta elegível, abre o processo por um caminho autorizado já observado
+e segue exclusivamente o link publicado na árvore conferida, sem reconstruir
+assinaturas. Projeta id, data/hora, unidade, usuário e texto; protocolo
+e tipo apenas quando publicados. Sem `--unidade`, o índice pode reutilizar
+diretamente a oferta `comentario_listar` publicada por uma árvore conferida
+na mesma instalação, sessão, unidade e processo. O formulário retornado deve
+confirmar ação, ID do processo e unidade numérica; oferta recusada é esquecida
+condicionalmente e volta à abertura pela árvore. Com `--unidade`, o comando
+mantém a tela de trabalho e a árvore para conferir a unidade. O leitor estrutural:
 - recusa lista sem tabela, cabeçalho, legenda ou visão identificável;
 - recusa ids duplicados, texto sem linha correspondente, divergências
   entre total da legenda e número de linhas (inclusive paginação);
-- reconhece cadastro vazio somente após 302 validado (mesma origem, ação,
-  identidade e link assinado), sem confundi-lo com lista truncada;
+- no atalho indexado, reconhece cadastro vazio somente após 302 cuja
+  localização confirma ação, identidade e unidade numérica e GET do cadastro
+  com a mesma prova; se a oferta não passar, volta ao percurso normal;
+- no percurso normal, preserva a conferência anterior do processo e a leitura
+  estrutural do cadastro, sem recusar uma leitura válida só porque a unidade
+  não está publicada numericamente;
 - não transforma `null` ou tabela ausente em lista vazia.
 
 Se a leitura recebe uma página de login ou o redirecionamento tipado do
@@ -58,9 +71,10 @@ do login e da leitura refeita; inclui `relogin: true` somente quando este
 processo realizou o login. Recusas 401/403, bloqueio WAF e outros
 redirecionamentos não acionam relogin nem nova tentativa.
 
-Orçamento de leitura: abertura do processo pelo fluxo comum (a depender
-do índice) e **um GET** `comentario_listar` quando a barra publica o link;
-se houver 302 válido, mais um GET ao cadastro. Lista truncada, ausência de
+Orçamento de leitura: sem índice, 4 GETs no cenário completo; com apenas a
+árvore aquecida, 2 GETs (árvore e lista); com oferta direta aquecida, 1 GET.
+Lista vazia acrescenta um GET ao cadastro em cada cenário. Com `--unidade`,
+o caminho mantém trabalho e árvore frescos para conferência. Lista truncada, ausência de
 ação, outros redirecionamentos e telas não reconhecidas são recusados com
 erro tipado, **sem afirmar lista vazia**.
 
