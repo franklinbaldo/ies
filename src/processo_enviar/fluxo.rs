@@ -33,6 +33,7 @@ use crate::processo_obter::{
 };
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioDoControle as _;
+use std::collections::HashSet;
 
 /// A tela servida e conferida: HTML, URL, charset e o que ela publica.
 struct TelaLida {
@@ -93,7 +94,11 @@ pub(crate) fn enviar_processo_com_membros<V: EnvioDoProcesso>(
         (None, None, None)
     };
     let mut destinos: Vec<Destino> = Vec::new();
+    let mut siglas_consultadas = HashSet::new();
     for sigla in std::iter::once(pedido.para).chain(pedido.outros.iter().copied()) {
+        if !siglas_consultadas.insert(sigla) {
+            continue;
+        }
         let destino = consultar_destino(&mut rede, &cookie, &instalacao, &tela, sigla)?;
         if aberto_em.contains(&destino.sigla) {
             return Err(ErroEnviar::ProcessoJaAbertoNoDestino { aberto_em });
