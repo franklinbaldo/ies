@@ -4,6 +4,7 @@ use crate::banco_cassettes::{ControleResumido, Linha};
 use crate::instalacao::Instalacao;
 use crate::observacao::{FaixaObservada, TabelaObservada};
 use rusqlite::{Connection, OptionalExtension, params};
+use std::borrow::Cow;
 
 /// Reconhece o formato lexical do NUP, preservando a grafia publicada.
 #[must_use]
@@ -15,6 +16,24 @@ pub fn nup_formatado(termo: &str) -> bool {
             12 => b == b'/',
             _ => b.is_ascii_digit(),
         })
+}
+
+/// Retorna a mesma grafia pontuada para as duas formas exatas da pesquisa.
+#[must_use]
+pub fn nup_da_pesquisa(termo: &str) -> Option<Cow<'_, str>> {
+    if nup_formatado(termo) {
+        return Some(Cow::Borrowed(termo));
+    }
+    if termo.len() != 17 || !termo.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some(Cow::Owned(format!(
+        "{}.{}/{}-{}",
+        termo.get(..5)?,
+        termo.get(5..11)?,
+        termo.get(11..15)?,
+        termo.get(15..)?,
+    )))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -11,9 +11,10 @@ impl Colheita<'_> {
         let Some(alvo) = &self.alvo else {
             return;
         };
-        let Some(chave) = alvo_do_trabalho_processual(nup) else {
+        let Some(nup) = iesei::processos::nup_da_pesquisa(nup) else {
             return;
         };
+        let chave = chave_processual(&nup);
         let Ok(unidade) = unidade_dos_links(&alvo.url_do_controle) else {
             return;
         };
@@ -35,5 +36,9 @@ impl Colheita<'_> {
 }
 
 pub(crate) fn alvo_do_trabalho_processual(nup: &str) -> Option<String> {
-    iesei::processos::nup_formatado(nup).then(|| format!("processo-nup:{nup}"))
+    iesei::processos::nup_formatado(nup).then(|| chave_processual(nup))
+}
+
+fn chave_processual(nup: &str) -> String {
+    format!("processo-nup:{nup}")
 }
