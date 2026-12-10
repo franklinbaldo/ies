@@ -1,4 +1,4 @@
-use super::{Modo, NUP, Value, com_bancada, json, ponto_de_controle_estado};
+use super::{CENARIO, Modo, NUP, Value, com_bancada, json, ponto_de_controle_estado};
 
 #[test]
 fn abertura_do_processo_antecipa_duas_leituras_distintas() {
