@@ -257,6 +257,8 @@ fn com_bancada<T>(
     let stopped = Arc::clone(&stop);
     let expirar_sessao = Arc::new(AtomicBool::new(false));
     let expirar_no_tunel = Arc::clone(&expirar_sessao);
+    let recusar_oferta = Arc::new(AtomicBool::new(false));
+    let recusar_no_tunel = Arc::clone(&recusar_oferta);
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(tls_id).unwrap();
         let mut estado = relogin_support::TunelEstado {
@@ -272,6 +274,7 @@ fn com_bancada<T>(
                 &vistos,
                 modo,
                 &expirar_no_tunel,
+                &recusar_no_tunel,
                 &mut estado,
             );
         }
@@ -281,6 +284,9 @@ fn com_bancada<T>(
         let sem_indice = args.contains(&"__sem_indice");
         let remover_link_comentarios = args.contains(&"__remover_link_comentarios");
         let forcar_relogin = args.contains(&"__expirar");
+        if args.contains(&"__recusar_oferta") {
+            recusar_oferta.store(true, Ordering::SeqCst);
+        }
         if forcar_relogin {
             expirar_sessao.store(true, Ordering::SeqCst);
         }
@@ -293,6 +299,7 @@ fn com_bancada<T>(
                     "__sem_indice",
                     "__expirar",
                     "__remover_link_comentarios",
+                    "__recusar_oferta",
                 ]
                 .contains(arg)
             })

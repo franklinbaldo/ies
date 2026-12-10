@@ -15,6 +15,7 @@ pub(super) fn atender_conexao_tunel(
     vistos: &Mutex<Vec<String>>,
     modo: Modo,
     expirar_sessao: &AtomicBool,
+    recusar_oferta: &AtomicBool,
     estado: &mut TunelEstado,
 ) {
     let (connect, _) = pedido_http(&mut tcp);
@@ -38,7 +39,10 @@ pub(super) fn atender_conexao_tunel(
     let mut resposta = Vec::new();
     destino.read_to_end(&mut resposta).unwrap();
     let url_a = estado.relogin_fase > 0 && path.contains(&"a".repeat(64));
-    let evento_registrado = if url_a || (estado.relogin_fase >= 5 && !cookie_b) {
+    let recusar = evento == "GET comentario_listar" && recusar_oferta.swap(false, Ordering::SeqCst);
+    let evento_registrado = if recusar {
+        format!("{evento} 404")
+    } else if url_a || (estado.relogin_fase >= 5 && !cookie_b) {
         format!("{evento} sessão A")
     } else {
         evento.clone()
@@ -80,6 +84,10 @@ pub(super) fn atender_conexao_tunel(
     {
         estado.leitura_interrompida = true;
         canal.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+    } else if recusar {
+        canal
+            .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .unwrap();
     } else {
         canal.write_all(&resposta).unwrap();
     }

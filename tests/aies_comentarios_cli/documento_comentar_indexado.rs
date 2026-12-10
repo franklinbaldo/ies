@@ -337,3 +337,36 @@ fn unidade_explicita_mantem_abertura_da_arvore_antes_de_comentar() {
     assert_eq!(etapas[1]["confirmado"], false);
     assert_eq!(etapas[2]["confirmado"], true);
 }
+
+#[test]
+fn oferta_recusada_reabre_arvore_e_mantem_previa() {
+    let (etapas, eventos) = com_bancada(Modo::Completa, preparar, |chamar| {
+        let listar = [ABRIR, &["comentarios", DOCUMENTO]].concat();
+        let inicial = json(&chamar(&listar));
+        let args = [
+            ABRIR,
+            &["comentar", DOCUMENTO, "--texto", TEXTO, "__recusar_oferta"],
+        ]
+        .concat();
+        vec![inicial, json(&chamar(&args))]
+    });
+    assert_eq!(etapas[0]["total"], 0);
+    assert_eq!(etapas[1]["confirmado"], false);
+    assert!(
+        eventos
+            .iter()
+            .any(|evento| evento == "GET comentario_listar 404")
+    );
+    let recusada = eventos
+        .iter()
+        .position(|evento| evento == "GET comentario_listar 404")
+        .unwrap();
+    assert!(eventos[recusada + 1..].contains(&"GET procedimento_visualizar".to_owned()));
+    assert_eq!(
+        eventos
+            .iter()
+            .filter(|evento| evento.as_str() == "POST comentario_cadastrar")
+            .count(),
+        0
+    );
+}
