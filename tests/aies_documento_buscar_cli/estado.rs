@@ -44,6 +44,11 @@ pub(super) fn preparar_estado(
         contato_documental::preparar(banco, instalacao);
         return;
     }
+    if matches!(estado, EstadoDeBusca::PaginasComContatoDocumental) {
+        preparar_paginas(banco, instalacao);
+        contato_documental::preparar(banco, instalacao);
+        return;
+    }
     if matches!(estado, EstadoDeBusca::ContatoProcessual(_)) {
         contato_processual::preparar(banco, instalacao);
         return;
