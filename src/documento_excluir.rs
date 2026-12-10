@@ -52,7 +52,7 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
             "ExclusaoDeDocumentoNaoOferecida"
         );
         if *confirmar {
-            confirmacao::confirmar(sessao, indice, &mut rede, &aberto)?;
+            confirmacao::confirmar(sessao, indice, &mut rede, &aberto, pedido.unidade.is_some())?;
         }
         if cli.json {
             let mut valor = serde_json::json!({
@@ -199,15 +199,10 @@ mod acervo {
         let documento_na_arvore = gravacao::parametro(anterior.interacao, "id_documento");
         let sistema_na_arvore = gravacao::parametro(anterior.interacao, "infra_sistema");
         let unidade_na_arvore = gravacao::parametro(anterior.interacao, "infra_unidade_atual");
-        println!(
-            "Árvore prévia: id_procedimento={}, id_documento={}, infra_sistema={}, infra_unidade_atual={}",
-            processo_na_arvore.as_slice() == [processo.as_str()],
-            !documento_na_arvore.is_empty(),
-            sistema_na_arvore.len(),
-            unidade_na_arvore.len()
-        );
         assert_eq!(processo_na_arvore.as_slice(), [processo.as_str()]);
-        assert!(documento_na_arvore.is_empty());
+        assert_eq!(documento_na_arvore.as_slice(), [documento.as_str()]);
+        assert_eq!(sistema_na_arvore.len(), 1);
+        assert_eq!(unidade_na_arvore.len(), 1);
         let antes = html(anterior);
         let nup = nup_declarado_na_arvore(antes.as_str()).expect("NUP anterior");
         let arvore = ler_arvore(antes.as_str(), &nup, &processo).unwrap();

@@ -1,7 +1,7 @@
 //! Confirma somente a exclusão que possui oferta ativa e releitura completa.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{
-    ArvoreLida, endereco::conferir_endereco_relativo_por, tela_do_no_do_documento,
+    ArvoreLida, EnderecoDaArvore, endereco::conferir_endereco_relativo_por, tela_do_no_do_documento,
 };
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::indice_local::IndiceLocal;
@@ -11,7 +11,7 @@ use crate::processo_concluir::FalhaDoEnvio;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela, pela_funcao};
 use crate::processo_obter::{
     DocumentoNaArvoreAberto, EnvioDoProcesso, SessaoDoProcesso, abrir_arvore_pelo_trabalho,
-    reler_arvore_apos_escrita,
+    reler_arvore_apos_escrita, reler_arvore_publicada,
 };
 use crate::tela_html::{HtmlServido, arvore, javascript::destinos_da_confirmacao_inline};
 use anyhow::{Context, ensure};
@@ -55,6 +55,7 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     rede: &mut Contador<'_, V>,
     aberto: &DocumentoNaArvoreAberto,
+    unidade_explicita: bool,
 ) -> anyhow::Result<()> {
     let nup = NumeroProcesso::novo(&aberto.processo.nup)?;
     let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
@@ -70,14 +71,34 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
         FalhaDoEnvio::RedirecionamentoNaFuncao,
     );
     indice.esquecer_documento_excluido(&instalacao, &aberto.numero, processo, documento);
+    let publicado =
+        if !unidade_explicita && let Some(endereco) = arvore_do_processo(aberto, processo) {
+            let sem_unidade_pedida = leitura(&nup, None, false);
+            reler_arvore_publicada(
+                sessao,
+                &sem_unidade_pedida,
+                indice,
+                rede,
+                endereco,
+                processo,
+            )?
+        } else {
+            None
+        };
     let pedido = leitura(&nup, aberto.unidade.as_deref(), true);
-    let fresco = if let Some(trabalho) = aberto.trabalho_da_origem(sessao) {
-        match abrir_arvore_pelo_trabalho(sessao, &pedido, indice, rede, trabalho, processo)? {
-            Some(arvore) => arvore,
-            None => reler_arvore_apos_escrita(sessao, &pedido, indice, rede)?,
+    let fresco = match publicado {
+        Some(arvore) => arvore,
+        None => {
+            if let Some(trabalho) = aberto.trabalho_da_origem(sessao) {
+                match abrir_arvore_pelo_trabalho(sessao, &pedido, indice, rede, trabalho, processo)?
+                {
+                    Some(arvore) => arvore,
+                    None => reler_arvore_apos_escrita(sessao, &pedido, indice, rede)?,
+                }
+            } else {
+                reler_arvore_apos_escrita(sessao, &pedido, indice, rede)?
+            }
         }
-    } else {
-        reler_arvore_apos_escrita(sessao, &pedido, indice, rede)?
     };
     ensure!(
         ausencia_comprovada(&fresco, processo, documento, &aberto.numero),
@@ -87,6 +108,27 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
         return Err(falha).context("ExclusaoDocumentalIncerta: confira antes de repetir");
     }
     Ok(())
+}
+
+fn arvore_do_processo<'a>(
+    aberto: &'a DocumentoNaArvoreAberto,
+    processo: &str,
+) -> Option<&'a EnderecoDaArvore> {
+    let endereco = aberto.arvore_publicada.as_ref()?;
+    escopo_de_arvore_processual(endereco.as_str(), processo).then_some(endereco)
+}
+
+fn escopo_de_arvore_processual(url: &str, processo: &str) -> bool {
+    let Ok(consulta) = ConsultaDoControlador::da_url(url.split_once('?').map(|(_, q)| q)) else {
+        return false;
+    };
+    let mut ids = consulta.valores("id_procedimento");
+    (consulta.sem_chaves_repetidas()
+        && consulta.acao() == Ok(AcaoDoSei::ProcedimentoVisualizar.como_na_url())
+        && ids.next() == Some(processo)
+        && ids.next().is_none()
+        && consulta.valores("id_documento").next().is_none()
+        && consulta.valores("id_protocolo").next().is_none())
 }
 
 pub(super) fn ausencia_comprovada(
@@ -108,4 +150,32 @@ pub(super) fn ausencia_comprovada(
                 || no.id.split_once('-').is_some_and(|(id, _)| id == documento)
                 || no.numero_sei.as_deref() == Some(numero)
         })
+}
+
+#[cfg(test)]
+mod testes_arvore_processual {
+    use super::escopo_de_arvore_processual;
+
+    const BASE: &str = "https://sei.example/controlador.php?acao=procedimento_visualizar&id_procedimento=10&infra_sistema=1&infra_unidade_atual=2&infra_hash=ASSINADO";
+
+    #[test]
+    fn aceita_arvore_especifica_do_processo_e_recusa_vinculo_documental() {
+        assert!(escopo_de_arvore_processual(BASE, "10"));
+        assert!(!escopo_de_arvore_processual(BASE, "11"));
+        assert!(!escopo_de_arvore_processual(
+            &format!("{BASE}&id_documento=20"),
+            "10"
+        ));
+        assert!(!escopo_de_arvore_processual(
+            &format!("{BASE}&id_procedimento=10"),
+            "10"
+        ));
+        assert!(!escopo_de_arvore_processual(
+            &BASE.replace(
+                "acao=procedimento_visualizar",
+                "acao=procedimento_trabalhar"
+            ),
+            "10"
+        ));
+    }
 }
