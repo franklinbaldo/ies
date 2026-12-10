@@ -7,7 +7,7 @@ use crate::documento_email::web::{self, Email};
 use crate::formulario_web::TelaServida;
 use crate::indice_local::{ChaveDoLink, unidade_dos_links};
 use crate::instalacao::Instalacao;
-use crate::processo_concluir::escrita::{Contador, obter_tela};
+use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::EnvioDoProcesso;
 use crate::tela_html::{HtmlServido, arvore};
 use anyhow::{Context, Result, ensure};
@@ -91,6 +91,39 @@ fn ler_formulario<V: EnvioDoProcesso>(
     )
 }
 
+/// Uma oferta guardada pode estar vencida, mas uma recusa de transporte não
+/// autoriza nova navegação. Só 404/410 ou formulário/escopo desmentido permitem
+/// voltar à janela publicada na árvore fresca.
+fn tentar_formulario_guardado<V: EnvioDoProcesso>(
+    rede: &mut Contador<'_, V>,
+    cookie: &str,
+    instalacao: &Instalacao,
+    url: &str,
+    processo: &str,
+    unidade: Option<&str>,
+    email: &Email<'_>,
+) -> Result<Option<crate::formulario_web::SubmissaoDerivada>> {
+    let Ok(url) = conferir_endereco_guardado(instalacao, url, processo) else {
+        return Ok(None);
+    };
+    let (html, mime) = match obter_tela(rede, cookie, &url) {
+        Ok(tela) => tela,
+        Err(FalhaDaTela::Transporte(crate::transporte::FalhaTransporte::Status(status)))
+            if matches!(status.status, 404 | 410) =>
+        {
+            return Ok(None);
+        }
+        Err(erro) => return Err(erro.into()),
+    };
+    let tela = TelaServida {
+        url: &url,
+        html: &html,
+        codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
+            .context("Charset da tela de envio não reconhecido")?,
+    };
+    Ok(web::derivar_processo(instalacao, &tela, processo, unidade, email).ok())
+}
+
 pub(crate) fn tentar_enviar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
     use crate::arvore_processo::janela_email_do_processo;
     use crate::cli_processo::{Processo, ProcessoAcao};
@@ -149,27 +182,27 @@ pub(crate) fn tentar_enviar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
             let url_guardada = chave
                 .and_then(|chave| indice.link(&instalacao, chave))
                 .map(|url| url.url().to_owned());
-            let mut formulario = None;
-            if let Some(url) = url_guardada {
-                if let Ok(url) = conferir_endereco_guardado(&instalacao, &url, alvo)
-                    && let Ok(post) = ler_formulario(
-                        &mut rede,
-                        &acoes.cookie,
-                        &instalacao,
-                        &url,
-                        alvo,
-                        aberto.unidade.as_deref(),
-                        &email,
-                    )
-                {
-                    formulario = Some(post);
+            let formulario = if let Some(url) = url_guardada {
+                match tentar_formulario_guardado(
+                    &mut rede,
+                    &acoes.cookie,
+                    &instalacao,
+                    &url,
+                    alvo,
+                    aberto.unidade.as_deref(),
+                    &email,
+                )? {
+                    Some(formulario) => Some(formulario),
+                    None => {
+                        if let Some(chave) = chave {
+                            indice.esquecer_link_lido(&instalacao, chave, &url);
+                        }
+                        None
+                    }
                 }
-                if formulario.is_none()
-                    && let Some(chave) = chave
-                {
-                    indice.esquecer_link_lido(&instalacao, chave, &url);
-                }
-            }
+            } else {
+                None
+            };
             let post = if let Some(formulario) = formulario {
                 formulario
             } else {

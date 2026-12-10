@@ -34,6 +34,16 @@ mod infra;
 
 struct Pasta(PathBuf);
 
+#[derive(Clone, Copy, Debug)]
+enum RespostaOfertaAquecida {
+    Login,
+    Waf,
+    Indisponivel,
+    Ausente,
+    Removida,
+    FormularioDesmentido,
+}
+
 impl Pasta {
     fn nova() -> Self {
         static CONTADOR: AtomicUsize = AtomicUsize::new(0);
@@ -118,6 +128,13 @@ fn executar(pasta: &Pasta, porta: u16, cert: &Path, args: &[&str], sem_indice: b
 fn bancada<T>(
     executar_cli: impl FnOnce(&dyn Fn(&[&str], bool) -> Output, &Pasta) -> T,
 ) -> (T, Vec<String>) {
+    bancada_com_recusa(None, executar_cli)
+}
+
+fn bancada_com_recusa<T>(
+    recusar_segundo_formulario: Option<RespostaOfertaAquecida>,
+    executar_cli: impl FnOnce(&dyn Fn(&[&str], bool) -> Output, &Pasta) -> T,
+) -> (T, Vec<String>) {
     let pasta = Pasta::nova();
     let (cert, identidade) = infra::identidade(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -149,6 +166,7 @@ fn bancada<T>(
     let parada_proxy = Arc::clone(&parar);
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
+        let mut leituras_de_formulario = 0;
         while let Some(mut tcp) = infra::aceitar(&proxy, &parada_proxy) {
             assert!(infra::cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
@@ -159,6 +177,41 @@ fn bancada<T>(
                 .lock()
                 .unwrap()
                 .push(format!("{metodo} {acao}"));
+            if metodo == "GET" && acao == "procedimento_enviar_email" {
+                leituras_de_formulario += 1;
+                if leituras_de_formulario == 2
+                    && let Some(status) = recusar_segundo_formulario
+                {
+                    let (codigo, motivo, corpo) = match status {
+                        RespostaOfertaAquecida::Login => (
+                            200,
+                            "OK",
+                            "<html><form id='frmLogin'><input name='txtUsuario'></form></html>",
+                        ),
+                        RespostaOfertaAquecida::Waf => (
+                            403,
+                            "Forbidden",
+                            "<html><head><title>Acesso Negado</title></head><body>bloqueada por nossa política de segurança</body></html>",
+                        ),
+                        RespostaOfertaAquecida::Indisponivel => (503, "Service Unavailable", ""),
+                        RespostaOfertaAquecida::Ausente => (404, "Not Found", ""),
+                        RespostaOfertaAquecida::Removida => (410, "Gone", ""),
+                        RespostaOfertaAquecida::FormularioDesmentido => (
+                            200,
+                            "OK",
+                            "<html><body>formulário não publicado</body></html>",
+                        ),
+                    };
+                    write!(
+                        canal,
+                        "HTTP/1.1 {codigo} {motivo}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
+                        corpo.len()
+                    )
+                    .unwrap();
+                    canal.flush().unwrap();
+                    continue;
+                }
+            }
             let mut backend = TcpStream::connect(destino).unwrap();
             backend.write_all(&pedido).unwrap();
             backend.shutdown(Shutdown::Write).unwrap();
@@ -406,4 +459,81 @@ fn link_guardado_recusado_volta_a_janela_e_confirma_uma_vez() {
         eventos.contains(&"GET arvore_visualizar".into()),
         "o fallback leu a janela depois da árvore atual: {eventos:?}"
     );
+}
+
+#[test]
+fn recusa_de_transporte_na_oferta_aquecida_nao_abre_janela_nem_envia_email() {
+    for status in [
+        RespostaOfertaAquecida::Login,
+        RespostaOfertaAquecida::Waf,
+        RespostaOfertaAquecida::Indisponivel,
+    ] {
+        let previa = args(false);
+        let ((falha, ()), eventos) = bancada_com_recusa(Some(status), |chamar, _| {
+            json(&chamar(&previa, false));
+            let falha = chamar(&previa, false);
+            (falha, ())
+        });
+        assert!(!falha.status.success(), "{status:?}");
+        assert_eq!(
+            eventos
+                .iter()
+                .filter(|evento| *evento == "GET procedimento_enviar_email")
+                .count(),
+            2,
+            "{status:?}: a recusa na oferta aquecida não pode provocar GETs de fallback: {eventos:?}"
+        );
+        assert_eq!(
+            eventos
+                .iter()
+                .filter(|evento| *evento == "POST procedimento_enviar_email")
+                .count(),
+            0,
+            "{status:?}: prévia recusada não pode enviar: {eventos:?}"
+        );
+        assert_eq!(
+            eventos
+                .iter()
+                .filter(|evento| *evento == "GET arvore_visualizar")
+                .count(),
+            2,
+            "{status:?}: não deve reabrir a janela após a recusa: {eventos:?}"
+        );
+    }
+}
+
+#[test]
+fn oferta_aquecida_com_404_ou_410_mantem_fallback_e_unico_post() {
+    for status in [
+        RespostaOfertaAquecida::Ausente,
+        RespostaOfertaAquecida::Removida,
+        RespostaOfertaAquecida::FormularioDesmentido,
+    ] {
+        let previa = args(false);
+        let confirmar = args(true);
+        let ((saida, ()), eventos) = bancada_com_recusa(Some(status), |chamar, _| {
+            json(&chamar(&previa, false));
+            let saida = chamar(&confirmar, false);
+            (saida, ())
+        });
+        let resposta = json(&saida);
+        assert_eq!(resposta["estado"], "confirmado", "{status:?}");
+        assert_eq!(resposta["correspondencia"], "2", "{status:?}");
+        assert_eq!(
+            eventos
+                .iter()
+                .filter(|evento| *evento == "POST procedimento_enviar_email")
+                .count(),
+            1,
+            "{status:?}: {eventos:?}"
+        );
+        assert!(
+            eventos
+                .iter()
+                .filter(|evento| *evento == "GET arvore_visualizar")
+                .count()
+                >= 3,
+            "{status:?}: oferta expirada deve voltar à janela: {eventos:?}"
+        );
+    }
 }
