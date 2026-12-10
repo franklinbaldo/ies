@@ -90,7 +90,9 @@ fn comando_com_relogin(
     let le_documento = args
         .windows(2)
         .any(|dupla| dupla == ["documento", TERMO_EXATO]);
-    let oferece_pesquisa_rapida = le_documento || (args.contains(&"processo") && !oferece_pesquisa);
+    let le_historico = args.contains(&"listar-versoes") && args.contains(&"--unidade");
+    let oferece_pesquisa_rapida =
+        le_documento || le_historico || (args.contains(&"processo") && !oferece_pesquisa);
     let args = args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
     let indice = pasta.0.join("perfil-indice").join("ies.sqlite3");
     let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -103,7 +105,7 @@ fn comando_com_relogin(
         banco_cassettes::iniciar(&banco).unwrap();
         let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
         preparar_estado(&mut banco, &instalacao, estado);
-        if le_documento {
+        if le_documento || le_historico {
             relogin_abertura::registrar_processo_do_documento(&banco, &instalacao);
         }
         while !parar.load(Ordering::Relaxed) {
