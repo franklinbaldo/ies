@@ -72,6 +72,7 @@ fn criar_grupo_com_membro_repetido_preserva_resultado() {
     assert_eq!(post_mutador(&pedidos_unicos), 1);
     assert_eq!(post_mutador(&pedidos_repetidos), 1);
     eprintln!("membros distintos={pedidos_unicos:?}; membro repetido={pedidos_repetidos:?}");
+    assert_eq!(pedidos_unicos, pedidos_repetidos);
 }
 
 #[test]
