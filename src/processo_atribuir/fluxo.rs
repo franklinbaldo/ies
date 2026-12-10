@@ -15,7 +15,7 @@ use crate::processo_atribuir::{Atribuicao, ErroAtribuir, preparar_submissao};
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever, obter_processo,
-    reler_arvore_publicada,
+    reler_arvore_publicada, reler_arvore_publicada_com_unidade,
 };
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioDoControle as _;
@@ -232,6 +232,18 @@ fn reler_situacao<V: EnvioDoProcesso>(
 ) {
     let pedido = leitura(pedido.nup, pedido.unidade, false);
     let direta = match publicada {
+        Some(arvore)
+            if pedido.unidade == Some(feito.unidade.as_str()) && pedido.unidade.is_some() =>
+        {
+            reler_arvore_publicada_com_unidade(
+                sessao,
+                &pedido,
+                indice,
+                rede,
+                arvore,
+                &feito.id_procedimento,
+            )
+        }
         Some(arvore) => reler_arvore_publicada(
             sessao,
             &pedido,
