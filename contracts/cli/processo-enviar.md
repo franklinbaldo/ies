@@ -34,16 +34,15 @@ da tela declara.
   Resolver todos os destinos antes de qualquer escrita; deduplicar por ID.
   Para dois ou mais destinos distintos, a saída usa `destinos` (lista);
   para um único destino, mantém `destino` (objeto) e o formato legado.
-- `--grupo ID` (#875): ID lexical publicado na página
-  observada de grupos da unidade atual. Aceita grupo sem `--para` ou união
-  com destinos explícitos. Usa o leitor de `grupo-envio obter`, sem paginação automática;
-  exige membros não vazios com sigla reconhecível em `SIGLA - Nome`.
-  Resolve membros antes dos destinos explícitos e exige cada par ID/sigla
-  no autocomplete antes de limpeza/envio, preservando zeros e deduplicação por ID.
-  A unidade do grupo deve ser a do processo. JSON acrescenta `grupo_id`.
-  A abertura segue o passo 1. A prévia não congela a composição; a confirmação consulta o grupo novamente.
-  A releitura preserva unidades preexistentes (exceto a origem se fechada);
-  perda implica `UnidadesPreexistentesAusentesAposEnvio`. Validado ao vivo em 05/12/2026.
+- `--grupo ID` (#875): ID lexical oferecido pelo catálogo da mesma sessão e
+  unidade. Reusa detalhe anunciado em qualquer página observada; o GET fresco
+  confirma ID, sigla e action. Sem oferta ou com detalhe incompatível, consulta
+  o catálogo atual sem paginação; 403, 5xx e login são terminais. Nunca infere ID não observado. Aceita grupo
+  sozinho ou união com `--para`. Exige membros não vazios em `SIGLA - Nome`,
+  resolve-os antes dos destinos e confirma cada ID/sigla no autocomplete,
+  preservando zeros e deduplicação. A confirmação relê a composição. A unidade
+  do grupo deve ser a do processo; JSON acrescenta `grupo_id`. A releitura
+  preserva unidades preexistentes. Validado ao vivo em 05/12/2026.
 - `--manter-aberto`: marca "Manter processo aberto na unidade atual"
   (`chkSinManterAberto=on`). Sem ele, a caixa vai como servida (desmarcada).
 - `--remover-anotacoes`: na **prévia**, escolhe o checkbox real
