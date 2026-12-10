@@ -392,6 +392,32 @@ fn conferir_infra_hash(
     Ok(())
 }
 
+/// Uma oferta neutra da pesquisa preserva a identidade processual e a unidade.
+pub(crate) fn conferir_trabalho_processual_da_pesquisa(
+    href: &str,
+    referencia: &str,
+    instalacao: &Instalacao,
+) -> Option<ProcessoRedirecionado> {
+    let oferta = conferir_trabalho(
+        Some(href),
+        referencia,
+        instalacao,
+        OrigemDoTrabalho::Pesquisa,
+    )
+    .ok()?;
+    let (_, _, consulta) = partir_https(oferta.trabalho.as_str())?;
+    let pares = parametros(consulta).ok()?;
+    ["id_documento", "id_protocolo"]
+        .into_iter()
+        .all(|chave| {
+            matches!(
+                pares.valores(chave).collect::<Vec<_>>().as_slice(),
+                [] | [""]
+            )
+        })
+        .then_some(oferta)
+}
+
 /// O `id_documento` da URL de trabalho já conferida (302 da pesquisa em
 /// documentos): exatamente um, decimal e não vazio.
 pub(crate) fn documento_do_trabalho(

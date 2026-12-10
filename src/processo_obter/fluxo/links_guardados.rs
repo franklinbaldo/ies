@@ -3,9 +3,12 @@
 use super::{ErroProcessoObter, Passo};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{ErroArvore, ErroTelaDoProcesso, ler_tela_do_processo};
+use crate::colheita_do_controle::alvo_do_trabalho_processual;
+use crate::indice_local::UrlAssinada;
+use crate::pesquisa_web::redirecionamento::conferir_trabalho_processual_da_pesquisa;
 use crate::processo_obter::abertura::{Contexto, Lida, Rede, concluir, ler_arvore_aberta};
 use crate::processo_obter::pastas::{self, Guardado};
-use crate::processo_obter::{EnvioDoProcesso, ResolvidoPor};
+use crate::processo_obter::{EnvioDoProcesso, ResolvidoPor, SessaoDoProcesso};
 
 /// Passo 1, link guardado nesta geração e unidade: o de "Abrir todas as
 /// Pastas", se houver, e senão o da árvore; um GET. A árvore não publica a
@@ -56,21 +59,16 @@ pub(in crate::processo_obter) fn link_da_arvore<V: EnvioDoProcesso>(
 /// GET da tela do processo e GET da árvore.
 pub(in crate::processo_obter) fn link_de_trabalho<V: EnvioDoProcesso>(
     contexto: &Contexto<'_>,
+    sessao: &SessaoDoProcesso<'_>,
     rede: &mut Rede<'_, V>,
 ) -> Passo {
     let instalacao = &contexto.instalacao;
-    let Some(id) = contexto.indice.id_por_nup(instalacao, contexto.nup) else {
-        return Ok(None);
-    };
-    let Some(link) = contexto
-        .chave(AcaoDoSei::ProcedimentoTrabalhar, &id)
-        .and_then(|chave| contexto.indice.link(instalacao, chave))
-    else {
+    let Some(TrabalhoGuardado { id, alvo, link }) = trabalho_guardado(contexto, sessao) else {
         return Ok(None);
     };
     // Login, redirect ou outro status: o link envelheceu.
     let Lida::Html { html, mime } = rede.get(link.url())? else {
-        contexto.esquecer_link(AcaoDoSei::ProcedimentoTrabalhar, &id);
+        contexto.esquecer_link(AcaoDoSei::ProcedimentoTrabalhar, &alvo);
         return Ok(None);
     };
     let tela = match ler_tela_do_processo(instalacao, &html, &id, contexto.unidade_pedida) {
@@ -93,17 +91,60 @@ pub(in crate::processo_obter) fn link_de_trabalho<V: EnvioDoProcesso>(
         }
         // Não é a tela deste processo: o link envelheceu.
         Err(_) => {
-            contexto.esquecer_link(AcaoDoSei::ProcedimentoTrabalhar, &id);
+            contexto.esquecer_link(AcaoDoSei::ProcedimentoTrabalhar, &alvo);
             return Ok(None);
         }
     };
     match rede.abrir_da_tela(contexto, link.url(), (&html, &mime), tela, &id) {
         Ok((arvore, unidade)) => Ok(Some((arvore, Some(unidade), ResolvidoPor::IndiceTrabalhar))),
         Err(ErroProcessoObter::Arvore(erro)) if erro.diverge_do_pedido() => {
-            contexto.indice.esquecer_processo(instalacao, contexto.nup);
-            contexto.esquecer_link(AcaoDoSei::ProcedimentoTrabalhar, &id);
+            if id == alvo {
+                contexto.indice.esquecer_processo(instalacao, contexto.nup);
+            }
+            contexto.esquecer_link(AcaoDoSei::ProcedimentoTrabalhar, &alvo);
             Ok(None)
         }
         Err(erro) => Err(erro),
     }
+}
+
+struct TrabalhoGuardado {
+    id: String,
+    alvo: String,
+    link: UrlAssinada,
+}
+
+fn trabalho_guardado(
+    contexto: &Contexto<'_>,
+    sessao: &SessaoDoProcesso<'_>,
+) -> Option<TrabalhoGuardado> {
+    let acao = AcaoDoSei::ProcedimentoTrabalhar;
+    let instalacao = &contexto.instalacao;
+    let link = |alvo: &str| {
+        contexto
+            .chave(acao, alvo)
+            .and_then(|chave| contexto.indice.link(instalacao, chave))
+    };
+    if let Some(id) = contexto.indice.id_por_nup(instalacao, contexto.nup)
+        && let Some(link) = link(&id)
+    {
+        return Some(TrabalhoGuardado {
+            alvo: id.clone(),
+            id,
+            link,
+        });
+    }
+    let alvo = alvo_do_trabalho_processual(contexto.nup)?;
+    let link = link(&alvo)?;
+    let Some(oferta) =
+        conferir_trabalho_processual_da_pesquisa(link.url(), sessao.url_do_controle, instalacao)
+    else {
+        contexto.esquecer_link(acao, &alvo);
+        return None;
+    };
+    Some(TrabalhoGuardado {
+        id: oferta.id.as_str().to_owned(),
+        alvo,
+        link,
+    })
 }

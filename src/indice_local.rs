@@ -53,7 +53,7 @@ pub(crate) use unidades::{
 };
 #[cfg(test)]
 pub(crate) use validacao::RegistroRecusado;
-pub(crate) use validacao::conferir_numero_sei;
+pub(crate) use validacao::{UrlAssinada, conferir_numero_sei};
 
 /// Nome do banco ao lado do `IES_URL_CONTROLE_FILE`.
 pub(crate) const NOME_DO_ARQUIVO: &str = "ies.sqlite3";

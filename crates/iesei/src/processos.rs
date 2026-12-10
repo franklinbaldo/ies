@@ -5,6 +5,18 @@ use crate::instalacao::Instalacao;
 use crate::observacao::{FaixaObservada, TabelaObservada};
 use rusqlite::{Connection, OptionalExtension, params};
 
+/// Reconhece o formato lexical do NUP, preservando a grafia publicada.
+#[must_use]
+pub fn nup_formatado(termo: &str) -> bool {
+    termo.len() == 20
+        && termo.bytes().enumerate().all(|(i, b)| match i {
+            5 => b == b'.',
+            17 => b == b'-',
+            12 => b == b'/',
+            _ => b.is_ascii_digit(),
+        })
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Destino {
     pub id: String,
