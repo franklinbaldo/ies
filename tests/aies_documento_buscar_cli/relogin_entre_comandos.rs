@@ -13,6 +13,7 @@ struct Trilha {
     acoes: Vec<String>,
     relogin_completado: bool,
     unidade_b_conferida: bool,
+    pedidos_por_etapa: [usize; 3],
 }
 
 fn campo<'a>(cabecalho: &'a [u8], nome: &str) -> Option<&'a str> {
@@ -127,7 +128,9 @@ fn comando_com_relogin(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> (
             .env_remove("NO_PROXY")
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
-            .env_remove("IES_SEM_INDICE");
+            .env_remove("IES_SEM_INDICE")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         let mut child = child.spawn().unwrap();
         loop {
             match proxy.accept() {
@@ -154,6 +157,14 @@ fn comando_com_relogin(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> (
                         .and_then(|s| s.split(['&', ' ']).next())
                         .unwrap_or("raiz");
                     trilha.acoes.push(acao.to_owned());
+                    let etapa = if fase == 0 {
+                        0
+                    } else if fase < 4 {
+                        1
+                    } else {
+                        2
+                    };
+                    trilha.pedidos_por_etapa[etapa] += 1;
                     let cookie = campo(&cab, "cookie").unwrap_or_default();
                     trilha
                         .cookies_apos_login
@@ -305,6 +316,7 @@ fn oferta_de_um_comando_nao_sobrevive_ao_relogin_do_proximo() {
     assert_eq!(leitura["processo"], "00001.000001/2026-01");
     assert_eq!(leitura["versao_atual"], 1);
     assert_eq!(leitura["relogin"], true);
+    assert_eq!(leitura["requisicoes"], 10);
     assert!(
         trilha.relogin_completado,
         "a CLI não completou o relogin sintético"
@@ -313,6 +325,7 @@ fn oferta_de_um_comando_nao_sobrevive_ao_relogin_do_proximo() {
         trilha.unidade_b_conferida,
         "o Controle da sessão B não preservou o ID da unidade"
     );
+    assert_eq!(trilha.pedidos_por_etapa, [1, 4, 5]);
     assert!(
         !trilha.a_pos_login,
         "a URL assinada da sessão anterior foi solicitada após o relogin"
