@@ -149,6 +149,7 @@ fn ler_na_arvore_do_lote<V: EnvioDoProcesso, F: FimDaLeitura>(
         cookie,
         requisicoes: crate::transporte::contagem::ContagemDeRequisicoes::default(),
         controle_do_relogin: None,
+        controle_da_abertura: None,
     };
     let lido = NoLido {
         html: &arvore.html,

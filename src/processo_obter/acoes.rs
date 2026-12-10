@@ -10,6 +10,8 @@ use crate::processo_comentarios::{EnderecoDosComentarios, ErroLinkDosComentarios
 /// As ações de estado lidas na barra da árvore aberta; a falha de cada uma
 /// só pesa no comando que a usa.
 pub(crate) struct AcoesDeEstado {
+    /// Controle já validado quando a abertura precisou consultá-lo.
+    pub(crate) controle: Option<crate::pesquisa_web::fluxo::ControleLido>,
     /// Link da inclusão de documentos internos; falha só pesa no comando #246.
     pub(crate) incluir: Result<Option<EnderecoDoIncluirDocumento>, ErroLinkIncluirDocumento>,
     /// contracts/cli/processo-prazo.md

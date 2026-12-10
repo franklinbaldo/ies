@@ -281,6 +281,22 @@ fn escrever_e_verificar<V: EnvioDoProcesso>(
     Ok(())
 }
 
+fn lista_da_abertura(
+    controle: &crate::pesquisa_web::fluxo::ControleLido,
+    sessao: &SessaoDoProcesso<'_>,
+    unidade: &str,
+) -> Option<String> {
+    use crate::consulta_do_controlador::id_decimal;
+
+    if controle.unidade != unidade || controle.tela.url != sessao.url_do_controle {
+        return None;
+    }
+    let sistema = id_decimal(sessao.url_do_controle, "infra_sistema").ok()?;
+    let unidade = id_decimal(sessao.url_do_controle, "infra_unidade_atual").ok()?;
+    let url = link_da_lista(&controle.tela.html, sessao.origem).ok()?;
+    crate::colheita_do_controle::compativel_com_unidade(&url, sistema, unidade).then_some(url)
+}
+
 fn publicar_exclusao(
     cli: &Cli,
     nup: &NumeroProcesso,
@@ -337,19 +353,27 @@ pub(super) fn executar(
         return Err(FalhaDoPrazo::LeituraIndependenteNaoOferecida.into());
     }
     let cookie = acoes.cookie.clone();
-    let (controle, _) = obter_tela(&mut rede, &cookie, sessao.url_do_controle)?;
-    let link_lista =
-        link_da_lista(&controle, sessao.origem).map_err(FalhaDoPrazo::LinkDaListaDePrazos)?;
+    let unidade = aberto
+        .unidade
+        .clone()
+        .ok_or(FalhaDoPrazo::UnidadeDaSessaoNaoPublicada)?;
+    let link_lista = match acoes
+        .controle
+        .as_ref()
+        .and_then(|controle| lista_da_abertura(controle, sessao, &unidade))
+    {
+        Some(link) => link,
+        None => {
+            let (controle, _) = obter_tela(&mut rede, &cookie, sessao.url_do_controle)?;
+            link_da_lista(&controle, sessao.origem).map_err(FalhaDoPrazo::LinkDaListaDePrazos)?
+        }
+    };
     let (html_lista, mime) = obter_tela(&mut rede, &cookie, &link_lista)?;
     let id_controle = match id_na_lista(&html_lista, nup.as_str()) {
         Ok(Some(id)) => id,
         Ok(None) => return Err(FalhaDoPrazo::ProcessoForaDaListaDePrazos.into()),
         Err(erro) => return Err(FalhaDoPrazo::ListaDePrazos(erro).into()),
     };
-    let unidade = aberto
-        .unidade
-        .clone()
-        .ok_or(FalhaDoPrazo::UnidadeDaSessaoNaoPublicada)?;
     let preparada = ExclusaoPreparada {
         link_lista,
         html_lista,

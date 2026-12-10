@@ -85,6 +85,7 @@ pub(super) fn preparar_abertura<'a, 'v, V>(
         cookie,
         requisicoes: ContagemDeRequisicoes::default(),
         controle_do_relogin: None,
+        controle_da_abertura: None,
     };
     Ok((contexto, rede))
 }
@@ -196,6 +197,7 @@ pub(super) fn abrir_para_escrever_interno<V: EnvioDoProcesso>(
         requisicoes: rede.requisicoes.total_u8(),
     };
     let acoes = AcoesDeEstado {
+        controle: rede.controle_da_abertura,
         incluir: arvore_lida.incluir,
         marcadores: arvore_lida.marcadores,
         prazo: arvore_lida.prazo,
@@ -405,6 +407,7 @@ fn pelo_controle<V: EnvioDoProcesso>(
                         .esquecer_processo(&contexto.instalacao, contexto.nup, &id);
                 }
             })?;
+        rede.controle_da_abertura = Some(controle);
         return Ok((arvore, Some(unidade), ResolvidoPor::Caixa));
     }
     let redirecionado = pesquisar_no_controle(contexto, &controle, rede, contexto.nup)?;
@@ -413,6 +416,7 @@ fn pelo_controle<V: EnvioDoProcesso>(
         redirecionado.trabalho.as_str(),
         redirecionado.id.as_str(),
     )?;
+    rede.controle_da_abertura = Some(controle);
     Ok((arvore, Some(unidade), ResolvidoPor::PesquisaRapida))
 }
 
