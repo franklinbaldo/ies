@@ -262,7 +262,7 @@ fn oferta_no_escopo(
     controle: &str,
     url_arvore: &str,
     url: &str,
-    html: &str,
+    html: &crate::tela_html::HtmlServido,
     doc: Documento<'_>,
 ) -> bool {
     let (Ok(sistema), Ok(unidade)) = (
