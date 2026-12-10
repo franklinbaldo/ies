@@ -1,0 +1,139 @@
+use super::*;
+use native_tls::TlsAcceptor;
+use std::process::Stdio;
+
+const LOGIN: &str = "<!doctype html><html><head><script>document.getElementById('hdnAcao').value = acao;</script></head><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post' onsubmit='return acaoLogin(2);'><input name='txtUsuario'><input name='pwdSenha'><select name='selOrgao'><option value='TESTE'>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'><button type='submit' name='Acessar'>Acessar</button></form></body></html>";
+
+fn responder_tls(canal: &mut impl Write, status: &str, cabecalhos: &[&str], corpo: &str) {
+    write!(canal, "HTTP/1.1 {status}\r\n").unwrap();
+    for cabecalho in cabecalhos {
+        write!(canal, "{cabecalho}\r\n").unwrap();
+    }
+    write!(
+        canal,
+        "Content-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
+        corpo.len()
+    )
+    .unwrap();
+}
+
+fn executar_lista(categoria: &str) -> (Output, Vec<String>, PathBuf) {
+    let pasta = Pasta::com_modo(0o700);
+    let (cert, identidade) = certificado(&pasta.0);
+    let origem = pasta.privado("origem", ORIGEM);
+    let url = pasta.privado("url", &format!("{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}", "a".repeat(64)));
+    let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
+    let credenciais = pasta.privado(
+        "credenciais",
+        "usuario=teste\nsenha=sintetica\norgao=TESTE\n",
+    );
+    let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let porta = proxy.local_addr().unwrap().port();
+    let indice = pasta.0.join("indice").join("ies.sqlite3");
+    let indice_ausente = indice.parent().unwrap().to_owned();
+    let proxy_thread = thread::spawn(move || {
+        let tls = TlsAcceptor::new(identidade).unwrap();
+        let mut eventos = Vec::new();
+        for fase in 0..5 {
+            let mut tcp = aceitar(&proxy);
+            assert!(cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
+            tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .unwrap();
+            let mut canal = tls.accept(tcp).unwrap();
+            let cab = cabecalho(&mut canal);
+            let texto = std::str::from_utf8(&cab).unwrap();
+            let linha = texto.lines().next().unwrap();
+            let path = linha.split_whitespace().nth(1).unwrap();
+            let acao = path
+                .split("acao=")
+                .nth(1)
+                .and_then(|s| s.split('&').next())
+                .unwrap_or("raiz");
+            let metodo = linha.split_whitespace().next().unwrap();
+            eventos.push(format!("{metodo} {acao}"));
+            match fase {
+                0 | 1 => responder_tls(
+                    &mut canal,
+                    "200 OK",
+                    &["Content-Type: text/html; charset=UTF-8"],
+                    LOGIN,
+                ),
+                2 => responder_tls(
+                    &mut canal,
+                    "302 Found",
+                    &[
+                        "Location: /sei/inicializar.php",
+                        "Set-Cookie: PHPSESSID=COOKIE_B; Path=/",
+                    ],
+                    "",
+                ),
+                3 => responder_tls(
+                    &mut canal,
+                    "302 Found",
+                    &[&format!(
+                        "Location: /sei/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}",
+                        "b".repeat(64)
+                    )],
+                    "",
+                ),
+                _ => responder_tls(
+                    &mut canal,
+                    "200 OK",
+                    &["Content-Type: text/html; charset=UTF-8"],
+                    &controle_com_link("procedimento_trabalhar", &"b".repeat(64)),
+                ),
+            }
+            canal.flush().unwrap();
+        }
+        (eventos, indice_ausente)
+    });
+    let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
+        .args(["--json", "unidade", categoria])
+        .env("IES_URL_CONTROLE_FILE", url)
+        .env("IES_COOKIE_FILE", cookie)
+        .env("IES_ORIGEM_FILE", origem)
+        .env("IES_CREDENCIAIS_FILE", credenciais)
+        .env("IES_INDICE_FILE", indice)
+        .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+        .env("SSL_CERT_FILE", cert)
+        .env("HOME", &pasta.0)
+        .env_remove("HTTPS_PROXY")
+        .env_remove("all_proxy")
+        .env_remove("ALL_PROXY")
+        .env_remove("NO_PROXY")
+        .env_remove("no_proxy")
+        .env_remove("IES_CONFIG_FILE")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    let (eventos, pasta_indice) = proxy_thread.join().unwrap();
+    (saida, eventos, pasta_indice)
+}
+
+#[test]
+fn relogin_reutiliza_controle_para_recebidos_e_gerados() {
+    for categoria in ["recebidos", "gerados"] {
+        let (saida, eventos, pasta_indice) = executar_lista(categoria);
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(valor["categoria"], categoria);
+        assert_eq!(valor["unidade"], "TESTE");
+        assert_eq!(valor["requisicoes"], 5);
+        assert_eq!(
+            eventos,
+            [
+                "GET procedimento_controlar",
+                "GET raiz",
+                "POST login",
+                "GET inicializar",
+                "GET procedimento_controlar"
+            ]
+        );
+        assert!(pasta_indice.join("ies.sqlite3").exists());
+    }
+}
