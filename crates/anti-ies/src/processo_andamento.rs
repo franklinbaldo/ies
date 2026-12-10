@@ -36,11 +36,11 @@ fn pagina_historico(numero: &str, id: &str, historico: &Historico, tipo: char) -
     Resposta::html(html)
 }
 
-fn pagina_formulario(id: &str) -> Resposta {
+fn pagina_formulario(id: &str, sistema: &str, unidade: &str) -> Resposta {
     let hash = crate::protocolo_sintetico::INFRA_HASH;
     Resposta::html(format!(
         "<html><body><form id='frmAtividadeListar' method='post' \
-         action='controlador.php?acao=procedimento_atualizar_andamento&amp;id_procedimento={id}&amp;infra_hash={hash}'>\
+         action='controlador.php?acao=procedimento_atualizar_andamento&amp;id_procedimento={id}&amp;infra_sistema={sistema}&amp;infra_unidade_atual={unidade}&amp;infra_hash={hash}'>\
          <input type='hidden' name='hdnIdProtocolo' value='{id}'>\
          <input type='hidden' name='hdnIdAtividade' value=''>\
          <textarea name='txaDescricao'></textarea>\
@@ -120,7 +120,19 @@ pub(crate) fn responder(
         ("GET", Some("procedimento_consultar_historico")) => {
             pagina_historico(&processo.numero, id, &historico, 'R')
         }
-        ("GET", Some("procedimento_atualizar_andamento")) => pagina_formulario(id),
+        ("GET", Some("procedimento_atualizar_andamento")) => {
+            let Some(sistema) = parametro_unico(alvo, "infra_sistema")
+                .filter(|valor| !valor.is_empty() && valor.bytes().all(|b| b.is_ascii_digit()))
+            else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            let Some(unidade) = parametro_unico(alvo, "infra_unidade_atual")
+                .filter(|valor| !valor.is_empty() && valor.bytes().all(|b| b.is_ascii_digit()))
+            else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            pagina_formulario(id, sistema, unidade)
+        }
         ("POST", Some("procedimento_atualizar_andamento")) => {
             gravar(corpo, banco, instalacao, cenario, id, &historico)
         }
