@@ -31,11 +31,11 @@ A árvore relaciona três campos, `pastas_nao_carregadas`,
 `documentos_incluidos` e `aviso_leitura_parcial`. A conferência de
 pastas e a abertura posterior produzem três estados observados.
 
-| Estado | Pastas ainda fechadas | Documentos incluídos | Aviso |
+| Estado | Cobertura completa | Documentos incluídos | Aviso |
 | --- | --- | --- | --- |
-| Árvore conferida | Não | Sim | Ausente |
-| Parte dos documentos visível | Sim | Sim | Ausente |
-| Consulta informativa sem lista confiável de documentos | Sim | Não | Causa da consulta parcial |
+| Árvore conferida | Sim | Sim | Ausente |
+| Parte dos documentos visível | Não | Sim | Ausente |
+| Consulta informativa sem lista confiável de documentos | Não | Não | Causa da consulta parcial |
 
 Na terceira linha, o fluxo conserva a identidade do processo e
 limpa as listas de pastas, documentos e documentos movidos. O modo
