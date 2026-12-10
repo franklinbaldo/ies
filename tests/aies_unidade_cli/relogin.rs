@@ -31,11 +31,25 @@ fn executar_lista(categoria: &str) -> (Output, Vec<String>, bool) {
     let porta = proxy.local_addr().unwrap().port();
     let indice = pasta.0.join("indice").join("ies.sqlite3");
     let indice_ausente = indice.parent().unwrap().to_owned();
+    let parar = Arc::new(AtomicBool::new(false));
+    let parar_proxy = Arc::clone(&parar);
     let proxy_thread = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
         let mut eventos = Vec::new();
-        for fase in 0..5 {
-            let mut tcp = aceitar(&proxy);
+        let mut fase = 0;
+        proxy.set_nonblocking(true).unwrap();
+        while !parar_proxy.load(Ordering::Relaxed) {
+            let mut tcp = match proxy.accept() {
+                Ok((mut tcp, _)) => {
+                    tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                    tcp
+                }
+                Err(erro) if erro.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(5));
+                    continue;
+                }
+                Err(erro) => panic!("proxy: {erro}"),
+            };
             assert!(cabecalho(&mut tcp).starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 .unwrap();
@@ -84,6 +98,7 @@ fn executar_lista(categoria: &str) -> (Output, Vec<String>, bool) {
                 ),
             }
             canal.flush().unwrap();
+            fase += 1;
         }
         (eventos, indice_ausente)
     });
@@ -107,6 +122,7 @@ fn executar_lista(categoria: &str) -> (Output, Vec<String>, bool) {
         .stderr(Stdio::piped())
         .output()
         .unwrap();
+    parar.store(true, Ordering::Relaxed);
     let (eventos, pasta_indice) = proxy_thread.join().unwrap();
     (saida, eventos, pasta_indice.join("ies.sqlite3").exists())
 }
