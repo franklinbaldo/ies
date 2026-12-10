@@ -3,6 +3,9 @@
 Use esta matriz para comparar o tráfego HTTP da mesma operação com a
 sessão ativa. Conte cada tentativa ao SEI, inclusive redirecionamentos e
 falhas. Separe login, prévia e confirmação quando os caminhos diferirem.
+A página reconhecida de bloqueio de segurança encerra a leitura da árvore
+ou da tela de trabalho. Conte a tentativa que recebeu o bloqueio, sem
+somar um segundo caminho de descoberta.
 
 - Cada linha informa as condições de `A → B`. A comparação pode medir
   o reúso entre comandos com o índice aquecido ou uma alteração de código
