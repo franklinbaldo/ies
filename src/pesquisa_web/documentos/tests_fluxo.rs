@@ -40,6 +40,87 @@ fn buscar(
     (r, roteiro.pedidos)
 }
 
+#[test]
+fn coleta_oferta_documental_com_chave_de_numero_tambem_na_pagina_seguinte() {
+    use crate::acao_do_sei::AcaoDoSei;
+    use crate::colheita_do_controle::tests as colheita_tests;
+    use crate::indice_local::ChaveDoLink;
+
+    let (_pasta, indice) = colheita_tests::indice();
+    let origem = colheita_tests::instalacao();
+    let cookie_valor = colheita_tests::COOKIE;
+    let controle = colheita_tests::url_controle();
+    let colheita = Colheita::do_cookie(&indice, &origem, cookie_valor, &controle);
+    let (_pasta_cookie, arquivo_cookie) = cookie();
+    let sessao = SessaoDaBusca {
+        url_do_controle: &controle,
+        origem: ORIGEM,
+        cookie: &CookieDaSessao::ler(&arquivo_cookie),
+    };
+    let pedido = PedidoDeBusca {
+        termo: "00050",
+        pagina: Some(2),
+        unidade: None,
+    };
+    let mut roteiro = Roteiro::novo(vec![
+        ok(controle_com_menu()),
+        ok(tela_de_pesquisa()),
+        ok(resultado_de_documentos("00050", 1, 10, "16")),
+        ok(resultado_de_documentos("00050", 11, 16, "16")),
+    ]);
+    let busca =
+        buscar_colhendo::<EmDocumentos, _>(&sessao, &pedido, &colheita, &mut roteiro).unwrap();
+    assert_eq!(busca.requisicoes, 4);
+    assert_eq!(roteiro.pedidos.len(), 4);
+    let alvo = super::alvo_do_trabalho_documental("0005011");
+    let geracao = colheita_tests::geracao();
+    let link = indice
+        .link(
+            &origem,
+            ChaveDoLink {
+                geracao_sessao: &geracao,
+                unidade: colheita_tests::UNIDADE_ID,
+                acao: AcaoDoSei::ProcedimentoTrabalhar,
+                alvo: &alvo,
+            },
+        )
+        .unwrap();
+    assert!(
+        link.url()
+            .contains("id_procedimento=2011&id_documento=3011")
+    );
+    let (processos, links) = indice.conteudo();
+    assert!(
+        processos.is_empty(),
+        "a busca não promove identidade de processo"
+    );
+    assert_eq!(links.len(), 16);
+    assert!(!format!("{:?}", busca.resposta).contains("infra_hash"));
+}
+
+#[test]
+fn recusa_oferta_documental_com_id_ou_contexto_divergente() {
+    use crate::colheita_do_controle::tests as colheita_tests;
+
+    let (_pasta, indice) = colheita_tests::indice();
+    let origem = colheita_tests::instalacao();
+    let controle = colheita_tests::url_controle();
+    let colheita = Colheita::do_cookie(&indice, &origem, colheita_tests::COOKIE, &controle);
+    let href = super::tests_fixtures::href_do_processo(1);
+    let envio = crate::pesquisa_web::tests_fixtures::url_do_envio();
+
+    colheita.colher_trabalho_documental(&envio, "0005001", "9999", &href);
+    colheita.colher_trabalho_documental(
+        &envio.replace("110000001", "110000002"),
+        "0005001",
+        "3001",
+        &href,
+    );
+    colheita.colher_trabalho_documental(&envio, "", "3001", &href);
+
+    assert!(indice.conteudo().1.is_empty());
+}
+
 /// O POST em documentos: `D`, as duas caixas servidas marcadas e o termo.
 fn corpo(termo: &str, inicio: u64, com_botao: bool) -> String {
     let botao = if com_botao {

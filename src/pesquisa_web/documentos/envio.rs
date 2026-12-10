@@ -2,6 +2,7 @@
 //! `id_documento`, conferido como o de `processo buscar` e nunca seguido)
 //! e o 200 classificado pela mesma barra, com as linhas de documento.
 use super::{ListaDeDocumentos, RespostaDeDocumentos, ler_documentos};
+use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::RespostaDoEnvio;
 use crate::instalacao::Instalacao;
 use crate::pesquisa_web::alvo::AlvoDaPesquisa;
@@ -85,6 +86,21 @@ impl AlvoDaPesquisa for EmDocumentos {
                 faixa: lista.faixa,
                 total: lista.total_declarado,
             },
+        }
+    }
+
+    fn colher(resposta: &RespostaDeDocumentos, colheita: &Colheita<'_>, url_do_envio: &str) {
+        if let RespostaDeDocumentos::Lista(lista) = resposta {
+            for documento in &lista.documentos {
+                if let Some(oferta) = &documento.oferta_trabalho {
+                    colheita.colher_trabalho_documental(
+                        url_do_envio,
+                        &documento.numero_sei,
+                        &oferta.id_documento,
+                        &oferta.href,
+                    );
+                }
+            }
         }
     }
 }
