@@ -6,13 +6,14 @@ use crate::processo_comentarios::{
     ComentariosLidos, TelaDosComentarios, VisaoDosComentarios, ler_tela,
 };
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
-use crate::processo_concluir_cli::com_sessao;
 use crate::processo_obter::{
-    EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore,
+    EnvioDoProcesso, ErroDocumentoObter, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
+    abrir_documento_na_arvore,
 };
 use crate::tela_html::{HtmlServido, arvore};
+use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::EnvioHttps;
-use crate::{Cli, Documento, DocumentoAcao, Domain};
+use crate::{Cli, Documento, DocumentoAcao, Domain, configuracao, relogin_cli};
 use anyhow::{Context, ensure};
 
 const RELACAO: &str = "id_rel_protocolo_protocolo";
@@ -196,53 +197,125 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
-    Some(com_sessao(cli, |sessao, indice| {
-        let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
-        let pedido = PedidoDoDocumento {
-            numero,
-            processo: processo.as_ref(),
-            unidade: cli.unidade.as_deref(),
-            anexo: PedidoDoAnexo::default(),
-        };
-        let mut envio = EnvioHttps;
-        let mut rede = Contador::novo(&mut envio);
-        let aberto = abrir_documento_na_arvore(sessao, &pedido, indice, &mut rede)?;
-        let (url, relacao) = link(
-            &instalacao,
-            &aberto.html,
-            &aberto.id_documento,
-            &aberto.processo.id,
-        )?;
-        let lista = consultar(
-            &mut rede,
-            &instalacao,
-            (&aberto.processo.id, &relacao),
-            &url,
-            &aberto.cookie,
-        )?;
-        if cli.json {
-            let mut valor = serde_json::json!({
-                "numero": aberto.numero, "id_documento": aberto.id_documento,
-                "processo": {"nup": aberto.processo.nup, "id": aberto.processo.id},
-                "visao": "A", "total": lista.total_declarado, "comentarios": lista.itens,
-                "lista_completa": true, "origem": "web", "requisicoes": rede.feitas(),
-            });
-            crate::indice_local::anexar_avisos(&mut valor, indice);
-            println!("{valor}");
-        } else {
+    Some(listar(cli, numero, processo.as_ref()))
+}
+
+struct LeituraDosComentarios {
+    numero: String,
+    id_documento: String,
+    processo_nup: String,
+    id_procedimento: String,
+    lista: ComentariosLidos,
+    requisicoes: u8,
+}
+
+fn ler_documento(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &crate::indice_local::IndiceLocal,
+) -> anyhow::Result<LeituraDosComentarios> {
+    let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
+    let mut envio = EnvioHttps;
+    let mut rede = Contador::novo(&mut envio);
+    let aberto = abrir_documento_na_arvore(sessao, pedido, indice, &mut rede)?;
+    let (url, relacao) = link(
+        &instalacao,
+        &aberto.html,
+        &aberto.id_documento,
+        &aberto.processo.id,
+    )?;
+    let lista = consultar(
+        &mut rede,
+        &instalacao,
+        (&aberto.processo.id, &relacao),
+        &url,
+        &aberto.cookie,
+    )?;
+    Ok(LeituraDosComentarios {
+        numero: aberto.numero,
+        id_documento: aberto.id_documento,
+        processo_nup: aberto.processo.nup,
+        id_procedimento: aberto.processo.id,
+        lista,
+        requisicoes: rede.feitas(),
+    })
+}
+
+fn sessao_encerrada(erro: &anyhow::Error) -> bool {
+    erro.chain().any(|causa| {
+        causa
+            .downcast_ref::<ErroDocumentoObter>()
+            .is_some_and(ErroDocumentoObter::sessao_encerrada)
+            || causa
+                .downcast_ref::<crate::erro_publico::SessaoEncerrada>()
+                .is_some()
+    })
+}
+
+fn listar(
+    cli: &Cli,
+    numero: &crate::documento::NumeroDocumento,
+    processo: Option<&crate::processo::NumeroProcesso>,
+) -> anyhow::Result<()> {
+    let arquivos = configuracao::arquivos_de_acesso()?;
+    let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let pedido = PedidoDoDocumento {
+        numero,
+        processo,
+        unidade: cli.unidade.as_deref(),
+        anexo: PedidoDoAnexo::default(),
+    };
+    let (mut leitura, nota) = relogin_cli::ler(
+        &arquivos,
+        &indice,
+        cli.unidade.as_deref(),
+        sessao_encerrada,
+        || {
+            // O retry deve reler a URL e o cookie: links assinados da geração
+            // anterior não pertencem à sessão renovada.
+            let referencias = ReferenciasDaSessao::ler(
+                &arquivos.url_controle,
+                &arquivos.origem,
+                &arquivos.cookie,
+            )
+            .map_err(anyhow::Error::new)?;
+            let sessao = SessaoDoProcesso {
+                url_do_controle: referencias.url_do_controle(),
+                origem: referencias.origem(),
+                cookie: referencias.cookie(),
+            };
+            let leitura = ler_documento(&sessao, &pedido, &indice)?;
+            Ok(leitura)
+        },
+    )
+    .map_err(relogin_cli::subir)?;
+    leitura.requisicoes = relogin_cli::somar(leitura.requisicoes, nota.as_ref());
+    if cli.json {
+        let mut valor = serde_json::json!({
+            "numero": leitura.numero, "id_documento": leitura.id_documento,
+            "processo": {"nup": leitura.processo_nup, "id": leitura.id_procedimento},
+            "visao": "A", "total": leitura.lista.total_declarado,
+            "comentarios": leitura.lista.itens, "lista_completa": true,
+            "origem": "web", "requisicoes": leitura.requisicoes,
+        });
+        relogin_cli::anotar(&mut valor, nota.as_ref());
+        crate::indice_local::anexar_avisos(&mut valor, &indice);
+        println!("{valor}");
+    } else {
+        relogin_cli::avisar(cli.json, nota.as_ref());
+        crate::indice_local::avisar_no_texto(&indice);
+        println!(
+            "{} comentários do documento {}",
+            leitura.lista.total_declarado, leitura.numero
+        );
+        for item in &leitura.lista.itens {
             println!(
-                "{} comentários do documento {}",
-                lista.total_declarado, aberto.numero
+                "{} | {} | {} | {} | {}",
+                item.id, item.data_hora, item.unidade, item.usuario, item.texto
             );
-            for item in &lista.itens {
-                println!(
-                    "{} | {} | {} | {} | {}",
-                    item.id, item.data_hora, item.unidade, item.usuario, item.texto
-                );
-            }
         }
-        Ok(())
-    }))
+    }
+    Ok(())
 }
 
 pub(crate) mod comentar;

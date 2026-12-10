@@ -62,6 +62,10 @@ fn so_os_comandos_de_leitura_chamam_o_relogin() {
         ("processo buscar", include_str!("../processo_buscar_cli.rs")),
         ("documento DOC", include_str!("../documento_obter_cli.rs")),
         (
+            "documento comentarios",
+            include_str!("../documento_comentarios.rs"),
+        ),
+        (
             "documento buscar",
             include_str!("../documento_buscar_cli.rs"),
         ),
