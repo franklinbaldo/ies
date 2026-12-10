@@ -4,7 +4,14 @@ use std::net::Shutdown;
 
 fn executar_jornada(
     sem_indice: bool,
-) -> (Value, Value, Vec<String>, Option<String>, Option<Pasta>) {
+) -> (
+    Value,
+    Option<Value>,
+    Value,
+    Vec<String>,
+    Option<String>,
+    Option<Pasta>,
+) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -99,6 +106,7 @@ fn executar_jornada(
         comando.output().unwrap()
     };
     let previa = comando(false);
+    let previa_quente = (!sem_indice).then(|| comando(false));
     let confirmacao = comando(true);
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
@@ -116,10 +124,21 @@ fn executar_jornada(
         "{}",
         String::from_utf8_lossy(&confirmacao.stderr)
     );
+    if let Some(quente) = &previa_quente {
+        assert_eq!(
+            quente.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&quente.stderr)
+        );
+    }
     let previa: Value = serde_json::from_slice(&previa.stdout).unwrap();
+    let previa_quente =
+        previa_quente.map(|saida| serde_json::from_slice(&saida.stdout).unwrap());
     let confirmacao: Value = serde_json::from_slice(&confirmacao.stdout).unwrap();
     (
         previa,
+        previa_quente,
         confirmacao,
         eventos,
         anotacao_final,
@@ -139,8 +158,15 @@ fn validar_resultados(previa: &Value, confirmacao: &Value, anotacao: Option<&str
 
 #[test]
 fn bdd_anot_custo_compara_sem_indice_e_link_de_trabalho_aquecido() {
-    let (previa_fria, confirmar_sem_indice, eventos_sem_indice, anotacao_sem_indice, _) =
-        executar_jornada(true);
+    let (
+        previa_fria,
+        previa_quente_sem_indice,
+        confirmar_sem_indice,
+        eventos_sem_indice,
+        anotacao_sem_indice,
+        _,
+    ) = executar_jornada(true);
+    assert!(previa_quente_sem_indice.is_none());
     validar_resultados(
         &previa_fria,
         &confirmar_sem_indice,
@@ -171,8 +197,18 @@ fn bdd_anot_custo_compara_sem_indice_e_link_de_trabalho_aquecido() {
         ]
     );
 
-    let (previa_indexada, confirmar_indexado, eventos_indexados, anotacao_indexada, pasta) =
-        executar_jornada(false);
+    let (
+        previa_indexada,
+        previa_quente_indexada,
+        confirmar_indexado,
+        eventos_indexados,
+        anotacao_indexada,
+        pasta,
+    ) = executar_jornada(false);
+    let previa_quente_indexada = previa_quente_indexada.unwrap();
+    assert_eq!(previa_quente_indexada["confirmado"], false);
+    assert_eq!(previa_quente_indexada["alterado"], false);
+    assert_eq!(previa_quente_indexada["unidade"], "TESTE");
     validar_resultados(
         &previa_indexada,
         &confirmar_indexado,
@@ -187,7 +223,11 @@ fn bdd_anot_custo_compara_sem_indice_e_link_de_trabalho_aquecido() {
     ] {
         assert_eq!(
             previa_fria[campo], previa_indexada[campo],
-            "prévia: {campo}"
+            "prévia fria: {campo}"
+        );
+        assert_eq!(
+            previa_indexada[campo], previa_quente_indexada[campo],
+            "prévia quente: {campo}"
         );
         assert_eq!(
             confirmar_sem_indice[campo], confirmar_indexado[campo],
@@ -197,11 +237,12 @@ fn bdd_anot_custo_compara_sem_indice_e_link_de_trabalho_aquecido() {
     assert_eq!(
         (
             previa_indexada["requisicoes"].as_u64(),
+            previa_quente_indexada["requisicoes"].as_u64(),
             confirmar_indexado["requisicoes"].as_u64()
         ),
-        (Some(4), Some(5))
+        (Some(4), Some(3), Some(5))
     );
-    assert_eq!(eventos_indexados.len(), 9);
+    assert_eq!(eventos_indexados.len(), 12);
     assert_eq!(
         eventos_indexados[..4],
         [
@@ -212,7 +253,15 @@ fn bdd_anot_custo_compara_sem_indice_e_link_de_trabalho_aquecido() {
         ]
     );
     assert_eq!(
-        eventos_indexados[4..],
+        eventos_indexados[4..7],
+        [
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET anotacao_registrar",
+        ]
+    );
+    assert_eq!(
+        eventos_indexados[7..],
         [
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
