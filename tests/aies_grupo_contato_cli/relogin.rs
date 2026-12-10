@@ -11,7 +11,7 @@ use std::thread;
 use std::time::Duration;
 
 const ORIGEM: &str = "https://sei.test/sei";
-const LOGIN: &str = "<!doctype html><html><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post'><input name='txtUsuario'><input name='pwdSenha'><select name='selOrgao'><option value='TESTE'>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'><button type='submit' name='Acessar'>Acessar</button></form></body></html>";
+const LOGIN: &str = "<!doctype html><html><head><script>document.getElementById('hdnAcao').value = acao;</script></head><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post' onsubmit='return acaoLogin(2);'><input name='txtUsuario'><input name='pwdSenha'><select name='selOrgao'><option value='TESTE'>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'><button type='submit' name='Acessar'>Acessar</button></form></body></html>";
 
 fn responder(canal: &mut impl Write, status: &str, cabecalhos: &[&str], corpo: &str) {
     write!(canal, "HTTP/1.1 {status}\r\n").unwrap();
