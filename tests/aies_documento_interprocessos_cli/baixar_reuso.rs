@@ -3,6 +3,10 @@ use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+fn acoes(trilha: &[String]) -> Vec<&str> {
+    trilha.iter().map(String::as_str).collect()
+}
+
 struct PastaDeSaida(PathBuf);
 
 impl PastaDeSaida {
@@ -228,7 +232,6 @@ fn mover_e_baixar_reutiliza_destino_sem_confundir_arvore_da_origem() {
 
     let (mover_frio, baixar_frio, _, _) = executar("mover-baixar-frio", false);
     let (mover_indice, baixar_indice, _, _) = executar("mover-baixar-indice-vazio", true);
-    let acoes = |trilha: &[String]| trilha.iter().map(String::as_str).collect::<Vec<_>>();
     let trilhas_observadas = (
         acoes(&mover_frio),
         acoes(&baixar_frio),
