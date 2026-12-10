@@ -4,6 +4,7 @@ Os totais incluem todas as etapas descritas na linha. Consulte os [critérios de
 
 | Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |
 | --- | --- | --- | --- | --- |
+| Consultar desempenho duas vezes, com uma escrita no índice durante a segunda consulta | 3 com índice inicialmente vazio. | Segunda consulta 3 → 2 ao ler a oferta já confirmada durante a escrita local. A CLI ainda lê o formulário e faz o POST de consulta. | 6 → 5 | [Antes da mudança](https://github.com/franklinbaldo/ies/actions/runs/48486902676) · [Com leitura durante a escrita](https://github.com/franklinbaldo/ies/actions/runs/48486821297) · [Bancada CLI](../../tests/unidade_desempenho_https.rs) |
 | Listar grupos de envio, fazer a prévia e criar um grupo com dois membros | 2 GETs para listar | 4 na prévia e 7 na confirmação, reaproveitando a oferta do catálogo | 13 | [Bancada CLI](../../tests/aies_grupo_envio_criar_cli/reuso.rs#L13) |
 | Listar grupos de envio, fazer a prévia e alterar um grupo | 2 GETs para listar | 2 na prévia e 5 na confirmação, com releitura da lista e do grupo | 9 | [Bancada CLI](../../tests/aies_grupo_envio_criar_cli/reuso.rs#L64) |
 | Listar grupos de envio, fazer a prévia e excluir um grupo | 2 GETs para listar | 2 na prévia e 4 na confirmação, com releitura da lista | 8 | [Bancada CLI](../../tests/aies_grupo_envio_criar_cli/reuso.rs#L113) |
