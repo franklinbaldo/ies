@@ -110,7 +110,7 @@ fn conferir_corpo(interacao: &serde_json::Value, c: &mut Contagem, cadastro: boo
 }
 
 fn contar(json: &serde_json::Value, c: &mut Contagem) {
-    let mut arvore = 0usize;
+    let mut arvores_anteriores = 0usize;
     let mut vistas = HashMap::<String, usize>::new();
     for passo in gravacao::respostas(json) {
         if passo.metodo != "GET" || !processo_sem_relacao(passo.interacao) {
@@ -122,7 +122,7 @@ fn contar(json: &serde_json::Value, c: &mut Contagem) {
                 "procedimento_visualizar" | "arvore_visualizar"
             )
         {
-            arvore += 1;
+            arvores_anteriores += 1;
         }
         if passo.operacao == "procedimento_visualizar" {
             c.arvores += 1;
@@ -195,10 +195,10 @@ fn contar(json: &serde_json::Value, c: &mut Contagem) {
             200 => {
                 c.get_200 += 1;
                 if let Some(url) = url_resposta(passo.interacao)
-                    && let Some(anterior) = vistas.insert(url.to_owned(), arvore)
+                    && let Some(anterior) = vistas.insert(url.to_owned(), arvores_anteriores)
                 {
                     c.repetidas += 1;
-                    c.repetidas_sem_arvore += usize::from(anterior == arvore);
+                    c.repetidas_sem_arvore += usize::from(anterior == arvores_anteriores);
                 }
                 conferir_corpo(passo.interacao, c, false);
             }
