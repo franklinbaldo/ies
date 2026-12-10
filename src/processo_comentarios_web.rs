@@ -8,7 +8,8 @@ use crate::processo_comentarios::{
 };
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{
-    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever,
+    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso,
+    abrir_para_escrever_com_controle_do_relogin,
 };
 use crate::transporte::FalhaTransporte;
 
@@ -316,6 +317,17 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<Resultado, ErroProcessoComentarios> {
+    ler_com_controle_do_relogin(sessao, nup, unidade, indice, envio, None)
+}
+
+pub(crate) fn ler_com_controle_do_relogin<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    nup: &NumeroProcesso,
+    unidade: Option<&str>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    controle: Option<crate::transporte::envio_post::TelaDoControle>,
+) -> Result<Resultado, ErroProcessoComentarios> {
     let instalacao = crate::instalacao::Instalacao::interpretar(sessao.origem).ok_or(
         ErroProcessoComentarios::Transporte(FalhaTransporte::OrigemNaoAutorizada),
     )?;
@@ -325,8 +337,13 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
     {
         return Ok(resultado);
     }
-    let (aberto, acoes) =
-        abrir_para_escrever(sessao, &leitura(nup, unidade, false), indice, &mut rede)?;
+    let (aberto, acoes) = abrir_para_escrever_com_controle_do_relogin(
+        sessao,
+        &leitura(nup, unidade, false),
+        indice,
+        &mut rede,
+        controle,
+    )?;
     let endereco = acoes
         .comentarios
         .as_ref()

@@ -127,6 +127,20 @@ pub(crate) fn abrir_para_escrever<V: EnvioDoProcesso>(
     Ok((aberto, acoes))
 }
 
+/// Como [`abrir_para_escrever`], usando o Controle recebido no relogin
+/// somente se a tela comprovar a sessão e oferecer o processo pedido.
+pub(crate) fn abrir_para_escrever_com_controle_do_relogin<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoProcesso<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    controle: Option<crate::transporte::envio_post::TelaDoControle>,
+) -> Result<(ProcessoAberto, AcoesDeEstado), ErroProcessoObter> {
+    let (aberto, acoes, _) =
+        abrir_para_escrever_interno(sessao, pedido, indice, envio, false, controle)?;
+    Ok((aberto, acoes))
+}
+
 pub(crate) type AberturaComMarcadores = (
     ProcessoAberto,
     AcoesDeEstado,
