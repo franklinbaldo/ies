@@ -212,10 +212,9 @@ fn concluir_e_reabrir_com_unidade_explicita() {
         ] {
             assert_eq!(contar(trilha, escrita), 1, "{trilha:?}");
             let escrita = trilha.iter().position(|pedido| pedido == escrita).unwrap();
-            assert!(
-                trilha[escrita + 1..]
-                    .iter()
-                    .any(|pedido| pedido == "GET procedimento_visualizar"),
+            assert_eq!(
+                &trilha[escrita + 1..],
+                ["GET procedimento_visualizar"],
                 "{trilha:?}"
             );
         }

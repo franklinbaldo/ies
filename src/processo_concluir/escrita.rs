@@ -10,7 +10,7 @@ use crate::indice_local::IndiceLocal;
 use crate::processo::NumeroProcesso;
 use crate::processo_obter::{
     EnvioDoProcesso, PedidoDeAndamentos, PedidoDoProcesso, SessaoDoProcesso, obter_processo,
-    reler_arvore_publicada,
+    reler_arvore_publicada, reler_arvore_publicada_com_unidade,
 };
 use crate::transporte::validacao_da_infra::mensagem_de_validacao_da_infra;
 use crate::transporte::{FalhaTransporte, RespostaWeb, decodificar_resposta};
@@ -44,7 +44,8 @@ pub(crate) fn leitura<'a>(
     }
 }
 
-/// A leitura nova da árvore depois da escrita, feita uma vez.
+/// Relê a árvore após a escrita. A abertura conferiu a unidade na tela de trabalho.
+/// Sem uma oferta válida, usa a abertura normal.
 pub(crate) fn verificar<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     pedido: &PedidoDoProcesso<'_>,
@@ -53,6 +54,9 @@ pub(crate) fn verificar<V: EnvioDoProcesso>(
     publicada: Option<(&EnderecoDaArvore, &str)>,
 ) -> VerificacaoPorLeitura {
     let lida = match publicada {
+        Some((endereco, id)) if pedido.unidade.is_some() => {
+            reler_arvore_publicada_com_unidade(sessao, pedido, indice, rede, endereco, id)
+        }
         Some((endereco, id)) => reler_arvore_publicada(sessao, pedido, indice, rede, endereco, id),
         None => Ok(None),
     };
