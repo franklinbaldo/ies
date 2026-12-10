@@ -47,24 +47,20 @@ fn cli_reusa_seletor_publicado_em_jornada_com_indice_inicialmente_vazio() {
                 ]
             },
         );
-        let segunda = executar_listagem_web_na_pasta_com_indice(
-            &pasta,
-            argumentos,
-            CONTEXTO,
-            indice_ligado,
-            |hash| {
-                if indice_ligado {
-                    [telas(hash)[1].clone()]
-                } else {
-                    let [pesquisa, seletor] = telas(hash);
-                    [
-                        ("procedimento_controlar", controle(hash)),
-                        pesquisa,
-                        seletor,
-                    ]
-                }
-            },
-        );
+        let segunda = if indice_ligado {
+            executar_listagem_web_na_pasta_com_indice(&pasta, argumentos, CONTEXTO, true, |hash| {
+                [telas(hash)[1].clone()]
+            })
+        } else {
+            executar_listagem_web_na_pasta_com_indice(&pasta, argumentos, CONTEXTO, false, |hash| {
+                let [pesquisa, seletor] = telas(hash);
+                [
+                    ("procedimento_controlar", controle(hash)),
+                    pesquisa,
+                    seletor,
+                ]
+            })
+        };
         (json(&primeira), json(&segunda))
     };
     let (fria_1, fria_2) = jornada(false);

@@ -186,12 +186,10 @@ fn listar(
         return Err(Erro::ContextoDaPesquisaNaoReconhecido);
     }
     let pesquisa = consultar(&url_pesquisa)?;
-    Ok((
-        unidade,
-        ler_pesquisas(
-            instalacao, contexto, &unidade, &pesquisa, colheita, consultar,
-        )?,
-    ))
+    let pesquisas = ler_pesquisas(
+        instalacao, contexto, &unidade, &pesquisa, colheita, consultar,
+    )?;
+    Ok((unidade, pesquisas))
 }
 
 fn conferir_unidade(atual: &str, pedida: Option<&str>) -> Result<(), Erro> {
