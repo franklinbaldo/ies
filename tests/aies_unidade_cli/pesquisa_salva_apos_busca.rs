@@ -137,11 +137,12 @@ fn executar_busca_com_indice(
 fn busca_de_processo_ou_documento_e_lista_pesquisas_salvas_compartilham_a_sessao() {
     for dominio in ["processo", "documento"] {
         let pasta = Pasta::com_modo(0o700);
-        assert!(!pasta.0.join("ies.sqlite3").exists());
+        let indice = pasta.0.join("indice/ies.sqlite3");
+        assert!(!indice.parent().unwrap().exists());
         let hash = "a".repeat(64);
         let busca = executar_busca(&pasta, &hash, dominio);
         let busca_json = json(&busca);
-        let banco = Connection::open(pasta.0.join("ies.sqlite3")).unwrap();
+        let banco = Connection::open(&indice).unwrap();
         let pesquisas_guardadas: i64 = banco
             .query_row(
                 "SELECT COUNT(*) FROM link_assinado WHERE acao = 'protocolo_pesquisar'",
@@ -158,8 +159,9 @@ fn busca_de_processo_ou_documento_e_lista_pesquisas_salvas_compartilham_a_sessao
             )
             .unwrap();
         assert_eq!(seletores_guardados, 1, "domínio {dominio}");
-        let lista = executar_listagem_web_na_pasta_com_indice(
+        let lista = executar_listagem_web_na_pasta_com_indice_em(
             &pasta,
+            Some(&indice),
             &["usuario", "listar-pesquisas-salvas"],
             CONTEXTO,
             true,
@@ -192,8 +194,9 @@ fn busca_reusa_ofertas_da_mesma_sessao_e_lista_pesquisas_salvas_em_um_get() {
     let pasta = Pasta::com_modo(0o700);
     let indice = pasta.0.join("indice/ies.sqlite3");
     assert!(!indice.parent().unwrap().exists());
-    let aquecimento = executar_listagem_web_na_pasta_com_indice(
+    let aquecimento = executar_listagem_web_na_pasta_com_indice_em(
         &pasta,
+        Some(&indice),
         &["usuario", "listar-pesquisas-salvas"],
         CONTEXTO,
         true,
@@ -232,8 +235,9 @@ fn busca_reusa_ofertas_da_mesma_sessao_e_lista_pesquisas_salvas_em_um_get() {
             busca_json["resultado"], "sem_resultado",
             "domínio {dominio}"
         );
-        let lista = executar_listagem_web_na_pasta_com_indice(
+        let lista = executar_listagem_web_na_pasta_com_indice_em(
             &pasta,
+            Some(&indice),
             &["usuario", "listar-pesquisas-salvas"],
             CONTEXTO,
             true,

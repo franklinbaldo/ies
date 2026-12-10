@@ -356,6 +356,24 @@ fn executar_listagem_web_na_pasta_com_indice<const N: usize>(
     indice_ligado: bool,
     preparar: impl FnOnce(&str) -> [(&'static str, String); N],
 ) -> Output {
+    executar_listagem_web_na_pasta_com_indice_em(
+        pasta,
+        None,
+        argumentos,
+        contexto,
+        indice_ligado,
+        preparar,
+    )
+}
+
+fn executar_listagem_web_na_pasta_com_indice_em<const N: usize>(
+    pasta: &Pasta,
+    indice: Option<&Path>,
+    argumentos: &[&str],
+    contexto: &str,
+    indice_ligado: bool,
+    preparar: impl FnOnce(&str) -> [(&'static str, String); N],
+) -> Output {
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
     let hash = "a".repeat(64);
@@ -385,7 +403,8 @@ fn executar_listagem_web_na_pasta_com_indice<const N: usize>(
             canal.flush().unwrap();
         }
     });
-    let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
+    let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
+    comando
         .arg("--json")
         .args(argumentos)
         .env("IES_URL_CONTROLE_FILE", url)
@@ -401,10 +420,12 @@ fn executar_listagem_web_na_pasta_com_indice<const N: usize>(
         .env_remove("no_proxy")
         .env_remove("IES_CONFIG_FILE")
         .env_remove("IES_CREDENCIAIS_FILE")
-        .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
-        .env("IES_SEM_INDICE", if indice_ligado { "0" } else { "1" })
-        .output()
-        .unwrap();
+        .env_remove("IES_INDICE_FILE")
+        .env("IES_SEM_INDICE", if indice_ligado { "0" } else { "1" });
+    if let Some(indice) = indice {
+        comando.env("IES_INDICE_FILE", indice);
+    }
+    let saida = comando.output().unwrap();
     tunel.join().unwrap();
     assert!(
         saida.status.success(),
