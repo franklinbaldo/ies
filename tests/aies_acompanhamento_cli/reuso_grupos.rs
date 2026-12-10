@@ -29,6 +29,109 @@ fn chamar(pasta: &Pasta, comando: Comando) -> (serde_json::Value, Vec<String>) {
     (serde_json::from_slice(&saida.stdout).unwrap(), eventos)
 }
 
+fn jornada_criar_com_indice(indice_ligado: bool) -> (serde_json::Value, Vec<String>, Vec<String>) {
+    let pasta = Pasta::nova();
+    let previa = Comando {
+        args: &[
+            "__indice_grupos",
+            "grupo-acompanhamento",
+            "criar",
+            "--nome",
+            "Triagem",
+        ],
+        post: "POST grupo_acompanhamento_cadastrar",
+    };
+    let (saida_previa, trilha_previa, _, _) = executar_comando_na_pasta_com_indice(
+        &pasta,
+        previa,
+        EstadoInicial::SomenteG,
+        false,
+        RespostaDeReleitura::Normal,
+        false,
+        indice_ligado,
+    );
+    assert!(
+        saida_previa.status.success(),
+        "{}; {trilha_previa:?}",
+        String::from_utf8_lossy(&saida_previa.stderr)
+    );
+    let previa_json: serde_json::Value = serde_json::from_slice(&saida_previa.stdout).unwrap();
+    assert_eq!(previa_json["unidade"], "TESTE");
+    assert_eq!(
+        trilha_previa,
+        [
+            "GET procedimento_controlar",
+            "GET acompanhamento_listar",
+            LISTAR,
+            "GET grupo_acompanhamento_cadastrar",
+        ]
+    );
+
+    let (saida, eventos, _, _) = executar_comando_na_pasta_com_indice(
+        &pasta,
+        previa,
+        EstadoInicial::SomenteG,
+        true,
+        RespostaDeReleitura::Normal,
+        false,
+        indice_ligado,
+    );
+    assert!(
+        saida.status.success(),
+        "{}; {eventos:?}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let recibo = serde_json::from_slice(&saida.stdout).unwrap();
+    (recibo, trilha_previa, eventos)
+}
+
+#[test]
+fn jornada_criar_grupo_conta_previa_com_indice_frio_e_desligado() {
+    const CONFIRMACAO_FRIA: [&str; 6] = [
+        "GET procedimento_controlar",
+        "GET acompanhamento_listar",
+        LISTAR,
+        "GET grupo_acompanhamento_cadastrar",
+        "POST grupo_acompanhamento_cadastrar",
+        LISTAR,
+    ];
+    const CONFIRMACAO_AQUECIDA: [&str; 4] = [
+        LISTAR,
+        "GET grupo_acompanhamento_cadastrar",
+        "POST grupo_acompanhamento_cadastrar",
+        LISTAR,
+    ];
+    let (frio, previa_fria, eventos_frios) = jornada_criar_com_indice(false);
+    let (indexado, previa_indexada, eventos_indexados) = jornada_criar_com_indice(true);
+    assert_eq!(frio["confirmado"], true);
+    assert_eq!(indexado["confirmado"], true);
+    assert_eq!(frio, indexado);
+    assert_eq!(previa_fria, previa_indexada);
+    assert_eq!(previa_fria.len(), 4);
+    assert_eq!(&eventos_frios[..6], CONFIRMACAO_FRIA);
+    assert_eq!(&eventos_indexados[..4], CONFIRMACAO_AQUECIDA);
+    for (eventos, total) in [(&eventos_frios[..6], 10), (&eventos_indexados[..4], 8)] {
+        let post = eventos
+            .iter()
+            .position(|evento| *evento == "POST grupo_acompanhamento_cadastrar")
+            .unwrap();
+        assert_eq!(eventos[post + 1], LISTAR);
+        assert_eq!(
+            eventos
+                .iter()
+                .filter(|evento| **evento == "POST grupo_acompanhamento_cadastrar")
+                .count(),
+            1
+        );
+        assert_eq!(previa_fria.len() + eventos.len(), total);
+    }
+    eprintln!(
+        "Jornada grupo-acompanhamento criar: índice desligado total=10 (prévia={previa_fria:?}, confirmação={:?}); índice inicialmente vazio total=8 (prévia={previa_indexada:?}, confirmação={:?}); confirmação mantém POST único e GET fresco do catálogo",
+        &eventos_frios[..6],
+        &eventos_indexados[..4]
+    );
+}
+
 #[test]
 fn criar_alterar_e_excluir_grupos_reusam_catalogo_da_mesma_unidade() {
     for (args, formulario, post) in [
