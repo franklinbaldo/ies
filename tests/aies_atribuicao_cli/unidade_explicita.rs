@@ -4,16 +4,7 @@ use super::*;
 #[test]
 fn unidade_explicita_reusa_arvore_fresca_da_abertura() {
     for indice in [ModoDoIndice::Desligado, ModoDoIndice::Vazio] {
-        let execucao = executar_com_previa(
-            true,
-            false,
-            None,
-            true,
-            RespostaPost::Original,
-            indice,
-            FluxoDeExecucao::Confirmacao,
-            Some("TESTE"),
-        );
+        let execucao = executar_com_unidade(RespostaPost::Original, indice, "TESTE");
         assert!(
             execucao.confirmacao.status.success(),
             "{indice:?}: {}; {:?}",
@@ -65,15 +56,10 @@ fn unidade_explicita_reusa_arvore_fresca_da_abertura() {
 
 #[test]
 fn arvore_imediata_recusada_preserva_fallback_com_trabalho_e_unidade() {
-    let execucao = executar_com_previa(
-        true,
-        false,
-        None,
-        true,
+    let execucao = executar_com_unidade(
         RespostaPost::ArvoreDiretaInvalida,
         ModoDoIndice::Desligado,
-        FluxoDeExecucao::Confirmacao,
-        Some("TESTE"),
+        "TESTE",
     );
     assert!(
         execucao.confirmacao.status.success(),

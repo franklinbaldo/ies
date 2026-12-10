@@ -273,7 +273,6 @@ fn executar_cenario_com_indice(
         resposta_post,
         indice,
         FluxoDeExecucao::Confirmacao,
-        None,
     );
     (
         execucao.confirmacao,
@@ -296,7 +295,6 @@ fn executar_jornada_com_indice(
         RespostaPost::Original,
         indice,
         FluxoDeExecucao::PreviaEConfirmacao,
-        None,
     );
     assert!(execucao.busca.is_none());
     (
@@ -319,7 +317,6 @@ fn executar_jornada_com_busca_nup(
         RespostaPost::Original,
         indice,
         FluxoDeExecucao::BuscaNupPreviaEConfirmacao,
-        None,
     );
     (
         execucao.busca.expect("busca exata antes da prévia"),
@@ -349,8 +346,58 @@ fn executar_com_previa(
     resposta_post: RespostaPost,
     indice: ModoDoIndice,
     fluxo: FluxoDeExecucao,
-    unidade: Option<&str>,
 ) -> ExecucaoAtribuicao {
+    executar_com_opcoes(OpcoesDaExecucao {
+        json,
+        remover,
+        escolha_previa,
+        confirmar,
+        resposta_post,
+        indice,
+        fluxo,
+        unidade: None,
+    })
+}
+
+struct OpcoesDaExecucao<'a> {
+    json: bool,
+    remover: bool,
+    escolha_previa: Option<&'a str>,
+    confirmar: bool,
+    resposta_post: RespostaPost,
+    indice: ModoDoIndice,
+    fluxo: FluxoDeExecucao,
+    unidade: Option<&'a str>,
+}
+
+fn executar_com_unidade(
+    resposta_post: RespostaPost,
+    indice: ModoDoIndice,
+    unidade: &str,
+) -> ExecucaoAtribuicao {
+    executar_com_opcoes(OpcoesDaExecucao {
+        json: true,
+        remover: false,
+        escolha_previa: None,
+        confirmar: true,
+        resposta_post,
+        indice,
+        fluxo: FluxoDeExecucao::Confirmacao,
+        unidade: Some(unidade),
+    })
+}
+
+fn executar_com_opcoes(opcoes: OpcoesDaExecucao<'_>) -> ExecucaoAtribuicao {
+    let OpcoesDaExecucao {
+        json,
+        remover,
+        escolha_previa,
+        confirmar,
+        resposta_post,
+        indice,
+        fluxo,
+        unidade,
+    } = opcoes;
     let previa_antes = !matches!(fluxo, FluxoDeExecucao::Confirmacao);
     let buscar_antes = matches!(fluxo, FluxoDeExecucao::BuscaNupPreviaEConfirmacao);
     let pasta = Pasta::nova();
