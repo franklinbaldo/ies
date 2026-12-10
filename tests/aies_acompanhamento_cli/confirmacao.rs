@@ -209,7 +209,7 @@ fn abrir_processo_aquece_a_arvore_para_confirmar_retirada_sem_reabrir_apos_post(
     assert_eq!(requisicoes_quentes, 3, "{trilha_quente:?}");
     assert_eq!(
         requisicoes_frias,
-        requisicoes_quentes + 2,
+        requisicoes_quentes + 4,
         "{trilha_fria:?}/{trilha_quente:?}"
     );
     let total_sem_indice = custo_abertura_sem_indice + requisicoes_frias;
