@@ -3,11 +3,12 @@ use super::*;
 
 #[test]
 fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
-    for (confirmar, indice_frio, unidade_explicita) in [
-        (false, false, false),
-        (true, false, false),
-        (true, true, false),
-        (true, false, true),
+    for (confirmar, indice_frio, unidade_explicita, arvore_expirada) in [
+        (false, false, false, false),
+        (true, false, false, false),
+        (true, true, false, false),
+        (true, false, true, false),
+        (true, false, false, true),
     ] {
         let mut args = vec![
             "--json",
@@ -31,6 +32,9 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
         if indice_frio {
             args.push("__indice_frio");
         }
+        if arvore_expirada {
+            args.push("__arvore_origem_expirada");
+        }
         let (saida, trilha) = apoio::executar_incluir_multiplo(confirmar, &args);
         assert_eq!(
             saida.status.code(),
@@ -39,7 +43,7 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
             String::from_utf8_lossy(&saida.stderr)
         );
         let resultado = json(&saida);
-        let total = match (confirmar, unidade_explicita) {
+        let total = match (confirmar, unidade_explicita || arvore_expirada) {
             (true, true) => 11,
             (true, false) => 9,
             (false, _) => 2,
@@ -78,7 +82,14 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
                 .iter()
                 .position(|p| p == "POST documento_gerar_multiplo geração")
                 .unwrap();
-            let releitura: &[&str] = if unidade_explicita {
+            let releitura: &[&str] = if arvore_expirada {
+                &[
+                    "GET procedimento_visualizar",
+                    "GET procedimento_trabalhar",
+                    "GET procedimento_visualizar",
+                    "GET procedimento_visualizar",
+                ]
+            } else if unidade_explicita {
                 &[
                     "GET procedimento_trabalhar",
                     "GET procedimento_visualizar",

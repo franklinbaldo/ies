@@ -327,7 +327,7 @@ fn executar_com_falha_de_releitura_com_aquecimento(
     let parar_proxy = Arc::clone(&parar);
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
-        let mut post_movimento = false;
+        let mut fez_post_mutador = false;
         let mut releu_origem = false;
         let mut falhou_destino = false;
         let mut falhou_arvore_da_origem = false;
@@ -345,14 +345,17 @@ fn executar_com_falha_de_releitura_com_aquecimento(
                 alvo.split_once('?')
                     .is_some_and(|(_, consulta)| consulta.split('&').any(|p| p == valor))
             };
-            let releitura = post_movimento && acao == "GET procedimento_visualizar";
+            let releitura = fez_post_mutador && acao == "GET procedimento_visualizar";
             releu_origem |= releitura && parametro("id_procedimento=7");
             let recusar = falhar_destino && releitura && parametro("id_procedimento=8");
             let expirar_origem = expirar_arvore_da_origem
                 && !falhou_arvore_da_origem
                 && releitura
                 && parametro("id_procedimento=7");
-            post_movimento |= acao == "POST documento_mover";
+            fez_post_mutador |= matches!(
+                acao.as_str(),
+                "POST documento_mover" | "POST documento_gerar_multiplo geração"
+            );
             pedidos_proxy.lock().unwrap().push(acao);
             let tamanho = texto
                 .lines()
