@@ -268,8 +268,8 @@ fn escrever_e_verificar<V: EnvioDoProcesso>(
     // O link guardado leva `id_controle_prazo` do controle excluido (cassette
     // processo-prazo-excluir-unb, interacoes 11 e 19): reabrir o processo e
     // usar o link novo da barra, como a leitura de `ies processo prazo`.
-    let link_publicado = if let Some(endereco) = &dados.endereco_da_arvore {
-        if let Some(html) = crate::processo_obter::reler_html_da_arvore_publicada(
+    let html_fresco = if let Some(endereco) = &dados.endereco_da_arvore {
+        crate::processo_obter::reler_html_da_arvore_publicada(
             sessao,
             pedido,
             indice,
@@ -278,24 +278,19 @@ fn escrever_e_verificar<V: EnvioDoProcesso>(
             &dados.id_procedimento,
         )
         .map_err(FalhaDoPrazo::ProcessoRelidoNaoAbriu)?
-        {
-            crate::arvore_processo::ler_link_do_prazo(
-                &instalacao,
-                html.as_str(),
-                &dados.id_procedimento,
-            )
-            .map_err(FalhaDoPrazo::LinkDePrazoRelidoIlegivel)?
-        } else {
-            None
-        }
     } else {
         None
     };
-    let link_novo = match link_publicado {
-        Some(Some(link)) => link,
+    let link_novo = match (&dados.endereco_da_arvore, html_fresco) {
+        (Some(_), Some(html)) => crate::arvore_processo::ler_link_do_prazo(
+            &instalacao,
+            html.as_str(),
+            &dados.id_procedimento,
+        )
+        .map_err(FalhaDoPrazo::LinkDePrazoRelidoIlegivel)?
+        .ok_or(FalhaDoPrazo::NaoConfirmado(None))?,
         // Uma oferta ausente ou que expirou retoma a navegação normal.
-        Some(None) => return Err(FalhaDoPrazo::NaoConfirmado(None)),
-        None => abrir_para_escrever(sessao, pedido, indice, rede)
+        (Some(_), None) | (None, _) => abrir_para_escrever(sessao, pedido, indice, rede)
             .map_err(FalhaDoPrazo::ProcessoRelidoNaoAbriu)?
             .1
             .prazo
