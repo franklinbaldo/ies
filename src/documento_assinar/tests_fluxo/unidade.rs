@@ -67,20 +67,36 @@ fn releitura_de_unidade_explicita_recusada_refaz_abertura_pelo_trabalho() {
         ambiente.indice = crate::indice_local::IndiceLocal::desligado();
         ambiente
     };
+    let escopo = "infra_sistema=100000100&infra_unidade_atual=110000001";
+    let pesquisa = format!(
+        "controlador.php?acao=protocolo_pesquisa_rapida&{escopo}&infra_hash={}",
+        "b".repeat(64)
+    );
+    let trabalho = format!(
+        "controlador.php?acao=procedimento_trabalhar&acao_origem=protocolo_pesquisa_rapida&id_documento={ID_DOC}&{escopo}&infra_hash={}",
+        "c".repeat(64)
+    );
+    let formulario = format!(
+        "<form id=\"frmProtocoloPesquisaRapida\" method=\"post\" action=\"{pesquisa}\">\
+         <input type=\"text\" id=\"txtPesquisaRapida\" name=\"txtPesquisaRapida\"></form>"
+    );
+    let controle_com_pesquisa = controle().replace("</body>", &format!("{formulario}</body>"));
     let inicial = arvore_do_documento('N', &[]);
     let assinada = arvore_do_documento('S', &[caneta_da_sessao(CARGO)]);
     let respostas = com(
         ate_a_tela(inicial),
         vec![
             ok(resposta_aceita()),
-            r302(&trabalhar_controle(ID)),
+            r302(&url_arvore()),
+            ok(controle_com_pesquisa),
+            r302(&trabalho),
             ok(trabalhar()),
             ok(assinada),
         ],
     );
     let (resultado, feitos) = rodar_assinar_com_unidade(&ambiente, true, respostas);
     let resultado = resultado.unwrap();
-    assert_eq!(resultado.requisicoes, 9);
+    assert_eq!(resultado.requisicoes, 11);
     assert!(matches!(
         resultado.resultado,
         super::super::ResultadoDaAssinatura::Comprovada { assinatura_depois, .. }
@@ -89,7 +105,12 @@ fn releitura_de_unidade_explicita_recusada_refaz_abertura_pelo_trabalho() {
     let mut esperados = pedidos_ate_a_tela();
     esperados.push(post(&absoluta(&action_de_assinar()), CORPO_DA_ASSINATURA));
     esperados.push(get(&url_arvore()));
-    esperados.push(get(&absoluta(&trabalhar_controle(ID))));
+    esperados.push(get(&url_controle()));
+    esperados.push(post(
+        &absoluta(&pesquisa),
+        &format!("txtPesquisaRapida={DOC}"),
+    ));
+    esperados.push(get(&absoluta(&trabalho)));
     esperados.push(get(&url_arvore()));
     assert_eq!(feitos, esperados);
     assert_eq!(
