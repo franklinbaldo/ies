@@ -132,7 +132,8 @@ fn contar(json: &serde_json::Value, c: &mut Contagem) {
                 let bytes = gravacao::corpo(passo.interacao);
                 let mime = gravacao::mime(passo.interacao);
                 if let Ok(html) = HtmlServido::do_corpo(&bytes, &mime) {
-                    let links = arvore(&html)
+                    let documento = arvore(&html);
+                    let links = documento
                         .elementos("a")
                         .filter_map(|no| no.atributo("href"))
                         .filter_map(|href| {
