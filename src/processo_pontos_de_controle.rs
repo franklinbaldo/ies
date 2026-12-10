@@ -373,3 +373,5 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
 
 #[cfg(test)]
 mod acervo;
+#[cfg(test)]
+mod consulta_tests;
