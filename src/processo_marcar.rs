@@ -15,7 +15,6 @@ use crate::processo_obter::{
     obter_processo,
 };
 use crate::transporte::decodificar_resposta;
-use crate::visao_do_controle::EnvioDoControle as _;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Rotulo {
@@ -241,7 +240,9 @@ fn ler_lista_publicada<V: EnvioDoProcesso>(
     {
         return None;
     }
-    let resposta = rede.get_sem_seguir(&url, sessao.cookie).ok()?;
+    let resposta = rede
+        .get_sem_seguir(&url, sessao.cookie.valor().ok()?)
+        .ok()?;
     if resposta.resposta.status_code == 302 {
         return crate::processo_obter::marcadores::sem_marcadores(
             &instalacao,
