@@ -334,7 +334,7 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
         return Err(ErroDocumentoCriar::SubmissaoNaoComprovada);
     }
     // Pasta fechada oculta documentos: impossível provar uma criação única.
-    if aberto.arvore.pastas_nao_carregadas {
+    if aberto.arvore.pastas_nao_carregadas() {
         return Err(ErroDocumentoCriar::ArvoreIncompleta);
     }
     let codificacao =

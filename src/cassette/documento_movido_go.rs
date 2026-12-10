@@ -165,7 +165,7 @@ fn replay_documento_movido_go_confere_origem_e_destino() {
     let origem_html = html(origem);
     let mut origem = arvore_lida(origem, &origem_html);
     assert!(origem.processo == antes.processo);
-    assert!(origem.documentos_incluidos && !origem.pastas_nao_carregadas);
+    assert!(origem.documentos_completos());
     assert!(!origem.documentos.iter().any(|d| d.id == documento));
     ler_destinos_dos_movidos(&instalacao, origem_html.as_str(), &mut origem)
         .unwrap_or_else(|_| panic!("vínculo da saída com o destino"));
@@ -188,7 +188,7 @@ fn replay_documento_movido_go_confere_origem_e_destino() {
         .valores("id_procedimento")
         .collect::<Vec<_>>();
     let destino = arvore_lida(destino, &html(destino));
-    let arvore_completa = destino.documentos_incluidos && !destino.pastas_nao_carregadas;
+    let arvore_completa = destino.documentos_completos();
     eprintln!(
         "Goiás destino: ação árvore={}, processo único confere={}, parâmetros id_documento={}, árvore documental completa={}, documento movido presente={}",
         consulta_destino.acao() == Ok("procedimento_visualizar"),

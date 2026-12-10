@@ -207,7 +207,7 @@ mod acervo {
         let antes = html(anterior);
         let nup = nup_declarado_na_arvore(antes.as_str()).expect("NUP anterior");
         let arvore = ler_arvore(antes.as_str(), &nup, &processo).unwrap();
-        assert!(arvore.documentos_incluidos && !arvore.pastas_nao_carregadas);
+        assert!(arvore.documentos_completos());
         let numero = arvore
             .documentos
             .iter()

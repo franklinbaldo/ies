@@ -23,7 +23,7 @@ impl FotoProcesso {
         Self {
             id: arvore.processo.id.clone(),
             documentos: arvore.documentos.clone(),
-            pastas_nao_carregadas: arvore.pastas_nao_carregadas,
+            pastas_nao_carregadas: arvore.pastas_nao_carregadas(),
         }
     }
 }

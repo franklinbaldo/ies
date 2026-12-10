@@ -204,10 +204,7 @@ fn comprovar(origem: &ArvoreLida, destino: &ArvoreLida, feito: &Movimentacao) ->
         "MovimentacaoIncerta: identidade dos processos na releitura"
     );
     ensure!(
-        origem.documentos_incluidos
-            && !origem.pastas_nao_carregadas
-            && destino.documentos_incluidos
-            && !destino.pastas_nao_carregadas,
+        origem.documentos_completos() && destino.documentos_completos(),
         "MovimentacaoIncerta: lista de documentos incompleta"
     );
     ensure!(

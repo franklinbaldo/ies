@@ -97,12 +97,12 @@ fn bdd_342_01_leitura_parcial_segura_com_aviso_quando_pasta_incompleta() {
     let parcial = ler_arvore_parcial(&html, NUP, ID).expect("deve recuperar metadados");
     assert_eq!(parcial.processo.nup, NUP);
     assert_eq!(parcial.processo.id, ID);
-    assert!(!parcial.documentos_incluidos);
+    assert!(!parcial.documentos_incluidos());
     assert_eq!(parcial.documentos, Vec::new());
     assert_eq!(parcial.pastas, Vec::new());
     assert_eq!(
-        parcial.aviso_leitura_parcial,
-        Some(ErroArvore::PastaCarregadaPelaMetade)
+        parcial.aviso_leitura_parcial(),
+        Some(&ErroArvore::PastaCarregadaPelaMetade)
     );
 
     // 3. Serialização JSON observável da CLI
@@ -152,9 +152,9 @@ fn bdd_342_integracao_informativa_vs_escrita() {
     ];
     let obtido = rodar_informativo(&amb, respostas_info)
         .expect("consulta informativa deve aceitar leitura parcial");
-    assert!(!obtido.arvore.documentos_incluidos);
+    assert!(!obtido.arvore.documentos_incluidos());
     assert_eq!(obtido.arvore.documentos, Vec::new());
-    assert!(obtido.arvore.aviso_leitura_parcial.is_some());
+    assert!(obtido.arvore.aviso_leitura_parcial().is_some());
 
     // Cenário de Escrita/Mutação: obter_processo estrito recusa imediatamente com erro tipado
     let respostas_escrita = vec![
@@ -222,8 +222,8 @@ fn bdd_342_01_lista_incompleta_nao_divulga_movidos_nem_ensina_destino() {
         )
         .expect("a identidade continua comprovada, só a lista está incompleta");
         assert_eq!(aberto.requisicoes, 3);
-        assert!(!aberto.arvore.documentos_incluidos);
-        assert_eq!(aberto.arvore.aviso_leitura_parcial, Some(motivo));
+        assert!(!aberto.arvore.documentos_incluidos());
+        assert_eq!(aberto.arvore.aviso_leitura_parcial(), Some(&motivo));
         assert_eq!(aberto.arvore.documentos, []);
         assert_eq!(
             aberto.arvore.documentos_movidos,

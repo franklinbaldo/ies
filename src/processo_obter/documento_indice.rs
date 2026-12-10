@@ -231,7 +231,7 @@ fn pelo_link_documental<V: EnvioDoProcesso, F: FimDaLeitura>(
         indice.esquecer_link_lido(instalacao, chave, url);
         return Ok(ResultadoDoLinkDocumental::SemOferta);
     };
-    if !aberta.arvore.documentos_incluidos || aberta.arvore.pastas_nao_carregadas {
+    if !aberta.arvore.documentos_completos() {
         indice.esquecer_link_lido(instalacao, chave, url);
         return Ok(ResultadoDoLinkDocumental::SemOferta);
     }

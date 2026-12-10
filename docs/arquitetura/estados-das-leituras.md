@@ -27,9 +27,10 @@ IES](estados-do-ies.md).
 
 ## Completude da árvore
 
-A árvore relaciona três campos, `pastas_nao_carregadas`,
-`documentos_incluidos` e `aviso_leitura_parcial`. A conferência de
-pastas e a abertura posterior produzem três estados observados.
+A conferência de pastas e a abertura posterior registram a
+`CoberturaDosDocumentos` como árvore inteira, pastas fechadas ou
+documentos omitidos com a causa. A CLI deriva o aviso e os campos do
+recibo desse estado. [Representação da árvore](../../src/arvore_processo.rs)
 
 | Estado | Pastas ainda fechadas | Documentos incluídos | Aviso |
 | --- | --- | --- | --- |

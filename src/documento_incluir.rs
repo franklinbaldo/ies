@@ -78,8 +78,7 @@ fn conferir_arvore(alvo: &caixa::Alvo, arvore: &ArvoreLida) -> Result<()> {
     ensure!(
         arvore.processo.id == alvo.id
             && arvore.processo.nup == alvo.nup.as_str()
-            && arvore.documentos_incluidos
-            && !arvore.pastas_nao_carregadas,
+            && arvore.documentos_completos(),
         "Árvore incompleta ou de outro processo"
     );
     Ok(())

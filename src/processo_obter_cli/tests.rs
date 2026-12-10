@@ -1,8 +1,8 @@
 //! RED/GREEN do JSON publicado: só o observado, sem URL, hash ou dica.
 use super::*;
 use crate::arvore_processo::{
-    AbertoEm, ArvoreLida, DocumentoNaArvore, PastaNaArvore, ProcessoNaArvore, UnidadeAberta,
-    VerificacaoDaPasta,
+    AbertoEm, ArvoreLida, CoberturaDosDocumentos, DocumentoNaArvore, PastaNaArvore,
+    ProcessoNaArvore, UnidadeAberta, VerificacaoDaPasta,
 };
 use crate::historico_processo::{AndamentosLidos, TipoDoHistorico};
 use crate::processo::Andamento;
@@ -33,9 +33,7 @@ pub(super) fn aberto(unidade: Option<&str>) -> ProcessoAberto {
                 },
             ],
             pastas: Vec::new(),
-            pastas_nao_carregadas: false,
-            documentos_incluidos: true,
-            aviso_leitura_parcial: None,
+            cobertura_dos_documentos: CoberturaDosDocumentos::Inteira,
             anexados: Vec::new(),
             documentos_movidos: Vec::new(),
             anexado_a: None,
