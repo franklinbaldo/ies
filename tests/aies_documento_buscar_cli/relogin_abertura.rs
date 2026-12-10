@@ -21,7 +21,7 @@ fn relogin_reusa_controle_para_ler_documento() {
                 comando_com_relogin(&pasta, &args, EstadoDeBusca::DocumentoExato, sem_indice);
             assert!(
                 saida.status.success(),
-                "{}; trilha={trilha:?}",
+                "{}; com processo {com_processo}; sem índice {sem_indice}; trilha={trilha:?}",
                 String::from_utf8_lossy(&saida.stderr)
             );
             let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
@@ -51,5 +51,63 @@ fn relogin_reusa_controle_para_ler_documento() {
             );
             assert!(!trilha.a_pos_login);
         }
+    }
+}
+
+pub(super) fn registrar_processo_do_documento(banco: &Connection, instalacao: &Instalacao) {
+    use iesei::documentos_simulados::{Processo, registrar_processo};
+    registrar_processo(
+        banco,
+        instalacao,
+        CENARIO,
+        &Processo {
+            id: "7".into(),
+            nup: "00001.000001/2026-01".into(),
+            unidade: "TESTE".into(),
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn relogin_reusa_controle_para_abrir_processo_por_nup() {
+    let nup = "00002.000001/2026-00";
+    for sem_indice in [false, true] {
+        let pasta = Pasta::nova_com_indice();
+        let (saida, trilha) = comando_com_relogin(
+            &pasta,
+            &[
+                "--json",
+                "--unidade",
+                "TESTE",
+                "processo",
+                nup,
+                "--sem-andamentos",
+                "--sem-propriedades",
+                "--sem-marcadores",
+            ],
+            EstadoDeBusca::PaginasProcessuais,
+            sem_indice,
+        );
+        assert!(
+            saida.status.success(),
+            "{}; trilha={trilha:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(valor["numero"], nup);
+        assert_eq!(valor["id_procedimento"], "1");
+        assert_eq!(valor["relogin"], true);
+        assert_eq!(valor["requisicoes"], 8, "{trilha:?}");
+        assert_eq!(trilha.pedidos_por_etapa, [1, 4, 3]);
+        assert_eq!(
+            &trilha.acoes[5..],
+            [
+                "protocolo_pesquisa_rapida",
+                "procedimento_trabalhar",
+                "procedimento_visualizar"
+            ]
+        );
+        assert!(!trilha.a_pos_login);
     }
 }
