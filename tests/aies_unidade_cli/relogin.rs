@@ -8,6 +8,7 @@ use std::thread;
 use std::time::Duration;
 
 const LOGIN: &str = "<!doctype html><html><head><script>document.getElementById('hdnAcao').value = acao;</script></head><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post' onsubmit='return acaoLogin(2);'><input name='txtUsuario'><input name='pwdSenha'><select name='selOrgao'><option value='TESTE'>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'><button type='submit' name='Acessar'>Acessar</button></form></body></html>";
+const CABECALHO_D: &str = "<tr><th class='infraTh'><a id='lnkInfraCheck'><img title='Selecionar Tudo' class='infraImg'></a></th><th class='infraTh'>&nbsp;</th><th class='infraTh'><div class='infraDivOrdenacao'><div class='infraDivRotuloOrdenacao'>Processo</div><div class='infraDivSetaOrdenacao'><a><img title='Ordenar Processo' class='infraImgOrdenacao'></a></div></div></th><th class='infraTh'><div class='infraDivOrdenacao'><div class='infraDivRotuloOrdenacao'>Atribuição</div></div></th><th class='infraTh'><div class='infraDivOrdenacao'><div class='infraDivRotuloOrdenacao'>Tipo</div></div></th><th class='infraTh'>Interessados</th><th class='infraTh'><div class='infraDivOrdenacao'><div class='infraDivRotuloOrdenacao'><img aria-label='Controle de Prazo' onmouseover=\"return infraTooltipMostrar('Controle de Prazo');\" class='infraImg'></div></div></th><th class='infraTh'><div class='infraDivOrdenacao'><div class='infraDivRotuloOrdenacao'>Última&nbsp;Mov.</div></div></th><th class='infraTh'>Marcadores</th><th class='infraTh'>&nbsp;</th></tr>";
 
 fn responder_tls(canal: &mut impl Write, status: &str, cabecalhos: &[&str], corpo: &str) {
     write!(canal, "HTTP/1.1 {status}\r\n").unwrap();
@@ -157,7 +158,7 @@ fn executar_lista(categoria: &str, detalhada: bool) -> (Output, Vec<String>, boo
 
 fn controle_detalhado() -> String {
     format!(
-        "<html><body><a id='lnkInfraUnidade'>TESTE</a><form id='frmProcedimentoControlar' method='post' action='controlador.php?acao=procedimento_controlar&amp;acao_origem=procedimento_controlar&amp;infra_hash={}'><input type='hidden' id='hdnTipoVisualizacao' name='hdnTipoVisualizacao' value='D'><input type='hidden' id='hdnDetalhadoPaginaAtual' name='hdnDetalhadoPaginaAtual' value='0'><input type='hidden' id='hdnDetalhadoHashCriterios' name='hdnDetalhadoHashCriterios' value='criterio'><table id='tblProcessosDetalhado' class='tabelaControle'><caption>Processos (0 registros):</caption></table></form></body></html>",
+        "<html><body><a id='lnkInfraUnidade'>TESTE</a><form id='frmProcedimentoControlar' method='post' action='controlador.php?acao=procedimento_controlar&amp;acao_origem=procedimento_controlar&amp;infra_hash={}'><input type='hidden' id='hdnTipoVisualizacao' name='hdnTipoVisualizacao' value='D'><input type='hidden' id='hdnDetalhadoPaginaAtual' name='hdnDetalhadoPaginaAtual' value='0'><input type='hidden' id='hdnDetalhadoHashCriterios' name='hdnDetalhadoHashCriterios' value='criterio'><input type='text' id='txtBloco' name='txtBloco' value=''><table id='tblProcessosDetalhado' class='infraTableResponsiva infraTable tabelaControle'><caption class='infraCaption'>Processos (0 registros):</caption>{CABECALHO_D}</table></form></body></html>",
         "b".repeat(64)
     )
 }
