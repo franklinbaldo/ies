@@ -19,6 +19,7 @@ mod agendamento;
 pub(crate) use agendamento::data_da_publicacao;
 mod cancelamento;
 pub(crate) use cancelamento::id_da_publicacao;
+mod reuso;
 
 #[derive(Serialize)]
 struct Publicacao {
@@ -200,6 +201,43 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
+        if let Some(oferta) = reuso::buscar(&instalacao, sessao, &pedido, indice) {
+            match obter_tela(&mut rede, &oferta.cookie, &oferta.url) {
+                Ok((html, _)) => match ler(
+                    &instalacao,
+                    &html,
+                    (&oferta.documento, &oferta.processo),
+                    &oferta.numero,
+                ) {
+                    Ok(publicacoes) => {
+                        imprimir(
+                            cli,
+                            indice,
+                            &oferta.numero,
+                            &oferta.nup,
+                            &publicacoes,
+                            rede.feitas(),
+                        );
+                        return Ok(());
+                    }
+                    Err(_) => reuso::esquecer(indice, &instalacao, &oferta),
+                },
+                Err(FalhaDaTela::Transporte(erro))
+                    if erro
+                        .status_http()
+                        .is_some_and(|status| matches!(status.status, 400 | 404 | 410)) =>
+                {
+                    reuso::esquecer(indice, &instalacao, &oferta);
+                }
+                Err(FalhaDaTela::Transporte(erro)) => return Err(anyhow::Error::new(erro)),
+                Err(FalhaDaTela::SessaoEncerrada(erro)) => {
+                    return Err(anyhow::Error::new(erro));
+                }
+                Err(FalhaDaTela::Redirecionada) => {
+                    return Err(anyhow::anyhow!("ListaDePublicacoesRedirecionada"));
+                }
+            }
+        }
         let aberto = abrir_documento_na_arvore(sessao, &pedido, indice, &mut rede)?;
         let url = link(
             &instalacao,
@@ -219,28 +257,50 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
             (&aberto.id_documento, &aberto.processo.id),
             &aberto.numero,
         )?;
-        if cli.json {
-            let mut valor = serde_json::json!({
-                "numero": aberto.numero, "processo": aberto.processo.nup,
-                "publicacoes": publicacoes, "total": publicacoes.len(), "requisicoes": rede.feitas(),
-            });
-            crate::indice_local::anexar_avisos(&mut valor, indice);
-            println!("{valor}");
-        } else {
-            println!(
-                "{} publicações do documento {}:",
-                publicacoes.len(),
-                aberto.numero
-            );
-            for p in &publicacoes {
-                println!(
-                    "{}  {}  {}  {}  {}",
-                    p.data, p.tipo, p.veiculo, p.motivo, p.resumo
-                );
-            }
-        }
+        reuso::guardar(
+            &instalacao,
+            sessao,
+            &aberto.cookie,
+            indice,
+            &aberto.id_documento,
+            &url,
+        );
+        imprimir(
+            cli,
+            indice,
+            &aberto.numero,
+            &aberto.processo.nup,
+            &publicacoes,
+            rede.feitas(),
+        );
         Ok(())
     }))
+}
+
+fn imprimir(
+    cli: &Cli,
+    indice: &IndiceLocal,
+    numero: &str,
+    processo: &str,
+    publicacoes: &[Publicacao],
+    requisicoes: u8,
+) {
+    if cli.json {
+        let mut valor = serde_json::json!({
+            "numero": numero, "processo": processo,
+            "publicacoes": publicacoes, "total": publicacoes.len(), "requisicoes": requisicoes,
+        });
+        crate::indice_local::anexar_avisos(&mut valor, indice);
+        println!("{valor}");
+    } else {
+        println!("{} publicações do documento {}:", publicacoes.len(), numero);
+        for p in publicacoes {
+            println!(
+                "{}  {}  {}  {}  {}",
+                p.data, p.tipo, p.veiculo, p.motivo, p.resumo
+            );
+        }
+    }
 }
 
 #[cfg(test)]

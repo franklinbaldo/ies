@@ -67,6 +67,43 @@ fn replay_original_agendamento_de_publicacao_unb() {
         motivo: &observado.motivo,
     };
     let html = HtmlServido::de_teste(&html_da_resposta(form.interacao).unwrap());
+    let unidade_arvore =
+        gravacao::unidade_numerica_unica(antes.interacao["response"]["url"].as_str().unwrap());
+    let dom_form = crate::tela_html::arvore(&html);
+    let action_agendamento = localizar_formulario(&dom_form, "frmPublicacaoCadastro")
+        .unwrap()
+        .atributo("action")
+        .unwrap();
+    assert!(
+        matches!(
+            (
+                unidade_arvore,
+                gravacao::unidade_numerica_unica(action_agendamento)
+            ),
+            (Some(arvore), Some(formulario)) if arvore == formulario
+        ),
+        "unidade numérica da árvore e do formulário de agendamento deve coincidir"
+    );
+
+    let dom_lista = crate::tela_html::arvore(&html_lista);
+    let action_lista = localizar_formulario(&dom_lista, "frmPublicacaoLista")
+        .unwrap()
+        .atributo("action")
+        .unwrap();
+    assert!(
+        matches!(
+            (
+                gravacao::unidade_numerica_unica(
+                    depois.interacao["response"]["url"].as_str().unwrap()
+                ),
+                gravacao::unidade_numerica_unica(action_lista),
+                gravacao::unidade_numerica_unica(lista.interacao["response"]["url"].as_str().unwrap())
+            ),
+            (Some(arvore), Some(formulario), Some(get)) if arvore == formulario && formulario == get
+        ),
+        "unidade numérica da árvore, do formulário e do GET de lista deve coincidir"
+    );
+
     let mime = gravacao::mime(form.interacao);
     let tela = TelaServida {
         url: &uri,

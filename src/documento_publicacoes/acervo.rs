@@ -39,6 +39,28 @@ fn replay_publicacoes_documentais_ufrj_no_acervo() {
     let url = link(&instalacao, &html, &doc.id, &processo).expect("oferta original na barra");
     assert!(lista.interacao["response"]["url"].as_str() == Some(url.as_str()));
     let tela = HtmlServido::de_teste(&html_da_resposta(lista.interacao).unwrap());
+    let dom = crate::tela_html::arvore(&tela);
+    let mut formularios = dom.com_id("frmPublicacaoLista");
+    let formulario = formularios.next().unwrap();
+    assert!(formulario.nome() == "form" && formularios.next().is_none());
+    let action = formulario.atributo("action").unwrap();
+    assert!(
+        matches!(
+            (
+                gravacao::unidade_numerica_unica(
+                    arvore.interacao["response"]["url"].as_str().unwrap()
+                ),
+                gravacao::unidade_numerica_unica(&url),
+                gravacao::unidade_numerica_unica(
+                    lista.interacao["response"]["url"].as_str().unwrap()
+                ),
+                gravacao::unidade_numerica_unica(action)
+            ),
+            (Some(arvore), Some(oferta), Some(get), Some(formulario))
+                if arvore == oferta && oferta == get && get == formulario
+        ),
+        "unidade numérica da árvore, oferta, GET e formulário deve coincidir"
+    );
     let itens =
         ler(&instalacao, &tela, (&doc.id, &processo), numero).expect("lista original legível");
     let [item] = itens.as_slice() else {

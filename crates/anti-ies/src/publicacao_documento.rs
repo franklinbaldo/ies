@@ -10,11 +10,13 @@ pub(crate) const LISTAR: &str = "publicacao_listar";
 pub(crate) const AGENDAR: &str = "publicacao_agendar";
 pub(crate) const CANCELAR: &str = "publicacao_cancelar_agendamento";
 mod agendamento;
+const SISTEMA: &str = "100000100";
+const UNIDADE: &str = "110000001";
 const HASH: &str = crate::protocolo_sintetico::INFRA_HASH;
 
 fn url(acao: &str, origem: &str, processo: &str, documento: &str) -> String {
     format!(
-        "controlador.php?acao={acao}&acao_origem={origem}&arvore=1&id_procedimento={processo}&id_documento={documento}&infra_hash={HASH}"
+        "controlador.php?acao={acao}&acao_origem={origem}&arvore=1&id_procedimento={processo}&id_documento={documento}&infra_sistema={SISTEMA}&infra_unidade_atual={UNIDADE}&infra_hash={HASH}"
     )
 }
 
