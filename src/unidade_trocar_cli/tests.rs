@@ -189,3 +189,93 @@ fn sucesso_publica_escopo_da_sessao_e_so_nomes_dos_campos() {
     assert!(direto.get("envio").is_none());
     assert_eq!(direto["depois"], "PR-B");
 }
+
+#[test]
+fn troca_publica_o_link_da_nova_unidade_para_a_abertura_seguinte() {
+    use crate::processo_concluir::{escrita::leitura, tests_apoio as a};
+    use crate::processo_obter::{ResolvidoPor, obter_processo};
+
+    let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
+    let controle_novo = ControleLido {
+        url: a::url_controle(),
+        html: HtmlServido::de_teste(&a::controle()),
+        mime: "text/html; charset=iso-8859-1".into(),
+    };
+
+    for usa_indice in [false, true] {
+        let mut ambiente = a::ambiente();
+        if !usa_indice {
+            ambiente.indice = IndiceLocal::desligado();
+        }
+        let dir = pasta();
+        let arquivos = ArquivosDeAcesso {
+            url_controle: dir.join("url"),
+            cookie: dir.join("cookie"),
+            origem: dir.join("origem"),
+        };
+        let antiga = url_controle(ID_B);
+        privado(&arquivos.url_controle, &antiga);
+        privado(&arquivos.cookie, COOKIE);
+        privado(&arquivos.origem, ORIGEM);
+        let geracao = geracao_da_sessao(COOKIE);
+        let chave_antiga = ChaveDoLink {
+            geracao_sessao: &geracao,
+            unidade: ID_B,
+            acao: AcaoDoSei::ProcedimentoTrabalhar,
+            alvo: "7",
+        };
+        if usa_indice {
+            ambiente
+                .indice
+                .registrar_link(&instalacao, chave_antiga, &link_de_trabalho(ID_B))
+                .unwrap();
+        }
+        assert_eq!(
+            aplicar_troca(
+                &arquivos,
+                &ambiente.indice,
+                &instalacao,
+                COOKIE,
+                &controle_novo
+            ),
+            Ok(usa_indice.then_some(1)),
+        );
+        assert_eq!(
+            std::fs::read_to_string(&arquivos.url_controle)
+                .unwrap()
+                .trim(),
+            controle_novo.url
+        );
+        assert!(ambiente.indice.link(&instalacao, chave_antiga).is_none());
+
+        let arvore = a::arvore(&[a::UNIDADE], a::vazio());
+        let (respostas, trilha_esperada) = if usa_indice {
+            let mut trilha = a::pedidos_da_abertura();
+            trilha.remove(0);
+            (vec![a::ok(a::trabalhar()), a::ok(arvore)], trilha)
+        } else {
+            (a::abertura(arvore), a::pedidos_da_abertura())
+        };
+        let (aberto, trilha) = a::rodar_com(&ambiente, respostas, |sessao, nup, indice, rede| {
+            let pedido = leitura(nup, Some(a::UNIDADE), false);
+            obter_processo(sessao, &pedido, indice, rede).unwrap()
+        });
+        assert_eq!(aberto.arvore.processo.id, a::ID);
+        assert_eq!(aberto.unidade.as_deref(), Some(a::UNIDADE));
+        assert_eq!(trilha, trilha_esperada);
+        assert_eq!(usize::from(aberto.requisicoes), trilha.len());
+        assert_eq!(
+            aberto.resolvido_por,
+            if usa_indice {
+                ResolvidoPor::IndiceTrabalhar
+            } else {
+                ResolvidoPor::Caixa
+            }
+        );
+        eprintln!(
+            "abertura após troca: índice={usa_indice}, requisições={}",
+            aberto.requisicoes
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
