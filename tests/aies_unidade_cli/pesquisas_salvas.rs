@@ -92,7 +92,7 @@ fn cli_faz_fallback_se_lista_guardada_nao_comprovar_escopo() {
                 "pesquisa_selecionar",
                 "<html><body>incompatível</body></html>".into(),
             ),
-            ("protocolo_pesquisar", pesquisa),
+            pesquisa,
             seletor,
         ]
     });

@@ -29,10 +29,10 @@ fn replay_usuario_listar_pesquisas_salvas() {
         || PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".cache/ies"),
         PathBuf::from,
     );
-    let zip =
-        ZipDoAcervo::ler(&cache.join(archive_filename(&raiz.join(casos[0].0)).unwrap())).unwrap();
     for (arquivo, total) in casos {
-        let cassette = conferir_cassette_ate(&raiz.join(arquivo), &zip, 120_000_000).unwrap();
+        let card = raiz.join(arquivo);
+        let zip = ZipDoAcervo::ler(&cache.join(archive_filename(&card).unwrap())).unwrap();
+        let cassette = conferir_cassette_ate(&card, &zip, 120_000_000).unwrap();
         let instalacao = gravacao::instalacao(&cassette.json).unwrap();
         let interacoes = gravacao::respostas(&cassette.json);
         let [controle, pesquisa, modal] = interacoes.as_slice() else {
