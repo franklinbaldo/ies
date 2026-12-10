@@ -362,8 +362,7 @@ fn previa_mover_mede_caminho_frio_e_apos_abrir_origem_no_mesmo_sqlite() {
             "--motivo",
             "Conferência do vínculo",
         ]);
-        let fria_args = [previa_args.as_slice(), &["__indice_frio"]].concat();
-        let (fria, trilha_fria) = apoio::executar_movimento(false, &fria_args);
+        let (fria, trilha_fria) = apoio::executar_movimento(false, &previa_args);
 
         let mut abertura_args = vec!["--json"];
         if let Some(unidade) = unidade {
@@ -376,10 +375,20 @@ fn previa_mover_mede_caminho_frio_e_apos_abrir_origem_no_mesmo_sqlite() {
             "--sem-propriedades",
             "--sem-marcadores",
         ]);
-        let (abertura, previa, trilha_abertura, trilha_previa) =
-            apoio::previa_apos_abrir_processo(&abertura_args, &previa_args);
+        let (
+            abertura_sem_indice,
+            previa_sem_indice,
+            trilha_abertura_sem_indice,
+            trilha_previa_sem_indice,
+        ) = apoio::previa_apos_abrir_processo(false, &abertura_args, &previa_args);
+        let (abertura_indice, previa_indice, trilha_abertura_indice, trilha_previa_indice) =
+            apoio::previa_apos_abrir_processo(true, &abertura_args, &previa_args);
 
-        for (saida, trilha) in [(&fria, &trilha_fria), (&previa, &trilha_previa)] {
+        for (saida, trilha) in [
+            (&fria, &trilha_fria),
+            (&previa_sem_indice, &trilha_previa_sem_indice),
+            (&previa_indice, &trilha_previa_indice),
+        ] {
             assert!(
                 saida.status.success(),
                 "{trilha:?}; {}",
@@ -398,22 +407,51 @@ fn previa_mover_mede_caminho_frio_e_apos_abrir_origem_no_mesmo_sqlite() {
                 "a prévia não envia POST mutador: {trilha:?}"
             );
         }
-        assert!(abertura.status.success(), "{trilha_abertura:?}");
-        assert_eq!(json(&abertura)["numero"], NUP_A);
-        assert!(
-            !trilha_abertura
-                .iter()
-                .any(|acao| acao == "POST documento_mover")
-        );
+        for (saida, trilha) in [
+            (&abertura_sem_indice, &trilha_abertura_sem_indice),
+            (&abertura_indice, &trilha_abertura_indice),
+        ] {
+            assert!(saida.status.success(), "{trilha:?}");
+            assert_eq!(json(saida)["numero"], NUP_A);
+            assert!(!trilha.iter().any(|acao| acao == "POST documento_mover"));
+        }
+        let abertura = [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+        ];
+        let previa_fria = [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_mover",
+            "POST sem_acao",
+        ];
+        let previa_quente = [
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_mover",
+            "POST sem_acao",
+        ];
+        assert_eq!(acoes(&trilha_fria), previa_fria, "unidade={unidade:?}");
+        assert_eq!(acoes(&trilha_abertura_sem_indice), abertura);
+        assert_eq!(acoes(&trilha_abertura_indice), abertura);
+        assert_eq!(acoes(&trilha_previa_sem_indice), previa_fria);
+        assert_eq!(acoes(&trilha_previa_indice), previa_quente);
+        assert_eq!(trilha_fria.len(), 6);
+        assert_eq!(trilha_abertura_sem_indice.len(), 4);
+        assert_eq!(trilha_abertura_indice.len(), 4);
+        assert_eq!(trilha_previa_sem_indice.len(), 6);
+        assert_eq!(trilha_previa_indice.len(), 4);
         eprintln!(
-            "unidade explícita={}; prévia fria={} {:?}; abertura={} {:?}; prévia após abertura={} {:?}",
+            "unidade explícita={}; prévia direta fria=6; abertura sem índice={} e prévia adicional={}; abertura com índice inicialmente vazio={} e prévia adicional={}",
             unidade.is_some(),
-            trilha_fria.len(),
-            trilha_fria,
-            trilha_abertura.len(),
-            trilha_abertura,
-            trilha_previa.len(),
-            trilha_previa
+            trilha_abertura_sem_indice.len(),
+            trilha_previa_sem_indice.len(),
+            trilha_abertura_indice.len(),
+            trilha_previa_indice.len()
         );
     }
 }

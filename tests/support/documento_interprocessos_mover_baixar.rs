@@ -46,10 +46,16 @@ pub fn executar(
 }
 
 pub fn previa_apos_abrir_processo(
+    indice_vazio: bool,
     args_abertura: &[&str],
     args_previa: &[&str],
 ) -> (Output, Output, Vec<String>, Vec<String>) {
-    let args_abertura = [args_abertura, &["__indice_frio"]].concat();
+    let marcador = if indice_vazio {
+        "__indice_frio"
+    } else {
+        "__indice_desligado"
+    };
+    let args_abertura = [args_abertura, &[marcador]].concat();
     let (abertura, previa, trilha_abertura, trilha_previa, _) = super::executar_com_etapa_seguinte(
         true,
         EstadoExtra::Movimento(false),
