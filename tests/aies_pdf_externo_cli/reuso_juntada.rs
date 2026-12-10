@@ -79,11 +79,7 @@ fn conferir(juntar: bool, previa: bool, aquecida: bool, com_escopo: bool, unidad
     let mut esperados = [abertura, PREPARO].concat();
     if !previa {
         esperados.extend(ESCRITA);
-        esperados.extend(match (com_escopo, unidade, aquecida) {
-            (true, None, _) => ARVORE,
-            (_, _, true) => QUENTE,
-            _ => FRIA,
-        });
+        esperados.extend(if com_escopo { ARVORE } else { FRIA });
         assert_eq!(resultado["numero_sei"], "050000001");
         assert!(
             leitura["documentos"].to_string().contains("050000001"),
