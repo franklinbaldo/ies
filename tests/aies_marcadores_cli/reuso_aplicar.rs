@@ -89,7 +89,11 @@ fn aplicar_com_unidade_explicita_rele_o_gerenciador_depois_do_post() {
         .position(|evento| evento == "POST andamento_marcador_cadastrar")
         .unwrap();
     assert_eq!(requisicoes, 7);
-    assert_eq!(&eventos[post + 1..], ["GET andamento_marcador_gerenciar"]);
+    let fim = usize::try_from(requisicoes).unwrap();
+    assert_eq!(
+        &eventos[post + 1..fim],
+        ["GET andamento_marcador_gerenciar"]
+    );
     assert_eq!(
         eventos
             .iter()
