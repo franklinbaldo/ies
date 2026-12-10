@@ -54,7 +54,10 @@ fn recebidos_reusa_menu_de_prazos_na_previa_e_confirmacao() {
                 ],
                 "a lista guardada dispensa Controle sem tirar leitura fresca: {pedidos:?}"
             );
-            assert!(!pedidos[4..].contains(&"GET procedimento_controlar".to_owned()));
+            assert!(
+                !pedidos[4..].contains(&"GET procedimento_controlar".to_owned()),
+                "o caminho aquecido repetiu Controle: {pedidos:?}"
+            );
         } else {
             assert_eq!(
                 &pedidos[1..6],
