@@ -41,7 +41,7 @@ impl IndiceLocal {
         // Cache local é melhor esforço: registro fora da forma é ignorado.
         conferir_chave(chave).ok()?;
         let origem = instalacao.url_base();
-        let url: Option<String> = self.consultar(None, |banco, _| {
+        let url: Option<String> = self.executar(None, |banco, _| {
             banco
                 .query_row(
                     "SELECT url FROM link_assinado WHERE origem = ?1 AND geracao_sessao = ?2 \

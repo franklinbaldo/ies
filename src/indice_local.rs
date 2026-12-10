@@ -200,30 +200,13 @@ impl IndiceLocal {
         padrao: T,
         operacao: impl FnOnce(&rusqlite::Transaction<'_>, f64) -> rusqlite::Result<T>,
     ) -> T {
-        self.em_transacao(padrao, rusqlite::TransactionBehavior::Immediate, operacao)
-    }
-
-    /// Lê um estado consistente do WAL sem pedir a reserva de um escritor.
-    fn consultar<T>(
-        &self,
-        padrao: T,
-        consulta: impl FnOnce(&rusqlite::Transaction<'_>, f64) -> rusqlite::Result<T>,
-    ) -> T {
-        self.em_transacao(padrao, rusqlite::TransactionBehavior::Deferred, consulta)
-    }
-
-    fn em_transacao<T>(
-        &self,
-        padrao: T,
-        modo: rusqlite::TransactionBehavior,
-        operacao: impl FnOnce(&rusqlite::Transaction<'_>, f64) -> rusqlite::Result<T>,
-    ) -> T {
         let Some(caminho) = self.caminho.as_deref().filter(|_| self.ligado.get()) else {
             return padrao;
         };
         let resultado = abertura::conectar(caminho, !self.pronto.get()).and_then(|mut conexao| {
             self.pronto.set(true);
-            let transacao = conexao.transaction_with_behavior(modo)?;
+            let transacao =
+                conexao.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
             let valor = operacao(&transacao, (self.relogio)())?;
             transacao.commit()?;
             Ok(valor)
