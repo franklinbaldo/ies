@@ -164,6 +164,15 @@ fn cli_baixa_pdf_com_arvore_guardada_sem_cache_e_separa_aquecimento() {
 
 #[test]
 fn mover_e_baixar_reutiliza_destino_sem_confundir_arvore_da_origem() {
+    conferir_mover_e_baixar(true);
+}
+
+#[test]
+fn mover_e_baixar_reutiliza_destino_sem_informar_nup() {
+    conferir_mover_e_baixar(false);
+}
+
+fn conferir_mover_e_baixar(processo_explicito: bool) {
     let executar = |sufixo: &str, indice_vazio: bool| {
         let destino = PastaDeSaida::nova(sufixo);
         let mover = [
@@ -179,16 +188,15 @@ fn mover_e_baixar_reutiliza_destino_sem_confundir_arvore_da_origem() {
             "Conferência do vínculo",
             "--confirmar",
         ];
-        let baixar = [
-            "--json",
-            "documento",
-            DOC_PDF,
-            "--processo",
-            super::apoio::NUP_B,
+        let mut baixar = vec!["--json", "documento", DOC_PDF];
+        if processo_explicito {
+            baixar.extend(["--processo", super::apoio::NUP_B]);
+        }
+        baixar.extend([
             "--saida",
             destino.0.to_str().expect("caminho UTF-8"),
             "--sem-cache",
-        ];
+        ]);
         let (movido, baixado, trilha_mover, trilha_baixar) =
             apoio::mover_e_baixar(indice_vazio, &mover, &baixar);
         assert!(movido.status.success(), "{trilha_mover:?}");
