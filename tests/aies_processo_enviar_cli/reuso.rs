@@ -64,6 +64,53 @@ fn bdd_333_custo_compara_indice_desligado_e_aquecido() {
 }
 
 #[test]
+fn previa_e_confirmacao_do_envio_reutilizam_a_abertura() {
+    for manter in [false, true] {
+        let mut previa = args(false);
+        let mut confirmacao = args(true);
+        if !manter {
+            previa.retain(|arg| *arg != "--manter-aberto");
+            confirmacao.retain(|arg| *arg != "--manter-aberto");
+        }
+        for (sem_indice, abertura, custo_da_confirmacao) in
+            [(true, ABERTURA_FRIA, 8), (false, ABERTURA_QUENTE, 6)]
+        {
+            let (saidas, pedidos, depois) =
+                executar_com_indice(&[&previa, &confirmacao], sem_indice);
+            assert!(
+                saidas.iter().all(|saida| saida.status.success()),
+                "{pedidos:?}"
+            );
+            assert_eq!(json(&saidas[0])["requisicoes"], 6, "{pedidos:?}");
+            assert_eq!(
+                json(&saidas[1])["requisicoes"],
+                custo_da_confirmacao,
+                "{pedidos:?}"
+            );
+            assert_eq!(pedidos.len(), 6 + custo_da_confirmacao);
+            assert_eq!(
+                pedidos,
+                [
+                    ABERTURA_FRIA,
+                    FORMULARIO,
+                    abertura,
+                    FORMULARIO,
+                    ENVIO,
+                    &["GET procedimento_visualizar"]
+                ]
+                .concat()
+            );
+            let unidades: &[&str] = if manter {
+                &["ORIGEM", "DESTINO"]
+            } else {
+                &["DESTINO"]
+            };
+            assert_eq!(depois.aberto_em, unidades);
+        }
+    }
+}
+
+#[test]
 fn envio_sem_manter_aberto_rele_arvore_da_abertura_apos_post() {
     let mut confirmacao = args(true);
     confirmacao.retain(|arg| *arg != "--manter-aberto");
