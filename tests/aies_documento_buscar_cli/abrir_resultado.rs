@@ -102,3 +102,50 @@ fn abrir_resultado_da_segunda_pagina(
             .contains("Registro sintético")
     );
 }
+
+#[test]
+fn busca_documental_reutiliza_a_oferta_para_listar_versoes() {
+    let listas: Vec<Value> = [(false, 5), (true, 3)]
+        .into_iter()
+        .map(|(indice, custo)| {
+            let pasta = Pasta::nova_com_indice();
+            let modo = Abertura::OfertaDocumental { indice };
+            let estado = EstadoDeBusca::Paginas;
+            let busca = executar_requisicoes(
+                &pasta,
+                &[
+                    "--json",
+                    "documento",
+                    "buscar",
+                    TERMO_PAGINADO,
+                    "--pagina",
+                    "2",
+                ],
+                estado,
+                4,
+                modo,
+            );
+            assert!(busca.status.success(), "{:?}", busca.stderr);
+            let pagina: Value = serde_json::from_slice(&busca.stdout).unwrap();
+            assert_eq!(pagina["requisicoes"], 4);
+            let numero = pagina["documentos"][0]["numero_sei"].as_str().unwrap();
+            assert_eq!(numero, "0005011");
+            let lista = executar_requisicoes(
+                &pasta,
+                &["--json", "documento", "listar-versoes", numero],
+                estado,
+                custo,
+                modo,
+            );
+            assert!(lista.status.success(), "{:?}", lista.stderr);
+            let lista: Value = serde_json::from_slice(&lista.stdout).unwrap();
+            assert_eq!(lista["requisicoes"], custo);
+            assert_eq!(lista["numero"], numero);
+            assert_eq!(lista["processo"]["nup"], "00002.000011/2026-00");
+            assert_eq!(lista["total"], 1);
+            assert_eq!(lista["versao_atual"], 1);
+            lista
+        })
+        .collect();
+    assert_eq!(listas[0]["versoes"], listas[1]["versoes"]);
+}
