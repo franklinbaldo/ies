@@ -53,7 +53,11 @@ class TestMatrizRequisicoes(unittest.TestCase):
 
 
     def test_links_locais_da_matriz_apontam_para_fontes_existentes(self) -> None:
-        for nome in (*PARTES_DA_MATRIZ, "matriz-requisicoes-jornadas.md"):
+        for nome in (
+            *PARTES_DA_MATRIZ,
+            "matriz-requisicoes-jornadas.md",
+            "matriz-requisicoes-jornadas-unidades.md",
+        ):
             arquivo = PASTA_DA_MATRIZ / nome
             for numero, linha in enumerate(arquivo.read_text(encoding="utf-8").splitlines(), 1):
                 for destino in re.findall(LINK, linha):
