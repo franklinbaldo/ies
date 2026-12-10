@@ -1,6 +1,7 @@
 use super::*;
 
 mod catalogos;
+mod login_http_200;
 use crate::cassette::acervo::gravacao::{self, Resposta};
 use crate::cassette::{ZipDoAcervo, conferir_cassette_ate};
 use crate::controle_reconhecido::unidade_do_controle;
