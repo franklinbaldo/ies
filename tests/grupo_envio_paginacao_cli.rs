@@ -321,7 +321,8 @@ fn pagina_observada_opt_in_e_estado_lembrado_sem_restaurar() {
         assert_eq!(detalhe["grupo"], json["grupo"]);
         assert_eq!(detalhe["requisicoes"], requisicoes);
     }
-    falha(&negado, "403");
+    falha(&negado, "Status");
+    assert!(String::from_utf8_lossy(&negado.stderr).contains("403"));
     assert_eq!(
         json["grupo"]["unidades"],
         serde_json::json!([{"id":"0011","nome":"Homônimo"},{"id":"12","nome":"Homônimo"}])
