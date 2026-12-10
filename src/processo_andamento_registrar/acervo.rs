@@ -168,3 +168,105 @@ fn replay_de_andamento_registrar_no_acervo() {
         "todo andamento aceito é relido"
     );
 }
+
+#[test]
+#[ignore = "lê os ZIPs verificados de andamento em IES_ACERVO_CACHE"]
+fn audita_escopo_da_tela_de_andamento() {
+    use crate::arvore_processo::ler_andamento_da_barra;
+    use crate::consulta_do_controlador::id_decimal;
+    use crate::controle_contexto::unidade_html;
+    use crate::formulario_web::localizar_formulario;
+    use crate::tela_html::arvore;
+
+    #[derive(Default)]
+    struct Observacoes {
+        trabalho: usize,
+        trabalho_com_sigla: usize,
+        historico: usize,
+        historico_com_sigla: usize,
+        formulario: usize,
+        formulario_com_sigla: usize,
+        formulario_com_action_no_escopo: usize,
+        formulario_publicado_na_arvore: usize,
+    }
+
+    let mut por_instalacao = BTreeMap::<String, Observacoes>::new();
+    let lidas = percorrer(&["procedimento_atualizar_andamento"], |_, nome, json| {
+        let Some(instalacao) = gravacao::instalacao(json) else {
+            return;
+        };
+        let contagem = por_instalacao.entry(nome.to_owned()).or_default();
+        let mut ofertas = HashMap::new();
+        for r in gravacao::respostas(json) {
+            if r.metodo != "GET" || r.status != 200 {
+                continue;
+            }
+            let Ok(html) = html_da_resposta(r.interacao) else {
+                continue;
+            };
+            let servida = HtmlServido::de_teste(&html);
+            let dom = arvore(&servida);
+            let tem_sigla = unidade_html(&dom).is_ok_and(|sigla| sigla.is_some());
+            match r.operacao {
+                "procedimento_trabalhar" => {
+                    contagem.trabalho += 1;
+                    contagem.trabalho_com_sigla += usize::from(tem_sigla);
+                }
+                "procedimento_visualizar" => {
+                    if let Some(id) = gravacao::id_procedimento(r.interacao)
+                        && let Ok(Some(endereco)) = ler_andamento_da_barra(&instalacao, &html, &id)
+                    {
+                        ofertas.insert(id, endereco);
+                    }
+                }
+                "procedimento_consultar_historico" => {
+                    contagem.historico += 1;
+                    contagem.historico_com_sigla += usize::from(tem_sigla);
+                }
+                "procedimento_atualizar_andamento" => {
+                    contagem.formulario += 1;
+                    contagem.formulario_com_sigla += usize::from(tem_sigla);
+                    let url = r.interacao["response"]["url"].as_str().unwrap_or_default();
+                    let id = gravacao::id_procedimento(r.interacao).unwrap_or_default();
+                    if ofertas
+                        .get(&id)
+                        .is_some_and(|endereco| endereco.as_str() == url)
+                    {
+                        contagem.formulario_publicado_na_arvore += 1;
+                    }
+                    if let Ok(formulario) = localizar_formulario(&dom, super::FORM)
+                        && let Some(action) = formulario.atributo("action")
+                        && ["infra_sistema", "infra_unidade_atual", "id_procedimento"]
+                            .into_iter()
+                            .all(|chave| {
+                                matches!(
+                                    (id_decimal(url, chave), id_decimal(action, chave)),
+                                    (Ok(atual), Ok(do_formulario)) if atual == do_formulario
+                                )
+                            })
+                    {
+                        contagem.formulario_com_action_no_escopo += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+    });
+    assert!(lidas > 0);
+    assert!(por_instalacao.values().any(|medida| medida.formulario > 0));
+    for (nome, medida) in por_instalacao {
+        println!(
+            "{nome}: trabalho com sigla {}/{}, histórico com sigla {}/{}, formulário com sigla {}/{}, action escopada {}/{}, link exato na árvore {}/{}",
+            medida.trabalho_com_sigla,
+            medida.trabalho,
+            medida.historico_com_sigla,
+            medida.historico,
+            medida.formulario_com_sigla,
+            medida.formulario,
+            medida.formulario_com_action_no_escopo,
+            medida.formulario,
+            medida.formulario_publicado_na_arvore,
+            medida.formulario
+        );
+    }
+}

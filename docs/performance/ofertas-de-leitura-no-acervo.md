@@ -31,3 +31,14 @@ foram 40 repetições diretas. Para medir a economia no IES, compare as
 requisições da mesma jornada com e sem o link guardado.
 
 [Replay das 495 cassettes](https://github.com/franklinbaldo/ies/actions/runs/48472126508) · [Código da auditoria](../../src/cassette/ofertas_acervo.rs) · [Matriz de requisições](matriz-requisicoes.md)
+
+## Registro de andamento
+
+Em sete instalações, os 21 GETs do formulário de andamento vieram do link
+exato publicado na árvore. O formulário confirma o sistema, a unidade
+numérica e o processo na ação da submissão. A sigla da unidade aparece nas
+sete telas de trabalho e está ausente nos 21 históricos e nos 21 formulários.
+Para reduzir a abertura com uma oferta guardada, conserve uma fonte que
+confirme a sigla antes de registrar o andamento.
+
+[Auditoria das cassettes](https://github.com/franklinbaldo/ies/actions/runs/48496293790) · [Código da auditoria](../../src/processo_andamento_registrar/acervo.rs)
