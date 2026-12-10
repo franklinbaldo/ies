@@ -7,7 +7,7 @@ use crate::configuracao::ArquivosDeAcesso;
 use crate::indice_local::IndiceLocal;
 use crate::sessao_login::ControleDoRelogin;
 use crate::sessao_login::http::HttpsDoLogin;
-use crate::sessao_login::relogin::ContextoDoRelogin;
+use crate::sessao_login::relogin::{ContextoDoRelogin, ler_com_relogin};
 use crate::transporte::FalhaTransporte;
 use crate::transporte::cliente_https;
 use crate::transporte::envio_post::{TelaDoControle, ler_tela_do_controle};
