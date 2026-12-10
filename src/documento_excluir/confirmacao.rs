@@ -125,10 +125,10 @@ fn escopo_de_arvore_processual(url: &str, processo: &str) -> bool {
     let mut ids = consulta.valores("id_procedimento");
     let mut documentos = consulta.valores("id_documento");
     // A tela de processo pode publicar `id_documento=` como sentinela vazia.
-    let documento_de_processo = match (documentos.next(), documentos.next()) {
-        (None, None) | (Some(""), None) => true,
-        _ => false,
-    };
+    let documento_de_processo = matches!(
+        (documentos.next(), documentos.next()),
+        (None, None) | (Some(""), None)
+    );
     consulta.sem_chaves_repetidas()
         && consulta.acao() == Ok(AcaoDoSei::ProcedimentoVisualizar.como_na_url())
         && ids.next() == Some(processo)
