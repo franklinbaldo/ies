@@ -9,6 +9,10 @@ use std::collections::{BTreeMap, HashMap};
 
 #[derive(Default)]
 struct Contagem {
+    arvores: usize,
+    arvores_com_oferta: usize,
+    arvores_oferta_escopada: usize,
+    arvores_oferta_escopo_igual: usize,
     get_200: usize,
     listas_processuais: usize,
     formularios: usize,
@@ -120,6 +124,55 @@ fn contar(json: &serde_json::Value, c: &mut Contagem) {
         {
             arvore += 1;
         }
+        if passo.operacao == "procedimento_visualizar" {
+            c.arvores += 1;
+            if passo.status == 200
+                && let Some(id) = numero(&gravacao::parametro(passo.interacao, "id_procedimento"))
+            {
+                let bytes = gravacao::corpo(passo.interacao);
+                let mime = gravacao::mime(passo.interacao);
+                if let Ok(html) = HtmlServido::do_corpo(&bytes, &mime) {
+                    let links = arvore(&html)
+                        .elementos("a")
+                        .filter_map(|no| no.atributo("href"))
+                        .filter_map(|href| {
+                            let consulta = href.split_once('?')?.1;
+                            ConsultaDoControlador::ler(consulta)
+                                .ok()
+                                .filter(|consulta| {
+                                    consulta.acao() == Ok(AcaoDoSei::ComentarioListar.como_na_url())
+                                })
+                        })
+                        .collect::<Vec<_>>();
+                    for consulta in links {
+                        c.arvores_com_oferta += 1;
+                        let id_oferta = consulta.unico("id_procedimento").ok();
+                        let unidade = consulta.unico("infra_unidade_atual").ok();
+                        let sistema = consulta.unico("infra_sistema").ok();
+                        let num = |valor: Option<&str>| {
+                            valor.is_some_and(|valor| {
+                                !valor.is_empty() && valor.bytes().all(|b| b.is_ascii_digit())
+                            })
+                        };
+                        if id_oferta == Some(id) && num(unidade) && num(sistema) {
+                            c.arvores_oferta_escopada += 1;
+                        }
+                        if id_oferta == Some(id)
+                            && unidade
+                                == numero(&gravacao::parametro(
+                                    passo.interacao,
+                                    "infra_unidade_atual",
+                                ))
+                            && sistema
+                                == numero(&gravacao::parametro(passo.interacao, "infra_sistema"))
+                        {
+                            c.arvores_oferta_escopo_igual += 1;
+                        }
+                    }
+                }
+            }
+            continue;
+        }
         if passo.operacao == "comentario_cadastrar" && passo.metodo == "GET" && passo.status == 200
         {
             c.cadastros_200 += 1;
@@ -185,7 +238,11 @@ fn contar(json: &serde_json::Value, c: &mut Contagem) {
 fn replay_audita_identidade_e_unidade_do_gerenciador_comentarios_processo() {
     let mut totais = BTreeMap::<(String, String), Contagem>::new();
     let cassettes = acervo::percorrer(
-        &["comentario_listar", "comentario_cadastrar"],
+        &[
+            "procedimento_visualizar",
+            "comentario_listar",
+            "comentario_cadastrar",
+        ],
         |nome, instalacao, json| {
             contar(
                 json,
@@ -197,11 +254,15 @@ fn replay_audita_identidade_e_unidade_do_gerenciador_comentarios_processo() {
     );
     println!("cassettes verificadas: {cassettes}");
     println!(
-        "cassette | instalação | GET 200 | lista processual | form | id igual | unidade numérica | unidade igual | vazia 302 | Location id igual | Location unidade numérica | Location unidade igual | cadastro GET | cadastro form | cadastro action ID igual | cadastro action unidade numérica | cadastro action unidade igual | URL repetida | repetida sem árvore"
+        "cassette | instalação | árvore | árvore com oferta | oferta com escopo numérico | oferta igual à unidade do Controle | GET 200 | lista processual | form | id igual | unidade numérica | unidade igual | vazia 302 | Location id igual | Location unidade numérica | Location unidade igual | cadastro GET | cadastro form | cadastro action ID igual | cadastro action unidade numérica | cadastro action unidade igual | URL repetida | repetida sem árvore"
     );
     for ((nome, instalacao), c) in totais {
         println!(
-            "{nome} | {instalacao} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {}",
+            "{nome} | {instalacao} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {}",
+            c.arvores,
+            c.arvores_com_oferta,
+            c.arvores_oferta_escopada,
+            c.arvores_oferta_escopo_igual,
             c.get_200,
             c.listas_processuais,
             c.formularios,
