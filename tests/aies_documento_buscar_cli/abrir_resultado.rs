@@ -102,3 +102,45 @@ fn abrir_resultado_da_segunda_pagina(
             .contains("Registro sintético")
     );
 }
+
+#[test]
+fn busca_documental_reutiliza_a_oferta_para_listar_versoes() {
+    let [sem_indice, com_indice] = [(false, 5), (true, 3)].map(|(indice, custo)| {
+        let pasta = Pasta::nova_com_indice();
+        let modo = Abertura::OfertaDocumental { indice };
+        let estado = EstadoDeBusca::Paginas;
+        let busca = executar_requisicoes(
+            &pasta,
+            &[
+                "--json",
+                "documento",
+                "buscar",
+                TERMO_PAGINADO,
+                "--pagina",
+                "2",
+            ],
+            estado,
+            4,
+            modo,
+        );
+        let pagina = json_da_busca(&busca, 4);
+        let numero = pagina["documentos"][0]["numero_sei"].as_str().unwrap();
+        assert_eq!(numero, "0005011");
+        let lista = executar_requisicoes(
+            &pasta,
+            &["--json", "documento", "listar-versoes", numero],
+            estado,
+            custo,
+            modo,
+        );
+        assert!(lista.status.success(), "{:?}", lista.stderr);
+        let lista: Value = serde_json::from_slice(&lista.stdout).unwrap();
+        assert_eq!(lista["requisicoes"], custo);
+        assert_eq!(lista["numero"], numero);
+        assert_eq!(lista["processo"], "00002.000011/2026-00");
+        assert_eq!(lista["total"], 1);
+        assert_eq!(lista["versao_atual"], 1);
+        lista
+    });
+    assert_eq!(sem_indice["versoes"], com_indice["versoes"]);
+}
