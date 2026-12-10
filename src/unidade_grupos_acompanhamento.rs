@@ -1,6 +1,6 @@
 //! Grupos de Acompanhamento Especial publicados na unidade ativa.
 use crate::acao_do_sei::AcaoDoSei;
-use crate::colheita_do_controle::Colheita;
+use crate::colheita_do_controle::{Colheita, compativel_com_unidade};
 use crate::consulta_do_controlador::id_decimal;
 use crate::instalacao::Instalacao;
 use crate::legenda::{Faixa, Legenda, ler_legenda};
@@ -251,17 +251,15 @@ fn abrir_catalogo<R: Read>(
     {
         return Ok(catalogo);
     }
+    let contexto = id_decimal(url_controle, "infra_sistema")
+        .ok()
+        .zip(id_decimal(url_controle, "infra_unidade_atual").ok());
     let lista_guardada = colheita.tentar_lista(
         LISTAR_ACOMPANHAMENTOS,
         unidade_pedida,
         |url| {
-            let contexto_confere =
-                ["infra_sistema", "infra_unidade_atual"]
-                    .into_iter()
-                    .all(|chave| {
-                        id_decimal(url_controle, chave)
-                            .is_ok_and(|ativo| id_decimal(url, chave) == Ok(ativo))
-                    });
+            let contexto_confere = contexto
+                .is_some_and(|(sistema, unidade)| compativel_com_unidade(url, sistema, unidade));
             if !contexto_confere
                 || !crate::unidade_lupa::url_publicada_autorizada(
                     url,
@@ -281,7 +279,9 @@ fn abrir_catalogo<R: Read>(
         |oferta, unidade| {
             let (instalacao, url_lista, html) = oferta?;
             let url = link_de_grupos_na_lista(&instalacao, &url_lista, &html, unidade).ok()?;
-            Some((instalacao, url_lista, url))
+            let (sistema, unidade_id) = contexto?;
+            compativel_com_unidade(&url, sistema, unidade_id)
+                .then_some((instalacao, url_lista, url))
         },
     )?;
     if let Some((unidade, (instalacao, url_lista, url))) = lista_guardada {
