@@ -52,7 +52,7 @@ fn endereco_do_cadastro_vazio(
     localizacao: Option<&str>,
     lista: &str,
     id: &str,
-    unidade: &str,
+    unidade: Option<&str>,
 ) -> Result<String, ErroProcessoComentarios> {
     let consulta = localizacao
         .and_then(|loc| crate::formulario_web::consulta_do_controlador(loc, lista))
@@ -64,7 +64,9 @@ fn endereco_do_cadastro_vazio(
         id,
     )
     .map_err(|_| ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
-    conferir_unidade_da_consulta(&format!("controlador.php?{consulta}"), unidade)?;
+    if let Some(unidade) = unidade {
+        conferir_unidade_da_consulta(&format!("controlador.php?{consulta}"), unidade)?;
+    }
     Ok(url)
 }
 
@@ -118,15 +120,24 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
     instalacao: &crate::instalacao::Instalacao,
     rede: &mut Contador<'_, V>,
 ) -> Result<Option<Resultado>, ErroProcessoComentarios> {
+    let diagnostico = std::env::var_os("IES_TEST_DIAG_COMENTARIOS").is_some();
+    let anotar = |etapa: &str| {
+        if diagnostico {
+            eprintln!("__atalho_comentarios={etapa}");
+        }
+    };
     if unidade.is_some() {
+        anotar("unidade_explicitada");
         return Ok(None);
     }
     let Ok(unidade_id) = crate::indice_local::unidade_dos_links(sessao.url_do_controle) else {
+        anotar("unidade_ausente");
         return Ok(None);
     };
     let cookie = sessao.cookie.lido()?;
     let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
     let Some(id) = indice.id_por_nup(instalacao, nup.as_str()) else {
+        anotar("identidade_ausente");
         return Ok(None);
     };
     let chave = crate::indice_local::ChaveDoLink {
@@ -136,6 +147,7 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         alvo: &id,
     };
     let Some(oferta) = indice.link(instalacao, chave) else {
+        anotar("oferta_ausente");
         return Ok(None);
     };
     let url = oferta.url();
@@ -148,6 +160,7 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
     .is_err()
         || conferir_unidade_da_consulta(url, &unidade_id).is_err()
     {
+        anotar("oferta_recusada");
         indice.esquecer_link_lido(instalacao, chave, url);
         return Ok(None);
     }
@@ -159,6 +172,7 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         }
         Err(falha) => return Err(falha.into()),
     };
+    anotar("oferta_requerida");
     if resposta.resposta.status_code == 302 {
         if resposta.localizacao.as_deref().is_some_and(|location| {
             crate::sessao_login::entrada_do_login::aponta_para_o_login(instalacao, url, location)
@@ -172,7 +186,7 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
             resposta.localizacao.as_deref(),
             url,
             &id,
-            &unidade_id,
+            Some(&unidade_id),
         ) {
             Ok(url) => url,
             Err(_) => {
@@ -233,9 +247,11 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         &id,
         &unidade_id,
     ) {
+        anotar("resposta_recusada");
         indice.esquecer_link_lido(instalacao, chave, url);
         return Ok(None);
     }
+    anotar("resposta_aceita");
     let TelaDosComentarios::Lista(lista) = crate::processo_comentarios::ler_tela(&html)? else {
         return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
     };
@@ -279,15 +295,14 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
         .ok_or(ErroProcessoComentarios::ComentariosNaoOferecidos)?;
     let cookie = acoes.cookie.clone();
     let id = aberto.arvore.processo.id;
-    let unidade_id = crate::indice_local::unidade_dos_links(sessao.url_do_controle)
-        .map_err(|_| ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
-    if let Ok(Some(oferta)) = &acoes.comentarios {
+    let unidade_id = crate::indice_local::unidade_dos_links(sessao.url_do_controle).ok();
+    if let (Some(unidade_id), Ok(Some(oferta))) = (&unidade_id, &acoes.comentarios) {
         let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
         indice.guardar_link(
             &instalacao,
             crate::indice_local::ChaveDoLink {
                 geracao_sessao: &geracao,
-                unidade: &unidade_id,
+                unidade: unidade_id,
                 acao: crate::acao_do_sei::AcaoDoSei::ComentarioListar,
                 alvo: &id,
             },
@@ -296,12 +311,23 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
     }
     let resposta = rede.get_sem_seguir(endereco.as_str(), &cookie)?;
     if resposta.resposta.status_code == 302 {
+        if resposta.localizacao.as_deref().is_some_and(|location| {
+            crate::sessao_login::entrada_do_login::aponta_para_o_login(
+                &instalacao,
+                endereco.as_str(),
+                location,
+            )
+        }) {
+            return Err(ErroProcessoComentarios::SessaoEncerrada(
+                crate::erro_publico::SessaoEncerrada,
+            ));
+        }
         let cadastro_url = endereco_do_cadastro_vazio(
             &instalacao,
             resposta.localizacao.as_deref(),
             endereco.as_str(),
             &id,
-            &unidade_id,
+            unidade_id.as_deref(),
         )?;
         let (cadastro, _) =
             obter_tela(&mut rede, &cookie, &cadastro_url).map_err(|falha| match falha {
@@ -318,16 +344,6 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
         else {
             return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
         };
-        if !formulario_confirma_escopo(
-            &instalacao,
-            &cadastro,
-            "frmComentarioCadastro",
-            crate::acao_do_sei::AcaoDoSei::ComentarioCadastrar,
-            &id,
-            &unidade_id,
-        ) {
-            return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
-        }
         return Ok(Resultado {
             numero: nup.as_str().to_owned(),
             id_procedimento: id,
@@ -344,16 +360,6 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
             ErroProcessoComentarios::Transporte(falha)
         }
     })?;
-    if !formulario_confirma_escopo(
-        &instalacao,
-        &html,
-        "frmComentarioLista",
-        crate::acao_do_sei::AcaoDoSei::ComentarioListar,
-        &id,
-        &unidade_id,
-    ) {
-        return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
-    }
     let TelaDosComentarios::Lista(lista) = crate::processo_comentarios::ler_tela(&html)? else {
         return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
     };

@@ -68,7 +68,8 @@ fn oferta_direta_reduz_lista_processual_sem_unidade_explicita() {
             let comando = ["--json", "processo", "comentarios", NUP];
             let sem_indice = [&comando[..], &["__sem_indice"][..]].concat();
             let inspecionar = [&comando[..], &["__inspecionar_comentarios"][..]].concat();
-            (chamar(&inspecionar), chamar(&comando), chamar(&sem_indice))
+            let direta = [&comando[..], &["__diagnosticar_comentarios"][..]].concat();
+            (chamar(&inspecionar), chamar(&direta), chamar(&sem_indice))
         },
     );
     let ler = |saida: &Output| {

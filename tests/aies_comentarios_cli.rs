@@ -281,6 +281,7 @@ fn com_bancada<T>(
         let sem_indice = args.contains(&"__sem_indice");
         let forcar_relogin = args.contains(&"__expirar");
         let inspecionar_comentarios = args.contains(&"__inspecionar_comentarios");
+        let diagnosticar_comentarios = args.contains(&"__diagnosticar_comentarios");
         if forcar_relogin {
             expirar_sessao.store(true, Ordering::SeqCst);
         }
@@ -293,6 +294,7 @@ fn com_bancada<T>(
                     "__sem_indice",
                     "__expirar",
                     "__inspecionar_comentarios",
+                    "__diagnosticar_comentarios",
                 ]
                 .contains(arg)
             })
@@ -313,6 +315,9 @@ fn com_bancada<T>(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE");
+        if diagnosticar_comentarios {
+            comando.env("IES_TEST_DIAG_COMENTARIOS", "1");
+        }
         if indexado || (matches!(modo, Modo::Completa) && !sem_indice) {
             comando
                 .env(
