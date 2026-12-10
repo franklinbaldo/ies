@@ -50,7 +50,7 @@ pub(in crate::processo_obter) fn link_da_arvore<V: EnvioDoProcesso>(
             Err(erro) => return Err(ErroProcessoObter::Arvore(erro)),
         }
     }
-    contexto.esquecer_link(AcaoDoSei::ProcedimentoVisualizar, &id);
+    contexto.esquecer_link_lido(AcaoDoSei::ProcedimentoVisualizar, &id, link.url());
     Ok(None)
 }
 
@@ -68,7 +68,7 @@ pub(in crate::processo_obter) fn link_de_trabalho<V: EnvioDoProcesso>(
     };
     // Login, redirect ou outro status: o link envelheceu.
     let Lida::Html { html, mime } = rede.get(link.url())? else {
-        contexto.esquecer_link(AcaoDoSei::ProcedimentoTrabalhar, &alvo);
+        contexto.esquecer_link_lido(AcaoDoSei::ProcedimentoTrabalhar, &alvo, link.url());
         return Ok(None);
     };
     let tela = match ler_tela_do_processo(instalacao, &html, &id, contexto.unidade_pedida) {
@@ -91,7 +91,7 @@ pub(in crate::processo_obter) fn link_de_trabalho<V: EnvioDoProcesso>(
         }
         // Não é a tela deste processo: o link envelheceu.
         Err(_) => {
-            contexto.esquecer_link(AcaoDoSei::ProcedimentoTrabalhar, &alvo);
+            contexto.esquecer_link_lido(AcaoDoSei::ProcedimentoTrabalhar, &alvo, link.url());
             return Ok(None);
         }
     };
@@ -101,7 +101,7 @@ pub(in crate::processo_obter) fn link_de_trabalho<V: EnvioDoProcesso>(
             if id == alvo {
                 contexto.indice.esquecer_processo(instalacao, contexto.nup);
             }
-            contexto.esquecer_link(AcaoDoSei::ProcedimentoTrabalhar, &alvo);
+            contexto.esquecer_link_lido(AcaoDoSei::ProcedimentoTrabalhar, &alvo, link.url());
             Ok(None)
         }
         Err(erro) => Err(erro),
@@ -139,7 +139,7 @@ fn trabalho_guardado(
     let Some(oferta) =
         conferir_trabalho_processual_da_pesquisa(link.url(), sessao.url_do_controle, instalacao)
     else {
-        contexto.esquecer_link(acao, &alvo);
+        contexto.esquecer_link_lido(acao, &alvo, link.url());
         return None;
     };
     Some(TrabalhoGuardado {

@@ -151,13 +151,13 @@ pub(super) fn pelo_link_guardado<V: EnvioDoProcesso>(
             }
             Err(erro) if erro.diverge_do_pedido() => {
                 contexto.indice.esquecer_processo(instalacao, contexto.nup);
-                contexto.esquecer_link(AcaoDoSei::ProcedimentoVisualizar, &objeto);
+                contexto.esquecer_link_lido(AcaoDoSei::ProcedimentoVisualizar, &objeto, link.url());
                 return Ok(Guardado::Divergiu);
             }
             Err(ErroArvore::NoDoProcessoAusenteNaArvore) => {}
             Err(erro) => return Err(ErroProcessoObter::Arvore(erro)),
         }
     }
-    contexto.esquecer_link(AcaoDoSei::ProcedimentoVisualizar, &objeto);
+    contexto.esquecer_link_lido(AcaoDoSei::ProcedimentoVisualizar, &objeto, link.url());
     Ok(Guardado::Seguir)
 }

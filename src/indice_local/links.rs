@@ -109,17 +109,32 @@ impl IndiceLocal {
 
     /// O link guardado não abriu a tela esperada: esquece-o.
     pub(crate) fn esquecer_link(&self, instalacao: &Instalacao, chave: ChaveDoLink<'_>) {
+        self.apagar_link(instalacao, chave, None);
+    }
+
+    pub(crate) fn esquecer_link_lido(
+        &self,
+        instalacao: &Instalacao,
+        chave: ChaveDoLink<'_>,
+        url: &str,
+    ) {
+        self.apagar_link(instalacao, chave, Some(url));
+    }
+
+    fn apagar_link(&self, instalacao: &Instalacao, chave: ChaveDoLink<'_>, url: Option<&str>) {
         let origem = instalacao.url_base();
         self.executar((), |banco, _| {
             banco.execute(
                 "DELETE FROM link_assinado WHERE origem = ?1 AND geracao_sessao = ?2 \
-                 AND unidade = ?3 AND acao = ?4 AND objeto = ?5",
-                [
+                 AND unidade = ?3 AND acao = ?4 AND objeto = ?5
+                 AND (?6 IS NULL OR url = ?6)",
+                rusqlite::params![
                     origem.as_str(),
                     chave.geracao_sessao,
                     chave.unidade,
                     chave.acao.como_na_url(),
                     chave.alvo,
+                    url,
                 ],
             )?;
             Ok(())

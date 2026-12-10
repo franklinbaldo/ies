@@ -134,7 +134,7 @@ fn pelo_guardado<V: EnvioDoProcesso>(
         Lida::Html { html, .. } => match ler_marcadores(&html, contexto.nup, id) {
             Ok(tela) => Ok(Some((url, tela))),
             Err(erro) if erro.link_envelhecido() => {
-                contexto.esquecer_link(AcaoDoSei::AndamentoMarcadorGerenciar, id);
+                contexto.esquecer_link_lido(AcaoDoSei::AndamentoMarcadorGerenciar, id, &url);
                 Ok(None)
             }
             Err(erro) => Err(ErroProcessoObter::Marcadores(erro)),
@@ -145,7 +145,7 @@ fn pelo_guardado<V: EnvioDoProcesso>(
             Ok(Some((url, vazia())))
         }
         Lida::Login | Lida::Redirecionamento(_) => {
-            contexto.esquecer_link(AcaoDoSei::AndamentoMarcadorGerenciar, id);
+            contexto.esquecer_link_lido(AcaoDoSei::AndamentoMarcadorGerenciar, id, &url);
             Ok(None)
         }
         Lida::Falha(falha) => Err(ErroProcessoObter::Transporte(falha)),

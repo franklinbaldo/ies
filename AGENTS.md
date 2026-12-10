@@ -14,6 +14,7 @@ description: Desenvolvimento, validação e operação da CLI para o SEI
 
 - Para uma capacidade nova, comece com uma cassette verificada de treinamento. Valide o IES e o anti-IES pela CLI conforme o [ciclo de cassettes](docs/anti-ies/ciclo-cassettes.md).
 - Reuse a sessão e os links oferecidos pelo SEI. Valide instalação, sessão, unidade e alvo antes de usar um link do índice. Se ele falhar nessa validação, descarte-o e retome a navegação normal.
+- Se uma resposta desmentir um link do índice, passe a URL consultada para `esquecer_link_lido`. Assim uma oferta publicada por outro comando continua disponível.
 - O índice guarda URLs absolutas. Antes de usar um validador de links relativos, confira a base da instalação e passe só o caminho e a consulta esperados pelo validador.
 - Reserve `ler_tela_via` para o Controle. Para um destino publicado, confira a ação e o escopo e use `ler_tela_contada` ou, com transporte injetado, `decodificar_tela_get`.
 - Se mudar a navegação, meça o efeito e atualize a linha da operação na [matriz de requisições](docs/performance/matriz-requisicoes.md). Reúna as variantes de sessão, índice e unidade nessa linha e rode `uv run --no-project python scripts/test_matriz_requisicoes.py` antes de publicar.

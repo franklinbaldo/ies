@@ -106,13 +106,13 @@ fn pelo_guardado<V: EnvioDoProcesso>(
                 lidos,
             })),
             Err(erro) if erro.diverge_do_pedido() => {
-                contexto.esquecer_link(AcaoDoSei::ProcedimentoConsultarHistorico, id);
+                contexto.esquecer_link_lido(AcaoDoSei::ProcedimentoConsultarHistorico, id, &url);
                 Ok(None)
             }
             Err(erro) => Err(ErroProcessoObter::Andamentos(erro)),
         },
         Lida::Login | Lida::Redirecionamento(_) => {
-            contexto.esquecer_link(AcaoDoSei::ProcedimentoConsultarHistorico, id);
+            contexto.esquecer_link_lido(AcaoDoSei::ProcedimentoConsultarHistorico, id, &url);
             Ok(None)
         }
         Lida::Falha(falha) => Err(ErroProcessoObter::Transporte(falha)),

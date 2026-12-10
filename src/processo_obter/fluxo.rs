@@ -378,12 +378,12 @@ pub(super) fn pesquisar_pela_guardada<V: EnvioDoProcesso>(
         // Valor fora do ASCII: o charset da tela não foi guardado.
         Err(ErroSubmissaoFormulario::ValorNaoRepresentavelNaCodificacao { .. }) => return Ok(None),
         Err(_) => {
-            contexto.esquecer_link(acao, "");
+            contexto.esquecer_link_lido(acao, "", link.url());
             return Ok(None);
         }
     };
     let Some(redirecionado) = rede.pesquisar(contexto, submissao, valor)? else {
-        contexto.esquecer_link(acao, "");
+        contexto.esquecer_link_lido(acao, "", link.url());
         return Ok(None);
     };
     Ok(Some(redirecionado))

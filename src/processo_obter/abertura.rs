@@ -109,6 +109,12 @@ impl Contexto<'_> {
         }
     }
 
+    pub(super) fn esquecer_link_lido(&self, acao: AcaoDoSei, objeto: &str, url: &str) {
+        if let Some(chave) = self.chave(acao, objeto) {
+            self.indice.esquecer_link_lido(&self.instalacao, chave, url);
+        }
+    }
+
     /// Cada `DOCUMENTO` da árvore conferida com número SEI: o índice aprende
     /// número ↔ (processo, documento), sem requisição (Refs #60, fatia 2).
     pub(super) fn aprender_documentos(&self, arvore: &ArvoreLida) {
