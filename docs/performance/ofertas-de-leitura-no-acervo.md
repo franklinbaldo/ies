@@ -103,3 +103,16 @@ parâmetros publicados pelo formulário e comparar a resposta do POST
 com a da navegação atual.
 
 [Replay dos sete catálogos](https://github.com/franklinbaldo/ies/actions/runs/48556761691) · [Código da auditoria](../../src/pesquisa_web/selecoes/testes/catalogos.rs)
+
+## Estatísticas da unidade
+
+Nas cassettes originais [UnB](../../cassettes/unb/unidade-estatisticas-acervo-unb--74b641c4a8a1.md)
+e [PEN1](../../cassettes/pen1/unidade-estatisticas-acervo-pen1--5c557e93a6ce.md),
+a resposta ao POST traz `frmEstatisticas` com a mesma action assinada,
+IDs numéricos de sistema/unidade e opções/seleção de `selOrgao` do GET
+anterior. As datas da resposta diferem das do formulário inicial, e as
+cassettes não registram os corpos dos POSTs para confirmar os critérios
+enviados. O replay de UnB compara a consulta fria e a indexada. A leitura
+fresca do formulário continua necessária para confirmar os critérios da
+consulta. O replay [`replay_unidade_estatisticas_agregadas`](../../src/unidade_acervo/web/replay.rs)
+não inclui PEN1.
