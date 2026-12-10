@@ -102,13 +102,33 @@ pub(super) fn ler_arvore_aberta(
     html: &crate::tela_html::HtmlServido,
     id: &str,
 ) -> Result<ArvoreAberta, ErroArvore> {
-    ler_arvore_da_pagina_com_modo(
+    let arvore = ler_arvore_da_pagina_com_modo(
         &contexto.instalacao,
         contexto.nup,
         html,
         id,
         contexto.permitir_leitura_parcial,
-    )
+    )?;
+    if contexto.unidade_pedida.is_none()
+        && let (Some(sistema), Some(unidade), Ok(Some(comentarios))) = (
+            contexto.sistema_id.as_deref(),
+            contexto.unidade_id.as_deref(),
+            &arvore.comentarios,
+        )
+    {
+        let url = comentarios.as_str();
+        if crate::consulta_do_controlador::id_decimal(url, "id_procedimento").ok() == Some(id)
+            && crate::consulta_do_controlador::id_decimal(url, "infra_sistema").ok()
+                == Some(sistema)
+            && crate::consulta_do_controlador::id_decimal(url, "infra_unidade_atual").ok()
+                == Some(unidade)
+        {
+            // A árvore fresca publicou a oferta. A leitura subsequente ainda
+            // valida processo e unidade no formulário de comentários.
+            contexto.aprender_link(AcaoDoSei::ComentarioListar, id, url);
+        }
+    }
+    Ok(arvore)
 }
 
 /// A leitura da página da árvore, sem rede nem índice (também a do replay

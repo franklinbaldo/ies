@@ -156,7 +156,7 @@ fn oferta_direta_de_lista_vazia_acrescenta_get_do_cadastro() {
 }
 
 #[test]
-fn arvore_aquecida_sem_oferta_de_lista_custa_dois_gets() {
+fn arvore_aquecida_publica_oferta_direta_da_lista() {
     let (resultados, eventos) = com_bancada(
         Modo::Completa,
         || estado(Modo::Completa),
@@ -186,7 +186,7 @@ fn arvore_aquecida_sem_oferta_de_lista_custa_dois_gets() {
     let aquecida: serde_json::Value = serde_json::from_slice(&resultados.1.stdout).unwrap();
     let fria: serde_json::Value = serde_json::from_slice(&resultados.2.stdout).unwrap();
     assert_eq!(aquecida["comentarios"], fria["comentarios"]);
-    assert_eq!(aquecida["requisicoes"], 2);
+    assert_eq!(aquecida["requisicoes"], 1);
     assert_eq!(fria["requisicoes"], 4);
     assert_eq!(
         eventos,
@@ -194,13 +194,15 @@ fn arvore_aquecida_sem_oferta_de_lista_custa_dois_gets() {
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
-            "GET procedimento_visualizar",
             "GET comentario_listar",
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET comentario_listar",
         ]
+    );
+    eprintln!(
+        "Jornada processo NUP → comentários: abertura=3, confirmação aquecida=1 (referência sem oferta=2), fria=4; HTTP={eventos:?}"
     );
 }
 
@@ -237,14 +239,13 @@ fn cadastro_vazio_acrescenta_um_get_apos_arvore_aquecida() {
     let fria: serde_json::Value = serde_json::from_slice(&resultados.2.stdout).unwrap();
     assert_eq!(aquecida["total"], 0);
     assert_eq!(fria["total"], 0);
-    assert_eq!(aquecida["requisicoes"], 3);
+    assert_eq!(aquecida["requisicoes"], 2);
     assert_eq!(fria["requisicoes"], 5);
     assert_eq!(
         eventos,
         [
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
             "GET procedimento_visualizar",
             "GET comentario_listar",
             "GET comentario_cadastrar",
@@ -254,5 +255,8 @@ fn cadastro_vazio_acrescenta_um_get_apos_arvore_aquecida() {
             "GET comentario_listar",
             "GET comentario_cadastrar",
         ]
+    );
+    eprintln!(
+        "Jornada processo NUP → comentários vazios: abertura=3, confirmação aquecida=2 (referência sem oferta=3), fria=5; HTTP={eventos:?}"
     );
 }

@@ -104,7 +104,7 @@ fn conferir(preaquecer: bool, confirmar: bool) -> Resultado {
 }
 
 #[test]
-fn comentar_sem_unidade_reusa_arvore_para_previa_e_confirmacao() {
+fn comentar_sem_unidade_reusa_oferta_publicada_ao_abrir_processo() {
     let fria_previa = conferir(false, false);
     let quente_previa = conferir(true, false);
     let fria_confirmacao = conferir(false, true);
@@ -119,9 +119,24 @@ fn comentar_sem_unidade_reusa_arvore_para_previa_e_confirmacao() {
         quente_confirmacao.comentario["id_procedimento"]
     );
     assert_eq!(fria_previa.fim - fria_previa.inicio, 5);
-    assert_eq!(quente_previa.fim - quente_previa.inicio, 3);
+    assert_eq!(
+        quente_previa.fim - quente_previa.inicio,
+        2,
+        "a abertura já publicou a oferta direta: {:?}",
+        &quente_previa.eventos[quente_previa.inicio..quente_previa.fim]
+    );
     assert_eq!(fria_confirmacao.fim - fria_confirmacao.inicio, 7);
-    assert_eq!(quente_confirmacao.fim - quente_confirmacao.inicio, 5);
+    assert_eq!(
+        quente_confirmacao.fim - quente_confirmacao.inicio,
+        4,
+        "a confirmação mantém POST único e releitura fresca: {:?}",
+        &quente_confirmacao.eventos[quente_confirmacao.inicio..quente_confirmacao.fim]
+    );
+    eprintln!(
+        "Jornada abrir processo → comentar: prévia fria=5/quente=2, confirmação fria=7/quente=4; abertura já necessária=3 GETs; HTTP prévia quente={:?}, confirmação quente={:?}",
+        &quente_previa.eventos[quente_previa.inicio..quente_previa.fim],
+        &quente_confirmacao.eventos[quente_confirmacao.inicio..quente_confirmacao.fim]
+    );
 }
 
 struct Cadeia {

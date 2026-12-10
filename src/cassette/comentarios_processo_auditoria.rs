@@ -9,6 +9,17 @@ use std::collections::{BTreeMap, HashMap};
 
 #[derive(Default)]
 struct Contagem {
+    arvores: usize,
+    arvores_com_oferta: usize,
+    arvores_oferta_escopada: usize,
+    arvores_oferta_escopo_igual: usize,
+    ofertas_na_barra_do_processo: usize,
+    ofertas_na_barra_com_escopo: usize,
+    ofertas_na_barra_com_escopo_igual: usize,
+    arvores_com_indicio_acao: usize,
+    arvores_com_acao_em_script: usize,
+    arvores_com_padrao_nos_acoes: usize,
+    outras_respostas_com_indicio_acao: usize,
     get_200: usize,
     listas_processuais: usize,
     formularios: usize,
@@ -43,6 +54,15 @@ fn processo_sem_relacao(interacao: &serde_json::Value) -> bool {
 
 fn url_resposta(interacao: &serde_json::Value) -> Option<&str> {
     interacao["response"]["url"].as_str()
+}
+
+fn tem_indicio_acao_comentarios(html: &HtmlServido) -> bool {
+    tem_indicio_acao_texto(html.as_str())
+}
+
+fn tem_indicio_acao_texto(texto: &str) -> bool {
+    let minusculo = texto.to_ascii_lowercase();
+    minusculo.contains("comentario_listar") || minusculo.contains("comentario%5flistar")
 }
 
 fn conferir_corpo(interacao: &serde_json::Value, c: &mut Contagem, cadastro: bool) {
@@ -106,7 +126,7 @@ fn conferir_corpo(interacao: &serde_json::Value, c: &mut Contagem, cadastro: boo
 }
 
 fn contar(json: &serde_json::Value, c: &mut Contagem) {
-    let mut arvore = 0usize;
+    let mut arvores_anteriores = 0usize;
     let mut vistas = HashMap::<String, usize>::new();
     for passo in gravacao::respostas(json) {
         if passo.metodo != "GET" || !processo_sem_relacao(passo.interacao) {
@@ -118,7 +138,118 @@ fn contar(json: &serde_json::Value, c: &mut Contagem) {
                 "procedimento_visualizar" | "arvore_visualizar"
             )
         {
-            arvore += 1;
+            arvores_anteriores += 1;
+        }
+        if passo.operacao == "procedimento_visualizar" {
+            c.arvores += 1;
+            if passo.status == 200
+                && let Some(id) = numero(&gravacao::parametro(passo.interacao, "id_procedimento"))
+            {
+                let bytes = gravacao::corpo(passo.interacao);
+                let mime = gravacao::mime(passo.interacao);
+                if let Ok(html) = HtmlServido::do_corpo(&bytes, &mime) {
+                    c.arvores_com_indicio_acao += usize::from(tem_indicio_acao_comentarios(&html));
+                    let documento = arvore(&html);
+                    c.arvores_com_acao_em_script += usize::from(
+                        documento
+                            .elementos("script")
+                            .any(|script| tem_indicio_acao_texto(&script.texto())),
+                    );
+                    let minusculo = html.as_str().to_ascii_lowercase();
+                    c.arvores_com_padrao_nos_acoes += usize::from(
+                        minusculo.contains("nos[")
+                            && minusculo.contains("acoes")
+                            && tem_indicio_acao_comentarios(&html),
+                    );
+                    if let Some(instalacao) = gravacao::instalacao(json)
+                        && let Ok(Some(oferta)) = crate::arvore_processo::ler_link_dos_comentarios(
+                            &instalacao,
+                            html.as_str(),
+                            id,
+                        )
+                    {
+                        c.ofertas_na_barra_do_processo += 1;
+                        if let Some(query) = consulta(oferta.as_str()) {
+                            let id_oferta = query.unico("id_procedimento").ok();
+                            let unidade = numero(
+                                query
+                                    .valores("infra_unidade_atual")
+                                    .collect::<Vec<_>>()
+                                    .as_slice(),
+                            );
+                            let sistema = numero(
+                                query
+                                    .valores("infra_sistema")
+                                    .collect::<Vec<_>>()
+                                    .as_slice(),
+                            );
+                            if id_oferta == Some(id) && unidade.is_some() && sistema.is_some() {
+                                c.ofertas_na_barra_com_escopo += 1;
+                            }
+                            if id_oferta == Some(id)
+                                && unidade
+                                    == numero(&gravacao::parametro(
+                                        passo.interacao,
+                                        "infra_unidade_atual",
+                                    ))
+                                && sistema
+                                    == numero(&gravacao::parametro(
+                                        passo.interacao,
+                                        "infra_sistema",
+                                    ))
+                            {
+                                c.ofertas_na_barra_com_escopo_igual += 1;
+                            }
+                        }
+                    }
+                    let links = documento
+                        .elementos("a")
+                        .filter_map(|no| no.atributo("href"))
+                        .filter_map(|href| {
+                            let consulta = href.split_once('?')?.1;
+                            ConsultaDoControlador::ler(consulta)
+                                .ok()
+                                .filter(|consulta| {
+                                    consulta.acao() == Ok(AcaoDoSei::ComentarioListar.como_na_url())
+                                })
+                        })
+                        .collect::<Vec<_>>();
+                    for consulta in links {
+                        c.arvores_com_oferta += 1;
+                        let id_oferta = consulta.unico("id_procedimento").ok();
+                        let unidade = consulta.unico("infra_unidade_atual").ok();
+                        let sistema = consulta.unico("infra_sistema").ok();
+                        let num = |valor: Option<&str>| {
+                            valor.is_some_and(|valor| {
+                                !valor.is_empty() && valor.bytes().all(|b| b.is_ascii_digit())
+                            })
+                        };
+                        if id_oferta == Some(id) && num(unidade) && num(sistema) {
+                            c.arvores_oferta_escopada += 1;
+                        }
+                        if id_oferta == Some(id)
+                            && unidade
+                                == numero(&gravacao::parametro(
+                                    passo.interacao,
+                                    "infra_unidade_atual",
+                                ))
+                            && sistema
+                                == numero(&gravacao::parametro(passo.interacao, "infra_sistema"))
+                        {
+                            c.arvores_oferta_escopo_igual += 1;
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+        if passo.status == 200 && passo.operacao != "comentario_listar" {
+            let bytes = gravacao::corpo(passo.interacao);
+            let mime = gravacao::mime(passo.interacao);
+            if let Ok(html) = HtmlServido::do_corpo(&bytes, &mime) {
+                c.outras_respostas_com_indicio_acao +=
+                    usize::from(tem_indicio_acao_comentarios(&html));
+            }
         }
         if passo.operacao == "comentario_cadastrar" && passo.metodo == "GET" && passo.status == 200
         {
@@ -142,10 +273,10 @@ fn contar(json: &serde_json::Value, c: &mut Contagem) {
             200 => {
                 c.get_200 += 1;
                 if let Some(url) = url_resposta(passo.interacao)
-                    && let Some(anterior) = vistas.insert(url.to_owned(), arvore)
+                    && let Some(anterior) = vistas.insert(url.to_owned(), arvores_anteriores)
                 {
                     c.repetidas += 1;
-                    c.repetidas_sem_arvore += usize::from(anterior == arvore);
+                    c.repetidas_sem_arvore += usize::from(anterior == arvores_anteriores);
                 }
                 conferir_corpo(passo.interacao, c, false);
             }
@@ -185,7 +316,11 @@ fn contar(json: &serde_json::Value, c: &mut Contagem) {
 fn replay_audita_identidade_e_unidade_do_gerenciador_comentarios_processo() {
     let mut totais = BTreeMap::<(String, String), Contagem>::new();
     let cassettes = acervo::percorrer(
-        &["comentario_listar", "comentario_cadastrar"],
+        &[
+            "procedimento_visualizar",
+            "comentario_listar",
+            "comentario_cadastrar",
+        ],
         |nome, instalacao, json| {
             contar(
                 json,
@@ -197,11 +332,22 @@ fn replay_audita_identidade_e_unidade_do_gerenciador_comentarios_processo() {
     );
     println!("cassettes verificadas: {cassettes}");
     println!(
-        "cassette | instalação | GET 200 | lista processual | form | id igual | unidade numérica | unidade igual | vazia 302 | Location id igual | Location unidade numérica | Location unidade igual | cadastro GET | cadastro form | cadastro action ID igual | cadastro action unidade numérica | cadastro action unidade igual | URL repetida | repetida sem árvore"
+        "cassette | instalação | árvore | oferta em âncora | escopo na âncora | âncora igual ao Controle | oferta extraída de Nos[i].acoes | oferta de barra com escopo | oferta de barra igual ao Controle | árvore com token de ação | token em script | padrão Nos[i].acoes | outra resposta com token de ação | GET 200 | lista processual | form | id igual | unidade numérica | unidade igual | vazia 302 | Location id igual | Location unidade numérica | Location unidade igual | cadastro GET | cadastro form | cadastro action ID igual | cadastro action unidade numérica | cadastro action unidade igual | URL repetida | repetida sem árvore"
     );
     for ((nome, instalacao), c) in totais {
         println!(
-            "{nome} | {instalacao} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {}",
+            "{nome} | {instalacao} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {}",
+            c.arvores,
+            c.arvores_com_oferta,
+            c.arvores_oferta_escopada,
+            c.arvores_oferta_escopo_igual,
+            c.ofertas_na_barra_do_processo,
+            c.ofertas_na_barra_com_escopo,
+            c.ofertas_na_barra_com_escopo_igual,
+            c.arvores_com_indicio_acao,
+            c.arvores_com_acao_em_script,
+            c.arvores_com_padrao_nos_acoes,
+            c.outras_respostas_com_indicio_acao,
             c.get_200,
             c.listas_processuais,
             c.formularios,

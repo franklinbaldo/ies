@@ -73,7 +73,10 @@ redirecionamentos não acionam relogin nem nova tentativa.
 
 Orçamento de leitura: sem índice, 4 GETs no cenário completo; com apenas a
 árvore aquecida, 2 GETs (árvore e lista); com oferta direta aquecida, 1 GET.
-Lista vazia acrescenta um GET ao cadastro em cada cenário. Com `--unidade`,
+A abertura de `processo NUP` pode publicar a oferta da barra na mesma sessão,
+instalação, unidade e vínculo NUP→ID; seu custo de 3 GETs foi contado na jornada
+5→4 (6→5 quando a lista é vazia). Lista vazia acrescenta um GET ao cadastro
+em cada cenário. Com `--unidade`,
 o caminho mantém trabalho e árvore frescos para conferência. Lista truncada, ausência de
 ação, outros redirecionamentos e telas não reconhecidas são recusados com
 erro tipado, **sem afirmar lista vazia**.
