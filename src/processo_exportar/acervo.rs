@@ -184,16 +184,12 @@ fn replay_escopo_das_ofertas_integrais_no_acervo() {
                             &id,
                         );
                         match acao {
-                            crate::acao_do_sei::AcaoDoSei::ProcedimentoGerarPdf => links
-                                .pdf
-                                .ok()?
-                                .flatten()
-                                .map(|link| link.as_str().to_owned()),
-                            crate::acao_do_sei::AcaoDoSei::ProcedimentoGerarZip => links
-                                .zip
-                                .ok()?
-                                .flatten()
-                                .map(|link| link.as_str().to_owned()),
+                            crate::acao_do_sei::AcaoDoSei::ProcedimentoGerarPdf => {
+                                links.pdf.ok()?.map(|link| link.as_str().to_owned())
+                            }
+                            crate::acao_do_sei::AcaoDoSei::ProcedimentoGerarZip => {
+                                links.zip.ok()?.map(|link| link.as_str().to_owned())
+                            }
                             _ => None,
                         }
                     });
@@ -203,7 +199,7 @@ fn replay_escopo_das_ofertas_integrais_no_acervo() {
                         resposta.interacao["response"]["url"].as_str() == Some(link.as_str()),
                     );
                 }
-                let dom = arvore(html.as_str());
+                let dom = arvore(&html);
                 if let Some(action) = localizar_formulario(&dom, formulario)
                     .unwrap()
                     .atributo("action")
