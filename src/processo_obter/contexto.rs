@@ -145,8 +145,7 @@ fn oferta_de_versoes_valida(
     ) else {
         return false;
     };
-    consulta.sem_chaves_repetidas()
-        && consulta.acao() == Ok(crate::acao_do_sei::AcaoDoSei::DocumentoVersaoListar.como_na_url())
+    consulta.acao() == Ok(crate::acao_do_sei::AcaoDoSei::DocumentoVersaoListar.como_na_url())
         && consulta.unico("id_procedimento") == Ok(processo)
         && consulta.unico("id_documento") == Ok(documento)
         && consulta.unico("infra_sistema") == Ok(sistema)
