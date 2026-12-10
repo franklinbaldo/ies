@@ -308,6 +308,16 @@ fn consultar<V: EnvioDoProcesso>(
     let (html, mime) = obter_tela(rede, &acoes.cookie, &link)?;
     let pontos = ler_tela(&html, &instalacao, &id, &link)?;
     if let Some(escopo) = escopo {
+        crate::processo_obter::consulta_parcial::guardar_oferta_do_gerenciador(
+            &instalacao,
+            indice,
+            acoes.html_da_arvore.as_str(),
+            ChaveDoLink {
+                acao: AcaoDoSei::AcessoExternoGerenciar,
+                alvo: &id,
+                ..escopo
+            },
+        );
         indice.guardar_link(
             &instalacao,
             ChaveDoLink {

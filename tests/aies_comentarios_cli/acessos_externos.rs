@@ -8,6 +8,9 @@ mod liberacao_reuso;
 #[path = "acessos_externos/cancelamento_arvore.rs"]
 mod cancelamento_arvore;
 
+#[path = "acessos_externos/jornada_com_pontos.rs"]
+mod jornada_com_pontos;
+
 const COMANDO: &[&str] = &[
     "--json",
     "--unidade",
