@@ -39,6 +39,7 @@ fn executar_lista(categoria: &str, detalhada: bool) -> (Output, Vec<String>, boo
     let indice_ausente = indice.parent().unwrap().to_owned();
     let parar = Arc::new(AtomicBool::new(false));
     let parar_proxy = Arc::clone(&parar);
+    let listar_processos = categoria == "listar-processos";
     let proxy_thread = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
         let mut eventos = Vec::new();
@@ -113,6 +114,12 @@ fn executar_lista(categoria: &str, detalhada: bool) -> (Output, Vec<String>, boo
                     )],
                     "",
                 ),
+                _ if listar_processos && metodo == "POST" => responder_tls(
+                    &mut canal,
+                    "200 OK",
+                    &["Content-Type: text/html; charset=UTF-8"],
+                    &controle_detalhado(),
+                ),
                 _ if detalhada && metodo == "GET" => responder_tls(
                     &mut canal,
                     "200 OK",
@@ -168,6 +175,31 @@ fn controle_resumido() -> String {
         "<html><body><a id='lnkInfraUnidade'>TESTE</a><form id='frmProcedimentoControlar' method='post' action='controlador.php?acao=procedimento_controlar&amp;acao_origem=procedimento_controlar&amp;infra_hash={}'><input type='hidden' id='hdnTipoVisualizacao' name='hdnTipoVisualizacao' value='R'><table id='tblProcessosRecebidos' class='tabelaControle'><caption>0 registros:</caption></table><table id='tblProcessosGerados' class='tabelaControle'><caption>0 registros:</caption></table></form></body></html>",
         "b".repeat(64)
     )
+}
+
+#[test]
+fn relogin_reutiliza_controle_e_preserva_post_r_para_d_na_caixa_detalhada() {
+    let (saida, eventos, indice_criado) = executar_lista("listar-processos", false);
+    assert!(
+        saida.status.success(),
+        "{}; trilha {eventos:?}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(valor[0]["unidade"], "TESTE");
+    assert_eq!(valor[0]["requisicoes"], 6);
+    assert_eq!(
+        eventos,
+        [
+            "GET procedimento_controlar",
+            "GET raiz",
+            "POST login",
+            "GET inicializar",
+            "GET procedimento_controlar",
+            "POST procedimento_controlar"
+        ]
+    );
+    assert!(indice_criado);
 }
 
 #[test]
