@@ -613,3 +613,6 @@ mod baixar_reuso;
 
 #[path = "aies_documento_interprocessos_cli/incluir_multiplo.rs"]
 mod incluir_multiplo;
+
+#[path = "aies_documento_interprocessos_cli/mesmo_processo.rs"]
+mod mesmo_processo;
