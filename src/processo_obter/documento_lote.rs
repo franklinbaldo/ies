@@ -43,6 +43,8 @@ pub(crate) fn obter_documento_na_arvore_do_lote<V: EnvioDoProcesso>(
             anexo: pedido.anexo,
             versoes,
             propriedades,
+            indice,
+            url_do_controle: sessao.url_do_controle,
         },
     )
 }
