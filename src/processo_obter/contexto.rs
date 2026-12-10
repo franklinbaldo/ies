@@ -1,4 +1,4 @@
-use super::abertura::{CAMPO, PESQUISA_RAPIDA};
+use super::abertura::{ArvoreAberta, CAMPO, PESQUISA_RAPIDA};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::ArvoreLida;
 use crate::formulario_web::{TelaServida, derivar_submissao};
@@ -81,7 +81,8 @@ impl Contexto<'_> {
             .registrar_documentos(&self.instalacao, &arvore.processo.id, &documentos);
     }
 
-    pub(super) fn aprender_arvore(&self, arvore: &ArvoreLida, acompanhar: Option<&str>) {
+    pub(super) fn aprender_arvore(&self, aberta: &ArvoreAberta) {
+        let arvore = &aberta.arvore;
         for anexado in &arvore.anexados {
             self.indice
                 .registrar_processo(&self.instalacao, &anexado.nup, &anexado.id);
@@ -111,29 +112,30 @@ impl Contexto<'_> {
                 destino.trabalhar.as_str(),
             );
         }
-        if let Some(link) = acompanhar
+        if let Ok(Some(endereco)) = &aberta.acompanhar
             && self.unidade_id.as_deref().is_some_and(|unidade| {
-                crate::consulta_do_controlador::id_decimal(link, "infra_unidade_atual").ok()
+                crate::consulta_do_controlador::id_decimal(endereco.as_str(), "infra_unidade_atual")
+                    .ok()
                     == Some(unidade)
             })
         {
             self.aprender_link(
                 AcaoDoSei::AcompanhamentoGerenciar,
                 &arvore.processo.id,
-                link,
+                endereco.as_str(),
             );
         }
         self.aprender_documentos(arvore);
+        self.aprender_exportacao(&aberta.exportacao, &arvore.processo.id);
+        if let Ok(Some(link)) = &aberta.relacionar {
+            self.aprender_relacionamento(&arvore.processo.id, link.as_str());
+        }
     }
 
     /// Exportação integral é uma oferta tipada por formato, processo e escopo
     /// corrente. A árvore já conferiu instalação, ação e alvo; aqui exigimos
     /// também sistema e unidade numéricos iguais aos do Controle da sessão.
-    pub(super) fn aprender_exportacao(
-        &self,
-        ofertas: &crate::arvore_processo::LinksExportacao,
-        id: &str,
-    ) {
+    fn aprender_exportacao(&self, ofertas: &crate::arvore_processo::LinksExportacao, id: &str) {
         for (acao, oferta) in [
             (AcaoDoSei::ProcedimentoGerarPdf, &ofertas.pdf),
             (AcaoDoSei::ProcedimentoGerarZip, &ofertas.zip),
@@ -157,7 +159,7 @@ impl Contexto<'_> {
 
     /// A árvore já conferiu origem, ação e processo. O formulário ainda será
     /// lido e conferido antes de uma confirmação.
-    pub(super) fn aprender_relacionamento(&self, id: &str, url: &str) {
+    fn aprender_relacionamento(&self, id: &str, url: &str) {
         use crate::consulta_do_controlador::id_decimal;
         if let (Some(sistema), Some(unidade)) = (&self.sistema_id, &self.unidade_id)
             && id_decimal(url, "infra_sistema") == Ok(sistema.as_str())

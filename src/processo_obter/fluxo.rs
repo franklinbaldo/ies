@@ -256,17 +256,7 @@ pub(super) fn abrir_processo<V: EnvioDoProcesso>(
         },
     };
     let (arvore_lida, unidade, resolvido_por) = aberto;
-    let acompanhar = arvore_lida
-        .acompanhar
-        .as_ref()
-        .ok()
-        .and_then(Option::as_ref)
-        .map(|link| link.as_str());
-    contexto.aprender_arvore(&arvore_lida.arvore, acompanhar);
-    contexto.aprender_exportacao(&arvore_lida.exportacao, &arvore_lida.arvore.processo.id);
-    if let Ok(Some(link)) = &arvore_lida.relacionar {
-        contexto.aprender_relacionamento(&arvore_lida.arvore.processo.id, link.as_str());
-    }
+    contexto.aprender_arvore(&arvore_lida);
     Ok((arvore_lida, unidade, resolvido_por))
 }
 
