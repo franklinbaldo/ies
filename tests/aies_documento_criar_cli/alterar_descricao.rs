@@ -182,3 +182,68 @@ fn cli_altera_descricao_recusando_oferta_de_outro_documento_no_indice() {
     assert_eq!(original.descricao, "Anterior");
     assert_eq!(alvo.descricao, "Alvo conferido pelo cadastro");
 }
+
+#[test]
+fn cadastro_lido_por_documento_obter_antecipa_previa_de_edicao() {
+    let pasta = Pasta::nova();
+    let mut criar_documento = criar(true);
+    criar_documento.extend(["--descricao", "Descrição existente"]);
+    let (saidas, trilha, estado) = executar_jornada(
+        &pasta,
+        false,
+        FalhaEdicao::Nenhuma,
+        false,
+        true,
+        |banco, _| copia_editavel::semear_revisao_na_criacao(banco),
+        |comando, _| {
+            [
+                comando(&criar_documento),
+                comando(&[
+                    "--json",
+                    "documento",
+                    "--processo",
+                    NUP,
+                    "1000002",
+                    "--com-propriedades",
+                ]),
+                comando(&[
+                    "--json",
+                    "documento",
+                    "--processo",
+                    NUP,
+                    "alterar",
+                    "1000002",
+                    "--descricao",
+                    "Descrição proposta",
+                ]),
+            ]
+        },
+    );
+    for saida in &saidas {
+        assert!(
+            saida.status.success(),
+            "{} (trilha: {trilha:?})",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+    }
+    let leitura = json(&saidas[1]);
+    assert_eq!(leitura["propriedades"]["descricao"], "Descrição existente");
+    let previa = json(&saidas[2]);
+    assert_eq!(previa["descricao_anterior"], "Descrição existente");
+    assert_eq!(previa["id_documento"], "2");
+    assert_eq!(previa["estado"], "previa");
+    assert_eq!(previa["requisicoes"], 1, "{trilha:?}");
+    assert!(
+        trilha
+            .last()
+            .unwrap()
+            .starts_with("GET documento_alterar: 200")
+    );
+    assert!(
+        trilha
+            .iter()
+            .all(|pedido| !pedido.starts_with("POST documento_alterar:"))
+    );
+    assert_eq!(estado.documentos[1].descricao, "Descrição existente");
+    assert_eq!(leitura["requisicoes"], 3, "{trilha:?}");
+}
