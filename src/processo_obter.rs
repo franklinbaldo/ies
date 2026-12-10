@@ -96,15 +96,9 @@ pub(crate) use documento::{
 pub(crate) use documento::{FotoDaVersao, SemVersaoAtual, VersoesDoDocumento, obter_documento};
 pub(crate) use erro::ErroProcessoObter;
 pub(crate) use fluxo::{
-<<<<<<< HEAD
     abrir_arvore_pelo_trabalho, abrir_arvore_pelo_trabalho_com_html, abrir_para_escrever,
     abrir_para_escrever_com_tela_de_marcadores, obter_processo, reler_arvore_apos_escrita,
-    reler_arvore_do_destino, reler_arvore_publicada,
-=======
-    abrir_arvore_pelo_trabalho, abrir_para_escrever, abrir_para_escrever_com_tela_de_marcadores,
-    obter_processo, reler_arvore_apos_escrita, reler_arvore_do_destino, reler_arvore_publicada,
-    reler_html_da_arvore_publicada,
->>>>>>> a2f09a1b0 (Reusa a árvore publicada ao conferir ciência do processo)
+    reler_arvore_do_destino, reler_arvore_publicada, reler_html_da_arvore_publicada,
 };
 
 /// GET que devolve também o `Location` (302 como dado, nunca seguido).
