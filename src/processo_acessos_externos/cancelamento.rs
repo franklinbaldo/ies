@@ -1,10 +1,12 @@
 //! Cancelamento de acesso externo por identidade da linha e releitura.
-use super::{id_da_linha, ler, link_dos_acessos_externos};
+#[cfg(test)]
+use super::ler;
+use super::{abrir_lista, id_da_linha, ler_lista};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::{
     conferir_endereco_relativo, conferir_endereco_relativo_por,
 };
-use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::consulta_do_controlador::{ConsultaDoControlador, id_decimal};
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
     OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
@@ -12,9 +14,8 @@ use crate::formulario_web::{
 };
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
-use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
+use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::abrir_para_escrever;
 use crate::tela_html::{HtmlServido, arvore};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Domain, Processo, ProcessoAcao};
@@ -133,6 +134,14 @@ fn derivar(
     Ok(submetido)
 }
 
+fn mesmo_escopo(lista: &str, destino: &str) -> bool {
+    ["infra_sistema", "infra_unidade_atual"]
+        .into_iter()
+        .all(|campo| {
+            id_decimal(lista, campo).is_ok_and(|valor| id_decimal(destino, campo) == Ok(valor))
+        })
+}
+
 pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Processo(Processo {
         acao:
@@ -156,29 +165,41 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
         let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let (aberto, acoes) = abrir_para_escrever(
+        let lista = abrir_lista(
             sessao,
-            &leitura(numero, cli.unidade.as_deref(), false),
+            numero,
+            cli.unidade.as_deref(),
             indice,
             &mut rede,
+            true,
         )?;
-        let processo = aberto.arvore.processo;
-        let lista = link_dos_acessos_externos(&instalacao, &acoes.html_da_arvore, &processo.id)?;
-        let (antes, _) = obter_tela(&mut rede, &acoes.cookie, &lista)?;
-        let itens = ler(&instalacao, &antes, &processo.id)?;
+        let processo = &lista.id_processo;
+        let itens = &lista.itens;
         let item = itens
             .iter()
             .find(|item| item.id == *acesso)
             .context("AcessoExternoAusente")?;
         ensure!(item.cancelada_em.is_empty(), "AcessoExternoJaCancelado");
-        let modal = oferta(&instalacao, &antes, &processo.id, acesso)?;
-        let (html, mime) = obter_tela(&mut rede, &acoes.cookie, &modal)?;
+        let modal = oferta(&instalacao, &lista.html, processo, acesso)?;
+        if lista.de_oferta_guardada {
+            ensure!(
+                mesmo_escopo(&lista.url, &modal),
+                "EscopoDoCancelamentoDivergente"
+            );
+        }
+        let (html, mime) = obter_tela(&mut rede, &lista.cookie, &modal)?;
         let tela = TelaServida {
             url: &modal,
             html: &html,
             codificacao: codificacao_da_tela(&mime).context("CharsetDeCancelamentoInesperado")?,
         };
-        let submissao = derivar(&instalacao, &tela, &processo.id, acesso, motivo)?;
+        let submissao = derivar(&instalacao, &tela, processo, acesso, motivo)?;
+        if lista.de_oferta_guardada {
+            ensure!(
+                mesmo_escopo(&lista.url, submissao.url()),
+                "EscopoDoCancelamentoDivergente"
+            );
+        }
         let cancelado_em = if *confirmar {
             let resposta = enviar_submissao_via(submissao, sessao.cookie, |post, cookie| {
                 rede.post(post, cookie)
@@ -189,10 +210,19 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 "CancelamentoDeAcessoExternoIncerto"
             );
 
-            let (depois, _) = obter_tela(&mut rede, &acoes.cookie, &lista)
+            let (depois, _) = obter_tela(&mut rede, &lista.cookie, &lista.url)
                 .context("CancelamentoDeAcessoExternoIncerto")?;
-            let resultado = ler(&instalacao, &depois, &processo.id)
+            let resultado = ler_lista(&instalacao, &depois, processo)
                 .context("CancelamentoDeAcessoExternoIncerto")?;
+            if lista.de_oferta_guardada {
+                ensure!(
+                    resultado.sistema.as_deref() == id_decimal(&lista.url, "infra_sistema").ok()
+                        && resultado.unidade.as_deref()
+                            == id_decimal(&lista.url, "infra_unidade_atual").ok(),
+                    "CancelamentoDeAcessoExternoIncerto"
+                );
+            }
+            let resultado = resultado.itens;
             let cancelado = resultado
                 .iter()
                 .find(|atual| atual.id == *acesso)
@@ -217,7 +247,7 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
         };
         if cli.json {
             let mut valor = json!({
-                "processo": processo.nup, "id_acesso_externo": acesso, "estado": estado,
+                "processo": numero.as_str(), "id_acesso_externo": acesso, "estado": estado,
                 "motivo": motivo, "cancelada_em": cancelado_em, "requisicoes": rede.feitas(),
             });
             crate::indice_local::anexar_avisos(&mut valor, indice);
@@ -225,7 +255,7 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
         } else {
             println!(
                 "Acesso externo {acesso} do processo {}: {estado}. {motivo}",
-                processo.nup
+                numero.as_str()
             );
         }
         Ok(())

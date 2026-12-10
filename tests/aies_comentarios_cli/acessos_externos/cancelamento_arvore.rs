@@ -59,13 +59,19 @@ fn data_hora_publicada(valor: &Value) {
 }
 
 #[test]
-fn arvore_guardada_reduz_cancelamento_sem_mudar_post_ou_releitura() {
+fn lista_guardada_reduz_cancelamento_sem_mudar_post_ou_releitura() {
+    for unidade in [&[][..], &["--unidade", "TESTE"][..]] {
+        conferir_cancelamento(unidade);
+    }
+}
+
+fn conferir_cancelamento(unidade: &[&str]) {
     let ensaiar = |opcao_indice| {
         com_bancada(Modo::Completa, preparar, |chamar| {
-            let lista = json(&chamar(&[LISTAR, &[opcao_indice]].concat()));
-            let previa = json(&chamar(&[CANCELAR, &[opcao_indice]].concat()));
+            let lista = json(&chamar(&[unidade, LISTAR, &[opcao_indice]].concat()));
+            let previa = json(&chamar(&[unidade, CANCELAR, &[opcao_indice]].concat()));
             let confirmado = json(&chamar(
-                &[CANCELAR, &["--confirmar", opcao_indice]].concat(),
+                &[unidade, CANCELAR, &["--confirmar", opcao_indice]].concat(),
             ));
             (lista, previa, confirmado)
         })
@@ -85,8 +91,8 @@ fn arvore_guardada_reduz_cancelamento_sem_mudar_post_ou_releitura() {
     assert_eq!(confirmado_com_indice["estado"], "cancelado");
     data_hora_publicada(&confirmado_com_indice);
     data_hora_publicada(&confirmado_sem_indice);
-    assert_eq!(previa_com_indice["requisicoes"], 3);
-    assert_eq!(confirmado_com_indice["requisicoes"], 5);
+    assert_eq!(previa_com_indice["requisicoes"], 2);
+    assert_eq!(confirmado_com_indice["requisicoes"], 4);
     assert_eq!(previa_sem_indice["requisicoes"], 5);
     assert_eq!(confirmado_sem_indice["requisicoes"], 7);
     assert_eq!(
@@ -96,10 +102,8 @@ fn arvore_guardada_reduz_cancelamento_sem_mudar_post_ou_releitura() {
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
-            "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
             "GET acesso_externo_cancelar",
-            "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
             "GET acesso_externo_cancelar",
             "POST acesso_externo_cancelar",

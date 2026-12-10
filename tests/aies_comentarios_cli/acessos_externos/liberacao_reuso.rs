@@ -210,7 +210,7 @@ fn listar_liberar_e_revogar_o_mesmo_acesso_reusa_a_arvore() {
     let (com_indice, trilha_quente) = ensaiar("__indice");
     for (etapas, trilha, esperadas) in [
         (sem_indice, trilha_fria, [4, 6, 8, 5, 7, 4]),
-        (com_indice, trilha_quente, [4, 5, 7, 3, 5, 1]),
+        (com_indice, trilha_quente, [4, 5, 7, 2, 4, 1]),
     ] {
         let [
             inicial,
