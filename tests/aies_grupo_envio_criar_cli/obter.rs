@@ -55,3 +55,41 @@ fn cli_obter_por_id_reusa_link_da_lista_e_preserva_fallback_sem_indice() {
     );
     assert_eq!(estado.catalogo.0.len(), 1);
 }
+
+#[test]
+fn grupo_criado_e_consultado_com_o_mesmo_indice() {
+    let ((criado, obtido, corte), eventos, estado) =
+        bancada::executar_com(None, None, |cli, trilha| {
+            let criado = cli.executar_lupa(&args_criar(true));
+            let corte = requisicoes(&trilha.lock().unwrap());
+            let obtido = cli.executar_lupa(&["--json", "grupo-envio", "obter", "1"]);
+            (criado, obtido, corte)
+        });
+    assert!(criado.status.success(), "{criado:?}; {eventos:?}");
+    assert!(obtido.status.success(), "{obtido:?}; {eventos:?}");
+    let criado: Value = serde_json::from_slice(&criado.stdout).unwrap();
+    let obtido: Value = serde_json::from_slice(&obtido.stdout).unwrap();
+    assert_eq!(criado["estado"], "criado");
+    assert_eq!(criado["grupo"]["id"], "1");
+    assert_eq!(obtido["grupo"], criado["grupo"]);
+    assert_eq!(estado.catalogo.0.len(), 1);
+    let http: Vec<_> = eventos
+        .iter()
+        .filter(|evento| evento.starts_with("GET ") || evento.starts_with("POST "))
+        .map(String::as_str)
+        .collect();
+    let (criacao, consulta) = http.split_at(corte);
+    assert_eq!(criacao.len(), 8, "{http:?}");
+    assert_eq!(consulta, ["GET grupo_unidade_consultar"], "{http:?}");
+    assert_eq!(super::post_mutador(&eventos), 1, "{http:?}");
+    assert_eq!(obtido["requisicoes"], consulta.len());
+    assert!(
+        consulta.iter().all(|acao| acao.starts_with("GET ")),
+        "{consulta:?}"
+    );
+    eprintln!(
+        "criação={}; consulta={}; trilha={http:?}",
+        criacao.len(),
+        consulta.len()
+    );
+}

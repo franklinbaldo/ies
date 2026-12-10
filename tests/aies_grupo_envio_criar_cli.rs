@@ -391,3 +391,9 @@ mod exclusao;
 
 #[path = "aies_grupo_envio_criar_cli/obter.rs"]
 mod obter;
+
+#[path = "aies_grupo_envio_criar_cli/alterar_obter.rs"]
+mod alterar_obter;
+
+#[path = "aies_grupo_envio_criar_cli/membro_repetido.rs"]
+mod membro_repetido;
