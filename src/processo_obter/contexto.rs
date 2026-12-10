@@ -172,6 +172,25 @@ impl Contexto<'_> {
         }
     }
 
+    pub(super) fn aprender_ofertas_documentais(&self, html: &str, processo: &str, documento: &str) {
+        if !self.indice.ligado() {
+            return;
+        }
+        if let Ok(url) =
+            crate::documento_publicacoes::link(&self.instalacao, html, documento, processo)
+        {
+            self.aprender_link_escopado(AcaoDoSei::PublicacaoListar, documento, &url);
+        }
+        if let Some((alvo, url)) = crate::documento_comentarios::oferta_da_arvore(
+            &self.instalacao,
+            html,
+            documento,
+            processo,
+        ) {
+            self.aprender_link_escopado(AcaoDoSei::ComentarioListar, &alvo, &url);
+        }
+    }
+
     /// O `action` da pesquisa rápida publicado nesta tela, se houver.
     pub(super) fn aprender_pesquisa_rapida(
         &self,

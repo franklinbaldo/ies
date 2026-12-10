@@ -131,6 +131,6 @@ pub(super) fn guardar(
     );
 }
 
-fn alvo_documental(processo: &str, documento: &str) -> String {
+pub(super) fn alvo_documental(processo: &str, documento: &str) -> String {
     format!("documento:{processo}:{documento}")
 }

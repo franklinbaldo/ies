@@ -81,6 +81,57 @@ fn fluxo_sem_indice() -> ((Value, Value), Vec<String>) {
 }
 
 #[test]
+fn ler_documento_e_comentar_reusa_oferta_sem_pular_releitura() {
+    for unidade in [None, Some("TESTE")] {
+        let ((leitura, confirmacao, relido), eventos) =
+            com_bancada(Modo::Completa, preparar, |chamar| {
+                let leitura = json(&chamar(&[ABRIR, &[DOCUMENTO, "__indice"]].concat()));
+                let mut args = [
+                    ABRIR,
+                    &[
+                        "comentar",
+                        DOCUMENTO,
+                        "--texto",
+                        TEXTO,
+                        "--confirmar",
+                        "__indice",
+                    ],
+                ]
+                .concat();
+                if let Some(unidade) = unidade {
+                    args.extend(["--unidade", unidade]);
+                }
+                let confirmacao = json(&chamar(&args));
+                let relido = json(&chamar(
+                    &[ABRIR, &["comentarios", DOCUMENTO, "__indice"]].concat(),
+                ));
+                (leitura, confirmacao, relido)
+            });
+        let leituras = leitura["requisicoes"].as_u64().unwrap() as usize;
+        assert_eq!(leituras, 4, "{eventos:?}");
+        assert_eq!(confirmacao["requisicoes"], 4, "{eventos:?}");
+        assert_eq!(confirmacao["confirmado"], true);
+        assert_eq!(relido["total"], 1);
+        assert_eq!(relido["comentarios"][0]["texto"], TEXTO);
+        assert_eq!(relido["comentarios"][0]["id"], confirmacao["id_comentario"]);
+        assert_eq!(
+            eventos[leituras..],
+            [
+                "GET comentario_listar",
+                "GET comentario_cadastrar",
+                "POST comentario_cadastrar",
+                "GET comentario_listar",
+                "GET comentario_listar",
+            ]
+        );
+        eprintln!(
+            "unidade={unidade:?}; leitura={leituras}; confirmação={}; consulta={}; HTTP {eventos:?}",
+            confirmacao["requisicoes"], relido["requisicoes"]
+        );
+    }
+}
+
+#[test]
 fn arvore_indexada_reduz_comentario_documental_sem_pular_releitura() {
     let ((previa_indexada, confirmado_indexado), eventos_indexados) = fluxo_indexado();
     let ((previa_sem_indice, confirmado_sem_indice), eventos_sem_indice) = fluxo_sem_indice();
