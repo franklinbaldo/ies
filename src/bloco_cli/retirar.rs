@@ -254,12 +254,9 @@ pub(super) fn executar(
     if confirmar {
         let limite = "Retirada não confirmada. Consulte o bloco antes de repetir";
         let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let releitura = documentos::observar(
-            Abertura::nova(&sessao, &colheita, &mut envio),
-            Some(&foto.unidade),
-            bloco,
-        )
-        .context(limite)?;
+        let releitura =
+            documentos::reler(Abertura::nova(&sessao, &colheita, &mut envio), &foto, bloco)
+                .context(limite)?;
         requisicoes += 1 + releitura.requisicoes;
         conferir_retorno(resposta.context(limite)?, &foto.instalacao, bloco, &oferta)
             .context(limite)?;
