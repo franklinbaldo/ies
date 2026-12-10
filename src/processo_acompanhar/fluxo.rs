@@ -1,6 +1,7 @@
 //! Prévia e inclusão confirmada de Acompanhamento Especial (#254).
 //! GET da barra e cadastro, POST único somente com --confirmar,
 //! seguido por GET explícito de verificação; nenhum redirect seguido.
+use super::reuso::{formulario_do_gerenciador_confere, gerenciador_guardado};
 use super::{
     Acompanhamento, ErroAcompanhar, acompanhamentos_da_lista, alvo_para_deixar, conferir_inclusao,
     escolher_grupo, grupos_do_cadastro,
@@ -9,7 +10,7 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::formulario_web::{
     CampoDeTexto, RespostaDoEnvio, SubmissaoDerivada, enviar_submissao_via,
 };
-use crate::indice_local::IndiceLocal;
+use crate::indice_local::{ChaveDoLink, IndiceLocal};
 use crate::instalacao::Instalacao;
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, leitura};
@@ -93,6 +94,7 @@ fn adicionar_da_lista(
     instalacao: &Instalacao,
     html: &crate::tela_html::HtmlServido,
     id: &str,
+    unidade_id: Option<&str>,
 ) -> Result<String, ErroAcompanhar> {
     let dom = crate::tela_html::arvore(html);
     let mut urls = Vec::new();
@@ -109,7 +111,14 @@ fn adicionar_da_lista(
             .strip_prefix("location.href='")
             .and_then(|v| v.strip_suffix("';").or_else(|| v.strip_suffix("'")))
             .ok_or(ErroAcompanhar::TelaDeAcompanhamentoInesperada)?;
-        urls.push(url_do_cadastro(instalacao, url, id)?);
+        let url = url_do_cadastro(instalacao, url, id)?;
+        if unidade_id.is_some_and(|esperada| {
+            crate::consulta_do_controlador::id_decimal(&url, "infra_unidade_atual").ok()
+                != Some(esperada)
+        }) {
+            return Err(ErroAcompanhar::TelaDeAcompanhamentoInesperada);
+        }
+        urls.push(url);
     }
     match urls.as_slice() {
         [url] => Ok(url.to_owned()),
@@ -201,16 +210,28 @@ fn ler_estado_gerenciador<V: EnvioDoProcesso>(
     cookie: &str,
     id: &str,
     unidade: &str,
+    unidade_id: Option<&str>,
     pedido: &Pedido<'_>,
 ) -> Result<LeituraDoGerenciador, ErroAcompanhar> {
     let res = rede.get_sem_seguir(link, cookie)?;
     let mut exclusao = None;
     let (antes, url_cadastro) = if res.resposta.status_code == 302 {
         let url = redirecionamento_do_gerenciar(instalacao, res.localizacao.as_deref(), link, id)?;
+        if unidade_id.is_some_and(|esperada| {
+            crate::consulta_do_controlador::id_decimal(&url, "infra_unidade_atual").ok()
+                != Some(esperada)
+        }) {
+            return Err(ErroAcompanhar::RedirecionamentoDeAcompanhamentoInesperado);
+        }
         (Vec::new(), Some(url))
     } else {
         let mime = res.resposta.mime.clone();
         let html = decodificar_resposta(res.resposta)?;
+        if let Some(unidade_id) = unidade_id
+            && !formulario_do_gerenciador_confere(&html, id, unidade_id)
+        {
+            return Err(ErroAcompanhar::TelaDeAcompanhamentoInesperada);
+        }
         let antes = acompanhamentos_da_lista(&html)?;
         if pedido.deixar && pedido.confirmar {
             let alvo = antes
@@ -234,7 +255,7 @@ fn ler_estado_gerenciador<V: EnvioDoProcesso>(
         let url = if pedido.deixar {
             None
         } else {
-            Some(adicionar_da_lista(instalacao, &html, id)?)
+            Some(adicionar_da_lista(instalacao, &html, id, unidade_id)?)
         };
         (antes, url)
     };
@@ -243,6 +264,27 @@ fn ler_estado_gerenciador<V: EnvioDoProcesso>(
         url_cadastro,
         exclusao,
     })
+}
+
+fn formulario_do_gerenciador_confere(
+    html: &crate::tela_html::HtmlServido,
+    id: &str,
+    unidade_id: &str,
+) -> bool {
+    let dom = crate::tela_html::arvore(html);
+    let forms: Vec<_> = dom
+        .elementos("form")
+        .filter(|form| form.atributo("id") == Some("frmGerenciarAcompanhamento"))
+        .collect();
+    let [form] = forms.as_slice() else {
+        return false;
+    };
+    let Some(action) = form.atributo("action") else {
+        return false;
+    };
+    crate::consulta_do_controlador::id_decimal(action, "id_procedimento") == Ok(id)
+        && crate::consulta_do_controlador::id_decimal(action, "infra_unidade_atual")
+            == Ok(unidade_id)
 }
 
 /// Prévia completa sem escrita, no máximo um GET da lista, mais um do cadastro.
@@ -258,29 +300,97 @@ pub(crate) fn previa<V: EnvioDoProcesso>(
     let instalacao =
         Instalacao::interpretar(sessao.origem).ok_or(ErroAcompanhar::OrigemNaoAutorizada)?;
     let mut rede = Contador::novo(envio);
-    let (aberto, acoes) = abrir_para_escrever(
-        sessao,
-        &leitura(pedido.nup, pedido.unidade, true),
-        indice,
-        &mut rede,
-    )?;
-    let unidade = aberto.unidade.ok_or(ErroAcompanhar::UnidadeNaoPublicada)?;
-    let id = aberto.arvore.processo.id;
-    let link = acoes.acompanhar?.ok_or(ErroAcompanhar::LinkNaoPublicado)?;
-    let cookie = acoes.cookie.clone();
-    let LeituraDoGerenciador {
-        antes,
-        url_cadastro,
-        exclusao,
-    } = ler_estado_gerenciador(
-        &mut rede,
-        &instalacao,
-        link.as_str(),
-        &cookie,
-        &id,
-        &unidade,
-        pedido,
-    )?;
+    let guardado = gerenciador_guardado(sessao, pedido, indice, &instalacao);
+    let estado_guardado = if let Some(guardado) = &guardado {
+        match ler_estado_gerenciador(
+            &mut rede,
+            &instalacao,
+            guardado.link.url(),
+            &guardado.cookie,
+            &guardado.id,
+            &guardado.unidade,
+            Some(&guardado.unidade_id),
+            pedido,
+        ) {
+            Ok(estado) => Some(estado),
+            Err(ErroAcompanhar::TelaDeAcompanhamentoInesperada) => {
+                indice.esquecer_link_lido(
+                    &instalacao,
+                    ChaveDoLink {
+                        geracao_sessao: &crate::sessao_login::geracao_da_sessao(&guardado.cookie),
+                        unidade: &guardado.unidade_id,
+                        acao: AcaoDoSei::AcompanhamentoGerenciar,
+                        alvo: &guardado.id,
+                    },
+                    guardado.link.url(),
+                );
+                None
+            }
+            Err(ErroAcompanhar::Transporte(ref falha))
+                if falha
+                    .status_http()
+                    .is_some_and(|status| matches!(status.status, 404 | 410)) =>
+            {
+                indice.esquecer_link_lido(
+                    &instalacao,
+                    ChaveDoLink {
+                        geracao_sessao: &crate::sessao_login::geracao_da_sessao(&guardado.cookie),
+                        unidade: &guardado.unidade_id,
+                        acao: AcaoDoSei::AcompanhamentoGerenciar,
+                        alvo: &guardado.id,
+                    },
+                    guardado.link.url(),
+                );
+                None
+            }
+            Err(erro) => return Err(erro),
+        }
+    } else {
+        None
+    };
+    let (
+        id,
+        unidade,
+        link,
+        cookie,
+        unidade_id,
+        LeituraDoGerenciador {
+            antes,
+            url_cadastro,
+            exclusao,
+        },
+    ) = if let (Some(guardado), Some(estado)) = (guardado, estado_guardado) {
+        (
+            guardado.id,
+            guardado.unidade,
+            guardado.link.url().to_owned(),
+            guardado.cookie,
+            Some(guardado.unidade_id),
+            estado,
+        )
+    } else {
+        let (aberto, acoes) = abrir_para_escrever(
+            sessao,
+            &leitura(pedido.nup, pedido.unidade, true),
+            indice,
+            &mut rede,
+        )?;
+        let unidade = aberto.unidade.ok_or(ErroAcompanhar::UnidadeNaoPublicada)?;
+        let id = aberto.arvore.processo.id;
+        let link = acoes.acompanhar?.ok_or(ErroAcompanhar::LinkNaoPublicado)?;
+        let cookie = acoes.cookie.clone();
+        let estado = ler_estado_gerenciador(
+            &mut rede,
+            &instalacao,
+            link.as_str(),
+            &cookie,
+            &id,
+            &unidade,
+            None,
+            pedido,
+        )?;
+        (id, unidade, link.as_str().to_owned(), cookie, None, estado)
+    };
     let mut submissao: Option<SubmissaoDerivada> = None;
     let grupos = if pedido.deixar {
         None
@@ -331,22 +441,25 @@ pub(crate) fn previa<V: EnvioDoProcesso>(
             sessao,
             &instalacao,
             &id,
-            link.as_str(),
+            &link,
             &cookie,
             &antes,
             plano,
             submissao,
+            unidade_id.as_deref(),
         );
     }
     let submissao = submissao.ok_or(ErroAcompanhar::TelaDeAcompanhamentoInesperada)?;
     confirmar_inclusao(
         &mut rede,
         sessao,
-        link.as_str(),
+        &id,
+        &link,
         &cookie,
         &antes,
         plano,
         submissao,
+        unidade_id.as_deref(),
     )
 }
 
@@ -355,11 +468,13 @@ pub(crate) fn previa<V: EnvioDoProcesso>(
 fn confirmar_inclusao<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     sessao: &SessaoDoProcesso<'_>,
+    id: &str,
     link: &str,
     cookie: &str,
     antes: &[Acompanhamento],
     mut plano: Previa,
     submissao: SubmissaoDerivada,
+    unidade_id: Option<&str>,
 ) -> Result<Previa, ErroAcompanhar> {
     let mut enviado = false;
     let resposta = enviar_submissao_via(submissao, sessao.cookie, |formulario, cookie| {
@@ -382,6 +497,9 @@ fn confirmar_inclusao<V: EnvioDoProcesso>(
         return Err(ErroAcompanhar::RedirecionamentoDeAcompanhamentoInesperado);
     }
     let html = decodificar_resposta(resposta.resposta).map_err(ErroAcompanhar::ReleituraFalhou)?;
+    if unidade_id.is_some_and(|unidade| !formulario_do_gerenciador_confere(&html, id, unidade)) {
+        return Err(ErroAcompanhar::AcompanhamentoNaoConfirmado);
+    }
     let depois = acompanhamentos_da_lista(&html)?;
     conferir_inclusao(antes, &depois, &plano.grupo, &plano.observacao)?;
     // Somente depois da prova exata podemos publicar o ID observado.

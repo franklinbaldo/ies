@@ -15,6 +15,7 @@ pub(super) fn confirmar_remocao<V: EnvioDoProcesso>(
     antes: &[Acompanhamento],
     mut plano: Previa,
     submissao: SubmissaoDerivada,
+    unidade_id: Option<&str>,
 ) -> Result<Previa, ErroAcompanhar> {
     let mut enviado = false;
     let resposta = enviar_submissao_via(submissao, sessao.cookie, |formulario, cookie| {
@@ -38,13 +39,19 @@ pub(super) fn confirmar_remocao<V: EnvioDoProcesso>(
                 )
             })
             .is_some_and(|consulta| {
+                let destino = format!("controlador.php?{consulta}");
                 crate::arvore_processo::conferir_endereco_relativo(
                     instalacao,
-                    &format!("controlador.php?{consulta}"),
+                    &destino,
                     AcaoDoSei::AcompanhamentoGerenciar,
                     id,
                 )
                 .is_ok()
+                    && unidade_id.is_none_or(|unidade| {
+                        crate::consulta_do_controlador::id_decimal(&destino, "infra_unidade_atual")
+                            .ok()
+                            == Some(unidade)
+                    })
             }),
         _ => false,
     };
@@ -61,6 +68,12 @@ pub(super) fn confirmar_remocao<V: EnvioDoProcesso>(
         }
         let url_cadastro =
             redirecionamento_do_gerenciar(instalacao, resposta.localizacao.as_deref(), link, id)?;
+        if unidade_id.is_some_and(|esperada| {
+            crate::consulta_do_controlador::id_decimal(&url_cadastro, "infra_unidade_atual").ok()
+                != Some(esperada)
+        }) {
+            return Err(ErroAcompanhar::RedirecionamentoDeAcompanhamentoInesperado);
+        }
         let (html_cadastro, _) = html_da_tela(rede, cookie, &url_cadastro).map_err(|erro| {
             if let ErroAcompanhar::Transporte(t) = erro {
                 ErroAcompanhar::ReleituraFalhou(t)
@@ -73,6 +86,11 @@ pub(super) fn confirmar_remocao<V: EnvioDoProcesso>(
     } else {
         let html =
             decodificar_resposta(resposta.resposta).map_err(ErroAcompanhar::ReleituraFalhou)?;
+        if unidade_id
+            .is_some_and(|unidade| !super::formulario_do_gerenciador_confere(&html, id, unidade))
+        {
+            return Err(ErroAcompanhar::AcompanhamentoNaoConfirmado);
+        }
         acompanhamentos_da_lista(&html)?
     };
     let confirmado = aceite

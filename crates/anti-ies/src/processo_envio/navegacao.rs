@@ -145,7 +145,7 @@ fn inserir_acao_acompanhamento(
         let hash = crate::protocolo_sintetico::INFRA_HASH;
         write!(
             acoes,
-            r#"<a href="controlador.php?acao=acompanhamento_gerenciar&amp;id_procedimento={id}&amp;infra_hash={hash}">Acompanhamento Especial</a>"#
+            r#"<a href="controlador.php?acao=acompanhamento_gerenciar&amp;id_procedimento={id}&amp;infra_unidade_atual=110000001&amp;infra_hash={hash}">Acompanhamento Especial</a>"#
         )
         .expect("formatação String");
     }

@@ -6,6 +6,8 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+const UNIDADE_ATUAL: &str = "110000001";
+
 /// Processo, unidade e fotografia já conferidos para a requisição.
 struct Contexto<'a> {
     banco: &'a Connection,
@@ -32,6 +34,9 @@ pub(crate) fn responder(
     );
     if !permitido {
         return Resposta::nova(Estado::MetodoNaoPermitido);
+    }
+    if parametro_unico(alvo, "infra_unidade_atual") != Some(UNIDADE_ATUAL) {
+        return Resposta::nova(Estado::RequisicaoInvalida);
     }
     let Some(id) = parametro_unico(alvo, "id_procedimento")
         .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
@@ -70,12 +75,16 @@ pub(crate) fn responder(
 
 fn url_gerenciar(id: &str) -> String {
     let hash = crate::protocolo_sintetico::INFRA_HASH;
-    format!("controlador.php?acao=acompanhamento_gerenciar&id_procedimento={id}&infra_hash={hash}")
+    format!(
+        "controlador.php?acao=acompanhamento_gerenciar&id_procedimento={id}&infra_unidade_atual={UNIDADE_ATUAL}&infra_hash={hash}"
+    )
 }
 
 fn url_cadastrar(id: &str) -> String {
     let hash = crate::protocolo_sintetico::INFRA_HASH;
-    format!("controlador.php?acao=acompanhamento_cadastrar&id_procedimento={id}&infra_hash={hash}")
+    format!(
+        "controlador.php?acao=acompanhamento_cadastrar&id_procedimento={id}&infra_unidade_atual={UNIDADE_ATUAL}&infra_hash={hash}"
+    )
 }
 
 fn excluir(contexto: &Contexto<'_>, observacao: &Observacao, corpo: &str) -> Resposta {
@@ -187,7 +196,7 @@ fn gerenciar(id: &str, observacao: Observacao) -> Resposta {
     }
     let hash = crate::protocolo_sintetico::INFRA_HASH;
     let destino = format!(
-        "controlador.php?acao=acompanhamento_excluir&acao_origem=acompanhamento_gerenciar&id_procedimento={id}&infra_hash={hash}"
+        "controlador.php?acao=acompanhamento_excluir&acao_origem=acompanhamento_gerenciar&id_procedimento={id}&infra_unidade_atual={UNIDADE_ATUAL}&infra_hash={hash}"
     );
     // `btnAdicionar` fica fora do formulário de exclusão, que só envia o oculto.
     let mut html = format!(
