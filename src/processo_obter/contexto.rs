@@ -128,7 +128,11 @@ impl Contexto<'_> {
         self.aprender_documentos(arvore);
         self.aprender_exportacao(&aberta.exportacao, &arvore.processo.id);
         if let Ok(Some(link)) = &aberta.relacionar {
-            self.aprender_relacionamento(&arvore.processo.id, link.as_str());
+            self.aprender_link_escopado(
+                AcaoDoSei::ProcedimentoRelacionar,
+                &arvore.processo.id,
+                link.as_str(),
+            );
         }
     }
 
@@ -157,15 +161,14 @@ impl Contexto<'_> {
         }
     }
 
-    /// A árvore já conferiu origem, ação e processo. O formulário ainda será
-    /// lido e conferido antes de uma confirmação.
-    fn aprender_relacionamento(&self, id: &str, url: &str) {
+    /// Guarda uma oferta cujo alvo já foi conferido pelo leitor da árvore.
+    pub(super) fn aprender_link_escopado(&self, acao: AcaoDoSei, id: &str, url: &str) {
         use crate::consulta_do_controlador::id_decimal;
         if let (Some(sistema), Some(unidade)) = (&self.sistema_id, &self.unidade_id)
             && id_decimal(url, "infra_sistema") == Ok(sistema.as_str())
             && id_decimal(url, "infra_unidade_atual") == Ok(unidade.as_str())
         {
-            self.aprender_link(AcaoDoSei::ProcedimentoRelacionar, id, url);
+            self.aprender_link(acao, id, url);
         }
     }
 

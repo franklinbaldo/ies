@@ -1,4 +1,4 @@
-use super::{ler, link};
+use super::{ler, ler_com_escopo, link};
 use crate::arvore_processo::{ler_arvore, nup_declarado_na_arvore};
 use crate::cassette::acervo::gravacao;
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate, html_da_resposta};
@@ -61,8 +61,8 @@ fn replay_publicacoes_documentais_ufrj_no_acervo() {
         ),
         "unidade numérica da árvore, oferta, GET e formulário deve coincidir"
     );
-    let itens =
-        ler(&instalacao, &tela, (&doc.id, &processo), numero).expect("lista original legível");
+    let itens = ler_com_escopo(&instalacao, &tela, (&doc.id, &processo), numero, Some(&url))
+        .expect("lista original confirma o escopo");
     let [item] = itens.as_slice() else {
         panic!("uma publicação observada");
     };

@@ -226,6 +226,20 @@ impl FimDaLeitura for LeituraDoNo<'_> {
         lido: NoLido<'_>,
         numero: &str,
     ) -> Result<DocumentoObtido, ErroDocumentoObter> {
+        if contexto.indice.ligado()
+            && let Ok(url) = crate::documento_publicacoes::link(
+                &contexto.instalacao,
+                lido.html.as_str(),
+                &lido.no.id,
+                &lido.processo.id,
+            )
+        {
+            contexto.aprender_link_escopado(
+                crate::acao_do_sei::AcaoDoSei::PublicacaoListar,
+                &lido.no.id,
+                &url,
+            );
+        }
         ler_do_no(&contexto.instalacao, rede, lido, self, numero)
     }
 }
