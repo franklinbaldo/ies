@@ -281,16 +281,20 @@ fn escrever_e_verificar<V: EnvioDoProcesso>(
     } else {
         None
     };
-    let link_novo = match (&dados.endereco_da_arvore, html_fresco) {
-        (Some(_), Some(html)) => crate::arvore_processo::ler_link_do_prazo(
+    let link_publicado = if let Some(html) = html_fresco {
+        crate::arvore_processo::ler_link_do_prazo(
             &instalacao,
             html.as_str(),
             &dados.id_procedimento,
         )
         .map_err(FalhaDoPrazo::LinkDePrazoRelidoIlegivel)?
-        .ok_or(FalhaDoPrazo::NaoConfirmado(None))?,
+    } else {
+        None
+    };
+    let link_novo = match link_publicado {
+        Some(link) => link,
         // Uma oferta ausente ou que expirou retoma a navegação normal.
-        (Some(_), None) | (None, _) => abrir_para_escrever(sessao, pedido, indice, rede)
+        None => abrir_para_escrever(sessao, pedido, indice, rede)
             .map_err(FalhaDoPrazo::ProcessoRelidoNaoAbriu)?
             .1
             .prazo
