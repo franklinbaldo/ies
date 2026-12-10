@@ -135,11 +135,7 @@ fn conferir_criacao_relacionada(com_indice: bool, unidade_explicita: bool) {
     } else {
         &abertura[..]
     };
-    let releitura_apos_post = match (unidade_explicita, com_indice) {
-        (false, _) => &abertura[3..],
-        (true, true) => &abertura[2..],
-        (true, false) => &abertura[..],
-    };
+    let releitura_apos_post = &abertura[3..];
     let confirmacao = [
         abertura_da_confirmacao,
         &[formulario, criar],
