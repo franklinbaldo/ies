@@ -27,6 +27,7 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -36,9 +37,11 @@ const CENARIO: &str = "bdd-256-01-blocos";
 struct Pasta(PathBuf);
 impl Pasta {
     fn nova() -> Self {
+        static PASTAS_CRIADAS: AtomicUsize = AtomicUsize::new(0);
+        let ordinal = PASTAS_CRIADAS.fetch_add(1, Ordering::Relaxed);
         let agora = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
         let pasta = std::env::temp_dir().join(format!(
-            "aies-retornos-{}-{}",
+            "aies-blocos-{}-{}-{ordinal}",
             std::process::id(),
             agora.as_nanos()
         ));
