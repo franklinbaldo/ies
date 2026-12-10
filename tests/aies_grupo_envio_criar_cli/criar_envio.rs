@@ -22,14 +22,14 @@ fn conferir_leituras_previa(leituras: &[String]) {
     for acao in ["GET grupo_unidade_listar", "GET grupo_unidade_consultar"] {
         assert_eq!(leituras.iter().filter(|p| p.as_str() == acao).count(), 1);
     }
-    // X, Y, Z, X: o fluxo consulta cada sigla, antes de deduplicar por ID.
+    // X, Y, Z, X: o fluxo faz uma consulta por sigla distinta.
     // Siglas sem "/" não têm fallback alargado nem órgão alternativo.
     assert_eq!(
         leituras
             .iter()
             .filter(|p| p.as_str() == "POST unidade_auto_completar_envio_processo")
             .count(),
-        4,
+        3,
         "{leituras:?}"
     );
 }
