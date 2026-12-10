@@ -131,9 +131,14 @@ fn busca_e_lista_pesquisas_salvas_compartilham_a_sessao() {
         &["usuario", "listar-pesquisas-salvas"],
         CONTEXTO,
         true,
-        |hash| [telas(hash)[1].clone()],
+        |hash| {
+            let [pesquisa, seletor] = telas(hash);
+            [pesquisa, seletor]
+        },
     );
     assert_eq!(busca_json["requisicoes"], 3);
+    assert_eq!(busca_json["unidade_exibida"], "TESTE");
+    assert_eq!(busca_json["resultado"], "sem_resultado");
     assert_eq!(
         json(&lista)["requisicoes"],
         2,
