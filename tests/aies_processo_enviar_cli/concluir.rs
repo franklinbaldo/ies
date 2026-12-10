@@ -124,37 +124,53 @@ fn concluir_sem_releitura_nao_confirma_e_nao_repete_o_post() {
 }
 
 #[test]
-fn concluir_e_reabrir_releem_arvore_publicada_com_indice_desligado() {
+fn concluir_e_reabrir_releem_arvore_publicada() {
     let concluir = ["--json", "processo", "concluir", NUP, "--confirmar"];
     let reabrir = ["--json", "processo", "reabrir", NUP, "--confirmar"];
-    let (saidas, trilha, estado) = executar_com_indice(&[&concluir, &reabrir], true);
-    for saida in &saidas {
-        assert!(saida.status.success(), "{saida:?}; HTTP {trilha:?}");
+
+    for (sem_indice, reabertura_esperada) in [(true, 7), (false, 5)] {
+        let (saidas, trilha, estado) = executar_com_indice(&[&concluir, &reabrir], sem_indice);
+        for saida in &saidas {
+            assert!(saida.status.success(), "{saida:?}; HTTP {trilha:?}");
+        }
+        let conclusao = json(&saidas[0]);
+        let reabertura = json(&saidas[1]);
+        let fim_da_conclusao = conclusao["requisicoes"].as_u64().unwrap() as usize;
+        let (trilha_conclusao, trilha_reabertura) = trilha.split_at(fim_da_conclusao);
+        assert_eq!(
+            reabertura["requisicoes"],
+            trilha_reabertura.len(),
+            "{trilha:?}"
+        );
+        assert!(
+            trilha_conclusao.ends_with(&[
+                String::from("POST procedimento_concluir"),
+                String::from("GET procedimento_visualizar"),
+            ]),
+            "{trilha:?}"
+        );
+        assert!(
+            trilha_reabertura.ends_with(&[
+                String::from("GET procedimento_reabrir"),
+                String::from("GET procedimento_visualizar"),
+            ]),
+            "{trilha:?}"
+        );
+        assert_eq!(
+            (trilha_conclusao.len(), trilha_reabertura.len()),
+            (7, reabertura_esperada),
+            "{trilha:?}"
+        );
+        assert_eq!(contar(&trilha, "POST procedimento_concluir"), 1);
+        assert_eq!(contar(&trilha, "GET procedimento_reabrir"), 1);
+        assert_eq!(conclusao["depois"], serde_json::json!([]));
+        assert_eq!(reabertura["depois"], serde_json::json!(["ORIGEM"]));
+        assert_eq!(estado.aberto_em, ["ORIGEM"]);
+        eprintln!(
+            "sem_indice={sem_indice}, concluir={}, reabrir={}, total={}; HTTP {trilha:?}",
+            trilha_conclusao.len(),
+            trilha_reabertura.len(),
+            trilha.len()
+        );
     }
-    let conclusao = json(&saidas[0]);
-    let reabertura = json(&saidas[1]);
-    let fim_da_conclusao = conclusao["requisicoes"].as_u64().unwrap() as usize;
-    let (trilha_conclusao, trilha_reabertura) = trilha.split_at(fim_da_conclusao);
-    assert_eq!(
-        reabertura["requisicoes"],
-        trilha_reabertura.len(),
-        "{trilha:?}"
-    );
-    assert!(
-        trilha_conclusao.ends_with(&[
-            String::from("POST procedimento_concluir"),
-            String::from("GET procedimento_visualizar"),
-        ]),
-        "{trilha:?}"
-    );
-    assert!(
-        trilha_reabertura.ends_with(&[
-            String::from("GET procedimento_reabrir"),
-            String::from("GET procedimento_visualizar"),
-        ]),
-        "{trilha:?}"
-    );
-    assert_eq!(conclusao["depois"], serde_json::json!([]));
-    assert_eq!(reabertura["depois"], serde_json::json!(["ORIGEM"]));
-    assert_eq!(estado.aberto_em, ["ORIGEM"]);
 }
