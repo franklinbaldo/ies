@@ -258,53 +258,103 @@ pub(crate) fn registrar<V: EnvioDoProcesso>(
         unidade_exigida: true,
         leitura_das_pastas: crate::processo_obter::LeituraDasPastas::Estrita,
     };
-    let (aberto, acoes) = abrir_para_escrever(sessao, &pedido, indice, &mut rede)?;
-    let endereco = acoes
-        .andamento?
-        .ok_or(ErroRegistrarAndamento::AcaoNaoOferecida)?;
-    let Andamentos::Lidos(antes) = aberto.andamentos else {
-        return Err(ErroRegistrarAndamento::HistoricoNaoPublicado);
-    };
-    let unidade = aberto
-        .unidade
-        .ok_or(ErroRegistrarAndamento::UnidadeNaoPublicada)?;
-    let cookie = acoes.cookie.clone();
-    let historico = acoes
-        .historico
-        .filter(|endereco| {
-            let controle = sessao.url_do_controle;
-            let contexto = (
-                id_decimal(controle, "infra_sistema"),
-                id_decimal(controle, "infra_unidade_atual"),
-            );
-            matches!(contexto, (Ok(sistema), Ok(unidade))
-                if compativel_com_unidade(endereco.as_str(), sistema, unidade))
-        })
-        .or_else(|| {
-            link_historico_guardado(
-                indice,
-                &instalacao,
-                sessao.url_do_controle,
-                &cookie,
-                &aberto.arvore.processo.id,
-            )
-        });
-    let (html, mime) = obter_tela(&mut rede, &cookie, endereco.as_str())?;
-    conferir_formulario(&html, &aberto.arvore.processo.id)?;
-    let codificacao =
-        codificacao_da_tela(&mime).ok_or(ErroRegistrarAndamento::CharsetNaoSuportado)?;
-    let tela = TelaServida {
-        url: endereco.as_str(),
-        html: &html,
-        codificacao,
-    };
-    let submissao = derivar_submissao(
-        &REGISTRAR,
+    let direta = reuso::abrir(
+        sessao,
+        numero,
+        texto,
+        unidade,
         &instalacao,
-        &tela,
-        Some(unidade.as_str()),
-        &[(TEXTO, texto)],
+        indice,
+        &mut rede,
     )?;
+    let (id, unidade, antes, historico, cookie, submissao) = if let Some(direta) = direta {
+        (
+            direta.id,
+            direta.unidade,
+            direta.antes,
+            Some(direta.historico),
+            direta.cookie,
+            direta.submissao,
+        )
+    } else {
+        let (aberto, acoes) = abrir_para_escrever(sessao, &pedido, indice, &mut rede)?;
+        let endereco = acoes
+            .andamento?
+            .ok_or(ErroRegistrarAndamento::AcaoNaoOferecida)?;
+        let Andamentos::Lidos(antes) = aberto.andamentos else {
+            return Err(ErroRegistrarAndamento::HistoricoNaoPublicado);
+        };
+        let unidade = aberto
+            .unidade
+            .ok_or(ErroRegistrarAndamento::UnidadeNaoPublicada)?;
+        let cookie = acoes.cookie.clone();
+        let historico = acoes
+            .historico
+            .clone()
+            .filter(|endereco| {
+                let controle = sessao.url_do_controle;
+                let contexto = (
+                    id_decimal(controle, "infra_sistema"),
+                    id_decimal(controle, "infra_unidade_atual"),
+                );
+                matches!(contexto, (Ok(sistema), Ok(unidade))
+                    if compativel_com_unidade(endereco.as_str(), sistema, unidade))
+            })
+            .or_else(|| {
+                link_historico_guardado(
+                    indice,
+                    &instalacao,
+                    sessao.url_do_controle,
+                    &cookie,
+                    &aberto.arvore.processo.id,
+                )
+            });
+        let (html, mime) = obter_tela(&mut rede, &cookie, endereco.as_str())?;
+        conferir_formulario(&html, &aberto.arvore.processo.id)?;
+        let codificacao =
+            codificacao_da_tela(&mime).ok_or(ErroRegistrarAndamento::CharsetNaoSuportado)?;
+        let tela = TelaServida {
+            url: endereco.as_str(),
+            html: &html,
+            codificacao,
+        };
+        let submissao = derivar_submissao(
+            &REGISTRAR,
+            &instalacao,
+            &tela,
+            Some(unidade.as_str()),
+            &[(TEXTO, texto)],
+        )?;
+        if !confirmar {
+            reuso::guardar_apos_previa(
+                sessao,
+                &instalacao,
+                indice,
+                reuso::OfertasDaPrevia {
+                    id: &aberto.arvore.processo.id,
+                    trabalho: acoes.trabalho_observado.as_deref(),
+                    arvore: acoes
+                        .endereco_da_arvore
+                        .as_ref()
+                        .map(|endereco| endereco.as_str()),
+                    historico: acoes.historico.as_ref(),
+                    acao: acoes.andamento.as_ref().ok().and_then(|link| {
+                        link.as_ref()
+                            .filter(|endereco| endereco.as_str() == submissao.url())
+                            .map(|endereco| endereco.as_str())
+                    }),
+                },
+            );
+        }
+        (
+            aberto.arvore.processo.id,
+            unidade,
+            antes,
+            historico,
+            cookie,
+            submissao,
+        )
+    };
     let mut resultado = Resultado {
         numero: numero.as_str().to_owned(),
         texto: texto.to_owned(),
@@ -324,11 +374,7 @@ pub(crate) fn registrar<V: EnvioDoProcesso>(
     });
     resultado.resposta_inesperada = match resposta {
         Ok(RespostaDoEnvio::Redirecionamento(r))
-            if localizacao_esperada(
-                r.localizacao(),
-                r.url_do_envio(),
-                &aberto.arvore.processo.id,
-            ) =>
+            if localizacao_esperada(r.localizacao(), r.url_do_envio(), &id) =>
         {
             None
         }
@@ -471,6 +517,7 @@ mod tests {
 
 #[cfg(test)]
 mod acervo;
+mod reuso;
 #[cfg(test)]
 #[path = "processo_andamento_registrar/tests_fluxo.rs"]
 mod tests_fluxo;

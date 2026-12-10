@@ -126,8 +126,8 @@ fn cli_reusa_trabalho_e_link_do_historico_apos_post() {
     let previa_quente = json(&previa_aquecida);
     let confirmado = json(&confirmacao);
     assert_eq!(frio["requisicoes"], 5);
-    assert_eq!(previa_quente["requisicoes"], 4);
-    assert_eq!(confirmado["requisicoes"], 6);
+    assert_eq!(previa_quente["requisicoes"], 3);
+    assert_eq!(confirmado["requisicoes"], 5);
     assert_eq!(confirmado["total_antes"], 1);
     assert_eq!(confirmado["total_depois"], 2);
     assert_eq!(confirmado["alterado"], true);
@@ -140,8 +140,25 @@ fn cli_reusa_trabalho_e_link_do_historico_apos_post() {
     let segmento_confirmacao = &eventos[apos_previa_aquecida..];
     assert!(segmento_frio.contains(&"GET procedimento_controlar".into()));
     assert!(segmento_previa.contains(&"GET procedimento_trabalhar".into()));
+    assert!(!segmento_previa.contains(&"GET procedimento_visualizar".into()));
+    assert_eq!(
+        segmento_previa
+            .iter()
+            .filter(|evento| *evento == "GET procedimento_consultar_historico")
+            .count(),
+        1
+    );
     assert!(!segmento_previa.contains(&"GET procedimento_controlar".into()));
     assert!(!segmento_previa.contains(&"POST protocolo_pesquisa_rapida".into()));
+    assert!(segmento_confirmacao.contains(&"GET procedimento_trabalhar".into()));
+    assert!(!segmento_confirmacao.contains(&"GET procedimento_visualizar".into()));
+    assert_eq!(
+        segmento_confirmacao
+            .iter()
+            .filter(|evento| *evento == "GET procedimento_consultar_historico")
+            .count(),
+        2
+    );
     let post = segmento_confirmacao
         .iter()
         .position(|evento| evento == "POST procedimento_atualizar_andamento")
