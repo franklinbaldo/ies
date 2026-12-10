@@ -79,6 +79,8 @@ fn grupo_criado_e_consultado_com_o_mesmo_indice() {
         .map(String::as_str)
         .collect();
     let (criacao, consulta) = http.split_at(corte);
+    assert_eq!(criacao.len(), 8, "{http:?}");
+    assert_eq!(consulta, ["GET grupo_unidade_consultar"], "{http:?}");
     assert_eq!(super::post_mutador(&eventos), 1, "{http:?}");
     assert_eq!(obtido["requisicoes"], consulta.len());
     assert!(
