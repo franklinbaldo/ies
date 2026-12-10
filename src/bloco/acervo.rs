@@ -13,6 +13,7 @@ mod anotar;
 mod conclusao;
 mod devolucao;
 mod filtros;
+mod menus_controle;
 use filtros::ler_lista_gravada;
 
 type Contagem = BTreeMap<(&'static str, String), BTreeMap<String, u64>>;
