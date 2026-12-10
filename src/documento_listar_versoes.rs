@@ -46,30 +46,43 @@ fn listar(
 ) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
-    let leitura = relogin_cli::ler(
+    let listar_com_controle = |controle_login: Option<&crate::sessao_login::ControleDoRelogin>| {
+        let referencias = transporte::sessao::ReferenciasDaSessao::ler(
+            &arquivos.url_controle,
+            &arquivos.origem,
+            &arquivos.cookie,
+        )
+        .map_err(|erro| ErroDocumentoObter::Processo(erro.into()))?;
+        let sessao = SessaoDoProcesso {
+            url_do_controle: referencias.url_do_controle(),
+            origem: referencias.origem(),
+            cookie: referencias.cookie(),
+        };
+        let pedido = PedidoDoDocumento {
+            numero,
+            processo,
+            unidade: cli.unidade.as_deref(),
+            anexo: PedidoDoAnexo::default(),
+        };
+        listar_versoes(
+            &sessao,
+            &pedido,
+            &indice,
+            &mut EnvioHttps,
+            relogin_cli::tela_do_proprio_relogin(&referencias, controle_login),
+        )
+    };
+    let leitura = relogin_cli::ler_reusando_controle(
         &arquivos,
         &indice,
         cli.unidade.as_deref(),
         ErroDocumentoObter::sessao_encerrada,
-        || {
-            let referencias = transporte::sessao::ReferenciasDaSessao::ler(
-                &arquivos.url_controle,
-                &arquivos.origem,
-                &arquivos.cookie,
-            )
-            .map_err(|erro| ErroDocumentoObter::Processo(erro.into()))?;
-            let sessao = SessaoDoProcesso {
-                url_do_controle: referencias.url_do_controle(),
-                origem: referencias.origem(),
-                cookie: referencias.cookie(),
-            };
-            let pedido = PedidoDoDocumento {
-                numero,
-                processo,
-                unidade: cli.unidade.as_deref(),
-                anexo: PedidoDoAnexo::default(),
-            };
-            listar_versoes(&sessao, &pedido, &indice, &mut EnvioHttps)
+        || listar_com_controle(None),
+        |relogado| match relogado {
+            crate::sessao_login::Relogado::LoginRealizado { controle, .. } => {
+                Some(listar_com_controle(Some(&controle)))
+            }
+            crate::sessao_login::Relogado::GeracaoJaTrocada => None,
         },
     );
     let (mut resultado, nota) = leitura.map_err(crate::documento_obter_cli::falha_da_leitura)?;
