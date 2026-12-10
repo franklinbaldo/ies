@@ -102,6 +102,125 @@ fn replay(formato: Formato, nomes: &[&str], acao: &str, formulario: &str) {
     );
 }
 
+/// Confere se a barra publica o mesmo link que abre o formulário e se ambos
+/// preservam o processo e os IDs numéricos de sistema/unidade. Não imprime URLs.
+#[test]
+#[ignore = "ZIP público conferido no cache; sem rede"]
+fn replay_escopo_das_ofertas_integrais_no_acervo() {
+    use crate::consulta_do_controlador::id_decimal;
+
+    fn escopo_compativel(url: &str, id: &str) -> bool {
+        id_decimal(url, "id_procedimento").ok() == Some(id)
+            && id_decimal(url, "infra_sistema")
+                .ok()
+                .is_some_and(|valor| valor.parse::<u64>().is_ok_and(|n| n > 0))
+            && id_decimal(url, "infra_unidade_atual")
+                .ok()
+                .is_some_and(|valor| valor.parse::<u64>().is_ok_and(|n| n > 0))
+    }
+
+    let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("cassettes/unb");
+    let cache =
+        PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("diretório de cassettes"));
+    for (formato, nomes, acao) in [
+        (
+            Formato::Pdf,
+            vec![
+                "processo-arquivo-pdf-unb--216a198480de.md",
+                "processo-arquivo-documentos-unb--4462ca5487d7.md",
+            ],
+            crate::acao_do_sei::AcaoDoSei::ProcedimentoGerarPdf,
+        ),
+        (
+            Formato::Zip,
+            vec!["documento-lote-pelo-zip-unb--05402e0f931b.md"],
+            crate::acao_do_sei::AcaoDoSei::ProcedimentoGerarZip,
+        ),
+    ] {
+        let formulario = match formato {
+            Formato::Pdf => "frmProcedimentoPdf",
+            Formato::Zip => "frmProcedimentoZip",
+        };
+        let mut formularios = 0;
+        let mut ofertas_com_escopo = 0;
+        let mut ofertas_literais_no_get = 0;
+        let mut urls_formulario_com_escopo = 0;
+        let mut actions_com_escopo = 0;
+        for nome in nomes {
+            let card = raiz.join(nome);
+            let zip = ZipDoAcervo::ler(&cache.join(archive_filename(&card).unwrap())).unwrap();
+            let original = conferir_cassette_ate(&card, &zip, 120_000_000).unwrap();
+            let instalacao = gravacao::instalacao(&original.json).unwrap();
+            let respostas = gravacao::respostas(&original.json);
+            for (i, resposta) in respostas.iter().enumerate() {
+                if resposta.operacao != acao.como_na_url()
+                    || resposta.metodo != "GET"
+                    || resposta.status != 200
+                {
+                    continue;
+                }
+                let html = HtmlServido::de_teste(&html_da_resposta(resposta.interacao).unwrap());
+                if !html.as_str().contains(formulario) {
+                    continue;
+                }
+                let Some(id) = gravacao::id_procedimento(resposta.interacao) else {
+                    continue;
+                };
+                formularios += 1;
+                let link_arvore = respostas[..i]
+                    .iter()
+                    .rev()
+                    .filter(|anterior| {
+                        anterior.operacao == "procedimento_visualizar"
+                            && anterior.metodo == "GET"
+                            && gravacao::id_procedimento(anterior.interacao).as_deref()
+                                == Some(id.as_str())
+                    })
+                    .find_map(|arvore| {
+                        let html = html_da_resposta(arvore.interacao).ok()?;
+                        let links = crate::arvore_processo::ler_exportacao_da_barra(
+                            &instalacao,
+                            &html,
+                            &id,
+                        );
+                        match acao {
+                            crate::acao_do_sei::AcaoDoSei::ProcedimentoGerarPdf => links
+                                .pdf
+                                .ok()?
+                                .flatten()
+                                .map(|link| link.as_str().to_owned()),
+                            crate::acao_do_sei::AcaoDoSei::ProcedimentoGerarZip => links
+                                .zip
+                                .ok()?
+                                .flatten()
+                                .map(|link| link.as_str().to_owned()),
+                            _ => None,
+                        }
+                    });
+                if let Some(link) = link_arvore {
+                    ofertas_com_escopo += usize::from(escopo_compativel(&link, &id));
+                    ofertas_literais_no_get += usize::from(
+                        resposta.interacao["response"]["url"].as_str() == Some(link.as_str()),
+                    );
+                }
+                let dom = arvore(html.as_str());
+                if let Some(action) = localizar_formulario(&dom, formulario)
+                    .unwrap()
+                    .atributo("action")
+                {
+                    actions_com_escopo += usize::from(escopo_compativel(action, &id));
+                }
+                let url = resposta.interacao["response"]["url"].as_str().unwrap_or("");
+                urls_formulario_com_escopo += usize::from(escopo_compativel(url, &id));
+            }
+        }
+        assert!(formularios > 0, "nenhum formulário original de {formato:?}");
+        println!(
+            "{formato:?}: formulários={formularios}, oferta com processo/sistema/unidade={ofertas_com_escopo}, oferta igual ao GET={ofertas_literais_no_get}, URL do formulário com escopo={urls_formulario_com_escopo}, action com escopo={actions_com_escopo}"
+        );
+    }
+}
+
 #[test]
 #[ignore = "ZIP público conferido no cache; sem rede"]
 fn replay_de_processo_exportar_no_acervo() {
