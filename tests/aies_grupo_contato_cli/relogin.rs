@@ -2,7 +2,7 @@ use super::bancada;
 use super::fixture_tls::{Pasta, identidade};
 use native_tls::TlsAcceptor;
 use serde_json::Value;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::net::TcpListener;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -69,6 +69,7 @@ fn executar(
         "usuario=sintetico\nsenha=ficticia\norgao=TESTE\n",
     );
     let indice = pasta.0.join("indice").join("ies.sqlite3");
+    let indice_servidor = indice.clone();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let porta = listener.local_addr().unwrap().port();
     let parar = Arc::new(AtomicBool::new(false));
@@ -142,22 +143,29 @@ fn executar(
                     &["Content-Type: text/html; charset=UTF-8"],
                     &controle(oferece_menu),
                 ),
-                _ if acao == "grupo_contato_listar" => responder(
-                    &mut canal,
-                    if lista_recusada {
-                        "404 Not Found"
+                _ if acao == "grupo_contato_listar" => {
+                    let corpo = if lista_recusada {
+                        String::new()
                     } else {
-                        "200 OK"
-                    },
-                    &["Content-Type: text/html; charset=UTF-8"],
-                    if lista_recusada { "" } else { &lista() },
-                ),
+                        lista()
+                    };
+                    responder(
+                        &mut canal,
+                        if lista_recusada {
+                            "404 Not Found"
+                        } else {
+                            "200 OK"
+                        },
+                        &["Content-Type: text/html; charset=UTF-8"],
+                        &corpo,
+                    );
+                }
                 _ => panic!("requisição inesperada: {metodo} {acao}"),
             }
             canal.flush().unwrap();
             fase += 1;
         }
-        (eventos, indice.exists())
+        (eventos, indice_servidor.exists())
     });
     let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
     comando

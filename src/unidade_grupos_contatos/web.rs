@@ -13,6 +13,7 @@ use crate::transporte::{self, FalhaTransporte, RespostaWeb};
 use crate::url_observada::UrlHttps;
 use crate::{configuracao, controle_reconhecido, relogin_cli};
 use serde_json::{json, to_value};
+use std::cell::Cell;
 use std::io::Read;
 
 #[derive(Debug, thiserror::Error)]
@@ -156,7 +157,9 @@ fn ler_listagem_via_controle<R: Read>(
 ) -> Result<(String, Lista, u8), ErroLeitura> {
     let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
     let mut requisicoes = ContagemDeRequisicoes::default();
+    let tentou_oferta = Cell::new(false);
     let mut requisitar = |url: &str, cookie: &str| {
+        tentou_oferta.set(true);
         requisicoes.registrar();
         get(url, cookie)
     };
@@ -173,7 +176,7 @@ fn ler_listagem_via_controle<R: Read>(
     {
         return Ok((unidade, lista, requisicoes.total_u8()));
     }
-    let controle_login = (requisicoes.total_u8() == 0)
+    let controle_login = (!tentou_oferta.get())
         .then_some(controle_login)
         .flatten()
         .filter(|controle| {
