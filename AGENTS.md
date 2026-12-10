@@ -16,7 +16,7 @@ description: Desenvolvimento, validação e operação da CLI para o SEI
 - Reuse a sessão e os links oferecidos pelo SEI. Valide instalação, sessão, unidade e alvo antes de usar um link do índice. Se ele falhar nessa validação, descarte-o e retome a navegação normal.
 - O índice guarda URLs absolutas. Antes de usar um validador de links relativos, confira a base da instalação e passe só o caminho e a consulta esperados pelo validador.
 - Reserve `ler_tela_via` para o Controle. Para um destino publicado, confira a ação e o escopo e use `ler_tela_contada` ou, com transporte injetado, `decodificar_tela_get`.
-- Se mudar a navegação, meça o efeito e atualize a [matriz de requisições](docs/performance/matriz-requisicoes.md).
+- Se mudar a navegação, meça o efeito e atualize a linha da operação na [matriz de requisições](docs/performance/matriz-requisicoes.md). Reúna as variantes de sessão, índice e unidade nessa linha e rode `uv run --no-project python scripts/test_matriz_requisicoes.py` antes de publicar.
 - Na matriz, diferencie o subtotal do transporte da jornada completa da CLI. Conte abertura, escrita e releitura pela trilha observada. Ao testar uma jornada, colete as trilhas de todas as etapas antes de comparar os totais. Em caso de divergência, mostre as contagens e ações HTTP de cada etapa.
 - Em testes de reúso pela CLI, configure explicitamente o índice em cada subprocesso. Use uma URL fictícia do Controle com a unidade numérica das ofertas e compare a sequência HTTP sem índice e com o índice aquecido.
 - Nos testes anti-IES, ponha `IES_INDICE_FILE` em um subdiretório inicialmente ausente da pasta privada temporária (por exemplo `indice/ies.sqlite3`); o IES não habilita o índice se a pasta existente não for privada.

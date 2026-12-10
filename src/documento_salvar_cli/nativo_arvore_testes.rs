@@ -264,25 +264,73 @@ fn replay_editor_nativo_no_acervo_projecao_multissecao() {
         || PathBuf::from(std::env::var("HOME").unwrap()).join(".cache/ies"),
         PathBuf::from,
     );
-    for relativo in [
-        "cassettes/unb/documento-escritas-unb--36a904749e20.md",
-        "cassettes/ufrj/documento-escritas-ufrj--2241d2a8f71b.md",
+    for (relativo, mesma_montagem_esperada) in [
+        ("cassettes/unb/documento-escritas-unb--36a904749e20.md", 0),
+        ("cassettes/ufrj/documento-escritas-ufrj--2241d2a8f71b.md", 1),
     ] {
         let card = raiz.join(relativo);
         let nome = archive_filename(&card).unwrap();
         let zip = ZipDoAcervo::ler(&cache.join(nome)).unwrap();
         let captura = conferir_cassette_ate(&card, &zip, 120_000_000).unwrap();
-        let mut total = 0;
-        for resposta in gravacao::respostas(&captura.json) {
-            if resposta.operacao == "editor_montar"
-                && resposta.metodo == "GET"
-                && resposta.status == 200
+        let respostas = gravacao::respostas(&captura.json);
+        let montagens: Vec<_> = respostas
+            .iter()
+            .filter(|r| r.operacao == "editor_montar" && r.metodo == "GET" && r.status == 200)
+            .collect();
+        assert_eq!(montagens.len(), 3);
+        for resposta in &montagens {
+            let pagina = html_da_resposta(resposta.interacao).unwrap();
+            conferir_projecao_multissecao(&HtmlServido::de_teste(&pagina));
+        }
+        let assinaturas: Vec<_> = respostas
+            .iter()
+            .filter(|r| {
+                r.operacao == "documento_verificar_assinatura"
+                    && r.metodo == "GET"
+                    && r.status == 200
+            })
+            .collect();
+        let comparavel = montagens.windows(2).filter(|duas| {
+            let anterior = duas[0];
+            let posterior = duas[1];
+            let identidade = gravacao::parametro(anterior.interacao, "id_documento");
+            identidade.len() == 1
+                && identidade == gravacao::parametro(posterior.interacao, "id_documento")
+                && respostas.iter().any(|r| {
+                    r.passo > anterior.passo
+                        && r.passo < posterior.passo
+                        && r.operacao == "editor_salvar"
+                        && r.metodo == "POST"
+                })
+        });
+        let mut pares = 0;
+        let mut mesma_montagem = 0;
+        let mut mesma_assinatura = 0;
+        for duas in comparavel {
+            pares += 1;
+            let anterior = duas[0];
+            let posterior = duas[1];
+            let url_anterior = anterior.interacao["response"]["url"].as_str();
+            let url_posterior = posterior.interacao["response"]["url"].as_str();
+            if url_anterior.is_some() && url_anterior == url_posterior {
+                mesma_montagem += 1;
+            }
+            let consulta_anterior = assinaturas.iter().rev().find(|r| r.passo < anterior.passo);
+            let consulta_posterior = assinaturas
+                .iter()
+                .rev()
+                .find(|r| r.passo > anterior.passo && r.passo < posterior.passo);
+            if let (Some(antes), Some(depois)) = (consulta_anterior, consulta_posterior)
+                && antes.interacao["response"]["url"].as_str().is_some()
+                && antes.interacao["response"]["url"] == depois.interacao["response"]["url"]
             {
-                let pagina = html_da_resposta(resposta.interacao).unwrap();
-                conferir_projecao_multissecao(&HtmlServido::de_teste(&pagina));
-                total += 1;
+                mesma_assinatura += 1;
             }
         }
-        assert_eq!(total, 3);
+        assert_eq!(
+            (pares, mesma_montagem, mesma_assinatura),
+            (1, mesma_montagem_esperada, 0),
+            "{relativo}"
+        );
     }
 }
