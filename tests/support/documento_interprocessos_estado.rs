@@ -36,6 +36,7 @@ fn semear_documento_sem_src(banco: &Connection, origem: &Instalacao) {
 #[derive(Clone, Copy)]
 pub(super) enum EstadoExtra {
     Nenhum,
+    MesmoProcesso,
     SemSrc,
     Cancelado,
     NumeroRepetido,
@@ -271,6 +272,11 @@ fn semear_documentos_iniciais(
     .into_iter()
     .take(if com_segundo { 2 } else { 1 })
     {
+        let (processo, nup, corpo) = if id == "43" && matches!(modo, EstadoExtra::MesmoProcesso) {
+            ("7", NUP_A, "Conteudo do segundo documento na mesma arvore")
+        } else {
+            (processo, nup, corpo)
+        };
         documento_versoes::guardar(
             banco,
             CENARIO,
@@ -354,6 +360,7 @@ pub(super) fn estado(com_segundo: bool, modo: EstadoExtra) -> (Connection, Insta
 
     match modo {
         EstadoExtra::Nenhum
+        | EstadoExtra::MesmoProcesso
         | EstadoExtra::RevogadoAoVisualizar
         | EstadoExtra::TituloTrocadoAoVisualizar
         | EstadoExtra::SessaoRevogadaAoVisualizar
