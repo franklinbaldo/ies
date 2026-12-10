@@ -123,12 +123,12 @@ fn escopo_de_arvore_processual(url: &str, processo: &str) -> bool {
         return false;
     };
     let mut ids = consulta.valores("id_procedimento");
-    (consulta.sem_chaves_repetidas()
+    consulta.sem_chaves_repetidas()
         && consulta.acao() == Ok(AcaoDoSei::ProcedimentoVisualizar.como_na_url())
         && ids.next() == Some(processo)
         && ids.next().is_none()
         && consulta.valores("id_documento").next().is_none()
-        && consulta.valores("id_protocolo").next().is_none())
+        && consulta.valores("id_protocolo").next().is_none()
 }
 
 pub(super) fn ausencia_comprovada(
