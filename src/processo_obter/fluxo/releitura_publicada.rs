@@ -90,7 +90,9 @@ fn oferta_de_arvore_que_volta_sem_raiz_reabre_pelo_roteiro_normal() {
     ambiente.indice = IndiceLocal::desligado();
     let arvore = || a::arvore(&[a::UNIDADE], a::vazio());
     let mut respostas = a::abertura(arvore());
-    respostas.push(a::ok("<html><body>Árvore indisponível</body></html>"));
+    respostas.push(a::ok(
+        "<html><body>Árvore indisponível</body></html>".to_owned(),
+    ));
     respostas.extend(a::abertura(arvore()));
     let (lido, pedidos) = a::rodar_com(&ambiente, respostas, |sessao, nup, indice, rede| {
         let pedido = leitura(nup, None, false);
