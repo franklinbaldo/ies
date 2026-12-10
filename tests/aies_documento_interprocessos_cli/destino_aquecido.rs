@@ -1,4 +1,5 @@
 use super::*;
+use crate::NUP_B;
 
 #[test]
 fn destino_previamente_aberto_reutiliza_arvore_fresca_apos_mover() {
