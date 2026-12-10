@@ -168,6 +168,7 @@ enum RespostaPost {
     Original,
     Recusa403,
     Historico302,
+    ArvoreDiretaInvalida,
 }
 
 // O backend persiste antes de a bancada substituir o aceite por recusa.
@@ -177,6 +178,7 @@ fn responder_local(
     pedido: &[u8],
     evento: &str,
     resposta_post: RespostaPost,
+    arvore_direta_invalida: bool,
 ) -> Vec<u8> {
     let mut backend = TcpStream::connect(endereco).unwrap();
     backend.write_all(pedido).unwrap();
@@ -185,7 +187,7 @@ fn responder_local(
     backend.read_to_end(&mut resposta).unwrap();
     if evento == "POST procedimento_atribuicao_cadastrar" {
         resposta = match resposta_post {
-            RespostaPost::Original => resposta,
+            RespostaPost::Original | RespostaPost::ArvoreDiretaInvalida => resposta,
             RespostaPost::Recusa403 => {
                 b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()
             }
@@ -195,6 +197,14 @@ fn responder_local(
                 b"HTTP/1.1 302 Found\r\nLocation: controlador.php?acao=arvore_visualizar&acao_origem=procedimento_atribuicao_cadastrar\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()
             }
         };
+    }
+    if arvore_direta_invalida {
+        let corpo = "<html><body>Árvore ainda não disponível</body></html>";
+        return format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
+            corpo.len()
+        )
+        .into_bytes();
     }
     resposta
 }
@@ -337,6 +347,57 @@ fn executar_com_previa(
     indice: ModoDoIndice,
     fluxo: FluxoDeExecucao,
 ) -> ExecucaoAtribuicao {
+    executar_com_opcoes(OpcoesDaExecucao {
+        json,
+        remover,
+        escolha_previa,
+        confirmar,
+        resposta_post,
+        indice,
+        fluxo,
+        unidade: None,
+    })
+}
+
+struct OpcoesDaExecucao<'a> {
+    json: bool,
+    remover: bool,
+    escolha_previa: Option<&'a str>,
+    confirmar: bool,
+    resposta_post: RespostaPost,
+    indice: ModoDoIndice,
+    fluxo: FluxoDeExecucao,
+    unidade: Option<&'a str>,
+}
+
+fn executar_com_unidade(
+    resposta_post: RespostaPost,
+    indice: ModoDoIndice,
+    unidade: &str,
+) -> ExecucaoAtribuicao {
+    executar_com_opcoes(OpcoesDaExecucao {
+        json: true,
+        remover: false,
+        escolha_previa: None,
+        confirmar: true,
+        resposta_post,
+        indice,
+        fluxo: FluxoDeExecucao::Confirmacao,
+        unidade: Some(unidade),
+    })
+}
+
+fn executar_com_opcoes(opcoes: OpcoesDaExecucao<'_>) -> ExecucaoAtribuicao {
+    let OpcoesDaExecucao {
+        json,
+        remover,
+        escolha_previa,
+        confirmar,
+        resposta_post,
+        indice,
+        fluxo,
+        unidade,
+    } = opcoes;
     let previa_antes = !matches!(fluxo, FluxoDeExecucao::Confirmacao);
     let buscar_antes = matches!(fluxo, FluxoDeExecucao::BuscaNupPreviaEConfirmacao);
     let pasta = Pasta::nova();
@@ -417,7 +478,20 @@ fn executar_com_previa(
                 .unwrap();
             let mut canal = tls.accept(tcp).unwrap();
             let (bytes, evento) = pedido(&mut canal);
-            let resposta = responder_local(endereco, &bytes, &evento, resposta_post);
+            let arvore_direta_invalida = resposta_post == RespostaPost::ArvoreDiretaInvalida
+                && evento == "GET procedimento_visualizar"
+                && eventos_proxy
+                    .lock()
+                    .unwrap()
+                    .last()
+                    .is_some_and(|anterior| anterior == "POST procedimento_atribuicao_cadastrar");
+            let resposta = responder_local(
+                endereco,
+                &bytes,
+                &evento,
+                resposta_post,
+                arvore_direta_invalida,
+            );
             eventos_proxy.lock().unwrap().push(evento);
             canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
@@ -428,6 +502,9 @@ fn executar_com_previa(
         argumentos.push("--json");
     }
     argumentos.extend(["processo", "atribuir", NUP]);
+    if let Some(unidade) = unidade {
+        argumentos.extend(["--unidade", unidade]);
+    }
     if remover {
         argumentos.push("--remover");
     } else {
@@ -554,3 +631,6 @@ mod busca_nup_jornada;
 
 #[path = "aies_atribuicao_cli/listagem_reuso.rs"]
 mod listagem_reuso;
+
+#[path = "aies_atribuicao_cli/unidade_explicita.rs"]
+mod unidade_explicita;
