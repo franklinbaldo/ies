@@ -51,6 +51,50 @@ fn cli_cancelar_com_unidade_explicita_e_indice_vazio_rele_arvore_publicada() {
     conferir_cancelamento_com_releitura(&[], true, true);
 }
 
+#[test]
+fn cli_cancelar_com_unidade_faz_fallback_se_a_arvore_direta_expira() {
+    let pasta = Pasta::nova();
+    let args = [
+        "--json",
+        "documento",
+        "--unidade",
+        "TESTE",
+        "cancelar",
+        DOC,
+        "--motivo",
+        "Teste ficticio",
+        "--confirmar",
+        "__sem_indice",
+        "__eventos",
+        "__medir",
+    ];
+    let saida = executar_com_indisponivel(&pasta, &args, 9, 6);
+    assert!(
+        saida.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let feito = json(&saida);
+    assert_eq!(feito["confirmado"], true);
+    assert_eq!(feito["unidade"], "TESTE");
+    assert_eq!(feito["requisicoes"], 9);
+    let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(
+        eventos.lines().collect::<Vec<_>>(),
+        [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_cancelar",
+            "POST documento_cancelar",
+            "GET procedimento_visualizar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+        ]
+    );
+}
+
 fn conferir_cancelamento_com_releitura(
     processo: &[&str],
     unidade_explicita: bool,
