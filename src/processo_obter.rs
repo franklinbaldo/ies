@@ -92,6 +92,7 @@ pub(crate) use documento::{
     abrir_documento_na_arvore_com_controle, listar_versoes, obter_documento_com_propriedades,
     obter_documento_na_arvore_do_lote, obter_foto_atual_na_arvore, obter_foto_para_editar,
     reler_documento_com_unidade, reler_documento_publicado, reler_html_do_documento_publicado,
+    reler_html_do_documento_publicado_com_unidade,
 };
 #[cfg(test)]
 pub(crate) use documento::{FotoDaVersao, SemVersaoAtual, VersoesDoDocumento, obter_documento};
