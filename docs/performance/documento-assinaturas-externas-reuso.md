@@ -28,8 +28,9 @@ unidade numérica e o sistema da oferta.
 
 A CLI lista as liberações, faz a prévia, confirma o cancelamento e lista
 novamente. Sem índice, são 4 + 5 + 7 + 4 = 20 requisições. Com índice
-inicialmente vazio, são 4 + 3 + 5 + 1 = 13. A lista final ainda consulta o
-SEI e reflete o cancelamento. A confirmação faz um POST e relê o
-gerenciador antes de devolver o recibo.
+inicialmente vazio nos dois braços, são 4 + 3 + 5 + 1 = 13 antes da
+mudança e 4 + 2 + 4 + 1 = 11 com o reúso da lista. A economia está na
+prévia e na confirmação. O POST continua único, seguido de releitura,
+e a consulta final confere o estado no SEI.
 
-[Bancada de cancelamento](../../tests/aies_comentarios_cli/assinaturas_externas/cancelamento_indexado.rs)
+[Bancada de cancelamento](../../tests/aies_comentarios_cli/assinaturas_externas/cancelamento_indexado.rs) · [Antes da mudança](https://github.com/franklinbaldo/ies/actions/runs/48507718721) · [Com a lista guardada](https://github.com/franklinbaldo/ies/actions/runs/48507690683) · [Replay UFRJ](https://github.com/franklinbaldo/ies/actions/runs/48507723590)
