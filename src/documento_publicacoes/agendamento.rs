@@ -12,7 +12,8 @@ use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
 use crate::processo_obter::{
-    DocumentoNaArvoreAberto, PedidoDoAnexo, PedidoDoDocumento, abrir_documento_com_unidade,
+    DocumentoNaArvoreAberto, PedidoDoAnexo, PedidoDoDocumento, ResolvidoPor,
+    abrir_documento_com_unidade, abrir_documento_na_arvore,
 };
 use crate::tela_html::{Elemento, arvore};
 use crate::unidade_retornos::DataCivil;
@@ -260,7 +261,6 @@ fn preparar(
 fn oferta_no_escopo(
     instalacao: &Instalacao,
     controle: &str,
-    url_arvore: &str,
     url: &str,
     html: &crate::tela_html::HtmlServido,
     doc: Documento<'_>,
@@ -271,11 +271,6 @@ fn oferta_no_escopo(
     ) else {
         return false;
     };
-    if id_decimal(url_arvore, "infra_sistema") != Ok(sistema)
-        || id_decimal(url_arvore, "infra_unidade_atual") != Ok(unidade)
-    {
-        return false;
-    }
     let dom = arvore(html);
     let mut forms = dom.com_id(FORM);
     let Some(form) = forms.next() else {
@@ -389,16 +384,15 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         };
         let mut url = oferta(&instalacao, &aberto.html, documento(&aberto))?;
         let (mut html, mut mime) = obter_tela(&mut rede, &aberto.cookie, &url)?;
-        let escopo_valido = aberto.arvore_publicada.as_ref().is_some_and(|arvore| {
-            oferta_no_escopo(
+        let escopo_valido = aberto.resolvido_por == ResolvidoPor::IndiceLink
+            && oferta_no_escopo(
                 &instalacao,
                 sessao.url_do_controle,
-                arvore.as_str(),
                 &url,
                 &html,
                 documento(&aberto),
-            )
-        });
+            );
+        let atalho_verificado = tentou_arvore_indexada && escopo_valido;
         if tentou_arvore_indexada && !escopo_valido {
             aberto = abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?;
             url = oferta(&instalacao, &aberto.html, documento(&aberto))?;
@@ -437,8 +431,20 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
                     resposta.url_do_envio(),
                     doc,
                 )?;
-                let arvore_fresca =
-                    super::reler_arvore(sessao, &leitura, indice, &mut rede, &aberto)?;
+                let arvore_fresca = if atalho_verificado {
+                    let releitura = abrir_documento_na_arvore(sessao, &leitura, indice, &mut rede)?;
+                    ensure!(
+                        releitura.resolvido_por == ResolvidoPor::IndiceLink
+                            && releitura.numero == doc.numero
+                            && releitura.id_documento == doc.id
+                            && releitura.processo.id == doc.processo
+                            && releitura.processo.nup == aberto.processo.nup,
+                        "Documento, processo ou NUP divergente na releitura"
+                    );
+                    releitura.html
+                } else {
+                    super::reler_arvore(sessao, &leitura, indice, &mut rede, &aberto)?
+                };
                 let url_lista = link(&instalacao, &arvore_fresca, doc.id, doc.processo)?;
                 let (lista, _) = obter_tela(&mut rede, &aberto.cookie, &url_lista)?;
                 conferir_lista(&instalacao, &lista, doc, &veiculo, &motivo, &pedido)?;
