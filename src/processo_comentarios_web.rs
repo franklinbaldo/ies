@@ -68,14 +68,18 @@ pub(crate) fn link_guardado(
     indice: &IndiceLocal,
     instalacao: &crate::instalacao::Instalacao,
 ) -> Result<Option<LinkDaListaGuardado>, FalhaTransporte> {
-    if unidade.is_some() {
-        return Ok(None);
-    }
     let Ok(unidade_id) = crate::indice_local::unidade_dos_links(sessao.url_do_controle) else {
         return Ok(None);
     };
     let cookie = sessao.cookie.lido()?;
     let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
+    if unidade.is_some_and(|pedida| {
+        indice
+            .unidade_observada(instalacao, &geracao)
+            .is_none_or(|observada| !pedida.split_whitespace().eq(observada.split_whitespace()))
+    }) {
+        return Ok(None);
+    }
     let Some(id) = indice.id_por_nup(instalacao, nup.as_str()) else {
         return Ok(None);
     };
@@ -103,6 +107,11 @@ pub(crate) fn link_guardado(
         })
         .is_none()
         || validacao::conferir_unidade_da_consulta(&url, &unidade_id).is_err()
+        || unidade.is_some()
+            && !crate::consulta_do_controlador::id_decimal(sessao.url_do_controle, "infra_sistema")
+                .is_ok_and(|sistema| {
+                    crate::colheita_do_controle::compativel_com_unidade(&url, sistema, &unidade_id)
+                })
     {
         indice.esquecer_link_lido(instalacao, chave, &url);
         return Ok(None);
