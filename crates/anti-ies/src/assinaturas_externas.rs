@@ -22,7 +22,7 @@ fn url(acao: &str, origem: &str, processo: &str, documento: &str) -> String {
 
 pub(crate) fn url_gerenciar(processo: &str, documento: &str) -> String {
     format!(
-        "{}&acao_retorno=arvore_visualizar&infra_unidade_atual=110000001",
+        "{}&acao_retorno=arvore_visualizar&infra_sistema=100000100&infra_unidade_atual=110000001",
         url(GERENCIAR, "arvore_visualizar", processo, documento)
     )
 }

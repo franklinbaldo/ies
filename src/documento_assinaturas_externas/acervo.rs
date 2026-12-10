@@ -70,6 +70,7 @@ fn contar_releituras_diretas(respostas: &[Resposta<'_>], instalacao: &Instalacao
     let mut anteriores = BTreeMap::new();
     let mut diretas = 0;
     let mut com_escopo = 0;
+    let mut com_sistema = 0;
     for lista in respostas.iter().filter(|p| {
         (p.metodo, p.operacao, p.status) == ("GET", "assinatura_externa_gerenciar", 200)
     }) {
@@ -110,10 +111,16 @@ fn contar_releituras_diretas(respostas: &[Resposta<'_>], instalacao: &Instalacao
             })
         {
             com_escopo += 1;
+            if super::id_da_url(url, "infra_sistema").is_ok_and(|sistema| {
+                acao_do_formulario.and_then(|acao| super::id_da_url(acao, "infra_sistema").ok())
+                    == Some(sistema)
+            }) {
+                com_sistema += 1;
+            }
         }
     }
     println!(
         "Assinaturas externas UFRJ: {diretas} releituras diretas, {com_escopo} com formulário e unidade conferidos"
     );
-    assert_eq!((diretas, com_escopo), (2, 2));
+    assert_eq!((diretas, com_escopo, com_sistema), (2, 2, 2));
 }

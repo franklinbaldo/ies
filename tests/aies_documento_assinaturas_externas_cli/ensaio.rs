@@ -312,7 +312,7 @@ fn json(saida: &Output) -> Value {
 }
 
 #[test]
-fn cli_lista_assinaturas_externas_reusa_a_oferta_sem_unidade() {
+fn cli_lista_assinaturas_externas_reusa_a_oferta_com_ou_sem_unidade() {
     let args = ["--json", "documento", "assinaturas-externas", DOC];
     let pasta_sem_indice = Pasta::nova();
     let mut sem_indice = args.to_vec();
@@ -400,13 +400,15 @@ fn cli_lista_assinaturas_externas_reusa_a_oferta_sem_unidade() {
     for campo in ["numero", "processo", "liberacoes"] {
         assert_eq!(com_unidade[campo], direto[campo], "{campo}");
     }
-    assert_eq!(com_unidade["requisicoes"], 3);
-    assert_eq!(
-        eventos(&pasta),
-        [
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
-            "GET assinatura_externa_gerenciar"
-        ]
+    assert_eq!(com_unidade["requisicoes"], 1);
+    assert_eq!(eventos(&pasta), ["GET assinatura_externa_gerenciar"]);
+
+    let divergente = [&["--unidade", "OUTRA"][..], &indexada].concat();
+    let resposta = executar(&pasta, &divergente);
+    assert!(!resposta.status.success());
+    assert!(
+        !eventos(&pasta)
+            .iter()
+            .any(|evento| evento == "GET assinatura_externa_gerenciar")
     );
 }
