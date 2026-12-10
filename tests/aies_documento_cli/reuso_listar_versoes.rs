@@ -34,6 +34,19 @@ fn conferir_indice_aquecido(pasta: &Pasta) {
         arvore_guardada, 1,
         "árvore não foi guardada na unidade da URL de Controle"
     );
+    let oferta_historico: i64 = banco
+        .query_row(
+            "SELECT count(*) FROM link_assinado \
+             WHERE origem=?1 AND unidade='110000001' \
+             AND acao='documento_versao_listar'",
+            [ORIGEM],
+            |linha| linha.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        oferta_historico, 0,
+        "esta fixture aquece apenas a árvore, não publica o link do histórico"
+    );
     let trabalho: String = banco
         .query_row(
             "SELECT url FROM link_assinado \
@@ -105,13 +118,16 @@ fn conferir_leituras(args: &[&str], quente_esperada: usize) {
         );
         assert!(eventos_quentes.contains(&"GET procedimento_trabalhar"));
     } else {
-        assert_eq!(eventos_quentes, ["GET documento_versao_listar"]);
+        assert_eq!(
+            eventos_quentes,
+            ["GET procedimento_visualizar", "GET documento_versao_listar"]
+        );
     }
 }
 
 #[test]
 fn cli_lista_versoes_em_duas_requisicoes_com_arvore_guardada() {
-    conferir_leituras(&["--json", "documento", "listar-versoes", DOC], 1);
+    conferir_leituras(&["--json", "documento", "listar-versoes", DOC], 2);
 }
 
 #[test]
