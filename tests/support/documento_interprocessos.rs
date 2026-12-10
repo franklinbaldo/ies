@@ -140,24 +140,9 @@ fn aceitar_ate(escuta: &TcpListener, parar: &AtomicBool) -> Option<TcpStream> {
 mod estado_simulado;
 use estado_simulado::{EstadoExtra, estado};
 
-fn acao_do_pedido(cab: &[u8]) -> String {
-    let primeira = std::str::from_utf8(cab).unwrap().lines().next().unwrap();
-    let metodo = primeira.split_whitespace().next().unwrap();
-    let acao = primeira
-        .split("acao=")
-        .nth(1)
-        .and_then(|s| s.split(&['&', ' '][..]).next())
-        .unwrap_or("sem_acao");
-    if acao == "documento_gerar_multiplo" {
-        let etapa = if primeira.contains("acao_origem=documento_gerar_multiplo") {
-            "geração"
-        } else {
-            "seleção"
-        };
-        return format!("{metodo} {acao} {etapa}");
-    }
-    format!("{metodo} {acao}")
-}
+#[path = "documento_interprocessos_acao.rs"]
+mod acao;
+use acao::acao_do_pedido;
 
 /// TCP e TLS exclusivamente no loopback, sem mudanças no transporte de produção.
 /// A saída do subprocesso encerra os dois ouvintes sem assumir número fixo
@@ -276,6 +261,18 @@ fn executar_com_estado(
     args: &[&str],
 ) -> (Output, Vec<String>) {
     executar_com_falha_de_releitura(com_segundo, modo, false, false, args)
+}
+
+fn executar_com_falha_de_releitura_com_aquecimento(
+    com_segundo: bool,
+    modo: EstadoExtra,
+    falhar_destino: bool,
+    com_indice: bool,
+    args: &[&str],
+) -> (Output, Vec<String>, Vec<String>) {
+    let (saida, _, trilha, _, aquecimento) =
+        executar_com_etapa_seguinte(com_segundo, modo, falhar_destino, com_indice, args, None);
+    (saida, trilha, aquecimento)
 }
 
 fn executar_com_etapa_seguinte(
@@ -498,9 +495,7 @@ fn executar_com_etapa_seguinte(
 
 #[path = "documento_interprocessos_mover_baixar.rs"]
 mod mover_baixar;
-pub(super) use mover_baixar::{
-    executar as mover_e_baixar, executar_com_falha_de_releitura_com_aquecimento,
-};
+pub(super) use mover_baixar::executar as mover_e_baixar;
 
 #[path = "documento_interprocessos_json.rs"]
 mod json_support;

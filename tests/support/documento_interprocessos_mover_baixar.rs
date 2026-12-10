@@ -1,6 +1,6 @@
 use super::*;
 
-pub fn executar_com_falha_de_releitura_com_aquecimento(
+pub(super) fn executar_com_falha_de_releitura_com_aquecimento(
     com_segundo: bool,
     modo: EstadoExtra,
     falhar_destino: bool,
