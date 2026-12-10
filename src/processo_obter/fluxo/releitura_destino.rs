@@ -1,10 +1,17 @@
 use super::{
     EnvioDoProcesso, ErroProcessoObter, PedidoDoProcesso, SessaoDoProcesso, preparar_abertura,
 };
-use crate::arvore_processo::{ArvoreLida, DestinoDoMovido};
+use crate::arvore_processo::{ArvoreLida, DestinoDoMovido, EnderecoDaArvore};
 use crate::colheita_do_controle::compativel_com_unidade;
 use crate::consulta_do_controlador::id_decimal;
 use crate::indice_local::IndiceLocal;
+use crate::tela_html::HtmlServido;
+
+pub(crate) struct ArvoreLidaPeloTrabalho {
+    pub(crate) arvore: ArvoreLida,
+    pub(crate) html: HtmlServido,
+    pub(crate) endereco: Option<EnderecoDaArvore>,
+}
 
 /// O link vem da árvore fresca da origem, após o POST de movimentação.
 pub(crate) fn reler_arvore_do_destino<V: EnvioDoProcesso>(
@@ -38,7 +45,7 @@ pub(crate) fn abrir_arvore_pelo_trabalho<V: EnvioDoProcesso>(
 ) -> Result<Option<ArvoreLida>, ErroProcessoObter> {
     Ok(
         abrir_arvore_pelo_trabalho_com_html(sessao, pedido, indice, envio, trabalho, id)?
-            .map(|(arvore, _)| arvore),
+            .map(|lida| lida.arvore),
     )
 }
 
@@ -51,7 +58,7 @@ pub(crate) fn abrir_arvore_pelo_trabalho_com_html<V: EnvioDoProcesso>(
     envio: &mut V,
     trabalho: &str,
     id: &str,
-) -> Result<Option<(ArvoreLida, crate::tela_html::HtmlServido)>, ErroProcessoObter> {
+) -> Result<Option<ArvoreLidaPeloTrabalho>, ErroProcessoObter> {
     let (Ok(sistema), Ok(unidade)) = (
         id_decimal(sessao.url_do_controle, "infra_sistema"),
         id_decimal(sessao.url_do_controle, "infra_unidade_atual"),
@@ -63,5 +70,9 @@ pub(crate) fn abrir_arvore_pelo_trabalho_com_html<V: EnvioDoProcesso>(
     }
     let (contexto, mut rede) = preparar_abertura(sessao, pedido, indice, envio)?;
     let (arvore, _) = rede.abrir(&contexto, trabalho, id)?;
-    Ok(Some((arvore.arvore, arvore.html)))
+    Ok(Some(ArvoreLidaPeloTrabalho {
+        arvore: arvore.arvore,
+        html: arvore.html,
+        endereco: arvore.endereco,
+    }))
 }

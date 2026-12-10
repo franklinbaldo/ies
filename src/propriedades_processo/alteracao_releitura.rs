@@ -97,7 +97,7 @@ pub(super) fn por_trabalho<V: EnvioDoProcesso>(
         return Ok(None);
     }
     let pedido = leitura(contexto.numero, contexto.unidade, true);
-    let Some((arvore, html)) = abrir_arvore_pelo_trabalho_com_html(
+    let Some(lida) = abrir_arvore_pelo_trabalho_com_html(
         contexto.sessao,
         &pedido,
         contexto.indice,
@@ -108,12 +108,12 @@ pub(super) fn por_trabalho<V: EnvioDoProcesso>(
     else {
         return Ok(None);
     };
-    if arvore.processo.id != contexto.id {
+    if lida.arvore.processo.id != contexto.id {
         return Ok(None);
     }
     let instalacao =
         Instalacao::interpretar(contexto.sessao.origem).ok_or(ErroAlterar::OrigemNaoAutorizada)?;
-    let link = ler_link_das_propriedades(&instalacao, &html, contexto.id)?
+    let link = ler_link_das_propriedades(&instalacao, &lida.html, contexto.id)?
         .filter(|link| link.fonte == FonteDasPropriedades::Alterar)
         .ok_or(ErroAlterar::AlteracaoNaoOferecida)?;
     let (html, _mime) = obter_tela(contexto.rede, cookie, link.as_str())?;
