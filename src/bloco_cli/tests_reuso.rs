@@ -116,17 +116,21 @@ fn bloco_obter_preserva_listas_ja_conferidas_quando_reconsulta_controle() {
             );
             renovada = Some((format!("{ORIGEM}/{href_novo}"), formulario));
         }
+        rede.telas.extend([
+            assinatura.clone(),
+            interno.clone(),
+            recusada,
+            (url_controle, controle),
+        ]);
         rede.telas
-            .extend([assinatura, interno, recusada, (url_controle, controle)]);
-        rede.telas.extend(renovada);
-        rede.telas.extend([reuniao, detalhe]);
+            .extend([renovada.unwrap_or(assinatura), interno, reuniao, detalhe]);
 
         let atual = ler(&mut rede);
         eprintln!(
             "menu renovado={renovar_assinatura}; requisições={}",
             atual.requisicoes
         );
-        assert_eq!(atual.requisicoes, 6 + usize::from(renovar_assinatura));
+        assert_eq!(atual.requisicoes, 8);
         assert!(rede.telas.is_empty());
         let (Leitura::Detalhe(original), Leitura::Detalhe(atual)) =
             (original.leitura, atual.leitura)

@@ -84,10 +84,7 @@ pub(super) fn ler_bloco_por_numero<V: EnvioDoControle>(
 ) -> Result<Lido, FalhaLeitura> {
     let esperada = unidade_esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
     let esperada = esperada.as_deref();
-    let mut listas_lidas = Vec::new();
-    if let Some((unidade, identidade)) =
-        resolver_no_indice(&mut abertura, esperada, numero, &mut listas_lidas)?
-    {
+    if let Some((unidade, identidade)) = resolver_no_indice(&mut abertura, esperada, numero)? {
         return concluir(abertura, unidade, identidade, numero);
     }
     let (controle, unidade) = abertura.controle(esperada)?;
@@ -99,15 +96,8 @@ pub(super) fn ler_bloco_por_numero<V: EnvioDoControle>(
                 Err(ErroBloco::LinkDeBlocosAusente) => continue,
                 Err(erro) => return Err(erro.into()),
             };
-        let anterior = listas_lidas.iter().find(|lida| {
-            lida.tipo == tipo && lida.unidade == unidade && lida.aberta.tela.url == url_lista
-        });
-        if let Some(anterior) = anterior {
-            observar(&mut identidade, &anterior.aberta, tipo, numero, &unidade)?;
-        } else {
-            let aberta = abertura.publicada(&controle.instalacao, &url_lista, tipo, &unidade)?;
-            observar(&mut identidade, &aberta, tipo, numero, &unidade)?;
-        }
+        let aberta = abertura.publicada(&controle.instalacao, &url_lista, tipo, &unidade)?;
+        observar(&mut identidade, aberta, tipo, numero, &unidade)?;
     }
     let identidade = identidade.ok_or(ErroBloco::BlocoNaoEncontradoNaPagina)?;
     concluir(abertura, unidade, identidade, numero)
@@ -121,19 +111,12 @@ struct Identidade {
     instalacao: Instalacao,
 }
 
-struct ListaLida {
-    tipo: TipoBloco,
-    unidade: String,
-    aberta: ListaAberta,
-}
-
 /// Um índice parcial não prova quais menus estão disponíveis. Mesmo com as
 /// três ofertas, lê as listas atuais para detectar números ambíguos.
 fn resolver_no_indice<V: EnvioDoControle>(
     abertura: &mut Abertura<'_, '_, V>,
     esperada: Option<&str>,
     numero: &str,
-    listas_lidas: &mut Vec<ListaLida>,
 ) -> Result<Option<(String, Identidade)>, FalhaLeitura> {
     let Some((_, unidade)) = abertura
         .colheita
@@ -154,12 +137,7 @@ fn resolver_no_indice<V: EnvioDoControle>(
         let Some((_, aberta)) = abertura.guardada(tipo, Some(&unidade))? else {
             return Ok(None);
         };
-        observar(&mut identidade, &aberta, tipo, numero, &unidade)?;
-        listas_lidas.push(ListaLida {
-            tipo,
-            unidade: unidade.clone(),
-            aberta,
-        });
+        observar(&mut identidade, aberta, tipo, numero, &unidade)?;
     }
     let identidade = identidade.ok_or(ErroBloco::BlocoNaoEncontradoNaPagina)?;
     Ok(Some((unidade, identidade)))
@@ -167,19 +145,19 @@ fn resolver_no_indice<V: EnvioDoControle>(
 
 fn observar(
     identidade: &mut Option<Identidade>,
-    aberta: &ListaAberta,
+    aberta: ListaAberta,
     tipo: TipoBloco,
     numero: &str,
     unidade: &str,
 ) -> Result<(), FalhaLeitura> {
-    let lista = &aberta.lista;
+    let lista = aberta.lista;
     let Some(item) = lista.lista.itens.iter().find(|item| item.numero == numero) else {
         return Ok(());
     };
     if identidade.is_some() {
         return Err(FalhaLeitura::IdentidadeDoBlocoAmbigua);
     }
-    let tela = &aberta.tela;
+    let tela = aberta.tela;
     let url = bloco::resolver_link(
         &tela.instalacao,
         &tela.url,
@@ -191,7 +169,7 @@ fn observar(
         tipo,
         url,
         url_lista: super::conferir_escopo_da_lista(
-            tela,
+            &tela,
             &tela.html,
             "frmBlocoLista",
             tipo.acao(),
@@ -199,7 +177,7 @@ fn observar(
         )
         .map(|()| tela.url.clone()),
         estado: item.estado,
-        instalacao: tela.instalacao.clone(),
+        instalacao: tela.instalacao,
     });
     Ok(())
 }
