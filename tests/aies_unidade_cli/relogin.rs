@@ -39,6 +39,7 @@ fn executar_lista(categoria: &str, detalhada: bool) -> (Output, Vec<String>, boo
     let indice_ausente = indice.parent().unwrap().to_owned();
     let parar = Arc::new(AtomicBool::new(false));
     let parar_proxy = Arc::clone(&parar);
+    let listar_processos = categoria == "listar-processos";
     let proxy_thread = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
         let mut eventos = Vec::new();
@@ -88,7 +89,6 @@ fn executar_lista(categoria: &str, detalhada: bool) -> (Output, Vec<String>, boo
                     .unwrap_or("raiz")
             };
             eventos.push(format!("{metodo} {acao}"));
-            let listar_processos = categoria == "listar-processos";
             match fase {
                 0 | 1 => responder_tls(
                     &mut canal,
