@@ -47,7 +47,7 @@ pub(super) fn no_de_documento(
         let hash = "e".repeat(64);
         let link_lista = if lista_visivel && matches!(situacao, Situacao::Disponivel) {
             format!(
-                "<a href=\"controlador.php?acao=documento_versao_listar&id_procedimento={processo}&id_documento={id}&infra_hash={hash}\">Versões</a>"
+                "<a href=\"controlador.php?acao=documento_versao_listar&id_procedimento={processo}&id_documento={id}&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={hash}\">Versões</a>"
             )
         } else {
             String::new()
