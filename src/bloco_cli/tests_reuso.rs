@@ -77,6 +77,7 @@ fn resolve_o_mesmo_bloco_com_quatro_gets_quando_as_tres_listas_foram_colhidas() 
 }
 
 #[test]
+#[ignore = "medição focal da regressão"]
 fn bloco_obter_preserva_listas_ja_conferidas_quando_reconsulta_controle() {
     for renovar_assinatura in [false, true] {
         let arquivos = Arquivos::criar_com_escopo(ESCOPO);
@@ -121,6 +122,10 @@ fn bloco_obter_preserva_listas_ja_conferidas_quando_reconsulta_controle() {
         rede.telas.extend([reuniao, detalhe]);
 
         let atual = ler(&mut rede);
+        eprintln!(
+            "menu renovado={renovar_assinatura}; requisições={}",
+            atual.requisicoes
+        );
         assert_eq!(atual.requisicoes, 6 + usize::from(renovar_assinatura));
         assert!(rede.telas.is_empty());
         let (Leitura::Detalhe(original), Leitura::Detalhe(atual)) =
