@@ -10,8 +10,8 @@ description: Geração nativa integral ou seletiva em PDF ou ZIP
 
 - Para exportação integral, pode reusar a oferta que uma árvore conferida
   publicou na mesma instalação, sessão e unidade. Confere processo e escopo
-  numérico no formulário fresco. A oferta recusada leva à abertura da árvore
-  antes do POST.
+  numérico no formulário fresco. Se a oferta devolver 404 ou 410, ou se o
+  formulário divergir, a CLI abre a árvore antes do POST.
 - Para seleção por número de documento, abre a árvore fresca e usa a oferta
   que ela publica.
 - Envia um GET do formulário, um POST consultivo (T integral ou A seletivo) e
