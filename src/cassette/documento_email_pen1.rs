@@ -74,6 +74,18 @@ fn replay_documento_enviar_email_pen1_aceite_e_historico() {
     .unwrap_or_else(|_| panic!("action de e-mail deve manter identidade"));
     assert!(resposta["response"]["url"].as_str() == Some(post.as_str()));
     assert!(rejeitado["response"]["url"].as_str() == Some(post.as_str()));
+    let controle = respostas[0].interacao["response"]["url"]
+        .as_str()
+        .expect("URL do Controle original");
+    for campo in ["infra_sistema", "infra_unidade_atual"] {
+        use crate::consulta_do_controlador::id_decimal;
+        let esperado = id_decimal(controle, campo).expect("escopo do Controle");
+        assert!(
+            id_decimal(&oferecido, campo) == Ok(esperado)
+                && id_decimal(&post, campo) == Ok(esperado),
+            "oferta e action do e-mail devem confirmar o escopo"
+        );
+    }
     for campo in [
         "hdnDestinatario",
         "txtAssunto",

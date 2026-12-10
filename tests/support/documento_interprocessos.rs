@@ -163,6 +163,27 @@ pub(super) fn executar_email(confirmar: bool, args: &[&str]) -> (Output, Vec<Str
     executar_com_estado(false, EstadoExtra::Email(confirmar), args)
 }
 
+pub(super) fn executar_email_apos_previa(
+    args_previa: &[&str],
+    args_confirmacao: &[&str],
+) -> (Output, Output, Vec<String>, Vec<String>) {
+    let args_previa = [args_previa, &["__indice_frio"]].concat();
+    let (previa, confirmacao, trilha_previa, trilha_confirmacao, _) = executar_com_etapa_seguinte(
+        false,
+        EstadoExtra::Email(true),
+        false,
+        false,
+        &args_previa,
+        Some(args_confirmacao),
+    );
+    (
+        previa,
+        confirmacao.expect("confirmação executada"),
+        trilha_previa,
+        trilha_confirmacao,
+    )
+}
+
 pub(super) fn executar_movimento(confirmar: bool, args: &[&str]) -> (Output, Vec<String>) {
     executar_com_estado(true, EstadoExtra::Movimento(confirmar), args)
 }

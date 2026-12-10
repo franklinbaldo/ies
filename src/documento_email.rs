@@ -1,9 +1,9 @@
 //! Envio por e-mail do documento selecionado e releitura do seu processo.
+mod oferta;
 pub(crate) mod web;
-use crate::formulario_web::TelaServida;
+
 use crate::instalacao::Instalacao;
-use crate::pagina_do_controle::codificacao_da_tela;
-use crate::processo_concluir::escrita::{Contador, obter_tela};
+use crate::processo_concluir::escrita::Contador;
 use crate::processo_concluir_cli::com_sessao;
 use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore};
 use crate::visao_do_controle::EnvioHttps;
@@ -58,22 +58,7 @@ pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 &mut rede,
             )?;
             let alvo = (aberto.processo.id.as_str(), aberto.id_documento.as_str());
-            let janela = web::janela(&instalacao, &aberto.html, alvo)?;
-            let (tela, _) = obter_tela(&mut rede, &aberto.cookie, &janela)?;
-            let url = web::link_do_formulario(&instalacao, &tela, alvo)?;
-            let (html, mime) = obter_tela(&mut rede, &aberto.cookie, &url)?;
-            let post = web::derivar(
-                &instalacao,
-                &TelaServida {
-                    url: &url,
-                    html: &html,
-                    codificacao: codificacao_da_tela(&mime)
-                        .context("Charset da tela de envio não reconhecido")?,
-                },
-                alvo,
-                aberto.unidade.as_deref(),
-                &email,
-            )?;
+            let post = oferta::preparar(&instalacao, sessao, indice, &aberto, &mut rede, &email)?;
             let correspondencia = if *confirmar {
                 Some(web::confirmar(
                     &mut rede,
