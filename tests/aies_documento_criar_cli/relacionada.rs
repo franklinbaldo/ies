@@ -135,12 +135,17 @@ fn conferir_criacao_relacionada(com_indice: bool, unidade_explicita: bool) {
     } else {
         &abertura[..]
     };
-    let releitura = match (unidade_explicita, com_indice) {
+    let releitura_apos_post = match (unidade_explicita, com_indice) {
         (false, _) => &abertura[3..],
         (true, true) => &abertura[2..],
         (true, false) => &abertura[..],
     };
-    let confirmacao = [abertura_da_confirmacao, &[formulario, criar], releitura].concat();
+    let confirmacao = [
+        abertura_da_confirmacao,
+        &[formulario, criar],
+        releitura_apos_post,
+    ]
+    .concat();
     assert_eq!(&pedidos[fim_da_previa..], confirmacao, "HTTP: {pedidos:?}");
     let confirmacao_esperada = match (unidade_explicita, com_indice) {
         (false, false) => 7,
@@ -182,8 +187,16 @@ fn conferir_criacao_relacionada(com_indice: bool, unidade_explicita: bool) {
     ] {
         assert!(pedido.contains(nome), "{trilha:?}");
     }
+    let releitura_esperada = match (unidade_explicita, com_indice) {
+        (false, _) => &["GET procedimento_visualizar: 200"][..],
+        (true, true) => &[
+            "GET procedimento_trabalhar: 200",
+            "GET procedimento_visualizar: 200",
+        ][..],
+        (true, false) => &abertura[..],
+    };
     let releitura = &pedidos[*posicao + 1..];
-    assert_eq!(releitura, ["GET procedimento_visualizar: 200"]);
+    assert_eq!(releitura, releitura_esperada);
     assert!(
         !trilha
             .iter()
