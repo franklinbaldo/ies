@@ -34,12 +34,18 @@ class TestMatrizRequisicoes(unittest.TestCase):
         registradas = Counter()
         for nome in PARTES_DA_MATRIZ:
             texto = (PASTA_DA_MATRIZ / nome).read_text(encoding="utf-8")
-            linhas = re.findall(rf"^\| `({OPERACAO})` \|([^\n]*)$", texto, re.MULTILINE)
-            for operacao, linha in linhas:
-                registradas[operacao] += 1
-                with self.subTest(arquivo=nome, operacao=operacao):
-                    colunas = re.split(r"(?<!\\)\|", linha)
-                    self.assertEqual(len(colunas), 4, "Linha de operação incompleta")
+            cabecalho = "| Operação | Cenário | HTTP ao SEI | Fonte |\n| --- | --- | --- | --- |\n"
+            self.assertEqual(texto.count(cabecalho), 1, f"Tabela de operações ausente ou duplicada em {nome}")
+            tabela = texto.split(cabecalho, 1)[1].split("\n\n", 1)[0]
+            for linha in tabela.splitlines():
+                with self.subTest(arquivo=nome, linha=linha):
+                    campos = re.split(r"(?<!\\)\|", linha)
+                    self.assertEqual(len(campos), 6, "Linha de operação deve ter quatro colunas")
+                    self.assertEqual((campos[0], campos[-1]), ("", ""), "Delimitadores da linha")
+                    operacao = campos[1].strip()
+                    self.assertRegex(operacao, rf"^`{OPERACAO}`$", "Informe uma operação por linha")
+                    registradas[operacao[1:-1]] += 1
+                    colunas = campos[2:5]
                     self.assertTrue(colunas[0].strip(), "Cenário da contagem ausente")
                     self.assertRegex(
                         colunas[1].strip(),
