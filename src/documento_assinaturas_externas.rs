@@ -1,6 +1,6 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{barra_do_no, endereco::conferir_endereco_relativo_por};
-use crate::consulta_do_controlador::{id_decimal as id_da_url, menciona_acao};
+use crate::consulta_do_controlador::menciona_acao;
 use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
@@ -69,7 +69,6 @@ fn link(instalacao: &Instalacao, html: &str, identidade: (&str, &str)) -> anyhow
 struct LinhasPublicadas<'a> {
     linhas: Vec<Elemento<'a>>,
     unidade: Option<String>,
-    sistema: Option<String>,
 }
 
 fn linhas_publicadas<'d>(
@@ -92,7 +91,6 @@ fn linhas_publicadas<'d>(
         identidade,
     )?;
     let unidade = unidade_dos_links(&acao).ok();
-    let sistema = id_da_url(&acao, "infra_sistema").ok().map(str::to_owned);
     let mut totais = form.com_id("hdnInfraNroItens");
     let total: usize = totais
         .next()
@@ -141,11 +139,7 @@ fn linhas_publicadas<'d>(
         linhas.len() == total,
         "TotalDeAssinaturasExternasDivergente"
     );
-    Ok(LinhasPublicadas {
-        linhas,
-        unidade,
-        sistema,
-    })
+    Ok(LinhasPublicadas { linhas, unidade })
 }
 
 fn id_da_linha(celula: Elemento<'_>) -> anyhow::Result<Option<&str>> {
@@ -179,7 +173,6 @@ fn ler(
 struct Lista {
     itens: Vec<Liberacao>,
     unidade: Option<String>,
-    sistema: Option<String>,
 }
 
 fn ler_lista(
@@ -188,11 +181,7 @@ fn ler_lista(
     identidade: (&str, &str),
 ) -> anyhow::Result<Lista> {
     let dom = arvore(html);
-    let LinhasPublicadas {
-        linhas,
-        unidade,
-        sistema,
-    } = linhas_publicadas(instalacao, &dom, identidade)?;
+    let LinhasPublicadas { linhas, unidade } = linhas_publicadas(instalacao, &dom, identidade)?;
     let mut itens = Vec::new();
     let mut ids = HashSet::new();
     for linha in linhas {
@@ -231,11 +220,7 @@ fn ler_lista(
             cancelamento: cancelamento.clone(),
         });
     }
-    Ok(Lista {
-        itens,
-        unidade,
-        sistema,
-    })
+    Ok(Lista { itens, unidade })
 }
 
 struct Consulta {
@@ -259,12 +244,7 @@ fn consultar<V: EnvioDoProcesso>(
         acao: ACAO,
         alvo: "",
     });
-    let sistema = id_da_url(sessao.url_do_controle, "infra_sistema").ok();
-    let unidade_confirmada = pedido.unidade.is_none_or(|sigla| {
-        sistema.is_some()
-            && indice.unidade_observada(&instalacao, &geracao).as_deref() == Some(sigla)
-    });
-    if unidade_confirmada
+    if pedido.unidade.is_none()
         && let Some(doc) = indice.documento_por_numero(&instalacao, pedido.numero.as_str())
         && let Some(nup) = indice.nup_por_id(&instalacao, &doc.id_procedimento)
         && pedido
@@ -284,9 +264,6 @@ fn consultar<V: EnvioDoProcesso>(
             .url()
             .strip_prefix(&prefixo)
             .filter(|_| unidade_dos_links(link.url()).is_ok_and(|id| id == chave.unidade))
-            .filter(|href| {
-                pedido.unidade.is_none() || id_da_url(href, "infra_sistema").ok() == sistema
-            })
             .and_then(|href| conferir_url(&instalacao, href, identidade).ok());
         if let Some(url) = conferido {
             let resposta = rede.get(&url, cookie)?;
@@ -294,7 +271,6 @@ fn consultar<V: EnvioDoProcesso>(
                 Ok((html, _)) => {
                     if let Ok(lista) = ler_lista(&instalacao, &html, identidade)
                         && lista.unidade.as_deref() == Some(chave.unidade)
-                        && (pedido.unidade.is_none() || lista.sistema.as_deref() == sistema)
                     {
                         return Ok(Consulta {
                             nup,
