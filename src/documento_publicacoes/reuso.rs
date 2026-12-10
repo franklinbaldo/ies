@@ -93,7 +93,7 @@ pub(super) fn guardar(
     let Some(relativa) = url.strip_prefix(&format!("{}/", instalacao.url_base())) else {
         return;
     };
-    if id_decimal(relativa, "infra_sistema").ok() != Some(sistema.as_str())
+    if id_decimal(relativa, "infra_sistema").ok() != Some(sistema)
         || id_decimal(relativa, "infra_unidade_atual").ok() != Some(unidade.as_str())
     {
         return;
