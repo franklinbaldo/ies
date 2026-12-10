@@ -46,38 +46,55 @@ pub(super) fn guardar_apos_previa(
         diagnosticar("controle sem sistema/unidade numéricos");
         return;
     };
-    if !escopo(
-        trabalho,
-        AcaoDoSei::ProcedimentoTrabalhar,
-        oferta.id,
-        sistema_id,
-        unidade_id,
-    ) || !escopo(
-        arvore,
-        AcaoDoSei::ProcedimentoVisualizar,
-        oferta.id,
-        sistema_id,
-        unidade_id,
-    ) || !escopo(
-        historico.as_str(),
-        AcaoDoSei::ProcedimentoConsultarHistorico,
-        oferta.id,
-        sistema_id,
-        unidade_id,
-    ) || !escopo(
-        acao,
-        AcaoDoSei::ProcedimentoAtualizarAndamento,
-        oferta.id,
-        sistema_id,
-        unidade_id,
-    ) || !escopo(
-        action_do_formulario,
-        AcaoDoSei::ProcedimentoAtualizarAndamento,
-        oferta.id,
-        sistema_id,
-        unidade_id,
-    ) {
-        diagnosticar("escopo divergente entre ofertas e formulário");
+    let (trabalho_ok, arvore_ok, historico_ok, acao_ok, formulario_ok) = (
+        escopo(
+            trabalho,
+            AcaoDoSei::ProcedimentoTrabalhar,
+            oferta.id,
+            sistema_id,
+            unidade_id,
+        ),
+        escopo(
+            arvore,
+            AcaoDoSei::ProcedimentoVisualizar,
+            oferta.id,
+            sistema_id,
+            unidade_id,
+        ),
+        escopo(
+            historico.as_str(),
+            AcaoDoSei::ProcedimentoConsultarHistorico,
+            oferta.id,
+            sistema_id,
+            unidade_id,
+        ),
+        escopo(
+            acao,
+            AcaoDoSei::ProcedimentoAtualizarAndamento,
+            oferta.id,
+            sistema_id,
+            unidade_id,
+        ),
+        escopo(
+            action_do_formulario,
+            AcaoDoSei::ProcedimentoAtualizarAndamento,
+            oferta.id,
+            sistema_id,
+            unidade_id,
+        ),
+    );
+    if !trabalho_ok || !arvore_ok || !historico_ok || !acao_ok || !formulario_ok {
+        let falha = [
+            (trabalho_ok, "trabalho"),
+            (arvore_ok, "árvore"),
+            (historico_ok, "histórico"),
+            (acao_ok, "ação GET"),
+            (formulario_ok, "action do formulário"),
+        ]
+        .into_iter()
+        .find_map(|(ok, nome)| (!ok).then_some(nome))
+        .unwrap_or("desconhecida");
+        diagnosticar(falha);
         return;
     }
     let Ok(cookie) = sessao.cookie.valor() else {
