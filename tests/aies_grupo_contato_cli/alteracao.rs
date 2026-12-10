@@ -98,6 +98,13 @@ fn criacao_alteracao_e_exclusao_reusam_o_catalogo_da_sessao() {
 fn conferir_mutacoes(reusar: bool) {
     let economia = usize::from(reusar);
     let catalogo = || LISTA[economia..].iter().copied();
+    let detalhe = || {
+        (!reusar)
+            .then_some(LISTA)
+            .into_iter()
+            .flatten()
+            .chain([("GET", CONSULTAR)])
+    };
     let previa_cadastro = catalogo().chain([("GET", CADASTRAR), ("POST", AUTOCOMPLETAR)]);
     let cadastro = previa_cadastro
         .clone()
@@ -120,14 +127,14 @@ fn conferir_mutacoes(reusar: bool) {
         .chain([("POST", ALTERAR)])
         .chain([("GET", LISTAR)])
         .chain([("GET", CONSULTAR)])
-        .chain(LISTA)
-        .chain([("GET", CONSULTAR)])
+        .chain(detalhe())
         .chain(catalogo())
         .chain(catalogo())
         .chain([("POST", EXCLUIR)])
         .chain([("GET", LISTAR)])
         .chain(catalogo())
         .chain(cadastro)
+        .chain(detalhe())
         .collect();
     verificar_bancada(
         vec![],
@@ -252,6 +259,13 @@ fn conferir_mutacoes(reusar: bool) {
             let segundo = executar(&criar, true);
             assert_eq!(segundo["id_grupo"], "2");
             assert_eq!(segundo["confirmado"], true);
+            assert_eq!(
+                executar(&["grupo-contato", "obter", "2"], true),
+                json!({
+                    "id": "2", "nome": "Grupo composto", "descricao": "Inicial",
+                    "contatos": [{"id":"020","nome":"Entidade distinta"}]
+                })
+            );
         },
     );
 }

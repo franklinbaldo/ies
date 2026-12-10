@@ -238,6 +238,7 @@ fn alterar<'a, V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade: Option<&str>,
     alteracao: &'a Alteracao,
+    indice: &IndiceLocal,
     colheita: &Colheita<'_>,
     envio: &mut EnvioContado<V>,
 ) -> anyhow::Result<Resultado<'a>> {
@@ -316,6 +317,7 @@ fn alterar<'a, V: EnvioDoControle>(
                 && contato::nome_corresponde(&membro.nome, &contato.nome),
             aviso
         );
+        super::ofertas::guardar(indice, sessao, &relida.unidade, std::slice::from_ref(grupo));
     }
     let [contato_anterior]: [Contato; 1] = anterior
         .contatos
@@ -345,6 +347,7 @@ pub(super) fn executar(cli: &crate::Cli, alteracao: &Alteracao) -> anyhow::Resul
         &sessao,
         cli.unidade.as_deref(),
         alteracao,
+        &indice,
         &colheita,
         &mut EnvioContado::novo(EnvioHttps),
     )?;

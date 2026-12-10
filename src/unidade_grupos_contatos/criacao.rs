@@ -259,6 +259,7 @@ fn criar<'a, V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade: Option<&str>,
     cadastro: &'a Cadastro,
+    indice: &IndiceLocal,
     colheita: &Colheita<'_>,
     envio: &mut EnvioContado<V>,
 ) -> anyhow::Result<Resultado<'a>> {
@@ -307,6 +308,12 @@ fn criar<'a, V: EnvioDoControle>(
         )
         .context(aviso)?;
         conferir_detalhes(&detalhe, &antes.unidade, criado, cadastro, &contato).context(aviso)?;
+        super::ofertas::guardar(
+            indice,
+            sessao,
+            &relida.unidade,
+            std::slice::from_ref(criado),
+        );
         Some(id.to_owned())
     } else {
         None
@@ -332,6 +339,7 @@ pub(super) fn executar(cli: &crate::Cli, cadastro: &Cadastro) -> anyhow::Result<
         &sessao,
         cli.unidade.as_deref(),
         cadastro,
+        &indice,
         &colheita,
         &mut EnvioContado::novo(EnvioHttps),
     )?;
