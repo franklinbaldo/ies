@@ -1,9 +1,14 @@
 //! RED/GREEN da borda de `ies documento buscar`: JSON das três respostas,
 //! termo e gramática Clap. Sem rede.
 use super::*;
-use crate::dominio::IdProcedimento;
-use crate::pesquisa_web::documentos::{DocumentoEncontrado, ListaDeDocumentos};
+use crate::formulario_web::tests::instalacao;
+use crate::formulario_web::{Redirecionamento302, RespostaDoEnvio};
+use crate::pesquisa_web::alvo::AlvoDaPesquisa;
+use crate::pesquisa_web::documentos::{
+    DocumentoEncontrado, EmDocumentos, ListaDeDocumentos, tests_fixtures::localizacao_de_documento,
+};
 use crate::pesquisa_web::resposta::FaixaDaPesquisa;
+use crate::pesquisa_web::tests_fixtures::url_do_envio;
 use crate::processo::NumeroProcesso;
 
 fn busca(resposta: RespostaDeDocumentos, requisicoes: u8) -> BuscaRealizada<RespostaDeDocumentos> {
@@ -39,10 +44,14 @@ fn com(mut valor: Value, extra: &Value) -> Value {
 
 #[test]
 fn documento_unico_publica_so_os_ids_internos() {
-    let resposta = RespostaDeDocumentos::DocumentoUnico {
-        documento: "8765".to_owned(),
-        processo: IdProcedimento::novo("4321").unwrap(),
-    };
+    let localizacao = localizacao_de_documento("4321", "8765");
+    let enviada = RespostaDoEnvio::Redirecionamento(Redirecionamento302::sintetico(
+        Some(&localizacao),
+        &url_do_envio(),
+    ));
+    let resposta = EmDocumentos::interpretar(enviada, &instalacao())
+        .unwrap()
+        .resposta;
     assert_eq!(
         json_da_busca("0001", &busca(resposta, 3)),
         com(

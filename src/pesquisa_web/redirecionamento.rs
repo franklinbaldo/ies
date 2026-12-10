@@ -60,7 +60,7 @@ pub(crate) enum ErroRedirecionamentoDaPesquisa {
 
 /// URL absoluta de `procedimento_trabalhar` já conferida (mesma instalação,
 /// uma `acao`, chaves canônicas, `infra_hash` de 64 hex). É assinada:
-/// nunca vai para `Debug`, saída ou log; só `ies processo NUP` a usa num GET.
+/// nunca vai para `Debug`, saída ou log.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct UrlDeTrabalho(String);
 

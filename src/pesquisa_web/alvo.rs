@@ -27,7 +27,13 @@ pub(crate) trait AlvoDaPesquisa {
         na_pagina: (FaixaDaPesquisa, u64),
     ) -> Result<Self::Resposta, ErroRespostaDaPesquisa>;
     fn contagem(resposta: &Self::Resposta) -> Contagem;
-    fn colher(_resposta: &Self::Resposta, _colheita: &Colheita<'_>, _url_do_envio: &str) {}
+    fn colher(
+        _resposta: &Self::Resposta,
+        _colheita: &Colheita<'_>,
+        _url_do_envio: &str,
+        _termo: &str,
+    ) {
+    }
 }
 
 /// `ies processo buscar`: `#optProcessos`, linhas de processo.
@@ -52,7 +58,12 @@ impl AlvoDaPesquisa for EmProcessos {
         resposta.contagem()
     }
 
-    fn colher(resposta: &RespostaDaPesquisa, colheita: &Colheita<'_>, url_do_envio: &str) {
+    fn colher(
+        resposta: &RespostaDaPesquisa,
+        colheita: &Colheita<'_>,
+        url_do_envio: &str,
+        _termo: &str,
+    ) {
         if let RespostaDaPesquisa::Lista(lista) = resposta {
             for linha in &lista.processos {
                 colheita.colher_trabalho_da_pesquisa(url_do_envio, linha);

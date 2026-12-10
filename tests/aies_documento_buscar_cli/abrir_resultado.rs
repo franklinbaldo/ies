@@ -1,6 +1,60 @@
 use super::*;
 
 #[test]
+fn busca_exata_reutiliza_redirecionamento_ao_abrir_ou_listar_versoes() {
+    let estado = EstadoDeBusca::DocumentoExato;
+    for acao in [
+        vec!["--json", "documento", TERMO_EXATO, "--sem-cache"],
+        vec!["--json", "documento", "listar-versoes", TERMO_EXATO],
+    ] {
+        let [sem_indice, com_indice] = [(false, 5), (true, 3)].map(|(indice, custo)| {
+            let pasta = Pasta::nova_com_indice();
+            let modo = Abertura::OfertaDocumental { indice };
+            let busca = executar_requisicoes(
+                &pasta,
+                &["--json", "documento", "buscar", TERMO_EXATO],
+                estado,
+                3,
+                modo,
+            );
+            let unica = json_da_busca(&busca, 3);
+            assert_eq!(unica["resultado"], "documento_unico");
+            assert_eq!(unica["documento"]["id"], "42");
+            assert_eq!(unica["processo"]["id"], "7");
+            assert!(unica["documento"].get("numero_sei").is_none());
+
+            let leitura = executar_requisicoes(&pasta, &acao, estado, custo, modo);
+            json_da_busca(&leitura, custo.into())
+        });
+        if acao.contains(&"listar-versoes") {
+            assert_eq!(com_indice["numero"], TERMO_EXATO);
+            assert_eq!(com_indice["processo"], "00001.000001/2026-01");
+            assert_eq!(com_indice["versao_atual"], 1);
+            assert_eq!(sem_indice["versoes"], com_indice["versoes"]);
+        } else {
+            assert_eq!(com_indice["documentos"][0]["numero"], TERMO_EXATO);
+            assert_eq!(com_indice["documentos"][0]["id_documento"], "42");
+            assert_eq!(
+                com_indice["documentos"][0]["processo"]["nup"],
+                "00001.000001/2026-01"
+            );
+            for campo in ["numero", "id_documento", "processo", "texto"] {
+                assert_eq!(
+                    sem_indice["documentos"][0][campo],
+                    com_indice["documentos"][0][campo],
+                );
+            }
+            assert!(
+                com_indice["documentos"][0]["texto"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Conteúdo de teste")
+            );
+        }
+    }
+}
+
+#[test]
 fn abre_documento_da_segunda_pagina_com_a_oferta_da_busca() {
     for (indice, requisicoes) in [(false, 5), (true, 3)] {
         conferir_abertura(indice, requisicoes);

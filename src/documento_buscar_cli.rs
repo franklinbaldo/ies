@@ -65,6 +65,7 @@ pub(crate) fn json_da_busca(termo: &str, busca: &BuscaRealizada<RespostaDeDocume
         RespostaDeDocumentos::DocumentoUnico {
             documento,
             processo,
+            ..
         } => json!({
             "resultado": "documento_unico",
             "documento": {"id": documento},
@@ -119,6 +120,7 @@ fn humano(termo: &str, busca: &BuscaRealizada<RespostaDeDocumentos>) -> String {
         RespostaDeDocumentos::DocumentoUnico {
             documento,
             processo,
+            ..
         } => format!(
             "um documento (id interno {documento}, processo de id interno {})",
             processo.as_str()

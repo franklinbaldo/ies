@@ -6,6 +6,7 @@
 //! `documento_download_anexo`) e o número SEI à direita; o número SEI exato
 //! responde 302 para `procedimento_trabalhar` com `id_documento`.
 use super::ErroResultadoPesquisa;
+use super::redirecionamento::UrlDeTrabalho;
 use super::resposta::FaixaDaPesquisa;
 use crate::dominio::IdProcedimento;
 use crate::processo::{NumeroProcesso, NumeroProcessoInvalido};
@@ -75,10 +76,11 @@ pub(crate) struct ListaDeDocumentos {
 /// As três respostas observadas da pesquisa em documentos.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RespostaDeDocumentos {
-    /// 302 interpretado (nunca seguido): só os ids internos.
+    /// 302 interpretado sem GET, com uma oferta privada para outro comando.
     DocumentoUnico {
         documento: String,
         processo: IdProcedimento,
+        oferta: UrlDeTrabalho,
     },
     Lista(ListaDeDocumentos),
     /// Nada para esta conta/unidade; não prova inexistência.

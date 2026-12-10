@@ -182,6 +182,41 @@ fn numero_sei_exato_vira_documento_unico_em_tres_requisicoes() {
 }
 
 #[test]
+fn redirecionamento_documental_so_colhe_oferta_para_termo_numerico() {
+    use crate::colheita_do_controle::tests as colheita_tests;
+    use crate::pesquisa_web::alvo::AlvoDaPesquisa;
+
+    let (_pasta, indice) = colheita_tests::indice();
+    let origem = colheita_tests::instalacao();
+    let controle = colheita_tests::url_controle();
+    let colheita = Colheita::do_cookie(&indice, &origem, colheita_tests::COOKIE, &controle);
+    let (busca, _) = buscar(
+        "0005001",
+        None,
+        vec![
+            ok(controle_com_menu()),
+            ok(tela_de_pesquisa()),
+            (
+                302,
+                String::new(),
+                Some(localizacao_de_documento("2001", "3001")),
+            ),
+        ],
+    );
+    let resposta = busca.unwrap().resposta;
+    let url = url_do_envio();
+
+    EmDocumentos::colher(&resposta, &colheita, &url, "Ofício 0005001");
+    assert!(indice.conteudo().1.is_empty());
+
+    EmDocumentos::colher(&resposta, &colheita, &url, "0005001");
+    let (processos, links) = indice.conteudo();
+    assert!(processos.is_empty());
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0][4], "documento-numero:0005001");
+}
+
+#[test]
 fn lista_e_sem_resultado_em_tres_requisicoes() {
     let (r, pedidos) = buscar(
         "00050",

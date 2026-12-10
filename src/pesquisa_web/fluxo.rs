@@ -340,7 +340,7 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
     let solicitada = pedido.pagina.unwrap_or(1);
     let contagem = A::contagem(&resposta);
     let pagina = planejar_pagina_por(contagem, html.as_ref(), solicitada)?;
-    A::colher(&resposta, colheita, &resultado.url);
+    A::colher(&resposta, colheita, &resultado.url, termo);
     let Some(pagina) = pagina else {
         let proxima_pagina = proxima_pagina_oferecida(contagem, html.as_ref(), solicitada);
         let oferta_paginacao = proxima_pagina.and_then(|seguinte| {
@@ -427,7 +427,7 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
             (resposta, proxima_pagina, oferta_paginacao)
         }
     };
-    A::colher(&resposta, colheita, &resultado.url);
+    A::colher(&resposta, colheita, &resultado.url, termo);
     Ok(BuscaRealizada {
         unidade: unidade.clone(),
         resposta,
