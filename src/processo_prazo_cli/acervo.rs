@@ -345,3 +345,71 @@ fn replay_audita_escopo_do_formulario_de_prazo() {
     publicar(&relatorio);
     assert!(cassettes > 0 && instalacoes.values().any(|c| c.formularios > 0));
 }
+
+#[derive(Default)]
+struct VigenciaDaOferta {
+    formularios: usize,
+    com_id_do_prazo: usize,
+    com_id_na_action: usize,
+    prazo_mudou_na_mesma_url: usize,
+    prazo_mudou_sem_id_na_mesma_url: usize,
+}
+
+fn tem_id_do_prazo(url: &str) -> bool {
+    crate::consulta_do_controlador::id_decimal(url, "id_controle_prazo")
+        .is_ok_and(|id| id.bytes().any(|digito| digito != b'0'))
+}
+
+fn auditar_vigencia(json: &Value, total: &mut VigenciaDaOferta) {
+    let mut estados = BTreeMap::new();
+    for resposta in gravacao::respostas(json) {
+        if (resposta.operacao, resposta.metodo, resposta.status)
+            != ("controle_prazo_definir", "GET", 200)
+        {
+            continue;
+        }
+        let url = resposta.interacao["response"]["url"].as_str().unwrap_or("");
+        let Some(id) = gravacao::id_procedimento(resposta.interacao) else {
+            continue;
+        };
+        let Ok(corpo) = html_da_resposta(resposta.interacao) else {
+            continue;
+        };
+        let html = HtmlServido::de_teste(&corpo);
+        let Ok(tela) = ler_tela(&html, &id) else {
+            continue;
+        };
+        total.formularios += 1;
+        let tem_id = tem_id_do_prazo(url);
+        total.com_id_do_prazo += usize::from(tem_id);
+        let dom = crate::tela_html::arvore(&html);
+        let action = crate::formulario_web::localizar_formulario(&dom, "frmControlePrazoCadastro")
+            .ok()
+            .and_then(|form| form.atributo("action"));
+        total.com_id_na_action += usize::from(action.is_some_and(tem_id_do_prazo));
+        let mudou = estados
+            .insert(url, tela.estado.clone())
+            .is_some_and(|anterior| anterior != tela.estado);
+        total.prazo_mudou_na_mesma_url += usize::from(mudou);
+        total.prazo_mudou_sem_id_na_mesma_url += usize::from(mudou && !tem_id);
+    }
+}
+
+#[test]
+#[ignore = "requer ZIPs originais verificados em IES_ACERVO_CACHE"]
+fn replay_audita_vigencia_da_oferta_de_prazo() {
+    let mut total = VigenciaDaOferta::default();
+    let cassettes = percorrer(&["controle_prazo_definir"], |_, _, json| {
+        auditar_vigencia(json, &mut total);
+    });
+    publicar(&format!(
+        "{cassettes} cassettes verificadas. {} formulários válidos; {} URLs e {} actions com ID do controle. \
+         Em {} GETs, a mesma URL mostrou um prazo diferente ({} sem ID na URL).",
+        total.formularios,
+        total.com_id_do_prazo,
+        total.com_id_na_action,
+        total.prazo_mudou_na_mesma_url,
+        total.prazo_mudou_sem_id_na_mesma_url,
+    ));
+    assert!(cassettes > 0 && total.formularios > 0);
+}

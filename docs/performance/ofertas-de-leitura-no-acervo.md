@@ -51,6 +51,13 @@ válidos de definição de prazo usaram a mesma URL assinada publicada na
 o Controle e com a ação do formulário em todos os casos.
 [Auditoria no acervo](https://github.com/franklinbaldo/ies/actions/runs/48513347313)
 
+Em 37 dos 50 GETs, a URL continha um identificador numérico do controle
+de prazo. Nenhuma ação do formulário incluía esse identificador. Houve
+nove mudanças do prazo exibido sob a mesma URL, todas com o identificador.
+As gravações comprovam a atualização de um prazo existente. O código
+continua abrindo a árvore para obter a oferta vigente.
+[Replay da vigência da oferta](https://github.com/franklinbaldo/ies/actions/runs/48517190973)
+
 Após excluir o prazo, o link anterior pode carregar o identificador do
 controle removido. A confirmação de exclusão abre a árvore para obter
 o link atualizado e relê o formulário.
