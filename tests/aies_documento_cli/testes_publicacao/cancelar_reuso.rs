@@ -25,7 +25,7 @@ fn preparar_pasta() -> (Pasta, Connection, Instalacao) {
     (pasta, banco, instalacao)
 }
 
-fn cancelar(pasta: &Pasta, confirmar: bool) -> (Value, Vec<String>) {
+fn cancelar(pasta: &Pasta, confirmar: bool, com_indice: bool) -> (Value, Vec<String>) {
     let mut args = vec![
         "--json",
         "documento",
@@ -33,10 +33,14 @@ fn cancelar(pasta: &Pasta, confirmar: bool) -> (Value, Vec<String>) {
         DOC,
         "--publicacao",
         "007",
-        "__indice",
         "__eventos",
         "__medir",
     ];
+    args.push(if com_indice {
+        "__indice"
+    } else {
+        "__sem_indice"
+    });
     if confirmar {
         args.push("--confirmar");
     }
@@ -73,9 +77,9 @@ fn lista_publicacoes_aquece_cancelamento_na_mesma_sessao() {
     assert!(listagem.status.success());
     let listagem = json(&listagem);
     assert_eq!(listagem["total"], 1);
-    let (previa, eventos_previos) = cancelar(&pasta, false);
+    let (previa, eventos_previos) = cancelar(&pasta, false, true);
     assert_eq!(previa["cancelado"], false);
-    let (confirmacao, eventos_confirmacao) = cancelar(&pasta, true);
+    let (confirmacao, eventos_confirmacao) = cancelar(&pasta, true, true);
     assert_eq!(confirmacao["cancelado"], true);
     assert_eq!(confirmacao["publicacao"], "007");
     let mutadores: Vec<_> = eventos_confirmacao
@@ -103,6 +107,115 @@ fn lista_publicacoes_aquece_cancelamento_na_mesma_sessao() {
         confirmacao["requisicoes"],
         eventos_confirmacao,
         listagem["requisicoes"].as_u64().unwrap()
+            + previa["requisicoes"].as_u64().unwrap()
+            + confirmacao["requisicoes"].as_u64().unwrap()
+    );
+}
+
+#[test]
+fn oferta_recusada_e_unidade_explicita_preservam_a_navegacao() {
+    let (pasta, _, _) = preparar_pasta();
+    let listagem = executar(
+        &pasta,
+        &[
+            "--json",
+            "documento",
+            "listar-publicacoes",
+            DOC,
+            "__indice",
+            "__eventos",
+            "__medir",
+        ],
+        16,
+    );
+    assert!(listagem.status.success());
+    super::expirar_oferta_de_lista(&pasta);
+    let (recuperada, trilha) = cancelar(&pasta, false, true);
+    assert!(recuperada["cancelado"] == false);
+    assert_eq!(
+        trilha,
+        [
+            "GET publicacao_listar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET publicacao_listar"
+        ]
+    );
+
+    let outra = executar(
+        &pasta,
+        &[
+            "--json",
+            "documento",
+            "listar-publicacoes",
+            DOC,
+            "__indice",
+            "__eventos",
+            "__medir",
+        ],
+        16,
+    );
+    assert!(outra.status.success());
+    let unidade = executar(
+        &pasta,
+        &[
+            "--json",
+            "documento",
+            "cancelar-publicacao",
+            DOC,
+            "--publicacao",
+            "007",
+            "--unidade",
+            "TESTE",
+            "__indice",
+            "__eventos",
+            "__medir",
+        ],
+        16,
+    );
+    assert!(unidade.status.success());
+    let trilha_unidade = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(
+        trilha_unidade.lines().next(),
+        Some("GET procedimento_trabalhar"),
+        "--unidade explícita precisa reconferir a sigla antes da lista: {trilha_unidade}"
+    );
+}
+
+#[test]
+fn jornada_sem_indice_permanece_independente_da_oferta() {
+    let (pasta, banco, instalacao) = preparar_pasta();
+    let listagem = executar(
+        &pasta,
+        &[
+            "--json",
+            "documento",
+            "listar-publicacoes",
+            DOC,
+            "__sem_indice",
+            "__eventos",
+            "__medir",
+        ],
+        16,
+    );
+    assert!(listagem.status.success());
+    let (previa, _) = cancelar(&pasta, false, false);
+    let (confirmacao, trilha) = cancelar(&pasta, true, false);
+    assert_eq!(previa["requisicoes"], 5);
+    assert_eq!(confirmacao["requisicoes"], 7, "{trilha:?}");
+    assert_eq!(
+        publicacao_documento::ler(&banco, &instalacao, CENARIO, "7", "42")
+            .unwrap()
+            .unwrap()
+            .agendamento,
+        None
+    );
+    println!(
+        "Jornada sem índice: listagem={} + prévia={} + confirmação={} = {}",
+        json(&listagem)["requisicoes"],
+        previa["requisicoes"],
+        confirmacao["requisicoes"],
+        json(&listagem)["requisicoes"].as_u64().unwrap()
             + previa["requisicoes"].as_u64().unwrap()
             + confirmacao["requisicoes"].as_u64().unwrap()
     );

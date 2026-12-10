@@ -231,6 +231,18 @@ pub(super) fn tentar_cancelar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
+        if pela_lista::tentar(
+            cli,
+            sessao,
+            indice,
+            &instalacao,
+            &pedido,
+            publicacao,
+            *confirmar,
+            &mut rede,
+        )? {
+            return Ok(());
+        }
         let aberto = abrir_documento_com_unidade(sessao, &pedido, indice, &mut rede)?;
         let alvo = Alvo {
             processo: &aberto.processo.id,
@@ -290,3 +302,5 @@ pub(super) fn tentar_cancelar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         Ok(())
     }))
 }
+
+mod pela_lista;
