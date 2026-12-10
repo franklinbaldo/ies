@@ -14,6 +14,8 @@ struct Contagem {
     arvores_oferta_escopada: usize,
     arvores_oferta_escopo_igual: usize,
     arvores_com_indicio_acao: usize,
+    arvores_com_acao_em_script: usize,
+    arvores_com_padrao_nos_acoes: usize,
     outras_respostas_com_indicio_acao: usize,
     get_200: usize,
     listas_processuais: usize,
@@ -52,7 +54,11 @@ fn url_resposta(interacao: &serde_json::Value) -> Option<&str> {
 }
 
 fn tem_indicio_acao_comentarios(html: &HtmlServido) -> bool {
-    let minusculo = html.as_str().to_ascii_lowercase();
+    tem_indicio_acao_texto(html.as_str())
+}
+
+fn tem_indicio_acao_texto(texto: &str) -> bool {
+    let minusculo = texto.to_ascii_lowercase();
     minusculo.contains("comentario_listar") || minusculo.contains("comentario%5flistar")
 }
 
@@ -141,6 +147,17 @@ fn contar(json: &serde_json::Value, c: &mut Contagem) {
                 if let Ok(html) = HtmlServido::do_corpo(&bytes, &mime) {
                     c.arvores_com_indicio_acao += usize::from(tem_indicio_acao_comentarios(&html));
                     let documento = arvore(&html);
+                    c.arvores_com_acao_em_script += usize::from(
+                        documento
+                            .elementos("script")
+                            .any(|script| tem_indicio_acao_texto(&script.texto())),
+                    );
+                    let minusculo = html.as_str().to_ascii_lowercase();
+                    c.arvores_com_padrao_nos_acoes += usize::from(
+                        minusculo.contains("nos[")
+                            && minusculo.contains("acoes")
+                            && tem_indicio_acao_comentarios(&html),
+                    );
                     let links = documento
                         .elementos("a")
                         .filter_map(|no| no.atributo("href"))
@@ -271,16 +288,18 @@ fn replay_audita_identidade_e_unidade_do_gerenciador_comentarios_processo() {
     );
     println!("cassettes verificadas: {cassettes}");
     println!(
-        "cassette | instalação | árvore | árvore com oferta | oferta com escopo numérico | oferta igual à unidade do Controle | árvore com token de ação | outra resposta com token de ação | GET 200 | lista processual | form | id igual | unidade numérica | unidade igual | vazia 302 | Location id igual | Location unidade numérica | Location unidade igual | cadastro GET | cadastro form | cadastro action ID igual | cadastro action unidade numérica | cadastro action unidade igual | URL repetida | repetida sem árvore"
+        "cassette | instalação | árvore | árvore com oferta | oferta com escopo numérico | oferta igual à unidade do Controle | árvore com token de ação | token em script | padrão Nos[i].acoes | outra resposta com token de ação | GET 200 | lista processual | form | id igual | unidade numérica | unidade igual | vazia 302 | Location id igual | Location unidade numérica | Location unidade igual | cadastro GET | cadastro form | cadastro action ID igual | cadastro action unidade numérica | cadastro action unidade igual | URL repetida | repetida sem árvore"
     );
     for ((nome, instalacao), c) in totais {
         println!(
-            "{nome} | {instalacao} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {}",
+            "{nome} | {instalacao} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {}",
             c.arvores,
             c.arvores_com_oferta,
             c.arvores_oferta_escopada,
             c.arvores_oferta_escopo_igual,
             c.arvores_com_indicio_acao,
+            c.arvores_com_acao_em_script,
+            c.arvores_com_padrao_nos_acoes,
             c.outras_respostas_com_indicio_acao,
             c.get_200,
             c.listas_processuais,
