@@ -5,24 +5,33 @@ use iesei::publicacao_documento::{self, Publicacao, relacionada};
 #[test]
 fn cli_cria_relacionada_so_do_documento_publicado() {
     for com_indice in [false, true] {
-        conferir_criacao_relacionada(com_indice);
+        for unidade_explicita in [false, true] {
+            conferir_criacao_relacionada(com_indice, unidade_explicita);
+        }
     }
 }
 
-fn conferir_criacao_relacionada(com_indice: bool) {
+fn conferir_criacao_relacionada(com_indice: bool, unidade_explicita: bool) {
     let pasta = Pasta::nova();
-    let args = [
-        "--json",
+    let mut args = vec!["--json"];
+    if unidade_explicita {
+        args.extend(["--unidade", "TESTE"]);
+    }
+    args.extend([
         "documento",
         "criar-relacionada",
         "1000001",
         "--processo",
         NUP,
-    ];
-    let mut recusa = args.to_vec();
-    recusa[3] = "1000002";
+    ]);
+    let mut recusa = args.clone();
+    let origem = recusa
+        .iter_mut()
+        .find(|argumento| **argumento == "1000001")
+        .unwrap();
+    *origem = "1000002";
     recusa.push("--confirmar");
-    let mut gravacao = args.to_vec();
+    let mut gravacao = args.clone();
     gravacao.push("--confirmar");
     let excluir_publicado = [
         "--json",
@@ -97,6 +106,7 @@ fn conferir_criacao_relacionada(com_indice: bool) {
     assert_eq!(previa["confirmado"], false);
     assert_eq!(previa["tipo"], "Retificação");
     assert_eq!(previa["numero_documento_origem"], "1000001");
+    assert_eq!(previa["unidade"], "TESTE");
     assert!(previa["numero_sei"].is_null());
     assert!(!saidas[2].status.success());
     assert!(String::from_utf8_lossy(&saidas[2].stderr).contains("não oferece criação relacionada"));
@@ -125,14 +135,25 @@ fn conferir_criacao_relacionada(com_indice: bool) {
     } else {
         &abertura[..]
     };
+    let releitura_apos_post = &abertura[3..];
     let confirmacao = [
         abertura_da_confirmacao,
         &[formulario, criar],
-        &abertura[3..],
+        releitura_apos_post,
     ]
     .concat();
     assert_eq!(&pedidos[fim_da_previa..], confirmacao, "HTTP: {pedidos:?}");
-    assert_eq!(fim_da_criacao, if com_indice { 10 } else { 12 });
+    let confirmacao_esperada = match (unidade_explicita, com_indice) {
+        (false, false) => 7,
+        (false, true) => 5,
+        (true, false) => 7,
+        (true, true) => 5,
+    };
+    assert_eq!(
+        fim_da_criacao - fim_da_previa,
+        confirmacao_esperada,
+        "índice={com_indice}; unidade explícita={unidade_explicita}; HTTP={pedidos:?}"
+    );
     assert_eq!(criado["confirmado"], true);
     assert_eq!(criado["numero_sei"], "1000003");
     assert_eq!(documentos.len(), 3);
@@ -162,11 +183,15 @@ fn conferir_criacao_relacionada(com_indice: bool) {
     ] {
         assert!(pedido.contains(nome), "{trilha:?}");
     }
+    let releitura_esperada = &["GET procedimento_visualizar: 200"][..];
     let releitura = &pedidos[*posicao + 1..];
-    assert_eq!(releitura, ["GET procedimento_visualizar: 200"]);
+    assert_eq!(releitura, releitura_esperada);
     assert!(
         !trilha
             .iter()
             .any(|pedido| pedido.starts_with("GET documento_excluir:"))
+    );
+    eprintln!(
+        "Criação relacionada: índice={com_indice}; unidade explícita={unidade_explicita}; prévia={fim_da_previa}; confirmação={confirmacao_esperada}; HTTP={pedidos:?}"
     );
 }
