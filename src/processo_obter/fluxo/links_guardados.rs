@@ -43,7 +43,9 @@ pub(in crate::processo_obter) fn link_da_arvore<V: EnvioDoProcesso>(
                 return Ok(Some((aberta, None, ResolvidoPor::IndiceLink)));
             }
             Err(erro) if erro.diverge_do_pedido() => {
-                contexto.indice.esquecer_processo(instalacao, contexto.nup);
+                contexto
+                    .indice
+                    .esquecer_processo(instalacao, contexto.nup, &id);
             }
             // Não é uma árvore: o link envelheceu.
             Err(ErroArvore::NoDoProcessoAusenteNaArvore) => {}
@@ -99,7 +101,9 @@ pub(in crate::processo_obter) fn link_de_trabalho<V: EnvioDoProcesso>(
         Ok((arvore, unidade)) => Ok(Some((arvore, Some(unidade), ResolvidoPor::IndiceTrabalhar))),
         Err(ErroProcessoObter::Arvore(erro)) if erro.diverge_do_pedido() => {
             if id == alvo {
-                contexto.indice.esquecer_processo(instalacao, contexto.nup);
+                contexto
+                    .indice
+                    .esquecer_processo(instalacao, contexto.nup, &id);
             }
             contexto.esquecer_link_lido(AcaoDoSei::ProcedimentoTrabalhar, &alvo, link.url());
             Ok(None)

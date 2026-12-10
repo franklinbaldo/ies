@@ -85,13 +85,13 @@ impl IndiceLocal {
         });
     }
 
-    /// O servidor divergiu: esquece o NUP.
-    pub(crate) fn esquecer_processo(&self, instalacao: &Instalacao, nup: &str) {
+    /// Remove só a associação consultada quando a resposta contradiz o índice.
+    pub(crate) fn esquecer_processo(&self, instalacao: &Instalacao, nup: &str, id: &str) {
         let origem = instalacao.url_base();
         self.executar((), |banco, _| {
             banco.execute(
-                "DELETE FROM processo WHERE origem = ?1 AND nup = ?2",
-                [&origem, nup],
+                "DELETE FROM processo WHERE origem = ?1 AND nup = ?2 AND id_procedimento = ?3",
+                [&origem, nup, id],
             )?;
             Ok(())
         });

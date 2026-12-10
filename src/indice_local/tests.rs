@@ -370,7 +370,7 @@ fn conflito_substitui_as_linhas_antigas() {
     indice.registrar_processo(&sei, "C", "2");
     assert_eq!(indice.id_por_nup(&sei, "A"), None);
     assert_eq!(indice.id_por_nup(&sei, "C").as_deref(), Some("2"));
-    indice.esquecer_processo(&sei, "C");
+    indice.esquecer_processo(&sei, "C", "2");
     assert_eq!(indice.id_por_nup(&sei, "C"), None);
     assert!(indice.ligado());
 }
@@ -385,7 +385,7 @@ fn nup_opaco_comparado_exatamente_e_por_instalacao() {
     indice.registrar_processo(&outra, "23106.000001/2026-01", "7");
     assert_eq!(indice.id_por_nup(&sei, "23106000001202601"), None);
     assert_eq!(indice.id_por_nup(&sei, "23106.000001/2026-01 "), None);
-    indice.esquecer_processo(&outra, "23106.000001/2026-01");
+    indice.esquecer_processo(&outra, "23106.000001/2026-01", "7");
     assert_eq!(
         indice.id_por_nup(&sei, "23106.000001/2026-01").as_deref(),
         Some("7")
@@ -413,15 +413,20 @@ fn mesmo_nup_e_id_ficam_isolados_entre_hosts() {
 #[test]
 fn identidade_contestada_pelo_servidor_deixa_de_ser_reutilizavel() {
     let raiz = pasta("servidor-contestou-identidade");
-    let indice = IndiceLocal::em(raiz.join(NOME_DO_ARQUIVO));
+    let caminho = raiz.join(NOME_DO_ARQUIVO);
+    let leitor = IndiceLocal::em(caminho.clone());
+    let gravador = IndiceLocal::em(caminho);
     let sei = instalacao();
-    indice.registrar_processo(&sei, "NUP-ALVO", "71");
+    gravador.registrar_processo(&sei, "NUP-ALVO", "71");
+    let consultado = leitor.id_por_nup(&sei, "NUP-ALVO").unwrap();
 
-    // O chamador abriu o id guardado e o servidor mostrou outro NUP.
-    indice.esquecer_processo(&sei, "NUP-ALVO");
+    gravador.registrar_processo(&sei, "NUP-ALVO", "82");
+    leitor.esquecer_processo(&sei, "NUP-ALVO", &consultado);
+    assert_eq!(leitor.id_por_nup(&sei, "NUP-ALVO").as_deref(), Some("82"));
 
-    assert_eq!(indice.id_por_nup(&sei, "NUP-ALVO"), None);
-    assert_eq!(indice.nup_por_id(&sei, "71"), None);
+    leitor.esquecer_processo(&sei, "NUP-ALVO", "82");
+    assert_eq!(gravador.id_por_nup(&sei, "NUP-ALVO"), None);
+    assert_eq!(gravador.nup_por_id(&sei, "82"), None);
 }
 
 fn relogio() -> (Arc<AtomicU64>, impl Fn() -> f64 + Send + 'static) {
