@@ -464,3 +464,6 @@ fn processo_ciente_reusa_trabalho_e_reabre_arvore_para_provar_a_ciencia() {
         ]
     );
 }
+
+#[path = "testes_ciencia_processo/unidade.rs"]
+mod unidade;

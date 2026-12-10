@@ -43,7 +43,7 @@ pub(crate) fn reler_arvore_publicada_com_unidade<V: EnvioDoProcesso>(
     )
 }
 
-/// Relê a árvore e entrega o HTML conferido a quem ainda precisa ler uma ação.
+/// Relê o HTML da árvore publicada pelo trabalho que conferiu a unidade neste comando.
 pub(crate) fn reler_html_da_arvore_publicada<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     pedido: &PedidoDoProcesso<'_>,
@@ -53,7 +53,7 @@ pub(crate) fn reler_html_da_arvore_publicada<V: EnvioDoProcesso>(
     id: &str,
 ) -> Result<Option<HtmlServido>, ErroProcessoObter> {
     Ok(
-        reler_arvore_publicada_com_html(sessao, pedido, indice, envio, endereco, id)?
+        reler_arvore_publicada_impl(sessao, pedido, indice, envio, endereco, id, true)?
             .map(|aberta| aberta.html),
     )
 }

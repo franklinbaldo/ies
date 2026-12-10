@@ -201,7 +201,7 @@ fn verificar<V: EnvioDoProcesso>(
     atividade: Option<&str>,
 ) -> Result<(bool, Option<String>), VerificacaoDaCiencia> {
     let leitura = leitura(pedido.nup, pedido.unidade, false);
-    let lista = if !indice.ligado()
+    let lista = if (pedido.unidade.is_some() || !indice.ligado())
         && let Some(endereco) = original.arvore
         && let Some(html) =
             reler_html_da_arvore_publicada(sessao, &leitura, indice, rede, endereco, original.id)?

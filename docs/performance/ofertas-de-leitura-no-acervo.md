@@ -63,3 +63,16 @@ controle removido. A confirmação de exclusão abre a árvore para obter
 o link atualizado e relê o formulário.
 [Replay da exclusão](../../src/processo_prazo_cli/acervo.rs) ·
 [Releitura na CLI](../../src/processo_prazo_cli/exclusao.rs)
+
+
+## Ciência em processos e documentos
+
+As seis cassettes de ciência de Goiás, PEN3 e UnB foram verificadas com
+SHA-1 do ZIP e SHA-256 da gravação. Em cada instalação, um registro de
+ciência em processo e um em documento foram seguidos pela leitura da
+mesma URL de árvore da abertura e pela lista de ciências. Cada cassette
+também tem outro GET de ciência sem uma lista registrada na sequência.
+
+- Goiás ([processo](../../cassettes/go/processo-ciente-go--910c91903d22.md), [documento](../../cassettes/go/documento-ciente-go--096e41dd2b77.md))
+- PEN3 ([processo](../../cassettes/pen3/processo-ciente-pen3--2f9961298d69.md), [documento](../../cassettes/pen3/documento-ciente-pen3--980ed08385f0.md))
+- UnB ([processo](../../cassettes/unb/processo-ciente-unb--b015a0ad02cc.md), [documento](../../cassettes/unb/documento-ciente-unb--814fd7b45517.md))
