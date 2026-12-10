@@ -204,8 +204,7 @@ fn conferir_releitura(pasta: &Pasta, post: &str, com_indice: bool, depois: &[&st
     assert_eq!(&trilha[envio + 1..], depois, "{trilha:?}");
 }
 
-#[test]
-fn cli_lista_publicacoes_com_arvore_guardada_e_unidade_opcional() {
+fn pasta_com_publicacao() -> Pasta {
     let pasta = Pasta::nova();
     let (banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 1, false);
     publicacao_documento::registrar(
@@ -225,7 +224,65 @@ fn cli_lista_publicacoes_com_arvore_guardada_e_unidade_opcional() {
         },
     )
     .unwrap();
+    pasta
+}
 
+#[test]
+fn cli_lista_publicacoes_apos_ler_o_documento() {
+    for unidade in [None, Some("TESTE")] {
+        let pasta = pasta_com_publicacao();
+        let documento = executar(
+            &pasta,
+            &[
+                "--json",
+                "documento",
+                DOC,
+                "__indice",
+                "__eventos",
+                "__medir",
+            ],
+            16,
+        );
+        let primeira = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+        assert!(documento.status.success(), "{documento:?}; {primeira}");
+        assert_eq!(json(&documento)["requisicoes"], 5, "{primeira}");
+
+        let mut args = vec![
+            "--json",
+            "documento",
+            "listar-publicacoes",
+            DOC,
+            "__indice",
+            "__eventos",
+            "__medir",
+        ];
+        if let Some(unidade) = unidade {
+            args.extend(["--unidade", unidade]);
+        }
+        let resposta = executar(&pasta, &args, 16);
+        let segunda = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+        assert!(resposta.status.success(), "{resposta:?}; {segunda}");
+        let lista = json(&resposta);
+        assert_eq!(lista["numero"], DOC);
+        assert_eq!(lista["total"], 1);
+        let trilha = [
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET publicacao_listar",
+        ];
+        let esperada = &trilha[usize::from(unidade.is_none())..];
+        assert_eq!(lista["requisicoes"], esperada.len(), "{segunda}");
+        assert_eq!(segunda.lines().collect::<Vec<_>>(), esperada);
+        eprintln!(
+            "unidade={unidade:?}; documento=5; publicações={}; HTTP {segunda}",
+            lista["requisicoes"]
+        );
+    }
+}
+
+#[test]
+fn cli_lista_publicacoes_com_arvore_guardada_e_unidade_opcional() {
+    let pasta = pasta_com_publicacao();
     let consultar = |indice, unidade: Option<&str>| {
         let mut args = vec![
             "--json",
