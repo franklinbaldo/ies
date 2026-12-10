@@ -194,7 +194,7 @@ fn cadastro_lido_por_documento_obter_antecipa_previa_de_edicao() {
         FalhaEdicao::Nenhuma,
         false,
         true,
-        |banco, _| copia_editavel::semear_revisao_na_criacao(banco),
+        |_, _| {},
         |comando, _| {
             [
                 comando(&criar_documento),
