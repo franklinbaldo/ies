@@ -64,13 +64,13 @@ fn pelo_guardado<V: EnvioDoProcesso>(
         Lida::Html { html, .. } => match ler_propriedades(&html, contexto.nup, id, fonte) {
             Ok(lidas) => Ok(Some((url, lidas))),
             Err(erro) if erro.clone().link_envelhecido() => {
-                contexto.esquecer_link(acao, id);
+                contexto.esquecer_link_lido(acao, id, &url);
                 Ok(None)
             }
             Err(erro) => Err(ErroProcessoObter::Propriedades(erro)),
         },
         Lida::Login | Lida::Redirecionamento(_) => {
-            contexto.esquecer_link(acao, id);
+            contexto.esquecer_link_lido(acao, id, &url);
             Ok(None)
         }
         Lida::Falha(falha) => Err(ErroProcessoObter::Transporte(falha)),

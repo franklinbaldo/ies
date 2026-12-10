@@ -71,6 +71,25 @@ fn nova_observacao_da_mesma_chave_substitui() {
 }
 
 #[test]
+fn invalidacao_tardia_preserva_o_link_que_outro_processo_publicou() {
+    let caminho = pasta("link-invalidacao-tardia").join(NOME_DO_ARQUIVO);
+    let leitor = IndiceLocal::em(caminho.clone());
+    let gravador = IndiceLocal::em(caminho);
+    let sei = instalacao();
+    let chave = chave(G1);
+    gravador.registrar_link(&sei, chave, &url(HASH_A)).unwrap();
+    let lido = leitor.link(&sei, chave).unwrap();
+
+    gravador.registrar_link(&sei, chave, &url(HASH_B)).unwrap();
+    leitor.esquecer_link_lido(&sei, chave, lido.url());
+    let atualizado = leitor.link(&sei, chave).unwrap();
+    assert!(atualizado.url() == url(HASH_B));
+
+    leitor.esquecer_link_lido(&sei, chave, atualizado.url());
+    assert_eq!(gravador.link(&sei, chave), None);
+}
+
+#[test]
 fn descartar_outras_geracoes_mantem_a_atual_e_outras_instalacoes() {
     let indice = indice("link-descartar");
     let sei = instalacao();
