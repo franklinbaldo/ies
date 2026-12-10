@@ -57,6 +57,38 @@ fn json(saida: &std::process::Output) -> Value {
     serde_json::from_slice(&saida.stdout).unwrap()
 }
 
+fn preparar_com_conteudo() -> (Connection, iesei::instalacao::Instalacao) {
+    use iesei::documento_versoes::{self, DocumentoSimulado, Revisao};
+    use std::num::NonZeroU32;
+
+    let (mut banco, origem) = preparar();
+    let documentos = documentos_simulados::documentos(&banco, &origem, CENARIO, "10").unwrap();
+    let [documento] = documentos.as_slice() else {
+        panic!("esperado um documento da bancada");
+    };
+    documento_versoes::guardar(
+        &mut banco,
+        CENARIO,
+        &DocumentoSimulado {
+            instalacao: origem.clone(),
+            id_documento: documento.id.to_string(),
+            id_procedimento: "10".into(),
+            numero_processo: NUP.into(),
+            numero: documento.numero_sei.clone(),
+            tipo: documento.tipo.clone(),
+            revisoes: vec![Revisao {
+                versao: NonZeroU32::new(1).unwrap(),
+                usuario: "Operador".into(),
+                unidade: "TESTE".into(),
+                modificacao: "10/11/2026".into(),
+                html_corpo: "<p>Conteúdo de teste</p>".into(),
+            }],
+        },
+    )
+    .unwrap();
+    (banco, origem)
+}
+
 fn fluxo_indexado() -> ((Value, Value), Vec<String>) {
     com_bancada(Modo::Completa, preparar, |chamar| {
         assert!(
@@ -84,7 +116,7 @@ fn fluxo_sem_indice() -> ((Value, Value), Vec<String>) {
 fn ler_documento_e_comentar_reusa_oferta_sem_pular_releitura() {
     for unidade in [None, Some("TESTE")] {
         let ((leitura, confirmacao, relido), eventos) =
-            com_bancada(Modo::Completa, preparar, |chamar| {
+            com_bancada(Modo::Completa, preparar_com_conteudo, |chamar| {
                 let leitura = json(&chamar(&[ABRIR, &[DOCUMENTO, "__indice"]].concat()));
                 let mut args = [
                     ABRIR,
