@@ -3,6 +3,7 @@
 //! mesmo para grupo de um único membro.
 use super::{resultado_envio, sigla_de_destino};
 use crate::Cli;
+use crate::colheita_do_controle::Colheita;
 use crate::grupo_envio_cli::{Grupo, Membro, obter_via};
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::Contador;
@@ -63,7 +64,14 @@ pub(super) fn executar(
         }
         let mut https = EnvioHttps;
         let mut rede = Contador::novo(&mut https);
-        let (unidade, grupo) = obter_via(referencias, cli.unidade.as_deref(), id, &mut rede)?;
+        let colheita = Colheita::das_referencias(indice, referencias);
+        let (unidade, grupo) = obter_via(
+            referencias,
+            cli.unidade.as_deref(),
+            id,
+            &colheita,
+            &mut rede,
+        )?;
         // Membros primeiro: uma sigla explícita não pode esconder a identidade
         // de um membro quando o fluxo plural deduplica pelo ID.
         let mut siglas = siglas_do_grupo(&grupo)?;

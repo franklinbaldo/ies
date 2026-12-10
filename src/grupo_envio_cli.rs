@@ -392,15 +392,6 @@ pub(crate) fn obter_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
     id: &str,
-    envio: &mut V,
-) -> anyhow::Result<(String, Grupo)> {
-    obter_com_colheita(sessao, unidade_esperada, id, &Colheita::nenhuma(), envio)
-}
-
-fn obter_com_colheita<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
-    unidade_esperada: Option<&str>,
-    id: &str,
     colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<(String, Grupo)> {
@@ -443,8 +434,7 @@ fn ler_via<V: EnvioDoControle>(
             Ok(paginacao::saida(unidade, legenda, itens))
         }
         Acao::Obter { id } => {
-            let (unidade, grupo) =
-                obter_com_colheita(sessao, unidade_esperada, id, colheita, envio)?;
+            let (unidade, grupo) = obter_via(sessao, unidade_esperada, id, colheita, envio)?;
             Ok(serde_json::json!({"unidade": unidade, "origem": "web", "grupo": grupo}))
         }
         Acao::Alterar {

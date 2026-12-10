@@ -393,6 +393,13 @@ fn grupo_plural_mede_previa_apos_listar_catalogo() {
         "GET grupo_unidade_listar".to_owned(),
     ]));
     assert_eq!(lista["requisicoes"], 2);
+    assert!(
+        pedidos[2..].starts_with(&[
+            "GET grupo_unidade_listar".to_owned(),
+            "GET grupo_unidade_consultar".to_owned(),
+        ]),
+        "{pedidos:?}"
+    );
     assert_eq!(
         recibo["requisicoes"].as_u64(),
         Some((pedidos.len() - 2) as u64),
