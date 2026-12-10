@@ -263,6 +263,7 @@ fn executar_cenario_com_indice(
         resposta_post,
         indice,
         FluxoDeExecucao::Confirmacao,
+        None,
     );
     (
         execucao.confirmacao,
@@ -285,6 +286,7 @@ fn executar_jornada_com_indice(
         RespostaPost::Original,
         indice,
         FluxoDeExecucao::PreviaEConfirmacao,
+        None,
     );
     assert!(execucao.busca.is_none());
     (
@@ -307,6 +309,7 @@ fn executar_jornada_com_busca_nup(
         RespostaPost::Original,
         indice,
         FluxoDeExecucao::BuscaNupPreviaEConfirmacao,
+        None,
     );
     (
         execucao.busca.expect("busca exata antes da prévia"),
@@ -336,6 +339,7 @@ fn executar_com_previa(
     resposta_post: RespostaPost,
     indice: ModoDoIndice,
     fluxo: FluxoDeExecucao,
+    unidade: Option<&str>,
 ) -> ExecucaoAtribuicao {
     let previa_antes = !matches!(fluxo, FluxoDeExecucao::Confirmacao);
     let buscar_antes = matches!(fluxo, FluxoDeExecucao::BuscaNupPreviaEConfirmacao);
@@ -428,6 +432,9 @@ fn executar_com_previa(
         argumentos.push("--json");
     }
     argumentos.extend(["processo", "atribuir", NUP]);
+    if let Some(unidade) = unidade {
+        argumentos.extend(["--unidade", unidade]);
+    }
     if remover {
         argumentos.push("--remover");
     } else {
@@ -554,3 +561,6 @@ mod busca_nup_jornada;
 
 #[path = "aies_atribuicao_cli/listagem_reuso.rs"]
 mod listagem_reuso;
+
+#[path = "aies_atribuicao_cli/unidade_explicita.rs"]
+mod unidade_explicita;
