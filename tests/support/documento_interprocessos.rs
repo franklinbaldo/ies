@@ -147,6 +147,10 @@ use acao::acao_do_pedido;
 /// TCP e TLS exclusivamente no loopback, sem mudanças no transporte de produção.
 /// A saída do subprocesso encerra os dois ouvintes sem assumir número fixo
 /// de leituras: um segundo DOC pode ou não reutilizar ação de pesquisa.
+pub(super) fn executar_mesmo_processo(args: &[&str]) -> (Output, Vec<String>) {
+    executar_com_estado(true, EstadoExtra::MesmoProcesso, args)
+}
+
 pub(super) fn executar(com_segundo: bool, args: &[&str]) -> (Output, Vec<String>) {
     executar_com_estado(com_segundo, EstadoExtra::Nenhum, args)
 }

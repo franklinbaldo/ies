@@ -22,8 +22,8 @@ impl std::fmt::Debug for ArvoreDoLote {
     }
 }
 
-/// Lê outro documento pela árvore já conferida neste mesmo lote. A chamada
-/// só é válida quando a árvore veio de um resultado anterior do lote.
+/// Lê outro documento pela árvore conferida neste lote, se o NUP foi
+/// informado ou se o índice e a árvore concordam sobre o número SEI e o ID.
 pub(crate) fn obter_documento_na_arvore_do_lote<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     pedido: &PedidoDoDocumento<'_>,
@@ -32,8 +32,8 @@ pub(crate) fn obter_documento_na_arvore_do_lote<V: EnvioDoProcesso>(
     envio: &mut V,
     propriedades: bool,
     arvore: &ArvoreDoLote,
-) -> Result<DocumentoObtido, ErroDocumentoObter> {
-    concluir_na_arvore_do_lote(
+) -> Result<Option<DocumentoObtido>, ErroDocumentoObter> {
+    ler_na_arvore_do_lote(
         sessao,
         pedido,
         indice,
@@ -62,9 +62,40 @@ pub(super) fn concluir_na_arvore_do_lote<V: EnvioDoProcesso, F: FimDaLeitura>(
             ErroArvore::IdentidadeDoProcessoDiferenteDaPedida,
         )));
     }
+    ler_na_arvore_do_lote(sessao, pedido, indice, envio, arvore, leitura)?
+        .ok_or(ErroDocumentoObter::NumeroSeiAusenteDaArvoreDoProcesso)
+}
+
+fn ler_na_arvore_do_lote<V: EnvioDoProcesso, F: FimDaLeitura>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    arvore: &ArvoreDoLote,
+    leitura: F,
+) -> Result<Option<F::Lido>, ErroDocumentoObter> {
     let instalacao = Instalacao::interpretar(sessao.origem).ok_or(ErroDocumentoObter::Processo(
         ErroProcessoObter::Transporte(FalhaTransporte::OrigemNaoAutorizada),
     ))?;
+    let do_indice = match pedido.processo {
+        Some(nup) if nup.as_str() == arvore.nup => None,
+        Some(_) => return Ok(None),
+        None => {
+            let Some(documento) = indice.documento_por_numero(&instalacao, pedido.numero.as_str())
+            else {
+                return Ok(None);
+            };
+            if documento.id_procedimento != arvore.id_procedimento
+                || pedido.unidade.is_some_and(|sigla| {
+                    let normalizada = sigla.split_whitespace().collect::<Vec<_>>().join(" ");
+                    arvore.unidade.as_deref() != Some(normalizada.as_str())
+                })
+            {
+                return Ok(None);
+            }
+            Some(documento.id_documento)
+        }
+    };
     let cookie = sessao
         .cookie
         .lido()
@@ -86,17 +117,29 @@ pub(super) fn concluir_na_arvore_do_lote<V: EnvioDoProcesso, F: FimDaLeitura>(
         documento_procurado: Some(pedido.numero.as_str()),
         permitir_leitura_parcial: false,
     };
-    let aberta = ler_arvore_aberta(&contexto, &arvore.html, &arvore.id_procedimento)
-        .map_err(|e| ErroDocumentoObter::Processo(ErroProcessoObter::Arvore(e)))?;
+    let aberta = match ler_arvore_aberta(&contexto, &arvore.html, &arvore.id_procedimento) {
+        Ok(aberta) => aberta,
+        Err(_) if do_indice.is_some() => return Ok(None),
+        Err(e) => return Err(ErroDocumentoObter::Processo(ErroProcessoObter::Arvore(e))),
+    };
     if aberta.arvore.processo.id != arvore.id_procedimento
         || aberta.arvore.processo.nup != arvore.nup
     {
+        if do_indice.is_some() {
+            return Ok(None);
+        }
         return Err(ErroDocumentoObter::Processo(ErroProcessoObter::Arvore(
             ErroArvore::IdentidadeDoProcessoDiferenteDaPedida,
         )));
     }
-    let no = localizar(&aberta.arvore.documentos, pedido.numero.as_str())?
-        .ok_or(ErroDocumentoObter::NumeroSeiAusenteDaArvoreDoProcesso)?;
+    let localizado = localizar(&aberta.arvore.documentos, pedido.numero.as_str());
+    let no = match do_indice.as_deref() {
+        Some(esperado) => match localizado {
+            Ok(Some(no)) if no.id == esperado => no,
+            _ => return Ok(None),
+        },
+        None => localizado?.ok_or(ErroDocumentoObter::NumeroSeiAusenteDaArvoreDoProcesso)?,
+    };
     let mut rede = Rede {
         envio,
         cookie,
@@ -108,10 +151,16 @@ pub(super) fn concluir_na_arvore_do_lote<V: EnvioDoProcesso, F: FimDaLeitura>(
         no,
         processo: &aberta.arvore.processo,
         unidade: arvore.unidade.clone(),
-        resolvido_por: arvore.resolvido_por,
+        resolvido_por: if do_indice.is_some() {
+            ResolvidoPor::IndiceLink
+        } else {
+            arvore.resolvido_por
+        },
         trabalho: None,
         trabalho_processual: None,
         arvore_publicada: None,
     };
-    leitura.concluir(&contexto, &mut rede, lido, pedido.numero.as_str())
+    leitura
+        .concluir(&contexto, &mut rede, lido, pedido.numero.as_str())
+        .map(Some)
 }
