@@ -158,7 +158,7 @@ fn jornada_abertura_e_exportacao_pdf_zip_compara_indice_desligado_e_reutilizado(
                 "GET documento_receber 200",
                 "POST documento_receber 200",
                 "POST documento_upload_anexo 200",
-                "POST documento_receber 200",
+                "POST documento_receber 302",
                 "GET procedimento_visualizar 200",
             ],
             "inclusão: {medicoes:#?}"
