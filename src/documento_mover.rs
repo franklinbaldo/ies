@@ -426,22 +426,26 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
         .map(|aberto| aberto.arvore)
     })();
     let destino = (|| {
-        if let Some(oferta) = origem
+        let oferta = origem
             .as_ref()
             .ok()
-            .and_then(|arvore| oferta_do_destino(arvore, &feito))
-            && !arvore_do_destino_guardada(sessao, indice, &oferta.id_procedimento)
-        {
-            match reler_arvore_do_destino(
-                sessao,
-                &leitura(pedido.para, Some(unidade), false),
-                indice,
-                &mut rede,
-                oferta,
-            ) {
-                Ok(Some(arvore)) => return Ok(arvore),
-                Ok(None) | Err(ErroProcessoObter::RedirecionamentoNaoReconhecido) => {}
-                Err(erro) => return Err(erro.into()),
+            .and_then(|arvore| oferta_do_destino(arvore, &feito));
+        eprintln!("diagnóstico destino: oferta={}", oferta.is_some());
+        if let Some(oferta) = oferta {
+            let guardada = arvore_do_destino_guardada(sessao, indice, &oferta.id_procedimento);
+            eprintln!("diagnóstico destino: árvore guardada={guardada}");
+            if !guardada {
+                match reler_arvore_do_destino(
+                    sessao,
+                    &leitura(pedido.para, Some(unidade), false),
+                    indice,
+                    &mut rede,
+                    oferta,
+                ) {
+                    Ok(Some(arvore)) => return Ok(arvore),
+                    Ok(None) | Err(ErroProcessoObter::RedirecionamentoNaoReconhecido) => {}
+                    Err(erro) => return Err(erro.into()),
+                }
             }
         }
         obter_processo(
