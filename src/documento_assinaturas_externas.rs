@@ -11,6 +11,7 @@ use crate::processo_obter::{
 use crate::tela_html::{Documento as Dom, Elemento, HtmlServido, arvore};
 use crate::transporte::FalhaTransporte;
 use crate::transporte::envio_post::decodificar_tela_get;
+use crate::transporte::sessao::CookieLido;
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Documento, DocumentoAcao, Domain};
 use anyhow::{Context, ensure};
@@ -240,7 +241,13 @@ fn ler_lista(
 
 struct Consulta {
     nup: String,
+    id_documento: String,
+    id_processo: String,
+    url: String,
+    html: HtmlServido,
     itens: Vec<Liberacao>,
+    cookie: CookieLido,
+    oferta_guardada: bool,
 }
 
 fn consultar<V: EnvioDoProcesso>(
@@ -248,10 +255,11 @@ fn consultar<V: EnvioDoProcesso>(
     pedido: &PedidoDoDocumento<'_>,
     indice: &IndiceLocal,
     rede: &mut Contador<'_, V>,
+    exigir_sigla_no_reuso: bool,
 ) -> anyhow::Result<Consulta> {
     let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
-    let cookie = sessao.cookie.valor()?;
-    let geracao = crate::sessao_login::geracao_da_sessao(cookie);
+    let cookie = sessao.cookie.lido()?;
+    let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
     let unidade_id = unidade_dos_links(sessao.url_do_controle).ok();
     let escopo = unidade_id.as_deref().map(|unidade| ChaveDoLink {
         geracao_sessao: &geracao,
@@ -260,10 +268,12 @@ fn consultar<V: EnvioDoProcesso>(
         alvo: "",
     });
     let sistema = id_da_url(sessao.url_do_controle, "infra_sistema").ok();
-    let unidade_confirmada = pedido.unidade.is_none_or(|sigla| {
-        sistema.is_some()
-            && indice.unidade_observada(&instalacao, &geracao).as_deref() == Some(sigla)
-    });
+    let conferir_escopo = exigir_sigla_no_reuso || pedido.unidade.is_some();
+    let unidade_confirmada = !conferir_escopo
+        || sistema.is_some()
+            && indice
+                .unidade_observada(&instalacao, &geracao)
+                .is_some_and(|sigla| pedido.unidade.is_none_or(|pedida| pedida == sigla));
     if unidade_confirmada
         && let Some(doc) = indice.documento_por_numero(&instalacao, pedido.numero.as_str())
         && let Some(nup) = indice.nup_por_id(&instalacao, &doc.id_procedimento)
@@ -284,21 +294,25 @@ fn consultar<V: EnvioDoProcesso>(
             .url()
             .strip_prefix(&prefixo)
             .filter(|_| unidade_dos_links(link.url()).is_ok_and(|id| id == chave.unidade))
-            .filter(|href| {
-                pedido.unidade.is_none() || id_da_url(href, "infra_sistema").ok() == sistema
-            })
+            .filter(|href| !conferir_escopo || id_da_url(href, "infra_sistema").ok() == sistema)
             .and_then(|href| conferir_url(&instalacao, href, identidade).ok());
         if let Some(url) = conferido {
-            let resposta = rede.get(&url, cookie)?;
+            let resposta = rede.get(&url, &cookie)?;
             match decodificar_tela_get(&instalacao, &url, resposta) {
                 Ok((html, _)) => {
                     if let Ok(lista) = ler_lista(&instalacao, &html, identidade)
                         && lista.unidade.as_deref() == Some(chave.unidade)
-                        && (pedido.unidade.is_none() || lista.sistema.as_deref() == sistema)
+                        && (!conferir_escopo || lista.sistema.as_deref() == sistema)
                     {
                         return Ok(Consulta {
                             nup,
+                            id_documento: doc.id_documento,
+                            id_processo: doc.id_procedimento,
+                            url,
+                            html,
                             itens: lista.itens,
+                            cookie,
+                            oferta_guardada: true,
                         });
                     }
                 }
@@ -332,7 +346,13 @@ fn consultar<V: EnvioDoProcesso>(
     }
     Ok(Consulta {
         nup: aberto.processo.nup,
+        id_documento: aberto.id_documento,
+        id_processo: aberto.processo.id,
+        url,
+        html,
         itens: lista.itens,
+        cookie: aberto.cookie,
+        oferta_guardada: false,
     })
 }
 
@@ -354,7 +374,7 @@ pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let Consulta { nup, itens } = consultar(sessao, &pedido, indice, &mut rede)?;
+        let Consulta { nup, itens, .. } = consultar(sessao, &pedido, indice, &mut rede, false)?;
         if cli.json {
             let mut valor = serde_json::json!({
                 "numero": numero.as_str(), "processo": nup, "liberacoes": itens,

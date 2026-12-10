@@ -48,7 +48,8 @@ fn replay_cancelamento_de_assinatura_externa_ufrj_no_acervo() {
         HtmlServido::de_teste(&html_da_resposta(resposta.interacao).expect("HTML do acervo"))
     };
     let anterior = html(lista);
-    let itens = ler(&instalacao, &anterior, alvo.identidade()).expect("lista inicial");
+    let itens =
+        super::super::ler(&instalacao, &anterior, alvo.identidade()).expect("lista inicial");
     assert!(alvo.selecionar(&itens).unwrap().cancelamento.is_empty());
     let url = alvo
         .oferta(&instalacao, &anterior)
@@ -86,13 +87,16 @@ fn replay_cancelamento_de_assinatura_externa_ufrj_no_acervo() {
     alvo.conferir_resposta(&instalacao, &html(post))
         .expect("janela de retorno gravada");
     let primeiro = alvo
-        .releitura(&instalacao, &itens, &html(releitura))
+        .releitura(&instalacao, &itens, &html(releitura), Some(url_lista))
         .expect("releitura gravada");
     let depois = alvo
-        .releitura(&instalacao, &itens, &html(nova_releitura))
+        .releitura(&instalacao, &itens, &html(nova_releitura), Some(url_lista))
         .expect("releitura após nova árvore");
     assert!(primeiro == depois);
-    assert!(alvo.releitura(&instalacao, &itens, &anterior).is_err());
+    assert!(
+        alvo.releitura(&instalacao, &itens, &anterior, Some(url_lista))
+            .is_err()
+    );
     assert!(
         Alvo {
             acesso: "0",

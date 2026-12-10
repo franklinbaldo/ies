@@ -1,5 +1,7 @@
 //! Cancela a liberação indicada na lista e confirma pela linha relida.
-use super::{Liberacao, id_da_linha, id_decimal, ler, linhas_publicadas, link};
+use super::{
+    Liberacao, consultar, id_da_linha, id_da_url, id_decimal, ler_lista, linhas_publicadas,
+};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::consulta_do_controlador::ConsultaDoControlador;
@@ -12,7 +14,7 @@ use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore};
+use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento};
 use crate::tela_html::{HtmlServido, arvore};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Documento, DocumentoAcao, Domain};
@@ -189,8 +191,19 @@ impl<'a> Alvo<'a> {
         instalacao: &Instalacao,
         antes: &[Liberacao],
         html: &HtmlServido,
+        oferta_guardada: Option<&str>,
     ) -> anyhow::Result<String> {
-        let depois = ler(instalacao, html, self.identidade())?;
+        let lista = ler_lista(instalacao, html, self.identidade())?;
+        ensure!(
+            oferta_guardada.is_none_or(|url| {
+                id_da_url(url, "infra_sistema")
+                    .is_ok_and(|sistema| lista.sistema.as_deref() == Some(sistema))
+                    && id_da_url(url, "infra_unidade_atual")
+                        .is_ok_and(|unidade| lista.unidade.as_deref() == Some(unidade))
+            }),
+            "EscopoDaReleituraDeAssinaturaExternaDivergente"
+        );
+        let depois = lista.itens;
         let anterior = self.selecionar(antes)?;
         let cancelada = self.selecionar(&depois)?;
         let mut esperada = anterior.clone();
@@ -225,6 +238,14 @@ impl<'a> Alvo<'a> {
 #[error("CancelamentoDeAssinaturaExternaIncerto")]
 struct CancelamentoIncerto(#[source] anyhow::Error);
 
+fn mesmo_escopo(lista: &str, destino: &str) -> bool {
+    ["infra_sistema", "infra_unidade_atual"]
+        .into_iter()
+        .all(|campo| {
+            id_da_url(lista, campo).is_ok_and(|valor| id_da_url(destino, campo) == Ok(valor))
+        })
+}
+
 pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Documento(Documento {
         acao:
@@ -256,29 +277,35 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let aberto = abrir_documento_na_arvore(sessao, &pedido, indice, &mut rede)?;
+        let lista = consultar(sessao, &pedido, indice, &mut rede, true)?;
         let alvo = Alvo {
-            documento: &aberto.id_documento,
-            processo: &aberto.processo.id,
+            documento: &lista.id_documento,
+            processo: &lista.id_processo,
             acesso,
         };
-        let lista = link(&instalacao, &aberto.html, alvo.identidade())?;
-        let (antes, _) = obter_tela(&mut rede, &aberto.cookie, &lista)?;
-        let itens = ler(&instalacao, &antes, alvo.identidade())?;
+        let escopo_guardado = lista.oferta_guardada.then_some(lista.url.as_str());
         ensure!(
-            alvo.selecionar(&itens)?.cancelamento.is_empty(),
+            alvo.selecionar(&lista.itens)?.cancelamento.is_empty(),
             "LiberacaoDeAssinaturaExternaJaCancelada"
         );
         let modal = alvo
-            .oferta(&instalacao, &antes)?
+            .oferta(&instalacao, &lista.html)?
             .context("CancelamentoDeAssinaturaExternaNaoOferecido")?;
-        let (html, mime) = obter_tela(&mut rede, &aberto.cookie, &modal)?;
+        ensure!(
+            escopo_guardado.is_none_or(|url| mesmo_escopo(url, &modal)),
+            "EscopoDoModalDeAssinaturaExternaDivergente"
+        );
+        let (html, mime) = obter_tela(&mut rede, &lista.cookie, &modal)?;
         let tela = TelaServida {
             url: &modal,
             html: &html,
             codificacao: codificacao_da_tela(&mime).context("CharsetDeCancelamentoInesperado")?,
         };
         let submissao = alvo.derivar(&instalacao, &tela, motivo)?;
+        ensure!(
+            escopo_guardado.is_none_or(|url| mesmo_escopo(url, submissao.url())),
+            "EscopoDoCancelamentoDeAssinaturaExternaDivergente"
+        );
         let cancelada_em = if *confirmar {
             let verificar = || -> anyhow::Result<String> {
                 let resposta = enviar_submissao_via(submissao, sessao.cookie, |post, cookie| {
@@ -288,8 +315,8 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     anyhow::bail!("RedirecionamentoDeCancelamentoInesperado");
                 };
                 alvo.conferir_resposta(&instalacao, &html)?;
-                let (depois, _) = obter_tela(&mut rede, &aberto.cookie, &lista)?;
-                alvo.releitura(&instalacao, &itens, &depois)
+                let (depois, _) = obter_tela(&mut rede, &lista.cookie, &lista.url)?;
+                alvo.releitura(&instalacao, &lista.itens, &depois, escopo_guardado)
             };
             Some(verificar().map_err(CancelamentoIncerto)?)
         } else {
@@ -302,7 +329,7 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
         };
         if cli.json {
             let mut valor = json!({
-                "numero": aberto.numero, "processo": aberto.processo.nup,
+                "numero": numero.as_str(), "processo": lista.nup,
                 "id_acesso_externo": acesso, "estado": estado,
                 "cancelada_em": cancelada_em, "requisicoes": rede.feitas(),
             });
@@ -311,7 +338,7 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
         } else {
             println!(
                 "Assinatura externa {acesso} do documento {}: {estado}.",
-                aberto.numero
+                numero.as_str()
             );
         }
         Ok(())
