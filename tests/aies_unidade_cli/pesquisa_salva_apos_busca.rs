@@ -1,4 +1,3 @@
-use super::super::*;
 use super::*;
 
 fn responder(canal: &mut impl Write, corpo: &str) {
@@ -88,7 +87,14 @@ fn executar_busca(pasta: &Pasta, hash: &str) -> Output {
         .env("IES_SEM_INDICE", "0")
         .output()
         .unwrap();
-    tunel.join().unwrap();
+    if tunel.join().is_err() {
+        panic!(
+            "processo buscar exit {:?}, stdout={}, stderr={}",
+            saida.status.code(),
+            String::from_utf8_lossy(&saida.stdout),
+            String::from_utf8_lossy(&saida.stderr)
+        );
+    }
     assert!(
         saida.status.success(),
         "{}",
