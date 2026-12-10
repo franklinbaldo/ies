@@ -13,6 +13,8 @@ struct Contagem {
     arvores_com_oferta: usize,
     arvores_oferta_escopada: usize,
     arvores_oferta_escopo_igual: usize,
+    arvores_com_indicio_acao: usize,
+    outras_respostas_com_indicio_acao: usize,
     get_200: usize,
     listas_processuais: usize,
     formularios: usize,
@@ -47,6 +49,11 @@ fn processo_sem_relacao(interacao: &serde_json::Value) -> bool {
 
 fn url_resposta(interacao: &serde_json::Value) -> Option<&str> {
     interacao["response"]["url"].as_str()
+}
+
+fn tem_indicio_acao_comentarios(html: &HtmlServido) -> bool {
+    let minusculo = html.as_str().to_ascii_lowercase();
+    minusculo.contains("comentario_listar") || minusculo.contains("comentario%5flistar")
 }
 
 fn conferir_corpo(interacao: &serde_json::Value, c: &mut Contagem, cadastro: bool) {
@@ -132,6 +139,7 @@ fn contar(json: &serde_json::Value, c: &mut Contagem) {
                 let bytes = gravacao::corpo(passo.interacao);
                 let mime = gravacao::mime(passo.interacao);
                 if let Ok(html) = HtmlServido::do_corpo(&bytes, &mime) {
+                    c.arvores_com_indicio_acao += usize::from(tem_indicio_acao_comentarios(&html));
                     let documento = arvore(&html);
                     let links = documento
                         .elementos("a")
@@ -173,6 +181,14 @@ fn contar(json: &serde_json::Value, c: &mut Contagem) {
                 }
             }
             continue;
+        }
+        if passo.status == 200 && passo.operacao != "comentario_listar" {
+            let bytes = gravacao::corpo(passo.interacao);
+            let mime = gravacao::mime(passo.interacao);
+            if let Ok(html) = HtmlServido::do_corpo(&bytes, &mime) {
+                c.outras_respostas_com_indicio_acao +=
+                    usize::from(tem_indicio_acao_comentarios(&html));
+            }
         }
         if passo.operacao == "comentario_cadastrar" && passo.metodo == "GET" && passo.status == 200
         {
@@ -255,15 +271,17 @@ fn replay_audita_identidade_e_unidade_do_gerenciador_comentarios_processo() {
     );
     println!("cassettes verificadas: {cassettes}");
     println!(
-        "cassette | instalação | árvore | árvore com oferta | oferta com escopo numérico | oferta igual à unidade do Controle | GET 200 | lista processual | form | id igual | unidade numérica | unidade igual | vazia 302 | Location id igual | Location unidade numérica | Location unidade igual | cadastro GET | cadastro form | cadastro action ID igual | cadastro action unidade numérica | cadastro action unidade igual | URL repetida | repetida sem árvore"
+        "cassette | instalação | árvore | árvore com oferta | oferta com escopo numérico | oferta igual à unidade do Controle | árvore com token de ação | outra resposta com token de ação | GET 200 | lista processual | form | id igual | unidade numérica | unidade igual | vazia 302 | Location id igual | Location unidade numérica | Location unidade igual | cadastro GET | cadastro form | cadastro action ID igual | cadastro action unidade numérica | cadastro action unidade igual | URL repetida | repetida sem árvore"
     );
     for ((nome, instalacao), c) in totais {
         println!(
-            "{nome} | {instalacao} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {}",
+            "{nome} | {instalacao} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {}",
             c.arvores,
             c.arvores_com_oferta,
             c.arvores_oferta_escopada,
             c.arvores_oferta_escopo_igual,
+            c.arvores_com_indicio_acao,
+            c.outras_respostas_com_indicio_acao,
             c.get_200,
             c.listas_processuais,
             c.formularios,
