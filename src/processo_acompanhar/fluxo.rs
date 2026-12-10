@@ -202,22 +202,31 @@ struct LeituraDoGerenciador {
     exclusao: Option<SubmissaoDerivada>,
 }
 
+struct EscopoDoGerenciador<'a> {
+    instalacao: &'a Instalacao,
+    link: &'a str,
+    cookie: &'a str,
+    id: &'a str,
+    unidade: &'a str,
+    unidade_id: Option<&'a str>,
+}
+
 /// Lê uma única fotografia e prepara exclusão só da linha solicitada.
 fn ler_estado_gerenciador<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
-    instalacao: &Instalacao,
-    link: &str,
-    cookie: &str,
-    id: &str,
-    unidade: &str,
-    unidade_id: Option<&str>,
+    escopo: &EscopoDoGerenciador<'_>,
     pedido: &Pedido<'_>,
 ) -> Result<LeituraDoGerenciador, ErroAcompanhar> {
-    let res = rede.get_sem_seguir(link, cookie)?;
+    let res = rede.get_sem_seguir(escopo.link, escopo.cookie)?;
     let mut exclusao = None;
     let (antes, url_cadastro) = if res.resposta.status_code == 302 {
-        let url = redirecionamento_do_gerenciar(instalacao, res.localizacao.as_deref(), link, id)?;
-        if unidade_id.is_some_and(|esperada| {
+        let url = redirecionamento_do_gerenciar(
+            escopo.instalacao,
+            res.localizacao.as_deref(),
+            escopo.link,
+            escopo.id,
+        )?;
+        if escopo.unidade_id.is_some_and(|esperada| {
             crate::consulta_do_controlador::id_decimal(&url, "infra_unidade_atual").ok()
                 != Some(esperada)
         }) {
@@ -227,8 +236,8 @@ fn ler_estado_gerenciador<V: EnvioDoProcesso>(
     } else {
         let mime = res.resposta.mime.clone();
         let html = decodificar_resposta(res.resposta)?;
-        if let Some(unidade_id) = unidade_id
-            && !formulario_do_gerenciador_confere(&html, id, unidade_id)
+        if let Some(unidade_id) = escopo.unidade_id
+            && !formulario_do_gerenciador_confere(&html, escopo.id, unidade_id)
         {
             return Err(ErroAcompanhar::TelaDeAcompanhamentoInesperada);
         }
@@ -239,23 +248,37 @@ fn ler_estado_gerenciador<V: EnvioDoProcesso>(
                 .any(|linha| pedido.grupo.is_none_or(|grupo| linha.grupo == grupo));
             if alvo {
                 let alvo = alvo_para_deixar(&antes, pedido.grupo)?;
-                let destino = super::exclusao::destino_oferecido(instalacao, &html, id, &alvo.id)?;
+                let destino = super::exclusao::destino_oferecido(
+                    escopo.instalacao,
+                    &html,
+                    escopo.id,
+                    &alvo.id,
+                )?;
                 let codificacao = crate::pagina_do_controle::codificacao_da_tela(&mime)
                     .ok_or(ErroAcompanhar::TelaDeAcompanhamentoInesperada)?;
                 let tela = crate::formulario_web::TelaServida {
-                    url: link,
+                    url: escopo.link,
                     html: &html,
                     codificacao,
                 };
                 exclusao = Some(super::submissao::derivar_exclusao(
-                    instalacao, &tela, unidade, &alvo.id, &destino,
+                    escopo.instalacao,
+                    &tela,
+                    escopo.unidade,
+                    &alvo.id,
+                    &destino,
                 )?);
             }
         }
         let url = if pedido.deixar {
             None
         } else {
-            Some(adicionar_da_lista(instalacao, &html, id, unidade_id)?)
+            Some(adicionar_da_lista(
+                escopo.instalacao,
+                &html,
+                escopo.id,
+                escopo.unidade_id,
+            )?)
         };
         (antes, url)
     };
@@ -281,16 +304,15 @@ pub(crate) fn previa<V: EnvioDoProcesso>(
     let mut rede = Contador::novo(envio);
     let guardado = gerenciador_guardado(sessao, pedido, indice, &instalacao);
     let estado_guardado = if let Some(guardado) = &guardado {
-        match ler_estado_gerenciador(
-            &mut rede,
-            &instalacao,
-            guardado.link.url(),
-            &guardado.cookie,
-            &guardado.id,
-            &guardado.unidade,
-            Some(&guardado.unidade_id),
-            pedido,
-        ) {
+        let escopo = EscopoDoGerenciador {
+            instalacao: &instalacao,
+            link: guardado.link.url(),
+            cookie: &guardado.cookie,
+            id: &guardado.id,
+            unidade: &guardado.unidade,
+            unidade_id: Some(&guardado.unidade_id),
+        };
+        match ler_estado_gerenciador(&mut rede, &escopo, pedido) {
             Ok(estado) => Some(estado),
             Err(ErroAcompanhar::TelaDeAcompanhamentoInesperada) => {
                 indice.esquecer_link_lido(
@@ -358,16 +380,15 @@ pub(crate) fn previa<V: EnvioDoProcesso>(
         let id = aberto.arvore.processo.id;
         let link = acoes.acompanhar?.ok_or(ErroAcompanhar::LinkNaoPublicado)?;
         let cookie = acoes.cookie.to_string();
-        let estado = ler_estado_gerenciador(
-            &mut rede,
-            &instalacao,
-            link.as_str(),
-            &cookie,
-            &id,
-            &unidade,
-            None,
-            pedido,
-        )?;
+        let escopo = EscopoDoGerenciador {
+            instalacao: &instalacao,
+            link: link.as_str(),
+            cookie: &cookie,
+            id: &id,
+            unidade: &unidade,
+            unidade_id: None,
+        };
+        let estado = ler_estado_gerenciador(&mut rede, &escopo, pedido)?;
         (id, unidade, link.as_str().to_owned(), cookie, None, estado)
     };
     let mut submissao: Option<SubmissaoDerivada> = None;
@@ -429,17 +450,15 @@ pub(crate) fn previa<V: EnvioDoProcesso>(
         );
     }
     let submissao = submissao.ok_or(ErroAcompanhar::TelaDeAcompanhamentoInesperada)?;
-    confirmar_inclusao(
-        &mut rede,
-        sessao,
-        &id,
-        &link,
-        &cookie,
-        &antes,
-        plano,
-        submissao,
-        unidade_id.as_deref(),
-    )
+    let escopo = EscopoDoGerenciador {
+        instalacao: &instalacao,
+        link: &link,
+        cookie: &cookie,
+        id: &id,
+        unidade: &unidade,
+        unidade_id: unidade_id.as_deref(),
+    };
+    confirmar_inclusao(&mut rede, sessao, &escopo, &antes, plano, submissao)
 }
 
 /// Consome uma única submissão e verifica o resultado por leitura nova.
@@ -447,13 +466,10 @@ pub(crate) fn previa<V: EnvioDoProcesso>(
 fn confirmar_inclusao<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     sessao: &SessaoDoProcesso<'_>,
-    id: &str,
-    link: &str,
-    cookie: &str,
+    escopo: &EscopoDoGerenciador<'_>,
     antes: &[Acompanhamento],
     mut plano: Previa,
     submissao: SubmissaoDerivada,
-    unidade_id: Option<&str>,
 ) -> Result<Previa, ErroAcompanhar> {
     let mut enviado = false;
     let resposta = enviar_submissao_via(submissao, sessao.cookie, |formulario, cookie| {
@@ -469,14 +485,17 @@ fn confirmar_inclusao<V: EnvioDoProcesso>(
     }
     // A resposta do POST não prova efeito; só a lista relida prova.
     let resposta = rede
-        .get_sem_seguir(link, cookie)
+        .get_sem_seguir(escopo.link, escopo.cookie)
         .map_err(ErroAcompanhar::ReleituraFalhou)?;
     if resposta.resposta.status_code == 302 {
         // Depois de incluir, a lista não pode estar vazia; 302 não comprova a linha.
         return Err(ErroAcompanhar::RedirecionamentoDeAcompanhamentoInesperado);
     }
     let html = decodificar_resposta(resposta.resposta).map_err(ErroAcompanhar::ReleituraFalhou)?;
-    if unidade_id.is_some_and(|unidade| !formulario_do_gerenciador_confere(&html, id, unidade)) {
+    if escopo
+        .unidade_id
+        .is_some_and(|unidade| !formulario_do_gerenciador_confere(&html, escopo.id, unidade))
+    {
         return Err(ErroAcompanhar::AcompanhamentoNaoConfirmado);
     }
     let depois = acompanhamentos_da_lista(&html)?;
