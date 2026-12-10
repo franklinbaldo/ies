@@ -81,7 +81,8 @@ fn so_os_comandos_de_leitura_chamam_o_relogin() {
     for (nome, fonte) in leituras {
         assert!(
             fonte.contains("relogin_cli::ler(")
-                || fonte.contains("relogin_cli::ler_reusando_unidade("),
+                || fonte.contains("relogin_cli::ler_reusando_unidade(")
+                || fonte.contains("relogin_cli::ler_reusando_controle("),
             "{nome}"
         );
     }
