@@ -8,6 +8,7 @@ use crate::processo_obter::{
     EnvioDoProcesso, PedidoDoDocumento, SessaoDoProcesso, abrir_documento_na_arvore,
 };
 use crate::visao_do_controle::EnvioDoControle as _;
+use anyhow::{Context, ensure};
 
 pub(super) fn tentar<V: EnvioDoProcesso>(
     cli: &Cli,
