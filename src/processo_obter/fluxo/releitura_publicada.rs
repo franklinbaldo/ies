@@ -111,3 +111,36 @@ fn oferta_de_arvore_que_volta_sem_raiz_reabre_pelo_roteiro_normal() {
     esperados.extend(a::pedidos_da_abertura());
     assert_eq!(pedidos, esperados);
 }
+
+#[cfg(test)]
+#[test]
+fn bloqueio_de_seguranca_interrompe_releitura_da_arvore_publicada() {
+    use crate::processo_concluir::escrita::leitura;
+    use crate::processo_concluir::tests_apoio as a;
+    use crate::processo_obter::abrir_para_escrever;
+    use crate::transporte::FalhaTransporte;
+
+    let ambiente = a::ambiente();
+    let mut respostas = a::abertura(a::arvore(&[a::UNIDADE], a::vazio()));
+    respostas.push(Ok((
+        403,
+        "<html><head><title>Acesso Negado</title></head><body>Sua requisição foi bloqueada por nossa política de segurança</body></html>"
+            .to_owned(),
+        None,
+    )));
+    let (resultado, pedidos) = a::rodar_com(&ambiente, respostas, |sessao, nup, indice, rede| {
+        let pedido = leitura(nup, None, false);
+        let (_, acoes) = abrir_para_escrever(sessao, &pedido, indice, rede).unwrap();
+        let endereco = acoes.endereco_da_arvore.unwrap();
+        reler_arvore_publicada(sessao, &pedido, indice, rede, &endereco, a::ID)
+    });
+    assert!(matches!(
+        resultado,
+        Err(ErroProcessoObter::Transporte(
+            FalhaTransporte::BloqueioDeSegurancaDaInstalacao(_)
+        ))
+    ));
+    let mut esperados = a::pedidos_da_abertura();
+    esperados.push(a::get(&a::url_arvore()));
+    assert_eq!(pedidos, esperados);
+}
