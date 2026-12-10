@@ -551,7 +551,11 @@ fn agendamento_com_unidade_explicita_rele_a_lista_apos_post() {
         assert_eq!(agendado.resumo, "Resumo & publicação");
 
         let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
-        assert_eq!(efeito["requisicoes"], if com_indice { 6 } else { 8 }, "{eventos}");
+        assert_eq!(
+            efeito["requisicoes"],
+            if com_indice { 6 } else { 8 },
+            "{eventos}"
+        );
         assert_eq!(efeito["requisicoes"], eventos.lines().count(), "{eventos}");
         conferir_releitura(
             &pasta,

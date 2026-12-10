@@ -376,9 +376,7 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         let mut rede = Contador::novo(&mut envio);
         let tentou_arvore_indexada = *confirmar && leitura.unidade.is_none() && indice.ligado();
         let mut aberto = if tentou_arvore_indexada {
-            crate::processo_obter::abrir_documento_na_arvore(
-                sessao, &leitura, indice, &mut rede,
-            )?
+            crate::processo_obter::abrir_documento_na_arvore(sessao, &leitura, indice, &mut rede)?
         } else {
             abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?
         };
@@ -406,13 +404,7 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
             codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
                 .context("Codificação do formulário de agendamento desconhecida")?,
         };
-        let plano = preparar(
-            &instalacao,
-            &tela,
-            doc,
-            aberto.unidade.as_deref(),
-            &pedido,
-        )?;
+        let plano = preparar(&instalacao, &tela, doc, aberto.unidade.as_deref(), &pedido)?;
         let Plano {
             submissao,
             veiculo,
