@@ -379,8 +379,20 @@ Connection: close
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     let total = servidor.join().unwrap();
-    let trilha = eventos.lock().unwrap()[inicio..].to_vec();
-    (saida, trilha, total)
+    let trilha = eventos.lock().unwrap();
+    if matches!(aquecimento, Aquecimento::Processo) {
+        assert_eq!(
+            &trilha[..inicio],
+            [
+                "GET procedimento_controlar",
+                "POST protocolo_pesquisa_rapida",
+                "GET procedimento_trabalhar",
+                "GET procedimento_visualizar",
+            ]
+        );
+        eprintln!("consulta inicial: {inicio} requisições");
+    }
+    (saida, trilha[inicio..].to_vec(), total)
 }
 
 fn executar(

@@ -91,21 +91,21 @@ fn bdd_258_04_post_aceite_inconclusivo_nao_gera_sucesso_nem_retry() {
 }
 
 #[test]
-fn cli_mede_adicao_e_remocao_com_link_de_trabalho_guardado() {
+fn cli_mede_adicao_e_remocao_apos_consulta_do_processo() {
     let casos = [
-        (Modo::Previa, false, 6, 4, None),
+        (Modo::Previa, false, 6, 2, None),
         (
             Modo::ConfirmarAdicao,
             false,
             8,
-            6,
+            4,
             Some("POST procedimento_relacionar"),
         ),
         (
             Modo::ConfirmarRemocao,
             true,
             7,
-            5,
+            3,
             Some("POST procedimento_excluir_relacionamento"),
         ),
     ];
@@ -154,7 +154,14 @@ fn cli_mede_adicao_e_remocao_com_link_de_trabalho_guardado() {
                 "POST protocolo_pesquisa_rapida"
             ]
         );
-        assert_eq!(eventos_quentes, eventos_frios[2..]);
+        assert_eq!(
+            &eventos_frios[2..4],
+            ["GET procedimento_trabalhar", "GET procedimento_visualizar"]
+        );
+        assert_eq!(eventos_quentes, eventos_frios[4..]);
+        eprintln!(
+            "relacionamentos após consulta: frio={custo_frio}, quente={custo_quente}; HTTP {eventos_quentes:?}"
+        );
         if let Some(post) = post {
             let gravacoes = eventos_quentes
                 .iter()
