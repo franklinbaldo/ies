@@ -279,6 +279,7 @@ fn com_bancada<T>(
     let chamar = |args: &[&str]| {
         let indexado = args.contains(&"__indice");
         let sem_indice = args.contains(&"__sem_indice");
+        let remover_link_comentarios = args.contains(&"__remover_link_comentarios");
         let forcar_relogin = args.contains(&"__expirar");
         if forcar_relogin {
             expirar_sessao.store(true, Ordering::SeqCst);
@@ -286,8 +287,30 @@ fn com_bancada<T>(
         let argumentos = args
             .iter()
             .copied()
-            .filter(|arg| !["__indice", "__sem_indice", "__expirar"].contains(arg))
+            .filter(|arg| {
+                ![
+                    "__indice",
+                    "__sem_indice",
+                    "__expirar",
+                    "__remover_link_comentarios",
+                ]
+                .contains(arg)
+            })
             .collect::<Vec<_>>();
+        if remover_link_comentarios {
+            let indice = pasta.0.join("indice").join("ies.sqlite3");
+            let banco = Connection::open(indice).unwrap();
+            banco
+                .execute(
+                    "DELETE FROM link_assinado WHERE acao = ?1",
+                    ["comentario_listar"],
+                )
+                .unwrap();
+            return Command::new(env!("CARGO_BIN_EXE_ies"))
+                .arg("--help")
+                .output()
+                .unwrap();
+        }
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
         comando
             .args(&argumentos)

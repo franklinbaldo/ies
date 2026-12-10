@@ -147,6 +147,159 @@ pub(crate) fn endereco_do_cadastro(
     Ok(unico.to_owned())
 }
 
+struct ContextoDaLista {
+    id: String,
+    unidade: Option<String>,
+    cookie: String,
+    link_lista: String,
+    url_cadastro: String,
+    cadastro: Option<(crate::tela_html::HtmlServido, String)>,
+}
+
+fn unidade_publicada(html: &crate::tela_html::HtmlServido) -> Result<Option<String>, ErroComentar> {
+    crate::controle_contexto::unidade_html(&crate::tela_html::arvore(html))
+        .map_err(|_| ErroComentar::CadastroForaDaForma)
+}
+
+fn obter_lista_guardada<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    nup: &NumeroProcesso,
+    unidade: Option<&str>,
+    indice: &IndiceLocal,
+    instalacao: &Instalacao,
+    rede: &mut Contador<'_, V>,
+) -> Result<Option<ContextoDaLista>, ErroComentar> {
+    let Some(link) =
+        crate::processo_comentarios_web::link_guardado(sessao, nup, unidade, indice, instalacao)
+            .map_err(|falha| ErroComentar::TelaDaLista(FalhaDaTela::Transporte(falha)))?
+    else {
+        return Ok(None);
+    };
+    let resposta = match rede.get_sem_seguir(&link.url, &link.cookie) {
+        Ok(resposta) => resposta,
+        Err(crate::transporte::FalhaTransporte::Status(status))
+            if matches!(status.status, 404 | 410) =>
+        {
+            crate::processo_comentarios_web::esquecer_link_guardado(indice, instalacao, &link);
+            return Ok(None);
+        }
+        Err(falha) => return Err(ErroComentar::TelaDaLista(FalhaDaTela::Transporte(falha))),
+    };
+    if resposta.resposta.status_code == 302 {
+        if resposta.localizacao.as_deref().is_some_and(|location| {
+            crate::sessao_login::entrada_do_login::aponta_para_o_login(
+                instalacao, &link.url, location,
+            )
+        }) {
+            return Err(ErroComentar::TelaDaLista(FalhaDaTela::SessaoEncerrada(
+                crate::erro_publico::SessaoEncerrada,
+            )));
+        }
+        let url_cadastro = match crate::processo_comentarios_web::endereco_do_cadastro_vazio(
+            instalacao,
+            resposta.localizacao.as_deref(),
+            &link.url,
+            &link.id,
+            Some(&link.unidade),
+        ) {
+            Ok(url) => url,
+            Err(_) => {
+                crate::processo_comentarios_web::esquecer_link_guardado(indice, instalacao, &link);
+                return Ok(None);
+            }
+        };
+        let cadastro =
+            obter_tela(rede, &link.cookie, &url_cadastro).map_err(ErroComentar::TelaDoCadastro)?;
+        if !crate::processo_comentarios_web::formulario_confirma_escopo(
+            instalacao,
+            &cadastro.0,
+            "frmComentarioCadastro",
+            AcaoDoSei::ComentarioCadastrar,
+            &link.id,
+            &link.unidade,
+        ) {
+            crate::processo_comentarios_web::esquecer_link_guardado(indice, instalacao, &link);
+            return Ok(None);
+        }
+        if !matches!(
+            ler_tela(&cadastro.0).map_err(ErroComentar::CadastroIlegivel)?,
+            TelaDosComentarios::CadastroSemComentarios
+        ) {
+            return Err(ErroComentar::CadastroForaDaForma);
+        }
+        return Ok(Some(ContextoDaLista {
+            id: link.id,
+            unidade: unidade_publicada(&cadastro.0)?,
+            cookie: link.cookie,
+            link_lista: link.url,
+            url_cadastro,
+            cadastro: Some(cadastro),
+        }));
+    }
+    let html = match crate::transporte::decodificar_resposta(resposta.resposta) {
+        Ok(html) => html,
+        Err(crate::transporte::FalhaTransporte::PaginaDeLoginRecebidaNoControle) => {
+            return Err(ErroComentar::TelaDaLista(FalhaDaTela::SessaoEncerrada(
+                crate::erro_publico::SessaoEncerrada,
+            )));
+        }
+        Err(falha) => return Err(ErroComentar::TelaDaLista(FalhaDaTela::Transporte(falha))),
+    };
+    if !crate::processo_comentarios_web::formulario_confirma_escopo(
+        instalacao,
+        &html,
+        "frmComentarioLista",
+        AcaoDoSei::ComentarioListar,
+        &link.id,
+        &link.unidade,
+    ) {
+        crate::processo_comentarios_web::esquecer_link_guardado(indice, instalacao, &link);
+        return Ok(None);
+    }
+    let TelaDosComentarios::Lista(lista) = ler_tela(&html).map_err(ErroComentar::ListaIlegivel)?
+    else {
+        return Err(ErroComentar::ListaForaDaForma);
+    };
+    if lista.visao != crate::processo_comentarios::VisaoDosComentarios::Processo {
+        crate::processo_comentarios_web::esquecer_link_guardado(indice, instalacao, &link);
+        return Ok(None);
+    }
+    let url_cadastro = match link_do_cadastro(instalacao, &html, &link.id) {
+        Ok(url) => url,
+        Err(_) => {
+            crate::processo_comentarios_web::esquecer_link_guardado(indice, instalacao, &link);
+            return Ok(None);
+        }
+    };
+    let cadastro =
+        obter_tela(rede, &link.cookie, &url_cadastro).map_err(ErroComentar::TelaDoCadastro)?;
+    if !crate::processo_comentarios_web::formulario_confirma_escopo(
+        instalacao,
+        &cadastro.0,
+        "frmComentarioCadastro",
+        AcaoDoSei::ComentarioCadastrar,
+        &link.id,
+        &link.unidade,
+    ) {
+        crate::processo_comentarios_web::esquecer_link_guardado(indice, instalacao, &link);
+        return Ok(None);
+    }
+    if !matches!(
+        ler_tela(&cadastro.0).map_err(ErroComentar::CadastroIlegivel)?,
+        TelaDosComentarios::CadastroSemComentarios
+    ) {
+        return Err(ErroComentar::CadastroForaDaForma);
+    }
+    Ok(Some(ContextoDaLista {
+        id: link.id,
+        unidade: unidade_publicada(&cadastro.0)?,
+        cookie: link.cookie,
+        link_lista: link.url,
+        url_cadastro,
+        cadastro: Some(cadastro),
+    }))
+}
+
 fn link_do_cadastro(
     instalacao: &Instalacao,
     html: &crate::tela_html::HtmlServido,
@@ -254,56 +407,78 @@ pub(crate) fn prever<V: EnvioDoProcesso>(
     let instalacao =
         Instalacao::interpretar(sessao.origem).ok_or(ErroComentar::OrigemNaoAutorizada)?;
     let mut rede = Contador::novo(envio);
-    let (aberto, acoes) =
-        abrir_para_escrever(sessao, &leitura(nup, unidade, false), indice, &mut rede)?;
-    let link = acoes
-        .comentarios?
-        .ok_or(ErroComentar::LinkDaListaNaoPublicado)?;
-    let id = &aberto.arvore.processo.id;
-    let cookie = acoes.cookie.clone();
-    let resposta_lista = rede
-        .get_sem_seguir(link.as_str(), &cookie)
-        .map_err(|t| ErroComentar::TelaDaLista(FalhaDaTela::Transporte(t)))?;
-    let url = if resposta_lista.resposta.status_code == 302 {
-        let consulta = resposta_lista
-            .localizacao
-            .as_deref()
-            .and_then(|loc| consulta_do_controlador(loc, link.as_str()))
-            .ok_or(ErroComentar::TelaDaLista(FalhaDaTela::Redirecionada))?;
-        conferir_endereco_relativo(
-            &instalacao,
-            &format!("controlador.php?{consulta}"),
-            AcaoDoSei::ComentarioCadastrar,
-            id,
-        )
-        .map_err(ErroComentar::LinkDoCadastroRecusado)?
-    } else {
-        let html = match crate::transporte::decodificar_resposta(resposta_lista.resposta) {
-            Ok(html) => html,
-            Err(crate::transporte::FalhaTransporte::PaginaDeLoginRecebidaNoControle) => {
-                return Err(ErroComentar::TelaDaLista(FalhaDaTela::SessaoEncerrada(
-                    crate::erro_publico::SessaoEncerrada,
-                )));
+    let contexto = match obter_lista_guardada(sessao, nup, unidade, indice, &instalacao, &mut rede)?
+    {
+        Some(contexto) => contexto,
+        None => {
+            let (aberto, acoes) =
+                abrir_para_escrever(sessao, &leitura(nup, unidade, false), indice, &mut rede)?;
+            let link = acoes
+                .comentarios?
+                .ok_or(ErroComentar::LinkDaListaNaoPublicado)?;
+            let id = &aberto.arvore.processo.id;
+            let cookie = acoes.cookie.clone();
+            let resposta_lista = rede
+                .get_sem_seguir(link.as_str(), &cookie)
+                .map_err(|t| ErroComentar::TelaDaLista(FalhaDaTela::Transporte(t)))?;
+            let url_cadastro = if resposta_lista.resposta.status_code == 302 {
+                let consulta = resposta_lista
+                    .localizacao
+                    .as_deref()
+                    .and_then(|loc| consulta_do_controlador(loc, link.as_str()))
+                    .ok_or(ErroComentar::TelaDaLista(FalhaDaTela::Redirecionada))?;
+                conferir_endereco_relativo(
+                    &instalacao,
+                    &format!("controlador.php?{consulta}"),
+                    AcaoDoSei::ComentarioCadastrar,
+                    id,
+                )
+                .map_err(ErroComentar::LinkDoCadastroRecusado)?
+            } else {
+                let html = match crate::transporte::decodificar_resposta(resposta_lista.resposta) {
+                    Ok(html) => html,
+                    Err(crate::transporte::FalhaTransporte::PaginaDeLoginRecebidaNoControle) => {
+                        return Err(ErroComentar::TelaDaLista(FalhaDaTela::SessaoEncerrada(
+                            crate::erro_publico::SessaoEncerrada,
+                        )));
+                    }
+                    Err(falha) => {
+                        return Err(ErroComentar::TelaDaLista(FalhaDaTela::Transporte(falha)));
+                    }
+                };
+                let TelaDosComentarios::Lista(_) =
+                    ler_tela(&html).map_err(ErroComentar::ListaIlegivel)?
+                else {
+                    return Err(ErroComentar::ListaForaDaForma);
+                };
+                link_do_cadastro(&instalacao, &html, id)?
+            };
+            ContextoDaLista {
+                id: id.to_owned(),
+                unidade: aberto.unidade,
+                cookie: cookie.to_string(),
+                link_lista: link.as_str().to_owned(),
+                url_cadastro,
+                cadastro: None,
             }
-            Err(falha) => return Err(ErroComentar::TelaDaLista(FalhaDaTela::Transporte(falha))),
-        };
-        let TelaDosComentarios::Lista(_) = ler_tela(&html).map_err(ErroComentar::ListaIlegivel)?
-        else {
-            return Err(ErroComentar::ListaForaDaForma);
-        };
-        link_do_cadastro(&instalacao, &html, id)?
+        }
     };
-    let (cadastro, mime) =
-        obter_tela(&mut rede, &cookie, &url).map_err(ErroComentar::TelaDoCadastro)?;
+    let id = contexto.id.as_str();
+    let (cadastro, mime) = match contexto.cadastro {
+        Some(cadastro) => cadastro,
+        None => obter_tela(&mut rede, &contexto.cookie, &contexto.url_cadastro)
+            .map_err(ErroComentar::TelaDoCadastro)?,
+    };
     let TelaDosComentarios::CadastroSemComentarios =
         ler_tela(&cadastro).map_err(ErroComentar::CadastroIlegivel)?
     else {
         return Err(ErroComentar::CadastroForaDaForma);
     };
+    let unidade = contexto.unidade.as_deref();
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&mime)
         .ok_or(ErroComentar::CharsetDoCadastroNaoSuportado)?;
     let tela = TelaServida {
-        url: &url,
+        url: &contexto.url_cadastro,
         html: &cadastro,
         codificacao,
     };
@@ -313,7 +488,7 @@ pub(crate) fn prever<V: EnvioDoProcesso>(
         &COMENTAR,
         &instalacao,
         &tela,
-        aberto.unidade.as_deref(),
+        unidade,
         &[("txaDescricao", texto)],
     )
     .map_err(ErroComentar::Formulario)?;
@@ -328,8 +503,8 @@ pub(crate) fn prever<V: EnvioDoProcesso>(
             submissao,
             sessao,
             &mut rede,
-            &cookie,
-            link.as_str(),
+            &contexto.cookie,
+            &contexto.link_lista,
             id,
             texto,
         )?;

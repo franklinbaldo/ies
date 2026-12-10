@@ -47,7 +47,7 @@ impl ErroProcessoComentarios {
     }
 }
 
-fn endereco_do_cadastro_vazio(
+pub(crate) fn endereco_do_cadastro_vazio(
     instalacao: &crate::instalacao::Instalacao,
     localizacao: Option<&str>,
     lista: &str,
@@ -97,7 +97,7 @@ fn acao_do_formulario(html: &crate::tela_html::HtmlServido, formulario: &str) ->
         .flatten()
 }
 
-fn formulario_confirma_escopo(
+pub(crate) fn formulario_confirma_escopo(
     instalacao: &crate::instalacao::Instalacao,
     html: &crate::tela_html::HtmlServido,
     formulario: &str,
@@ -112,14 +112,24 @@ fn formulario_confirma_escopo(
         && conferir_unidade_da_consulta(&action, unidade).is_ok()
 }
 
-fn tentar_link_direto<V: EnvioDoProcesso>(
+/// Uma oferta literal de `comentario_listar`, já conferida contra a sessão,
+/// unidade numérica, instalação e identidade NUP→processo do índice.
+/// Não imprime URL, cookie nem hash em `Debug`.
+pub(crate) struct LinkDaListaGuardado {
+    pub(crate) id: String,
+    pub(crate) unidade: String,
+    pub(crate) url: String,
+    pub(crate) cookie: String,
+    geracao: String,
+}
+
+pub(crate) fn link_guardado(
     sessao: &SessaoDoProcesso<'_>,
     nup: &NumeroProcesso,
     unidade: Option<&str>,
     indice: &IndiceLocal,
     instalacao: &crate::instalacao::Instalacao,
-    rede: &mut Contador<'_, V>,
-) -> Result<Option<Resultado>, ErroProcessoComentarios> {
+) -> Result<Option<LinkDaListaGuardado>, FalhaTransporte> {
     if unidade.is_some() {
         return Ok(None);
     }
@@ -140,7 +150,7 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
     let Some(oferta) = indice.link(instalacao, chave) else {
         return Ok(None);
     };
-    let url = oferta.url();
+    let url = oferta.url().to_owned();
     let prefixo = format!("{}/", instalacao.url_base());
     if url
         .strip_prefix(&prefixo)
@@ -154,15 +164,53 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
             .ok()
         })
         .is_none()
-        || conferir_unidade_da_consulta(url, &unidade_id).is_err()
+        || conferir_unidade_da_consulta(&url, &unidade_id).is_err()
     {
-        indice.esquecer_link_lido(instalacao, chave, url);
+        indice.esquecer_link_lido(instalacao, chave, &url);
         return Ok(None);
     }
-    let resposta = match rede.get_sem_seguir(url, &cookie) {
+    Ok(Some(LinkDaListaGuardado {
+        id,
+        unidade: unidade_id,
+        url,
+        cookie: cookie.to_string(),
+        geracao,
+    }))
+}
+
+pub(crate) fn esquecer_link_guardado(
+    indice: &IndiceLocal,
+    instalacao: &crate::instalacao::Instalacao,
+    link: &LinkDaListaGuardado,
+) {
+    indice.esquecer_link_lido(
+        instalacao,
+        crate::indice_local::ChaveDoLink {
+            geracao_sessao: &link.geracao,
+            unidade: &link.unidade,
+            acao: crate::acao_do_sei::AcaoDoSei::ComentarioListar,
+            alvo: &link.id,
+        },
+        &link.url,
+    );
+}
+
+fn tentar_link_direto<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    nup: &NumeroProcesso,
+    unidade: Option<&str>,
+    indice: &IndiceLocal,
+    instalacao: &crate::instalacao::Instalacao,
+    rede: &mut Contador<'_, V>,
+) -> Result<Option<Resultado>, ErroProcessoComentarios> {
+    let Some(link) = link_guardado(sessao, nup, unidade, indice, instalacao)? else {
+        return Ok(None);
+    };
+    let url = link.url.as_str();
+    let resposta = match rede.get_sem_seguir(url, &link.cookie) {
         Ok(resposta) => resposta,
         Err(FalhaTransporte::Status(status)) if matches!(status.status, 404 | 410) => {
-            indice.esquecer_link_lido(instalacao, chave, url);
+            esquecer_link_guardado(indice, instalacao, &link);
             return Ok(None);
         }
         Err(falha) => return Err(falha.into()),
@@ -179,17 +227,17 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
             instalacao,
             resposta.localizacao.as_deref(),
             url,
-            &id,
-            Some(&unidade_id),
+            &link.id,
+            Some(&link.unidade),
         ) {
             Ok(url) => url,
             Err(_) => {
-                indice.esquecer_link_lido(instalacao, chave, url);
+                esquecer_link_guardado(indice, instalacao, &link);
                 return Ok(None);
             }
         };
         let (cadastro, _) =
-            obter_tela(rede, &cookie, &cadastro_url).map_err(|falha| match falha {
+            obter_tela(rede, &link.cookie, &cadastro_url).map_err(|falha| match falha {
                 FalhaDaTela::Transporte(erro) => ErroProcessoComentarios::Transporte(erro),
                 FalhaDaTela::Redirecionada => {
                     ErroProcessoComentarios::RedirecionamentoNaoComprovado
@@ -203,10 +251,10 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
             &cadastro,
             "frmComentarioCadastro",
             crate::acao_do_sei::AcaoDoSei::ComentarioCadastrar,
-            &id,
-            &unidade_id,
+            &link.id,
+            &link.unidade,
         ) {
-            indice.esquecer_link_lido(instalacao, chave, url);
+            esquecer_link_guardado(indice, instalacao, &link);
             return Ok(None);
         }
         if !matches!(
@@ -217,7 +265,7 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         }
         return Ok(Some(Resultado {
             numero: nup.as_str().to_owned(),
-            id_procedimento: id,
+            id_procedimento: link.id,
             visao: VisaoDosComentarios::Processo,
             itens: Vec::new(),
             total_declarado: 0,
@@ -238,10 +286,10 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         &html,
         "frmComentarioLista",
         crate::acao_do_sei::AcaoDoSei::ComentarioListar,
-        &id,
-        &unidade_id,
+        &link.id,
+        &link.unidade,
     ) {
-        indice.esquecer_link_lido(instalacao, chave, url);
+        esquecer_link_guardado(indice, instalacao, &link);
         return Ok(None);
     }
     let TelaDosComentarios::Lista(lista) = crate::processo_comentarios::ler_tela(&html)? else {
@@ -249,7 +297,7 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
     };
     Ok(Some(Resultado {
         numero: nup.as_str().to_owned(),
-        id_procedimento: id,
+        id_procedimento: link.id,
         visao: lista.visao,
         itens: lista.itens,
         total_declarado: lista.total_declarado,
