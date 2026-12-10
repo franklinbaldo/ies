@@ -77,11 +77,7 @@ fn cabecalho(canal: &mut impl Read) -> Vec<u8> {
     bytes
 }
 
-fn encaminhar(
-    canal: &mut impl Read,
-    destino: &mut impl Write,
-    eventos: &Arc<Mutex<Vec<String>>>,
-) -> String {
+fn encaminhar(canal: &mut impl Read, destino: &mut impl Write, eventos: &Arc<Mutex<Vec<String>>>) {
     let cab = cabecalho(canal);
     let texto = std::str::from_utf8(&cab).unwrap();
     let linha = texto.lines().next().unwrap_or_default();
@@ -107,7 +103,6 @@ fn encaminhar(
     canal.read_exact(&mut corpo).unwrap();
     destino.write_all(&corpo).unwrap();
     destino.flush().unwrap();
-    acao.to_owned()
 }
 
 fn estado(caminho: &std::path::Path) -> (Connection, Instalacao) {
@@ -256,7 +251,7 @@ fn executar(pasta: &Pasta, args: &[&str]) -> Output {
                 .unwrap();
             let mut canal = tls.accept(tcp).expect("TLS de teste");
             let mut destino = TcpStream::connect(endereco).unwrap();
-            let acao = encaminhar(&mut canal, &mut destino, &capturados);
+            encaminhar(&mut canal, &mut destino, &capturados);
             destino.shutdown(Shutdown::Write).unwrap();
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
