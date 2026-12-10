@@ -4,7 +4,7 @@ use crate::arvore_processo::endereco::{EnderecoRecusado, conferir_endereco_relat
 use crate::arvore_processo::{
     ErroBarraDoProcesso, conferir_link_dos_pontos, link_dos_pontos_de_controle,
 };
-use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::consulta_do_controlador::{ConsultaDoControlador, id_decimal};
 use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::legenda::{Legenda, ler_legenda};
@@ -226,6 +226,13 @@ struct Consulta {
     id: String,
     unidade: Option<String>,
     pontos: PontosDeControle,
+    tela: TelaDoGerenciador,
+}
+
+struct TelaDoGerenciador {
+    url: String,
+    html: HtmlServido,
+    mime: String,
 }
 
 fn consultar<V: EnvioDoProcesso>(
@@ -246,7 +253,9 @@ fn consultar<V: EnvioDoProcesso>(
         acao: ACAO,
         alvo: "",
     });
+    let sistema = id_decimal(sessao.url_do_controle, "infra_sistema").ok();
     if unidade.is_none()
+        && let Some(sistema) = sistema
         && let Some(id) = indice.id_por_nup(&instalacao, numero.as_str())
         && let Some((chave, link)) = escopo.and_then(|escopo| {
             let chave = ChaveDoLink {
@@ -261,20 +270,23 @@ fn consultar<V: EnvioDoProcesso>(
             .url()
             .strip_prefix(&prefixo)
             .filter(|_| unidade_dos_links(link.url()).is_ok_and(|id| id == chave.unidade))
+            .filter(|_| id_decimal(link.url(), "infra_sistema") == Ok(sistema))
             .and_then(|href| conferir_link_dos_pontos(&instalacao, href, &id).ok());
         if let Some(url) = conferido {
             let resposta = rede.get(&url, cookie)?;
             match decodificar_tela_get(&instalacao, &url, resposta) {
-                Ok((html, _)) => {
+                Ok((html, mime)) => {
                     if let Ok(pontos) = ler_tela(&html, &instalacao, &id, &url) {
                         return Ok(Consulta {
                             id,
                             unidade: None,
                             pontos,
+                            tela: TelaDoGerenciador { url, html, mime },
                         });
                     }
                 }
-                Err(FalhaTransporte::Status(recusa)) if matches!(recusa.status, 302 | 404) => {}
+                Err(FalhaTransporte::Status(recusa))
+                    if matches!(recusa.status, 302 | 404 | 410) => {}
                 Err(erro) => return Err(erro.into()),
             }
         }
@@ -288,7 +300,7 @@ fn consultar<V: EnvioDoProcesso>(
     )?;
     let id = aberto.arvore.processo.id;
     let link = link_dos_pontos_de_controle(&instalacao, acoes.html_da_arvore.as_str(), &id)?;
-    let (html, _) = obter_tela(rede, &acoes.cookie, &link)?;
+    let (html, mime) = obter_tela(rede, &acoes.cookie, &link)?;
     let pontos = ler_tela(&html, &instalacao, &id, &link)?;
     if let Some(escopo) = escopo {
         indice.guardar_link(
@@ -304,6 +316,11 @@ fn consultar<V: EnvioDoProcesso>(
         id,
         unidade: aberto.unidade,
         pontos,
+        tela: TelaDoGerenciador {
+            url: link,
+            html,
+            mime,
+        },
     })
 }
 
@@ -324,6 +341,7 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
                 id,
                 unidade,
                 pontos,
+                ..
             } = consultar(sessao, numero, cli.unidade.as_deref(), indice, &mut rede)?;
             if cli.json {
                 let opcoes: Vec<_> = pontos
