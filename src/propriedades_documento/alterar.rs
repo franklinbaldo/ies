@@ -12,14 +12,12 @@ use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento};
+use crate::processo_obter::{PedidoDoAnexo, PedidoDoDocumento, abrir_documento_com_unidade};
 use crate::tela_html::{Elemento, arvore};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Documento, DocumentoAcao, Domain};
 use anyhow::{Context, ensure};
 use serde_json::json;
-
-mod abertura;
 
 const ACAO: AcaoDoSei = AcaoDoSei::DocumentoAlterar;
 const FLAG: &str = "hdnFlagDocumentoCadastro";
@@ -254,18 +252,21 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let aberto = abertura::abrir(sessao, &pedido, indice, &instalacao, &mut rede)?;
-        let alvo = (aberto.processo.as_str(), aberto.documento.as_str());
-        let antes = &aberto.propriedades;
+        let aberto = abrir_documento_com_unidade(sessao, &pedido, indice, &mut rede)?;
+        let alvo = (aberto.processo.id.as_str(), aberto.id_documento.as_str());
+        let link = ler_link(&instalacao, &aberto.html, alvo.1, alvo.0)?
+            .filter(|link| link.fonte == ACAO)
+            .context("AlteracaoDeDocumentoNaoOferecida")?;
+        let (html, mime) = obter_tela(&mut rede, &aberto.cookie, &link.url)?;
+        let antes = ler_formulario(&html, alvo.1, alvo.0)?;
         let descricao_anterior = antes.descricao.clone();
         let estado = if &descricao_anterior == descricao {
             "sem_alteracao"
         } else {
             let tela = TelaServida {
-                url: &aberto.url,
-                html: &aberto.html,
-                codificacao: codificacao_da_tela(&aberto.mime)
-                    .context("CharsetDeCadastroInesperado")?,
+                url: &link.url,
+                html: &html,
+                codificacao: codificacao_da_tela(&mime).context("CharsetDeCadastroInesperado")?,
             };
             let post = derivar(
                 &instalacao,
@@ -289,13 +290,9 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     retorno.localizacao(),
                 )?;
                 let (nova, _) =
-                    obter_tela(&mut rede, &aberto.cookie, &aberto.url).context(INCERTO)?;
+                    obter_tela(&mut rede, &aberto.cookie, &link.url).context(INCERTO)?;
                 let depois = ler_formulario(&nova, alvo.1, alvo.0).context(INCERTO)?;
-                ensure!(
-                    aberto.releitura_confere_unidade(&instalacao, &nova),
-                    INCERTO
-                );
-                conferir_releitura(aberto.propriedades, depois, descricao)?;
+                conferir_releitura(antes, depois, descricao)?;
                 "confirmado"
             } else {
                 "previa"
@@ -303,7 +300,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         };
         if cli.json {
             let mut valor = json!({
-                "numero": numero.as_str(), "id_documento": alvo.1, "id_procedimento": alvo.0,
+                "numero": aberto.numero, "id_documento": alvo.1, "id_procedimento": alvo.0,
                 "descricao_anterior": descricao_anterior, "descricao": descricao,
                 "estado": estado, "requisicoes": rede.feitas(),
             });
@@ -312,7 +309,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         } else {
             println!(
                 "Descrição do documento {} ({estado}): {descricao}",
-                numero.as_str()
+                aberto.numero
             );
         }
         Ok(())
