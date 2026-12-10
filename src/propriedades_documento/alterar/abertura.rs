@@ -4,7 +4,7 @@ use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::consulta_do_controlador::id_decimal;
 use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
-use crate::processo_concluir::escrita::{Contador, obter_tela};
+use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, PedidoDoDocumento, SessaoDoProcesso, abrir_documento_com_unidade,
 };
@@ -144,6 +144,10 @@ fn pelo_indice<V: EnvioDoProcesso>(
             }
         }
         Err(FalhaTransporte::Status(falha)) if matches!(falha.status, 302 | 404) => {}
+        Err(
+            FalhaTransporte::ControleRedirecionadoParaOLogin(_)
+            | FalhaTransporte::PaginaDeLoginRecebidaNoControle,
+        ) => return Err(FalhaDaTela::SessaoEncerrada(crate::erro_publico::SessaoEncerrada).into()),
         Err(erro) => return Err(erro.into()),
     }
     indice.esquecer_link_lido(instalacao, chave, url);
