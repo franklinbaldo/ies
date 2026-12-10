@@ -111,17 +111,15 @@ fn busca_exata_reutiliza_oferta_para_ler_versao_historica_com_foto() {
         assert_eq!(documento["versao_atual"], 1);
         assert_eq!(leitura["requisicoes"], custo_leitura);
         assert_eq!(3 + leitura["requisicoes"].as_u64().unwrap(), total);
-        assert!(
-            documento["texto"]
-                .as_str()
-                .unwrap()
-                .contains("Conteúdo de teste")
-        );
         assert_eq!(documento["arquivo"]["nome"], "0011519.v1.html");
         assert_eq!(documento["arquivo"]["gravado"], true);
 
         let foto = destino.join("0011519.v1.html");
         let bytes = fs::read(&foto).unwrap();
+        assert!(
+            String::from_utf8_lossy(&bytes).contains("Conteúdo de teste"),
+            "a foto não contém a versão histórica pedida"
+        );
         assert_eq!(
             fs::metadata(&foto).unwrap().permissions().mode() & 0o777,
             0o600,
