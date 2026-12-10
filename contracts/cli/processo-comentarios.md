@@ -50,6 +50,14 @@ e tipo apenas quando publicados. O leitor estrutural:
   identidade e link assinado), sem confundi-lo com lista truncada;
 - não transforma `null` ou tabela ausente em lista vazia.
 
+Se a leitura recebe uma página de login ou o redirecionamento tipado do
+Controle para o login, o comando faz o relogin único configurado e recomeça
+a leitura desde a abertura do processo, conferindo novamente a unidade quando
+`--unidade` foi informado. A saída soma as requisições da tentativa inicial,
+do login e da leitura refeita; inclui `relogin: true` somente quando este
+processo realizou o login. Recusas 401/403, bloqueio WAF e outros
+redirecionamentos não acionam relogin nem nova tentativa.
+
 Orçamento de leitura: abertura do processo pelo fluxo comum (a depender
 do índice) e **um GET** `comentario_listar` quando a barra publica o link;
 se houver 302 válido, mais um GET ao cadastro. Lista truncada, ausência de

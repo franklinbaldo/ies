@@ -1,7 +1,11 @@
 //! Lista comentários publicados na barra de um processo, sem POST mutador.
+use crate::configuracao;
+use crate::indice_local::IndiceLocal;
 use crate::processo_comentarios::VisaoDosComentarios;
 use crate::processo_comentarios_web;
-use crate::processo_concluir_cli::com_sessao;
+use crate::processo_obter::SessaoDoProcesso;
+use crate::relogin_cli;
+use crate::transporte;
 use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Domain, Processo, ProcessoAcao};
 use serde_json::json;
@@ -15,14 +19,41 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
         return None;
     };
     let nup = numero.clone();
-    Some(com_sessao(cli, |sessao, indice| {
-        let resultado = processo_comentarios_web::ler(
-            sessao,
-            &nup,
+    Some((|| {
+        let arquivos = configuracao::arquivos_de_acesso()?;
+        let indice = IndiceLocal::da_configuracao(&arquivos);
+        let (mut resultado, nota) = relogin_cli::ler(
+            &arquivos,
+            &indice,
             cli.unidade.as_deref(),
-            indice,
-            &mut EnvioHttps,
-        )?;
+            crate::processo_comentarios_web::ErroProcessoComentarios::sessao_encerrada,
+            || {
+                let referencias = transporte::sessao::ReferenciasDaSessao::ler(
+                    &arquivos.url_controle,
+                    &arquivos.origem,
+                    &arquivos.cookie,
+                )
+                .map_err(|erro| {
+                    crate::processo_comentarios_web::ErroProcessoComentarios::Transporte(erro)
+                })?;
+                let sessao = SessaoDoProcesso {
+                    url_do_controle: referencias.url_do_controle(),
+                    origem: referencias.origem(),
+                    cookie: referencias.cookie(),
+                };
+                let resultado = processo_comentarios_web::ler(
+                    &sessao,
+                    &nup,
+                    cli.unidade.as_deref(),
+                    &indice,
+                    &mut EnvioHttps,
+                )?;
+                Ok(resultado)
+            },
+        )
+        .map_err(relogin_cli::subir)?;
+        resultado.requisicoes = relogin_cli::somar(resultado.requisicoes, nota.as_ref());
+        relogin_cli::avisar(cli.json, nota.as_ref());
         {
             if cli.json {
                 let itens: Vec<_> = resultado
@@ -50,7 +81,8 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
                     "origem": "web",
                     "requisicoes": resultado.requisicoes,
                 });
-                crate::indice_local::anexar_avisos(&mut valor, indice);
+                relogin_cli::anotar(&mut valor, nota.as_ref());
+                crate::indice_local::anexar_avisos(&mut valor, &indice);
                 println!("{valor}");
             } else {
                 println!(
@@ -66,5 +98,5 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
             }
         }
         Ok(())
-    }))
+    })())
 }

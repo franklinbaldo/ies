@@ -1,6 +1,7 @@
 //! Peças comuns aos passos: a rede (cookie lido uma vez, contagem de
 //! requisições), a leitura de cada resposta sem seguir 302, a pesquisa
 //! rápida e a abertura `procedimento_trabalhar` → árvore.
+pub(super) use super::contexto::Contexto;
 use super::login::{DestinoDoRedirecionamento, destino};
 use super::{EnvioDoProcesso, ErroProcessoObter};
 use crate::acao_do_sei::AcaoDoSei;
@@ -17,20 +18,18 @@ use crate::arvore_processo::{
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, ErroSubmissaoFormulario,
     EstadoDeSessao, OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada,
-    TelaServida, derivar_submissao, enviar_submissao_via,
+    enviar_submissao_via,
 };
 use crate::historico_processo::{EnderecoDoHistorico, ErroLinkDoHistorico, ler_link_do_historico};
-use crate::indice_local::{ChaveDoLink, IndiceLocal};
 use crate::instalacao::Instalacao;
 use crate::marcadores_processo::{EnderecoDosMarcadores, ErroMarcadores};
-use crate::pagina_do_controle::codificacao_da_tela;
 use crate::pesquisa_web::redirecionamento::{
     OrigemDoTrabalho, ProcessoRedirecionado, conferir_trabalho,
 };
 use crate::processo_comentarios::{EnderecoDosComentarios, ErroLinkDosComentarios};
 use crate::propriedades_processo::{EnderecoDasPropriedades, ErroPropriedades};
 use crate::transporte::contagem::ContagemDeRequisicoes;
-use crate::transporte::sessao::{CookieDaSessao, CookieLido};
+use crate::transporte::sessao::CookieLido;
 use crate::transporte::{FalhaTransporte, decodificar_resposta};
 
 /// `form#frmProtocoloPesquisaRapida` (`UnB`, GO, PEN1): POST para o `action`
@@ -52,105 +51,6 @@ pub(crate) const PESQUISA_RAPIDA: OperacaoDeFormulario = OperacaoDeFormulario {
 };
 
 pub(crate) const CAMPO: &str = "txtPesquisaRapida";
-
-/// O que o comando sabe antes da primeira requisição.
-pub(super) struct Contexto<'a> {
-    pub(super) instalacao: Instalacao,
-    pub(super) nup: &'a str,
-    pub(super) unidade_pedida: Option<&'a str>,
-    pub(super) geracao: String,
-    /// `infra_unidade_atual` da URL do Controle: a unidade dos links.
-    pub(super) unidade_id: Option<String>,
-    pub(super) indice: &'a IndiceLocal,
-    pub(super) cookie: &'a CookieDaSessao,
-    /// `documento DOC`: o número SEI procurado. Visível na árvore, as pastas
-    /// fechadas não são abertas (a requisição a mais não é necessária).
-    pub(super) documento_procurado: Option<&'a str>,
-    pub(super) permitir_leitura_parcial: bool,
-}
-
-impl Contexto<'_> {
-    /// O mesmo contexto para o processo `nup` (o de `documento DOC`, que
-    /// nasce com o número SEI, quando a árvore ou o índice dão o NUP).
-    pub(super) fn com_nup<'c>(&'c self, nup: &'c str) -> Contexto<'c> {
-        Contexto {
-            instalacao: self.instalacao.clone(),
-            nup,
-            unidade_pedida: self.unidade_pedida,
-            geracao: self.geracao.clone(),
-            unidade_id: self.unidade_id.clone(),
-            indice: self.indice,
-            cookie: self.cookie,
-            documento_procurado: self.documento_procurado,
-            permitir_leitura_parcial: self.permitir_leitura_parcial,
-        }
-    }
-
-    pub(super) fn chave<'c>(&'c self, acao: AcaoDoSei, objeto: &'c str) -> Option<ChaveDoLink<'c>> {
-        Some(ChaveDoLink {
-            geracao_sessao: &self.geracao,
-            unidade: self.unidade_id.as_deref()?,
-            acao,
-            alvo: objeto,
-        })
-    }
-
-    /// Guarda o link sem editar; a recusa do índice não para o comando e
-    /// fica nos avisos (ADR 0003).
-    pub(super) fn aprender_link(&self, acao: AcaoDoSei, objeto: &str, url: &str) {
-        if let Some(chave) = self.chave(acao, objeto) {
-            self.indice.guardar_link(&self.instalacao, chave, url);
-        }
-    }
-
-    pub(super) fn esquecer_link(&self, acao: AcaoDoSei, objeto: &str) {
-        if let Some(chave) = self.chave(acao, objeto) {
-            self.indice.esquecer_link(&self.instalacao, chave);
-        }
-    }
-
-    /// Cada `DOCUMENTO` da árvore conferida com número SEI: o índice aprende
-    /// número ↔ (processo, documento), sem requisição (Refs #60, fatia 2).
-    pub(super) fn aprender_documentos(&self, arvore: &ArvoreLida) {
-        if !arvore.documentos_incluidos {
-            return;
-        }
-        let documentos: Vec<(&str, &str)> = arvore
-            .documentos
-            .iter()
-            .filter_map(|d| Some((d.numero_sei.as_deref()?, d.id.as_str())))
-            .collect();
-        self.indice
-            .registrar_documentos(&self.instalacao, &arvore.processo.id, &documentos);
-    }
-
-    /// O `action` da pesquisa rápida publicado nesta tela, se houver.
-    pub(super) fn aprender_pesquisa_rapida(
-        &self,
-        url: &str,
-        html: &crate::tela_html::HtmlServido,
-        mime: &str,
-        unidade: &str,
-    ) {
-        let Some(codificacao) = codificacao_da_tela(mime) else {
-            return;
-        };
-        let tela = TelaServida {
-            url,
-            html,
-            codificacao,
-        };
-        if let Ok(submissao) = derivar_submissao(
-            &PESQUISA_RAPIDA,
-            &self.instalacao,
-            &tela,
-            Some(unidade),
-            &[(CAMPO, "")],
-        ) {
-            self.aprender_link(PESQUISA_RAPIDA.acao, "", submissao.url());
-        }
-    }
-}
 
 /// A árvore conferida e o link do histórico lido da mesma página (a falha
 /// do link só pesa se os andamentos forem pedidos).

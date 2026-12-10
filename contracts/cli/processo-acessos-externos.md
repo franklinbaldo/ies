@@ -14,6 +14,10 @@ disponibilizações publicadas pela barra do processo. A leitura exige
 uma sessão válida e a oferta do próprio processo. Use `--unidade SIGLA`
 para conferir a unidade ativa.
 
+Na mesma sessão e unidade, o IES pode reutilizar o link assinado da lista.
+A resposta deve confirmar o processo e a unidade numérica. Se a oferta
+deixar de servir, o IES procura o link atual na árvore do processo.
+
 Com `--json`, cada item traz o ID, o destinatário, o e-mail quando
 publicado, a unidade que disponibilizou o acesso, a validade e os
 dados de visualização e cancelamento. Uma observação vazia resulta

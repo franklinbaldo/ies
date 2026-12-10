@@ -2,12 +2,16 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{endereco::conferir_endereco_relativo, hrefs_da_barra};
 use crate::consulta_do_controlador::menciona_acao;
+use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
+use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::abrir_para_escrever;
+use crate::processo_obter::{EnvioDoProcesso, SessaoDoProcesso, abrir_para_escrever};
 use crate::tela_html::{Elemento, HtmlServido, No, arvore};
-use crate::visao_do_controle::EnvioHttps;
+use crate::transporte::FalhaTransporte;
+use crate::transporte::envio_post::decodificar_tela_get;
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Domain, Processo, ProcessoAcao};
 use anyhow::{Context, ensure};
 use serde::Serialize;
@@ -166,6 +170,15 @@ fn ler(
     html: &HtmlServido,
     processo: &str,
 ) -> anyhow::Result<Vec<AcessoExterno>> {
+    Ok(ler_lista(instalacao, html, processo)?.itens)
+}
+
+struct Lista {
+    itens: Vec<AcessoExterno>,
+    unidade: Option<String>,
+}
+
+fn ler_lista(instalacao: &Instalacao, html: &HtmlServido, processo: &str) -> anyhow::Result<Lista> {
     let dom = arvore(html);
     let mut forms = dom.com_id("frmAcessoExternoGerenciar");
     let form = forms.next().context("FormularioDeAcessoExternoAusente")?;
@@ -173,12 +186,13 @@ fn ler(
         form.nome() == "form" && forms.next().is_none(),
         "FormularioDeAcessoExternoInvalido"
     );
-    conferir_endereco_relativo(
+    let action = conferir_endereco_relativo(
         instalacao,
         form.atributo("action").context("AcaoDoFormularioAusente")?,
         ACAO,
         processo,
     )?;
+    let unidade = unidade_dos_links(&action).ok();
     let mut areas = form.com_id("divInfraAreaTabela");
     let area = areas.next().context("AreaDeAcessoExternoAusente")?;
     ensure!(areas.next().is_none(), "AreaDeAcessoExternoAmbigua");
@@ -188,7 +202,10 @@ fn ler(
             texto(area).is_empty(),
             "TabelaDeAcessoExternoAusenteOuParcial"
         );
-        return Ok(Vec::new());
+        return Ok(Lista {
+            itens: Vec::new(),
+            unidade,
+        });
     };
     ensure!(tabelas.next().is_none(), "TabelaDeAcessoExternoAmbigua");
     let mut legendas = tabela.elementos("caption");
@@ -231,7 +248,82 @@ fn ler(
         itens.len() == total && ids.len() == total,
         "ListaDeAcessoExternoIncompleta"
     );
-    Ok(itens)
+    Ok(Lista { itens, unidade })
+}
+
+fn consultar<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    numero: &NumeroProcesso,
+    unidade: Option<&str>,
+    indice: &IndiceLocal,
+    rede: &mut Contador<'_, V>,
+) -> anyhow::Result<Vec<AcessoExterno>> {
+    let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
+    let cookie = sessao.cookie.valor()?;
+    let geracao = crate::sessao_login::geracao_da_sessao(cookie);
+    let unidade_id = unidade_dos_links(sessao.url_do_controle).ok();
+    let escopo = unidade_id.as_deref().map(|unidade| ChaveDoLink {
+        geracao_sessao: &geracao,
+        unidade,
+        acao: ACAO,
+        alvo: "",
+    });
+    if unidade.is_none()
+        && let Some(id) = indice.id_por_nup(&instalacao, numero.as_str())
+        && let Some((chave, link)) = escopo.and_then(|escopo| {
+            let chave = ChaveDoLink {
+                alvo: &id,
+                ..escopo
+            };
+            indice.link(&instalacao, chave).map(|link| (chave, link))
+        })
+    {
+        let prefixo = format!("{}/", instalacao.url_base());
+        let conferido = link
+            .url()
+            .strip_prefix(&prefixo)
+            .filter(|_| unidade_dos_links(link.url()).is_ok_and(|id| id == chave.unidade))
+            .and_then(|href| conferir_endereco_relativo(&instalacao, href, ACAO, &id).ok());
+        if let Some(url) = conferido {
+            let resposta = rede.get(&url, cookie)?;
+            match decodificar_tela_get(&instalacao, &url, resposta) {
+                Ok((html, _)) => {
+                    if let Ok(lista) = ler_lista(&instalacao, &html, &id)
+                        && lista.unidade.as_deref() == Some(chave.unidade)
+                    {
+                        return Ok(lista.itens);
+                    }
+                }
+                Err(FalhaTransporte::Status(recusa)) if matches!(recusa.status, 302 | 404) => {}
+                Err(erro) => return Err(erro.into()),
+            }
+        }
+        indice.esquecer_link(&instalacao, chave);
+    }
+    let (aberto, acoes) =
+        abrir_para_escrever(sessao, &leitura(numero, unidade, false), indice, rede)?;
+    let id = aberto.arvore.processo.id;
+    let url = link(&instalacao, &acoes.html_da_arvore, &id)?;
+    let (html, _) = obter_tela(rede, &acoes.cookie, &url).map_err(|falha| match falha {
+        FalhaDaTela::Transporte(erro) => anyhow::Error::new(erro),
+        FalhaDaTela::SessaoEncerrada(erro) => anyhow::Error::new(erro),
+        FalhaDaTela::Redirecionada => anyhow::anyhow!("ListaDeAcessosExternosRedirecionada"),
+    })?;
+    let lista = ler_lista(&instalacao, &html, &id)?;
+    if let Some(escopo) = escopo
+        && lista.unidade.as_deref() == Some(escopo.unidade)
+        && unidade_dos_links(&url).is_ok_and(|id| id == escopo.unidade)
+    {
+        indice.guardar_link(
+            &instalacao,
+            ChaveDoLink {
+                alvo: &id,
+                ..escopo
+            },
+            &url,
+        );
+    }
+    Ok(lista.itens)
 }
 
 pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
@@ -243,29 +335,12 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
         return None;
     };
     Some(com_sessao(cli, |sessao, indice| {
-        let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let (aberto, acoes) = abrir_para_escrever(
-            sessao,
-            &leitura(numero, cli.unidade.as_deref(), false),
-            indice,
-            &mut rede,
-        )?;
-        let processo = aberto.arvore.processo;
-        let url = link(&instalacao, &acoes.html_da_arvore, &processo.id)?;
-        let (html, _) =
-            obter_tela(&mut rede, &acoes.cookie, &url).map_err(|falha| match falha {
-                FalhaDaTela::Transporte(erro) => anyhow::Error::new(erro),
-                FalhaDaTela::SessaoEncerrada(erro) => anyhow::Error::new(erro),
-                FalhaDaTela::Redirecionada => {
-                    anyhow::anyhow!("ListaDeAcessosExternosRedirecionada")
-                }
-            })?;
-        let itens = ler(&instalacao, &html, &processo.id)?;
+        let itens = consultar(sessao, numero, cli.unidade.as_deref(), indice, &mut rede)?;
         if cli.json {
             let mut valor = serde_json::json!({
-                "processo": processo.nup, "itens": itens, "total": itens.len(),
+                "processo": numero.as_str(), "itens": itens, "total": itens.len(),
                 "requisicoes": rede.feitas(), "origem": "web",
             });
             crate::indice_local::anexar_avisos(&mut valor, indice);
@@ -274,7 +349,7 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
             println!(
                 "{} acessos externos do processo {}",
                 itens.len(),
-                processo.nup
+                numero.as_str()
             );
             for item in &itens {
                 println!(

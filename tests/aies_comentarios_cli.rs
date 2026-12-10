@@ -41,6 +41,8 @@ mod acessos_externos;
 mod assinaturas_externas;
 #[path = "aies_comentarios_cli/pontos_de_controle.rs"]
 mod pontos_de_controle;
+#[path = "aies_comentarios_cli/relogin.rs"]
+mod relogin;
 #[path = "aies_comentarios_cli/reuso_comentar.rs"]
 mod reuso_comentar;
 #[path = "aies_comentarios_cli/reuso_leituras.rs"]
@@ -210,52 +212,8 @@ fn estado(modo: Modo) -> (Connection, Instalacao) {
     (banco, origem)
 }
 
-struct TunelEstado {
-    post_realizado: bool,
-    leitura_interrompida: bool,
-}
-
-fn atender_conexao_tunel(
-    mut tcp: TcpStream,
-    tls: &TlsAcceptor,
-    backend_addr: std::net::SocketAddr,
-    vistos: &Mutex<Vec<String>>,
-    modo: Modo,
-    estado: &mut TunelEstado,
-) {
-    let (connect, _) = pedido_http(&mut tcp);
-    assert!(connect.starts_with(b"CONNECT "));
-    tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
-        .unwrap();
-    let mut canal = tls.accept(tcp).unwrap();
-    let (req, evento) = pedido_http(&mut canal);
-    let mut destino = TcpStream::connect(backend_addr).unwrap();
-    destino.write_all(&req).unwrap();
-    destino.shutdown(Shutdown::Write).unwrap();
-    let mut resposta = Vec::new();
-    destino.read_to_end(&mut resposta).unwrap();
-    vistos.lock().unwrap().push(evento.clone());
-    if matches!(modo, Modo::NaoConfirmado)
-        && estado.post_realizado
-        && !estado.leitura_interrompida
-        && evento == "GET comentario_listar"
-    {
-        // O POST já foi aplicado. Só a primeira releitura falha;
-        // a segunda CLI deverá enxergar o efeito persistido.
-        estado.leitura_interrompida = true;
-        canal
-            .write_all(
-                b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            )
-            .unwrap();
-    } else {
-        canal.write_all(&resposta).unwrap();
-    }
-    if evento == "POST comentario_cadastrar" {
-        estado.post_realizado = true;
-    }
-    canal.flush().unwrap();
-}
+#[path = "aies_comentarios_cli/relogin_support.rs"]
+mod relogin_support;
 
 fn com_bancada<T>(
     modo: Modo,
@@ -297,23 +255,38 @@ fn com_bancada<T>(
     let eventos = Arc::new(Mutex::new(Vec::<String>::new()));
     let vistos = Arc::clone(&eventos);
     let stopped = Arc::clone(&stop);
+    let expirar_sessao = Arc::new(AtomicBool::new(false));
+    let expirar_no_tunel = Arc::clone(&expirar_sessao);
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(tls_id).unwrap();
-        let mut estado = TunelEstado {
+        let mut estado = relogin_support::TunelEstado {
             post_realizado: false,
             leitura_interrompida: false,
+            relogin_fase: 0,
         };
         while let Some(tcp) = aceitar(&proxy, &stopped) {
-            atender_conexao_tunel(tcp, &tls, backend_addr, &vistos, modo, &mut estado);
+            relogin_support::atender_conexao_tunel(
+                tcp,
+                &tls,
+                backend_addr,
+                &vistos,
+                modo,
+                &expirar_no_tunel,
+                &mut estado,
+            );
         }
     });
     let chamar = |args: &[&str]| {
         let indexado = args.contains(&"__indice");
         let sem_indice = args.contains(&"__sem_indice");
+        let forcar_relogin = args.contains(&"__expirar");
+        if forcar_relogin {
+            expirar_sessao.store(true, Ordering::SeqCst);
+        }
         let argumentos = args
             .iter()
             .copied()
-            .filter(|arg| !["__indice", "__sem_indice"].contains(arg))
+            .filter(|arg| !["__indice", "__sem_indice", "__expirar"].contains(arg))
             .collect::<Vec<_>>();
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
         comando
@@ -351,7 +324,9 @@ fn com_bancada<T>(
                 )
                 .env_remove("IES_SEM_INDICE");
         }
-        if args.contains(&"liberar-acesso-externo") || args.contains(&"liberar-assinatura-externa")
+        if forcar_relogin
+            || args.contains(&"liberar-acesso-externo")
+            || args.contains(&"liberar-assinatura-externa")
         {
             comando.env("IES_CREDENCIAIS_FILE", &credenciais);
         }

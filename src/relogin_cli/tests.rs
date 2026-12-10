@@ -59,8 +59,16 @@ fn lista_detalhada_anota_cada_objeto_do_array() {
 fn so_os_comandos_de_leitura_chamam_o_relogin() {
     let leituras = [
         ("processo NUP", include_str!("../processo_obter_cli.rs")),
+        (
+            "processo comentarios",
+            include_str!("../processo_comentarios_cli.rs"),
+        ),
         ("processo buscar", include_str!("../processo_buscar_cli.rs")),
         ("documento DOC", include_str!("../documento_obter_cli.rs")),
+        (
+            "documento comentarios",
+            include_str!("../documento_comentarios.rs"),
+        ),
         (
             "documento buscar",
             include_str!("../documento_buscar_cli.rs"),
