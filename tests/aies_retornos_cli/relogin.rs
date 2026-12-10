@@ -42,16 +42,28 @@ fn respond(canal: &mut impl Write, status: &str, headers: &[&str], body: &[u8]) 
     canal.flush().unwrap();
 }
 
-fn comando(
-    pasta: &Pasta,
-    cert: &Path,
-    controle: &Path,
-    cookie: &Path,
-    origem: &Path,
+struct PedidoDeComando<'a> {
+    pasta: &'a Pasta,
+    cert: &'a Path,
+    controle: &'a Path,
+    cookie: &'a Path,
+    origem: &'a Path,
     port: u16,
-    cred: Option<&Path>,
+    cred: Option<&'a Path>,
     sem_indice: bool,
-) -> Output {
+}
+
+fn comando(pedido: PedidoDeComando<'_>) -> Output {
+    let PedidoDeComando {
+        pasta,
+        cert,
+        controle,
+        cookie,
+        origem,
+        port,
+        cred,
+        sem_indice,
+    } = pedido;
     let mut child = Command::new(env!("CARGO_BIN_EXE_ies"));
     child
         .args(["--json", "unidade", "retornos", "--mes", "2026-10"])
@@ -233,20 +245,27 @@ fn rodar(sem_indice: bool) -> (Option<Value>, Output, Vec<String>, usize) {
     });
     let mut aquecimento = None;
     if !sem_indice {
-        aquecimento = Some(comando(
-            &pasta, &cert, &controle, &cookie, &origem, port, None, false,
-        ));
+        aquecimento = Some(comando(PedidoDeComando {
+            pasta: &pasta,
+            cert: &cert,
+            controle: &controle,
+            cookie: &cookie,
+            origem: &origem,
+            port,
+            cred: None,
+            sem_indice: false,
+        }));
     }
-    let saida = comando(
-        &pasta,
-        &cert,
-        &controle,
-        &cookie,
-        &origem,
+    let saida = comando(PedidoDeComando {
+        pasta: &pasta,
+        cert: &cert,
+        controle: &controle,
+        cookie: &cookie,
+        origem: &origem,
         port,
-        Some(&cred),
+        cred: Some(&cred),
         sem_indice,
-    );
+    });
     stop_proxy.store(true, Ordering::Relaxed);
     stop_backend.store(true, Ordering::Relaxed);
     proxy_thread.join().unwrap();
