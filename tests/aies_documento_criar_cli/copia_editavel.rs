@@ -207,8 +207,18 @@ fn previa_e_confirmacao_com_copia_editavel_medem_jornada() {
             confirmacao_json["requisicoes"].as_u64(),
             Some((total - fim_da_previa) as u64)
         );
+        assert_eq!(fim_da_previa, 7, "prévia CLI: {trilha:?}");
+        assert_eq!(
+            total - fim_da_previa,
+            if com_indice { 8 } else { 13 },
+            "confirmação CLI: {trilha:?}"
+        );
         assert_eq!(total, trilha.len());
         assert_eq!(estado.documentos.len(), 2);
+        let processo = processos::ler(&estado.banco, &estado.instalacao, CENARIO, "10")
+            .unwrap()
+            .unwrap();
+        assert_eq!(processo.aberto_em, ["TESTE"]);
 
         let pedidos_da_previa = &trilha[..fim_da_previa];
         let pedidos_da_confirmacao = &trilha[fim_da_previa..];
