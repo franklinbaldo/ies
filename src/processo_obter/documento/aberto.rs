@@ -1,5 +1,5 @@
 use super::{
-    EnvioDoProcesso, ErroDocumentoObter, FimDaLeitura, Instalacao, NaturezaDoDocumento, NoLido,
+    EnvioDoProcesso, ErroDocumentoObter, FimDaLeitura, NaturezaDoDocumento, NoLido,
     ProcessoNaArvore, Rede, ResolvidoPor,
 };
 use crate::acao_do_sei::AcaoDoSei;

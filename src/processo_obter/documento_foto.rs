@@ -1,9 +1,9 @@
 //! O HTML versionado da minuta, sem extração de texto.
 use super::versao::{self, FotoDaVersao};
 use super::{
-    ArvoreDoLote, ConteudoNaArvore, DocumentoNaArvoreAberto, EnvioDoProcesso, ErroDocumentoObter,
-    FimDaLeitura, IndiceLocal, Instalacao, NoLido, PedidoDoDocumento, Rede, SessaoDoProcesso,
-    SoArvore, abrir, ler_conteudo_na_arvore,
+    ArvoreDoLote, ConteudoNaArvore, Contexto, DocumentoNaArvoreAberto, EnvioDoProcesso,
+    ErroDocumentoObter, FimDaLeitura, IndiceLocal, Instalacao, NoLido, PedidoDoDocumento, Rede,
+    SessaoDoProcesso, SoArvore, abrir, ler_conteudo_na_arvore,
 };
 
 pub(crate) struct FotoParaEditar {
@@ -28,7 +28,7 @@ impl FimDaLeitura for FotoEAlvo {
 
     fn concluir<V: EnvioDoProcesso>(
         self,
-        contexto: &super::abertura::Contexto<'_>,
+        contexto: &Contexto<'_>,
         rede: &mut Rede<'_, V>,
         lido: NoLido<'_>,
         numero: &str,
@@ -57,7 +57,7 @@ impl FimDaLeitura for SoFotoAtual {
 
     fn concluir<V: EnvioDoProcesso>(
         self,
-        contexto: &super::abertura::Contexto<'_>,
+        contexto: &Contexto<'_>,
         rede: &mut Rede<'_, V>,
         lido: NoLido<'_>,
         numero: &str,
