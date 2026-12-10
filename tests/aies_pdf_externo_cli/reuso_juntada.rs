@@ -65,9 +65,8 @@ fn conferir(juntar: bool, previa: bool, aquecida: bool) {
     let abertura = if aquecida { QUENTE } else { FRIA };
     let mut esperados = [abertura, PREPARO].concat();
     if !previa {
-        let releitura = if aquecida { ARVORE } else { FRIA };
         esperados.extend(ESCRITA);
-        esperados.extend(releitura);
+        esperados.extend(ARVORE);
         assert_eq!(resultado["numero_sei"], "050000001");
         assert!(
             leitura["documentos"].to_string().contains("050000001"),
