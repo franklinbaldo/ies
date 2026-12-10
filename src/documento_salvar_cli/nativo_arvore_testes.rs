@@ -264,9 +264,9 @@ fn replay_editor_nativo_no_acervo_projecao_multissecao() {
         || PathBuf::from(std::env::var("HOME").unwrap()).join(".cache/ies"),
         PathBuf::from,
     );
-    for relativo in [
-        "cassettes/unb/documento-escritas-unb--36a904749e20.md",
-        "cassettes/ufrj/documento-escritas-ufrj--2241d2a8f71b.md",
+    for (relativo, mesma_montagem_esperada) in [
+        ("cassettes/unb/documento-escritas-unb--36a904749e20.md", 0),
+        ("cassettes/ufrj/documento-escritas-ufrj--2241d2a8f71b.md", 1),
     ] {
         let card = raiz.join(relativo);
         let nome = archive_filename(&card).unwrap();
@@ -327,8 +327,10 @@ fn replay_editor_nativo_no_acervo_projecao_multissecao() {
                 mesma_assinatura += 1;
             }
         }
-        eprintln!(
-            "{relativo}: pares={pares}, mesma montagem={mesma_montagem}, mesma assinatura={mesma_assinatura}"
+        assert_eq!(
+            (pares, mesma_montagem, mesma_assinatura),
+            (1, mesma_montagem_esperada, 0),
+            "{relativo}"
         );
     }
 }
