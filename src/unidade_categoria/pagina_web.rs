@@ -14,7 +14,7 @@ use crate::pagina_do_controle::{
 };
 use crate::paginas;
 use crate::transporte::FalhaTransporte;
-use crate::transporte::envio_post::{TelaDoControle, enviar_post, ler_tela_do_controle};
+use crate::transporte::envio_post::{TelaDoControle, enviar_post};
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::{self, ErroVisaoDoControle, TelaAtual};
 
@@ -64,20 +64,7 @@ pub(super) fn obter_com_controle(
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let colheita = Colheita::das_referencias(indice, &sessao);
-    let tela = controle_login
-        .filter(|controle| sessao.confere_geracao(&controle.url, &controle.cookie))
-        .and_then(|controle| {
-            Instalacao::interpretar(sessao.origem()).map(|instalacao| TelaDoControle {
-                url: controle.url.clone(),
-                html: controle.html.clone(),
-                mime: controle.mime.clone(),
-                instalacao,
-            })
-        });
-    let tela = match tela {
-        Some(tela) => tela,
-        None => ler_tela_do_controle(&sessao)?,
-    };
+    let tela = crate::relogin_cli::tela_do_controle(&sessao, controle_login)?;
     let instalacao = tela.instalacao.clone();
     colheita.colher(&tela.html, Some(&tela.mime));
     let detalhada = crate::controle_contexto::contexto_da_pagina(&tela.html)

@@ -5,9 +5,13 @@
 //! comandos de leitura chamam [`ler`]; escrita e prévia nunca.
 use crate::configuracao::ArquivosDeAcesso;
 use crate::indice_local::IndiceLocal;
+use crate::sessao_login::ControleDoRelogin;
 use crate::sessao_login::http::HttpsDoLogin;
 use crate::sessao_login::relogin::{ContextoDoRelogin, ler_com_relogin};
+use crate::transporte::FalhaTransporte;
 use crate::transporte::cliente_https;
+use crate::transporte::envio_post::{TelaDoControle, ler_tela_do_controle};
+use crate::transporte::sessao::ReferenciasDaSessao;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
@@ -83,6 +87,25 @@ pub(crate) fn ler_reusando_controle<T, E>(
         ler,
         usar_controle_do_login,
     )
+}
+
+/// Usa a tela autenticada somente se ela pertence à sessão que a leitura abriu.
+pub(crate) fn tela_do_controle(
+    sessao: &ReferenciasDaSessao,
+    controle_login: Option<&ControleDoRelogin>,
+) -> Result<TelaDoControle, FalhaTransporte> {
+    if let Some(controle) = controle_login
+        && sessao.confere_geracao(&controle.url, &controle.cookie)
+        && let Some(instalacao) = crate::instalacao::Instalacao::interpretar(sessao.origem())
+    {
+        return Ok(TelaDoControle {
+            url: controle.url.clone(),
+            html: controle.html.clone(),
+            mime: controle.mime.clone(),
+            instalacao,
+        });
+    }
+    ler_tela_do_controle(sessao)
 }
 
 /// A leitura falhou depois de recomeçar com a sessão nova: o fato da nota
