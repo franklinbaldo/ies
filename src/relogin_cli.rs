@@ -103,18 +103,26 @@ pub(crate) fn tela_do_controle_via(
     controle_login: Option<&ControleDoRelogin>,
     consultar: impl FnOnce() -> Result<TelaDoControle, FalhaTransporte>,
 ) -> Result<TelaDoControle, FalhaTransporte> {
-    if let Some(controle) = controle_login
-        && sessao.confere_geracao(&controle.url, &controle.cookie)
-        && let Some(instalacao) = crate::instalacao::Instalacao::interpretar(sessao.origem())
-    {
-        return Ok(TelaDoControle {
-            url: controle.url.clone(),
-            html: controle.html.clone(),
-            mime: controle.mime.clone(),
-            instalacao,
-        });
+    match tela_do_proprio_relogin(sessao, controle_login) {
+        Some(tela) => Ok(tela),
+        None => consultar(),
     }
-    consultar()
+}
+
+/// Devolve a tela apenas quando o login corresponde ao retrato atual da sessão.
+pub(crate) fn tela_do_proprio_relogin(
+    sessao: &ReferenciasDaSessao,
+    controle_login: Option<&ControleDoRelogin>,
+) -> Option<TelaDoControle> {
+    let controle = controle_login
+        .filter(|controle| sessao.confere_geracao(&controle.url, &controle.cookie))?;
+    let instalacao = crate::instalacao::Instalacao::interpretar(sessao.origem())?;
+    Some(TelaDoControle {
+        url: controle.url.clone(),
+        html: controle.html.clone(),
+        mime: controle.mime.clone(),
+        instalacao,
+    })
 }
 
 /// A leitura falhou depois de recomeçar com a sessão nova: o fato da nota

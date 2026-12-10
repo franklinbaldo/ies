@@ -108,6 +108,7 @@ pub(crate) fn executar(cli: &Cli, args: &Args) -> anyhow::Result<()> {
         url_do_controle: referencias.url_do_controle(),
         origem: referencias.origem(),
         cookie: referencias.cookie(),
+        controle_do_relogin: None,
     };
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &referencias);
