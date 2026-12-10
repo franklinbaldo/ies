@@ -426,6 +426,22 @@ mod tests {
                 .unwrap(),
             format!("{origem}/{valido}")
         );
+        let lista_sem_unidade =
+            format!("{origem}/controlador.php?acao=comentario_listar&id_procedimento=10");
+        let cadastro_sem_unidade = format!(
+            "controlador.php?acao=comentario_cadastrar&id_procedimento=10&infra_hash={hash}"
+        );
+        assert_eq!(
+            endereco_do_cadastro_vazio(
+                &instalacao,
+                Some(&cadastro_sem_unidade),
+                &lista_sem_unidade,
+                "10",
+                None,
+            )
+            .unwrap(),
+            format!("{origem}/{cadastro_sem_unidade}")
+        );
         for invalido in [
             format!("https://outro.test/sei/{valido}"),
             valido.replace("comentario_cadastrar", "comentario_listar"),

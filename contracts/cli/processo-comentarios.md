@@ -42,9 +42,10 @@ própria linha.
 
 ## Leitura
 
-A leitura abre o processo por um caminho autorizado já observado,
-segue exclusivamente o link publicado na árvore conferida, sem reconstruir
-assinaturas, e projeta id, data/hora, unidade, usuário e texto; protocolo
+A leitura tenta primeiro a oferta indexada quando `--unidade` está ausente;
+sem oferta elegível, abre o processo por um caminho autorizado já observado
+e segue exclusivamente o link publicado na árvore conferida, sem reconstruir
+assinaturas. Projeta id, data/hora, unidade, usuário e texto; protocolo
 e tipo apenas quando publicados. Sem `--unidade`, o índice pode reutilizar
 diretamente a oferta `comentario_listar` publicada por uma árvore conferida
 na mesma instalação, sessão, unidade e processo. O formulário retornado deve
