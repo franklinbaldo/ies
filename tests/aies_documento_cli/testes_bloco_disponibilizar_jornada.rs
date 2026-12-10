@@ -114,11 +114,13 @@ fn medir(indice: bool) -> Medicao {
         "{}",
         String::from_utf8_lossy(&listado.stderr)
     );
-    assert!(json(&listado)["lista"]["itens"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|item| item["numero"] == novo));
+    assert!(
+        json(&listado)["lista"]["itens"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["numero"] == novo)
+    );
     let (previa, previa_trilha) = executar_rastreando(
         &pasta,
         &[
