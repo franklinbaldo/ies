@@ -36,63 +36,46 @@ pub(super) fn guardar_apos_previa(
         oferta.acao,
         oferta.action_do_formulario,
     ) else {
-        diagnosticar("oferta ausente");
         return;
     };
     let (Ok(sistema_id), Ok(unidade_id)) = (
         id_decimal(sessao.url_do_controle, "infra_sistema"),
         id_decimal(sessao.url_do_controle, "infra_unidade_atual"),
     ) else {
-        diagnosticar("controle sem sistema/unidade numéricos");
         return;
     };
-    let (trabalho_ok, arvore_ok, historico_ok, acao_ok, formulario_ok) = (
-        escopo(
-            trabalho,
-            AcaoDoSei::ProcedimentoTrabalhar,
-            oferta.id,
-            sistema_id,
-            unidade_id,
-        ),
-        escopo_da_arvore(arvore, oferta.id, sistema_id, unidade_id),
-        escopo(
+    if !escopo(
+        trabalho,
+        AcaoDoSei::ProcedimentoTrabalhar,
+        oferta.id,
+        sistema_id,
+        unidade_id,
+    ) || !escopo_da_arvore(arvore, oferta.id, sistema_id, unidade_id)
+        || !escopo(
             historico.as_str(),
             AcaoDoSei::ProcedimentoConsultarHistorico,
             oferta.id,
             sistema_id,
             unidade_id,
-        ),
-        escopo(
+        )
+        || !escopo(
             acao,
             AcaoDoSei::ProcedimentoAtualizarAndamento,
             oferta.id,
             sistema_id,
             unidade_id,
-        ),
-        escopo(
+        )
+        || !escopo(
             action_do_formulario,
             AcaoDoSei::ProcedimentoAtualizarAndamento,
             oferta.id,
             sistema_id,
             unidade_id,
-        ),
-    );
-    if !trabalho_ok || !arvore_ok || !historico_ok || !acao_ok || !formulario_ok {
-        let falha = [
-            (trabalho_ok, "trabalho"),
-            (arvore_ok, "árvore"),
-            (historico_ok, "histórico"),
-            (acao_ok, "ação GET"),
-            (formulario_ok, "action do formulário"),
-        ]
-        .into_iter()
-        .find_map(|(ok, nome)| (!ok).then_some(nome))
-        .unwrap_or("desconhecida");
-        diagnosticar(falha);
+        )
+    {
         return;
     }
     let Ok(cookie) = sessao.cookie.valor() else {
-        diagnosticar("cookie indisponível");
         return;
     };
     let geracao = crate::sessao_login::geracao_da_sessao(cookie);
@@ -102,15 +85,7 @@ pub(super) fn guardar_apos_previa(
         acao: AcaoDoSei::ProcedimentoAtualizarAndamento,
         alvo: oferta.id,
     };
-    if !indice.guardar_link(instalacao, chave, acao) {
-        diagnosticar("índice recusou ação");
-    }
-}
-
-fn diagnosticar(motivo: &str) {
-    if std::env::var_os("IES_TEST_ANDAMENTO_CACHE_DIAGNOSTICO").is_some() {
-        eprintln!("diagnóstico local de cache: {motivo}");
-    }
+    indice.guardar_link(instalacao, chave, acao);
 }
 
 /// Usa trabalho, árvore, histórico e ação publicados após a mesma prévia.

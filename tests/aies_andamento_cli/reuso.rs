@@ -32,7 +32,6 @@ fn cli(cenario: &CenarioCli<'_>, confirmar: bool) -> Output {
         .env("https_proxy", format!("http://127.0.0.1:{}", cenario.porta))
         .env("HOME", &cenario.pasta.0)
         .env_remove("IES_SEM_INDICE")
-        .env("IES_TEST_ANDAMENTO_CACHE_DIAGNOSTICO", "1")
         .env_remove("HTTPS_PROXY")
         .env_remove("all_proxy")
         .env_remove("ALL_PROXY")
@@ -135,14 +134,7 @@ fn cli_reusa_trabalho_e_link_do_historico_apos_post() {
         )
     })
     .into();
-    let json_fria = json(&fria);
-    assert_eq!(
-        contagens[3].1,
-        1,
-        "ofertas guardadas={contagens:?}; avisos de índice={:?}; diagnóstico={}",
-        json_fria.get("avisos"),
-        String::from_utf8_lossy(&fria.stderr)
-    );
+    assert_eq!(contagens[3].1, 1, "ofertas guardadas={contagens:?}");
     let previa_aquecida = cli(&cenario, false);
     let apos_previa_aquecida = eventos.lock().unwrap().len();
     let confirmacao = cli(&cenario, true);
@@ -151,7 +143,7 @@ fn cli_reusa_trabalho_e_link_do_historico_apos_post() {
     let persistido = servidor.join().unwrap();
     let eventos = eventos.lock().unwrap().clone();
 
-    let frio = json_fria;
+    let frio = json(&fria);
     let previa_quente = json(&previa_aquecida);
     let confirmado = json(&confirmacao);
     assert_eq!(frio["requisicoes"], 5);
