@@ -6,6 +6,7 @@ use super::{
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::link_dos_pontos_de_controle;
+use crate::arvore_processo::ler_barra_do_documento;
 use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::processo_acessos_externos::link_dos_acessos_externos;
@@ -54,6 +55,49 @@ pub(crate) fn obter_processo_informativo<V: EnvioDoProcesso>(
                     },
                     &url,
                 );
+            }
+        }
+
+        // A barra publicada na árvore pode oferecer o histórico do documento,
+        // desde que todos os identificadores pertençam ao contexto confirmado.
+        if let Ok(sistema) =
+            crate::consulta_do_controlador::id_decimal(sessao.url_do_controle, "infra_sistema")
+        {
+            for documento in &aberto.arvore.documentos {
+                if documento.numero_sei.is_none() {
+                    continue;
+                }
+                let Ok(barra) = ler_barra_do_documento(
+                    &instalacao,
+                    arvore,
+                    &documento.id,
+                    alvo,
+                ) else {
+                    continue;
+                };
+                let Some(url) = barra.versoes.map(|endereco| endereco.as_str().to_owned()) else {
+                    continue;
+                };
+                let mesmo_escopo = unidade_dos_links(&url).is_ok_and(|id| id == unidade)
+                    && crate::consulta_do_controlador::id_decimal(&url, "infra_sistema")
+                        .is_ok_and(|id| id == sistema)
+                    && crate::consulta_do_controlador::id_decimal(&url, "id_procedimento")
+                        .is_ok_and(|id| id == alvo)
+                    && crate::consulta_do_controlador::id_decimal(&url, "id_documento")
+                        .is_ok_and(|id| id == documento.id);
+                if mesmo_escopo {
+                    let objeto = format!("versoes:{alvo}:{}", documento.id);
+                    indice.guardar_link(
+                        &instalacao,
+                        ChaveDoLink {
+                            geracao_sessao: &geracao,
+                            unidade: &unidade,
+                            acao: AcaoDoSei::DocumentoVersaoListar,
+                            alvo: &objeto,
+                        },
+                        &url,
+                    );
+                }
             }
         }
     }

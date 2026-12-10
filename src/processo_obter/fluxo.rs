@@ -279,7 +279,7 @@ pub(super) fn abrir_processo<V: EnvioDoProcesso>(
             destino.trabalhar.as_str(),
         );
     }
-    contexto.aprender_documentos(&arvore_lida.arvore, &arvore_lida.html);
+    contexto.aprender_documentos(&arvore_lida.arvore);
     Ok((arvore_lida, unidade, resolvido_por))
 }
 

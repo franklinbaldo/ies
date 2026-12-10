@@ -90,7 +90,7 @@ pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
     };
     // A árvore contraditória invalida o palpite mesmo quando localizar
     // recusa o número repetido. Nenhuma URL de conteúdo será consultada.
-    processo.aprender_documentos(&arvore_aberta.arvore, &arvore_aberta.html);
+    processo.aprender_documentos(&arvore_aberta.arvore);
     let no = localizar(&arvore_aberta.arvore.documentos, numero)?;
     let Some(no) = no else {
         indice.esquecer_associacao_documental(
