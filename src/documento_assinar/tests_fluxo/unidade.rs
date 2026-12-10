@@ -68,7 +68,6 @@ fn releitura_de_unidade_explicita_recusada_refaz_abertura_pelo_trabalho() {
         ambiente
     };
     let inicial = arvore_do_documento('N', &[]);
-    let sem_raiz = "<html><body>Árvore indisponível</body></html>".to_owned();
     let assinada = arvore_do_documento('S', &[caneta_da_sessao(CARGO)]);
     let respostas = com(
         ate_a_tela(inicial),
