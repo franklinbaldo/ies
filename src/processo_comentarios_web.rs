@@ -272,7 +272,10 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
     let (aberto, acoes) =
         abrir_para_escrever(sessao, &leitura(nup, unidade, false), indice, &mut rede)?;
     let endereco = acoes
-        .comentarios?
+        .comentarios
+        .as_ref()
+        .map_err(|erro| ErroProcessoComentarios::Barra(erro.clone()))?
+        .as_ref()
         .ok_or(ErroProcessoComentarios::ComentariosNaoOferecidos)?;
     let cookie = acoes.cookie.clone();
     let id = aberto.arvore.processo.id;
