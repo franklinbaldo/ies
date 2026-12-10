@@ -312,6 +312,12 @@ fn grupo_invalido_interrompe_antes_de_consultar_processo() {
 
 #[test]
 fn grupo_plural_contabiliza_leituras_e_planeja_remocao_sem_escrever() {
+    for sem_indice in [false, true] {
+        conferir_previa_plural_com_anotacao(sem_indice);
+    }
+}
+
+fn conferir_previa_plural_com_anotacao(sem_indice: bool) {
     let comando = [
         "--json",
         "processo",
@@ -321,13 +327,16 @@ fn grupo_plural_contabiliza_leituras_e_planeja_remocao_sem_escrever() {
         "004",
         "--remover-anotacoes",
     ];
-    let (saidas, pedidos, depois) = executar_com_ensaio_local(
+    let (saidas, pedidos, depois) = executar_com_troca_de_unidade(
         &[&comando],
         false,
         Some("Nota da origem"),
         false,
         EnsaioRemocao::GrupoPlural,
+        None,
+        sem_indice,
     );
+    eprintln!("índice desligado: {sem_indice}");
     sem_envio_ou_limpeza(&pedidos, &depois);
     assert_eq!(saidas[0].status.code(), Some(0), "{saidas:?}; {pedidos:?}");
     let valor = json(&saidas[0]);
