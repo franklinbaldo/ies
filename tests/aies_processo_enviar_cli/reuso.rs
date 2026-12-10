@@ -129,3 +129,53 @@ fn envio_sem_manter_aberto_rele_arvore_da_abertura_apos_post() {
         .concat()
     );
 }
+
+#[test]
+fn envio_com_unidade_explicita_rele_a_situacao_apos_post() {
+    for manter in [false, true] {
+        let mut previa = args(false);
+        let mut confirmacao = args(true);
+        if !manter {
+            previa.retain(|arg| *arg != "--manter-aberto");
+            confirmacao.retain(|arg| *arg != "--manter-aberto");
+        }
+        previa.extend(["--unidade", "ORIGEM"]);
+        confirmacao.extend(["--unidade", "ORIGEM"]);
+
+        for sem_indice in [true, false] {
+            let (saidas, trilha, estado) =
+                executar_com_indice(&[&previa, &confirmacao], sem_indice);
+            assert!(
+                saidas.iter().all(|saida| saida.status.success()),
+                "{trilha:?}"
+            );
+            let custo_da_previa = json(&saidas[0])["requisicoes"].as_u64().unwrap() as usize;
+            let custo_do_envio = json(&saidas[1])["requisicoes"].as_u64().unwrap() as usize;
+            let (_, trilha_envio) = trilha.split_at(custo_da_previa);
+            assert_eq!(custo_do_envio, trilha_envio.len(), "{trilha:?}");
+            let [escrita] = trilha_envio
+                .iter()
+                .enumerate()
+                .filter_map(|(i, pedido)| (pedido == "POST procedimento_enviar").then_some(i))
+                .collect::<Vec<_>>()[..]
+            else {
+                panic!("Esperava um único envio: {trilha:?}");
+            };
+            assert!(
+                trilha_envio[escrita + 1..]
+                    .iter()
+                    .any(|pedido| pedido == "GET procedimento_visualizar"),
+                "{trilha:?}"
+            );
+            let unidades: &[&str] = if manter {
+                &["ORIGEM", "DESTINO"]
+            } else {
+                &["DESTINO"]
+            };
+            assert_eq!(estado.aberto_em, unidades);
+            eprintln!(
+                "envio explícito: manter={manter}, sem_indice={sem_indice}, prévia={custo_da_previa}, confirmação={custo_do_envio}; HTTP {trilha:?}"
+            );
+        }
+    }
+}
