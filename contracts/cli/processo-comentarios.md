@@ -9,11 +9,14 @@ description: Contrato da operação processo comentarios e processo comentar com
 # Comentários do processo (#257)
 
 `ies processo comentarios NUP --json` está conectado à leitura Web:
-abre a árvore pela identidade do processo, exige o link `comentario_listar`
-publicado na barra, faz um GET e só declara `lista_completa=true` quando a
-tabela e o total foram integralmente conferidos ou quando um 302 validado
-para o cadastro do mesmo processo publica o formulário vazio. A ausência de
-link não vira lista vazia. `ies processo comentar NUP --texto T` tem **prévia de leitura**
+reutiliza uma oferta `comentario_listar` somente quando o índice a associa à
+mesma instalação, sessão, unidade e identidade de processo. A resposta direta
+precisa provar ação, ID e unidade numérica; caso contrário, o comando volta à
+abertura da árvore e exige a oferta nela publicada. Só declara
+`lista_completa=true` quando a tabela e o total foram integralmente conferidos
+ou quando o caminho normal confirma um 302 para o cadastro do mesmo processo
+e lê o formulário vazio. A ausência de link não vira lista vazia.
+`ies processo comentar NUP --texto T` tem **prévia de leitura**
 para lista já publicada com comentários ou cadastro vazio: abre o link
 `Novo` servido pela lista ou segue o 302 validado,
 confere o formulário `frmComentarioCadastro` e os controles de descrição e
@@ -51,9 +54,12 @@ mantém a tela de trabalho e a árvore para conferir a unidade. O leitor estrutu
 - recusa lista sem tabela, cabeçalho, legenda ou visão identificável;
 - recusa ids duplicados, texto sem linha correspondente, divergências
   entre total da legenda e número de linhas (inclusive paginação);
-- reconhece cadastro vazio somente após 302 validado e GET do cadastro cuja
-  ação, identidade e unidade numérica conferem com a lista, sem confundi-lo
-  com lista truncada;
+- no atalho indexado, reconhece cadastro vazio somente após 302 cuja
+  localização confirma ação, identidade e unidade numérica e GET do cadastro
+  com a mesma prova; se a oferta não passar, volta ao percurso normal;
+- no percurso normal, preserva a conferência anterior do processo e a leitura
+  estrutural do cadastro, sem recusar uma leitura válida só porque a unidade
+  não está publicada numericamente;
 - não transforma `null` ou tabela ausente em lista vazia.
 
 Se a leitura recebe uma página de login ou o redirecionamento tipado do
