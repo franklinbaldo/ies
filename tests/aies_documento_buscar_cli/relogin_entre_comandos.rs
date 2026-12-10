@@ -12,6 +12,7 @@ struct Trilha {
     cookies_apos_login: Vec<char>,
     acoes: Vec<String>,
     relogin_completado: bool,
+    unidade_b_conferida: bool,
 }
 
 fn campo<'a>(cabecalho: &'a [u8], nome: &str) -> Option<&'a str> {
@@ -218,6 +219,8 @@ fn comando_com_relogin(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> (
                             );
                             fase = 4;
                             trilha.relogin_completado = true;
+                            trilha.unidade_b_conferida =
+                                path.contains("infra_unidade_atual=110000001");
                         }
                         _ => {
                             if fase == 4 && !cookie.contains("COOKIE_B") {
@@ -302,10 +305,14 @@ fn oferta_de_um_comando_nao_sobrevive_ao_relogin_do_proximo() {
     assert_eq!(leitura["numero"], TERMO_EXATO);
     assert_eq!(leitura["processo"], "00001.000001/2026-01");
     assert_eq!(leitura["versao_atual"], 1);
-    assert_eq!(leitura["unidade"], "TESTE");
+    assert_eq!(leitura["relogin"], true);
     assert!(
         trilha.relogin_completado,
         "a CLI não completou o relogin sintético"
+    );
+    assert!(
+        trilha.unidade_b_conferida,
+        "o Controle da sessão B não preservou o ID da unidade"
     );
     assert!(
         !trilha.a_pos_login,
