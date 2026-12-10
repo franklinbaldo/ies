@@ -6,6 +6,8 @@ mod alteracao;
 mod bancada;
 #[path = "aies_documento_criar_cli/fixture_tls.rs"]
 mod fixture_tls;
+#[path = "aies_grupo_contato_cli/relogin.rs"]
+mod relogin;
 
 use anti_ies::atender_http;
 use fixture_tls::{Pasta, identidade};
