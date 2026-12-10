@@ -15,11 +15,13 @@ use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
-use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
+use crate::processo_concluir::escrita::{
+    Contador, FalhaDaTela, leitura as pedido_do_processo, obter_tela,
+};
 use crate::processo_obter::{
     DocumentoNaArvoreAberto, EnvioDoProcesso, ErroDocumentoObter, ErroProcessoObter, PedidoDoAnexo,
     PedidoDoDocumento, SessaoDoProcesso, abrir_documento_com_unidade, abrir_documento_na_arvore,
-    reler_documento_com_unidade, reler_documento_publicado,
+    reler_arvore_publicada_com_unidade, reler_documento_com_unidade, reler_documento_publicado,
 };
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioDoControle as _;
@@ -176,6 +178,26 @@ fn verificar<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     aberto: &DocumentoNaArvoreAberto,
 ) -> Ver {
+    if let (Some(unidade), Some(endereco), Ok(nup)) = (
+        pedido.unidade,
+        &aberto.arvore_publicada,
+        NumeroProcesso::novo(&aberto.processo.nup),
+    ) && aberto.unidade.as_deref() == Some(unidade)
+    {
+        let processo = pedido_do_processo(&nup, Some(unidade), false);
+        match reler_arvore_publicada_com_unidade(
+            sessao,
+            &processo,
+            indice,
+            rede,
+            endereco,
+            &aberto.processo.id,
+        ) {
+            Ok(Some(arvore)) => return verificar_arvore(arvore, leitura, aberto),
+            Err(erro) => return Ver::LeituraFalhou(ErroDocumentoObter::Processo(erro)),
+            Ok(None) => {}
+        }
+    }
     if !indice.ligado() {
         match reler_documento_publicado(sessao, leitura, indice, rede, aberto) {
             Ok(Some(depois)) => {
@@ -203,6 +225,32 @@ fn verificar<V: EnvioDoProcesso>(
         }
         Ok(_) => Ver::DocumentoDiferenteNaReleitura,
         Err(erro) => Ver::LeituraFalhou(erro),
+    }
+}
+
+fn verificar_arvore(
+    arvore: crate::arvore_processo::ArvoreLida,
+    pedido: &PedidoDoDocumento<'_>,
+    aberto: &DocumentoNaArvoreAberto,
+) -> Ver {
+    if arvore.processo.id != aberto.processo.id {
+        return Ver::DocumentoDiferenteNaReleitura;
+    }
+    let mut documentos = arvore
+        .documentos
+        .iter()
+        .filter(|documento| documento.numero_sei.as_deref() == Some(pedido.numero.as_str()));
+    let Some(documento) = documentos.next() else {
+        return Ver::LeituraFalhou(ErroDocumentoObter::DocumentoAusenteDaArvore);
+    };
+    if documentos.next().is_some() {
+        return Ver::LeituraFalhou(ErroDocumentoObter::NumeroSeiRepetidoNaArvore);
+    }
+    if documento.id != aberto.id_documento {
+        return Ver::DocumentoDiferenteNaReleitura;
+    }
+    Ver::Lida {
+        cancelamento: documento.natureza.cancelamento.clone(),
     }
 }
 
