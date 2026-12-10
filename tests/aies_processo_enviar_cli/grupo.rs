@@ -8,6 +8,7 @@ fn grupo(ensaio: EnsaioRemocao) -> bool {
         EnsaioRemocao::GrupoValido
             | EnsaioRemocao::GrupoIdDivergente
             | EnsaioRemocao::GrupoPlural
+            | EnsaioRemocao::GrupoPluralComEscopo
             | EnsaioRemocao::GrupoSegundoIdDivergente
             | EnsaioRemocao::GrupoVazio
             | EnsaioRemocao::GrupoSemSigla
@@ -26,7 +27,7 @@ pub(super) fn resposta(ensaio: EnsaioRemocao, metodo: &str, acao: &str) -> Optio
         "2"
     };
     let segundo_id = match ensaio {
-        EnsaioRemocao::GrupoPlural => Some("3"),
+        EnsaioRemocao::GrupoPlural | EnsaioRemocao::GrupoPluralComEscopo => Some("3"),
         EnsaioRemocao::GrupoSegundoIdDivergente => Some("003"),
         _ => None,
     };
@@ -43,9 +44,17 @@ pub(super) fn resposta(ensaio: EnsaioRemocao, metodo: &str, acao: &str) -> Optio
     } else {
         ""
     };
+    let (unidade, action) = if ensaio == EnsaioRemocao::GrupoPluralComEscopo {
+        (
+            "<a id='lnkInfraUnidade'>ORIGEM</a>",
+            format!(" action='{}'", url_lista(ensaio, &hash)),
+        )
+    } else {
+        ("", String::new())
+    };
     let html = match acao {
         "grupo_unidade_listar" => format!(
-            "<form id='frmGrupoUnidadeLista'><table><caption>Grupos de Envio (1 registro):</caption>\
+            "{unidade}<form id='frmGrupoUnidadeLista'{action}><table><caption>Grupos de Envio (1 registro):</caption>\
              <tr><th></th><th>Nome</th><th>Ações</th></tr>\
              <tr><td><input type='checkbox' value='004'></td><td>Grupo</td>\
              <td><a href='controlador.php?acao=grupo_unidade_consultar&amp;id_grupo_unidade=004&amp;infra_hash={hash}'>Consultar</a></td></tr>\
@@ -68,6 +77,15 @@ pub(super) fn resposta(ensaio: EnsaioRemocao, metodo: &str, acao: &str) -> Optio
     )
 }
 
+fn url_lista(ensaio: EnsaioRemocao, hash: &str) -> String {
+    let escopo = if ensaio == EnsaioRemocao::GrupoPluralComEscopo {
+        "&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001"
+    } else {
+        ""
+    };
+    format!("controlador.php?acao=grupo_unidade_listar{escopo}&amp;infra_hash={hash}")
+}
+
 pub(super) fn ajustar_controle(
     resposta: Vec<u8>,
     ensaio: EnsaioRemocao,
@@ -79,15 +97,9 @@ pub(super) fn ajustar_controle(
     }
     let texto = String::from_utf8(resposta).unwrap();
     let (cabecalho, corpo) = texto.split_once("\r\n\r\n").unwrap();
-    let hash = "a".repeat(64);
+    let url = url_lista(ensaio, &"a".repeat(64));
     assert!(corpo.contains("</body>"));
-    let corpo = corpo.replacen(
-        "</body>",
-        &format!(
-            "<a href='controlador.php?acao=grupo_unidade_listar&amp;infra_hash={hash}'>Grupos</a></body>"
-        ),
-        1,
-    );
+    let corpo = corpo.replacen("</body>", &format!("<a href='{url}'>Grupos</a></body>"), 1);
     let cabecalho = cabecalho
         .split("\r\n")
         .map(|linha| {
@@ -341,4 +353,49 @@ fn grupo_plural_contabiliza_leituras_e_planeja_remocao_sem_escrever() {
     ] {
         assert!(pedidos.iter().any(|p| p == acao), "{pedidos:?}");
     }
+}
+
+#[test]
+fn grupo_plural_mede_previa_apos_listar_catalogo() {
+    let listar = ["--json", "grupo-envio", "listar"];
+    let previa = [
+        "--json",
+        "processo",
+        "enviar",
+        NUP,
+        "--grupo",
+        "004",
+        "--remover-anotacoes",
+    ];
+    let (saidas, pedidos, depois) = executar_com_ensaio_local(
+        &[&listar, &previa],
+        false,
+        Some("Nota da origem"),
+        false,
+        EnsaioRemocao::GrupoPluralComEscopo,
+    );
+    sem_envio_ou_limpeza(&pedidos, &depois);
+    for saida in &saidas {
+        assert!(saida.status.success(), "{saida:?}; {pedidos:?}");
+    }
+    let lista = json(&saidas[0]);
+    assert_eq!(lista["itens"][0]["id"], "004");
+    let recibo = json(&saidas[1]);
+    assert_eq!(recibo["grupo_id"], "004");
+    assert_eq!(recibo["alterado"], false);
+    assert_eq!(recibo["anotacao_antes"], true);
+    assert_eq!(
+        recibo["depois_esperado"],
+        serde_json::json!(["DESTINO", "ARQUIVO"])
+    );
+    assert!(pedidos.starts_with(&[
+        "GET procedimento_controlar".to_owned(),
+        "GET grupo_unidade_listar".to_owned(),
+    ]));
+    assert_eq!(lista["requisicoes"], 2);
+    assert_eq!(
+        recibo["requisicoes"].as_u64(),
+        Some((pedidos.len() - 2) as u64),
+        "{pedidos:?}"
+    );
 }
