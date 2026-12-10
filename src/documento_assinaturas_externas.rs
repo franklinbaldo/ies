@@ -55,7 +55,11 @@ fn conferir_url(
     )?)
 }
 
-fn link(instalacao: &Instalacao, html: &str, identidade: (&str, &str)) -> anyhow::Result<String> {
+pub(crate) fn link(
+    instalacao: &Instalacao,
+    html: &str,
+    identidade: (&str, &str),
+) -> anyhow::Result<String> {
     let barra = barra_do_no(html, identidade.0)?.context("BarraDoDocumentoAusente")?;
     let dom = arvore(&barra);
     let mut links = dom

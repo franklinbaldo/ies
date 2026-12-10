@@ -87,6 +87,25 @@ pub(crate) fn obter_processo_informativo<V: EnvioDoProcesso>(
             crate::consulta_do_controlador::id_decimal(sessao.url_do_controle, "infra_sistema")
         {
             for documento in &aberto.arvore.documentos {
+                let identidade = (documento.id.as_str(), alvo);
+                let oferta =
+                    crate::documento_assinaturas_externas::link(&instalacao, arvore, identidade);
+                if let Ok(url) = oferta
+                    && unidade_dos_links(&url).is_ok_and(|id| id == unidade)
+                    && crate::consulta_do_controlador::id_decimal(&url, "infra_sistema")
+                        .is_ok_and(|id| id == sistema)
+                {
+                    indice.guardar_link(
+                        &instalacao,
+                        ChaveDoLink {
+                            geracao_sessao: &geracao,
+                            unidade: &unidade,
+                            acao: AcaoDoSei::AssinaturaExternaGerenciar,
+                            alvo: &documento.id,
+                        },
+                        &url,
+                    );
+                }
                 if documento.numero_sei.is_none() {
                     continue;
                 }
