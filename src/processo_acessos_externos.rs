@@ -1,7 +1,7 @@
 //! Consulta de disponibilizações de acesso externo, sem executar a ação de liberação.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{endereco::conferir_endereco_relativo, hrefs_da_barra};
-use crate::consulta_do_controlador::menciona_acao;
+use crate::consulta_do_controlador::{id_decimal, menciona_acao};
 use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::processo::NumeroProcesso;
@@ -180,6 +180,7 @@ fn ler(
 struct Lista {
     itens: Vec<AcessoExterno>,
     unidade: Option<String>,
+    sistema: Option<String>,
 }
 
 fn ler_lista(instalacao: &Instalacao, html: &HtmlServido, processo: &str) -> anyhow::Result<Lista> {
@@ -197,6 +198,7 @@ fn ler_lista(instalacao: &Instalacao, html: &HtmlServido, processo: &str) -> any
         processo,
     )?;
     let unidade = unidade_dos_links(&action).ok();
+    let sistema = id_decimal(&action, "infra_sistema").ok().map(str::to_owned);
     let mut areas = form.com_id("divInfraAreaTabela");
     let area = areas.next().context("AreaDeAcessoExternoAusente")?;
     ensure!(areas.next().is_none(), "AreaDeAcessoExternoAmbigua");
@@ -209,6 +211,7 @@ fn ler_lista(instalacao: &Instalacao, html: &HtmlServido, processo: &str) -> any
         return Ok(Lista {
             itens: Vec::new(),
             unidade,
+            sistema,
         });
     };
     ensure!(tabelas.next().is_none(), "TabelaDeAcessoExternoAmbigua");
@@ -252,7 +255,11 @@ fn ler_lista(instalacao: &Instalacao, html: &HtmlServido, processo: &str) -> any
         itens.len() == total && ids.len() == total,
         "ListaDeAcessoExternoIncompleta"
     );
-    Ok(Lista { itens, unidade })
+    Ok(Lista {
+        itens,
+        unidade,
+        sistema,
+    })
 }
 
 fn consultar<V: EnvioDoProcesso>(
@@ -272,7 +279,12 @@ fn consultar<V: EnvioDoProcesso>(
         acao: ACAO,
         alvo: "",
     });
-    if unidade.is_none()
+    let sistema = id_decimal(sessao.url_do_controle, "infra_sistema").ok();
+    let unidade_confirmada = unidade.is_none_or(|sigla| {
+        sistema.is_some()
+            && indice.unidade_observada(&instalacao, &geracao).as_deref() == Some(sigla)
+    });
+    if unidade_confirmada
         && let Some(id) = indice.id_por_nup(&instalacao, numero.as_str())
         && let Some((chave, link)) = escopo.and_then(|escopo| {
             let chave = ChaveDoLink {
@@ -287,6 +299,7 @@ fn consultar<V: EnvioDoProcesso>(
             .url()
             .strip_prefix(&prefixo)
             .filter(|_| unidade_dos_links(link.url()).is_ok_and(|id| id == chave.unidade))
+            .filter(|href| unidade.is_none() || id_decimal(href, "infra_sistema").ok() == sistema)
             .and_then(|href| conferir_endereco_relativo(&instalacao, href, ACAO, &id).ok());
         if let Some(url) = conferido {
             let resposta = rede.get(&url, cookie)?;
@@ -294,6 +307,7 @@ fn consultar<V: EnvioDoProcesso>(
                 Ok((html, _)) => {
                     if let Ok(lista) = ler_lista(&instalacao, &html, &id)
                         && lista.unidade.as_deref() == Some(chave.unidade)
+                        && (unidade.is_none() || lista.sistema.as_deref() == sistema)
                     {
                         return Ok(lista.itens);
                     }

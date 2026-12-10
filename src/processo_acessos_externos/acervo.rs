@@ -60,7 +60,15 @@ fn replay_acessos_externos_de_go_antes_de_liberar_e_apos_cancelar() {
             ("GET", "acesso_externo_gerenciar", 200)
         );
         let html = HtmlServido::de_teste(&html_da_resposta(passo.interacao).expect("HTML do lote"));
-        ler(&instalacao, &html, id).unwrap_or_else(|erro| panic!("passo {numero}: {erro}"))
+        let lista = ler_lista(&instalacao, &html, id)
+            .unwrap_or_else(|erro| panic!("passo {numero}: {erro}"));
+        let sistema = id_decimal(original, "infra_sistema").expect("sistema da oferta de Goiás");
+        assert_eq!(
+            lista.sistema.as_deref(),
+            Some(sistema),
+            "o formulário do passo {numero} deve confirmar o mesmo sistema"
+        );
+        lista.itens
     };
     assert_eq!(escopo_nos_formularios, [true; 3]);
     assert!(ler_passo(7).is_empty());
