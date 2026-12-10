@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "relogin_entre_comandos.rs"]
+mod relogin_entre_comandos;
+
 #[test]
 fn busca_exata_reutiliza_redirecionamento_ao_abrir_ou_listar_versoes() {
     let estado = EstadoDeBusca::DocumentoExato;
