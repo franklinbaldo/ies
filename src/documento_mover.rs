@@ -15,11 +15,17 @@ use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
 use crate::processo_obter::{
     EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
-    abrir_arvore_pelo_trabalho, abrir_documento_com_unidade, obter_processo,
-    reler_arvore_do_destino, reler_arvore_publicada,
+    abrir_arvore_pelo_trabalho, abrir_arvore_pelo_trabalho_com_html, abrir_documento_com_unidade,
+    obter_processo, reler_arvore_publicada,
 };
 use crate::visao_do_controle::EnvioDoControle as _;
 use anyhow::{Context, Result, ensure};
+
+mod arvore_documental;
+pub(crate) use arvore_documental::{
+    alvo as alvo_documental, url_neutra as url_de_arvore_processual,
+    url_valida as url_de_arvore_documental,
+};
 
 const MOVER: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: AcaoDoSei::DocumentoMover,
@@ -187,26 +193,6 @@ fn arvore_processual_da_origem(
 ) -> Option<&EnderecoDaArvore> {
     let endereco = aberto.arvore_publicada.as_ref()?;
     url_de_arvore_processual(endereco.as_str(), &aberto.processo.id).then_some(endereco)
-}
-
-pub(crate) fn url_de_arvore_processual(url: &str, processo: &str) -> bool {
-    let Ok(consulta) =
-        ConsultaDoControlador::da_url(url.split_once('?').map(|(_, consulta)| consulta))
-    else {
-        return false;
-    };
-    let mut processos = consulta.valores("id_procedimento");
-    let mut documentos = consulta.valores("id_documento");
-    let sem_vinculo_documental = matches!(
-        (documentos.next(), documentos.next()),
-        (None, None) | (Some(""), None)
-    );
-    consulta.sem_chaves_repetidas()
-        && consulta.acao() == Ok(AcaoDoSei::ProcedimentoVisualizar.como_na_url())
-        && processos.next() == Some(processo)
-        && processos.next().is_none()
-        && sem_vinculo_documental
-        && consulta.valores("id_protocolo").next().is_none()
 }
 
 fn comprovar(origem: &ArvoreLida, destino: &ArvoreLida, feito: &Movimentacao) -> Result<()> {
@@ -399,21 +385,39 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
         )
         .map(|aberto| aberto.arvore)
     })();
+    let geracao = crate::sessao_login::geracao_da_sessao(&aberto.cookie);
+    let unidade_link = crate::indice_local::unidade_dos_links(sessao.url_do_controle).ok();
+    let arvore_destino_guardada = unidade_link.as_deref().is_some_and(|unidade| {
+        indice
+            .link(
+                &instalacao,
+                crate::indice_local::ChaveDoLink {
+                    geracao_sessao: &geracao,
+                    unidade,
+                    acao: AcaoDoSei::ProcedimentoVisualizar,
+                    alvo: &feito.id_destino,
+                },
+            )
+            .is_some()
+    });
+    let mut arvore_documental = None;
     let destino = (|| {
-        if !indice.ligado()
+        if !arvore_destino_guardada
             && let Some(oferta) = origem
                 .as_ref()
                 .ok()
                 .and_then(|arvore| oferta_do_destino(arvore, &feito))
-            && let Some(arvore) = reler_arvore_do_destino(
+            && let Some(lida) = abrir_arvore_pelo_trabalho_com_html(
                 sessao,
                 &leitura(pedido.para, Some(unidade), false),
-                indice,
+                &IndiceLocal::desligado(),
                 &mut rede,
-                oferta,
+                oferta.trabalhar.as_str(),
+                &oferta.id_procedimento,
             )?
         {
-            return Ok(arvore);
+            arvore_documental = lida.endereco;
+            return Ok(lida.arvore);
         }
         obter_processo(
             sessao,
@@ -439,6 +443,40 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
             "MovimentacaoIncerta: não repita a confirmação; confira o documento {} nas árvores dos processos {} (origem) e {} (destino)",
             feito.numero, feito.processo_origem, feito.processo_destino
         )));
+    }
+    if let (Some(endereco), Some(unidade)) = (arvore_documental, unidade_link.as_deref())
+        && let (Ok(sistema), Ok(unidade_controle)) = (
+            crate::consulta_do_controlador::id_decimal(sessao.url_do_controle, "infra_sistema"),
+            crate::consulta_do_controlador::id_decimal(
+                sessao.url_do_controle,
+                "infra_unidade_atual",
+            ),
+        )
+        && url_de_arvore_documental(
+            endereco.as_str(),
+            &feito.id_destino,
+            &feito.id_documento,
+            sistema,
+            unidade_controle,
+        )
+    {
+        indice.registrar_processo(&instalacao, &feito.processo_destino, &feito.id_destino);
+        let alvo = alvo_documental(&feito.id_destino, &feito.id_documento);
+        indice.guardar_link(
+            &instalacao,
+            crate::indice_local::ChaveDoLink {
+                geracao_sessao: &geracao,
+                unidade,
+                acao: AcaoDoSei::ProcedimentoVisualizar,
+                alvo: &alvo,
+            },
+            endereco.as_str(),
+        );
+        indice.registrar_documentos(
+            &instalacao,
+            &feito.id_destino,
+            &[(feito.numero.as_str(), feito.id_documento.as_str())],
+        );
     }
     feito.confirmado = true;
     feito.alterado = true;

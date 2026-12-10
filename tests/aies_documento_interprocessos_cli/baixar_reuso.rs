@@ -294,3 +294,92 @@ fn mover_e_baixar_reutiliza_destino_sem_confundir_arvore_da_origem() {
         "índice inicialmente vazio: mover={mover_indice:?}; baixar={baixar_indice:?}"
     );
 }
+
+#[test]
+fn cache_documental_nao_muda_de_identidade_para_nup_explicito() {
+    let destino = PastaDeSaida::nova("mover-baixar-nup-origem");
+    let mover = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP_A,
+        "mover",
+        DOC_PDF,
+        "--para",
+        super::apoio::NUP_B,
+        "--motivo",
+        "Conferência do vínculo",
+        "--confirmar",
+    ];
+    let baixar = [
+        "--json",
+        "documento",
+        DOC_PDF,
+        "--processo",
+        NUP_A,
+        "--saida",
+        destino.0.to_str().expect("caminho UTF-8"),
+        "--sem-cache",
+    ];
+    let (movido, baixado, trilha_mover, trilha_baixar) =
+        apoio::mover_e_baixar(true, &mover, &baixar);
+    assert!(movido.status.success(), "{trilha_mover:?}");
+    assert!(!baixado.status.success(), "{trilha_baixar:?}");
+    assert!(
+        !trilha_baixar
+            .iter()
+            .any(|acao| acao == "GET documento_download_anexo"),
+        "o documento movido não pode ser baixado pela origem antiga: {trilha_baixar:?}"
+    );
+}
+
+#[test]
+fn unidade_explicita_mantem_a_validacao_da_tela_de_trabalho() {
+    let destino = PastaDeSaida::nova("mover-baixar-unidade-explicita");
+    let mover = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP_A,
+        "mover",
+        DOC_PDF,
+        "--para",
+        super::apoio::NUP_B,
+        "--motivo",
+        "Conferência do vínculo",
+        "--confirmar",
+    ];
+    let baixar = [
+        "--json",
+        "documento",
+        DOC_PDF,
+        "--processo",
+        super::apoio::NUP_B,
+        "--unidade",
+        "TESTE",
+        "--saida",
+        destino.0.to_str().expect("caminho UTF-8"),
+        "--sem-cache",
+    ];
+    let (movido, baixado, trilha_mover, trilha_baixar) =
+        apoio::mover_e_baixar(true, &mover, &baixar);
+    assert!(movido.status.success(), "{trilha_mover:?}");
+    assert!(baixado.status.success(), "{trilha_baixar:?}");
+    assert!(
+        trilha_baixar
+            .iter()
+            .any(|acao| acao == "GET procedimento_trabalhar")
+    );
+    assert!(
+        trilha_baixar
+            .iter()
+            .any(|acao| acao == "GET procedimento_visualizar")
+    );
+    assert!(
+        trilha_baixar
+            .iter()
+            .any(|acao| acao == "GET documento_download_anexo")
+    );
+    let bytes = std::fs::read(destino.0.join(format!("{DOC_PDF}.pdf"))).unwrap();
+    assert_eq!(bytes, BYTES_PDF);
+}
