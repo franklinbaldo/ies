@@ -476,3 +476,6 @@ mod unidades_permitidas;
 
 #[path = "aies_unidade_cli/usuario_acessos.rs"]
 mod usuario_acessos;
+
+#[path = "aies_unidade_cli/troca_e_abertura.rs"]
+mod troca_e_abertura;

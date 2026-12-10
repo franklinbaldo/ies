@@ -260,6 +260,14 @@ fn grupo_plural_resolve_todos_os_membros_e_deduplica_explicitos() {
             serde_json::json!(["DESTINO", "ARQUIVO"])
         );
     }
+    assert_eq!(
+        pedidos
+            .iter()
+            .filter(|p| *p == "POST unidade_auto_completar_envio_processo")
+            .count(),
+        4,
+        "dois destinos consultados uma vez em cada prévia: {pedidos:?}"
+    );
 }
 
 #[test]
