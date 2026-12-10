@@ -263,18 +263,6 @@ fn executar_com_estado(
     executar_com_falha_de_releitura(com_segundo, modo, false, false, args)
 }
 
-fn executar_com_falha_de_releitura_com_aquecimento(
-    com_segundo: bool,
-    modo: EstadoExtra,
-    falhar_destino: bool,
-    com_indice: bool,
-    args: &[&str],
-) -> (Output, Vec<String>, Vec<String>) {
-    let (saida, _, trilha, _, aquecimento) =
-        executar_com_etapa_seguinte(com_segundo, modo, falhar_destino, com_indice, args, None);
-    (saida, trilha, aquecimento)
-}
-
 fn executar_com_etapa_seguinte(
     com_segundo: bool,
     modo: EstadoExtra,
