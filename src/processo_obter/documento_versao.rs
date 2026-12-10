@@ -251,16 +251,8 @@ pub(crate) fn listar_versoes<V: EnvioDoProcesso>(
     pedido: &PedidoDoDocumento<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
-    controle_do_relogin: Option<crate::transporte::envio_post::TelaDoControle>,
 ) -> Result<ListaDeVersoes, ErroDocumentoObter> {
-    abrir(
-        sessao,
-        pedido,
-        SoHistorico,
-        indice,
-        envio,
-        controle_do_relogin,
-    )
+    abrir(sessao, pedido, SoHistorico, indice, envio, None)
 }
 
 /// Documento externo (`documento_download_anexo`), antes do GET do anexo:

@@ -80,10 +80,11 @@ fn relogin_reusa_controle_para_listar_versoes() {
             assert_eq!(valor["versao_atual"], 1);
             assert_eq!(valor["total"], 1);
             assert_eq!(valor["relogin"], true);
-            assert_eq!(valor["requisicoes"], 9, "{trilha:?}");
-            assert_eq!(trilha.pedidos_por_etapa, [1, 4, 4]);
+            let recarga = usize::from(sem_indice);
+            assert_eq!(valor["requisicoes"], 9 + recarga, "{trilha:?}");
+            assert_eq!(trilha.pedidos_por_etapa, [1, 4, 4 + recarga]);
             assert_eq!(
-                &trilha.acoes[5..],
+                &trilha.acoes[5 + recarga..],
                 [
                     "protocolo_pesquisa_rapida",
                     "procedimento_trabalhar",
