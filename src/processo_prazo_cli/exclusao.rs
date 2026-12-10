@@ -9,6 +9,7 @@ use crate::formulario_web::derivar_submissao_com_action;
 use crate::url_observada::UrlHttps;
 
 mod oferta;
+mod releitura;
 
 const EXCLUIR_PRAZO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: AcaoDoSei::ControlePrazoExcluir,
@@ -31,6 +32,9 @@ struct ExclusaoPreparada {
     id_controle: String,
     id_procedimento: String,
     nup: String,
+    /// Endereço da árvore publicado pela abertura desta invocação, para que
+    /// a conferência pós-POST leia uma árvore fresca sem reabrir Controle e trabalho.
+    endereco_da_arvore: Option<crate::arvore_processo::EnderecoDaArvore>,
     /// Unidade da sessão lida na abertura; a lista a publica em
     /// `lnkInfraUnidade` e o primitivo de formulário a confere.
     unidade: String,
@@ -265,14 +269,7 @@ fn escrever_e_verificar<V: EnvioDoProcesso>(
     // O link guardado leva `id_controle_prazo` do controle excluido (cassette
     // processo-prazo-excluir-unb, interacoes 11 e 19): reabrir o processo e
     // usar o link novo da barra, como a leitura de `ies processo prazo`.
-    let (_, acoes) = abrir_para_escrever(sessao, pedido, indice, rede)
-        .map_err(FalhaDoPrazo::ProcessoRelidoNaoAbriu)?;
-    let Some(link_novo) = acoes
-        .prazo
-        .map_err(FalhaDoPrazo::LinkDePrazoRelidoIlegivel)?
-    else {
-        return Err(FalhaDoPrazo::NaoConfirmado(None));
-    };
+    let link_novo = releitura::link_fresco(sessao, pedido, indice, dados, rede, &instalacao)?;
     let (formulario, _) =
         obter_tela(rede, cookie, link_novo.as_str()).map_err(FalhaDoPrazo::TelaRelidaNaoObtida)?;
     let prazo =
@@ -412,6 +409,7 @@ pub(super) fn executar(
         id_controle,
         id_procedimento: aberto.arvore.processo.id.clone(),
         nup: nup.as_str().to_owned(),
+        endereco_da_arvore: acoes.endereco_da_arvore.clone(),
         unidade,
     };
     if confirmar {

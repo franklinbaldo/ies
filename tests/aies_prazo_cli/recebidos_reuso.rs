@@ -44,6 +44,19 @@ fn recebidos_reusa_menu_de_prazos_na_previa_e_confirmacao() {
             ),
             "releitura fresca da lista após a escrita: {pedidos:?}"
         );
+        let escrita = pedidos
+            .iter()
+            .position(|p| p == "POST controle_prazo_excluir")
+            .unwrap();
+        assert_eq!(
+            &pedidos[escrita + 1..],
+            [
+                "GET controle_prazo_listar",
+                "GET procedimento_visualizar",
+                "GET controle_prazo_definir",
+            ],
+            "a confirmação relê lista e árvore sem reabrir trabalho: {pedidos:?}"
+        );
         if usar_indice {
             assert_eq!(
                 &pedidos[1..4],
@@ -71,5 +84,5 @@ fn recebidos_reusa_menu_de_prazos_na_previa_e_confirmacao() {
             );
         }
     }
-    assert_eq!(observados, [(false, (4, 10, 15)), (true, (3, 8, 12))]);
+    assert_eq!(observados, [(false, (4, 8, 13)), (true, (3, 7, 11))]);
 }
