@@ -452,7 +452,7 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
                     envio.get(u, c)
                 })?;
             conferir_leitura(&detalhes, item, pedido)?;
-            consulta::colher_oferta_confirmada(&depois, &instalacao, item, colheita);
+            consulta::colher_oferta(&instalacao, item, colheita);
             Ok(id)
         };
         resultado.id = Some(concluir().context(
