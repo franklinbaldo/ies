@@ -17,7 +17,7 @@ fn responder_tls(canal: &mut impl Write, status: &str, cabecalhos: &[&str], corp
     .unwrap();
 }
 
-fn executar_lista(categoria: &str) -> (Output, Vec<String>, PathBuf) {
+fn executar_lista(categoria: &str) -> (Output, Vec<String>, bool) {
     let pasta = Pasta::com_modo(0o700);
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -108,13 +108,13 @@ fn executar_lista(categoria: &str) -> (Output, Vec<String>, PathBuf) {
         .output()
         .unwrap();
     let (eventos, pasta_indice) = proxy_thread.join().unwrap();
-    (saida, eventos, pasta_indice)
+    (saida, eventos, pasta_indice.join("ies.sqlite3").exists())
 }
 
 #[test]
 fn relogin_reutiliza_controle_para_recebidos_e_gerados() {
     for categoria in ["recebidos", "gerados"] {
-        let (saida, eventos, pasta_indice) = executar_lista(categoria);
+        let (saida, eventos, indice_criado) = executar_lista(categoria);
         assert!(
             saida.status.success(),
             "{}",
@@ -134,6 +134,6 @@ fn relogin_reutiliza_controle_para_recebidos_e_gerados() {
                 "GET procedimento_controlar"
             ]
         );
-        assert!(pasta_indice.join("ies.sqlite3").exists());
+        assert!(indice_criado);
     }
 }

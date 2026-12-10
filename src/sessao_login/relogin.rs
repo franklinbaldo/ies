@@ -64,7 +64,7 @@ pub(crate) fn ler_com_relogin<T, E, L: TransporteDeLogin>(
     transporte: &mut L,
     medidor: &dyn Fn() -> usize,
     sessao_encerrada: impl Fn(&E) -> bool,
-    mut ler: impl FnMut() -> Result<T, E>,
+    ler: impl FnMut() -> Result<T, E>,
     usar_unidade_do_login: impl FnOnce(String) -> Option<T>,
 ) -> Result<(T, Option<NotaDoRelogin>), FalhaDaLeitura<E>> {
     ler_com_relogin_com_oferta(
