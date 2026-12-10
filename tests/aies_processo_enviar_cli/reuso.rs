@@ -167,6 +167,7 @@ fn envio_com_unidade_explicita_rele_a_situacao_apos_post() {
             } else {
                 &["DESTINO"]
             };
+            assert_eq!(json(&saidas[1])["depois"], serde_json::json!(unidades));
             assert_eq!(estado.aberto_em, unidades);
             eprintln!(
                 "envio explícito: manter={manter}, sem_indice={sem_indice}, prévia={custo_da_previa}, confirmação={custo_do_envio}; HTTP {trilha:?}"
