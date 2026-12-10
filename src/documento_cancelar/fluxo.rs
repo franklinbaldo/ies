@@ -179,7 +179,7 @@ fn verificar<V: EnvioDoProcesso>(
     aberto: &DocumentoNaArvoreAberto,
 ) -> Ver {
     if let (Some(unidade), Some(endereco), Ok(nup)) = (
-        pedido.unidade,
+        leitura.unidade,
         &aberto.arvore_publicada,
         NumeroProcesso::novo(&aberto.processo.nup),
     ) && aberto.unidade.as_deref() == Some(unidade)
