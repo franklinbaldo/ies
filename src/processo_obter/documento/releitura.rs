@@ -4,6 +4,7 @@ use super::{
     abrir_documento_com_unidade, localizar,
 };
 use crate::acao_do_sei::AcaoDoSei;
+use crate::arvore_processo::NaturezaDoDocumento;
 use crate::colheita_do_controle::compativel_com_unidade;
 use crate::consulta_do_controlador::id_decimal;
 use crate::processo_concluir::escrita::leitura;
@@ -21,6 +22,22 @@ pub(crate) fn reler_html_do_documento_publicado<V: EnvioDoProcesso>(
     envio: &mut V,
     antes: &DocumentoNaArvoreAberto,
 ) -> Result<Option<HtmlServido>, ErroDocumentoObter> {
+    Ok(reler_documento_publicado(sessao, pedido, indice, envio, antes)?.map(|lido| lido.html))
+}
+
+pub(crate) struct DocumentoPublicadoRelido {
+    pub(crate) html: HtmlServido,
+    pub(crate) natureza: NaturezaDoDocumento,
+}
+
+/// Relê a árvore publicada e confere a identidade do nó antes de expor seu estado.
+pub(crate) fn reler_documento_publicado<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    antes: &DocumentoNaArvoreAberto,
+) -> Result<Option<DocumentoPublicadoRelido>, ErroDocumentoObter> {
     let (Some(endereco), Ok(nup)) = (
         &antes.arvore_publicada,
         NumeroProcesso::novo(&antes.processo.nup),
@@ -47,7 +64,10 @@ pub(crate) fn reler_html_do_documento_publicado<V: EnvioDoProcesso>(
     if no.id != antes.id_documento {
         return Err(ErroDocumentoObter::NumeroSeiDaArvoreDiferenteDoPedido);
     }
-    Ok(Some(aberta.html))
+    Ok(Some(DocumentoPublicadoRelido {
+        html: aberta.html,
+        natureza: no.natureza.clone(),
+    }))
 }
 
 /// Conserva a conferência da unidade da tela de trabalho e relê a árvore

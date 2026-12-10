@@ -37,7 +37,7 @@ fn bdd_273_02_cli_um_cancelamento_com_releitura_e_sem_retry() {
 }
 
 #[test]
-fn cli_cancela_documento_e_rele_o_trabalho_do_processo_informado() {
+fn cli_cancela_documento_e_rele_a_arvore_do_processo_informado() {
     conferir_cancelamento_com_releitura(&["--processo", NUP_DO_DOCUMENTO]);
 }
 
@@ -59,7 +59,7 @@ fn conferir_cancelamento_com_releitura(processo: &[&str]) {
         "__eventos",
         "__medir",
     ]);
-    let confirmacao = executar(&pasta, &args, 8);
+    let confirmacao = executar(&pasta, &args, 7);
     assert_eq!(
         confirmacao.status.code(),
         Some(0),
@@ -73,7 +73,7 @@ fn conferir_cancelamento_com_releitura(processo: &[&str]) {
     assert_eq!(feito["confirmado"], true);
     assert_eq!(feito["alterado"], true);
     assert_eq!(feito["reconciliado_por_leitura"], true);
-    assert_eq!(feito["requisicoes"], 8);
+    assert_eq!(feito["requisicoes"], 7);
     assert!(feito.get("falha_do_envio").is_none());
     let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
     assert_eq!(
@@ -85,7 +85,6 @@ fn conferir_cancelamento_com_releitura(processo: &[&str]) {
             "GET procedimento_visualizar",
             "GET documento_cancelar",
             "POST documento_cancelar",
-            "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
         ]
     );
@@ -113,7 +112,7 @@ fn bdd_273_02_estado_cancelado_persiste_entre_cli_arvore_e_formulario() {
             "__sem_indice",
             "__medir",
         ],
-        8,
+        7,
     );
     assert_eq!(
         saida.status.code(),
@@ -212,7 +211,7 @@ fn bdd_273_02_motivo_opaco_sobrevive_previa_post_e_sqlite() {
             "__sem_indice",
             "__medir",
         ],
-        8,
+        7,
     );
     assert_eq!(
         confirmado.status.code(),
@@ -224,7 +223,7 @@ fn bdd_273_02_motivo_opaco_sobrevive_previa_post_e_sqlite() {
     assert_eq!(resultado["motivo"], motivo);
     assert_eq!(resultado["alterado"], true);
     assert_eq!(resultado["reconciliado_por_leitura"], true);
-    assert_eq!(resultado["requisicoes"], 8);
+    assert_eq!(resultado["requisicoes"], 7);
 
     let banco = Connection::open(&caminho).unwrap();
     assert_eq!(
