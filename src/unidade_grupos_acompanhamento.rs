@@ -191,13 +191,13 @@ pub(crate) fn link_de_grupos_na_lista(
     unidade: &str,
 ) -> anyhow::Result<String> {
     conferir_unidade(html, unidade)?;
-    crate::unidade_lupa::destino_do_botao(
+    Ok(crate::unidade_lupa::destino_do_botao(
         html,
         url_lista,
         &instalacao.url_base(),
         "btnGrupoAcompanhamentoListar",
         LISTAR_GRUPOS,
-    )
+    )?)
 }
 
 struct Catalogo {

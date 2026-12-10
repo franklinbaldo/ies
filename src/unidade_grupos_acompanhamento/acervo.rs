@@ -38,7 +38,7 @@ fn replay_original_unidade_grupos_acompanhamento() {
         )
         .unwrap();
         let unidade = crate::controle_reconhecido::unidade_do_controle(&html_controle).unwrap();
-        let link_publicado = crate::unidade_grupos_acompanhamento::link_de_grupos_na_lista(
+        let link_publicado = crate::cli_unidade_aux::link_de_grupos_na_lista(
             &instalacao,
             url_lista,
             &html_lista,

@@ -266,7 +266,7 @@ pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> 
         colheita.colher(&controle.html, Some(&controle.mime));
         (controle.instalacao, lista, tela)
     };
-    if let Ok(url) = crate::unidade_grupos_acompanhamento::link_de_grupos_na_lista(
+    if let Ok(url) = crate::cli_unidade_aux::link_de_grupos_na_lista(
         &instalacao,
         &tela.url,
         &tela.html,
