@@ -348,7 +348,7 @@ fn grupo_divergente_recusa_confirmacao_antes_da_limpeza_ou_envio() {
             remover_anotacoes: true,
             confirmar: true,
         };
-        super::enviar_processo_com_membros(sessao, &pedido, indice, rede, &[("001", DESTINO)])
+        super::enviar_processo_com_membros(sessao, &pedido, indice, rede, &[("001", DESTINO)], None)
     });
     assert!(matches!(
         resultado,

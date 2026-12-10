@@ -2,9 +2,9 @@ use super::{Contexto, ControleLido, OrigemDoTrabalho, Rede, conferir_trabalho};
 use super::{link_do_processo_no_controle, submissao_no_controle};
 use crate::pesquisa_web::fluxo::conferir_unidade_do_controle;
 
-/// Como `abrir_para_escrever`, usando o Controle do relogin somente quando
+/// Como `abrir_para_escrever`, usando o Controle já lido somente quando
 /// sua sessão e a oferta do processo passam pelas mesmas conferências.
-pub(crate) fn abrir_para_escrever_com_controle_do_relogin<V: super::EnvioDoProcesso>(
+pub(crate) fn abrir_para_escrever_com_controle<V: super::EnvioDoProcesso>(
     sessao: &super::SessaoDoProcesso<'_>,
     pedido: &super::PedidoDoProcesso<'_>,
     indice: &crate::indice_local::IndiceLocal,

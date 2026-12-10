@@ -65,12 +65,14 @@ pub(super) fn executar(
         let mut https = EnvioHttps;
         let mut rede = Contador::novo(&mut https);
         let colheita = Colheita::das_referencias(indice, referencias);
+        let mut controle = None;
         let (unidade, grupo) = obter_via(
             referencias,
             cli.unidade.as_deref(),
             id,
             &colheita,
             &mut rede,
+            |tela| controle = Some(tela),
         )?;
         // Membros primeiro: uma sigla explícita não pode esconder a identidade
         // de um membro quando o fluxo plural deduplica pelo ID.
@@ -95,7 +97,8 @@ pub(super) fn executar(
             remover_anotacoes,
             confirmar,
         };
-        let mut feito = enviar_processo_com_membros(sessao, &pedido, indice, &mut rede, &membros)?;
+        let mut feito =
+            enviar_processo_com_membros(sessao, &pedido, indice, &mut rede, &membros, controle)?;
         feito.requisicoes = rede.feitas();
         if cli.json {
             let mut valor = serde_json::to_value(resultado_envio(&feito))?;

@@ -9,8 +9,7 @@ use crate::processo_comentarios::{
 };
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{
-    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso,
-    abrir_para_escrever_com_controle_do_relogin,
+    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever_com_controle,
 };
 use crate::transporte::FalhaTransporte;
 pub(crate) use validacao::{endereco_do_cadastro_vazio, formulario_confirma_escopo};
@@ -273,7 +272,7 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
     {
         return Ok(resultado);
     }
-    let (aberto, acoes) = abrir_para_escrever_com_controle_do_relogin(
+    let (aberto, acoes) = abrir_para_escrever_com_controle(
         sessao,
         &leitura(nup, unidade, false),
         indice,

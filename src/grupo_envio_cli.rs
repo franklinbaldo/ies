@@ -5,6 +5,7 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
+use crate::transporte::envio_post::TelaDoControle;
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::{EnvioContado, EnvioDoControle, EnvioHttps};
 use crate::{Cli, configuracao, transporte, unidade_lupa};
@@ -17,7 +18,7 @@ mod criar;
 mod excluir;
 mod paginacao;
 mod reuso;
-use reuso::abrir_lista_com_colheita;
+use reuso::{abrir_lista_com_colheita, abrir_lista_com_controle};
 
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum Acao {
@@ -379,9 +380,10 @@ fn listar_via<V: EnvioDoControle>(
     pagina: Option<u32>,
     colheita: &Colheita<'_>,
     envio: &mut V,
+    receber_controle: impl FnOnce(TelaDoControle),
 ) -> anyhow::Result<(String, String, crate::legenda::Legenda, Vec<Linha>)> {
     let (unidade, instalacao, tela) =
-        abrir_lista_com_colheita(sessao, unidade_esperada, colheita, envio)?;
+        abrir_lista_com_controle(sessao, unidade_esperada, colheita, envio, receber_controle)?;
     let (url, legenda, linhas) =
         paginacao::ler_observada(tela, sessao, &instalacao, &unidade, pagina, envio)?;
     Ok((unidade, url, legenda, linhas))
@@ -394,8 +396,16 @@ pub(crate) fn obter_via<V: EnvioDoControle>(
     id: &str,
     colheita: &Colheita<'_>,
     envio: &mut V,
+    receber_controle: impl FnOnce(TelaDoControle),
 ) -> anyhow::Result<(String, Grupo)> {
-    let (unidade, url, _, linhas) = listar_via(sessao, unidade_esperada, None, colheita, envio)?;
+    let (unidade, url, _, linhas) = listar_via(
+        sessao,
+        unidade_esperada,
+        None,
+        colheita,
+        envio,
+        receber_controle,
+    )?;
     let grupo = obter_da_lista(sessao, &unidade, &url, &linhas, id, envio)?;
     Ok((unidade, grupo))
 }
@@ -429,12 +439,12 @@ fn ler_via<V: EnvioDoControle>(
     match acao {
         Acao::Listar { pagina } => {
             let (unidade, _, legenda, linhas) =
-                listar_via(sessao, unidade_esperada, *pagina, colheita, envio)?;
+                listar_via(sessao, unidade_esperada, *pagina, colheita, envio, drop)?;
             let itens: Vec<_> = linhas.into_iter().map(|linha| linha.item).collect();
             Ok(paginacao::saida(unidade, legenda, itens))
         }
         Acao::Obter { id } => {
-            let (unidade, grupo) = obter_via(sessao, unidade_esperada, id, colheita, envio)?;
+            let (unidade, grupo) = obter_via(sessao, unidade_esperada, id, colheita, envio, drop)?;
             Ok(serde_json::json!({"unidade": unidade, "origem": "web", "grupo": grupo}))
         }
         Acao::Alterar {
