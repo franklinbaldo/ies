@@ -4,6 +4,7 @@ use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::indice_local::{self, IndiceLocal};
 use crate::instalacao::Instalacao;
+use crate::sessao_login::{ControleDoRelogin, Relogado};
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::{
     FalhaTransporte, contagem::ContagemDeRequisicoes, envio_post::ler_tela_contada,
@@ -99,31 +100,34 @@ pub(super) fn ler_com(
     Ok((unidade, leitura))
 }
 
-pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<()> {
-    let arquivos = configuracao::arquivos_de_acesso()?;
-    let indice = IndiceLocal::da_configuracao(&arquivos);
-    let (((atual, lista), requisicoes), nota) = relogin_cli::ler(
-        &arquivos,
-        &indice,
+struct LeituraWeb {
+    unidade: String,
+    lista: Lista,
+    requisicoes: u8,
+}
+
+fn ler_web(
+    arquivos: &configuracao::ArquivosDeAcesso,
+    indice: &IndiceLocal,
+    unidade: Option<&str>,
+    controle_login: Option<&ControleDoRelogin>,
+) -> Result<LeituraWeb, ErroLeitura> {
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
+    let colheita = Colheita::das_referencias(indice, &sessao);
+    let mut contagem = ContagemDeRequisicoes::default();
+    let guardada = colheita.tentar_lista(
+        ACAO,
         unidade,
-        ErroLeitura::sessao_encerrada,
-        || {
-            let sessao = ReferenciasDaSessao::ler(
-                &arquivos.url_controle,
-                &arquivos.origem,
-                &arquivos.cookie,
-            )?;
-            let colheita = Colheita::das_referencias(&indice, &sessao);
-            let mut contagem = ContagemDeRequisicoes::default();
-            if let Some(lida) = colheita.tentar_lista(
-                ACAO,
-                unidade,
-                |url| ler_tela_contada(&sessao, url, &mut contagem).map(|tela| tela.html),
-                |html, nome| ler(&html, nome).ok(),
-            )? {
-                return Ok((lida, contagem.total_u8()));
-            }
-            let controle = ler_tela_contada(&sessao, sessao.url_do_controle(), &mut contagem)?;
+        |url| ler_tela_contada(&sessao, url, &mut contagem).map(|tela| tela.html),
+        |html, nome| ler(&html, nome).ok(),
+    )?;
+    let (unidade, lista) = match guardada {
+        Some(lida) => lida,
+        None => {
+            let controle = relogin_cli::tela_do_controle_via(&sessao, controle_login, || {
+                ler_tela_contada(&sessao, sessao.url_do_controle(), &mut contagem)
+            })?;
             let lida = ler_com(
                 &controle.instalacao,
                 &controle.url,
@@ -132,10 +136,38 @@ pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<(
                 |url| ler_tela_contada(&sessao, url, &mut contagem).map(|tela| tela.html),
             )?;
             colheita.colher(&controle.html, Some(&controle.mime));
-            Ok((lida, contagem.total_u8()))
+            lida
+        }
+    };
+    Ok(LeituraWeb {
+        unidade,
+        lista,
+        requisicoes: contagem.total_u8(),
+    })
+}
+
+pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<()> {
+    let arquivos = configuracao::arquivos_de_acesso()?;
+    let indice = IndiceLocal::da_configuracao(&arquivos);
+    let (leitura, nota) = relogin_cli::ler_reusando_controle(
+        &arquivos,
+        &indice,
+        unidade,
+        ErroLeitura::sessao_encerrada,
+        || ler_web(&arquivos, &indice, unidade, None),
+        |relogado| match relogado {
+            Relogado::LoginRealizado { controle, .. } => {
+                Some(ler_web(&arquivos, &indice, unidade, Some(&controle)))
+            }
+            Relogado::GeracaoJaTrocada => None,
         },
     )
     .map_err(relogin_cli::subir)?;
+    let LeituraWeb {
+        unidade: atual,
+        lista,
+        requisicoes,
+    } = leitura;
     let requisicoes = relogin_cli::somar(requisicoes, nota.as_ref());
     if json_mode {
         #[derive(serde::Serialize)]
