@@ -1,7 +1,7 @@
 //! Prova da oferta, aceite e releitura da liberação integral no PEN1.
 use super::liberacao::{Contato, DadosDoEnvio, aceite_302, derivar, remetente};
 use super::liberacao_oferta::{ACAO, AUTOCOMPLETE, COMPLEMENTO, FORMULARIO, destino};
-use super::{ler, link};
+use super::{ler, link_dos_acessos_externos};
 use crate::cassette::acervo::gravacao::{self, Resposta};
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate};
 use crate::formulario_web::TelaServida;
@@ -46,7 +46,7 @@ fn replay_liberacao_integral_de_acesso_externo_pen1() {
     let id = gravacao::id_procedimento(antes.interacao).expect("id do processo");
     let barra = passos.iter().find_map(|p| {
         (p.passo < antes.passo && p.operacao == "procedimento_visualizar")
-            .then(|| link(&instalacao, html(p).as_str(), &id).ok())
+            .then(|| link_dos_acessos_externos(&instalacao, html(p).as_str(), &id).ok())
             .flatten()
     });
     assert!(barra.is_some(), "a barra oferece gerenciar acessos");
