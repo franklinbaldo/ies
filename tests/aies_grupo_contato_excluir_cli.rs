@@ -383,7 +383,7 @@ fn verificar_bancada(
             .env_remove("IES_CREDENCIAIS_FILE")
             .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
             .env_remove("IES_SEM_INDICE");
-        if !reusar_indice || args.get(1) == Some(&"obter") {
+        if !reusar_indice {
             comando.env("IES_SEM_INDICE", "1");
         }
         let saida = comando.output().unwrap();
