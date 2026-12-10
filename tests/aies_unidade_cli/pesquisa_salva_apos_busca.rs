@@ -70,6 +70,18 @@ fn executar_busca(pasta: &Pasta, hash: &str) -> Output {
                 String::from_utf8_lossy(&pedido)
                     .starts_with(&format!("{metodo} /sei/controlador.php?acao={acao}"))
             );
+            if metodo == "POST" {
+                let tamanho = String::from_utf8_lossy(&pedido)
+                    .lines()
+                    .find_map(|linha| {
+                        let (nome, valor) = linha.split_once(':')?;
+                        nome.eq_ignore_ascii_case("content-length")
+                            .then(|| valor.trim().parse::<usize>().unwrap())
+                    })
+                    .unwrap();
+                let mut corpo = vec![0; tamanho];
+                canal.read_exact(&mut corpo).unwrap();
+            }
             responder(&mut canal, &html);
         }
     });
