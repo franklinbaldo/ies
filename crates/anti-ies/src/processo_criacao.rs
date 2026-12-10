@@ -183,6 +183,7 @@ fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: 
 
 /// Projeta propriedades somente de um processo realmente criado no SQLite.
 /// A leitura do IES confere NUP, tipo, descricao e nivel nesta mesma identidade.
+#[cfg(test)]
 fn propriedades_html(criado: &Criado, tipos: &[TipoDeProcesso]) -> Resposta {
     propriedades_html_com_contexto(criado, tipos, "")
 }
