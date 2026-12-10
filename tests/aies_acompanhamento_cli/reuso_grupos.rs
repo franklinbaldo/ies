@@ -103,7 +103,7 @@ fn controle_aquece_previa_e_confirmacao_do_cadastro_de_grupo() {
         ]
     );
     let confirmacao = [LISTAR, FORMULARIO, POST, LISTAR];
-    assert!(eventos.starts_with(&confirmacao), "{eventos:?}");
+    assert_eq!(&eventos[..confirmacao.len()], confirmacao, "{eventos:?}");
     assert_eq!(
         eventos.iter().filter(|item| item.as_str() == POST).count(),
         1
