@@ -16,6 +16,7 @@ mod acervo_versoes;
 mod acoes;
 mod andamentos;
 pub(crate) mod consulta_parcial;
+mod contexto;
 mod controle;
 mod documento;
 mod documento_indice;
