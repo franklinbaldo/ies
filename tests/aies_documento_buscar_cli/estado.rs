@@ -136,6 +136,19 @@ pub(super) fn preparar_estado(
         preparar_periodo_processual(banco, instalacao);
     } else if matches!(estado, EstadoDeBusca::PaginasProcessuais) {
         processos::preparar_paginas(banco, instalacao);
+    } else if matches!(estado, EstadoDeBusca::PaginasComProcessoDocumental) {
+        preparar_paginas(banco, instalacao);
+        iesei::documentos_simulados::registrar_processo(
+            banco,
+            instalacao,
+            CENARIO,
+            &iesei::documentos_simulados::Processo {
+                id: "2011".into(),
+                nup: "00002.000011/2026-00".into(),
+                unidade: "TESTE".into(),
+            },
+        )
+        .unwrap();
     } else if matches!(estado, EstadoDeBusca::TotaisProcessuaisContraditorios) {
         processos::preparar_paginas(banco, instalacao);
         assert_eq!(

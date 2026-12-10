@@ -244,6 +244,91 @@ fn lista_primeira_pagina_continua_e_abre_documento_na_mesma_sessao() {
     }
 }
 
+#[test]
+fn busca_documental_ler_documento_e_abrir_o_processo_pelo_nup() {
+    let [frio, quente] = [false, true].map(|indice| {
+        let pasta = Pasta::nova_com_indice();
+        let modo = Abertura::OfertaDocumental { indice };
+        let estado = EstadoDeBusca::PaginasComProcessoDocumental;
+        let busca = executar_requisicoes(
+            &pasta,
+            &[
+                "--json",
+                "documento",
+                "buscar",
+                TERMO_PAGINADO,
+                "--pagina",
+                "2",
+            ],
+            estado,
+            4,
+            modo,
+        );
+        let pagina = json_da_busca(&busca, 4);
+        let numero = pagina["documentos"][0]["numero_sei"].as_str().unwrap();
+        assert_eq!(numero, "0005011");
+
+        let custo_documento = if indice { 3 } else { 5 };
+        let abertura = executar_requisicoes(
+            &pasta,
+            &["--json", "documento", numero, "--sem-cache"],
+            estado,
+            custo_documento,
+            modo,
+        );
+        assert!(
+            abertura.status.success(),
+            "{}",
+            String::from_utf8_lossy(&abertura.stderr)
+        );
+        let documento: Value = serde_json::from_slice(&abertura.stdout).unwrap();
+        assert_eq!(documento["requisicoes"], custo_documento);
+        assert_eq!(documento["documentos"][0]["numero"], numero);
+        assert_eq!(documento["documentos"][0]["id_documento"], "3011");
+        let nup = documento["documentos"][0]["processo"]["nup"]
+            .as_str()
+            .unwrap();
+        assert_eq!(nup, "00002.000011/2026-00");
+        assert!(
+            documento["documentos"][0]["texto"]
+                .as_str()
+                .unwrap()
+                .contains("Registro sintético")
+        );
+
+        let custo_processo = if indice { 1 } else { 4 };
+        let processo = executar_requisicoes(
+            &pasta,
+            &[
+                "--json",
+                "processo",
+                nup,
+                "--sem-andamentos",
+                "--sem-propriedades",
+                "--sem-marcadores",
+            ],
+            estado,
+            custo_processo,
+            modo,
+        );
+        assert!(
+            processo.status.success(),
+            "{}",
+            String::from_utf8_lossy(&processo.stderr)
+        );
+        let processo: Value = serde_json::from_slice(&processo.stdout).unwrap();
+        assert_eq!(processo["requisicoes"], custo_processo);
+        assert_eq!(processo["numero"], nup);
+        assert_eq!(processo["id_procedimento"], "2011");
+        if indice {
+            assert_eq!(processo["resolvido_por"], "indice_link");
+        }
+        4 + custo_documento + custo_processo
+    });
+    assert_eq!(frio, 13);
+    assert_eq!(quente, 8);
+}
+
 fn conferir_abertura(indice: bool, requisicoes: u64) {
     let pasta = Pasta::nova_com_indice();
     let modo = Abertura::OfertaDocumental { indice };

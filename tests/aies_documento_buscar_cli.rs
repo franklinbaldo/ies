@@ -31,6 +31,7 @@ enum EstadoDeBusca {
     SemResultado,
     DocumentoExato,
     Paginas,
+    PaginasComProcessoDocumental,
     OfertaRecusada,
     CoorteContraditoria { negativo_primeiro: bool },
     PeriodoProcessual,
@@ -248,6 +249,7 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
     } else if matches!(
         estado,
         EstadoDeBusca::Paginas
+            | EstadoDeBusca::PaginasComProcessoDocumental
             | EstadoDeBusca::PaginasProcessuais
             | EstadoDeBusca::TextoDocumental(..)
             | EstadoDeBusca::NumeroDocumental(..)
