@@ -374,7 +374,7 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let tentou_arvore_indexada = leitura.unidade.is_none() && indice.ligado();
+        let tentou_arvore_indexada = *confirmar && leitura.unidade.is_none() && indice.ligado();
         let mut aberto = if tentou_arvore_indexada {
             crate::processo_obter::abrir_documento_na_arvore(
                 sessao, &leitura, indice, &mut rede,

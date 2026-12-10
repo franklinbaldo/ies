@@ -137,7 +137,7 @@ fn agendar_e_cancelar_publicacao(com_indice: bool, processo: &[&str]) {
     args.push("--confirmar");
     let confirmado = executar(&pasta, &args, 16);
     let efeito = json(&confirmado);
-    assert_eq!(efeito["requisicoes"], if com_indice { 5 } else { 8 }, "{}", fs::read_to_string(pasta.0.join("eventos")).unwrap());
+    assert_eq!(efeito["requisicoes"], if com_indice { 5 } else { 8 });
     conferir_releitura(
         &pasta,
         "POST publicacao_agendar",
