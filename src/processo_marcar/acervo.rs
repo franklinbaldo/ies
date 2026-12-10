@@ -37,7 +37,8 @@ const LISTA: &str = "8. gerenciamento relido após o 302 aceito (`ler_marcadores
 /// As classes que a gravação comprova; qualquer outra é um achado.
 fn esperada(leitor: &str, classe: &str) -> bool {
     match leitor {
-        TELA | LISTA => classe.starts_with("lida") || classe == "sem tabela",
+        TELA => classe.starts_with("lida") || classe == "sem tabela",
+        LISTA => classe.starts_with("lida") || classe.starts_with("sem tabela; URL igual="),
         MARCADOR | CADASTRO | OPCOES => classe == "lido",
         DESTINO => classe == "conferido",
         ESCRITA_CADASTRO | ESCRITA_REMOCAO => classe == "302 aceito",

@@ -244,12 +244,22 @@ fn ler_lista_publicada<V: EnvioDoProcesso>(
         .get_sem_seguir(&url, sessao.cookie.valor().ok()?)
         .ok()?;
     if resposta.resposta.status_code == 302 {
-        return crate::processo_obter::marcadores::sem_marcadores(
+        let local = resposta.localizacao.as_deref()?;
+        let prefixo = format!("{}/", instalacao.url_base());
+        let relativo = local.strip_prefix(&prefixo).unwrap_or(local);
+        let destino = conferir_endereco_relativo(
             &instalacao,
-            resposta.localizacao.as_deref(),
+            relativo,
+            AcaoDoSei::AndamentoMarcadorCadastrar,
             id,
         )
-        .then_some(MarcadoresLidos {
+        .ok()?;
+        if id_decimal(&destino, "infra_sistema").ok()? != sistema
+            || id_decimal(&destino, "infra_unidade_atual").ok()? != unidade
+        {
+            return None;
+        }
+        return Some(MarcadoresLidos {
             total_declarado: 0,
             itens: Vec::new(),
         });
