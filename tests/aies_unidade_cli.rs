@@ -401,7 +401,7 @@ fn executar_listagem_web_na_pasta_com_indice<const N: usize>(
         .env_remove("no_proxy")
         .env_remove("IES_CONFIG_FILE")
         .env_remove("IES_CREDENCIAIS_FILE")
-        .env_remove("IES_INDICE_FILE")
+        .env("IES_INDICE_FILE", pasta.0.join("indice/ies.sqlite3"))
         .env("IES_SEM_INDICE", if indice_ligado { "0" } else { "1" })
         .output()
         .unwrap();
