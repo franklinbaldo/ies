@@ -124,11 +124,13 @@ fn conferir_leituras(args: &[&str], quente_esperada: usize, remover_oferta: bool
             1
         );
         assert!(eventos_quentes.contains(&"GET procedimento_trabalhar"));
-    } else {
+    } else if remover_oferta {
         assert_eq!(
             eventos_quentes,
             ["GET procedimento_visualizar", "GET documento_versao_listar"]
         );
+    } else {
+        assert_eq!(eventos_quentes, ["GET documento_versao_listar"]);
     }
 }
 
