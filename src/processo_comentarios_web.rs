@@ -151,13 +151,19 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         return Ok(None);
     };
     let url = oferta.url();
-    if crate::arvore_processo::conferir_endereco_relativo(
-        instalacao,
-        url,
-        crate::acao_do_sei::AcaoDoSei::ComentarioListar,
-        &id,
-    )
-    .is_err()
+    let prefixo = format!("{}/", instalacao.url_base());
+    if url
+        .strip_prefix(&prefixo)
+        .and_then(|relativo| {
+            crate::arvore_processo::conferir_endereco_relativo(
+                instalacao,
+                relativo,
+                crate::acao_do_sei::AcaoDoSei::ComentarioListar,
+                &id,
+            )
+            .ok()
+        })
+        .is_none()
         || conferir_unidade_da_consulta(url, &unidade_id).is_err()
     {
         anotar("oferta_recusada");
