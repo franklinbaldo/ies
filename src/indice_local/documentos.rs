@@ -26,7 +26,7 @@ impl IndiceLocal {
         // Cache local é melhor esforço: registro fora da forma é ignorado.
         conferir_numero_sei(numero).ok()?;
         let origem = instalacao.url_base();
-        let linha: Option<(String, String)> = self.executar(None, |banco, _| {
+        let linha: Option<(String, String)> = self.consultar(None, |banco, _| {
             banco
                 .query_row(
                     "SELECT id_procedimento, id_documento FROM documento \

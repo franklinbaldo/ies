@@ -9,7 +9,7 @@ impl IndiceLocal {
         instalacao: &Instalacao,
         contexto: &str,
     ) -> Option<String> {
-        self.executar(None, |banco, _| {
+        self.consultar(None, |banco, _| {
             match iesei::sqlite::consultar_unidade(banco, instalacao, contexto) {
                 Ok(observada) => Ok(observada.map(|valor| valor.unidade.as_str().to_owned())),
                 Err(iesei::sqlite::FalhaDeLeitura::Sqlite(erro)) => Err(erro),

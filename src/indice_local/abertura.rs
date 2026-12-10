@@ -297,12 +297,20 @@ pub(super) fn conectar(caminho: &Path, preparar: bool) -> Result<Connection, Err
         // modo antigo, o SQLite devolve o modo anterior sem erro. A preparação
         // é serializada entre processos por um lock lateral.
         let _trava = travar_a_preparacao(caminho)?;
-        let modo: String =
-            conexao.pragma_update_and_check(None, "journal_mode", "WAL", |l| l.get(0))?;
+        let modo: String = conexao.pragma_query_value(None, "journal_mode", |l| l.get(0))?;
         if !modo.eq_ignore_ascii_case("wal") {
-            return Err(ErroAberturaDoIndice::ModoWalRecusado);
+            let modo: String =
+                conexao.pragma_update_and_check(None, "journal_mode", "WAL", |l| l.get(0))?;
+            if !modo.eq_ignore_ascii_case("wal") {
+                return Err(ErroAberturaDoIndice::ModoWalRecusado);
+            }
         }
-        migrar(&mut conexao)?;
+        // O índice corrente pode abrir para leitura enquanto outro escritor
+        // mantém uma transação. Só a migração precisa reservar escrita.
+        let versao: i64 = conexao.pragma_query_value(None, "user_version", |l| l.get(0))?;
+        if versao != versao_do_esquema() {
+            migrar(&mut conexao)?;
+        }
     }
     Ok(conexao)
 }

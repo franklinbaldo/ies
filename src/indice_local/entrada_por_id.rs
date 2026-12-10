@@ -141,7 +141,7 @@ impl IndiceLocal {
     fn aceite(&self, instalacao: &Instalacao, forma: Forma) -> Option<AceiteDaEntrada> {
         let (estado, testado, _) = forma.colunas();
         let origem = instalacao.url_base();
-        let lido = self.executar(None, |banco, agora| {
+        let lido = self.consultar(None, |banco, agora| {
             let linha = banco
                 .query_row(
                     &format!("SELECT {estado}, {testado} FROM instalacao WHERE origem = ?1"),

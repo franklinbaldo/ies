@@ -11,7 +11,7 @@ impl IndiceLocal {
     /// tem de mostrar o NUP pedido; se não mostrar, `esquecer_processo`.
     pub(crate) fn id_por_nup(&self, instalacao: &Instalacao, nup: &str) -> Option<String> {
         let origem = instalacao.url_base();
-        let id: Option<String> = self.executar(None, |banco, _| {
+        let id: Option<String> = self.consultar(None, |banco, _| {
             banco
                 .query_row(
                     "SELECT id_procedimento FROM processo WHERE origem = ?1 AND nup = ?2",
@@ -28,7 +28,7 @@ impl IndiceLocal {
         // Cache local é melhor esforço: registro fora da forma é ignorado.
         conferir_id_procedimento(id).ok()?;
         let origem = instalacao.url_base();
-        self.executar(None, |banco, _| {
+        self.consultar(None, |banco, _| {
             banco
                 .query_row(
                     "SELECT nup FROM processo WHERE origem = ?1 AND id_procedimento = ?2",
