@@ -150,7 +150,9 @@ pub(super) fn pelo_link_guardado<V: EnvioDoProcesso>(
                 return Ok(Guardado::Aberta(Box::new(aberta)));
             }
             Err(erro) if erro.diverge_do_pedido() => {
-                contexto.indice.esquecer_processo(instalacao, contexto.nup);
+                contexto
+                    .indice
+                    .esquecer_processo(instalacao, contexto.nup, id);
                 contexto.esquecer_link_lido(AcaoDoSei::ProcedimentoVisualizar, &objeto, link.url());
                 return Ok(Guardado::Divergiu);
             }

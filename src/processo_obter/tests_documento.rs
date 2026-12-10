@@ -134,7 +134,8 @@ fn segundo_documento_usa_a_pesquisa_guardada_em_quatro() {
     primeira.push(ok(conteudo(DOC)));
     rodar_doc(&amb, DOC, primeira).0.unwrap();
     // Sem o número no índice (fatia 2: com ele, 2 pelo link da árvore).
-    amb.indice.esquecer_documento(&instalacao(), DOC);
+    amb.indice
+        .esquecer_associacao_documental(&instalacao(), DOC, ID, ID_DOC);
     let (r, pedidos) = rodar_doc(
         &amb,
         DOC,

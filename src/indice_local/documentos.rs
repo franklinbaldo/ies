@@ -17,7 +17,7 @@ pub(crate) struct DocumentoGuardado {
 
 impl IndiceLocal {
     /// Palpite: a árvore do processo tem de mostrar o número pedido; se não
-    /// mostrar, `esquecer_documento`.
+    /// mostrar, `esquecer_associacao_documental`.
     pub(crate) fn documento_por_numero(
         &self,
         instalacao: &Instalacao,
@@ -100,18 +100,6 @@ impl IndiceLocal {
                     rusqlite::params![origem, numero, id_procedimento, id, agora],
                 )?;
             }
-            Ok(())
-        });
-    }
-
-    /// O servidor divergiu: esquece o número.
-    pub(crate) fn esquecer_documento(&self, instalacao: &Instalacao, numero: &str) {
-        let origem = instalacao.url_base();
-        self.executar((), |banco, _| {
-            banco.execute(
-                "DELETE FROM documento WHERE origem = ?1 AND numero_sei = ?2",
-                [&origem, numero],
-            )?;
             Ok(())
         });
     }

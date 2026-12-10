@@ -71,7 +71,12 @@ fn servidor_vence_numero_ou_documento_reaprendido_substitui() {
         indice.documentos(),
         [linha("0000101", "11", "31"), linha("0000109", "11", "22")]
     );
-    indice.esquecer_documento(&inst, "0000101");
+    indice.esquecer_associacao_documental(&inst, "0000101", "10", "21");
+    assert_eq!(
+        indice.documento_por_numero(&inst, "0000101"),
+        Some(guardado("11", "31"))
+    );
+    indice.esquecer_associacao_documental(&inst, "0000101", "11", "31");
     assert_eq!(indice.documento_por_numero(&inst, "0000101"), None);
     assert_eq!(indice.documentos(), [linha("0000109", "11", "22")]);
 }

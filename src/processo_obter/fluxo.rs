@@ -319,7 +319,9 @@ fn entrada_por_id<V: EnvioDoProcesso>(contexto: &Contexto<'_>, rede: &mut Rede<'
         Ok(redirecionado) => redirecionado.trabalho,
         Err(ErroRedirecionamentoDaPesquisa::IdProcedimentoDoRedirecionamentoDiferenteDoPedido) => {
             contexto.indice.registrar_entrada_por_id(instalacao, true);
-            contexto.indice.esquecer_processo(instalacao, contexto.nup);
+            contexto
+                .indice
+                .esquecer_processo(instalacao, contexto.nup, &id);
             return Ok(None);
         }
         Err(erro) => return Err(ErroProcessoObter::Redirecionamento(erro)),
@@ -328,7 +330,9 @@ fn entrada_por_id<V: EnvioDoProcesso>(contexto: &Contexto<'_>, rede: &mut Rede<'
     match rede.abrir(contexto, trabalho.as_str(), &id) {
         Ok((arvore, unidade)) => Ok(Some((arvore, Some(unidade), ResolvidoPor::IndiceEntrada))),
         Err(ErroProcessoObter::Arvore(erro)) if erro.diverge_do_pedido() => {
-            contexto.indice.esquecer_processo(instalacao, contexto.nup);
+            contexto
+                .indice
+                .esquecer_processo(instalacao, contexto.nup, &id);
             Ok(None)
         }
         Err(erro) => Err(erro),
@@ -409,7 +413,7 @@ fn pelo_controle<V: EnvioDoProcesso>(
                 if matches!(erro, ErroProcessoObter::Arvore(arvore) if arvore.diverge_do_pedido()) {
                     contexto
                         .indice
-                        .esquecer_processo(&contexto.instalacao, contexto.nup);
+                        .esquecer_processo(&contexto.instalacao, contexto.nup, &id);
                 }
             })?;
         return Ok((arvore, Some(unidade), ResolvidoPor::Caixa));

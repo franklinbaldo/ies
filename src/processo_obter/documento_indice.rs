@@ -83,7 +83,12 @@ pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
     processo.aprender_documentos(&arvore_aberta.arvore);
     let no = localizar(&arvore_aberta.arvore.documentos, numero)?;
     let Some(no) = no else {
-        indice.esquecer_documento(instalacao, numero);
+        indice.esquecer_associacao_documental(
+            instalacao,
+            numero,
+            &guardado.id_procedimento,
+            &guardado.id_documento,
+        );
         return pela_oferta_da_busca(contexto, sessao, rede, numero, leitura);
     };
     let lido = NoLido {
@@ -305,7 +310,7 @@ fn entrada_com_documento<V: EnvioDoProcesso>(
         DestinoDoRedirecionamento::Outro => {}
     }
     let origem = OrigemDoTrabalho::EntradaPorIdComDocumento { id, documento };
-    let esquecer = || indice.esquecer_documento(instalacao, numero);
+    let esquecer = || indice.esquecer_associacao_documental(instalacao, numero, id, documento);
     let trabalho = match conferir_trabalho(localizacao.as_deref(), &url, instalacao, origem) {
         Ok(redirecionado) => redirecionado.trabalho,
         Err(
@@ -344,7 +349,7 @@ fn entrada_com_documento<V: EnvioDoProcesso>(
             ResolvidoPor::IndiceEntradaDocumento,
         ))),
         Err(ErroProcessoObter::Arvore(erro)) if erro.diverge_do_pedido() => {
-            indice.esquecer_processo(instalacao, contexto.nup);
+            indice.esquecer_processo(instalacao, contexto.nup, id);
             esquecer();
             Ok(None)
         }
