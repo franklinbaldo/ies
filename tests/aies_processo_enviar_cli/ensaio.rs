@@ -12,6 +12,7 @@ pub(super) enum EnsaioRemocao {
     GrupoValido,
     GrupoIdDivergente,
     GrupoPlural,
+    GrupoPluralComEscopo,
     GrupoSegundoIdDivergente,
     GrupoVazio,
     GrupoSemSigla,
