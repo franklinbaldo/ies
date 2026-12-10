@@ -398,19 +398,21 @@ fn processo_ciente_reusa_trabalho_e_reabre_arvore_para_provar_a_ciencia() {
 
     let fria = Pasta::nova();
     preparar_processo(&fria);
+    let (previa_sem_indice, trilha_previa_sem_indice) =
+        executar_rastreando(&fria, &previa, None, Some(false));
     let (sem_indice, trilha_fria) = executar_rastreando(&fria, &confirmar, None, Some(false));
     let sem_indice = json(&sem_indice);
 
     let quente = Pasta::nova();
     preparar_processo(&quente);
     let (aquecimento, trilha_previa) = executar_rastreando(&quente, &previa, None, Some(true));
-    assert!(aquecimento.status.success());
-    assert_eq!(json(&aquecimento)["verificado"], false);
-    assert!(
-        trilha_previa
-            .iter()
-            .all(|pedido| pedido != "GET procedimento_ciencia")
+    assert_eq!(json(&previa_sem_indice)["verificado"], false);
+    assert_eq!(
+        json(&previa_sem_indice)["requisicoes"],
+        trilha_previa_sem_indice.len()
     );
+    assert_eq!(json(&aquecimento)["verificado"], false);
+    assert_eq!(json(&aquecimento)["requisicoes"], trilha_previa.len());
 
     let (com_indice, trilha_quente) = executar_rastreando(&quente, &confirmar, None, Some(true));
     let com_indice = json(&com_indice);
@@ -440,7 +442,16 @@ fn processo_ciente_reusa_trabalho_e_reabre_arvore_para_provar_a_ciencia() {
         ]
     );
     assert_eq!(com_indice["requisicoes"], 6);
-    assert!(trilha_fria.len() > trilha_quente.len(), "{trilha_fria:?}");
+    assert_eq!(trilha_previa, trilha_fria[..4]);
+    assert_eq!(trilha_previa_sem_indice, trilha_previa);
+    assert_eq!(
+        (
+            trilha_previa_sem_indice.len() + trilha_fria.len(),
+            trilha_previa.len() + trilha_quente.len()
+        ),
+        (12, 10),
+        "prévia sem índice {trilha_previa_sem_indice:?}, confirmação sem índice {trilha_fria:?}; +         prévia com índice {trilha_previa:?}, confirmação com índice {trilha_quente:?}"
+    );
     assert_eq!(
         trilha_quente,
         [
