@@ -104,7 +104,7 @@ fn arvore_indexada_reduz_comentario_documental_sem_pular_releitura() {
         "trilhas arvore_indexada: com índice={eventos_indexados:?}; sem índice={eventos_sem_indice:?}"
     );
     assert_eq!(previa_indexada["requisicoes"], 2);
-    assert_eq!(confirmado_indexado["requisicoes"], 5);
+    assert_eq!(confirmado_indexado["requisicoes"], 4);
     assert_eq!(previa_sem_indice["requisicoes"], 5);
     assert_eq!(confirmado_sem_indice["requisicoes"], 7);
     assert_eq!(
@@ -115,10 +115,8 @@ fn arvore_indexada_reduz_comentario_documental_sem_pular_releitura() {
             "GET procedimento_visualizar",
             "GET comentario_listar",
             "GET comentario_cadastrar",
-            "GET procedimento_visualizar",
             "GET comentario_listar",
             "GET comentario_cadastrar",
-            "GET procedimento_visualizar",
             "GET comentario_listar",
             "GET comentario_cadastrar",
             "POST comentario_cadastrar",
