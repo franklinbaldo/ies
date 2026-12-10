@@ -157,3 +157,85 @@ fn cli_baixa_pdf_com_arvore_guardada_sem_cache_e_separa_aquecimento() {
     assert_eq_com_trilhas!(aquecimento_quente.len(), 4);
     assert_eq_com_trilhas!(aquecimento_quente.len() + trilha_quente.len(), 6);
 }
+
+#[test]
+fn mover_e_baixar_reutiliza_destino_sem_confundir_arvore_da_origem() {
+    let executar = |sufixo: &str, indice_vazio: bool| {
+        let destino = PastaDeSaida::nova(sufixo);
+        let mover = [
+            "--json",
+            "documento",
+            "--processo",
+            NUP_A,
+            "mover",
+            DOC_PDF,
+            "--para",
+            super::apoio::NUP_B,
+            "--motivo",
+            "Conferência do vínculo",
+            "--confirmar",
+        ];
+        let baixar = [
+            "--json",
+            "documento",
+            DOC_PDF,
+            "--processo",
+            super::apoio::NUP_B,
+            "--saida",
+            destino.0.to_str().expect("caminho UTF-8"),
+            "--sem-cache",
+        ];
+        let (movido, baixado, trilha_mover, trilha_baixar) =
+            apoio::mover_e_baixar(indice_vazio, &mover, &baixar);
+        assert!(movido.status.success(), "{trilha_mover:?}");
+        assert!(baixado.status.success(), "{trilha_baixar:?}");
+        let movimento = json(&movido);
+        let download = json(&baixado);
+        assert_eq!(movimento["confirmado"], true);
+        let documento = &download["documentos"][0];
+        assert_eq!(documento["numero"], DOC_PDF);
+        assert_eq!(documento["id_documento"], ID_PDF);
+        assert_eq!(documento["processo"]["nup"], super::apoio::NUP_B);
+        assert_eq!(documento["unidade"], "TESTE");
+        assert_eq!(documento["arquivo"]["gravado"], true);
+        assert_eq!(documento["anexo"]["tamanho"], BYTES_PDF.len());
+        assert_eq!(
+            documento["anexo"]["sha256"],
+            hex::encode(Sha256::digest(BYTES_PDF))
+        );
+        let gravado = std::fs::read(destino.0.join(format!("{DOC_PDF}.pdf"))).unwrap();
+        assert_eq!(gravado, BYTES_PDF);
+        assert_eq!(
+            trilha_mover
+                .iter()
+                .filter(|acao| acao.as_str() == "POST documento_mover")
+                .count(),
+            1,
+            "um único POST mutador: {trilha_mover:?}"
+        );
+        assert!(
+            !trilha_baixar
+                .iter()
+                .any(|acao| acao == "POST documento_mover"),
+            "a etapa de baixa não repete a escrita: {trilha_baixar:?}"
+        );
+        (trilha_mover, trilha_baixar, movimento, download)
+    };
+
+    let (mover_frio, baixar_frio, _, _) = executar("mover-baixar-frio", false);
+    let (mover_indice, baixar_indice, _, _) = executar("mover-baixar-indice-vazio", true);
+    let total_frio = mover_frio.len() + baixar_frio.len();
+    let total_indice = mover_indice.len() + baixar_indice.len();
+    assert_eq!(mover_frio.len(), 10, "{mover_frio:?}");
+    assert_eq!(baixar_frio.len(), 5, "{baixar_frio:?}");
+    assert_eq!(mover_indice.len(), 13, "{mover_indice:?}");
+    assert_eq!(baixar_indice.len(), 2, "{baixar_indice:?}");
+    assert_eq!(
+        total_frio, 15,
+        "frio: mover={mover_frio:?}; baixar={baixar_frio:?}"
+    );
+    assert_eq!(
+        total_indice, 15,
+        "índice vazio: mover={mover_indice:?}; baixar={baixar_indice:?}"
+    );
+}
