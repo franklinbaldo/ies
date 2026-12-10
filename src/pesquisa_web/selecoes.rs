@@ -211,27 +211,55 @@ pub(crate) enum CatalogoDaPesquisa {
     Contato,
 }
 
+impl CatalogoDaPesquisa {
+    pub(super) const TODOS: [Self; 2] = [Self::Assunto, Self::Contato];
+
+    const fn campo(self) -> Campo {
+        match self {
+            Self::Assunto => ASSUNTO,
+            Self::Contato => CONTATO,
+        }
+    }
+
+    pub(super) const fn acao(self) -> AcaoAjaxDoSei {
+        self.campo().acao
+    }
+}
+
+pub(super) fn oferta_de_catalogo(
+    tela: &TelaServida<'_>,
+    unidade: &str,
+    catalogo: CatalogoDaPesquisa,
+) -> Result<crate::indice_local::OfertaDeAutocomplete, ErroBuscaDeProcesso> {
+    let campo = catalogo.campo();
+    Ok(crate::indice_local::OfertaDeAutocomplete {
+        sigla: unidade.to_owned(),
+        referer: tela.url.to_owned(),
+        url_relativa: ler_url(tela.html, campo)?,
+        codificacao: tela.codificacao,
+        multiplo: campo == CONTATO
+            && super::contato::publica_retorno_multiplo(tela.html, campo.visivel),
+    })
+}
+
 pub(super) fn sugerir<V: EnvioDoControle>(
     envio: &mut V,
     instalacao: &Instalacao,
-    tela: &TelaServida<'_>,
+    oferta: &crate::indice_local::OfertaDeAutocomplete,
     cookie: &CookieDaSessao,
     catalogo: CatalogoDaPesquisa,
     termo: &str,
     requisicoes: &mut ContagemDeRequisicoes,
 ) -> Result<Vec<super::contato::Sugestao>, ErroBuscaDeProcesso> {
-    let campo = match catalogo {
-        CatalogoDaPesquisa::Assunto => ASSUNTO,
-        CatalogoDaPesquisa::Contato => CONTATO,
-    };
-    let url = ler_url(tela.html, campo)?;
-    let multiplos =
-        campo == CONTATO && super::contato::publica_retorno_multiplo(tela.html, campo.visivel);
-    let (nomes, valores) = parametros(campo, "", multiplos);
-    super::contato::consultar_sugestoes(
+    let campo = catalogo.campo();
+    let (nomes, valores) = parametros(campo, "", oferta.multiplo && campo == CONTATO);
+    super::contato::consultar_sugestoes_com_origem(
         envio,
         instalacao,
-        tela,
+        crate::formulario_web::OrigemDaConsultaAjax {
+            url: &oferta.referer,
+            codificacao: oferta.codificacao,
+        },
         cookie,
         super::contato::ConsultaPublicada {
             operacao: ConsultaAjax {
@@ -241,7 +269,7 @@ pub(super) fn sugerir<V: EnvioDoControle>(
                     evidencia: "cadastro-busca-pen3",
                 },
             },
-            url: &url,
+            url: &oferta.url_relativa,
             pedido: termo,
             parametros: &valores,
         },

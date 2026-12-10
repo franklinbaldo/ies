@@ -174,6 +174,18 @@ const MIGRACOES: &[&str] = &[
         expira_em REAL NOT NULL
     ) STRICT;
     CREATE INDEX pesquisa_continuacao_expira_em ON pesquisa_continuacao(expira_em);",
+    "CREATE TABLE oferta_autocomplete (
+        origem TEXT NOT NULL,
+        geracao_sessao TEXT NOT NULL,
+        unidade TEXT NOT NULL,
+        acao TEXT NOT NULL,
+        sigla TEXT NOT NULL,
+        referer TEXT NOT NULL,
+        url_relativa TEXT NOT NULL,
+        utf8 INTEGER NOT NULL CHECK (utf8 IN (0, 1)),
+        multiplo INTEGER NOT NULL CHECK (multiplo IN (0, 1)),
+        PRIMARY KEY (origem, geracao_sessao, unidade, acao)
+    ) STRICT;",
 ];
 
 pub(super) fn versao_do_esquema() -> i64 {

@@ -17,7 +17,9 @@ use crate::instalacao::Instalacao;
 use crate::transporte::sessao::CookieDaSessao;
 use crate::transporte::validacao_da_infra::mensagem_de_validacao_da_infra;
 use crate::transporte::{FalhaTransporte, RespostaWeb, decodificar_resposta};
-pub(crate) use ajax::{ConsultaAjax, derivar_consulta_ajax};
+pub(crate) use ajax::{
+    ConsultaAjax, OrigemDaConsultaAjax, derivar_consulta_ajax, derivar_consulta_ajax_com_origem,
+};
 pub(crate) use campo_de_texto::CampoDeTexto;
 use codificacao::codificar;
 pub(crate) use codificacao::decodificar_atributo;

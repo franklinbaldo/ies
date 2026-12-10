@@ -165,7 +165,8 @@ fn banco_da_versao_1_migra_sem_perder_linhas() {
     let conexao = rusqlite::Connection::open(&caminho).unwrap();
     conexao
         .execute_batch(
-            "DROP TABLE pesquisa_continuacao;
+            "DROP TABLE oferta_autocomplete;
+             DROP TABLE pesquisa_continuacao;
              DROP TABLE controle_unidade;
              DROP TABLE unidade;
              DROP TABLE lista_unidade;

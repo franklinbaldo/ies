@@ -14,6 +14,7 @@
 //! Nenhuma requisição é feita para alimentá-lo e nenhuma transação atravessa
 //! HTTP: cada chamada abre, roda uma transação minúscula e fecha.
 mod abertura;
+mod autocomplete;
 mod continuacoes;
 mod documentos;
 mod entrada_por_id;
@@ -42,6 +43,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 // Lido por `ies processo NUP`; alimentado também pela colheita do Controle.
+pub(crate) use autocomplete::{ChaveDoAutocomplete, OfertaDeAutocomplete};
 pub(crate) use documentos::DocumentoGuardado;
 pub(crate) use entrada_por_id::{
     AceiteDaEntrada, LinksPublicos, url_da_entrada_por_id, url_da_entrada_por_id_com_documento,

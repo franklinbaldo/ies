@@ -37,6 +37,7 @@ mod tests_listas;
 #[path = "colheita_do_controle/contexto_menu.rs"]
 mod contexto_menu;
 pub(crate) use contexto_menu::compativel_com_unidade;
+mod autocomplete;
 mod oferta_documental;
 mod oferta_processual;
 pub(crate) use oferta_processual::alvo_do_trabalho_processual;

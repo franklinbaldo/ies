@@ -3,7 +3,8 @@
 //! o nome da ação vem dos cards cadastro-busca, não de um URL inventado.
 use super::erro_busca::ErroBuscaDeProcesso;
 use crate::formulario_web::{
-    ConsultaAjax, EfeitoAvaliado, TelaServida, derivar_consulta_ajax, localizar_formulario,
+    ConsultaAjax, EfeitoAvaliado, OrigemDaConsultaAjax, TelaServida,
+    derivar_consulta_ajax_com_origem, localizar_formulario,
 };
 use crate::instalacao::Instalacao;
 use crate::resposta_ajax::RespostaAjax;
@@ -248,6 +249,24 @@ pub(super) fn consultar_sugestoes<V: EnvioDoControle>(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     cookie: &CookieDaSessao,
+    publicada: ConsultaPublicada<'_>,
+    requisicoes: &mut ContagemDeRequisicoes,
+) -> Result<Vec<Sugestao>, ErroBuscaDeProcesso> {
+    consultar_sugestoes_com_origem(
+        envio,
+        instalacao,
+        tela.into(),
+        cookie,
+        publicada,
+        requisicoes,
+    )
+}
+
+pub(super) fn consultar_sugestoes_com_origem<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &Instalacao,
+    origem: OrigemDaConsultaAjax<'_>,
+    cookie: &CookieDaSessao,
     ConsultaPublicada {
         operacao,
         url,
@@ -258,7 +277,7 @@ pub(super) fn consultar_sugestoes<V: EnvioDoControle>(
 ) -> Result<Vec<Sugestao>, ErroBuscaDeProcesso> {
     let mut campos = vec![("palavras_pesquisa", pedido)];
     campos.extend_from_slice(parametros);
-    let consulta = derivar_consulta_ajax(&operacao, instalacao, tela, url, &campos)
+    let consulta = derivar_consulta_ajax_com_origem(&operacao, instalacao, origem, url, &campos)
         .map_err(|_| ErroBuscaDeProcesso::ContatoConsultaRecusada)?;
     let cookie = cookie.valor()?;
     requisicoes.registrar();
