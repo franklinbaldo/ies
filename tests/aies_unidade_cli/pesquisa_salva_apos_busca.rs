@@ -14,9 +14,14 @@ fn formulario(hash: &str) -> String {
         "<a id='lnkInfraUnidade'>TESTE</a><form id='frmPesquisaProtocolo' name='frmPesquisaProtocolo' method='post' action='{action}'>\
          <input type='hidden' id='hdnInfraTipoPagina' name='hdnInfraTipoPagina' value='1'>\
          <button type='submit' id='sbmPesquisar' name='sbmPesquisar' value='Pesquisar'>Pesquisar</button>\
+         <button type='button' id='sbmReset' name='sbmReset' value='Limpar'>Limpar</button>\
          <input type='radio' id='optProcessos' name='rdoPesquisarEm' value='P'>\
          <input type='radio' id='optDocumentos' name='rdoPesquisarEm' value='D' checked='checked'>\
+         <input type='checkbox' id='chkSinConsiderarDocumentos' name='chkSinConsiderarDocumentos' value='S'>\
+         <input type='checkbox' id='chkSinDocumentosGerados' name='chkSinDocumentosGerados' value='S' checked='checked'>\
+         <input type='checkbox' id='chkSinDocumentosRecebidos' name='chkSinDocumentosRecebidos' value='S' checked='checked'>\
          <input type='text' id='txtProtocoloPesquisa' name='txtProtocoloPesquisa' value=''>\
+         <select id='selOrgaoPesquisa' name='selOrgaoPesquisa[]' multiple><option value='0' selected='selected'>ORGAO</option></select>\
          <input type='hidden' id='hdnIdUnidade' name='hdnIdUnidade' value=''>\
          <input type='hidden' id='hdnIdAssunto' name='hdnIdAssunto' value=''>\
          <input type='hidden' id='hdnIdAssinante' name='hdnIdAssinante' value=''>\
