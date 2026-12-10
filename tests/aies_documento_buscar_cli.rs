@@ -455,8 +455,7 @@ fn bdd_61_03_cli_recusa_termo_invalido_antes_de_ler_sessao() {
         ("123\n", "controle"),
         ("123\t", "controle"),
     ] {
-        let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
-        comando
+        let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
             .current_dir(&pasta.0)
             .args(["--json", "documento", "buscar", termo])
             .env("HOME", &pasta.0)
