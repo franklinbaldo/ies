@@ -268,6 +268,33 @@ fn parcial_confirmado_aparece_inteiro_no_nome_final() {
 }
 
 #[test]
+fn falha_na_sincronizacao_impede_publicar_ou_substituir() {
+    let pasta = Pasta::nova("falha-sync");
+    let ausente = pasta.join("ausente");
+    let existente = pasta.join("existente");
+    fs::write(&existente, b"original").unwrap();
+
+    for (alvo, politica) in [
+        (&ausente, Politica::exclusiva().diretorio_do_ies()),
+        (&existente, Politica::substituicao().diretorio_do_ies()),
+    ] {
+        let mut parcial = Parcial::abrir(alvo, politica).unwrap();
+        parcial.escrever(b"conteudo novo").unwrap();
+        let temporario = parcial.temporario().to_owned();
+        let motivo = std::io::ErrorKind::Other;
+        let falha = Err(FalhaDaGravacao::ErroDeIoNaEscrita(motivo));
+
+        assert_eq!(parcial.sincronizar_com(|_| Err(motivo.into())), falha);
+        assert_eq!(parcial.sincronizar(), falha);
+        assert_eq!(parcial.confirmar(), falha);
+        assert!(!temporario.exists());
+    }
+
+    assert!(!ausente.exists());
+    assert_eq!(fs::read(existente).unwrap(), b"original");
+}
+
+#[test]
 fn destino_que_surge_antes_da_confirmacao_vence_e_nada_e_sobrescrito() {
     let pasta = Pasta::nova("surge");
     let alvo = pasta.join("foto.html");
