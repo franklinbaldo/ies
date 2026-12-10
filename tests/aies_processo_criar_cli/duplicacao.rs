@@ -418,3 +418,109 @@ fn duplicacao_guarda_a_arvore_para_ler_o_corpo_da_copia_na_mesma_sessao() {
     }
     assert_eq!(jornadas[0].depois, jornadas[1].depois);
 }
+
+#[test]
+fn previa_aquecida_antes_de_duplicar_mantem_confirmacao_e_releitura() {
+    let mut confirmacao = None;
+    let (_previa_saida, leitura, (oferta, jornada), antes, depois) =
+        super::executar_em_bancada_com_jornada(
+            COMANDO,
+            false,
+            preparar,
+            observar,
+            |_, _| {},
+            super::OrigemNaBancada {
+                url: super::ORIGEM,
+                corpo_post: None,
+            },
+            |executar, saida, _indice, _trilha| {
+                assert!(saida.status.success());
+                let previa: Value = serde_json::from_slice(&saida.stdout).ok()?;
+                let mut args = COMANDO.to_vec();
+                args.push("--confirmar");
+                let confirmada = executar(&args);
+                let recibo: Value = serde_json::from_slice(&confirmada.stdout).ok()?;
+                let ler = vec!["--json", "documento", recibo["novo_documento"].as_str()?];
+                let leitura = executar(&ler);
+                confirmacao = Some((confirmada, recibo, previa));
+                Some(leitura)
+            },
+        );
+
+    let (confirmada, recibo, _previa_recibo) = confirmacao.expect("confirmação após a prévia");
+    assert!(confirmada.status.success());
+    assert_eq!(recibo["confirmado"], true);
+    assert!(leitura.as_ref().is_some_and(|o| o.status.success()));
+    let lido: Value = serde_json::from_slice(&leitura.unwrap().stdout).unwrap();
+    let recibo_leitura = |saida: &Output| -> u64 {
+        serde_json::from_slice::<Value>(&saida.stdout).unwrap()["requisicoes"]
+            .as_u64()
+            .unwrap()
+    };
+    let confirmadas: u64 = recibo["requisicoes"].as_u64().unwrap();
+    let requisicoes_leitura = lido["requisicoes"].as_u64().unwrap();
+    assert_eq!(recibo_leitura(&confirmada), confirmadas);
+    let (escrita, leitura_http) = jornada.split_at(confirmadas as usize);
+    assert_eq!(leitura_http.len(), requisicoes_leitura as usize);
+    assert_eq!((oferta.len(), escrita.len(), leitura_http.len()), (4, 6, 2));
+    assert_eq!(
+        oferta,
+        [
+            "GET procedimento_controlar 200",
+            "GET procedimento_trabalhar 200",
+            "GET procedimento_visualizar 200",
+            "GET procedimento_duplicar 200",
+        ]
+    );
+    assert_eq!(
+        escrita,
+        [
+            "GET procedimento_trabalhar 200",
+            "GET procedimento_visualizar 200",
+            "GET procedimento_duplicar 200",
+            "POST procedimento_duplicar 200",
+            "GET procedimento_trabalhar 200",
+            "GET procedimento_visualizar 200",
+        ]
+    );
+    assert_eq!(
+        leitura_http,
+        [
+            "GET procedimento_visualizar 200",
+            "GET documento_visualizar 200",
+        ]
+    );
+    assert_eq!(lido["documentos"].as_array().unwrap().len(), 1);
+    let documento = &lido["documentos"][0];
+    assert_eq!(documento["numero"], recibo["novo_documento"]);
+    assert_eq!(documento["id_documento"], recibo["novo_id_documento"]);
+    assert_eq!(documento["processo"]["nup"], recibo["novo_nup"]);
+    assert_eq!(documento["processo"]["id"], recibo["novo_id_procedimento"]);
+    assert!(
+        documento["texto"]
+            .as_str()
+            .unwrap()
+            .starts_with("Texto atualizado do segundo despacho")
+    );
+    let [origem] = antes.as_slice() else {
+        panic!("esperava só o processo de origem antes da duplicação")
+    };
+    let [origem_depois, novo] = depois.as_slice() else {
+        panic!("esperava origem e cópia após a confirmação")
+    };
+    assert_eq!(origem, origem_depois);
+    assert_eq!(novo.processo.numero, recibo["novo_nup"]);
+    assert_eq!(novo.processo.id, recibo["novo_id_procedimento"]);
+    let [copia] = novo.documentos.as_slice() else {
+        panic!("esperava o documento copiado")
+    };
+    assert_eq!(copia.numero, recibo["novo_documento"]);
+    assert_eq!(copia.id_documento, recibo["novo_id_documento"]);
+    assert_eq!(copia.id_procedimento, novo.processo.id);
+    assert_eq!(copia.numero_processo, novo.processo.numero);
+    assert_eq!(copia.revisoes[0].html_corpo, CONTEUDO_B);
+    println!(
+        "prévia={:?} confirmação={:?} leitura={:?}",
+        oferta, escrita, leitura_http
+    );
+}
