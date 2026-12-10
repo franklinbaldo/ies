@@ -287,7 +287,8 @@ fn primeiro_documento_frio_cria_arvore_reutilizavel_para_o_lote() {
         false,
         arvore,
     )
-    .unwrap();
+    .unwrap()
+    .expect("a árvore contém o segundo documento");
     assert_eq!(segundo.requisicoes, 1);
     assert_eq!(envio.pedidos, [get(&url_conteudo(ID_DOC2))]);
     assert_eq!(primeiro.requisicoes + segundo.requisicoes, 5);
