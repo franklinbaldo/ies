@@ -255,7 +255,7 @@ fn executar_cenario_com_indice(
     resposta_post: RespostaPost,
     indice: ModoDoIndice,
 ) -> (Output, Option<Output>, Vec<String>, usize, String) {
-    let (_, _, saida, releitura, eventos, unidades, estado) = executar_com_previa(
+    let execucao = executar_com_previa(
         json,
         remover,
         escolha_previa,
@@ -264,14 +264,20 @@ fn executar_cenario_com_indice(
         indice,
         FluxoDeExecucao::Confirmacao,
     );
-    (saida, releitura, eventos, unidades, estado)
+    (
+        execucao.confirmacao,
+        execucao.releitura,
+        execucao.eventos,
+        execucao.unidades,
+        execucao.estado,
+    )
 }
 
 fn executar_jornada_com_indice(
     remover: bool,
     indice: ModoDoIndice,
 ) -> (Output, Output, Vec<String>, usize, String) {
-    let (busca, previa, confirmacao, _, eventos, unidades, estado) = executar_com_previa(
+    let execucao = executar_com_previa(
         true,
         remover,
         None,
@@ -280,20 +286,20 @@ fn executar_jornada_com_indice(
         indice,
         FluxoDeExecucao::PreviaEConfirmacao,
     );
-    assert!(busca.is_none());
+    assert!(execucao.busca.is_none());
     (
-        previa.expect("prévia anterior à confirmação"),
-        confirmacao,
-        eventos,
-        unidades,
-        estado,
+        execucao.previa.expect("prévia anterior à confirmação"),
+        execucao.confirmacao,
+        execucao.eventos,
+        execucao.unidades,
+        execucao.estado,
     )
 }
 
 fn executar_jornada_com_busca_nup(
     indice: ModoDoIndice,
 ) -> (Output, Output, Output, Vec<String>, usize, String) {
-    let (busca, previa, confirmacao, _, eventos, unidades, estado) = executar_com_previa(
+    let execucao = executar_com_previa(
         true,
         false,
         None,
@@ -303,13 +309,23 @@ fn executar_jornada_com_busca_nup(
         FluxoDeExecucao::BuscaNupPreviaEConfirmacao,
     );
     (
-        busca.expect("busca exata antes da prévia"),
-        previa.expect("prévia anterior à confirmação"),
-        confirmacao,
-        eventos,
-        unidades,
-        estado,
+        execucao.busca.expect("busca exata antes da prévia"),
+        execucao.previa.expect("prévia anterior à confirmação"),
+        execucao.confirmacao,
+        execucao.eventos,
+        execucao.unidades,
+        execucao.estado,
     )
+}
+
+struct ExecucaoAtribuicao {
+    busca: Option<Output>,
+    previa: Option<Output>,
+    confirmacao: Output,
+    releitura: Option<Output>,
+    eventos: Vec<String>,
+    unidades: usize,
+    estado: String,
 }
 
 fn executar_com_previa(
@@ -320,15 +336,7 @@ fn executar_com_previa(
     resposta_post: RespostaPost,
     indice: ModoDoIndice,
     fluxo: FluxoDeExecucao,
-) -> (
-    Option<Output>,
-    Option<Output>,
-    Output,
-    Option<Output>,
-    Vec<String>,
-    usize,
-    String,
-) {
+) -> ExecucaoAtribuicao {
     let previa_antes = !matches!(fluxo, FluxoDeExecucao::Confirmacao);
     let buscar_antes = matches!(fluxo, FluxoDeExecucao::BuscaNupPreviaEConfirmacao);
     let pasta = Pasta::nova();
@@ -483,15 +491,15 @@ fn executar_com_previa(
     tunel.join().unwrap();
     let (total, atribuicao_final) = servidor.join().unwrap();
     let trilha = eventos.lock().unwrap().clone();
-    (
+    ExecucaoAtribuicao {
         busca,
         previa,
-        saida,
+        confirmacao: saida,
         releitura,
-        trilha,
-        total,
-        atribuicao_final,
-    )
+        eventos: trilha,
+        unidades: total,
+        estado: atribuicao_final,
+    }
 }
 
 // A mesma sessão privada serve às duas invocações independentes da CLI.
