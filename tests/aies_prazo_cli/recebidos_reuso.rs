@@ -60,14 +60,14 @@ fn recebidos_reusa_menu_de_prazos_na_previa_e_confirmacao() {
             );
         } else {
             assert_eq!(
-                &pedidos[1..6],
+                &pedidos[1..5],
                 [
                     "GET procedimento_controlar",
                     "GET procedimento_trabalhar",
                     "GET procedimento_visualizar",
-                    "GET procedimento_controlar",
                     "GET controle_prazo_listar",
-                ]
+                ],
+                "a prévia usa Controle já lido na abertura; a lista continua fresca: {pedidos:?}"
             );
         }
     }
