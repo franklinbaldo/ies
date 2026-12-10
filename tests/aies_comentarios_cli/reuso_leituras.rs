@@ -67,7 +67,8 @@ fn oferta_direta_reduz_lista_processual_sem_unidade_explicita() {
         |chamar| {
             let comando = ["--json", "processo", "comentarios", NUP];
             let sem_indice = [&comando[..], &["__sem_indice"][..]].concat();
-            (chamar(&comando), chamar(&comando), chamar(&sem_indice))
+            let inspecionar = [&comando[..], &["__inspecionar_comentarios"][..]].concat();
+            (chamar(&inspecionar), chamar(&comando), chamar(&sem_indice))
         },
     );
     let ler = |saida: &Output| {
@@ -83,11 +84,22 @@ fn oferta_direta_reduz_lista_processual_sem_unidade_explicita() {
     let fria = ler(&resultados.0);
     let direta = ler(&resultados.1);
     let sem_indice = ler(&resultados.2);
+    assert!(
+        String::from_utf8_lossy(&resultados.0.stderr)
+            .contains("__cache_comentarios=1;__processo=1"),
+        "índice após primeira leitura: {}",
+        String::from_utf8_lossy(&resultados.0.stderr)
+    );
     assert_eq!(fria["comentarios"], direta["comentarios"]);
     assert_eq!(fria["id_procedimento"], direta["id_procedimento"]);
     assert_eq!(fria["comentarios"], sem_indice["comentarios"]);
     assert_eq!(fria["requisicoes"], 4);
-    assert_eq!(direta["requisicoes"], 1);
+    assert_eq!(
+        direta["requisicoes"],
+        1,
+        "stderr={}; eventos={eventos:?}",
+        String::from_utf8_lossy(&resultados.0.stderr)
+    );
     assert_eq!(sem_indice["requisicoes"], 4);
     assert_eq!(
         eventos,
@@ -151,7 +163,14 @@ fn arvore_aquecida_sem_oferta_de_lista_custa_dois_gets() {
         Modo::Completa,
         || estado(Modo::Completa),
         |chamar| {
-            let abertura = chamar(&["--json", "processo", NUP]);
+            let abertura = chamar(&[
+                "--json",
+                "processo",
+                NUP,
+                "--sem-andamentos",
+                "--sem-propriedades",
+                "--sem-marcadores",
+            ]);
             let leitura = chamar(&["--json", "processo", "comentarios", NUP]);
             let fria = chamar(&["--json", "processo", "comentarios", NUP, "__sem_indice"]);
             (abertura, leitura, fria)
@@ -193,7 +212,15 @@ fn cadastro_vazio_acrescenta_um_get_apos_arvore_aquecida() {
         Modo::LeituraVazia,
         || estado(Modo::LeituraVazia),
         |chamar| {
-            let abertura = chamar(&["--json", "processo", NUP, "__indice"]);
+            let abertura = chamar(&[
+                "--json",
+                "processo",
+                NUP,
+                "--sem-andamentos",
+                "--sem-propriedades",
+                "--sem-marcadores",
+                "__indice",
+            ]);
             let aquecida = chamar(&["--json", "processo", "comentarios", NUP, "__indice"]);
             let fria = chamar(&["--json", "processo", "comentarios", NUP, "__sem_indice"]);
             (abertura, aquecida, fria)
