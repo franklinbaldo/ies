@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "pesquisa_salva_apos_busca.rs"]
+mod pesquisa_salva_apos_busca;
+
 #[test]
 fn cli_lista_pesquisas_salvas_reusa_link_da_unidade_em_dois_gets() {
     let pasta = Pasta::com_modo(0o700);
