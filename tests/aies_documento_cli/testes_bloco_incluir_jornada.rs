@@ -101,21 +101,24 @@ fn criar_e_incluir_mede_primeira_descoberta_com_indice_frio_ou_desligado() {
     ];
     assert_eq!(desligado.criar, criacao_esperada);
     assert_eq!(frio.criar, criacao_esperada);
-    assert_eq!(
-        desligado
-            .incluir
-            .iter()
-            .filter(|pedido| pedido.starts_with("POST "))
-            .count(),
-        1
-    );
-    assert_eq!(
-        frio.incluir
-            .iter()
-            .filter(|pedido| pedido.starts_with("POST "))
-            .count(),
-        1
-    );
+    for trilha in [&desligado.incluir, &frio.incluir] {
+        assert_eq!(
+            trilha
+                .iter()
+                .filter(|pedido| *pedido == "POST protocolo_pesquisa_rapida")
+                .count(),
+            1
+        );
+        assert_eq!(
+            trilha
+                .iter()
+                .filter(|pedido| *pedido == "POST bloco_escolher")
+                .count(),
+            1
+        );
+    }
+    assert_eq!((desligado.criar.len(), frio.criar.len()), (5, 5));
+    assert_eq!((desligado.incluir.len(), frio.incluir.len()), (11, 9));
     assert!(frio.incluir.len() < desligado.incluir.len());
     assert_eq!(desligado.recibos, frio.recibos);
 }
