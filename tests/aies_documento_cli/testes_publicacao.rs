@@ -262,6 +262,7 @@ fn agendar_e_listar_publicacao_reusam_oferta_confirmada() {
     );
     let confirmado = json(&agendamento);
     assert_eq!(confirmado["agendado"], true);
+    assert_eq!(confirmado["requisicoes"], 8);
     conferir_releitura(
         &pasta,
         "POST publicacao_agendar",

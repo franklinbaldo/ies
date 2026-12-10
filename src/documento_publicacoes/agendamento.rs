@@ -384,16 +384,17 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         };
         let mut url = oferta(&instalacao, &aberto.html, documento(&aberto))?;
         let (mut html, mut mime) = obter_tela(&mut rede, &aberto.cookie, &url)?;
-        let escopo_valido = aberto.resolvido_por == ResolvidoPor::IndiceLink
-            && oferta_no_escopo(
-                &instalacao,
-                sessao.url_do_controle,
-                &url,
-                &html,
-                documento(&aberto),
-            );
-        let atalho_verificado = tentou_arvore_indexada && escopo_valido;
-        if tentou_arvore_indexada && !escopo_valido {
+        let formulario_no_escopo = oferta_no_escopo(
+            &instalacao,
+            sessao.url_do_controle,
+            &url,
+            &html,
+            documento(&aberto),
+        );
+        let atalho_verificado = tentou_arvore_indexada
+            && aberto.resolvido_por == ResolvidoPor::IndiceLink
+            && formulario_no_escopo;
+        if tentou_arvore_indexada && !formulario_no_escopo && aberto.unidade.is_none() {
             aberto = abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?;
             url = oferta(&instalacao, &aberto.html, documento(&aberto))?;
             (html, mime) = obter_tela(&mut rede, &aberto.cookie, &url)?;
