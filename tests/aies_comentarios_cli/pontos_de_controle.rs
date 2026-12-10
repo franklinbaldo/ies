@@ -6,6 +6,9 @@ use serde_json::{Value, json};
 #[path = "pontos_de_controle/leituras_compostas.rs"]
 mod leituras_compostas;
 
+#[path = "pontos_de_controle/alterar_apos_consulta.rs"]
+mod alterar_apos_consulta;
+
 const COMANDO: &[&str] = &[
     "--json",
     "--unidade",
