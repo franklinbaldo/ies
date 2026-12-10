@@ -10,22 +10,29 @@ fn replay_usuario_listar_pesquisas_salvas() {
     let casos = [
         (
             "unb/usuario-listar-pesquisas-salvas-unb--0677a94c3998.md",
-            1,
+            Some(1),
         ),
-        ("go/usuario-listar-pesquisas-salvas-go--fbd1e22b7b97.md", 0),
+        (
+            "go/usuario-listar-pesquisas-salvas-go--fbd1e22b7b97.md",
+            Some(0),
+        ),
         (
             "ufrj/usuario-listar-pesquisas-salvas-ufrj--4db317beb1c8.md",
-            1,
+            Some(1),
+        ),
+        (
+            "pen3/usuario-listar-pesquisas-salvas-pen3--8220eb1ac559.md",
+            None,
         ),
     ];
     let cache = std::env::var_os("IES_ACERVO_CACHE").map_or_else(
         || PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".cache/ies"),
         PathBuf::from,
     );
-    let zip =
-        ZipDoAcervo::ler(&cache.join(archive_filename(&raiz.join(casos[0].0)).unwrap())).unwrap();
     for (arquivo, total) in casos {
-        let cassette = conferir_cassette_ate(&raiz.join(arquivo), &zip, 120_000_000).unwrap();
+        let card = raiz.join(arquivo);
+        let zip = ZipDoAcervo::ler(&cache.join(archive_filename(&card).unwrap())).unwrap();
+        let cassette = conferir_cassette_ate(&card, &zip, 120_000_000).unwrap();
         let instalacao = gravacao::instalacao(&cassette.json).unwrap();
         let interacoes = gravacao::respostas(&cassette.json);
         let [controle, pesquisa, modal] = interacoes.as_slice() else {
@@ -51,11 +58,13 @@ fn replay_usuario_listar_pesquisas_salvas() {
             HtmlServido::de_teste(&html_da_resposta(passo.interacao).unwrap())
         };
         let mut proximos = [pesquisa, modal].into_iter();
+        let colheita = Colheita::nenhuma();
         let (_, pesquisas) = listar(
             &instalacao,
             &url(controle),
             &html(controle),
             None,
+            &colheita,
             |pedida| {
                 let esperado = proximos.next().expect("GET da gravação");
                 assert!(
@@ -67,6 +76,8 @@ fn replay_usuario_listar_pesquisas_salvas() {
         )
         .unwrap();
         assert!(proximos.next().is_none());
-        assert_eq!(pesquisas.len(), total);
+        if let Some(total) = total {
+            assert_eq!(pesquisas.len(), total);
+        }
     }
 }

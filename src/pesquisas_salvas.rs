@@ -92,43 +92,64 @@ fn listar_na_sessao<V: EnvioDoControle>(
     let mut requisicoes = ContagemDeRequisicoes::default();
     let contexto = Contexto::ler(sessao.url_do_controle);
     let guardada = if let Some(contexto) = contexto {
-        tentar_link_guardado(
+        tentar_lista_guardada(
             sessao,
             unidade_pedida,
+            contexto,
             colheita,
-            |url| Contexto::ler(url) == Some(contexto),
             &mut requisicoes,
             envio,
         )?
-        .map(|pesquisa| (contexto, pesquisa))
     } else {
         None
     };
-    let (unidade, pesquisas) = if let Some((contexto, pesquisa)) = guardada {
-        conferir_unidade(&pesquisa.unidade, unidade_pedida)?;
-        let pesquisas =
-            ler_pesquisas(&pesquisa.instalacao, contexto, &pesquisa.tela.html, |url| {
-                consultar(sessao, url, &mut requisicoes, envio)
-            })?;
-        (pesquisa.unidade, pesquisas)
+    let (unidade, pesquisas) = if let Some(resultado) = guardada {
+        resultado
     } else {
-        let controle = ler_tela_via(
-            sessao.url_do_controle,
-            sessao.cookie,
-            sessao.origem,
-            |url, cookie| {
-                requisicoes.registrar();
-                envio.get(url, cookie)
-            },
-        )?;
-        colheita.colher(&controle.html, Some(&controle.mime));
-        listar(
-            &controle.instalacao,
-            &controle.url,
-            &controle.html,
-            unidade_pedida,
-            |url| consultar(sessao, url, &mut requisicoes, envio),
-        )?
+        let pesquisa_guardada = if let Some(contexto) = contexto {
+            tentar_link_guardado(
+                sessao,
+                unidade_pedida,
+                colheita,
+                |url| Contexto::ler(url) == Some(contexto),
+                &mut requisicoes,
+                envio,
+            )?
+            .map(|pesquisa| (contexto, pesquisa))
+        } else {
+            None
+        };
+        if let Some((contexto, pesquisa)) = pesquisa_guardada {
+            conferir_unidade(&pesquisa.unidade, unidade_pedida)?;
+            let pesquisas = ler_pesquisas(
+                &pesquisa.instalacao,
+                contexto,
+                &pesquisa.unidade,
+                &pesquisa.tela.html,
+                colheita,
+                |url| consultar(sessao, url, &mut requisicoes, envio),
+            )?;
+            (pesquisa.unidade, pesquisas)
+        } else {
+            let controle = ler_tela_via(
+                sessao.url_do_controle,
+                sessao.cookie,
+                sessao.origem,
+                |url, cookie| {
+                    requisicoes.registrar();
+                    envio.get(url, cookie)
+                },
+            )?;
+            colheita.colher(&controle.html, Some(&controle.mime));
+            listar(
+                &controle.instalacao,
+                &controle.url,
+                &controle.html,
+                unidade_pedida,
+                colheita,
+                |url| consultar(sessao, url, &mut requisicoes, envio),
+            )?
+        }
     };
     Ok(Lista {
         unidade,
@@ -154,6 +175,7 @@ fn listar(
     url_controle: &str,
     controle: &HtmlServido,
     unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
     mut consultar: impl FnMut(&str) -> Result<HtmlServido, Erro>,
 ) -> Result<(String, Vec<Pesquisa>), Erro> {
     let unidade = crate::controle_reconhecido::unidade_do_controle(controle)?;
@@ -164,10 +186,10 @@ fn listar(
         return Err(Erro::ContextoDaPesquisaNaoReconhecido);
     }
     let pesquisa = consultar(&url_pesquisa)?;
-    Ok((
-        unidade,
-        ler_pesquisas(instalacao, contexto, &pesquisa, consultar)?,
-    ))
+    let pesquisas = ler_pesquisas(
+        instalacao, contexto, &unidade, &pesquisa, colheita, consultar,
+    )?;
+    Ok((unidade, pesquisas))
 }
 
 fn conferir_unidade(atual: &str, pedida: Option<&str>) -> Result<(), Erro> {
@@ -180,12 +202,72 @@ fn conferir_unidade(atual: &str, pedida: Option<&str>) -> Result<(), Erro> {
 fn ler_pesquisas(
     instalacao: &Instalacao,
     contexto: Contexto<'_>,
+    unidade: &str,
     pesquisa: &HtmlServido,
+    colheita: &Colheita<'_>,
     consultar: impl FnOnce(&str) -> Result<HtmlServido, Erro>,
 ) -> Result<Vec<Pesquisa>, Erro> {
     let url_lista = link_do_seletor(instalacao, contexto, pesquisa)?;
+    colheita.guardar_menu_contextual(ACAO, &url_lista, unidade);
     let resposta = consultar(&url_lista)?;
     ler_lista(instalacao, contexto, &resposta)
+}
+
+fn tentar_lista_guardada<V: EnvioDoControle>(
+    sessao: &SessaoDaBusca<'_>,
+    unidade_pedida: Option<&str>,
+    contexto: Contexto<'_>,
+    colheita: &Colheita<'_>,
+    requisicoes: &mut ContagemDeRequisicoes,
+    envio: &mut V,
+) -> Result<Option<(String, Vec<Pesquisa>)>, Erro> {
+    let Some((url, unidade)) = colheita.link_da_unidade(ACAO, unidade_pedida) else {
+        return Ok(None);
+    };
+    let Some(instalacao) = Instalacao::interpretar(sessao.origem) else {
+        return Ok(None);
+    };
+    let relativo = format!("{}/", instalacao.url_base());
+    let Some(relativo) = url.strip_prefix(&relativo) else {
+        colheita.esquecer_link_lido(ACAO, &unidade, &url);
+        return Ok(None);
+    };
+    let Some((_, consulta)) = relativo.split_once('?') else {
+        colheita.esquecer_link_lido(ACAO, &unidade, &url);
+        return Ok(None);
+    };
+    let Ok(consulta) = ConsultaDoControlador::ler(consulta) else {
+        colheita.esquecer_link_lido(ACAO, &unidade, &url);
+        return Ok(None);
+    };
+    if consulta.unico("tipo_selecao") != Ok("1")
+        || contexto.conferir(&instalacao, relativo).is_err()
+    {
+        colheita.esquecer_link_lido(ACAO, &unidade, &url);
+        return Ok(None);
+    }
+    match consultar(sessao, &url, requisicoes, envio) {
+        Ok(resposta) => match ler_lista(&instalacao, contexto, &resposta) {
+            Ok(pesquisas) => Ok(Some((unidade, pesquisas))),
+            Err(_) => {
+                colheita.esquecer_link_lido(ACAO, &unidade, &url);
+                Ok(None)
+            }
+        },
+        Err(Erro::Transporte(erro)) => {
+            let status = erro.status_http().map(|r| r.status);
+            if matches!(status, Some(404 | 410)) {
+                colheita.esquecer_link_lido(ACAO, &unidade, &url);
+                Ok(None)
+            } else {
+                if erro.sessao_encerrada() || status == Some(302) {
+                    colheita.esquecer_link_lido(ACAO, &unidade, &url);
+                }
+                Err(Erro::Transporte(erro))
+            }
+        }
+        Err(erro) => Err(erro),
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
