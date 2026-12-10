@@ -81,7 +81,7 @@ fn comando(
     child.output().expect("CLI ies")
 }
 
-fn rodar(sem_indice: bool) -> (Option<Value>, Output, Vec<String>) {
+fn rodar(sem_indice: bool) -> (Option<Value>, Output, Vec<String>, usize) {
     let pasta = Pasta::nova();
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
@@ -241,11 +241,11 @@ fn rodar(sem_indice: bool) -> (Option<Value>, Output, Vec<String>) {
     stop_backend.store(true, Ordering::Relaxed);
     proxy_thread.join().unwrap();
     let servidos = backend_thread.join().unwrap();
-    assert_eq!(servidos, backend_count, "cassettes ordinárias esperadas");
     (
         aquecimento.map(|o| json(&o)),
         saida,
         events.lock().unwrap().clone(),
+        servidos,
     )
 }
 
@@ -253,16 +253,21 @@ fn rodar(sem_indice: bool) -> (Option<Value>, Output, Vec<String>) {
 fn retornos_reutiliza_controle_autenticado_apos_relogin() {
     let mut observados = Vec::new();
     for sem_indice in [false, true] {
-        let (aquecimento, saida, eventos) = rodar(sem_indice);
+        let (aquecimento, saida, eventos, servidos) = rodar(sem_indice);
         if let Some(valor) = aquecimento {
             assert_eq!(valor["requisicoes"], 3);
             assert_eq!(valor["retornos"][0]["numero"], "001/2026");
         }
         assert!(
             saida.status.success(),
-            "{:?}: {}",
+            "{:?}: {}; eventos: {eventos:?}; GETs anti-IES: {servidos}",
             saida.status,
             String::from_utf8_lossy(&saida.stderr)
+        );
+        assert_eq!(
+            servidos,
+            if sem_indice { 2 } else { 5 },
+            "eventos: {eventos:?}"
         );
         let valor = json(&saida);
         assert_eq!(valor["unidade"], "TESTE");
