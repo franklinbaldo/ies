@@ -8,7 +8,9 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
         (true, false, false, false),
         (true, true, false, false),
         (true, false, true, false),
+        (true, true, true, false),
         (true, false, false, true),
+        (true, false, true, true),
     ] {
         let mut args = vec![
             "--json",
@@ -43,7 +45,7 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
             String::from_utf8_lossy(&saida.stderr)
         );
         let resultado = json(&saida);
-        let total = match (confirmar, unidade_explicita || arvore_expirada) {
+        let total = match (confirmar, arvore_expirada) {
             (true, true) => 11,
             (true, false) => 9,
             (false, _) => 2,
@@ -87,13 +89,6 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
                     "GET procedimento_visualizar",
                     "GET procedimento_trabalhar",
                     "GET procedimento_visualizar",
-                    "GET procedimento_visualizar",
-                ]
-            } else if unidade_explicita {
-                &[
-                    "GET procedimento_trabalhar",
-                    "GET procedimento_visualizar",
-                    "GET procedimento_trabalhar",
                     "GET procedimento_visualizar",
                 ]
             } else {
