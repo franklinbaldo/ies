@@ -22,7 +22,7 @@ fn unidade_explicita_reaproveita_arvore_fresca_na_releitura_com_ou_sem_indice() 
         assert_eq!(resultado.requisicoes, 7, "indice_ligado={indice_ligado}");
         assert!(matches!(
             resultado.resultado,
-            super::ResultadoDaAssinatura::Comprovada { assinatura_depois, .. }
+            super::super::ResultadoDaAssinatura::Comprovada { assinatura_depois, .. }
                 if assinatura_depois == da_sessao(CARGO)
         ));
         assert_eq!(feitos, pedidos_da_escrita());
@@ -84,7 +84,7 @@ fn releitura_de_unidade_explicita_recusada_refaz_abertura_pelo_trabalho() {
     assert_eq!(resultado.requisicoes, 9);
     assert!(matches!(
         resultado.resultado,
-        super::ResultadoDaAssinatura::Comprovada { assinatura_depois, .. }
+        super::super::ResultadoDaAssinatura::Comprovada { assinatura_depois, .. }
             if assinatura_depois == da_sessao(CARGO)
     ));
     let mut esperados = pedidos_ate_a_tela();
