@@ -327,7 +327,7 @@ fn medir_relogin_comentarios(com_oferta: bool, com_sqlite: bool) {
                         3 if path.contains("acao=procedimento_controlar") => {
                             let corpo = if com_oferta {
                                 format!(
-                                    "<html><body><a id='lnkInfraUnidade'>TESTE</a><table id='tblProcessosRecebidos'><caption>1 registro:</caption><tr id='P10'><td><a href='controlador.php?acao=procedimento_trabalhar&amp;id_procedimento=10&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={}'>00001.000001/2026-01</a></td></tr></table><table id='tblProcessosGerados'><caption>0 registros:</caption></table></body></html>",
+                                    "<html><body><a id='lnkInfraUnidade' href='#'>TESTE</a><table id='tblProcessosRecebidos'><caption>1 registros:</caption><tr id='P10'><td><a class='processoNaoVisualizado' href='controlador.php?acao=procedimento_trabalhar&amp;acao_origem=procedimento_controlar&amp;acao_retorno=procedimento_controlar&amp;id_procedimento=10&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={}'>00001.000001/2026-01</a></td></tr></table><table id='tblProcessosGerados'><caption>0 registros:</caption></table></body></html>",
                                     "c".repeat(64)
                                 )
                             } else {
