@@ -158,3 +158,102 @@ fn replay_de_propriedades_no_acervo() {
     assert!(total(BARRA) > 0 && total(FORMULARIO) > 0 && total(ANEXO) > 0);
     assert!(links > 0, "nenhum link de cadastro lido na barra");
 }
+
+#[derive(Default)]
+struct EscopoDoCadastro {
+    respostas: usize,
+    links_da_arvore: usize,
+    url_com_unidade: usize,
+    formulario_com_unidade: usize,
+    formulario_com_unidade_e_alvo: usize,
+    sigla_exibida: usize,
+}
+
+#[test]
+#[ignore = "lê os ZIPs do acervo em IES_ACERVO_CACHE; sem rede"]
+fn replay_escopo_para_reuso_do_cadastro_documental() {
+    use crate::consulta_do_controlador::id_decimal;
+    use crate::controle_contexto::unidade_html;
+    use crate::tela_html::arvore;
+
+    let operacoes = [
+        "documento_alterar",
+        "documento_consultar",
+        "documento_alterar_recebido",
+        "documento_consultar_recebido",
+    ];
+    let mut totais = BTreeMap::<(String, String), EscopoDoCadastro>::new();
+    let lidos = percorrer(&operacoes, |_, nome, json| {
+        let instalacao = gravacao::instalacao(json).expect("instalação da gravação");
+        let mut arvores = BTreeMap::<String, &serde_json::Value>::new();
+        for r in gravacao::respostas(json) {
+            if r.metodo != "GET" || r.status != 200 {
+                continue;
+            }
+            if r.operacao == "procedimento_visualizar" {
+                if let Some(processo) = gravacao::id_procedimento(r.interacao) {
+                    arvores.insert(processo, r.interacao);
+                }
+                continue;
+            }
+            if !operacoes.contains(&r.operacao) {
+                continue;
+            }
+            let contagem = totais
+                .entry((nome.to_owned(), r.operacao.to_owned()))
+                .or_default();
+            contagem.respostas += 1;
+            let documento = valor_unico(r.interacao, "id_documento");
+            let processo = gravacao::id_procedimento(r.interacao).unwrap_or_default();
+            let url = r.interacao["response"]["url"]
+                .as_str()
+                .expect("URL do cadastro");
+            if arvores
+                .get(&processo)
+                .and_then(|interacao| html(interacao).ok())
+                .and_then(|arvore| {
+                    ler_link(&instalacao, &arvore, &documento, &processo)
+                        .ok()
+                        .flatten()
+                })
+                .is_some_and(|link| link.url == url)
+            {
+                contagem.links_da_arvore += 1;
+            }
+            let corpo = HtmlServido::de_teste(&html(r.interacao).expect("HTML do cadastro"));
+            let dom = arvore(&corpo);
+            let form = super::cadastro_do_documento(&dom, &documento, &processo)
+                .expect("identidade no cadastro");
+            if unidade_html(&dom).ok().flatten().is_some() {
+                contagem.sigla_exibida += 1;
+            }
+            if let Ok(unidade) = id_decimal(url, "infra_unidade_atual") {
+                contagem.url_com_unidade += 1;
+                if let Some(action) = form.atributo("action")
+                    && id_decimal(action, "infra_unidade_atual") == Ok(unidade)
+                {
+                    contagem.formulario_com_unidade += 1;
+                    let alvo = id_decimal(action, "id_documento") == Ok(documento.as_str())
+                        && id_decimal(action, "id_procedimento") == Ok(processo.as_str());
+                    contagem.formulario_com_unidade_e_alvo += usize::from(alvo);
+                }
+            }
+        }
+    });
+    println!("{lidos} cassettes lidas");
+    println!(
+        "instalação | ação | GET 200 | oferta literal na árvore | unidade na URL | unidade no form | unidade e alvo na action | sigla exibida"
+    );
+    for ((instalacao, acao), c) in totais {
+        println!(
+            "{instalacao} | {acao} | {} | {} | {} | {} | {} | {}",
+            c.respostas,
+            c.links_da_arvore,
+            c.url_com_unidade,
+            c.formulario_com_unidade,
+            c.formulario_com_unidade_e_alvo,
+            c.sigla_exibida,
+        );
+    }
+    assert!(lidos > 0);
+}
