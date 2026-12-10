@@ -22,7 +22,7 @@ fn decimal(v: &str) -> bool {
     !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit())
 }
 
-fn consulta(url: &str) -> Option<ConsultaDoControlador> {
+fn consulta(url: &str) -> Option<ConsultaDoControlador<'_>> {
     url.split_once('?')
         .and_then(|(_, q)| ConsultaDoControlador::ler(q).ok())
 }
@@ -64,7 +64,7 @@ fn sigla_controle(json: &serde_json::Value) -> Option<String> {
     gravacao::respostas(json)
         .into_iter()
         .find(|r| r.operacao == "procedimento_controlar" && r.status == 200)
-        .and_then(|r| html_da_resposta(&r.interacao).ok())
+        .and_then(|r| html_da_resposta(r.interacao).ok())
         .and_then(|html| crate::tela_html::HtmlServido::novo(html).ok())
         .and_then(|html| {
             let dom = crate::tela_html::arvore(&html);
@@ -91,17 +91,17 @@ fn auditar(json: &serde_json::Value, medicao: &mut Medicao) {
         }
         if r.status == 200 {
             medicao.gerenciar_200 += 1;
-            if let Some(url) = r.interacao["response"]["url"].as_str() {
-                if url_de_gerenciar_assinada(url) {
-                    medicao.url_assinada += 1;
-                    if let Some(anterior) = urls.insert(url.to_owned(), arvores)
-                        && anterior == arvores
-                    {
-                        medicao.repetida_sem_arvore += 1;
-                    }
+            if let Some(url) = r.interacao["response"]["url"].as_str()
+                && url_de_gerenciar_assinada(url)
+            {
+                medicao.url_assinada += 1;
+                if let Some(anterior) = urls.insert(url.to_owned(), arvores)
+                    && anterior == arvores
+                {
+                    medicao.repetida_sem_arvore += 1;
                 }
             }
-            if let Ok(html) = html_da_resposta(&r.interacao) {
+            if let Ok(html) = html_da_resposta(r.interacao) {
                 let Ok(html_servido) = crate::tela_html::HtmlServido::novo(html.clone()) else {
                     continue;
                 };
@@ -126,32 +126,32 @@ fn auditar(json: &serde_json::Value, medicao: &mut Medicao) {
                         r.interacao["response"]["url"]
                             .as_str()
                             .and_then(id_e_unidade),
-                    ) {
-                        if id == id_url && unidade == unidade_url {
-                            medicao.id_unidade_na_lista_200 += 1;
-                        }
+                    ) && id == id_url
+                        && unidade == unidade_url
+                    {
+                        medicao.id_unidade_na_lista_200 += 1;
                     }
                 }
-                if let (Some(sigla), Some(unidade)) = (&sigla, unidade_no_html(&html)) {
-                    if sigla == &unidade {
-                        medicao.gerenciar_com_sigla += 1;
-                    }
+                if let (Some(sigla), Some(unidade)) = (&sigla, unidade_no_html(&html))
+                    && sigla == &unidade
+                {
+                    medicao.gerenciar_com_sigla += 1;
                 }
             }
         } else if r.status == 302 {
             medicao.gerenciar_302 += 1;
-            if let Some(loc) = gravacao::localizacao(&r.interacao) {
-                if consulta(loc).is_some_and(|q| q.acao() == Ok("acompanhamento_cadastrar")) {
-                    if let (Some((id, unidade)), Some((id_url, unidade_url))) = (
-                        id_e_unidade(loc),
-                        r.interacao["response"]["url"]
-                            .as_str()
-                            .and_then(id_e_unidade),
-                    ) {
-                        if id == id_url && unidade == unidade_url {
-                            medicao.id_unidade_no_302 += 1;
-                        }
-                    }
+            if let Some(loc) = gravacao::localizacao(r.interacao)
+                && consulta(loc).is_some_and(|q| q.acao() == Ok("acompanhamento_cadastrar"))
+                && let (Some((id, unidade)), Some((id_url, unidade_url))) = (
+                    id_e_unidade(loc),
+                    r.interacao["response"]["url"]
+                        .as_str()
+                        .and_then(id_e_unidade),
+                )
+                && id == id_url
+                && unidade == unidade_url
+            {
+                medicao.id_unidade_no_302 += 1;
                 }
             }
         }
