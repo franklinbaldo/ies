@@ -2,7 +2,7 @@ use super::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-const LOGIN: &[u8] = b"<!doctype html><html><head><meta charset='iso-8859-1'></head><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post'><input id='txtUsuario' name='txtUsuario'><input type='password' id='pwdSenha' name='pwdSenha'><select id='selOrgao' name='selOrgao'><option value='TESTE' selected>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'><button type='submit' id='Acessar' name='Acessar'>Acessar</button></form></body></html>";
+const LOGIN: &[u8] = b"<!doctype html><html><head><meta charset='iso-8859-1'><script>function acaoLogin(n){}</script></head><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post' onsubmit='return acaoLogin(2);'><input id='txtUsuario' name='txtUsuario'><input type='password' id='pwdSenha' name='pwdSenha'><select id='selOrgao' name='selOrgao'><option value='TESTE' selected>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'><button type='submit' id='Acessar' name='Acessar'>Acessar</button></form></body></html>";
 
 fn request(canal: &mut impl Read) -> Vec<u8> {
     let mut cab = Vec::new();
