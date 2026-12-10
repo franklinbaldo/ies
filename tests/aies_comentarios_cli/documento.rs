@@ -207,12 +207,15 @@ fn medir_comentarios_documentais(lista_vazia: bool) {
                 );
                 serde_json::from_slice::<Value>(&saida.stdout).unwrap()
             };
-            (
+            let leituras = (
                 ler(chamar(&frio)),
                 ler(chamar(&frio)),
                 ler(chamar(&sem_indice)),
                 ler(chamar(&direto)),
-            )
+            );
+            frio[2] = "OUTRA";
+            assert!(!chamar(&frio).status.success());
+            leituras
         },
     );
     for campo in ["numero", "id_documento", "processo", "total", "comentarios"] {
@@ -226,7 +229,7 @@ fn medir_comentarios_documentais(lista_vazia: bool) {
     let extra = u64::from(lista_vazia);
     assert_eq!(frio["total"], 1 - extra);
     assert_eq!(frio["requisicoes"], 4 + extra, "{eventos:?}");
-    assert_eq!(quente["requisicoes"], 3 + extra, "{eventos:?}");
+    assert_eq!(quente["requisicoes"], 1 + extra, "{eventos:?}");
     assert_eq!(sem_indice["requisicoes"], 4 + extra, "{eventos:?}");
     assert_eq!(direto["requisicoes"], 1 + extra, "{eventos:?}");
     let normal = [
@@ -238,7 +241,7 @@ fn medir_comentarios_documentais(lista_vazia: bool) {
     let direto = ["GET comentario_listar"];
     let esperado = [
         normal.as_slice(),
-        &normal[1..],
+        direto.as_slice(),
         normal.as_slice(),
         direto.as_slice(),
     ]
@@ -250,5 +253,13 @@ fn medir_comentarios_documentais(lista_vazia: bool) {
             .chain(lista_vazia.then_some("GET comentario_cadastrar"))
     })
     .collect::<Vec<_>>();
-    assert_eq!(eventos, esperado);
+    let (consultas, unidade_divergente) = eventos.split_at(esperado.len());
+    assert_eq!(consultas, esperado);
+    assert!(!unidade_divergente.is_empty(), "{eventos:?}");
+    assert!(
+        unidade_divergente
+            .iter()
+            .all(|evento| !evento.contains("comentario_")),
+        "{eventos:?}"
+    );
 }

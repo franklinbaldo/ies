@@ -18,9 +18,6 @@ pub(super) fn tentar<V: EnvioDoProcesso>(
     instalacao: &Instalacao,
     rede: &mut Contador<'_, V>,
 ) -> Result<Option<LeituraDosComentarios>, FalhaDaLeituraDosComentarios> {
-    if pedido.unidade.is_some() {
-        return Ok(None);
-    }
     let numero = pedido.numero.as_str();
     let Some(vinculo) = indice.documento_por_numero(instalacao, numero) else {
         return Ok(None);
@@ -36,6 +33,13 @@ pub(super) fn tentar<V: EnvioDoProcesso>(
     };
     let cookie = sessao.cookie.lido()?;
     let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
+    if pedido.unidade.is_some_and(|pedida| {
+        indice
+            .unidade_observada(instalacao, &geracao)
+            .is_none_or(|observada| !pedida.split_whitespace().eq(observada.split_whitespace()))
+    }) {
+        return Ok(None);
+    }
     let alvo = alvo_documental(&vinculo.id_procedimento, &vinculo.id_documento);
     let chave = ChaveDoLink {
         geracao_sessao: &geracao,
@@ -51,6 +55,12 @@ pub(super) fn tentar<V: EnvioDoProcesso>(
     let relacao = url
         .strip_prefix(&base)
         .filter(|_| unidade_dos_links(url).as_ref() == Ok(&unidade))
+        .filter(|_| {
+            pedido.unidade.is_none()
+                || id_decimal(sessao.url_do_controle, "infra_sistema").is_ok_and(|sistema| {
+                    crate::colheita_do_controle::compativel_com_unidade(url, sistema, &unidade)
+                })
+        })
         .and_then(|href| {
             let relacao = id_decimal(href, RELACAO).ok()?;
             conferir_url(instalacao, href, ACAO, &vinculo.id_procedimento, relacao).ok()?;
