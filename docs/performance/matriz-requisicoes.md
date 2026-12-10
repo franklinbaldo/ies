@@ -42,11 +42,11 @@ A matriz inclui as operações de [processo](matriz-requisicoes-processos-docume
 
 | Operação | Cenário | HTTP ao SEI | Fonte |
 | --- | --- | --- | --- |
-| `assunto.buscar` | Autocomplete independente | 3 → 2 | [PEN3](https://github.com/franklinbaldo/ies/pull/1254) |
+| `assunto.buscar` | Autocomplete independente | 3 sem índice, 2 com o link da pesquisa guardado e 1 POST com a oferta de autocomplete da mesma sessão e unidade | [PEN3](https://github.com/franklinbaldo/ies/pull/1254) · [Bancada CLI](https://github.com/franklinbaldo/ies/actions/runs/48558990434) |
 | `base_conhecimento.buscar` | Pesquisa ou abertura de artigo, com ou sem a oferta do menu na mesma sessão e unidade | 3 → 2 na pesquisa; 4 → 3 ao abrir o artigo | [Bancada CLI](../../tests/aies_documento_cli/testes_base_conhecimento.rs) · [Código](../../src/base_conhecimento_cli.rs) |
 | `cadastro.listar` | Catálogo de tipos completo ou com filtro Todos | 2 → 1 com a oferta da mesma sessão e unidade. Se a página inicial for parcial, some 1 POST para o filtro | [Bancada CLI](../../tests/aies_processo_criar_cli/catalogo.rs) · [Replay de Goiás](../../src/processo_criar/catalogo/acervo.rs) |
 | `cli.esquema` | Lista os comandos de primeiro nível | 0 | [Contrato](../../contracts/cli/esquema.md) · [Bancada CLI](../../tests/cli_contract.rs) |
-| `contato.buscar` | Autocomplete independente | 3 → 2 pelo caminho compartilhado | [PEN3](../validacao-live/2026-12-09-pen3-reuso-contato.md) · [Código](../../src/catalogo_buscar_cli.rs) |
+| `contato.buscar` | Autocomplete independente | 3 sem índice, 2 com o link da pesquisa guardado e 1 POST com a oferta de autocomplete da mesma sessão e unidade | [PEN3](../validacao-live/2026-12-09-pen3-reuso-contato.md) · [Código](../../src/catalogo_buscar_cli.rs) · [Replay de reúso PEN3](https://github.com/franklinbaldo/ies/actions/runs/48558358889) |
 | `credenciais.cofre` | Salvar, consultar ou excluir no cofre | 0 | [Contrato](../../contracts/cli/credenciais.md) |
 | `grupo_acompanhamento.alterar` | Renomear grupo | 4 → 2 na prévia e 6 → 4 na confirmação com catálogo indexado | [Bancada](../../tests/aies_acompanhamento_cli/reuso_grupos.rs) |
 | `grupo_acompanhamento.criar` | Cadastrar grupo; a prévia obrigatória pode aquecer o catálogo para a confirmação seguinte | 4 → 2 na prévia e 6 → 4 na confirmação com catálogo indexado. Jornada prévia + confirmação: 10 sem índice e 8 com índice inicialmente vazio; o custo da prévia (4) está incluído nos dois totais | [Bancada A/B da jornada](../../tests/aies_acompanhamento_cli/reuso_grupos.rs) · [Bancada de reuso](../../tests/aies_acompanhamento_cli/reuso_grupos.rs) |
