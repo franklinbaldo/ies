@@ -143,6 +143,10 @@ Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez
 releitura do NUP, ID e igualdade do cadastro lido, exceto os campos solicitados.
 Resposta 302/200 ou perdida não prova efeito nem rollback; sem retry.
 Divergência ou falha de releitura sai 1 sem JSON de sucesso.
+Se o 302 publicar `arvore_visualizar` do mesmo processo, com hash e sistema/unidade
+iguais à action submetida, a confirmação lê essa árvore e o cadastro nela publicado.
+Oferta inválida, árvore recusada ou cadastro ausente usa a releitura anterior por
+`procedimento_trabalhar`; a unidade conferida antes do POST e o POST único permanecem.
 Quando uma falha de resposta é reconciliada pela releitura,
 `reconciliado_por_leitura` é true. A prévia conserva false em
 `alterado` e `confirmado`.

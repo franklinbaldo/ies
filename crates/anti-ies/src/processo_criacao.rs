@@ -183,7 +183,16 @@ fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: 
 
 /// Projeta propriedades somente de um processo realmente criado no SQLite.
 /// A leitura do IES confere NUP, tipo, descricao e nivel nesta mesma identidade.
+#[cfg(test)]
 fn propriedades_html(criado: &Criado, tipos: &[TipoDeProcesso]) -> Resposta {
+    propriedades_html_com_contexto(criado, tipos, "")
+}
+
+fn propriedades_html_com_contexto(
+    criado: &Criado,
+    tipos: &[TipoDeProcesso],
+    contexto: &str,
+) -> Resposta {
     let p = escapar(&criado.id_procedimento);
     let nup = escapar(&criado.nup);
     let tipo_id = escapar(&criado.id_tipo);
@@ -249,7 +258,7 @@ fn propriedades_html(criado: &Criado, tipos: &[TipoDeProcesso]) -> Resposta {
     // Data fixa do relógio sintético (mesmo ano do NUP simulado).
     Resposta::html(format!(
         "<html><body><form id='frmProcedimentoCadastro' method='post' \
-         action='controlador.php?acao=procedimento_alterar&amp;id_procedimento={p}&amp;infra_hash={HASH}'>\
+         action='controlador.php?acao=procedimento_alterar&amp;id_procedimento={p}{contexto}&amp;infra_hash={HASH}'>\
          <input type='hidden' id='hdnProtocoloFormatado' name='hdnProtocoloFormatado' value='{nup}'>\
          <input type='hidden' id='hdnIdProcedimento' name='hdnIdProcedimento' value='{p}'>\
          <input type='hidden' id='hdnIdTipoProcedimento' name='hdnIdTipoProcedimento' value='{tipo_id}'>\
@@ -280,6 +289,7 @@ pub(crate) fn propriedades(
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
+    let contexto = escopo::do_alvo(alvo).map_or_else(String::new, escopo::Escopo::query_html);
     let alteracao =
         metodo == "POST" && parametro_unico(alvo, "acao") == Some("procedimento_alterar");
     if metodo != "GET" && !alteracao {
@@ -290,7 +300,7 @@ pub(crate) fn propriedades(
     };
     match criacao_processo::ler_criado(banco, instalacao, cenario, id) {
         Ok(Some(criado)) if alteracao => {
-            alteracao::alterar_cadastro(corpo, banco, instalacao, cenario, &criado)
+            alteracao::alterar_cadastro(alvo, corpo, banco, instalacao, cenario, &criado)
         }
         Ok(Some(criado))
             if assuntos_pen3::da_instalacao(instalacao)
@@ -298,10 +308,14 @@ pub(crate) fn propriedades(
                 && criado.interessados.is_empty()
                 && criado.observacoes.is_empty() =>
         {
-            assuntos_pen3::formulario(&criado)
+            assuntos_pen3::formulario(&criado, &contexto)
         }
         Ok(Some(criado)) => match criacao_processo::listar(banco, instalacao, cenario) {
-            Ok(tipos) => propriedades_html(&criado, tipos.as_deref().unwrap_or_default()),
+            Ok(tipos) => propriedades_html_com_contexto(
+                &criado,
+                tipos.as_deref().unwrap_or_default(),
+                &contexto,
+            ),
             Err(_) => Resposta::nova(Estado::DadosInsuficientes),
         },
         Ok(None) => Resposta::nova(Estado::NaoEncontrado),

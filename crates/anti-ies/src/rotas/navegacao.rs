@@ -4,6 +4,18 @@ use crate::{
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 
+pub(super) fn arvore_depois_alteracao(
+    metodo: &str,
+    alvo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+) -> Option<Resposta> {
+    (parametro_unico(alvo, "acao_origem") == Some("procedimento_alterar"))
+        .then(|| processo_envio::navegacao(metodo, alvo, banco, instalacao, cenario))
+        .flatten()
+}
+
 // Responde a visualização de documentos a partir de um único estado SQLite.
 pub(super) fn visualizar(
     metodo: &str,

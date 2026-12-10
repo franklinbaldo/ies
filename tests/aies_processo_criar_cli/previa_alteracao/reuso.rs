@@ -22,6 +22,7 @@ const ABERTURA_QUENTE: &[&str] = &[
 ];
 const FORMULARIO: &[&str] = &["GET procedimento_alterar 200"];
 const SALVAR: &[&str] = &["POST procedimento_alterar 302"];
+const RELEITURA: &[&str] = &["GET arvore_visualizar 200", "GET procedimento_alterar 200"];
 
 fn json(saida: &Output, trilha: &[String]) -> serde_json::Value {
     assert!(
@@ -39,17 +40,10 @@ fn medir_alteracao_com_link_de_trabalho_da_mesma_unidade() {
     let (fria, _, fria_trilha, fria_antes, fria_depois) =
         executar_em_bancada(&sem_indice, false, false, banco_com_processo, observar);
     let fria = json(&fria, &fria_trilha);
-    assert_eq!(fria["requisicoes"], 8, "{fria_trilha:?}");
+    assert_eq!(fria["requisicoes"], 7, "{fria_trilha:?}");
     assert_eq!(
         fria_trilha,
-        [
-            ABERTURA_FRIA,
-            FORMULARIO,
-            SALVAR,
-            ABERTURA_QUENTE,
-            FORMULARIO
-        ]
-        .concat()
+        [ABERTURA_FRIA, FORMULARIO, SALVAR, RELEITURA].concat()
     );
 
     let (previa, quente, (trilha_previa, trilha_quente), antes, depois) =
@@ -82,7 +76,7 @@ fn medir_alteracao_com_link_de_trabalho_da_mesma_unidade() {
     assert_eq!(previa["requisicoes"], 4, "{trilha_previa:?}");
     assert_eq!(trilha_previa, [ABERTURA_FRIA, FORMULARIO].concat());
     let quente = json(&quente.unwrap(), &trilha_quente);
-    assert_eq!(quente["requisicoes"], 7, "{trilha_quente:?}");
+    assert_eq!(quente["requisicoes"], 6, "{trilha_quente:?}");
     assert_eq!(
         trilha_quente,
         [
@@ -91,8 +85,7 @@ fn medir_alteracao_com_link_de_trabalho_da_mesma_unidade() {
             ABERTURA_QUENTE,
             FORMULARIO,
             SALVAR,
-            ABERTURA_QUENTE,
-            FORMULARIO
+            RELEITURA
         ]
         .concat()
     );
@@ -110,4 +103,48 @@ fn medir_alteracao_com_link_de_trabalho_da_mesma_unidade() {
     let mut esperado = antes;
     esperado.especificacao = NOVA.to_owned();
     assert_eq!(depois, esperado);
+}
+
+#[test]
+fn redirecionamento_de_outro_processo_cai_no_fallback_sem_repetir_post() {
+    let args = [
+        "--json",
+        "--unidade",
+        "TESTE",
+        "processo",
+        "alterar",
+        NUP,
+        "--especificacao",
+        "Forçar fallback da releitura",
+        "--confirmar",
+    ];
+    let (saida, _, trilha, antes, depois) =
+        executar_em_bancada(&args, false, false, banco_com_processo, observar);
+    let resultado = json(&saida, &trilha);
+    assert_eq!(
+        trilha,
+        [
+            ABERTURA_FRIA,
+            FORMULARIO,
+            SALVAR,
+            ABERTURA_QUENTE,
+            FORMULARIO
+        ]
+        .concat()
+    );
+    assert_eq!(resultado["requisicoes"], 8, "{trilha:?}");
+    assert_eq!(
+        trilha
+            .iter()
+            .filter(|passo| passo.starts_with("POST procedimento_alterar "))
+            .count(),
+        1,
+        "{trilha:?}"
+    );
+    assert_eq!(
+        resultado["especificacao_pedida"],
+        "Forçar fallback da releitura"
+    );
+    assert_eq!(depois.especificacao, "Forçar fallback da releitura");
+    assert_eq!(antes.especificacao, "Cadastro anterior");
 }
