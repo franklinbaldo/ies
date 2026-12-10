@@ -345,6 +345,118 @@ fn cache_documental_nao_muda_de_identidade_para_nup_explicito() {
 }
 
 #[test]
+fn previa_mover_mede_caminho_frio_e_apos_abrir_origem_no_mesmo_sqlite() {
+    for unidade in [None, Some("TESTE")] {
+        let mut previa_args = vec!["--json"];
+        if let Some(unidade) = unidade {
+            previa_args.extend(["--unidade", unidade]);
+        }
+        previa_args.extend([
+            "documento",
+            "--processo",
+            NUP_A,
+            "mover",
+            DOC_PDF,
+            "--para",
+            super::apoio::NUP_B,
+            "--motivo",
+            "Conferência do vínculo",
+        ]);
+        let (fria, trilha_fria) = apoio::executar_movimento(false, &previa_args);
+
+        let mut abertura_args = vec!["--json"];
+        if let Some(unidade) = unidade {
+            abertura_args.extend(["--unidade", unidade]);
+        }
+        abertura_args.extend([
+            "processo",
+            NUP_A,
+            "--sem-andamentos",
+            "--sem-propriedades",
+            "--sem-marcadores",
+        ]);
+        let (
+            abertura_sem_indice,
+            previa_sem_indice,
+            trilha_abertura_sem_indice,
+            trilha_previa_sem_indice,
+        ) = apoio::previa_apos_abrir_processo(false, &abertura_args, &previa_args);
+        let (abertura_indice, previa_indice, trilha_abertura_indice, trilha_previa_indice) =
+            apoio::previa_apos_abrir_processo(true, &abertura_args, &previa_args);
+
+        for (saida, trilha) in [
+            (&fria, &trilha_fria),
+            (&previa_sem_indice, &trilha_previa_sem_indice),
+            (&previa_indice, &trilha_previa_indice),
+        ] {
+            assert!(
+                saida.status.success(),
+                "{trilha:?}; {}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+            let valor = json(saida);
+            assert_eq!(valor["confirmado"], false, "{trilha:?}");
+            assert_eq!(valor["alterado"], false, "{trilha:?}");
+            assert_eq!(valor["numero"], DOC_PDF, "{trilha:?}");
+            assert_eq!(valor["id_documento"], ID_PDF, "{trilha:?}");
+            assert_eq!(valor["processo_origem"], NUP_A, "{trilha:?}");
+            assert_eq!(valor["processo_destino"], super::apoio::NUP_B, "{trilha:?}");
+            assert_eq!(valor["requisicoes"], trilha.len(), "{trilha:?}");
+            assert!(
+                trilha.iter().all(|acao| acao != "POST documento_mover"),
+                "a prévia não envia POST mutador: {trilha:?}"
+            );
+        }
+        for (saida, trilha) in [
+            (&abertura_sem_indice, &trilha_abertura_sem_indice),
+            (&abertura_indice, &trilha_abertura_indice),
+        ] {
+            assert!(saida.status.success(), "{trilha:?}");
+            assert_eq!(json(saida)["numero"], NUP_A);
+            assert!(!trilha.iter().any(|acao| acao == "POST documento_mover"));
+        }
+        let abertura = [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+        ];
+        let previa_fria = [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_mover",
+            "POST sem_acao",
+        ];
+        let previa_quente = [
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_mover",
+            "POST sem_acao",
+        ];
+        assert_eq!(acoes(&trilha_fria), previa_fria, "unidade={unidade:?}");
+        assert_eq!(acoes(&trilha_abertura_sem_indice), abertura);
+        assert_eq!(acoes(&trilha_abertura_indice), abertura);
+        assert_eq!(acoes(&trilha_previa_sem_indice), previa_fria);
+        assert_eq!(acoes(&trilha_previa_indice), previa_quente);
+        assert_eq!(trilha_fria.len(), 6);
+        assert_eq!(trilha_abertura_sem_indice.len(), 4);
+        assert_eq!(trilha_abertura_indice.len(), 4);
+        assert_eq!(trilha_previa_sem_indice.len(), 6);
+        assert_eq!(trilha_previa_indice.len(), 4);
+        eprintln!(
+            "unidade explícita={}; prévia direta fria=6; abertura sem índice={} e prévia adicional={}; abertura com índice inicialmente vazio={} e prévia adicional={}",
+            unidade.is_some(),
+            trilha_abertura_sem_indice.len(),
+            trilha_previa_sem_indice.len(),
+            trilha_abertura_indice.len(),
+            trilha_previa_indice.len()
+        );
+    }
+}
+
+#[test]
 fn unidade_explicita_mantem_a_validacao_da_tela_de_trabalho() {
     let destino = PastaDeSaida::nova("mover-baixar-unidade-explicita");
     let mover = [
