@@ -38,7 +38,7 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
                 origem: referencias.origem(),
                 cookie: referencias.cookie(),
             };
-            processo_comentarios_web::ler_com_controle_do_relogin(
+            processo_comentarios_web::ler(
                 &sessao,
                 &nup,
                 cli.unidade.as_deref(),

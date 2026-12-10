@@ -316,16 +316,6 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
     unidade: Option<&str>,
     indice: &IndiceLocal,
     envio: &mut V,
-) -> Result<Resultado, ErroProcessoComentarios> {
-    ler_com_controle_do_relogin(sessao, nup, unidade, indice, envio, None)
-}
-
-pub(crate) fn ler_com_controle_do_relogin<V: EnvioDoProcesso>(
-    sessao: &SessaoDoProcesso<'_>,
-    nup: &NumeroProcesso,
-    unidade: Option<&str>,
-    indice: &IndiceLocal,
-    envio: &mut V,
     controle: Option<crate::transporte::envio_post::TelaDoControle>,
 ) -> Result<Resultado, ErroProcessoComentarios> {
     let instalacao = crate::instalacao::Instalacao::interpretar(sessao.origem).ok_or(

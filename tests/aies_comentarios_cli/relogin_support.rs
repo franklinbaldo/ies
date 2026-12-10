@@ -75,7 +75,7 @@ pub(super) fn atender_conexao_tunel(
         && cookie_b
     {
         let linha = if sinais.oferecer_processo_no_controle.load(Ordering::SeqCst) {
-            "<tr id='P10'><td><a href='controlador.php?acao=procedimento_trabalhar&amp;id_procedimento=10&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'>00001.000001/2026-01</a></td></tr>"
+            "<tr id='P10'><td><a class='processoNaoVisualizado' href='controlador.php?acao=procedimento_trabalhar&amp;id_procedimento=10&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'>00001.000001/2026-01</a></td></tr>"
         } else {
             ""
         };
