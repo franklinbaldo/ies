@@ -170,6 +170,11 @@ fn medir(indice: bool) -> Medicao {
             |row| row.get(0),
         )
         .unwrap();
+    let detalhe = bloco_detalhe::ler(&banco, &instalacao, CENARIO, Tipo::Assinatura, novo)
+        .unwrap()
+        .unwrap();
+    assert_eq!(detalhe.total, 1);
+    assert_eq!(detalhe.itens[0].documento.as_deref(), Some(DOC));
     let destinos = iesei::bloco_destino_sintetico::ler(&banco, &instalacao, CENARIO, novo)
         .unwrap()
         .unwrap()
@@ -213,6 +218,8 @@ fn criar_preparar_destino_incluir_e_disponibilizar_com_indice_frio_ou_desligado(
         totais(&desligado),
         totais(&frio)
     );
+    assert_eq!(totais(&desligado), vec![5, 10, 11, 2, 5, 10]);
+    assert_eq!(totais(&frio), vec![5, 8, 9, 1, 4, 8]);
     for medicao in [&desligado, &frio] {
         for (etapa, (trilha, acao)) in medicao
             .trilhas
@@ -248,6 +255,7 @@ fn criar_preparar_destino_incluir_e_disponibilizar_com_indice_frio_ou_desligado(
     }
     assert_eq!(desligado.recibos, frio.recibos);
     assert_eq!(desligado.estado_bloco, "Disponibilizado");
+    assert_eq!(desligado.recibos[5]["disponibilizado"], true);
     assert_eq!(frio.estado_bloco, desligado.estado_bloco);
     assert_eq!(
         desligado.destinos,
