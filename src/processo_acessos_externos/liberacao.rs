@@ -1,6 +1,6 @@
 //! Disponibilização integral para um contato oferecido pelo SEI.
 use super::liberacao_oferta::{ACAO, AUTOCOMPLETE, COMPLEMENTO, FORMULARIO, destino};
-use super::{ler, link_dos_acessos_externos, texto};
+use super::{UsoDaLista, abrir_lista, ler_lista, mesmo_escopo, texto};
 use crate::acao_do_sei::AcaoAjaxDoSei;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
@@ -11,9 +11,9 @@ use crate::formulario_web::{
 };
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
-use crate::processo_concluir::escrita::{Contador, leitura, obter_tela};
+use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::{EnvioDoProcesso, abrir_para_escrever};
+use crate::processo_obter::EnvioDoProcesso;
 use crate::resposta_ajax::RespostaAjax;
 use crate::tela_html::{arvore, javascript::url_de_autocomplete};
 use crate::transporte::decodificar_resposta_xml;
@@ -302,30 +302,36 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
         let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let (aberto, acoes) = abrir_para_escrever(
+        let lista = abrir_lista(
             sessao,
-            &leitura(numero, cli.unidade.as_deref(), true),
+            numero,
+            cli.unidade.as_deref(),
             indice,
             &mut rede,
+            UsoDaLista::Liberacao,
         )?;
-        let processo = aberto.arvore.processo;
-        let lista = link_dos_acessos_externos(&instalacao, &acoes.html_da_arvore, &processo.id)?;
-        let (html, mime) = obter_tela(&mut rede, &acoes.cookie, &lista)?;
+        let processo = &lista.id_processo;
         let tela = TelaServida {
-            url: &lista,
-            html: &html,
-            codificacao: codificacao_da_tela(&mime).context("CharsetDeAcessoExternoInesperado")?,
+            url: &lista.url,
+            html: &lista.html,
+            codificacao: codificacao_da_tela(&lista.mime)
+                .context("CharsetDeAcessoExternoInesperado")?,
         };
         let url =
-            destino(&instalacao, &html, &processo.id).context("LiberacaoDeAcessoNaoOferecida")?;
+            destino(&instalacao, &lista.html, processo).context("LiberacaoDeAcessoNaoOferecida")?;
+        if lista.de_oferta_guardada {
+            ensure!(
+                mesmo_escopo(&lista.url, &url),
+                "EscopoDaLiberacaoDivergente"
+            );
+        }
         let remetente = remetente(&tela, de.as_deref())?;
-        let antes = ler(&instalacao, &html, &processo.id)?;
         let contato = resolver_contato(
             &instalacao,
             &tela,
             &mut rede,
-            &acoes.cookie,
-            &processo.id,
+            &lista.cookie,
+            processo,
             destinatario.trim(),
             email.as_deref(),
         )?;
@@ -334,7 +340,7 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
             let post = derivar(
                 &instalacao,
                 &tela,
-                aberto.unidade.as_deref(),
+                lista.sigla.as_deref(),
                 &url,
                 DadosDoEnvio {
                     remetente: &remetente,
@@ -351,17 +357,24 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 anyhow::bail!("LiberacaoDeAcessoExternoIncerta");
             };
             ensure!(
-                aceite_302(redir.localizacao(), redir.url_do_envio(), &processo.id),
+                aceite_302(redir.localizacao(), redir.url_do_envio(), processo),
                 "LiberacaoDeAcessoExternoIncerta"
             );
-            let (depois, _) = obter_tela(&mut rede, &acoes.cookie, &lista)
+            let (depois, _) = obter_tela(&mut rede, &lista.cookie, &lista.url)
                 .context("LiberacaoDeAcessoExternoIncerta")?;
-            let resultado = ler(&instalacao, &depois, &processo.id)
+            let resultado = ler_lista(&instalacao, &depois, processo)
                 .context("LiberacaoDeAcessoExternoIncerta")?;
+            if lista.de_oferta_guardada {
+                ensure!(
+                    resultado.confere_escopo(&lista.url),
+                    "LiberacaoDeAcessoExternoIncerta"
+                );
+            }
             let novas: Vec<_> = resultado
+                .itens
                 .iter()
                 .filter(|item| {
-                    !antes.iter().any(|a| a.id == item.id)
+                    !lista.itens.iter().any(|a| a.id == item.id)
                         && item.email.eq_ignore_ascii_case(&contato.email)
                         && item.cancelada_em.is_empty()
                         && !item.validade.is_empty()
@@ -379,7 +392,7 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
         };
         if cli.json {
             let mut valor = serde_json::json!({
-                "processo": processo.nup, "estado": estado, "destinatario": contato.nome,
+                "processo": numero.as_str(), "estado": estado, "destinatario": contato.nome,
                 "id_acesso_externo": id_liberado, "dias": dias, "requisicoes": rede.feitas(),
                 "id_contato": contato.id, "email": contato.email,
                 "id_remetente": remetente, "motivo": motivo,
@@ -389,12 +402,21 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
         } else if id_liberado.is_none() {
             println!(
                 "Prévia: liberar acesso externo integral ao processo {} para {:?} (contato {}, e-mail {:?}) por {} dia(s). Remetente: ID {:?}. Motivo: {:?}. Nenhum acesso liberado. Use --confirmar no treinamento.",
-                processo.nup, contato.nome, contato.id, contato.email, dias, remetente, motivo
+                numero.as_str(),
+                contato.nome,
+                contato.id,
+                contato.email,
+                dias,
+                remetente,
+                motivo
             );
         } else {
             println!(
                 "Acesso externo ao processo {} para {} por {} dia(s). Estado {}.",
-                processo.nup, contato.nome, dias, estado
+                numero.as_str(),
+                contato.nome,
+                dias,
+                estado
             );
         }
         Ok(())
