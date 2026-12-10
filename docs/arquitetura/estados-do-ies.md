@@ -19,6 +19,9 @@ documentos locais.
 Os [estados da bancada](estados-da-bancada.md) mostram como o anti-IES
 e o iesei guardam e servem os efeitos que a CLI confere.
 
+Os [estados dos catálogos e do acervo](estados-dos-catalogos-e-do-acervo.md)
+cobrem consultas auxiliares e a verificação das fontes de replay.
+
 ## Fluxos compartilhados
 
 | Fluxo | Onde a transição acontece | Invariante a preservar |
