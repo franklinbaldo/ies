@@ -333,6 +333,13 @@ fn bdd_89_03_cli_nao_ignora_edicao_na_moldura_do_documento() {
 
 #[test]
 fn bdd_89_02_cli_consulta_posterior_observa_versao_publicada() {
+    let sem_indice = preparar_editar_e_reler("__sem_indice");
+    let com_indice = preparar_editar_e_reler("__indice");
+    assert_eq!(sem_indice, [6, 10, 6]);
+    assert_eq!(com_indice, [6, 7, 3]);
+}
+
+fn preparar_editar_e_reler(modo_do_indice: &str) -> [u64; 3] {
     let pasta = Pasta::nova();
     let leitura = executar(
         &pasta,
@@ -345,8 +352,10 @@ fn bdd_89_02_cli_consulta_posterior_observa_versao_publicada() {
             "--saida",
             pasta.0.to_str().unwrap(),
             "--sem-cache",
+            modo_do_indice,
+            "__medir",
         ],
-        6,
+        0,
     );
     assert_eq!(leitura.status.code(), Some(0), "{:?}", json(&leitura));
     let base = fs::read_to_string(pasta.0.join("0011519.v3.html")).unwrap();
@@ -362,11 +371,34 @@ fn bdd_89_02_cli_consulta_posterior_observa_versao_publicada() {
             "--versao",
             "3",
             "--confirmar",
+            modo_do_indice,
+            "__medir",
+            "__eventos",
         ],
-        10,
+        0,
     );
     assert_eq!(salvo.status.code(), Some(0), "{:?}", json(&salvo));
-    assert_eq!(json(&salvo)["versao_criada"], 4);
+    let salvo = json(&salvo);
+    assert_eq!(salvo["versao_criada"], 4);
+    assert_eq!(salvo["releitura_confirmada"], true);
+    let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(
+        eventos
+            .lines()
+            .filter(|evento| *evento == "POST editor_salvar")
+            .count(),
+        1,
+        "{eventos}"
+    );
+    assert_eq!(salvo["requisicoes"], eventos.lines().count());
+    assert!(
+        eventos
+            .split_once("POST editor_salvar\n")
+            .is_some_and(|(_, depois)| depois
+                .lines()
+                .any(|evento| evento == "GET documento_visualizar")),
+        "{eventos}"
+    );
 
     // Novo processo CLI, nova conexão ao mesmo SQLite efêmero do ensaio.
     // A leitura posterior deve encontrar o efeito persistido, sem recriar a fixture.
@@ -383,8 +415,10 @@ fn bdd_89_02_cli_consulta_posterior_observa_versao_publicada() {
             "--saida",
             destino.to_str().unwrap(),
             "--sem-cache",
+            modo_do_indice,
+            "__medir",
         ],
-        6,
+        0,
     );
     assert_eq!(
         releitura.status.code(),
@@ -397,6 +431,11 @@ fn bdd_89_02_cli_consulta_posterior_observa_versao_publicada() {
     let publicada = fs::read_to_string(destino.join("0011519.v4.html")).unwrap();
     assert!(publicada.contains("Texto publicado na quarta versão"));
     assert!(!publicada.contains("Terceira redação"));
+    [
+        json(&leitura)["requisicoes"].as_u64().unwrap(),
+        salvo["requisicoes"].as_u64().unwrap(),
+        json(&releitura)["requisicoes"].as_u64().unwrap(),
+    ]
 }
 
 /// #718: o POST único é aplicado, mas a releitura da versão nova recebe 503.
