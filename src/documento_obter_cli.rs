@@ -146,70 +146,80 @@ fn obter(
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     // Cada tentativa relê a sessão e recomeça do primeiro DOC.
-    let lido = relogin_cli::ler(
+    let ler_com_controle = |controle_login: Option<&crate::sessao_login::ControleDoRelogin>| {
+        let referencias = transporte::sessao::ReferenciasDaSessao::ler(
+            &arquivos.url_controle,
+            &arquivos.origem,
+            &arquivos.cookie,
+        )
+        .map_err(FalhaDoDocumento::Sessao)?;
+        let sessao = SessaoDoProcesso {
+            url_do_controle: referencias.url_do_controle(),
+            origem: referencias.origem(),
+            cookie: referencias.cookie(),
+        };
+        let host = crate::instalacao::Instalacao::interpretar(referencias.origem())
+            .ok_or(FalhaDoDocumento::Sessao(
+                transporte::FalhaTransporte::OrigemNaoAutorizada,
+            ))?
+            .host()
+            .to_owned();
+        let mut controle_do_relogin =
+            relogin_cli::tela_do_proprio_relogin(&referencias, controle_login);
+        let mut arvore_compartilhada: Option<ArvoreDoLote> = None;
+        let lidos = lote::ler_lote(numeros, ocultar_inacessiveis, |numero| {
+            let pedido = PedidoDoDocumento {
+                numero,
+                unidade: cli.unidade.as_deref(),
+                processo,
+                anexo: PedidoDoAnexo {
+                    limite,
+                    saida,
+                    cache_host: versoes.cache.then_some(host.as_str()),
+                },
+            };
+            let mut resultado = if let (Some(nup), Some(arvore)) =
+                (processo, arvore_compartilhada.as_ref())
+                && arvore.nup == nup.as_str()
+            {
+                obter_documento_na_arvore_do_lote(
+                    &sessao,
+                    &pedido,
+                    versoes,
+                    &indice,
+                    &mut EnvioHttps,
+                    com_propriedades,
+                    arvore,
+                )
+            } else {
+                obter_documento_com_propriedades(
+                    &sessao,
+                    &pedido,
+                    versoes,
+                    &indice,
+                    &mut EnvioHttps,
+                    com_propriedades,
+                    controle_do_relogin.take(),
+                )
+            };
+            if let Ok(documento) = &mut resultado {
+                arvore_compartilhada = documento.arvore_do_lote.take();
+            }
+            resultado
+        })?;
+        Ok::<_, FalhaDoDocumento>((lidos, host))
+    };
+    let lido = relogin_cli::ler_reusando_controle(
         &arquivos,
         &indice,
         cli.unidade.as_deref(),
         FalhaDoDocumento::sessao_encerrada,
-        || {
-            let referencias = transporte::sessao::ReferenciasDaSessao::ler(
-                &arquivos.url_controle,
-                &arquivos.origem,
-                &arquivos.cookie,
-            )
-            .map_err(FalhaDoDocumento::Sessao)?;
-            let sessao = SessaoDoProcesso {
-                url_do_controle: referencias.url_do_controle(),
-                origem: referencias.origem(),
-                cookie: referencias.cookie(),
-            };
-            let host = crate::instalacao::Instalacao::interpretar(referencias.origem())
-                .ok_or(FalhaDoDocumento::Sessao(
-                    transporte::FalhaTransporte::OrigemNaoAutorizada,
-                ))?
-                .host()
-                .to_owned();
-            let mut arvore_compartilhada: Option<ArvoreDoLote> = None;
-            let lidos = lote::ler_lote(numeros, ocultar_inacessiveis, |numero| {
-                let pedido = PedidoDoDocumento {
-                    numero,
-                    unidade: cli.unidade.as_deref(),
-                    processo,
-                    anexo: PedidoDoAnexo {
-                        limite,
-                        saida,
-                        cache_host: versoes.cache.then_some(host.as_str()),
-                    },
-                };
-                let mut resultado = if let (Some(nup), Some(arvore)) =
-                    (processo, arvore_compartilhada.as_ref())
-                    && arvore.nup == nup.as_str()
-                {
-                    obter_documento_na_arvore_do_lote(
-                        &sessao,
-                        &pedido,
-                        versoes,
-                        &indice,
-                        &mut EnvioHttps,
-                        com_propriedades,
-                        arvore,
-                    )
-                } else {
-                    obter_documento_com_propriedades(
-                        &sessao,
-                        &pedido,
-                        versoes,
-                        &indice,
-                        &mut EnvioHttps,
-                        com_propriedades,
-                    )
-                };
-                if let Ok(documento) = &mut resultado {
-                    arvore_compartilhada = documento.arvore_do_lote.take();
-                }
-                resultado
-            })?;
-            Ok::<_, FalhaDoDocumento>((lidos, host))
+        || ler_com_controle(None),
+        |relogado| match relogado {
+            crate::sessao_login::Relogado::LoginRealizado { controle, .. } => {
+                Some(ler_com_controle(Some(&controle)))
+            }
+            crate::sessao_login::Relogado::GeracaoJaTrocada => None,
         },
     );
     match lido {
