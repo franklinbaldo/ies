@@ -3,11 +3,19 @@ use super::{Modo, NUP, Value, com_bancada, ponto_de_controle_estado};
 #[test]
 fn consultar_ponto_prepara_previa_e_confirmacao() {
     const LER: &[&str] = &["--json", "processo", "pontos-de-controle", NUP, "__indice"];
-    for retirada in [false, true] {
+    for (retirada, unidade) in [
+        (false, None),
+        (true, None),
+        (false, Some("TESTE")),
+        (true, Some("TESTE")),
+    ] {
         let ([antes, previa, recibo, depois], eventos) =
             com_bancada(Modo::Completa, ponto_de_controle_estado, |chamar| {
                 let ler = |args: &[&str]| {
-                    let saida = chamar(args);
+                    let unidade_global =
+                        unidade.map_or_else(Vec::new, |sigla| vec!["--unidade", sigla]);
+                    let args = [unidade_global.as_slice(), args].concat();
+                    let saida = chamar(&args);
                     assert!(
                         saida.status.success(),
                         "{}",
@@ -30,6 +38,11 @@ fn consultar_ponto_prepara_previa_e_confirmacao() {
             });
         let solicitado = if retirada { Value::Null } else { "02".into() };
         assert_eq!(antes["ponto_atual"], "01");
+        if let Some(sigla) = unidade {
+            for saida in [&antes, &previa, &recibo, &depois] {
+                assert_eq!(saida["unidade"], sigla);
+            }
+        }
         assert_eq!(previa["estado"], "previa");
         assert_eq!(recibo["estado"], "confirmado");
         assert_eq!(recibo["id_procedimento"], "10");

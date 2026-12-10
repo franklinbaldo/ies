@@ -105,7 +105,7 @@ fn cli_ler_ponto_opcoes_e_historico_sem_escrita() {
 }
 
 #[test]
-fn trabalho_guardado_reduz_leitura_de_pontos_com_unidade_conferida() {
+fn oferta_guardada_reduz_leitura_de_pontos_com_unidade_conferida() {
     let (saidas, eventos) = com_bancada(
         Modo::Completa,
         || {
@@ -130,7 +130,14 @@ fn trabalho_guardado_reduz_leitura_de_pontos_com_unidade_conferida() {
         },
         |chamar| {
             let sem_indice = [COMANDO, &["__sem_indice"]].concat();
-            (chamar(COMANDO), chamar(COMANDO), chamar(&sem_indice))
+            let mut outra_unidade = COMANDO.to_vec();
+            outra_unidade[2] = "OUTRA";
+            (
+                chamar(COMANDO),
+                chamar(COMANDO),
+                chamar(&sem_indice),
+                chamar(&outra_unidade),
+            )
         },
     );
     let json = |saida: &std::process::Output| -> Value {
@@ -166,23 +173,28 @@ fn trabalho_guardado_reduz_leitura_de_pontos_com_unidade_conferida() {
         assert_eq!(primeira[chave], sem_indice[chave], "campo {chave}");
     }
     assert_eq!(primeira["requisicoes"], 4);
-    assert_eq!(segunda["requisicoes"], 3);
+    assert_eq!(segunda["requisicoes"], 1);
     assert_eq!(sem_indice["requisicoes"], 4);
+    assert!(!saidas.3.status.success());
     assert_eq!(
-        eventos,
+        eventos[..9],
         [
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET andamento_situacao_gerenciar",
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
             "GET andamento_situacao_gerenciar",
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
             "GET andamento_situacao_gerenciar",
         ]
+    );
+    assert!(!eventos[9..].is_empty());
+    assert!(
+        eventos[9..]
+            .iter()
+            .all(|evento| evento != "GET andamento_situacao_gerenciar")
     );
 }
 
@@ -492,7 +504,7 @@ fn alterar_e_retirar_mede_arvore_fria_e_aquecida_sem_repetir_leitura_antes_do_po
             );
             assert_eq!(
                 aquecida.1.len(),
-                if confirmar { 5 } else { 3 },
+                if confirmar { 3 } else { 1 },
                 "contagem aquecida; retirada={retirada} confirmar={confirmar}: {:?}",
                 aquecida.1
             );

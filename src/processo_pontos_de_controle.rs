@@ -254,7 +254,12 @@ fn consultar<V: EnvioDoProcesso>(
         alvo: "",
     });
     let sistema = id_decimal(sessao.url_do_controle, "infra_sistema").ok();
-    if unidade.is_none()
+    let sigla = unidade.and_then(|pedida| {
+        indice
+            .unidade_observada(&instalacao, &geracao)
+            .filter(|observada| observada == pedida)
+    });
+    if (unidade.is_none() || sigla.is_some())
         && let Some(sistema) = sistema
         && let Some(id) = indice.id_por_nup(&instalacao, numero.as_str())
         && let Some((chave, link)) = escopo.and_then(|escopo| {
@@ -279,7 +284,7 @@ fn consultar<V: EnvioDoProcesso>(
                     if let Ok(pontos) = ler_tela(&html, &instalacao, &id, &url) {
                         return Ok(Consulta {
                             id,
-                            unidade: None,
+                            unidade: sigla,
                             pontos,
                             tela: TelaDoGerenciador { url, html, mime },
                         });
