@@ -9,21 +9,6 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco_estado::EstadoDoBloco;
 use crate::instalacao::Instalacao;
 
-/// Resolve o bloco em listas novas. Um catálogo incompleto volta pelo Controle.
-pub(crate) fn ler_bloco_por_numero_via<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
-    unidade_esperada: Option<&str>,
-    numero: &str,
-    colheita: &Colheita<'_>,
-    envio: &mut V,
-) -> Result<Lido, FalhaLeitura> {
-    ler_bloco_por_numero(
-        Abertura::nova(sessao, colheita, envio),
-        unidade_esperada,
-        numero,
-    )
-}
-
 /// Resolve somente entre categorias que aceitam o alvo do chamador. A lista
 /// tipada ainda é lida fresca para comprovar ausência e colisões.
 pub(crate) fn ler_bloco_por_numero_via_tipos<V: EnvioDoControle>(

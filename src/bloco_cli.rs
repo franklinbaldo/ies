@@ -28,9 +28,7 @@ mod paginacao;
 mod reabrir;
 mod resolucao;
 mod retirar;
-pub(crate) use resolucao::{
-    ler_bloco_por_numero_via, ler_bloco_por_numero_via_tipos, ler_detalhe_da_lista_via,
-};
+pub(crate) use resolucao::{ler_bloco_por_numero_via_tipos, ler_detalhe_da_lista_via};
 
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
