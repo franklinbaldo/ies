@@ -92,6 +92,16 @@ fn pagina_da_arvore(banco: &Connection, origem: &Instalacao, cenario: &str, id: 
     let Ok(Some(processo)) = modelo::ler_processo(banco, origem, cenario, id) else {
         return Resposta::nova(Estado::NaoEncontrado);
     };
+    arvore_do_processo_cadastrado(banco, origem, cenario, &processo)
+}
+
+pub(crate) fn arvore_do_processo_cadastrado(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    processo: &modelo::Processo,
+) -> Resposta {
+    let id = &processo.id;
     let Ok(nos) = crate::documento_arvore::nos_do_processo(banco, origem, cenario, id) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
