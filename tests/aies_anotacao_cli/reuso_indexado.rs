@@ -133,8 +133,7 @@ fn executar_jornada(
         );
     }
     let previa: Value = serde_json::from_slice(&previa.stdout).unwrap();
-    let previa_quente =
-        previa_quente.map(|saida| serde_json::from_slice(&saida.stdout).unwrap());
+    let previa_quente = previa_quente.map(|saida| serde_json::from_slice(&saida.stdout).unwrap());
     let confirmacao: Value = serde_json::from_slice(&confirmacao.stdout).unwrap();
     (
         previa,
