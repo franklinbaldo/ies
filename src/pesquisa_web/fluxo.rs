@@ -317,6 +317,12 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
     let unidade = &aberta.unidade;
     let instalacao = &aberta.instalacao;
     let servida_inicial = servida(&aberta.tela)?;
+    for catalogo in CatalogoDaPesquisa::TODOS {
+        if let Ok(oferta) = super::selecoes::oferta_de_catalogo(&servida_inicial, unidade, catalogo)
+        {
+            colheita.guardar_autocomplete(catalogo.acao(), &oferta);
+        }
+    }
     let selecoes = super::selecoes::resolver(
         envio,
         instalacao,

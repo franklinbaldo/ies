@@ -32,6 +32,7 @@ enum EstadoDeBusca {
     DocumentoExato,
     Paginas,
     PaginasComProcessoDocumental,
+    PaginasComContatoDocumental,
     OfertaRecusada,
     CoorteContraditoria { negativo_primeiro: bool },
     PeriodoProcessual,
@@ -250,6 +251,7 @@ fn executar_com_estado(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> O
         estado,
         EstadoDeBusca::Paginas
             | EstadoDeBusca::PaginasComProcessoDocumental
+            | EstadoDeBusca::PaginasComContatoDocumental
             | EstadoDeBusca::PaginasProcessuais
             | EstadoDeBusca::TextoDocumental(..)
             | EstadoDeBusca::NumeroDocumental(..)
@@ -419,3 +421,6 @@ mod externo_unico;
 
 #[path = "aies_documento_buscar_cli/abrir_resultado.rs"]
 mod abrir_resultado;
+
+#[path = "aies_documento_buscar_cli/catalogo_reuso.rs"]
+mod catalogo_reuso;
