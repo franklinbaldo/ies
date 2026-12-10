@@ -128,7 +128,7 @@ fn concluir_e_reabrir_releem_arvore_publicada() {
     let concluir = ["--json", "processo", "concluir", NUP, "--confirmar"];
     let reabrir = ["--json", "processo", "reabrir", NUP, "--confirmar"];
 
-    for sem_indice in [true, false] {
+    for (sem_indice, reabertura_esperada) in [(true, 7), (false, 5)] {
         let (saidas, trilha, estado) = executar_com_indice(&[&concluir, &reabrir], sem_indice);
         for saida in &saidas {
             assert!(saida.status.success(), "{saida:?}; HTTP {trilha:?}");
@@ -154,6 +154,11 @@ fn concluir_e_reabrir_releem_arvore_publicada() {
                 String::from("GET procedimento_reabrir"),
                 String::from("GET procedimento_visualizar"),
             ]),
+            "{trilha:?}"
+        );
+        assert_eq!(
+            (trilha_conclusao.len(), trilha_reabertura.len()),
+            (7, reabertura_esperada),
             "{trilha:?}"
         );
         assert_eq!(contar(&trilha, "POST procedimento_concluir"), 1);
