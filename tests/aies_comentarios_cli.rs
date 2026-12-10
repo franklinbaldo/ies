@@ -335,8 +335,7 @@ fn com_bancada<T>(
                 .env("IES_SEM_INDICE", "1")
                 .env_remove("IES_INDICE_FILE");
         }
-        let mut saida = comando.output().unwrap();
-        saida
+        comando.output().unwrap()
     };
     let resultado = executar_cli(&chamar);
     stop.store(true, Ordering::SeqCst);

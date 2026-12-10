@@ -141,11 +141,11 @@ fn contar(json: &serde_json::Value, c: &mut Contagem) {
         match passo.status {
             200 => {
                 c.get_200 += 1;
-                if let Some(url) = url_resposta(passo.interacao) {
-                    if let Some(anterior) = vistas.insert(url.to_owned(), arvore) {
-                        c.repetidas += 1;
-                        c.repetidas_sem_arvore += usize::from(anterior == arvore);
-                    }
+                if let Some(url) = url_resposta(passo.interacao)
+                    && let Some(anterior) = vistas.insert(url.to_owned(), arvore)
+                {
+                    c.repetidas += 1;
+                    c.repetidas_sem_arvore += usize::from(anterior == arvore);
                 }
                 conferir_corpo(passo.interacao, c, false);
             }
