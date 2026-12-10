@@ -1,6 +1,6 @@
 //! Disponibilização integral para um contato oferecido pelo SEI.
 use super::liberacao_oferta::{ACAO, AUTOCOMPLETE, COMPLEMENTO, FORMULARIO, destino};
-use super::{ler, link_dos_acessos_externos, texto};
+use super::{ler, link, texto};
 use crate::acao_do_sei::AcaoAjaxDoSei;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
@@ -309,7 +309,7 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
             &mut rede,
         )?;
         let processo = aberto.arvore.processo;
-        let lista = link_dos_acessos_externos(&instalacao, &acoes.html_da_arvore, &processo.id)?;
+        let lista = link(&instalacao, &acoes.html_da_arvore, &processo.id)?;
         let (html, mime) = obter_tela(&mut rede, &acoes.cookie, &lista)?;
         let tela = TelaServida {
             url: &lista,

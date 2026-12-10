@@ -38,11 +38,7 @@ struct AcessoExterno {
     acoes: Vec<String>,
 }
 
-pub(crate) fn link_dos_acessos_externos(
-    instalacao: &Instalacao,
-    html: &str,
-    processo: &str,
-) -> anyhow::Result<String> {
+fn link(instalacao: &Instalacao, html: &str, processo: &str) -> anyhow::Result<String> {
     let hrefs = hrefs_da_barra(html)?;
     let mut links = hrefs.iter().filter(|href| menciona_acao(href, ACAO));
     let href = links.next().context("AcessoExternoNaoOferecido")?;
@@ -307,7 +303,7 @@ fn consultar<V: EnvioDoProcesso>(
     let (aberto, acoes) =
         abrir_para_escrever(sessao, &leitura(numero, unidade, false), indice, rede)?;
     let id = aberto.arvore.processo.id;
-    let url = link_dos_acessos_externos(&instalacao, &acoes.html_da_arvore, &id)?;
+    let url = link(&instalacao, &acoes.html_da_arvore, &id)?;
     let (html, _) = obter_tela(rede, &acoes.cookie, &url).map_err(|falha| match falha {
         FalhaDaTela::Transporte(erro) => anyhow::Error::new(erro),
         FalhaDaTela::SessaoEncerrada(erro) => anyhow::Error::new(erro),

@@ -1,5 +1,5 @@
 //! Cancelamento de acesso externo por identidade da linha e releitura.
-use super::{id_da_linha, ler, link_dos_acessos_externos};
+use super::{id_da_linha, ler, link};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::{
     conferir_endereco_relativo, conferir_endereco_relativo_por,
@@ -163,7 +163,7 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
             &mut rede,
         )?;
         let processo = aberto.arvore.processo;
-        let lista = link_dos_acessos_externos(&instalacao, &acoes.html_da_arvore, &processo.id)?;
+        let lista = link(&instalacao, &acoes.html_da_arvore, &processo.id)?;
         let (antes, _) = obter_tela(&mut rede, &acoes.cookie, &lista)?;
         let itens = ler(&instalacao, &antes, &processo.id)?;
         let item = itens

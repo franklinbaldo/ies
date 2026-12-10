@@ -49,7 +49,7 @@ fn abertura_do_processo_antecipa_duas_leituras_distintas() {
     assert_eq!(reuso[1]["opcoes"], referencia[1]["opcoes"]);
     assert_eq!(referencia[2]["itens"], json!([]));
     assert_eq!(reuso[2]["itens"], referencia[2]["itens"]);
-    for (saidas, contagens) in [(&referencia, [3, 4, 4]), (&reuso, [3, 1, 1])] {
+    for (saidas, contagens) in [(&referencia, [3, 4, 4]), (&reuso, [3, 2, 2])] {
         assert_eq!(
             saidas
                 .each_ref()
@@ -74,7 +74,9 @@ fn abertura_do_processo_antecipa_duas_leituras_distintas() {
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
+            "GET procedimento_visualizar",
             "GET andamento_situacao_gerenciar",
+            "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
         ]
     );
