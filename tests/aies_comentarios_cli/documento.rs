@@ -123,9 +123,15 @@ fn cli_comenta_no_documento_e_rele_a_mesma_relacao() {
 
 #[test]
 fn cli_le_comentarios_documentais_com_arvore_guardada_sem_perder_identidade() {
+    for lista_vazia in [false, true] {
+        medir_comentarios_documentais(lista_vazia);
+    }
+}
+
+fn medir_comentarios_documentais(lista_vazia: bool) {
     let ((frio, quente, sem_indice, direto), eventos) = com_bancada(
         Modo::Desconhecida,
-        || {
+        move || {
             let (mut banco, origem) = estado(Modo::Desconhecida);
             documentos_simulados::registrar_processo(
                 &banco,
@@ -150,6 +156,19 @@ fn cli_le_comentarios_documentais_com_arvore_guardada_sem_perder_identidade() {
             )
             .unwrap();
             documentos_simulados::criar(&banco, &origem, CENARIO, "10", "7", "alvo").unwrap();
+            let itens = if lista_vazia {
+                vec![]
+            } else {
+                vec![Comentario {
+                    id: "42".into(),
+                    data_hora: "10/11/2026 08:00".into(),
+                    unidade: "TESTE".into(),
+                    usuario: "operador".into(),
+                    texto: "Comentário em documento alvo".into(),
+                    protocolo: Some(PRIMARIO.into()),
+                    tipo: Some("Despacho".into()),
+                }]
+            };
             comentarios::guardar(
                 &mut banco,
                 &origem,
@@ -157,16 +176,8 @@ fn cli_le_comentarios_documentais_com_arvore_guardada_sem_perder_identidade() {
                 "10",
                 &Observacao {
                     visao: Visao::Todos,
-                    total_declarado: 1,
-                    itens: vec![Comentario {
-                        id: "42".into(),
-                        data_hora: "10/11/2026 08:00".into(),
-                        unidade: "TESTE".into(),
-                        usuario: "operador".into(),
-                        texto: "Comentário em documento alvo".into(),
-                        protocolo: Some(PRIMARIO.into()),
-                        tipo: Some("Despacho".into()),
-                    }],
+                    total_declarado: itens.len() as u64,
+                    itens,
                 },
             )
             .unwrap();
@@ -212,28 +223,32 @@ fn cli_le_comentarios_documentais_com_arvore_guardada_sem_perder_identidade() {
             "resultado sem índice {campo}"
         );
     }
-    assert_eq!(frio["requisicoes"], 4, "{eventos:?}");
-    assert_eq!(quente["requisicoes"], 3, "{eventos:?}");
-    assert_eq!(sem_indice["requisicoes"], 4, "{eventos:?}");
-    assert_eq!(direto["requisicoes"], 1, "{eventos:?}");
-    assert_eq!(eventos.len(), 12, "{eventos:?}");
-    assert_eq!(
-        &eventos[..4],
-        [
-            "GET procedimento_controlar",
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
-            "GET comentario_listar",
-        ]
-    );
-    assert_eq!(
-        &eventos[4..7],
-        [
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
-            "GET comentario_listar",
-        ]
-    );
-    assert_eq!(&eventos[7..11], &eventos[..4]);
-    assert_eq!(&eventos[11..], ["GET comentario_listar"]);
+    let extra = u64::from(lista_vazia);
+    assert_eq!(frio["total"], 1 - extra);
+    assert_eq!(frio["requisicoes"], 4 + extra, "{eventos:?}");
+    assert_eq!(quente["requisicoes"], 3 + extra, "{eventos:?}");
+    assert_eq!(sem_indice["requisicoes"], 4 + extra, "{eventos:?}");
+    assert_eq!(direto["requisicoes"], 1 + extra, "{eventos:?}");
+    let normal = [
+        "GET procedimento_controlar",
+        "GET procedimento_trabalhar",
+        "GET procedimento_visualizar",
+        "GET comentario_listar",
+    ];
+    let direto = ["GET comentario_listar"];
+    let esperado = [
+        normal.as_slice(),
+        &normal[1..],
+        normal.as_slice(),
+        direto.as_slice(),
+    ]
+    .into_iter()
+    .flat_map(|pedidos| {
+        pedidos
+            .iter()
+            .copied()
+            .chain(lista_vazia.then_some("GET comentario_cadastrar"))
+    })
+    .collect::<Vec<_>>();
+    assert_eq!(eventos, esperado);
 }
