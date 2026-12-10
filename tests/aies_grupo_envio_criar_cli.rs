@@ -55,6 +55,26 @@ fn post_mutador(pedidos: &[String]) -> usize {
 }
 
 #[test]
+fn criar_grupo_com_membro_repetido_preserva_resultado() {
+    let (unico, pedidos_unicos, estado_unico) = executar(true, None);
+    let mut args = args_criar(true);
+    args.extend(["--membro", "X"]);
+    let (repetido, pedidos_repetidos, estado_repetido) =
+        executar_com(None, None, |cli, _| cli.executar(&args));
+    assert!(unico.status.success(), "{unico:?}; {pedidos_unicos:?}");
+    assert!(
+        repetido.status.success(),
+        "{repetido:?}; {pedidos_repetidos:?}"
+    );
+    assert_eq!(json(&unico), json(&repetido));
+    assert_eq!(estado_unico, estado_repetido.catalogo);
+    conferir_persistencia(&estado_unico);
+    assert_eq!(post_mutador(&pedidos_unicos), 1);
+    assert_eq!(post_mutador(&pedidos_repetidos), 1);
+    eprintln!("membros distintos={pedidos_unicos:?}; membro repetido={pedidos_repetidos:?}");
+}
+
+#[test]
 fn previa_resolve_membros_sem_gravar() {
     let (saida, pedidos, estado) = executar(false, None);
     assert!(saida.status.success(), "{saida:?} {pedidos:?}");
