@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn opera_no_mesmo_catalogo_da_previa_ate_a_exclusao() {
     let mut recibos = Vec::new();
-    for reusar in [false, true] {
+    for (reusar, catalogo_aquecido) in [(false, false), (true, false), (true, true)] {
         let (pasta, cert, tls_id, origem, controle, cookie) = preparar_sessao();
         let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         backend.set_nonblocking(true).unwrap();
@@ -21,6 +21,23 @@ fn opera_no_mesmo_catalogo_da_previa_ate_a_exclusao() {
         });
         let mut pedidos = Vec::new();
         let mut saidas = Vec::new();
+        let mut requisicoes_ciclo = 0;
+        if catalogo_aquecido {
+            let saida = executar_cli(
+                &pasta,
+                [&controle, &cookie, &origem, &cert],
+                porta,
+                &["--json", "--unidade", "TESTE", "marcador", "listar"],
+            );
+            assert!(saida.status.success(), "aquecimento: {saida:?}");
+            let lista: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(lista["requisicoes"], 2);
+            assert_eq!(lista["unidade"], "TESTE");
+            pedidos.extend([
+                "GET procedimento_controlar".to_owned(),
+                "GET marcador_listar".to_owned(),
+            ]);
+        }
         for (verbo, previa, confirmacao) in [
             ("desativar", 2, 5),
             ("reativar", 2, 5),
@@ -55,6 +72,7 @@ fn opera_no_mesmo_catalogo_da_previa_ate_a_exclusao() {
                 );
                 let mut r: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
                 let requisicoes = if confirmar { confirmacao } else { previa } - u8::from(quente);
+                requisicoes_ciclo += u16::from(requisicoes);
                 assert_eq!(
                     r["requisicoes"], requisicoes,
                     "{verbo} confirmar={confirmar}"
@@ -90,7 +108,23 @@ fn opera_no_mesmo_catalogo_da_previa_ate_a_exclusao() {
         let trilha = tunel.join().unwrap();
         let (linhas, seq) = servidor.join().unwrap();
         assert_eq!(trilha, pedidos);
-        assert_eq!(trilha.len(), if reusar { 24 } else { 31 });
+        let requisicoes_totais = match (reusar, catalogo_aquecido) {
+            (false, false) => 31,
+            (true, false) => 24,
+            (true, true) => 25,
+            (false, true) => unreachable!(),
+        };
+        assert_eq!(trilha.len(), requisicoes_totais);
+        assert_eq!(
+            requisicoes_ciclo,
+            match (reusar, catalogo_aquecido) {
+                (false, false) => 31,
+                (true, false) => 24,
+                (true, true) => 23,
+                (false, true) => unreachable!(),
+            },
+            "o aquecimento explícito fica fora do subtotal do ciclo"
+        );
         assert_eq!(seq, 502);
         assert_eq!(
             linhas,
@@ -106,4 +140,5 @@ fn opera_no_mesmo_catalogo_da_previa_ate_a_exclusao() {
         recibos.push(saidas);
     }
     assert_eq!(recibos[0], recibos[1]);
+    assert_eq!(recibos[1], recibos[2]);
 }
