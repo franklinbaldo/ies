@@ -7,6 +7,20 @@ fn saida_json(saida: &Output) -> serde_json::Value {
 }
 
 #[test]
+fn previa_humana_indica_como_confirmar_sem_alterar_o_vinculo() {
+    let (saida, eventos, vinculos) = executar_com(false, false, false, Modo::PreviaHumana);
+    assert!(saida.status.success(), "{saida:?}");
+    let texto = String::from_utf8(saida.stdout).unwrap();
+    assert!(texto.contains("Para aplicar, repita o comando com --confirmar."));
+    assert!(
+        !eventos
+            .iter()
+            .any(|evento| evento == "POST procedimento_relacionar")
+    );
+    assert_eq!(vinculos, 0);
+}
+
+#[test]
 fn bdd_258_02_adicionar_confirmado_por_cli_com_post_unico_e_releitura() {
     let (saida, eventos, vinculos) = executar_com(false, false, false, Modo::ConfirmarAdicao);
     assert_eq!(

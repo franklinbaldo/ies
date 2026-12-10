@@ -149,6 +149,7 @@ fn remover_localmente(endereco: std::net::SocketAddr) {
 #[derive(Clone, Copy)]
 enum Modo {
     Previa,
+    PreviaHumana,
     ConfirmarAdicao,
     ConfirmarRemocao,
     AdicaoSemAceite,
@@ -306,11 +307,15 @@ Connection: close
             canal.flush().unwrap();
         }
     });
-    let mut argumentos = vec!["--json", "processo", "relacionar", NUP, "--com", DESTINO];
+    let mut argumentos = Vec::new();
+    if !matches!(modo, Modo::PreviaHumana) {
+        argumentos.push("--json");
+    }
+    argumentos.extend(["processo", "relacionar", NUP, "--com", DESTINO]);
     if remover_local || matches!(modo, Modo::ConfirmarRemocao) {
         argumentos.push("--remover");
     }
-    if !matches!(modo, Modo::Previa) {
+    if !matches!(modo, Modo::Previa | Modo::PreviaHumana) {
         argumentos.push("--confirmar");
     }
     if let Aquecimento::Relacionamento {
