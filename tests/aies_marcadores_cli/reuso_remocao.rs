@@ -89,15 +89,19 @@ fn retirar_marcador_mede_previa_e_confirmacao_com_arvore_fria_ou_indexada() {
 }
 
 #[test]
-fn retirar_com_unidade_explicita_preserva_reabertura_depois_do_post() {
+fn retirar_com_unidade_explicita_rele_o_gerenciador_depois_do_post() {
     let (requisicoes, _, eventos, _) =
         executar_com_opcoes(Caso::RetirarConfirmado, false, true, false, Some("TESTE"));
     let post = eventos
         .iter()
         .position(|evento| evento == "POST andamento_marcador_remover")
         .unwrap();
-    assert_eq!(requisicoes, 9);
-    assert!(eventos[post + 1..].contains(&"GET procedimento_controlar".into()));
+    assert_eq!(requisicoes, 6);
+    let fim = usize::try_from(requisicoes).unwrap();
+    assert_eq!(
+        &eventos[post + 1..fim],
+        ["GET andamento_marcador_gerenciar"]
+    );
     assert_eq!(
         eventos
             .iter()

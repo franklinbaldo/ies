@@ -190,7 +190,7 @@ pub(crate) fn releitura_de_marcadores<V: EnvioDoProcesso>(
 ) -> Result<MarcadoresLidos, ErroDaReleitura> {
     let (id, unidade) = processo;
     if let Some(oferta) = oferta
-        && let Some(lidos) = ler_lista_publicada(sessao, pedido, rede, oferta, id)
+        && let Some(lidos) = ler_lista_publicada(sessao, pedido, rede, oferta, (id, unidade))
     {
         return Ok(lidos);
     }
@@ -209,17 +209,21 @@ pub(crate) fn releitura_de_marcadores<V: EnvioDoProcesso>(
     }
 }
 
-/// A mesma tela assinada que publicou a lista pode dar a releitura apenas
-/// quando identifica, sem `--unidade`, a instalação e unidade atuais.
-/// Toda incerteza retorna `None` para a abertura independente de fallback.
+/// Relê a oferta assinada do processo na instalação e unidade da sessão.
+/// Quando o comando pede uma sigla, compara-a com a unidade lida na abertura.
 fn ler_lista_publicada<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     pedido: &PedidoDoProcesso<'_>,
     rede: &mut Contador<'_, V>,
     oferta: &EnderecoDosMarcadores,
-    id: &str,
+    processo: (&str, &str),
 ) -> Option<MarcadoresLidos> {
-    if pedido.unidade.is_some() {
+    let (id, unidade_lida) = processo;
+    if pedido.unidade.is_some_and(|unidade| {
+        !unidade
+            .split_whitespace()
+            .eq(unidade_lida.split_whitespace())
+    }) {
         return None;
     }
     let instalacao = Instalacao::interpretar(sessao.origem)?;

@@ -81,15 +81,19 @@ fn aplicar_marcador_mede_catalogo_escrita_e_releitura_com_e_sem_indice() {
 }
 
 #[test]
-fn aplicar_com_unidade_explicita_preserva_reabertura_depois_do_post() {
+fn aplicar_com_unidade_explicita_rele_o_gerenciador_depois_do_post() {
     let (requisicoes, _, eventos, _) =
         executar_com_opcoes(Caso::AtribuirConfirmado, false, true, false, Some("TESTE"));
     let post = eventos
         .iter()
         .position(|evento| evento == "POST andamento_marcador_cadastrar")
         .unwrap();
-    assert_eq!(requisicoes, 10);
-    assert!(eventos[post + 1..].contains(&"GET procedimento_controlar".into()));
+    assert_eq!(requisicoes, 7);
+    let fim = usize::try_from(requisicoes).unwrap();
+    assert_eq!(
+        &eventos[post + 1..fim],
+        ["GET andamento_marcador_gerenciar"]
+    );
     assert_eq!(
         eventos
             .iter()
