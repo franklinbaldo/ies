@@ -30,6 +30,7 @@ fn unidade_do_formulario(
     processo: &str,
     documento: &str,
     unidade: &str,
+    sistema: Option<&str>,
 ) -> bool {
     let dom = arvore(html);
     cadastro_do_documento(&dom, documento, processo)
@@ -37,6 +38,7 @@ fn unidade_do_formulario(
         .and_then(|form| form.atributo("action"))
         .is_some_and(|action| {
             id_decimal(action, "infra_unidade_atual") == Ok(unidade)
+                && sistema.is_none_or(|sistema| id_decimal(action, "infra_sistema") == Ok(sistema))
                 && conferir_endereco_relativo_por(
                     instalacao,
                     action,
@@ -48,6 +50,14 @@ fn unidade_do_formulario(
         })
 }
 
+fn sigla_do_formulario_confere(html: &HtmlServido, sigla: Option<&str>) -> bool {
+    crate::controle_contexto::unidade_html(&arvore(html)).is_ok_and(|publicada| {
+        publicada
+            .as_deref()
+            .is_none_or(|publicada| Some(publicada) == sigla)
+    })
+}
+
 impl CadastroAberto {
     pub(super) fn releitura_confere_unidade(
         &self,
@@ -55,7 +65,21 @@ impl CadastroAberto {
         html: &HtmlServido,
     ) -> bool {
         self.unidade_da_oferta.as_ref().is_none_or(|unidade| {
-            unidade_do_formulario(instalacao, html, &self.processo, &self.documento, unidade)
+            let sistema = self
+                .unidade
+                .as_ref()
+                .and_then(|_| id_decimal(&self.url, "infra_sistema").ok());
+            unidade_do_formulario(
+                instalacao,
+                html,
+                &self.processo,
+                &self.documento,
+                unidade,
+                sistema,
+            ) && self
+                .unidade
+                .as_ref()
+                .is_none_or(|sigla| sigla_do_formulario_confere(html, Some(sigla)))
         })
     }
 }
@@ -67,9 +91,6 @@ fn pelo_indice<V: EnvioDoProcesso>(
     instalacao: &Instalacao,
     rede: &mut Contador<'_, V>,
 ) -> anyhow::Result<Option<CadastroAberto>> {
-    if pedido.unidade.is_some() {
-        return Ok(None);
-    }
     let Some(documento) = indice.documento_por_numero(instalacao, pedido.numero.as_str()) else {
         return Ok(None);
     };
@@ -83,6 +104,20 @@ fn pelo_indice<V: EnvioDoProcesso>(
     };
     let cookie = sessao.cookie.lido()?;
     let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
+    let (sigla, sistema) = if let Some(pedida) = pedido.unidade {
+        let Some(sigla) = indice
+            .unidade_observada(instalacao, &geracao)
+            .filter(|sigla| pedida.split_whitespace().eq(sigla.split_whitespace()))
+        else {
+            return Ok(None);
+        };
+        let Ok(sistema) = id_decimal(sessao.url_do_controle, "infra_sistema") else {
+            return Ok(None);
+        };
+        (Some(sigla), Some(sistema))
+    } else {
+        (None, None)
+    };
     let chave = ChaveDoLink {
         geracao_sessao: &geracao,
         unidade: &unidade,
@@ -96,6 +131,7 @@ fn pelo_indice<V: EnvioDoProcesso>(
     let base = format!("{}/", instalacao.url_base());
     let href = url.strip_prefix(&base);
     if unidade_dos_links(url).as_ref() != Ok(&unidade)
+        || sistema.is_some_and(|sistema| id_decimal(url, "infra_sistema") != Ok(sistema))
         || !href.is_some_and(|href| {
             conferir_endereco_relativo_por(
                 instalacao,
@@ -123,17 +159,14 @@ fn pelo_indice<V: EnvioDoProcesso>(
         Ok((html, mime)) => {
             let processo = &documento.id_procedimento;
             let alvo = &documento.id_documento;
-            if unidade_do_formulario(instalacao, &html, processo, alvo, &unidade)
-                && matches!(
-                    crate::controle_contexto::unidade_html(&arvore(&html)),
-                    Ok(None)
-                )
+            if unidade_do_formulario(instalacao, &html, processo, alvo, &unidade, sistema)
+                && sigla_do_formulario_confere(&html, sigla.as_deref())
                 && let Ok(propriedades) = ler_formulario(&html, alvo, processo)
             {
                 return Ok(Some(CadastroAberto {
                     processo: documento.id_procedimento,
                     documento: documento.id_documento,
-                    unidade: None,
+                    unidade: sigla,
                     url: url.to_owned(),
                     html,
                     mime,
@@ -207,7 +240,7 @@ pub(crate) fn guardar_oferta(
         && let Ok(unidade) = unidade_dos_links(url_do_controle)
         && unidade_dos_links(&link.url).as_ref() == Ok(&unidade)
         && cadastro.is_none_or(|html| {
-            unidade_do_formulario(instalacao, html, processo, documento, &unidade)
+            unidade_do_formulario(instalacao, html, processo, documento, &unidade, None)
         })
     {
         let geracao = crate::sessao_login::geracao_da_sessao(cookie);
