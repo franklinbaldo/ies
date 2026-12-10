@@ -24,7 +24,9 @@ use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
     DocumentoNaArvoreAberto, EnvioDoProcesso, ErroDocumentoObter, ErroProcessoObter, PedidoDoAnexo,
     PedidoDoDocumento, SessaoDoProcesso, abrir_documento_na_arvore, reler_documento_com_unidade,
+    reler_html_do_documento_publicado,
 };
+use crate::tela_html::HtmlServido;
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioDoControle as _;
 
@@ -118,7 +120,12 @@ fn previa(
         cargo_da_tela: tela.cargo_da_tela.clone(),
         cargos: tela.cargos.clone(),
         assinaturas,
-        edicao: edicao(instalacao, aberto),
+        edicao: edicao(
+            instalacao,
+            &aberto.html,
+            &aberto.id_documento,
+            &aberto.processo.id,
+        ),
         resultado: ResultadoDaAssinatura::Previa,
         requisicoes: 0,
     }
@@ -126,14 +133,14 @@ fn previa(
 
 /// A edição da barra (`editarConteudo`), informativa: barra recusada pelo
 /// leitor das versões é `fora_da_forma`, não erro.
-fn edicao(instalacao: &Instalacao, aberto: &DocumentoNaArvoreAberto) -> EdicaoNaBarra {
-    ler_barra_do_documento(
-        instalacao,
-        &aberto.html,
-        &aberto.id_documento,
-        &aberto.processo.id,
-    )
-    .map_or(EdicaoNaBarra::ForaDaForma, |barra| barra.edicao)
+fn edicao(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    documento: &str,
+    processo: &str,
+) -> EdicaoNaBarra {
+    ler_barra_do_documento(instalacao, html, documento, processo)
+        .map_or(EdicaoNaBarra::ForaDaForma, |barra| barra.edicao)
 }
 
 fn da_tela(falha: FalhaDaTela) -> ErroAssinar {
@@ -203,15 +210,28 @@ fn verificar<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     antes: &DocumentoNaArvoreAberto,
 ) -> (VerificacaoDaAssinatura, Option<EdicaoNaBarra>) {
-    let depois = if !indice.ligado() && antes.trabalho.is_some() {
-        reler_documento_com_unidade(sessao, leitura, indice, rede, antes)
-    } else {
-        abrir_documento_na_arvore(sessao, leitura, indice, rede)
-    };
-    match depois {
-        Ok(aberto) => {
-            let edicao = Some(edicao(instalacao, &aberto));
-            match ler_assinatura_na_arvore(&aberto.html, &aberto.id_documento) {
+    let documento = antes.id_documento.as_str();
+    let processo = antes.processo.id.as_str();
+    let html = reler_html_do_documento_publicado(sessao, leitura, indice, rede, antes).and_then(
+        |publicada| {
+            if let Some(html) = publicada {
+                return Ok(html);
+            }
+            let depois = if !indice.ligado() && antes.trabalho.is_some() {
+                reler_documento_com_unidade(sessao, leitura, indice, rede, antes)?
+            } else {
+                abrir_documento_na_arvore(sessao, leitura, indice, rede)?
+            };
+            if depois.id_documento != documento || depois.processo.id != processo {
+                return Err(ErroDocumentoObter::NumeroSeiDaArvoreDiferenteDoPedido);
+            }
+            Ok(depois.html)
+        },
+    );
+    match html {
+        Ok(html) => {
+            let edicao = Some(edicao(instalacao, &html, documento, processo));
+            match ler_assinatura_na_arvore(&html, documento) {
                 Ok(lida) => (VerificacaoDaAssinatura::Lida(lida.assinantes), edicao),
                 Err(erro) => (VerificacaoDaAssinatura::ArvoreNaoLida(erro), edicao),
             }
