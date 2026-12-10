@@ -6,6 +6,11 @@ pub(super) struct TunelEstado {
     pub(super) relogin_fase: u8,
 }
 
+pub(super) struct SinaisDoTunel<'a> {
+    pub(super) expirar_sessao: &'a AtomicBool,
+    pub(super) recusar_oferta: &'a AtomicBool,
+}
+
 const TELA_LOGIN: &str = "<!doctype html><html><head><script>document.getElementById('hdnAcao').value = acao;</script></head><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post' onsubmit='return acaoLogin(2);'><input name='txtUsuario'><input name='pwdSenha'><select name='selOrgao'><option value='TESTE'>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'><button type='submit' name='Acessar'>Acessar</button></form></body></html>";
 
 pub(super) fn atender_conexao_tunel(
@@ -14,8 +19,7 @@ pub(super) fn atender_conexao_tunel(
     backend_addr: std::net::SocketAddr,
     vistos: &Mutex<Vec<String>>,
     modo: Modo,
-    expirar_sessao: &AtomicBool,
-    recusar_oferta: &AtomicBool,
+    sinais: &SinaisDoTunel<'_>,
     estado: &mut TunelEstado,
 ) {
     let (connect, _) = pedido_http(&mut tcp);
@@ -39,7 +43,8 @@ pub(super) fn atender_conexao_tunel(
     let mut resposta = Vec::new();
     destino.read_to_end(&mut resposta).unwrap();
     let url_a = estado.relogin_fase > 0 && path.contains(&"a".repeat(64));
-    let recusar = evento == "GET comentario_listar" && recusar_oferta.swap(false, Ordering::SeqCst);
+    let recusar =
+        evento == "GET comentario_listar" && sinais.recusar_oferta.swap(false, Ordering::SeqCst);
     let evento_registrado = if recusar {
         format!("{evento} 404")
     } else if url_a || (estado.relogin_fase >= 5 && !cookie_b) {
@@ -51,7 +56,7 @@ pub(super) fn atender_conexao_tunel(
 
     if estado.relogin_fase == 0
         && evento == "GET procedimento_controlar"
-        && expirar_sessao.load(Ordering::SeqCst)
+        && sinais.expirar_sessao.load(Ordering::SeqCst)
     {
         responder_html(&mut canal, TELA_LOGIN);
         estado.relogin_fase = 1;

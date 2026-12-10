@@ -266,6 +266,10 @@ fn com_bancada<T>(
             leitura_interrompida: false,
             relogin_fase: 0,
         };
+        let sinais = relogin_support::SinaisDoTunel {
+            expirar_sessao: &expirar_no_tunel,
+            recusar_oferta: &recusar_no_tunel,
+        };
         while let Some(tcp) = aceitar(&proxy, &stopped) {
             relogin_support::atender_conexao_tunel(
                 tcp,
@@ -273,8 +277,7 @@ fn com_bancada<T>(
                 backend_addr,
                 &vistos,
                 modo,
-                &expirar_no_tunel,
-                &recusar_no_tunel,
+                &sinais,
                 &mut estado,
             );
         }
