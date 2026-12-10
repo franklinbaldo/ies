@@ -75,7 +75,20 @@ fn destino_previamente_aberto_reutiliza_arvore_fresca_apos_mover() {
         ["GET procedimento_visualizar", "GET procedimento_visualizar"],
         "releitura fresca de origem e destino: {mover_http:?}"
     );
-    assert_eq!(mover_http.len(), 9, "mover: {mover_http:?}");
+    assert_eq!(
+        mover_http,
+        [
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_mover",
+            "POST sem_acao",
+            "POST documento_mover",
+            "GET procedimento_visualizar",
+            "GET procedimento_visualizar",
+        ],
+        "trilha mover com destino aquecido"
+    );
     assert_eq!(
         baixar_http,
         [
