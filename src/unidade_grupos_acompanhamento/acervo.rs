@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 fn replay_original_unidade_grupos_acompanhamento() {
     let cache = PathBuf::from(std::env::var_os("IES_ACERVO_CACHE").expect("cache do acervo"));
     let mut aceitam_link = 0;
+    let mut aceitam_lista_intermediaria = 0;
     for (sigla, revisao, total) in [
         ("pen1", "f00ee38653c1", 8),
         ("go", "085eff32edc1", 239),
@@ -95,18 +96,32 @@ fn replay_original_unidade_grupos_acompanhamento() {
             lista
         };
         let lista = rodar(&frio, false);
+        let esperada = serde_json::to_value(&lista).unwrap();
+        let intermediaria = colheita
+            .link_da_unidade(LISTAR_ACOMPANHAMENTOS, None)
+            .is_some();
         if colheita.link_da_unidade(LISTAR_GRUPOS, None).is_some() {
             aceitam_link += 1;
-            let esperada = serde_json::to_value(&lista).unwrap();
             assert_eq!(serde_json::to_value(rodar(&[2], false)).unwrap(), esperada);
+            let fallback: &[usize] = if intermediaria {
+                &[2, 1, 2]
+            } else {
+                &[2, 0, 1, 2]
+            };
             assert_eq!(
-                serde_json::to_value(rodar(&[2, 0, 1, 2], true)).unwrap(),
+                serde_json::to_value(rodar(fallback, true)).unwrap(),
                 esperada
             );
-        } else {
+        }
+        if intermediaria {
+            aceitam_lista_intermediaria += 1;
+            if let Some((url, unidade)) = colheita.link_da_unidade(LISTAR_GRUPOS, None) {
+                colheita.esquecer_link_lido(LISTAR_GRUPOS, &unidade, &url);
+            }
             assert_eq!(
-                serde_json::to_value(rodar(&frio, false)).unwrap(),
-                serde_json::to_value(&lista).unwrap(),
+                serde_json::to_value(rodar(&[1, 2], false)).unwrap(),
+                esperada,
+                "{sigla}: lista intermediária guardada"
             );
         }
         assert!(!lista.unidade.is_empty());
@@ -121,5 +136,12 @@ fn replay_original_unidade_grupos_acompanhamento() {
         aceitam_link > 0,
         "nenhuma captura comprovou a oferta reutilizável"
     );
+    assert!(
+        aceitam_lista_intermediaria > 0,
+        "nenhuma captura comprovou o reúso da lista intermediária"
+    );
     println!("{aceitam_link} instalações releram o catálogo com um GET");
+    println!(
+        "{aceitam_lista_intermediaria} instalações abriram o catálogo com dois GETs pela lista intermediária"
+    );
 }
