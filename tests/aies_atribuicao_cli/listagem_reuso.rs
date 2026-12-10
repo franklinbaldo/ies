@@ -197,6 +197,8 @@ fn listagem_recebidos_publica_link_reaproveitado_na_atribuicao() {
     assert_eq!(vazio.atribuicao_final, "aluno2");
     assert_eq!(frio.lista, 1, "trilha fria: {:?}", frio.eventos);
     assert_eq!(vazio.lista, 1, "trilha indexada: {:?}", vazio.eventos);
+    assert_eq!(frio.atribuicao, 6, "trilha fria: {:?}", frio.eventos);
+    assert_eq!(vazio.atribuicao, 5, "trilha indexada: {:?}", vazio.eventos);
     assert_eq!(
         frio.atribuicao,
         atribuicao_fria["requisicoes"].as_u64().unwrap() as usize,
@@ -224,6 +226,31 @@ fn listagem_recebidos_publica_link_reaproveitado_na_atribuicao() {
             .count(),
         1
     );
+    let atribuicao_fria_eventos = &frio.eventos[frio.lista..];
+    let atribuicao_indexada_eventos = &vazio.eventos[vazio.lista..];
+    eprintln!(
+        "jornada recebidos→atribuição: índice desligado lista={}/atribuição={}, eventos={:?}; SQLite inicialmente vazio lista={}/atribuição={}, eventos={:?}",
+        frio.lista, frio.atribuicao, frio.eventos, vazio.lista, vazio.atribuicao, vazio.eventos,
+    );
+    assert!(
+        atribuicao_fria_eventos.contains(&"GET procedimento_controlar".to_owned()),
+        "sem índice, a atribuição relê o Controle: {atribuicao_fria_eventos:?}"
+    );
+    assert!(
+        !atribuicao_indexada_eventos.contains(&"GET procedimento_controlar".to_owned()),
+        "o link da lista deve dispensar o Controle na atribuição: {atribuicao_indexada_eventos:?}"
+    );
+    for trilha in [atribuicao_fria_eventos, atribuicao_indexada_eventos] {
+        let post = trilha
+            .iter()
+            .position(|evento| evento == "POST procedimento_atribuicao_cadastrar")
+            .unwrap();
+        assert_eq!(
+            &trilha[post + 1..],
+            ["GET procedimento_visualizar"],
+            "a confirmação mantém a releitura independente: {trilha:?}"
+        );
+    }
     let totais = (frio.lista + frio.atribuicao, vazio.lista + vazio.atribuicao);
     assert_eq!(
         totais,
