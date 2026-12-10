@@ -52,7 +52,7 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
             "ExclusaoDeDocumentoNaoOferecida"
         );
         if *confirmar {
-            confirmacao::confirmar(sessao, indice, &mut rede, &aberto)?;
+            confirmacao::confirmar(sessao, indice, &mut rede, &aberto, pedido.unidade.is_some())?;
         }
         if cli.json {
             let mut valor = serde_json::json!({
@@ -195,6 +195,15 @@ mod acervo {
             .rev()
             .find(|r| oferta(html(r).as_str(), documento).unwrap())
             .expect("Árvore anterior com oferta");
+        let processo_na_arvore = gravacao::parametro(anterior.interacao, "id_procedimento");
+        let documento_na_arvore = gravacao::parametro(anterior.interacao, "id_documento");
+        let sistema_na_arvore = gravacao::parametro(anterior.interacao, "infra_sistema");
+        let unidade_na_arvore = gravacao::parametro(anterior.interacao, "infra_unidade_atual");
+        assert_eq!(processo_na_arvore.as_slice(), [processo.as_str()]);
+        assert_eq!(documento_na_arvore.len(), 1);
+        assert!(documento_na_arvore[0].is_empty());
+        assert_eq!(sistema_na_arvore.len(), 1);
+        assert_eq!(unidade_na_arvore.len(), 1);
         let antes = html(anterior);
         let nup = nup_declarado_na_arvore(antes.as_str()).expect("NUP anterior");
         let arvore = ler_arvore(antes.as_str(), &nup, &processo).unwrap();
@@ -228,6 +237,13 @@ mod acervo {
             .filter(da_arvore)
             .find(|r| r.passo > exclusao.passo)
             .expect("Releitura independente posterior ausente");
+        assert!(
+            anterior.interacao["response"]["url"]
+                .as_str()
+                .zip(posterior.interacao["response"]["url"].as_str())
+                .is_some_and(|(antes, depois)| antes == depois),
+            "a releitura posterior deve usar o mesmo endpoint da árvore"
+        );
         let depois = ler_arvore(html(posterior).as_str(), &nup, &processo).unwrap();
         assert!(ausencia_comprovada(&depois, &processo, documento, numero));
     }
