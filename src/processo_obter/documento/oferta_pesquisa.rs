@@ -45,7 +45,7 @@ pub(in crate::processo_obter) fn pela_oferta_da_busca<V: EnvioDoProcesso, F: Fim
         ))
     };
     let Some((processo, oferta)) = conferir() else {
-        contexto.esquecer_link(acao, &alvo);
+        contexto.esquecer_link_lido(acao, &alvo, url.url());
         return Ok(None);
     };
     match ler_pelo_trabalho(
@@ -74,7 +74,7 @@ pub(in crate::processo_obter) fn pela_oferta_da_busca<V: EnvioDoProcesso, F: Fim
                 ),
             ),
         ) => {
-            contexto.esquecer_link(acao, &alvo);
+            contexto.esquecer_link_lido(acao, &alvo, url.url());
             Ok(None)
         }
         Err(erro) => Err(erro),

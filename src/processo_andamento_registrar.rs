@@ -46,7 +46,7 @@ fn link_historico_guardado(
             Some(endereco)
         }
         _ => {
-            indice.esquecer_link(instalacao, chave);
+            indice.esquecer_link_lido(instalacao, chave, &url);
             None
         }
     }

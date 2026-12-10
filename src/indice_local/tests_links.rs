@@ -125,7 +125,7 @@ fn esquecer_link_apaga_so_a_chave() {
     indice
         .registrar_link(&sei, outra_acao, &url_arvore)
         .unwrap();
-    indice.esquecer_link(&sei, chave(G1));
+    indice.esquecer_link_lido(&sei, chave(G1), &url(HASH_B));
     assert_eq!(indice.link(&sei, chave(G1)), None);
     assert_eq!(indice.link(&sei, outra_acao).unwrap().url(), url_arvore);
 }

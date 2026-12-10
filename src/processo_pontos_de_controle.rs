@@ -278,7 +278,7 @@ fn consultar<V: EnvioDoProcesso>(
                 Err(erro) => return Err(erro.into()),
             }
         }
-        indice.esquecer_link(&instalacao, chave);
+        indice.esquecer_link_lido(&instalacao, chave, link.url());
     }
     let (aberto, acoes) = abrir_para_escrever(
         sessao,

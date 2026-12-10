@@ -76,11 +76,11 @@ pub(crate) fn tentar_link_guardado<V: EnvioDoControle>(
         Err(erro) => {
             let status = erro.status_http().map(|recusa| recusa.status);
             if matches!(status, Some(404 | 410)) {
-                colheita.esquecer_link(acao, "");
+                colheita.esquecer_link_lido(acao, "", &url);
                 return Ok(None);
             }
             if erro.sessao_encerrada() || status == Some(302) {
-                colheita.esquecer_link(acao, "");
+                colheita.esquecer_link_lido(acao, "", &url);
             }
             return Err(erro);
         }
@@ -96,7 +96,7 @@ pub(crate) fn tentar_link_guardado<V: EnvioDoControle>(
             .filter(|_| localizar_formulario(&dom, "frmPesquisaProtocolo").is_ok())
     };
     let Some(unidade) = unidade else {
-        colheita.esquecer_link(acao, "");
+        colheita.esquecer_link_lido(acao, "", &url);
         return Ok(None);
     };
     Ok(Some(PesquisaAberta {

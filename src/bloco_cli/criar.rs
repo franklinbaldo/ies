@@ -230,7 +230,7 @@ pub(super) fn criar_via<V: EnvioDoControle>(
             match reler_lista_publicada(sessao, colheita, envio, &instalacao, url, &unidade) {
                 Ok(relido) => relido,
                 Err(erro) if pode_recuperar_oferta(&erro) => {
-                    colheita.esquecer_link(tipo.acao(), &unidade);
+                    colheita.esquecer_link_lido(tipo.acao(), &unidade, url);
                     reler_lista_com_navegacao(sessao, colheita, envio, &unidade, tipo)
                         .map_err(|_| FalhaLeitura::NaoConfirmado)?
                 }

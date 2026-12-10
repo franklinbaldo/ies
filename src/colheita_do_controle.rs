@@ -122,12 +122,15 @@ impl<'i> Colheita<'i> {
             .map(|link| link.url().to_owned())
     }
 
-    pub(crate) fn esquecer_link(&self, acao: AcaoDoSei, objeto: &str) {
+    pub(crate) fn esquecer_link_lido(&self, acao: AcaoDoSei, objeto: &str, url: &str) {
         if let Some(alvo) = &self.alvo
             && let Ok(unidade) = unidade_dos_links(&alvo.url_do_controle)
         {
-            alvo.indice
-                .esquecer_link(&alvo.instalacao, alvo.chave(&unidade, acao, objeto));
+            alvo.indice.esquecer_link_lido(
+                &alvo.instalacao,
+                alvo.chave(&unidade, acao, objeto),
+                url,
+            );
         }
     }
 
@@ -249,13 +252,13 @@ impl<'i> Colheita<'i> {
                 let status = erro.status_http().map(|recusa| recusa.status);
                 if !matches!(status, Some(404 | 410)) {
                     if erro.sessao_encerrada() || status == Some(302) {
-                        self.esquecer_link(acao, &unidade);
+                        self.esquecer_link_lido(acao, &unidade, &url);
                     }
                     return Err(erro);
                 }
             }
         }
-        self.esquecer_link(acao, &unidade);
+        self.esquecer_link_lido(acao, &unidade, &url);
         Ok(None)
     }
 

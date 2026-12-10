@@ -180,7 +180,7 @@ fn pelo_link_documental<V: EnvioDoProcesso, F: FimDaLeitura>(
             )
         })
     }) {
-        indice.esquecer_link(instalacao, chave);
+        indice.esquecer_link_lido(instalacao, chave, url);
         return Ok(ResultadoDoLinkDocumental::SemOferta);
     }
     let html = match rede.get(url)? {
@@ -193,7 +193,7 @@ fn pelo_link_documental<V: EnvioDoProcesso, F: FimDaLeitura>(
             ));
         }
         Lida::Redirecionamento(_) => {
-            indice.esquecer_link(instalacao, chave);
+            indice.esquecer_link_lido(instalacao, chave, url);
             return Ok(ResultadoDoLinkDocumental::SemOferta);
         }
         Lida::Login => {
@@ -202,7 +202,7 @@ fn pelo_link_documental<V: EnvioDoProcesso, F: FimDaLeitura>(
             ));
         }
         Lida::Falha(falha) if falha.status_http().is_some_and(|http| http.status == 404) => {
-            indice.esquecer_link(instalacao, chave);
+            indice.esquecer_link_lido(instalacao, chave, url);
             return Ok(ResultadoDoLinkDocumental::SemOferta);
         }
         Lida::Falha(falha) => {
@@ -217,11 +217,11 @@ fn pelo_link_documental<V: EnvioDoProcesso, F: FimDaLeitura>(
         &html,
         &documento.id_procedimento,
     ) else {
-        indice.esquecer_link(instalacao, chave);
+        indice.esquecer_link_lido(instalacao, chave, url);
         return Ok(ResultadoDoLinkDocumental::SemOferta);
     };
     if !aberta.arvore.documentos_incluidos || aberta.arvore.pastas_nao_carregadas {
-        indice.esquecer_link(instalacao, chave);
+        indice.esquecer_link_lido(instalacao, chave, url);
         return Ok(ResultadoDoLinkDocumental::SemOferta);
     }
     let documentos = &aberta.arvore.documentos;
@@ -235,7 +235,7 @@ fn pelo_link_documental<V: EnvioDoProcesso, F: FimDaLeitura>(
                 == 1
     });
     let Some(no) = selecionado else {
-        indice.esquecer_link(instalacao, chave);
+        indice.esquecer_link_lido(instalacao, chave, url);
         indice.esquecer_associacao_documental(
             instalacao,
             numero,

@@ -246,7 +246,7 @@ pub(super) fn reler_publicada<V: EnvioDoControle>(
                 {
                     return Ok(relida);
                 }
-                colheita.esquecer_link(ACAO, &anterior.unidade);
+                colheita.esquecer_link_lido(ACAO, &anterior.unidade, &anterior.url);
             }
             Err(erro)
                 if matches!(
@@ -254,7 +254,7 @@ pub(super) fn reler_publicada<V: EnvioDoControle>(
                     Some(404 | 410)
                 ) =>
             {
-                colheita.esquecer_link(ACAO, &anterior.unidade);
+                colheita.esquecer_link_lido(ACAO, &anterior.unidade, &anterior.url);
             }
             Err(erro)
                 if erro.sessao_encerrada()
@@ -262,7 +262,7 @@ pub(super) fn reler_publicada<V: EnvioDoControle>(
                         .status_http()
                         .is_some_and(|recusa| recusa.status == 302) =>
             {
-                colheita.esquecer_link(ACAO, &anterior.unidade);
+                colheita.esquecer_link_lido(ACAO, &anterior.unidade, &anterior.url);
                 return Err(erro.into());
             }
             Err(erro) => return Err(erro.into()),

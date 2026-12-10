@@ -330,7 +330,7 @@ fn reler(
             {
                 return Err(erro.into());
             }
-            Ok(_) | Err(_) => colheita.esquecer_link(LISTA, &anterior.unidade),
+            Ok(_) | Err(_) => colheita.esquecer_link_lido(LISTA, &anterior.unidade, url),
         }
     }
     abrir(sessao, Some(&anterior.unidade), colheita, envio)

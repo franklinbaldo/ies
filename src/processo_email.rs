@@ -167,7 +167,7 @@ pub(crate) fn tentar_enviar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
                 if formulario.is_none()
                     && let Some(chave) = chave
                 {
-                    indice.esquecer_link(&instalacao, chave);
+                    indice.esquecer_link_lido(&instalacao, chave, &url);
                 }
             }
             let post = if let Some(formulario) = formulario {
