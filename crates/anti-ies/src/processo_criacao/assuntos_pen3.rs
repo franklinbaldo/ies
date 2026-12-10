@@ -15,7 +15,7 @@ pub(super) fn da_instalacao(instalacao: &Instalacao) -> bool {
     instalacao.url_base() == "https://sei.orgao3.tramita.processoeletronico.gov.br/sei"
 }
 
-pub(super) fn formulario(criado: &Criado) -> Resposta {
+pub(super) fn formulario(criado: &Criado, contexto: &str) -> Resposta {
     let id = escapar(&criado.id_procedimento);
     let nup = escapar(&criado.nup);
     let tipo_id = escapar(&criado.id_tipo);
@@ -23,7 +23,7 @@ pub(super) fn formulario(criado: &Criado) -> Resposta {
     let descricao = escapar(&criado.especificacao);
     let mut html = format!(
         "<html><body><form id='frmProcedimentoCadastro' method='post'
-         action='controlador.php?acao=procedimento_alterar&amp;id_procedimento={id}&amp;infra_hash={HASH}'>
+         action='controlador.php?acao=procedimento_alterar&amp;id_procedimento={id}{contexto}&amp;infra_hash={HASH}'>
          <input id='hdnInfraTipoPagina' type='hidden' name='hdnInfraTipoPagina' value='2'>
          <select id='selTipoProcedimento' name='selTipoProcedimento'><option value='{tipo_id}' selected>{tipo}</option></select>
          <input id='txtDescricao' name='txtDescricao' value='{descricao}'>

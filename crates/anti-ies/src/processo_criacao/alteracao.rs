@@ -7,6 +7,7 @@ use rusqlite::Connection;
 /// Hipótese sintética: valida o corpo contra o cadastro persistido e altera
 /// apenas um campo ou os dois textos juntos. Não substitui outras associações.
 pub(super) fn alterar_cadastro(
+    alvo: &str,
     corpo: &str,
     banco: &Connection,
     instalacao: &Instalacao,
@@ -113,6 +114,7 @@ pub(super) fn alterar_cadastro(
             return Resposta::nova(Estado::RequisicaoInvalida);
         }
         return alterar_tipo(
+            alvo,
             banco,
             instalacao,
             cenario,
@@ -217,10 +219,10 @@ pub(super) fn alterar_cadastro(
         &parametros[..10]
     };
     match banco.execute(sql, parametros) {
-        Ok(1) => Resposta::redirecionar(format!(
-            "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
-            criado.id_procedimento
-        )),
+        Ok(1) if especificacao == "Forçar fallback da releitura" => {
+            redirecionar_para_arvore(alvo, "999")
+        }
+        Ok(1) => redirecionar_para_arvore(alvo, &criado.id_procedimento),
         Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
@@ -278,10 +280,7 @@ fn retirar_interessado(
             quantidade as i64
         ],
     ) {
-        Ok(n) if n == quantidade => Resposta::redirecionar(format!(
-            "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
-            criado.id_procedimento
-        )),
+        Ok(n) if n == quantidade => redirecionar_para_arvore(alvo, &criado.id_procedimento),
         Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
@@ -289,6 +288,7 @@ fn retirar_interessado(
 
 /// Recarga sintética sem mutação; salvar altera tipo e especificação juntos.
 fn alterar_tipo(
+    alvo: &str,
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
@@ -349,13 +349,29 @@ fn alterar_tipo(
         )
     };
     match alterado {
-        Ok(1) => Resposta::redirecionar(format!(
-            "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
-            criado.id_procedimento
-        )),
+        Ok(1) => redirecionar_para_arvore(alvo, &criado.id_procedimento),
         Ok(_) => Resposta::nova(Estado::RequisicaoInvalida),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
     }
+}
+
+fn redirecionar_para_arvore(alvo: &str, id: &str) -> Resposta {
+    let contexto = match (
+        crate::parametro_unico(alvo, "infra_sistema"),
+        crate::parametro_unico(alvo, "infra_unidade_atual"),
+    ) {
+        (Some(sistema), Some(unidade))
+            if [sistema, unidade].into_iter().all(|valor| {
+                !valor.is_empty() && valor.bytes().all(|byte| byte.is_ascii_digit())
+            }) =>
+        {
+            format!("&infra_sistema={sistema}&infra_unidade_atual={unidade}")
+        }
+        _ => String::new(),
+    };
+    Resposta::redirecionar(format!(
+        "controlador.php?acao=arvore_visualizar&acao_origem=procedimento_alterar&id_procedimento={id}{contexto}&infra_hash={HASH}"
+    ))
 }
 
 #[cfg(test)]
