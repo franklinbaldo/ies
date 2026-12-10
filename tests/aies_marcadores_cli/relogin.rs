@@ -49,7 +49,7 @@ fn executar(sem_indice: bool) -> (Output, Vec<String>, bool) {
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 .unwrap();
             let mut canal = tls.accept(tcp).unwrap();
-            let (pedido, evento) = pedido_http(&mut canal);
+            let (pedido, _) = pedido_http(&mut canal);
             let linha = String::from_utf8_lossy(&pedido)
                 .lines()
                 .next()
