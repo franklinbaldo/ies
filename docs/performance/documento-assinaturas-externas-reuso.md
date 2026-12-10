@@ -24,6 +24,17 @@ unidade numérica e o sistema da oferta.
 
 [Bancada CLI](../../tests/aies_documento_assinaturas_externas_cli/ensaio.rs) · [Antes da mudança](https://github.com/franklinbaldo/ies/actions/runs/48505999362) · [Com a oferta guardada](https://github.com/franklinbaldo/ies/actions/runs/48505984104) · [Replay UFRJ](https://github.com/franklinbaldo/ies/actions/runs/48505609892)
 
+## Processo aberto antes da lista
+
+`ies processo NUP` já lê a árvore, confirma a unidade e registra a identidade
+dos documentos. A barra de documento na gravação UFRJ publica o mesmo link
+assinado usado pelo gerenciador. Ao guardar essa oferta sob sessão, unidade e
+ID exato do documento, a listagem seguinte usa um GET: com a mesma preparação,
+o subtotal da listagem cai de 2 para 1. A preparação `processo NUP` é igual nos
+dois braços e fica fora desse subtotal.
+
+[Bancada A/B](../../tests/aies_documento_assinaturas_externas_cli/ensaio.rs#L435) · [Replay da oferta](../../src/documento_assinaturas_externas/acervo.rs) · [Focal da jornada](https://github.com/franklinbaldo/ies/actions/runs/48548854348)
+
 ## Cancelamento seguido de consulta
 
 A CLI lista as liberações, faz a prévia, confirma o cancelamento e lista

@@ -412,3 +412,92 @@ fn cli_lista_assinaturas_externas_reusa_a_oferta_com_ou_sem_unidade() {
             .any(|evento| evento == "GET assinatura_externa_gerenciar")
     );
 }
+
+fn preparar_processo(pasta: &Pasta, apagar_oferta: bool) -> (usize, Value, Vec<String>) {
+    let preparado = executar(
+        pasta,
+        &[
+            "--json",
+            "processo",
+            NUP,
+            "--sem-andamentos",
+            "--sem-propriedades",
+            "--sem-marcadores",
+            "__indice",
+            "__eventos",
+            "__medir",
+        ],
+    );
+    let valor = json(&preparado);
+    let trilha = eventos(pasta);
+    let banco = Connection::open(pasta.0.join("indice").join("ies.sqlite3")).unwrap();
+    let documentos: i64 = banco
+        .query_row(
+            "SELECT count(*) FROM documento WHERE origem=?1 AND numero_sei=?2 \
+             AND id_procedimento='7' AND id_documento='42'",
+            (ORIGEM, DOC),
+            |linha| linha.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        documentos, 1,
+        "processo NUP deve conferir o número e IDs do documento"
+    );
+    if apagar_oferta {
+        let apagados = banco
+            .execute(
+                "DELETE FROM link_assinado WHERE origem=?1 AND unidade='110000001' \
+                 AND acao='assinatura_externa_gerenciar' AND objeto='42'",
+                [ORIGEM],
+            )
+            .unwrap();
+        assert_eq!(
+            apagados,
+            1,
+            "oferta ausente após processo NUP; requisições={:?}; trilha={trilha:?}; stderr={}",
+            valor["requisicoes"],
+            String::from_utf8_lossy(&preparado.stderr)
+        );
+    }
+    (trilha.len(), valor, trilha)
+}
+
+#[test]
+fn cli_processo_prepara_oferta_de_assinatura_externa() {
+    let args = [
+        "--json",
+        "documento",
+        "assinaturas-externas",
+        DOC,
+        "__indice",
+        "__eventos",
+        "__medir",
+    ];
+    let baseline_pasta = Pasta::nova();
+    let (baseline_preparacao, baseline_processo, trilha_preparacao) =
+        preparar_processo(&baseline_pasta, true);
+    let baseline = json(&executar(&baseline_pasta, &args));
+    let trilha_baseline = eventos(&baseline_pasta);
+
+    let otimizada_pasta = Pasta::nova();
+    let (otimizada_preparacao, otimizada_processo, trilha_otimizada_preparacao) =
+        preparar_processo(&otimizada_pasta, false);
+    let otimizada = json(&executar(&otimizada_pasta, &args));
+    let trilha_otimizada = eventos(&otimizada_pasta);
+
+    assert_eq!(baseline_preparacao, otimizada_preparacao);
+    assert_eq!(trilha_preparacao, trilha_otimizada_preparacao);
+    assert_eq!(baseline_processo["numero"], otimizada_processo["numero"]);
+    assert_eq!(baseline["liberacoes"], otimizada["liberacoes"]);
+    assert_eq!(baseline["processo"], otimizada["processo"]);
+    assert_eq!(baseline["requisicoes"], 2);
+    assert_eq!(
+        trilha_baseline,
+        [
+            "GET procedimento_visualizar",
+            "GET assinatura_externa_gerenciar"
+        ]
+    );
+    assert_eq!(otimizada["requisicoes"], 1);
+    assert_eq!(trilha_otimizada, ["GET assinatura_externa_gerenciar"]);
+}
