@@ -81,6 +81,51 @@ impl Contexto<'_> {
             .registrar_documentos(&self.instalacao, &arvore.processo.id, &documentos);
     }
 
+    pub(super) fn aprender_arvore(&self, arvore: &ArvoreLida, acompanhar: Option<&str>) {
+        for anexado in &arvore.anexados {
+            self.indice
+                .registrar_processo(&self.instalacao, &anexado.nup, &anexado.id);
+        }
+        if let Some(pai) = &arvore.anexado_a {
+            self.indice
+                .registrar_processo(&self.instalacao, &pai.numero, &pai.id_procedimento);
+            self.aprender_link(
+                AcaoDoSei::ProcedimentoTrabalhar,
+                &pai.id_procedimento,
+                pai.trabalhar.as_str(),
+            );
+        }
+        for destino in arvore
+            .documentos_movidos
+            .iter()
+            .filter_map(|movido| movido.destino.as_ref())
+        {
+            self.indice.registrar_processo(
+                &self.instalacao,
+                &destino.numero,
+                &destino.id_procedimento,
+            );
+            self.aprender_link(
+                AcaoDoSei::ProcedimentoTrabalhar,
+                &destino.id_procedimento,
+                destino.trabalhar.as_str(),
+            );
+        }
+        if let Some(link) = acompanhar
+            && self.unidade_id.as_deref().is_some_and(|unidade| {
+                crate::consulta_do_controlador::id_decimal(link, "infra_unidade_atual").ok()
+                    == Some(unidade)
+            })
+        {
+            self.aprender_link(
+                AcaoDoSei::AcompanhamentoGerenciar,
+                &arvore.processo.id,
+                link,
+            );
+        }
+        self.aprender_documentos(arvore);
+    }
+
     /// O `action` da pesquisa rápida publicado nesta tela, se houver.
     pub(super) fn aprender_pesquisa_rapida(
         &self,

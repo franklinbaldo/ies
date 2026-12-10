@@ -58,6 +58,8 @@ fn abrir_processo_aquece_a_arvore_para_confirmar_retirada_sem_reabrir_apos_post(
         "processo",
         "acompanhar",
         NUP,
+        "--unidade",
+        "TESTE",
         "--deixar",
         "--grupo",
         "G",
@@ -189,34 +191,33 @@ fn abrir_processo_aquece_a_arvore_para_confirmar_retirada_sem_reabrir_apos_post(
         );
     }
     assert_eq!(
-        &trilha_fria[..2],
+        &trilha_fria[..4],
         [
             "GET procedimento_controlar",
-            "POST protocolo_pesquisa_rapida"
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
         ],
         "abertura/frio/quente: {abertura_sem_indice:?}/{trilha_fria:?}/{trilha_quente:?}"
     );
     assert_eq!(
-        &trilha_fria[2..],
+        &trilha_fria[4..],
         trilha_quente,
         "a árvore aberta na sessão remove só a navegação fria: {trilha_fria:?}/{trilha_quente:?}"
     );
     assert_eq!(requisicoes_frias, 7, "{trilha_fria:?}");
-    assert_eq!(requisicoes_quentes, 5, "{trilha_quente:?}");
+    assert_eq!(requisicoes_quentes, 3, "{trilha_quente:?}");
     assert_eq!(
         requisicoes_frias,
-        requisicoes_quentes + 2,
+        requisicoes_quentes + 4,
         "{trilha_fria:?}/{trilha_quente:?}"
     );
     let total_sem_indice = custo_abertura_sem_indice + requisicoes_frias;
     let total_com_indice = custo_abertura_com_indice + requisicoes_quentes;
     assert_eq!(total_sem_indice, 11);
-    assert_eq!(total_com_indice, 9);
-    assert_eq!(total_com_indice, total_sem_indice - 2);
-    assert!(
-        total_com_indice > requisicoes_frias,
-        "abrir só para aquecer adiciona duas requisições"
-    );
+    assert_eq!(total_com_indice, 7);
+    assert_eq!(total_com_indice, total_sem_indice - 4);
+    assert_eq!(total_com_indice, requisicoes_frias);
     const ABERTURA_ESPERADA: [&str; 4] = [
         "GET procedimento_controlar",
         "POST protocolo_pesquisa_rapida",
@@ -233,7 +234,7 @@ fn abrir_processo_aquece_a_arvore_para_confirmar_retirada_sem_reabrir_apos_post(
     assert_eq!(depois_quentes.itens.len(), 1);
     assert_eq!(depois_quentes.itens[0].id, "832");
     eprintln!(
-        "Jornada processo.acompanhar --deixar: sem índice total={total_sem_indice}, abertura={abertura_sem_indice:?}, confirmação={trilha_fria:?}; com índice total={total_com_indice}, abertura={abertura_com_indice:?}, confirmação={trilha_quente:?}; abrir custa 4, confirmação=7/5; abrir só para aquecer custa 2 a mais que confirmar direto; retirada: 1 POST e releitura fresca da mesma lista",
+        "Jornada processo.acompanhar --deixar: sem índice total={total_sem_indice}, abertura={abertura_sem_indice:?}, confirmação={trilha_fria:?}; com índice total={total_com_indice}, abertura={abertura_com_indice:?}, confirmação={trilha_quente:?}; abrir custa 4, confirmação=7/3; abrir só para aquecer empata com confirmar diretamente sem índice; retirada: 1 POST e releitura fresca da mesma lista",
     );
 }
 

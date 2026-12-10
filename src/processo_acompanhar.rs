@@ -9,6 +9,7 @@ use crate::consulta_do_controlador::{
 
 mod exclusao;
 mod fluxo;
+mod reuso;
 mod submissao;
 pub(crate) use fluxo::{Pedido, Previa, previa};
 

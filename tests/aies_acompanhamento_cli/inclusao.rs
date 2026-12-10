@@ -127,6 +127,8 @@ fn abrir_processo_aquece_o_link_para_confirmar_o_acompanhamento() {
             "processo",
             "acompanhar",
             NUP,
+            "--unidade",
+            "TESTE",
             "--grupo",
             "G",
             "--observacao",
@@ -199,7 +201,7 @@ fn abrir_processo_aquece_o_link_para_confirmar_o_acompanhamento() {
         assert_eq!(posts(eventos), 1);
     };
     comparar(&fria, &frio, 8);
-    comparar(&quente, &aquecido, 6);
+    comparar(&quente, &aquecido, 4);
     let mut recibo_frio = json_frio.clone();
     let mut recibo_quente = json_quente.clone();
     assert_eq!(
@@ -208,7 +210,7 @@ fn abrir_processo_aquece_o_link_para_confirmar_o_acompanhamento() {
     );
     assert_eq!(
         recibo_quente.as_object_mut().unwrap().remove("requisicoes"),
-        Some(serde_json::json!(6))
+        Some(serde_json::json!(4))
     );
     assert_eq!(recibo_frio, recibo_quente);
     const ABERTURA_ESPERADA: [&str; 4] = [
@@ -222,24 +224,26 @@ fn abrir_processo_aquece_o_link_para_confirmar_o_acompanhamento() {
     assert_eq!(custo_abertura_sem_indice, 4);
     assert_eq!(custo_abertura_com_indice, 4);
     assert_eq!(
-        frio[..2],
+        frio[..4],
         [
             "GET procedimento_controlar",
-            "POST protocolo_pesquisa_rapida"
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
         ]
     );
-    assert_eq!(frio[2..8], aquecido[..6]);
+    assert_eq!(frio[4..8], aquecido[..4]);
     assert_eq!(depois_frio.unwrap().itens, depois_quente.unwrap().itens);
     let total_sem_indice = custo_abertura_sem_indice + 8;
-    let total_com_indice = custo_abertura_com_indice + 6;
+    let total_com_indice = custo_abertura_com_indice + 4;
     assert_eq!(total_sem_indice, 12);
-    assert_eq!(total_com_indice, 10);
-    assert_eq!(total_com_indice, total_sem_indice - 2);
-    assert!(
-        total_com_indice > 8,
-        "abrir só para aquecer adiciona duas requisições"
+    assert_eq!(total_com_indice, 8);
+    assert_eq!(total_com_indice, total_sem_indice - 4);
+    assert_eq!(
+        total_com_indice, 8,
+        "abrir só para aquecer empata com confirmar diretamente sem índice"
     );
     eprintln!(
-        "Jornada processo.acompanhar inclusão: sem índice total={total_sem_indice}, abertura={abertura_sem_indice:?}, confirmação={frio:?}; com índice total={total_com_indice}, abertura={abertura_com_indice:?}, confirmação={aquecido:?}; abrir custa 4, confirmação=8/6; abrir só para aquecer custa 2 a mais que confirmar direto",
+        "Jornada processo.acompanhar inclusão: sem índice total={total_sem_indice}, abertura={abertura_sem_indice:?}, confirmação={frio:?}; com índice total={total_com_indice}, abertura={abertura_com_indice:?}, confirmação=8/4; abrir custa 4; abrir só para aquecer empata com confirmar diretamente sem índice",
     );
 }

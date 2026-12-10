@@ -13,6 +13,8 @@ struct Medicao {
     url_assinada: usize,
     repetida_sem_arvore: usize,
     id_unidade_na_lista_200: usize,
+    id_unidade_no_formulario_200: usize,
+    action_gerenciar_no_formulario_200: usize,
     id_unidade_no_302: usize,
     controle_com_sigla: usize,
     gerenciar_com_sigla: usize,
@@ -106,6 +108,30 @@ fn auditar(json: &serde_json::Value, medicao: &mut Medicao) {
                     continue;
                 };
                 let dom = crate::tela_html::arvore(&html_servido);
+                if let (Some((id_url, unidade_url)), Some(form)) = (
+                    r.interacao["response"]["url"]
+                        .as_str()
+                        .and_then(id_e_unidade),
+                    dom.elementos("form")
+                        .find(|form| form.atributo("id") == Some("frmGerenciarAcompanhamento")),
+                ) && form.atributo("action").and_then(id_e_unidade)
+                    == Some((id_url, unidade_url))
+                {
+                    medicao.id_unidade_no_formulario_200 += 1;
+                }
+                if let Some(form) = dom
+                    .elementos("form")
+                    .find(|form| form.atributo("id") == Some("frmGerenciarAcompanhamento"))
+                    && form.atributo("action").is_some_and(|action| {
+                        consulta(action).is_some_and(|q| {
+                            q.sem_chaves_repetidas()
+                                && q.acao() == Ok("acompanhamento_gerenciar")
+                                && id_e_unidade(action).is_some()
+                        })
+                    })
+                {
+                    medicao.action_gerenciar_no_formulario_200 += 1;
+                }
                 for botao in dom.elementos("button") {
                     if botao.atributo("id") != Some("btnAdicionar") {
                         continue;
@@ -209,16 +235,18 @@ fn replay_audita_escopo_e_repeticao_de_acompanhamento() {
     }
     println!("Cassettes conferidas: {conferidas}; dados sensíveis: omitidos");
     println!(
-        "instalação | gerenciar 200 | gerenciar 302 | URL assinada | repetida sem árvore | ID+unidade na lista | ID+unidade no 302 | Controle com sigla | gerenciar com sigla"
+        "instalação | gerenciar 200 | gerenciar 302 | URL assinada | repetida sem árvore | ID+unidade na lista | ID+unidade no formulário | action gerenciar no form | ID+unidade no 302 | Controle com sigla | gerenciar com sigla"
     );
     for (instalacao, m) in totais {
         println!(
-            "{instalacao} | {} | {} | {} | {} | {} | {} | {} | {}",
+            "{instalacao} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {}",
             m.gerenciar_200,
             m.gerenciar_302,
             m.url_assinada,
             m.repetida_sem_arvore,
             m.id_unidade_na_lista_200,
+            m.id_unidade_no_formulario_200,
+            m.action_gerenciar_no_formulario_200,
             m.id_unidade_no_302,
             m.controle_com_sigla,
             m.gerenciar_com_sigla
