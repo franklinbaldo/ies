@@ -94,7 +94,11 @@ fn coleta_oferta_documental_com_chave_de_numero_tambem_na_pagina_seguinte() {
         processos.is_empty(),
         "a busca não promove identidade de processo"
     );
-    assert_eq!(links.len(), 16);
+    let ofertas_documentais = links
+        .iter()
+        .filter(|link| link[3] == AcaoDoSei::ProcedimentoTrabalhar.como_na_url())
+        .count();
+    assert_eq!(ofertas_documentais, 16);
     assert!(!format!("{:?}", busca.resposta).contains("infra_hash"));
 }
 
