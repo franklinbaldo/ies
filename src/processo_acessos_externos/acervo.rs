@@ -12,7 +12,7 @@ fn replay_acessos_externos_de_go_antes_de_liberar_e_apos_cancelar() {
         .join("cassettes/go/processo-acesso-externo-go--34dedaf86d52.md");
     let gravacao = conferir_cassette_ate(&card, &zip, 120_000_000).expect("hashes do acervo");
     let respostas = gravacao::respostas(&gravacao.json);
-    let arvore = respostas.get(6).expect("árvore do processo");
+    let passo_da_arvore = respostas.get(6).expect("árvore do processo");
     let inicial = respostas.get(7).expect("formulário inicial");
     let instalacao = gravacao::instalacao(&gravacao.json).expect("origem GO");
     let ids = gravacao::parametro(inicial.interacao, "id_procedimento");
@@ -22,9 +22,34 @@ fn replay_acessos_externos_de_go_antes_de_liberar_e_apos_cancelar() {
     let original = inicial.interacao["response"]["url"]
         .as_str()
         .expect("URL gravada");
-    let html = html_da_resposta(arvore.interacao).expect("árvore da gravação");
+    let html = html_da_resposta(passo_da_arvore.interacao).expect("árvore da gravação");
     let url = link(&instalacao, &html, id).expect("ação publicada na árvore");
     assert!(url == original, "a barra deve publicar a URL gravada");
+    let listar_de_novo = [15, 21].map(|numero| {
+        let passo = respostas.get(numero).expect("releitura gravada");
+        passo.interacao["response"]["url"].as_str() == Some(original)
+    });
+    println!(
+        "Goiás - GET da lista pela oferta inicial: após liberar={}, após cancelar={}",
+        listar_de_novo[0], listar_de_novo[1]
+    );
+    let unidade = gravacao::parametro(inicial.interacao, "infra_unidade_atual");
+    let tem_escopo_numerico = matches!(unidade.as_slice(), [id] if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()));
+    let escopo_nos_formularios = [7, 15, 21].map(|numero| {
+        let passo = respostas.get(numero).expect("leitura gravada");
+        let html = HtmlServido::de_teste(&html_da_resposta(passo.interacao).expect("HTML do lote"));
+        let dom = arvore(&html);
+        dom.com_id("frmAcessoExternoGerenciar")
+            .next()
+            .and_then(|form| form.atributo("action"))
+            .and_then(|action| action.split_once('?'))
+            .and_then(|(_, query)| {
+                crate::consulta_do_controlador::ConsultaDoControlador::ler(query).ok()
+            })
+            .and_then(|query| query.unico("infra_unidade_atual").ok())
+            .is_some_and(|id| tem_escopo_numerico && unidade == [id])
+    });
+    println!("Goiás - escopo numérico confirmado pelo formulário: {escopo_nos_formularios:?}");
     let ler_passo = |numero: usize| {
         let passo = respostas.get(numero).expect("passo da gravação");
         assert_eq!(
