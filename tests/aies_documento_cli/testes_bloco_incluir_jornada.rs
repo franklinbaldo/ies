@@ -11,7 +11,6 @@ struct Medicao {
 fn medir(indice: bool) -> Medicao {
     let pasta = Pasta::nova();
     preparar(&pasta);
-    let modo = if indice { "__indice" } else { "__sem_indice" };
     let (criado, trilha_criacao) = executar_rastreando(
         &pasta,
         &[
@@ -21,7 +20,6 @@ fn medir(indice: bool) -> Medicao {
             "--descricao",
             "Jornada criar e incluir",
             "--confirmar",
-            modo,
         ],
         None,
         Some(indice),
@@ -44,7 +42,6 @@ fn medir(indice: bool) -> Medicao {
             "--documento",
             DOC,
             "--confirmar",
-            modo,
         ],
         None,
         Some(indice),
