@@ -7,6 +7,9 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+#[path = "relogin_ofertas_controle.rs"]
+mod relogin_ofertas_controle;
+
 const LOGIN: &str = "<!doctype html><html><head><script>document.getElementById('hdnAcao').value = acao;</script></head><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post' onsubmit='return acaoLogin(2);'><input name='txtUsuario'><input name='pwdSenha'><select name='selOrgao'><option value='TESTE'>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'><button type='submit' name='Acessar'>Acessar</button></form></body></html>";
 
 #[derive(Debug, Default)]
@@ -68,6 +71,22 @@ fn comando_com_relogin(
     estado: EstadoDeBusca,
     sem_indice: bool,
 ) -> (Output, Trilha) {
+    comando_com_relogin_com_oferta(
+        pasta,
+        args,
+        estado,
+        sem_indice,
+        args.contains(&"listar-versoes") && args.contains(&"--unidade"),
+    )
+}
+
+fn comando_com_relogin_com_oferta(
+    pasta: &Pasta,
+    args: &[&str],
+    estado: EstadoDeBusca,
+    sem_indice: bool,
+    publica_pesquisa_rapida_no_controle: bool,
+) -> (Output, Trilha) {
     let url_arquivo = pasta.0.join("url");
     let cookie_arquivo = pasta.0.join("cookie");
     let origem_arquivo = pasta.privado("origem-relogin", ORIGEM);
@@ -91,8 +110,10 @@ fn comando_com_relogin(
         .windows(2)
         .any(|dupla| dupla == ["documento", TERMO_EXATO]);
     let le_historico = args.contains(&"listar-versoes") && args.contains(&"--unidade");
-    let oferece_pesquisa_rapida =
-        le_documento || le_historico || (args.contains(&"processo") && !oferece_pesquisa);
+    let oferece_pesquisa_rapida = publica_pesquisa_rapida_no_controle
+        || le_documento
+        || le_historico
+        || (args.contains(&"processo") && !oferece_pesquisa);
     let args = args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
     let indice = pasta.0.join("perfil-indice").join("ies.sqlite3");
     let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
