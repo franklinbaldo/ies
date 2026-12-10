@@ -141,7 +141,7 @@ fn rodar(sem_indice: bool) -> (Option<Value>, Output, Vec<String>, usize) {
     let events_proxy = Arc::clone(&events);
     let stop_proxy = Arc::new(AtomicBool::new(false));
     let stop_proxy_thread = Arc::clone(&stop_proxy);
-    let expected = if sem_indice { 7 } else { 10 };
+    let expected = if sem_indice { 8 } else { 11 };
     let proxy_thread = thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
         let mut fase_login = false;
