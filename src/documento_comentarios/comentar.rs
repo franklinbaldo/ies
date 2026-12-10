@@ -15,7 +15,7 @@ use crate::processo_comentarios::ComentariosLidos;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
 use crate::processo_obter::{
-    EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore,
+    EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso, abrir_documento_na_arvore,
 };
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Documento, DocumentoAcao, Domain};
@@ -108,6 +108,103 @@ fn conferir_comentarios(
     conferir_efeito(depois, id, texto).context(INCERTO)
 }
 
+struct PreparacaoDoComentario {
+    numero: String,
+    id_documento: String,
+    id_procedimento: String,
+    url_lista: String,
+    relacao: String,
+    cookie: String,
+    cadastro: String,
+    html: crate::tela_html::HtmlServido,
+    mime: String,
+    antes: ComentariosLidos,
+}
+
+fn preparar_por_oferta<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &crate::indice_local::IndiceLocal,
+    instalacao: &Instalacao,
+    rede: &mut Contador<'_, V>,
+) -> anyhow::Result<Option<PreparacaoDoComentario>> {
+    let Some(leitura) = super::reuso::tentar(sessao, pedido, indice, instalacao, rede)
+        .map_err(anyhow::Error::new)?
+    else {
+        return Ok(None);
+    };
+    let Some(cadastro) = leitura.cadastro else {
+        return Ok(None);
+    };
+    let cookie = sessao.cookie.lido()?.to_string();
+    let (html, mime) = match (cadastro.html, cadastro.mime) {
+        (Some(html), Some(mime)) => (html, mime),
+        _ => obter_tela(rede, &cookie, &cadastro.url)?,
+    };
+    Ok(Some(PreparacaoDoComentario {
+        numero: leitura.numero,
+        id_documento: leitura.id_documento,
+        id_procedimento: leitura.id_procedimento,
+        url_lista: leitura.url_lista,
+        relacao: leitura.relacao,
+        cookie,
+        cadastro: cadastro.url,
+        html,
+        mime,
+        antes: leitura.lista,
+    }))
+}
+
+fn preparar_pela_arvore<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &crate::indice_local::IndiceLocal,
+    instalacao: &Instalacao,
+    rede: &mut Contador<'_, V>,
+) -> anyhow::Result<PreparacaoDoComentario> {
+    let aberto = abrir_documento_na_arvore(sessao, pedido, indice, rede)?;
+    let processo = aberto.processo.id.as_str();
+    let (url_lista, relacao) = link(instalacao, &aberto.html, &aberto.id_documento, processo)?;
+    let resposta = rede.get_sem_seguir(&url_lista, &aberto.cookie)?;
+    let (cadastro, antes) = if resposta.resposta.status_code == 302 {
+        (
+            url_do_cadastro(
+                instalacao,
+                resposta.localizacao.as_deref(),
+                &url_lista,
+                processo,
+                &relacao,
+            )?,
+            None,
+        )
+    } else {
+        let html = crate::transporte::decodificar_resposta(resposta.resposta)?;
+        let antes = ler(instalacao, &html, processo, &relacao)?;
+        let href = endereco_do_cadastro(&html)?;
+        (
+            conferir_url(instalacao, &href, CADASTRAR, processo, &relacao)?,
+            Some(antes),
+        )
+    };
+    let (html, mime) = obter_tela(rede, &aberto.cookie, &cadastro)?;
+    let antes = match antes {
+        Some(lista) => lista,
+        None => ler_cadastro_vazio(instalacao, &html, processo, &relacao)?,
+    };
+    Ok(PreparacaoDoComentario {
+        numero: aberto.numero,
+        id_documento: aberto.id_documento,
+        id_procedimento: aberto.processo.id,
+        url_lista,
+        relacao,
+        cookie: aberto.cookie.to_string(),
+        cadastro,
+        html,
+        mime,
+        antes,
+    })
+}
+
 pub(crate) fn tentar_comentar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Documento(Documento {
         acao:
@@ -135,40 +232,20 @@ pub(crate) fn tentar_comentar(cli: &Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let aberto = abrir_documento_na_arvore(sessao, &pedido, indice, &mut rede)?;
-        let processo = aberto.processo.id.as_str();
-        let (url, relacao) = link(&instalacao, &aberto.html, &aberto.id_documento, processo)?;
-        let alvo = (processo, relacao.as_str());
-        let resposta = rede.get_sem_seguir(&url, &aberto.cookie)?;
-        let (cadastro, antes) = if resposta.resposta.status_code == 302 {
-            (
-                url_do_cadastro(
-                    &instalacao,
-                    resposta.localizacao.as_deref(),
-                    &url,
-                    processo,
-                    &relacao,
-                )?,
-                None,
-            )
-        } else {
-            let html = crate::transporte::decodificar_resposta(resposta.resposta)?;
-            let antes = ler(&instalacao, &html, processo, &relacao)?;
-            let href = endereco_do_cadastro(&html)?;
-            (
-                conferir_url(&instalacao, &href, CADASTRAR, processo, &relacao)?,
-                Some(antes),
-            )
+        let preparacao = match preparar_por_oferta(sessao, &pedido, indice, &instalacao, &mut rede)?
+        {
+            Some(preparacao) => preparacao,
+            None => preparar_pela_arvore(sessao, &pedido, indice, &instalacao, &mut rede)?,
         };
-        let (html, mime) = obter_tela(&mut rede, &aberto.cookie, &cadastro)?;
-        let antes = match antes {
-            Some(lista) => lista,
-            None => ler_cadastro_vazio(&instalacao, &html, processo, &relacao)?,
-        };
+        let alvo = (
+            preparacao.id_procedimento.as_str(),
+            preparacao.relacao.as_str(),
+        );
         let tela = TelaServida {
-            url: &cadastro,
-            html: &html,
-            codificacao: codificacao_da_tela(&mime).context("CharsetDoComentarioNaoSuportado")?,
+            url: &preparacao.cadastro,
+            html: &preparacao.html,
+            codificacao: codificacao_da_tela(&preparacao.mime)
+                .context("CharsetDoComentarioNaoSuportado")?,
         };
         let post = derivar(&instalacao, &tela, alvo, texto)?;
         let mut id = None;
@@ -185,25 +262,34 @@ pub(crate) fn tentar_comentar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 retorno.url_do_envio(),
                 alvo,
             )?;
-            let depois =
-                consultar(&mut rede, &instalacao, alvo, &url, &aberto.cookie).context(INCERTO)?;
-            conferir_comentarios(&antes, &depois.lista, aceito, texto)?;
+            let depois = consultar(
+                &mut rede,
+                &instalacao,
+                alvo,
+                &preparacao.url_lista,
+                &preparacao.cookie,
+            )
+            .context(INCERTO)?;
+            conferir_comentarios(&preparacao.antes, &depois.lista, aceito, texto)?;
             id = Some(aceito.to_owned());
         }
         if cli.json {
             let mut valor = json!({
-                "numero": aberto.numero, "id_documento": aberto.id_documento,
-                "id_procedimento": processo, "id_comentario": id, "texto": texto,
+                "numero": preparacao.numero, "id_documento": preparacao.id_documento,
+                "id_procedimento": preparacao.id_procedimento, "id_comentario": id, "texto": texto,
                 "confirmado": *confirmar, "requisicoes": rede.feitas(),
             });
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{valor}");
         } else if let Some(id) = id {
-            println!("Comentário {id} confirmado no documento {}.", aberto.numero);
+            println!(
+                "Comentário {id} confirmado no documento {}.",
+                preparacao.numero
+            );
         } else {
             println!(
                 "Prévia de comentário no documento {}: {texto:?}.",
-                aberto.numero
+                preparacao.numero
             );
         }
         Ok(())

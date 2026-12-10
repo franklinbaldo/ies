@@ -71,6 +71,9 @@ pub(super) fn tentar<V: EnvioDoProcesso>(
                     processo_nup: nup,
                     id_procedimento: vinculo.id_procedimento,
                     lista: consulta.lista,
+                    url_lista: url.to_owned(),
+                    relacao: relacao.to_owned(),
+                    cadastro: consulta.cadastro,
                     requisicoes: rede.feitas(),
                 }));
             }

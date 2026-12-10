@@ -22,6 +22,13 @@ mod reuso;
 struct ConsultaDocumental {
     lista: ComentariosLidos,
     unidade: Option<String>,
+    cadastro: Option<CadastroDoComentario>,
+}
+
+struct CadastroDoComentario {
+    url: String,
+    html: Option<HtmlServido>,
+    mime: Option<String>,
 }
 
 fn unidade_do_formulario(html: &HtmlServido, formulario: &str) -> Option<String> {
@@ -131,6 +138,34 @@ fn url_do_cadastro(
     )
 }
 
+fn cadastro_publicado(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    processo: &str,
+    relacao: &str,
+    unidade: Option<&str>,
+) -> Option<CadastroDoComentario> {
+    let href = crate::processo_comentar_web::endereco_do_cadastro(html).ok()?;
+    let url = conferir_url(
+        instalacao,
+        &href,
+        AcaoDoSei::ComentarioCadastrar,
+        processo,
+        relacao,
+    )
+    .ok()?;
+    if unidade.is_some_and(|unidade| {
+        crate::consulta_do_controlador::id_decimal(&url, "infra_unidade_atual") != Ok(unidade)
+    }) {
+        return None;
+    }
+    Some(CadastroDoComentario {
+        url,
+        html: None,
+        mime: None,
+    })
+}
+
 fn ler_cadastro_vazio(
     instalacao: &Instalacao,
     html: &HtmlServido,
@@ -183,7 +218,7 @@ fn consultar<V: EnvioDoProcesso>(
             processo,
             relacao,
         )?;
-        let (html, _) = obter_tela(rede, cookie, &cadastro).map_err(|falha| match falha {
+        let (html, mime) = obter_tela(rede, cookie, &cadastro).map_err(|falha| match falha {
             FalhaDaTela::Transporte(erro) => anyhow::Error::new(erro),
             FalhaDaTela::SessaoEncerrada(erro) => anyhow::Error::new(erro),
             FalhaDaTela::Redirecionada => {
@@ -195,7 +230,15 @@ fn consultar<V: EnvioDoProcesso>(
             crate::consulta_do_controlador::id_decimal(&cadastro, "infra_unidade_atual")
                 == Ok(unidade.as_str())
         });
-        return Ok(ConsultaDocumental { lista, unidade });
+        return Ok(ConsultaDocumental {
+            lista,
+            unidade,
+            cadastro: Some(CadastroDoComentario {
+                url: cadastro,
+                html: Some(html),
+                mime: Some(mime),
+            }),
+        });
     }
     let html = crate::transporte::decodificar_resposta(resposta.resposta).map_err(|falha| {
         if matches!(
@@ -209,7 +252,12 @@ fn consultar<V: EnvioDoProcesso>(
     })?;
     let lista = ler(instalacao, &html, processo, relacao)?;
     let unidade = unidade_do_formulario(&html, "frmComentarioLista");
-    Ok(ConsultaDocumental { lista, unidade })
+    let cadastro = cadastro_publicado(instalacao, &html, processo, relacao, unidade.as_deref());
+    Ok(ConsultaDocumental {
+        lista,
+        unidade,
+        cadastro,
+    })
 }
 
 pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
@@ -230,6 +278,9 @@ struct LeituraDosComentarios {
     processo_nup: String,
     id_procedimento: String,
     lista: ComentariosLidos,
+    url_lista: String,
+    relacao: String,
+    cadastro: Option<CadastroDoComentario>,
     requisicoes: u8,
 }
 
@@ -291,6 +342,9 @@ fn ler_documento(
         processo_nup: aberto.processo.nup,
         id_procedimento: aberto.processo.id,
         lista: consulta.lista,
+        url_lista: url,
+        relacao,
+        cadastro: consulta.cadastro,
         requisicoes: rede.feitas(),
     })
 }
