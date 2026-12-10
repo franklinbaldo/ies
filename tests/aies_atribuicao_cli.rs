@@ -248,6 +248,56 @@ fn executar_cenario_com_indice(
     resposta_post: RespostaPost,
     indice: ModoDoIndice,
 ) -> (Output, Option<Output>, Vec<String>, usize, String) {
+    let (_, saida, releitura, eventos, unidades, estado) = executar_com_previa(
+        json,
+        remover,
+        escolha_previa,
+        confirmar,
+        resposta_post,
+        indice,
+        false,
+    );
+    (saida, releitura, eventos, unidades, estado)
+}
+
+fn executar_jornada_com_indice(
+    remover: bool,
+    indice: ModoDoIndice,
+) -> (Output, Output, Vec<String>, usize, String) {
+    let (previa, confirmacao, _, eventos, unidades, estado) = executar_com_previa(
+        true,
+        remover,
+        None,
+        true,
+        RespostaPost::Original,
+        indice,
+        true,
+    );
+    (
+        previa.expect("prévia anterior à confirmação"),
+        confirmacao,
+        eventos,
+        unidades,
+        estado,
+    )
+}
+
+fn executar_com_previa(
+    json: bool,
+    remover: bool,
+    escolha_previa: Option<&str>,
+    confirmar: bool,
+    resposta_post: RespostaPost,
+    indice: ModoDoIndice,
+    previa_antes: bool,
+) -> (
+    Option<Output>,
+    Output,
+    Option<Output>,
+    Vec<String>,
+    usize,
+    String,
+) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.treinamento.unb.br");
     let origem = pasta.privado("origem", ORIGEM);
@@ -343,13 +393,30 @@ fn executar_cenario_com_indice(
         );
         eventos.lock().unwrap().clear();
     }
+    let previa = if previa_antes {
+        let argumentos_previa = argumentos
+            .iter()
+            .copied()
+            .filter(|arg| *arg != "--confirmar")
+            .collect::<Vec<_>>();
+        Some(executar_cli(
+            arquivos,
+            &pasta,
+            porta,
+            &argumentos_previa,
+            indice,
+        ))
+    } else {
+        None
+    };
     let saida = executar_cli(arquivos, &pasta, porta, &argumentos, indice);
-    let releitura = confirmar.then(|| executar_cli(arquivos, &pasta, porta, &leitura, indice));
+    let releitura = (confirmar && !previa_antes)
+        .then(|| executar_cli(arquivos, &pasta, porta, &leitura, indice));
     parar.store(true, Ordering::SeqCst);
     tunel.join().unwrap();
     let (total, atribuicao_final) = servidor.join().unwrap();
     let trilha = eventos.lock().unwrap().clone();
-    (saida, releitura, trilha, total, atribuicao_final)
+    (previa, saida, releitura, trilha, total, atribuicao_final)
 }
 
 // A mesma sessão privada serve às duas invocações independentes da CLI.
@@ -395,3 +462,6 @@ mod estado_pos_post;
 
 #[path = "aies_atribuicao_cli/confirmacao.rs"]
 mod confirmacao;
+
+#[path = "aies_atribuicao_cli/jornada.rs"]
+mod jornada;
