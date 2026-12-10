@@ -170,6 +170,12 @@ mod tests {
             ))
             .sessao_encerrada()
         );
+        assert!(
+            !ErroProcessoComentarios::Transporte(crate::transporte::FalhaTransporte::Status(
+                crate::transporte::StatusHttpRecusado::sem_mensagem(401)
+            ))
+            .sessao_encerrada()
+        );
     }
 
     #[test]

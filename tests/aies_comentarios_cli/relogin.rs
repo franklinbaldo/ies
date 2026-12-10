@@ -17,7 +17,6 @@ fn reloga_e_refaz_a_leitura_com_comentarios_na_sessao_nova() {
             ])
         },
     );
-    let saida = saida;
     assert_eq!(
         saida.status.code(),
         Some(0),
