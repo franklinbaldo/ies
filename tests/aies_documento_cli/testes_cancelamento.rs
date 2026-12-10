@@ -96,6 +96,41 @@ fn cli_cancelar_com_unidade_faz_fallback_se_a_arvore_direta_expira() {
     );
 }
 
+#[test]
+fn cli_cancelar_com_unidade_nao_reabre_se_a_arvore_responde_503() {
+    let pasta = Pasta::nova();
+    let args = [
+        "--json",
+        "documento",
+        "--unidade",
+        "TESTE",
+        "cancelar",
+        DOC,
+        "--motivo",
+        "Teste ficticio",
+        "--confirmar",
+        "__sem_indice",
+        "__eventos",
+        "__medir",
+    ];
+    let saida = executar_com_indisponivel(&pasta, &args, 7, 6);
+    assert_eq!(saida.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&saida.stderr).contains("status: 503"));
+    let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(
+        eventos.lines().collect::<Vec<_>>(),
+        [
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_cancelar",
+            "POST documento_cancelar",
+            "GET procedimento_visualizar",
+        ]
+    );
+}
+
 fn conferir_cancelamento_com_releitura(
     processo: &[&str],
     unidade_explicita: bool,
