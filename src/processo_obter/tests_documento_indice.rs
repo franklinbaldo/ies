@@ -639,3 +639,6 @@ fn bdd_60_05_numero_ambiguo_recusa_sem_contaminar_indice() {
         "outro número inequívoco deve continuar disponível"
     );
 }
+
+#[path = "tests_documento_oferta.rs"]
+mod oferta_da_busca;
