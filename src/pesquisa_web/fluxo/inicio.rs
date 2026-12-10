@@ -1,6 +1,7 @@
+use super::super::link_da_pesquisa::link_da_pesquisa;
 use super::{
     Colheita, ContagemDeRequisicoes, EnvioDoControle, ErroBuscaDeProcesso, SessaoDaBusca,
-    TelaAtual, ler_controle_com_contagem, obter_tela,
+    TelaAtual, conferir_unidade_do_controle, ler_controle_com_contagem, obter_tela,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::controle_contexto::unidade_html;
@@ -22,6 +23,7 @@ pub(super) fn abrir_pesquisa<V: EnvioDoControle>(
     requisicoes: &mut ContagemDeRequisicoes,
     envio: &mut V,
 ) -> Result<PesquisaAberta, ErroBuscaDeProcesso> {
+    let antes = requisicoes.total();
     if let Some(aberta) = tentar_link_guardado(
         sessao,
         unidade_pedida,
@@ -32,19 +34,35 @@ pub(super) fn abrir_pesquisa<V: EnvioDoControle>(
     )? {
         return Ok(aberta);
     }
-    let controle = ler_controle_com_contagem(sessao, unidade_pedida, requisicoes, envio)?;
-    colheita.colher(&controle.tela.html, Some(&controle.tela.mime));
-    let instalacao = controle.tela.instalacao;
-    let url = super::super::link_da_pesquisa::link_da_pesquisa(
-        &instalacao,
-        &controle.tela.url,
-        &controle.tela.html,
-    )?;
-    let tela = obter_tela(&instalacao, sessao.cookie, &url, requisicoes, envio)?;
+    let oferta_do_relogin = sessao
+        .controle_do_relogin
+        .filter(|_| requisicoes.total() == antes)
+        .and_then(|tela| {
+            let unidade = conferir_unidade_do_controle(tela, unidade_pedida).ok()?;
+            let url = link_da_pesquisa(&tela.instalacao, &tela.url, &tela.html).ok()?;
+            if unidade_dos_links(&url).ok()? != unidade_dos_links(sessao.url_do_controle).ok()? {
+                return None;
+            }
+            Some((tela, unidade, url))
+        });
+    let controle_fresco;
+    let (controle, unidade, url) = match oferta_do_relogin {
+        Some(oferta) => oferta,
+        None => {
+            controle_fresco =
+                ler_controle_com_contagem(sessao, unidade_pedida, requisicoes, envio)?;
+            let tela = &controle_fresco.tela;
+            let url = link_da_pesquisa(&tela.instalacao, &tela.url, &tela.html)?;
+            (tela, controle_fresco.unidade, url)
+        }
+    };
+    colheita.colher(&controle.html, Some(&controle.mime));
+    let instalacao = &controle.instalacao;
+    let tela = obter_tela(instalacao, sessao.cookie, &url, requisicoes, envio)?;
     Ok(PesquisaAberta {
-        instalacao,
+        instalacao: instalacao.clone(),
         tela,
-        unidade: controle.unidade,
+        unidade,
     })
 }
 
@@ -127,6 +145,7 @@ mod tests {
             url_do_controle: &url,
             origem: ORIGEM,
             cookie: &CookieDaSessao::ler(&arquivo),
+            controle_do_relogin: None,
         };
         let colheita =
             Colheita::do_cookie(&indice, &instalacao, sessao.cookie.valor().unwrap(), &url);
