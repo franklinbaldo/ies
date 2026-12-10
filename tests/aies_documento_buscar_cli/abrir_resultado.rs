@@ -7,6 +7,32 @@ fn abre_documento_da_segunda_pagina_com_a_oferta_da_busca() {
     }
 }
 
+#[test]
+fn lista_primeira_pagina_continua_e_abre_documento_na_mesma_sessao() {
+    for (indice, custo_da_pagina, custo_da_abertura) in [(false, 4, 5), (true, 1, 3)] {
+        let pasta = Pasta::nova_com_indice();
+        let modo = Abertura::OfertaDocumental { indice };
+        let estado = EstadoDeBusca::Paginas;
+        let termo = ["--json", "documento", "buscar", TERMO_PAGINADO];
+        let primeira = executar_requisicoes(&pasta, &termo, estado, 3, modo);
+        let primeira = json_da_busca(&primeira, 3);
+        let args = if indice {
+            assert_eq!(primeira["proxima_pagina"], 2);
+            let id = primeira["continuacao"].as_str().expect("ID da busca");
+            vec!["--json", "documento", "buscar", "--continuar", id]
+        } else {
+            [&termo[..], &["--pagina", "2"]].concat()
+        };
+        let segunda = executar_requisicoes(&pasta, &args, estado, custo_da_pagina, modo);
+        let segunda = json_da_busca(&segunda, custo_da_pagina.into());
+        abrir_resultado_da_segunda_pagina(&pasta, modo, &segunda, custo_da_abertura);
+        assert_eq!(
+            3 + u64::from(custo_da_pagina) + custo_da_abertura,
+            if indice { 7 } else { 12 }
+        );
+    }
+}
+
 fn conferir_abertura(indice: bool, requisicoes: u64) {
     let pasta = Pasta::nova_com_indice();
     let modo = Abertura::OfertaDocumental { indice };
@@ -24,19 +50,33 @@ fn conferir_abertura(indice: bool, requisicoes: u64) {
         4,
         modo,
     );
+    let pagina = json_da_busca(&busca, 4);
+    abrir_resultado_da_segunda_pagina(&pasta, modo, &pagina, requisicoes);
+}
+
+fn json_da_busca(saida: &Output, requisicoes: u64) -> Value {
     assert!(
-        busca.status.success(),
+        saida.status.success(),
         "{}",
-        String::from_utf8_lossy(&busca.stderr)
+        String::from_utf8_lossy(&saida.stderr)
     );
-    let pagina: Value = serde_json::from_slice(&busca.stdout).unwrap();
+    let pagina: Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(pagina["requisicoes"], requisicoes);
+    assert!(!String::from_utf8_lossy(&saida.stdout).contains("infra_hash"));
+    pagina
+}
+
+fn abrir_resultado_da_segunda_pagina(
+    pasta: &Pasta,
+    modo: Abertura,
+    pagina: &Value,
+    requisicoes: u64,
+) {
     let numero = pagina["documentos"][0]["numero_sei"].as_str().unwrap();
     assert_eq!(numero, "0005011");
-    assert_eq!(pagina["requisicoes"], 4);
-    assert!(!String::from_utf8_lossy(&busca.stdout).contains("infra_hash"));
 
     let abertura = executar_requisicoes(
-        &pasta,
+        pasta,
         &["--json", "documento", numero, "--sem-cache"],
         EstadoDeBusca::Paginas,
         requisicoes.try_into().unwrap(),
