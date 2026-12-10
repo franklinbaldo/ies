@@ -244,3 +244,104 @@ fn replay_de_processo_prazo_no_acervo() {
         .map_or(0, |por| por.values().sum::<u64>());
     assert!(depois >= total(EXCLUSAO), "toda exclusão aceita é relida");
 }
+
+#[derive(Default)]
+struct EscopoDoPrazo {
+    formularios: usize,
+    oferta_da_arvore: usize,
+    oferta_igual_ao_get: usize,
+    escopo_igual_ao_controle: usize,
+    escopo_igual_ao_action: usize,
+}
+
+fn escopo_do_prazo(url: &str) -> Option<(&str, &str)> {
+    use crate::consulta_do_controlador::id_decimal;
+
+    Some((
+        id_decimal(url, "infra_sistema").ok()?,
+        id_decimal(url, "infra_unidade_atual").ok()?,
+    ))
+}
+
+fn auditar_ofertas(json: &Value, total: &mut EscopoDoPrazo) {
+    let Some(instalacao) = gravacao::instalacao(json) else {
+        return;
+    };
+    let mut controle = None;
+    let mut ofertas = BTreeMap::new();
+    for resposta in gravacao::respostas(json) {
+        if resposta.metodo != "GET" || resposta.status != 200 {
+            continue;
+        }
+        let url = resposta.interacao["response"]["url"].as_str().unwrap_or("");
+        if resposta.operacao == "procedimento_controlar" {
+            controle = escopo_do_prazo(url);
+            ofertas.clear();
+            continue;
+        }
+        let Some(id) = gravacao::id_procedimento(resposta.interacao) else {
+            continue;
+        };
+        let Ok(html) = html_da_resposta(resposta.interacao) else {
+            continue;
+        };
+        match resposta.operacao {
+            "procedimento_visualizar" | "arvore_visualizar" => {
+                ofertas.remove(&id);
+                if let Ok(Some(link)) =
+                    crate::arvore_processo::ler_link_do_prazo(&instalacao, &html, &id)
+                {
+                    ofertas.insert(id, link);
+                }
+            }
+            "controle_prazo_definir" => {
+                let html = HtmlServido::de_teste(&html);
+                if ler_tela(&html, &id).is_err() {
+                    continue;
+                }
+                total.formularios += 1;
+                total.oferta_da_arvore += usize::from(ofertas.contains_key(&id));
+                total.oferta_igual_ao_get +=
+                    usize::from(ofertas.get(&id).is_some_and(|oferta| oferta == url));
+                let escopo = escopo_do_prazo(url);
+                total.escopo_igual_ao_controle +=
+                    usize::from(controle.is_some() && controle == escopo);
+                let dom = crate::tela_html::arvore(&html);
+                let action =
+                    crate::formulario_web::localizar_formulario(&dom, "frmControlePrazoCadastro")
+                        .ok()
+                        .and_then(|form| form.atributo("action"))
+                        .and_then(escopo_do_prazo);
+                total.escopo_igual_ao_action += usize::from(escopo.is_some() && escopo == action);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
+#[ignore = "requer ZIPs originais verificados em IES_ACERVO_CACHE"]
+fn replay_audita_escopo_do_formulario_de_prazo() {
+    let mut instalacoes = BTreeMap::<String, EscopoDoPrazo>::new();
+    let cassettes = percorrer(&["controle_prazo_definir"], |_, nome, json| {
+        auditar_ofertas(json, instalacoes.entry(nome.to_owned()).or_default());
+    });
+    let mut relatorio = format!("{cassettes} cassettes verificadas.\n");
+    relatorio.push_str(
+        "\n| Instalação | Formulários válidos | Oferta na árvore | Oferta igual ao GET | Mesmo escopo do Controle | Mesmo escopo da ação |\n\
+         | --- | --- | --- | --- | --- | --- |\n",
+    );
+    for (nome, c) in &instalacoes {
+        let _ = writeln!(
+            relatorio,
+            "| {nome} | {} | {} | {} | {} | {} |",
+            c.formularios,
+            c.oferta_da_arvore,
+            c.oferta_igual_ao_get,
+            c.escopo_igual_ao_controle,
+            c.escopo_igual_ao_action,
+        );
+    }
+    publicar(&relatorio);
+    assert!(cassettes > 0 && instalacoes.values().any(|c| c.formularios > 0));
+}

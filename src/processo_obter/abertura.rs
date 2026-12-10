@@ -189,6 +189,7 @@ pub(super) struct Rede<'v, V> {
     pub(super) cookie: CookieLido,
     pub(super) requisicoes: ContagemDeRequisicoes,
     pub(super) controle_do_relogin: Option<crate::transporte::envio_post::TelaDoControle>,
+    pub(super) controle_da_abertura: Option<crate::pesquisa_web::fluxo::ControleLido>,
 }
 
 /// Uma resposta lida sem seguir 302.

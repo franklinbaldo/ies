@@ -42,3 +42,17 @@ Para reduzir a abertura com uma oferta guardada, conserve uma fonte que
 confirme a sigla antes de registrar o andamento.
 
 [Auditoria das cassettes](https://github.com/franklinbaldo/ies/actions/runs/48496293790) · [Código da auditoria](../../src/processo_andamento_registrar/acervo.rs)
+
+## Formulário de prazo
+
+Em oito cassettes de sete instalações, os 50 GETs que serviram formulários
+válidos de definição de prazo usaram a mesma URL assinada publicada na
+árvore do processo. O sistema e a unidade numérica da URL conferiram com
+o Controle e com a ação do formulário em todos os casos.
+[Auditoria no acervo](https://github.com/franklinbaldo/ies/actions/runs/48513347313)
+
+Após excluir o prazo, o link anterior pode carregar o identificador do
+controle removido. A confirmação de exclusão abre a árvore para obter
+o link atualizado e relê o formulário.
+[Replay da exclusão](../../src/processo_prazo_cli/acervo.rs) ·
+[Releitura na CLI](../../src/processo_prazo_cli/exclusao.rs)
