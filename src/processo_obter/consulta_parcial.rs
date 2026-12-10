@@ -2,7 +2,7 @@
 //! leitura parcial quando pastas estão incompletas (Refs #342).
 use super::{
     EnvioDoProcesso, ErroProcessoObter, PedidoDoProcesso, ProcessoAberto, SessaoDoProcesso,
-    abrir_para_escrever,
+    fluxo::abrir_para_escrever_interno,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::ler_barra_do_documento;
@@ -18,10 +18,18 @@ pub(crate) fn obter_processo_informativo<V: EnvioDoProcesso>(
     pedido: &PedidoDoProcesso<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
+    controle_do_relogin: Option<crate::transporte::envio_post::TelaDoControle>,
 ) -> Result<ProcessoAberto, ErroProcessoObter> {
     let mut pedido_informativo = *pedido;
     pedido_informativo.leitura_das_pastas = super::LeituraDasPastas::Informativa;
-    let (aberto, acoes) = abrir_para_escrever(sessao, &pedido_informativo, indice, envio)?;
+    let (aberto, acoes, _) = abrir_para_escrever_interno(
+        sessao,
+        &pedido_informativo,
+        indice,
+        envio,
+        false,
+        controle_do_relogin,
+    )?;
     if let (Some(instalacao), Ok(unidade)) = (
         Instalacao::interpretar(sessao.origem),
         unidade_dos_links(sessao.url_do_controle),
