@@ -14,7 +14,7 @@ description: Desenvolvimento, validação e operação da CLI para o SEI
 
 - Para uma capacidade nova, comece com uma cassette verificada de treinamento. Valide o IES e o anti-IES pela CLI conforme o [ciclo de cassettes](docs/anti-ies/ciclo-cassettes.md).
 - Reuse a sessão e os links oferecidos pelo SEI. Valide instalação, sessão, unidade e alvo antes de usar um link do índice. Se ele falhar nessa validação, descarte-o e retome a navegação normal.
-- Em uma leitura que renova a própria sessão, aproveite a tela do Controle já recebida no login quando ela servir à operação. Use a tela só se URL e cookie coincidirem com o retrato da sessão reaberto pelo comando. Se outro processo renovou a sessão, faça a leitura normal.
+- Em uma leitura que renova a própria sessão, aproveite a tela do Controle já recebida no login quando ela servir à operação. Use a tela só se URL e cookie coincidirem com o retrato da sessão reaberto pelo comando. Se outro processo renovou a sessão ou a lista oferecida já foi recusada, consulte um Controle fresco. Ao medir uma lista após relogin, compare com e sem índice: o próprio login já pode ter guardado a oferta no SQLite.
 - Se uma resposta desmentir um link do índice, passe a URL consultada para `esquecer_link_lido`. Assim uma oferta publicada por outro comando continua disponível.
 - O índice guarda URLs absolutas. Antes de usar um validador de links relativos, confira a base da instalação e passe só o caminho e a consulta esperados pelo validador.
 - Reserve `ler_tela_via` para o Controle. Para um destino publicado, confira a ação e o escopo e use `ler_tela_contada` ou, com transporte injetado, `decodificar_tela_get`.

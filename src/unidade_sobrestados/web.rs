@@ -125,6 +125,9 @@ fn ler_web(
     let (unidade, lista) = match guardada {
         Some(lida) => lida,
         None => {
+            // Depois de uma oferta recusada, consulte o Controle fresco para
+            // não repetir o link que a tela do login acabou de publicar.
+            let controle_login = controle_login.filter(|_| contagem.total_u8() == 0);
             let controle = relogin_cli::tela_do_controle_via(&sessao, controle_login, || {
                 ler_tela_contada(&sessao, sessao.url_do_controle(), &mut contagem)
             })?;
