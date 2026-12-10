@@ -31,7 +31,7 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
             String::from_utf8_lossy(&saida.stderr)
         );
         let resultado = json(&saida);
-        let total = if confirmar { 11 } else { 2 };
+        let total = if confirmar { 9 } else { 2 };
         assert_eq!(resultado["requisicoes"], total);
         assert_eq!(trilha.len(), total, "{trilha:?}");
         assert_eq!(
@@ -68,12 +68,7 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
                 .unwrap();
             assert_eq!(
                 trilha[geracao + 1..],
-                [
-                    "GET procedimento_trabalhar",
-                    "GET procedimento_visualizar",
-                    "GET procedimento_trabalhar",
-                    "GET procedimento_visualizar",
-                ],
+                ["GET procedimento_visualizar", "GET procedimento_visualizar"],
                 "{trilha:?}"
             );
         } else {
