@@ -280,24 +280,13 @@ fn com_bancada<T>(
         let indexado = args.contains(&"__indice");
         let sem_indice = args.contains(&"__sem_indice");
         let forcar_relogin = args.contains(&"__expirar");
-        let inspecionar_comentarios = args.contains(&"__inspecionar_comentarios");
-        let diagnosticar_comentarios = args.contains(&"__diagnosticar_comentarios");
         if forcar_relogin {
             expirar_sessao.store(true, Ordering::SeqCst);
         }
         let argumentos = args
             .iter()
             .copied()
-            .filter(|arg| {
-                ![
-                    "__indice",
-                    "__sem_indice",
-                    "__expirar",
-                    "__inspecionar_comentarios",
-                    "__diagnosticar_comentarios",
-                ]
-                .contains(arg)
-            })
+            .filter(|arg| !["__indice", "__sem_indice", "__expirar"].contains(arg))
             .collect::<Vec<_>>();
         let mut comando = Command::new(env!("CARGO_BIN_EXE_ies"));
         comando
@@ -315,9 +304,6 @@ fn com_bancada<T>(
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
             .env_remove("IES_CREDENCIAIS_FILE");
-        if diagnosticar_comentarios {
-            comando.env("IES_TEST_DIAG_COMENTARIOS", "1");
-        }
         if indexado || (matches!(modo, Modo::Completa) && !sem_indice) {
             comando
                 .env(
@@ -350,19 +336,6 @@ fn com_bancada<T>(
                 .env_remove("IES_INDICE_FILE");
         }
         let mut saida = comando.output().unwrap();
-        if inspecionar_comentarios {
-            let banco = Connection::open(pasta.0.join("indice").join("ies.sqlite3")).unwrap();
-            let (links, processos): (i64, i64) = banco
-                .query_row(
-                    "SELECT (SELECT count(*) FROM link_assinado WHERE acao = 'comentario_listar' AND objeto = '10' AND unidade = '110000001'), (SELECT count(*) FROM processo WHERE nup = ?1 AND id_procedimento = '10')",
-                    [NUP],
-                    |linha| Ok((linha.get(0)?, linha.get(1)?)),
-                )
-                .unwrap();
-            saida.stderr.extend_from_slice(
-                format!("\n__cache_comentarios={links};__processo={processos}\n").as_bytes(),
-            );
-        }
         saida
     };
     let resultado = executar_cli(&chamar);

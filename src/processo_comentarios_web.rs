@@ -120,24 +120,15 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
     instalacao: &crate::instalacao::Instalacao,
     rede: &mut Contador<'_, V>,
 ) -> Result<Option<Resultado>, ErroProcessoComentarios> {
-    let diagnostico = std::env::var_os("IES_TEST_DIAG_COMENTARIOS").is_some();
-    let anotar = |etapa: &str| {
-        if diagnostico {
-            eprintln!("__atalho_comentarios={etapa}");
-        }
-    };
     if unidade.is_some() {
-        anotar("unidade_explicitada");
         return Ok(None);
     }
     let Ok(unidade_id) = crate::indice_local::unidade_dos_links(sessao.url_do_controle) else {
-        anotar("unidade_ausente");
         return Ok(None);
     };
     let cookie = sessao.cookie.lido()?;
     let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
     let Some(id) = indice.id_por_nup(instalacao, nup.as_str()) else {
-        anotar("identidade_ausente");
         return Ok(None);
     };
     let chave = crate::indice_local::ChaveDoLink {
@@ -147,7 +138,6 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         alvo: &id,
     };
     let Some(oferta) = indice.link(instalacao, chave) else {
-        anotar("oferta_ausente");
         return Ok(None);
     };
     let url = oferta.url();
@@ -166,7 +156,6 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         .is_none()
         || conferir_unidade_da_consulta(url, &unidade_id).is_err()
     {
-        anotar("oferta_recusada");
         indice.esquecer_link_lido(instalacao, chave, url);
         return Ok(None);
     }
@@ -178,7 +167,6 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         }
         Err(falha) => return Err(falha.into()),
     };
-    anotar("oferta_requerida");
     if resposta.resposta.status_code == 302 {
         if resposta.localizacao.as_deref().is_some_and(|location| {
             crate::sessao_login::entrada_do_login::aponta_para_o_login(instalacao, url, location)
@@ -196,7 +184,6 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         ) {
             Ok(url) => url,
             Err(_) => {
-                anotar("redirecionamento_cadastro_recusado");
                 indice.esquecer_link_lido(instalacao, chave, url);
                 return Ok(None);
             }
@@ -219,7 +206,6 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
             &id,
             &unidade_id,
         ) {
-            anotar("formulario_cadastro_recusado");
             indice.esquecer_link_lido(instalacao, chave, url);
             return Ok(None);
         }
@@ -229,7 +215,6 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         ) {
             return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
         }
-        anotar("cadastro_vazio_aceito");
         return Ok(Some(Resultado {
             numero: nup.as_str().to_owned(),
             id_procedimento: id,
@@ -256,11 +241,9 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         &id,
         &unidade_id,
     ) {
-        anotar("resposta_recusada");
         indice.esquecer_link_lido(instalacao, chave, url);
         return Ok(None);
     }
-    anotar("resposta_aceita");
     let TelaDosComentarios::Lista(lista) = crate::processo_comentarios::ler_tela(&html)? else {
         return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
     };
