@@ -16,8 +16,7 @@ fn requisicoes(eventos: &std::sync::Mutex<Vec<String>>) -> usize {
         .count()
 }
 
-/// Baseline A/B: alteração confirmada deixa o grupo no catálogo, mas ainda
-/// não publica o link de consulta para o comando obter seguinte.
+/// Alteração confirmada publica na sessão o detalhe que a releitura fresca validou.
 #[test]
 fn cli_alterar_previa_confirmacao_e_obter_sem_aquecimento_explicito() {
     let (medicao, pedidos, estado) = bancada::executar_alteracao(|cli, trilha| {
@@ -62,7 +61,7 @@ fn cli_alterar_previa_confirmacao_e_obter_sem_aquecimento_explicito() {
     assert_eq!(json(&medicao.confirmada)["estado"], "alterado");
     assert_eq!(json(&medicao.obtido)["grupo"]["id"], "1");
     assert_eq!(json(&medicao.obtido)["grupo"]["nome"], "Novo");
-    assert_eq!(medicao.contagens, [3, 5, 2], "{pedidos:?}");
+    assert_eq!(medicao.contagens, [3, 5, 1], "{pedidos:?}");
     assert_eq!(
         pedidos
             .iter()
