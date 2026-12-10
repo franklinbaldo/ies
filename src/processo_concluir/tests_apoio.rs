@@ -313,7 +313,11 @@ pub(crate) fn rodar_com<T>(
         pedidos: Vec::new(),
     };
     let r = executar(&sessao, &nup, &amb.indice, &mut roteiro);
-    assert!(roteiro.respostas.is_empty(), "respostas não consumidas");
+    assert!(
+        roteiro.respostas.is_empty(),
+        "{} respostas não consumidas",
+        roteiro.respostas.len()
+    );
     (r, roteiro.pedidos)
 }
 
