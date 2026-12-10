@@ -205,6 +205,10 @@ fn conferir_releitura(pasta: &Pasta, post: &str, com_indice: bool, depois: &[&st
 }
 
 fn pasta_com_publicacao() -> Pasta {
+    pasta_com_publicacao_inicial(Some("007"), "Ensaio sintético")
+}
+
+fn pasta_com_publicacao_inicial(agendamento: Option<&str>, resumo: &str) -> Pasta {
     let pasta = Pasta::nova();
     let (banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 1, false);
     publicacao_documento::registrar(
@@ -215,16 +219,76 @@ fn pasta_com_publicacao() -> Pasta {
         "42",
         &Publicacao {
             numero: DOC.into(),
-            agendamento: Some("007".into()),
+            agendamento: agendamento.map(str::to_owned),
             tipo: "Despacho".into(),
             veiculo: "Boletim sintético".into(),
             data: "31/12/2026".into(),
             motivo: "Publicação".into(),
-            resumo: "Ensaio sintético".into(),
+            resumo: resumo.into(),
         },
     )
     .unwrap();
     pasta
+}
+
+#[test]
+fn agendar_e_listar_publicacao_reusam_oferta_confirmada() {
+    let pasta = pasta_com_publicacao_inicial(None, "");
+    let agendamento = executar(
+        &pasta,
+        &[
+            "--json",
+            "documento",
+            "agendar-publicacao",
+            DOC,
+            "--data",
+            "2027-01-02",
+            "--resumo",
+            "Resumo & publicação",
+            "--confirmar",
+            "__indice",
+            "__medir",
+            "__eventos",
+        ],
+        16,
+    );
+    let confirmado = json(&agendamento);
+    assert_eq!(confirmado["agendado"], true);
+    conferir_releitura(
+        &pasta,
+        "POST publicacao_agendar",
+        false,
+        &["GET procedimento_visualizar", "GET publicacao_listar"],
+    );
+    let lista = executar(
+        &pasta,
+        &[
+            "--json",
+            "documento",
+            "listar-publicacoes",
+            DOC,
+            "__indice",
+            "__medir",
+            "__eventos",
+        ],
+        16,
+    );
+    let relido = json(&lista);
+    assert_eq!(relido["numero"], DOC);
+    assert_eq!(relido["processo"], confirmado["processo"]);
+    assert_eq!(relido["total"], 1);
+    assert_eq!(relido["publicacoes"][0]["resumo"], confirmado["resumo"]);
+    assert_eq!(relido["publicacoes"][0]["data"], confirmado["data"]);
+    let trilha = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(relido["requisicoes"], 2, "{trilha}");
+    assert_eq!(
+        trilha.lines().collect::<Vec<_>>(),
+        ["GET procedimento_visualizar", "GET publicacao_listar"]
+    );
+    eprintln!(
+        "Agendamento e lista posterior: confirmação={}, lista={}",
+        confirmado["requisicoes"], relido["requisicoes"]
+    );
 }
 
 #[test]
