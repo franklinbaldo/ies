@@ -228,6 +228,56 @@ fn mover_e_baixar_reutiliza_destino_sem_confundir_arvore_da_origem() {
 
     let (mover_frio, baixar_frio, _, _) = executar("mover-baixar-frio", false);
     let (mover_indice, baixar_indice, _, _) = executar("mover-baixar-indice-vazio", true);
+    let acoes = |trilha: &[String]| trilha.iter().map(String::as_str).collect::<Vec<_>>();
+    let trilhas_observadas = (
+        acoes(&mover_frio),
+        acoes(&baixar_frio),
+        acoes(&mover_indice),
+        acoes(&baixar_indice),
+    );
+    let trilhas_esperadas = (
+        vec![
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_mover",
+            "POST sem_acao",
+            "POST documento_mover",
+            "GET procedimento_visualizar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+        ],
+        vec![
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_download_anexo",
+        ],
+        vec![
+            "GET procedimento_controlar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET documento_mover",
+            "POST sem_acao",
+            "POST documento_mover",
+            "GET procedimento_visualizar",
+            "POST protocolo_pesquisa_rapida",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+        ],
+        vec![
+            "GET procedimento_visualizar",
+            "GET documento_download_anexo",
+        ],
+    );
+    assert_eq!(
+        trilhas_observadas, trilhas_esperadas,
+        "frio mover/baixar={:?}/{:?}; índice vazio mover/baixar={:?}/{:?}",
+        mover_frio, baixar_frio, mover_indice, baixar_indice
+    );
     let total_frio = mover_frio.len() + baixar_frio.len();
     let total_indice = mover_indice.len() + baixar_indice.len();
     assert_eq!(
