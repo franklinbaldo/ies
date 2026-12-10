@@ -25,7 +25,12 @@ fn preparar_pasta() -> (Pasta, Connection, Instalacao) {
     (pasta, banco, instalacao)
 }
 
-fn cancelar(pasta: &Pasta, confirmar: bool, com_indice: bool) -> (Value, Vec<String>) {
+fn cancelar(
+    pasta: &Pasta,
+    confirmar: bool,
+    com_indice: bool,
+    unidade: Option<&str>,
+) -> (Value, Vec<String>) {
     let mut args = vec![
         "--json",
         "documento",
@@ -44,6 +49,9 @@ fn cancelar(pasta: &Pasta, confirmar: bool, com_indice: bool) -> (Value, Vec<Str
     if confirmar {
         args.push("--confirmar");
     }
+    if let Some(unidade) = unidade {
+        args.extend(["--unidade", unidade]);
+    }
     let saida = executar(pasta, &args, 16);
     assert!(
         saida.status.success(),
@@ -60,28 +68,49 @@ fn cancelar(pasta: &Pasta, confirmar: bool, com_indice: bool) -> (Value, Vec<Str
 
 #[test]
 fn lista_publicacoes_aquece_cancelamento_na_mesma_sessao() {
+    medir_jornada(None, [5, 1, 3]);
+}
+
+#[test]
+fn lista_publicacoes_aquece_cancelamento_com_unidade_explicita() {
+    medir_jornada(Some("TESTE"), [5, 1, 4]);
+}
+
+fn medir_jornada(unidade: Option<&str>, esperadas: [u64; 3]) {
     let (pasta, banco, instalacao) = preparar_pasta();
-    let listagem = executar(
-        &pasta,
-        &[
-            "--json",
-            "documento",
-            "listar-publicacoes",
-            DOC,
-            "__indice",
-            "__eventos",
-            "__medir",
-        ],
-        16,
-    );
+    let mut argumentos = vec![
+        "--json",
+        "documento",
+        "listar-publicacoes",
+        DOC,
+        "__indice",
+        "__eventos",
+        "__medir",
+    ];
+    if let Some(unidade) = unidade {
+        argumentos.extend(["--unidade", unidade]);
+    }
+    let listagem = executar(&pasta, &argumentos, 16);
     assert!(listagem.status.success());
     let listagem = json(&listagem);
     assert_eq!(listagem["total"], 1);
-    let (previa, eventos_previos) = cancelar(&pasta, false, true);
+    let (previa, eventos_previos) = cancelar(&pasta, false, true, unidade);
     assert_eq!(previa["cancelado"], false);
-    let (confirmacao, eventos_confirmacao) = cancelar(&pasta, true, true);
+    let (confirmacao, eventos_confirmacao) = cancelar(&pasta, true, true, unidade);
     assert_eq!(confirmacao["cancelado"], true);
     assert_eq!(confirmacao["publicacao"], "007");
+    let contagens =
+        [&listagem, &previa, &confirmacao].map(|saida| saida["requisicoes"].as_u64().unwrap());
+    assert_eq!(
+        contagens, esperadas,
+        "prévia={eventos_previos:?}; confirmação={eventos_confirmacao:?}"
+    );
+    assert_eq!(eventos_previos.len() as u64, contagens[1]);
+    assert_eq!(eventos_confirmacao.len() as u64, contagens[2]);
+    assert_eq!(
+        eventos_previos.last().map(String::as_str),
+        Some("GET publicacao_listar")
+    );
     let mutadores: Vec<_> = eventos_confirmacao
         .iter()
         .filter(|e| e.as_str() == "POST publicacao_cancelar_agendamento")
@@ -113,7 +142,7 @@ fn lista_publicacoes_aquece_cancelamento_na_mesma_sessao() {
 }
 
 #[test]
-fn oferta_recusada_e_unidade_explicita_preservam_a_navegacao() {
+fn oferta_recusada_ou_unidade_divergente_retoma_a_navegacao() {
     let (pasta, _, _) = preparar_pasta();
     let listagem = executar(
         &pasta,
@@ -130,7 +159,7 @@ fn oferta_recusada_e_unidade_explicita_preservam_a_navegacao() {
     );
     assert!(listagem.status.success());
     super::expirar_oferta_de_lista(&pasta);
-    let (recuperada, trilha) = cancelar(&pasta, false, true);
+    let (recuperada, trilha) = cancelar(&pasta, false, true, None);
     assert!(recuperada["cancelado"] == false);
     assert_eq!(
         trilha,
@@ -166,19 +195,21 @@ fn oferta_recusada_e_unidade_explicita_preservam_a_navegacao() {
             "--publicacao",
             "007",
             "--unidade",
-            "TESTE",
+            "OUTRA",
             "__indice",
             "__eventos",
             "__medir",
         ],
         16,
     );
-    assert!(unidade.status.success());
+    assert!(!unidade.status.success());
     let trilha_unidade = fs::read_to_string(pasta.0.join("eventos")).unwrap();
-    assert_eq!(
-        trilha_unidade.lines().next(),
-        Some("GET procedimento_trabalhar"),
-        "--unidade explícita precisa reconferir a sigla antes da lista: {trilha_unidade}"
+    assert!(!trilha_unidade.is_empty());
+    assert!(
+        trilha_unidade
+            .lines()
+            .all(|pedido| !pedido.contains("publicacao_")),
+        "a unidade divergente foi recusada antes de consultar a lista: {trilha_unidade}"
     );
 }
 
@@ -199,8 +230,8 @@ fn jornada_sem_indice_permanece_independente_da_oferta() {
         16,
     );
     assert!(listagem.status.success());
-    let (previa, _) = cancelar(&pasta, false, false);
-    let (confirmacao, trilha) = cancelar(&pasta, true, false);
+    let (previa, _) = cancelar(&pasta, false, false, None);
+    let (confirmacao, trilha) = cancelar(&pasta, true, false, None);
     assert_eq!(previa["requisicoes"], 5);
     assert_eq!(confirmacao["requisicoes"], 7, "{trilha:?}");
     assert_eq!(
