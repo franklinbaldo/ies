@@ -1,4 +1,3 @@
-use crate::acao_do_sei::AcaoAjaxDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::{CodificacaoDaTela, RespostaDoPost, SubmissaoDerivada};
 use crate::indice_local::{IndiceLocal, OfertaDeAutocomplete};
@@ -81,8 +80,11 @@ fn oferta_aquecida_classifica_login_http_200_sem_fallback() {
         &mut envio,
     );
 
+    let Err(erro) = resultado else {
+        panic!("resposta de login não pode virar resultado de autocomplete")
+    };
     assert_eq!(
-        resultado.unwrap_err(),
+        erro,
         ErroBuscaDeProcesso::Transporte(FalhaTransporte::PaginaDeLoginRecebidaNoControle)
     );
     assert_eq!((envio.posts, envio.gets), (1, 0));
