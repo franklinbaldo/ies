@@ -57,8 +57,31 @@ fn conferir_indice_aquecido(pasta: &Pasta, oferta_historico_esperada: bool) {
     assert!(trabalho.contains("infra_unidade_atual=110000001"));
 }
 
+fn preparar_processo(pasta: &Pasta) {
+    let (mut banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
+    registrar_processo_do_documento(&banco, &instalacao);
+    iesei::processos::guardar(
+        &mut banco,
+        &instalacao,
+        CENARIO,
+        &iesei::processos::ProcessoSimulado {
+            id: "7".into(),
+            numero: NUP_DO_DOCUMENTO.into(),
+            unidade_origem: "TESTE".into(),
+            aberto_em: vec!["TESTE".into()],
+            anotacao_origem: None,
+            destinos: vec![],
+        },
+    )
+    .unwrap();
+    drop(banco);
+}
+
 fn conferir_leituras(args: &[&str], quente_esperada: usize, remover_oferta: bool) {
     let pasta = Pasta::nova();
+    if args.contains(&"--processo") {
+        preparar_processo(&pasta);
+    }
     let mut frios = args.to_vec();
     frios.extend(["__indice", "__eventos", "__medir"]);
     let fria = executar(&pasta, &frios, 16);
@@ -189,23 +212,7 @@ fn cli_lista_versoes_com_unidade_e_processo_explicitos() {
 fn jornada_processo_aberto_reusa_oferta_fresca_da_barra_documental() {
     fn medir(com_indice: bool) -> (Vec<String>, Vec<String>, Value) {
         let pasta = Pasta::nova();
-        let (mut banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
-        registrar_processo_do_documento(&banco, &instalacao);
-        iesei::processos::guardar(
-            &mut banco,
-            &instalacao,
-            CENARIO,
-            &iesei::processos::ProcessoSimulado {
-                id: "7".into(),
-                numero: NUP_DO_DOCUMENTO.into(),
-                unidade_origem: "TESTE".into(),
-                aberto_em: vec!["TESTE".into()],
-                anotacao_origem: None,
-                destinos: vec![],
-            },
-        )
-        .unwrap();
-        drop(banco);
+        preparar_processo(&pasta);
         let mut abrir = vec![
             "--json",
             "processo",
