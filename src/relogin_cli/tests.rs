@@ -79,7 +79,11 @@ fn so_os_comandos_de_leitura_chamam_o_relogin() {
         ("recebidos/gerados", include_str!("../unidade_categoria.rs")),
     ];
     for (nome, fonte) in leituras {
-        assert!(fonte.contains("relogin_cli::ler("), "{nome}");
+        assert!(
+            fonte.contains("relogin_cli::ler(")
+                || fonte.contains("relogin_cli::ler_reusando_unidade("),
+            "{nome}"
+        );
     }
     let escritas = [
         ("concluir", include_str!("../processo_concluir_cli.rs")),

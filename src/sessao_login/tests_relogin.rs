@@ -151,6 +151,7 @@ fn executar(
             }
             lido
         },
+        |_| None,
     )
 }
 
@@ -218,6 +219,43 @@ fn vencida_reloga_uma_vez_e_le_de_novo_com_a_sessao_nova() {
     let marcador: serde_json::Value =
         serde_json::from_str(&Ambiente::ler(&ambiente.geracao())).unwrap();
     assert_eq!(marcador["geracao"], 1);
+}
+
+#[test]
+fn leitura_da_unidade_reusa_o_controle_ja_conferido_pelo_login() {
+    let ambiente = vencida();
+    let roteiro = roteiro(vec![vec![Ok(tela_de_login())], login_unb()]);
+    let indice = IndiceLocal::desligado();
+    let contexto = ContextoDoRelogin {
+        arquivos: &ambiente.arquivos,
+        credenciais: Some(&ambiente.credenciais),
+        unidade_esperada: Some("UNIDADE-TESTE"),
+        espera_do_lock: Duration::from_millis(200),
+        indice: &indice,
+    };
+    let (unidade, nota) = ler_com_relogin(
+        &contexto,
+        &mut Compartilhado(&roteiro),
+        &|| roteiro.borrow().pedidos.len(),
+        crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso::sessao_encerrada,
+        || ler_controle(&roteiro, &ambiente.arquivos),
+        Some,
+    )
+    .unwrap();
+    assert_eq!(unidade, "UNIDADE-TESTE");
+    assert_eq!(
+        nota,
+        Some(NotaDoRelogin {
+            relogin: true,
+            antes: 6,
+            releitura: 0,
+        })
+    );
+    let mut esperada = vec![format!("GET {}", url_vencida())];
+    esperada.extend(sequencia_do_login());
+    let roteiro = roteiro.into_inner();
+    assert_eq!(roteiro.sequencia(), esperada);
+    assert!(roteiro.esgotado());
 }
 
 #[test]

@@ -247,6 +247,8 @@ prévia e a escrita), saem com o erro tipado e o agente decide.
    leitura acabou de ver a sessão vencida), `--unidade` conferida antes
    de gravar, gravação da nova geração e colheita do Controle obtido.
 5. A leitura recomeça **do início, uma vez**, relendo sessão e índice.
+   Quando este comando renova a sessão, `unidade atual` usa a unidade
+   já conferida pelo Controle do login e dispensa a releitura.
    Se falhar de novo (qualquer falha), sai com o erro, sem segundo login.
 
 Orçamento: N₁ (a primeira tentativa, até a falha) + o login da família

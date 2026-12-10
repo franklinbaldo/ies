@@ -41,10 +41,10 @@ Rust tipado `tabela_ausente`; não publicar uma unidade extraída de
 página não verificada. `--unidade` ainda compara o rótulo exato.
 
 Se a consulta detectar uma sessão encerrada, o IES tenta renová-la com
-as credenciais configuradas e refaz a consulta quando a renovação passa.
-Se outro comando já tiver renovado a sessão, a consulta é refeita com a
-sessão nova. Quando a consulta é retomada, o JSON também publica
-`requisicoes` com o total do comando. Consulte as
+as credenciais configuradas. Quando este comando renova a sessão,
+apresenta a unidade que o Controle do login acabou de confirmar. Se
+outro comando já renovou a sessão, consulta o Controle com a sessão
+nova. O JSON inclui `requisicoes` com o total do comando nesses caminhos. Consulte as
 [jornadas de renovação](../../docs/performance/matriz-requisicoes-jornadas.md).
 A verificação se limita à estrutura da resposta exibida.
 Validação de efeitos live por instalação continua pendente.

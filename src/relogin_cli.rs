@@ -24,6 +24,17 @@ pub(crate) fn ler<T, E>(
     sessao_encerrada: fn(&E) -> bool,
     ler: impl FnMut() -> Result<T, E>,
 ) -> Result<(T, Option<NotaDoRelogin>), FalhaDaLeitura<E>> {
+    ler_reusando_unidade(arquivos, indice, unidade, sessao_encerrada, ler, |_| None)
+}
+
+pub(crate) fn ler_reusando_unidade<T, E>(
+    arquivos: &ArquivosDeAcesso,
+    indice: &IndiceLocal,
+    unidade: Option<&str>,
+    sessao_encerrada: fn(&E) -> bool,
+    ler: impl FnMut() -> Result<T, E>,
+    usar_unidade_do_login: impl FnOnce(String) -> Option<T>,
+) -> Result<(T, Option<NotaDoRelogin>), FalhaDaLeitura<E>> {
     let credenciais = std::env::var_os("IES_CREDENCIAIS_FILE")
         .filter(|valor| !valor.is_empty())
         .map(PathBuf::from);
@@ -40,6 +51,7 @@ pub(crate) fn ler<T, E>(
         &cliente_https::pedidos_do_processo,
         sessao_encerrada,
         ler,
+        usar_unidade_do_login,
     )
 }
 

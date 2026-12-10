@@ -65,6 +65,7 @@ pub(crate) fn ler_com_relogin<T, E, L: TransporteDeLogin>(
     medidor: &dyn Fn() -> usize,
     sessao_encerrada: impl Fn(&E) -> bool,
     mut ler: impl FnMut() -> Result<T, E>,
+    usar_unidade_do_login: impl FnOnce(String) -> Option<T>,
 ) -> Result<(T, Option<NotaDoRelogin>), FalhaDaLeitura<E>> {
     let inicio = medidor();
     let inicial = gravacao::geracao_gravada(contexto.arquivos);
@@ -89,11 +90,15 @@ pub(crate) fn ler_com_relogin<T, E, L: TransporteDeLogin>(
         .map_err(FalhaDaLeitura::Relogin)?;
     let meio = medidor();
     let mut nota = NotaDoRelogin {
-        relogin: relogado == fluxo::Relogado::LoginRealizado,
+        relogin: matches!(relogado, fluxo::Relogado::LoginRealizado(_)),
         antes: meio.saturating_sub(inicio),
         releitura: 0,
     };
-    let segunda = ler();
+    let observado = match relogado {
+        fluxo::Relogado::LoginRealizado(unidade) => usar_unidade_do_login(unidade),
+        fluxo::Relogado::GeracaoJaTrocada => None,
+    };
+    let segunda = observado.map_or_else(ler, Ok);
     nota.releitura = medidor().saturating_sub(meio);
     match segunda {
         Ok(valor) => Ok((valor, Some(nota))),
