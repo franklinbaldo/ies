@@ -429,11 +429,7 @@ fn agendamento_com_unidade_explicita_rele_a_lista_apos_post() {
             &pasta,
             "POST publicacao_agendar",
             com_indice,
-            &[
-                "GET procedimento_trabalhar",
-                "GET procedimento_visualizar",
-                "GET publicacao_listar",
-            ],
+            &["GET procedimento_visualizar", "GET publicacao_listar"],
         );
         eprintln!(
             "agendamento explícito: índice={com_indice}, prévia={}, confirmação={}: {eventos}",
