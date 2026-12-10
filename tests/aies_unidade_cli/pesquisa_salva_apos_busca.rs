@@ -126,6 +126,18 @@ fn busca_e_lista_pesquisas_salvas_compartilham_a_sessao() {
     let hash = "a".repeat(64);
     let busca = executar_busca(&pasta, &hash);
     let busca_json = json(&busca);
+    let banco = Connection::open(pasta.0.join("ies.sqlite3")).unwrap();
+    let pesquisas_guardadas: i64 = banco
+        .query_row(
+            "SELECT COUNT(*) FROM link_assinado WHERE acao = 'protocolo_pesquisar'",
+            [],
+            |linha| linha.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        pesquisas_guardadas, 1,
+        "Controle da busca deve ficar indexado"
+    );
     let lista = executar_listagem_web_na_pasta_com_indice(
         &pasta,
         &["usuario", "listar-pesquisas-salvas"],
