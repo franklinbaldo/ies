@@ -94,15 +94,6 @@ pub(crate) fn tela_do_controle(
     sessao: &ReferenciasDaSessao,
     controle_login: Option<&ControleDoRelogin>,
 ) -> Result<TelaDoControle, FalhaTransporte> {
-    tela_do_controle_via(sessao, controle_login, || ler_tela_do_controle(sessao))
-}
-
-/// O transporte injetado roda apenas quando a leitura precisa buscar o Controle.
-pub(crate) fn tela_do_controle_via(
-    sessao: &ReferenciasDaSessao,
-    controle_login: Option<&ControleDoRelogin>,
-    consultar: impl FnOnce() -> Result<TelaDoControle, FalhaTransporte>,
-) -> Result<TelaDoControle, FalhaTransporte> {
     if let Some(controle) = controle_login
         && sessao.confere_geracao(&controle.url, &controle.cookie)
         && let Some(instalacao) = crate::instalacao::Instalacao::interpretar(sessao.origem())
@@ -114,7 +105,7 @@ pub(crate) fn tela_do_controle_via(
             instalacao,
         });
     }
-    consultar()
+    ler_tela_do_controle(sessao)
 }
 
 /// A leitura falhou depois de recomeçar com a sessão nova: o fato da nota

@@ -333,18 +333,19 @@ fn relogin_consulta_sobrestados_com_e_sem_indice() {
         assert_eq!(valor["relogin"], true);
         assert_eq!(valor["total_observado"], 0);
         assert_eq!(valor["sobrestados"], serde_json::json!([]));
-        assert_eq!(valor["requisicoes"], 6, "índice desligado {sem_indice}");
-        assert_eq!(
-            eventos,
-            [
-                "GET procedimento_controlar",
-                "GET raiz",
-                "POST login",
-                "GET inicializar",
-                "GET procedimento_controlar",
-                "GET procedimento_sobrestado_listar",
-            ]
-        );
+        assert_eq!(valor["requisicoes"], if sem_indice { 7 } else { 6 });
+        let mut esperado = vec![
+            "GET procedimento_controlar",
+            "GET raiz",
+            "POST login",
+            "GET inicializar",
+            "GET procedimento_controlar",
+        ];
+        if sem_indice {
+            esperado.push("GET procedimento_controlar");
+        }
+        esperado.push("GET procedimento_sobrestado_listar");
+        assert_eq!(eventos, esperado);
         assert_eq!(indice_criado, !sem_indice);
     }
 }
