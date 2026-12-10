@@ -166,6 +166,7 @@ struct EscopoDoCadastro {
     url_com_unidade: usize,
     formulario_com_unidade: usize,
     formulario_com_unidade_e_alvo: usize,
+    escopo_igual_ao_controle: usize,
     sigla_exibida: usize,
 }
 
@@ -186,9 +187,18 @@ fn replay_escopo_para_reuso_do_cadastro_documental() {
     let lidos = percorrer(&operacoes, |_, nome, json| {
         let instalacao = gravacao::instalacao(json).expect("instalação da gravação");
         let mut arvores = BTreeMap::<String, &serde_json::Value>::new();
+        let mut escopo_do_controle = None;
         for r in gravacao::respostas(json) {
             if r.metodo != "GET" || r.status != 200 {
                 continue;
+            }
+            if r.operacao == "procedimento_controlar" {
+                escopo_do_controle = r.interacao["response"]["url"].as_str().and_then(|url| {
+                    Some((
+                        id_decimal(url, "infra_sistema").ok()?,
+                        id_decimal(url, "infra_unidade_atual").ok()?,
+                    ))
+                });
             }
             if r.operacao == "procedimento_visualizar" {
                 if let Some(processo) = gravacao::id_procedimento(r.interacao) {
@@ -236,22 +246,30 @@ fn replay_escopo_para_reuso_do_cadastro_documental() {
                     let alvo = id_decimal(action, "id_documento") == Ok(documento.as_str())
                         && id_decimal(action, "id_procedimento") == Ok(processo.as_str());
                     contagem.formulario_com_unidade_e_alvo += usize::from(alvo);
+                    if escopo_do_controle.is_some_and(|(sistema, unidade_do_controle)| {
+                        unidade == unidade_do_controle
+                            && id_decimal(url, "infra_sistema") == Ok(sistema)
+                            && id_decimal(action, "infra_sistema") == Ok(sistema)
+                    }) {
+                        contagem.escopo_igual_ao_controle += 1;
+                    }
                 }
             }
         }
     });
     println!("{lidos} cassettes lidas");
     println!(
-        "instalação | ação | GET 200 | oferta literal na árvore | unidade na URL | unidade no form | unidade e alvo na action | sigla exibida"
+        "instalação | ação | GET 200 | oferta literal na árvore | unidade na URL | unidade no form | unidade e alvo na action | sistema e unidade do Controle | sigla exibida"
     );
     for ((instalacao, acao), c) in totais {
         println!(
-            "{instalacao} | {acao} | {} | {} | {} | {} | {} | {}",
+            "{instalacao} | {acao} | {} | {} | {} | {} | {} | {} | {}",
             c.respostas,
             c.links_da_arvore,
             c.url_com_unidade,
             c.formulario_com_unidade,
             c.formulario_com_unidade_e_alvo,
+            c.escopo_igual_ao_controle,
             c.sigla_exibida,
         );
     }

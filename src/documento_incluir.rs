@@ -162,7 +162,8 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
     use crate::processo_concluir::escrita::{Contador, leitura};
     use crate::processo_concluir_cli::com_sessao;
     use crate::processo_obter::{
-        abrir_arvore_pelo_trabalho_com_html, abrir_para_escrever, reler_arvore_publicada,
+        abrir_arvore_pelo_trabalho_com_html, abrir_para_escrever,
+        reler_arvore_publicada_com_unidade,
     };
     use crate::transporte::envio_post::ler_tela_via;
     use crate::visao_do_controle::{EnvioDoControle as _, EnvioHttps};
@@ -267,9 +268,9 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                     .iter()
                     .zip(&originais)
                     .map(|(alvo, (antes, endereco))| {
-                        let pedido = leitura(&alvo.nup, cli.unidade.as_deref(), false);
+                        let pedido = leitura(&alvo.nup, Some(&unidade), false);
                         let arvore = if let Some(endereco) = endereco
-                            && let Some(atual) = reler_arvore_publicada(
+                            && let Some(atual) = reler_arvore_publicada_com_unidade(
                                 sessao, &pedido, indice, &mut rede, endereco, &alvo.id,
                             )? {
                             atual
