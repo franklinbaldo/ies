@@ -102,7 +102,7 @@ pub(crate) fn link_guardado(
             .ok()
         })
         .is_none()
-        || conferir_unidade_da_consulta(&url, &unidade_id).is_err()
+        || validacao::conferir_unidade_da_consulta(&url, &unidade_id).is_err()
     {
         indice.esquecer_link_lido(instalacao, chave, &url);
         return Ok(None);

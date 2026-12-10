@@ -24,7 +24,10 @@ pub(crate) fn endereco_do_cadastro_vazio(
     Ok(url)
 }
 
-fn conferir_unidade_da_consulta(url: &str, unidade: &str) -> Result<(), ErroProcessoComentarios> {
+pub(super) fn conferir_unidade_da_consulta(
+    url: &str,
+    unidade: &str,
+) -> Result<(), ErroProcessoComentarios> {
     let consulta = url
         .split_once('?')
         .map(|(_, consulta)| consulta)
