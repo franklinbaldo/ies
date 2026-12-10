@@ -174,3 +174,58 @@ fn concluir_e_reabrir_releem_arvore_publicada() {
         );
     }
 }
+
+#[test]
+fn concluir_e_reabrir_com_unidade_explicita() {
+    let concluir = [
+        "--json",
+        "processo",
+        "concluir",
+        NUP,
+        "--unidade",
+        "ORIGEM",
+        "--confirmar",
+    ];
+    let reabrir = [
+        "--json",
+        "processo",
+        "reabrir",
+        NUP,
+        "--unidade",
+        "ORIGEM",
+        "--confirmar",
+    ];
+
+    for sem_indice in [true, false] {
+        let (saidas, trilha, estado) = executar_com_indice(&[&concluir, &reabrir], sem_indice);
+        for saida in &saidas {
+            assert!(saida.status.success(), "{saida:?}; HTTP {trilha:?}");
+        }
+        let conclusao = json(&saidas[0]);
+        let reabertura = json(&saidas[1]);
+        let fim_da_conclusao = conclusao["requisicoes"].as_u64().unwrap() as usize;
+        let (trilha_conclusao, trilha_reabertura) = trilha.split_at(fim_da_conclusao);
+        assert_eq!(reabertura["requisicoes"], trilha_reabertura.len());
+        for (trilha, escrita) in [
+            (trilha_conclusao, "POST procedimento_concluir"),
+            (trilha_reabertura, "GET procedimento_reabrir"),
+        ] {
+            assert_eq!(contar(trilha, escrita), 1, "{trilha:?}");
+            let escrita = trilha.iter().position(|pedido| pedido == escrita).unwrap();
+            assert!(
+                trilha[escrita + 1..]
+                    .iter()
+                    .any(|pedido| pedido == "GET procedimento_visualizar"),
+                "{trilha:?}"
+            );
+        }
+        assert_eq!(conclusao["depois"], serde_json::json!([]));
+        assert_eq!(reabertura["depois"], serde_json::json!(["ORIGEM"]));
+        assert_eq!(estado.aberto_em, ["ORIGEM"]);
+        eprintln!(
+            "unidade explícita: sem_indice={sem_indice}, concluir={}, reabrir={}; HTTP {trilha:?}",
+            trilha_conclusao.len(),
+            trilha_reabertura.len()
+        );
+    }
+}
