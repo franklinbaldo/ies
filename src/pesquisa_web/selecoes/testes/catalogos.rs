@@ -92,7 +92,6 @@ fn replay_pen3_catalogos_autonomos() {
         url_do_controle: &url,
         origem: &instalacao.url_base(),
         cookie: &cookie,
-        controle_do_relogin: None,
     };
     for (catalogo, form, resposta, quantidade, multiplo) in [
         (CatalogoDaPesquisa::Assunto, form_assunto, assunto, 8, false),

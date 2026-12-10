@@ -161,7 +161,6 @@ fn buscar(
         url_do_controle: &url,
         origem: ORIGEM,
         cookie: &CookieDaSessao::ler(&arquivo),
-        controle_do_relogin: None,
     };
     let termo = NumeroProcesso::novo(termo).unwrap();
     let pedido = PedidoDeBusca {
@@ -182,7 +181,6 @@ fn tentativa_com_falha_na_segunda_requisicao_permanece_contada() {
         url_do_controle: &url,
         origem: ORIGEM,
         cookie: &CookieDaSessao::ler(&arquivo),
-        controle_do_relogin: None,
     };
     let termo = NumeroProcesso::novo("00001").unwrap();
     let pedido = PedidoDeBusca {
@@ -437,7 +435,6 @@ fn colheita_do_controle_nao_muda_a_sequencia_e_guarda_o_link_da_pesquisa() {
         url_do_controle: &url,
         origem: ORIGEM,
         cookie: &CookieDaSessao::ler(&arquivo),
-        controle_do_relogin: None,
     };
     let termo = NumeroProcesso::novo("00001").unwrap();
     let pedido = PedidoDeBusca {
@@ -484,7 +481,6 @@ fn sem_protocolo_envia_tipo_e_data_nos_dois_posts() {
         url_do_controle: &url,
         origem: ORIGEM,
         cookie: &CookieDaSessao::ler(&arquivo),
-        controle_do_relogin: None,
     };
     let pedido = PedidoDeBusca {
         termo: "",
@@ -581,7 +577,6 @@ fn pesquisa_por_orgao_conserva_id_lexical_nas_respostas() {
             url_do_controle: &url,
             origem: ORIGEM,
             cookie: &CookieDaSessao::ler(&arquivo),
-            controle_do_relogin: None,
         };
         let pedido = PedidoDeBusca {
             termo: "",

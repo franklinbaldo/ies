@@ -50,7 +50,6 @@ fn origem_de_outra_instalacao_nao_envia_nada() {
         url_do_controle: &url,
         origem: "https://outro.exemplo.org/sei",
         cookie: &CookieDaSessao::ler(&arquivo),
-        controle_do_relogin: None,
     };
     let termo = NumeroProcesso::novo("1").unwrap();
     let pedido = PedidoDeBusca {

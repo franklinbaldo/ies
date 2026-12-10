@@ -205,52 +205,42 @@ fn buscar(
     let (pedido, filtros) = continuacao.parametros(pedido, filtros)?;
     let termo = pedido.termo;
     // Cada tentativa relê a sessão: depois do relogin, a nova.
-    let buscar_com_controle = |controle_login: Option<&crate::sessao_login::ControleDoRelogin>| {
-        let referencias = transporte::sessao::ReferenciasDaSessao::ler(
-            &arquivos.url_controle,
-            &arquivos.origem,
-            &arquivos.cookie,
-        )
-        .map_err(ErroBuscaDeProcesso::Transporte)?;
-        continuacao.conferir_origem(referencias.origem())?;
-        let geracao = crate::sessao_login::geracao_da_sessao(
-            referencias
-                .cookie()
-                .valor()
-                .map_err(ErroBuscaDeProcesso::Transporte)?,
-        );
-        let controle_do_relogin =
-            relogin_cli::tela_do_proprio_relogin(&referencias, controle_login);
-        let sessao = SessaoDaBusca {
-            url_do_controle: referencias.url_do_controle(),
-            origem: referencias.origem(),
-            cookie: referencias.cookie(),
-            controle_do_relogin: controle_do_relogin.as_ref(),
-        };
-        let colheita = Colheita::das_referencias(&indice, &referencias);
-        let busca = buscar_continuando::<EmDocumentos, _>(
-            &sessao,
-            &pedido,
-            filtros,
-            &continuacao,
-            &geracao,
-            &colheita,
-            &mut EnvioHttps,
-        )?;
-        let unidade_id = indice_local::unidade_dos_links(sessao.url_do_controle).ok();
-        Ok((busca, referencias.origem().to_owned(), geracao, unidade_id))
-    };
-    let lido = relogin_cli::ler_reusando_controle(
+    let lido = relogin_cli::ler(
         &arquivos,
         &indice,
         pedido.unidade,
         ErroBuscaDeProcesso::sessao_encerrada,
-        || buscar_com_controle(None),
-        |relogado| match relogado {
-            crate::sessao_login::Relogado::LoginRealizado { controle, .. } => {
-                Some(buscar_com_controle(Some(&controle)))
-            }
-            crate::sessao_login::Relogado::GeracaoJaTrocada => None,
+        || {
+            let referencias = transporte::sessao::ReferenciasDaSessao::ler(
+                &arquivos.url_controle,
+                &arquivos.origem,
+                &arquivos.cookie,
+            )
+            .map_err(ErroBuscaDeProcesso::Transporte)?;
+            continuacao.conferir_origem(referencias.origem())?;
+            let geracao = crate::sessao_login::geracao_da_sessao(
+                referencias
+                    .cookie()
+                    .valor()
+                    .map_err(ErroBuscaDeProcesso::Transporte)?,
+            );
+            let sessao = SessaoDaBusca {
+                url_do_controle: referencias.url_do_controle(),
+                origem: referencias.origem(),
+                cookie: referencias.cookie(),
+            };
+            let colheita = Colheita::das_referencias(&indice, &referencias);
+            let busca = buscar_continuando::<EmDocumentos, _>(
+                &sessao,
+                &pedido,
+                filtros,
+                &continuacao,
+                &geracao,
+                &colheita,
+                &mut EnvioHttps,
+            )?;
+            let unidade_id = indice_local::unidade_dos_links(sessao.url_do_controle).ok();
+            Ok((busca, referencias.origem().to_owned(), geracao, unidade_id))
         },
     );
     let ((mut busca, origem, geracao, unidade_id), nota) = lido.map_err(falha_da_leitura)?;

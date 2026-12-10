@@ -19,7 +19,6 @@ fn pagina_dois_colhe_os_links_de_processo_das_duas_respostas_sem_get_extra() {
         url_do_controle: &url,
         origem: ORIGEM,
         cookie: &CookieDaSessao::ler(&arquivo),
-        controle_do_relogin: None,
     };
     let pedido = PedidoDeBusca {
         termo: "00001",

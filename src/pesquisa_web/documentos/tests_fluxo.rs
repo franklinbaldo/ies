@@ -28,7 +28,6 @@ fn buscar(
         url_do_controle: &url,
         origem: ORIGEM,
         cookie: &CookieDaSessao::ler(&arquivo),
-        controle_do_relogin: None,
     };
     let pedido = PedidoDeBusca {
         termo,
@@ -57,7 +56,6 @@ fn coleta_oferta_documental_com_chave_de_numero_tambem_na_pagina_seguinte() {
         url_do_controle: &controle,
         origem: ORIGEM,
         cookie: &CookieDaSessao::ler(&arquivo_cookie),
-        controle_do_relogin: None,
     };
     let pedido = PedidoDeBusca {
         termo: "00050",

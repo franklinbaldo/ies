@@ -418,7 +418,6 @@ pub(super) fn ler_controle_colhido<V: EnvioDoProcesso>(
         url_do_controle: sessao.url_do_controle,
         origem: sessao.origem,
         cookie: sessao.cookie,
-        controle_do_relogin: None,
     };
     rede.requisicoes.registrar();
     let controle = ler_controle(&busca, contexto.unidade_pedida, &mut *rede.envio).map_err(

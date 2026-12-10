@@ -419,15 +419,14 @@ fn relogin_reusa_controle_para_busca_documental_e_processual() {
             assert_eq!(resultado["unidade"], "TESTE");
             assert_eq!(resultado["resultado"], tipo);
             assert_eq!(resultado["relogin"], true);
-            assert_eq!(
-                resultado["requisicoes"], 7,
-                "{dominio}; sem índice {sem_indice}"
-            );
-            assert_eq!(trilha.pedidos_por_etapa, [1, 4, 2]);
-            assert_eq!(
-                &trilha.acoes[5..],
-                ["protocolo_pesquisar", "protocolo_pesquisar"]
-            );
+            let mut esperadas = Vec::new();
+            if sem_indice {
+                esperadas.push("procedimento_controlar");
+            }
+            esperadas.extend(["protocolo_pesquisar", "protocolo_pesquisar"]);
+            assert_eq!(resultado["requisicoes"], 5 + esperadas.len());
+            assert_eq!(trilha.pedidos_por_etapa, [1, 4, esperadas.len()]);
+            assert_eq!(&trilha.acoes[5..], esperadas);
             assert!(trilha.relogin_completado && trilha.unidade_b_conferida);
             assert!(!trilha.a_pos_login);
         }

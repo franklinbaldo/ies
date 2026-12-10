@@ -39,7 +39,6 @@ fn executar(
         url_do_controle: &url,
         origem: ORIGEM,
         cookie: &CookieDaSessao::ler(&arquivo),
-        controle_do_relogin: None,
     };
     let pedido = PedidoDeBusca {
         termo: "",

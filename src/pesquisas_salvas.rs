@@ -65,7 +65,6 @@ pub(crate) fn executar(cli: &crate::Cli) -> anyhow::Result<()> {
             url_do_controle: sessao.url_do_controle(),
             origem: sessao.origem(),
             cookie: sessao.cookie(),
-            controle_do_relogin: None,
         },
         cli.unidade.as_deref(),
         &Colheita::das_referencias(&indice, &sessao),

@@ -36,7 +36,6 @@ pub(crate) fn executar(
             url_do_controle: referencias.url_do_controle(),
             origem: referencias.origem(),
             cookie: referencias.cookie(),
-            controle_do_relogin: None,
         },
         cli.unidade.as_deref(),
         catalogo,
