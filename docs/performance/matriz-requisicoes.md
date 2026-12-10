@@ -31,6 +31,8 @@ somar um segundo caminho de descoberta.
   atualize o cenário, as duas contagens e a fonte. Preserve as
   verificações de unidade, identidade, formulário e efeito.
 
+O [levantamento de ofertas no acervo](ofertas-de-leitura-no-acervo.md) mostra quais URLs assinadas se repetem nas gravações e se houve leitura da árvore entre os acessos.
+
 A matriz inclui as operações de [processo](matriz-requisicoes-processos-documentos.md),
 [documento](matriz-requisicoes-documentos.md) e
 [unidade](matriz-requisicoes-unidades.md), além das operações de
