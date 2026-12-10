@@ -82,7 +82,7 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
                     "requisicoes": resultado.requisicoes,
                 });
                 relogin_cli::anotar(&mut valor, nota.as_ref());
-                crate::indice_local::anexar_avisos(&mut valor, indice);
+                crate::indice_local::anexar_avisos(&mut valor, &indice);
                 println!("{valor}");
             } else {
                 println!(
