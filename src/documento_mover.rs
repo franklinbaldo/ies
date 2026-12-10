@@ -292,7 +292,7 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
             ("txaMotivo", motivo),
         ],
     )?;
-    let trabalho_da_origem = if pedido.confirmar && !indice.ligado() && pedido.unidade.is_none() {
+    let trabalho_da_origem = if pedido.confirmar && !indice.ligado() {
         aberto.trabalho_da_origem(sessao).map(str::to_owned)
     } else {
         None

@@ -55,7 +55,6 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     rede: &mut Contador<'_, V>,
     aberto: &DocumentoNaArvoreAberto,
-    unidade_explicita: bool,
 ) -> anyhow::Result<()> {
     let nup = NumeroProcesso::novo(&aberto.processo.nup)?;
     let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
@@ -72,7 +71,7 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
     );
     indice.esquecer_documento_excluido(&instalacao, &aberto.numero, processo, documento);
     let pedido = leitura(&nup, aberto.unidade.as_deref(), true);
-    let fresco = if !unidade_explicita && let Some(trabalho) = aberto.trabalho_da_origem(sessao) {
+    let fresco = if let Some(trabalho) = aberto.trabalho_da_origem(sessao) {
         match abrir_arvore_pelo_trabalho(sessao, &pedido, indice, rede, trabalho, processo)? {
             Some(arvore) => arvore,
             None => reler_arvore_apos_escrita(sessao, &pedido, indice, rede)?,

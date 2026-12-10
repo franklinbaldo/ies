@@ -5,6 +5,12 @@ Quando uma linha usa “abertura”, some o custo de chegar à árvore pelo
 caminho válido para o processo ou documento. Operações que conferem a
 unidade exigem a abertura que publica essa identidade.
 
+Com `--processo` e `--unidade TESTE`, as bancadas sem índice medem
+8 requisições para [excluir](../../tests/aies_documento_criar_cli/exclusao.rs)
+e 11 para [mover](../../tests/aies_documento_interprocessos_cli.rs)
+quando a pesquisa rápida publica o trabalho da origem. A releitura
+usa esse link e confere a unidade na nova tela de trabalho.
+
 | Operação | Cenário | HTTP ao SEI | Fonte |
 | --- | --- | --- | --- |
 | `documento.agendar_publicacao` | Formulário, POST e releitura da árvore e da lista na mesma unidade | Prévia fria 5. Confirmação sem índice 11 → 9 ao reusar o link de trabalho da abertura. A bancada também mede 9 com `--processo` e trabalho publicado pela pesquisa por NUP. Com link guardado pela prévia, 7. | [Bancada CLI](../../tests/aies_documento_cli/testes_publicacao.rs) · [Código](../../src/documento_publicacoes/agendamento.rs#L336) |
