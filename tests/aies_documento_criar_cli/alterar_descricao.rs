@@ -63,12 +63,14 @@ fn conferir_edicao(com_indice: bool) {
     assert_eq!(previa["requisicoes"], if com_indice { 3 } else { 5 });
     let gravacao = json(&saidas[3]);
     assert_eq!(gravacao["estado"], "confirmado");
-    assert_eq!(gravacao["requisicoes"], if com_indice { 5 } else { 7 });
+    assert_eq!(gravacao["requisicoes"], if com_indice { 3 } else { 7 });
     assert_eq!(gravacao["descricao_anterior"], anterior);
     assert_eq!(gravacao["descricao"], nova);
     assert_eq!(gravacao["id_documento"], "2");
     assert_eq!(gravacao["id_procedimento"], "10");
-    assert_eq!(json(&saidas[4])["estado"], "sem_alteracao");
+    let repeticao = json(&saidas[4]);
+    assert_eq!(repeticao["estado"], "sem_alteracao");
+    assert_eq!(repeticao["requisicoes"], if com_indice { 1 } else { 5 });
     let escritas: Vec<_> = trilha
         .iter()
         .enumerate()

@@ -5,7 +5,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 pub(crate) fn link(processo: &str, documento: &str) -> String {
     format!(
-        "<a href=\"controlador.php?acao=documento_alterar&acao_origem=arvore_visualizar&acao_retorno=arvore_visualizar&id_procedimento={processo}&id_documento={documento}&arvore=1&infra_hash={}\">Alterar Documento</a>",
+        "<a href=\"controlador.php?acao=documento_alterar&acao_origem=arvore_visualizar&acao_retorno=arvore_visualizar&id_procedimento={processo}&id_documento={documento}&arvore=1&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}\">Alterar Documento</a>",
         crate::protocolo_sintetico::INFRA_HASH,
     )
 }
@@ -44,7 +44,7 @@ function confirmarDados() {{
     document.getElementById('frmDocumentoCadastro').submit();
 }}
 </script></head><body>
-<form id="frmDocumentoCadastro" method="post" action="controlador.php?acao=documento_alterar&amp;acao_origem=documento_alterar&amp;arvore=1&amp;id_procedimento={processo}&amp;infra_hash={hash}">
+<form id="frmDocumentoCadastro" method="post" action="controlador.php?acao=documento_alterar&amp;acao_origem=documento_alterar&amp;arvore=1&amp;id_procedimento={processo}&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={hash}">
 <button type="button" id="btnSalvar" name="btnSalvar" onclick="confirmarDados()" value="Salvar">Salvar</button>
 <label id="lblSerieTitulo">{tipo}</label>
 <input type="text" id="txtDescricao" name="txtDescricao" maxlength="250" value="{descricao}">
