@@ -1,30 +1,25 @@
 ---
 type: Guide
 title: Custo de listar assinaturas externas
-description: Medição CLI fria e repetida com a árvore assinada do documento no índice local
+description: Medição CLI a frio e com ofertas guardadas no índice local
 ---
 
 # Custo de listar assinaturas externas
 
-O ensaio executa `ies documento assinaturas-externas 0011519` sem `--unidade`.
-Cada chamada é um processo CLI novo, com a mesma sessão e instalação
-sintéticas, mesmo diretório privado e o mesmo SQLite do índice. A fixture
-oferece uma liberação para conferir que a lista resultante permanece igual.
+Cada chamada roda em um processo CLI novo. As chamadas indexadas
+compartilham a sessão sintética e o SQLite. A bancada compara o número
+SEI, o processo e as liberações retornadas e confere a contagem JSON
+com a trilha do proxy local.
 
-## Medição
-
-| Cenário | Requisições | Sequência HTTP observada |
+| Cenário | Requisições | Caminho |
 | --- | ---: | --- |
-| Índice desligado | 5 | Confirmada pela bancada; mesma sequência da primeira indexada |
-| Primeira chamada com índice | 5 | Caminho frio; grava a árvore assinada e a identidade do documento |
-| Repetição com a árvore assinada no índice | 2 | `GET procedimento_visualizar` → `GET assinatura_externa_gerenciar` |
+| Índice desligado ou inicialmente vazio | 5 | Controle, pesquisa, trabalho, árvore e lista |
+| Árvore guardada, sem a oferta direta | 2 | Árvore e lista |
+| Oferta direta guardada | 1 | Lista |
+| Índice aquecido com `--unidade TESTE` | 3 | Trabalho para conferir a sigla, árvore e lista |
 
-A repetição lê a árvore assinada guardada na sessão e, dela, colhe novamente o
-link de gerenciamento publicado para o documento. A saída compara número,
-processo e liberações em todos os cenários; a contagem JSON coincide com as
-requisições vistas no proxy local. Não há unidade explícita nem GET de
-Controle ou pesquisa na repetição. A bancada também confere que a entrada
-assinada da árvore foi persistida no índice antes de executar a chamada quente.
+O replay da UFRJ confirmou duas releituras diretas em que o formulário
+da lista publicou os IDs do documento e do processo e confirmou a
+unidade numérica da oferta.
 
-[Bancada CLI](../../tests/aies_documento_assinaturas_externas_cli/ensaio.rs) ·
-[Código](../../src/documento_assinaturas_externas.rs#L220)
+[Bancada CLI](../../tests/aies_documento_assinaturas_externas_cli/ensaio.rs) · [Replay UFRJ](https://github.com/franklinbaldo/ies/actions/runs/48472782642)
