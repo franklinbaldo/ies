@@ -26,7 +26,7 @@ const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-documento-comentarios-relogin";
 const NUP: &str = "00001.000001/2026-01";
 const DOC: &str = "1000001";
-const LOGIN: &[u8] = b"<html><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post' onsubmit='return acaoLogin(2);'><input name='txtUsuario'><input name='pwdSenha'><select name='selOrgao'><option value='TESTE'>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'><button type='submit' name='Acessar'>Acessar</button></form></body></html>";
+const LOGIN: &[u8] = b"<!doctype html><html><head><script>document.getElementById('hdnAcao').value = acao;</script></head><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post' onsubmit='return acaoLogin(2);'><input name='txtUsuario'><input name='pwdSenha'><select name='selOrgao'><option value='TESTE'>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'><button type='submit' name='Acessar'>Acessar</button></form></body></html>";
 
 fn requisicao(canal: &mut impl Read) -> Vec<u8> {
     let mut cab = Vec::new();
