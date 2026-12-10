@@ -15,7 +15,7 @@ No terminal, o recibo indica o número SEI relido na árvore e o comando para
 reabrir o documento. Para conferir o conteúdo, baixe o PDF do SEI e compare
 o SHA-256 com o do arquivo local exibido na inclusão individual.
 
-## Lote de PDFs (#883, WIP de confirmação)
+## Lote de PDFs
 
 A opção `--arquivo` pode ser repetida. Um único arquivo conserva a saída
 anterior. Para mais de um, a inspeção é integral antes da sessão e a
@@ -55,7 +55,7 @@ Nenhuma delas abre sessão ou rede.
 
 ## Recibo temporário — núcleo offline da PR #380
 
-A função Rust `documento_externo_incluir::recibo::interpretar_resposta` reconhece o recibo `nome_upload#nome#tipo#tamanho#data_hora#` observado no Todos/UnB e a recusa explícita `ERRO#motivo`. O formato tem seis campos, com o último vazio. Um recibo só é aceito quando HTTP 200, nome e tamanho conferem com o PDF esperado e não há campo ausente ou adicional; resposta divergente, HTML genérico ou status inesperado vira `FalhaUpload::NaoConfirmado`, sem autorizar cadastro ou retry. Esta etapa é **somente um interpretador testado com respostas sintéticas**, ainda sem transporte e sem vínculo com a CLI de escrita. Um recibo válido não prova documento criado.
+A função Rust `documento_externo_incluir::recibo::interpretar_resposta` reconhece o recibo `nome_upload#nome#tipo#tamanho#data_hora#` observado no Todos/UnB e a recusa explícita `ERRO#motivo`. O formato tem seis campos, com o último vazio. Um recibo só é aceito quando HTTP 200, nome e tamanho conferem com o PDF esperado e não há campo ausente ou adicional. Resposta divergente, HTML genérico ou status inesperado vira `FalhaUpload::NaoConfirmado` e encerra o fluxo. Um recibo válido autoriza prosseguir ao cadastro.
 
 ## Preparação multipart offline — continuação da #380
 
@@ -70,12 +70,6 @@ Nome não representável no charset, fronteira inválida e tamanho que exceda
 `u64` são erros tipados `FalhaMultipart`. Os testes conferem o corpo byte a
 byte, nome acentuado nos dois charsets e o cálculo do comprimento.
 
-**Nenhum transporte remoto chama esse módulo ainda**; tampouco há uma
-prévia Web validada, upload ou confirmação. O valor de `Content-Length`
-não prova que os bytes de um futuro envio serão idênticos aos inspecionados:
-a vinculação à mesma abertura/descritor será feita na integração com o
-transporte. (Histórico desta fatia; ver o estado atual no início.)
-
 ## Transporte e recibo HTTP — bancada sintética da PR #380
 
 O cliente HTTPS único agora aceita um POST com leitor de corpo e tamanho
@@ -89,31 +83,48 @@ O cenário BDD no proxy local exercita, numa conexão única:
 **Dado** PDF local e URL sintética de upload, **quando** o envio multipart
 ocorre e o servidor devolve o recibo, **então** os bytes, tamanho,
 `Content-Type` e recibo temporário são conferidos sem cadastro definitivo.
-A URL/cookie do teste são sintéticos; a camada TLS é substituída.
-**Nenhum comando da CLI chama ainda esse transporte**. Não é prova live
-do SEI, não habilita `--confirmar` e não comprova documento criado.
+A URL e o cookie do teste são sintéticos. A bancada valida o transporte
+e o recibo temporário. A confirmação de ponta a ponta está documentada
+nos relatórios de treinamento acima.
 
-## Escopo remoto ainda não implementado
+## Estados da confirmação remota
 
-O oráculo [Todos](https://github.com/franklinbaldo/todos/blob/main/src/todos/documento_externo.py) descreve na UnB de TREINAMENTO (11/10/2026) **duas etapas HTTP mutadoras diferentes sob uma única confirmação**: upload temporário multipart `documento_upload_anexo` → recibo → cadastro `documento_receber` com `hdnAnexos` → releitura independente da árvore e metadados do anexo. Não é correto exigir apenas um POST total, nem interpretar recibo de upload como documento já incluído.
+Uma confirmação tem duas etapas que alteram estado. Primeiro a CLI
+envia o upload temporário em `documento_upload_anexo` e valida o recibo.
+Depois cadastra o documento em `documento_receber` com `hdnAnexos` e
+relê a árvore para confirmar a inclusão. O fluxo envia cada escrita
+uma vez. [Fluxo de confirmação](../../src/documento_externo_incluir/fluxo_confirmar.rs)
 
-A próxima fatia deve observar cada campo e action servidos; conferir os tipos e limites; usar `formulario_web`, origem e identidade; executar um único upload e um único cadastro, **sem retry**; distinguir `anexo confirmado`, `documento criado` e `escrita não confirmada` com erros tipados (anexo ausente na releitura é erro tipado, não estado), preferindo saída 1 a sucesso não provado. O caso [Todos #1246](https://github.com/franklinbaldo/todos/issues/1246) relata anexo somente visível na tela de alteração, não na árvore; **não** autoriza inferir ausência nem repetir POST.
+Quando o upload, o cadastro ou a releitura fica incerto, a CLI retorna
+o erro tipado da etapa. Confira o processo antes de tentar outra
+confirmação. Em uma variante observada, o anexo aparecia na tela de
+alteração mesmo sem aparecer na árvore. [Todos #1246](https://github.com/franklinbaldo/todos/issues/1246)
 
 **Evidência:** os testes sintéticos do núcleo estão em `src/documento_externo_incluir.rs`; live em treinamento: PASS em 09/11/2026 (ver o início deste contrato).
 
 ## Plano da linha de anexo pela tela servida — fatia #391
 
-O núcleo Rust \`documento_externo_incluir::anexo::ler_plano\` lê declarações literais de **script inline** do cadastro observado: \`new infraUpload('frmAnexos', URL)\` (SEI 4) ou com terceiro argumento booleano (SEI 5), e a ordem de \`objTabelaAnexos.adicionar([...])\`. Elementos em \`template\`, scripts externos, chamadas ausentes, repetidas e campos não reconhecidos não autorizam a derivação. Nenhum JavaScript é executado e não se constrói URL de upload. O destino **relativo publicado** fica privado no plano e só poderá ser consumido por transporte depois da validação de origem/sessão/processo.
+O núcleo Rust `documento_externo_incluir::anexo::ler_plano` lê as
+declarações literais do script inline do cadastro. Reconhece
+`new infraUpload('frmAnexos', URL)` no SEI 4, o terceiro argumento
+booleano no SEI 5 e a ordem de `objTabelaAnexos.adicionar([...])`.
+Elementos em `template`, scripts externos, chamadas ausentes ou
+repetidas e campos desconhecidos ficam fora da derivação. O destino
+relativo publicado fica privado no plano. O transporte só o usa
+depois de conferir origem, sessão e processo.
 
-Dado um \`ReciboUpload\` aceito pelo interpretador já existente, o plano monta a **linha única** para \`hdnAnexos\` com a ordem servida, literais da tela e o tamanho apresentado pela função observada \`infraFormatarTamanhoBytes\` (arredondamento de duas casas). O separador \`±\` não pode atravessar um valor de recibo nem alterar o número de colunas. Esse campo é apenas a representação para um futuro cadastro; não constitui prova de documento criado.
+Com um `ReciboUpload` válido, o plano monta a linha de `hdnAnexos`
+para o cadastro. Usa a ordem e os literais da tela e o tamanho com o
+arredondamento de duas casas de `infraFormatarTamanhoBytes`. Valores
+com o separador `±` são recusados para preservar o número de colunas.
 
-**BDD offline:** UnB SEI 4, PEN3 SEI 5 (terceiro argumento booleano), reordenação de colunas, coluna desconhecida, múltiplos uploads, \`template\` e recibo com separador. **A implementação continua WIP:** o núcleo não está conectado à CLI, não transmite os dois POSTs e não habilita \`--confirmar\`. Ainda faltam prévia Web com tipo/limites, cadastro definitivo, releitura independente e LIVE em treinamento. Testes sintéticos não são evidência live.
+**BDD offline:** UnB SEI 4, PEN3 SEI 5 (terceiro argumento booleano), reordenação de colunas, coluna desconhecida, múltiplos uploads, `template` e recibo com separador.
 
 ## Cadastro recarregado e limite de PDF — fatia #394
 
 O núcleo `documento_externo_incluir::cadastro::observar_cadastro` interpreta o formulário `frmDocumentoCadastro` **já recarregado** depois da escolha de `selSerie`. Confere a opção do tipo solicitado exatamente uma vez, selecionada e coerente com `hdnIdSerie`; exige os controles ocultos de sinalizador e anexos. Lê a extensão `pdf` e o teto em MiB da declaração literal `arrExt` publicada no script servido, sem executar JavaScript; o arquivo acima desse teto é recusado antes de eventual upload. Em seguida, deriva o plano `hdnAnexos` já implementado, com o destino assinado mantido privado.
 
-**BDD sintético**: cadastro UnB SEI 4, terceiro argumento de upload no PEN3 SEI 5, tipo não selecionado, ausente ou duplicado, PDF acima do limite e extensão PDF não oferecida. São casos do acervo do Todos, não comprovação live. **CLI ainda não ligada a essa leitura:** `ies documento incluir-externo` permanece na inspeção local, e `--confirmar` continua recusando antes da sessão/rede. Faltam prévia Web integrada, confirmação única das duas escritas e releitura independente; LIVE: NOT_RUN.
+**BDD sintético:** cadastro UnB SEI 4, terceiro argumento de upload no PEN3 SEI 5, tipo não selecionado, ausente ou duplicado, PDF acima do limite e extensão PDF não oferecida.
 
 ## Prévia Web somente leitura — continuação #394
 
@@ -121,4 +132,6 @@ O núcleo `documento_externo_incluir::cadastro::observar_cadastro` interpreta o 
 
 A saída `--json` acrescenta `escopo:"previa_web"`, `previa_remota:true`, `cadastro_sei_observado:true`, `id_tipo`, `unidade`, `limite_pdf_bytes`, `campos_oferecidos` (nomes dos controles visíveis/habilitados presentes no formulário, sem os valores), `arquivo` (nome/tamanho/SHA-256), `confirmado:false`, `escrita_remota:false` e contagem de requisições. Falha remota: saída 1 e `Error: <ErroIncluirExterno::…>`, o fato detectado (`LinkNaoPublicado`, `TipoNaoOferecido(ErroEscolhaExterna::…)`, `CadastroNaoConferido(FalhaCadastroExterno::…)`…); status HTTP e mensagem saneada vêm em `Transporte(Status(StatusHttpRecusado { status, mensagem_do_servidor }))`. A contagem de requisições não acompanha a falha da prévia. A inspeção local padrão conserva exatamente sua saída anterior. Ausência na tela não sai como estado: cada fato é variante tipada, como `FalhaCadastroExterno::TipoRecarregadoAusenteOuRepetido`, `FalhaCadastroExterno::ValorDoTipoRecarregadoAusente`, `FalhaCadastroExterno::LimitePdfRepetido`, `FalhaAnexo::UploadDaTelaNaoEhUnico`, `FalhaAnexo::UrlDoUploadForaDoControlador`, `ErroIncluirExterno::EnderecoDeUploadRecusado`, `ErroIncluirExterno::UploadParaOutroProcesso` e `ErroIncluirExterno::OrigemDaSessaoNaoInterpretada`.
 
-BDD sintético com transporte roteirizado (Todos UnB SEI 4): abertura → GET da lista → GET do cadastro inicial → um POST de **recarga**, sem `documento_upload_anexo` e sem POST definitivo; cenário com flag `2` recusa sem POST. Também há BDD de parsing da alternativa SEI 5 e do tipo inicial. O ensaio ao vivo do IES em instalação de treinamento ainda é **NOT_RUN**: os testes e replays sintéticos não provam disponibilidade remota de todas as instalações. **Confirmar ainda não está implementado**; faltam upload temporário único, cadastro definitivo e releitura independente, sem retry.
+O BDD sintético cobre abertura, GET da lista, GET do cadastro inicial e
+um POST de recarga. O cenário com sinalizador `2` recusa antes do POST.
+Há também BDD da alternativa SEI 5 e do tipo inicial.
