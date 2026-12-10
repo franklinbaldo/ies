@@ -267,10 +267,9 @@ pub(crate) fn registrar<V: EnvioDoProcesso>(
         indice,
         &mut rede,
     )?;
-    let (id, unidade, antes, historico, cookie, submissao) = if let Some(direta) = direta {
+    let (id, antes, historico, cookie, submissao) = if let Some(direta) = direta {
         (
             direta.id,
-            direta.unidade,
             direta.antes,
             Some(direta.historico),
             direta.cookie,
@@ -279,7 +278,8 @@ pub(crate) fn registrar<V: EnvioDoProcesso>(
     } else {
         let (aberto, acoes) = abrir_para_escrever(sessao, &pedido, indice, &mut rede)?;
         let endereco = acoes
-            .andamento?
+            .andamento
+            .clone()?
             .ok_or(ErroRegistrarAndamento::AcaoNaoOferecida)?;
         let Andamentos::Lidos(antes) = aberto.andamentos else {
             return Err(ErroRegistrarAndamento::HistoricoNaoPublicado);
@@ -348,7 +348,6 @@ pub(crate) fn registrar<V: EnvioDoProcesso>(
         }
         (
             aberto.arvore.processo.id,
-            unidade,
             antes,
             historico,
             cookie,

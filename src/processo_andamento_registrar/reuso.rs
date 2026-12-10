@@ -6,7 +6,6 @@ use crate::transporte::{FalhaTransporte, decodificar_resposta};
 
 pub(super) struct Abertura {
     pub(super) id: String,
-    pub(super) unidade: String,
     pub(super) antes: AndamentosLidos,
     pub(super) historico: EnderecoDoHistorico,
     pub(super) cookie: crate::transporte::sessao::CookieLido,
@@ -264,7 +263,6 @@ pub(super) fn abrir<V: EnvioDoProcesso>(
             })?;
     Ok(Some(Abertura {
         id,
-        unidade: tela.unidade,
         antes,
         historico,
         cookie,
