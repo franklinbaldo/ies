@@ -25,6 +25,7 @@ use crate::transporte::FalhaTransporte;
 use crate::transporte::contagem::ContagemDeRequisicoes;
 
 pub(super) mod controle_do_relogin;
+pub(crate) use controle_do_relogin::abrir_para_escrever_com_controle_do_relogin;
 mod links_guardados;
 mod releitura_destino;
 mod releitura_publicada;
@@ -124,20 +125,6 @@ pub(crate) fn abrir_para_escrever<V: EnvioDoProcesso>(
 ) -> Result<(ProcessoAberto, AcoesDeEstado), ErroProcessoObter> {
     let (aberto, acoes, _) =
         abrir_para_escrever_interno(sessao, pedido, indice, envio, false, None)?;
-    Ok((aberto, acoes))
-}
-
-/// Como [`abrir_para_escrever`], usando o Controle recebido no relogin
-/// somente se a tela comprovar a sessão e oferecer o processo pedido.
-pub(crate) fn abrir_para_escrever_com_controle_do_relogin<V: EnvioDoProcesso>(
-    sessao: &SessaoDoProcesso<'_>,
-    pedido: &PedidoDoProcesso<'_>,
-    indice: &IndiceLocal,
-    envio: &mut V,
-    controle: Option<crate::transporte::envio_post::TelaDoControle>,
-) -> Result<(ProcessoAberto, AcoesDeEstado), ErroProcessoObter> {
-    let (aberto, acoes, _) =
-        abrir_para_escrever_interno(sessao, pedido, indice, envio, false, controle)?;
     Ok((aberto, acoes))
 }
 
