@@ -11,6 +11,30 @@ use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
 use crate::processo_acessos_externos::link_dos_acessos_externos;
 
+/// Guarda uma oferta de leitura sem abrir o gerenciador. O comando que
+/// consome o link ainda confere a tela fresca antes de usar seu conteúdo.
+pub(crate) fn guardar_oferta_do_gerenciador(
+    instalacao: &Instalacao,
+    indice: &IndiceLocal,
+    arvore: &str,
+    chave: ChaveDoLink<'_>,
+) {
+    let url = match chave.acao {
+        AcaoDoSei::AcessoExternoGerenciar => {
+            link_dos_acessos_externos(instalacao, arvore, chave.alvo).ok()
+        }
+        AcaoDoSei::AndamentoSituacaoGerenciar => {
+            link_dos_pontos_de_controle(instalacao, arvore, chave.alvo).ok()
+        }
+        _ => return,
+    };
+    if let Some(url) = url
+        && unidade_dos_links(&url).is_ok_and(|id| id == chave.unidade)
+    {
+        indice.guardar_link(instalacao, chave, &url);
+    }
+}
+
 /// Abre o processo para consulta informativa de metadados, habilitando
 /// a leitura parcial segura se pastas estiverem incompletas.
 pub(crate) fn obter_processo_informativo<V: EnvioDoProcesso>(
@@ -37,33 +61,21 @@ pub(crate) fn obter_processo_informativo<V: EnvioDoProcesso>(
         let geracao = crate::sessao_login::geracao_da_sessao(&acoes.cookie);
         let alvo = aberto.arvore.processo.id.as_str();
         let arvore = acoes.html_da_arvore.as_str();
-        // São ofertas da árvore, sem ler os respectivos gerenciadores. O
-        // comando de destino ainda confere o estado e o escopo da resposta.
-        let ofertas = [
-            (
-                AcaoDoSei::AcessoExternoGerenciar,
-                link_dos_acessos_externos(&instalacao, arvore, alvo).ok(),
-            ),
-            (
-                AcaoDoSei::AndamentoSituacaoGerenciar,
-                link_dos_pontos_de_controle(&instalacao, arvore, alvo).ok(),
-            ),
-        ];
-        for (acao, url) in ofertas {
-            if let Some(url) = url
-                && unidade_dos_links(&url).is_ok_and(|id| id == unidade)
-            {
-                indice.guardar_link(
-                    &instalacao,
-                    ChaveDoLink {
-                        geracao_sessao: &geracao,
-                        unidade: &unidade,
-                        acao,
-                        alvo,
-                    },
-                    &url,
-                );
-            }
+        for acao in [
+            AcaoDoSei::AcessoExternoGerenciar,
+            AcaoDoSei::AndamentoSituacaoGerenciar,
+        ] {
+            guardar_oferta_do_gerenciador(
+                &instalacao,
+                indice,
+                arvore,
+                ChaveDoLink {
+                    geracao_sessao: &geracao,
+                    unidade: &unidade,
+                    acao,
+                    alvo,
+                },
+            );
         }
 
         // A barra publicada na árvore pode oferecer o histórico do documento,

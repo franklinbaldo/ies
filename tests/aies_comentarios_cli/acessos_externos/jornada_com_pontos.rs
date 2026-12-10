@@ -58,8 +58,8 @@ fn jornada_de_pontos_e_acessos_na_mesma_unidade() {
             serde_json::from_slice::<Value>(&saida.stdout).unwrap()
         });
         assert_eq!(recibos[0]["requisicoes"], 4, "{trilha:?}");
-        assert_eq!(recibos[1]["requisicoes"], 3, "{trilha:?}");
-        assert_eq!(trilha.len(), 7, "{trilha:?}");
+        assert_eq!(recibos[1]["requisicoes"], 1, "{trilha:?}");
+        assert_eq!(trilha.len(), 5, "{trilha:?}");
         let [pontos, acessos] = if primeiro == "pontos-de-controle" {
             [&recibos[0], &recibos[1]]
         } else {

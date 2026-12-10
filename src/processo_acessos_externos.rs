@@ -387,6 +387,16 @@ fn abrir_lista<V: EnvioDoProcesso>(
         && lista.unidade.as_deref() == Some(escopo.unidade)
         && unidade_dos_links(&url).is_ok_and(|id| id == escopo.unidade)
     {
+        crate::processo_obter::consulta_parcial::guardar_oferta_do_gerenciador(
+            &instalacao,
+            indice,
+            acoes.html_da_arvore.as_str(),
+            ChaveDoLink {
+                acao: AcaoDoSei::AndamentoSituacaoGerenciar,
+                alvo: &id,
+                ..escopo
+            },
+        );
         indice.guardar_link(
             &instalacao,
             ChaveDoLink {
