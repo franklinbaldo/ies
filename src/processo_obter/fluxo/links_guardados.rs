@@ -2,6 +2,7 @@
 //! Um índice velho pode ser esquecido; uma exigência de senha não pode.
 use super::{ErroProcessoObter, Passo};
 use crate::acao_do_sei::AcaoDoSei;
+use crate::arvore_processo::EnderecoDeEscrita;
 use crate::arvore_processo::{ErroArvore, ErroTelaDoProcesso, ler_tela_do_processo};
 use crate::colheita_do_controle::alvo_do_trabalho_processual;
 use crate::indice_local::UrlAssinada;
@@ -9,6 +10,15 @@ use crate::pesquisa_web::redirecionamento::conferir_trabalho_processual_da_pesqu
 use crate::processo_obter::abertura::{Contexto, Lida, Rede, concluir, ler_arvore_aberta};
 use crate::processo_obter::pastas::{self, Guardado};
 use crate::processo_obter::{EnvioDoProcesso, ResolvidoPor, SessaoDoProcesso};
+
+pub(super) fn aprender_acompanhamento(contexto: &Contexto<'_>, id: &str, link: &EnderecoDeEscrita) {
+    if contexto.unidade_id.as_deref().is_some_and(|unidade| {
+        crate::consulta_do_controlador::id_decimal(link.as_str(), "infra_unidade_atual").ok()
+            == Some(unidade)
+    }) {
+        contexto.aprender_link(AcaoDoSei::AcompanhamentoGerenciar, id, link.as_str());
+    }
+}
 
 /// Passo 1, link guardado nesta geração e unidade: o de "Abrir todas as
 /// Pastas", se houver, e senão o da árvore; um GET. A árvore não publica a
