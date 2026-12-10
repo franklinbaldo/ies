@@ -21,6 +21,7 @@ use crate::arvore_processo::{
 use crate::documento::NumeroDocumento;
 use crate::indice_local::{IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
+use crate::pesquisa_web::redirecionamento::UrlDeTrabalho;
 use crate::processo::NumeroProcesso;
 use crate::propriedades_documento::PropriedadesDocumento;
 use crate::transporte::FalhaTransporte;
@@ -266,8 +267,26 @@ fn pela_pesquisa<V: EnvioDoProcesso, F: FimDaLeitura>(
         }
         Err(erro) => return Err(sem_trabalho(erro)),
     };
-    let id_documento = redirecionado.id.as_str().to_owned();
-    let trabalho = redirecionado.trabalho.as_str();
+    ler_pelo_trabalho(
+        contexto,
+        rede,
+        numero,
+        leitura,
+        redirecionado.id.as_str(),
+        redirecionado.trabalho,
+    )
+}
+
+fn ler_pelo_trabalho<V: EnvioDoProcesso, F: FimDaLeitura>(
+    contexto: &Contexto<'_>,
+    rede: &mut Rede<'_, V>,
+    numero: &str,
+    leitura: F,
+    id_documento: &str,
+    oferta: UrlDeTrabalho,
+) -> Result<F::Lido, ErroDocumentoObter> {
+    let processo = |erro| ErroDocumentoObter::Processo(erro);
+    let trabalho = oferta.as_str();
     let (html, mime) = match rede.get(trabalho).map_err(processo)? {
         Lida::Html { html, mime } => (html, mime),
         outra @ (Lida::Redirecionamento(_) | Lida::Login | Lida::Falha(_)) => {
@@ -277,7 +296,7 @@ fn pela_pesquisa<V: EnvioDoProcesso, F: FimDaLeitura>(
     let (tela, id_procedimento) = ler_tela_do_documento(
         &contexto.instalacao,
         &html,
-        &id_documento,
+        id_documento,
         contexto.unidade_pedida,
     )
     .map_err(|e| ErroDocumentoObter::Processo(ErroProcessoObter::Tela(e)))?;
@@ -322,7 +341,7 @@ fn pela_pesquisa<V: EnvioDoProcesso, F: FimDaLeitura>(
         processo: &aberta.arvore.processo,
         unidade: Some(tela.unidade),
         resolvido_por: ResolvidoPor::PesquisaRapida,
-        trabalho: Some(redirecionado.trabalho),
+        trabalho: Some(oferta),
         trabalho_processual: None,
         arvore_publicada: Some(&tela.arvore),
     };
