@@ -66,6 +66,7 @@ fn sigla_controle(json: &serde_json::Value) -> Option<String> {
         .into_iter()
         .find(|r| r.operacao == "procedimento_controlar" && r.status == 200)
         .and_then(|r| html_da_resposta(&r.interacao).ok())
+        .and_then(|html| crate::tela_html::HtmlServido::novo(html).ok())
         .and_then(|html| {
             let dom = crate::tela_html::arvore(&html);
             dom.elementos("a")
@@ -102,7 +103,10 @@ fn auditar(json: &serde_json::Value, medicao: &mut Medicao) {
                 }
             }
             if let Ok(html) = html_da_resposta(&r.interacao) {
-                let dom = crate::tela_html::arvore(&html);
+                let Ok(html_servido) = crate::tela_html::HtmlServido::novo(html.clone()) else {
+                    continue;
+                };
+                let dom = crate::tela_html::arvore(&html_servido);
                 for botao in dom.elementos("button") {
                     if botao.atributo("id") != Some("btnAdicionar") {
                         continue;
@@ -163,7 +167,8 @@ fn auditar(json: &serde_json::Value, medicao: &mut Medicao) {
 }
 
 fn unidade_no_html(html: &str) -> Option<String> {
-    let dom = crate::tela_html::arvore(html);
+    let html = crate::tela_html::HtmlServido::novo(html.to_owned()).ok()?;
+    let dom = crate::tela_html::arvore(&html);
     dom.elementos("a")
         .into_iter()
         .find(|a| a.atributo("id") == Some("lnkInfraUnidade"))
