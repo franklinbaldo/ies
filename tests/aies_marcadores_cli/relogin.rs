@@ -27,7 +27,7 @@ fn catalogo() -> String {
         .replace("<html><body>", &format!("<html><body>{filtro}"))
 }
 
-fn executar(sem_indice: bool) -> (Output, Vec<String>, bool) {
+fn executar(sem_indice: bool, recusar_oferta: bool) -> (Output, Vec<String>, bool) {
     let (pasta, cert, tls_id, origem, url, cookie) = preparar_sessao();
     let credenciais = pasta.privado(
         "credenciais",
@@ -42,7 +42,8 @@ fn executar(sem_indice: bool) -> (Output, Vec<String>, bool) {
     let tunel = thread::spawn(move || {
         let tls = TlsAcceptor::new(tls_id).unwrap();
         let mut eventos = Vec::new();
-        for fase in 0..6 {
+        let pedidos_esperados = if recusar_oferta { 8 } else { 6 };
+        for fase in 0..pedidos_esperados {
             let mut tcp = aceitar(&proxy, &sinal).expect("pedido HTTPS esperado");
             let (connect, _) = pedido_http(&mut tcp);
             assert!(connect.starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
@@ -100,6 +101,9 @@ fn executar(sem_indice: bool) -> (Output, Vec<String>, bool) {
                     &["Content-Type: text/html; charset=UTF-8"],
                     &controle(),
                 ),
+                _ if recusar_oferta && fase == 5 && path.contains("acao=marcador_listar") => {
+                    responder(&mut canal, "404 Not Found", &[], "")
+                }
                 _ if path.contains("acao=marcador_listar") => responder(
                     &mut canal,
                     "200 OK",
@@ -156,8 +160,9 @@ fn executar(sem_indice: bool) -> (Output, Vec<String>, bool) {
 
 #[test]
 fn relogin_reusa_oferta_de_marcador_com_indice_e_controle_em_memoria_sem_indice() {
-    let (com_indice, trilha_indice, indice_criado) = executar(false);
-    let (sem_indice, trilha_sem_indice, indice_desligado) = executar(true);
+    let (com_indice, trilha_indice, indice_criado) = executar(false, false);
+    let (sem_indice, trilha_sem_indice, indice_desligado) = executar(true, false);
+    let (oferta_recusada, trilha_recusada, indice_com_fallback) = executar(false, true);
     for saida in [&com_indice, &sem_indice] {
         assert!(
             saida.status.success(),
@@ -189,4 +194,29 @@ fn relogin_reusa_oferta_de_marcador_com_indice_e_controle_em_memoria_sem_indice(
         serde_json::from_slice::<serde_json::Value>(&com_indice.stdout).unwrap()["itens"],
         serde_json::from_slice::<serde_json::Value>(&sem_indice.stdout).unwrap()["itens"]
     );
+    assert!(
+        oferta_recusada.status.success(),
+        "{}",
+        String::from_utf8_lossy(&oferta_recusada.stderr)
+    );
+    let recusada: serde_json::Value = serde_json::from_slice(&oferta_recusada.stdout).unwrap();
+    assert_eq!(recusada["unidade"], "TESTE");
+    assert_eq!(recusada["relogin"], true);
+    assert_eq!(recusada["itens"][0]["id"], "501");
+    assert_eq!(recusada["requisicoes"], 8);
+    assert_eq!(
+        &trilha_recusada[..8],
+        [
+            "GET procedimento_controlar",
+            "GET raiz",
+            "POST login",
+            "GET inicializar",
+            "GET procedimento_controlar",
+            "GET marcador_listar",
+            "GET procedimento_controlar",
+            "GET marcador_listar",
+        ]
+    );
+    assert_eq!(trilha_recusada[8], "link_colhido=true");
+    assert!(indice_com_fallback);
 }
