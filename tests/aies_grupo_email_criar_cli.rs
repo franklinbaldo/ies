@@ -315,3 +315,6 @@ fn exercitar(alterar: bool, excluir: bool, reusar: bool) {
     tunel.join().unwrap();
     assert_eq!(servidor.join().unwrap(), (i64::from(!excluir), membros));
 }
+
+#[path = "aies_grupo_email_criar_cli/jornadas.rs"]
+mod jornadas;
