@@ -18,6 +18,7 @@ pub(super) struct OfertasDaPrevia<'a> {
     pub(super) arvore: Option<&'a str>,
     pub(super) historico: Option<&'a EnderecoDoHistorico>,
     pub(super) acao: Option<&'a str>,
+    pub(super) action_do_formulario: Option<&'a str>,
 }
 
 /// Só colhe a ação depois da prévia atual conferir árvore, histórico, unidade
@@ -28,11 +29,12 @@ pub(super) fn guardar_apos_previa(
     indice: &IndiceLocal,
     oferta: OfertasDaPrevia<'_>,
 ) {
-    let (Some(trabalho), Some(arvore), Some(historico), Some(acao)) = (
+    let (Some(trabalho), Some(arvore), Some(historico), Some(acao), Some(action_do_formulario)) = (
         oferta.trabalho,
         oferta.arvore,
         oferta.historico,
         oferta.acao,
+        oferta.action_do_formulario,
     ) else {
         return;
     };
@@ -62,6 +64,12 @@ pub(super) fn guardar_apos_previa(
         unidade_id,
     ) || !escopo(
         acao,
+        AcaoDoSei::ProcedimentoAtualizarAndamento,
+        oferta.id,
+        sistema_id,
+        unidade_id,
+    ) || !escopo(
+        action_do_formulario,
         AcaoDoSei::ProcedimentoAtualizarAndamento,
         oferta.id,
         sistema_id,
@@ -154,10 +162,7 @@ pub(super) fn abrir<V: EnvioDoProcesso>(
         return Ok(None);
     }
 
-    let (html_trabalho, _) = match get_html(rede, &cookie, trabalho.url()) {
-        Ok(resposta) => resposta,
-        Err(erro) => return Err(erro),
-    };
+    let (html_trabalho, _) = get_html(rede, &cookie, trabalho.url())?;
     let tela = match crate::arvore_processo::ler_tela_do_processo(
         instalacao,
         &html_trabalho,
@@ -243,15 +248,13 @@ pub(super) fn abrir<V: EnvioDoProcesso>(
         Some(&tela.unidade),
         &[(TEXTO, texto)],
     )?;
-    if submissao.url() != acao.url()
-        || !escopo(
-            submissao.url(),
-            AcaoDoSei::ProcedimentoAtualizarAndamento,
-            &id,
-            sistema,
-            unidade,
-        )
-    {
+    if !escopo(
+        submissao.url(),
+        AcaoDoSei::ProcedimentoAtualizarAndamento,
+        &id,
+        sistema,
+        unidade,
+    ) {
         return Ok(None);
     }
     // O trabalho foi lido fresco; a árvore servida na tela confirmou a oferta

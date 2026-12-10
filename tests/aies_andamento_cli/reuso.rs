@@ -114,6 +114,27 @@ fn cli_reusa_trabalho_e_link_do_historico_apos_post() {
     };
     let fria = cli(&cenario, false);
     let apos_fria = eventos.lock().unwrap().len();
+    let conexao = Connection::open(&indice).unwrap();
+    let contagens: Vec<_> = [
+        "procedimento_trabalhar",
+        "procedimento_visualizar",
+        "procedimento_consultar_historico",
+        "procedimento_atualizar_andamento",
+    ]
+    .map(|acao| {
+        (
+            acao,
+            conexao
+                .query_row(
+                    "SELECT COUNT(*) FROM link_assinado WHERE acao = ?1",
+                    [acao],
+                    |linha| linha.get::<_, i64>(0),
+                )
+                .unwrap(),
+        )
+    })
+    .into();
+    assert_eq!(contagens[3].1, 1, "ofertas guardadas={contagens:?}");
     let previa_aquecida = cli(&cenario, false);
     let apos_previa_aquecida = eventos.lock().unwrap().len();
     let confirmacao = cli(&cenario, true);
@@ -126,7 +147,12 @@ fn cli_reusa_trabalho_e_link_do_historico_apos_post() {
     let previa_quente = json(&previa_aquecida);
     let confirmado = json(&confirmacao);
     assert_eq!(frio["requisicoes"], 5);
-    assert_eq!(previa_quente["requisicoes"], 3);
+    assert_eq!(
+        previa_quente["requisicoes"],
+        3,
+        "trilha aquecida={:?}",
+        &eventos[apos_fria..apos_previa_aquecida]
+    );
     assert_eq!(confirmado["requisicoes"], 5);
     assert_eq!(confirmado["total_antes"], 1);
     assert_eq!(confirmado["total_depois"], 2);

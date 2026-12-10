@@ -338,11 +338,12 @@ pub(crate) fn registrar<V: EnvioDoProcesso>(
                         .as_ref()
                         .map(|endereco| endereco.as_str()),
                     historico: acoes.historico.as_ref(),
-                    acao: acoes.andamento.as_ref().ok().and_then(|link| {
-                        link.as_ref()
-                            .filter(|endereco| endereco.as_str() == submissao.url())
-                            .map(|endereco| endereco.as_str())
-                    }),
+                    acao: acoes
+                        .andamento
+                        .as_ref()
+                        .ok()
+                        .and_then(|link| link.as_ref().map(|endereco| endereco.as_str())),
+                    action_do_formulario: Some(submissao.url()),
                 },
             );
         }
