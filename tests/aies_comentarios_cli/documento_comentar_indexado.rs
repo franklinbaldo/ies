@@ -308,8 +308,14 @@ fn listar_comentarios_prepara_previa_e_confirmacao_com_indice() {
         .position(|evento| evento == "POST comentario_cadastrar")
         .unwrap();
     assert_eq!(eventos_indexados[pos_post + 1], "GET comentario_listar");
-    assert_eq!(eventos_indexados.len() as u64, contagens[0].iter().sum());
-    assert_eq!(eventos_sem_indice.len() as u64, contagens[1].iter().sum());
+    assert_eq!(
+        eventos_indexados.len() as u64,
+        contagens[0].iter().sum::<u64>()
+    );
+    assert_eq!(
+        eventos_sem_indice.len() as u64,
+        contagens[1].iter().sum::<u64>()
+    );
 }
 
 #[test]

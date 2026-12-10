@@ -136,7 +136,7 @@ fn preparar_por_oferta<V: EnvioDoProcesso>(
     let Some(cadastro) = leitura.cadastro else {
         return Ok(None);
     };
-    let cookie = sessao.cookie.lido()?;
+    let cookie = sessao.cookie.lido()?.to_string();
     let (html, mime) = match (cadastro.html, cadastro.mime) {
         (Some(html), Some(mime)) => (html, mime),
         _ => obter_tela(rede, &cookie, &cadastro.url)?,
@@ -197,7 +197,7 @@ fn preparar_pela_arvore<V: EnvioDoProcesso>(
         id_procedimento: aberto.processo.id,
         url_lista,
         relacao,
-        cookie: aberto.cookie,
+        cookie: aberto.cookie.to_string(),
         cadastro,
         html,
         mime,
