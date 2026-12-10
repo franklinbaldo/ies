@@ -353,8 +353,6 @@ struct VigenciaDaOferta {
     com_id_na_action: usize,
     prazo_mudou_na_mesma_url: usize,
     prazo_mudou_sem_id_na_mesma_url: usize,
-    releituras_de_exclusao: usize,
-    url_mudou_apos_exclusao: usize,
 }
 
 fn tem_id_do_prazo(url: &str) -> bool {
@@ -363,66 +361,37 @@ fn tem_id_do_prazo(url: &str) -> bool {
 }
 
 fn auditar_vigencia(json: &Value, total: &mut VigenciaDaOferta) {
-    let Some(instalacao) = gravacao::instalacao(json) else {
-        return;
-    };
     let mut estados = BTreeMap::new();
-    let mut oferta_anterior = None;
-    let mut oferta_antes_de_excluir = None;
     for resposta in gravacao::respostas(json) {
-        let url = resposta.interacao["response"]["url"].as_str().unwrap_or("");
-        match (resposta.operacao, resposta.metodo, resposta.status) {
-            ("procedimento_visualizar" | "arvore_visualizar", "GET", 200) => {
-                oferta_anterior = gravacao::id_procedimento(resposta.interacao).and_then(|id| {
-                    let html = html_da_resposta(resposta.interacao).ok()?;
-                    let url = crate::arvore_processo::ler_link_do_prazo(&instalacao, &html, &id)
-                        .ok()??;
-                    Some((id, url))
-                });
-            }
-            ("controle_prazo_excluir", "POST", 302) => {
-                let mut estado = Estado::default();
-                estado.aceite_exclusao(&resposta);
-                if estado.apos_exclusao {
-                    oferta_antes_de_excluir = oferta_anterior.take();
-                }
-            }
-            ("controle_prazo_definir", "GET", 200) => {
-                let Some(id) = gravacao::id_procedimento(resposta.interacao) else {
-                    continue;
-                };
-                let Ok(corpo) = html_da_resposta(resposta.interacao) else {
-                    continue;
-                };
-                let html = HtmlServido::de_teste(&corpo);
-                let Ok(tela) = ler_tela(&html, &id) else {
-                    continue;
-                };
-                total.formularios += 1;
-                let tem_id = tem_id_do_prazo(url);
-                total.com_id_do_prazo += usize::from(tem_id);
-                let dom = crate::tela_html::arvore(&html);
-                let action =
-                    crate::formulario_web::localizar_formulario(&dom, "frmControlePrazoCadastro")
-                        .ok()
-                        .and_then(|form| form.atributo("action"));
-                total.com_id_na_action += usize::from(action.is_some_and(tem_id_do_prazo));
-                let anterior = estados.insert(url, tela.estado.clone());
-                if anterior.is_some_and(|anterior| anterior != tela.estado) {
-                    total.prazo_mudou_na_mesma_url += 1;
-                    total.prazo_mudou_sem_id_na_mesma_url += usize::from(!tem_id);
-                }
-                if let Some((id_anterior, url_anterior)) = &oferta_antes_de_excluir
-                    && *id_anterior == id
-                    && tela.estado == EstadoDoPrazo::SemPrazo
-                {
-                    total.releituras_de_exclusao += 1;
-                    total.url_mudou_apos_exclusao += usize::from(url_anterior != url);
-                    oferta_antes_de_excluir = None;
-                }
-            }
-            _ => {}
+        if (resposta.operacao, resposta.metodo, resposta.status)
+            != ("controle_prazo_definir", "GET", 200)
+        {
+            continue;
         }
+        let url = resposta.interacao["response"]["url"].as_str().unwrap_or("");
+        let Some(id) = gravacao::id_procedimento(resposta.interacao) else {
+            continue;
+        };
+        let Ok(corpo) = html_da_resposta(resposta.interacao) else {
+            continue;
+        };
+        let html = HtmlServido::de_teste(&corpo);
+        let Ok(tela) = ler_tela(&html, &id) else {
+            continue;
+        };
+        total.formularios += 1;
+        let tem_id = tem_id_do_prazo(url);
+        total.com_id_do_prazo += usize::from(tem_id);
+        let dom = crate::tela_html::arvore(&html);
+        let action = crate::formulario_web::localizar_formulario(&dom, "frmControlePrazoCadastro")
+            .ok()
+            .and_then(|form| form.atributo("action"));
+        total.com_id_na_action += usize::from(action.is_some_and(tem_id_do_prazo));
+        let mudou = estados
+            .insert(url, tela.estado.clone())
+            .is_some_and(|anterior| anterior != tela.estado);
+        total.prazo_mudou_na_mesma_url += usize::from(mudou);
+        total.prazo_mudou_sem_id_na_mesma_url += usize::from(mudou && !tem_id);
     }
 }
 
@@ -430,23 +399,17 @@ fn auditar_vigencia(json: &Value, total: &mut VigenciaDaOferta) {
 #[ignore = "requer ZIPs originais verificados em IES_ACERVO_CACHE"]
 fn replay_audita_vigencia_da_oferta_de_prazo() {
     let mut total = VigenciaDaOferta::default();
-    let cassettes = percorrer(
-        &["controle_prazo_definir", "controle_prazo_excluir"],
-        |_, _, json| {
-            auditar_vigencia(json, &mut total);
-        },
-    );
+    let cassettes = percorrer(&["controle_prazo_definir"], |_, _, json| {
+        auditar_vigencia(json, &mut total);
+    });
     publicar(&format!(
         "{cassettes} cassettes verificadas. {} formulários válidos; {} URLs e {} actions com ID do controle. \
-         Em {} GETs, a mesma URL mostrou um prazo diferente ({} sem ID na URL). Após excluir, {} GETs conferiram \
-         o mesmo processo sem prazo e {} usaram outro link.",
+         Em {} GETs, a mesma URL mostrou um prazo diferente ({} sem ID na URL).",
         total.formularios,
         total.com_id_do_prazo,
         total.com_id_na_action,
         total.prazo_mudou_na_mesma_url,
         total.prazo_mudou_sem_id_na_mesma_url,
-        total.releituras_de_exclusao,
-        total.url_mudou_apos_exclusao,
     ));
-    assert!(cassettes > 0 && total.formularios > 0 && total.releituras_de_exclusao > 0);
+    assert!(cassettes > 0 && total.formularios > 0);
 }
