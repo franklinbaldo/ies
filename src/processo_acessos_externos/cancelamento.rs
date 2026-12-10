@@ -1,12 +1,12 @@
 //! Cancelamento de acesso externo por identidade da linha e releitura.
 #[cfg(test)]
 use super::ler;
-use super::{abrir_lista, id_da_linha, ler_lista};
+use super::{UsoDaLista, abrir_lista, id_da_linha, ler_lista, mesmo_escopo};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::{
     conferir_endereco_relativo, conferir_endereco_relativo_por,
 };
-use crate::consulta_do_controlador::{ConsultaDoControlador, id_decimal};
+use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
     OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
@@ -134,14 +134,6 @@ fn derivar(
     Ok(submetido)
 }
 
-fn mesmo_escopo(lista: &str, destino: &str) -> bool {
-    ["infra_sistema", "infra_unidade_atual"]
-        .into_iter()
-        .all(|campo| {
-            id_decimal(lista, campo).is_ok_and(|valor| id_decimal(destino, campo) == Ok(valor))
-        })
-}
-
 pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Processo(Processo {
         acao:
@@ -171,7 +163,7 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
             cli.unidade.as_deref(),
             indice,
             &mut rede,
-            true,
+            UsoDaLista::Revogacao,
         )?;
         let processo = &lista.id_processo;
         let itens = &lista.itens;
@@ -216,9 +208,7 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 .context("CancelamentoDeAcessoExternoIncerto")?;
             if lista.de_oferta_guardada {
                 ensure!(
-                    resultado.sistema.as_deref() == id_decimal(&lista.url, "infra_sistema").ok()
-                        && resultado.unidade.as_deref()
-                            == id_decimal(&lista.url, "infra_unidade_atual").ok(),
+                    resultado.confere_escopo(&lista.url),
                     "CancelamentoDeAcessoExternoIncerto"
                 );
             }

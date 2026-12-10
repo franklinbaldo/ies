@@ -70,6 +70,26 @@ fn replay_liberacao_integral_de_acesso_externo_pen1() {
     );
     let url = destino(&instalacao, &tela, &id).expect("destino publicado em disponibilizar()");
     assert!(pos.interacao["response"]["url"].as_str() == Some(url.as_str()));
+    let url_lista = antes.interacao["response"]["url"].as_str().unwrap();
+    let url_releitura = depois.interacao["response"]["url"].as_str().unwrap();
+    let composta = super::ler_lista(&instalacao, &tela, &id).expect("lista publicada");
+    let sistema = crate::consulta_do_controlador::id_decimal(url_lista, "infra_sistema")
+        .expect("sistema da lista");
+    let unidade = crate::consulta_do_controlador::id_decimal(url_lista, "infra_unidade_atual")
+        .expect("unidade da lista");
+    assert!(
+        barra.as_deref() == Some(url_lista),
+        "lista publicada na árvore"
+    );
+    assert!(url_lista == url_releitura, "releitura da lista inicial");
+    assert_eq!(composta.sistema.as_deref(), Some(sistema));
+    assert_eq!(composta.unidade.as_deref(), Some(unidade));
+    assert!(
+        crate::consulta_do_controlador::id_decimal(&url, "infra_sistema") == Ok(sistema)
+            && crate::consulta_do_controlador::id_decimal(&url, "infra_unidade_atual")
+                == Ok(unidade),
+        "a oferta de liberação deve confirmar o mesmo sistema e unidade"
+    );
     let mime = gravacao::mime(antes.interacao);
     let tela_servida = TelaServida {
         url: antes.interacao["response"]["url"].as_str().unwrap(),

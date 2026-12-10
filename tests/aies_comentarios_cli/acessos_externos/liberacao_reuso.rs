@@ -85,7 +85,7 @@ fn json(saida: &std::process::Output) -> Value {
 }
 
 #[test]
-fn trabalho_guardado_reduz_abertura_sem_unidade_sem_reusar_consultas_de_contato() {
+fn lista_guardada_reduz_abertura_sem_reusar_consultas_de_contato() {
     let ((previa_quente, confirmado_quente), eventos_quentes) =
         com_bancada(Modo::Completa, preparar, |chamar| {
             assert!(chamar(LISTAR).status.success());
@@ -123,8 +123,8 @@ fn trabalho_guardado_reduz_abertura_sem_unidade_sem_reusar_consultas_de_contato(
     );
     assert_eq!(previa_quente["id_contato"], "007");
     assert_eq!(previa_quente["email"], "nova@example.test");
-    assert_eq!(previa_quente["requisicoes"], 5);
-    assert_eq!(confirmado_quente["requisicoes"], 7);
+    assert_eq!(previa_quente["requisicoes"], 3);
+    assert_eq!(confirmado_quente["requisicoes"], 5);
     assert_eq!(previa_fria["requisicoes"], 6);
     assert_eq!(confirmado_frio["requisicoes"], 8);
 
@@ -132,13 +132,9 @@ fn trabalho_guardado_reduz_abertura_sem_unidade_sem_reusar_consultas_de_contato(
     assert_eq!(
         trilha_quente,
         [
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
             "POST contato_auto_completar_acesso_externo",
             "POST acesso_externo_dados_destinatario",
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
             "GET acesso_externo_gerenciar",
             "POST contato_auto_completar_acesso_externo",
             "POST acesso_externo_dados_destinatario",
@@ -210,7 +206,7 @@ fn listar_liberar_e_revogar_o_mesmo_acesso_reusa_a_arvore() {
     let (com_indice, trilha_quente) = ensaiar("__indice");
     for (etapas, trilha, esperadas) in [
         (sem_indice, trilha_fria, [4, 6, 8, 5, 7, 4]),
-        (com_indice, trilha_quente, [4, 5, 7, 2, 4, 1]),
+        (com_indice, trilha_quente, [4, 3, 5, 2, 4, 1]),
     ] {
         let [
             inicial,

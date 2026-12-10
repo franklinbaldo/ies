@@ -170,6 +170,7 @@ fn linha(linha: Elemento<'_>) -> anyhow::Result<AcessoExterno> {
     })
 }
 
+#[cfg(test)]
 fn ler(
     instalacao: &Instalacao,
     html: &HtmlServido,
@@ -182,6 +183,23 @@ struct Lista {
     itens: Vec<AcessoExterno>,
     unidade: Option<String>,
     sistema: Option<String>,
+}
+
+impl Lista {
+    fn confere_escopo(&self, url: &str) -> bool {
+        id_decimal(url, "infra_sistema")
+            .is_ok_and(|sistema| self.sistema.as_deref() == Some(sistema))
+            && id_decimal(url, "infra_unidade_atual")
+                .is_ok_and(|unidade| self.unidade.as_deref() == Some(unidade))
+    }
+}
+
+fn mesmo_escopo(lista: &str, destino: &str) -> bool {
+    ["infra_sistema", "infra_unidade_atual"]
+        .into_iter()
+        .all(|campo| {
+            id_decimal(lista, campo).is_ok_and(|valor| id_decimal(destino, campo) == Ok(valor))
+        })
 }
 
 fn ler_lista(instalacao: &Instalacao, html: &HtmlServido, processo: &str) -> anyhow::Result<Lista> {
@@ -263,10 +281,18 @@ fn ler_lista(instalacao: &Instalacao, html: &HtmlServido, processo: &str) -> any
     })
 }
 
+enum UsoDaLista {
+    Consulta,
+    Revogacao,
+    Liberacao,
+}
+
 struct ListaAberta {
     id_processo: String,
     url: String,
     html: HtmlServido,
+    mime: String,
+    sigla: Option<String>,
     itens: Vec<AcessoExterno>,
     cookie: CookieLido,
     de_oferta_guardada: bool,
@@ -278,7 +304,7 @@ fn abrir_lista<V: EnvioDoProcesso>(
     unidade: Option<&str>,
     indice: &IndiceLocal,
     rede: &mut Contador<'_, V>,
-    exigir_sigla_no_reuso: bool,
+    uso: UsoDaLista,
 ) -> anyhow::Result<ListaAberta> {
     let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
     let cookie = sessao.cookie.lido()?;
@@ -291,12 +317,15 @@ fn abrir_lista<V: EnvioDoProcesso>(
         alvo: "",
     });
     let sistema = id_decimal(sessao.url_do_controle, "infra_sistema").ok();
-    let conferir_escopo = exigir_sigla_no_reuso || unidade.is_some();
+    let conferir_escopo = !matches!(uso, UsoDaLista::Consulta) || unidade.is_some();
+    let sigla = conferir_escopo
+        .then(|| indice.unidade_observada(&instalacao, &geracao))
+        .flatten();
     let unidade_confirmada = !conferir_escopo
         || sistema.is_some()
-            && indice
-                .unidade_observada(&instalacao, &geracao)
-                .is_some_and(|observada| unidade.is_none_or(|sigla| sigla == observada));
+            && sigla
+                .as_deref()
+                .is_some_and(|observada| unidade.is_none_or(|pedida| pedida == observada));
     if unidade_confirmada
         && let Some(id) = indice.id_por_nup(&instalacao, numero.as_str())
         && let Some((chave, link)) = escopo.and_then(|escopo| {
@@ -317,7 +346,7 @@ fn abrir_lista<V: EnvioDoProcesso>(
         if let Some(url) = conferido {
             let resposta = rede.get(&url, &cookie)?;
             match decodificar_tela_get(&instalacao, &url, resposta) {
-                Ok((html, _)) => {
+                Ok((html, mime)) => {
                     if let Ok(lista) = ler_lista(&instalacao, &html, &id)
                         && lista.unidade.as_deref() == Some(chave.unidade)
                         && (!conferir_escopo || lista.sistema.as_deref() == sistema)
@@ -326,6 +355,8 @@ fn abrir_lista<V: EnvioDoProcesso>(
                             id_processo: id,
                             url,
                             html,
+                            mime,
+                            sigla,
                             itens: lista.itens,
                             cookie,
                             de_oferta_guardada: true,
@@ -338,11 +369,15 @@ fn abrir_lista<V: EnvioDoProcesso>(
         }
         indice.esquecer_link_lido(&instalacao, chave, link.url());
     }
-    let (aberto, acoes) =
-        abrir_para_escrever(sessao, &leitura(numero, unidade, false), indice, rede)?;
+    let (aberto, acoes) = abrir_para_escrever(
+        sessao,
+        &leitura(numero, unidade, matches!(uso, UsoDaLista::Liberacao)),
+        indice,
+        rede,
+    )?;
     let id = aberto.arvore.processo.id;
     let url = link_dos_acessos_externos(&instalacao, &acoes.html_da_arvore, &id)?;
-    let (html, _) = obter_tela(rede, &acoes.cookie, &url).map_err(|falha| match falha {
+    let (html, mime) = obter_tela(rede, &acoes.cookie, &url).map_err(|falha| match falha {
         FalhaDaTela::Transporte(erro) => anyhow::Error::new(erro),
         FalhaDaTela::SessaoEncerrada(erro) => anyhow::Error::new(erro),
         FalhaDaTela::Redirecionada => anyhow::anyhow!("ListaDeAcessosExternosRedirecionada"),
@@ -365,6 +400,8 @@ fn abrir_lista<V: EnvioDoProcesso>(
         id_processo: id,
         url,
         html,
+        mime,
+        sigla: aberto.unidade,
         itens: lista.itens,
         cookie: acoes.cookie,
         de_oferta_guardada: false,
@@ -388,7 +425,7 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
             cli.unidade.as_deref(),
             indice,
             &mut rede,
-            false,
+            UsoDaLista::Consulta,
         )?
         .itens;
         if cli.json {
