@@ -17,6 +17,7 @@ use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::leitura;
 use crate::processo_obter::{
     EnvioDoProcesso, SessaoDoProcesso, obter_processo, reler_arvore_publicada,
+    reler_arvore_publicada_com_unidade,
 };
 
 pub(crate) struct InclusaoComprovada {
@@ -205,8 +206,13 @@ where
         |rede, submissao| enviar_submissao_via(submissao, sessao.cookie, |s, c| rede.post(s, c)),
         |rede| {
             let pedido = leitura(nup, unidade_pedida, false);
+            let reler = if unidade_pedida.is_some() {
+                reler_arvore_publicada_com_unidade
+            } else {
+                reler_arvore_publicada
+            };
             if let Some(endereco) = &preparado.endereco_da_arvore
-                && let Some(arvore) = reler_arvore_publicada(
+                && let Some(arvore) = reler(
                     sessao,
                     &pedido,
                     indice,

@@ -87,7 +87,7 @@ fn cli_exclui_so_o_documento_ofertado_e_rele_uma_arvore_nova() {
 }
 
 #[test]
-fn cli_exclusao_com_unidade_explicita_reabre_trabalho_e_arvore() {
+fn cli_exclusao_com_unidade_explicita_rele_a_arvore_da_abertura() {
     let pasta = Pasta::nova();
     let criar = criar(true);
     let excluir = [
@@ -101,7 +101,8 @@ fn cli_exclusao_com_unidade_explicita_reabre_trabalho_e_arvore() {
         "1000002",
         "--confirmar",
     ];
-    let (saidas, trilha, _) = executar_em_com_estado(&pasta, &[&criar, &excluir], false, false);
+    let (saidas, trilha, documentos) =
+        executar_em_com_estado(&pasta, &[&criar, &excluir], false, false);
     for saida in &saidas {
         assert!(
             saida.status.success(),
@@ -114,10 +115,19 @@ fn cli_exclusao_com_unidade_explicita_reabre_trabalho_e_arvore() {
         .position(|linha| linha.starts_with("GET documento_excluir: 200"))
         .expect("GET mutador único");
     let posterior = &trilha[mutador + 1..];
-    assert_eq!(posterior.len(), 2, "{trilha:?}");
-    assert!(posterior[0].starts_with("GET procedimento_trabalhar: 200"));
-    assert!(posterior[1].starts_with("GET procedimento_visualizar: 200"));
-    assert_eq!(json(&saidas[1])["requisicoes"], 8, "{trilha:?}");
+    assert_eq!(posterior.len(), 1, "{trilha:?}");
+    assert!(posterior[0].starts_with("GET procedimento_visualizar: 200"));
+    assert_eq!(
+        trilha
+            .iter()
+            .filter(|linha| linha.starts_with("GET documento_excluir:"))
+            .count(),
+        1
+    );
+    let resultado = json(&saidas[1]);
+    assert_eq!(resultado["requisicoes"], 7, "{trilha:?}");
+    assert_eq!(resultado["confirmado"], true);
+    assert_eq!(documentos.iter().map(|doc| doc.id).collect::<Vec<_>>(), [1]);
 }
 
 #[test]

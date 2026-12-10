@@ -16,6 +16,7 @@ use crate::processo_concluir::FalhaDoEnvio;
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela, pela_funcao};
 use crate::processo_obter::{
     EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, obter_processo, reler_arvore_publicada,
+    reler_arvore_publicada_com_unidade,
 };
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioDoControle as _;
@@ -116,6 +117,14 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
     };
     let pedido = leitura(nup, unidade, false);
     let lida = match arvore {
+        Some(arvore) if unidade.is_some() => reler_arvore_publicada_com_unidade(
+            sessao,
+            &pedido,
+            indice,
+            &mut rede,
+            &arvore,
+            &previa.id_procedimento,
+        ),
         Some(arvore) => reler_arvore_publicada(
             sessao,
             &pedido,

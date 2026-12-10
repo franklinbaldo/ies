@@ -34,6 +34,7 @@ pub(crate) use releitura_destino::{
     abrir_arvore_pelo_trabalho, abrir_arvore_pelo_trabalho_com_html,
 };
 pub(super) use releitura_publicada::reler_arvore_publicada_com_html;
+pub(super) use releitura_publicada::reler_arvore_publicada_com_html_e_unidade;
 pub(crate) use releitura_publicada::{
     reler_arvore_publicada, reler_arvore_publicada_com_unidade, reler_html_da_arvore_publicada,
 };

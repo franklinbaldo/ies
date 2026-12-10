@@ -26,13 +26,22 @@ fn inclusao_externa_reusa_a_abertura_e_rele_a_arvore_depois_do_cadastro() {
     for juntar in [false, true] {
         for previa in [true, false] {
             for (aquecida, com_escopo) in [(false, false), (false, true), (true, true)] {
-                conferir(juntar, previa, aquecida, com_escopo);
+                conferir(juntar, previa, aquecida, com_escopo, None);
             }
         }
     }
 }
 
-fn conferir(juntar: bool, previa: bool, aquecida: bool, com_escopo: bool) {
+#[test]
+fn inclusao_externa_rele_a_arvore_com_unidade_explicita() {
+    for juntar in [false, true] {
+        for (aquecida, com_escopo) in [(false, false), (false, true), (true, true)] {
+            conferir(juntar, false, aquecida, com_escopo, Some("TESTE"));
+        }
+    }
+}
+
+fn conferir(juntar: bool, previa: bool, aquecida: bool, com_escopo: bool, unidade: Option<&str>) {
     let entrada = if juntar {
         EntradaDeJuntada::Processo { previa }
     } else {
@@ -45,6 +54,7 @@ fn conferir(juntar: bool, previa: bool, aquecida: bool, com_escopo: bool) {
         Leitura::MedirJuntada {
             aquecida,
             com_escopo,
+            unidade,
         },
         &[],
         None,
@@ -78,6 +88,10 @@ fn conferir(juntar: bool, previa: bool, aquecida: bool, com_escopo: bool) {
     }
     let fim = inicio + esperados.len();
     assert_eq!(resultado["requisicoes"], esperados.len(), "{eventos:?}");
+    eprintln!(
+        "juntar={juntar} índice aquecido={aquecida} escopo={com_escopo} unidade={unidade:?}: {}",
+        resultado["requisicoes"]
+    );
     assert_eq!(&eventos[inicio..fim], esperados, "{eventos:?}");
     assert_eq!(leitura["requisicoes"], eventos.len() - fim);
 }

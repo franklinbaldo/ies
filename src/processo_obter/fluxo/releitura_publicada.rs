@@ -69,6 +69,21 @@ pub(in crate::processo_obter) fn reler_arvore_publicada_com_html<V: EnvioDoProce
     reler_arvore_publicada_impl(sessao, pedido, indice, envio, endereco, id, false)
 }
 
+/// Releitura de árvore depois de a tela de trabalho conferir a unidade pedida.
+pub(in crate::processo_obter) fn reler_arvore_publicada_com_html_e_unidade<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoProcesso<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    endereco: &EnderecoDaArvore,
+    id: &str,
+) -> Result<Option<ArvoreAberta>, ErroProcessoObter> {
+    if pedido.unidade.is_none() {
+        return Ok(None);
+    }
+    reler_arvore_publicada_impl(sessao, pedido, indice, envio, endereco, id, true)
+}
+
 fn reler_arvore_publicada_impl<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     pedido: &PedidoDoProcesso<'_>,

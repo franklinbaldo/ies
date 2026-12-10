@@ -231,13 +231,15 @@ fn executar(sobrestado: bool, confirmar: bool, indice: IndiceDeTeste) {
         }
     });
     let argumentos = if sobrestado {
-        vec!["--json", "processo", "retomar", NUP]
+        vec!["--json", "processo", "retomar", NUP, "--unidade", "TESTE"]
     } else {
         vec![
             "--json",
             "processo",
             "sobrestar",
             NUP,
+            "--unidade",
+            "TESTE",
             "--motivo",
             "Aguardando",
         ]
