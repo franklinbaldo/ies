@@ -3,7 +3,12 @@ use super::*;
 
 #[test]
 fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
-    for (confirmar, indice_frio) in [(false, false), (true, false), (true, true)] {
+    for (confirmar, indice_frio, unidade_explicita) in [
+        (false, false, false),
+        (true, false, false),
+        (true, true, false),
+        (true, false, true),
+    ] {
         let mut args = vec![
             "--json",
             "documento",
@@ -20,6 +25,9 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
         if confirmar {
             args.push("--confirmar");
         }
+        if unidade_explicita {
+            args.extend(["--unidade", "TESTE"]);
+        }
         if indice_frio {
             args.push("__indice_frio");
         }
@@ -31,7 +39,11 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
             String::from_utf8_lossy(&saida.stderr)
         );
         let resultado = json(&saida);
-        let total = if confirmar { 9 } else { 2 };
+        let total = match (confirmar, unidade_explicita) {
+            (true, true) => 11,
+            (true, false) => 9,
+            (false, _) => 2,
+        };
         assert_eq!(resultado["requisicoes"], total);
         assert_eq!(trilha.len(), total, "{trilha:?}");
         assert_eq!(
@@ -66,11 +78,17 @@ fn cli_inclui_documento_interno_em_dois_processos_e_rele_o_lote() {
                 .iter()
                 .position(|p| p == "POST documento_gerar_multiplo geração")
                 .unwrap();
-            assert_eq!(
-                trilha[geracao + 1..],
-                ["GET procedimento_visualizar", "GET procedimento_visualizar"],
-                "{trilha:?}"
-            );
+            let releitura: &[&str] = if unidade_explicita {
+                &[
+                    "GET procedimento_trabalhar",
+                    "GET procedimento_visualizar",
+                    "GET procedimento_trabalhar",
+                    "GET procedimento_visualizar",
+                ]
+            } else {
+                &["GET procedimento_visualizar", "GET procedimento_visualizar"]
+            };
+            assert_eq!(&trilha[geracao + 1..], releitura, "{trilha:?}");
         } else {
             assert_eq!(resultado["estado"], "previa");
             assert!(resultado["documentos"].as_array().unwrap().is_empty());
