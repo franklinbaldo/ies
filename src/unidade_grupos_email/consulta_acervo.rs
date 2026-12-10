@@ -33,6 +33,16 @@ fn replay_original_grupo_email_obter() {
         .unwrap();
         let dom = arvore(&html);
         let form = crate::formulario_web::localizar_formulario(&dom, "frmGrupoCadastro").unwrap();
+        let url = original.interacao["response"]["url"].as_str().unwrap();
+        assert!(
+            form.atributo("action")
+                .is_some_and(|action| mesmo_escopo(action, url))
+        );
+        assert!(
+            crate::controle_contexto::unidade_html(&dom)
+                .unwrap()
+                .is_some()
+        );
         let nome = campo(form, "input", "txtNome", Some("text"))
             .unwrap()
             .atributo("value")

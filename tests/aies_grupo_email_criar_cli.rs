@@ -110,6 +110,7 @@ fn exercitar(alterar: bool, excluir: bool, reusar: bool) {
     escuta.set_nonblocking(true).unwrap();
     const LISTA_FRIA: [(&str, &str); 2] = [("GET", CONTROLE), ("GET", LISTAR)];
     let lista = || LISTA_FRIA[usize::from(reusar)..].iter().copied();
+    let lista_antes_de_obter = || LISTA_FRIA.iter().copied().filter(move |_| !reusar);
     let roteiro = reusar
         .then_some(LISTA_FRIA)
         .into_iter()
@@ -125,10 +126,11 @@ fn exercitar(alterar: bool, excluir: bool, reusar: bool) {
             ("GET", CONSULTAR),
         ])
         .chain(lista())
+        .chain(lista_antes_de_obter())
         .chain([("GET", CONSULTAR)]);
     let roteiro_alteracao = lista()
         .chain([("GET", ALTERAR)])
-        .chain(lista())
+        .chain(lista_antes_de_obter())
         .chain([("GET", CONSULTAR)])
         .chain(lista())
         .chain([
@@ -137,11 +139,11 @@ fn exercitar(alterar: bool, excluir: bool, reusar: bool) {
             ("GET", LISTAR),
             ("GET", CONSULTAR),
         ])
-        .chain(lista())
+        .chain(lista_antes_de_obter())
         .chain([("GET", CONSULTAR)]);
     let roteiro = roteiro.chain(alterar.then_some(roteiro_alteracao).into_iter().flatten());
     let roteiro_exclusao = lista()
-        .chain(lista())
+        .chain(lista_antes_de_obter())
         .chain([("GET", CONSULTAR)])
         .chain(lista())
         .chain([("POST", EXCLUIR), ("GET", LISTAR)])
@@ -244,6 +246,9 @@ fn exercitar(alterar: bool, excluir: bool, reusar: bool) {
     args.push("--confirmar");
     let criado = executar(&args);
     let id = criado["id"].as_str().unwrap();
+    let catalogo = executar(&["unidade", "listar-grupos-email"]);
+    assert_eq!(catalogo["itens"][0]["id"], id);
+    assert_eq!(catalogo["requisicoes"], if reusar { 1 } else { 2 });
     let detalhe = executar(&["grupo-email", "obter", id]);
     assert_eq!(detalhe["id"], id);
     assert_eq!(

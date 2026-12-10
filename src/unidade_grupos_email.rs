@@ -343,6 +343,11 @@ pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> 
         &colheita,
         transporte::get_https,
     )?;
+    if indice.ligado()
+        && let Some(instalacao) = crate::instalacao::Instalacao::interpretar(sessao.origem())
+    {
+        consulta::colher_ofertas(&lista, &instalacao, &colheita);
+    }
     if json {
         let mut valor = serde_json::to_value(&lista)?;
         if let Some(obj) = valor.as_object_mut() {
