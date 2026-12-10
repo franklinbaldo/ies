@@ -33,15 +33,20 @@ fn bdd_273_01_cli_previa_sem_cancelar_documento() {
 
 #[test]
 fn bdd_273_02_cli_um_cancelamento_com_releitura_e_sem_retry() {
-    conferir_cancelamento_com_releitura(&[]);
+    conferir_cancelamento_com_releitura(&[], false);
 }
 
 #[test]
 fn cli_cancela_documento_e_rele_a_arvore_do_processo_informado() {
-    conferir_cancelamento_com_releitura(&["--processo", NUP_DO_DOCUMENTO]);
+    conferir_cancelamento_com_releitura(&["--processo", NUP_DO_DOCUMENTO], false);
 }
 
-fn conferir_cancelamento_com_releitura(processo: &[&str]) {
+#[test]
+fn cli_cancelar_com_unidade_explicita_rele_trabalho_e_arvore() {
+    conferir_cancelamento_com_releitura(&[], true);
+}
+
+fn conferir_cancelamento_com_releitura(processo: &[&str], unidade_explicita: bool) {
     let pasta = Pasta::nova();
     if !processo.is_empty() {
         let (banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 0, false);
@@ -49,6 +54,9 @@ fn conferir_cancelamento_com_releitura(processo: &[&str]) {
     }
     let mut args = vec!["--json", "documento"];
     args.extend_from_slice(processo);
+    if unidade_explicita {
+        args.extend(["--unidade", "TESTE"]);
+    }
     args.extend([
         "cancelar",
         DOC,
@@ -59,7 +67,8 @@ fn conferir_cancelamento_com_releitura(processo: &[&str]) {
         "__eventos",
         "__medir",
     ]);
-    let confirmacao = executar(&pasta, &args, 7);
+    let requisicoes = if unidade_explicita { 8 } else { 7 };
+    let confirmacao = executar(&pasta, &args, requisicoes);
     assert_eq!(
         confirmacao.status.code(),
         Some(0),
@@ -73,21 +82,22 @@ fn conferir_cancelamento_com_releitura(processo: &[&str]) {
     assert_eq!(feito["confirmado"], true);
     assert_eq!(feito["alterado"], true);
     assert_eq!(feito["reconciliado_por_leitura"], true);
-    assert_eq!(feito["requisicoes"], 7);
+    assert_eq!(feito["requisicoes"], requisicoes);
     assert!(feito.get("falha_do_envio").is_none());
     let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
-    assert_eq!(
-        eventos.lines().collect::<Vec<_>>(),
-        [
-            "GET procedimento_controlar",
-            "POST protocolo_pesquisa_rapida",
-            "GET procedimento_trabalhar",
-            "GET procedimento_visualizar",
-            "GET documento_cancelar",
-            "POST documento_cancelar",
-            "GET procedimento_visualizar",
-        ]
-    );
+    let mut esperados = vec![
+        "GET procedimento_controlar",
+        "POST protocolo_pesquisa_rapida",
+        "GET procedimento_trabalhar",
+        "GET procedimento_visualizar",
+        "GET documento_cancelar",
+        "POST documento_cancelar",
+    ];
+    if unidade_explicita {
+        esperados.push("GET procedimento_trabalhar");
+    }
+    esperados.push("GET procedimento_visualizar");
+    assert_eq!(eventos.lines().collect::<Vec<_>>(), esperados);
 }
 
 /// A confirmação da CLI altera o mesmo SQLite usado pelas rotas do anti-IES.
