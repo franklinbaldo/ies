@@ -68,17 +68,25 @@ ser enviado, independentemente da observação.
   releitura posterior ao POST mantém o efeito incerto e a causa tipada
   `ReleituraFalhou`. Uma lista ilegível propaga seu erro de leitura; divergência
   de estado permanece `AcompanhamentoNaoConfirmado`.
-- **Orçamento:** na bancada sintética sem índice quente, a inclusão
-  confirmada usa 3 requisições de abertura + GET gerenciar + GET cadastro
-  + POST + GET de verificação = **7 requisições**. Retirada de uma linha
-  com outras remanescentes usa 3 requisições de abertura + GET gerenciar
-  + POST + GET de verificação = **6 requisições**. O custo de abertura
-  real varia com o índice local; nunca há retry.
+- **Orçamento:** confirmação fria usa **8 requisições** na inclusão e **7**
+  na retirada. Quando `processo NUP` já abriu a árvore, a oferta assinada do
+  gerenciador pode ser reutilizada na mesma instalação, geração de sessão,
+  unidade numérica e ID do processo: a confirmação usa **4** na inclusão e
+  **3** na retirada. Jornada completa medida: 12/11 sem índice e 8/7 com a
+  oferta aquecida (abertura = 4). A sigla precisa ter sido observada no
+  Controle da mesma geração; `--unidade`, quando informada, deve coincidir.
+  O GET do gerenciador segue fresco e sua action confirma ID/unidade; a leitura
+  posterior ao POST continua obrigatória. Oferta recusada por 404/410 ou tela
+  fora do escopo é esquecida e segue pela abertura normal. Login, WAF e 5xx
+  são terminais. Nunca há retry do POST.
 - **Fonte:** observação histórica do Todos na UnB em 15/10/2026
   (`tests/test_processo_acompanhar_010.py` @323eb01), cassettes
   `processo-acompanhar-*` e as demais gravações dessa operação.
-- Testes sintéticos de derivação e transporte integrados; evidência ao vivo e replay ainda pendentes: ver
-  [relatório](../../docs/validacao-live/2026-11-05-processo-acompanhar.md).
+- A/B da CLI anti-IES e auditoria de oito cassettes originais verificadas:
+  [inclusão](../../tests/aies_acompanhamento_cli/inclusao.rs),
+  [retirada](../../tests/aies_acompanhamento_cli/confirmacao.rs) e
+  [resultado do replay focal](https://github.com/franklinbaldo/ies/actions/runs/48484236568).
+  Não foi feita operação ao vivo no SEI.
 
 Os erros (o stderr traz o nome do erro):
 `ErroAcompanhar::LinkNaoPublicado`,
