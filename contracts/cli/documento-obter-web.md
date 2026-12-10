@@ -75,18 +75,25 @@ Por documento, sem retry e sem seguir redirect, o primeiro que se aplica:
    título `SEI/… - DOC - tipo` tem de ser do número pedido. Custo: 4 com
    o `action` guardado, 5 sem ele.
 
-### Lote com processo informado
+### Reúso da árvore no lote
 
 Dentro de um único comando com `--processo NUP`, depois que um documento
 é lido, sua árvore conferida fica disponível em memória para os próximos
 documentos do mesmo lote. Para cada item seguinte, o IES interpreta essa
 árvore novamente, confere o mesmo NUP e `id_procedimento`, localiza o
 número SEI único e confere o `.src` do nó antes do GET do conteúdo. Não há
-GET da árvore repetido. A árvore nunca atravessa comandos ou sessões; sem
-`--processo`, cada documento continua seguindo sua resolução independente.
-Versões, propriedades e anexos usam os mesmos leitores e continuam
-acrescentando os GETs que pedem. Árvore que não identifica o processo ou
-não contém exatamente o documento pedido falha sem tentar o conteúdo.
+GET da árvore repetido. A árvore nunca atravessa comandos ou sessões.
+
+Sem `--processo`, o IES usa a árvore em memória quando o índice associa o
+número SEI ao mesmo processo e a árvore confirma o número e o ID do
+documento. Caso contrário, resolve o item separadamente. Na bancada com
+dois documentos do mesmo processo e índice inicialmente vazio, são 5
+requisições para o primeiro item e 1 para o segundo. Sem índice, a
+pesquisa rápida faz 5 por item.
+
+Versões, propriedades e anexos usam os mesmos leitores e acrescentam os
+GETs correspondentes. A leitura de conteúdo exige a identidade do
+documento comprovada pela árvore.
 
 Na mesma instalação, unidade, sessão e lote de dois documentos internos
 à vista, o primeiro item frio via Controle custa 4 GETs e o segundo custa
