@@ -294,7 +294,7 @@ fn imprimir(
         println!("{valor}");
     } else {
         println!("{} publicações do documento {}:", publicacoes.len(), numero);
-        for p in &publicacoes {
+        for p in publicacoes {
             println!(
                 "{}  {}  {}  {}  {}",
                 p.data, p.tipo, p.veiculo, p.motivo, p.resumo
