@@ -39,6 +39,45 @@ fn medir(confirmar: bool, quente: bool) -> (Value, Vec<String>) {
 }
 
 #[test]
+fn documento_email_confirma_apos_previa_sem_reabrir_janela() {
+    for unidade in [None, Some("TESTE")] {
+        let mut args = ARGUMENTOS.to_vec();
+        if let Some(unidade) = unidade {
+            args.extend(["--unidade", unidade]);
+        }
+        let confirmar = [args.as_slice(), &["--confirmar"]].concat();
+        let (previa, confirmado, primeira, segunda) =
+            apoio::executar_email_apos_previa(&args, &confirmar);
+        assert!(previa.status.success(), "{previa:?}; {primeira:?}");
+        assert!(confirmado.status.success(), "{confirmado:?}; {segunda:?}");
+        let previa = json(&previa);
+        let confirmado = json(&confirmado);
+        assert_eq!(previa["estado"], "previa");
+        assert_eq!(previa["requisicoes"], 6, "{primeira:?}");
+        assert_eq!(primeira.len(), 6);
+        assert_eq!(confirmado["estado"], "confirmado");
+        assert_eq!(confirmado["correspondencia"], "2");
+        let trilha = [
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET arvore_visualizar",
+            "GET documento_enviar_email",
+            "GET procedimento_consultar_historico",
+            "POST documento_enviar_email",
+            "GET procedimento_consultar_historico",
+        ];
+        let esperada = &trilha[usize::from(unidade.is_none())..];
+        assert_eq!(confirmado["requisicoes"], esperada.len(), "{segunda:?}");
+        let observada: Vec<_> = segunda.iter().map(String::as_str).collect();
+        assert_eq!(observada, esperada);
+        eprintln!(
+            "unidade={unidade:?}; prévia=6; confirmação={}; HTTP {segunda:?}",
+            confirmado["requisicoes"]
+        );
+    }
+}
+
+#[test]
 fn documento_email_reusa_arvore_assinada_e_rele_historico() {
     let (previa_fria, eventos_prev_frios) = medir(false, false);
     let (previa_quente, eventos_prev_quentes) = medir(false, true);
