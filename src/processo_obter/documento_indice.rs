@@ -68,7 +68,7 @@ pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
     let no = localizar(&arvore_aberta.arvore.documentos, numero)?;
     let Some(no) = no else {
         indice.esquecer_documento(instalacao, numero);
-        return Ok(None);
+        return pela_oferta_da_busca(contexto, sessao, rede, numero, leitura);
     };
     let lido = NoLido {
         html: &arvore_aberta.html,
