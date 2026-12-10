@@ -256,7 +256,7 @@ fn listar_na_sessao(
         })
         .map(|_| relogin_cli::tela_do_controle(&sessao, controle_login))
         .transpose()?;
-    ler_listagem_via_controle(
+    let (unidade, lista, requisicoes) = ler_listagem_via_controle(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
@@ -264,5 +264,7 @@ fn listar_na_sessao(
         &colheita,
         controle,
         transporte::get_https,
-    )
+    )?;
+    super::ofertas::guardar(indice, &sessao, &unidade, &lista.grupos);
+    Ok((unidade, lista, requisicoes))
 }

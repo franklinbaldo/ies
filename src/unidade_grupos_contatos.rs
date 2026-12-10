@@ -14,6 +14,7 @@ mod alteracao;
 mod consulta;
 mod criacao;
 mod exclusao;
+mod ofertas;
 #[cfg(test)]
 mod tests;
 mod vazio;
