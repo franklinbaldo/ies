@@ -285,8 +285,13 @@ fn listar_comentarios_prepara_previa_e_confirmacao_com_indice() {
     assert_eq!(indexado[1]["confirmado"], false);
     assert_eq!(indexado[2]["confirmado"], true);
     assert_eq!(indexado[2]["id_comentario"], sem_indice[2]["id_comentario"]);
-    let contagens = [&indexado, &sem_indice]
-        .map(|etapas| etapas.map(|etapa| etapa["requisicoes"].as_u64().unwrap()));
+    let contagens = [&indexado, &sem_indice].map(|etapas| {
+        [
+            etapas[0]["requisicoes"].as_u64().unwrap(),
+            etapas[1]["requisicoes"].as_u64().unwrap(),
+            etapas[2]["requisicoes"].as_u64().unwrap(),
+        ]
+    });
     eprintln!(
         "A/B documento comentarios→comentar: índice {}+{}+{}; sem índice {}+{}+{}; eventos com índice={eventos_indexados:?}; sem índice={eventos_sem_indice:?}",
         contagens[0][0],
