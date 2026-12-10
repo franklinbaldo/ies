@@ -273,6 +273,18 @@ pub(super) fn abrir_processo<V: EnvioDoProcesso>(
             destino.trabalhar.as_str(),
         );
     }
+    if let Ok(Some(link)) = &arvore_lida.acompanhar
+        && contexto.unidade_id.as_deref().is_some_and(|unidade| {
+            crate::consulta_do_controlador::id_decimal(link.as_str(), "infra_unidade_atual").ok()
+                == Some(unidade)
+        })
+    {
+        contexto.aprender_link(
+            AcaoDoSei::AcompanhamentoGerenciar,
+            &arvore_lida.arvore.processo.id,
+            link.as_str(),
+        );
+    }
     contexto.aprender_documentos(&arvore_lida.arvore);
     Ok((arvore_lida, unidade, resolvido_por))
 }
