@@ -259,3 +259,85 @@ fn listar_liberar_e_revogar_o_mesmo_acesso_reusa_a_arvore() {
         assert!(confirmacoes.next().is_none());
     }
 }
+
+#[test]
+fn listagem_anterior_aquece_o_indice_para_nova_jornada_na_mesma_sessao() {
+    let ((aquecimento, etapas), trilha) = com_bancada(Modo::Completa, preparar, |chamar| {
+        let aquecimento = json(&chamar(&[LISTAR, &["__indice"]].concat()));
+        let inicial = json(&chamar(&[LISTAR, &["__indice"]].concat()));
+        let previa_liberacao = json(&chamar(&[LIBERAR, &["__indice"]].concat()));
+        let liberado = json(&chamar(&[LIBERAR, &["--confirmar", "__indice"]].concat()));
+        let id = liberado["id_acesso_externo"].as_str().unwrap();
+        let previa_revogacao = json(&chamar(&[REVOGAR, &[id, "__indice"]].concat()));
+        let revogado = json(&chamar(
+            &[REVOGAR, &[id, "--confirmar", "__indice"]].concat(),
+        ));
+        let final_ = json(&chamar(&[LISTAR, &["__indice"]].concat()));
+        (
+            aquecimento,
+            [
+                inicial,
+                previa_liberacao,
+                liberado,
+                previa_revogacao,
+                revogado,
+                final_,
+            ],
+        )
+    });
+
+    let [
+        inicial,
+        previa_liberacao,
+        liberado,
+        previa_revogacao,
+        revogado,
+        final_,
+    ] = &etapas;
+    let contagens = etapas
+        .each_ref()
+        .map(|etapa| usize::try_from(etapa["requisicoes"].as_u64().unwrap()).unwrap());
+    assert_eq!(aquecimento["requisicoes"], 4);
+    assert_eq!(aquecimento["total"], 1);
+    assert_eq!(aquecimento["itens"], inicial["itens"]);
+    assert_eq!(contagens, [1, 3, 5, 2, 4, 1]);
+    assert_eq!(trilha.len(), 4 + contagens.iter().sum::<usize>());
+    assert_eq!(inicial["total"], 1);
+    assert_eq!(previa_liberacao["estado"], "previa");
+    assert_eq!(liberado["estado"], "liberado");
+    assert_eq!(previa_revogacao["estado"], "previa");
+    assert_eq!(revogado["estado"], "cancelado");
+
+    let itens = final_["itens"].as_array().unwrap();
+    assert_eq!(itens.len(), 2);
+    assert!(itens.contains(&aquecimento["itens"][0]));
+    let cancelado = itens
+        .iter()
+        .find(|item| item["id"] == liberado["id_acesso_externo"])
+        .unwrap();
+    assert_eq!(cancelado["email"], "nova@example.test");
+    assert_eq!(cancelado["cancelada_em"], revogado["cancelada_em"]);
+    assert!(!cancelado["cancelada_em"].as_str().unwrap().is_empty());
+
+    let mut confirmacoes = trilha.windows(2).filter(|par| {
+        matches!(
+            par[0].as_str(),
+            "POST acesso_externo_disponibilizar" | "POST acesso_externo_cancelar"
+        )
+    });
+    assert_eq!(
+        confirmacoes.next().unwrap(),
+        [
+            "POST acesso_externo_disponibilizar",
+            "GET acesso_externo_gerenciar"
+        ]
+    );
+    assert_eq!(
+        confirmacoes.next().unwrap(),
+        [
+            "POST acesso_externo_cancelar",
+            "GET acesso_externo_gerenciar"
+        ]
+    );
+    assert!(confirmacoes.next().is_none());
+}
