@@ -44,7 +44,7 @@ fn executar_lista(categoria: &str) -> (Output, Vec<String>, bool) {
         proxy.set_nonblocking(true).unwrap();
         while !parar_proxy.load(Ordering::Relaxed) {
             let mut tcp = match proxy.accept() {
-                Ok((mut tcp, _)) => {
+                Ok((tcp, _)) => {
                     tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
                     tcp
                 }
@@ -137,7 +137,7 @@ fn relogin_reutiliza_controle_para_recebidos_e_gerados() {
         let (saida, eventos, indice_criado) = executar_lista(categoria);
         assert!(
             saida.status.success(),
-            "{}",
+            "{}; trilha {eventos:?}",
             String::from_utf8_lossy(&saida.stderr)
         );
         let valor: Value = serde_json::from_slice(&saida.stdout).unwrap();
