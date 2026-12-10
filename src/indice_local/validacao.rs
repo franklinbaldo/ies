@@ -69,7 +69,7 @@ pub(super) fn conferir_nup(nup: &str) -> Result<(), RegistroRecusado> {
 
 /// Número SEI opaco (zeros à esquerda inclusos): não vazio, sem controle.
 /// Nunca vai para URL; é só a chave da busca.
-pub(super) fn conferir_numero_sei(numero: &str) -> Result<(), RegistroRecusado> {
+pub(crate) fn conferir_numero_sei(numero: &str) -> Result<(), RegistroRecusado> {
     if numero.is_empty() || !texto_sem_controle(numero, 64) {
         return Err(RegistroRecusado::NumeroSeiInvalido);
     }

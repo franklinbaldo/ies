@@ -62,6 +62,10 @@ fn lista_publica_total_faixa_e_documentos_observados() {
             unidade: "TESTE".to_owned(),
             data: DataObservada::Inclusao("12/10/2026".to_owned()),
             anexo: true,
+            oferta_trabalho: Some(crate::pesquisa_web::documentos::OfertaDeTrabalhoDocumental {
+                href: "controlador.php?acao=procedimento_trabalhar&infra_hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned(),
+                id_documento: "3018".to_owned(),
+            }),
         }],
         total_declarado: 16,
         faixa: FaixaDaPesquisa {
@@ -71,6 +75,9 @@ fn lista_publica_total_faixa_e_documentos_observados() {
         linhas_ausentes_da_faixa: 1,
     };
     let realizada = busca(RespostaDeDocumentos::Lista(lista), 4);
+    let json = json_da_busca("0001", &realizada).to_string();
+    assert!(!json.contains("infra_hash"));
+    assert!(!json.contains("procedimento_trabalhar"));
     // Goiás: a faixa da barra é publicada com as posições sem linha.
     assert!(humano("0001", &realizada).contains("faixa 11 a 12, 1 sem linha na tabela"));
     assert_eq!(

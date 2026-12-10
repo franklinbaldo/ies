@@ -18,6 +18,12 @@ pub(crate) use envio::EmDocumentos;
 pub(crate) use envio::ler_resposta_de_documentos;
 pub(crate) use linhas::ler_documentos;
 
+/// Chave separada das ofertas de processo: uma URL `procedimento_trabalhar`
+/// que seleciona documento não pode ocupar o espaço do `id_procedimento`.
+pub(crate) fn alvo_do_trabalho_documental(numero: &str) -> String {
+    format!("documento-numero:{numero}")
+}
+
 /// Um documento da página observada: só o que a linha mostra.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DocumentoEncontrado {
@@ -33,6 +39,20 @@ pub(crate) struct DocumentoEncontrado {
     pub(crate) data: DataObservada,
     /// O link do documento é `documento_download_anexo`.
     pub(crate) anexo: bool,
+    /// Oferta assinada privada, nunca serializada na resposta da CLI.
+    pub(crate) oferta_trabalho: Option<OfertaDeTrabalhoDocumental>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct OfertaDeTrabalhoDocumental {
+    pub(crate) href: String,
+    pub(crate) id_documento: String,
+}
+
+impl std::fmt::Debug for OfertaDeTrabalhoDocumental {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OfertaDeTrabalhoDocumental(<redigida>)")
+    }
 }
 
 /// Data da linha como publicada, sem inferir o significado de "Data:".
