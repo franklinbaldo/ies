@@ -65,7 +65,7 @@ fn relogin_reusa_controle_para_listar_versoes() {
                 TERMO_EXATO,
             ];
             if com_processo {
-                args.extend(["--processo", nup]);
+                args.splice(4..4, ["--processo", nup]);
             }
             let (saida, trilha) =
                 comando_com_relogin(&pasta, &args, EstadoDeBusca::DocumentoExato, sem_indice);
