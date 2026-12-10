@@ -16,6 +16,17 @@ description: Consultas auxiliares e verificação das fontes de replay
 | Acervo e estatísticas da unidade | O formulário observado vincula a consulta ao período e à unidade. O acervo pode devolver total zero ou oferecer a lista. Quando há lista, cada página precisa conferir com o total e a posição observados até completar a leitura. | [Acervo da unidade](../../src/unidade_acervo/web.rs) |
 | Usuário | Sessão, acessos informados pelo SEI, pesquisas salvas e unidades oferecidas são consultas distintas. `usuario` despacha cada uma para seu próprio leitor. | [Comandos do usuário](../../src/usuario_cli.rs) · [Pesquisas salvas](../../src/pesquisas_salvas.rs) |
 
+## Alterações em grupos e marcadores
+
+| Catálogo | Estado e prova de efeito | Referência |
+| --- | --- | --- |
+| Grupos de envio | A prévia de exclusão registra o alvo e uma fotografia do catálogo. A confirmação verifica a fotografia antes de derivar a escrita. A alteração mantém a identidade do grupo e confere os membros pela leitura posterior. | [Exclusão](../../src/grupo_envio_cli/excluir.rs) · [Alteração](../../src/grupo_envio_cli/alterar.rs) |
+| Grupos de bloco | A remoção seleciona um ID no catálogo integral. A releitura exige que esse grupo saia e os demais permaneçam. | [Exclusão de grupo de bloco](../../contracts/cli/grupo-bloco-excluir.md) |
+| Grupos de e-mail | O formulário recebe a alteração do grupo. O recibo identifica o alvo e só publica o ID confirmado após conferir a mudança e os membros. | [Alteração de grupo de e-mail](../../contracts/cli/grupo-email-alterar.md) |
+| Grupos de contatos | A criação confere o ID aceito e confirma os detalhes no novo registro. A exclusão compara o catálogo anterior com o relido e exige preservar os demais grupos. | [Criação](../../src/unidade_grupos_contatos/criacao.rs) · [Exclusão](../../contracts/cli/grupo-contato-excluir.md) |
+| Grupos de acompanhamento | A remoção parte do grupo escolhido na prévia e confere que só aquela linha saiu do catálogo. | [Exclusão de grupo de acompanhamento](../../contracts/cli/grupo-acompanhamento-excluir.md) |
+| Marcadores da unidade | O nome, a cor, a descrição e o estado pertencem a um ID de catálogo. Uma alteração sem diferença pode terminar sem escrita. O catálogo relido comprova a alteração ou o novo estado antes do recibo. | [Alteração de marcador](../../contracts/cli/marcador-alterar.md) · [Mudança de estado](../../src/marcadores_unidade_cli/estado_confirmado.rs) |
+
 ## Acervo de cassettes e replay
 
 1. A coleta privada gera os dados que serão avaliados. Para entrar no
