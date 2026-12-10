@@ -181,6 +181,88 @@ fn trabalho_guardado_reduz_leitura_de_pontos_com_unidade_conferida() {
 }
 
 #[test]
+fn url_guardada_dispensa_a_arvore_dos_pontos_sem_unidade_explicita() {
+    let (saidas, eventos) = com_bancada(
+        Modo::Completa,
+        || {
+            let (mut banco, origem) = estado(Modo::Desconhecida);
+            guardar(
+                &mut banco,
+                &origem,
+                CENARIO,
+                "10",
+                "TESTE",
+                &Observacao {
+                    ponto_atual: Some("01".into()),
+                    opcoes: vec![Ponto {
+                        id: "01".into(),
+                        rotulo: "1 - Iniciado".into(),
+                    }],
+                    historico: None,
+                },
+            )
+            .unwrap();
+            (banco, origem)
+        },
+        |chamar| {
+            let ler = |indice| chamar(&["--json", "processo", "pontos-de-controle", NUP, indice]);
+            let abertura = chamar(&[
+                "--json",
+                "processo",
+                NUP,
+                "--sem-andamentos",
+                "--sem-propriedades",
+                "--sem-marcadores",
+                "__indice",
+            ]);
+            assert!(
+                abertura.status.success(),
+                "{}",
+                String::from_utf8_lossy(&abertura.stderr)
+            );
+            [ler("__indice"), ler("__indice"), ler("__sem_indice")]
+        },
+    );
+    let [primeira, segunda, sem_indice] = saidas.map(|saida| {
+        assert!(
+            saida.status.success(),
+            "{}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        serde_json::from_slice::<Value>(&saida.stdout).unwrap()
+    });
+    for chave in [
+        "nup",
+        "id_procedimento",
+        "ponto_atual",
+        "opcoes",
+        "historico",
+    ] {
+        assert_eq!(primeira[chave], segunda[chave], "{chave}");
+        assert_eq!(primeira[chave], sem_indice[chave], "{chave}");
+    }
+    assert_eq!(primeira["requisicoes"], 2);
+    assert_eq!(segunda["requisicoes"], 1);
+    assert_eq!(sem_indice["requisicoes"], 4);
+    assert!(segunda["unidade"].is_null());
+    assert_eq!(
+        eventos,
+        [
+            "GET procedimento_controlar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET procedimento_visualizar",
+            "GET andamento_situacao_gerenciar",
+            "GET andamento_situacao_gerenciar",
+            "GET procedimento_controlar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET andamento_situacao_gerenciar",
+        ]
+    );
+}
+
+#[test]
 fn cli_recusa_tela_publicada_apenas_em_outra_unidade() {
     let (saida, eventos) = com_bancada(
         Modo::Desconhecida,

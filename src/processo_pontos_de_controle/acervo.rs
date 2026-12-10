@@ -120,7 +120,7 @@ fn replay_reuso_do_link_de_pontos_de_controle_na_ufrj() {
         iguais += usize::from(primeira_url == segunda_url);
     }
     println!("Releituras de pontos de controle pela mesma URL assinada: {iguais}/2");
-    assert!(iguais > 0, "nenhuma releitura pelo link anterior");
+    assert_eq!(iguais, 2);
 }
 
 #[test]

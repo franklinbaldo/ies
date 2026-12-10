@@ -190,7 +190,18 @@ pub(crate) fn link_dos_pontos_de_controle(
     if candidatos.next().is_some() {
         return Err(Erro::LinkDePontosDeControleAmbiguo);
     }
-    let destino = conferir_endereco_relativo(instalacao, href, acao, id)?;
+    conferir_link_dos_pontos(instalacao, href, id)
+}
+
+pub(crate) fn conferir_link_dos_pontos(
+    instalacao: &Instalacao,
+    href: &str,
+    id: &str,
+) -> Result<String, crate::processo_pontos_de_controle::Erro> {
+    use crate::processo_pontos_de_controle::Erro;
+
+    let destino =
+        conferir_endereco_relativo(instalacao, href, AcaoDoSei::AndamentoSituacaoGerenciar, id)?;
     let consulta = href
         .split_once('?')
         .and_then(|(_, c)| crate::consulta_do_controlador::ConsultaDoControlador::ler(c).ok())
