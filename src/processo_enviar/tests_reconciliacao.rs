@@ -334,6 +334,7 @@ fn grupo_exige_preservacao_das_unidades_antes_abertas() {
                     indice,
                     rede,
                     &[(ID_DESTINO, DESTINO)],
+                    None,
                 )
             } else {
                 super::enviar_processo(sessao, &pedido, indice, rede)

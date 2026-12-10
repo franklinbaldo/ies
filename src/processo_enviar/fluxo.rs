@@ -29,9 +29,10 @@ use crate::processo_concluir::escrita::{
 };
 use crate::processo_concluir::{FalhaDoEnvio, VerificacaoPorLeitura};
 use crate::processo_obter::{
-    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever,
+    EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever_com_controle,
 };
 use crate::transporte::FalhaTransporte;
+use crate::transporte::envio_post::TelaDoControle;
 use crate::visao_do_controle::EnvioDoControle as _;
 use std::collections::HashSet;
 
@@ -57,13 +58,15 @@ pub(crate) fn enviar_processo_com_membros<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
     membros: &[(&str, &str)],
+    controle: Option<TelaDoControle>,
 ) -> Result<ProcessoEnviado, ErroEnviar> {
     let instalacao = Instalacao::interpretar(sessao.origem).ok_or(ErroEnviar::Abertura(
         ErroProcessoObter::Transporte(FalhaTransporte::OrigemNaoAutorizada),
     ))?;
     let mut rede = Contador::novo(envio);
     let leitura = |unidade_exigida| leitura(pedido.nup, pedido.unidade, unidade_exigida);
-    let (aberto, acoes) = abrir_para_escrever(sessao, &leitura(true), indice, &mut rede)?;
+    let (aberto, acoes) =
+        abrir_para_escrever_com_controle(sessao, &leitura(true), indice, &mut rede, controle)?;
     let unidade = aberto
         .unidade
         .clone()

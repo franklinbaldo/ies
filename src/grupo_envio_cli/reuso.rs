@@ -70,6 +70,16 @@ pub(super) fn abrir_lista_com_colheita<V: EnvioDoControle>(
     colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<(String, Instalacao, TelaAtual)> {
+    abrir_lista_com_controle(sessao, unidade_esperada, colheita, envio, drop)
+}
+
+pub(super) fn abrir_lista_com_controle<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    unidade_esperada: Option<&str>,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+    receber_controle: impl FnOnce(TelaDoControle),
+) -> anyhow::Result<(String, Instalacao, TelaAtual)> {
     let instalacao =
         Instalacao::interpretar(sessao.origem()).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
     let cookie = sessao.cookie().valor()?;
@@ -123,6 +133,7 @@ pub(super) fn abrir_lista_com_colheita<V: EnvioDoControle>(
     {
         colheita.guardar_menu_contextual(LISTAR, &url, &unidade);
     }
+    receber_controle(controle);
     Ok((
         unidade,
         instalacao,

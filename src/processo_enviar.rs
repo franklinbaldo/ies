@@ -57,7 +57,7 @@ pub(crate) fn enviar_processo<V: crate::processo_obter::EnvioDoProcesso>(
     indice: &crate::indice_local::IndiceLocal,
     envio: &mut V,
 ) -> Result<ProcessoEnviado, ErroEnviar> {
-    enviar_processo_com_membros(sessao, pedido, indice, envio, &[])
+    enviar_processo_com_membros(sessao, pedido, indice, envio, &[], None)
 }
 
 /// Confere a identidade de todos os membros antes da primeira escrita de envio.
