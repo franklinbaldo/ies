@@ -143,29 +143,33 @@ fn comprovar_na_arvore<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
 ) -> Result<(), FalhaAnexar> {
     let pedido = leitura(pedido.principal, pedido.unidade, false);
-    let direta = if pedido.unidade.is_some() {
-        match principal.trabalho {
-            Some(trabalho) => {
-                abrir_arvore_pelo_trabalho(sessao, &pedido, indice, rede, trabalho, principal.id)
-            }
-            None => Ok(None),
+    let arvore_publicada = match (pedido.unidade.is_some(), principal.arvore) {
+        (true, Some(arvore)) => {
+            reler_arvore_publicada_com_unidade(sessao, &pedido, indice, rede, arvore, principal.id)
         }
-    } else {
-        match principal.arvore {
-            Some(arvore) => {
-                reler_arvore_publicada(sessao, &pedido, indice, rede, arvore, principal.id)
-            }
-            None => Ok(None),
+        (false, Some(arvore)) => {
+            reler_arvore_publicada(sessao, &pedido, indice, rede, arvore, principal.id)
         }
+        (_, None) => Ok(None),
     }
     .map_err(FalhaAnexar::NaoConfirmadoNaArvoreDoPrincipal)?;
-    let lida = match direta {
+    let direta = match arvore_publicada {
         Some(arvore) => arvore,
-        None => {
-            obter_processo(sessao, &pedido, indice, rede)
-                .map_err(FalhaAnexar::NaoConfirmadoNaArvoreDoPrincipal)?
-                .arvore
-        }
+        None if pedido.unidade.is_some() => match principal.trabalho {
+            Some(trabalho) => {
+                abrir_arvore_pelo_trabalho(sessao, &pedido, indice, rede, trabalho, principal.id)
+                    .map_err(FalhaAnexar::NaoConfirmadoNaArvoreDoPrincipal)?
+            }
+            None => None,
+        },
+        None => None,
+    };
+    let lida = if let Some(arvore) = direta {
+        arvore
+    } else {
+        obter_processo(sessao, &pedido, indice, rede)
+            .map_err(FalhaAnexar::NaoConfirmadoNaArvoreDoPrincipal)?
+            .arvore
     };
     let depois = &lida.anexados;
     if !depois
