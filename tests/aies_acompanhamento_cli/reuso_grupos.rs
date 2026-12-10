@@ -80,9 +80,12 @@ fn controle_aquece_previa_e_confirmacao_do_cadastro_de_grupo() {
         true,
     );
     assert!(saida.status.success(), "{saida:?}; {eventos:?}");
+    let verificacao = verificacao.unwrap();
+    assert!(!verificacao.status.success(), "{verificacao:?}");
     assert!(
-        !verificacao.unwrap().status.success(),
-        "a prévia posterior deve observar o grupo já cadastrado"
+        String::from_utf8_lossy(&verificacao.stderr)
+            .contains("A unidade já tem um grupo com esse nome"),
+        "{verificacao:?}"
     );
     let recibo: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
     assert_eq!(status["unidade_exibida"], "TESTE");
