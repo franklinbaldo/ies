@@ -320,7 +320,7 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
     crate::pesquisas_salvas::colher_seletor_da_pesquisa(
         instalacao,
         &aberta.tela.url,
-        aberta.tela.html,
+        &aberta.tela.html,
         unidade,
         colheita,
     );
