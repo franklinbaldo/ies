@@ -2,7 +2,7 @@ use super::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-const LOGIN: &[u8] = b"<!doctype html><html><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post'><input name='txtUsuario'><input name='pwdSenha'><select name='selOrgao'><option value='TESTE'>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'></form></body></html>";
+const LOGIN: &[u8] = b"<!doctype html><html><head><meta charset='iso-8859-1'></head><body><form id='frmLogin' name='frmLogin' action='/sip/login.php' method='post'><input id='txtUsuario' name='txtUsuario'><input type='password' id='pwdSenha' name='pwdSenha'><select id='selOrgao' name='selOrgao'><option value='TESTE' selected>TESTE</option></select><input type='hidden' name='hdnAcao' value='1'><button type='submit' id='Acessar' name='Acessar'>Acessar</button></form></body></html>";
 
 fn request(canal: &mut impl Read) -> Vec<u8> {
     let mut cab = Vec::new();
@@ -179,10 +179,20 @@ fn rodar(sem_indice: bool) -> (Option<Value>, Output, Vec<String>, usize) {
                     ));
                     let expira = if sem_indice { fase == 0 } else { fase == 3 };
                     if expira {
-                        respond(&mut canal, "200 OK", &["Content-Type: text/html"], LOGIN);
+                        respond(
+                            &mut canal,
+                            "200 OK",
+                            &["Content-Type: text/html; charset=iso-8859-1"],
+                            LOGIN,
+                        );
                         fase_login = true;
                     } else if fase_login && path == "/" {
-                        respond(&mut canal, "200 OK", &["Content-Type: text/html"], LOGIN);
+                        respond(
+                            &mut canal,
+                            "200 OK",
+                            &["Content-Type: text/html; charset=iso-8859-1"],
+                            LOGIN,
+                        );
                     } else if fase_login && path.starts_with("/sip/login.php") {
                         respond(
                             &mut canal,
