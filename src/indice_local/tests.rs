@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub(super) fn pasta(nome: &str) -> PathBuf {
+pub(crate) fn pasta(nome: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "ies-indice-{nome}-{}-{:?}",
         std::process::id(),
@@ -241,8 +241,28 @@ fn continuacao_fica_no_escopo_e_expira() {
     );
     assert_eq!(outra.ler_continuacao("documentos-a", &id), None);
     assert_eq!(outra.ler_continuacao("processos-b", &id), None);
+    assert_eq!(
+        outra.atualizar_continuacao("processos-a", &id, "consulta", "página 3"),
+        CursorDaContinuacao::Atualizado
+    );
+    assert_eq!(
+        inicial.atualizar_continuacao("processos-a", &id, "consulta", "página 2"),
+        CursorDaContinuacao::AtualizadoPorOutraBusca
+    );
+    assert_eq!(
+        inicial.ler_continuacao("processos-a", &id).as_deref(),
+        Some("página 3")
+    );
+    assert_eq!(
+        outra.atualizar_continuacao("documentos-a", &id, "página 3", "página 4"),
+        CursorDaContinuacao::Indisponivel
+    );
     let futuro = IndiceLocal::em(caminho).com_relogio(|| 86_500.0);
     assert_eq!(futuro.ler_continuacao("processos-a", &id), None);
+    assert_eq!(
+        futuro.atualizar_continuacao("processos-a", &id, "página 3", "página 4"),
+        CursorDaContinuacao::Indisponivel
+    );
 }
 /// A corrida está na criação: duas conexões preparando o mesmo arquivo novo
 /// (troca para WAL e migração). Repetida para não depender da sorte.

@@ -17,9 +17,11 @@ ies processo buscar --descricao "Revisão de contrato"
 ies processo buscar --continuar ID --pagina 2
 ```
 
-Quando houver outra página, copie o comando mostrado. Com `--json`,
-`continuacao` contém o ID da busca e `proxima_pagina` indica o destino.
-Na última página, ambos os campos são omitidos.
+Quando houver outra página e o ID estiver disponível, copie o comando
+mostrado. Com `--json`, `continuacao` contém o ID da busca e
+`proxima_pagina` indica o destino. A CLI omite os dois campos na última
+página ou quando o índice não consegue fornecer um ID válido. Se o ID
+expirar durante a operação, a página já obtida continua na saída.
 
 O ID vale por 24 horas a partir da emissão no mesmo perfil, instalação,
 unidade e tipo de pesquisa. A CLI usa a sessão ativa e os filtros do

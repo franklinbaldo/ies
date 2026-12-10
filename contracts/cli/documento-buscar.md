@@ -10,7 +10,7 @@ source_commit: db34008
 
 # Busca de documento pela pesquisa Web (Refs #61, #56)
 
-Quando houver outra página, a saída mostra o comando para abri-la,
+Quando houver outra página e o ID estiver disponível, a saída mostra o comando para abri-la,
 como `ies documento buscar --continuar ID --pagina 2`. O ID recupera os
 critérios da consulta, inclusive o escopo documental.
 [Contrato de continuação de pesquisa](processo-buscar.md#continuar-uma-pesquisa)
