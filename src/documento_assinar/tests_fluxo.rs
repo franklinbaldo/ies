@@ -375,21 +375,18 @@ fn arvore_guardada_reduz_a_previa_e_a_confirmacao_de_assinatura() {
         &sem_indice,
         confirmar(),
         com(
-            com(ate_a_tela(inicial()), vec![ok(resposta_aceita())]),
-            abertura(assinada()),
+            ate_a_tela(inicial()),
+            vec![ok(resposta_aceita()), ok(assinada())],
         ),
     );
     let fria = fria.unwrap();
-    assert_eq!(fria.requisicoes, 9);
-    let mut esperados = pedidos_da_escrita();
-    esperados.pop();
-    esperados.extend(pedidos_da_abertura());
-    assert_eq!(feitos, esperados);
+    assert_eq!(fria.requisicoes, 7);
+    assert_eq!(feitos, pedidos_da_escrita());
     assert_eq!(fria.resultado, quente.resultado);
 }
 
 #[test]
-fn assinatura_por_numero_rele_trabalho_e_arvore_sem_repetir_pesquisa() {
+fn assinatura_por_numero_rele_arvore_sem_repetir_a_abertura() {
     use super::{AcaoDaAssinatura, Confirmacao, PedidoDaAssinatura, assinar_documento};
     use crate::arvore_processo::tests_conteudo::src_da_arvore_do_documento;
     use crate::arvore_processo::tests_tela::tela_do_processo;
@@ -415,12 +412,11 @@ fn assinatura_por_numero_rele_trabalho_e_arvore_sem_repetir_pesquisa() {
     let respostas = vec![
         ok(controle_com_pesquisa),
         r302(&trabalho),
-        ok(tela.clone()),
+        ok(tela),
         ok(arvore_do_documento('N', &[])),
         ok(tela_do_documento_50(ID, ID_DOC)),
         ok(tela_padrao()),
         ok(resposta_aceita()),
-        ok(tela),
         ok(arvore_do_documento('S', &[caneta_da_sessao(CARGO)])),
     ];
     let mut ambiente = ambiente();
@@ -440,7 +436,7 @@ fn assinatura_por_numero_rele_trabalho_e_arvore_sem_repetir_pesquisa() {
         assinar_documento(sessao, &pedido, indice, rede)
     });
     let resultado = resultado.unwrap();
-    assert_eq!(resultado.requisicoes, 9);
+    assert_eq!(resultado.requisicoes, 8);
     assert!(matches!(
         resultado.resultado,
         super::ResultadoDaAssinatura::Comprovada { assinatura_depois, .. }
@@ -456,7 +452,6 @@ fn assinatura_por_numero_rele_trabalho_e_arvore_sem_repetir_pesquisa() {
             get(&url_da_tela_do_documento()),
             get(&url_de_assinar()),
             post(&absoluta(&action_de_assinar()), CORPO_DA_ASSINATURA),
-            get(&absoluta(&trabalho)),
             get(&absoluta(&arvore)),
         ]
     );
