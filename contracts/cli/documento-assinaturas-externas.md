@@ -11,6 +11,12 @@ O comando localiza o documento pela árvore e consulta o link
 `assinatura_externa_gerenciar` publicado na sua barra. Confere os IDs do
 documento e do processo no link e no formulário retornado.
 
+Na mesma sessão e unidade, o comando pode reutilizar a oferta de uma
+consulta anterior. O formulário confirma os IDs e a unidade numérica.
+Quando a oferta guardada deixa de servir, o IES procura a oferta atual
+na árvore. Para conferir a sigla pela tela de trabalho, passe
+`--unidade SIGLA`.
+
 A lista mostra usuário, unidade, liberação, validade, visualização,
 utilização e cancelamento. Se o SEI publica o identificador da linha,
 a lista inclui o campo `id`. Use esse valor para selecionar a liberação

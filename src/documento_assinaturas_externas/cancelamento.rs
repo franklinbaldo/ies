@@ -91,7 +91,7 @@ impl<'a> Alvo<'a> {
 
     fn oferta(self, instalacao: &Instalacao, html: &HtmlServido) -> anyhow::Result<Option<String>> {
         let dom = arvore(html);
-        let linhas = linhas_publicadas(instalacao, &dom, self.identidade())?;
+        let linhas = linhas_publicadas(instalacao, &dom, self.identidade())?.linhas;
         let mut candidatas = linhas.into_iter().filter(|linha| {
             linha
                 .elementos("td")

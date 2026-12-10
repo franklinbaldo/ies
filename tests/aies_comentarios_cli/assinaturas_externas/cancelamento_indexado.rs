@@ -65,6 +65,7 @@ fn cancelamento(confirmar: bool) -> Vec<&'static str> {
 fn jornada_quente() -> ((Value, Value, Value), Vec<String>) {
     com_bancada(Modo::Completa, preparar, |chamar| {
         let lista = executar(&chamar, &consulta(), false);
+        assert_eq!(lista["requisicoes"], 4);
         assert_eq!(lista["liberacoes"][0]["id"], ACESSO);
         assert_eq!(lista["liberacoes"][1]["id"], "1");
         let previa = executar(&chamar, &cancelamento(false), false);
@@ -76,6 +77,10 @@ fn jornada_quente() -> ((Value, Value, Value), Vec<String>) {
 
 fn jornada_fria() -> ((Value, Value, Value), Vec<String>) {
     com_bancada(Modo::Desconhecida, preparar, |chamar| {
+        let lista = executar(&chamar, &consulta(), true);
+        assert_eq!(lista["liberacoes"][0]["id"], ACESSO);
+        assert_eq!(lista["liberacoes"][1]["id"], "1");
+        assert_eq!(lista["requisicoes"], 4);
         let previa = executar(&chamar, &cancelamento(false), true);
         let confirmada = executar(&chamar, &cancelamento(true), true);
         let relida = executar(&chamar, &consulta(), true);
@@ -116,6 +121,10 @@ fn arvore_indexada_reduz_cancelamento_sem_unidade_e_preserva_releitura() {
     assert_eq!(confirmada_quente["requisicoes"], 5);
     assert_eq!(previa_fria["requisicoes"], 5);
     assert_eq!(confirmada_fria["requisicoes"], 7);
+    assert_eq!(relida_fria["requisicoes"], 4);
+    assert_eq!(relida_quente["requisicoes"], 1);
+    assert_eq!(eventos_frios.len(), 20);
+    assert_eq!(eventos_quentes.len(), 13);
     assert_eq!(
         eventos_quentes,
         [
@@ -131,13 +140,16 @@ fn arvore_indexada_reduz_cancelamento_sem_unidade_e_preserva_releitura() {
             "GET assinatura_externa_cancelar",
             "POST assinatura_externa_cancelar",
             "GET assinatura_externa_gerenciar",
-            "GET procedimento_visualizar",
             "GET assinatura_externa_gerenciar",
         ]
     );
     assert_eq!(
         eventos_frios,
         [
+            "GET procedimento_controlar",
+            "GET procedimento_trabalhar",
+            "GET procedimento_visualizar",
+            "GET assinatura_externa_gerenciar",
             "GET procedimento_controlar",
             "GET procedimento_trabalhar",
             "GET procedimento_visualizar",
