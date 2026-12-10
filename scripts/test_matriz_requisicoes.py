@@ -20,6 +20,7 @@ PARTES_DA_MATRIZ = (
 PARTES_DAS_JORNADAS = (
     "matriz-requisicoes-jornadas.md",
     "matriz-requisicoes-jornadas-busca.md",
+    "matriz-requisicoes-jornadas-documentos.md",
     "matriz-requisicoes-jornadas-unidades.md",
     "matriz-requisicoes-jornadas-processos.md",
 )
