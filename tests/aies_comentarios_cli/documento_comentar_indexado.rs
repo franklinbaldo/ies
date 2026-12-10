@@ -230,3 +230,98 @@ fn busca_exata_reduz_previa_e_confirmacao_de_comentario() {
         assert_eq!(confirmacao[campo], sem_confirmacao[campo]);
     }
 }
+
+fn cadeia_lista_comentario(sem_indice: bool, unidade: bool) -> ([Value; 3], Vec<String>) {
+    let modo = if sem_indice {
+        Modo::Desconhecida
+    } else {
+        Modo::Completa
+    };
+    let (etapas, eventos) = com_bancada(modo, preparar, |chamar| {
+        let prefixo = if unidade {
+            vec![
+                "--json",
+                "--unidade",
+                "TESTE",
+                "documento",
+                "--processo",
+                NUP,
+            ]
+        } else {
+            ABRIR.to_vec()
+        };
+        let prefixo = prefixo.as_slice();
+        let sinal_indice = if sem_indice {
+            "__sem_indice"
+        } else {
+            "__indice"
+        };
+        let mut listar = [prefixo, &["comentarios", DOCUMENTO, sinal_indice]].concat();
+        let inicial = json(&chamar(&listar));
+        listar.pop();
+        let mut comentar = [
+            prefixo,
+            &["comentar", DOCUMENTO, "--texto", TEXTO, sinal_indice],
+        ]
+        .concat();
+        let previa = json(&chamar(&comentar));
+        comentar.pop();
+        let confirmacao = json(&chamar(&[comentar.as_slice(), &["--confirmar"]].concat()));
+        [inicial, previa, confirmacao]
+    });
+    (etapas, eventos)
+}
+
+#[test]
+fn listar_comentarios_prepara_previa_e_confirmacao_com_indice() {
+    let (indexado, eventos_indexados) = cadeia_lista_comentario(false, false);
+    let (sem_indice, eventos_sem_indice) = cadeia_lista_comentario(true, false);
+    for etapa in 0..3 {
+        for campo in ["numero", "id_documento", "processo", "total"] {
+            assert_eq!(indexado[etapa][campo], sem_indice[etapa][campo]);
+        }
+    }
+    assert_eq!(indexado[0]["total"], 0);
+    assert_eq!(indexado[1]["confirmado"], false);
+    assert_eq!(indexado[2]["confirmado"], true);
+    assert_eq!(indexado[2]["id_comentario"], sem_indice[2]["id_comentario"]);
+    let contagens = [&indexado, &sem_indice]
+        .map(|etapas| etapas.map(|etapa| etapa["requisicoes"].as_u64().unwrap()));
+    eprintln!(
+        "A/B documento comentarios→comentar: índice {}+{}+{}; sem índice {}+{}+{}; eventos com índice={eventos_indexados:?}; sem índice={eventos_sem_indice:?}",
+        contagens[0][0],
+        contagens[0][1],
+        contagens[0][2],
+        contagens[1][0],
+        contagens[1][1],
+        contagens[1][2]
+    );
+    assert_eq!(
+        eventos_indexados
+            .iter()
+            .filter(|evento| evento.as_str() == "POST comentario_cadastrar")
+            .count(),
+        1
+    );
+    let pos_post = eventos_indexados
+        .iter()
+        .position(|evento| evento == "POST comentario_cadastrar")
+        .unwrap();
+    assert_eq!(eventos_indexados[pos_post + 1], "GET comentario_listar");
+    assert_eq!(eventos_indexados.len() as u64, contagens[0].iter().sum());
+    assert_eq!(eventos_sem_indice.len() as u64, contagens[1].iter().sum());
+}
+
+#[test]
+fn unidade_explicita_mantem_abertura_da_arvore_antes_de_comentar() {
+    let (etapas, eventos) = cadeia_lista_comentario(false, true);
+    let inicial = etapas[0]["requisicoes"].as_u64().unwrap() as usize;
+    let previa = etapas[1]["requisicoes"].as_u64().unwrap() as usize;
+    let trilha_previa = &eventos[inicial..inicial + previa];
+    assert!(
+        trilha_previa.contains(&"GET procedimento_visualizar".to_owned()),
+        "--unidade deve preservar a abertura e conferência da árvore: {trilha_previa:?}"
+    );
+    assert_eq!(etapas[1]["confirmado"], false);
+    assert_eq!(etapas[2]["confirmado"], true);
+}
