@@ -315,6 +315,7 @@ Connection: close
     }
     if let Aquecimento::Relacionamento {
         unidade: Some(unidade),
+        ..
     } = aquecimento
     {
         argumentos.extend(["--unidade", unidade]);
