@@ -322,7 +322,7 @@ fn executar(indice_ativo: bool) -> (Value, Value, Vec<String>, String, String) {
         if indice_ativo { 2 } else { 3 }
     );
     parar.store(true, Ordering::Relaxed);
-    let _ = servidor.join().unwrap();
+    servidor.join().unwrap();
     let eventos = eventos.lock().unwrap().clone();
     (
         resultado_troca,
