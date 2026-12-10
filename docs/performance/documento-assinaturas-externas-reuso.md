@@ -34,3 +34,14 @@ prévia e na confirmação. O POST continua único, seguido de releitura,
 e a consulta final confere o estado no SEI.
 
 [Bancada de cancelamento](../../tests/aies_comentarios_cli/assinaturas_externas/cancelamento_indexado.rs) · [Antes da mudança](https://github.com/franklinbaldo/ies/actions/runs/48507718721) · [Com a lista guardada](https://github.com/franklinbaldo/ies/actions/runs/48507690683) · [Replay UFRJ](https://github.com/franklinbaldo/ies/actions/runs/48507723590)
+
+## Liberação de assinatura externa
+
+A primeira prévia custa cinco requisições e guarda a oferta mesmo se
+o gerenciador estiver vazio. Com a mesma oferta e o índice ativo, as
+prévias seguintes passam de quatro para duas requisições. A confirmação
+cai de seis para quatro. Ambas refazem a consulta do usuário. A
+confirmação mantém um POST mutador e uma leitura posterior. Sem índice,
+a prévia custa cinco e a confirmação custa sete.
+
+[A/B anterior](https://github.com/franklinbaldo/ies/actions/runs/48509256194) · [A/B com reúso](https://github.com/franklinbaldo/ies/actions/runs/48509182650) · [Replay da UFRJ](https://github.com/franklinbaldo/ies/actions/runs/48508696871)

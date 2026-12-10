@@ -18,7 +18,7 @@ const LIBERAR: &[&str] = &[
 ];
 
 #[test]
-fn link_de_trabalho_aquecido_reduz_abertura_sem_alterar_validacao_ou_confirmacao() {
+fn lista_aquecida_reduz_liberacao_sem_alterar_validacao_ou_confirmacao() {
     let ((aquecimento, previa_quente, confirmado_quente), eventos_quentes) =
         com_bancada(Modo::Desconhecida, estado_assinatura, |chamar| {
             let args = [LIBERAR, &["__indice"]].concat();
@@ -64,18 +64,18 @@ fn link_de_trabalho_aquecido_reduz_abertura_sem_alterar_validacao_ou_confirmacao
         confirmado_frio["id_liberacao"]
     );
     assert_eq!(previa_fria["requisicoes"], 5);
-    assert_eq!(previa_quente["requisicoes"], 4);
+    assert_eq!(previa_quente["requisicoes"], 2);
     assert_eq!(confirmado_frio["requisicoes"], 7);
-    assert_eq!(confirmado_quente["requisicoes"], 6);
+    assert_eq!(confirmado_quente["requisicoes"], 4);
     assert_eq!(
         previa_fria["requisicoes"].as_u64().unwrap()
             - previa_quente["requisicoes"].as_u64().unwrap(),
-        1
+        3
     );
     assert_eq!(
         confirmado_frio["requisicoes"].as_u64().unwrap()
             - confirmado_quente["requisicoes"].as_u64().unwrap(),
-        1
+        3
     );
 
     let posts_quentes: Vec<_> = eventos_quentes
@@ -105,7 +105,17 @@ fn link_de_trabalho_aquecido_reduz_abertura_sem_alterar_validacao_ou_confirmacao
         1
     );
     assert!(eventos_frios.contains(&"GET procedimento_controlar".to_owned()));
-    assert!(!eventos_quentes.contains(&"GET procedimento_controlar".to_owned()));
+    assert_eq!(
+        eventos_quentes,
+        [
+            "GET assinatura_externa_gerenciar",
+            "POST usuario_externo_auto_completar",
+            "GET assinatura_externa_gerenciar",
+            "POST usuario_externo_auto_completar",
+            "POST assinatura_externa_liberar",
+            "GET assinatura_externa_gerenciar",
+        ]
+    );
     for eventos in [eventos_quentes, eventos_frios.as_slice()] {
         assert_eq!(
             eventos

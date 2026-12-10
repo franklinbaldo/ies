@@ -1,6 +1,6 @@
 //! Prévia e envio de uma liberação vinculada ao documento observado.
 use super::liberacao_oferta::{ACAO, AUTOCOMPLETE, FORMULARIO, destino, remetente};
-use super::{conferir_url, ler, link};
+use super::{Lista, conferir_url, consultar_com, id_da_url, ler};
 use crate::acao_do_sei::AcaoAjaxDoSei;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
@@ -13,9 +13,7 @@ use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
-use crate::processo_obter::{
-    EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, abrir_documento_na_arvore,
-};
+use crate::processo_obter::{EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento};
 use crate::resposta_ajax::RespostaAjax;
 use crate::tela_html::{Elemento, HtmlServido, arvore, javascript::url_de_autocomplete};
 use crate::transporte::decodificar_resposta_xml;
@@ -237,6 +235,34 @@ pub(super) fn conferir_releitura(
     Ok(())
 }
 
+fn ler_para_liberar(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    identidade: (&str, &str),
+    oferta_guardada: Option<&str>,
+) -> anyhow::Result<Lista<Vec<String>>> {
+    let itens = ancoras_anteriores(instalacao, html, identidade)?;
+    let dom = arvore(html);
+    let form = localizar_formulario(&dom, FORMULARIO)?;
+    let action = form
+        .atributo("action")
+        .context("AcaoDeAssinaturasExternasAusente")?;
+    if let Some(url) = oferta_guardada {
+        let liberacao = destino(instalacao, &dom, identidade)?;
+        ensure!(
+            super::cancelamento::mesmo_escopo(url, &liberacao),
+            "EscopoDaLiberacaoDeAssinaturaExternaDivergente"
+        );
+    }
+    Ok(Lista {
+        itens,
+        unidade: id_da_url(action, "infra_unidade_atual")
+            .ok()
+            .map(str::to_owned),
+        sistema: id_da_url(action, "infra_sistema").ok().map(str::to_owned),
+    })
+}
+
 pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Documento(Documento {
         acao:
@@ -271,22 +297,19 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let aberto = abrir_documento_na_arvore(sessao, &pedido, indice, &mut rede)?;
-        let identidade = (aberto.id_documento.as_str(), aberto.processo.id.as_str());
-        let lista = link(&instalacao, &aberto.html, identidade)?;
-        let (html, mime) = obter_tela(&mut rede, &aberto.cookie, &lista)?;
+        let lista = consultar_com(sessao, &pedido, indice, &mut rede, true, ler_para_liberar)?;
+        let identidade = (lista.id_documento.as_str(), lista.id_processo.as_str());
         let tela = TelaServida {
-            url: &lista,
-            html: &html,
-            codificacao: codificacao_da_tela(&mime)
+            url: &lista.url,
+            html: &lista.html,
+            codificacao: codificacao_da_tela(&lista.mime)
                 .context("CharsetDeAssinaturaExternaInesperado")?,
         };
-        let action = destino(&instalacao, &arvore(&html), identidade)?;
+        let action = destino(&instalacao, &arvore(&lista.html), identidade)?;
         let de = remetente(&tela, de.as_deref())?;
         conferir_escopo_do_formulario(&tela)?;
-        let antes = ancoras_anteriores(&instalacao, &html, identidade)?;
         let (id_usuario, rotulo) =
-            resolver_usuario(&instalacao, &tela, &mut rede, &aberto.cookie, usuario)?;
+            resolver_usuario(&instalacao, &tela, &mut rede, &lista.cookie, usuario)?;
         let mut id_liberacao = None;
         if *confirmar {
             let credenciais = crate::documento_assinar_cli::credenciais(sessao.origem)?;
@@ -301,7 +324,7 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 &OPERACAO,
                 &instalacao,
                 &tela,
-                aberto.unidade.as_deref(),
+                lista.sigla.as_deref(),
                 &campos,
                 Some(&action),
             )?;
@@ -313,9 +336,22 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
             };
             let id = id_do_redirecionamento(&redir, identidade)
                 .context("LiberacaoDeAssinaturaExternaIncerta")?;
-            ensure!(!antes.contains(&id), "LiberacaoDeAssinaturaExternaIncerta");
-            let (depois, _) = obter_tela(&mut rede, &aberto.cookie, &lista)
+            ensure!(
+                !lista.itens.contains(&id),
+                "LiberacaoDeAssinaturaExternaIncerta"
+            );
+            let (depois, _) = obter_tela(&mut rede, &lista.cookie, &lista.url)
                 .context("LiberacaoDeAssinaturaExternaIncerta")?;
+            if lista.oferta_guardada {
+                let dom = arvore(&depois);
+                let form = localizar_formulario(&dom, FORMULARIO)?;
+                ensure!(
+                    form.atributo("action").is_some_and(|action| {
+                        super::cancelamento::mesmo_escopo(&lista.url, action)
+                    }),
+                    "LiberacaoDeAssinaturaExternaIncerta"
+                );
+            }
             conferir_releitura(&instalacao, &depois, identidade, &id, usuario)?;
             id_liberacao = Some(id);
         }
@@ -326,7 +362,7 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
         };
         if cli.json {
             let mut valor = serde_json::json!({
-                "numero": aberto.numero, "processo": aberto.processo.nup, "estado": estado,
+                "numero": numero.as_str(), "processo": lista.nup, "estado": estado,
                 "usuario": usuario, "dias": dias, "id_liberacao": id_liberacao, "requisicoes": rede.feitas(),
             });
             crate::indice_local::anexar_avisos(&mut valor, indice);
@@ -334,7 +370,7 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
         } else {
             println!(
                 "Assinatura externa do documento {} para {usuario} por {dias} dia(s). Estado {estado}.",
-                aberto.numero
+                numero.as_str()
             );
         }
         Ok(())
