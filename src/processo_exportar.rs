@@ -60,9 +60,7 @@ fn oferta_integral_guardada(
     let unidade = unidade_dos_links(sessao.url_do_controle).ok()?;
     let sistema =
         crate::consulta_do_controlador::id_decimal(sessao.url_do_controle, "infra_sistema").ok()?;
-    if sistema.parse::<u64>().ok().filter(|id| *id > 0).is_none() {
-        return None;
-    }
+    let _sistema_numerico = sistema.parse::<u64>().ok().filter(|id| *id > 0)?;
     let id = indice.id_por_nup(&instalacao, numero.as_str())?;
     let acao = match formato {
         Formato::Pdf => AcaoDoSei::ProcedimentoGerarPdf,
