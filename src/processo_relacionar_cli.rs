@@ -88,7 +88,7 @@ fn publicar(json_mode: bool, previa: &Previa, indice: &crate::indice_local::Indi
             .map(|nome| format!(" (tipo: {nome})"))
             .unwrap_or_default();
         println!(
-            "Prévia: {} processo {} com {}{} (id: {}). Requisições: {}. {}.",
+            "Prévia: {} processo {} com {}{} (id: {}). Requisições: {}.\nPara aplicar, repita o comando com --confirmar.",
             if previa.remover {
                 "desvincular"
             } else {
@@ -99,11 +99,6 @@ fn publicar(json_mode: bool, previa: &Previa, indice: &crate::indice_local::Indi
             tipo,
             previa.id_destino.as_deref().unwrap_or("não observado"),
             previa.requisicoes,
-            if previa.remover {
-                "Remoção ainda não habilitada em treinamento"
-            } else {
-                "Adição ainda não habilitada em treinamento"
-            },
         );
     }
 }

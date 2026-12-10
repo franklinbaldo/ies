@@ -9,15 +9,15 @@ implementation: partial
 
 # Relacionar processos (#258)
 
-**Prévia disponível; confirmação E2E somente em TLS local sintético.**
-Na CLI de distribuição, `--confirmar` para adição e remoção continua recusado
-após a leitura local da sessão e **antes de qualquer requisição**.
-Para provar BDD-258-02/03/04 sem escrita externa, somente a compilação
-**debug** com origem exata `https://sei.test/sei` (domínio reservado)
-exercita a confirmação contra anti-IES/SQLite via proxy TLS loopback.
-Essa exceção de teste não libera produção ou treinamento. A prévia sem
-`--confirmar` permanece disponível.
-Uma relação já existente é `sem_efeito` sem escrita. O aceite do POST
+Execute o comando sem `--confirmar` para ver a prévia. Se a
+prévia indicar uma mudança, repita o comando com `--confirmar`. Adição
+e remoção estão disponíveis nas instalações compatíveis, conforme o
+[ensaio em treinamento](../../docs/validacao-live/2026-11-10-cobertura-7-instalacoes.md#relacionar-a-com-b-depois-desfazer)
+e a [política de origem da escrita](../../src/origem_de_treinamento.rs).
+As bancadas anti-IES também exercitam a CLI via TLS local.
+
+Uma relação que já está no estado pedido retorna `sem_efeito` sem
+escrita. O aceite do POST
 mutador deve ser explícito e a leitura independente precisa comprovar
 o estado pretendido; caso contrário, saída 1, sem repetição.
 
@@ -61,7 +61,7 @@ relacionamento.
 acaoRemover('id'); na mesma linha. Sem relacionamento, sem_efeito true.
 Orçamento: abertura + 1 GET da tela, sem POST.
 
-**Adição (motor WIP, E2E somente em debug com origem .test):** o IES submete o formulário observado via botão
+**Adição:** o IES submete o formulário observado via botão
 `sbmAdicionar`, com `txtProtocolo`, `txtIdentificacaoProtocolo` e
 `hdnIdProtocolo` obtidos do XML de consulta. Um único POST mutador
 é seguido de uma GET independente, que deve localizar exatamente o id
@@ -73,7 +73,7 @@ resulta em `FalhaRelacionar::NaoConfirmado`, saída 1. Orçamento sintético a f
 O sinal 302 e os campos usados provêm da tela PEN1 e do oráculo Todos,
 sem alegação de validação ao vivo nas demais instalações.
 
-**Remoção (motor WIP, E2E somente em debug com origem .test):** um único POST com `hdnInfraItemId` do vínculo
+**Remoção:** um único POST com `hdnInfraItemId` do vínculo
 identificado, action `procedimento_excluir_relacionamento` extraída do
 `acaoRemover(id)` ativo e conferida pelo primitivo de formulário. O POST
 precisa devolver 302 sem seguir o redirecionamento, para a própria tela
@@ -90,8 +90,9 @@ Campos de sucesso JSON: `nup`, `id_procedimento`, `destino`, `id_destino`
 `remover`, `confirmado`, `alterado`, `sem_efeito`, `origem: web` e
 `requisicoes`. Os três indicadores decorrem de um único estado de domínio:
 prévia, sem efeito ou confirmação conferida. Nunca expor URL, `infra_hash`,
-cookie, senha ou argumento secreto. Saídas: 0 prévia/sem efeito/confirmado,
-1 recusa pré-envio, 2 uso inválido, 3 escrita não confirmada após envio.
+cookie, senha ou argumento secreto. A saída 0 indica prévia, estado já
+atendido ou confirmação. A saída 1 indica recusa ou escrita não
+confirmada. O erro informa o motivo. A saída 2 indica uso inválido.
 
 ## Evidência
 
@@ -105,12 +106,10 @@ cookie, senha ou argumento secreto. Saídas: 0 prévia/sem efeito/confirmado,
   action e submit literais; não se infere a rota de comentário, template
   ou literal solto. A derivação e o POST único são testados offline em
   `src/processo_relacionar/tests_escrita.rs`.
-- RED em CI da PR #390; GREEN exige CI no SHA que inclui adição.
-  A adição e a remoção foram exercitadas com respostas sintéticas,
-  não na instalação. A **prévia PEN1 após a correção passou** em
-  07/11/2026, com `exit 0`, `requisicoes: 4`, `confirmado: false` e
-  `alterado: false` ([evidência #258](https://github.com/franklinbaldo/ies/issues/258#issuecomment-6712482131)).
-  UnB NOT_RUN; escrita real NOT_RUN, nenhum retry nem resíduo.
+- A [bancada anti-IES](../../tests/aies_relacionar_cli.rs) cobre prévia,
+  adição, remoção e resposta sem aceite. Os [ensaios em sete instalações de
+  treinamento](../../docs/validacao-live/2026-11-10-cobertura-7-instalacoes.md)
+  registram a adição e a remoção em 10/11/2026.
 
 ## Subcódigos tipados da fatia
 
