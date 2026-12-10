@@ -552,3 +552,6 @@ fn criar_e_incluir_documento_no_bloco_novo_mesmo_sqlite() {
 
 #[path = "testes_bloco_incluir_reuso.rs"]
 mod reuso;
+
+#[path = "testes_bloco_incluir_jornada.rs"]
+mod jornada;
