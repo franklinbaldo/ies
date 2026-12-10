@@ -325,7 +325,7 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
         None
     };
     let arvore_da_abertura = if pedido.unidade.is_none() {
-        arvore_processual_da_origem(&aberto)
+        arvore_processual_da_origem(&aberto).cloned()
     } else {
         None
     };
@@ -367,7 +367,7 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     feito.resposta_post_reconhecida = Some(falha.is_none());
     // As duas árvores são novas observações, inclusive após erro do POST.
     let origem = (|| {
-        if let Some(endereco) = arvore_da_abertura
+        if let Some(endereco) = arvore_da_abertura.as_ref()
             && let Some(arvore) = reler_arvore_publicada(
                 sessao,
                 &leitura(&origem_nup, None, false),
