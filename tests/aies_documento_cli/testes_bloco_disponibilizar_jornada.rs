@@ -50,7 +50,10 @@ fn medir(indice: bool, aquecer_lista: bool) -> Medicao {
             "{}",
             String::from_utf8_lossy(&listado.stderr)
         );
-        assert_eq!(json(&listado)["lista"]["total"], 1);
+        assert_eq!(
+            json(&listado)["lista"]["itens"].as_array().unwrap().len(),
+            1
+        );
         trilha
     } else {
         Vec::new()
@@ -300,6 +303,7 @@ fn criar_preparar_destino_incluir_e_disponibilizar_com_indice_frio_ou_desligado(
     assert_eq!(desligado.estado_bloco, "Disponibilizado");
     assert_eq!(desligado.recibos[5]["disponibilizado"], true);
     assert_eq!(frio.estado_bloco, desligado.estado_bloco);
+    assert_eq!(lista_aquecida.estado_bloco, desligado.estado_bloco);
     assert_eq!(
         desligado.destinos,
         [("110000002".into(), "Unidade Receptora".into())]
