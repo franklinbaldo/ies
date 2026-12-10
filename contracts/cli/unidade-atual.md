@@ -12,8 +12,8 @@ source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 
 `ies unidade atual` apresenta o rótulo da unidade ativa publicado em
 `lnkInfraUnidade` no HTML da tela Controle de Processos do SEI Web.
-O comando realiza somente **um GET autorizado** da mesma página que
-`ies unidade listar-processos` usa, com a configuração local existente.
+Com a sessão ativa, o comando realiza **um GET autorizado** da mesma
+página que `ies unidade listar-processos` usa.
 
 Não consulta outras unidades, não identifica a unidade por ID administrativo
 e **não altera** a unidade ativa da sessão. Não percorre paginação para
@@ -40,7 +40,11 @@ identidade. Se uma tabela estiver ausente, falhar com o subcódigo
 Rust tipado `tabela_ausente`; não publicar uma unidade extraída de
 página não verificada. `--unidade` ainda compara o rótulo exato.
 
-O orçamento continua **um GET autorizado**, sem novo login, POST ou
-mudança de unidade. A verificação estrutural não comprova autenticação,
-permissões, cobertura de páginas ou sessão válida fora da resposta.
+Se a consulta detectar uma sessão encerrada, o IES tenta renová-la com
+as credenciais configuradas e refaz a consulta quando a renovação passa.
+Se outro comando já tiver renovado a sessão, a consulta é refeita com a
+sessão nova. Quando a consulta é retomada, o JSON também publica
+`requisicoes` com o total do comando. Consulte as
+[jornadas de renovação](../../docs/performance/matriz-requisicoes-jornadas.md).
+A verificação se limita à estrutura da resposta exibida.
 Validação de efeitos live por instalação continua pendente.

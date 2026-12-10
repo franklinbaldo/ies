@@ -23,9 +23,9 @@ somar um segundo caminho de descoberta.
   pelo número requer uma leitura por lista tipada oferecida e o detalhe
   do bloco identificado. Some o Controle quando as três ofertas não
   estiverem confirmadas na mesma sessão e unidade. A inclusão de documentos consulta o Controle.
-- `—` identifica referências sem comando equivalente, agregados e
-  operações fora do tráfego SEI. Os comandos de repositório podem usar
-  sua própria rede.
+- `—` identifica referências sem comando equivalente, referências a um
+  comando já medido, agregados e operações fora do tráfego SEI.
+  Os comandos de repositório podem usar sua própria rede.
 - Mantenha uma linha por operação do [índice de evidências](../../contracts/evidencias/README.md)
   e dos [contratos da CLI](../../contracts/cli/). Ao mudar a navegação,
   atualize o cenário, as duas contagens e a fonte. Preserve as
