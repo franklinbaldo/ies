@@ -155,6 +155,18 @@ impl Contexto<'_> {
         }
     }
 
+    /// A árvore já conferiu origem, ação e processo. O formulário ainda será
+    /// lido e conferido antes de uma confirmação.
+    pub(super) fn aprender_relacionamento(&self, id: &str, url: &str) {
+        use crate::consulta_do_controlador::id_decimal;
+        if let (Some(sistema), Some(unidade)) = (&self.sistema_id, &self.unidade_id)
+            && id_decimal(url, "infra_sistema") == Ok(sistema.as_str())
+            && id_decimal(url, "infra_unidade_atual") == Ok(unidade.as_str())
+        {
+            self.aprender_link(AcaoDoSei::ProcedimentoRelacionar, id, url);
+        }
+    }
+
     /// O `action` da pesquisa rápida publicado nesta tela, se houver.
     pub(super) fn aprender_pesquisa_rapida(
         &self,
