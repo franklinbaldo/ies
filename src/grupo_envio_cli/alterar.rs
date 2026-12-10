@@ -221,6 +221,7 @@ fn reler<V: EnvioDoControle>(
     let lista = reler_lista_publicada(sessao, colheita, anterior, unidade, envio)?;
     conferir_unidade_publicada(&lista.html, unidade)?;
     let (_, linhas) = ler_pagina(&lista.html)?;
+    super::consulta_direta::colher_ofertas(&linhas, &lista.url, sessao.origem(), colheita);
     let linha = linhas
         .iter()
         .find(|l| l.item.id == plano.antes.id)
