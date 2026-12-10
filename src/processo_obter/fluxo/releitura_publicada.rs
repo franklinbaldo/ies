@@ -2,7 +2,7 @@ use super::{
     EnvioDoProcesso, ErroProcessoObter, Lida, PedidoDoProcesso, SessaoDoProcesso, preparar_abertura,
 };
 use crate::acao_do_sei::AcaoDoSei;
-use crate::arvore_processo::{ArvoreLida, EnderecoDaArvore};
+use crate::arvore_processo::{ArvoreLida, EnderecoDaArvore, ErroArvore};
 use crate::colheita_do_controle::compativel_com_unidade;
 use crate::consulta_do_controlador::id_decimal;
 use crate::indice_local::IndiceLocal;
@@ -59,18 +59,53 @@ pub(in crate::processo_obter) fn reler_arvore_publicada_com_html<V: EnvioDoProce
     }
     let (contexto, mut rede) = preparar_abertura(sessao, pedido, indice, envio)?;
     match rede.get(url)? {
-        Lida::Html { html, .. } => {
-            let aberta = ler_arvore_aberta(&contexto, &html, id)?;
-            let aberta =
-                crate::processo_obter::pastas::completar(&contexto, &mut rede, &html, aberta)?;
-            Ok(Some(aberta))
+        Lida::Html { html, .. } => match ler_arvore_aberta(&contexto, &html, id) {
+            Ok(aberta) => {
+                let aberta =
+                    crate::processo_obter::pastas::completar(&contexto, &mut rede, &html, aberta)?;
+                return Ok(Some(aberta));
+            }
+            Err(ErroArvore::NoDoProcessoAusenteNaArvore) => {}
+            Err(erro) => return Err(erro.into()),
+        },
+        Lida::Login => {
+            return Err(ErroProcessoObter::SessaoEncerrada(
+                crate::erro_publico::SessaoEncerrada,
+            ));
         }
-        Lida::Login => Err(ErroProcessoObter::SessaoEncerrada(
-            crate::erro_publico::SessaoEncerrada,
-        )),
-        Lida::Redirecionamento(_) | Lida::Falha(_) => {
-            contexto.esquecer_link(AcaoDoSei::ProcedimentoVisualizar, id);
-            Ok(None)
-        }
+        Lida::Redirecionamento(_) | Lida::Falha(_) => {}
     }
+    contexto.esquecer_link(AcaoDoSei::ProcedimentoVisualizar, id);
+    Ok(None)
+}
+
+#[cfg(test)]
+#[test]
+fn oferta_de_arvore_que_volta_sem_raiz_reabre_pelo_roteiro_normal() {
+    use crate::processo_concluir::escrita::leitura;
+    use crate::processo_concluir::tests_apoio as a;
+    use crate::processo_obter::{abrir_para_escrever, obter_processo};
+
+    let mut ambiente = a::ambiente();
+    ambiente.indice = IndiceLocal::desligado();
+    let arvore = || a::arvore(&[a::UNIDADE], a::vazio());
+    let mut respostas = a::abertura(arvore());
+    respostas.push(a::ok("<html><body>Árvore indisponível</body></html>"));
+    respostas.extend(a::abertura(arvore()));
+    let (lido, pedidos) = a::rodar_com(&ambiente, respostas, |sessao, nup, indice, rede| {
+        let pedido = leitura(nup, None, false);
+        let (_, acoes) = abrir_para_escrever(sessao, &pedido, indice, rede).unwrap();
+        let endereco = acoes.endereco_da_arvore.unwrap();
+        assert!(
+            reler_arvore_publicada(sessao, &pedido, indice, rede, &endereco, a::ID)
+                .unwrap()
+                .is_none()
+        );
+        obter_processo(sessao, &pedido, indice, rede).unwrap()
+    });
+    assert_eq!(lido.arvore.processo.id, a::ID);
+    let mut esperados = a::pedidos_da_abertura();
+    esperados.push(a::get(&a::url_arvore()));
+    esperados.extend(a::pedidos_da_abertura());
+    assert_eq!(pedidos, esperados);
 }
