@@ -17,7 +17,10 @@ pub(crate) fn botao_processo() -> &'static str {
 
 fn url(processo: &str, documento: Option<&str>, origem: &str) -> String {
     let (acao, doc) = match documento {
-        Some(doc) => ("documento_enviar_email", format!("&id_documento={doc}")),
+        Some(doc) => (
+            "documento_enviar_email",
+            format!("&id_documento={doc}&infra_sistema=100000100&infra_unidade_atual=110000001"),
+        ),
         None => ("procedimento_enviar_email", String::new()),
     };
     format!(
