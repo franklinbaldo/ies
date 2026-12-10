@@ -195,6 +195,7 @@ mod acervo {
             .rev()
             .find(|r| oferta(html(r).as_str(), documento).unwrap())
             .expect("Árvore anterior com oferta");
+        assert!(gravacao::parametro(anterior.interacao, "id_documento").is_empty());
         let antes = html(anterior);
         let nup = nup_declarado_na_arvore(antes.as_str()).expect("NUP anterior");
         let arvore = ler_arvore(antes.as_str(), &nup, &processo).unwrap();
