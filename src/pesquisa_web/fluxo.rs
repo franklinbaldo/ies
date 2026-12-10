@@ -48,6 +48,7 @@ pub(crate) struct SessaoDaBusca<'a> {
     pub(crate) url_do_controle: &'a str,
     pub(crate) origem: &'a str,
     pub(crate) cookie: &'a CookieDaSessao,
+    pub(crate) controle_do_relogin: Option<&'a TelaDoControle>,
 }
 
 /// O que o usuário pediu: termo (já validado pela borda), página opcional
@@ -126,12 +127,20 @@ fn ler_controle_interno<V: EnvioDoControle>(
             envio.get(url, cookie)
         },
     )?;
+    let unidade = conferir_unidade_do_controle(&tela, unidade_pedida)?;
+    Ok(ControleLido { tela, unidade })
+}
+
+fn conferir_unidade_do_controle(
+    tela: &TelaDoControle,
+    unidade_pedida: Option<&str>,
+) -> Result<String, ErroBuscaDeProcesso> {
     let unidade = unidade_do_controle(&tela.html)?;
     if unidade_pedida.is_some_and(|s| s.split_whitespace().collect::<Vec<_>>().join(" ") != unidade)
     {
         return Err(ErroBuscaDeProcesso::UnidadeDoControleDiferenteDaSolicitada);
     }
-    Ok(ControleLido { tela, unidade })
+    Ok(unidade)
 }
 
 use super::contato::Sugestao;

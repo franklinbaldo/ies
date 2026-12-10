@@ -59,7 +59,12 @@ fn resposta(canal: &mut impl Write, status: &str, cabecalhos: &[&str], corpo: &[
     canal.flush().unwrap();
 }
 
-fn comando_com_relogin(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> (Output, Trilha) {
+fn comando_com_relogin(
+    pasta: &Pasta,
+    args: &[&str],
+    estado: EstadoDeBusca,
+    sem_indice: bool,
+) -> (Output, Trilha) {
     let url_arquivo = pasta.0.join("url");
     let cookie_arquivo = pasta.0.join("cookie");
     let origem_arquivo = pasta.privado("origem-relogin", ORIGEM);
@@ -78,6 +83,7 @@ fn comando_com_relogin(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> (
 
     let (cert, identity) = certificado(&pasta.0);
     let diretorio = pasta.0.clone();
+    let oferece_pesquisa = args.contains(&"buscar");
     let args = args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
     let indice = pasta.0.join("perfil-indice").join("ies.sqlite3");
     let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -128,7 +134,7 @@ fn comando_com_relogin(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> (
             .env_remove("NO_PROXY")
             .env_remove("no_proxy")
             .env_remove("IES_CONFIG_FILE")
-            .env_remove("IES_SEM_INDICE")
+            .env("IES_SEM_INDICE", if sem_indice { "1" } else { "0" })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         let mut child = child.spawn().unwrap();
@@ -220,12 +226,22 @@ fn comando_com_relogin(pasta: &Pasta, args: &[&str], estado: EstadoDeBusca) -> (
                         3 if path
                             .starts_with("/sei/controlador.php?acao=procedimento_controlar") =>
                         {
-                            let html = b"<html><body><a id='lnkInfraUnidade' href='#'>TESTE</a><table id='tblProcessosRecebidos'><caption>0 registros:</caption></table><table id='tblProcessosGerados'><caption>0 registros:</caption></table></body></html>";
+                            let html = b"<html><body><a id='lnkInfraUnidade' href='#'>TESTE</a><table id='tblProcessosRecebidos'><caption>0 registros:</caption></table><table id='tblProcessosGerados'><caption>0 registros:</caption></table>";
+                            let menu = if oferece_pesquisa {
+                                format!(
+                                    "<a href='controlador.php?acao=protocolo_pesquisar&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={}'>Pesquisa</a>",
+                                    "4".repeat(64)
+                                )
+                            } else {
+                                String::new()
+                            };
+                            let html =
+                                [html.as_slice(), menu.as_bytes(), b"</body></html>"].concat();
                             resposta(
                                 &mut tls_stream,
                                 "200 OK",
                                 &["Content-Type: text/html; charset=UTF-8"],
-                                html,
+                                &html,
                             );
                             fase = 4;
                             trilha.relogin_completado = true;
@@ -305,6 +321,7 @@ fn oferta_de_um_comando_nao_sobrevive_ao_relogin_do_proximo() {
         &pasta,
         &["--json", "documento", "listar-versoes", TERMO_EXATO],
         EstadoDeBusca::DocumentoExato,
+        false,
     );
     assert!(
         saida.status.success(),
@@ -353,6 +370,7 @@ fn unidade_atual_aproveita_o_controle_do_proprio_relogin() {
         &pasta,
         &["--json", "--unidade", "TESTE", "unidade", "atual"],
         EstadoDeBusca::DocumentoExato,
+        false,
     );
     assert!(
         saida.status.success(),
@@ -366,4 +384,52 @@ fn unidade_atual_aproveita_o_controle_do_proprio_relogin() {
     assert!(trilha.relogin_completado && trilha.unidade_b_conferida);
     assert_eq!(trilha.pedidos_por_etapa, [1, 4, 0]);
     assert!(!trilha.a_pos_login);
+}
+
+#[test]
+fn relogin_reusa_controle_para_busca_documental_e_processual() {
+    for (dominio, termo, tipo, estado) in [
+        (
+            "documento",
+            TERMO_EXATO,
+            "documento_unico",
+            EstadoDeBusca::DocumentoExato,
+        ),
+        (
+            "processo",
+            "00002.000001/2026-00",
+            "processo_unico",
+            EstadoDeBusca::PaginasProcessuais,
+        ),
+    ] {
+        for sem_indice in [false, true] {
+            let pasta = Pasta::nova_com_indice();
+            let (saida, trilha) = comando_com_relogin(
+                &pasta,
+                &["--json", "--unidade", "TESTE", dominio, "buscar", termo],
+                estado,
+                sem_indice,
+            );
+            assert!(
+                saida.status.success(),
+                "{}; trilha={trilha:?}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+            let resultado: Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(resultado["unidade"], "TESTE");
+            assert_eq!(resultado["resultado"], tipo);
+            assert_eq!(resultado["relogin"], true);
+            assert_eq!(
+                resultado["requisicoes"], 7,
+                "{dominio}; sem índice {sem_indice}"
+            );
+            assert_eq!(trilha.pedidos_por_etapa, [1, 4, 2]);
+            assert_eq!(
+                &trilha.acoes[5..],
+                ["protocolo_pesquisar", "protocolo_pesquisar"]
+            );
+            assert!(trilha.relogin_completado && trilha.unidade_b_conferida);
+            assert!(!trilha.a_pos_login);
+        }
+    }
 }
