@@ -398,7 +398,7 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
                     alvo: &feito.id_destino,
                 },
             )
-            .is_some()
+            .is_some_and(|url| url_de_arvore_processual(url.url(), &feito.id_destino))
     });
     let mut arvore_documental = None;
     let destino = (|| {

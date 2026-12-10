@@ -94,6 +94,7 @@ pub(super) fn pelo_processo<V: EnvioDoProcesso, F: FimDaLeitura>(
     unidade_exigida: bool,
 ) -> Result<F::Lido, ErroDocumentoObter> {
     if !unidade_exigida
+        && contexto.unidade_pedida.is_none()
         && let Some(lido) = pelo_link_documental(contexto, sessao, rede, numero, leitura)?
     {
         return Ok(lido);
