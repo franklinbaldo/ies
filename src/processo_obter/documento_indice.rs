@@ -42,14 +42,7 @@ pub(super) fn pelo_indice<V: EnvioDoProcesso, F: FimDaLeitura>(
         return pela_oferta_da_busca(contexto, sessao, rede, numero, leitura);
     };
     let processo = contexto.com_nup(&nup);
-    if let Some(lido) = leitura.pela_lista_guardada(
-        &processo,
-        rede,
-        &guardado.id_procedimento,
-        &guardado.id_documento,
-        numero,
-        &nup,
-    )? {
+    if let Some(lido) = leitura.pela_lista_guardada(&processo, rede, Some(&guardado), numero)? {
         return Ok(Some(lido));
     }
     let arvore_guardada = if unidade_exigida {
@@ -124,6 +117,9 @@ pub(super) fn pelo_processo<V: EnvioDoProcesso, F: FimDaLeitura>(
     leitura: F,
     unidade_exigida: bool,
 ) -> Result<F::Lido, ErroDocumentoObter> {
+    if let Some(lido) = leitura.pela_lista_guardada(contexto, rede, None, numero)? {
+        return Ok(lido);
+    }
     if !unidade_exigida
         && contexto.unidade_pedida.is_none()
         && let ResultadoDoLinkDocumental::Lido(lido) =

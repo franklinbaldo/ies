@@ -15,7 +15,7 @@ use crate::documento_versoes::{
     ErroVersao, HistoricoDocumento, VersaoDocumento, interpretar_historico,
 };
 use crate::documento_web::{identidade_do_titulo, texto_do_corpo};
-use crate::indice_local::IndiceLocal;
+use crate::indice_local::{DocumentoGuardado, IndiceLocal};
 use crate::instalacao::Instalacao;
 use crate::rodape_do_documento::versao_do_rodape;
 
@@ -114,12 +114,15 @@ impl FimDaLeitura for SoHistorico {
         self,
         contexto: &Contexto<'_>,
         rede: &mut Rede<'_, V>,
-        id_procedimento: &str,
-        id_documento: &str,
+        guardado: Option<&DocumentoGuardado>,
         numero: &str,
-        nup: &str,
     ) -> Result<Option<ListaDeVersoes>, ErroDocumentoObter> {
-        if contexto.unidade_pedida.is_some() {
+        if contexto.unidade_pedida.is_some_and(|pedida| {
+            contexto
+                .indice
+                .unidade_observada(&contexto.instalacao, &contexto.geracao)
+                .is_none_or(|observada| !pedida.split_whitespace().eq(observada.split_whitespace()))
+        }) {
             return Ok(None);
         }
         let (Some(sistema), Some(unidade)) = (
@@ -128,6 +131,30 @@ impl FimDaLeitura for SoHistorico {
         ) else {
             return Ok(None);
         };
+        let encontrado;
+        let guardado = match guardado {
+            Some(guardado) => guardado,
+            None => {
+                let Some(documento) = contexto
+                    .indice
+                    .documento_por_numero(&contexto.instalacao, numero)
+                else {
+                    return Ok(None);
+                };
+                if contexto
+                    .indice
+                    .id_por_nup(&contexto.instalacao, contexto.nup)
+                    .as_deref()
+                    != Some(documento.id_procedimento.as_str())
+                {
+                    return Ok(None);
+                }
+                encontrado = documento;
+                &encontrado
+            }
+        };
+        let id_procedimento = &guardado.id_procedimento;
+        let id_documento = &guardado.id_documento;
         let alvo = format!("versoes:{id_procedimento}:{id_documento}");
         let Some(chave) = contexto.chave(AcaoDoSei::DocumentoVersaoListar, &alvo) else {
             return Ok(None);
@@ -179,7 +206,7 @@ impl FimDaLeitura for SoHistorico {
         };
         Ok(Some(ListaDeVersoes {
             numero: numero.to_owned(),
-            processo: nup.to_owned(),
+            processo: contexto.nup.to_owned(),
             historico,
             requisicoes: rede.requisicoes.total_u8(),
         }))
@@ -204,7 +231,12 @@ impl FimDaLeitura for SoHistorico {
             id_procedimento: &lido.processo.id,
         };
         let (historico, url) = ler_historico_publicado(rede, &no)?;
-        if contexto.unidade_pedida.is_none()
+        let unidade_conferida = contexto.unidade_pedida.is_none_or(|pedida| {
+            lido.unidade
+                .as_deref()
+                .is_some_and(|observada| pedida.split_whitespace().eq(observada.split_whitespace()))
+        });
+        if unidade_conferida
             && let (Some(sistema), Some(unidade)) = (
                 contexto.sistema_id.as_deref(),
                 contexto.unidade_id.as_deref(),

@@ -69,7 +69,7 @@ fn conferir_leituras(args: &[&str], quente_esperada: usize, remover_oferta: bool
         String::from_utf8_lossy(&fria.stderr)
     );
     let eventos_frios = fs::read_to_string(pasta.0.join("eventos")).unwrap();
-    conferir_indice_aquecido(&pasta, !args.contains(&"--unidade"));
+    conferir_indice_aquecido(&pasta, true);
     if remover_oferta {
         let banco = Connection::open(pasta.0.join("indice").join("ies.sqlite3")).unwrap();
         banco
@@ -115,7 +115,7 @@ fn conferir_leituras(args: &[&str], quente_esperada: usize, remover_oferta: bool
     let eventos_quentes: Vec<_> = eventos_quentes.lines().collect();
     assert_eq!(eventos_quentes.len(), quente_esperada);
     assert_eq!(eventos_quentes.last(), Some(&"GET documento_versao_listar"));
-    if args.contains(&"--unidade") {
+    if args.contains(&"--unidade") && remover_oferta {
         assert_eq!(
             eventos_quentes
                 .iter()
@@ -132,6 +132,13 @@ fn conferir_leituras(args: &[&str], quente_esperada: usize, remover_oferta: bool
     } else {
         assert_eq!(eventos_quentes, ["GET documento_versao_listar"]);
     }
+    if let Some(posicao) = frios.iter().position(|arg| *arg == "--unidade") {
+        frios[posicao + 1] = "OUTRA";
+        let recusada = executar(&pasta, &frios, 16);
+        let trilha = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+        assert!(!recusada.status.success(), "{trilha}");
+        assert!(!trilha.contains("GET documento_versao_listar"), "{trilha}");
+    }
 }
 
 #[test]
@@ -145,7 +152,7 @@ fn cli_repeticao_lista_versoes_reusa_oferta_confirmada() {
 }
 
 #[test]
-fn cli_lista_versoes_com_unidade_e_confere_a_tela_de_trabalho() {
+fn cli_lista_versoes_com_unidade_e_reusa_a_lista_confirmada() {
     conferir_leituras(
         &[
             "--json",
@@ -155,7 +162,7 @@ fn cli_lista_versoes_com_unidade_e_confere_a_tela_de_trabalho() {
             "listar-versoes",
             DOC,
         ],
-        3,
+        1,
         false,
     );
 }
@@ -173,7 +180,7 @@ fn cli_lista_versoes_com_unidade_e_processo_explicitos() {
             "listar-versoes",
             DOC,
         ],
-        3,
+        1,
         false,
     );
 }
