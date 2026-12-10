@@ -1,7 +1,7 @@
 //! Altera a descrição e substitui o único membro de um grupo publicado na unidade.
 use super::consulta::{Contato, Detalhes, campo, ler_contatos, ler_detalhes, limpo};
 use super::criacao::contato;
-use super::exclusao::{Pagina, abrir, id_lexical};
+use super::exclusao::{Pagina, abrir, id_lexical, reler_publicada};
 use super::oculto;
 use super::{ACAO, FORM, Grupo, linha_por_id, web};
 use crate::acao_do_sei::AcaoDoSei;
@@ -295,7 +295,7 @@ fn alterar<'a, V: EnvioDoControle>(
         let aviso =
             "Alteração do grupo de contatos não confirmada. Consulte o grupo antes de repetir";
         let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let relida = abrir(sessao, Some(&antes.unidade), colheita, envio).context(aviso)?;
+        let relida = reler_publicada(sessao, &antes, colheita, envio).context(aviso)?;
         let RespostaDoEnvio::Redirecionamento(retorno) = resposta.context(aviso)? else {
             anyhow::bail!(aviso);
         };

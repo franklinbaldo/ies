@@ -118,7 +118,7 @@ fn conferir(vizinho: bool, falha_releitura: bool) {
         .into_iter()
         .chain(LISTA)
         .chain([("POST", EXCLUIR)])
-        .chain(LISTA)
+        .chain([("GET", LISTAR)])
         .chain(
             (!falha_releitura)
                 .then_some(
@@ -134,7 +134,7 @@ fn conferir(vizinho: bool, falha_releitura: bool) {
         grupos,
         roteiro,
         false,
-        falha_releitura.then_some(6),
+        falha_releitura.then_some(5),
         |acao, corpo| {
             assert_eq!(acao, EXCLUIR);
             assert!(corpo.contains("&hdnInfraItemId=007&"));
@@ -171,7 +171,7 @@ fn conferir(vizinho: bool, falha_releitura: bool) {
             } else {
                 assert_eq!(
                     resultado,
-                    json!({"unidade":UNIDADE, "id_grupo":"007", "nome":"Grupo fictício", "confirmado":true, "requisicoes":5})
+                    json!({"unidade":UNIDADE, "id_grupo":"007", "nome":"Grupo fictício", "confirmado":true, "requisicoes":4})
                 );
             }
             if vizinho && !falha_releitura {
@@ -208,9 +208,11 @@ fn cadastra_rele_membro_e_nao_reutiliza_id_de_grupo_excluido() {
     let confirmacao = previa
         .clone()
         .chain([("POST", CADASTRAR)])
-        .chain(LISTA)
+        .chain([("GET", LISTAR)])
         .chain([("GET", CONSULTAR)]);
-    let exclusao = LISTA.into_iter().chain([("POST", EXCLUIR)]).chain(LISTA);
+    let exclusao = LISTA
+        .into_iter()
+        .chain([("POST", EXCLUIR), ("GET", LISTAR)]);
     let roteiro = previa
         .chain(confirmacao.clone())
         .chain(exclusao)
@@ -269,7 +271,7 @@ fn cadastra_rele_membro_e_nao_reutiliza_id_de_grupo_excluido() {
             confirmar.push("--confirmar");
             let primeiro = executar(&confirmar, true);
             assert_eq!(primeiro["id_grupo"], "1");
-            assert_eq!(primeiro["requisicoes"], 8);
+            assert_eq!(primeiro["requisicoes"], 7);
             assert_eq!(
                 primeiro["contato"],
                 json!({"id":"020", "nome":"Entidade distinta"})

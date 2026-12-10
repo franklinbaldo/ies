@@ -1,6 +1,6 @@
 //! Cadastro de grupo com seleção de contato existente e releitura por ID.
 use super::consulta::{Contato, campo, ler_detalhes, limpo};
-use super::exclusao::{Pagina, abrir, id_lexical};
+use super::exclusao::{Pagina, abrir, id_lexical, reler_publicada};
 use super::{ACAO, Grupo, oculto, web::Contexto};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
@@ -288,7 +288,7 @@ fn criar<'a, V: EnvioDoControle>(
         let aviso =
             "Cadastro do grupo de contatos não confirmado. Consulte o catálogo antes de repetir";
         let resposta = enviar_submissao_via(s, sessao.cookie(), |s, c| envio.post(s, c));
-        let relida = abrir(sessao, Some(&antes.unidade), colheita, envio).context(aviso)?;
+        let relida = reler_publicada(sessao, &antes, colheita, envio).context(aviso)?;
         let RespostaDoEnvio::Redirecionamento(retorno) = resposta.context(aviso)? else {
             anyhow::bail!(aviso);
         };

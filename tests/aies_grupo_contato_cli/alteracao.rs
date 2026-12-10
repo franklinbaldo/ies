@@ -14,7 +14,7 @@ fn altera_membro_e_descricao_preservando_grupos_vizinhos_e_id_lexical() {
         .clone()
         .chain(previa)
         .chain([("POST", ALTERAR)])
-        .chain(LISTA)
+        .chain([("GET", LISTAR)])
         .chain([("GET", CONSULTAR)])
         .collect();
     verificar_bancada(
@@ -79,7 +79,7 @@ fn altera_membro_e_descricao_preservando_grupos_vizinhos_e_id_lexical() {
             let confirmado = executar(&args, true);
             let mut esperado = previa;
             esperado["confirmado"] = true.into();
-            esperado["requisicoes"] = 9.into();
+            esperado["requisicoes"] = 8.into();
             assert_eq!(confirmado, esperado);
         },
     );
@@ -102,7 +102,7 @@ fn conferir_mutacoes(reusar: bool) {
     let cadastro = previa_cadastro
         .clone()
         .chain([("POST", CADASTRAR)])
-        .chain(catalogo())
+        .chain([("GET", LISTAR)])
         .chain([("GET", CONSULTAR)]);
     let previa = catalogo().chain([
         ("GET", CONSULTAR),
@@ -118,14 +118,14 @@ fn conferir_mutacoes(reusar: bool) {
         .chain(previa.clone())
         .chain(previa)
         .chain([("POST", ALTERAR)])
-        .chain(catalogo())
+        .chain([("GET", LISTAR)])
         .chain([("GET", CONSULTAR)])
         .chain(LISTA)
         .chain([("GET", CONSULTAR)])
         .chain(catalogo())
         .chain(catalogo())
         .chain([("POST", EXCLUIR)])
-        .chain(catalogo())
+        .chain([("GET", LISTAR)])
         .chain(catalogo())
         .chain(cadastro)
         .collect();
@@ -196,7 +196,7 @@ fn conferir_mutacoes(reusar: bool) {
             let id = primeiro["id_grupo"].as_str().unwrap();
             assert_eq!(id, "1");
             assert_eq!(primeiro["confirmado"], true);
-            assert_eq!(primeiro["requisicoes"], 8 - 2 * economia);
+            assert_eq!(primeiro["requisicoes"], 7 - economia);
             let mut alterar = vec![
                 "grupo-contato",
                 "alterar",
@@ -218,7 +218,7 @@ fn conferir_mutacoes(reusar: bool) {
             assert_eq!(recibo["descricao_anterior"], "Inicial");
             assert_eq!(recibo["contato_anterior"]["id"], "020");
             assert_eq!(recibo["confirmado"], true);
-            assert_eq!(recibo["requisicoes"], 9 - 2 * economia);
+            assert_eq!(recibo["requisicoes"], 8 - economia);
             let detalhe = executar(&["grupo-contato", "obter", id], true);
             assert_eq!(
                 detalhe,
@@ -238,7 +238,7 @@ fn conferir_mutacoes(reusar: bool) {
                 executar(&["grupo-contato", "excluir", id, "--confirmar"], true),
                 json!({
                     "unidade": UNIDADE, "id_grupo": id, "nome": "Grupo composto",
-                    "confirmado": true, "requisicoes": 5 - 2 * economia
+                    "confirmado": true, "requisicoes": 4 - economia
                 })
             );
             assert_eq!(
