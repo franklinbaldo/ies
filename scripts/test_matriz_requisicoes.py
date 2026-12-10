@@ -21,6 +21,7 @@ PARTES_DAS_JORNADAS = (
     "matriz-requisicoes-jornadas.md",
     "matriz-requisicoes-jornadas-busca.md",
     "matriz-requisicoes-jornadas-unidades.md",
+    "matriz-requisicoes-jornadas-processos.md",
 )
 OPERACAO = r"[a-z0-9_]+\.[a-z0-9_-]+"
 LINK = r"\]\(<?([^<>\s)]+)>?\)"
