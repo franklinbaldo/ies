@@ -346,6 +346,16 @@ fn executar_listagem_web_na_pasta<const N: usize>(
     contexto: &str,
     preparar: impl FnOnce(&str) -> [(&'static str, String); N],
 ) -> Output {
+    executar_listagem_web_na_pasta_com_indice(pasta, argumentos, contexto, true, preparar)
+}
+
+fn executar_listagem_web_na_pasta_com_indice<const N: usize>(
+    pasta: &Pasta,
+    argumentos: &[&str],
+    contexto: &str,
+    indice_ligado: bool,
+    preparar: impl FnOnce(&str) -> [(&'static str, String); N],
+) -> Output {
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
     let hash = "a".repeat(64);
@@ -392,7 +402,7 @@ fn executar_listagem_web_na_pasta<const N: usize>(
         .env_remove("IES_CONFIG_FILE")
         .env_remove("IES_CREDENCIAIS_FILE")
         .env_remove("IES_INDICE_FILE")
-        .env_remove("IES_SEM_INDICE")
+        .env("IES_SEM_INDICE", if indice_ligado { "0" } else { "1" })
         .output()
         .unwrap();
     tunel.join().unwrap();
