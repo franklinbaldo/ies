@@ -153,14 +153,15 @@ fn envio_com_unidade_explicita_rele_a_situacao_apos_post() {
             let custo_do_envio = json(&saidas[1])["requisicoes"].as_u64().unwrap() as usize;
             let (_, trilha_envio) = trilha.split_at(custo_da_previa);
             assert_eq!(custo_do_envio, trilha_envio.len(), "{trilha:?}");
-            let [escrita] = trilha_envio
+            let envios = trilha_envio
                 .iter()
-                .enumerate()
-                .filter_map(|(i, pedido)| (pedido == "POST procedimento_enviar").then_some(i))
-                .collect::<Vec<_>>()[..]
-            else {
-                panic!("Esperava um único envio: {trilha:?}");
-            };
+                .filter(|pedido| *pedido == "POST procedimento_enviar")
+                .count();
+            assert_eq!(envios, 1, "{trilha:?}");
+            let escrita = trilha_envio
+                .iter()
+                .position(|pedido| pedido == "POST procedimento_enviar")
+                .expect("a confirmação envia um POST");
             assert!(
                 trilha_envio[escrita + 1..]
                     .iter()
@@ -172,6 +173,7 @@ fn envio_com_unidade_explicita_rele_a_situacao_apos_post() {
             } else {
                 &["DESTINO"]
             };
+            assert_eq!(json(&saidas[1])["depois"], serde_json::json!(unidades));
             assert_eq!(estado.aberto_em, unidades);
             eprintln!(
                 "envio explícito: manter={manter}, sem_indice={sem_indice}, prévia={custo_da_previa}, confirmação={custo_do_envio}; HTTP {trilha:?}"
