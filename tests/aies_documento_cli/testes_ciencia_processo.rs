@@ -517,10 +517,11 @@ fn processo_ciente_com_unidade_explicita_rele_a_atividade() {
             .position(|p| p == "GET procedimento_ciencia")
             .unwrap();
         assert!(
-            trilha[escrita + 1..].ends_with(&[
-                String::from("GET procedimento_visualizar"),
-                String::from("GET protocolo_ciencia_listar"),
-            ]),
+            trilha[escrita + 1..]
+                == [
+                    String::from("GET procedimento_visualizar"),
+                    String::from("GET protocolo_ciencia_listar"),
+                ],
             "{trilha:?}"
         );
         let banco = Connection::open(pasta.0.join("anti-ies.sqlite3")).unwrap();
