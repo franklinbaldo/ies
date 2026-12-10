@@ -85,7 +85,6 @@ fn exercitar(acao: &'static str, reusar: bool) {
     escuta.set_nonblocking(true).unwrap();
     let fria = [("GET", "procedimento_controlar"), ("GET", ACAO)];
     let lista = &fria[usize::from(reusar)..];
-    let detalhe = lista.iter().copied().chain([("GET", CONSULTAR)]);
     let mut roteiro = Vec::new();
     if reusar {
         roteiro.extend(fria);
@@ -94,7 +93,10 @@ fn exercitar(acao: &'static str, reusar: bool) {
     if acao != EXCLUIR {
         roteiro.push(("GET", acao));
     }
-    roteiro.extend(detalhe.clone());
+    if !reusar {
+        roteiro.extend_from_slice(lista);
+    }
+    roteiro.push(("GET", CONSULTAR));
     roteiro.extend_from_slice(lista);
     if acao != EXCLUIR {
         roteiro.push(("GET", acao));
@@ -102,7 +104,10 @@ fn exercitar(acao: &'static str, reusar: bool) {
     roteiro.extend([("POST", acao), ("GET", ACAO)]);
     if acao != EXCLUIR {
         roteiro.push(("GET", CONSULTAR));
-        roteiro.extend(detalhe);
+        if !reusar || acao == CADASTRAR {
+            roteiro.extend_from_slice(lista);
+        }
+        roteiro.push(("GET", CONSULTAR));
     } else {
         roteiro.extend_from_slice(lista);
     }

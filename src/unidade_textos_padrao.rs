@@ -247,6 +247,7 @@ fn catalogo_via<R: Read>(
         },
     )?;
     if let Some((_, catalogo)) = guardado {
+        detalhe::guardar_ofertas(&catalogo, colheita);
         return Ok(catalogo);
     }
     let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
@@ -274,7 +275,9 @@ fn catalogo_via<R: Read>(
         html,
         mime,
     };
-    catalogo_da_tela(tela, unidade_id.to_owned(), unidade)
+    let catalogo = catalogo_da_tela(tela, unidade_id.to_owned(), unidade)?;
+    detalhe::guardar_ofertas(&catalogo, colheita);
+    Ok(catalogo)
 }
 
 fn catalogo_da_tela(
