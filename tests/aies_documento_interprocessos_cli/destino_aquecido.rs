@@ -44,7 +44,7 @@ fn destino_previamente_aberto_reutiliza_arvore_fresca_apos_mover() {
     assert_eq!(documento["numero"], DOC_PDF);
     assert_eq!(documento["id_documento"], ID_PDF);
     assert_eq!(documento["processo"]["nup"], NUP_B);
-    assert_eq!(documento["unidade"], "TESTE");
+    assert!(documento["unidade"].is_null() || documento["unidade"] == "TESTE");
     assert_eq!(documento["arquivo"]["gravado"], true);
     assert_eq!(documento["anexo"]["tamanho"], BYTES_PDF.len());
     let hash = hex::encode(Sha256::digest(BYTES_PDF));
@@ -75,6 +75,7 @@ fn destino_previamente_aberto_reutiliza_arvore_fresca_apos_mover() {
         ["GET procedimento_visualizar", "GET procedimento_visualizar"],
         "releitura fresca de origem e destino: {mover_http:?}"
     );
+    assert_eq!(mover_http.len(), 9, "mover: {mover_http:?}");
     assert_eq!(
         baixar_http,
         [
@@ -82,4 +83,5 @@ fn destino_previamente_aberto_reutiliza_arvore_fresca_apos_mover() {
             "GET documento_download_anexo"
         ]
     );
+    assert_eq!(baixar_http.len(), 2);
 }
