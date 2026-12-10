@@ -33,6 +33,20 @@ pub(crate) enum ErroProcessoComentarios {
     SessaoEncerrada(#[source] crate::erro_publico::SessaoEncerrada),
 }
 
+impl ErroProcessoComentarios {
+    pub(crate) fn sessao_encerrada(&self) -> bool {
+        match self {
+            Self::Abertura(erro) => erro.sessao_encerrada(),
+            Self::Transporte(erro) => erro.sessao_encerrada(),
+            Self::SessaoEncerrada(_) => true,
+            Self::Barra(_)
+            | Self::Leitura(_)
+            | Self::ComentariosNaoOferecidos
+            | Self::RedirecionamentoNaoComprovado => false,
+        }
+    }
+}
+
 fn endereco_do_cadastro_vazio(
     instalacao: &crate::instalacao::Instalacao,
     localizacao: Option<&str>,
@@ -127,8 +141,42 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
 
 #[cfg(test)]
 mod tests {
-    use super::endereco_do_cadastro_vazio;
+    use super::{ErroProcessoComentarios, endereco_do_cadastro_vazio};
     use crate::instalacao::Instalacao;
+
+    #[test]
+    fn somente_falhas_tipadas_de_sessao_disparam_relogin() {
+        assert!(
+            ErroProcessoComentarios::SessaoEncerrada(crate::erro_publico::SessaoEncerrada)
+                .sessao_encerrada()
+        );
+        assert!(
+            ErroProcessoComentarios::Transporte(
+                crate::transporte::FalhaTransporte::PaginaDeLoginRecebidaNoControle
+            )
+            .sessao_encerrada()
+        );
+        assert!(
+            !ErroProcessoComentarios::Transporte(
+                crate::transporte::FalhaTransporte::BloqueioDeSegurancaDaInstalacao(
+                    crate::transporte::StatusHttpRecusado::sem_mensagem(403)
+                )
+            )
+            .sessao_encerrada()
+        );
+        assert!(
+            !ErroProcessoComentarios::Transporte(crate::transporte::FalhaTransporte::Status(
+                crate::transporte::StatusHttpRecusado::sem_mensagem(403)
+            ))
+            .sessao_encerrada()
+        );
+        assert!(
+            !ErroProcessoComentarios::Transporte(crate::transporte::FalhaTransporte::Status(
+                crate::transporte::StatusHttpRecusado::sem_mensagem(401)
+            ))
+            .sessao_encerrada()
+        );
+    }
 
     #[test]
     fn cadastro_vazio_exige_mesma_origem_acao_e_identidade() {
