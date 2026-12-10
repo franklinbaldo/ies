@@ -387,19 +387,23 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     })();
     let geracao = crate::sessao_login::geracao_da_sessao(&aberto.cookie);
     let unidade_link = crate::indice_local::unidade_dos_links(sessao.url_do_controle).ok();
-    let arvore_destino_guardada = unidade_link.as_deref().is_some_and(|unidade| {
-        indice
-            .link(
-                &instalacao,
-                crate::indice_local::ChaveDoLink {
-                    geracao_sessao: &geracao,
-                    unidade,
-                    acao: AcaoDoSei::ProcedimentoVisualizar,
-                    alvo: &feito.id_destino,
-                },
-            )
-            .is_some_and(|url| url_de_arvore_processual(url.url(), &feito.id_destino))
-    });
+    let arvore_destino_guardada = indice
+        .id_por_nup(&instalacao, &feito.processo_destino)
+        .as_deref()
+        == Some(feito.id_destino.as_str())
+        && unidade_link.as_deref().is_some_and(|unidade| {
+            indice
+                .link(
+                    &instalacao,
+                    crate::indice_local::ChaveDoLink {
+                        geracao_sessao: &geracao,
+                        unidade,
+                        acao: AcaoDoSei::ProcedimentoVisualizar,
+                        alvo: &feito.id_destino,
+                    },
+                )
+                .is_some_and(|url| url_de_arvore_processual(url.url(), &feito.id_destino))
+        });
     let mut arvore_documental = None;
     let destino = (|| {
         if !arvore_destino_guardada
