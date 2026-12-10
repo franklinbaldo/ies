@@ -370,6 +370,7 @@ pub(crate) fn executar_atribuicao<V: EnvioDoProcesso>(
         &mut rede,
         submissao,
         &link,
+        acoes.endereco_da_arvore.as_ref(),
     )
 }
 
@@ -381,6 +382,7 @@ fn finalizar_atribuicao<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     submissao: crate::formulario_web::SubmissaoDerivada,
     oferta: &crate::marcadores_processo::EnderecoDosMarcadores,
+    arvore: Option<&crate::arvore_processo::EnderecoDaArvore>,
 ) -> anyhow::Result<()> {
     let (sessao, indice, pedido) = contexto;
     let (nup, (id, unidade), (rotulo, texto)) = efeito;
@@ -401,16 +403,22 @@ fn finalizar_atribuicao<V: EnvioDoProcesso>(
             if aceite_da_atribuicao(redir, id)
     );
     // Segunda leitura independente: não confiar no próprio POST nem repetir.
-    let presente =
-        releitura_de_marcadores(sessao, indice, pedido, rede, (id, unidade), Some(oferta)).map(
-            |lidos| {
-                lidos.itens.iter().any(|m| {
-                    m.id == rotulo.id
-                        && m.nome == rotulo.nome
-                        && texto_relido(m.texto.as_deref(), CampoDeTexto::de(texto))
-                })
-            },
-        );
+    let presente = releitura_de_marcadores(
+        sessao,
+        indice,
+        pedido,
+        rede,
+        (id, unidade),
+        Some(oferta),
+        arvore,
+    )
+    .map(|lidos| {
+        lidos.itens.iter().any(|m| {
+            m.id == rotulo.id
+                && m.nome == rotulo.nome
+                && texto_relido(m.texto.as_deref(), CampoDeTexto::de(texto))
+        })
+    });
     if !aceito || !matches!(presente, Ok(true)) {
         return Err(FalhaDaMarcacao::AtribuicaoNaoConfirmada {
             requisicoes: rede.feitas(),

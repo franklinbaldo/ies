@@ -3,6 +3,7 @@
 //! Não executa escrita remota nem presume catálogo ausente na tela.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo;
+use crate::arvore_processo::{EnderecoDaArvore, ler_link_dos_marcadores};
 use crate::colheita_do_controle::compativel_com_unidade;
 use crate::consulta_do_controlador::id_decimal;
 use crate::formulario_web::CampoDeTexto;
@@ -12,7 +13,7 @@ use crate::marcadores_processo::{EnderecoDosMarcadores, MarcadoresLidos, TelaDos
 use crate::processo_concluir::escrita::Contador;
 use crate::processo_obter::{
     EnvioDoProcesso, ErroProcessoObter, Marcadores, PedidoDoProcesso, SessaoDoProcesso,
-    obter_processo,
+    obter_processo, reler_html_da_arvore_publicada,
 };
 use crate::transporte::decodificar_resposta;
 
@@ -187,10 +188,24 @@ pub(crate) fn releitura_de_marcadores<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     processo: (&str, &str),
     oferta: Option<&EnderecoDosMarcadores>,
+    arvore_validada: Option<&EnderecoDaArvore>,
 ) -> Result<MarcadoresLidos, ErroDaReleitura> {
     let (id, unidade) = processo;
     if let Some(oferta) = oferta
         && let Some(lidos) = ler_lista_publicada(sessao, pedido, rede, oferta, (id, unidade))
+    {
+        return Ok(lidos);
+    }
+    if let (Some(oferta), Some(arvore)) = (oferta, arvore_validada)
+        && let Some(lidos) = reler_lista_pela_arvore_fresca(
+            sessao,
+            indice,
+            pedido,
+            rede,
+            (id, unidade),
+            oferta,
+            arvore,
+        )?
     {
         return Ok(lidos);
     }
@@ -207,6 +222,36 @@ pub(crate) fn releitura_de_marcadores<V: EnvioDoProcesso>(
         )),
         Marcadores::Omitidos => Err(ErroDaReleitura::Marcadores(ErroMarcar::MarcadoresNaoLidos)),
     }
+}
+
+/// Se a URL da lista deixar de publicar a tabela, a árvore validada na
+/// abertura pode publicar uma URL renovada. A árvore é relida depois do POST;
+/// seu HTML só serve para extrair a nova oferta assinada.
+fn reler_lista_pela_arvore_fresca<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    indice: &IndiceLocal,
+    pedido: &PedidoDoProcesso<'_>,
+    rede: &mut Contador<'_, V>,
+    processo: (&str, &str),
+    oferta_desmentida: &EnderecoDosMarcadores,
+    arvore: &EnderecoDaArvore,
+) -> Result<Option<MarcadoresLidos>, ErroDaReleitura> {
+    let (id, _) = processo;
+    let Some(html) = reler_html_da_arvore_publicada(sessao, pedido, indice, rede, arvore, id)
+        .map_err(ErroDaReleitura::Processo)?
+    else {
+        return Ok(None);
+    };
+    let Some(instalacao) = Instalacao::interpretar(sessao.origem) else {
+        return Ok(None);
+    };
+    let Ok(Some(oferta)) = ler_link_dos_marcadores(&instalacao, html.as_str(), id) else {
+        return Ok(None);
+    };
+    if oferta.as_str() == oferta_desmentida.as_str() {
+        return Ok(None);
+    }
+    Ok(ler_lista_publicada(sessao, pedido, rede, &oferta, processo))
 }
 
 /// Relê a oferta assinada do processo na instalação e unidade da sessão.
