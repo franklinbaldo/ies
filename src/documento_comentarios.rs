@@ -227,9 +227,8 @@ fn ler_documento(
     pedido: &PedidoDoDocumento<'_>,
     indice: &crate::indice_local::IndiceLocal,
 ) -> Result<LeituraDosComentarios, FalhaDaLeituraDosComentarios> {
-    let instalacao = Instalacao::interpretar(sessao.origem).ok_or_else(|| {
-        FalhaDaLeituraDosComentarios::Outra("InstalacaoInvalida".to_owned())
-    })?;
+    let instalacao = Instalacao::interpretar(sessao.origem)
+        .ok_or_else(|| FalhaDaLeituraDosComentarios::Outra("InstalacaoInvalida".to_owned()))?;
     let mut envio = EnvioHttps;
     let mut rede = Contador::novo(&mut envio);
     let aberto = abrir_documento_na_arvore(sessao, pedido, indice, &mut rede)?;
@@ -252,9 +251,7 @@ fn ler_documento(
             .chain()
             .any(|causa| causa.is::<crate::erro_publico::SessaoEncerrada>())
         {
-            FalhaDaLeituraDosComentarios::SessaoEncerrada(
-                crate::erro_publico::SessaoEncerrada,
-            )
+            FalhaDaLeituraDosComentarios::SessaoEncerrada(crate::erro_publico::SessaoEncerrada)
         } else {
             FalhaDaLeituraDosComentarios::Outra(erro.to_string())
         }

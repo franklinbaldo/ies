@@ -191,6 +191,7 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
         let tls = TlsAcceptor::new(identidade).unwrap();
         let mut eventos = Vec::new();
         let mut fase = 0u8;
+        let mut assinatura_a_pos_login = false;
         let mut child = Command::new(env!("CARGO_BIN_EXE_ies"));
         child
             .args([
@@ -236,6 +237,9 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
                     let cab = std::str::from_utf8(&wire[..fim]).unwrap();
                     let linha = cab.lines().next().unwrap();
                     let path = linha.split_whitespace().nth(1).unwrap();
+                    if fase >= 4 && path.contains(&"a".repeat(64)) {
+                        assinatura_a_pos_login = true;
+                    }
                     let acao = if path.contains("login.php") {
                         "login"
                     } else if path.contains("inicializar.php") {
@@ -256,12 +260,20 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
                     ));
                     match fase {
                         0 => {
-                            responder(&mut canal, "200 OK", &["Content-Type: text/html"], LOGIN);
+                            responder(
+                                &mut canal,
+                                "200 OK",
+                                &["Content-Type: text/html; charset=UTF-8"],
+                                LOGIN,
+                            );
                             fase = 1;
                         }
-                        1 if path == "/" => {
-                            responder(&mut canal, "200 OK", &["Content-Type: text/html"], LOGIN)
-                        }
+                        1 if path == "/" => responder(
+                            &mut canal,
+                            "200 OK",
+                            &["Content-Type: text/html; charset=UTF-8"],
+                            LOGIN,
+                        ),
                         1 if path.starts_with("/sip/login.php") => {
                             responder(
                                 &mut canal,
@@ -308,9 +320,13 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
                 Err(e) => panic!("proxy: {e}"),
             }
         }
-        (child.wait_with_output().unwrap(), eventos)
+        (
+            child.wait_with_output().unwrap(),
+            eventos,
+            assinatura_a_pos_login,
+        )
     });
-    let (saida, eventos) = proxy_thread.join().unwrap();
+    let (saida, eventos, assinatura_a_pos_login) = proxy_thread.join().unwrap();
     parar.store(true, Ordering::Relaxed);
     backend_thread.join().unwrap();
     assert!(
@@ -339,5 +355,9 @@ fn comentarios_documentais_refaz_leitura_com_sessao_nova_e_conta_tentativa() {
         eventos
             .iter()
             .any(|e| e.starts_with("GET comentario_listar B"))
+    );
+    assert!(
+        !assinatura_a_pos_login,
+        "URL assinada A reutilizada após o relogin: {eventos:?}"
     );
 }
