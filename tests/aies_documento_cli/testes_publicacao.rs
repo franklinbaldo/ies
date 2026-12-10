@@ -356,3 +356,88 @@ fn expirar_oferta_de_lista(pasta: &Pasta) {
         .unwrap();
     assert_eq!(alteradas, 1);
 }
+
+#[test]
+fn agendamento_com_unidade_explicita_rele_a_lista_apos_post() {
+    for com_indice in [false, true] {
+        let pasta = Pasta::nova();
+        let (banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), true, 1, false);
+        publicacao_documento::registrar(
+            &banco,
+            &instalacao,
+            CENARIO,
+            "7",
+            "42",
+            &Publicacao {
+                numero: DOC.into(),
+                agendamento: None,
+                tipo: "Despacho".into(),
+                veiculo: "Boletim sintético".into(),
+                data: "31/12/2026".into(),
+                motivo: "Publicação".into(),
+                resumo: String::new(),
+            },
+        )
+        .unwrap();
+        let indice = if com_indice {
+            "__indice"
+        } else {
+            "__sem_indice"
+        };
+        let mut args = vec![
+            "--json",
+            "documento",
+            "agendar-publicacao",
+            DOC,
+            "--unidade",
+            "TESTE",
+            "--data",
+            "2027-01-02",
+            "--resumo",
+            "Resumo & publicação",
+            indice,
+            "__medir",
+            "__eventos",
+        ];
+        let ler = || {
+            publicacao_documento::ler(&banco, &instalacao, CENARIO, "7", "42")
+                .unwrap()
+                .unwrap()
+        };
+
+        let previa = executar(&pasta, &args, 16);
+        assert!(previa.status.success(), "{previa:?}");
+        let previa = json(&previa);
+        assert_eq!(previa["agendado"], false);
+        assert_eq!(previa["requisicoes"], 5);
+        assert!(ler().agendamento.is_none());
+
+        args.push("--confirmar");
+        let confirmado = executar(&pasta, &args, 16);
+        assert!(confirmado.status.success(), "{confirmado:?}");
+        let efeito = json(&confirmado);
+        assert_eq!(efeito["agendado"], true);
+        assert_eq!(efeito["numero"], DOC);
+        assert_eq!(efeito["data"], "02/01/2027");
+        let agendado = ler();
+        assert!(agendado.agendamento.is_some());
+        assert_eq!(agendado.resumo, "Resumo & publicação");
+
+        let eventos = fs::read_to_string(pasta.0.join("eventos")).unwrap();
+        assert_eq!(efeito["requisicoes"], eventos.lines().count(), "{eventos}");
+        conferir_releitura(
+            &pasta,
+            "POST publicacao_agendar",
+            com_indice,
+            &[
+                "GET procedimento_trabalhar",
+                "GET procedimento_visualizar",
+                "GET publicacao_listar",
+            ],
+        );
+        eprintln!(
+            "agendamento explícito: índice={com_indice}, prévia={}, confirmação={}: {eventos}",
+            previa["requisicoes"], efeito["requisicoes"]
+        );
+    }
+}
