@@ -98,8 +98,9 @@ fn oferta_direta_reduz_lista_processual_sem_unidade_explicita() {
     assert_eq!(
         direta["requisicoes"],
         1,
-        "stderr={}; eventos={eventos:?}",
-        String::from_utf8_lossy(&resultados.0.stderr)
+        "stderr primeira={}; segunda={}; eventos={eventos:?}",
+        String::from_utf8_lossy(&resultados.0.stderr),
+        String::from_utf8_lossy(&resultados.1.stderr)
     );
     assert_eq!(sem_indice["requisicoes"], 4);
     assert_eq!(
@@ -125,7 +126,8 @@ fn oferta_direta_de_lista_vazia_acrescenta_get_do_cadastro() {
         || estado(Modo::LeituraVazia),
         |chamar| {
             let comando = ["--json", "processo", "comentarios", NUP];
-            (chamar(&comando), chamar(&comando))
+            let direta = [&comando[..], &["__diagnosticar_comentarios"][..]].concat();
+            (chamar(&comando), chamar(&direta))
         },
     );
     let ler = |saida: &Output| {
