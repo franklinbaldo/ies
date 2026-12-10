@@ -20,6 +20,7 @@ use anyhow::{Context, ensure};
 use serde_json::json;
 
 mod abertura;
+pub(crate) use abertura::guardar_oferta;
 
 const ACAO: AcaoDoSei = AcaoDoSei::DocumentoAlterar;
 const FLAG: &str = "hdnFlagDocumentoCadastro";

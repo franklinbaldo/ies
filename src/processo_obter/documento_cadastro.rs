@@ -1,5 +1,5 @@
 //! Cadastro compartilhado: propriedades e anexo externo sem .src (#60).
-use super::{ErroDocumentoObter, fora_de_palpite};
+use super::{ErroDocumentoObter, LeituraDoNo, fora_de_palpite};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::EnderecoDoConteudo;
 use crate::instalacao::Instalacao;
@@ -19,10 +19,10 @@ pub(super) fn ler<V: EnvioDoProcesso>(
     arvore: &str,
     documento: &str,
     processo: &str,
-    pedir_propriedades: bool,
+    pedido: LeituraDoNo<'_>,
     buscar_anexo: bool,
 ) -> Result<Cadastro, ErroDocumentoObter> {
-    if !pedir_propriedades && !buscar_anexo {
+    if !pedido.propriedades && !buscar_anexo {
         return Ok(Cadastro {
             propriedades: PropriedadesDocumento::NaoPedidas,
             anexo: None,
@@ -70,6 +70,15 @@ pub(super) fn ler<V: EnvioDoProcesso>(
     };
     let mut lidas = propriedades_documento::ler_formulario(&html, documento, processo)
         .map_err(ErroDocumentoObter::Cadastro)?;
+    propriedades_documento::alterar::guardar_oferta(
+        instalacao,
+        pedido.indice,
+        pedido.url_do_controle,
+        &rede.cookie,
+        (processo, documento),
+        &link,
+        &html,
+    );
     lidas.fonte = link.fonte;
     let anexo = if buscar_anexo {
         propriedades_documento::ler_anexo_publicado(instalacao, &html, documento, processo)
@@ -78,7 +87,7 @@ pub(super) fn ler<V: EnvioDoProcesso>(
         None
     };
     Ok(Cadastro {
-        propriedades: if pedir_propriedades {
+        propriedades: if pedido.propriedades {
             PropriedadesDocumento::Lidas(lidas)
         } else {
             PropriedadesDocumento::NaoPedidas
