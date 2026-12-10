@@ -52,17 +52,201 @@ fn endereco_do_cadastro_vazio(
     localizacao: Option<&str>,
     lista: &str,
     id: &str,
+    unidade: &str,
 ) -> Result<String, ErroProcessoComentarios> {
     let consulta = localizacao
         .and_then(|loc| crate::formulario_web::consulta_do_controlador(loc, lista))
         .ok_or(ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
-    crate::arvore_processo::conferir_endereco_relativo(
+    let url = crate::arvore_processo::conferir_endereco_relativo(
         instalacao,
         &format!("controlador.php?{consulta}"),
         crate::acao_do_sei::AcaoDoSei::ComentarioCadastrar,
         id,
     )
-    .map_err(|_| ErroProcessoComentarios::RedirecionamentoNaoComprovado)
+    .map_err(|_| ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
+    conferir_unidade_da_consulta(&format!("controlador.php?{consulta}"), unidade)?;
+    Ok(url)
+}
+
+fn conferir_unidade_da_consulta(url: &str, unidade: &str) -> Result<(), ErroProcessoComentarios> {
+    let consulta = url
+        .split_once('?')
+        .map(|(_, consulta)| consulta)
+        .ok_or(ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
+    let consulta = crate::consulta_do_controlador::ConsultaDoControlador::ler(consulta)
+        .map_err(|_| ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
+    if consulta.unico("infra_unidade_atual").ok() != Some(unidade)
+        || unidade.is_empty()
+        || !unidade.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
+    }
+    Ok(())
+}
+
+fn acao_do_formulario(html: &crate::tela_html::HtmlServido, formulario: &str) -> Option<String> {
+    let dom = crate::tela_html::arvore(html);
+    let forms = dom.com_id(formulario).collect::<Vec<_>>();
+    let [form] = forms.as_slice() else {
+        return None;
+    };
+    (form.nome() == "form")
+        .then(|| form.atributo("action").map(str::to_owned))
+        .flatten()
+}
+
+fn formulario_confirma_escopo(
+    instalacao: &crate::instalacao::Instalacao,
+    html: &crate::tela_html::HtmlServido,
+    formulario: &str,
+    acao: crate::acao_do_sei::AcaoDoSei,
+    id: &str,
+    unidade: &str,
+) -> bool {
+    let Some(action) = acao_do_formulario(html, formulario) else {
+        return false;
+    };
+    crate::arvore_processo::conferir_endereco_relativo(instalacao, &action, acao, id).is_ok()
+        && conferir_unidade_da_consulta(&action, unidade).is_ok()
+}
+
+fn tentar_link_direto<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    nup: &NumeroProcesso,
+    unidade: Option<&str>,
+    indice: &IndiceLocal,
+    instalacao: &crate::instalacao::Instalacao,
+    rede: &mut Contador<'_, V>,
+) -> Result<Option<Resultado>, ErroProcessoComentarios> {
+    if unidade.is_some() {
+        return Ok(None);
+    }
+    let Ok(unidade_id) = crate::indice_local::unidade_dos_links(sessao.url_do_controle) else {
+        return Ok(None);
+    };
+    let cookie = sessao.cookie.lido()?;
+    let geracao = crate::sessao_login::geracao_da_sessao(&cookie);
+    let Some(id) = indice.id_por_nup(instalacao, nup.as_str()) else {
+        return Ok(None);
+    };
+    let chave = crate::indice_local::ChaveDoLink {
+        geracao_sessao: &geracao,
+        unidade: &unidade_id,
+        acao: crate::acao_do_sei::AcaoDoSei::ComentarioListar,
+        alvo: &id,
+    };
+    let Some(oferta) = indice.link(instalacao, chave) else {
+        return Ok(None);
+    };
+    let url = oferta.url();
+    if crate::arvore_processo::conferir_endereco_relativo(
+        instalacao,
+        url,
+        crate::acao_do_sei::AcaoDoSei::ComentarioListar,
+        &id,
+    )
+    .is_err()
+        || conferir_unidade_da_consulta(url, &unidade_id).is_err()
+    {
+        indice.esquecer_link_lido(instalacao, chave, url);
+        return Ok(None);
+    }
+    let resposta = match rede.get_sem_seguir(url, &cookie) {
+        Ok(resposta) => resposta,
+        Err(FalhaTransporte::Status(status)) if matches!(status.status, 404 | 410) => {
+            indice.esquecer_link_lido(instalacao, chave, url);
+            return Ok(None);
+        }
+        Err(falha) => return Err(falha.into()),
+    };
+    if resposta.resposta.status_code == 302 {
+        if resposta.localizacao.as_deref().is_some_and(|location| {
+            crate::sessao_login::entrada_do_login::aponta_para_o_login(instalacao, url, location)
+        }) {
+            return Err(ErroProcessoComentarios::SessaoEncerrada(
+                crate::erro_publico::SessaoEncerrada,
+            ));
+        }
+        let cadastro_url = match endereco_do_cadastro_vazio(
+            instalacao,
+            resposta.localizacao.as_deref(),
+            url,
+            &id,
+            &unidade_id,
+        ) {
+            Ok(url) => url,
+            Err(_) => {
+                indice.esquecer_link_lido(instalacao, chave, url);
+                return Ok(None);
+            }
+        };
+        let (cadastro, _) =
+            obter_tela(rede, &cookie, &cadastro_url).map_err(|falha| match falha {
+                FalhaDaTela::Transporte(erro) => ErroProcessoComentarios::Transporte(erro),
+                FalhaDaTela::Redirecionada => {
+                    ErroProcessoComentarios::RedirecionamentoNaoComprovado
+                }
+                FalhaDaTela::SessaoEncerrada(erro) => {
+                    ErroProcessoComentarios::SessaoEncerrada(erro)
+                }
+            })?;
+        if !formulario_confirma_escopo(
+            instalacao,
+            &cadastro,
+            "frmComentarioCadastro",
+            crate::acao_do_sei::AcaoDoSei::ComentarioCadastrar,
+            &id,
+            &unidade_id,
+        ) {
+            indice.esquecer_link_lido(instalacao, chave, url);
+            return Ok(None);
+        }
+        if !matches!(
+            crate::processo_comentarios::ler_tela(&cadastro)?,
+            TelaDosComentarios::CadastroSemComentarios
+        ) {
+            return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
+        }
+        return Ok(Some(Resultado {
+            numero: nup.as_str().to_owned(),
+            id_procedimento: id,
+            visao: VisaoDosComentarios::Processo,
+            itens: Vec::new(),
+            total_declarado: 0,
+            requisicoes: rede.feitas(),
+        }));
+    }
+    let html = match crate::transporte::decodificar_resposta(resposta.resposta) {
+        Ok(html) => html,
+        Err(FalhaTransporte::PaginaDeLoginRecebidaNoControle) => {
+            return Err(ErroProcessoComentarios::SessaoEncerrada(
+                crate::erro_publico::SessaoEncerrada,
+            ));
+        }
+        Err(falha) => return Err(falha.into()),
+    };
+    if !formulario_confirma_escopo(
+        instalacao,
+        &html,
+        "frmComentarioLista",
+        crate::acao_do_sei::AcaoDoSei::ComentarioListar,
+        &id,
+        &unidade_id,
+    ) {
+        indice.esquecer_link_lido(instalacao, chave, url);
+        return Ok(None);
+    }
+    let TelaDosComentarios::Lista(lista) = crate::processo_comentarios::ler_tela(&html)? else {
+        return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
+    };
+    Ok(Some(Resultado {
+        numero: nup.as_str().to_owned(),
+        id_procedimento: id,
+        visao: lista.visao,
+        itens: lista.itens,
+        total_declarado: lista.total_declarado,
+        requisicoes: rede.feitas(),
+    }))
 }
 
 /// Exige uma lista completa, sem supor lista vazia quando a URL está ausente.
@@ -80,6 +264,11 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
         ErroProcessoComentarios::Transporte(FalhaTransporte::OrigemNaoAutorizada),
     )?;
     let mut rede = Contador::novo(envio);
+    if let Some(resultado) =
+        tentar_link_direto(sessao, nup, unidade, indice, &instalacao, &mut rede)?
+    {
+        return Ok(resultado);
+    }
     let (aberto, acoes) =
         abrir_para_escrever(sessao, &leitura(nup, unidade, false), indice, &mut rede)?;
     let endereco = acoes
@@ -87,6 +276,8 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
         .ok_or(ErroProcessoComentarios::ComentariosNaoOferecidos)?;
     let cookie = acoes.cookie.clone();
     let id = aberto.arvore.processo.id;
+    let unidade_id = crate::indice_local::unidade_dos_links(sessao.url_do_controle)
+        .map_err(|_| ErroProcessoComentarios::RedirecionamentoNaoComprovado)?;
     let resposta = rede.get_sem_seguir(endereco.as_str(), &cookie)?;
     if resposta.resposta.status_code == 302 {
         let cadastro_url = endereco_do_cadastro_vazio(
@@ -94,6 +285,7 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
             resposta.localizacao.as_deref(),
             endereco.as_str(),
             &id,
+            &unidade_id,
         )?;
         let (cadastro, _) =
             obter_tela(&mut rede, &cookie, &cadastro_url).map_err(|falha| match falha {
@@ -110,6 +302,16 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
         else {
             return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
         };
+        if !formulario_confirma_escopo(
+            &instalacao,
+            &cadastro,
+            "frmComentarioCadastro",
+            crate::acao_do_sei::AcaoDoSei::ComentarioCadastrar,
+            &id,
+            &unidade_id,
+        ) {
+            return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
+        }
         return Ok(Resultado {
             numero: nup.as_str().to_owned(),
             id_procedimento: id,
@@ -126,6 +328,16 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
             ErroProcessoComentarios::Transporte(falha)
         }
     })?;
+    if !formulario_confirma_escopo(
+        &instalacao,
+        &html,
+        "frmComentarioLista",
+        crate::acao_do_sei::AcaoDoSei::ComentarioListar,
+        &id,
+        &unidade_id,
+    ) {
+        return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
+    }
     let TelaDosComentarios::Lista(lista) = crate::processo_comentarios::ler_tela(&html)? else {
         return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
     };
@@ -182,13 +394,16 @@ mod tests {
     fn cadastro_vazio_exige_mesma_origem_acao_e_identidade() {
         let origem = "https://sei.test/sei";
         let instalacao = Instalacao::interpretar(origem).unwrap();
-        let lista = format!("{origem}/controlador.php?acao=comentario_listar&id_procedimento=10");
+        let lista = format!(
+            "{origem}/controlador.php?acao=comentario_listar&id_procedimento=10&infra_unidade_atual=110000001"
+        );
         let hash = "a".repeat(64);
         let valido = format!(
-            "controlador.php?acao=comentario_cadastrar&id_procedimento=10&infra_hash={hash}"
+            "controlador.php?acao=comentario_cadastrar&id_procedimento=10&infra_unidade_atual=110000001&infra_hash={hash}"
         );
         assert_eq!(
-            endereco_do_cadastro_vazio(&instalacao, Some(&valido), &lista, "10").unwrap(),
+            endereco_do_cadastro_vazio(&instalacao, Some(&valido), &lista, "10", "110000001")
+                .unwrap(),
             format!("{origem}/{valido}")
         );
         for invalido in [
@@ -197,9 +412,20 @@ mod tests {
             valido.replace("id_procedimento=10", "id_procedimento=11"),
         ] {
             assert!(
-                endereco_do_cadastro_vazio(&instalacao, Some(&invalido), &lista, "10").is_err()
+                endereco_do_cadastro_vazio(
+                    &instalacao,
+                    Some(&invalido),
+                    &lista,
+                    "10",
+                    "110000001",
+                )
+                .is_err()
             );
         }
-        assert!(endereco_do_cadastro_vazio(&instalacao, None, &lista, "10").is_err());
+        assert!(endereco_do_cadastro_vazio(&instalacao, None, &lista, "10", "110000001").is_err());
+        assert!(
+            endereco_do_cadastro_vazio(&instalacao, Some(&valido), &lista, "10", "110000002")
+                .is_err()
+        );
     }
 }

@@ -57,8 +57,9 @@ const RELACAO: &str = "id_rel_protocolo_protocolo";
 
 fn endereco(acao: &str, id: &str, relacao: Option<&str>) -> String {
     let hash = crate::protocolo_sintetico::INFRA_HASH;
-    let mut consulta =
-        format!("controlador.php?acao={acao}&id_procedimento={id}&infra_hash={hash}");
+    let mut consulta = format!(
+        "controlador.php?acao={acao}&id_procedimento={id}&infra_unidade_atual=110000001&infra_hash={hash}"
+    );
     if let Some(relacao) = relacao {
         consulta.push_str(&format!("&{RELACAO}={relacao}"));
     }

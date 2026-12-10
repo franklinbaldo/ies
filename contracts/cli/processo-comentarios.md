@@ -42,12 +42,18 @@ própria linha.
 A leitura abre o processo por um caminho autorizado já observado,
 segue exclusivamente o link publicado na árvore conferida, sem reconstruir
 assinaturas, e projeta id, data/hora, unidade, usuário e texto; protocolo
-e tipo apenas quando publicados. O leitor estrutural:
+e tipo apenas quando publicados. Sem `--unidade`, o índice pode reutilizar
+diretamente a oferta `comentario_listar` publicada por uma árvore conferida
+na mesma instalação, sessão, unidade e processo. O formulário retornado deve
+confirmar ação, ID do processo e unidade numérica; oferta recusada é esquecida
+condicionalmente e volta à abertura pela árvore. Com `--unidade`, o comando
+mantém a tela de trabalho e a árvore para conferir a unidade. O leitor estrutural:
 - recusa lista sem tabela, cabeçalho, legenda ou visão identificável;
 - recusa ids duplicados, texto sem linha correspondente, divergências
   entre total da legenda e número de linhas (inclusive paginação);
-- reconhece cadastro vazio somente após 302 validado (mesma origem, ação,
-  identidade e link assinado), sem confundi-lo com lista truncada;
+- reconhece cadastro vazio somente após 302 validado e GET do cadastro cuja
+  ação, identidade e unidade numérica conferem com a lista, sem confundi-lo
+  com lista truncada;
 - não transforma `null` ou tabela ausente em lista vazia.
 
 Se a leitura recebe uma página de login ou o redirecionamento tipado do
@@ -58,9 +64,10 @@ do login e da leitura refeita; inclui `relogin: true` somente quando este
 processo realizou o login. Recusas 401/403, bloqueio WAF e outros
 redirecionamentos não acionam relogin nem nova tentativa.
 
-Orçamento de leitura: abertura do processo pelo fluxo comum (a depender
-do índice) e **um GET** `comentario_listar` quando a barra publica o link;
-se houver 302 válido, mais um GET ao cadastro. Lista truncada, ausência de
+Orçamento de leitura: sem índice, 4 GETs no cenário completo; com apenas a
+árvore aquecida, 2 GETs (árvore e lista); com oferta direta aquecida, 1 GET.
+Lista vazia acrescenta um GET ao cadastro em cada cenário. Com `--unidade`,
+o caminho mantém trabalho e árvore frescos para conferência. Lista truncada, ausência de
 ação, outros redirecionamentos e telas não reconhecidas são recusados com
 erro tipado, **sem afirmar lista vazia**.
 

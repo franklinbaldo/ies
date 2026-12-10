@@ -347,4 +347,7 @@ pub(super) fn concluir(
         contexto.aprender_link(AcaoDoSei::ProcedimentoTrabalhar, id, trabalho);
     }
     contexto.aprender_link(AcaoDoSei::ProcedimentoVisualizar, id, url_da_arvore);
+    if let Ok(Some(comentarios)) = &arvore.comentarios {
+        contexto.aprender_link(AcaoDoSei::ComentarioListar, id, comentarios.as_str());
+    }
 }
