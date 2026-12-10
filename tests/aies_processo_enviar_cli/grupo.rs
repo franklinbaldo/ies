@@ -442,12 +442,14 @@ fn conferir_previa_apos_listar_catalogo(destinos_explicitos: &[&str]) {
         "GET grupo_unidade_listar".to_owned(),
     ]));
     assert_eq!(lista["requisicoes"], 2);
-    assert_eq!(pedidos.len(), 11, "{pedidos:?}");
-    assert!(
-        pedidos[2..].starts_with(&[
-            "GET grupo_unidade_listar".to_owned(),
-            "GET grupo_unidade_consultar".to_owned(),
-        ]),
+    assert_eq!(pedidos.len(), 10, "{pedidos:?}");
+    assert_eq!(pedidos[2], "GET grupo_unidade_consultar", "{pedidos:?}");
+    assert_eq!(
+        pedidos
+            .iter()
+            .filter(|p| p.as_str() == "GET grupo_unidade_listar")
+            .count(),
+        1,
         "{pedidos:?}"
     );
     assert_eq!(
