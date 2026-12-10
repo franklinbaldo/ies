@@ -311,9 +311,9 @@ fn falha_no_disco_apos_cofre_novo_remove_apenas_a_entrada_criada() {
         &pasta,
         Some("novo"),
         || {
-            // Neste ponto o cofre fake já gravou B, mas o disco ainda não.
+            // A pasta já foi reservada e o cofre fake já gravou B.
             assert_eq!(cofre::obter(&chave).unwrap().as_deref(), Some("senha-B"));
-            std::fs::write(pasta.join(".ies"), b"nao e diretorio").unwrap();
+            std::fs::create_dir(pasta.join(".ies/novo/cookie")).unwrap();
         },
     )
     .unwrap_err();
@@ -336,7 +336,7 @@ fn falha_no_disco_com_cofre_preexistente_preserva_senha_e_identidade() {
         Some("novo"),
         || {
             assert_eq!(cofre::obter(&chave).unwrap().as_deref(), Some("senha-A"));
-            std::fs::write(pasta.join(".ies"), b"nao e diretorio").unwrap();
+            std::fs::create_dir(pasta.join(".ies/novo/cookie")).unwrap();
         },
     )
     .unwrap_err();
@@ -357,7 +357,7 @@ fn falha_na_compensacao_nao_mascara_a_causa_nem_expoe_a_senha() {
         &pasta,
         Some("novo"),
         || {
-            std::fs::write(pasta.join(".ies"), b"nao e diretorio").unwrap();
+            std::fs::create_dir(pasta.join(".ies/novo/cookie")).unwrap();
             cofre::falhar_na_proxima(
                 &chave,
                 keyring_core::Error::PlatformFailure("falha da compensacao".into()),
@@ -442,5 +442,38 @@ fn falha_apos_origem_gravada_preserva_credencial_preexistente() {
         "a compensação deve remover a pasta parcial"
     );
     assert_eq!(cofre::obter(&chave).unwrap().as_deref(), Some("senha-A"));
+    let _ = std::fs::remove_dir_all(pasta);
+}
+
+#[test]
+fn segunda_execucao_respeita_a_reserva_do_perfil() {
+    let pasta = pasta_pessoal();
+    let perfil = pasta.join(".ies/novo");
+    let chave_da_segunda = chave_de_teste("sei.wizard-concorrente-segunda.test");
+    let resultado = configurar_apos_cofre(
+        &mut Cursor::new(b"5\nhttps://sei.wizard-concorrente-primeira.test/sei\nPGE\nfulano\n"),
+        &mut Vec::new(),
+        || Ok("senha-A".to_owned()),
+        &pasta,
+        Some("novo"),
+        || {
+            assert!(perfil.is_dir());
+            assert!(!perfil.join("origem").exists());
+            let segunda = rodar(
+                &pasta,
+                "5\nhttps://sei.wizard-concorrente-segunda.test/sei\nPGE\nfulano\n",
+                "senha-B",
+                Some("novo"),
+            );
+            assert!(matches!(segunda, Err(ErroWizard::PerfilJaExiste)));
+            assert_eq!(cofre::obter(&chave_da_segunda), Ok(None));
+        },
+    )
+    .unwrap();
+    assert!(resultado.config.is_file());
+    assert_eq!(
+        conteudo(&perfil.join("origem")),
+        "https://sei.wizard-concorrente-primeira.test/sei\n"
+    );
     let _ = std::fs::remove_dir_all(pasta);
 }

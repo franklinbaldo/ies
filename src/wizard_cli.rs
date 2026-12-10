@@ -215,11 +215,9 @@ fn configurar_apos_cofre(
     {
         return Err(ErroWizard::CredencialCompartilhada);
     }
-    let entrada_nova = anterior.is_none();
-    if entrada_nova {
-        cofre::salvar(&chave, &respostas.senha)?;
-    }
-    apos_cofre();
+    let novo = Politica::exclusiva().diretorio_do_ies();
+    reservar_perfil(&pasta, novo)?;
+    let mut entrada_nova = false;
     let arquivos = ArquivosDeAcesso {
         url_controle: pasta.join("url-controle"),
         cookie: pasta.join("cookie"),
@@ -227,11 +225,13 @@ fn configurar_apos_cofre(
     };
     let credenciais = pasta.join("credenciais");
     let config = pasta.join("ies-config.json");
-    let novo = Politica::exclusiva()
-        .diretorio_do_ies()
-        .criando_diretorios();
     let origem = format!("{}\n", respostas.instalacao.url_base());
     let gravacao = (|| -> Result<(), ErroWizard> {
+        if anterior.is_none() {
+            cofre::salvar(&chave, &respostas.senha)?;
+            entrada_nova = true;
+        }
+        apos_cofre();
         arquivo_privado::gravar(&arquivos.origem, origem.as_bytes(), novo)?;
         // Sessão vazia: o primeiro `ies login` a grava.
         arquivo_privado::gravar(&arquivos.cookie, b"", novo)?;
@@ -250,6 +250,25 @@ fn configurar_apos_cofre(
         config,
         credenciais,
     })
+}
+
+/// Uma execução só instala arquivos ou compensa falhas na pasta que criou.
+fn reservar_perfil(pasta: &Path, politica: Politica) -> Result<(), ErroWizard> {
+    arquivo_privado::conferir_diretorios(pasta, politica.criando_diretorios())?;
+    #[cfg(unix)]
+    let construtor = {
+        use std::os::unix::fs::DirBuilderExt;
+        let mut construtor = std::fs::DirBuilder::new();
+        construtor.mode(0o700);
+        construtor
+    };
+    #[cfg(not(unix))]
+    let construtor = std::fs::DirBuilder::new();
+    match construtor.create(pasta) {
+        Ok(()) => Ok(()),
+        Err(erro) if erro.kind() == io::ErrorKind::AlreadyExists => Err(ErroWizard::PerfilJaExiste),
+        Err(erro) => Err(FalhaDaGravacao::CriacaoDoDiretorioFalhou(erro.kind()).into()),
+    }
 }
 
 /// Desfaz apenas o que esta tentativa poderia ter criado. Uma entrada
