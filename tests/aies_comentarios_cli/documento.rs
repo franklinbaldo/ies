@@ -123,7 +123,7 @@ fn cli_comenta_no_documento_e_rele_a_mesma_relacao() {
 
 #[test]
 fn cli_le_comentarios_documentais_com_arvore_guardada_sem_perder_identidade() {
-    let ((frio, quente, sem_indice), eventos) = com_bancada(
+    let ((frio, quente, sem_indice, direto), eventos) = com_bancada(
         Modo::Desconhecida,
         || {
             let (mut banco, origem) = estado(Modo::Desconhecida);
@@ -187,6 +187,7 @@ fn cli_le_comentarios_documentais_com_arvore_guardada_sem_perder_identidade() {
             frio.push("__indice");
             let mut sem_indice = args.to_vec();
             sem_indice.push("__sem_indice");
+            let direto = [&args[..1], &args[3..], &["__indice"]].concat();
             let ler = |saida: Output| {
                 assert!(
                     saida.status.success(),
@@ -199,11 +200,13 @@ fn cli_le_comentarios_documentais_com_arvore_guardada_sem_perder_identidade() {
                 ler(chamar(&frio)),
                 ler(chamar(&frio)),
                 ler(chamar(&sem_indice)),
+                ler(chamar(&direto)),
             )
         },
     );
     for campo in ["numero", "id_documento", "processo", "total", "comentarios"] {
         assert_eq!(frio[campo], quente[campo], "resultado quente {campo}");
+        assert_eq!(frio[campo], direto[campo], "resultado direto {campo}");
         assert_eq!(
             frio[campo], sem_indice[campo],
             "resultado sem índice {campo}"
@@ -212,7 +215,8 @@ fn cli_le_comentarios_documentais_com_arvore_guardada_sem_perder_identidade() {
     assert_eq!(frio["requisicoes"], 4, "{eventos:?}");
     assert_eq!(quente["requisicoes"], 3, "{eventos:?}");
     assert_eq!(sem_indice["requisicoes"], 4, "{eventos:?}");
-    assert_eq!(eventos.len(), 11, "{eventos:?}");
+    assert_eq!(direto["requisicoes"], 1, "{eventos:?}");
+    assert_eq!(eventos.len(), 12, "{eventos:?}");
     assert_eq!(
         &eventos[..4],
         [
@@ -230,5 +234,6 @@ fn cli_le_comentarios_documentais_com_arvore_guardada_sem_perder_identidade() {
             "GET comentario_listar",
         ]
     );
-    assert_eq!(&eventos[7..], &eventos[..4]);
+    assert_eq!(&eventos[7..11], &eventos[..4]);
+    assert_eq!(&eventos[11..], ["GET comentario_listar"]);
 }
