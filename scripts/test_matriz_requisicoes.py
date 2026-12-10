@@ -13,6 +13,7 @@ PARTES_DA_MATRIZ = (
     "matriz-requisicoes-processos-documentos.md",
     "matriz-requisicoes-processos-situacao.md",
     "matriz-requisicoes-documentos.md",
+    "matriz-requisicoes-documentos-edicao.md",
     "matriz-requisicoes-unidades.md",
     "matriz-requisicoes-sessao.md",
 )
