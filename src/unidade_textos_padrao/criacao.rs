@@ -216,6 +216,7 @@ fn conferir_releitura<V: EnvioDoControle>(
     id: &str,
     cookie: &str,
     pedido: &Pedido<'_>,
+    colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<()> {
     let html = transporte::decodificar_resposta(envio.get(&catalogo.url, cookie)?)?;
@@ -241,6 +242,7 @@ fn conferir_releitura<V: EnvioDoControle>(
         detalhe::conteudo(&html, &catalogo, item)? == pedido.conteudo_html,
         "Conteúdo relido diverge do cadastro"
     );
+    colheita.guardar_menu_contextual(AcaoDoSei::TextoPadraoInternoConsultar, &url, id);
     Ok(())
 }
 
@@ -305,7 +307,7 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
                 .context("Resposta de cadastro sem Location")?,
             pedido.alvo,
         )?;
-        conferir_releitura(catalogo, &id, cookie_valor, pedido, envio)?;
+        conferir_releitura(catalogo, &id, cookie_valor, pedido, colheita, envio)?;
         Ok(id)
     };
     resultado.id =
