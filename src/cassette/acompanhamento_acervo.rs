@@ -12,9 +12,8 @@ struct Medicao {
     gerenciar_302: usize,
     url_assinada: usize,
     repetida_sem_arvore: usize,
-    id_na_lista_200: usize,
-    id_no_302: usize,
-    unidade_numerica_no_link: usize,
+    id_unidade_na_lista_200: usize,
+    id_unidade_no_302: usize,
     controle_com_sigla: usize,
     gerenciar_com_sigla: usize,
 }
@@ -122,17 +121,14 @@ fn auditar(json: &serde_json::Value, medicao: &mut Medicao) {
                                 .or_else(|| v.strip_suffix("'").or_else(|| v.strip_suffix("\"")))
                         });
                     let Some(url) = url else { continue };
-                    if let (Some((id, unidade)), Some((id_url, _))) = (
+                    if let (Some((id, unidade)), Some((id_url, unidade_url))) = (
                         id_e_unidade(url),
                         r.interacao["response"]["url"]
                             .as_str()
                             .and_then(id_e_unidade),
                     ) {
-                        if id == id_url {
-                            medicao.id_na_lista_200 += 1;
-                        }
-                        if !unidade.is_empty() {
-                            medicao.unidade_numerica_no_link += 1;
+                        if id == id_url && unidade == unidade_url {
+                            medicao.id_unidade_na_lista_200 += 1;
                         }
                     }
                 }
@@ -146,17 +142,14 @@ fn auditar(json: &serde_json::Value, medicao: &mut Medicao) {
             medicao.gerenciar_302 += 1;
             if let Some(loc) = gravacao::localizacao(&r.interacao) {
                 if consulta(loc).is_some_and(|q| q.acao() == Ok("acompanhamento_cadastrar")) {
-                    if let (Some((id, unidade)), Some((id_url, _))) = (
+                    if let (Some((id, unidade)), Some((id_url, unidade_url))) = (
                         id_e_unidade(loc),
                         r.interacao["response"]["url"]
                             .as_str()
                             .and_then(id_e_unidade),
                     ) {
-                        if id == id_url {
-                            medicao.id_no_302 += 1;
-                        }
-                        if !unidade.is_empty() {
-                            medicao.unidade_numerica_no_link += 1;
+                        if id == id_url && unidade == unidade_url {
+                            medicao.id_unidade_no_302 += 1;
                         }
                     }
                 }
@@ -217,7 +210,7 @@ fn replay_audita_escopo_e_repeticao_de_acompanhamento() {
     }
     println!("Cassettes conferidas: {conferidas}; dados sensíveis: omitidos");
     println!(
-        "instalação | gerenciar 200 | gerenciar 302 | URL assinada | repetida sem árvore | ID via lista | ID via 302 | link com unidade numérica | Controle com sigla | gerenciar com sigla"
+        "instalação | gerenciar 200 | gerenciar 302 | URL assinada | repetida sem árvore | ID+unidade na lista | ID+unidade no 302 | Controle com sigla | gerenciar com sigla"
     );
     for (instalacao, m) in totais {
         println!(
@@ -226,9 +219,8 @@ fn replay_audita_escopo_e_repeticao_de_acompanhamento() {
             m.gerenciar_302,
             m.url_assinada,
             m.repetida_sem_arvore,
-            m.id_na_lista_200,
-            m.id_no_302,
-            m.unidade_numerica_no_link,
+            m.id_unidade_na_lista_200,
+            m.id_unidade_no_302,
             m.controle_com_sigla,
             m.gerenciar_com_sigla
         );
