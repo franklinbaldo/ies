@@ -13,9 +13,10 @@ A prévia abre a árvore do processo, identifica o número SEI pedido e
 exige a oferta única `excluirDocumento()` no próprio nó documental.
 Com `--confirmar` em origem de treinamento ou na bancada, a CLI lê a
 função de confirmação ativa, verifica os dois IDs e o contexto e envia
-um GET. Uma nova abertura do processo precisa confirmar uma árvore
-completa sem o documento. Se o efeito ficar incerto, confira antes
-de repetir o comando.
+um GET. A releitura precisa confirmar uma árvore completa sem o documento.
+Se o trabalho já conferiu a unidade e publicou uma URL assinada da árvore
+do processo, a CLI pode reler essa URL. Se o efeito ficar incerto,
+confira antes de repetir o comando.
 
 A [cassette UnB](../../cassettes/unb/documento-criar-corpo-unb--8d351fe9cbfd.md)
 registra a oferta, o GET de exclusão e uma releitura independente.

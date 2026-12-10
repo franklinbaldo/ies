@@ -251,3 +251,38 @@ fn jornada_sem_indice_permanece_independente_da_oferta() {
             + confirmacao["requisicoes"].as_u64().unwrap()
     );
 }
+
+#[test]
+fn releitura_com_unidade_explicita_reusa_arvore_assinada_sem_indice() {
+    let (pasta, _, _) = preparar_pasta();
+    let (previa, eventos_previa) = cancelar(&pasta, false, false, Some("TESTE"));
+    let (confirmacao, eventos_confirmacao) = cancelar(&pasta, true, false, Some("TESTE"));
+    let post = eventos_confirmacao
+        .iter()
+        .position(|evento| evento == "POST publicacao_cancelar_agendamento")
+        .unwrap();
+    println!(
+        "Cancelar-publicacao --unidade TESTE sem índice: prévia={} {:?}; confirmação={} {:?}",
+        previa["requisicoes"], eventos_previa, confirmacao["requisicoes"], eventos_confirmacao
+    );
+    assert_eq!(previa["requisicoes"], 5);
+    assert_eq!(confirmacao["requisicoes"], 7, "{eventos_confirmacao:?}");
+    assert_eq!(confirmacao["numero"], DOC);
+    assert_eq!(confirmacao["processo"], NUP_DO_DOCUMENTO);
+    assert!(
+        eventos_confirmacao[..post]
+            .iter()
+            .any(|evento| evento == "GET procedimento_trabalhar")
+    );
+    assert_eq!(
+        &eventos_confirmacao[post + 1..],
+        ["GET procedimento_visualizar"]
+    );
+    assert_eq!(
+        eventos_confirmacao
+            .iter()
+            .filter(|evento| evento.as_str() == "POST publicacao_cancelar_agendamento")
+            .count(),
+        1
+    );
+}

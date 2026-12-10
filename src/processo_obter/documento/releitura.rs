@@ -10,7 +10,9 @@ use crate::consulta_do_controlador::id_decimal;
 use crate::processo_concluir::escrita::leitura;
 use crate::processo_obter::ErroProcessoObter;
 use crate::processo_obter::abertura::Lida;
-use crate::processo_obter::fluxo::{preparar_abertura, reler_arvore_publicada_com_html};
+use crate::processo_obter::fluxo::{
+    preparar_abertura, reler_arvore_publicada_com_html, reler_arvore_publicada_com_html_e_unidade,
+};
 use crate::processo_obter::validacao_acesso::abrir_trabalho;
 use crate::tela_html::HtmlServido;
 
@@ -68,6 +70,47 @@ pub(crate) fn reler_documento_publicado<V: EnvioDoProcesso>(
         html: aberta.html,
         natureza: no.natureza.clone(),
     }))
+}
+
+/// Releitura direta depois de uma tela de trabalho que confirmou a unidade
+/// pedida nesta mesma operação.
+pub(crate) fn reler_html_do_documento_publicado_com_unidade<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoDoDocumento<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    antes: &DocumentoNaArvoreAberto,
+) -> Result<Option<HtmlServido>, ErroDocumentoObter> {
+    if !pedido
+        .unidade
+        .is_some_and(|unidade| antes.unidade.as_deref() == Some(unidade))
+    {
+        return Ok(None);
+    }
+    let (Some(endereco), Ok(nup)) = (
+        &antes.arvore_publicada,
+        NumeroProcesso::novo(&antes.processo.nup),
+    ) else {
+        return Ok(None);
+    };
+    let leitura = leitura(&nup, pedido.unidade, false);
+    let Some(aberta) = reler_arvore_publicada_com_html_e_unidade(
+        sessao,
+        &leitura,
+        indice,
+        envio,
+        endereco,
+        &antes.processo.id,
+    )?
+    else {
+        return Ok(None);
+    };
+    let no = localizar(&aberta.arvore.documentos, pedido.numero.as_str())?
+        .ok_or(ErroDocumentoObter::DocumentoAusenteDaArvore)?;
+    if no.id != antes.id_documento {
+        return Err(ErroDocumentoObter::NumeroSeiDaArvoreDiferenteDoPedido);
+    }
+    Ok(Some(aberta.html))
 }
 
 /// Conserva a conferência da unidade da tela de trabalho e relê a árvore

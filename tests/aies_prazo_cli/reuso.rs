@@ -69,7 +69,7 @@ fn cli_confirma_prazo_com_indice_quente_sem_perder_releitura() {
 #[test]
 fn cli_mede_exclusao_de_prazo_com_previa_na_mesma_sessao() {
     let argumentos = [&["--excluir"][..], &["--excluir", "--confirmar"][..]];
-    for (indice, previstas) in [(false, [4, 10]), (true, [4, 9])] {
+    for (indice, previstas) in [(false, [4, 10]), (true, [4, 8])] {
         let (saidas, pedidos, estado_final) =
             executar_sequencia_com_indice("data", &argumentos, false, Some(indice));
         assert_eq!(saidas.len(), 2);
@@ -102,6 +102,23 @@ fn cli_mede_exclusao_de_prazo_com_previa_na_mesma_sessao() {
             pedidos.last().map(String::as_str),
             Some("GET controle_prazo_definir")
         );
+        if indice {
+            let confirmacao = &pedidos[previstas[0]..];
+            assert_eq!(
+                confirmacao,
+                [
+                    "GET procedimento_trabalhar",
+                    "GET procedimento_visualizar",
+                    "GET controle_prazo_listar",
+                    "POST controle_prazo_excluir",
+                    "GET controle_prazo_listar",
+                    "GET procedimento_trabalhar",
+                    "GET procedimento_visualizar",
+                    "GET controle_prazo_definir",
+                ],
+                "a oferta capturada pela prévia dispensa apenas o Controle: {pedidos:?}"
+            );
+        }
         eprintln!("Exclusão de prazo: índice={indice}; passos={previstas:?}; trilha={pedidos:?}");
     }
 }

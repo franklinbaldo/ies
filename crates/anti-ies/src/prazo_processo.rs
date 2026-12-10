@@ -6,6 +6,9 @@ use iesei::prazos::{self, EstadoDoPrazo};
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+const SISTEMA: &str = "100000100";
+const UNIDADE_ATUAL: &str = "110000001";
+
 /// Serve o formulário sintético sem inferir "sem prazo" de ausência de captura.
 pub(crate) fn responder(
     metodo: &str,
@@ -148,7 +151,7 @@ pub(crate) fn acrescentar_menu(
     if !linhas.is_empty() && resposta.corpo.contains("</body>") {
         let assinatura = crate::protocolo_sintetico::INFRA_HASH;
         let link = format!(
-            "<a href='controlador.php?acao=controle_prazo_listar&amp;infra_hash={assinatura}'>Controle de Prazos</a>"
+            "<a href='controlador.php?acao=controle_prazo_listar&amp;infra_sistema={SISTEMA}&amp;infra_unidade_atual={UNIDADE_ATUAL}&amp;infra_hash={assinatura}'>Controle de Prazos</a>"
         );
         resposta.corpo = resposta
             .corpo
@@ -176,8 +179,9 @@ pub(crate) fn responder_lista(
     match (parametro_unico(alvo, "acao"), metodo) {
         (Some("controle_prazo_listar"), "GET") => {
             let hash = crate::protocolo_sintetico::INFRA_HASH;
+            let unidade_html = escapar(&unidade);
             let mut pagina = format!(
-                "<html><body><form id='frmControlePrazoLista' method='post'                  action='controlador.php?acao=controle_prazo_listar&amp;infra_hash={hash}'>                 <input type='hidden' name='hdnInfraItemId' value=''>                 <table><thead><tr><th>Processo</th><th>Prazo</th><th>Acoes</th></tr></thead><tbody>"
+                "<html><body><a id='lnkInfraUnidade'>{unidade_html}</a><form id='frmControlePrazoLista' method='post'                  action='controlador.php?acao=controle_prazo_listar&amp;infra_sistema={SISTEMA}&amp;infra_unidade_atual={UNIDADE_ATUAL}&amp;infra_hash={hash}'>                 <input type='hidden' name='hdnInfraItemId' value=''>                 <table><thead><tr><th>Processo</th><th>Prazo</th><th>Acoes</th></tr></thead><tbody>"
             );
             for linha in linhas {
                 let id = escapar(&linha.id_procedimento);

@@ -8,6 +8,8 @@ use crate::consulta_do_controlador::{
 use crate::formulario_web::derivar_submissao_com_action;
 use crate::url_observada::UrlHttps;
 
+mod oferta;
+
 const EXCLUIR_PRAZO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: AcaoDoSei::ControlePrazoExcluir,
     formulario: "frmControlePrazoLista",
@@ -347,6 +349,9 @@ pub(super) fn executar(
 ) -> anyhow::Result<()> {
     let mut envio = EnvioHttps;
     let mut rede = Contador::novo(&mut envio);
+    let oferta_previa = Instalacao::interpretar(sessao.origem).and_then(|instalacao| {
+        oferta::capturar(sessao, indice, &instalacao, cli.unidade.as_deref())
+    });
     let leitura = leitura(nup, cli.unidade.as_deref(), true);
     let (aberto, acoes) = abrir_para_escrever(sessao, &leitura, indice, &mut rede)?;
     if acoes.prazo?.is_none() {
@@ -357,22 +362,48 @@ pub(super) fn executar(
         .unidade
         .clone()
         .ok_or(FalhaDoPrazo::UnidadeDaSessaoNaoPublicada)?;
-    let link_lista = match acoes
+    let link_da_abertura = acoes
         .controle
         .as_ref()
-        .and_then(|controle| lista_da_abertura(controle, sessao, &unidade))
-    {
-        Some(link) => link,
-        None => {
-            let (controle, _) = obter_tela(&mut rede, &cookie, sessao.url_do_controle)?;
-            link_da_lista(&controle, sessao.origem).map_err(FalhaDoPrazo::LinkDaListaDePrazos)?
-        }
+        .and_then(|controle| lista_da_abertura(controle, sessao, &unidade));
+    let guardada = if link_da_abertura.is_none() {
+        let instalacao = Instalacao::interpretar(sessao.origem)
+            .ok_or(FalhaDoPrazo::ConfirmacaoSemFormularioSeguro)?;
+        oferta::tentar_reusar(
+            oferta_previa.as_ref(),
+            sessao,
+            indice,
+            &mut rede,
+            &cookie,
+            &instalacao,
+            nup.as_str(),
+        )?
+    } else {
+        None
     };
-    let (html_lista, mime) = obter_tela(&mut rede, &cookie, &link_lista)?;
-    let id_controle = match id_na_lista(&html_lista, nup.as_str()) {
-        Ok(Some(id)) => id,
-        Ok(None) => return Err(FalhaDoPrazo::ProcessoForaDaListaDePrazos.into()),
-        Err(erro) => return Err(FalhaDoPrazo::ListaDePrazos(erro).into()),
+    let (link_lista, html_lista, mime, id_controle) = if let Some((url, html, mime, id)) = guardada
+    {
+        (
+            url,
+            html,
+            mime,
+            id.ok_or(FalhaDoPrazo::ProcessoForaDaListaDePrazos)?,
+        )
+    } else if let Some(link) = link_da_abertura {
+        let (html, mime) = obter_tela(&mut rede, &cookie, &link)?;
+        let id = id_na_lista(&html, nup.as_str())
+            .map_err(FalhaDoPrazo::ListaDePrazos)?
+            .ok_or(FalhaDoPrazo::ProcessoForaDaListaDePrazos)?;
+        (link, html, mime, id)
+    } else {
+        let (controle, _) = obter_tela(&mut rede, &cookie, sessao.url_do_controle)?;
+        let link =
+            link_da_lista(&controle, sessao.origem).map_err(FalhaDoPrazo::LinkDaListaDePrazos)?;
+        let (html, mime) = obter_tela(&mut rede, &cookie, &link)?;
+        let id = id_na_lista(&html, nup.as_str())
+            .map_err(FalhaDoPrazo::ListaDePrazos)?
+            .ok_or(FalhaDoPrazo::ProcessoForaDaListaDePrazos)?;
+        (link, html, mime, id)
     };
     let preparada = ExclusaoPreparada {
         link_lista,
