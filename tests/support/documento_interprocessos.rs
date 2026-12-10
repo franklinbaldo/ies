@@ -278,18 +278,6 @@ fn executar_com_estado(
     executar_com_falha_de_releitura(com_segundo, modo, false, false, args)
 }
 
-fn executar_com_falha_de_releitura_com_aquecimento(
-    com_segundo: bool,
-    modo: EstadoExtra,
-    falhar_destino: bool,
-    com_indice: bool,
-    args: &[&str],
-) -> (Output, Vec<String>, Vec<String>) {
-    let (saida, _, trilha, _, aquecimento) =
-        executar_com_etapa_seguinte(com_segundo, modo, falhar_destino, com_indice, args, None);
-    (saida, trilha, aquecimento)
-}
-
 fn executar_com_etapa_seguinte(
     com_segundo: bool,
     modo: EstadoExtra,
@@ -510,7 +498,9 @@ fn executar_com_etapa_seguinte(
 
 #[path = "documento_interprocessos_mover_baixar.rs"]
 mod mover_baixar;
-pub(super) use mover_baixar::executar as mover_e_baixar;
+pub(super) use mover_baixar::{
+    executar as mover_e_baixar, executar_com_falha_de_releitura_com_aquecimento,
+};
 
 #[path = "documento_interprocessos_json.rs"]
 mod json_support;
