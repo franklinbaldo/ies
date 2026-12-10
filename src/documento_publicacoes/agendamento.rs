@@ -385,11 +385,11 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         let (mut html, mut mime) = obter_tela(&mut rede, &aberto.cookie, &url)?;
         let escopo_valido = aberto.arvore_publicada.as_ref().is_some_and(|arvore| {
             oferta_no_escopo(
-                    sessao.url_do_controle,
-                    arvore.as_str(),
-                    &url,
-                    &html,
-                )
+                sessao.url_do_controle,
+                arvore.as_str(),
+                &url,
+                &html,
+            )
         });
         if tentou_arvore_indexada && !escopo_valido {
             aberto = abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?;
