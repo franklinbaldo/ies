@@ -1,7 +1,7 @@
 //! Pesquisa avançada e pesquisa rápida da bancada, a partir do SQLite.
 //! Somente loopback; sem consultas externas ou credenciais verdadeiras.
 use crate::{Estado, Resposta, despachar, eh_controlador_sei, parametro_unico};
-use iesei::documento_versoes::{ids_por_numero, ler as ler_documento};
+use iesei::documento_versoes::{ids_por_numero, processo_do_documento};
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
@@ -148,10 +148,10 @@ fn documento_exato(
     let [id] = ids.as_slice() else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
-    let Ok(Some(documento)) = ler_documento(banco, instalacao, cenario, id) else {
+    let Ok(Some(processo)) = processo_do_documento(banco, instalacao, cenario, id) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
-    redirecionar_documento(&documento.id_procedimento, id)
+    redirecionar_documento(&processo, id)
 }
 
 fn redirecionar_documento(id_procedimento: &str, id_documento: &str) -> Resposta {

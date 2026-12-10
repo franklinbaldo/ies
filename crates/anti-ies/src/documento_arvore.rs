@@ -215,7 +215,7 @@ pub fn responder(
     let Some(id) = id.filter(|s| s.bytes().all(|b| b.is_ascii_digit())) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    let Ok(interno) = ler(banco, instalacao, cenario, id) else {
+    let Ok(interno) = versoes::processo_do_documento(banco, instalacao, cenario, id) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
     // Ausência de processo é permitida no link observado; repetição,
@@ -243,15 +243,18 @@ pub fn responder(
             };
         }
     }
-    let Some(documento) = interno else {
+    let Some(dono) = interno else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
-    if processo.is_some_and(|id| id != documento.id_procedimento) {
+    if processo.is_some_and(|id| id != dono) {
         return Resposta::nova(Estado::NaoEncontrado);
     }
-    if let Some(resposta) = processo_cadastrado(banco, instalacao, cenario, &documento, acao) {
+    if let Some(resposta) = processo_cadastrado(banco, instalacao, cenario, &dono, id, acao) {
         return resposta;
     }
+    let Ok(Some(documento)) = ler(banco, instalacao, cenario, id) else {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    };
     match acao {
         Some("procedimento_visualizar") => {
             let situacao = match crate::documento_cancelar::estado(

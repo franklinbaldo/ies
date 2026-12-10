@@ -232,6 +232,26 @@ pub fn ler(
     }))
 }
 
+/// Consulta o processo proprietário a partir da identidade do documento.
+///
+/// # Errors
+/// Propaga falhas de SQLite.
+pub fn processo_do_documento(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    documento: &str,
+) -> rusqlite::Result<Option<String>> {
+    banco
+        .query_row(
+            "SELECT id_procedimento FROM documento_simulado
+         WHERE origem=?1 AND cenario=?2 AND id_documento=?3",
+            params![origem.url_base(), cenario, documento],
+            |row| row.get(0),
+        )
+        .optional()
+}
+
 /// Pesquisa pelo numero SEI no mesmo estado das revisoes, sem inferir
 /// versoes ou escolher silenciosamente entre documentos ambiguos.
 ///

@@ -1,5 +1,4 @@
 use super::{Estado, Resposta, html};
-use iesei::documento_versoes::DocumentoSimulado;
 use iesei::documentos_simulados;
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
@@ -8,19 +7,15 @@ pub(super) fn processo_cadastrado(
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
-    documento: &DocumentoSimulado,
+    processo: &str,
+    documento: &str,
     acao: Option<&str>,
 ) -> Option<Resposta> {
-    match documentos_simulados::ler_processo(banco, instalacao, cenario, &documento.id_procedimento)
-    {
+    match documentos_simulados::ler_processo(banco, instalacao, cenario, processo) {
         Ok(Some(processo)) if acao == Some("procedimento_visualizar") => Some(
             crate::documentos::arvore_do_processo_cadastrado(banco, instalacao, cenario, &processo),
         ),
-        Ok(Some(processo)) => Some(html(trabalhar(
-            &processo.id,
-            &documento.id_documento,
-            &processo.unidade,
-        ))),
+        Ok(Some(processo)) => Some(html(trabalhar(&processo.id, documento, &processo.unidade))),
         Ok(None) => None,
         Err(_) => Some(Resposta::nova(Estado::DadosInsuficientes)),
     }
