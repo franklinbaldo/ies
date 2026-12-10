@@ -50,7 +50,7 @@ fn controle_publica_lista_intermediaria_para_descobrir_grupos() {
         .collect();
     assert_eq!(ids, ["19", "20"]);
     assert_eq!(controle, ["GET procedimento_controlar"]);
-    assert_eq!(catalogo, DESCOBRIR);
+    assert_eq!(catalogo, ["GET acompanhamento_listar", LISTAR]);
 }
 
 #[test]

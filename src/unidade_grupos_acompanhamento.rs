@@ -18,6 +18,7 @@ mod criacao;
 mod exclusao;
 pub(crate) use criacao::{GrupoAcompanhamento, criar};
 
+const LISTAR_ACOMPANHAMENTOS: AcaoDoSei = AcaoDoSei::AcompanhamentoListar;
 const LISTAR_GRUPOS: AcaoDoSei = AcaoDoSei::GrupoAcompanhamentoListar;
 const FORMULARIO: &str = "frmGrupoAcompanhamentoLista";
 
@@ -249,6 +250,36 @@ fn abrir_catalogo<R: Read>(
     {
         return Ok(catalogo);
     }
+    let lista_guardada = colheita.tentar_lista(
+        LISTAR_ACOMPANHAMENTOS,
+        unidade_pedida,
+        |url| {
+            if !crate::unidade_lupa::url_publicada_autorizada(url, origem, LISTAR_ACOMPANHAMENTOS) {
+                return Err(FalhaTransporte::UrlInvalida);
+            }
+            let instalacao =
+                Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+            let resposta = get(url, cookie.valor()?)?;
+            let (html, _) =
+                crate::transporte::envio_post::decodificar_tela_get(&instalacao, url, resposta)?;
+            Ok((instalacao, url.to_owned(), html))
+        },
+        |(instalacao, url_lista, html), unidade| {
+            let url = link_de_grupos_na_lista(&instalacao, &url_lista, &html, unidade).ok()?;
+            Some((instalacao, url_lista, url))
+        },
+    )?;
+    if let Some((unidade, (instalacao, url_lista, url))) = lista_guardada {
+        return ler_catalogo(
+            instalacao,
+            url_lista,
+            url,
+            unidade,
+            cookie.valor()?,
+            colheita,
+            get,
+        );
+    }
     abrir_catalogo_pelo_controle(url_controle, origem, cookie, unidade_pedida, colheita, get)
 }
 
@@ -271,7 +302,7 @@ fn abrir_catalogo_pelo_controle<R: Read>(
         &controle.html,
         &controle.url,
         origem,
-        AcaoDoSei::AcompanhamentoListar,
+        LISTAR_ACOMPANHAMENTOS,
     )?;
     catalogo_da_lista(
         controle.instalacao,
@@ -293,6 +324,18 @@ fn catalogo_da_lista<R: Read>(
 ) -> anyhow::Result<Catalogo> {
     let acompanhamentos = transporte::decodificar_resposta(get(&url_lista, cookie)?)?;
     let url = link_de_grupos_na_lista(&instalacao, &url_lista, &acompanhamentos, &unidade)?;
+    ler_catalogo(instalacao, url_lista, url, unidade, cookie, colheita, get)
+}
+
+fn ler_catalogo<R: Read>(
+    instalacao: Instalacao,
+    url_lista: String,
+    url: String,
+    unidade: String,
+    cookie: &str,
+    colheita: &Colheita<'_>,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Catalogo> {
     let resposta = get(&url, cookie)?;
     let (html, mime) =
         crate::transporte::envio_post::decodificar_tela_get(&instalacao, &url, resposta)?;
