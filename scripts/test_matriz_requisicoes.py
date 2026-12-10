@@ -17,6 +17,11 @@ PARTES_DA_MATRIZ = (
     "matriz-requisicoes-unidades.md",
     "matriz-requisicoes-sessao.md",
 )
+PARTES_DAS_JORNADAS = (
+    "matriz-requisicoes-jornadas.md",
+    "matriz-requisicoes-jornadas-busca.md",
+    "matriz-requisicoes-jornadas-unidades.md",
+)
 OPERACAO = r"[a-z0-9_]+\.[a-z0-9_-]+"
 LINK = r"\]\(<?([^<>\s)]+)>?\)"
 LINHAS_DO_ARQUIVO = r"L([0-9]+)(?:-L([0-9]+))?"
@@ -61,13 +66,25 @@ class TestMatrizRequisicoes(unittest.TestCase):
         self.assertFalse([nome for nome, total in registradas.items() if total != 1])
 
 
+    def test_jornadas_tem_as_cinco_colunas(self) -> None:
+        cabecalho = (
+            "| Jornada | Primeira etapa | Etapa seguinte | Total | Fonte |\n"
+            "| --- | --- | --- | --- | --- |\n"
+        )
+        for nome in PARTES_DAS_JORNADAS:
+            texto = (PASTA_DA_MATRIZ / nome).read_text(encoding="utf-8")
+            self.assertEqual(texto.count(cabecalho), 1, f"Tabela de jornadas ausente ou duplicada em {nome}")
+            tabela = texto.split(cabecalho, 1)[1].split("\n\n", 1)[0]
+            for linha in tabela.splitlines():
+                with self.subTest(arquivo=nome, linha=linha):
+                    campos = re.split(r"(?<!\\)\|", linha)
+                    self.assertEqual(len(campos), 7, "Linha de jornada deve ter cinco colunas")
+                    self.assertEqual((campos[0], campos[-1]), ("", ""), "Delimitadores da linha")
+                    self.assertTrue(all(campo.strip() for campo in campos[1:-1]), "Coluna vazia")
+                    self.assertRegex(campos[-2], LINK, "Vincule a fonte da contagem")
+
     def test_links_locais_da_matriz_apontam_para_fontes_existentes(self) -> None:
-        for nome in (
-            *PARTES_DA_MATRIZ,
-            "matriz-requisicoes-jornadas.md",
-            "matriz-requisicoes-jornadas-busca.md",
-            "matriz-requisicoes-jornadas-unidades.md",
-        ):
+        for nome in (*PARTES_DA_MATRIZ, *PARTES_DAS_JORNADAS):
             arquivo = PASTA_DA_MATRIZ / nome
             for numero, linha in enumerate(arquivo.read_text(encoding="utf-8").splitlines(), 1):
                 for destino in re.findall(LINK, linha):
