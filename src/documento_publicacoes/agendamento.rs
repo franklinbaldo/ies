@@ -183,7 +183,6 @@ fn escolher_veiculo<'a>(
 fn preparar(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
-    controle: &str,
     doc: Documento<'_>,
     unidade: Option<&str>,
     pedido: &Pedido<'_>,
@@ -194,8 +193,6 @@ fn preparar(
         .atributo("action")
         .context("Ação do cadastro ausente")?;
     url_da_tela(instalacao, action, doc)?;
-    conferir_escopo(controle, tela.url)?;
-    conferir_escopo(tela.url, action)?;
     let (_, consulta) = action.split_once('?').context("Ação sem consulta")?;
     ensure!(
         ConsultaDoControlador::ler(consulta)?.acao_de_origem() == Ok(AGENDAR.como_na_url()),
@@ -250,15 +247,34 @@ fn preparar(
     })
 }
 
-fn conferir_escopo(origem: &str, destino: &str) -> anyhow::Result<()> {
+fn escopo_confere(origem: &str, destino: &str) -> bool {
     for chave in ["infra_sistema", "infra_unidade_atual"] {
-        let publicado = id_decimal(origem, chave).context("Escopo da unidade ausente")?;
-        ensure!(
-            id_decimal(destino, chave).context("Escopo do formulário ausente")? == publicado,
-            "O formulário de agendamento mudou o escopo da unidade"
-        );
+        let (Ok(publicado), Ok(destino)) =
+            (id_decimal(origem, chave), id_decimal(destino, chave))
+        else {
+            return false;
+        };
+        if publicado != destino {
+            return false;
+        }
     }
-    Ok(())
+    true
+}
+
+fn oferta_no_escopo(controle: &str, arvore: &str, url: &str, html: &str) -> bool {
+    let dom = arvore(html);
+    let mut forms = dom.com_id(FORM);
+    let Some(form) = forms.next() else {
+        return false;
+    };
+    let Some(action) = form.atributo("action") else {
+        return false;
+    };
+    forms.next().is_none()
+        && form.nome() == "form"
+        && escopo_confere(controle, arvore)
+        && escopo_confere(arvore, url)
+        && escopo_confere(url, action)
 }
 
 fn aceite(loc: &str, post: &str, doc: Documento<'_>) -> anyhow::Result<()> {
@@ -347,20 +363,34 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         };
         let mut envio = EnvioHttps;
         let mut rede = Contador::novo(&mut envio);
-        let aberto = if leitura.unidade.is_some() || !indice.ligado() {
-            abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?
-        } else {
+        let tentou_arvore_indexada = leitura.unidade.is_none() && indice.ligado();
+        let mut aberto = if tentou_arvore_indexada {
             crate::processo_obter::abrir_documento_na_arvore(
                 sessao, &leitura, indice, &mut rede,
             )?
+        } else {
+            abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?
         };
         let doc = Documento {
             processo: &aberto.processo.id,
             id: &aberto.id_documento,
             numero: &aberto.numero,
         };
-        let url = oferta(&instalacao, &aberto.html, doc)?;
-        let (html, mime) = obter_tela(&mut rede, &aberto.cookie, &url)?;
+        let mut url = oferta(&instalacao, &aberto.html, doc)?;
+        let (mut html, mut mime) = obter_tela(&mut rede, &aberto.cookie, &url)?;
+        let escopo_valido = aberto.arvore_publicada.as_ref().is_some_and(|arvore| {
+            oferta_no_escopo(
+                    sessao.url_do_controle,
+                    arvore.as_str(),
+                    &url,
+                    &html,
+                )
+        });
+        if tentou_arvore_indexada && !escopo_valido {
+            aberto = abrir_documento_com_unidade(sessao, &leitura, indice, &mut rede)?;
+            url = oferta(&instalacao, &aberto.html, doc)?;
+            (html, mime) = obter_tela(&mut rede, &aberto.cookie, &url)?;
+        }
         let tela = TelaServida {
             url: &url,
             html: &html,
@@ -370,7 +400,6 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
         let plano = preparar(
             &instalacao,
             &tela,
-            sessao.url_do_controle,
             doc,
             aberto.unidade.as_deref(),
             &pedido,
