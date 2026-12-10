@@ -154,9 +154,12 @@ impl IndiceLocal {
     pub(crate) fn esquecer_links_da_instalacao(&self, instalacao: &Instalacao) -> Option<usize> {
         let origem = instalacao.url_base();
         self.executar(None, |banco, _| {
-            banco
-                .execute("DELETE FROM link_assinado WHERE origem = ?1", [&origem])
-                .map(Some)
+            let links = banco.execute("DELETE FROM link_assinado WHERE origem = ?1", [&origem])?;
+            let autocompletes = banco.execute(
+                "DELETE FROM oferta_autocomplete WHERE origem = ?1",
+                [&origem],
+            )?;
+            Ok(Some(links + autocompletes))
         })
     }
 }
