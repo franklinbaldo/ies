@@ -9,7 +9,9 @@ RAIZ = Path(__file__).resolve().parents[1]
 PASTA_DA_MATRIZ = RAIZ / "docs/performance"
 PARTES_DA_MATRIZ = (
     "matriz-requisicoes.md",
+    "matriz-requisicoes-blocos.md",
     "matriz-requisicoes-processos-documentos.md",
+    "matriz-requisicoes-processos-situacao.md",
     "matriz-requisicoes-documentos.md",
     "matriz-requisicoes-unidades.md",
     "matriz-requisicoes-sessao.md",
