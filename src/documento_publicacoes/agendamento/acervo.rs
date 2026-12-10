@@ -27,6 +27,12 @@ fn replay_original_agendamento_de_publicacao_unb() {
     ] {
         assert_eq!((passo.metodo, passo.operacao, passo.status), esperado);
     }
+    let arvore_antes_url = antes.interacao["response"]["url"].as_str().unwrap();
+    let arvore_depois_url = depois.interacao["response"]["url"].as_str().unwrap();
+    assert!(
+        arvore_antes_url == arvore_depois_url,
+        "o agendamento relê a mesma URL assinada da árvore"
+    );
     let processo = gravacao::id_procedimento(antes.interacao).unwrap();
     let ids = gravacao::parametro(form.interacao, "id_documento");
     let [id] = ids.as_slice() else {

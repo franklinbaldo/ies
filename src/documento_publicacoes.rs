@@ -8,6 +8,7 @@ use crate::processo_concluir_cli::com_sessao;
 use crate::processo_obter::{
     DocumentoNaArvoreAberto, EnvioDoProcesso, PedidoDoAnexo, PedidoDoDocumento, SessaoDoProcesso,
     abrir_documento_na_arvore, reler_documento_com_unidade, reler_documento_publicado,
+    reler_html_do_documento_publicado_com_unidade,
 };
 use crate::tela_html::{HtmlServido, arvore};
 use crate::visao_do_controle::EnvioHttps;
@@ -38,6 +39,11 @@ fn reler_arvore<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     aberto: &DocumentoNaArvoreAberto,
 ) -> anyhow::Result<HtmlServido> {
+    if let Some(html) =
+        reler_html_do_documento_publicado_com_unidade(sessao, pedido, indice, rede, aberto)?
+    {
+        return Ok(html);
+    }
     if let Some(depois) = reler_documento_publicado(sessao, pedido, indice, rede, aberto)? {
         return Ok(depois.html);
     }

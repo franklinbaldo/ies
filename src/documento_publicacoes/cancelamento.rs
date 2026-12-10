@@ -273,12 +273,7 @@ pub(super) fn tentar_cancelar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
                     alvo,
                 )?;
                 let arvore_fresca =
-                    match crate::processo_obter::reler_html_do_documento_publicado_com_unidade(
-                        sessao, &pedido, indice, &mut rede, &aberto,
-                    )? {
-                        Some(html) => html,
-                        None => super::reler_arvore(sessao, &pedido, indice, &mut rede, &aberto)?,
-                    };
+                    super::reler_arvore(sessao, &pedido, indice, &mut rede, &aberto)?;
                 verificar(&instalacao, &arvore_fresca, alvo)
             })()
             .context(
