@@ -8,10 +8,15 @@ description: Geração nativa integral ou seletiva em PDF ou ZIP
 
 `ies processo exportar NUP --formato pdf|zip --saida ARQUIVO`
 
-- Abre a árvore conferida e usa somente a oferta de geração publicada nela.
-- GET do formulário, um POST consultivo (modo T integral ou A seletivo), GET do
-  download publicado no iframe. Sem execução de JS, fallback ou retry.
-- Exige mesmo processo, controlador e hash na forma observada.
+- Para exportação integral, pode reusar a oferta que uma árvore conferida
+  publicou na mesma instalação, sessão e unidade. Confere processo e escopo
+  numérico no formulário fresco. A oferta recusada leva à abertura da árvore
+  antes do POST.
+- Para seleção por número de documento, abre a árvore fresca e usa a oferta
+  que ela publica.
+- Envia um GET do formulário, um POST consultivo (T integral ou A seletivo) e
+  um GET do arquivo oferecido no iframe. Usa o controlador e a assinatura
+  observados e faz uma única tentativa de geração.
 - O destino local é explícito, exclusivo, com gravação privada em parcial.
   Confere HTTP 200, MIME, assinatura inicial e comprimento quando publicado;
   registra tamanho e SHA-256. Isso não equivale a validar estruturalmente
