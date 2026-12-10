@@ -76,6 +76,6 @@ pub(super) fn formulario_do_gerenciador_confere(
         && parametro(action, "infra_unidade_atual") == Some(unidade_id)
 }
 
-fn parametro<'a>(url: &'a str, nome: &str) -> Option<&'a str> {
+fn parametro<'a>(url: &'a str, nome: &'static str) -> Option<&'a str> {
     crate::consulta_do_controlador::id_decimal(url, nome).ok()
 }

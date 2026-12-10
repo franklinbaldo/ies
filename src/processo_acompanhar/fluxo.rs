@@ -266,27 +266,6 @@ fn ler_estado_gerenciador<V: EnvioDoProcesso>(
     })
 }
 
-fn formulario_do_gerenciador_confere(
-    html: &crate::tela_html::HtmlServido,
-    id: &str,
-    unidade_id: &str,
-) -> bool {
-    let dom = crate::tela_html::arvore(html);
-    let forms: Vec<_> = dom
-        .elementos("form")
-        .filter(|form| form.atributo("id") == Some("frmGerenciarAcompanhamento"))
-        .collect();
-    let [form] = forms.as_slice() else {
-        return false;
-    };
-    let Some(action) = form.atributo("action") else {
-        return false;
-    };
-    crate::consulta_do_controlador::id_decimal(action, "id_procedimento") == Ok(id)
-        && crate::consulta_do_controlador::id_decimal(action, "infra_unidade_atual")
-            == Ok(unidade_id)
-}
-
 /// Prévia completa sem escrita, no máximo um GET da lista, mais um do cadastro.
 pub(crate) fn previa<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
@@ -378,7 +357,7 @@ pub(crate) fn previa<V: EnvioDoProcesso>(
         let unidade = aberto.unidade.ok_or(ErroAcompanhar::UnidadeNaoPublicada)?;
         let id = aberto.arvore.processo.id;
         let link = acoes.acompanhar?.ok_or(ErroAcompanhar::LinkNaoPublicado)?;
-        let cookie = acoes.cookie.clone();
+        let cookie = acoes.cookie.to_string();
         let estado = ler_estado_gerenciador(
             &mut rede,
             &instalacao,
