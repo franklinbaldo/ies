@@ -1,6 +1,7 @@
 //! Grupos de Acompanhamento Especial publicados na unidade ativa.
 use crate::acao_do_sei::AcaoDoSei;
-use crate::colheita_do_controle::Colheita;
+use crate::colheita_do_controle::{Colheita, compativel_com_unidade};
+use crate::consulta_do_controlador::id_decimal;
 use crate::instalacao::Instalacao;
 use crate::legenda::{Faixa, Legenda, ler_legenda};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
@@ -18,6 +19,7 @@ mod criacao;
 mod exclusao;
 pub(crate) use criacao::{GrupoAcompanhamento, criar};
 
+const LISTAR_ACOMPANHAMENTOS: AcaoDoSei = AcaoDoSei::AcompanhamentoListar;
 const LISTAR_GRUPOS: AcaoDoSei = AcaoDoSei::GrupoAcompanhamentoListar;
 const FORMULARIO: &str = "frmGrupoAcompanhamentoLista";
 
@@ -249,6 +251,50 @@ fn abrir_catalogo<R: Read>(
     {
         return Ok(catalogo);
     }
+    let contexto = id_decimal(url_controle, "infra_sistema")
+        .ok()
+        .zip(id_decimal(url_controle, "infra_unidade_atual").ok());
+    let lista_guardada = colheita.tentar_lista(
+        LISTAR_ACOMPANHAMENTOS,
+        unidade_pedida,
+        |url| {
+            let contexto_confere = contexto
+                .is_some_and(|(sistema, unidade)| compativel_com_unidade(url, sistema, unidade));
+            if !contexto_confere
+                || !crate::unidade_lupa::url_publicada_autorizada(
+                    url,
+                    origem,
+                    LISTAR_ACOMPANHAMENTOS,
+                )
+            {
+                return Ok(None);
+            }
+            let instalacao =
+                Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+            let resposta = get(url, cookie.valor()?)?;
+            let (html, _) =
+                crate::transporte::envio_post::decodificar_tela_get(&instalacao, url, resposta)?;
+            Ok(Some((instalacao, url.to_owned(), html)))
+        },
+        |oferta, unidade| {
+            let (instalacao, url_lista, html) = oferta?;
+            let url = link_de_grupos_na_lista(&instalacao, &url_lista, &html, unidade).ok()?;
+            let (sistema, unidade_id) = contexto?;
+            compativel_com_unidade(&url, sistema, unidade_id)
+                .then_some((instalacao, url_lista, url))
+        },
+    )?;
+    if let Some((unidade, (instalacao, url_lista, url))) = lista_guardada {
+        return ler_catalogo(
+            instalacao,
+            url_lista,
+            url,
+            unidade,
+            cookie.valor()?,
+            colheita,
+            get,
+        );
+    }
     abrir_catalogo_pelo_controle(url_controle, origem, cookie, unidade_pedida, colheita, get)
 }
 
@@ -271,7 +317,7 @@ fn abrir_catalogo_pelo_controle<R: Read>(
         &controle.html,
         &controle.url,
         origem,
-        AcaoDoSei::AcompanhamentoListar,
+        LISTAR_ACOMPANHAMENTOS,
     )?;
     catalogo_da_lista(
         controle.instalacao,
@@ -293,6 +339,18 @@ fn catalogo_da_lista<R: Read>(
 ) -> anyhow::Result<Catalogo> {
     let acompanhamentos = transporte::decodificar_resposta(get(&url_lista, cookie)?)?;
     let url = link_de_grupos_na_lista(&instalacao, &url_lista, &acompanhamentos, &unidade)?;
+    ler_catalogo(instalacao, url_lista, url, unidade, cookie, colheita, get)
+}
+
+fn ler_catalogo<R: Read>(
+    instalacao: Instalacao,
+    url_lista: String,
+    url: String,
+    unidade: String,
+    cookie: &str,
+    colheita: &Colheita<'_>,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Catalogo> {
     let resposta = get(&url, cookie)?;
     let (html, mime) =
         crate::transporte::envio_post::decodificar_tela_get(&instalacao, &url, resposta)?;

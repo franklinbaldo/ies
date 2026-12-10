@@ -30,6 +30,30 @@ fn chamar(pasta: &Pasta, comando: Comando) -> (serde_json::Value, Vec<String>) {
 }
 
 #[test]
+fn controle_publica_lista_intermediaria_para_descobrir_grupos() {
+    const STATUS: Comando = Comando {
+        args: &["__indice_grupos", "status", "--verificar-controle-web"],
+        post: "",
+    };
+    let pasta = Pasta::nova();
+    let (status, controle) = chamar(&pasta, STATUS);
+    let (grupos, catalogo) = chamar(&pasta, AQUECER);
+
+    assert_eq!(status["unidade_exibida"], "TESTE");
+    assert_eq!(grupos["unidade"], "TESTE");
+    assert_eq!(grupos["total_declarado"], 2);
+    let ids: Vec<_> = grupos["itens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|grupo| grupo["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["19", "20"]);
+    assert_eq!(controle, ["GET procedimento_controlar"]);
+    assert_eq!(catalogo, ["GET acompanhamento_listar", LISTAR]);
+}
+
+#[test]
 fn listar_acompanhamentos_publica_grupos_para_o_comando_seguinte() {
     const LISTA: &[&str] = &["unidade", "listar-acompanhamentos"];
     const GRUPOS: &[&str] = &["__indice_grupos", "unidade", "listar-grupos-acompanhamento"];
