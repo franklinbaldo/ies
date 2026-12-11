@@ -2,9 +2,8 @@
 use super::*;
 use crate::catalogo_criacao::{Linha, candidato, observacao};
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, FalhaNaTentativa,
-    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
-    derivar_submissao, tentar_submissao_via,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
+    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao,
 };
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use std::path::PathBuf;
@@ -214,7 +213,7 @@ fn id_redirecionado(
 }
 
 fn conferir_releitura<V: EnvioDoControle>(
-    mut catalogo: Catalogo,
+    catalogo: &Catalogo,
     id: Option<&str>,
     cookie: &str,
     pedido: &Pedido<'_>,
@@ -250,8 +249,15 @@ fn conferir_releitura<V: EnvioDoControle>(
         id
     };
     let id = id.to_owned();
-    catalogo.lista = depois;
-    let item = catalogo
+    let relido = Catalogo {
+        instalacao: catalogo.instalacao.clone(),
+        unidade_id: catalogo.unidade_id.clone(),
+        lista: depois,
+        url: catalogo.url.clone(),
+        html,
+        mime: catalogo.mime.clone(),
+    };
+    let item = relido
         .lista
         .itens
         .iter()
@@ -261,10 +267,10 @@ fn conferir_releitura<V: EnvioDoControle>(
         item.nome == pedido.nome && item.descricao == pedido.descricao,
         "Nome ou descrição relidos divergem do cadastro"
     );
-    let url = detalhe::link_do_texto(&catalogo, item)?;
+    let url = detalhe::link_do_texto(&relido, item)?;
     let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
     ensure!(
-        detalhe::conteudo(&html, &catalogo, item)? == pedido.conteudo_html,
+        detalhe::conteudo(&html, &relido, item)? == pedido.conteudo_html,
         "Conteúdo relido diverge do cadastro"
     );
     colheita.guardar_menu_contextual(AcaoDoSei::TextoPadraoInternoConsultar, &url, &id);
@@ -321,43 +327,36 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
         return Ok(resultado);
     }
     let aviso = "Cadastro sem confirmação por releitura. Confira o catálogo antes de repetir";
-    let resposta = match tentar_submissao_via(submissao, cookie, |s, c| envio.post(s, c)) {
-        Ok(resposta) => Ok(resposta),
-        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
-        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
-            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
-                .into(),
-        ),
-        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
-    };
-    let aceite = resposta.and_then(|resposta| {
-        let RespostaDoEnvio::Redirecionamento(resposta) = resposta else {
-            anyhow::bail!("O cadastro não retornou o redirecionamento esperado");
-        };
-        id_redirecionado(
-            &catalogo,
-            resposta
-                .localizacao()
-                .context("Resposta de cadastro sem Location")?,
-            pedido.alvo,
-        )
-    });
-    resultado.id = match aceite {
-        Ok(id) => conferir_releitura(catalogo, Some(&id), cookie_valor, pedido, colheita, envio)
-            .context(aviso)?,
-        Err(causa) => {
-            let releitura = conferir_releitura(
-                catalogo,
+    let (_, id) = crate::catalogo_releitura::conferir_com_observacao(
+        envio,
+        submissao,
+        cookie,
+        aviso,
+        EnvioDoControle::post,
+        |resposta| {
+            let RespostaDoEnvio::Redirecionamento(resposta) = resposta else {
+                anyhow::bail!("O cadastro não retornou o redirecionamento esperado");
+            };
+            id_redirecionado(
+                &catalogo,
+                resposta
+                    .localizacao()
+                    .context("Resposta de cadastro sem Location")?,
                 pedido.alvo,
-                cookie_valor,
-                pedido,
-                &Colheita::nenhuma(),
-                envio,
-            );
-            let lido = observacao(releitura, pedido.alvo);
-            return Err(causa.context(format!("{aviso}. Releitura: {lido}")));
-        }
-    };
+            )
+        },
+        |envio, id_aceito| {
+            let nenhuma = Colheita::nenhuma();
+            let (id, alvo_colheita) = if let Some(id) = id_aceito {
+                (Some(id.as_str()), colheita)
+            } else {
+                (pedido.alvo, &nenhuma)
+            };
+            conferir_releitura(&catalogo, id, cookie_valor, pedido, alvo_colheita, envio)
+        },
+        |releitura| observacao(releitura, pedido.alvo),
+    )?;
+    resultado.id = id;
     Ok(resultado)
 }
 

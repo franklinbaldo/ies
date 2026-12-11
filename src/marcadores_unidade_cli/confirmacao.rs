@@ -2,9 +2,7 @@
 use super::{FalhaLeitura, url_publicada};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::{id_decimal_do_controlador, menciona_acao};
-use crate::formulario_web::{
-    FalhaNaTentativa, RespostaDoEnvio, SubmissaoDerivada, tentar_submissao_via,
-};
+use crate::formulario_web::{RespostaDoEnvio, SubmissaoDerivada};
 use crate::instalacao::Instalacao;
 use crate::marcadores_unidade::{Estado, Lista, Marcador};
 use crate::tela_html::{HtmlServido, arvore};
@@ -18,23 +16,15 @@ pub(super) fn conferir_escrita(
     conferir_aceite: impl FnOnce(RespostaDoEnvio) -> anyhow::Result<()>,
     conferir_releitura: impl FnOnce() -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
-    let aceite = match tentar_submissao_via(submissao, cookie, envio_post::enviar_post) {
-        Ok(resposta) => conferir_aceite(resposta),
-        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
-        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
-            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
-                .into(),
-        ),
-        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
-    };
-    let releitura = conferir_releitura();
-    if let Err(causa) = aceite {
-        return Err(causa.context(format!(
-            "{aviso}. Releitura: {}",
-            crate::catalogo_releitura::verificacao(&releitura)
-        )));
-    }
-    releitura.context(aviso)
+    crate::catalogo_releitura::conferir_escrita(
+        &mut (),
+        submissao,
+        cookie,
+        aviso,
+        |(), submissao, cookie| envio_post::enviar_post(submissao, cookie),
+        conferir_aceite,
+        |()| conferir_releitura(),
+    )
 }
 
 pub(super) fn aceite_da_lista(

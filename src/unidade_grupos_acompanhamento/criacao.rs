@@ -4,9 +4,8 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, FalhaNaTentativa,
-    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
-    derivar_submissao, tentar_submissao_via,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
+    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao,
 };
 use crate::tela_html::arvore;
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
@@ -398,42 +397,6 @@ fn editar_via<'a, V: EnvioDoControle>(
     } else {
         "Cadastro sem confirmação por releitura. Confira o catálogo antes de repetir"
     };
-    let resposta = match tentar_submissao_via(submissao, cookie, |s, c| envio.post(s, c)) {
-        Ok(resposta) => Ok(resposta),
-        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(contexto),
-        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
-            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
-                .into(),
-        ),
-        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
-    };
-    let aceite = resposta.and_then(|resposta| {
-        let RespostaDoEnvio::Redirecionamento(redirecionamento) = resposta else {
-            anyhow::bail!("O cadastro não retornou o redirecionamento esperado");
-        };
-        id_do_redirecionamento(
-            &catalogo,
-            redirecionamento.localizacao().context("Location ausente")?,
-            grupo,
-        )
-    });
-    let releitura = (|| -> anyhow::Result<Catalogo> {
-        let antes = escopo(&catalogo.url)?;
-        let relido = reler_catalogo(
-            &catalogo,
-            url_controle,
-            origem,
-            cookie,
-            colheita,
-            |url, c| envio.get(url, c),
-        )?;
-        completo(&relido)?;
-        ensure!(
-            escopo(&relido.url)? == antes,
-            "O catálogo relido mudou de escopo"
-        );
-        Ok(relido)
-    })();
     let conferir = |relido: Catalogo, id: &str| -> anyhow::Result<()> {
         ensure!(
             relido
@@ -445,28 +408,58 @@ fn editar_via<'a, V: EnvioDoControle>(
         );
         Ok(())
     };
-    let id = match aceite {
-        Ok(id) => id,
-        Err(causa) => {
-            let observacao = if let Some(alvo) = grupo {
-                crate::catalogo_releitura::verificacao(
-                    &releitura.and_then(|relido| conferir(relido, &alvo.id)),
-                )
-            } else {
-                match releitura
-                    .and_then(|relido| Ok(candidato(&catalogo, &relido, nome)?.map(str::to_owned)))
-                {
-                    Ok(Some(id)) => format!("candidato {id}"),
-                    Ok(None) => "catálogo sem novo grupo".to_owned(),
-                    Err(erro) => format!("inconclusiva ({erro:#})"),
-                }
+    let (id, _) = crate::catalogo_releitura::conferir_com_observacao(
+        envio,
+        submissao,
+        cookie,
+        contexto,
+        EnvioDoControle::post,
+        |resposta| {
+            let RespostaDoEnvio::Redirecionamento(redirecionamento) = resposta else {
+                anyhow::bail!("O cadastro não retornou o redirecionamento esperado");
             };
-            return Err(causa.context(format!("{contexto}. Releitura: {observacao}")));
-        }
-    };
-    releitura
-        .and_then(|relido| conferir(relido, &id))
-        .context(contexto)?;
+            id_do_redirecionamento(
+                &catalogo,
+                redirecionamento.localizacao().context("Location ausente")?,
+                grupo,
+            )
+        },
+        |envio, id_aceito| -> anyhow::Result<Option<String>> {
+            let antes = escopo(&catalogo.url)?;
+            let relido = reler_catalogo(
+                &catalogo,
+                url_controle,
+                origem,
+                cookie,
+                colheita,
+                |url, c| envio.get(url, c),
+            )?;
+            completo(&relido)?;
+            ensure!(
+                escopo(&relido.url)? == antes,
+                "O catálogo relido mudou de escopo"
+            );
+            if let Some(id) = id_aceito {
+                conferir(relido, id)?;
+                Ok(Some(id.clone()))
+            } else if let Some(alvo) = grupo {
+                conferir(relido, &alvo.id)?;
+                Ok(None)
+            } else {
+                Ok(candidato(&catalogo, &relido, nome)?.map(str::to_owned))
+            }
+        },
+        |releitura| {
+            if grupo.is_some() {
+                crate::catalogo_releitura::verificacao(&releitura.map(|_| ()))
+            } else {
+                crate::catalogo_releitura::descrever(&releitura, |candidato| match candidato {
+                    Some(id) => format!("candidato {id}"),
+                    None => "catálogo sem novo grupo".to_owned(),
+                })
+            }
+        },
+    )?;
     resultado.id = Some(id);
     resultado.confirmado = true;
     resultado.desfecho = Desfecho::Confirmado;
