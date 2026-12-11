@@ -15,6 +15,7 @@ pub mod blocos;
 pub mod cadastro_marcadores_sintetico;
 pub mod cancelamento_documento;
 pub mod catalogo_marcadores;
+mod ciencia_atividade;
 pub mod ciencia_documental;
 pub mod ciencia_processo;
 pub mod colunas_detalhe;
