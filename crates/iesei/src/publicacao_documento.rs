@@ -1,5 +1,5 @@
 //! Oferta observada para um documento com um agendamento, ou após cancelá-lo.
-use crate::instalacao::Instalacao;
+use crate::{calendario::DataCivil, instalacao::Instalacao};
 use rusqlite::{Connection, OptionalExtension, params};
 
 pub mod relacionada;
@@ -29,7 +29,7 @@ pub fn registrar(
     let decimal = |id: &str| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit());
     if ![processo, documento, &item.numero].into_iter().all(decimal)
         || !item.agendamento.as_deref().is_none_or(decimal)
-        || !data_publicada(&item.data)
+        || DataCivil::ler(&item.data).is_none()
     {
         return Err(rusqlite::Error::InvalidQuery);
     }
@@ -61,21 +61,10 @@ pub fn registrar(
     Ok(())
 }
 
-fn data_publicada(data: &str) -> bool {
-    let data = data.as_bytes();
-    data.len() == 10
-        && data[2] == b'/'
-        && data[5] == b'/'
-        && data
-            .iter()
-            .enumerate()
-            .all(|(i, b)| i == 2 || i == 5 || b.is_ascii_digit())
-}
-
 /// Lê a identidade e o único agendamento publicado, quando observado.
 ///
 /// # Errors
-/// Propaga falhas SQLite.
+/// Recusa data inconsistente no registro e propaga falhas SQLite.
 pub fn ler(
     banco: &Connection,
     instalacao: &Instalacao,
@@ -83,14 +72,20 @@ pub fn ler(
     processo: &str,
     documento: &str,
 ) -> rusqlite::Result<Option<Publicacao>> {
-    banco.query_row(
+    let item = banco.query_row(
         "SELECT numero, agendamento, tipo, veiculo, data, motivo, resumo FROM sim_publicacao_documento WHERE origem=?1 AND cenario=?2 AND processo=?3 AND documento=?4",
         params![instalacao.url_base(), cenario, processo, documento],
         |linha| Ok(Publicacao {
             numero: linha.get(0)?, agendamento: linha.get(1)?, tipo: linha.get(2)?,
             veiculo: linha.get(3)?, data: linha.get(4)?, motivo: linha.get(5)?, resumo: linha.get(6)?,
         }),
-    ).optional()
+    ).optional()?;
+    if let Some(item) = &item
+        && DataCivil::ler(&item.data).is_none()
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(item)
 }
 
 /// Remove uma vez o ID lexical oferecido para o mesmo documento.
@@ -123,7 +118,7 @@ pub struct PedidoDeAgendamento<'a> {
 /// O próximo ID considera a sequência persistida dos documentos do cenário.
 ///
 /// # Errors
-/// Recusa data fora do formato publicado e propaga falhas SQLite.
+/// Recusa data civil inválida e propaga falhas SQLite.
 pub fn agendar(
     banco: &Connection,
     instalacao: &Instalacao,
@@ -132,7 +127,7 @@ pub fn agendar(
     documento: &str,
     pedido: PedidoDeAgendamento<'_>,
 ) -> rusqlite::Result<Option<String>> {
-    if !data_publicada(pedido.data) {
+    if DataCivil::ler(pedido.data).is_none() {
         return Err(rusqlite::Error::InvalidQuery);
     }
     banco
@@ -164,6 +159,65 @@ pub fn agendar(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn agendamento_recusa_data_impossivel_sem_reservar_id() {
+        let banco = Connection::open_in_memory().unwrap();
+        crate::banco_cassettes::iniciar(&banco).unwrap();
+        let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let item = Publicacao {
+            numero: "0000101".into(),
+            agendamento: None,
+            tipo: "Despacho".into(),
+            veiculo: "Boletim".into(),
+            data: "29/02/2024".into(),
+            motivo: "Publicação".into(),
+            resumo: "Observação legítima".into(),
+        };
+        registrar(&banco, &origem, "teste", "1", "10", &item).unwrap();
+        assert_eq!(
+            ler(&banco, &origem, "teste", "1", "10")
+                .unwrap()
+                .unwrap()
+                .data,
+            "29/02/2024"
+        );
+
+        let pedido = |data| PedidoDeAgendamento {
+            veiculo: "Boletim",
+            data,
+            motivo: "Publicação",
+            resumo: "Novo",
+        };
+        assert!(matches!(
+            agendar(&banco, &origem, "teste", "1", "10", pedido("31/02/2027")),
+            Err(rusqlite::Error::InvalidQuery)
+        ));
+        assert_eq!(
+            ler(&banco, &origem, "teste", "1", "10")
+                .unwrap()
+                .unwrap()
+                .agendamento,
+            None
+        );
+        assert_eq!(
+            agendar(&banco, &origem, "teste", "1", "10", pedido("01/03/2027"))
+                .unwrap()
+                .as_deref(),
+            Some("1")
+        );
+        banco
+            .execute(
+                "UPDATE sim_publicacao_documento SET data='31/02/2027'
+                 WHERE origem=?1 AND cenario='teste' AND processo='1' AND documento='10'",
+                [origem.url_base()],
+            )
+            .unwrap();
+        assert!(matches!(
+            ler(&banco, &origem, "teste", "1", "10"),
+            Err(rusqlite::Error::InvalidQuery)
+        ));
+    }
 
     #[test]
     fn agendamento_novo_preserva_a_sequencia_apos_cancelar() {
