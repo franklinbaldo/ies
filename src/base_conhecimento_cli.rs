@@ -21,6 +21,9 @@ use std::io::Read;
 #[cfg(test)]
 #[path = "base_conhecimento_cli/replay.rs"]
 mod replay;
+#[cfg(test)]
+#[path = "base_conhecimento_cli/tests_resultados.rs"]
+mod tests_resultados;
 
 const CONSULTAR: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: AcaoDoSei::BaseConhecimentoPesquisar,
@@ -302,13 +305,25 @@ fn ler_resultados(
         }
         resultados.push(Linha { id, titulo, url });
     }
-    if resultados.is_empty() && area.texto().contains("Nenhum resultado encontrado") {
-        return Ok((0, resultados));
-    }
     let total = area
         .descendentes()
         .find(|e| e.atributo("class") == Some("pesquisaBarraD"))
-        .and_then(|barra| barra.texto().split_whitespace().next()?.parse::<u32>().ok())
+        .map(|barra| {
+            barra
+                .texto()
+                .split_whitespace()
+                .next()
+                .and_then(|texto| texto.parse::<u32>().ok())
+                .ok_or(Erro::RespostaInvalida)
+        })
+        .transpose()?;
+    if resultados.is_empty() && area.texto().contains("Nenhum resultado encontrado") {
+        return match total {
+            None | Some(0) => Ok((0, resultados)),
+            Some(_) => Err(Erro::RespostaInvalida),
+        };
+    }
+    let total = total
         .filter(|&total| !resultados.is_empty() && total as usize >= resultados.len())
         .ok_or(Erro::RespostaInvalida)?;
     Ok((total, resultados))
