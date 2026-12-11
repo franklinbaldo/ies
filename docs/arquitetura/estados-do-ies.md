@@ -22,6 +22,9 @@ e o iesei guardam e servem os efeitos que a CLI confere.
 Os [estados dos catálogos e do acervo](estados-dos-catalogos-e-do-acervo.md)
 cobrem consultas auxiliares e a verificação das fontes de replay.
 
+O [índice por comando](estados-por-comando.md) liga a superfície da CLI
+a esses mapas e registra transições específicas de cadastro e blocos.
+
 ## Fluxos compartilhados
 
 | Fluxo | Onde a transição acontece | Invariante a preservar |

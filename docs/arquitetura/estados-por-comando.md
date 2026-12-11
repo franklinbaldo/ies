@@ -1,0 +1,46 @@
+---
+type: Guide
+title: Estados por comando da CLI do IES
+description: Pontos de entrada, evidências e transições de cadastro e blocos
+---
+
+# Estados por comando da CLI do IES
+
+Use este índice para localizar a transição a partir do comando executado.
+As famílias vêm das [entradas da CLI](../../src/cli_entrada.rs). O
+[contrato da CLI](../../contracts/cli.md) descreve a entrada e a saída
+pública. A [matriz de capacidades](../matriz-derivacao-cli.md) registra
+onde há leitura de cassette, ensaio sintético ou teste em treinamento.
+
+| Entrada da CLI | Estado que determina a próxima ação | Mapa ou implementação |
+| --- | --- | --- |
+| `setup`, `wizard`, `credenciais` | Configuração local ausente ou gravada, pasta de perfil reservada e entrada do cofre presente ou ausente. Gravar configuração ainda deixa a conexão sem verificação. | [Configuração e cofre](estados-do-ies.md#fluxos-compartilhados) |
+| `status`, `login`, `indice` | A evidência pode vir dos arquivos locais ou do Controle. O login pode reutilizar uma sessão ou publicar outra geração. O índice pode estar configurado, ainda sem abertura, disponível ou em falha terminal para a invocação. | [Sessão e persistência](estados-do-ies.md#fluxos-compartilhados) |
+| `processo`, `documento` | A resolução identifica o alvo. A cobertura da árvore e o escopo confirmado determinam se a CLI pode ler, preparar uma mudança ou provar o efeito. | [Leituras](estados-das-leituras.md) · [Confirmações](estados-do-ies.md#evidência-que-fecha-a-transição) |
+| `unidade`, `usuario` | A unidade ativa delimita ofertas e paginação. A escolha de uma unidade pode alterar a URL do Controle com a mesma sessão autenticada. | [Controle e paginação](estados-das-leituras.md) · [Troca de unidade](../../src/unidade_trocar.rs) |
+| `base-conhecimento`, `texto-padrao`, `cadastro`, `assunto`, `contato` | A oferta do formulário determina os campos que a consulta pode usar. O texto digitado pode resolver uma identidade, listar candidatos ou encerrar com lista observada vazia. | [Catálogos](estados-dos-catalogos-e-do-acervo.md) · [Opções de cadastro](../../src/cadastro_cli.rs) |
+| `bloco` | A caixa mostra o estado do bloco. Documentos, anotações e destinos podem ter mudanças próprias dentro do bloco. | [Estados do bloco](../../src/bloco_estado.rs) · [Bancada](estados-da-bancada.md) |
+| `grupo-envio`, `grupo-bloco`, `grupo-email`, `grupo-contato`, `grupo-acompanhamento`, `marcador` | A criação parte de uma oferta do catálogo. Alterar ou retirar requer a identidade do item e a confirmação do resultado na releitura. | [Grupos e marcadores](estados-dos-catalogos-e-do-acervo.md#alterações-em-grupos-e-marcadores) |
+| `esquema` | A resposta deriva dos subcomandos declarados no Clap. A consulta usa apenas a representação local da CLI. | [Geração do esquema](../../src/esquema_cli.rs) |
+
+## Formulário, lista e histórico
+
+| Jornada | Estados e evidência |
+| --- | --- |
+| `processo anotar` | A textarea vazia do processo distingue ausência observada de formulário ilegível. Registrar exige ausência anterior. Retirar uma anotação já vazia deixa o estado igual. [Anotação](../../contracts/cli/processo-anotar.md) |
+| `processo andamento` | A prova compara o histórico anterior com a mesma visão relida. O novo registro precisa aparecer na posição esperada, com total acrescido e as linhas antigas preservadas. [Andamento](../../contracts/cli/processo-andamento.md) |
+| `processo alterar` | Especificação, observação, tipo, nível de acesso, interessados e assuntos alteram campos diferentes do cadastro. A releitura compara o processo alvo e os campos esperados para a alteração solicitada. [Alteração cadastral](../../contracts/cli/processo-alterar.md) |
+| `processo comentar` e `documento comentar` | Cada formulário e lista de comentários pertencem ao alvo correspondente. A confirmação procura o comentário novo no escopo de processo ou de documento. [Comentários de processo](../../contracts/cli/processo-comentarios.md) · [Comentários de documento](../../contracts/cli/documento-comentar.md) |
+| `processo ciente` e `documento ciente` | A leitura pode encontrar ciência já registrada ou oferecer a ação. Novas atividades do processo e do documento são conferidas pela identidade na releitura. [Ciência do processo](../../contracts/cli/processo-ciente.md) · [Ciência documental](../../src/ciencia/documento.rs) |
+| `processo ponto-de-controle` | A prévia lê o ponto atual e as opções publicadas. A confirmação confere o ponto associado ao mesmo processo na releitura. [Ponto de controle](../../src/processo_pontos_de_controle/alterar.rs) |
+| `documento alterar` e `documento referencias` | Alterar metadados verifica o documento e o cadastro relido. Inventariar referências distingue o HTML local da resolução posterior no SEI. [Alteração](../../contracts/cli/documento-alterar.md) · [Referências](../../contracts/cli/documento-referencias.md) |
+
+## Vínculos e conteúdo em blocos
+
+| Jornada | Estados e evidência |
+| --- | --- |
+| `bloco criar` | A oferta de criação permite derivar a submissão. A resposta precisa identificar o bloco e a lista relida precisa confirmar o cadastro. [Criação](../../src/bloco_cli/criar.rs) |
+| `bloco alterar` | Acrescentar um destino depende da unidade oferecida e da identidade do bloco. A confirmação compara os destinos do cadastro. [Destinos](../../src/bloco_cli/destinos/confirmacao.rs) |
+| `bloco incluir` e `bloco retirar` | A inclusão distingue o alvo já presente da inclusão a realizar. A retirada confere se a associação saiu da lista relida. [Inclusão](../../contracts/cli/bloco-incluir.md) · [Retirada](../../contracts/cli/bloco-retirar.md) |
+| `bloco anotar` | Texto igual ao anterior já satisfaz o pedido. Depois da mudança, a CLI confere a anotação na linha do documento e valida os demais itens. [Anotação no bloco](../../contracts/cli/bloco-anotar.md) |
+| `bloco disponibilizar`, `cancelar-disponibilizacao`, `devolver`, `concluir`, `reabrir` e `excluir` | O estado do bloco, seu cadastro e a fila de cada unidade exigem provas próprias. [Transições verificadas](estados-do-ies.md#evidência-que-fecha-a-transição) |
