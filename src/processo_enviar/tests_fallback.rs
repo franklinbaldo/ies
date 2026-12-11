@@ -164,8 +164,9 @@ fn recusa_da_tramitacao_conserva_limpeza_comprovada_e_destino_observado() {
             verificacao,
             ..
         }) if matches!(
-            *verificacao,
-            crate::processo_concluir::VerificacaoPorLeitura::Lida(siglas) if siglas == [DESTINO]
+            verificacao.as_ref(),
+            crate::processo_concluir::VerificacaoPorLeitura::Lida(siglas)
+                if siglas.as_slice() == [DESTINO]
         )
     ));
     let posts: Vec<_> = pedidos.iter().filter(|p| p.metodo == "POST").collect();

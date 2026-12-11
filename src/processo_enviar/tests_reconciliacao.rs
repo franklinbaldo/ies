@@ -163,9 +163,12 @@ fn recusa_explicita_mantem_o_resultado_da_releitura_sem_confirmar_o_envio() {
             } if aberto_em == siglas(&[UNIDADE])
                 && mensagem == "Validação recusada."
                 && if falhou {
-                    matches!(*verificacao, VerificacaoPorLeitura::LeituraFalhou(_))
+                    matches!(verificacao.as_ref(), VerificacaoPorLeitura::LeituraFalhou(_))
                 } else {
-                    matches!(*verificacao, VerificacaoPorLeitura::Lida(siglas) if siglas == [DESTINO])
+                    matches!(
+                        verificacao.as_ref(),
+                        VerificacaoPorLeitura::Lida(siglas) if siglas.as_slice() == [DESTINO]
+                    )
                 }
         ));
         assert_eq!(pedidos, pedidos_da_escrita(Versao::V41, false));
