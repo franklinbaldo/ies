@@ -12,8 +12,10 @@ unresolved_steps: 0
 
 # processo.relacionar
 
-Origem: matriz de demonstrações do Todos. IES Rust: PARCIAL WEB — a CLI publica prévia; `--confirmar` de adição e remoção é recusado antes da rede enquanto a escrita não for validada em treinamento. O motor de POST único e releitura independente existe apenas para testes sintéticos. Live NOT_RUN; ainda não há confirmação de execução em instalações de treinamento.
-Os estados abaixo pertencem ao Todos, não são vereditos do IES.
+O IES oferece prévia, adição e remoção com confirmação por POST único e
+releitura independente. Os estados por instalação na primeira parte
+vêm da matriz de demonstrações do Todos. Os ensaios do IES estão na
+seção [Evidência própria IES #258](#evidência-própria-ies-258).
 
 As referências #N são passos de roteiro; o link leva à revisão com
 o mesmo cenário, mas ainda não certifica igualdade de revisão.
@@ -74,10 +76,12 @@ e [contrato provisório](../cli.md).
 
 ## Evidência própria IES #258
 
-- [Contrato da prévia](../cli/processo-relacionar.md).
+- [Contrato da operação](../cli/processo-relacionar.md).
 - [Decisão](../../docs/decisoes/processo-relacionar.md).
 - [Testes estruturais](../../src/processo_relacionar/tests.rs) e
   [testes da CLI](../../tests/cli_processo_relacionar.rs).
-- RED local NOT_RUN; replay NOT_RUN; live PEN1 e UnB NOT_RUN,
-  zero requisições, nenhum resíduo SEI.
-- **Separação entre CLI e motor WIP**: os flags `--confirmar` e `--remover --confirmar` são aceitos pelo parser da CLI, mas, até 09/11/2026, produziam `confirmacao_de_relacionamento_nao_validada` (saída 1) sem requisição ao SEI. Em testes sintéticos internos, a escrita usa um único POST mutador, exige aceite e releitura independente; esse caminho **não está acessível pela CLI**. Execuções reais em treinamento permanecem NOT_RUN; produção jamais acessada.
+- [Ensaio da UnB em treinamento, 10/11/2026](../../docs/validacao-live/2026-11-10-processo-relacionar-andamento-unb.md): a adição e a remoção terminaram com saída 0 e releitura; duas tentativas anteriores de remoção foram recusadas antes do POST. O próprio relatório ressalva que o passo live corrigido usou um build de diagnóstico com `inner_html()`; a implementação final com `raw()` foi conferida offline contra o HTML registrado.
+- [Cobertura das sete instalações, 10/11/2026](../../docs/validacao-live/2026-11-10-cobertura-7-instalacoes.md): além da UnB ensaiada antes, adição e remoção passaram com saída 0 e releitura independente em PEN1, PEN2, PEN3, PEN4, UFRJ e GO; o relatório registra ausência de resíduo de relacionamento. A decisão registrada aprova a escrita para produção.
+- A cobertura se limita às jornadas, instalações de treinamento e perfis
+  usados nos relatórios. A paridade com o Todos depende de confronto
+  semântico das cassettes.
