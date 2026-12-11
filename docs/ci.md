@@ -48,7 +48,10 @@ afetado. Veja o [ciclo de cassettes](anti-ies/ciclo-cassettes.md).
 
 ## Merge e release
 
-Confira os checks aplicáveis ao commit atual e integre por squash.
+No commit que será integrado, confira que `Tamanho e OKF` foi concluído
+com sucesso. Quando a mudança acionar o workflow Rust, confira também
+o job `testes`. Um check pode demorar a aparecer na PR. Aguarde os jobs
+aplicáveis pelo nome antes de integrar por squash.
 Atualize a branch quando houver conflito ou quando a mudança da base
 afetar a validação. Use `prek` localmente para executar os hooks relevantes.
 
