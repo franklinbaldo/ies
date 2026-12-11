@@ -136,7 +136,10 @@ fn conferir(vizinho: bool, falha_releitura: bool) {
         grupos,
         roteiro,
         false,
-        falha_releitura.then_some(5),
+        falha_releitura
+            .then_some((5, 503, ""))
+            .into_iter()
+            .collect(),
         |acao, corpo| {
             assert_eq!(acao, EXCLUIR);
             assert!(corpo.contains("&hdnInfraItemId=007&"));
@@ -169,7 +172,9 @@ fn conferir(vizinho: bool, falha_releitura: bool) {
                 !falha_releitura,
             );
             if falha_releitura {
-                assert_eq!(resultado, Value::Null);
+                let erro = resultado.as_str().unwrap();
+                assert!(erro.contains("Exclusão do grupo de contatos não confirmada"));
+                assert!(erro.contains("Consulte o catálogo antes de repetir"));
             } else {
                 assert_eq!(
                     resultado,
@@ -224,7 +229,7 @@ fn cadastra_rele_membro_e_nao_reutiliza_id_de_grupo_excluido() {
         vec![],
         roteiro,
         false,
-        None,
+        vec![],
         |acao, corpo| match acao {
             AUTOCOMPLETAR => {
                 assert!(corpo.contains("acao_ajax=contato_auto_completar_contexto_RI1225&"));
@@ -293,7 +298,7 @@ fn verificar_bancada(
     grupos: Vec<Grupo>,
     roteiro: Vec<(&'static str, &'static str)>,
     reusar_indice: bool,
-    falha_releitura: Option<usize>,
+    respostas_substitutas: Vec<(usize, u16, &'static str)>,
     conferir_post: impl Fn(&str, &str) + Send + 'static,
     conferir_estado: impl FnOnce(&Connection, Escopo<'_>) + Send + 'static,
     cli: impl FnOnce(&dyn Fn(&[&str], bool) -> Value),
@@ -350,12 +355,17 @@ fn verificar_bancada(
             let mut cliente = TcpStream::connect(destino).unwrap();
             cliente.write_all(&pedido).unwrap();
             cliente.shutdown(Shutdown::Write).unwrap();
-            if falha_releitura == Some(i) {
-                // O POST anterior já alterou o SQLite. Só a releitura falha.
+            if let Some(&(_, status, corpo)) = respostas_substitutas
+                .iter()
+                .find(|&&(posicao, _, _)| posicao == i)
+            {
                 std::io::copy(&mut cliente, &mut std::io::sink()).unwrap();
-                canal
-                    .write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-                    .unwrap();
+                write!(
+                    canal,
+                    "HTTP/1.1 {status} Synthetic\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
+                    corpo.len()
+                )
+                .unwrap();
             } else {
                 std::io::copy(&mut cliente, &mut canal).unwrap();
             }
@@ -396,16 +406,7 @@ fn verificar_bancada(
             serde_json::from_slice::<Value>(&saida.stdout).unwrap()
         } else {
             assert!(saida.stdout.is_empty());
-            let erro = String::from_utf8_lossy(&saida.stderr);
-            assert!(
-                erro.contains("Exclusão do grupo de contatos não confirmada"),
-                "{erro}"
-            );
-            assert!(
-                erro.contains("Consulte o catálogo antes de repetir"),
-                "{erro}"
-            );
-            Value::Null
+            Value::String(String::from_utf8(saida.stderr).unwrap())
         }
     };
     cli(&executar);

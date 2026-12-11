@@ -20,10 +20,14 @@ Na bancada, acrescente `--confirmar`. O IES envia o formulário uma vez, confere
 a âncora do 302 e relê o catálogo e os detalhes do mesmo ID. A releitura confere
 os IDs e os nomes do catálogo, além da nova descrição e do contato do grupo.
 Se a alteração ficar incerta, consulte o grupo antes de repetir.
+Se a resposta ao POST falhar, a CLI preserva a causa e informa se a
+descrição e o contato conferem na releitura, ou por que a releitura
+falhou. A confirmação continua exigindo o redirecionamento esperado.
 
 Com `--json`, a saída inclui `unidade`, `id_grupo`, `nome`,
 `descricao_anterior`, `descricao`, `contato_anterior`, `contato`,
 `confirmado` e `requisicoes`. A prévia faz cinco requisições, incluindo a
-consulta AJAX. A confirmação com releitura faz nove.
+consulta AJAX. A confirmação pela mesma oferta do catálogo faz oito
+requisições. Se a oferta deixar de servir, a CLI redescobre o catálogo.
 
 Consulte a [evidência da alteração](../evidencias/grupo_contato-alterar.md).
