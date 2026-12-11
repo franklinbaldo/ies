@@ -15,9 +15,9 @@ na barra. Observação em [troca de unidade](../../docs/como-o-sei-funciona/troc
 comportamento de referência no Todos (`src/todos/sei/troca.py`).
 
 Segue as invariantes de escrita do [contrato da CLI](../cli.md): prévia,
-confirmação e verificação; escrita não confirmada nunca se repete; saídas 0
-sucesso, 1 falha, 2 uso inválido, 3 escrita não confirmada. Só a Web, na mesma
-sessão; nenhum login.
+confirmação e verificação. Uma escrita não confirmada nunca se repete
+automaticamente. A saída é 0 no sucesso, 1 na falha e 2 no uso inválido.
+A troca ocorre pela Web na sessão atual.
 
 **A troca vale para toda a sessão da conta.** A unidade é estado do cookie
 no servidor: todo agente que usa a mesma sessão (os mesmos arquivos
@@ -92,7 +92,12 @@ Os links assinados guardados levam `infra_unidade_atual` e são chaveados
 por geração **e unidade**. Depois da troca nenhum é reaproveitado: a chave
 da unidade muda com a URL gravada, e a troca apaga os da instalação (os da
 unidade anterior respondem com outra tela: 302 para o Controle da unidade
-nova, na UnB, ou para o login, medido pelo Todos). As identidades duráveis
+nova, na UnB, ou para o login, medido pelo Todos). A troca também descarta
+as ofertas de paginação dessa sessão. Os IDs de busca, os filtros e a
+próxima página continuam guardados. Ao voltar à unidade original, a CLI
+refaz a pesquisa e a paginação com o mesmo ID.
+
+As identidades duráveis
 (NUP ↔ id, número SEI ↔ ids) não dependem da unidade e ficam.
 
 ## Efeito
@@ -141,12 +146,14 @@ Depois do POST enviado, qualquer desvio do observado sai com **1** e
 sessão não é regravada e nenhum outro pedido sai: a unidade pode ter
 mudado, e a URL guardada pode não abrir mais o Controle. Conferir com
 `ies login --forcar` (sessão nova) antes de repetir. O índice é limpo
-mesmo assim (nada da unidade anterior é reaproveitado).
+mesmo assim. As ofertas de paginação dessa sessão são descartadas e os
+IDs de busca permanecem guardados.
 
-Troca verificada mas URL da sessão não gravada:
-`url_do_controle_da_unidade_nova_nao_gravada`, saída 1. A CLI
-invalida os links assinados da instalação no índice, quando disponível.
-Para restabelecer a sessão local, rode `ies login --forcar`.
+Se o SEI confirmou a troca e a atualização local falhou, a CLI sai com
+código 1 e informa `TrocaFeitaSemRegravarSessao`, a unidade confirmada,
+o número de requisições e a causa local. O descarte de ofertas ainda
+ocorre se o índice estiver disponível. Corrija a causa local, execute
+`ies login --forcar` e confira a unidade exibida antes de repetir a troca.
 
 ## Sequência e orçamento
 

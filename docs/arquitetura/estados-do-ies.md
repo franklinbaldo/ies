@@ -60,6 +60,11 @@ jornada com contexto antigo; não se deve inferir daí que ela seria aplicada,
 recusada ou que mudaria novamente a unidade. A coordenação local também não
 impede que outro cliente com acesso à mesma sessão remota altere a unidade.
 
+Se a URL nova for publicada e a atualização do marcador falhar, o leitor
+recusa o par inconsistente. Um login forçado grava um par coerente. O
+erro da troca indica a unidade confirmada antes da falha local.
+[Teste de recuperação](../../src/sessao_login/tests_snapshot.rs)
+
 ## Estados do SEI observados pela CLI
 
 | Área | Transições a rastrear | Código inicial |

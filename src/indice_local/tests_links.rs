@@ -358,18 +358,82 @@ fn troca_de_unidade_apaga_todos_os_links_da_instalacao() {
         indice.guardar_autocomplete(chave, &oferta);
         assert!(indice.oferta_autocomplete(chave).is_some());
     }
-    assert_eq!(indice.esquecer_links_da_instalacao(&sei), Some(4));
+    assert_eq!(indice.invalidar_ofertas_da_troca(&sei, G1), Some(4));
     assert!(indice.oferta_autocomplete(&primeira).is_none());
     assert!(indice.oferta_autocomplete(&segunda).is_none());
     assert!(indice.oferta_autocomplete(&fora).is_some());
     assert_eq!(indice.link(&sei, chave(G1)), None);
     assert_eq!(indice.link(&sei, chave(G2)), None);
     assert!(indice.link(&outra, chave(G1)).is_some());
-    assert_eq!(indice.esquecer_links_da_instalacao(&sei), Some(0));
+    assert_eq!(indice.invalidar_ofertas_da_troca(&sei, G1), Some(0));
     assert_eq!(
-        IndiceLocal::desligado().esquecer_links_da_instalacao(&sei),
+        IndiceLocal::desligado().invalidar_ofertas_da_troca(&sei, G1),
         None
     );
+}
+
+#[test]
+fn troca_invalida_so_oferta_da_continuacao_da_instalacao_e_geracao() {
+    let caminho = pasta("link-troca-oferta-paginacao").join(NOME_DO_ARQUIVO);
+    let indice = IndiceLocal::em(caminho.clone()).com_relogio(|| 100.0);
+    let sei = instalacao();
+    let outra = Instalacao::interpretar("https://sei.exemplo/outro").unwrap();
+    let origem = sei.url_base();
+    let origem_outra = outra.url_base();
+    let guardar = |escopo: &str, origem: &str, geracao: &str, oferta: &str| {
+        let consulta = format!(
+            r#"{{"unidade":"TESTE","origem":"{origem}","geracao":"{geracao}","unidade_id":"110","pagina":3,"pagina_emitida":2,"criterios":{{"termo":"termo preservado","considerar_documentos":true,"de":"2026-01-02"}},"oferta":{oferta}}}"#
+        );
+        let token = indice.guardar_continuacao(escopo, &consulta).unwrap();
+        (escopo.to_owned(), token)
+    };
+    let com_oferta = r#"{"pagina_emitida":2,"pagina_seguinte":3,"marcador":"hash-assinado"}"#;
+    let alvo = guardar("alvo", &origem, G1, com_oferta);
+    let outra_geracao = guardar("outra-geracao", &origem, G2, com_oferta);
+    let outra_instalacao = guardar("outra-instalacao", &origem_outra, G1, com_oferta);
+    let invalido = indice
+        .guardar_continuacao("json-invalido", "{json quebrado")
+        .map(|token| ("json-invalido".to_owned(), token))
+        .unwrap();
+    let legado = indice
+        .guardar_continuacao(
+            "legado",
+            r#"{"unidade":"TESTE","pagina":3,"pagina_emitida":2,"criterios":{"termo":"consulta legada","considerar_documentos":true},"oferta":{"marcador":"legado-preservado"}}"#,
+        )
+        .map(|token| ("legado".to_owned(), token))
+        .unwrap();
+
+    assert_eq!(indice.invalidar_ofertas_da_troca(&sei, G1), Some(0));
+
+    let consulta = |chave: &(String, String)| indice.ler_continuacao(&chave.0, &chave.1).unwrap();
+    let atualizada: serde_json::Value = serde_json::from_str(&consulta(&alvo)).unwrap();
+    assert_eq!(atualizada["unidade"], "TESTE");
+    assert_eq!(atualizada["origem"], origem.as_str());
+    assert_eq!(atualizada["geracao"], G1);
+    assert_eq!(atualizada["unidade_id"], "110");
+    assert_eq!(atualizada["pagina"], 3);
+    assert_eq!(atualizada["pagina_emitida"], 2);
+    assert_eq!(atualizada["criterios"]["termo"], "termo preservado");
+    assert_eq!(atualizada["criterios"]["de"], "2026-01-02");
+    assert_eq!(atualizada["oferta"], serde_json::Value::Null);
+    let json_outra_geracao: serde_json::Value =
+        serde_json::from_str(&consulta(&outra_geracao)).unwrap();
+    assert_eq!(json_outra_geracao["oferta"]["marcador"], "hash-assinado");
+    let json_outra_instalacao: serde_json::Value =
+        serde_json::from_str(&consulta(&outra_instalacao)).unwrap();
+    assert_eq!(json_outra_instalacao["oferta"]["marcador"], "hash-assinado");
+    assert_eq!(consulta(&invalido), "{json quebrado");
+    let json_legado: serde_json::Value = serde_json::from_str(&consulta(&legado)).unwrap();
+    assert!(json_legado.get("origem").is_none());
+    assert_eq!(json_legado["oferta"]["marcador"], "legado-preservado");
+
+    let ainda_vigente = IndiceLocal::em(caminho.clone()).com_relogio(|| 86_499.0);
+    assert_eq!(
+        ainda_vigente.ler_continuacao(&alvo.0, &alvo.1),
+        Some(consulta(&alvo))
+    );
+    let expirada = IndiceLocal::em(caminho).com_relogio(|| 86_501.0);
+    assert_eq!(expirada.ler_continuacao(&alvo.0, &alvo.1), None);
 }
 
 #[test]

@@ -38,6 +38,12 @@ cursor. Uma unidade pedida que diverge da registrada ou uma instalação
 diferente encerra a retomada com erro. Se a geração ou a oferta divergir,
 a CLI refaz a pesquisa com os critérios guardados na sessão efetiva.
 
+Quando a CLI confirma uma troca de unidade ou o efeito do POST fica
+incerto, ela descarta a oferta de paginação da instalação e do cookie
+usados na troca. O ID, os critérios e a página seguinte continuam
+disponíveis. Uma retomada na unidade original refaz a pesquisa com os
+critérios guardados. [Invalidação no índice](../../src/indice_local/links.rs)
+
 ## Reuso, fallback e atualização
 
 Uma oferta apta contém a submissão da página seguinte derivada da resposta
