@@ -22,6 +22,11 @@ exclusivas. Um GET do SEI pode registrar visualização/recebimento:
 usar apenas quando essa leitura estiver autorizada e seus efeitos
 forem conhecidos para a instalação.
 
+Quando existe um arquivo de trava da sessão, o diagnóstico o compartilha
+durante a consulta. Se outro comando detém a trava para atualizar a sessão,
+o diagnóstico termina com `AtualizacaoDaSessaoEmAndamento`, saída 1 e
+zero pedidos Web. Aguarde o outro comando e repita o diagnóstico.
+
 HTTP 200 isolado, página de login, HTML genérico ou uma página
 sem identificação inequívoca da unidade **não são sucesso**.
 A resposta precisa conter Controle de Processos reconhecível,

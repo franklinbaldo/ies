@@ -85,7 +85,7 @@ fn projetar_com_unidade(
 pub(crate) fn mostrar(json_mode: bool, unidade_esperada: Option<&str>) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
-    // Um retrato coerente da sessão (#222) para o GET e para a colheita.
+    let trava = crate::sessao_login::proteger_leitura_do_controle(&arquivos.url_controle)?;
     let sessao = transporte::sessao::ReferenciasDaSessao::ler(
         &arquivos.url_controle,
         &arquivos.origem,
@@ -95,6 +95,7 @@ pub(crate) fn mostrar(json_mode: bool, unidade_esperada: Option<&str>) -> anyhow
     crate::colheita_do_controle::Colheita::das_referencias(&indice, &sessao)
         .colher(&tela.html, Some(&tela.mime));
     let mut modelo = projetar_com_unidade(&tela.html, unidade_esperada)?;
+    drop(trava);
     if json_mode {
         crate::indice_local::anexar_avisos(&mut modelo, &indice);
         println!("{modelo}");

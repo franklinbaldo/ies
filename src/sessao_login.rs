@@ -12,6 +12,7 @@ mod erro;
 mod fluxo;
 mod gravacao;
 pub(crate) mod http;
+mod leitura_coordenada;
 pub(crate) mod redirecionamento;
 pub(crate) mod relogin;
 pub(crate) mod tela;
@@ -28,6 +29,7 @@ pub(crate) use gravacao::{
     continuidade_do_marcador, geracao_da_sessao, geracao_do_par, marcador_confere,
 };
 pub(crate) use gravacao::{regravar_url_do_controle, travar_o_login};
+pub(crate) use leitura_coordenada::proteger_leitura_do_controle;
 
 use crate::configuracao::ArquivosDeAcesso;
 use crate::formulario_web::SubmissaoDerivada;

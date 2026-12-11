@@ -372,3 +372,6 @@ fn troca_e_abertura_compostas_comparam_indice_desligado_e_vazio() {
         );
     }
 }
+
+#[path = "troca_e_abertura_concorrente.rs"]
+mod concorrente;

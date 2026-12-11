@@ -31,6 +31,7 @@ pub(super) fn mostrar_unidade_atual(
         unidade_esperada,
         crate::transporte::FalhaTransporte::sessao_encerrada,
         || {
+            let _trava = crate::sessao_login::proteger_leitura_do_controle(&arquivos.url_controle)?;
             let sessao = transporte::sessao::ReferenciasDaSessao::ler(
                 &arquivos.url_controle,
                 &arquivos.origem,

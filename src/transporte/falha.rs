@@ -44,6 +44,11 @@ pub enum FalhaTransporte {
     /// O marcador `.geracao` mudou (ou não confere com URL e cookie) nas
     /// duas leituras locais da sessão: outro processo gravou no meio.
     SessaoTrocadaDuranteALeitura,
+    /// Login ou troca mantém a trava exclusiva da sessão local.
+    #[error("AtualizacaoDaSessaoEmAndamento. Aguarde o outro comando e tente novamente.")]
+    AtualizacaoDaSessaoEmAndamento,
+    /// Não foi possível conferir a trava existente da sessão.
+    TravaDaSessaoIlegivel(#[source] ErroArquivoPrivado),
     /// O retrato já não comprova a continuidade da conta da primeira leitura.
     ContinuidadeDaContaNaoConfirmada,
     /// Status HTTP diferente de 200, com o número e o texto do SEI.
@@ -82,6 +87,8 @@ impl FalhaTransporte {
             | Self::CookieDaSessaoIlegivel(_)
             | Self::MarcadorDaSessaoIlegivel(_)
             | Self::SessaoTrocadaDuranteALeitura
+            | Self::AtualizacaoDaSessaoEmAndamento
+            | Self::TravaDaSessaoIlegivel(_)
             | Self::ContinuidadeDaContaNaoConfirmada
             | Self::Status(_)
             | Self::BloqueioDeSegurancaDaInstalacao(_)
@@ -110,6 +117,8 @@ impl FalhaTransporte {
             | Self::CookieDaSessaoIlegivel(_)
             | Self::MarcadorDaSessaoIlegivel(_)
             | Self::SessaoTrocadaDuranteALeitura
+            | Self::AtualizacaoDaSessaoEmAndamento
+            | Self::TravaDaSessaoIlegivel(_)
             | Self::ContinuidadeDaContaNaoConfirmada
             | Self::CorpoNaoDecodificavelNoCharsetDeclarado(_)
             | Self::PaginaDeLoginRecebidaNoControle
@@ -148,6 +157,8 @@ impl FalhaTransporte {
             | Self::CookieDaSessaoIlegivel(_)
             | Self::MarcadorDaSessaoIlegivel(_)
             | Self::SessaoTrocadaDuranteALeitura
+            | Self::AtualizacaoDaSessaoEmAndamento
+            | Self::TravaDaSessaoIlegivel(_)
             | Self::ContinuidadeDaContaNaoConfirmada
             | Self::Status(_)
             | Self::BloqueioDeSegurancaDaInstalacao(_)
