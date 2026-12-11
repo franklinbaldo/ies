@@ -32,6 +32,7 @@ enum ErroDestino {
     Cadastro(#[from] cadastro::ErroCadastro),
     Submissao(#[from] ErroSubmissaoFormulario),
     Consulta(#[from] FalhaDaConsulta),
+    Releitura(#[from] confirmacao::ErroReleitura),
     CharsetNaoSuportado,
     AutocompleteNaoDeclarado,
     DestinoNaoOferecido,

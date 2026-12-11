@@ -6,8 +6,8 @@ use crate::bloco::{self, ErroBloco, ListaComLinks, TipoBloco};
 use crate::bloco_detalhe::{BlocoDetalhado, ler_detalhe_anotacoes_literais};
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
-    Redirecionamento302, RespostaDoEnvio, SubmissaoDerivada, consulta_do_controlador,
-    enviar_submissao_via,
+    ErroSubmissaoFormulario, Redirecionamento302, RespostaDoEnvio, SubmissaoDerivada,
+    consulta_do_controlador, enviar_submissao_via,
 };
 use crate::instalacao::Instalacao;
 use crate::transporte;
@@ -96,7 +96,30 @@ fn reler<V: EnvioDoControle>(
         cookie,
         abertura.envio,
     );
-    Ok((cadastro?, detalhe?))
+    combinar_releituras(cadastro, detalhe)
+}
+
+fn combinar_releituras(
+    cadastro: Result<CadastroConfirmacao, ErroDestino>,
+    detalhe: Result<BlocoDetalhado, FalhaLeitura>,
+) -> Result<(CadastroConfirmacao, BlocoDetalhado), ErroDestino> {
+    match (cadastro, detalhe) {
+        (Ok(cadastro), Ok(detalhe)) => Ok((cadastro, detalhe)),
+        (cadastro, detalhe) => Err(super::ErroDestino::Releitura(ErroReleitura {
+            cadastro: cadastro.err().map(Box::new),
+            detalhe: detalhe.err().map(Box::new),
+        })),
+    }
+}
+
+fn redirecionamento_do_post(
+    resposta: Result<RespostaDoEnvio, ErroSubmissaoFormulario>,
+) -> Result<Redirecionamento302, ErroDestino> {
+    match resposta {
+        Ok(RespostaDoEnvio::Redirecionamento(r)) => Ok(r),
+        Ok(RespostaDoEnvio::Html(_)) => Err(FalhaLeitura::NaoConfirmado.into()),
+        Err(causa) => Err(causa.into()),
+    }
 }
 
 pub(super) fn enviar_e_conferir<V: EnvioDoControle>(
@@ -111,13 +134,53 @@ pub(super) fn enviar_e_conferir<V: EnvioDoControle>(
     let resposta = enviar_submissao_via(submissao, abertura.sessao.cookie(), |s, c| {
         abertura.envio.post(s, c)
     });
-    let Ok(RespostaDoEnvio::Redirecionamento(r)) = resposta else {
-        return Err(FalhaLeitura::NaoConfirmado.into());
-    };
-    let (cadastro, detalhe) =
-        reler(&mut abertura, unidade, numero).map_err(|_| FalhaLeitura::NaoConfirmado)?;
+    let r = redirecionamento_do_post(resposta)?;
+    let (cadastro, detalhe) = reler(&mut abertura, unidade, numero)?;
     if !aceite(&r) || &cadastro != esperado || &detalhe != antes {
         return Err(FalhaLeitura::NaoConfirmado.into());
     }
     Ok(())
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("ErroReleitura {{ cadastro: {cadastro:?}, detalhe: {detalhe:?} }}")]
+pub(super) struct ErroReleitura {
+    cadastro: Option<Box<ErroDestino>>,
+    detalhe: Option<Box<FalhaLeitura>>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recusa_do_sei_permanece_tipificada_sem_releitura() {
+        let erro = redirecionamento_do_post(Err(
+            ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei("Destino recusado".into()),
+        ))
+        .expect_err("recusa explícita não é aceite");
+        assert!(matches!(
+            erro,
+            ErroDestino::Submissao(
+                ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(ref mensagem)
+            ) if mensagem == "Destino recusado"
+        ));
+    }
+
+    #[test]
+    fn preserva_causas_tipadas_do_cadastro_e_do_detalhe() {
+        let erro = combinar_releituras(
+            Err(ErroDestino::Cadastro(cadastro::ErroCadastro::Forma)),
+            Err(FalhaLeitura::NaoConfirmado),
+        )
+        .expect_err("nenhuma leitura conseguiu confirmar o cadastro");
+        assert!(matches!(
+            erro,
+            ErroDestino::Releitura(ErroReleitura {
+                cadastro: Some(cadastro),
+                detalhe: Some(detalhe),
+            }) if matches!(cadastro.as_ref(), ErroDestino::Cadastro(cadastro::ErroCadastro::Forma))
+                && matches!(detalhe.as_ref(), FalhaLeitura::NaoConfirmado)
+        ));
+    }
 }
