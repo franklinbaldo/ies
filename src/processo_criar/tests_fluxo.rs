@@ -75,6 +75,36 @@ pub(super) fn propriedades_verificadoras() -> String {
         )
 }
 
+#[test]
+fn lista_marcada_completa_sem_opcoes_e_recusada_sem_aplicar_filtro() {
+    let amb = ambiente();
+    let pagina = lista(true).replace(
+        "<a class='ancoraOpcao' href='#' onclick='escolher(12)'>Administração Geral: Ensaio</a>",
+        "",
+    );
+    let (resultado, pedidos) = rodar_com(
+        &amb,
+        vec![ok(tela_controle()), ok(pagina)],
+        |sessao, _, _, rede| {
+            criar(
+                sessao.origem,
+                sessao.url_do_controle,
+                sessao.cookie,
+                &pedido(true),
+                rede,
+            )
+        },
+    );
+    assert!(matches!(
+        resultado,
+        Err(ErroCriar::Lista(
+            crate::processo_criar_lista::ErroListaDeTipos::ListaIncompleta
+        ))
+    ));
+    assert_eq!(pedidos.len(), 2);
+    assert!(pedidos.iter().all(|pedido| pedido.metodo == "GET"));
+}
+
 /// Caso de Todos `tests/test_processo_criar_escolher_tipo_010.py`: prévia 4.0
 #[test]
 fn previa_40_nao_tem_post_criador() {
