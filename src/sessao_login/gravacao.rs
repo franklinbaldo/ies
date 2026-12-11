@@ -319,22 +319,18 @@ fn preparar_geracao(
     if anterior.is_none() {
         // Fecha a janela em que o leitor ainda aceita um par sem marcador.
         // Se o par anterior está disponível, ele continua válido até ser alterado.
-        let (cookie_sha256, url_controle_sha256) = par_gravado(arquivos).map_or_else(
-            || {
-                (
-                    marcador.cookie_sha256.clone(),
-                    marcador.url_controle_sha256.clone(),
-                )
-            },
-            |(cookie, url)| (sha256(&cookie), sha256(&url)),
-        );
-        let inicial = Marcador {
+        let mut inicial = Marcador {
             geracao: 0,
             instalacao: instalacao.to_owned(),
-            cookie_sha256,
-            url_controle_sha256,
-            vinculo_da_conta: None,
+            cookie_sha256: marcador.cookie_sha256.clone(),
+            url_controle_sha256: marcador.url_controle_sha256.clone(),
+            vinculo_da_conta: marcador.vinculo_da_conta.clone(),
         };
+        if let Some((cookie, url)) = par_gravado(arquivos) {
+            inicial.cookie_sha256 = sha256(&cookie);
+            inicial.url_controle_sha256 = sha256(&url);
+            inicial.vinculo_da_conta = None;
+        }
         let papel = ArquivoPrivado::UrlControle;
         let json = serde_json::to_string(&inicial)
             .map_err(|erro| ErroLogin::SerializacaoDaSessaoFalhou(papel, erro.classify()))?;
@@ -358,6 +354,29 @@ mod tests {
     use crate::sessao_login::tests_apoio::{Ambiente, ORIGEM, url_do_controle};
     use crate::transporte::FalhaTransporte;
     use crate::transporte::sessao::ReferenciasDaSessao;
+
+    #[test]
+    fn primeira_geracao_vincula_o_par_novo_antes_do_marcador_final() {
+        let ambiente = Ambiente::novo();
+        let arquivos = &ambiente.arquivos;
+        let url = url_do_controle();
+        let cookie = "PHPSESSID=NOVO";
+        let conta = Credenciais::interpretar("usuario=u\nsenha=s\norgao=O\n").unwrap();
+        let outra = Credenciais::interpretar("usuario=v\nsenha=s\norgao=O\n").unwrap();
+        let publicacao = preparar_geracao(arquivos, ORIGEM, &url, cookie, Some(&conta)).unwrap();
+        let mut etapas = publicacao.parciais.into_iter();
+        for (parcial, _) in etapas.by_ref().take(3) {
+            parcial.confirmar().unwrap();
+        }
+        // O processo parou antes de publicar o marcador final.
+        assert_eq!(etapas.count(), 1);
+        assert!(mesma_geracao(arquivos, &url, cookie));
+        assert!(conferir_conta_do_relogin(arquivos, ORIGEM, &conta).is_ok());
+        assert_eq!(
+            conferir_conta_do_relogin(arquivos, ORIGEM, &outra),
+            Err(ErroLogin::ContaConfiguradaDiferenteDaSessao)
+        );
+    }
 
     #[test]
     fn primeira_geracao_protege_o_par_antes_de_publicar_o_cookie() {
