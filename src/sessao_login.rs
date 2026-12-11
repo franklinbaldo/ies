@@ -24,7 +24,9 @@ pub(crate) use fluxo::entrar_via;
 pub(crate) use fluxo::{ControleDoRelogin, Relogado};
 #[cfg(test)]
 pub(crate) use gravacao::mesma_geracao;
-pub(crate) use gravacao::{geracao_da_sessao, marcador_confere};
+pub(crate) use gravacao::{
+    continuidade_do_marcador, geracao_da_sessao, geracao_do_par, marcador_confere,
+};
 pub(crate) use gravacao::{regravar_url_do_controle, travar_o_login};
 
 use crate::configuracao::ArquivosDeAcesso;

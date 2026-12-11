@@ -2,13 +2,14 @@
 //! (contracts/cli/sessao-login.md, "Relogin único nas leituras"; decisão
 //! em docs/decisoes/sessao-login/relogin-de-leitura.md). Só a falha
 //! tipada de sessão encerrada dispara; antes de logar, sob o lock do
-//! `ies login`, a geração gravada é comparada com a do início do comando:
-//! se mudou, outro processo já relogou e a leitura usa a sessão nova sem
-//! login. No máximo um relogin; a leitura recomeça do início uma vez.
+//! `ies login`, o retrato gravado é comparado com o usado na primeira
+//! tentativa. A releitura confere a continuidade da conta no próprio retrato.
+//! No máximo um relogin e uma releitura.
 //! Escrita e prévia de escrita nunca chamam este módulo.
-use super::{ErroLogin, PedidoDeLogin, TransporteDeLogin, fluxo, gravacao};
+use super::{ErroLogin, PedidoDeLogin, TransporteDeLogin, fluxo};
 use crate::configuracao::ArquivosDeAcesso;
 use crate::indice_local::IndiceLocal;
+use crate::transporte::sessao::continuidade::{com_continuidade, observar};
 use std::path::Path;
 use std::time::Duration;
 
@@ -91,8 +92,8 @@ pub(crate) fn ler_com_relogin_com_oferta<T, E, L: TransporteDeLogin>(
     usar_oferta_do_login: impl FnOnce(fluxo::Relogado) -> Option<Result<T, E>>,
 ) -> Result<(T, Option<NotaDoRelogin>), FalhaDaLeitura<E>> {
     let inicio = medidor();
-    let inicial = gravacao::geracao_gravada(contexto.arquivos);
-    let erro = match ler() {
+    let (primeira, inicial) = observar(contexto.arquivos, &mut ler);
+    let erro = match primeira {
         Ok(valor) => return Ok((valor, None)),
         Err(erro) => erro,
     };
@@ -102,6 +103,9 @@ pub(crate) fn ler_com_relogin_com_oferta<T, E, L: TransporteDeLogin>(
     if !sessao_encerrada(&erro) || credenciais.is_none() {
         return Err(FalhaDaLeitura::Leitura { erro, nota: None });
     }
+    let Some(inicial) = inicial else {
+        return Err(FalhaDaLeitura::Leitura { erro, nota: None });
+    };
     let pedido = PedidoDeLogin {
         arquivos: contexto.arquivos,
         credenciais,
@@ -109,7 +113,7 @@ pub(crate) fn ler_com_relogin_com_oferta<T, E, L: TransporteDeLogin>(
         unidade_esperada: contexto.unidade_esperada,
         espera_do_lock: contexto.espera_do_lock,
     };
-    let relogado = fluxo::relogar(&pedido, inicial.as_deref(), contexto.indice, transporte)
+    let relogado = fluxo::relogar(&pedido, &inicial, contexto.indice, transporte)
         .map_err(FalhaDaLeitura::Relogin)?;
     let meio = medidor();
     let mut nota = NotaDoRelogin {
@@ -117,8 +121,9 @@ pub(crate) fn ler_com_relogin_com_oferta<T, E, L: TransporteDeLogin>(
         antes: meio.saturating_sub(inicio),
         releitura: 0,
     };
-    let observado = usar_oferta_do_login(relogado);
-    let segunda = observado.unwrap_or_else(ler);
+    let segunda = com_continuidade(contexto.arquivos, inicial, || {
+        usar_oferta_do_login(relogado).unwrap_or_else(ler)
+    });
     nota.releitura = medidor().saturating_sub(meio);
     match segunda {
         Ok(valor) => Ok((valor, Some(nota))),

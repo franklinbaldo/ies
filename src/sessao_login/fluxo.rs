@@ -437,13 +437,12 @@ pub(crate) struct ControleDoRelogin {
     pub(crate) mime: String,
 }
 
-/// Relogin de uma leitura que achou a sessão encerrada: sob o lock, a
-/// geração gravada é comparada com `inicial` (a do início do comando);
-/// se mudou, outro processo já relogou e nada é pedido. Senão, o login
-/// pela raiz, sem o GET de conferência (a leitura já viu a sessão vencida).
+/// Relogin de uma leitura que achou a sessão encerrada. Sob o lock, o
+/// retrato gravado precisa ser compatível com a conta da primeira leitura.
+/// Uma geração já substituída dispensa autenticação.
 pub(super) fn relogar<T: TransporteDeLogin>(
     pedido: &PedidoDeLogin<'_>,
-    inicial: Option<&str>,
+    inicial: &crate::transporte::sessao::continuidade::ProvaDaSessao,
     indice: &IndiceLocal,
     transporte: &mut T,
 ) -> Result<Relogado, ErroLogin> {
@@ -452,7 +451,9 @@ pub(super) fn relogar<T: TransporteDeLogin>(
     let origem = origem.trim();
     let instalacao = Instalacao::interpretar(origem).ok_or(ErroLogin::OrigemNaoAutorizada)?;
     let _trava = travar_o_login(&pedido.arquivos.url_controle, pedido.espera_do_lock)?;
-    if gravacao::geracao_gravada(pedido.arquivos).as_deref() != inicial {
+    let atual = crate::transporte::sessao::continuidade::ler_prova(pedido.arquivos)?;
+    inicial.conferir(atual.as_ref())?;
+    if !atual.is_some_and(|atual| atual.geracao == inicial.geracao) {
         return Ok(Relogado::GeracaoJaTrocada);
     }
     let (unidade, controle) = logar_e_gravar(

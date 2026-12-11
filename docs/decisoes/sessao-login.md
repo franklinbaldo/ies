@@ -101,11 +101,13 @@ derivado do usuário, do órgão e do cookie privado. A troca de unidade
 preserva o vínculo. Os marcadores antigos aceitam a primeira renovação
 e ganham o vínculo ao gravar a nova geração.
 
-A releitura que encontra outra geração já gravada usa a sessão nova.
-Esse caminho ainda não compara as contas das duas gerações. As telas
-de Controle usadas pelos testes verificam a unidade e deixam a conta
-indeterminada. O efeito de uma mudança de permissões sobre links já
-assinados segue sem ensaio.
+Uma autenticação que confirma a mesma conta herda o identificador
+opaco de continuidade. A troca de conta começa outro identificador.
+Ao reaproveitar uma sessão concorrente, a CLI compara a continuidade
+com o primeiro retrato sob a trava e confere de novo o retrato da
+releitura. Sessões que nunca tiveram vínculo preservam o reúso legado.
+O efeito de uma mudança de permissões sobre links assinados segue
+sem ensaio.
 
 ## Evidências verificáveis
 

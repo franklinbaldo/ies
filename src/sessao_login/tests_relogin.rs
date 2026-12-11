@@ -8,7 +8,7 @@ use crate::configuracao::ArquivosDeAcesso;
 use crate::formulario_web::SubmissaoDerivada;
 use crate::indice_local::IndiceLocal;
 use crate::transporte::envio_post::ler_tela_via;
-use crate::transporte::sessao::CookieDaSessao;
+use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::transporte::{FalhaTransporte, RespostaWeb, StatusHttpRecusado};
 use std::cell::{Cell, RefCell};
 use std::io::Cursor;
@@ -50,11 +50,12 @@ fn ler_controle(
     roteiro: &RefCell<Roteiro>,
     arquivos: &ArquivosDeAcesso,
 ) -> Result<String, crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso> {
-    let url = Ambiente::ler(&arquivos.url_controle).trim().to_owned();
+    let sessao =
+        ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let tela = ler_tela_via(
-        &url,
-        &CookieDaSessao::ler(&arquivos.cookie),
-        ORIGEM,
+        sessao.url_do_controle(),
+        sessao.cookie(),
+        sessao.origem(),
         |url, cookie| {
             let resposta = roteiro.borrow_mut().get(url, cookie)?;
             Ok(RespostaWeb {

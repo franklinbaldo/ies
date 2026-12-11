@@ -44,6 +44,8 @@ pub enum FalhaTransporte {
     /// O marcador `.geracao` mudou (ou não confere com URL e cookie) nas
     /// duas leituras locais da sessão: outro processo gravou no meio.
     SessaoTrocadaDuranteALeitura,
+    /// O retrato já não comprova a continuidade da conta da primeira leitura.
+    ContinuidadeDaContaNaoConfirmada,
     /// Status HTTP diferente de 200, com o número e o texto do SEI.
     Status(#[source] StatusHttpRecusado),
     /// 403 com a página de bloqueio de segurança da instalação (WAF): a
@@ -80,6 +82,7 @@ impl FalhaTransporte {
             | Self::CookieDaSessaoIlegivel(_)
             | Self::MarcadorDaSessaoIlegivel(_)
             | Self::SessaoTrocadaDuranteALeitura
+            | Self::ContinuidadeDaContaNaoConfirmada
             | Self::Status(_)
             | Self::BloqueioDeSegurancaDaInstalacao(_)
             | Self::CorpoNaoDecodificavelNoCharsetDeclarado(_)
@@ -107,6 +110,7 @@ impl FalhaTransporte {
             | Self::CookieDaSessaoIlegivel(_)
             | Self::MarcadorDaSessaoIlegivel(_)
             | Self::SessaoTrocadaDuranteALeitura
+            | Self::ContinuidadeDaContaNaoConfirmada
             | Self::CorpoNaoDecodificavelNoCharsetDeclarado(_)
             | Self::PaginaDeLoginRecebidaNoControle
             | Self::RespostaExcessiva
@@ -144,6 +148,7 @@ impl FalhaTransporte {
             | Self::CookieDaSessaoIlegivel(_)
             | Self::MarcadorDaSessaoIlegivel(_)
             | Self::SessaoTrocadaDuranteALeitura
+            | Self::ContinuidadeDaContaNaoConfirmada
             | Self::Status(_)
             | Self::BloqueioDeSegurancaDaInstalacao(_)
             | Self::ControleRedirecionadoParaOLogin(_)

@@ -6,6 +6,9 @@ use crate::arquivo_privado::{self, ErroArquivoPrivado};
 use std::fmt;
 use std::path::Path;
 
+#[path = "sessao/continuidade.rs"]
+pub(crate) mod continuidade;
+
 /// Cookie de um retrato da sessão: lido do arquivo privado (`0600`, sem
 /// link) e no formato do cabeçalho, ou o fato que o impediu. A falha só
 /// aparece onde a requisição pede o cookie, como antes da #222: as recusas
@@ -152,23 +155,32 @@ impl ReferenciasDaSessao {
             Err(falha) => CookieDaSessao::NaoAberto(falha),
         };
         let depois = marcador(url_file)?;
-        let coerente = match (antes, depois) {
+        let coerente = match (&antes, &depois) {
             (None, None) => true,
             // Sem cookie legível nenhuma requisição sai; basta o marcador
             // estável.
             (Some(antes), Some(depois)) => {
                 antes == depois
                     && cookie.valor().map_or(true, |valor| {
-                        crate::sessao_login::marcador_confere(&depois, &url, valor)
+                        crate::sessao_login::marcador_confere(depois, &url, valor)
                     })
             }
             _ => false,
         };
-        Ok(coerente.then_some(Self {
+        if !coerente {
+            return Ok(None);
+        }
+        let sessao = Self {
             url_do_controle: url,
             origem,
             cookie,
-        }))
+        };
+        continuidade::registrar(
+            (url_file, origem_file, cookie_file),
+            &sessao,
+            depois.as_deref(),
+        )?;
+        Ok(Some(sessao))
     }
 
     pub(crate) fn url_do_controle(&self) -> &str {
