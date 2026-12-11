@@ -39,7 +39,7 @@ mod tests_falhas;
 mod tests_links;
 
 use crate::configuracao::ArquivosDeAcesso;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::OsStr;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -67,12 +67,20 @@ type Relogio = Box<dyn Fn() -> f64 + Send>;
 /// Índice de um processo `ies`. Não é `Sync`; cada processo (ou thread)
 /// abre o seu e o SQLite coordena o arquivo (WAL e `busy_timeout`).
 pub(crate) struct IndiceLocal {
-    caminho: Option<PathBuf>,
-    ligado: Cell<bool>,
-    pronto: Cell<bool>,
+    disponibilidade: RefCell<DisponibilidadeDoIndice>,
     relogio: Relogio,
     /// O que o índice detectou e não derrubou o comando, na ordem.
     falhas: Cell<Vec<FalhaDoIndice>>,
+}
+
+/// Ciclo de vida do cache local durante uma invocação. A abertura é tardia;
+/// qualquer falha do banco é terminal para esta instância.
+#[derive(Debug)]
+enum DisponibilidadeDoIndice {
+    DesligadoPorConfiguracao,
+    AguardandoAbertura(PathBuf),
+    Pronto(PathBuf),
+    FalhaTerminal,
 }
 
 /// Nem o caminho (diz onde a sessão mora) nem dados.
@@ -118,9 +126,7 @@ impl IndiceLocal {
     /// Índice no caminho dado; nada é aberto até a primeira chamada.
     pub(crate) fn em(caminho: PathBuf) -> Self {
         Self {
-            caminho: Some(caminho),
-            ligado: Cell::new(true),
-            pronto: Cell::new(false),
+            disponibilidade: RefCell::new(DisponibilidadeDoIndice::AguardandoAbertura(caminho)),
             relogio: Box::new(agora_do_sistema),
             falhas: Cell::default(),
         }
@@ -128,9 +134,7 @@ impl IndiceLocal {
 
     pub(crate) fn desligado() -> Self {
         Self {
-            caminho: None,
-            ligado: Cell::new(false),
-            pronto: Cell::new(false),
+            disponibilidade: RefCell::new(DisponibilidadeDoIndice::DesligadoPorConfiguracao),
             relogio: Box::new(agora_do_sistema),
             falhas: Cell::default(),
         }
@@ -192,7 +196,10 @@ impl IndiceLocal {
 
     /// `false` depois da primeira falha do banco (ou se nasceu desligado).
     pub(crate) fn ligado(&self) -> bool {
-        self.ligado.get() && self.caminho.is_some()
+        matches!(
+            &*self.disponibilidade.borrow(),
+            DisponibilidadeDoIndice::AguardandoAbertura(_) | DisponibilidadeDoIndice::Pronto(_)
+        )
     }
 
     /// Roda `operacao` numa transação minúscula; qualquer falha do banco
@@ -222,11 +229,23 @@ impl IndiceLocal {
         modo: rusqlite::TransactionBehavior,
         operacao: impl FnOnce(&rusqlite::Transaction<'_>, f64) -> rusqlite::Result<T>,
     ) -> T {
-        let Some(caminho) = self.caminho.as_deref().filter(|_| self.ligado.get()) else {
-            return padrao;
+        let (conexao, caminho_preparado) = {
+            let disponibilidade = self.disponibilidade.borrow();
+            match &*disponibilidade {
+                DisponibilidadeDoIndice::DesligadoPorConfiguracao
+                | DisponibilidadeDoIndice::FalhaTerminal => return padrao,
+                DisponibilidadeDoIndice::AguardandoAbertura(caminho) => {
+                    (abertura::conectar(caminho, true), Some(caminho.clone()))
+                }
+                DisponibilidadeDoIndice::Pronto(caminho) => {
+                    (abertura::conectar(caminho, false), None)
+                }
+            }
         };
-        let resultado = abertura::conectar(caminho, !self.pronto.get()).and_then(|mut conexao| {
-            self.pronto.set(true);
+        let resultado = conexao.and_then(|mut conexao| {
+            if let Some(caminho) = caminho_preparado {
+                *self.disponibilidade.borrow_mut() = DisponibilidadeDoIndice::Pronto(caminho);
+            }
             let transacao = conexao.transaction_with_behavior(modo)?;
             let valor = operacao(&transacao, (self.relogio)())?;
             transacao.commit()?;
@@ -235,7 +254,7 @@ impl IndiceLocal {
         // O índice é cache: a falha desliga-o e o comando segue com `padrao`;
         // a causa vai para os avisos da saída.
         resultado.unwrap_or_else(|erro| {
-            self.ligado.set(false);
+            *self.disponibilidade.borrow_mut() = DisponibilidadeDoIndice::FalhaTerminal;
             self.anotar(FalhaDoIndice::Banco(erro));
             padrao
         })
