@@ -284,6 +284,48 @@ fn resposta_sem_finalizar_reconciliada_pela_leitura() {
 }
 
 #[test]
+fn recusa_explicita_preserva_caneta_ou_falha_da_releitura() {
+    for (relida, falhou) in [
+        (
+            ok(arvore_do_documento('S', &[caneta_da_sessao(CARGO)])),
+            false,
+        ),
+        (Err(FalhaTransporte::Rede), true),
+    ] {
+        let (resultado, feitos) = rodar_assinar(
+            Some(CARGO),
+            true,
+            com(
+                ate_a_tela(arvore_do_documento('N', &[])),
+                vec![
+                    ok("<html><textarea id='txaInfraValidacao'>Assinatura recusada.</textarea></html>".into()),
+                    relida,
+                ],
+            ),
+        );
+        let erro = resultado.unwrap_err();
+        assert!(matches!(
+            erro,
+            ErroAssinar::AssinaturaRecusadaPeloSei {
+                antes,
+                causa: ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+                verificacao,
+                edicao_depois,
+            } if antes.is_empty() && mensagem == "Assinatura recusada."
+                && if falhou {
+                    edicao_depois.is_none()
+                        && matches!(verificacao.as_ref(), VerificacaoDaAssinatura::LeituraFalhou(_))
+                } else {
+                    edicao_depois == Some(EdicaoNaBarra::Assinado)
+                        && matches!(verificacao.as_ref(), VerificacaoDaAssinatura::Lida(canetas)
+                            if canetas == &[da_sessao(CARGO)])
+                }
+        ));
+        assert_eq!(feitos, pedidos_da_escrita());
+    }
+}
+
+#[test]
 fn leitura_sem_caneta_e_assinatura_nao_aplicada() {
     let respostas = com(
         ate_a_tela(arvore_do_documento('N', &[])),

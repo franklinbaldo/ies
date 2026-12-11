@@ -70,6 +70,15 @@ pub(crate) enum ErroAssinar {
         antes: Vec<Assinante>,
         falha_do_envio: Option<FalhaDoEnvio>,
     },
+    /// O SEI respondeu com uma validação explícita, ainda que a releitura
+    /// posterior mostre a assinatura. A recusa nunca vira sucesso reconciliado.
+    AssinaturaRecusadaPeloSei {
+        antes: Vec<Assinante>,
+        #[source]
+        causa: ErroSubmissaoFormulario,
+        verificacao: Box<VerificacaoDaAssinatura>,
+        edicao_depois: Option<crate::arvore_processo::EdicaoNaBarra>,
+    },
     /// Saída 3: o POST saiu e a leitura não decide o efeito.
     NaoConfirmadoNaAssinatura {
         antes: Vec<Assinante>,

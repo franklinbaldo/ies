@@ -248,6 +248,19 @@ fn conciliar(
     edicao_depois: Option<EdicaoNaBarra>,
 ) -> Result<DocumentoAssinado, ErroAssinar> {
     let antes = feito.assinaturas.clone();
+    let falha = match falha {
+        Some(FalhaDoEnvio::Envio(
+            causa @ crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_),
+        )) => {
+            return Err(ErroAssinar::AssinaturaRecusadaPeloSei {
+                antes,
+                causa,
+                verificacao: Box::new(verificacao),
+                edicao_depois,
+            });
+        }
+        falha => falha,
+    };
     let VerificacaoDaAssinatura::Lida(depois) = &verificacao else {
         return Err(ErroAssinar::NaoConfirmadoNaAssinatura {
             antes,
