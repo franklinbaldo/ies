@@ -23,6 +23,7 @@ use crate::visao_do_controle::EnvioDoControle as _;
 use anyhow::{Context, Result, ensure};
 
 mod arvore_documental;
+mod releituras;
 pub(crate) use arvore_documental::{
     alvo as alvo_documental, url_neutra as url_de_arvore_processual,
     url_valida as url_de_arvore_documental,
@@ -426,23 +427,12 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
         )
         .map(|aberto| aberto.arvore)
     })();
-    let verificacao = (|| {
-        comprovar(
-            &origem.context("MovimentacaoIncerta: releitura da origem falhou")?,
-            &destino.context("MovimentacaoIncerta: releitura do destino falhou")?,
-            &feito,
-        )
-    })();
-    if let Err(e) = verificacao {
-        let causa = match falha {
-            Some(f) => e.context(format!("MovimentacaoIncerta: falha do envio ({f})")),
-            None => e,
-        };
-        return Err(causa.context(format!(
-            "MovimentacaoIncerta: não repita a confirmação; confira o documento {} nas árvores dos processos {} (origem) e {} (destino)",
+    releituras::comprovar(origem, destino, &feito, falha).with_context(|| {
+        format!(
+            "MovimentacaoIncerta: não repita a confirmação. Confira o documento {} nas árvores dos processos {} (origem) e {} (destino)",
             feito.numero, feito.processo_origem, feito.processo_destino
-        )));
-    }
+        )
+    })?;
     if let (Some(endereco), Some(unidade)) = (arvore_documental, unidade_link.as_deref())
         && let (Ok(sistema), Ok(unidade_controle)) = (
             crate::consulta_do_controlador::id_decimal(sessao.url_do_controle, "infra_sistema"),
@@ -484,62 +474,9 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
 }
 
 #[cfg(test)]
-#[path = "documento_mover/acervo.rs"]
-mod acervo;
+#[path = "documento_mover/tests.rs"]
+mod tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn somente_arvore_neutra_e_inequivoca_do_processo_pode_ser_reusada() {
-        let base = "https://sei.test/sei/controlador.php?acao=procedimento_visualizar&id_procedimento=10&infra_sistema=1&infra_unidade_atual=2&infra_hash=ASSINADO";
-        assert!(url_de_arvore_processual(base, "10"));
-        assert!(url_de_arvore_processual(
-            &format!("{base}&id_documento="),
-            "10"
-        ));
-        for url in [
-            format!("{base}&id_documento=20"),
-            format!("{base}&id_documento=&id_documento="),
-            format!("{base}&id_protocolo=20"),
-            format!("{base}&id_procedimento=10"),
-            base.replace("procedimento_visualizar", "documento_visualizar"),
-        ] {
-            assert!(!url_de_arvore_processual(&url, "10"));
-        }
-        assert!(!url_de_arvore_processual(base, "11"));
-    }
-
-    #[test]
-    fn link_serve_apenas_a_identidade_pedida() {
-        let i = Instalacao::interpretar("https://sei.test/sei").unwrap();
-        let url = format!(
-            "controlador.php?acao=documento_mover&id_procedimento=10&id_documento=21&infra_hash={}",
-            "a".repeat(64)
-        );
-        assert!(conferir_url(&i, &url, "10", "21").is_ok());
-        assert!(conferir_url(&i, &url, "11", "21").is_err());
-        assert!(conferir_url(&i, &url, "10", "22").is_err());
-    }
-
-    #[test]
-    fn aceite_exige_identidade_composta_e_mesma_origem() {
-        let post = "https://sei.test/sei/controlador.php?acao=documento_mover";
-        let loc = "controlador.php?acao=documento_mover&id_procedimento=10&id_documento=21-30&resultado=1";
-        assert!(aceite(loc, post, "10", "21"));
-        assert!(!aceite(loc, post, "10", "22"));
-        assert!(!aceite(loc, post, "11", "21"));
-        assert!(!aceite(&loc.replace("21-30", "21"), post, "10", "21"));
-    }
-
-    #[test]
-    fn consulta_de_destino_unica() {
-        let html = "new infraAjaxComplementar('txtProcedimentoDestino','controlador_ajax.php?acao_ajax=protocolo_RI1023');";
-        assert_eq!(
-            url_ajax(html).unwrap(),
-            "controlador_ajax.php?acao_ajax=protocolo_RI1023"
-        );
-        assert!(url_ajax(&format!("{html}{html}")).is_err());
-    }
-}
+#[path = "documento_mover/acervo.rs"]
+mod acervo;

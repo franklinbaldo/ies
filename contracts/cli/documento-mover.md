@@ -20,6 +20,14 @@ o nó movido deve indicar o destino; no destino, deve aparecer o mesmo ID
 e número SEI. Listas incompletas não comprovam efeito. Resposta perdida
 não autoriza repetir a escrita.
 
+Uma recusa explícita do formulário pelo SEI (`ValidacaoRecusadaPeloSei`)
+prevalece mesmo se as releituras mostrarem o documento movido. A CLI sai
+com erro e preserva as duas observações para conferência; não publica
+confirmação. Falha de transporte, inclusive status HTTP, continua ambígua:
+somente as duas provas independentes e coerentes podem confirmar o efeito.
+Se uma releitura falhar, o erro conserva a outra árvore observada e a causa
+da falha. A recusa ou falha nunca dispara novo POST.
+
 JSON: numero, id_documento, processo_origem, id_origem, processo_destino,
 id_destino, motivo, confirmado, alterado, requisicoes,
 resposta_post_reconhecida (null na prévia). Nenhuma URL assinada.
