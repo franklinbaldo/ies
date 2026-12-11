@@ -162,6 +162,9 @@ fn cli_exclui_grupo_com_oferta_publicada_na_mesma_sessao_e_unidade() {
     conferir_post_unico(&pedidos, 5, "grupo_bloco_excluir");
 }
 
+#[path = "grupo_escrita_incerta.rs"]
+mod escrita_incerta;
+
 fn conferir_criacao(grupo_inicial: bool) {
     let iniciais = grupo_inicial.then(|| grupo("007", "Grupo inicial"));
     let pedidos = conferir_bancada(

@@ -21,8 +21,10 @@ O comando preserva o texto informado no formulário.
 Para criar o grupo na bancada sintética, acrescente `--confirmar`. O comando
 envia um POST e volta ao Controle para reler o catálogo. A confirmação confere
 se o ID novo do retorno aparece com o nome esperado e se os grupos anteriores
-continuam publicados. Se o resultado ficar incerto, consulte `ies unidade
-listar-grupos-bloco` antes de repetir.
+continuam publicados. Se faltar o aceite, o erro conserva a causa e informa
+o ID candidato quando a releitura encontra apenas um novo grupo com o nome
+esperado e preserva os anteriores. Consulte `ies unidade listar-grupos-bloco`
+antes de repetir.
 
 Com `--json`, o recibo contém `unidade`, `nome`, `id_grupo`, `confirmado` e
 `requisicoes`. Na prévia, `id_grupo` é `null` e a consulta faz quatro GETs. Na

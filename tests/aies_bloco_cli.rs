@@ -259,6 +259,16 @@ fn iniciar_tunel(
     endereco: std::net::SocketAddr,
     esperados: usize,
 ) -> thread::JoinHandle<Vec<String>> {
+    iniciar_tunel_com_falha_post(proxy, identidade, endereco, esperados, None)
+}
+
+fn iniciar_tunel_com_falha_post(
+    proxy: TcpListener,
+    identidade: Identity,
+    endereco: std::net::SocketAddr,
+    esperados: usize,
+    status_post: Option<u16>,
+) -> thread::JoinHandle<Vec<String>> {
     thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
         let mut alvos = Vec::new();
@@ -297,7 +307,20 @@ fn iniciar_tunel(
             destino.shutdown(Shutdown::Write).unwrap();
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
-            canal.write_all(&resposta).unwrap();
+            if pedido.starts_with(b"POST ")
+                && let Some(status) = status_post
+            {
+                let motivo = match status {
+                    403 => "Forbidden",
+                    503 => "Service Unavailable",
+                    _ => panic!("status sintético não suportado"),
+                };
+                canal
+                    .write_all(format!("HTTP/1.1 {status} {motivo}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes())
+                    .unwrap();
+            } else {
+                canal.write_all(&resposta).unwrap();
+            }
             canal.flush().unwrap();
         }
         alvos

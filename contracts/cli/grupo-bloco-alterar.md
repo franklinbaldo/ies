@@ -21,7 +21,8 @@ formulário servido.
 Para confirmar, acrescente `--confirmar` na bancada sintética. O IES envia um POST,
 confere a âncora do mesmo grupo no 302 e abre de novo o catálogo pelo Controle.
 A confirmação exige o mesmo ID com o novo nome e a preservação dos demais itens.
-Se ficar incerta, consulte o catálogo antes de repetir.
+Se faltar o aceite, o erro informa a causa e o resultado da releitura.
+Consulte o catálogo antes de repetir.
 
 Com `--json`, a saída inclui `id_grupo`, `nome_anterior`, `nome`, `unidade`,
 `confirmado` e `requisicoes`. A prévia faz quatro requisições. A confirmação
