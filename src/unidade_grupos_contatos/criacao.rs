@@ -363,11 +363,11 @@ fn criar<'a, V: EnvioDoControle>(
             Ok(criado.map(|grupo| grupo.id.clone()))
         });
         if let Err(causa) = aceite {
-            let observacao = match releitura {
-                Ok(Some(id)) => format!("candidato {id}"),
-                Ok(None) => "catálogo sem novo grupo".to_owned(),
-                Err(erro) => format!("Err({erro:?})"),
-            };
+            let observacao =
+                crate::catalogo_releitura::descrever(&releitura, |candidato| match candidato {
+                    Some(id) => format!("candidato {id}"),
+                    None => "catálogo sem novo grupo".to_owned(),
+                });
             return Err(causa.context(format!("{aviso}. Releitura: {observacao}")));
         }
         releitura.context(aviso)?

@@ -78,7 +78,10 @@ fn executar_alteracao(caso: CasoAlteracao) {
         assert!(stderr.contains("confira antes de repetir"));
         if caso == CasoAlteracao::PostRecusadoAposEfeito {
             assert!(stderr.contains("ValidacaoRecusadaPeloSei"), "{stderr}");
-            assert!(stderr.contains("Releitura: Ok(())"), "{stderr}");
+            assert!(
+                stderr.contains("Releitura: estado solicitado observado"),
+                "{stderr}"
+            );
         }
         let limite = match caso {
             CasoAlteracao::TrocaUnidade | CasoAlteracao::SemEfeito => 5,

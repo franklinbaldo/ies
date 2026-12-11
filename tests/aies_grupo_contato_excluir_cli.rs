@@ -198,11 +198,14 @@ fn conferir_resultado(vizinho: bool, falha_post: bool, falha_releitura: bool) {
                     assert!(erro.contains("503"), "causa original do POST: {erro}");
                     if falha_releitura {
                         assert!(
-                            erro.contains("Releitura: Err(") && erro.contains("502"),
+                            erro.contains("Releitura: inconclusiva (") && erro.contains("502"),
                             "{erro}"
                         );
                     } else {
-                        assert!(erro.contains("Releitura: Ok(())"), "{erro}");
+                        assert!(
+                            erro.contains("Releitura: estado solicitado observado"),
+                            "{erro}"
+                        );
                     }
                 }
             } else {

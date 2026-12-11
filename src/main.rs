@@ -20,6 +20,7 @@ mod caixa_detalhada;
 mod cassette;
 mod catalogo_buscar_cli;
 mod catalogo_criacao;
+mod catalogo_releitura;
 mod ciencia;
 mod ciencia_cli;
 mod ciencia_documento_cli;

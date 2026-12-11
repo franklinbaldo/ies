@@ -51,13 +51,12 @@ pub(crate) fn candidato<'a, 'b>(
 
 pub(crate) fn observacao(releitura: anyhow::Result<Option<String>>, alvo: Option<&str>) -> String {
     if alvo.is_some() {
-        return format!("{:?}", releitura.map(|_| ()));
+        return crate::catalogo_releitura::verificacao(&releitura.map(|_| ()));
     }
-    match releitura {
-        Ok(Some(id)) => format!("candidato {id}"),
-        Ok(None) => "catálogo sem novo item".to_owned(),
-        Err(erro) => format!("Err({erro:?})"),
-    }
+    crate::catalogo_releitura::descrever(&releitura, |candidato| match candidato {
+        Some(id) => format!("candidato {id}"),
+        None => "catálogo sem novo item".to_owned(),
+    })
 }
 
 #[cfg(test)]

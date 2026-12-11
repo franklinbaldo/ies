@@ -230,8 +230,24 @@ struct AlteracaoRelida {
     contato_confere: bool,
 }
 
+impl std::fmt::Display for AlteracaoRelida {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let conferir = |confere| if confere { "confere" } else { "diverge" };
+        write!(
+            f,
+            "descrição {}, contato {}",
+            conferir(self.descricao_confere),
+            conferir(self.contato_confere)
+        )
+    }
+}
+
+fn descrever_alteracao(releitura: &anyhow::Result<AlteracaoRelida>) -> String {
+    crate::catalogo_releitura::descrever(releitura, ToString::to_string)
+}
+
 #[derive(Debug, thiserror::Error)]
-#[error("{ALTERACAO_INCERTA}. Releitura: {releitura:?}")]
+#[error("{ALTERACAO_INCERTA}. Releitura: {}", descrever_alteracao(.releitura))]
 struct AlteracaoSemAceite {
     #[source]
     causa_do_envio: anyhow::Error,
@@ -346,7 +362,7 @@ fn alterar<'a, V: EnvioDoControle>(
         let (relida, estado) = releitura.context(ALTERACAO_INCERTA)?;
         ensure!(
             estado.descricao_confere && estado.contato_confere,
-            "{ALTERACAO_INCERTA}. Releitura: {estado:?}"
+            "{ALTERACAO_INCERTA}. Releitura: {estado}"
         );
         let grupo = encontrar_grupo(&relida, &alteracao.id).context(ALTERACAO_INCERTA)?;
         super::ofertas::guardar(indice, sessao, &relida.unidade, std::slice::from_ref(grupo));

@@ -126,7 +126,10 @@ fn falha_do_post_rele_grupo_por_id_sem_anunciar_sucesso_ou_repetir() {
     assert!(!saida.status.success(), "stderr={stderr}");
     assert!(saida.stdout.is_empty());
     assert!(stderr.contains("503"), "causa original ausente: {stderr}");
-    assert!(stderr.contains("Releitura: Ok(())"), "{stderr}");
+    assert!(
+        stderr.contains("Releitura: estado solicitado observado"),
+        "{stderr}"
+    );
     assert!(!stderr.contains(NOME), "não expor o nome enviado: {stderr}");
     assert_eq!(
         eventos

@@ -25,7 +25,10 @@ pub(super) fn conferir_escrita(
     };
     let releitura = conferir_releitura();
     if let Err(causa) = aceite {
-        return Err(causa.context(format!("{aviso}. Releitura: {releitura:?}")));
+        return Err(causa.context(format!(
+            "{aviso}. Releitura: {}",
+            crate::catalogo_releitura::verificacao(&releitura)
+        )));
     }
     releitura.context(aviso)
 }

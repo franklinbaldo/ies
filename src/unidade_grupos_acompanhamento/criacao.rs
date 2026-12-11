@@ -444,7 +444,7 @@ fn editar_via<'a, V: EnvioDoControle>(
                 {
                     Ok(Some(id)) => format!("candidato {id}"),
                     Ok(None) => "catálogo sem novo grupo".to_owned(),
-                    Err(erro) => format!("Err({erro:?})"),
+                    Err(erro) => format!("inconclusiva ({erro:#})"),
                 }
             };
             return Err(causa.context(format!("{contexto}. Releitura: {observacao}")));

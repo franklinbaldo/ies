@@ -207,7 +207,7 @@ fn exercitar(acao: &'static str, reusar: bool, mascarar_aceite: bool) {
             let observacao = if acao == CADASTRAR {
                 "Releitura: candidato 8"
             } else {
-                "Releitura: Ok(())"
+                "Releitura: estado solicitado observado"
             };
             assert!(erro.contains(observacao), "{erro}");
             return Value::Null;

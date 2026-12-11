@@ -132,7 +132,7 @@ fn conferir_falha_pos_post(
     let observacao = if operacao == "grupo_bloco_cadastrar" {
         "Releitura: candidato 42"
     } else {
-        "Releitura: Ok(())"
+        "Releitura: estado solicitado observado"
     };
     assert!(stderr.contains(observacao), "{stderr}");
     let pedidos = tunel.join().unwrap();

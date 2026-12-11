@@ -171,7 +171,10 @@ fn excluir_via<V: EnvioDoControle>(
             })
             .and_then(|depois| conferir_lista(&catalogo, &depois, &grupo.id));
         if let Err(causa) = aceite {
-            return Err(causa.context(format!("{aviso}. Releitura: {releitura:?}")));
+            return Err(causa.context(format!(
+                "{aviso}. Releitura: {}",
+                crate::catalogo_releitura::verificacao(&releitura)
+            )));
         }
         releitura.context(aviso)?;
     }

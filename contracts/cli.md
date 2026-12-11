@@ -37,7 +37,7 @@ testes e pelas instalações reais.
   Erros SQLite incluem `causa.etapa` e, se disponível, `causa.codigo_sqlite`.
   Nunca caminho, URL, cookie ou `infra_hash`. `IES_SEM_INDICE` não é falha.
 - Códigos de saída: 0 sucesso (escrita confirmada por releitura), 1 falha (inclusive escrita não confirmada), 2 uso inválido.
-- Escritas exigem prévia, confirmação e verificação; escrita não confirmada nunca se repete automaticamente.
+- Escritas exigem prévia, confirmação e releitura. Sem repetição automática. [Erros](../docs/erros-tipados/escritas.md#catálogos).
 - Comportamentos são mapeados empiricamente em instalações reais do SEI.
 - Esta superfície de demonstração não é integral: o inventário será aprovado comando a comando.
 
