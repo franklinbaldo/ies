@@ -12,9 +12,9 @@ use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::documento::NumeroDocumento;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida, consulta_do_controlador,
-    derivar_submissao, enviar_submissao_via,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, ErroSubmissaoFormulario,
+    EstadoDoProcesso, FalhaNaTentativa, OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio,
+    TelaServida, consulta_do_controlador, derivar_submissao, tentar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -124,6 +124,47 @@ pub(crate) enum ErroIncluir {
     SelecaoDeBlocoAusente,
     SelecoesDeBlocoRepetidas,
     TelaDeEscolherBlocoForaDaFormaObservada,
+    /// O SEI recusou explicitamente o POST; a leitura posterior é diagnóstica
+    /// e não transforma esta tentativa em sucesso.
+    RecusaDoSeiNaInclusao {
+        #[source]
+        causa: ErroSubmissaoFormulario,
+        releitura: Result<PresencaRelida, Box<FalhaLeitura>>,
+    },
+}
+
+#[derive(Debug)]
+pub(crate) enum PresencaRelida {
+    DocumentoObservado,
+    DocumentoNaoComprovado,
+}
+
+enum RespostaDaInclusao {
+    Aceita,
+    SemAceiteComprovado,
+    Recusada(ErroSubmissaoFormulario),
+}
+
+fn conferir_resultado_post(
+    resposta: RespostaDaInclusao,
+    conferido: Result<bool, FalhaLeitura>,
+) -> Result<(), ErroIncluir> {
+    match (resposta, conferido) {
+        (RespostaDaInclusao::Aceita, Ok(true)) => Ok(()),
+        (RespostaDaInclusao::Recusada(causa), conferido) => {
+            let releitura = conferido
+                .map(|presente| {
+                    if presente {
+                        PresencaRelida::DocumentoObservado
+                    } else {
+                        PresencaRelida::DocumentoNaoComprovado
+                    }
+                })
+                .map_err(Box::new);
+            Err(ErroIncluir::RecusaDoSeiNaInclusao { causa, releitura })
+        }
+        _ => Err(ErroIncluir::NaoConfirmado),
+    }
 }
 
 /// Lê o `frmBlocoEscolher`: um formulário, um `selBloco`.
@@ -367,17 +408,24 @@ fn confirmar_documento<V: EnvioDoProcesso>(
         ],
     )?;
     // Submissão consumida, sem possibilidade de segundo POST.
-    let resposta = enviar_submissao_via(submissao, referencias.cookie(), |sub, cookie| {
+    let resposta = tentar_submissao_via(submissao, referencias.cookie(), |sub, cookie| {
         rede.post(sub, cookie)
     });
-    let aceita = match resposta {
-        Ok(RespostaDoEnvio::Redirecionamento(r)) => redirecionamento_da_inclusao(
-            r.localizacao(),
-            r.url_do_envio(),
-            &aberto.processo.id,
-            &aberto.id_documento,
-        ),
-        _ => false,
+    let resposta = match resposta {
+        Ok(RespostaDoEnvio::Redirecionamento(r))
+            if redirecionamento_da_inclusao(
+                r.localizacao(),
+                r.url_do_envio(),
+                &aberto.processo.id,
+                &aberto.id_documento,
+            ) =>
+        {
+            RespostaDaInclusao::Aceita
+        }
+        Err(FalhaNaTentativa::AposChamarTransporte(
+            causa @ ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_),
+        )) => RespostaDaInclusao::Recusada(causa),
+        _ => RespostaDaInclusao::SemAceiteComprovado,
     };
     let relido = if let Some(url) = lido.url_lista.as_deref() {
         match ler_detalhe_da_lista_via(
@@ -409,17 +457,16 @@ fn confirmar_documento<V: EnvioDoProcesso>(
             rede,
         )
     };
-    let conferido = matches!(
-        relido,
-        Ok(crate::bloco_cli::Lido { leitura: Leitura::Detalhe(ref detalhe), .. })
-            if detalhe.itens.iter().any(|item| {
-                item.documento.as_deref() == Some(aberto.numero.as_str())
-            })
-    );
-    if !aceita || !conferido {
-        return Err(ErroIncluir::NaoConfirmado);
-    }
-    Ok(())
+    let conferido = relido.map(|lido| {
+        matches!(
+            lido,
+            crate::bloco_cli::Lido { leitura: Leitura::Detalhe(detalhe), .. }
+                if detalhe.itens.iter().any(|item| {
+                    item.documento.as_deref() == Some(aberto.numero.as_str())
+                })
+        )
+    });
+    conferir_resultado_post(resposta, conferido)
 }
 
 const INCLUIR_DOCUMENTO: OperacaoDeFormulario = OperacaoDeFormulario {

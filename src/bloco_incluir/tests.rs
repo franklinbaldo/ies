@@ -42,3 +42,36 @@ fn opcao_de_bloco_fora_da_forma_e_recusa() {
     let tela = HtmlServido::de_teste(&TELA_UNB.replacen("value=\"2195\"", "value=\"2195a\"", 1));
     assert!(ler_tela_de_escolha(&tela).is_err());
 }
+
+#[test]
+fn recusa_explicita_nao_vira_sucesso_com_releitura_compativel_e_preserva_causa() {
+    let causa = ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(
+        "Documento recusado pela validação".into(),
+    );
+    let erro = conferir_resultado_post(RespostaDaInclusao::Recusada(causa), Ok(true))
+        .expect_err("a recusa explícita não é anulada por uma mudança concorrente");
+    assert!(matches!(
+        erro,
+        ErroIncluir::RecusaDoSeiNaInclusao {
+            causa: ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(ref mensagem),
+            releitura: Ok(PresencaRelida::DocumentoObservado),
+        } if mensagem == "Documento recusado pela validação"
+    ));
+}
+
+#[test]
+fn recusa_explicita_preserva_tambem_falha_da_releitura() {
+    let causa = ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei("Recusado".into());
+    let erro = conferir_resultado_post(
+        RespostaDaInclusao::Recusada(causa),
+        Err(FalhaLeitura::NaoConfirmado),
+    )
+    .expect_err("a releitura falha sem converter o resultado em sucesso");
+    assert!(matches!(
+        erro,
+        ErroIncluir::RecusaDoSeiNaInclusao {
+            causa: ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(ref mensagem),
+            releitura: Err(ref falha),
+        } if mensagem == "Recusado" && matches!(**falha, FalhaLeitura::NaoConfirmado)
+    ));
+}
