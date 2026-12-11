@@ -31,6 +31,11 @@ description: Consultas auxiliares e verificação das fontes de replay
 | Textos padrão | Criar e alterar confirmam nome e descrição no catálogo e comparam o HTML no detalhe do ID aceito. A exclusão compara ID, nome e descrição de cada linha restante. | [Criação e alteração](../../src/unidade_textos_padrao/criacao.rs) · [Exclusão](../../src/unidade_textos_padrao/exclusao.rs) |
 | Marcadores da unidade | O nome, a cor, a descrição e o estado pertencem a um ID de catálogo. Uma alteração sem diferença pode terminar sem escrita. O catálogo relido comprova a alteração ou o novo estado antes do recibo. | [Alteração de marcador](../../contracts/cli/marcador-alterar.md) · [Mudança de estado](../../src/marcadores_unidade_cli/estado_confirmado.rs) |
 
+Nas alterações de grupo de contatos, e-mail, acompanhamento e texto padrão,
+a identidade conhecida permite reler o alvo após uma falha na tentativa de
+envio. O erro conserva o resultado da releitura e a causa. A confirmação
+exige o redirecionamento esperado e a evidência da operação.
+
 ## Acervo de cassettes e replay
 
 1. A coleta privada gera os dados que serão avaliados. Para entrar no

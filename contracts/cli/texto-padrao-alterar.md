@@ -27,8 +27,9 @@ a alteração quando o mesmo ID contém o nome, a descrição e o HTML pedidos.
 
 Use `--unidade SIGLA` para exigir uma unidade ativa específica. Use
 `--json` para obter o ID-alvo, os metadados e, após a releitura, o ID
-confirmado. Se a verificação ficar incerta, confira o catálogo antes de
-repetir o comando.
+confirmado. Se a tentativa de envio falhar ou a resposta divergir, o erro
+registra a causa e o resultado da releitura do catálogo e do detalhe do
+alvo. Confira o texto padrão antes de repetir o comando.
 
 O [ciclo gravado no PEN3](../../cassettes/pen3/texto-padrao-ciclo-pen3--b80d6dae654e.md)
 registra o formulário de alteração, o redirecionamento e o detalhe relido.

@@ -59,6 +59,7 @@ pub(super) fn executar_comando_na_pasta_com_indice(
             let releitura_grupo_criado = comando.post == "POST grupo_acompanhamento_cadastrar"
                 && evento == "GET grupo_acompanhamento_listar";
             let interceptar = resposta_na_releitura != RespostaDeReleitura::Normal
+                && resposta_na_releitura != RespostaDeReleitura::Post503DepoisDoEfeito
                 && !leitura_interceptada
                 && ((post_recebido
                     && (evento == "GET acompanhamento_gerenciar" || releitura_grupo_criado))
@@ -82,8 +83,16 @@ pub(super) fn executar_comando_na_pasta_com_indice(
             backend.shutdown(Shutdown::Write).unwrap();
             let mut resposta = Vec::new();
             backend.read_to_end(&mut resposta).unwrap();
+            if evento == comando.post
+                && resposta_na_releitura == RespostaDeReleitura::Post503DepoisDoEfeito
+            {
+                canal
+                    .write_all(resposta_injetada(resposta_na_releitura))
+                    .unwrap();
+            } else {
+                canal.write_all(&resposta).unwrap();
+            }
             eventos_proxy.lock().unwrap().push(evento);
-            canal.write_all(&resposta).unwrap();
             canal.flush().unwrap();
         }
     });

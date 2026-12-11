@@ -23,11 +23,14 @@ ies grupo-email alterar 007 --nome "Equipe de ensaio" \
 A prévia confere a oferta para o ID e lê a identidade do grupo no
 formulário. Depois de revisar a prévia, repita com `--confirmar` em
 uma instalação de treinamento. A CLI envia um POST e relê o mesmo
-ID para conferir nome, descrição e membros na ordem informada.
+ID para conferir nome, descrição e membros na ordem informada. A
+confirmação exige o redirecionamento com o ID esperado.
 
 Use `--unidade SIGLA` para exigir a unidade ativa indicada. Em JSON,
 `alvo` identifica o grupo e `id` aparece quando a releitura confirma
-a alteração. Se a confirmação ficar incerta, confira a lista antes de repetir.
+a alteração. Se a tentativa de envio falhar ou a resposta divergir, o erro
+registra a causa e o resultado da releitura do alvo. Confira o grupo antes
+de repetir.
 
 O [ciclo gravado no PEN3](../../cassettes/pen3/grupo-email-ciclo-pen3--d8c7dfa800fc.md)
 registra a oferta, o formulário e a releitura do grupo com os membros
