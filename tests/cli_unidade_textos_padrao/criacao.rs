@@ -187,7 +187,7 @@ fn exercitar(acao: &'static str, reusar: bool, mascarar_aceite: bool) {
             comando.env("IES_SEM_INDICE", "1");
         }
         let saida = comando.output().unwrap();
-        if mascarar_aceite && acao == ALTER && args.contains(&"--confirmar") {
+        if mascarar_aceite && acao == ALTERAR && args.contains(&"--confirmar") {
             assert!(!saida.status.success());
             assert!(saida.stdout.is_empty());
             let erro = String::from_utf8_lossy(&saida.stderr);

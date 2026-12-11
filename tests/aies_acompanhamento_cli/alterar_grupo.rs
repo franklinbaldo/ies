@@ -118,7 +118,7 @@ fn falha_do_post_rele_grupo_por_id_sem_anunciar_sucesso_ou_repetir() {
             post: POST,
         },
         EstadoInicial::GrupoG,
-        true,
+        false,
         RespostaDeReleitura::Post503DepoisDoEfeito,
         false,
     );
