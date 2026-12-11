@@ -13,6 +13,7 @@ pub mod bloco_detalhe;
 pub mod bloco_disponibilizar_sintetico;
 pub mod blocos;
 pub mod cadastro_marcadores_sintetico;
+pub mod calendario;
 pub mod cancelamento_documento;
 pub mod catalogo_marcadores;
 mod ciencia_atividade;

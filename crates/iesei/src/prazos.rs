@@ -1,6 +1,6 @@
 //! Estado de prazo explicitamente observado no SQLite descartável do anti-IES.
 //! Nenhuma linha não equivale a "sem prazo" e nenhuma escrita no SEI é feita.
-use crate::instalacao::Instalacao;
+use crate::{calendario::DataCivil, instalacao::Instalacao};
 use rusqlite::{Connection, OptionalExtension, params};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,7 +34,7 @@ pub fn guardar(
     }
     let (vence_em, concluido, dias): (Option<&str>, bool, Option<i64>) = match estado {
         EstadoDoPrazo::SemPrazo => (None, false, None),
-        EstadoDoPrazo::Data(data) if !data.is_empty() => (Some(data), false, None),
+        EstadoDoPrazo::Data(data) if DataCivil::ler(data).is_some() => (Some(data), false, None),
         EstadoDoPrazo::Dias(dias) if (1..=999).contains(dias) => {
             (None, false, Some(i64::from(*dias)))
         }
@@ -81,7 +81,9 @@ pub fn ler(
     linha
         .map(|(data, concluido, dias)| match (data, concluido, dias) {
             (None, false, None) => Ok(EstadoDoPrazo::SemPrazo),
-            (Some(data), false, None) if !data.is_empty() => Ok(EstadoDoPrazo::Data(data)),
+            (Some(data), false, None) if DataCivil::ler(&data).is_some() => {
+                Ok(EstadoDoPrazo::Data(data))
+            }
             (None, false, Some(dias @ 1..=999)) => u16::try_from(dias)
                 .map(EstadoDoPrazo::Dias)
                 .map_err(|_| ErroPrazos::EstadoInvalido),
@@ -136,7 +138,7 @@ pub fn listar(
         .into_iter()
         .map(|(id_procedimento, nup, data, dias)| {
             let estado = match (data, dias) {
-                (Some(data), None) if !data.is_empty() => EstadoDoPrazo::Data(data),
+                (Some(data), None) if DataCivil::ler(&data).is_some() => EstadoDoPrazo::Data(data),
                 (None, Some(dias @ 1..=999)) => EstadoDoPrazo::Dias(
                     u16::try_from(dias).map_err(|_| ErroPrazos::EstadoInvalido)?,
                 ),
@@ -170,4 +172,88 @@ pub fn excluir(
         params![instalacao.url_base(), cenario, id],
     )?;
     Ok(linhas == 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn data_civil_exige_formato_e_dia_real() {
+        for data in ["20/11/2026", "29/02/2024", "01/01/0001"] {
+            assert!(DataCivil::ler(data).is_some(), "{data}");
+        }
+        for data in [
+            "31/02/2027",
+            "29/02/2025",
+            "00/01/2026",
+            "01/13/2026",
+            "01/01/0000",
+            "2026-11-20",
+            "1/01/2026",
+        ] {
+            assert!(DataCivil::ler(data).is_none(), "{data}");
+        }
+    }
+
+    #[test]
+    fn guardar_recusa_data_impossivel_sem_substituir_estado() {
+        let mut banco = Connection::open_in_memory().unwrap();
+        crate::banco_cassettes::iniciar(&banco).unwrap();
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        crate::processos::guardar(
+            &mut banco,
+            &instalacao,
+            "data",
+            &crate::processos::ProcessoSimulado {
+                id: "10".into(),
+                numero: "00001.000001/2026-01".into(),
+                unidade_origem: "UNIDADE".into(),
+                aberto_em: vec!["UNIDADE".into()],
+                anotacao_origem: None,
+                destinos: vec![],
+            },
+        )
+        .unwrap();
+        guardar(&banco, &instalacao, "data", "10", &EstadoDoPrazo::SemPrazo).unwrap();
+        assert!(matches!(
+            guardar(
+                &banco,
+                &instalacao,
+                "data",
+                "10",
+                &EstadoDoPrazo::Data("31/02/2027".into())
+            ),
+            Err(ErroPrazos::EstadoInvalido)
+        ));
+        assert_eq!(
+            ler(&banco, &instalacao, "data", "10").unwrap(),
+            Some(EstadoDoPrazo::SemPrazo)
+        );
+        let valida = EstadoDoPrazo::Data("20/11/2026".into());
+        guardar(&banco, &instalacao, "data", "10", &valida).unwrap();
+        assert_eq!(
+            ler(&banco, &instalacao, "data", "10").unwrap(),
+            Some(valida)
+        );
+        assert_eq!(
+            listar(&banco, &instalacao, "data", "UNIDADE").unwrap()[0].estado,
+            EstadoDoPrazo::Data("20/11/2026".into())
+        );
+        banco
+            .execute(
+                "UPDATE prazo_processo SET vence_em='31/02/2027'
+                 WHERE origem=?1 AND cenario='data' AND id_procedimento='10'",
+                [instalacao.url_base()],
+            )
+            .unwrap();
+        assert!(matches!(
+            ler(&banco, &instalacao, "data", "10"),
+            Err(ErroPrazos::EstadoInvalido)
+        ));
+        assert!(matches!(
+            listar(&banco, &instalacao, "data", "UNIDADE"),
+            Err(ErroPrazos::EstadoInvalido)
+        ));
+    }
 }
