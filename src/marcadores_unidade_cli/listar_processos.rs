@@ -214,18 +214,32 @@ struct Leitura {
     completa: bool,
 }
 
+fn conferir_filtro_aplicado(
+    html: &HtmlServido,
+    atual: &str,
+    campo: &str,
+    id: &str,
+) -> anyhow::Result<()> {
+    unidade(html, Some(atual))?;
+    ensure!(
+        crate::controle_contexto::contexto_da_pagina(html)?.eh_resumida(),
+        "Visao R nao comprovada"
+    );
+    ensure!(valor(html, campo)? == id, "Filtro nao aplicado");
+    Ok(())
+}
+
 fn ler_filtrada(
     html: &HtmlServido,
     atual: &str,
     campo: &str,
     m: &Marcador,
 ) -> anyhow::Result<Leitura> {
-    unidade(html, Some(atual))?;
-    ensure!(
-        crate::controle_contexto::contexto_da_pagina(html)?.eh_resumida(),
-        "Visao R nao comprovada"
-    );
-    ensure!(valor(html, campo)? == m.id, "Filtro nao aplicado");
+    conferir_filtro_aplicado(html, atual, campo, &m.id)?;
+    ler_conteudo_filtrado(html, m)
+}
+
+fn ler_conteudo_filtrado(html: &HtmlServido, m: &Marcador) -> anyhow::Result<Leitura> {
     let dom = arvore(html);
     let mut filtros = dom.com_id("divFiltroMarcador");
     let f = filtros.next().context("Identidade do filtro ausente")?;

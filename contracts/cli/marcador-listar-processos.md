@@ -40,7 +40,11 @@ e, por último, o da visão por marcadores anterior à aplicação.
 Se a restauração ou sua releitura falhar, a CLI retorna erro, omite a lista
 e orienta a conferência na interface. Nenhum POST tem repetição automática.
 A verificação cobre o valor do filtro na sessão, não a posição anterior
-da caixa. A paginação solicita uma categoria por vez.
+da caixa. Se a leitura falhar depois de uma página filtrada confirmar a
+troca e a restauração for comprovada, o erro conserva a causa da leitura e
+informa que o filtro anterior foi restaurado. Sem prova da troca temporária,
+a CLI não afirma que houve restauração. A paginação solicita uma categoria
+por vez.
 
 [Evidência histórica](../../contracts/evidencias/marcador-listar_processos.md)
 e [replay](../../docs/validacao-replay/2026-11-04-unidade-listar-processos-acervo.md):
