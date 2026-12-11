@@ -65,16 +65,42 @@ fn falha_ao_gravar_a_troca_preserva_a_causa_e_invalida_ofertas() {
         mime: "text/html; charset=iso-8859-1".into(),
     };
 
+    let consulta = json!({
+        "origem": instalacao.url_base(), "geracao": geracao,
+        "pagina": 2, "oferta": {"pagina_seguinte": 2}
+    });
+    let id = indice
+        .guardar_continuacao("perfil", &consulta.to_string())
+        .unwrap();
     std::fs::create_dir(&arquivos.url_controle).unwrap();
+    let causa = aplicar_troca(&arquivos, &indice, &instalacao, COOKIE, &novo).unwrap_err();
     assert!(matches!(
-        aplicar_troca(&arquivos, &indice, &instalacao, COOKIE, &novo),
-        Err(
-            crate::sessao_login::ErroLogin::DestinoDaSessaoNaoEhArquivoRegular(
-                crate::configuracao::ArquivoPrivado::UrlControle
-            )
+        &causa,
+        crate::sessao_login::ErroLogin::DestinoDaSessaoNaoEhArquivoRegular(
+            crate::configuracao::ArquivoPrivado::UrlControle
+        )
+    ));
+    let erro = TrocaFeitaSemRegravarSessao {
+        causa,
+        depois: "PR-B".into(),
+        requisicoes: 5,
+    };
+    let mensagem = erro.to_string();
+    assert!(mensagem.contains("Troca confirmada no SEI para PR-B"));
+    assert!(mensagem.contains("Corrija a causa local"));
+    assert!(mensagem.contains("ies login --forcar"));
+    assert!(mensagem.contains("antes de repetir"));
+    assert!(matches!(
+        &erro.causa,
+        crate::sessao_login::ErroLogin::DestinoDaSessaoNaoEhArquivoRegular(
+            crate::configuracao::ArquivoPrivado::UrlControle
         )
     ));
     assert_eq!(indice.link(&instalacao, chave), None);
+    let relida: Value =
+        serde_json::from_str(&indice.ler_continuacao("perfil", &id).unwrap()).unwrap();
+    assert!(relida["oferta"].is_null());
+    assert_eq!(relida["pagina"], 2);
     std::fs::remove_dir_all(dir).unwrap();
 }
 

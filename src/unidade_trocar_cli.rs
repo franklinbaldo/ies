@@ -68,10 +68,11 @@ pub(crate) struct TrocaNaoFeita {
     pub(crate) requisicoes: u32,
 }
 
-/// A troca foi enviada e conferida, mas a sessão local não foi regravada:
-/// a conta já está em `depois`; rodar `ies login --forcar`.
+/// A troca foi enviada e conferida, mas a sessão local não foi regravada.
 #[derive(Debug, thiserror::Error)]
-#[error("{self:?}")]
+#[error(
+    "Troca confirmada no SEI para {depois}. A sessão local precisa de reparo. Corrija a causa local e rode `ies login --forcar` antes de repetir. Detalhes: {self:?}"
+)]
 pub(crate) struct TrocaFeitaSemRegravarSessao {
     #[source]
     pub(crate) causa: crate::sessao_login::ErroLogin,
@@ -122,9 +123,11 @@ pub(crate) fn trocar(
     // A saída histórica é u32; a contagem real satura em vez de transbordar.
     let pedidos = u32::try_from(envio.pedidos.total()).unwrap_or(u32::MAX);
     let troca = resultado.map_err(|erro| {
-        if matches!(erro, ErroTroca::NaoConfirmado { .. }) {
-            // A unidade pode ter mudado: nada da anterior é reaproveitado.
-            indice.esquecer_links_da_instalacao(&instalacao);
+        if matches!(erro, ErroTroca::NaoConfirmado { .. })
+            && let Ok(cookie) = referencias.cookie().valor()
+        {
+            let geracao = crate::sessao_login::geracao_da_sessao(cookie);
+            indice.invalidar_ofertas_da_troca(&instalacao, &geracao);
         }
         TrocaNaoFeita {
             erro,
@@ -152,7 +155,8 @@ pub(crate) fn aplicar_troca(
     novo: &ControleLido,
 ) -> Result<Option<usize>, crate::sessao_login::ErroLogin> {
     let gravacao = crate::sessao_login::regravar_url_do_controle(arquivos, &novo.url, cookie);
-    let descartados = indice.esquecer_links_da_instalacao(instalacao);
+    let geracao = crate::sessao_login::geracao_da_sessao(cookie);
+    let descartados = indice.invalidar_ofertas_da_troca(instalacao, &geracao);
     gravacao?;
     crate::colheita_do_controle::Colheita::do_cookie(indice, instalacao, cookie, &novo.url)
         .colher(&novo.html, Some(&novo.mime));

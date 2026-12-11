@@ -147,17 +147,29 @@ impl IndiceLocal {
         });
     }
 
-    /// Apaga **todos** os links assinados da instalação, de toda geração e
-    /// unidade (depois de `ies unidade trocar`, #205): nenhum link da
-    /// unidade anterior é reaproveitado. Devolve quantos apagou; `None` com o
-    /// índice desligado ou com falha do banco.
-    pub(crate) fn esquecer_links_da_instalacao(&self, instalacao: &Instalacao) -> Option<usize> {
+    /// Descarta os links e autocompletes da instalação e as ofertas de
+    /// paginação da sessão que trocou de unidade. Os IDs e os critérios de
+    /// busca continuam disponíveis. A contagem inclui links e autocompletes.
+    pub(crate) fn invalidar_ofertas_da_troca(
+        &self,
+        instalacao: &Instalacao,
+        geracao: &str,
+    ) -> Option<usize> {
         let origem = instalacao.url_base();
-        self.executar(None, |banco, _| {
+        self.executar(None, |banco, agora| {
             let links = banco.execute("DELETE FROM link_assinado WHERE origem = ?1", [&origem])?;
             let autocompletes = banco.execute(
                 "DELETE FROM oferta_autocomplete WHERE origem = ?1",
                 [&origem],
+            )?;
+            banco.execute(
+                "UPDATE pesquisa_continuacao SET consulta = json_set(consulta, '$.oferta', NULL)
+                 WHERE expira_em > ?3 AND CASE WHEN json_valid(consulta) THEN
+                     json_extract(consulta, '$.origem') = ?1
+                     AND json_extract(consulta, '$.geracao') = ?2
+                     AND json_type(consulta, '$.oferta') = 'object'
+                 ELSE 0 END",
+                rusqlite::params![origem, geracao, agora],
             )?;
             Ok(Some(links + autocompletes))
         })

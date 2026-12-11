@@ -7,6 +7,7 @@
 use super::gravacao;
 use super::tests_apoio::*;
 use super::tests_colheita::controle_com_linha;
+use super::{Conexao, entrar_via};
 use crate::acao_do_sei::AcaoDoSei;
 #[cfg(unix)]
 use crate::arquivo_privado::ErroArquivoPrivado;
@@ -122,6 +123,46 @@ fn par_que_nao_confere_com_o_marcador_estavel_nunca_e_entregue() {
     let falha = ler(&ambiente, || vezes += 1).unwrap_err();
     assert_eq!(vezes, 2);
     assert_eq!(falha, FalhaTransporte::SessaoTrocadaDuranteALeitura);
+}
+
+#[test]
+fn url_nova_com_marcador_antigo_falha_fechado_e_login_forcado_recupera_o_par() {
+    let ambiente = Ambiente::novo();
+    let url_antiga = url_do_controle();
+    let url_nova = url_da_unidade("110000850");
+    logar(&ambiente, &url_antiga, COOKIE_A);
+
+    // Simula a queda após publicar a URL da troca, antes de atualizar
+    // url-controle.geracao: o cookie e o marcador continuam antigos.
+    privado(&ambiente.arquivos.url_controle, &format!("{url_nova}\n"));
+    assert_eq!(
+        ler(&ambiente, || {}).unwrap_err(),
+        FalhaTransporte::SessaoTrocadaDuranteALeitura
+    );
+
+    // A recuperação forçada não consulta a URL parcial e publica cookie,
+    // Controle e marcador como um novo par coerente.
+    let mut roteiro = Roteiro::novo(vec![
+        r302(LOGIN_SIP, &[]),
+        r200(&tela_acessar(), &["PHPSESSID=RECUPERADA; path=/"]),
+        r302(&url_antiga, &[]),
+        r200(&controle("UNIDADE-TESTE"), &[]),
+    ]);
+    let resultado = entrar_via(&ambiente.pedido(true), &mut roteiro).unwrap();
+
+    assert_eq!(resultado.conexao, Conexao::LoginRealizado);
+    assert_eq!(roteiro.pedidos[0].url, RAIZ);
+    assert_eq!(roteiro.pedidos.len(), 4);
+    let recuperada = ReferenciasDaSessao::ler(
+        &ambiente.arquivos.url_controle,
+        &ambiente.arquivos.origem,
+        &ambiente.arquivos.cookie,
+    )
+    .unwrap();
+    assert_eq!(recuperada.url_do_controle(), url_antiga);
+    assert_eq!(recuperada.cookie().valor(), Ok("PHPSESSID=RECUPERADA"));
+    assert!(mesma_geracao(&ambiente, &recuperada));
+    assert!(roteiro.esgotado());
 }
 
 #[test]
