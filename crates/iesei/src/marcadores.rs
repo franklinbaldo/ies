@@ -242,27 +242,29 @@ pub fn atribuir(
     {
         return Err(ErroMarcadores::DadoInvalido);
     }
-    let tx = banco.unchecked_transaction()?;
+    let tx = rusqlite::Transaction::new_unchecked(banco, rusqlite::TransactionBehavior::Immediate)?;
     let observacao =
         ler(&tx, origem, cenario, id, unidade)?.ok_or(ErroMarcadores::ProcessoNaoObservado)?;
     if observacao.itens.iter().any(|m| m.id == id_marcador) {
         return Err(ErroMarcadores::DadoInvalido);
     }
-    // É o catálogo independente, NÃO as associações presentes, que oferece o id.
-    let opcao: Option<(String, String)> = tx
-        .query_row(
-            "SELECT opcao.nome, opcao.cor
-             FROM unidade_catalogo_marcador_opcao opcao
-             JOIN unidade_catalogo_marcadores catalogo
-               ON catalogo.origem=opcao.origem AND catalogo.cenario=opcao.cenario
-               AND catalogo.unidade=opcao.unidade
-             WHERE opcao.origem=?1 AND opcao.cenario=?2 AND opcao.unidade=?3
-               AND opcao.id_marcador=?4",
-            params![origem.url_base(), cenario, unidade, id_marcador],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()?;
-    let (nome, cor) = opcao.ok_or(ErroMarcadores::DadoInvalido)?;
+    // O catálogo independente, não as associações do processo, oferece o id.
+    // Reutilizar seu leitor também exige que toda a fotografia esteja íntegra.
+    let opcoes = crate::catalogo_marcadores::ler(&tx, origem, cenario, unidade)
+        .map_err(|erro| match erro {
+            crate::catalogo_marcadores::ErroCatalogoMarcadores::Sqlite(erro) => {
+                ErroMarcadores::Sqlite(erro)
+            }
+            crate::catalogo_marcadores::ErroCatalogoMarcadores::DadoInvalido => {
+                ErroMarcadores::DadoInvalido
+            }
+        })?
+        .ok_or(ErroMarcadores::DadoInvalido)?;
+    let opcao = opcoes
+        .into_iter()
+        .find(|opcao| opcao.id == id_marcador)
+        .ok_or(ErroMarcadores::DadoInvalido)?;
+    let (nome, cor) = (opcao.nome, opcao.cor);
     let posicao: i64 = tx.query_row(
         "SELECT COALESCE(MAX(posicao), -1) + 1
          FROM processo_marcador_linha
@@ -302,4 +304,104 @@ pub fn atribuir(
     }
     tx.commit()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalogo_marcadores::{self, Opcao};
+    use crate::processos::{self, ProcessoSimulado};
+
+    fn banco() -> (Connection, Instalacao) {
+        let mut banco = Connection::open_in_memory().unwrap();
+        crate::banco_cassettes::iniciar(&banco).unwrap();
+        let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        processos::guardar(
+            &mut banco,
+            &origem,
+            "marcadores",
+            &ProcessoSimulado {
+                id: "10".into(),
+                numero: "00001.000001/2026-01".into(),
+                unidade_origem: "TESTE".into(),
+                aberto_em: vec!["TESTE".into()],
+                anotacao_origem: None,
+                destinos: vec![],
+            },
+        )
+        .unwrap();
+        registrar(
+            &mut banco,
+            &origem,
+            "marcadores",
+            "10",
+            "TESTE",
+            &Observacao {
+                total_declarado: 0,
+                itens: vec![],
+            },
+        )
+        .unwrap();
+        catalogo_marcadores::registrar(
+            &banco,
+            &origem,
+            "marcadores",
+            "TESTE",
+            &[
+                Opcao {
+                    id: "7".into(),
+                    nome: "Prioritário".into(),
+                    cor: "vermelho".into(),
+                },
+                Opcao {
+                    id: "8".into(),
+                    nome: "Acompanhar".into(),
+                    cor: "azul".into(),
+                },
+            ],
+        )
+        .unwrap();
+        (banco, origem)
+    }
+
+    fn associacoes(banco: &Connection, origem: &Instalacao) -> Observacao {
+        ler(banco, origem, "marcadores", "10", "TESTE")
+            .unwrap()
+            .unwrap()
+    }
+
+    #[test]
+    fn atribuir_exige_catalogo_integro_e_opcao_oferecida() {
+        let (banco, origem) = banco();
+        let antes = associacoes(&banco, &origem);
+
+        assert!(matches!(
+            atribuir(&banco, &origem, "marcadores", "10", "TESTE", "99", "texto"),
+            Err(ErroMarcadores::DadoInvalido)
+        ));
+        assert_eq!(associacoes(&banco, &origem), antes);
+
+        atribuir(&banco, &origem, "marcadores", "10", "TESTE", "7", "texto").unwrap();
+        let completa = associacoes(&banco, &origem);
+        assert_eq!(completa.total_declarado, 1);
+        assert_eq!(completa.itens[0].id, "7");
+        assert_eq!(completa.itens[0].nome, "Prioritário");
+
+        banco
+            .execute(
+                "UPDATE unidade_catalogo_marcadores SET total_declarado=3
+                 WHERE origem=?1 AND cenario='marcadores' AND unidade='TESTE'",
+                [origem.url_base()],
+            )
+            .unwrap();
+        assert!(matches!(
+            catalogo_marcadores::ler(&banco, &origem, "marcadores", "TESTE"),
+            Err(catalogo_marcadores::ErroCatalogoMarcadores::DadoInvalido)
+        ));
+        assert!(matches!(
+            atribuir(&banco, &origem, "marcadores", "10", "TESTE", "8", "novo"),
+            Err(ErroMarcadores::DadoInvalido)
+        ));
+        assert_eq!(associacoes(&banco, &origem), completa);
+    }
 }
