@@ -61,6 +61,7 @@ pub(super) fn obter_com_controle(
     pagina: Option<usize>,
     controle_login: Option<&crate::sessao_login::ControleDoRelogin>,
 ) -> Result<(crate::tela_html::HtmlServido, Instalacao), ErroPaginaWeb> {
+    let _trava = crate::sessao_login::proteger_mudanca_do_controle(&arquivos.url_controle)?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let colheita = Colheita::das_referencias(indice, &sessao);

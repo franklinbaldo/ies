@@ -46,6 +46,7 @@ pub(crate) fn executar(
 ) -> anyhow::Result<()> {
     ensure!(decimal(id), "ID de marcador invalido");
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let trava = crate::sessao_login::proteger_mudanca_do_controle(&arquivos.url_controle)?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     ensure!(
@@ -96,6 +97,7 @@ pub(crate) fn executar(
             .flatten()
             .all(|(inicio, _)| inicio == 1)
     {
+        drop(trava);
         apresentar(json, &atual, &m, &leitura, pagina);
         return Ok(());
     }
@@ -221,6 +223,7 @@ pub(crate) fn executar(
         }
         Err(erro) => return Err(erro),
     };
+    drop(trava);
     apresentar(json, &atual, &m, &leitura, pagina);
     Ok(())
 }

@@ -50,6 +50,14 @@ fn executar_unidade(
     let (cert, identidade) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
     let url = pasta.privado("url", &format!("{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}", "a".repeat(64)));
+    if matches!(
+        categoria,
+        "listar-processos" | "colunas" | "recebidos" | "gerados"
+    ) {
+        // Prova que as operações do Controle também fazem relogin quando o
+        // arquivo de trava já existe, sem transformar a leitura em escrita.
+        pasta.privado("url.lock", "");
+    }
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
     let credenciais = pasta.privado(
         "credenciais",
@@ -242,7 +250,7 @@ fn controle_resumido() -> String {
 }
 
 #[test]
-fn relogin_reutiliza_controle_e_preserva_post_r_para_d_na_caixa_detalhada() {
+fn relogin_com_lock_existente_reutiliza_controle_e_preserva_post_r_para_d() {
     let (saida, eventos, indice_criado) =
         executar_unidade("listar-processos", false, IndiceNoRelogin::Ativo);
     assert!(
@@ -299,7 +307,7 @@ fn relogin_reutiliza_controle_para_recebidos_e_gerados() {
 }
 
 #[test]
-fn relogin_reutiliza_controle_para_colunas() {
+fn relogin_com_lock_existente_reutiliza_controle_para_colunas() {
     for detalhada in [true, false] {
         let (saida, eventos, _) = executar_unidade("colunas", detalhada, IndiceNoRelogin::Ativo);
         assert!(

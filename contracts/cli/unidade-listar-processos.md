@@ -10,6 +10,12 @@ source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 
 # Listar processos da unidade
 
+Quando já existe uma trava de sessão, a operação precisa de acesso
+exclusivo porque pode mudar a visão, a página ou o filtro do Controle.
+Com a trava ocupada, a CLI devolve `ControleEmUsoPorOutroComando` antes
+de qualquer pedido ao SEI. Aguarde o outro comando e repita a operação.
+[Concorrência no Controle](../../docs/decisoes/sessao-login/leitura-coerente-da-sessao.md#concorrência-no-controle)
+
 Lê os processos da unidade ativa na tela **Controle de Processos** do SEI
 Web pela [visão detalhada](unidade-listar-processos-visao-detalhada.md)
 (decisão do proprietário, 02/11/2026), com as colunas do

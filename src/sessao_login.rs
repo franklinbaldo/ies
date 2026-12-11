@@ -29,7 +29,7 @@ pub(crate) use gravacao::{
     continuidade_do_marcador, geracao_da_sessao, geracao_do_par, marcador_confere,
 };
 pub(crate) use gravacao::{regravar_url_do_controle, travar_o_login};
-pub(crate) use leitura_coordenada::proteger_leitura_do_controle;
+pub(crate) use leitura_coordenada::{proteger_leitura_do_controle, proteger_mudanca_do_controle};
 
 use crate::configuracao::ArquivosDeAcesso;
 use crate::formulario_web::SubmissaoDerivada;

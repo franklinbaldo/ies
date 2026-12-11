@@ -81,6 +81,21 @@ A conferência por marcador continua obrigatória. Uma leitura iniciada
 antes de existir o arquivo de trava usa o caminho anterior. A coordenação
 é local ao perfil. Consulte a [prova da troca concorrente](../../../tests/aies_unidade_cli/troca_e_abertura_concorrente.rs).
 
+## Concorrência no Controle
+
+`unidade recebidos`, `unidade gerados`, `unidade listar-processos`,
+`unidade colunas` com ou sem `--definir` e `marcador listar-processos`
+pedem acesso exclusivo quando o arquivo de trava da sessão já existe.
+A trava protege toda a sequência entre a leitura da tela e a última
+página, releitura ou restauração do filtro. Essas consultas podem
+mudar visão, página ou filtro durante a operação.
+
+Se outro comando detém a trava, a operação sai com código 1 e
+`ControleEmUsoPorOutroComando` antes de fazer pedidos. Aguarde o outro
+comando e repita a consulta. A trava fica livre antes da tentativa
+de relogin. Cada tentativa adquire sua própria trava. Sessões sem
+arquivo de trava continuam pelo retrato local.
+
 ## Lacuna: sessão sem marcador
 
 Sessão preparada fora do `ies login` (três arquivos escritos à mão, sem

@@ -6,6 +6,12 @@ description: Forma única de lista da caixa e os comandos ies unidade recebidos 
 
 # Listas Recebidos e Gerados (Refs #57)
 
+Quando já existe uma trava de sessão, a operação precisa de acesso
+exclusivo porque pode mudar a visão, a página ou o filtro do Controle.
+Com a trava ocupada, a CLI devolve `ControleEmUsoPorOutroComando` antes
+de qualquer pedido ao SEI. Aguarde o outro comando e repita a operação.
+[Concorrência no Controle](../../docs/decisoes/sessao-login/leitura-coerente-da-sessao.md#concorrência-no-controle)
+
 Complementa o [contrato de `unidade.listar_processos`](unidade-listar-processos.md)
 e as [páginas da caixa](unidade-listar-processos-paginas.md). A operação
 continua sendo `unidade.listar_processos`: os três comandos leem a mesma

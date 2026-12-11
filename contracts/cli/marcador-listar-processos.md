@@ -6,6 +6,12 @@ description: Consulta e paginação da visão R com restauração do filtro ante
 
 # `ies marcador listar-processos --id ID` (#880)
 
+Quando já existe uma trava de sessão, a operação precisa de acesso
+exclusivo porque pode mudar a visão, a página ou o filtro do Controle.
+Com a trava ocupada, a CLI devolve `ControleEmUsoPorOutroComando` antes
+de qualquer pedido ao SEI. Aguarde o outro comando e repita a operação.
+[Concorrência no Controle](../../docs/decisoes/sessao-login/leitura-coerente-da-sessao.md#concorrência-no-controle)
+
 Use o comando na bancada `sei.test` ou no SEI de treinamento de Goiás.
 A identidade vem do catálogo da visão por marcadores da caixa. A consulta
 expõe totais, faixas e itens de recebidos e gerados na visão R. Zero exige

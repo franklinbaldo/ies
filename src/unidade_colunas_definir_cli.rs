@@ -26,6 +26,7 @@ pub(crate) fn definir_colunas(
 ) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
+    let trava = crate::sessao_login::proteger_mudanca_do_controle(&arquivos.url_controle)?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let tela = ler_tela_do_controle(&sessao)?;
@@ -47,6 +48,7 @@ pub(crate) fn definir_colunas(
             colheita: &colheita,
         }),
     )?;
+    drop(trava);
     if json_mode {
         let mut valor = serde_json::to_value(resultado_colunas(&feito))?;
         crate::indice_local::anexar_avisos(&mut valor, &indice);

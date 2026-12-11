@@ -7,6 +7,12 @@ operation: unidade.colunas
 
 # `ies unidade colunas` (Refs #57)
 
+Quando já existe uma trava de sessão, a operação precisa de acesso
+exclusivo porque pode mudar a visão, a página ou o filtro do Controle.
+Com a trava ocupada, a CLI devolve `ControleEmUsoPorOutroComando` antes
+de qualquer pedido ao SEI. Aguarde o outro comando e repita a operação.
+[Concorrência no Controle](../../docs/decisoes/sessao-login/leitura-coerente-da-sessao.md#concorrência-no-controle)
+
 Leitura da tela **Nível de detalhe** (`procedimento_configurar_detalhe`),
 que define as colunas da [visão detalhada](unidade-listar-processos-visao-detalhada.md).
 Faz parte da operação `unidade.listar_processos`: mesma sessão, mesma
