@@ -123,7 +123,7 @@ cada fluxo valida uma transição, recomeça ou interrompe a operação.
 ```sh
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo test --locked --workspace --all-targets
+cargo test --locked --workspace
 ```
 
 Para desenvolver um fluxo Web, comece pela gravação de uma instalação
