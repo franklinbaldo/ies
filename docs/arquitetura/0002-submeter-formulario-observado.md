@@ -105,6 +105,13 @@ Além disso, a resposta 302 observada (abaixo) aponta para
 
 ## Invariantes
 
+Operações que precisam decidir se devem reler após uma falha usam
+`tentar_submissao_via`. `AntesDoTransporte` indica que o transporte
+do POST não foi chamado. `AposChamarTransporte` conserva a causa e
+permite que a operação aplique a regra de releitura do próprio contrato.
+Chamar o transporte, receber um aceite e comprovar o efeito são etapas
+distintas. [Tentativa de submissão](../../src/formulario_web/tentativa.rs)
+
 - Sem redirects: nenhum 3xx é seguido. Após o envio, só o **302** volta
   como dado (`RespostaDoEnvio::Redirecionamento`), com o `Location` cru
   numa estrutura de `Debug` redigido e sem ler o corpo; os outros 3xx

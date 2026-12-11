@@ -10,6 +10,7 @@ mod leitura;
 mod login;
 mod redirecionamento;
 mod submissao_debug;
+mod tentativa;
 mod unidade;
 
 use crate::acao_do_sei::{AcaoDaSubmissao, AcaoDoSei};
@@ -34,6 +35,7 @@ pub(crate) use login::derivar_submissao_de_login;
 pub(crate) use redirecionamento::consulta_do_controlador;
 use std::fmt;
 use std::io::Read;
+pub(crate) use tentativa::{FalhaNaTentativa, tentar_submissao_via};
 use unidade::conferir_unidade;
 
 mod estado;

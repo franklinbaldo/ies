@@ -7,9 +7,9 @@ use crate::arvore_processo::{Cancelamento, ProcessoNaArvore};
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::documento::NumeroDocumento;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso, FalhaNaTentativa,
     OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
-    consulta_do_controlador, derivar_submissao, enviar_submissao_via, localizar_formulario,
+    consulta_do_controlador, derivar_submissao, localizar_formulario, tentar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -355,19 +355,17 @@ fn enviar<V: EnvioDoProcesso>(
     submissao: SubmissaoDerivada,
     (processo, documento): (&str, &str),
 ) -> Result<Option<FalhaDoCancelamento>, ErroCancelar> {
-    let mut enviado = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |s, c| {
-        enviado = true;
-        rede.post(s, c)
-    });
+    let resposta = tentar_submissao_via(submissao, sessao.cookie, |s, c| rede.post(s, c));
     match resposta {
         Ok(RespostaDoEnvio::Redirecionamento(r)) => Ok((!r
             .localizacao()
             .is_some_and(|loc| localizacao_aceita(loc, r.url_do_envio(), processo, documento)))
         .then_some(FalhaDoCancelamento::RedirecionamentoNaoReconhecido)),
         Ok(RespostaDoEnvio::Html(_)) => Ok(Some(FalhaDoCancelamento::RespostaSemRedirecionamento)),
-        Err(erro) if enviado => Ok(Some(FalhaDoCancelamento::Envio(erro))),
-        Err(erro) => Err(ErroCancelar::Formulario(erro)),
+        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => {
+            Ok(Some(FalhaDoCancelamento::Envio(erro)))
+        }
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => Err(ErroCancelar::Formulario(erro)),
     }
 }
 

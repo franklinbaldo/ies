@@ -4,8 +4,8 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::MotivoAbertoEm;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
-    ErroSubmissaoFormulario, RespostaDoEnvio, TelaServida, consulta_do_controlador,
-    derivar_submissao, enviar_submissao_via,
+    ErroSubmissaoFormulario, FalhaNaTentativa, RespostaDoEnvio, TelaServida,
+    consulta_do_controlador, derivar_submissao, tentar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -132,9 +132,7 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
             None,
             &[("txaDescricao", if remover { "" } else { texto })],
         )?;
-        let mut enviada = false;
-        let resposta = enviar_submissao_via(submissao, sessao.cookie, |sub, cookie| {
-            enviada = true;
+        let resposta = tentar_submissao_via(submissao, sessao.cookie, |sub, cookie| {
             rede.post(sub, cookie)
         });
         let resposta_aceita = match resposta {
@@ -142,8 +140,10 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
                 redirecionamento_esperado(r.localizacao(), r.url_do_envio(), &id)
             }
             Ok(_) => false,
-            Err(_) if enviada => false,
-            Err(erro) => return Err(ErroAnotar::Formulario(erro)),
+            Err(FalhaNaTentativa::AposChamarTransporte(_)) => false,
+            Err(FalhaNaTentativa::AntesDoTransporte(erro)) => {
+                return Err(ErroAnotar::Formulario(erro));
+            }
         };
         // A resposta recusada não prova autoria, mesmo se um GET posterior
         // encontrar o texto desejado. Não repetir o POST em nenhum caso.
