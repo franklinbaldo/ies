@@ -72,6 +72,16 @@ pub(crate) enum ErroAnotar {
     CharsetNaoSuportado,
     Formulario(#[from] ErroSubmissaoFormulario),
     NaoConfirmado,
+    RecusadoPeloSei {
+        #[source]
+        causa: ErroSubmissaoFormulario,
+        anotacao_confere: Result<bool, Box<ErroAnotar>>,
+    },
+    NaoConfirmadoAposFalhaDoEnvio {
+        #[source]
+        causa: ErroSubmissaoFormulario,
+        anotacao_confere: Result<bool, Box<ErroAnotar>>,
+    },
     /// A tela não foi relida depois do POST único; o efeito fica incerto.
     ReleituraFalhou(#[source] FalhaDaTela),
 }
@@ -135,22 +145,42 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
         let resposta = tentar_submissao_via(submissao, sessao.cookie, |sub, cookie| {
             rede.post(sub, cookie)
         });
-        let resposta_aceita = match resposta {
-            Ok(RespostaDoEnvio::Redirecionamento(ref r)) => {
-                redirecionamento_esperado(r.localizacao(), r.url_do_envio(), &id)
-            }
-            Ok(_) => false,
-            Err(FalhaNaTentativa::AposChamarTransporte(_)) => false,
+        let (resposta_aceita, falha_do_envio) = match resposta {
+            Ok(RespostaDoEnvio::Redirecionamento(ref r)) => (
+                redirecionamento_esperado(r.localizacao(), r.url_do_envio(), &id),
+                None,
+            ),
+            Ok(_) => (false, None),
+            Err(FalhaNaTentativa::AposChamarTransporte(erro)) => (false, Some(erro)),
             Err(FalhaNaTentativa::AntesDoTransporte(erro)) => {
                 return Err(ErroAnotar::Formulario(erro));
             }
         };
         // A resposta recusada não prova autoria, mesmo se um GET posterior
         // encontrar o texto desejado. Não repetir o POST em nenhum caso.
-        let (html, _) =
-            obter_tela(&mut rede, &cookie, &url).map_err(ErroAnotar::ReleituraFalhou)?;
-        let relido = crate::processo_enviar::texto_anotacao(&html, &id)?;
-        if !resposta_aceita || relido != (if remover { "" } else { texto }) {
+        let esperado = if remover { "" } else { texto };
+        let anotacao_confere = obter_tela(&mut rede, &cookie, &url)
+            .map_err(ErroAnotar::ReleituraFalhou)
+            .and_then(|(html, _)| {
+                Ok(crate::processo_enviar::texto_anotacao(&html, &id)? == esperado)
+            });
+        if let Some(causa) = falha_do_envio {
+            let anotacao_confere = anotacao_confere.map_err(Box::new);
+            return Err(match causa {
+                ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_) => {
+                    ErroAnotar::RecusadoPeloSei {
+                        causa,
+                        anotacao_confere,
+                    }
+                }
+                _ => ErroAnotar::NaoConfirmadoAposFalhaDoEnvio {
+                    causa,
+                    anotacao_confere,
+                },
+            });
+        }
+        let confere = anotacao_confere?;
+        if !resposta_aceita || !confere {
             return Err(ErroAnotar::NaoConfirmado);
         }
         true
