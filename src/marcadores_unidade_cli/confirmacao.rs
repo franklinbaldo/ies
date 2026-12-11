@@ -14,7 +14,7 @@ use anyhow::Context;
 pub(super) fn conferir_escrita(
     submissao: SubmissaoDerivada,
     cookie: &CookieDaSessao,
-    aviso: &str,
+    aviso: &'static str,
     conferir_aceite: impl FnOnce(RespostaDoEnvio) -> anyhow::Result<()>,
     conferir_releitura: impl FnOnce() -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
