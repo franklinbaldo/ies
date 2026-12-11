@@ -429,7 +429,7 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     })();
     releituras::comprovar(origem, destino, &feito, falha).with_context(|| {
         format!(
-            "Antes de repetir a confirmação, confira o documento {} nas árvores dos processos {} (origem) e {} (destino)",
+            "MovimentacaoIncerta: não repita a confirmação. Confira o documento {} nas árvores dos processos {} (origem) e {} (destino)",
             feito.numero, feito.processo_origem, feito.processo_destino
         )
     })?;

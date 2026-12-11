@@ -128,6 +128,8 @@ fn movimento_gravado_com_releitura_do_destino_indisponivel_nao_repete_post() {
     for esperado in [
         "MovimentacaoIncerta",
         "não repita a confirmação",
+        "vinculo_de_saida_observado: Some(true)",
+        "destino: Err",
         DOC_PDF,
         NUP_A,
         NUP_B,
