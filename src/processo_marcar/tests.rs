@@ -5,7 +5,7 @@ use super::*;
 use crate::marcadores_processo::MarcadorDoProcesso;
 
 #[test]
-fn recusa_do_sei_permanece_tipada_mesmo_se_releitura_vir_observa_efeito() {
+fn recusa_do_sei_na_atribuicao_prevalece_sobre_o_efeito_relido() {
     let resposta = Err(
         crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(
             "campo inválido".into(),
@@ -44,15 +44,13 @@ fn recusa_do_sei_na_retirada_tambem_nao_vira_sucesso() {
 
 #[test]
 fn falha_ambigua_de_retirada_preserva_causa_e_nao_confirma_efeito() {
-    let resposta = Err(crate::formulario_web::ErroSubmissaoFormulario::MarcadorDeResultadoAusente);
+    let resposta = Err(ErroSubmissaoFormulario::MarcadorDeResultadoAusenteNaResposta);
     let falha = falha_apos_releitura(Operacao::Retirar, &resposta, false, 8, Ok(false))
         .expect("resposta ambígua sem efeito relido");
     assert!(matches!(
         falha,
         FalhaDaMarcacao::RetiradaNaoConfirmada {
-            causa_envio: Some(
-                crate::formulario_web::ErroSubmissaoFormulario::MarcadorDeResultadoAusente
-            ),
+            causa_envio: Some(ErroSubmissaoFormulario::MarcadorDeResultadoAusenteNaResposta),
             ausente_relido: Ok(false),
             ..
         }
@@ -61,15 +59,13 @@ fn falha_ambigua_de_retirada_preserva_causa_e_nao_confirma_efeito() {
 
 #[test]
 fn falha_ambigua_de_atribuicao_preserva_causa_e_nao_confirma_efeito() {
-    let resposta = Err(crate::formulario_web::ErroSubmissaoFormulario::MarcadorDeResultadoAusente);
+    let resposta = Err(ErroSubmissaoFormulario::MarcadorDeResultadoAusenteNaResposta);
     let falha = falha_apos_releitura(Operacao::Atribuir, &resposta, false, 10, Ok(false))
         .expect("resposta ambígua sem efeito relido");
     assert!(matches!(
         falha,
         FalhaDaMarcacao::AtribuicaoNaoConfirmada {
-            causa_envio: Some(
-                crate::formulario_web::ErroSubmissaoFormulario::MarcadorDeResultadoAusente
-            ),
+            causa_envio: Some(ErroSubmissaoFormulario::MarcadorDeResultadoAusenteNaResposta),
             presente_relido: Ok(false),
             ..
         }
