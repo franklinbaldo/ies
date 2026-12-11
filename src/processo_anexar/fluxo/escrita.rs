@@ -4,9 +4,9 @@ use super::{Destino, EtapaNaoComprovada, FalhaAnexar, ler_tela};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso, FalhaNaTentativa,
     OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida, consulta_do_controlador,
-    derivar_submissao, enviar_submissao_via,
+    derivar_submissao, tentar_submissao_via,
 };
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
@@ -83,18 +83,11 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
     {
         return Err(FalhaAnexar::FormularioDeOutroProcesso);
     }
-    let mut enviou = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |post, c| {
-        enviou = true;
-        rede.post(post, c)
-    })
-    .map_err(|e| {
-        if enviou {
-            FalhaAnexar::NaoConfirmadoNoPost(e)
-        } else {
-            FalhaAnexar::ConsultaDerivacao(e)
-        }
-    })?;
+    let resposta = tentar_submissao_via(submissao, sessao.cookie, |post, c| rede.post(post, c))
+        .map_err(|falha| match falha {
+            FalhaNaTentativa::AntesDoTransporte(erro) => FalhaAnexar::ConsultaDerivacao(erro),
+            FalhaNaTentativa::AposChamarTransporte(erro) => FalhaAnexar::NaoConfirmadoNoPost(erro),
+        })?;
     match resposta {
         RespostaDoEnvio::Redirecionamento(r)
             if r.localizacao()

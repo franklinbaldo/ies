@@ -67,6 +67,7 @@ pub(crate) enum FalhaRelacionar {
     /// A URL de origem não tem exatamente um `id_procedimento`.
     IdDaOrigemIlegivel(#[source] ErroParametroDaUrl),
     ActionDeRemocaoDeOutroProcesso,
+    ActionDeInclusaoDeOutroProcesso,
     ConsultaDerivacao(ErroSubmissaoFormulario),
     ConsultaTransporte(FalhaTransporte),
     ConsultaResposta(FalhaTransporte),

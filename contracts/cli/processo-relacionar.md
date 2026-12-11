@@ -63,7 +63,9 @@ Orçamento: abertura + 1 GET da tela, sem POST.
 
 **Adição:** o IES submete o formulário observado via botão
 `sbmAdicionar`, com `txtProtocolo`, `txtIdentificacaoProtocolo` e
-`hdnIdProtocolo` obtidos do XML de consulta. Um único POST mutador
+`hdnIdProtocolo` obtidos do XML de consulta. Antes do POST mutador, a CLI
+confere se o identificador da origem no formulário é o do processo aberto.
+Um único POST mutador
 é seguido de uma GET independente, que deve localizar exatamente o id
 e o NUP de destino na tabela. Aceita somente 302 de retorno à ação
 `procedimento_relacionar`, com `resultado=1`; um HTTP 200 genérico,
@@ -127,6 +129,7 @@ confirmada. O erro informa o motivo. A saída 2 indica uso inválido.
 | `FalhaRelacionar::AcaoExcluirRelacionamentoNaoDeclarada` | Handler `acaoRemover` não prova action única com campo e submit |
 | `FalhaRelacionar::IdDaOrigemNaActionAusente` | Link de origem não oferece id para conferir a action |
 | `FalhaRelacionar::ActionDeRemocaoDeOutroProcesso` | Script de remoção aponta para outro processo |
+| `FalhaRelacionar::ActionDeInclusaoDeOutroProcesso` | A ação do formulário de inclusão não identifica unicamente o processo aberto |
 | `NaoConfirmado` | POST mutador feito ou aceito, mas não comprovou causalmente o efeito; saída 1 |
 
 Outros subcódigos já definidos pelo transporte, abertura e primitivo de
