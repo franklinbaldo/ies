@@ -23,7 +23,9 @@ use anyhow::{Context, ensure};
 use serde_json::json;
 
 const CADASTRAR: AcaoDoSei = AcaoDoSei::ComentarioCadastrar;
-const INCERTO: &str = "ComentarioDocumentalNaoConfirmado";
+const INCERTO: &str =
+    "ComentarioDocumentalNaoConfirmado: consulte a lista antes de repetir a confirmação";
+const OBSERVADO_SEM_ACEITE: &str = "ComentarioDocumentalObservadoSemAceite: a lista mostra um comentário novo, mas sem o aceite esperado não é possível atribuí-lo a esta tentativa; confira a lista antes de repetir";
 const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: CADASTRAR,
     formulario: "frmComentarioCadastro",
@@ -106,6 +108,78 @@ fn conferir_comentarios(
         INCERTO
     );
     conferir_efeito(depois, id, texto).context(INCERTO)
+}
+
+fn comentario_novo_sem_atribuicao<'a>(
+    antes: &ComentariosLidos,
+    depois: &'a ComentariosLidos,
+) -> Option<&'a str> {
+    if antes.visao != depois.visao
+        || antes.total_declarado != antes.itens.len()
+        || antes.total_declarado.checked_add(1) != Some(depois.total_declarado)
+        || depois.total_declarado != depois.itens.len()
+    {
+        return None;
+    }
+    let mut novos = depois
+        .itens
+        .iter()
+        .filter(|item| !antes.itens.iter().any(|anterior| anterior.id == item.id));
+    let novo = novos.next()?;
+    if novos.next().is_some() {
+        return None;
+    }
+    (depois
+        .itens
+        .iter()
+        .filter(|item| item.id != novo.id)
+        .eq(antes.itens.iter()))
+    .then_some(novo.id.as_str())
+}
+
+enum SituacaoDoPost {
+    AntesDoTransporte(anyhow::Error),
+    SemAceite(anyhow::Error),
+    Aceito(String),
+}
+
+/// Só um aceite 302 válido e a releitura com o ID correspondente produzem
+/// recibo. Uma leitura após resposta incerta pode relatar observação, nunca
+/// atribuí-la ao POST.
+fn confirmar_com_releitura(
+    situacao: SituacaoDoPost,
+    antes: &ComentariosLidos,
+    texto: &str,
+    releitura: impl FnOnce() -> anyhow::Result<ComentariosLidos>,
+) -> anyhow::Result<String> {
+    let aceite = match situacao {
+        SituacaoDoPost::AntesDoTransporte(erro) => return Err(erro),
+        SituacaoDoPost::Aceito(id) => Ok(id),
+        SituacaoDoPost::SemAceite(erro) => Err(erro),
+    };
+    let depois = match releitura() {
+        Ok(depois) => depois,
+        Err(falha_da_leitura) => {
+            if let Err(falha) = aceite {
+                return Err(falha.context(format!(
+                    "{INCERTO}; a releitura também falhou: {falha_da_leitura}"
+                )));
+            }
+            return Err(falha_da_leitura.context(INCERTO));
+        }
+    };
+    match aceite {
+        Ok(id) => {
+            conferir_comentarios(antes, &depois, &id, texto)?;
+            Ok(id)
+        }
+        Err(falha) => {
+            if let Some(id) = comentario_novo_sem_atribuicao(antes, &depois) {
+                return Err(falha.context(format!("{OBSERVADO_SEM_ACEITE} (id {id})")));
+            }
+            Err(falha.context(INCERTO))
+        }
+    }
 }
 
 struct PreparacaoDoComentario {
@@ -250,28 +324,42 @@ pub(crate) fn tentar_comentar(cli: &Cli) -> Option<anyhow::Result<()>> {
         let post = derivar(&instalacao, &tela, alvo, texto)?;
         let mut id = None;
         if *confirmar {
-            let resposta =
-                enviar_submissao_via(post, sessao.cookie, |post, cookie| rede.post(post, cookie))
-                    .context(INCERTO)?;
-            let RespostaDoEnvio::Redirecionamento(retorno) = resposta else {
-                anyhow::bail!(INCERTO);
+            let mut tentativa = false;
+            let resposta = enviar_submissao_via(post, sessao.cookie, |post, cookie| {
+                tentativa = true;
+                rede.post(post, cookie)
+            });
+            let resultado = match resposta {
+                Ok(RespostaDoEnvio::Redirecionamento(retorno)) => id_do_aceite(
+                    &instalacao,
+                    retorno.localizacao(),
+                    retorno.url_do_envio(),
+                    alvo,
+                )
+                .map_or_else(SituacaoDoPost::SemAceite, |id| {
+                    SituacaoDoPost::Aceito(id.to_owned())
+                }),
+                Ok(RespostaDoEnvio::Html(_)) => {
+                    SituacaoDoPost::SemAceite(anyhow::anyhow!("Resposta sem aceite 302"))
+                }
+                Err(erro) if tentativa => SituacaoDoPost::SemAceite(erro.into()),
+                Err(erro) => SituacaoDoPost::AntesDoTransporte(erro.into()),
             };
-            let aceito = id_do_aceite(
-                &instalacao,
-                retorno.localizacao(),
-                retorno.url_do_envio(),
-                alvo,
-            )?;
-            let depois = consultar(
-                &mut rede,
-                &instalacao,
-                alvo,
-                &preparacao.url_lista,
-                &preparacao.cookie,
-            )
-            .context(INCERTO)?;
-            conferir_comentarios(&preparacao.antes, &depois.lista, aceito, texto)?;
-            id = Some(aceito.to_owned());
+            id = Some(confirmar_com_releitura(
+                resultado,
+                &preparacao.antes,
+                texto,
+                || {
+                    consultar(
+                        &mut rede,
+                        &instalacao,
+                        alvo,
+                        &preparacao.url_lista,
+                        &preparacao.cookie,
+                    )
+                    .map(|consulta| consulta.lista)
+                },
+            )?);
         }
         if cli.json {
             let mut valor = json!({
@@ -298,3 +386,7 @@ pub(crate) fn tentar_comentar(cli: &Cli) -> Option<anyhow::Result<()>> {
 
 #[cfg(test)]
 mod acervo;
+
+#[cfg(test)]
+#[path = "comentar/tests_confirmacao.rs"]
+mod tests_confirmacao;
