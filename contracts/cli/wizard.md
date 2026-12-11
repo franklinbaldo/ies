@@ -42,7 +42,8 @@ sem começar por `.`. Fora disso, recusa (saída 2 pelo clap com
    **independente do nome do perfil**. Se a entrada já existe com outra
    senha, recusa `CredencialCompartilhada` antes de escrever; se existe
    com a mesma senha, reutiliza-a sem substituição.
-3. O wizard reserva a pasta do perfil com criação exclusiva (`0700`).
+3. O wizard adquire a trava local de edição do cofre e confere novamente
+   se a senha existe. Em seguida, reserva a pasta do perfil com criação exclusiva (`0700`).
    Se outra execução já a reservou, retorna `PerfilJaExiste`. Com a
    pasta reservada, salva a senha no cofre se a entrada estava ausente.
 4. Na pasta reservada,
@@ -56,9 +57,9 @@ sem começar por `.`. Fora disso, recusa (saída 2 pelo clap com
    ou arquivo no momento da compensação não é apagada.
 
 A criação exclusiva impede que duas execuções instalem o mesmo perfil.
-Perfis diferentes podem compartilhar a mesma chave no cofre. A reserva
-da pasta só coordena o perfil, então operações concorrentes nessa
-chave compartilhada ainda podem interferir umas nas outras. Se receber
+Na mesma pasta pessoal, o wizard mantém a trava do cofre até terminar
+a criação do perfil ou a compensação. As edições feitas por
+`ies credenciais` nessa pasta pessoal usam a mesma trava. Se receber
 `RecuperacaoIncompleta`, inspecione o estado local antes de repetir.
 
 ## Saída
@@ -85,6 +86,7 @@ Saída 1 com `Error: ErroWizard::…` em stderr: `PastaPessoalDesconhecida`,
 `OrigemNaoReconhecida`, `OrgaoVazio`, `UsuarioVazio`, `PerfilInvalido`,
 `PerfilJaExiste`, `PerfilNaoConsultado`, `CredencialCompartilhada`,
 `RecuperacaoIncompleta`, `Senha(ErroCredenciais)`,
+`EdicaoDoCofre` (falha na trava local),
 `Cofre(ErroCofre)` ([cofre](credenciais.md#falhas-tipadas)),
 `Gravacao(FalhaDaGravacao)` e
 `Configuracao(ErroGravacaoDaConfiguracao)`. Sem cofre utilizável

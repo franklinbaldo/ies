@@ -40,6 +40,11 @@ serviço.
 - `excluir`: apaga a entrada e **relê**; sucesso só quando a releitura
   não acha mais a senha. Entrada que já não existia é `ausente`.
 
+Com uma pasta pessoal absoluta, `salvar` e `excluir` usam a mesma
+trava local do `wizard`, inclusive durante a releitura da exclusão.
+A trava é um arquivo vazio `~/.ies/.cofre.lock`. A leitura por
+`status` continua consultando diretamente o cofre.
+
 ## Saída
 
 ```json
@@ -56,6 +61,8 @@ Saída 1 com `Error: ErroCredenciais::…` em stderr:
 
 - `SenhaNaoLida(io)`: sem terminal interativo para ler sem eco.
 - `SenhaVazia`.
+- `EdicaoDoCofre`: a trava local está ocupada ou o IES não conseguiu
+  abri-la.
 - `Cofre(ErroCofre)`: `CofreIndisponivel { mensagem_do_sistema }` (sem
   Secret Service ou sessão D-Bus, como em servidor, CI ou contêiner;
   plataforma sem suporte), `AcessoNegado { mensagem_do_sistema }` (cofre

@@ -477,3 +477,35 @@ fn segunda_execucao_respeita_a_reserva_do_perfil() {
     );
     let _ = std::fs::remove_dir_all(pasta);
 }
+
+#[test]
+fn compensacao_do_cofre_termina_antes_da_proxima_edicao() {
+    let pasta = pasta_pessoal();
+    let chave = chave_de_teste("sei.wizard-trava-cofre.test");
+    let respostas = "5\nhttps://sei.wizard-trava-cofre.test/sei\nPGE\nfulano\n";
+    let falha = configurar_apos_cofre(
+        &mut Cursor::new(respostas.as_bytes()),
+        &mut Vec::new(),
+        || Ok("senha-A".to_owned()),
+        &pasta,
+        Some("primeiro"),
+        || {
+            assert_eq!(cofre::obter(&chave).unwrap().as_deref(), Some("senha-A"));
+            assert!(matches!(
+                cofre::travar_edicao_por(&pasta, std::time::Duration::ZERO),
+                Err(cofre::ErroEdicaoDoCofre::Trava(
+                    crate::arquivo_privado::ErroDaTrava::Ocupada
+                ))
+            ));
+            std::fs::create_dir(pasta.join(".ies/primeiro/cookie")).unwrap();
+        },
+    );
+    assert!(matches!(falha, Err(ErroWizard::Gravacao(_))));
+    assert!(!pasta.join(".ies/primeiro").exists());
+    assert_eq!(cofre::obter(&chave), Ok(None));
+
+    let segundo = rodar(&pasta, respostas, "senha-B", Some("segundo")).unwrap();
+    assert!(segundo.config.is_file());
+    assert_eq!(cofre::obter(&chave).unwrap().as_deref(), Some("senha-B"));
+    let _ = std::fs::remove_dir_all(pasta);
+}
