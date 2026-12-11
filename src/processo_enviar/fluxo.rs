@@ -19,8 +19,7 @@ use super::{
 };
 use crate::formulario_web::{
     CodificacaoDaTela, ErroSubmissaoFormulario, FalhaNaTentativa, RespostaDoEnvio,
-    SubmissaoDerivada, TelaServida, derivar_consulta_ajax, derivar_submissao, enviar_submissao_via,
-    tentar_submissao_via,
+    SubmissaoDerivada, TelaServida, derivar_consulta_ajax, derivar_submissao, tentar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -226,38 +225,8 @@ fn submeter_envio<V: EnvioDoProcesso>(
     };
     let submissao = derivar_submissao(&ENVIAR_PROCESSO, instalacao, &servida, None, &pares)
         .map_err(|causa| erro_apos_limpeza(feito, causa))?;
-    enviar(rede, sessao, submissao, &feito.id_procedimento).map_err(|erro| match erro {
-        ErroEnviar::Formulario(causa) => erro_apos_limpeza(feito, causa),
-        outro @ (ErroEnviar::Abertura(_)
-        | ErroEnviar::UnidadeDaSessaoNaoPublicada
-        | ErroEnviar::SituacaoDoProcessoNaoLidaAntesDeEnviar { .. }
-        | ErroEnviar::ProcessoNaoAbertoNaUnidadeDaSessao { .. }
-        | ErroEnviar::UnidadeDaSessaoAusenteDaSituacao { .. }
-        | ErroEnviar::EnvioNaoPublicadoNaBarra { .. }
-        | ErroEnviar::Barra(_)
-        | ErroEnviar::TelaDaEscrita(_)
-        | ErroEnviar::TelaDaEscritaRedirecionada
-        | ErroEnviar::SessaoEncerrada(_)
-        | ErroEnviar::CharsetDaTelaNaoSuportado
-        | ErroEnviar::TelaDeEnvio(_)
-        | ErroEnviar::Consulta(_)
-        | ErroEnviar::RemocaoDeAnotacoesNaoOferecida
-        | ErroEnviar::RemocaoDeAnotacoesSemVerificacao
-        | ErroEnviar::AnotacoesNaoRemovidasAposEnvio { .. }
-        | ErroEnviar::AnotacaoNaoLimpaAntesDeEnviar
-        | ErroEnviar::NaoConfirmadoNaLimpezaDaAnotacao(_)
-        | ErroEnviar::NaoConfirmadoNaRemocaoDeAnotacoes { .. }
-        | ErroEnviar::Anotacoes(_)
-        | ErroEnviar::DestinoNaoOferecidoPeloSei { .. }
-        | ErroEnviar::VariosDestinosComASigla { .. }
-        | ErroEnviar::IdentidadeDoMembroDivergente { .. }
-        | ErroEnviar::ProcessoJaAbertoNoDestino { .. }
-        | ErroEnviar::FormularioAposLimpezaComprovada { .. }
-        | ErroEnviar::EnvioNaoAplicado { .. }
-        | ErroEnviar::SituacaoDaOrigemDiferenteDaPedidaAposEnvio { .. }
-        | ErroEnviar::UnidadesPreexistentesAusentesAposEnvio { .. }
-        | ErroEnviar::NaoConfirmadoNoEnvio { .. }) => outro,
-    })
+    enviar(rede, sessao, submissao, &feito.id_procedimento)
+        .map_err(|causa| erro_apos_limpeza(feito, causa))
 }
 
 /// Só o formulário de envio falhou: um POST de limpeza anterior já foi
@@ -311,6 +280,18 @@ fn conciliar_efeitos<V: EnvioDoProcesso>(
     } else {
         feito
     };
+    if let Some(
+        falha_do_envio @ FalhaDoEnvio::Envio(ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_)),
+    ) = falha
+    {
+        return Err(ErroEnviar::EnvioRecusadoPeloSei {
+            anotacao_depois: feito.anotacao_depois(),
+            aberto_em: feito.aberto_em,
+            falha_da_releitura_da_anotacao: observacao.and_then(Result::err).map(Box::new),
+            falha_do_envio,
+            verificacao: Box::new(verificacao),
+        });
+    }
     let feito = conciliar(feito, falha, verificacao, preservar_preexistentes)?;
     match observacao {
         None | Some(Ok(false)) => Ok(feito),
@@ -413,13 +394,19 @@ fn limpar_anotacao<V: EnvioDoProcesso>(
         None,
         &[("txaDescricao", "")],
     )?;
-    let mut saiu = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |s, c| {
-        saiu = true;
-        rede.post(s, c)
-    });
-    if !saiu && let Err(erro) = resposta {
-        return Err(ErroEnviar::Formulario(erro));
+    match tentar_submissao_via(submissao, sessao.cookie, |s, c| rede.post(s, c)) {
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => {
+            return Err(ErroEnviar::Formulario(erro));
+        }
+        Err(FalhaNaTentativa::AposChamarTransporte(
+            causa @ ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_),
+        )) => {
+            return Err(ErroEnviar::LimpezaDaAnotacaoRecusadaPeloSei {
+                causa,
+                anotacao_relida: observar_anotacao_depois(rede, cookie, link, id).map_err(Box::new),
+            });
+        }
+        _ => (),
     }
     // Mesmo erro de transporte pós-POST não autoriza retry. A leitura decide.
     match conferir_anotacao_depois(rede, cookie, link, id, None) {
@@ -496,7 +483,7 @@ fn enviar<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     submissao: SubmissaoDerivada,
     id: &str,
-) -> Result<Option<FalhaDoEnvio>, ErroEnviar> {
+) -> Result<Option<FalhaDoEnvio>, ErroSubmissaoFormulario> {
     let resposta = tentar_submissao_via(submissao, sessao.cookie, |s, c| rede.post(s, c));
     match resposta {
         Ok(RespostaDoEnvio::Redirecionamento(r)) => {
@@ -507,6 +494,6 @@ fn enviar<V: EnvioDoProcesso>(
         }
         Ok(RespostaDoEnvio::Html(_)) => Ok(Some(FalhaDoEnvio::RespostaDoEnvioSemRedirecionamento)),
         Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Ok(Some(FalhaDoEnvio::Envio(erro))),
-        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => Err(ErroEnviar::Formulario(erro)),
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => Err(erro),
     }
 }

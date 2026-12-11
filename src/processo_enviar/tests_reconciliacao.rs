@@ -138,6 +138,41 @@ fn resposta_nao_esperada_e_reconciliada_pela_leitura() {
 }
 
 #[test]
+fn recusa_explicita_mantem_o_resultado_da_releitura_sem_confirmar_o_envio() {
+    for (relida, falhou) in [
+        (ok(arvore(&[DESTINO], &[])), false),
+        (Err(FalhaTransporte::Rede), true),
+    ] {
+        let (resultado, pedidos) = rodar_envio(
+            DESTINO,
+            false,
+            true,
+            respostas(Versao::V41, recusa_de_validacao(), relida),
+        );
+        let erro = resultado.unwrap_err();
+        assert!(matches!(
+            erro,
+            super::ErroEnviar::EnvioRecusadoPeloSei {
+                aberto_em,
+                anotacao_depois: None,
+                falha_da_releitura_da_anotacao: None,
+                falha_do_envio: FalhaDoEnvio::Envio(
+                    ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+                ),
+                verificacao,
+            } if aberto_em == siglas(&[UNIDADE])
+                && mensagem == "Validação recusada."
+                && if falhou {
+                    matches!(*verificacao, VerificacaoPorLeitura::LeituraFalhou(_))
+                } else {
+                    matches!(*verificacao, VerificacaoPorLeitura::Lida(siglas) if siglas == [DESTINO])
+                }
+        ));
+        assert_eq!(pedidos, pedidos_da_escrita(Versao::V41, false));
+    }
+}
+
+#[test]
 fn leitura_sem_o_destino_e_escrita_nao_aplicada() {
     let (r, feitos) = rodar_envio(
         DESTINO,
