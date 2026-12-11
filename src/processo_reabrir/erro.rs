@@ -36,6 +36,13 @@ pub(crate) enum ErroReabrir {
         depois: Vec<String>,
         falha_do_envio: Option<FalhaDoEnvio>,
     },
+    /// O SEI recusou explicitamente esta escrita; a releitura é informativa,
+    /// mas não transforma a recusa em sucesso.
+    ReaberturaRecusadaPeloSei {
+        aberto_em: Vec<String>,
+        falha_do_envio: FalhaDoEnvio,
+        verificacao: Box<VerificacaoPorLeitura>,
+    },
     /// Saída 3: a escrita saiu e a leitura não decide o efeito.
     NaoConfirmadoNaReabertura {
         aberto_em: Vec<String>,

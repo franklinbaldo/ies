@@ -5,6 +5,7 @@
 //! `processo concluir` (`processo_concluir::escrita`).
 use super::{DesfechoDaReabertura, PedidoDaReabertura, ProcessoReaberto};
 use crate::arvore_processo::{FormaDaReabertura, ler_endereco_de_reabrir};
+use crate::formulario_web::ErroSubmissaoFormulario;
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{
@@ -108,6 +109,16 @@ fn conciliar(
     falha: Option<FalhaDoEnvio>,
     verificacao: VerificacaoPorLeitura,
 ) -> Result<DesfechoDaReabertura, super::erro::ErroReabrir> {
+    if let Some(
+        falha_do_envio @ FalhaDoEnvio::Envio(ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_)),
+    ) = falha
+    {
+        return Err(super::erro::ErroReabrir::ReaberturaRecusadaPeloSei {
+            aberto_em: aberto_em.to_vec(),
+            falha_do_envio,
+            verificacao: Box::new(verificacao),
+        });
+    }
     let VerificacaoPorLeitura::Lida(depois) = verificacao else {
         return Err(super::erro::ErroReabrir::NaoConfirmadoNaReabertura {
             aberto_em: aberto_em.to_vec(),
