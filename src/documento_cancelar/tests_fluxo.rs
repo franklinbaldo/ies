@@ -4,6 +4,7 @@
 use super::{DocumentoCancelado, ErroCancelar, PedidoDoCancelamento, cancelar_documento};
 use crate::arvore_processo::tests_assinatura::arvore_assinavel;
 use crate::documento::NumeroDocumento;
+use crate::formulario_web::ErroSubmissaoFormulario;
 use crate::processo_concluir::tests_apoio::*;
 use crate::transporte::FalhaTransporte;
 
@@ -69,6 +70,10 @@ fn pedido_post() -> Pedido {
         "hdnInfraTipoPagina=2&sbmSalvar=Salvar&txaMotivo=Teste+fict%EDcio",
     )
 }
+fn resposta_recusada_pela_infra() -> Resposta {
+    ok("<html><body><textarea id=\"txaInfraValidacao\" name=\"txaInfraValidacao\" style=\"display:none\">Protocolo recusado.</textarea></body></html>".into())
+}
+
 fn executar(
     confirmar: bool,
     respostas: Vec<Resposta>,
@@ -167,6 +172,43 @@ fn servidor_falha_depois_do_post_mas_arvore_confirma_sem_retry() {
     let (resultado, pedidos) = executar(true, respostas);
     let feito = resultado.unwrap();
     assert!(feito.resultado.cancelado() && feito.resultado.falha_do_envio().is_some());
+    assert_eq!(pedidos.iter().filter(|p| p.metodo == "POST").count(), 1);
+    assert_eq!(pedidos.len(), 6);
+}
+
+#[test]
+fn recusa_explicita_com_motivo_confirmado_preserva_contradicao_sem_retry() {
+    let mut respostas = ate_tela(arvore_ativa());
+    respostas.extend([resposta_recusada_pela_infra(), ok(arvore_cancelada())]);
+    let (resultado, pedidos) = executar(true, respostas);
+    let erro = resultado.unwrap_err();
+    assert!(matches!(
+        erro,
+        ErroCancelar::CancelamentoRecusadoPeloSei {
+            causa: ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+            verificacao,
+        } if mensagem == "Protocolo recusado."
+            && matches!(verificacao.as_ref(), super::erro::VerificacaoDoCancelamento::Lida {
+                cancelamento: crate::arvore_processo::Cancelamento::Cancelado { motivo: lido }
+            } if lido == MOTIVO)
+    ));
+    assert_eq!(pedidos.iter().filter(|p| p.metodo == "POST").count(), 1);
+    assert_eq!(pedidos.len(), 6);
+}
+
+#[test]
+fn recusa_explicita_com_releitura_falha_preserva_as_duas_causas_sem_retry() {
+    let mut respostas = ate_tela(arvore_ativa());
+    respostas.extend([resposta_recusada_pela_infra(), Err(FalhaTransporte::Rede)]);
+    let (resultado, pedidos) = executar(true, respostas);
+    assert!(matches!(
+        resultado,
+        Err(ErroCancelar::CancelamentoRecusadoPeloSei {
+            causa: ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+            verificacao,
+        }) if mensagem == "Protocolo recusado."
+            && matches!(verificacao.as_ref(), super::erro::VerificacaoDoCancelamento::LeituraFalhou(_))
+    ));
     assert_eq!(pedidos.iter().filter(|p| p.metodo == "POST").count(), 1);
     assert_eq!(pedidos.len(), 6);
 }
