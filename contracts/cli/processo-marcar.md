@@ -59,6 +59,13 @@ prova causal ou na releitura após o envio resulta em **saída 1**, sem nova
 tentativa, com a orientação de não repetir a confirmação. O código não
 executa JavaScript e não classifica erros pelo texto da mensagem.
 
+Se o SEI publicar uma recusa de validação na atribuição ou na retirada,
+a CLI retorna `RecusadaPeloSei` com a mensagem retornada pelo
+formulário, o total de requisições e o resultado da releitura. Mesmo que
+a releitura mostre o estado solicitado, o comando sai com código 1. Uma
+falha de transporte ou HTTP sem recusa explícita permanece sem
+confirmação.
+
 ## Orçamento e sequência da fatia
 
 `ies processo NUP --sem-andamentos --sem-propriedades` com exigência da

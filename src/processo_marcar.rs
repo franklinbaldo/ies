@@ -6,7 +6,7 @@ use crate::arvore_processo::endereco::conferir_endereco_relativo;
 use crate::arvore_processo::{EnderecoDaArvore, ler_link_dos_marcadores};
 use crate::colheita_do_controle::compativel_com_unidade;
 use crate::consulta_do_controlador::id_decimal;
-use crate::formulario_web::CampoDeTexto;
+use crate::formulario_web::{CampoDeTexto, ErroSubmissaoFormulario, RespostaDoEnvio};
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::marcadores_processo::{EnderecoDosMarcadores, MarcadoresLidos, TelaDosMarcadores};
@@ -65,8 +65,6 @@ pub(crate) enum ErroMarcar {
     NomeDoMarcadorDiferenteDoCatalogo,
     /// A barra da árvore não publicou o link de gerenciar marcadores.
     LinkDeMarcadoresNaoPublicado,
-    /// O formulário foi derivado, mas o envio não saiu (recusa antes do POST).
-    SubmissaoDoMarcadorNaoEnviada,
     /// A origem da sessão não é uma instalação reconhecida.
     OrigemNaoInterpretada,
     /// O formulário de gerenciamento não publica a ação de remoção do marcador.
@@ -92,16 +90,57 @@ pub(crate) enum ErroDaReleitura {
 pub(crate) enum FalhaDaMarcacao {
     /// Recusa da tela ou dos dados; nenhum POST de escrita saiu.
     Recusada { causa: ErroMarcar, requisicoes: u8 },
-    /// O POST da retirada saiu e o efeito não foi comprovado: não repetir.
+    /// O transporte da retirada foi chamado e o efeito segue sem confirmação.
     RetiradaNaoConfirmada {
         requisicoes: u8,
+        causa_envio: Option<ErroSubmissaoFormulario>,
         ausente_relido: Result<bool, ErroDaReleitura>,
     },
-    /// O POST da atribuição saiu e o efeito não foi comprovado: não repetir.
+    /// O transporte da atribuição foi chamado e o efeito segue sem confirmação.
     AtribuicaoNaoConfirmada {
         requisicoes: u8,
+        causa_envio: Option<ErroSubmissaoFormulario>,
         presente_relido: Result<bool, ErroDaReleitura>,
     },
+    /// O SEI devolveu a recusa de validação; a releitura é mantida como
+    /// evidência independente, mas nunca converte essa resposta em aceite.
+    RecusadaPeloSei {
+        causa: ErroSubmissaoFormulario,
+        requisicoes: u8,
+        efeito_relido: Result<bool, ErroDaReleitura>,
+    },
+}
+
+fn falha_apos_releitura(
+    operacao: Operacao,
+    resposta: &Result<RespostaDoEnvio, ErroSubmissaoFormulario>,
+    aceito: bool,
+    requisicoes: u8,
+    efeito_relido: Result<bool, ErroDaReleitura>,
+) -> Option<FalhaDaMarcacao> {
+    if let Err(causa @ ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_)) = resposta {
+        return Some(FalhaDaMarcacao::RecusadaPeloSei {
+            causa: causa.clone(),
+            requisicoes,
+            efeito_relido,
+        });
+    }
+    if aceito && matches!(&efeito_relido, Ok(true)) {
+        return None;
+    }
+    let causa_envio = resposta.as_ref().err().cloned();
+    Some(match operacao {
+        Operacao::Atribuir => FalhaDaMarcacao::AtribuicaoNaoConfirmada {
+            requisicoes,
+            causa_envio,
+            presente_relido: efeito_relido,
+        },
+        Operacao::Retirar => FalhaDaMarcacao::RetiradaNaoConfirmada {
+            requisicoes,
+            causa_envio,
+            ausente_relido: efeito_relido,
+        },
+    })
 }
 
 pub(crate) fn recusa(causa: ErroMarcar, requisicoes: u8) -> anyhow::Error {

@@ -1,16 +1,13 @@
 //! BDD-255-02: uma única remoção, derivada do formulário efetivamente servido.
 //! O GET de gerenciamento não autoriza POST sem handler, hidden e ação assinada.
-use super::{
-    Decisao, ErroMarcar, FalhaDaMarcacao, Operacao, Rotulo, decidir, recusa,
-    releitura_de_marcadores,
-};
+use super::{Decisao, ErroMarcar, Operacao, Rotulo, decidir, recusa, releitura_de_marcadores};
 use crate::Cli;
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso, FalhaNaTentativa,
     OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
-    consulta_do_controlador, derivar_submissao_com_action, enviar_submissao_via,
+    consulta_do_controlador, derivar_submissao_com_action, tentar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -260,20 +257,16 @@ pub(crate) fn confirmar_retirada<V: EnvioDoProcesso>(
         unidade,
         rotulo,
     )?;
-    let mut tentativa = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
-        tentativa = true;
+    let resposta = match tentar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
         rede.post(submissao, cookie)
-    });
-    if !tentativa {
-        return Err(match resposta {
-            Err(erro) => erro.into(),
-            Ok(_) => recusa(ErroMarcar::SubmissaoDoMarcadorNaoEnviada, rede.feitas()),
-        });
-    }
+    }) {
+        Ok(resposta) => Ok(resposta),
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro.into()),
+        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro),
+    };
     let aceito = matches!(
-        resposta,
-        Ok(RespostaDoEnvio::Redirecionamento(ref redir))
+        &resposta,
+        Ok(RespostaDoEnvio::Redirecionamento(redir))
             if aceite_da_remocao(redir, &aberto.arvore.processo.id)
     );
     // Releitura independente, feita UMA vez mesmo em resposta HTTP incerta.
@@ -287,12 +280,10 @@ pub(crate) fn confirmar_retirada<V: EnvioDoProcesso>(
         acoes.endereco_da_arvore.as_ref(),
     )
     .map(|lidos| !lidos.itens.iter().any(|m| m.id == rotulo.id));
-    if !aceito || !matches!(relida, Ok(true)) {
-        return Err(FalhaDaMarcacao::RetiradaNaoConfirmada {
-            requisicoes: rede.feitas(),
-            ausente_relido: relida,
-        }
-        .into());
+    if let Some(falha) =
+        super::falha_apos_releitura(Operacao::Retirar, &resposta, aceito, rede.feitas(), relida)
+    {
+        return Err(falha.into());
     }
     saida_confirmada(
         cli,
