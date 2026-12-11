@@ -141,11 +141,9 @@ pub(crate) fn trocar(
     )
 }
 
-/// Depois da troca verificada: grava a URL do Controle novo (e o
-/// marcador) como a da sessão, apaga os links assinados da instalação e
-/// colhe o Controle novo com a chave da unidade nova. O cookie é o do
-/// retrato que fez a troca (lido sob o lock). Devolve quantos links o
-/// índice apagou (`None` com o índice desligado).
+/// Após a troca verificada, tenta gravar a sessão e invalida os links
+/// assinados da instalação, mesmo se a gravação falhar. Só colhe o
+/// Controle novo após gravar sua URL com o cookie lido sob a trava.
 pub(crate) fn aplicar_troca(
     arquivos: &ArquivosDeAcesso,
     indice: &IndiceLocal,
@@ -153,8 +151,9 @@ pub(crate) fn aplicar_troca(
     cookie: &str,
     novo: &ControleLido,
 ) -> Result<Option<usize>, crate::sessao_login::ErroLogin> {
-    crate::sessao_login::regravar_url_do_controle(arquivos, &novo.url, cookie)?;
+    let gravacao = crate::sessao_login::regravar_url_do_controle(arquivos, &novo.url, cookie);
     let descartados = indice.esquecer_links_da_instalacao(instalacao);
+    gravacao?;
     crate::colheita_do_controle::Colheita::do_cookie(indice, instalacao, cookie, &novo.url)
         .colher(&novo.html, Some(&novo.mime));
     Ok(descartados)

@@ -144,7 +144,9 @@ mudado, e a URL guardada pode não abrir mais o Controle. Conferir com
 mesmo assim (nada da unidade anterior é reaproveitado).
 
 Troca verificada mas URL da sessão não gravada:
-`url_do_controle_da_unidade_nova_nao_gravada`, saída 1.
+`url_do_controle_da_unidade_nova_nao_gravada`, saída 1. A CLI
+invalida os links assinados da instalação no índice, quando disponível.
+Para restabelecer a sessão local, rode `ies login --forcar`.
 
 ## Sequência e orçamento
 
