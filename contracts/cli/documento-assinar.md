@@ -118,7 +118,7 @@ antes de repetir a operação.
 
 **Esperada**: HTML 200 da própria tela cujo `inicializar()` começa com
 `//se realizou assinatura` seguido de `finalizar();` (sete instalações).
-Qualquer outra (rede, tempo, status, 302, login, validação da Infra, HTML
+Qualquer outra (rede, tempo, status, 302, login, HTML
 sem essa marca) é `falha_do_envio` e **não** repete a escrita: a leitura de
 verificação reconcilia, uma vez.
 
@@ -128,6 +128,11 @@ verificação reconcilia, uma vez.
 | Não esperada | idem | 0 | `alterado: true`, `reconciliado_por_leitura: true`, `falha_do_envio` |
 | Qualquer | iguais às de antes | 1 | `AssinaturaNaoAplicada` |
 | Qualquer | outra mudança, fora da forma, ou leitura falhou | 1 | `NaoConfirmadoNaAssinatura` (`verificacao`) |
+
+Exceção: `ValidacaoRecusadaPeloSei` é uma recusa explícita, não uma resposta
+ambígua. Mesmo se a releitura encontrar a caneta esperada, a CLI sai com 1 em
+`AssinaturaRecusadaPeloSei`, preservando a mensagem da validação e o resultado
+da verificação para diagnóstico.
 
 Falha **antes** do POST (abertura, árvore, telas, credenciais, derivação)
 não é escrita: saída 1. Antes de repetir à mão, conferir com
