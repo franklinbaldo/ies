@@ -102,6 +102,7 @@ operação ampliam a cobertura dela uma única vez na contagem.
 | Tipos de processo | Catálogo marcado completo sem opções é recusado. O replay de Goiás cobre a expansão para o catálogo completo. | [PR #1661](https://github.com/franklinbaldo/ies/pull/1661) |
 | Conclusão | A recusa explícita prevalece mesmo se a unidade já saiu na releitura. Os testes cobrem o POST e o GET mutador. | [PR #1662](https://github.com/franklinbaldo/ies/pull/1662) |
 | Prazo | Na bancada, uma data impossível recebe recusa e preserva o estado SQLite anterior. | [PR #1663](https://github.com/franklinbaldo/ies/pull/1663) |
+| Inclusão em vários processos | O erro do lote preserva os documentos observados e os destinos sem prova. | [Contrato](../contracts/cli/documento-incluir.md) |
 
 ## Base de Conhecimento
 

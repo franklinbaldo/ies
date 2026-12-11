@@ -10,6 +10,7 @@ description: Desenvolvimento, validação e operação da CLI para o SEI
 - Se mudar a interface pública, atualize o [contrato da CLI](contracts/cli.md).
 - Integre quando passarem os checks aplicáveis da [política de CI](docs/ci.md). Ao alterar Rust, rode `cargo clippy --locked --workspace --all-targets -- -D warnings` se o ambiente local permitir. Para rodar uma bancada CLI no replay focal, informe o arquivo de integração em `alvo_cli` (sem `.rs`) e o nome do teste em `filtro`. Sem `alvo_cli`, o workflow executa os testes de replay do binário marcados com `#[ignore]` para rodar com o acervo. Mantenha testes sintéticos autossuficientes na suíte normal. O job Rust também roda o Clippy sobre o código de produção e os testes. Use um tipo nomeado quando funções compartilham um retorno com tuplas aninhadas.
 - Ao construir um erro em teste sintético, use a variante que o fluxo real devolve. Confira a declaração do enum e um ponto que produz o erro antes de gravar a asserção.
+- Ao mover um helper de teste para um módulo filho, confira a visibilidade exigida por cada reexportação. Um item `pub(super)` do filho só é acessível no módulo pai e seus descendentes.
 - Ao adicionar uma migração do iesei, atualize `crates/iesei/tests/support/versao_banco_cassettes.rs` e rode `uv run --no-project python scripts/versao_cassettes.py`.
 
 ## Capacidades Web
