@@ -113,7 +113,7 @@ pub(crate) fn ler_com_relogin_com_oferta<T, E, L: TransporteDeLogin>(
         unidade_esperada: contexto.unidade_esperada,
         espera_do_lock: contexto.espera_do_lock,
     };
-    let relogado = fluxo::relogar(&pedido, &inicial, contexto.indice, transporte)
+    let (relogado, prova) = fluxo::relogar(&pedido, inicial, contexto.indice, transporte)
         .map_err(FalhaDaLeitura::Relogin)?;
     let meio = medidor();
     let mut nota = NotaDoRelogin {
@@ -121,7 +121,7 @@ pub(crate) fn ler_com_relogin_com_oferta<T, E, L: TransporteDeLogin>(
         antes: meio.saturating_sub(inicio),
         releitura: 0,
     };
-    let segunda = com_continuidade(contexto.arquivos, inicial, || {
+    let segunda = com_continuidade(contexto.arquivos, prova, || {
         usar_oferta_do_login(relogado).unwrap_or_else(ler)
     });
     nota.releitura = medidor().saturating_sub(meio);

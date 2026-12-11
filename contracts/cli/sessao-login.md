@@ -255,10 +255,12 @@ prévia e a escrita), saem com o erro tipado e o agente decide.
    segue os passos 3 a 5 do fluxo de login, confere `--unidade`, grava a
    geração e colhe o Controle obtido.
 5. A leitura recomeça **do início, uma vez**, relendo sessão e índice.
-   Cada retrato usado na releitura precisa conservar a continuidade
-   registrada. Se ela divergir ou faltar em uma sessão que tinha
-   vínculo, a CLI devolve `ContinuidadeDaContaNaoConfirmada` antes de
-   enviar pedidos com esse retrato.
+   Cada retrato usado na releitura precisa conservar a continuidade da
+   sessão conferida sob a trava. Depois de renovar uma sessão legada,
+   a CLI já usa o vínculo recém-gravado. Se a continuidade divergir
+   ou faltar em uma sessão que tinha vínculo, a CLI devolve
+   `ContinuidadeDaContaNaoConfirmada` antes de enviar pedidos com
+   esse retrato.
    Quando este comando renova a sessão, `unidade atual` usa a unidade
    já conferida pelo Controle do login e dispensa a releitura.
    Se falhar de novo (qualquer falha), sai com o erro, sem segundo login.

@@ -235,3 +235,49 @@ fn releitura_confere_o_retrato_se_houver_outra_troca_apos_liberar_a_trava() {
     assert_eq!(r.borrow().sequencia(), [format!("GET {}", url_vencida())]);
     assert!(r.borrow().esgotado());
 }
+
+#[test]
+fn relogin_de_sessao_legada_confere_a_conta_recém_vinculada_na_releitura() {
+    let ambiente = sessao_gravada(false);
+    let r = roteiro(vec![vec![Ok(tela_de_login())], login_unb()]);
+    let contexto = ContextoDoRelogin {
+        arquivos: &ambiente.arquivos,
+        credenciais: Some(&ambiente.credenciais),
+        unidade_esperada: None,
+        espera_do_lock: Duration::from_millis(200),
+        indice: &IndiceLocal::desligado(),
+    };
+    let erro = crate::sessao_login::relogin::ler_com_relogin_com_oferta(
+        &contexto,
+        &mut Compartilhado(&r),
+        &|| r.borrow().pedidos.len(),
+        crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso::sessao_encerrada,
+        || ler_controle(&r, &ambiente.arquivos),
+        |relogado| {
+            assert!(matches!(
+                relogado,
+                crate::sessao_login::Relogado::LoginRealizado { .. }
+            ));
+            publicar_sessao_concorrente(&ambiente, "PHPSESSID=terceira", OUTRA_CONTA);
+            None
+        },
+    )
+    .unwrap_err();
+    assert!(matches!(
+        erro,
+        FalhaDaLeitura::Leitura {
+            erro: crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso::Transporte(
+                FalhaTransporte::ContinuidadeDaContaNaoConfirmada
+            ),
+            nota: Some(NotaDoRelogin {
+                relogin: true,
+                antes: 6,
+                releitura: 0,
+            }),
+        }
+    ));
+    let mut esperada = vec![format!("GET {}", url_vencida())];
+    esperada.extend(sequencia_do_login());
+    assert_eq!(r.borrow().sequencia(), esperada);
+    assert!(r.borrow().esgotado());
+}

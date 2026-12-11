@@ -12,6 +12,7 @@ use crate::formulario_web::{SubmissaoDerivada, TelaServida};
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::transporte::contagem::ContagemDeRequisicoes;
+use crate::transporte::sessao::continuidade::{ProvaDaSessao, ler_prova};
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
 use std::io::Cursor;
 
@@ -442,19 +443,22 @@ pub(crate) struct ControleDoRelogin {
 /// Uma geração já substituída dispensa autenticação.
 pub(super) fn relogar<T: TransporteDeLogin>(
     pedido: &PedidoDeLogin<'_>,
-    inicial: &crate::transporte::sessao::continuidade::ProvaDaSessao,
+    inicial: ProvaDaSessao,
     indice: &IndiceLocal,
     transporte: &mut T,
-) -> Result<Relogado, ErroLogin> {
+) -> Result<(Relogado, ProvaDaSessao), ErroLogin> {
     let origem = crate::arquivo_privado::ler(&pedido.arquivos.origem, 512)
         .map_err(ErroLogin::OrigemIlegivel)?;
     let origem = origem.trim();
     let instalacao = Instalacao::interpretar(origem).ok_or(ErroLogin::OrigemNaoAutorizada)?;
     let _trava = travar_o_login(&pedido.arquivos.url_controle, pedido.espera_do_lock)?;
-    let atual = crate::transporte::sessao::continuidade::ler_prova(pedido.arquivos)?;
+    let atual = ler_prova(pedido.arquivos)?;
     inicial.conferir(atual.as_ref())?;
-    if !atual.is_some_and(|atual| atual.geracao == inicial.geracao) {
-        return Ok(Relogado::GeracaoJaTrocada);
+    let Some(atual) = atual else {
+        return Ok((Relogado::GeracaoJaTrocada, inicial));
+    };
+    if atual.geracao != inicial.geracao {
+        return Ok((Relogado::GeracaoJaTrocada, atual));
     }
     let (unidade, controle) = logar_e_gravar(
         pedido,
@@ -464,7 +468,12 @@ pub(super) fn relogar<T: TransporteDeLogin>(
         transporte,
         Autenticacao::Renovar,
     )?;
-    Ok(Relogado::LoginRealizado { unidade, controle })
+    let esperada = gravacao::geracao_do_par(&controle.cookie, &controle.url);
+    let renovada = ler_prova(pedido.arquivos)?
+        .filter(|prova| prova.geracao == esperada)
+        .ok_or(FalhaTransporte::SessaoTrocadaDuranteALeitura)?;
+    inicial.conferir(Some(&renovada))?;
+    Ok((Relogado::LoginRealizado { unidade, controle }, renovada))
 }
 
 /// Colheita do Controle já lido (nenhum pedido); nunca falha o login.
