@@ -22,10 +22,20 @@ pub(crate) struct Rotulo {
     pub(crate) id: String,
     pub(crate) nome: String,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Operacao {
     Atribuir,
     Retirar,
+}
+
+impl Operacao {
+    pub(crate) const fn como_texto(self) -> &'static str {
+        match self {
+            Self::Atribuir => "atribuir",
+            Self::Retirar => "retirar",
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Decisao {
@@ -376,3 +386,20 @@ mod tests;
 
 #[cfg(test)]
 mod acervo;
+
+#[cfg(test)]
+mod testes_recibo {
+    use super::*;
+
+    #[test]
+    fn operacao_serializa_com_strings_legadas() {
+        assert_eq!(
+            serde_json::json!(Operacao::Atribuir),
+            serde_json::json!("atribuir")
+        );
+        assert_eq!(
+            serde_json::json!(Operacao::Retirar),
+            serde_json::json!("retirar")
+        );
+    }
+}

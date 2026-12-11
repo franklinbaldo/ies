@@ -120,7 +120,10 @@ pub(super) fn listar(
         for item in resultado.itens {
             println!(
                 "{} | {} | {} | {}",
-                item.situacao, item.numero, item.unidade, item.data_programada
+                item.situacao.como_texto(),
+                item.numero,
+                item.unidade,
+                item.data_programada
             );
         }
     }

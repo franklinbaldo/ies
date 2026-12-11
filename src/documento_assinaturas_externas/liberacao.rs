@@ -356,23 +356,94 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
             id_liberacao = Some(id);
         }
         let estado = if id_liberacao.is_some() {
-            "liberado"
+            EstadoLiberacao::Liberado
         } else {
-            "previa"
+            EstadoLiberacao::Previa
         };
         if cli.json {
-            let mut valor = serde_json::json!({
-                "numero": numero.as_str(), "processo": lista.nup, "estado": estado,
-                "usuario": usuario, "dias": dias, "id_liberacao": id_liberacao, "requisicoes": rede.feitas(),
-            });
+            let mut valor = serde_json::to_value(ReciboLiberacao {
+                numero: numero.as_str(),
+                processo: &lista.nup,
+                estado,
+                usuario,
+                dias: *dias,
+                id_liberacao: id_liberacao.as_deref(),
+                requisicoes: rede.feitas(),
+            })?;
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{valor}");
         } else {
             println!(
-                "Assinatura externa do documento {} para {usuario} por {dias} dia(s). Estado {estado}.",
-                numero.as_str()
+                "Assinatura externa do documento {} para {usuario} por {dias} dia(s). Estado {}.",
+                numero.as_str(),
+                estado.codigo()
             );
         }
         Ok(())
     }))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoLiberacao {
+    Previa,
+    Liberado,
+}
+
+impl EstadoLiberacao {
+    const fn codigo(self) -> &'static str {
+        match self {
+            Self::Previa => "previa",
+            Self::Liberado => "liberado",
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct ReciboLiberacao<'a> {
+    numero: &'a str,
+    processo: &'a str,
+    estado: EstadoLiberacao,
+    usuario: &'a str,
+    dias: u16,
+    id_liberacao: Option<&'a str>,
+    requisicoes: u8,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recibo_liberacao_assinatura_externa_preserva_json_legado() {
+        for (estado, texto, id) in [
+            (EstadoLiberacao::Previa, "previa", None),
+            (EstadoLiberacao::Liberado, "liberado", Some("55")),
+        ] {
+            let novo = serde_json::to_value(ReciboLiberacao {
+                numero: "0001234",
+                processo: "00001.000001/2026-01",
+                estado,
+                usuario: "pessoa@exemplo.br",
+                dias: 5,
+                id_liberacao: id,
+                requisicoes: 3,
+            })
+            .unwrap();
+            let legado = serde_json::json!({
+                "numero": "0001234",
+                "processo": "00001.000001/2026-01",
+                "estado": texto,
+                "usuario": "pessoa@exemplo.br",
+                "dias": 5,
+                "id_liberacao": id,
+                "requisicoes": 3,
+            });
+            assert_eq!(novo, legado);
+            assert_eq!(
+                serde_json::to_string(&novo).unwrap(),
+                serde_json::to_string(&legado).unwrap()
+            );
+        }
+    }
 }

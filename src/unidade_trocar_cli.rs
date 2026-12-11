@@ -205,11 +205,23 @@ struct UnidadePublica<'a> {
     sigla: &'a str,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub(crate) enum MetodoHttp {
+    Post,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EscopoTrocaSessao {
+    SessaoDaConta,
+}
+
 #[derive(serde::Serialize)]
 struct EnvioTrocaPublico<'a> {
     acao: AcaoDoSei,
     campos: &'a [String],
-    metodo: &'static str,
+    metodo: MetodoHttp,
 }
 
 #[derive(serde::Serialize)]
@@ -221,7 +233,7 @@ struct ResultadoTroca<'a> {
     depois: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     envio: Option<EnvioTrocaPublico<'a>>,
-    escopo: &'static str,
+    escopo: EscopoTrocaSessao,
     #[serde(skip_serializing_if = "Option::is_none")]
     id_unidade: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -246,9 +258,9 @@ fn resultado_troca(troca: &Troca, descartados: Option<usize>, pedidos: u32) -> R
             .map(|campos| EnvioTrocaPublico {
                 acao: AcaoDoSei::InfraTrocarUnidade,
                 campos,
-                metodo: "POST",
+                metodo: MetodoHttp::Post,
             }),
-        escopo: "sessao_da_conta",
+        escopo: EscopoTrocaSessao::SessaoDaConta,
         id_unidade: troca.escolhida.as_ref().map(|u| u.id_unidade.as_str()),
         links_descartados: descartados,
         oferecidas: (!ja_na_unidade).then(|| {

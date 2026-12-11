@@ -29,7 +29,8 @@ pub(crate) fn motivo_do_sobrestamento(motivo: &str) -> Result<String, MotivoDoSo
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Acao {
     Sobrestar,
     Retomar,

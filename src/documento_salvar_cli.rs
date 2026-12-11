@@ -21,6 +21,12 @@ fn html_para_envio(html: &str) -> String {
         .replace('\r', "\n")
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EscopoCopiasLocais {
+    ArquivosLocais,
+}
+
 fn mostrar_listagem_copias(
     documento: &documento::NumeroDocumento,
     json_mode: bool,
@@ -34,7 +40,7 @@ fn mostrar_listagem_copias(
                     "{}",
                     json!({
                         "copias": copias,
-                        "escopo": "arquivos_locais",
+                        "escopo": EscopoCopiasLocais::ArquivosLocais,
                         "versao_remota_confirmada": false,
                         "escrita_remota": false
                     })
@@ -188,6 +194,14 @@ mod testes_listagem {
                 "--confirmar",
             ])
             .is_err()
+        );
+    }
+
+    #[test]
+    fn escopo_copias_locais_serializa_com_string_legada() {
+        assert_eq!(
+            json!(EscopoCopiasLocais::ArquivosLocais),
+            json!("arquivos_locais")
         );
     }
 }

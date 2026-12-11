@@ -10,7 +10,6 @@ use crate::configuracao::{ArquivosDeAcesso, ErroGravacaoDaConfiguracao};
 use crate::credenciais_cli::{ErroCredenciais, ler_senha_sem_eco};
 use crate::instalacao::Instalacao;
 use clap::Args;
-use serde_json::json;
 use std::io::{self, BufRead, Write};
 use std::path::{Component, Path, PathBuf};
 
@@ -139,13 +138,13 @@ pub(crate) fn executar(args: &WizardArgs, json_mode: bool) -> anyhow::Result<()>
     if json_mode {
         println!(
             "{}",
-            json!({
-                "perfil": gravado.perfil,
-                "cofre": gravado.servico,
-                "config_file": config,
-                "credenciais_file": credenciais,
-                "conexao": "nao_verificada",
-            })
+            serde_json::to_string(&ReciboWizard {
+                perfil: &gravado.perfil,
+                cofre: &gravado.servico,
+                config_file: &config,
+                credenciais_file: &credenciais,
+                conexao: EstadoConexao::NaoVerificada,
+            })?
         );
     } else {
         println!(
@@ -156,6 +155,21 @@ pub(crate) fn executar(args: &WizardArgs, json_mode: bool) -> anyhow::Result<()>
         );
     }
     Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoConexao {
+    NaoVerificada,
+}
+
+#[derive(serde::Serialize)]
+struct ReciboWizard<'a> {
+    perfil: &'a str,
+    cofre: &'a str,
+    config_file: &'a str,
+    credenciais_file: &'a str,
+    conexao: EstadoConexao,
 }
 
 /// O que copiar no terminal antes de `ies login`: `export` POSIX e
@@ -424,3 +438,32 @@ fn nome_do_perfil(nome: &str) -> Result<String, String> {
 #[cfg(test)]
 #[path = "wizard_cli/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod testes_recibo {
+    use super::*;
+
+    #[test]
+    fn recibo_wizard_preserva_json_legado() {
+        let novo = serde_json::to_value(ReciboWizard {
+            perfil: "dev",
+            cofre: "ies-sei:https://sei.exemplo",
+            config_file: "/tmp/c",
+            credenciais_file: "/tmp/k",
+            conexao: EstadoConexao::NaoVerificada,
+        })
+        .unwrap();
+        let legado = serde_json::json!({
+            "perfil": "dev",
+            "cofre": "ies-sei:https://sei.exemplo",
+            "config_file": "/tmp/c",
+            "credenciais_file": "/tmp/k",
+            "conexao": "nao_verificada",
+        });
+        assert_eq!(novo, legado);
+        assert_eq!(
+            serde_json::to_string(&novo).unwrap(),
+            serde_json::to_string(&legado).unwrap()
+        );
+    }
+}

@@ -271,8 +271,8 @@ fn observar<V: EnvioDoControle>(
 struct Recibo {
     bloco: String,
     unidade: String,
-    antes: &'static str,
-    pretendido: &'static str,
+    antes: EstadoDoBloco,
+    pretendido: EstadoDoBloco,
     cancelado: bool,
     #[serde(skip_serializing)]
     destinos_cadastrados: usize,
@@ -330,8 +330,8 @@ fn executar_via<V: EnvioDoControle>(
     Ok(Recibo {
         bloco: numero,
         unidade: esperada.unidade,
-        antes: "Disponibilizado",
-        pretendido: "Gerado",
+        antes: EstadoDoBloco::Disponibilizado,
+        pretendido: EstadoDoBloco::Gerado,
         cancelado: confirmar,
         destinos_cadastrados: esperada.cadastro.destinos.len(),
         documentos: esperada.detalhe.itens.len(),
@@ -363,4 +363,35 @@ pub(super) fn executar(cli: &Cli, alvo: &str, confirmar: bool) -> anyhow::Result
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recibo_cancelar_disponibilizacao_preserva_json_legado() {
+        let novo = serde_json::to_value(Recibo {
+            bloco: "42".into(),
+            unidade: "TESTE".into(),
+            antes: EstadoDoBloco::Disponibilizado,
+            pretendido: EstadoDoBloco::Gerado,
+            cancelado: true,
+            destinos_cadastrados: 1,
+            documentos: 2,
+        })
+        .unwrap();
+        let legado = serde_json::json!({
+            "bloco": "42",
+            "unidade": "TESTE",
+            "antes": "Disponibilizado",
+            "pretendido": "Gerado",
+            "cancelado": true,
+        });
+        assert_eq!(novo, legado);
+        assert_eq!(
+            serde_json::to_string(&novo).unwrap(),
+            serde_json::to_string(&legado).unwrap()
+        );
+    }
 }

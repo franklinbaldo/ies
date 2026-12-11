@@ -9,9 +9,8 @@ use std::net::{TcpListener, TcpStream};
 
 fn converter(retorno: &crate::unidade_retornos::Retorno) -> Retorno {
     let situacao = match retorno.situacao {
-        "aguardando" => Situacao::Aguardando,
-        "devolver" => Situacao::Devolver,
-        _ => panic!("categoria não observada pelo IES"),
+        crate::unidade_retornos::SituacaoDoRetorno::Aguardando => Situacao::Aguardando,
+        crate::unidade_retornos::SituacaoDoRetorno::Devolver => Situacao::Devolver,
     };
     Retorno {
         situacao,

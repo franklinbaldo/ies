@@ -11,7 +11,7 @@ mod exclusao;
 mod fluxo;
 mod reuso;
 mod submissao;
-pub(crate) use fluxo::{Pedido, Previa, previa};
+pub(crate) use fluxo::{OperacaoAcompanhamento, Pedido, Previa, previa};
 
 const FORMULARIO: &str = "frmAcompanhamentoCadastro";
 const GRUPO: &str = "selGrupoAcompanhamento";

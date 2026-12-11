@@ -137,6 +137,7 @@ fn data_iso_reusa_calendario_civil() {
     }
 }
 
+mod recibo;
 mod web;
 pub(crate) use web::{consultar_via, link_para_indice, listar};
 
@@ -164,13 +165,7 @@ fn publicar(
         if let Some(caminho) = destino {
             let bytes = crate::arquivo_caixa::gravar(caminho, &modelo)?;
             if json_mode {
-                println!(
-                    "{}",
-                    serde_json::json!({
-                        "arquivo": "gravado", "bytes": bytes,
-                        "escopo": "acervo_historico_verificado"
-                    })
-                );
+                println!("{}", recibo::json_exportacao(bytes));
             } else {
                 println!(
                     "IES: acervo histórico verificado gravado em arquivo privado ({bytes} bytes)."

@@ -1,6 +1,20 @@
 //! Descoberta local do caminho do índice SQLite, sem rede nem sessão Web.
 use crate::{configuracao, indice_local};
-use serde_json::json;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoDoIndice {
+    Configurado,
+    Desligado,
+}
+
+#[derive(serde::Serialize)]
+struct ReciboIndice {
+    indice: EstadoDoIndice,
+    caminho: Option<String>,
+    acesso_remoto: bool,
+    banco_aberto: bool,
+}
 
 /// Não abre o SQLite nem os arquivos de sessão; apenas resolve os caminhos
 /// fornecidos pela configuração, inclusive o opt-out `IES_SEM_INDICE`.
@@ -14,14 +28,19 @@ pub(super) fn mostrar(json_mode: bool) -> anyhow::Result<()> {
         &arquivos.url_controle,
     );
     if json_mode {
+        let estado = if caminho.is_some() {
+            EstadoDoIndice::Configurado
+        } else {
+            EstadoDoIndice::Desligado
+        };
         println!(
             "{}",
-            json!({
-                "indice": if caminho.is_some() { "configurado" } else { "desligado" },
-                "caminho": caminho.as_ref().map(|p| p.to_string_lossy().into_owned()),
-                "acesso_remoto": false,
-                "banco_aberto": false
-            })
+            serde_json::to_string(&ReciboIndice {
+                indice: estado,
+                caminho: caminho.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                acesso_remoto: false,
+                banco_aberto: false,
+            })?
         );
     } else if let Some(caminho) = caminho {
         println!("{}", caminho.display());
@@ -34,6 +53,37 @@ pub(super) fn mostrar(json_mode: bool) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use clap::Parser;
+
+    #[test]
+    fn recibo_indice_preserva_json_legado() {
+        for (estado, texto, caminho) in [
+            (
+                super::EstadoDoIndice::Configurado,
+                "configurado",
+                Some("/tmp/ies.sqlite3".to_owned()),
+            ),
+            (super::EstadoDoIndice::Desligado, "desligado", None),
+        ] {
+            let novo = serde_json::to_value(super::ReciboIndice {
+                indice: estado,
+                caminho: caminho.clone(),
+                acesso_remoto: false,
+                banco_aberto: false,
+            })
+            .unwrap();
+            let legado = serde_json::json!({
+                "indice": texto,
+                "caminho": caminho,
+                "acesso_remoto": false,
+                "banco_aberto": false,
+            });
+            assert_eq!(novo, legado);
+            assert_eq!(
+                serde_json::to_string(&novo).unwrap(),
+                serde_json::to_string(&legado).unwrap()
+            );
+        }
+    }
 
     #[test]
     fn clap_aceita_o_comando_de_descoberta_sem_conectar_ao_sei() {

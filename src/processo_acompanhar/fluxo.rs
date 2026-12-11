@@ -27,11 +27,18 @@ pub(crate) struct Pedido<'a> {
     pub(crate) confirmar: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum OperacaoAcompanhamento {
+    Acompanhar,
+    Deixar,
+}
+
 #[derive(Debug)]
 pub(crate) struct Previa {
     pub(crate) numero: String,
     pub(crate) unidade: String,
-    pub(crate) operacao: &'static str,
+    pub(crate) operacao: OperacaoAcompanhamento,
     pub(crate) grupo: String,
     pub(crate) observacao: String,
     pub(crate) id_de_remocao: Option<String>,
@@ -165,7 +172,7 @@ fn selecionar_previa(
         return Ok(Previa {
             numero: numero.to_owned(),
             unidade: unidade.to_owned(),
-            operacao: "deixar",
+            operacao: OperacaoAcompanhamento::Deixar,
             grupo: alvo
                 .map_or(pedido.grupo.unwrap_or(super::SEM_GRUPO), |a| {
                     a.grupo.as_str()
@@ -184,7 +191,7 @@ fn selecionar_previa(
     Ok(Previa {
         numero: numero.to_owned(),
         unidade: unidade.to_owned(),
-        operacao: "acompanhar",
+        operacao: OperacaoAcompanhamento::Acompanhar,
         grupo: selecionado.nome.clone(),
         observacao: CampoDeTexto::de(pedido.observacao).enviado().to_owned(),
         id_de_remocao: None,

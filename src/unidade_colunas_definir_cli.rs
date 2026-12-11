@@ -65,7 +65,7 @@ pub(crate) fn definir_colunas(
 struct EnvioColunasPublico<'a> {
     acao: AcaoDoSei,
     campos: &'a [String],
-    metodo: &'static str,
+    metodo: crate::unidade_trocar_cli::MetodoHttp,
 }
 
 #[derive(serde::Serialize)]
@@ -83,7 +83,7 @@ struct ResultadoColunas<'a> {
     falha_do_salvar: Option<String>,
     indisponiveis: Vec<&'static str>,
     marcar: Vec<&'static str>,
-    origem: &'static str,
+    origem: crate::processo_concluir_cli::OrigemDoRecibo,
     reconciliado_por_leitura: bool,
     unidade: &'a str,
 }
@@ -104,12 +104,12 @@ fn resultado_colunas(feito: &ColunasDefinidas) -> ResultadoColunas<'_> {
         envio: feito.campos_do_envio().map(|campos| EnvioColunasPublico {
             acao: AcaoDoSei::ProcedimentoConfigurarDetalhe,
             campos,
-            metodo: "POST",
+            metodo: crate::unidade_trocar_cli::MetodoHttp::Post,
         }),
         falha_do_salvar: feito.reconciliado_por().map(|f| format!("{f:?}")),
         indisponiveis: chaves_tipadas(&plano.indisponiveis),
         marcar: chaves_tipadas(&plano.marcar()),
-        origem: "web",
+        origem: crate::processo_concluir_cli::OrigemDoRecibo::Web,
         reconciliado_por_leitura: feito.reconciliado_por().is_some(),
         unidade: &feito.unidade,
     }

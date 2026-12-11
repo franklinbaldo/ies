@@ -110,17 +110,13 @@ fn previa<E: EnvioDoProcesso>(
         return Err(recusa(ErroMarcar::RemocaoSemFormularioObservado, n));
     }
     let nada_a_fazer = decisao == Decisao::NadaAFazer;
-    let acao = match operacao {
-        Operacao::Atribuir => "atribuir",
-        Operacao::Retirar => "retirar",
-    };
     if cli.json {
         let mut valor = json!({
             "nup": nup.as_str(),
             "id_procedimento": aberto.arvore.processo.id,
             "unidade": unidade,
             "marcador": format!("{}#{}", rotulo.id, rotulo.nome),
-            "acao": acao,
+            "acao": operacao,
             "origem": "web",
             "confirmado": confirmar,
             "alterado": false,
@@ -135,7 +131,7 @@ fn previa<E: EnvioDoProcesso>(
             "Processo {}: nada a fazer com {} ({}). Requisições: {}.",
             nup.as_str(),
             rotulo.id,
-            acao,
+            operacao.como_texto(),
             n
         );
     } else {

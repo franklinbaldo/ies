@@ -1,6 +1,6 @@
 //! #332 — conecta a confirmação única do PDF à saída pública.
 //! Validada ao vivo na `UnB` de treinamento (09/11/2026, saída 0).
-use super::arquivo_json;
+use super::{EscopoInclusaoExterna, arquivo_json};
 use crate::Cli;
 use crate::documento_externo_incluir::{
     PdfLocal,
@@ -13,6 +13,15 @@ use crate::processo_concluir_cli::com_sessao;
 use crate::visao_do_controle::EnvioHttps;
 use serde_json::json;
 use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoItemInclusao {
+    Confirmado,
+    NaoComprovado,
+    SemUpload,
+    NaoTentado,
+}
 
 /// Os contadores incluem as tentativas de rede que falharam. O multipart
 /// usa o mesmo cliente HTTPS, mas não passa pelo Contador dos GET/POST comuns.
@@ -63,7 +72,7 @@ pub(super) fn executar(
         {
             if cli.json {
                 let mut valor = json!({
-                    "escopo": "confirmacao_web",
+                    "escopo": EscopoInclusaoExterna::ConfirmacaoWeb,
                     "processo": processo.as_str(),
                     "tipo_solicitado": tipo,
                     "numero_sei": feito.numero_sei,
@@ -166,14 +175,18 @@ pub(super) fn executar_lote(
                     let mut itens: Vec<_> = confirmados.iter().map(Confirmado::json).collect();
                     itens.push(json!({
                         "arquivo": arquivo_json(pdf),
-                        "estado": if incerto { "nao_comprovado" } else { "sem_upload" },
+                        "estado": if incerto {
+                            EstadoItemInclusao::NaoComprovado
+                        } else {
+                            EstadoItemInclusao::SemUpload
+                        },
                         "upload_tentado": upload_tentado,
                         "requisicoes": requisicoes
                     }));
                     itens.extend(pdfs.iter().skip(posicao + 1).map(|restante| {
                         json!({
                             "arquivo": arquivo_json(restante),
-                            "estado": "nao_tentado"
+                            "estado": EstadoItemInclusao::NaoTentado
                         })
                     }));
                     return Err(anyhow::Error::from(erro)
@@ -219,7 +232,7 @@ impl Confirmado<'_> {
     fn json(&self) -> serde_json::Value {
         json!({
             "arquivo": arquivo_json(self.pdf),
-            "estado": "confirmado",
+            "estado": EstadoItemInclusao::Confirmado,
             "numero_sei": self.feito.numero_sei,
             "unidade": self.feito.unidade,
             "requisicoes": self.requisicoes
@@ -242,7 +255,7 @@ fn resultado_lote(
     confirmado: bool,
 ) -> serde_json::Value {
     json!({
-        "escopo": "confirmacao_web_lote",
+        "escopo": EscopoInclusaoExterna::ConfirmacaoWebLote,
         "processo": processo.as_str(),
         "tipo_solicitado": tipo,
         "itens": itens,
@@ -260,6 +273,18 @@ fn efeito_incerto(erro: &ErroIncluirExterno, upload_tentado: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn estado_item_inclusao_serializa_com_strings_legadas() {
+        for (estado, texto) in [
+            (EstadoItemInclusao::Confirmado, "confirmado"),
+            (EstadoItemInclusao::NaoComprovado, "nao_comprovado"),
+            (EstadoItemInclusao::SemUpload, "sem_upload"),
+            (EstadoItemInclusao::NaoTentado, "nao_tentado"),
+        ] {
+            assert_eq!(json!(estado), json!(texto));
+        }
+    }
 
     #[test]
     fn efeito_incerto_preserva_upload_nao_tentado_como_certo() {

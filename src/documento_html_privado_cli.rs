@@ -92,7 +92,7 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
                         "{}",
                         json!({
                             "documento": identidade, "bytes": bytes,
-                            "escopo": "html_privado_texto_exportado_offline",
+                            "escopo": EscopoHtmlPrivado::HtmlPrivadoTextoExportadoOffline,
                             "autenticacao_remota": false
                         })
                     );
@@ -107,7 +107,7 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
                     "{}",
                     json!({
                         "documento": identidade, "texto": texto,
-                        "escopo": "html_privado_offline",
+                        "escopo": EscopoHtmlPrivado::HtmlPrivadoOffline,
                         "autenticacao_remota": false
                     })
                 );
@@ -121,6 +121,13 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
         }
     }
     Some(Ok(()))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EscopoHtmlPrivado {
+    HtmlPrivadoTextoExportadoOffline,
+    HtmlPrivadoOffline,
 }
 
 #[cfg(test)]
@@ -292,6 +299,18 @@ mod tests {
         assert_eq!(
             conferir_comando(&documento, None),
             Err(UsoInvalido::OpcoesDeDocumentoSemEvidencia)
+        );
+    }
+
+    #[test]
+    fn escopo_html_privado_serializa_com_strings_legadas() {
+        assert_eq!(
+            json!(EscopoHtmlPrivado::HtmlPrivadoTextoExportadoOffline),
+            json!("html_privado_texto_exportado_offline")
+        );
+        assert_eq!(
+            json!(EscopoHtmlPrivado::HtmlPrivadoOffline),
+            json!("html_privado_offline")
         );
     }
 }

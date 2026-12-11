@@ -17,6 +17,7 @@ use crate::tela_html::{Elemento, arvore};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Documento, DocumentoAcao, Domain};
 use anyhow::{Context, ensure};
+#[cfg(test)]
 use serde_json::json;
 
 mod abertura;
@@ -260,7 +261,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         let antes = &aberto.propriedades;
         let descricao_anterior = antes.descricao.clone();
         let estado = if &descricao_anterior == descricao {
-            "sem_alteracao"
+            EstadoAlteracaoDocumento::SemAlteracao
         } else {
             let tela = TelaServida {
                 url: &aberto.url,
@@ -297,28 +298,101 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     INCERTO
                 );
                 conferir_releitura(aberto.propriedades, depois, descricao)?;
-                "confirmado"
+                EstadoAlteracaoDocumento::Confirmado
             } else {
-                "previa"
+                EstadoAlteracaoDocumento::Previa
             }
         };
         if cli.json {
-            let mut valor = json!({
-                "numero": numero.as_str(), "id_documento": alvo.1, "id_procedimento": alvo.0,
-                "descricao_anterior": descricao_anterior, "descricao": descricao,
-                "estado": estado, "requisicoes": rede.feitas(),
-            });
+            let mut valor = serde_json::to_value(ReciboAlteracaoDocumento {
+                numero: numero.as_str(),
+                id_documento: alvo.1,
+                id_procedimento: alvo.0,
+                descricao_anterior: &descricao_anterior,
+                descricao,
+                estado,
+                requisicoes: rede.feitas(),
+            })?;
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{valor}");
         } else {
             println!(
-                "Descrição do documento {} ({estado}): {descricao}",
-                numero.as_str()
+                "Descrição do documento {} ({}): {descricao}",
+                numero.as_str(),
+                estado.codigo()
             );
         }
         Ok(())
     }))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoAlteracaoDocumento {
+    SemAlteracao,
+    Previa,
+    Confirmado,
+}
+
+impl EstadoAlteracaoDocumento {
+    const fn codigo(self) -> &'static str {
+        match self {
+            Self::SemAlteracao => "sem_alteracao",
+            Self::Previa => "previa",
+            Self::Confirmado => "confirmado",
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct ReciboAlteracaoDocumento<'a> {
+    numero: &'a str,
+    id_documento: &'a str,
+    id_procedimento: &'a str,
+    descricao_anterior: &'a str,
+    descricao: &'a str,
+    estado: EstadoAlteracaoDocumento,
+    requisicoes: u8,
+}
+
 #[cfg(test)]
 mod acervo;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recibo_alteracao_documento_preserva_json_legado() {
+        for (estado, texto) in [
+            (EstadoAlteracaoDocumento::SemAlteracao, "sem_alteracao"),
+            (EstadoAlteracaoDocumento::Previa, "previa"),
+            (EstadoAlteracaoDocumento::Confirmado, "confirmado"),
+        ] {
+            let novo = serde_json::to_value(ReciboAlteracaoDocumento {
+                numero: "0001234",
+                id_documento: "10",
+                id_procedimento: "20",
+                descricao_anterior: "Antes",
+                descricao: "Depois",
+                estado,
+                requisicoes: 2,
+            })
+            .unwrap();
+            let legado = json!({
+                "numero": "0001234",
+                "id_documento": "10",
+                "id_procedimento": "20",
+                "descricao_anterior": "Antes",
+                "descricao": "Depois",
+                "estado": texto,
+                "requisicoes": 2,
+            });
+            assert_eq!(novo, legado);
+            assert_eq!(
+                serde_json::to_string(&novo).unwrap(),
+                serde_json::to_string(&legado).unwrap()
+            );
+        }
+    }
+}

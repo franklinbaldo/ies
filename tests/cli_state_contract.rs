@@ -128,8 +128,28 @@ fn esquema_json_publica_operacoes_efeito_confirmacao_e_opcoes() {
             .unwrap()
             .contains(&serde_json::json!("--confirmar"))
     );
+    assert!(concluir.get("conflitos").is_none());
+
+    let processo = achar("ies processo");
+    assert_eq!(processo["efeito"], "leitura");
+    assert_eq!(
+        processo["conflitos"],
+        serde_json::json!([
+            ["--andamentos-completos", "--sem-andamentos"],
+            ["--ids-propriedades", "--sem-propriedades"]
+        ])
+    );
+
+    let incluir_externo = achar("ies documento incluir-externo");
+    assert_eq!(incluir_externo["efeito"], "escrita");
+    assert_eq!(incluir_externo["confirmacao"], "flag_confirmar");
+    assert_eq!(
+        incluir_externo["conflitos"],
+        serde_json::json!([["--confirmar", "--consultar-sei"]])
+    );
 
     let esquema = achar("ies esquema");
     assert_eq!(esquema["efeito"], "leitura");
     assert!(esquema.get("confirmacao").is_none());
+    assert!(esquema.get("conflitos").is_none());
 }

@@ -93,6 +93,12 @@ fn concluir_na_sessao(
     Ok(())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum OrigemDoRecibo {
+    Web,
+}
+
 /// Projeção do sucesso: a função de domínio nunca constrói um JSON.
 #[derive(serde::Serialize)]
 struct ResultadoConclusao<'a> {
@@ -105,10 +111,10 @@ struct ResultadoConclusao<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     falha_do_envio: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    forma: Option<&'static str>,
+    forma: Option<crate::processo_concluir::FormaDaConclusao>,
     id_procedimento: &'a str,
     nup: &'a str,
-    origem: &'static str,
+    origem: OrigemDoRecibo,
     reconciliado_por_leitura: bool,
     requisicoes: u8,
     unidade: &'a str,
@@ -119,12 +125,10 @@ fn resultado_conclusao(feito: &ProcessoConcluido) -> ResultadoConclusao<'_> {
         nup: &feito.nup,
         id_procedimento: &feito.id_procedimento,
         unidade: &feito.unidade,
-        origem: "web",
+        origem: OrigemDoRecibo::Web,
         confirmado: feito.confirmado(),
         alterado: feito.alterado(),
-        forma: feito
-            .forma()
-            .map(crate::processo_concluir::FormaDaConclusao::como_texto),
+        forma: feito.forma(),
         aberto_em: &feito.aberto_em,
         depois_esperado: feito.depois_esperado(),
         depois: feito.depois(),

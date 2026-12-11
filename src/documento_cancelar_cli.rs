@@ -64,7 +64,7 @@ struct ResultadoCancelamento<'a> {
     id_documento: &'a str,
     motivo: &'a str,
     numero: &'a str,
-    origem: &'static str,
+    origem: crate::processo_concluir_cli::OrigemDoRecibo,
     processo: ProcessoCanceladoPublico<'a>,
     reconciliado_por_leitura: bool,
     requisicoes: u8,
@@ -79,7 +79,7 @@ fn resultado_cancelamento(feito: &DocumentoCancelado) -> ResultadoCancelamento<'
         id_documento: &feito.id_documento,
         motivo: &feito.motivo,
         numero: &feito.numero,
-        origem: "web",
+        origem: crate::processo_concluir_cli::OrigemDoRecibo::Web,
         processo: ProcessoCanceladoPublico {
             id: &feito.processo.id,
             nup: &feito.processo.nup,

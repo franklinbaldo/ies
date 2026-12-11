@@ -34,6 +34,13 @@ pub(crate) struct Lista {
     pub(crate) itens: Vec<Marcador>,
 }
 
+/// Escopo de contagem de [`Selecao`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum EscopoTotalCatalogo {
+    VistaFiltrada,
+}
+
 /// Projeção da página, não uma contagem do catálogo inteiro por estado.
 #[derive(Debug, Serialize)]
 pub(crate) struct Selecao {
@@ -42,7 +49,7 @@ pub(crate) struct Selecao {
     pub(crate) faixa_observada: Option<Faixa>,
     pub(crate) total_observado: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) escopo_total: Option<&'static str>,
+    pub(crate) escopo_total: Option<EscopoTotalCatalogo>,
     pub(crate) estado: Estado,
     pub(crate) itens: Vec<Marcador>,
 }
@@ -139,7 +146,7 @@ pub(crate) fn ler_para_listagem(
         return Err(ErroCatalogo::EstadoNaoDemonstrado);
     }
     let mut selecao = lista.selecionar(estado);
-    selecao.escopo_total = Some("vista_filtrada");
+    selecao.escopo_total = Some(EscopoTotalCatalogo::VistaFiltrada);
     Ok(selecao)
 }
 

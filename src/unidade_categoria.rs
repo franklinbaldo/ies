@@ -70,6 +70,12 @@ pub(crate) fn selecionar(
     Ok(saida::categoria_json(&lista, categoria.categoria()))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EscopoCategoriaVerificada {
+    CategoriaVerificada,
+}
+
 /// Publica ou exporta a lista da categoria a partir do HTML obtido,
 /// com a conferência de `--unidade` da leitura da caixa.
 fn publicar_lista(
@@ -89,10 +95,10 @@ fn publicar_lista(
         if json_mode {
             // O arquivo guarda só a lista; `relogin` vai em stdout.
             let mut valor = json!({
-                "arquivo":"gravado",
-                "bytes":bytes,
-                "escopo":"categoria_verificada",
-                "categoria":categoria.rotulo()
+                "arquivo": crate::unidade_lista_cli::EstadoGravacaoArquivo::Gravado,
+                "bytes": bytes,
+                "escopo": EscopoCategoriaVerificada::CategoriaVerificada,
+                "categoria": categoria.rotulo()
             });
             relogin_cli::anotar_com_total(&mut valor, nota);
             indice_local::anexar_avisos(&mut valor, indice);
@@ -419,5 +425,13 @@ mod tests {
         assert_eq!(modelo["processos"][0]["numero"], "R-0001");
         assert_eq!(modelo["total_declarado"], 1);
         assert!(modelo.get("gerados").is_none());
+    }
+
+    #[test]
+    fn escopo_categoria_verificada_serializa_com_string_legada() {
+        assert_eq!(
+            json!(EscopoCategoriaVerificada::CategoriaVerificada),
+            json!("categoria_verificada")
+        );
     }
 }

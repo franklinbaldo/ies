@@ -197,7 +197,7 @@ struct ResultadoEnvio<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     metodo_remocao: Option<crate::processo_enviar::MetodoRemocao>,
     nup: &'a str,
-    origem: &'static str,
+    origem: crate::processo_concluir_cli::OrigemDoRecibo,
     reconciliado_por_leitura: bool,
     requisicoes: u8,
     unidade: &'a str,
@@ -216,7 +216,7 @@ fn resultado_envio(feito: &ProcessoEnviado) -> ResultadoEnvio<'_> {
         nup: &feito.nup,
         id_procedimento: &feito.id_procedimento,
         unidade: &feito.unidade,
-        origem: "web",
+        origem: crate::processo_concluir_cli::OrigemDoRecibo::Web,
         confirmado: feito.confirmado(),
         alterado: feito.alterado(),
         manter_aberto: feito.manter_aberto,

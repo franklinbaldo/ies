@@ -144,7 +144,7 @@ pub(super) fn ler_observada<V: EnvioDoControle>(
 #[derive(serde::Serialize)]
 struct Listagem {
     unidade: String,
-    origem: &'static str,
+    origem: crate::processo_concluir_cli::OrigemDoRecibo,
     total_declarado: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     faixa_observada: Option<crate::legenda::Faixa>,
@@ -160,7 +160,7 @@ pub(super) fn saida(unidade: String, legenda: Legenda, itens: Vec<Item>) -> serd
     });
     serde_json::json!(Listagem {
         unidade,
-        origem: "web",
+        origem: crate::processo_concluir_cli::OrigemDoRecibo::Web,
         total_declarado: legenda.total,
         faixa_observada: faixa,
         itens,

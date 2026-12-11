@@ -1,6 +1,63 @@
 //! Diagnóstico local por padrão, com consulta Web somente por opt-in explícito.
 use crate::{configuracao, transporte};
-use serde_json::json;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoSessaoLocal {
+    FormatoEOrigemVerificados,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoArquivosPrivados {
+    MetadadosVerificados,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoConfiguracao {
+    CaminhosInformados,
+    CaminhosPendentes,
+}
+
+impl EstadoConfiguracao {
+    const fn codigo(self) -> &'static str {
+        match self {
+            Self::CaminhosInformados => "caminhos_informados",
+            Self::CaminhosPendentes => "caminhos_pendentes",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoConexao {
+    NaoVerificada,
+}
+
+#[derive(serde::Serialize)]
+struct ReciboSessaoLocal {
+    sessao_local: EstadoSessaoLocal,
+    conexao: EstadoConexao,
+    acesso_remoto: bool,
+    autenticacao_remota: bool,
+}
+
+#[derive(serde::Serialize)]
+struct ReciboVerificacao {
+    configuracao: EstadoConfiguracao,
+    arquivos_privados: EstadoArquivosPrivados,
+    conexao: EstadoConexao,
+    acesso_remoto: bool,
+}
+
+#[derive(serde::Serialize)]
+struct ReciboResumoStatus {
+    configuracao: EstadoConfiguracao,
+    conexao: EstadoConexao,
+    acesso_remoto: bool,
+    proximo_passo: &'static str,
+}
 
 /// Abre só arquivos privados locais; nunca testa autorização no servidor.
 fn mostrar_sessao_local(json_mode: bool) -> anyhow::Result<()> {
@@ -13,12 +70,12 @@ fn mostrar_sessao_local(json_mode: bool) -> anyhow::Result<()> {
     if json_mode {
         println!(
             "{}",
-            json!({
-                "sessao_local": "formato_e_origem_verificados",
-                "conexao": "nao_verificada",
-                "acesso_remoto": false,
-                "autenticacao_remota": false
-            })
+            serde_json::to_string(&ReciboSessaoLocal {
+                sessao_local: EstadoSessaoLocal::FormatoEOrigemVerificados,
+                conexao: EstadoConexao::NaoVerificada,
+                acesso_remoto: false,
+                autenticacao_remota: false,
+            })?
         );
     } else {
         println!("IES: formato e origem da sessão local conferidos; conexão SEI não verificada.");
@@ -32,12 +89,12 @@ fn mostrar_verificacao(json_mode: bool) -> anyhow::Result<()> {
     if json_mode {
         println!(
             "{}",
-            json!({
-                "configuracao": "caminhos_informados",
-                "arquivos_privados": "metadados_verificados",
-                "conexao": "nao_verificada",
-                "acesso_remoto": false
-            })
+            serde_json::to_string(&ReciboVerificacao {
+                configuracao: EstadoConfiguracao::CaminhosInformados,
+                arquivos_privados: EstadoArquivosPrivados::MetadadosVerificados,
+                conexao: EstadoConexao::NaoVerificada,
+                acesso_remoto: false,
+            })?
         );
     } else {
         println!("IES: metadados dos arquivos privados verificados; conexão SEI não verificada.");
@@ -73,26 +130,95 @@ pub(crate) fn mostrar_status(
         Err(erro) => return Err(erro.into()),
     };
     let estado = if configurada {
-        "caminhos_informados"
+        EstadoConfiguracao::CaminhosInformados
     } else {
-        "caminhos_pendentes"
+        EstadoConfiguracao::CaminhosPendentes
     };
     if json_mode {
         println!(
             "{}",
-            json!({
-                "configuracao": estado,
-                "conexao": "nao_verificada",
-                "acesso_remoto": false,
-                "proximo_passo": if configurada {
+            serde_json::to_string(&ReciboResumoStatus {
+                configuracao: estado,
+                conexao: EstadoConexao::NaoVerificada,
+                acesso_remoto: false,
+                proximo_passo: if configurada {
                     "validar os arquivos privados e consultar a instalacao autorizada"
                 } else {
                     "configurar os caminhos de acesso com ies setup"
-                }
-            })
+                },
+            })?
         );
     } else {
-        println!("IES: {estado}; conexão SEI não verificada (nenhuma requisição enviada).");
+        println!(
+            "IES: {}; conexão SEI não verificada (nenhuma requisição enviada).",
+            estado.codigo()
+        );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn recibos_de_status_preservam_json_legado() {
+        assert_eq!(
+            serde_json::to_value(ReciboSessaoLocal {
+                sessao_local: EstadoSessaoLocal::FormatoEOrigemVerificados,
+                conexao: EstadoConexao::NaoVerificada,
+                acesso_remoto: false,
+                autenticacao_remota: false,
+            })
+            .unwrap(),
+            json!({
+                "sessao_local": "formato_e_origem_verificados",
+                "conexao": "nao_verificada",
+                "acesso_remoto": false,
+                "autenticacao_remota": false,
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(ReciboVerificacao {
+                configuracao: EstadoConfiguracao::CaminhosInformados,
+                arquivos_privados: EstadoArquivosPrivados::MetadadosVerificados,
+                conexao: EstadoConexao::NaoVerificada,
+                acesso_remoto: false,
+            })
+            .unwrap(),
+            json!({
+                "configuracao": "caminhos_informados",
+                "arquivos_privados": "metadados_verificados",
+                "conexao": "nao_verificada",
+                "acesso_remoto": false,
+            })
+        );
+        for (estado, texto) in [
+            (
+                EstadoConfiguracao::CaminhosInformados,
+                "caminhos_informados",
+            ),
+            (EstadoConfiguracao::CaminhosPendentes, "caminhos_pendentes"),
+        ] {
+            let novo = serde_json::to_value(ReciboResumoStatus {
+                configuracao: estado,
+                conexao: EstadoConexao::NaoVerificada,
+                acesso_remoto: false,
+                proximo_passo: "passo",
+            })
+            .unwrap();
+            let legado = json!({
+                "configuracao": texto,
+                "conexao": "nao_verificada",
+                "acesso_remoto": false,
+                "proximo_passo": "passo",
+            });
+            assert_eq!(novo, legado);
+            assert_eq!(
+                serde_json::to_string(&novo).unwrap(),
+                serde_json::to_string(&legado).unwrap()
+            );
+        }
+    }
 }

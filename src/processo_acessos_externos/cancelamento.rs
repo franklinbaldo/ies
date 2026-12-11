@@ -20,6 +20,7 @@ use crate::tela_html::{HtmlServido, arvore};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Domain, Processo, ProcessoAcao};
 use anyhow::{Context, ensure};
+#[cfg(test)]
 use serde_json::json;
 
 const ACAO: AcaoDoSei = AcaoDoSei::AcessoExternoCancelar;
@@ -231,25 +232,96 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
             None
         };
         let estado = if cancelado_em.is_some() {
-            "cancelado"
+            EstadoCancelamento::Cancelado
         } else {
-            "previa"
+            EstadoCancelamento::Previa
         };
         if cli.json {
-            let mut valor = json!({
-                "processo": numero.as_str(), "id_acesso_externo": acesso, "estado": estado,
-                "motivo": motivo, "cancelada_em": cancelado_em, "requisicoes": rede.feitas(),
-            });
+            let mut valor = serde_json::to_value(ReciboCancelamento {
+                processo: numero.as_str(),
+                id_acesso_externo: acesso,
+                estado,
+                motivo,
+                cancelada_em: cancelado_em.as_deref(),
+                requisicoes: rede.feitas(),
+            })?;
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{valor}");
         } else {
             println!(
-                "Acesso externo {acesso} do processo {}: {estado}. {motivo}",
-                numero.as_str()
+                "Acesso externo {acesso} do processo {}: {}. {motivo}",
+                numero.as_str(),
+                estado.codigo()
             );
         }
         Ok(())
     }))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoCancelamento {
+    Previa,
+    Cancelado,
+}
+
+impl EstadoCancelamento {
+    const fn codigo(self) -> &'static str {
+        match self {
+            Self::Previa => "previa",
+            Self::Cancelado => "cancelado",
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct ReciboCancelamento<'a> {
+    processo: &'a str,
+    id_acesso_externo: &'a str,
+    estado: EstadoCancelamento,
+    motivo: &'a str,
+    cancelada_em: Option<&'a str>,
+    requisicoes: u8,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recibo_cancelamento_acesso_externo_preserva_json_legado() {
+        for (estado, texto, ts) in [
+            (EstadoCancelamento::Previa, "previa", None),
+            (
+                EstadoCancelamento::Cancelado,
+                "cancelado",
+                Some("11/12/2026 10:00:00"),
+            ),
+        ] {
+            let novo = serde_json::to_value(ReciboCancelamento {
+                processo: "00001.000001/2026-01",
+                id_acesso_externo: "88",
+                estado,
+                motivo: "Encerrado",
+                cancelada_em: ts,
+                requisicoes: 4,
+            })
+            .unwrap();
+            let legado = json!({
+                "processo": "00001.000001/2026-01",
+                "id_acesso_externo": "88",
+                "estado": texto,
+                "motivo": "Encerrado",
+                "cancelada_em": ts,
+                "requisicoes": 4,
+            });
+            assert_eq!(novo, legado);
+            assert_eq!(
+                serde_json::to_string(&novo).unwrap(),
+                serde_json::to_string(&legado).unwrap()
+            );
+        }
+    }
 }
 
 #[cfg(test)]

@@ -1,7 +1,9 @@
 //! Diagnóstico opt-in do Controle Web: nunca revela processos ou links assinados.
 use crate::erro_web::ErroCaixa;
 use crate::{configuracao, transporte};
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]
@@ -10,6 +12,32 @@ pub(crate) enum FalhaControleWeb {
     IdentificacaoDaUnidadeAusenteNoControle,
     UnidadeExibidaDiferenteDaSolicitada,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoControleWeb {
+    Observado,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoConexaoWeb {
+    GetRealizado,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoAutenticacaoRemota {
+    NaoAuditada,
+}
+
+#[derive(serde::Serialize)]
+struct ReciboControleWeb {
+    controle_web: EstadoControleWeb,
+    unidade_exibida: String,
+    conexao: EstadoConexaoWeb,
+    autenticacao_remota: EstadoAutenticacaoRemota,
+}
+
 /// A tela precisa conter Controle de Processos e unidade única, não apenas HTTP 200.
 pub(crate) fn projetar(html: &crate::tela_html::HtmlServido) -> Result<Value, FalhaControleWeb> {
     // Visão resumida ou detalhada: a sessão fica na última visão usada.
@@ -52,12 +80,13 @@ pub(crate) fn projetar(html: &crate::tela_html::HtmlServido) -> Result<Value, Fa
             | ErroCaixa::TiposDeVisualizacaoRepetidosNoControle
             | ErroCaixa::UnidadeInesperada) => FalhaControleWeb::ControleNaoReconhecido(outro),
         })?;
-    Ok(json!({
-        "controle_web": "observado",
-        "unidade_exibida": unidade,
-        "conexao": "get_realizado",
-        "autenticacao_remota": "nao_auditada",
-    }))
+    Ok(serde_json::to_value(ReciboControleWeb {
+        controle_web: EstadoControleWeb::Observado,
+        unidade_exibida: unidade,
+        conexao: EstadoConexaoWeb::GetRealizado,
+        autenticacao_remota: EstadoAutenticacaoRemota::NaoAuditada,
+    })
+    .unwrap_or(Value::Null))
 }
 
 /// Shim de conferência: o comportamento será guiado por testes do contrato.
@@ -208,6 +237,28 @@ mod testes {
         assert_eq!(
             projetar(&html),
             Err(FalhaControleWeb::IdentificacaoDaUnidadeAusenteNoControle)
+        );
+    }
+
+    #[test]
+    fn recibo_controle_web_preserva_json_legado() {
+        let novo = serde_json::to_value(ReciboControleWeb {
+            controle_web: EstadoControleWeb::Observado,
+            unidade_exibida: "PPI".into(),
+            conexao: EstadoConexaoWeb::GetRealizado,
+            autenticacao_remota: EstadoAutenticacaoRemota::NaoAuditada,
+        })
+        .unwrap();
+        let legado = json!({
+            "controle_web": "observado",
+            "unidade_exibida": "PPI",
+            "conexao": "get_realizado",
+            "autenticacao_remota": "nao_auditada",
+        });
+        assert_eq!(novo, legado);
+        assert_eq!(
+            serde_json::to_string(&novo).unwrap(),
+            serde_json::to_string(&legado).unwrap()
         );
     }
 }

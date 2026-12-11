@@ -56,7 +56,7 @@ fn operar(
                 "nup": previa.nup,
                 "id_procedimento": previa.id_procedimento,
                 "unidade": previa.unidade,
-                "acao": previa.acao.como_texto(),
+                "acao": previa.acao,
                 "motivo": motivo,
                 "confirmado": previa.estado.aplicada(),
                 "alterado": previa.estado.aplicada(),
@@ -84,4 +84,15 @@ fn operar(
         }
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn acao_sobrestar_serializa_com_strings_legadas() {
+        assert_eq!(json!(Acao::Sobrestar), json!("sobrestar"));
+        assert_eq!(json!(Acao::Retomar), json!("retomar"));
+    }
 }
