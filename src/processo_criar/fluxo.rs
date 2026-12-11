@@ -3,8 +3,8 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::{
-    OperacaoDeFormulario, RespostaDoEnvio, TelaServida, derivar_submissao, enviar_submissao_via,
-    valor_da_lupa,
+    FalhaNaTentativa, OperacaoDeFormulario, RespostaDoEnvio, TelaServida, derivar_submissao,
+    tentar_submissao_via, valor_da_lupa,
 };
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
@@ -109,19 +109,15 @@ fn enviada<V: EnvioDoControle>(
     };
     let submissao = derivar_submissao(operacao, instalacao, &servida, Some(unidade), campos)
         .map_err(ErroCriar::Submissao)?;
-    let mut tentou = false;
-    let resultado = enviar_submissao_via(submissao, cookie, |s, c| {
-        tentou = true;
+    let resultado = tentar_submissao_via(submissao, cookie, |s, c| {
         *requisicoes += 1;
         envio.post(s, c)
     });
     // Após iniciar a escrita, até uma falha de transporte tem efeito incerto.
-    resultado.map_err(|erro| {
-        if eh_escrita && tentou {
-            ErroCriar::NaoConfirmado
-        } else {
-            ErroCriar::Submissao(erro)
-        }
+    resultado.map_err(|falha| match falha {
+        FalhaNaTentativa::AposChamarTransporte(_) if eh_escrita => ErroCriar::NaoConfirmado,
+        FalhaNaTentativa::AntesDoTransporte(erro)
+        | FalhaNaTentativa::AposChamarTransporte(erro) => ErroCriar::Submissao(erro),
     })
 }
 
@@ -379,35 +375,31 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
             Err(erro) => return Err(ErroCriar::Fotografia(erro)),
         };
     // Não há retry após a submissão.
-    let mut tentou = false;
-    let resposta = match enviar_submissao_via(submissao, cookie, |s, c| {
-        tentou = true;
+    let resposta = match tentar_submissao_via(submissao, cookie, |s, c| {
         *requisicoes += 1;
         envio.post(s, c)
     }) {
         Ok(resposta) => resposta,
         // Recusa explícita não pode virar sucesso por candidato idêntico de
         // outro agente na conta compartilhada. Não consultar Gerados depois.
-        Err(causa_post)
-            if tentou
-                && matches!(
-                    &causa_post,
-                    crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_)
-                ) =>
+        Err(FalhaNaTentativa::AposChamarTransporte(causa_post))
+            if matches!(
+                &causa_post,
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_)
+            ) =>
         {
             return Err(ErroCriar::RecusaDoPost(causa_post));
         }
         // HTTP 4xx isolado pode vir de intermediário: nem prova de recusa
         // do SEI nem permissão para atribuir um candidato concorrente.
-        Err(causa_post)
-            if tentou
-                && causa_post
-                    .status_http()
-                    .is_some_and(|status| (400..500).contains(&status.status)) =>
+        Err(FalhaNaTentativa::AposChamarTransporte(causa_post))
+            if causa_post
+                .status_http()
+                .is_some_and(|status| (400..500).contains(&status.status)) =>
         {
             return Err(ErroCriar::RespostaHttpSemProva(causa_post));
         }
-        Err(causa_post) if tentou => {
+        Err(FalhaNaTentativa::AposChamarTransporte(causa_post)) => {
             pos_escrita::reconciliar(
                 envio,
                 &instalacao,
@@ -421,7 +413,9 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
             )?;
             return Ok(feito);
         }
-        Err(causa_post) => return Err(ErroCriar::Submissao(causa_post)),
+        Err(FalhaNaTentativa::AntesDoTransporte(causa_post)) => {
+            return Err(ErroCriar::Submissao(causa_post));
+        }
     };
     let RespostaDoEnvio::Redirecionamento(redirecionamento) = resposta else {
         pos_escrita::reconciliar(
