@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Estados por comando da CLI do IES
-description: Pontos de entrada, evidências e transições de cadastro e blocos
+description: Pontos de entrada, evidências, vínculos e estados de operações em etapas
 ---
 
 # Estados por comando da CLI do IES
@@ -29,6 +29,7 @@ onde há leitura de cassette, ensaio sintético ou teste em treinamento.
 | --- | --- |
 | `processo criar` | A validação local pode interromper a operação antes de chamar o transporte. A recusa explícita do SEI encerra a operação. Algumas respostas incertas permitem comparar os Gerados antes e depois, quando a cobertura e a identidade do candidato bastam para provar a criação. [Criação](../../src/processo_criar/fluxo.rs) |
 | `processo enviar` | O fluxo distingue a falha de preparação da resposta obtida depois de chamar o transporte. O Controle relido verifica o efeito do envio no processo alvo. [Envio](../../src/processo_enviar/fluxo.rs) |
+| `processo concluir` | A oferta determina se a escrita usa formulário ou GET mutador. Uma resposta ambígua pode ser reconciliada pela situação relida. Uma recusa explícita continua sendo recusa e conserva o resultado da verificação. [Conclusão](../../contracts/cli/processo-concluir.md) |
 | `processo anotar` | A textarea vazia do processo distingue ausência observada de formulário ilegível. Registrar exige ausência anterior. Retirar uma anotação já vazia deixa o estado igual. [Anotação](../../contracts/cli/processo-anotar.md) |
 | `processo andamento` | A prova compara o histórico anterior com a mesma visão relida. O novo registro precisa aparecer na posição esperada, com total acrescido e as linhas antigas preservadas. [Andamento](../../contracts/cli/processo-andamento.md) |
 | `processo alterar` | Especificação, observação, tipo, nível de acesso, interessados e assuntos alteram campos diferentes do cadastro. A releitura compara o processo alvo e os campos esperados para a alteração solicitada. [Alteração cadastral](../../contracts/cli/processo-alterar.md) |
@@ -36,6 +37,18 @@ onde há leitura de cassette, ensaio sintético ou teste em treinamento.
 | `processo ciente` e `documento ciente` | A leitura pode encontrar ciência já registrada ou oferecer a ação. Novas atividades do processo e do documento são conferidas pela identidade na releitura. [Ciência do processo](../../contracts/cli/processo-ciente.md) · [Ciência documental](../../src/ciencia/documento.rs) |
 | `processo ponto-de-controle` | A prévia lê o ponto atual e as opções publicadas. A confirmação confere o ponto associado ao mesmo processo na releitura. [Ponto de controle](../../src/processo_pontos_de_controle/alterar.rs) |
 | `documento alterar` e `documento referencias` | Alterar metadados verifica o documento e o cadastro relido. Inventariar referências distingue o HTML local da resolução posterior no SEI. [Alteração](../../contracts/cli/documento-alterar.md) · [Referências](../../contracts/cli/documento-referencias.md) |
+
+## Escritas com mais de uma etapa
+
+| Jornada | Estado intermediário e condição para confirmação |
+| --- | --- |
+| `processo relacionar` | A adição resolve o destino pela consulta complementar e confere a origem no formulário antes do POST. A confirmação depende do aceite e da presença do destino na nova lista. A retirada verifica também a preservação dos demais vínculos. [Relacionamento](../../contracts/cli/processo-relacionar.md) |
+| `processo anexar` | A consulta identifica o destino antes da escrita. Depois do aceite, a lista relida precisa conter esse ID e manter os anexados anteriores. [Anexação](../../src/processo_anexar/fluxo/escrita.rs) |
+| `documento mover` | A CLI relê origem e destino após a tentativa. A confirmação exige que o documento saia da origem e apareça no destino com a mesma identidade, além da indicação de movimento na origem. O recibo registra se a resposta do POST também foi reconhecida. [Movimentação](../../contracts/cli/documento-mover.md) |
+| `documento criar` com cópia editável | A criação remota pode estar comprovada antes de preparar o arquivo local. Se a cópia falhar, `CriadoSemCopia` conserva o número SEI comprovado. [Criação e cópia](../../src/documento_criar_cli.rs) |
+| `documento incluir` em vários processos | A prévia confere a seleção no formulário. A confirmação exige um aceite da geração e exatamente um documento novo por destino nas árvores relidas, com identidades distintas. Uma releitura inconclusiva deixa o lote sem recibo confirmado. [Inclusão pela caixa](../../contracts/cli/documento-incluir.md) |
+| `documento incluir-externo` e `processo juntar` | Cada PDF é conferido, enviado temporariamente, cadastrado e relido na árvore. Ao interromper o lote, a CLI conserva os números já confirmados e indica quais itens chegaram à tentativa de upload e quais ficaram sem tentativa. [PDF externo](../../contracts/cli/documento-incluir-externo.md) · [Juntada](../../contracts/cli/processo-juntar.md) |
+| `processo enviar` com limpeza separada | A remoção da anotação pode estar comprovada antes de tentar tramitar. Uma falha posterior pode deixar a anotação limpa e o envio sem confirmação. [Efeito parcial na tramitação](../../contracts/cli/processo-enviar.md) |
 
 ## Vínculos e conteúdo em blocos
 
