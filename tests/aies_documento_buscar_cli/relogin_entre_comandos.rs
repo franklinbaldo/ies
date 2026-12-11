@@ -196,9 +196,11 @@ fn comando_com_relogin_com_oferta(
                     let linha = req.lines().next().unwrap_or_default();
                     let path = linha.split_whitespace().nth(1).unwrap_or_default();
                     let acao = path
-                        .split("acao=")
-                        .nth(1)
-                        .and_then(|s| s.split(['&', ' ']).next())
+                        .split(['?', '&'])
+                        .find_map(|s| {
+                            s.strip_prefix("acao=")
+                                .or_else(|| s.strip_prefix("acao_ajax="))
+                        })
                         .unwrap_or("raiz");
                     trilha.acoes.push(acao.to_owned());
                     let sessao_vencida = fase == 0
