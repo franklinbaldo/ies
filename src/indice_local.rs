@@ -39,6 +39,7 @@ mod tests_falhas;
 mod tests_links;
 
 use crate::configuracao::ArquivosDeAcesso;
+use abertura::EtapaSqlite;
 use std::cell::{Cell, RefCell};
 use std::ffi::OsStr;
 use std::fmt;
@@ -246,9 +247,14 @@ impl IndiceLocal {
             if let Some(caminho) = caminho_preparado {
                 *self.disponibilidade.borrow_mut() = DisponibilidadeDoIndice::Pronto(caminho);
             }
-            let transacao = conexao.transaction_with_behavior(modo)?;
-            let valor = operacao(&transacao, (self.relogio)())?;
-            transacao.commit()?;
+            let transacao = conexao
+                .transaction_with_behavior(modo)
+                .map_err(EtapaSqlite::IniciarTransacao.falha())?;
+            let valor = operacao(&transacao, (self.relogio)())
+                .map_err(EtapaSqlite::ExecutarOperacao.falha())?;
+            transacao
+                .commit()
+                .map_err(EtapaSqlite::ConfirmarTransacao.falha())?;
             Ok(valor)
         });
         // O índice é cache: a falha desliga-o e o comando segue com `padrao`;

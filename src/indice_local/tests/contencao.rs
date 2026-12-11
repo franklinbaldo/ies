@@ -3,7 +3,7 @@ use super::*;
 
 // Mantém a transação bloqueadora viva durante a chamada síncrona do
 // índice. Não depende de sleeps, escalonamento ou alteração do timeout.
-fn conferir_busy(indice: &IndiceLocal) {
+fn conferir_busy(indice: &IndiceLocal, etapa: &str) {
     assert!(!indice.ligado());
     assert!(matches!(
         &*indice.disponibilidade.borrow(),
@@ -13,7 +13,7 @@ fn conferir_busy(indice: &IndiceLocal) {
         serde_json::json!(indice.avisos()),
         serde_json::json!([{
             "falha": "banco",
-            "causa": {"erro": "sqlite", "codigo_sqlite": 5}
+            "causa": {"erro": "sqlite", "codigo_sqlite": 5, "etapa": etapa}
         }])
     );
     indice.registrar_processo(&instalacao(), "N2", "20");
@@ -40,7 +40,7 @@ fn busy_ao_preparar_banco_delete_com_leitor_ativo() {
 
     let novo = IndiceLocal::em(caminho.clone());
     novo.registrar_processo(&instalacao(), "N2", "20");
-    conferir_busy(&novo);
+    conferir_busy(&novo, "ativar_wal");
 
     leitura.rollback().unwrap();
     drop(bloqueador);
@@ -107,10 +107,10 @@ fn busy_com_escritor_wal_preserva_o_link_confirmado() {
 
     let novo = IndiceLocal::em(caminho.clone());
     novo.registrar_processo(&instalacao(), "N2", "20");
-    conferir_busy(&novo);
+    conferir_busy(&novo, "iniciar_transacao");
 
     pronto.registrar_processo(&instalacao(), "N2", "20");
-    conferir_busy(&pronto);
+    conferir_busy(&pronto, "iniciar_transacao");
 
     escrita.rollback().unwrap();
     drop(bloqueador);
