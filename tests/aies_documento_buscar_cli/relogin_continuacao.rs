@@ -52,3 +52,91 @@ fn continuacao_de_busca_reloga_com_nova_geracao_sem_enviar_oferta_antiga() {
     );
     assert_eq!(retomada["requisicoes"], trilha.acoes.len());
 }
+
+#[test]
+fn catalogos_relogam_com_cache_frio_e_com_login_http_200_no_cache_quente() {
+    let assunto = ["--json", "--unidade", "TESTE", "assunto", "buscar", "930.a"];
+    let contato = [
+        "--json",
+        "--unidade",
+        "TESTE",
+        "contato",
+        "buscar",
+        "Contato documental",
+    ];
+
+    for (args, estado, esperado) in [
+        (
+            assunto.as_slice(),
+            EstadoDeBusca::CatalogoAssunto(avancada::PEN3_ASSUNTO),
+            "054",
+        ),
+        (
+            contato.as_slice(),
+            EstadoDeBusca::PaginasComContatoDocumental,
+            "007",
+        ),
+    ] {
+        // Cache frio: a primeira requisição encontra a tela de login no GET
+        // do Controle; o relogin fornece esse Controle e a leitura recomeça.
+        for sem_indice in [false, true] {
+            let pasta = Pasta::nova_com_indice();
+            let (saida, trilha) = comando_com_relogin(&pasta, args, estado, sem_indice);
+            assert!(
+                saida.status.success(),
+                "{}; trilha={trilha:?}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+            let resultado: Value = serde_json::from_slice(&saida.stdout).unwrap();
+            assert_eq!(resultado["unidade"], "TESTE");
+            assert_eq!(resultado["relogin"], true);
+            assert_eq!(resultado["requisicoes"], 7);
+            assert_eq!(resultado["sugestoes"][0]["id"], esperado);
+            assert_eq!(trilha.pedidos_por_etapa, [1, 4, 2]);
+            assert!(trilha.relogin_completado && trilha.unidade_b_conferida);
+            assert!(!trilha.a_pos_login);
+        }
+
+        // Aquece a oferta na sessão A. O comando seguinte a consulta com a
+        // sessão vencida; o HTTP 200 com formulário de login é a resposta
+        // sintética já coberta pelo teste unitário do leitor do autocomplete.
+        let pasta = Pasta::nova_com_indice();
+        let aquecimento = executar_requisicoes(
+            &pasta,
+            args,
+            estado,
+            3,
+            Abertura::Catalogo {
+                indice: true,
+                quente: false,
+            },
+        );
+        assert!(
+            aquecimento.status.success(),
+            "{}",
+            String::from_utf8_lossy(&aquecimento.stderr)
+        );
+        let (saida, trilha) = comando_com_relogin(&pasta, args, estado, false);
+        assert!(
+            saida.status.success(),
+            "{}; trilha={trilha:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let resultado: Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(resultado["unidade"], "TESTE");
+        assert_eq!(resultado["relogin"], true);
+        assert_eq!(resultado["requisicoes"], 7);
+        assert_eq!(resultado["sugestoes"][0]["id"], esperado);
+        assert_eq!(trilha.pedidos_por_etapa, [1, 4, 2]);
+        assert!(trilha.relogin_completado && trilha.unidade_b_conferida);
+        assert!(!trilha.a_pos_login);
+        assert_eq!(
+            trilha.acoes.first().map(String::as_str),
+            Some(if args[3] == "assunto" {
+                "assunto_auto_completar_RI1223"
+            } else {
+                "contato_auto_completar_pesquisa"
+            })
+        );
+    }
+}

@@ -44,7 +44,7 @@ const PEN3_UNIDADE: Caso = Caso {
     linhas: &pen3::UNIDADE_LINHAS,
 };
 
-const PEN3_ASSUNTO: Caso = Caso {
+pub(super) const PEN3_ASSUNTO: Caso = Caso {
     seletor: Seletor::Assunto,
     termo: pen3::ASSUNTO,
     id: pen3::ASSUNTO_ID,
