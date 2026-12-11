@@ -23,6 +23,18 @@ onde há leitura de cassette, ensaio sintético ou teste em treinamento.
 | `grupo-envio`, `grupo-bloco`, `grupo-email`, `grupo-contato`, `grupo-acompanhamento`, `marcador` | A criação parte de uma oferta do catálogo. Alterar ou retirar requer a identidade do item e a confirmação do resultado na releitura. | [Grupos e marcadores](estados-dos-catalogos-e-do-acervo.md#alterações-em-grupos-e-marcadores) |
 | `esquema` | A resposta deriva dos subcomandos declarados no Clap. A consulta usa apenas a representação local da CLI. | [Geração do esquema](../../src/esquema_cli.rs) |
 
+## Perfil, sessão e cofre
+
+| Comando | Estados e evidência |
+| --- | --- |
+| `setup` | A conferência usa os caminhos absolutos e os metadados dos arquivos. O destino livre permite gravar a configuração por criação exclusiva. O recibo indica configuração gravada e conexão ainda sem verificação. [Configuração](../../contracts/cli/setup.md) |
+| `wizard` | A edição do cofre e a criação da pasta têm etapas separadas. Se uma etapa falhar, a compensação usa os estados observados do cofre e da pasta antes de encerrar. [Assistente](../../contracts/cli/wizard.md) |
+| `credenciais salvar` | A leitura da senha exige entrada de terminal sem eco. O cofre grava ou substitui a entrada para a instalação e o usuário. O recibo registra a gravação. [Credenciais](../../contracts/cli/credenciais.md) |
+| `credenciais status` e `credenciais excluir` | A consulta distingue entrada presente, ausente ou erro de leitura. A exclusão confirma por releitura que a entrada ficou ausente e informa se já estava ausente. [Cofre](../../src/credenciais_cli.rs) |
+| `status` | A opção escolhida seleciona configuração, metadados de arquivos, sessão local ou GET do Controle. A verificação local pode conferir a forma do par URL e cookie. A verificação Web acrescenta a resposta observada do Controle autenticado. [Diagnóstico](../../src/status_cli.rs) · [Controle Web](../../src/status_web.rs) |
+| `login` | Sob a trava da sessão, um GET pode comprovar que a sessão gravada ainda vale. `--forcar` usa a rota de autenticação mesmo nesse perfil. A gravação da sessão instala um novo par URL e cookie e sua geração. [Login](../../contracts/cli/sessao-login.md) |
+| `indice caminho` | O recibo mostra se o índice está configurado ou desligado. O caminho configurado pode apontar para um arquivo ainda ausente. A abertura do SQLite acontece sob demanda em outros comandos. [Caminho do índice](../../contracts/cli/indice-caminho.md) |
+
 ## Formulário, lista e histórico
 
 | Jornada | Estados e evidência |
