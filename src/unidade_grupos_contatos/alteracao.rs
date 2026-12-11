@@ -8,10 +8,10 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso, FalhaNaTentativa,
     OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
     SubmissaoDerivada, TelaServida, consulta_do_controlador, derivar_submissao,
-    enviar_submissao_via, localizar_formulario, valor_da_lupa,
+    localizar_formulario, tentar_submissao_via, valor_da_lupa,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -221,6 +221,23 @@ fn encontrar_grupo<'a>(pagina: &'a Pagina, id: &str) -> anyhow::Result<&'a Grupo
         .context("Grupo de contatos não encontrado")
 }
 
+const ALTERACAO_INCERTA: &str =
+    "Alteração do grupo de contatos não confirmada. Consulte o grupo antes de repetir";
+
+#[derive(Debug)]
+struct AlteracaoRelida {
+    descricao_confere: bool,
+    contato_confere: bool,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("{ALTERACAO_INCERTA}. Releitura: {releitura:?}")]
+struct AlteracaoSemAceite {
+    #[source]
+    causa_do_envio: anyhow::Error,
+    releitura: anyhow::Result<AlteracaoRelida>,
+}
+
 #[derive(Serialize)]
 struct Resultado<'a> {
     unidade: String,
@@ -293,30 +310,45 @@ fn alterar<'a, V: EnvioDoControle>(
         &contato,
     )?;
     if alteracao.confirmar {
-        let aviso =
-            "Alteração do grupo de contatos não confirmada. Consulte o grupo antes de repetir";
-        let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let relida = reler_publicada(sessao, &antes, colheita, envio).context(aviso)?;
-        let RespostaDoEnvio::Redirecionamento(retorno) = resposta.context(aviso)? else {
-            anyhow::bail!(aviso);
+        let resposta = tentar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
+        let aceite = match resposta {
+            Ok(RespostaDoEnvio::Redirecionamento(retorno)) => {
+                conferir_aceite(&retorno, &contexto, &alteracao.id)
+            }
+            Ok(_) => Err(anyhow::anyhow!("RetornoDaEdicaoSemRedirecionamento")),
+            Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro.into()),
+            Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
         };
-        conferir_aceite(&retorno, &contexto, &alteracao.id).context(aviso)?;
-        conferir_catalogo(&antes.grupos, &relida.grupos).context(aviso)?;
+        let releitura = (|| -> anyhow::Result<_> {
+            let relida = reler_publicada(sessao, &antes, colheita, envio)?;
+            conferir_catalogo(&antes.grupos, &relida.grupos)?;
+            ensure!(
+                web::Contexto::do_controle(&relida.instalacao, &relida.url).as_ref()
+                    == Some(&contexto),
+                "CatalogoRelidoEmOutroContexto"
+            );
+            let grupo = encontrar_grupo(&relida, &alteracao.id)?;
+            let relido = detalhes(&relida, grupo, &contexto, cookie, envio)?;
+            let estado = AlteracaoRelida {
+                descricao_confere: relido.descricao == limpo(&alteracao.descricao),
+                contato_confere: matches!(relido.contatos.as_slice(), [membro]
+                    if membro.id == contato.id && contato::nome_corresponde(&membro.nome, &contato.nome)),
+            };
+            Ok((relida, estado))
+        })();
+        if let Err(causa_do_envio) = aceite {
+            return Err(AlteracaoSemAceite {
+                causa_do_envio,
+                releitura: releitura.map(|(_, estado)| estado),
+            }
+            .into());
+        }
+        let (relida, estado) = releitura.context(ALTERACAO_INCERTA)?;
         ensure!(
-            web::Contexto::do_controle(&relida.instalacao, &relida.url).as_ref() == Some(&contexto),
-            aviso
+            estado.descricao_confere && estado.contato_confere,
+            "{ALTERACAO_INCERTA}. Releitura: {estado:?}"
         );
-        let grupo = encontrar_grupo(&relida, &alteracao.id).context(aviso)?;
-        let relido = detalhes(&relida, grupo, &contexto, cookie, envio).context(aviso)?;
-        let [membro] = relido.contatos.as_slice() else {
-            anyhow::bail!(aviso);
-        };
-        ensure!(
-            relido.descricao == limpo(&alteracao.descricao)
-                && membro.id == contato.id
-                && contato::nome_corresponde(&membro.nome, &contato.nome),
-            aviso
-        );
+        let grupo = encontrar_grupo(&relida, &alteracao.id).context(ALTERACAO_INCERTA)?;
         super::ofertas::guardar(indice, sessao, &relida.unidade, std::slice::from_ref(grupo));
     }
     let [contato_anterior]: [Contato; 1] = anterior

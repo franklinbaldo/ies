@@ -21,7 +21,7 @@ fn altera_membro_e_descricao_preservando_grupos_vizinhos_e_id_lexical() {
         vec![grupo("007"), grupo("7")],
         roteiro,
         false,
-        None,
+        vec![],
         |acao, corpo| match acao {
             AUTOCOMPLETAR => assert!(corpo.ends_with("palavras_pesquisa=Entidade+distinta")),
             ALTERAR => {
@@ -86,6 +86,77 @@ fn altera_membro_e_descricao_preservando_grupos_vizinhos_e_id_lexical() {
 }
 
 #[test]
+fn resposta_incerta_da_alteracao_preserva_resultado_da_releitura() {
+    let recusa = "<html><textarea id='txaInfraValidacao'>Edicao recusada.</textarea></html>";
+    for (status, corpo, falha_detalhe) in
+        [(200, recusa, false), (200, recusa, true), (503, "", false)]
+    {
+        let roteiro = LISTA
+            .into_iter()
+            .chain([
+                ("GET", CONSULTAR),
+                ("GET", ALTERAR),
+                ("POST", AUTOCOMPLETAR),
+                ("POST", ALTERAR),
+                ("GET", LISTAR),
+                ("GET", CONSULTAR),
+            ])
+            .collect();
+        let mut respostas = vec![(5, status, corpo)];
+        if falha_detalhe {
+            respostas.push((7, 503, ""));
+        }
+        verificar_bancada(
+            vec![grupo("007")],
+            roteiro,
+            false,
+            respostas,
+            |_, _| {},
+            |banco, ativo| {
+                let relido = grupo_contato::obter(banco, ativo, "007").unwrap().unwrap();
+                assert_eq!(relido.descricao, "Descrição editada");
+                assert_eq!(relido.membros[0].id, "020");
+            },
+            |executar| {
+                let resultado = executar(
+                    &[
+                        "grupo-contato",
+                        "alterar",
+                        "007",
+                        "--descricao",
+                        "Descrição editada",
+                        "--contato",
+                        "Entidade distinta",
+                        "--confirmar",
+                    ],
+                    false,
+                );
+                let erro = resultado.as_str().unwrap();
+                assert!(
+                    erro.contains("Alteração do grupo de contatos não confirmada"),
+                    "{erro}"
+                );
+                let causa = if status == 200 {
+                    "ValidacaoRecusadaPeloSei"
+                } else {
+                    "503"
+                };
+                assert!(erro.contains(causa), "{erro}");
+                if falha_detalhe {
+                    assert!(
+                        erro.contains("Releitura: Err(") && erro.contains("503"),
+                        "{erro}"
+                    );
+                } else {
+                    assert!(erro.contains("descricao_confere: true"), "{erro}");
+                    assert!(erro.contains("contato_confere: true"), "{erro}");
+                }
+            },
+        );
+    }
+}
+
+#[test]
 fn cria_altera_consulta_exclui_e_recria_grupo_sem_semear_id() {
     conferir_mutacoes(false);
 }
@@ -140,7 +211,7 @@ fn conferir_mutacoes(reusar: bool) {
         vec![],
         roteiro,
         reusar,
-        None,
+        vec![],
         |acao, corpo| match acao {
             AUTOCOMPLETAR => assert!(
                 corpo.ends_with("palavras_pesquisa=Entidade+distinta")
