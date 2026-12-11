@@ -1,5 +1,6 @@
 //! Prévia e cadastro de um texto padrão pela oferta da unidade ativa.
 use super::*;
+use crate::catalogo_criacao::{Linha, candidato, observacao};
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, FalhaNaTentativa,
     OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
@@ -214,19 +215,42 @@ fn id_redirecionado(
 
 fn conferir_releitura<V: EnvioDoControle>(
     mut catalogo: Catalogo,
-    id: &str,
+    id: Option<&str>,
     cookie: &str,
     pedido: &Pedido<'_>,
     colheita: &Colheita<'_>,
     envio: &mut V,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Option<String>> {
     let html = transporte::decodificar_resposta(envio.get(&catalogo.url, cookie)?)?;
-    catalogo.lista = ler_lista(
+    let depois = ler_lista(
         &catalogo.instalacao,
         &html,
         &catalogo.unidade_id,
-        catalogo.lista.unidade,
+        catalogo.lista.unidade.clone(),
     )?;
+    let id = if let Some(id) = id {
+        id
+    } else {
+        let Some(id) = candidato(
+            catalogo
+                .lista
+                .itens
+                .iter()
+                .map(|i| Linha::nova(&i.id, &i.nome, &i.descricao)),
+            depois
+                .itens
+                .iter()
+                .map(|i| Linha::nova(&i.id, &i.nome, &i.descricao)),
+            pedido.nome,
+            pedido.descricao,
+        )?
+        else {
+            return Ok(None);
+        };
+        id
+    };
+    let id = id.to_owned();
+    catalogo.lista = depois;
     let item = catalogo
         .lista
         .itens
@@ -243,8 +267,8 @@ fn conferir_releitura<V: EnvioDoControle>(
         detalhe::conteudo(&html, &catalogo, item)? == pedido.conteudo_html,
         "Conteúdo relido diverge do cadastro"
     );
-    colheita.guardar_menu_contextual(AcaoDoSei::TextoPadraoInternoConsultar, &url, id);
-    Ok(())
+    colheita.guardar_menu_contextual(AcaoDoSei::TextoPadraoInternoConsultar, &url, &id);
+    Ok(Some(id))
 }
 
 fn cadastrar_via<'a, V: EnvioDoControle>(
@@ -314,25 +338,22 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
             pedido.alvo,
         )
     });
-    let id = match aceite {
-        Ok(id) => id,
+    resultado.id = match aceite {
+        Ok(id) => conferir_releitura(catalogo, Some(&id), cookie_valor, pedido, colheita, envio)
+            .context(aviso)?,
         Err(causa) => {
-            let Some(alvo) = pedido.alvo else {
-                return Err(causa.context(aviso));
-            };
             let releitura = conferir_releitura(
                 catalogo,
-                alvo,
+                pedido.alvo,
                 cookie_valor,
                 pedido,
                 &Colheita::nenhuma(),
                 envio,
             );
-            return Err(causa.context(format!("{aviso}. Releitura: {releitura:?}")));
+            let lido = observacao(releitura, pedido.alvo);
+            return Err(causa.context(format!("{aviso}. Releitura: {lido}")));
         }
     };
-    conferir_releitura(catalogo, &id, cookie_valor, pedido, colheita, envio).context(aviso)?;
-    resultado.id = Some(id);
     Ok(resultado)
 }
 

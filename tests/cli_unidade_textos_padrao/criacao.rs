@@ -50,7 +50,10 @@ fn servir(
     destino.shutdown(Shutdown::Write).unwrap();
     let mut resposta = Vec::new();
     std::io::copy(&mut destino, &mut resposta).unwrap();
-    if mascarar_aceite && esperado.0 == "POST" && matches!(esperado.1, ALTERAR | EXCLUIR) {
+    if mascarar_aceite
+        && esperado.0 == "POST"
+        && matches!(esperado.1, CADASTRAR | ALTERAR | EXCLUIR)
+    {
         assert!(resposta.starts_with(b"HTTP/1.1 302"));
         fluxo.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
     } else {
@@ -63,6 +66,7 @@ fn servir(
 fn cli_cria_texto_padrao_com_um_post_e_releitura_independente() {
     exercitar(CADASTRAR, false, false);
     exercitar(CADASTRAR, true, false);
+    exercitar(CADASTRAR, false, true);
 }
 
 #[test]
@@ -188,7 +192,7 @@ fn exercitar(acao: &'static str, reusar: bool, mascarar_aceite: bool) {
             comando.env("IES_SEM_INDICE", "1");
         }
         let saida = comando.output().unwrap();
-        if mascarar_aceite && matches!(acao, ALTERAR | EXCLUIR) && args.contains(&"--confirmar") {
+        if mascarar_aceite && args.contains(&"--confirmar") {
             assert!(!saida.status.success());
             assert!(saida.stdout.is_empty());
             let erro = String::from_utf8_lossy(&saida.stderr);
@@ -200,7 +204,12 @@ fn exercitar(acao: &'static str, reusar: bool, mascarar_aceite: bool) {
                 }),
                 "{erro}"
             );
-            assert!(erro.contains("Releitura: Ok(())"), "{erro}");
+            let observacao = if acao == CADASTRAR {
+                "Releitura: candidato 8"
+            } else {
+                "Releitura: Ok(())"
+            };
+            assert!(erro.contains(observacao), "{erro}");
             return Value::Null;
         }
         assert!(
@@ -264,13 +273,14 @@ fn exercitar(acao: &'static str, reusar: bool, mascarar_aceite: bool) {
         assert_eq!(antes["conteudo_html"], "<p>anterior</p>");
         args.push("--confirmar");
         let salvo = executar(&args);
+        let id_esperado = if acao == ALTERAR { "007" } else { "8" };
         let id = if mascarar_aceite {
             assert!(salvo.is_null());
-            "007"
+            id_esperado
         } else {
             salvo["id"].as_str().unwrap()
         };
-        assert_eq!(id, if acao == ALTERAR { "007" } else { "8" });
+        assert_eq!(id, id_esperado);
         let relido = executar(&["texto-padrao", "obter", id]);
         assert_eq!(relido["id"], id);
         assert_eq!(relido["conteudo_html"], HTML);

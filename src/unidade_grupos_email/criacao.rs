@@ -1,6 +1,7 @@
 //! Cadastro de grupo de e-mail com prévia e releitura pelo catálogo.
 use super::*;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
+use crate::catalogo_criacao::{Linha, candidato, observacao};
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, FalhaNaTentativa,
@@ -445,10 +446,33 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
             }
             Ok(id)
         });
-        let conferir = |id: &str, colheita: &Colheita<'_>| -> anyhow::Result<()> {
+        let mut conferir = |id: Option<&str>,
+                            colheita: &Colheita<'_>|
+         -> anyhow::Result<Option<String>> {
             let html = transporte::decodificar_resposta(envio.get(&catalogo.url, cookie_valor)?)?;
-            let depois = lista_na_unidade(&html, catalogo.lista.unidade)?;
+            let depois = lista_na_unidade(&html, catalogo.lista.unidade.clone())?;
             conferir_lista_completa(&depois)?;
+            let id = if let Some(id) = id {
+                id
+            } else {
+                let Some(id) = candidato(
+                    catalogo
+                        .lista
+                        .itens
+                        .iter()
+                        .map(|g| Linha::nova(&g.id, &g.nome, &g.descricao)),
+                    depois
+                        .itens
+                        .iter()
+                        .map(|g| Linha::nova(&g.id, &g.nome, &g.descricao)),
+                    &limpo(pedido.nome),
+                    &limpo(pedido.descricao),
+                )?
+                else {
+                    return Ok(None);
+                };
+                id
+            };
             let item = depois
                 .itens
                 .iter()
@@ -462,20 +486,16 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
                 })?;
             conferir_leitura(&detalhes, item, pedido)?;
             consulta::colher_oferta(&instalacao, item, colheita);
-            Ok(())
+            Ok(Some(id.to_owned()))
         };
-        let id = match aceite {
-            Ok(id) => id,
+        resultado.id = match aceite {
+            Ok(id) => conferir(Some(&id), colheita).context(aviso)?,
             Err(causa) => {
-                let Some(alvo) = pedido.alvo else {
-                    return Err(causa.context(aviso));
-                };
-                let releitura = conferir(alvo, &Colheita::nenhuma());
-                return Err(causa.context(format!("{aviso}. Releitura: {releitura:?}")));
+                let releitura = conferir(pedido.alvo, &Colheita::nenhuma());
+                let lido = observacao(releitura, pedido.alvo);
+                return Err(causa.context(format!("{aviso}. Releitura: {lido}")));
             }
         };
-        conferir(&id, colheita).context(aviso)?;
-        resultado.id = Some(id);
     }
     Ok(resultado)
 }
