@@ -1,7 +1,7 @@
 //! Acompanhamentos especiais observados por processo e unidade no SQLite de testes.
 //! Hipótese estrutural (BDD-348-01/03 e inclusão #254); não é leitura de SEI ao vivo.
 use crate::instalacao::Instalacao;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Acompanhamento {
@@ -36,6 +36,25 @@ fn valida(observacao: &Observacao) -> bool {
                 .take(i)
                 .any(|anterior| anterior.id == atual.id)
     })
+}
+
+fn registrar_maior_id(
+    tx: &Transaction<'_>,
+    origem: &str,
+    cenario: &str,
+    processo: &str,
+    unidade: &str,
+) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT INTO processo_acompanhamento_sequencia (origem, cenario, ultimo_id)
+         SELECT ?1, ?2, COALESCE(MAX(CAST(id_acompanhamento AS INTEGER)), 0)
+         FROM processo_acompanhamento_linha
+         WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND unidade=?4
+         ON CONFLICT(origem, cenario) DO UPDATE SET ultimo_id =
+           MAX(processo_acompanhamento_sequencia.ultimo_id, excluded.ultimo_id)",
+        params![origem, cenario, processo, unidade],
+    )?;
+    Ok(())
 }
 
 /// Registra a página observada, inclusive a lista explicitamente vazia.
@@ -94,6 +113,7 @@ pub fn registrar(
             ],
         )?;
     }
+    registrar_maior_id(&tx, &origem.url_base(), cenario, id, unidade)?;
     tx.commit()?;
     Ok(())
 }
@@ -239,18 +259,28 @@ pub fn incluir(
     if cenario.is_empty() || unidade.is_empty() || !id_valido(id) {
         return Err(ErroAcompanhamentos::DadoInvalido);
     }
-    if ler(banco, origem, cenario, id, unidade)?.is_none() {
+    // Serializa alocações e preserva o contador mesmo quando linhas são removidas.
+    let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
+    if ler(&tx, origem, cenario, id, unidade)?.is_none() {
         return Err(ErroAcompanhamentos::ProcessoNaoObservado);
     }
-    let tx = banco.unchecked_transaction()?;
-    let (posicao, novo): (i64, i64) = tx.query_row(
-        "SELECT
-           COALESCE((SELECT MAX(posicao) + 1 FROM processo_acompanhamento_linha
-                     WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND unidade=?4), 0),
-           COALESCE((SELECT MAX(CAST(id_acompanhamento AS INTEGER))
-                     FROM processo_acompanhamento_linha WHERE origem=?1 AND cenario=?2), 0) + 1",
+    let novo: Option<i64> = tx
+        .query_row(
+            "INSERT INTO processo_acompanhamento_sequencia (origem, cenario, ultimo_id)
+             VALUES (?1, ?2, 1)
+             ON CONFLICT(origem, cenario) DO UPDATE SET ultimo_id=ultimo_id+1
+             WHERE ultimo_id < 9223372036854775807
+             RETURNING ultimo_id",
+            params![origem.url_base(), cenario],
+            |linha| linha.get(0),
+        )
+        .optional()?;
+    let novo = novo.ok_or(ErroAcompanhamentos::DadoInvalido)?;
+    let posicao: i64 = tx.query_row(
+        "SELECT COALESCE(MAX(posicao) + 1, 0) FROM processo_acompanhamento_linha
+         WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND unidade=?4",
         params![origem.url_base(), cenario, id, unidade],
-        |linha| Ok((linha.get(0)?, linha.get(1)?)),
+        |linha| linha.get(0),
     )?;
     let novo = novo.to_string();
     tx.execute(
@@ -422,3 +452,7 @@ pub fn excluir_grupo(
     )?;
     Ok(removidos == 1)
 }
+
+#[cfg(test)]
+#[path = "acompanhamentos/tests.rs"]
+mod tests;
