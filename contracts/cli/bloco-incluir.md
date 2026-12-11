@@ -137,6 +137,12 @@ carregando o que foi observado e orientando nova consulta de leitura,
 **nunca retry** (decisão [#681](https://github.com/franklinbaldo/ies/issues/681)).
 Se a leitura posterior divergir, não afirmar sucesso por mera coincidência
 do estado desejado sem aceitação causal da submissão.
+Se o POST documental receber `ValidacaoRecusadaPeloSei`, manter a recusa
+como causa do erro mesmo que a releitura independente encontre o documento
+no bloco; esse estado pode resultar de uma inclusão concorrente. A releitura
+é diagnóstica, não converte a tentativa recusada em sucesso. Se ela também
+falhar, preservar no erro tanto a validação recusada quanto a falha observada;
+em qualquer caso, não repetir o POST.
 
 ## Critérios de implementação e provas
 
