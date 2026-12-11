@@ -39,11 +39,11 @@ Na exclusão desses mesmos itens, a releitura confere a saída do alvo e
 a preservação do restante do catálogo. Uma falha de aceite mantém a
 exclusão sem confirmação e conserva o resultado dessa comparação.
 
-Na criação de grupos de contatos e acompanhamento, a releitura após um
-POST sem aceite pode encontrar um único ID novo com os dados pedidos.
-A comparação exige preservar os grupos anteriores e, para contatos,
-conferir também o detalhe. O erro informa esse ID como candidato, junto
-da causa do envio.
+Na criação de grupos de contatos, e-mail, acompanhamento e textos padrão,
+a releitura após um POST sem aceite pode encontrar um único ID novo com os
+dados pedidos. A comparação exige preservar os itens anteriores. Para
+contatos, e-mail e textos padrão, também exige conferir os detalhes.
+O erro informa o ID como candidato, junto da causa do envio.
 
 ## Acervo de cassettes e replay
 

@@ -7,23 +7,30 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 #[test]
 fn cadastro_seguido_de_obter_mede_lista_quente_e_sem_indice() {
     for sem_indice in [false, true] {
-        exercitar(false, sem_indice, false);
+        exercitar(false, sem_indice, None);
     }
 }
 
 #[test]
 fn alteracao_seguida_de_obter_mede_lista_quente_e_sem_indice() {
     for sem_indice in [false, true] {
-        exercitar(true, sem_indice, false);
+        exercitar(true, sem_indice, None);
     }
 }
 
 #[test]
 fn post_recusado_com_alteracao_aplicada_relê_o_id_sem_retry() {
-    exercitar(true, false, true);
+    exercitar(true, false, Some(403));
 }
 
-fn exercitar(alterar: bool, sem_indice: bool, recusar_post: bool) {
+#[test]
+fn post_recusado_com_criacao_aplicada_relê_o_candidato_sem_retry() {
+    for status in [403, 503] {
+        exercitar(false, false, Some(status));
+    }
+}
+
+fn exercitar(alterar: bool, sem_indice: bool, recusar_post: Option<u16>) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -66,11 +73,7 @@ fn exercitar(alterar: bool, sem_indice: bool, recusar_post: bool) {
         vec![("GET", CONSULTAR)]
     };
     let mut eventos = eventos_gravacao.clone();
-    if recusar_post {
-        assert!(alterar);
-        eventos.truncate(4);
-        eventos.extend([("GET", LISTAR), ("GET", CONSULTAR)]);
-    } else {
+    if recusar_post.is_none() {
         eventos.extend(eventos_obter.clone());
     }
     let total = eventos.len();
@@ -91,11 +94,17 @@ fn exercitar(alterar: bool, sem_indice: bool, recusar_post: bool) {
         for _ in 0..total {
             atender_http(&mut aceitar(&escuta), Some((&banco, &instalacao, CENARIO))).unwrap();
         }
-        banco
+        let quantidade = banco
             .query_row("SELECT count(*) FROM sim_grupo_email", [], |r| {
                 r.get::<_, i64>(0)
             })
-            .unwrap()
+            .unwrap();
+        let id = banco
+            .query_row("SELECT id_grupo FROM sim_grupo_email LIMIT 1", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .unwrap();
+        (quantidade, id)
     });
     let tunel = std::thread::spawn(move || {
         let tls = TlsAcceptor::new(identidade).unwrap();
@@ -132,13 +141,17 @@ fn exercitar(alterar: bool, sem_indice: bool, recusar_post: bool) {
             let mut destino = TcpStream::connect(backend.local_addr().unwrap()).unwrap();
             destino.write_all(&pedido).unwrap();
             destino.shutdown(Shutdown::Write).unwrap();
-            if recusar_post && esperado == ("POST", ALTERAR) {
+            if let Some(status) = recusar_post.filter(|_| esperado.0 == "POST") {
                 let mut resposta = Vec::new();
                 destino.read_to_end(&mut resposta).unwrap();
                 let texto = String::from_utf8(resposta).unwrap();
                 assert!(texto.starts_with("HTTP/1.1 302"));
                 canal
-                    .write_all(texto.replacen("HTTP/1.1 302", "HTTP/1.1 403", 1).as_bytes())
+                    .write_all(
+                        texto
+                            .replacen("HTTP/1.1 302", &format!("HTTP/1.1 {status}"), 1)
+                            .as_bytes(),
+                    )
                     .unwrap();
             } else {
                 std::io::copy(&mut destino, &mut canal).unwrap();
@@ -171,12 +184,14 @@ fn exercitar(alterar: bool, sem_indice: bool, recusar_post: bool) {
             comando.env("IES_SEM_INDICE", "1");
         }
         let saida = comando.output().unwrap();
-        if recusar_post && args.first() == Some(&"grupo-email") {
+        if let Some(status) = recusar_post.filter(|_| args.first() == Some(&"grupo-email")) {
             assert_eq!(saida.status.code(), Some(1));
             assert!(saida.stdout.is_empty());
             let erro = String::from_utf8_lossy(&saida.stderr);
-            assert!(erro.contains("Releitura: Ok(())"), "{erro}");
-            assert!(erro.contains("403"), "{erro}");
+            assert!(erro.contains(&status.to_string()), "{erro}");
+            if alterar {
+                assert!(erro.contains("Releitura: Ok(())"), "{erro}");
+            }
         } else {
             assert!(
                 saida.status.success(),
@@ -190,7 +205,11 @@ fn exercitar(alterar: bool, sem_indice: bool, recusar_post: bool) {
         } else {
             Value::Null
         };
-        (json, contagem)
+        (
+            json,
+            contagem,
+            String::from_utf8_lossy(&saida.stderr).into_owned(),
+        )
     };
     let args = if alterar {
         vec![
@@ -218,11 +237,18 @@ fn exercitar(alterar: bool, sem_indice: bool, recusar_post: bool) {
             "--confirmar",
         ]
     };
-    let (gravado, requisicoes_gravacao) = executar(&args);
-    if recusar_post {
+    let (gravado, requisicoes_gravacao, erro) = executar(&args);
+    if recusar_post.is_some() {
         assert_eq!(requisicoes_gravacao, 6);
         tunel.join().unwrap();
-        assert_eq!(servidor.join().unwrap(), 1);
+        let (quantidade, id) = servidor.join().unwrap();
+        assert_eq!(quantidade, 1);
+        if !alterar {
+            assert!(
+                erro.contains(&format!("Releitura: candidato {id}")),
+                "{erro}"
+            );
+        }
         return;
     }
     let id = gravado["id"].as_str().unwrap();
@@ -230,14 +256,14 @@ fn exercitar(alterar: bool, sem_indice: bool, recusar_post: bool) {
     if alterar {
         assert_eq!(id, "007");
     }
-    let (detalhe, requisicoes_obter) = executar(&["grupo-email", "obter", id]);
+    let (detalhe, requisicoes_obter, _) = executar(&["grupo-email", "obter", id]);
     assert_eq!(detalhe["id"], id);
     assert_eq!(detalhe["nome"], "Grupo novo");
     assert_eq!(detalhe["emails"][0]["email"], "novo@example.test");
     assert_eq!(requisicoes_gravacao, 6);
     assert_eq!(requisicoes_obter, if sem_indice { 3 } else { 1 });
     tunel.join().unwrap();
-    assert_eq!(servidor.join().unwrap(), 1);
+    assert_eq!(servidor.join().unwrap().0, 1);
     eprintln!(
         "{} → obter; SQLite {}: gravação {} + obter {} = {} requisições",
         if alterar { "alterar" } else { "criar" },
