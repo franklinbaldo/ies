@@ -219,3 +219,7 @@ pub(crate) fn responder(
     })();
     r.unwrap_or_else(Resposta::nova)
 }
+
+#[cfg(test)]
+#[path = "documento_incluir/tests.rs"]
+mod tests;
