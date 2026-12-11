@@ -17,6 +17,13 @@ pub(super) struct RotaAjax {
     pub(super) assinatura_externa: bool,
 }
 
+fn eh_arquivo_sei(caminho: &str, arquivo: &str) -> bool {
+    caminho == arquivo
+        || caminho
+            .strip_suffix(arquivo)
+            .is_some_and(|prefixo| prefixo.ends_with('/'))
+}
+
 impl RotaAjax {
     pub(super) fn identificar(alvo: &str) -> Self {
         let acao = parametro_unico(alvo, "acao_ajax");
@@ -56,8 +63,9 @@ impl RotaAjax {
     ) -> Option<Resposta> {
         let caminho = alvo.split_once('?').map_or(alvo, |(c, _)| c);
         let exige_sessao = eh_controlador_sei(alvo)
-            || caminho.ends_with("/controlador_ajax.php")
-            || caminho.ends_with("/editor/editor_processar.php")
+            || eh_arquivo_sei(caminho, "controlador.php")
+            || eh_arquivo_sei(caminho, "controlador_ajax.php")
+            || eh_arquivo_sei(caminho, "editor/editor_processar.php")
             || parametro_unico(alvo, "acao_ajax").is_some()
             || parametro_unico(alvo, "acao") == Some("editor_salvar")
             || self.pesquisa
@@ -147,3 +155,6 @@ mod tests {
         assert_eq!(saude.estado, Estado::Ok);
     }
 }
+
+#[cfg(test)]
+mod trava_sessao;
