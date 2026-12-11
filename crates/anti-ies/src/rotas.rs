@@ -30,6 +30,10 @@ pub(crate) fn responder(
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
+    let ajax = RotaAjax::identificar(alvo);
+    if let Some(recusa) = ajax.recusa_sessao(alvo, banco, instalacao, cenario) {
+        return recusa;
+    }
     if eh_controlador_sei(alvo)
         && let Some(id) = parametro_unico(alvo, "id_procedimento")
     {
@@ -38,10 +42,6 @@ pub(crate) fn responder(
             Err(_) => return Resposta::nova(crate::Estado::DadosInsuficientes),
             Ok(false) => {}
         }
-    }
-    let ajax = RotaAjax::identificar(alvo);
-    if let Some(recusa) = ajax.recusa_sessao(alvo, banco, instalacao, cenario) {
-        return recusa;
     }
     if matches!(
         parametro_unico(alvo, "acao"),

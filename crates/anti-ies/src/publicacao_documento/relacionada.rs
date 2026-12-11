@@ -100,6 +100,13 @@ pub(crate) fn responder(
             let Some((documento, serie, descricao)) = conferir_cadastro(corpo, processo) else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
+            match crate::documento_cancelar::estado(
+                banco, instalacao, cenario, &documento, processo,
+            ) {
+                Ok(Some(Situacao::Disponivel)) => {}
+                Ok(_) => return Resposta::nova(Estado::NaoEncontrado),
+                Err(estado) => return Resposta::nova(estado),
+            }
             let cadastro = modelo::Cadastro {
                 origem: &documento,
                 serie: &serie,
@@ -116,5 +123,77 @@ pub(crate) fn responder(
         }
         "GET" | "POST" => Resposta::nova(Estado::RequisicaoInvalida),
         _ => Resposta::nova(Estado::MetodoNaoPermitido),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use iesei::cancelamento_documento::aplicar;
+    use iesei::documento_versoes::{DocumentoSimulado, Revisao, guardar};
+    use iesei::documentos_simulados::{Tipo, registrar_tipo};
+    use iesei::processos::{ProcessoSimulado, guardar as guardar_processo};
+    use std::num::NonZeroU32;
+
+    #[test]
+    fn post_relacionada_recusa_documento_cancelado() {
+        let mut banco = Connection::open_in_memory().unwrap();
+        iesei::banco_cassettes::iniciar(&banco).unwrap();
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let cenario = "teste-relacionada";
+
+        guardar_processo(
+            &mut banco,
+            &instalacao,
+            cenario,
+            &ProcessoSimulado {
+                id: "10".into(),
+                numero: "00001.000001/2026-01".into(),
+                unidade_origem: "TESTE".into(),
+                aberto_em: vec!["TESTE".into()],
+                anotacao_origem: None,
+                destinos: vec![],
+            },
+        )
+        .unwrap();
+        guardar(
+            &mut banco,
+            cenario,
+            &DocumentoSimulado {
+                instalacao: instalacao.clone(),
+                id_documento: "21".into(),
+                id_procedimento: "10".into(),
+                numero_processo: "00001.000001/2026-01".into(),
+                numero: "0000101".into(),
+                tipo: "Despacho".into(),
+                revisoes: vec![Revisao {
+                    versao: NonZeroU32::new(1).unwrap(),
+                    usuario: "Teste".into(),
+                    unidade: "TESTE".into(),
+                    modificacao: "26/11/2026".into(),
+                    html_corpo: "<p>Corpo</p>".into(),
+                }],
+            },
+        )
+        .unwrap();
+        registrar_tipo(
+            &banco,
+            &instalacao,
+            cenario,
+            "10",
+            &Tipo {
+                id: "291".into(),
+                nome: "Despacho".into(),
+            },
+        )
+        .unwrap();
+        aplicar(&banco, &instalacao, cenario, "21", "10", "erro material").unwrap();
+
+        let alvo = format!(
+            "/sei/controlador.php?acao={GERAR}&acao_origem={GERAR}&arvore=1&id_procedimento=10&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={HASH}"
+        );
+        let corpo = "hdnIdProcedimento=10&hdnFlagDocumentoCadastro=2&rdoNivelAcesso=0&rdoTextoInicial=N&hdnIdDocumento=21&hdnIdSerie=291&txtDescricao=Relacionada";
+        let resposta = responder("POST", &alvo, corpo, &banco, &instalacao, cenario);
+        assert_eq!(resposta.estado, Estado::NaoEncontrado);
     }
 }

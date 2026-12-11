@@ -157,13 +157,153 @@ pub(super) fn responder(
     }
     match assinaturas_externas::listar(banco, &escopo) {
         Ok(itens)
-            if itens
-                .iter()
-                .any(|linha| linha.id == alvo.acesso && linha.cancelamento.is_empty()) =>
+            if itens.iter().any(|linha| {
+                linha.id == alvo.acesso
+                    && linha.cancelamento.is_empty()
+                    && linha.utilizacao.is_empty()
+            }) =>
         {
             alvo.formulario()
         }
         Ok(_) => Resposta::nova(Estado::NaoEncontrado),
         Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use iesei::assinaturas_externas::{Oferta, Usuario, liberar, semear};
+    use iesei::documento_versoes::{DocumentoSimulado, Revisao, guardar};
+    use iesei::processos::{ProcessoSimulado, guardar as guardar_processo};
+    use std::num::NonZeroU32;
+
+    #[test]
+    fn liberacao_utilizada_nao_oferece_nem_aceita_cancelamento() {
+        let mut banco = Connection::open_in_memory().unwrap();
+        iesei::banco_cassettes::iniciar(&banco).unwrap();
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let cenario = "teste-cancelamento";
+
+        guardar_processo(
+            &mut banco,
+            &instalacao,
+            cenario,
+            &ProcessoSimulado {
+                id: "10".into(),
+                numero: "00001.000001/2026-01".into(),
+                unidade_origem: "TESTE".into(),
+                aberto_em: vec!["TESTE".into()],
+                anotacao_origem: None,
+                destinos: vec![],
+            },
+        )
+        .unwrap();
+        guardar(
+            &mut banco,
+            cenario,
+            &DocumentoSimulado {
+                instalacao: instalacao.clone(),
+                id_documento: "21".into(),
+                id_procedimento: "10".into(),
+                numero_processo: "00001.000001/2026-01".into(),
+                numero: "0000101".into(),
+                tipo: "Despacho".into(),
+                revisoes: vec![Revisao {
+                    versao: NonZeroU32::new(1).unwrap(),
+                    usuario: "Teste".into(),
+                    unidade: "TESTE".into(),
+                    modificacao: "26/11/2026".into(),
+                    html_corpo: "<p>Corpo</p>".into(),
+                }],
+            },
+        )
+        .unwrap();
+
+        let escopo = Escopo {
+            instalacao: &instalacao,
+            cenario,
+            processo: "10",
+            documento: "21",
+            unidade: "TESTE",
+        };
+        semear(
+            &banco,
+            &escopo,
+            &Oferta {
+                remetente: "rem@sei.test".into(),
+                usuarios: vec![Usuario {
+                    id: "1".into(),
+                    nome: "Pessoa".into(),
+                    email: "p@sei.test".into(),
+                }],
+            },
+        )
+        .unwrap();
+        let utilizada = liberar(&banco, &escopo, "1", 10).unwrap().unwrap();
+        let ativa = liberar(&banco, &escopo, "1", 10).unwrap().unwrap();
+        banco
+            .execute(
+                "UPDATE sim_assinatura_externa_liberacao SET utilizacao='01/01/2026 10:00' WHERE CAST(id AS TEXT)=?1",
+                [&utilizada],
+            )
+            .unwrap();
+
+        let gerenciamento = super::super::rotear(
+            "GET",
+            &format!("/sei/{}", super::super::url_gerenciar("10", "21")),
+            "",
+            &banco,
+            &instalacao,
+            cenario,
+        )
+        .unwrap();
+        assert_eq!(gerenciamento.estado, Estado::Ok);
+        assert!(
+            gerenciamento
+                .corpo
+                .contains(&format!("id_acesso_externo={ativa}"))
+        );
+        assert!(
+            !gerenciamento
+                .corpo
+                .contains(&format!("id_acesso_externo={utilizada}"))
+        );
+
+        let get_modal = responder(
+            "GET",
+            &format!(
+                "/sei/{}",
+                Alvo {
+                    processo: "10",
+                    documento: "21",
+                    acesso: &utilizada,
+                }
+                .endereco(Endereco::Modal)
+            ),
+            "",
+            &banco,
+            &instalacao,
+            cenario,
+        );
+        assert_eq!(get_modal.estado, Estado::NaoEncontrado);
+
+        let post_cancelar = responder(
+            "POST",
+            &format!(
+                "/sei/{}",
+                Alvo {
+                    processo: "10",
+                    documento: "21",
+                    acesso: &utilizada,
+                }
+                .endereco(Endereco::Formulario)
+            ),
+            "sbmSalvar=Salvar&txaMotivo=Teste",
+            &banco,
+            &instalacao,
+            cenario,
+        );
+        assert_eq!(post_cancelar.estado, Estado::NaoEncontrado);
     }
 }
