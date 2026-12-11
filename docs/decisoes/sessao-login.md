@@ -84,6 +84,24 @@ leituras, só depois da falha tipada de sessão encerrada, conferindo a
 geração sob o lock e nunca na escrita, está no apêndice
 [relogin de leitura](sessao-login/relogin-de-leitura.md) (Refs #200).
 
+## Transições de conta, unidade e perfil
+
+| Evento | Efeito observado |
+| --- | --- |
+| Credenciais mudam e `ies login` valida o Controle gravado | A CLI reutiliza a conta autenticada e deixa as credenciais atuais sem leitura. |
+| `ies login --forcar` ou login sem sessão válida | A CLI autentica com as credenciais atuais e publica uma geração após conferir o Controle e a unidade exigida. |
+| Uma leitura encontra a sessão encerrada | Sob a trava, a CLI distingue uma geração já substituída de uma sessão que precisa de relogin. Se autenticar, usa o arquivo de credenciais configurado e pode trocar de conta se ele mudou. |
+| `--unidade SIGLA` | A CLI exige que a unidade do Controle coincida com a solicitada. |
+| `ies unidade trocar` | A operação muda a unidade da sessão compartilhada pelos comandos que a reutilizam. A releitura verifica o Controle da unidade de destino. |
+| O SEI muda permissões com o mesmo cookie e a mesma unidade | A chave dos links do índice permanece a mesma. O tratamento do comando depende da resposta do SEI. |
+
+O marcador vincula a geração à instalação, ao cookie e à URL do Controle.
+Os dados gravados podem provar que outro comando substituiu a sessão.
+Para provar continuidade da conta, seria preciso vincular a identidade
+ao login. As telas de Controle usadas pelos testes verificam a unidade
+e deixam a conta indeterminada. O efeito de uma mudança de permissões
+sobre links já assinados também segue sem ensaio.
+
 ## Evidências verificáveis
 
 - [Contrato](../../contracts/cli/sessao-login.md) e
