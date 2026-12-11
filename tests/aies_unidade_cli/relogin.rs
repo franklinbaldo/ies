@@ -69,10 +69,7 @@ fn executar_unidade(
     let indice_ausente = indice.parent().unwrap().to_owned();
     let parar = Arc::new(AtomicBool::new(false));
     let parar_proxy = Arc::clone(&parar);
-    let abre_visao_detalhada = matches!(
-        categoria,
-        "listar-processos" | "colunas" | "recebidos" | "gerados"
-    );
+    let abre_visao_detalhada = matches!(categoria, "listar-processos" | "colunas");
     let sobrestados = categoria == "sobrestados";
     let sem_indice = cenario == IndiceNoRelogin::Desligado;
     let proxy_thread = thread::spawn(move || {
