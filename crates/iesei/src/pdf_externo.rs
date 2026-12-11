@@ -51,6 +51,20 @@ pub enum ErroPdfExterno {
     LimiteExcedido,
 }
 
+impl From<documentos::ErroDocumentosSimulados> for ErroPdfExterno {
+    fn from(erro: documentos::ErroDocumentosSimulados) -> Self {
+        match erro {
+            documentos::ErroDocumentosSimulados::Sqlite(erro) => Self::Sqlite(erro),
+            documentos::ErroDocumentosSimulados::EntradaInvalida => Self::EntradaInvalida,
+            documentos::ErroDocumentosSimulados::ProcessoIndisponivel => Self::ProcessoAusente,
+            documentos::ErroDocumentosSimulados::ProcessoNaoAbertoNaUnidade => {
+                Self::ProcessoNaoAbertoNaUnidade
+            }
+            documentos::ErroDocumentosSimulados::TipoIndisponivel => Self::TipoAusente,
+        }
+    }
+}
+
 fn id_valido(id: &str) -> bool {
     !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())
 }
@@ -84,17 +98,7 @@ pub fn semear(
     {
         return Err(ErroPdfExterno::EntradaInvalida);
     }
-    documentos::registrar_processo(banco, origem, cenario, processo).map_err(|e| match e {
-        documentos::ErroDocumentosSimulados::Sqlite(e) => ErroPdfExterno::Sqlite(e),
-        documentos::ErroDocumentosSimulados::EntradaInvalida => ErroPdfExterno::EntradaInvalida,
-        documentos::ErroDocumentosSimulados::ProcessoIndisponivel => {
-            ErroPdfExterno::ProcessoAusente
-        }
-        documentos::ErroDocumentosSimulados::ProcessoNaoAbertoNaUnidade => {
-            ErroPdfExterno::ProcessoNaoAbertoNaUnidade
-        }
-        documentos::ErroDocumentosSimulados::TipoIndisponivel => ErroPdfExterno::TipoAusente,
-    })?;
+    documentos::registrar_processo(banco, origem, cenario, processo)?;
     banco.execute(
         "INSERT INTO externo_tipo (origem, cenario, id_procedimento, id_serie, nome, limite_bytes)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -346,7 +350,7 @@ fn proxima_identidade(
 /// A reserva da identidade é atômica com a criação, sem documento fantasma.
 ///
 /// # Errors
-/// Recusa tipo, temporário ou tamanho incompatível; propaga erro SQLite.
+/// Recusa processo fechado na unidade da oferta ou cadastro incompatível.
 pub fn cadastrar(
     banco: &Connection,
     origem: &Instalacao,
@@ -379,6 +383,7 @@ pub fn cadastrar(
         return Err(ErroPdfExterno::LimiteExcedido);
     }
     let transacao = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
+    documentos::conferir_abertura(&transacao, origem, cenario, id_procedimento)?;
     let (id, numero_sei) = proxima_identidade(&transacao, origem, cenario)?;
     transacao.execute(
         "INSERT INTO externo_documento

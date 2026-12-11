@@ -256,6 +256,135 @@ fn recibo_legado_sem_bytes_nao_publica_pdf_sem_download() {
 }
 
 #[test]
+fn cadastro_apos_fechamento_preserva_recibo_e_nao_reserva_identidade() {
+    use iesei::{
+        documentos_simulados::{self, Tipo},
+        processos::{self, Destino, PedidoEnvio, ProcessoSimulado},
+    };
+
+    let mut banco = Connection::open_in_memory().unwrap();
+    iniciar(&banco).unwrap();
+    let origem = origem();
+    let processo = ProcessoSimulado {
+        id: "7".into(),
+        numero: "00001.000001/2026-01".into(),
+        unidade_origem: "A".into(),
+        aberto_em: vec!["A".into()],
+        anotacao_origem: None,
+        destinos: vec![Destino {
+            id: "2".into(),
+            sigla: "B".into(),
+            descricao: "Unidade B".into(),
+        }],
+    };
+    processos::guardar(&mut banco, &origem, "ensaio", &processo).unwrap();
+    modelo::semear(
+        &banco,
+        &origem,
+        "ensaio",
+        &modelo::Processo {
+            id: "7".into(),
+            nup: processo.numero.clone(),
+            unidade: "A".into(),
+        },
+        &TipoExterno {
+            id: "293".into(),
+            nome: "Anexo".into(),
+            limite_bytes: 1024,
+        },
+    )
+    .unwrap();
+    documentos_simulados::registrar_tipo(
+        &banco,
+        &origem,
+        "ensaio",
+        "7",
+        &Tipo {
+            id: "293".into(),
+            nome: "Documento interno".into(),
+        },
+    )
+    .unwrap();
+    let recibo = modelo::receber_conteudo(
+        &banco,
+        &origem,
+        "ensaio",
+        "7",
+        "prova.pdf",
+        b"%PDF-1.7\nconteudo",
+    )
+    .unwrap();
+
+    processos::enviar(
+        &banco,
+        &origem,
+        "ensaio",
+        PedidoEnvio {
+            id: "7",
+            id_destino: "2",
+            manter_aberto: false,
+            remover_anotacoes: false,
+        },
+    )
+    .unwrap();
+    assert!(matches!(
+        documentos_simulados::criar(&banco, &origem, "ensaio", "7", "293", "Interno"),
+        Err(documentos_simulados::ErroDocumentosSimulados::ProcessoNaoAbertoNaUnidade)
+    ));
+    assert!(matches!(
+        modelo::cadastrar(&banco, &origem, "ensaio", "7", "293", recibo.id),
+        Err(modelo::ErroPdfExterno::ProcessoNaoAbertoNaUnidade)
+    ));
+    let cadastrar_na_rota = |banco: &Connection| {
+        let corpo = format!(
+            "selSerie=293&hdnFlagDocumentoCadastro=2&hdnAnexos=upload-{}%C2%B1prova.pdf",
+            recibo.id
+        );
+        anti_ies::pdf_externo::atender(
+            "POST",
+            "controlador.php?acao=documento_receber&id_procedimento=7",
+            corpo.as_bytes(),
+            banco,
+            &origem,
+            "ensaio",
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        cadastrar_na_rota(&banco).estado,
+        anti_ies::Estado::RequisicaoInvalida
+    );
+    assert_eq!(
+        banco
+            .query_row("SELECT count(*) FROM externo_upload", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    assert!(
+        modelo::documentos(&banco, &origem, "ensaio", "7")
+            .unwrap()
+            .is_empty()
+    );
+
+    processos::guardar(&mut banco, &origem, "ensaio", &processo).unwrap();
+    assert_eq!(
+        cadastrar_na_rota(&banco).estado,
+        anti_ies::Estado::Redirecionamento
+    );
+    let documentos = modelo::documentos(&banco, &origem, "ensaio", "7").unwrap();
+    let [documento] = documentos.as_slice() else {
+        panic!("esperava um único cadastro definitivo");
+    };
+    assert_eq!(documento.id, 1);
+    assert_eq!(documento.id_publico(), "8000000000001");
+    assert_eq!(
+        modelo::conteudo_do_anexo(&banco, &origem, "ensaio", "1").unwrap(),
+        Some(b"%PDF-1.7\nconteudo".to_vec())
+    );
+}
+
+#[test]
 fn bdd_332_03_multipart_com_campo_adicional_preserva_pdf_e_cadastro() {
     let banco = Connection::open_in_memory().unwrap();
     iniciar(&banco).unwrap();
