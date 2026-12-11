@@ -35,7 +35,8 @@ pub(crate) struct PedidoDaConclusao<'a> {
 }
 
 /// Como a barra oferece concluir.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum FormaDaConclusao {
     /// Link da tela "Conclusão de Processo" e POST de Salvar (4.1, 5.0).
     Tela,

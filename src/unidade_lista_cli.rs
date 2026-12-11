@@ -103,6 +103,18 @@ pub(crate) enum ErroSaidaDaCaixaDetalhada {
     Serializacao(#[from] serde_json::Error),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum EstadoGravacaoArquivo {
+    Gravado,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EscopoExportacaoCaixa {
+    CaixaDetalhadaVerificada,
+}
+
 /// D é modo de exibição da sessão, não categoria: uma lista, sem `categoria`.
 pub(crate) fn mostrar_caixa_detalhada(
     leitura: &LeituraDetalhada,
@@ -117,9 +129,9 @@ pub(crate) fn mostrar_caixa_detalhada(
         let bytes = arquivo_caixa::gravar(caminho, &saida)?;
         if json_mode {
             let mut valor = json!({
-                "arquivo": "gravado",
+                "arquivo": EstadoGravacaoArquivo::Gravado,
                 "bytes": bytes,
-                "escopo": "caixa_detalhada_verificada"
+                "escopo": EscopoExportacaoCaixa::CaixaDetalhadaVerificada
             });
             relogin_cli::anotar_com_total(&mut valor, nota);
             indice_local::anexar_avisos(&mut valor, indice);
@@ -183,3 +195,17 @@ fn humano_da_detalhada(leitura: &LeituraDetalhada) -> String {
 #[cfg(test)]
 #[path = "unidade_lista_cli/tests_faixa.rs"]
 mod tests_faixa;
+
+#[cfg(test)]
+mod testes_recibo {
+    use super::*;
+
+    #[test]
+    fn exportacao_caixa_preserva_strings_legadas() {
+        assert_eq!(json!(EstadoGravacaoArquivo::Gravado), json!("gravado"));
+        assert_eq!(
+            json!(EscopoExportacaoCaixa::CaixaDetalhadaVerificada),
+            json!("caixa_detalhada_verificada")
+        );
+    }
+}

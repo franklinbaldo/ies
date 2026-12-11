@@ -15,6 +15,7 @@ use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use crate::{Cli, Domain, Processo, ProcessoAcao};
 use anyhow::{Context, ensure};
 use iesei::pontos_de_controle::Ponto;
+#[cfg(test)]
 use serde_json::json;
 
 const SEM_PONTO: &str = "null";
@@ -172,7 +173,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
             };
             let solicitado = pedido.map(|p| p.id.as_str());
             let estado = if antes.ponto_atual.as_deref() == solicitado {
-                "sem_alteracao"
+                EstadoAlteracaoPonto::SemAlteracao
             } else {
                 let tela = TelaServida {
                     url: &link,
@@ -200,24 +201,29 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                         .context(INCERTO)?;
                     let depois = ler_tela(&nova, &instalacao, &id, &link).context(INCERTO)?;
                     conferir_efeito(&antes, &depois, pedido)?;
-                    "confirmado"
+                    EstadoAlteracaoPonto::Confirmado
                 } else {
-                    "previa"
+                    EstadoAlteracaoPonto::Previa
                 }
             };
             if cli.json {
-                let mut saida = json!({
-                    "nup": numero.as_str(), "id_procedimento": id, "unidade": unidade,
-                    "ponto_anterior": antes.ponto_atual, "ponto_solicitado": solicitado,
-                    "estado": estado, "requisicoes": rede.feitas(),
-                });
+                let mut saida = serde_json::to_value(ReciboAlteracaoPonto {
+                    nup: numero.as_str(),
+                    id_procedimento: &id,
+                    unidade: unidade.as_deref(),
+                    ponto_anterior: antes.ponto_atual.as_deref(),
+                    ponto_solicitado: solicitado,
+                    estado,
+                    requisicoes: rede.feitas(),
+                })?;
                 crate::indice_local::anexar_avisos(&mut saida, indice);
                 println!("{saida}");
             } else {
                 let rotulo = pedido.map_or("Sem ponto de controle", |p| p.rotulo.as_str());
                 println!(
-                    "Ponto de controle do processo {}: {rotulo} ({estado})",
-                    numero.as_str()
+                    "Ponto de controle do processo {}: {rotulo} ({})",
+                    numero.as_str(),
+                    estado.codigo()
                 );
             }
             Ok(())
@@ -225,5 +231,73 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
     ))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoAlteracaoPonto {
+    SemAlteracao,
+    Previa,
+    Confirmado,
+}
+
+impl EstadoAlteracaoPonto {
+    const fn codigo(self) -> &'static str {
+        match self {
+            Self::SemAlteracao => "sem_alteracao",
+            Self::Previa => "previa",
+            Self::Confirmado => "confirmado",
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct ReciboAlteracaoPonto<'a> {
+    nup: &'a str,
+    id_procedimento: &'a str,
+    unidade: Option<&'a str>,
+    ponto_anterior: Option<&'a str>,
+    ponto_solicitado: Option<&'a str>,
+    estado: EstadoAlteracaoPonto,
+    requisicoes: u8,
+}
+
 #[cfg(test)]
 mod acervo;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recibo_ponto_de_controle_preserva_json_legado() {
+        for (estado, texto) in [
+            (EstadoAlteracaoPonto::SemAlteracao, "sem_alteracao"),
+            (EstadoAlteracaoPonto::Previa, "previa"),
+            (EstadoAlteracaoPonto::Confirmado, "confirmado"),
+        ] {
+            let novo = serde_json::to_value(ReciboAlteracaoPonto {
+                nup: "00001.000001/2026-01",
+                id_procedimento: "20",
+                unidade: Some("TESTE"),
+                ponto_anterior: Some("1"),
+                ponto_solicitado: None,
+                estado,
+                requisicoes: 3,
+            })
+            .unwrap();
+            let legado = json!({
+                "nup": "00001.000001/2026-01",
+                "id_procedimento": "20",
+                "unidade": Some("TESTE"),
+                "ponto_anterior": Some("1"),
+                "ponto_solicitado": None::<&str>,
+                "estado": texto,
+                "requisicoes": 3,
+            });
+            assert_eq!(novo, legado);
+            assert_eq!(
+                serde_json::to_string(&novo).unwrap(),
+                serde_json::to_string(&legado).unwrap()
+            );
+        }
+    }
+}

@@ -63,7 +63,7 @@ struct Saida<'a> {
     alterado: bool,
     confirmado: bool,
     numero: &'a str,
-    origem: &'static str,
+    origem: crate::processo_concluir_cli::OrigemDoRecibo,
     requisicoes: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     resposta_inesperada: Option<RespostaInesperada>,
@@ -78,7 +78,7 @@ fn saida(r: &Resultado) -> Saida<'_> {
         alterado: r.total_depois.is_some(),
         confirmado: r.confirmado,
         numero: &r.numero,
-        origem: "web",
+        origem: crate::processo_concluir_cli::OrigemDoRecibo::Web,
         requisicoes: r.requisicoes,
         resposta_inesperada: r.resposta_inesperada,
         texto: &r.texto,

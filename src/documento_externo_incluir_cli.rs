@@ -13,6 +13,17 @@ use crate::{Cli, Documento, DocumentoAcao, Domain, Processo, ProcessoAcao};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum EscopoInclusaoExterna {
+    InspecaoLocal,
+    InspecaoLocalLote,
+    PreviaWeb,
+    PreviaWebLote,
+    ConfirmacaoWeb,
+    ConfirmacaoWebLote,
+}
+
 /// Tipo externo vazio ou com caractere de controle: erro de uso (saída 2),
 /// antes de qualquer arquivo ou requisição.
 #[derive(Debug, thiserror::Error)]
@@ -43,7 +54,7 @@ fn apresentar_inspecao_local(
         println!(
             "{}",
             json!({
-                "escopo": "inspecao_local",
+                "escopo": EscopoInclusaoExterna::InspecaoLocal,
                 "processo": processo.as_str(),
                 "tipo_solicitado": tipo,
                 "arquivo": {
@@ -143,7 +154,7 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
             )?;
             if cli.json {
                 let mut valor = json!({
-                    "escopo": "previa_web",
+                    "escopo": EscopoInclusaoExterna::PreviaWeb,
                     "processo": processo.as_str(),
                     "tipo_solicitado": tipo,
                     "id_tipo": previa.id_tipo,
@@ -232,7 +243,7 @@ fn incluir_lote(
             }
             if cli.json {
                 let mut valor = json!({
-                    "escopo": "previa_web_lote",
+                    "escopo": EscopoInclusaoExterna::PreviaWebLote,
                     "processo": processo.as_str(),
                     "tipo_solicitado": tipo,
                     "itens": itens,
@@ -267,7 +278,7 @@ fn incluir_lote(
         println!(
             "{}",
             json!({
-                "escopo": "inspecao_local_lote",
+                "escopo": EscopoInclusaoExterna::InspecaoLocalLote,
                 "processo": processo.as_str(),
                 "tipo_solicitado": tipo,
                 "itens": pdfs.iter().map(arquivo_json).collect::<Vec<_>>(),
@@ -290,4 +301,29 @@ fn arquivo_json(pdf: &crate::documento_externo_incluir::PdfLocal) -> serde_json:
         "tamanho_bytes": pdf.tamanho_bytes,
         "sha256": pdf.sha256
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escopo_inclusao_externa_preserva_strings_legadas() {
+        for (escopo, texto) in [
+            (EscopoInclusaoExterna::InspecaoLocal, "inspecao_local"),
+            (
+                EscopoInclusaoExterna::InspecaoLocalLote,
+                "inspecao_local_lote",
+            ),
+            (EscopoInclusaoExterna::PreviaWeb, "previa_web"),
+            (EscopoInclusaoExterna::PreviaWebLote, "previa_web_lote"),
+            (EscopoInclusaoExterna::ConfirmacaoWeb, "confirmacao_web"),
+            (
+                EscopoInclusaoExterna::ConfirmacaoWebLote,
+                "confirmacao_web_lote",
+            ),
+        ] {
+            assert_eq!(json!(escopo), json!(texto));
+        }
+    }
 }

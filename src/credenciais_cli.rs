@@ -5,6 +5,7 @@
 use crate::cofre::{self, ChaveDoCofre, ErroCofre};
 use crate::instalacao::Instalacao;
 use clap::{Args, Subcommand};
+#[cfg(test)]
 use serde_json::json;
 
 #[derive(Debug, Args)]
@@ -72,6 +73,32 @@ pub(crate) fn ler_senha_sem_eco(pergunta: &str) -> Result<String, ErroCredenciai
     Ok(senha)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoSenhaCofre {
+    Gravada,
+    Presente,
+    Ausente,
+    Excluida,
+}
+
+impl EstadoSenhaCofre {
+    const fn codigo(self) -> &'static str {
+        match self {
+            Self::Gravada => "gravada",
+            Self::Presente => "presente",
+            Self::Ausente => "ausente",
+            Self::Excluida => "excluida",
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct ReciboCredenciais<'a> {
+    cofre: &'a str,
+    senha: EstadoSenhaCofre,
+}
+
 pub(crate) fn executar(args: &CredenciaisArgs, json_mode: bool) -> anyhow::Result<()> {
     let travar_edicao = || {
         std::env::home_dir()
@@ -87,14 +114,14 @@ pub(crate) fn executar(args: &CredenciaisArgs, json_mode: bool) -> anyhow::Resul
             let senha = ler_senha_sem_eco("Senha (não aparece ao digitar): ")?;
             let _trava = travar_edicao()?;
             cofre::salvar(&chave, &senha)?;
-            ("gravada", chave)
+            (EstadoSenhaCofre::Gravada, chave)
         }
         ComandoCredenciais::Status(entrada) => {
             let chave = ChaveDoCofre::nova(&entrada.origem, &entrada.usuario);
             let estado = if cofre::obter(&chave)?.is_some() {
-                "presente"
+                EstadoSenhaCofre::Presente
             } else {
-                "ausente"
+                EstadoSenhaCofre::Ausente
             };
             (estado, chave)
         }
@@ -105,10 +132,17 @@ pub(crate) fn executar(args: &CredenciaisArgs, json_mode: bool) -> anyhow::Resul
         }
     };
     if json_mode {
-        println!("{}", json!({"cofre": chave.servico(), "senha": estado}));
+        println!(
+            "{}",
+            serde_json::to_string(&ReciboCredenciais {
+                cofre: chave.servico(),
+                senha: estado,
+            })?
+        );
     } else {
         println!(
-            "IES: senha {estado} no cofre do sistema ({}).",
+            "IES: senha {} no cofre do sistema ({}).",
+            estado.codigo(),
             chave.servico()
         );
     }
@@ -117,12 +151,16 @@ pub(crate) fn executar(args: &CredenciaisArgs, json_mode: bool) -> anyhow::Resul
 
 /// `excluida` ou, se não havia entrada, `ausente`; sucesso só quando a
 /// releitura não acha mais a senha.
-fn excluir_e_conferir(chave: &ChaveDoCofre) -> Result<&'static str, ErroCredenciais> {
+fn excluir_e_conferir(chave: &ChaveDoCofre) -> Result<EstadoSenhaCofre, ErroCredenciais> {
     let havia = cofre::excluir(chave)?;
     if cofre::obter(chave)?.is_some() {
         return Err(ErroCredenciais::SenhaPresenteAposExcluir);
     }
-    Ok(if havia { "excluida" } else { "ausente" })
+    Ok(if havia {
+        EstadoSenhaCofre::Excluida
+    } else {
+        EstadoSenhaCofre::Ausente
+    })
 }
 
 #[cfg(test)]
@@ -137,11 +175,42 @@ mod tests {
     }
 
     #[test]
+    fn recibo_credenciais_preserva_json_legado() {
+        for (estado, texto) in [
+            (EstadoSenhaCofre::Gravada, "gravada"),
+            (EstadoSenhaCofre::Presente, "presente"),
+            (EstadoSenhaCofre::Ausente, "ausente"),
+            (EstadoSenhaCofre::Excluida, "excluida"),
+        ] {
+            let novo = serde_json::to_value(ReciboCredenciais {
+                cofre: "ies-sei:https://sei.exemplo",
+                senha: estado,
+            })
+            .unwrap();
+            let legado = json!({
+                "cofre": "ies-sei:https://sei.exemplo",
+                "senha": texto,
+            });
+            assert_eq!(novo, legado);
+            assert_eq!(
+                serde_json::to_string(&novo).unwrap(),
+                serde_json::to_string(&legado).unwrap()
+            );
+        }
+    }
+
+    #[test]
     fn excluir_confere_pela_releitura() {
         let chave = chave("credenciais-excluir.test");
-        assert_eq!(excluir_e_conferir(&chave).unwrap(), "ausente");
+        assert_eq!(
+            excluir_e_conferir(&chave).unwrap(),
+            EstadoSenhaCofre::Ausente
+        );
         cofre::salvar(&chave, "senha-falsa").unwrap();
-        assert_eq!(excluir_e_conferir(&chave).unwrap(), "excluida");
+        assert_eq!(
+            excluir_e_conferir(&chave).unwrap(),
+            EstadoSenhaCofre::Excluida
+        );
         assert_eq!(cofre::obter(&chave), Ok(None));
     }
 

@@ -71,6 +71,33 @@ impl EvidenciaDoLote {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoInclusao {
+    Previa,
+    Confirmado,
+}
+
+impl EstadoInclusao {
+    const fn codigo(self) -> &'static str {
+        match self {
+            Self::Previa => "previa",
+            Self::Confirmado => "confirmado",
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct ReciboInclusao<'a> {
+    estado: EstadoInclusao,
+    unidade: &'a str,
+    processos: &'a [NumeroProcesso],
+    tipo: &'a str,
+    modelo: &'a str,
+    documentos: &'a [Incluido],
+    requisicoes: u8,
+}
+
 fn recibo_humano(
     unidade: &str,
     tipo: &str,
@@ -79,11 +106,16 @@ fn recibo_humano(
     incluidos: &[Incluido],
     confirmar: bool,
 ) -> String {
-    let estado = if confirmar { "confirmado" } else { "previa" };
+    let estado = if confirmar {
+        EstadoInclusao::Confirmado
+    } else {
+        EstadoInclusao::Previa
+    };
     let mut linhas = vec![
         format!(
-            "Inclusão de {tipo:?} em {} processos ({estado})",
-            processos.len()
+            "Inclusão de {tipo:?} em {} processos ({})",
+            processos.len(),
+            estado.codigo()
         ),
         format!("Unidade: {unidade:?}; modelo SEI: {modelo:?}; acesso: público"),
     ];
@@ -350,17 +382,21 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                     .erro(causa, cli.json));
                 }
             }
-            let estado = if *confirmar { "confirmado" } else { "previa" };
+            let estado = if *confirmar {
+                EstadoInclusao::Confirmado
+            } else {
+                EstadoInclusao::Previa
+            };
             if cli.json {
-                let mut valor = serde_json::json!({
-                    "estado": estado,
-                    "unidade": unidade,
-                    "processos": processos,
-                    "tipo": tipo,
-                    "modelo": modelo.as_str(),
-                    "documentos": incluidos,
-                    "requisicoes": rede.feitas(),
-                });
+                let mut valor = serde_json::to_value(ReciboInclusao {
+                    estado,
+                    unidade: &unidade,
+                    processos,
+                    tipo,
+                    modelo: modelo.as_str(),
+                    documentos: &incluidos,
+                    requisicoes: rede.feitas(),
+                })?;
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
             } else {
@@ -384,6 +420,49 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recibo_inclusao_preserva_json_legado() {
+        let processos = [
+            NumeroProcesso::novo("00001.000001/2026-01").unwrap(),
+            NumeroProcesso::novo("00001.000002/2026-02").unwrap(),
+        ];
+        let docs = [Incluido {
+            processo: "00001.000001/2026-01".into(),
+            id_procedimento: "1".into(),
+            documento: "001".into(),
+            id_documento: "2".into(),
+        }];
+        for (estado, texto) in [
+            (EstadoInclusao::Previa, "previa"),
+            (EstadoInclusao::Confirmado, "confirmado"),
+        ] {
+            let novo = serde_json::to_value(ReciboInclusao {
+                estado,
+                unidade: "TESTE",
+                processos: &processos,
+                tipo: "Despacho",
+                modelo: "007",
+                documentos: &docs,
+                requisicoes: 5,
+            })
+            .unwrap();
+            let legado = serde_json::json!({
+                "estado": texto,
+                "unidade": "TESTE",
+                "processos": &processos,
+                "tipo": "Despacho",
+                "modelo": "007",
+                "documentos": &docs,
+                "requisicoes": 5,
+            });
+            assert_eq!(novo, legado);
+            assert_eq!(
+                serde_json::to_string(&novo).unwrap(),
+                serde_json::to_string(&legado).unwrap()
+            );
+        }
+    }
 
     #[test]
     fn recibo_humano_exibe_destinos_modelo_e_efeito() {

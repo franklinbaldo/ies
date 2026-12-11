@@ -12,12 +12,24 @@ pub(crate) enum Tipo {
     Processo,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoCandidato {
+    Candidato,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EscopoReferencias {
+    TextoExtraidoOffline,
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize)]
 struct Candidato {
     tipo: Tipo,
     texto: String,
     ocorrencias: usize,
-    estado: &'static str,
+    estado: EstadoCandidato,
 }
 
 fn separador(segmentos: &mut Vec<String>, corrente: &mut String) {
@@ -195,7 +207,7 @@ fn inventariar(
                     tipo,
                     texto: texto.to_owned(),
                     ocorrencias: 1,
-                    estado: "candidato",
+                    estado: EstadoCandidato::Candidato,
                 });
             }
         }
@@ -241,7 +253,7 @@ pub(crate) fn tentar_inventariar(cli: &Cli) -> Option<anyhow::Result<()>> {
             println!(
                 "{}",
                 serde_json::json!({
-                    "escopo": "texto_extraido_offline",
+                    "escopo": EscopoReferencias::TextoExtraidoOffline,
                     "candidatos": candidatos
                 })
             );

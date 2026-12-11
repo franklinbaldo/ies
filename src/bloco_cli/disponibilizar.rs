@@ -189,8 +189,8 @@ fn observar<V: EnvioDoControle>(
 struct Recibo {
     bloco: String,
     unidade: String,
-    antes: &'static str,
-    pretendido: &'static str,
+    antes: EstadoDoBloco,
+    pretendido: EstadoDoBloco,
     disponibilizado: bool,
 }
 
@@ -247,8 +247,8 @@ fn executar_via<V: EnvioDoControle>(
     Ok(Recibo {
         bloco: numero,
         unidade: esperada.unidade,
-        antes: "Gerado",
-        pretendido: "Disponibilizado",
+        antes: EstadoDoBloco::Gerado,
+        pretendido: EstadoDoBloco::Disponibilizado,
         disponibilizado: confirmar,
     })
 }
@@ -280,4 +280,33 @@ pub(super) fn executar(cli: &Cli, alvo: u64, confirmar: bool) -> anyhow::Result<
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recibo_disponibilizar_preserva_json_legado() {
+        let novo = serde_json::to_value(Recibo {
+            bloco: "42".into(),
+            unidade: "TESTE".into(),
+            antes: EstadoDoBloco::Gerado,
+            pretendido: EstadoDoBloco::Disponibilizado,
+            disponibilizado: false,
+        })
+        .unwrap();
+        let legado = serde_json::json!({
+            "bloco": "42",
+            "unidade": "TESTE",
+            "antes": "Gerado",
+            "pretendido": "Disponibilizado",
+            "disponibilizado": false,
+        });
+        assert_eq!(novo, legado);
+        assert_eq!(
+            serde_json::to_string(&novo).unwrap(),
+            serde_json::to_string(&legado).unwrap()
+        );
+    }
 }

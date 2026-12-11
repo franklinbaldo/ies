@@ -4,9 +4,25 @@
 use serde::{Serialize, Serializer};
 use std::collections::HashSet;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SituacaoDoRetorno {
+    Aguardando,
+    Devolver,
+}
+
+impl SituacaoDoRetorno {
+    pub(crate) const fn como_texto(self) -> &'static str {
+        match self {
+            Self::Aguardando => "aguardando",
+            Self::Devolver => "devolver",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Retorno {
-    pub(crate) situacao: &'static str,
+    pub(crate) situacao: SituacaoDoRetorno,
     pub(crate) numero: String,
     pub(crate) unidade: String,
     pub(crate) data_programada: String,
@@ -71,12 +87,12 @@ fn identificador(s: &str) -> String {
         .join(" ")
 }
 
-fn situacao_da_tabela(summary: &str) -> Option<&'static str> {
+fn situacao_da_tabela(summary: &str) -> Option<SituacaoDoRetorno> {
     let nome = identificador(summary);
     if nome.contains("aguardando retorno") {
-        Some("aguardando")
+        Some(SituacaoDoRetorno::Aguardando)
     } else if nome.contains("para devolver") {
-        Some("devolver")
+        Some(SituacaoDoRetorno::Devolver)
     } else {
         None
     }
@@ -90,7 +106,7 @@ pub(crate) fn data_valida(s: &str) -> bool {
 
 fn ler_tabela(
     tabela: crate::tela_html::Elemento<'_>,
-    situacao: &'static str,
+    situacao: SituacaoDoRetorno,
 ) -> Result<Vec<Retorno>, ErroRetornos> {
     let legendas: Vec<_> = tabela.elementos("caption").collect();
     let [legenda] = legendas.as_slice() else {
@@ -204,8 +220,8 @@ pub(crate) fn extrair_retornos(
     let mut area_aguardando_com_tabela = false;
     for no in dom.elementos("div") {
         let situacao = match no.atributo("id") {
-            Some("divAguardandoAreaTabela") => "aguardando",
-            Some("divDevolverAreaTabela") => "devolver",
+            Some("divAguardandoAreaTabela") => SituacaoDoRetorno::Aguardando,
+            Some("divDevolverAreaTabela") => SituacaoDoRetorno::Devolver,
             _ => continue,
         };
         // Duas areas com o mesmo id nao permitem provar a completude,
@@ -213,7 +229,7 @@ pub(crate) fn extrair_retornos(
         if !areas_observadas.insert(situacao) {
             return Err(ErroRetornos::TelaDeRetornosDesconhecida);
         }
-        if situacao == "aguardando" {
+        if situacao == SituacaoDoRetorno::Aguardando {
             areas_aguardando += 1;
             let mut reconhecidas = Vec::new();
             for no in no.elementos("table") {
@@ -223,32 +239,32 @@ pub(crate) fn extrair_retornos(
                     reconhecidas.push(tipo);
                 }
             }
-            area_aguardando_com_tabela = reconhecidas == ["aguardando"];
+            area_aguardando_com_tabela = reconhecidas == [SituacaoDoRetorno::Aguardando];
         }
         if identificador(&texto(no)) == "nenhum registro encontrado." && !vazios.insert(situacao) {
             return Err(ErroRetornos::TelaDeRetornosDesconhecida);
         }
     }
-    if areas_observadas.contains("devolver")
-        && !situacoes.contains("devolver")
-        && !vazios.contains("devolver")
+    if areas_observadas.contains(&SituacaoDoRetorno::Devolver)
+        && !situacoes.contains(&SituacaoDoRetorno::Devolver)
+        && !vazios.contains(&SituacaoDoRetorno::Devolver)
     {
         return Err(ErroRetornos::ListaDeRetornosIncompleta);
     }
     if !situacoes.is_empty() {
-        let duas_situacoes = ["aguardando", "devolver"]
+        let duas_situacoes = [SituacaoDoRetorno::Aguardando, SituacaoDoRetorno::Devolver]
             .iter()
             .all(|situacao| situacoes.contains(situacao) || vazios.contains(situacao));
         let area_mensal_observada = areas_aguardando == 1
             && area_aguardando_com_tabela
             && situacoes.len() == 1
-            && situacoes.contains("aguardando");
+            && situacoes.contains(&SituacaoDoRetorno::Aguardando);
         if duas_situacoes || area_mensal_observada {
             Ok(lista)
         } else {
             Err(ErroRetornos::ListaDeRetornosIncompleta)
         }
-    } else if vazios.contains("aguardando") {
+    } else if vazios.contains(&SituacaoDoRetorno::Aguardando) {
         Ok(Vec::new())
     } else {
         Err(ErroRetornos::TelaDeRetornosDesconhecida)
@@ -277,9 +293,9 @@ mod tests {
         ));
         let itens = extrair_retornos(&html).unwrap();
         assert_eq!(itens.len(), 2);
-        assert_eq!(itens[0].situacao, "aguardando");
+        assert_eq!(itens[0].situacao, SituacaoDoRetorno::Aguardando);
         assert_eq!(itens[0].numero, "NUP-A");
-        assert_eq!(itens[1].situacao, "devolver");
+        assert_eq!(itens[1].situacao, SituacaoDoRetorno::Devolver);
         assert_eq!(itens[1].unidade, "U2");
     }
     #[test]
@@ -353,7 +369,7 @@ mod tests {
         ));
         let itens = extrair_retornos(&html).unwrap();
         assert_eq!(itens.len(), 1);
-        assert_eq!(itens[0].situacao, "aguardando");
+        assert_eq!(itens[0].situacao, SituacaoDoRetorno::Aguardando);
     }
     #[test]
     fn tabela_unica_com_outra_area_explicitamente_vazia_pode_ser_lida() {
@@ -364,7 +380,7 @@ mod tests {
         );
         let itens = extrair_retornos(&html).unwrap();
         assert_eq!(itens.len(), 1);
-        assert_eq!(itens[0].situacao, "aguardando");
+        assert_eq!(itens[0].situacao, SituacaoDoRetorno::Aguardando);
     }
     #[test]
     fn area_aguardando_duplicada_nao_parece_mes_vazio_completo() {
@@ -429,8 +445,13 @@ mod tests {
         assert_eq!(itens[0].retornado_em, DataDeRetorno::Pendente);
         assert_eq!(itens[0].prazo_restante, PrazoRestante::SemPrazo);
         let json = serde_json::to_value(&itens[0]).unwrap();
+        assert_eq!(json["situacao"], "aguardando");
         assert_eq!(json["data_retorno"], "pendente");
         assert_eq!(json["prazo_restante"], "sem_prazo");
+        assert_eq!(
+            serde_json::json!(SituacaoDoRetorno::Devolver),
+            serde_json::json!("devolver")
+        );
     }
     #[test]
     fn celulas_preenchidas_sao_lidas_como_fato() {

@@ -128,7 +128,7 @@ fn conferir_casos(casos: &[(&str, &[&str])]) {
         let textos: Vec<_> = candidatos
             .iter()
             .flat_map(|c| {
-                assert_eq!(c.estado, "candidato");
+                assert_eq!(c.estado, EstadoCandidato::Candidato);
                 std::iter::repeat_n(c.texto.as_str(), c.ocorrencias)
             })
             .collect();
@@ -151,4 +151,27 @@ fn exclui_autorreferencia_e_preserva_tipo_e_contagem() {
     assert_eq!(candidatos[0].ocorrencias, 2);
     assert_eq!(candidatos[1].tipo, Tipo::Processo);
     assert_eq!(candidatos[1].texto, "23106.001630/2026-66");
+}
+
+#[test]
+fn recibo_referencias_preserva_json_legado() {
+    let novo = serde_json::json!({
+        "escopo": EscopoReferencias::TextoExtraidoOffline,
+        "candidatos": [Candidato {
+            tipo: Tipo::Documento,
+            texto: "0012345678".to_owned(),
+            ocorrencias: 1,
+            estado: EstadoCandidato::Candidato,
+        }],
+    });
+    let legado = serde_json::json!({
+        "escopo": "texto_extraido_offline",
+        "candidatos": [{
+            "tipo": "documento",
+            "texto": "0012345678",
+            "ocorrencias": 1,
+            "estado": "candidato",
+        }],
+    });
+    assert_eq!(novo, legado);
 }

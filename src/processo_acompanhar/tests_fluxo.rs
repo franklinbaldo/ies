@@ -115,7 +115,15 @@ fn deixar_grupo_ausente_nao_seleciona_outro_grupo() {
         previa(sessao, &pedido, indice, roteiro)
     });
     let plano = resultado.expect("grupo G ausente: informar no-op, não recusar por H");
-    assert_eq!(plano.operacao, "deixar");
+    assert_eq!(plano.operacao, OperacaoAcompanhamento::Deixar);
+    assert_eq!(
+        serde_json::json!(OperacaoAcompanhamento::Acompanhar),
+        serde_json::json!("acompanhar")
+    );
+    assert_eq!(
+        serde_json::json!(OperacaoAcompanhamento::Deixar),
+        serde_json::json!("deixar")
+    );
     assert_eq!(plano.grupo, "G");
     assert!(plano.id_de_remocao.is_none());
     assert!(plano.estado.ja_estava());

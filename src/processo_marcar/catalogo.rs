@@ -211,7 +211,7 @@ fn saida_previa(
             json!({
                 "nup": nup.as_str(), "id_procedimento": id, "unidade": unidade,
                 "marcador": format!("{}#{}", rotulo.id, rotulo.nome),
-                "texto": texto, "acao": "atribuir", "origem": "web",
+                "texto": texto, "acao": Operacao::Atribuir, "origem": "web",
                 "confirmado": false, "alterado": false,
                 "nada_a_fazer": nada_a_fazer,
                 "retirada_possivel": false, "requisicoes": requisicoes,
@@ -460,7 +460,7 @@ fn saida_confirmada(
             json!({
                 "nup": nup.as_str(), "id_procedimento": id, "unidade": unidade,
                 "marcador": format!("{}#{}", rotulo.id, rotulo.nome),
-                "texto": texto, "acao": "atribuir", "origem": "web",
+                "texto": texto, "acao": Operacao::Atribuir, "origem": "web",
                 "confirmado": true, "alterado": true,
                 "nada_a_fazer": false, "requisicoes": requisicoes,
             })

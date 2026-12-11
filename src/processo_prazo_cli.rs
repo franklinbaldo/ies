@@ -152,6 +152,15 @@ fn previsualizar(
     Ok(())
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub(super) enum PrazoAtualJson {
+    SemPrazo,
+    Data { data: String },
+    Dias { dias: u16 },
+    Concluido,
+}
+
 /// Publica a prévia lida, sem escrever: estado atual, pedido e campos.
 fn publicar_previa(
     cli: &Cli,
@@ -163,10 +172,12 @@ fn publicar_previa(
     confirmado: bool,
 ) {
     let atual = match &tela.estado {
-        EstadoDoPrazo::SemPrazo => json!({"tipo": "sem_prazo"}),
-        EstadoDoPrazo::Data(data) => json!({"tipo": "data", "data": data.to_string()}),
-        EstadoDoPrazo::Dias(dias) => json!({"tipo": "dias", "dias": dias}),
-        EstadoDoPrazo::Concluido => json!({"tipo": "concluido"}),
+        EstadoDoPrazo::SemPrazo => json!(PrazoAtualJson::SemPrazo),
+        EstadoDoPrazo::Data(data) => json!(PrazoAtualJson::Data {
+            data: data.to_string(),
+        }),
+        EstadoDoPrazo::Dias(dias) => json!(PrazoAtualJson::Dias { dias: *dias }),
+        EstadoDoPrazo::Concluido => json!(PrazoAtualJson::Concluido),
     };
     // `solicitado` só existe para `--ate` e `--dias`; sem valor, a chave sai.
     let solicitado = match pedido {
@@ -319,6 +330,28 @@ mod tests {
         assert_eq!(
             crate::processo_prazo::data_do_prazo("31/02/2027"),
             Err(ErroPrazo::DataInvalida)
+        );
+    }
+
+    #[test]
+    fn prazo_atual_json_serializa_com_strings_legadas() {
+        assert_eq!(
+            json!(PrazoAtualJson::SemPrazo),
+            json!({"tipo": "sem_prazo"})
+        );
+        assert_eq!(
+            json!(PrazoAtualJson::Data {
+                data: "31/12/2026".to_owned()
+            }),
+            json!({"tipo": "data", "data": "31/12/2026"})
+        );
+        assert_eq!(
+            json!(PrazoAtualJson::Dias { dias: 10 }),
+            json!({"tipo": "dias", "dias": 10})
+        );
+        assert_eq!(
+            json!(PrazoAtualJson::Concluido),
+            json!({"tipo": "concluido"})
         );
     }
 }

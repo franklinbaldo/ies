@@ -1,6 +1,6 @@
 mod formulario;
 
-use super::{ErroCatalogo, Estado, Selecao, ler_para_listagem};
+use super::{ErroCatalogo, EscopoTotalCatalogo, Estado, Selecao, ler_para_listagem};
 use crate::cassette::acervo::gravacao;
 use crate::cassette::{ZipDoAcervo, archive_filename, conferir_cassette_ate, html_da_resposta};
 use crate::legenda::Faixa;
@@ -28,7 +28,7 @@ fn catalogo_get(resposta: &gravacao::Resposta<'_>) -> HtmlServido {
 
 fn testemunhas(html: &HtmlServido, estado: Estado, total: usize) -> Selecao {
     let lista = ler_para_listagem(html, estado).expect("vista original do catálogo");
-    assert_eq!(lista.escopo_total, Some("vista_filtrada"));
+    assert_eq!(lista.escopo_total, Some(EscopoTotalCatalogo::VistaFiltrada));
     assert_eq!(lista.estado, estado);
     assert_eq!(lista.total_declarado, total);
     assert_eq!(lista.total_observado, total);
@@ -146,10 +146,18 @@ fn replay_catalogo_n_post_vazio_pen3() {
         &html_da_resposta(resposta.interacao).expect("HTML original do POST"),
     );
     let lista = ler_para_listagem(&html, Estado::Inativo).expect("vazio publicado na vista N");
-    assert_eq!(lista.escopo_total, Some("vista_filtrada"));
+    assert_eq!(lista.escopo_total, Some(EscopoTotalCatalogo::VistaFiltrada));
     assert_eq!(lista.estado, Estado::Inativo);
     assert_eq!(lista.total_declarado, 0);
     assert_eq!(lista.total_observado, 0);
     assert!(lista.itens.is_empty());
     assert!(lista.faixa_observada.is_none());
+}
+
+#[test]
+fn escopo_total_catalogo_serializa_com_string_legada() {
+    assert_eq!(
+        serde_json::json!(EscopoTotalCatalogo::VistaFiltrada),
+        serde_json::json!("vista_filtrada")
+    );
 }

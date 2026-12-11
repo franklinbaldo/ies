@@ -58,7 +58,8 @@ pub(crate) fn ler_reabrir_da_barra(
 }
 
 /// Onde a tela do nó publicou a URL de reabrir.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum FormaDaReabertura {
     /// O corpo de `reabrirProcesso()` (SEI 4.0).
     Funcao,
@@ -66,6 +67,7 @@ pub(crate) enum FormaDaReabertura {
     Variavel,
 }
 
+#[cfg(test)]
 impl FormaDaReabertura {
     pub(crate) fn como_texto(self) -> &'static str {
         match self {

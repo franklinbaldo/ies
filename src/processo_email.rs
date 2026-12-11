@@ -236,24 +236,87 @@ pub(crate) fn tentar_enviar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
                 None
             };
             let estado = if correspondencia.is_some() {
-                "confirmado"
+                EstadoEnvioEmail::Confirmado
             } else {
-                "previa"
+                EstadoEnvioEmail::Previa
             };
             if cli.json {
-                let mut valor = serde_json::json!({
-                    "processo": numero.as_str(),
-                    "id_procedimento": alvo,
-                    "correspondencia": correspondencia,
-                    "estado": estado,
-                    "requisicoes": rede.feitas(),
-                });
+                let mut valor = serde_json::to_value(ReciboEmailProcesso {
+                    processo: numero.as_str(),
+                    id_procedimento: alvo,
+                    correspondencia: correspondencia.as_ref(),
+                    estado,
+                    requisicoes: rede.feitas(),
+                })?;
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
             } else {
-                println!("Envio do processo {} ({estado})", numero.as_str());
+                println!(
+                    "Envio do processo {} ({})",
+                    numero.as_str(),
+                    estado.codigo()
+                );
             }
             Ok(())
         })
     }))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoEnvioEmail {
+    Previa,
+    Confirmado,
+}
+
+impl EstadoEnvioEmail {
+    const fn codigo(self) -> &'static str {
+        match self {
+            Self::Previa => "previa",
+            Self::Confirmado => "confirmado",
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct ReciboEmailProcesso<'a, C: ?Sized> {
+    processo: &'a str,
+    id_procedimento: &'a str,
+    correspondencia: Option<&'a C>,
+    estado: EstadoEnvioEmail,
+    requisicoes: u8,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recibo_email_processo_preserva_json_legado() {
+        for (estado, texto, corr) in [
+            (EstadoEnvioEmail::Previa, "previa", None),
+            (EstadoEnvioEmail::Confirmado, "confirmado", Some("ok")),
+        ] {
+            let novo = serde_json::to_value(ReciboEmailProcesso {
+                processo: "00001.000001/2026-01",
+                id_procedimento: "20",
+                correspondencia: corr,
+                estado,
+                requisicoes: 4,
+            })
+            .unwrap();
+            let legado = serde_json::json!({
+                "processo": "00001.000001/2026-01",
+                "id_procedimento": "20",
+                "correspondencia": corr,
+                "estado": texto,
+                "requisicoes": 4,
+            });
+            assert_eq!(novo, legado);
+            assert_eq!(
+                serde_json::to_string(&novo).unwrap(),
+                serde_json::to_string(&legado).unwrap()
+            );
+        }
+    }
 }

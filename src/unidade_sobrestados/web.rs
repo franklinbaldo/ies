@@ -176,14 +176,14 @@ pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<(
         #[derive(serde::Serialize)]
         struct Saida<'a> {
             unidade: &'a str,
-            origem: &'static str,
+            origem: crate::processo_concluir_cli::OrigemDoRecibo,
             requisicoes: u8,
             #[serde(flatten)]
             lista: &'a Lista,
         }
         let mut valor = serde_json::to_value(Saida {
             unidade: &atual,
-            origem: "web",
+            origem: crate::processo_concluir_cli::OrigemDoRecibo::Web,
             requisicoes,
             lista: &lista,
         })?;

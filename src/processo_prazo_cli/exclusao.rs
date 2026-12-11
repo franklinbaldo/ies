@@ -317,7 +317,7 @@ fn publicar_exclusao(
             objeto.insert("unidade".to_owned(), json!(unidade));
         }
         if confirmar {
-            objeto.insert("atual".to_owned(), json!({"tipo": "sem_prazo"}));
+            objeto.insert("atual".to_owned(), json!(PrazoAtualJson::SemPrazo));
         }
     }
     if cli.json {
