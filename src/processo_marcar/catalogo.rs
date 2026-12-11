@@ -390,6 +390,9 @@ fn finalizar_atribuicao<V: EnvioDoProcesso>(
     }) {
         Ok(resposta) => Ok(resposta),
         Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro.into()),
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => {
+            Err(crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem))
+        }
         Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro),
     };
     let aceito = matches!(

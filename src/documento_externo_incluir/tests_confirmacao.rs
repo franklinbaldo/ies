@@ -251,3 +251,17 @@ fn causas_da_confirmacao_externa_permanecem_na_cadeia_de_erros() {
         "fonte da preparacao do cadastro perdida"
     );
 }
+
+#[test]
+fn temporario_possivel_distingue_recusa_explicita_de_efeito_incerto() {
+    let recusado = FalhaConfirmacao::UploadRecusado(FalhaUpload::Recusado {
+        motivo: "arquivo inválido".to_owned(),
+    });
+    assert!(!recusado.temporario_possivel());
+    assert!(!recusado.to_string().contains("incerto"));
+
+    let incerto = FalhaConfirmacao::UploadIncerto(FalhaUpload::NaoConfirmado {
+        status_http: Some(503),
+    });
+    assert!(incerto.temporario_possivel());
+}

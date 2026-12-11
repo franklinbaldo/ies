@@ -193,6 +193,9 @@ fn enviar<V: EnvioDoProcesso>(
             Ok((!assinatura_realizada(&html)).then_some(FalhaDoEnvio::RespostaSemFinalizacao))
         }
         Ok(RespostaDoEnvio::Redirecionamento(_)) => Ok(Some(FalhaDoEnvio::Redirecionamento)),
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Ok(Some(FalhaDoEnvio::Envio(
+            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+        ))),
         Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Ok(Some(FalhaDoEnvio::Envio(erro))),
         Err(FalhaNaTentativa::AntesDoTransporte(erro)) => Err(ErroAssinar::Formulario(erro)),
     }

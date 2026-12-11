@@ -144,7 +144,11 @@ pub(crate) fn enviar_post(
     cookie: &str,
 ) -> Result<RespostaDoPost<CorpoHttps>, FalhaTransporte> {
     let envio = envio_de(&submissao);
-    let resposta = cliente_https::requisitar("POST", submissao.url(), cookie, Some(&envio))?;
+    let resposta = cliente_https::requisitar(
+        cliente_https::PedidoHttp::Post(&envio),
+        submissao.url(),
+        cookie,
+    )?;
     Ok(resposta_do_post(resposta))
 }
 
@@ -154,8 +158,11 @@ pub(crate) fn enviar_post_exportacao(
     cookie: &str,
 ) -> Result<RespostaDoPost<CorpoHttps>, FalhaTransporte> {
     let envio = envio_de(submissao);
-    let resposta =
-        cliente_https::requisitar_exportacao("POST", submissao.url(), cookie, Some(&envio))?;
+    let resposta = cliente_https::requisitar_exportacao(
+        cliente_https::PedidoHttp::Post(&envio),
+        submissao.url(),
+        cookie,
+    )?;
     Ok(resposta_do_post(resposta))
 }
 
@@ -165,7 +172,7 @@ pub(crate) fn get_com_localizacao(
     url: &str,
     cookie: &str,
 ) -> Result<RespostaDoPost<CorpoHttps>, FalhaTransporte> {
-    let resposta = cliente_https::requisitar("GET", url, cookie, None)?;
+    let resposta = cliente_https::requisitar(cliente_https::PedidoHttp::Get, url, cookie)?;
     Ok(resposta_do_post(resposta))
 }
 

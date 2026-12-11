@@ -203,10 +203,9 @@ impl Configuracao {
             corpo: &corpo,
         };
         let resposta = cliente_https::resposta_web(cliente_https::requisitar(
-            "POST",
+            cliente_https::PedidoHttp::Post(&envio),
             &url,
             &alvo.cookie,
-            Some(&envio),
         )?);
         if resposta.status_code != 200 {
             return Err(ErroEditorNativo::Tela(recusar_status(resposta)));

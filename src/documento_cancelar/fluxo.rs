@@ -371,6 +371,11 @@ fn enviar<V: EnvioDoProcesso>(
             .is_some_and(|loc| localizacao_aceita(loc, r.url_do_envio(), processo, documento)))
         .then_some(FalhaDoCancelamento::RedirecionamentoNaoReconhecido)),
         Ok(RespostaDoEnvio::Html(_)) => Ok(Some(FalhaDoCancelamento::RespostaSemRedirecionamento)),
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => {
+            Ok(Some(FalhaDoCancelamento::Envio(
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+            )))
+        }
         Err(FalhaNaTentativa::AposChamarTransporte(erro)) => {
             Ok(Some(FalhaDoCancelamento::Envio(erro)))
         }

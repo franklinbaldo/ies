@@ -47,6 +47,7 @@ fn mesma_geracao(ambiente: &Ambiente, lidas: &ReferenciasDaSessao) -> bool {
         lidas.url_do_controle(),
         lidas.cookie().valor().unwrap(),
     )
+    .unwrap()
 }
 
 fn logar(ambiente: &Ambiente, url: &str, cookie: &str) {

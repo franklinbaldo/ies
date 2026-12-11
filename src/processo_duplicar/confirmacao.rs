@@ -176,3 +176,102 @@ pub(super) fn conferir_copia(
 
 #[cfg(test)]
 mod acervo;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::formulario_web::ErroSubmissaoFormulario;
+    use crate::transporte::FalhaTransporte;
+    use crate::transporte::sessao::CookieDaSessao;
+
+    fn submissao_duplicar() -> SubmissaoDerivada {
+        let instalacao = Instalacao::interpretar("https://sei.exemplo/sei").unwrap();
+        let url = format!(
+            "https://sei.exemplo/sei/controlador.php?acao=procedimento_duplicar&id_procedimento=1&infra_hash={}",
+            "a".repeat(64)
+        );
+        let action = format!(
+            "controlador.php?acao=procedimento_duplicar&id_procedimento=1&infra_hash={}",
+            "b".repeat(64)
+        );
+        let html = HtmlServido::de_teste(&format!(
+            r#"<html><body><a id="lnkInfraUnidade">TESTE</a>
+            <form name="frmProcedimentoDuplicar" method="post" action="{action}">
+            <input type="hidden" name="hdnInfraTipoPagina" value="1">
+            <input type="hidden" name="hdnIdProtocolo" value="1">
+            <input type="hidden" name="hdnIdInteressado" value="">
+            <input type="hidden" name="hdnFlagDuplicarProcesso" value="0">
+            <input type="hidden" name="hdnInfraNroItens" value="1">
+            <input type="hidden" name="hdnInfraItemId" value="">
+            <input type="hidden" name="hdnInfraItens" value="">
+            <input type="hidden" name="hdnInfraItensHash" value="">
+            <input type="hidden" name="hdnInfraItensSelecionados" value="">
+            <input type="hidden" name="hdnInfraSelecoes" value="Infra">
+            <input type="text" name="txtInteressado" value="">
+            <input type="checkbox" name="chkInfraItem0" value="13">
+            <button id="btnDuplicarProcesso" onclick="duplicar();">Duplicar</button>
+            </form></body></html>"#
+        ));
+        let escolhido = Documento {
+            nome: "Despacho".into(),
+            numero: "13".into(),
+            id: "13".into(),
+            campo: "chkInfraItem0".into(),
+        };
+        let tela = TelaServida {
+            url: &url,
+            html: &html,
+            codificacao: crate::formulario_web::CodificacaoDaTela::Iso88591,
+        };
+        derivar(&instalacao, &tela, "1", &escolhido, Some("TESTE")).unwrap()
+    }
+
+    #[test]
+    fn recusa_explicita_nao_envolve_duplicacao_como_incerta() {
+        struct Pasta(std::path::PathBuf);
+        impl Drop for Pasta {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("ies-duplicar-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _guard = Pasta(dir.clone());
+        let arquivo = dir.join("cookie");
+        std::fs::write(&arquivo, "PHPSESSID=teste\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&arquivo, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let cookie = CookieDaSessao::ler(&arquivo);
+
+        let erro_recusa = super::super::enviar_duplicacao(submissao_duplicar(), &cookie, |_, _| {
+            Ok(crate::transporte::testes_http::resposta_post(
+                200,
+                "text/html; charset=iso-8859-1",
+                b"<html><body><textarea id=\"txaInfraValidacao\">Duplicacao recusada.</textarea></body></html>".to_vec(),
+                None,
+                None,
+            ))
+        })
+        .unwrap_err();
+        let texto_recusa = format!("{erro_recusa:#}");
+        assert!(matches!(
+            erro_recusa.downcast_ref::<ErroSubmissaoFormulario>(),
+            Some(ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(m)) if m == "Duplicacao recusada."
+        ));
+        assert!(
+            !texto_recusa.contains("DuplicacaoIncerta"),
+            "{texto_recusa}"
+        );
+
+        let erro_rede = super::super::enviar_duplicacao(submissao_duplicar(), &cookie, |_, _| {
+            Err::<crate::formulario_web::RespostaDoPost<std::io::Cursor<Vec<u8>>>, _>(
+                FalhaTransporte::Rede,
+            )
+        })
+        .unwrap_err();
+        assert!(format!("{erro_rede:#}").contains("DuplicacaoIncerta"));
+    }
+}

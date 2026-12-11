@@ -144,13 +144,16 @@ pub(crate) fn continuidade_do_marcador(marcador: &str) -> Option<String> {
     m.continuidade_da_conta.or(m.vinculo_da_conta)
 }
 
-/// `false` se o marcador existe e não corresponde a estes conteúdos (ou é
-/// ilegível); `true` sem marcador (sessão preparada fora do `ies login`).
-pub(crate) fn mesma_geracao(arquivos: &ArquivosDeAcesso, url: &str, cookie: &str) -> bool {
-    match ler_marcador(arquivos) {
-        Ok(None) => true,
-        Ok(Some(m)) => m.cookie_sha256 == sha256(cookie) && m.url_controle_sha256 == sha256(url),
-        Err(_ilegivel) => false,
+/// `Ok(false)` se o marcador existe e não corresponde a estes conteúdos;
+/// `Ok(true)` sem marcador (sessão preparada fora do `ies login`).
+pub(crate) fn mesma_geracao(
+    arquivos: &ArquivosDeAcesso,
+    url: &str,
+    cookie: &str,
+) -> Result<bool, ErroMarcadorDaSessao> {
+    match ler_marcador(arquivos)? {
+        None => Ok(true),
+        Some(m) => Ok(m.cookie_sha256 == sha256(cookie) && m.url_controle_sha256 == sha256(url)),
     }
 }
 
@@ -403,7 +406,7 @@ mod tests {
         }
         // O processo parou antes de publicar o marcador final.
         assert_eq!(etapas.count(), 1);
-        assert!(mesma_geracao(arquivos, &url, cookie));
+        assert_eq!(mesma_geracao(arquivos, &url, cookie), Ok(true));
         assert!(conferir_conta_do_relogin(arquivos, ORIGEM, &conta).is_ok());
         assert_eq!(
             conferir_conta_do_relogin(arquivos, ORIGEM, &outra),
@@ -430,7 +433,10 @@ mod tests {
         let antiga = ler().unwrap();
         assert_eq!(antiga.url_do_controle(), url_antiga);
         assert_eq!(antiga.cookie().valor(), Ok(cookie_antigo));
-        assert!(mesma_geracao(arquivos, &url_antiga, cookie_antigo));
+        assert_eq!(
+            mesma_geracao(arquivos, &url_antiga, cookie_antigo),
+            Ok(true)
+        );
 
         etapas.next().unwrap().0.confirmar().unwrap();
         assert!(matches!(
@@ -444,7 +450,7 @@ mod tests {
         let nova = ler().unwrap();
         assert_eq!(nova.url_do_controle(), url_nova);
         assert_eq!(nova.cookie().valor(), Ok(cookie_novo));
-        assert!(mesma_geracao(arquivos, &url_nova, cookie_novo));
+        assert_eq!(mesma_geracao(arquivos, &url_nova, cookie_novo), Ok(true));
     }
 
     #[test]

@@ -161,7 +161,7 @@ pub(crate) enum DocumentoAcao {
         #[arg(long, required = true, value_name = "TIPO", value_parser = crate::documento_externo_incluir_cli::tipo_externo)]
         tipo: String,
         /// Consulta a lista e o cadastro externo no SEI (sem upload nem escrita).
-        #[arg(long)]
+        #[arg(long, conflicts_with = "confirmar")]
         consultar_sei: bool,
         /// Envia o PDF e cadastra o documento, uma única vez, com releitura independente
         #[arg(long)]

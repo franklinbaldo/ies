@@ -34,16 +34,21 @@ impl<R> Resposta<R> {
     }
 }
 
+#[derive(Clone, Copy)]
+enum EstadoDoCorpo {
+    Vazio,
+    Lendo { lido: usize },
+    Excedido,
+}
+
 /// Corpo em fluxo, com limite de bytes lidos.
 pub(crate) struct Corpo<R> {
     leitor: R,
     declarado: Option<usize>,
-    lido: usize,
+    estado: EstadoDoCorpo,
     /// Total além do qual a leitura falha: 8 MB no HTML; o GET binário
     /// (`resposta_binaria`) define o seu.
     limite: usize,
-    /// 3xx: nada é lido.
-    vazio: bool,
 }
 
 impl<R> Corpo<R> {
@@ -51,15 +56,19 @@ impl<R> Corpo<R> {
         Self {
             leitor,
             declarado: None,
-            lido: 0,
+            estado: if vazio {
+                EstadoDoCorpo::Vazio
+            } else {
+                EstadoDoCorpo::Lendo { lido: 0 }
+            },
             limite: crate::MAX_HTML_BYTES,
-            vazio,
         }
     }
 
     /// `Content-Length` declarado, antes de qualquer leitura.
     pub(crate) fn tamanho_declarado(&self) -> Option<usize> {
-        self.declarado.filter(|_| !self.vazio)
+        self.declarado
+            .filter(|_| !matches!(self.estado, EstadoDoCorpo::Vazio))
     }
 
     /// Troca o limite de bytes lidos (o do GET binário).
@@ -70,15 +79,21 @@ impl<R> Corpo<R> {
 
 impl<R: Read> Read for Corpo<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if self.vazio || buf.is_empty() {
+        let lido_ate_agora = match &mut self.estado {
+            EstadoDoCorpo::Vazio => return Ok(0),
+            EstadoDoCorpo::Excedido => return Err(io::Error::other(CorpoExcessivo)),
+            EstadoDoCorpo::Lendo { lido } => lido,
+        };
+        if buf.is_empty() {
             return Ok(0);
         }
-        let lido = self.leitor.read(buf)?;
-        self.lido += lido;
-        if self.lido > self.limite {
+        let n = self.leitor.read(buf)?;
+        *lido_ate_agora = lido_ate_agora.saturating_add(n);
+        if *lido_ate_agora > self.limite {
+            self.estado = EstadoDoCorpo::Excedido;
             return Err(io::Error::other(CorpoExcessivo));
         }
-        Ok(lido)
+        Ok(n)
     }
 }
 
@@ -133,4 +148,59 @@ pub(crate) fn sintetica(
             (300..400).contains(&status),
         ),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct LeitorContado {
+        chamadas: usize,
+        bytes: &'static [u8],
+        pos: usize,
+    }
+
+    impl Read for LeitorContado {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.chamadas += 1;
+            let rest = &self.bytes[self.pos..];
+            let n = buf.len().min(rest.len());
+            buf[..n].copy_from_slice(&rest[..n]);
+            self.pos += n;
+            Ok(n)
+        }
+    }
+
+    #[test]
+    fn corpo_excedido_falha_terminalmente_sem_tocar_leitor_na_segunda_leitura() {
+        let mut corpo = Corpo::novo(
+            LeitorContado {
+                chamadas: 0,
+                bytes: b"123456",
+                pos: 0,
+            },
+            false,
+        );
+        corpo.limitar_em_pedacos(4);
+        let mut buf = [0u8; 6];
+        let primeiro = corpo.read(&mut buf).unwrap_err();
+        assert_eq!(
+            falha_de_leitura(&primeiro),
+            FalhaTransporte::RespostaExcessiva
+        );
+        assert_eq!(corpo.leitor.chamadas, 1);
+
+        let segundo = corpo.read(&mut buf).unwrap_err();
+        assert_eq!(
+            falha_de_leitura(&segundo),
+            FalhaTransporte::RespostaExcessiva
+        );
+        assert_eq!(corpo.leitor.chamadas, 1);
+    }
+
+    #[test]
+    fn corpo_vazio_em_redirecionamento_nao_expoe_tamanho_declarado() {
+        let resposta = sintetica(302, &[("Content-Length", "99")], b"ignorado");
+        assert_eq!(resposta.corpo.tamanho_declarado(), None);
+    }
 }

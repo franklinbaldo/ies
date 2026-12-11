@@ -109,7 +109,7 @@ fn renderizar_linha(html: &mut String, escopo: &Escopo<'_>, linha: &Liberacao) {
         let _ = write!(html, "<td>{}</td>", escapar(valor));
     }
     html.push_str("<td>");
-    if linha.cancelamento.is_empty() {
+    if linha.cancelamento.is_empty() && linha.utilizacao.is_empty() {
         html.push_str(&cancelamento::acao_da_linha(
             escopo.processo,
             escopo.documento,

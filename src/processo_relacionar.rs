@@ -75,6 +75,7 @@ pub(crate) enum FalhaRelacionar {
     RemocaoNaoOferecida,
     DestinoDaConsultaDivergente,
     ConsultaNaoXml,
+    RecusadoPeloSei(#[source] ErroSubmissaoFormulario),
     /// O POST pode ter sido enviado; causa preservada quando disponível.
     NaoConfirmado(Option<ErroSubmissaoFormulario>),
     /// A releitura da tela de relacionamentos falhou após o POST.

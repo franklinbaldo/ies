@@ -338,6 +338,10 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
             None
         }
         Ok(_) => Some(anyhow::anyhow!("Resposta do POST não reconhecida")),
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Some(
+            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
+                .into(),
+        ),
         Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Some(erro.into()),
         Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro.into()),
     };
@@ -427,12 +431,8 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
         )
         .map(|aberto| aberto.arvore)
     })();
-    releituras::comprovar(origem, destino, &feito, falha).with_context(|| {
-        format!(
-            "MovimentacaoIncerta: não repita a confirmação. Confira o documento {} nas árvores dos processos {} (origem) e {} (destino)",
-            feito.numero, feito.processo_origem, feito.processo_destino
-        )
-    })?;
+    releituras::comprovar(origem, destino, &feito, falha)
+        .map_err(|erro| mapear_erro_releituras(erro, &feito))?;
     if let (Some(endereco), Some(unidade)) = (arvore_documental, unidade_link.as_deref())
         && let (Ok(sistema), Ok(unidade_controle)) = (
             crate::consulta_do_controlador::id_decimal(sessao.url_do_controle, "infra_sistema"),
@@ -471,6 +471,21 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     feito.alterado = true;
     feito.requisicoes = rede.feitas();
     Ok(feito)
+}
+
+fn mapear_erro_releituras(
+    erro: releituras::ErroDaMovimentacao,
+    feito: &Movimentacao,
+) -> anyhow::Error {
+    match erro {
+        erro @ releituras::ErroDaMovimentacao::MovimentacaoRecusadaPeloSei { .. } => {
+            anyhow::Error::from(erro)
+        }
+        erro => anyhow::Error::from(erro).context(format!(
+            "MovimentacaoIncerta: não repita a confirmação. Confira o documento {} nas árvores dos processos {} (origem) e {} (destino)",
+            feito.numero, feito.processo_origem, feito.processo_destino
+        )),
+    }
 }
 
 #[cfg(test)]

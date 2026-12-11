@@ -332,12 +332,17 @@ fn excluir<'a, V: EnvioDoControle>(
     if confirmar {
         let aviso =
             "Exclusão do grupo de contatos não confirmada. Consulte o catálogo antes de repetir";
-        let resposta =
-            match tentar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c)) {
-                Ok(resposta) => Ok(resposta),
-                Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
-                Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
-            };
+        let resposta = match tentar_submissao_via(submissao, sessao.cookie(), |s, c| {
+            envio.post(s, c)
+        }) {
+            Ok(resposta) => Ok(resposta),
+            Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
+            Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
+                    .into(),
+            ),
+            Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
+        };
         let aceite = resposta.and_then(|resposta| {
             let RespostaDoEnvio::Redirecionamento(retorno) = resposta else {
                 anyhow::bail!("A exclusão não retornou o redirecionamento esperado");

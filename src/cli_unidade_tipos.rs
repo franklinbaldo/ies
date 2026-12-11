@@ -19,7 +19,7 @@ pub(crate) enum UnidadeAcao {
     Painel,
     /// Lista as unidades já guardadas no índice local, sem rede
     Listar {
-        /// Recolhe uma lista nova pela lupa (ainda não disponível nesta fatia)
+        /// Recolhe uma lista nova pela lupa da unidade no SEI
         #[arg(long)]
         atualizar: bool,
     },

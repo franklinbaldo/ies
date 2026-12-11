@@ -12,14 +12,51 @@ pub(crate) struct ProvaDaSessao {
 
 impl ProvaDaSessao {
     pub(crate) fn conferir(&self, outra: Option<&Self>) -> Result<(), FalhaTransporte> {
-        if self.continuidade.is_some()
-            && !outra.is_some_and(|outra| {
-                self.origem == outra.origem && self.continuidade == outra.continuidade
-            })
-        {
-            return Err(FalhaTransporte::ContinuidadeDaContaNaoConfirmada);
+        match outra {
+            Some(outra) => {
+                if self.origem != outra.origem {
+                    return Err(FalhaTransporte::ContinuidadeDaContaNaoConfirmada);
+                }
+                if self.continuidade.is_some() && self.continuidade != outra.continuidade {
+                    return Err(FalhaTransporte::ContinuidadeDaContaNaoConfirmada);
+                }
+            }
+            None => {
+                if self.continuidade.is_some() {
+                    return Err(FalhaTransporte::ContinuidadeDaContaNaoConfirmada);
+                }
+            }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conferir_exige_mesma_origem_mesmo_sem_continuidade_da_conta() {
+        let a = ProvaDaSessao {
+            geracao: "1".into(),
+            origem: "https://sei-a.example/sei".into(),
+            continuidade: None,
+        };
+        let b = ProvaDaSessao {
+            geracao: "1".into(),
+            origem: "https://sei-b.example/sei".into(),
+            continuidade: None,
+        };
+        let mesmo = ProvaDaSessao {
+            geracao: "2".into(),
+            origem: "https://sei-a.example/sei".into(),
+            continuidade: None,
+        };
+        assert_eq!(a.conferir(Some(&mesmo)), Ok(()));
+        assert_eq!(
+            a.conferir(Some(&b)),
+            Err(FalhaTransporte::ContinuidadeDaContaNaoConfirmada)
+        );
     }
 }
 

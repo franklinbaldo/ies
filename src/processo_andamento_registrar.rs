@@ -7,7 +7,7 @@ use crate::consulta_do_controlador::{ConsultaDoControlador, id_decimal};
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, ErroSubmissaoFormulario,
     EstadoDoProcesso, OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
-    consulta_do_controlador, derivar_submissao, enviar_submissao_via, localizar_formulario,
+    consulta_do_controlador, derivar_submissao, localizar_formulario,
 };
 use crate::historico_processo::{AndamentosLidos, EnderecoDoHistorico};
 use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
@@ -367,11 +367,10 @@ pub(crate) fn registrar<V: EnvioDoProcesso>(
     if !confirmar {
         return Ok(resultado);
     }
-    let mut enviado = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |sub, c| {
-        enviado = true;
-        rede.post(sub, c)
-    });
+    let resposta =
+        crate::formulario_web::tentar_submissao_via(submissao, sessao.cookie, |sub, c| {
+            rede.post(sub, c)
+        });
     resultado.resposta_inesperada = match resposta {
         Ok(RespostaDoEnvio::Redirecionamento(r))
             if localizacao_esperada(r.localizacao(), r.url_do_envio(), &id) =>
@@ -379,8 +378,17 @@ pub(crate) fn registrar<V: EnvioDoProcesso>(
             None
         }
         Ok(_) => Some(RespostaInesperada::RespostaDoAndamentoNaoEsperada),
-        Err(e) if !enviado => return Err(ErroRegistrarAndamento::Formulario(e)),
-        Err(_) => Some(RespostaInesperada::RespostaDoAndamentoRecusada),
+        Err(crate::formulario_web::FalhaNaTentativa::AntesDoTransporte(e)) => {
+            return Err(ErroRegistrarAndamento::Formulario(e));
+        }
+        Err(crate::formulario_web::FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => {
+            return Err(ErroRegistrarAndamento::Formulario(
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+            ));
+        }
+        Err(crate::formulario_web::FalhaNaTentativa::AposChamarTransporte(_)) => {
+            Some(RespostaInesperada::RespostaDoAndamentoRecusada)
+        }
     };
     // A escrita saiu: mesmo se o POST falhou, jamais repetir.
     let incerto = |rede: &Contador<'_, V>, causa| ErroRegistrarAndamento::NaoConfirmado {

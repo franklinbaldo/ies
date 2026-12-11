@@ -26,6 +26,7 @@ fn conferir_comando(
     };
     if documento.processo.is_some()
         || documento.versao.is_some()
+        || documento.sem_cache
         || documento.ocultar_inacessiveis
         || documento.com_propriedades
         || documento.acao.is_some()
@@ -60,7 +61,7 @@ fn exportar(
     arquivo_texto_documento::salvar(&destino, texto).map_err(ErroHtmlPrivado::Exportacao)
 }
 
-pub(super) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
+pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Documento(documento) = &cli.command else {
         return None;
     };

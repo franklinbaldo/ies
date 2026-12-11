@@ -104,9 +104,11 @@ fn so_os_comandos_de_leitura_chamam_o_relogin() {
         assert!(!fonte.contains("relogin"), "{nome}");
     }
     // `colunas` com `--definir` vai para a escrita, sem passar pela leitura.
-    // O adaptador da CLI foi extraído de main.rs: conferir ambos os elos.
+    // O despacho saiu de `main.rs` para `cli_despacho.rs` e daí para `cli_unidade_aux.rs`.
     let main = include_str!("../main.rs");
-    assert!(main.contains("cli_unidade_aux::executar(cli, acao)"));
+    assert!(main.contains("cli_despacho::executar(&Cli::parse())"));
+    let despacho = include_str!("../cli_despacho.rs");
+    assert!(despacho.contains("cli_unidade_aux::executar(cli, acao)"));
     let adaptador = include_str!("../cli_unidade_aux.rs");
     assert!(
         adaptador.contains("Some(definir) => crate::unidade_colunas_definir_cli::definir_colunas(")

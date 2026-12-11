@@ -1,6 +1,7 @@
 //! A retirada confirmada consome um POST e exige releitura independente.
 use super::*;
 use crate::acao_do_sei::AcaoDoSei;
+use crate::formulario_web::{FalhaNaTentativa, tentar_submissao_via};
 
 /// Depois do único POST, comprovar a perda exclusiva da linha escolhida.
 /// Resposta do POST ou releitura insuficiente devolvem escrita não confirmada (saída 1).
@@ -17,19 +18,20 @@ pub(super) fn confirmar_remocao<V: EnvioDoProcesso>(
     submissao: SubmissaoDerivada,
     unidade_id: Option<&str>,
 ) -> Result<Previa, ErroAcompanhar> {
-    let mut enviado = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |formulario, cookie| {
-        enviado = true;
+    let resposta = tentar_submissao_via(submissao, sessao.cookie, |formulario, cookie| {
         rede.post(formulario, cookie)
     });
-    if !enviado {
-        return Err(ErroAcompanhar::Formulario(
-            resposta
-                .err()
-                .ok_or(ErroAcompanhar::TelaDeAcompanhamentoInesperada)?,
-        ));
-    }
     let aceite = match &resposta {
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => {
+            return Err(ErroAcompanhar::Formulario(erro.clone()));
+        }
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => {
+            return Err(ErroAcompanhar::Formulario(
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(
+                    mensagem.clone(),
+                ),
+            ));
+        }
         Ok(RespostaDoEnvio::Redirecionamento(redirecionamento)) => redirecionamento
             .localizacao()
             .and_then(|local| {
@@ -53,7 +55,7 @@ pub(super) fn confirmar_remocao<V: EnvioDoProcesso>(
                             == Some(unidade)
                     })
             }),
-        _ => false,
+        Ok(RespostaDoEnvio::Html(_)) | Err(FalhaNaTentativa::AposChamarTransporte(_)) => false,
     };
     // A releitura é obrigatória mesmo que o POST tenha falhado; não repetir a escrita.
     let resposta = rede

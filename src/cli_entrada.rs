@@ -40,7 +40,7 @@ pub(crate) enum Domain {
     Usuario(usuario_cli::UsuarioArgs),
     /// Inspeciona a localização do índice SQLite local, sem rede
     Indice(Indice),
-    /// Leitura de blocos de assinatura, internos e de reunião
+    /// Opera blocos de assinatura, internos e de reunião
     Bloco(Bloco),
     /// Consulta grupos de envio da unidade ativa
     GrupoEnvio(grupo_envio_cli::GrupoEnvio),
@@ -122,6 +122,14 @@ pub(crate) enum IndiceAcao {
     Caminho,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ModoStatus {
+    ResumoLocal,
+    VerificarArquivos,
+    VerificarSessaoLocal,
+    VerificarControleWeb,
+}
+
 #[derive(Debug, Args)]
 pub(crate) struct StatusArgs {
     /// Confere apenas metadados dos arquivos privados, sem abrir conteúdos nem rede
@@ -133,6 +141,20 @@ pub(crate) struct StatusArgs {
     /// Consulta o Controle Web autenticado configurado: um GET com possíveis efeitos
     #[arg(long, conflicts_with_all = ["verificar_arquivos", "verificar_sessao_local"])]
     pub(crate) verificar_controle_web: bool,
+}
+
+impl StatusArgs {
+    pub(crate) fn modo(&self) -> ModoStatus {
+        if self.verificar_controle_web {
+            ModoStatus::VerificarControleWeb
+        } else if self.verificar_sessao_local {
+            ModoStatus::VerificarSessaoLocal
+        } else if self.verificar_arquivos {
+            ModoStatus::VerificarArquivos
+        } else {
+            ModoStatus::ResumoLocal
+        }
+    }
 }
 
 /// Credenciais só por arquivo privado `0600` em `IES_CREDENCIAIS_FILE`.

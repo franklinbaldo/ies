@@ -25,6 +25,9 @@ cobrem consultas auxiliares e a verificação das fontes de replay.
 O [índice por comando](estados-por-comando.md) liga a superfície da CLI
 a esses mapas e registra transições específicas de cadastro e blocos.
 
+A [ADR 0006 — Máquinas de estado explícitas](0006-maquinas-de-estado-explicitas.md)
+registra a decisão por máquinas explícitas e fronteiras fail-closed para UX, DX e AX.
+
 ## Fluxos compartilhados
 
 | Fluxo | Onde a transição acontece | Invariante a preservar |

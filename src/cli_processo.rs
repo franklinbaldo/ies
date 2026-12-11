@@ -332,7 +332,7 @@ pub(crate) enum ProcessoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Atribui ou retira marcador id#nome; prévia Web (escrita ainda não observada).
+    /// Atribui ou retira marcador id#nome (prévia e confirmação Web)
     Marcar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
@@ -377,7 +377,7 @@ pub(crate) enum ProcessoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Lê o controle de prazo ou prepara uma prévia; escrita bloqueada nesta fatia
+    /// Lê, define ou exclui o controle de prazo do processo
     #[command(group(clap::ArgGroup::new("escrita_do_prazo").args(["ate", "dias", "excluir"])))]
     Prazo {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
@@ -421,7 +421,7 @@ pub(crate) enum ProcessoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Prévia de relacionar/desfazer vínculo; escrita ainda bloqueada
+    /// Relaciona ou desfaz vínculo entre processos (prévia e confirmação)
     Relacionar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,

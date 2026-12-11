@@ -1,10 +1,17 @@
 //! Identidade e critérios Web do Controle de Processos. Sem rede ou persistência.
 use crate::erro_web::ErroCaixa;
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum VisaoObservada {
+    Detalhada,
+    Resumida,
+    Desconhecida(String),
+}
+
 /// Contexto da página HTML: só é usado para conferir a junção.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ContextoPagina {
     pub(crate) unidade: Option<String>,
-    modo: Option<String>,
+    modo: Option<VisaoObservada>,
     criterios_recebidos: Option<String>,
     criterios_gerados: Option<String>,
 }
@@ -34,16 +41,19 @@ impl ContextoPagina {
     }
 
     pub(crate) fn eh_detalhada(&self) -> bool {
-        self.modo.as_deref() == Some("D")
+        matches!(self.modo, Some(VisaoObservada::Detalhada))
     }
 
     pub(crate) fn eh_resumida(&self) -> bool {
-        self.modo.as_deref() == Some("R")
+        matches!(self.modo, Some(VisaoObservada::Resumida))
     }
 
     pub(crate) fn verificavel(&self) -> bool {
         self.unidade.is_some()
-            && self.modo.is_some()
+            && matches!(
+                self.modo,
+                Some(VisaoObservada::Detalhada | VisaoObservada::Resumida)
+            )
             && self.criterios_recebidos.is_some()
             && self.criterios_gerados.is_some()
     }
@@ -93,9 +103,14 @@ pub(crate) fn contexto_da_pagina(
 pub(crate) fn contexto_do_dom(
     dom: &crate::tela_html::Documento,
 ) -> Result<ContextoPagina, ErroCaixa> {
+    let modo = valor_oculto(dom, "hdnTipoVisualizacao")?.map(|valor| match valor.as_str() {
+        "D" => VisaoObservada::Detalhada,
+        "R" => VisaoObservada::Resumida,
+        _ => VisaoObservada::Desconhecida(valor),
+    });
     Ok(ContextoPagina {
         unidade: unidade_html(dom)?,
-        modo: valor_oculto(dom, "hdnTipoVisualizacao")?,
+        modo,
         criterios_recebidos: valor_oculto(dom, "hdnRecebidosHashCriterios")?,
         criterios_gerados: valor_oculto(dom, "hdnGeradosHashCriterios")?,
     })
@@ -248,7 +263,7 @@ mod tests {
         let html = crate::tela_html::teste::com_booleano_antes_dos_atributos(&controle());
         let contexto = contexto_da_pagina(&crate::tela_html::HtmlServido::de_teste(&html)).unwrap();
         assert_eq!(contexto.unidade.as_deref(), Some("UNIDADE A"));
-        assert_eq!(contexto.modo.as_deref(), Some("R"));
+        assert_eq!(contexto.modo, Some(VisaoObservada::Resumida));
         assert_eq!(contexto.criterios_recebidos.as_deref(), Some("recebidos"));
         assert_eq!(contexto.criterios_gerados.as_deref(), Some("gerados"));
         let repetido = crate::tela_html::HtmlServido::de_teste(&format!(
@@ -258,6 +273,15 @@ mod tests {
             contexto_da_pagina(&repetido).unwrap_err(),
             ErroCaixa::TiposDeVisualizacaoRepetidosNoControle
         );
+    }
+
+    #[test]
+    fn visualizacao_desconhecida_nao_eh_verificavel() {
+        let html = controle().replace("value='R'", "value='X'");
+        let contexto = contexto_da_pagina(&crate::tela_html::HtmlServido::de_teste(&html)).unwrap();
+        assert!(!contexto.eh_detalhada());
+        assert!(!contexto.eh_resumida());
+        assert!(!contexto.verificavel());
     }
 
     #[test]

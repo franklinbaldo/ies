@@ -215,7 +215,8 @@ pub(crate) fn get_https(
     destino: &str,
     cookie: &str,
 ) -> Result<RespostaWeb<cliente_https::CorpoHttps>, FalhaTransporte> {
-    cliente_https::requisitar("GET", destino, cookie, None).map(cliente_https::resposta_web)
+    cliente_https::requisitar(cliente_https::PedidoHttp::Get, destino, cookie)
+        .map(cliente_https::resposta_web)
 }
 
 #[cfg(all(test, unix))] // só o teste de link simbólico

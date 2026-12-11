@@ -375,3 +375,22 @@ fn resposta_200_com_validacao_da_infra_e_recusa_com_a_mensagem() {
         ErroSubmissaoFormulario::MarcadorDeResultadoAusenteNaResposta
     );
 }
+
+#[test]
+fn tentativa_distingue_recusa_explicita_do_sei() {
+    let (_pasta, arquivo) = cookie();
+    let chamadas = Cell::new(0);
+    let cookie = CookieDaSessao::ler(&arquivo);
+    let r = tentar_submissao_via(submissao(), &cookie, |_, _| {
+        chamadas.set(chamadas.get() + 1);
+        Ok(resposta(
+            200,
+            &com_validacao("", "Protocolo inv&aacute;lido."),
+        ))
+    });
+    assert!(matches!(
+        r,
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(ref m)) if m == "Protocolo inválido."
+    ));
+    assert_eq!(chamadas.get(), 1);
+}

@@ -398,11 +398,9 @@ fn limpar_anotacao<V: EnvioDoProcesso>(
         Err(FalhaNaTentativa::AntesDoTransporte(erro)) => {
             return Err(ErroEnviar::Formulario(erro));
         }
-        Err(FalhaNaTentativa::AposChamarTransporte(
-            causa @ ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_),
-        )) => {
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => {
             return Err(ErroEnviar::LimpezaDaAnotacaoRecusadaPeloSei {
-                causa,
+                causa: ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
                 anotacao_relida: observar_anotacao_depois(rede, cookie, link, id).map_err(Box::new),
             });
         }
@@ -493,6 +491,9 @@ fn enviar<V: EnvioDoProcesso>(
             )
         }
         Ok(RespostaDoEnvio::Html(_)) => Ok(Some(FalhaDoEnvio::RespostaDoEnvioSemRedirecionamento)),
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Ok(Some(FalhaDoEnvio::Envio(
+            ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+        ))),
         Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Ok(Some(FalhaDoEnvio::Envio(erro))),
         Err(FalhaNaTentativa::AntesDoTransporte(erro)) => Err(erro),
     }

@@ -129,24 +129,28 @@ pub(crate) fn pedidos_do_processo() -> usize {
     PEDIDOS_DO_PROCESSO.load(Ordering::Relaxed)
 }
 
+/// Pedido HTTP suportado pelo cliente único: GET sem corpo ou POST com payload.
+pub(crate) enum PedidoHttp<'a> {
+    Get,
+    Post(&'a Envio<'a>),
+}
+
 /// Um pedido, uma tentativa, sem redirecionamento nem retry.
 pub(crate) fn requisitar(
-    metodo: &str,
+    pedido: PedidoHttp<'_>,
     url: &str,
     cookie: &str,
-    envio: Option<&Envio<'_>>,
 ) -> Result<Resposta<BufReader<ureq::BodyReader<'static>>>, FalhaTransporte> {
-    requisitar_com_espera(metodo, url, cookie, envio, None)
+    requisitar_com_espera(pedido, url, cookie, None)
 }
 
 /// Somente geração e download da exportação pedem espera prolongada.
 pub(crate) fn requisitar_exportacao(
-    metodo: &str,
+    pedido: PedidoHttp<'_>,
     url: &str,
     cookie: &str,
-    envio: Option<&Envio<'_>>,
 ) -> Result<Resposta<BufReader<ureq::BodyReader<'static>>>, FalhaTransporte> {
-    requisitar_com_espera(metodo, url, cookie, envio, Some(ESPERA_EXPORTACAO))
+    requisitar_com_espera(pedido, url, cookie, Some(ESPERA_EXPORTACAO))
 }
 
 fn espera_de_leitura<B>(
@@ -160,23 +164,20 @@ fn espera_de_leitura<B>(
 }
 
 fn requisitar_com_espera(
-    metodo: &str,
+    pedido: PedidoHttp<'_>,
     url: &str,
     cookie: &str,
-    envio: Option<&Envio<'_>>,
     espera: Option<Duration>,
 ) -> Result<Resposta<BufReader<ureq::BodyReader<'static>>>, FalhaTransporte> {
     validar(url)?;
     PEDIDOS_DO_PROCESSO.fetch_add(1, Ordering::Relaxed);
-    let resultado = match envio {
-        Some(e) if metodo == "POST" => {
-            espera_de_leitura(cabecalhos(agente().post(url), cookie), espera)
-                .header("Content-Type", e.tipo)
-                .header("Origin", &e.origem)
-                .header("Referer", e.referer)
-                .send(e.corpo)
-        }
-        _ => espera_de_leitura(cabecalhos(agente().get(url), cookie), espera).call(),
+    let resultado = match pedido {
+        PedidoHttp::Post(e) => espera_de_leitura(cabecalhos(agente().post(url), cookie), espera)
+            .header("Content-Type", e.tipo)
+            .header("Origin", &e.origem)
+            .header("Referer", e.referer)
+            .send(e.corpo),
+        PedidoHttp::Get => espera_de_leitura(cabecalhos(agente().get(url), cookie), espera).call(),
     };
     resultado.map(resposta).map_err(|erro| falha(&erro))
 }

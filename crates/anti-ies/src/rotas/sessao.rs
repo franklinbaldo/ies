@@ -54,7 +54,12 @@ impl RotaAjax {
         instalacao: &Instalacao,
         cenario: &str,
     ) -> Option<Resposta> {
+        let caminho = alvo.split_once('?').map_or(alvo, |(c, _)| c);
         let exige_sessao = eh_controlador_sei(alvo)
+            || caminho.ends_with("/controlador_ajax.php")
+            || caminho.ends_with("/editor/editor_processar.php")
+            || parametro_unico(alvo, "acao_ajax").is_some()
+            || parametro_unico(alvo, "acao") == Some("editor_salvar")
             || self.pesquisa
             || self.bloco
             || self.contato
@@ -73,5 +78,72 @@ impl RotaAjax {
             Ok(AcessoSessao::Recusado) => Some(Resposta::nova(Estado::AcessoNegado)),
             Err(_) => Some(Resposta::nova(Estado::DadosInsuficientes)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sessao_recusada_prevalece_sobre_processo_excluido_e_bloqueia_rotas_ajax_e_editor() {
+        let banco = Connection::open_in_memory().unwrap();
+        iesei::banco_cassettes::iniciar(&banco).unwrap();
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let cenario = "teste-sessao";
+        acesso_sessao::bloquear(&banco, &instalacao, cenario).unwrap();
+        banco
+            .execute(
+                "INSERT INTO processo_excluido (origem, cenario, id_procedimento, nup, unidade)
+                 VALUES (?1, ?2, '10', '00001.000001/2026-01', 'TESTE')",
+                rusqlite::params![instalacao.url_base(), cenario],
+            )
+            .unwrap();
+
+        let excluido = crate::rotas::responder(
+            "GET",
+            "/sei/controlador.php?acao=procedimento_trabalhar&id_procedimento=10",
+            b"",
+            &banco,
+            &instalacao,
+            cenario,
+        );
+        assert_eq!(excluido.estado, Estado::AcessoNegado);
+
+        for (metodo, alvo) in [
+            (
+                "POST",
+                "/sei/editor/editor_processar.php?acao=editor_salvar&id_documento=1",
+            ),
+            (
+                "POST",
+                "/sei/controlador_ajax.php?acao_ajax=unidade_auto_completar_envio_processo",
+            ),
+            (
+                "POST",
+                "/sei/controlador_ajax.php?acao_ajax=procedimento_anexacao_verificar",
+            ),
+            (
+                "POST",
+                "/sei/controlador_ajax.php?acao_ajax=protocolo_RI1023",
+            ),
+            (
+                "POST",
+                "/sei/controlador_ajax.php?acao_ajax=documento_verificar_assinatura",
+            ),
+        ] {
+            let resposta = crate::rotas::responder(metodo, alvo, b"", &banco, &instalacao, cenario);
+            assert_eq!(resposta.estado, Estado::AcessoNegado, "{alvo}");
+        }
+
+        let saude = crate::rotas::responder(
+            "GET",
+            "/__anti_ies/health",
+            b"",
+            &banco,
+            &instalacao,
+            cenario,
+        );
+        assert_eq!(saude.estado, Estado::Ok);
     }
 }

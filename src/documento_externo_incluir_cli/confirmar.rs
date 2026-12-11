@@ -4,6 +4,7 @@ use super::arquivo_json;
 use crate::Cli;
 use crate::documento_externo_incluir::{
     PdfLocal,
+    fluxo::ErroIncluirExterno,
     fluxo_confirmar::{InclusaoComprovada, executar_confirmacao_https, prevalidar_confirmacao},
 };
 use crate::processo::NumeroProcesso;
@@ -46,11 +47,12 @@ pub(super) fn executar(
         );
         let requisicoes = contagem.feitas().saturating_add(u8::from(upload_tentado));
         let feito = resultado.map_err(|erro| {
+            let incerto = efeito_incerto(&erro, upload_tentado);
             let erro = anyhow::Error::from(erro).context(TentativaNaoComprovada {
                 upload_tentado,
                 requisicoes,
             });
-            if !cli.json && upload_tentado {
+            if !cli.json && incerto {
                 erro.context(
                     "Inclusão com efeito incerto. Confira a árvore do processo antes de repetir",
                 )
@@ -160,10 +162,11 @@ pub(super) fn executar_lote(
                     requisicoes,
                 }),
                 Err(erro) => {
+                    let incerto = efeito_incerto(&erro, upload_tentado);
                     let mut itens: Vec<_> = confirmados.iter().map(Confirmado::json).collect();
                     itens.push(json!({
                         "arquivo": arquivo_json(pdf),
-                        "estado": if upload_tentado { "nao_comprovado" } else { "sem_upload" },
+                        "estado": if incerto { "nao_comprovado" } else { "sem_upload" },
                         "upload_tentado": upload_tentado,
                         "requisicoes": requisicoes
                     }));
@@ -245,4 +248,28 @@ fn resultado_lote(
         "itens": itens,
         "confirmado": confirmado
     })
+}
+
+fn efeito_incerto(erro: &ErroIncluirExterno, upload_tentado: bool) -> bool {
+    match erro {
+        ErroIncluirExterno::Confirmacao(falha) => falha.temporario_possivel(),
+        _ => upload_tentado,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn efeito_incerto_preserva_upload_nao_tentado_como_certo() {
+        assert!(!efeito_incerto(
+            &ErroIncluirExterno::UnidadeNaoPublicada,
+            false
+        ));
+        assert!(efeito_incerto(
+            &ErroIncluirExterno::UnidadeNaoPublicada,
+            true
+        ));
+    }
 }

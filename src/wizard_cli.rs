@@ -214,7 +214,7 @@ fn configurar_apos_cofre(
     let senha_existe = senha_ja_guardada(&chave, &respostas.senha)?;
     let novo = Politica::exclusiva().diretorio_do_ies();
     reservar_perfil(&pasta, novo)?;
-    let mut entrada_nova = false;
+    let mut cofre = EstadoDoCofre::Preexistente;
     let arquivos = ArquivosDeAcesso {
         url_controle: pasta.join("url-controle"),
         cookie: pasta.join("cookie"),
@@ -226,7 +226,7 @@ fn configurar_apos_cofre(
     let gravacao = (|| -> Result<(), ErroWizard> {
         if !senha_existe {
             cofre::salvar(&chave, &respostas.senha)?;
-            entrada_nova = true;
+            cofre = EstadoDoCofre::CriadaNestaTentativa;
         }
         apos_cofre();
         arquivo_privado::gravar(&arquivos.origem, origem.as_bytes(), novo)?;
@@ -239,7 +239,7 @@ fn configurar_apos_cofre(
         Ok(())
     })();
     if let Err(erro) = gravacao {
-        return Err(desfazer_falha(&pasta, &chave, entrada_nova, erro));
+        return Err(desfazer_falha(&pasta, &chave, cofre, erro));
     }
     Ok(PerfilGravado {
         perfil: respostas.perfil,
@@ -247,6 +247,12 @@ fn configurar_apos_cofre(
         config,
         credenciais,
     })
+}
+
+#[derive(Clone, Copy)]
+enum EstadoDoCofre {
+    Preexistente,
+    CriadaNestaTentativa,
 }
 
 fn senha_ja_guardada(chave: &ChaveDoCofre, senha: &str) -> Result<bool, ErroWizard> {
@@ -282,13 +288,12 @@ fn reservar_perfil(pasta: &Path, politica: Politica) -> Result<(), ErroWizard> {
 fn desfazer_falha(
     pasta: &Path,
     chave: &ChaveDoCofre,
-    entrada_nova: bool,
+    cofre: EstadoDoCofre,
     original: ErroWizard,
 ) -> ErroWizard {
-    let falha_cofre = if entrada_nova {
-        cofre::excluir(chave).err()
-    } else {
-        None
+    let falha_cofre = match cofre {
+        EstadoDoCofre::CriadaNestaTentativa => cofre::excluir(chave).err(),
+        EstadoDoCofre::Preexistente => None,
     };
     let falha_pasta = match std::fs::symlink_metadata(pasta) {
         Ok(info) if info.is_dir() && !info.file_type().is_symlink() => {

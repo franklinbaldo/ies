@@ -78,6 +78,13 @@ struct Pedido<'a> {
     confirmar: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Desfecho {
+    Previa,
+    JaComMesmoNome,
+    Confirmado,
+}
+
 #[derive(Serialize)]
 struct Resultado<'a> {
     unidade: String,
@@ -87,6 +94,8 @@ struct Resultado<'a> {
     nome_anterior: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     id: Option<String>,
+    #[serde(skip)]
+    desfecho: Desfecho,
 }
 
 pub(super) fn consulta(url: &str) -> anyhow::Result<ConsultaDoControlador<'_>> {
@@ -345,8 +354,10 @@ fn editar_via<'a, V: EnvioDoControle>(
         confirmado: false,
         nome_anterior: grupo.map(|g| g.nome.clone()),
         id: None,
+        desfecho: Desfecho::Previa,
     };
     if grupo.is_some_and(|g| g.nome == nome) {
+        resultado.desfecho = Desfecho::JaComMesmoNome;
         return Ok(resultado);
     }
     let nome_comparavel = nome.to_lowercase();
@@ -390,6 +401,10 @@ fn editar_via<'a, V: EnvioDoControle>(
     let resposta = match tentar_submissao_via(submissao, cookie, |s, c| envio.post(s, c)) {
         Ok(resposta) => Ok(resposta),
         Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(contexto),
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
+            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
+                .into(),
+        ),
         Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
     };
     let aceite = resposta.and_then(|resposta| {
@@ -454,6 +469,7 @@ fn editar_via<'a, V: EnvioDoControle>(
         .context(contexto)?;
     resultado.id = Some(id);
     resultado.confirmado = true;
+    resultado.desfecho = Desfecho::Confirmado;
     Ok(resultado)
 }
 
@@ -497,24 +513,56 @@ pub(crate) fn criar(cli: &crate::Cli, args: &GrupoAcompanhamento) -> anyhow::Res
     )?;
     if cli.json {
         println!("{}", serde_json::to_string(&saida)?);
-    } else if let Some(id) = saida.id {
-        let acao = if grupo.is_some() {
-            "alterado"
-        } else {
-            "criado"
-        };
-        println!("Grupo {id} {acao} em {}: {}", saida.unidade, saida.nome);
     } else {
-        let acao = if grupo.is_some() {
-            "da alteração"
-        } else {
-            "do cadastro"
-        };
-        println!("Prévia {acao} em {}: {}", saida.unidade, saida.nome);
+        println!("{}", mensagem_humana(&saida, grupo.is_some()));
     }
     Ok(())
+}
+
+fn mensagem_humana(saida: &Resultado<'_>, eh_alteracao: bool) -> String {
+    match saida.desfecho {
+        Desfecho::Confirmado => {
+            let acao = if eh_alteracao { "alterado" } else { "criado" };
+            let id = saida.id.as_deref().unwrap_or_default();
+            format!("Grupo {id} {acao} em {}: {}", saida.unidade, saida.nome)
+        }
+        Desfecho::JaComMesmoNome => {
+            format!(
+                "Grupo em {} já tem esse nome ({}). Nenhuma alteração enviada.",
+                saida.unidade, saida.nome
+            )
+        }
+        Desfecho::Previa => {
+            let acao = if eh_alteracao {
+                "da alteração"
+            } else {
+                "do cadastro"
+            };
+            format!("Prévia {acao} em {}: {}", saida.unidade, saida.nome)
+        }
+    }
 }
 
 #[cfg(test)]
 #[path = "criacao_acervo.rs"]
 mod acervo;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ja_com_mesmo_nome_nao_anuncia_previa_da_alteracao() {
+        let saida = Resultado {
+            unidade: "TESTE".to_owned(),
+            nome: "Grupo A",
+            confirmado: false,
+            nome_anterior: Some("Grupo A".to_owned()),
+            id: None,
+            desfecho: Desfecho::JaComMesmoNome,
+        };
+        let texto = mensagem_humana(&saida, true);
+        assert!(texto.contains("Nenhuma alteração enviada"));
+        assert!(!texto.contains("Prévia da alteração"));
+    }
+}

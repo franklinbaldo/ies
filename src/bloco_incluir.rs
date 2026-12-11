@@ -422,9 +422,9 @@ fn confirmar_documento<V: EnvioDoProcesso>(
         {
             RespostaDaInclusao::Aceita
         }
-        Err(FalhaNaTentativa::AposChamarTransporte(
-            causa @ ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_),
-        )) => RespostaDaInclusao::Recusada(causa),
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => RespostaDaInclusao::Recusada(
+            ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+        ),
         _ => RespostaDaInclusao::SemAceiteComprovado,
     };
     let relido = if let Some(url) = lido.url_lista.as_deref() {
