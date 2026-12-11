@@ -324,6 +324,8 @@ pub(crate) fn validar(email: &Email<'_>) -> Result<()> {
     Ok(())
 }
 
+const INCERTO: &str = "EnvioDeEmailIncerto: confira o histórico e não repita a confirmação";
+
 pub(crate) fn confirmar<V: crate::processo_obter::EnvioDoProcesso>(
     rede: &mut crate::processo_concluir::escrita::Contador<'_, V>,
     sessao: &crate::processo_obter::SessaoDoProcesso<'_>,
@@ -333,11 +335,10 @@ pub(crate) fn confirmar<V: crate::processo_obter::EnvioDoProcesso>(
     cookie: &str,
     post: SubmissaoDerivada,
 ) -> Result<String> {
-    use crate::formulario_web::{RespostaDoEnvio, enviar_submissao_via};
+    use crate::formulario_web::enviar_submissao_via;
     use crate::historico_processo::{ler_andamentos, ler_link_do_historico};
     use crate::processo_concluir::escrita::obter_tela;
     use crate::visao_do_controle::EnvioDoControle as _;
-    const INCERTO: &str = "EnvioDeEmailIncerto: confira o histórico e não repita a confirmação";
     let historico = ler_link_do_historico(instalacao, arvore, id)?;
     let (antes, _) = obter_tela(rede, cookie, historico.as_str())?;
     let antes = ler_andamentos(&antes, nup)?;
@@ -351,9 +352,35 @@ pub(crate) fn confirmar<V: crate::processo_obter::EnvioDoProcesso>(
     // A leitura independe da resposta do único POST.
     let (depois, _) = obter_tela(rede, cookie, historico.as_str()).context(INCERTO)?;
     let depois = ler_andamentos(&depois, nup).context(INCERTO)?;
-    let RespostaDoEnvio::Html(aceite) = resposta.context(INCERTO)? else {
-        anyhow::bail!(INCERTO);
+    conferir_envio_e_historico(resposta, antes, depois)
+}
+
+fn conferir_envio_e_historico(
+    resposta: std::result::Result<
+        crate::formulario_web::RespostaDoEnvio,
+        crate::formulario_web::ErroSubmissaoFormulario,
+    >,
+    antes: crate::historico_processo::AndamentosLidos,
+    depois: crate::historico_processo::AndamentosLidos,
+) -> Result<String> {
+    use crate::formulario_web::{ErroSubmissaoFormulario, RespostaDoEnvio};
+
+    let aceite = match resposta {
+        Err(erro @ ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_)) => {
+            let recusa = anyhow::Error::new(erro).context("EnvioDeEmailRecusadoPeloSei");
+            if antes == depois {
+                return Err(recusa);
+            }
+            return Err(recusa.context(INCERTO));
+        }
+        Err(erro) => return Err(erro).context(INCERTO),
+        Ok(RespostaDoEnvio::Html(aceite)) => aceite,
+        Ok(RespostaDoEnvio::Redirecionamento(_)) => anyhow::bail!(INCERTO),
     };
     ensure!(aceita(&aceite), INCERTO);
     novo_registro(antes, depois).context(INCERTO)
 }
+
+#[cfg(test)]
+#[path = "web/tests_confirmacao.rs"]
+mod tests_confirmacao;

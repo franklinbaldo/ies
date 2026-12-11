@@ -17,6 +17,10 @@ Em uma instalação de treinamento, `--confirmar` envia o documento selecionado 
 histórico do mesmo processo. Se o resultado ficar incerto, consulte o
 histórico antes de decidir sobre um novo envio.
 
+Se o SEI recusar o formulário explicitamente e o histórico permanecer
+igual, a saída 1 traz `EnvioDeEmailRecusadoPeloSei` e a causa. Uma
+mudança no histórico apesar da recusa mantém o resultado incerto.
+
 No [PEN1](../../cassettes/pen1/documento-enviar-email-pen1--9d67c3f5a210.md),
 a barra e a janela de trabalho publicam a oferta nos passos 31 e 32.
 O formulário aparece no passo 33. O histórico do passo 35 antecede
