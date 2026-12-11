@@ -28,6 +28,17 @@ IES](estados-do-ies.md).
 | Extrair texto de PDF | Com `--saida`, a CLI publica o arquivo sem extrair texto. No caminho de extração, o texto nativo pode ser parcial e o OCR pode acrescentar texto, falhar ou estar indisponível. O JSON registra o estado em `extracao_pdf` e o texto no terminal informa a limitação de cobertura. | [Estados da extração](../../src/anexo_documento/pdf.rs) · [Bancada de saída](../../src/documento_obter_cli/anexo.rs) |
 | Exportar processo | O formato e a seleção dos documentos vêm das ofertas observadas. A exportação ZIP confere o conteúdo selecionado antes da publicação local. | [Exportação](../../src/processo_exportar.rs) · [Conferência do ZIP](../../src/processo_exportar/selecao_zip.rs) |
 
+## Consultas da unidade ativa
+
+| Comando | Estado lido e decisão |
+| --- | --- |
+| `unidade atual` | A resposta precisa ser reconhecida como Controle de Processos. O rótulo identifica a unidade ativa e, com `--unidade`, precisa coincidir com a sigla solicitada. [Unidade atual](../../contracts/cli/unidade-atual.md) |
+| `unidade listar-lixeira` | Na lista preenchida, legenda, total do formulário e quantidade de linhas precisam concordar. A forma vazia observada traz total zero e área da tabela vazia. [Lixeira](../../contracts/cli/unidade-listar-lixeira.md) |
+| `unidade painel` | Cada quadro tem colunas, linhas de valores e avisos, que aparecem com rótulo e sem valores. A unidade e a estrutura dos quadros determinam se a resposta pode ser publicada. [Painel](../../contracts/cli/unidade-painel.md) |
+| `unidade listar-destinos` | A origem da lupa distingue envio de processo e bloco. A CLI usa a página recebida se ela já corresponder aos filtros e à página solicitados. Caso contrário, envia o POST de pesquisa. A mensagem de ausência de resultados permite devolver zero. [Destinos](../../contracts/cli/unidade-listar-destinos.md) |
+| `unidade listar-acompanhamentos` | A página pode trazer uma lista vazia ou oferecer navegação. Ao ler várias páginas, a CLI confere total, faixa e IDs e restaura a posição inicial. [Acompanhamentos](../../contracts/cli/unidade-listar-acompanhamentos.md) |
+| `unidade desempenho` | A resposta precisa corresponder ao período e ao modo, geral ou só concluídos. A bancada só publica o resultado quando tem observação para essa unidade, período e modo. [Desempenho](../../contracts/cli/unidade-desempenho.md) |
+
 ## Completude da árvore
 
 A conferência de pastas e a abertura posterior registram a
