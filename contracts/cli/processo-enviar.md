@@ -216,19 +216,21 @@ autocomplete. Leitura recusada é falha tipada, antes do autocomplete.
 **Esperada**: 302 (não seguido) com `Location`
 `controlador.php?acao=arvore_visualizar…`, `acao_origem=procedimento_enviar`
 e o `id_procedimento` aberto (27 de 27 envios gravados, todos relativos).
-O `Location` é dado: relativo, ou `http(s)://` no host e na pasta do POST
-(o Todos mediu `http://` no mesmo host no GO); outro host, porta ou pasta
-não é o esperado. Qualquer outra
-(rede, tempo, status, outro destino, HTML 200, login, validação da Infra)
-é `falha_do_envio` e **não** repete a escrita.
+O `Location` pode ser relativo ou `http(s)://` no host e na pasta do POST.
+Uma resposta inesperada pode ser ambígua ou trazer recusa explícita da
+Infra. Cada POST ocorre uma vez.
 
 | Resposta | Leitura depois | Saída | Resultado |
 | --- | --- | --- | --- |
 | Esperada | todos os destinos em `aberto_em` e unidade da sessão como pedido | 0 | `alterado: true` |
-| Não esperada | idem | 0 | `alterado: true`, `reconciliado_por_leitura: true`, `falha_do_envio` |
-| Qualquer | falta qualquer destino (inclusive efeito parcial) | 1 | `EnvioNaoAplicado` |
-| Qualquer | todos os destinos, mas a unidade da sessão diferente do pedido | 1 | `SituacaoDaOrigemDiferenteDaPedidaAposEnvio` |
-| Qualquer | leitura falhou ou situação não lida | 1 | `NaoConfirmadoNoEnvio` |
+| Ambígua | idem | 0 | `alterado: true`, `reconciliado_por_leitura: true`, `falha_do_envio` |
+| Recusa explícita | qualquer | 1 | `EnvioRecusadoPeloSei`, com a recusa e as observações posteriores |
+| Esperada ou ambígua | falta um destino | 1 | `EnvioNaoAplicado` |
+| Esperada ou ambígua | destinos confirmados, origem diferente da pedida | 1 | `SituacaoDaOrigemDiferenteDaPedidaAposEnvio` |
+| Esperada ou ambígua | leitura falhou ou situação não lida | 1 | `NaoConfirmadoNoEnvio` |
+
+Uma recusa explícita da limpeza separada encerra a operação com
+`LimpezaDaAnotacaoRecusadaPeloSei` e conserva a releitura da anotação.
 
 Quando o fallback já comprovou a limpeza e a releitura da tramitação falha,
 continua sendo saída 1, mas a saída humana e o JSON preservam o fato

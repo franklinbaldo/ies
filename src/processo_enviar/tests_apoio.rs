@@ -21,6 +21,10 @@ pub(crate) const HASH_AJAX: &str =
 pub(crate) const DESTINO: &str = "TESTE_1_1";
 pub(crate) const ID_DESTINO: &str = "110000002";
 
+pub(super) fn recusa_de_validacao() -> Resposta {
+    ok("<html><textarea id=\"txaInfraValidacao\">Validação recusada.</textarea></html>".into())
+}
+
 /// O link relativo da tela "Enviar Processo", como a barra o publica.
 pub(crate) fn link_de_enviar(id: &str) -> String {
     format!(

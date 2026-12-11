@@ -75,6 +75,11 @@ pub(crate) enum ErroEnviar {
     /// A limpeza pode ter sido aplicada; não prosseguir nem tentar novamente.
     /// Carrega o que impediu a releitura.
     NaoConfirmadoNaLimpezaDaAnotacao(#[source] Box<ErroEnviar>),
+    LimpezaDaAnotacaoRecusadaPeloSei {
+        #[source]
+        causa: ErroSubmissaoFormulario,
+        anotacao_relida: Result<bool, Box<ErroEnviar>>,
+    },
     /// O envio foi confirmado; a releitura da anotação falhou.
     NaoConfirmadoNaRemocaoDeAnotacoes {
         /// Unidades comprovadas pela árvore após envio; indisponível na limpeza pré-envio.
@@ -106,6 +111,14 @@ pub(crate) enum ErroEnviar {
         aberto_em: Vec<String>,
         #[source]
         causa: ErroSubmissaoFormulario,
+    },
+    EnvioRecusadoPeloSei {
+        aberto_em: Vec<String>,
+        anotacao_depois: Option<bool>,
+        falha_da_releitura_da_anotacao: Option<Box<ErroEnviar>>,
+        #[source]
+        falha_do_envio: FalhaDoEnvio,
+        verificacao: Box<VerificacaoPorLeitura>,
     },
     /// A leitura depois do envio não lista o destino.
     EnvioNaoAplicado {

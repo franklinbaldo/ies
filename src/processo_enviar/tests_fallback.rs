@@ -126,6 +126,57 @@ fn bdd_333_04_anotacao_ja_vazia_nao_grava_limpeza() {
 }
 
 #[test]
+fn recusa_da_limpeza_impede_envio_mesmo_se_releitura_mostrar_anotacao_vazia() {
+    let (resultado, pedidos) = executar(respostas_envio(
+        "Anotação original",
+        vec![recusa_de_validacao(), ok(form_anotacao(""))],
+    ));
+    assert!(matches!(
+        resultado,
+        Err(super::ErroEnviar::LimpezaDaAnotacaoRecusadaPeloSei {
+            causa: crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(
+                mensagem,
+            ),
+            anotacao_relida: Ok(false),
+        }) if mensagem == "Validação recusada."
+    ));
+    let posts: Vec<_> = pedidos.iter().filter(|p| p.metodo == "POST").collect();
+    assert_eq!(posts.len(), 2);
+    assert_eq!(posts[1].url, absoluta(&action_anotacao()));
+    assert_eq!(pedidos.last(), Some(&get(&absoluta(&link_anotacao()))));
+}
+
+#[test]
+fn recusa_da_tramitacao_conserva_limpeza_comprovada_e_destino_observado() {
+    let (resultado, pedidos) = executar(respostas_envio(
+        "Anotação original",
+        vec![
+            r302(&volta_a_arvore_do_envio()),
+            ok(form_anotacao("")),
+            recusa_de_validacao(),
+            ok(arvore(&[DESTINO], &[])),
+        ],
+    ));
+    assert!(matches!(
+        resultado,
+        Err(super::ErroEnviar::EnvioRecusadoPeloSei {
+            anotacao_depois: Some(false),
+            verificacao,
+            ..
+        }) if matches!(
+            verificacao.as_ref(),
+            crate::processo_concluir::VerificacaoPorLeitura::Lida(siglas)
+                if siglas.as_slice() == [DESTINO]
+        )
+    ));
+    let posts: Vec<_> = pedidos.iter().filter(|p| p.metodo == "POST").collect();
+    assert_eq!(posts.len(), 3);
+    assert_eq!(posts[1].url, absoluta(&action_anotacao()));
+    assert_eq!(posts[2].url, absoluta(&action_de_enviar()));
+    assert_eq!(pedidos.last(), Some(&get(&url_arvore())));
+}
+
+#[test]
 fn bdd_333_04_limpeza_inconclusiva_falha_sem_tramitar() {
     // Dado o envio sem checkbox e a anotação preenchida;
     // Quando executo ies processo enviar NUP --para SIGLA --remover-anotacoes --confirmar;
