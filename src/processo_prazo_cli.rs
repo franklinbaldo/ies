@@ -206,9 +206,7 @@ fn publicar_previa(
                 println!("Prazo confirmado por releitura: {solicitado}.");
             }
             (Some(solicitado), false) => {
-                println!(
-                    "Prévia: {solicitado}. Confirmação disponível somente no simulador local."
-                );
+                println!("Prévia: {solicitado}. Para gravar, repita com --confirmar.");
             }
             (None, _) => {}
         }

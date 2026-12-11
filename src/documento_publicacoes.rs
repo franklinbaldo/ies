@@ -207,6 +207,14 @@ fn ler_com_escopo(
     Ok(publicacoes)
 }
 
+pub(crate) fn tentar_agendar(cli: &Cli) -> Option<anyhow::Result<()>> {
+    agendamento::tentar_agendar(cli)
+}
+
+pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
+    cancelamento::tentar_cancelar(cli)
+}
+
 pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Documento(Documento {
         acao: Some(DocumentoAcao::ListarPublicacoes { numero }),

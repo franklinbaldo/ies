@@ -56,7 +56,7 @@ fn mostrar_listagem_copias(
     Ok(())
 }
 
-pub(super) fn tentar_salvar_documento(cli: &Cli) -> Option<anyhow::Result<()>> {
+pub(crate) fn tentar_salvar_documento(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Documento(Documento {
         acao:
             Some(DocumentoAcao::Salvar {

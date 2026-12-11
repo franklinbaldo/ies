@@ -286,7 +286,7 @@ fn dado_pedido_de_previa_web_quando_sem_sessao_entao_nao_finge_inspecao_local() 
 }
 
 #[test]
-fn dado_confirmar_com_previa_web_quando_sem_sessao_entao_falha_antes_da_rede() {
+fn dado_confirmar_quando_sem_sessao_entao_falha_antes_da_rede() {
     let pdf = PdfTeste::novo();
     let saida = executar(&[
         "--json",
@@ -298,11 +298,12 @@ fn dado_confirmar_com_previa_web_quando_sem_sessao_entao_falha_antes_da_rede() {
         pdf.caminho(),
         "--tipo",
         "Anexo",
-        "--consultar-sei",
         "--confirmar",
     ]);
     // A escrita não depende de chave de ensaio: --confirmar segue para a
     // sessão; sem arquivos de sessão, falha antes de qualquer requisição.
+    // A exclusão mútua entre --consultar-sei e --confirmar (saída 2) é coberta
+    // em tests/cli_state_contract.rs.
     assert_eq!(saida.status.code(), Some(1));
 }
 

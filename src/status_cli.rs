@@ -45,23 +45,34 @@ fn mostrar_verificacao(json_mode: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(super) fn mostrar_status(
+pub(crate) fn mostrar_status(
     json_mode: bool,
     args: &crate::StatusArgs,
     unidade_esperada: Option<&str>,
 ) -> anyhow::Result<()> {
-    if args.verificar_controle_web {
-        return crate::status_web::mostrar(json_mode, unidade_esperada);
-    }
-    if args.verificar_sessao_local {
-        return mostrar_sessao_local(json_mode);
-    }
-    if args.verificar_arquivos {
-        return mostrar_verificacao(json_mode);
+    match args.modo() {
+        crate::cli_entrada::ModoStatus::VerificarControleWeb => {
+            return crate::status_web::mostrar(json_mode, unidade_esperada);
+        }
+        crate::cli_entrada::ModoStatus::VerificarSessaoLocal => {
+            return mostrar_sessao_local(json_mode);
+        }
+        crate::cli_entrada::ModoStatus::VerificarArquivos => {
+            return mostrar_verificacao(json_mode);
+        }
+        crate::cli_entrada::ModoStatus::ResumoLocal => {}
     }
     // Diagnóstico local somente: não abre arquivos privados nem faz rede.
-    let configuracao = configuracao::arquivos_de_acesso();
-    let estado = if configuracao.is_ok() {
+    let configurada = match configuracao::arquivos_de_acesso() {
+        Ok(_) => true,
+        Err(
+            configuracao::ErroConfiguracao::UrlDoControleSemCaminho
+            | configuracao::ErroConfiguracao::CookieSemCaminhoConfigurado
+            | configuracao::ErroConfiguracao::OrigemAutorizadaNaoConfigurada,
+        ) => false,
+        Err(erro) => return Err(erro.into()),
+    };
+    let estado = if configurada {
         "caminhos_informados"
     } else {
         "caminhos_pendentes"
@@ -73,7 +84,7 @@ pub(super) fn mostrar_status(
                 "configuracao": estado,
                 "conexao": "nao_verificada",
                 "acesso_remoto": false,
-                "proximo_passo": if configuracao.is_ok() {
+                "proximo_passo": if configurada {
                     "validar os arquivos privados e consultar a instalacao autorizada"
                 } else {
                     "configurar os caminhos de acesso com ies setup"

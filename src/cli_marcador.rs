@@ -16,13 +16,13 @@ impl From<CategoriaDoMarcador> for crate::dominio::Categoria {
 }
 
 #[derive(Debug, Args)]
-pub(super) struct MarcadorArgs {
+pub(crate) struct MarcadorArgs {
     #[command(subcommand)]
-    pub(super) acao: Option<MarcadorAcao>,
+    pub(crate) acao: Option<MarcadorAcao>,
 }
 
 #[derive(Debug, Subcommand)]
-pub(super) enum MarcadorAcao {
+pub(crate) enum MarcadorAcao {
     /// Prévia sem escrita; confirmação apenas na bancada sintética sei.test
     Criar {
         #[arg(long)]

@@ -17,6 +17,8 @@ pub(crate) enum UsoInvalido {
     FiltroDocumentalSemConsiderarDocumentos,
     /// Opções de leitura de `ies processo`/`ies documento` junto com `buscar`.
     OpcoesDeLeituraComBuscar,
+    /// Opções de leitura de `ies processo`/`ies documento` junto com outro subcomando.
+    OpcoesDeLeituraComSubcomando,
     /// O mesmo número SEI pedido mais de uma vez.
     NumeroSeiRepetido,
     /// `--html-privado` lê exatamente um documento.
