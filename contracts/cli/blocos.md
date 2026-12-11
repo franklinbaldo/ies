@@ -18,6 +18,11 @@ Parte do [contrato da CLI](../cli.md).
   (prévia de acréscimo de destino; confirmação restrita à bancada sintética;
   na bancada, prévia e confirmação somente em Gerado,
   [proposta e limites](../../docs/proposta-bloco-destino-876.md), #876).
+  A confirmação exige o 302 aceito e a releitura independente do cadastro
+  completo de destinos e do detalhe do bloco. Uma falha de submissão
+  preserva a causa tipada e encerra o fluxo sem GET posterior. Se as
+  releituras após o 302 falharem, o erro conserva as causas de cadastro
+  e detalhe. Cada POST ocorre uma vez.
 - `ies [--unidade ORIGEM] bloco disponibilizar BLOCO [--confirmar]`
   (prévia e confirmação exclusivamente sintéticas; [contrato](bloco-disponibilizar.md), #876).
 - `ies [--unidade GERADORA] bloco cancelar-disponibilizacao BLOCO [--confirmar]`
