@@ -27,6 +27,8 @@ onde há leitura de cassette, ensaio sintético ou teste em treinamento.
 
 | Jornada | Estados e evidência |
 | --- | --- |
+| `processo criar` | A validação local pode interromper a operação antes de chamar o transporte. A recusa explícita do SEI encerra a operação. Algumas respostas incertas permitem comparar os Gerados antes e depois, quando a cobertura e a identidade do candidato bastam para provar a criação. [Criação](../../src/processo_criar/fluxo.rs) |
+| `processo enviar` | O fluxo distingue a falha de preparação da resposta obtida depois de chamar o transporte. O Controle relido verifica o efeito do envio no processo alvo. [Envio](../../src/processo_enviar/fluxo.rs) |
 | `processo anotar` | A textarea vazia do processo distingue ausência observada de formulário ilegível. Registrar exige ausência anterior. Retirar uma anotação já vazia deixa o estado igual. [Anotação](../../contracts/cli/processo-anotar.md) |
 | `processo andamento` | A prova compara o histórico anterior com a mesma visão relida. O novo registro precisa aparecer na posição esperada, com total acrescido e as linhas antigas preservadas. [Andamento](../../contracts/cli/processo-andamento.md) |
 | `processo alterar` | Especificação, observação, tipo, nível de acesso, interessados e assuntos alteram campos diferentes do cadastro. A releitura compara o processo alvo e os campos esperados para a alteração solicitada. [Alteração cadastral](../../contracts/cli/processo-alterar.md) |

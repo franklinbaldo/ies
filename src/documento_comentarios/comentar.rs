@@ -3,9 +3,9 @@ use super::{RELACAO, conferir_url, consultar, ler, ler_cadastro_vazio, link, url
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso, FalhaNaTentativa,
     OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
-    consulta_do_controlador, derivar_submissao, enviar_submissao_via,
+    consulta_do_controlador, derivar_submissao, tentar_submissao_via,
 };
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
@@ -324,11 +324,8 @@ pub(crate) fn tentar_comentar(cli: &Cli) -> Option<anyhow::Result<()>> {
         let post = derivar(&instalacao, &tela, alvo, texto)?;
         let mut id = None;
         if *confirmar {
-            let mut tentativa = false;
-            let resposta = enviar_submissao_via(post, sessao.cookie, |post, cookie| {
-                tentativa = true;
-                rede.post(post, cookie)
-            });
+            let resposta =
+                tentar_submissao_via(post, sessao.cookie, |post, cookie| rede.post(post, cookie));
             let resultado = match resposta {
                 Ok(RespostaDoEnvio::Redirecionamento(retorno)) => id_do_aceite(
                     &instalacao,
@@ -342,8 +339,12 @@ pub(crate) fn tentar_comentar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 Ok(RespostaDoEnvio::Html(_)) => {
                     SituacaoDoPost::SemAceite(anyhow::anyhow!("Resposta sem aceite 302"))
                 }
-                Err(erro) if tentativa => SituacaoDoPost::SemAceite(erro.into()),
-                Err(erro) => SituacaoDoPost::AntesDoTransporte(erro.into()),
+                Err(FalhaNaTentativa::AposChamarTransporte(erro)) => {
+                    SituacaoDoPost::SemAceite(erro.into())
+                }
+                Err(FalhaNaTentativa::AntesDoTransporte(erro)) => {
+                    SituacaoDoPost::AntesDoTransporte(erro.into())
+                }
             };
             id = Some(confirmar_com_releitura(
                 resultado,

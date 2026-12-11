@@ -18,8 +18,9 @@ use super::{
     conferir_membros,
 };
 use crate::formulario_web::{
-    CodificacaoDaTela, ErroSubmissaoFormulario, RespostaDoEnvio, SubmissaoDerivada, TelaServida,
-    derivar_consulta_ajax, derivar_submissao, enviar_submissao_via,
+    CodificacaoDaTela, ErroSubmissaoFormulario, FalhaNaTentativa, RespostaDoEnvio,
+    SubmissaoDerivada, TelaServida, derivar_consulta_ajax, derivar_submissao, enviar_submissao_via,
+    tentar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -488,19 +489,15 @@ fn consultar_destino<V: EnvioDoProcesso>(
     })
 }
 
-/// Um único POST. `Ok(None)`: o 302 esperado; `Ok(Some(falha))`: o pedido
-/// saiu e a resposta não é a esperada; `Err`: nada saiu.
+/// Um único POST. `Ok(None)` indica o 302 esperado. `Ok(Some(falha))` indica
+/// falha após chamar o transporte. `Err` indica falha antes dessa chamada.
 fn enviar<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     sessao: &SessaoDoProcesso<'_>,
     submissao: SubmissaoDerivada,
     id: &str,
 ) -> Result<Option<FalhaDoEnvio>, ErroEnviar> {
-    let mut enviado = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |s, c| {
-        enviado = true;
-        rede.post(s, c)
-    });
+    let resposta = tentar_submissao_via(submissao, sessao.cookie, |s, c| rede.post(s, c));
     match resposta {
         Ok(RespostaDoEnvio::Redirecionamento(r)) => {
             Ok(
@@ -509,7 +506,7 @@ fn enviar<V: EnvioDoProcesso>(
             )
         }
         Ok(RespostaDoEnvio::Html(_)) => Ok(Some(FalhaDoEnvio::RespostaDoEnvioSemRedirecionamento)),
-        Err(erro) if enviado => Ok(Some(FalhaDoEnvio::Envio(erro))),
-        Err(erro) => Err(ErroEnviar::Formulario(erro)),
+        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Ok(Some(FalhaDoEnvio::Envio(erro))),
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => Err(ErroEnviar::Formulario(erro)),
     }
 }
