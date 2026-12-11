@@ -6,7 +6,7 @@ const VALIDADE_EM_SEGUNDOS: f64 = 86_400.0;
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum CursorDaContinuacao {
     Atualizado,
-    AtualizadoPorOutraBusca,
+    AtualizadoPorOutraBusca(String),
     Indisponivel,
 }
 
@@ -58,17 +58,18 @@ impl IndiceLocal {
             if alteradas == 1 {
                 return Ok(CursorDaContinuacao::Atualizado);
             }
-            let vigente = banco.query_row(
-                "SELECT EXISTS (SELECT 1 FROM pesquisa_continuacao
-                 WHERE token = ?1 AND escopo = ?2 AND expira_em > ?3)",
-                params![token, escopo, agora],
-                |linha| linha.get::<_, bool>(0),
-            )?;
-            Ok(if vigente {
-                CursorDaContinuacao::AtualizadoPorOutraBusca
-            } else {
-                CursorDaContinuacao::Indisponivel
-            })
+            let vigente = banco
+                .query_row(
+                    "SELECT consulta FROM pesquisa_continuacao
+                 WHERE token = ?1 AND escopo = ?2 AND expira_em > ?3",
+                    params![token, escopo, agora],
+                    |linha| linha.get::<_, String>(0),
+                )
+                .optional()?;
+            Ok(vigente.map_or(
+                CursorDaContinuacao::Indisponivel,
+                CursorDaContinuacao::AtualizadoPorOutraBusca,
+            ))
         })
     }
 }

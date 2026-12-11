@@ -247,7 +247,7 @@ fn continuacao_fica_no_escopo_e_expira() {
     );
     assert_eq!(
         inicial.atualizar_continuacao("processos-a", &id, "consulta", "página 2"),
-        CursorDaContinuacao::AtualizadoPorOutraBusca
+        CursorDaContinuacao::AtualizadoPorOutraBusca("página 3".into())
     );
     assert_eq!(
         inicial.ler_continuacao("processos-a", &id).as_deref(),

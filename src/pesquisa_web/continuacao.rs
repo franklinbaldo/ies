@@ -292,15 +292,20 @@ impl Continuacao {
                 &retomada.consulta,
                 &guardada,
             );
-            return Ok(match cursor {
-                CursorDaContinuacao::Atualizado | CursorDaContinuacao::AtualizadoPorOutraBusca => {
-                    Some(ProximaPagina {
-                        id: retomada.id.clone(),
-                        pagina,
-                    })
+            let id = match cursor {
+                CursorDaContinuacao::Atualizado => Some(retomada.id.clone()),
+                CursorDaContinuacao::AtualizadoPorOutraBusca(vigente)
+                    if serde_json::from_str::<Guardada>(&vigente)
+                        .is_ok_and(|vigente| vigente.primeira_pagina_seguinte == pagina) =>
+                {
+                    Some(retomada.id.clone())
+                }
+                CursorDaContinuacao::AtualizadoPorOutraBusca(_) => {
+                    indice.guardar_continuacao(&self.escopo, &guardada)
                 }
                 CursorDaContinuacao::Indisponivel => None,
-            });
+            };
+            return Ok(id.map(|id| ProximaPagina { id, pagina }));
         }
         Ok(indice
             .guardar_continuacao(&self.escopo, &guardada)
@@ -370,6 +375,97 @@ mod tests {
         let expirado = IndiceLocal::em(caminho).com_relogio(|| 86_500.0);
         let proxima = retomada.publicar(&expirado, sessao, &busca, "termo", filtros);
         assert!(proxima.unwrap().is_none());
+        std::fs::remove_dir_all(raiz).unwrap();
+    }
+
+    #[test]
+    fn retomadas_concorrentes_preservam_as_duas_paginas_seguinte_distintas() {
+        const ORIGEM: &str = "https://sei.test/sei";
+        let raiz = crate::indice_local::tests::pasta("continuacao-concorrente-paginas");
+        let caminho = raiz.join("indice.sqlite3");
+        let indice = IndiceLocal::em(caminho).com_relogio(|| 100.0);
+        let inicial = Continuacao {
+            escopo: "processos-concorrentes".into(),
+            retomada: None,
+        };
+        let sessao = (ORIGEM, "sessao", Some("100"));
+        let filtros = FiltrosDaPesquisa::default();
+        let busca = |proxima| super::super::fluxo::BuscaRealizada {
+            unidade: "TESTE".into(),
+            resposta: (),
+            proxima_pagina: Some(proxima),
+            contato_resolvido: None,
+            contato_avancado: None,
+            requisicoes: 0,
+            trabalho: None,
+            oferta_paginacao: None,
+        };
+        let id_inicial = inicial
+            .publicar(&indice, sessao, &busca(2), "termo", filtros)
+            .unwrap()
+            .unwrap()
+            .id;
+        let consulta_anterior = indice
+            .ler_continuacao(&inicial.escopo, &id_inicial)
+            .unwrap();
+        let retomada = || Continuacao {
+            escopo: inicial.escopo.clone(),
+            retomada: Some(Retomada {
+                id: id_inicial.clone(),
+                guardada: serde_json::from_str(&consulta_anterior).unwrap(),
+                consulta: consulta_anterior.clone(),
+            }),
+        };
+
+        let id_a = retomada()
+            .publicar(&indice, sessao, &busca(3), "termo", filtros)
+            .unwrap()
+            .unwrap()
+            .id;
+        let id_b = retomada()
+            .publicar(&indice, sessao, &busca(4), "termo", filtros)
+            .unwrap()
+            .unwrap()
+            .id;
+
+        assert_eq!(id_a, id_inicial);
+        assert_ne!(id_b, id_inicial);
+        let cursor_a: Guardada =
+            serde_json::from_str(&indice.ler_continuacao(&inicial.escopo, &id_a).unwrap()).unwrap();
+        assert_eq!(cursor_a.primeira_pagina_seguinte, 3);
+
+        let continuacao = |id: &str| {
+            let consulta = indice.ler_continuacao(&inicial.escopo, id).unwrap();
+            Continuacao {
+                escopo: inicial.escopo.clone(),
+                retomada: Some(Retomada {
+                    id: id.into(),
+                    guardada: serde_json::from_str(&consulta).unwrap(),
+                    consulta,
+                }),
+            }
+        };
+        let pedido = || super::super::fluxo::PedidoDeBusca {
+            termo: "ignorado",
+            pagina: None,
+            unidade: None,
+        };
+        assert_eq!(
+            continuacao(&id_a)
+                .parametros(pedido(), filtros)
+                .unwrap()
+                .0
+                .pagina,
+            Some(3)
+        );
+        assert_eq!(
+            continuacao(&id_b)
+                .parametros(pedido(), filtros)
+                .unwrap()
+                .0
+                .pagina,
+            Some(4)
+        );
         std::fs::remove_dir_all(raiz).unwrap();
     }
 

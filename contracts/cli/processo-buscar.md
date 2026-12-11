@@ -25,9 +25,12 @@ expirar durante a operação, a página já obtida continua na saída.
 
 O ID vale por 24 horas a partir da emissão no mesmo perfil, instalação,
 unidade e tipo de pesquisa. A CLI usa a sessão ativa e os filtros do
-índice privado. Repetir o comando pede a mesma página de uma consulta
-ao vivo. Sem `--pagina`, o ID abre a primeira página que ele anunciou.
+índice privado. Com `--pagina N`, o comando consulta a página escolhida.
+Sem `--pagina`, usa a próxima página guardada para o ID.
 Se o índice estiver indisponível, repita os filtros com `--pagina`.
+Continuações concorrentes compartilham o ID quando a próxima página
+coincide. Quando as páginas seguintes divergem, a chamada que encontrou
+a divergência recebe outro ID e preserva a página guardada no original.
 
 Sem relogin automático e sem REST/SOAP, `ies processo buscar TERMO
 [--pagina N] [--json]` executa a pesquisa Web por protocolo com a sessão
