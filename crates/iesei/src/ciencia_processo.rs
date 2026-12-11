@@ -89,27 +89,19 @@ pub fn registrar(
     cenario: &str,
     processo: &str,
 ) -> rusqlite::Result<Resultado> {
-    let inseridos = banco.execute(
+    let sql = format!(
         "INSERT INTO ciencia_processo
            (origem, cenario, id_procedimento, id_atividade, usuario)
-         SELECT base.origem, base.cenario, base.id_procedimento,
-            CAST(1 + COALESCE((
-                SELECT MAX(id) FROM (
-                    SELECT CAST(id_atividade AS INTEGER) AS id FROM ciencia_documental
-                    WHERE origem=?1 AND cenario=?2
-                    UNION ALL
-                    SELECT CAST(id_atividade AS INTEGER) AS id FROM ciencia_processo
-                    WHERE origem=?1 AND cenario=?2
-                )
-            ), 42456) AS TEXT),
+         SELECT base.origem, base.cenario, base.id_procedimento, {},
             (SELECT usuario FROM sessao_usuario WHERE origem=?1 AND cenario=?2)
          FROM sim_processo base JOIN processo_simulado sim
            ON sim.origem=base.origem AND sim.cenario=base.cenario
             AND sim.id_procedimento=base.id_procedimento
          WHERE base.origem=?1 AND base.cenario=?2 AND base.id_procedimento=?3
          ON CONFLICT(origem, cenario, id_procedimento) DO NOTHING",
-        params![origem.url_base(), cenario, processo],
-    )?;
+        crate::ciencia_atividade::PROXIMA_IDENTIDADE,
+    );
+    let inseridos = banco.execute(&sql, params![origem.url_base(), cenario, processo])?;
     if inseridos == 1 {
         let Some(Estado::Registrada { id_atividade }) =
             consultar(banco, origem, cenario, processo)?

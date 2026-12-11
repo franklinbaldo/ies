@@ -110,18 +110,19 @@ pub fn registrar(
     documento: &str,
     processo: &str,
 ) -> rusqlite::Result<Resultado> {
-    let inseridos = banco.execute(
+    let sql = format!(
         "INSERT INTO ciencia_documental
          (origem, cenario, id_documento, id_procedimento, id_atividade, usuario)
          SELECT origem, cenario, id_documento, id_procedimento,
-            CAST(1 + COALESCE((
-                SELECT MAX(CAST(id_atividade AS INTEGER)) FROM ciencia_documental
-                WHERE origem=?1 AND cenario=?2
-            ), 42456) AS TEXT),
+            {},
             (SELECT usuario FROM sessao_usuario WHERE origem=?1 AND cenario=?2)
          FROM documento_simulado
          WHERE origem=?1 AND cenario=?2 AND id_documento=?3 AND id_procedimento=?4
          ON CONFLICT(origem, cenario, id_documento) DO NOTHING",
+        crate::ciencia_atividade::PROXIMA_IDENTIDADE,
+    );
+    let inseridos = banco.execute(
+        &sql,
         params![origem.url_base(), cenario, documento, processo],
     )?;
     if inseridos == 1 {
@@ -144,6 +145,7 @@ mod tests {
     use super::*;
     use crate::banco_cassettes::iniciar;
     use crate::documento_versoes::{DocumentoSimulado, Revisao, guardar};
+    use crate::processos::{ProcessoSimulado, guardar as guardar_processo};
     use std::num::NonZeroU32;
 
     #[test]
@@ -199,5 +201,72 @@ mod tests {
             consultar(&banco, &origem, "outro", "42", "7").unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn ciencia_processual_e_documental_compartilham_identidades() {
+        for (cenario, processo_primeiro) in
+            [("processo-primeiro", true), ("documento-primeiro", false)]
+        {
+            let mut banco = Connection::open_in_memory().unwrap();
+            iniciar(&banco).unwrap();
+            let origem = Instalacao::interpretar("https://sei.test/sei").unwrap();
+            guardar_processo(
+                &mut banco,
+                &origem,
+                cenario,
+                &ProcessoSimulado {
+                    id: "7".into(),
+                    numero: "00001.000001/2026-01".into(),
+                    unidade_origem: "TESTE".into(),
+                    aberto_em: vec!["TESTE".into()],
+                    anotacao_origem: None,
+                    destinos: vec![],
+                },
+            )
+            .unwrap();
+            guardar(
+                &mut banco,
+                cenario,
+                &DocumentoSimulado {
+                    instalacao: origem.clone(),
+                    id_documento: "42".into(),
+                    id_procedimento: "7".into(),
+                    numero_processo: "00001.000001/2026-01".into(),
+                    numero: "0011519".into(),
+                    tipo: "Despacho".into(),
+                    revisoes: vec![Revisao {
+                        versao: NonZeroU32::new(1).unwrap(),
+                        usuario: "TESTE".into(),
+                        unidade: "TESTE".into(),
+                        modificacao: "09/11/2026".into(),
+                        html_corpo: "<p>Sintético</p>".into(),
+                    }],
+                },
+            )
+            .unwrap();
+
+            if processo_primeiro {
+                crate::ciencia_processo::registrar(&banco, &origem, cenario, "7").unwrap();
+                registrar(&banco, &origem, cenario, "42", "7").unwrap();
+            } else {
+                registrar(&banco, &origem, cenario, "42", "7").unwrap();
+                crate::ciencia_processo::registrar(&banco, &origem, cenario, "7").unwrap();
+            }
+
+            let Some(Estado::Registrada {
+                id_atividade: documental,
+            }) = consultar(&banco, &origem, cenario, "42", "7").unwrap()
+            else {
+                panic!("ciência documental deve ser relível");
+            };
+            let Some(crate::ciencia_processo::Estado::Registrada {
+                id_atividade: processual,
+            }) = crate::ciencia_processo::consultar(&banco, &origem, cenario, "7").unwrap()
+            else {
+                panic!("ciência processual deve ser relível");
+            };
+            assert_ne!(documental, processual, "IDs de atividade colidiram");
+        }
     }
 }
