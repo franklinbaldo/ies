@@ -39,7 +39,7 @@ fn pasta() -> std::path::PathBuf {
 }
 
 #[test]
-fn falhas_da_aplicacao_preservam_a_causa_tipificada() {
+fn falha_ao_gravar_a_troca_preserva_a_causa_e_invalida_ofertas() {
     let dir = pasta();
     let arquivos = ArquivosDeAcesso {
         url_controle: dir.join("url"),
@@ -48,6 +48,17 @@ fn falhas_da_aplicacao_preservam_a_causa_tipificada() {
     };
     let indice = IndiceLocal::em(dir.join(NOME_DO_ARQUIVO));
     let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
+    let geracao = geracao_da_sessao(COOKIE);
+    let chave = ChaveDoLink {
+        geracao_sessao: &geracao,
+        unidade: ID_A,
+        acao: AcaoDoSei::ProcedimentoTrabalhar,
+        alvo: "7",
+    };
+    indice
+        .registrar_link(&instalacao, chave, &link_de_trabalho(ID_A))
+        .unwrap();
+    assert!(indice.link(&instalacao, chave).is_some());
     let novo = ControleLido {
         url: url_limpa(ID_B),
         html: HtmlServido::de_teste(&controle("PR-B", ID_B)),
@@ -63,6 +74,7 @@ fn falhas_da_aplicacao_preservam_a_causa_tipificada() {
             )
         )
     ));
+    assert_eq!(indice.link(&instalacao, chave), None);
     std::fs::remove_dir_all(dir).unwrap();
 }
 
