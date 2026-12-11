@@ -17,7 +17,7 @@ pub(super) fn executar_com_falha_de_releitura(
     (saida, trilha)
 }
 
-pub(super) fn executar_incluir_multiplo_com_falha_na_releitura(
+pub(crate) fn executar_incluir_multiplo_com_falha_na_releitura(
     args: &[&str],
 ) -> (Output, Vec<String>) {
     let (saida, trilha, _) = super::mover_baixar::executar_com_falha_de_releitura_com_aquecimento(

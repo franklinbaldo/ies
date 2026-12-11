@@ -271,10 +271,10 @@ use transicoes::{aplicar_transicao, conferir_estado_apos_cli};
 
 #[path = "documento_interprocessos_baixar.rs"]
 mod baixar;
+use baixar::executar_com_falha_de_releitura;
 pub(super) use baixar::{
-    executar_baixar_indice_frio, executar_baixar_indice_quente, executar_com_falha_de_releitura,
-    executar_email_indice_frio, executar_email_indice_quente,
-    executar_incluir_multiplo_com_falha_na_releitura,
+    executar_baixar_indice_frio, executar_baixar_indice_quente, executar_email_indice_frio,
+    executar_email_indice_quente, executar_incluir_multiplo_com_falha_na_releitura,
 };
 
 fn executar_com_estado(
