@@ -4,8 +4,9 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
-    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, FalhaNaTentativa,
+    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
+    derivar_submissao, tentar_submissao_via,
 };
 use crate::tela_html::arvore;
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
@@ -346,16 +347,27 @@ fn editar_via<'a, V: EnvioDoControle>(
         return Ok(resultado);
     }
 
-    let concluir = || -> anyhow::Result<String> {
-        let redirecionamento = enviar_submissao_via(submissao, cookie, |s, c| envio.post(s, c))?;
-        let RespostaDoEnvio::Redirecionamento(redirecionamento) = redirecionamento else {
+    let contexto = if grupo.is_some() {
+        "Alteração sem confirmação por releitura. Confira o catálogo antes de repetir"
+    } else {
+        "Cadastro sem confirmação por releitura. Confira o catálogo antes de repetir"
+    };
+    let resposta = match tentar_submissao_via(submissao, cookie, |s, c| envio.post(s, c)) {
+        Ok(resposta) => Ok(resposta),
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(contexto),
+        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
+    };
+    let aceite = resposta.and_then(|resposta| {
+        let RespostaDoEnvio::Redirecionamento(redirecionamento) = resposta else {
             anyhow::bail!("O cadastro não retornou o redirecionamento esperado");
         };
-        let id = id_do_redirecionamento(
+        id_do_redirecionamento(
             &catalogo,
             redirecionamento.localizacao().context("Location ausente")?,
             grupo,
-        )?;
+        )
+    });
+    let mut conferir = |id: &str| -> anyhow::Result<()> {
         let antes = escopo(&catalogo.url)?;
         let relido = reler_catalogo(
             &catalogo,
@@ -375,14 +387,20 @@ fn editar_via<'a, V: EnvioDoControle>(
                     .any(|grupo| grupo.id == id && grupo.nome == nome),
             "Grupo novo ausente do catálogo relido"
         );
-        Ok(id)
+        Ok(())
     };
-    let contexto = if grupo.is_some() {
-        "Alteração sem confirmação por releitura. Confira o catálogo antes de repetir"
-    } else {
-        "Cadastro sem confirmação por releitura. Confira o catálogo antes de repetir"
+    let id = match aceite {
+        Ok(id) => id,
+        Err(causa) => {
+            let Some(alvo) = grupo else {
+                return Err(causa.context(contexto));
+            };
+            let releitura = conferir(&alvo.id);
+            return Err(causa.context(format!("{contexto}. Releitura: {releitura:?}")));
+        }
     };
-    resultado.id = Some(concluir().context(contexto)?);
+    conferir(&id).context(contexto)?;
+    resultado.id = Some(id);
     resultado.confirmado = true;
     Ok(resultado)
 }

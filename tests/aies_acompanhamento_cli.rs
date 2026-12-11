@@ -168,6 +168,7 @@ fn executar_com_falha(
 enum RespostaDeReleitura {
     Normal,
     Http503,
+    Post503DepoisDoEfeito,
     Redirecionamento302,
     NaoEncontrado,
     SemTabela,
@@ -183,6 +184,8 @@ fn resposta_injetada(resposta: RespostaDeReleitura) -> &'static [u8] {
             b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         RespostaDeReleitura::SemTabela =>
             b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 13\r\nConnection: close\r\n\r\n<html></html>",
+        RespostaDeReleitura::Post503DepoisDoEfeito =>
+            b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         RespostaDeReleitura::Normal => unreachable!(),
     }
 }

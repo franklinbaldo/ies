@@ -102,3 +102,50 @@ fn cli_recusa_nome_de_outro_grupo_antes_do_post() {
         ]
     );
 }
+
+#[test]
+fn falha_do_post_rele_grupo_por_id_sem_anunciar_sucesso_ou_repetir() {
+    let (saida, eventos, estado, _) = executar_comando(
+        Comando {
+            args: &[
+                "grupo-acompanhamento",
+                "alterar",
+                "19",
+                "--nome",
+                NOME,
+                "--confirmar",
+            ],
+            post: POST,
+        },
+        EstadoInicial::GrupoG,
+        true,
+        RespostaDeReleitura::Post503DepoisDoEfeito,
+        false,
+    );
+    let stderr = String::from_utf8_lossy(&saida.stderr);
+    assert!(!saida.status.success(), "stderr={stderr}");
+    assert!(saida.stdout.is_empty());
+    assert!(stderr.contains("503"), "causa original ausente: {stderr}");
+    assert!(stderr.contains("Releitura: Ok(())"), "{stderr}");
+    assert!(!stderr.contains(NOME), "não expor o nome enviado: {stderr}");
+    assert_eq!(
+        eventos
+            .iter()
+            .filter(|evento| evento.as_str() == POST)
+            .count(),
+        1,
+        "a tentativa não pode ser repetida: {eventos:?}"
+    );
+    assert_eq!(
+        eventos
+            .iter()
+            .filter(|evento| evento.as_str() == "GET grupo_acompanhamento_listar")
+            .count(),
+        2,
+        "reler o catálogo uma vez após o POST: {eventos:?}"
+    );
+    let itens = estado.unwrap().itens;
+    assert_eq!(itens[0].id, "831");
+    assert_eq!(itens[0].grupo, NOME);
+    assert_eq!(itens[1].grupo, "H");
+}

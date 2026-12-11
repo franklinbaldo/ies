@@ -1,23 +1,29 @@
 //! Releitura direta do grupo recém-confirmado na mesma sessão.
 use super::*;
+use std::io::Read;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
 fn cadastro_seguido_de_obter_mede_lista_quente_e_sem_indice() {
     for sem_indice in [false, true] {
-        exercitar(false, sem_indice);
+        exercitar(false, sem_indice, false);
     }
 }
 
 #[test]
 fn alteracao_seguida_de_obter_mede_lista_quente_e_sem_indice() {
     for sem_indice in [false, true] {
-        exercitar(true, sem_indice);
+        exercitar(true, sem_indice, false);
     }
 }
 
-fn exercitar(alterar: bool, sem_indice: bool) {
+#[test]
+fn post_recusado_com_alteracao_aplicada_relê_o_id_sem_retry() {
+    exercitar(true, false, true);
+}
+
+fn exercitar(alterar: bool, sem_indice: bool, recusar_post: bool) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -60,7 +66,13 @@ fn exercitar(alterar: bool, sem_indice: bool) {
         vec![("GET", CONSULTAR)]
     };
     let mut eventos = eventos_gravacao.clone();
-    eventos.extend(eventos_obter.clone());
+    if recusar_post {
+        assert!(alterar);
+        eventos.truncate(4);
+        eventos.extend([("GET", LISTAR), ("GET", CONSULTAR)]);
+    } else {
+        eventos.extend(eventos_obter.clone());
+    }
     let total = eventos.len();
     let feitos = Arc::new(AtomicUsize::new(0));
     let feitos_proxy = Arc::clone(&feitos);
@@ -120,7 +132,17 @@ fn exercitar(alterar: bool, sem_indice: bool) {
             let mut destino = TcpStream::connect(backend.local_addr().unwrap()).unwrap();
             destino.write_all(&pedido).unwrap();
             destino.shutdown(Shutdown::Write).unwrap();
-            std::io::copy(&mut destino, &mut canal).unwrap();
+            if recusar_post && esperado == ("POST", ALTERAR) {
+                let mut resposta = Vec::new();
+                destino.read_to_end(&mut resposta).unwrap();
+                let texto = String::from_utf8(resposta).unwrap();
+                assert!(texto.starts_with("HTTP/1.1 302"));
+                canal
+                    .write_all(texto.replacen("HTTP/1.1 302", "HTTP/1.1 403", 1).as_bytes())
+                    .unwrap();
+            } else {
+                std::io::copy(&mut destino, &mut canal).unwrap();
+            }
             canal.flush().unwrap();
         }
     });
@@ -149,16 +171,26 @@ fn exercitar(alterar: bool, sem_indice: bool) {
             comando.env("IES_SEM_INDICE", "1");
         }
         let saida = comando.output().unwrap();
-        assert!(
-            saida.status.success(),
-            "{}",
-            String::from_utf8_lossy(&saida.stderr)
-        );
+        if recusar_post && args.first() == Some(&"grupo-email") {
+            assert_eq!(saida.status.code(), Some(1));
+            assert!(saida.stdout.is_empty());
+            let erro = String::from_utf8_lossy(&saida.stderr);
+            assert!(erro.contains("Releitura: Ok(())"), "{erro}");
+            assert!(erro.contains("403"), "{erro}");
+        } else {
+            assert!(
+                saida.status.success(),
+                "{}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+        }
         let contagem = feitos.load(Ordering::SeqCst) - antes;
-        (
-            serde_json::from_slice::<Value>(&saida.stdout).unwrap(),
-            contagem,
-        )
+        let json = if saida.status.success() {
+            serde_json::from_slice::<Value>(&saida.stdout).unwrap()
+        } else {
+            Value::Null
+        };
+        (json, contagem)
     };
     let args = if alterar {
         vec![
@@ -187,6 +219,12 @@ fn exercitar(alterar: bool, sem_indice: bool) {
         ]
     };
     let (gravado, requisicoes_gravacao) = executar(&args);
+    if recusar_post {
+        assert_eq!(requisicoes_gravacao, 6);
+        tunel.join().unwrap();
+        assert_eq!(servidor.join().unwrap(), 1);
+        return;
+    }
     let id = gravado["id"].as_str().unwrap();
     assert!(!id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()));
     if alterar {

@@ -37,35 +37,48 @@ fn preparar() -> (Connection, Instalacao) {
     (banco, origem)
 }
 
-fn servir(backend: &TcpListener, fluxo: &mut (impl Read + Write), esperado: (&str, &str)) {
+fn servir(
+    backend: &TcpListener,
+    fluxo: &mut (impl Read + Write),
+    esperado: (&str, &str),
+    mascarar_aceite: bool,
+) {
     let (pedido, metodo, acao) = bancada::pedido(fluxo);
     assert_eq!((metodo.as_str(), acao.as_str()), esperado);
     let mut destino = TcpStream::connect(backend.local_addr().unwrap()).unwrap();
     destino.write_all(&pedido).unwrap();
     destino.shutdown(Shutdown::Write).unwrap();
-    std::io::copy(&mut destino, fluxo).unwrap();
+    let mut resposta = Vec::new();
+    std::io::copy(&mut destino, &mut resposta).unwrap();
+    if mascarar_aceite && esperado == ("POST", ALTERAR) {
+        assert!(resposta.starts_with(b"HTTP/1.1 302"));
+        fluxo.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+    } else {
+        fluxo.write_all(&resposta).unwrap();
+    }
     fluxo.flush().unwrap();
 }
 
 #[test]
 fn cli_cria_texto_padrao_com_um_post_e_releitura_independente() {
-    exercitar(CADASTRAR, false);
-    exercitar(CADASTRAR, true);
+    exercitar(CADASTRAR, false, false);
+    exercitar(CADASTRAR, true, false);
 }
 
 #[test]
 fn cli_altera_texto_padrao_com_um_post_preservando_o_id() {
-    exercitar(ALTERAR, false);
-    exercitar(ALTERAR, true);
+    exercitar(ALTERAR, false, false);
+    exercitar(ALTERAR, true, false);
+    exercitar(ALTERAR, false, true);
 }
 
 #[test]
 fn cli_exclui_texto_padrao_com_um_post_sem_afetar_outro_id() {
-    exercitar(EXCLUIR, false);
-    exercitar(EXCLUIR, true);
+    exercitar(EXCLUIR, false, false);
+    exercitar(EXCLUIR, true, false);
 }
 
-fn exercitar(acao: &'static str, reusar: bool) {
+fn exercitar(acao: &'static str, reusar: bool, mascarar_aceite: bool) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0, HOST);
     let origem = pasta.privado("origem", ORIGEM);
@@ -147,7 +160,7 @@ fn exercitar(acao: &'static str, reusar: bool) {
             tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 .unwrap();
             let mut canal = tls.accept(tcp).unwrap();
-            servir(&backend, &mut canal, esperado);
+            servir(&backend, &mut canal, esperado, mascarar_aceite);
         }
     });
     let executar = |args: &[&str]| {
@@ -174,6 +187,17 @@ fn exercitar(acao: &'static str, reusar: bool) {
             comando.env("IES_SEM_INDICE", "1");
         }
         let saida = comando.output().unwrap();
+        if mascarar_aceite && acao == ALTER && args.contains(&"--confirmar") {
+            assert!(!saida.status.success());
+            assert!(saida.stdout.is_empty());
+            let erro = String::from_utf8_lossy(&saida.stderr);
+            assert!(
+                erro.contains("não retornou o redirecionamento esperado"),
+                "{erro}"
+            );
+            assert!(erro.contains("Releitura: Ok(())"), "{erro}");
+            return Value::Null;
+        }
         assert!(
             saida.status.success(),
             "{}",
@@ -231,7 +255,12 @@ fn exercitar(acao: &'static str, reusar: bool) {
         assert_eq!(antes["conteudo_html"], "<p>anterior</p>");
         args.push("--confirmar");
         let salvo = executar(&args);
-        let id = salvo["id"].as_str().unwrap();
+        let id = if mascarar_aceite {
+            assert!(salvo.is_null());
+            "007"
+        } else {
+            salvo["id"].as_str().unwrap()
+        };
         assert_eq!(id, if acao == ALTERAR { "007" } else { "8" });
         let relido = executar(&["texto-padrao", "obter", id]);
         assert_eq!(relido["id"], id);

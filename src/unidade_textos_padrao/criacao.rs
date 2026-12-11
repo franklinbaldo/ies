@@ -1,8 +1,9 @@
 //! Prévia e cadastro de um texto padrão pela oferta da unidade ativa.
 use super::*;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
-    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, FalhaNaTentativa,
+    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
+    derivar_submissao, tentar_submissao_via,
 };
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 use std::path::PathBuf;
@@ -295,25 +296,43 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
     if !pedido.confirmar {
         return Ok(resultado);
     }
-    let concluir = || -> anyhow::Result<String> {
-        let resposta = enviar_submissao_via(submissao, cookie, |s, c| envio.post(s, c))?;
+    let aviso = "Cadastro sem confirmação por releitura. Confira o catálogo antes de repetir";
+    let resposta = match tentar_submissao_via(submissao, cookie, |s, c| envio.post(s, c)) {
+        Ok(resposta) => Ok(resposta),
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
+        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
+    };
+    let aceite = resposta.and_then(|resposta| {
         let RespostaDoEnvio::Redirecionamento(resposta) = resposta else {
             anyhow::bail!("O cadastro não retornou o redirecionamento esperado");
         };
-        let id = id_redirecionado(
+        id_redirecionado(
             &catalogo,
             resposta
                 .localizacao()
                 .context("Resposta de cadastro sem Location")?,
             pedido.alvo,
-        )?;
-        conferir_releitura(catalogo, &id, cookie_valor, pedido, colheita, envio)?;
-        Ok(id)
+        )
+    });
+    let id = match aceite {
+        Ok(id) => id,
+        Err(causa) => {
+            let Some(alvo) = pedido.alvo else {
+                return Err(causa.context(aviso));
+            };
+            let releitura = conferir_releitura(
+                catalogo,
+                alvo,
+                cookie_valor,
+                pedido,
+                &Colheita::nenhuma(),
+                envio,
+            );
+            return Err(causa.context(format!("{aviso}. Releitura: {releitura:?}")));
+        }
     };
-    resultado.id =
-        Some(concluir().context(
-            "Cadastro sem confirmação por releitura. Confira o catálogo antes de repetir",
-        )?);
+    conferir_releitura(catalogo, &id, cookie_valor, pedido, colheita, envio).context(aviso)?;
+    resultado.id = Some(id);
     Ok(resultado)
 }
 
