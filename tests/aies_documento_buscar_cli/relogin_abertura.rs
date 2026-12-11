@@ -152,3 +152,27 @@ fn relogin_reusa_controle_para_abrir_processo_por_nup() {
         assert!(!trilha.a_pos_login);
     }
 }
+
+#[test]
+fn unidade_atual_aproveita_o_controle_do_proprio_relogin() {
+    let pasta = Pasta::nova_com_indice();
+    pasta.privado("url.lock", "");
+    let (saida, trilha) = comando_com_relogin(
+        &pasta,
+        &["--json", "--unidade", "TESTE", "unidade", "atual"],
+        EstadoDeBusca::DocumentoExato,
+        false,
+    );
+    assert!(
+        saida.status.success(),
+        "{}; trilha={trilha:?}",
+        String::from_utf8_lossy(&saida.stderr),
+    );
+    let resultado: Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(resultado["unidade_exibida"], "TESTE");
+    assert_eq!(resultado["relogin"], true);
+    assert_eq!(resultado["requisicoes"], 5);
+    assert!(trilha.relogin_completado && trilha.unidade_b_conferida);
+    assert_eq!(trilha.pedidos_por_etapa, [1, 4, 0]);
+    assert!(!trilha.a_pos_login);
+}
