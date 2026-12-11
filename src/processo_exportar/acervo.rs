@@ -375,6 +375,8 @@ fn replay_extensoes_do_zip_original_unb() {
             continue;
         }
         let corpo = gravacao::corpo(r.interacao);
+        super::selecao_zip::conferir(Cursor::new(&corpo), &[], 120_000_000)
+            .expect("o ZIP original deve passar na conferência estrutural");
         let arquivo = zip::ZipArchive::new(Cursor::new(corpo))
             .unwrap_or_else(|_| panic!("download original não contém ZIP legível"));
         downloads += 1;

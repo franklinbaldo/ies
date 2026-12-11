@@ -1,4 +1,4 @@
-//! Conferência de domínio do ZIP seletivo; nomes são hipótese explícita.
+//! Conferência estrutural do ZIP e conferência nominal na exportação seletiva.
 use std::collections::BTreeSet;
 use std::io::{self, Read, Seek, SeekFrom};
 use zip::ZipArchive;
@@ -40,11 +40,14 @@ pub(super) fn conferir<R: Read + Seek>(
         .seek(SeekFrom::Start(0))
         .map_err(|_| ErroZip::ZipInvalido)?;
     let mut zip = ZipArchive::new(leitor).map_err(|_| ErroZip::ZipInvalido)?;
-    if zip.has_duplicate_names() || zip.len() != documentos.len() {
+    if !documentos.is_empty() && (zip.has_duplicate_names() || zip.len() != documentos.len()) {
         return Err(ErroZip::SelecaoZipDivergente);
     }
     zip.validate_header_consistency()
         .map_err(|_| ErroZip::ZipInvalido)?;
+    if documentos.is_empty() {
+        return Ok(());
+    }
     let mut pendentes: BTreeSet<_> = documentos.iter().map(String::as_str).collect();
     let mut restante = limite;
     for i in 0..zip.len() {

@@ -274,7 +274,7 @@ fn gravar<R: Read>(
             || matches!(comprimentos.as_slice(), [c] if c.parse::<u64>().ok() == Some(tamanho)),
         "ComprimentoDoDownloadDivergente"
     );
-    if matches!(formato, Formato::Zip) && !documentos.is_empty() {
+    if matches!(formato, Formato::Zip) {
         selecao_zip::conferir(parcial.leitor()?, documentos, limite.bytes())?;
     }
     parcial.confirmar()?;
