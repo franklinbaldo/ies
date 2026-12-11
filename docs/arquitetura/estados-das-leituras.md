@@ -39,6 +39,13 @@ IES](estados-do-ies.md).
 | `unidade listar-acompanhamentos` | A página pode trazer uma lista vazia ou oferecer navegação. Ao ler várias páginas, a CLI confere total, faixa e IDs e restaura a posição inicial. [Acompanhamentos](../../contracts/cli/unidade-listar-acompanhamentos.md) |
 | `unidade desempenho` | A resposta precisa corresponder ao período e ao modo, geral ou só concluídos. A bancada só publica o resultado quando tem observação para essa unidade, período e modo. [Desempenho](../../contracts/cli/unidade-desempenho.md) |
 
+O leitor do painel aceita um quadro só com legenda e cabeçalho e publica
+`linhas: []`. A inspeção dos sete cards do replay encontrou linhas de
+dados em todos os 47 quadros. Em cinco instalações, o painel também
+publicou um aviso com uma célula que ocupa a largura da linha. O acervo
+ainda não distingue a forma de um quadro legitimamente vazio da de uma
+resposta incompleta. [Cards do replay](../../src/unidade_painel/acervo.rs)
+
 ## Completude da árvore
 
 A conferência de pastas e a abertura posterior registram a
