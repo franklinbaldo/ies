@@ -85,9 +85,14 @@ verificação reconcilia, uma vez.
 | Resposta | Situação lida depois | Saída | Resultado |
 | --- | --- | --- | --- |
 | Esperada | com a unidade da sessão | 0 | `alterado: true` |
-| Não esperada | com a unidade da sessão | 0 | `alterado: true`, `reconciliado_por_leitura: true`, `falha_do_envio` |
-| Qualquer | sem a unidade da sessão | 1 | `ReaberturaNaoAplicada` (com `falha_do_envio`, se houver) |
-| Qualquer | leitura falhou ou situação não lida | 1 | `NaoConfirmadoNaReabertura` (campo `verificacao`: `VerificacaoPorLeitura`) |
+| Ambígua (rede, tempo, status, login ou resposta sem forma esperada) | com a unidade da sessão | 0 | `alterado: true`, `reconciliado_por_leitura: true`, `falha_do_envio` |
+| Esperada ou ambígua | sem a unidade da sessão | 1 | `ReaberturaNaoAplicada` (com `falha_do_envio`, se houver) |
+| Escrita esperada ou ambígua | leitura falhou ou situação não lida | 1 | `NaoConfirmadoNaReabertura` (campo `verificacao`: `VerificacaoPorLeitura`) |
+| Recusa explícita da Infra | qualquer resultado da leitura | 1 | `ReaberturaRecusadaPeloSei` com causa e evidência da releitura |
+
+A recusa explícita da Infra prevalece ainda que a releitura mostre a
+unidade aberta. `ReaberturaRecusadaPeloSei` conserva a mensagem de
+validação e o resultado da releitura.
 
 Um SEI que processe a escrita depois da leitura não é detectável: antes de
 repetir à mão, conferir com `ies processo NUP`. Falha **antes** da escrita

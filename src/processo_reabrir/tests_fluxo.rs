@@ -261,6 +261,39 @@ fn resposta_nao_esperada_e_unidade_aberta_reconcilia_pela_leitura() {
 }
 
 #[test]
+fn recusa_explicita_nao_vira_sucesso_mesmo_se_releitura_mostrar_unidade() {
+    let recusa =
+        ok("<html><textarea id=\"txaInfraValidacao\">Validação recusada.</textarea></html>".into());
+    let (resultado, feitos) = escrita_com(recusa, ok(arvore(&[UNIDADE], &tela())));
+    assert_eq!(
+        resultado,
+        Err(super::erro::ErroReabrir::ReaberturaRecusadaPeloSei {
+            aberto_em: vec![],
+            falha_do_envio: FalhaDoEnvio::Envio(
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(
+                    "Validação recusada.".into()
+                )
+            ),
+            verificacao: Box::new(VerificacaoPorLeitura::Lida(siglas(&[UNIDADE]))),
+        })
+    );
+    assert_eq!(feitos, escrita_e_verificacao());
+}
+
+#[test]
+fn recusa_explicita_preserva_falha_da_releitura() {
+    let recusa =
+        ok("<html><textarea id=\"txaInfraValidacao\">Validação recusada.</textarea></html>".into());
+    let (resultado, feitos) = escrita_com(recusa, Err(FalhaTransporte::Rede));
+    assert!(matches!(
+        resultado,
+        Err(super::erro::ErroReabrir::ReaberturaRecusadaPeloSei { verificacao, .. })
+            if matches!(*verificacao, VerificacaoPorLeitura::LeituraFalhou(_))
+    ));
+    assert_eq!(feitos, escrita_e_verificacao());
+}
+
+#[test]
 fn unidade_fora_depois_e_nao_aplicada() {
     let (r, feitos) = escrita_com(ok(resposta_da_reabertura()), ok(arvore(&[], &reabrir())));
     assert_eq!(
