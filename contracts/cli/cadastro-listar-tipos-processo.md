@@ -19,6 +19,8 @@ o SEI oferece. Quando a primeira tela exibe apenas os tipos usados, o IES
 aplica a opção publicada para exibir todos. Esse filtro pode modificar a
 preferência da sessão. A CLI retorna os IDs como texto, com os nomes e a
 ordem do catálogo completo. O JSON também inclui unidade, total e requisições.
+Uma tela sem opções é recusada como incompleta, mesmo quando traz a
+indicação de lista completa.
 
 Com catálogo completo na primeira tela, a consulta faz dois GETs. Se o índice
 contiver a oferta do menu para a sessão e unidade e a página confirmar esse

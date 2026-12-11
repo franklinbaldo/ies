@@ -23,6 +23,9 @@ deve conter exatamente uma entrada do tipo pedido, e o cadastro
 aberto deve publicar o mesmo ID. Não inferir tipo ausente de
 uma lista apenas dos mais usados: expandir a lista completa
 pela ação da tela ou recusar a observação incompleta.
+A lista completa precisa publicar pelo menos uma opção. Sem opções, a
+CLI recusa a resposta como incompleta. Em uma lista completa com outras
+opções válidas, a ausência do tipo pedido é conclusiva.
 
 ## Prévia
 

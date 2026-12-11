@@ -17,7 +17,7 @@ description: Consultas auxiliares e verificação das fontes de replay
 | Acessos do usuário | Uma tabela com cabeçalho e legenda reconhecidos pode declarar zero linhas. Contagem divergente, linha inválida ou tabela ausente produzem erro na leitura fresca. Quando falha uma oferta guardada, a CLI pode redescobrir pelo Controle. | [Leitura dos acessos](../../src/usuario_acessos.rs) |
 | Pesquisas salvas | Zero exige o contador do formulário e o aviso de ausência. Com resultados, o contador, a legenda e as linhas precisam concordar, e os IDs devem ser únicos. Uma oferta guardada que falha dá lugar à descoberta pelo Controle. | [Leitura das pesquisas salvas](../../src/pesquisas_salvas.rs) |
 | Unidades do usuário | A tabela precisa estar sem filtros e conter a unidade ativa, marcada com o mesmo ID e sigla do Controle. A contagem e os IDs precisam conferir. A lista pode orientar uma troca posterior da unidade. | [Unidades oferecidas](../../src/unidade_trocar/listar.rs) |
-| Tipos de processo | A lista curta pede outra leitura quando a tela oferece mostrar todos os tipos. A lista completa exige tabela única, nomes e IDs válidos e únicos. Com a indicação de lista completa e sem links, o leitor pode publicar zero tipos. | [Consulta](../../src/processo_criar/catalogo.rs) · [Lista de tipos](../../src/processo_criar/lista.rs) |
+| Tipos de processo | A lista curta pede outra leitura quando a tela oferece mostrar todos os tipos. Para listar, a tabela completa precisa ter ao menos uma opção, nomes preenchidos e IDs únicos. A criação exige uma escolha sem homônimo para o nome solicitado. | [Consulta](../../src/processo_criar/catalogo.rs) · [Lista de tipos](../../src/processo_criar/lista.rs) |
 
 ## Alterações em grupos e marcadores
 
