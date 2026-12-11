@@ -38,6 +38,7 @@ description: Desenvolvimento, validação e operação da CLI para o SEI
 
 ## Ensaios no SEI
 
+- Ao revisar a interpretação de um ensaio anterior, confira o commit que produziu o binário e a trilha registrada. Compare com o commit que introduziu o comportamento em questão. Registre otimizações posteriores na matriz com a evidência correspondente.
 - Use instalações autorizadas de treinamento ou homologação. Mantenha credenciais, URLs assinadas e tokens fora de argumentos, logs, saídas, fixtures e commits.
 - Identifique se a ação altera estado, inclusive quando usa GET. Para uma escrita, faça a prévia, confirme uma vez com `--confirmar` e releia o estado de forma independente. Se a releitura falhar, informe que o efeito segue sem confirmação.
 - Ao reconciliar uma escrita, preserve a validação explícita do SEI como recusa, mesmo se a releitura mostrar o estado desejado. Guarde as observações de cada destino quando outra releitura falhar.
