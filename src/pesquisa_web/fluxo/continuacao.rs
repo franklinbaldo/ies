@@ -19,6 +19,7 @@ pub(crate) fn buscar_continuando<A: AlvoDaPesquisa, V: EnvioDoControle>(
     ) {
         match buscar_com_oferta::<A, V>(sessao, pedido, filtros, &oferta, colheita, envio) {
             Ok(busca) => return Ok(busca),
+            Err((erro, _)) if erro.sessao_encerrada() => return Err(erro),
             Err((_, feitas)) => tentativas = feitas,
         }
     }
@@ -201,4 +202,139 @@ pub(super) fn oferta_paginacao(
             .contato
             .map(|c| (c.id.to_owned(), c.rotulo.to_owned())),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{Roteiro, controle_com_menu, cookie, ok};
+    use super::*;
+    use crate::configuracao::ArquivosDeAcesso;
+    use crate::formulario_web::RespostaDoPost;
+    use crate::indice_local::{IndiceLocal, unidade_dos_links};
+    use crate::pesquisa_web::continuacao::{Opcoes, PesquisarEm};
+    use crate::pesquisa_web::tests_fixtures::{
+        ORIGEM, UNIDADE, resultado, tela_de_pesquisa, url_controle,
+    };
+    use clap::Parser as _;
+
+    #[derive(clap::Parser)]
+    struct Wrapper {
+        termo: Option<String>,
+        #[command(flatten)]
+        opcoes: Opcoes,
+    }
+
+    struct StubExpirado {
+        posts: usize,
+    }
+
+    impl EnvioDoControle for StubExpirado {
+        type Corpo = std::io::Cursor<Vec<u8>>;
+
+        fn post(
+            &mut self,
+            _submissao: SubmissaoDerivada,
+            _cookie: &str,
+        ) -> Result<RespostaDoPost<Self::Corpo>, FalhaTransporte> {
+            self.posts += 1;
+            Err(FalhaTransporte::PaginaDeLoginRecebidaNoControle)
+        }
+
+        fn get(
+            &mut self,
+            _url: &str,
+            _cookie: &str,
+        ) -> Result<crate::transporte::RespostaWeb<Self::Corpo>, FalhaTransporte> {
+            panic!("não deve fazer fallback");
+        }
+    }
+
+    #[test]
+    fn sessao_encerrada_na_oferta_aborta_sem_refazer_pesquisa_completa() {
+        let (_pasta, arquivo_cookie) = cookie();
+        let pasta = arquivo_cookie.parent().unwrap().to_path_buf();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&pasta, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let url = url_controle();
+        let arquivos = ArquivosDeAcesso {
+            url_controle: pasta.join("url-controle"),
+            cookie: arquivo_cookie,
+            origem: pasta.join("origem"),
+        };
+        std::fs::write(&arquivos.origem, format!("{ORIGEM}\n")).unwrap();
+        std::fs::write(&arquivos.url_controle, format!("{url}\n")).unwrap();
+
+        let indice = IndiceLocal::em(pasta.join("indice").join("ies.sqlite3"));
+        let cookie_lido = CookieDaSessao::ler(&arquivos.cookie);
+        let geracao = crate::sessao_login::geracao_do_par("PHPSESSID=SINTETICO", &url);
+        let unidade_id = unidade_dos_links(&url).ok();
+        let sessao = SessaoDaBusca {
+            url_do_controle: &url,
+            origem: ORIGEM,
+            cookie: &cookie_lido,
+            controle_do_relogin: None,
+        };
+        let pedido_p1 = PedidoDeBusca {
+            termo: "00001",
+            pagina: None,
+            unidade: None,
+        };
+        let mut roteiro_p1 = Roteiro::novo(vec![
+            ok(controle_com_menu()),
+            ok(tela_de_pesquisa()),
+            ok(resultado("", 1, 10, "20")),
+        ]);
+        let busca = buscar_colhendo_filtrado::<EmProcessos, _>(
+            &sessao,
+            &pedido_p1,
+            FiltrosDaPesquisa::default(),
+            &Colheita::nenhuma(),
+            &mut roteiro_p1,
+        )
+        .unwrap();
+        let proxima = Wrapper::try_parse_from(["ies"])
+            .unwrap()
+            .opcoes
+            .preparar(&arquivos, &indice, PesquisarEm::Processos)
+            .unwrap()
+            .publicar(
+                &indice,
+                (ORIGEM, &geracao, unidade_id.as_deref()),
+                &busca,
+                "00001",
+                FiltrosDaPesquisa::default(),
+            )
+            .unwrap()
+            .unwrap();
+        let mut json = serde_json::json!({});
+        proxima.anexar_json(&mut json);
+        let id = json["continuacao"].as_str().unwrap();
+
+        let continuacao = Wrapper::try_parse_from(["ies", "--continuar", id])
+            .unwrap()
+            .opcoes
+            .preparar(&arquivos, &indice, PesquisarEm::Processos)
+            .unwrap();
+        let pedido_p2 = PedidoDeBusca {
+            termo: "00001",
+            pagina: Some(2),
+            unidade: Some(UNIDADE),
+        };
+        let mut envio = StubExpirado { posts: 0 };
+        let erro = buscar_continuando::<EmProcessos, _>(
+            &sessao,
+            &pedido_p2,
+            FiltrosDaPesquisa::default(),
+            &continuacao,
+            &geracao,
+            &Colheita::nenhuma(),
+            &mut envio,
+        )
+        .unwrap_err();
+        assert!(erro.sessao_encerrada(), "{erro:?}");
+        assert_eq!(envio.posts, 1);
+    }
 }

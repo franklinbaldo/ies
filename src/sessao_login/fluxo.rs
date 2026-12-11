@@ -115,7 +115,9 @@ fn conferir_sessao_gravada<T: TransporteDeLogin>(
     let Some(cookie) = ler_da_sessao(&arquivos.cookie)? else {
         return Ok(None);
     };
-    if !gravacao::mesma_geracao(arquivos, &url, &cookie) {
+    if !gravacao::mesma_geracao(arquivos, &url, &cookie)
+        .map_err(ErroLogin::MarcadorDaSessaoIlegivel)?
+    {
         return Ok(None);
     }
     // Mesmas travas do GET da caixa, antes de qualquer conexão.
@@ -455,7 +457,7 @@ pub(super) fn relogar<T: TransporteDeLogin>(
     let atual = ler_prova(pedido.arquivos)?;
     inicial.conferir(atual.as_ref())?;
     let Some(atual) = atual else {
-        return Ok((Relogado::GeracaoJaTrocada, inicial));
+        return Err(ErroLogin::SessaoNaoConfereComMarcadorNoRelogin);
     };
     if atual.geracao != inicial.geracao {
         return Ok((Relogado::GeracaoJaTrocada, atual));

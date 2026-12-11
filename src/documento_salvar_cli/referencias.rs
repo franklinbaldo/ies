@@ -28,13 +28,46 @@ pub(super) struct Plano {
     pub(super) referencias: Option<Vec<Referencia>>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum EstadoDaReferencia {
+    SemTrechoEditavel,
+    Vinculada,
+    ProntaParaVincular,
+    JaVinculada,
+    Propria,
+    Ambigua,
+    Inacessivel,
+    NaoConfirmada,
+}
+
+impl EstadoDaReferencia {
+    pub(super) const fn codigo(self) -> &'static str {
+        match self {
+            Self::SemTrechoEditavel => "sem_trecho_editavel",
+            Self::Vinculada => "vinculada",
+            Self::ProntaParaVincular => "pronta_para_vincular",
+            Self::JaVinculada => "ja_vinculada",
+            Self::Propria => "propria",
+            Self::Ambigua => "ambigua",
+            Self::Inacessivel => "inacessivel",
+            Self::NaoConfirmada => "nao_confirmada",
+        }
+    }
+}
+
+impl Serialize for EstadoDaReferencia {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.codigo())
+    }
+}
+
 #[derive(Serialize)]
 pub(super) struct Referencia {
     tipo: Tipo,
     texto: String,
     ocorrencias: usize,
     vinculadas: usize,
-    estado: &'static str,
+    estado: EstadoDaReferencia,
     #[serde(skip_serializing_if = "Option::is_none")]
     id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -43,7 +76,7 @@ pub(super) struct Referencia {
 
 impl Referencia {
     pub(super) fn mostrar(&self) {
-        print!("  {}: {}", self.texto, self.estado);
+        print!("  {}: {}", self.texto, self.estado.codigo());
         if let Some(motivo) = self.motivo {
             print!(" ({motivo})");
         }
@@ -59,8 +92,8 @@ pub(super) fn mostrar_previa(
     requisicoes: usize,
 ) {
     for referencia in referencias.iter_mut().flatten() {
-        if referencia.estado == "vinculada" {
-            referencia.estado = "pronta_para_vincular";
+        if referencia.estado == EstadoDaReferencia::Vinculada {
+            referencia.estado = EstadoDaReferencia::ProntaParaVincular;
         }
     }
     if json_mode {
@@ -86,7 +119,7 @@ pub(super) fn mostrar_previa(
     }
 }
 
-type Desfecho = Result<String, (&'static str, &'static str)>;
+type Desfecho = Result<String, (EstadoDaReferencia, &'static str)>;
 
 pub(super) struct Destino<'a> {
     pub(super) numero: &'a str,
@@ -127,15 +160,16 @@ pub(super) fn preparar<V: EnvioDoProcesso>(
                 Err(ErroDocumentoObter::Processo(ErroProcessoObter::EntradaPorIdRecusada)) => {
                     Err(ErroProcessoObter::EntradaPorIdRecusada.into())
                 }
-                Err(ErroDocumentoObter::NumeroSeiRepetidoNaArvore) => {
-                    Ok(Err(("ambigua", "o número SEI identifica mais de um nó")))
-                }
+                Err(ErroDocumentoObter::NumeroSeiRepetidoNaArvore) => Ok(Err((
+                    EstadoDaReferencia::Ambigua,
+                    "o número SEI identifica mais de um nó",
+                ))),
                 Err(_) => Ok(Err((
-                    "nao_confirmada",
+                    EstadoDaReferencia::NaoConfirmada,
                     "a árvore não confirmou o número SEI",
                 ))),
                 Ok(alvo) if alvo.id_documento == destino.id_documento => Ok(Err((
-                    "propria",
+                    EstadoDaReferencia::Propria,
                     "a referência aponta para o próprio documento",
                 ))),
                 Ok(alvo) => {
@@ -144,7 +178,7 @@ pub(super) fn preparar<V: EnvioDoProcesso>(
                             ConteudoNaArvore::Visualizar(_) | ConteudoNaArvore::DownloadDeAnexo(_),
                         ) => Ok(Ok(alvo.id_documento)),
                         _ => Ok(Err((
-                            "inacessivel",
+                            EstadoDaReferencia::Inacessivel,
                             "a árvore não oferece acesso ao documento",
                         ))),
                     }
@@ -169,7 +203,10 @@ pub(super) fn preparar<V: EnvioDoProcesso>(
                 {
                     Err(erro.into())
                 }
-                Err(_) => Ok(Err(("nao_confirmada", "a árvore não confirmou o NUP"))),
+                Err(_) => Ok(Err((
+                    EstadoDaReferencia::NaoConfirmada,
+                    "a árvore não confirmou o NUP",
+                ))),
                 Ok(alvo) => Ok(Ok(alvo.arvore.processo.id)),
             }
         }
@@ -195,7 +232,7 @@ fn vincular_com(
                 texto: ocorrencia.texto.clone(),
                 ocorrencias: 0,
                 vinculadas: 0,
-                estado: "sem_trecho_editavel",
+                estado: EstadoDaReferencia::SemTrechoEditavel,
                 id: None,
                 motivo: Some("o texto atravessa marcação ou contém entidades"),
             });
@@ -208,15 +245,15 @@ fn vincular_com(
         let Some(faixa) = ocorrencia.faixa else {
             continue;
         };
-        if refe.estado == "sem_trecho_editavel" {
+        if refe.estado == EstadoDaReferencia::SemTrechoEditavel {
             match resolver(refe.tipo, &refe.texto)? {
                 Ok(id) if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) => {
-                    refe.estado = "vinculada";
+                    refe.estado = EstadoDaReferencia::Vinculada;
                     refe.id = Some(id);
                     refe.motivo = None;
                 }
                 Ok(_) => {
-                    refe.estado = "nao_confirmada";
+                    refe.estado = EstadoDaReferencia::NaoConfirmada;
                     refe.motivo = Some("a identidade do alvo não é decimal");
                 }
                 Err((estado, motivo)) => {
@@ -296,7 +333,7 @@ fn ja_vinculadas(html: &str, referencias: &mut Vec<Referencia>) -> anyhow::Resul
                 texto: texto.to_owned(),
                 ocorrencias: 1,
                 vinculadas: 0,
-                estado: "ja_vinculada",
+                estado: EstadoDaReferencia::JaVinculada,
                 id: Some(id.to_owned()),
                 motivo: None,
             });

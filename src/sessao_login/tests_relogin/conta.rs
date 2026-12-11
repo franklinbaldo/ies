@@ -281,3 +281,19 @@ fn relogin_de_sessao_legada_confere_a_conta_recém_vinculada_na_releitura() {
     assert_eq!(r.borrow().sequencia(), esperada);
     assert!(r.borrow().esgotado());
 }
+
+#[test]
+fn relogin_recusa_sessao_sem_marcador_quando_cookie_desaparece_sob_a_trava() {
+    let ambiente = vencida();
+    let r = roteiro(vec![vec![Ok(tela_de_login())]]);
+    let erro = executar(&ambiente, Some(&ambiente.credenciais), None, &r, || {
+        std::fs::remove_file(&ambiente.arquivos.cookie).unwrap();
+    })
+    .unwrap_err();
+    assert!(matches!(
+        erro,
+        FalhaDaLeitura::Relogin(ErroLogin::SessaoNaoConfereComMarcadorNoRelogin)
+    ));
+    assert_eq!(r.borrow().sequencia(), [format!("GET {}", url_vencida())]);
+    assert!(r.borrow().esgotado());
+}

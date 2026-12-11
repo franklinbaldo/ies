@@ -308,20 +308,21 @@ fn gravacao_substitui_link_simbolico_nunca_o_segue() {
 #[test]
 fn geracao_confere_cookie_e_url_gravados_juntos() {
     let ambiente = Ambiente::novo();
-    assert!(super::gravacao::mesma_geracao(&ambiente.arquivos, "u", "c"));
+    assert_eq!(
+        super::gravacao::mesma_geracao(&ambiente.arquivos, "u", "c"),
+        Ok(true)
+    );
     let n = super::gravacao::gravar(&ambiente.arquivos, ORIGEM, &url_do_controle(), "A=1", None)
         .unwrap();
     assert_eq!(n, 1);
-    assert!(super::gravacao::mesma_geracao(
-        &ambiente.arquivos,
-        &url_do_controle(),
-        "A=1"
-    ));
-    assert!(!super::gravacao::mesma_geracao(
-        &ambiente.arquivos,
-        &url_do_controle(),
-        "A=2"
-    ));
+    assert_eq!(
+        super::gravacao::mesma_geracao(&ambiente.arquivos, &url_do_controle(), "A=1"),
+        Ok(true)
+    );
+    assert_eq!(
+        super::gravacao::mesma_geracao(&ambiente.arquivos, &url_do_controle(), "A=2"),
+        Ok(false)
+    );
     let marcador = Ambiente::ler(&ambiente.geracao());
     assert!(!marcador.contains("A=1") && !marcador.contains(HASH));
 }
@@ -345,11 +346,10 @@ fn gravacao_atravessa_ancestral_link_simbolico_como_home_em_var_home() {
     };
     super::gravacao::gravar(&arquivos, ORIGEM, &url_do_controle(), "A=1", None).unwrap();
     assert_eq!(Ambiente::ler(&real.join("cookie")), "A=1\n");
-    assert!(super::gravacao::mesma_geracao(
-        &arquivos,
-        &url_do_controle(),
-        "A=1"
-    ));
+    assert_eq!(
+        super::gravacao::mesma_geracao(&arquivos, &url_do_controle(), "A=1"),
+        Ok(true)
+    );
 }
 
 #[cfg(unix)]
@@ -390,4 +390,15 @@ fn gravacao_da_sessao_nao_deixa_temporario() {
             "url-controle.geracao"
         ]
     );
+}
+
+#[test]
+fn marcador_corrompido_recusa_antes_de_enviar_login_http() {
+    let ambiente = Ambiente::novo();
+    super::gravacao::gravar(&ambiente.arquivos, ORIGEM, &url_do_controle(), "A=1", None).unwrap();
+    privado(&ambiente.geracao(), "{corrompido\n");
+    let mut roteiro = Roteiro::novo(vec![]);
+    let erro = super::entrar_via(&ambiente.pedido(false), &mut roteiro).unwrap_err();
+    assert!(matches!(erro, ErroLogin::MarcadorDaSessaoIlegivel(_)));
+    assert_eq!(roteiro.pedidos.len(), 0);
 }

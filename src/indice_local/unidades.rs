@@ -104,10 +104,11 @@ impl IndiceLocal {
                     })
                 })?
                 .collect::<rusqlite::Result<_>>()?;
-            let total = usize::try_from(total)
-                .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(1, total))?;
+            let Ok(total) = usize::try_from(total) else {
+                return Ok(None);
+            };
             if total != unidades.len() {
-                return Err(rusqlite::Error::InvalidQuery);
+                return Ok(None);
             }
             Ok(Some(ListaGuardada {
                 unidades,
@@ -323,5 +324,39 @@ mod tests {
                 .total,
             0
         );
+    }
+
+    #[test]
+    fn snapshot_com_total_divergente_ou_negativo_mantem_indice_ligado() {
+        let pasta = std::env::temp_dir().join(format!(
+            "ies-unidades-divergente-{}-{}",
+            std::process::id(),
+            std::thread::current()
+                .name()
+                .unwrap_or("test")
+                .replace(':', "-")
+        ));
+        std::fs::create_dir_all(&pasta).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&pasta, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let caminho: PathBuf = pasta.join("ies.sqlite3");
+        let indice = IndiceLocal::em(caminho.clone());
+        let lista = [unidade("1", "SEAD/CDE-09516", "Administração")];
+        assert!(indice.guardar_lista_de_unidades("https://sei.exemplo", "7", &lista, 1));
+
+        let banco = rusqlite::Connection::open(&caminho).unwrap();
+        for total in [99_i64, 0_i64] {
+            banco
+                .execute(
+                    "UPDATE lista_unidade SET total=?1 WHERE instalacao='https://sei.exemplo' AND unidade_ativa='7'",
+                    rusqlite::params![total],
+                )
+                .unwrap();
+            assert_eq!(indice.lista_de_unidades("https://sei.exemplo", "7"), None);
+            assert!(indice.ligado(), "total={total} não deve desligar o índice");
+        }
     }
 }

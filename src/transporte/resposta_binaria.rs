@@ -66,7 +66,8 @@ pub(crate) fn get_binario(
     cookie: &str,
     limite: usize,
 ) -> Result<RespostaBinaria<CorpoHttps>, FalhaTransporte> {
-    cliente_https::requisitar("GET", url, cookie, None).map(|r| binaria(r, limite))
+    cliente_https::requisitar(cliente_https::PedidoHttp::Get, url, cookie)
+        .map(|r| binaria(r, limite))
 }
 
 /// GET do arquivo gerado pela exportação, com espera de leitura focal.
@@ -75,7 +76,8 @@ pub(crate) fn get_binario_exportacao(
     cookie: &str,
     limite: usize,
 ) -> Result<RespostaBinaria<CorpoHttps>, FalhaTransporte> {
-    cliente_https::requisitar_exportacao("GET", url, cookie, None).map(|r| binaria(r, limite))
+    cliente_https::requisitar_exportacao(cliente_https::PedidoHttp::Get, url, cookie)
+        .map(|r| binaria(r, limite))
 }
 
 #[cfg(test)]

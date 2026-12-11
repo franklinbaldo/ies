@@ -19,7 +19,10 @@ fn vincula_alvos_confirmados_e_conserva_os_demais_trechos() {
         Ok(match (tipo, numero) {
             (Tipo::Documento, "12345678") => Ok("42".to_owned()),
             (Tipo::Processo, "00001.000002/2026-15") => Ok("19".to_owned()),
-            _ => Err(("inacessivel", "a unidade não oferece acesso")),
+            _ => Err((
+                EstadoDaReferencia::Inacessivel,
+                "a unidade não oferece acesso",
+            )),
         })
     })
     .unwrap();
@@ -56,10 +59,10 @@ fn vincula_alvos_confirmados_e_conserva_os_demais_trechos() {
     assert_eq!(
         registros,
         [
-            ("12345678", "vinculada", 2, 1),
-            ("99999999", "inacessivel", 1, 0),
-            ("00001.000002/2026-15", "vinculada", 1, 1),
-            ("87654321", "ja_vinculada", 1, 0),
+            ("12345678", EstadoDaReferencia::Vinculada, 2, 1),
+            ("99999999", EstadoDaReferencia::Inacessivel, 1, 0),
+            ("00001.000002/2026-15", EstadoDaReferencia::Vinculada, 1, 1),
+            ("87654321", EstadoDaReferencia::JaVinculada, 1, 0),
         ]
     );
 }
@@ -101,6 +104,28 @@ fn reconhece_referencia_de_sete_digitos_que_o_editor_ja_persistiu() {
     assert_eq!(plano.html, html);
     let referencias = plano.referencias.unwrap();
     assert_eq!(referencias.len(), 1);
-    assert_eq!(referencias[0].estado, "ja_vinculada");
+    assert_eq!(referencias[0].estado, EstadoDaReferencia::JaVinculada);
     assert_eq!(referencias[0].texto, "8447744");
+}
+
+#[test]
+fn estado_da_referencia_serializa_contrato_json_estavel() {
+    for (estado, esperado) in [
+        (
+            EstadoDaReferencia::SemTrechoEditavel,
+            "\"sem_trecho_editavel\"",
+        ),
+        (EstadoDaReferencia::Vinculada, "\"vinculada\""),
+        (
+            EstadoDaReferencia::ProntaParaVincular,
+            "\"pronta_para_vincular\"",
+        ),
+        (EstadoDaReferencia::JaVinculada, "\"ja_vinculada\""),
+        (EstadoDaReferencia::Propria, "\"propria\""),
+        (EstadoDaReferencia::Ambigua, "\"ambigua\""),
+        (EstadoDaReferencia::Inacessivel, "\"inacessivel\""),
+        (EstadoDaReferencia::NaoConfirmada, "\"nao_confirmada\""),
+    ] {
+        assert_eq!(serde_json::to_string(&estado).unwrap(), esperado);
+    }
 }

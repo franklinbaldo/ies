@@ -5,7 +5,7 @@
 //! redirecionamentos (`redirecionamento`) é só do login.
 use super::{RespostaHttp, TransporteDeLogin};
 use crate::formulario_web::SubmissaoDerivada;
-use crate::transporte::cliente_https::{self, Envio};
+use crate::transporte::cliente_https::{self, Envio, PedidoHttp};
 use crate::transporte::resposta_http::Resposta;
 use crate::transporte::{FalhaTransporte, ler_limitado};
 use std::io::BufRead;
@@ -15,7 +15,7 @@ pub(crate) struct HttpsDoLogin;
 
 impl TransporteDeLogin for HttpsDoLogin {
     fn get(&mut self, url: &str, cookie: &str) -> Result<RespostaHttp, FalhaTransporte> {
-        completar(cliente_https::requisitar("GET", url, cookie, None)?)
+        completar(cliente_https::requisitar(PedidoHttp::Get, url, cookie)?)
     }
 
     fn post(
@@ -29,7 +29,8 @@ impl TransporteDeLogin for HttpsDoLogin {
             referer: submissao.referer(),
             corpo: submissao.corpo(),
         };
-        let resposta = cliente_https::requisitar("POST", submissao.url(), cookie, Some(&envio))?;
+        let resposta =
+            cliente_https::requisitar(PedidoHttp::Post(&envio), submissao.url(), cookie)?;
         completar(resposta)
     }
 }

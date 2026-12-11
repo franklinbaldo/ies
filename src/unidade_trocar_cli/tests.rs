@@ -155,14 +155,14 @@ fn troca_regrava_sessao_e_nada_da_unidade_anterior_e_reaproveitado() {
     let gravada = std::fs::read_to_string(&arquivos.url_controle).unwrap();
     assert_eq!(gravada.trim(), url_limpa(ID_B));
     assert_eq!(unidade_dos_links(gravada.trim()).as_deref(), Ok(ID_B));
-    assert!(crate::sessao_login::mesma_geracao(
-        &arquivos,
-        &url_limpa(ID_B),
-        COOKIE
-    ));
-    assert!(!crate::sessao_login::mesma_geracao(
-        &arquivos, &antiga, COOKIE
-    ));
+    assert_eq!(
+        crate::sessao_login::mesma_geracao(&arquivos, &url_limpa(ID_B), COOKIE),
+        Ok(true)
+    );
+    assert_eq!(
+        crate::sessao_login::mesma_geracao(&arquivos, &antiga, COOKIE),
+        Ok(false)
+    );
     let lido: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("url.geracao")).unwrap()).unwrap();
     assert_eq!(lido["geracao"], 3);
