@@ -29,6 +29,16 @@ IES](estados-do-ies.md).
 | Extrair texto de PDF | Com `--saida`, a CLI publica o arquivo sem extrair texto. No caminho de extração, o texto nativo pode ser parcial e o OCR pode acrescentar texto, falhar ou estar indisponível. O JSON registra o estado em `extracao_pdf` e o texto no terminal informa a limitação de cobertura. | [Estados da extração](../../src/anexo_documento/pdf.rs) · [Bancada de saída](../../src/documento_obter_cli/anexo.rs) |
 | Exportar processo | O formato e a seleção dos documentos vêm das ofertas observadas. A exportação ZIP confere o conteúdo selecionado antes da publicação local. | [Exportação](../../src/processo_exportar.rs) · [Conferência do ZIP](../../src/processo_exportar/selecao_zip.rs) |
 
+## Modos de leitura de documento
+
+| Opção em `ies documento DOC` | Estado que determina a leitura ou a saída |
+| --- | --- |
+| `--html-privado ARQUIVO` | O arquivo local é a fonte da identidade e do texto. A CLI exige um único número SEI e confere o título do HTML. `--saida` grava um texto privado local. [Leitura local](../../src/documento_html_privado_cli.rs) |
+| `--versao N` | A barra do documento precisa oferecer a lista de versões. A CLI segue o link da versão solicitada e confere o número no rodapé se ele for publicado. `--saida` publica a foto HTML da versão lida. [Versões](../../contracts/cli/documento-obter-versoes.md) |
+| `--com-propriedades` | A barra precisa oferecer um formulário de cadastro, cuja rota depende do tipo e da situação do documento. As propriedades só são publicadas depois de conferir o cadastro lido. [Leitura Web](../../contracts/cli/documento-obter-web.md) |
+| `--ocultar-inacessiveis` | No lote, só é omitido o item cujo nó foi identificado e cujo conteúdo está sem `.src` publicado. Cancelamento, sessão encerrada e identidade divergente continuam sendo erros. [Leitura em lote](../../contracts/cli/documento-obter-web.md) |
+| `--sem-cache` | A leitura deixa de gravar automaticamente o conteúdo no cache. A opção `--saida` ainda pode publicar o arquivo solicitado. [Cache do documento](../../contracts/cli/documento-obter-web.md) |
+
 ## Consultas da unidade ativa
 
 | Comando | Estado lido e decisão |
