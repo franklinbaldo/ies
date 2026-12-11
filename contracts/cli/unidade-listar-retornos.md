@@ -42,6 +42,9 @@ qualquer uma delas a tabela falha: `ColunaDataDeRetornoAusente` ou
 `divAguardandoAreaTabela` envolvendo a tabela reconhecida.
 Essa moldura foi observada nas sete cassettes originais; uma tabela
 solta, sem essa prova, e `ListaDeRetornosIncompleta`.
+A seção “Para Devolver”, quando presente, precisa publicar a tabela
+ou o aviso de ausência. Uma seção sem esses dados também gera
+`ListaDeRetornosIncompleta`.
 A ausencia tambem pode ser demonstrada por uma area que publique
 literalmente `Nenhum registro encontrado.`; nunca se inventam linhas.
 Mes sem retornos so devolve zero se a area da tabela publicar
