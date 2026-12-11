@@ -90,17 +90,22 @@ geração sob o lock e nunca na escrita, está no apêndice
 | --- | --- |
 | Credenciais mudam e `ies login` valida o Controle gravado | A CLI reutiliza a conta autenticada e deixa as credenciais atuais sem leitura. |
 | `ies login --forcar` ou login sem sessão válida | A CLI autentica com as credenciais atuais e publica uma geração após conferir o Controle e a unidade exigida. |
-| Uma leitura encontra a sessão encerrada | Sob a trava, a CLI distingue uma geração já substituída de uma sessão que precisa de relogin. Se autenticar, usa o arquivo de credenciais configurado e pode trocar de conta se ele mudou. |
+| Uma leitura encontra a sessão encerrada | Sob a trava, a CLI distingue uma geração já substituída de uma sessão que precisa de relogin. Ao relogar uma geração vinculada, exige a mesma instalação, usuário e órgão. |
 | `--unidade SIGLA` | A CLI exige que a unidade do Controle coincida com a solicitada. |
 | `ies unidade trocar` | A operação muda a unidade da sessão compartilhada pelos comandos que a reutilizam. A releitura verifica o Controle da unidade de destino. |
 | O SEI muda permissões com o mesmo cookie e a mesma unidade | A chave dos links do índice permanece a mesma. O tratamento do comando depende da resposta do SEI. |
 
-O marcador vincula a geração à instalação, ao cookie e à URL do Controle.
-Os dados gravados podem provar que outro comando substituiu a sessão.
-Para provar continuidade da conta, seria preciso vincular a identidade
-ao login. As telas de Controle usadas pelos testes verificam a unidade
-e deixam a conta indeterminada. O efeito de uma mudança de permissões
-sobre links já assinados também segue sem ensaio.
+O marcador registra a instalação e os resumos do cookie e da URL do
+Controle. Ao autenticar, a CLI vincula a conta declarada com um resumo
+derivado do usuário, do órgão e do cookie privado. A troca de unidade
+preserva o vínculo. Os marcadores antigos aceitam a primeira renovação
+e ganham o vínculo ao gravar a nova geração.
+
+A releitura que encontra outra geração já gravada usa a sessão nova.
+Esse caminho ainda não compara as contas das duas gerações. As telas
+de Controle usadas pelos testes verificam a unidade e deixam a conta
+indeterminada. O efeito de uma mudança de permissões sobre links já
+assinados segue sem ensaio.
 
 ## Evidências verificáveis
 

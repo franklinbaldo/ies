@@ -14,6 +14,9 @@ use std::cell::{Cell, RefCell};
 use std::io::Cursor;
 use std::time::Duration;
 
+#[path = "tests_relogin/conta.rs"]
+mod conta;
+
 const VENCIDO: &str = "PHPSESSID=vencida";
 const AUTENTICADO: &str = "PHPSESSID=autenticada; seitreinamento=seitreinamento";
 

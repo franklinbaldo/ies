@@ -352,13 +352,25 @@ pub(crate) fn entrar_colhendo<T: TransporteDeLogin>(
             requisicoes: contador.pedidos.total(),
         });
     }
-    let (unidade, _) = logar_e_gravar(pedido, &instalacao, origem, indice, &mut contador)?;
+    let (unidade, _) = logar_e_gravar(
+        pedido,
+        &instalacao,
+        origem,
+        indice,
+        &mut contador,
+        Autenticacao::Explicita,
+    )?;
     Ok(ResultadoDoLogin {
         instalacao: instalacao.url_base(),
         unidade_exibida: unidade,
         conexao: Conexao::LoginRealizado,
         requisicoes: contador.pedidos.total(),
     })
+}
+
+enum Autenticacao {
+    Explicita,
+    Renovar,
 }
 
 /// Credenciais, login, unidade conferida, gravação da nova geração e
@@ -369,18 +381,24 @@ fn logar_e_gravar<T: TransporteDeLogin>(
     origem: &str,
     indice: &IndiceLocal,
     transporte: &mut T,
+    autenticacao: Autenticacao,
 ) -> Result<(String, ControleDoRelogin), ErroLogin> {
     let caminho = pedido
         .credenciais
         .ok_or(ErroLogin::CaminhoDasCredenciaisNaoInformado)?;
     let credenciais = Credenciais::ler(caminho, instalacao)?;
+    let base = instalacao.url_base();
+    if matches!(autenticacao, Autenticacao::Renovar) {
+        gravacao::conferir_conta_do_relogin(pedido.arquivos, &base, &credenciais)?;
+    }
     let obtida = autenticar(instalacao, origem, &credenciais, transporte)?;
     conferir_unidade(pedido, &obtida.unidade)?;
     gravacao::gravar(
         pedido.arquivos,
-        &instalacao.url_base(),
+        &base,
         &obtida.url,
         &obtida.cookie,
+        Some(&credenciais),
     )?;
     // A chave é a do cookie e da URL que acabaram de ser gravados.
     colher(
@@ -437,7 +455,14 @@ pub(super) fn relogar<T: TransporteDeLogin>(
     if gravacao::geracao_gravada(pedido.arquivos).as_deref() != inicial {
         return Ok(Relogado::GeracaoJaTrocada);
     }
-    let (unidade, controle) = logar_e_gravar(pedido, &instalacao, origem, indice, transporte)?;
+    let (unidade, controle) = logar_e_gravar(
+        pedido,
+        &instalacao,
+        origem,
+        indice,
+        transporte,
+        Autenticacao::Renovar,
+    )?;
     Ok(Relogado::LoginRealizado { unidade, controle })
 }
 

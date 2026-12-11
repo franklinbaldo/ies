@@ -45,6 +45,8 @@ pub(crate) enum ErroLogin {
     /// A origem lida não é uma instalação (`Instalacao`).
     OrigemNaoAutorizada,
     CaminhoDasCredenciaisNaoInformado,
+    ContaConfiguradaDiferenteDaSessao,
+    SessaoNaoConfereComMarcadorNoRelogin,
     /// O arquivo de credenciais não foi lido.
     ArquivoDeCredenciais(#[source] ErroArquivoPrivado),
     CampoDasCredenciaisAusente(CampoDasCredenciais),
@@ -115,6 +117,8 @@ impl ErroLogin {
             | Self::OrigemIlegivel(_)
             | Self::OrigemNaoAutorizada
             | Self::CaminhoDasCredenciaisNaoInformado
+            | Self::ContaConfiguradaDiferenteDaSessao
+            | Self::SessaoNaoConfereComMarcadorNoRelogin
             | Self::ArquivoDeCredenciais(_)
             | Self::CampoDasCredenciaisAusente(_)
             | Self::CampoDasCredenciaisRepetido(_)
