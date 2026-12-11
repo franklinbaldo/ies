@@ -27,10 +27,7 @@ fn cli_alteracao_aplicada_com_503_na_resposta_nao_e_confirmada() {
         ],
         503,
         6,
-        vec![
-            grupo("007", "Revisão & Jurídico"),
-            grupo("090", "Outro grupo"),
-        ],
+        vec![grupo("007", NOME), grupo("090", "Outro grupo")],
     );
     conferir_post_unico(&pedidos, 4, "grupo_bloco_alterar");
 }
@@ -87,7 +84,10 @@ fn conferir_falha_pos_post(
             .unwrap()
             .unwrap();
         assert_eq!(relido.len(), estado_esperado.len());
-        assert!(estado_esperado.iter().all(|g| relido.contains(g)));
+        assert!(
+            estado_esperado.iter().all(|g| relido.contains(g)),
+            "Esperado {estado_esperado:?}, encontrado {relido:?}"
+        );
         assert_eq!(
             grupos_bloco::listar(&banco, escopo(&instalacao, "OUTRA"))
                 .unwrap()
