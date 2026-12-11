@@ -38,16 +38,17 @@ fn continuacao_de_busca_reloga_com_nova_geracao_sem_enviar_oferta_antiga() {
     assert_eq!(retomada["documentos"][0]["numero_sei"], "0005011");
     assert_eq!(retomada["continuacao"], token);
     assert_eq!(retomada["proxima_pagina"], 3);
-    assert_eq!(retomada["relogin"], true);
+    assert_eq!(retomada["relogin"], true, "trilha={trilha:?}");
 
     // A oferta antiga teria sido um único POST após o Controle do relogin.
     // Três pedidos comprovam a navegação integral sob a nova sessão: tela,
     // pesquisa com os critérios guardados e paginação para a página 2.
-    assert_eq!(trilha.pedidos_por_etapa, [1, 4, 3]);
+    assert_eq!(trilha.pedidos_por_etapa, [2, 4, 3], "trilha={trilha:?}");
     assert!(trilha.relogin_completado && trilha.unidade_b_conferida);
     assert_eq!(trilha.cookies_apos_login.first(), Some(&'A'));
     assert_eq!(
-        trilha.cookies_apos_login.get(5..),
+        trilha.cookies_apos_login.get(6..),
         Some(&['B', 'B', 'B'][..])
     );
+    assert_eq!(retomada["requisicoes"], trilha.acoes.len());
 }

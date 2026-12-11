@@ -110,6 +110,7 @@ fn comando_com_relogin_com_oferta(
     let (cert, identity) = certificado(&pasta.0);
     let diretorio = pasta.0.clone();
     let oferece_pesquisa = args.contains(&"buscar");
+    let retoma_pesquisa = args.contains(&"--continuar");
     let le_documento = args
         .windows(2)
         .any(|dupla| dupla == ["documento", TERMO_EXATO]);
@@ -200,7 +201,12 @@ fn comando_com_relogin_com_oferta(
                         .and_then(|s| s.split(['&', ' ']).next())
                         .unwrap_or("raiz");
                     trilha.acoes.push(acao.to_owned());
-                    let etapa = if fase == 0 {
+                    let sessao_vencida = fase == 0
+                        || (retoma_pesquisa
+                            && fase == 1
+                            && path != "/"
+                            && !path.starts_with("/sip/login.php"));
+                    let etapa = if sessao_vencida {
                         0
                     } else if fase < 4 {
                         1
@@ -220,7 +226,7 @@ fn comando_com_relogin_com_oferta(
                         trilha.a_pos_login = true;
                     }
                     match fase {
-                        0 => {
+                        _ if sessao_vencida => {
                             // A sessão A expirou entre comandos: a tela de login é reconhecida
                             // pelo transporte e dispara o fluxo real de relogin da CLI.
                             resposta(
