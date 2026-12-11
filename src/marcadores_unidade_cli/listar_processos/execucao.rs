@@ -4,6 +4,10 @@ use crate::formulario_web::{SubmissaoDerivada, localizar_formulario};
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::{campos_do_usuario, obter_pagina_via_com_retorno};
 
+#[derive(Debug, thiserror::Error)]
+#[error("Falha na leitura com filtro anterior restaurado e confirmado")]
+struct FiltroAnteriorRestaurado;
+
 pub(super) fn derivar_filtro(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
@@ -106,13 +110,16 @@ pub(crate) fn executar(
     let mut url_filtrada = aplicar.url().to_owned();
     let mut retorno = None;
     let mut anterior_paginacao = None;
+    let mut filtro_temporario_comprovado = false;
     let leitura = (|| -> anyhow::Result<Leitura> {
         let html = html_da_resposta(enviar_submissao_via(
             aplicar,
             sessao.cookie(),
             envio_post::enviar_post,
         )?)?;
-        let primeira = match ler_filtrada(&html, &atual, &f.campo, &m) {
+        let prova_do_filtro = conferir_filtro_aplicado(&html, &atual, &f.campo, id);
+        filtro_temporario_comprovado = prova_do_filtro.is_ok();
+        let primeira = match prova_do_filtro.and_then(|()| ler_conteudo_filtrado(&html, &m)) {
             Ok(lida) => lida,
             Err(erro) => {
                 retorno = Some(html);
@@ -207,7 +214,14 @@ pub(crate) fn executar(
     })();
     restaurada
         .context("Restauracao do filtro nao confirmada; confira na interface antes de repetir")?;
-    apresentar(json, &atual, &m, &leitura?, pagina);
+    let leitura = match leitura {
+        Ok(leitura) => leitura,
+        Err(erro) if f.anterior != id && filtro_temporario_comprovado => {
+            return Err(erro.context(FiltroAnteriorRestaurado));
+        }
+        Err(erro) => return Err(erro),
+    };
+    apresentar(json, &atual, &m, &leitura, pagina);
     Ok(())
 }
 
