@@ -80,11 +80,80 @@ fn falha_de_uma_releitura_preserva_o_resumo_da_outra() {
         Err(anyhow::anyhow!("falha sintética da origem")),
         Ok(arvore_destino),
         &feito,
+        None,
     )
     .unwrap_err()
     .to_string();
 
     assert!(erro.contains("falha sintética da origem"), "{erro}");
+    assert!(
+        erro.contains("árvore do destino lida (20/00001.000002/2026-01)"),
+        "{erro}"
+    );
+    assert!(erro.contains("documento observado=true"), "{erro}");
+}
+
+#[test]
+fn recusa_explicita_prevalece_com_as_duas_observacoes_preservadas() {
+    let nup_origem = "00001.000001/2026-01";
+    let nup_destino = "00001.000002/2026-01";
+    let link = crate::arvore_processo::tests_movidos::href_do_destino("20", "30");
+    let movido = crate::arvore_processo::tests_movidos::html_do_movido(&link, nup_destino);
+    let html_origem = crate::arvore_processo::tests::arvore(&[
+        crate::arvore_processo::tests::no_processo(0, "10", nup_origem),
+        crate::arvore_processo::tests::no_documento(1, "31", "10", "124"),
+        crate::arvore_processo::tests_movidos::no_movido(2, "30-40", "10", "123"),
+    ])
+    .replace("Nos[2].html = '';", &format!("Nos[2].html = '{movido}';"));
+    let mut arvore_origem =
+        crate::arvore_processo::ler_arvore(&html_origem, nup_origem, "10").unwrap();
+    crate::arvore_processo::ler_destinos_dos_movidos(
+        &Instalacao::interpretar("https://sei.test/sei").unwrap(),
+        &html_origem,
+        &mut arvore_origem,
+    )
+    .unwrap();
+    let html_destino = crate::arvore_processo::tests::arvore(&[
+        crate::arvore_processo::tests::no_processo(0, "20", nup_destino),
+        crate::arvore_processo::tests::no_documento(1, "30", "20", "123"),
+    ]);
+    let arvore_destino =
+        crate::arvore_processo::ler_arvore(&html_destino, nup_destino, "20").unwrap();
+    let feito = Movimentacao {
+        numero: "123".into(),
+        id_documento: "30".into(),
+        processo_origem: nup_origem.into(),
+        id_origem: "10".into(),
+        processo_destino: nup_destino.into(),
+        id_destino: "20".into(),
+        motivo: "sintético".into(),
+        confirmado: false,
+        alterado: false,
+        requisicoes: 0,
+        resposta_post_reconhecida: Some(false),
+    };
+    let rejeicao = anyhow::Error::new(
+        crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(
+            "recusa sintética".into(),
+        ),
+    );
+
+    let erro = releituras::comprovar(
+        Ok(arvore_origem),
+        Ok(arvore_destino),
+        &feito,
+        Some(&rejeicao),
+    )
+    .unwrap_err()
+    .to_string();
+
+    assert!(erro.contains("ValidacaoRecusadaPeloSei"), "{erro}");
+    assert!(erro.contains("recusa sintética"), "{erro}");
+    assert!(
+        erro.contains("árvore da origem lida (10/00001.000001/2026-01)"),
+        "{erro}"
+    );
+    assert!(erro.contains("vínculo de saída observado=true"), "{erro}");
     assert!(
         erro.contains("árvore do destino lida (20/00001.000002/2026-01)"),
         "{erro}"

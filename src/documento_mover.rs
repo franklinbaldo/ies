@@ -427,7 +427,7 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
         )
         .map(|aberto| aberto.arvore)
     })();
-    let verificacao = releituras::comprovar(origem, destino, &feito);
+    let verificacao = releituras::comprovar(origem, destino, &feito, falha.as_ref());
     if let Err(e) = verificacao {
         let causa = match falha {
             Some(f) => e.context(format!("MovimentacaoIncerta: falha do envio ({f})")),
