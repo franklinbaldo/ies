@@ -2,11 +2,11 @@
 //! A remoção não é inferida do HTML devolvido pelo POST nem só do estado final.
 use super::{FalhaRelacionar, tela};
 use crate::acao_do_sei::AcaoDoSei;
-use crate::consulta_do_controlador::ConsultaDoControlador;
+use crate::consulta_do_controlador::{ConsultaDoControlador, id_decimal};
 use crate::formulario_web::{
     CampoDeTexto, ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida, consulta_do_controlador,
-    derivar_submissao, derivar_submissao_com_action, enviar_submissao_via,
+    FalhaNaTentativa, OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
+    consulta_do_controlador, derivar_submissao, derivar_submissao_com_action, tentar_submissao_via,
 };
 use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
@@ -61,6 +61,13 @@ fn id_da_origem(url: &str) -> Result<&str, FalhaRelacionar> {
         .map_err(FalhaRelacionar::IdDaOrigemIlegivel)
 }
 
+fn falha_da_tentativa(falha: FalhaNaTentativa) -> FalhaRelacionar {
+    match falha {
+        FalhaNaTentativa::AntesDoTransporte(erro) => FalhaRelacionar::ConsultaDerivacao(erro),
+        FalhaNaTentativa::AposChamarTransporte(erro) => FalhaRelacionar::NaoConfirmado(Some(erro)),
+    }
+}
+
 /// O 302 de aceite volta à tela; resultado=1 e ação únicos.
 pub(crate) fn aceite_da_remocao(localizacao: &str, url_post: &str, id: &str) -> bool {
     let Some(query) = consulta_do_controlador(localizacao, url_post) else {
@@ -106,18 +113,8 @@ pub(super) fn remover<V: EnvioDoProcesso>(
         Some(&url_exclusao),
     )
     .map_err(FalhaRelacionar::ConsultaDerivacao)?;
-    let mut enviou = false;
-    let resultado = enviar_submissao_via(submissao, sessao.cookie, |post, c| {
-        enviou = true;
-        rede.post(post, c)
-    });
-    let resposta = resultado.map_err(|erro| {
-        if enviou {
-            FalhaRelacionar::NaoConfirmado(Some(erro))
-        } else {
-            FalhaRelacionar::ConsultaDerivacao(erro)
-        }
-    })?;
+    let resposta = tentar_submissao_via(submissao, sessao.cookie, |post, c| rede.post(post, c))
+        .map_err(falha_da_tentativa)?;
     match resposta {
         RespostaDoEnvio::Redirecionamento(redir)
             if redir
@@ -180,18 +177,11 @@ pub(super) fn adicionar<V: EnvioDoProcesso>(
     )
     .map_err(FalhaRelacionar::ConsultaDerivacao)?;
     let id_origem = id_da_origem(servida.url)?;
-    let mut enviou = false;
-    let resultado = enviar_submissao_via(submissao, sessao.cookie, |post, c| {
-        enviou = true;
-        rede.post(post, c)
-    });
-    let resposta = resultado.map_err(|erro| {
-        if enviou {
-            FalhaRelacionar::NaoConfirmado(Some(erro))
-        } else {
-            FalhaRelacionar::ConsultaDerivacao(erro)
-        }
-    })?;
+    if id_decimal(submissao.url(), "id_procedimento") != Ok(id_origem) {
+        return Err(FalhaRelacionar::ActionDeInclusaoDeOutroProcesso);
+    }
+    let resposta = tentar_submissao_via(submissao, sessao.cookie, |post, c| rede.post(post, c))
+        .map_err(falha_da_tentativa)?;
     match resposta {
         // O mesmo marcador de retorno observado na tela de relacionamento:
         // ação única, resultado=1 e, quando presente, origem identificada.

@@ -233,6 +233,25 @@ fn dado_destino_quando_adicionar_confirmado_entao_post_unico_e_releitura() {
     assert_eq!(pedidos[6].metodo, "GET"); // Leitura independente.
 }
 
+#[test]
+fn adicao_recusa_formulario_de_outro_processo_antes_da_escrita() {
+    let mut respostas = abertura(arvore(&[UNIDADE], &[acao_da_arvore()]));
+    let formulario = pagina_adicionar(false).replace(
+        &format!("acao=procedimento_relacionar&id_procedimento={ID}&"),
+        "acao=procedimento_relacionar&id_procedimento=22&",
+    );
+    respostas.push(ok(formulario));
+    respostas.push(ok(xml_destino()));
+    let (resultado, pedidos) = executar_adicao(respostas);
+    assert!(matches!(
+        resultado,
+        Err(super::FalhaRelacionar::ActionDeInclusaoDeOutroProcesso)
+    ));
+    assert_eq!(pedidos.len(), 5);
+    assert_eq!(pedidos[4].metodo, "POST");
+    assert!(pedidos[4].url.contains("acao_ajax=protocolo_RI1023"));
+}
+
 /// Dado falha 403 do POST mutador, quando confirmo adicionar,
 /// então o IES preserva o efeito incerto sem fazer outra escrita ou releitura.
 #[test]

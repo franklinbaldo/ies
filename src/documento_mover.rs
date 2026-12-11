@@ -5,8 +5,9 @@ use crate::arvore_processo::{ArvoreLida, DestinoDoMovido, EnderecoDaArvore, barr
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::formulario_web::{
     ConferenciaDaUnidade, ConsultaAjax, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida, consulta_do_controlador,
-    derivar_consulta_ajax, derivar_submissao, enviar_submissao_via, localizar_formulario,
+    FalhaNaTentativa, OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
+    consulta_do_controlador, derivar_consulta_ajax, derivar_submissao, localizar_formulario,
+    tentar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -326,11 +327,7 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     }
     // Um único envio, mesmo quando a resposta se perde. Nenhum retry.
     let origem_nup = NumeroProcesso::novo(&feito.processo_origem)?;
-    let mut enviou = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |post, c| {
-        enviou = true;
-        rede.post(post, c)
-    });
+    let resposta = tentar_submissao_via(submissao, sessao.cookie, |post, c| rede.post(post, c));
     let falha = match resposta {
         Ok(RespostaDoEnvio::Redirecionamento(r))
             if r.localizacao().is_some_and(|loc| {
@@ -340,8 +337,8 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
             None
         }
         Ok(_) => Some(anyhow::anyhow!("Resposta do POST não reconhecida")),
-        Err(e) if enviou => Some(e.into()),
-        Err(e) => return Err(e.into()),
+        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Some(erro.into()),
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro.into()),
     };
     feito.resposta_post_reconhecida = Some(falha.is_none());
     // As duas árvores são novas observações, inclusive após erro do POST.

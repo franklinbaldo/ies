@@ -14,7 +14,9 @@ use super::tela::{
 use super::{mesmo_protocolo, xml_da_consulta};
 use crate::cassette::acervo::{INSTALACOES, gravacao, percorrer, publicar};
 use crate::cassette::html_da_resposta;
-use crate::tela_html::HtmlServido;
+use crate::consulta_do_controlador::id_decimal;
+use crate::formulario_web::localizar_formulario;
+use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::RespostaWeb;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -105,6 +107,7 @@ struct TelaLida {
     id: String,
     pares: Vec<Par>,
     acao: Option<String>,
+    adicao_confere: bool,
 }
 
 #[derive(Default)]
@@ -137,13 +140,24 @@ impl Estado {
                 if let Some(pos) = self.pendente.take() {
                     leituras.push((RELIDA, pos.verificar(&linhas).to_owned()));
                 }
+                let id = gravacao::id_procedimento(interacao).unwrap_or_default();
+                let servida = HtmlServido::de_teste(&html);
+                let dom = arvore(&servida);
+                let adicao_confere =
+                    localizar_formulario(&dom, "frmProcedimentoListarRelacionamentos")
+                        .ok()
+                        .and_then(|form| form.atributo("action"))
+                        .is_some_and(|action| {
+                            id_decimal(action, "id_procedimento") == Ok(id.as_str())
+                        });
                 self.tela = Some(TelaLida {
-                    id: gravacao::id_procedimento(interacao).unwrap_or_default(),
+                    id,
                     pares: linhas
                         .iter()
                         .map(|l| (l.id.clone(), l.nup.clone()))
                         .collect(),
-                    acao: url_exclusao(&HtmlServido::de_teste(&html)),
+                    acao: url_exclusao(&servida),
+                    adicao_confere,
                 });
             }
             Err(erro) => {
@@ -193,6 +207,9 @@ impl Estado {
 
     fn aceite(&mut self, json: &Value, interacao: &Value, remocao: bool) -> String {
         let (id, antes) = match &self.tela {
+            Some(t) if !remocao && !t.adicao_confere => {
+                return "formulário de adição sem identidade da origem".to_owned();
+            }
             Some(t) => (t.id.clone(), t.pares.clone()),
             None => return "sem tela lida antes".to_owned(),
         };
@@ -311,7 +328,6 @@ fn replay_de_processo_relacionar_no_acervo() {
 #[ignore = "lê os ZIPs do acervo em IES_ACERVO_CACHE (padrão ~/.cache/ies); sem rede"]
 fn replay_de_processo_relacionar_no_acervo_confere_oferta_da_arvore() {
     use crate::arvore_processo::ler_relacionar_da_barra;
-    use crate::consulta_do_controlador::id_decimal;
 
     let mut arvores = 0;
     let mut ofertas = 0;
