@@ -131,3 +131,59 @@ fn cli_inclui_multiplo_recusa_processo_fora_da_caixa() {
             .any(|p| p.starts_with("POST documento_gerar_multiplo"))
     );
 }
+
+#[test]
+fn cli_publica_documentos_verificados_e_destino_sem_prova_apos_falha_parcial() {
+    // B vem primeiro: a bancada deixa a geração gravar ambos, falha no GET
+    // de B e exige que o GET posterior de A ainda comprove seu documento.
+    let (saida, trilha) = apoio::executar_incluir_multiplo_com_falha_na_releitura(&[
+        "--json",
+        "documento",
+        "incluir",
+        "--processo",
+        NUP_B,
+        "--processo",
+        NUP_A,
+        "--tipo",
+        "Despacho",
+        "--modelo",
+        DOC_A,
+        "--confirmar",
+    ]);
+
+    assert_eq!(saida.status.code(), Some(1));
+    assert!(saida.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&saida.stderr);
+    let linha = stderr.lines().next().expect("erro com resultado parcial");
+    let json = linha
+        .strip_prefix("Error: InclusaoMultiplaIncerta: ")
+        .expect("prefixo de incerteza");
+    let parcial: serde_json::Value = serde_json::from_str(json).expect("JSON parcial");
+    assert_eq!(parcial["documentos_observados"][0]["processo"], NUP_A);
+    assert_eq!(
+        parcial["documentos_observados"].as_array().unwrap().len(),
+        1
+    );
+    assert!(parcial["documentos_observados"][0]["documento"].is_string());
+    assert_eq!(parcial["processos_sem_prova"], serde_json::json!([NUP_B]));
+
+    let geracao = trilha
+        .iter()
+        .position(|passo| passo == "POST documento_gerar_multiplo geração")
+        .expect("POST de geração aceito");
+    assert_eq!(
+        trilha
+            .iter()
+            .filter(|passo| *passo == "POST documento_gerar_multiplo geração")
+            .count(),
+        1,
+        "uma única geração"
+    );
+    let leituras_posteriores = &trilha[geracao + 1..];
+    assert_eq!(leituras_posteriores.len(), 2);
+    assert!(
+        leituras_posteriores
+            .iter()
+            .all(|passo| passo == "GET procedimento_visualizar")
+    );
+}

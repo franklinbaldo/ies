@@ -17,6 +17,19 @@ pub(super) fn executar_com_falha_de_releitura(
     (saida, trilha)
 }
 
+pub(super) fn executar_incluir_multiplo_com_falha_na_releitura(
+    args: &[&str],
+) -> (Output, Vec<String>) {
+    let (saida, trilha, _) = super::mover_baixar::executar_com_falha_de_releitura_com_aquecimento(
+        false,
+        EstadoExtra::InclusaoMultipla(true),
+        true,
+        false,
+        args,
+    );
+    (saida, trilha)
+}
+
 pub fn executar_email_indice_frio(confirmar: bool, args: &[&str]) -> (Output, Vec<String>) {
     let args = [args, &["__indice_frio"]].concat();
     executar_com_falha_de_releitura(false, EstadoExtra::Email(confirmar), false, false, &args)
