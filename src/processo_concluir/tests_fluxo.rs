@@ -327,6 +327,65 @@ fn resposta_nao_esperada_e_unidade_fechada_reconcilia_pela_leitura() {
 }
 
 #[test]
+fn recusa_explicita_do_post_nao_vira_sucesso_se_unidade_sumiu() {
+    let recusa =
+        ok("<html><textarea id=\"txaInfraValidacao\">Validação recusada.</textarea></html>".into());
+    let (resultado, feitos) = tela_com(recusa, ok(arvore(&[], vazio())));
+    assert_eq!(
+        resultado,
+        Err(ErroConcluir::ConclusaoRecusadaPeloSei {
+            aberto_em: siglas(&[UNIDADE]),
+            falha_do_envio: FalhaDoEnvio::Envio(
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(
+                    "Validação recusada.".into()
+                )
+            ),
+            verificacao: Box::new(VerificacaoPorLeitura::Lida(Vec::new())),
+        })
+    );
+    assert_eq!(feitos, pela_tela_e_verificacao());
+}
+
+#[test]
+fn recusa_explicita_preserva_falha_da_releitura() {
+    let recusa =
+        ok("<html><textarea id=\"txaInfraValidacao\">Validação recusada.</textarea></html>".into());
+    let (resultado, feitos) = tela_com(recusa, Err(FalhaTransporte::Rede));
+    assert!(matches!(
+        resultado,
+        Err(ErroConcluir::ConclusaoRecusadaPeloSei { verificacao, .. })
+            if matches!(*verificacao, VerificacaoPorLeitura::LeituraFalhou(_))
+    ));
+    assert_eq!(feitos, pela_tela_e_verificacao());
+}
+
+#[test]
+fn recusa_explicita_no_get_mutador_nao_vira_sucesso_se_unidade_sumiu() {
+    let recusa = "<html><textarea id=\"txaInfraValidacao\">Validação recusada.</textarea></html>";
+    let amb = ambiente();
+    let respostas = com(
+        abertura(arvore(&[UNIDADE], &funcao())),
+        vec![
+            ok(tela_do_no(ID)),
+            ok(recusa.into()),
+            ok(arvore(&[], vazio())),
+        ],
+    );
+    let (resultado, feitos) = rodar(&amb, true, respostas);
+    assert!(matches!(
+        resultado,
+        Err(ErroConcluir::ConclusaoRecusadaPeloSei {
+            falha_do_envio: FalhaDoEnvio::Envio(
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_)
+            ),
+            verificacao,
+            ..
+        }) if *verificacao == VerificacaoPorLeitura::Lida(Vec::new())
+    ));
+    assert_eq!(feitos, pela_funcao_e_verificacao());
+}
+
+#[test]
 fn unidade_ainda_aberta_depois_e_nao_aplicada() {
     let (r, feitos) = tela_com(r302(&volta_a_arvore()), ok(arvore(&[UNIDADE], &tela())));
     assert_eq!(
