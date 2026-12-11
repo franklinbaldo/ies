@@ -20,6 +20,14 @@ treinamento envia um POST e relê a lista documental pelo link original. A CLI
 confere a identidade do comentário, o texto e a preservação dos itens anteriores.
 Se a conferência falhar, consulte a lista antes de tentar de novo.
 
+Se o envio falhar antes de o POST ser chamado, a falha original é preservada
+e a lista não é relida. Depois de uma tentativa de POST sem o aceite `302`
+esperado, a CLI relê a lista uma vez. Se observar um único comentário novo,
+informa o ID observado, mas não o atribui à tentativa nem confirma a escrita.
+O recibo de sucesso exige o `302` aceito e a releitura com o ID, o texto e os
+comentários anteriores conferidos. Confira a lista antes de repetir uma
+tentativa sem recibo.
+
 O replay de [Goiás](../../cassettes/go/comentarios-ciclo-go--76c984b41a29.md)
 cobre a oferta vazia que leva ao cadastro, o formulário servido, o retorno
 `302` e a releitura em visão documental. O corpo do POST original está ausente.
