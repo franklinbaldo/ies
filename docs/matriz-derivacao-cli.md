@@ -98,6 +98,10 @@ operação ampliam a cobertura dela uma única vez na contagem.
 | Base de Conhecimento | O teste do leitor recusa aviso de busca vazia com contador positivo. A bancada cobre a abertura de artigo e a busca vazia. Replay privado novo: `NOT_RUN`. | [PR #1656](https://github.com/franklinbaldo/ies/pull/1656) · [bancada](https://github.com/franklinbaldo/ies/actions/runs/48686730747) |
 | Atribuição e retirada de marcador | A recusa de validação conserva a mensagem e a releitura. Os testes sintéticos exercitam recusa com efeito observado e falha sem confirmação. | [PR #1657](https://github.com/franklinbaldo/ies/pull/1657) · [replay](https://github.com/franklinbaldo/ies/actions/runs/48687356749) |
 | Acompanhamento especial | Uma exclusão antiga deixa intacto o acompanhamento incluído depois. Os testes da bancada cobrem concorrência, migração e a repetição do POST na rota do anti-IES. | [PR #1658](https://github.com/franklinbaldo/ies/pull/1658) · [replay](https://github.com/franklinbaldo/ies/actions/runs/48688231029) |
+| Relacionamento, anexação e movimentação | A ação de inclusão do vínculo precisa identificar a origem. Os três fluxos registram a fase da tentativa. | [PR #1660](https://github.com/franklinbaldo/ies/pull/1660) |
+| Tipos de processo | Catálogo marcado completo sem opções é recusado. O replay de Goiás cobre a expansão para o catálogo completo. | [PR #1661](https://github.com/franklinbaldo/ies/pull/1661) |
+| Conclusão | A recusa explícita prevalece mesmo se a unidade já saiu na releitura. Os testes cobrem o POST e o GET mutador. | [PR #1662](https://github.com/franklinbaldo/ies/pull/1662) |
+| Prazo | Na bancada, uma data impossível recebe recusa e preserva o estado SQLite anterior. | [PR #1663](https://github.com/franklinbaldo/ies/pull/1663) |
 
 ## Base de Conhecimento
 
