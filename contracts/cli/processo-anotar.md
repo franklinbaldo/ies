@@ -36,7 +36,11 @@ seguir o redirecionamento. A confirmação exige um 302 com a ação e a
 identidade esperadas e a releitura independente do formulário com
 exatamente `T`. Uma falha da releitura sai com código 1 e a causa em
 `ReleituraFalhou`. Se o leitor recusar o formulário relido, a CLI
-propaga o erro do leitor. Resposta recusada ou texto divergente produz
+propaga o erro do leitor. Uma recusa explícita gera `RecusadoPeloSei`.
+Outras falhas do envio ficam em `NaoConfirmadoAposFalhaDoEnvio`.
+Ambos preservam a causa do envio e indicam se o texto relido confere
+ou por que a releitura falhou. O erro omite o texto da anotação.
+Uma resposta inesperada sem falha tipada ou texto divergente gera
 `NaoConfirmado`. Consulte o processo antes de repetir. Para registrar
 uma anotação nova, a anotação anterior precisa estar vazia.
 

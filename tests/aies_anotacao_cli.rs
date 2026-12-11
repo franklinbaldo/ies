@@ -140,6 +140,9 @@ enum Resultado {
     Previa,
     Confirmado,
     Recusado,
+    ValidacaoRecusada {
+        releitura_indisponivel: bool,
+    },
     /// O POST é aplicado e aceito, mas a releitura recebe 503.
     ReleituraIndisponivel,
 }
@@ -151,7 +154,14 @@ enum Resultado {
 fn executar_caso(caso: Caso<'_>, resultado: Resultado, modo_json: bool) {
     let confirmar = !matches!(resultado, Resultado::Previa);
     let resposta_recusada = matches!(resultado, Resultado::Recusado);
-    let releitura_falha = matches!(resultado, Resultado::ReleituraIndisponivel);
+    let validacao_recusada = matches!(resultado, Resultado::ValidacaoRecusada { .. });
+    let releitura_falha = matches!(
+        resultado,
+        Resultado::ReleituraIndisponivel
+            | Resultado::ValidacaoRecusada {
+                releitura_indisponivel: true
+            }
+    );
     let remover = matches!(caso, Caso::Retirada);
     let consulta = match caso {
         Caso::Consulta(texto) => Some(texto),
@@ -208,6 +218,7 @@ fn executar_caso(caso: Caso<'_>, resultado: Resultado, modo_json: bool) {
             let mut resposta = Vec::new();
             destino.read_to_end(&mut resposta).unwrap();
             let recusado = resposta_recusada && evento == "POST anotacao_registrar";
+            let validacao = validacao_recusada && evento == "POST anotacao_registrar";
             let indisponivel = releitura_falha && post_visto && evento == "GET anotacao_registrar";
             post_visto |= evento == "POST anotacao_registrar";
             pedidos.lock().unwrap().push(evento);
@@ -217,6 +228,15 @@ fn executar_caso(caso: Caso<'_>, resultado: Resultado, modo_json: bool) {
                         b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
                     )
                     .unwrap();
+            } else if validacao {
+                let corpo =
+                    "<html><textarea id='txaInfraValidacao'>Anotacao recusada.</textarea></html>";
+                write!(
+                    canal,
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
+                    corpo.len()
+                )
+                .unwrap();
             } else if indisponivel {
                 canal
                     .write_all(
@@ -266,7 +286,9 @@ fn executar_caso(caso: Caso<'_>, resultado: Resultado, modo_json: bool) {
     let pedidos = trilha.lock().unwrap().clone();
     assert_eq!(
         saida.status.code(),
-        Some(i32::from(resposta_recusada || releitura_falha)),
+        Some(i32::from(
+            resposta_recusada || validacao_recusada || releitura_falha
+        )),
         "stdout={} stderr={} HTTP={pedidos:?}",
         String::from_utf8_lossy(&saida.stdout),
         String::from_utf8_lossy(&saida.stderr)
@@ -308,9 +330,18 @@ fn executar_caso(caso: Caso<'_>, resultado: Resultado, modo_json: bool) {
         );
         return;
     }
-    if resposta_recusada {
+    if validacao_recusada {
+        falha(&saida, "RecusadoPeloSei");
+        falha(&saida, "Anotacao recusada.");
+        if releitura_falha {
+            falha(&saida, "ReleituraFalhou");
+        } else {
+            falha(&saida, "anotacao_confere: Ok(true)");
+        }
+    } else if resposta_recusada {
         // O servidor aplicou, mas o túnel devolveu 403: estado final não prova autoria.
         falha(&saida, "NaoConfirmado");
+        falha(&saida, "anotacao_confere: Ok(true)");
     } else if releitura_falha {
         // #718: a releitura indisponível não se confunde com estado divergente.
         falha(&saida, "ReleituraFalhou");
@@ -360,6 +391,24 @@ fn bdd_anot_02_confirma_uma_vez_e_rele_retorno_da_anotacao() {
 #[test]
 fn bdd_anot_02_403_apos_post_aplicado_exige_nao_confirmado() {
     executar_caso(Caso::Registro, Resultado::Recusado, true);
+}
+
+#[test]
+fn bdd_anot_recusa_explicita_conserva_observacao_ou_falha_de_releitura() {
+    executar_caso(
+        Caso::Registro,
+        Resultado::ValidacaoRecusada {
+            releitura_indisponivel: false,
+        },
+        true,
+    );
+    executar_caso(
+        Caso::Retirada,
+        Resultado::ValidacaoRecusada {
+            releitura_indisponivel: true,
+        },
+        true,
+    );
 }
 
 #[test]
