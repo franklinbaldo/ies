@@ -446,8 +446,8 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
             }
             Ok(id)
         });
-        let conferir = |id: Option<&str>,
-                        colheita: &Colheita<'_>|
+        let mut conferir = |id: Option<&str>,
+                            colheita: &Colheita<'_>|
          -> anyhow::Result<Option<String>> {
             let html = transporte::decodificar_resposta(envio.get(&catalogo.url, cookie_valor)?)?;
             let depois = lista_na_unidade(&html, catalogo.lista.unidade.clone())?;
