@@ -7,6 +7,8 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+#[path = "relogin_continuacao.rs"]
+mod relogin_continuacao;
 #[path = "relogin_ofertas_controle.rs"]
 mod relogin_ofertas_controle;
 
@@ -89,7 +91,9 @@ fn comando_com_relogin_com_oferta(
 ) -> (Output, Trilha) {
     let url_arquivo = pasta.0.join("url");
     let cookie_arquivo = pasta.0.join("cookie");
-    let origem_arquivo = pasta.privado("origem-relogin", ORIGEM);
+    // O caminho da origem faz parte do escopo do cursor. Reutilize o mesmo
+    // arquivo da bancada comum para permitir uma pesquisa anterior no perfil.
+    let origem_arquivo = pasta.privado("origem", ORIGEM);
     let credenciais = pasta.privado(
         "credenciais",
         "usuario=usuario.teste\nsenha=senha-sintetica\norgao=TESTE\n",
