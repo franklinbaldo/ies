@@ -332,16 +332,19 @@ fn executar_caso(caso: Caso<'_>, resultado: Resultado, modo_json: bool) {
     }
     if validacao_recusada {
         falha(&saida, "RecusadoPeloSei");
-        falha(&saida, "Anotacao recusada.");
-        if releitura_falha {
-            falha(&saida, "ReleituraFalhou");
+        let erro = String::from_utf8_lossy(&saida.stderr);
+        assert!(erro.contains("Anotacao recusada."), "{erro}");
+        let observacao = if releitura_falha {
+            "ReleituraFalhou"
         } else {
-            falha(&saida, "anotacao_confere: Ok(true)");
-        }
+            "anotacao_confere: Ok(true)"
+        };
+        assert!(erro.contains(observacao), "{erro}");
     } else if resposta_recusada {
         // O servidor aplicou, mas o túnel devolveu 403: estado final não prova autoria.
-        falha(&saida, "NaoConfirmado");
-        falha(&saida, "anotacao_confere: Ok(true)");
+        falha(&saida, "NaoConfirmadoAposFalhaDoEnvio");
+        let erro = String::from_utf8_lossy(&saida.stderr);
+        assert!(erro.contains("anotacao_confere: Ok(true)"), "{erro}");
     } else if releitura_falha {
         // #718: a releitura indisponível não se confunde com estado divergente.
         falha(&saida, "ReleituraFalhou");
