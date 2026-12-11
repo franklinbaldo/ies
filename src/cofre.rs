@@ -5,6 +5,11 @@
 //! `Debug` ou saída a carrega. Contrato: `contracts/cli/credenciais.md`.
 use crate::instalacao::Instalacao;
 
+mod trava;
+#[cfg(test)]
+pub(crate) use trava::travar as travar_edicao_por;
+pub(crate) use trava::{ErroEdicaoDoCofre, travar_edicao};
+
 /// A entrada do cofre de um usuário numa instalação.
 pub(crate) struct ChaveDoCofre {
     servico: String,

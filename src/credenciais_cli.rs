@@ -57,6 +57,7 @@ pub(crate) enum ErroCredenciais {
     /// A senha digitada é vazia ou só espaços.
     SenhaVazia,
     Cofre(#[from] ErroCofre),
+    EdicaoDoCofre(#[from] cofre::ErroEdicaoDoCofre),
     /// O cofre aceitou a exclusão, mas a releitura ainda achou a senha.
     SenhaPresenteAposExcluir,
 }
@@ -72,10 +73,19 @@ pub(crate) fn ler_senha_sem_eco(pergunta: &str) -> Result<String, ErroCredenciai
 }
 
 pub(crate) fn executar(args: &CredenciaisArgs, json_mode: bool) -> anyhow::Result<()> {
+    let travar_edicao = || {
+        std::env::home_dir()
+            .filter(|pasta| pasta.is_absolute())
+            .as_deref()
+            .map(cofre::travar_edicao)
+            .transpose()
+            .map_err(ErroCredenciais::from)
+    };
     let (estado, chave) = match &args.comando {
         ComandoCredenciais::Salvar(entrada) => {
             let chave = ChaveDoCofre::nova(&entrada.origem, &entrada.usuario);
             let senha = ler_senha_sem_eco("Senha (não aparece ao digitar): ")?;
+            let _trava = travar_edicao()?;
             cofre::salvar(&chave, &senha)?;
             ("gravada", chave)
         }
@@ -90,6 +100,7 @@ pub(crate) fn executar(args: &CredenciaisArgs, json_mode: bool) -> anyhow::Resul
         }
         ComandoCredenciais::Excluir(entrada) => {
             let chave = ChaveDoCofre::nova(&entrada.origem, &entrada.usuario);
+            let _trava = travar_edicao()?;
             (excluir_e_conferir(&chave)?, chave)
         }
     };

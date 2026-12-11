@@ -99,6 +99,7 @@ pub(crate) enum ErroWizard {
     PerfilNaoConsultado(io::ErrorKind),
     Senha(#[from] ErroCredenciais),
     Cofre(#[from] ErroCofre),
+    EdicaoDoCofre(#[from] cofre::ErroEdicaoDoCofre),
     Gravacao(#[from] FalhaDaGravacao),
     Configuracao(#[from] ErroGravacaoDaConfiguracao),
 }
@@ -208,13 +209,9 @@ fn configurar_apos_cofre(
     let chave = ChaveDoCofre::nova(&respostas.instalacao, &respostas.usuario);
     // A chave não inclui o perfil: outro perfil pode depender da mesma senha.
     // Reutilizar a mesma senha é seguro; trocar por outra não é.
-    let anterior = cofre::obter(&chave)?;
-    if anterior
-        .as_deref()
-        .is_some_and(|atual| atual != respostas.senha.as_str())
-    {
-        return Err(ErroWizard::CredencialCompartilhada);
-    }
+    senha_ja_guardada(&chave, &respostas.senha)?;
+    let _trava_do_cofre = cofre::travar_edicao(pasta_pessoal)?;
+    let senha_existe = senha_ja_guardada(&chave, &respostas.senha)?;
     let novo = Politica::exclusiva().diretorio_do_ies();
     reservar_perfil(&pasta, novo)?;
     let mut entrada_nova = false;
@@ -227,7 +224,7 @@ fn configurar_apos_cofre(
     let config = pasta.join("ies-config.json");
     let origem = format!("{}\n", respostas.instalacao.url_base());
     let gravacao = (|| -> Result<(), ErroWizard> {
-        if anterior.is_none() {
+        if !senha_existe {
             cofre::salvar(&chave, &respostas.senha)?;
             entrada_nova = true;
         }
@@ -250,6 +247,14 @@ fn configurar_apos_cofre(
         config,
         credenciais,
     })
+}
+
+fn senha_ja_guardada(chave: &ChaveDoCofre, senha: &str) -> Result<bool, ErroWizard> {
+    match cofre::obter(chave)? {
+        Some(atual) if atual != senha => Err(ErroWizard::CredencialCompartilhada),
+        Some(_) => Ok(true),
+        None => Ok(false),
+    }
 }
 
 /// Uma execução só instala arquivos ou compensa falhas na pasta que criou.
