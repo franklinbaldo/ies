@@ -5,9 +5,9 @@ use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::localizar_formulario;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
-    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, decodificar_atributo,
-    derivar_submissao_com_action, enviar_submissao_via,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, FalhaNaTentativa,
+    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
+    decodificar_atributo, derivar_submissao_com_action, tentar_submissao_via,
 };
 use crate::instalacao::Instalacao;
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
@@ -139,8 +139,13 @@ fn excluir_via<V: EnvioDoControle>(
         .context("ID ausente do catálogo da unidade ativa")?;
     let submissao = preparar(&catalogo, &instalacao, unidade_id, item)?;
     if confirmar {
-        let verificar = || -> anyhow::Result<()> {
-            let resposta = enviar_submissao_via(submissao, cookie, |s, c| envio.post(s, c))?;
+        let aviso = "Exclusão sem confirmação por releitura. Confira o catálogo antes de repetir";
+        let resposta = match tentar_submissao_via(submissao, cookie, |s, c| envio.post(s, c)) {
+            Ok(resposta) => Ok(resposta),
+            Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
+            Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
+        };
+        let aceite = resposta.and_then(|resposta| {
             let RespostaDoEnvio::Redirecionamento(resposta) = resposta else {
                 anyhow::bail!("A exclusão não retornou o redirecionamento esperado");
             };
@@ -155,15 +160,19 @@ fn excluir_via<V: EnvioDoControle>(
                 ConsultaDoControlador::ler(query)?.unico("acao_origem")? == EXCLUIR.como_na_url(),
                 "O redirecionamento não corresponde à exclusão"
             );
+            Ok(())
+        });
+        let releitura = (|| {
             let html =
                 transporte::decodificar_resposta(envio.get(&catalogo.url, cookie.valor()?)?)?;
             let depois = lista_na_unidade(&html, catalogo.lista.unidade.clone())?;
             conferir_lista_completa(&depois)?;
             conferir_lista(&catalogo.lista, &depois, id)
-        };
-        verificar().context(
-            "Exclusão sem confirmação por releitura. Confira o catálogo antes de repetir",
-        )?;
+        })();
+        if let Err(causa) = aceite {
+            return Err(causa.context(format!("{aviso}. Releitura: {releitura:?}")));
+        }
+        releitura.context(aviso)?;
     }
     Ok(Resultado {
         unidade: catalogo.lista.unidade,

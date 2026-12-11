@@ -1,20 +1,26 @@
 //! Jornadas completas de leitura e mutação a partir do mesmo catálogo inicial.
 use super::*;
+use std::io::Read;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
 fn listar_obter_alterar_reusa_ofertas_e_confere_o_estado() {
     for indice in [false, true] {
-        exercitar(indice, Mutacao::Alterar);
+        exercitar(indice, Mutacao::Alterar, false);
     }
 }
 
 #[test]
 fn listar_obter_excluir_reusa_ofertas_e_confere_o_estado() {
     for indice in [false, true] {
-        exercitar(indice, Mutacao::Excluir);
+        exercitar(indice, Mutacao::Excluir, false);
     }
+}
+
+#[test]
+fn exclusao_aplicada_com_resposta_de_erro_preserva_causa_e_rele_uma_vez() {
+    exercitar(false, Mutacao::Excluir, true);
 }
 
 #[derive(Clone, Copy)]
@@ -59,7 +65,7 @@ fn roteiro(reusar: bool, mutacao: Mutacao) -> Vec<(&'static str, &'static str)> 
     eventos
 }
 
-fn exercitar(reusar: bool, mutacao: Mutacao) {
+fn exercitar(reusar: bool, mutacao: Mutacao, recusar_post: bool) {
     let pasta = Pasta::nova();
     let (cert, identidade) = identidade(&pasta.0, "sei.test");
     let origem = pasta.privado("origem", ORIGEM);
@@ -134,7 +140,18 @@ fn exercitar(reusar: bool, mutacao: Mutacao) {
             let mut destino = TcpStream::connect(backend.local_addr().unwrap()).unwrap();
             destino.write_all(&pedido).unwrap();
             destino.shutdown(Shutdown::Write).unwrap();
-            std::io::copy(&mut destino, &mut canal).unwrap();
+            if recusar_post && esperado == ("POST", EXCLUIR) {
+                let mut resposta = Vec::new();
+                destino.read_to_end(&mut resposta).unwrap();
+                assert!(resposta.starts_with(b"HTTP/1.1 302"));
+                canal
+                    .write_all(
+                        b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    )
+                    .unwrap();
+            } else {
+                std::io::copy(&mut destino, &mut canal).unwrap();
+            }
             canal.flush().unwrap();
         }
         trilha
@@ -164,6 +181,15 @@ fn exercitar(reusar: bool, mutacao: Mutacao) {
             comando.env("IES_SEM_INDICE", "1");
         }
         let saida = comando.output().unwrap();
+        let requisicoes = (contador.load(Ordering::Relaxed) - antes) as u64;
+        if recusar_post && args.contains(&"--confirmar") {
+            assert_eq!(saida.status.code(), Some(1));
+            assert!(saida.stdout.is_empty());
+            let erro = String::from_utf8_lossy(&saida.stderr);
+            assert!(erro.contains("403"), "{erro}");
+            assert!(erro.contains("Releitura: Ok(())"), "{erro}");
+            return (Value::Null, requisicoes);
+        }
         assert!(
             saida.status.success(),
             "{}",
@@ -171,7 +197,7 @@ fn exercitar(reusar: bool, mutacao: Mutacao) {
         );
         (
             serde_json::from_slice::<Value>(&saida.stdout).unwrap(),
-            (contador.load(Ordering::Relaxed) - antes) as u64,
+            requisicoes,
         )
     };
     let (lista, requisicoes_lista) = executar(&["unidade", "listar-grupos-email"]);
@@ -219,8 +245,12 @@ fn exercitar(reusar: bool, mutacao: Mutacao) {
             let (recibo, contagem) = executar(&["grupo-email", "excluir", "007", "--confirmar"]);
             confirmada = recibo;
             requisicoes_confirmacao = contagem;
-            assert_eq!(confirmada["id"], "007");
-            assert_eq!(confirmada["excluido"], true);
+            if recusar_post {
+                assert!(confirmada.is_null());
+            } else {
+                assert_eq!(confirmada["id"], "007");
+                assert_eq!(confirmada["excluido"], true);
+            }
         }
     }
     let trilha = chamadas.join().unwrap();

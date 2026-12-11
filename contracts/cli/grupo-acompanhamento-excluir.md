@@ -12,11 +12,12 @@ nome, use o ID publicado.
 
 Repita com `--confirmar` em uma instalação de treinamento para excluir.
 A CLI segue a oferta individual da linha, envia o formulário uma vez
-e confere em uma releitura que apenas o grupo escolhido saiu. A exclusão
-requer um catálogo completo em uma página. Se a exclusão deixar a lista
+e confere o redirecionamento e a saída do grupo escolhido na releitura.
+A exclusão requer um catálogo completo em uma página. Se a exclusão deixar a lista
 vazia, a CLI exige a área de tabela vazia e contador zero.
 
 Use `--json` para obter `unidade`, `id`, `nome` e `excluido`.
-Se houver erro após o envio, confira o catálogo antes de repetir.
+Se faltar o aceite do POST, o erro informa a causa e o resultado da
+releitura. Confira o catálogo antes de repetir.
 
 [Evidências por instalação](../evidencias/grupo_acompanhamento-excluir.md)

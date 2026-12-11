@@ -35,6 +35,9 @@ Nas alterações de grupo de contatos, e-mail, acompanhamento e texto padrão,
 a identidade conhecida permite reler o alvo após uma falha na tentativa de
 envio. O erro conserva o resultado da releitura e a causa. A confirmação
 exige o redirecionamento esperado e a evidência da operação.
+Na exclusão desses mesmos itens, a releitura confere a saída do alvo e
+a preservação do restante do catálogo. Uma falha de aceite mantém a
+exclusão sem confirmação e conserva o resultado dessa comparação.
 
 ## Acervo de cassettes e replay
 
