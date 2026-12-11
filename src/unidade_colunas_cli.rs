@@ -58,6 +58,8 @@ fn ler_colunas(
     unidade: Option<&str>,
     controle_login: Option<&ControleDoRelogin>,
 ) -> Result<(String, NivelDeDetalhe), ErroVisaoDoControle> {
+    let _trava = crate::sessao_login::proteger_mudanca_do_controle(&arquivos.url_controle)
+        .map_err(ErroVisaoDoControle::Transporte)?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)
             .map_err(ErroVisaoDoControle::Transporte)?;

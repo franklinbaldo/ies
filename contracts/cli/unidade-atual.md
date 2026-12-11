@@ -47,8 +47,8 @@ outro comando já renovou a sessão, consulta o Controle com a sessão
 nova. O JSON inclui `requisicoes` com o total do comando nesses caminhos. Consulte as
 [jornadas de renovação](../../docs/performance/matriz-requisicoes-jornadas.md).
 Antes de consultar o Controle, o IES tenta compartilhar a trava local
-da sessão, quando o arquivo já existe. Se outro comando estiver fazendo
-login ou trocando a unidade sob a trava, a leitura termina com saída 1 e
+da sessão, quando o arquivo já existe. Se outro comando detiver a trava
+exclusiva, a leitura termina com saída 1 e
 `AtualizacaoDaSessaoEmAndamento`, sem fazer pedidos. Aguarde o outro
 comando e tente novamente. Em uma sessão sem arquivo de trava, a leitura
 continua usando o retrato local. Quando um GET detecta sessão vencida,

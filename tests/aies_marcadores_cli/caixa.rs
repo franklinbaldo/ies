@@ -377,6 +377,9 @@ fn caixa_por_marcador_filtra_e_restaura_ou_recusa_sem_publicar_resultados() {
 #[path = "caixa_campos_goias.rs"]
 mod campos_goias;
 
+#[path = "caixa_concorrente.rs"]
+mod concorrencia;
+
 #[test]
 fn caixa_por_marcador_pagina_goias_e_restaura_a_partir_da_segunda_pagina() {
     let (saida, pedidos, filtro) = realizar("501", Falha::Nenhuma, "", Some("2"));

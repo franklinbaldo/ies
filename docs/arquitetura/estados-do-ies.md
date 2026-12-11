@@ -52,7 +52,9 @@ essa jornada com login, renovação e outra troca confirmada.
 `unidade atual` e `status --verificar-controle-web` compartilham a trava
 existente durante o GET. Se o escritor já detém a trava, esses comandos
 terminam com `AtualizacaoDaSessaoEmAndamento`, antes de consultar o Controle.
-Os demais leitores usam o retrato dos arquivos.
+As jornadas da caixa que podem mudar visão, página ou filtro pedem acesso
+exclusivo até concluir a leitura ou a restauração. As demais leituras usam
+o retrato dos arquivos.
 [Fluxo da troca](../../src/unidade_trocar_cli.rs) · [Publicação](../../src/sessao_login/gravacao.rs) · [Leitura coerente](../decisoes/sessao-login/leitura-coerente-da-sessao.md)
 
 Os testes cobrem a coerência do retrato diante da gravação concorrente e a

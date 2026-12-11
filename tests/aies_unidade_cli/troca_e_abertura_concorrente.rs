@@ -192,15 +192,28 @@ fn leituras_do_controle_recusam_enquanto_troca_pendente_de_publicacao() {
         .recv_timeout(Duration::from_secs(10))
         .unwrap();
     let url_durante = fs::read_to_string(&url_file).unwrap();
-    let leituras = [["unidade", "atual"], ["status", "--verificar-controle-web"]]
+    let leituras_diretas = [["unidade", "atual"], ["status", "--verificar-controle-web"]]
         .map(|args| testar_sem_rede(comando(porta_sonda).args(args), &sonda));
+    let comandos_coordenados: [&[&str]; 7] = [
+        &["unidade", "recebidos", "--pagina", "2"],
+        &["unidade", "gerados", "--pagina", "2"],
+        &["unidade", "listar-processos"],
+        &["unidade", "colunas"],
+        &["unidade", "colunas", "--definir", "todas"],
+        &["unidade", "colunas", "--definir", "todas", "--confirmar"],
+        &["marcador", "listar-processos", "--id", "7"],
+    ];
+    let leituras_coordenadas: Vec<_> = comandos_coordenados
+        .iter()
+        .map(|args| testar_sem_rede(comando(porta_sonda).args(*args), &sonda))
+        .collect();
     liberar_controle.send(()).unwrap();
 
     let troca = troca.wait_with_output().unwrap();
     let depois = comando(porta).args(["unidade", "atual"]).output().unwrap();
     servidor.join().unwrap();
     assert_eq!(url_durante.trim(), url_antiga);
-    for (saida, sem_rede) in leituras {
+    for (saida, sem_rede) in leituras_diretas {
         let erro = String::from_utf8_lossy(&saida.stderr);
         assert!(
             sem_rede,
@@ -209,6 +222,19 @@ fn leituras_do_controle_recusam_enquanto_troca_pendente_de_publicacao() {
         assert_eq!(saida.status.code(), Some(1), "{erro}");
         assert!(saida.stdout.is_empty());
         assert!(erro.contains("AtualizacaoDaSessaoEmAndamento"), "{erro}");
+    }
+    for (args, (saida, sem_rede)) in comandos_coordenados.iter().zip(leituras_coordenadas) {
+        let erro = String::from_utf8_lossy(&saida.stderr);
+        assert!(
+            sem_rede,
+            "O comando {args:?} abriu uma conexão ou ficou em espera: {erro}"
+        );
+        assert_eq!(saida.status.code(), Some(1), "{args:?}: {erro}");
+        assert!(saida.stdout.is_empty(), "{args:?}: {erro}");
+        assert!(
+            erro.contains("ControleEmUsoPorOutroComando"),
+            "{args:?}: {erro}"
+        );
     }
     assert!(
         troca.status.success(),

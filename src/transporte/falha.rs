@@ -47,6 +47,9 @@ pub enum FalhaTransporte {
     /// Login ou troca mantém a trava exclusiva da sessão local.
     #[error("AtualizacaoDaSessaoEmAndamento. Aguarde o outro comando e tente novamente.")]
     AtualizacaoDaSessaoEmAndamento,
+    /// Outro comando mantém a trava necessária para mudar o estado do Controle.
+    #[error("ControleEmUsoPorOutroComando. Aguarde o outro comando e tente novamente.")]
+    ControleEmUsoPorOutroComando,
     /// Não foi possível conferir a trava existente da sessão.
     TravaDaSessaoIlegivel(#[source] ErroArquivoPrivado),
     /// O retrato já não comprova a continuidade da conta da primeira leitura.
@@ -88,6 +91,7 @@ impl FalhaTransporte {
             | Self::MarcadorDaSessaoIlegivel(_)
             | Self::SessaoTrocadaDuranteALeitura
             | Self::AtualizacaoDaSessaoEmAndamento
+            | Self::ControleEmUsoPorOutroComando
             | Self::TravaDaSessaoIlegivel(_)
             | Self::ContinuidadeDaContaNaoConfirmada
             | Self::Status(_)
@@ -118,6 +122,7 @@ impl FalhaTransporte {
             | Self::MarcadorDaSessaoIlegivel(_)
             | Self::SessaoTrocadaDuranteALeitura
             | Self::AtualizacaoDaSessaoEmAndamento
+            | Self::ControleEmUsoPorOutroComando
             | Self::TravaDaSessaoIlegivel(_)
             | Self::ContinuidadeDaContaNaoConfirmada
             | Self::CorpoNaoDecodificavelNoCharsetDeclarado(_)
@@ -158,6 +163,7 @@ impl FalhaTransporte {
             | Self::MarcadorDaSessaoIlegivel(_)
             | Self::SessaoTrocadaDuranteALeitura
             | Self::AtualizacaoDaSessaoEmAndamento
+            | Self::ControleEmUsoPorOutroComando
             | Self::TravaDaSessaoIlegivel(_)
             | Self::ContinuidadeDaContaNaoConfirmada
             | Self::Status(_)

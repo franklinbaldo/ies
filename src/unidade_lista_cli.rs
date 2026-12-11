@@ -46,6 +46,8 @@ fn ler_caixa_detalhada(
     alcance: AlcanceDaDetalhada,
     controle_login: Option<&crate::sessao_login::ControleDoRelogin>,
 ) -> Result<LeituraDetalhada, ErroVisaoDoControle> {
+    let _trava = crate::sessao_login::proteger_mudanca_do_controle(&arquivos.url_controle)
+        .map_err(ErroVisaoDoControle::Transporte)?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)
             .map_err(ErroVisaoDoControle::Transporte)?;
