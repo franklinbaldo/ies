@@ -16,7 +16,9 @@ o ID no redirecionamento e verifica em uma releitura se a linha
 criada contém o nome solicitado. Use `--json` para ler a unidade, o
 nome, `confirmado` e o ID quando a criação for verificada.
 
-Se a confirmação falhar depois do envio, confira a lista de grupos
-antes de repetir a operação.
+Se faltar o aceite do POST, o erro conserva a causa e o resultado da
+releitura. A CLI informa um ID candidato quando encontra uma única linha
+nova com o nome pedido e preserva os grupos anteriores. Confira a lista
+antes de repetir a operação. A confirmação exige o 302 esperado.
 
 [Evidências por instalação](../evidencias/grupo_acompanhamento-criar.md)

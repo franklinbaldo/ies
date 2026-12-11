@@ -4,6 +4,8 @@
 mod alteracao;
 #[path = "aies_pdf_externo_cli/bancada.rs"]
 mod bancada;
+#[path = "aies_grupo_contato_cli/criacao_incerta.rs"]
+mod criacao_incerta;
 #[path = "aies_documento_criar_cli/fixture_tls.rs"]
 mod fixture_tls;
 #[path = "aies_grupo_contato_cli/relogin.rs"]

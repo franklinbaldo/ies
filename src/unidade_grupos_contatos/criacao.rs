@@ -6,10 +6,10 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso, FalhaNaTentativa,
     OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
     SubmissaoDerivada, TelaServida, consulta_do_controlador, derivar_submissao,
-    enviar_submissao_via, localizar_formulario, valor_da_lupa,
+    localizar_formulario, tentar_submissao_via, valor_da_lupa,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -244,6 +244,53 @@ fn conferir_detalhes(
     Ok(())
 }
 
+fn novo_id<'a>(antes: &[Grupo], depois: &'a [Grupo]) -> anyhow::Result<Option<&'a str>> {
+    let mut novos = depois
+        .iter()
+        .filter(|novo| !antes.iter().any(|anterior| anterior.id == novo.id));
+    match novos.next() {
+        Some(novo) if novos.next().is_none() => Ok(Some(&novo.id)),
+        None if antes.len() == depois.len()
+            && antes
+                .iter()
+                .all(|g| depois.iter().any(|d| d.id == g.id && d.nome == g.nome)) =>
+        {
+            Ok(None)
+        }
+        _ => anyhow::bail!("CatalogoRelidoSemCandidatoUnico"),
+    }
+}
+
+fn conferir_leitura<'a>(
+    antes: &Pagina,
+    relida: &'a Pagina,
+    id_aceito: Option<&str>,
+    cadastro: &Cadastro,
+    contato: &Contato,
+    ler: impl FnOnce(&str) -> anyhow::Result<HtmlServido>,
+) -> anyhow::Result<Option<&'a Grupo>> {
+    let esperado = Contexto::do_controle(&antes.instalacao, &antes.url);
+    ensure!(
+        esperado.is_some() && esperado == Contexto::do_controle(&relida.instalacao, &relida.url),
+        "CatalogoDeContatosRelidoEmOutroContexto"
+    );
+    let id = if let Some(id) = id_aceito {
+        id
+    } else if let Some(id) = novo_id(&antes.grupos, &relida.grupos)? {
+        id
+    } else {
+        return Ok(None);
+    };
+    let criado = grupo_criado(&antes.grupos, &relida.grupos, id, &cadastro.nome)?;
+    ensure!(
+        esperado == Contexto::do_controle(&relida.instalacao, &criado.consulta),
+        "ConsultaDoNovoGrupoEmOutroContexto"
+    );
+    let detalhe = ler(&criado.consulta)?;
+    conferir_detalhes(&detalhe, &antes.unidade, criado, cadastro, contato)?;
+    Ok(Some(criado))
+}
+
 #[derive(Serialize)]
 struct Resultado<'a> {
     unidade: String,
@@ -288,33 +335,42 @@ fn criar<'a, V: EnvioDoControle>(
     let id_grupo = if cadastro.confirmar {
         let aviso =
             "Cadastro do grupo de contatos não confirmado. Consulte o catálogo antes de repetir";
-        let resposta = enviar_submissao_via(s, sessao.cookie(), |s, c| envio.post(s, c));
-        let relida = reler_publicada(sessao, &antes, colheita, envio).context(aviso)?;
-        let RespostaDoEnvio::Redirecionamento(retorno) = resposta.context(aviso)? else {
-            anyhow::bail!(aviso);
+        let resposta = match tentar_submissao_via(s, sessao.cookie(), |s, c| envio.post(s, c)) {
+            Ok(resposta) => Ok(resposta),
+            Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
+            Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
         };
-        let id = id_do_aceite(&antes.instalacao, &retorno).context(aviso)?;
-        let esperado = Contexto::do_controle(&antes.instalacao, &antes.url);
-        let criado =
-            grupo_criado(&antes.grupos, &relida.grupos, id, &cadastro.nome).context(aviso)?;
-        ensure!(
-            esperado.is_some()
-                && esperado == Contexto::do_controle(&relida.instalacao, &relida.url)
-                && esperado == Contexto::do_controle(&relida.instalacao, &criado.consulta),
-            aviso
-        );
-        let detalhe = crate::transporte::decodificar_resposta(
-            envio.get(&criado.consulta, cookie).context(aviso)?,
-        )
-        .context(aviso)?;
-        conferir_detalhes(&detalhe, &antes.unidade, criado, cadastro, &contato).context(aviso)?;
-        super::ofertas::guardar(
-            indice,
-            sessao,
-            &relida.unidade,
-            std::slice::from_ref(criado),
-        );
-        Some(id.to_owned())
+        let aceite = resposta.and_then(|resposta| {
+            let RespostaDoEnvio::Redirecionamento(retorno) = resposta else {
+                anyhow::bail!("O cadastro não retornou o redirecionamento esperado");
+            };
+            Ok(id_do_aceite(&antes.instalacao, &retorno)?.to_owned())
+        });
+        let id_aceito = aceite.as_ref().ok().map(String::as_str);
+        let releitura = reler_publicada(sessao, &antes, colheita, envio).and_then(|relida| {
+            let criado = conferir_leitura(&antes, &relida, id_aceito, cadastro, &contato, |url| {
+                crate::transporte::decodificar_resposta(envio.get(url, cookie)?)
+                    .context("DetalheDoCandidatoNaoLido")
+            })?;
+            if let (Some(_), Some(grupo)) = (id_aceito, criado) {
+                super::ofertas::guardar(
+                    indice,
+                    sessao,
+                    &relida.unidade,
+                    std::slice::from_ref(grupo),
+                );
+            }
+            Ok(criado.map(|grupo| grupo.id.clone()))
+        });
+        if let Err(causa) = aceite {
+            let observacao = match releitura {
+                Ok(Some(id)) => format!("candidato {id}"),
+                Ok(None) => "catálogo sem novo grupo".to_owned(),
+                Err(erro) => format!("Err({erro:?})"),
+            };
+            return Err(causa.context(format!("{aviso}. Releitura: {observacao}")));
+        }
+        releitura.context(aviso)?
     } else {
         None
     };
@@ -372,6 +428,24 @@ fn recibo_humano(resultado: &Resultado<'_>) -> String {
 #[cfg(test)]
 mod recibo_tests {
     use super::*;
+
+    #[test]
+    fn catalogo_inalterado_e_distinto_de_mudanca_sem_candidato_unico() {
+        let grupo = |id: &str, nome: &str| Grupo {
+            id: id.into(),
+            nome: nome.into(),
+            consulta: String::new(),
+        };
+        let antes = [grupo("007", "original")];
+        let dois_novos = [
+            grupo("007", "original"),
+            grupo("8", "novo"),
+            grupo("9", "novo"),
+        ];
+        assert_eq!(novo_id(&antes, &antes).unwrap(), None);
+        assert!(novo_id(&antes, &[grupo("007", "renomeado")]).is_err());
+        assert!(novo_id(&antes, &dois_novos).is_err());
+    }
 
     #[test]
     fn previa_identifica_contato_resolvido_sem_anunciar_criacao() {
