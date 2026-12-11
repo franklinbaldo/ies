@@ -18,12 +18,13 @@ ies grupo-email excluir 007
 
 Para efetivar a exclusão em treinamento, repita o comando com
 `--confirmar`. A CLI envia um POST e relê a lista pelo link do menu.
-Ela confirma a ausência do ID e a permanência dos demais grupos com
-os mesmos IDs, nomes e descrições.
+A confirmação exige o 302 esperado, a ausência do ID e a permanência
+dos demais grupos com os mesmos IDs, nomes e descrições.
 
 Use `--unidade SIGLA` para exigir a unidade ativa indicada e `--json`
 para receber os campos `id`, `nome`, `unidade` e `excluido`.
-Se a confirmação ficar incerta, confira a lista antes de repetir.
+Se faltar o aceite do POST, o erro informa a causa e o resultado da
+releitura. Confira a lista antes de repetir.
 
 O [ciclo gravado no PEN3](../../cassettes/pen3/grupo-email-ciclo-pen3--d8c7dfa800fc.md)
 registra a oferta, o redirecionamento e a lista vazia relida. O POST

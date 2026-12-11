@@ -3,9 +3,9 @@ use super::{Catalogo, Grupo, abrir_catalogo, criacao, reler_catalogo};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
-    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, decodificar_atributo,
-    derivar_submissao_com_action, enviar_submissao_via,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, FalhaNaTentativa,
+    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
+    decodificar_atributo, derivar_submissao_com_action, tentar_submissao_via,
 };
 use crate::tela_html::arvore;
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
@@ -94,12 +94,7 @@ fn preparar(catalogo: &Catalogo, grupo: &Grupo) -> anyhow::Result<SubmissaoDeriv
     )?)
 }
 
-fn verificar(
-    catalogo: &Catalogo,
-    id: &str,
-    location: &str,
-    reler: impl FnOnce() -> anyhow::Result<Catalogo>,
-) -> anyhow::Result<()> {
+fn conferir_aceite(catalogo: &Catalogo, location: &str) -> anyhow::Result<()> {
     let contexto = criacao::escopo(&catalogo.url)?;
     conferir_endereco_relativo_por(
         &catalogo.instalacao,
@@ -113,8 +108,12 @@ fn verificar(
             && criacao::consulta(location)?.unico("acao_origem")? == EXCLUIR.como_na_url(),
         "Redirecionamento fora da exclusão da unidade"
     );
-    let depois = reler()?;
-    criacao::completo(&depois)?;
+    Ok(())
+}
+
+fn conferir_lista(catalogo: &Catalogo, depois: &Catalogo, id: &str) -> anyhow::Result<()> {
+    criacao::completo(depois)?;
+    let contexto = criacao::escopo(&catalogo.url)?;
     let esperado: HashSet<_> = catalogo
         .lista
         .itens
@@ -151,28 +150,30 @@ fn excluir_via<V: EnvioDoControle>(
     let grupo = criacao::escolher(&catalogo, alvo)?;
     let submissao = preparar(&catalogo, grupo)?;
     if confirmar {
-        (|| -> anyhow::Result<()> {
-            let resposta = enviar_submissao_via(submissao, cookie, |s, c| envio.post(s, c))?;
+        let aviso = "Exclusão sem confirmação por releitura. Confira o catálogo antes de repetir";
+        let resposta = match tentar_submissao_via(submissao, cookie, |s, c| envio.post(s, c)) {
+            Ok(resposta) => Ok(resposta),
+            Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
+            Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
+        };
+        let aceite = resposta.and_then(|resposta| {
             let RespostaDoEnvio::Redirecionamento(resposta) = resposta else {
                 anyhow::bail!("A exclusão não retornou o redirecionamento esperado");
             };
-            verificar(
+            conferir_aceite(
                 &catalogo,
-                &grupo.id,
                 resposta.localizacao().context("Location ausente")?,
-                || {
-                    reler_catalogo(
-                        &catalogo,
-                        url_controle,
-                        origem,
-                        cookie,
-                        colheita,
-                        |url, c| envio.get(url, c),
-                    )
-                },
             )
-        })()
-        .context("Exclusão sem confirmação por releitura. Confira o catálogo antes de repetir")?;
+        });
+        let releitura =
+            reler_catalogo(&catalogo, url_controle, origem, cookie, colheita, |u, c| {
+                envio.get(u, c)
+            })
+            .and_then(|depois| conferir_lista(&catalogo, &depois, &grupo.id));
+        if let Err(causa) = aceite {
+            return Err(causa.context(format!("{aviso}. Releitura: {releitura:?}")));
+        }
+        releitura.context(aviso)?;
     }
     Ok(Resultado {
         unidade: catalogo.lista.unidade.clone(),

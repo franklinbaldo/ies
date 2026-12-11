@@ -64,7 +64,9 @@ fn bancada_recusa_exclusao_de_grupo_vinculado_sem_remover_clientes() {
     assert!(saida.stdout.is_empty());
     assert_eq!(
         eventos,
-        [GETS[0], GETS[1], GETS[2], POST, GETS[0], GETS[1], GETS[2]]
+        [
+            GETS[0], GETS[1], GETS[2], POST, GETS[2], GETS[0], GETS[1], GETS[2]
+        ]
     );
     let previa = previa.unwrap();
     assert!(
@@ -115,4 +117,22 @@ fn cli_exclui_ultimo_grupo_e_rele_catalogo_vazio_explicito() {
     );
     assert_eq!(eventos, [GETS[0], GETS[1], GETS[2], POST, GETS[2]]);
     assert!(estado.unwrap().itens.is_empty());
+}
+
+#[test]
+fn cli_exclusao_com_post_incerto_preserva_a_releitura_do_catalogo() {
+    let (saida, eventos, estado, _) = executar_comando(
+        EXCLUIR,
+        EstadoInicial::SomenteG,
+        false,
+        RespostaDeReleitura::Post503DepoisDoEfeito,
+        false,
+    );
+    assert!(!saida.status.success());
+    assert!(saida.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&saida.stderr);
+    assert!(stderr.contains("503"), "{stderr}");
+    assert!(stderr.contains("Releitura: Ok(())"), "{stderr}");
+    assert_eq!(eventos, [GETS[0], GETS[1], GETS[2], POST, GETS[2]]);
+    assert_eq!(estado.unwrap().itens[0].grupo, "G");
 }

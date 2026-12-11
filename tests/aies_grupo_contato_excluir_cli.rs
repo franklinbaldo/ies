@@ -112,6 +112,20 @@ fn exclusao_gravada_sem_releitura_nao_anuncia_sucesso_nem_repete_post() {
 }
 
 fn conferir(vizinho: bool, falha_releitura: bool) {
+    conferir_resultado(vizinho, false, falha_releitura);
+}
+
+#[test]
+fn post_com_erro_e_catalogo_confirma_remocao_sem_anunciar_sucesso() {
+    conferir_resultado(false, true, false);
+}
+
+#[test]
+fn post_e_releitura_com_erro_preservam_causa_e_nao_repetem_escrita() {
+    conferir_resultado(true, true, true);
+}
+
+fn conferir_resultado(vizinho: bool, falha_post: bool, falha_releitura: bool) {
     let mut grupos = vec![grupo("007")];
     if vizinho {
         grupos.push(grupo("7"));
@@ -122,7 +136,7 @@ fn conferir(vizinho: bool, falha_releitura: bool) {
         .chain([("POST", EXCLUIR)])
         .chain([("GET", LISTAR)])
         .chain(
-            (!falha_releitura)
+            (!falha_releitura && !falha_post)
                 .then_some(
                     LISTA
                         .into_iter()
@@ -136,10 +150,13 @@ fn conferir(vizinho: bool, falha_releitura: bool) {
         grupos,
         roteiro,
         false,
-        falha_releitura
-            .then_some((5, 503, ""))
-            .into_iter()
-            .collect(),
+        [
+            falha_post.then_some((4, 503, "")),
+            falha_releitura.then_some((5, 502, "")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
         |acao, corpo| {
             assert_eq!(acao, EXCLUIR);
             assert!(corpo.contains("&hdnInfraItemId=007&"));
@@ -169,26 +186,37 @@ fn conferir(vizinho: bool, falha_releitura: bool) {
             );
             let resultado = executar(
                 &["grupo-contato", "excluir", "007", "--confirmar"],
-                !falha_releitura,
+                !falha_post && !falha_releitura,
             );
-            if falha_releitura {
+            if falha_post || falha_releitura {
                 let erro = resultado.as_str().unwrap();
                 assert!(erro.contains("Exclusão do grupo de contatos não confirmada"));
                 assert!(erro.contains("Consulte o catálogo antes de repetir"));
+                if falha_post {
+                    assert!(erro.contains("503"), "causa original do POST: {erro}");
+                    if falha_releitura {
+                        assert!(
+                            erro.contains("Releitura: Err(") && erro.contains("502"),
+                            "{erro}"
+                        );
+                    } else {
+                        assert!(erro.contains("Releitura: Ok(())"), "{erro}");
+                    }
+                }
             } else {
                 assert_eq!(
                     resultado,
                     json!({"unidade":UNIDADE, "id_grupo":"007", "nome":"Grupo fictício", "confirmado":true, "requisicoes":4})
                 );
             }
-            if vizinho && !falha_releitura {
+            if vizinho && !falha_releitura && !falha_post {
                 let detalhe = executar(&["grupo-contato", "obter", "7"], true);
                 assert_eq!(detalhe["id"], "7");
                 assert_eq!(
                     detalhe["contatos"],
                     json!([{"id":"09","nome":"Contato fictício"}])
                 );
-            } else if !falha_releitura {
+            } else if !falha_releitura && !falha_post {
                 let lista = executar(&["unidade", "listar-grupos-contatos"], true);
                 assert_eq!(
                     lista,

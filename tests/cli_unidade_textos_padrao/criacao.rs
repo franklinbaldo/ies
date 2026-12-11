@@ -50,7 +50,7 @@ fn servir(
     destino.shutdown(Shutdown::Write).unwrap();
     let mut resposta = Vec::new();
     std::io::copy(&mut destino, &mut resposta).unwrap();
-    if mascarar_aceite && esperado == ("POST", ALTERAR) {
+    if mascarar_aceite && esperado.0 == "POST" && matches!(esperado.1, ALTERAR | EXCLUIR) {
         assert!(resposta.starts_with(b"HTTP/1.1 302"));
         fluxo.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
     } else {
@@ -76,6 +76,7 @@ fn cli_altera_texto_padrao_com_um_post_preservando_o_id() {
 fn cli_exclui_texto_padrao_com_um_post_sem_afetar_outro_id() {
     exercitar(EXCLUIR, false, false);
     exercitar(EXCLUIR, true, false);
+    exercitar(EXCLUIR, false, true);
 }
 
 fn exercitar(acao: &'static str, reusar: bool, mascarar_aceite: bool) {
@@ -187,12 +188,16 @@ fn exercitar(acao: &'static str, reusar: bool, mascarar_aceite: bool) {
             comando.env("IES_SEM_INDICE", "1");
         }
         let saida = comando.output().unwrap();
-        if mascarar_aceite && acao == ALTERAR && args.contains(&"--confirmar") {
+        if mascarar_aceite && matches!(acao, ALTERAR | EXCLUIR) && args.contains(&"--confirmar") {
             assert!(!saida.status.success());
             assert!(saida.stdout.is_empty());
             let erro = String::from_utf8_lossy(&saida.stderr);
             assert!(
-                erro.contains("não retornou o redirecionamento esperado"),
+                erro.contains(if acao == EXCLUIR {
+                    "A exclusão não retornou o redirecionamento esperado"
+                } else {
+                    "não retornou o redirecionamento esperado"
+                }),
                 "{erro}"
             );
             assert!(erro.contains("Releitura: Ok(())"), "{erro}");
@@ -227,8 +232,12 @@ fn exercitar(acao: &'static str, reusar: bool, mascarar_aceite: bool) {
         let antes = executar(&["texto-padrao", "obter", "007"]);
         assert_eq!(antes["conteudo_html"], "<p>anterior</p>");
         let excluido = executar(&["texto-padrao", "excluir", "007", "--confirmar"]);
-        assert_eq!(excluido["id"], "007");
-        assert_eq!(excluido["excluido"], true);
+        if mascarar_aceite {
+            assert!(excluido.is_null());
+        } else {
+            assert_eq!(excluido["id"], "007");
+            assert_eq!(excluido["excluido"], true);
+        }
         let lista = executar(&["unidade", "listar-textos-padrao"]);
         assert_eq!(lista["total_declarado"], 1);
         assert_eq!(lista["itens"][0]["id"], "005");
