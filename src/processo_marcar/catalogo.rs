@@ -1,8 +1,7 @@
 //! BDD-255-01: atribuição ausente exige catálogo publicado no formulário da unidade.
 //! Prévia não modifica processo e confirmação só será permitida após aceite causal.
 use super::{
-    Decisao, ErroMarcar, FalhaDaMarcacao, Operacao, Rotulo, decidir, recusa,
-    releitura_de_marcadores, texto_relido,
+    Decisao, ErroMarcar, Operacao, Rotulo, decidir, recusa, releitura_de_marcadores, texto_relido,
 };
 use crate::Cli;
 use crate::acao_do_sei::AcaoDoSei;
@@ -10,8 +9,8 @@ use crate::arvore_processo::endereco::{EnderecoRecusado, conferir_endereco_relat
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     CampoDeTexto, ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
-    consulta_do_controlador, derivar_submissao, enviar_submissao_via,
+    FalhaNaTentativa, OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
+    TelaServida, consulta_do_controlador, derivar_submissao, tentar_submissao_via,
 };
 use crate::indice_local::{ChaveDoLink, IndiceLocal, unidade_dos_links};
 use crate::instalacao::Instalacao;
@@ -386,20 +385,16 @@ fn finalizar_atribuicao<V: EnvioDoProcesso>(
 ) -> anyhow::Result<()> {
     let (sessao, indice, pedido) = contexto;
     let (nup, (id, unidade), (rotulo, texto)) = efeito;
-    let mut tentativa = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
-        tentativa = true;
+    let resposta = match tentar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
         rede.post(submissao, cookie)
-    });
-    if !tentativa {
-        return Err(match resposta {
-            Err(erro) => erro.into(),
-            Ok(_) => recusa(ErroMarcar::SubmissaoDoMarcadorNaoEnviada, rede.feitas()),
-        });
-    }
+    }) {
+        Ok(resposta) => Ok(resposta),
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro.into()),
+        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro),
+    };
     let aceito = matches!(
-        resposta,
-        Ok(RespostaDoEnvio::Redirecionamento(ref redir))
+        &resposta,
+        Ok(RespostaDoEnvio::Redirecionamento(redir))
             if aceite_da_atribuicao(redir, id)
     );
     // Segunda leitura independente: não confiar no próprio POST nem repetir.
@@ -419,12 +414,14 @@ fn finalizar_atribuicao<V: EnvioDoProcesso>(
                 && texto_relido(m.texto.as_deref(), CampoDeTexto::de(texto))
         })
     });
-    if !aceito || !matches!(presente, Ok(true)) {
-        return Err(FalhaDaMarcacao::AtribuicaoNaoConfirmada {
-            requisicoes: rede.feitas(),
-            presente_relido: presente,
-        }
-        .into());
+    if let Some(falha) = super::falha_apos_releitura(
+        Operacao::Atribuir,
+        &resposta,
+        aceito,
+        rede.feitas(),
+        presente,
+    ) {
+        return Err(falha.into());
     }
     saida_confirmada(cli, nup, id, unidade, rotulo, texto, rede.feitas());
     Ok(())

@@ -3,6 +3,79 @@
 use super::escrita::action_de_remocao;
 use super::*;
 use crate::marcadores_processo::MarcadorDoProcesso;
+
+#[test]
+fn recusa_do_sei_permanece_tipada_mesmo_se_releitura_vir_observa_efeito() {
+    let resposta = Err(
+        crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(
+            "campo inválido".into(),
+        ),
+    );
+    let falha = falha_apos_releitura(Operacao::Atribuir, &resposta, false, 7, Ok(true))
+        .expect("recusa explícita não é recibo");
+    assert!(matches!(
+        falha,
+        FalhaDaMarcacao::RecusadaPeloSei {
+            causa: crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(ref m),
+            efeito_relido: Ok(true),
+            ..
+        } if m == "campo inválido"
+    ));
+}
+
+#[test]
+fn recusa_do_sei_na_retirada_tambem_nao_vira_sucesso() {
+    let resposta = Err(
+        crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(
+            "retirada recusada".into(),
+        ),
+    );
+    let falha = falha_apos_releitura(Operacao::Retirar, &resposta, false, 9, Ok(true))
+        .expect("recusa explícita não é recibo");
+    assert!(matches!(
+        falha,
+        FalhaDaMarcacao::RecusadaPeloSei {
+            causa: crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(ref m),
+            efeito_relido: Ok(true),
+            ..
+        } if m == "retirada recusada"
+    ));
+}
+
+#[test]
+fn falha_ambigua_de_retirada_preserva_causa_e_nao_confirma_efeito() {
+    let resposta = Err(crate::formulario_web::ErroSubmissaoFormulario::MarcadorDeResultadoAusente);
+    let falha = falha_apos_releitura(Operacao::Retirar, &resposta, false, 8, Ok(false))
+        .expect("resposta ambígua sem efeito relido");
+    assert!(matches!(
+        falha,
+        FalhaDaMarcacao::RetiradaNaoConfirmada {
+            causa_envio: Some(
+                crate::formulario_web::ErroSubmissaoFormulario::MarcadorDeResultadoAusente
+            ),
+            ausente_relido: Ok(false),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn falha_ambigua_de_atribuicao_preserva_causa_e_nao_confirma_efeito() {
+    let resposta = Err(crate::formulario_web::ErroSubmissaoFormulario::MarcadorDeResultadoAusente);
+    let falha = falha_apos_releitura(Operacao::Atribuir, &resposta, false, 10, Ok(false))
+        .expect("resposta ambígua sem efeito relido");
+    assert!(matches!(
+        falha,
+        FalhaDaMarcacao::AtribuicaoNaoConfirmada {
+            causa_envio: Some(
+                crate::formulario_web::ErroSubmissaoFormulario::MarcadorDeResultadoAusente
+            ),
+            presente_relido: Ok(false),
+            ..
+        }
+    ));
+}
+
 fn marcadores(ids: &[(&str, &str)], total: usize) -> MarcadoresLidos {
     MarcadoresLidos {
         total_declarado: total,
