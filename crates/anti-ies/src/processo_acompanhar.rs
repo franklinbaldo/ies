@@ -237,3 +237,7 @@ fn gerenciar(id: &str, observacao: Observacao) -> Resposta {
     html.push_str("</table></form></body></html>");
     Resposta::html(html)
 }
+
+#[cfg(test)]
+#[path = "processo_acompanhar/tests.rs"]
+mod tests;
