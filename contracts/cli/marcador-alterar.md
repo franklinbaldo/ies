@@ -23,8 +23,8 @@ certifica o corpo POST histórico.
 - Com diferença, deriva uma única submissão do formulário, não segue Location
   nem repete. Exige ID do retorno sintético e releitura independente de catálogo
   e detalhe do mesmo ID, campos finais, estado ativo e projeção das demais
-  linhas preservados. Falha durante ou após tentativa de POST: conferir antes
-  de repetir; sem recibo de sucesso.
+  linhas preservados. Se faltar o aceite depois da tentativa, o erro
+  conserva a causa e o resultado da releitura. Confira antes de repetir.
 - JSON: unidade, id, nome, codigo_cor, cor, descricao, previa, alterado,
   requisicoes. Só `alterado=true` indica mutação confirmada; prévia e no-op
   não significam mutação. Nominal seis requisições.

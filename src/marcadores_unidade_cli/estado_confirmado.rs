@@ -3,12 +3,12 @@ use super::{confirmacao, url_publicada};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::id_decimal_do_controlador;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
-    ResultadoDoEnvio, TelaServida, derivar_submissao, enviar_submissao_via,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario,
+    ResultadoDoEnvio, TelaServida, derivar_submissao,
 };
 use crate::marcadores_unidade::{self, Estado, Lista, Marcador};
 use crate::tela_html::{HtmlServido, arvore};
-use crate::transporte::{self, envio_post, sessao::ReferenciasDaSessao};
+use crate::transporte::{self, sessao::ReferenciasDaSessao};
 use anyhow::{Context, ensure};
 
 fn alvo<'a>(lista: &'a Lista, id: &str) -> anyhow::Result<&'a Marcador> {
@@ -141,21 +141,16 @@ fn operar(
                 .context("CharsetNaoSuportado")?,
         };
         let submissao = derivar_submissao(&operacao, instalacao, &tela, Some(&atual), &[])?;
-        let verificar = || -> anyhow::Result<()> {
-            let r = enviar_submissao_via(submissao, sessao.cookie(), envio_post::enviar_post)?;
-            let RespostaDoEnvio::Redirecionamento(r) = r else {
-                anyhow::bail!("RetornoInesperado");
-            };
-            url_publicada(
-                r.localizacao().context("RetornoAusente")?,
-                r.url_do_envio(),
-                instalacao,
-                AcaoDoSei::MarcadorListar,
-            )?;
-            let (posterior, _) = ler(&url_lista)?;
-            conferir(&antes, &marcadores_unidade::ler(&posterior)?, id, pedido)
-        };
-        verificar().context("EstadoNaoConfirmado: confira antes de repetir")?;
+        confirmacao::conferir_escrita(
+            submissao,
+            sessao.cookie(),
+            "EstadoNaoConfirmado: confira antes de repetir",
+            |resposta| confirmacao::aceite_da_lista(resposta, instalacao),
+            || {
+                let (posterior, _) = ler(&url_lista)?;
+                conferir(&antes, &marcadores_unidade::ler(&posterior)?, id, pedido)
+            },
+        )?;
     }
     Ok(Resultado {
         unidade: atual,
