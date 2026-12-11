@@ -165,3 +165,46 @@ fn recusa_explicita_prevalece_com_as_duas_observacoes_preservadas() {
         ) && origem.vinculo_de_saida_observado == Some(true) && destino.documento_observado
     ));
 }
+
+#[test]
+fn recusa_explicita_nao_recebe_embrulho_movimentacao_incerta() {
+    let feito = Movimentacao {
+        numero: "123".into(),
+        id_documento: "30".into(),
+        processo_origem: "00001.000001/2026-01".into(),
+        id_origem: "10".into(),
+        processo_destino: "00001.000002/2026-01".into(),
+        id_destino: "20".into(),
+        motivo: "sintético".into(),
+        confirmado: false,
+        alterado: false,
+        requisicoes: 0,
+        resposta_post_reconhecida: Some(false),
+    };
+    let erro_rede = || {
+        Err(crate::processo_obter::ErroProcessoObter::Transporte(
+            crate::transporte::FalhaTransporte::Rede,
+        ))
+    };
+
+    let recusado = releituras::comprovar(
+        erro_rede(),
+        erro_rede(),
+        &feito,
+        Some(anyhow::Error::new(
+            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(
+                "Documento bloqueado".into(),
+            ),
+        )),
+    )
+    .unwrap_err();
+    let mapeado_recusa = mapear_erro_releituras(recusado, &feito);
+    let cadeia_recusa = format!("{mapeado_recusa:#}");
+    assert!(cadeia_recusa.contains("MovimentacaoRecusadaPeloSei"));
+    assert!(cadeia_recusa.contains("Documento bloqueado"));
+    assert!(!cadeia_recusa.contains("MovimentacaoIncerta"));
+
+    let incerto = releituras::comprovar(erro_rede(), erro_rede(), &feito, None).unwrap_err();
+    let mapeado_incerto = mapear_erro_releituras(incerto, &feito);
+    assert!(format!("{mapeado_incerto:#}").contains("MovimentacaoIncerta"));
+}

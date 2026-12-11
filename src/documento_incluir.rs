@@ -303,6 +303,12 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                     }
                     Ok(_) => Some(anyhow::anyhow!("Resposta da geração não reconhecida")),
                     Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro.into()),
+                    Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Some(
+                        crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(
+                            mensagem,
+                        )
+                        .into(),
+                    ),
                     Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Some(erro.into()),
                 };
                 let resposta_post_reconhecida = falha.is_none();

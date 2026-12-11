@@ -139,6 +139,7 @@ fn comentario_novo_sem_atribuicao<'a>(
 
 enum SituacaoDoPost {
     AntesDoTransporte(anyhow::Error),
+    RecusadoPeloSei(anyhow::Error),
     SemAceite(anyhow::Error),
     Aceito(String),
 }
@@ -155,7 +156,7 @@ fn confirmar_com_releitura(
     let aceite = match situacao {
         SituacaoDoPost::AntesDoTransporte(erro) => return Err(erro),
         SituacaoDoPost::Aceito(id) => Ok(id),
-        SituacaoDoPost::SemAceite(erro) => Err(erro),
+        SituacaoDoPost::RecusadoPeloSei(erro) | SituacaoDoPost::SemAceite(erro) => Err(erro),
     };
     let depois = match releitura() {
         Ok(depois) => depois,
@@ -338,6 +339,14 @@ pub(crate) fn tentar_comentar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 }),
                 Ok(RespostaDoEnvio::Html(_)) => {
                     SituacaoDoPost::SemAceite(anyhow::anyhow!("Resposta sem aceite 302"))
+                }
+                Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => {
+                    SituacaoDoPost::RecusadoPeloSei(
+                        crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(
+                            mensagem,
+                        )
+                        .into(),
+                    )
                 }
                 Err(FalhaNaTentativa::AposChamarTransporte(erro)) => {
                     SituacaoDoPost::SemAceite(erro.into())

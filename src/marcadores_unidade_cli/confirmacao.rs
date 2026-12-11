@@ -21,6 +21,10 @@ pub(super) fn conferir_escrita(
     let aceite = match tentar_submissao_via(submissao, cookie, envio_post::enviar_post) {
         Ok(resposta) => conferir_aceite(resposta),
         Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
+            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
+                .into(),
+        ),
         Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
     };
     let releitura = conferir_releitura();

@@ -210,3 +210,22 @@ fn post_preserva_espacos_e_quebra_de_linha_sem_repetir_escrita() {
     );
     assert_eq!(pedidos.len(), 7);
 }
+
+#[test]
+fn recusa_explicita_do_sei_nao_vai_para_releitura() {
+    let amb = ambiente();
+    let mut respostas = respostas_previa();
+    respostas.push(ok(
+        "<html><body><textarea id=\"txaInfraValidacao\">Andamento recusado.</textarea></body></html>"
+            .into(),
+    ));
+    let (resultado, pedidos) = rodar(&amb, true, respostas);
+    assert!(matches!(
+        resultado,
+        Err(ErroRegistrarAndamento::Formulario(
+            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(ref m)
+        )) if m == "Andamento recusado."
+    ));
+    assert_eq!(pedidos.iter().filter(|p| p.metodo == "POST").count(), 1);
+    assert_eq!(pedidos.len(), 6);
+}

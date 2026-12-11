@@ -196,12 +196,8 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 aberto.unidade.as_deref(),
             )?;
             let novo = if *confirmar {
-                let resposta = crate::formulario_web::enviar_submissao_via(
-                    post,
-                    sessao.cookie,
-                    |post, cookie| rede.post(post, cookie),
-                )
-                .context("DuplicacaoIncerta")?;
+                let resposta =
+                    enviar_duplicacao(post, sessao.cookie, |post, cookie| rede.post(post, cookie))?;
                 let crate::formulario_web::RespostaDoEnvio::Html(html) = resposta else {
                     anyhow::bail!("DuplicacaoIncerta");
                 };
@@ -282,6 +278,30 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
             Ok(())
         },
     ))
+}
+
+fn enviar_duplicacao<R: std::io::Read>(
+    post: crate::formulario_web::SubmissaoDerivada,
+    cookie: &crate::transporte::sessao::CookieDaSessao,
+    enviar: impl FnOnce(
+        crate::formulario_web::SubmissaoDerivada,
+        &str,
+    ) -> Result<
+        crate::formulario_web::RespostaDoPost<R>,
+        crate::transporte::FalhaTransporte,
+    >,
+) -> anyhow::Result<crate::formulario_web::RespostaDoEnvio> {
+    match crate::formulario_web::tentar_submissao_via(post, cookie, enviar) {
+        Ok(resposta) => Ok(resposta),
+        Err(crate::formulario_web::FalhaNaTentativa::AntesDoTransporte(erro)) => Err(erro.into()),
+        Err(crate::formulario_web::FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
+            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
+                .into(),
+        ),
+        Err(crate::formulario_web::FalhaNaTentativa::AposChamarTransporte(erro)) => {
+            Err(anyhow::Error::from(erro).context("DuplicacaoIncerta"))
+        }
+    }
 }
 
 #[cfg(test)]

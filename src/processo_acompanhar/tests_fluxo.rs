@@ -194,3 +194,21 @@ fn lista_apos_post_sem_linha_nova_e_nao_confirmado() {
     ));
     assert_eq!(pedidos, requests_post());
 }
+
+#[test]
+fn recusa_explicita_do_sei_nao_reconcilia() {
+    let mut respostas = preparar();
+    respostas.push(ok(
+        "<html><body><textarea id=\"txaInfraValidacao\">Acompanhamento recusado.</textarea></body></html>"
+            .to_owned(),
+    ));
+    let (resultado, pedidos) = executar(respostas, true);
+    assert!(matches!(
+        resultado,
+        Err(ErroAcompanhar::Formulario(
+            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(ref m)
+        )) if m == "Acompanhamento recusado."
+    ));
+    assert_eq!(pedidos.iter().filter(|p| p.metodo == "POST").count(), 1);
+    assert_eq!(pedidos.len(), 6);
+}

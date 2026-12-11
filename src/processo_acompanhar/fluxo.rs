@@ -8,7 +8,7 @@ use super::{
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::formulario_web::{
-    CampoDeTexto, RespostaDoEnvio, SubmissaoDerivada, enviar_submissao_via,
+    CampoDeTexto, FalhaNaTentativa, RespostaDoEnvio, SubmissaoDerivada, tentar_submissao_via,
 };
 use crate::indice_local::{ChaveDoLink, IndiceLocal};
 use crate::instalacao::Instalacao;
@@ -471,17 +471,18 @@ fn confirmar_inclusao<V: EnvioDoProcesso>(
     mut plano: Previa,
     submissao: SubmissaoDerivada,
 ) -> Result<Previa, ErroAcompanhar> {
-    let mut enviado = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |formulario, cookie| {
-        enviado = true;
+    match tentar_submissao_via(submissao, sessao.cookie, |formulario, cookie| {
         rede.post(formulario, cookie)
-    });
-    if !enviado {
-        return Err(ErroAcompanhar::Formulario(
-            resposta
-                .err()
-                .ok_or(ErroAcompanhar::TelaDeAcompanhamentoInesperada)?,
-        ));
+    }) {
+        Ok(_) | Err(FalhaNaTentativa::AposChamarTransporte(_)) => {}
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => {
+            return Err(ErroAcompanhar::Formulario(erro));
+        }
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => {
+            return Err(ErroAcompanhar::Formulario(
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+            ));
+        }
     }
     // A resposta do POST não prova efeito; só a lista relida prova.
     let resposta = rede

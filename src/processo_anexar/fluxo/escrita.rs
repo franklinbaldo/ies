@@ -86,6 +86,9 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
     let resposta = tentar_submissao_via(submissao, sessao.cookie, |post, c| rede.post(post, c))
         .map_err(|falha| match falha {
             FalhaNaTentativa::AntesDoTransporte(erro) => FalhaAnexar::ConsultaDerivacao(erro),
+            FalhaNaTentativa::RecusaExplicitaDoSei(mensagem) => FalhaAnexar::RecusadaPeloSei(
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+            ),
             FalhaNaTentativa::AposChamarTransporte(erro) => FalhaAnexar::NaoConfirmadoNoPost(erro),
         })?;
     match resposta {

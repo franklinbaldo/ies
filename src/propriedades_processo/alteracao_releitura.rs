@@ -19,14 +19,22 @@ pub(super) fn enviar_e_reler<V: EnvioDoProcesso>(
     trabalho: Option<&str>,
     cookie: &crate::transporte::sessao::CookieLido,
 ) -> Result<bool, ErroAlterar> {
-    let mut tentou = false;
-    let resposta = enviar_submissao_via(submissao, contexto.sessao.cookie, |s, c| {
-        tentou = true;
-        contexto.rede.post(s, c)
-    });
+    let resposta =
+        crate::formulario_web::tentar_submissao_via(submissao, contexto.sessao.cookie, |s, c| {
+            contexto.rede.post(s, c)
+        });
     let (redirecionamento, falha) = match resposta {
-        Err(erro) if !tentou => return Err(ErroAlterar::Formulario(erro)),
-        Err(erro) => (None, Some(erro)),
+        Err(crate::formulario_web::FalhaNaTentativa::AntesDoTransporte(erro)) => {
+            return Err(ErroAlterar::Formulario(erro));
+        }
+        Err(crate::formulario_web::FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => {
+            return Err(ErroAlterar::Formulario(
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+            ));
+        }
+        Err(crate::formulario_web::FalhaNaTentativa::AposChamarTransporte(erro)) => {
+            (None, Some(erro))
+        }
         Ok(RespostaDoEnvio::Redirecionamento(redirecionamento)) => (Some(redirecionamento), None),
         Ok(_) => (None, None),
     };

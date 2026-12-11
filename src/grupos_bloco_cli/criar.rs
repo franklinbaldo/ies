@@ -361,6 +361,10 @@ fn conferir_escrita<V: EnvioDoControle>(
             "A operação não retornou o redirecionamento esperado"
         )),
         Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
+            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
+                .into(),
+        ),
         Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
     };
     let releitura = conferir_releitura(envio);
@@ -439,6 +443,10 @@ fn criar_via<'a, V: EnvioDoControle>(
                 "A criação não retornou o redirecionamento esperado"
             )),
             Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
+            Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
+                    .into(),
+            ),
             Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
         };
         let releitura = reler_integral(sessao, &lista, colheita, envio);

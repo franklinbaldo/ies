@@ -151,6 +151,10 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
                 None,
             ),
             Ok(_) => (false, None),
+            Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => (
+                false,
+                Some(ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)),
+            ),
             Err(FalhaNaTentativa::AposChamarTransporte(erro)) => (false, Some(erro)),
             Err(FalhaNaTentativa::AntesDoTransporte(erro)) => {
                 return Err(ErroAnotar::Formulario(erro));

@@ -41,7 +41,6 @@ pub(crate) enum FalhaConfirmacao {
     CriacaoNaoConferida(#[source] ErroConferenciaDeCriacao),
     NaoConfirmado,
 }
-#[cfg(test)]
 impl FalhaConfirmacao {
     pub(crate) fn temporario_possivel(&self) -> bool {
         !matches!(

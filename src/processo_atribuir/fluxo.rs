@@ -178,10 +178,13 @@ pub(crate) fn executar_previa<V: EnvioDoProcesso>(
             None,
             redirecionamento_esperado(&redir, &feito.id_procedimento),
         ),
-        // Uma falha de transporte após enviar o POST não comprova que
-        // ele foi aplicado; guardar a causa e reler somente para
-        // registrar o estado possivelmente residual, nunca para afirmar
-        // autoria por coincidência.
+        // Uma falha de transporte ou recusa explícita após enviar o POST não
+        // comprova que ele foi aplicado; reler para registrar o estado
+        // observado sem permitir confirmação nem apagar a recusa explícita.
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => (
+            Some(ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)),
+            false,
+        ),
         Err(FalhaNaTentativa::AposChamarTransporte(erro)) => (Some(erro), false),
         Err(FalhaNaTentativa::AntesDoTransporte(erro)) => {
             return Err(ErroProcessoAtribuir::Formulario(erro));

@@ -64,6 +64,9 @@ fn id_da_origem(url: &str) -> Result<&str, FalhaRelacionar> {
 fn falha_da_tentativa(falha: FalhaNaTentativa) -> FalhaRelacionar {
     match falha {
         FalhaNaTentativa::AntesDoTransporte(erro) => FalhaRelacionar::ConsultaDerivacao(erro),
+        FalhaNaTentativa::RecusaExplicitaDoSei(mensagem) => FalhaRelacionar::RecusadoPeloSei(
+            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+        ),
         FalhaNaTentativa::AposChamarTransporte(erro) => FalhaRelacionar::NaoConfirmado(Some(erro)),
     }
 }

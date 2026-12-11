@@ -174,6 +174,9 @@ fn enviar<V: EnvioDoProcesso>(
             )
         }
         Ok(RespostaDoEnvio::Html(_)) => Ok(Some(FalhaDoEnvio::RespostaSemRedirecionamento)),
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Ok(Some(FalhaDoEnvio::Envio(
+            ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+        ))),
         Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Ok(Some(FalhaDoEnvio::Envio(erro))),
         Err(FalhaNaTentativa::AntesDoTransporte(erro)) => Err(ErroConcluir::Formulario(erro)),
     }

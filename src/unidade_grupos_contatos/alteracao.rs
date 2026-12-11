@@ -333,6 +333,10 @@ fn alterar<'a, V: EnvioDoControle>(
             }
             Ok(_) => Err(anyhow::anyhow!("RetornoDaEdicaoSemRedirecionamento")),
             Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro.into()),
+            Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
+                    .into(),
+            ),
             Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
         };
         let releitura = (|| -> anyhow::Result<_> {

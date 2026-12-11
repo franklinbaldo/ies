@@ -177,3 +177,45 @@ fn previa_recusa_individual() {
         ))
     ));
 }
+
+#[test]
+fn recusa_explicita_do_sei_nao_reconcilia_pela_releitura() {
+    let html_recusa = "<html><body><textarea id=\"txaInfraValidacao\">Especificação recusada pelo SEI.</textarea></body></html>";
+    let amb = bancada::ambiente();
+    let arvore = bancada::arvore(
+        &[bancada::UNIDADE],
+        &[acao_da_barra(&link_das_propriedades(
+            AcaoDoSei::ProcedimentoAlterar,
+            "10",
+        ))],
+    );
+    let mut respostas = bancada::abertura(arvore);
+    respostas.push(bancada::ok(tela_das_propriedades(NUP, "10")));
+    respostas.push(bancada::ok(html_recusa.to_owned()));
+    let (r, pedidos) = bancada::rodar_com(&amb, respostas, |sessao, nup, indice, roteiro| {
+        let origem = "https://sei.test/sei";
+        let url = sessao.url_do_controle.replace(bancada::ORIGEM, origem);
+        let sessao = SessaoDoProcesso {
+            url_do_controle: &url,
+            origem,
+            cookie: sessao.cookie,
+        };
+        prever(
+            &sessao,
+            nup,
+            (Campo::Especificacao, "Nova"),
+            true,
+            None,
+            indice,
+            roteiro,
+        )
+    });
+    assert!(matches!(
+        r,
+        Err(ErroAlterar::Formulario(
+            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(ref m)
+        )) if m == "Especificação recusada pelo SEI."
+    ));
+    assert_eq!(pedidos.iter().filter(|p| p.metodo == "POST").count(), 1);
+    assert_eq!(pedidos.len(), 5);
+}

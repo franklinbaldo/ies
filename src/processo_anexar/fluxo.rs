@@ -58,6 +58,7 @@ pub(crate) enum FalhaAnexar {
     NaoConfirmadoNaListaAposPost(#[source] FalhaDaTela),
     /// A lista relida após o POST não tem a forma observada.
     NaoConfirmadoNaTelaDaListaAposPost(#[source] ErroTelaDeAnexacao),
+    RecusadaPeloSei(#[source] ErroSubmissaoFormulario),
     Abertura(ErroProcessoObter),
     Barra(ErroAnexarNaBarra),
     LinkNaoPublicado,

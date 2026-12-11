@@ -3,8 +3,8 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::{
-    FalhaNaTentativa, OperacaoDeFormulario, RespostaDoEnvio, TelaServida, derivar_submissao,
-    tentar_submissao_via, valor_da_lupa,
+    ErroSubmissaoFormulario, FalhaNaTentativa, OperacaoDeFormulario, RespostaDoEnvio, TelaServida,
+    derivar_submissao, tentar_submissao_via, valor_da_lupa,
 };
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
@@ -115,6 +115,9 @@ fn enviada<V: EnvioDoControle>(
     });
     // Após iniciar a escrita, até uma falha de transporte tem efeito incerto.
     resultado.map_err(|falha| match falha {
+        FalhaNaTentativa::RecusaExplicitaDoSei(mensagem) => {
+            ErroCriar::Submissao(ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem))
+        }
         FalhaNaTentativa::AposChamarTransporte(_) if eh_escrita => ErroCriar::NaoConfirmado,
         FalhaNaTentativa::AntesDoTransporte(erro)
         | FalhaNaTentativa::AposChamarTransporte(erro) => ErroCriar::Submissao(erro),
@@ -382,13 +385,10 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
         Ok(resposta) => resposta,
         // Recusa explícita não pode virar sucesso por candidato idêntico de
         // outro agente na conta compartilhada. Não consultar Gerados depois.
-        Err(FalhaNaTentativa::AposChamarTransporte(causa_post))
-            if matches!(
-                &causa_post,
-                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_)
-            ) =>
-        {
-            return Err(ErroCriar::RecusaDoPost(causa_post));
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => {
+            return Err(ErroCriar::RecusaDoPost(
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem),
+            ));
         }
         // HTTP 4xx isolado pode vir de intermediário: nem prova de recusa
         // do SEI nem permissão para atribuir um candidato concorrente.

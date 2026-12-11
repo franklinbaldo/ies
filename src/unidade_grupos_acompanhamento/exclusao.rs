@@ -154,6 +154,10 @@ fn excluir_via<V: EnvioDoControle>(
         let resposta = match tentar_submissao_via(submissao, cookie, |s, c| envio.post(s, c)) {
             Ok(resposta) => Ok(resposta),
             Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
+            Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
+                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
+                    .into(),
+            ),
             Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
         };
         let aceite = resposta.and_then(|resposta| {
