@@ -540,7 +540,7 @@ fn caixa_por_marcador_restaura_da_primeira_pagina_se_campo_recente_diverge() {
             erro.contains("filtro anterior restaurado e confirmado"),
             "{erro}"
         );
-        assert!(erro.contains("Filtro nao aplicado"));
+        assert!(erro.contains("TotalDeclaradoAlteradoAposPaginar"), "{erro}");
     }
 }
 
