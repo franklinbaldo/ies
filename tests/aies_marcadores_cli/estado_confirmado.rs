@@ -53,7 +53,10 @@ fn executar_estado(caso: CasoCadastro, ciclo: bool) {
             let stderr = String::from_utf8_lossy(&saida.stderr);
             if caso == CasoCadastro::PostRecusadoAposEfeito {
                 assert!(stderr.contains("ValidacaoRecusadaPeloSei"), "{stderr}");
-                assert!(stderr.contains("Releitura: Ok(())"), "{stderr}");
+                assert!(
+                    stderr.contains("Releitura: estado solicitado observado"),
+                    "{stderr}"
+                );
             } else {
                 assert!(stderr.contains("confira antes de repetir"), "{stderr}");
             }

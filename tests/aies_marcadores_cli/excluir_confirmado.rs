@@ -71,7 +71,10 @@ fn executar_exclusao(caso: CasoCadastro) {
         assert!(saida.stdout.is_empty());
         let stderr = String::from_utf8_lossy(&saida.stderr);
         assert!(stderr.contains("ValidacaoRecusadaPeloSei"), "{stderr}");
-        assert!(stderr.contains("Releitura: Ok(())"), "{stderr}");
+        assert!(
+            stderr.contains("Releitura: estado solicitado observado"),
+            "{stderr}"
+        );
     } else {
         assert_eq!(saida.status.code(), Some(1), "{saida:?}");
         assert!(saida.stdout.is_empty());

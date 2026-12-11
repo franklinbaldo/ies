@@ -354,7 +354,10 @@ fn excluir<'a, V: EnvioDoControle>(
             conferir_exclusao(&pagina.grupos, &depois.grupos, id)
         })();
         if let Err(causa) = aceite {
-            return Err(causa.context(format!("{aviso}. Releitura: {releitura:?}")));
+            return Err(causa.context(format!(
+                "{aviso}. Releitura: {}",
+                crate::catalogo_releitura::verificacao(&releitura)
+            )));
         }
         releitura.context(aviso)?;
     }

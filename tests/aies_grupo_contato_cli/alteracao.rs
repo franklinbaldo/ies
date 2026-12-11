@@ -144,12 +144,12 @@ fn resposta_incerta_da_alteracao_preserva_resultado_da_releitura() {
                 assert!(erro.contains(causa), "{erro}");
                 if falha_detalhe {
                     assert!(
-                        erro.contains("Releitura: Err(") && erro.contains("503"),
+                        erro.contains("Releitura: inconclusiva (") && erro.contains("503"),
                         "{erro}"
                     );
                 } else {
-                    assert!(erro.contains("descricao_confere: true"), "{erro}");
-                    assert!(erro.contains("contato_confere: true"), "{erro}");
+                    assert!(erro.contains("descrição confere"), "{erro}");
+                    assert!(erro.contains("contato confere"), "{erro}");
                 }
             },
         );

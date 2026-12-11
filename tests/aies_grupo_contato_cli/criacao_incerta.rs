@@ -70,7 +70,7 @@ fn executar_criacao_incerta(falha_releitura: bool) {
             let erro = executar(&args, false).as_str().unwrap().to_owned();
             assert!(erro.contains("503"), "erro original do POST: {erro}");
             if falha_releitura {
-                assert!(erro.contains("Releitura: Err("), "{erro}");
+                assert!(erro.contains("Releitura: inconclusiva ("), "{erro}");
                 assert!(erro.contains("502"), "falha da releitura: {erro}");
                 assert!(
                     !erro.contains("candidato"),

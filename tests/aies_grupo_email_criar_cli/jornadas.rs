@@ -187,7 +187,10 @@ fn exercitar(reusar: bool, mutacao: Mutacao, recusar_post: bool) {
             assert!(saida.stdout.is_empty());
             let erro = String::from_utf8_lossy(&saida.stderr);
             assert!(erro.contains("403"), "{erro}");
-            assert!(erro.contains("Releitura: Ok(())"), "{erro}");
+            assert!(
+                erro.contains("Releitura: estado solicitado observado"),
+                "{erro}"
+            );
             return (Value::Null, requisicoes);
         }
         assert!(

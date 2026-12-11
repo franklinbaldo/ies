@@ -434,9 +434,8 @@ fn editar_via<'a, V: EnvioDoControle>(
         Ok(id) => id,
         Err(causa) => {
             let observacao = if let Some(alvo) = grupo {
-                format!(
-                    "{:?}",
-                    releitura.and_then(|relido| conferir(relido, &alvo.id))
+                crate::catalogo_releitura::verificacao(
+                    &releitura.and_then(|relido| conferir(relido, &alvo.id)),
                 )
             } else {
                 match releitura
@@ -444,7 +443,7 @@ fn editar_via<'a, V: EnvioDoControle>(
                 {
                     Ok(Some(id)) => format!("candidato {id}"),
                     Ok(None) => "catálogo sem novo grupo".to_owned(),
-                    Err(erro) => format!("Err({erro:?})"),
+                    Err(erro) => format!("inconclusiva ({erro:#})"),
                 }
             };
             return Err(causa.context(format!("{contexto}. Releitura: {observacao}")));

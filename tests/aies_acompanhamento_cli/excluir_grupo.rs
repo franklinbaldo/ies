@@ -132,7 +132,10 @@ fn cli_exclusao_com_post_incerto_preserva_a_releitura_do_catalogo() {
     assert!(saida.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&saida.stderr);
     assert!(stderr.contains("503"), "{stderr}");
-    assert!(stderr.contains("Releitura: Ok(())"), "{stderr}");
+    assert!(
+        stderr.contains("Releitura: estado solicitado observado"),
+        "{stderr}"
+    );
     assert_eq!(eventos, [GETS[0], GETS[1], GETS[2], POST, GETS[2]]);
     assert_eq!(estado.unwrap().itens[0].grupo, "G");
 }

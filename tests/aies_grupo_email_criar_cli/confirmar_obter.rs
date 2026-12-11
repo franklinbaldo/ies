@@ -190,7 +190,10 @@ fn exercitar(alterar: bool, sem_indice: bool, recusar_post: Option<u16>) {
             let erro = String::from_utf8_lossy(&saida.stderr);
             assert!(erro.contains(&status.to_string()), "{erro}");
             if alterar {
-                assert!(erro.contains("Releitura: Ok(())"), "{erro}");
+                assert!(
+                    erro.contains("Releitura: estado solicitado observado"),
+                    "{erro}"
+                );
             }
         } else {
             assert!(

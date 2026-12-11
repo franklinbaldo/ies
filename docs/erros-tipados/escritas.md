@@ -65,3 +65,15 @@ pediu) e `EfeitoIncertoNoEnvio` (saída 1). A resposta não esperada é a
 `FalhaDoEnvio` de concluir, com `RedirecionamentoNaoReconhecidoAposEnviar`
 e `RespostaDoEnvioSemRedirecionamento`
 ([contrato](../../contracts/cli/processo-enviar.md)).
+
+## Catálogos
+
+Quando a resposta do envio falha e o comando dispõe de uma verificação
+independente, o erro preserva a causa do envio com uma linha de releitura.
+A releitura pode mostrar o estado solicitado, um ID candidato à criação,
+um catálogo sem novo item ou a causa de uma leitura inconclusiva. Quando
+a alteração de grupo de contatos lê o alvo, a linha mostra se a descrição
+e o contato conferem separadamente.
+
+A presença do estado solicitado pode coexistir com um envio sem
+confirmação. Consulte o catálogo antes de repetir a escrita.
