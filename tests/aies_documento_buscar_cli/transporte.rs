@@ -143,7 +143,14 @@ pub(super) fn executar_requisicoes(
         comando.env("IES_SEM_INDICE", "1");
     }
     let saida = comando.output().unwrap();
-    tunel.join().unwrap();
-    servidor_thread.join().unwrap();
+    let tunel = tunel.join();
+    let servidor = servidor_thread.join();
+    assert!(
+        tunel.is_ok() && servidor.is_ok(),
+        "Bancada esperava {requisicoes} requisições. Comando {args:?}, status {}, stdout {}, stderr {}",
+        saida.status,
+        String::from_utf8_lossy(&saida.stdout),
+        String::from_utf8_lossy(&saida.stderr),
+    );
     saida
 }

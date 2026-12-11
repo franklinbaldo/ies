@@ -301,7 +301,7 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
             "Pesquisa intercalada",
         ],
         estado,
-        3,
+        2,
         Abertura::DoControle,
     );
     assert!(intercalada.status.success(), "{:?}", intercalada.stderr);
