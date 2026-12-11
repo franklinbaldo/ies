@@ -149,6 +149,21 @@ fn download_sintetico_publica_bytes_e_recusa_respostas_divergentes() {
         );
         assert_eq!(fs::read_dir(&pasta).unwrap().count(), 0);
     }
+    let truncado = &zip[..4];
+    let erro = gravar(
+        resposta(200, "application/zip", truncado.len(), truncado),
+        Formato::Zip,
+        &destino,
+        limite,
+        &[],
+    )
+    .err()
+    .expect("ZIP truncado deve ser recusado mesmo com o comprimento anunciado");
+    assert!(matches!(
+        erro.downcast_ref::<super::selecao_zip::ErroZip>(),
+        Some(super::selecao_zip::ErroZip::ZipInvalido)
+    ));
+    assert_eq!(fs::read_dir(&pasta).unwrap().count(), 0);
     fs::remove_dir(&pasta).unwrap();
 }
 

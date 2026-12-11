@@ -19,8 +19,9 @@ description: Geração nativa integral ou seletiva em PDF ou ZIP
   observados e faz uma única tentativa de geração.
 - O destino local é explícito, exclusivo, com gravação privada em parcial.
   Confere HTTP 200, MIME, assinatura inicial e comprimento quando publicado;
-  registra tamanho e SHA-256. Isso não equivale a validar estruturalmente
-  todo PDF/ZIP nem a demonstrar completude documental.
+  registra tamanho e SHA-256. Para ZIP integral, também confere o diretório
+  central e os cabeçalhos locais, sem descompactar os membros. Para PDF,
+  a conferência se limita ao transporte e à assinatura inicial.
 - O recibo humano identifica formato, destino local, tamanho, SHA-256 e
   escopo solicitado (integral ou números SEI selecionados). Em ZIP seletivo,
   distingue a conferência nominal dos membros da autenticação do conteúdo;
@@ -52,6 +53,6 @@ description: Geração nativa integral ou seletiva em PDF ou ZIP
   cruza os dois membros do ZIP original com a árvore completa e testa a
   rejeição de uma seleção diferente. O acervo preserva a resposta do POST
   gerador e o download, e o corpo enviado não consta na gravação.
-- A exportação integral permanece com as verificações anteriores. O E2E
-  anti-IES testa identidade/bytes sintéticos, não o POST original nem
-  paridade live. Completude da saída real permanece pendente.
+- O [replay do ZIP da UnB](../../src/processo_exportar/acervo.rs) aplica a
+  conferência estrutural ao download gravado. A completude documental da
+  exportação integral permanece sem prova.

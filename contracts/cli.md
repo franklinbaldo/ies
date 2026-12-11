@@ -242,7 +242,8 @@ lista as unidades com permissão da conta em uso.
 ## Replay de cassettes: fora da CLI pública
 
 Não há `ies replay`: o subcomando é erro de uso (saída 2). O binário de
-produção não lê cassettes nem liga `sha1`; `zip` serve exclusivamente à validação de domínio da exportação seletiva. O replay do acervo
+produção usa `zip` para conferir a exportação de processos e deixa a leitura
+das cassettes e o uso de `sha1` a cargo dos testes. O replay do acervo
 público são os testes `#[ignore]` `*::acervo*` do crate, que passam as
 respostas gravadas pelos **mesmos leitores** dos comandos, offline; o
 [script `scripts/replay`](../scripts/replay) os lista (sem argumentos) e os
