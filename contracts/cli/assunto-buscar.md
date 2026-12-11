@@ -16,10 +16,17 @@ ies assunto buscar "orçamento" --json
 ```
 
 O comando usa a sessão dos arquivos de [login](sessao-login.md) e confere
-`--unidade` se você informar essa opção. A consulta abre o Controle e a tela
-de pesquisa e envia um POST ao autocomplete publicado nessa tela. O fluxo
-termina no autocomplete, antes da submissão da pesquisa por protocolo.
-Com a sessão expirada, faça login antes de executar outra vez.
+`--unidade` se você informar essa opção. Se houver uma oferta de autocomplete
+para a instalação, sessão, unidade e ação, a CLI usa essa oferta. Caso
+precise descobrir o autocomplete, a CLI abre a pesquisa pelo link publicado.
+O POST só consulta sugestões.
+
+Quando a sessão expira e há credenciais configuradas, a CLI
+[renova a sessão e refaz a consulta uma vez](sessao-login.md#relogin-único-nas-leituras).
+A consulta usa o Controle recebido no login quando ele corresponde à nova sessão.
+Com o relogin, `requisicoes` inclui a tentativa anterior e a autenticação, e
+`relogin: true` indica que este comando fez o login. Sem credenciais,
+execute `ies login` antes de repetir a consulta.
 
 Em JSON, a resposta contém `unidade`, `requisicoes` e `sugestoes` na ordem
 devolvida pelo SEI. Cada sugestão contém `id` como texto, `rotulo` e, quando
