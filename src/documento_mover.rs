@@ -427,17 +427,12 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
         )
         .map(|aberto| aberto.arvore)
     })();
-    let verificacao = releituras::comprovar(origem, destino, &feito, falha.as_ref());
-    if let Err(e) = verificacao {
-        let causa = match falha {
-            Some(f) => e.context(format!("MovimentacaoIncerta: falha do envio ({f})")),
-            None => e,
-        };
-        return Err(causa.context(format!(
-            "MovimentacaoIncerta: não repita a confirmação; confira o documento {} nas árvores dos processos {} (origem) e {} (destino)",
+    releituras::comprovar(origem, destino, &feito, falha).with_context(|| {
+        format!(
+            "Antes de repetir a confirmação, confira o documento {} nas árvores dos processos {} (origem) e {} (destino)",
             feito.numero, feito.processo_origem, feito.processo_destino
-        )));
-    }
+        )
+    })?;
     if let (Some(endereco), Some(unidade)) = (arvore_documental, unidade_link.as_deref())
         && let (Ok(sistema), Ok(unidade_controle)) = (
             crate::consulta_do_controlador::id_decimal(sessao.url_do_controle, "infra_sistema"),

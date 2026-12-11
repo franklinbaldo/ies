@@ -77,20 +77,27 @@ fn falha_de_uma_releitura_preserva_o_resumo_da_outra() {
     };
 
     let erro = releituras::comprovar(
-        Err(anyhow::anyhow!("falha sintética da origem")),
+        Err(crate::processo_obter::ErroProcessoObter::Transporte(
+            crate::transporte::FalhaTransporte::Rede,
+        )),
         Ok(arvore_destino),
         &feito,
         None,
     )
-    .unwrap_err()
-    .to_string();
-
-    assert!(erro.contains("falha sintética da origem"), "{erro}");
-    assert!(
-        erro.contains("árvore do destino lida (20/00001.000002/2026-01)"),
-        "{erro}"
-    );
-    assert!(erro.contains("documento observado=true"), "{erro}");
+    .unwrap_err();
+    assert!(matches!(
+        erro,
+        releituras::ErroDaMovimentacao::MovimentacaoIncerta {
+            origem: Err(origem),
+            destino: Ok(destino),
+            ..
+        } if matches!(
+            origem.as_ref(),
+            crate::processo_obter::ErroProcessoObter::Transporte(crate::transporte::FalhaTransporte::Rede)
+        )
+            && destino.processo == "00001.000002/2026-01"
+            && destino.documento_observado
+    ));
 }
 
 #[test]
@@ -142,21 +149,19 @@ fn recusa_explicita_prevalece_com_as_duas_observacoes_preservadas() {
         Ok(arvore_origem),
         Ok(arvore_destino),
         &feito,
-        Some(&rejeicao),
+        Some(rejeicao),
     )
-    .unwrap_err()
-    .to_string();
-
-    assert!(erro.contains("ValidacaoRecusadaPeloSei"), "{erro}");
-    assert!(erro.contains("recusa sintética"), "{erro}");
-    assert!(
-        erro.contains("árvore da origem lida (10/00001.000001/2026-01)"),
-        "{erro}"
-    );
-    assert!(erro.contains("vínculo de saída observado=true"), "{erro}");
-    assert!(
-        erro.contains("árvore do destino lida (20/00001.000002/2026-01)"),
-        "{erro}"
-    );
-    assert!(erro.contains("documento observado=true"), "{erro}");
+    .unwrap_err();
+    assert!(matches!(
+        erro,
+        releituras::ErroDaMovimentacao::MovimentacaoRecusadaPeloSei {
+            recusa,
+            origem: Ok(origem),
+            destino: Ok(destino),
+        } if matches!(
+            recusa.downcast_ref::<crate::formulario_web::ErroSubmissaoFormulario>(),
+            Some(crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem))
+                if mensagem == "recusa sintética"
+        ) && origem.vinculo_de_saida_observado == Some(true) && destino.documento_observado
+    ));
 }

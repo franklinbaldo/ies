@@ -39,3 +39,4 @@ description: Desenvolvimento, validação e operação da CLI para o SEI
 
 - Use instalações autorizadas de treinamento ou homologação. Mantenha credenciais, URLs assinadas e tokens fora de argumentos, logs, saídas, fixtures e commits.
 - Identifique se a ação altera estado, inclusive quando usa GET. Para uma escrita, faça a prévia, confirme uma vez com `--confirmar` e releia o estado de forma independente. Se a releitura falhar, informe que o efeito segue sem confirmação.
+- Ao reconciliar uma escrita, preserve a validação explícita do SEI como recusa, mesmo se a releitura mostrar o estado desejado. Guarde as observações de cada destino quando outra releitura falhar.
