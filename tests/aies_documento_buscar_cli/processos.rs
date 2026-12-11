@@ -80,6 +80,24 @@ pub(super) fn preparar_paginas(banco: &mut Connection, instalacao: &Instalacao) 
         },
     )
     .unwrap();
+    registrar_pagina(
+        banco,
+        instalacao,
+        CENARIO,
+        &unidade,
+        Criterios {
+            descricao: "Pesquisa intercalada",
+            ..criterios
+        },
+        &Pagina {
+            numero: 1,
+            inicio: 1,
+            fim: 2,
+            total: 3,
+            ids: vec!["4".into(), "5".into()],
+        },
+    )
+    .unwrap();
 }
 
 #[test]
@@ -264,6 +282,41 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
         .as_str()
         .unwrap_or_else(|| panic!("Token ausente na primeira página: {dados}"));
     assert_eq!(dados["proxima_pagina"], 2);
+
+    // Uma pesquisa distinta intercala a sessão e compartilha o índice local.
+    // A retomada de A ainda deve consumir a oferta e preservar seus critérios.
+    let intercalada = executar_requisicoes(
+        &pasta,
+        &[
+            "--json",
+            "processo",
+            "buscar",
+            "--tipo",
+            "Administrativo",
+            "--de",
+            "01/01/2026",
+            "--ate",
+            "31/01/2026",
+            "--descricao",
+            "Pesquisa intercalada",
+        ],
+        estado,
+        3,
+        Abertura::DoControle,
+    );
+    assert!(intercalada.status.success(), "{:?}", intercalada.stderr);
+    let intercalada: Value = serde_json::from_slice(&intercalada.stdout).unwrap();
+    assert_eq!(intercalada["resultado"], "lista");
+    assert_eq!(intercalada["faixa_observada"]["inicio"], 1);
+    assert_eq!(
+        intercalada["processos"][0]["numero"],
+        "00002.000004/2026-00"
+    );
+    let outro_token = intercalada["continuacao"]
+        .as_str()
+        .unwrap_or_else(|| panic!("Token ausente na busca intercalada: {intercalada}"));
+    assert_ne!(outro_token, token);
+
     let segunda = executar_requisicoes(
         &pasta,
         &["--json", "processo", "buscar", "--continuar", token],
@@ -278,6 +331,35 @@ fn token_da_pesquisa_processual_retoma_a_pagina_com_os_mesmos_filtros() {
     assert_eq!(dados["continuacao"], token);
     assert_eq!(dados["proxima_pagina"], 3);
     assert_eq!(dados["requisicoes"], 1);
+
+    let baseline = executar_requisicoes(
+        &Pasta::nova_com_indice(),
+        &[
+            "--json",
+            "processo",
+            "buscar",
+            "--tipo",
+            "Administrativo",
+            "--de",
+            "01/01/2026",
+            "--ate",
+            "31/01/2026",
+            "--descricao",
+            "  Contrato & revisão  ",
+            "--observacao",
+            "Nota",
+            "--pagina",
+            "2",
+        ],
+        estado,
+        4,
+        Abertura::DoControle,
+    );
+    assert!(baseline.status.success(), "{:?}", baseline.stderr);
+    let baseline: Value = serde_json::from_slice(&baseline.stdout).unwrap();
+    assert_eq!(dados["faixa_observada"], baseline["faixa_observada"]);
+    assert_eq!(dados["total_declarado"], baseline["total_declarado"]);
+    assert_eq!(dados["processos"], baseline["processos"]);
 
     let terceira = executar_requisicoes(
         &pasta,

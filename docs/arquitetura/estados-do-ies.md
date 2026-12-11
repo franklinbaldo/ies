@@ -42,6 +42,24 @@ a esses mapas e registra transições específicas de cadastro e blocos.
 | Gravação de arquivos | Um temporário aberto recebe os bytes. A sincronização fecha o descritor e fixa o resultado. A publicação move ou vincula o arquivo completo ao destino. [Arquivo parcial](../../src/arquivo_privado/parcial.rs) | Depois de falhar na sincronização, toda tentativa de publicar aquele parcial conserva o erro. O descarte remove o temporário e preserva o destino anterior. |
 | Download e extração | A leitura valida os cabeçalhos e o corpo, calcula o hash e, conforme o pedido, extrai metadados ou publica o arquivo. [Download](../../src/anexo_documento/fluxo.rs) · [Cache documental](../../src/cache_documento.rs) | O recibo descreve o artefato efetivamente lido. Um download interrompido fica sem publicação. |
 
+### Janela concorrente da troca de unidade
+
+Na troca confirmada, o POST e os dois redirecionamentos são conferidos até
+um Controle que mostra a unidade pedida. Só depois a CLI grava a URL desse
+Controle e atualiza o marcador com o mesmo cookie; portanto, há uma janela
+entre a mudança remota comprovada e a publicação local. O lock atual serializa
+essa jornada com login, renovação e outra troca confirmada, mas os comandos
+comuns apenas capturam um retrato coerente dos arquivos e não adquirem o lock.
+[Fluxo da troca](../../src/unidade_trocar_cli.rs) · [Publicação](../../src/sessao_login/gravacao.rs) · [Leitura coerente](../decisoes/sessao-login/leitura-coerente-da-sessao.md)
+
+Os testes cobrem a coerência do retrato diante da gravação concorrente e a
+validação dos redirecionamentos e do Controle novo. Não há ensaio de uma
+jornada comum já iniciada enquanto a troca ocorre. Assim, a documentação e
+os testes não estabelecem como o SEI trataria uma requisição posterior dessa
+jornada com contexto antigo; não se deve inferir daí que ela seria aplicada,
+recusada ou que mudaria novamente a unidade. A coordenação local também não
+impede que outro cliente com acesso à mesma sessão remota altere a unidade.
+
 ## Estados do SEI observados pela CLI
 
 | Área | Transições a rastrear | Código inicial |
