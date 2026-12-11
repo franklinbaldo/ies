@@ -95,7 +95,8 @@ fn gravar_prazo(
         Ok(()) => Resposta::redirecionar(format!(
             "controlador.php?acao=controle_prazo_definir&resultado=1&id_procedimento={id}"
         )),
-        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+        Err(prazos::ErroPrazos::EstadoInvalido) => Resposta::nova(Estado::RequisicaoInvalida),
+        Err(prazos::ErroPrazos::Sqlite(_)) => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
 
@@ -131,6 +132,10 @@ fn unidade_da_lista(banco: &Connection, instalacao: &Instalacao, cenario: &str) 
         .flatten()
         .map(|controle| controle.unidade.as_str().to_owned())
 }
+
+#[cfg(test)]
+#[path = "prazo_processo/tests.rs"]
+mod tests;
 
 /// O menu da unidade oferece a lista somente quando ha prazo em vigor.
 pub(crate) fn acrescentar_menu(

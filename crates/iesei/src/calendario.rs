@@ -1,23 +1,24 @@
+//! Datas civis gregorianas usadas pela CLI e pelo simulador.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) struct MesAno {
+pub struct MesAno {
     ano: u16,
     mes: u8,
 }
 
 impl MesAno {
-    pub(crate) fn new(ano: u16, mes: u8) -> Option<Self> {
+    pub fn new(ano: u16, mes: u8) -> Option<Self> {
         (ano > 0 && (1..=12).contains(&mes)).then_some(Self { ano, mes })
     }
 
-    pub(crate) fn ano(self) -> u16 {
+    pub fn ano(self) -> u16 {
         self.ano
     }
 
-    pub(crate) fn mes(self) -> u8 {
+    pub fn mes(self) -> u8 {
         self.mes
     }
 
-    pub(crate) fn ler_cli(s: &str) -> Option<Self> {
+    pub fn ler_cli(s: &str) -> Option<Self> {
         let (a, m) = s.split_once('-')?;
         if s.len() != 7
             || !a.bytes().all(|b| b.is_ascii_digit())
@@ -28,7 +29,7 @@ impl MesAno {
         Self::new(a.parse().ok()?, m.parse().ok()?)
     }
 
-    pub(crate) fn ultimo_dia(self) -> u8 {
+    pub fn ultimo_dia(self) -> u8 {
         let bissexto = self.ano.is_multiple_of(4)
             && (!self.ano.is_multiple_of(100) || self.ano.is_multiple_of(400));
         match self.mes {
@@ -39,7 +40,7 @@ impl MesAno {
         }
     }
 
-    pub(crate) fn vizinho(self, rumo: i32) -> Option<Self> {
+    pub fn vizinho(self, rumo: i32) -> Option<Self> {
         match (self.mes, rumo) {
             (12, 1) => Self::new(self.ano.checked_add(1)?, 1),
             (1, -1) => Self::new(self.ano.checked_sub(1)?, 12),
@@ -49,7 +50,7 @@ impl MesAno {
         }
     }
 
-    pub(crate) fn posicao(self) -> i32 {
+    pub fn posicao(self) -> i32 {
         i32::from(self.ano) * 12 + i32::from(self.mes)
     }
 }
@@ -61,28 +62,28 @@ impl std::fmt::Display for MesAno {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct DataCivil {
+pub struct DataCivil {
     mes_ano: MesAno,
     dia: u8,
 }
 
 impl DataCivil {
-    pub(crate) fn new(ano: u16, mes: u8, dia: u8) -> Option<Self> {
+    pub fn new(ano: u16, mes: u8, dia: u8) -> Option<Self> {
         let mes_ano = MesAno::new(ano, mes)?;
         (1..=mes_ano.ultimo_dia())
             .contains(&dia)
             .then_some(Self { mes_ano, dia })
     }
 
-    pub(crate) fn mes_ano(self) -> MesAno {
+    pub fn mes_ano(self) -> MesAno {
         self.mes_ano
     }
 
-    pub(crate) fn dia(self) -> u8 {
+    pub fn dia(self) -> u8 {
         self.dia
     }
 
-    pub(crate) fn ler(s: &str) -> Option<Self> {
+    pub fn ler(s: &str) -> Option<Self> {
         let partes: Vec<_> = s.split('/').collect();
         let [dia, mes, ano] = partes.as_slice() else {
             return None;

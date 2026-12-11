@@ -82,8 +82,7 @@ fn situacao_da_tabela(summary: &str) -> Option<&'static str> {
     }
 }
 
-mod data;
-pub(crate) use data::{DataCivil, MesAno};
+pub(crate) use iesei::calendario::{DataCivil, MesAno};
 
 pub(crate) fn data_valida(s: &str) -> bool {
     DataCivil::ler(s).is_some()
