@@ -5,6 +5,7 @@
 use super::{CampoDasCredenciais, ErroLogin};
 use crate::cofre::{self, ChaveDoCofre, ErroCofre};
 use crate::instalacao::Instalacao;
+use sha2::{Digest, Sha256};
 use std::fmt;
 use std::path::Path;
 
@@ -37,6 +38,17 @@ impl Credenciais {
     }
     pub(crate) fn orgao(&self) -> &str {
         &self.orgao
+    }
+
+    /// Vincula a conta declarada ao cookie privado, sem incluir a senha.
+    pub(super) fn vinculo_da_conta(&self, cookie: &str) -> String {
+        let mut resumo = Sha256::new();
+        resumo.update(b"ies:conta-da-sessao:v1");
+        for parte in [self.usuario(), self.orgao(), cookie.trim()] {
+            resumo.update((parte.len() as u64).to_be_bytes());
+            resumo.update(parte.as_bytes());
+        }
+        hex::encode(resumo.finalize())
     }
 
     /// Arquivo privado pelas travas do transporte (`0600`, sem link, limite).

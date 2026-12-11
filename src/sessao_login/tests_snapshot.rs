@@ -49,7 +49,7 @@ fn mesma_geracao(ambiente: &Ambiente, lidas: &ReferenciasDaSessao) -> bool {
 }
 
 fn logar(ambiente: &Ambiente, url: &str, cookie: &str) {
-    gravacao::gravar(&ambiente.arquivos, ORIGEM, url, cookie).unwrap();
+    gravacao::gravar(&ambiente.arquivos, ORIGEM, url, cookie, None).unwrap();
 }
 
 #[test]

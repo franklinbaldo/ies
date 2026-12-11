@@ -299,7 +299,8 @@ fn gravacao_substitui_link_simbolico_nunca_o_segue() {
     privado(&alvo, "intacto");
     std::os::unix::fs::symlink(&alvo, &ambiente.arquivos.cookie).unwrap();
     let _erro =
-        super::gravacao::gravar(&ambiente.arquivos, ORIGEM, &url_do_controle(), "A=1").unwrap_err();
+        super::gravacao::gravar(&ambiente.arquivos, ORIGEM, &url_do_controle(), "A=1", None)
+            .unwrap_err();
     assert_eq!(Ambiente::ler(&alvo), "intacto");
     assert!(!ambiente.arquivos.url_controle.exists());
 }
@@ -308,7 +309,8 @@ fn gravacao_substitui_link_simbolico_nunca_o_segue() {
 fn geracao_confere_cookie_e_url_gravados_juntos() {
     let ambiente = Ambiente::novo();
     assert!(super::gravacao::mesma_geracao(&ambiente.arquivos, "u", "c"));
-    let n = super::gravacao::gravar(&ambiente.arquivos, ORIGEM, &url_do_controle(), "A=1").unwrap();
+    let n = super::gravacao::gravar(&ambiente.arquivos, ORIGEM, &url_do_controle(), "A=1", None)
+        .unwrap();
     assert_eq!(n, 1);
     assert!(super::gravacao::mesma_geracao(
         &ambiente.arquivos,
@@ -341,7 +343,7 @@ fn gravacao_atravessa_ancestral_link_simbolico_como_home_em_var_home() {
         cookie: pela_casa.join("cookie"),
         origem: ambiente.arquivos.origem.clone(),
     };
-    super::gravacao::gravar(&arquivos, ORIGEM, &url_do_controle(), "A=1").unwrap();
+    super::gravacao::gravar(&arquivos, ORIGEM, &url_do_controle(), "A=1", None).unwrap();
     assert_eq!(Ambiente::ler(&real.join("cookie")), "A=1\n");
     assert!(super::gravacao::mesma_geracao(
         &arquivos,
@@ -363,19 +365,19 @@ fn gravacao_recusa_diretorio_gravavel_por_outros() {
     };
     for bits in [0o770, 0o707, 0o777] {
         crate::indice_local::tests::definir_modo(&aberto, bits);
-        let _erro =
-            super::gravacao::gravar(&arquivos, ORIGEM, &url_do_controle(), "A=1").unwrap_err();
+        let _erro = super::gravacao::gravar(&arquivos, ORIGEM, &url_do_controle(), "A=1", None)
+            .unwrap_err();
         assert_eq!(std::fs::read_dir(&aberto).unwrap().count(), 0);
     }
     // `/tmp`-style (sticky): aceito.
     crate::indice_local::tests::definir_modo(&aberto, 0o1777);
-    super::gravacao::gravar(&arquivos, ORIGEM, &url_do_controle(), "A=1").unwrap();
+    super::gravacao::gravar(&arquivos, ORIGEM, &url_do_controle(), "A=1", None).unwrap();
 }
 
 #[test]
 fn gravacao_da_sessao_nao_deixa_temporario() {
     let ambiente = Ambiente::novo();
-    super::gravacao::gravar(&ambiente.arquivos, ORIGEM, &url_do_controle(), "A=1").unwrap();
+    super::gravacao::gravar(&ambiente.arquivos, ORIGEM, &url_do_controle(), "A=1", None).unwrap();
     super::gravacao::regravar_url_do_controle(&ambiente.arquivos, &url_do_controle(), "A=1")
         .unwrap();
     assert_eq!(

@@ -244,10 +244,14 @@ prévia e a escrita), saem com o erro tipado e o agente decide.
    (permissão, link, formato) sai com a falha tipada dele.
 4. O lock do login (até 120 s). Sob o lock, a geração gravada é
    comparada com a do passo 1. **Mudou**: outro processo já relogou; a
-   leitura usa a sessão nova e nada é pedido. **Igual**: login pelos
-   passos 3 a 5 do fluxo acima (sem o GET de conferência, porque a
-   leitura acabou de ver a sessão vencida), `--unidade` conferida antes
-   de gravar, gravação da nova geração e colheita do Controle obtido.
+   leitura usa a sessão nova e nada é pedido. **Igual**: se o marcador
+   vincula a sessão a uma conta, o relogin confere instalação, usuário e
+   órgão das credenciais. Divergência encerra a leitura com
+   `ContaConfiguradaDiferenteDaSessao` antes do primeiro pedido de login.
+   Para trocar de conta, execute `ies login --forcar`. A senha pode mudar.
+   Uma sessão legada sem vínculo ganha o vínculo ao renovar. O relogin
+   segue os passos 3 a 5 do fluxo de login, confere `--unidade`, grava a
+   geração e colhe o Controle obtido.
 5. A leitura recomeça **do início, uma vez**, relendo sessão e índice.
    Quando este comando renova a sessão, `unidade atual` usa a unidade
    já conferida pelo Controle do login e dispensa a releitura.
