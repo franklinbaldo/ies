@@ -113,7 +113,7 @@ pub fn registrar(
             ],
         )?;
     }
-    registrar_maior_id(&tx, origem.url_base(), cenario, id, unidade)?;
+    registrar_maior_id(&tx, &origem.url_base(), cenario, id, unidade)?;
     tx.commit()?;
     Ok(())
 }
