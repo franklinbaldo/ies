@@ -11,6 +11,8 @@ As famílias vêm das [entradas da CLI](../../src/cli_entrada.rs). O
 [contrato da CLI](../../contracts/cli.md) descreve a entrada e a saída
 pública. A [matriz de capacidades](../matriz-derivacao-cli.md) registra
 onde há leitura de cassette, ensaio sintético ou teste em treinamento.
+O [inventário da superfície da CLI](inventario-de-estados-da-cli.md)
+lista as entradas canônicas e encaminha para o fluxo correspondente.
 
 | Entrada da CLI | Estado que determina a próxima ação | Mapa ou implementação |
 | --- | --- | --- |
