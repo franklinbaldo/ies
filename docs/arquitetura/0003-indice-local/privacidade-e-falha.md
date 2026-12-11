@@ -41,8 +41,8 @@ mas não o descarta (#786): `IndiceLocal` guarda cada falha como
 `RegistroRecusado` da entrada inválida, `EstadoDoAceiteForaDoConjunto`), e
 a CLI a publica em `avisos` (JSON, omitida quando vazia) ou numa linha
 `Aviso do índice` em stderr. A forma publicada tem o nome da variante, o
-`kind` do sistema ou o código estendido do SQLite, nunca o caminho nem a
-mensagem do SQLite. `IES_SEM_INDICE` não é falha. `entrada_por_id` devolve
+`kind` do sistema ou a etapa e o código estendido do SQLite. O aviso omite
+o caminho e a mensagem do SQLite. `IES_SEM_INDICE` não é falha. `entrada_por_id` devolve
 `Option<AceiteDaEntrada>`: `None` é só "sem registro vigente".
 
 - Cada operação abre a conexão, roda **uma transação minúscula** e
@@ -50,6 +50,9 @@ mensagem do SQLite. `IES_SEM_INDICE` não é falha. `entrada_por_id` devolve
   requisição e só depois registra.
 - `journal_mode=WAL` e `busy_timeout` de 2 s permitem vários `ies` ao
   mesmo tempo no mesmo banco.
+- Diante de `SQLITE_BUSY`, o campo `etapa` distingue, por exemplo, a troca
+  para WAL (`ativar_wal`), a preparação do esquema (`migrar_esquema`) e o
+  começo de uma transação de uso do índice (`iniciar_transacao`).
 
 Os testes offline de `src/indice_local/` cobrem isolamento por geração,
 unidade e origem, expiração de recusas, aceite independente das duas formas
