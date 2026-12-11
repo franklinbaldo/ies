@@ -5,9 +5,9 @@ use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     CodificacaoDaTela, ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    FalhaNaTentativa, OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
+    OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
     SubmissaoDerivada, TelaServida, consulta_do_controlador, decodificar_atributo,
-    derivar_submissao_com_action, localizar_formulario, tentar_submissao_via,
+    derivar_submissao_com_action, localizar_formulario,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -332,39 +332,28 @@ fn excluir<'a, V: EnvioDoControle>(
     if confirmar {
         let aviso =
             "Exclusão do grupo de contatos não confirmada. Consulte o catálogo antes de repetir";
-        let resposta = match tentar_submissao_via(submissao, sessao.cookie(), |s, c| {
-            envio.post(s, c)
-        }) {
-            Ok(resposta) => Ok(resposta),
-            Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
-            Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
-                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
-                    .into(),
-            ),
-            Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
-        };
-        let aceite = resposta.and_then(|resposta| {
-            let RespostaDoEnvio::Redirecionamento(retorno) = resposta else {
-                anyhow::bail!("A exclusão não retornou o redirecionamento esperado");
-            };
-            conferir_aceite(&pagina.instalacao, &retorno)
-        });
-        let releitura = (|| {
-            let depois = reler_publicada(sessao, &pagina, colheita, envio)?;
-            ensure!(
-                web::Contexto::do_controle(&pagina.instalacao, &pagina.url)
-                    == web::Contexto::do_controle(&depois.instalacao, &depois.url),
-                "O catálogo relido mudou de escopo"
-            );
-            conferir_exclusao(&pagina.grupos, &depois.grupos, id)
-        })();
-        if let Err(causa) = aceite {
-            return Err(causa.context(format!(
-                "{aviso}. Releitura: {}",
-                crate::catalogo_releitura::verificacao(&releitura)
-            )));
-        }
-        releitura.context(aviso)?;
+        crate::catalogo_releitura::conferir_escrita(
+            envio,
+            submissao,
+            sessao.cookie(),
+            aviso,
+            EnvioDoControle::post,
+            |resposta| {
+                let RespostaDoEnvio::Redirecionamento(retorno) = resposta else {
+                    anyhow::bail!("A exclusão não retornou o redirecionamento esperado");
+                };
+                conferir_aceite(&pagina.instalacao, &retorno)
+            },
+            |envio| {
+                let depois = reler_publicada(sessao, &pagina, colheita, envio)?;
+                ensure!(
+                    web::Contexto::do_controle(&pagina.instalacao, &pagina.url)
+                        == web::Contexto::do_controle(&depois.instalacao, &depois.url),
+                    "O catálogo relido mudou de escopo"
+                );
+                conferir_exclusao(&pagina.grupos, &depois.grupos, id)
+            },
+        )?;
     }
     Ok(Resultado {
         unidade: pagina.unidade,

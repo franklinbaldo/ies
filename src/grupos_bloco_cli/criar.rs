@@ -3,10 +3,10 @@ use super::{Grupo, PaginaDaLista, abrir_lista_via, ler_pagina};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso, FalhaNaTentativa,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
     OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
     SubmissaoDerivada, TelaServida, consulta_do_controlador, derivar_submissao,
-    localizar_formulario, tentar_submissao_via,
+    localizar_formulario,
 };
 use crate::tela_html::{Elemento, arvore};
 use crate::transporte::sessao::ReferenciasDaSessao;
@@ -355,26 +355,18 @@ fn conferir_escrita<V: EnvioDoControle>(
     conferir_aceite: impl FnOnce(&Redirecionamento302) -> anyhow::Result<()>,
     conferir_releitura: impl FnOnce(&mut V) -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
-    let aceite = match tentar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c)) {
-        Ok(RespostaDoEnvio::Redirecionamento(retorno)) => conferir_aceite(&retorno),
-        Ok(_) => Err(anyhow::anyhow!(
-            "A operação não retornou o redirecionamento esperado"
-        )),
-        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
-        Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
-            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
-                .into(),
-        ),
-        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
-    };
-    let releitura = conferir_releitura(envio);
-    if let Err(causa) = aceite {
-        return Err(causa.context(format!(
-            "{aviso}. Releitura: {}",
-            crate::catalogo_releitura::verificacao(&releitura)
-        )));
-    }
-    releitura.context(aviso)
+    crate::catalogo_releitura::conferir_escrita(
+        envio,
+        submissao,
+        sessao.cookie(),
+        aviso,
+        EnvioDoControle::post,
+        |resposta| match resposta {
+            RespostaDoEnvio::Redirecionamento(retorno) => conferir_aceite(&retorno),
+            _ => anyhow::bail!("A operação não retornou o redirecionamento esperado"),
+        },
+        conferir_releitura,
+    )
 }
 
 fn candidato_criado<'a>(
@@ -434,33 +426,29 @@ fn criar_via<'a, V: EnvioDoControle>(
     )?;
     let id_grupo = if confirmar {
         let aviso = "Criação de grupo não confirmada. Consulte a lista antes de repetir";
-        let aceite = match tentar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c))
-        {
-            Ok(RespostaDoEnvio::Redirecionamento(retorno)) => {
-                id_do_aceite(&retorno).map(str::to_owned)
-            }
-            Ok(_) => Err(anyhow::anyhow!(
-                "A criação não retornou o redirecionamento esperado"
-            )),
-            Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
-            Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
-                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
-                    .into(),
-            ),
-            Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
-        };
-        let releitura = reler_integral(sessao, &lista, colheita, envio);
-        let id = match aceite {
-            Ok(id) => id,
-            Err(causa) => {
-                let observacao = releitura.and_then(|depois| {
+        let (id, _) = crate::catalogo_releitura::conferir_com_observacao(
+            envio,
+            submissao,
+            sessao.cookie(),
+            aviso,
+            EnvioDoControle::post,
+            |resposta| match resposta {
+                RespostaDoEnvio::Redirecionamento(retorno) => {
+                    id_do_aceite(&retorno).map(str::to_owned)
+                }
+                _ => anyhow::bail!("A criação não retornou o redirecionamento esperado"),
+            },
+            |envio, id| {
+                let depois = reler_integral(sessao, &lista, colheita, envio)?;
+                if let Some(id) = id {
+                    conferir_criacao(&antes, &depois, id, nome)?;
+                    Ok(Some(id.clone()))
+                } else {
                     Ok(candidato_criado(&antes, &depois, nome)?.map(str::to_owned))
-                });
-                let lido = crate::catalogo_criacao::observacao(observacao, None);
-                return Err(causa.context(format!("{aviso}. Releitura: {lido}")));
-            }
-        };
-        conferir_criacao(&antes, &releitura.context(aviso)?, &id, nome).context(aviso)?;
+                }
+            },
+            |releitura| crate::catalogo_criacao::observacao(releitura, None),
+        )?;
         Some(id)
     } else {
         None

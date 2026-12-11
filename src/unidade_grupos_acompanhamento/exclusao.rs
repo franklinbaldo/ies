@@ -3,9 +3,9 @@ use super::{Catalogo, Grupo, abrir_catalogo, criacao, reler_catalogo};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, FalhaNaTentativa,
-    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
-    decodificar_atributo, derivar_submissao_com_action, tentar_submissao_via,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
+    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, decodificar_atributo,
+    derivar_submissao_com_action,
 };
 use crate::tela_html::arvore;
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
@@ -151,36 +151,29 @@ fn excluir_via<V: EnvioDoControle>(
     let submissao = preparar(&catalogo, grupo)?;
     if confirmar {
         let aviso = "Exclusão sem confirmação por releitura. Confira o catálogo antes de repetir";
-        let resposta = match tentar_submissao_via(submissao, cookie, |s, c| envio.post(s, c)) {
-            Ok(resposta) => Ok(resposta),
-            Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
-            Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
-                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
-                    .into(),
-            ),
-            Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
-        };
-        let aceite = resposta.and_then(|resposta| {
-            let RespostaDoEnvio::Redirecionamento(resposta) = resposta else {
-                anyhow::bail!("A exclusão não retornou o redirecionamento esperado");
-            };
-            conferir_aceite(
-                &catalogo,
-                resposta.localizacao().context("Location ausente")?,
-            )
-        });
-        let releitura =
-            reler_catalogo(&catalogo, url_controle, origem, cookie, colheita, |u, c| {
-                envio.get(u, c)
-            })
-            .and_then(|depois| conferir_lista(&catalogo, &depois, &grupo.id));
-        if let Err(causa) = aceite {
-            return Err(causa.context(format!(
-                "{aviso}. Releitura: {}",
-                crate::catalogo_releitura::verificacao(&releitura)
-            )));
-        }
-        releitura.context(aviso)?;
+        crate::catalogo_releitura::conferir_escrita(
+            envio,
+            submissao,
+            cookie,
+            aviso,
+            EnvioDoControle::post,
+            |resposta| {
+                let RespostaDoEnvio::Redirecionamento(resposta) = resposta else {
+                    anyhow::bail!("A exclusão não retornou o redirecionamento esperado");
+                };
+                conferir_aceite(
+                    &catalogo,
+                    resposta.localizacao().context("Location ausente")?,
+                )
+            },
+            |envio| {
+                let depois =
+                    reler_catalogo(&catalogo, url_controle, origem, cookie, colheita, |u, c| {
+                        envio.get(u, c)
+                    })?;
+                conferir_lista(&catalogo, &depois, &grupo.id)
+            },
+        )?;
     }
     Ok(Resultado {
         unidade: catalogo.lista.unidade.clone(),

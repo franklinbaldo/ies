@@ -8,10 +8,10 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso, FalhaNaTentativa,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
     OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
     SubmissaoDerivada, TelaServida, consulta_do_controlador, derivar_submissao,
-    localizar_formulario, tentar_submissao_via, valor_da_lupa,
+    localizar_formulario, valor_da_lupa,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -326,43 +326,43 @@ fn alterar<'a, V: EnvioDoControle>(
         &contato,
     )?;
     if alteracao.confirmar {
-        let resposta = tentar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let aceite = match resposta {
-            Ok(RespostaDoEnvio::Redirecionamento(retorno)) => {
+        let (_, releitura) = crate::catalogo_releitura::reconciliar_pos_envio(
+            envio,
+            submissao,
+            sessao.cookie(),
+            EnvioDoControle::post,
+            |resposta| {
+                let RespostaDoEnvio::Redirecionamento(retorno) = resposta else {
+                    anyhow::bail!("RetornoDaEdicaoSemRedirecionamento");
+                };
                 conferir_aceite(&retorno, &contexto, &alteracao.id)
-            }
-            Ok(_) => Err(anyhow::anyhow!("RetornoDaEdicaoSemRedirecionamento")),
-            Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro.into()),
-            Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
-                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
-                    .into(),
-            ),
-            Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
-        };
-        let releitura = (|| -> anyhow::Result<_> {
-            let relida = reler_publicada(sessao, &antes, colheita, envio)?;
-            conferir_catalogo(&antes.grupos, &relida.grupos)?;
-            ensure!(
-                web::Contexto::do_controle(&relida.instalacao, &relida.url).as_ref()
-                    == Some(&contexto),
-                "CatalogoRelidoEmOutroContexto"
-            );
-            let grupo = encontrar_grupo(&relida, &alteracao.id)?;
-            let relido = detalhes(&relida, grupo, &contexto, cookie, envio)?;
-            let estado = AlteracaoRelida {
-                descricao_confere: relido.descricao == limpo(&alteracao.descricao),
-                contato_confere: matches!(relido.contatos.as_slice(), [membro]
-                    if membro.id == contato.id && contato::nome_corresponde(&membro.nome, &contato.nome)),
-            };
-            Ok((relida, estado))
-        })();
-        if let Err(causa_do_envio) = aceite {
-            return Err(AlteracaoSemAceite {
-                causa_do_envio,
-                releitura: releitura.map(|(_, estado)| estado),
-            }
-            .into());
-        }
+            },
+            |envio, _| -> anyhow::Result<_> {
+                let relida = reler_publicada(sessao, &antes, colheita, envio)?;
+                conferir_catalogo(&antes.grupos, &relida.grupos)?;
+                ensure!(
+                    web::Contexto::do_controle(&relida.instalacao, &relida.url).as_ref()
+                        == Some(&contexto),
+                    "CatalogoRelidoEmOutroContexto"
+                );
+                let grupo = encontrar_grupo(&relida, &alteracao.id)?;
+                let relido = detalhes(&relida, grupo, &contexto, cookie, envio)?;
+                let estado = AlteracaoRelida {
+                    descricao_confere: relido.descricao == limpo(&alteracao.descricao),
+                    contato_confere: matches!(relido.contatos.as_slice(), [membro]
+                        if membro.id == contato.id && contato::nome_corresponde(&membro.nome, &contato.nome)),
+                };
+                Ok((relida, estado))
+            },
+            Into::into,
+            |causa_do_envio, releitura| {
+                AlteracaoSemAceite {
+                    causa_do_envio,
+                    releitura: releitura.map(|(_, estado)| estado),
+                }
+                .into()
+            },
+        )?;
         let (relida, estado) = releitura.context(ALTERACAO_INCERTA)?;
         ensure!(
             estado.descricao_confere && estado.contato_confere,

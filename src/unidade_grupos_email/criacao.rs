@@ -4,9 +4,8 @@ use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::catalogo_criacao::{Linha, candidato, observacao};
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, FalhaNaTentativa,
-    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
-    derivar_submissao, tentar_submissao_via,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
+    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao,
 };
 use crate::instalacao::Instalacao;
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
@@ -421,85 +420,87 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
     };
     if pedido.confirmar {
         let aviso = "Cadastro sem confirmação por releitura. Confira o catálogo antes de repetir";
-        let resposta = match tentar_submissao_via(submissao, cookie, |s, c| envio.post(s, c)) {
-            Ok(resposta) => Ok(resposta),
-            Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
-            Err(FalhaNaTentativa::RecusaExplicitaDoSei(msg)) => Err(
-                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(msg)
-                    .into(),
-            ),
-            Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
-        };
-        let aceite = resposta.and_then(|resposta| {
-            let RespostaDoEnvio::Redirecionamento(resposta) = resposta else {
-                anyhow::bail!("Cadastro sem redirecionamento");
-            };
-            let id = id_do_retorno(
-                &instalacao,
-                unidade_id,
-                resposta.localizacao().context("Cadastro sem Location")?,
-                acao,
-            )?;
-            if let Some(id_alvo) = pedido.alvo {
-                ensure!(id == id_alvo, "ID da alteração diverge do alvo");
-            } else {
-                ensure!(
-                    catalogo.lista.itens.iter().all(|g| g.id != id),
-                    "ID do cadastro já existia"
-                );
-            }
-            Ok(id)
-        });
-        let mut conferir = |id: Option<&str>,
-                            colheita: &Colheita<'_>|
-         -> anyhow::Result<Option<String>> {
-            let html = transporte::decodificar_resposta(envio.get(&catalogo.url, cookie_valor)?)?;
-            let depois = lista_na_unidade(&html, catalogo.lista.unidade.clone())?;
-            conferir_lista_completa(&depois)?;
-            let id = if let Some(id) = id {
-                id
-            } else {
-                let Some(id) = candidato(
-                    catalogo
-                        .lista
-                        .itens
-                        .iter()
-                        .map(|g| Linha::nova(&g.id, &g.nome, &g.descricao)),
-                    depois
-                        .itens
-                        .iter()
-                        .map(|g| Linha::nova(&g.id, &g.nome, &g.descricao)),
-                    &limpo(pedido.nome),
-                    &limpo(pedido.descricao),
-                )?
-                else {
-                    return Ok(None);
+        let (_, id) = crate::catalogo_releitura::conferir_com_observacao(
+            envio,
+            submissao,
+            cookie,
+            aviso,
+            EnvioDoControle::post,
+            |resposta| {
+                let RespostaDoEnvio::Redirecionamento(resposta) = resposta else {
+                    anyhow::bail!("Cadastro sem redirecionamento");
                 };
-                id
-            };
-            let item = depois
-                .itens
-                .iter()
-                .find(|g| g.id == id)
-                .context("ID ausente da lista relida")?;
-            let detalhes =
-                consulta::consultar_linha(&instalacao, &depois.unidade, item, cookie, |u, c| {
-                    conferir_unidade_url(u, unidade_id)
-                        .map_err(|_| FalhaTransporte::OrigemNaoAutorizada)?;
-                    envio.get(u, c)
-                })?;
-            conferir_leitura(&detalhes, item, pedido)?;
-            consulta::colher_oferta(&instalacao, item, colheita);
-            Ok(Some(id.to_owned()))
-        };
-        resultado.id = match aceite {
-            Ok(id) => conferir(Some(&id), colheita).context(aviso)?,
-            Err(causa) => {
-                let releitura = conferir(pedido.alvo, &Colheita::nenhuma());
-                let lido = observacao(releitura, pedido.alvo);
-                return Err(causa.context(format!("{aviso}. Releitura: {lido}")));
-            }
-        };
+                let id = id_do_retorno(
+                    &instalacao,
+                    unidade_id,
+                    resposta.localizacao().context("Cadastro sem Location")?,
+                    acao,
+                )?;
+                if let Some(id_alvo) = pedido.alvo {
+                    ensure!(id == id_alvo, "ID da alteração diverge do alvo");
+                } else {
+                    ensure!(
+                        catalogo.lista.itens.iter().all(|g| g.id != id),
+                        "ID do cadastro já existia"
+                    );
+                }
+                Ok(id)
+            },
+            |envio, id_aceito| {
+                let nenhuma = Colheita::nenhuma();
+                let (id, alvo_colheita) = if let Some(id) = id_aceito {
+                    (Some(id.as_str()), colheita)
+                } else {
+                    (pedido.alvo, &nenhuma)
+                };
+                let html =
+                    transporte::decodificar_resposta(envio.get(&catalogo.url, cookie_valor)?)?;
+                let depois = lista_na_unidade(&html, catalogo.lista.unidade.clone())?;
+                conferir_lista_completa(&depois)?;
+                let id = if let Some(id) = id {
+                    id
+                } else {
+                    let Some(id) = candidato(
+                        catalogo
+                            .lista
+                            .itens
+                            .iter()
+                            .map(|g| Linha::nova(&g.id, &g.nome, &g.descricao)),
+                        depois
+                            .itens
+                            .iter()
+                            .map(|g| Linha::nova(&g.id, &g.nome, &g.descricao)),
+                        &limpo(pedido.nome),
+                        &limpo(pedido.descricao),
+                    )?
+                    else {
+                        return Ok(None);
+                    };
+                    id
+                };
+                let item = depois
+                    .itens
+                    .iter()
+                    .find(|g| g.id == id)
+                    .context("ID ausente da lista relida")?;
+                let detalhes = consulta::consultar_linha(
+                    &instalacao,
+                    &depois.unidade,
+                    item,
+                    cookie,
+                    |u, c| {
+                        conferir_unidade_url(u, unidade_id)
+                            .map_err(|_| FalhaTransporte::OrigemNaoAutorizada)?;
+                        envio.get(u, c)
+                    },
+                )?;
+                conferir_leitura(&detalhes, item, pedido)?;
+                consulta::colher_oferta(&instalacao, item, alvo_colheita);
+                Ok(Some(id.to_owned()))
+            },
+            |releitura| observacao(releitura, pedido.alvo),
+        )?;
+        resultado.id = id;
     }
     Ok(resultado)
 }

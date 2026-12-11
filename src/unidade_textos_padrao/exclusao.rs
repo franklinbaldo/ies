@@ -1,9 +1,9 @@
 //! Exclusão individual oferecida na linha da lista da unidade.
 use super::*;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, FalhaNaTentativa,
-    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
-    decodificar_atributo, derivar_submissao_com_action, tentar_submissao_via,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
+    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, decodificar_atributo,
+    derivar_submissao_com_action,
 };
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 
@@ -122,56 +122,48 @@ fn excluir_via<V: EnvioDoControle>(
     let submissao = preparar(&catalogo, item)?;
     if confirmar {
         let aviso = "Exclusão sem confirmação por releitura. Confira o catálogo antes de repetir";
-        let resposta = match tentar_submissao_via(submissao, cookie, |s, c| envio.post(s, c)) {
-            Ok(resposta) => Ok(resposta),
-            Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
-            Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
-                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
-                    .into(),
-            ),
-            Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
-        };
-        let aceite = resposta.and_then(|resposta| {
-            let RespostaDoEnvio::Redirecionamento(resposta) = resposta else {
-                anyhow::bail!("A exclusão não retornou o redirecionamento esperado");
-            };
-            let loc = resposta
-                .localizacao()
-                .context("Resposta de exclusão sem Location")?;
-            conferir_endereco_relativo_por(
-                &catalogo.instalacao,
-                loc,
-                ACAO,
-                CHAVE_UNIDADE,
-                &catalogo.unidade_id,
-            )?;
-            let (_, query) = loc
-                .split_once('?')
-                .context("Redirecionamento sem parâmetros")?;
-            ensure!(
-                ConsultaDoControlador::ler(query)?.unico("acao_origem")? == EXCLUIR.como_na_url(),
-                "O redirecionamento não corresponde à exclusão"
-            );
-            Ok(())
-        });
-        let releitura = (|| {
-            let html =
-                transporte::decodificar_resposta(envio.get(&catalogo.url, cookie.valor()?)?)?;
-            let depois = ler_lista(
-                &catalogo.instalacao,
-                &html,
-                &catalogo.unidade_id,
-                catalogo.lista.unidade.clone(),
-            )?;
-            conferir_lista(&catalogo.lista, &depois, id)
-        })();
-        if let Err(causa) = aceite {
-            return Err(causa.context(format!(
-                "{aviso}. Releitura: {}",
-                crate::catalogo_releitura::verificacao(&releitura)
-            )));
-        }
-        releitura.context(aviso)?;
+        crate::catalogo_releitura::conferir_escrita(
+            envio,
+            submissao,
+            cookie,
+            aviso,
+            EnvioDoControle::post,
+            |resposta| {
+                let RespostaDoEnvio::Redirecionamento(resposta) = resposta else {
+                    anyhow::bail!("A exclusão não retornou o redirecionamento esperado");
+                };
+                let loc = resposta
+                    .localizacao()
+                    .context("Resposta de exclusão sem Location")?;
+                conferir_endereco_relativo_por(
+                    &catalogo.instalacao,
+                    loc,
+                    ACAO,
+                    CHAVE_UNIDADE,
+                    &catalogo.unidade_id,
+                )?;
+                let (_, query) = loc
+                    .split_once('?')
+                    .context("Redirecionamento sem parâmetros")?;
+                ensure!(
+                    ConsultaDoControlador::ler(query)?.unico("acao_origem")?
+                        == EXCLUIR.como_na_url(),
+                    "O redirecionamento não corresponde à exclusão"
+                );
+                Ok(())
+            },
+            |envio| {
+                let html =
+                    transporte::decodificar_resposta(envio.get(&catalogo.url, cookie.valor()?)?)?;
+                let depois = ler_lista(
+                    &catalogo.instalacao,
+                    &html,
+                    &catalogo.unidade_id,
+                    catalogo.lista.unidade.clone(),
+                )?;
+                conferir_lista(&catalogo.lista, &depois, id)
+            },
+        )?;
     }
     Ok(Resultado {
         unidade: catalogo.lista.unidade,

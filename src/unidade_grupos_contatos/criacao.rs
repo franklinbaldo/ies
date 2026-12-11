@@ -6,10 +6,10 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso, FalhaNaTentativa,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
     OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
     SubmissaoDerivada, TelaServida, consulta_do_controlador, derivar_submissao,
-    localizar_formulario, tentar_submissao_via, valor_da_lupa,
+    localizar_formulario, valor_da_lupa,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -335,46 +335,44 @@ fn criar<'a, V: EnvioDoControle>(
     let id_grupo = if cadastro.confirmar {
         let aviso =
             "Cadastro do grupo de contatos não confirmado. Consulte o catálogo antes de repetir";
-        let resposta = match tentar_submissao_via(s, sessao.cookie(), |s, c| envio.post(s, c)) {
-            Ok(resposta) => Ok(resposta),
-            Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
-            Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Err(
-                crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem)
-                    .into(),
-            ),
-            Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
-        };
-        let aceite = resposta.and_then(|resposta| {
-            let RespostaDoEnvio::Redirecionamento(retorno) = resposta else {
-                anyhow::bail!("O cadastro não retornou o redirecionamento esperado");
-            };
-            Ok(id_do_aceite(&antes.instalacao, &retorno)?.to_owned())
-        });
-        let id_aceito = aceite.as_ref().ok().map(String::as_str);
-        let releitura = reler_publicada(sessao, &antes, colheita, envio).and_then(|relida| {
-            let criado = conferir_leitura(&antes, &relida, id_aceito, cadastro, &contato, |url| {
-                crate::transporte::decodificar_resposta(envio.get(url, cookie)?)
-                    .context("DetalheDoCandidatoNaoLido")
-            })?;
-            if let (Some(_), Some(grupo)) = (id_aceito, criado) {
-                super::ofertas::guardar(
-                    indice,
-                    sessao,
-                    &relida.unidade,
-                    std::slice::from_ref(grupo),
-                );
-            }
-            Ok(criado.map(|grupo| grupo.id.clone()))
-        });
-        if let Err(causa) = aceite {
-            let observacao =
+        let (_, id_grupo) = crate::catalogo_releitura::conferir_com_observacao(
+            envio,
+            s,
+            sessao.cookie(),
+            aviso,
+            EnvioDoControle::post,
+            |resposta| {
+                let RespostaDoEnvio::Redirecionamento(retorno) = resposta else {
+                    anyhow::bail!("O cadastro não retornou o redirecionamento esperado");
+                };
+                Ok(id_do_aceite(&antes.instalacao, &retorno)?.to_owned())
+            },
+            |envio, id_aceito| {
+                let id_aceito = id_aceito.map(String::as_str);
+                let relida = reler_publicada(sessao, &antes, colheita, envio)?;
+                let criado =
+                    conferir_leitura(&antes, &relida, id_aceito, cadastro, &contato, |url| {
+                        crate::transporte::decodificar_resposta(envio.get(url, cookie)?)
+                            .context("DetalheDoCandidatoNaoLido")
+                    })?;
+                if let (Some(_), Some(grupo)) = (id_aceito, criado) {
+                    super::ofertas::guardar(
+                        indice,
+                        sessao,
+                        &relida.unidade,
+                        std::slice::from_ref(grupo),
+                    );
+                }
+                Ok(criado.map(|grupo| grupo.id.clone()))
+            },
+            |releitura| {
                 crate::catalogo_releitura::descrever(&releitura, |candidato| match candidato {
                     Some(id) => format!("candidato {id}"),
                     None => "catálogo sem novo grupo".to_owned(),
-                });
-            return Err(causa.context(format!("{aviso}. Releitura: {observacao}")));
-        }
-        releitura.context(aviso)?
+                })
+            },
+        )?;
+        id_grupo
     } else {
         None
     };
