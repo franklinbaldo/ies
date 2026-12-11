@@ -99,3 +99,185 @@ fn login_forcado_pode_substituir_a_conta_que_o_relogin_recusa() {
         declarada.vinculo_da_conta(AUTENTICADO)
     );
 }
+
+fn publicar_sessao_concorrente(ambiente: &Ambiente, cookie: &str, credenciais: &str) {
+    let _trava = gravacao::travar_o_login(&ambiente.arquivos.url_controle, Duration::ZERO).unwrap();
+    let credenciais = Credenciais::interpretar(credenciais).unwrap();
+    gravacao::gravar(
+        &ambiente.arquivos,
+        ORIGEM,
+        &url_do_controle(),
+        cookie,
+        Some(&credenciais),
+    )
+    .unwrap();
+}
+
+const OUTRA_CONTA: &str = "usuario=outra.conta\nsenha=senha-nova\norgao=ORGAO-A\n";
+
+#[test]
+fn relogin_reusa_geracao_concorrente_da_mesma_conta() {
+    let ambiente = sessao_gravada(true);
+    let r = roteiro(vec![
+        vec![Ok(tela_de_login())],
+        vec![Ok(r200(&controle("UNIDADE-TESTE"), &[]))],
+    ]);
+    let (_, nota) = executar(&ambiente, Some(&ambiente.credenciais), None, &r, || {
+        publicar_sessao_concorrente(&ambiente, AUTENTICADO, CREDENCIAIS);
+    })
+    .unwrap();
+    assert_eq!(
+        nota,
+        Some(NotaDoRelogin {
+            relogin: false,
+            antes: 1,
+            releitura: 1,
+        })
+    );
+    let r = r.into_inner();
+    assert!(r.esgotado());
+    assert_eq!(r.pedidos[0].cookie, VENCIDO);
+    assert_eq!(r.pedidos[1].cookie, AUTENTICADO);
+}
+
+#[test]
+fn relogin_recusa_geracao_concorrente_de_outra_conta() {
+    let ambiente = sessao_gravada(true);
+    let r = roteiro(vec![vec![Ok(tela_de_login())]]);
+    let erro = executar(&ambiente, Some(&ambiente.credenciais), None, &r, || {
+        publicar_sessao_concorrente(&ambiente, AUTENTICADO, OUTRA_CONTA);
+    })
+    .unwrap_err();
+    assert!(matches!(
+        erro,
+        FalhaDaLeitura::Relogin(ErroLogin::Transporte(
+            FalhaTransporte::ContinuidadeDaContaNaoConfirmada
+        ))
+    ));
+    assert_eq!(r.borrow().sequencia(), [format!("GET {}", url_vencida())]);
+    assert!(r.borrow().esgotado());
+    assert_eq!(Ambiente::ler(&ambiente.arquivos.cookie).trim(), AUTENTICADO);
+}
+
+#[test]
+fn releitura_preserva_a_conta_apos_outra_invocacao_trocar_a_unidade() {
+    let ambiente = sessao_gravada(true);
+    let r = roteiro(vec![
+        vec![Ok(tela_de_login())],
+        vec![Ok(r200(&controle("UNIDADE-NOVA"), &[]))],
+    ]);
+    let (unidade, nota) = executar(&ambiente, Some(&ambiente.credenciais), None, &r, || {
+        let _trava =
+            gravacao::travar_o_login(&ambiente.arquivos.url_controle, Duration::ZERO).unwrap();
+        gravacao::regravar_url_do_controle(&ambiente.arquivos, &url_do_controle(), VENCIDO)
+            .unwrap();
+    })
+    .unwrap();
+    assert_eq!(unidade, "UNIDADE-NOVA");
+    assert!(!nota.unwrap().relogin);
+    assert_eq!(
+        r.borrow().sequencia(),
+        [
+            format!("GET {}", url_vencida()),
+            format!("GET {}", url_do_controle())
+        ]
+    );
+    assert_eq!(r.borrow().pedidos[1].cookie, VENCIDO);
+    assert!(r.borrow().esgotado());
+}
+
+#[test]
+fn releitura_confere_o_retrato_se_houver_outra_troca_apos_liberar_a_trava() {
+    let ambiente = sessao_gravada(true);
+    let r = roteiro(vec![vec![Ok(tela_de_login())]]);
+    let contexto = ContextoDoRelogin {
+        arquivos: &ambiente.arquivos,
+        credenciais: Some(&ambiente.credenciais),
+        unidade_esperada: None,
+        espera_do_lock: Duration::from_millis(200),
+        indice: &IndiceLocal::desligado(),
+    };
+    let erro = crate::sessao_login::relogin::ler_com_relogin_com_oferta(
+        &contexto,
+        &mut Compartilhado(&r),
+        &|| r.borrow().pedidos.len(),
+        crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso::sessao_encerrada,
+        || {
+            let lido = ler_controle(&r, &ambiente.arquivos);
+            if r.borrow().pedidos.len() == 1 && lido.as_ref().is_err_and(|e| e.sessao_encerrada()) {
+                publicar_sessao_concorrente(&ambiente, AUTENTICADO, CREDENCIAIS);
+            }
+            lido
+        },
+        |relogado| {
+            assert!(matches!(
+                relogado,
+                crate::sessao_login::Relogado::GeracaoJaTrocada
+            ));
+            publicar_sessao_concorrente(&ambiente, "PHPSESSID=terceira", OUTRA_CONTA);
+            None
+        },
+    )
+    .unwrap_err();
+    assert!(matches!(
+        erro,
+        FalhaDaLeitura::Leitura {
+            erro: crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso::Transporte(
+                FalhaTransporte::ContinuidadeDaContaNaoConfirmada
+            ),
+            nota: Some(NotaDoRelogin {
+                relogin: false,
+                antes: 1,
+                releitura: 0,
+            }),
+        }
+    ));
+    assert_eq!(r.borrow().sequencia(), [format!("GET {}", url_vencida())]);
+    assert!(r.borrow().esgotado());
+}
+
+#[test]
+fn relogin_de_sessao_legada_confere_a_conta_recém_vinculada_na_releitura() {
+    let ambiente = sessao_gravada(false);
+    let r = roteiro(vec![vec![Ok(tela_de_login())], login_unb()]);
+    let contexto = ContextoDoRelogin {
+        arquivos: &ambiente.arquivos,
+        credenciais: Some(&ambiente.credenciais),
+        unidade_esperada: None,
+        espera_do_lock: Duration::from_millis(200),
+        indice: &IndiceLocal::desligado(),
+    };
+    let erro = crate::sessao_login::relogin::ler_com_relogin_com_oferta(
+        &contexto,
+        &mut Compartilhado(&r),
+        &|| r.borrow().pedidos.len(),
+        crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso::sessao_encerrada,
+        || ler_controle(&r, &ambiente.arquivos),
+        |relogado| {
+            assert!(matches!(
+                relogado,
+                crate::sessao_login::Relogado::LoginRealizado { .. }
+            ));
+            publicar_sessao_concorrente(&ambiente, "PHPSESSID=terceira", OUTRA_CONTA);
+            None
+        },
+    )
+    .unwrap_err();
+    assert!(matches!(
+        erro,
+        FalhaDaLeitura::Leitura {
+            erro: crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso::Transporte(
+                FalhaTransporte::ContinuidadeDaContaNaoConfirmada
+            ),
+            nota: Some(NotaDoRelogin {
+                relogin: true,
+                antes: 6,
+                releitura: 0,
+            }),
+        }
+    ));
+    let mut esperada = vec![format!("GET {}", url_vencida())];
+    esperada.extend(sequencia_do_login());
+    assert_eq!(r.borrow().sequencia(), esperada);
+    assert!(r.borrow().esgotado());
+}

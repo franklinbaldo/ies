@@ -27,9 +27,10 @@ Contrato: [relogin único nas leituras](../../../contracts/cli/sessao-login.md#r
   conta própria, e cada login são 5 a 7 pedidos.
 - **relogin-unico-com-geracao-sob-lock (escolhida):** depois da falha
   tipada, o lock do `ies login`; sob ele, a geração gravada é comparada
-  com a do início do comando. Mudou: outro processo já relogou, a leitura
-  usa a sessão nova sem login. Igual: um login, gravação da nova geração e
-  a leitura recomeça do início, uma vez.
+  com a do retrato da primeira tentativa. Quando outro processo já
+  substituiu a sessão, a leitura usa o retrato novo sem login se a
+  continuidade da conta conferir. Quando a geração continua igual,
+  o login grava a nova sessão. A leitura recomeça uma vez.
 - **relogin-sem-conferir-geracao:** relogar sempre que a leitura falha.
   Dois agentes que veem a mesma sessão vencida fariam dois logins
   seguidos; o segundo descartaria a sessão que o primeiro acabou de gravar.
@@ -61,12 +62,13 @@ sem marcador.
 
 1. Um orquestrador sem rede própria
    ([`src/sessao_login/relogin.rs`](../../../src/sessao_login/relogin.rs)):
-   lê a geração gravada, roda a leitura, e só se o subcódigo é um dos
+   registra o retrato coerente usado na leitura, e só se o subcódigo é um dos
    dois de sessão encerrada **e** o arquivo de credenciais existe, chama
    o relogin de [`fluxo.rs`](../../../src/sessao_login/fluxo.rs) (lock,
    conferência da geração, login sem o GET de conferência, `--unidade`
    conferida antes de gravar, gravação e colheita). A leitura roda de novo
-   uma vez; o resultado, qualquer que seja, é o do comando.
+   uma vez. O leitor de sessão confere a continuidade da conta no
+   retrato usado pela nova tentativa, sem manter a trava durante o HTTP.
 2. A classificação é pelo **subcódigo tipado**, não pela mensagem: cada um
    dos dois nasce de um único erro (`PaginaDeLoginRecebidaNoControle`
    do transporte e `SessaoEncerrada` dos fluxos), inclusive aninhada nos
@@ -123,9 +125,9 @@ sem marcador.
   evidência (na PEN4, as duas sessões valiam juntas).
 - **Cloudflare (PEN2 a PEN4):** o relogin acrescenta o login (6 pedidos
   na família PEN) à rajada do comando; nenhum bloqueio no ensaio.
-- A comparação de geração tem uma janela: se outro processo grava entre a
-  leitura da geração e a primeira leitura da sessão, a releitura usa a
-  sessão que acabou de falhar e sai com o erro. Rever se aparecer.
+- Marcadores sem vínculo de conta preservam a política de reúso legado.
+  A primeira autenticação deste IES que grava o vínculo habilita a
+  verificação para as próximas sessões.
 - Rever se o SEI publicar outra forma de sessão vencida (outra entrada
   de login no `Location` do Controle, por exemplo), se a escrita
   ganhar fluxo idempotente verificável ou se o lock precisar de outro

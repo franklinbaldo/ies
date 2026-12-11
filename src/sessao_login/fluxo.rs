@@ -12,6 +12,7 @@ use crate::formulario_web::{SubmissaoDerivada, TelaServida};
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
 use crate::transporte::contagem::ContagemDeRequisicoes;
+use crate::transporte::sessao::continuidade::{ProvaDaSessao, ler_prova};
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
 use std::io::Cursor;
 
@@ -437,23 +438,27 @@ pub(crate) struct ControleDoRelogin {
     pub(crate) mime: String,
 }
 
-/// Relogin de uma leitura que achou a sessão encerrada: sob o lock, a
-/// geração gravada é comparada com `inicial` (a do início do comando);
-/// se mudou, outro processo já relogou e nada é pedido. Senão, o login
-/// pela raiz, sem o GET de conferência (a leitura já viu a sessão vencida).
+/// Relogin de uma leitura que achou a sessão encerrada. Sob o lock, o
+/// retrato gravado precisa ser compatível com a conta da primeira leitura.
+/// Uma geração já substituída dispensa autenticação.
 pub(super) fn relogar<T: TransporteDeLogin>(
     pedido: &PedidoDeLogin<'_>,
-    inicial: Option<&str>,
+    inicial: ProvaDaSessao,
     indice: &IndiceLocal,
     transporte: &mut T,
-) -> Result<Relogado, ErroLogin> {
+) -> Result<(Relogado, ProvaDaSessao), ErroLogin> {
     let origem = crate::arquivo_privado::ler(&pedido.arquivos.origem, 512)
         .map_err(ErroLogin::OrigemIlegivel)?;
     let origem = origem.trim();
     let instalacao = Instalacao::interpretar(origem).ok_or(ErroLogin::OrigemNaoAutorizada)?;
     let _trava = travar_o_login(&pedido.arquivos.url_controle, pedido.espera_do_lock)?;
-    if gravacao::geracao_gravada(pedido.arquivos).as_deref() != inicial {
-        return Ok(Relogado::GeracaoJaTrocada);
+    let atual = ler_prova(pedido.arquivos)?;
+    inicial.conferir(atual.as_ref())?;
+    let Some(atual) = atual else {
+        return Ok((Relogado::GeracaoJaTrocada, inicial));
+    };
+    if atual.geracao != inicial.geracao {
+        return Ok((Relogado::GeracaoJaTrocada, atual));
     }
     let (unidade, controle) = logar_e_gravar(
         pedido,
@@ -463,7 +468,12 @@ pub(super) fn relogar<T: TransporteDeLogin>(
         transporte,
         Autenticacao::Renovar,
     )?;
-    Ok(Relogado::LoginRealizado { unidade, controle })
+    let esperada = gravacao::geracao_do_par(&controle.cookie, &controle.url);
+    let renovada = ler_prova(pedido.arquivos)?
+        .filter(|prova| prova.geracao == esperada)
+        .ok_or(FalhaTransporte::SessaoTrocadaDuranteALeitura)?;
+    inicial.conferir(Some(&renovada))?;
+    Ok((Relogado::LoginRealizado { unidade, controle }, renovada))
 }
 
 /// Colheita do Controle já lido (nenhum pedido); nunca falha o login.

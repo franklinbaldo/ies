@@ -66,17 +66,9 @@ pub(crate) fn geracao_da_sessao(cookie: &str) -> String {
     sha256(cookie)
 }
 
-/// Exceção inventariada (#183): o marcador de geração não é um arquivo de
-/// sessão de transporte. O login o lê diretamente para comparar pares URL/
-/// cookie e decidir reaproveitamento ou relogin; não é um GET da aplicação.
-///
-/// Geração dos arquivos de sessão como estão agora: os SHA-256 do cookie
-/// e da URL do Controle (os do marcador), sem rede. `None` se um deles
-/// falta ou está vazio. Comparada antes do relogin de uma leitura, vale
-/// também para a sessão preparada fora do `ies login` (sem marcador).
-pub(crate) fn geracao_gravada(arquivos: &ArquivosDeAcesso) -> Option<String> {
-    let (cookie, url) = par_gravado(arquivos)?;
-    Some(format!("{}:{}", sha256(&cookie), sha256(&url)))
+/// Identidade de um par já lido, incluindo mudanças de URL na mesma sessão.
+pub(crate) fn geracao_do_par(cookie: &str, url: &str) -> String {
+    format!("{}:{}", sha256(cookie), sha256(url))
 }
 
 fn par_gravado(arquivos: &ArquivosDeAcesso) -> Option<(String, String)> {
@@ -103,6 +95,8 @@ struct Marcador {
     url_controle_sha256: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     vinculo_da_conta: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    continuidade_da_conta: Option<String>,
 }
 
 struct PublicacaoDaGeracao {
@@ -141,6 +135,13 @@ pub(crate) enum ErroMarcadorDaSessao {
 pub(crate) fn marcador_confere(marcador: &str, url: &str, cookie: &str) -> bool {
     serde_json::from_str::<Marcador>(marcador)
         .is_ok_and(|m| m.cookie_sha256 == sha256(cookie) && m.url_controle_sha256 == sha256(url))
+}
+
+/// Continuidade de um marcador já conferido com o par. O vínculo antigo
+/// permite preservar a prova na primeira renovação após a migração.
+pub(crate) fn continuidade_do_marcador(marcador: &str) -> Option<String> {
+    let m = serde_json::from_str::<Marcador>(marcador).ok()?;
+    m.continuidade_da_conta.or(m.vinculo_da_conta)
 }
 
 /// `false` se o marcador existe e não corresponde a estes conteúdos (ou é
@@ -287,12 +288,17 @@ fn preparar_geracao(
 ) -> Result<PublicacaoDaGeracao, ErroLogin> {
     let geracao_caminho = caminho_ao_lado(&arquivos.url_controle, ".geracao");
     let anterior = ler_marcador(arquivos).map_err(ErroLogin::MarcadorDaSessaoIlegivel)?;
+    let vinculo_da_conta = credenciais.map(|credenciais| credenciais.vinculo_da_conta(cookie));
+    let continuidade_da_conta =
+        continuidade_da_conta_anterior(anterior.as_ref(), arquivos, instalacao, credenciais)
+            .or_else(|| vinculo_da_conta.clone());
     let marcador = Marcador {
         geracao: anterior.as_ref().map_or(1, |m| m.geracao + 1),
         instalacao: instalacao.to_owned(),
         cookie_sha256: sha256(cookie),
         url_controle_sha256: sha256(url),
-        vinculo_da_conta: credenciais.map(|credenciais| credenciais.vinculo_da_conta(cookie)),
+        vinculo_da_conta,
+        continuidade_da_conta,
     };
     let json = serde_json::to_string(&marcador).map_err(|erro| {
         ErroLogin::SerializacaoDaSessaoFalhou(ArquivoPrivado::UrlControle, erro.classify())
@@ -325,11 +331,13 @@ fn preparar_geracao(
             cookie_sha256: marcador.cookie_sha256.clone(),
             url_controle_sha256: marcador.url_controle_sha256.clone(),
             vinculo_da_conta: marcador.vinculo_da_conta.clone(),
+            continuidade_da_conta: marcador.continuidade_da_conta.clone(),
         };
         if let Some((cookie, url)) = par_gravado(arquivos) {
             inicial.cookie_sha256 = sha256(&cookie);
             inicial.url_controle_sha256 = sha256(&url);
             inicial.vinculo_da_conta = None;
+            inicial.continuidade_da_conta = None;
         }
         let papel = ArquivoPrivado::UrlControle;
         let json = serde_json::to_string(&inicial)
@@ -346,6 +354,31 @@ fn preparar_geracao(
         numero: marcador.geracao,
         parciais,
     })
+}
+
+/// Só herda continuidade se o marcador anterior descreve o par que ainda
+/// está publicado e comprova a mesma instalação e conta usando o cookie antigo.
+fn continuidade_da_conta_anterior(
+    anterior: Option<&Marcador>,
+    arquivos: &ArquivosDeAcesso,
+    instalacao: &str,
+    credenciais: Option<&Credenciais>,
+) -> Option<String> {
+    let anterior = anterior?;
+    let credenciais = credenciais?;
+    let (cookie, url) = par_gravado(arquivos)?;
+    let vinculo_atual = credenciais.vinculo_da_conta(&cookie);
+    if anterior.cookie_sha256 != sha256(&cookie)
+        || anterior.url_controle_sha256 != sha256(&url)
+        || anterior.instalacao != instalacao
+        || anterior.vinculo_da_conta.as_deref() != Some(vinculo_atual.as_str())
+    {
+        return None;
+    }
+    anterior
+        .continuidade_da_conta
+        .clone()
+        .or_else(|| anterior.vinculo_da_conta.clone())
 }
 
 #[cfg(test)]
@@ -412,5 +445,45 @@ mod tests {
         assert_eq!(nova.url_do_controle(), url_nova);
         assert_eq!(nova.cookie().valor(), Ok(cookie_novo));
         assert!(mesma_geracao(arquivos, &url_nova, cookie_novo));
+    }
+
+    #[test]
+    fn continuidade_persiste_e_marcador_legado_migra_pelo_vinculo() {
+        let ambiente = Ambiente::novo();
+        let arquivos = &ambiente.arquivos;
+        let url = url_do_controle();
+        let conta = Credenciais::interpretar("usuario=u\nsenha=s\norgao=O\n").unwrap();
+        let outra = Credenciais::interpretar("usuario=v\nsenha=s\norgao=O\n").unwrap();
+        gravar(arquivos, ORIGEM, &url, "PHPSESSID=UM", Some(&conta)).unwrap();
+        let marcador_path = caminho_ao_lado(&arquivos.url_controle, ".geracao");
+        let primeiro = Ambiente::ler(&marcador_path);
+        let continuidade = continuidade_do_marcador(&primeiro).unwrap();
+
+        // Simula marcador criado antes do campo novo: o vínculo antigo é a
+        // prova para migrar sem trocar o identificador na renovação.
+        let mut legado: serde_json::Value = serde_json::from_str(&primeiro).unwrap();
+        legado
+            .as_object_mut()
+            .unwrap()
+            .remove("continuidade_da_conta");
+        let legado = format!("{}\n", serde_json::to_string(&legado).unwrap());
+        std::fs::write(&marcador_path, &legado).unwrap();
+        assert_eq!(
+            continuidade_do_marcador(&legado),
+            serde_json::from_str::<Marcador>(&legado)
+                .unwrap()
+                .vinculo_da_conta
+        );
+
+        gravar(arquivos, ORIGEM, &url, "PHPSESSID=DOIS", Some(&conta)).unwrap();
+        let segundo = Ambiente::ler(&marcador_path);
+        assert_eq!(
+            continuidade_do_marcador(&segundo),
+            Some(continuidade.clone())
+        );
+
+        gravar(arquivos, ORIGEM, &url, "PHPSESSID=OUTRO", Some(&outra)).unwrap();
+        let terceiro = Ambiente::ler(&marcador_path);
+        assert_ne!(continuidade_do_marcador(&terceiro), Some(continuidade));
     }
 }

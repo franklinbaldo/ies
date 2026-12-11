@@ -224,8 +224,8 @@ Vale para `ies processo NUP`, `processo buscar`, `documento DOC`,
 sem `--confirmar` (a prévia também não, para não misturar sessões entre a
 prévia e a escrita), saem com o erro tipado e o agente decide.
 
-1. No início do comando, a geração gravada: os SHA-256 do cookie e da URL
-   do Controle (os do marcador), lidos dos arquivos, sem rede.
+1. O comando registra a geração e o vínculo da conta a partir do
+   retrato coerente que a primeira tentativa usa.
 2. A leitura roda. Só `PaginaDeLoginRecebidaNoControle`,
    `ControleRedirecionadoParaOLogin` e o marcador `SessaoEncerrada`
    disparam o relogin (decisão por `match` em cada tipo de erro:
@@ -243,8 +243,10 @@ prévia e a escrita), saem com o erro tipado e o agente decide.
    anterior, sem lock e sem pedido a mais. Arquivo presente e inválido
    (permissão, link, formato) sai com a falha tipada dele.
 4. O lock do login (até 120 s). Sob o lock, a geração gravada é
-   comparada com a do passo 1. **Mudou**: outro processo já relogou; a
-   leitura usa a sessão nova e nada é pedido. **Igual**: se o marcador
+   comparada com a do passo 1. **Mudou**: a CLI usa a sessão nova sem
+   login se ela conserva o vínculo da conta inicial. Quando a sessão
+   inicial é legada e não tem vínculo, a releitura mantém a
+   compatibilidade. **Igual**: se o marcador
    vincula a sessão a uma conta, o relogin confere instalação, usuário e
    órgão das credenciais. Divergência encerra a leitura com
    `ContaConfiguradaDiferenteDaSessao` antes do primeiro pedido de login.
@@ -253,6 +255,12 @@ prévia e a escrita), saem com o erro tipado e o agente decide.
    segue os passos 3 a 5 do fluxo de login, confere `--unidade`, grava a
    geração e colhe o Controle obtido.
 5. A leitura recomeça **do início, uma vez**, relendo sessão e índice.
+   Cada retrato usado na releitura precisa conservar a continuidade da
+   sessão conferida sob a trava. Depois de renovar uma sessão legada,
+   a CLI já usa o vínculo recém-gravado. Se a continuidade divergir
+   ou faltar em uma sessão que tinha vínculo, a CLI devolve
+   `ContinuidadeDaContaNaoConfirmada` antes de enviar pedidos com
+   esse retrato.
    Quando este comando renova a sessão, `unidade atual` usa a unidade
    já conferida pelo Controle do login e dispensa a releitura.
    Se falhar de novo (qualquer falha), sai com o erro, sem segundo login.
