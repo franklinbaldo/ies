@@ -67,6 +67,20 @@ por conta própria e podia registrar links sob a geração errada.
   regrava a URL com o cookie do retrato (antes, relia o cookie do disco).
 - O `ies login` não usa o retrato: lê sob o lock que os escritores pegam.
 
+## Leitura direta durante a troca de unidade
+
+`unidade atual` e `status --verificar-controle-web` tentam compartilhar
+`<url-controle>.lock` quando o arquivo já existe. A tentativa é imediata
+e não cria arquivo. Se um escritor detém a trava, a leitura encerra
+com `AtualizacaoDaSessaoEmAndamento` antes do GET.
+Os leitores que conseguem compartilhar a trava mantêm o retrato protegido
+durante o GET e a coleta de ofertas. A trava é liberada antes de publicar
+a saída ou de tentar renovar uma sessão vencida.
+
+A conferência por marcador continua obrigatória. Uma leitura iniciada
+antes de existir o arquivo de trava usa o caminho anterior. A coordenação
+é local ao perfil. Consulte a [prova da troca concorrente](../../../tests/aies_unidade_cli/troca_e_abertura_concorrente.rs).
+
 ## Lacuna: sessão sem marcador
 
 Sessão preparada fora do `ies login` (três arquivos escritos à mão, sem

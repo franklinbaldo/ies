@@ -48,17 +48,18 @@ Na troca confirmada, o POST e os dois redirecionamentos são conferidos até
 um Controle que mostra a unidade pedida. Só depois a CLI grava a URL desse
 Controle e atualiza o marcador com o mesmo cookie; portanto, há uma janela
 entre a mudança remota comprovada e a publicação local. O lock atual serializa
-essa jornada com login, renovação e outra troca confirmada, mas os comandos
-comuns apenas capturam um retrato coerente dos arquivos e não adquirem o lock.
+essa jornada com login, renovação e outra troca confirmada.
+`unidade atual` e `status --verificar-controle-web` compartilham a trava
+existente durante o GET. Se o escritor já detém a trava, esses comandos
+terminam com `AtualizacaoDaSessaoEmAndamento`, antes de consultar o Controle.
+Os demais leitores usam o retrato dos arquivos.
 [Fluxo da troca](../../src/unidade_trocar_cli.rs) · [Publicação](../../src/sessao_login/gravacao.rs) · [Leitura coerente](../decisoes/sessao-login/leitura-coerente-da-sessao.md)
 
 Os testes cobrem a coerência do retrato diante da gravação concorrente e a
-validação dos redirecionamentos e do Controle novo. Não há ensaio de uma
-jornada comum já iniciada enquanto a troca ocorre. Assim, a documentação e
-os testes não estabelecem como o SEI trataria uma requisição posterior dessa
-jornada com contexto antigo; não se deve inferir daí que ela seria aplicada,
-recusada ou que mudaria novamente a unidade. A coordenação local também não
-impede que outro cliente com acesso à mesma sessão remota altere a unidade.
+validação dos redirecionamentos, a leitura posterior da unidade nova e
+a recusa de leitura durante uma troca iniciada no mesmo perfil. Uma leitura
+iniciada antes da criação do arquivo de trava e clientes externos à mesma
+trava local seguem sujeitos à mudança remota de unidade.
 
 Se a URL nova for publicada e a atualização do marcador falhar, o leitor
 recusa o par inconsistente. Um login forçado grava um par coerente. O
