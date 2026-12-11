@@ -108,9 +108,15 @@ leitura de verificação reconcilia, uma vez.
 | Resposta | Situação lida depois | Saída | Resultado |
 | --- | --- | --- | --- |
 | Esperada | sem a unidade da sessão | 0 | `alterado: true` |
-| Não esperada | sem a unidade da sessão | 0 | `alterado: true`, `reconciliado_por_leitura: true`, `falha_do_envio` |
-| Qualquer | com a unidade da sessão | 1 | `ConclusaoNaoAplicada` (com `falha_do_envio`, se houver) |
-| Qualquer | leitura falhou ou situação não lida | 1 | `NaoConfirmadoNaConclusao` (campo `verificacao`: `VerificacaoPorLeitura`) |
+| Ambígua ou não reconhecida | sem a unidade da sessão | 0 | `alterado: true`, `reconciliado_por_leitura: true`, `falha_do_envio` |
+| Qualquer, exceto recusa explícita | com a unidade da sessão | 1 | `ConclusaoNaoAplicada` (com `falha_do_envio`, se houver) |
+| Esperada ou ambígua | leitura falhou ou situação não lida | 1 | `NaoConfirmadoNaConclusao` (campo `verificacao`: `VerificacaoPorLeitura`) |
+| Recusa explícita `ValidacaoRecusadaPeloSei` | qualquer, inclusive leitura indisponível | 1 | `ConclusaoRecusadaPeloSei`, com `falha_do_envio` e `verificacao` |
+
+Uma recusa explícita `ValidacaoRecusadaPeloSei` tem precedência sobre o estado
+relido. A mudança observada pode ter vindo de outra ação; não é recibo para o
+POST recusado. Falhas ambíguas de transporte e respostas não reconhecidas
+continuam sendo reconciliadas pela leitura, sem repetir a escrita.
 
 Um SEI que processe a escrita depois da leitura não é detectável: antes de
 repetir à mão, conferir com `ies processo NUP`. Falha **antes** da escrita

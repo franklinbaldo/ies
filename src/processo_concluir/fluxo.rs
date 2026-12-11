@@ -12,7 +12,8 @@ use super::tela::{
 use super::{DesfechoDaConclusao, FormaDaConclusao, PedidoDaConclusao, ProcessoConcluido};
 use crate::arvore_processo::{ConcluirNaBarra, ler_funcao_de_concluir};
 use crate::formulario_web::{
-    RespostaDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
+    ErroSubmissaoFormulario, FalhaNaTentativa, RespostaDoEnvio, SubmissaoDerivada, TelaServida,
+    derivar_submissao, tentar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -156,19 +157,15 @@ fn derivar_pela_tela<V: EnvioDoProcesso>(
     .map_err(ErroConcluir::Formulario)
 }
 
-/// Um único POST. `Ok(None)`: o 302 esperado; `Ok(Some(falha))`: o pedido
-/// saiu e a resposta não é a esperada; `Err`: nada saiu.
+/// Um único POST. `Ok(None)` indica o 302 esperado. `Ok(Some(falha))` indica
+/// falha após chamar o transporte. `Err` indica falha antes dessa chamada.
 fn enviar<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     sessao: &SessaoDoProcesso<'_>,
     submissao: SubmissaoDerivada,
     id: &str,
 ) -> Result<Option<FalhaDoEnvio>, ErroConcluir> {
-    let mut enviado = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |s, c| {
-        enviado = true;
-        rede.post(s, c)
-    });
+    let resposta = tentar_submissao_via(submissao, sessao.cookie, |s, c| rede.post(s, c));
     match resposta {
         Ok(RespostaDoEnvio::Redirecionamento(r)) => {
             Ok(
@@ -177,8 +174,8 @@ fn enviar<V: EnvioDoProcesso>(
             )
         }
         Ok(RespostaDoEnvio::Html(_)) => Ok(Some(FalhaDoEnvio::RespostaSemRedirecionamento)),
-        Err(erro) if enviado => Ok(Some(FalhaDoEnvio::Envio(erro))),
-        Err(erro) => Err(ErroConcluir::Formulario(erro)),
+        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Ok(Some(FalhaDoEnvio::Envio(erro))),
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => Err(ErroConcluir::Formulario(erro)),
     }
 }
 
@@ -190,6 +187,16 @@ fn conciliar(
     falha: Option<FalhaDoEnvio>,
     verificacao: VerificacaoPorLeitura,
 ) -> Result<DesfechoDaConclusao, ErroConcluir> {
+    if let Some(
+        falha_do_envio @ FalhaDoEnvio::Envio(ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_)),
+    ) = falha
+    {
+        return Err(ErroConcluir::ConclusaoRecusadaPeloSei {
+            aberto_em: aberto_em.to_vec(),
+            falha_do_envio,
+            verificacao: Box::new(verificacao),
+        });
+    }
     let depois = match verificacao {
         VerificacaoPorLeitura::Lida(siglas) => siglas,
         nao_lida @ (VerificacaoPorLeitura::SituacaoNaoLida(_)

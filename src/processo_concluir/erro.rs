@@ -83,6 +83,13 @@ pub(crate) enum ErroConcluir {
         depois: Vec<String>,
         falha_do_envio: Option<FalhaDoEnvio>,
     },
+    /// O SEI recusou explicitamente a escrita; a releitura é informativa,
+    /// mas não transforma a recusa desta tentativa em sucesso.
+    ConclusaoRecusadaPeloSei {
+        aberto_em: Vec<String>,
+        falha_do_envio: FalhaDoEnvio,
+        verificacao: Box<VerificacaoPorLeitura>,
+    },
     /// Saída 3: a escrita saiu e a leitura não decide o efeito.
     NaoConfirmadoNaConclusao {
         aberto_em: Vec<String>,
