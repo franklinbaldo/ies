@@ -39,7 +39,7 @@ pub(crate) struct TipoEscolhido {
 
 /// A lista pode trazer somente os tipos usados. Somente uma lista marcada
 /// como completa permite concluir pela ausência de nome.
-fn lista_completa(html: &str) -> bool {
+pub(crate) fn lista_completa(html: &str) -> bool {
     let tem_completa = html.contains("exibirTiposProcedimento('U')")
         || html.contains("exibirTiposProcedimento(&quot;U&quot;)");
     let tem_curta = html.contains("exibirTiposProcedimento('T')")
