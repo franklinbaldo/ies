@@ -38,8 +38,9 @@ fn post_antigo_nao_exclui_acompanhamento_novo() {
     )
     .unwrap();
 
+    let hash = crate::protocolo_sintetico::INFRA_HASH;
     let excluir = format!(
-        "controlador.php?acao=acompanhamento_excluir&id_procedimento=10&infra_unidade_atual={UNIDADE_ATUAL}&infra_hash={HASH}"
+        "controlador.php?acao=acompanhamento_excluir&acao_origem=acompanhamento_gerenciar&id_procedimento=10&infra_unidade_atual={UNIDADE_ATUAL}&infra_hash={hash}"
     );
     assert_eq!(
         responder(
@@ -54,9 +55,7 @@ fn post_antigo_nao_exclui_acompanhamento_novo() {
         crate::Estado::Redirecionamento
     );
 
-    let cadastrar = format!(
-        "controlador.php?acao=acompanhamento_cadastrar&id_procedimento=10&infra_unidade_atual={UNIDADE_ATUAL}&infra_hash={HASH}"
-    );
+    let cadastrar = url_cadastrar("10");
     assert_eq!(
         responder(
             "POST",
