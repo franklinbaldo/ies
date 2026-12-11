@@ -46,6 +46,11 @@ pub(crate) enum ErroCancelar {
     CancelamentoNaoAplicado {
         falha_do_envio: Option<FalhaDoCancelamento>,
     },
+    CancelamentoRecusadoPeloSei {
+        #[source]
+        causa: ErroSubmissaoFormulario,
+        verificacao: Box<VerificacaoDoCancelamento>,
+    },
     /// Depois da escrita houve mudança ambígua ou a leitura não pôde decidir.
     NaoConfirmado {
         falha_do_envio: Option<FalhaDoCancelamento>,

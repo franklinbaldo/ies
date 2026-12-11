@@ -259,6 +259,15 @@ fn reconciliar(
     mut feito: DocumentoCancelado,
     falha: Option<FalhaDoCancelamento>,
 ) -> Result<DocumentoCancelado, ErroCancelar> {
+    if let Some(FalhaDoCancelamento::Envio(
+        causa @ crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(_),
+    )) = falha
+    {
+        return Err(ErroCancelar::CancelamentoRecusadoPeloSei {
+            causa,
+            verificacao: Box::new(verificacao),
+        });
+    }
     match verificacao {
         Ver::Lida {
             cancelamento: Cancelamento::Cancelado { motivo: ref lido },
