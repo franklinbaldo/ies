@@ -17,12 +17,18 @@ completo para identificar o contato. O nome do grupo aceita 50 unidades UTF-16,
 e a descrição opcional aceita 250.
 
 Na bancada, acrescente `--confirmar`. O IES confere o ID e a âncora do 302,
-abre o catálogo pelo Controle e confere o nome, a descrição e o contato na
-consulta do mesmo grupo. O catálogo mantém a sequência de IDs após exclusões.
-Se a criação ficar incerta, consulte o catálogo antes de repetir.
+relê o catálogo e confere o nome, a descrição e o contato na consulta do
+mesmo grupo. O catálogo mantém a sequência de IDs após exclusões.
+
+Se faltar o aceite do POST, o erro conserva a causa. Quando a releitura
+encontra um único ID novo, preserva os demais grupos e confere os dados
+pedidos, o erro informa o ID como candidato. Consulte o grupo antes de
+repetir. A confirmação exige o 302 esperado.
 
 Com `--json`, a saída inclui `unidade`, `id_grupo`, `nome`, `descricao`,
 `contato`, `confirmado` e `requisicoes`. A prévia faz quatro requisições,
-incluindo a consulta AJAX. A confirmação com releitura faz oito.
+incluindo a consulta AJAX. A confirmação com a mesma oferta do catálogo
+faz sete requisições, assim como a tentativa sem aceite que encontra um
+candidato com detalhes conferidos.
 
 Consulte a [evidência da criação](../evidencias/grupo_contato-criar.md).

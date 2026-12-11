@@ -285,6 +285,41 @@ fn id_do_redirecionamento(
     Ok(id.to_owned())
 }
 
+fn candidato<'a>(
+    antes: &Catalogo,
+    depois: &'a Catalogo,
+    nome: &str,
+) -> anyhow::Result<Option<&'a str>> {
+    ensure!(
+        antes.lista.itens.iter().all(|grupo| depois
+            .lista
+            .itens
+            .iter()
+            .any(|atual| grupo.id == atual.id && grupo.nome == atual.nome)),
+        "O catálogo relido não preservou os grupos anteriores"
+    );
+    match depois
+        .lista
+        .itens
+        .len()
+        .checked_sub(antes.lista.itens.len())
+    {
+        Some(0) => Ok(None),
+        Some(1) => {
+            let mut novos = depois
+                .lista
+                .itens
+                .iter()
+                .filter(|atual| !antes.lista.itens.iter().any(|grupo| grupo.id == atual.id));
+            match novos.next() {
+                Some(grupo) if grupo.nome == nome && novos.next().is_none() => Ok(Some(&grupo.id)),
+                _ => anyhow::bail!("O catálogo relido não contém um candidato inequívoco"),
+            }
+        }
+        _ => anyhow::bail!("O catálogo relido não contém um candidato inequívoco"),
+    }
+}
+
 fn editar_via<'a, V: EnvioDoControle>(
     url_controle: &str,
     origem: &str,
@@ -367,7 +402,7 @@ fn editar_via<'a, V: EnvioDoControle>(
             grupo,
         )
     });
-    let mut conferir = |id: &str| -> anyhow::Result<()> {
+    let releitura = (|| -> anyhow::Result<Catalogo> {
         let antes = escopo(&catalogo.url)?;
         let relido = reler_catalogo(
             &catalogo,
@@ -379,12 +414,18 @@ fn editar_via<'a, V: EnvioDoControle>(
         )?;
         completo(&relido)?;
         ensure!(
-            escopo(&relido.url)? == antes
-                && relido
-                    .lista
-                    .itens
-                    .iter()
-                    .any(|grupo| grupo.id == id && grupo.nome == nome),
+            escopo(&relido.url)? == antes,
+            "O catálogo relido mudou de escopo"
+        );
+        Ok(relido)
+    })();
+    let conferir = |relido: Catalogo, id: &str| -> anyhow::Result<()> {
+        ensure!(
+            relido
+                .lista
+                .itens
+                .iter()
+                .any(|grupo| grupo.id == id && grupo.nome == nome),
             "Grupo novo ausente do catálogo relido"
         );
         Ok(())
@@ -392,14 +433,26 @@ fn editar_via<'a, V: EnvioDoControle>(
     let id = match aceite {
         Ok(id) => id,
         Err(causa) => {
-            let Some(alvo) = grupo else {
-                return Err(causa.context(contexto));
+            let observacao = if let Some(alvo) = grupo {
+                format!(
+                    "{:?}",
+                    releitura.and_then(|relido| conferir(relido, &alvo.id))
+                )
+            } else {
+                match releitura
+                    .and_then(|relido| Ok(candidato(&catalogo, &relido, nome)?.map(str::to_owned)))
+                {
+                    Ok(Some(id)) => format!("candidato {id}"),
+                    Ok(None) => "catálogo sem novo grupo".to_owned(),
+                    Err(erro) => format!("Err({erro:?})"),
+                }
             };
-            let releitura = conferir(&alvo.id);
-            return Err(causa.context(format!("{contexto}. Releitura: {releitura:?}")));
+            return Err(causa.context(format!("{contexto}. Releitura: {observacao}")));
         }
     };
-    conferir(&id).context(contexto)?;
+    releitura
+        .and_then(|relido| conferir(relido, &id))
+        .context(contexto)?;
     resultado.id = Some(id);
     resultado.confirmado = true;
     Ok(resultado)
