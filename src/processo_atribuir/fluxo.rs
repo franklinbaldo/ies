@@ -5,8 +5,8 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{AbertoEm, EnderecoDaArvore, ErroAtribuirNaBarra};
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
-    ErroSubmissaoFormulario, Redirecionamento302, RespostaDoEnvio, consulta_do_controlador,
-    enviar_submissao_via,
+    ErroSubmissaoFormulario, FalhaNaTentativa, Redirecionamento302, RespostaDoEnvio,
+    consulta_do_controlador, tentar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -163,11 +163,7 @@ pub(crate) fn executar_previa<V: EnvioDoProcesso>(
 
     // O envio consome o formulário uma única vez. Mesmo falhando a
     // resposta, a escrita pode ter ocorrido: reler, nunca repetir.
-    let mut enviado = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |s, cookie| {
-        enviado = true;
-        rede.post(s, cookie)
-    });
+    let resposta = tentar_submissao_via(submissao, sessao.cookie, |s, cookie| rede.post(s, cookie));
     // A releitura mede estado, mas não a autoria da mudança. Mesmo
     // quando o POST cai sem resposta, outro agente pode produzir o mesmo
     // resultado: só um 302 positivamente vinculado a esta escrita permite
@@ -186,8 +182,10 @@ pub(crate) fn executar_previa<V: EnvioDoProcesso>(
         // ele foi aplicado; guardar a causa e reler somente para
         // registrar o estado possivelmente residual, nunca para afirmar
         // autoria por coincidência.
-        Err(erro) if enviado => (Some(erro), false),
-        Err(erro) => return Err(ErroProcessoAtribuir::Formulario(erro)),
+        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => (Some(erro), false),
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => {
+            return Err(ErroProcessoAtribuir::Formulario(erro));
+        }
     };
 
     // A leitura de prova faz GET novo, nunca reutiliza o estado anterior.

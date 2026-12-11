@@ -15,7 +15,8 @@ use crate::arvore_processo::{
     ler_link_de_assinar, tela_do_documento,
 };
 use crate::formulario_web::{
-    RespostaDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
+    FalhaNaTentativa, RespostaDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao,
+    tentar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -186,18 +187,14 @@ fn enviar<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     submissao: SubmissaoDerivada,
 ) -> Result<Option<FalhaDoEnvio>, ErroAssinar> {
-    let mut enviado = false;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie, |s, c| {
-        enviado = true;
-        rede.post(s, c)
-    });
+    let resposta = tentar_submissao_via(submissao, sessao.cookie, |s, c| rede.post(s, c));
     match resposta {
         Ok(RespostaDoEnvio::Html(html)) => {
             Ok((!assinatura_realizada(&html)).then_some(FalhaDoEnvio::RespostaSemFinalizacao))
         }
         Ok(RespostaDoEnvio::Redirecionamento(_)) => Ok(Some(FalhaDoEnvio::Redirecionamento)),
-        Err(erro) if enviado => Ok(Some(FalhaDoEnvio::Envio(erro))),
-        Err(erro) => Err(ErroAssinar::Formulario(erro)),
+        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Ok(Some(FalhaDoEnvio::Envio(erro))),
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => Err(ErroAssinar::Formulario(erro)),
     }
 }
 

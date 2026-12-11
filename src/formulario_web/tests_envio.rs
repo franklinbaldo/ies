@@ -88,6 +88,31 @@ fn enviar_com(status_code: i32, html_: &str) -> (Result<String, ErroSubmissaoFor
 const RESULTADO: &str = "<html><table class='pesquisaResultado'><tr><td>x</td></tr></table></html>";
 
 #[test]
+fn tentativa_distingue_cookie_ausente_de_falha_do_transporte() {
+    let (_pasta, arquivo) = cookie();
+    let chamadas = Cell::new(0);
+    let falhar = |_, _: &str| {
+        chamadas.set(chamadas.get() + 1);
+        Err::<RespostaDoPost<Cursor<Vec<u8>>>, _>(FalhaTransporte::Rede)
+    };
+    let sem_cookie = CookieDaSessao::ler(&arquivo.with_file_name("ausente"));
+    assert!(matches!(
+        tentar_submissao_via(submissao(), &sem_cookie, falhar),
+        Err(FalhaNaTentativa::AntesDoTransporte(_))
+    ));
+    assert_eq!(chamadas.get(), 0);
+
+    let cookie = CookieDaSessao::ler(&arquivo);
+    assert!(matches!(
+        tentar_submissao_via(submissao(), &cookie, falhar),
+        Err(FalhaNaTentativa::AposChamarTransporte(
+            ErroSubmissaoFormulario::Transporte(FalhaTransporte::Rede)
+        ))
+    ));
+    assert_eq!(chamadas.get(), 1);
+}
+
+#[test]
 fn resposta_com_marcador_de_resultado_e_aceita_com_uma_chamada() {
     let (r, n) = enviar_com(200, RESULTADO);
     assert_eq!(r.unwrap(), RESULTADO);
