@@ -34,9 +34,9 @@ IES](estados-do-ies.md).
 | Opção em `ies documento DOC` | Estado que determina a leitura ou a saída |
 | --- | --- |
 | `--html-privado ARQUIVO` | O arquivo local é a fonte da identidade e do texto. A CLI exige um único número SEI e confere o título do HTML. `--saida` grava um texto privado local. [Leitura local](../../src/documento_html_privado_cli.rs) |
-| `--versao N` | A barra do documento precisa oferecer a lista de versões. A CLI segue o link da versão solicitada e confere o número da versão na resposta. `--saida` publica a foto HTML da versão lida. [Versões](../../contracts/cli/documento-obter-versoes.md) |
+| `--versao N` | A barra do documento precisa oferecer a lista de versões. A CLI segue o link da versão solicitada e confere o número no rodapé se ele for publicado. `--saida` publica a foto HTML da versão lida. [Versões](../../contracts/cli/documento-obter-versoes.md) |
 | `--com-propriedades` | A barra precisa oferecer um formulário de cadastro, cuja rota depende do tipo e da situação do documento. As propriedades só são publicadas depois de conferir o cadastro lido. [Leitura Web](../../contracts/cli/documento-obter-web.md) |
-| `--ocultar-inacessiveis` | No lote, só a indisponibilidade de acesso omite um item. Cancelamento, sessão encerrada e identidade divergente continuam sendo erros. [Leitura em lote](../../contracts/cli/documento-obter-web.md) |
+| `--ocultar-inacessiveis` | No lote, só é omitido o item cujo nó foi identificado e cujo conteúdo está sem `.src` publicado. Cancelamento, sessão encerrada e identidade divergente continuam sendo erros. [Leitura em lote](../../contracts/cli/documento-obter-web.md) |
 | `--sem-cache` | A leitura deixa de gravar automaticamente o conteúdo no cache. A opção `--saida` ainda pode publicar o arquivo solicitado. [Cache do documento](../../contracts/cli/documento-obter-web.md) |
 
 ## Consultas da unidade ativa
