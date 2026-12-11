@@ -38,6 +38,39 @@ struct Incluido {
     id_documento: String,
 }
 
+#[derive(Debug, serde::Serialize)]
+struct EvidenciaDoLote {
+    documentos_observados: Vec<Incluido>,
+    processos_sem_prova: Vec<String>,
+    resposta_post_reconhecida: bool,
+    identidades_distintas: bool,
+    requisicoes: u8,
+}
+
+impl EvidenciaDoLote {
+    fn erro(&self, causa: anyhow::Error, json: bool) -> anyhow::Error {
+        if json {
+            let resultado = serde_json::json!(self);
+            return causa.context(format!("InclusaoMultiplaIncerta: {resultado}"));
+        }
+        let mut linhas =
+            vec!["InclusaoMultiplaIncerta: confira as árvores antes de repetir.".into()];
+        for item in &self.documentos_observados {
+            linhas.push(format!(
+                "Documento observado em {}: {}",
+                item.processo, item.documento
+            ));
+        }
+        if !self.processos_sem_prova.is_empty() {
+            linhas.push(format!(
+                "Sem prova: {}",
+                self.processos_sem_prova.join(", ")
+            ));
+        }
+        causa.context(linhas.join("\n"))
+    }
+}
+
 fn recibo_humano(
     unidade: &str,
     tipo: &str,
@@ -157,7 +190,9 @@ fn tela_com_mime<'a>(
 
 pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
     use crate::colheita_do_controle::Colheita;
-    use crate::formulario_web::{RespostaDoEnvio, enviar_submissao_via};
+    use crate::formulario_web::{
+        FalhaNaTentativa, RespostaDoEnvio, enviar_submissao_via, tentar_submissao_via,
+    };
     use crate::processo_concluir::escrita::{Contador, leitura};
     use crate::processo_concluir_cli::com_sessao;
     use crate::processo_obter::{
@@ -167,8 +202,6 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
     use crate::transporte::envio_post::ler_tela_via;
     use crate::visao_do_controle::{EnvioDoControle as _, EnvioHttps};
     use crate::{Documento, DocumentoAcao, Domain};
-    const INCERTO: &str =
-        "InclusaoMultiplaIncerta: confira as árvores de todos os processos antes de repetir";
 
     let Domain::Documento(Documento {
         acao:
@@ -261,12 +294,22 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
             let mut incluidos = Vec::new();
             if *confirmar {
                 let retorno =
-                    enviar_submissao_via(post, sessao.cookie, |p, cookie| rede.post(p, cookie));
+                    tentar_submissao_via(post, sessao.cookie, |p, cookie| rede.post(p, cookie));
+                let mut falha = match retorno {
+                    Ok(RespostaDoEnvio::Redirecionamento(r))
+                        if aceito(r.localizacao(), r.url_do_envio()) =>
+                    {
+                        None
+                    }
+                    Ok(_) => Some(anyhow::anyhow!("Resposta da geração não reconhecida")),
+                    Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro.into()),
+                    Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Some(erro.into()),
+                };
+                let resposta_post_reconhecida = falha.is_none();
+                let mut processos_sem_prova = Vec::new();
                 // Consulta todos os destinos após o único POST, mesmo se a resposta se perder.
-                let efeitos: Vec<_> = alvos
-                    .iter()
-                    .zip(&originais)
-                    .map(|(alvo, (antes, endereco))| {
+                for (alvo, (antes, endereco)) in alvos.iter().zip(&originais) {
+                    let efeito = (|| {
                         let pedido = leitura(&alvo.nup, Some(&unidade), false);
                         let arvore = if let Some(endereco) = endereco
                             && let Some(atual) = reler_arvore_publicada_com_unidade(
@@ -277,17 +320,29 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                             ler_arvore(alvo, &mut rede)?.0
                         };
                         ocorrido(alvo, antes, &arvore, tipo)
-                    })
-                    .collect();
-                let RespostaDoEnvio::Redirecionamento(r) = retorno.context(INCERTO)? else {
-                    anyhow::bail!(INCERTO);
-                };
-                ensure!(aceito(r.localizacao(), r.url_do_envio()), INCERTO);
-                incluidos = efeitos
-                    .into_iter()
-                    .collect::<Result<_>>()
-                    .context(INCERTO)?;
-                ensure!(conferir_identidades_do_lote(&incluidos), INCERTO);
+                    })();
+                    match efeito {
+                        Ok(incluido) => incluidos.push(incluido),
+                        Err(erro) => {
+                            processos_sem_prova.push(alvo.nup.as_str().to_owned());
+                            falha.get_or_insert(erro);
+                        }
+                    }
+                }
+                let identidades_distintas = conferir_identidades_do_lote(&incluidos);
+                if !identidades_distintas {
+                    falha.get_or_insert_with(|| anyhow::anyhow!("Identidades repetidas no lote"));
+                }
+                if let Some(causa) = falha {
+                    return Err(EvidenciaDoLote {
+                        documentos_observados: incluidos,
+                        processos_sem_prova,
+                        resposta_post_reconhecida,
+                        identidades_distintas,
+                        requisicoes: rede.feitas(),
+                    }
+                    .erro(causa, cli.json));
+                }
             }
             let estado = if *confirmar { "confirmado" } else { "previa" };
             if cli.json {
