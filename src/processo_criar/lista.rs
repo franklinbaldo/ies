@@ -39,7 +39,7 @@ pub(crate) struct TipoEscolhido {
 
 /// A lista pode trazer somente os tipos usados. Somente uma lista marcada
 /// como completa permite concluir pela ausência de nome.
-fn lista_completa(html: &str) -> bool {
+pub(crate) fn lista_completa(html: &str) -> bool {
     let tem_completa = html.contains("exibirTiposProcedimento('U')")
         || html.contains("exibirTiposProcedimento(&quot;U&quot;)");
     let tem_curta = html.contains("exibirTiposProcedimento('T')")
@@ -82,9 +82,14 @@ fn ancoras_do_catalogo(
     if tabela.nome() != "table" || tabelas.next().is_some() {
         return Err(ErroListaDeTipos::TabelaDeTiposAusenteOuRepetida);
     }
-    Ok(tabela
+    let mut ancoras = tabela
         .elementos("a")
-        .filter(|handle| handle.tem_classe("ancoraOpcao")))
+        .filter(|handle| handle.tem_classe("ancoraOpcao"))
+        .peekable();
+    if ancoras.peek().is_none() {
+        return Err(ErroListaDeTipos::ListaIncompleta);
+    }
+    Ok(ancoras)
 }
 
 fn nome_da_ancora(handle: crate::tela_html::Elemento<'_>) -> String {
@@ -220,12 +225,36 @@ mod tests {
 
     #[test]
     fn tipo_ausente_so_na_lista_completa() {
+        let outra_opcao = "<a class='ancoraOpcao' href='#' onclick='escolher(4)'>Outro</a>";
         assert_eq!(
             tipo_na_lista(
-                &crate::tela_html::HtmlServido::de_teste(&tela("", true)),
+                &crate::tela_html::HtmlServido::de_teste(&tela(outra_opcao, true)),
                 "Outro"
             ),
+            Ok(TipoEscolhido {
+                nome: "Outro".into(),
+                escolha: EscolhaDoTipo::Formulario("4".into()),
+            })
+        );
+        assert_eq!(
+            tipo_na_lista(
+                &crate::tela_html::HtmlServido::de_teste(&tela(outra_opcao, true)),
+                "Ausente"
+            ),
             Err(ErroListaDeTipos::TipoNaoOferecido)
+        );
+    }
+
+    #[test]
+    fn marcador_de_lista_completa_sem_opcoes_nao_prova_catalogo_vazio() {
+        let html = crate::tela_html::HtmlServido::de_teste(&tela("", true));
+        assert!(matches!(
+            tipos_publicados(&html),
+            Err(ErroListaDeTipos::ListaIncompleta)
+        ));
+        assert_eq!(
+            tipo_na_lista(&html, "Ausente"),
+            Err(ErroListaDeTipos::ListaIncompleta)
         );
     }
 

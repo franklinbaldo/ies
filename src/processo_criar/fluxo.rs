@@ -13,7 +13,7 @@ use crate::processo_criar_cadastro::{
 };
 use crate::processo_criar_hipotese::{ErroHipotese, resolver as resolver_hipotese};
 use crate::processo_criar_interessados::resolver as resolver_interessados;
-use crate::processo_criar_lista::{ErroListaDeTipos, EscolhaDoTipo, tipo_na_lista};
+use crate::processo_criar_lista::{ErroListaDeTipos, EscolhaDoTipo, lista_completa, tipo_na_lista};
 use crate::processo_criar_menu::link_de_iniciar;
 
 use crate::transporte::decodificar_resposta;
@@ -195,7 +195,7 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
         (Some(controle), unidade, lista)
     };
     let escolhido = match tipo_na_lista(&lista.html, pedido.tipo) {
-        Err(ErroListaDeTipos::ListaIncompleta) => {
+        Err(ErroListaDeTipos::ListaIncompleta) if !lista_completa(&lista.html) => {
             let resposta = enviada(
                 envio,
                 cookie,
