@@ -3,9 +3,12 @@ use super::*;
 
 // Mantém a transação bloqueadora viva durante a chamada síncrona do
 // índice. Não depende de sleeps, escalonamento ou alteração do timeout.
-fn conferir_busy(indice: &IndiceLocal, pronto: bool) {
+fn conferir_busy(indice: &IndiceLocal) {
     assert!(!indice.ligado());
-    assert_eq!(indice.pronto.get(), pronto);
+    assert!(matches!(
+        &*indice.disponibilidade.borrow(),
+        DisponibilidadeDoIndice::FalhaTerminal
+    ));
     assert_eq!(
         serde_json::json!(indice.avisos()),
         serde_json::json!([{
@@ -37,7 +40,7 @@ fn busy_ao_preparar_banco_delete_com_leitor_ativo() {
 
     let novo = IndiceLocal::em(caminho.clone());
     novo.registrar_processo(&instalacao(), "N2", "20");
-    conferir_busy(&novo, false);
+    conferir_busy(&novo);
 
     leitura.rollback().unwrap();
     drop(bloqueador);
@@ -56,7 +59,10 @@ fn busy_com_escritor_wal_preserva_o_link_confirmado() {
     let pronto = IndiceLocal::em(caminho.clone());
     pronto.registrar_processo(&instalacao(), "N1", "10");
     assert!(pronto.ligado());
-    assert!(pronto.pronto.get());
+    assert!(matches!(
+        &*pronto.disponibilidade.borrow(),
+        DisponibilidadeDoIndice::Pronto(_)
+    ));
     let sei = instalacao();
     let chave = ChaveDoLink {
         geracao_sessao: "geracao-teste",
@@ -101,10 +107,10 @@ fn busy_com_escritor_wal_preserva_o_link_confirmado() {
 
     let novo = IndiceLocal::em(caminho.clone());
     novo.registrar_processo(&instalacao(), "N2", "20");
-    conferir_busy(&novo, true);
+    conferir_busy(&novo);
 
     pronto.registrar_processo(&instalacao(), "N2", "20");
-    conferir_busy(&pronto, true);
+    conferir_busy(&pronto);
 
     escrita.rollback().unwrap();
     drop(bloqueador);
