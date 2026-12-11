@@ -13,8 +13,9 @@ o mesmo ID, que contém um formulário de estado exclusivamente sintético.
 A action vincula ID e unidade; um POST condicional muda somente o estado.
 Reativação com nome ativo duplicado é recusada. Não remove identidade.
 O 302 sozinho não prova escrita: a CLI relê a lista por GET independente,
-confere o estado pedido, nome, cor e demais linhas. Falha na tentativa
-ou releitura não emite recibo e exige conferência antes de repetir.
+confere o estado pedido, nome, cor e demais linhas. Se faltar o aceite depois
+da tentativa, o erro conserva a causa e o resultado da releitura.
+Confira o marcador antes de repetir.
 JSON: unidade, id, estado_anterior, estado_pedido, previa, alterado,
 requisicoes. Nominal cinco requisições; prévia/no-op duas.
 

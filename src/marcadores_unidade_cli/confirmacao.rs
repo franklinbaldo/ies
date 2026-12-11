@@ -1,13 +1,50 @@
-//! Candidato parcial privado #880, base 55b0d8f4. Não compilado.
-//! Destino: `src/marcadores_unidade_cli/confirmacao.rs`.
-//! Requer `AcaoDoSei::MarcadorAlterar` e inclusão do submódulo no pai.
-//! Nenhuma rede nesta peça; a CLI deve chamar o guard antes de enviar.
+//! Evidências de aceite e releitura do catálogo de marcadores.
 use super::{FalhaLeitura, url_publicada};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::{id_decimal_do_controlador, menciona_acao};
+use crate::formulario_web::{
+    FalhaNaTentativa, RespostaDoEnvio, SubmissaoDerivada, tentar_submissao_via,
+};
 use crate::instalacao::Instalacao;
 use crate::marcadores_unidade::{Estado, Lista, Marcador};
 use crate::tela_html::{HtmlServido, arvore};
+use crate::transporte::{envio_post, sessao::CookieDaSessao};
+use anyhow::Context;
+
+pub(super) fn conferir_escrita(
+    submissao: SubmissaoDerivada,
+    cookie: &CookieDaSessao,
+    aviso: &str,
+    conferir_aceite: impl FnOnce(RespostaDoEnvio) -> anyhow::Result<()>,
+    conferir_releitura: impl FnOnce() -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    let aceite = match tentar_submissao_via(submissao, cookie, envio_post::enviar_post) {
+        Ok(resposta) => conferir_aceite(resposta),
+        Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro).context(aviso),
+        Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
+    };
+    let releitura = conferir_releitura();
+    if let Err(causa) = aceite {
+        return Err(causa.context(format!("{aviso}. Releitura: {releitura:?}")));
+    }
+    releitura.context(aviso)
+}
+
+pub(super) fn aceite_da_lista(
+    resposta: RespostaDoEnvio,
+    instalacao: &Instalacao,
+) -> anyhow::Result<()> {
+    let RespostaDoEnvio::Redirecionamento(r) = resposta else {
+        anyhow::bail!("RetornoInesperado");
+    };
+    url_publicada(
+        r.localizacao().context("RetornoAusente")?,
+        r.url_do_envio(),
+        instalacao,
+        AcaoDoSei::MarcadorListar,
+    )?;
+    Ok(())
+}
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub(super) enum ErroConfirmacao {

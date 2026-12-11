@@ -40,6 +40,11 @@ invocação posterior com `--confirmar`.
 
 ## Evidência e limites
 
+Se faltar o aceite depois da tentativa de envio, o erro conserva a causa
+e o resultado da releitura do catálogo sintético. A confirmação exige o
+redirecionamento esperado e a ausência do alvo, com as outras linhas
+preservadas.
+
 [Card](../evidencias/marcador-excluir.md) indexa gravações do Todos. O
 Todos deriva `acaoExcluir` da linha da lista; o formulário de detalhe
 é hipótese sintética, não paridade do wire externo. O cadastro sintético é independente das associações processuais observadas

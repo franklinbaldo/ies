@@ -66,6 +66,12 @@ fn executar_exclusao(caso: CasoCadastro) {
         assert_eq!(r["excluido"], true);
         assert_eq!(r["previa"], false);
         assert_eq!(r["requisicoes"], 5);
+    } else if caso == CasoCadastro::PostRecusadoAposEfeito {
+        assert_eq!(saida.status.code(), Some(1), "{saida:?}");
+        assert!(saida.stdout.is_empty());
+        let stderr = String::from_utf8_lossy(&saida.stderr);
+        assert!(stderr.contains("ValidacaoRecusadaPeloSei"), "{stderr}");
+        assert!(stderr.contains("Releitura: Ok(())"), "{stderr}");
     } else {
         assert_eq!(saida.status.code(), Some(1), "{saida:?}");
         assert!(saida.stdout.is_empty());
@@ -86,4 +92,9 @@ fn excluir_marcador_302_sem_efeito() {
 #[test]
 fn excluir_marcador_releitura_indisponivel() {
     executar_exclusao(CasoCadastro::EstadoReleituraIndisponivel);
+}
+
+#[test]
+fn excluir_marcador_recusado_pelo_sei_apos_efeito_preserva_evidencia() {
+    executar_exclusao(CasoCadastro::PostRecusadoAposEfeito);
 }

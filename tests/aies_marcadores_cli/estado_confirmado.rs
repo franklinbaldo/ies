@@ -50,7 +50,13 @@ fn executar_estado(caso: CasoCadastro, ciclo: bool) {
         if falha {
             assert_eq!(saida.status.code(), Some(1), "{saida:?}");
             assert!(saida.stdout.is_empty());
-            assert!(String::from_utf8_lossy(&saida.stderr).contains("confira antes de repetir"));
+            let stderr = String::from_utf8_lossy(&saida.stderr);
+            if caso == CasoCadastro::PostRecusadoAposEfeito {
+                assert!(stderr.contains("ValidacaoRecusadaPeloSei"), "{stderr}");
+                assert!(stderr.contains("Releitura: Ok(())"), "{stderr}");
+            } else {
+                assert!(stderr.contains("confira antes de repetir"), "{stderr}");
+            }
         } else {
             conferir_recibo(&saida, verbo, confirmar, alterado, anterior);
         }
@@ -116,4 +122,9 @@ fn estado_marcador_302_sem_efeito_nao_emite_recibo() {
 #[test]
 fn estado_marcador_releitura_indisponivel_preserva_efeito_sem_recibo() {
     executar_estado(CasoCadastro::EstadoReleituraIndisponivel, false);
+}
+
+#[test]
+fn estado_marcador_post_recusado_apos_efeito_preserva_efeito_sem_recibo() {
+    executar_estado(CasoCadastro::PostRecusadoAposEfeito, false);
 }

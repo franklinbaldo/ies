@@ -4,12 +4,12 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::id_decimal_do_controlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, RespostaDoEnvio,
-    ResultadoDoEnvio, TelaServida, derivar_submissao, enviar_submissao_via,
+    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao,
 };
 use crate::instalacao::Instalacao;
 use crate::marcadores_unidade::{self, Estado, Lista};
 use crate::tela_html::{HtmlServido, arvore};
-use crate::transporte::{envio_post, get_https, sessao::ReferenciasDaSessao};
+use crate::transporte::{get_https, sessao::ReferenciasDaSessao};
 use anyhow::{Context, ensure};
 
 const ORIGEM: &str = "https://sei.test/sei";
@@ -195,14 +195,12 @@ fn conferir_catalogo(antes: &Lista, depois: &Lista, id: &str, v: &Valores) -> an
     Ok(())
 }
 
-fn submeter(
-    sessao: &ReferenciasDaSessao,
+fn preparar_submissao(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     unidade: &str,
-    id: &str,
     v: &Valores,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<SubmissaoDerivada> {
     let submissao = derivar_submissao(
         &ALTERAR,
         instalacao,
@@ -231,8 +229,15 @@ fn submeter(
                 .all(|n| campos.iter().any(|c| c.as_str() == *n)),
         "PerfilSinteticoDoFormularioDivergente"
     );
-    let r = enviar_submissao_via(submissao, sessao.cookie(), envio_post::enviar_post)?;
-    let RespostaDoEnvio::Redirecionamento(r) = r else {
+    Ok(submissao)
+}
+
+fn conferir_aceite(
+    resposta: RespostaDoEnvio,
+    instalacao: &Instalacao,
+    id: &str,
+) -> anyhow::Result<()> {
+    let RespostaDoEnvio::Redirecionamento(r) = resposta else {
         anyhow::bail!("RetornoSemIdentidade");
     };
     let local = r.localizacao().context("RetornoSemIdentidade")?;
@@ -307,21 +312,26 @@ fn operar(
             codificacao,
         };
         let incerta = "AlteracaoNaoConfirmada: confira antes de repetir";
-        submeter(sessao, instalacao, &tela, &unidade, p.id, &v).context(incerta)?;
-        let verificar = || -> anyhow::Result<()> {
-            let (posterior, _) = ler(&url_lista, AcaoDoSei::MarcadorListar)?;
-            unidade_exata(&posterior, &unidade)?;
-            let depois = marcadores_unidade::ler(&posterior)?;
-            conferir_catalogo(&antes, &depois, p.id, &v)?;
-            let url = confirmacao::link_edicao(&posterior, &url_lista, instalacao, p.id)?;
-            let (html, _) = ler(&url, AcaoDoSei::MarcadorAlterar)?;
-            ensure!(
-                detalhe(&html, &url, instalacao, &unidade, p.id)?.valores == v,
-                "DetalhePosteriorDivergente"
-            );
-            Ok(())
-        };
-        verificar().context(incerta)?;
+        let submissao = preparar_submissao(instalacao, &tela, &unidade, &v).context(incerta)?;
+        confirmacao::conferir_escrita(
+            submissao,
+            sessao.cookie(),
+            incerta,
+            |resposta| conferir_aceite(resposta, instalacao, p.id),
+            || {
+                let (posterior, _) = ler(&url_lista, AcaoDoSei::MarcadorListar)?;
+                unidade_exata(&posterior, &unidade)?;
+                let depois = marcadores_unidade::ler(&posterior)?;
+                conferir_catalogo(&antes, &depois, p.id, &v)?;
+                let url = confirmacao::link_edicao(&posterior, &url_lista, instalacao, p.id)?;
+                let (html, _) = ler(&url, AcaoDoSei::MarcadorAlterar)?;
+                ensure!(
+                    detalhe(&html, &url, instalacao, &unidade, p.id)?.valores == v,
+                    "DetalhePosteriorDivergente"
+                );
+                Ok(())
+            },
+        )?;
     }
     Ok(Resultado {
         unidade,
