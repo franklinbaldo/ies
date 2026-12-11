@@ -229,6 +229,12 @@ pub(crate) fn extrair_retornos(
             return Err(ErroRetornos::TelaDeRetornosDesconhecida);
         }
     }
+    if areas_observadas.contains("devolver")
+        && !situacoes.contains("devolver")
+        && !vazios.contains("devolver")
+    {
+        return Err(ErroRetornos::ListaDeRetornosIncompleta);
+    }
     if !situacoes.is_empty() {
         let duas_situacoes = ["aguardando", "devolver"]
             .iter()
@@ -370,6 +376,21 @@ mod tests {
             extrair_retornos(&html),
             Err(ErroRetornos::TelaDeRetornosDesconhecida)
         );
+    }
+    #[test]
+    fn area_devolver_presente_sem_dados_nao_completa_o_mes() {
+        for aguardando in [
+            "Nenhum registro encontrado.".to_owned(),
+            tabela("Aguardando Retorno de Outras Unidades", "NUP-A", "U1"),
+        ] {
+            let html = crate::tela_html::HtmlServido::de_teste(&format!(
+                "<div id='divAguardandoAreaTabela'>{aguardando}</div><div id='divDevolverAreaTabela'>Área pendente de carregamento</div>"
+            ));
+            assert_eq!(
+                extrair_retornos(&html),
+                Err(ErroRetornos::ListaDeRetornosIncompleta)
+            );
+        }
     }
     #[test]
     fn area_devolver_duplicada_nao_parece_mes_completo() {
