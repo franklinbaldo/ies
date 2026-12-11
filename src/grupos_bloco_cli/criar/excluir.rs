@@ -1,14 +1,14 @@
 //! Exclusão de um grupo de blocos a partir da oferta individual da lista.
 use super::{
-    Grupo, LISTA, ORIGEM, PaginaDaLista, abrir, consulta, contexto, controle, integral,
-    linha_do_grupo, reler,
+    Grupo, LISTA, ORIGEM, PaginaDaLista, abrir, conferir_escrita, consulta, contexto, controle,
+    integral, linha_do_grupo, reler_integral,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
-    SubmissaoDerivada, TelaServida, consulta_do_controlador, decodificar_atributo,
-    derivar_submissao_com_action, enviar_submissao_via, localizar_formulario,
+    OperacaoDeFormulario, Redirecionamento302, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
+    consulta_do_controlador, decodificar_atributo, derivar_submissao_com_action,
+    localizar_formulario,
 };
 use crate::tela_html::arvore;
 use crate::transporte::sessao::ReferenciasDaSessao;
@@ -185,16 +185,10 @@ fn excluir_via<'a>(
     let submissao = derivar(&lista, &antes, id)?;
     if confirmar {
         let aviso = "Exclusão do grupo não confirmada. Consulte a lista antes de repetir";
-        let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let releitura = reler(sessao, &lista, colheita, envio).context(aviso)?;
-        let RespostaDoEnvio::Redirecionamento(retorno) = resposta.context(aviso)? else {
-            anyhow::bail!(aviso);
-        };
-        conferir_aceite(&retorno).context(aviso)?;
-        contexto(&consulta(&lista.url)?)?
-            .conferir(&consulta(&releitura.url)?)
-            .context(aviso)?;
-        conferir_exclusao(&antes, &integral(&releitura).context(aviso)?, id).context(aviso)?;
+        conferir_escrita(submissao, sessao, aviso, envio, conferir_aceite, |envio| {
+            let depois = reler_integral(sessao, &lista, colheita, envio)?;
+            conferir_exclusao(&antes, &depois, id)
+        })?;
     }
     Ok(Resultado {
         unidade: lista.unidade,

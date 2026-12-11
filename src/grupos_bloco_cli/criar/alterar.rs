@@ -1,13 +1,13 @@
 //! Edição singular pela oferta da linha e confirmação do mesmo ID na releitura.
 use super::{
-    FORM, Grupo, LISTA, ORIGEM, PaginaDaLista, abrir, consulta, contexto, controle,
-    destino_do_aceite, integral, linha_do_grupo, normalizar_nome, reler,
+    FORM, Grupo, LISTA, ORIGEM, PaginaDaLista, abrir, conferir_escrita, consulta, contexto,
+    controle, destino_do_aceite, integral, linha_do_grupo, normalizar_nome, reler_integral,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
-    SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via, localizar_formulario,
+    OperacaoDeFormulario, Redirecionamento302, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
+    derivar_submissao, localizar_formulario,
 };
 use crate::tela_html::arvore;
 use crate::transporte::sessao::ReferenciasDaSessao;
@@ -175,17 +175,17 @@ fn alterar_via<'a>(
     )?;
     if confirmar {
         let aviso = "Alteração do grupo não confirmada. Consulte a lista antes de repetir";
-        let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let releitura = reler(sessao, &lista, colheita, envio).context(aviso)?;
-        let RespostaDoEnvio::Redirecionamento(retorno) = resposta.context(aviso)? else {
-            anyhow::bail!(aviso);
-        };
-        conferir_aceite(&retorno, id).context(aviso)?;
-        contexto(&consulta(&lista.url)?)?
-            .conferir(&consulta(&releitura.url)?)
-            .context(aviso)?;
-        conferir_alteracao(&antes, &integral(&releitura).context(aviso)?, id, nome)
-            .context(aviso)?;
+        conferir_escrita(
+            submissao,
+            sessao,
+            aviso,
+            envio,
+            |retorno| conferir_aceite(retorno, id),
+            |envio| {
+                let depois = reler_integral(sessao, &lista, colheita, envio)?;
+                conferir_alteracao(&antes, &depois, id, nome)
+            },
+        )?;
     }
     Ok(Resultado {
         unidade: lista.unidade,
