@@ -15,6 +15,7 @@ use crate::{Bloco, BlocoAcao, Cli};
 use serde_json::{Value, json};
 mod abertura;
 pub(crate) use abertura::conferir_escopo_da_lista;
+mod acao_inline;
 mod anotar;
 mod cancelar_disponibilizacao;
 mod concluir;

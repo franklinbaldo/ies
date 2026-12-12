@@ -11,7 +11,7 @@ use crate::formulario_web::{
     ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
 };
 use crate::instalacao::Instalacao;
-use crate::marcadores_unidade;
+use crate::marcadores_unidade::Estado;
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::{envio_post, get_https, sessao::ReferenciasDaSessao};
 use anyhow::{Context, ensure};
@@ -62,7 +62,23 @@ fn preparar(
     unidade: &str,
     pedido: &Pedido<'_>,
 ) -> anyhow::Result<(String, SubmissaoDerivada)> {
-    confirmacao::exigir_bancada(&instalacao.url_base(), pedido.nome, pedido.descricao)?;
+    confirmacao::exigir_texto(pedido.nome, pedido.descricao)?;
+    let sintetico = instalacao.url_base() == ORIGEM;
+    if !sintetico {
+        let dom = arvore(tela.html);
+        let form = crate::formulario_web::localizar_formulario(&dom, CRIAR.formulario)?;
+        let mut ids = form
+            .elementos("input")
+            .filter(|n| n.atributo("name") == Some("hdnIdMarcador"));
+        if let Some(id) = ids.next() {
+            ensure!(
+                ids.next().is_none()
+                    && id.atributo("type") == Some("hidden")
+                    && id.atributo("value") == Some(""),
+                "IdentidadeCadastroDivergente"
+            );
+        }
+    }
     let codigo = cor_do_formulario(tela.html, tela.url, instalacao, pedido.cor)?;
     let submissao = derivar_submissao(
         &CRIAR,
@@ -75,32 +91,43 @@ fn preparar(
             ("hdnStaIcone", &codigo),
         ],
     )?;
-    // O derivador omite controles de usuário sem par fornecido.
-    // Não enviar selStaIcone (transformado pelo ddslick no Todos).
-    // Também recusar qualquer oculto extra; este é o perfil sintético fechado.
-    let campos = submissao.nomes_dos_campos();
-    let esperados = [
-        "txtNome",
-        "txaDescricao",
-        "hdnStaIcone",
-        "sbmCadastrarMarcador",
-    ];
-    ensure!(
-        campos.len() == esperados.len()
-            && esperados
-                .iter()
-                .all(|n| campos.iter().any(|c| c.as_str() == *n)),
-        "PerfilSinteticoDoFormularioDivergente"
-    );
+    if sintetico {
+        // O derivador omite controles de usuário sem par fornecido.
+        // Não enviar selStaIcone (transformado pelo ddslick no Todos).
+        // Também recusar qualquer oculto extra; este é o perfil sintético fechado.
+        let campos = submissao.nomes_dos_campos();
+        let esperados = [
+            "txtNome",
+            "txaDescricao",
+            "hdnStaIcone",
+            "sbmCadastrarMarcador",
+        ];
+        ensure!(
+            campos.len() == esperados.len()
+                && esperados
+                    .iter()
+                    .all(|n| campos.iter().any(|c| c.as_str() == *n)),
+            "PerfilSinteticoDoFormularioDivergente"
+        );
+    }
     Ok((codigo, submissao))
 }
 
-// Location hipotético da bancada, vinculado ao INSERT confirmado.
-// Lido como dado, nunca utilizado como alvo de uma nova requisição.
+// Location da bancada ou do SEI real após marcador_cadastrar.
 fn id_do_retorno(local: &str, url_post: &str, instalacao: &Instalacao) -> anyhow::Result<String> {
-    ensure!(instalacao.url_base() == ORIGEM, "OrigemNaoSintetica");
-    let _ = url_publicada(local, url_post, instalacao, AcaoDoSei::MarcadorAlterar)?;
-    let id = id_decimal_do_controlador(local, "id_marcador")
+    let sintetico = instalacao.url_base() == ORIGEM;
+    let sem_fragmento = if sintetico {
+        local
+    } else {
+        local.split('#').next().unwrap_or(local)
+    };
+    let acao = if sintetico {
+        AcaoDoSei::MarcadorAlterar
+    } else {
+        AcaoDoSei::MarcadorListar
+    };
+    let _ = url_publicada(sem_fragmento, url_post, instalacao, acao)?;
+    let id = id_decimal_do_controlador(sem_fragmento, "id_marcador")
         .map_err(|_| anyhow::anyhow!("IdentidadeDoRetornoNaoConfirmada"))?;
     ensure!(
         !id.is_empty() && id.len() <= 20 && id.bytes().all(|b| b.is_ascii_digit()),
@@ -116,10 +143,11 @@ fn ler_tela(
     acao: AcaoDoSei,
     requisicoes: &mut u8,
 ) -> anyhow::Result<(HtmlServido, String)> {
+    let base = instalacao.url_base();
     let href = url
-        .strip_prefix(ORIGEM)
+        .strip_prefix(&base)
         .and_then(|resto| resto.strip_prefix('/'))
-        .context("OrigemNaoSintetica")?;
+        .context("LinkInvalido")?;
     ensure!(
         url_publicada(href, sessao.url_do_controle(), instalacao, acao)? == url,
         "LinkInvalido"
@@ -130,7 +158,7 @@ fn ler_tela(
     Ok((crate::transporte::decodificar_resposta(resposta)?, mime))
 }
 
-/// Fluxo de cinco ou seis requisições, sem relogin, retry ou Location.
+/// Fluxo de confirmação sem relogin, retry ou Location.
 /// Só emite recibo após GET independente de catálogo e detalhe por ID.
 /// Em qualquer falha após tentativa de POST, a operação fica incerta;
 /// o usuário deve conferir antes de repetir.
@@ -138,7 +166,11 @@ pub(super) fn confirmar(
     sessao: &ReferenciasDaSessao,
     pedido: &Pedido<'_>,
 ) -> anyhow::Result<Recibo> {
-    confirmacao::exigir_bancada(sessao.origem(), pedido.nome, pedido.descricao)?;
+    crate::origem_de_treinamento::exigir(
+        crate::origem_de_treinamento::Escrita::MarcadorCriar,
+        sessao.origem(),
+    )?;
+    confirmacao::exigir_texto(pedido.nome, pedido.descricao)?;
     // O leitor de catálogo apara nome; não confirmar valores que ele não
     // consegue distinguir literalmente. A prévia original fica intacta.
     ensure!(pedido.nome.trim() == pedido.nome, "NomeNaoRepresentavel");
@@ -149,9 +181,24 @@ pub(super) fn confirmar(
     let url_lista = catalogo.url;
     let instalacao = &catalogo.instalacao;
     let mut requisicoes = catalogo.requisicoes;
-    let anterior = catalogo.html;
+    let vista_inicial = super::filtro_sn::valor(&catalogo.html)?;
+    let (anterior, _) = if vista_inicial == Some(Estado::Inativo) {
+        let (html, mime, reqs) = super::filtro_sn::mudar(
+            sessao,
+            instalacao,
+            &unidade,
+            &url_lista,
+            &catalogo.html,
+            &catalogo.mime,
+            Estado::Ativo,
+        )?;
+        requisicoes = requisicoes.saturating_add(reqs);
+        (html, mime)
+    } else {
+        (catalogo.html, catalogo.mime)
+    };
     unidade_exata(&anterior, &unidade)?;
-    let antes = marcadores_unidade::ler(&anterior)?;
+    let antes = confirmacao::ler_lista(&anterior)?;
     confirmacao::exigir_anterior(&antes, pedido.nome)?;
     let url_novo = link_novo(&anterior, &url_lista, instalacao)?;
     let (formulario, mime) = ler_tela(
@@ -183,7 +230,7 @@ pub(super) fn confirmar(
             .localizacao()
             .context("RetornoSinteticoSemIdentidade")?;
         let id = id_do_retorno(local, retorno.url_do_envio(), instalacao)?;
-        let (posterior, _) = ler_tela(
+        let (posterior, mime_post) = ler_tela(
             sessao,
             instalacao,
             &url_lista,
@@ -191,7 +238,7 @@ pub(super) fn confirmar(
             &mut requisicoes,
         )?;
         unidade_exata(&posterior, &unidade)?;
-        let depois = marcadores_unidade::ler(&posterior)?;
+        let depois = confirmacao::ler_lista(&posterior)?;
         let novo = confirmacao::candidato(&antes, &depois, pedido.nome)?;
         ensure!(novo.id == id, "IdentidadeDoRetornoDivergente");
         let url_detalhe = confirmacao::link_edicao(&posterior, &url_lista, instalacao, &id)?;
@@ -203,6 +250,18 @@ pub(super) fn confirmar(
             &mut requisicoes,
         )?;
         confirmacao::conferir_detalhe(&detalhe, &unidade, pedido.nome, &codigo, pedido.descricao)?;
+        if vista_inicial == Some(Estado::Inativo) {
+            let (_, _, reqs) = super::filtro_sn::mudar(
+                sessao,
+                instalacao,
+                &unidade,
+                &url_lista,
+                &posterior,
+                &mime_post,
+                Estado::Inativo,
+            )?;
+            requisicoes = requisicoes.saturating_add(reqs);
+        }
         Ok(Recibo {
             unidade,
             rotulo: format!("{id}#{}", pedido.nome),

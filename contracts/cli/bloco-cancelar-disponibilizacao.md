@@ -4,15 +4,12 @@ title: Cancelar a disponibilização de bloco de assinatura
 operation: bloco.cancelar_disponibilizacao
 command: ies bloco cancelar-disponibilizacao BLOCO [--confirmar]
 effect: write
-implementation: partial
+implementation: implemented
 ---
 
 # Cancelar a disponibilização de bloco de assinatura
 
-Na bancada `https://sei.test/sei`, execute
-`ies bloco cancelar-disponibilizacao BLOCO` na unidade geradora. A CLI preserva
-o identificador literal e exige um bloco **Disponibilizado**, com destinos
-cadastrados, documentos e oferta de cancelamento na própria linha da lista.
+Execute `ies bloco cancelar-disponibilizacao BLOCO` na unidade geradora (no SEI real via ação inline `acaoCancelarDisponibilizacao` para `bloco_cancelar_disponibilizacao`, ou na bancada sintética `https://sei.test/sei`). A CLI preserva o identificador literal e exige um bloco **Disponibilizado**, com documentos e oferta de cancelamento na própria linha da lista (e destinos na bancada sintética quando aplicável).
 
 Use `--confirmar` para enviar um único POST derivado do formulário publicado.
 A CLI consulta novamente a lista, o cadastro de destinos e o detalhe do bloco

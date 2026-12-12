@@ -90,22 +90,31 @@ fn selecionar(xml: &str, nome: &str) -> Result<TextoPadrao, ErroTextoPadrao> {
     selecionado.ok_or(ErroTextoPadrao::NaoOferecido)
 }
 
-pub(super) fn resolver<V: EnvioDoControle>(
+fn trecho_ascii_pesquisa(nome: &str) -> Option<&str> {
+    if nome.is_ascii() {
+        return None;
+    }
+    nome.split(|c: char| !c.is_ascii_alphanumeric() && c != ' ')
+        .map(str::trim)
+        .filter(|s| s.len() >= 3)
+        .max_by_key(|s| s.len())
+}
+
+fn consultar_nome<V: EnvioDoControle>(
     envio: &mut V,
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     cookie: &str,
-    nome: &str,
+    url: &str,
+    pesquisa: &str,
+    nome_exato: &str,
 ) -> Result<TextoPadrao, ErroTextoPadrao> {
-    let url = url_publicada(tela.html)?;
-    // Hipótese WIP: mantém o charset da tela, como as demais consultas.
-    // A captura JS não prova os bytes efetivamente recebidos pelo SEI.
     let consulta = derivar_consulta_ajax(
         &CONSULTA,
         instalacao,
         tela,
-        &url,
-        &[("palavras_pesquisa", nome)],
+        url,
+        &[("palavras_pesquisa", pesquisa)],
     )?;
     let resposta = envio.post(consulta, cookie)?.resposta;
     if resposta.status_code != 200 {
@@ -119,7 +128,24 @@ pub(super) fn resolver<V: EnvioDoControle>(
     }
     let bytes = ler_limitado(resposta.corpo, crate::MAX_HTML_BYTES)?;
     let xml = HtmlServido::do_corpo(&bytes, &resposta.mime)?;
-    selecionar(&xml, nome)
+    selecionar(&xml, nome_exato)
+}
+
+pub(super) fn resolver<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    cookie: &str,
+    nome: &str,
+) -> Result<TextoPadrao, ErroTextoPadrao> {
+    let url = url_publicada(tela.html)?;
+    match consultar_nome(envio, instalacao, tela, cookie, &url, nome, nome) {
+        Err(ErroTextoPadrao::NaoOferecido) if trecho_ascii_pesquisa(nome).is_some() => {
+            let trecho = trecho_ascii_pesquisa(nome).unwrap_or(nome);
+            consultar_nome(envio, instalacao, tela, cookie, &url, trecho, nome)
+        }
+        outro => outro,
+    }
 }
 
 #[cfg(test)]

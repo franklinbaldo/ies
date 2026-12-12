@@ -162,7 +162,7 @@ mod tests {
 
         let grupo_alterar = achar("ies grupo-envio alterar");
         assert_eq!(grupo_alterar["efeito"], "escrita");
-        assert_eq!(grupo_alterar["confirmacao"], "arquivo_previa");
+        assert_eq!(grupo_alterar["confirmacao"], "flag_confirmar");
 
         let colunas = achar("ies unidade colunas");
         assert_eq!(colunas["efeito"], "leitura_ou_escrita");

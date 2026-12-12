@@ -1,22 +1,16 @@
 ---
 type: CommandContract
 title: Excluir bloco de assinatura vazio
-description: Prévia e exclusão singular confirmada na bancada sintética
+description: Prévia e exclusão singular confirmada de bloco de assinatura vazio
 operation: bloco.excluir
 command: ies bloco excluir BLOCO [--confirmar]
 effect: write
-implementation: partial
+implementation: implemented
 ---
 
 # ies bloco excluir BLOCO [--confirmar]
 
-Somente na bancada `https://sei.test/sei`. Identidade lexical, estado
-Gerado, oferta singular na linha e detalhe vazio observado. Sem confirmar,
-somente leituras. Com confirmação, um POST singular, sem seguir Location
-nem repetir a escrita. Relê a lista na mesma unidade e consulta
-o filtro de todos os estados, inclusive Concluído. Apenas ausência em
-escopo integral confirma a exclusão; página parcial ou filtro ocultando
-estados não serve. A consulta de filtro é um POST não mutador de bloco.
+Suportado no SEI real (ação inline `acaoExcluir` para `bloco_excluir` em `frmBlocoLista`) e na bancada sintética `https://sei.test/sei`. Identidade lexical, estado Gerado, oferta singular na linha e detalhe vazio observado. Sem confirmar, somente leituras. Com confirmação, um POST singular sem seguir Location nem repetir a escrita; confere ausência inclusive com `Concluído` habilitado e restaura o filtro padrão de quatro estados no SEI real.
 JSON: unidade, bloco (fotografia anterior), excluido. Falha não implica
 ausência de efeito. Cadastro e destinos do alvo são retirados; identidade
 não reutilizada. Não exclui bloco com documentos ou vínculos receptores.

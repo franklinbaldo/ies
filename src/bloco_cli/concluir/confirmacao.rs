@@ -23,26 +23,39 @@ pub(super) fn executar<V: EnvioDoControle>(
     submissao: SubmissaoDerivada,
 ) -> anyhow::Result<()> {
     let sessao = abertura.sessao;
+    let instalacao = crate::instalacao::Instalacao::interpretar(sessao.origem())
+        .ok_or_else(|| anyhow::Error::new(FalhaLeitura::NaoConfirmado).context(AVISO))?;
+    let sintetico = super::super::acao_inline::sintetico(&instalacao);
     anyhow::ensure!(
-        sessao.origem() == "https://sei.test/sei"
-            && antes.tipo == TipoBloco::Assinatura
+        antes.tipo == TipoBloco::Assinatura
             && matches!(
                 antes.estado,
                 EstadoDoBloco::Gerado | EstadoDoBloco::Retornado
             ),
         FalhaLeitura::NaoConfirmado
     );
+    let url_envio = submissao.url().to_owned();
     let resposta =
         enviar_submissao_via(submissao, sessao.cookie(), |s, c| abertura.envio.post(s, c))
             .map_err(|e| anyhow::Error::new(e).context(AVISO))?;
     let RespostaDoEnvio::Redirecionamento(r) = resposta else {
         return Err(anyhow::Error::new(FalhaLeitura::NaoConfirmado).context(AVISO));
     };
-    let esperado = format!(
-        "controlador.php?acao=bloco_assinatura_listar&acao_origem={}",
-        AcaoDoSei::BlocoAssinaturaConcluirSintetico.como_na_url()
-    );
-    if r.localizacao() != Some(esperado.as_str()) {
+    let aceito = if sintetico {
+        let esperado = format!(
+            "controlador.php?acao=bloco_assinatura_listar&acao_origem={}",
+            AcaoDoSei::BlocoAssinaturaConcluirSintetico.como_na_url()
+        );
+        r.localizacao() == Some(esperado.as_str())
+    } else {
+        super::super::acao_inline::aceite_lista(
+            r.localizacao(),
+            &url_envio,
+            &instalacao,
+            AcaoDoSei::BlocoConcluir,
+        )
+    };
+    if !aceito {
         return Err(anyhow::Error::new(FalhaLeitura::NaoConfirmado).context(AVISO));
     }
     reler(&mut abertura, unidade, antes).map_err(|e| e.context(AVISO))
@@ -71,13 +84,14 @@ fn reler<V: EnvioDoControle>(
             &tela.url,
         );
     }
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
+        .ok_or(FalhaLeitura::NaoConfirmado)?;
     let filtro = super::filtro::derivar_filtro(
         &tela.instalacao,
         &TelaServida {
             url: &tela.url,
             html: &tela.html,
-            codificacao: crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
-                .ok_or(FalhaLeitura::NaoConfirmado)?,
+            codificacao,
         },
         unidade,
     )?;
@@ -99,7 +113,23 @@ fn reler<V: EnvioDoControle>(
         &lista,
         &tela.instalacao,
         &url_filtro,
-    )
+    )?;
+    if !super::super::acao_inline::sintetico(&tela.instalacao)
+        && let Ok(restaurar) = super::filtro::derivar_restauracao_padrao(
+            &tela.instalacao,
+            &TelaServida {
+                url: &url_filtro,
+                html: &filtrada,
+                codificacao,
+            },
+            unidade,
+        )
+    {
+        let _ = enviar_submissao_via(restaurar, abertura.sessao.cookie(), |s, c| {
+            abertura.envio.post(s, c)
+        });
+    }
+    Ok(())
 }
 
 fn conferir_unidade_publicada(

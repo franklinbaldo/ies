@@ -256,9 +256,22 @@ pub(super) fn criar(
     let catalogo = catalogo::obter(&sessao, &indice, unidade)?;
     let atual = catalogo.unidade;
     let lista = catalogo.html;
-    let observada = marcadores_unidade::ler(&lista)?;
-    if observada
+    let itens_ativos = if filtro_sn::valor(&lista)? == Some(Estado::Inativo) {
+        filtro_sn::consultar(
+            &sessao,
+            &catalogo.instalacao,
+            &atual,
+            &catalogo.url,
+            &lista,
+            &catalogo.mime,
+            Estado::Ativo,
+        )
+        .map_err(FalhaLeitura::TrocaDeVista)?
         .itens
+    } else {
+        confirmacao::ler_lista(&lista)?.itens
+    };
+    if itens_ativos
         .iter()
         .any(|m| m.estado == Estado::Ativo && m.nome.to_lowercase() == nome.to_lowercase())
     {
@@ -293,7 +306,7 @@ pub(super) fn criar(
     } else {
         println!("Prévia: criar marcador {nome} na unidade {atual}, cor {cor} (código {codigo}).");
         println!("Descrição: {descricao}");
-        println!("Nenhum marcador criado; confirmação restrita à bancada sintética.");
+        println!("Nenhum marcador criado; use --confirmar para gravar.");
     }
     Ok(())
 }
