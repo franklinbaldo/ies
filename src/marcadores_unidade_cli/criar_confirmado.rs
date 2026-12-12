@@ -11,12 +11,10 @@ use crate::formulario_web::{
     ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
 };
 use crate::instalacao::Instalacao;
-use crate::marcadores_unidade;
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::{envio_post, get_https, sessao::ReferenciasDaSessao};
 use anyhow::{Context, ensure};
 
-const ORIGEM: &str = "https://sei.test/sei";
 const CRIAR: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: AcaoDoSei::MarcadorCadastrar,
     formulario: "frmMarcadorCadastro",
@@ -79,29 +77,43 @@ fn preparar(
     // Não enviar selStaIcone (transformado pelo ddslick no Todos).
     // Também recusar qualquer oculto extra; este é o perfil sintético fechado.
     let campos = submissao.nomes_dos_campos();
-    let esperados = [
+    let obrigatorios = [
         "txtNome",
         "txaDescricao",
         "hdnStaIcone",
         "sbmCadastrarMarcador",
     ];
+    let opcionais = ["hdnInfraTipoPagina", "hdnIdMarcador"];
     ensure!(
-        campos.len() == esperados.len()
-            && esperados
+        obrigatorios
+            .iter()
+            .all(|n| campos.iter().any(|c| c.as_str() == *n))
+            && campos
                 .iter()
-                .all(|n| campos.iter().any(|c| c.as_str() == *n)),
+                .all(|c| obrigatorios.contains(&c.as_str()) || opcionais.contains(&c.as_str())),
         "PerfilSinteticoDoFormularioDivergente"
     );
     Ok((codigo, submissao))
 }
 
-// Location hipotético da bancada, vinculado ao INSERT confirmado.
-// Lido como dado, nunca utilizado como alvo de uma nova requisição.
 fn id_do_retorno(local: &str, url_post: &str, instalacao: &Instalacao) -> anyhow::Result<String> {
-    ensure!(instalacao.url_base() == ORIGEM, "OrigemNaoSintetica");
-    let _ = url_publicada(local, url_post, instalacao, AcaoDoSei::MarcadorAlterar)?;
-    let id = id_decimal_do_controlador(local, "id_marcador")
+    confirmacao::exigir_bancada(&instalacao.url_base(), "x", "")?;
+    let sem_frag = confirmacao::aceitar_fragmento(local, None)?;
+    if url_publicada(sem_frag, url_post, instalacao, AcaoDoSei::MarcadorAlterar).is_err() {
+        let _ = url_publicada(sem_frag, url_post, instalacao, AcaoDoSei::MarcadorListar)?;
+        let query = sem_frag
+            .strip_prefix("controlador.php?")
+            .context("IdentidadeDoRetornoNaoConfirmada")?;
+        let consulta = crate::consulta_do_controlador::ConsultaDoControlador::ler(query)
+            .map_err(|_| anyhow::anyhow!("IdentidadeDoRetornoNaoConfirmada"))?;
+        ensure!(
+            consulta.unico("acao_origem") == Ok("marcador_cadastrar"),
+            "IdentidadeDoRetornoNaoConfirmada"
+        );
+    }
+    let id = id_decimal_do_controlador(sem_frag, "id_marcador")
         .map_err(|_| anyhow::anyhow!("IdentidadeDoRetornoNaoConfirmada"))?;
+    confirmacao::aceitar_fragmento(local, Some(&id))?;
     ensure!(
         !id.is_empty() && id.len() <= 20 && id.bytes().all(|b| b.is_ascii_digit()),
         "IdentidadeDoRetornoNaoConfirmada"
@@ -116,10 +128,8 @@ fn ler_tela(
     acao: AcaoDoSei,
     requisicoes: &mut u8,
 ) -> anyhow::Result<(HtmlServido, String)> {
-    let href = url
-        .strip_prefix(ORIGEM)
-        .and_then(|resto| resto.strip_prefix('/'))
-        .context("OrigemNaoSintetica")?;
+    let base = format!("{}/", instalacao.url_base());
+    let href = url.strip_prefix(&base).context("OrigemNaoSintetica")?;
     ensure!(
         url_publicada(href, sessao.url_do_controle(), instalacao, acao)? == url,
         "LinkInvalido"
@@ -151,7 +161,22 @@ pub(super) fn confirmar(
     let mut requisicoes = catalogo.requisicoes;
     let anterior = catalogo.html;
     unidade_exata(&anterior, &unidade)?;
-    let antes = marcadores_unidade::ler(&anterior)?;
+    let (mut antes, filtro_inicial) = super::lista_acao::ler_catalogo_atual(&anterior)?;
+    let mut filtro_trocado = false;
+    if filtro_inicial == Some(crate::marcadores_unidade::Estado::Inativo) {
+        let (_, _, lista_ativa) = super::lista_acao::trocar_vista(
+            sessao,
+            instalacao,
+            &unidade,
+            &url_lista,
+            &anterior,
+            &catalogo.mime,
+            crate::marcadores_unidade::Estado::Ativo,
+        )?;
+        requisicoes = requisicoes.saturating_add(1);
+        antes = lista_ativa;
+        filtro_trocado = true;
+    }
     confirmacao::exigir_anterior(&antes, pedido.nome)?;
     let url_novo = link_novo(&anterior, &url_lista, instalacao)?;
     let (formulario, mime) = ler_tela(
@@ -183,7 +208,7 @@ pub(super) fn confirmar(
             .localizacao()
             .context("RetornoSinteticoSemIdentidade")?;
         let id = id_do_retorno(local, retorno.url_do_envio(), instalacao)?;
-        let (posterior, _) = ler_tela(
+        let (mut posterior, mut mime_post) = ler_tela(
             sessao,
             instalacao,
             &url_lista,
@@ -191,9 +216,34 @@ pub(super) fn confirmar(
             &mut requisicoes,
         )?;
         unidade_exata(&posterior, &unidade)?;
-        let depois = marcadores_unidade::ler(&posterior)?;
+        let (mut depois, filtro_post) = super::lista_acao::ler_catalogo_atual(&posterior)?;
+        if filtro_post == Some(crate::marcadores_unidade::Estado::Inativo) {
+            let (html_a, mime_a, lista_a) = super::lista_acao::trocar_vista(
+                sessao,
+                instalacao,
+                &unidade,
+                &url_lista,
+                &posterior,
+                &mime_post,
+                crate::marcadores_unidade::Estado::Ativo,
+            )?;
+            requisicoes = requisicoes.saturating_add(1);
+            posterior = html_a;
+            mime_post = mime_a;
+            depois = lista_a;
+        }
         let novo = confirmacao::candidato(&antes, &depois, pedido.nome)?;
         ensure!(novo.id == id, "IdentidadeDoRetornoDivergente");
+        if filtro_trocado {
+            let _ = super::lista_acao::restaurar_se_trocado(
+                sessao,
+                instalacao,
+                &unidade,
+                &url_lista,
+                (&posterior, &mime_post),
+                crate::marcadores_unidade::Estado::Inativo,
+            );
+        }
         let url_detalhe = confirmacao::link_edicao(&posterior, &url_lista, instalacao, &id)?;
         let (detalhe, _) = ler_tela(
             sessao,
@@ -250,6 +300,7 @@ pub(super) fn executar(
 mod tests {
     use super::*;
     use crate::formulario_web::CodificacaoDaTela;
+    const ORIGEM: &str = "https://sei.test/sei";
 
     #[test]
     fn corpo_hipotetico_omite_select_e_preserva_codigo_zero() {

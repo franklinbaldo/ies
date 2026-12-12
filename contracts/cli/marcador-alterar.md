@@ -1,37 +1,32 @@
 ---
 type: Contract
-title: Alteração de marcador ativo na bancada sintética
+title: Alteração de marcador ativo da unidade
 description: Prévia GET e alteração de identidade preservada por POST único e releitura
 ---
 
 # `ies marcador alterar --id ID [--nome N] [--cor C] [--descricao D] [--confirmar]` (#880)
 
-Fatia experimental, apenas em `https://sei.test/sei`. Origem distinta é
-recusada antes de requisições. Não autoriza alteração no SEI real nem
-certifica o corpo POST histórico.
+Liberada para produção (`Escrita::MarcadorAlterar`) após ensaios ao vivo
+em `pen1`, `pen2`, `pen3`, `pen4`, `ufrj` e `go` (`unb` `NOT_RUN`; ver
+[registro vivo](../../docs/validacao-live/2026-12-12-promocao-capacidades-treinamento.md)).
 
-- Usa sessão existente e unidade ativa, catálogo misto integral e ID decimal
-  publicado de marcador ativo. Lê formulário de edição ligado à mesma identidade.
+- Usa sessão existente e unidade ativa, catálogo publicado (vista S/N ou mista)
+  e ID decimal publicado de marcador ativo. Lê formulário de edição ligado à mesma identidade
+  via `id_marcador` na URL de destino ou `hdnIdMarcador` oculto.
 - Campo omitido preserva valor observado; descrição explicitamente vazia
-  limpa o campo. Cor é rótulo da paleta sintética publicada. Nome e descrição
-  obedecem aos limites da [criação](marcador-criar.md).
-- Prévia (três GETs) não escreve. Confirmação sem diferença também não escreve.
-- Action de edição sintética vincula unidade e ID; campos ocultos de snapshot
-  preservam nome, código e descrição anteriores. SQL condicional em transação
-  Immediate recusa snapshot divergente, unidade trocada, inativo, nome ativo
-  duplicado e cor inexistente. Não pretende detectar ABA (valor mudou e voltou).
-- Com diferença, deriva uma única submissão do formulário, não segue Location
-  nem repete. Exige ID do retorno sintético e releitura independente de catálogo
-  e detalhe do mesmo ID, campos finais, estado ativo e projeção das demais
-  linhas preservados. Se faltar o aceite depois da tentativa, o erro
-  conserva a causa e o resultado da releitura. Confira antes de repetir.
+  limpa o campo. Cor é rótulo da paleta publicada (ignorando `<option value="null">`).
+  Nome e descrição obedecem aos limites da [criação](marcador-criar.md).
+- Prévia (sem `--confirmar`) não escreve. Confirmação sem diferença também não escreve.
+- Com diferença, deriva uma única submissão do formulário (`frmMarcadorCadastro`),
+  não segue Location nem repete. Aceita retorno `marcador_listar` com
+  `acao_origem=marcador_alterar#ID-ID` (SEI real) ou `marcador_alterar&id_marcador=ID`
+  (bancada) e exige releitura independente de catálogo e detalhe do mesmo ID,
+  campos finais, estado ativo e projeção das demais linhas preservados.
 - JSON: unidade, id, nome, codigo_cor, cor, descricao, previa, alterado,
-  requisicoes. Só `alterado=true` indica mutação confirmada; prévia e no-op
-  não significam mutação. Nominal seis requisições.
+  requisicoes. Só `alterado=true` indica mutação confirmada.
 
 ## Evidência e limites
 
 [Card de alteração](../evidencias/marcador-alterar.md) indexa observações
-do Todos, não confirma o wire integral. A implementação usa hipótese
-sintética e não promove os estados de evidência externa. A CI e os E2E
-do binário real precisam demonstrar o comportamento no SHA da entrega.
+do Todos; os ensaios ao vivo confirmaram o fluxo completo nas seis
+instalações de treinamento acessíveis.

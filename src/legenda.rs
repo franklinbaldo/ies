@@ -15,7 +15,7 @@ use serde::Serialize;
 use std::num::ParseIntError;
 
 /// Intervalo `inicio a fim` que a legenda publica, 1-based.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Faixa {
     pub(crate) inicio: usize,
     pub(crate) fim: usize,

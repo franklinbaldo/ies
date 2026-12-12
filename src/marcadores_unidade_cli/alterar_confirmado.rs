@@ -12,17 +12,11 @@ use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::{get_https, sessao::ReferenciasDaSessao};
 use anyhow::{Context, ensure};
 
-const ORIGEM: &str = "https://sei.test/sei";
 const ALTERAR: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: AcaoDoSei::MarcadorAlterar,
     formulario: "frmMarcadorCadastro",
     envio: EnvioDoFormulario::BotaoDeEnvio("sbmAlterarMarcador"),
-    campos_ocultos_exigidos: &[
-        "hdnStaIcone",
-        "hdnNomeAnterior",
-        "hdnIconeAnterior",
-        "hdnDescricaoAnterior",
-    ],
+    campos_ocultos_exigidos: &["hdnStaIcone"],
     campos_ocultos_reescritos: &["hdnStaIcone"],
     campos_usuario: &["txtNome", "txaDescricao"],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
@@ -107,20 +101,31 @@ fn detalhe(
     );
     let action = f.atributo("action").context("ActionAusente")?;
     url_publicada(action, url, instalacao, AcaoDoSei::MarcadorAlterar)?;
-    ensure!(
-        id_decimal_do_controlador(action, "id_marcador").ok() == Some(id),
-        "IdentidadeDoFormularioDivergente"
-    );
-    let input = |campo: &str, oculto: bool| -> anyhow::Result<String> {
+    let input_opcional = |campo: &str, oculto: bool| -> anyhow::Result<Option<String>> {
         let mut entradas = f
             .elementos("input")
             .filter(|e| e.atributo("name") == Some(campo));
-        let e = entradas.next().context("CampoAusente")?;
+        let Some(e) = entradas.next() else {
+            return Ok(None);
+        };
         ensure!(
             entradas.next().is_none() && (e.atributo("type") == Some("hidden")) == oculto,
             "CampoAmbiguo"
         );
-        Ok(e.atributo("value").context("ValorAusente")?.to_owned())
+        Ok(Some(
+            e.atributo("value").context("ValorAusente")?.to_owned(),
+        ))
+    };
+    let id_action = id_decimal_do_controlador(action, "id_marcador").ok();
+    let id_oculto = input_opcional("hdnIdMarcador", true)?;
+    ensure!(
+        id_action.is_none_or(|v| v == id)
+            && id_oculto.as_deref().is_none_or(|v| v == id)
+            && (id_action == Some(id) || id_oculto.as_deref() == Some(id)),
+        "IdentidadeDoFormularioDivergente"
+    );
+    let input = |campo: &str, oculto: bool| -> anyhow::Result<String> {
+        input_opcional(campo, oculto)?.context("CampoAusente")
     };
     let nome = input("txtNome", false)?;
     let codigo_cor = input("hdnStaIcone", true)?;
@@ -129,12 +134,14 @@ fn detalhe(
         .filter(|e| e.atributo("name") == Some("txaDescricao"));
     let descricao = textos.next().context("DescricaoAusente")?.texto();
     ensure!(textos.next().is_none(), "DescricaoAmbigua");
-    ensure!(
-        input("hdnNomeAnterior", true)? == nome
-            && input("hdnIconeAnterior", true)? == codigo_cor
-            && input("hdnDescricaoAnterior", true)? == descricao,
-        "SnapshotDivergente"
-    );
+    if let Some(nome_ant) = input_opcional("hdnNomeAnterior", true)? {
+        ensure!(
+            nome_ant == nome
+                && input("hdnIconeAnterior", true)? == codigo_cor
+                && input("hdnDescricaoAnterior", true)? == descricao,
+            "SnapshotDivergente"
+        );
+    }
     let mut selects = f
         .elementos("select")
         .filter(|e| e.atributo("name") == Some("selStaIcone"));
@@ -142,6 +149,7 @@ fn detalhe(
     ensure!(selects.next().is_none(), "PaletaAmbigua");
     let cores = select
         .elementos("option")
+        .filter(|e| e.atributo("value") != Some("null"))
         .map(|e| -> anyhow::Result<_> {
             let codigo = e.atributo("value").context("CodigoAusente")?;
             ensure!(
@@ -213,20 +221,26 @@ fn preparar_submissao(
         ],
     )?;
     let campos = submissao.nomes_dos_campos();
-    let esperados = [
+    let obrigatorios = [
         "txtNome",
         "hdnStaIcone",
         "txaDescricao",
         "sbmAlterarMarcador",
+    ];
+    let opcionais = [
         "hdnNomeAnterior",
         "hdnIconeAnterior",
         "hdnDescricaoAnterior",
+        "hdnInfraTipoPagina",
+        "hdnIdMarcador",
     ];
     ensure!(
-        campos.len() == esperados.len()
-            && esperados
+        obrigatorios
+            .iter()
+            .all(|n| campos.iter().any(|c| c.as_str() == *n))
+            && campos
                 .iter()
-                .all(|n| campos.iter().any(|c| c.as_str() == *n)),
+                .all(|c| obrigatorios.contains(&c.as_str()) || opcionais.contains(&c.as_str())),
         "PerfilSinteticoDoFormularioDivergente"
     );
     Ok(submissao)
@@ -241,16 +255,36 @@ fn conferir_aceite(
         anyhow::bail!("RetornoSemIdentidade");
     };
     let local = r.localizacao().context("RetornoSemIdentidade")?;
-    url_publicada(
-        local,
+    let sem_frag = confirmacao::aceitar_fragmento(local, Some(id))?;
+    if url_publicada(
+        sem_frag,
         r.url_do_envio(),
         instalacao,
         AcaoDoSei::MarcadorAlterar,
-    )?;
-    ensure!(
-        id_decimal_do_controlador(local, "id_marcador").ok() == Some(id),
-        "RetornoDivergente"
-    );
+    )
+    .is_ok()
+    {
+        ensure!(
+            id_decimal_do_controlador(sem_frag, "id_marcador").ok() == Some(id),
+            "RetornoDivergente"
+        );
+    } else {
+        url_publicada(
+            sem_frag,
+            r.url_do_envio(),
+            instalacao,
+            AcaoDoSei::MarcadorListar,
+        )?;
+        let query = sem_frag
+            .strip_prefix("controlador.php?")
+            .context("RetornoDivergente")?;
+        let consulta = crate::consulta_do_controlador::ConsultaDoControlador::ler(query)
+            .map_err(|_| anyhow::anyhow!("RetornoDivergente"))?;
+        ensure!(
+            consulta.unico("acao_origem") == Ok("marcador_alterar"),
+            "RetornoDivergente"
+        );
+    }
     Ok(())
 }
 
@@ -259,7 +293,12 @@ fn operar(
     indice: &crate::indice_local::IndiceLocal,
     p: &Pedido<'_>,
 ) -> anyhow::Result<Resultado> {
-    ensure!(sessao.origem() == ORIGEM, "OrigemNaoSintetica");
+    confirmacao::exigir_para(
+        crate::origem_de_treinamento::Escrita::MarcadorAlterar,
+        sessao.origem(),
+        "x",
+        "",
+    )?;
     ensure!(
         p.id.parse::<i64>()
             .is_ok_and(|id| id > 0 && id.to_string() == p.id),
@@ -269,11 +308,9 @@ fn operar(
     let unidade = catalogo.unidade;
     let instalacao = &catalogo.instalacao;
     let url_lista = catalogo.url;
+    let base = format!("{}/", instalacao.url_base());
     let ler = |url: &str, acao| -> anyhow::Result<_> {
-        let href = url
-            .strip_prefix(ORIGEM)
-            .and_then(|s| s.strip_prefix('/'))
-            .context("OrigemNaoSintetica")?;
+        let href = url.strip_prefix(&base).context("OrigemNaoSintetica")?;
         ensure!(
             url_publicada(href, sessao.url_do_controle(), instalacao, acao)? == url,
             "LinkInvalido"
@@ -284,9 +321,27 @@ fn operar(
     };
     let anterior = catalogo.html;
     unidade_exata(&anterior, &unidade)?;
-    let antes = marcadores_unidade::ler(&anterior)?;
+    let (mut antes, filtro_inicial) = super::lista_acao::ler_catalogo_atual(&anterior)?;
+    let mut requisicoes_extras = 0u8;
+    let mut filtro_trocado = false;
+    let mut html_catalogo = anterior;
+    if filtro_inicial == Some(Estado::Inativo) {
+        let (html_a, _, lista_a) = super::lista_acao::trocar_vista(
+            sessao,
+            instalacao,
+            &unidade,
+            &url_lista,
+            &html_catalogo,
+            &catalogo.mime,
+            Estado::Ativo,
+        )?;
+        requisicoes_extras = requisicoes_extras.saturating_add(1);
+        html_catalogo = html_a;
+        antes = lista_a;
+        filtro_trocado = true;
+    }
     let m = alvo(&antes, p.id)?;
-    let url = confirmacao::link_edicao(&anterior, &url_lista, instalacao, p.id)?;
+    let url = confirmacao::link_edicao(&html_catalogo, &url_lista, instalacao, p.id)?;
     let (html, mime) = ler(&url, AcaoDoSei::MarcadorAlterar)?;
     let d = detalhe(&html, &url, instalacao, &unidade, p.id)?;
     ensure!(
@@ -294,7 +349,12 @@ fn operar(
         "DetalheDivergenteDoCatalogo"
     );
     let v = d.pedido(p)?;
-    confirmacao::exigir_bancada(sessao.origem(), &v.nome, &v.descricao)?;
+    confirmacao::exigir_para(
+        crate::origem_de_treinamento::Escrita::MarcadorAlterar,
+        sessao.origem(),
+        &v.nome,
+        &v.descricao,
+    )?;
     ensure!(v.nome.trim() == v.nome, "NomeNaoRepresentavel");
     ensure!(
         !antes.itens.iter().any(|m| m.id != p.id
@@ -319,9 +379,23 @@ fn operar(
             incerta,
             |resposta| conferir_aceite(resposta, instalacao, p.id),
             || {
-                let (posterior, _) = ler(&url_lista, AcaoDoSei::MarcadorListar)?;
+                let (mut posterior, mut mime_post) = ler(&url_lista, AcaoDoSei::MarcadorListar)?;
                 unidade_exata(&posterior, &unidade)?;
-                let depois = marcadores_unidade::ler(&posterior)?;
+                let (mut depois, filtro_post) = super::lista_acao::ler_catalogo_atual(&posterior)?;
+                if filtro_post == Some(Estado::Inativo) {
+                    let (html_a, mime_a, lista_a) = super::lista_acao::trocar_vista(
+                        sessao,
+                        instalacao,
+                        &unidade,
+                        &url_lista,
+                        &posterior,
+                        &mime_post,
+                        Estado::Ativo,
+                    )?;
+                    posterior = html_a;
+                    mime_post = mime_a;
+                    depois = lista_a;
+                }
                 conferir_catalogo(&antes, &depois, p.id, &v)?;
                 let url = confirmacao::link_edicao(&posterior, &url_lista, instalacao, p.id)?;
                 let (html, _) = ler(&url, AcaoDoSei::MarcadorAlterar)?;
@@ -329,9 +403,28 @@ fn operar(
                     detalhe(&html, &url, instalacao, &unidade, p.id)?.valores == v,
                     "DetalhePosteriorDivergente"
                 );
+                if filtro_trocado {
+                    let _ = super::lista_acao::restaurar_se_trocado(
+                        sessao,
+                        instalacao,
+                        &unidade,
+                        &url_lista,
+                        (&posterior, &mime_post),
+                        Estado::Inativo,
+                    );
+                }
                 Ok(())
             },
         )?;
+    } else if filtro_trocado {
+        let _ = super::lista_acao::restaurar_se_trocado(
+            sessao,
+            instalacao,
+            &unidade,
+            &url_lista,
+            (&html_catalogo, &catalogo.mime),
+            Estado::Inativo,
+        );
     }
     Ok(Resultado {
         unidade,
@@ -341,6 +434,7 @@ fn operar(
         alterado,
         requisicoes: catalogo
             .requisicoes
+            .saturating_add(requisicoes_extras)
             .saturating_add(if alterado { 4 } else { 1 }),
     })
 }

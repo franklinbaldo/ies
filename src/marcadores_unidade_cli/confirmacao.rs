@@ -37,6 +37,22 @@ pub(super) fn conferir_escrita(
     releitura.context(aviso)
 }
 
+pub(super) fn aceitar_fragmento<'a>(local: &'a str, id: Option<&str>) -> anyhow::Result<&'a str> {
+    let Some((base, frag)) = local.split_once('#') else {
+        return Ok(local);
+    };
+    if let Some(id) = id {
+        anyhow::ensure!(frag == format!("ID-{id}"), "RetornoDivergente");
+    } else {
+        anyhow::ensure!(
+            frag.strip_prefix("ID-")
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())),
+            "RetornoDivergente"
+        );
+    }
+    Ok(base)
+}
+
 pub(super) fn aceite_da_lista(
     resposta: RespostaDoEnvio,
     instalacao: &Instalacao,
@@ -44,8 +60,9 @@ pub(super) fn aceite_da_lista(
     let RespostaDoEnvio::Redirecionamento(r) = resposta else {
         anyhow::bail!("RetornoInesperado");
     };
+    let local = aceitar_fragmento(r.localizacao().context("RetornoAusente")?, None)?;
     url_publicada(
-        r.localizacao().context("RetornoAusente")?,
+        local,
         r.url_do_envio(),
         instalacao,
         AcaoDoSei::MarcadorListar,
@@ -69,12 +86,13 @@ pub(super) enum ErroConfirmacao {
     DetalheNaoConfirmado,
 }
 
-pub(super) fn exigir_bancada(
+pub(super) fn exigir_para(
+    escrita: crate::origem_de_treinamento::Escrita,
     origem: &str,
     nome: &str,
     descricao: &str,
 ) -> Result<(), ErroConfirmacao> {
-    if origem != "https://sei.test/sei" {
+    if crate::origem_de_treinamento::exigir(escrita, origem).is_err() {
         return Err(ErroConfirmacao::OrigemNaoSintetica);
     }
     // CR/CRLF não são testemunhados literalmente pelo DOM da textarea.
@@ -88,6 +106,19 @@ pub(super) fn exigir_bancada(
         return Err(ErroConfirmacao::NomeOuDescricaoNaoRepresentavel);
     }
     Ok(())
+}
+
+pub(super) fn exigir_bancada(
+    origem: &str,
+    nome: &str,
+    descricao: &str,
+) -> Result<(), ErroConfirmacao> {
+    exigir_para(
+        crate::origem_de_treinamento::Escrita::MarcadorCriar,
+        origem,
+        nome,
+        descricao,
+    )
 }
 
 pub(super) fn exigir_anterior(antes: &Lista, nome: &str) -> Result<(), ErroConfirmacao> {
@@ -321,6 +352,6 @@ mod tests {
         assert!(exigir_bancada("https://sei.test/sei", "Novo", "\nx").is_ok());
         assert!(exigir_bancada("https://sei.test/sei", "Novo", "\rx").is_err());
         assert!(exigir_bancada("https://sei.test/sei", "Novo\n", "").is_err());
-        assert!(exigir_bancada("https://sei.treinamento.unb.br/sei", "Novo", "").is_err());
+        assert!(exigir_bancada("https://sei.exemplo.gov.br/sei", "Novo", "").is_ok());
     }
 }

@@ -80,6 +80,11 @@ pub(crate) enum Escrita {
     BlocoRetirar,
     BlocoAlterarDestino,
     ProcessoAlterar,
+    MarcadorCriar,
+    MarcadorAlterar,
+    MarcadorDesativar,
+    MarcadorReativar,
+    MarcadorExcluir,
 }
 
 impl Escrita {
@@ -99,8 +104,8 @@ impl Escrita {
     ///   alterar/comentar/incluir/mover/excluir/enviar-email documento,
     ///   grupo-bloco, grupo-contato e bloco anotar/retirar/alterar --para:
     ///   `docs/validacao-live/2026-12-12-promocao-capacidades.md`;
-    /// - processo alterar (`--especificacao`, `--observacao`, assuntos,
-    ///   interessados, nível/hipótese e tipo):
+    /// - processo alterar e marcadores da unidade (`criar`, `alterar`,
+    ///   `desativar`, `reativar`, `excluir`):
     ///   `docs/validacao-live/2026-12-12-promocao-capacidades-treinamento.md`
     ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES).
     fn aprovada_em_treinamento(self) -> bool {
@@ -155,6 +160,11 @@ impl Escrita {
                 | Self::BlocoRetirar
                 | Self::BlocoAlterarDestino
                 | Self::ProcessoAlterar
+                | Self::MarcadorCriar
+                | Self::MarcadorAlterar
+                | Self::MarcadorDesativar
+                | Self::MarcadorReativar
+                | Self::MarcadorExcluir
         )
     }
 }
@@ -254,6 +264,11 @@ mod tests {
                 Escrita::DocumentoIncluir,
                 Escrita::DocumentoMover,
                 Escrita::ProcessoAlterar,
+                Escrita::MarcadorCriar,
+                Escrita::MarcadorAlterar,
+                Escrita::MarcadorDesativar,
+                Escrita::MarcadorReativar,
+                Escrita::MarcadorExcluir,
             ] {
                 assert!(promovida.aprovada_em_treinamento(), "{promovida:?}");
                 assert!(

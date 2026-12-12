@@ -137,14 +137,21 @@ pub(crate) fn derivar(
     )?)
 }
 
-fn enviar(pedido: SubmissaoDerivada, sessao: &ReferenciasDaSessao) -> anyhow::Result<HtmlServido> {
+pub(super) fn enviar_com_mime(
+    pedido: SubmissaoDerivada,
+    sessao: &ReferenciasDaSessao,
+) -> anyhow::Result<(HtmlServido, String)> {
     match enviar_submissao_via(pedido, sessao.cookie(), envio_post::enviar_post)? {
-        RespostaDoEnvio::Html(html) => Ok(html),
+        RespostaDoEnvio::Html(html) => Ok((html, "text/html; charset=iso-8859-1".to_owned())),
         RespostaDoEnvio::Redirecionamento(_) => bail!("Resposta de filtro redirecionada"),
     }
 }
 
-fn conferir(html: &HtmlServido, unidade: &str, estado: Estado) -> anyhow::Result<()> {
+fn enviar(pedido: SubmissaoDerivada, sessao: &ReferenciasDaSessao) -> anyhow::Result<HtmlServido> {
+    enviar_com_mime(pedido, sessao).map(|(html, _)| html)
+}
+
+pub(super) fn conferir(html: &HtmlServido, unidade: &str, estado: Estado) -> anyhow::Result<()> {
     conferir_unidade_da_lista(html, unidade)?;
     ensure!(valor(html)? == Some(estado), "Vista nao confirmada");
     Ok(())
@@ -164,7 +171,7 @@ fn conferir_restauracao(
     Ok(())
 }
 
-fn reler(
+pub(super) fn reler(
     sessao: &ReferenciasDaSessao,
     url: &str,
     unidade: &str,

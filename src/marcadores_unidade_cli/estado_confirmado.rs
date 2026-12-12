@@ -60,6 +60,175 @@ struct Resultado {
     requisicoes: u8,
 }
 
+fn ler_lista_selecao(selecao: crate::marcadores_unidade::Selecao) -> Lista {
+    Lista {
+        total_declarado: selecao.total_declarado,
+        faixa_observada: selecao.faixa_observada,
+        itens: selecao.itens,
+    }
+}
+
+fn operar_sn(
+    sessao: &ReferenciasDaSessao,
+    catalogo: &super::catalogo::Catalogo,
+    id: &str,
+    ativo: bool,
+    confirmar: bool,
+    filtro_inicial: Estado,
+) -> anyhow::Result<Resultado> {
+    let atual = catalogo.unidade.as_str();
+    let instalacao = &catalogo.instalacao;
+    let url_lista = catalogo.url.as_str();
+    let pedido = if ativo {
+        Estado::Ativo
+    } else {
+        Estado::Inativo
+    };
+    let mut requisicoes = catalogo.requisicoes;
+
+    // Ler a vista atual e, se não encontrar o ID, consultar a vista oposta (sem mutar estado permanente).
+    let (visivel, _) = super::lista_acao::ler_catalogo_atual(&catalogo.html)?;
+    let (estado_anterior, mut anterior_opt) =
+        if let Some(m) = visivel.itens.iter().find(|m| m.id == id) {
+            (m.estado, Some((visivel.clone(), filtro_inicial)))
+        } else {
+            let outro = if filtro_inicial == Estado::Ativo {
+                Estado::Inativo
+            } else {
+                Estado::Ativo
+            };
+            let selecao = super::filtro_sn::consultar(
+                sessao,
+                instalacao,
+                atual,
+                url_lista,
+                &catalogo.html,
+                &catalogo.mime,
+                outro,
+            )?;
+            requisicoes = requisicoes.saturating_add(4);
+            let lista_oposta = ler_lista_selecao(selecao);
+            let m = alvo(&lista_oposta, id)?;
+            (m.estado, Some((lista_oposta, outro)))
+        };
+
+    let (_, estado_onde_esta) = anterior_opt.take().context("MarcadorAusente")?;
+    let mudou = estado_anterior != pedido;
+    if mudou && confirmar {
+        let (mut html_op, mut mime_op, antes_vista) = if estado_onde_esta == filtro_inicial {
+            (catalogo.html.clone(), catalogo.mime.clone(), visivel)
+        } else {
+            let (h, m, l) = super::lista_acao::trocar_vista(
+                sessao,
+                instalacao,
+                atual,
+                url_lista,
+                &catalogo.html,
+                &catalogo.mime,
+                estado_onde_esta,
+            )?;
+            requisicoes = requisicoes.saturating_add(1);
+            (h, m, l)
+        };
+        let a_ref = alvo(&antes_vista, id)?.clone();
+        let codificacao = crate::pagina_do_controle::codificacao_da_tela(&mime_op)
+            .context("CharsetNaoSuportado")?;
+        let tela = TelaServida {
+            url: url_lista,
+            html: &html_op,
+            codificacao,
+        };
+        let (acao, fn_js) = if ativo {
+            (AcaoDoSei::MarcadorReativar, "acaoReativar")
+        } else {
+            (AcaoDoSei::MarcadorDesativar, "acaoDesativar")
+        };
+        let submissao =
+            super::lista_acao::derivar_acao_da_lista(instalacao, &tela, atual, id, acao, fn_js)?;
+        requisicoes = requisicoes.saturating_add(1);
+        confirmacao::conferir_escrita(
+            submissao,
+            sessao.cookie(),
+            "EstadoNaoConfirmado: confira antes de repetir",
+            |resposta| confirmacao::aceite_da_lista(resposta, instalacao),
+            || {
+                let (pos_html, pos_mime) = super::filtro_sn::reler(sessao, url_lista, atual)?;
+                requisicoes = requisicoes.saturating_add(1);
+                let (depois_visivel, filtro_pos) =
+                    super::lista_acao::ler_catalogo_atual(&pos_html)?;
+                let filtro_pos = filtro_pos.context("FiltroInesperado")?;
+                // 1. Verificar estado na vista onde o marcador estava antes (se estivermos nela, ele deve ter sumido).
+                if filtro_pos == estado_onde_esta {
+                    ensure!(
+                        depois_visivel.itens.len() + 1 == antes_vista.itens.len()
+                            && depois_visivel.itens.iter().all(|m| m.id != id),
+                        "CatalogoPosteriorDivergente"
+                    );
+                }
+                // 2. Restaurar o filtro inicial se necessário e aproveitar a resposta quando já é a vista destino.
+                let lista_dest = if filtro_pos == pedido {
+                    if filtro_pos != filtro_inicial {
+                        let _ = super::lista_acao::restaurar_se_trocado(
+                            sessao,
+                            instalacao,
+                            atual,
+                            url_lista,
+                            (&pos_html, &pos_mime),
+                            filtro_inicial,
+                        );
+                        requisicoes = requisicoes.saturating_add(1);
+                    }
+                    depois_visivel
+                } else if filtro_inicial == pedido {
+                    let (_, _, lista_restaurada) = super::lista_acao::trocar_vista(
+                        sessao,
+                        instalacao,
+                        atual,
+                        url_lista,
+                        &pos_html,
+                        &pos_mime,
+                        filtro_inicial,
+                    )?;
+                    requisicoes = requisicoes.saturating_add(1);
+                    lista_restaurada
+                } else {
+                    requisicoes = requisicoes.saturating_add(4);
+                    let selecao_dest = super::filtro_sn::consultar(
+                        sessao, instalacao, atual, url_lista, &pos_html, &pos_mime, pedido,
+                    )?;
+                    if filtro_pos != filtro_inicial {
+                        let _ = super::lista_acao::restaurar_se_trocado(
+                            sessao,
+                            instalacao,
+                            atual,
+                            url_lista,
+                            (&pos_html, &pos_mime),
+                            filtro_inicial,
+                        );
+                    }
+                    ler_lista_selecao(selecao_dest)
+                };
+                let d = alvo(&lista_dest, id)?;
+                ensure!(
+                    d.estado == pedido && d.nome == a_ref.nome && d.cor == a_ref.cor,
+                    "CatalogoPosteriorDivergente"
+                );
+                Ok(())
+            },
+        )?;
+        let _ = (&mut html_op, &mut mime_op);
+    }
+    Ok(Resultado {
+        unidade: atual.to_owned(),
+        id: id.to_owned(),
+        estado_anterior,
+        estado_pedido: pedido,
+        previa: !confirmar,
+        alterado: mudou && confirmar,
+        requisicoes,
+    })
+}
+
 fn operar(
     sessao: &ReferenciasDaSessao,
     indice: &crate::indice_local::IndiceLocal,
@@ -68,20 +237,25 @@ fn operar(
     ativo: bool,
     confirmar: bool,
 ) -> anyhow::Result<Resultado> {
-    ensure!(
-        sessao.origem() == "https://sei.test/sei",
-        "OrigemNaoSintetica"
-    );
+    let escrita = if ativo {
+        crate::origem_de_treinamento::Escrita::MarcadorReativar
+    } else {
+        crate::origem_de_treinamento::Escrita::MarcadorDesativar
+    };
+    confirmacao::exigir_para(escrita, sessao.origem(), "x", "")?;
     ensure!(
         id.parse::<i64>()
             .is_ok_and(|n| n > 0 && n.to_string() == id),
         "IdInvalido"
     );
     let catalogo = super::catalogo::obter(sessao, indice, unidade)?;
-    let atual = catalogo.unidade;
+    let atual = catalogo.unidade.clone();
+    unidade_exata(&catalogo.html, &atual)?;
+    if let Ok(Some(filtro_inicial)) = super::filtro_sn::valor(&catalogo.html) {
+        return operar_sn(sessao, &catalogo, id, ativo, confirmar, filtro_inicial);
+    }
     let instalacao = &catalogo.instalacao;
     let url_lista = catalogo.url;
-    unidade_exata(&catalogo.html, &atual)?;
     let ler = |url: &str| -> anyhow::Result<_> {
         let r = transporte::get_https(url, sessao.cookie().valor()?)?;
         let mime = r.mime.clone();

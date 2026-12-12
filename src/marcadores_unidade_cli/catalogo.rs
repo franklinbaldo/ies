@@ -7,6 +7,7 @@ pub(super) struct Catalogo {
     pub(super) unidade: String,
     pub(super) url: String,
     pub(super) html: HtmlServido,
+    pub(super) mime: String,
     pub(super) instalacao: Instalacao,
     pub(super) requisicoes: u8,
 }
@@ -27,14 +28,15 @@ pub(super) fn obter(
             let tela = ler_tela_contada(sessao, url, &mut contagem)?;
             Ok((tela.html, tela.mime))
         },
-        |(html, _mime), esperada| {
+        |(html, mime), esperada| {
             let unidade = crate::controle_contexto::unidade_html(&arvore(&html))
                 .ok()
                 .flatten()?;
-            (unidade == esperada && marcadores_unidade::ler(&html).is_ok()).then_some(html)
+            (unidade == esperada && lista_acao::ler_catalogo_atual(&html).is_ok())
+                .then_some((html, mime))
         },
     )?;
-    if let Some((unidade, html)) = guardada {
+    if let Some((unidade, (html, mime))) = guardada {
         let url = url_guardada.ok_or(FalhaLeitura::LinkAusente)?;
         let instalacao =
             Instalacao::interpretar(sessao.origem()).ok_or(FalhaLeitura::LinkInvalido)?;
@@ -42,6 +44,7 @@ pub(super) fn obter(
             unidade,
             url,
             html,
+            mime,
             instalacao,
             requisicoes: contagem.total_u8(),
         });
@@ -57,11 +60,12 @@ pub(super) fn obter(
     let url = link_do_menu(&controle.html, &controle.url, &controle.instalacao)?;
     let tela = ler_tela_contada(sessao, &url, &mut contagem)?;
     conferir_unidade_da_lista(&tela.html, &unidade)?;
-    marcadores_unidade::ler(&tela.html)?;
+    lista_acao::ler_catalogo_atual(&tela.html)?;
     Ok(Catalogo {
         unidade,
         url,
         html: tela.html,
+        mime: tela.mime,
         instalacao: controle.instalacao,
         requisicoes: contagem.total_u8(),
     })

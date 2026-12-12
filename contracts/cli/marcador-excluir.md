@@ -1,17 +1,19 @@
 ---
 type: Contract
-title: Exclusão definitiva sintética de marcador
+title: Exclusão definitiva de marcador da unidade
 description: Prévia identificada e exclusão de uma identidade do catálogo por releitura
 ---
 
 # `ies marcador excluir --id ID [--confirmar]` (#880)
 
-Somente bancada `https://sei.test/sei`. A lista mista integral e o detalhe
-publicado identificam a unidade, ID, nome e estado. A prévia não envia POST;
-a confirmação exige o formulário sintético de exclusão oferecido para
-a identidade exata. Aceita ativos e inativos na bancada. O receptor
-condiciona a remoção a unidade atual, ID, nome e estado. Identidade ausente
-é recusa, não confirmação de exclusão. O ID não é reutilizado.
+Liberada para produção (`Escrita::MarcadorExcluir`) após ensaios ao vivo
+em `pen1`, `pen2`, `pen3`, `pen4`, `ufrj` e `go` (`unb` `NOT_RUN`; ver
+[registro vivo](../../docs/validacao-live/2026-12-12-promocao-capacidades-treinamento.md)).
+O catálogo (vista S/N no SEI real ou mista na bancada) identifica unidade, ID,
+nome e estado. A prévia não envia POST de mutação; no SEI real a confirmação
+deriva `acaoExcluir` de `frmMarcadorLista` (`hdnInfraItemId=ID`), e na bancada
+usa `frmMarcadorExcluir`. Aceita ativos e inativos (restaurando a vista
+inicial após consultar ou excluir inativo). Identidade ausente é recusa.
 
 Um POST seguido de GET independente comprova o desaparecimento apenas
 do ID solicitado, com todas as outras linhas intactas. Retorno 302 sozinho

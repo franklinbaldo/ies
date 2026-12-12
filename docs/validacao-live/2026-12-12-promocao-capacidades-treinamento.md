@@ -40,3 +40,20 @@ Matriz observada em processos descartáveis (criação, prévia, `--confirmar`, 
 | `--nivel restrito --hipotese-legal` e `--nivel publico` | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
 | `--especificacao` em processo restrito | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
 | `--tipo` e `--tipo --especificacao` | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
+
+## 2. `ies marcador criar|alterar|desativar|reativar|excluir` (Promovidas para produção)
+
+Escritas promovidas: `Escrita::MarcadorCriar`, `Escrita::MarcadorAlterar`, `Escrita::MarcadorDesativar`, `Escrita::MarcadorReativar` e `Escrita::MarcadorExcluir`.
+
+Adaptações implementadas mantendo compatibilidade com a bancada sintética:
+- [lista_acao.rs](../../src/marcadores_unidade_cli/lista_acao.rs): leitura da vista ativa/inativa sob `hdnMarcadoresFiltro` (incluindo vista `N` vazia no GET após reativação/exclusão do último inativo), troca/restauração S/N e derivação das ações JavaScript `acaoDesativar`, `acaoReativar` e `acaoExcluir` em `frmMarcadorLista`.
+- [criar_confirmado.rs](../../src/marcadores_unidade_cli/criar_confirmado.rs) e [alterar_confirmado.rs](../../src/marcadores_unidade_cli/alterar_confirmado.rs): aceitação de `hdnInfraTipoPagina`, `hdnIdMarcador`, opção nula de `selStaIcone` e redirecionamentos `marcador_listar?...#ID-...` do SEI real.
+- [estado_confirmado.rs](../../src/marcadores_unidade_cli/estado_confirmado.rs) e [excluir_confirmado.rs](../../src/marcadores_unidade_cli/excluir_confirmado.rs): execução e releitura independente em filtro S/N com restauração do filtro original.
+
+| Operação | pen1 | pen2 | pen3 | pen4 | ufrj | go | unb |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `marcador criar` (prévia e `--confirmar`) | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
+| `marcador alterar` (prévia e `--confirmar`) | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
+| `marcador desativar` (prévia e `--confirmar`) | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
+| `marcador reativar` (prévia e `--confirmar`) | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
+| `marcador excluir` (prévia e `--confirmar`) | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |

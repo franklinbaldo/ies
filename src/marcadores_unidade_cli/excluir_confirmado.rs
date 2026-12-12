@@ -57,6 +57,134 @@ struct Resultado {
     requisicoes: u8,
 }
 
+fn lista_de_selecao(selecao: crate::marcadores_unidade::Selecao) -> Lista {
+    Lista {
+        total_declarado: selecao.total_declarado,
+        faixa_observada: selecao.faixa_observada,
+        itens: selecao.itens,
+    }
+}
+
+fn operar_sn(
+    sessao: &ReferenciasDaSessao,
+    catalogo: &super::catalogo::Catalogo,
+    id: &str,
+    confirmar: bool,
+    filtro_inicial: Estado,
+) -> anyhow::Result<Resultado> {
+    let atual = catalogo.unidade.as_str();
+    let instalacao = &catalogo.instalacao;
+    let url_lista = catalogo.url.as_str();
+    let mut requisicoes = catalogo.requisicoes;
+
+    let (visivel, _) = super::lista_acao::ler_catalogo_atual(&catalogo.html)?;
+    let (anterior, estado_onde_esta) = if let Some(m) = visivel.itens.iter().find(|m| m.id == id) {
+        (m.clone(), filtro_inicial)
+    } else {
+        let outro = if filtro_inicial == Estado::Ativo {
+            Estado::Inativo
+        } else {
+            Estado::Ativo
+        };
+        let selecao = super::filtro_sn::consultar(
+            sessao,
+            instalacao,
+            atual,
+            url_lista,
+            &catalogo.html,
+            &catalogo.mime,
+            outro,
+        )?;
+        requisicoes = requisicoes.saturating_add(4);
+        let lista_oposta = lista_de_selecao(selecao);
+        let m = alvo(&lista_oposta, id)?.clone();
+        (m, outro)
+    };
+
+    if confirmar {
+        let (html_op, mime_op, antes_vista) = if estado_onde_esta == filtro_inicial {
+            (catalogo.html.clone(), catalogo.mime.clone(), visivel)
+        } else {
+            let (h, m, l) = super::lista_acao::trocar_vista(
+                sessao,
+                instalacao,
+                atual,
+                url_lista,
+                &catalogo.html,
+                &catalogo.mime,
+                estado_onde_esta,
+            )?;
+            requisicoes = requisicoes.saturating_add(1);
+            (h, m, l)
+        };
+        let codificacao = crate::pagina_do_controle::codificacao_da_tela(&mime_op)
+            .context("CharsetNaoSuportado")?;
+        let tela = TelaServida {
+            url: url_lista,
+            html: &html_op,
+            codificacao,
+        };
+        let submissao = super::lista_acao::derivar_acao_da_lista(
+            instalacao,
+            &tela,
+            atual,
+            id,
+            AcaoDoSei::MarcadorExcluir,
+            "acaoExcluir",
+        )?;
+        requisicoes = requisicoes.saturating_add(1);
+        confirmacao::conferir_escrita(
+            submissao,
+            sessao.cookie(),
+            "ExclusaoNaoConfirmada: confira antes de repetir",
+            |resposta| confirmacao::aceite_da_lista(resposta, instalacao),
+            || {
+                let (pos_html, pos_mime) = super::filtro_sn::reler(sessao, url_lista, atual)?;
+                requisicoes = requisicoes.saturating_add(1);
+                let (depois_visivel, filtro_pos) =
+                    super::lista_acao::ler_catalogo_atual(&pos_html)?;
+                let filtro_pos = filtro_pos.context("FiltroInesperado")?;
+                if filtro_pos == estado_onde_esta {
+                    conferir(&antes_vista, &depois_visivel, id)?;
+                } else {
+                    requisicoes = requisicoes.saturating_add(4);
+                    let selecao_alvo = super::filtro_sn::consultar(
+                        sessao,
+                        instalacao,
+                        atual,
+                        url_lista,
+                        &pos_html,
+                        &pos_mime,
+                        estado_onde_esta,
+                    )?;
+                    conferir(&antes_vista, &lista_de_selecao(selecao_alvo), id)?;
+                }
+                if filtro_pos != filtro_inicial {
+                    let _ = super::lista_acao::restaurar_se_trocado(
+                        sessao,
+                        instalacao,
+                        atual,
+                        url_lista,
+                        (&pos_html, &pos_mime),
+                        filtro_inicial,
+                    );
+                }
+                Ok(())
+            },
+        )?;
+    }
+
+    Ok(Resultado {
+        unidade: atual.to_owned(),
+        id: id.to_owned(),
+        nome: anterior.nome,
+        estado_anterior: anterior.estado,
+        previa: !confirmar,
+        excluido: confirmar,
+        requisicoes,
+    })
+}
+
 fn operar(
     sessao: &ReferenciasDaSessao,
     indice: &crate::indice_local::IndiceLocal,
@@ -64,20 +192,25 @@ fn operar(
     id: &str,
     confirmar: bool,
 ) -> anyhow::Result<Resultado> {
-    ensure!(
-        sessao.origem() == "https://sei.test/sei",
-        "OrigemNaoSintetica"
-    );
+    confirmacao::exigir_para(
+        crate::origem_de_treinamento::Escrita::MarcadorExcluir,
+        sessao.origem(),
+        "x",
+        "",
+    )?;
     ensure!(
         id.parse::<i64>()
             .is_ok_and(|n| n > 0 && n.to_string() == id),
         "IdInvalido"
     );
     let catalogo = super::catalogo::obter(sessao, indice, unidade)?;
-    let atual = catalogo.unidade;
+    let atual = catalogo.unidade.clone();
+    unidade_exata(&catalogo.html, &atual)?;
+    if let Ok(Some(filtro_inicial)) = super::filtro_sn::valor(&catalogo.html) {
+        return operar_sn(sessao, &catalogo, id, confirmar, filtro_inicial);
+    }
     let instalacao = &catalogo.instalacao;
     let url_lista = catalogo.url;
-    unidade_exata(&catalogo.html, &atual)?;
     let ler = |url: &str| -> anyhow::Result<_> {
         let r = transporte::get_https(url, sessao.cookie().valor()?)?;
         let mime = r.mime.clone();

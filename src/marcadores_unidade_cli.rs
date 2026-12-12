@@ -6,6 +6,7 @@ mod criar_confirmado;
 pub(crate) mod estado_confirmado;
 pub(crate) mod excluir_confirmado;
 mod filtro_sn;
+mod lista_acao;
 mod listagem;
 
 #[cfg(test)]
@@ -256,7 +257,7 @@ pub(super) fn criar(
     let catalogo = catalogo::obter(&sessao, &indice, unidade)?;
     let atual = catalogo.unidade;
     let lista = catalogo.html;
-    let observada = marcadores_unidade::ler(&lista)?;
+    let (observada, _) = lista_acao::ler_catalogo_atual(&lista)?;
     if observada
         .itens
         .iter()
@@ -293,7 +294,7 @@ pub(super) fn criar(
     } else {
         println!("Prévia: criar marcador {nome} na unidade {atual}, cor {cor} (código {codigo}).");
         println!("Descrição: {descricao}");
-        println!("Nenhum marcador criado; confirmação restrita à bancada sintética.");
+        println!("Nenhum marcador criado; use --confirmar para criar.");
     }
     Ok(())
 }

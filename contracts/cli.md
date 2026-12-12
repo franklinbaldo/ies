@@ -124,10 +124,10 @@ legado do Todos faz parte do contrato público por pressuposição.
   [contrato](cli/unidade-trocar.md))
 - `ies marcador listar [--inativos]` (catálogo da unidade; GET na vista correspondente, troca e restauração temporária S/N quando necessário; não percorre páginas; [contrato](cli/marcador-listar.md))
 - `ies marcador listar-processos --id ID [--categoria recebidos|gerados --pagina N]` (visão R na bancada e treinamento de Goiás; consulta com POST de filtro, paginação opcional de uma categoria e restauração verificada do filtro anterior, não da posição da caixa; [contrato](cli/marcador-listar-processos.md))
-- `ies marcador criar --nome N --cor C [--descricao D] [--confirmar]` (prévia experimental, confirmação sintética; [contrato](cli/marcador-criar.md))
-- `ies marcador alterar --id ID [--nome N] [--cor C] [--descricao D] [--confirmar]` (bancada sintética; [contrato](cli/marcador-alterar.md))
-- `ies marcador desativar|reativar --id ID [--confirmar]` (bancada sintética; [contrato](cli/marcador-estado.md))
-- `ies marcador excluir --id ID [--confirmar]` (bancada sintética; [contrato](cli/marcador-excluir.md))
+- `ies marcador criar --nome N --cor C [--descricao D] [--confirmar]` ([contrato](cli/marcador-criar.md))
+- `ies marcador alterar --id ID [--nome N] [--cor C] [--descricao D] [--confirmar]` ([contrato](cli/marcador-alterar.md))
+- `ies marcador desativar|reativar --id ID [--confirmar]` ([contrato](cli/marcador-estado.md))
+- `ies marcador excluir --id ID [--confirmar]` ([contrato](cli/marcador-excluir.md))
 - `ies processo marcar NUP --marcador ID#NOME|--retirar ID#NOME [--texto T] [--confirmar]` (prévia e idempotência pela leitura Web; escrita ainda fechada, [contrato](cli/processo-marcar.md))
 - `ies processo sobrestar NUP --motivo TEXTO [--confirmar]` e
   `ies processo retomar NUP [--confirmar]` ([contrato parcial](cli/processo-sobrestar.md):

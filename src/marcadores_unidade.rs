@@ -19,7 +19,7 @@ pub(crate) enum Estado {
     Inativo,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Marcador {
     pub(crate) id: String,
     pub(crate) nome: String,
@@ -27,7 +27,7 @@ pub(crate) struct Marcador {
     pub(crate) estado: Estado,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Lista {
     pub(crate) total_declarado: usize,
     pub(crate) faixa_observada: Option<Faixa>,

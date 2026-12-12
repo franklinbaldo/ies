@@ -1,13 +1,13 @@
 ---
 type: Contract
-title: Prévia e confirmação sintética de criação de marcador
-description: Prévia GET sem escrita e confirmação restrita à bancada sei.test
+title: Prévia e criação de marcador da unidade
+description: Prévia GET sem escrita e criação confirmada liberada após validação em treinamento
 ---
 
 # `ies marcador criar --nome N --cor C [--descricao D] [--confirmar]` (#880)
 
-Fatia experimental da gestão de marcadores da unidade, não de sua aplicação
-ao processo. Usa a sessão já existente sem relogin ou troca de unidade.
+Gestão de marcadores da unidade (não da aplicação ao processo). Usa a
+sessão já existente sem relogin ou troca de unidade.
 
 ## Prévia (sem `--confirmar`)
 
@@ -15,45 +15,42 @@ ao processo. Usa a sessão já existente sem relogin ou troca de unidade.
   opcional (limite 250, hipótese de comprimento conforme JS publicado),
   rótulo de cor literal oferecido pelo formulário.
 - GET da oferta `marcador_listar` guardada para a mesma sessão e unidade, ou
-  GET Controle → catálogo misto publicado → botão Novo publicado
-  (`marcador_cadastrar`) quando não há oferta válida. Links relativos
-  assinados permanecem vinculados à mesma instalação.
-  Botões Novo idênticos repetidos são uma oferta; divergência é recusa.
-  Não alterna/restaura filtro nem percorre páginas. Recusa nome ativo já
-  observado na página; ausência não prova unicidade global.
+  GET Controle → catálogo publicado (com filtro `hdnMarcadoresFiltro` S/N no SEI
+  real ou vista mista na bancada) → botão Novo publicado (`marcador_cadastrar`)
+  quando não há oferta válida. Links relativos assinados permanecem vinculados
+  à mesma instalação. Botões Novo idênticos repetidos são uma oferta;
+  divergência é recusa. Não alterna/restaura filtro na prévia. Recusa nome
+  ativo já observado na página; ausência não prova unicidade global.
 - Confere unidade do formulário e controles publicados `txtNome`,
   `txaDescricao`, `hdnStaIcone`, `selStaIcone`, `sbmCadastrarMarcador`.
   A cor é selecionada pelo rótulo e conserva o código literal (inclusive 0).
   Dois rótulos distintos podem ter o mesmo código; não afirmar que são
   distintos após eventual gravação.
 - JSON: unidade, nome, cor, codigo_cor, descricao, previa=true, criado=false;
-  `requisicoes` é 3 no caminho frio e 2 com a oferta válida. Texto humano indica
-  que nada foi criado.
+  `requisicoes` é a contagem observada. Texto humano indica que nada foi criado.
 - Sem POST, payload, escrita, migration ou promessa de aceitação pelo SEI.
 
-## Confirmação exclusivamente sintética (`--confirmar`)
+## Confirmação (`--confirmar`)
 
-- Lê as referências de sessão e recusa origem diferente de
-  `https://sei.test/sei` antes de qualquer requisição. Referências ausentes
-  ou inválidas são recusadas com contexto `ConfirmacaoIndisponivel`.
+- Liberada para produção (`Escrita::MarcadorCriar`) após ensaios ao vivo
+  aprovados em `pen1`, `pen2`, `pen3`, `pen4`, `ufrj` e `go` (`unb`
+  `NOT_RUN`; ver [registro vivo](../../docs/validacao-live/2026-12-12-promocao-capacidades-treinamento.md)).
 - Exige catálogo anterior integral e unidade coerente. Além dos limites da
   prévia, recusa nome com controles ou espaços periféricos e descrição com
   CR ou NUL: não normaliza silenciosamente valores sem releitura literal.
-- Nominal frio: GET Controle, GET catálogo anterior, GET formulário, um único
-  POST derivado do formulário, GET independente e fresco do catálogo posterior
-  e GET do detalhe publicado. Com oferta válida, omite o GET Controle e usa o
-  catálogo atual da mesma sessão/unidade. Não segue o Location nem repete o POST.
-- O retorno sintético fornece o ID candidato vinculado à inserção. Exige
-  exatamente um ID novo, igual ao retorno, preservação das linhas anteriores
-  na projeção do catálogo e releitura do detalhe vinculado ao ID, com
-  unidade, nome, código literal de cor e descrição conferidos.
+- Envia um único POST derivado do formulário (`hdnStaIcone`, `txtNome`,
+  `txaDescricao`, ocultos do formulário e `sbmCadastrarMarcador`) e faz GET
+  independente do catálogo posterior e GET do detalhe publicado. Não segue
+  Location nem repete POST.
+- O retorno (`marcador_listar&...id_marcador=ID#ID-ID` no SEI real ou
+  `marcador_alterar&id_marcador=ID` na bancada) fornece o ID candidato.
+  Exige exatamente um ID novo ativo, igual ao retorno, preservação das linhas
+  anteriores na projeção do catálogo e releitura do detalhe vinculado ao ID,
+  com unidade, nome, código literal de cor e descrição conferidos.
 - JSON de sucesso: unidade, id, nome, codigo_cor, descricao, rotulo,
-  criado=true; `requisicoes` é 6 no caminho frio e 5 com a oferta válida. Texto
-  humano confirma o ID e nome somente após as verificações. Falha durante ou
-  após tentativa de POST implica resultado incerto: conferir antes de repetir;
-  não emitir recibo de sucesso nem inferir ausência de escrita. Sem retry automático.
-- A confirmação é contrato da bancada sintética, não demonstra compatibilidade
-  de escrita, wire original, treinamento ou disponibilidade em produção.
+  criado=true, `requisicoes`. Falha durante ou após tentativa de POST implica
+  resultado incerto: conferir antes de repetir; não emitir recibo de sucesso
+  nem inferir ausência de escrita. Sem retry automático.
 
 ## Evidência
 
