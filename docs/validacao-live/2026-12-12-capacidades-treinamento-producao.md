@@ -53,8 +53,27 @@ Ciclo completo executado (prévia + confirmação única + releitura + limpeza s
 | `go` (`CGE/GETEC-18153`) | `id=5822` (`10`) | `id=6624` | `IES_B2_GO_MOD` / `Branco` | `inativo` -> `ativo` | `excluido=true` | ausente / ausente |
 | `unb` | `NOT_RUN` | — | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | — |
 
+### Lote 3 — `ies bloco disponibilizar|cancelar-disponibilizacao|concluir|reabrir|excluir|devolver` (promovido)
+
+Removida a trava exclusiva da bancada `https://sei.test/sei`, preservando o fluxo sintético em `https://sei.test/sei` e implementando a navegação inline/GET real em `frmBlocoLista`:
+
+- `bloco disponibilizar|cancelar-disponibilizacao|concluir|excluir|devolver`: executam a ação inline publicada em `frmBlocoLista` (`acaoDisponibilizar`, `acaoCancelarDisponibilizacao`, `acaoConcluir`, `acaoExcluir`, `acaoRetornarBloco`), preservando os filtros e checkboxes da sessão (para evitar que o SEI limpe os estados e oculte os blocos), aceitando redirecionamento `302` para `bloco_assinatura_listar` com `acao_origem` da ação real (com ou sem fragmento `#ID-<id>`).
+- `bloco concluir|reabrir|excluir`: quando ampliam o filtro para `chkSinEstadoConcluido`, restauram automaticamente o filtro padrão de quatro estados no SEI real para não quebrar leituras/criações subsequentes da sessão.
+- `bloco disponibilizar|cancelar-disponibilizacao`: tratam a ausência do link `bloco_assinatura_alterar` na linha de blocos `Disponibilizado` no SEI real; `bloco devolver` aceita âncoras `acaoRetornarBloco` sem atributo `href` (UFRJ 4.1.5) ou com `#`/`javascript:void(0);`.
+
+Ciclo completo validado ao vivo (`prévia` + `--confirmar` único + releitura + limpeza sem resíduo de bloco):
+
+| Instalação | Bloco | `disponibilizar` / `cancelar-disp.` | `devolver` | `concluir` / `reabrir` | `excluir` |
+| --- | --- | --- | --- | --- | --- |
+| `pen1` (`TESTE`) | `72`/`74` | OK / OK | `NOT_RUN` (usuário só em `TESTE`) | OK / OK | OK |
+| `pen2` (`TESTE`) | `13` | OK / OK | `NOT_RUN` (usuário só em `TESTE`) | OK / OK | OK |
+| `pen3` (`TESTE`) | `20` | OK / OK | `NOT_RUN` (usuário só em `TESTE`) | OK / OK | OK |
+| `pen4` (`TESTE`) | `11` | OK / OK | `NOT_RUN` (usuário só em `TESTE`) | OK / OK | OK |
+| `ufrj` (`PR-P` / `ADCENTRAL`) | `504` | OK / OK | OK (`ADCENTRAL` -> `PR-P`) | OK / OK | OK |
+| `go` (`CGE/GETEC-18153` / `UEG/CDH-16442`) | `275420` | OK / OK | OK (`UEG/CDH-16442` -> `CGE/GETEC-18153`) | OK / OK | OK |
+| `unb` | — | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` |
+
 ### Próximos lotes
 
-1. **`ies bloco disponibilizar|cancelar-disponibilizacao|concluir|reabrir|excluir|devolver`**: alinhar ações reais do controlador (`bloco_disponibilizar`, `bloco_cancelar_disponibilizacao`, `bloco_concluir`, `bloco_reabrir`, `bloco_excluir`, `bloco_retornar`) e validar o ciclo nas instalações de treinamento.
-2. **`ies documento criar --texto-padrao` / `--modelo` e `ies documento criar-relacionada`**: avaliar e validar confirmação de criação com texto inicial e criação relacionada em documento publicado.
+1. **`ies documento criar --texto-padrao` / `--modelo` e `ies documento criar-relacionada`**: avaliar e validar confirmação de criação com texto inicial e criação relacionada em documento publicado.
 

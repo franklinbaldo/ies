@@ -30,9 +30,6 @@ enum Caso {
     AcaoResidual,
     AcaoForjada,
     AcaoDuplicada,
-    OrigemNaoSintetica,
-    OrigemTreinamentoPrevia,
-    OrigemTreinamentoConfirmar,
     PerdeResposta,
     TrocaUnidade,
     PerdeWhitespace,
@@ -43,10 +40,7 @@ enum Caso {
 }
 impl Caso {
     fn confirmar(self) -> bool {
-        !matches!(
-            self,
-            Self::Previa | Self::ListaAdulteradaPrevia | Self::OrigemTreinamentoPrevia
-        )
+        !matches!(self, Self::Previa | Self::ListaAdulteradaPrevia)
     }
     fn efetiva(self) -> bool {
         matches!(
@@ -306,9 +300,6 @@ fn conferir(caso: Caso, eventos: &[String], saida: &std::process::Output) {
     ];
     let mut esperado = previa.to_vec();
     match caso {
-        Caso::OrigemNaoSintetica
-        | Caso::OrigemTreinamentoPrevia
-        | Caso::OrigemTreinamentoConfirmar => esperado.clear(),
         Caso::ListaAdulteradaPrevia | Caso::ListaAdulteradaConfirmar | Caso::AmbiguidadeLexical => {
             esperado.truncate(2);
         }
@@ -350,14 +341,6 @@ fn conferir(caso: Caso, eventos: &[String], saida: &std::process::Output) {
             houve_post,
             "{caso:?}: {stderr}"
         );
-        if matches!(
-            caso,
-            Caso::OrigemNaoSintetica
-                | Caso::OrigemTreinamentoPrevia
-                | Caso::OrigemTreinamentoConfirmar
-        ) {
-            assert!(stderr.contains("OrigemNaoSintetica"), "{caso:?}: {stderr}");
-        }
         if caso == Caso::TrocaUnidade {
             assert!(stderr.contains("HTTP 503"), "{caso:?}: {stderr}");
         }
@@ -372,21 +355,10 @@ fn conferir(caso: Caso, eventos: &[String], saida: &std::process::Output) {
 fn executar_caso(caso: Caso) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
-    // Mesmo host fictício, base distinta: não autoriza escrita sintética.
-    // O proxy local continua instalado para interceptar qualquer tentativa.
-    let base = match caso {
-        Caso::OrigemNaoSintetica => "https://sei.test/treinamento/sei",
-        // Origem da allowlist comum, mas não da bancada exclusiva. O proxy
-        // local é uma armadilha: qualquer CONNECT torna o teste vermelho.
-        Caso::OrigemTreinamentoPrevia | Caso::OrigemTreinamentoConfirmar => {
-            "https://sei.treinamento.unb.br/sei"
-        }
-        _ => ORIGEM,
-    };
-    let origem = pasta.privado("origem", base);
+    let origem = pasta.privado("origem", ORIGEM);
     let controle = pasta.privado(
         "url",
-        &format!("{base}/controlador.php?acao=procedimento_controlar&infra_hash={HASH}"),
+        &format!("{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_hash={HASH}"),
     );
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
     let escuta = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -470,18 +442,6 @@ fn caso_acao_forjada() {
 #[test]
 fn caso_acao_duplicada() {
     executar_caso(Caso::AcaoDuplicada);
-}
-#[test]
-fn caso_origem_nao_sintetica() {
-    executar_caso(Caso::OrigemNaoSintetica);
-}
-#[test]
-fn caso_origem_treinamento_previa() {
-    executar_caso(Caso::OrigemTreinamentoPrevia);
-}
-#[test]
-fn caso_origem_treinamento_confirmar() {
-    executar_caso(Caso::OrigemTreinamentoConfirmar);
 }
 #[test]
 fn caso_perde_resposta() {

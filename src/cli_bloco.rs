@@ -29,51 +29,51 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Disponibiliza bloco de assinatura na bancada sintética; sem --confirmar, só prévia
+    /// Disponibiliza bloco de assinatura; sem --confirmar, só prévia
     Disponibilizar {
         /// Número do bloco de assinatura publicado pela lista da unidade
         bloco: u64,
-        /// Confirma exclusivamente na bancada sintética
+        /// Executa a disponibilização após conferir estado e destinos
         #[arg(long)]
         confirmar: bool,
     },
-    /// Cancela disponibilização na bancada sintética; sem --confirmar, só prévia
+    /// Cancela disponibilização de bloco de assinatura; sem --confirmar, só prévia
     CancelarDisponibilizacao {
         /// Identidade lexical do bloco disponibilizado na geradora
         bloco: String,
-        /// Confirma exclusivamente na bancada sintética
+        /// Executa o cancelamento após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,
     },
-    /// Devolve bloco recebido na bancada sintética; sem --confirmar, só prévia
+    /// Devolve bloco recebido à unidade geradora; sem --confirmar, só prévia
     Devolver {
         /// Identidade lexical do bloco recebido
         bloco: String,
-        /// Confirma exclusivamente na bancada sintética
+        /// Executa a devolução após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,
     },
-    /// Conclui bloco gerado na bancada sintética; sem --confirmar, só prévia
+    /// Conclui bloco de assinatura; sem --confirmar, só prévia
     Concluir {
-        /// Identidade lexical do bloco gerado
+        /// Identidade lexical do bloco gerado ou retornado
         bloco: String,
-        /// Confirma exclusivamente na bancada sintética
+        /// Executa a conclusão após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,
     },
-    /// Reabre bloco concluído na bancada sintética; sem --confirmar, só prévia
+    /// Reabre bloco concluído; sem --confirmar, só prévia
     Reabrir {
         /// Identidade lexical do bloco concluído
         bloco: String,
-        /// Confirma exclusivamente na bancada sintética
+        /// Executa a reabertura após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,
     },
-    /// Exclui bloco de assinatura vazio na bancada sintética; sem --confirmar, só prévia
+    /// Exclui bloco de assinatura vazio; sem --confirmar, só prévia
     Excluir {
         /// Identidade lexical do bloco vazio
         bloco: String,
-        /// Confirma exclusivamente na bancada sintética
+        /// Executa a exclusão após confirmar ausência de documentos
         #[arg(long)]
         confirmar: bool,
     },

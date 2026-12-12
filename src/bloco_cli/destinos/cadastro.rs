@@ -87,7 +87,7 @@ fn ler_literal(html: &HtmlServido, numero: &str) -> Result<Vec<UnidadeAtual>, Er
 }
 
 /// Estado cadastral literal do contrato sintético R447.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::bloco_cli) struct CadastroConfirmacao {
     pub(super) campo_descricao: &'static str,
     pub(super) descricao: String,

@@ -91,6 +91,12 @@ pub(crate) enum Escrita {
     MarcadorDesativar,
     MarcadorReativar,
     MarcadorExcluir,
+    BlocoDisponibilizar,
+    BlocoCancelarDisponibilizacao,
+    BlocoConcluir,
+    BlocoReabrir,
+    BlocoExcluir,
+    BlocoDevolver,
 }
 
 impl Escrita {
@@ -178,6 +184,12 @@ impl Escrita {
                 | Self::MarcadorDesativar
                 | Self::MarcadorReativar
                 | Self::MarcadorExcluir
+                | Self::BlocoDisponibilizar
+                | Self::BlocoCancelarDisponibilizacao
+                | Self::BlocoConcluir
+                | Self::BlocoReabrir
+                | Self::BlocoExcluir
+                | Self::BlocoDevolver
         )
     }
 }
