@@ -86,6 +86,11 @@ pub(crate) enum Escrita {
     BlocoRetirar,
     BlocoAlterarDestino,
     DocumentoCriarRelacionada,
+    MarcadorCriar,
+    MarcadorAlterar,
+    MarcadorDesativar,
+    MarcadorReativar,
+    MarcadorExcluir,
 }
 
 impl Escrita {
@@ -168,6 +173,11 @@ impl Escrita {
                 | Self::GrupoContatoCriar
                 | Self::GrupoContatoAlterar
                 | Self::GrupoContatoExcluir
+                | Self::MarcadorCriar
+                | Self::MarcadorAlterar
+                | Self::MarcadorDesativar
+                | Self::MarcadorReativar
+                | Self::MarcadorExcluir
         )
     }
 }
@@ -282,6 +292,11 @@ mod tests {
                 Escrita::GrupoContatoCriar,
                 Escrita::GrupoContatoAlterar,
                 Escrita::GrupoContatoExcluir,
+                Escrita::MarcadorCriar,
+                Escrita::MarcadorAlterar,
+                Escrita::MarcadorDesativar,
+                Escrita::MarcadorReativar,
+                Escrita::MarcadorExcluir,
             ] {
                 assert!(promovida.aprovada_em_treinamento(), "{promovida:?}");
                 assert!(

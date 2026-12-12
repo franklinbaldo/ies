@@ -34,9 +34,27 @@ Ciclo descartável executado com prévia + confirmação única + releitura (`ob
 | `go` (`ABC/ABC/ATE-06310`) | `id=1199` | `alterado` | `IES_B1_GO_MOD`, membro `5937` | `excluido` | ausente |
 | `unb` | — | `NOT_RUN` (timeout HTTPS) | `NOT_RUN` | `NOT_RUN` | — |
 
+### Lote 2 — `ies marcador criar|alterar|desativar|reativar|excluir` e `ies marcador listar-processos` (promovido)
+
+Removida a trava exclusiva da bancada `https://sei.test/sei` (e de `go` em `listar-processos`), preservando o fluxo sintético em `https://sei.test/sei` e tratando as particularidades do SEI real:
+
+- `frmMarcadorCadastro`: ignora `<option value="null">&nbsp;</option>` em `selStaIcone`, vincula `hdnIdMarcador` na alteração real e aceita `302` para `marcador_listar` (sem fragmento `#ID-...`).
+- Vista `S/N` (`hdnMarcadoresFiltro`): alterna quando necessário para a vista do estado esperado, aciona `acaoDesativar`/`acaoReativar`/`acaoExcluir` inline em `frmMarcadorLista`, reconhece vista `S/N` vazia em `GET` quando `div#divInfraAreaTabela` está vazia com `hdnInfraNroItens="0"` (SEI 4.1.5 UFRJ) e restaura a vista inicial da sessão.
+
+Ciclo completo executado (prévia + confirmação única + releitura + limpeza sem resíduo) em 6 instalações (`unb` em `NOT_RUN` por timeout de rede):
+
+| Instalação | `listar-processos` (id/proc) | Marcador criado | `alterar --confirmar` | `desativar` / `reativar` | `excluir --confirmar` | Resíduo (`listar` / `--inativos`) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `pen1` (`TESTE`) | `id=22` (`1`) | `id=39` | `IES_B2_PEN1_MOD` / `Branco` | `inativo` -> `ativo` | `excluido=true` | ausente / ausente |
+| `pen2` (`TESTE`) | `id=5` (`5`) | `id=23` | `IES_B2_PEN2_MOD` / `Branco` | `inativo` -> `ativo` | `excluido=true` | ausente / ausente |
+| `pen3` (`TESTE`) | `id=1` (`1`) | `id=7` | `IES_B2_PEN3_MOD` / `Branco` | `inativo` -> `ativo` | `excluido=true` | ausente / ausente |
+| `pen4` (`TESTE`) | `id=1` (`2`) | `id=7` | `IES_B2_PEN4_MOD` / `Branco` | `inativo` -> `ativo` | `excluido=true` | ausente / ausente |
+| `ufrj` (`PR-P`) | `id=66` (`1`) | `id=91` | `IES_B2_UFRJ2_MOD` / `Branco` | `inativo` -> `ativo` | `excluido=true` | ausente / ausente |
+| `go` (`CGE/GETEC-18153`) | `id=5822` (`10`) | `id=6624` | `IES_B2_GO_MOD` / `Branco` | `inativo` -> `ativo` | `excluido=true` | ausente / ausente |
+| `unb` | `NOT_RUN` | — | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | — |
+
 ### Próximos lotes
 
-1. **`ies marcador criar|alterar|desativar|reativar|excluir` e `ies marcador listar-processos`**: remover a trava exclusiva de `https://sei.test/sei` (e de `go` em `listar-processos`), validar o ciclo completo com limpeza sem resíduo e promover para produção.
-2. **`ies bloco disponibilizar|cancelar-disponibilizacao|concluir|reabrir|excluir|devolver`**: alinhar ações reais do controlador (`bloco_disponibilizar`, `bloco_cancelar_disponibilizacao`, `bloco_concluir`, `bloco_reabrir`, `bloco_excluir`, `bloco_retornar`) e validar o ciclo nas instalações de treinamento.
-3. **`ies documento criar --texto-padrao` / `--modelo` e `ies documento criar-relacionada`**: avaliar e validar confirmação de criação com texto inicial e criação relacionada em documento publicado.
+1. **`ies bloco disponibilizar|cancelar-disponibilizacao|concluir|reabrir|excluir|devolver`**: alinhar ações reais do controlador (`bloco_disponibilizar`, `bloco_cancelar_disponibilizacao`, `bloco_concluir`, `bloco_reabrir`, `bloco_excluir`, `bloco_retornar`) e validar o ciclo nas instalações de treinamento.
+2. **`ies documento criar --texto-padrao` / `--modelo` e `ies documento criar-relacionada`**: avaliar e validar confirmação de criação com texto inicial e criação relacionada em documento publicado.
 

@@ -1,23 +1,27 @@
 ---
 type: Contract
-title: Exclusão definitiva sintética de marcador
-description: Prévia identificada e exclusão de uma identidade do catálogo por releitura
+title: Exclusão definitiva de marcador
+description: Prévia identificada e exclusão de uma identidade do catálogo por releitura no SEI real e sintético
 ---
 
 # `ies marcador excluir --id ID [--confirmar]` (#880)
 
-Somente bancada `https://sei.test/sei`. A lista mista integral e o detalhe
-publicado identificam a unidade, ID, nome e estado. A prévia não envia POST;
-a confirmação exige o formulário sintético de exclusão oferecido para
-a identidade exata. Aceita ativos e inativos na bancada. O receptor
-condiciona a remoção a unidade atual, ID, nome e estado. Identidade ausente
-é recusa, não confirmação de exclusão. O ID não é reutilizado.
+Validado ao vivo nas 6 instalações públicas alcançáveis de treinamento
+(`pen1`..`pen4`, `ufrj`, `go`) e promovido para produção.
 
-Um POST seguido de GET independente comprova o desaparecimento apenas
-do ID solicitado, com todas as outras linhas intactas. Retorno 302 sozinho
-não comprova efeito; falha após tentativa não emite recibo nem repete POST.
-JSON: unidade, id, nome, estado_anterior, previa, excluido, requisicoes.
-Prévia três requisições; confirmação nominal cinco.
+Laços de segurança:
+- A lista integral (`misto` na bancada ou vista `S`/`N` no SEI real)
+  identifica unidade, ID, nome e estado. A prévia não envia POST.
+- No SEI real, alterna para a vista do estado atual quando em `S/N`,
+  confere a oferta inline `acaoExcluir` na linha exata de `frmMarcadorLista`
+  e submete um único POST com `hdnInfraItemId=ID`. Na bancada sintética,
+  usa o formulário de detalhe. Identidade ausente é recusa.
+- Um POST seguido de GET independente comprova o desaparecimento apenas
+  do ID solicitado (tratando vista `S/N` vazia quando `hdnInfraNroItens="0"`)
+  e consulta também a vista oposta em `S/N`, restaurando a vista inicial.
+  Retorno 302 sozinho não comprova efeito; falha após tentativa não emite
+  recibo nem repete POST.
+- JSON: unidade, id, nome, estado_anterior, previa, excluido, requisicoes.
 
 ## Conferir uma confirmação incerta
 
