@@ -534,3 +534,41 @@ mod concluir;
 
 #[path = "aies_processo_enviar_cli/reabrir.rs"]
 mod reabrir;
+
+#[test]
+fn retorno_programado_por_data_e_por_dias_uteis_passam_pela_cli_e_anti_ies() {
+    for (flags, campo_json, valor_json) in [
+        (
+            vec!["--retorno-ate", "25/12/2026", "--json"],
+            "retorno_ate",
+            serde_json::json!("25/12/2026"),
+        ),
+        (
+            vec!["--retorno-dias", "5", "--retorno-dias-uteis", "--json"],
+            "retorno_dias",
+            serde_json::json!(5),
+        ),
+    ] {
+        let mut chamada = vec!["processo", "enviar", NUP, "--para", "DESTINO"];
+        chamada.extend_from_slice(&flags);
+        chamada.push("--confirmar");
+        let (saidas, pedidos, depois) = executar(&[&chamada], false, None);
+        assert_eq!(
+            saidas[0].status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&saidas[0].stderr)
+        );
+        let recebido: Value = serde_json::from_slice(&saidas[0].stdout).unwrap();
+        assert_eq!(recebido["confirmado"], true);
+        assert_eq!(recebido[campo_json], valor_json);
+        assert_eq!(depois.aberto_em, ["DESTINO"]);
+        assert_eq!(
+            pedidos
+                .iter()
+                .filter(|p| *p == "POST procedimento_enviar")
+                .count(),
+            1
+        );
+    }
+}

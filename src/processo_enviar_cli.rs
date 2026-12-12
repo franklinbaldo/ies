@@ -26,12 +26,23 @@ pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 grupo,
                 manter_aberto,
                 remover_anotacoes,
+                retorno_ate,
+                retorno_dias,
+                retorno_dias_uteis,
                 confirmar,
             }),
         ..
     }) = &cli.command
     else {
         return None;
+    };
+    let retorno_programado = match (*retorno_ate, *retorno_dias, *retorno_dias_uteis) {
+        (Some(data), None, false) => Some(crate::processo_enviar::PrazoRetorno::Ate(data)),
+        (None, Some(dias), uteis) => {
+            Some(crate::processo_enviar::PrazoRetorno::Dias { dias, uteis })
+        }
+        (None, None, false) => None,
+        _ => unreachable!("o clap ja validou a combinacao de --retorno-*"),
     };
     let nup = numero.clone();
     if let Some(id) = grupo {
@@ -42,6 +53,7 @@ pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
             para,
             *manter_aberto,
             *remover_anotacoes,
+            retorno_programado,
             *confirmar,
         ));
     }
@@ -51,6 +63,7 @@ pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
         para,
         *manter_aberto,
         *remover_anotacoes,
+        retorno_programado,
         *confirmar,
     ))
 }
@@ -75,6 +88,7 @@ fn enviar(
     para: &[String],
     manter_aberto: bool,
     remover_anotacoes: bool,
+    retorno_programado: Option<crate::processo_enviar::PrazoRetorno>,
     confirmar: bool,
 ) -> anyhow::Result<()> {
     let (primeiro, outros) = para.split_first().ok_or(SiglaDeDestinoInvalida)?;
@@ -103,6 +117,7 @@ fn enviar(
             outros: &outros,
             manter_aberto,
             remover_anotacoes,
+            retorno_programado,
             confirmar,
         };
         let feito = enviar_processo(sessao, &pedido, indice, &mut EnvioHttps).map_err(|erro| {
@@ -189,6 +204,12 @@ struct ResultadoEnvio<'a> {
     id_procedimento: &'a str,
     manter_aberto: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    retorno_ate: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retorno_dias: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retorno_dias_uteis: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     remover_anotacoes: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     anotacao_antes: Option<bool>,
@@ -212,6 +233,15 @@ fn destino_publico(destino: &crate::processo_enviar::Destino) -> DestinoPublico<
 }
 
 fn resultado_envio(feito: &ProcessoEnviado) -> ResultadoEnvio<'_> {
+    let (retorno_ate, retorno_dias, retorno_dias_uteis) = match feito.retorno_programado {
+        Some(crate::processo_enviar::PrazoRetorno::Ate(data)) => {
+            (Some(data.to_string()), None, None)
+        }
+        Some(crate::processo_enviar::PrazoRetorno::Dias { dias, uteis }) => {
+            (None, Some(dias), uteis.then_some(true))
+        }
+        None => (None, None, None),
+    };
     ResultadoEnvio {
         nup: &feito.nup,
         id_procedimento: &feito.id_procedimento,
@@ -220,6 +250,9 @@ fn resultado_envio(feito: &ProcessoEnviado) -> ResultadoEnvio<'_> {
         confirmado: feito.confirmado(),
         alterado: feito.alterado(),
         manter_aberto: feito.manter_aberto,
+        retorno_ate,
+        retorno_dias,
+        retorno_dias_uteis,
         remover_anotacoes: feito.remover_anotacoes().then_some(true),
         anotacao_antes: feito.anotacao_antes(),
         anotacao_depois: feito.anotacao_depois(),

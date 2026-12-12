@@ -11,7 +11,7 @@ use super::releitura_anotacao::{
 };
 use super::tela::{
     AUTOCOMPLETAR_UNIDADE, ENVIAR_PROCESSO, TelaDeEnvio, campos_da_consulta_no_orgao,
-    campos_do_envio, conferir_tela_de_envio, redirecionamento_esperado,
+    campos_do_envio_com_retorno, conferir_tela_de_envio, redirecionamento_esperado,
 };
 use super::{
     DesfechoDoEnvio, Destino, MetodoRemocao, PedidoDoEnvio, ProcessoEnviado, RemocaoDaAnotacao,
@@ -77,6 +77,11 @@ pub(crate) fn enviar_processo_com_membros<V: EnvioDoProcesso>(
     let id = aberto.arvore.processo.id;
     let cookie = acoes.cookie.clone();
     let tela = ler_tela(&mut rede, &cookie, link.as_str(), &id)?;
+    if let Some(retorno) = pedido.retorno_programado
+        && !tela.conferida.suporta_retorno(retorno)
+    {
+        return Err(ErroEnviar::RetornoProgramadoNaoOferecido);
+    }
     let (link_anotacao, anotacao_lida, metodo_remocao) = if pedido.remover_anotacoes {
         // Sem a tela de anotações a presença antes não é lida: a remoção
         // não é oferecida na prévia nem conferível na confirmação.
@@ -125,6 +130,7 @@ pub(crate) fn enviar_processo_com_membros<V: EnvioDoProcesso>(
         id_procedimento: id,
         unidade,
         manter_aberto: pedido.manter_aberto,
+        retorno_programado: pedido.retorno_programado,
         remocao: metodo_remocao
             .zip(anotacao_lida.as_ref())
             .map(|(metodo, lida)| RemocaoDaAnotacao {
@@ -211,11 +217,12 @@ fn submeter_envio<V: EnvioDoProcesso>(
     pedido: &PedidoDoEnvio<'_>,
     feito: &ProcessoEnviado,
 ) -> Result<Option<FalhaDoEnvio>, ErroEnviar> {
-    let campos = campos_do_envio(
+    let campos = campos_do_envio_com_retorno(
         &tela.conferida,
         &feito.destinos,
         pedido.manter_aberto,
         feito.metodo_remocao() == Some(MetodoRemocao::CheckboxNoEnvio),
+        pedido.retorno_programado,
     );
     let pares: Vec<(&str, &str)> = campos.iter().map(|(n, v)| (*n, v.as_str())).collect();
     let servida = TelaServida {

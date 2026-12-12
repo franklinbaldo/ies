@@ -45,6 +45,7 @@ fn previa_com_anotacao(
             outros: &[],
             manter_aberto: false,
             remover_anotacoes: true,
+            retorno_programado: None,
             confirmar: false,
         };
         enviar_processo(sessao, &pedido, indice, rede)
@@ -92,6 +93,7 @@ fn bdd_anotacao_de_outro_processo_recusa_antes_de_consultar_destino() {
             outros: &[],
             manter_aberto: false,
             remover_anotacoes: true,
+            retorno_programado: None,
             confirmar: false,
         };
         enviar_processo(sessao, &pedido, indice, rede)
@@ -131,6 +133,7 @@ fn bdd_sem_checkbox_mas_com_anotacao_planeja_edicao_na_previa() {
             outros: &[],
             manter_aberto: false,
             remover_anotacoes: true,
+            retorno_programado: None,
             confirmar: false,
         };
         enviar_processo(sessao, &pedido, indice, rede)
@@ -183,6 +186,7 @@ fn bdd_confirmar_checkbox_verifica_anotacao_apos_tramitar() {
                 outros: &[],
                 manter_aberto: false,
                 remover_anotacoes: true,
+                retorno_programado: None,
                 confirmar: true,
             },
             indice,
@@ -240,6 +244,7 @@ fn bdd_anotacao_ainda_presente_apos_envio_e_resultado_parcial() {
                 outros: &[],
                 manter_aberto: false,
                 remover_anotacoes: true,
+                retorno_programado: None,
                 confirmar: true,
             },
             indice,
@@ -288,6 +293,7 @@ fn bdd_releitura_da_anotacao_falha_apos_envio_sem_retry() {
                 outros: &[],
                 manter_aberto: false,
                 remover_anotacoes: true,
+                retorno_programado: None,
                 confirmar: true,
             },
             indice,
@@ -338,6 +344,7 @@ fn bdd_333_04_remocao_incerta_preserva_destino_comprovado_na_saida_json() {
                 outros: &[],
                 manter_aberto: false,
                 remover_anotacoes: true,
+                retorno_programado: None,
                 confirmar: true,
             },
             indice,
@@ -387,6 +394,7 @@ fn bdd_fallback_ainda_nao_grava_antes_do_post_proprio() {
                 outros: &[],
                 manter_aberto: false,
                 remover_anotacoes: true,
+                retorno_programado: None,
                 confirmar: true,
             },
             indice,
@@ -429,6 +437,7 @@ fn bdd_333_04_arvore_incerta_mas_anotacao_removida_preserva_a_prova() {
                 outros: &[],
                 manter_aberto: true,
                 remover_anotacoes: true,
+                retorno_programado: None,
                 confirmar: true,
             },
             indice,

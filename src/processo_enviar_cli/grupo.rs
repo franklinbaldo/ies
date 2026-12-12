@@ -53,6 +53,7 @@ pub(super) fn executar(
     para: &[String],
     manter_aberto: bool,
     remover_anotacoes: bool,
+    retorno_programado: Option<crate::processo_enviar::PrazoRetorno>,
     confirmar: bool,
 ) -> anyhow::Result<()> {
     com_sessao_referencias(cli, |sessao, indice, referencias| {
@@ -95,6 +96,7 @@ pub(super) fn executar(
             outros: &outros,
             manter_aberto,
             remover_anotacoes,
+            retorno_programado,
             confirmar,
         };
         let mut feito =

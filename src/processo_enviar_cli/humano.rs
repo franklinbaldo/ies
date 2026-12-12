@@ -32,6 +32,18 @@ pub(super) fn humano_com_grupo(feito: &ProcessoEnviado, grupo: Option<&str>) -> 
             if feito.manter_aberto { "sim" } else { "não" }
         ),
     ];
+    if let Some(retorno) = feito.retorno_programado {
+        let texto = match retorno {
+            crate::processo_enviar::PrazoRetorno::Ate(data) => format!("até {data}"),
+            crate::processo_enviar::PrazoRetorno::Dias { dias, uteis: true } => {
+                format!("{dias} dias úteis")
+            }
+            crate::processo_enviar::PrazoRetorno::Dias { dias, uteis: false } => {
+                format!("{dias} dias")
+            }
+        };
+        linhas.push(format!("Retorno programado: {texto}"));
+    }
     if let Some(id) = grupo {
         linhas.push(format!("Grupo de envio: {id}"));
     }

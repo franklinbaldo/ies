@@ -231,10 +231,11 @@ pub fn responder(
     if campo_unico(&campos, "hdnIdProtocolos") != Some(id) {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
-    let (Some(ids), Some(manter_aberto), Some(remover_anotacoes)) = (
+    let (Some(ids), Some(manter_aberto), Some(remover_anotacoes), Some(())) = (
         destinos_indicados(&campos, &processo),
         checar_checkbox(&campos, "chkSinManterAberto"),
         checar_checkbox(&campos, "chkSinRemoverAnotacoes"),
+        validar_retorno_programado(&campos),
     ) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
@@ -252,6 +253,46 @@ pub fn responder(
     ) {
         Ok(_) => redirecionado(acao, id),
         Err(falha) => Resposta::nova(estado_da_falha(&falha)),
+    }
+}
+
+fn validar_retorno_programado(campos: &[(&str, &str)]) -> Option<()> {
+    let (radio, campo_data, campo_dias, checkbox_uteis) = if campos.iter().any(|(k, _)| {
+        matches!(
+            *k,
+            "rdoPrazoRetornoProgramado"
+                | "txtPrazoRetornoProgramado"
+                | "txtDiasRetornoProgramado"
+                | "chkSinDiasUteisRetornoProgramado"
+        )
+    }) {
+        (
+            "rdoPrazoRetornoProgramado",
+            "txtPrazoRetornoProgramado",
+            "txtDiasRetornoProgramado",
+            "chkSinDiasUteisRetornoProgramado",
+        )
+    } else {
+        ("rdoPrazo", "txtPrazo", "txtDias", "chkSinDiasUteis")
+    };
+    let rdo = campo_unico(campos, radio);
+    let data = campo_unico(campos, campo_data).and_then(decodificar_formulario);
+    let dias = campo_unico(campos, campo_dias).and_then(decodificar_formulario);
+    let uteis = checar_checkbox(campos, checkbox_uteis)?;
+    let sem_texto = |valor: Option<&String>| valor.is_none_or(String::is_empty);
+    match rdo {
+        None if sem_texto(data.as_ref()) && sem_texto(dias.as_ref()) && !uteis => Some(()),
+        Some("1") => {
+            let data = data?;
+            iesei::calendario::DataCivil::ler(&data)?;
+            (sem_texto(dias.as_ref()) && !uteis).then_some(())
+        }
+        Some("2") => {
+            let dias = dias?;
+            let numero = dias.parse::<u16>().ok()?;
+            (sem_texto(data.as_ref()) && (1..=999).contains(&numero)).then_some(())
+        }
+        _ => None,
     }
 }
 

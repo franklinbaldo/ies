@@ -124,3 +124,86 @@ fn grupo_aceita_confirmacao_e_id_e_lexical() {
     let invalido = sem_sessao(&["processo", "enviar", NUP, "--grupo", " "]);
     assert_eq!(invalido.status.code(), Some(2));
 }
+
+#[test]
+fn retorno_programado_valida_uso_antes_da_sessao() {
+    for invalido in [
+        vec![
+            "processo",
+            "enviar",
+            NUP,
+            "--para",
+            "A",
+            "--retorno-ate",
+            "31/02/2026",
+        ],
+        vec![
+            "processo",
+            "enviar",
+            NUP,
+            "--para",
+            "A",
+            "--retorno-dias",
+            "0",
+        ],
+        vec![
+            "processo",
+            "enviar",
+            NUP,
+            "--para",
+            "A",
+            "--retorno-ate",
+            "20/12/2026",
+            "--retorno-dias",
+            "5",
+        ],
+        vec![
+            "processo",
+            "enviar",
+            NUP,
+            "--para",
+            "A",
+            "--retorno-dias-uteis",
+        ],
+        vec![
+            "processo",
+            "enviar",
+            NUP,
+            "--para",
+            "A",
+            "--retorno-ate",
+            "20/12/2026",
+            "--retorno-dias-uteis",
+        ],
+    ] {
+        let saida = sem_sessao(&invalido);
+        assert_eq!(saida.status.code(), Some(2), "{invalido:?}");
+        assert!(saida.stdout.is_empty());
+    }
+    for valido in [
+        vec![
+            "processo",
+            "enviar",
+            NUP,
+            "--para",
+            "A",
+            "--retorno-ate",
+            "20/12/2026",
+            "--json",
+        ],
+        vec![
+            "processo",
+            "enviar",
+            NUP,
+            "--para",
+            "A",
+            "--retorno-dias",
+            "5",
+            "--retorno-dias-uteis",
+            "--confirmar",
+            "--json",
+        ],
+    ] {
+        sem_arquivos_de_sessao(&sem_sessao(&valido));
+    }
+}

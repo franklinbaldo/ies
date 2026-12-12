@@ -79,6 +79,13 @@ pub(crate) fn conferir_membros(
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::FalhaDoEnvio;
 
+/// Prazo de Retorno Programado opcional no envio (`--retorno-ate` ou `--retorno-dias`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PrazoRetorno {
+    Ate(crate::unidade_retornos::DataCivil),
+    Dias { dias: u16, uteis: bool },
+}
+
 /// O NUP, a `--unidade`, o destino pedido e as opções.
 pub(crate) struct PedidoDoEnvio<'a> {
     pub(crate) nup: &'a NumeroProcesso,
@@ -88,6 +95,7 @@ pub(crate) struct PedidoDoEnvio<'a> {
     pub(crate) outros: &'a [&'a str],
     pub(crate) manter_aberto: bool,
     pub(crate) remover_anotacoes: bool,
+    pub(crate) retorno_programado: Option<PrazoRetorno>,
     pub(crate) confirmar: bool,
 }
 
@@ -145,6 +153,7 @@ pub(crate) struct ProcessoEnviado {
     /// A unidade da sessão (`lnkInfraUnidade` da tela do processo).
     pub(crate) unidade: String,
     pub(crate) manter_aberto: bool,
+    pub(crate) retorno_programado: Option<PrazoRetorno>,
     pub(crate) remocao: Option<RemocaoDaAnotacao>,
     /// Presença relida por GET após a escrita. Ausente só na prévia.
     pub(crate) anotacao_depois: Option<bool>,

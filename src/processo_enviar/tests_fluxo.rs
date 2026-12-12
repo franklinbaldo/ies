@@ -261,6 +261,7 @@ fn bdd_previa_remover_anotacoes_exige_checkbox_e_nao_escreve() {
                 outros: &[],
                 manter_aberto: false,
                 remover_anotacoes: true,
+                retorno_programado: None,
                 confirmar: false,
             };
             super::enviar_processo(sessao, &pedido, indice, rede)
@@ -297,6 +298,7 @@ fn bdd_sem_checkbox_recusa_antes_da_consulta_autocomplete() {
                 outros: &[],
                 manter_aberto: false,
                 remover_anotacoes: true,
+                retorno_programado: None,
                 confirmar: false,
             };
             super::enviar_processo(sessao, &pedido, indice, rede)
@@ -346,6 +348,7 @@ fn grupo_divergente_recusa_confirmacao_antes_da_limpeza_ou_envio() {
             outros: &[],
             manter_aberto: false,
             remover_anotacoes: true,
+            retorno_programado: None,
             confirmar: true,
         };
         super::enviar_processo_com_membros(sessao, &pedido, indice, rede, &[("001", DESTINO)], None)
@@ -362,4 +365,118 @@ fn grupo_divergente_recusa_confirmacao_antes_da_limpeza_ou_envio() {
         &corpo_da_consulta(versao),
     ));
     assert_eq!(pedidos, esperado);
+}
+
+#[test]
+fn post_derivado_com_retorno_programado_nas_duas_familias() {
+    use super::PrazoRetorno;
+    use super::tela::{ENVIAR_PROCESSO, campos_do_envio_com_retorno, conferir_tela_de_envio};
+    use crate::arvore_processo::tests_tela::instalacao;
+    use crate::formulario_web::{CodificacaoDaTela, TelaServida, derivar_submissao};
+    use crate::tela_html::HtmlServido;
+
+    let data = crate::unidade_retornos::DataCivil::ler("25/12/2026").unwrap();
+    for versao in [Versao::V40, Versao::V41] {
+        let html = HtmlServido::de_teste(&tela_de_envio(versao, ID));
+        let tela = conferir_tela_de_envio(&html, ID).unwrap();
+        let url = url_da_tela();
+        let servida = TelaServida {
+            url: &url,
+            html: &html,
+            codificacao: CodificacaoDaTela::Iso88591,
+        };
+        for retorno in [
+            PrazoRetorno::Ate(data),
+            PrazoRetorno::Dias {
+                dias: 5,
+                uteis: false,
+            },
+            PrazoRetorno::Dias {
+                dias: 5,
+                uteis: true,
+            },
+        ] {
+            assert!(tela.suporta_retorno(retorno));
+            let campos =
+                campos_do_envio_com_retorno(&tela, &[destino()], false, false, Some(retorno));
+            let pares: Vec<(&str, &str)> = campos.iter().map(|(n, v)| (*n, v.as_str())).collect();
+            let s =
+                derivar_submissao(&ENVIAR_PROCESSO, &instalacao(), &servida, None, &pares).unwrap();
+            let corpo = String::from_utf8(s.corpo().to_vec()).unwrap();
+            match (versao, retorno) {
+                (Versao::V40, PrazoRetorno::Ate(_)) => {
+                    assert!(
+                        corpo.contains("rdoPrazo=1&txtPrazo=25%2F12%2F2026&txtDias=&"),
+                        "{corpo}"
+                    );
+                }
+                (Versao::V40, PrazoRetorno::Dias { uteis: false, .. }) => {
+                    assert!(corpo.contains("rdoPrazo=2&txtPrazo=&txtDias=5&"), "{corpo}");
+                    assert!(!corpo.contains("chkSinDiasUteis="), "{corpo}");
+                }
+                (Versao::V40, PrazoRetorno::Dias { uteis: true, .. }) => {
+                    assert!(
+                        corpo.contains("rdoPrazo=2&txtPrazo=&txtDias=5&chkSinDiasUteis=on&"),
+                        "{corpo}"
+                    );
+                }
+                (Versao::V41, PrazoRetorno::Ate(_)) => {
+                    assert!(
+                        corpo.contains("rdoPrazoRetornoProgramado=1&txtPrazoRetornoProgramado=25%2F12%2F2026&txtDiasRetornoProgramado=&"),
+                        "{corpo}"
+                    );
+                }
+                (Versao::V41, PrazoRetorno::Dias { uteis: false, .. }) => {
+                    assert!(
+                        corpo.contains("rdoPrazoRetornoProgramado=2&txtPrazoRetornoProgramado=&txtDiasRetornoProgramado=5&"),
+                        "{corpo}"
+                    );
+                    assert!(
+                        !corpo.contains("chkSinDiasUteisRetornoProgramado="),
+                        "{corpo}"
+                    );
+                }
+                (Versao::V41, PrazoRetorno::Dias { uteis: true, .. }) => {
+                    assert!(
+                        corpo.contains("rdoPrazoRetornoProgramado=2&txtPrazoRetornoProgramado=&txtDiasRetornoProgramado=5&chkSinDiasUteisRetornoProgramado=on&"),
+                        "{corpo}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn retorno_programado_ausente_recusa_antes_do_autocomplete() {
+    let tela = tela_de_envio(Versao::V41, ID).replace("rdoPrazoRetornoProgramado", "rdoOutro");
+    let tela = tela.replace("name=\"rdoOutro\"", "name=\"rdoPrazoReaberturaProgramada\"");
+    let amb = ambiente();
+    let (resultado, feitos) = rodar_com(
+        &amb,
+        com(abertura(arvore(&[UNIDADE], &enviar())), vec![ok(tela)]),
+        |sessao, nup, indice, rede| {
+            let pedido = super::PedidoDoEnvio {
+                nup,
+                unidade: None,
+                para: DESTINO,
+                outros: &[],
+                manter_aberto: false,
+                remover_anotacoes: false,
+                retorno_programado: Some(super::PrazoRetorno::Dias {
+                    dias: 3,
+                    uteis: false,
+                }),
+                confirmar: true,
+            };
+            super::enviar_processo(sessao, &pedido, indice, rede)
+        },
+    );
+    assert!(matches!(
+        resultado,
+        Err(ErroEnviar::RetornoProgramadoNaoOferecido)
+    ));
+    let mut esperado = pedidos_da_abertura();
+    esperado.push(get(&url_da_tela()));
+    assert_eq!(feitos, esperado);
 }
