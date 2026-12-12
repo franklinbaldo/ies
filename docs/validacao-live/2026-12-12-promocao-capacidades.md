@@ -53,17 +53,44 @@ Ensaios em processos descartáveis criados durante a sessão (sem reenvio autom�
 
 Com as 8 operações validadas nas instalações que oferecem cada ação (`6/6` em alterar/comentar/incluir/excluir documento, duplicar/excluir processo; `4/4` onde `documento mover` é oferecido; `1/1` onde `ponto-de-controle` é oferecido), `ProcessoPontoDeControle`, `ProcessoDuplicar`, `ProcessoExcluir`, `DocumentoAlterar`, `DocumentoComentar`, `DocumentoExcluir`, `DocumentoIncluir` e `DocumentoMover` foram promovidas a `aprovada_em_treinamento() == true`.
 
-## Lote 2B (`processo duplicar`, `processo ponto-de-controle`, `processo enviar-email`, `processo liberar-acesso-externo`, `processo cancelar-acesso-externo`)
+## Lote 2B — Correspondência eletrônica e acesso externo
 
-| Operação | `pen1` | `pen2` | `pen3` | `pen4` | `ufrj` | `go` | `unb` |
+Ensaios com prévia, um único `--confirmar` e releitura independente (combinando rodadas em `4ce8e35` e nesta entrega):
+
+| Operação / Instalação | `pen1` | `pen2` | `pen3` | `pen4` | `ufrj` | `go` | `unb` |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `processo duplicar` | PASS (`0012629`) | PASS (`0002189`) | PASS (`0001093`) | PASS (`0000941`) | PASS (`0003217`) | PASS (`202611867000181`, 6 req) | `NOT_RUN` |
-| `processo ponto-de-controle` | `PontosDeControleNaoOferecidos` | `PontosDeControleNaoOferecidos` | `PontosDeControleNaoOferecidos` | `PontosDeControleNaoOferecidos` | PASS set + remove (`1 - Iniciado`) | `PontosDeControleNaoOferecidos` | `NOT_RUN` |
-| `processo enviar-email` | Prévia PASS; POST 403 WAF Cloudflare | Prévia PASS; POST 403 WAF Cloudflare | Prévia PASS; POST 403 WAF Cloudflare | Prévia PASS; POST 403 WAF Cloudflare | PASS (`0003218`, 6 req) | PASS (`8449026`/`8449027`, 6 req) | `NOT_RUN` |
-| `processo liberar-acesso-externo` | PASS (`id=18`) | PASS (`id=6`) | PASS (`id=10`, 5 req; 200 HTML) | PASS (`id=2`) | PASS (`id=91`) | PASS (`id=526760`) | `NOT_RUN` |
-| `processo cancelar-acesso-externo` | PASS (`id=18`) | PASS (`id=6`) | PASS (`id=10`, 4 req) | PASS (`id=2`) | PASS (`id=91`) | PASS (`id=526760`) | `NOT_RUN` |
+| `processo enviar-email` | **PASS** (`0012632`) | **PASS** (`0002191`) | Prévia **PASS** (`EnvioDeEmailIncerto` no POST) | **PASS** (`0000943`) | **PASS** (`0003218`/`0003220`) | **PASS** (`8449026`/`8449029`) | `NOT_RUN` (rede) |
+| `documento enviar-email` | **PASS** (`0012633`) | **PASS** (`0002193`) | Prévia **PASS** (`EnvioDeEmailIncerto` no POST) | **PASS** (`0000945`) | **PASS** (`0003222`) | `CargoNaoOferecidoPelaTela` | `NOT_RUN` (rede) |
+| `processo liberar-acesso-externo` | **PASS** (`id=18`) | **PASS** (`id=6`) | **PASS** (`id=10`, 200 HTML; `id=8` em erro SMTP posterior) | **PASS** (`id=2`/`id=3`) | **PASS** (`id=91`/`id=93`) | **PASS** (`id=526760`/`526761`) | `NOT_RUN` (rede) |
+| `processo cancelar-acesso-externo` | **PASS** (`id=18`) | **PASS** (`id=6`) | **PASS** (`id=10`/`id=8`) | **PASS** (`id=2`/`id=3`) | **PASS** (`id=91`–`93`) | **PASS** (`id=526760`/`526761`) | `NOT_RUN` (rede) |
+| `documento assinaturas-externas` (leitura) | **PASS** (`total: 0`) | **PASS** (`total: 0`) | **PASS** (`total: 0`) | **PASS** (`total: 0`) | **PASS** (`total: 0`) | **PASS** (`total: 0`) | `NOT_RUN` (rede) |
 
-- **Correções aplicadas**:
-  - `src/processo_duplicar/confirmacao.rs`: aceita numeração própria sequencial atribuída pela instalação ao documento copiado (`go` duplicou `Despacho 84` como `Despacho 85`).
-  - `src/documento_email/web.rs`: valida `<option value="...">` em `selDe` (texto visível ofuscado pela Cloudflare em `pen1..pen4`) aceitando endereço completo ou e-mail único.
-  - `src/processo_acessos_externos.rs` e `src/processo_acessos_externos/liberacao.rs`: aceita resposta HTTP 200 HTML de `acesso_externo_disponibilizar` observada no `pen3` validando formulário/escopo antes da releitura independente.
+Operações sem infraestrutura habilitada nas unidades públicas de treinamento (mantidas restritas ao treinamento/`NOT_RUN`): `documento agendar-publicacao` / `cancelar-publicacao` / `criar-relacionada` (`ListaDePublicacoesNaoOferecida` em `6/6`) e `documento liberar-assinatura-externa` / `cancelar-assinatura-externa` (`total: 0` usuários externos cadastrados).
+
+### Achados corrigidos no SEI real (Lote 2B)
+
+1. `processo enviar-email` e `documento enviar-email` (`src/documento_email/web.rs`): no SEI 5.0 (`pen1`–`pen4`, `ufrj`, `go`), o `<select id="selDe">` publica `<option value="ORGAO/Nome <email@dom>">` e a Cloudflare ofusca apenas o texto visível; além disso, `arvore_visualizar` publica `var linkDocumentoEnviarEmail = '...';` em vez de `function enviarEmailDocumento(){`. A CLI passou a aceitar remetente por e-mail puro ou valor completo, enviar o `value` exato da `<option>` e reconhecer ambas as formas de link documental.
+2. `documento assinaturas-externas` (`src/documento_assinaturas_externas.rs`): quando não há liberações, o SEI 5.0 omite `hdnInfraNroItens` e a `<table>` dentro de `divInfraAreaTabela` vazia; a leitura passou a devolver `total: 0` sem quebrar a exigência do total quando há tabela.
+3. `processo acessos-externos` / `liberar-acesso-externo` (`src/processo_acessos_externos.rs` e `src/processo_acessos_externos/liberacao.rs`):
+   - quando o nome do contato no SEI contém `@` (`ufrj`: `anderson.unir.cc@gmail.com<br/>teste@teste.gov.br`), a leitura confundia o nome com o e-mail da disponibilização (`destinatario()` passou a separar pelo `<br/>`/último token com `@`);
+   - aceita resposta HTTP 200 HTML de `acesso_externo_disponibilizar` observada no `pen3` validando formulário/escopo antes da releitura independente.
+
+Promovidas em `src/origem_de_treinamento.rs`: `ProcessoEnviarEmail`, `DocumentoEnviarEmail`, `ProcessoLiberarAcessoExterno` e `ProcessoCancelarAcessoExterno`.
+
+## Lote 3 — Blocos, grupos de bloco e grupos de contatos (`grupo-bloco`, `grupo-contato`, `bloco anotar/retirar/alterar --para`)
+
+| Instalação | `grupo-bloco` (`criar`/`alterar`/`excluir`) | `grupo-contato` (`criar`/`alterar`/`excluir`) | `bloco anotar` | `bloco alterar --para` | `bloco retirar` |
+| --- | --- | --- | --- | --- | --- |
+| `pen1` | **PASS** (id `9`) | **PASS** (id `2`) | **PASS** (`68`) | **PASS** (`68`, `TESTE_1_1`) | **PASS** (`68`) |
+| `pen2` | **PASS** (id `3`) | **PASS** (id `1`) | **PASS** (`10`) | **PASS** (`10`, `TESTE_1_1`) | **PASS** (`10`) |
+| `pen3` | **PASS** (id `2`) | **PASS** (id `6`) | **PASS** (`17`) | **PASS** (`17`, `TESTE_1_1`) | **PASS** (`17`) |
+| `pen4` | **PASS** (id `2`) | **PASS** (id `2`) | **PASS** (`8`) | **PASS** (`8`, `TESTE_1_1`) | **PASS** (`8`) |
+| `ufrj` | **PASS** (id `20`) | **PASS** (id `3`) | **PASS** (`501`) | **PASS** (`501`, `ADCENTRAL`) | **PASS** (`501`) |
+| `go` | **PASS** (id `75`) | `MenuNaoOferecido` | **PASS** (`275414`) | **PASS** (`275414`, `ABC/ADG-05937`) | **PASS** (`275414`) |
+| `unb` | `NOT_RUN` (rede) | `NOT_RUN` (rede) | `NOT_RUN` (rede) | `NOT_RUN` (rede) | `NOT_RUN` (rede) |
+
+### Achados corrigidos no SEI real (Lote 3)
+
+1. `bloco alterar --para` (`src/bloco_cli/destinos/cadastro.rs`, `src/bloco_cli/destinos/submissao.rs`): no SEI real (`frmBlocoCadastro`), o campo de descrição é `<textarea name="txaDescricao">` (além de `txtDescricao` em versões/fixtures anteriores), o formulário inclui `hdnInfraTipoPagina` e `action` não repete `id_bloco=` na query (enviado via `hdnIdBloco`). Ambos os módulos foram ajustados preservando a recusa quando `id_bloco` estiver presente e divergir.
+
+Promovidas em `src/origem_de_treinamento.rs`: `GrupoBlocoCriar`, `GrupoBlocoAlterar`, `GrupoBlocoExcluir`, `GrupoContatoCriar`, `GrupoContatoAlterar`, `GrupoContatoExcluir`, `BlocoAnotar`, `BlocoRetirar` e `BlocoAlterarDestino`.

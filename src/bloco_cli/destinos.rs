@@ -37,7 +37,6 @@ enum ErroDestino {
     AutocompleteNaoDeclarado,
     DestinoNaoOferecido,
     DestinoAmbiguo,
-    OrigemNaoSintetica,
     EstadoNaoGerado,
 }
 
@@ -179,8 +178,11 @@ pub(super) fn executar(cli: &Cli, numero: &str, para: &str, confirmar: bool) -> 
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    if confirmar && sessao.origem() != "https://sei.test/sei" {
-        return Err(ErroDestino::OrigemNaoSintetica.into());
+    if confirmar {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::BlocoAlterarDestino,
+            sessao.origem(),
+        )?;
     }
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);

@@ -19,7 +19,6 @@ pub(super) fn confirmar(caso: Caso) -> bool {
             | Caso::PerdeWhitespace
             | Caso::DelimitadorDestino
             | Caso::DelimitadorPar
-            | Caso::OrigemNaoSintetica
     )
 }
 
@@ -42,13 +41,6 @@ pub(super) fn conferir_trilha_e_estado(
             );
         }
         assert_eq!(esperada, depois, "{caso:?}: estado SQLite independente");
-        if matches!(caso, Caso::OrigemNaoSintetica) {
-            assert!(
-                eventos.is_empty(),
-                "origem não sintética deve falhar antes da rede"
-            );
-            return;
-        }
         let permitidos = [
             "GET /sei/controlador.php acao=procedimento_controlar",
             "GET /sei/controlador.php acao=bloco_assinatura_listar",

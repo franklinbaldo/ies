@@ -11,13 +11,7 @@ fn oferta_da_lista_reduz_a_previa_e_as_duas_leituras_da_confirmacao() {
 fn executar_com_indice(caso: Caso, aquecer: bool) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
-    // Mesmo host fictício, base distinta: não autoriza escrita sintética.
-    // O proxy local continua instalado para interceptar qualquer tentativa.
-    let base = if matches!(caso, Caso::OrigemNaoSintetica) {
-        "https://sei.test/treinamento/sei"
-    } else {
-        ORIGEM
-    };
+    let base = ORIGEM;
     let origem = pasta.privado("origem", base);
     let escopo = if aquecer { "&infra_sistema=100000100&infra_unidade_atual=110000001" } else { "" };
     let controle = pasta.privado(

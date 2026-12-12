@@ -75,20 +75,56 @@ fn email_protegido(hexa: &str) -> Option<String> {
 }
 
 fn destinatario(celula: Elemento<'_>) -> (String, String) {
-    let partes: Vec<_> = celula
-        .nos()
-        .filter_map(|no| match no {
-            No::Texto(texto) => Some(texto.trim().to_owned()),
-            No::Elemento(elemento) if !elemento.presente("data-cfemail") => Some(texto(elemento)),
-            _ => None,
-        })
-        .filter(|parte| !parte.is_empty())
-        .collect();
-    let conteudo = partes.join(" ");
+    let mut antes_br = Vec::new();
+    let mut depois_br = Vec::new();
+    let mut viu_br = false;
+    for no in celula.nos() {
+        match no {
+            No::Elemento(elemento) if elemento.nome() == "br" => {
+                if viu_br {
+                    antes_br.append(&mut depois_br);
+                }
+                viu_br = true;
+            }
+            No::Texto(t) => {
+                let s = t.trim();
+                if !s.is_empty() {
+                    if viu_br {
+                        depois_br.push(s.to_owned());
+                    } else {
+                        antes_br.push(s.to_owned());
+                    }
+                }
+            }
+            No::Elemento(elemento) if !elemento.presente("data-cfemail") => {
+                let s = texto(elemento);
+                if !s.is_empty() {
+                    if viu_br {
+                        depois_br.push(s);
+                    } else {
+                        antes_br.push(s);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let partes = if viu_br && !depois_br.is_empty() {
+        &depois_br
+    } else {
+        &antes_br
+    };
+    let conteudo_email = partes.join(" ");
+    let conteudo = [antes_br.join(" "), depois_br.join(" ")]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     let email = celula
         .descendentes()
         .filter_map(|no| no.atributo("data-cfemail"))
-        .find_map(email_protegido)
+        .filter_map(email_protegido)
+        .last()
         .or_else(|| {
             celula
                 .elementos("a")
@@ -96,9 +132,9 @@ fn destinatario(celula: Elemento<'_>) -> (String, String) {
                 .find_map(|href| href.strip_prefix("mailto:").map(str::to_owned))
         })
         .or_else(|| {
-            conteudo
+            conteudo_email
                 .split_whitespace()
-                .find(|parte| parte.contains('@'))
+                .rfind(|parte| parte.contains('@'))
                 .map(|parte| parte.trim_matches(['(', ')', '<', '>']).to_owned())
         })
         .unwrap_or_default();
@@ -108,10 +144,18 @@ fn destinatario(celula: Elemento<'_>) -> (String, String) {
         .find(|titulo| !titulo.trim().is_empty())
         .map_or_else(
             || {
-                conteudo
-                    .replace(&email, "")
-                    .trim_matches(|c: char| c.is_whitespace() || ['(', ')', '-'].contains(&c))
-                    .to_owned()
+                if viu_br && !antes_br.is_empty() {
+                    antes_br.join(" ")
+                } else if !email.is_empty() && conteudo.ends_with(&email) {
+                    conteudo[..conteudo.len() - email.len()]
+                        .trim_matches(|c: char| c.is_whitespace() || ['(', ')', '-'].contains(&c))
+                        .to_owned()
+                } else {
+                    conteudo
+                        .replace(&email, "")
+                        .trim_matches(|c: char| c.is_whitespace() || ['(', ')', '-'].contains(&c))
+                        .to_owned()
+                }
             },
             |titulo| titulo.trim().to_owned(),
         );

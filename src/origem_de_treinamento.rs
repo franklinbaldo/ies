@@ -69,6 +69,16 @@ pub(crate) enum Escrita {
     DocumentoExcluir,
     DocumentoIncluir,
     DocumentoMover,
+    DocumentoEnviarEmail,
+    GrupoBlocoCriar,
+    GrupoBlocoAlterar,
+    GrupoBlocoExcluir,
+    GrupoContatoCriar,
+    GrupoContatoAlterar,
+    GrupoContatoExcluir,
+    BlocoAnotar,
+    BlocoRetirar,
+    BlocoAlterarDestino,
 }
 
 impl Escrita {
@@ -84,8 +94,9 @@ impl Escrita {
     ///   `docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md`
     ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES);
     /// - grupo-acompanhamento, grupo-email, texto-padrao, ponto-de-controle,
-    ///   duplicar/excluir/enviar-email/acessos-externos de processo e
-    ///   alterar/comentar/incluir/mover/excluir documento:
+    ///   duplicar/excluir/enviar-email/acessos-externos de processo,
+    ///   alterar/comentar/incluir/mover/excluir/enviar-email documento,
+    ///   grupo-bloco, grupo-contato e bloco anotar/retirar/alterar --para:
     ///   `docs/validacao-live/2026-12-12-promocao-capacidades.md`
     ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES).
     fn aprovada_em_treinamento(self) -> bool {
@@ -129,6 +140,16 @@ impl Escrita {
                 | Self::DocumentoExcluir
                 | Self::DocumentoIncluir
                 | Self::DocumentoMover
+                | Self::DocumentoEnviarEmail
+                | Self::GrupoBlocoCriar
+                | Self::GrupoBlocoAlterar
+                | Self::GrupoBlocoExcluir
+                | Self::GrupoContatoCriar
+                | Self::GrupoContatoAlterar
+                | Self::GrupoContatoExcluir
+                | Self::BlocoAnotar
+                | Self::BlocoRetirar
+                | Self::BlocoAlterarDestino
         )
     }
 }

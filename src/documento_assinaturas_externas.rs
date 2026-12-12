@@ -99,9 +99,25 @@ fn linhas_publicadas<'d>(
     let unidade = unidade_dos_links(&acao).ok();
     let sistema = id_da_url(&acao, "infra_sistema").ok().map(str::to_owned);
     let mut totais = form.com_id("hdnInfraNroItens");
-    let total: usize = totais
-        .next()
-        .and_then(|no| no.atributo("value"))
+    let Some(total_no) = totais.next() else {
+        let mut areas = form.com_id("divInfraAreaTabela");
+        let area = areas
+            .next()
+            .context("TotalDeAssinaturasExternasNaoPublicado")?;
+        ensure!(
+            areas.next().is_none()
+                && area.elementos("table").next().is_none()
+                && area.texto().trim().is_empty(),
+            "TotalDeAssinaturasExternasNaoPublicado"
+        );
+        return Ok(LinhasPublicadas {
+            linhas: Vec::new(),
+            unidade,
+            sistema,
+        });
+    };
+    let total: usize = total_no
+        .atributo("value")
         .context("TotalDeAssinaturasExternasNaoPublicado")?
         .parse()?;
     ensure!(totais.next().is_none(), "TotalDeAssinaturasExternasAmbiguo");

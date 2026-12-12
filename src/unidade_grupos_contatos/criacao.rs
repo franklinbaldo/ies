@@ -310,10 +310,12 @@ fn criar<'a, V: EnvioDoControle>(
     colheita: &Colheita<'_>,
     envio: &mut EnvioContado<V>,
 ) -> anyhow::Result<Resultado<'a>> {
-    ensure!(
-        !cadastro.confirmar || sessao.origem() == "https://sei.test/sei",
-        "ConfirmacaoDoCadastroDeContatosRestritaABancada"
-    );
+    if cadastro.confirmar {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::GrupoContatoCriar,
+            sessao.origem(),
+        )?;
+    }
     ensure!(
         !cadastro.contato.trim().is_empty(),
         "Informe o nome completo do contato"

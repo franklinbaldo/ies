@@ -84,18 +84,22 @@ pub(crate) fn link_do_formulario(
         let texto = no.texto();
         let mut linhas = texto.lines().map(str::trim);
         while let Some(linha) = linhas.next() {
-            if linha != "function enviarEmailDocumento(){" {
-                continue;
+            if let Some(literal) = linha.strip_prefix("var linkDocumentoEnviarEmail = '") {
+                let href = literal
+                    .strip_suffix("';")
+                    .context("Variável de e-mail fora da forma observada")?;
+                urls.push(conferir_endereco(instalacao, href, alvo)?);
+            } else if linha == "function enviarEmailDocumento(){" {
+                let chamada = linhas.next().context("Função de e-mail sem janela")?;
+                let (_, url) = chamada
+                    .strip_prefix("abrirJanela('")
+                    .and_then(|args| args.split_once("','"))
+                    .context("Janela de e-mail fora da forma observada")?;
+                let (href, _) = url
+                    .split_once('\'')
+                    .context("Endereço da janela não literal")?;
+                urls.push(conferir_endereco(instalacao, href, alvo)?);
             }
-            let chamada = linhas.next().context("Função de e-mail sem janela")?;
-            let (_, url) = chamada
-                .strip_prefix("abrirJanela('")
-                .and_then(|args| args.split_once("','"))
-                .context("Janela de e-mail fora da forma observada")?;
-            let (href, _) = url
-                .split_once('\'')
-                .context("Endereço da janela não literal")?;
-            urls.push(conferir_endereco(instalacao, href, alvo)?);
         }
     }
     let [url] = urls.as_slice() else {
@@ -137,7 +141,7 @@ pub(crate) fn derivar(
         form.atributo("action").context("Ação de envio ausente")?,
         alvo,
     )?;
-    let de = conferir_remetente_e_campos(form, email)?;
+    let sel_de = conferir_remetente_e_campos(form, email)?;
     let anexos = seletor(form, "selDocumentos")?;
     let mut anexos = anexos.elementos("option");
     let anexo = anexos
@@ -165,7 +169,7 @@ pub(crate) fn derivar(
         tela,
         unidade,
         &[
-            ("selDe", de),
+            ("selDe", sel_de),
             ("hdnDestinatario", email.para),
             ("txtAssunto", email.assunto),
             ("txaMensagem", email.mensagem),
@@ -215,10 +219,16 @@ pub(crate) fn novo_registro(antes: AndamentosLidos, apos: AndamentosLidos) -> Re
     Ok(id.to_owned())
 }
 
-fn email_entre_angulos(rotulo: &str) -> Option<&str> {
-    let (_, resto) = rotulo.rsplit_once('<')?;
+fn extrair_email_entre_angulos(texto: &str) -> Option<&str> {
+    let (_, resto) = texto.rsplit_once('<')?;
     let email = resto.strip_suffix('>')?;
     endereco_de_email(email).then_some(email)
+}
+
+fn remetente_corresponde(valor_opcao: &str, pedido: &str) -> bool {
+    valor_opcao == pedido
+        || extrair_email_entre_angulos(valor_opcao)
+            .is_some_and(|email| email.eq_ignore_ascii_case(pedido))
 }
 
 fn conferir_remetente_e_campos<'a>(form: Elemento<'a>, email: &Email<'_>) -> Result<&'a str> {
@@ -231,21 +241,18 @@ fn conferir_remetente_e_campos<'a>(form: Elemento<'a>, email: &Email<'_>) -> Res
         }),
         "Botão de envio indisponível"
     );
-    let mut opcoes = seletor(form, "selDe")?
+    let opcoes: Vec<_> = seletor(form, "selDe")?
         .elementos("option")
         .filter(|n| !n.presente("disabled"))
         .filter_map(|n| {
             n.atributo("value")
                 .filter(|v| !v.is_empty() && *v != "null")
         })
-        .filter(|valor| *valor == email.de || email_entre_angulos(valor) == Some(email.de));
-    let remetente = opcoes
-        .next()
-        .context("Remetente não oferecido ou ambíguo")?;
-    ensure!(
-        opcoes.next().is_none(),
-        "Remetente não oferecido ou ambíguo"
-    );
+        .filter(|valor| remetente_corresponde(valor, email.de))
+        .collect();
+    let [sel_de] = opcoes.as_slice() else {
+        anyhow::bail!("Remetente não oferecido ou ambíguo");
+    };
     let assunto = form
         .elementos("input")
         .find(|n| n.atributo("name") == Some("txtAssunto"));
@@ -259,7 +266,7 @@ fn conferir_remetente_e_campos<'a>(form: Elemento<'a>, email: &Email<'_>) -> Res
             "Assunto excede o limite publicado"
         );
     }
-    Ok(remetente)
+    Ok(sel_de)
 }
 
 pub(crate) fn derivar_processo(
@@ -281,7 +288,7 @@ pub(crate) fn derivar_processo(
         form.atributo("action").context("Ação de envio ausente")?,
         processo,
     )?;
-    let de = conferir_remetente_e_campos(form, email)?;
+    let sel_de = conferir_remetente_e_campos(form, email)?;
     let anexos = seletor(form, "selDocumentos")?;
     let mut ocultos = form
         .elementos("input")
@@ -300,7 +307,7 @@ pub(crate) fn derivar_processo(
         tela,
         unidade,
         &[
-            ("selDe", de),
+            ("selDe", sel_de),
             ("hdnDestinatario", email.para),
             ("txtAssunto", email.assunto),
             ("txaMensagem", email.mensagem),
@@ -331,7 +338,7 @@ fn remetente_valido(remetente: &str) -> bool {
     };
     !rotulo.trim().is_empty()
         && !rotulo.contains(['\r', '\n', '\0'])
-        && email_entre_angulos(remetente).is_some()
+        && extrair_email_entre_angulos(remetente).is_some()
 }
 
 pub(crate) fn validar(email: &Email<'_>) -> Result<()> {
@@ -461,6 +468,19 @@ mod tests_remetente {
                 mensagem: "Mensagem",
             })
             .is_err()
+        );
+    }
+
+    #[test]
+    fn corresponde_var_link_documento_enviar_email() {
+        let inst = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let html = HtmlServido::de_teste(&format!(
+            "<script>var linkDocumentoEnviarEmail = 'controlador.php?acao=documento_enviar_email&id_procedimento=10&id_documento=20&infra_hash={}';</script>",
+            "a".repeat(64)
+        ));
+        let url = link_do_formulario(&inst, &html, ("10", "20")).unwrap();
+        assert!(
+            url.starts_with("https://sei.test/sei/controlador.php?acao=documento_enviar_email")
         );
     }
 }

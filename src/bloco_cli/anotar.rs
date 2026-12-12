@@ -15,7 +15,6 @@ use crate::{indice_local::IndiceLocal, instalacao::Instalacao};
 use anyhow::{Context, ensure};
 use serde_json::json;
 
-const ORIGEM: &str = "https://sei.test/sei";
 const LISTA: &str = "rel_bloco_protocolo_listar";
 const ACAO: AcaoDoSei = AcaoDoSei::RelBlocoProtocoloAlterar;
 const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
@@ -194,10 +193,12 @@ pub(super) fn executar(
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    ensure!(
-        !confirmar || sessao.origem() == ORIGEM,
-        "ConfirmacaoDeAnotacaoRestritaABancada"
-    );
+    if confirmar {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::BlocoAnotar,
+            sessao.origem(),
+        )?;
+    }
     let mut envio = EnvioHttps;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);

@@ -214,10 +214,12 @@ pub(super) fn executar(
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    ensure!(
-        !confirmar || sessao.origem() == "https://sei.test/sei",
-        "ConfirmacaoDeRetiradaRestritaABancada"
-    );
+    if confirmar {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::BlocoRetirar,
+            sessao.origem(),
+        )?;
+    }
     let mut envio = EnvioHttps;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);

@@ -40,7 +40,10 @@ pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
         web::validar(&email)?;
         com_sessao(cli, |sessao, indice| {
             if *confirmar {
-                crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+                crate::origem_de_treinamento::exigir(
+                    crate::origem_de_treinamento::Escrita::DocumentoEnviarEmail,
+                    sessao.origem,
+                )?;
             }
             let instalacao =
                 Instalacao::interpretar(sessao.origem).context("Instalação inválida")?;
