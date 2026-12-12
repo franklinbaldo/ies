@@ -4,7 +4,7 @@ title: Incluir documento interno em processos
 operation: documento.incluir
 command: ies documento incluir --processo NUP --processo NUP --tipo TIPO --modelo NUMERO [--confirmar]
 effect: write
-implementation: partial
+implementation: complete
 ---
 
 # Incluir documento interno em processos
@@ -16,7 +16,7 @@ o formulário. Ela confere os mesmos IDs no formulário e prepara a geração.
 A saída humana identifica a unidade, o modelo SEI, o acesso público e cada
 NUP de destino, sem afirmar que a prévia criou documentos.
 
-Em treinamento, `--confirmar` cria um documento público em cada processo
+Com `--confirmar`, cria um documento público em cada processo
 do lote. O comando envia a geração uma vez e relê cada árvore. O resultado
 confirmado inclui o ID e o número de cada documento novo. Quando faltar
 a confirmação de alguma árvore ou o aceite da geração, a CLI sai com
@@ -34,6 +34,6 @@ disponíveis mesmo quando falta confirmar a geração inteira.
 A gravação de [Goiás](../../cassettes/go/documento-incluir-go--fa4845e16ba9.md)
 mostra as árvores-base, a caixa, a seleção, a geração e a releitura nos passos
 28 a 34. A [UnB](../../cassettes/unb/documento-incluir-unb--cbaae321c0c1.md)
-mostra a sequência equivalente nos passos 25 a 31. Em ambas as gravações,
-cada processo ganha um documento e preserva os que já existiam. O gravador
-preservou as respostas HTTP e omitiu o corpo dos POSTs.
+mostra a sequência equivalente nos passos 25 a 31. Validado ao vivo em
+2026-12-12 em `pen1`, `pen2`, `pen3`, `pen4`, `ufrj` e `go` (`unb`
+`NOT_RUN`); uso em produção liberado.

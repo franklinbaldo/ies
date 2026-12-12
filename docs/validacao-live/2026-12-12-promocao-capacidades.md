@@ -65,8 +65,6 @@ Ensaios com prévia, um único `--confirmar` e releitura independente (combinand
 | `processo cancelar-acesso-externo` | **PASS** (`id=18`) | **PASS** (`id=6`) | **PASS** (`id=10`/`id=8`) | **PASS** (`id=2`/`id=3`) | **PASS** (`id=91`–`93`) | **PASS** (`id=526760`/`526761`) | `NOT_RUN` (rede) |
 | `documento assinaturas-externas` (leitura) | **PASS** (`total: 0`) | **PASS** (`total: 0`) | **PASS** (`total: 0`) | **PASS** (`total: 0`) | **PASS** (`total: 0`) | **PASS** (`total: 0`) | `NOT_RUN` (rede) |
 
-Operações sem infraestrutura habilitada nas unidades públicas de treinamento (mantidas restritas ao treinamento/`NOT_RUN`): `documento agendar-publicacao` / `cancelar-publicacao` / `criar-relacionada` (`ListaDePublicacoesNaoOferecida` em `6/6`) e `documento liberar-assinatura-externa` / `cancelar-assinatura-externa` (`total: 0` usuários externos cadastrados).
-
 ### Achados corrigidos no SEI real (Lote 2B)
 
 1. `processo enviar-email` e `documento enviar-email` (`src/documento_email/web.rs`): no SEI 5.0 (`pen1`–`pen4`, `ufrj`, `go`), o `<select id="selDe">` publica `<option value="ORGAO/Nome <email@dom>">` e a Cloudflare ofusca apenas o texto visível; além disso, `arvore_visualizar` publica `var linkDocumentoEnviarEmail = '...';` em vez de `function enviarEmailDocumento(){`. A CLI passou a aceitar remetente por e-mail puro ou valor completo, enviar o `value` exato da `<option>` e reconhecer ambas as formas de link documental.
@@ -94,3 +92,21 @@ Promovidas em `src/origem_de_treinamento.rs`: `ProcessoEnviarEmail`, `DocumentoE
 1. `bloco alterar --para` (`src/bloco_cli/destinos/cadastro.rs`, `src/bloco_cli/destinos/submissao.rs`): no SEI real (`frmBlocoCadastro`), o campo de descrição é `<textarea name="txaDescricao">` (além de `txtDescricao` em versões/fixtures anteriores), o formulário inclui `hdnInfraTipoPagina` e `action` não repete `id_bloco=` na query (enviado via `hdnIdBloco`). Ambos os módulos foram ajustados preservando a recusa quando `id_bloco` estiver presente e divergir.
 
 Promovidas em `src/origem_de_treinamento.rs`: `GrupoBlocoCriar`, `GrupoBlocoAlterar`, `GrupoBlocoExcluir`, `GrupoContatoCriar`, `GrupoContatoAlterar`, `GrupoContatoExcluir`, `BlocoAnotar`, `BlocoRetirar` e `BlocoAlterarDestino`.
+
+## Lote 4 — Assinatura externa documental, publicações e e-mail em documento externo (`liberar-assinatura-externa`, `cancelar-assinatura-externa`, `agendar-publicacao`, `cancelar-publicacao`)
+
+| Operação | `pen1` | `pen2` | `pen3` | `pen4` | `ufrj` | `go` | `unb` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `documento assinar` | **PASS** (`0012628`, 5 req) | **PASS** (`0002188`, 5 req) | **PASS** (`0001092`, 5 req) | **PASS** (`0000940`, 5 req) | **PASS** (`0003216`, 5 req) | Prévia **PASS** (`selCargoFuncao` sem cargos na conta de treino) | `NOT_RUN` |
+| `documento liberar-assinatura-externa` | Sem usuário externo cadastrado | Sem usuário externo cadastrado | Sem usuário externo cadastrado | Sem usuário externo cadastrado | **PASS** (`id=94`, 4 req + releitura) | **PASS** (`id=526762`, 4 req + releitura) | `NOT_RUN` |
+| `documento cancelar-assinatura-externa` | — | — | — | — | **PASS** (`id=94`, 4 req + releitura) | **PASS** (`id=526762`, 4 req + releitura) | `NOT_RUN` |
+| `documento enviar-email` | **PASS** (`0012635`, 5 req + releitura) | **PASS** (`0002195`, 5 req + releitura) | Prévia **PASS**; POST 403 WAF Cloudflare (`EnvioDeEmailIncerto`, 0 resíduo) | **PASS** (`0000947`, 5 req + releitura) | **PASS** (`0003224`, 5 req + releitura) | **PASS** no externo `8449031` (`8449032`, 5 req + releitura) | `NOT_RUN` |
+| `documento agendar-publicacao` | `Portaria` `0012636` recusada por Imprensa Nacional | `ListaDePublicacoesNaoOferecida` (`Despacho`) | `ListaDePublicacoesNaoOferecida` (`Despacho`) | `ListaDePublicacoesNaoOferecida` (`Despacho`) | **PASS** (`0003216` em `15/12/2026`, 5 req + `listar-publicacoes`) | `ListaDePublicacoesNaoOferecida` (`Despacho` sem assinatura) | `NOT_RUN` |
+| `documento cancelar-publicacao` | — | — | — | — | **PASS** (`id=23`, 3 req + releitura) | — | `NOT_RUN` |
+| `documento criar-relacionada` | — | — | — | — | `O documento não oferece criação relacionada.` (apenas agendado) | — | `NOT_RUN` |
+
+Promovidas em `src/origem_de_treinamento.rs`: `DocumentoLiberarAssinaturaExterna`, `DocumentoCancelarAssinaturaExterna`, `DocumentoAgendarPublicacao` e `DocumentoCancelarPublicacao`.
+
+- **Permanece restrito ao treinamento (`exigir_origem`)**:
+  - `documento criar-relacionada`: sem documento já efetivamente publicado nas instalações de treinamento durante o ensaio (`agendar-publicacao` em `12/12/2026`, sábado, também não publica de imediato).
+  - `documento criar --texto-padrao` / `--modelo`: confirmação segue marcada como não implementada (`ConfirmacaoDeTextoPadraoAindaNaoDisponivel` / `ConfirmacaoDeModeloAindaNaoDisponivel`).
