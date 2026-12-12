@@ -586,3 +586,6 @@ mod exclusao;
 
 #[path = "aies_documento_criar_cli/jornada_versoes.rs"]
 mod jornada_versoes;
+
+#[path = "aies_documento_criar_cli/nivel_restrito.rs"]
+mod nivel_restrito;

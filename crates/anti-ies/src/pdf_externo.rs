@@ -62,8 +62,9 @@ fn cadastro(id: &str, tipos: &[TipoExterno], selecionado: Option<&str>) -> Respo
     let selecionado = selecionado.unwrap_or_default();
     write!(
         pagina,
-        "</select><input type='hidden' id='hdnIdSerie' name='hdnIdSerie' value='{}'>         <input type='hidden' id='hdnFlagDocumentoCadastro' name='hdnFlagDocumentoCadastro' value='1'>         <input type='hidden' id='hdnAnexos' name='hdnAnexos' value=''>         <input type='text' name='txtDataElaboracao' value='01/01/2026'>         <select name='selTipoConferencia'><option value='0'>Original</option></select>         <input type='radio' name='rdoFormato' value='N' checked>         <input type='radio' name='rdoNivelAcesso' value='0' checked>         <button type='submit'>Salvar</button></form>         <form id='frmAnexos'><input type='file' id='filArquivo' name='filArquivo'></form>",
-        escapar(selecionado)
+        "</select><input type='hidden' id='hdnIdSerie' name='hdnIdSerie' value='{}'>         <input type='hidden' id='hdnFlagDocumentoCadastro' name='hdnFlagDocumentoCadastro' value='1'>         <input type='hidden' id='hdnAnexos' name='hdnAnexos' value=''>         <input type='text' name='txtDataElaboracao' value='01/01/2026'>         <select name='selTipoConferencia'><option value='0'>Original</option></select>         <input type='radio' name='rdoFormato' value='N' checked>         <input type='radio' id='optPublico' name='rdoNivelAcesso' value='0' checked>{}         <button type='submit'>Salvar</button></form>         <form id='frmAnexos'><input type='file' id='filArquivo' name='filArquivo'></form>",
+        escapar(selecionado),
+        crate::documentos::hipotese::campos_form()
     )
     .expect("formatar HTML");
     if let Some(tipo) = tipos
@@ -73,7 +74,15 @@ fn cadastro(id: &str, tipos: &[TipoExterno], selecionado: Option<&str>) -> Respo
         let tamanho_mb = tipo.limite_bytes / (1024 * 1024);
         write!(
             pagina,
-            "<script type='text/javascript'>\nvar arrExt = [];\n             arrExt[0] = {{nome : \"pdf\", tamanho : {tamanho_mb}}};\n             objTabelaAnexos.adicionar([arr['nome_upload'],arr['nome'],arr['data_hora'],arr['tamanho'],infraFormatarTamanhoBytes(arr['tamanho'])]);\n             objUpload = new infraUpload('frmAnexos','controlador.php?acao=documento_upload_anexo&infra_hash={assinatura}&id_procedimento={id}');\n             </script>"
+            "<script type='text/javascript'>\nvar arrExt = [];\n             arrExt[0] = {{nome : \"pdf\", tamanho : {tamanho_mb}}};\n             objTabelaAnexos.adicionar([arr['nome_upload'],arr['nome'],arr['data_hora'],arr['tamanho'],infraFormatarTamanhoBytes(arr['tamanho'])]);\n             objUpload = new infraUpload('frmAnexos','controlador.php?acao=documento_upload_anexo&infra_hash={assinatura}&id_procedimento={id}');\n             {}\n             </script>",
+            crate::documentos::hipotese::script_ajax(assinatura)
+        )
+        .expect("formatar script");
+    } else {
+        write!(
+            pagina,
+            "<script type='text/javascript'>{}</script>",
+            crate::documentos::hipotese::script_ajax(assinatura)
         )
         .expect("formatar script");
     }
@@ -361,6 +370,11 @@ pub fn atender(
                     Err(e) => falha(&e),
                 },
                 (Some("2"), Some(serie)) => {
+                    let Some((nivel, hipotese_escolhida)) =
+                        crate::documentos::hipotese::extrair_do_post_com_padrao_publico(texto)
+                    else {
+                        return Some(erro(Estado::RequisicaoInvalida));
+                    };
                     let token = campo(texto, "hdnAnexos")
                         .and_then(|linha| linha.split('±').next().map(str::to_owned))
                         .and_then(|campo| campo.strip_prefix("upload-").map(str::to_owned))
@@ -368,10 +382,28 @@ pub fn atender(
                     match token {
                         Some(token) => {
                             match modelo::cadastrar(banco, origem, cenario, id, serie, token) {
-                                Ok(doc) => Resposta::redirecionar(format!(
-                                    "controlador.php?acao=procedimento_visualizar&id_procedimento={id}&id_documento={}",
-                                    doc.id_publico()
-                                )),
+                                Ok(doc) => {
+                                    let hipotese_ref = hipotese_escolhida
+                                        .as_ref()
+                                        .map(|(h_id, h_nome)| (h_id.as_str(), *h_nome));
+                                    if iesei::documento_nivel::gravar(
+                                        banco,
+                                        origem,
+                                        cenario,
+                                        'E',
+                                        doc.id,
+                                        nivel,
+                                        hipotese_ref,
+                                    )
+                                    .is_err()
+                                    {
+                                        return Some(erro(Estado::DadosInsuficientes));
+                                    }
+                                    Resposta::redirecionar(format!(
+                                        "controlador.php?acao=procedimento_visualizar&id_procedimento={id}&id_documento={}",
+                                        doc.id_publico()
+                                    ))
+                                }
                                 Err(e) => falha(&e),
                             }
                         }

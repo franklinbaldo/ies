@@ -36,6 +36,7 @@ fn formulario(
     processo: &str,
     documento: &documentos_simulados::Documento,
     cadastro: &documentos_simulados::CadastroDocumento,
+    nivel: Option<&iesei::documento_nivel::NivelSimulado>,
 ) -> Resposta {
     let hash = crate::protocolo_sintetico::INFRA_HASH;
     let id = documento.id;
@@ -43,21 +44,23 @@ fn formulario(
     let descricao = escapar(&documento.descricao);
     let nome_arvore = escapar(&cadastro.nome_na_arvore);
     let observacoes = escapar(&cadastro.observacoes);
-    let restrito = cadastro.nivel == "restrito";
-    let (pub_chk, res_chk) = if restrito {
-        ("", " checked")
-    } else {
-        (" checked", "")
-    };
-    let select_hipotese = if restrito {
-        format!(
-            "<select id=\"selHipoteseLegal\" name=\"selHipoteseLegal\" class=\"infraSelect\"><option value=\"null\">&nbsp;</option><option value=\"{}\" selected=\"selected\">{}</option></select>",
-            escapar(&cadastro.id_hipotese_legal),
-            escapar(&cadastro.hipotese_legal),
-        )
-    } else {
-        "<select id=\"selHipoteseLegal\" name=\"selHipoteseLegal\" class=\"infraSelect\"></select>"
-            .to_owned()
+    let (pub_chk, res_chk, hipotese_opt) = match nivel {
+        Some(n) if n.nivel == 1 => {
+            let h_id = escapar(n.hipotese_id.as_deref().unwrap_or_default());
+            let h_nome = escapar(n.hipotese_nome.as_deref().unwrap_or_default());
+            (
+                "",
+                " checked=\"checked\"",
+                format!(
+                    "<option value=\"null\">&nbsp;</option><option value=\"{h_id}\" selected=\"selected\">{h_nome}</option>"
+                ),
+            )
+        }
+        _ => (
+            " checked",
+            "",
+            "<option value=\"null\" selected=\"selected\">&nbsp;</option>".to_owned(),
+        ),
     };
     Resposta::html(format!(
         r#"<html><head><script>
@@ -73,9 +76,9 @@ function confirmarDados() {{
 <input type="text" id="txtNomeArvore" name="txtNomeArvore" maxlength="50" value="{nome_arvore}">
 <textarea id="txaObservacoes" name="txaObservacoes">{observacoes}</textarea>
 <input disabled="disabled" type="radio" id="optSigiloso" name="rdoNivelAcesso" value="2">
-<input type="radio" id="optRestrito" name="rdoNivelAcesso" value="1"{res_chk}>
 <input type="radio" id="optPublico" name="rdoNivelAcesso" value="0"{pub_chk}>
-{select_hipotese}
+<input type="radio" id="optRestrito" name="rdoNivelAcesso" value="1"{res_chk}>
+<select id="selHipoteseLegal" name="selHipoteseLegal">{hipotese_opt}</select>
 <input type="hidden" id="hdnFlagDocumentoCadastro" name="hdnFlagDocumentoCadastro" value="1">
 <input type="hidden" id="hdnIdDocumento" name="hdnIdDocumento" value="{id}">
 <input type="hidden" id="hdnIdProcedimento" name="hdnIdProcedimento" value="{processo}">
@@ -108,7 +111,9 @@ pub(crate) fn responder(
                 documentos_simulados::ler_cadastro(banco, origem, cenario, processo, doc_lido.id)
                     .map_err(|_| Estado::DadosInsuficientes)?
                     .ok_or(Estado::NaoEncontrado)?;
-            return Ok(formulario(processo, &doc_lido, &cadastro));
+            let nivel = iesei::documento_nivel::ler(banco, origem, cenario, 'I', doc_lido.id)
+                .map_err(|_| Estado::DadosInsuficientes)?;
+            return Ok(formulario(processo, &doc_lido, &cadastro, nivel.as_ref()));
         }
         if metodo != "POST" {
             return Err(Estado::MetodoNaoPermitido);
@@ -131,35 +136,28 @@ pub(crate) fn responder(
             .filter(|o| o.encode_utf16().count() <= 1000 && !o.contains('\0'))
             .map(|o| o.replace("\r\n", "\n").replace('\r', "\n"))
             .ok_or(Estado::RequisicaoInvalida)?;
-        let novo_cadastro = match campo("rdoNivelAcesso").as_deref() {
-            Some("0") => {
-                if !matches!(
-                    campo("selHipoteseLegal").as_deref(),
-                    None | Some("" | "null")
-                ) {
-                    return Err(Estado::RequisicaoInvalida);
+        let (nivel_num, hipotese): (u8, Option<(String, &'static str)>) =
+            match campo("rdoNivelAcesso").as_deref() {
+                Some("0") => {
+                    if !matches!(
+                        campo("selHipoteseLegal").as_deref(),
+                        None | Some("" | "null")
+                    ) {
+                        return Err(Estado::RequisicaoInvalida);
+                    }
+                    (0, None)
                 }
-                documentos_simulados::CadastroDocumento {
-                    nome_na_arvore: nome_arvore,
-                    observacoes,
-                    nivel: "publico".to_owned(),
-                    id_hipotese_legal: String::new(),
-                    hipotese_legal: String::new(),
+                Some("1") => {
+                    let id_hip = campo("selHipoteseLegal").ok_or(Estado::RequisicaoInvalida)?;
+                    let nome_hip = crate::processo_criacao::nome_hipotese(&id_hip)
+                        .ok_or(Estado::RequisicaoInvalida)?;
+                    (1, Some((id_hip, nome_hip)))
                 }
-            }
-            Some("1") => {
-                let id_hip = campo("selHipoteseLegal").ok_or(Estado::RequisicaoInvalida)?;
-                let nome_hip = crate::processo_criacao::hipotese::nome(&id_hip)
-                    .ok_or(Estado::RequisicaoInvalida)?;
-                documentos_simulados::CadastroDocumento {
-                    nome_na_arvore: nome_arvore,
-                    observacoes,
-                    nivel: "restrito".to_owned(),
-                    id_hipotese_legal: id_hip,
-                    hipotese_legal: nome_hip.to_owned(),
-                }
-            }
-            _ => return Err(Estado::RequisicaoInvalida),
+                _ => return Err(Estado::RequisicaoInvalida),
+            };
+        let novo_cadastro = documentos_simulados::CadastroDocumento {
+            nome_na_arvore: nome_arvore,
+            observacoes,
         };
         let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)
             .map_err(|_| Estado::DadosInsuficientes)?;
@@ -174,6 +172,9 @@ pub(crate) fn responder(
             &novo_cadastro,
         )
         .map_err(|erro| crate::documentos::erros_de_modelo(&erro).estado)?;
+        let hip_ref = hipotese.as_ref().map(|(id, nome)| (id.as_str(), *nome));
+        iesei::documento_nivel::gravar(&tx, origem, cenario, 'I', atual.id, nivel_num, hip_ref)
+            .map_err(|_| Estado::DadosInsuficientes)?;
         tx.commit().map_err(|_| Estado::DadosInsuficientes)?;
         Ok(Resposta::redirecionar(format!(
             "controlador.php?acao=arvore_visualizar&acao_origem=documento_alterar&id_procedimento={processo}&id_documento={doc}&atualizar_arvore=1&infra_hash={}",

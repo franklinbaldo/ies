@@ -17,8 +17,8 @@ mod cadastro_goias;
 pub(crate) use assuntos::autocompletar as autocompletar_assunto;
 mod interessados;
 pub(crate) use interessados::autocompletar as autocompletar_interessado;
-pub(crate) mod hipotese;
-pub(crate) use hipotese::consultar as consultar_hipotese;
+mod hipotese;
+pub(crate) use hipotese::{consultar as consultar_hipotese, nome as nome_hipotese};
 
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
 

@@ -431,9 +431,6 @@ pub fn alterar_descricao(
 pub struct CadastroDocumento {
     pub nome_na_arvore: String,
     pub observacoes: String,
-    pub nivel: String,
-    pub id_hipotese_legal: String,
-    pub hipotese_legal: String,
 }
 
 /// Lê os campos cadastrais complementares do documento no SQLite sintético.
@@ -449,7 +446,7 @@ pub fn ler_cadastro(
 ) -> rusqlite::Result<Option<CadastroDocumento>> {
     banco
         .query_row(
-            "SELECT nome_na_arvore, observacoes, nivel_cadastrado, id_hipotese_legal, hipotese_legal
+            "SELECT nome_na_arvore, observacoes
              FROM sim_documento
              WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND id_documento=?4",
             params![origem.url_base(), cenario, processo, documento],
@@ -457,16 +454,13 @@ pub fn ler_cadastro(
                 Ok(CadastroDocumento {
                     nome_na_arvore: r.get(0)?,
                     observacoes: r.get(1)?,
-                    nivel: r.get(2)?,
-                    id_hipotese_legal: r.get(3)?,
-                    hipotese_legal: r.get(4)?,
                 })
             },
         )
         .optional()
 }
 
-/// Atualiza descrição, nome na árvore, observações, nível e hipótese legal.
+/// Atualiza descrição, nome na árvore e observações do documento.
 ///
 /// # Errors
 /// Propaga falhas SQLite e recusa se não houver uma única linha alvo.
@@ -481,8 +475,7 @@ pub fn alterar_cadastro(
 ) -> Result<(), ErroDocumentosSimulados> {
     let alterados = banco.execute(
         "UPDATE sim_documento
-         SET descricao=?5, nome_na_arvore=?6, observacoes=?7,
-             nivel_cadastrado=?8, id_hipotese_legal=?9, hipotese_legal=?10
+         SET descricao=?5, nome_na_arvore=?6, observacoes=?7
          WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND id_documento=?4",
         params![
             origem.url_base(),
@@ -492,9 +485,6 @@ pub fn alterar_cadastro(
             descricao,
             cadastro.nome_na_arvore,
             cadastro.observacoes,
-            cadastro.nivel,
-            cadastro.id_hipotese_legal,
-            cadastro.hipotese_legal,
         ],
     )?;
     if alterados != 1 {

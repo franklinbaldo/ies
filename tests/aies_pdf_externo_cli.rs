@@ -46,3 +46,6 @@ mod reuso_juntada;
 
 #[path = "aies_pdf_externo_cli/medicoes_exportacao.rs"]
 mod medicoes_exportacao;
+
+#[path = "aies_pdf_externo_cli/acesso_restrito.rs"]
+mod acesso_restrito;
