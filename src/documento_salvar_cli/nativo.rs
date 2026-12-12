@@ -34,7 +34,7 @@ use classico::{principal_publicado, secao, versao_do_editor};
 #[path = "ckeditor.rs"]
 mod ckeditor;
 #[path = "copia_renderizada.rs"]
-mod copia_renderizada;
+pub(super) mod copia_renderizada;
 use copia_renderizada::Secao;
 
 #[path = "nativo_releitura.rs"]

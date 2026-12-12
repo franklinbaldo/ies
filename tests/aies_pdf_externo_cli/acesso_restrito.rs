@@ -155,7 +155,7 @@ fn rodar_juntada_restrita(usar_juntar: bool) {
             pdf_str,
             "--tipo",
             "Anexo",
-            "--acesso",
+            "--nivel",
             "restrito",
             "--hipotese-legal",
             "31#Base B",
@@ -194,7 +194,7 @@ fn rodar_juntada_restrita(usar_juntar: bool) {
     );
     let j_previa = json(&previa);
     assert_eq!(j_previa["confirmado"], false);
-    assert_eq!(j_previa["acesso"], "restrito");
+    assert_eq!(j_previa["nivel"], "restrito");
     assert_eq!(j_previa["hipotese_legal"], "31");
 
     assert_eq!(
@@ -205,7 +205,8 @@ fn rodar_juntada_restrita(usar_juntar: bool) {
     );
     let j_conf = json(&conf);
     assert_eq!(j_conf["confirmado"], true);
-    assert_eq!(j_conf["acesso"], "restrito");
+    assert_eq!(j_conf["nivel"], "restrito");
+    assert_eq!(j_conf["hipotese_legal"], "31");
     assert_eq!(j_conf["numero_sei"], "050000001");
 
     assert_eq!(leitura.status.code(), Some(0));
@@ -250,7 +251,7 @@ fn restrito_recusa_hipotese_ausente_ou_publico_com_hipotese_antes_da_sessao() {
     std::fs::write(&pdf, b"%PDF-1.4\n%%EOF\n").unwrap();
     let pdf_str = pdf.to_str().unwrap();
 
-    // --acesso publico + --hipotese-legal => exit 2
+    // --acesso publico + --hipotese-legal => HipoteseExigeNivelRestrito antes da sessão
     let conflito = Command::new(env!("CARGO_BIN_EXE_ies"))
         .args([
             "--json",
@@ -269,10 +270,9 @@ fn restrito_recusa_hipotese_ausente_ou_publico_com_hipotese_antes_da_sessao() {
         .env("IES_URL_CONTROLE_FILE", "/nao/existe/url")
         .output()
         .unwrap();
-    assert_eq!(conflito.status.code(), Some(2));
-    assert_eq!(conflito.stdout, b"");
+    falha(&conflito, "HipoteseExigeNivelRestrito");
 
-    // --acesso restrito --confirmar sem --hipotese-legal => NivelRestritoSemHipotese antes da sessão
+    // --nivel restrito --confirmar sem --hipotese-legal => NivelRestritoSemHipotese antes da sessão
     let sem_hipotese = Command::new(env!("CARGO_BIN_EXE_ies"))
         .args([
             "--json",
@@ -284,7 +284,7 @@ fn restrito_recusa_hipotese_ausente_ou_publico_com_hipotese_antes_da_sessao() {
             pdf_str,
             "--tipo",
             "Anexo",
-            "--acesso",
+            "--nivel",
             "restrito",
             "--confirmar",
         ])

@@ -35,9 +35,9 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
         return None;
     };
     if hipotese_legal.is_some() && *nivel != Some(crate::dominio::NivelDeAcesso::Restrito) {
-        crate::uso_invalido::recusar(
-            crate::uso_invalido::UsoInvalido::HipoteseLegalSemNivelRestrito,
-        );
+        return Some(Err(
+            crate::documento_criar::ErroNivelDeConfirmacao::HipoteseExigeNivelRestrito.into(),
+        ));
     }
     // O nível de escrita é pré-condição independente da sessão: a recusa
     // vem antes de abrir arquivos privados.
@@ -216,7 +216,7 @@ fn publicar_resultado(
         println!("Nível: {}", nivel.como_texto());
     }
     if let Some(hipotese) = &resultado.hipotese_legal {
-        println!("Hipótese legal observada (ID): {hipotese}");
+        println!("Hipótese legal (ID): {hipotese}");
     }
     if let Some(texto) = &resultado.texto_padrao {
         println!("Texto padrão: {} (ID {})", texto.nome, texto.id);

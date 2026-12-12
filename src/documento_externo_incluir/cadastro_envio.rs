@@ -42,6 +42,7 @@ pub(crate) fn preparar_cadastro_definitivo(
     unidade: &str,
     cadastro: &CadastroExterno,
     recibo: &ReciboUpload,
+    id_hipotese: Option<&str>,
 ) -> Result<SubmissaoDerivada, FalhaCadastroEnvio> {
     // Na UnB, o dia que o cadastro exige vem do recibo do servidor,
     // não do relógio do cliente (que pode estar em outro fuso).
@@ -66,16 +67,8 @@ pub(crate) fn preparar_cadastro_definitivo(
         .plano
         .linha_do_anexo(recibo)
         .map_err(FalhaCadastroEnvio::Anexo)?;
-    derivar_cadastro(
-        instalacao,
-        tela,
-        unidade,
-        &linha,
-        dia,
-        cadastro.nivel,
-        cadastro.hipotese_legal.as_deref(),
-    )
-    .map_err(FalhaCadastroEnvio::Formulario)
+    derivar_cadastro(instalacao, tela, unidade, &linha, dia, id_hipotese)
+        .map_err(FalhaCadastroEnvio::Formulario)
 }
 
 /// Confere a tela sem inventar um recibo; valores dependentes do upload
@@ -84,10 +77,9 @@ pub(crate) fn prevalidar_cadastro(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     unidade: &str,
-    nivel: crate::dominio::NivelDeCriacao,
-    hipotese_legal: Option<&str>,
+    id_hipotese: Option<&str>,
 ) -> Result<(), ErroSubmissaoFormulario> {
-    derivar_cadastro(instalacao, tela, unidade, "", "", nivel, hipotese_legal).map(|_| ())
+    derivar_cadastro(instalacao, tela, unidade, "", "", id_hipotese).map(|_| ())
 }
 
 fn derivar_cadastro(
@@ -96,18 +88,19 @@ fn derivar_cadastro(
     unidade: &str,
     linha: &str,
     dia: &str,
-    nivel: crate::dominio::NivelDeCriacao,
-    hipotese_legal: Option<&str>,
+    id_hipotese: Option<&str>,
 ) -> Result<SubmissaoDerivada, ErroSubmissaoFormulario> {
     let mut campos = vec![
         ("hdnFlagDocumentoCadastro", "2"),
         ("hdnAnexos", linha),
         ("txtDataElaboracao", dia),
         ("rdoFormato", "N"),
-        ("rdoNivelAcesso", nivel.valor_radio()),
     ];
-    if let Some(hipotese) = hipotese_legal {
+    if let Some(hipotese) = id_hipotese {
+        campos.push(("rdoNivelAcesso", "1"));
         campos.push(("selHipoteseLegal", hipotese));
+    } else {
+        campos.push(("rdoNivelAcesso", "0"));
     }
     derivar_submissao(&CADASTRAR_EXTERNO, instalacao, tela, Some(unidade), &campos)
 }
@@ -169,7 +162,7 @@ mod tests {
             html: &html,
             codificacao: CodificacaoDaTela::Iso88591,
         };
-        preparar_cadastro_definitivo(&instalacao, &tela, a::UNIDADE, &cadastro, recibo)
+        preparar_cadastro_definitivo(&instalacao, &tela, a::UNIDADE, &cadastro, recibo, None)
     }
 
     #[test]

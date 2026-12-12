@@ -77,6 +77,7 @@ pub(crate) fn confirmar_sequencia<T, U, C, L>(
     cadastro: &CadastroExterno,
     antes: &FotoProcesso,
     tipo: &str,
+    id_hipotese: Option<&str>,
     enviar_upload: U,
     enviar_cadastro: C,
     reler: L,
@@ -98,8 +99,9 @@ where
         | FalhaUpload::CorpoIlegivel(_)
         | FalhaUpload::TamanhoDoReciboIlegivel(_) => FalhaConfirmacao::UploadIncerto(erro),
     })?;
-    let submissao = preparar_cadastro_definitivo(instalacao, tela, unidade, cadastro, &recibo)
-        .map_err(FalhaConfirmacao::TemporarioSemCadastro)?;
+    let submissao =
+        preparar_cadastro_definitivo(instalacao, tela, unidade, cadastro, &recibo, id_hipotese)
+            .map_err(FalhaConfirmacao::TemporarioSemCadastro)?;
     // Mesmo após um erro de envio a releitura pode mostrar o efeito: nunca
     // transformar uma falha de resposta em permissão para repetir o POST.
     let envio = enviar_cadastro(transporte, submissao);

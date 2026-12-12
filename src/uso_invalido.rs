@@ -25,8 +25,6 @@ pub(crate) enum UsoInvalido {
     QuantidadeDeDocumentos,
     /// `--html-privado` não aceita opções que pediriam evidência do SEI.
     OpcoesDeDocumentoSemEvidencia,
-    /// `--hipotese-legal` exige nível de acesso `restrito`.
-    HipoteseLegalSemNivelRestrito,
 }
 
 pub(crate) fn recusar(uso: UsoInvalido) -> ! {

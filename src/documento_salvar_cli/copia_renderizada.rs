@@ -209,10 +209,78 @@ pub(super) fn corpo_editado<'a>(
     let sufixo = base
         .get(fim..)
         .ok_or(ErroSalvarNoSei::FotoLocalForaDaForma)?;
-    edicao
-        .strip_prefix(prefixo)
-        .and_then(|html| html.strip_suffix(sufixo))
+    strip_prefix_eol(edicao, prefixo)
+        .and_then(|html| strip_suffix_eol(html, sufixo))
         .ok_or(ErroSalvarNoSei::RegiaoNaoEditavelAlterada)
+}
+
+fn avancar_fim_de_linha(texto: &str, pos: usize) -> Option<usize> {
+    let resto = texto.get(pos..)?;
+    if resto.starts_with("\r\n") {
+        Some(pos + 2)
+    } else if resto.starts_with('\n') {
+        Some(pos + 1)
+    } else {
+        None
+    }
+}
+
+fn strip_prefix_eol<'a>(texto: &'a str, padrao: &str) -> Option<&'a str> {
+    let mut i = 0;
+    let mut j = 0;
+    while j < padrao.len() {
+        if let Some(pj) = avancar_fim_de_linha(padrao, j) {
+            i = avancar_fim_de_linha(texto, i)?;
+            j = pj;
+            continue;
+        }
+        let tc = texto.get(i..)?.chars().next()?;
+        let pc = padrao.get(j..)?.chars().next()?;
+        if tc != pc || tc == '\n' {
+            return None;
+        }
+        i += tc.len_utf8();
+        j += pc.len_utf8();
+    }
+    texto.get(i..)
+}
+
+fn strip_suffix_eol<'a>(texto: &'a str, padrao: &str) -> Option<&'a str> {
+    let mut i = texto.len();
+    let mut j = padrao.len();
+    while j > 0 {
+        let p_eol = if padrao[..j].ends_with("\r\n") {
+            Some(2)
+        } else if padrao[..j].ends_with('\n') {
+            Some(1)
+        } else {
+            None
+        };
+        if let Some(plen) = p_eol {
+            let tlen = if texto[..i].ends_with("\r\n") {
+                2
+            } else if texto[..i].ends_with('\n') {
+                1
+            } else {
+                return None;
+            };
+            i -= tlen;
+            j -= plen;
+            continue;
+        }
+        let tc = texto.get(..i)?.chars().next_back()?;
+        let pc = padrao.get(..j)?.chars().next_back()?;
+        if tc != pc || tc == '\n' {
+            return None;
+        }
+        i -= tc.len_utf8();
+        j -= pc.len_utf8();
+    }
+    texto.get(..i)
+}
+
+pub(crate) fn igual_ignorando_eol(a: &str, b: &str) -> bool {
+    strip_prefix_eol(a, b) == Some("")
 }
 
 #[cfg(test)]
@@ -364,5 +432,44 @@ mod testes {
             corpo_editado(&base, &editada, &secoes, "y").unwrap(),
             "<p>Novo</p>"
         );
+    }
+
+    #[test]
+    fn aceita_edicao_com_quebras_lf_sobre_base_crlf() {
+        let secoes = [
+            Secao {
+                nome: "cabecalho".into(),
+                html: "<p>@unidade@</p>".into(),
+            },
+            Secao {
+                nome: "principal".into(),
+                html: "<p>Antes</p>".into(),
+            },
+            Secao {
+                nome: "rodape".into(),
+                html: "<hr><p>Rodapé</p>".into(),
+            },
+        ];
+        let inicio_crlf = "<body class=\"infra-doc\">\r\n<p>Unidade</p>\r\n";
+        let fim_crlf = "\r\n<hr><p>Rodapé</p>\r\n<div unselectable=\"on\"></div></body>";
+        let base = format!("{inicio_crlf}<p>Antes</p>{fim_crlf}");
+        let editada_lf = format!(
+            "{}<p>Novo</p>{}",
+            inicio_crlf.replace("\r\n", "\n"),
+            fim_crlf.replace("\r\n", "\n")
+        );
+        assert_eq!(
+            corpo_editado(&base, &editada_lf, &secoes, "principal").unwrap(),
+            "\n<p>Novo</p>\n"
+        );
+        assert!(matches!(
+            corpo_editado(
+                &base,
+                &editada_lf.replace("Unidade", "Outra"),
+                &secoes,
+                "principal"
+            ),
+            Err(ErroSalvarNoSei::RegiaoNaoEditavelAlterada)
+        ));
     }
 }

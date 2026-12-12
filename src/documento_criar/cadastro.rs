@@ -85,15 +85,6 @@ pub(crate) fn conferir_cadastro(
         {
             return Err(ErroCadastroDoDocumento::NivelNaoOferecido);
         }
-        if nivel == crate::dominio::NivelDeAcesso::Restrito
-            && !formulario.descendentes().any(|tag| {
-                tag.nome().eq_ignore_ascii_case("select")
-                    && tag.atributo("name") == Some("selHipoteseLegal")
-                    && !tag.presente("disabled")
-            })
-        {
-            return Err(ErroCadastroDoDocumento::NivelNaoOferecido);
-        }
     }
     if nivel.is_some() {
         conferir_controles_obrigatorios(formulario, descricao, nivel)?;

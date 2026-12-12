@@ -212,3 +212,10 @@ Esta escrita foi aprovada no ensaio das sete instalações de treinamento
 e `--confirmar` grava também em produção. Esta seção prevalece sobre as
 menções anteriores a "somente em treinamento". Prévia, POST único, releitura
 e ausência de retry continuam obrigatórios.
+
+Em 12/12/2026, `--confirmar` foi novamente validado nas seis instalações
+alcançáveis (`pen1`..`pen4` CKEditor 5, `ufrj` 4.1.5 clássico, `go` 5.0.3
+CKEditor 5, além de `--vincular-referencias` em `pen1`) e a comparação da
+moldura não editável passou a aceitar equivalência `LF`/`CRLF` nas quebras
+de linha preservando os bytes editados do corpo
+([relatório](../../docs/validacao-live/2026-12-12-avanco-treinamento-capacidades.md)).

@@ -22,11 +22,11 @@ Ensaios realizados nas instalações públicas de treinamento ([credenciais púb
 
 ## Resultados por instalação (processos descartáveis concluídos ao final)
 
-### 1. `documento criar --nivel restrito --hipotese-legal`, `processo juntar --acesso restrito` e `documento incluir-externo --acesso restrito`
+### 1. `documento criar --nivel restrito --hipotese-legal`, `processo juntar --acesso restrito` e `documento incluir-externo --nivel restrito`
 
 Todas as gravações confirmadas foram relidas de forma independente via `ies documento <SEI> --processo <NUP> --com-propriedades`, comprovando `nivel_de_acesso == "restrito"`:
 
-| Instalação | Processo descartável | `documento criar --nivel restrito` | `processo juntar --acesso restrito` | `documento incluir-externo --acesso restrito` |
+| Instalação | Processo descartável | `documento criar --nivel restrito` | `processo juntar --acesso restrito` | `documento incluir-externo --nivel restrito` |
 | --- | --- | --- | --- | --- |
 | `pen1` | `043592/2026-00` / ext | `0012688` (7 prévia / 12 conf., `restrito`) | `0012689` (`Anexo`, 8/11 reqs, `restrito`) | `0012690` (`Anexo`, 8/11 reqs, `restrito`) |
 | `pen2` | `98290.000184/2026-31` | `0002219` (8 prévia / 12 conf., `restrito`) | `0002220` (`Anexo`, 8/11 reqs, `restrito`) | Coberto pelo mesmo fluxo de juntada externa |

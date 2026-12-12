@@ -166,13 +166,13 @@ pub(crate) enum ErroDocumentoCriar {
     Cadastro(#[from] super::cadastro::ErroCadastroDoDocumento),
     Formulario(#[from] ErroSubmissaoFormulario),
     Nivel(#[from] ErroNivelDeConfirmacao),
+    Hipotese(#[from] crate::processo_criar_hipotese::ErroHipotese),
     SubmissaoNaoComprovada,
     ArvoreIncompleta,
     Confirmacao(#[from] ErroConfirmacaoDaCriacao),
     TextoPadrao(#[from] super::texto_padrao::ErroTextoPadrao),
     TextosIniciaisIncompativeis,
     Modelo(#[from] super::modelo::ErroModelo),
-    Hipotese(#[from] crate::processo_criar_hipotese::ErroHipotese),
 }
 
 /// A falha da tela é traduzida para uma causa específica desta operação.
@@ -187,14 +187,35 @@ fn erro_da_tela(falha: FalhaDaTela) -> ErroDocumentoCriar {
     }
 }
 
-/// `--confirmar` sem nível válido: recusado antes da sessão.
+/// Pré-condição independente da sessão: nível público ou restrito com hipótese legal.
+/// Uma única regra atende tanto a fronteira CLI quanto o núcleo de escrita.
+pub(crate) fn validar_nivel_de_confirmacao(
+    nivel: Option<crate::dominio::NivelDeAcesso>,
+    hipotese_legal: Option<&str>,
+) -> Result<(), ErroNivelDeConfirmacao> {
+    if hipotese_legal.is_some() && nivel != Some(crate::dominio::NivelDeAcesso::Restrito) {
+        return Err(ErroNivelDeConfirmacao::HipoteseExigeNivelRestrito);
+    }
+    match nivel {
+        Some(crate::dominio::NivelDeAcesso::Publico) => Ok(()),
+        Some(crate::dominio::NivelDeAcesso::Restrito) if hipotese_legal.is_some() => Ok(()),
+        None => Err(ErroNivelDeConfirmacao::NivelNaoInformado),
+        Some(crate::dominio::NivelDeAcesso::Restrito | crate::dominio::NivelDeAcesso::Sigiloso) => {
+            Err(ErroNivelDeConfirmacao::NivelRestritoSemHipotese)
+        }
+    }
+}
+
+/// `--confirmar` sem nível válido e hipótese legal quando restrito: recusado antes da sessão.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]
 pub(crate) enum ErroNivelDeConfirmacao {
-    /// Confirmação exige `--nivel` explícito; não presumir nível.
+    /// Confirmação exige `--nivel publico` ou `--nivel restrito --hipotese-legal ID#NOME`.
     NivelNaoInformado,
-    /// Nível restrito exige hipótese legal válida antes da escrita.
+    /// Nível não público exige `--hipotese-legal ID#NOME` antes da escrita.
     NivelRestritoSemHipotese,
+    /// `--hipotese-legal` exige `--nivel restrito`.
+    HipoteseExigeNivelRestrito,
 }
 
 /// Abertura do processo, seleção e cadastro; na confirmação, um único POST
@@ -217,11 +238,11 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
         && pedido.nivel != Some(crate::dominio::NivelDeAcesso::Restrito)
     {
         return Err(ErroDocumentoCriar::Nivel(
-            ErroNivelDeConfirmacao::NivelRestritoSemHipotese,
+            ErroNivelDeConfirmacao::HipoteseExigeNivelRestrito,
         ));
     }
     if confirmar {
-        super::nivel::validar_nivel_de_confirmacao(pedido.nivel, pedido.hipotese_legal)?;
+        validar_nivel_de_confirmacao(pedido.nivel, pedido.hipotese_legal)?;
     }
     if let Some(escrita) = if pedido.texto_padrao.is_some() {
         Some(crate::origem_de_treinamento::Escrita::DocumentoCriarTextoPadrao)
@@ -346,7 +367,11 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
     } else {
         None
     };
-    let hipotese_legal = if pedido.nivel == Some(crate::dominio::NivelDeAcesso::Restrito) {
+    let modelo = pedido
+        .modelo
+        .map(|numero| super::modelo::conferir(&html_cadastro, numero))
+        .transpose()?;
+    let id_hipotese = if pedido.nivel == Some(crate::dominio::NivelDeAcesso::Restrito) {
         let codificacao = codificacao_da_tela(&mime_cadastro)
             .ok_or(ErroDocumentoCriar::SubmissaoNaoComprovada)?;
         let tela = TelaServida {
@@ -354,30 +379,25 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
             html: &html_cadastro,
             codificacao,
         };
-        let mut ignorado = 0u32;
-        super::nivel::resolver_no_cadastro(
+        let mut requisicoes_ajax = 0u32;
+        Some(crate::processo_criar_hipotese::resolver(
             &mut rede,
             &instalacao,
             &tela,
             &cookie,
-            &mut ignorado,
-            pedido.nivel,
+            &mut requisicoes_ajax,
             pedido.hipotese_legal,
-        )?
+        )?)
     } else {
         None
     };
-    let modelo = pedido
-        .modelo
-        .map(|numero| super::modelo::conferir(&html_cadastro, numero))
-        .transpose()?;
     let previa = ResultadoCriacao {
         nup: pedido.nup.as_str().to_owned(),
         tipo: pedido.tipo.to_owned(),
         unidade,
         descricao: pedido.descricao.map(str::to_owned),
         nivel: pedido.nivel,
-        hipotese_legal,
+        hipotese_legal: id_hipotese.clone(),
         requisicoes: rede.feitas(),
         texto_padrao,
         modelo,
@@ -400,9 +420,10 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
         html: &html_cadastro,
         codificacao,
     };
-    let nivel_valor = match pedido.nivel {
-        Some(crate::dominio::NivelDeAcesso::Restrito) => "1",
-        _ => "0",
+    let nivel_valor = if pedido.nivel == Some(crate::dominio::NivelDeAcesso::Restrito) {
+        "1"
+    } else {
+        "0"
     };
     let mut campos = vec![
         ("hdnFlagDocumentoCadastro", "2"),

@@ -112,24 +112,57 @@ fn dado_nivel_restrito_quando_confirmo_entao_recusa_antes_da_sessao() {
 }
 
 #[test]
-fn dado_hipotese_legal_sem_nivel_restrito_entao_recusa_antes_da_sessao() {
-    for nivel in [None, Some("publico"), Some("sigiloso")] {
-        let mut args = vec![
-            "--json",
-            "documento",
-            "criar",
-            "--processo",
-            "00001.000001/2026-01",
-            "--tipo",
-            "Despacho",
-            "--hipotese-legal",
-            "31#Base B",
-        ];
-        if let Some(valor) = nivel {
-            args.extend(["--nivel", valor]);
-        }
-        let saida = executar(&args);
-        assert_eq!(saida.status.code(), Some(2), "{args:?}");
-        assert_eq!(saida.stdout, b"", "{args:?}");
-    }
+fn dado_hipotese_com_nivel_publico_quando_crio_entao_recusa_antes_da_sessao() {
+    let saida = executar(&[
+        "--json",
+        "documento",
+        "criar",
+        "--processo",
+        "00001.000001/2026-01",
+        "--tipo",
+        "Despacho",
+        "--nivel",
+        "publico",
+        "--hipotese-legal",
+        "4#Informação Pessoal",
+    ]);
+    falha(&saida, "HipoteseExigeNivelRestrito");
+}
+
+#[test]
+fn dado_juntar_restrito_sem_hipotese_quando_confirmo_entao_recusa_antes_da_sessao() {
+    let saida = executar(&[
+        "--json",
+        "processo",
+        "juntar",
+        "00001.000001/2026-01",
+        "--arquivo",
+        "nao-existe.pdf",
+        "--tipo",
+        "Anexo",
+        "--acesso",
+        "restrito",
+        "--confirmar",
+    ]);
+    falha(&saida, "NivelRestritoSemHipotese");
+}
+
+#[test]
+fn dado_incluir_externo_hipotese_com_nivel_publico_entao_recusa_antes_da_sessao() {
+    let saida = executar(&[
+        "--json",
+        "documento",
+        "incluir-externo",
+        "--processo",
+        "00001.000001/2026-01",
+        "--arquivo",
+        "nao-existe.pdf",
+        "--tipo",
+        "Anexo",
+        "--nivel",
+        "publico",
+        "--hipotese-legal",
+        "4#Informação Pessoal",
+    ]);
+    falha(&saida, "HipoteseExigeNivelRestrito");
 }
