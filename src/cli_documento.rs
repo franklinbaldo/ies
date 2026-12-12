@@ -111,7 +111,7 @@ pub(crate) enum DocumentoAcao {
         numero: crate::documento::NumeroDocumento,
         #[arg(long, required = true, value_name = "NUP", value_parser = crate::processo::NumeroProcesso::novo)]
         processo: crate::processo::NumeroProcesso,
-        /// Cria em treinamento e confere o documento na árvore relida.
+        /// Cria e confere o documento na árvore relida.
         #[arg(long)]
         confirmar: bool,
     },
@@ -199,7 +199,7 @@ pub(crate) enum DocumentoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Prévia de cópia local; confirma pelo editor publicado no SEI de treinamento.
+    /// Prévia de cópia local; confirma pelo editor publicado no SEI.
     Salvar {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
         numero: crate::documento::NumeroDocumento,

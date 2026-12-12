@@ -23,7 +23,7 @@ pub(crate) struct MarcadorArgs {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum MarcadorAcao {
-    /// Prévia sem escrita; confirmação apenas na bancada sintética sei.test
+    /// Prévia sem escrita (sem --confirmar); confirmação por POST único e releitura
     Criar {
         #[arg(long)]
         nome: String,
@@ -31,11 +31,11 @@ pub(crate) enum MarcadorAcao {
         cor: String,
         #[arg(long, default_value = "")]
         descricao: String,
-        /// Confirma na bancada sei.test por POST único e releitura; em falha após POST, confira antes de repetir
+        /// Confirma por POST único e releitura; em falha após POST, confira antes de repetir
         #[arg(long)]
         confirmar: bool,
     },
-    /// Prévia ou alteração confirmada de marcador ativo, apenas na bancada sei.test
+    /// Prévia ou alteração confirmada de marcador ativo
     Alterar {
         #[arg(long)]
         id: String,
@@ -49,21 +49,21 @@ pub(crate) enum MarcadorAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Desativa um marcador na bancada sei.test
+    /// Desativa um marcador da unidade (sem --confirmar, só prévia)
     Desativar {
         #[arg(long)]
         id: String,
         #[arg(long)]
         confirmar: bool,
     },
-    /// Reativa um marcador na bancada sei.test
+    /// Reativa um marcador desativado da unidade (sem --confirmar, só prévia)
     Reativar {
         #[arg(long)]
         id: String,
         #[arg(long)]
         confirmar: bool,
     },
-    /// Exclui definitivamente um marcador na bancada sei.test
+    /// Exclui definitivamente um marcador da unidade (sem --confirmar, só prévia)
     Excluir {
         #[arg(long)]
         id: String,

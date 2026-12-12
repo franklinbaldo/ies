@@ -10,7 +10,7 @@ fn href(tipo: TipoBloco) -> String {
     )
 }
 
-fn lista(tipo: TipoBloco, unidade: &str, tabela: &str) -> (String, String) {
+pub(super) fn lista(tipo: TipoBloco, unidade: &str, tabela: &str) -> (String, String) {
     let href = href(tipo);
     let html = format!(
         "<div id='divInfraBarraSistemaMovel'><a id='lnkInfraUnidade' href='#'>{unidade}</a></div>\
@@ -21,7 +21,7 @@ fn lista(tipo: TipoBloco, unidade: &str, tabela: &str) -> (String, String) {
     (format!("{ORIGEM}/{href}"), html)
 }
 
-fn cenario(arquivos: &Arquivos) -> EnvioFalso {
+pub(super) fn cenario(arquivos: &Arquivos) -> EnvioFalso {
     let mut rede = envio(true);
     let (_, mut controle) = rede.telas.pop_front().unwrap();
     for tipo in TipoBloco::TODOS {
@@ -211,11 +211,12 @@ impl EnvioDoControle for Paginacao {
 }
 
 fn pagina_interna(numero: u8) -> (String, String) {
+    let indice = numero - 1;
     lista(
         TipoBloco::Interno,
         "PPI",
         &format!(
-            "<input type='hidden' name='hdnInfraPaginaAtual' value='0'>\
+            "<input type='hidden' name='hdnInfraPaginaAtual' value='{indice}'>\
              <input type='hidden' name='hdnInfraTipoPagina' value='1'>\
              <select name='selInfraPaginacaoSuperior'><option value='0' selected>1</option><option value='1'>2</option></select>\
              <select name='selInfraPaginacaoInferior'><option value='0' selected>1</option><option value='1'>2</option></select>\

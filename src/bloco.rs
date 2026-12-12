@@ -41,7 +41,7 @@ impl TipoBloco {
 #[error("{self:?}")]
 pub(crate) enum ErroBloco {
     FaixaDeBlocosIncoerente,
-    PaginaDeBlocosNaoImplementada,
+    PaginaDeBlocosNaoOferecida,
     BlocoNaoEncontradoNaPagina,
     CabecalhoDeBlocosNaoReconhecido,
     Legenda(#[from] ErroLegenda),

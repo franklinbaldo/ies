@@ -25,7 +25,7 @@ pub(crate) enum BlocoAcao {
         /// Sigla, nome ou rótulo completo exato da unidade a acrescentar; exige correspondência única
         #[arg(long, value_parser = crate::processo_enviar_cli::sigla_de_destino)]
         para: String,
-        /// Solicita confirmação na bancada sintética
+        /// Confirma a alteração por POST único e releitura
         #[arg(long)]
         confirmar: bool,
     },
@@ -77,7 +77,7 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Anota um documento no bloco de assinatura, com confirmação na bancada sintética
+    /// Anota um documento no bloco de assinatura; sem --confirmar, só prévia
     Anotar {
         /// Identidade lexical do bloco gerado
         bloco: String,
@@ -87,18 +87,18 @@ pub(crate) enum BlocoAcao {
         /// Novo texto da anotação, inclusive vazio para limpar
         #[arg(long)]
         texto: String,
-        /// Envia uma vez na bancada sintética e confere por releitura
+        /// Confirma a anotação por POST único e releitura
         #[arg(long)]
         confirmar: bool,
     },
-    /// Retira um documento do bloco de assinatura na bancada, após prévia
+    /// Retira um documento do bloco de assinatura; sem --confirmar, só prévia
     Retirar {
         /// Identidade lexical do bloco gerado
         bloco: String,
         /// Número SEI do documento na lista do bloco
         #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
         documento: crate::documento::NumeroDocumento,
-        /// Envia uma vez na bancada sintética e confere por releitura
+        /// Confirma a retirada por POST único e releitura
         #[arg(long)]
         confirmar: bool,
     },
@@ -107,7 +107,7 @@ pub(crate) enum BlocoAcao {
         /// Tipo de bloco oferecido pelo menu Web
         #[arg(long, value_enum, default_value = "assinatura")]
         tipo: bloco::TipoBloco,
-        /// Página 1: validação da página atual; páginas adicionais em desenvolvimento
+        /// Página (1-based) da listagem de blocos a consultar
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
         pagina: Option<u32>,
     },
