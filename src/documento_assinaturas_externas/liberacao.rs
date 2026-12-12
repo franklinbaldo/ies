@@ -286,7 +286,10 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
             "Informe o e-mail cadastrado do usuário externo"
         );
         if *confirmar {
-            crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+            crate::origem_de_treinamento::exigir(
+                crate::origem_de_treinamento::Escrita::DocumentoLiberarAssinaturaExterna,
+                sessao.origem,
+            )?;
         }
         let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
         let pedido = PedidoDoDocumento {

@@ -220,7 +220,10 @@ pub(super) fn tentar_cancelar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
     };
     Some(com_sessao(cli, |sessao, indice| {
         if *confirmar {
-            crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+            crate::origem_de_treinamento::exigir(
+                crate::origem_de_treinamento::Escrita::DocumentoCancelarPublicacao,
+                sessao.origem,
+            )?;
         }
         let instalacao = Instalacao::interpretar(sessao.origem).context("Instalação inválida")?;
         let pedido = PedidoDoDocumento {

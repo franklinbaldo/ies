@@ -98,17 +98,18 @@ fn linhas_publicadas<'d>(
     )?;
     let unidade = unidade_dos_links(&acao).ok();
     let sistema = id_da_url(&acao, "infra_sistema").ok().map(str::to_owned);
+    let mut areas = form.com_id("divInfraAreaTabela");
+    let area = areas.next().context("AreaDeAssinaturasExternasAusente")?;
+    ensure!(areas.next().is_none(), "AreaDeAssinaturasExternasAmbigua");
     let mut totais = form.com_id("hdnInfraNroItens");
-    let Some(total_no) = totais.next() else {
-        let mut areas = form.com_id("divInfraAreaTabela");
-        let area = areas
+    let mut tabelas = area.elementos("table");
+    let Some(tabela) = tabelas.next() else {
+        let sem_total = totais
             .next()
-            .context("TotalDeAssinaturasExternasNaoPublicado")?;
+            .is_none_or(|no| no.atributo("value") == Some("0") && totais.next().is_none());
         ensure!(
-            areas.next().is_none()
-                && area.elementos("table").next().is_none()
-                && area.texto().trim().is_empty(),
-            "TotalDeAssinaturasExternasNaoPublicado"
+            sem_total && area.texto().trim().is_empty(),
+            "TabelaDeAssinaturasExternasAusenteOuParcial"
         );
         return Ok(LinhasPublicadas {
             linhas: Vec::new(),
@@ -116,23 +117,23 @@ fn linhas_publicadas<'d>(
             sistema,
         });
     };
-    let total: usize = total_no
-        .atributo("value")
+    ensure!(
+        tabelas.next().is_none(),
+        "TabelaDeAssinaturasExternasAmbigua"
+    );
+    let total: usize = totais
+        .next()
+        .and_then(|no| no.atributo("value"))
         .context("TotalDeAssinaturasExternasNaoPublicado")?
         .parse()?;
     ensure!(totais.next().is_none(), "TotalDeAssinaturasExternasAmbiguo");
     let palavra = if total == 1 { "registro" } else { "registros" };
     let legenda = format!("Lista de Liberações de Assinatura Externa ({total} {palavra}):");
-    let mut tabelas = form.elementos("table").filter(|t| {
-        t.elementos("caption")
-            .any(|no| no.texto().trim() == legenda)
-    });
-    let tabela = tabelas
-        .next()
-        .context("TabelaDeAssinaturasExternasAusenteOuParcial")?;
     ensure!(
-        tabelas.next().is_none(),
-        "TabelaDeAssinaturasExternasAmbigua"
+        tabela
+            .elementos("caption")
+            .any(|no| no.texto().trim() == legenda),
+        "TabelaDeAssinaturasExternasAusenteOuParcial"
     );
     let mut linhas = tabela.elementos("tr");
     let cabecalho = linhas
@@ -460,3 +461,21 @@ mod acervo;
 
 #[cfg(test)]
 mod replay_liberacao;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aceita_lista_vazia_sem_tabela_nem_hdn_infra_nro_itens() {
+        let instalacao = Instalacao::interpretar("https://sei.exemplo.test/sei").unwrap();
+        let hash = "a".repeat(64);
+        let pagina = format!(
+            r#"<form id="frmGerenciarAssinaturaExterna" action="controlador.php?acao=assinatura_externa_gerenciar&id_procedimento=10&id_documento=20&infra_sistema=100&infra_unidade_atual=1&infra_hash={hash}"><div id="divInfraAreaTabela" class="infraAreaTabela"></div></form>"#
+        );
+        let html = HtmlServido::de_teste(&pagina);
+        let lista = ler_lista(&instalacao, &html, ("20", "10")).unwrap();
+        assert!(lista.itens.is_empty());
+        assert_eq!(lista.unidade.as_deref(), Some("1"));
+    }
+}

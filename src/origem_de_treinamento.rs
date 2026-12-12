@@ -70,6 +70,10 @@ pub(crate) enum Escrita {
     DocumentoIncluir,
     DocumentoMover,
     DocumentoEnviarEmail,
+    DocumentoLiberarAssinaturaExterna,
+    DocumentoCancelarAssinaturaExterna,
+    DocumentoAgendarPublicacao,
+    DocumentoCancelarPublicacao,
     GrupoBlocoCriar,
     GrupoBlocoAlterar,
     GrupoBlocoExcluir,
@@ -95,8 +99,9 @@ impl Escrita {
     ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES);
     /// - grupo-acompanhamento, grupo-email, texto-padrao, ponto-de-controle,
     ///   duplicar/excluir/enviar-email/acessos-externos de processo,
-    ///   alterar/comentar/incluir/mover/excluir/enviar-email documento,
-    ///   grupo-bloco, grupo-contato e bloco anotar/retirar/alterar --para:
+    ///   alterar/comentar/incluir/mover/excluir/enviar-email/assinatura-externa/
+    ///   publicação de documento, grupo-bloco, grupo-contato e bloco
+    ///   anotar/retirar/alterar --para:
     ///   `docs/validacao-live/2026-12-12-promocao-capacidades.md`
     ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES).
     fn aprovada_em_treinamento(self) -> bool {
@@ -141,6 +146,10 @@ impl Escrita {
                 | Self::DocumentoIncluir
                 | Self::DocumentoMover
                 | Self::DocumentoEnviarEmail
+                | Self::DocumentoLiberarAssinaturaExterna
+                | Self::DocumentoCancelarAssinaturaExterna
+                | Self::DocumentoAgendarPublicacao
+                | Self::DocumentoCancelarPublicacao
                 | Self::GrupoBlocoCriar
                 | Self::GrupoBlocoAlterar
                 | Self::GrupoBlocoExcluir
@@ -248,6 +257,20 @@ mod tests {
                 Escrita::DocumentoExcluir,
                 Escrita::DocumentoIncluir,
                 Escrita::DocumentoMover,
+                Escrita::DocumentoEnviarEmail,
+                Escrita::DocumentoLiberarAssinaturaExterna,
+                Escrita::DocumentoCancelarAssinaturaExterna,
+                Escrita::DocumentoAgendarPublicacao,
+                Escrita::DocumentoCancelarPublicacao,
+                Escrita::GrupoBlocoCriar,
+                Escrita::GrupoBlocoAlterar,
+                Escrita::GrupoBlocoExcluir,
+                Escrita::GrupoContatoCriar,
+                Escrita::GrupoContatoAlterar,
+                Escrita::GrupoContatoExcluir,
+                Escrita::BlocoAnotar,
+                Escrita::BlocoRetirar,
+                Escrita::BlocoAlterarDestino,
             ] {
                 assert!(promovida.aprovada_em_treinamento(), "{promovida:?}");
                 assert!(
